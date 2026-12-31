@@ -100759,11 +100759,324 @@ var KIT_CATALOGUE_BY_ID = new Map(
   KIT_CATALOGUE.map((entry) => [entry.id, entry])
 );
 
-// src/mods/simian-space/views/components/space.ts
+// src/lib/simian-herdr-ui/kitchen-sink.ts
 import { h_flex as h_flex140, v_flex as v_flex145 } from "gpui-base";
-import { div as div195, svg as svg38 } from "gpui-kit";
-var row = () => h_flex140().flex_wrap().items_center().gap(SPACE.s12);
-var stack = () => v_flex145().gap(SPACE.s8);
+import { div as div195 } from "gpui-kit";
+import { window as herdrWindow4 } from "herdr";
+
+// src/lib/simian-herdr-ui/components/scene-types.ts
+var KIT_COMPONENT_CATEGORIES = [
+  "basics",
+  "text-entry",
+  "layers-and-collections",
+  "canvas-and-charts"
+];
+var KIT_CATEGORY_LABELS = {
+  basics: "Basics",
+  "text-entry": "Text entry",
+  "layers-and-collections": "Layers & collections",
+  "canvas-and-charts": "Canvas & charts"
+};
+function resolveEntrySkinStatus(skin, entryId) {
+  const hasCustomRule = skin.name !== "neutral" && skin.components[entryId] !== void 0;
+  if (hasCustomRule) {
+    return { skinned: true, label: `skinned · ${skin.name}` };
+  }
+  return { skinned: false, label: "headless · neutral skin" };
+}
+
+// src/lib/simian-herdr-ui/kitchen-sink.ts
+var DEFAULT_KITCHEN_SINK_PAGE_SIZE = 4;
+var kitchenSinkBrowserPrimitive = definePrimitive({
+  name: "kitchen-sink-browser",
+  state: (_options) => ({
+    category: "all",
+    selectedId: null,
+    page: 0,
+    density: "regular",
+    query: "",
+    preSearch: null,
+    expandedEntryIds: []
+  }),
+  api: (context) => {
+    const setQuery = (nextQuery, captureScrollItemIndex, onRestoreScroll) => {
+      const prev = context.store.get();
+      const hadQuery = prev.query.trim().length > 0;
+      const hasQuery = nextQuery.trim().length > 0;
+      if (!hadQuery && hasQuery) {
+        context.store.set({
+          query: nextQuery,
+          selectedId: null,
+          page: 0,
+          expandedEntryIds: [],
+          preSearch: {
+            category: prev.category,
+            selectedId: prev.selectedId,
+            page: prev.page,
+            scrollItemIndex: captureScrollItemIndex?.() ?? null
+          }
+        });
+        return;
+      }
+      if (hadQuery && hasQuery) {
+        context.store.set({ query: nextQuery, selectedId: null, page: 0, expandedEntryIds: [] });
+        return;
+      }
+      if (hadQuery && !hasQuery) {
+        const saved = prev.preSearch;
+        context.store.set({
+          query: "",
+          category: saved?.category ?? prev.category,
+          selectedId: saved?.selectedId ?? null,
+          page: saved?.page ?? 0,
+          preSearch: null,
+          expandedEntryIds: []
+        });
+        if (saved?.scrollItemIndex !== null && saved?.scrollItemIndex !== void 0) {
+          onRestoreScroll?.(saved.scrollItemIndex);
+        }
+        return;
+      }
+      if (prev.query !== nextQuery) {
+        context.store.set({ query: nextQuery });
+      }
+    };
+    return {
+      getState: () => context.store.get(),
+      setCategory: (category) => {
+        context.store.set({ category, selectedId: null, page: 0, expandedEntryIds: [] });
+      },
+      setSelectedId: (selectedId) => {
+        context.store.set({ selectedId, page: 0, expandedEntryIds: [] });
+      },
+      setPage: (page) => {
+        context.store.set({ page: Math.max(0, page), expandedEntryIds: [] });
+      },
+      expandEntry: (entryId) => {
+        const prev = context.store.get().expandedEntryIds;
+        if (!prev.includes(entryId)) {
+          context.store.set({ expandedEntryIds: [...prev, entryId] });
+        }
+      },
+      setDensity: (density) => {
+        context.store.set({ density });
+      },
+      setQuery,
+      clearQuery: (onRestoreScroll) => {
+        setQuery("", void 0, onRestoreScroll);
+      }
+    };
+  },
+  slots: (slot) => ({
+    root: slot({})
+  })
+});
+function categoryLabel(category) {
+  return KIT_CATEGORY_LABELS[category] ?? category.slice("custom:".length);
+}
+function detectKitchenSinkPlatform() {
+  try {
+    const info = herdrWindow4();
+    if (info !== null && typeof info.platform === "string") {
+      return info.platform;
+    }
+  } catch {
+  }
+  return "headless";
+}
+function getCatalogueIndex(entries) {
+  const existing = CATALOGUE_INDEX_CACHE.get(entries);
+  if (existing !== void 0) {
+    return existing;
+  }
+  const built = buildCatalogueIndex(entries);
+  CATALOGUE_INDEX_CACHE.set(entries, built);
+  return built;
+}
+function searchCatalogueIndex(index, rawQuery, activeCategory) {
+  const spacedQuery = normalizeQuerySpaced(rawQuery);
+  if (spacedQuery.length === 0) {
+    return {
+      allMatches: index.entriesByCategory.all,
+      categoryCounts: index.categoryCounts,
+      activeMatches: index.entriesByCategory[activeCategory] ?? []
+    };
+  }
+  const cached = CATALOGUE_SEARCH_CACHE.get(index);
+  if (cached !== void 0 && cached.query === spacedQuery && cached.category === activeCategory) {
+    return cached.result;
+  }
+  const tokens4 = spacedQuery.split(" ");
+  const compactQuery = spacedQuery.replace(/ /g, "");
+  const nameStarts = [];
+  const nameContains = [];
+  const rest = [];
+  for (const rec of index.searchRecords) {
+    if (!tokens4.every((tok) => rec.allSpaced.includes(tok) || rec.allCompact.includes(tok))) {
+      continue;
+    }
+    if (rec.titleSpaced.startsWith(spacedQuery) || rec.titleCompact.startsWith(compactQuery) || rec.idSpaced.startsWith(spacedQuery) || rec.idCompact.startsWith(compactQuery)) {
+      nameStarts.push(rec.entry);
+    } else if (rec.titleSpaced.includes(spacedQuery) || rec.titleCompact.includes(compactQuery) || rec.idSpaced.includes(spacedQuery) || rec.idCompact.includes(compactQuery) || tokens4.every((tok) => rec.titleSpaced.includes(tok) || rec.titleCompact.includes(tok))) {
+      nameContains.push(rec.entry);
+    } else {
+      rest.push(rec.entry);
+    }
+  }
+  const byTitle = (a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" });
+  nameStarts.sort(byTitle);
+  nameContains.sort(byTitle);
+  rest.sort(byTitle);
+  const allMatches = [...nameStarts, ...nameContains, ...rest];
+  const categoryCounts = {
+    basics: 0,
+    "text-entry": 0,
+    "layers-and-collections": 0,
+    "canvas-and-charts": 0
+  };
+  for (const kind of index.populatedCategories) categoryCounts[kind] = 0;
+  for (const entry of allMatches) {
+    categoryCounts[entry.category] = (categoryCounts[entry.category] ?? 0) + 1;
+  }
+  const activeMatches = activeCategory === "all" ? allMatches : allMatches.filter((entry) => entry.category === activeCategory);
+  const result = { allMatches, categoryCounts, activeMatches };
+  CATALOGUE_SEARCH_CACHE.set(index, { query: spacedQuery, category: activeCategory, result });
+  return result;
+}
+function sliceCataloguePage(entries, category, selectedId, requestedPage, pageSize) {
+  const index = getCatalogueIndex(entries);
+  const categoryEntries = index.entriesByCategory[category] ?? [];
+  let matching;
+  if (selectedId === null) {
+    matching = categoryEntries;
+  } else {
+    const found = index.entryById.get(selectedId);
+    matching = found !== void 0 && (category === "all" || found.category === category) ? [found] : [];
+  }
+  const safeSize = Math.max(1, pageSize);
+  const totalPages = Math.max(1, Math.ceil(matching.length / safeSize));
+  const pageIndex = Math.min(Math.max(0, requestedPage), totalPages - 1);
+  const start = pageIndex * safeSize;
+  return {
+    categoryEntries,
+    pageEntries: matching.slice(start, start + safeSize),
+    pageIndex,
+    totalPages
+  };
+}
+var CATALOGUE_INDEX_CACHE = /* @__PURE__ */ new WeakMap();
+var CATALOGUE_SEARCH_CACHE = /* @__PURE__ */ new WeakMap();
+function normalizeSearchSpaced(raw) {
+  return raw.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/[-_\s]+/g, " ").trim();
+}
+function normalizeQuerySpaced(raw) {
+  return raw.toLowerCase().replace(/[-_\s]+/g, " ").trim();
+}
+function indexSearchRecord(entry) {
+  const titleSpaced = normalizeSearchSpaced(entry.title);
+  const idSpaced = normalizeSearchSpaced(entry.id);
+  const allSpaced = normalizeSearchSpaced(
+    [
+      entry.title,
+      entry.id,
+      categoryLabel(entry.category),
+      entry.category,
+      ...entry.parts,
+      entry.summary,
+      ...entry.scenes.flatMap((scene) => [scene.title, scene.description])
+    ].join(" ")
+  );
+  return {
+    entry,
+    titleSpaced,
+    titleCompact: titleSpaced.replace(/ /g, ""),
+    idSpaced,
+    idCompact: idSpaced.replace(/ /g, ""),
+    allSpaced,
+    allCompact: allSpaced.replace(/ /g, "")
+  };
+}
+function buildCatalogueIndex(entries) {
+  const kinds = new Set(KIT_COMPONENT_CATEGORIES);
+  const buckets = {
+    basics: [],
+    "text-entry": [],
+    "layers-and-collections": [],
+    "canvas-and-charts": []
+  };
+  const entryById = /* @__PURE__ */ new Map();
+  const jumpLabelById = /* @__PURE__ */ new Map();
+  let searchRecords;
+  let totalScenes = 0;
+  for (const entry of entries) {
+    totalScenes += entry.scenes.length;
+    kinds.add(entry.category);
+    const bucket2 = buckets[entry.category] ?? [];
+    bucket2.push(entry);
+    buckets[entry.category] = bucket2;
+    entryById.set(entry.id, entry);
+    jumpLabelById.set(entry.id, `${entry.title} (${entry.scenes.length})`);
+  }
+  const categoryCounts = {
+    basics: buckets.basics.length,
+    "text-entry": buckets["text-entry"].length,
+    "layers-and-collections": buckets["layers-and-collections"].length,
+    "canvas-and-charts": buckets["canvas-and-charts"].length
+  };
+  for (const kind of kinds) categoryCounts[kind] = buckets[kind]?.length ?? 0;
+  const populatedCategories = [...kinds].filter((cat) => (categoryCounts[cat] ?? 0) > 0);
+  const entriesByCategory = {
+    all: entries,
+    ...buckets
+  };
+  const sortAlphabetical = (list) => [...list].sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }));
+  const alphabeticalEntriesByCategory = {
+    all: sortAlphabetical(entries),
+    basics: sortAlphabetical(buckets.basics),
+    "text-entry": sortAlphabetical(buckets["text-entry"]),
+    "layers-and-collections": sortAlphabetical(buckets["layers-and-collections"]),
+    "canvas-and-charts": sortAlphabetical(buckets["canvas-and-charts"])
+  };
+  for (const kind of populatedCategories)
+    alphabeticalEntriesByCategory[kind] ??= sortAlphabetical(buckets[kind] ?? []);
+  const pageTitleCache = /* @__PURE__ */ new Map();
+  return {
+    totalScenes,
+    populatedCategories,
+    categoryCounts,
+    entriesByCategory,
+    alphabeticalEntriesByCategory,
+    entryById,
+    jumpLabelById,
+    // Browsing by page or category never reads the full scene text.
+    get searchRecords() {
+      searchRecords ??= entries.map(indexSearchRecord);
+      return searchRecords;
+    },
+    getPageTitles: (category, pageSize) => {
+      const safeSize = Math.max(1, pageSize);
+      const key = `${category}:${safeSize}`;
+      const cached = pageTitleCache.get(key);
+      if (cached !== void 0) {
+        return cached;
+      }
+      const list = entriesByCategory[category] ?? [];
+      const pages = Math.max(1, Math.ceil(list.length / safeSize));
+      const titles2 = Array.from(
+        { length: pages },
+        (_unused, idx) => list.slice(idx * safeSize, (idx + 1) * safeSize).map((e) => e.title).join(" · ")
+      );
+      pageTitleCache.set(key, titles2);
+      return titles2;
+    }
+  };
+}
+
+// src/mods/simian-space/views/components/space.ts
+import { h_flex as h_flex141, v_flex as v_flex146 } from "gpui-base";
+import { div as div196, svg as svg38 } from "gpui-kit";
+var row = () => h_flex141().flex_wrap().items_center().gap(SPACE.s12);
+var stack = () => v_flex146().gap(SPACE.s8);
 var moving = (ctx) => ctx.anchorVisible !== false && !ctx.reducedMotion;
 function spaceEntries(worlds, meter2) {
   let template;
@@ -100791,7 +101104,7 @@ function spaceEntries(worlds, meter2) {
     };
   }
   function sample2(id, size2, label3, index = 0, used = 40, animate = false) {
-    return stack().items_center().child(drawWorld(worlds, body(id, index, used), size2, uiTokens(), id, animate)).child(div195().child(label3));
+    return stack().items_center().child(drawWorld(worlds, body(id, index, used), size2, uiTokens(), id, animate)).child(div196().child(label3));
   }
   return [
     {
@@ -100815,7 +101128,7 @@ function spaceEntries(worlds, meter2) {
                 meter2.isFpsHudEnabled()
               )
             );
-            if (ctx.reducedMotion) controls.child(div195().child("Motion off"));
+            if (ctx.reducedMotion) controls.child(div196().child("Motion off"));
             else
               controls.child(
                 button3(
@@ -100897,7 +101210,7 @@ function spaceEntries(worlds, meter2) {
           render(ctx) {
             const t = uiTokens();
             return stack().items_start().child(
-              ctx.reducedMotion ? div195().child("Motion off") : button3(
+              ctx.reducedMotion ? div196().child("Motion off") : button3(
                 ctx,
                 "orbit",
                 orbiting ? "Pause orbits" : "Start orbits",
@@ -100907,9 +101220,9 @@ function spaceEntries(worlds, meter2) {
                 orbiting
               )
             ).child(
-              h_flex140().w_full().flex_wrap().gap(SPACE.s8).children(
+              h_flex141().w_full().flex_wrap().gap(SPACE.s8).children(
                 [1, 2, 4].map((n) => {
-                  const disk = h_flex140().relative().size(132).items_center().justify_center().child(
+                  const disk = h_flex141().relative().size(132).items_center().justify_center().child(
                     svg38(ART.orbit).absolute().size(132).left(0).top(0).text_color(t.cyanMuted)
                   ).child(drawWorld(worlds, body(`orbit-${n}`), 96, t, "orbit", false));
                   for (let i = 0; i < n; i++) {
@@ -100918,7 +101231,7 @@ function spaceEntries(worlds, meter2) {
                     const period = orbiting && moving(ctx) ? orbitalPeriodMs(48) : null;
                     disk.child(period === null ? marker : marker.spin(period));
                   }
-                  return stack().items_center().flex_none().child(disk).child(div195().child(n === 1 ? "1 helper" : `${n} helpers`));
+                  return stack().items_center().flex_none().child(disk).child(div196().child(n === 1 ? "1 helper" : `${n} helpers`));
                 })
               )
             );
@@ -100944,7 +101257,7 @@ function spaceEntries(worlds, meter2) {
                 button3(ctx, "prev", "Previous", () => {
                   page = (page + pages - 1) % pages;
                 })
-              ).child(div195().child(`${page + 1} / ${pages}`)).child(
+              ).child(div196().child(`${page + 1} / ${pages}`)).child(
                 button3(ctx, "next", "Next", () => {
                   page = (page + 1) % pages;
                 })
@@ -100953,7 +101266,7 @@ function spaceEntries(worlds, meter2) {
               row().children(
                 AGENT_CATALOG.slice(start, start + pageSize).map(
                   (agent, i) => sample2(`identity-${agent.family}`, 96, agent.label, start + i).child(
-                    div195().text_color(uiTokens().textMuted).child(agent.providerLabel)
+                    div196().text_color(uiTokens().textMuted).child(agent.providerLabel)
                   )
                 )
               )
@@ -101218,313 +101531,6 @@ function createScrollAnchorTracker() {
 // src/mods/simian-space/views/components/index.ts
 import { h_flex as h_flex145, v_flex as v_flex151 } from "gpui-base";
 import { div as div200 } from "gpui-kit";
-
-// src/lib/simian-herdr-ui/kitchen-sink.ts
-import { h_flex as h_flex141, v_flex as v_flex146 } from "gpui-base";
-import { div as div196 } from "gpui-kit";
-import { window as herdrWindow4 } from "herdr";
-
-// src/lib/simian-herdr-ui/components/scene-types.ts
-var KIT_COMPONENT_CATEGORIES = [
-  "basics",
-  "text-entry",
-  "layers-and-collections",
-  "canvas-and-charts"
-];
-var KIT_CATEGORY_LABELS = {
-  basics: "Basics",
-  "text-entry": "Text entry",
-  "layers-and-collections": "Layers & collections",
-  "canvas-and-charts": "Canvas & charts"
-};
-function resolveEntrySkinStatus(skin, entryId) {
-  const hasCustomRule = skin.name !== "neutral" && skin.components[entryId] !== void 0;
-  if (hasCustomRule) {
-    return { skinned: true, label: `skinned · ${skin.name}` };
-  }
-  return { skinned: false, label: "headless · neutral skin" };
-}
-
-// src/lib/simian-herdr-ui/kitchen-sink.ts
-var DEFAULT_KITCHEN_SINK_PAGE_SIZE = 4;
-var kitchenSinkBrowserPrimitive = definePrimitive({
-  name: "kitchen-sink-browser",
-  state: (_options) => ({
-    category: "all",
-    selectedId: null,
-    page: 0,
-    density: "regular",
-    query: "",
-    preSearch: null,
-    expandedEntryIds: []
-  }),
-  api: (context) => {
-    const setQuery = (nextQuery, captureScrollItemIndex, onRestoreScroll) => {
-      const prev = context.store.get();
-      const hadQuery = prev.query.trim().length > 0;
-      const hasQuery = nextQuery.trim().length > 0;
-      if (!hadQuery && hasQuery) {
-        context.store.set({
-          query: nextQuery,
-          selectedId: null,
-          page: 0,
-          expandedEntryIds: [],
-          preSearch: {
-            category: prev.category,
-            selectedId: prev.selectedId,
-            page: prev.page,
-            scrollItemIndex: captureScrollItemIndex?.() ?? null
-          }
-        });
-        return;
-      }
-      if (hadQuery && hasQuery) {
-        context.store.set({ query: nextQuery, selectedId: null, page: 0, expandedEntryIds: [] });
-        return;
-      }
-      if (hadQuery && !hasQuery) {
-        const saved = prev.preSearch;
-        context.store.set({
-          query: "",
-          category: saved?.category ?? prev.category,
-          selectedId: saved?.selectedId ?? null,
-          page: saved?.page ?? 0,
-          preSearch: null,
-          expandedEntryIds: []
-        });
-        if (saved?.scrollItemIndex !== null && saved?.scrollItemIndex !== void 0) {
-          onRestoreScroll?.(saved.scrollItemIndex);
-        }
-        return;
-      }
-      if (prev.query !== nextQuery) {
-        context.store.set({ query: nextQuery });
-      }
-    };
-    return {
-      getState: () => context.store.get(),
-      setCategory: (category) => {
-        context.store.set({ category, selectedId: null, page: 0, expandedEntryIds: [] });
-      },
-      setSelectedId: (selectedId) => {
-        context.store.set({ selectedId, page: 0, expandedEntryIds: [] });
-      },
-      setPage: (page) => {
-        context.store.set({ page: Math.max(0, page), expandedEntryIds: [] });
-      },
-      expandEntry: (entryId) => {
-        const prev = context.store.get().expandedEntryIds;
-        if (!prev.includes(entryId)) {
-          context.store.set({ expandedEntryIds: [...prev, entryId] });
-        }
-      },
-      setDensity: (density) => {
-        context.store.set({ density });
-      },
-      setQuery,
-      clearQuery: (onRestoreScroll) => {
-        setQuery("", void 0, onRestoreScroll);
-      }
-    };
-  },
-  slots: (slot) => ({
-    root: slot({})
-  })
-});
-function categoryLabel(category) {
-  return KIT_CATEGORY_LABELS[category] ?? category.slice("custom:".length);
-}
-function detectKitchenSinkPlatform() {
-  try {
-    const info = herdrWindow4();
-    if (info !== null && typeof info.platform === "string") {
-      return info.platform;
-    }
-  } catch {
-  }
-  return "headless";
-}
-function getCatalogueIndex(entries) {
-  const existing = CATALOGUE_INDEX_CACHE.get(entries);
-  if (existing !== void 0) {
-    return existing;
-  }
-  const built = buildCatalogueIndex(entries);
-  CATALOGUE_INDEX_CACHE.set(entries, built);
-  return built;
-}
-function searchCatalogueIndex(index, rawQuery, activeCategory) {
-  const spacedQuery = normalizeQuerySpaced(rawQuery);
-  if (spacedQuery.length === 0) {
-    return {
-      allMatches: index.entriesByCategory.all,
-      categoryCounts: index.categoryCounts,
-      activeMatches: index.entriesByCategory[activeCategory] ?? []
-    };
-  }
-  const cached = CATALOGUE_SEARCH_CACHE.get(index);
-  if (cached !== void 0 && cached.query === spacedQuery && cached.category === activeCategory) {
-    return cached.result;
-  }
-  const tokens4 = spacedQuery.split(" ");
-  const compactQuery = spacedQuery.replace(/ /g, "");
-  const nameStarts = [];
-  const nameContains = [];
-  const rest = [];
-  for (const rec of index.searchRecords) {
-    if (!tokens4.every((tok) => rec.allSpaced.includes(tok) || rec.allCompact.includes(tok))) {
-      continue;
-    }
-    if (rec.titleSpaced.startsWith(spacedQuery) || rec.titleCompact.startsWith(compactQuery) || rec.idSpaced.startsWith(spacedQuery) || rec.idCompact.startsWith(compactQuery)) {
-      nameStarts.push(rec.entry);
-    } else if (rec.titleSpaced.includes(spacedQuery) || rec.titleCompact.includes(compactQuery) || rec.idSpaced.includes(spacedQuery) || rec.idCompact.includes(compactQuery) || tokens4.every((tok) => rec.titleSpaced.includes(tok) || rec.titleCompact.includes(tok))) {
-      nameContains.push(rec.entry);
-    } else {
-      rest.push(rec.entry);
-    }
-  }
-  const byTitle = (a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" });
-  nameStarts.sort(byTitle);
-  nameContains.sort(byTitle);
-  rest.sort(byTitle);
-  const allMatches = [...nameStarts, ...nameContains, ...rest];
-  const categoryCounts = {
-    basics: 0,
-    "text-entry": 0,
-    "layers-and-collections": 0,
-    "canvas-and-charts": 0
-  };
-  for (const kind of index.populatedCategories) categoryCounts[kind] = 0;
-  for (const entry of allMatches) {
-    categoryCounts[entry.category] = (categoryCounts[entry.category] ?? 0) + 1;
-  }
-  const activeMatches = activeCategory === "all" ? allMatches : allMatches.filter((entry) => entry.category === activeCategory);
-  const result = { allMatches, categoryCounts, activeMatches };
-  CATALOGUE_SEARCH_CACHE.set(index, { query: spacedQuery, category: activeCategory, result });
-  return result;
-}
-function sliceCataloguePage(entries, category, selectedId, requestedPage, pageSize) {
-  const index = getCatalogueIndex(entries);
-  const categoryEntries = index.entriesByCategory[category] ?? [];
-  let matching;
-  if (selectedId === null) {
-    matching = categoryEntries;
-  } else {
-    const found = index.entryById.get(selectedId);
-    matching = found !== void 0 && (category === "all" || found.category === category) ? [found] : [];
-  }
-  const safeSize = Math.max(1, pageSize);
-  const totalPages = Math.max(1, Math.ceil(matching.length / safeSize));
-  const pageIndex = Math.min(Math.max(0, requestedPage), totalPages - 1);
-  const start = pageIndex * safeSize;
-  return {
-    categoryEntries,
-    pageEntries: matching.slice(start, start + safeSize),
-    pageIndex,
-    totalPages
-  };
-}
-var CATALOGUE_INDEX_CACHE = /* @__PURE__ */ new WeakMap();
-var CATALOGUE_SEARCH_CACHE = /* @__PURE__ */ new WeakMap();
-function normalizeSearchSpaced(raw) {
-  return raw.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/[-_\s]+/g, " ").trim();
-}
-function normalizeQuerySpaced(raw) {
-  return raw.toLowerCase().replace(/[-_\s]+/g, " ").trim();
-}
-function buildCatalogueIndex(entries) {
-  const kinds = new Set(KIT_COMPONENT_CATEGORIES);
-  const buckets = {
-    basics: [],
-    "text-entry": [],
-    "layers-and-collections": [],
-    "canvas-and-charts": []
-  };
-  const entryById = /* @__PURE__ */ new Map();
-  const jumpLabelById = /* @__PURE__ */ new Map();
-  const searchRecords = [];
-  let totalScenes = 0;
-  for (const entry of entries) {
-    totalScenes += entry.scenes.length;
-    kinds.add(entry.category);
-    const bucket2 = buckets[entry.category] ?? [];
-    bucket2.push(entry);
-    buckets[entry.category] = bucket2;
-    entryById.set(entry.id, entry);
-    jumpLabelById.set(entry.id, `${entry.title} (${entry.scenes.length})`);
-    const titleSpaced = normalizeSearchSpaced(entry.title);
-    const idSpaced = normalizeSearchSpaced(entry.id);
-    const allSpaced = normalizeSearchSpaced(
-      [
-        entry.title,
-        entry.id,
-        categoryLabel(entry.category),
-        entry.category,
-        ...entry.parts,
-        entry.summary,
-        ...entry.scenes.flatMap((scene) => [scene.title, scene.description])
-      ].join(" ")
-    );
-    searchRecords.push({
-      entry,
-      titleSpaced,
-      titleCompact: titleSpaced.replace(/ /g, ""),
-      idSpaced,
-      idCompact: idSpaced.replace(/ /g, ""),
-      allSpaced,
-      allCompact: allSpaced.replace(/ /g, "")
-    });
-  }
-  const categoryCounts = {
-    basics: buckets.basics.length,
-    "text-entry": buckets["text-entry"].length,
-    "layers-and-collections": buckets["layers-and-collections"].length,
-    "canvas-and-charts": buckets["canvas-and-charts"].length
-  };
-  for (const kind of kinds) categoryCounts[kind] = buckets[kind]?.length ?? 0;
-  const populatedCategories = [...kinds].filter((cat) => (categoryCounts[cat] ?? 0) > 0);
-  const entriesByCategory = {
-    all: entries,
-    ...buckets
-  };
-  const sortAlphabetical = (list) => [...list].sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }));
-  const alphabeticalEntriesByCategory = {
-    all: sortAlphabetical(entries),
-    basics: sortAlphabetical(buckets.basics),
-    "text-entry": sortAlphabetical(buckets["text-entry"]),
-    "layers-and-collections": sortAlphabetical(buckets["layers-and-collections"]),
-    "canvas-and-charts": sortAlphabetical(buckets["canvas-and-charts"])
-  };
-  for (const kind of populatedCategories)
-    alphabeticalEntriesByCategory[kind] ??= sortAlphabetical(buckets[kind] ?? []);
-  const pageTitleCache = /* @__PURE__ */ new Map();
-  return {
-    totalScenes,
-    populatedCategories,
-    categoryCounts,
-    entriesByCategory,
-    alphabeticalEntriesByCategory,
-    entryById,
-    jumpLabelById,
-    searchRecords,
-    getPageTitles: (category, pageSize) => {
-      const safeSize = Math.max(1, pageSize);
-      const key = `${category}:${safeSize}`;
-      const cached = pageTitleCache.get(key);
-      if (cached !== void 0) {
-        return cached;
-      }
-      const list = entriesByCategory[category] ?? [];
-      const pages = Math.max(1, Math.ceil(list.length / safeSize));
-      const titles2 = Array.from(
-        { length: pages },
-        (_unused, idx) => list.slice(idx * safeSize, (idx + 1) * safeSize).map((e) => e.title).join(" · ")
-      );
-      pageTitleCache.set(key, titles2);
-      return titles2;
-    }
-  };
-}
 
 // src/mods/simian-space/views/components/layout.ts
 import { v_flex as v_flex147 } from "gpui-base";
@@ -102044,6 +102050,7 @@ var ComponentsController = class {
   init() {
     if (this.scrollHandle === null) {
       this.scrollHandle = ScrollHandle.new();
+      getCatalogueIndex(this.entries);
     }
   }
   renderContext(reducedMotion, canvasWidth) {

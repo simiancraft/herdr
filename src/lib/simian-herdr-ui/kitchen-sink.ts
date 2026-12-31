@@ -236,7 +236,7 @@ interface CatalogueJumpPillStyleSet {
 }
 
 /**
- * Memoizes static catalogue groupings, scene counts, jump labels, precomputed
+ * Memoizes static catalogue groupings, scene counts, jump labels, lazy
  * search text, and page hover titles per `entries` reference so no static
  * structure is re-scanned on `notify()`.
  */
@@ -254,7 +254,7 @@ export function getCatalogueIndex(
 
 /**
  * Filters and ranks catalogue entries using the precomputed `searchRecords`
- * built once in `getCatalogueIndex`.
+ * built once on the first non-empty query.
  *
  * Matching rules:
  * - Case-insensitive; spaces, hyphens, underscores, and collapsed compounds
@@ -527,6 +527,31 @@ function normalizeQuerySpaced(raw: string): string {
     .trim();
 }
 
+function indexSearchRecord(entry: KitCatalogueEntry): IndexedCatalogueSearchRecord {
+  const titleSpaced = normalizeSearchSpaced(entry.title);
+  const idSpaced = normalizeSearchSpaced(entry.id);
+  const allSpaced = normalizeSearchSpaced(
+    [
+      entry.title,
+      entry.id,
+      categoryLabel(entry.category),
+      entry.category,
+      ...entry.parts,
+      entry.summary,
+      ...entry.scenes.flatMap((scene) => [scene.title, scene.description]),
+    ].join(' '),
+  );
+  return {
+    entry,
+    titleSpaced,
+    titleCompact: titleSpaced.replace(/ /g, ''),
+    idSpaced,
+    idCompact: idSpaced.replace(/ /g, ''),
+    allSpaced,
+    allCompact: allSpaced.replace(/ /g, ''),
+  };
+}
+
 function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): PrecomputedCatalogueIndex {
   const kinds = new Set(KIT_COMPONENT_CATEGORIES);
   const buckets: Record<KitComponentCategory, KitCatalogueEntry[]> = {
@@ -537,7 +562,7 @@ function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): Precomputed
   };
   const entryById = new Map<string, KitCatalogueEntry>();
   const jumpLabelById = new Map<string, string>();
-  const searchRecords: IndexedCatalogueSearchRecord[] = [];
+  let searchRecords: readonly IndexedCatalogueSearchRecord[] | undefined;
   let totalScenes = 0;
 
   for (const entry of entries) {
@@ -548,29 +573,6 @@ function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): Precomputed
     buckets[entry.category] = bucket;
     entryById.set(entry.id, entry);
     jumpLabelById.set(entry.id, `${entry.title} (${entry.scenes.length})`);
-
-    const titleSpaced = normalizeSearchSpaced(entry.title);
-    const idSpaced = normalizeSearchSpaced(entry.id);
-    const allSpaced = normalizeSearchSpaced(
-      [
-        entry.title,
-        entry.id,
-        categoryLabel(entry.category),
-        entry.category,
-        ...entry.parts,
-        entry.summary,
-        ...entry.scenes.flatMap((scene) => [scene.title, scene.description]),
-      ].join(' '),
-    );
-    searchRecords.push({
-      entry,
-      titleSpaced,
-      titleCompact: titleSpaced.replace(/ /g, ''),
-      idSpaced,
-      idCompact: idSpaced.replace(/ /g, ''),
-      allSpaced,
-      allCompact: allSpaced.replace(/ /g, ''),
-    });
   }
 
   const categoryCounts: Record<KitComponentCategory, number> = {
@@ -609,7 +611,11 @@ function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): Precomputed
     alphabeticalEntriesByCategory,
     entryById,
     jumpLabelById,
-    searchRecords,
+    // Browsing by page or category never reads the full scene text.
+    get searchRecords() {
+      searchRecords ??= entries.map(indexSearchRecord);
+      return searchRecords;
+    },
     getPageTitles: (category, pageSize) => {
       const safeSize = Math.max(1, pageSize);
       const key = `${category}:${safeSize}`;
