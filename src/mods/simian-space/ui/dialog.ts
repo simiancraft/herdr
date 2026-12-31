@@ -1,4 +1,3 @@
-import { HEADING_FONT } from './tokens.ts';
 /**
  * Domain-free modal dialog chrome primitive: full-viewport translucent veil,
  * centered square plate, balanced title strip with dedicated close button,
@@ -8,9 +7,14 @@ import { HEADING_FONT } from './tokens.ts';
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { displayTitle } from './display-title.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
-import { CONTROL, ICON_SIZE, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
+import { CONTROL, ICON_SIZE, RULE, SPACE } from './tokens.ts';
+
+const DIALOG_TITLE_HEIGHT = 12;
+const DIALOG_TITLE_MIN_HEIGHT = 9;
+const DIALOG_TITLE_MAX_RATIO = 19;
 
 export interface DialogOptions {
   readonly id: string;
@@ -32,6 +36,11 @@ export interface DialogOptions {
  */
 export function dialog(t: UiTokens, options: DialogOptions): NativeElement {
   const closeButton = renderDialogCloseButton(t, options);
+  const titleLaneW = Math.max(SPACE.s0, options.width - CONTROL.dialogCloseSize * 2 - SPACE.s16);
+  const titleHeight = Math.min(
+    DIALOG_TITLE_HEIGHT,
+    Math.max(DIALOG_TITLE_MIN_HEIGHT, Math.floor(titleLaneW / DIALOG_TITLE_MAX_RATIO)),
+  );
   const titleStrip = h_flex()
     .w_full()
     .h(CONTROL.dialogTitleH)
@@ -49,12 +58,8 @@ export function dialog(t: UiTokens, options: DialogOptions): NativeElement {
         .flex()
         .items_center()
         .justify_center()
-        .font_family(HEADING_FONT)
-        .text_size(TEXT_SIZE.title)
-        .font_semibold()
-        .text_color(t.text)
-        .truncate()
-        .child(options.title),
+        .overflow_hidden()
+        .child(displayTitle(options.title, titleHeight, t.text)),
     )
     .child(closeButton);
 

@@ -1111,4 +1111,52 @@ describe('SimianSpace main.ts integration behavior', () => {
       view.close(cx);
     }
   });
+
+  test('workspace shell mounts 6-plane Cinder Veil galactic backdrop with slow parallax respecting Motion toggle', () => {
+    herdrMock.props = () => ({ demo: true });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      const sky = findById(root, 'simian-space-sky');
+      expect(sky).not.toBeNull();
+      const backdrop = findById(root, 'simian-space-galactic-backdrop');
+      expect(backdrop).not.toBeNull();
+
+      const countLoops = (node: RecordedNode): number => {
+        let total = node.calls.filter((c) => c.method === 'loop').length;
+        for (const child of node.childNodes) {
+          total += countLoops(child);
+        }
+        return total;
+      };
+      const collectImages = (node: RecordedNode, out: string[] = []): string[] => {
+        if (node.kind === 'image' && node.srcPath !== null) out.push(node.srcPath);
+        for (const child of node.childNodes) collectImages(child, out);
+        return out;
+      };
+
+      const images = collectImages(backdrop as RecordedNode);
+      expect(images).toEqual([
+        'mods/simian-space/sky-cinder-gas.svg',
+        'mods/simian-space/sky-cinder-shell.svg',
+        'mods/simian-space/sky-cinder-distant.svg',
+        'mods/simian-space/sky-cinder-foreground.svg',
+        'mods/simian-space/sky-cinder-gas-anchors.svg',
+        'mods/simian-space/sky-cinder-shell-anchors.svg',
+      ]);
+      // 6 planes x 2 axes (48s X, 24s Y) = 12 native parallax loops when Motion is on
+      expect(countLoops(backdrop as RecordedNode)).toBe(12);
+
+      // Toggling reduced motion removes all parallax loops immediately
+      findById(root, 'toggle-reduced-motion')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      const staticBackdrop = findById(root, 'simian-space-galactic-backdrop');
+      expect(staticBackdrop).not.toBeNull();
+      expect(countLoops(staticBackdrop as RecordedNode)).toBe(0);
+    } finally {
+      view.close(cx);
+    }
+  });
 });

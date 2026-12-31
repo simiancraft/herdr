@@ -10,7 +10,6 @@ export const RAIL_NARROW_W = 196;
 export const TOP_BAR_H = CONTROL.topBarH;
 export const BOTTOM_BAR_H = CONTROL.bottomBarH;
 const NARROW_BREAKPOINT_W = 960;
-const SKY_ASPECT = 1456 / 816;
 
 interface CanvasBudget {
   narrowWindow: boolean;
@@ -32,24 +31,6 @@ export function computeCanvasBudget(
   const canvasWidth = Math.max(320, viewportWidth - railWidth - inspectorWidth);
   const canvasHeight = Math.max(240, viewportHeight - TOP_BAR_H - BOTTOM_BAR_H);
   return { narrowWindow, railWidth, inspectorWidth, canvasWidth, canvasHeight };
-}
-
-interface SkyCoverRect {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
-export function computeSkyCover(viewportWidth: number, viewportHeight: number): SkyCoverRect {
-  const width = Math.max(viewportWidth, Math.ceil(viewportHeight * SKY_ASPECT));
-  const height = Math.max(viewportHeight, Math.ceil(viewportWidth / SKY_ASPECT));
-  return {
-    left: Math.round((viewportWidth - width) / 2),
-    top: Math.round((viewportHeight - height) / 2),
-    width,
-    height,
-  };
 }
 
 interface WorkspaceZones {

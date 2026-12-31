@@ -1,11 +1,12 @@
 /** Workspace shell chassis: mounts sky backdrop, persistent chrome zones, and caller content zones. */
 
 import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
-import { image } from 'gpui-kit';
-import { ART } from '../../model/assets.ts';
+import { div } from 'gpui-kit';
+import type { KitRenderContext } from '../../../../lib/simian-herdr-ui/adapter/render-part.ts';
+import { renderGalacticBackdrop } from '../../../../lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts';
 import { INSPECTOR_W } from '../../model/geometry.ts';
 import { renderActionNoticeBar, renderBottomBar } from './bottom-bar.ts';
-import { computeSkyCover, workspaceLayout } from './layout.ts';
+import { workspaceLayout } from './layout.ts';
 import { renderFocusHintBar } from './parts/focus-hint-bar.ts';
 import { renderLeftRail } from './rail.ts';
 import { renderTopBar } from './top-bar.ts';
@@ -15,6 +16,7 @@ interface WorkspaceShellProps {
   shellProps: ShellProps;
   viewportWidth: number;
   viewportHeight: number;
+  backdropContext?: KitRenderContext | undefined;
   canvasZone: NativeElement;
   inspectorZone: NativeElement | null;
   actionNotice: string | null;
@@ -35,9 +37,29 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
   const { shellProps, viewportWidth, viewportHeight, buildHudOverlay } = props;
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
-  const sky = computeSkyCover(viewportWidth, viewportHeight);
 
-  const skyZone = image(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height);
+  const skyZone = div()
+    .id('simian-space-sky')
+    .absolute()
+    .inset_0()
+    .overflow_hidden()
+    .child(
+      renderGalacticBackdrop(
+        props.backdropContext ?? {
+          reducedMotion: shellProps.reducedMotion,
+          canvasWidth: viewportWidth,
+        },
+        {
+          id: 'simian-space-galactic-backdrop',
+          scene: 'cinder',
+          motion: 'auto',
+          variant: 'ambient',
+          reducedMotion: shellProps.reducedMotion,
+          viewportWidth,
+          viewportHeight,
+        },
+      ),
+    );
 
   const actionNoticeZone =
     props.actionNotice !== null

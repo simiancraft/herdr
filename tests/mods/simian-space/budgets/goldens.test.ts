@@ -180,11 +180,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'About modal open (650x535)',
-    'b1ea83316475642bdce28888cbb0d3c685ee9192d41b2e321449239477ff0996',
+    '4326708ed73fc00edd48cade6a26397a340edd07ddacfa9aad34974d10711de9',
   ],
   [
     'About modal open (1280x800)',
-    'd17b93e30f6f1f3f9db7a8be0b919b2326cdf0c8d34b32ac87007daa620a2274',
+    '40a820bac0c64d37d22c6116c53b76d61e674f8e06811859019ec20caa984826',
   ],
   [
     'Left rail Factory card (wide)',

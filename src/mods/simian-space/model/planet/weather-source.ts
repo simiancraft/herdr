@@ -16,6 +16,7 @@ export function createWeatherSourceBake(
   height = 128,
   mode: 'periodic' | 'resvg' = 'periodic',
   clock: () => number = Date.now,
+  options: { readonly channels?: readonly number[]; readonly nyquist?: boolean } = {},
 ) {
   range(width, 1, 2048, 'Width');
   range(height, 1, 2048, 'Height');
@@ -29,6 +30,16 @@ export function createWeatherSourceBake(
   if (!node) throw new Error('Missing weather source');
   const a = node.attributes;
   const frequency = (a.baseFrequency ?? '').split(/\s+/).map(Number);
+  const channels = options.channels ?? [0, 1, 2, 3];
+  for (const channel of channels)
+    if (!Number.isInteger(channel) || channel < 0 || channel > 3) throw new RangeError('Channel');
+  const fx = frequency[0] ?? 0;
+  const fy = frequency[1] ?? fx;
+  const limit = Math.max(
+    1,
+    1 + Math.floor(Math.log2(Math.min(width / (1792 * fx), height / (896 * fy)))),
+  );
+  const octaves = options.nyquist ? Math.min(Number(a.numOctaves), limit) : Number(a.numOctaves);
   const sample = createSvgTurbulence(Number(a.seed));
   const pixels = new Uint8Array(width * height * 4);
   let cursor = 0;
@@ -41,7 +52,7 @@ export function createWeatherSourceBake(
         for (; cursor < end; cursor++) {
           const x = cursor % width,
             y = Math.floor(cursor / width);
-          for (let c = 0; c < 4; c++)
+          for (const c of channels)
             pixels[cursor * 4 + c] = Math.round(
               255 *
                 Math.max(
@@ -54,7 +65,7 @@ export function createWeatherSourceBake(
                       (y * 448) / height,
                       frequency[0] ?? 0,
                       frequency[1] ?? frequency[0] ?? 0,
-                      Number(a.numOctaves),
+                      octaves,
                       a.type === 'fractalNoise',
                       mode === 'periodic' ? 896 : width,
                       mode === 'periodic' ? 448 : height,

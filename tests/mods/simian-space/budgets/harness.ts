@@ -91,19 +91,30 @@ export const { v_flex, v_virtual_list } = (await import('gpui-base' as string)) 
 };
 
 const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
-const { computeCanvasBudget, computeSkyCover, workspaceLayout } = await importMod<{
+const { computeCanvasBudget, workspaceLayout } = await importMod<{
   computeCanvasBudget: (
     w: number,
     h: number,
     inspectorOpen: boolean,
     panelInspectorWidth: number,
   ) => { canvasWidth: number; canvasHeight: number; narrowWindow: boolean };
-  computeSkyCover: (
-    w: number,
-    h: number,
-  ) => { left: number; top: number; width: number; height: number };
   workspaceLayout: (props: Record<string, unknown>) => RecordedNode;
 }>('views/shell/layout.ts');
+
+function computeFixtureSkyCover(
+  w: number,
+  h: number,
+): { left: number; top: number; width: number; height: number } {
+  const aspect = 1456 / 816;
+  const width = Math.max(w, Math.ceil(h * aspect));
+  const height = Math.max(h, Math.ceil(w / aspect));
+  return {
+    left: Math.round((w - width) / 2),
+    top: Math.round((h - height) / 2),
+    width,
+    height,
+  };
+}
 const { renderTopBar } = await importMod<{
   renderTopBar: (props: Record<string, unknown>) => RecordedNode;
 }>('views/shell/top-bar.ts');
@@ -748,7 +759,7 @@ export function renderLiveWorkspace(
   const mode = opts?.mode ?? 'live';
   const planetId = opts?.planetId ?? null;
   const budget = computeCanvasBudget(870, 535, false, INSPECTOR_W);
-  const sky = computeSkyCover(870, 535);
+  const sky = computeFixtureSkyCover(870, 535);
   const machineId =
     scale === 'galaxy' || scale === 'system' || scale === 'planet'
       ? (fleet.snapshot.machines[0]?.id ?? null)

@@ -352,6 +352,7 @@ export default class SimianSpace extends View {
       }),
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
+      backdropContext: this.components.renderContext(this.nav.reducedMotion, this.viewportWidth),
       canvasZone,
       inspectorZone,
       actionNotice: this.actionNotice,

@@ -32,6 +32,7 @@ import { buildNeutralDrawerSkin } from './neutral-drawer.ts';
 import { buildNeutralEmptyStateSkin } from './neutral-empty-state.ts';
 import { buildNeutralFieldSkin } from './neutral-field.ts';
 import { buildNeutralFileInputSkin } from './neutral-file-input.ts';
+import { buildNeutralGalacticBackdropSkin } from './neutral-galactic-backdrop.ts';
 import { buildNeutralHoverCardSkin } from './neutral-hover-card.ts';
 import { buildNeutralInputSkin } from './neutral-input.ts';
 import { buildNeutralKeyboardHintSkin } from './neutral-keyboard-hint.ts';
@@ -147,6 +148,7 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     command: buildNeutralCommandSkin,
     'navigation-menu': buildNeutralNavigationMenuSkin,
     select: buildNeutralSelectSkin,
+    'galactic-backdrop': buildNeutralGalacticBackdropSkin,
   },
   fallback: buildNeutralFallbackSkin,
 });
