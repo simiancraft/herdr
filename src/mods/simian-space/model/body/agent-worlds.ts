@@ -76,6 +76,32 @@ export function parseAgentRoster(raw: unknown): readonly AgentIdentity[] {
   return [...result.values()];
 }
 
+// The noise density is concentrated near the middle of its range. A linear ramp
+// leaves the first few steps clear and saturates the last few. Keep distinct
+// thresholds through the usable band and reserve a clear sky for zero.
+const CLOUD_COVER = [0, 0.29, 0.325, 0.35, 0.375, 0.395, 0.415, 0.435, 0.46] as const;
+
+// Preserve the provider's colours and give siblings different coastline scales.
+const LANDFORMS: Partial<Record<Family, readonly [number, number]>> = {
+  opus: [1.74, 0.49],
+  sonnet: [0.66, 0.54],
+  fable: [2.1, 0.44],
+  haiku: [0.45, 0.4],
+  'claude-code': [1.2, 0.61],
+  agy: [0.77, 0.56],
+  hydrogen: [1.15, 0.58],
+  carbon: [2.45, 0.63],
+  'gemini-cli': [1.5, 0.36],
+};
+
+// Warm summits and dark basalt keep bright terrain distinct from white clouds.
+const SUMMITS: Partial<Record<Provider, number>> = {
+  anthropic: 0xffb579,
+  alibaba: 0xe1c2ff,
+  beam: 0xffe366,
+  unknown: 0x818589,
+};
+
 /** Use a bounded set of context images. Missing coverage has a separate key and the view marks it as missing. */
 export function agentWorldFor(
   agent: AgentIdentity,
@@ -86,16 +112,18 @@ export function agentWorldFor(
   if (!base) throw new Error('Missing seeded world');
   const {
     colors: [deep, shelf, land, ridge],
-    continentSize,
-    seaLevel,
+    continentSize: scale,
+    seaLevel: coast,
     ruggedness,
   } = PROVIDERS[agent.provider];
+  const [continentSize, seaLevel] = LANDFORMS[agent.family] ?? [scale, coast];
+  const unknown = agent.provider === 'unknown';
   const palette = base.geology.palette.map((_, i) =>
     i < 18
       ? blend(deep, shelf, i / 17)
       : i < 33
         ? blend(land, ridge, (i - 18) / 15)
-        : blend(ridge, 0xffffff, (i - 33) / 7),
+        : blend(ridge, SUMMITS[agent.provider] ?? 0xffffff, (i - 33) / 7),
   );
   const level =
     contextShare === null || !Number.isFinite(contextShare)
@@ -108,10 +136,13 @@ export function agentWorldFor(
       ...base,
       geology: { ...base.geology, palette, continentSize, seaLevel, ruggedness },
       atmosphere: { color: blend(shelf, land, 0.4), strength: 0.51 },
-      weather: { softness: 0.16, cloudCover: level === null ? 0 : level / 8 },
+      weather: {
+        softness: 0.16,
+        cloudCover: (CLOUD_COVER[level ?? 0] ?? 0) * (unknown ? 0.87 : 1),
+      },
     },
   };
-  return { ...result, key: `agent-${hashPlanetDefinition(result)}-${level ?? 'na'}` };
+  return { ...result, key: `agent-v2-${hashPlanetDefinition(result)}-${level ?? 'na'}` };
 }
 
 function familyFor(model: string): Family {

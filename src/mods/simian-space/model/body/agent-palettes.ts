@@ -16,14 +16,14 @@ export const PROVIDERS = {
   },
   anthropic: {
     label: 'Anthropic',
-    colors: [0x602339, 0xb94329, 0xef8050, 0xffe4ae],
+    colors: [0x602339, 0xb94329, 0xef8050, 0xff9f68],
     continentSize: 1.5,
     seaLevel: 0.26,
     ruggedness: 0.8,
   },
   alibaba: {
     label: 'Alibaba',
-    colors: [0x261465, 0x743cda, 0xbd86ff, 0xf8cfff],
+    colors: [0x261465, 0x743cda, 0xbd86ff, 0xcb9cf4],
     continentSize: 0.5,
     seaLevel: 0.37,
     ruggedness: 0.68,
@@ -53,14 +53,14 @@ export const PROVIDERS = {
     label: 'NVIDIA',
     colors: [0x17380a, 0x60ad14, 0xb1e225, 0xfff278],
     continentSize: 0.65,
-    seaLevel: 0.38,
+    seaLevel: 0.45,
     ruggedness: 0.89,
   },
   zai: {
     label: 'Z.ai',
-    colors: [0x301b52, 0x9a69e7, 0xe5dafa, 0xffffff],
+    colors: [0x1a0b42, 0x7845c2, 0xc48ef2, 0xefe2ff],
     continentSize: 1.9,
-    seaLevel: 0.39,
+    seaLevel: 0.61,
     ruggedness: 0.71,
   },
   minimax: {
@@ -72,9 +72,9 @@ export const PROVIDERS = {
   },
   xiaomi: {
     label: 'Xiaomi',
-    colors: [0x6a250d, 0xed5600, 0xffa125, 0xfff3ae],
-    continentSize: 0.52,
-    seaLevel: 0.32,
+    colors: [0x45130c, 0xb73508, 0xe57d10, 0xffdb6a],
+    continentSize: 1.66,
+    seaLevel: 0.48,
     ruggedness: 0.46,
   },
   openbmb: {
@@ -93,9 +93,9 @@ export const PROVIDERS = {
   },
   beam: {
     label: 'Beam',
-    colors: [0x725100, 0xfcb600, 0xfcea5a, 0xfff8d5],
-    continentSize: 0.92,
-    seaLevel: 0.29,
+    colors: [0x512401, 0xc38006, 0xfcea5a, 0xfff8d5],
+    continentSize: 1.72,
+    seaLevel: 0.56,
     ruggedness: 0.24,
   },
   ricursive: {
@@ -122,22 +122,22 @@ export const PROVIDERS = {
   mistral: {
     label: 'Mistral',
     colors: [0x781825, 0xd85829, 0xfcb045, 0xffeaa2],
-    continentSize: 0.74,
-    seaLevel: 0.35,
-    ruggedness: 0.91,
+    continentSize: 1.83,
+    seaLevel: 0.52,
+    ruggedness: 0.42,
   },
   local: {
     label: 'Local',
-    colors: [0x153233, 0x328881, 0x94c8b3, 0xf7ffd8],
-    continentSize: 0.93,
-    seaLevel: 0.45,
-    ruggedness: 0.7,
+    colors: [0x361437, 0x713152, 0xe49145, 0xffcb67],
+    continentSize: 2.15,
+    seaLevel: 0.54,
+    ruggedness: 0.18,
   },
   ath: {
     label: 'ATH-MaaS',
-    colors: [0x34225d, 0x874cbb, 0xe596bf, 0xfdd6cd],
+    colors: [0x4c1846, 0xb44980, 0xeb8c7e, 0xffdac4],
     continentSize: 1.3,
-    seaLevel: 0.37,
+    seaLevel: 0.5,
     ruggedness: 0.56,
   },
   opengvlab: {
@@ -149,10 +149,10 @@ export const PROVIDERS = {
   },
   unknown: {
     label: 'Unknown',
-    colors: [0x252733, 0x545e71, 0x929da9, 0xe9ecf3],
-    continentSize: 1.3,
-    seaLevel: 0.44,
-    ruggedness: 0.35,
+    colors: [0x141922, 0x2d3339, 0x45494d, 0x696d70],
+    continentSize: 0.54,
+    seaLevel: 0.55,
+    ruggedness: 0.78,
   },
 } as const;
 export const FAMILIES = {

@@ -3500,14 +3500,14 @@ var PROVIDERS = {
   },
   anthropic: {
     label: "Anthropic",
-    colors: [6300473, 12141353, 15695952, 16770222],
+    colors: [6300473, 12141353, 15695952, 16752488],
     continentSize: 1.5,
     seaLevel: 0.26,
     ruggedness: 0.8
   },
   alibaba: {
     label: "Alibaba",
-    colors: [2495589, 7617754, 12420863, 16306175],
+    colors: [2495589, 7617754, 12420863, 13343988],
     continentSize: 0.5,
     seaLevel: 0.37,
     ruggedness: 0.68
@@ -3537,14 +3537,14 @@ var PROVIDERS = {
     label: "NVIDIA",
     colors: [1521674, 6335764, 11657765, 16773752],
     continentSize: 0.65,
-    seaLevel: 0.38,
+    seaLevel: 0.45,
     ruggedness: 0.89
   },
   zai: {
     label: "Z.ai",
-    colors: [3152722, 10119655, 15063802, 16777215],
+    colors: [1706818, 7882178, 12881650, 15721215],
     continentSize: 1.9,
-    seaLevel: 0.39,
+    seaLevel: 0.61,
     ruggedness: 0.71
   },
   minimax: {
@@ -3556,9 +3556,9 @@ var PROVIDERS = {
   },
   xiaomi: {
     label: "Xiaomi",
-    colors: [6956301, 15554048, 16752933, 16774062],
-    continentSize: 0.52,
-    seaLevel: 0.32,
+    colors: [4526860, 12006664, 15039760, 16767850],
+    continentSize: 1.66,
+    seaLevel: 0.48,
     ruggedness: 0.46
   },
   openbmb: {
@@ -3577,9 +3577,9 @@ var PROVIDERS = {
   },
   beam: {
     label: "Beam",
-    colors: [7491840, 16561664, 16575066, 16775381],
-    continentSize: 0.92,
-    seaLevel: 0.29,
+    colors: [5317633, 12812294, 16575066, 16775381],
+    continentSize: 1.72,
+    seaLevel: 0.56,
     ruggedness: 0.24
   },
   ricursive: {
@@ -3606,22 +3606,22 @@ var PROVIDERS = {
   mistral: {
     label: "Mistral",
     colors: [7870501, 14178345, 16560197, 16771746],
-    continentSize: 0.74,
-    seaLevel: 0.35,
-    ruggedness: 0.91
+    continentSize: 1.83,
+    seaLevel: 0.52,
+    ruggedness: 0.42
   },
   local: {
     label: "Local",
-    colors: [1389107, 3311745, 9750707, 16252888],
-    continentSize: 0.93,
-    seaLevel: 0.45,
-    ruggedness: 0.7
+    colors: [3544119, 7418194, 14979397, 16763751],
+    continentSize: 2.15,
+    seaLevel: 0.54,
+    ruggedness: 0.18
   },
   ath: {
     label: "ATH-MaaS",
-    colors: [3416669, 8867003, 15046335, 16635597],
+    colors: [4986950, 11815296, 15436926, 16767684],
     continentSize: 1.3,
-    seaLevel: 0.37,
+    seaLevel: 0.5,
     ruggedness: 0.56
   },
   opengvlab: {
@@ -3633,10 +3633,10 @@ var PROVIDERS = {
   },
   unknown: {
     label: "Unknown",
-    colors: [2434867, 5529201, 9608617, 15330547],
-    continentSize: 1.3,
-    seaLevel: 0.44,
-    ruggedness: 0.35
+    colors: [1317154, 2962233, 4540749, 6909296],
+    continentSize: 0.54,
+    seaLevel: 0.55,
+    ruggedness: 0.78
   }
 };
 var FAMILIES = {
@@ -6469,18 +6469,38 @@ function parseAgentRoster(raw) {
   }
   return [...result.values()];
 }
+var CLOUD_COVER = [0, 0.29, 0.325, 0.35, 0.375, 0.395, 0.415, 0.435, 0.46];
+var LANDFORMS = {
+  opus: [1.74, 0.49],
+  sonnet: [0.66, 0.54],
+  fable: [2.1, 0.44],
+  haiku: [0.45, 0.4],
+  "claude-code": [1.2, 0.61],
+  agy: [0.77, 0.56],
+  hydrogen: [1.15, 0.58],
+  carbon: [2.45, 0.63],
+  "gemini-cli": [1.5, 0.36]
+};
+var SUMMITS = {
+  anthropic: 16758137,
+  alibaba: 14795519,
+  beam: 16769894,
+  unknown: 8488329
+};
 function agentWorldFor(agent, contextShare = null) {
   const seed2 = seededSvgPlanetDefinition(JSON.stringify([agent.provider, agent.model]));
   const base = seed2.planet;
   if (!base) throw new Error("Missing seeded world");
   const {
     colors: [deep, shelf, land, ridge],
-    continentSize,
-    seaLevel,
+    continentSize: scale,
+    seaLevel: coast,
     ruggedness
   } = PROVIDERS[agent.provider];
+  const [continentSize, seaLevel] = LANDFORMS[agent.family] ?? [scale, coast];
+  const unknown = agent.provider === "unknown";
   const palette = base.geology.palette.map(
-    (_, i) => i < 18 ? blend(deep, shelf, i / 17) : i < 33 ? blend(land, ridge, (i - 18) / 15) : blend(ridge, 16777215, (i - 33) / 7)
+    (_, i) => i < 18 ? blend(deep, shelf, i / 17) : i < 33 ? blend(land, ridge, (i - 18) / 15) : blend(ridge, SUMMITS[agent.provider] ?? 16777215, (i - 33) / 7)
   );
   const level = contextShare === null || !Number.isFinite(contextShare) ? null : Math.round(8 * Math.max(0, Math.min(1, contextShare)));
   const result = {
@@ -6490,10 +6510,13 @@ function agentWorldFor(agent, contextShare = null) {
       ...base,
       geology: { ...base.geology, palette, continentSize, seaLevel, ruggedness },
       atmosphere: { color: blend(shelf, land, 0.4), strength: 0.51 },
-      weather: { softness: 0.16, cloudCover: level === null ? 0 : level / 8 }
+      weather: {
+        softness: 0.16,
+        cloudCover: (CLOUD_COVER[level ?? 0] ?? 0) * (unknown ? 0.87 : 1)
+      }
     }
   };
-  return { ...result, key: `agent-${hashPlanetDefinition(result)}-${level ?? "na"}` };
+  return { ...result, key: `agent-v2-${hashPlanetDefinition(result)}-${level ?? "na"}` };
 }
 function familyFor(model) {
   const name = model.split("/").at(-1) ?? "";
