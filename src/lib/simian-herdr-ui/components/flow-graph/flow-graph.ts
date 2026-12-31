@@ -1387,15 +1387,17 @@ function handleNodePointerDown(ev: KitPointerEvent, nodeId: string, c: StageDrag
     c.store.set({ activeDrag: null });
     return;
   }
+  ev.stopPropagation();
   const curNode = c.api.getNodes().find((n) => n.id === nodeId);
   if (curNode === undefined) return;
+  const transform = c.api.getTransform();
   if (snap.pendingOutputPort !== null && snap.pendingOutputPort.nodeId !== nodeId) {
-    const pinHit = hitTestFlowGraphInputPort(
-      [curNode],
-      c.api.getTransform(),
-      ev.x - snap.stageOrigin.x,
-      ev.y - snap.stageOrigin.y,
-    );
+    const nodeScreen = worldToScreen({ x: curNode.x, y: curNode.y }, transform);
+    const stageLocalX =
+      ev.localX !== undefined ? nodeScreen.x + ev.localX : ev.x - snap.stageOrigin.x;
+    const stageLocalY =
+      ev.localY !== undefined ? nodeScreen.y + ev.localY : ev.y - snap.stageOrigin.y;
+    const pinHit = hitTestFlowGraphInputPort([curNode], transform, stageLocalX, stageLocalY);
     if (pinHit !== null) {
       c.store.set({ activeDrag: null });
       c.api.completeConnection(pinHit.nodeId, pinHit.portId, {
@@ -1413,7 +1415,7 @@ function handleNodePointerDown(ev: KitPointerEvent, nodeId: string, c: StageDrag
       startY: ev.y,
       originNodeX: curNode.x,
       originNodeY: curNode.y,
-      zoom: c.api.getTransform().zoom,
+      zoom: transform.zoom,
     },
   });
 }
@@ -1430,19 +1432,28 @@ function handlePortPointerDown(
     return;
   }
   if (props.side === 'output') {
-    const origin = snap.stageOrigin;
+    const sourceNode = c.api.getNodes().find((n) => n.id === props.nodeId);
+    const anchor =
+      sourceNode !== undefined ? resolveFlowPortAnchor(sourceNode, props.portId) : null;
+    const anchorScreen =
+      anchor !== null ? worldToScreen(anchor, c.api.getTransform()) : snap.stageOrigin;
+    const stageOriginX = anchor !== null ? ev.x - anchorScreen.x : snap.stageOrigin.x;
+    const stageOriginY = anchor !== null ? ev.y - anchorScreen.y : snap.stageOrigin.y;
+    const pointerLocalX = anchor !== null ? anchorScreen.x : ev.x - stageOriginX;
+    const pointerLocalY = anchor !== null ? anchorScreen.y : ev.y - stageOriginY;
     c.api.startConnection(props.nodeId, props.portId);
     c.store.set({
+      stageOrigin: { x: stageOriginX, y: stageOriginY },
       activeDrag: {
         kind: 'wire',
         fromNodeId: props.nodeId,
         fromPortId: props.portId,
         startX: ev.x,
         startY: ev.y,
-        stageOriginX: origin.x,
-        stageOriginY: origin.y,
-        pointerLocalX: ev.x - origin.x,
-        pointerLocalY: ev.y - origin.y,
+        stageOriginX,
+        stageOriginY,
+        pointerLocalX,
+        pointerLocalY,
         moved: false,
       },
     });

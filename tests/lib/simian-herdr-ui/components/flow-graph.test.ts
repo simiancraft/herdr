@@ -646,11 +646,7 @@ describe('components/flow-graph', () => {
       }),
     );
 
-    const dispatchRegistrationMouseDown = (
-      targetId: string,
-      localX: number,
-      localY: number,
-    ): void => {
+    const dispatchBubblingMouseDown = (targetId: string, localX: number, localY: number): void => {
       const root = view.root();
       const target = findNodeById(root, targetId);
       expect(target).not.toBeNull();
@@ -662,7 +658,6 @@ describe('components/flow-graph', () => {
         chain.push(cur);
         cur = parents.get(cur);
       }
-      chain.reverse();
 
       let stopped = false;
       const baseCx = makeFakeContext();
@@ -678,6 +673,7 @@ describe('components/flow-graph', () => {
         position: { x: STAGE_ORIGIN.x + localX, y: STAGE_ORIGIN.y + localY },
         local_position: { x: localX, y: localY },
       };
+      // Real GPUI dispatches on_mouse_down innermost-first (target -> ancestors).
       for (const ancestor of chain) {
         if (stopped) break;
         const down = (ancestor as unknown as RecordedStageNode).mouseDown?.get('left');
@@ -725,7 +721,7 @@ describe('components/flow-graph', () => {
 
     try {
       // 1. Dragging a node header moves the node (snapped to 8px) and does NOT pan the stage.
-      dispatchRegistrationMouseDown('fg-ptr-node-n2-header', 240, 44);
+      dispatchBubblingMouseDown('fg-ptr-node-n2-header', 240, 44);
       windowMove(280, 68, 'left');
       windowUp(280, 68);
 
@@ -735,13 +731,40 @@ describe('components/flow-graph', () => {
       expect(controller.call((api) => api.getTransform())).toEqual({ panX: 0, panY: 0, zoom: 1 });
 
       // Dragging n2 outside the stage, releasing outside, and sweeping back unpressed stops dragging.
-      dispatchRegistrationMouseDown('fg-ptr-node-n2-header', 260, 68);
+      dispatchBubblingMouseDown('fg-ptr-node-n2-header', 260, 68);
       windowMove(620, 68, 'left');
       const xAtRelease = controller.call((api) => api.getNodes().find((n) => n.id === 'n2'))?.x;
       expect(xAtRelease).toBe(600);
       windowUp(620, 68);
       windowMove(220, 68, undefined);
       expect(controller.call((api) => api.getNodes().find((n) => n.id === 'n2'))?.x).toBe(600);
+
+      // Dragging a node at a non-100% zoom divides pointer delta by zoom without panning stage,
+      // and dragging the empty stage background still pans the canvas.
+      controller.call((api) => api.setTransform({ panX: 10, panY: -20, zoom: 2 }));
+      view.rerender();
+      dispatchBubblingMouseDown('fg-ptr-node-n1-header', 80, 90);
+      windowMove(128, 122, 'left');
+      windowUp(128, 122);
+      const n1ZoomMoved = controller.call((api) => api.getNodes().find((n) => n.id === 'n1'));
+      expect(n1ZoomMoved?.x).toBe(48);
+      expect(n1ZoomMoved?.y).toBe(64);
+      expect(controller.call((api) => api.getTransform())).toEqual({
+        panX: 10,
+        panY: -20,
+        zoom: 2,
+      });
+
+      dispatchBubblingMouseDown('fg-ptr-stage', 16, 16);
+      windowMove(46, 36, 'left');
+      windowUp(46, 36);
+      expect(controller.call((api) => api.getTransform())).toEqual({
+        panX: 40,
+        panY: 0,
+        zoom: 2,
+      });
+      controller.call((api) => api.resetTransform());
+      view.rerender();
 
       // 2. Drag-to-connect from n1.out-alerts to n3.in-alerts draws live draft edge and connects on drop.
       const n3Node = controller.call((api) =>
@@ -751,7 +774,7 @@ describe('components/flow-graph', () => {
       expect(inAlertsAnchor).not.toBeNull();
       if (inAlertsAnchor === null) return;
 
-      dispatchRegistrationMouseDown('fg-ptr-port-n1-output-out-alerts', 130, 114);
+      dispatchBubblingMouseDown('fg-ptr-port-n1-output-out-alerts', 130, 114);
       windowMove(260, 150, 'left');
       expect(findNodeById(view.root(), 'fg-ptr-edge-draft')).not.toBeNull();
       expect(controller.call((api) => api.getTransform())).toEqual({ panX: 0, panY: 0, zoom: 1 });
@@ -764,7 +787,7 @@ describe('components/flow-graph', () => {
       expect(findNodeById(view.root(), 'fg-ptr-edge-n1:out-alerts->n3:in-alerts')).not.toBeNull();
 
       // Drag-to-connect released outside stage cancels pending wiring and ignores unpressed sweep.
-      dispatchRegistrationMouseDown('fg-ptr-port-n1-output-out-frames', 130, 92);
+      dispatchBubblingMouseDown('fg-ptr-port-n1-output-out-frames', 130, 92);
       windowMove(640, 92, 'left');
       windowUp(640, 92);
       windowMove(200, 92, undefined);
