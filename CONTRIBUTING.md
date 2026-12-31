@@ -4,8 +4,8 @@ This repository is curated, not crowdsourced. Its pieces are the ones we use eve
 
 ## What's welcome
 
-- **Bug reports**: open an issue describing what you saw, what you expected, your Herdr version (`herdr-app --version`), and a screenshot (`herdr-app shot`) when the problem is visible.
-- **Suggested clarifications**: if a `RECIPE.md` is unclear or does not match what the piece does, open an issue with the specific quote.
+- **Bug reports**: open an issue describing what you saw, what you expected, your Herdr version (`herdr-app --version`), and a screenshot (`herdr-app shot`) when the problem is visible. Check screenshots and logs for private names, folders, or sessions before attaching them.
+- **Suggested clarifications**: if a `RECIPE.md` or `docs/` page is unclear or does not match what the code does, open an issue with the specific quote.
 
 ## What's generally not accepted
 
@@ -18,9 +18,11 @@ This repository is curated, not crowdsourced. Its pieces are the ones we use eve
 2. Wait for a reply confirming whether a pull request is wanted.
 3. Only then send it.
 
-## Checks
+## Checks and commits
 
-`bun run gate` is what every change passes before it merges, locally and in CI: `biome ci` (formatting, lint, and import order, with warnings failing), then `tsc`, then a check that the committed builds match `src/`, then `knip`, then `bun test`. `bun install` turns on a pre-commit hook that runs it. A change to a mod also passes `herdr-app check` on the installed copy (`bun run sync --check`). A Biome rule is turned off only with a one-line reason beside it.
+`bun run gate` is what every change passes before it merges, locally and in CI: `biome ci` (formatting, lint, and import order, with warnings failing), `bun run private` (public-repo privacy scan), `tsc`, checks that the committed builds and `docs/simian-herdr-ui.md` match `src/`, `knip`, `bun test`, and `bun scripts/test-order.ts`. `bun install` turns on a pre-commit hook that runs it. A change to a mod also passes `herdr-app check` on the installed copy (`bun run sync --check`). A Biome rule is turned off only with a one-line reason beside it.
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) with an imperative subject (for example, `fix(simian-space): keep the line chart inside its card`) and a short factual body. Never commit machine names, addresses, accounts, tokens, client names, or personal paths.
 
 ## Reporting a security issue
 
