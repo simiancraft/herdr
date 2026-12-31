@@ -26,6 +26,7 @@ import {
   type RecordedNode,
   resetHerdrMock,
 } from '../../kit-standin.ts';
+import { taskTracker } from '../../settle.ts';
 
 function findNodes(root: RecordedNode, predicate: (node: RecordedNode) => boolean): RecordedNode[] {
   const out: RecordedNode[] = [];
@@ -666,27 +667,27 @@ describe('IO persistence, Undo retention, safe file cleanup, and broken-picture 
 
     const controller = new FactoryLooksController();
     const cx = makeFakeContext();
+    const tasks = taskTracker();
     const host: FactoryLoaderHost = {
       notify: () => cx.notify(),
       spawn: (fn) => {
-        fn(host).catch(() => {});
+        tasks.track(fn(host));
         return { cancel: () => {} };
       },
     };
-    const flush = () => new Promise((resolve) => setTimeout(resolve, 15));
 
     controller.prime(host);
-    await flush();
+    await tasks.settled();
 
     // Remove f-1 while Undo still holds f-1: entry and copied picture file MUST stay intact
     controller.observeLiveFactories(['f-2'], 'f-1', true, host);
-    await flush();
+    await tasks.settled();
     expect(existsSync(copiedAbs)).toBe(true);
     expect((await loadFactoryLooks()).entries.get('f-1')?.chosenColor).toBe('cerise');
 
     // Undo cleared without restoring f-1: owned picture and entry are pruned, foreign file stays
     controller.observeLiveFactories(['f-2'], null, true, host);
-    await flush();
+    await tasks.settled();
     expect(existsSync(copiedAbs)).toBe(false);
     expect(existsSync(foreignFile)).toBe(true);
     expect((await loadFactoryLooks()).entries.has('f-1')).toBe(false);
@@ -1503,24 +1504,31 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
       });
 
       const cx = makeFakeContext();
-      const flush = () => new Promise((r) => setTimeout(r, 15));
+      const tasks = taskTracker();
+      const spawn = cx.spawn;
+      cx.spawn = (run) =>
+        spawn((task) => {
+          const work = run(task);
+          tasks.track(work);
+          return work;
+        });
 
       // Color change saves without calling findBroken
       liveController.selectColor('live', 'f-1', 'citron', cx as never);
-      await flush();
+      await tasks.settled();
       expect(findBrokenCalls).toBe(0);
       expect(storedDoc.entries.get('f-1')?.chosenColor).toBe('citron');
 
       // Sky picture change DOES check findBroken
       liveController.selectSkySlot('live', 'f-1', 3, cx as never);
-      await flush();
+      await tasks.settled();
       expect(findBrokenCalls).toBe(1);
 
       // Failed color save while f-2 editor is open records notice on f-1, not f-2
       shouldFailSave = true;
       liveController.openEditorId = 'f-2';
       liveController.selectColor('live', 'f-1', 'cerise', cx as never);
-      await flush();
+      await tasks.settled();
       expect(liveController.noticeFor('f-1')).toBe(
         'Could not save looks to data/simian-space/looks.json.',
       );
@@ -1529,7 +1537,7 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
 
       // Failed save after pickOwnPicture copied file deletes the copied file from disk
       liveController.pickOwnPicture('live', 'f-1', cx as never);
-      await flush();
+      await tasks.settled();
       expect(existsSync(copiedAbs)).toBe(false);
       expect(liveController.noticeFor('f-1')).toBe(
         'Could not save looks to data/simian-space/looks.json.',
@@ -1559,11 +1567,11 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
 
       const fiveIds = ['fac-one', 'fac-two', 'fac-three', 'fac-four', 'fac-five'];
       const looksJsonPath = join(dir, 'data/simian-space/looks.json');
-      const flush = () => new Promise((r) => setTimeout(r, 20));
+      const tasks = taskTracker();
       const host: FactoryLoaderHost = {
         notify: () => {},
         spawn: (fn) => {
-          fn(host).catch(() => {});
+          tasks.track(fn(host));
           return { cancel: () => {} };
         },
       };
@@ -1581,7 +1589,7 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
 
       // Real startup order: prime finishes load() before the register is read, then render() calls resolveMap('live'), then watch() calls observeLiveFactories
       controller1.prime(host);
-      await flush();
+      await tasks.settled();
       expect(existsSync(looksJsonPath)).toBe(false);
 
       const drawnMap = controller1.resolveMap('live', fiveIds);
@@ -1590,7 +1598,7 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
       expect(controller1.doc.entries.size).toBe(0);
 
       controller1.observeLiveFactories(fiveIds, null, true, host);
-      await flush();
+      await tasks.settled();
 
       expect(updateCalls).toBe(1);
       expect(existsSync(looksJsonPath)).toBe(true);
@@ -1599,7 +1607,7 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
 
       // Repeat observeLiveFactories with unchanged register: zero redundant writes
       controller1.observeLiveFactories(fiveIds, null, true, host);
-      await flush();
+      await tasks.settled();
       expect(updateCalls).toBe(1);
       controller1.close();
 
@@ -1612,9 +1620,9 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
         cleanupFiles: (doc, files) => cleanupUnreferencedOwnedPictures(doc, files),
       });
       controller2.prime(host);
-      await flush();
+      await tasks.settled();
       controller2.observeLiveFactories(fourIds, null, true, host);
-      await flush();
+      await tasks.settled();
 
       const reloadedMap = controller2.resolveMap('live', fourIds);
       for (const id of fourIds) {
@@ -1648,10 +1656,11 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
       controller3.prime(host);
       controller3.resolveMap('live', fiveIds);
       controller3.observeLiveFactories(fiveIds, null, true, host);
-      await flush();
+      // The load is held back, so there is no task end to wait for: let queued work run.
+      await new Promise((r) => setTimeout(r, 0));
       expect(slowUpdates).toBe(0);
       releaseLoad();
-      await flush();
+      await tasks.settled();
       expect(slowUpdates).toBe(1);
       expect(Array.from((await loadFactoryLooks()).entries.keys())).toEqual(fiveIds);
       controller3.close();
