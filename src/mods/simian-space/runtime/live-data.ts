@@ -9,6 +9,7 @@ import type { FlowRange, FlowSummary } from '../model/flow/summary.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
 import { cameraFields } from '../model/nav/state.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
+import type { AgentTrailState } from '../model/session/trail.ts';
 import type { Body, SimianSpaceSnapshot } from '../model/types.ts';
 import { FactoryLooksController } from './factory-looks.ts';
 import { FactorySettings } from './factory-settings.ts';
@@ -18,6 +19,7 @@ import { IssueReader } from './issue-reader.ts';
 import { LiveFactories } from './live-factories.ts';
 import {
   createSimianAgentAwayPoller,
+  createSimianAgentTrailPoller,
   createSimianAgentUsagePoller,
   loaderHost,
   SnapshotStore,
@@ -42,6 +44,7 @@ export class LiveData {
   private readonly issueReader = new IssueReader();
   private readonly agentUsage: ReturnType<typeof createSimianAgentUsagePoller>;
   private readonly agentAway: ReturnType<typeof createSimianAgentAwayPoller>;
+  private readonly agentTrails: ReturnType<typeof createSimianAgentTrailPoller>;
 
   constructor(options: LiveDataOptions) {
     this.factorySettings = new FactorySettings(this.liveFactories, options.onSyncBoardUrl);
@@ -52,6 +55,19 @@ export class LiveData {
       isDemoMode: options.isDemoMode,
       agentUsage: this.agentUsage,
     });
+    this.agentTrails = createSimianAgentTrailPoller({
+      isDemoMode: options.isDemoMode,
+      agentUsage: this.agentUsage,
+    });
+  }
+
+  /** Names the agents whose past a view shows; an empty list when it shows none. */
+  wantTrails(addresses: readonly string[]): void {
+    this.agentTrails.want(addresses);
+  }
+
+  agentTrail(address: string): AgentTrailState {
+    return this.agentTrails.trail(address);
   }
 
   get nowMs(): number {
@@ -123,6 +139,7 @@ export class LiveData {
   }
 
   watch(nav: NavState, cx: Context): void {
+    this.agentTrails.maybeRead(readHerdrInput, loaderHost(cx));
     this.factorySettings.flushPendingConfirm(cx);
     if (this.liveFactories.retryDue(Date.now())) {
       this.liveFactories.refresh(loaderHost(cx));
@@ -171,6 +188,7 @@ export class LiveData {
     this.issueReader.clear();
     this.liveFactories.close();
     this.agentAway.close();
+    this.agentTrails.close();
     this.agentUsage.close();
   }
 
@@ -304,6 +322,7 @@ export class LiveData {
     const input = readHerdrInput();
     const host = cx !== undefined ? loaderHost(cx) : undefined;
     this.agentUsage.setEnabled(next, input, host);
+    this.agentTrails.reset();
     if (next) this.agentAway.onUsageSwitchedOn(input, host);
     else this.agentAway.onUsageSwitchedOff();
     cx?.notify();

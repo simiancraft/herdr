@@ -37,6 +37,7 @@ import type {
 } from '../model/types.ts';
 import { loadRecentHistory, mergeAndSaveHistoryDay } from './history.ts';
 import type { AgentAwayPollerDeps } from './session-records/away-poller.ts';
+import type { AgentTrailPollerDeps } from './session-records/trail-poller.ts';
 import type { AgentUsagePollerDeps } from './session-records/usage-poller.ts';
 
 export interface HerdrReaderDeps {
@@ -79,10 +80,30 @@ export function createHerdrAgentUsageDeps(callbacks: {
   };
 }
 
+/** Wires Herdr host I/O functions for `AgentTrailPoller` inside `io/`. */
+export function createHerdrAgentTrailDeps(callbacks: {
+  isDemoMode: () => boolean;
+  enabled: () => boolean | null;
+  confirmEnabled: () => Promise<boolean>;
+}): AgentTrailPollerDeps {
+  return {
+    enabled: callbacks.enabled,
+    confirmEnabled: callbacks.confirmEnabled,
+    isChecking: () => isChecking(),
+    isVisible: () => isWindowVisible(),
+    isDemoMode: callbacks.isDemoMode,
+    localPlatform: () => herdrWindow()?.platform ?? null,
+    hc: (args) => hc(args),
+    exec: (cmd, args, options) => exec(cmd, args, options),
+    now: () => Date.now(),
+  };
+}
+
 /** Wires Herdr host I/O functions for `AgentAwayPoller` inside `io/`. */
 export function createHerdrAgentAwayDeps(callbacks: {
   isDemoMode: () => boolean;
   getKnownEnabled?: () => boolean | null;
+  confirmEnabled?: () => Promise<boolean>;
   getKnownCreatedMs?: (address: string) => number | null;
   onSavedDays?: (savedDays: number) => void;
   onRecoveredTalks?: AgentAwayPollerDeps['onRecoveredTalks'];
@@ -102,6 +123,7 @@ export function createHerdrAgentAwayDeps(callbacks: {
     ...(callbacks.getKnownEnabled !== undefined
       ? { getKnownEnabled: callbacks.getKnownEnabled }
       : {}),
+    ...(callbacks.confirmEnabled !== undefined ? { confirmEnabled: callbacks.confirmEnabled } : {}),
     ...(callbacks.getKnownCreatedMs !== undefined
       ? { getKnownCreatedMs: callbacks.getKnownCreatedMs }
       : {}),

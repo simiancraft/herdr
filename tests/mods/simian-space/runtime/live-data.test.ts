@@ -20,6 +20,16 @@ describe('LiveData coordinator', () => {
     resetHerdrMock();
   });
 
+  test('answers for an agent whose past a view names, from the session records switch', () => {
+    const live = new LiveData({ isDemoMode: () => false, onSyncBoardUrl: () => {} });
+    live.wantTrails(['t1']);
+    expect(live.agentTrail('t1')).toEqual({ kind: 'waiting' });
+    live.setUsageEnabled(false);
+    expect(live.agentTrail('t1')).toEqual({ kind: 'off' });
+    live.setUsageEnabled(true);
+    expect(live.agentTrail('t1')).toEqual({ kind: 'waiting' });
+  });
+
   test('coordinates start, current, tick, watch, leaveDemo, and close through one surface', () => {
     const syncedUrls: Array<{ url: string; submitted: boolean | undefined }> = [];
     let demoMode = false;

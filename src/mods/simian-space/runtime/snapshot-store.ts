@@ -2,10 +2,12 @@ import type { AsyncContext, Context } from 'gpui-kit';
 import type { FactoryLoaderHost } from '../io/async-host.ts';
 import {
   createHerdrAgentAwayDeps,
+  createHerdrAgentTrailDeps,
   createHerdrAgentUsageDeps,
   readHerdrInput,
 } from '../io/herdr.ts';
 import { AgentAwayPoller } from '../io/session-records/away-poller.ts';
+import { AgentTrailPoller } from '../io/session-records/trail-poller.ts';
 import { AgentUsagePoller } from '../io/session-records/usage-poller.ts';
 import { buildDemoSnapshot } from '../model/demo.ts';
 import type { FamilySummary } from '../model/family.ts';
@@ -33,6 +35,20 @@ export function createSimianAgentUsagePoller(callbacks: {
   return new AgentUsagePoller(createHerdrAgentUsageDeps(callbacks));
 }
 
+/** Constructs the reader of agents' past, behind the same switch as the usage poller. */
+export function createSimianAgentTrailPoller(callbacks: {
+  isDemoMode: () => boolean;
+  agentUsage: AgentUsagePoller;
+}): AgentTrailPoller {
+  return new AgentTrailPoller(
+    createHerdrAgentTrailDeps({
+      isDemoMode: callbacks.isDemoMode,
+      enabled: () => callbacks.agentUsage.knownEnabled(),
+      confirmEnabled: () => callbacks.agentUsage.confirmEnabled(),
+    }),
+  );
+}
+
 /** Constructs the opt-in 24-hour retroactive session reader wired to Herdr I/O. */
 export function createSimianAgentAwayPoller(callbacks: {
   isDemoMode: () => boolean;
@@ -43,6 +59,7 @@ export function createSimianAgentAwayPoller(callbacks: {
     createHerdrAgentAwayDeps({
       isDemoMode: callbacks.isDemoMode,
       getKnownEnabled: () => callbacks.agentUsage.knownEnabled(),
+      confirmEnabled: () => callbacks.agentUsage.confirmEnabled(),
       getKnownCreatedMs: (address) => callbacks.agentUsage.knownCreatedMs(address),
       onRecoveredTalks: (talks, coverageByAddress) =>
         callbacks.agentUsage.ingestRecoveredTalks(talks, coverageByAddress),

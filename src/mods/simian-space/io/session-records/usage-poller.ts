@@ -86,6 +86,11 @@ export class AgentUsagePoller {
     return this.lastConfigCheckMs > 0 ? this.enabled : null;
   }
 
+  /** The switch as it stands on disk now, or this window's own choice while that is not saved. */
+  async confirmEnabled(): Promise<boolean> {
+    return this.sessionOverride ?? (await loadAgentUsageEnabled(this.deps));
+  }
+
   /** Returns cached terminal `created_ms` if already fetched from `hc get`. */
   knownCreatedMs(address: string): number | null {
     return this.createdMsByAddress.get(address) ?? null;

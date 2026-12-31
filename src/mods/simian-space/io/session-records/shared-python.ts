@@ -40,14 +40,18 @@ MAX_TS_MS = NOW_MS + 60000
 TALK_ECHO_DEDUP_MS = 1800000
 PPID_CACHE = None
 
+# More than any answer can hold; a damaged record may also say NaN or Infinity.
+MAX_COUNT = 1000000000000
+
 def nonneg_int_or_none(v):
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= MAX_COUNT:
         return None
-    n = int(v)
-    return n if n >= 0 else None
+    return int(v)
 
 def parse_ts_ms(v):
     if not isinstance(v, bool) and isinstance(v, (int, float)):
+        if not 946684800 <= v <= 41024448000000:
+            return None
         n = int(v)
         if 946684800000 <= n <= 41024448000000:
             return n

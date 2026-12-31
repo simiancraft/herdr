@@ -68,6 +68,8 @@ export interface AgentAwayPollerDeps extends RunAgentAwayDeps {
   readonly readTextFile: (path: string) => Promise<string | null>;
   readonly hc: (args: string[]) => Promise<UsageExecResult>;
   readonly getKnownEnabled?: () => boolean | null;
+  /** Asked before every pass: another window may have turned the switch off. */
+  readonly confirmEnabled?: () => Promise<boolean>;
   readonly getKnownCreatedMs?: (address: string) => number | null;
   readonly onSavedDays?: (savedDays: number) => void;
 }
@@ -207,7 +209,10 @@ export class AgentAwayPoller {
     host: FactoryLoaderHost,
   ): Promise<void> {
     const knownEnabled = this.deps.getKnownEnabled?.() ?? null;
-    const enabled = knownEnabled !== null ? knownEnabled : await loadAgentUsageEnabled(this.deps);
+    let enabled = knownEnabled ?? (await loadAgentUsageEnabled(this.deps));
+    if (enabled && this.deps.confirmEnabled !== undefined) {
+      enabled = await this.deps.confirmEnabled();
+    }
     if (this.closed || this.gen !== passGen) return;
 
     this.hasCheckedInitialConfig = true;
