@@ -354,7 +354,7 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
     expect(resolveVisibleFocusHint(state, path)).toBeNull();
   });
 
-  test('buildFocusPath passes over Universe, Factories, and Events canvases and maps every FocusTarget canonically', () => {
+  test('buildFocusPath includes the minimap only on spatial screens and maps every FocusTarget canonically', () => {
     const snap = buildDemoSnapshot(NOW);
     const index = indexSnapshot(snap);
     const base = {
@@ -378,14 +378,24 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
       canvasHeight: 874,
     };
 
-    for (const tab of ['universe', 'factories', 'events'] as const) {
+    for (const tab of ['universe', 'tree', 'factories', 'events'] as const) {
       const p = buildFocusPath({ ...base, tab });
-      expect(p.stops.some((s) => s.id.startsWith('canvas:'))).toBe(false);
+      const mini = p.stops.find((s) => s.id === 'canvas:minimap');
+      if (tab === 'universe' || tab === 'tree') {
+        expect(mini?.members.slice(0, 2).map((m) => m.id)).toEqual(['mini-universe', 'mini-tree']);
+        expect(mini?.members.length).toBe(
+          2 + snap.machines.length + snap.systems.length + snap.bodies.length,
+        );
+      } else expect(p.stops.some((s) => s.id.startsWith('canvas:'))).toBe(false);
       // Every stop member maps cleanly through focusTargetToNavAction (or shell side effect)
       for (const stop of p.stops) {
         for (const member of stop.members) {
           const navAction = focusTargetToNavAction(member.target);
-          if (member.target.kind === 'close-overlay' || member.target.kind === 'notice-dismiss') {
+          if (
+            member.target.kind === 'minimap' ||
+            member.target.kind === 'close-overlay' ||
+            member.target.kind === 'notice-dismiss'
+          ) {
             expect(navAction).toBeNull();
           } else {
             expect(navAction).not.toBeNull();

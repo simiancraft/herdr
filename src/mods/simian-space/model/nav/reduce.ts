@@ -130,7 +130,7 @@ function reduceCameraAction(state: NavState, action: CameraAction, index: Snapsh
     case 'switch-tab': {
       if (
         state.camera.tab === action.tab &&
-        !(state.camera.tab === 'universe' && state.camera.scale === 'system')
+        !(state.camera.tab === 'universe' && state.camera.scale !== 'all')
       ) {
         if (state.camera.tab !== 'factories' || state.camera.factoryId === null) return state;
         return {

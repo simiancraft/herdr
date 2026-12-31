@@ -123,6 +123,7 @@ export default class SimianSpace extends View {
     onResetClickSuppression: () => this.pointer.resetSuppression(),
     openUrl: (url, cx) =>
       this.injectedOpenUrl !== undefined ? this.injectedOpenUrl(url, cx) : openExternalUrl(url, cx),
+    onMinimap: (key, cx) => this.explorer.minimap.activate(key, cx),
     onToggleAgentUsage: (cx) => this.live.toggleUsage(cx),
     onRetrySaveAgentUsage: (cx) => this.live.retryUsageSave(cx),
     hasAgentUsageSaveFailure: () => this.live.hasUsageSaveFailure(),

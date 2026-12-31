@@ -21,6 +21,7 @@ export type FocusStopId =
   | 'shell:scans'
   | 'shell:rail-actions'
   | 'factory:overview'
+  | 'canvas:minimap'
   | 'canvas:agents-roster'
   | 'canvas:agents-controls'
   | 'settings:sections'
@@ -42,6 +43,7 @@ export type FocusStopId =
 export type FocusMemberId = string;
 
 export type FocusTarget =
+  | { readonly kind: 'minimap'; readonly key: string }
   | { readonly kind: 'guide-agents'; readonly view: 'context' | 'work' | 'turns' | 'away' }
   | { readonly kind: 'agents-control'; readonly control: AgentControl }
   | { readonly kind: 'tab'; readonly tab: TopTab }
