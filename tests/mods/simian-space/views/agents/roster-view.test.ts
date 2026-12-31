@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { agentIdentity } from '../../../../../src/mods/simian-space/model/body/agent-worlds.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
+import { flowSummary, STEP_MS } from '../../../../../src/mods/simian-space/model/flow/summary.ts';
 import { directionLabel } from '../../../../../src/mods/simian-space/model/focus/roster-controls.ts';
 import {
   usageSummary,
@@ -270,4 +271,57 @@ test('the summary opens the busiest agent and sorts by context without changing 
     'agents-sort-context',
   ])
     expect(findById(disabled, id)).toBeNull();
+});
+
+test('explicit sorts reveal the leader without re-centering on live updates', () => {
+  const state = new AgentRosterView();
+  const selected = 'planet-arch';
+  state.activate('status', null);
+  const sorted = state.project(index);
+  expect(sorted.orderedBodies[0]?.id).toBe('moon-schema');
+  expect(state.stripAnchor(selected)).toBe('moon-schema');
+  const changed = indexSnapshot({
+    ...demo,
+    bodies: bodies.map((body) =>
+      body.id === selected ? { ...body, status: 'blocked' as const } : body,
+    ),
+  });
+  expect(state.project(changed).orderedBodies[0]?.id).toBe(selected);
+  expect(state.stripAnchor(selected)).toBe('moon-schema');
+  state.activate('reverse', null);
+  const reversed = state.project(changed);
+  expect(state.stripAnchor(selected)).toBe(reversed.orderedBodies[0]?.id ?? null);
+  state.followSelection();
+  expect(state.stripAnchor(selected)).toBeNull();
+});
+test('pending flow sort preserves priority and observed zero enables ranking without column flicker', () => {
+  const end = 1800000000000;
+  let available = false;
+  const state = new AgentRosterView((body, range) =>
+    flowSummary(
+      range,
+      end,
+      available && body.id === 'planet-arch'
+        ? [{ startMs: end - STEP_MS, finishedTurns: 0, waitingSeconds: 0, coveredSeconds: 300 }]
+        : [],
+    ),
+  );
+  state.observe(false, end);
+  for (const order of ['turns', 'waiting'] as const) {
+    state.activate(order, null);
+    expect(state.project(index)).toBe(index);
+    expect(state.pendingOrder).toBe(true);
+    expect(state.showHistory).toBe(false);
+    expect(state.stripAnchor(null)).toBeNull();
+  }
+  available = true;
+  expect(state.project(index).orderedBodies[0]?.id).toBe('planet-arch');
+  expect(state.pendingOrder).toBe(false);
+  expect(state.showHistory).toBe(true);
+  available = false;
+  state.project(index);
+  expect(state.showHistory).toBe(true);
+  state.activate('24h', null);
+  state.project(index);
+  expect(state.showHistory).toBe(false);
 });

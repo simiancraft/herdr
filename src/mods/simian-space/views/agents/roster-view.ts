@@ -33,6 +33,31 @@ export class AgentRosterView {
   order: Order = 'priority';
   descending = false;
   range: FlowRange = '30m';
+  private shownRange: FlowRange | null = null;
+  showHistory = true;
+  pendingOrder = false;
+  private revealFirst = false;
+  private anchor: string | null = null;
+  private lastTarget: string | null = null;
+
+  // Keep one identity in view after an explicit sort. Live reordering does not
+  // issue another reveal or replace the inspector selection.
+  stripAnchor(target: string | null) {
+    if (this.revealFirst) {
+      this.lastTarget = target;
+      this.revealFirst = false;
+    }
+    if (target !== this.lastTarget) this.anchor = null;
+    return this.anchor;
+  }
+  followSelection() {
+    this.anchor = null;
+    this.revealFirst = false;
+  }
+  private reveal(id: string | undefined) {
+    this.anchor = id ?? null;
+  }
+
   private enabled = true;
   private demo = false;
   private timestamp = 0;
@@ -55,6 +80,10 @@ export class AgentRosterView {
         : 'Awaiting first sample';
   }
   observe(demo: boolean, now: number) {
+    if (this.demo !== demo) {
+      this.shownRange = null;
+      this.followSelection();
+    }
     const timestamp = Math.floor(now / STEP_MS) * STEP_MS;
     if (timestamp !== this.timestamp || this.demo !== demo) this.cache.clear();
     this.timestamp = timestamp;
@@ -113,6 +142,10 @@ export class AgentRosterView {
     }
     this.sortCursor = null;
     if (control === '30m' || control === '24h' || control === '14d') {
+      if (this.range !== control && (this.order === 'turns' || this.order === 'waiting')) {
+        this.revealFirst = true;
+        handle?.scroll_to_item(0, 'top');
+      }
       this.range = control;
       return;
     }
@@ -130,6 +163,7 @@ export class AgentRosterView {
     handle?.scroll_to_item(0, 'top');
   }
   sort(key: Order): void {
+    this.revealFirst = true;
     this.descending =
       this.order === key
         ? key !== 'priority' && !this.descending
@@ -143,7 +177,22 @@ export class AgentRosterView {
     this.enabled = index.usage === 'on';
     if (!this.enabled && (this.order === 'tokens' || this.order === 'context'))
       this.sort('priority');
-    if (this.order === 'priority') return index;
+    if (this.shownRange !== this.range) {
+      this.shownRange = this.range;
+      this.showHistory = this.demo || !this.liveSummary;
+    }
+    if (!this.showHistory)
+      this.showHistory = index.orderedBodies.some((body) => {
+        const data = this.flow(body);
+        return data.finishedTurns !== null || !!data.readFailure;
+      });
+    this.pendingOrder = false;
+    if (!this.revealFirst && this.anchor && !index.bodyById.has(this.anchor))
+      this.followSelection();
+    if (this.order === 'priority') {
+      if (this.revealFirst) this.reveal(index.orderedBodies[0]?.id);
+      return index;
+    }
     const sign = this.descending ? -1 : 1;
     const rows = index.orderedBodies.map((body) => ({
       body,
@@ -154,12 +203,18 @@ export class AgentRosterView {
             ? this.flow(body).waitingSeconds
             : sortValue(body, this.order, identity),
     }));
+    if (rows.every((row) => row.value === null)) {
+      this.pendingOrder = true;
+      if (this.revealFirst) this.reveal(undefined);
+      return index;
+    }
     rows.sort(({ value: a }, { value: b }) => {
       if (a === b) return 0;
       if (a === null) return 1;
       if (b === null) return -1;
       return (a < b ? -1 : 1) * sign;
     });
+    if (this.revealFirst) this.reveal(rows[0]?.body.id);
     return { ...index, orderedBodies: rows.map((row) => row.body) };
   }
 }

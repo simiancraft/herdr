@@ -19,6 +19,7 @@ import type { PortraitSource } from './portrait.ts';
 export const AGENTS_COMPACT_BREAKPOINT_W = 900;
 
 export interface AgentsRosterListProps {
+  hideFlow?: boolean | undefined;
   flow?: ((body: Body, style: 'cell' | 'card') => NativeElement) | undefined;
   readonly t: UiTokens;
   readonly index: SnapshotIndex;
@@ -66,6 +67,7 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
         peak,
         usage: index.usage,
         flow: props.flow,
+        hideFlow: props.hideFlow,
         t,
         body,
         reducedMotion: props.reducedMotion,
@@ -88,6 +90,7 @@ export function renderAgentsColumnHeader(
   t: UiTokens,
   showContextCol: boolean,
   flow = false,
+  hideFlow = false,
 ): NativeElement {
   return h_flex()
     .w_full()
@@ -105,7 +108,7 @@ export function renderAgentsColumnHeader(
     .when(showContextCol, (hdr) =>
       hdr.child(div().w(AGENT_COL_WIDTH.context).child('CONTEXT · TOKENS/MIN VS TOP')),
     )
-    .when(flow, (el) => el.child(div().w(186).child('FLOW')))
+    .when(flow && !hideFlow, (el) => el.child(div().w(186).child('FLOW')))
     .child(div().flex_1().child('NOW'));
 }
 

@@ -34,7 +34,8 @@ export function rosterControls(
     .flex_wrap()
     .gap(SPACE.s4)
     .child(div().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child('FLOW'));
-  const indicator = view.order === 'priority' ? '' : view.descending ? ' ↓' : ' ↑';
+  const pending = view.pendingOrder;
+  const indicator = pending || view.order === 'priority' ? '' : view.descending ? ' ↓' : ' ↑';
   for (const item of rosterToolbar(width, view.order, enabled)) {
     const interval = item.id.startsWith('flow-range-');
     if (item.control === 'next') {
@@ -68,7 +69,9 @@ export function rosterControls(
       item.control === view.range || item.control === view.order || item.control === view.layout;
     const label =
       item.control === 'reverse'
-        ? directionLabel(view.order, view.descending, first) + indicator
+        ? pending
+          ? 'Priority'
+          : directionLabel(view.order, view.descending, first) + indicator
         : item.label + (active && !interval && !item.mode ? indicator : '');
     const group = interval ? ranges : item.mode ? mode : sort;
     group.child(
@@ -78,7 +81,7 @@ export function rosterControls(
         active,
         size: 'sm',
         focused: item.id === focused,
-        disabled: item.disabled,
+        disabled: item.disabled || (pending && item.control === 'reverse'),
         ...(interval ? {} : { tooltip: item.hint }),
         onClick(cx) {
           view.activate(item.control, handle);
@@ -95,7 +98,19 @@ export function rosterControls(
     .gap(SPACE.s6)
     .child(mode)
     .child(sort);
-  if (width >= 620)
+  if (pending)
+    ranges.child(
+      div()
+        .whitespace_normal()
+        .text_size(TEXT_SIZE.caption)
+        .text_color(t.textMuted)
+        .child(
+          view.order === 'turns' || view.order === 'waiting'
+            ? 'Priority until the first finished turn'
+            : 'Priority until data arrives',
+        ),
+    );
+  if (width >= 620 || !view.showHistory)
     ranges.child(
       div().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(view.recordingNote),
     );

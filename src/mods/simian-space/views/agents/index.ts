@@ -172,6 +172,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
       showContextCol,
       renderAgentsRosterList({
         flow: showFlow ? props.flow : undefined,
+        hideFlow: !view.showHistory,
         t,
         index,
         sorted,
@@ -184,9 +185,13 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
         layout,
         showContextCol,
         stacked: canvasWidth < 400,
-        onClickAgentRow: handlers.onClickAgentRow,
+        onClickAgentRow: (id, cx) => {
+          view.followSelection();
+          handlers.onClickAgentRow(id, cx);
+        },
       }),
       !!props.flow && showFlow,
+      !view.showHistory,
     ),
   });
 }
@@ -228,9 +233,10 @@ function renderPopulatedRosterCard(
   showContextCol: boolean,
   listZone: NativeElement,
   flow: boolean,
+  hideFlow: boolean,
 ): NativeElement {
   const headerZones = !compact
-    ? [renderAgentsColumnHeader(t, showContextCol, flow), separator(t)]
+    ? [renderAgentsColumnHeader(t, showContextCol, flow, hideFlow), separator(t)]
     : [];
   return panel(t, {
     id: 'agents-table-card',
