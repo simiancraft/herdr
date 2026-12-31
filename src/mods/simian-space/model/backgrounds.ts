@@ -1,3 +1,4 @@
+import { isRecord } from './guards.ts';
 import type { Camera } from './nav/state.ts';
 import type { TopTab } from './types.ts';
 
@@ -6,6 +7,17 @@ export const places = ['machine', 'system', 'factory'] as const;
 type Scene = 'cinder' | 'cygnus' | 'plain';
 export type Backgrounds = Record<TopTab, Scene> &
   Record<(typeof places)[number], boolean> & { reducedMotion: boolean };
+
+/** Returns true when `raw` is absent or parses to a plain object, false when it is damaged. */
+export function backgroundsReadable(raw: string | null): boolean {
+  if (raw === null || raw === '') return true;
+  try {
+    const data: unknown = JSON.parse(raw);
+    return isRecord(data);
+  } catch {
+    return false;
+  }
+}
 
 export function readBackgrounds(raw: string | null): Backgrounds {
   const prefs: Backgrounds = {

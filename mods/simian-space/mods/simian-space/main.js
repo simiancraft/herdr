@@ -1908,6 +1908,29 @@ function parseTalk(raw) {
   };
 }
 
+// src/mods/simian-space/io/set-aside.ts
+async function setAside(path, content, read, write) {
+  let existing;
+  try {
+    existing = await read(path);
+  } catch {
+    return false;
+  }
+  if (existing !== null) return true;
+  try {
+    await write(path, content, null);
+    return true;
+  } catch {
+    let afterRace;
+    try {
+      afterRace = await read(path);
+    } catch {
+      return false;
+    }
+    return afterRace !== null;
+  }
+}
+
 // src/mods/simian-space/io/history.ts
 var HISTORY_SUBDIR = "data/simian-space/history";
 var MAX_CAS_ATTEMPTS = 4;
@@ -1977,27 +2000,8 @@ async function mergeAndSaveHistoryDay(delta, deps) {
     if (priorRaw !== null && priorRecord === null) {
       const asidePath = resolveUnreadableHistoryFilePath(delta.date, deps);
       if (asidePath !== null) {
-        let existingAside;
-        try {
-          existingAside = await read(asidePath);
-        } catch {
-          return { saved: false, reason: "io-error" };
-        }
-        if (existingAside === null) {
-          try {
-            await write(asidePath, priorRaw, null);
-          } catch {
-            let afterRace = null;
-            try {
-              afterRace = await read(asidePath);
-            } catch {
-              return { saved: false, reason: "io-error" };
-            }
-            if (afterRace === null) {
-              return { saved: false, reason: "io-error" };
-            }
-          }
-        }
+        const keptAside = await setAside(asidePath, priorRaw, read, write);
+        if (!keptAside) return { saved: false, reason: "io-error" };
       }
     }
     const merged = priorRecord !== null ? mergeDayRecords(priorRecord, delta) : delta;
@@ -8934,6 +8938,15 @@ import { join as join4 } from "path";
 // src/mods/simian-space/model/backgrounds.ts
 var screens = ["universe", "tree", "factories", "agents", "events", "settings"];
 var places = ["machine", "system", "factory"];
+function backgroundsReadable(raw) {
+  if (raw === null || raw === "") return true;
+  try {
+    const data = JSON.parse(raw);
+    return isRecord(data);
+  } catch {
+    return false;
+  }
+}
 function readBackgrounds(raw) {
   const prefs = {
     universe: "cinder",
@@ -8979,6 +8992,11 @@ async function syncBackgrounds(change) {
     const raw = await readTextFile5(file2);
     const prefs = { ...readBackgrounds(raw), ...change };
     if (!writing) return prefs;
+    if (raw !== null && !backgroundsReadable(raw)) {
+      const asidePath = join4(dir, "backgrounds.unreadable.json");
+      const kept = await setAside(asidePath, raw, readTextFile5, writeTextFile3);
+      if (!kept) throw new Error("Cannot keep a copy of the damaged backgrounds file.");
+    }
     try {
       await writeTextFile3(file2, JSON.stringify(prefs), raw);
       return prefs;
