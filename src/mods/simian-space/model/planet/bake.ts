@@ -108,7 +108,15 @@ export function createPlanetBake(
       }
       yield;
     }
-    const terrainJob = createFlatTerrainBake(definition, width, height);
+    const terrainJob = createFlatTerrainBake(
+      definition,
+      width,
+      height,
+      896,
+      448,
+      Date.now,
+      'periodic',
+    );
     while (!terrainJob.step(1).done) yield;
     surface.set(terrainJob.result());
     water.set(terrainJob.water());

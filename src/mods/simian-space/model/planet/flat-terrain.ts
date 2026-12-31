@@ -6,7 +6,7 @@ import { buildTerrain } from './terrain.ts';
 
 /** Executes the existing terrain graph through its palette, before relief.
  * sRGB, zero-origin domain, stitched turbulence. No Nyquist truncation in parity mode.
- * Deliberately not wired into bakePlanet until the remaining flat primitives pass parity.
+ * resvg mode preserves measured renderer parity; periodic mode wraps in user units.
  */
 export function createFlatTerrainBake(
   definition: PlanetDefinition,
@@ -15,6 +15,7 @@ export function createFlatTerrainBake(
   domainWidth = 896,
   domainHeight = 448,
   clock: () => number = Date.now,
+  mode: 'resvg' | 'periodic' = 'resvg',
 ) {
   range(width, 1, 2048, 'Width');
   range(height, 1, 2048, 'Height');
@@ -53,10 +54,10 @@ export function createFlatTerrainBake(
                 frequencies[1] ?? frequencies[0] ?? 0,
                 Number(a.numOctaves),
                 a.type === 'fractalNoise',
-                width,
-                height,
-                x,
-                y,
+                mode === 'periodic' ? domainWidth : width,
+                mode === 'periodic' ? domainHeight : height,
+                mode === 'periodic' ? 0 : x,
+                mode === 'periodic' ? 0 : y,
               );
             else if (node.kind === 'feComposite' && a.operator === 'arithmetic') {
               const av = (source?.[i + c] ?? 0) * (c === 3 ? 1 : (source?.[i + 3] ?? 0));
