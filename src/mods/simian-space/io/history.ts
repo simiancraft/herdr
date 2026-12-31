@@ -18,7 +18,7 @@ import { appHome, checking, readTextFile, writeTextFile } from 'herdr';
 import { join } from 'path';
 import {
   mergeDayRecords,
-  parseDayRecord,
+  parseDayJsonText,
   serializeDayRecordBounded,
 } from '../model/history/record.ts';
 import {
@@ -98,7 +98,8 @@ export async function loadHistoryDay(
     return null;
   }
   if (text === null) return null;
-  const record = parseDayJson(text, dateKey);
+  const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
+  const record = parseDayJsonText(text, dateKey, maxBytes);
   if (!record) deps?.onReadFailure?.('A local history record was invalid.', dateKey);
   return record;
 }
@@ -156,7 +157,7 @@ export async function mergeAndSaveHistoryDay(
       return { saved: false, reason: 'io-error' };
     }
 
-    const priorRecord = priorRaw !== null ? parseDayJson(priorRaw, delta.date) : null;
+    const priorRecord = priorRaw !== null ? parseDayJsonText(priorRaw, delta.date, maxBytes) : null;
     if (priorRaw !== null && priorRecord === null) {
       const asidePath = resolveUnreadableHistoryFilePath(delta.date, deps);
       if (asidePath !== null) {
@@ -234,14 +235,4 @@ export async function pruneOldHistoryFiles(
     }
   }
   return removed.sort();
-}
-
-function parseDayJson(rawText: string, expectedDate: string): HistoryDayRecord | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawText) as unknown;
-  } catch {
-    return null;
-  }
-  return parseDayRecord(parsed, expectedDate);
 }

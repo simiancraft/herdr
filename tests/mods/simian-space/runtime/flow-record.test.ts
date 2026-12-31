@@ -4,10 +4,11 @@ import type {
   FlowRange,
   FlowSummary,
 } from '../../../../src/mods/simian-space/model/flow/summary.ts';
-import type {
-  HistoryAgentChange,
-  HistoryAgentKey,
-  HistoryDayRecord,
+import {
+  HISTORY_SCHEMA_VERSION,
+  type HistoryAgentChange,
+  type HistoryAgentKey,
+  type HistoryDayRecord,
 } from '../../../../src/mods/simian-space/model/history/types.ts';
 import type { Body } from '../../../../src/mods/simian-space/model/types.ts';
 import { importMod, installKitStandin } from '../kit-standin.ts';
@@ -21,7 +22,7 @@ const record = (
   changes: HistoryAgentChange[],
   spans = [{ startMs: now - 30 * minute, endMs: now }],
 ): HistoryDayRecord => ({
-  version: 1,
+  version: HISTORY_SCHEMA_VERSION,
   date: '2026-12-20',
   spans,
   changes,

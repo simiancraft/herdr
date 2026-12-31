@@ -22,6 +22,7 @@ import {
   HISTORY_FLUSH_INTERVAL_MS,
   HISTORY_MAX_CONTINUOUS_GAP_MS,
   HISTORY_RETENTION_DAYS,
+  HISTORY_SCHEMA_VERSION,
   type HistoryAgentChange,
   type HistoryAgentKey,
   type HistoryAgentState,
@@ -368,7 +369,7 @@ export class HistoryRecorder {
 
 function bucketToDayRecord(date: string, bucket: PendingDayBucket): HistoryDayRecord {
   return mergeDayRecords(createEmptyDayRecord(date), {
-    version: 1,
+    version: HISTORY_SCHEMA_VERSION,
     date,
     spans: bucket.spans,
     changes: bucket.changes,
