@@ -2319,7 +2319,7 @@ describe('factory cache version 4, blueprintVersion check, and derived cache-sha
   });
 });
 
-const { readRegister, changeRegister } = await import(
+const { readRegister, changeRegister, preferredReader } = await import(
   '../../../../src/mods/simian-space/io/factory-register.ts'
 );
 describe('local factory register', () => {
@@ -2717,7 +2717,7 @@ const { discoverBoards } = await import('../../../../src/mods/simian-space/io/di
 describe('factory discovery and register edits', () => {
   test('list personal and organization projects with cursors, preselect only owned lines, and stop on exit', async () => {
     const calls: string[] = [];
-    const boards = await discoverBoards(
+    const { boards } = await discoverBoards(
       'reader',
       () => true,
       (cmd, args = [], options) => {
@@ -2779,7 +2779,66 @@ describe('factory discovery and register edits', () => {
           return Promise.reject(new Error('Unexpected read'));
         },
       ),
-    ).toEqual([]);
+    ).toEqual({ boards: [], warnings: [] });
+  });
+  test('skip denied organizations and retain readable projects on either side', async () => {
+    const result = await discoverBoards(
+      null,
+      () => true,
+      (_cmd, args = []) => {
+        const owner = args.find((a) => a.startsWith('org='))?.slice(4);
+        if (owner?.startsWith('denied'))
+          return Promise.resolve({ code: 1, stdout: '', stderr: 'access denied' });
+        const orgs = args.join(' ').includes('organizations(');
+        const nodes = orgs
+          ? ['denied-one', 'sample', 'denied-two'].map((login) => ({ login }))
+          : [
+              {
+                title: owner ?? 'personal',
+                url: owner
+                  ? 'https://github.com/orgs/sample/projects/1'
+                  : 'https://github.com/users/demo/projects/2',
+              },
+            ];
+        return Promise.resolve({
+          code: 0,
+          stderr: '',
+          stdout: JSON.stringify({
+            data: {
+              [owner ? 'organization' : 'viewer']: {
+                login: owner ?? 'demo',
+                [orgs ? 'organizations' : 'projectsV2']: {
+                  nodes,
+                  pageInfo: { hasNextPage: false },
+                },
+              },
+            },
+          }),
+        });
+      },
+    );
+    expect(result.boards.map((b) => b.owner)).toEqual(['demo', 'sample']);
+    expect(result.warnings).toEqual([
+      '2 organizations could not be read (denied-one, denied-two).',
+    ]);
+    await expect(
+      discoverBoards(
+        null,
+        () => true,
+        () => Promise.resolve({ code: 1, stdout: '', stderr: 'denied' }),
+      ),
+    ).rejects.toThrow('GitHub login');
+  });
+  test('prefer the common reader and break ties by first use', () => {
+    const entries = [null, 'reader', 'reader'].map((machine, i) => ({
+      machine,
+      id: String(i),
+      url: '',
+      name: 'Sample',
+    }));
+    expect(preferredReader(entries)).toBe('reader');
+    expect(preferredReader(entries.slice(0, 2))).toBeNull();
+    expect(preferredReader([])).toBeNull();
   });
   test('batch once, pause, change reader, remove, and undo in place without changing identity', async () => {
     const { deps } = makeMemoryCache();

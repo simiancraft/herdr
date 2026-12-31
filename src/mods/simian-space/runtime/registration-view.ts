@@ -1,5 +1,8 @@
 import { h_flex, type InputState, v_flex } from 'gpui-base';
 import { type Context, div, image, type NativeElement } from 'gpui-kit';
+import { renderCard } from '../../../lib/simian-herdr-ui/components/card/card.ts';
+import { SIMIAN_SPACE_SKIN } from '../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
+import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { parseBoardUrl } from '../model/board-url.ts';
 import { formatAgeAgo } from '../model/format/time.ts';
 import type { SimianSpaceSnapshot } from '../model/types.ts';
@@ -62,6 +65,7 @@ export function renderRegistration(
     const machines = row().child(label('Read on'));
     const choices = new Map<string | null, string>([[null, 'This machine']]);
     for (const m of snapshot.machines) if (m.machineKey) choices.set(m.machineKey, m.displayName);
+    if (state.machine && !choices.has(state.machine)) choices.set(state.machine, state.machine);
     let i = 0;
     for (const [key, name] of choices)
       machines.child(
@@ -114,7 +118,9 @@ export function renderRegistration(
       const picks = panel().child(
         action(
           'batch',
-          `Add ${selected.length} board${selected.length === 1 ? '' : 's'}`,
+          selected.length === 0
+            ? 'Choose boards first'
+            : `Add ${selected.length} board${selected.length === 1 ? '' : 's'}`,
           (cx) =>
             state.save(
               {
@@ -126,18 +132,42 @@ export function renderRegistration(
           !selected.length,
         ),
       );
-      for (const [idx, b] of state.found.entries())
-        picks.child(
-          row()
+      const cards = row();
+      const context = {
+        tokens: simianSpaceTokens(),
+        skin: SIMIAN_SPACE_SKIN,
+        density: 'compact' as const,
+      };
+      for (const [idx, b] of state.found.entries()) {
+        cards.child(
+          div()
+            .w(230)
+            .flex_none()
             .child(
-              action(`pick-${idx}`, b.checked ? '✓ Selected' : 'Select', (cx) => {
-                b.checked = !b.checked;
-                cx.notify();
+              renderCard(context, {
+                id: `registration-pick-${idx}`,
+                title: b.name,
+                subtitle: b.owner,
+                tooltip: b.url,
+                selected: b.checked,
+                selectable: true,
+                disabled: state.busy,
+                onSelectedChange: (next) => {
+                  b.checked = next;
+                },
+                bodyZone: action(
+                  `choose-${idx}`,
+                  b.checked ? '✓ Selected' : 'Select board',
+                  (cx) => {
+                    b.checked = !b.checked;
+                    cx.notify();
+                  },
+                ),
               }),
-            )
-            .child(label(b.name))
-            .child(label(b.url)),
+            ),
         );
+      }
+      picks.child(cards);
       items.push(picks);
     }
     const known = new Map(snapshot.factories.map((f) => [f.id, f]));
