@@ -43,7 +43,7 @@ export class GeneratedBodyAssetStore {
   private liveDirReady = false;
   private readonly written = new Set<string>();
   private readonly bundles = new Map<string, GeneratedBodyBundle>();
-  private readonly liveFrameRing: string[] = [];
+  private readonly liveFrameRings = new Map<string, string[]>();
   private liveFrameSeq = 0;
   private lastFlatMapFile: string | null = null;
   private orbitSvgPath: string | null = null;
@@ -109,7 +109,7 @@ export class GeneratedBodyAssetStore {
   /**
    * Writes one live sphere PAM (`P7` RGBA) frame under `data/simian-space/live/` with a fresh
    * filename so `image()` picks it up immediately, and unlinks any frame older than the active
-   * double-buffer pair (keeping at most 2 files on disk).
+   * double-buffer pair for that stream `tag` (keeping at most 2 files per stream on disk).
    */
   async writeLiveFrame(
     pamBytes: Uint8Array,
@@ -125,9 +125,14 @@ export class GeneratedBodyAssetStore {
     await writeFile(fullPath, pamBytes);
     const writeMs = nowPerfMs() - t0;
 
-    this.liveFrameRing.push(fileName);
-    while (this.liveFrameRing.length > MAX_KEPT_LIVE_FRAMES) {
-      const stale = this.liveFrameRing.shift();
+    let ring = this.liveFrameRings.get(tag);
+    if (ring === undefined) {
+      ring = [];
+      this.liveFrameRings.set(tag, ring);
+    }
+    ring.push(fileName);
+    while (ring.length > MAX_KEPT_LIVE_FRAMES) {
+      const stale = ring.shift();
       if (stale !== undefined) {
         unlink(join(dir, stale)).catch(() => {});
       }
@@ -138,6 +143,22 @@ export class GeneratedBodyAssetStore {
       writeMs,
       bytes: pamBytes.length,
     };
+  }
+
+  /** Unlinks tracked live frame files whose stream tag matches `prefix` (or all streams when omitted). */
+  cleanupLiveStreams(prefix?: string): void {
+    if (checking() || !this.liveDirReady) return;
+    const dir = absLiveDir();
+    for (const [tag, ring] of [...this.liveFrameRings.entries()]) {
+      if (prefix !== undefined && !tag.startsWith(prefix)) continue;
+      while (ring.length > 0) {
+        const stale = ring.pop();
+        if (stale !== undefined) {
+          unlink(join(dir, stale)).catch(() => {});
+        }
+      }
+      this.liveFrameRings.delete(tag);
+    }
   }
 
   /**
@@ -170,12 +191,7 @@ export class GeneratedBodyAssetStore {
   cleanupLiveFrames(): void {
     if (checking() || !this.liveDirReady) return;
     const dir = absLiveDir();
-    while (this.liveFrameRing.length > 0) {
-      const stale = this.liveFrameRing.pop();
-      if (stale !== undefined) {
-        unlink(join(dir, stale)).catch(() => {});
-      }
-    }
+    this.cleanupLiveStreams();
     if (this.lastFlatMapFile !== null) {
       const prev = this.lastFlatMapFile;
       this.lastFlatMapFile = null;

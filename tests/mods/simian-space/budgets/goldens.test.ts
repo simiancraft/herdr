@@ -264,11 +264,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Debug screen: Stress 20 bodies (1280px)',
-    'cb2ab64ce2421c8df5f1afde8eb3261680d8fa7485216ce02e9a5b103f000fe9',
+    '4f853c418e60f25ad25455ae3acd289604f69fb1076c8b60766b524ddb3460ac',
   ],
   [
     'Debug screen: Live sphere (256 px, 1280px)',
-    '2a3a6cec9673ce4db0baab9a2d6a1c5e7fcf19e7d8b907ef0f182ba4f383309b',
+    '1d5612c05de5a1a5f66e14be3efe0d4a3df6ad953d58727fe7077e02a2343e81',
   ],
   [
     'Gallery: generatedBody variants',

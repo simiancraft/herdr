@@ -40695,7 +40695,7 @@ var GeneratedBodyAssetStore = class {
   liveDirReady = false;
   written = /* @__PURE__ */ new Set();
   bundles = /* @__PURE__ */ new Map();
-  liveFrameRing = [];
+  liveFrameRings = /* @__PURE__ */ new Map();
   liveFrameSeq = 0;
   lastFlatMapFile = null;
   orbitSvgPath = null;
@@ -40746,7 +40746,7 @@ var GeneratedBodyAssetStore = class {
   /**
    * Writes one live sphere PAM (`P7` RGBA) frame under `data/simian-space/live/` with a fresh
    * filename so `image()` picks it up immediately, and unlinks any frame older than the active
-   * double-buffer pair (keeping at most 2 files on disk).
+   * double-buffer pair for that stream `tag` (keeping at most 2 files per stream on disk).
    */
   async writeLiveFrame(pamBytes, tag2) {
     if (checking2()) return null;
@@ -40757,9 +40757,14 @@ var GeneratedBodyAssetStore = class {
     const t0 = nowPerfMs();
     await writeFile(fullPath, pamBytes);
     const writeMs = nowPerfMs() - t0;
-    this.liveFrameRing.push(fileName);
-    while (this.liveFrameRing.length > MAX_KEPT_LIVE_FRAMES) {
-      const stale = this.liveFrameRing.shift();
+    let ring = this.liveFrameRings.get(tag2);
+    if (ring === void 0) {
+      ring = [];
+      this.liveFrameRings.set(tag2, ring);
+    }
+    ring.push(fileName);
+    while (ring.length > MAX_KEPT_LIVE_FRAMES) {
+      const stale = ring.shift();
       if (stale !== void 0) {
         unlink(join(dir, stale)).catch(() => {
         });
@@ -40770,6 +40775,22 @@ var GeneratedBodyAssetStore = class {
       writeMs,
       bytes: pamBytes.length
     };
+  }
+  /** Unlinks tracked live frame files whose stream tag matches `prefix` (or all streams when omitted). */
+  cleanupLiveStreams(prefix) {
+    if (checking2() || !this.liveDirReady) return;
+    const dir = absLiveDir();
+    for (const [tag2, ring] of [...this.liveFrameRings.entries()]) {
+      if (prefix !== void 0 && !tag2.startsWith(prefix)) continue;
+      while (ring.length > 0) {
+        const stale = ring.pop();
+        if (stale !== void 0) {
+          unlink(join(dir, stale)).catch(() => {
+          });
+        }
+      }
+      this.liveFrameRings.delete(tag2);
+    }
   }
   /**
    * Writes the flat equirectangular diffuse map preview as PAM (`P7` RGBA) once per build or
@@ -40796,13 +40817,7 @@ var GeneratedBodyAssetStore = class {
   cleanupLiveFrames() {
     if (checking2() || !this.liveDirReady) return;
     const dir = absLiveDir();
-    while (this.liveFrameRing.length > 0) {
-      const stale = this.liveFrameRing.pop();
-      if (stale !== void 0) {
-        unlink(join(dir, stale)).catch(() => {
-        });
-      }
-    }
+    this.cleanupLiveStreams();
     if (this.lastFlatMapFile !== null) {
       const prev = this.lastFlatMapFile;
       this.lastFlatMapFile = null;
@@ -40980,6 +40995,7 @@ function createInitialDebugState() {
     liveSphereSize: 256,
     liveSphereFps: 30,
     liveMapResolution: "256x128",
+    liveSphereCount: 1,
     liveSpherePlaying: true,
     liveGlowEnabled: true,
     liveSphereAngleRad: 0.45
@@ -41071,6 +41087,11 @@ function reduceDebugState(state, action) {
       return {
         ...state,
         liveMapResolution: action.resolution
+      };
+    case "set-live-count":
+      return {
+        ...state,
+        liveSphereCount: action.count
       };
     case "toggle-live-play":
       return {
@@ -41569,21 +41590,21 @@ function controlRow(t, title, items) {
 import { h_flex as h_flex88, v_flex as v_flex88 } from "gpui-base";
 import { div as div125, image as image8 } from "gpui-kit";
 var STAGE_SLOT_SIZE = 260;
+var STRESS_TILE_SIZE_PX = 32;
 var PLANET_CARD_W = 296;
 var FLAT_MAP_W = 384;
 var FLAT_MAP_H = 192;
 var FLAT_MAP_CARD_MIN_W = 416;
 var CONTROL_LABEL_W2 = 88;
-var STAT_SCRIPT_W = 228;
-var STAT_FPS_W = 190;
-var STAT_DISK_W = 368;
-var STAT_MEM_W = 324;
-var SPIN_LABEL_W = 132;
+var STAT_SCRIPT_W = 256;
+var STAT_FPS_W = 212;
+var STAT_DISK_W = 424;
+var STAT_MEM_W = 392;
+var SPIN_LABEL_W = 148;
 function renderDebugLiveSphere(props2) {
   const { t, state, reducedMotion } = props2;
-  return v_flex88().w_full().gap(SPACE.s12).child(renderLiveSphereControls(props2)).child(renderTelemetryStrip(props2)).child(
-    h_flex88().w_full().gap(SPACE.s12).items_start().flex_wrap().child(div125().w(PLANET_CARD_W).flex_shrink_0().child(renderPlanetStageCard(props2))).child(div125().flex_1().min_w(FLAT_MAP_CARD_MIN_W).child(renderFlatMapCard(props2)))
-  ).when(
+  const stageZone = state.liveSphereCount > 1 ? renderLiveStressGridCard(props2) : h_flex88().w_full().gap(SPACE.s12).items_start().flex_wrap().child(div125().w(PLANET_CARD_W).flex_shrink_0().child(renderPlanetStageCard(props2))).child(div125().flex_1().min_w(FLAT_MAP_CARD_MIN_W).child(renderFlatMapCard(props2)));
+  return v_flex88().w_full().gap(SPACE.s12).child(renderLiveSphereControls(props2)).child(renderTelemetryStrip(props2)).child(stageZone).when(
     reducedMotion && state.liveSpherePlaying,
     (el) => el.child(
       div125().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child("Reduced motion is enabled on this system; continuous turning timer is paused.")
@@ -41651,6 +41672,17 @@ function renderLiveSphereControls(props2) {
             state.liveMapResolution === res,
             { type: "set-live-map-res", resolution: res },
             `Equirectangular diffuse bitmap resolution (${res})`
+          )
+        )
+      ]),
+      controlRow2(t, "Stress grid", [
+        ...DEBUG_STRESS_COUNTS.map(
+          (count) => chip(
+            `live-count-${count}`,
+            `${count} ${count === 1 ? "body" : "bodies"}`,
+            state.liveSphereCount === count,
+            { type: "set-live-count", count },
+            count === 1 ? "Single hero sphere at Drawn size beside its flat diffuse map" : `Render ${count} distinct turning 32 px spheres each tick`
           )
         )
       ])
@@ -41748,6 +41780,48 @@ function renderFlatMapCard(props2) {
         "Per-frame sphere pixels are 100% opaque inside the disc; outer glow is a static still layer drawn once per size."
       )
     ]
+  });
+}
+function renderLiveStressGridCard(props2) {
+  const { t, state, stressSlots, telemetry } = props2;
+  const count = state.liveSphereCount;
+  const slots = stressSlots ?? [];
+  const tiles = [];
+  for (let i = 0; i < count; i += 1) {
+    const slot = slots[i];
+    const curr = slot?.currPath ?? null;
+    const prev = slot?.prevPath ?? null;
+    const glow = slot?.glowPath ?? null;
+    tiles.push(
+      div125().relative().w(STRESS_TILE_SIZE_PX).h(STRESS_TILE_SIZE_PX).when(
+        curr !== null && prev !== null && prev !== curr,
+        (el) => el.child(
+          image8(prev ?? "").absolute().top(SPACE.s0).left(SPACE.s0).w(STRESS_TILE_SIZE_PX).h(STRESS_TILE_SIZE_PX)
+        )
+      ).when(
+        curr !== null,
+        (el) => el.child(
+          image8(curr ?? "").absolute().top(SPACE.s0).left(SPACE.s0).w(STRESS_TILE_SIZE_PX).h(STRESS_TILE_SIZE_PX)
+        )
+      ).when(
+        state.liveGlowEnabled && glow !== null,
+        (el) => el.child(
+          image8(glow ?? "").absolute().top(SPACE.s0).left(SPACE.s0).w(STRESS_TILE_SIZE_PX).h(STRESS_TILE_SIZE_PX)
+        )
+      )
+    );
+  }
+  return panel(t, {
+    surface: "card",
+    tone: "neutral",
+    padding: "md",
+    gap: "compact",
+    headerZone: sectionEyebrow(
+      t,
+      `Live turning stress grid (${count} distinct 32 px spheres)`,
+      `${String(telemetry.framesRendered).padStart(5, " ")} ticks · ${formatKb(telemetry.frameBytes)}/tick · 5 biome diffuse maps`
+    ),
+    contentZone: h_flex88().id("live-sphere-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(tiles)
   });
 }
 function controlRow2(t, title, items) {
@@ -42140,11 +42214,11 @@ function dot(t, options) {
 }
 
 // src/mods/simian-space/views/debug/parts/stress.ts
-var TIMING_SIZE_W = 54;
-var TIMING_SURFACE_W = 148;
-var TIMING_CLOUD_W = 140;
-var TIMING_IO_W = 152;
-var TIMING_BYTES_W = 128;
+var TIMING_SIZE_W = 60;
+var TIMING_SURFACE_W = 164;
+var TIMING_CLOUD_W = 156;
+var TIMING_IO_W = 164;
+var TIMING_BYTES_W = 144;
 var PULSE_PERIOD_MS = 1200;
 var PULSE_MIN_OPACITY = 0.25;
 var PULSE_MAX_OPACITY = 1;
@@ -42227,14 +42301,16 @@ function renderTimingRows(t, bundle) {
     ];
   }
   return bundle.timings.map(
-    (row) => h_flex90().gap(SPACE.s14).py(SPACE.s4).border_b(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(div130().w(TIMING_SIZE_W).font_semibold().text_color(t.text).child(`${row.size} px`)).child(
-      div130().w(TIMING_SURFACE_W).child(`Surface: ${formatMs(row.surfaceMs)}`)
+    (row) => h_flex90().gap(SPACE.s14).py(SPACE.s4).border_b(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
+      div130().w(TIMING_SIZE_W).flex_shrink_0().whitespace_nowrap().font_semibold().text_color(t.text).child(`${row.size} px`)
     ).child(
-      div130().w(TIMING_CLOUD_W).child(`Clouds: ${formatMs(row.cloudMs)}`)
+      div130().w(TIMING_SURFACE_W).flex_shrink_0().whitespace_nowrap().child(`Surface: ${formatMs(row.surfaceMs)}`)
     ).child(
-      div130().w(TIMING_IO_W).child(`Disk I/O: ${formatMs(row.writeMs)}`)
+      div130().w(TIMING_CLOUD_W).flex_shrink_0().whitespace_nowrap().child(`Clouds: ${formatMs(row.cloudMs)}`)
     ).child(
-      div130().w(TIMING_BYTES_W).child(`Size: ${formatKb(row.totalBytes)}`)
+      div130().w(TIMING_IO_W).flex_shrink_0().whitespace_nowrap().child(`Disk I/O: ${formatMs(row.writeMs)}`)
+    ).child(
+      div130().w(TIMING_BYTES_W).flex_shrink_0().whitespace_nowrap().child(`Size: ${formatKb(row.totalBytes)}`)
     )
   );
 }
@@ -42396,7 +42472,7 @@ function renderDebugTab(props2) {
   });
 }
 function renderDebugHeader(t, state, reserveFpsClearance) {
-  const sectionNote = state.section === "svg-planet" ? "SVG filter-graph reference (256, 96, 32 px)" : state.section === "live-sphere" ? `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps` : state.section === "motion" ? `Host-stacked orbital layers · ${state.moonCount} moons` : `Load test · ${state.stressCount} bodies`;
+  const sectionNote = state.section === "svg-planet" ? "SVG filter-graph reference (256, 96, 32 px)" : state.section === "live-sphere" ? state.liveSphereCount > 1 ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps` : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps` : state.section === "motion" ? `Host-stacked orbital layers · ${state.moonCount} moons` : `Load test · ${state.stressCount} bodies`;
   return h_flex92().justify_between().items_center().gap(SPACE.s8).flex_wrap().when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX)).child(
     div132().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleSm).font_semibold().text_color(t.text).child("Planet Renderer Debug")
   ).child(div132().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(sectionNote));
@@ -42414,6 +42490,7 @@ function renderDebugSection(props2) {
       prevFramePath: props2.livePrevFramePath ?? null,
       glowOverlayPath: props2.liveGlowOverlayPath ?? null,
       flatMapPath: props2.liveFlatMapPath ?? null,
+      ...props2.liveStressSlots !== void 0 ? { stressSlots: props2.liveStressSlots } : {},
       telemetry: props2.liveTelemetry ?? DEFAULT_LIVE_TELEMETRY,
       mapBuilding: props2.liveMapBuilding ?? false,
       reducedMotion,
@@ -42446,7 +42523,9 @@ var STRESS_SURFACE_COUNT = 10;
 var STRESS_SURFACE_SEED_BASE = 100;
 var STRESS_SURFACE_SEED_STEP = 37;
 var STRESS_SURFACE_SIZE_PX = 32;
+var LIVE_STRESS_TILE_PX = 32;
 var LIVE_SPIN_RAD_PER_SEC = 0.52;
+var LIVE_STRESS_PHASE_STEP_RAD = 0.71;
 var ROLLING_WINDOW_MS = 500;
 var READOUT_REFRESH_MS = 333;
 var EMPTY_LIVE_TELEMETRY = {
@@ -42480,6 +42559,11 @@ var DebugController = class {
   liveCurrFramePath = null;
   livePrevFramePath = null;
   liveFrameBuf = null;
+  liveStressMaps = /* @__PURE__ */ new Map();
+  liveStressGlows = /* @__PURE__ */ new Map();
+  liveStressMapsSeed = null;
+  liveStressBufs = [];
+  liveStressSlots = [];
   liveFrameInFlight = false;
   liveTickTask = null;
   liveLastTickMs = 0;
@@ -42557,7 +42641,13 @@ var DebugController = class {
       this.triggerRegen(cx);
     }
     if (this.state.section === "live-sphere") {
-      if (needsLiveMapRegen(action) || this.liveMap === null && !this.liveMapBuilding) {
+      if (action.type === "set-live-count") {
+        this.bodyAssetStore.cleanupLiveStreams("g-");
+        this.liveStressSlots = [];
+        this.liveSamples.length = 0;
+        this.liveLastReadoutMs = 0;
+        this.renderSingleLiveFrame(cx);
+      } else if (needsLiveMapRegen(action) || this.liveMap === null && !this.liveMapBuilding) {
         this.ensureLiveMapReady(cx);
       } else if (action.type === "set-live-size") {
         this.liveSamples.length = 0;
@@ -42581,6 +42671,7 @@ var DebugController = class {
       livePrevFramePath: this.livePrevFramePath,
       liveGlowOverlayPath: this.liveGlowOverlayPath,
       liveFlatMapPath: this.liveFlatMapPath,
+      liveStressSlots: this.liveStressSlots,
       liveTelemetry: this.liveTelemetry,
       liveMapBuilding: this.liveMapBuilding,
       error: this.error,
@@ -42656,15 +42747,24 @@ var DebugController = class {
     return this.liveFrameBuf;
   }
   renderSingleLiveFrame(cx) {
-    if (isChecking() || this.liveMap === null || this.liveFrameInFlight) return;
+    if (isChecking() || this.state.liveSphereCount === 1 && this.liveMap === null || this.liveFrameInFlight) {
+      return;
+    }
     cx.spawn(async (asyncCx) => {
-      await this.ensureGlowOverlayForCurrent();
+      if (this.state.liveSphereCount === 1) {
+        await this.ensureGlowOverlayForCurrent();
+      }
       await this.renderAndWriteLiveFrame(true);
       asyncCx.notify();
     });
   }
   async renderAndWriteLiveFrame(forceReadoutPublish = false) {
-    if (this.liveMap === null || this.liveFrameInFlight) return;
+    if (this.liveFrameInFlight) return;
+    if (this.state.liveSphereCount > 1) {
+      await this.renderAndWriteLiveStressGrid(forceReadoutPublish);
+      return;
+    }
+    if (this.liveMap === null) return;
     this.liveFrameInFlight = true;
     try {
       const size = this.state.liveSphereSize;
@@ -42686,49 +42786,144 @@ var DebugController = class {
       if (written !== null) {
         this.livePrevFramePath = this.liveCurrFramePath;
         this.liveCurrFramePath = written.path;
-        this.liveFramesTotal += 1;
-        const now = nowPerfMs();
-        this.liveSamples.push({
-          tsMs: now,
-          scriptMs: stats.scriptMs,
-          writeMs: written.writeMs,
-          bytes: written.bytes
-        });
-        while (this.liveSamples.length > 1 && now - (this.liveSamples[0]?.tsMs ?? now) > ROLLING_WINDOW_MS) {
-          this.liveSamples.shift();
-        }
-        const shouldPublish = forceReadoutPublish || this.liveLastReadoutMs === 0 || now - this.liveLastReadoutMs >= READOUT_REFRESH_MS;
-        if (shouldPublish) {
-          this.liveLastReadoutMs = now;
-          const n = this.liveSamples.length;
-          let sumScript = 0;
-          let sumWrite = 0;
-          let sumBytes = 0;
-          for (const sample of this.liveSamples) {
-            sumScript += sample.scriptMs;
-            sumWrite += sample.writeMs;
-            sumBytes += sample.bytes;
-          }
-          const oldestTs = this.liveSamples[0]?.tsMs ?? now;
-          const spanMs = Math.max(1e3 / this.state.liveSphereFps, now - oldestTs);
-          const achievedFps = n <= 1 ? Math.min(this.state.liveSphereFps, 1e3 / spanMs) : (n - 1) * 1e3 / spanMs;
-          const bytesPerSec = n <= 1 ? written.bytes * achievedFps : (sumBytes - (this.liveSamples[0]?.bytes ?? 0)) * 1e3 / spanMs;
-          this.liveTelemetry = {
-            ...this.liveTelemetry,
-            scriptMs: sumScript / n,
-            writeMs: sumWrite / n,
-            achievedFps: Math.min(this.state.liveSphereFps, achievedFps),
-            bytesPerSec,
-            activePixels: stats.activePixels,
-            frameBytes: written.bytes,
-            framesRendered: this.liveFramesTotal,
-            displayAngleDeg: Math.round(this.state.liveSphereAngleRad * 180 / Math.PI % 360)
-          };
-        }
+        this.recordLiveTelemetrySample(
+          stats.scriptMs,
+          written.writeMs,
+          written.bytes,
+          stats.activePixels,
+          forceReadoutPublish
+        );
       }
     } finally {
       this.liveFrameInFlight = false;
     }
+  }
+  async ensureLiveStressAssets() {
+    const seed = this.state.spec.seed;
+    if (this.liveStressMapsSeed !== seed) {
+      this.liveStressMaps.clear();
+      this.liveStressMapsSeed = seed;
+    }
+    for (let i = 0; i < GENERATED_BIOMES.length; i += 1) {
+      const biome = GENERATED_BIOMES[i] ?? "verdant";
+      if (!this.liveStressMaps.has(biome)) {
+        const map = await buildSurfaceDiffuseMapAsync(
+          { seed: seed + i * STRESS_SURFACE_SEED_STEP, biome },
+          "128x64",
+          () => Promise.resolve()
+        );
+        this.liveStressMaps.set(biome, map);
+      }
+      if (!this.liveStressGlows.has(biome)) {
+        const glowPath = await this.bodyAssetStore.ensureLiveGlowOverlay(
+          LIVE_STRESS_TILE_PX,
+          biome
+        );
+        if (glowPath !== null) this.liveStressGlows.set(biome, glowPath);
+      }
+    }
+  }
+  async renderAndWriteLiveStressGrid(forceReadoutPublish) {
+    this.liveFrameInFlight = true;
+    try {
+      const count = this.state.liveSphereCount;
+      await this.ensureLiveStressAssets();
+      while (this.liveStressBufs.length < count) {
+        this.liveStressBufs.push(createPamFrameBuffer(LIVE_STRESS_TILE_PX, LIVE_STRESS_TILE_PX));
+      }
+      const baseAngle = this.state.liveSphereAngleRad;
+      const tScript0 = nowPerfMs();
+      let totalActivePixels = 0;
+      for (let i = 0; i < count; i += 1) {
+        const biome = GENERATED_BIOMES[i % GENERATED_BIOMES.length] ?? "verdant";
+        const map = this.liveStressMaps.get(biome);
+        const buf = this.liveStressBufs[i];
+        if (map === void 0 || buf === void 0) continue;
+        const speedMul = 0.75 + i % 7 * 0.14;
+        const angle = baseAngle * speedMul + i * LIVE_STRESS_PHASE_STEP_RAD;
+        const layer = createLiveSurfaceLayer(map, biome, angle);
+        const stats = renderLiveSphereSurfaceFrame(
+          layer,
+          LIVE_STRESS_TILE_PX,
+          buf,
+          LIVE_SURFACE_TILT_X,
+          LIVE_SURFACE_TILT_Z
+        );
+        totalActivePixels += stats.activePixels;
+      }
+      const scriptMs = nowPerfMs() - tScript0;
+      const tWrite0 = nowPerfMs();
+      const writes = await Promise.all(
+        Array.from({ length: count }, (_, i) => {
+          const buf = this.liveStressBufs[i];
+          return buf !== void 0 ? this.bodyAssetStore.writeLiveFrame(buf.bytes, `g-${i}`) : Promise.resolve(null);
+        })
+      );
+      const writeMs = nowPerfMs() - tWrite0;
+      let totalBytes = 0;
+      const nextSlots = [];
+      for (let i = 0; i < count; i += 1) {
+        const written = writes[i] ?? null;
+        const prevSlot = this.liveStressSlots[i];
+        const biome = GENERATED_BIOMES[i % GENERATED_BIOMES.length] ?? "verdant";
+        if (written !== null) totalBytes += written.bytes;
+        nextSlots.push({
+          currPath: written?.path ?? prevSlot?.currPath ?? null,
+          prevPath: prevSlot?.currPath ?? null,
+          glowPath: this.liveStressGlows.get(biome) ?? null
+        });
+      }
+      this.liveStressSlots = nextSlots;
+      this.recordLiveTelemetrySample(
+        scriptMs,
+        writeMs,
+        totalBytes,
+        totalActivePixels,
+        forceReadoutPublish
+      );
+    } finally {
+      this.liveFrameInFlight = false;
+    }
+  }
+  recordLiveTelemetrySample(scriptMs, writeMs, frameBytes, activePixels, forceReadoutPublish) {
+    this.liveFramesTotal += 1;
+    const now = nowPerfMs();
+    this.liveSamples.push({
+      tsMs: now,
+      scriptMs,
+      writeMs,
+      bytes: frameBytes
+    });
+    while (this.liveSamples.length > 1 && now - (this.liveSamples[0]?.tsMs ?? now) > ROLLING_WINDOW_MS) {
+      this.liveSamples.shift();
+    }
+    const shouldPublish = forceReadoutPublish || this.liveLastReadoutMs === 0 || now - this.liveLastReadoutMs >= READOUT_REFRESH_MS;
+    if (!shouldPublish) return;
+    this.liveLastReadoutMs = now;
+    const n = this.liveSamples.length;
+    let sumScript = 0;
+    let sumWrite = 0;
+    let sumBytes = 0;
+    for (const sample of this.liveSamples) {
+      sumScript += sample.scriptMs;
+      sumWrite += sample.writeMs;
+      sumBytes += sample.bytes;
+    }
+    const oldestTs = this.liveSamples[0]?.tsMs ?? now;
+    const spanMs = Math.max(1e3 / this.state.liveSphereFps, now - oldestTs);
+    const achievedFps = n <= 1 ? Math.min(this.state.liveSphereFps, 1e3 / spanMs) : (n - 1) * 1e3 / spanMs;
+    const bytesPerSec = n <= 1 ? frameBytes * achievedFps : (sumBytes - (this.liveSamples[0]?.bytes ?? 0)) * 1e3 / spanMs;
+    this.liveTelemetry = {
+      ...this.liveTelemetry,
+      scriptMs: sumScript / n,
+      writeMs: sumWrite / n,
+      achievedFps: Math.min(this.state.liveSphereFps, achievedFps),
+      bytesPerSec,
+      activePixels,
+      frameBytes,
+      framesRendered: this.liveFramesTotal,
+      displayAngleDeg: Math.round(this.state.liveSphereAngleRad * 180 / Math.PI % 360)
+    };
   }
   stopLiveTimer() {
     this.liveTickTask?.cancel();
@@ -42749,7 +42944,8 @@ var DebugController = class {
         this.stopLiveTimer();
         return;
       }
-      if (this.liveMap === null || this.liveFrameInFlight) return;
+      if (this.state.liveSphereCount === 1 && this.liveMap === null) return;
+      if (this.liveFrameInFlight) return;
       const now = nowPerfMs();
       const dtSec = Math.max(4e-3, Math.min(0.2, (now - this.liveLastTickMs) / 1e3));
       this.liveLastTickMs = now;

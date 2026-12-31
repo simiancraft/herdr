@@ -63,6 +63,7 @@ describe('debug screen state reducer', () => {
     state = reduceDebugState(state, { type: 'set-live-size', size: 96 });
     state = reduceDebugState(state, { type: 'set-live-fps', fps: 60 });
     state = reduceDebugState(state, { type: 'set-live-map-res', resolution: '512x256' });
+    state = reduceDebugState(state, { type: 'set-live-count', count: 20 });
     state = reduceDebugState(state, { type: 'toggle-live-play' });
     state = reduceDebugState(state, { type: 'toggle-live-glow' });
     const startAngle = state.liveSphereAngleRad;
@@ -71,6 +72,7 @@ describe('debug screen state reducer', () => {
     expect(state.liveSphereSize).toBe(96);
     expect(state.liveSphereFps).toBe(60);
     expect(state.liveMapResolution).toBe('512x256');
+    expect(state.liveSphereCount).toBe(20);
     expect(state.liveSpherePlaying).toBe(false);
     expect(state.liveGlowEnabled).toBe(false);
     expect(state.liveSphereAngleRad).toBeCloseTo(startAngle + 0.5, 6);

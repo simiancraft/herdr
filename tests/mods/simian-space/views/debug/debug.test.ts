@@ -402,15 +402,44 @@ describe('views/debug screen', () => {
     findById(turningRoot, 'live-fps-60')?.onClick?.({}, FAKE_CX);
     findById(turningRoot, 'live-size-96')?.onClick?.({}, FAKE_CX);
     findById(turningRoot, 'live-map-res-512x256')?.onClick?.({}, FAKE_CX);
+    findById(turningRoot, 'live-count-20')?.onClick?.({}, FAKE_CX);
     findById(turningRoot, 'live-toggle-play')?.onClick?.({}, FAKE_CX);
     findById(turningRoot, 'live-toggle-glow')?.onClick?.({}, FAKE_CX);
     expect(actions.map((a) => a.type)).toEqual([
       'set-live-fps',
       'set-live-size',
       'set-live-map-res',
+      'set-live-count',
       'toggle-live-play',
       'toggle-live-glow',
     ]);
+
+    const stressGridRoot = measureRender(() =>
+      renderDebugTab({
+        t,
+        state: {
+          ...baseState,
+          section: 'live-sphere',
+          liveSphereCount: 20,
+          liveSpherePlaying: true,
+        },
+        bundle,
+        stressSurfacePaths: [],
+        liveStressSlots: Array.from({ length: 20 }, (_, i) => ({
+          currPath: `data/simian-space/live/f-g-${i}-2.pam`,
+          prevPath: `data/simian-space/live/f-g-${i}-1.pam`,
+          glowPath: 'data/simian-space/bodies/glow-verdant-32.pam',
+        })),
+        liveMapBuilding: false,
+        error: null,
+        reducedMotion: false,
+        fpsMonitorZone: null,
+        onDispatch: () => {},
+      }),
+    ).result;
+    const liveGrid = findById(stressGridRoot, 'live-sphere-stress-grid') as RecordedNode;
+    expect(liveGrid).not.toBeNull();
+    expect(liveGrid.childNodes.length).toBe(20);
 
     const stoppedRoot = measureRender(() =>
       renderDebugTab({

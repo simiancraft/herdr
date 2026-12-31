@@ -30,6 +30,7 @@ export interface DebugScreenState {
   readonly liveSphereSize: LiveSphereSizePx;
   readonly liveSphereFps: LiveSphereFps;
   readonly liveMapResolution: LiveMapResolution;
+  readonly liveSphereCount: DebugStressCount;
   readonly liveSpherePlaying: boolean;
   readonly liveGlowEnabled: boolean;
   readonly liveSphereAngleRad: number;
@@ -51,6 +52,7 @@ export type DebugAction =
   | { readonly type: 'set-live-size'; readonly size: LiveSphereSizePx }
   | { readonly type: 'set-live-fps'; readonly fps: LiveSphereFps }
   | { readonly type: 'set-live-map-res'; readonly resolution: LiveMapResolution }
+  | { readonly type: 'set-live-count'; readonly count: DebugStressCount }
   | { readonly type: 'toggle-live-play' }
   | { readonly type: 'toggle-live-glow' }
   | { readonly type: 'live-tick'; readonly deltaRad: number };
@@ -66,6 +68,7 @@ export function createInitialDebugState(): DebugScreenState {
     liveSphereSize: 256,
     liveSphereFps: 30,
     liveMapResolution: '256x128',
+    liveSphereCount: 1,
     liveSpherePlaying: true,
     liveGlowEnabled: true,
     liveSphereAngleRad: 0.45,
@@ -181,6 +184,11 @@ export function reduceDebugState(state: DebugScreenState, action: DebugAction): 
       return {
         ...state,
         liveMapResolution: action.resolution,
+      };
+    case 'set-live-count':
+      return {
+        ...state,
+        liveSphereCount: action.count,
       };
     case 'toggle-live-play':
       return {
