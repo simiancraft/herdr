@@ -13,25 +13,32 @@ import { AVATAR_CATALOGUE_ENTRY } from './components/avatar/scene.ts';
 import { BADGE_CATALOGUE_ENTRY } from './components/badge/scene.ts';
 import { BREADCRUMB_CATALOGUE_ENTRY } from './components/breadcrumb/scene.ts';
 import { BUTTON_CATALOGUE_ENTRY } from './components/button/scene.ts';
+import { CALENDAR_CATALOGUE_ENTRY } from './components/calendar/scene.ts';
 import { CARD_CATALOGUE_ENTRY } from './components/card/scene.ts';
 import { CAROUSEL_CATALOGUE_ENTRY } from './components/carousel/scene.ts';
 import { CHECKBOX_CATALOGUE_ENTRY } from './components/checkbox/scene.ts';
 import { COLLAPSIBLE_CATALOGUE_ENTRY } from './components/collapsible/scene.ts';
 import { DATE_INPUT_CATALOGUE_ENTRY } from './components/date-input/scene.ts';
+import { DIALOG_CATALOGUE_ENTRY } from './components/dialog/scene.ts';
+import { DRAWER_CATALOGUE_ENTRY } from './components/drawer/scene.ts';
 import { EMPTY_STATE_CATALOGUE_ENTRY } from './components/empty-state/scene.ts';
 import { FIELD_CATALOGUE_ENTRY } from './components/field/scene.ts';
 import { FILE_INPUT_CATALOGUE_ENTRY } from './components/file-input/scene.ts';
 import { GALACTIC_BACKDROP_CATALOGUE_ENTRY } from './components/galactic-backdrop/scene.ts';
+import { HOVER_CARD_CATALOGUE_ENTRY } from './components/hover-card/scene.ts';
 import { INPUT_CATALOGUE_ENTRY } from './components/input/scene.ts';
 import { KEYBOARD_HINT_CATALOGUE_ENTRY } from './components/keyboard-hint/scene.ts';
 import { LABEL_CATALOGUE_ENTRY } from './components/label/scene.ts';
 import { LABEL_VALUE_CATALOGUE_ENTRY } from './components/label-value/scene.ts';
 import { LIST_ITEM_CATALOGUE_ENTRY } from './components/list-item/scene.ts';
+import { LISTBOX_CATALOGUE_ENTRY } from './components/listbox/scene.ts';
+import { MENU_CATALOGUE_ENTRY } from './components/menu/scene.ts';
 import { METER_CATALOGUE_ENTRY } from './components/meter/scene.ts';
 import { NUMBER_INPUT_CATALOGUE_ENTRY } from './components/number-input/scene.ts';
 import { PAGINATION_CATALOGUE_ENTRY } from './components/pagination/scene.ts';
 import { PANEL_CATALOGUE_ENTRY } from './components/panel/scene.ts';
 import { PASSWORD_INPUT_CATALOGUE_ENTRY } from './components/password-input/scene.ts';
+import { POPOVER_CATALOGUE_ENTRY } from './components/popover/scene.ts';
 import { PROGRESS_CATALOGUE_ENTRY } from './components/progress/scene.ts';
 import { RADIO_CATALOGUE_ENTRY } from './components/radio/scene.ts';
 import { RATING_CATALOGUE_ENTRY } from './components/rating/scene.ts';
@@ -46,15 +53,18 @@ import { SLIDER_CATALOGUE_ENTRY } from './components/slider/scene.ts';
 import { SPINNER_CATALOGUE_ENTRY } from './components/spinner/scene.ts';
 import { STEPPER_CATALOGUE_ENTRY } from './components/stepper/scene.ts';
 import { SWITCH_CATALOGUE_ENTRY } from './components/switch/scene.ts';
+import { TABLE_CATALOGUE_ENTRY } from './components/table/scene.ts';
 import { TABS_CATALOGUE_ENTRY } from './components/tabs/scene.ts';
 import { TAG_CATALOGUE_ENTRY } from './components/tag/scene.ts';
 import { TEXTAREA_CATALOGUE_ENTRY } from './components/textarea/scene.ts';
 import { TIME_INPUT_CATALOGUE_ENTRY } from './components/time-input/scene.ts';
 import { TIMELINE_CATALOGUE_ENTRY } from './components/timeline/scene.ts';
+import { TOAST_CATALOGUE_ENTRY } from './components/toast/scene.ts';
 import { TOGGLE_CATALOGUE_ENTRY } from './components/toggle/scene.ts';
 import { TOKEN_INPUT_CATALOGUE_ENTRY } from './components/token-input/scene.ts';
 import { TOOLBAR_CATALOGUE_ENTRY } from './components/toolbar/scene.ts';
 import { TOOLTIP_CATALOGUE_ENTRY } from './components/tooltip/scene.ts';
+import { VIRTUAL_LIST_CATALOGUE_ENTRY } from './components/virtual-list/scene.ts';
 
 export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   BUTTON_CATALOGUE_ENTRY,
@@ -103,6 +113,16 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   FILE_INPUT_CATALOGUE_ENTRY,
   TOKEN_INPUT_CATALOGUE_ENTRY,
   PASSWORD_INPUT_CATALOGUE_ENTRY,
+  TABLE_CATALOGUE_ENTRY,
+  POPOVER_CATALOGUE_ENTRY,
+  HOVER_CARD_CATALOGUE_ENTRY,
+  DIALOG_CATALOGUE_ENTRY,
+  DRAWER_CATALOGUE_ENTRY,
+  MENU_CATALOGUE_ENTRY,
+  TOAST_CATALOGUE_ENTRY,
+  LISTBOX_CATALOGUE_ENTRY,
+  CALENDAR_CATALOGUE_ENTRY,
+  VIRTUAL_LIST_CATALOGUE_ENTRY,
   GALACTIC_BACKDROP_CATALOGUE_ENTRY,
 ];
 

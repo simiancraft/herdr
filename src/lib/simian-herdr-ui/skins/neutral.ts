@@ -15,24 +15,31 @@ import { buildNeutralAlertSkin } from './neutral-alert.ts';
 import { buildNeutralAvatarSkin } from './neutral-avatar.ts';
 import { buildNeutralBadgeSkin } from './neutral-badge.ts';
 import { buildNeutralBreadcrumbSkin } from './neutral-breadcrumb.ts';
+import { buildNeutralCalendarSkin } from './neutral-calendar.ts';
 import { buildNeutralCardSkin } from './neutral-card.ts';
 import { buildNeutralCarouselSkin } from './neutral-carousel.ts';
 import { buildNeutralCheckboxSkin } from './neutral-checkbox.ts';
 import { buildNeutralCollapsibleSkin } from './neutral-collapsible.ts';
 import { buildNeutralDateInputSkin } from './neutral-date-input.ts';
+import { buildNeutralDialogSkin } from './neutral-dialog.ts';
+import { buildNeutralDrawerSkin } from './neutral-drawer.ts';
 import { buildNeutralEmptyStateSkin } from './neutral-empty-state.ts';
 import { buildNeutralFieldSkin } from './neutral-field.ts';
 import { buildNeutralFileInputSkin } from './neutral-file-input.ts';
+import { buildNeutralHoverCardSkin } from './neutral-hover-card.ts';
 import { buildNeutralInputSkin } from './neutral-input.ts';
 import { buildNeutralKeyboardHintSkin } from './neutral-keyboard-hint.ts';
 import { buildNeutralLabelSkin } from './neutral-label.ts';
 import { buildNeutralLabelValueSkin } from './neutral-label-value.ts';
 import { buildNeutralListItemSkin } from './neutral-list-item.ts';
+import { buildNeutralListboxSkin } from './neutral-listbox.ts';
+import { buildNeutralMenuSkin } from './neutral-menu.ts';
 import { buildNeutralMeterSkin } from './neutral-meter.ts';
 import { buildNeutralNumberInputSkin } from './neutral-number-input.ts';
 import { buildNeutralPaginationSkin } from './neutral-pagination.ts';
 import { buildNeutralPanelSkin } from './neutral-panel.ts';
 import { buildNeutralPasswordInputSkin } from './neutral-password-input.ts';
+import { buildNeutralPopoverSkin } from './neutral-popover.ts';
 import { buildNeutralProgressSkin } from './neutral-progress.ts';
 import { buildNeutralRadioSkin } from './neutral-radio.ts';
 import { buildNeutralRatingSkin } from './neutral-rating.ts';
@@ -45,15 +52,18 @@ import { buildNeutralSkeletonSkin } from './neutral-skeleton.ts';
 import { buildNeutralSliderSkin } from './neutral-slider.ts';
 import { buildNeutralSpinnerSkin } from './neutral-spinner.ts';
 import { buildNeutralStepperSkin } from './neutral-stepper.ts';
+import { buildNeutralTableSkin } from './neutral-table.ts';
 import { buildNeutralTabsSkin } from './neutral-tabs.ts';
 import { buildNeutralTagSkin } from './neutral-tag.ts';
 import { buildNeutralTextareaSkin } from './neutral-textarea.ts';
 import { buildNeutralTimeInputSkin } from './neutral-time-input.ts';
 import { buildNeutralTimelineSkin } from './neutral-timeline.ts';
+import { buildNeutralToastSkin } from './neutral-toast.ts';
 import { buildNeutralToggleSkin } from './neutral-toggle.ts';
 import { buildNeutralTokenInputSkin } from './neutral-token-input.ts';
 import { buildNeutralToolbarSkin } from './neutral-toolbar.ts';
 import { buildNeutralTooltipSkin } from './neutral-tooltip.ts';
+import { buildNeutralVirtualListSkin } from './neutral-virtual-list.ts';
 import type { KitTokens } from './tokens.ts';
 
 export const NEUTRAL_SKIN: KitSkin = defineSkin({
@@ -105,6 +115,16 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     'file-input': buildNeutralFileInputSkin,
     'token-input': buildNeutralTokenInputSkin,
     'password-input': buildNeutralPasswordInputSkin,
+    table: buildNeutralTableSkin,
+    popover: buildNeutralPopoverSkin,
+    'hover-card': buildNeutralHoverCardSkin,
+    dialog: buildNeutralDialogSkin,
+    drawer: buildNeutralDrawerSkin,
+    menu: buildNeutralMenuSkin,
+    toast: buildNeutralToastSkin,
+    listbox: buildNeutralListboxSkin,
+    calendar: buildNeutralCalendarSkin,
+    'virtual-list': buildNeutralVirtualListSkin,
   },
   fallback: buildNeutralFallbackSkin,
 });
