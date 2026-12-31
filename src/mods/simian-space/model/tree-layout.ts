@@ -189,35 +189,7 @@ function polar(forest: Forest, sweep: number, portrait: boolean): Forest {
     }
     if (!root.children.length) cursor++;
   }
-  if (portrait) {
-    // On narrow canvases find the nearest clear slot to each point on
-    // the ellipse. Work from the center out so parents stay central.
-    const slots = new Set<number>();
-    const order = nodes
-      .slice()
-      .sort((a, b) => Math.hypot(a.x + a.w / 2, a.y) - Math.hypot(b.x + b.w / 2, b.y));
-    for (const n of order) {
-      const ideal = (n.x + n.w / 2) / radius;
-      n.w = 304;
-      let best = Infinity;
-      const targetY = n.y;
-      for (let col = -1; col <= 1; col++) {
-        const row = Math.round(targetY / 98);
-        for (let delta = 0; delta <= nodes.length; delta++) {
-          const distance = (ideal - col) ** 2 * 5 + delta ** 2;
-          if (distance >= best) break;
-          const free = [row + delta, row - delta].find((i) => !slots.has(i * 3 + col));
-          if (free === undefined) continue;
-          best = distance;
-          // Bow the two outer columns toward the perimeter of the ellipse.
-          n.x = col * (320 + 100 * Math.max(0, 1 - (free / 9) ** 2)) - n.w / 2;
-          n.y = free * 98;
-          break;
-        }
-      }
-      slots.add(Math.round(n.y / 98) * 3 + Math.round((n.x + n.w / 2) / 400));
-    }
-  }
+  if (portrait) portraitArcs(forest);
   const placed: Branch[] = [];
   for (const n of nodes.sort(
     (a, b) =>
@@ -266,4 +238,44 @@ function fan(forest: Forest): Forest {
       }
     }
   return { ...forest, polar: true, width, expandedWidth: width };
+}
+
+// Keep a system's children on one continuous arc. Place the next system
+// on the shorter side so the machine can stay near the middle.
+function portraitArcs(forest: Forest) {
+  let top = 0;
+  for (const root of forest.roots) {
+    const sides = [
+      { sign: -1, length: 0, groups: [] as Branch[] },
+      { sign: 1, length: 0, groups: [] as Branch[] },
+    ];
+    for (const system of root.children) {
+      const side = sides.reduce((a, b) => (a.length <= b.length ? a : b));
+      side.groups.push(system);
+      side.length += Math.max(1, system.children.length) * 100 + 54;
+    }
+    const height = Math.max(260, ...sides.map((s) => s.length));
+    const middle = top + height / 2;
+    const width = Math.max(430, Math.ceil(height / 6));
+    root.w = width;
+    root.x = -width / 2;
+    root.y = middle;
+    for (const side of sides) {
+      let y = middle - side.length / 2;
+      for (const system of side.groups) {
+        const count = Math.max(1, system.children.length);
+        system.w = width;
+        system.x = -width / 2 + side.sign * 48;
+        system.y = y + 50 * count + side.sign * 43;
+        for (const [i, body] of system.children.entries()) {
+          body.w = width;
+          const arc = 1 - ((2 * i + 1 - count) / count) ** 2;
+          body.x = side.sign * (width + 74 + arc * 82) - width / 2;
+          body.y = y + 50 + i * 100;
+        }
+        y += count * 100 + 54;
+      }
+    }
+    top += height + 90;
+  }
 }

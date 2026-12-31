@@ -105665,30 +105665,7 @@ function polar(forest, sweep, portrait2) {
     }
     if (!root.children.length) cursor++;
   }
-  if (portrait2) {
-    const slots = /* @__PURE__ */ new Set();
-    const order = nodes2.slice().sort((a, b) => Math.hypot(a.x + a.w / 2, a.y) - Math.hypot(b.x + b.w / 2, b.y));
-    for (const n of order) {
-      const ideal = (n.x + n.w / 2) / radius2;
-      n.w = 304;
-      let best = Infinity;
-      const targetY = n.y;
-      for (let col = -1; col <= 1; col++) {
-        const row2 = Math.round(targetY / 98);
-        for (let delta = 0; delta <= nodes2.length; delta++) {
-          const distance = (ideal - col) ** 2 * 5 + delta ** 2;
-          if (distance >= best) break;
-          const free = [row2 + delta, row2 - delta].find((i) => !slots.has(i * 3 + col));
-          if (free === void 0) continue;
-          best = distance;
-          n.x = col * (320 + 100 * Math.max(0, 1 - (free / 9) ** 2)) - n.w / 2;
-          n.y = free * 98;
-          break;
-        }
-      }
-      slots.add(Math.round(n.y / 98) * 3 + Math.round((n.x + n.w / 2) / 400));
-    }
-  }
+  if (portrait2) portraitArcs(forest);
   const placed = [];
   for (const n of nodes2.sort(
     (a, b) => Number(a.kind === "body") - Number(b.kind === "body") || Math.abs(a.y) - Math.abs(b.y)
@@ -105730,6 +105707,43 @@ function fan(forest) {
       }
     }
   return { ...forest, polar: true, width, expandedWidth: width };
+}
+function portraitArcs(forest) {
+  let top = 0;
+  for (const root of forest.roots) {
+    const sides = [
+      { sign: -1, length: 0, groups: [] },
+      { sign: 1, length: 0, groups: [] }
+    ];
+    for (const system of root.children) {
+      const side = sides.reduce((a, b) => a.length <= b.length ? a : b);
+      side.groups.push(system);
+      side.length += Math.max(1, system.children.length) * 100 + 54;
+    }
+    const height = Math.max(260, ...sides.map((s) => s.length));
+    const middle = top + height / 2;
+    const width = Math.max(430, Math.ceil(height / 6));
+    root.w = width;
+    root.x = -width / 2;
+    root.y = middle;
+    for (const side of sides) {
+      let y = middle - side.length / 2;
+      for (const system of side.groups) {
+        const count = Math.max(1, system.children.length);
+        system.w = width;
+        system.x = -width / 2 + side.sign * 48;
+        system.y = y + 50 * count + side.sign * 43;
+        for (const [i, body] of system.children.entries()) {
+          body.w = width;
+          const arc = 1 - ((2 * i + 1 - count) / count) ** 2;
+          body.x = side.sign * (width + 74 + arc * 82) - width / 2;
+          body.y = y + 50 + i * 100;
+        }
+        y += count * 100 + 54;
+      }
+    }
+    top += height + 90;
+  }
 }
 
 // src/mods/simian-space/ui/breadcrumb.ts
