@@ -5,8 +5,9 @@
 
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
+import { div, image } from 'gpui-kit';
 import { generatedBody } from '../../../bodies/generated-body.ts';
+import { SVG_PLANET_ASSETS } from '../../../model/assets.ts';
 import {
   DEBUG_STRESS_COUNTS,
   type DebugAction,
@@ -27,14 +28,15 @@ import { sectionEyebrow } from '../../../ui/section.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
-const TIMING_SIZE_W = 48;
-const TIMING_SURFACE_W = 120;
-const TIMING_CLOUD_W = 120;
-const TIMING_IO_W = 110;
-const TIMING_BYTES_W = 90;
+const TIMING_SIZE_W = 54;
+const TIMING_SURFACE_W = 148;
+const TIMING_CLOUD_W = 140;
+const TIMING_IO_W = 152;
+const TIMING_BYTES_W = 128;
 const PULSE_PERIOD_MS = 1200;
 const PULSE_MIN_OPACITY = 0.25;
 const PULSE_MAX_OPACITY = 1;
+const SVG_PREVIEW_SIZE_PX = 32;
 
 export interface DebugStressProps {
   readonly t: UiTokens;
@@ -82,7 +84,39 @@ export function renderDebugStress(props: DebugStressProps): NativeElement {
           .border_color(t.hairline)
           .children(items),
       }),
-    );
+    )
+    .child(renderSvgLoadTestSlot(t, state.stressCount));
+}
+
+function renderSvgLoadTestSlot(t: UiTokens, count: number): NativeElement {
+  return panel(t, {
+    surface: 'dense',
+    tone: 'neutral',
+    padding: 'md',
+    gap: 'compact',
+    headerZone: sectionEyebrow(
+      t,
+      `SVG planets load test (${count} bodies)`,
+      'Reserved row for the procedural SVG planet generator',
+    ),
+    contentZone: h_flex()
+      .id('debug-stress-svg-slot')
+      .items_center()
+      .gap(SPACE.s12)
+      .p(SPACE.s8)
+      .bg(t.canvasBg)
+      .border(RULE.hairline)
+      .border_color(t.hairline)
+      .child(image(SVG_PLANET_ASSETS[32]).w(SVG_PREVIEW_SIZE_PX).h(SVG_PREVIEW_SIZE_PX))
+      .child(
+        div()
+          .text_size(TEXT_SIZE.compact)
+          .text_color(t.textMuted)
+          .child(
+            `Ready for 1 / 20 / 200 generated SVG filter-graph planets at 32 px (showing shipped 32 px reference tile).`,
+          ),
+      ),
+  });
 }
 
 function buildStressBodies(props: DebugStressProps): NativeElement[] {

@@ -1,7 +1,7 @@
 /**
  * Pure state and reducer for the Debug screen.
- * Separates surface-regenerating changes (seed, biome, rings) from live opacity/motion changes
- * (contextShare, modelSize, tokenRate, moonCount) and Live sphere controls.
+ * Tracks the active tab (`svg-planet`, `live-sphere`, `motion`, `stress`) and the controls
+ * driving each comparison and load-test view.
  */
 
 import {
@@ -14,7 +14,7 @@ import {
   type LiveSphereSizePx,
 } from './spec.ts';
 
-type DebugSection = 'bodies' | 'motion' | 'stress' | 'live-sphere';
+type DebugSection = 'svg-planet' | 'live-sphere' | 'motion' | 'stress';
 
 export type DebugStressCount = 1 | 20 | 200;
 
@@ -27,7 +27,6 @@ export interface DebugScreenState {
   readonly stressCount: DebugStressCount;
   readonly stressPulse: boolean;
   readonly showFps: boolean;
-  readonly liveUpdatesWithoutRegen: number;
   readonly liveSphereSize: LiveSphereSizePx;
   readonly liveSphereFps: LiveSphereFps;
   readonly liveMapResolution: LiveMapResolution;
@@ -59,12 +58,11 @@ export type DebugAction =
 export function createInitialDebugState(): DebugScreenState {
   return {
     spec: { ...DEFAULT_GENERATED_BODY_SPEC },
-    section: 'bodies',
+    section: 'svg-planet',
     moonCount: 3,
     stressCount: 20,
     stressPulse: true,
     showFps: false,
-    liveUpdatesWithoutRegen: 0,
     liveSphereSize: 256,
     liveSphereFps: 30,
     liveMapResolution: '256x128',
@@ -138,19 +136,16 @@ export function reduceDebugState(state: DebugScreenState, action: DebugAction): 
       return {
         ...state,
         spec: { ...state.spec, contextShare: action.contextShare },
-        liveUpdatesWithoutRegen: state.liveUpdatesWithoutRegen + 1,
       };
     case 'set-model-size':
       return {
         ...state,
         spec: { ...state.spec, modelSize: action.modelSize },
-        liveUpdatesWithoutRegen: state.liveUpdatesWithoutRegen + 1,
       };
     case 'set-token-rate':
       return {
         ...state,
         spec: { ...state.spec, tokenRate: action.tokenRate },
-        liveUpdatesWithoutRegen: state.liveUpdatesWithoutRegen + 1,
       };
     case 'set-moon-count':
       return {

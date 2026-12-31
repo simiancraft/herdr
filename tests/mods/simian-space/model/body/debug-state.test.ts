@@ -21,15 +21,14 @@ describe('debug screen state reducer', () => {
     expect(needsSurfaceRegen({ type: 'set-section', section: 'stress' })).toBe(false);
   });
 
-  test('live edits increment zero-regen counter and stress section enables FPS HUD', () => {
+  test('defaults to svg-planet, updates live spec fields, and enables FPS HUD on stress', () => {
     let state = createInitialDebugState();
-    expect(state.section).toBe('bodies');
+    expect(state.section).toBe('svg-planet');
     expect(state.showFps).toBe(false);
 
     state = reduceDebugState(state, { type: 'set-context-share', contextShare: 1 });
     state = reduceDebugState(state, { type: 'set-model-size', modelSize: null });
     state = reduceDebugState(state, { type: 'set-token-rate', tokenRate: null });
-    expect(state.liveUpdatesWithoutRegen).toBe(3);
     expect(state.spec.contextShare).toBe(1);
     expect(state.spec.modelSize).toBeNull();
     expect(state.spec.tokenRate).toBeNull();
@@ -39,6 +38,9 @@ describe('debug screen state reducer', () => {
 
     state = reduceDebugState(state, { type: 'set-moon-count', count: 99 });
     expect(state.moonCount).toBe(6);
+
+    state = reduceDebugState(state, { type: 'set-section', section: 'motion' });
+    expect(state.section).toBe('motion');
 
     state = reduceDebugState(state, { type: 'set-section', section: 'stress' });
     expect(state.section).toBe('stress');
