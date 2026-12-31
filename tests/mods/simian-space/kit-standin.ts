@@ -501,6 +501,7 @@ export function makeFakeInputState(options?: {
       loading = next;
     },
     focus: () => {
+      if (hostRenderDepth > 0) return;
       focusMock.activeHandle = state;
       focusMock.focused = true;
       state.focusCalls += 1;
@@ -567,6 +568,7 @@ export function makeFakeTextareaState(options?: {
       softWrap = wrap;
     },
     focus: () => {
+      if (hostRenderDepth > 0) return;
       focusMock.activeHandle = state;
       focusMock.focused = true;
       state.focusCalls += 1;
@@ -832,6 +834,7 @@ export function makeFakeContext() {
     focus_handle: () => {
       const handle = {
         focus: () => {
+          if (hostRenderDepth > 0) return;
           focusMock.activeHandle = handle;
           focusMock.focused = true;
           focusMock.focusCalls += 1;
@@ -860,6 +863,7 @@ export function makeFakeContext() {
       run(cx).catch(() => {});
       return { cancel: () => {} };
     },
+    sleep: (_ms?: number) => Promise.resolve(),
     timer: { every: () => ({ cancel: () => {} }) },
     open_url: () => {},
   };

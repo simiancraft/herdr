@@ -757,4 +757,123 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       view.close(cx);
     }
   });
+
+  test('moves native keyboard focus into and out of Dialog so Enter works without Tab, and routes Simian Space Escape to open kit layers first', async () => {
+    herdrMock.props = () => ({ demo: true, tab: 'components' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      const tabNext = root.onActions.get('simian-space:focus-next');
+      const escapeAction = root.onActions.get('simian-space:escape');
+      expect(tabNext).toBeDefined();
+      expect(escapeAction).toBeDefined();
+
+      // Settle post-render async focus tasks across two rendered frames, draining pre-render microtasks first.
+      const settleFrames = async (): Promise<void> => {
+        await Promise.resolve();
+        await Promise.resolve();
+        root = view.render();
+        await Promise.resolve();
+        await Promise.resolve();
+        root = view.render();
+        await Promise.resolve();
+        await Promise.resolve();
+      };
+
+      // Dispatch Enter strictly to whichever rendered node currently owns native track_focus.
+      const pressEnterOnNativeFocus = (): boolean => {
+        const focusedNodes = findNodes(root, (n) => {
+          const handle = n.calls.findLast((c) => c.method === 'track_focus')?.args[0] as
+            | { is_focused?: () => boolean }
+            | undefined;
+          return handle?.is_focused?.() === true;
+        });
+        const target = focusedNodes.find((n) => n.onKeyDown !== null);
+        if (!target?.onKeyDown) return false;
+        target.onKeyDown(
+          {
+            key: 'Enter',
+            keystroke: 'enter',
+            is_held: false,
+            modifiers: { shift: false, control: false, alt: false, platform: false },
+          },
+          cx,
+        );
+        return true;
+      };
+
+      // 1. Jump to Dialog and click "Edit mission defaults"
+      const jumpDialog = findById(root, 'components-jump-dialog') as RecordedNode;
+      expect(jumpDialog).not.toBeNull();
+      jumpDialog.onClick?.({ click_count: 1 }, cx);
+      await settleFrames();
+
+      const trigger = findById(root, 'sink-dialog-trigger-example-trigger') as RecordedNode;
+      expect(trigger).not.toBeNull();
+      trigger.onClick?.({ click_count: 1 }, cx);
+      await settleFrames();
+
+      expect(findById(root, 'sink-dialog-trigger-example-panel')).not.toBeNull();
+
+      // Native focus moved onto the dialog close button ('×'), so Enter closes immediately without pressing Tab.
+      expect(pressEnterOnNativeFocus()).toBe(true);
+      await settleFrames();
+      expect(findById(root, 'sink-dialog-trigger-example-panel')).toBeNull();
+
+      // Native focus moved back onto the trigger, so Enter reopens immediately.
+      expect(pressEnterOnNativeFocus()).toBe(true);
+      await settleFrames();
+      expect(findById(root, 'sink-dialog-trigger-example-panel')).not.toBeNull();
+
+      // 2. Simian Space's scoped Escape binding closes the open Dialog and restores native focus to trigger.
+      escapeAction?.({ action: 'simian-space:escape' }, cx);
+      await settleFrames();
+      expect(findById(root, 'sink-dialog-trigger-example-panel')).toBeNull();
+
+      // Pressing Enter again reopens, clicking '×' closes and keeps Tab on the page's next stop instead of leaving.
+      expect(pressEnterOnNativeFocus()).toBe(true);
+      await settleFrames();
+      const closeBtn = findById(root, 'sink-dialog-trigger-example-close') as RecordedNode;
+      expect(closeBtn).not.toBeNull();
+      closeBtn.onClick?.({ click_count: 1 }, cx);
+      await settleFrames();
+      expect(findById(root, 'sink-dialog-trigger-example-panel')).toBeNull();
+
+      tabNext?.({ action: 'simian-space:focus-next' }, cx);
+      root = view.render();
+      expect(findById(root, 'keyboard-focus-mark')).toBeNull();
+
+      // 3. Non-modal kit popups (Popover) also receive Escape in topmost-first order through Simian Space's Escape binding.
+      const jumpPopover = findById(root, 'components-jump-popover') as RecordedNode;
+      expect(jumpPopover).not.toBeNull();
+      jumpPopover.onClick?.({ click_count: 1 }, cx);
+      await settleFrames();
+
+      const placeTrigger = findById(root, 'sink-popover-place-bottom_left-trigger') as RecordedNode;
+      expect(placeTrigger).not.toBeNull();
+      placeTrigger.onClick?.({ click_count: 1 }, cx);
+      await settleFrames();
+      expect(findById(root, 'sink-popover-place-bottom_left-surface')).not.toBeNull();
+      expect(findById(root, 'sink-popover-guarded-surface')).not.toBeNull();
+      expect(findById(root, 'sink-popover-summary-surface')).not.toBeNull();
+
+      escapeAction?.({ action: 'simian-space:escape' }, cx);
+      await settleFrames();
+      expect(findById(root, 'sink-popover-place-bottom_left-surface')).toBeNull();
+      expect(findById(root, 'sink-popover-guarded-surface')).not.toBeNull();
+
+      escapeAction?.({ action: 'simian-space:escape' }, cx);
+      await settleFrames();
+      expect(findById(root, 'sink-popover-guarded-surface')).toBeNull();
+      expect(findById(root, 'sink-popover-summary-surface')).not.toBeNull();
+
+      escapeAction?.({ action: 'simian-space:escape' }, cx);
+      await settleFrames();
+      expect(findById(root, 'sink-popover-summary-surface')).toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
 });

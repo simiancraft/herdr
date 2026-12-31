@@ -62,6 +62,7 @@ interface CanvasTabFocusBridge {
   readonly isActiveTab: () => boolean;
   readonly hasFocus: () => boolean;
   readonly hasActiveModal?: () => boolean;
+  readonly handleEscape?: (cx: Context) => boolean;
   readonly clearFocus: () => void;
   readonly focusBoundary: (edge: 'first' | 'last', cx: Context) => boolean;
   readonly moveFocus: (
@@ -493,6 +494,15 @@ export class FocusController {
   }
 
   handleEscapeAction(cx: Context): void {
+    const canvasFocus = this.deps.canvasFocus;
+    if (!this.aboutOpen && canvasFocus?.isActiveTab() === true) {
+      if (canvasFocus.handleEscape?.(cx) === true) {
+        this.deps.onResetClickSuppression();
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      }
+    }
     if (!this.ownsKeyboardFocus()) return;
     this.deps.onResetClickSuppression();
     this.performEscape(this.isTextFieldFocused(), cx);
@@ -636,6 +646,14 @@ export class FocusController {
   }
 
   private performEscape(textFieldFocused: boolean, cx: Context): void {
+    const canvasFocus = this.deps.canvasFocus;
+    if (!this.aboutOpen && canvasFocus?.isActiveTab() === true) {
+      if (canvasFocus.handleEscape?.(cx) === true) {
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      }
+    }
     const path = textFieldFocused ? null : this.buildPath();
     const loader = this.deps.getFactoryLoader().snapshot();
     const step = resolveEscapeLadder({

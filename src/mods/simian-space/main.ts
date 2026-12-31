@@ -103,6 +103,7 @@ export default class SimianSpace extends View {
       isActiveTab: () => cameraFields(this.nav.camera).tab === 'components',
       hasFocus: () => this.components.hasFocus(),
       hasActiveModal: () => this.components.hasActiveModal(),
+      handleEscape: (cx) => this.components.handleEscape(cx),
       clearFocus: () => this.components.clearFocus(),
       focusBoundary: (edge, cx) => this.components.focusBoundary(edge, cx),
       moveFocus: (direction, cx) => this.components.moveFocus(direction, cx),
