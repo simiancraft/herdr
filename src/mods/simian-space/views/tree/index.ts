@@ -36,6 +36,15 @@ export class TreeView {
       }
     }
 
+    if (selected && !reveal) {
+      const z = camera.zoom;
+      camera.contain?.(
+        camera.x + selected.x * z,
+        camera.y + (selected.y + selected.h / 2) * z,
+        selected.w * z,
+        selected.h * z,
+      );
+    }
     const activate = (node: Branch, cx: Context) => {
       if (node.count) {
         this.branches.toggle(node);
@@ -47,7 +56,7 @@ export class TreeView {
           frame(p, moved, cx);
         }
       }
-      if (node.kind === 'body' && camera.zoom < 0.74) frame(p, node, cx);
+
       p.select(node.target, cx);
     };
 

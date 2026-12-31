@@ -152,7 +152,13 @@ export class Explorer {
     this.orbits.prune(props.index.bodyById);
     const camera = this.cameras[mode === 'tree' ? 'tree' : 'atlas'];
     const canvasHeight = Math.max(1, props.canvasHeight - 40);
-    camera.resize(props.canvasWidth, canvasHeight);
+    camera.resize(
+      props.canvasWidth,
+      canvasHeight,
+      selection.kind !== 'none',
+      props.railWidth,
+      props.overlayWidth,
+    );
     camera.reduced = props.reducedMotion;
     if (mode === 'atlas') {
       this.requested = props.snapshot;

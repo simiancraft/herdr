@@ -190,6 +190,8 @@ export function renderActiveCanvasZone(
           !isHostUnavailable(b, index) &&
           bodyActions(b, snapshot.mode, nav.replayEventId !== null).peek.available,
         peek: deps.handlers.inspector.onPeekAgent,
+        railWidth: budget.railWidth,
+        overlayWidth: budget.narrowWindow && nav.selection.kind !== 'none' ? INSPECTOR_W : 0,
         canvasWidth: budget.canvasWidth,
         canvasHeight: budget.canvasHeight,
         expandedLists: frame.expandedSet,

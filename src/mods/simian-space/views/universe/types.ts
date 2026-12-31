@@ -27,6 +27,8 @@ export interface UniverseCanvasProps {
   peek?: ((body: import('../../model/types.ts').Body, cx: Context) => void) | undefined;
   canPeek?: ((body: import('../../model/types.ts').Body) => boolean) | undefined;
   machineSlots?: ReadonlyMap<string, number>;
+  railWidth?: number;
+  overlayWidth?: number;
   canvasWidth: number;
   canvasHeight: number;
   expandedLists: ReadonlySet<string>;

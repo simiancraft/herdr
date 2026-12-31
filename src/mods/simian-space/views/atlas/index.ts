@@ -84,6 +84,16 @@ export class AtlasView {
       const mark = project(site, p, scale, parent);
       marks.set(site.key, mark);
     }
+    const picked = marks.get(selectedKey);
+    if (picked && !reveal) {
+      const side = picked.radius * 2;
+      const move = camera.contain?.(picked.x, picked.y, side, side);
+      if (move)
+        for (const mark of marks.values()) {
+          mark.x += move.dx;
+          mark.y += move.dy;
+        }
+    }
     canvas.children(domains(marks, p, this.borders));
     canvas.children(tracks(p, marks, this.lanes));
     canvas.child(traffic(p, marks));

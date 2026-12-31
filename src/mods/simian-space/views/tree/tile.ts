@@ -41,7 +41,7 @@ export function tile(
     .h(Math.round(node.h * zoom))
     .overflow_hidden()
     .bg(selected ? t.scrimSelected : t.scrimCard)
-    .border(RULE.hairline)
+    .border(selected ? RULE.medium : RULE.hairline)
     .border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline)
     .font_family(HEADING_FONT)
     .text_color(t.text)
@@ -192,6 +192,10 @@ function planet(p: SpatialProps, parent: Body, z: number, name: string) {
         .text_color(ownRequest ? t.attentionBeacon : t.text)
         .text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.titleXs * z))
         .child(ownRequest && z < 0.55 ? `! ${heading}` : heading),
+    );
+  if (body !== parent && z < 0.8)
+    content.child(
+      div().max_w_full().truncate().text_color(t.cyan).text_size(TEXT_SIZE.mini).child(`↰ ${name}`),
     );
   if (waiting && z < 0.74) {
     const id = `tree-mini-${waiting.id}`;

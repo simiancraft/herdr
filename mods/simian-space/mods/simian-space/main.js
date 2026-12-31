@@ -56746,6 +56746,8 @@ function renderActiveCanvasZone(frame3, deps) {
       return show({
         canPeek: (b) => b.paneId !== null && !isHostUnavailable(b, index) && bodyActions(b, snapshot.mode, nav.replayEventId !== null).peek.available,
         peek: deps.handlers.inspector.onPeekAgent,
+        railWidth: budget.railWidth,
+        overlayWidth: budget.narrowWindow && nav.selection.kind !== "none" ? INSPECTOR_W : 0,
         canvasWidth: budget.canvasWidth,
         canvasHeight: budget.canvasHeight,
         expandedLists: frame3.expandedSet,
@@ -106885,6 +106887,16 @@ var AtlasView = class {
       const mark = project3(site, p, scale, parent);
       marks.set(site.key, mark);
     }
+    const picked = marks.get(selectedKey);
+    if (picked && !reveal) {
+      const side = picked.radius * 2;
+      const move = camera.contain?.(picked.x, picked.y, side, side);
+      if (move)
+        for (const mark of marks.values()) {
+          mark.x += move.dx;
+          mark.y += move.dy;
+        }
+    }
     canvas.children(domains(marks, p, this.borders));
     canvas.children(tracks2(p, marks, this.lanes));
     canvas.child(traffic(p, marks));
@@ -107414,7 +107426,7 @@ function tile2(p, node, selected, activate) {
   const zoom = camera.zoom;
   const name = title(node);
   const action = node.count ? node.children.length ? "Collapse" : "Expand" : "Inspect";
-  const root = div215().id(node.key).absolute().left(Math.round(camera.x + zoom * (node.x - node.w / 2))).top(Math.round(camera.y + zoom * node.y)).w(Math.round(node.w * zoom)).h(Math.round(node.h * zoom)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`).tooltip(`${action} ${name}`);
+  const root = div215().id(node.key).absolute().left(Math.round(camera.x + zoom * (node.x - node.w / 2))).top(Math.round(camera.y + zoom * node.y)).w(Math.round(node.w * zoom)).h(Math.round(node.h * zoom)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(selected ? RULE.medium : RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`).tooltip(`${action} ${name}`);
   onPressClick(root, node.key, (e, cx) => {
     if (!camera.dragged && e.click_count <= 1) activate(cx);
   });
@@ -107488,6 +107500,10 @@ function planet(p, parent, z, name) {
   if (z >= 0.29 || ownRequest || waiting)
     content.child(
       div215().max_w_full().truncate().text_color(ownRequest ? t.attentionBeacon : t.text).text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.titleXs * z)).child(ownRequest && z < 0.55 ? `! ${heading}` : heading)
+    );
+  if (body !== parent && z < 0.8)
+    content.child(
+      div215().max_w_full().truncate().text_color(t.cyan).text_size(TEXT_SIZE.mini).child(`↰ ${name}`)
     );
   if (waiting && z < 0.74) {
     const id = `tree-mini-${waiting.id}`;
@@ -107607,6 +107623,15 @@ var TreeView = class {
         camera.set(p.canvasWidth / 2 - offset - node.x * zoom, pose.y, zoom);
       }
     }
+    if (selected && !reveal) {
+      const z = camera.zoom;
+      camera.contain?.(
+        camera.x + selected.x * z,
+        camera.y + (selected.y + selected.h / 2) * z,
+        selected.w * z,
+        selected.h * z
+      );
+    }
     const activate = (node, cx) => {
       if (node.count) {
         this.branches.toggle(node);
@@ -107617,7 +107642,6 @@ var TreeView = class {
           frame2(p, moved, cx);
         }
       }
-      if (node.kind === "body" && camera.zoom < 0.74) frame2(p, node, cx);
       p.select(node.target, cx);
     };
     const draw = (node) => {
@@ -107816,7 +107840,23 @@ var MapCamera = class {
   get zoom() {
     return this.pose.zoom;
   }
-  resize(width, height) {
+  hadSelection = false;
+  left = 0;
+  covered = 0;
+  keepVisible = false;
+  resize(width, height, selected = false, left = 0, covered = 0) {
+    const changed = width !== this.size.width || height !== this.size.height || this.left !== left || this.covered !== covered;
+    const shift = this.left - left;
+    this.left = left;
+    this.covered = covered;
+    this.keepVisible = this.initialized && changed && selected;
+    const preserve = this.keepVisible || this.initialized && changed && this.hadSelection;
+    this.hadSelection = selected;
+    if (preserve) {
+      this.set(this.x + shift, this.y, this.zoom);
+      this.size = { width, height };
+      return;
+    }
     if (this.initialized && (width !== this.size.width || height !== this.size.height)) {
       this.stop();
       this.pose = panViewport(
@@ -107828,6 +107868,19 @@ var MapCamera = class {
     const resize = width !== this.size.width || height !== this.size.height;
     this.size = { width, height };
     if (resize && this.automatic) this.initialized = false;
+  }
+  // Only constrain the first frame after a resize. Panning stays free afterward.
+  contain(x, y, w, h) {
+    if (!this.keepVisible) return;
+    this.keepVisible = false;
+    const nudge = (center2, span3, room) => {
+      const inset = Math.min(room / 2, span3 / 2 + 16);
+      return Math.max(inset, Math.min(center2, room - inset)) - center2;
+    };
+    const dx = nudge(x, w, Math.max(1, this.size.width - this.covered));
+    const dy = nudge(y, h, this.size.height);
+    this.pose = panViewport(this.pose, dx, dy);
+    return { dx, dy };
   }
   fit(x, y, width, height) {
     this.box = { x, y, width, height };
@@ -108035,7 +108088,13 @@ var Explorer = class {
     this.orbits.prune(props2.index.bodyById);
     const camera = this.cameras[mode === "tree" ? "tree" : "atlas"];
     const canvasHeight = Math.max(1, props2.canvasHeight - 40);
-    camera.resize(props2.canvasWidth, canvasHeight);
+    camera.resize(
+      props2.canvasWidth,
+      canvasHeight,
+      selection.kind !== "none",
+      props2.railWidth,
+      props2.overlayWidth
+    );
     camera.reduced = props2.reducedMotion;
     if (mode === "atlas") {
       this.requested = props2.snapshot;

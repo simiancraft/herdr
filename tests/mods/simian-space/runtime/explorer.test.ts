@@ -51,7 +51,8 @@ import { importMod, installKitStandin } from '../kit-standin.ts';
 await installKitStandin();
 const { MapCamera } = await importMod<{
   MapCamera: new () => {
-    resize(w: number, h: number): void;
+    resize(w: number, h: number, selected?: boolean, left?: number, overlay?: number): void;
+    contain(x: number, y: number, w: number, h: number): unknown;
     fit(x: number, y: number, w: number, h: number): void;
     zoom: number;
     x: number;
@@ -83,4 +84,24 @@ test('zoom anchors a world point and a drag keeps its click from activating a bo
   expect(c.dragged).toBe(true);
   c.down(30, 10);
   expect(c.dragged).toBe(false);
+});
+
+test('resizing keeps the selected card stable and clears a narrow overlay once', () => {
+  const c = new MapCamera();
+  c.resize(1100, 700);
+  c.fit(0, 0, 1100, 700);
+  const { x, y, zoom } = c;
+  c.resize(728, 700, true);
+  c.contain(98, 300, 140, 190);
+  expect([c.x, c.y, c.zoom]).toEqual([x, y, zoom]);
+  c.resize(728, 700, true, 0, 372);
+  c.contain(600, 300, 140, 190);
+  expect(c.x - x + 600 + 70).toBeCloseTo(356 - 16);
+  c.down(0, 0);
+  c.move(50, 0);
+  c.up();
+  const after = c.x;
+  c.resize(1100, 700);
+  expect(c.x).toBe(after);
+  expect(c.zoom).toBe(zoom);
 });
