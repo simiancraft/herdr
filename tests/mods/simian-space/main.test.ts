@@ -1147,11 +1147,13 @@ describe('SimianSpace main.ts integration behavior', () => {
 
       const images = collectImages(backdrop as RecordedNode);
       const uniqueImages = [...new Set(images)];
-      expect(uniqueImages).toEqual([
-        'mods/simian-space/sky-cinder-base.svg',
-        'mods/simian-space/sky-cinder-stars.svg',
-        'mods/simian-space/sky-glint.svg',
-      ]);
+      expect(uniqueImages).toContain('mods/simian-space/sky-cinder-base.svg');
+      expect(uniqueImages).toContain('mods/simian-space/sky-cinder-stars.svg');
+      expect(uniqueImages).toContain('mods/simian-space/sky-glint.svg');
+      const coloredImages = images.filter((src) =>
+        /^mods\/simian-space\/sky-glint-s[0-4]\.svg$/.test(src),
+      );
+      expect(coloredImages.length).toBe(5);
       // Independent localized opacity glints with distinct periods and zero position loops
       const loops = collectLoops(backdrop as RecordedNode);
       expect(loops.length).toBeGreaterThanOrEqual(12);

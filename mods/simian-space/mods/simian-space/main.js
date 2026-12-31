@@ -60218,120 +60218,48 @@ import { div as div117, image as image9 } from "gpui-kit";
 var PRECOMPUTED_SKY_GLINT_STARS = {
   cinder: [
     {
-      x: 1020,
-      y: 58.3,
-      normX: 0.7005494505494505,
-      normY: 0.07144607843137254,
-      radius: 1.33,
-      brightness: 0.72,
-      spectrum: 1
-    },
-    {
-      x: 107.5,
-      y: 758.7,
-      normX: 0.07383241758241758,
-      normY: 0.9297794117647059,
-      radius: 0.84,
-      brightness: 0.43,
-      spectrum: 1
-    },
-    {
-      x: 269.5,
-      y: 134.2,
-      normX: 0.18509615384615385,
-      normY: 0.1644607843137255,
-      radius: 1.34,
-      brightness: 0.61,
-      spectrum: 1
-    },
-    {
-      x: 954.7,
-      y: 764,
-      normX: 0.6557005494505495,
-      normY: 0.9362745098039216,
-      radius: 0.56,
-      brightness: 0.58,
-      spectrum: 0
-    },
-    {
-      x: 1367,
-      y: 426.6,
-      normX: 0.9388736263736264,
-      normY: 0.5227941176470589,
-      radius: 1.15,
-      brightness: 0.69,
-      spectrum: 1
-    },
-    {
-      x: 544.6,
-      y: 648.4,
-      normX: 0.37403846153846154,
-      normY: 0.7946078431372549,
+      x: 1065,
+      y: 355.3,
+      normX: 0.7314560439560439,
+      normY: 0.4354166666666667,
       radius: 1,
-      brightness: 0.54,
-      spectrum: 0
-    },
-    {
-      x: 774.4,
-      y: 347.8,
-      normX: 0.5318681318681319,
-      normY: 0.42622549019607847,
-      radius: 0.95,
-      brightness: 0.45,
-      spectrum: 0
-    },
-    {
-      x: 286.9,
-      y: 435.3,
-      normX: 0.1970467032967033,
-      normY: 0.5334558823529412,
-      radius: 0.96,
-      brightness: 0.55,
+      brightness: 0.86,
       spectrum: 3
     },
     {
-      x: 524.6,
-      y: 353.5,
-      normX: 0.3603021978021978,
-      normY: 0.4332107843137255,
-      radius: 0.92,
-      brightness: 0.74,
-      spectrum: 1
+      x: 123.5,
+      y: 732.3,
+      normX: 0.08482142857142858,
+      normY: 0.8974264705882352,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 0
     },
     {
-      x: 736.3,
-      y: 81.3,
-      normX: 0.5057005494505494,
-      normY: 0.09963235294117646,
-      radius: 0.56,
-      brightness: 0.54,
-      spectrum: 2
+      x: 464.7,
+      y: 44.1,
+      normX: 0.3191620879120879,
+      normY: 0.054044117647058826,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 3
     },
     {
-      x: 1106.9,
-      y: 345.4,
-      normX: 0.7602335164835166,
-      normY: 0.4232843137254902,
-      radius: 0.55,
-      brightness: 0.45,
-      spectrum: 1
+      x: 639.7,
+      y: 570.2,
+      normX: 0.43935439560439565,
+      normY: 0.6987745098039216,
+      radius: 1,
+      brightness: 0.86,
+      spectrum: 0
     },
     {
-      x: 772.5,
-      y: 584.9,
-      normX: 0.5305631868131868,
-      normY: 0.7167892156862745,
-      radius: 1.08,
-      brightness: 0.62,
-      spectrum: 2
-    },
-    {
-      x: 1096.7,
-      y: 578.5,
-      normX: 0.753228021978022,
-      normY: 0.7089460784313726,
-      radius: 0.94,
-      brightness: 0.71,
+      x: 1358.6,
+      y: 112.7,
+      normX: 0.9331043956043955,
+      normY: 0.13811274509803922,
+      radius: 1,
+      brightness: 0.86,
       spectrum: 0
     },
     {
@@ -60344,39 +60272,93 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       spectrum: 2
     },
     {
-      x: 305.8,
-      y: 733,
-      normX: 0.21002747252747253,
-      normY: 0.8982843137254902,
-      radius: 0.6,
-      brightness: 0.41,
+      x: 985.3,
+      y: 774.2,
+      normX: 0.6767170329670329,
+      normY: 0.9487745098039216,
+      radius: 0.765,
+      brightness: 0.73,
       spectrum: 2
     },
     {
-      x: 603.5,
-      y: 186.8,
-      normX: 0.41449175824175827,
-      normY: 0.228921568627451,
-      radius: 1.22,
-      brightness: 0.63,
+      x: 1367,
+      y: 426.6,
+      normX: 0.9388736263736264,
+      normY: 0.5227941176470589,
+      radius: 1.15,
+      brightness: 0.69,
       spectrum: 1
     },
     {
-      x: 433.8,
-      y: 161.5,
-      normX: 0.29793956043956044,
-      normY: 0.19791666666666666,
-      radius: 1.39,
-      brightness: 0.57,
+      x: 1020,
+      y: 58.3,
+      normX: 0.7005494505494505,
+      normY: 0.07144607843137254,
+      radius: 1.33,
+      brightness: 0.72,
+      spectrum: 1
+    },
+    {
+      x: 737.5,
+      y: 208,
+      normX: 0.5065247252747253,
+      normY: 0.2549019607843137,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 3
+    },
+    {
+      x: 1230.7,
+      y: 648.6,
+      normX: 0.845260989010989,
+      normY: 0.7948529411764707,
+      radius: 1,
+      brightness: 0.86,
+      spectrum: 1
+    },
+    {
+      x: 499,
+      y: 304.8,
+      normX: 0.3427197802197802,
+      normY: 0.3735294117647059,
+      radius: 1,
+      brightness: 0.86,
+      spectrum: 0
+    },
+    {
+      x: 392.4,
+      y: 662.5,
+      normX: 0.2695054945054945,
+      normY: 0.8118872549019608,
+      radius: 1.17,
+      brightness: 0.67,
+      spectrum: 1
+    },
+    {
+      x: 849.3,
+      y: 442.4,
+      normX: 0.5833104395604395,
+      normY: 0.542156862745098,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 3
+    },
+    {
+      x: 242.9,
+      y: 70.5,
+      normX: 0.16682692307692307,
+      normY: 0.08639705882352941,
+      radius: 0.765,
+      brightness: 0.73,
       spectrum: 2
     },
     {
-      x: 106.9,
-      y: 473.5,
-      normX: 0.07342032967032967,
-      normY: 0.5802696078431373,
-      radius: 0.6,
-      brightness: 0.67,
+      x: 199,
+      y: 507,
+      normX: 0.13667582417582416,
+      normY: 0.6213235294117647,
+      radius: 1,
+      brightness: 0.86,
       spectrum: 1
     },
     {
@@ -60389,48 +60371,12 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       spectrum: 0
     },
     {
-      x: 354.7,
-      y: 292.9,
-      normX: 0.24361263736263736,
-      normY: 0.3589460784313725,
-      radius: 0.96,
-      brightness: 0.62,
-      spectrum: 0
-    },
-    {
-      x: 1250.1,
-      y: 614.6,
-      normX: 0.8585851648351648,
-      normY: 0.7531862745098039,
-      radius: 0.99,
-      brightness: 0.38,
-      spectrum: 0
-    },
-    {
-      x: 127.6,
-      y: 149.2,
-      normX: 0.08763736263736263,
-      normY: 0.18284313725490195,
-      radius: 0.57,
-      brightness: 0.7,
-      spectrum: 0
-    },
-    {
-      x: 1114,
-      y: 730.4,
-      normX: 0.7651098901098901,
-      normY: 0.8950980392156862,
-      radius: 0.55,
-      brightness: 0.51,
-      spectrum: 3
-    },
-    {
-      x: 440.3,
-      y: 748,
-      normX: 0.30240384615384613,
-      normY: 0.9166666666666666,
-      radius: 1.2,
-      brightness: 0.46,
+      x: 435.7,
+      y: 499.8,
+      normX: 0.2992445054945055,
+      normY: 0.6125,
+      radius: 1,
+      brightness: 0.86,
       spectrum: 1
     },
     {
@@ -60443,21 +60389,246 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       spectrum: 0
     },
     {
-      x: 1211.6,
-      y: 495.2,
-      normX: 0.8321428571428571,
-      normY: 0.6068627450980392,
-      radius: 1,
-      brightness: 0.6,
+      x: 1217.1,
+      y: 211.2,
+      normX: 0.8359203296703296,
+      normY: 0.2588235294117647,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 0
+    },
+    {
+      x: 887.5,
+      y: 147.3,
+      normX: 0.6095467032967034,
+      normY: 0.18051470588235297,
+      radius: 0.765,
+      brightness: 0.73,
       spectrum: 1
     },
     {
-      x: 225.8,
-      y: 635.3,
-      normX: 0.1550824175824176,
-      normY: 0.7785539215686273,
-      radius: 0.74,
-      brightness: 0.67,
+      x: 1229.8,
+      y: 369.2,
+      normX: 0.8446428571428571,
+      normY: 0.45245098039215687,
+      radius: 1,
+      brightness: 0.86,
+      spectrum: 1
+    },
+    {
+      x: 595.4,
+      y: 428,
+      normX: 0.4089285714285714,
+      normY: 0.5245098039215687,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 1
+    },
+    {
+      x: 239.5,
+      y: 675.8,
+      normX: 0.16449175824175824,
+      normY: 0.8281862745098039,
+      radius: 1,
+      brightness: 0.86,
+      spectrum: 4
+    },
+    {
+      x: 1125.5,
+      y: 501.3,
+      normX: 0.7730082417582418,
+      normY: 0.6143382352941177,
+      radius: 0.55,
+      brightness: 0.57,
+      spectrum: 1
+    },
+    {
+      x: 1242.4,
+      y: 42.8,
+      normX: 0.8532967032967034,
+      normY: 0.05245098039215686,
+      radius: 1,
+      brightness: 0.86,
+      spectrum: 0
+    },
+    {
+      x: 357.3,
+      y: 327.6,
+      normX: 0.24539835164835166,
+      normY: 0.40147058823529413,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 1
+    },
+    {
+      x: 515.5,
+      y: 732.3,
+      normX: 0.3540521978021978,
+      normY: 0.8974264705882352,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 0
+    },
+    {
+      x: 913.2,
+      y: 318.3,
+      normX: 0.6271978021978022,
+      normY: 0.3900735294117647,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 2
+    },
+    {
+      x: 603.5,
+      y: 186.8,
+      normX: 0.41449175824175827,
+      normY: 0.228921568627451,
+      radius: 1.22,
+      brightness: 0.63,
+      spectrum: 1
+    },
+    {
+      x: 127.6,
+      y: 149.2,
+      normX: 0.08763736263736263,
+      normY: 0.18284313725490195,
+      radius: 0.57,
+      brightness: 0.7,
+      spectrum: 0
+    },
+    {
+      x: 772.5,
+      y: 584.9,
+      normX: 0.5305631868131868,
+      normY: 0.7167892156862745,
+      radius: 1.08,
+      brightness: 0.62,
+      spectrum: 2
+    },
+    {
+      x: 1061.9,
+      y: 657.4,
+      normX: 0.7293269230769232,
+      normY: 0.8056372549019608,
+      radius: 1,
+      brightness: 0.86,
+      spectrum: 0
+    },
+    {
+      x: 1011.3,
+      y: 233.2,
+      normX: 0.6945741758241758,
+      normY: 0.2857843137254902,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 0
+    },
+    {
+      x: 244.3,
+      y: 196.8,
+      normX: 0.16778846153846155,
+      normY: 0.2411764705882353,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 1
+    },
+    {
+      x: 635.5,
+      y: 309.9,
+      normX: 0.4364697802197802,
+      normY: 0.37977941176470587,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 1
+    },
+    {
+      x: 433.8,
+      y: 161.5,
+      normX: 0.29793956043956044,
+      normY: 0.19791666666666666,
+      radius: 1.39,
+      brightness: 0.57,
+      spectrum: 2
+    },
+    {
+      x: 1300.4,
+      y: 548.6,
+      normX: 0.8931318681318682,
+      normY: 0.6723039215686275,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 1
+    },
+    {
+      x: 863.8,
+      y: 767.5,
+      normX: 0.5932692307692308,
+      normY: 0.9405637254901961,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 0
+    },
+    {
+      x: 314,
+      y: 528.6,
+      normX: 0.21565934065934067,
+      normY: 0.6477941176470589,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 0
+    },
+    {
+      x: 1346.2,
+      y: 326.8,
+      normX: 0.9245879120879121,
+      normY: 0.4004901960784314,
+      radius: 1,
+      brightness: 0.86,
+      spectrum: 3
+    },
+    {
+      x: 736.3,
+      y: 81.3,
+      normX: 0.5057005494505494,
+      normY: 0.09963235294117646,
+      radius: 0.56,
+      brightness: 0.54,
+      spectrum: 2
+    },
+    {
+      x: 482.8,
+      y: 596.3,
+      normX: 0.3315934065934066,
+      normY: 0.7307598039215686,
+      radius: 1,
+      brightness: 0.86,
+      spectrum: 0
+    },
+    {
+      x: 774.4,
+      y: 347.8,
+      normX: 0.5318681318681319,
+      normY: 0.42622549019607847,
+      radius: 0.95,
+      brightness: 0.45,
+      spectrum: 0
+    },
+    {
+      x: 576.6,
+      y: 45.4,
+      normX: 0.39601648351648355,
+      normY: 0.05563725490196078,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 3
+    },
+    {
+      x: 297.5,
+      y: 769.5,
+      normX: 0.20432692307692307,
+      normY: 0.9430147058823529,
+      radius: 0.765,
+      brightness: 0.73,
       spectrum: 0
     },
     {
@@ -60467,6 +60638,123 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       normY: 0.19448529411764703,
       radius: 1.19,
       brightness: 0.65,
+      spectrum: 0
+    },
+    {
+      x: 998,
+      y: 491.7,
+      normX: 0.6854395604395604,
+      normY: 0.6025735294117647,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 0
+    },
+    {
+      x: 483.3,
+      y: 411.2,
+      normX: 0.3319368131868132,
+      normY: 0.503921568627451,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 0
+    },
+    {
+      x: 286.9,
+      y: 435.3,
+      normX: 0.1970467032967033,
+      normY: 0.5334558823529412,
+      radius: 0.96,
+      brightness: 0.55,
+      spectrum: 3
+    },
+    {
+      x: 1144.5,
+      y: 313.9,
+      normX: 0.7860576923076923,
+      normY: 0.3846813725490196,
+      radius: 1,
+      brightness: 0.86,
+      spectrum: 1
+    },
+    {
+      x: 106.9,
+      y: 473.5,
+      normX: 0.07342032967032967,
+      normY: 0.5802696078431373,
+      radius: 0.6,
+      brightness: 0.67,
+      spectrum: 1
+    },
+    {
+      x: 970.7,
+      y: 381.7,
+      normX: 0.6666895604395605,
+      normY: 0.46776960784313726,
+      radius: 1,
+      brightness: 0.86,
+      spectrum: 1
+    },
+    {
+      x: 1086.3,
+      y: 431.7,
+      normX: 0.7460851648351648,
+      normY: 0.5290441176470588,
+      radius: 1,
+      brightness: 0.86,
+      spectrum: 4
+    },
+    {
+      x: 205.2,
+      y: 382.5,
+      normX: 0.14093406593406593,
+      normY: 0.46875,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 1
+    },
+    {
+      x: 540.3,
+      y: 493.8,
+      normX: 0.3710851648351648,
+      normY: 0.6051470588235294,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 0
+    },
+    {
+      x: 1234.5,
+      y: 454.5,
+      normX: 0.8478708791208791,
+      normY: 0.5569852941176471,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 3
+    },
+    {
+      x: 1377.6,
+      y: 195.9,
+      normX: 0.9461538461538461,
+      normY: 0.2400735294117647,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 0
+    },
+    {
+      x: 593.3,
+      y: 697.8,
+      normX: 0.40748626373626373,
+      normY: 0.8551470588235294,
+      radius: 0.765,
+      brightness: 0.73,
+      spectrum: 0
+    },
+    {
+      x: 1096.7,
+      y: 578.5,
+      normX: 0.753228021978022,
+      normY: 0.7089460784313726,
+      radius: 0.94,
+      brightness: 0.71,
       spectrum: 0
     }
   ],
@@ -60517,15 +60805,6 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       spectrum: 2
     },
     {
-      x: 1320.1,
-      y: 226.4,
-      normX: 0.9066620879120878,
-      normY: 0.2774509803921569,
-      radius: 1.01,
-      brightness: 0.93,
-      spectrum: 2
-    },
-    {
       x: 774.4,
       y: 359.6,
       normX: 0.5318681318681319,
@@ -60535,13 +60814,22 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       spectrum: 4
     },
     {
-      x: 1055.6,
-      y: 548.6,
-      normX: 0.725,
-      normY: 0.6723039215686275,
-      radius: 1.29,
-      brightness: 0.77,
-      spectrum: 1
+      x: 1320.1,
+      y: 226.4,
+      normX: 0.9066620879120878,
+      normY: 0.2774509803921569,
+      radius: 1.01,
+      brightness: 0.93,
+      spectrum: 2
+    },
+    {
+      x: 1009.3,
+      y: 597.9,
+      normX: 0.6932005494505494,
+      normY: 0.7327205882352941,
+      radius: 1.12,
+      brightness: 0.81,
+      spectrum: 3
     },
     {
       x: 445.8,
@@ -60571,6 +60859,15 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       spectrum: 0
     },
     {
+      x: 1029,
+      y: 305.4,
+      normX: 0.7067307692307693,
+      normY: 0.3742647058823529,
+      radius: 0.82,
+      brightness: 0.78,
+      spectrum: 0
+    },
+    {
       x: 443.6,
       y: 776.2,
       normX: 0.3046703296703297,
@@ -60589,15 +60886,6 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       spectrum: 0
     },
     {
-      x: 1029,
-      y: 305.4,
-      normX: 0.7067307692307693,
-      normY: 0.3742647058823529,
-      radius: 0.82,
-      brightness: 0.78,
-      spectrum: 0
-    },
-    {
       x: 918.6,
       y: 773.8,
       normX: 0.6309065934065934,
@@ -60607,21 +60895,21 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       spectrum: 1
     },
     {
+      x: 1197,
+      y: 524.5,
+      normX: 0.8221153846153846,
+      normY: 0.6427696078431373,
+      radius: 1.14,
+      brightness: 0.73,
+      spectrum: 2
+    },
+    {
       x: 123.8,
       y: 192.6,
       normX: 0.08502747252747253,
       normY: 0.23602941176470588,
       radius: 0.73,
       brightness: 0.92,
-      spectrum: 0
-    },
-    {
-      x: 825.6,
-      y: 557.7,
-      normX: 0.567032967032967,
-      normY: 0.6834558823529412,
-      radius: 1.06,
-      brightness: 0.67,
       spectrum: 0
     },
     {
@@ -60652,6 +60940,15 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       spectrum: 3
     },
     {
+      x: 808.9,
+      y: 591.6,
+      normX: 0.5555631868131868,
+      normY: 0.725,
+      radius: 1.04,
+      brightness: 0.89,
+      spectrum: 3
+    },
+    {
       x: 1373.5,
       y: 425.6,
       normX: 0.9433379120879121,
@@ -60659,24 +60956,6 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       radius: 1.14,
       brightness: 0.72,
       spectrum: 1
-    },
-    {
-      x: 1238.7,
-      y: 535.4,
-      normX: 0.8507554945054946,
-      normY: 0.6561274509803922,
-      radius: 0.92,
-      brightness: 0.78,
-      spectrum: 0
-    },
-    {
-      x: 824.6,
-      y: 78.4,
-      normX: 0.5663461538461538,
-      normY: 0.09607843137254903,
-      radius: 0.58,
-      brightness: 0.9,
-      spectrum: 0
     },
     {
       x: 330.9,
@@ -60688,13 +60967,13 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       spectrum: 1
     },
     {
-      x: 1186.2,
-      y: 365.7,
-      normX: 0.8146978021978022,
-      normY: 0.4481617647058823,
-      radius: 1.21,
-      brightness: 0.65,
-      spectrum: 1
+      x: 824.6,
+      y: 78.4,
+      normX: 0.5663461538461538,
+      normY: 0.09607843137254903,
+      radius: 0.58,
+      brightness: 0.9,
+      spectrum: 0
     },
     {
       x: 282.8,
@@ -60706,6 +60985,15 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       spectrum: 0
     },
     {
+      x: 927.2,
+      y: 466.8,
+      normX: 0.6368131868131869,
+      normY: 0.5720588235294117,
+      radius: 0.97,
+      brightness: 0.79,
+      spectrum: 4
+    },
+    {
       x: 371.6,
       y: 44.6,
       normX: 0.25521978021978026,
@@ -60715,6 +61003,78 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       spectrum: 0
     },
     {
+      x: 1186.2,
+      y: 365.7,
+      normX: 0.8146978021978022,
+      normY: 0.4481617647058823,
+      radius: 1.21,
+      brightness: 0.65,
+      spectrum: 1
+    },
+    {
+      x: 444.5,
+      y: 249.6,
+      normX: 0.30528846153846156,
+      normY: 0.30588235294117644,
+      radius: 0.7,
+      brightness: 0.96,
+      spectrum: 1
+    },
+    {
+      x: 767.3,
+      y: 222.9,
+      normX: 0.5269917582417583,
+      normY: 0.2731617647058824,
+      radius: 0.54,
+      brightness: 0.92,
+      spectrum: 1
+    },
+    {
+      x: 74.6,
+      y: 588.6,
+      normX: 0.051236263736263735,
+      normY: 0.7213235294117647,
+      radius: 0.64,
+      brightness: 0.71,
+      spectrum: 2
+    },
+    {
+      x: 1292.4,
+      y: 99.7,
+      normX: 0.8876373626373627,
+      normY: 0.12218137254901962,
+      radius: 0.56,
+      brightness: 0.89,
+      spectrum: 2
+    },
+    {
+      x: 716.4,
+      y: 467.9,
+      normX: 0.492032967032967,
+      normY: 0.573406862745098,
+      radius: 1.27,
+      brightness: 0.78,
+      spectrum: 0
+    },
+    {
+      x: 199.9,
+      y: 85.7,
+      normX: 0.13729395604395606,
+      normY: 0.10502450980392157,
+      radius: 0.68,
+      brightness: 0.78,
+      spectrum: 0
+    },
+    {
+      x: 954.7,
+      y: 149,
+      normX: 0.6557005494505495,
+      normY: 0.18259803921568626,
+      radius: 0.78,
+      brightness: 0.86,
+      spectrum: 4
+    },
+    {
       x: 1081.7,
       y: 684,
       normX: 0.7429258241758242,
@@ -60722,6 +61082,222 @@ var PRECOMPUTED_SKY_GLINT_STARS = {
       radius: 1.14,
       brightness: 0.83,
       spectrum: 2
+    },
+    {
+      x: 892.9,
+      y: 315.8,
+      normX: 0.6132554945054944,
+      normY: 0.38700980392156864,
+      radius: 0.56,
+      brightness: 0.66,
+      spectrum: 0
+    },
+    {
+      x: 370.9,
+      y: 621,
+      normX: 0.25473901098901097,
+      normY: 0.7610294117647058,
+      radius: 0.94,
+      brightness: 0.99,
+      spectrum: 0
+    },
+    {
+      x: 1313.5,
+      y: 513.4,
+      normX: 0.9021291208791209,
+      normY: 0.6291666666666667,
+      radius: 1.31,
+      brightness: 0.7,
+      spectrum: 2
+    },
+    {
+      x: 1308.5,
+      y: 348.2,
+      normX: 0.898695054945055,
+      normY: 0.4267156862745098,
+      radius: 1.24,
+      brightness: 0.86,
+      spectrum: 1
+    },
+    {
+      x: 194,
+      y: 266.8,
+      normX: 0.13324175824175824,
+      normY: 0.3269607843137255,
+      radius: 1.09,
+      brightness: 0.86,
+      spectrum: 0
+    },
+    {
+      x: 420.5,
+      y: 425.4,
+      normX: 0.28880494505494503,
+      normY: 0.5213235294117646,
+      radius: 0.93,
+      brightness: 0.76,
+      spectrum: 0
+    },
+    {
+      x: 1389.2,
+      y: 150.1,
+      normX: 0.9541208791208792,
+      normY: 0.18394607843137253,
+      radius: 0.79,
+      brightness: 0.72,
+      spectrum: 0
+    },
+    {
+      x: 552.4,
+      y: 107.7,
+      normX: 0.3793956043956044,
+      normY: 0.13198529411764706,
+      radius: 0.54,
+      brightness: 0.92,
+      spectrum: 1
+    },
+    {
+      x: 102.1,
+      y: 344,
+      normX: 0.07012362637362637,
+      normY: 0.4215686274509804,
+      radius: 0.61,
+      brightness: 0.66,
+      spectrum: 0
+    },
+    {
+      x: 638.8,
+      y: 672.9,
+      normX: 0.43873626373626373,
+      normY: 0.8246323529411764,
+      radius: 0.54,
+      brightness: 0.78,
+      spectrum: 0
+    },
+    {
+      x: 1080.6,
+      y: 549,
+      normX: 0.7421703296703296,
+      normY: 0.6727941176470589,
+      radius: 1.07,
+      brightness: 0.93,
+      spectrum: 1
+    },
+    {
+      x: 511.4,
+      y: 460,
+      normX: 0.3512362637362637,
+      normY: 0.5637254901960784,
+      radius: 0.62,
+      brightness: 0.9,
+      spectrum: 1
+    },
+    {
+      x: 1134.3,
+      y: 297.7,
+      normX: 0.7790521978021978,
+      normY: 0.364828431372549,
+      radius: 1.18,
+      brightness: 0.85,
+      spectrum: 0
+    },
+    {
+      x: 165.3,
+      y: 401.5,
+      normX: 0.1135302197802198,
+      normY: 0.49203431372549017,
+      radius: 0.94,
+      brightness: 0.92,
+      spectrum: 1
+    },
+    {
+      x: 699.8,
+      y: 163.7,
+      normX: 0.4806318681318681,
+      normY: 0.2006127450980392,
+      radius: 0.62,
+      brightness: 0.84,
+      spectrum: 1
+    },
+    {
+      x: 830.4,
+      y: 413.5,
+      normX: 0.5703296703296703,
+      normY: 0.5067401960784313,
+      radius: 1.33,
+      brightness: 0.9,
+      spectrum: 2
+    },
+    {
+      x: 946.8,
+      y: 651,
+      normX: 0.6502747252747253,
+      normY: 0.7977941176470589,
+      radius: 0.7,
+      brightness: 0.96,
+      spectrum: 1
+    },
+    {
+      x: 1025,
+      y: 745.5,
+      normX: 0.7039835164835165,
+      normY: 0.9136029411764706,
+      radius: 0.53,
+      brightness: 0.95,
+      spectrum: 2
+    },
+    {
+      x: 350.1,
+      y: 478.5,
+      normX: 0.2404532967032967,
+      normY: 0.5863970588235294,
+      radius: 0.54,
+      brightness: 0.76,
+      spectrum: 3
+    },
+    {
+      x: 938.5,
+      y: 542.1,
+      normX: 0.6445741758241759,
+      normY: 0.6643382352941177,
+      radius: 1.27,
+      brightness: 0.91,
+      spectrum: 2
+    },
+    {
+      x: 850.6,
+      y: 729.2,
+      normX: 0.5842032967032967,
+      normY: 0.8936274509803922,
+      radius: 0.76,
+      brightness: 0.79,
+      spectrum: 0
+    },
+    {
+      x: 323.5,
+      y: 751.5,
+      normX: 0.22218406593406592,
+      normY: 0.9209558823529411,
+      radius: 0.81,
+      brightness: 0.82,
+      spectrum: 0
+    },
+    {
+      x: 1265.1,
+      y: 731.6,
+      normX: 0.8688873626373625,
+      normY: 0.8965686274509804,
+      radius: 1.08,
+      brightness: 0.89,
+      spectrum: 1
+    },
+    {
+      x: 1192.4,
+      y: 202.3,
+      normX: 0.818956043956044,
+      normY: 0.24791666666666667,
+      radius: 0.91,
+      brightness: 0.8,
+      spectrum: 0
     }
   ]
 };
@@ -60767,7 +61343,44 @@ var SVG_BLACK = svgColor("000");
 var SVG_WHITE = svgColor("fff");
 var SVG_GREEN = svgColor("0f0");
 function makeSky(name, options = {}) {
-  const cfg = resolveScene(name, options.seed);
+  return prepareSky(name, options.seed).svg(options);
+}
+function prepareSky(name, seed2) {
+  const cfg = resolveScene(name, seed2);
+  const catalog = starCatalog(cfg);
+  return {
+    brightStars: catalog.brightStars,
+    svg(options = {}) {
+      return renderSky(cfg, catalog, options);
+    }
+  };
+}
+var SKY_SPECTRUM_COUNT = STAR_SPECTRA.length;
+var starCatalogCallCount = 0;
+var DEFAULT_BRIGHT_STARS_CACHE = /* @__PURE__ */ new Map();
+function extractSkyBrightStars(name, seed2) {
+  if (seed2 === void 0) {
+    const cached = DEFAULT_BRIGHT_STARS_CACHE.get(name);
+    if (cached !== void 0) return cached;
+    const stars = starCatalog(resolveScene(name)).brightStars;
+    DEFAULT_BRIGHT_STARS_CACHE.set(name, stars);
+    return stars;
+  }
+  return starCatalog(resolveScene(name, seed2)).brightStars;
+}
+function describeSkyPreset(name) {
+  const cfg = name === "cygnus" ? BLUE_SCENE : CINDER_SCENE;
+  return {
+    id: cfg.id,
+    title: cfg.title,
+    desc: cfg.desc,
+    defaultCatalogSeed: cfg.catalog,
+    hasShockFronts: name === "cinder",
+    layerCount: 2
+  };
+}
+function renderSky(cfg, catalog, options) {
+  const name = cfg.id;
   const prefix = options.prefix ?? name;
   if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix)) {
     throw new TypeError("Invalid SVG prefix");
@@ -60780,7 +61393,6 @@ function makeSky(name, options = {}) {
     clouds("hot-dust", "embers", cfg.embers),
     clouds("extinction", "dust", cfg.dust)
   ].join("\n");
-  const catalog = starCatalog(cfg);
   const gasLayer = `<g id="interstellar-medium" filter="url(#gas)" style="isolation:isolate">
 <rect x="-128" y="-128" width="1712" height="1072" fill="${SVG_BLACK}"/>
 ${veil}
@@ -60814,29 +61426,6 @@ ${body}
 </svg>
 `;
   return xml.replaceAll('id="', `id="${prefix}-`).replaceAll("url(#", `url(#${prefix}-`).replace('aria-labelledby="title desc"', `aria-labelledby="${prefix}-title ${prefix}-desc"`);
-}
-var starCatalogCallCount = 0;
-var DEFAULT_BRIGHT_STARS_CACHE = /* @__PURE__ */ new Map();
-function extractSkyBrightStars(name, seed2) {
-  if (seed2 === void 0) {
-    const cached = DEFAULT_BRIGHT_STARS_CACHE.get(name);
-    if (cached !== void 0) return cached;
-    const stars = starCatalog(resolveScene(name)).brightStars;
-    DEFAULT_BRIGHT_STARS_CACHE.set(name, stars);
-    return stars;
-  }
-  return starCatalog(resolveScene(name, seed2)).brightStars;
-}
-function describeSkyPreset(name) {
-  const cfg = name === "cygnus" ? BLUE_SCENE : CINDER_SCENE;
-  return {
-    id: cfg.id,
-    title: cfg.title,
-    desc: cfg.desc,
-    defaultCatalogSeed: cfg.catalog,
-    hasShockFronts: name === "cinder",
-    layerCount: 2
-  };
 }
 function fmt2(n) {
   return +n.toFixed(2);
@@ -60941,8 +61530,37 @@ function starCatalog(cfg) {
     }
     pool.push(cmd);
   };
+  const levels = dense ? [
+    [0.64, 0.46],
+    [0.81, 0.55],
+    [1.04, 0.7],
+    [1.14, 0.78],
+    [1.4, 0.87],
+    [1.8, 0.97]
+  ] : [
+    [0.7, 0.32],
+    [0.92, 0.42],
+    [1.18, 0.51],
+    [1.32, 0.6],
+    [1.53, 0.73],
+    [2, 0.86]
+  ];
   function star(x, y, tier, col) {
     if (x < 0 || y < 0 || x > SKY_WIDTH || y > SKY_HEIGHT) return;
+    const level = levels[tier];
+    if (!dense && tier >= 4 && level) {
+      const sx = loc(x);
+      const sy = loc(y);
+      brightStars.push({
+        x: sx,
+        y: sy,
+        normX: sx / SKY_WIDTH,
+        normY: sy / SKY_HEIGHT,
+        radius: level[0] / 2,
+        brightness: level[1],
+        spectrum: col
+      });
+    }
     const key = tier * 10 + col;
     const cmd = `M${loc(x)} ${loc(y)}h.03`;
     pushToPool(pools, key, cmd);
@@ -60977,21 +61595,6 @@ function starCatalog(cfg) {
     scatter(390, () => [1105 + normal() * 275, 320 + normal() * 223]);
     scatter(260, () => [380 + normal() * 230, 589 + normal() * 180]);
   }
-  const levels = dense ? [
-    [0.64, 0.46],
-    [0.81, 0.55],
-    [1.04, 0.7],
-    [1.14, 0.78],
-    [1.4, 0.87],
-    [1.8, 0.97]
-  ] : [
-    [0.7, 0.32],
-    [0.92, 0.42],
-    [1.18, 0.51],
-    [1.32, 0.6],
-    [1.53, 0.73],
-    [2, 0.86]
-  ];
   const formatPools = (source) => Array.from(source).sort(([a], [b]) => a - b).map(([key, stars]) => {
     const level = levels[Math.floor(key / 10)] ?? [1, 0.5];
     const [diameter, opacity] = level;
@@ -61467,8 +62070,9 @@ var CYGNUS_RIFTS = [
 ];
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/motion.ts
-var DEFAULT_GLINT_COUNT = 20;
-var MAX_GLINT_COUNT = 28;
+var DEFAULT_GLINT_COUNT = 60;
+var MAX_GLINT_COUNT = 60;
+var MAX_COLORED_GLINTS = 5;
 var SKY_COVER_OVERSCAN = 1.04;
 var SKY_COVER_MIN_BLEED_PX = 64;
 var GLINT_EDGE_MARGIN = 0.04;
@@ -61478,35 +62082,67 @@ var SKY_STATIC_PLANES = [
 ];
 var GLINT_PRIME_PERIODS_MS = [
   2311,
-  2683,
-  3079,
-  3499,
-  3917,
-  4373,
-  4871,
-  5381,
-  5923,
-  6469,
-  7043,
-  7649,
-  8291,
-  8963,
-  9677,
-  10427,
-  11213,
-  12037,
-  12911,
-  13831,
-  14741,
-  15467,
-  16183,
-  16927,
-  17389,
-  17863,
-  18143,
-  18457
+  8597,
+  14869,
+  4783,
+  11047,
+  17327,
+  7229,
+  13513,
+  3407,
+  9689,
+  15971,
+  5861,
+  12143,
+  18427,
+  8317,
+  14621,
+  4507,
+  10781,
+  17053,
+  6959,
+  13241,
+  3137,
+  9413,
+  15727,
+  5591,
+  11867,
+  18149,
+  8053,
+  14323,
+  4229,
+  10501,
+  16787,
+  6679,
+  12959,
+  2857,
+  9137,
+  15427,
+  5323,
+  11593,
+  17881,
+  7789,
+  14051,
+  3967,
+  10243,
+  16519,
+  6421,
+  12689,
+  2591,
+  8863,
+  15149,
+  5051,
+  11321,
+  17599,
+  7499,
+  13781,
+  3677,
+  9967,
+  16249,
+  6133,
+  12413
 ];
-var GLINT_SIZE_BUCKETS_PX = [14, 20, 26];
+var GLINT_SIZE_BUCKETS_PX = [10, 14, 20];
 var DEFAULT_GLINT_CACHE = /* @__PURE__ */ new Map();
 function resolveGalacticPlanes(_scene) {
   return SKY_STATIC_PLANES;
@@ -61559,29 +62195,56 @@ function projectGlintBox(glint, cover) {
   };
 }
 function buildGlintSpecsFromStars(stars) {
+  const coloredIndices = pickColoredHeroIndices(stars, Math.min(MAX_COLORED_GLINTS, stars.length));
+  let coloredOrder = 0;
   return stars.map((star, index) => {
     const periodMs = GLINT_PRIME_PERIODS_MS[index] ?? 5381 + index * 317;
-    const startsBright = index % 3 === 1;
-    const strength = computeGlintStrength(star, index);
-    const sizePx = selectGlintSize(star, index);
-    const floor = startsBright ? 0 : +(0.02 * (index % 3)).toFixed(2);
+    const isColored = coloredIndices.has(index);
+    const startsBright = isColored ? coloredOrder % 3 === 0 : index % 3 === 1;
+    if (isColored) coloredOrder += 1;
+    const strength = isColored ? +Math.min(1, Math.max(0.84, computeGlintStrength(star, index) + 0.14)).toFixed(2) : computeGlintStrength(star, index);
+    const sizePx = isColored ? GLINT_SIZE_BUCKETS_PX[2] : selectGlintSize(star, index);
+    const offset = index * 37 % 61 / 61;
+    const floor = 0.16 * offset;
+    const peak = strength * (0.91 + 0.09 * offset);
     return {
       id: `g${index}`,
       normX: star.normX,
       normY: star.normY,
       sizePx,
-      fromOpacity: startsBright ? strength : floor,
-      toOpacity: startsBright ? floor : strength,
+      fromOpacity: startsBright ? peak : floor,
+      toOpacity: startsBright ? floor : peak,
       periodMs,
-      easing: startsBright ? "ease-out" : "ease-in"
+      easing: startsBright ? "ease-out" : "ease-in",
+      tintSpectrum: isColored ? star.spectrum : null
     };
   });
+}
+function pickColoredHeroIndices(stars, limit) {
+  const chosen = /* @__PURE__ */ new Set();
+  if (limit <= 0 || stars.length === 0) return chosen;
+  const ranked = stars.map((star, index) => ({
+    index,
+    spectrum: star.spectrum,
+    prominence: star.radius * 0.6 + star.brightness * 0.4
+  })).sort((a, b) => b.prominence - a.prominence);
+  const preferredOrder = [4, 3, 0, 1, 2];
+  for (const spec of preferredOrder) {
+    if (chosen.size >= limit) break;
+    const hit = ranked.find((r) => r.spectrum === spec && !chosen.has(r.index));
+    if (hit !== void 0) chosen.add(hit.index);
+  }
+  for (const entry of ranked) {
+    if (chosen.size >= limit) break;
+    chosen.add(entry.index);
+  }
+  return chosen;
 }
 function pickSpatiallySpreadStars(candidates, count) {
   if (candidates.length <= count) return candidates;
   const scored = candidates.map((star) => ({
     star,
-    weight: star.brightness * 0.65 + Math.min(1, star.radius / 1.5) * 0.35
+    weight: star.brightness * 0.6 + Math.min(1, star.radius / 1.5) * 0.35 + ((star.spectrum === 4 || star.spectrum === 3) && star.radius >= 0.9 ? 0.12 : 0)
   }));
   scored.sort((a, b) => b.weight - a.weight);
   const selected = [];
@@ -61643,7 +62306,10 @@ function resolveGalacticLayerAsset(scene, plane, seed2, assetPrefix = DEFAULT_AS
   }
   return `${assetPrefix}-${scene}-${plane.assetSuffix}.svg`;
 }
-function resolveGalacticGlintAsset(assetPrefix = DEFAULT_ASSET_PREFIX) {
+function resolveGalacticGlintAsset(assetPrefix = DEFAULT_ASSET_PREFIX, tintSpectrum = null) {
+  if (tintSpectrum !== null) {
+    return `${assetPrefix}-glint-s${tintSpectrum}.svg`;
+  }
   return `${assetPrefix}-glint.svg`;
 }
 var galacticBackdropPrimitive = definePrimitive({
@@ -61932,14 +62598,20 @@ function renderGalacticBackdrop(context, options) {
     if (includeGlints && state.motion === "twinkle" && !effectiveReducedMotion) {
       const glints = selectSkyGlints(stageScene, stageSeed, requestedGlints);
       if (glints.length > 0) {
-        const glintElements = glints.map(
-          (glint) => buildGlintElement({
-            domId: `${options.id}-v${stageVersion}-glint-${glint.id}`,
-            glintAssetPath,
-            glint,
-            cover
-          })
-        );
+        const glintElements = [];
+        for (const glint of glints) {
+          const box = projectGlintBox(glint, cover);
+          if (box.left + box.size <= 0 || box.top + box.size <= 0 || box.left >= viewportW || box.top >= viewportH)
+            continue;
+          glintElements.push(
+            buildGlintElement({
+              domId: `${options.id}-v${stageVersion}-glint-${glint.id}`,
+              glintAssetPath: resolveGalacticGlintAsset(assetPrefix, glint.tintSpectrum),
+              glint,
+              box
+            })
+          );
+        }
         const glintLayer = renderPart({
           instance,
           context,
@@ -62058,7 +62730,7 @@ function buildStaticPlaneElement(input) {
   return image9(input.assetPath).id(`${input.domPrefix}-img`).absolute().left(cover.centerLeft).top(cover.centerTop).w(cover.width).h(cover.height);
 }
 function buildGlintElement(input) {
-  const box = projectGlintBox(input.glint, input.cover);
+  const { box } = input;
   return image9(input.glintAssetPath).id(input.domId).absolute().left(box.left).top(box.top).w(box.size).h(box.size).opacity(input.glint.fromOpacity).loop("opacity", {
     from: input.glint.fromOpacity,
     to: input.glint.toOpacity,
@@ -62072,7 +62744,9 @@ function buildTelemetry(state, opts) {
   const prefix = opts.assetPrefix ?? DEFAULT_ASSET_PREFIX;
   const reducedMotion = opts.reducedMotion === true;
   const transitionMs = resolveTransitionMs(opts.transitionMs);
-  const activeGlints = !reducedMotion && state.motion === "twinkle" ? selectSkyGlints(state.scene, state.seed, opts.glintCount ?? DEFAULT_GLINT_COUNT).length : 0;
+  const activeGlintSpecs = !reducedMotion && state.motion === "twinkle" ? selectSkyGlints(state.scene, state.seed, opts.glintCount ?? DEFAULT_GLINT_COUNT) : [];
+  const activeGlints = activeGlintSpecs.length;
+  const coloredGlints = activeGlintSpecs.filter((g) => g.tintSpectrum !== null).length;
   return {
     scene: state.scene,
     title: preset.title,
@@ -62088,6 +62762,7 @@ function buildTelemetry(state, opts) {
     reducedMotion,
     layerCount: planes.length,
     glintCount: activeGlints,
+    coloredGlintCount: coloredGlints,
     layerPaths: planes.map(
       (plane) => resolveGalacticLayerAsset(state.scene, plane, state.seed, prefix, opts.resolveLayerSrc)
     ),
