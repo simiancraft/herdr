@@ -106661,6 +106661,7 @@ async function readRepositoryActivity(repositories, source) {
 }
 
 // src/mods/simian-space/io/registered-boards.ts
+var BOARD_READ_INTERVAL_MS = 5 * 6e4;
 var RegisteredBoards = class {
   boards = /* @__PURE__ */ new Map();
   selected = null;
@@ -106720,7 +106721,7 @@ var RegisteredBoards = class {
     row2.failures = 0;
     row2.fromCache = false;
     row2.readAt = this.now();
-    row2.nextRead = row2.readAt + 3e5;
+    row2.nextRead = row2.readAt + BOARD_READ_INTERVAL_MS;
     await saveSummary(row2.entry.url, row2.entry.machine, row2.readAt, counts, {
       ...this.options.cache,
       registrationId: id
@@ -106772,7 +106773,7 @@ var RegisteredBoards = class {
     row2.fromCache = true;
     row2.readAt = saved.time;
     row2.counts = saved.counts;
-    const due = Math.min(now, saved.time) + 3e5;
+    const due = Math.min(now, saved.time) + BOARD_READ_INTERVAL_MS;
     row2.nextRead = due <= now ? 0 : due;
     if (!selected && row2.nextRead > 0) row2.initial = false;
   }
@@ -106828,7 +106829,7 @@ var RegisteredBoards = class {
           row2.counts = { ...counts2, phases: { Unassigned: counts2.open } };
           row2.fromCache = true;
           row2.readAt = prior.fetchedAtMs;
-          const due = Math.min(now, prior.fetchedAtMs) + 3e5;
+          const due = Math.min(now, prior.fetchedAtMs) + BOARD_READ_INTERVAL_MS;
           row2.nextRead = due <= now ? 0 : due;
           if (!selected && row2.nextRead > 0) row2.initial = false;
         }
@@ -106872,7 +106873,7 @@ var RegisteredBoards = class {
       row2.readAt = time;
       row2.failure = null;
       row2.failures = 0;
-      row2.nextRead = time + 3e5;
+      row2.nextRead = time + BOARD_READ_INTERVAL_MS;
       this.urgent = false;
       return true;
     } catch (error) {
@@ -106880,7 +106881,7 @@ var RegisteredBoards = class {
       row2.cached = true;
       row2.initial = false;
       row2.failure = error instanceof Error ? error.message : "Board unavailable.";
-      row2.nextRead = this.now() + ([2e4, 6e4][row2.failures++] ?? 3e5);
+      row2.nextRead = this.now() + ([2e4, 6e4][row2.failures++] ?? BOARD_READ_INTERVAL_MS);
       this.urgent = false;
       return true;
     } finally {

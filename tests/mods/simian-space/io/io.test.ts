@@ -2448,6 +2448,207 @@ describe('registered board reads', () => {
     await expect(fetchBoardPages(target, { execFn, deadlineMs: 1 })).rejects.toThrow('timed out');
     expect(calls).toBe(1);
   });
+
+  const FOUR_MIN_59_S = 4 * 60_000 + 59_000;
+  const FIVE_MIN = 5 * 60_000;
+
+  test('paces a fresh board reading to five minutes (none at 4:59, one at 5:00) and reads at once on Refresh', async () => {
+    const start = 1_000_000;
+    let now = start;
+    let reads = 0;
+    const boards = new RegisteredBoards({
+      now: () => now,
+      visible: () => true,
+      cache: makeMemoryCache().deps,
+      exec: () => {
+        reads += 1;
+        return Promise.resolve(result);
+      },
+    });
+    boards.update(entries.slice(0, 1));
+    await boards.tick();
+    expect(reads).toBe(0);
+    expect(await boards.tick()).toBe(true);
+    expect(reads).toBe(1);
+
+    now = start + FOUR_MIN_59_S;
+    expect(await boards.tick()).toBe(false);
+    now = start + FIVE_MIN - 1;
+    expect(await boards.tick()).toBe(false);
+    expect(reads).toBe(1);
+
+    now = start + FIVE_MIN;
+    expect(await boards.tick()).toBe(true);
+    expect(reads).toBe(2);
+
+    // Refresh in overview reads at once without waiting five minutes or 15 seconds.
+    now += 1_000;
+    boards.retry('f-1');
+    expect(await boards.tick()).toBe(true);
+    expect(reads).toBe(3);
+
+    // Refresh while selected also reads at once, and otherwise waits five minutes.
+    boards.select('f-1');
+    await boards.tick();
+    expect(await boards.tick()).toBe(true);
+    expect(reads).toBe(4);
+    const selectedReadAt = now;
+    now = selectedReadAt + FOUR_MIN_59_S;
+    expect(await boards.tick()).toBe(false);
+    expect(reads).toBe(4);
+    boards.retry();
+    expect(await boards.tick()).toBe(true);
+    expect(reads).toBe(5);
+  });
+
+  test('paces a checked() board reading to five minutes (none at 4:59, one at 5:00)', async () => {
+    const start = 2_000_000;
+    let now = start;
+    let reads = 0;
+    const boards = new RegisteredBoards({
+      now: () => now,
+      visible: () => true,
+      cache: makeMemoryCache().deps,
+      exec: () => {
+        reads += 1;
+        return Promise.resolve(result);
+      },
+    });
+    boards.update(entries.slice(0, 1));
+    await boards.checked('f-1', [
+      makePageResponse('org', { itemIds: ['one'], hasNextPage: false, endCursor: null }),
+    ]);
+    expect(reads).toBe(0);
+
+    now = start + FOUR_MIN_59_S;
+    expect(await boards.tick()).toBe(false);
+    now = start + FIVE_MIN - 1;
+    expect(await boards.tick()).toBe(false);
+    expect(reads).toBe(0);
+
+    now = start + FIVE_MIN;
+    expect(await boards.tick()).toBe(true);
+    expect(reads).toBe(1);
+  });
+
+  test('paces a restored summary to five minutes (none at 4:59, one at 5:00) and reads at once on Refresh', async () => {
+    const start = 3_000_000;
+    const { deps } = makeMemoryCache();
+    const writer = new RegisteredBoards({
+      now: () => start,
+      visible: () => true,
+      cache: deps,
+      exec: () => Promise.resolve(result),
+    });
+    writer.update(entries.slice(0, 1));
+    await writer.tick();
+    await writer.tick();
+
+    // Summary restored through restoreSummaries().
+    let now = start;
+    let reads = 0;
+    const restored = new RegisteredBoards({
+      now: () => now,
+      visible: () => true,
+      cache: deps,
+      exec: () => {
+        reads += 1;
+        return Promise.resolve(result);
+      },
+    });
+    restored.update(entries.slice(0, 1));
+    expect(await restored.restoreSummaries()).toBe(true);
+    expect(reads).toBe(0);
+
+    now = start + FOUR_MIN_59_S;
+    expect(await restored.tick()).toBe(false);
+    now = start + FIVE_MIN - 1;
+    expect(await restored.tick()).toBe(false);
+    expect(reads).toBe(0);
+
+    now = start + FIVE_MIN;
+    expect(await restored.tick()).toBe(true);
+    expect(reads).toBe(1);
+
+    // Summary restored through tick() also waits five minutes unless Refresh is pressed.
+    let nowTick = start;
+    let readsTick = 0;
+    const restoredByTick = new RegisteredBoards({
+      now: () => nowTick,
+      visible: () => true,
+      cache: deps,
+      exec: () => {
+        readsTick += 1;
+        return Promise.resolve(result);
+      },
+    });
+    restoredByTick.update(entries.slice(0, 1));
+    expect(await restoredByTick.tick()).toBe(true);
+    expect(readsTick).toBe(0);
+    nowTick = start + FOUR_MIN_59_S;
+    expect(await restoredByTick.tick()).toBe(false);
+    expect(readsTick).toBe(0);
+    restoredByTick.retry('f-1');
+    expect(await restoredByTick.tick()).toBe(true);
+    expect(readsTick).toBe(1);
+  });
+
+  test('paces a restored snapshot to five minutes (none at 4:59, one at 5:00) and reads at once on Refresh', async () => {
+    const start = 4_000_000;
+    const first = entries[0];
+    if (!first) throw new Error('Missing factory');
+    const { deps } = makeMemoryCache();
+    await saveCachedFactory(
+      { url: first.url, machine: null, factory: makeSampleFactory(), fetchedAtMs: start },
+      { ...deps, registrationId: first.id },
+    );
+
+    let now = start;
+    let reads = 0;
+    const restored = new RegisteredBoards({
+      now: () => now,
+      visible: () => true,
+      cache: deps,
+      exec: () => {
+        reads += 1;
+        return Promise.resolve(result);
+      },
+    });
+    restored.update([first]);
+    expect(await restored.tick()).toBe(true);
+    expect(reads).toBe(0);
+    expect(restored.snapshot().rows[0]?.fromCache).toBe(true);
+
+    now = start + FOUR_MIN_59_S;
+    expect(await restored.tick()).toBe(false);
+    now = start + FIVE_MIN - 1;
+    expect(await restored.tick()).toBe(false);
+    expect(reads).toBe(0);
+
+    now = start + FIVE_MIN;
+    expect(await restored.tick()).toBe(true);
+    expect(reads).toBe(1);
+
+    // Refresh on a freshly restored snapshot reads at once before five minutes elapse.
+    let nowRefresh = start;
+    let readsRefresh = 0;
+    const restoredForRefresh = new RegisteredBoards({
+      now: () => nowRefresh,
+      visible: () => true,
+      cache: deps,
+      exec: () => {
+        readsRefresh += 1;
+        return Promise.resolve(result);
+      },
+    });
+    restoredForRefresh.update([first]);
+    expect(await restoredForRefresh.tick()).toBe(true);
+    expect(readsRefresh).toBe(0);
+    nowRefresh = start + 30_000;
+    restoredForRefresh.retry(first.id);
+    expect(await restoredForRefresh.tick()).toBe(true);
+    expect(readsRefresh).toBe(1);
+  });
 });
 
 const { readRepositoryActivity } = await import(
