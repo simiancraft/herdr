@@ -6,7 +6,6 @@ import {
   ICONS,
   planetArtPath,
   planetThumbPath,
-  SVG_PLANET_ASSETS,
 } from '../../../../src/mods/simian-space/model/assets.ts';
 
 const MOD_PREFIX = 'mods/simian-space/';
@@ -15,10 +14,9 @@ const ASSETS_DIR = resolve(import.meta.dir, '../../../../src/mods/simian-space/a
 function assertAssetExists(assetPath: string): void {
   expect(assetPath.startsWith(MOD_PREFIX)).toBe(true);
   const rel = assetPath.slice(MOD_PREFIX.length);
-  const fullPath = rel.startsWith('assets/')
-    ? resolve(ASSETS_DIR, rel.slice('assets/'.length))
-    : resolve(ASSETS_DIR, rel.endsWith('.svg') ? 'icons' : 'art', rel);
-  expect(existsSync(fullPath), `missing asset ${rel}`).toBe(true);
+  const subdir = rel.endsWith('.svg') ? 'icons' : 'art';
+  const fullPath = resolve(ASSETS_DIR, subdir, rel);
+  expect(existsSync(fullPath), `missing asset ${subdir}/${rel}`).toBe(true);
   expect(statSync(fullPath).size).toBeGreaterThan(0);
 }
 
@@ -51,11 +49,5 @@ describe('simian-space art and icon assets', () => {
     expect(thumbPaths.size).toBe(6);
     for (const p of artPaths) assertAssetExists(p);
     for (const p of thumbPaths) assertAssetExists(p);
-  });
-
-  test('every shipped SVG_PLANET_ASSETS file exists in src/mods/simian-space/assets/planets/', () => {
-    for (const p of Object.values(SVG_PLANET_ASSETS)) {
-      assertAssetExists(p);
-    }
   });
 });

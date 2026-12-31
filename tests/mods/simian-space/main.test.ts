@@ -1099,7 +1099,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       findById(root, 'debug-sec-stress')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(collectText(root)).toContain('HOST GENERATION TIMINGS (COMPUTED PIXELS)');
-      expect(findById(root, 'debug-stress-svg-slot')).not.toBeNull();
+      expect(findById(root, 'debug-stress-svg-grid')).not.toBeNull();
 
       // Toggle Demo mode and confirm Debug tab is also accessible in Demo
       findById(root, 'top-demo-toggle')?.onClick?.({ click_count: 1 }, cx);

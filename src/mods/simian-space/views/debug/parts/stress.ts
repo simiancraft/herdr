@@ -7,7 +7,6 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image } from 'gpui-kit';
 import { generatedBody } from '../../../bodies/generated-body.ts';
-import { SVG_PLANET_ASSETS } from '../../../model/assets.ts';
 import {
   DEBUG_STRESS_COUNTS,
   type DebugAction,
@@ -21,6 +20,10 @@ import {
   type GeneratedBodySizePx,
   type GeneratedBodySpec,
 } from '../../../model/body/spec.ts';
+import {
+  SVG_LOAD_TEST_SIZE_PX,
+  type SvgPlanetLoadTestResult,
+} from '../../../model/body/svg-planet-adapter.ts';
 import { dot } from '../../../ui/dot.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import { panel } from '../../../ui/panel.ts';
@@ -36,12 +39,12 @@ const TIMING_BYTES_W = 144;
 const PULSE_PERIOD_MS = 1200;
 const PULSE_MIN_OPACITY = 0.25;
 const PULSE_MAX_OPACITY = 1;
-const SVG_PREVIEW_SIZE_PX = 32;
 
 export interface DebugStressProps {
   readonly t: UiTokens;
   readonly state: DebugScreenState;
   readonly bundle: GeneratedBodyBundle | null;
+  readonly svgLoadTest: SvgPlanetLoadTestResult | null;
   readonly error: string | null;
   readonly stressSurfacePaths: readonly string[];
   readonly reducedMotion: boolean;
@@ -85,10 +88,44 @@ export function renderDebugStress(props: DebugStressProps): NativeElement {
           .children(items),
       }),
     )
-    .child(renderSvgLoadTestSlot(t, state.stressCount));
+    .child(renderSvgLoadTestRow(t, state.stressCount, props.svgLoadTest));
 }
 
-function renderSvgLoadTestSlot(t: UiTokens, count: number): NativeElement {
+function renderSvgLoadTestRow(
+  t: UiTokens,
+  count: number,
+  svgLoadTest: SvgPlanetLoadTestResult | null,
+): NativeElement {
+  const summary =
+    svgLoadTest !== null
+      ? `gen ${formatMs(svgLoadTest.totalGenerateMs)} · ${svgLoadTest.fileCount} ${svgLoadTest.fileCount === 1 ? 'file' : 'files'} · ${formatKb(svgLoadTest.totalBytes)} · FPS in HUD`
+      : 'Generating 32 px SVG planets...';
+
+  const contentZone =
+    svgLoadTest !== null && svgLoadTest.entries.length > 0
+      ? h_flex()
+          .id('debug-stress-svg-grid')
+          .gap(SPACE.s6)
+          .flex_wrap()
+          .p(SPACE.s8)
+          .bg(t.canvasBg)
+          .border(RULE.hairline)
+          .border_color(t.hairline)
+          .children(
+            svgLoadTest.entries.map((entry) =>
+              image(entry.path).w(SVG_LOAD_TEST_SIZE_PX).h(SVG_LOAD_TEST_SIZE_PX),
+            ),
+          )
+      : div()
+          .id('debug-stress-svg-grid')
+          .p(SPACE.s8)
+          .bg(t.canvasBg)
+          .border(RULE.hairline)
+          .border_color(t.hairline)
+          .text_size(TEXT_SIZE.compact)
+          .text_color(t.textDim)
+          .child('Generating 32 px SVG planets...');
+
   return panel(t, {
     surface: 'dense',
     tone: 'neutral',
@@ -96,26 +133,10 @@ function renderSvgLoadTestSlot(t: UiTokens, count: number): NativeElement {
     gap: 'compact',
     headerZone: sectionEyebrow(
       t,
-      `SVG planets load test (${count} bodies)`,
-      'Reserved row for the procedural SVG planet generator',
+      `SVG planets load test (${count} ${count === 1 ? 'body' : 'bodies'} @ ${SVG_LOAD_TEST_SIZE_PX} px)`,
+      summary,
     ),
-    contentZone: h_flex()
-      .id('debug-stress-svg-slot')
-      .items_center()
-      .gap(SPACE.s12)
-      .p(SPACE.s8)
-      .bg(t.canvasBg)
-      .border(RULE.hairline)
-      .border_color(t.hairline)
-      .child(image(SVG_PLANET_ASSETS[32]).w(SVG_PREVIEW_SIZE_PX).h(SVG_PREVIEW_SIZE_PX))
-      .child(
-        div()
-          .text_size(TEXT_SIZE.compact)
-          .text_color(t.textMuted)
-          .child(
-            `Ready for 1 / 20 / 200 generated SVG filter-graph planets at 32 px (showing shipped 32 px reference tile).`,
-          ),
-      ),
+    contentZone,
   });
 }
 
