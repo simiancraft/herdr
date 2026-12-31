@@ -177,7 +177,7 @@ export function renderActiveCanvasZone(
       return deps.debug.renderCanvas(t, nav.reducedMotion);
 
     case 'components':
-      return deps.components.renderCanvas(nav.reducedMotion);
+      return deps.components.renderCanvas(nav.reducedMotion, budget.canvasWidth);
 
     case 'events':
       return renderEventsTab({

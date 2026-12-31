@@ -35,6 +35,7 @@ import {
 } from './parts/navigation.ts';
 
 export interface ComponentsTabProps {
+  readonly canvasWidth?: number | undefined;
   readonly host?: KitHost | undefined;
   readonly skin?: KitSkin | undefined;
   readonly tokens?: KitTokens | undefined;
@@ -116,6 +117,7 @@ function renderHydratedComponentsCatalogue(
   const pageSize = props?.pageSize ?? DEFAULT_KITCHEN_SINK_PAGE_SIZE;
 
   const ctx: KitRenderContext = {
+    canvasWidth: props?.canvasWidth,
     tokens: baseEnv.tokens,
     skin: baseEnv.skin,
     host: baseEnv.host,
