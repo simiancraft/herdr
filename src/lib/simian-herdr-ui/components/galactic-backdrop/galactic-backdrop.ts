@@ -1,10 +1,10 @@
 /**
  * `galactic-backdrop` primitive and GPUI adapter.
  *
- * Renders layered procedural SVG skies (`Cygnus Drift` and `Cinder Veil`) with
- * ultra-slow native GPUI 48-second figure-eight parallax, smooth crossfade
- * transitions between presets or seeds, full `reducedMotion` compliance, and
- * an instrumentable telemetry API and optional readout HUD.
+ * Renders stationary procedural SVG skies (`Cinder Veil` and `Cygnus Drift`)
+ * with host-driven asynchronous star twinkle (zero pixel translation, zero
+ * script per frame), smooth opacity crossfade transitions between presets or
+ * seeds, full `reducedMotion` compliance, and an instrumentable telemetry API.
  */
 
 import { type Context, div, image, type NativeElement } from 'gpui-kit';
@@ -26,15 +26,7 @@ import {
   createChange,
   createController,
 } from '../../store.ts';
-import {
-  clampCameraAxis,
-  computeSkyCoverBox,
-  computeSkyLayerPose,
-  computeSkyLoopBounds,
-  type GalacticPlaneSpec,
-  resolveGalacticPlanes,
-  SKY_PARALLAX_PERIOD_SECONDS,
-} from './motion.ts';
+import { computeSkyCoverBox, type GalacticPlaneSpec, resolveGalacticPlanes } from './motion.ts';
 import {
   describeSkyPreset,
   makeSky,
@@ -44,16 +36,10 @@ import {
   type SkyOptions,
 } from './skies.ts';
 
-type GalacticBackdropMotion = 'auto' | 'paused' | 'manual';
+type GalacticBackdropMotion = 'twinkle' | 'paused';
 type GalacticBackdropVariant = 'ambient' | 'framed';
 type GalacticBackdropChangeReason =
-  | 'scene-change'
-  | 'seed-change'
-  | 'camera-change'
-  | 'motion-change'
-  | 'pose-change'
-  | 'transition-complete'
-  | 'imperative';
+  'scene-change' | 'seed-change' | 'motion-change' | 'transition-complete' | 'imperative';
 
 interface GalacticBackdropOutgoing {
   readonly scene: SkyName;
@@ -72,14 +58,10 @@ export interface GalacticBackdropTelemetry {
   readonly outgoingVersion: number | null;
   readonly motion: GalacticBackdropMotion;
   readonly effectiveMotion: GalacticBackdropMotion | 'static';
-  readonly cameraX: number;
-  readonly cameraY: number;
-  readonly poseSeconds: number;
-  readonly periodSeconds: number;
-  readonly motionScale: number;
   readonly transitionMs: number;
   readonly reducedMotion: boolean;
   readonly layerCount: number;
+  readonly twinkleBandCount: number;
   readonly layerPaths: readonly string[];
 }
 
@@ -99,11 +81,9 @@ export interface GalacticBackdropApi {
       readonly source?: 'pointer' | 'keyboard' | 'programmatic' | 'agent' | undefined;
     },
   ) => boolean;
-  readonly setCamera: (x: number, y: number) => void;
   readonly setMotion: (motion: GalacticBackdropMotion) => void;
   readonly play: () => void;
   readonly pause: () => void;
-  readonly pose: (seconds: number) => void;
   readonly completeTransition: () => void;
   readonly setViewport: (width: number, height: number) => void;
   readonly getTelemetry: () => GalacticBackdropTelemetry;
@@ -113,9 +93,9 @@ export interface GalacticBackdropApi {
 export type GalacticBackdropController = ControllerHandle<GalacticBackdropApi>;
 
 export interface GalacticBackdropOptions extends PrimitiveBaseOptions {
-  /** Controlled active sky preset (`'cygnus'` or `'cinder'`). */
+  /** Controlled active sky preset (`'cinder'` or `'cygnus'`). */
   readonly scene?: SkyName | undefined;
-  /** Initial uncontrolled sky preset (defaults to `'cygnus'`). */
+  /** Initial uncontrolled sky preset (defaults to `'cinder'`). */
   readonly defaultScene?: SkyName | undefined;
   /** Cancelable notification fired before switching sky presets. */
   readonly onSceneChange?:
@@ -129,31 +109,17 @@ export interface GalacticBackdropOptions extends PrimitiveBaseOptions {
   readonly onSeedChange?:
     | ((next: number | null, details: ChangeDetails<GalacticBackdropChangeReason>) => void)
     | undefined;
-  /** Controlled horizontal camera bias in `[-1, 1]`. */
-  readonly cameraX?: number | undefined;
-  /** Initial uncontrolled horizontal camera bias in `[-1, 1]`. */
-  readonly defaultCameraX?: number | undefined;
-  /** Controlled vertical camera bias in `[-1, 1]`. */
-  readonly cameraY?: number | undefined;
-  /** Initial uncontrolled vertical camera bias in `[-1, 1]`. */
-  readonly defaultCameraY?: number | undefined;
-  /** Controlled parallax motion mode (`'auto'`, `'paused'`, or `'manual'`). */
+  /** Controlled star twinkle mode (`'twinkle'` or `'paused'`). */
   readonly motion?: GalacticBackdropMotion | undefined;
-  /** Initial uncontrolled parallax motion mode (defaults to `'auto'`). */
+  /** Initial uncontrolled star twinkle mode (defaults to `'twinkle'`). */
   readonly defaultMotion?: GalacticBackdropMotion | undefined;
-  /** Elapsed cycle seconds used in `'manual'` pose mode. */
-  readonly poseSeconds?: number | undefined;
-  /** Full figure-eight cycle period in seconds (defaults to `48`). */
-  readonly periodSeconds?: number | undefined;
-  /** Amplitude multiplier for parallax travel (defaults to `1`; use `0.5` for quieter map UI). */
-  readonly motionScale?: number | undefined;
   /** Crossfade duration in milliseconds when switching versions (defaults to `900`). */
   readonly transitionMs?: number | undefined;
   /** Visual framing variant (`'ambient'` edge-to-edge or `'framed'` bordered stage). */
   readonly variant?: GalacticBackdropVariant | undefined;
   /** Density applied to the optional instrumentation HUD. */
   readonly density?: KitDensity | undefined;
-  /** Respects host reduced-motion settings, disabling parallax loops and crossfade timers. */
+  /** Respects host reduced-motion settings, disabling twinkle loops and crossfade timers. */
   readonly reducedMotion?: boolean | undefined;
   /** Renders an optional skinnable contrast scrim over the starfield. */
   readonly showVeil?: boolean | undefined;
@@ -183,10 +149,7 @@ interface GalacticBackdropState {
   readonly seed: number | null;
   readonly version: number;
   readonly outgoing: GalacticBackdropOutgoing | null;
-  readonly cameraX: number;
-  readonly cameraY: number;
   readonly motion: GalacticBackdropMotion;
-  readonly poseSeconds: number;
   readonly viewportWidth: number | null;
   readonly viewportHeight: number | null;
 }
@@ -214,7 +177,7 @@ export function createGalacticBackdropController(): GalacticBackdropController {
   return createController<GalacticBackdropApi>();
 }
 
-/** Resolves the asset path for one depth plane of `scene`. */
+/** Resolves the asset path for one stationary or twinkling plane of `scene`. */
 export function resolveGalacticLayerAsset(
   scene: SkyName,
   plane: GalacticPlaneSpec,
@@ -230,7 +193,7 @@ export function resolveGalacticLayerAsset(
 
 export const galacticBackdropPrimitive = definePrimitive({
   name: 'galactic-backdrop',
-  controlled: ['scene', 'seed', 'cameraX', 'cameraY', 'motion', 'poseSeconds'],
+  controlled: ['scene', 'seed', 'motion'],
   options: {
     scene: 'string',
     defaultScene: 'string',
@@ -238,15 +201,8 @@ export const galacticBackdropPrimitive = definePrimitive({
     seed: 'number',
     defaultSeed: 'number',
     onSeedChange: 'callback',
-    cameraX: 'number',
-    defaultCameraX: 'number',
-    cameraY: 'number',
-    defaultCameraY: 'number',
     motion: 'string',
     defaultMotion: 'string',
-    poseSeconds: 'number',
-    periodSeconds: 'number',
-    motionScale: 'number',
     transitionMs: 'number',
     variant: 'string',
     reducedMotion: 'boolean',
@@ -260,14 +216,11 @@ export const galacticBackdropPrimitive = definePrimitive({
     controller: 'value',
   },
   state: (opts: GalacticBackdropOptions): GalacticBackdropState => ({
-    scene: opts.scene ?? opts.defaultScene ?? 'cygnus',
+    scene: opts.scene ?? opts.defaultScene ?? 'cinder',
     seed: normalizeSeed(opts.seed ?? opts.defaultSeed),
     version: 1,
     outgoing: null,
-    cameraX: clampCameraAxis(opts.cameraX ?? opts.defaultCameraX),
-    cameraY: clampCameraAxis(opts.cameraY ?? opts.defaultCameraY),
-    motion: opts.motion ?? opts.defaultMotion ?? 'auto',
-    poseSeconds: finiteNonNegative(opts.poseSeconds, 0),
+    motion: opts.motion ?? opts.defaultMotion ?? 'twinkle',
     viewportWidth: opts.viewportWidth ?? null,
     viewportHeight: opts.viewportHeight ?? null,
   }),
@@ -289,13 +242,7 @@ export const galacticBackdropPrimitive = definePrimitive({
         : opts.reducedMotion === true
           ? null
           : prev.outgoing,
-      cameraX: opts.cameraX !== undefined ? clampCameraAxis(opts.cameraX) : prev.cameraX,
-      cameraY: opts.cameraY !== undefined ? clampCameraAxis(opts.cameraY) : prev.cameraY,
       motion: opts.motion !== undefined ? opts.motion : prev.motion,
-      poseSeconds:
-        opts.poseSeconds !== undefined
-          ? finiteNonNegative(opts.poseSeconds, prev.poseSeconds)
-          : prev.poseSeconds,
       viewportWidth: opts.viewportWidth !== undefined ? opts.viewportWidth : prev.viewportWidth,
       viewportHeight: opts.viewportHeight !== undefined ? opts.viewportHeight : prev.viewportHeight,
     };
@@ -375,26 +322,14 @@ export const galacticBackdropPrimitive = definePrimitive({
         }
         return true;
       },
-      setCamera: (x, y) => {
-        ctx.store.set({
-          cameraX: clampCameraAxis(x),
-          cameraY: clampCameraAxis(y),
-        });
-      },
       setMotion: (nextMotion) => {
         ctx.store.set({ motion: nextMotion });
       },
       play: () => {
-        ctx.store.set({ motion: 'auto' });
+        ctx.store.set({ motion: 'twinkle' });
       },
       pause: () => {
         ctx.store.set({ motion: 'paused' });
-      },
-      pose: (seconds) => {
-        ctx.store.set({
-          motion: 'manual',
-          poseSeconds: finiteNonNegative(seconds, 0),
-        });
       },
       completeTransition: () => {
         if (ctx.store.get().outgoing !== null) {
@@ -473,8 +408,7 @@ export const galacticBackdropPrimitive = definePrimitive({
       attrs: (_state, { id, props }) => ({
         id: `${id}-stage-v${props.stageVersion}-${props.plane.id}`,
         'data-plane': props.plane.id,
-        'data-max-x': String(props.plane.maxX),
-        'data-max-y': String(props.plane.maxY),
+        'data-twinkle': props.plane.twinkle !== undefined ? 'true' : 'false',
         'data-asset': props.assetPath,
       }),
     }),
@@ -516,8 +450,6 @@ export function renderGalacticBackdrop(
   const state = instance.getState();
   const variant: GalacticBackdropVariant = options.variant ?? 'ambient';
   const transitionMs = resolveTransitionMs(options.transitionMs);
-  const periodSeconds = resolvePeriodSeconds(options.periodSeconds);
-  const motionScale = resolveMotionScale(options.motionScale);
   const assetPrefix = options.assetPrefix ?? DEFAULT_ASSET_PREFIX;
 
   const viewportW =
@@ -562,14 +494,8 @@ export function renderGalacticBackdrop(
         assetPath,
         plane,
         cover,
-        origin: env.tokens.space.s0,
         motion: state.motion,
         reducedMotion: effectiveReducedMotion,
-        cameraX: state.cameraX,
-        cameraY: state.cameraY,
-        poseSeconds: state.poseSeconds,
-        periodSeconds,
-        motionScale,
       });
       const layerNode = renderPart({
         instance,
@@ -696,76 +622,29 @@ function buildPlaneElement(input: {
   readonly assetPath: string;
   readonly plane: GalacticPlaneSpec;
   readonly cover: ReturnType<typeof computeSkyCoverBox>;
-  readonly origin: number;
   readonly motion: GalacticBackdropMotion;
   readonly reducedMotion: boolean;
-  readonly cameraX: number;
-  readonly cameraY: number;
-  readonly poseSeconds: number;
-  readonly periodSeconds: number;
-  readonly motionScale: number;
 }): NativeElement {
-  const {
-    cover,
-    origin,
-    plane,
-    motion,
-    reducedMotion,
-    cameraX,
-    cameraY,
-    poseSeconds,
-    periodSeconds,
-    motionScale,
-  } = input;
+  const { cover, plane, motion, reducedMotion } = input;
 
   const img = image(input.assetPath)
     .id(`${input.domPrefix}-img`)
     .absolute()
+    .left(cover.centerLeft)
+    .top(cover.centerTop)
     .w(cover.width)
     .h(cover.height);
 
-  if (motion === 'auto' && !reducedMotion && motionScale > 0) {
-    const bounds = computeSkyLoopBounds(cover, plane, cameraX, cameraY, {
-      periodSeconds,
-      amplitudeScale: motionScale,
-    });
-    const xWrapper = div()
-      .id(`${input.domPrefix}-x`)
-      .absolute()
-      .top(origin)
-      .left(bounds.leftFrom)
-      .w(cover.width)
-      .h(cover.height)
-      .loop('left', {
-        from: bounds.leftFrom,
-        to: bounds.leftTo,
-        period: bounds.periodXMs,
-        easing: 'ease-in-out',
-      });
-    img.left(origin).top(bounds.topFrom).loop('top', {
-      from: bounds.topFrom,
-      to: bounds.topTo,
-      period: bounds.periodYMs,
+  if (motion === 'twinkle' && !reducedMotion && plane.twinkle !== undefined) {
+    return img.opacity(plane.twinkle.fromOpacity).loop('opacity', {
+      from: plane.twinkle.fromOpacity,
+      to: plane.twinkle.toOpacity,
+      period: plane.twinkle.periodMs,
       easing: 'ease-in-out',
     });
-    return xWrapper.child(img);
   }
 
-  if (motion === 'manual' && !reducedMotion) {
-    const pose = computeSkyLayerPose(plane, poseSeconds, cameraX, cameraY, {
-      periodSeconds,
-      amplitudeScale: motionScale,
-    });
-    const baseOffsetX = -((SKY_WIDTH * (pose.scale - 1)) / 2);
-    const baseOffsetY = -((SKY_HEIGHT * (pose.scale - 1)) / 2);
-    const deltaX = (pose.tx - baseOffsetX) * cover.scaleX;
-    const deltaY = (pose.ty - baseOffsetY) * cover.scaleY;
-    return img
-      .left(Math.round((cover.centerLeft + deltaX) * 10) / 10)
-      .top(Math.round((cover.centerTop + deltaY) * 10) / 10);
-  }
-
-  return img.left(cover.centerLeft).top(cover.centerTop);
+  return img;
 }
 
 function buildTelemetry(
@@ -776,8 +655,6 @@ function buildTelemetry(
   const planes = resolveGalacticPlanes(state.scene);
   const prefix = opts.assetPrefix ?? DEFAULT_ASSET_PREFIX;
   const reducedMotion = opts.reducedMotion === true;
-  const periodSeconds = resolvePeriodSeconds(opts.periodSeconds);
-  const motionScale = resolveMotionScale(opts.motionScale);
   const transitionMs = resolveTransitionMs(opts.transitionMs);
   return {
     scene: state.scene,
@@ -790,14 +667,10 @@ function buildTelemetry(
     outgoingVersion: state.outgoing !== null && !reducedMotion ? state.outgoing.version : null,
     motion: state.motion,
     effectiveMotion: reducedMotion ? 'static' : state.motion,
-    cameraX: state.cameraX,
-    cameraY: state.cameraY,
-    poseSeconds: state.poseSeconds,
-    periodSeconds,
-    motionScale,
     transitionMs,
     reducedMotion,
     layerCount: planes.length,
+    twinkleBandCount: planes.filter((p) => p.twinkle !== undefined).length,
     layerPaths: planes.map((plane) =>
       resolveGalacticLayerAsset(state.scene, plane, state.seed, prefix, opts.resolveLayerSrc),
     ),
@@ -806,14 +679,10 @@ function buildTelemetry(
 
 function formatTelemetryReadout(t: GalacticBackdropTelemetry): string {
   const motionLabel =
-    t.effectiveMotion === 'auto'
-      ? `auto ${t.periodSeconds}s`
-      : t.effectiveMotion === 'manual'
-        ? `pose ${t.poseSeconds.toFixed(1)}s`
-        : t.effectiveMotion;
+    t.effectiveMotion === 'twinkle' ? `twinkle (${t.twinkleBandCount} bands)` : t.effectiveMotion;
   const transitionLabel =
     t.transitioning && t.outgoingScene !== null ? ` | xfade ${t.outgoingScene}->${t.scene}` : '';
-  return `${t.title} · seed ${t.seed} · v${t.version} · ${t.layerCount} planes · ${motionLabel} · cam (${t.cameraX.toFixed(2)}, ${t.cameraY.toFixed(2)})${transitionLabel}`;
+  return `${t.title} · seed ${t.seed} · v${t.version} · ${t.layerCount} layers · ${motionLabel}${transitionLabel}`;
 }
 
 function normalizeSeed(raw: number | null | undefined): number | null {
@@ -821,25 +690,9 @@ function normalizeSeed(raw: number | null | undefined): number | null {
   return Math.trunc(raw) >>> 0;
 }
 
-function finiteNonNegative(raw: number | undefined, fallback: number): number {
-  return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? raw : fallback;
-}
-
 function resolveTransitionMs(raw: number | undefined): number {
   if (raw === undefined || !Number.isFinite(raw)) return DEFAULT_TRANSITION_MS;
   return Math.max(0, Math.round(raw));
-}
-
-function resolvePeriodSeconds(raw: number | undefined): number {
-  if (raw === undefined || !Number.isFinite(raw) || raw <= 0) {
-    return SKY_PARALLAX_PERIOD_SECONDS;
-  }
-  return raw;
-}
-
-function resolveMotionScale(raw: number | undefined): number {
-  if (raw === undefined || !Number.isFinite(raw)) return 1;
-  return Math.max(0, Math.min(2, raw));
 }
 
 function attachSizeObserver(

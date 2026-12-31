@@ -14,23 +14,11 @@ const {
 } = await import(
   '../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts'
 );
-const {
-  computeSkyCoverBox,
-  computeSkyLayerPose,
-  computeSkyLoopBounds,
-  resolveGalacticPlanes,
-  SKY_PARALLAX_PERIOD_SECONDS,
-  SKY_PARALLAX_SCALE,
-} = await import('../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/motion.ts');
-const {
-  describeSkyPreset,
-  makeSkies,
-  makeSky,
-  SKY_HEIGHT,
-  SKY_REFERENCE_HASHES,
-  SKY_SEED_839_HASHES,
-  SKY_WIDTH,
-} = await import('../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/skies.ts');
+const { computeSkyCoverBox, resolveGalacticPlanes } = await import(
+  '../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/motion.ts'
+);
+const { describeSkyPreset, makeSkies, makeSky, SKY_REFERENCE_HASHES, SKY_SEED_839_HASHES } =
+  await import('../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/skies.ts');
 const { GALACTIC_BACKDROP_CATALOGUE_ENTRY } = await import(
   '../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/scene.ts'
 );
@@ -67,7 +55,7 @@ describe('components/galactic-backdrop procedural SVG generator', () => {
     expect(sha256(cinder839)).toBe(SKY_SEED_839_HASHES.cinder.sha256);
   });
 
-  test('matches documented structural star, filament, and anchored-light counts', () => {
+  test('matches documented structural counts and losslessly partitions stars into steady and twinkle bands', () => {
     const cygnus = makeSky('cygnus');
     const cinder = makeSky('cinder');
 
@@ -83,24 +71,26 @@ describe('components/galactic-backdrop procedural SVG generator', () => {
       cinder.match(/<g id="cinder-distant-stars"[^>]*>([\s\S]*?)<\/g>/)?.[1] ?? '';
     expect(cinderDistant.match(/M\d/g)?.length).toBe(1477);
 
-    // Split standalone foreground anchors for Cinder: 6 move with gas, 2 move with shell.
-    const gasAnchors = makeSky('cinder', {
-      layer: 'foreground-stars',
-      standaloneLayer: true,
-      anchorFilter: 'gas',
-    });
-    const shellAnchors = makeSky('cinder', {
-      layer: 'foreground-stars',
-      standaloneLayer: true,
-      anchorFilter: 'shell',
-    });
-    expect(gasAnchors).toContain('translate(508 492)');
-    expect(shellAnchors).toContain('translate(1067 169)');
-    expect(shellAnchors).toContain('translate(1180 264)');
-    expect(gasAnchors).not.toContain('translate(1067 169)');
+    // Lossless twinkle band partitioning: steady + a + b == 1477 distant stars for Cinder,
+    // and pearl nebula halo stays on steady (never flickers).
+    const countM = (xml: string): number => (xml.match(/M\d/g) ?? []).length;
+    const cinderSteady = makeSky('cinder', { layer: 'stars-steady' });
+    const cinderA = makeSky('cinder', { layer: 'stars-twinkle-a' });
+    const cinderB = makeSky('cinder', { layer: 'stars-twinkle-b' });
+    const cinderC = makeSky('cinder', { layer: 'stars-twinkle-c' });
+    const cinderD = makeSky('cinder', { layer: 'stars-twinkle-d' });
+    expect(countM(cinderSteady) + countM(cinderA) + countM(cinderB)).toBe(1477);
+    expect(cinderSteady).toContain('translate(508 492)');
+    expect(cinderA).not.toContain('translate(508 492)');
+    expect(cinderB).not.toContain('translate(508 492)');
+    expect(cinderC).not.toContain('translate(508 492)');
+    expect(cinderD).not.toContain('translate(508 492)');
+    // Prominent bright twinkle bands c and d together hold ~27-28 stars across the sky.
+    const countFg = (xml: string): number => (xml.match(/<g transform="translate\(/g) ?? []).length;
+    expect(countFg(cinderC) + countFg(cinderD)).toBeGreaterThanOrEqual(24);
   });
 
-  test('layered SVG assets for every Cygnus and Cinder plane exist on disk', () => {
+  test('layered SVG assets for every active Cygnus and Cinder plane exist on disk', () => {
     for (const scene of ['cygnus', 'cinder'] as const) {
       const planes = resolveGalacticPlanes(scene);
       expect(planes.length).toBe(describeSkyPreset(scene).layerCount);
@@ -115,112 +105,110 @@ describe('components/galactic-backdrop procedural SVG generator', () => {
   });
 });
 
-describe('components/galactic-backdrop parallax math', () => {
-  test('48-second figure-eight pose closes seamlessly and respects per-plane travel budgets', () => {
-    const planes = resolveGalacticPlanes('cinder');
-    expect(planes.map((p) => [p.id, p.maxX, p.maxY])).toEqual([
-      ['gas', 3, 1.5],
-      ['shell', 6, 3],
-      ['distant', 10, 5],
-      ['foreground', 22, 11],
-      ['gas-anchors', 3, 1.5],
-      ['shell-anchors', 6, 3],
-    ]);
-
-    const fg = planes[3];
-    if (fg === undefined) throw new Error('missing foreground plane');
-
-    const start = computeSkyLayerPose(fg, 0, 0, 0);
-    const end = computeSkyLayerPose(fg, SKY_PARALLAX_PERIOD_SECONDS, 0, 0);
-    const quarter = computeSkyLayerPose(fg, SKY_PARALLAX_PERIOD_SECONDS / 4, 0, 0);
-    const eighth = computeSkyLayerPose(fg, SKY_PARALLAX_PERIOD_SECONDS / 8, 0, 0);
-
-    expect(start).toEqual(end);
-    expect(start.scale).toBe(SKY_PARALLAX_SCALE);
-    expect(start.tx).toBeCloseTo(-((SKY_WIDTH * 0.04) / 2), 3);
-    expect(start.ty).toBeCloseTo(-((SKY_HEIGHT * 0.04) / 2), 3);
-    // At quarter period sin(pi/2) = 1 while sin(pi) = 0; foreground shifts by 0.35 * 22 = 7.7.
-    expect(quarter.tx).toBeCloseTo(start.tx - 7.7, 3);
-    expect(quarter.ty).toBeCloseTo(start.ty, 3);
-    // At eighth period sin(2 * pi/4) = 1; vertical shifts by 0.35 * 11 = 3.85.
-    expect(eighth.ty).toBeCloseTo(start.ty - 3.85, 3);
+describe('components/galactic-backdrop cover geometry and twinkle bands', () => {
+  test('cover box extends strictly past all four viewport edges across aspect ratios', () => {
+    const viewports: readonly (readonly [number, number])[] = [
+      [1280, 720],
+      [1216, 672],
+      [960, 600],
+      [1920, 600],
+      [640, 900],
+    ];
+    for (const [vw, vh] of viewports) {
+      const cover = computeSkyCoverBox(vw, vh);
+      expect(cover.centerLeft).toBeLessThan(0);
+      expect(cover.centerTop).toBeLessThan(0);
+      expect(cover.centerLeft + cover.width).toBeGreaterThan(vw);
+      expect(cover.centerTop + cover.height).toBeGreaterThan(vh);
+      // Enough bleed on each side to absorb quantized viewport buckets without leaving a gap.
+      expect(cover.width - vw).toBeGreaterThanOrEqual(64);
+      expect(cover.height - vh).toBeGreaterThanOrEqual(64);
+    }
   });
 
-  test('overscan cover box guarantees full coverage with 1:2 X:Y loop periods', () => {
-    const cover = computeSkyCoverBox(1280, 720);
-    expect(cover.width).toBeGreaterThan(1280);
-    expect(cover.height).toBeGreaterThan(720);
-    expect(cover.centerLeft).toBeLessThan(0);
-    expect(cover.centerTop).toBeLessThan(0);
-
-    const fg = resolveGalacticPlanes('cygnus')[2];
-    if (fg === undefined) throw new Error('missing foreground plane');
-    const bounds = computeSkyLoopBounds(cover, fg, 0, 0);
-    expect(bounds.periodXMs).toBe(48000);
-    expect(bounds.periodYMs).toBe(24000);
-    expect(bounds.leftTo).toBeGreaterThan(bounds.leftFrom);
-    expect(bounds.topTo).toBeGreaterThan(bounds.topFrom);
-    // Even at extreme travel, left edge stays <= 0 so no gap opens.
-    expect(bounds.leftTo).toBeLessThanOrEqual(0);
-    expect(bounds.topTo).toBeLessThanOrEqual(0);
+  test('twinkle bands use distinct non-zero opacity ranges and mutually non-dividing periods', () => {
+    const planes = resolveGalacticPlanes('cinder');
+    const twinkleBands = planes.flatMap((p) => (p.twinkle !== undefined ? [p.twinkle] : []));
+    expect(twinkleBands.length).toBe(4);
+    const periods = twinkleBands.map((b) => b.periodMs);
+    expect(new Set(periods).size).toBe(4);
+    for (const band of twinkleBands) {
+      expect(Math.min(band.fromOpacity, band.toOpacity)).toBeGreaterThan(0);
+      expect(Math.max(band.fromOpacity, band.toOpacity)).toBeLessThanOrEqual(1);
+      expect(band.periodMs).toBeGreaterThanOrEqual(3000);
+      expect(band.periodMs).toBeLessThanOrEqual(11000);
+    }
+    // No period is a multiple of another.
+    for (let i = 0; i < periods.length; i += 1) {
+      for (let j = i + 1; j < periods.length; j += 1) {
+        const a = periods[i] ?? 1;
+        const b = periods[j] ?? 1;
+        expect(Math.max(a, b) % Math.min(a, b)).not.toBe(0);
+      }
+    }
   });
 });
 
 describe('components/galactic-backdrop primitive, transitions, and telemetry', () => {
-  test('emits native GPUI parallax loops in auto mode and removes loops under reducedMotion or paused', () => {
-    const autoView = mountKit((ctx) =>
+  test('emits 4 out-of-phase opacity loops with zero position loops and stops under reducedMotion or paused', () => {
+    const twinkleView = mountKit((ctx) =>
       renderGalacticBackdrop(ctx, {
-        id: 'gb-auto',
-        scene: 'cygnus',
-        motion: 'auto',
-        viewportWidth: 960,
-        viewportHeight: 540,
-      }),
-    );
-    try {
-      expect(autoView.root().idName).toBe('gb-auto');
-      expect(attrOfNode(autoView.root(), 'data-slot')).toBe('galactic-backdrop');
-      const layers = findAllNodes(autoView.root()).filter(
-        (n) => attrOfNode(n, 'data-slot') === 'galactic-backdrop-layer',
-      );
-      expect(layers.length).toBe(3);
-
-      let leftLoops = 0;
-      let topLoops = 0;
-      for (const node of findAllNodes(autoView.root())) {
-        for (const call of node.calls) {
-          if (call.method === 'loop' && call.args[0] === 'left') leftLoops += 1;
-          if (call.method === 'loop' && call.args[0] === 'top') topLoops += 1;
-        }
-      }
-      expect(leftLoops).toBe(3);
-      expect(topLoops).toBe(3);
-      expect(findDuplicateIds(autoView.root())).toEqual([]);
-    } finally {
-      autoView.dispose();
-    }
-
-    const staticView = mountKit((ctx) =>
-      renderGalacticBackdrop(ctx, {
-        id: 'gb-reduced',
+        id: 'gb-twinkle',
         scene: 'cinder',
-        motion: 'auto',
-        reducedMotion: true,
+        motion: 'twinkle',
         viewportWidth: 960,
         viewportHeight: 540,
       }),
     );
     try {
-      const layers = findAllNodes(staticView.root()).filter(
+      expect(twinkleView.root().idName).toBe('gb-twinkle');
+      expect(attrOfNode(twinkleView.root(), 'data-slot')).toBe('galactic-backdrop');
+      const layers = findAllNodes(twinkleView.root()).filter(
         (n) => attrOfNode(n, 'data-slot') === 'galactic-backdrop-layer',
       );
       expect(layers.length).toBe(6);
-      const loops = findAllNodes(staticView.root()).flatMap((n) =>
-        n.calls.filter((c) => c.method === 'loop'),
-      );
-      expect(loops.length).toBe(0);
+
+      const opacityLoops: Array<{ from: number; to: number; period: number }> = [];
+      let posLoops = 0;
+      for (const node of findAllNodes(twinkleView.root())) {
+        for (const call of node.calls) {
+          if (call.method === 'loop' && call.args[0] === 'opacity') {
+            opacityLoops.push(call.args[1] as { from: number; to: number; period: number });
+          }
+          if (call.method === 'loop' && (call.args[0] === 'left' || call.args[0] === 'top')) {
+            posLoops += 1;
+          }
+        }
+      }
+      expect(posLoops).toBe(0);
+      expect(opacityLoops.length).toBe(4);
+      expect(opacityLoops.some((l) => l.from < l.to)).toBe(true);
+      expect(opacityLoops.some((l) => l.from > l.to)).toBe(true);
+      expect(findDuplicateIds(twinkleView.root())).toEqual([]);
     } finally {
-      staticView.dispose();
+      twinkleView.dispose();
+    }
+
+    for (const opts of [
+      {
+        id: 'gb-reduced',
+        scene: 'cinder' as const,
+        motion: 'twinkle' as const,
+        reducedMotion: true,
+      },
+      { id: 'gb-paused', scene: 'cygnus' as const, motion: 'paused' as const },
+    ]) {
+      const staticView = mountKit((ctx) =>
+        renderGalacticBackdrop(ctx, { ...opts, viewportWidth: 960, viewportHeight: 540 }),
+      );
+      try {
+        const loops = findAllNodes(staticView.root()).flatMap((n) =>
+          n.calls.filter((c) => c.method === 'loop'),
+        );
+        expect(loops.length).toBe(0);
+      } finally {
+        staticView.dispose();
+      }
     }
   });
 
@@ -232,7 +220,7 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
     const view = mountKit((ctx) =>
       renderGalacticBackdrop(ctx, {
         id: 'gb-xfade',
-        defaultScene: 'cygnus',
+        defaultScene: 'cinder',
         transitionMs: 750,
         showInstrumentation: true,
         controller,
@@ -246,7 +234,6 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
     );
 
     try {
-      // Initial state: Cygnus v1, no outgoing stage.
       expect(findNodeById(view.root(), 'gb-xfade-stage-v1')).not.toBeNull();
       expect(
         findAllNodes(view.root()).filter(
@@ -255,15 +242,13 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
       ).toBe(0);
       expect(controller.call((api) => api.getTelemetry())?.transitioning).toBe(false);
 
-      // Cancelable onSceneChange prevents transition when canceled.
       allowChange = false;
-      expect(controller.call((api) => api.setScene('cinder'))).toBe(false);
-      expect(controller.call((api) => api.getTelemetry())?.scene).toBe('cygnus');
+      expect(controller.call((api) => api.setScene('cygnus'))).toBe(false);
+      expect(controller.call((api) => api.getTelemetry())?.scene).toBe('cinder');
       expect(controller.call((api) => api.getTelemetry())?.version).toBe(1);
 
-      // Accepted transition: v2 Cinder mounts underneath, v1 Cygnus stays on top with SAME ID fading out.
       allowChange = true;
-      expect(controller.call((api) => api.setScene('cinder'))).toBe(true);
+      expect(controller.call((api) => api.setScene('cygnus'))).toBe(true);
       view.rerender();
 
       const incoming = findNodeById(view.root(), 'gb-xfade-stage-v2');
@@ -271,8 +256,8 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
       if (incoming === null || outgoing === null) {
         throw new Error('expected incoming v2 and outgoing v1 stages');
       }
-      expect(attrOfNode(incoming, 'data-scene')).toBe('cinder');
-      expect(attrOfNode(outgoing, 'data-scene')).toBe('cygnus');
+      expect(attrOfNode(incoming, 'data-scene')).toBe('cygnus');
+      expect(attrOfNode(outgoing, 'data-scene')).toBe('cinder');
       expect(attrOfNode(outgoing, 'data-outgoing')).toBe('true');
       expect(outgoing.calls.some((c) => c.method === 'transition' && c.args[0] === 'opacity')).toBe(
         true,
@@ -281,47 +266,38 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
 
       const telemetry = controller.call((api) => api.getTelemetry());
       expect(telemetry?.transitioning).toBe(true);
-      expect(telemetry?.outgoingScene).toBe('cygnus');
+      expect(telemetry?.outgoingScene).toBe('cinder');
       expect(telemetry?.layerCount).toBe(6);
-      expect(collectNodeText(view.root()).join(' ')).toContain('xfade cygnus->cinder');
+      expect(telemetry?.twinkleBandCount).toBe(4);
+      expect(collectNodeText(view.root()).join(' ')).toContain('xfade cinder->cygnus');
 
-      // Completing transition unmounts outgoing stage cleanly.
       controller.call((api) => api.completeTransition());
       view.rerender();
       expect(findNodeById(view.root(), 'gb-xfade-stage-v1')).toBeNull();
       expect(findNodeById(view.root(), 'gb-xfade-stage-v2')).not.toBeNull();
       expect(controller.call((api) => api.getTelemetry())?.transitioning).toBe(false);
 
-      // Imperative camera, pose, and SVG generation APIs work through the controller.
-      controller.call((api) => {
-        api.setCamera(0.5, -0.25);
-        api.pose(12);
-      });
+      controller.call((api) => api.pause());
       view.rerender();
-      const posedTelemetry = controller.call((api) => api.getTelemetry());
-      expect(posedTelemetry?.cameraX).toBe(0.5);
-      expect(posedTelemetry?.cameraY).toBe(-0.25);
-      expect(posedTelemetry?.motion).toBe('manual');
-      expect(posedTelemetry?.poseSeconds).toBe(12);
+      expect(controller.call((api) => api.getTelemetry())?.motion).toBe('paused');
       const generated = controller.call((api) => api.generateSvg());
-      expect(generated).toContain('<title id="cinder-title">Cinder Veil</title>');
+      expect(generated).toContain('<title id="cygnus-title">Cygnus Drift</title>');
       expect(reasons).toEqual(['scene-change', 'scene-change']);
     } finally {
       view.dispose();
     }
 
-    // Under reducedMotion, scene switch snaps immediately without mounting an outgoing stage.
     const reducedCtrl = createGalacticBackdropController();
     const reducedView = mountKit((ctx) =>
       renderGalacticBackdrop(ctx, {
         id: 'gb-reduced-snap',
-        defaultScene: 'cygnus',
+        defaultScene: 'cinder',
         reducedMotion: true,
         controller: reducedCtrl,
       }),
     );
     try {
-      reducedCtrl.call((api) => api.setScene('cinder'));
+      reducedCtrl.call((api) => api.setScene('cygnus'));
       reducedView.rerender();
       expect(findNodeById(reducedView.root(), 'gb-reduced-snap-stage-v2')).not.toBeNull();
       expect(findNodeById(reducedView.root(), 'gb-reduced-snap-stage-v1')).toBeNull();
@@ -346,22 +322,21 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
       }
     }
 
-    // Interactive scene button switches live backdrop from Cygnus Drift to Cinder Veil.
     const interactiveScene = GALACTIC_BACKDROP_CATALOGUE_ENTRY.scenes[0];
     if (interactiveScene === undefined) throw new Error('missing interactive scene');
     const liveView = mountKit((ctx) => interactiveScene.render(ctx));
     try {
       const backdropBefore = findNodeById(liveView.root(), 'sink-galactic-backdrop-live');
       if (backdropBefore === null) throw new Error('missing live backdrop before click');
-      expect(attrOfNode(backdropBefore, 'data-scene')).toBe('cygnus');
+      expect(attrOfNode(backdropBefore, 'data-scene')).toBe('cinder');
 
-      const cinderBtn = findNodeById(liveView.root(), 'sink-gb-preset-cinder');
-      if (cinderBtn === null) throw new Error('missing Cinder Veil button');
-      liveView.click(cinderBtn);
+      const cygnusBtn = findNodeById(liveView.root(), 'sink-gb-preset-cygnus');
+      if (cygnusBtn === null) throw new Error('missing Cygnus Drift button');
+      liveView.click(cygnusBtn);
 
       const backdropAfter = findNodeById(liveView.root(), 'sink-galactic-backdrop-live');
       if (backdropAfter === null) throw new Error('missing live backdrop after click');
-      expect(attrOfNode(backdropAfter, 'data-scene')).toBe('cinder');
+      expect(attrOfNode(backdropAfter, 'data-scene')).toBe('cygnus');
       expect(attrOfNode(backdropAfter, 'data-transitioning')).toBe('true');
       expect(findDuplicateIds(liveView.root())).toEqual([]);
     } finally {

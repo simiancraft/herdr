@@ -6,8 +6,13 @@
  */
 
 export type SkyName = 'cygnus' | 'cinder';
-type SkyLayer = 'interstellar-medium' | 'shock-fronts' | 'distant-stars' | 'foreground-stars';
-type SkyAnchorFilter = 'all' | 'free' | 'gas' | 'shell';
+type SkyLayer =
+  | 'backdrop-base'
+  | 'stars-steady'
+  | 'stars-twinkle-a'
+  | 'stars-twinkle-b'
+  | 'stars-twinkle-c'
+  | 'stars-twinkle-d';
 
 export interface SkyOptions {
   readonly seed?: number | undefined;
@@ -15,8 +20,6 @@ export interface SkyOptions {
   readonly layer?: SkyLayer | undefined;
   readonly renderWidth?: number | undefined;
   readonly renderHeight?: number | undefined;
-  readonly standaloneLayer?: boolean | undefined;
-  readonly anchorFilter?: SkyAnchorFilter | undefined;
 }
 
 export const SKY_WIDTH = 1456;
@@ -104,7 +107,6 @@ const HOT_STOPS: readonly Stop[] = [
   [1, 0],
 ];
 
-const CINDER_SHELL_ANCHOR_INDICES = new Set<number>([4, 7]);
 const svgColor = (hexDigits: string): string => `#${hexDigits}`;
 const FIELD_CHANNELS: readonly (readonly [string, string])[] = [
   ['haze', svgColor('f00')],
@@ -144,16 +146,20 @@ export function makeSky(name: SkyName, options: SkyOptions = {}): string {
     clouds('extinction', 'dust', cfg.dust),
   ].join('\n');
 
-  const catalog = starCatalog(cfg, options.anchorFilter ?? 'all', options.standaloneLayer === true);
-  const layers: Record<SkyLayer, string> = {
-    'interstellar-medium': `<g id="interstellar-medium" filter="url(#gas)" style="isolation:isolate">
+  const catalog = starCatalog(cfg);
+  const gasLayer = `<g id="interstellar-medium" filter="url(#gas)" style="isolation:isolate">
 <rect x="-128" y="-128" width="1712" height="1072" fill="${SVG_BLACK}"/>
 ${veil}
 ${veins(cfg)}
-</g>`,
-    'shock-fronts': dim ? strands(options.standaloneLayer === true) : '',
-    'distant-stars': catalog['distant-stars'],
-    'foreground-stars': catalog['foreground-stars'],
+</g>`;
+  const shockLayer = dim ? strands() : '';
+  const layers: Record<SkyLayer, string> = {
+    'backdrop-base': dim ? `${gasLayer}\n${shockLayer}` : gasLayer,
+    'stars-steady': catalog['stars-steady'],
+    'stars-twinkle-a': catalog['stars-twinkle-a'],
+    'stars-twinkle-b': catalog['stars-twinkle-b'],
+    'stars-twinkle-c': catalog['stars-twinkle-c'],
+    'stars-twinkle-d': catalog['stars-twinkle-d'],
   };
 
   const layer = options.layer;
@@ -161,18 +167,31 @@ ${veins(cfg)}
     throw new RangeError(`No ${layer} layer in ${name}`);
   }
 
-  const body = layer === undefined ? Object.values(layers).join('\n') : layers[layer];
+  const body =
+    layer === undefined
+      ? [gasLayer, shockLayer, catalog['distant-stars'], catalog['foreground-stars']].join('\n')
+      : layers[layer];
   const outW = options.renderWidth ?? SKY_WIDTH;
   const outH = options.renderHeight ?? SKY_HEIGHT;
+  const isStarBandOnly =
+    layer === 'stars-steady' ||
+    layer === 'stars-twinkle-a' ||
+    layer === 'stars-twinkle-b' ||
+    layer === 'stars-twinkle-c' ||
+    layer === 'stars-twinkle-d';
+
+  const defsBlock = isStarBandOnly
+    ? STAR_BLOOM.map((col, i) => gradient(`flare${i}`, col, HOT_STOPS)).join('\n')
+    : `${defs}
+${STAR_BLOOM.map((col, i) => gradient(`flare${i}`, col, HOT_STOPS)).join('\n')}
+${gasFilter(cfg)}
+${dim ? strandsFilter() : ''}`;
 
   const xml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SKY_WIDTH} ${SKY_HEIGHT}" width="${outW}" height="${outH}" role="img" aria-labelledby="title desc">
 <title id="title">${cfg.title}</title>
 <desc id="desc">${cfg.desc}</desc>
 <defs>
-${defs}
-${STAR_BLOOM.map((col, i) => gradient(`flare${i}`, col, HOT_STOPS)).join('\n')}
-${gasFilter(cfg)}
-${dim ? strandsFilter() : ''}
+${defsBlock}
 </defs>
 ${body}
 </svg>\n`;
@@ -205,7 +224,7 @@ export function describeSkyPreset(name: SkyName): {
     desc: cfg.desc,
     defaultCatalogSeed: cfg.catalog,
     hasShockFronts: name === 'cinder',
-    layerCount: name === 'cinder' ? 6 : 3,
+    layerCount: 6,
   };
 }
 
@@ -327,25 +346,53 @@ function gasFilter(cfg: Scene): string {
 
 function starCatalog(
   cfg: Scene,
-  anchorFilter: SkyAnchorFilter,
-  standaloneLayer: boolean,
-): Record<'distant-stars' | 'foreground-stars', string> {
+): Record<
+  | 'distant-stars'
+  | 'foreground-stars'
+  | 'stars-steady'
+  | 'stars-twinkle-a'
+  | 'stars-twinkle-b'
+  | 'stars-twinkle-c'
+  | 'stars-twinkle-d',
+  string
+> {
   const rng = randomSource(cfg.catalog);
   const dense = cfg.id === 'cygnus';
   const normal = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
   const pools = new Map<number, string[]>();
+  const steadyPools = new Map<number, string[]>();
+  const twinklePools: [Map<number, string[]>, Map<number, string[]>] = [
+    new Map<number, string[]>(),
+    new Map<number, string[]>(),
+  ];
   const loc = (n: number) => +n.toFixed(1);
   const main: string[] = [];
+  const mainBrightened: string[] = [];
+  let distantSeq = 0;
+
+  const pushToPool = (target: Map<number, string[]>, key: number, cmd: string): void => {
+    let pool = target.get(key);
+    if (!pool) {
+      pool = [];
+      target.set(key, pool);
+    }
+    pool.push(cmd);
+  };
 
   function star(x: number, y: number, tier: number, col: number): void {
     if (x < 0 || y < 0 || x > SKY_WIDTH || y > SKY_HEIGHT) return;
     const key = tier * 10 + col;
-    let pool = pools.get(key);
-    if (!pool) {
-      pool = [];
-      pools.set(key, pool);
+    const cmd = `M${loc(x)} ${loc(y)}h.03`;
+    pushToPool(pools, key, cmd);
+    // Keep most distant stars steady; ~25% of bright distant stars (tier >= 3) softly twinkle across bands a/b.
+    const idx = distantSeq;
+    distantSeq += 1;
+    if (tier >= 3 && idx % 4 === 0) {
+      const band = twinklePools[Math.floor(idx / 4) % 2];
+      if (band !== undefined) pushToPool(band, key, cmd);
+    } else {
+      pushToPool(steadyPools, key, cmd);
     }
-    pool.push(`M${loc(x)} ${loc(y)}h.03`);
   }
 
   const temperature = (): number => {
@@ -398,22 +445,31 @@ function starCatalog(
         [2, 0.86],
       ];
 
-  const paths = Array.from(pools)
-    .sort(([a], [b]) => a - b)
-    .map(([key, stars]) => {
-      const level = levels[Math.floor(key / 10)] ?? [1, 0.5];
-      const [diameter, opacity] = level;
-      const path: string[] = [];
-      for (let j = 0; j < stars.length; j += 75) path.push(stars.slice(j, j + 75).join(''));
-      return `<path stroke="${STAR_SPECTRA[key % 10]}" opacity="${opacity}" stroke-width="${diameter}" d="${path.join('\n')}"/>`;
-    })
-    .join('\n');
+  const formatPools = (source: Map<number, string[]>): string =>
+    Array.from(source)
+      .sort(([a], [b]) => a - b)
+      .map(([key, stars]) => {
+        const level = levels[Math.floor(key / 10)] ?? [1, 0.5];
+        const [diameter, opacity] = level;
+        const path: string[] = [];
+        for (let j = 0; j < stars.length; j += 75) path.push(stars.slice(j, j + 75).join(''));
+        return `<path stroke="${STAR_SPECTRA[key % 10]}" opacity="${opacity}" stroke-width="${diameter}" d="${path.join('\n')}"/>`;
+      })
+      .join('\n');
+
+  const paths = formatPools(pools);
 
   function beacon(x: number, y: number, r: number, col: number, brightness = 1): void {
     const tint = STAR_SPECTRA[col];
     const radius = fmt2(r * (6 + rng() * 4));
     main.push(
       `<g transform="translate(${loc(x)} ${loc(y)})" opacity="${fmt2(brightness)}"><circle r="${radius}" fill="url(#flare${col})"/><circle r="${fmt2(r * 1.6)}" opacity=".18" fill="${tint}"/><circle r="${fmt2(r)}" fill="${tint}"/><circle r="${fmt2(r * 0.64)}" fill="${SVG_WHITE}"/></g>`,
+    );
+    // Slightly fuller peak aura for the prominent twinkle bands so bright stars read cleanly from arm's length.
+    const peak = fmt2(Math.min(1, Math.max(0.88, brightness + 0.32)));
+    const glintRadius = fmt2(radius * 1.35);
+    mainBrightened.push(
+      `<g transform="translate(${loc(x)} ${loc(y)})" opacity="${peak}"><circle r="${glintRadius}" fill="url(#flare${col})"/><circle r="${fmt2(r * 2.1)}" opacity=".28" fill="${tint}"/><circle r="${fmt2(r * 1.15)}" fill="${tint}"/><circle r="${fmt2(r * 0.72)}" fill="${SVG_WHITE}"/></g>`,
     );
   }
 
@@ -444,27 +500,61 @@ function starCatalog(
     beacon(1180, 264, 1.2, 4, 0.74);
   }
 
-  const filteredMain = filterForegroundAnchors(main, !dense, anchorFilter);
-  const fgAttr = standaloneLayer ? '' : ' style="mix-blend-mode:screen"';
+  // Build lossless twinkle bands:
+  // - steady holds majority distant stars + anchored lights and Cinder's pearl nebula halo;
+  // - bands a/b hold subtle twinkling bright distant stars + half the free foreground stars;
+  // - bands c/d hold ~28 prominent bright stars spread across the sky with deeper out-of-phase twinkle.
+  const freeCount = dense ? main.length - CYGNUS_ANCHORS.length : main.length - 8;
+  const steadyFg = main.slice(freeCount);
+  const twinkleFg: [string[], string[], string[], string[]] = [[], [], [], []];
+  for (let i = 0; i < freeCount; i += 1) {
+    const item = main[i];
+    const brightItem = mainBrightened[i] ?? item;
+    if (item === undefined || brightItem === undefined) continue;
+    const slot = i % 4;
+    if (slot === 0) {
+      twinkleFg[0].push(item);
+    } else if (slot === 1) {
+      twinkleFg[1].push(item);
+    } else if (slot === 2) {
+      twinkleFg[2].push(brightItem);
+    } else {
+      twinkleFg[3].push(brightItem);
+    }
+  }
+  const buildStarBand = (
+    bandId: string,
+    distantMap: Map<number, string[]> | null,
+    fgItems: readonly string[],
+  ): string => {
+    const parts: string[] = [];
+    if (distantMap !== null) {
+      const distantMarkup = formatPools(distantMap);
+      if (distantMarkup.length > 0) {
+        parts.push(
+          group(`${bandId}-distant`, distantMarkup, ' stroke-linecap="round" fill="none"'),
+        );
+      }
+    }
+    if (fgItems.length > 0) {
+      parts.push(group(`${bandId}-foreground`, fgItems.join('\n')));
+    }
+    return group(bandId, parts.join('\n'));
+  };
+
   return {
     'distant-stars': group('distant-stars', paths, ' stroke-linecap="round" fill="none"'),
-    'foreground-stars': group('foreground-stars', filteredMain.join('\n'), fgAttr),
+    'foreground-stars': group(
+      'foreground-stars',
+      main.join('\n'),
+      ' style="mix-blend-mode:screen"',
+    ),
+    'stars-steady': buildStarBand('stars-steady', steadyPools, steadyFg),
+    'stars-twinkle-a': buildStarBand('stars-twinkle-a', twinklePools[0], twinkleFg[0]),
+    'stars-twinkle-b': buildStarBand('stars-twinkle-b', twinklePools[1], twinkleFg[1]),
+    'stars-twinkle-c': buildStarBand('stars-twinkle-c', null, twinkleFg[2]),
+    'stars-twinkle-d': buildStarBand('stars-twinkle-d', null, twinkleFg[3]),
   };
-}
-
-function filterForegroundAnchors(
-  items: readonly string[],
-  isCinder: boolean,
-  anchorFilter: SkyAnchorFilter,
-): readonly string[] {
-  if (!isCinder || anchorFilter === 'all') return items;
-  const free = items.slice(0, -8);
-  const tail = items.slice(-8);
-  if (anchorFilter === 'free') return free;
-  if (anchorFilter === 'shell') {
-    return tail.filter((_el, idx) => CINDER_SHELL_ANCHOR_INDICES.has(idx));
-  }
-  return tail.filter((_el, idx) => !CINDER_SHELL_ANCHOR_INDICES.has(idx));
 }
 
 function strandsFilter(): string {
@@ -482,7 +572,7 @@ function strandsFilter(): string {
 </filter>`;
 }
 
-function strands(standaloneLayer: boolean): string {
+function strands(): string {
   const rng = randomSource(19061);
   const normal = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
   const lines: string[] = [];
@@ -506,10 +596,11 @@ function strands(standaloneLayer: boolean): string {
       );
     }
   }
-  const attr = standaloneLayer
-    ? ' filter="url(#tangle)" fill="none"'
-    : ' filter="url(#tangle)" fill="none" style="mix-blend-mode:screen"';
-  return group('shock-fronts', lines.join('\n'), attr);
+  return group(
+    'shock-fronts',
+    lines.join('\n'),
+    ' filter="url(#tangle)" fill="none" style="mix-blend-mode:screen"',
+  );
 }
 
 function veins(cfg: Scene): string {

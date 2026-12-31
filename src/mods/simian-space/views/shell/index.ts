@@ -52,7 +52,7 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
         {
           id: 'simian-space-galactic-backdrop',
           scene: 'cinder',
-          motion: 'auto',
+          motion: 'twinkle',
           variant: 'ambient',
           reducedMotion: shellProps.reducedMotion,
           viewportWidth,

@@ -1,9 +1,9 @@
 /**
  * Kitchen-sink catalogue scenes for `galactic-backdrop`.
  *
- * Exercises interactive Cygnus Drift <-> Cinder Veil crossfade transitions,
- * camera bias and motion controls with live telemetry, the 6-plane Cinder Veil
- * copper shell and anchored lights, and reduced-motion / quiet-map framing.
+ * Exercises interactive Cinder Veil <-> Cygnus Drift opacity crossfades,
+ * host-driven asynchronous star twinkle controls with live telemetry, and
+ * reduced-motion static framing.
  */
 
 import { h_flex, v_flex } from 'gpui-base';
@@ -24,14 +24,14 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
   title: 'Galactic Backdrop',
   category: 'canvas-and-charts',
   summary:
-    'Layered procedural SVG skies with 48-second figure-eight parallax, preset crossfades, and telemetry.',
+    'Stationary procedural SVG skies with asynchronous star twinkle, preset crossfades, and telemetry.',
   parts: ['root', 'stage', 'outgoing', 'layer', 'veil', 'hud'],
   scenes: [
     {
       id: 'galactic-backdrop-interactive',
-      title: 'Interactive transitions & telemetry',
+      title: 'Interactive transitions & twinkle',
       description:
-        'Crossfade between Cygnus Drift and Cinder Veil, bias camera parallax, or pause motion while watching live telemetry.',
+        'Crossfade between Cinder Veil and Cygnus Drift or pause star scintillation while watching live telemetry.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens: t } = resolveRenderEnvironment(ctx);
         const stageW = t.space.s32 * 20;
@@ -41,8 +41,8 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
           ctx.host !== undefined
             ? ctx.host.use(galacticBackdropPrimitive, {
                 id: LIVE_BACKDROP_ID,
-                defaultScene: 'cygnus',
-                defaultMotion: 'auto',
+                defaultScene: 'cinder',
+                defaultMotion: 'twinkle',
                 variant: 'framed',
                 showVeil: true,
                 showInstrumentation: true,
@@ -51,8 +51,8 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
               })
             : galacticBackdropPrimitive.create({
                 id: LIVE_BACKDROP_ID,
-                defaultScene: 'cygnus',
-                defaultMotion: 'auto',
+                defaultScene: 'cinder',
+                defaultMotion: 'twinkle',
                 variant: 'framed',
                 showVeil: true,
                 showInstrumentation: true,
@@ -74,16 +74,6 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
               .items_center()
               .children([
                 renderButton(ctx, {
-                  id: 'sink-gb-preset-cygnus',
-                  label: 'Cygnus Drift',
-                  variant: telemetry.scene === 'cygnus' ? 'solid' : 'outline',
-                  tone: telemetry.scene === 'cygnus' ? 'accent' : 'neutral',
-                  density: 'compact',
-                  onPress: () => {
-                    api.setScene('cygnus', { source: 'pointer' });
-                  },
-                }),
-                renderButton(ctx, {
                   id: 'sink-gb-preset-cinder',
                   label: 'Cinder Veil',
                   variant: telemetry.scene === 'cinder' ? 'solid' : 'outline',
@@ -94,43 +84,26 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
                   },
                 }),
                 renderButton(ctx, {
+                  id: 'sink-gb-preset-cygnus',
+                  label: 'Cygnus Drift',
+                  variant: telemetry.scene === 'cygnus' ? 'solid' : 'outline',
+                  tone: telemetry.scene === 'cygnus' ? 'accent' : 'neutral',
+                  density: 'compact',
+                  onPress: () => {
+                    api.setScene('cygnus', { source: 'pointer' });
+                  },
+                }),
+                renderButton(ctx, {
                   id: 'sink-gb-motion-toggle',
-                  label: telemetry.motion === 'auto' ? 'Pause drift' : 'Resume drift',
+                  label: telemetry.motion === 'twinkle' ? 'Pause twinkle' : 'Resume twinkle',
                   variant: 'subtle',
                   density: 'compact',
                   onPress: () => {
-                    if (api.getTelemetry().motion === 'auto') {
+                    if (api.getTelemetry().motion === 'twinkle') {
                       api.pause();
                     } else {
                       api.play();
                     }
-                  },
-                }),
-                renderButton(ctx, {
-                  id: 'sink-gb-camera-left',
-                  label: 'Pan left',
-                  variant: 'ghost',
-                  density: 'compact',
-                  onPress: () => {
-                    api.setCamera(-0.85, -0.35);
-                  },
-                }),
-                renderButton(ctx, {
-                  id: 'sink-gb-camera-center',
-                  label: 'Center',
-                  variant: 'ghost',
-                  density: 'compact',
-                  onPress: () => {
-                    api.setCamera(0, 0);
-                  },
-                }),
-                renderButton(ctx, {
-                  id: 'sink-gb-camera-right',
-                  label: 'Pan right',
-                  variant: 'ghost',
-                  density: 'compact',
-                  onPress: () => {
-                    api.setCamera(0.85, 0.35);
                   },
                 }),
               ]),
@@ -156,9 +129,9 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'galactic-backdrop-cinder-veil',
-      title: 'Cinder Veil six-plane stack',
+      title: 'Cinder Veil twinkling starfield',
       description:
-        'Renders the dusty copper shell, distant and foreground starfields, and gas- and shell-anchored lights on separate depth planes.',
+        'Stationary dark nebula and copper remnant shell with four out-of-phase twinkling star bands.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens: t } = resolveRenderEnvironment(ctx);
         const stageW = t.space.s32 * 20;
@@ -171,7 +144,7 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
             renderGalacticBackdrop(ctx, {
               id: 'sink-galactic-backdrop-cinder',
               scene: 'cinder',
-              motion: 'auto',
+              motion: 'twinkle',
               variant: 'framed',
               showInstrumentation: true,
               viewportWidth: stageW,
@@ -182,9 +155,9 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'galactic-backdrop-reduced-motion',
-      title: 'Reduced motion & quiet map framing',
+      title: 'Reduced motion vs. live twinkle',
       description:
-        'Compares static reduced-motion framing against half-amplitude drift suited to dense map views.',
+        'Compares static reduced-motion framing (zero animation loops) beside live star twinkle.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens: t } = resolveRenderEnvironment(ctx);
         const halfW = t.space.s32 * 10;
@@ -201,8 +174,8 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
               .child(
                 renderGalacticBackdrop(ctx, {
                   id: 'sink-galactic-backdrop-static',
-                  scene: 'cygnus',
-                  motion: 'auto',
+                  scene: 'cinder',
+                  motion: 'twinkle',
                   reducedMotion: true,
                   variant: 'framed',
                   density: 'compact',
@@ -212,15 +185,14 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 }),
               ),
             div()
-              .id('scene-galactic-backdrop-quiet-box')
+              .id('scene-galactic-backdrop-live-box')
               .w(halfW)
               .h(halfH)
               .child(
                 renderGalacticBackdrop(ctx, {
                   id: 'sink-galactic-backdrop-quiet',
-                  scene: 'cinder',
-                  motion: 'auto',
-                  motionScale: 0.5,
+                  scene: 'cygnus',
+                  motion: 'twinkle',
                   variant: 'framed',
                   density: 'compact',
                   showVeil: true,
