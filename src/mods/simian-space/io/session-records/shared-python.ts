@@ -1,0 +1,226 @@
+/**
+ * Shared POSIX `sh` guard and shared Python preamble/functions interpolated into
+ * both `AGENT_USAGE_SH_SCRIPT` and `AGENT_AWAY_SH_SCRIPT`.
+ */
+
+export const POSIX_PREAMBLE = `
+[ "$OS" = "Windows_NT" ] && exit 0
+case "$(uname -s 2>/dev/null)" in
+  Linux|Darwin) ;;
+  *) exit 0 ;;
+esac
+case "$0" in
+  ''|*[!0-9]*) ;;
+  *) set -- "$0" "$@" ;;
+esac
+`.trim();
+
+const SHARED_SESSION_PYTHON = String.raw`
+import datetime, glob, hashlib, json, os, re, subprocess, sys, time
+
+MAX_RECORD_BYTES = 8388608
+FIRST_LINE_BYTES = 65536
+SAFE_SID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+ROLLOUT_RE = re.compile(r"^rollout-.*\.jsonl$")
+TALK_ADDR_RE = re.compile(r"^(?:[A-Za-z0-9._-]{1,64}/)?t[0-9a-z]{1,8}$")
+TALK_WRAP_RE = re.compile(r"(?:\s+|<(?:/)?pasted_content\b[^>]*>|\[(?:Pasted[^\]]*|Image #\d+)\])+")
+TALK_HC_OPEN_RE = re.compile(r"<hc(\s+[^>]*?)?>")
+TALK_FROM_ATTR_RE = re.compile(r"""\bfrom=(?:"([^"]*)"|'([^']*)')""")
+FAST_TS_STR_RE = re.compile(rb'"timestamp"\s*:\s*"([^"]{10,40})"')
+FAST_TS_NUM_RE = re.compile(rb'"timestamp"\s*:\s*(\d{10,16})')
+PROC_ROOT = os.environ.get("SIMIAN_PROC_ROOT") or "/proc"
+HAS_PROC = os.path.isdir(PROC_ROOT)
+IS_DARWIN = sys.platform == "darwin" and not HAS_PROC
+
+try:
+    NOW_MS = int(os.environ["SIMIAN_NOW_MS"]) if os.environ.get("SIMIAN_NOW_MS") else int(time.time() * 1000)
+except Exception:
+    NOW_MS = int(time.time() * 1000)
+MAX_TS_MS = NOW_MS + 60000
+TALK_ECHO_DEDUP_MS = 1800000
+PPID_CACHE = None
+
+def nonneg_int_or_none(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    n = int(v)
+    return n if n >= 0 else None
+
+def parse_ts_ms(v):
+    if not isinstance(v, bool) and isinstance(v, (int, float)):
+        n = int(v)
+        if 946684800000 <= n <= 41024448000000:
+            return n
+        if 946684800 <= n <= 41024448000:
+            return int(v * 1000)
+        return None
+    if not isinstance(v, str):
+        return None
+    s = v.strip()
+    if not s:
+        return None
+    if s.endswith("Z") or s.endswith("z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=datetime.timezone.utc)
+        n = int(dt.timestamp() * 1000)
+        return n if 946684800000 <= n <= 41024448000000 else None
+    except Exception:
+        return None
+
+def read_proc_start(pid):
+    if HAS_PROC:
+        try:
+            with open(os.path.join(PROC_ROOT, str(pid), "stat"), "r", encoding="utf-8", errors="replace") as f:
+                st = f.read()
+            rp = st.rfind(")")
+            if rp < 0:
+                return None
+            fields = st[rp + 2:].split()
+            if len(fields) <= 19:
+                return None
+            tok = fields[19].strip()
+            return tok if tok.isdigit() else None
+        except Exception:
+            return None
+    if IS_DARWIN:
+        try:
+            out = subprocess.check_output(["ps", "-o", "lstart=", "-p", str(pid)], stderr=subprocess.DEVNULL, text=True).strip()
+            return out if out else None
+        except Exception:
+            return None
+    return None
+
+def build_ppid_map():
+    by_ppid = {}
+    if not HAS_PROC:
+        return by_ppid
+    try:
+        for name in os.listdir(PROC_ROOT):
+            if not name.isdigit():
+                continue
+            try:
+                with open(os.path.join(PROC_ROOT, name, "stat"), "r", encoding="utf-8", errors="replace") as f:
+                    st = f.read()
+                rp = st.rfind(")")
+                if rp < 0:
+                    continue
+                fields = st[rp + 2:].split()
+                if len(fields) > 1 and fields[1].isdigit():
+                    by_ppid.setdefault(int(fields[1]), []).append(int(name))
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return by_ppid
+
+def collect_descendants(root_pid):
+    global PPID_CACHE
+    visited = [root_pid]
+    seen = {root_pid}
+    idx = 0
+    while idx < len(visited) and len(visited) < 64:
+        cur = visited[idx]
+        idx += 1
+        children = []
+        if HAS_PROC:
+            for cp_file in glob.glob(os.path.join(PROC_ROOT, str(cur), "task", "*", "children")):
+                try:
+                    with open(cp_file, "r", encoding="utf-8", errors="replace") as f:
+                        for tok in f.read().split():
+                            if tok.isdigit():
+                                children.append(int(tok))
+                except Exception:
+                    pass
+            if not children:
+                if PPID_CACHE is None:
+                    PPID_CACHE = build_ppid_map()
+                children.extend(PPID_CACHE.get(cur, []))
+        elif IS_DARWIN:
+            try:
+                out = subprocess.check_output(["pgrep", "-P", str(cur)], stderr=subprocess.DEVNULL, text=True)
+                for tok in out.split():
+                    if tok.isdigit():
+                        children.append(int(tok))
+            except Exception:
+                pass
+        for ch in children:
+            if ch not in seen and len(visited) < 64:
+                seen.add(ch)
+                visited.append(ch)
+    return visited
+
+def extract_opening_hc_talks(text):
+    if not isinstance(text, str) or "<hc" not in text:
+        return []
+    found = []
+    pos = 0
+    n = len(text)
+    while pos < n:
+        mw = TALK_WRAP_RE.match(text, pos)
+        if mw is not None:
+            pos = mw.end()
+        mt = TALK_HC_OPEN_RE.match(text, pos)
+        if mt is None:
+            break
+        close_idx = text.find("</hc>", mt.end())
+        block_end = close_idx + 5 if close_idx >= 0 else n
+        attrs = mt.group(1) or ""
+        mf = TALK_FROM_ATTR_RE.search(attrs)
+        if mf is not None:
+            raw_val = (mf.group(1) if mf.group(1) is not None else (mf.group(2) or "")).strip()
+            tok0 = raw_val.split()[0] if raw_val else ""
+            sender = tok0 if TALK_ADDR_RE.match(tok0) else "?"
+            digest = hashlib.sha256(text[pos:block_end].encode("utf-8", "replace")).hexdigest()
+            found.append((sender, digest))
+        pos = block_end
+    return found
+
+def extract_claude_opening_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        for blk in content:
+            if not isinstance(blk, dict):
+                continue
+            bt = blk.get("type")
+            if bt == "image":
+                continue
+            if bt == "text" and isinstance(blk.get("text"), str):
+                return blk["text"]
+            return None
+    return None
+
+def extract_codex_opening_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        for blk in content:
+            if not isinstance(blk, dict):
+                continue
+            bt = blk.get("type")
+            if bt in ("input_image", "image"):
+                continue
+            if bt in ("input_text", "text") and isinstance(blk.get("text"), str):
+                return blk["text"]
+            return None
+    return None
+
+def finalize_talks(talk_buckets):
+    out = []
+    for (sender, _digest), slots in talk_buckets.items():
+        for ts_ms in slots:
+            out.append((ts_ms, sender))
+    out.sort(key=lambda item: (item[0], item[1]))
+    return out
+`.trim();
+
+export const PYTHON_HEREDOC_OPEN = `if command -v python3 >/dev/null 2>&1; then
+  python3 - "$@" 2>/dev/null <<'PY'
+${SHARED_SESSION_PYTHON}`;
+
+export const PYTHON_HEREDOC_CLOSE = `PY
+fi
+exit 0`;

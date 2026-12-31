@@ -35,9 +35,9 @@ import type {
   RawSpace,
   RawTerminal,
 } from '../model/types.ts';
-import type { AgentAwayPollerDeps } from './agent-away.ts';
-import type { AgentUsagePollerDeps } from './agent-usage.ts';
 import { loadRecentHistory, mergeAndSaveHistoryDay } from './history.ts';
+import type { AgentAwayPollerDeps } from './session-records/away-poller.ts';
+import type { AgentUsagePollerDeps } from './session-records/usage-poller.ts';
 
 export interface HerdrReaderDeps {
   agents?: typeof agents;
