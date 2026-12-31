@@ -1750,10 +1750,13 @@ async function loadHistoryDay(dateKey, deps) {
   try {
     text2 = await read(path);
   } catch {
+    deps?.onReadFailure?.("The local history file could not be read.");
     return null;
   }
   if (text2 === null) return null;
-  return parseDayJson(text2, dateKey);
+  const record = parseDayJson(text2, dateKey);
+  if (!record) deps?.onReadFailure?.("A local history record was invalid.");
+  return record;
 }
 async function loadRecentHistory(nowMs, days = HISTORY_RETENTION_DAYS, deps) {
   const keysNewestFirst = recentLocalDateKeys(nowMs, days);
@@ -12597,10 +12600,10 @@ var AgentRosterView = class {
   }
   since = "";
   recordingStarted(now) {
-    if (!this.since) this.since = `${new Date(now).toISOString().slice(11, 16)} UTC`;
+    if (!this.since) this.since = formatClock(now);
   }
   get recordingNote() {
-    return this.demo ? "Recorded while Simian Space was open." : this.since ? `Recording since ${this.since} while open.` : "Recording starts with the first live sample.";
+    return this.demo ? "Recorded while Simian Space was open." : this.since ? `Recording since ${this.since}` : "Awaiting first sample";
   }
   observe(demo, now) {
     const timestamp = Math.floor(now / STEP_MS) * STEP_MS;
@@ -44843,10 +44846,13 @@ function readout(t, data, id, style, change, note = "Recorded while Simian Space
       );
     col.child(controls);
   }
-  if (missing)
-    return col.child(
-      caption.whitespace_normal().child(detail2 ? `History unavailable. ${note}` : "History unavailable")
-    );
+  if (missing) {
+    if (style === "card") col.px(SPACE.s10).pb(SPACE.s4);
+    if (data.readFailure)
+      return col.child(caption.tooltip(data.readFailure).child("History unavailable"));
+    const text2 = note.startsWith("Recorded while") ? "No observations" : note;
+    return col.child(caption.whitespace_normal().child(text2));
+  }
   const row = h_flex34().items_center().gap(SPACE.s6).text_size(cell ? TEXT_SIZE.caption : TEXT_SIZE.body).child(
     div41().text_color(t.cyan).child(detail2 ? turns.replace("turn", "finished turn") : turns)
   ).child(div41().text_color(t.textDim).child("·")).child(
@@ -56198,9 +56204,16 @@ function renderActiveInspectorZone(frame3, deps) {
   const view = deps.agentsView;
   return renderInspector({
     issue: deps.issue ?? null,
-    flow: view && !isReplay ? (body) => readout(t, view.flow(body), `flow-detail-${body.id}`, "detail", (range2) => {
-      view.range = range2;
-    }) : void 0,
+    flow: view && !isReplay ? (body) => readout(
+      t,
+      view.flow(body),
+      `flow-detail-${body.id}`,
+      "detail",
+      (range2) => {
+        view.range = range2;
+      },
+      view.recordingNote
+    ) : void 0,
     pictures: deps.explorer?.pictures(t, "detail", nav.selection),
     t,
     snapshot,
@@ -109586,7 +109599,8 @@ var FlowRecord = class {
   empty = flowWindows(0, []);
   readAt = -Infinity;
   load;
-  constructor(load = loadRecentHistory) {
+  failure;
+  constructor(load = (now, onReadFailure) => loadRecentHistory(now, void 0, { onReadFailure })) {
     this.load = load;
   }
   summary(body, range2, nowMs) {
@@ -109594,7 +109608,8 @@ var FlowRecord = class {
     const data = key ? this.ready.get(key) : void 0;
     const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
     if (this.empty[range2].endMs !== at) this.empty = flowWindows(nowMs, []);
-    return data?.[range2].endMs === at ? data[range2] : this.empty[range2];
+    const summary = data?.[range2].endMs === at ? data[range2] : this.empty[range2];
+    return this.failure && summary.finishedTurns === null ? { ...summary, readFailure: this.failure } : summary;
   }
   reset() {
     if (!this.input) return;
@@ -109602,6 +109617,7 @@ var FlowRecord = class {
     this.bindings.clear();
     this.agents.clear();
     this.ready.clear();
+    this.failure = void 0;
     this.input = null;
     this.bodies = null;
     this.readAt = -Infinity;
@@ -109624,9 +109640,13 @@ var FlowRecord = class {
     if (!targets.size) return;
     cx.spawn(async (task) => {
       let records;
+      let failure;
       try {
-        records = await this.load(nowMs);
+        records = await this.load(nowMs, (reason) => {
+          failure = reason;
+        });
       } catch {
+        failure = "Local history could not be loaded.";
         records = [];
       }
       const next = /* @__PURE__ */ new Map();
@@ -109646,6 +109666,7 @@ var FlowRecord = class {
         next.set(id, result.value);
       }
       if (this.generation !== generation) return;
+      this.failure = failure;
       this.ready = next;
       task.notify();
     });

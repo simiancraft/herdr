@@ -12,7 +12,10 @@ import {
 import { isValidEpochMs } from '../model/time.ts';
 import type { Body, LiveInput } from '../model/types.ts';
 
-type Load = (nowMs: number) => Promise<readonly HistoryDayRecord[]>;
+type Load = (
+  nowMs: number,
+  onReadFailure: (reason: string) => void,
+) => Promise<readonly HistoryDayRecord[]>;
 type Input = {
   readonly terminals: readonly Pick<
     LiveInput['terminals'][number],
@@ -31,7 +34,10 @@ export class FlowRecord {
   private empty = flowWindows(0, []);
   private readAt = -Infinity;
   private readonly load: Load;
-  constructor(load: Load = loadRecentHistory) {
+  private failure: string | undefined;
+  constructor(
+    load: Load = (now, onReadFailure) => loadRecentHistory(now, undefined, { onReadFailure }),
+  ) {
     this.load = load;
   }
 
@@ -40,7 +46,10 @@ export class FlowRecord {
     const data = key ? this.ready.get(key) : undefined;
     const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
     if (this.empty[range].endMs !== at) this.empty = flowWindows(nowMs, []);
-    return data?.[range].endMs === at ? data[range] : this.empty[range];
+    const summary = data?.[range].endMs === at ? data[range] : this.empty[range];
+    return this.failure && summary.finishedTurns === null
+      ? { ...summary, readFailure: this.failure }
+      : summary;
   }
 
   reset(): void {
@@ -49,6 +58,7 @@ export class FlowRecord {
     this.bindings.clear();
     this.agents.clear();
     this.ready.clear();
+    this.failure = undefined;
     this.input = null;
     this.bodies = null;
     this.readAt = -Infinity;
@@ -82,9 +92,13 @@ export class FlowRecord {
     if (!targets.size) return;
     cx.spawn(async (task) => {
       let records: readonly HistoryDayRecord[];
+      let failure: string | undefined;
       try {
-        records = await this.load(nowMs);
+        records = await this.load(nowMs, (reason) => {
+          failure = reason;
+        });
       } catch {
+        failure = 'Local history could not be loaded.';
         records = [];
       }
       const next = new Map<string, FlowWindows>();
@@ -104,6 +118,7 @@ export class FlowRecord {
         next.set(id, result.value);
       }
       if (this.generation !== generation) return;
+      this.failure = failure;
       this.ready = next;
       task.notify();
     });

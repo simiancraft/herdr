@@ -12,6 +12,7 @@ import {
   type AgentOrder as Order,
   orderKeys,
 } from '../../model/focus/roster-controls.ts';
+import { formatClock } from '../../model/format/time.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { AgentStatus, Body } from '../../model/types.ts';
 
@@ -42,14 +43,14 @@ export class AgentRosterView {
   }
   private since = '';
   recordingStarted(now: number) {
-    if (!this.since) this.since = `${new Date(now).toISOString().slice(11, 16)} UTC`;
+    if (!this.since) this.since = formatClock(now);
   }
   get recordingNote() {
     return this.demo
       ? 'Recorded while Simian Space was open.'
       : this.since
-        ? `Recording since ${this.since} while open.`
-        : 'Recording starts with the first live sample.';
+        ? `Recording since ${this.since}`
+        : 'Awaiting first sample';
   }
   observe(demo: boolean, now: number) {
     const timestamp = Math.floor(now / STEP_MS) * STEP_MS;

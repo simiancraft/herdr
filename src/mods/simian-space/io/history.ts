@@ -37,6 +37,7 @@ const HISTORY_SUBDIR = 'data/simian-space/history';
 const MAX_CAS_ATTEMPTS = 4;
 
 export interface HistoryIoDeps {
+  readonly onReadFailure?: (reason: string) => void;
   readonly appHome?: () => string;
   readonly checking?: () => boolean;
   readonly readTextFile?: (path: string) => Promise<string | null>;
@@ -92,10 +93,13 @@ export async function loadHistoryDay(
   try {
     text = await read(path);
   } catch {
+    deps?.onReadFailure?.('The local history file could not be read.');
     return null;
   }
   if (text === null) return null;
-  return parseDayJson(text, dateKey);
+  const record = parseDayJson(text, dateKey);
+  if (!record) deps?.onReadFailure?.('A local history record was invalid.');
+  return record;
 }
 
 /** Loads available daily records over the last `days` local days, ordered oldest first. */

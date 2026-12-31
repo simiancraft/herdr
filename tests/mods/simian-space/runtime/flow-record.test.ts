@@ -150,3 +150,17 @@ test('failed refresh removes the previous reading', async () => {
   await Promise.all(h.tasks);
   expect(h.view.summary(h.body, '30m', now + minute).finishedTurns).toBeNull();
 });
+
+test('an empty record is distinct from a failed read and recovery clears the warning', async () => {
+  let first = true;
+  const h = harness(() =>
+    first ? Promise.reject(new Error('private detail')) : Promise.resolve([]),
+  );
+  h.tick();
+  await Promise.all(h.tasks);
+  expect(h.view.summary(h.body, '30m', now).readFailure).toBe('Local history could not be loaded.');
+  first = false;
+  h.tick(epoch, h.body, now + 10 * minute);
+  await Promise.all(h.tasks);
+  expect(h.view.summary(h.body, '30m', now + 10 * minute).readFailure).toBeUndefined();
+});
