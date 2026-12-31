@@ -410,6 +410,10 @@ describe('Factory load states and board settings form', () => {
       let root = view.render();
       findById(root, 'nav-factories')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
+      expect(findById(root, 'registration-pending')).not.toBeNull();
+      expect(findById(root, 'registration-welcome')).toBeNull();
+      await new Promise((r) => setTimeout(r, 0));
+      root = view.render();
 
       expect(collectText(root)).toContain(
         'A factory is a read-only view of a GitHub Projects board.',
@@ -492,4 +496,56 @@ test('paused registrations offer a route to Resume instead of a first board', as
   expect(collectText(root)).not.toContain('+ Add factory');
   findById(root, 'registration-open')?.onClick?.({ click_count: 1 }, makeFakeContext());
   expect(opened).toBe(true);
+});
+
+test('a damaged register blocks setup and retries in place without writing', async () => {
+  resetHerdrMock();
+  const entry = {
+    id: 'bad',
+    name: 'Saved factory',
+    url: 'https://github.com/orgs/example/projects/1',
+    machine: null,
+    paused: true,
+  };
+  const writes: string[] = [];
+  herdrMock.readTextFile = (path) =>
+    Promise.resolve(
+      path.endsWith('factories.json') ? JSON.stringify({ version: 1, entries: [entry] }) : null,
+    );
+  herdrMock.writeTextFile = (path) => {
+    writes.push(path);
+    return Promise.resolve(null);
+  };
+  const cx = makeFakeContext();
+  const view = new SimianSpace();
+  view.init({}, cx);
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  try {
+    await settle();
+    findById(view.render(), 'nav-factories')?.onClick?.({ click_count: 1 }, cx);
+    await settle();
+    const broken = view.render();
+    expect(findById(broken, 'registration-open')).toBeNull();
+    expect(collectText(broken).join(' ')).toContain('data/simian-space/factories.json');
+    entry.id = 'f-repaired';
+    findById(broken, 'registration-retry')?.onClick?.({ click_count: 1 }, cx);
+    await settle();
+    const recovered = view.render();
+    expect(collectText(recovered)).toContain('All factories are paused');
+    expect(findById(recovered, 'registration-error')).toBeNull();
+    entry.id = 'bad';
+    findById(recovered, 'registration-open')?.onClick?.({ click_count: 1 }, cx);
+    await settle();
+    const settings = view.render();
+    expect(findById(settings, 'registration-field')).toBeNull();
+    expect(collectText(settings).join(' ')).toContain('Cannot read the factory register');
+    entry.id = 'f-repaired';
+    findById(settings, 'registration-retry')?.onClick?.({ click_count: 1 }, cx);
+    await settle();
+    expect(collectText(view.render())).toContain('Saved factory');
+    expect(writes.some((path) => path.endsWith('factories.json'))).toBe(false);
+  } finally {
+    view.close(cx);
+    resetHerdrMock();
+  }
 });

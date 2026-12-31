@@ -58968,6 +58968,15 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
     disabled: disabled || state.busy,
     onClick
   });
+  if (add || snapshot.mode !== "demo") {
+    const failed = state.registerState === "failed" && !state.busy;
+    if (failed)
+      return panel3().id("registration-error").child(label3(state.registerNotice ?? "Cannot read the factory register.", true)).child(
+        label3("Check data/simian-space/factories.json in this Herdr home, then read it again.")
+      ).child(action("retry", "Read again", (cx) => state.readAgain(cx)));
+    if (add ? state.registerState === "pending" : !state.register)
+      return panel3().id("registration-pending").child(label3("Reading registered factories…"));
+  }
   if (add) {
     const paused = state.allPaused;
     const card3 = renderCard(
@@ -59288,6 +59297,17 @@ function renderActiveCanvasZone(frame3, deps) {
       });
     }
     case "factories":
+      if (!nav.demoMode && deps.factorySettings && (deps.factorySettings.registerState === "failed" || !(snapshot.factories.length || frame3.loader.boardConfig)))
+        return renderRegistration(
+          t,
+          deps.factorySettings,
+          snapshot,
+          deps.handles.boardUrlInput,
+          deps.factorySkies,
+          deps.handlers.shell.onToggleDemo,
+          nowMs,
+          (cx) => deps.handlers.settings.onSelectSection("factories", cx)
+        );
       if (showsFactoryOverview(snapshot, cam.tab, null) && snapshot.factories.length > 0) {
         return renderFactoryOverview(
           t,
@@ -59306,17 +59326,6 @@ function renderActiveCanvasZone(frame3, deps) {
           (canvasHeight) => renderFactoryZone({ ...frame3, budget: { ...budget, canvasHeight } }, deps)
         );
       }
-      if (!(snapshot.factories.length || nav.demoMode || frame3.loader.boardConfig) && deps.factorySettings)
-        return renderRegistration(
-          t,
-          deps.factorySettings,
-          snapshot,
-          deps.handles.boardUrlInput,
-          deps.factorySkies,
-          deps.handlers.shell.onToggleDemo,
-          nowMs,
-          (cx) => deps.handlers.settings.onSelectSection("factories", cx)
-        );
       return renderFactoryZone(frame3, deps);
     case "agents": {
       const view = deps.agentsView;
@@ -106129,6 +106138,19 @@ var FactorySettings = class {
     this.live = live;
     this.sync = sync;
   }
+  get registerState() {
+    return this.live.registerState;
+  }
+  get registerNotice() {
+    return this.live.notice;
+  }
+  readAgain(cx) {
+    if (this.active) this.load(loaderHost(cx));
+    else {
+      this.live.refresh(loaderHost(cx), true);
+      cx.notify();
+    }
+  }
   get allPaused() {
     return this.live.allPaused;
   }
@@ -106172,7 +106194,17 @@ var FactorySettings = class {
   }
   load(host2) {
     this.run(host2, "Reading registered factories…", async (current) => {
-      const register = await readRegister();
+      let register;
+      try {
+        register = await readRegister();
+      } catch {
+        if (current()) {
+          this.register = null;
+          this.live.registerFailed();
+          this.message = "";
+        }
+        return;
+      }
       if (!current()) return;
       if (!this.register) this.machine = preferredReader(register.entries);
       this.register = register;
@@ -107444,7 +107476,12 @@ var LiveFactories = class {
   open = false;
   selected = null;
   serial = 0;
-  initialized = false;
+  registerState = "pending";
+  registerFailed() {
+    this.registerState = "failed";
+    this.notice = "Cannot read the factory register. Saved boards have been left in place.";
+    this.state = { kind: "failed", failure: this.notice };
+  }
   running = false;
   queued = false;
   boards = new RegisteredBoards({ visible: () => this.open && isWindowVisible() });
@@ -107468,7 +107505,8 @@ var LiveFactories = class {
     this.boards.update([]);
   }
   update(entries) {
-    this.initialized = true;
+    this.registerState = "ready";
+    if (this.notice) this.state = { kind: "never-loaded" };
     this.notice = null;
     this.allPaused = entries.length > 0 && entries.every((entry) => entry.paused);
     this.boards.update(entries.filter((e) => !e.paused));
@@ -107483,7 +107521,8 @@ var LiveFactories = class {
   }
   refresh(host2, manual = false, id) {
     if (!(this.open && isWindowVisible())) return;
-    if (manual) this.boards.retry(id);
+    if (this.registerState === "failed" && !manual) return;
+    if (manual && this.registerState === "ready") this.boards.retry(id);
     if (this.running) {
       this.queued = true;
       return;
@@ -107492,11 +107531,14 @@ var LiveFactories = class {
     const serial = this.serial;
     host2.spawn(async (task) => {
       try {
-        if (!this.initialized) {
+        if (this.registerState !== "ready") {
+          this.registerState = "pending";
           const register = await readRegister();
           if (this.serial !== serial) return;
           if (!register.entries.length && register.revision === null) {
-            this.initialized = true;
+            this.update([]);
+            this.factories = null;
+            task.notify();
             return;
           }
           this.update(register.entries);
@@ -107522,7 +107564,12 @@ var LiveFactories = class {
         } while (this.boards.moreInitial());
       } catch {
         if (this.serial !== serial) return;
-        this.notice = "Cannot read the factory register. Saved boards have been left in place.";
+        if (this.registerState !== "ready") {
+          this.registerFailed();
+          task.notify();
+          return;
+        }
+        this.notice = "Could not refresh the boards. Saved boards have been left in place.";
         this.state = { kind: "failed", failure: this.notice };
         task.notify();
       } finally {

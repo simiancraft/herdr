@@ -56,6 +56,19 @@ export function renderRegistration(
       disabled: disabled || state.busy,
       onClick,
     });
+  if (add || snapshot.mode !== 'demo') {
+    const failed = state.registerState === 'failed' && !state.busy;
+    if (failed)
+      return panel()
+        .id('registration-error')
+        .child(label(state.registerNotice ?? 'Cannot read the factory register.', true))
+        .child(
+          label('Check data/simian-space/factories.json in this Herdr home, then read it again.'),
+        )
+        .child(action('retry', 'Read again', (cx) => state.readAgain(cx)));
+    if (add ? state.registerState === 'pending' : !state.register)
+      return panel().id('registration-pending').child(label('Reading registered factories…'));
+  }
   if (add) {
     const paused = state.allPaused;
     const card = renderCard(
