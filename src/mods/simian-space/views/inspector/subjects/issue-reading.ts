@@ -1,6 +1,6 @@
-import { h_flex, TextView, v_flex } from 'gpui-base';
+import { h_flex, v_flex } from 'gpui-base';
 import { div } from 'gpui-kit';
-import { type IssueReading, issueMarkdown } from '../../../model/factory/issue.ts';
+import type { IssueReading } from '../../../model/factory/issue.ts';
 import { badge } from '../../../ui/badge.ts';
 import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
@@ -8,6 +8,7 @@ import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../types.ts';
+import { issueText } from './issue-text.ts';
 
 export function renderIssueReading(props: InspectorProps, reading: IssueReading) {
   const { t } = props;
@@ -36,39 +37,7 @@ export function renderIssueReading(props: InspectorProps, reading: IssueReading)
       }),
     );
   const { detail } = reading;
-  // Disable raw HTML and turn remote images into links. Only deliberate GitHub links can leave the inspector.
-  const markdown = (key: string, body: string) => {
-    const links = new Map<string, string>();
-    const content = issueMarkdown(body, links);
-    const block = v_flex()
-      .w_full()
-      .gap(SPACE.s5)
-      .child(
-        TextView.markdown(`issue-${reading.cardId}-${key}`, content)
-          .raw_html(false)
-          .scrollable(false)
-          .selectable(true)
-          .on_link_click((url, cx) => props.handlers.onOpenExternalUrl(url, cx))
-          .text_color(t.text)
-          .text_size(TEXT_SIZE.lead)
-          .w_full(),
-      );
-    let i = 0;
-    for (const [url, label] of links) {
-      block.child(
-        props.externalUrlActionFor(url).available
-          ? button(t, {
-              id: `issue-link-${key}-${i++}`,
-              variant: 'link',
-              label: `↗ ${label}`,
-              tooltip: url,
-              onClick: (cx) => props.handlers.onOpenExternalUrl(url, cx),
-            })
-          : text(url),
-      );
-    }
-    return block;
-  };
+  const markdown = (key: string, body: string) => issueText(props, reading, key, body);
   if (detail.labels.length) {
     const tags = h_flex().w_full().flex_wrap().gap(SPACE.s5);
     for (const label of detail.labels)

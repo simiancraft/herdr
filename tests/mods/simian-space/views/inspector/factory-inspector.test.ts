@@ -3735,7 +3735,7 @@ test('issue text suppresses linked and reference images and hides template notes
     expect(issueMarkdown(block)).toBe(block);
 });
 
-test('render issue Markdown through the host with raw HTML disabled', () => {
+test('render issue Markdown as escaped selectable text', () => {
   const card = makeCard({ id: 'selected', title: 'Demo issue' });
   const factory = makeFactory([card]);
   const props = makeInspectorProps({
@@ -3756,7 +3756,7 @@ test('render issue Markdown through the host with raw HTML disabled', () => {
         detail: {
           title: card.title,
           state: 'OPEN',
-          body: '<!-- hidden -->\n!![Image](b)',
+          body: '<!-- hidden -->\n!![Image](b)<img src=x>',
           labels: [],
           comments: [],
           pulls: [],
@@ -3770,8 +3770,8 @@ test('render issue Markdown through the host with raw HTML disabled', () => {
     null,
   );
   const body = findById(root, 'issue-selected-description') as RecordedNode;
-  expect(collectText(body)).toContain('[Image](b)');
-  expect(lastCallArg(body, 'raw_html')).toBe(false);
+  expect(collectText(body).join('')).toContain('[Image](b)&lt;img src=x&gt;');
+  expect(lastCallArg(body.childNodes[0] as RecordedNode, 'selectable')).toBe(true);
 });
 
 test('keep negation visible in inline, indented, and fenced code, without enabling images', () => {
@@ -3784,13 +3784,4 @@ test('keep negation visible in inline, indented, and fenced code, without enabli
     expect(issueMarkdown(source)).toBe(source.replace('![', '!\u2060['));
   }
   expect(issueMarkdown('![x](a) and `!![b]`')).toBe('[x](a) and `!!\u2060[b]`');
-});
-
-test('extract cyan link actions without modifying URLs inside code', () => {
-  const links = new Map<string, string>();
-  const url = 'https://github.com/example/demo';
-  expect(issueMarkdown(`See [the notes](${url}) and \`https://example.org\``, links)).toBe(
-    'See the notes and `https://example.org`',
-  );
-  expect([...links]).toEqual([[url, 'the notes']]);
 });
