@@ -92,6 +92,19 @@ test('tiles and list switch independently of sorting, retain provider marks, and
           : renderAgentStrip({ ...props, tiles: state.layout === 'tiles' }),
     });
   const root = render();
+  const child = bodies[1];
+  if (!child) throw new Error('Missing helper');
+  const nested = { ...child, id: 'nested', parentId: 'moon-schema', status: 'blocked' as const };
+  let jump = '';
+  const nestedStrip = renderAgentStrip({
+    ...props,
+    index: indexSnapshot({ ...demo, bodies: [...bodies, nested] }),
+    navigate: (id: string) => {
+      jump = id;
+    },
+  });
+  findById(nestedStrip, 'agent-request-via-planet-arch-nested')?.onClick?.({ click_count: 1 }, cx);
+  expect(jump).toBe('nested');
   const mark = findById(root, 'agent-provider-planet-arch')?.childNodes[0];
   expect(mark && lastCallArg(mark, 'size')).toBe(24);
   const orbit = findById(root, 'agent-orbit-moon-schema');

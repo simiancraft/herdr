@@ -267,7 +267,9 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
   const { t } = p;
   const moons = p.index.moonsByParent.get(planet.id) ?? [];
   const waiting = visible
-    ? moons.find((m) => m.status === 'blocked' && !isHostUnavailable(m, p.index))
+    ? p.index.helperSummaryByBody
+        .get(planet.id)
+        ?.blocked.find((m) => !isHostUnavailable(m, p.index))
     : undefined;
   const waitAge = waiting ? formatShortAge(waiting.sinceMs, p.nowMs, waiting.sinceSource) : null;
   const name = bodyLabel(planet);
@@ -439,7 +441,10 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
         .child(
           waiting
             ? button(t, {
-                id: `agent-request-${waiting.id}`,
+                id:
+                  waiting.parentId === planet.id
+                    ? `agent-request-${waiting.id}`
+                    : `agent-request-via-${planet.id}-${waiting.id}`,
                 label: `! ${bodyLabel(waiting).slice(0, 14)}${waitAge ? ` · ${waitAge}` : ''}`,
                 tooltip: `${bodyLabel(waiting)} needs you`,
                 size: 'xs',
