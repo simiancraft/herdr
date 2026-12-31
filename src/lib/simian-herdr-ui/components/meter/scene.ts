@@ -2,7 +2,8 @@
  * Kitchen-sink catalogue scenes for `meter`, covering aligned inspector and
  * compact stacks, exact continuous percentages (0%, 1%, 63%, 100%), missing
  * ("Not reported") readings, five-segment ordinal ratings, threshold notches
- * with urgency marks, stale ("Last known") values, and standalone layout.
+ * with urgency marks, stale ("Last known") values, standalone layout, and a
+ * mark for the usual value.
  */
 
 import { h_flex, v_flex } from 'gpui-base';
@@ -10,6 +11,13 @@ import { div, type NativeElement } from 'gpui-kit';
 import { type KitRenderContext, resolveRenderEnvironment } from '../../adapter/render-part.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
 import { renderMeter } from './meter.ts';
+
+const SHIFTS = [
+  { label: 'Night', value: 3, usual: 2 },
+  { label: 'Day', value: 14, usual: 10 },
+  { label: 'Evening', value: 9, usual: 6 },
+  { label: 'Holiday', value: 0, usual: 4 },
+];
 
 export const METER_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'meter',
@@ -24,6 +32,7 @@ export const METER_CATALOGUE_ENTRY: KitCatalogueEntry = {
     'fill',
     'segment',
     'threshold',
+    'reference',
     'value',
     'status',
     'spinner',
@@ -270,6 +279,29 @@ export const METER_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 }),
               ),
           ]);
+      },
+    },
+    {
+      id: 'meter-reference',
+      title: 'Compared with the usual value',
+      description: 'The mark across each bar is the usual value; hover a row to read it.',
+      render: (ctx: KitRenderContext): NativeElement => {
+        const { tokens } = resolveRenderEnvironment(ctx);
+        return v_flex()
+          .id('scene-meter-reference-col')
+          .gap(tokens.space.s4)
+          .children(
+            SHIFTS.map(({ label, value, usual }, index) =>
+              renderMeter(ctx, {
+                id: `sink-meter-reference-${index}`,
+                label,
+                value,
+                max: 16,
+                reference: { value: usual, label: 'Usually' },
+                series: 1,
+              }),
+            ),
+          );
       },
     },
   ],

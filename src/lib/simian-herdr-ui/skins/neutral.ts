@@ -72,11 +72,13 @@ import { buildNeutralSkeletonSkin } from './neutral-skeleton.ts';
 import { buildNeutralSliderSkin } from './neutral-slider.ts';
 import { buildNeutralSparklineSkin } from './neutral-sparkline.ts';
 import { buildNeutralSpinnerSkin } from './neutral-spinner.ts';
+import { buildNeutralStatSkin } from './neutral-stat.ts';
 import { buildNeutralStepperSkin } from './neutral-stepper.ts';
 import { buildNeutralTableSkin } from './neutral-table.ts';
 import { buildNeutralTabsSkin } from './neutral-tabs.ts';
 import { buildNeutralTagSkin } from './neutral-tag.ts';
 import { buildNeutralTextareaSkin } from './neutral-textarea.ts';
+import { buildNeutralTickStripSkin } from './neutral-tick-strip.ts';
 import { buildNeutralTimeInputSkin } from './neutral-time-input.ts';
 import { buildNeutralTimelineSkin } from './neutral-timeline.ts';
 import { buildNeutralToastSkin } from './neutral-toast.ts';
@@ -85,6 +87,7 @@ import { buildNeutralTokenInputSkin } from './neutral-token-input.ts';
 import { buildNeutralToolbarSkin } from './neutral-toolbar.ts';
 import { buildNeutralTooltipSkin } from './neutral-tooltip.ts';
 import { buildNeutralTreeSkin } from './neutral-tree.ts';
+import { buildNeutralTrendChartSkin } from './neutral-trend-chart.ts';
 import { buildNeutralTriggerMenuSkin } from './neutral-trigger-menu.ts';
 import { buildNeutralViewportSkin } from './neutral-viewport.ts';
 import { buildNeutralVirtualListSkin } from './neutral-virtual-list.ts';
@@ -163,6 +166,9 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     'galactic-backdrop': buildNeutralGalacticBackdropSkin,
     'chart-tooltip': buildNeutralChartTooltipSkin,
     sparkline: buildNeutralSparklineSkin,
+    'trend-chart': buildNeutralTrendChartSkin,
+    'tick-strip': buildNeutralTickStripSkin,
+    stat: buildNeutralStatSkin,
     viewport: buildNeutralViewportSkin,
     'flow-graph': buildNeutralFlowGraphSkin,
     'image-cropper': buildNeutralImageCropperSkin,

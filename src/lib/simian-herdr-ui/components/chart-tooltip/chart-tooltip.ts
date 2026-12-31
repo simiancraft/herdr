@@ -3,18 +3,22 @@
  *
  * Displays a datum heading, optional summary subtitle, and keyed series rows
  * with grayscale-distinct marker glyphs, series color chips, and right-aligned
- * monospace numeric values and units. Reused across all six chart components
- * (`area-chart`, `bar-chart`, `line-chart`, `pie-chart`, `radar-chart`, and
- * `radial-chart`) and shown in its own catalogue entry.
+ * monospace numeric values and units. Reused across the chart components
+ * (`area-chart`, `bar-chart`, `line-chart`, `pie-chart`, `radar-chart`,
+ * `radial-chart`, and `trend-chart`) and shown in its own catalogue entry.
+ * A row may bring its own `color`, drawn `mark`, and `rank`, and may be
+ * pressable, for a chart whose lines are chosen by the caller.
  */
 
 import { type Color, div, type NativeElement } from 'gpui-kit';
+import { onPressClick } from '../../adapter/click-gesture.ts';
 import {
   type KitRenderContext,
   mountPrimitive,
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { renderVectorSurface, type VectorShapeSpec } from '../../adapter/vector-canvas.ts';
 import {
   type ChartSeriesColorKey,
   resolveSeriesColorKey,
@@ -35,6 +39,12 @@ export interface ChartTooltipSeriesRow {
   readonly unit?: string | undefined;
   readonly seriesIndex?: number | undefined;
   readonly colorKey?: ChartSeriesColorKey | undefined;
+  /** Replaces the palette color of the series; the value and a highlighted label take it too. */
+  readonly color?: Color | undefined;
+  /** Shapes in a box of `CHART_TOOLTIP_MARK_SIZE`, drawn instead of the glyph and the swatch. */
+  readonly mark?: readonly VectorShapeSpec[] | undefined;
+  /** The place of the row in a ranking, shown before its mark. */
+  readonly rank?: number | undefined;
   readonly marker?: string | undefined;
   readonly highlighted?: boolean | undefined;
 }
@@ -42,6 +52,8 @@ export interface ChartTooltipSeriesRow {
 export interface ChartTooltipOptions extends PrimitiveBaseOptions {
   readonly title: string;
   readonly subtitle?: string | undefined;
+  /** A short word at the right of the title, such as the unit of all values. */
+  readonly note?: string | undefined;
   readonly rows: readonly ChartTooltipSeriesRow[];
   readonly footer?: string | undefined;
   readonly open?: boolean | undefined;
@@ -50,6 +62,12 @@ export interface ChartTooltipOptions extends PrimitiveBaseOptions {
 export interface ChartTooltipRenderOptions extends ChartTooltipOptions {
   readonly id: string;
   readonly density?: KitDensity | undefined;
+  /** An exact width in place of the least and greatest width of the skin. */
+  readonly width?: number | undefined;
+  /** Rows without space between them, for a long list in a low chart. */
+  readonly dense?: boolean | undefined;
+  /** Makes every row pressable. Offer the same action to the keyboard elsewhere. */
+  readonly onRowPress?: ((id: string) => void) | undefined;
   readonly instance?: ChartTooltipPrimitiveInstance | undefined;
 }
 
@@ -57,6 +75,7 @@ interface ChartTooltipStoreState {
   readonly open: boolean;
   readonly title: string;
   readonly hasSubtitle: boolean;
+  readonly hasNote: boolean;
   readonly hasFooter: boolean;
   readonly rowCount: number;
 }
@@ -86,6 +105,9 @@ type UnitSlotProps = BaseSlotProps & {
 
 type RowIdProps = BaseSlotProps & { readonly id: string };
 
+/** Width and height of the box a row's own `mark` is drawn in. */
+export const CHART_TOOLTIP_MARK_SIZE = 12;
+
 const ROW_ID_SCHEMA = { id: 'string' } as const;
 
 export const chartTooltipPrimitive = definePrimitive({
@@ -93,6 +115,7 @@ export const chartTooltipPrimitive = definePrimitive({
   options: {
     title: 'string',
     subtitle: 'string',
+    note: 'string',
     rows: 'list',
     footer: 'string',
     open: 'boolean',
@@ -120,6 +143,12 @@ export const chartTooltipPrimitive = definePrimitive({
     subtitle: slot<BaseSlotProps, Record<string, never>>({
       present: (s) => s.hasSubtitle,
     }),
+    heading: slot<BaseSlotProps, Record<string, never>>({
+      present: (s) => s.hasNote,
+    }),
+    note: slot<BaseSlotProps, Record<string, never>>({
+      present: (s) => s.hasNote,
+    }),
     list: slot<BaseSlotProps, Record<string, never>>({
       role: 'list',
     }),
@@ -137,6 +166,9 @@ export const chartTooltipPrimitive = definePrimitive({
         ...(props.highlighted === true ? { 'data-highlighted': 'true' } : {}),
         ...(props.missing === true ? { 'data-missing': 'true' } : {}),
       }),
+    }),
+    rank: slot<RowIdProps, Record<string, never>>({
+      props: ROW_ID_SCHEMA,
     }),
     marker: slot<RowIdProps, Record<string, never>>({
       role: 'presentation',
@@ -196,15 +228,29 @@ export function renderChartTooltip(
     density: options.density,
   };
 
+  const titleNode = renderPart({
+    ...colShared,
+    part: instance.part('title'),
+    children: [options.title],
+  });
   const headerNode = renderPart({
     ...colShared,
     part: instance.part('header'),
     children: [
-      renderPart({
-        ...colShared,
-        part: instance.part('title'),
-        children: [options.title],
-      }),
+      options.note
+        ? renderPart({
+            ...rowShared,
+            part: instance.part('heading'),
+            children: [
+              titleNode,
+              renderPart({
+                ...rowShared,
+                part: instance.part('note'),
+                children: [options.note],
+              }),
+            ],
+          })
+        : titleNode,
       renderPart({
         ...colShared,
         part: instance.part('subtitle'),
@@ -213,18 +259,22 @@ export function renderChartTooltip(
     ],
   });
 
+  const size = options.dense === true ? 'xs' : undefined;
   const rowNodes = options.rows.map((row, index) => {
     const seriesIndex = row.seriesIndex ?? index;
     const colorKey = row.colorKey ?? resolveSeriesColorKey(seriesIndex);
-    const seriesColor = resolveSeriesColor(env.tokens, colorKey);
+    const seriesColor = row.color ?? resolveSeriesColor(env.tokens, colorKey);
     const markerGlyph = row.marker ?? resolveSeriesMarker(seriesIndex);
     const isMissing = row.value === null;
     const formattedValue = isMissing ? '-' : String(row.value);
     const highlighted = row.highlighted === true;
     const hasUnit = !isMissing && Boolean(row.unit && row.unit.length > 0);
+    const ownColor = row.color === undefined ? undefined : { textColor: row.color };
 
-    return renderPart({
+    const rowNode = renderPart({
       ...rowShared,
+      size,
+      variant: options.onRowPress === undefined ? undefined : 'pressable',
       part: instance.part('row', {
         id: row.id,
         highlighted,
@@ -233,21 +283,42 @@ export function renderChartTooltip(
       }),
       extraStates: highlighted ? ['highlighted'] : undefined,
       children: [
-        renderPart({
-          ...rowShared,
-          part: instance.part('marker', { id: row.id }),
-          styleOverride: { textColor: seriesColor },
-          children: [markerGlyph],
-        }),
-        renderPart({
-          ...rowShared,
-          part: instance.part('swatch', { id: row.id }),
-          styleOverride: { bg: seriesColor },
-        }),
+        row.rank === undefined
+          ? null
+          : renderPart({
+              ...rowShared,
+              part: instance.part('rank', { id: row.id }),
+              children: [String(row.rank)],
+            }),
+        ...(row.mark === undefined
+          ? [
+              renderPart({
+                ...rowShared,
+                part: instance.part('marker', { id: row.id }),
+                styleOverride: { textColor: seriesColor },
+                children: [markerGlyph],
+              }),
+              renderPart({
+                ...rowShared,
+                part: instance.part('swatch', { id: row.id }),
+                styleOverride: { bg: seriesColor },
+              }),
+            ]
+          : [
+              renderVectorSurface({
+                id: `${options.id}-mark-${row.id}`,
+                width: CHART_TOOLTIP_MARK_SIZE,
+                height: CHART_TOOLTIP_MARK_SIZE,
+                shapes: row.mark,
+                reusePaths: true,
+              }).flex_none(),
+            ]),
         renderPart({
           ...rowShared,
           part: instance.part('seriesLabel', { id: row.id, highlighted }),
+          size,
           extraStates: highlighted ? ['highlighted'] : undefined,
+          styleOverride: highlighted ? ownColor : undefined,
           children: [row.label],
         }),
         renderPart({
@@ -257,8 +328,10 @@ export function renderChartTooltip(
             renderPart({
               ...rowShared,
               part: instance.part('value', { id: row.id, highlighted, missing: isMissing }),
+              size,
               variant: isMissing ? 'missing' : 'present',
               extraStates: highlighted ? ['highlighted'] : undefined,
+              styleOverride: isMissing ? undefined : ownColor,
               children: [formattedValue],
             }),
             renderPart({
@@ -270,11 +343,18 @@ export function renderChartTooltip(
         }),
       ],
     });
+    const { onRowPress } = options;
+    if (rowNode === null || onRowPress === undefined) return rowNode;
+    return onPressClick(rowNode, `${options.id}-row-${row.id}`, (_event, cx) => {
+      onRowPress(row.id);
+      cx.notify();
+    });
   });
 
   const listNode = renderPart({
     ...colShared,
     part: instance.part('list'),
+    size,
     children: rowNodes,
   });
 
@@ -288,6 +368,10 @@ export function renderChartTooltip(
     renderPart({
       ...colShared,
       part: instance.part('root'),
+      styleOverride:
+        options.width === undefined
+          ? undefined
+          : { width: options.width, minWidth: options.width, maxWidth: options.width },
       children: [headerNode, listNode, footerNode],
     }) ?? div().id(options.id)
   );
@@ -298,6 +382,7 @@ function buildChartTooltipState(options: ChartTooltipOptions): ChartTooltipStore
     open: options.open ?? true,
     title: options.title,
     hasSubtitle: Boolean(options.subtitle && options.subtitle.length > 0),
+    hasNote: Boolean(options.note && options.note.length > 0),
     hasFooter: Boolean(options.footer && options.footer.length > 0),
     rowCount: options.rows.length,
   };

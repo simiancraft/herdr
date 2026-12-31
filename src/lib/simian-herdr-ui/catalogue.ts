@@ -71,12 +71,14 @@ import { SKELETON_CATALOGUE_ENTRY } from './components/skeleton/scene.ts';
 import { SLIDER_CATALOGUE_ENTRY } from './components/slider/scene.ts';
 import { SPARKLINE_CATALOGUE_ENTRY } from './components/sparkline/scene.ts';
 import { SPINNER_CATALOGUE_ENTRY } from './components/spinner/scene.ts';
+import { STAT_CATALOGUE_ENTRY } from './components/stat/scene.ts';
 import { STEPPER_CATALOGUE_ENTRY } from './components/stepper/scene.ts';
 import { SWITCH_CATALOGUE_ENTRY } from './components/switch/scene.ts';
 import { TABLE_CATALOGUE_ENTRY } from './components/table/scene.ts';
 import { TABS_CATALOGUE_ENTRY } from './components/tabs/scene.ts';
 import { TAG_CATALOGUE_ENTRY } from './components/tag/scene.ts';
 import { TEXTAREA_CATALOGUE_ENTRY } from './components/textarea/scene.ts';
+import { TICK_STRIP_CATALOGUE_ENTRY } from './components/tick-strip/scene.ts';
 import { TIME_INPUT_CATALOGUE_ENTRY } from './components/time-input/scene.ts';
 import { TIMELINE_CATALOGUE_ENTRY } from './components/timeline/scene.ts';
 import { TOAST_CATALOGUE_ENTRY } from './components/toast/scene.ts';
@@ -85,6 +87,7 @@ import { TOKEN_INPUT_CATALOGUE_ENTRY } from './components/token-input/scene.ts';
 import { TOOLBAR_CATALOGUE_ENTRY } from './components/toolbar/scene.ts';
 import { TOOLTIP_CATALOGUE_ENTRY } from './components/tooltip/scene.ts';
 import { TREE_CATALOGUE_ENTRY } from './components/tree/scene.ts';
+import { TREND_CHART_CATALOGUE_ENTRY } from './components/trend-chart/scene.ts';
 import { TRIGGER_MENU_CATALOGUE_ENTRY } from './components/trigger-menu/scene.ts';
 import { VIEWPORT_CATALOGUE_ENTRY } from './components/viewport/scene.ts';
 import { VIRTUAL_LIST_CATALOGUE_ENTRY } from './components/virtual-list/scene.ts';
@@ -169,6 +172,9 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   PIE_CHART_CATALOGUE_ENTRY,
   RADAR_CHART_CATALOGUE_ENTRY,
   RADIAL_CHART_CATALOGUE_ENTRY,
+  TICK_STRIP_CATALOGUE_ENTRY,
+  TREND_CHART_CATALOGUE_ENTRY,
+  STAT_CATALOGUE_ENTRY,
   PREFERENCES_CATALOGUE_ENTRY,
 ];
 

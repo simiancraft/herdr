@@ -1,0 +1,459 @@
+import { describe, expect, test } from 'bun:test';
+import type {
+  TrendChartApi,
+  TrendChartPrimitiveInstance,
+  TrendChartRenderOptions,
+} from '../../../../src/lib/simian-herdr-ui/components/trend-chart/trend-chart.ts';
+import type {
+  TrendEvent,
+  TrendLineInput,
+} from '../../../../src/lib/simian-herdr-ui/components/trend-chart/trend-plot.ts';
+import type { MountedTreeDriver } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
+import type { RecordedNode } from '../../../mods/simian-space/kit-standin.ts';
+import { pointerOver, pressPart } from '../pointer.ts';
+import { mountKit, setupKitTestEnv } from '../standin.ts';
+
+await setupKitTestEnv();
+
+const { renderTrendChart, trendChartPrimitive } = await import(
+  '../../../../src/lib/simian-herdr-ui/components/trend-chart/trend-chart.ts'
+);
+const { xToColumn } = await import(
+  '../../../../src/lib/simian-herdr-ui/components/trend-chart/trend-plot.ts'
+);
+const { TREND_CHART_CATALOGUE_ENTRY } = await import(
+  '../../../../src/lib/simian-herdr-ui/components/trend-chart/scene.ts'
+);
+const { attrOfNode, collectNodeText, findDuplicateIds, findNodeById, findNodesBySlot } =
+  await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
+
+const RED = '#ff0000';
+const BLUE = '#0000ff';
+
+function line(id: string, ys: readonly (number | null)[], extra?: Partial<TrendLineInput>) {
+  return {
+    id,
+    label: `Line ${id}`,
+    points: ys.map((y, x) => ({ x, y })),
+    color: RED,
+    mark: 'circle',
+    dash: 'solid',
+    emphasis: 'normal',
+    ...extra,
+  } as const satisfies TrendLineInput;
+}
+
+const BASE = {
+  label: 'Water level',
+  emptyLabel: 'Nothing measured yet.',
+  domain: { min: 0, max: 10 },
+  ticks: [
+    { value: 0, label: 'Start' },
+    { value: 5, label: 'Half' },
+    { value: 10, label: 'End' },
+  ],
+  lines: [
+    line('a', [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 100], { emphasis: 'strong' }),
+    line('b', [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50], { color: BLUE, dash: 'dashed' }),
+  ],
+  width: 640,
+  height: 280,
+} as const;
+
+function need(view: MountedTreeDriver, id: string): RecordedNode {
+  const node = findNodeById(view.root(), id);
+  if (node === null) throw new Error(`${id} is not rendered`);
+  return node as unknown as RecordedNode;
+}
+
+function textOf(view: MountedTreeDriver, id: string): string {
+  const node = findNodeById(view.root(), id);
+  return node === null ? '' : collectNodeText(node).join('|');
+}
+
+/** Mounts one chart that keeps its instance, so that a test can ask for its places in pixels. */
+function mountChart(id: string, options: Partial<TrendChartRenderOptions>) {
+  const all: TrendChartRenderOptions = { ...BASE, ...options, id };
+  const instance: TrendChartPrimitiveInstance = trendChartPrimitive.create(all);
+  const view = mountKit((ctx) => renderTrendChart(ctx, { ...all, instance }));
+  const api: TrendChartApi = instance.api;
+  return {
+    view,
+    api,
+    pointer: pointerOver(view, `${id}-plotFrame`, need),
+    /** The pixel of a value of one line. */
+    pixel: (lineId: string, x: number): readonly [number, number] => {
+      const vertex = api
+        .getPlot()
+        .lines.find((candidate) => candidate.id === lineId)
+        ?.path.vertices.find((candidate) => candidate.x === x);
+      if (vertex === undefined) throw new Error(`${lineId} has no point at ${x}`);
+      return [vertex.px, vertex.py];
+    },
+  };
+}
+
+describe('components/trend-chart: reading', () => {
+  test('the panel lists the lines at the nearest place, highest first, and leaving clears it', () => {
+    const seen: (number | null)[] = [];
+    const { view, pointer, api } = mountChart('tc-read', {
+      onReadingChange: (x) => seen.push(x),
+      formatX: (x) => `Day ${x}`,
+    });
+    try {
+      expect(findNodeById(view.root(), 'tc-read-panel')).toBeNull();
+      pointer.move(xToColumn(api.getPlot(), 2.2), 100);
+      expect(textOf(view, 'tc-read-panel')).toBe('Day 2|Line b|50|Line a|30');
+      pointer.move(xToColumn(api.getPlot(), 8), 100);
+      expect(textOf(view, 'tc-read-panel')).toBe('Day 8|Line a|90|Line b|50');
+      expect(findNodeById(view.root(), 'tc-read-guide')).not.toBeNull();
+      expect(findDuplicateIds(view.root())).toEqual([]);
+      pointer.leave();
+      expect(findNodeById(view.root(), 'tc-read-panel')).toBeNull();
+      expect(findNodeById(view.root(), 'tc-read-guide')).toBeNull();
+      expect(seen).toEqual([2, 8, null]);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('arrow keys, Home, End, and Escape move the reading without a pointer', () => {
+    const { view, api } = mountChart('tc-keys', {});
+    try {
+      view.focus('tc-keys-plotFrame');
+      const steps: (number | null)[] = [];
+      for (const key of ['ArrowRight', 'ArrowRight', 'End', 'ArrowRight', 'ArrowLeft', 'Home']) {
+        view.pressKey(key);
+        steps.push(api.getActiveX());
+      }
+      expect(steps).toEqual([0, 1, 10, 10, 9, 0]);
+      expect(attrOfNode(need(view, 'tc-keys-plotFrame'), 'aria-label')).toBe(
+        'Water level, 2 lines, 0: Line b 50, Line a 10',
+      );
+      view.pressKey('Escape');
+      expect(api.getActiveX()).toBeNull();
+      view.pressKey('ArrowLeft');
+      expect(api.getActiveX()).toBe(10);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('the panel stays inside the chart and off the guide at every place', () => {
+    const { view, api } = mountChart('tc-panel', { width: 360, height: 200 });
+    try {
+      for (const x of api.getStops()) {
+        api.setActiveX(x);
+        view.rerender();
+        const panel = need(view, 'tc-panel-panel');
+        const argOf = (method: string): number => {
+          const call = panel.calls.filter((candidate) => candidate.method === method).at(-1);
+          return Number(call?.args[0]);
+        };
+        const left = argOf('left');
+        const width = argOf('w');
+        const guide = xToColumn(api.getPlot(), x);
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(left + width).toBeLessThanOrEqual(360);
+        expect(argOf('top')).toBeGreaterThanOrEqual(0);
+        expect(left > guide || left + width < guide).toBe(true);
+      }
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('a line without a value at a place is not listed there, never as zero', () => {
+    const { view, api } = mountChart('tc-hole', {
+      lines: [line('a', [1, null, 3]), line('b', [5, 5, 5])],
+    });
+    try {
+      api.setActiveX(1);
+      view.rerender();
+      expect(textOf(view, 'tc-hole-panel')).toBe('1|Line b|5');
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('nothing can be read inside a gap, and its label is shown', () => {
+    const { view, api, pointer } = mountChart('tc-gap', {
+      gaps: [{ from: 3, to: 6, label: 'No signal' }],
+    });
+    try {
+      expect(textOf(view, 'tc-gap-plotFrame')).toContain('No signal');
+      expect(api.getStops()).toEqual([0, 1, 2, 3, 6, 7, 8, 9, 10]);
+      pointer.move(xToColumn(api.getPlot(), 4), 100);
+      expect(api.getActiveX()).toBe(3);
+      for (const { path } of api.getPlot().lines) expect(path.segments.length).toBe(2);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('a flag is named, and pointing at it tells its event in the panel', () => {
+    const events: readonly TrendEvent[] = [
+      { x: 4.2, y: 52, lineId: 'a', label: 'Crossing', detail: 'a passes b' },
+      { x: 5, y: 5, lineId: 'gone', label: 'Other', detail: 'its line is not here' },
+    ];
+    const { view, api, pointer } = mountChart('tc-flag', { events });
+    try {
+      const flags = findNodesBySlot(view.root(), 'trend-chart-event');
+      expect(flags.map((node) => attrOfNode(node, 'aria-label'))).toEqual(['Crossing: a passes b']);
+      const [flag] = api.getPlot().flags;
+      if (flag === undefined) throw new Error('one flag expected');
+      pointer.move(flag.x + 6, flag.tip + 3);
+      expect(api.getActiveX()).toBe(4);
+      expect(textOf(view, 'tc-flag-panel')).toContain('Crossing: a passes b');
+      expect(api.describe()).toContain('Crossing: a passes b');
+      pointer.move(xToColumn(api.getPlot(), 8), 100);
+      expect(textOf(view, 'tc-flag-panel')).not.toContain('Crossing');
+    } finally {
+      view.dispose();
+    }
+  });
+});
+
+describe('components/trend-chart: pressing a line', () => {
+  test('a press reports the nearest line within 10 px', () => {
+    const pressed: string[] = [];
+    const { view, pointer, pixel } = mountChart('tc-press', {
+      onLinePress: (id) => pressed.push(id),
+    });
+    try {
+      const [x, y] = pixel('a', 8);
+      pointer.press(x, y + 6);
+      const [bx, by] = pixel('b', 8);
+      pointer.press(bx, by - 6);
+      expect(pressed).toEqual(['a', 'b']);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('a press beside all lines holds the panel, whose rows then report their line', () => {
+    const pressed: string[] = [];
+    const { view, api, pointer } = mountChart('tc-hold', {
+      onLinePress: (id) => pressed.push(id),
+    });
+    try {
+      const at = xToColumn(api.getPlot(), 2);
+      pointer.press(at, 30);
+      expect(pressed).toEqual([]);
+      expect(attrOfNode(need(view, 'tc-hold-plotFrame'), 'data-held')).toBe('true');
+      pointer.move(at + 60, 30);
+      expect(api.getActiveX()).toBe(2);
+      pressPart(view, 'tc-hold-panel-row-b', need);
+      expect(pressed).toEqual(['b']);
+      expect(attrOfNode(need(view, 'tc-hold-plotFrame'), 'data-held')).toBeUndefined();
+
+      pointer.press(at, 30);
+      pointer.press(at + 60, 30);
+      pointer.move(at + 60, 30);
+      expect(api.getActiveX()).not.toBe(2);
+      expect(pressed).toEqual(['b']);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('a name reports its line by pointer and keyboard, and hides the panel below it', () => {
+    const pressed: string[] = [];
+    const { view, api, pointer } = mountChart('tc-name', {
+      onLinePress: (id) => pressed.push(id),
+    });
+    try {
+      view.click('tc-name-lineName-b');
+      view.focus('tc-name-lineName-b');
+      view.pressKey('Enter');
+      expect(pressed).toEqual(['b', 'b']);
+      expect(attrOfNode(need(view, 'tc-name-lineName-a'), 'aria-label')).toBe('Line a, 100');
+      const name = api.getPlot().names.find(({ id }) => id === 'b');
+      if (name === undefined) throw new Error('b has a name');
+      pointer.move(name.left + 4, name.centre);
+      expect(findNodeById(view.root(), 'tc-name-panel')).toBeNull();
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('the arrow keys walk through the names from top to bottom, whatever the order of the lines', () => {
+    const { view } = mountChart('tc-walk', {
+      // The middle line ends early, so its name stands beside it and not in the column.
+      lines: [line('high', [9, 9, 9, 9]), line('middle', [5, 5]), line('low', [1, 1, 1, 1])],
+      domain: { min: 0, max: 3 },
+      onLinePress: () => {},
+    });
+    try {
+      view.focus('tc-walk-lineName-high');
+      const walked: (string | null)[] = [];
+      for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp']) {
+        view.pressKey(key);
+        walked.push(view.focusedId());
+      }
+      expect(walked).toEqual([
+        'tc-walk-lineName-middle',
+        'tc-walk-lineName-low',
+        'tc-walk-lineName-middle',
+      ]);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('without onLinePress nothing looks or acts pressable', () => {
+    const { view, api, pointer, pixel } = mountChart('tc-plain', {});
+    try {
+      expect(findNodesBySlot(view.root(), 'trend-chart-lineName')).toEqual([]);
+      expect(findNodesBySlot(view.root(), 'trend-chart-lineText').length).toBe(2);
+      const [x, y] = pixel('a', 8);
+      pointer.press(x, y);
+      expect(api.getActiveX()).toBe(8);
+      expect(attrOfNode(need(view, 'tc-plain-plotFrame'), 'data-held')).toBeUndefined();
+    } finally {
+      view.dispose();
+    }
+  });
+});
+
+describe('components/trend-chart: layout', () => {
+  test('names move to a legend below 520 px and when there are more names than room', () => {
+    const wide = mountChart('tc-520', { width: 520 });
+    const narrow = mountChart('tc-519', { width: 519 });
+    const crowded = mountChart('tc-crowd', {
+      height: 160,
+      lines: Array.from({ length: 11 }, (_unused, i) => line(`n${i}`, [i, i + 1])),
+    });
+    try {
+      expect(wide.api.getPlot().names.length).toBe(2);
+      expect(findNodeById(wide.view.root(), 'tc-520-legend')).toBeNull();
+      expect(narrow.api.getPlot().names).toEqual([]);
+      expect(textOf(narrow.view, 'tc-519-legend')).toBe('Line a|100|Line b|50');
+      expect(crowded.api.getPlot().legend).toBe(true);
+    } finally {
+      for (const { view } of [wide, narrow, crowded]) view.dispose();
+    }
+  });
+
+  test('keeps the width between its limits and the plot steady when another line is strong', () => {
+    const widthOf = (width: number): number => {
+      const { api, view } = mountChart(`tc-w${width}`, { width });
+      view.dispose();
+      return api.getPlot().width;
+    };
+    expect([100, 280, 1400, 5000].map(widthOf)).toEqual([280, 280, 1400, 1400]);
+    const boxFor = (strong: string) => {
+      const { api, view } = mountChart(`tc-strong-${strong}`, {
+        lines: BASE.lines.map((item) => ({
+          ...item,
+          emphasis: item.id === strong ? 'strong' : 'normal',
+        })),
+      });
+      view.dispose();
+      return api.getPlot().plot;
+    };
+    expect(boxFor('a')).toEqual(boxFor('b'));
+  });
+
+  test('says so in a sentence when there is nothing to draw', () => {
+    for (const [name, lines] of [
+      ['none', []],
+      ['nulls', [line('a', [null, null])]],
+      ['outside', [{ ...line('a', []), points: [{ x: 99, y: 1 }] }]],
+    ] as const) {
+      const { view } = mountChart(`tc-empty-${name}`, { lines });
+      try {
+        expect(collectNodeText(view.root())).toEqual(['Nothing measured yet.']);
+        expect(findNodeById(view.root(), `tc-empty-${name}-plotFrame`)).toBeNull();
+      } finally {
+        view.dispose();
+      }
+    }
+  });
+
+  test('forgets a reading when the data goes away and comes back', () => {
+    let lines: readonly TrendLineInput[] = BASE.lines;
+    const view = mountKit((ctx) => renderTrendChart(ctx, { ...BASE, id: 'tc-gone', lines }));
+    try {
+      view.focus('tc-gone-plotFrame');
+      view.pressKey('Home');
+      expect(findNodeById(view.root(), 'tc-gone-panel')).not.toBeNull();
+      lines = [];
+      view.rerender();
+      lines = BASE.lines;
+      view.rerender();
+      expect(findNodeById(view.root(), 'tc-gone-panel')).toBeNull();
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('every scene renders without a doubled id', () => {
+    for (const scene of TREND_CHART_CATALOGUE_ENTRY.scenes) {
+      const view = mountKit((ctx) => scene.render(ctx));
+      try {
+        expect(findDuplicateIds(view.root())).toEqual([]);
+        expect(collectNodeText(view.root()).length).toBeGreaterThan(0);
+      } finally {
+        view.dispose();
+      }
+    }
+  });
+});
+
+describe('components/trend-chart: cost', () => {
+  const MANY = Array.from({ length: 14 }, (_unused, index) =>
+    line(
+      `m${index}`,
+      Array.from({ length: 160 }, (_point, x) => 40 + index * 9 + 20 * Math.sin(x / (9 + index))),
+      { emphasis: index === 3 ? 'strong' : 'faint' },
+    ),
+  );
+
+  test('keeps paths between renders and builds them again only for other data', () => {
+    let lines: readonly TrendLineInput[] = MANY;
+    let activeX: number | null = null;
+    const instance = trendChartPrimitive.create({ ...BASE, id: 'tc-keep', lines });
+    const view = mountKit((ctx) => {
+      instance.api.setActiveX(activeX);
+      return renderTrendChart(ctx, { ...BASE, id: 'tc-keep', lines, instance });
+    });
+    try {
+      const first = instance.api.getPlot();
+      activeX = 5;
+      lines = MANY.map((item) => ({ ...item }));
+      view.rerender();
+      expect(instance.api.getPlot()).toBe(first);
+      lines = MANY.map((item) => ({ ...item, points: [...item.points] }));
+      view.rerender();
+      expect(instance.api.getPlot()).not.toBe(first);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('renders 14 lines with 160 points in under 4 ms once warm, also while being read', () => {
+    const { view, api } = mountChart('tc-cost', {
+      lines: MANY,
+      domain: { min: 0, max: 159 },
+      width: 900,
+      height: 360,
+      onLinePress: () => {},
+    });
+    try {
+      const measure = (rounds: number): number => {
+        const times = Array.from({ length: rounds }, (_unused, round) => {
+          api.setActiveX(round % 160);
+          const start = performance.now();
+          view.rerender();
+          return performance.now() - start;
+        }).sort((a, b) => a - b);
+        return times[Math.floor(rounds / 2)] ?? Number.POSITIVE_INFINITY;
+      };
+      measure(40);
+      expect(measure(60)).toBeLessThan(4);
+    } finally {
+      view.dispose();
+    }
+  });
+});

@@ -77,6 +77,23 @@ export function buildNeutralChartTooltipSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
+    heading: {
+      base: {
+        width: 'full',
+        gap: t.space.s8,
+        alignItems: 'center',
+        justifyContent: 'between',
+      },
+    },
+    note: {
+      base: {
+        flexShrink: t.space.s0,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight,
+      },
+    },
     subtitle: {
       base: {
         fontFamily: READOUT_FONT,
@@ -99,6 +116,9 @@ export function buildNeutralChartTooltipSkin(t: KitTokens): ComponentSkinParts {
           padding: { y: t.space.s4 },
         },
       },
+      sizes: {
+        xs: { gap: t.space.s0 },
+      },
     },
     row: {
       base: {
@@ -118,6 +138,12 @@ export function buildNeutralChartTooltipSkin(t: KitTokens): ComponentSkinParts {
           gap: t.space.s6,
         },
       },
+      sizes: {
+        xs: { padding: { x: t.space.s8, y: t.space.s0 } },
+      },
+      variants: {
+        pressable: { cursor: 'pointer', hover: { bg: t.colors.hover } },
+      },
       states: {
         highlighted: {
           bg: t.colors.selected,
@@ -125,6 +151,17 @@ export function buildNeutralChartTooltipSkin(t: KitTokens): ComponentSkinParts {
             left: { width: t.stroke.strong, color: t.colors.accent },
           },
         },
+      },
+    },
+    rank: {
+      base: {
+        flexShrink: t.space.s0,
+        justifyContent: 'end',
+        minWidth: t.space.s14,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight,
       },
     },
     marker: {
@@ -169,6 +206,9 @@ export function buildNeutralChartTooltipSkin(t: KitTokens): ComponentSkinParts {
         textSize: t.fontSize.xs,
         lineHeight: t.lineHeight.sm,
       },
+      sizes: {
+        xs: { lineHeight: t.lineHeight.tight },
+      },
       states: {
         highlighted: {
           textColor: t.colors.foreground,
@@ -191,6 +231,9 @@ export function buildNeutralChartTooltipSkin(t: KitTokens): ComponentSkinParts {
         textSize: t.fontSize.xs,
         lineHeight: t.lineHeight.sm,
         fontWeight: t.fontWeight.semibold,
+      },
+      sizes: {
+        xs: { lineHeight: t.lineHeight.tight },
       },
       variants: {
         present: {

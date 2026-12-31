@@ -1,7 +1,8 @@
 /**
  * GPUI vector path adapter (`PathBuilder` + `window.paint_path`) for
  * canvas and chart primitives (`sparkline`, `line-chart`, `area-chart`,
- * `bar-chart`, `pie-chart`, `radar-chart`, `radial-chart`, and `flow-graph`).
+ * `bar-chart`, `pie-chart`, `radar-chart`, `radial-chart`, `trend-chart`,
+ * `tick-strip`, and `flow-graph`).
  *
  * Keeps `PathBuilder` tracing and host capability checks in one place while
  * avoiding bare numeric style literals outside `skins/`.
@@ -14,10 +15,15 @@ type VectorPoint = readonly [number, number];
 export interface VectorShapeSpec {
   readonly id: string;
   readonly points: readonly VectorPoint[];
+  /** Further polylines in the same path, such as the parts of an interrupted line. */
+  readonly moreLines?: readonly (readonly VectorPoint[])[] | undefined;
   readonly closed?: boolean | undefined;
   readonly fill?: Color | undefined;
   readonly fillOpacity?: number | undefined;
+  /** Opacity at the lower end; the fill fades to it from `fillOpacity` at the top. Needs a `#rrggbb` fill. */
+  readonly fillOpacityBelow?: number | undefined;
   readonly strokeColor?: Color | undefined;
+  readonly strokeOpacity?: number | undefined;
   readonly strokeWidth?: number | undefined;
   readonly dashArray?: readonly number[] | undefined;
 }
@@ -46,6 +52,8 @@ export function hasVectorCanvasSupport(): boolean {
   );
 }
 
+/** Gradient angle in degrees that starts at the top edge. */
+const FROM_TOP = 180;
 const fills = new WeakMap<VectorShapeSpec, Path>();
 const strokes = new WeakMap<VectorShapeSpec, Path>();
 
@@ -67,10 +75,14 @@ export function paintVectorShape(spec: VectorShapeSpec, reusePaths = false): Nat
     if (!path) {
       const fillBuilder = PathBuilder.fill();
       traceVectorPoints(fillBuilder, spec.points, true);
+      for (const line of spec.moreLines ?? []) traceVectorPoints(fillBuilder, line, true);
       path = fillBuilder.build();
       if (reusePaths) fills.set(spec, path);
     }
-    const fillBg = resolveFillBackground(spec.fill, spec.fillOpacity);
+    const fillBg =
+      spec.fillOpacityBelow !== undefined
+        ? resolveFadingBackground(spec.fill, spec.fillOpacity ?? 1, spec.fillOpacityBelow)
+        : resolveFillBackground(spec.fill, spec.fillOpacity);
     const fillNode = invokeHostPaintPath(path, fillBg);
     if (fillNode !== null) {
       layer.child(fillNode);
@@ -86,10 +98,12 @@ export function paintVectorShape(spec: VectorShapeSpec, reusePaths = false): Nat
         strokeBuilder.dash_array(spec.dashArray);
       }
       traceVectorPoints(strokeBuilder, spec.points, closed);
+      for (const line of spec.moreLines ?? []) traceVectorPoints(strokeBuilder, line, closed);
       path = strokeBuilder.build();
       if (reusePaths) strokes.set(spec, path);
     }
-    const strokeNode = invokeHostPaintPath(path, spec.strokeColor);
+    const strokeBg = resolveFillBackground(spec.strokeColor, spec.strokeOpacity);
+    const strokeNode = invokeHostPaintPath(path, strokeBg);
     if (strokeNode !== null) {
       layer.child(strokeNode);
       painted = true;
@@ -149,6 +163,18 @@ function resolveFillBackground(color: Color, opacity: number | undefined): Backg
     return Background.solid(color).opacity(Math.max(0, opacity));
   }
   return color;
+}
+
+function resolveFadingBackground(color: Color, above: number, below: number): Background | Color {
+  if (color.length !== 7 || typeof Background?.linear_gradient !== 'function') {
+    return resolveFillBackground(color, above);
+  }
+  return Background.linear_gradient(FROM_TOP, withOpacity(color, above), withOpacity(color, below));
+}
+
+function withOpacity(color: Color, opacity: number): Color {
+  const alpha = Math.round(Math.min(1, Math.max(0, opacity)) * 255);
+  return `${color}${alpha.toString(16).padStart(2, '0')}` as Color;
 }
 
 function invokeHostPaintPath(path: Path, paint: Background | Color): NativeElement | null {
