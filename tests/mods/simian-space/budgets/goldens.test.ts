@@ -135,27 +135,27 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Live narrow Universe workspace (870x535)',
-    '9bfe0b41d998d55444ee37ba40d6628a7e3d9afb01787135d43b4e36882869ff',
+    '8a97f41aca1b20cc6d5d9987eb4a5a477420969257860034b992fb1018b28bfb',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    'b01156ae47a253af3b1a29907204893796a3064c2e1226c85233bef166dd1fe4',
+    'a07cab24f3420979cf0621c268d9248a76e3523941512da8789a9e7963eb66a7',
   ],
   [
     'Live narrow System workspace (870x535)',
-    '77071b1ebd978c50b9b57102ad3e9bbcb709568e0e1891d5e1a2d2119f9da1a6',
+    '32f660591ef962224eb63f22ea312a465fbaee9dd17bb38a5b1c7480a821a180',
   ],
   [
     'System workspace under Context scan (870x535)',
-    '379c5cc041fdfb4ecec4fdff4c23c07581e117b5da2e7c9637f7b5e1e69093e5',
+    '5642aaacf0fffe9e773aeb72f99044508bee510426fc1bb46d1d1d5b7295d7b3',
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    '0b610a41cd7444d2717b0c78de55feb1519d5e43aa35d4566fb8668a5b956a52',
+    'fdbe32f5576f622f486411acabdb52203eb26cc11a8cf9fe10e5ce782afda19a',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    '6dd29c966672c0774af57c7228f84cfd6e268a24a86fe365d82cf2cd34e3656f',
+    '6d1932b560871840dde39e3417d940df1425ab93c21901dcae74bf3df8dac768',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',

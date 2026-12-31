@@ -107,6 +107,7 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
     .size_full()
     .overflow_hidden()
     .bg(t.canvasBg)
+    .text_color(t.text)
     .font_family(READOUT_FONT)
     .border(RULE.hairline)
     .border_color(t.borderStrong)
