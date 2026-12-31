@@ -131,6 +131,7 @@ export default class SimianSpace extends View {
       boardUrl: this.handles.boardUrlInput,
     }),
     getAgentsScrollHandle: () => this.handles.agentsScroll,
+    revealTile: (id) => this.handles.tileScroll?.press(id),
     dispatch: (action, cx) => this.dispatch(action, cx),
     onResetClickSuppression: () => this.pointer.resetSuppression(),
     openUrl: (url, cx) =>
@@ -224,9 +225,12 @@ export default class SimianSpace extends View {
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
         if (!isWindowVisible()) {
+          // Nobody looks: whoever comes back finds every row in a fresh order.
           this.systemDay.leave();
+          this.agentsView.leave();
           return;
         }
+        if (this.nav.camera.tab === 'agents' && this.agentsView.left) tickCx.notify();
         this.live.watch(this.nav, tickCx);
         this.focus.syncOwnership(tickCx);
         this.skies.flush(tickCx);
@@ -287,12 +291,14 @@ export default class SimianSpace extends View {
   private currentData() {
     const data = this.live.current(this.nav.demoMode);
     this.agentsView.observe(data.snapshot.mode === 'demo', this.live.nowMs);
-    return this.nav.camera.tab === 'agents'
-      ? {
-          ...data,
-          index: this.agentsView.project(data.index, (body) => this.worlds.identity(body)),
-        }
-      : data;
+    if (this.nav.camera.tab !== 'agents') {
+      this.agentsView.leave();
+      return data;
+    }
+    return {
+      ...data,
+      index: this.agentsView.project(data.index, (body) => this.worlds.identity(body)),
+    };
   }
 
   private dispatch(action: NavAction, cx: Context): void {

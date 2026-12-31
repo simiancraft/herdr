@@ -1,6 +1,7 @@
 import { InputState, ScrollHandle, VirtualListScrollHandle } from 'gpui-base';
 import type { Context } from 'gpui-kit';
 import { findLaneAnchorIndex } from '../model/factory/station.ts';
+import { type DrawnOrder, visitStart } from '../model/held-order.ts';
 import type { NavState } from '../model/nav/state.ts';
 import { cameraFields, selectionSubjectKey } from '../model/nav/state.ts';
 import { activeFactory } from '../model/select/selection.ts';
@@ -62,6 +63,13 @@ export class ViewHandles {
     cx.notify();
   }
   agentsScroll: VirtualListScrollHandle | null = null;
+  private listDrawn: DrawnOrder | null = null;
+  /** Call before the list is drawn: on a new visit with another order it moves to its start. */
+  startAgentsList(order: DrawnOrder, selected: string | null) {
+    const row = visitStart(this.listDrawn, order, selected);
+    this.listDrawn = order;
+    if (row !== null) this.agentsScroll?.scroll_to_item(row);
+  }
   tileScroll: TileScroll | null = null;
   readonly tileParts = new StillParts();
   tendTiles(shown: boolean, cx: Context) {

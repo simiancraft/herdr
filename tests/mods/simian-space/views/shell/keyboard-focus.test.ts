@@ -327,7 +327,18 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       expect(findById(root, 'agent-tile-planet:t2')).not.toBeNull();
       expect(findById(root, 'act-terminal')).toBeNull();
       expect(scrollMock.laneScrollToCalls.at(-1)?.index).toBe(1);
+      expect(findById(root, 'agents-resort')).toBeNull();
       seedLiveFleet(['t3', 't4', 't1', 't5', 't2']);
+      root = view.render();
+      // Other states never move a card; only the button does
+      expect(position()).toEqual(['2 / 5']);
+      expect(findById(root, 'agent-tile-planet:t2')).not.toBeNull();
+      findById(root, 'agents-resort')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'agents-resort')).toBeNull();
+      expect(position()).toEqual(['1 / 5']);
+      expect(findById(root, 'agent-tile-planet:t3')).not.toBeNull();
+      findById(root, 'agents-list')?.onItemClick?.('planet:t2', cx);
       root = view.render();
       expect(position()).toEqual(['5 / 5']);
       expect(findById(root, 'agent-strip-next')?.onClick).toBeNull();
@@ -343,11 +354,30 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       root = view.render();
       expect(position()).toEqual(['2 / 5']);
       expect(findById(root, 'act-terminal')).not.toBeNull();
-      seedLiveFleet(['t1']);
+      seedLiveFleet(['t5']);
+      root = view.render();
+      // The shown agent ended: its card stays, without an action, and is in no count
+      expect(position()).toEqual(['– / 1']);
+      expect(findById(root, 'agent-tile-planet:t4')).toBeNull();
+      expect(collectText(findById(root, 'agent-ended-planet:t4') as RecordedNode)).toEqual([
+        'Agent t4',
+        '○ Ended',
+      ]);
+      expect(findById(root, 'agent-ended-planet:t4')?.onClick).toBeNull();
+      expect(findById(root, 'agent-strip-previous')?.onClick).toBeNull();
+      // One step passes over the ended "t1"
+      findById(root, 'agent-strip-next')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(position()).toEqual(['1 / 1']);
+      expect(findById(root, 'agent-tile-planet:t5')).not.toBeNull();
+      findById(root, 'agents-resort')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(findById(root, 'agent-strip-next')).toBeNull();
-      expect(findById(root, 'agent-tile-planet:t1')).not.toBeNull();
+      expect(findById(root, 'agent-tile-planet:t5')).not.toBeNull();
       seedLiveFleet([]);
+      root = view.render();
+      expect(findById(root, 'agent-ended-planet:t5')).not.toBeNull();
+      findById(root, 'agents-resort')?.onClick?.({ click_count: 1 }, cx);
       expect(findById(view.render(), 'agent-strip')).toBeNull();
     } finally {
       view.close(cx);
@@ -495,8 +525,8 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       root.onKeyDown?.({ key: 'escape' }, cx);
       searchInput?.emit('blur', {}, cx);
 
-      // Refresh removes focused agent 't2' -> in-flight Enter does NOT activate survivor 't3',
-      // and focus reconciles cleanly to 't3'
+      // Refresh removes focused agent 't2' -> its place stays, so an in-flight Enter activates
+      // nothing, and the focus does not jump to survivor 't3'
       seedLiveFleet(['t1', 't3']);
       root.onKeyDown?.({ key: 'enter' }, cx);
       root.onKeyUp?.({ key: 'enter' }, cx);
@@ -504,7 +534,10 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       expect(findById(root, 'act-terminal')).toBeNull();
       expect(
         collectText(findById(root, 'keyboard-focus-hint') as RecordedNode).join(' '),
-      ).toContain('Agent t3');
+      ).toContain('Agent t2 · Ended');
+      expect(findNodes(root, (n) => n.idName === 'keyboard-focus-mark')).toHaveLength(1);
+      root.onKeyDown?.({ key: 'down' }, cx);
+      root = view.render();
 
       // Now deliberate Enter on surviving 't3' opens its inspector
       root.onKeyDown?.({ key: 'enter' }, cx);

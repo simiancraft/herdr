@@ -3,6 +3,7 @@ import type { AsyncContext, Context, FocusHandle, KeyEvent } from 'gpui-kit';
 import { closeModOverlay, openExternalUrl } from '../io/commands.ts';
 import { isChecking } from '../io/herdr.ts';
 import { type AboutOpenError, type AboutTargetId, aboutLinkById } from '../model/about.ts';
+import { placesOf } from '../model/agent-places.ts';
 import type { ActivationKeyToken } from '../model/focus/keys.ts';
 import {
   activationKeyToken,
@@ -75,6 +76,8 @@ export interface FocusControllerDeps {
   currentData: () => { snapshot: SimianSpaceSnapshot; index: SnapshotIndex };
   getInputs: () => { laneSearch: InputState | null; boardUrl: InputState | null };
   getAgentsScrollHandle: () => VirtualListScrollHandle | null;
+  /** Brings the tile of an agent into view, also when that agent is selected already. */
+  revealTile?: (id: string) => void;
   dispatch: (action: NavAction, cx: Context) => void;
   onResetClickSuppression: () => void;
   openUrl?: (url: string, cx: Context) => { readonly error: string | null };
@@ -315,6 +318,7 @@ export class FocusController {
       cx.notify();
       return;
     }
+    if (target.kind === 'needs-you' && this.showNextNeed(cx)) return;
     if (target.kind === 'close-overlay') {
       closeModOverlay(this.deps.getOverlayId());
       return;
@@ -356,6 +360,24 @@ export class FocusController {
         ).state;
       }
     }
+  }
+
+  /** On Agents, goes to the next agent that needs a person; false when there is none to show. */
+  private showNextNeed(cx: Context): boolean {
+    const { camera, selection } = this.deps.getNav();
+    const view = this.deps.agentsView;
+    if (camera.tab !== 'agents' || !view) return false;
+    const { index } = this.deps.currentData();
+    const id = view.nextNeed(index, selection.kind === 'body' ? selection.bodyId : null);
+    if (id === null) return false;
+    view.followSelection();
+    this.deps.dispatch({ type: 'select-body', bodyId: id }, cx);
+    this.deps
+      .getAgentsScrollHandle()
+      ?.scroll_to_item(placesOf(index).findIndex((place) => place.id === id));
+    this.deps.revealTile?.(id);
+    cx.notify();
+    return true;
   }
 
   handleTabAction(direction: 'next' | 'prev', cx: Context): void {

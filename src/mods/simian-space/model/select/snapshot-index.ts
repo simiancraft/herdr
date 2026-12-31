@@ -1,8 +1,9 @@
 /**
  * Pure O(1) lookup indexes, groupings, and sorted projections over a `SimianSpaceSnapshot`.
- * Imports ONLY `../family.ts` and `../types.ts` (zero `herdr` or `gpui-kit` deps).
+ * Imports ONLY `../family.ts`, `../types.ts`, and the type of a place on Agents (zero `herdr` or `gpui-kit` deps).
  */
 
+import type { AgentPlace } from '../agent-places.ts';
 import { cardIdentityKey } from '../family.ts';
 import type {
   AgentStatus,
@@ -178,6 +179,8 @@ export interface SnapshotIndex {
   workstationById: ReadonlyMap<string, WorkstationItem>;
   eventById: ReadonlyMap<string, TimelineEvent>;
   orderedBodies: readonly Body[];
+  /** On Agents, when its order is held: every place, also of agents that ended. */
+  places?: readonly AgentPlace[];
   eventsDesc: readonly TimelineEvent[];
 }
 

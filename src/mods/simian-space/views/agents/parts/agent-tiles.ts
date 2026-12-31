@@ -1,20 +1,26 @@
 import { h_flex, Scrollbar, type ScrollHandle, v_flex } from 'gpui-base';
 import { type Context, div, type Entity, type NativeElement } from 'gpui-kit';
+import { placesOf } from '../../../model/agent-places.ts';
 import { TILE_GAP, tileGrid, tileHeight } from '../../../model/agent-tiles.ts';
 import { usageSummary } from '../../../model/format/usage.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
 import { FLOW_SLOT, RADIUS, SPACE } from '../../../ui/tokens.ts';
 import { renderTile, type StripProps } from './agent-strip.ts';
+import { endedTile } from './ended-place.ts';
 
 interface TilesProps extends StripProps {
   /** Counts explicit sorts; a new number starts at the top. */
   revision: number;
+  /** Counts visits; another order on a new one shows the selected agent, else the top. */
+  visit: number;
   parts: {
     begin(): void;
     part(id: string, key: readonly unknown[], draw: () => NativeElement): NativeElement | Entity;
   };
   scroll: {
     readonly handle: ScrollHandle;
+    /** The offset the host moves to after this drawing; null while it stands. */
+    readonly coming: number | null;
     press(id: string): void;
     stack(id: string): ScrollHandle | undefined;
     watch(cx: Context): void;
@@ -25,6 +31,7 @@ interface TilesProps extends StripProps {
       gap: number;
       height: number;
       revision: number;
+      visit: number;
       focused: string | null;
       selected: string | null;
       remembered: string | null;
@@ -40,9 +47,9 @@ const AREA_ID = 'agents-tile-rows';
  * are filled: pictures and turning planets elsewhere cost nothing.
  */
 export function renderAgentTiles(p: TilesProps): NativeElement | null {
-  const bodies = p.index.orderedBodies;
-  if (!bodies.length) return null;
-  const peak = p.index.usage === 'off' ? undefined : usageSummary(bodies);
+  const places = placesOf(p.index);
+  if (!places.length) return null;
+  const peak = p.index.usage === 'off' ? undefined : usageSummary(p.index.orderedBodies);
   const { columns } = tileGrid(p.canvasWidth, p.canvasHeight);
   const height = tileHeight({
     width: p.canvasWidth,
@@ -54,44 +61,60 @@ export function renderAgentTiles(p: TilesProps): NativeElement | null {
   const selected = p.selection.kind === 'body' ? p.selection.bodyId : null;
   const current = p.focusedBodyId ?? selected ?? p.rememberedBodyId;
   const { start, end } = p.scroll.frame({
-    ids: bodies.map((body) => body.id),
+    ids: places.map((place) => place.id),
     columns,
     stride: height + TILE_GAP,
     gap: TILE_GAP,
     height: p.canvasHeight,
     revision: p.revision,
+    visit: p.visit,
     focused: p.focusedBodyId,
     selected,
     remembered: p.rememberedBodyId,
   });
+  const { coming } = p.scroll;
   p.parts.begin();
   const rows: NativeElement[] = [];
-  for (let row = 0; row * columns < bodies.length; row += 1) {
+  const ahead: NativeElement[] = [];
+  for (let row = 0; row * columns < places.length; row += 1) {
     const line = h_flex().flex_none().w_full().h(height).gap(TILE_GAP);
     if (row >= start && row < end)
       line.children(
-        bodies.slice(row * columns, (row + 1) * columns).map((body) =>
-          renderTile(
-            {
-              ...p,
-              still: (id, key, draw) => p.parts.part(id, key, draw),
-              stackHandle: (id) => p.scroll.stack(id),
-              navigate: (id, inspect, cx) => {
-                p.scroll.press(body.id);
-                p.navigate(id, inspect, cx);
-              },
-            },
-            peak,
-            body,
-            body.id === current,
-          )
-            .flex_none()
-            .w(width),
-        ),
+        places.slice(row * columns, (row + 1) * columns).map((place) => {
+          const { id: placeId, body } = place;
+          const tile = body
+            ? renderTile(
+                {
+                  ...p,
+                  still: (id, key, draw) => p.parts.part(id, key, draw),
+                  stackHandle: (id) => p.scroll.stack(id),
+                  navigate: (id, inspect, cx) => {
+                    p.scroll.press(placeId);
+                    p.navigate(id, inspect, cx);
+                  },
+                },
+                peak,
+                body,
+                placeId === current,
+              )
+            : endedTile(p.t, placeId, place.ended, height, placeId === current);
+          return tile.flex_none().w(width);
+        }),
       );
-    rows.push(line);
+    if (coming === null) {
+      rows.push(line);
+      continue;
+    }
+    rows.push(div().flex_none().w_full().h(height));
+    if (row >= start && row < end)
+      ahead.push(
+        line
+          .absolute()
+          .left(SPACE.s0)
+          .top(row * (height + TILE_GAP) - coming),
+      );
   }
-  return v_flex()
+  const area = v_flex()
     .id('agents-tiles')
     .relative()
     .flex_1()
@@ -110,7 +133,13 @@ export function renderAgentTiles(p: TilesProps): NativeElement | null {
         handle: p.scroll.handle,
         itemZones: rows,
       }),
-    )
+    );
+  if (coming !== null) {
+    area.child(
+      div().id('agents-tiles-ahead').absolute().inset_0().overflow_hidden().children(ahead),
+    );
+  }
+  return area
     .child(
       // The host colors the thumb after its own theme; on this dark sky it needs a track.
       div()

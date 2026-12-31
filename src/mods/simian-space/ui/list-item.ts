@@ -22,7 +22,7 @@ export type ListItemKind =
   | 'strip';
 
 export type ListItemTone =
-  'neutral' | 'muted' | 'link' | 'warning' | 'gold' | 'violet' | 'rose' | 'slate';
+  'neutral' | 'muted' | 'link' | 'warning' | 'error' | 'gold' | 'violet' | 'rose' | 'slate';
 
 export type ListItemSurface = 'card' | 'panel' | 'plain' | 'tinted';
 export type ListItemTextTone = 'primary' | 'muted' | 'dim';
@@ -172,6 +172,7 @@ const TONE_PALETTE: Record<ListItemTone, (t: UiTokens) => TonePalette> = {
   muted: (t) => ({ accent: t.hairline, fill: t.cardBg }),
   link: (t) => ({ accent: t.link, fill: t.cardBg }),
   warning: (t) => ({ accent: t.blocked, fill: t.blockedFill }),
+  error: (t) => ({ accent: t.error, fill: t.errorFill }),
   gold: (t) => ({ accent: t.familyHighlight, fill: t.familyFill }),
   violet: (t) => ({ accent: t.discrepancy, fill: t.discrepancyFill }),
   rose: (t) => ({ accent: t.cardFlag, fill: t.cardFlagFill }),

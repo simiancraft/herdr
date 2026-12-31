@@ -9,6 +9,7 @@ import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { bodyLabel, formatNarrowPlanetContext } from '../../model/format/agent.ts';
+import { needsYouHint } from '../../model/next-need.ts';
 import { SCAN_MODES, viewTitleFor } from '../../model/presentation.ts';
 import type { Body, Machine, ScanMode, System } from '../../model/types.ts';
 import { type BreadcrumbItem, breadcrumb } from '../../ui/breadcrumb.ts';
@@ -340,7 +341,7 @@ function renderUtilityCluster(props: ShellProps, focusedId: string | null): Nati
 
 function renderNeedsYouButton(props: ShellProps, focusedId: string | null): NativeElement {
   const { t, index, narrowWindow, handlers } = props;
-  const { questions: needsCount, failed, hint } = index.attention;
+  const { questions: needsCount, failed } = index.attention;
   const n = failed.length;
   const failureOnly = n > 0 && !needsCount;
   const plain = narrowWindow ? String(needsCount) : `Needs you ${needsCount}`;
@@ -361,7 +362,7 @@ function renderNeedsYouButton(props: ShellProps, focusedId: string | null): Nati
     width: n && needsCount ? Math.max(width, (narrowWindow ? 40 : 46) + label.length * 8) : width,
     icon: ICONS.attention,
     focused: focusedId === 'top-needs-you',
-    tooltip: n ? hint : 'Distinct agents waiting on your input (oldest first)',
+    tooltip: needsYouHint(index, props.tab),
     onClick: (cx) => handlers.onOpenNeedsYou(cx),
   });
 }

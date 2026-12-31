@@ -12,6 +12,7 @@ import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-g
 import { carouselPrimitive } from '../../../../../lib/simian-herdr-ui/components/carousel/carousel.ts';
 import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { moonBody } from '../../../bodies/moon.ts';
+import { type AgentPlace, placesOf, rootOfPlace } from '../../../model/agent-places.ts';
 import { agentStripSpace } from '../../../model/agent-strip-space.ts';
 import {
   TILE_MIN_WIDTH,
@@ -38,6 +39,7 @@ import { scrollArea } from '../../../ui/scroll-area.ts';
 import { FLOW_SLOT, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { agentUsage } from './agent-usage.ts';
 
+import { endedTile } from './ended-place.ts';
 import { moonPeriod, providerMark } from './portrait.ts';
 
 export interface StripProps {
@@ -81,6 +83,7 @@ export interface StripProps {
 const PRELOAD_OPACITY = 0;
 const FRAME = 104;
 const SIDE = 60;
+const CARD_MAX_WIDTH = TILE_MIN_WIDTH + SIDE * 3;
 const MOON_SIZE = 30;
 const MAX_ORBITS = 4;
 const SLIDE_MS = simianSpaceTokens().motion.normalMs;
@@ -99,15 +102,17 @@ const tracks = new WeakMap<
 export function renderAgentStrip(p: StripProps): NativeElement | null {
   const peak = p.index.usage === 'off' ? undefined : usageSummary(p.index.orderedBodies);
   if (!agentStripSpace(p.canvasWidth, p.canvasHeight)) return null;
-  const planets = p.index.orderedBodies.filter((b) => b.role === 'planet' || b.id === p.anchorId);
+  const places = placesOf(p.index);
+  // An agent that ended keeps its card, dimmed; the steps and the count pass over it.
+  const planets = places.filter(
+    (place) =>
+      place.id === p.anchorId ||
+      (place.body ? place.body.role === 'planet' : place.ended.rootPlanetId === place.id),
+  );
   if (!planets.length) return null;
   const target =
     p.focusedBodyId ?? (p.selection.kind === 'body' ? p.selection.bodyId : p.rememberedBodyId);
-  const active = target
-    ? target === p.anchorId
-      ? target
-      : p.index.bodyById.get(target)?.rootPlanetId
-    : null;
+  const active = target ? (target === p.anchorId ? target : rootOfPlace(places, target)) : null;
   const position = p.anchorId ?? active;
   // Use the kit's headless carousel so slides can contain interactive moon stacks.
   // Reconstruct the index from roster identity on each render, including live reorders.
@@ -127,19 +132,28 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
   const arrow = (direction: 'previous' | 'next') => {
     const previous = direction === 'previous';
     const label = previous ? 'Previous planet' : 'Next planet';
+    const planet = previous
+      ? planets.slice(0, api.index()).filter(isRunning).at(-1)
+      : planets.slice(api.index() + 1).find(isRunning);
     return button(p.t, {
       id: `agent-strip-${direction}`,
       size: 'icon',
       label: previous ? '←' : '→',
       tooltip: label,
-      disabled: previous ? !api.canPrevious() : !api.canNext(),
+      disabled: !planet,
       onClick: (cx) => {
-        if (!api[direction]()) return;
-        const planet = planets[api.index()];
         if (planet) p.navigate(planet.id, false, cx);
       },
     }).accessibility_label(label);
   };
+  const card = (place: AgentPlace, at: number, visible = true) => {
+    const shown = p.anchorId ? place.id === active : api.isSelected(at);
+    return place.body
+      ? renderTile(p, peak, place.body, shown, visible)
+      : endedTile(p.t, place.id, place.ended, cardHeight(p), shown).max_w(CARD_MAX_WIDTH);
+  };
+  const running = planets.filter(isRunning);
+  const here = planets[api.index()];
   const strip = v_flex().id('agent-strip').w_full().flex_none().gap(gap);
   if (planets.length > 1) {
     strip.child(
@@ -152,7 +166,7 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
             .id('agent-strip-position')
             .text_size(TEXT_SIZE.body)
             .text_color(p.t.textMuted)
-            .child(`${api.index() + 1} / ${planets.length}`),
+            .child(`${here?.body ? running.indexOf(here) + 1 : '–'} / ${running.length}`),
         )
         .child(arrow('next')),
     );
@@ -164,22 +178,11 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
       h_flex()
         .w_full()
         .gap(gap)
-        .children(
-          planets
-            .slice(first, first + count)
-            .map((planet, i) =>
-              renderTile(
-                p,
-                peak,
-                planet,
-                p.anchorId ? planet.id === active : api.isSelected(first + i),
-              ),
-            ),
-        ),
+        .children(planets.slice(first, first + count).map((place, i) => card(place, first + i))),
     );
   }
 
-  const width = Math.min(TILE_MIN_WIDTH + SIDE * 3, Math.floor((available + gap) / count) - gap);
+  const width = Math.min(CARD_MAX_WIDTH, Math.floor((available + gap) / count) - gap);
   const stride = width + gap;
   const start = Math.max(0, first - 1);
   const cards = planets.slice(start, first + count + 1);
@@ -193,18 +196,10 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
     .pl(start * stride)
     .gap(gap)
     .children(
-      cards.map((planet, offset) => {
+      cards.map((place, offset) => {
         const index = start + offset;
         const visible = index >= first && index < first + count;
-        return renderTile(
-          p,
-          peak,
-          planet,
-          p.anchorId ? planet.id === active : api.isSelected(index),
-          visible,
-        )
-          .flex_none()
-          .w(width);
+        return card(place, index, visible).flex_none().w(width);
       }),
     );
   return strip.child(
@@ -246,6 +241,7 @@ export function renderTile(
   const brand = world?.identity ?? agentIdentity(planet);
   const state = STATUS_PRESENTATION[planet.status];
   const status = colorFor(t, planet);
+  const need = needLook(t, planet);
   const stateAge = formatShortAge(planet.sinceMs, p.nowMs, planet.sinceSource);
   const terminalFullAge = formatAge(planet.createdMs ?? null, p.nowMs);
   const terminalShortAge = formatShortAge(planet.createdMs ?? null, p.nowMs);
@@ -308,7 +304,7 @@ export function renderTile(
       .flex_none()
       .h(TILE_SLOT.footer)
       .line_height(`${SPACE.s16}px`)
-      .bg(t.scrimPlate)
+      .bg(need?.fill ?? t.scrimPlate)
       .items_center()
       .gap(SPACE.s8)
       .text_size(TEXT_SIZE.caption)
@@ -336,12 +332,12 @@ export function renderTile(
     .id(visible ? `agent-tile-${planet.id}` : `agent-buffer-${planet.id}`)
     .flex_1()
     .min_w(SPACE.s0)
-    .max_w(TILE_MIN_WIDTH + SIDE * 3)
-    .h(tileHeight({ width: p.canvasWidth, usageOff: off, flow: p.flow ? FLOW_SLOT.card : 0 }))
+    .max_w(CARD_MAX_WIDTH)
+    .h(cardHeight(p))
     .overflow_hidden()
     .bg(t.panelBg)
     .border(RULE.hairline)
-    .border_color(active ? t.cyan : t.hairline)
+    .border_color(active ? t.cyan : (need?.border ?? t.hairline))
     .when(visible, (el) =>
       onPressClick(
         el.cursor_pointer().hover((s) => s.bg(t.hoverBg)),
@@ -583,6 +579,30 @@ function renderOrbit(
         return period === null ? marker : marker.spin(period);
       }),
     );
+}
+
+/** An agent that needs a person is found by its edge: its held place no longer says so. */
+function needLook(t: UiTokens, b: Body): { border: Color; fill: Color } | null {
+  switch (b.status) {
+    case 'blocked':
+      return { border: t.blocked, fill: t.blockedFill };
+    case 'error':
+      return { border: t.error, fill: t.errorFill };
+    default:
+      return null;
+  }
+}
+
+function isRunning(place: AgentPlace): boolean {
+  return place.body !== null;
+}
+
+function cardHeight(p: StripProps): number {
+  return tileHeight({
+    width: p.canvasWidth,
+    usageOff: p.index.usage === 'off',
+    flow: p.flow ? FLOW_SLOT.card : 0,
+  });
 }
 
 function colorFor(t: UiTokens, b: Body): Color {

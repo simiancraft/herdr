@@ -9,6 +9,7 @@ import {
 import { indexSnapshot } from '../../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type { Body } from '../../../../../../src/mods/simian-space/model/types.ts';
 import {
+  collectText,
   findById,
   importMod,
   installKitStandin,
@@ -89,6 +90,7 @@ const props = (bodies: Body[], patch: Record<string, unknown> = {}) => ({
   canvasHeight: 9000,
   reducedMotion: true,
   revision: 0,
+  visit: 0,
   parts: new StillParts(),
   scroll: new TileScroll(),
   navigate() {},
@@ -98,6 +100,41 @@ const props = (bodies: Body[], patch: Record<string, unknown> = {}) => ({
 });
 const draw = (input: ReturnType<typeof props>) => runInHostRender(() => renderAgentTiles(input));
 const rowsOf = (root: RecordedNode) => findById(root, 'agents-tile-rows')?.childNodes ?? [];
+
+test('until the host moved, the tiles stand where they will be, outside their rows', () => {
+  const many = Array.from({ length: 60 }, (_, i) => agent(`m${i}`));
+  const input = props(many, { canvasHeight: 900 });
+  const shown = (root: RecordedNode) => findById(root, 'agents-tiles-ahead');
+  const labels = (node: RecordedNode | null) => (node ? collectText(node) : []);
+  draw(input);
+  scrollMock.offsetY = 2000;
+  const settled = draw(input);
+  expect(shown(settled)).toBeNull();
+  const { length } = rowsOf(settled);
+
+  const turned = props([...many].reverse(), {
+    canvasHeight: 900,
+    visit: 1,
+    scroll: input.scroll,
+    parts: input.parts,
+  });
+  const first = draw(turned);
+  const ahead = shown(first);
+  expect(labels(ahead)).toContain('m59');
+  expect(ahead?.childNodes.map((line) => lastCallArg(line, 'top'))[0]).toBe(0);
+  expect(ahead?.childNodes.every((line) => line.isAbsolute)).toBe(true);
+  // The rows keep their places and heights, so the host moves by the same distance.
+  expect(rowsOf(first).length).toBe(length);
+  expect(rowsOf(first).flatMap((row) => row.childNodes)).toEqual([]);
+  expect(rowsOf(first).map((row) => lastCallArg(row, 'h'))).toEqual(
+    rowsOf(settled).map((row) => lastCallArg(row, 'h')),
+  );
+
+  scrollMock.offsetY = 0;
+  const next = draw(turned);
+  expect(shown(next)).toBeNull();
+  expect(collectText(next)).toContain('m59');
+});
 
 for (const [name, patch] of [
   ['wide', {}],
@@ -222,3 +259,47 @@ for (const [name, change, patch] of [
     const fresh = draw(props(next, patch));
     expect(rowsOf(kept).map(picture)).toEqual(rowsOf(fresh).map(picture));
   });
+
+test('one that waits and one that failed stand out by their edge, each in its own color', () => {
+  const crew = [agent('waits', { status: 'blocked' }), agent('failed', { status: 'error' })];
+  const root = draw(props([...crew, agent('works', { status: 'working' })]));
+  const look = (id: string) => {
+    const tile = findById(root, `agent-tile-${id}`);
+    const footer = tile?.childNodes.filter((node) => !node.isAbsolute).at(-1);
+    return [tile && lastCallArg(tile, 'border_color'), footer && lastCallArg(footer, 'bg')];
+  };
+  expect(look('waits')).toEqual([t.blocked, t.blockedFill]);
+  expect(look('failed')).toEqual([t.error, t.errorFill]);
+  expect(look('works')).toEqual([t.hairline, t.scrimPlate]);
+  const chosen = draw(props(crew, { selection: { kind: 'body', bodyId: 'waits' } }));
+  const tile = findById(chosen, 'agent-tile-waits');
+  expect(tile && lastCallArg(tile, 'border_color')).toBe(t.cyan);
+});
+
+test('an ended agent keeps a tile of the same size with its name alone', () => {
+  const bodies = [agent('one'), agent('two')];
+  const input = props(bodies);
+  const [one, two] = bodies.map((body) => ({ id: body.id, body }));
+  const ended = { name: 'gone', rootPlanetId: 'gone' };
+  const places = [one, { id: 'gone', body: null, ended }, two];
+  const root = draw({ ...input, index: { ...input.index, places } as typeof input.index });
+  const tiles = rowsOf(root)[0]?.childNodes ?? [];
+  expect(tiles.map((tile) => tile.idName)).toEqual([
+    'agent-tile-one',
+    'agent-ended-gone',
+    'agent-tile-two',
+  ]);
+  for (const method of ['w', 'h'])
+    expect(new Set(tiles.map((tile) => lastCallArg(tile, method))).size).toBe(1);
+  const gone = tiles[1];
+  expect(gone && collectText(gone)).toEqual(['gone', '○ Ended']);
+  expect(gone?.onClick).toBeNull();
+  expect(gone && lastCallArg(gone, 'border_color')).toBe(t.hairline);
+  const focused = draw({
+    ...props(bodies, { focusedBodyId: 'gone' }),
+    index: { ...input.index, places } as typeof input.index,
+  });
+  expect(lastCallArg(findById(focused, 'agent-ended-gone') ?? focused, 'border_color')).toBe(
+    t.cyan,
+  );
+});

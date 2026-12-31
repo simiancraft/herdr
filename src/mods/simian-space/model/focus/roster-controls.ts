@@ -33,7 +33,7 @@ export const orders = {
 export type AgentLayout = keyof typeof layouts;
 export type AgentOrder = keyof typeof orders;
 export type AgentControl =
-  'full' | AgentLayout | AgentOrder | '30m' | '24h' | '14d' | 'next' | 'reverse';
+  'full' | 'resort' | AgentLayout | AgentOrder | '30m' | '24h' | '14d' | 'next' | 'reverse';
 
 const allKeys = Object.keys(orders) as AgentOrder[];
 const basicKeys = allKeys.filter((key) => key !== 'tokens' && key !== 'context');
@@ -43,10 +43,20 @@ export function orderKeys(enabled: boolean) {
 const layoutKeys = Object.keys(layouts) as AgentLayout[];
 export const compactSortWidth = 594;
 
-export function rosterToolbar(width: number, order: AgentOrder, enabled = true) {
+/** Layout and sort share one row from here. */
+export function controlsInOneRow(width: number, enabled: boolean): boolean {
+  return width >= (enabled ? 1030 : 870);
+}
+
+/** Every control in the order it is drawn. "Re-sort" is one only while the order is out of date. */
+export function rosterToolbar(width: number, order: AgentOrder, enabled = true, outdated = false) {
   const controls: Exclude<AgentControl, 'full'>[] = [...layoutKeys];
+  const resort = outdated ? (['resort'] as const) : [];
+  const first = controlsInOneRow(width, enabled);
+  if (first) controls.push(...resort);
   if (width < (enabled ? 760 : compactSortWidth)) controls.push('next', 'reverse');
   else controls.push(...orderKeys(enabled));
+  if (!first) controls.push(...resort);
   controls.push('30m', '24h', '14d');
   return controls.map((control) => {
     if (control === '30m' || control === '24h' || control === '14d')
@@ -67,6 +77,15 @@ export function rosterToolbar(width: number, order: AgentOrder, enabled = true) 
         label: layouts[control],
         mode: true,
         disabled: false,
+      };
+    if (control === 'resort')
+      return {
+        control,
+        id: 'agents-resort',
+        label: 'Re-sort',
+        mode: false,
+        disabled: false,
+        hint: 'The order is out of date. Sort again and start at the top',
       };
     const hint =
       control === 'next'

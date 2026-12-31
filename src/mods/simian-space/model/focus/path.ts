@@ -22,6 +22,7 @@ import type { ShellModePresentation } from '../mode.ts';
 import { destinationGridCell, destinationHint, NAV_DESTINATIONS } from '../nav/destinations.ts';
 import { visibleSettingsSections } from '../nav/settings.ts';
 import type { NavAction } from '../nav/state.ts';
+import { needsYouHint } from '../next-need.ts';
 import {
   activeFactory,
   resolveColdStartSystem,
@@ -76,7 +77,9 @@ interface BuildFocusPathInput {
   readonly compactMap?: boolean;
   readonly canvasWidth: number;
   readonly canvasHeight: number;
-  readonly agentsView?: { readonly layout: AgentLayout; readonly order: AgentOrder } | undefined;
+  readonly agentsView?:
+    | { readonly layout: AgentLayout; readonly order: AgentOrder; readonly outdated?: boolean }
+    | undefined;
   readonly aboutLaunchAvailable?: boolean;
   readonly agentUsageSaveFailed?: boolean;
 }
@@ -189,9 +192,7 @@ function appendTopBarStops(stops: FocusStop[], input: BuildFocusPathInput): void
       {
         id: 'top-needs-you',
         target: { kind: 'needs-you' },
-        hint: input.index.attention.failed.length
-          ? input.index.attention.hint
-          : 'Distinct agents waiting on your input (oldest first)',
+        hint: needsYouHint(input.index, input.tab),
       },
     ],
   });
@@ -542,6 +543,7 @@ function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void
       input.canvasWidth,
       input.agentsView?.order ?? 'priority',
       enabled,
+      input.agentsView?.outdated,
     ).map(({ control, id, hint, disabled }) => ({
       id,
       hint,
