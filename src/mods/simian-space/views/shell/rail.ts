@@ -44,7 +44,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   const coldStartSystem =
     tab === 'universe' && scale === 'all' ? resolveColdStartSystem(snapshot) : null;
   const showLowerCards = !(narrowWindow && props.inspectorOpen);
-  if (props.compactMap && tab === 'universe') {
+  if (props.compactMap && (tab === 'universe' || tab === 'tree')) {
     const items = NAV_ITEMS.map((item) =>
       button(t, {
         id: `nav-${item.id}`,
