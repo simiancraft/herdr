@@ -1,3 +1,4 @@
+import { renderButton } from '../../../../../lib/simian-herdr-ui/components/button/button.ts';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { displayTitle } from '../../../ui/display-title.ts';
 /**
@@ -21,10 +22,11 @@ export interface ComponentsEntryCardProps {
   readonly ctx: KitRenderContext;
   readonly tokens: KitTokens;
   readonly skin: KitSkin;
+  readonly onShowAll?: (() => void) | undefined;
   readonly entry: KitCatalogueEntry;
 }
 
-/** Renders one component catalogue card and all of its interactive scenes. */
+/** Renders one component catalogue card and its interactive scenes. */
 export function renderComponentsEntryCard(props: ComponentsEntryCardProps): NativeElement {
   const { ctx, tokens: t, skin, entry } = props;
   const skinStatus = resolveEntrySkinStatus(skin, entry.id);
@@ -49,9 +51,21 @@ export function renderComponentsEntryCard(props: ComponentsEntryCardProps): Nati
             .flex_wrap()
             .child(
               h_flex()
+                .flex_wrap()
                 .gap(t.space.s8)
                 .items_center()
                 .child(displayTitle(entry.title, 12, t.colors.foreground))
+                .when(Boolean(props.onShowAll), (el) =>
+                  el.child(
+                    renderButton(ctx, {
+                      id: `components-examples-${entry.id}`,
+                      label: `All examples (${entry.scenes.length})`,
+                      size: 'xs',
+                      variant: 'subtle',
+                      onPress: props.onShowAll,
+                    }),
+                  ),
+                )
                 .child(
                   div()
                     .id(`components-skin-badge-${entry.id}`)
@@ -81,7 +95,11 @@ export function renderComponentsEntryCard(props: ComponentsEntryCardProps): Nati
             .child(entry.summary),
         ),
     )
-    .children(entry.scenes.map((scene) => renderEntryScene(ctx, t, scene)));
+    .children(
+      (props.onShowAll ? entry.scenes.slice(0, 1) : entry.scenes).map((scene) =>
+        renderEntryScene(ctx, t, scene),
+      ),
+    );
 }
 
 function renderEntryScene(

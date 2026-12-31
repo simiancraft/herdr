@@ -32,7 +32,7 @@ import {
   type KitKeyEvent,
   type PrimitiveBaseOptions,
 } from '../../define-primitive.ts';
-import type { KitDensity, KitTone, SkinPartStyle } from '../../skins/contract.ts';
+import type { KitDensity, KitTone } from '../../skins/contract.ts';
 import {
   type ChangeDetails,
   type ChangeDispatchOptions,
@@ -141,6 +141,7 @@ type TablePartState = Readonly<
 
 interface TableApi {
   readonly getSortedRows: () => readonly TableRowData[];
+  readonly getStopCell: () => TableCellAddress | null;
   readonly getSort: () => TableSortState;
   readonly setSort: (k: string | null, dir: TableSortDirection, d?: SortDispatch) => boolean;
   readonly toggleSort: (colKey: string, d?: SortDispatch) => boolean;
@@ -298,9 +299,46 @@ export const tablePrimitive = definePrimitive({
   }),
   api: (ctx): TableApi => {
     const sel = createSelection(ctx);
-    const getSortedRows = () => {
+    let cachedRowsRef: readonly TableRowData[] | null = null;
+    let cachedColsRef: readonly TableColumn[] | null = null;
+    let cachedSortKey: string | null | undefined;
+    let cachedSortDir: TableSortDirection | null | undefined;
+    let cachedSorted: readonly TableRowData[] = [];
+    let cachedEnabled: readonly TableRowData[] = [];
+
+    const readSortedCache = () => {
       const s = ctx.store.get();
-      return sortTableRows(s.rows, s.columns, s.sortKey, s.sortDirection);
+      if (
+        cachedRowsRef !== s.rows ||
+        cachedColsRef !== s.columns ||
+        cachedSortKey !== s.sortKey ||
+        cachedSortDir !== s.sortDirection
+      ) {
+        cachedRowsRef = s.rows;
+        cachedColsRef = s.columns;
+        cachedSortKey = s.sortKey;
+        cachedSortDir = s.sortDirection;
+        cachedSorted = sortTableRows(s.rows, s.columns, s.sortKey, s.sortDirection);
+        cachedEnabled = cachedSorted.filter((r) => !r.disabled);
+      }
+      return { sorted: cachedSorted, enabled: cachedEnabled };
+    };
+
+    const getSortedRows = () => readSortedCache().sorted;
+    const getEnabledSortedRows = () => readSortedCache().enabled;
+    let cachedStopVersion = -1;
+    let cachedStopCell: TableCellAddress | null = null;
+    const getStopCell = (): TableCellAddress | null => {
+      const ver = ctx.store.version();
+      if (cachedStopVersion !== ver) {
+        cachedStopVersion = ver;
+        cachedStopCell = resolveStopCell(
+          ctx.store.get(),
+          getEnabledSortedRows(),
+          ctx.store.get().columns,
+        );
+      }
+      return cachedStopCell;
     };
     const canSelect = () => {
       const s = ctx.store.get();
@@ -348,9 +386,7 @@ export const tablePrimitive = definePrimitive({
       canSelect() && rowEnabled(id) && sel.selectKey(id, d);
     const toggleAllRows: TableApi['toggleAllRows'] = (d) => {
       if (!canSelect() || ctx.store.get().selectionMode !== 'multiple') return false;
-      const ids = getSortedRows()
-        .filter((r) => !r.disabled)
-        .map((r) => r.id);
+      const ids = getEnabledSortedRows().map((r) => r.id);
       const selected = sel.getSelectedKeys();
       return ids.length > 0 && ids.every((id) => selected.includes(id))
         ? sel.clearSelection(d)
@@ -358,7 +394,7 @@ export const tablePrimitive = definePrimitive({
     };
     const handleKeyDown: TableApi['handleKeyDown'] = (ev, from) => {
       const s = ctx.store.get();
-      const enabled = getSortedRows().filter((r) => !r.disabled);
+      const enabled = getEnabledSortedRows();
       const cols = s.columns;
       const origin = s.disabled ? null : (from ?? resolveStopCell(s, enabled, cols));
       if (!origin || enabled.length === 0 || cols.length === 0) return;
@@ -409,6 +445,7 @@ export const tablePrimitive = definePrimitive({
     };
     return {
       getSortedRows,
+      getStopCell,
       getSort: () => ({ key: ctx.store.get().sortKey, direction: ctx.store.get().sortDirection }),
       setSort,
       toggleSort,
@@ -594,11 +631,7 @@ export const tablePrimitive = definePrimitive({
           }),
         attrs: (s, { id, props, api }) => {
           const dis = s.disabled || Boolean(props.disabled);
-          const stop = resolveStopCell(
-            s,
-            api.getSortedRows().filter((r) => !r.disabled),
-            s.columns,
-          );
+          const stop = dis ? null : api.getStopCell();
           return {
             id: `${id}-cell-${safeKey(props.rowKey)}-${safeKey(props.colKey)}`,
             'aria-colindex': String(props.colIndex),
@@ -715,28 +748,35 @@ export function renderTable(
       s.sortKey === col.key && s.sortDirection ? (s.sortDirection === 'asc' ? '▴' : '▾') : ' ';
     const inner = col.sortable
       ? [
-          put(instance.part('sortTrigger', colProps), {
-            container: 'row',
-            tooltip: tip,
-            styleOverride: { justifyContent: alignJustify(align) },
-            children: [
-              hdrGlyph,
-              div().truncate().child(col.label),
-              put(instance.part('sortIndicator', colProps), {
-                container: 'row',
-                children: [arrow],
-              }),
-            ],
-          }),
+          applyAlignJustify(
+            put(instance.part('sortTrigger', colProps), {
+              container: 'row',
+              tooltip: tip,
+              children: [
+                hdrGlyph,
+                div().truncate().child(col.label),
+                put(instance.part('sortIndicator', colProps), {
+                  container: 'row',
+                  children: [arrow],
+                }),
+              ],
+            }),
+            align,
+          ),
         ]
       : [hdrGlyph, div().truncate().child(col.label)];
-    return put(instance.part('columnHeader', colProps), {
-      container: 'row',
-      variant: col.sortable ? 'sortable' : 'static',
-      tooltip: col.sortable ? undefined : tip,
-      styleOverride: colSizing(col, align),
-      children: inner,
-    });
+    return applyColSizing(
+      put(instance.part('columnHeader', colProps), {
+        container: 'row',
+        variant: col.sortable ? 'sortable' : 'static',
+        tooltip: col.sortable ? undefined : tip,
+        children: inner,
+      }),
+      col,
+      align,
+      env.tokens.space.s0,
+      env.tokens.space.s1,
+    );
   });
 
   const headerEl = put(instance.part('header'), {
@@ -769,32 +809,37 @@ export function renderTable(
       const cellKey = `${row.id}|${col.key}`;
       const norm = normalizeCell(row.cells[col.key], col);
       const align = colAlign(col);
-      return put(
-        instance.part('cell', {
-          value: cellKey,
-          rowKey: row.id,
-          colKey: col.key,
-          colIndex: colIdx + 1 + colOffset,
-          disabled: rowDisabled,
-          hasAction: norm.action !== undefined,
-        }),
-        {
-          container: 'row',
-          variant: norm.action ? 'action' : col.numeric || align === 'right' ? 'numeric' : align,
-          tooltip: norm.tooltip,
-          styleOverride: colSizing(col, align),
-          children: buildCellNodes(
-            context,
-            env.tokens,
-            shared,
-            instance,
-            row.id,
-            col,
-            cellKey,
-            norm,
-            rowDisabled,
-          ),
-        },
+      return applyColSizing(
+        put(
+          instance.part('cell', {
+            value: cellKey,
+            rowKey: row.id,
+            colKey: col.key,
+            colIndex: colIdx + 1 + colOffset,
+            disabled: rowDisabled,
+            hasAction: norm.action !== undefined,
+          }),
+          {
+            container: 'row',
+            variant: norm.action ? 'action' : col.numeric || align === 'right' ? 'numeric' : align,
+            tooltip: norm.tooltip,
+            children: buildCellNodes(
+              context,
+              env.tokens,
+              shared,
+              instance,
+              row.id,
+              col,
+              cellKey,
+              norm,
+              rowDisabled,
+            ),
+          },
+        ),
+        col,
+        align,
+        env.tokens.space.s0,
+        env.tokens.space.s1,
       );
     });
     return put(
@@ -808,21 +853,24 @@ export function renderTable(
     );
   });
 
-  const emptyEl = put(instance.part('empty'), {
-    container: 'column',
-    children:
-      emptyZone != null
-        ? [emptyZone]
-        : [
-            div().text_color(env.tokens.colors.foreground).child(s.emptyMessage),
-            emptyDescription
-              ? div()
-                  .text_size(env.tokens.fontSize.xs)
-                  .text_color(env.tokens.colors.soft)
-                  .child(emptyDescription)
-              : null,
-          ],
-  });
+  const emptyEl =
+    sortedRows.length === 0
+      ? put(instance.part('empty'), {
+          container: 'column',
+          children:
+            emptyZone != null
+              ? [emptyZone]
+              : [
+                  div().text_color(env.tokens.colors.foreground).child(s.emptyMessage),
+                  emptyDescription
+                    ? div()
+                        .text_size(env.tokens.fontSize.xs)
+                        .text_color(env.tokens.colors.soft)
+                        .child(emptyDescription)
+                    : null,
+                ],
+        })
+      : null;
   const bodyEl = put(instance.part('body'), {
     container: 'column',
     styleOverride: maxHeight !== undefined ? { maxHeight } : undefined,
@@ -1105,23 +1153,41 @@ function colAlign(col: TableColumn): 'left' | 'center' | 'right' {
   return col.align ?? (col.numeric ? 'right' : 'left');
 }
 
-function alignJustify(align: 'left' | 'center' | 'right'): 'start' | 'center' | 'end' {
-  return align === 'right' ? 'end' : align === 'center' ? 'center' : 'start';
+function applyAlignJustify(
+  el: NativeElement | null,
+  align: 'left' | 'center' | 'right',
+): NativeElement | null {
+  if (el === null) return null;
+  if (align === 'right') el.justify_end();
+  else if (align === 'center') el.justify_center();
+  else el.justify_start();
+  return el;
 }
 
-function colSizing(col: TableColumn, align: 'left' | 'center' | 'right'): SkinPartStyle {
-  const justifyContent = alignJustify(align);
-  if (col.width !== undefined)
-    return {
-      width: col.width,
-      minWidth: col.minWidth ?? col.width,
-      flexGrow: 0,
-      flexShrink: 0,
-      justifyContent,
-    };
-  return col.minWidth !== undefined
-    ? { width: col.minWidth, minWidth: col.minWidth, flexGrow: 1, flexShrink: 0, justifyContent }
-    : { width: 0, flexGrow: 1, minWidth: 0, justifyContent };
+function applyColSizing(
+  el: NativeElement | null,
+  col: TableColumn,
+  align: 'left' | 'center' | 'right',
+  zero: number,
+  one: number,
+): NativeElement | null {
+  if (el === null) return null;
+  if (col.width !== undefined) {
+    el.w(col.width);
+    el.min_w(col.minWidth ?? col.width);
+    el.flex_grow(zero);
+    el.flex_shrink(zero);
+  } else if (col.minWidth !== undefined) {
+    el.w(col.minWidth);
+    el.min_w(col.minWidth);
+    el.flex_grow(one);
+    el.flex_shrink(zero);
+  } else {
+    el.w(zero);
+    el.min_w(zero);
+    el.flex_grow(one);
+  }
+  return applyAlignJustify(el, align);
 }
 
 function hasRichRows(rows: readonly TableRowData[], cols: readonly TableColumn[]): boolean {
@@ -1133,19 +1199,61 @@ function hasRichRows(rows: readonly TableRowData[], cols: readonly TableColumn[]
   );
 }
 
+const ENABLED_PART_STATE: TablePartState = {
+  disabled: false,
+  selected: false,
+  focused: false,
+  active: false,
+  checked: false,
+  indeterminate: false,
+  missing: false,
+};
+
+const DISABLED_PART_STATE: TablePartState = {
+  disabled: true,
+  selected: false,
+  focused: false,
+  active: false,
+  checked: false,
+  indeterminate: false,
+  missing: false,
+};
+
 function partState(disabled: boolean, patch?: Partial<TablePartState>): TablePartState {
+  if (
+    patch === undefined ||
+    !(
+      patch.selected ||
+      patch.focused ||
+      patch.active ||
+      patch.checked ||
+      patch.indeterminate ||
+      patch.missing
+    )
+  ) {
+    return disabled ? DISABLED_PART_STATE : ENABLED_PART_STATE;
+  }
   return {
     disabled,
-    selected: false,
-    focused: false,
-    active: false,
-    checked: false,
-    indeterminate: false,
-    missing: false,
-    ...patch,
+    selected: patch.selected === true,
+    focused: patch.focused === true,
+    active: patch.active === true,
+    checked: patch.checked === true,
+    indeterminate: patch.indeterminate === true,
+    missing: patch.missing === true,
   };
 }
 
+const SAFE_KEY_CACHE = new Map<string, string>();
+const MAX_SAFE_KEY_CACHE_SIZE = 2048;
+
 function safeKey(raw: string): string {
-  return raw.replace(/[^A-Za-z0-9_-]/g, '_');
+  const cached = SAFE_KEY_CACHE.get(raw);
+  if (cached !== undefined) return cached;
+  const cleaned = raw.replace(/[^A-Za-z0-9_-]/g, '_');
+  if (SAFE_KEY_CACHE.size >= MAX_SAFE_KEY_CACHE_SIZE) {
+    SAFE_KEY_CACHE.clear();
+  }
+  SAFE_KEY_CACHE.set(raw, cleaned);
+  return cleaned;
 }

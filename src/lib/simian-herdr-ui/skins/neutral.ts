@@ -20,6 +20,7 @@ import { buildNeutralBreadcrumbSkin } from './neutral-breadcrumb.ts';
 import { buildNeutralCalendarSkin } from './neutral-calendar.ts';
 import { buildNeutralCardSkin } from './neutral-card.ts';
 import { buildNeutralCarouselSkin } from './neutral-carousel.ts';
+import { buildNeutralChartTooltipSkin } from './neutral-chart-tooltip.ts';
 import { buildNeutralCheckboxSkin } from './neutral-checkbox.ts';
 import { buildNeutralCollapsibleSkin } from './neutral-collapsible.ts';
 import { buildNeutralColorPickerSkin } from './neutral-color-picker.ts';
@@ -32,12 +33,15 @@ import { buildNeutralDrawerSkin } from './neutral-drawer.ts';
 import { buildNeutralEmptyStateSkin } from './neutral-empty-state.ts';
 import { buildNeutralFieldSkin } from './neutral-field.ts';
 import { buildNeutralFileInputSkin } from './neutral-file-input.ts';
+import { buildNeutralFlowGraphSkin } from './neutral-flow-graph.ts';
 import { buildNeutralGalacticBackdropSkin } from './neutral-galactic-backdrop.ts';
 import { buildNeutralHoverCardSkin } from './neutral-hover-card.ts';
+import { buildNeutralImageCropperSkin } from './neutral-image-cropper.ts';
 import { buildNeutralInputSkin } from './neutral-input.ts';
 import { buildNeutralKeyboardHintSkin } from './neutral-keyboard-hint.ts';
 import { buildNeutralLabelSkin } from './neutral-label.ts';
 import { buildNeutralLabelValueSkin } from './neutral-label-value.ts';
+import { buildNeutralLineChartSkin } from './neutral-line-chart.ts';
 import { buildNeutralListItemSkin } from './neutral-list-item.ts';
 import { buildNeutralListboxSkin } from './neutral-listbox.ts';
 import { buildNeutralMenuSkin } from './neutral-menu.ts';
@@ -60,6 +64,7 @@ import { buildNeutralSelectSkin } from './neutral-select.ts';
 import { buildNeutralSeparatorSkin } from './neutral-separator.ts';
 import { buildNeutralSkeletonSkin } from './neutral-skeleton.ts';
 import { buildNeutralSliderSkin } from './neutral-slider.ts';
+import { buildNeutralSparklineSkin } from './neutral-sparkline.ts';
 import { buildNeutralSpinnerSkin } from './neutral-spinner.ts';
 import { buildNeutralStepperSkin } from './neutral-stepper.ts';
 import { buildNeutralTableSkin } from './neutral-table.ts';
@@ -75,6 +80,7 @@ import { buildNeutralToolbarSkin } from './neutral-toolbar.ts';
 import { buildNeutralTooltipSkin } from './neutral-tooltip.ts';
 import { buildNeutralTreeSkin } from './neutral-tree.ts';
 import { buildNeutralTriggerMenuSkin } from './neutral-trigger-menu.ts';
+import { buildNeutralViewportSkin } from './neutral-viewport.ts';
 import { buildNeutralVirtualListSkin } from './neutral-virtual-list.ts';
 import type { KitTokens } from './tokens.ts';
 
@@ -149,6 +155,12 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     'navigation-menu': buildNeutralNavigationMenuSkin,
     select: buildNeutralSelectSkin,
     'galactic-backdrop': buildNeutralGalacticBackdropSkin,
+    'chart-tooltip': buildNeutralChartTooltipSkin,
+    sparkline: buildNeutralSparklineSkin,
+    viewport: buildNeutralViewportSkin,
+    'flow-graph': buildNeutralFlowGraphSkin,
+    'image-cropper': buildNeutralImageCropperSkin,
+    'line-chart': buildNeutralLineChartSkin,
   },
   fallback: buildNeutralFallbackSkin,
 });

@@ -253,28 +253,48 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
     el.role(gpuiRole);
   }
 
-  const partAddress = formatPartAddress(part.instanceId, part.slot, part.key);
   const stateRecord = part.state as Readonly<Record<string, unknown>>;
   const isNativeDisabled = stateRecord.disabled === true && part.attrs['aria-disabled'] !== 'true';
   const isSemanticallyDisabled =
     stateRecord.disabled === true || part.attrs['aria-disabled'] === 'true';
 
+  const isFocusable = part.focusMode !== undefined;
+  const hasAnyEvents =
+    isFocusable ||
+    part.hasPress ||
+    part.onKeyDown !== undefined ||
+    part.onKeyUp !== undefined ||
+    part.onPointerDown !== undefined ||
+    part.onPointerUp !== undefined ||
+    part.onPointerMove !== undefined ||
+    part.onHoverChange !== undefined ||
+    part.onWheel !== undefined ||
+    part.onFocus !== undefined ||
+    part.onBlur !== undefined;
+
+  const partAddress = hasAnyEvents ? formatPartAddress(part.instanceId, part.slot, part.key) : '';
+
   const isFocused =
     options.focused === true ||
     stateRecord.focused === true ||
-    (env.host?.isPartFocused(partAddress) ?? false);
+    (isFocusable && env.host !== undefined ? env.host.isPartFocused(partAddress) : false);
 
-  const resolvedTabOrder = resolveTabOrder(part, options.tabIndex, isNativeDisabled);
+  const resolvedTabOrder =
+    isFocusable || options.tabIndex !== undefined
+      ? resolveTabOrder(part, options.tabIndex, isNativeDisabled)
+      : TAB_ORDER_NONE;
   if (resolvedTabOrder.tabIndex !== null) {
     el.tab_index(resolvedTabOrder.tabIndex);
     el.tab_stop(resolvedTabOrder.tabStop);
-  } else if (isNativeDisabled && part.focusMode !== undefined) {
+  } else if (isNativeDisabled && isFocusable) {
     el.tab_stop(false);
   }
 
-  const existingHandle = env.host?.getFocusHandle(partAddress);
-  if (existingHandle !== undefined) {
-    el.track_focus(existingHandle);
+  if (isFocusable && env.host !== undefined) {
+    const existingHandle = env.host.getFocusHandle(partAddress);
+    if (existingHandle !== undefined) {
+      el.track_focus(existingHandle);
+    }
   }
 
   applyAriaSemanticsToElement(el, part, isFocused, isSemanticallyDisabled);
@@ -308,15 +328,17 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
     });
   }
 
-  wirePartEvents(
-    el,
-    instance,
-    part,
-    partAddress,
-    env.host,
-    options.notifyOnActivation,
-    options.windowDrag,
-  );
+  if (hasAnyEvents) {
+    wirePartEvents(
+      el,
+      instance,
+      part,
+      partAddress,
+      env.host,
+      options.notifyOnActivation,
+      options.windowDrag,
+    );
+  }
 
   if (
     (options.glyphOrientation !== undefined || resolvedStyle.glyph?.text !== undefined) &&
