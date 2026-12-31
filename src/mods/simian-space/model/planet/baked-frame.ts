@@ -37,20 +37,16 @@ export function framePlanet(
   const { geometry } = resolved;
   const radius = geometry.radius;
   const tile = (id: string, href: string, offset: number) =>
-    element(
-      'g',
-      { id },
-      [-1, 0, 1].map((copy) =>
-        element('image', {
-          href,
-          x: String(448 - 2 * radius + (copy + offset) * 4 * radius),
-          y: String(448 - radius),
-          width: String(4 * radius),
-          height: String(2 * radius),
-          preserveAspectRatio: 'none',
-        }),
-      ),
-    );
+    element('g', { id }, [
+      element('image', {
+        href,
+        x: String(448 - 4 * radius + (((offset + 0.5) % 1) - 0.5) * 4 * radius),
+        y: String(448 - radius),
+        width: String(8 * radius),
+        height: String(2 * radius),
+        preserveAspectRatio: 'none',
+      }),
+    ]);
   const input = (href: string, result: string) =>
     element('feImage', {
       href,
