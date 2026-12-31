@@ -1,8 +1,5 @@
 import type { Context } from 'gpui-kit';
-import {
-  placeRecipe,
-  type SkyPlace,
-} from '../../../lib/simian-herdr-ui/components/galactic-backdrop/place.ts';
+import type { SkyPlace } from '../../../lib/simian-herdr-ui/components/galactic-backdrop/place.ts';
 
 import { isWindowVisible } from '../io/herdr.ts';
 import { PlaceSkyStore } from '../io/place-skies.ts';
@@ -21,11 +18,11 @@ export class PlaceSkies {
   private loadingImage: string | null = null;
   private loading = false;
   private closed = false;
-  private readonly store: Pick<PlaceSkyStore, 'prepare'>;
+  private readonly store: Pick<PlaceSkyStore, 'forPlace'>;
   private readonly visible: () => boolean;
 
   constructor(
-    store: Pick<PlaceSkyStore, 'prepare'> = new PlaceSkyStore(),
+    store: Pick<PlaceSkyStore, 'forPlace'> = new PlaceSkyStore(),
     visible: () => boolean = isWindowVisible,
   ) {
     this.store = store;
@@ -73,7 +70,7 @@ export class PlaceSkies {
           this.pending = null;
           return;
         }
-        const path = await this.store.prepare(placeRecipe(place), current);
+        const path = await this.store.forPlace(place, request.snapshot.mode, current);
         if (!current()) return;
         this.pending = null;
         if (path !== null) {

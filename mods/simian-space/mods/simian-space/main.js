@@ -94911,36 +94911,21 @@ function ensureScopedKeyBindings(cx) {
   }
 }
 
+// src/mods/simian-space/io/place-skies.ts
+import { mkdir as mkdir3, readdir as readdir2, unlink as unlink3 } from "fs/promises";
+import { appHome as appHome4, checking as checking5, readTextFile as readTextFile3, writeTextFile } from "herdr";
+import { join as join4 } from "path";
+
 // src/lib/simian-herdr-ui/components/galactic-backdrop/place.ts
-function placeRecipe(place) {
+function placeRecipe(place, choices = /* @__PURE__ */ new Map()) {
   const seed2 = hash(JSON.stringify([place.kind, place.parent?.id, place.id]));
-  const parent = place.parent ? placeRecipe(place.parent) : null;
+  const parent = place.parent ? placeRecipe(place.parent, choices) : null;
   const slots = parent ? 3 : 16;
-  const peers = Array.from(/* @__PURE__ */ new Set([...place.siblings, place.id])).sort();
-  const used = /* @__PURE__ */ new Set();
-  let slot = 0;
-  for (const peer of peers) {
-    if (used.size === slots) used.clear();
-    const candidate = hash(JSON.stringify([place.kind, place.parent?.id, peer]));
-    const preferred = candidate % slots;
-    let best = -1;
-    for (let i = 0; i < slots; i++) {
-      const choice = (preferred + i) % slots;
-      if (used.has(choice)) continue;
-      const sameHue = Array.from(used).some((other) => other % 4 === choice % 4);
-      const sameCore = Array.from(used).some(
-        (other) => Math.floor(other / 4) === Math.floor(choice / 4)
-      );
-      const score = parent ? 0 : (sameHue ? 0 : 2) + (sameCore ? 0 : 1);
-      if (score > best) {
-        best = score;
-        slot = choice;
-      }
-      if (parent || best === 3) break;
-    }
-    used.add(slot);
-    if (peer === place.id) break;
-  }
+  const group2 = `${opaqueKey(JSON.stringify([place.kind, place.parent?.id]))}.`;
+  const key = group2 + opaqueKey(place.id);
+  const saved = choices.get(key);
+  const value = saved ?? allocate(place, choices, group2, slots, key);
+  const slot = value % slots;
   const palette = parent?.palette ?? slot % 4;
   const quadrant = parent ? (parent.quadrant + 1 + slot) % 4 : Math.floor(slot / 4);
   const orientation = (palette + quadrant) % 4;
@@ -94951,12 +94936,67 @@ function placeRecipe(place) {
     quadrant,
     orientation,
     density: 280 + seed2 % 980,
-    marker: peers.length > slots ? peers.indexOf(place.id) + 1 : null
+    marker: value < slots ? null : Math.floor(value / slots)
   };
 }
 function skyFileName(recipe) {
   const key = JSON.stringify(recipe);
   return `sky-2-${hash(key).toString(16)}-${hash(key, 2538058380).toString(16)}.svg`;
+}
+function opaqueKey(value) {
+  return hash(value).toString(16).padStart(8, "0") + hash(value, 2538058380).toString(16).padStart(8, "0");
+}
+function allocate(place, choices, group2, slots, key) {
+  const peers = Array.from(/* @__PURE__ */ new Set([...place.siblings, place.id])).sort();
+  const present = new Set(peers.map((id) => group2 + opaqueKey(id)));
+  const retired = /* @__PURE__ */ new Map();
+  const used = /* @__PURE__ */ new Set();
+  const numbers = /* @__PURE__ */ new Set();
+  for (const [id, value] of choices) {
+    if (!id.startsWith(group2)) continue;
+    if (value >= slots) numbers.add(Math.floor(value / slots));
+    else {
+      used.add(value);
+      if (!present.has(id)) retired.set(value, id);
+    }
+  }
+  let nextNumber = slots + 1;
+  for (const peer of peers) {
+    const id = group2 + opaqueKey(peer);
+    if (choices.has(id)) continue;
+    const preferred = hash(JSON.stringify([place.kind, place.parent?.id, peer])) % slots;
+    const reclaim = used.size === slots && retired.size > 0;
+    let best = -1;
+    let slot = preferred;
+    for (let i = 0; i < slots; i++) {
+      const choice = (preferred + i) % slots;
+      if (reclaim ? !retired.has(choice) : used.has(choice)) continue;
+      const sameHue = Array.from(used).some((other) => other % 4 === choice % 4);
+      const sameCore = Array.from(used).some(
+        (other) => Math.floor(other / 4) === Math.floor(choice / 4)
+      );
+      const score = place.parent ? 0 : (sameHue ? 0 : 2) + (sameCore ? 0 : 1);
+      if (score > best) {
+        slot = choice;
+        best = score;
+      }
+      if (place.parent || best === 3) break;
+    }
+    const old = retired.get(slot);
+    if (old !== void 0) {
+      choices.delete(old);
+      retired.delete(slot);
+    }
+    if (best < 0) {
+      while (numbers.has(nextNumber)) nextNumber++;
+      choices.set(id, slots * nextNumber + slot);
+      nextNumber++;
+    } else {
+      choices.set(id, slot);
+      used.add(slot);
+    }
+  }
+  return choices.get(key) ?? 0;
 }
 function hash(text, initial = 2166136261) {
   let value = initial;
@@ -94965,15 +95005,35 @@ function hash(text, initial = 2166136261) {
 }
 
 // src/mods/simian-space/io/place-skies.ts
-import { mkdir as mkdir3, readdir as readdir2, unlink as unlink3 } from "fs/promises";
-import { appHome as appHome4, checking as checking5, readTextFile as readTextFile3, writeTextFile } from "herdr";
-import { join as join4 } from "path";
 var ROOT = "data/simian-space/skies";
 var LIMIT = 16;
 var OWNED = /^sky-\d+-[0-9a-f]{1,8}-[0-9a-f]{1,8}\.svg$/;
 var PlaceSkyStore = class {
   files = /* @__PURE__ */ new Set();
   ready = false;
+  async forPlace(place, mode, current) {
+    if (checking5() || !current()) return null;
+    const dir = join4(appHome4(), ROOT);
+    await mkdir3(dir, { recursive: true });
+    const file = join4(dir, `slots-${mode}.json`);
+    for (let attempt = 0; attempt < 2 && current(); attempt++) {
+      const raw = await readTextFile3(file);
+      if (!current()) return null;
+      const choices = readSlots(raw);
+      const recipe = placeRecipe(place, choices);
+      const updated = JSON.stringify(Object.fromEntries(choices));
+      if (raw !== updated) {
+        try {
+          await writeTextFile(file, updated, raw);
+        } catch (error) {
+          if (attempt > 0 || !current() || await readTextFile3(file) === raw) throw error;
+          continue;
+        }
+      }
+      return this.prepare(recipe, current);
+    }
+    return null;
+  }
   async prepare(recipe, current) {
     if (checking5() || !current()) return null;
     const dir = join4(appHome4(), ROOT);
@@ -95004,6 +95064,22 @@ var PlaceSkyStore = class {
     return `${ROOT}/${name}`;
   }
 };
+function readSlots(raw) {
+  const entries = /* @__PURE__ */ new Map();
+  if (raw === null) return entries;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return entries;
+    for (const [id, value] of Object.entries(parsed)) {
+      if (!/^[a-f0-9]{16}\.[a-f0-9]{16}$/.test(id) || typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+        return /* @__PURE__ */ new Map();
+      entries.set(id, value);
+    }
+  } catch {
+    return /* @__PURE__ */ new Map();
+  }
+  return entries;
+}
 
 // src/mods/simian-space/runtime/place-skies.ts
 var PlaceSkies = class {
@@ -95059,7 +95135,7 @@ var PlaceSkies = class {
           this.pending = null;
           return;
         }
-        const path = await this.store.prepare(placeRecipe(place), current);
+        const path = await this.store.forPlace(place, request.snapshot.mode, current);
         if (!current()) return;
         this.pending = null;
         if (path !== null) {

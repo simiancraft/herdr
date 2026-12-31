@@ -18,13 +18,20 @@ import type { SimianSpaceSnapshot } from '../../../../src/mods/simian-space/mode
 import { herdrMock, importMod, installKitStandin, resetHerdrMock } from '../kit-standin.ts';
 
 await installKitStandin();
-type Store = {
+type PlaceStore = {
+  forPlace: (
+    place: SkyPlace,
+    mode: 'demo' | 'live',
+    current: () => boolean,
+  ) => Promise<string | null>;
+};
+type Store = PlaceStore & {
   prepare: (recipe: PlaceSkyRecipe, current: () => boolean) => Promise<string | null>;
 };
 const { PlaceSkyStore } = await importMod<{ PlaceSkyStore: new () => Store }>('io/place-skies.ts');
 const { PlaceSkies } = await importMod<{
   PlaceSkies: new (
-    store: Store,
+    store: PlaceStore,
     visible: () => boolean,
   ) => {
     lookup: (
@@ -114,7 +121,7 @@ test('render queues only, hidden or stale work is ignored, and failures retry on
   };
   const skies = new PlaceSkies(
     {
-      prepare: () => {
+      forPlace: () => {
         n++;
         if (n === 1) return Promise.reject(new Error('read only'));
         return Promise.resolve('test.svg');
@@ -152,4 +159,70 @@ test('render queues only, hidden or stale work is ignored, and failures retry on
   skies.lookup(snapshot, camera);
   skies.flush(cx);
   expect(n).toBe(3);
+});
+
+test('new neighbors never change saved colors, quadrants, or overflow numbers after restart', () => {
+  for (const kind of ['machine', 'factory', 'system'] as const) {
+    const ids = ['red', 'blue', 'gold', 'green', 'silver', 'amber'];
+    for (let count = 1; count <= ids.length; count++) {
+      const choices = new Map<string, number>();
+      const parent = kind === 'system' ? machine : undefined;
+      const places = ids
+        .slice(0, count)
+        .map((id) => ({ kind, id, siblings: ids.slice(0, count), ...(parent ? { parent } : {}) }));
+      const initial = places.map((p) => placeRecipe(p, choices));
+      const restored = new Map<string, number>(JSON.parse(JSON.stringify([...choices])));
+      const siblings = ['added', ...ids.slice(0, count)];
+      const withNeighbor = places.map((p) => ({
+        ...p,
+        siblings,
+        ...(parent ? { parent: { ...parent, siblings: ['added', ...parent.siblings] } } : {}),
+      }));
+      const first = withNeighbor[0];
+      if (!first) throw new Error('Missing initial place');
+      placeRecipe({ ...first, id: 'added' }, restored);
+      expect(withNeighbor.map((p) => placeRecipe(p, restored))).toEqual(initial);
+    }
+  }
+});
+
+test('keep departed slots until a new sibling needs the last one', () => {
+  const choices = new Map<string, number>();
+  const first: SkyPlace = { kind: 'system', id: 'first', siblings: [], parent: machine };
+  const initial = placeRecipe(first, choices);
+  placeRecipe({ ...first, id: 'second' }, choices);
+  expect(placeRecipe(first, choices)).toEqual(initial);
+  const full = ['second', 'third', 'fourth'];
+  const newest = placeRecipe({ ...first, id: 'third', siblings: full }, choices);
+  expect(newest.marker).toBeNull();
+  expect(newest.quadrant).toBe(initial.quadrant);
+});
+
+test('a broken list recovers atomically and Demo and Live never share assignments', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'sky-choices-'));
+  try {
+    herdrMock.appHome = () => home;
+    herdrMock.checking = () => false;
+    herdrMock.readTextFile = async (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
+    herdrMock.writeTextFile = (path, text, expected) => {
+      expect(existsSync(path) ? readFileSync(path, 'utf8') : null).toBe(expected);
+      writeFileSync(path, text);
+      return Promise.resolve(null);
+    };
+    const dir = join(home, 'data/simian-space/skies');
+    const first = await new PlaceSkyStore().forPlace(machine, 'demo', () => true);
+    const list = join(dir, 'slots-demo.json');
+    const live = join(dir, 'slots-live.json');
+    expect(existsSync(live)).toBe(false);
+    const bytes = readFileSync(list, 'utf8');
+    expect(bytes).not.toMatch(/north|south|east|machine/);
+    await new PlaceSkyStore().forPlace({ ...machine, id: 'new' }, 'live', () => true);
+    expect(existsSync(live)).toBe(true);
+    expect(readFileSync(list, 'utf8')).toBe(bytes);
+    writeFileSync(list, '{broken');
+    expect(await new PlaceSkyStore().forPlace(machine, 'demo', () => true)).toBe(first);
+    expect(readFileSync(list, 'utf8')).toBe(bytes);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
