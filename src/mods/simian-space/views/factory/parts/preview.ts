@@ -78,6 +78,7 @@ export function previewPhase(
   stations: readonly Station[],
   box: DiagramBox,
   collapsed: boolean,
+  decisions: number,
 ) {
   const people = stations.some((s) => s.role === 'decision' || s.role === 'parked');
   const total = stations.reduce((n, s) => n + (s.previewCount ?? 0), 0);
@@ -102,6 +103,17 @@ export function previewPhase(
         .items_center()
         .justify_between()
         .child(div().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label))
+        .when(
+          decisions > 0 &&
+            stations.some((s) => s.role === 'decision' && s.presence !== 'blueprint-only'),
+          (row) =>
+            row.child(
+              div()
+                .text_size(TEXT_SIZE.body)
+                .text_color(t.decision)
+                .child(`${decisions} to decide ·`),
+            ),
+        )
         .child(
           div()
             .text_color(people ? t.text : t.link)

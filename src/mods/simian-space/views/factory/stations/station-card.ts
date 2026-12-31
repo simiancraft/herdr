@@ -179,7 +179,11 @@ function renderStationMetrics(props: StationRowProps, isUnavailable: boolean): N
           div()
             .text_size(TEXT_SIZE.body)
             .font_semibold()
-            .text_color(stationCountColor(t, station))
+            .text_color(
+              station.role === 'decision' && !cards.some((c) => c.trackerState === 'open')
+                ? t.text
+                : stationCountColor(t, station),
+            )
             .child(split ? decisionLabel(station, cards) : String(cards.length)),
         ),
     );

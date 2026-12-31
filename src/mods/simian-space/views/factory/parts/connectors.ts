@@ -6,7 +6,6 @@
 import { type Color, type NativeElement, PathBuilder } from 'gpui-kit';
 import type { DiagramEdge } from '../../../model/factory/routes.ts';
 import type { DiagramRoute } from '../../../model/geometry.ts';
-import type { Phase } from '../../../model/types.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 
 const CONNECTOR_STROKE_W = 1.5;
@@ -21,7 +20,6 @@ export function renderDiagramConnectors(
   t: UiTokens,
   routes: readonly DiagramRoute[],
   edgeByKey: ReadonlyMap<string, DiagramEdge>,
-  phaseById: ReadonlyMap<string, Phase>,
   focused: boolean,
 ): NativeElement[] {
   const solidByColor = new Map<Color, DiagramRoute[]>();
@@ -29,7 +27,7 @@ export function renderDiagramConnectors(
 
   for (const route of routes) {
     const edge = edgeByKey.get(`${route.from}->${route.to}`);
-    const color = routeColor(t, route, edge, phaseById, focused);
+    const color = routeColor(t, route, edge, focused);
     const targetMap = edge?.rework === true ? dashedByColor : solidByColor;
     const bucket = targetMap.get(color);
     if (bucket !== undefined) {
@@ -46,7 +44,6 @@ function routeColor(
   t: UiTokens,
   route: DiagramRoute,
   edge: DiagramEdge | undefined,
-  phaseById: ReadonlyMap<string, Phase>,
   focused: boolean,
 ): Color {
   if (edge?.subdued === true) {
@@ -55,8 +52,6 @@ function routeColor(
   if (focused) {
     return t.cyan;
   }
-  const fromPhase = phaseById.get(route.from);
-  const toPhase = phaseById.get(route.to);
   const involvesDeadLetters =
     route.from === 'phase-dead-letters' ||
     route.to === 'phase-dead-letters' ||
@@ -65,19 +60,7 @@ function routeColor(
   if (involvesDeadLetters) {
     return t.discrepancy;
   }
-  const involvesHoldOrDecision =
-    route.from === 'phase-human' ||
-    route.to === 'phase-human' ||
-    route.from === 'phase-waits' ||
-    route.to === 'phase-waits' ||
-    route.from === 'phase-parked' ||
-    route.to === 'phase-parked' ||
-    fromPhase?.column === 'decisions' ||
-    toPhase?.column === 'decisions';
-  if (involvesHoldOrDecision) {
-    return t.decision;
-  }
-  return t.cyanMuted;
+  return edge?.decision ? t.decision : t.cyanMuted;
 }
 
 function paintSolidGroups(
