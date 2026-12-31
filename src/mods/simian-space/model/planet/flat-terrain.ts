@@ -16,6 +16,7 @@ export function createFlatTerrainBake(
   domainHeight = 448,
   clock: () => number = Date.now,
   mode: 'resvg' | 'periodic' = 'resvg',
+  throughSurface = false,
 ) {
   range(width, 1, 2048, 'Width');
   range(height, 1, 2048, 'Height');
@@ -67,6 +68,25 @@ export function createFlatTerrainBake(
                 Number(a.k2 ?? 0) * av +
                 Number(a.k3 ?? 0) * bv +
                 Number(a.k4 ?? 0);
+            } else if (node.kind === 'feOffset') {
+              const sx = x - (Number(a.dx ?? 0) * width) / domainWidth;
+              const sy = y - (Number(a.dy ?? 0) * height) / domainHeight;
+              const ix = Math.floor(sx),
+                iy = Math.floor(sy);
+              const at = (xx: number, yy: number) => {
+                if (mode === 'resvg' && (xx < 0 || xx >= width || yy < 0 || yy >= height)) return 0;
+                return (
+                  source?.[
+                    (Math.max(0, Math.min(height - 1, yy)) * width +
+                      (((xx % width) + width) % width)) *
+                      4 +
+                      c
+                  ] ?? 0
+                );
+              };
+              value =
+                (at(ix, iy) * (1 - sx + ix) + at(ix + 1, iy) * (sx - ix)) * (1 - sy + iy) +
+                (at(ix, iy + 1) * (1 - sx + ix) + at(ix + 1, iy + 1) * (sx - ix)) * (sy - iy);
             } else if (node.kind === 'feColorMatrix') {
               value = matrix[c * 5 + 4] ?? 0;
               for (let k = 0; k < 4; k++)
@@ -96,7 +116,7 @@ export function createFlatTerrainBake(
       }
       previous = out;
       if (a.result) outputs.set(a.result, out);
-      if (a.result === 'terrain') break;
+      if (a.result === (throughSurface ? 'surface' : 'terrain')) break;
     }
     done = true;
   }
