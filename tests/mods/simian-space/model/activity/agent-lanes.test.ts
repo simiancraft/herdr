@@ -49,6 +49,40 @@ test('lanes come by finished turns, then working time, then name, and leave out 
   expect(result[0]?.coverage).toEqual({ coverage: 'full' });
 });
 
+test('an agent that is there stands above every ended one, and one that waits above both', () => {
+  const [busyEnded, ended, idle, working, waiting] = [1, 2, 3, 4, 5].map((n) =>
+    agentKey(`t${n}`, at(7)),
+  );
+  if (!(busyEnded && ended && idle && working && waiting)) throw new Error('five agents');
+  const turns = [5, 15, 25, 35].flatMap((min, turn) => [
+    change(at(8, min), busyEnded, 'done', 'working', turn),
+    change(at(8, min + 5), busyEnded, 'working', 'done', turn + 1),
+  ]);
+  const days = [
+    day(
+      [{ startMs: at(8), endMs: now }],
+      [
+        change(at(8), busyEnded, null, 'done', 0),
+        change(at(8), ended, null, 'idle'),
+        change(at(8), idle, null, 'idle'),
+        change(at(8), working, null, 'working', 0),
+        change(at(8), waiting, null, 'blocked'),
+        ...turns,
+        change(at(8, 45), working, 'working', 'done', 1),
+      ],
+    ),
+  ];
+  const result = lanes(days, [
+    agentNow(idle, 'Idle'),
+    agentNow(working, 'Working', { status: 'working' }),
+    agentNow(waiting, 'Waiting', { status: 'blocked' }),
+  ]);
+  expect(result.map((l) => l.key.match(/t\d/)?.[0])).toEqual(['t5', 't4', 't3', 't1', 't2']);
+  expect(result.map((l) => l.now.present)).toEqual([true, true, true, false, false]);
+  expect(result[2]?.finishedTurns).toEqual({ known: true, count: 0, atLeast: false });
+  expect(result[3]?.finishedTurns).toEqual({ known: true, count: 4, atLeast: false });
+});
+
 test('counts are lower bounds only for time in which the agent could have been there', () => {
   const old = agentKey('t5', localMs(2026, 6, 15, 7));
   const fresh = agentKey('t6', at(8, 30));

@@ -13,6 +13,7 @@
  * Imports ONLY from `model/` (zero `io/`, `ui/`, `herdr`, or `gpui-kit` imports).
  */
 
+import { runSteps, type Steps } from '../steps.ts';
 import { filterAfterwardsAgainstObserved } from './record.ts';
 import { localDayBounds, localHourStartMs } from './time.ts';
 import {
@@ -390,6 +391,14 @@ export function buildRecordTimelines(
   records: readonly HistoryDayRecord[],
   openUntilMs?: number,
 ): RecordTimelines {
+  return runSteps(recordTimelineSteps(records, openUntilMs));
+}
+
+/** `buildRecordTimelines` in small pieces: it pauses after each day and each agent. */
+export function* recordTimelineSteps(
+  records: readonly HistoryDayRecord[],
+  openUntilMs?: number,
+): Steps<RecordTimelines> {
   const spans = collectMergedSpans(records);
   const last = spans[spans.length - 1];
   if (
@@ -401,7 +410,7 @@ export function buildRecordTimelines(
     spans[spans.length - 1] = { startMs: last.startMs, endMs: openUntilMs };
   }
   const agents: AgentTimeline[] = [];
-  for (const group of groupChangesByAgent(records)) {
+  for (const group of yield* groupChangesByAgent(records)) {
     const { segments, turnEvents } = evaluateAgentTimeline(spans, group.changes);
     const lastChange = group.changes[group.changes.length - 1];
     const lastSegment = segments[segments.length - 1];
@@ -412,6 +421,7 @@ export function buildRecordTimelines(
       turnEvents,
       lastSeenMs: Math.max(lastChange?.atMs ?? 0, lastSegment?.endMs ?? 0),
     });
+    yield;
   }
   return { spans, agents };
 }
@@ -512,7 +522,7 @@ function compareAgentChanges(a: HistoryAgentChange, b: HistoryAgentChange): numb
  * Groups changes per agent in the order `collectAgentChanges` gives, formatting each distinct
  * key object once (parsed records share one key object per agent and file).
  */
-function groupChangesByAgent(records: readonly HistoryDayRecord[]): ChangeGroup[] {
+function* groupChangesByAgent(records: readonly HistoryDayRecord[]): Steps<readonly ChangeGroup[]> {
   const keyByObject = new Map<HistoryAgentKey, string>();
   const groups = new Map<string, ChangeGroup>();
   for (const rec of records) {
@@ -526,9 +536,11 @@ function groupChangesByAgent(records: readonly HistoryDayRecord[]): ChangeGroup[
       if (group === undefined) groups.set(key, { agent: change.agent, key, changes: [change] });
       else group.changes.push(change);
     }
+    yield;
   }
   for (const group of groups.values()) {
     if (!isSortedBy(group.changes, compareAgentChanges)) group.changes.sort(compareAgentChanges);
+    yield;
   }
   return [...groups.values()];
 }

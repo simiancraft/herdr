@@ -65,6 +65,8 @@ export class HistoryRecorder {
   private readonly checkGuard: () => boolean;
 
   private readonly pendingByDate = new Map<string, PendingDayBucket>();
+  /** Taken for the running flush and not in the file yet. */
+  private inFlight: readonly HistoryDayRecord[] = [];
   private readonly lastAgents = new Map<string, LastObservedAgent>();
   private readonly knownKeyByAddress = new Map<string, HistoryAgentKey>();
   private readonly lastBoardHourSig = new Map<string, string>();
@@ -75,6 +77,8 @@ export class HistoryRecorder {
   private activeFlush: Promise<void> | null = null;
   private closeFlush: Promise<void> | null = null;
   private closed = false;
+  /** Counts the agent changes recorded so far, so a reader knows when to look again. */
+  recordedChanges = 0;
 
   constructor(options?: HistoryRecorderOptions) {
     this.ioDeps = options?.ioDeps;
@@ -166,6 +170,15 @@ export class HistoryRecorder {
   }
 
   /**
+   * Everything recorded that is not in the files yet: the days a running flush is still writing
+   * and the buffered ones. A reader adds these to the stored days, or the last minute looks
+   * unobserved.
+   */
+  unsavedRecords(): readonly HistoryDayRecord[] {
+    return [...this.inFlight, ...this.pendingRecords()];
+  }
+
+  /**
    * Marks the recorder closed, waits for any in-flight write to finish, and writes
    * remaining buffered entries once before dropping in-memory tracking.
    */
@@ -237,9 +250,11 @@ export class HistoryRecorder {
     const snapshots = this.takePendingSnapshots();
     if (snapshots.length === 0) return Promise.resolve();
     this.lastFlushAtMs = nowMs;
+    this.inFlight = snapshots;
     const run = (async () => {
       for (const delta of snapshots) {
         const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
+        this.inFlight = this.inFlight.filter((record) => record !== delta);
         if (!res.saved && res.reason !== 'checking' && requeueOnFailure && !this.closed) {
           this.requeueFailedDelta(delta);
         }
@@ -252,6 +267,7 @@ export class HistoryRecorder {
     })().finally(() => {
       if (this.activeFlush === run) {
         this.activeFlush = null;
+        this.inFlight = [];
       }
     });
     this.activeFlush = run;
@@ -268,6 +284,7 @@ export class HistoryRecorder {
       seenKeys.add(keyStr);
       const prev = this.lastAgents.get(keyStr);
       if (prev === undefined) {
+        this.recordedChanges += 1;
         bucket.changes.push({
           atMs: nowMs,
           agent: obs.agent,
@@ -278,6 +295,7 @@ export class HistoryRecorder {
         this.lastAgents.set(keyStr, obs);
       } else if (prev.state !== obs.state || (obs.turn !== null && obs.turn !== prev.turn)) {
         const effectiveTurn = obs.turn ?? prev.turn;
+        this.recordedChanges += 1;
         bucket.changes.push({
           atMs: nowMs,
           agent: obs.agent,

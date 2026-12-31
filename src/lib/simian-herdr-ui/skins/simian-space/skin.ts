@@ -28,6 +28,7 @@ import { imageCropper } from './image-cropper.ts';
 import { keyboardHint } from './keyboard-hint.ts';
 import { label } from './label.ts';
 import { labelValue } from './label-value.ts';
+import { laneChart } from './lane-chart.ts';
 import { lineChart } from './line-chart.ts';
 import { listItem } from './list-item.ts';
 import { listbox } from './listbox.ts';
@@ -98,6 +99,7 @@ export const SIMIAN_SPACE_SKIN = defineSkin({
     viewport,
     'flow-graph': flowGraph,
     'image-cropper': imageCropper,
+    'lane-chart': laneChart,
     'line-chart': lineChart,
 
     'trigger-menu': triggerMenu,

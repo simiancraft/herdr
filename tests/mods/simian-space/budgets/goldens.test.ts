@@ -1,5 +1,5 @@
 /**
- * Golden full-tree hashes for every render-budget scene (all 33 scenes).
+ * Golden full-tree hashes for every render-budget scene.
  *
  * Captures a deterministic SHA-256 digest of the complete recorded element tree for each
  * scene (every node, text, tooltip, id, handler registration, builder call + argument,
@@ -258,9 +258,21 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
     'Events tab compact (650px, 50 rows)',
     'ba77bf488fb490a7ca60a18cc72c6c8898cbb81694ce6e519bab43b9f32477db',
   ],
+  [
+    'Activity wide (1100px, 45 agents, 14 days)',
+    '0e247ee9ff6c53ed3d682c335e9ba7fbf2a0b64554981e0be90cf6ce1628d171',
+  ],
+  [
+    'Activity with every lane open (1100px, 45 agents, 14 days)',
+    'c2d9586bb2c3cab9f173a01e136226e3b60dc5a87ea33b70c1a2bc62fee3bc34',
+  ],
+  [
+    'Activity compact (380px, 45 agents, 14 days)',
+    '58da7590679b0a68741b9ea2cb779f1209ca3f07da902d40badd06f8909af785',
+  ],
 ]);
 
-describe('golden element-tree hashes (all 33 budget scenes)', () => {
+describe('golden element-tree hashes (all budget scenes)', () => {
   test('every budget scene has a recorded golden hash', () => {
     expect(GOLDEN_HASHES.size).toBe(ALL_BUDGET_SCENES.length);
   });

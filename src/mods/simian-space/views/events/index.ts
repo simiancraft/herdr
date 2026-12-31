@@ -1,6 +1,9 @@
 import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import type { KitRenderContext } from '../../../../lib/simian-herdr-ui/adapter/render-part.ts';
+import { renderButton } from '../../../../lib/simian-herdr-ui/components/button/button.ts';
+import { ICONS } from '../../model/assets.ts';
 import { EVENTS_COMPACT_BREAKPOINT_W } from '../../model/format/event.ts';
 import type { EventsModePresentation } from '../../model/mode.ts';
 import { formatEventsCountLabel, matchesEventFilter } from '../../model/mode.ts';
@@ -11,7 +14,8 @@ import { sectionEyebrow } from '../../ui/section.ts';
 import { toggleChip } from '../../ui/toggle.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { virtualList } from '../../ui/virtual-list.ts';
-import { eventsTabLayout } from './layout.ts';
+import type { EventsScreen, EventsScreenState } from './activity/screen-state.ts';
+import { eventsScreenLayout, eventsTabLayout } from './layout.ts';
 import { EVENT_ROW_H, type EventRowLayout, renderEventRow } from './parts/event-row.ts';
 
 const EVENTS_MIN_LIST_H = 160;
@@ -32,6 +36,49 @@ interface EventsTabProps {
   handlers: EventsTabHandlers;
   canvasWidth: number;
   canvasHeight: number;
+}
+
+const SWITCH_H = 40;
+
+interface EventsScreenProps {
+  readonly t: UiTokens;
+  readonly kit: KitRenderContext;
+  readonly state: EventsScreenState;
+  /** Draws again after a choice. */
+  readonly refresh: () => void;
+  readonly canvasHeight: number;
+  /** Draws the chosen view into the height that is left below the switch. */
+  readonly latest: (height: number) => NativeElement;
+  readonly activity: (height: number) => NativeElement;
+}
+
+/** The two views of Events: what each agent reports now, and what happened over time. */
+export function renderEventsScreen(props: EventsScreenProps): NativeElement {
+  const { t, kit, state } = props;
+  kit.host?.beginTabOrderPass();
+  const choice = (screen: EventsScreen, label: string, leadingIcon: string, tooltip: string) =>
+    renderButton(kit, {
+      id: `events-${screen}`,
+      size: 'sm',
+      label,
+      leadingIcon,
+      tooltip,
+      selected: state.screen === screen,
+      onPress: () => {
+        state.screen = screen;
+        props.refresh();
+      },
+    });
+  const contentHeight = Math.max(0, props.canvasHeight - SWITCH_H);
+  return eventsScreenLayout({
+    t,
+    switchHeight: SWITCH_H,
+    switchZones: [
+      choice('latest', 'Latest', ICONS.live, 'What each agent reports now'),
+      choice('activity', 'Activity', ICONS.activity, 'What happened over time'),
+    ],
+    viewZone: props[state.screen](contentHeight),
+  });
 }
 
 /** Virtualized latest reported states list (or synthetic timeline in demo mode). */

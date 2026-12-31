@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import {
   matchSamePositionDoubleClick,
   resolveRepeatClick,
@@ -2195,5 +2196,31 @@ describe('Needs you scroll anchor and unified list Back rule', () => {
       );
       expect(collapsedPhasesFor(restored, factory).has('phase-carving')).toBe(false);
     }
+  });
+});
+
+describe('opening something from Activity in Events', () => {
+  const snapshot = buildDemoSnapshot(Date.parse('2026-06-16T09:00:00Z'));
+  const index = indexSnapshot(snapshot);
+  const events = createInitialNavState({ demo: true, initialTab: 'events', initialScale: null });
+
+  test('Back from a factory opened there returns to Events', () => {
+    const factoryId = snapshot.factories[0]?.id ?? '';
+    const opened = navigate(events, { type: 'select-factory', factoryId }, snapshot, index);
+    expect(opened.camera).toEqual({ tab: 'factories', factoryId });
+    const back = navigate(opened, { type: 'back' }, snapshot, index);
+    expect(back.camera).toEqual({ tab: 'events' });
+    expect(back.history).toEqual([]);
+  });
+
+  test('Back from an agent opened there closes the agent and stays in Events', () => {
+    const bodyId = snapshot.bodies[0]?.id ?? '';
+    const opened = navigate(events, { type: 'select-body', bodyId }, snapshot, index);
+    expect(opened.camera).toEqual({ tab: 'events' });
+    expect(isListInspectorOpen(opened)).toBe(true);
+    const back = navigate(opened, { type: 'back' }, snapshot, index);
+    expect(back.camera).toEqual({ tab: 'events' });
+    expect(back.selection).toEqual({ kind: 'none' });
+    expect(isListInspectorOpen(back)).toBe(false);
   });
 });

@@ -7,6 +7,7 @@
 
 import { formatEventRequest } from '../format/event.ts';
 import { localHourStartMs } from '../history/time.ts';
+import { runSteps, type Steps } from '../steps.ts';
 import type { AgentSource } from './agent-sources.ts';
 import type { FactorySource } from './factory-lanes.ts';
 import { momentsInWindow } from './moments.ts';
@@ -22,13 +23,43 @@ export function buildEntries(
   toMs: number,
   nowMs: number,
 ): readonly ActivityEntry[] {
-  const out: ActivityEntry[] = [];
+  return runSteps(entrySteps(agents, factories, fromMs, toMs, nowMs));
+}
+
+/** `buildEntries` in small pieces: it pauses after each agent and each hour. */
+export function* entrySteps(
+  agents: readonly AgentSource[],
+  factories: readonly FactorySource[],
+  fromMs: number,
+  toMs: number,
+  nowMs: number,
+): Steps<readonly ActivityEntry[]> {
+  const unsorted: ActivityEntry[] = [];
   for (const agent of agents) {
-    pushRequest(out, agent, nowMs);
-    pushTurnGroups(out, agent, fromMs, toMs);
+    pushRequest(unsorted, agent, nowMs);
+    pushTurnGroups(unsorted, agent, fromMs, toMs);
+    yield;
   }
-  for (const factory of factories) pushRepositoryMoments(out, factory, fromMs, toMs);
-  return out.sort(compareNewestFirst);
+  for (const factory of factories) pushRepositoryMoments(unsorted, factory, fromMs, toMs);
+  return yield* sortNewestFirst(unsorted);
+}
+
+// Hour by hour, since sorting ten thousand entries at once takes too long for one piece.
+function* sortNewestFirst(entries: readonly ActivityEntry[]): Steps<readonly ActivityEntry[]> {
+  const byHour = new Map<number, ActivityEntry[]>();
+  for (const entry of entries) {
+    const hour = Math.floor(entry.atMs / HOUR_MS);
+    const list = byHour.get(hour);
+    if (list === undefined) byHour.set(hour, [entry]);
+    else list.push(entry);
+  }
+  yield;
+  const out: ActivityEntry[] = [];
+  for (const hour of [...byHour.keys()].sort((a, b) => b - a)) {
+    for (const entry of byHour.get(hour)?.sort(compareNewestFirst) ?? []) out.push(entry);
+    yield;
+  }
+  return out;
 }
 
 function agentTarget(agent: AgentSource): ActivityTarget {

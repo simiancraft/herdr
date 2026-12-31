@@ -61,6 +61,21 @@ export type SaveHistoryResult =
       readonly reason: 'checking' | 'invalid-date' | 'conflict' | 'io-error';
     };
 
+type DaySavedListener = (record: HistoryDayRecord) => void;
+
+const daySavedListeners = new Set<DaySavedListener>();
+
+/**
+ * Tells `listener` every day this window writes, as it stands in the file afterwards, so a
+ * reader of the stored days never has to read them again. Returns the way to stop.
+ */
+export function onHistoryDaySaved(listener: DaySavedListener): () => void {
+  daySavedListeners.add(listener);
+  return () => {
+    daySavedListeners.delete(listener);
+  };
+}
+
 /** Resolves the absolute history directory path inside Herdr's app home. */
 export function resolveHistoryDir(deps?: HistoryIoDeps): string {
   const homeDir = (deps?.appHome ?? appHome)().replace(/[\\/]+$/, '');
@@ -169,11 +184,13 @@ export async function mergeAndSaveHistoryDay(
     const { text, bytes, trimmed } = serializeDayRecordBounded(merged, maxBytes);
 
     if (priorRaw === text) {
+      publishDaySaved(text, delta.date, maxBytes);
       return { saved: true, bytes, trimmed, attempts: attempt };
     }
 
     try {
       await write(path, text, priorRaw);
+      publishDaySaved(text, delta.date, maxBytes);
       return { saved: true, bytes, trimmed, attempts: attempt };
     } catch {
       // Check whether another window updated the file concurrently; if so, re-read and re-merge.
@@ -235,4 +252,12 @@ export async function pruneOldHistoryFiles(
     }
   }
   return removed.sort();
+}
+
+// Reads back the written text: a day over its size limit is stored without its oldest changes.
+function publishDaySaved(text: string, dateKey: string, maxBytes: number): void {
+  if (daySavedListeners.size === 0) return;
+  const record = parseDayJsonText(text, dateKey, maxBytes);
+  if (record === null) return;
+  for (const listener of [...daySavedListeners]) listener(record);
 }

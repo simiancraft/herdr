@@ -15,6 +15,7 @@ import {
   resetHerdrMock,
   scrollMock,
 } from './kit-standin.ts';
+import { until } from './settle.ts';
 
 await installKitStandin();
 
@@ -1599,5 +1600,27 @@ describe('Factory startup', () => {
         view.close(cx);
       }
     });
+  }
+});
+
+test('evidence chosen in Demo or Live ends with a change between them', async () => {
+  herdrMock.props = () => ({ demo: true, tab: 'events' });
+  const cx = makeFakeContext();
+  const view = new SimianSpace();
+  view.init({}, cx);
+  const press = (id: string) => findById(view.render(), id)?.onClick?.({ click_count: 1 }, cx);
+  const draws = (id: string) => findById(view.render(), id) !== null;
+  try {
+    press('events-activity');
+    await until(() => draws('activity-tile-merged'), 'the Demo tiles');
+    press('activity-tile-merged');
+    await until(() => draws('activity-clear'), 'the merges of Demo');
+    press('top-demo-toggle');
+    press('top-demo-toggle');
+    press('nav-events');
+    await until(() => draws('activity-tile-merged'), 'the Demo tiles again');
+    expect(draws('activity-clear')).toBe(false);
+  } finally {
+    view.close(cx);
   }
 });

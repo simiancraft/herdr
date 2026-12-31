@@ -1,4 +1,4 @@
-import { v_flex } from 'gpui-base';
+import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { panel } from '../../ui/panel.ts';
 import { SPACE, type UiTokens } from '../../ui/tokens.ts';
@@ -10,6 +10,26 @@ export interface EventsTabLayoutProps {
   noteZone: NativeElement;
   filterZone: NativeElement;
   listZone: NativeElement;
+}
+
+/** The switch between the two views of Events, over the chosen one. */
+export function eventsScreenLayout(zones: {
+  readonly t: UiTokens;
+  readonly switchHeight: number;
+  readonly switchZones: readonly NativeElement[];
+  readonly viewZone: NativeElement;
+}): NativeElement {
+  const { t, switchHeight, switchZones, viewZone } = zones;
+  const bar = h_flex()
+    .w_full()
+    .flex_none()
+    .items_center()
+    .gap(SPACE.s3)
+    .px(SPACE.s6)
+    .h(switchHeight)
+    .bg(t.scrimSoft)
+    .children(switchZones);
+  return v_flex().size_full().min_h(SPACE.s0).child(bar).child(viewZone);
 }
 
 /** Arranges the Events screen header, scope note, filter chips, and list surface. */

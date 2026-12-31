@@ -43,6 +43,7 @@ import { buildNeutralInputSkin } from './neutral-input.ts';
 import { buildNeutralKeyboardHintSkin } from './neutral-keyboard-hint.ts';
 import { buildNeutralLabelSkin } from './neutral-label.ts';
 import { buildNeutralLabelValueSkin } from './neutral-label-value.ts';
+import { buildNeutralLaneChartSkin } from './neutral-lane-chart.ts';
 import { buildNeutralLineChartSkin } from './neutral-line-chart.ts';
 import { buildNeutralListItemSkin } from './neutral-list-item.ts';
 import { buildNeutralListboxSkin } from './neutral-listbox.ts';
@@ -172,6 +173,7 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     viewport: buildNeutralViewportSkin,
     'flow-graph': buildNeutralFlowGraphSkin,
     'image-cropper': buildNeutralImageCropperSkin,
+    'lane-chart': buildNeutralLaneChartSkin,
     'line-chart': buildNeutralLineChartSkin,
     'area-chart': buildNeutralAreaChartSkin,
     'bar-chart': buildNeutralBarChartSkin,

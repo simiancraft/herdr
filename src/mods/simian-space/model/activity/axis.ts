@@ -5,7 +5,13 @@
  */
 
 import { formatClock } from '../format/time.ts';
-import { formatLocalDateKey, localDayBounds, localHourStartMs } from '../history/time.ts';
+import {
+  formatLocalDateKey,
+  localDayBounds,
+  localHourStartMs,
+  recentLocalDateKeys,
+} from '../history/time.ts';
+import { HISTORY_RETENTION_DAYS } from '../history/types.ts';
 import { isValidEpochMs } from '../time.ts';
 import type {
   ActivityAxis,
@@ -19,18 +25,6 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 
-/** Elapsed length of a range; independent of clock changes. */
-export function rangeDurationMs(range: ActivityRange): number {
-  switch (range) {
-    case '1h':
-      return HOUR_MS;
-    case '24h':
-      return 24 * HOUR_MS;
-    case '14d':
-      return 14 * 24 * HOUR_MS;
-  }
-}
-
 /** A stored visit counts only when it is a valid time no later than now. */
 export function validLastVisit(lastVisitMs: number | null, nowMs: number): number | null {
   return lastVisitMs !== null && isValidEpochMs(lastVisitMs) && lastVisitMs <= nowMs
@@ -40,7 +34,7 @@ export function validLastVisit(lastVisitMs: number | null, nowMs: number): numbe
 
 /**
  * Builds the axis of `range` ending at `nowMs`. Ticks fall every 10 local minutes on the hour
- * axis, every 3 local hours on the day axis, and at local midnight on the 14-day axis.
+ * axis, every 3 local hours on the day axis, and at the start of each day on the 14-day axis.
  */
 export function buildActivityAxis(
   range: ActivityRange,
@@ -48,11 +42,11 @@ export function buildActivityAxis(
   lastVisitMs: number | null,
 ): ActivityAxis {
   const toMs = nowMs;
-  const fromMs = nowMs - rangeDurationMs(range);
+  const fromMs = rangeStartMs(range, nowMs);
   const midnights = localMidnights(fromMs, toMs);
   const ticks =
     range === '14d'
-      ? midnights.map((m) => ({ atMs: m.atMs, label: m.label }))
+      ? [fromMs, ...midnights.map((m) => m.atMs)].map((atMs) => ({ atMs, label: dayLabel(atMs) }))
       : clockTicks(range, fromMs, toMs);
   return {
     range,
@@ -62,6 +56,24 @@ export function buildActivityAxis(
     midnights,
     lastVisit: placeLastVisit(validLastVisit(lastVisitMs, nowMs), fromMs),
   };
+}
+
+/**
+ * When a range that ends now starts. An hour and a day are elapsed time, independent of clock
+ * changes; 14 days are whole local days with today as the last one, as many as are stored.
+ */
+function rangeStartMs(range: ActivityRange, nowMs: number): number {
+  switch (range) {
+    case '1h':
+      return nowMs - HOUR_MS;
+    case '24h':
+      return nowMs - 24 * HOUR_MS;
+    case '14d': {
+      const oldest = recentLocalDateKeys(nowMs, HISTORY_RETENTION_DAYS).at(-1);
+      const bounds = oldest === undefined ? null : localDayBounds(oldest);
+      return bounds?.startMs ?? nowMs - HISTORY_RETENTION_DAYS * 24 * HOUR_MS;
+    }
+  }
 }
 
 function placeLastVisit(lastVisitMs: number | null, fromMs: number): ActivityLastVisit {

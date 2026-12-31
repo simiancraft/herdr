@@ -1,16 +1,22 @@
 import { AgentRosterView } from '../../../../src/mods/simian-space/views/agents/roster-view.ts';
 /**
- * Canonical definitions of all 33 render-budget scenes, shared between the per-domain
+ * Canonical definitions of all render-budget scenes, shared between the per-domain
  * budget ledger tests and the golden tree-hash suite (`goldens.test.ts`) so both
  * always measure the exact same scenes.
  */
 
+import type { Context } from 'gpui-kit';
+import { buildActivity } from '../../../../src/mods/simian-space/model/activity/build.ts';
 import { defaultCollapsedPhases } from '../../../../src/mods/simian-space/model/factory/routes.ts';
 import { shellModePresentation } from '../../../../src/mods/simian-space/model/mode.ts';
+import { runSteps } from '../../../../src/mods/simian-space/model/steps.ts';
+import { createNode, makeFakeContext } from '../kit-standin.ts';
+import { crowdInput } from '../model/activity/crowd.ts';
 import {
   type BudgetRow,
   budgetFlow,
   demoFixture,
+  EventsScreenState,
   evPres,
   FACTORY_HANDLERS,
   FACTORY_NOW_MS,
@@ -23,8 +29,10 @@ import {
   liveFleet,
   missingMetrics,
   noop,
+  RetainedPictures,
   remoteHelperFleet,
   renderActionNoticeBar,
+  renderActivity,
   renderAgentStrip,
   renderAgentsTab,
   renderAgentTiles,
@@ -38,8 +46,10 @@ import {
   renderUniverseCanvas,
   routedFactory,
   SHELL_HANDLERS,
+  SIMIAN_SPACE_SKIN,
   StillParts,
   scaledLists,
+  simianSpaceTokens,
   TileScroll,
   t,
   UNIVERSE_HANDLERS,
@@ -604,6 +614,71 @@ function agentsScene(layout: AgentRosterView['layout'], canvasWidth: number) {
   });
 }
 
+const ACTIVITY_NOW_MS = Date.parse('2026-06-16T19:00:00Z');
+const viewContext = {
+  ...makeFakeContext(),
+  new: (view: new () => { render: () => unknown }) => {
+    new view().render();
+    return Object.assign(createNode('kept_view'), { release: () => true });
+  },
+} as unknown as Context;
+const activityTokens = t as unknown as Parameters<typeof renderActivity>[0]['t'];
+const activityView = buildActivity({
+  ...crowdInput(ACTIVITY_NOW_MS),
+  nowMs: ACTIVITY_NOW_MS,
+  range: '14d',
+  lastVisitMs: ACTIVITY_NOW_MS - 9 * 3_600_000,
+});
+
+/** Activity as the app draws it: prepared beside the drawing, with a kept view for each track. */
+function activityScene(width: number, options: { isExpanded?: boolean } = {}): BudgetRow['render'] {
+  const state = new EventsScreenState();
+  const pictures = new RetainedPictures(noop);
+  const stills = new RetainedPictures(noop);
+  state.isExpanded = options.isExpanded ?? false;
+  const kit = {
+    skin: SIMIAN_SPACE_SKIN,
+    tokens: simianSpaceTokens(),
+    canvasWidth: width,
+    reducedMotion: false,
+  };
+  const render = () =>
+    renderActivity({
+      t: activityTokens,
+      kit,
+      state,
+      view: activityView,
+      readFailure: undefined,
+      areRecordsOn: false,
+      index: scaledLists.index,
+      selection: { kind: 'none' },
+      worlds: undefined,
+      pictures,
+      stills,
+      nowMs: ACTIVITY_NOW_MS,
+      width,
+      height: 834,
+      scroll: null,
+      scrollTop: 0,
+      onScrollActivity: noop,
+      actions: {
+        refresh: noop,
+        openSettings: noop,
+        openAgent: noop,
+        openFactory: noop,
+        openUrl: noop,
+        pageAction: () => ({ available: true, tooltip: 'Open' }),
+      },
+    });
+  // The first drawing tells the state its measures; the second tells it what is on the screen.
+  render();
+  runSteps(state.prepare(activityView, viewContext));
+  render();
+  pictures.settle(viewContext);
+  stills.settle(viewContext);
+  return render;
+}
+
 export const LIST_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agents tab wide (1280px, 48 rows)',
@@ -686,6 +761,36 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
         canvasWidth: 650,
         canvasHeight: 874,
       }),
+  },
+  {
+    name: 'Activity wide (1100px, 45 agents, 14 days)',
+    scene: 'six open lanes, two factories, and the first of about 3,500 entries in an 834px window',
+    measuredElements: 276,
+    ceilingElements: 304,
+    measuredHostCalls: 2065,
+    ceilingHostCalls: 2272,
+    virtualViewport: null,
+    render: activityScene(1100),
+  },
+  {
+    name: 'Activity with every lane open (1100px, 45 agents, 14 days)',
+    scene: 'the lanes that an 834px window reaches; the other rows are empty stretches',
+    measuredElements: 379,
+    ceilingElements: 417,
+    measuredHostCalls: 2541,
+    ceilingHostCalls: 2796,
+    virtualViewport: null,
+    render: activityScene(1100, { isExpanded: true }),
+  },
+  {
+    name: 'Activity compact (380px, 45 agents, 14 days)',
+    scene: 'tails under the names, tiles in two lines, buttons without words',
+    measuredElements: 188,
+    ceilingElements: 207,
+    measuredHostCalls: 1405,
+    ceilingHostCalls: 1546,
+    virtualViewport: null,
+    render: activityScene(380),
   },
 ];
 

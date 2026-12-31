@@ -15,6 +15,7 @@ import {
   type HistoryDayRecord,
   parseHistoryAgentAddress,
 } from '../history/types.ts';
+import { runSteps, type Steps } from '../steps.ts';
 import { isValidEpochMs } from '../time.ts';
 import type {
   ActivityAgentNow,
@@ -69,17 +70,29 @@ export function collectAgentSources(
   agents: readonly ActivityAgentNow[],
   nowMs: number,
 ): readonly AgentSource[] {
+  return runSteps(agentSourceSteps(timelines, days, agents, nowMs));
+}
+
+/** `collectAgentSources` in small pieces: it pauses after each agent and each day. */
+export function* agentSourceSteps(
+  timelines: RecordTimelines,
+  days: readonly HistoryDayRecord[],
+  agents: readonly ActivityAgentNow[],
+  nowMs: number,
+): Steps<readonly AgentSource[]> {
   const drafts: Drafts = { byKey: new Map(), bySlot: new Map() };
   for (const timeline of timelines.agents) {
     const draft = terminalDraft(drafts, timeline.agent);
     draft.segments = timeline.segments;
     draft.lastSeenMs = timeline.lastSeenMs;
     draft.observedTurns = expandObservedTurns(draft.key, timeline.turnEvents);
+    yield;
   }
   for (const day of days) {
     for (const record of day.readAfterwards ?? []) {
       addReadTurns(afterwardsDraft(drafts, record), record);
     }
+    yield;
   }
   for (const body of agents) attachBody(drafts, body);
   return Array.from(drafts.byKey.values(), (draft) => finishSource(draft, timelines.spans, nowMs));

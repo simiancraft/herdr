@@ -94,6 +94,16 @@ declare module 'gpui-kit' {
 
   export interface AsyncContext extends Context {}
 
+  export interface Entity {
+    release(): boolean;
+  }
+
+  export abstract class View {
+    abstract render(cx: Context): NativeElement;
+  }
+
+  export type ViewClass = new () => View;
+
   export interface BackgroundStop {
     readonly __backgroundStopBrand?: undefined;
   }
@@ -146,6 +156,8 @@ declare module 'gpui-kit' {
   }
 
   export interface NativeElement {
+    child(content: Entity): this;
+    self_start(): this;
     w(px: number | `${number}%`): this;
     h(px: number | `${number}%`): this;
     left(px: number | `${number}%`): this;

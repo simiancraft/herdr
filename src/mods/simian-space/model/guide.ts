@@ -35,9 +35,10 @@ export function guideTarget(link: GuideLink, enabled: boolean): FocusTarget {
     case 'context':
       if (!enabled) return { kind: 'settings-section', section: 'data' };
       return { kind: 'guide-agents', view: link };
+    case 'away':
+      return { kind: 'events-activity' };
     case 'work':
     case 'turns':
-    case 'away':
       return { kind: 'guide-agents', view: link };
   }
 }

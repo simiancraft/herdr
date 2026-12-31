@@ -18,6 +18,7 @@ import { navigate } from './model/nav/reduce.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
 import { cameraFields, createInitialNavState } from './model/nav/state.ts';
 import { showsFactoryOverview } from './model/select/selection.ts';
+import { ActivityController } from './runtime/activity-controller.ts';
 import { AgentWorlds } from './runtime/agent-worlds.ts';
 import { BackgroundSettings } from './runtime/backgrounds.ts';
 import {
@@ -78,6 +79,7 @@ export default class SimianSpace extends View {
       this.handles.syncBoardUrl(url);
       if (submitted) this.blurBoardUrl();
     },
+    prepareActivity: (view) => this.activity.prepare(view),
   });
   private readonly agentsView = new AgentRosterView((body, range, now) =>
     this.live.flowSummary(body, range, now),
@@ -95,6 +97,7 @@ export default class SimianSpace extends View {
   );
   private readonly meter = new DrawingMeter();
   private readonly components = new ComponentsController(this.worlds, this.meter);
+  private readonly activity = new ActivityController();
   private clockTask: Task | null = null;
   private focusWatchTask: Task | null = null;
   private actionNotice: string | null = null;
@@ -128,17 +131,22 @@ export default class SimianSpace extends View {
     openUrl: (url, cx) =>
       this.injectedOpenUrl !== undefined ? this.injectedOpenUrl(url, cx) : openExternalUrl(url, cx),
     onMinimap: (key, cx) => this.explorer.minimap.activate(key, cx),
+    onShowActivity: () => {
+      this.activity.state.screen = 'activity';
+    },
     onToggleAgentUsage: (cx) => this.live.toggleUsage(cx),
     onRetrySaveAgentUsage: (cx) => this.live.retryUsageSave(cx),
     hasAgentUsageSaveFailure: () => this.live.hasUsageSaveFailure(),
     canvasFocus: {
-      isActiveTab: () => isSection(cameraFields(this.nav.camera), 'components'),
-      hasFocus: () => this.components.hasFocus(),
-      hasActiveModal: () => this.components.hasActiveModal(),
-      handleEscape: (cx) => this.components.handleEscape(cx),
-      clearFocus: () => this.components.clearFocus(),
-      focusBoundary: (edge, cx) => this.components.focusBoundary(edge, cx),
-      moveFocus: (direction, cx) => this.components.moveFocus(direction, cx),
+      isActiveTab: () =>
+        this.kitScreen() === this.activity ||
+        isSection(cameraFields(this.nav.camera), 'components'),
+      hasFocus: () => this.kitScreen().hasFocus(),
+      hasActiveModal: () => this.kitScreen().hasActiveModal(),
+      handleEscape: (cx) => this.kitScreen().handleEscape(cx),
+      clearFocus: () => this.kitScreen().clearFocus(),
+      focusBoundary: (edge, cx) => this.kitScreen().focusBoundary(edge, cx),
+      moveFocus: (direction, cx) => this.kitScreen().moveFocus(direction, cx),
     },
   });
 
@@ -185,6 +193,7 @@ export default class SimianSpace extends View {
     this.focus.init(cx, { isOverlay: this.modProps.overlay !== null, initialTab });
     if (initialTab === 'tree') this.explorer.enter('tree');
     this.components.init();
+    this.activity.init(cx, () => this.focus.focusRoot());
     this.handles.init({
       onInputFocus: (kind) => this.focus.onInputFocus(kind),
       onInputBlur: (kind) => this.focus.onInputBlur(kind),
@@ -222,6 +231,7 @@ export default class SimianSpace extends View {
         this.explorer.flush(tickCx);
         if (cameraFields(this.nav.camera).settingsSection === 'components')
           this.components.syncScroll(tickCx);
+        if (this.nav.camera.tab === 'events') this.activity.syncScroll(tickCx);
       });
     }
   }
@@ -241,6 +251,7 @@ export default class SimianSpace extends View {
     this.explorer.close();
     this.worlds.close();
     this.components.close();
+    this.activity.close();
     this.focus.close();
     this.handles.close();
   }
@@ -252,8 +263,14 @@ export default class SimianSpace extends View {
       nav.camera.tab === 'tree' ||
       nav.camera.tab === 'agents' ||
       nav.camera.tab === 'universe' ||
+      nav.camera.tab === 'events' ||
       nav.selection.kind === 'body'
     );
+  }
+
+  /** Who keeps the focus of the kit's parts on the current screen. */
+  private kitScreen(): ComponentsController | ActivityController {
+    return this.nav.camera.tab === 'events' ? this.activity : this.components;
   }
 
   private currentData() {
@@ -315,6 +332,8 @@ export default class SimianSpace extends View {
     if (this.showsWorlds(next) && !this.showsWorlds(prev) && !isChecking()) this.worlds.prepare(cx);
     if (isSection(prevCam, 'components') && !isSection(nextCam, 'components'))
       this.components.clearFocus();
+    if (prevCam.tab === 'events' && nextCam.tab !== 'events') this.activity.clearFocus();
+    if (prev.demoMode !== next.demoMode) this.activity.state.clearEvidence();
     if (isSection(prevCam, 'about') && !isSection(nextCam, 'about')) this.focus.clearAboutError();
     if (action.type === 'toggle-demo' && !next.demoMode) this.live.leaveDemo(cx);
     cx.notify();
@@ -424,6 +443,8 @@ export default class SimianSpace extends View {
       life: this.life,
       agentWorlds: this.worlds,
       agentsView: this.agentsView,
+      activity: this.activity,
+      readActivity: (range) => this.live.activity(snapshot, range),
       components: this.components,
       handlers: this.handlers,
     });

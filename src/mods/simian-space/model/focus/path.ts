@@ -92,6 +92,8 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
       return { type: 'switch-tab', tab: target.tab };
     case 'guide-agents':
       return { type: 'switch-tab', tab: 'agents' };
+    case 'events-activity':
+      return { type: 'switch-tab', tab: 'events' };
     case 'settings-section':
       return { type: 'select-settings-section', section: target.section };
     case 'open-about':

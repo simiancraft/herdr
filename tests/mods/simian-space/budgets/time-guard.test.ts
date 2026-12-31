@@ -1,5 +1,5 @@
 /**
- * Wall-clock render-time guard and evaluated skin-part ceiling across all 38 budget scenes.
+ * Wall-clock render-time guard and evaluated skin-part ceiling across all budget scenes.
  *
  * Grounded in the Herdr host's 50 ms QuickJS render execution deadline:
  * - On Linux, QuickJS interprets UI renders roughly 15 to 25x slower than Bun/JavaScriptCore
@@ -40,7 +40,7 @@ function countRenderedSkinParts(node: RecordedNode): number {
   return count;
 }
 
-describe('render time and evaluated skin-part guards (all 38 budget scenes)', () => {
+describe('render time and evaluated skin-part guards (all budget scenes)', () => {
   test('skin-part counter detects rendered simian-herdr-ui parts (guard is live)', () => {
     const measured = measureRender(() =>
       renderButton({}, { id: 'guard-probe-btn', label: 'Probe' }),

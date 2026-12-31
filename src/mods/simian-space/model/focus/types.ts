@@ -44,7 +44,8 @@ export type FocusMemberId = string;
 
 export type FocusTarget =
   | { readonly kind: 'minimap'; readonly key: string }
-  | { readonly kind: 'guide-agents'; readonly view: 'context' | 'work' | 'turns' | 'away' }
+  | { readonly kind: 'guide-agents'; readonly view: 'context' | 'work' | 'turns' }
+  | { readonly kind: 'events-activity' }
   | { readonly kind: 'agents-control'; readonly control: AgentControl }
   | { readonly kind: 'tab'; readonly tab: TopTab }
   | { readonly kind: 'settings-section'; readonly section: SettingsSection }

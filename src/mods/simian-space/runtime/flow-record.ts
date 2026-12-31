@@ -2,7 +2,7 @@ import type { Context } from 'gpui-kit';
 import { loadRecentHistory } from '../io/history.ts';
 import { type FlowWindows, flowWindows, liveWindows } from '../model/flow/live.ts';
 import { type FlowRange, type FlowSummary, STEP_MS } from '../model/flow/summary.ts';
-import { formatLocalDateKey } from '../model/history/time.ts';
+import { formatUnreadableDays } from '../model/format/history-days.ts';
 import {
   formatHistoryAgentKey,
   HISTORY_FLUSH_INTERVAL_MS,
@@ -17,7 +17,6 @@ type Load = (
   nowMs: number,
   onReadFailure: (reason: string, dateKey: string) => void,
 ) => Promise<readonly HistoryDayRecord[]>;
-const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 
 type Input = {
   readonly terminals: readonly Pick<
@@ -61,7 +60,11 @@ export class FlowRecord {
     const summary = known && age >= 0 && age <= STEP_MS ? known : this.empty[range];
     if (!(this.failure || this.failedDays.length)) return summary;
     if (!this.warnings.has(range))
-      this.warnings.set(range, this.failure ?? warning(this.failedDays, this.empty[range]));
+      this.warnings.set(
+        range,
+        this.failure ??
+          formatUnreadableDays(this.failedDays, this.empty[range].startMs, this.empty[range].endMs),
+      );
     const readFailure = this.warnings.get(range);
     return readFailure ? { ...summary, readFailure } : summary;
   }
@@ -165,17 +168,4 @@ export class FlowRecord {
 
 function agentKey(address: string, since: number | null | undefined) {
   return isValidEpochMs(since) && since > 0 ? parseHistoryAgentAddress(address, since) : null;
-}
-
-// Files follow local midnight. A range ending at midnight excludes the new day.
-function warning(days: readonly string[], window: FlowSummary) {
-  const first = formatLocalDateKey(window.startMs);
-  const last = formatLocalDateKey(window.endMs - 1);
-  const affected = days.filter((day) => day >= first && day <= last);
-  const latest = affected.at(-1);
-  if (!latest) return undefined;
-  const label = `${MONTHS[Number(latest.slice(5, 7)) - 1]} ${Number(latest.slice(8))}`;
-  return affected.length === 1
-    ? `The record for ${label} cannot be read.`
-    : `${affected.length} daily records cannot be read. The latest is ${label}.`;
 }

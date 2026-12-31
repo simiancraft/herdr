@@ -22,7 +22,7 @@ type Handler = (...args: unknown[]) => unknown;
 export interface RecordedNode {
   kind: string;
   srcPath: string | null;
-  paintPathArg: { dashed: number[] } | null;
+  paintPathArg: { dashed: number[]; contours?: number } | null;
   paintColor: unknown;
   idName: string | null;
   keyContext: string | null;
@@ -103,7 +103,7 @@ function makeStandinWindow(): {
     paint_path: (...args: unknown[]) => {
       renderCounters.hostCalls += 1;
       const node = createNode('paint_path');
-      node.paintPathArg = (args[0] as { dashed: number[] } | undefined) ?? null;
+      node.paintPathArg = (args[0] as { dashed: number[]; contours?: number } | undefined) ?? null;
       node.paintColor = args[1] ?? null;
       return node;
     },
@@ -678,6 +678,7 @@ export async function installKitStandin(): Promise<void> {
   await mock.module('gpui-kit', () => {
     class MockPathBuilder {
       private dashed: number[] = [];
+      private contours = 0;
       static stroke = () => {
         renderCounters.hostCalls += 1;
         return new MockPathBuilder();
@@ -693,6 +694,7 @@ export async function installKitStandin(): Promise<void> {
       };
       move_to = () => {
         renderCounters.hostCalls += 1;
+        this.contours += 1;
         return this;
       };
       line_to = () => {
@@ -713,7 +715,8 @@ export async function installKitStandin(): Promise<void> {
       };
       build = () => {
         renderCounters.hostCalls += 1;
-        return { dashed: this.dashed };
+        // Hidden from the element-tree hashes, which predate it.
+        return Object.defineProperty({ dashed: this.dashed }, 'contours', { value: this.contours });
       };
     }
     const makeMockBackground = (kind: string, meta: Record<string, unknown>) => {

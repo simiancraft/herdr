@@ -213,6 +213,10 @@ If Herdr refuses a command after the check, its own notification reports the err
 
 ## 5 · Events | Read the latest report
 
+The switch at the top left chooses **Latest** or **Activity**. Latest opens first.
+
+### Latest
+
 In Live, **Latest reported states** has one row per reporting agent, including every moon. Keep every row, even beyond the first 50. Sort by **State since**, newest first. Show **Not reported** for missing times, sort those rows last, and break ties by terminal address. Filter the whole list so the oldest blocked agent still appears under **Needs you**.
 
 Below 900 px of canvas width, put the short terminal ID between the state and the title when available. Omit a duplicate ID if it already serves as the title. Use the location line to tell machines apart. Hover any row for the full title. Keep row height constant.
@@ -220,6 +224,24 @@ Below 900 px of canvas width, put the short terminal ID between the state and th
 Select a row or a footer mark to inspect the same report. The map stays current. **Back to live**, Escape, or closing the inspector ends inspection.
 
 **Demo timeline** uses scripted events. A shuttle shows the sender and recipient of a message. Select the exchange for details. Its direction says nothing about acknowledgment.
+
+### Activity
+
+Answer what has been happening, and what every agent has been doing. Show one stretch of time, **1 h**, **24 h**, or **14 d**, that ends now. Fourteen days are the whole local days that the history keeps, with today as the last one.
+
+1. **Since your last visit.** Say when that was. A visit ends once the window has been out of sight for five minutes, so a glance elsewhere does not end it. The first visit says that it is the first. Demo has a scripted visit.
+2. **Four counts.** Needs you, turns finished, merged, and closed. Each says the time it covers. When a part of that time was not observed, the count reads **at least**; when none of it was, it says so instead of showing zero.
+3. **One lane for each agent.** Agents that wait for a person come first, then all others that are still there, then those that ended. Within each group the most finished turns come first. The first six are open, and so is every agent that waits. **+ N more** opens the rest and says how many of them are **still there**, whether they work or are idle. A solid stretch is work, a thin one is idle time, an alert one waits for a person. A dot is a finished turn that was seen when it ended, and a ring is one that session records added afterwards. Marks that would cover each other become one mark with a count.
+4. **One lane for each factory,** on the same time axis: a diamond is a merge, and a gray dot is a closed issue. The time after its last reading of GitHub is unknown and is drawn so.
+5. **Entries,** newest first, grouped by day, hour, and agent.
+
+**Hatched time was not observed.** It is never drawn as idle. When session records are off, a line says that they can fill the gap and leads to the switch in Settings.
+
+Every number leads to its evidence. Choosing a count or a mark leaves only the entries that it counts and fades the rest of the chart. **Clear** or Escape ends that. **Review** opens the request, a lane opens its agent or factory, and a merge opens on GitHub. Back returns to the same time and the same place on the page.
+
+Point at a lane to read a time. With the keys, Tab reaches the lanes, Up and Down change the lane, Left and Right step through it, Home and End go to its ends, and Enter opens what is read there. Below 700 px of view width, the text at the end of a lane moves under its name.
+
+Prepare lanes beside the drawing, in short slices, and keep one native view for each track. A press must never lay out a lane while the window is being drawn.
 
 ## 6 · Agents | Find a terminal
 
@@ -364,7 +386,8 @@ A useful factory opens from GitHub alone. The current board supplies placement. 
 | Herdr live state | Address, title, status, reported parent, and available navigation | Model size, account identity, token rate, and a complete task narrative |
 | GitHub board and tracker | Recorded placement, issue state, available relationships, and links | Driver liveness, line switch, active seat, and unseen intermediate moves |
 | Burndown blueprint | Versioned lanes, transitions, and guards | Which path an individual issue actually took |
-| Live Events | Latest reported state and its start time when supplied | Earlier transitions, messages, and gaps |
+| Live Events, Latest | Latest reported state and its start time when supplied | Earlier transitions, messages, and gaps |
+| Live Events, Activity | Recorded states, finished turns, requests, and each factory’s merges and closed issues | Anything in a hatched stretch; a total whose time was only partly read, which says **at least** |
 
 **Version mismatch.** A board created with an earlier skill may lack a lane such as Panel review. Show an unavailable station distinctly from an empty one. Keep unmatched statuses accessible. Keep their cards in the board total without assigning them a workflow role.
 

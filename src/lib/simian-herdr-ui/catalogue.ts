@@ -41,6 +41,7 @@ import { INPUT_CATALOGUE_ENTRY } from './components/input/scene.ts';
 import { KEYBOARD_HINT_CATALOGUE_ENTRY } from './components/keyboard-hint/scene.ts';
 import { LABEL_CATALOGUE_ENTRY } from './components/label/scene.ts';
 import { LABEL_VALUE_CATALOGUE_ENTRY } from './components/label-value/scene.ts';
+import { LANE_CHART_CATALOGUE_ENTRY } from './components/lane-chart/scene.ts';
 import { LINE_CHART_CATALOGUE_ENTRY } from './components/line-chart/scene.ts';
 import { LIST_ITEM_CATALOGUE_ENTRY } from './components/list-item/scene.ts';
 import { LISTBOX_CATALOGUE_ENTRY } from './components/listbox/scene.ts';
@@ -174,6 +175,7 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   RADIAL_CHART_CATALOGUE_ENTRY,
   TICK_STRIP_CATALOGUE_ENTRY,
   TREND_CHART_CATALOGUE_ENTRY,
+  LANE_CHART_CATALOGUE_ENTRY,
   STAT_CATALOGUE_ENTRY,
   PREFERENCES_CATALOGUE_ENTRY,
 ];
