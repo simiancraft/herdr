@@ -61,6 +61,7 @@ interface HostWindowFocusBridge {
 interface CanvasTabFocusBridge {
   readonly isActiveTab: () => boolean;
   readonly hasFocus: () => boolean;
+  readonly hasActiveModal?: () => boolean;
   readonly clearFocus: () => void;
   readonly focusBoundary: (edge: 'first' | 'last', cx: Context) => boolean;
   readonly moveFocus: (
@@ -399,7 +400,10 @@ export class FocusController {
     const canvasFocus = this.deps.canvasFocus;
     const canvasActive = !this.aboutOpen && canvasFocus?.isActiveTab() === true;
 
-    if (canvasActive && canvasFocus?.hasFocus() === true) {
+    if (
+      canvasActive &&
+      (canvasFocus?.hasFocus() === true || canvasFocus?.hasActiveModal?.() === true)
+    ) {
       this.deps.onResetClickSuppression();
       this.heldActivationKeys.clear();
       const step = canvasFocus.moveFocus(direction, cx);

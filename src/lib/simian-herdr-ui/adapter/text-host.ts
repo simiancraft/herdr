@@ -26,6 +26,7 @@ import {
 import { type Color, type Context, div, type NativeElement } from 'gpui-kit';
 import type { KitTokens } from '../skins/tokens.ts';
 import type { KitHost } from './host.ts';
+import { recordElementTabStops } from './tab-order.ts';
 
 interface HostedEditorCallbacks {
   readonly onValueChange: (next: string) => void;
@@ -123,7 +124,7 @@ export function renderHostedInputEditor(options: HostedInputEditorOptions): Nati
 
   if (activeState !== undefined && !disabled) {
     syncInputState(activeState, options);
-    return h_flex()
+    const liveEl = h_flex()
       .id(options.id)
       .flex_1()
       .min_w(tokens.space.s0)
@@ -132,6 +133,8 @@ export function renderHostedInputEditor(options: HostedInputEditorOptions): Nati
         cx.stop_propagation();
       })
       .child(Input.new(activeState).flex_1().min_w(tokens.space.s0));
+    recordElementTabStops(liveEl, address);
+    return liveEl;
   }
 
   const display = renderPreviewLine(options, false);
@@ -153,6 +156,7 @@ export function renderHostedInputEditor(options: HostedInputEditorOptions): Nati
   if (readOnly && !disabled) {
     display.cursor_default();
   }
+  recordElementTabStops(display, disabled ? null : address);
   return display;
 }
 
@@ -194,7 +198,7 @@ export function renderHostedTextareaEditor(options: HostedTextareaEditorOptions)
 
   if (activeState !== undefined && !disabled) {
     syncTextareaState(activeState, options);
-    return div()
+    const liveEl = div()
       .id(options.id)
       .w_full()
       .min_w(tokens.space.s0)
@@ -202,6 +206,8 @@ export function renderHostedTextareaEditor(options: HostedTextareaEditorOptions)
         cx.stop_propagation();
       })
       .child(Textarea.new(activeState).w_full());
+    recordElementTabStops(liveEl, address);
+    return liveEl;
   }
 
   const display = renderPreviewLine(options, options.softWrap !== false);
@@ -224,6 +230,7 @@ export function renderHostedTextareaEditor(options: HostedTextareaEditorOptions)
   if (readOnly && !disabled) {
     display.cursor_default();
   }
+  recordElementTabStops(display, disabled ? null : address);
   return display;
 }
 

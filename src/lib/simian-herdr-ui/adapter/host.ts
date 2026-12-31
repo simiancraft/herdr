@@ -6,6 +6,8 @@
  * - Allocates and tracks native `FocusHandle`s, `InputState`s, and `TextareaState`s lazily
  *   from event/init contexts (never during `render`, where GPUI forbids live state allocation),
  *   releasing all retained handles on `dispose()`.
+ * - Delegates render-pass tab-stop ordering and modal-layer focus containment to
+ *   `createTabOrderCoordinator` (`adapter/tab-order.ts`).
  * - Schedules delayed work exclusively through `cx.spawn` and `asyncCx.sleep(ms)` (zero JS timers).
  */
 
@@ -18,6 +20,12 @@ import type {
   SlotDescriptor,
 } from '../define-primitive.ts';
 import type { ChangeSource } from '../store.ts';
+import {
+  createTabOrderCoordinator,
+  type KitModalLayerRegistration,
+  type KitTabMoveResult,
+  type KitTabStopRegistration,
+} from './tab-order.ts';
 
 interface KitInteractionRecord {
   readonly count: number;
@@ -34,15 +42,6 @@ interface KitTextareaStateInit {
   readonly placeholder?: string | undefined;
   readonly value?: string | undefined;
   readonly rows?: number | undefined;
-}
-
-export type KitTabMoveResult = 'moved' | 'leave-start' | 'leave-end' | 'none';
-
-interface KitTabStopRegistration {
-  readonly address: string;
-  readonly isTextEditor?: boolean | undefined;
-  readonly onFocus?: ((cx: Context | AsyncContext) => void) | undefined;
-  readonly onBlur?: (() => void) | undefined;
 }
 
 export interface KitHost {
@@ -72,6 +71,13 @@ export interface KitHost {
   readonly hasFocusedPart: () => boolean;
   readonly beginTabOrderPass: () => void;
   readonly registerTabStop: (stop: KitTabStopRegistration) => void;
+  readonly unregisterTabStops: (addresses: readonly string[]) => void;
+  readonly registerModalLayer: (layer: KitModalLayerRegistration) => void;
+  readonly releaseModalLayer: (layerId: string, restoreFocus?: boolean) => void;
+  readonly hasActiveModalLayer: () => boolean;
+  readonly activeTabStopAddresses: () => readonly string[];
+  readonly consumePendingFocusSync: (cx: Context | AsyncContext) => boolean;
+  readonly scheduleFocusSync: (cx: Context) => void;
   readonly focusBoundary: (edge: 'first' | 'last', cx: Context | AsyncContext) => boolean;
   readonly moveFocus: (direction: 'next' | 'prev', cx: Context | AsyncContext) => KitTabMoveResult;
   readonly recordInteraction: (target: string, source: ChangeSource) => void;
@@ -96,9 +102,7 @@ export function createKitHost(): KitHost {
   const inputStates = new Map<string, InputState>();
   const textareaStates = new Map<string, TextareaState>();
   const tasks = new Set<Task>();
-  const tabStops: KitTabStopRegistration[] = [];
-  const tabStopIndices = new Map<string, number>();
-  let activeFocusAddress: string | null = null;
+  let focusSyncTask: Task | null = null;
   let interactionCount = 0;
   let lastTarget: string | null = null;
   let lastSource: ChangeSource | null = null;
@@ -114,56 +118,16 @@ export function createKitHost(): KitHost {
     return created;
   };
 
-  const resolveActiveFocusAddress = (): string | null => {
-    if (activeFocusAddress === null) {
-      return null;
-    }
-    if (inputStates.has(activeFocusAddress) || textareaStates.has(activeFocusAddress)) {
-      return activeFocusAddress;
-    }
-    const handle = focusHandles.get(activeFocusAddress);
-    if (handle !== undefined && !handle.is_focused()) {
-      return null;
-    }
-    return activeFocusAddress;
-  };
-
-  const blurNativeEditors = (address: string): void => {
-    inputStates.get(address)?.blur();
-    textareaStates.get(address)?.blur();
-  };
-
-  const notifyTabStopBlur = (address: string): void => {
-    const idx = tabStopIndices.get(address);
-    if (idx !== undefined) {
-      tabStops[idx]?.onBlur?.();
-    }
-  };
-
-  const clearFocus = (): void => {
-    if (activeFocusAddress !== null) {
-      const prev = activeFocusAddress;
-      activeFocusAddress = null;
-      blurNativeEditors(prev);
-      notifyTabStopBlur(prev);
-    }
-  };
-
-  const activateTabStop = (stop: KitTabStopRegistration, cx: Context | AsyncContext): void => {
-    const prev = resolveActiveFocusAddress();
-    activeFocusAddress = stop.address;
-    if (prev !== null && prev !== stop.address) {
-      blurNativeEditors(prev);
-      notifyTabStopBlur(prev);
-    }
-    if (stop.isTextEditor === true && stop.onFocus !== undefined) {
-      stop.onFocus(cx);
-    } else {
-      const handle = ensureFocusHandle(stop.address, cx);
-      handle.focus();
-      stop.onFocus?.(cx);
-    }
-  };
+  const tabOrder = createTabOrderCoordinator({
+    ensureFocusHandle,
+    getFocusHandle: (partAddress) => focusHandles.get(partAddress),
+    hasNativeEditor: (partAddress) =>
+      inputStates.has(partAddress) || textareaStates.has(partAddress),
+    blurNativeEditors: (partAddress) => {
+      inputStates.get(partAddress)?.blur();
+      textareaStates.get(partAddress)?.blur();
+    },
+  });
 
   return {
     use: <
@@ -221,115 +185,41 @@ export function createKitHost(): KitHost {
       textareaStates.set(partAddress, created);
       return created;
     },
-    focusPart: (partAddress: string, cx?: Context | AsyncContext) => {
-      if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
-        blurNativeEditors(activeFocusAddress);
-      }
-      activeFocusAddress = partAddress;
-      if (cx !== undefined) {
-        const handle = ensureFocusHandle(partAddress, cx);
-        handle.focus();
-      } else {
-        focusHandles.get(partAddress)?.focus();
-      }
-    },
-    focusEditorPart: (partAddress: string) => {
-      if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
-        blurNativeEditors(activeFocusAddress);
-      }
-      activeFocusAddress = partAddress;
-    },
-    blurPart: (partAddress: string) => {
-      if (activeFocusAddress === partAddress) {
-        activeFocusAddress = null;
-      }
-    },
-    clearFocus,
-    isPartFocused: (partAddress: string): boolean => {
-      const current = resolveActiveFocusAddress();
-      if (current !== null) {
-        return current === partAddress;
-      }
-      if (activeFocusAddress !== null) {
-        return false;
-      }
-      const handle = focusHandles.get(partAddress);
-      return handle?.is_focused() === true;
-    },
-    focusedPartAddress: () => resolveActiveFocusAddress(),
-    hasFocusedPart: () => resolveActiveFocusAddress() !== null,
-    beginTabOrderPass: () => {
-      tabStops.length = 0;
-      tabStopIndices.clear();
-    },
-    registerTabStop: (stop: KitTabStopRegistration) => {
-      const existingIdx = tabStopIndices.get(stop.address);
-      if (existingIdx !== undefined) {
-        if (tabStops[existingIdx]?.isTextEditor === true && stop.isTextEditor !== true) {
-          return;
-        }
-        tabStops[existingIdx] = stop;
+    focusPart: tabOrder.focusPart,
+    focusEditorPart: tabOrder.focusEditorPart,
+    blurPart: tabOrder.blurPart,
+    clearFocus: tabOrder.clearFocus,
+    isPartFocused: tabOrder.isPartFocused,
+    focusedPartAddress: tabOrder.focusedPartAddress,
+    hasFocusedPart: tabOrder.hasFocusedPart,
+    beginTabOrderPass: tabOrder.beginTabOrderPass,
+    registerTabStop: tabOrder.registerTabStop,
+    unregisterTabStops: tabOrder.unregisterTabStops,
+    registerModalLayer: tabOrder.registerModalLayer,
+    releaseModalLayer: tabOrder.releaseModalLayer,
+    hasActiveModalLayer: tabOrder.hasActiveModalLayer,
+    activeTabStopAddresses: tabOrder.activeTabStopAddresses,
+    consumePendingFocusSync: tabOrder.consumePendingFocusSync,
+    scheduleFocusSync: (cx: Context) => {
+      if (focusSyncTask !== null || typeof cx.spawn !== 'function') {
         return;
       }
-      tabStopIndices.set(stop.address, tabStops.length);
-      tabStops.push(stop);
-    },
-    focusBoundary: (edge: 'first' | 'last', cx: Context | AsyncContext): boolean => {
-      const target = edge === 'first' ? tabStops[0] : tabStops[tabStops.length - 1];
-      if (target === undefined) {
-        return false;
-      }
-      activateTabStop(target, cx);
-      return true;
-    },
-    moveFocus: (direction: 'next' | 'prev', cx: Context | AsyncContext): KitTabMoveResult => {
-      const current = resolveActiveFocusAddress();
-      if (current === null) {
-        return 'none';
-      }
-      if (tabStops.length === 0) {
-        clearFocus();
-        return direction === 'next' ? 'leave-end' : 'leave-start';
-      }
-      let idx = tabStopIndices.get(current);
-      if (idx === undefined) {
-        const colonIdx = current.indexOf(':');
-        if (colonIdx > 0) {
-          const instancePrefix = current.slice(0, colonIdx + 1);
-          for (let i = 0; i < tabStops.length; i += 1) {
-            if (tabStops[i]?.address.startsWith(instancePrefix)) {
-              idx = i;
-              break;
-            }
-          }
+      const task = cx.spawn(async (asyncCx) => {
+        await asyncCx.sleep(0);
+        tasks.delete(task);
+        if (focusSyncTask === task) {
+          focusSyncTask = null;
         }
-      }
-      if (idx === undefined) {
-        const fallback = direction === 'next' ? tabStops[0] : tabStops[tabStops.length - 1];
-        if (fallback === undefined) {
-          clearFocus();
-          return direction === 'next' ? 'leave-end' : 'leave-start';
+        if (disposed) return;
+        if (tabOrder.consumePendingFocusSync(asyncCx)) {
+          asyncCx.notify();
         }
-        activateTabStop(fallback, cx);
-        return 'moved';
-      }
-      const nextIdx = direction === 'next' ? idx + 1 : idx - 1;
-      if (nextIdx < 0) {
-        clearFocus();
-        return 'leave-start';
-      }
-      if (nextIdx >= tabStops.length) {
-        clearFocus();
-        return 'leave-end';
-      }
-      const target = tabStops[nextIdx];
-      if (target === undefined) {
-        clearFocus();
-        return direction === 'next' ? 'leave-end' : 'leave-start';
-      }
-      activateTabStop(target, cx);
-      return 'moved';
+      });
+      focusSyncTask = task;
+      tasks.add(task);
     },
+    focusBoundary: tabOrder.focusBoundary,
+    moveFocus: tabOrder.moveFocus,
     recordInteraction: (target: string, source: ChangeSource) => {
       interactionCount += 1;
       lastTarget = target;
@@ -358,6 +248,7 @@ export function createKitHost(): KitHost {
         task.cancel();
       }
       tasks.clear();
+      focusSyncTask = null;
       for (const instance of instances.values()) {
         instance.destroy();
       }
@@ -374,9 +265,7 @@ export function createKitHost(): KitHost {
         textareaState.release();
       }
       textareaStates.clear();
-      tabStops.length = 0;
-      tabStopIndices.clear();
-      activeFocusAddress = null;
+      tabOrder.reset();
     },
   };
 }

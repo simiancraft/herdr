@@ -6,7 +6,8 @@
  * `esbuild` omits it from production mod bundles that do not import `testing/`.
  */
 
-import { createKitHost, type KitHost } from '../adapter/host.ts';
+import type { Context } from 'gpui-kit';
+import { createKitHost, formatPartAddress, type KitHost } from '../adapter/host.ts';
 import { enablePartMetaTracking, getPartMeta } from '../adapter/meta.ts';
 import type { KitRenderContext } from '../adapter/render-part.ts';
 import type { KitDensity, KitSkin } from '../skins/contract.ts';
@@ -322,35 +323,26 @@ export function createTreeDriver(
     reducedMotion: options?.reducedMotion,
   };
 
-  let currentTree = renderFn(context) as InspectableNode;
+  const handlePool = new Set<{ focused: boolean }>();
   let activeDomId: string | null = null;
-
-  const rerender = (): InspectableNode => {
-    currentTree = renderFn(context) as InspectableNode;
-    syncActiveDomIdFromHost();
-    return currentTree;
-  };
+  let currentTree: InspectableNode;
 
   const syncActiveDomIdFromHost = (): void => {
     const addr = host.focusedPartAddress();
-    if (addr === null) return;
+    if (addr === null) {
+      activeDomId = null;
+      return;
+    }
     for (const candidate of findAllNodes(currentTree)) {
-      const meta = getPartMeta(candidate);
-      if (meta !== undefined) {
-        const candidateAddr =
-          meta.key.length > 0
-            ? `${meta.instanceId}:${meta.slot}:${meta.key}`
-            : `${meta.instanceId}:${meta.slot}`;
-        if (candidateAddr === addr) {
-          activeDomId = meta.domId;
-          return;
-        }
+      const candidateAddr = resolveNodePartAddress(candidate);
+      if (candidateAddr === addr) {
+        activeDomId = candidate.idName;
+        return;
       }
     }
   };
 
   const createDriverCx = (state: { stopped: boolean; notified: boolean }) => {
-    const handlePool = new Map<string, { focused: boolean }>();
     const cx = {
       notify: () => {
         state.notified = true;
@@ -363,13 +355,17 @@ export function createTreeDriver(
       },
       focus_handle: () => {
         const cell = { focused: false };
+        handlePool.add(cell);
         return {
           focus: () => {
-            for (const other of handlePool.values()) other.focused = false;
+            for (const other of handlePool) other.focused = false;
             cell.focused = true;
           },
           is_focused: () => cell.focused,
-          release: () => true,
+          release: () => {
+            handlePool.delete(cell);
+            return true;
+          },
         };
       },
       spawn: (body: (asyncCx: unknown) => unknown) => {
@@ -399,14 +395,54 @@ export function createTreeDriver(
     return cx;
   };
 
-  const collectTabStops = (): InspectableNode[] =>
-    findAllNodes(currentTree).filter((node) => {
+  const renderWithTabOrder = (): InspectableNode => {
+    host.beginTabOrderPass();
+    let tree = renderFn(context) as InspectableNode;
+    const syncCx = createDriverCx({ stopped: false, notified: false }) as unknown as Context;
+    if (host.consumePendingFocusSync(syncCx)) {
+      host.beginTabOrderPass();
+      tree = renderFn(context) as InspectableNode;
+    }
+    return tree;
+  };
+
+  const rerender = (): InspectableNode => {
+    currentTree = renderWithTabOrder();
+    syncActiveDomIdFromHost();
+    return currentTree;
+  };
+
+  currentTree = renderWithTabOrder();
+  syncActiveDomIdFromHost();
+
+  const collectTabStops = (): InspectableNode[] => {
+    const allNodes = findAllNodes(currentTree);
+    if (host.hasActiveModalLayer()) {
+      const activeAddresses = host.activeTabStopAddresses();
+      const byAddress = new Map<string, InspectableNode>();
+      for (const node of allNodes) {
+        const addr = resolveNodePartAddress(node);
+        if (addr !== null && !byAddress.has(addr)) {
+          byAddress.set(addr, node);
+        }
+      }
+      const out: InspectableNode[] = [];
+      for (const addr of activeAddresses) {
+        const matched = byAddress.get(addr);
+        if (matched !== undefined) {
+          out.push(matched);
+        }
+      }
+      return out;
+    }
+    return allNodes.filter((node) => {
       const info = tabStopInfoOf(node);
       if (!info.tabStop || info.tabIndex === null || info.tabIndex < 0) return false;
       const nativeDisabled =
         readLastCallArg(node, 'disabled') === true && attrOfNode(node, 'aria-disabled') !== 'true';
       return !nativeDisabled;
     });
+  };
 
   const resolveTargetNode = (target: string | InspectableNode): InspectableNode | null => {
     if (typeof target === 'string') {
@@ -421,20 +457,28 @@ export function createTreeDriver(
   const focus = (target: string | InspectableNode): InspectableNode | null => {
     const resolved = resolveTargetNode(target);
     if (resolved === null) return null;
-    activeDomId = resolved.idName;
-    const meta = getPartMeta(resolved);
-    if (meta !== undefined) {
-      const addr =
-        meta.key.length > 0
-          ? `${meta.instanceId}:${meta.slot}:${meta.key}`
-          : `${meta.instanceId}:${meta.slot}`;
-      host.focusPart(addr);
+    const targetDomId = resolved.idName;
+    const addr = resolveNodePartAddress(resolved);
+    if (addr !== null) {
+      const focusCx = createDriverCx({ stopped: false, notified: false }) as unknown as Context;
+      host.focusPart(addr, focusCx);
+    } else {
+      activeDomId = targetDomId;
     }
     rerender();
+    if (addr === null) {
+      activeDomId = targetDomId;
+    }
     return activeDomId !== null ? findNodeById(currentTree, activeDomId) : resolved;
   };
 
   const stepTab = (delta: 1 | -1): InspectableNode | null => {
+    if (host.hasActiveModalLayer()) {
+      const tabCx = createDriverCx({ stopped: false, notified: false }) as unknown as Context;
+      host.moveFocus(delta === 1 ? 'next' : 'prev', tabCx);
+      rerender();
+      return activeDomId !== null ? findNodeById(currentTree, activeDomId) : null;
+    }
     const stops = collectTabStops();
     if (stops.length === 0) return null;
     const currentIdx = activeDomId !== null ? stops.findIndex((n) => n.idName === activeDomId) : -1;
@@ -445,6 +489,7 @@ export function createTreeDriver(
       nextIdx = currentIdx + delta;
     }
     if (nextIdx < 0 || nextIdx >= stops.length) {
+      host.clearFocus();
       activeDomId = null;
       return null;
     }
@@ -591,4 +636,16 @@ function formatKeystroke(
   if (mods.shift) parts.push('shift');
   parts.push(key.toLowerCase());
   return parts.join('-');
+}
+
+function resolveNodePartAddress(node: InspectableNode): string | null {
+  const meta = getPartMeta(node);
+  if (meta !== undefined) {
+    return formatPartAddress(meta.instanceId, meta.slot, meta.key);
+  }
+  if (node.idName?.endsWith('-editor')) {
+    const baseId = node.idName.slice(0, -'-editor'.length);
+    return formatPartAddress(baseId, 'control', '');
+  }
+  return null;
 }

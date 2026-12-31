@@ -21,6 +21,12 @@ import {
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
 import {
+  collectZoneModalIds,
+  collectZoneTabStops,
+  recordElementModalLayer,
+  recordElementTabStops,
+} from '../../adapter/tab-order.ts';
+import {
   createPopup,
   initialPopupState,
   type PopupBehavior,
@@ -63,6 +69,7 @@ type DrawerController = ControllerHandle<DrawerApi>;
 interface DrawerOptions extends PrimitiveBaseOptions, Omit<PopupBehaviorOptions, 'anchor'> {
   readonly side?: DrawerSide | undefined;
   readonly modal?: boolean | undefined;
+  readonly containFocus?: boolean | undefined;
   readonly size?: number | undefined;
   readonly title?: string | undefined;
   readonly description?: string | undefined;
@@ -80,6 +87,7 @@ interface DrawerOptions extends PrimitiveBaseOptions, Omit<PopupBehaviorOptions,
 interface DrawerStoreState extends PopupStateSlice {
   readonly side: DrawerSide;
   readonly modal: boolean;
+  readonly containFocus: boolean;
   readonly size: number | undefined;
   readonly title: string;
   readonly description: string;
@@ -128,6 +136,7 @@ export const drawerPrimitive = definePrimitive({
     onOpenChange: 'callback',
     side: 'string',
     modal: 'boolean',
+    containFocus: 'boolean',
     size: 'number',
     title: 'string',
     description: 'string',
@@ -241,7 +250,7 @@ export const drawerPrimitive = definePrimitive({
         },
         attrs: (s, { id }) => ({
           id: `${id}-panel`,
-          'aria-modal': s.modal ? 'true' : 'false',
+          'aria-modal': s.modal && s.containFocus ? 'true' : 'false',
           ...(s.ariaLabel !== undefined
             ? { 'aria-label': s.ariaLabel }
             : s.hasTitle
@@ -380,43 +389,49 @@ export function renderDrawer(
         ? { height: s.size }
         : { width: s.size }
       : undefined;
+  const headerEl = renderPart({
+    ...base,
+    part: instance.part('header'),
+    container: 'row',
+    styleOverride: headingBlock === null ? { justifyContent: 'end' } : undefined,
+    children: [
+      headingBlock,
+      renderPart({
+        ...base,
+        part: instance.part('close'),
+        container: 'row',
+        notifyOnActivation: true,
+        children: ['×'],
+      }),
+    ],
+  });
+  const bodyEl = renderPart({
+    ...base,
+    part: instance.part('body'),
+    container: 'column',
+    children: bodyChildren,
+  });
+  const footerEl = renderPart({
+    ...base,
+    part: instance.part('footer'),
+    container: 'row',
+    children: footerChildren,
+  });
+  const innerStops =
+    s.open && s.modal && s.containFocus ? collectZoneTabStops([headerEl, bodyEl, footerEl]) : [];
+  const rawPanel = instance.part('panel');
+  const panelPart =
+    s.open && s.modal && s.containFocus && innerStops.length === 0
+      ? { ...rawPanel, focusMode: 'tab-stop' as const }
+      : rawPanel;
   const panelEl = renderPart({
     ...base,
-    part: instance.part('panel'),
+    part: panelPart,
     variant,
     container: 'column',
     styleOverride: panelSizeOverride,
     notifyOnActivation: true,
-    children: [
-      renderPart({
-        ...base,
-        part: instance.part('header'),
-        container: 'row',
-        styleOverride: headingBlock === null ? { justifyContent: 'end' } : undefined,
-        children: [
-          headingBlock,
-          renderPart({
-            ...base,
-            part: instance.part('close'),
-            container: 'row',
-            notifyOnActivation: true,
-            children: ['×'],
-          }),
-        ],
-      }),
-      renderPart({
-        ...base,
-        part: instance.part('body'),
-        container: 'column',
-        children: bodyChildren,
-      }),
-      renderPart({
-        ...base,
-        part: instance.part('footer'),
-        container: 'row',
-        children: footerChildren,
-      }),
-    ],
+    children: [headerEl, bodyEl, footerEl],
   });
   enterOverlay({ owner: instance, env }, instance.id, panelEl, s.side);
   const veilEl = renderPart({
@@ -428,6 +443,24 @@ export function renderDrawer(
 
   const dockedPanel =
     panelEl !== null && s.modal ? dockModalPanel(panelEl, s.side, env.tokens) : panelEl;
+  const modalLayerId = `drawer:${instance.id}`;
+  if (s.open && s.modal && s.containFocus && panelEl !== null) {
+    if (veilEl !== null) {
+      recordElementTabStops(veilEl, null);
+    }
+    if (dockedPanel !== null) {
+      recordElementTabStops(dockedPanel, null);
+      recordElementModalLayer(dockedPanel, modalLayerId);
+    }
+    env.host?.registerModalLayer({
+      id: modalLayerId,
+      addresses: collectZoneTabStops(panelEl),
+      fallbackAddress: formatPartAddress(instance.id, 'panel', ''),
+      nestedModalIds: collectZoneModalIds(panelEl),
+    });
+  } else {
+    env.host?.releaseModalLayer(modalLayerId, s.lastCloseReason !== 'outside-press');
+  }
   const rootChildren = s.modal
     ? [contextEl, veilEl, dockedPanel]
     : s.side === 'left'
@@ -466,6 +499,7 @@ function extractDrawerFlags(o: DrawerOptions) {
   return {
     side: o.side ?? ('right' as const),
     modal: o.modal === true,
+    containFocus: o.containFocus !== false,
     size,
     title,
     description,

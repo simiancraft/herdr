@@ -5,12 +5,9 @@
  */
 
 import type { Context, NativeElement } from 'gpui-kit';
-import {
-  createKitHost,
-  type KitHost,
-  type KitTabMoveResult,
-} from '../../../lib/simian-herdr-ui/adapter/host.ts';
+import { createKitHost, type KitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
 import type { KitRenderContext } from '../../../lib/simian-herdr-ui/adapter/render-part.ts';
+import type { KitTabMoveResult } from '../../../lib/simian-herdr-ui/adapter/tab-order.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { renderComponentsTab } from '../views/components/index.ts';
@@ -35,6 +32,10 @@ export class ComponentsController {
 
   hasFocus(): boolean {
     return this.host.hasFocusedPart();
+  }
+
+  hasActiveModal(): boolean {
+    return this.host.hasActiveModalLayer();
   }
 
   clearFocus(): void {

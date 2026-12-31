@@ -14,6 +14,9 @@ const { renderButton } = await import(
 const { createDrawerController, drawerPrimitive, renderDrawer } = await import(
   '../../../../src/lib/simian-herdr-ui/components/drawer/drawer.ts'
 );
+const { renderPopover } = await import(
+  '../../../../src/lib/simian-herdr-ui/components/popover/popover.ts'
+);
 const { DRAWER_CATALOGUE_ENTRY } = await import(
   '../../../../src/lib/simian-herdr-ui/components/drawer/scene.ts'
 );
@@ -417,6 +420,162 @@ describe('components/drawer', () => {
       } finally {
         view.dispose();
       }
+    }
+  });
+
+  test('holds keyboard focus inside a modal drawer while leaving non-modal drawers and popovers untrapped', () => {
+    const modalController = createDrawerController();
+    const modalView = mountKit((ctx) =>
+      div()
+        .id('drw-trap-workspace')
+        .children([
+          renderButton(ctx, { id: 'drw-bg-before', label: 'Header action' }),
+          renderDrawer(ctx, {
+            id: 'drw-trap-modal',
+            side: 'right',
+            modal: true,
+            defaultOpen: false,
+            controller: modalController,
+            triggerLabel: 'Open handoff',
+            title: 'Relay handoff',
+            contextZone: renderButton(ctx, { id: 'drw-ctx-btn', label: 'Ping sector' }),
+            bodyZone: renderButton(ctx, { id: 'drw-body-btn', label: 'Inspect node' }),
+            footerZone: [
+              renderButton(ctx, {
+                id: 'drw-cancel-btn',
+                label: 'Cancel',
+                variant: 'outline',
+                onPress: () => {
+                  modalController.call((api) => api.close('close-press', 'pointer'));
+                },
+              }),
+              renderButton(ctx, {
+                id: 'drw-apply-btn',
+                label: 'Apply',
+                variant: 'solid',
+                onPress: () => {
+                  modalController.call((api) => api.close('close-press', 'pointer'));
+                },
+              }),
+            ],
+          }),
+          renderButton(ctx, { id: 'drw-bg-after', label: 'Footer action' }),
+        ]),
+    );
+
+    try {
+      expect(modalView.tabStops().map((n) => n.idName)).toEqual([
+        'drw-bg-before',
+        'drw-ctx-btn',
+        'drw-trap-modal-trigger',
+        'drw-bg-after',
+      ]);
+
+      modalView.click('drw-trap-modal-trigger');
+      expect(findNodeById(modalView.root(), 'drw-trap-modal-panel')).not.toBeNull();
+      expect(modalView.focusedId()).toBe('drw-trap-modal-close');
+      expect(modalView.tabStops().map((n) => n.idName)).toEqual([
+        'drw-trap-modal-close',
+        'drw-body-btn',
+        'drw-cancel-btn',
+        'drw-apply-btn',
+      ]);
+
+      expect(modalView.shiftTab()?.idName).toBe('drw-apply-btn');
+      expect(modalView.tab()?.idName).toBe('drw-trap-modal-close');
+      expect(modalView.tab()?.idName).toBe('drw-body-btn');
+
+      modalView.pressKey('Escape');
+      expect(findNodeById(modalView.root(), 'drw-trap-modal-panel')).toBeNull();
+      expect(modalView.focusedId()).toBe('drw-trap-modal-trigger');
+      expect(modalView.tabStops().map((n) => n.idName)).toEqual([
+        'drw-bg-before',
+        'drw-ctx-btn',
+        'drw-trap-modal-trigger',
+        'drw-bg-after',
+      ]);
+    } finally {
+      modalView.dispose();
+    }
+
+    // Non-modal Drawer and open Popover must NOT trap Tab or hide surrounding controls.
+    const splitView = mountKit((ctx) =>
+      div()
+        .id('drw-split-workspace')
+        .children([
+          renderButton(ctx, { id: 'drw-split-before', label: 'Before split' }),
+          renderDrawer(ctx, {
+            id: 'drw-split-open',
+            side: 'right',
+            modal: false,
+            defaultOpen: true,
+            title: 'Live inspector',
+            contextZone: renderButton(ctx, { id: 'drw-split-ctx-btn', label: 'Canvas action' }),
+            footerZone: renderButton(ctx, { id: 'drw-split-foot-btn', label: 'Save' }),
+          }),
+          renderPopover(ctx, {
+            id: 'pop-open',
+            defaultOpen: true,
+            triggerLabel: 'Details',
+            title: 'Relay details',
+            contentZone: renderButton(ctx, { id: 'pop-body-btn', label: 'Copy address' }),
+          }),
+        ]),
+    );
+
+    try {
+      expect(splitView.tabStops().map((n) => n.idName)).toEqual([
+        'drw-split-before',
+        'drw-split-ctx-btn',
+        'drw-split-open-close',
+        'drw-split-foot-btn',
+        'pop-open-trigger',
+        'pop-open-close',
+        'pop-body-btn',
+      ]);
+      splitView.focus('pop-body-btn');
+      expect(splitView.tab()).toBeNull();
+    } finally {
+      splitView.dispose();
+    }
+
+    // Modal Drawer with containFocus: false leaves aria-modal="false", takes no focus, and does not trap Tab.
+    const previewModal = mountKit((ctx) =>
+      div()
+        .id('drw-preview-workspace')
+        .children([
+          renderButton(ctx, { id: 'drw-preview-before', label: 'Before' }),
+          renderDrawer(ctx, {
+            id: 'drw-preview-modal',
+            side: 'right',
+            modal: true,
+            containFocus: false,
+            defaultOpen: true,
+            title: 'Preview modal drawer',
+            contextZone: renderButton(ctx, { id: 'drw-preview-ctx', label: 'Context' }),
+            footerZone: renderButton(ctx, { id: 'drw-preview-ok', label: 'OK' }),
+          }),
+          renderButton(ctx, { id: 'drw-preview-after', label: 'After' }),
+        ]),
+    );
+    try {
+      expect(previewModal.host.hasActiveModalLayer()).toBe(false);
+      expect(previewModal.focusedId()).toBeNull();
+      expect(
+        attrOfNode(
+          findNodeById(previewModal.root(), 'drw-preview-modal-panel') as never,
+          'aria-modal',
+        ),
+      ).toBe('false');
+      expect(previewModal.tabStops().map((n) => n.idName)).toEqual([
+        'drw-preview-before',
+        'drw-preview-ctx',
+        'drw-preview-modal-close',
+        'drw-preview-ok',
+        'drw-preview-after',
+      ]);
+    } finally {
+      previewModal.dispose();
     }
   });
 });

@@ -42,6 +42,10 @@ interface SimianSpaceInstance {
 const { default: SimianSpace } = await importMod<{ default: new () => SimianSpaceInstance }>(
   'main.ts',
 );
+const { KIT_CATALOGUE } = await import('../../../../../src/lib/simian-herdr-ui/catalogue.ts');
+const { DEFAULT_KITCHEN_SINK_PAGE_SIZE } = await import(
+  '../../../../../src/lib/simian-herdr-ui/kitchen-sink.ts'
+);
 
 const NOW = 1_760_000_000_000;
 
@@ -650,6 +654,105 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       tabNext?.({ action: 'simian-space:focus-next' }, cx);
       root = view.render();
       expect(firstEditor?.blurCalls).toBeGreaterThanOrEqual(1);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('Tab reaches the shell after Components and Shift+Tab reaches the shell before it on every catalogue page and every catalogue component', () => {
+    herdrMock.props = () => ({ demo: true, tab: 'components' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      const tabNext = root.onActions.get('simian-space:focus-next');
+      const tabPrev = root.onActions.get('simian-space:focus-prev');
+      expect(tabNext).toBeDefined();
+      expect(tabPrev).toBeDefined();
+
+      const countCanvasStops = (tree: RecordedNode): number => {
+        const screen = findById(tree, 'components-screen-root');
+        if (!screen) return 0;
+        return findNodes(screen, (n) => {
+          const stopCall = n.calls.findLast((c) => c.method === 'tab_stop');
+          if (stopCall?.args[0] === true) return true;
+          return n.idName?.endsWith('-editor') === true;
+        }).length;
+      };
+
+      const hasCanvasFocus = (): boolean =>
+        (
+          view as unknown as { readonly components: { hasFocus: () => boolean } }
+        ).components.hasFocus();
+
+      const assertExitsBothWays = (scopeLabel: string): void => {
+        const budget = countCanvasStops(root) + 4;
+        expect(hasCanvasFocus()).toBe(true);
+
+        let forwardSteps = 0;
+        while (forwardSteps < budget && hasCanvasFocus()) {
+          tabNext?.({ action: 'simian-space:focus-next' }, cx);
+          forwardSteps += 1;
+        }
+        root = view.render();
+        if (hasCanvasFocus() || findById(root, 'keyboard-focus-mark') === null) {
+          throw new Error(
+            `${scopeLabel}: Tab did not reach post-page shell stop within ${budget} steps`,
+          );
+        }
+        const postNodes = findNodes(
+          root,
+          (n) =>
+            (n.idName?.startsWith('tl-pip-') === true || n.idName === 'toggle-reduced-motion') &&
+            findById(n, 'keyboard-focus-mark') !== null,
+        );
+        expect(postNodes).toHaveLength(1);
+
+        // Re-enter at the end of Components, then Shift+Tab all the way out to pre-page top-back.
+        tabPrev?.({ action: 'simian-space:focus-prev' }, cx);
+        expect(hasCanvasFocus()).toBe(true);
+
+        let backwardSteps = 0;
+        while (backwardSteps < budget && hasCanvasFocus()) {
+          tabPrev?.({ action: 'simian-space:focus-prev' }, cx);
+          backwardSteps += 1;
+        }
+        root = view.render();
+        if (hasCanvasFocus() || findById(root, 'keyboard-focus-mark') === null) {
+          throw new Error(
+            `${scopeLabel}: Shift+Tab did not reach pre-page shell stop within ${budget} steps`,
+          );
+        }
+        expect(
+          findById(findById(root, 'top-back') as RecordedNode, 'keyboard-focus-mark'),
+        ).not.toBeNull();
+      };
+
+      // 1. Every page of the paged view
+      const totalPages = Math.ceil(KIT_CATALOGUE.length / DEFAULT_KITCHEN_SINK_PAGE_SIZE);
+      for (let page = 0; page < totalPages; page += 1) {
+        if (page === 0) {
+          const regBtn = findById(root, 'components-density-regular') as RecordedNode;
+          expect(regBtn).not.toBeNull();
+          regBtn.onClick?.({ click_count: 1 }, cx);
+        } else {
+          const nextBtn = findById(root, 'components-page-next') as RecordedNode;
+          expect(nextBtn).not.toBeNull();
+          nextBtn.onClick?.({ click_count: 1 }, cx);
+        }
+        root = view.render();
+        assertExitsBothWays(`paged view page ${page + 1}/${totalPages}`);
+      }
+
+      // 2. Every component in KIT_CATALOGUE
+      for (const entry of KIT_CATALOGUE) {
+        const jumpPill = findById(root, `components-jump-${entry.id}`) as RecordedNode;
+        expect(jumpPill).not.toBeNull();
+        jumpPill.onClick?.({ click_count: 1 }, cx);
+        root = view.render();
+        assertExitsBothWays(`component "${entry.id}"`);
+      }
     } finally {
       view.close(cx);
     }

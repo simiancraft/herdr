@@ -83,6 +83,7 @@ export const DIALOG_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 renderDialog(ctx, {
                   id: 'sink-dialog-config',
                   defaultOpen: true,
+                  containFocus: false,
                   controller,
                   title: 'Mission configuration',
                   description:
@@ -203,6 +204,7 @@ export const DIALOG_CATALOGUE_ENTRY: KitCatalogueEntry = {
             renderDialog(ctx, {
               id: 'sink-dialog-locked',
               defaultOpen: true,
+              containFocus: false,
               dismissOnEscape: false,
               dismissOnOutsidePress: false,
               showCloseButton: false,

@@ -55,6 +55,7 @@ export interface PopupStateSlice {
   readonly dismissOnOutsidePress: boolean;
   readonly anchor: PopupAnchor;
   readonly returnFocusTarget: string | null;
+  readonly lastCloseReason: PopupChangeReason | null;
 }
 
 export interface PopupBehaviorConfig {
@@ -106,6 +107,7 @@ export function initialPopupState(
     dismissOnOutsidePress: options.dismissOnOutsidePress !== false,
     anchor: options.anchor ?? defaultAnchor,
     returnFocusTarget: null,
+    lastCloseReason: null,
   };
 }
 
@@ -147,14 +149,21 @@ export function createPopup<Options extends PopupBehaviorOptions, State extends 
       return false;
     }
     const reason: PopupChangeReason = details?.reason ?? 'imperative';
-    if (next && invokerTargetId !== undefined) {
-      context.store.set({ returnFocusTarget: invokerTargetId } as unknown as Partial<State>);
+    if (next) {
+      context.store.set({
+        returnFocusTarget: invokerTargetId ?? null,
+      } as unknown as Partial<State>);
     }
     const prevTarget = context.store.get().returnFocusTarget;
     const committed = change('open', next as State['open'], {
       reason,
       source: details?.source,
     });
+    if (committed) {
+      context.store.set({
+        lastCloseReason: next ? null : reason,
+      } as unknown as Partial<State>);
+    }
     if (committed && !next && prevTarget !== null && FOCUS_RETURN_REASONS.has(reason)) {
       config?.onReturnFocus?.(prevTarget);
     }
