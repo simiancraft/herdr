@@ -89,6 +89,20 @@ export function buildDemoSnapshot(nowMs: number): SimianSpaceSnapshot {
         },
       },
       buildSatelliteFactory(nowMs, 'tidal'),
+      {
+        ...buildSatelliteFactory(nowMs, 'zephyr'),
+        demoHistory: {
+          merged: [3, 2, 4, 5, 3, 6, 4, 5, 3, 7, 6, 5, 8, 6],
+          closed: [4, 3, 5, 4, 6, 5, 6, 4, 5, 8, 7, 6, 7, 5],
+        },
+      },
+      {
+        ...buildSatelliteFactory(nowMs, 'solstice'),
+        demoHistory: {
+          merged: [1, 2, 1, 2, 3, 2, 1, 3, 4, 2, 3, 4, 2, 3],
+          closed: [1, 3, 2, 2, 4, 3, 2, 3, 5, 3, 4, 3, 3, 4],
+        },
+      },
     ],
     events: buildDemoEvents(nowMs, {
       planetDesign,

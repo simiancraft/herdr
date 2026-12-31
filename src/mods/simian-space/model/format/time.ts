@@ -79,6 +79,19 @@ export function formatAgeAgo(sinceMs: number | null, nowMs: number): string | nu
 }
 
 /**
+ * Formats a factory board's refresh age (`'<age> ago'`), returning `null` when
+ * `refreshedAtMs` is `null`, invalid, or `<= 0` (a registered board never read yet)
+ * so epoch `0` never formats as `'20818d ago'`.
+ */
+export function formatFactoryRefreshAge(
+  refreshedAtMs: number | null,
+  nowMs: number,
+): string | null {
+  if (refreshedAtMs === null || refreshedAtMs <= 0) return null;
+  return formatAgeAgo(refreshedAtMs, nowMs);
+}
+
+/**
  * Formats a 24-hour local clock reading (`HH:MM`) without seconds so periodic
  * refreshes never show stale seconds. Returns `'--:--'` for invalid timestamps
  * instead of `'NaN:NaN'`.

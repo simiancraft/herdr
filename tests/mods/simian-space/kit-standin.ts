@@ -287,7 +287,9 @@ const defaultHerdrMock = () => ({
   machines: (): readonly unknown[] => [],
   openOverlay: (_spec: unknown): string => 'overlay-id',
   panes: (): readonly unknown[] => [],
-  pickFolder: async (_opts?: unknown): Promise<string | null> => null,
+  pickFiles: (_options?: { prompt?: string; multiple?: boolean }): Promise<string[] | null> =>
+    Promise.resolve(null),
+  pickFolder: (_options?: { prompt?: string }): Promise<string | null> => Promise.resolve(null),
   props: (): Record<string, unknown> => ({}),
   readTextFile: async (_path: string): Promise<string | null> => null,
   run: (_cmd: string, _args?: unknown): unknown => null,

@@ -1,6 +1,7 @@
 /** Shared prop and handler contracts for the persistent shell chrome zones. */
 
 import type { Context } from 'gpui-kit';
+import type { ResolvedFactoryLook } from '../../model/factory/looks.ts';
 import type { ShellModePresentation } from '../../model/mode.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type {
@@ -45,6 +46,7 @@ export interface ShellProps {
   systemId: string | null;
   planetId: string | null;
   factoryId: string | null;
+  factoryLooks?: ReadonlyMap<string, ResolvedFactoryLook> | undefined;
   settingsSection?: SettingsSection | null;
   canGoBack: boolean;
   isOverlay: boolean;

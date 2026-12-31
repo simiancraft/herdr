@@ -3,11 +3,13 @@ import type { FactoryLoaderHost } from '../io/async-host.ts';
 import { isChecking, isWindowVisible, readHerdrInput } from '../io/herdr.ts';
 import type { IssueReading } from '../model/factory/issue.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
+import type { ResolvedFactoryLook } from '../model/factory/looks.ts';
 import type { FlowRange, FlowSummary } from '../model/flow/summary.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
 import { cameraFields } from '../model/nav/state.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { Body, SimianSpaceSnapshot } from '../model/types.ts';
+import { FactoryLooksController } from './factory-looks.ts';
 import { FactorySettings } from './factory-settings.ts';
 import { FlowRecord } from './flow-record.ts';
 import { HistoryRecorder } from './history-recorder.ts';
@@ -32,6 +34,7 @@ export interface LiveDataOptions {
 export class LiveData {
   readonly snapshots = new SnapshotStore();
   readonly factorySettings: FactorySettings;
+  readonly factoryLooks = new FactoryLooksController();
   private readonly history = new HistoryRecorder();
   private readonly flow = new FlowRecord();
   private readonly liveFactories = new LiveFactories();
@@ -59,7 +62,11 @@ export class LiveData {
   }
 
   get registeredFactoryIds(): string[] | undefined {
-    return this.factorySettings.register?.entries.map((entry) => entry.id);
+    return (
+      this.factorySettings.register?.entries.map((entry) => entry.id) ??
+      this.liveFactories.registeredIds ??
+      undefined
+    );
   }
 
   host(cx: Context | AsyncContext): FactoryLoaderHost {
@@ -106,6 +113,7 @@ export class LiveData {
       this.liveFactories.refresh(loaderHost(cx));
     }
     if (!nav.demoMode) {
+      this.syncLiveFactoryLooks(loaderHost(cx));
       this.flow.tick(
         this.snapshots.cachedLiveInput,
         this.snapshots.cachedLiveSnapshot?.bodies ?? [],
@@ -144,6 +152,7 @@ export class LiveData {
     this.factorySettings.close();
     this.factorySettings.visit(false, loaderHost(cx));
     this.factorySettings.visitGuide(false, loaderHost(cx));
+    this.factoryLooks.close();
     this.issueReader.clear();
     this.liveFactories.close();
     this.agentAway.close();
@@ -174,16 +183,51 @@ export class LiveData {
 
   syncView(nav: NavState, cx: Context): void {
     const camera = nav.camera;
+    const host = loaderHost(cx);
     const active = !nav.demoMode && camera.tab === 'factories' && !isChecking();
-    if (!(nav.demoMode || isChecking())) this.liveFactories.prime(loaderHost(cx));
-    this.liveFactories.visit(active, active ? camera.factoryId : null, loaderHost(cx));
+    if (!(nav.demoMode || isChecking())) {
+      this.liveFactories.prime(host);
+      this.factoryLooks.prime(host);
+      this.syncLiveFactoryLooks(host);
+    }
+    this.liveFactories.visit(active, active ? camera.factoryId : null, host);
     this.factorySettings.visitGuide(
       !isChecking() && cameraFields(camera).settingsSection === 'guide',
-      loaderHost(cx),
+      host,
     );
     this.factorySettings.visit(
       !(nav.demoMode || isChecking()) && cameraFields(camera).settingsSection === 'factories',
-      loaderHost(cx),
+      host,
+    );
+  }
+
+  resolveFactoryLooks(
+    demoMode: boolean,
+    snapshot: SimianSpaceSnapshot,
+  ): ReadonlyMap<string, ResolvedFactoryLook> {
+    if (demoMode) {
+      return this.factoryLooks.resolveMap(
+        'demo',
+        snapshot.factories.map((f) => f.id),
+      );
+    }
+    const orderedIds = this.registeredFactoryIds ?? snapshot.factories.map((factory) => factory.id);
+    return this.factoryLooks.resolveMap('live', orderedIds);
+  }
+
+  private syncLiveFactoryLooks(host: FactoryLoaderHost): void {
+    const register = this.factorySettings.register;
+    const allIds =
+      register !== null
+        ? register.entries.map((entry) => entry.id)
+        : this.liveFactories.registeredIds;
+    const orderedIds = allIds ?? this.liveFactories.factories?.map((factory) => factory.id) ?? [];
+    if (allIds === null && orderedIds.length === 0) return;
+    this.factoryLooks.observeLiveFactories(
+      orderedIds,
+      this.factorySettings.undo?.entry.id ?? null,
+      allIds !== null,
+      host,
     );
   }
 

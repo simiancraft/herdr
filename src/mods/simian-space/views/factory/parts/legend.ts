@@ -15,8 +15,10 @@ import { CONTROL, RADIUS, SPACE, TEXT_SIZE, toneColor } from '../../../ui/tokens
 export function renderFactoryLegendBar(t: UiTokens, factory: Factory): NativeElement {
   return v_flex()
     .w_full()
+    .bg(t.panelDenseBg)
+    .px(SPACE.s10)
+    .py(SPACE.s6)
     .gap(SPACE.s8)
-    .pt(SPACE.s4)
     .child(separator(t))
     .child(
       h_flex()

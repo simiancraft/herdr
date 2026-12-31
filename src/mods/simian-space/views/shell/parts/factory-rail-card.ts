@@ -5,12 +5,13 @@ import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/toke
 /** Contextual Factory left-rail card: board selector list, live board metrics, and card glyph key. */
 
 import { v_flex } from 'gpui-base';
-import type { NativeElement } from 'gpui-kit';
+import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { factoryActivity } from '../../../model/factory/activity.ts';
 import { activityChartOptions } from '../../../model/factory/activity-chart.ts';
+import type { ResolvedFactoryLook } from '../../../model/factory/looks.ts';
 import { formatCountNoun, formatUnavailableLine } from '../../../model/format/grammar.ts';
-import { formatAgeAgo } from '../../../model/format/time.ts';
+import { formatAgeAgo, formatFactoryRefreshAge } from '../../../model/format/time.ts';
 import { LINE_STATE_PRESENTATION } from '../../../model/presentation.ts';
 import type { Factory } from '../../../model/types.ts';
 import { labelValue } from '../../../ui/label-value.ts';
@@ -19,7 +20,7 @@ import { panel } from '../../../ui/panel.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
 import { tailLine } from '../../../ui/text.ts';
-import { SPACE, TEXT_SIZE, toneColor, type UiTokens } from '../../../ui/tokens.ts';
+import { RULE, SPACE, TEXT_SIZE, toneColor, type UiTokens } from '../../../ui/tokens.ts';
 import type { ShellHandlers } from '../types.ts';
 
 /** Renders the Factory scope rail card combining board switcher, metrics, and glyph key. */
@@ -32,8 +33,18 @@ export function renderFactoryRailCard(
   handlers: ShellHandlers,
   hasOverview: boolean,
   narrow = false,
+  look?: ResolvedFactoryLook,
 ): NativeElement {
   const history = hasOverview ? factoryActivity(active, nowMs).history : null;
+  const baseTokens = simianSpaceTokens();
+  const chartTokens = {
+    ...baseTokens,
+    colors: {
+      ...baseTokens.colors,
+      ...(look ? { series1: look.hex as Color } : {}),
+      series2: baseTokens.colors.unknown,
+    },
+  };
   const chart = history
     ? v_flex()
         .w_full()
@@ -43,7 +54,7 @@ export function renderFactoryRailCard(
           railChart(
             narrow,
             renderBarChart(
-              { tokens: simianSpaceTokens(), skin: SIMIAN_SPACE_SKIN, density: 'compact' },
+              { tokens: chartTokens, skin: SIMIAN_SPACE_SKIN, density: 'compact' },
               activityChartOptions(`local-bars-${active.id}`, nowMs, history, 160, 118),
             ),
           ),
@@ -58,7 +69,7 @@ export function renderFactoryRailCard(
       'Factory Scope',
       formatCountNoun(factories.length, 'board', 'boards'),
     ),
-    contentZone: renderCurrentBoard(t, active, focusedId, handlers, hasOverview),
+    contentZone: renderCurrentBoard(t, active, focusedId, handlers, hasOverview, look),
     itemZones: [
       ...(chart ? [chart] : []),
       separator(t),
@@ -75,6 +86,7 @@ function renderCurrentBoard(
   focusedId: string | null,
   handlers: ShellHandlers,
   hasOverview: boolean,
+  look?: ResolvedFactoryLook,
 ): NativeElement {
   return v_flex()
     .gap(SPACE.s4)
@@ -94,8 +106,14 @@ function renderCurrentBoard(
         titleZone: div()
           .text_size(TEXT_SIZE.bodyLg)
           .font_semibold()
-          .text_color(t.cyan)
+          .text_color(look ? t.text : t.cyan)
           .truncate()
+          .when(look !== undefined, (el) =>
+            el
+              .border_b(RULE.accent)
+              .border_color((look?.hex ?? t.cyan) as Color)
+              .pb(SPACE.s1),
+          )
           .child(f.name),
         subtitleZone: tailLine(t, f.repository, {
           id: `rail-fac-repo-${f.id}`,
@@ -162,7 +180,10 @@ function renderFactoryMetricsList(
       labelValue(t, {
         density: 'compact',
         label: 'Refreshed',
-        value: formatAgeAgo(active.refreshedAtMs, nowMs) ?? 'Unknown',
+        value:
+          active.refreshedAtMs <= 0
+            ? 'Not read yet'
+            : (formatFactoryRefreshAge(active.refreshedAtMs, nowMs) ?? 'Unknown'),
         tone: 'muted',
       }),
     )

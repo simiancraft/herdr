@@ -5,7 +5,7 @@ import { displayTitle } from '../../ui/display-title.ts';
 /** Top header strip: Back, view title, breadcrumb, scan selector, Needs you, Decisions, mode, and close. */
 
 import { h_flex } from 'gpui-base';
-import type { NativeElement } from 'gpui-kit';
+import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { bodyLabel, formatNarrowPlanetContext } from '../../model/format/agent.ts';
@@ -32,6 +32,14 @@ export function renderTopBar(props: ShellProps): NativeElement {
   const sys = systemId !== null ? (index.systemById.get(systemId) ?? null) : null;
   const planet = planetId !== null ? (index.bodyById.get(planetId) ?? null) : null;
 
+  const openedFactory =
+    tab === 'factories' &&
+    props.factoryId !== null &&
+    !showsFactoryOverview(props.snapshot, tab, props.factoryId)
+      ? props.index.factoryById.get(props.factoryId)
+      : undefined;
+  const openedLook = openedFactory ? props.factoryLooks?.get(openedFactory.id) : undefined;
+
   return h_flex()
     .w_full()
     .h(TOP_BAR_H)
@@ -41,8 +49,8 @@ export function renderTopBar(props: ShellProps): NativeElement {
     .items_center()
     .justify_between()
     .bg(t.panelDenseBg)
-    .border_b(RULE.hairline)
-    .border_color(t.hairline)
+    .border_b(openedLook ? RULE.accent : RULE.hairline)
+    .border_color(openedLook ? (openedLook.hex as Color) : t.hairline)
     .child(renderLeftCluster(props, machine, sys, planet, focusedId))
     .when(tab === 'universe', (el) => el.child(renderScanCluster(props, focusedId)))
     .child(renderUtilityCluster(props, focusedId));
@@ -63,8 +71,22 @@ function renderLeftCluster(
 ): NativeElement {
   const { t, tab, scale } = props;
   const factory =
-    tab === 'factories' && props.factoryId !== null
+    tab === 'factories' &&
+    props.factoryId !== null &&
+    !showsFactoryOverview(props.snapshot, tab, props.factoryId)
       ? props.index.factoryById.get(props.factoryId)
+      : undefined;
+  const factoryLook = factory ? props.factoryLooks?.get(factory.id) : undefined;
+  const accentColor = (factoryLook?.hex ?? t.cyan) as Color;
+  const factories = props.snapshot.factories;
+  const factoryIndex = factory ? factories.findIndex((item) => item.id === factory.id) : -1;
+  const prevFactory =
+    factory && factories.length > 1 && factoryIndex >= 0
+      ? factories[(factoryIndex - 1 + factories.length) % factories.length]
+      : undefined;
+  const nextFactory =
+    factory && factories.length > 1 && factoryIndex >= 0
+      ? factories[(factoryIndex + 1) % factories.length]
       : undefined;
   const viewTitle =
     tab === 'factories' &&
@@ -86,23 +108,56 @@ function renderLeftCluster(
   const cluster = h_flex()
     .flex_1()
     .items_center()
-    .gap(SPACE.s10)
+    .gap(factory ? SPACE.s8 : SPACE.s10)
     .min_w(SPACE.s0)
     .overflow_hidden()
-    .child(renderBackButton(props, focusedId))
-    .child(
-      (factory
-        ? div()
-            .min_w(SPACE.s0)
-            .truncate()
-            .font_medium()
-            .text_size(TEXT_SIZE.titleLg)
-            .text_color(t.cyan)
-            .child(factory.name)
-            .tooltip(factory.name)
-        : displayTitle(viewTitle, 11, t.text)
-      ).id('view-title'),
+    .child(renderBackButton(props, focusedId));
+  cluster.child(
+    (factory
+      ? div()
+          .min_w(SPACE.s0)
+          .truncate()
+          .font_medium()
+          .text_size(TEXT_SIZE.titleLg)
+          .text_color(t.text)
+          .border_b(RULE.accent)
+          .border_color(accentColor)
+          .pb(SPACE.s1)
+          .child(factory.name)
+          .tooltip(factory.name)
+      : displayTitle(viewTitle, 11, t.text)
+    ).id('view-title'),
+  );
+  if (prevFactory && nextFactory) {
+    cluster.child(
+      h_flex()
+        .flex_none()
+        .items_center()
+        .gap(SPACE.s4)
+        .child(
+          button(t, {
+            id: 'factory-prev',
+            icon: ICONS.chevronLeft,
+            tone: 'quiet',
+            size: 'icon',
+            focused: focusedId === 'factory-prev',
+            tooltip: `Previous: ${prevFactory.name}`,
+            onClick: (cx) => props.handlers.onSelectFactory(prevFactory.id, cx),
+          }),
+        )
+        .child(
+          button(t, {
+            id: 'factory-next',
+            icon: ICONS.chevronRight,
+            tone: 'quiet',
+            size: 'icon',
+            focused: focusedId === 'factory-next',
+            tooltip: `Next: ${nextFactory.name}`,
+            onClick: (cx) => props.handlers.onSelectFactory(nextFactory.id, cx),
+          }),
+        ),
     );
+  }
   if (factory && !props.narrowWindow)
     cluster.child(
       div()

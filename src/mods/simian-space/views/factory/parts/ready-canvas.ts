@@ -7,7 +7,7 @@ import { unmatchedReason } from '../../../model/format/card.ts';
 
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
+import { type Color, div } from 'gpui-kit';
 import { estimatePhaseBlockHeight } from '../../../model/factory/layout.ts';
 import type { DiagramEdge } from '../../../model/factory/routes.ts';
 import { orderedDiagramPhases, selectDiagramEdges } from '../../../model/factory/routes.ts';
@@ -28,7 +28,7 @@ import { accordion } from '../../../ui/accordion.ts';
 import { alert } from '../../../ui/alert.ts';
 import { button } from '../../../ui/button.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { factoryWorkspaceLayout } from '../layout.ts';
 import { renderPhaseBlock } from '../stations/phase-block.ts';
 import { renderUnclassifiedTray } from '../stations/unclassified-tray.ts';
@@ -289,7 +289,10 @@ function renderReadyHeader(
 ): NativeElement {
   const { t, nowMs } = props;
   const totals = factoryTotals(factory);
-  const refreshedAge = formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown';
+  const refreshedText =
+    fetchedAtMs <= 0
+      ? 'Not read yet'
+      : `Refreshed ${formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown'}`;
   const boardUpdatedAge = formatAgeAgo(factory.boardUpdatedAtMs, nowMs) ?? 'Unknown';
 
   return h_flex()
@@ -340,12 +343,7 @@ function renderReadyHeader(
               .child(formatCountNoun(totals.discrepancyCount, 'discrepancy', 'discrepancies')),
           ),
         )
-        .child(
-          div()
-            .text_size(TEXT_SIZE.compact)
-            .text_color(t.textDim)
-            .child(`Refreshed ${refreshedAge}`),
-        )
+        .child(div().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(refreshedText))
         .child(
           div()
             .text_size(TEXT_SIZE.compact)
@@ -456,6 +454,17 @@ function flowHeader(
   missing: readonly Card[],
 ) {
   const { t, handlers } = props;
+  header
+    .bg(t.panelDenseBg)
+    .px(SPACE.s12)
+    .py(SPACE.s8)
+    .when(props.factoryLook !== undefined, (el) =>
+      el
+        .border(RULE.hairline)
+        .border_color(t.hairline)
+        .border_l(RULE.accent)
+        .border_color((props.factoryLook?.hex ?? t.hairline) as Color),
+    );
   // Keep the same header and unmatched-card space when the read finishes.
   if (factory.summary)
     header.min_h(props.canvasWidth >= 940 ? 32 : props.canvasWidth >= 620 ? 62 : 96);

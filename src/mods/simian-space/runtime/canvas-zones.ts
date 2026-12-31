@@ -2,6 +2,7 @@ import { div, type NativeElement } from 'gpui-kit';
 import type { AboutOpenError } from '../model/about.ts';
 import { attentionAssistAction, bodyActions, externalUrlAction } from '../model/actions.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
+import type { ResolvedFactoryLook } from '../model/factory/looks.ts';
 import type { AgentUsageStatusInput } from '../model/format/usage.ts';
 import { INSPECTOR_W } from '../model/geometry.ts';
 import { eventsModePresentation, shellModePresentation } from '../model/mode.ts';
@@ -36,6 +37,8 @@ import type { AgentWorlds } from './agent-worlds.ts';
 import type { BackgroundSettings } from './backgrounds.ts';
 import type { ComponentsController } from './components-controller.ts';
 import type { Explorer } from './explorer.ts';
+import type { FactoryLooksController } from './factory-looks.ts';
+import { createFactoryLooksRegistrationAdapter } from './factory-looks-view.ts';
 import type { FactorySettings } from './factory-settings.ts';
 import { renderRegistration } from './registration-view.ts';
 import type { SnapshotStore } from './snapshot-store.ts';
@@ -127,6 +130,7 @@ export function buildShellProps(
   options: {
     isOverlay: boolean;
     focusedMemberId: string | null;
+    factoryLooks?: ReadonlyMap<string, ResolvedFactoryLook> | undefined;
     handlers: ActiveZoneHandlers['shell'];
   },
 ): ShellProps {
@@ -144,6 +148,7 @@ export function buildShellProps(
     systemId: cam.systemId,
     planetId: cam.planetId,
     factoryId: frame.currentFactory?.id ?? null,
+    ...(options.factoryLooks !== undefined ? { factoryLooks: options.factoryLooks } : {}),
     settingsSection: cam.settingsSection,
     canGoBack: canNavigateBack(frame.nav),
     isOverlay: options.isOverlay,
@@ -165,6 +170,9 @@ export function renderActiveCanvasZone(
   deps: {
     backgrounds?: BackgroundSettings;
     factorySettings?: FactorySettings;
+    factoryLooksController?: FactoryLooksController;
+    factoryLooks?: ReadonlyMap<string, ResolvedFactoryLook> | undefined;
+    factorySkySlots?: ReadonlyMap<number, string> | undefined;
     factorySkies?: ReadonlyMap<string, string> | undefined;
     focusedMemberId?: string | null;
     focusedAgentId: string | null;
@@ -258,6 +266,7 @@ export function renderActiveCanvasZone(
           deps.handles.hoverBand,
           (canvasHeight) =>
             renderFactoryZone({ ...frame, budget: { ...budget, canvasHeight } }, deps),
+          deps.factoryLooks,
         );
       }
       return renderFactoryZone(frame, deps);
@@ -421,6 +430,18 @@ export function renderActiveCanvasZone(
                 undefined,
                 budget.canvasWidth,
                 deps.handles.settingsScroll,
+                deps.factoryLooksController && deps.factoryLooks
+                  ? createFactoryLooksRegistrationAdapter({
+                      mode: snapshot.mode,
+                      controller: deps.factoryLooksController,
+                      looks: deps.factoryLooks,
+                      skySlotPaths: deps.factorySkySlots,
+                      kitContext: deps.components.renderContext(
+                        nav.reducedMotion,
+                        budget.canvasWidth,
+                      ),
+                    })
+                  : undefined,
               )
             : null,
         dataZone,
@@ -527,6 +548,7 @@ export function renderActiveInspectorZone(
 function renderFactoryZone(
   frame: FrameContext,
   deps: {
+    factoryLooks?: ReadonlyMap<string, ResolvedFactoryLook> | undefined;
     handles: ViewHandles;
     snapshots: SnapshotStore;
     handlers: ActiveZoneHandlers;
@@ -566,6 +588,7 @@ function renderFactoryZone(
     loadState: factoryLoadState,
     registered: snapshot.registered === true,
     summaryFactory: snapshot.registered ? currentFactory : null,
+    factoryLook: currentFactory ? deps.factoryLooks?.get(currentFactory.id) : undefined,
     configNotice: nav.demoMode ? null : factoryState.configNotice,
     cacheNotice: nav.demoMode ? null : factoryState.cacheNotice,
     index,

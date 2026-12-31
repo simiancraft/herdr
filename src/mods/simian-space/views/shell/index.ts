@@ -10,10 +10,11 @@ import {
   type SkyBlendLayer,
   type StarRevealBreath,
 } from '../../../../lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts';
+import { computeSkyCoverBox } from '../../../../lib/simian-herdr-ui/components/galactic-backdrop/motion.ts';
 import type { ShootingStarPalette } from '../../../../lib/simian-herdr-ui/components/galactic-backdrop/skies.ts';
 import { renderPopover } from '../../../../lib/simian-herdr-ui/components/popover/popover.ts';
 import { INSPECTOR_W } from '../../model/geometry.ts';
-import { SPACE } from '../../ui/tokens.ts';
+import { OPACITY, SPACE } from '../../ui/tokens.ts';
 import { renderActionNoticeBar, renderBottomBar } from './bottom-bar.ts';
 import { workspaceLayout } from './layout.ts';
 import { renderFocusHintBar } from './parts/focus-hint-bar.ts';
@@ -33,6 +34,8 @@ interface WorkspaceShellProps {
     starReveal?: StarRevealBreath | null;
     shootingStar?: ActiveShootingStar | null;
     path: string | null;
+    customPicture?: boolean;
+    topCustomPicture?: boolean;
     preload: string | null;
     loaded: (cx: Context) => void;
   } | null;
@@ -61,34 +64,82 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
   const placeSky = props.placeSky?.path;
   const skyZone = div().id('simian-space-sky').absolute().inset_0().overflow_hidden();
   const scene = props.placeSky?.scene ?? 'cinder';
-  if (scene !== 'plain')
-    skyZone.child(
-      renderGalacticBackdrop(
-        props.backdropContext ?? {
-          reducedMotion: shellProps.reducedMotion,
-          canvasWidth: viewportWidth,
-        },
-        {
-          id: 'simian-space-galactic-backdrop',
-          scene,
-          baseOverlays: props.placeSky?.overlays,
-          starReveal: props.placeSky?.starReveal,
-          shootingStarPalette: props.placeSky?.palette,
-          activeShootingStar: props.placeSky?.shootingStar,
-          resolveLayerSrc: placeSky
-            ? (_scene, plane) =>
-                plane.id === 'base'
-                  ? placeSky
-                  : `mods/simian-space/sky-${scene}-${plane.assetSuffix}.svg`
-            : undefined,
-          motion: 'twinkle',
-          variant: 'ambient',
-          reducedMotion: shellProps.reducedMotion,
-          viewportWidth,
-          viewportHeight,
-        },
-      ),
-    );
+  const customPicture =
+    props.placeSky?.customPicture === true || props.placeSky?.topCustomPicture === true;
+  if (scene !== 'plain') {
+    if (customPicture) {
+      // User own picture: no procedural star layers, no glints, and no shooting stars.
+      const cover = computeSkyCoverBox(viewportWidth, viewportHeight);
+      const baseSrc = placeSky ?? `mods/simian-space/sky-${scene}-base.svg`;
+      skyZone.child(
+        image(baseSrc)
+          .absolute()
+          .left(cover.centerLeft)
+          .top(cover.centerTop)
+          .w(cover.width)
+          .h(cover.height),
+      );
+      if (!shellProps.reducedMotion) {
+        for (const overlay of props.placeSky?.overlays ?? []) {
+          const overlaySrc = overlay.path ?? `mods/simian-space/sky-${scene}-base.svg`;
+          const layer = div()
+            .id(`simian-space-own-blend-${overlay.id}`)
+            .absolute()
+            .inset_0()
+            .overflow_hidden()
+            .opacity(overlay.active ? OPACITY.full : SPACE.s0)
+            .transition('opacity', {
+              duration: overlay.duration,
+              ...(overlay.delay !== undefined ? { delay: overlay.delay } : {}),
+              easing: overlay.easing ?? 'ease-out',
+            })
+            .child(
+              image(overlaySrc)
+                .absolute()
+                .left(cover.centerLeft)
+                .top(cover.centerTop)
+                .w(cover.width)
+                .h(cover.height),
+            );
+          if (!overlay.active) {
+            layer.on_size_change((size, cx) => {
+              if (size.width > 0) overlay.mounted(cx);
+            });
+          }
+          skyZone.child(layer);
+        }
+      }
+      skyZone.child(div().id('simian-space-sky-scrim').absolute().inset_0().bg(t.panelDenseBg));
+    } else {
+      skyZone.child(
+        renderGalacticBackdrop(
+          props.backdropContext ?? {
+            reducedMotion: shellProps.reducedMotion,
+            canvasWidth: viewportWidth,
+          },
+          {
+            id: 'simian-space-galactic-backdrop',
+            scene,
+            baseOverlays: props.placeSky?.overlays,
+            starReveal: props.placeSky?.starReveal,
+            shootingStarPalette: props.placeSky?.palette,
+            activeShootingStar: props.placeSky?.shootingStar,
+            resolveLayerSrc: placeSky
+              ? (_scene, plane) =>
+                  plane.id === 'base'
+                    ? placeSky
+                    : `mods/simian-space/sky-${scene}-${plane.assetSuffix}.svg`
+              : undefined,
+            motion: 'twinkle',
+            variant: 'ambient',
+            reducedMotion: shellProps.reducedMotion,
+            viewportWidth,
+            viewportHeight,
+          },
+        ),
+      );
+    }
+  }
 
   const pending = props.placeSky?.preload;
   if (pending) {

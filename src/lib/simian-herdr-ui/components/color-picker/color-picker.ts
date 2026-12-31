@@ -140,6 +140,8 @@ interface ColorPickerRenderOptions
   extends Omit<ColorPickerOptions, 'id' | 'fallbackValue' | 'hasPresets' | 'strict'> {
   readonly id: string;
   readonly presets?: readonly ColorPickerSwatch[] | undefined;
+  readonly showHexInput?: boolean | undefined;
+  readonly valueLabel?: string | undefined;
   readonly showChannels?: boolean | undefined;
   readonly showPresets?: boolean | undefined;
   readonly showHostNote?: boolean | undefined;
@@ -525,6 +527,8 @@ export function renderColorPicker(
   const env = resolveRenderEnvironment(context);
   const {
     presets: explicitPresets,
+    showHexInput,
+    valueLabel,
     showChannels,
     showPresets,
     showHostNote,
@@ -612,10 +616,14 @@ export function renderColorPicker(
       partEl(instance.part('readoutCol'), {
         container: 'column',
         children: [
-          partEl(instance.part('hexField'), {
-            container: 'column',
-            children: [renderInput(context, { ...hexOpts, instance: hexInst })],
-          }),
+          showHexInput !== false
+            ? partEl(instance.part('hexField'), {
+                container: 'column',
+                children: [renderInput(context, { ...hexOpts, instance: hexInst })],
+              })
+            : valueLabel
+              ? partEl(instance.part('metaReadout'), { children: [valueLabel] })
+              : null,
           partEl(instance.part('metaReadout'), {
             children: [`RGB(${rgb.r}, ${rgb.g}, ${rgb.b}) · HSL(${hsl.h}°, ${hsl.s}%, ${hsl.l}%)`],
           }),

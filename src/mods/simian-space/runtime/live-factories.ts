@@ -15,6 +15,7 @@ type Row = ReturnType<RegisteredBoards['snapshot']>['rows'][number];
 export class LiveFactories {
   allPaused = false;
   factories: Factory[] | null = null;
+  registeredIds: string[] | null = null;
   state: FactoryLoadState = { kind: 'never-loaded' };
   cacheNotice: string | null = null;
   notice: string | null = null;
@@ -102,6 +103,7 @@ export class LiveFactories {
   update(entries: readonly Registration[]) {
     this.registerState = 'ready';
     this.registeredCount = entries.length;
+    this.registeredIds = entries.map((entry) => entry.id);
     if (this.notice) this.state = { kind: 'never-loaded' };
     this.notice = null;
     this.allPaused = entries.length > 0 && entries.every((entry) => entry.paused);
