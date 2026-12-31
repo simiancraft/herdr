@@ -17,6 +17,7 @@ import {
   type BakedTexturePaths,
   getSvgPlanetDefinition,
   hashPlanetDefinition,
+  type PlanetSphereBakeHandle,
   type PlanetTextureBakeHandle,
   SVG_LOAD_TEST_SIZE_PX,
   SVG_PLANET_SIZES,
@@ -24,12 +25,15 @@ import {
   type SvgPlanetDefinition,
   type SvgPlanetSizePx,
   type SvgPlanetWorldId,
+  startPlanetSphereBake,
   startPlanetTextureBake,
   type TurningLoadTelemetry,
   type TurningTelemetry,
 } from '../model/body/svg-planet-adapter.ts';
 
 const TICK_MS = 16;
+const BAKE_WAIT_MS = 4;
+const HIDDEN_POLL_MS = 250;
 const BAKE_SLICE_BUDGET_MS = 5;
 const BAKE_PROGRESS_NOTIFY_MS = 100;
 const RATE_WINDOW_MS = 3000;
@@ -73,6 +77,32 @@ interface PendingLoadBatch {
   readonly requestedMs: number;
 }
 
+interface ActiveHeroSphereBake {
+  readonly size: SvgPlanetSizePx;
+  readonly def: SvgPlanetDefinition;
+  readonly hash: string;
+  readonly texPaths: BakedTexturePaths;
+  readonly handle: PlanetSphereBakeHandle;
+  startMs: number;
+}
+
+interface ActiveLoadSphereBake {
+  readonly def: SvgPlanetDefinition;
+  readonly hash: string;
+  readonly texPaths: BakedTexturePaths;
+  readonly handle: PlanetSphereBakeHandle;
+  startMs: number;
+}
+
+interface TurningDriverDeps {
+  readonly clock?: () => number;
+  readonly startTextureBake?: (def: SvgPlanetDefinition, width: number) => PlanetTextureBakeHandle;
+  readonly startSphereBake?: (
+    def: SvgPlanetDefinition,
+    size: SvgPlanetSizePx,
+  ) => PlanetSphereBakeHandle;
+}
+
 export interface TurningViewProps {
   readonly turningDisplayedPaths: Readonly<Record<SvgPlanetSizePx, string | null>>;
   readonly turningPendingPaths: Readonly<Record<SvgPlanetSizePx, readonly string[]>>;
@@ -91,11 +121,23 @@ export interface TurningViewProps {
 export class TurningPlanetDriver {
   private readonly store: SvgPlanetAssetStore;
   private readonly onError: (message: string) => void;
+  private readonly now: () => number;
+  private readonly createTextureBake: (
+    def: SvgPlanetDefinition,
+    width: number,
+  ) => PlanetTextureBakeHandle;
+  private readonly createSphereBake: (
+    def: SvgPlanetDefinition,
+    size: SvgPlanetSizePx,
+  ) => PlanetSphereBakeHandle;
 
   private readonly bakedTextures = new Map<string, CachedBakeRecord>();
   private readonly bakedSpheres = new Map<string, CachedSphereRecord>();
 
   private tickTask: Task | null = null;
+  private tickIntervalMs: number | null = null;
+  private windowHidden = false;
+  private hiddenSinceMs: number | null = null;
   private stateSnapshot: DebugScreenState | null = null;
   private activeOnScreen = false;
   private reducedMotion = false;
@@ -106,6 +148,9 @@ export class TurningPlanetDriver {
   private heroSeq = 0;
   private heroBakeJob: PlanetTextureBakeHandle | null = null;
   private heroBakeDef: SvgPlanetDefinition | null = null;
+  private heroSphereJob: ActiveHeroSphereBake | null = null;
+  private heroSphereQueue: SvgPlanetSizePx[] = [];
+  private heroPendingFramePaths: Partial<Record<SvgPlanetSizePx, BakedPlanetFramePaths>> = {};
   private heroBakeStartMs = 0;
   private heroBakeWallMs = 0;
   private heroBakeLongestSliceMs = 0;
@@ -122,6 +167,7 @@ export class TurningPlanetDriver {
   };
   private heroEmitInFlight: Record<SvgPlanetSizePx, boolean> = { 256: false, 96: false, 32: false };
   private heroPhaseOriginMs = 0;
+  private heroLastPhaseTsMs = 0;
   private heroCurrentPhase = 0;
   private heroLastReadoutMs = 0;
   private heroRateStartMs = 0;
@@ -143,6 +189,7 @@ export class TurningPlanetDriver {
   private loadCount = 0;
   private loadBakeWorldIndex = 0;
   private loadBakeJob: PlanetTextureBakeHandle | null = null;
+  private loadSphereJob: ActiveLoadSphereBake | null = null;
   private loadBakeStartMs = 0;
   private loadBakeWallMs = 0;
   private loadBakeLongestSliceMs = 0;
@@ -155,6 +202,7 @@ export class TurningPlanetDriver {
   private loadPendingBatch: PendingLoadBatch | null = null;
   private loadEmitInFlight = false;
   private loadPhaseOriginMs = 0;
+  private loadLastPhaseTsMs = 0;
   private loadRateStartMs = 0;
   private loadLastReadoutMs = 0;
   private readonly loadBatchSamples: TurningLoadSample[] = [];
@@ -162,9 +210,16 @@ export class TurningPlanetDriver {
   private readonly loadScriptSamples: ScriptSample[] = [];
   private loadTelemetry: TurningLoadTelemetry = createEmptyTurningLoadTelemetry();
 
-  constructor(store: SvgPlanetAssetStore, onError: (message: string) => void) {
+  constructor(
+    store: SvgPlanetAssetStore,
+    onError: (message: string) => void,
+    deps?: TurningDriverDeps,
+  ) {
     this.store = store;
     this.onError = onError;
+    this.now = deps?.clock ?? nowPerfMs;
+    this.createTextureBake = deps?.startTextureBake ?? startPlanetTextureBake;
+    this.createSphereBake = deps?.startSphereBake ?? startPlanetSphereBake;
   }
 
   /** Synchronizes Turning tab and Turning load-test timers, baking, and cleanup with state. */
@@ -204,12 +259,14 @@ export class TurningPlanetDriver {
         }
         if (
           this.heroBakeJob === null &&
+          this.heroSphereJob === null &&
           !this.heroBusyIo &&
           this.heroFramePaths[256] === undefined
         ) {
           this.beginHeroPrep(state.svgWorld, cx);
         } else if (this.heroRateStartMs === 0 && this.heroFramePaths[256] !== undefined) {
-          this.heroPhaseOriginMs = nowPerfMs();
+          this.heroPhaseOriginMs = this.now();
+          this.heroLastPhaseTsMs = this.heroPhaseOriginMs;
           this.heroRateStartMs = this.heroPhaseOriginMs;
         }
       }
@@ -223,22 +280,17 @@ export class TurningPlanetDriver {
         this.clearLoadFrames(true);
         this.loadCount = state.stressCount;
       }
-      if (needBake && this.loadBakeJob === null && !this.loadBusyIo) {
+      if (
+        needBake &&
+        this.loadBakeJob === null &&
+        this.loadSphereJob === null &&
+        !this.loadBusyIo
+      ) {
         this.beginLoadPrep(cx);
       }
     }
 
-    const needTick =
-      isWindowVisible() &&
-      ((wantHero && (state.turningPlaying || this.heroBakeJob !== null)) || wantLoad);
-
-    if (needTick && this.tickTask === null) {
-      this.tickTask = cx.timer.every(TICK_MS, (timerCx) => this.onTick(timerCx));
-    } else if (!needTick && this.tickTask !== null) {
-      this.tickTask.cancel();
-      this.tickTask = null;
-    }
-
+    this.syncTimer(cx);
     this.publishHeroTelemetry(true);
     this.publishLoadTelemetry(true);
   }
@@ -246,10 +298,8 @@ export class TurningPlanetDriver {
   /** Stops all timers and cleans up motion frame SVGs while preserving baked PNGs on disk. */
   stop(cleanupFiles: boolean): void {
     this.activeOnScreen = false;
-    if (this.tickTask !== null) {
-      this.tickTask.cancel();
-      this.tickTask = null;
-    }
+    this.clearHiddenState();
+    this.cancelTimer();
     this.resetHeroMotion(cleanupFiles);
     this.resetLoadMotion(cleanupFiles);
   }
@@ -279,12 +329,122 @@ export class TurningPlanetDriver {
     };
   }
 
+  private cancelTimer(): void {
+    if (this.tickTask !== null) {
+      this.tickTask.cancel();
+      this.tickTask = null;
+    }
+    this.tickIntervalMs = null;
+  }
+
+  private activeTimerMs(): number | null {
+    const state = this.stateSnapshot;
+    if (!this.activeOnScreen || this.reducedMotion || isChecking() || state === null) {
+      return null;
+    }
+    if (state.section === 'turning') {
+      if (this.heroBakeJob !== null || this.heroSphereJob !== null) return BAKE_WAIT_MS;
+      if (state.turningPlaying && !this.heroBusyIo) return TICK_MS;
+      return null;
+    }
+    if (state.section === 'stress' && state.turningLoadPlaying) {
+      if (this.loadBakeJob !== null || this.loadSphereJob !== null) return BAKE_WAIT_MS;
+      if (!this.loadBusyIo && this.loadWorldPaths.size >= SVG_PLANET_WORLDS.length) return TICK_MS;
+      return null;
+    }
+    return null;
+  }
+
+  private desiredTimerMs(): number | null {
+    const active = this.activeTimerMs();
+    if (active === null) return null;
+    return isWindowVisible() ? active : HIDDEN_POLL_MS;
+  }
+
+  private enterHiddenIfNeeded(): void {
+    if (this.windowHidden) return;
+    this.windowHidden = true;
+    this.hiddenSinceMs = this.now();
+  }
+
+  private clearHiddenState(): void {
+    this.windowHidden = false;
+    this.hiddenSinceMs = null;
+  }
+
+  private resumeFromHidden(now: number): void {
+    const hiddenDelta = this.hiddenSinceMs !== null ? Math.max(0, now - this.hiddenSinceMs) : 0;
+    this.clearHiddenState();
+
+    if (this.heroBakeJob !== null) {
+      this.heroBakeStartMs += hiddenDelta;
+      this.heroBakeLastNotifyMs += hiddenDelta;
+    }
+    if (this.heroSphereJob !== null) {
+      this.heroSphereJob.startMs += hiddenDelta;
+    }
+    if (this.loadBakeJob !== null) {
+      this.loadBakeStartMs += hiddenDelta;
+      this.loadBakeLastNotifyMs += hiddenDelta;
+    }
+    if (this.loadSphereJob !== null) {
+      this.loadSphereJob.startMs += hiddenDelta;
+    }
+
+    if (this.stateSnapshot?.section === 'turning') {
+      if (this.heroPhaseOriginMs > 0) {
+        const pausedAt =
+          this.heroLastPhaseTsMs > 0 ? this.heroLastPhaseTsMs : this.heroPhaseOriginMs;
+        this.heroPhaseOriginMs += Math.max(0, now - pausedAt);
+        this.heroLastPhaseTsMs = now;
+      }
+      if (this.heroRateStartMs > 0) {
+        this.resetHeroRateWindow();
+        this.publishHeroTelemetry(true);
+      }
+    } else if (this.stateSnapshot?.section === 'stress') {
+      if (this.loadPhaseOriginMs > 0) {
+        const pausedAt =
+          this.loadLastPhaseTsMs > 0 ? this.loadLastPhaseTsMs : this.loadPhaseOriginMs;
+        this.loadPhaseOriginMs += Math.max(0, now - pausedAt);
+        this.loadLastPhaseTsMs = now;
+      }
+      if (this.loadRateStartMs > 0) {
+        this.resetLoadRateWindow();
+        this.publishLoadTelemetry(true);
+      }
+    }
+  }
+
+  private syncTimer(cx: Context | AsyncContext): void {
+    const desired = this.desiredTimerMs();
+    if (desired === null) {
+      this.clearHiddenState();
+      this.cancelTimer();
+      return;
+    }
+    if (desired === HIDDEN_POLL_MS) {
+      this.enterHiddenIfNeeded();
+    } else if (this.windowHidden) {
+      this.resumeFromHidden(this.now());
+    }
+    if (this.tickTask !== null && this.tickIntervalMs === desired) {
+      return;
+    }
+    this.cancelTimer();
+    this.tickIntervalMs = desired;
+    this.tickTask = cx.timer.every(desired, (timerCx) => this.onTick(timerCx));
+  }
+
   private beginHeroPrep(world: SvgPlanetWorldId, cx: Context | AsyncContext): void {
     const seq = ++this.heroSeq;
     const def = getSvgPlanetDefinition(world);
     const hash = hashPlanetDefinition(def);
     this.heroBusyIo = true;
     this.heroBakeJob = null;
+    this.heroSphereJob = null;
+    this.heroSphereQueue = [];
+    this.heroPendingFramePaths = {};
     this.heroBakeDef = def;
     this.heroBakeProgress = 0;
     this.heroBakeWallMs = 0;
@@ -308,59 +468,108 @@ export class TurningPlanetDriver {
           this.heroBakeWallMs = texRecord.wallMs;
           this.heroBakeLongestSliceMs = texRecord.longestSliceMs;
           this.heroBakeProgress = 1;
-          await this.prepareHeroSpheres(seq, def, hash, texRecord.paths, asyncCx);
+          this.startHeroSpheres(seq, def, hash, texRecord.paths, asyncCx);
           return;
         }
-        // Start cooperative 5 ms sliced bake on the 16 ms timer.
-        this.heroBakeStartMs = nowPerfMs();
+        // Start cooperative 5 ms sliced bake on the 4 ms bake timer.
+        this.heroBakeStartMs = this.now();
         this.heroBakeLastNotifyMs = this.heroBakeStartMs;
-        this.heroBakeJob = startPlanetTextureBake(def, BAKED_TEXTURE_WIDTH);
+        this.heroBakeJob = this.createTextureBake(def, BAKED_TEXTURE_WIDTH);
         this.heroBusyIo = false;
+        this.syncTimer(asyncCx);
         this.publishHeroTelemetry(true);
         asyncCx.notify();
       } catch (err) {
         if (seq !== this.heroSeq) return;
         this.heroBusyIo = false;
+        this.syncTimer(asyncCx);
         this.onError(`Turning bake setup failed: ${String(err)}`);
         asyncCx.notify();
       }
     });
   }
 
-  private async prepareHeroSpheres(
+  private startHeroSpheres(
     seq: number,
     def: SvgPlanetDefinition,
     hash: string,
     texPaths: BakedTexturePaths,
-    asyncCx: AsyncContext,
-  ): Promise<void> {
-    const nextFramePaths: Partial<Record<SvgPlanetSizePx, BakedPlanetFramePaths>> = {};
-    for (const size of SVG_PLANET_SIZES) {
-      await asyncCx.sleep(1);
-      if (seq !== this.heroSeq) return;
-      const key = `${hash}-${size}`;
-      let sphereRec = this.bakedSpheres.get(key);
-      if (sphereRec === undefined) {
-        const ensured = await this.store.ensureBakedSphere(
-          def,
-          size,
-          () => asyncCx.sleep(1),
-          BAKE_SLICE_BUDGET_MS,
-        );
-        if (seq !== this.heroSeq || ensured === null) return;
-        this.heroBakeLongestSliceMs = Math.max(this.heroBakeLongestSliceMs, ensured.longestSliceMs);
-        sphereRec = ensured;
-        this.bakedSpheres.set(key, sphereRec);
-      }
-      nextFramePaths[size] = { ...texPaths, ...sphereRec.paths };
-    }
+    cx: Context | AsyncContext,
+  ): void {
     if (seq !== this.heroSeq) return;
-    this.heroFramePaths = nextFramePaths;
+    this.heroSphereQueue = [...SVG_PLANET_SIZES];
+    this.heroPendingFramePaths = {};
+    this.prepareNextHeroSphere(seq, def, hash, texPaths, cx);
+  }
+
+  private prepareNextHeroSphere(
+    seq: number,
+    def: SvgPlanetDefinition,
+    hash: string,
+    texPaths: BakedTexturePaths,
+    cx: Context | AsyncContext,
+  ): void {
+    if (seq !== this.heroSeq) return;
+    while (this.heroSphereQueue.length > 0) {
+      const size = this.heroSphereQueue.shift();
+      if (size === undefined) continue;
+      const key = `${hash}-${size}`;
+      const cached = this.bakedSpheres.get(key);
+      if (cached !== undefined) {
+        this.heroPendingFramePaths[size] = { ...texPaths, ...cached.paths };
+        continue;
+      }
+      this.heroBusyIo = true;
+      this.syncTimer(cx);
+      cx.spawn(async (asyncCx) => {
+        try {
+          const onDisk = await this.store.probeBakedSphere(def, size);
+          if (seq !== this.heroSeq) return;
+          if (onDisk !== null) {
+            const sphereRec: CachedSphereRecord = { paths: onDisk, sphereMs: 0, cached: true };
+            this.bakedSpheres.set(key, sphereRec);
+            this.heroPendingFramePaths[size] = { ...texPaths, ...onDisk };
+            this.prepareNextHeroSphere(seq, def, hash, texPaths, asyncCx);
+            return;
+          }
+          if (isChecking()) {
+            this.heroBusyIo = false;
+            this.syncTimer(asyncCx);
+            return;
+          }
+          this.heroSphereJob = {
+            size,
+            def,
+            hash,
+            texPaths,
+            handle: this.createSphereBake(def, size),
+            startMs: this.now(),
+          };
+          this.heroBusyIo = false;
+          this.syncTimer(asyncCx);
+          this.publishHeroTelemetry(true);
+          asyncCx.notify();
+        } catch (err) {
+          if (seq !== this.heroSeq) return;
+          this.heroBusyIo = false;
+          this.syncTimer(asyncCx);
+          this.onError(`Sphere bake setup failed: ${String(err)}`);
+          asyncCx.notify();
+        }
+      });
+      return;
+    }
+
+    if (seq !== this.heroSeq) return;
+    this.heroFramePaths = this.heroPendingFramePaths;
+    this.heroPendingFramePaths = {};
     this.heroBusyIo = false;
-    this.heroPhaseOriginMs = nowPerfMs();
+    this.heroPhaseOriginMs = this.now();
+    this.heroLastPhaseTsMs = this.heroPhaseOriginMs;
     this.heroRateStartMs = this.heroPhaseOriginMs;
+    this.syncTimer(cx);
     this.publishHeroTelemetry(true);
-    asyncCx.notify();
+    cx.notify();
   }
 
   private beginLoadPrep(cx: Context | AsyncContext): void {
@@ -368,6 +577,7 @@ export class TurningPlanetDriver {
     this.loadBusyIo = true;
     this.loadBakeWorldIndex = 0;
     this.loadBakeJob = null;
+    this.loadSphereJob = null;
     this.loadBakeProgress = 0;
     this.loadBakeWallMs = 0;
     this.loadBakeLongestSliceMs = 0;
@@ -379,8 +589,10 @@ export class TurningPlanetDriver {
     if (seq !== this.loadSeq) return;
     if (this.loadBakeWorldIndex >= SVG_PLANET_WORLDS.length) {
       this.loadBusyIo = false;
-      this.loadPhaseOriginMs = nowPerfMs();
+      this.loadPhaseOriginMs = this.now();
+      this.loadLastPhaseTsMs = this.loadPhaseOriginMs;
       this.loadRateStartMs = this.loadPhaseOriginMs;
+      this.syncTimer(cx);
       this.publishLoadTelemetry(true);
       cx.notify();
       return;
@@ -389,6 +601,7 @@ export class TurningPlanetDriver {
     if (def === undefined) return;
     const hash = hashPlanetDefinition(def);
     this.loadBusyIo = true;
+    this.syncTimer(cx);
 
     cx.spawn(async (asyncCx) => {
       try {
@@ -402,65 +615,111 @@ export class TurningPlanetDriver {
           }
         }
         if (texRec !== undefined) {
-          await this.finishLoadWorldSphere(seq, def, hash, texRec.paths, asyncCx);
+          this.prepareLoadWorldSphere(seq, def, hash, texRec.paths, asyncCx);
           return;
         }
-        this.loadBakeStartMs = nowPerfMs();
+        this.loadBakeStartMs = this.now();
         this.loadBakeLastNotifyMs = this.loadBakeStartMs;
         this.loadBakeProgress = 0;
-        this.loadBakeJob = startPlanetTextureBake(def, BAKED_TEXTURE_WIDTH);
+        this.loadBakeJob = this.createTextureBake(def, BAKED_TEXTURE_WIDTH);
         this.loadBusyIo = false;
+        this.syncTimer(asyncCx);
         this.publishLoadTelemetry(true);
         asyncCx.notify();
       } catch (err) {
         if (seq !== this.loadSeq) return;
         this.loadBusyIo = false;
+        this.syncTimer(asyncCx);
         this.onError(`Turning load test bake failed: ${String(err)}`);
         asyncCx.notify();
       }
     });
   }
 
-  private async finishLoadWorldSphere(
+  private prepareLoadWorldSphere(
     seq: number,
     def: SvgPlanetDefinition,
     hash: string,
     texPaths: BakedTexturePaths,
-    asyncCx: AsyncContext,
-  ): Promise<void> {
-    await asyncCx.sleep(1);
+    cx: Context | AsyncContext,
+  ): void {
     if (seq !== this.loadSeq) return;
     const key = `${hash}-${SVG_LOAD_TEST_SIZE_PX}`;
-    let sphereRec = this.bakedSpheres.get(key);
-    if (sphereRec === undefined) {
-      const ensured = await this.store.ensureBakedSphere(
-        def,
-        SVG_LOAD_TEST_SIZE_PX,
-        () => asyncCx.sleep(1),
-        BAKE_SLICE_BUDGET_MS,
-      );
-      if (seq !== this.loadSeq || ensured === null) return;
-      this.loadBakeLongestSliceMs = Math.max(this.loadBakeLongestSliceMs, ensured.longestSliceMs);
-      sphereRec = ensured;
-      this.bakedSpheres.set(key, sphereRec);
+    const cached = this.bakedSpheres.get(key);
+    if (cached !== undefined) {
+      this.loadSphereTotalMs += cached.sphereMs;
+      this.loadWorldPaths.set(def.world, { ...texPaths, ...cached.paths });
+      this.loadBakeWorldIndex += 1;
+      this.loadBakeProgress = 0;
+      this.publishLoadTelemetry(true);
+      this.advanceLoadPrepWorld(seq, cx);
+      return;
     }
-    this.loadSphereTotalMs += sphereRec.sphereMs;
-    this.loadWorldPaths.set(def.world, { ...texPaths, ...sphereRec.paths });
-    this.loadBakeWorldIndex += 1;
-    this.loadBakeProgress = 0;
-    this.publishLoadTelemetry(true);
-    this.advanceLoadPrepWorld(seq, asyncCx);
+
+    this.loadBusyIo = true;
+    this.syncTimer(cx);
+    cx.spawn(async (asyncCx) => {
+      try {
+        const onDisk = await this.store.probeBakedSphere(def, SVG_LOAD_TEST_SIZE_PX);
+        if (seq !== this.loadSeq) return;
+        if (onDisk !== null) {
+          const sphereRec: CachedSphereRecord = { paths: onDisk, sphereMs: 0, cached: true };
+          this.bakedSpheres.set(key, sphereRec);
+          this.loadWorldPaths.set(def.world, { ...texPaths, ...onDisk });
+          this.loadBakeWorldIndex += 1;
+          this.loadBakeProgress = 0;
+          this.publishLoadTelemetry(true);
+          this.advanceLoadPrepWorld(seq, asyncCx);
+          return;
+        }
+        if (isChecking()) {
+          this.loadBusyIo = false;
+          this.syncTimer(asyncCx);
+          return;
+        }
+        this.loadSphereJob = {
+          def,
+          hash,
+          texPaths,
+          handle: this.createSphereBake(def, SVG_LOAD_TEST_SIZE_PX),
+          startMs: this.now(),
+        };
+        this.loadBusyIo = false;
+        this.syncTimer(asyncCx);
+        this.publishLoadTelemetry(true);
+        asyncCx.notify();
+      } catch (err) {
+        if (seq !== this.loadSeq) return;
+        this.loadBusyIo = false;
+        this.syncTimer(asyncCx);
+        this.onError(`Turning load test sphere bake failed: ${String(err)}`);
+        asyncCx.notify();
+      }
+    });
   }
 
   private onTick(cx: Context): void {
     const state = this.stateSnapshot;
-    if (!this.activeOnScreen || this.reducedMotion || !isWindowVisible() || state === null) {
+    if (!this.activeOnScreen || this.reducedMotion || isChecking() || state === null) {
+      this.clearHiddenState();
+      this.cancelTimer();
+      return;
+    }
+    if (!isWindowVisible()) {
+      this.syncTimer(cx);
+      return;
+    }
+    if (this.windowHidden) {
+      this.syncTimer(cx);
       return;
     }
     if (state.section === 'turning') {
       this.tickHero(state, cx);
     } else if (state.section === 'stress' && state.turningLoadPlaying) {
       this.tickLoad(state, cx);
+    } else {
+      this.clearHiddenState();
+      this.cancelTimer();
     }
   }
 
@@ -469,11 +728,11 @@ export class TurningPlanetDriver {
 
     // 1. Advance cooperative 5 ms texture bake slice if active.
     if (this.heroBakeJob !== null && this.heroBakeDef !== null) {
-      const t0 = nowPerfMs();
+      const t0 = this.now();
       const step = this.heroBakeJob.step(BAKE_SLICE_BUDGET_MS);
-      const sliceMs = nowPerfMs() - t0;
+      const sliceMs = this.now() - t0;
       this.heroBakeLongestSliceMs = Math.max(this.heroBakeLongestSliceMs, sliceMs);
-      this.heroBakeWallMs = nowPerfMs() - this.heroBakeStartMs;
+      this.heroBakeWallMs = this.now() - this.heroBakeStartMs;
       this.heroBakeProgress = step.progress;
 
       if (step.done) {
@@ -485,18 +744,25 @@ export class TurningPlanetDriver {
         const seq = this.heroSeq;
         this.heroBakeJob = null;
         this.heroBusyIo = true;
+        this.syncTimer(cx);
         this.publishHeroTelemetry(true);
         cx.notify();
 
         cx.spawn(async (asyncCx) => {
           try {
             const saved = await this.store.saveBakedTextures(def, result);
-            if (seq !== this.heroSeq || saved === null) return;
+            if (seq !== this.heroSeq) return;
+            if (saved === null) {
+              this.heroBusyIo = false;
+              this.syncTimer(asyncCx);
+              return;
+            }
             this.bakedTextures.set(hash, { paths: saved, wallMs, longestSliceMs, cached: false });
-            await this.prepareHeroSpheres(seq, def, hash, saved, asyncCx);
+            this.startHeroSpheres(seq, def, hash, saved, asyncCx);
           } catch (err) {
             if (seq !== this.heroSeq) return;
             this.heroBusyIo = false;
+            this.syncTimer(asyncCx);
             this.onError(`Saving baked textures failed: ${String(err)}`);
             asyncCx.notify();
           }
@@ -504,7 +770,7 @@ export class TurningPlanetDriver {
         return;
       }
 
-      const now = nowPerfMs();
+      const now = this.now();
       if (now - this.heroBakeLastNotifyMs >= BAKE_PROGRESS_NOTIFY_MS) {
         this.heroBakeLastNotifyMs = now;
         this.publishHeroTelemetry(true);
@@ -513,13 +779,58 @@ export class TurningPlanetDriver {
       return;
     }
 
-    if (!state.turningPlaying) return;
+    // 2. Advance cooperative 5 ms sphere bake slice if active.
+    if (this.heroSphereJob !== null) {
+      const job = this.heroSphereJob;
+      const t0 = this.now();
+      const step = job.handle.step(BAKE_SLICE_BUDGET_MS);
+      const sliceMs = this.now() - t0;
+      this.heroBakeLongestSliceMs = Math.max(this.heroBakeLongestSliceMs, sliceMs);
 
-    // 2. Emit up to 1 pending frame per size per 16 ms tick, capped by turningPipelineDepth.
-    const now = nowPerfMs();
+      if (step.done) {
+        const sphere = job.handle.result();
+        const sphereMs = this.now() - job.startMs;
+        const seq = this.heroSeq;
+        this.heroSphereJob = null;
+        this.heroBusyIo = true;
+        this.syncTimer(cx);
+
+        cx.spawn(async (asyncCx) => {
+          try {
+            const saved = await this.store.saveBakedSphere(job.def, job.size, sphere);
+            if (seq !== this.heroSeq) return;
+            if (saved === null) {
+              this.heroBusyIo = false;
+              this.syncTimer(asyncCx);
+              return;
+            }
+            const key = `${job.hash}-${job.size}`;
+            this.bakedSpheres.set(key, { paths: saved, sphereMs, cached: false });
+            this.heroPendingFramePaths[job.size] = { ...job.texPaths, ...saved };
+            this.prepareNextHeroSphere(seq, job.def, job.hash, job.texPaths, asyncCx);
+          } catch (err) {
+            if (seq !== this.heroSeq) return;
+            this.heroBusyIo = false;
+            this.syncTimer(asyncCx);
+            this.onError(`Saving baked sphere failed: ${String(err)}`);
+            asyncCx.notify();
+          }
+        });
+      }
+      return;
+    }
+
+    if (!state.turningPlaying) {
+      this.syncTimer(cx);
+      return;
+    }
+
+    // 3. Emit up to 1 pending frame per size per 16 ms tick, capped by turningPipelineDepth.
+    const now = this.now();
     const periodMs = Math.max(1000, state.turningPeriodSec * 1000);
     const phase = ((((now - this.heroPhaseOriginMs) / periodMs) % 1) + 1) % 1;
     this.heroCurrentPhase = phase;
+    this.heroLastPhaseTsMs = now;
     const def = getSvgPlanetDefinition(state.svgWorld);
     const depth = state.turningPipelineDepth;
 
@@ -558,7 +869,7 @@ export class TurningPlanetDriver {
           return;
         }
         if (written !== null) {
-          const now = nowPerfMs();
+          const now = this.now();
           this.heroScriptSamples.push({ tsMs: now, scriptMs: written.generateMs });
           this.heroPending[size].push({
             path: written.path,
@@ -585,7 +896,7 @@ export class TurningPlanetDriver {
     const item = queue[idx];
     if (item === undefined || item.ready) return;
 
-    const now = nowPerfMs();
+    const now = this.now();
     item.ready = true;
     this.heroLoadedSamples[size].push({
       tsMs: now,
@@ -619,44 +930,52 @@ export class TurningPlanetDriver {
   private tickLoad(state: DebugScreenState, cx: Context): void {
     if (this.loadBusyIo) return;
 
-    // 1. Advance cooperative 5 ms bake slice for the current shared world.
+    // 1. Advance cooperative 5 ms texture bake slice for the current shared world.
     if (this.loadBakeJob !== null) {
       const def = SVG_PLANET_WORLDS[this.loadBakeWorldIndex];
       if (def === undefined) {
         this.loadBakeJob = null;
+        this.syncTimer(cx);
         return;
       }
-      const t0 = nowPerfMs();
+      const t0 = this.now();
       const step = this.loadBakeJob.step(BAKE_SLICE_BUDGET_MS);
-      const sliceMs = nowPerfMs() - t0;
+      const sliceMs = this.now() - t0;
       this.loadBakeLongestSliceMs = Math.max(this.loadBakeLongestSliceMs, sliceMs);
       this.loadBakeProgress = step.progress;
 
       if (step.done) {
         const result = this.loadBakeJob.result();
-        const wallMs = nowPerfMs() - this.loadBakeStartMs;
+        const wallMs = this.now() - this.loadBakeStartMs;
         this.loadBakeWallMs += wallMs;
         const hash = hashPlanetDefinition(def);
         const seq = this.loadSeq;
         this.loadBakeJob = null;
         this.loadBusyIo = true;
+        this.syncTimer(cx);
         this.publishLoadTelemetry(true);
         cx.notify();
 
         cx.spawn(async (asyncCx) => {
           try {
             const saved = await this.store.saveBakedTextures(def, result);
-            if (seq !== this.loadSeq || saved === null) return;
+            if (seq !== this.loadSeq) return;
+            if (saved === null) {
+              this.loadBusyIo = false;
+              this.syncTimer(asyncCx);
+              return;
+            }
             this.bakedTextures.set(hash, {
               paths: saved,
               wallMs,
               longestSliceMs: this.loadBakeLongestSliceMs,
               cached: false,
             });
-            await this.finishLoadWorldSphere(seq, def, hash, saved, asyncCx);
+            this.prepareLoadWorldSphere(seq, def, hash, saved, asyncCx);
           } catch (err) {
             if (seq !== this.loadSeq) return;
             this.loadBusyIo = false;
+            this.syncTimer(asyncCx);
             this.onError(`Saving load-test baked textures failed: ${String(err)}`);
             asyncCx.notify();
           }
@@ -664,7 +983,7 @@ export class TurningPlanetDriver {
         return;
       }
 
-      const now = nowPerfMs();
+      const now = this.now();
       if (now - this.loadBakeLastNotifyMs >= BAKE_PROGRESS_NOTIFY_MS) {
         this.loadBakeLastNotifyMs = now;
         this.publishLoadTelemetry(true);
@@ -673,9 +992,55 @@ export class TurningPlanetDriver {
       return;
     }
 
+    // 2. Advance cooperative 5 ms sphere bake slice for the current shared world.
+    if (this.loadSphereJob !== null) {
+      const job = this.loadSphereJob;
+      const t0 = this.now();
+      const step = job.handle.step(BAKE_SLICE_BUDGET_MS);
+      const sliceMs = this.now() - t0;
+      this.loadBakeLongestSliceMs = Math.max(this.loadBakeLongestSliceMs, sliceMs);
+
+      if (step.done) {
+        const sphere = job.handle.result();
+        const sphereMs = this.now() - job.startMs;
+        const seq = this.loadSeq;
+        this.loadSphereJob = null;
+        this.loadBusyIo = true;
+        this.syncTimer(cx);
+
+        cx.spawn(async (asyncCx) => {
+          try {
+            const saved = await this.store.saveBakedSphere(job.def, SVG_LOAD_TEST_SIZE_PX, sphere);
+            if (seq !== this.loadSeq) return;
+            if (saved === null) {
+              this.loadBusyIo = false;
+              this.syncTimer(asyncCx);
+              return;
+            }
+            const key = `${job.hash}-${SVG_LOAD_TEST_SIZE_PX}`;
+            this.bakedSpheres.set(key, { paths: saved, sphereMs, cached: false });
+            this.loadSphereTotalMs += sphereMs;
+            this.loadWorldPaths.set(job.def.world, { ...job.texPaths, ...saved });
+            this.loadBakeWorldIndex += 1;
+            this.loadBakeProgress = 0;
+            this.publishLoadTelemetry(true);
+            this.advanceLoadPrepWorld(seq, asyncCx);
+          } catch (err) {
+            if (seq !== this.loadSeq) return;
+            this.loadBusyIo = false;
+            this.syncTimer(asyncCx);
+            this.onError(`Saving load-test baked sphere failed: ${String(err)}`);
+            asyncCx.notify();
+          }
+        });
+      }
+      return;
+    }
+
     if (this.loadWorldPaths.size < SVG_PLANET_WORLDS.length) return;
 
-    const now = nowPerfMs();
+    const now = this.now();
+    this.loadLastPhaseTsMs = now;
     if (
       this.loadPendingBatch !== null &&
       now - this.loadPendingBatch.requestedMs > LOAD_BATCH_TIMEOUT_MS
@@ -720,7 +1085,7 @@ export class TurningPlanetDriver {
           return;
         }
         if (batch !== null) {
-          const ts = nowPerfMs();
+          const ts = this.now();
           this.loadScriptSamples.push({ tsMs: ts, scriptMs: batch.generateMs });
           this.loadPendingBatch = {
             paths: batch.paths,
@@ -745,7 +1110,7 @@ export class TurningPlanetDriver {
     if (batch === null || !batch.remaining.has(path)) return;
     batch.remaining.delete(path);
     if (batch.remaining.size === 0) {
-      this.promotePendingLoadBatch(nowPerfMs(), cx);
+      this.promotePendingLoadBatch(this.now(), cx);
     }
   }
 
@@ -768,7 +1133,7 @@ export class TurningPlanetDriver {
   }
 
   private publishHeroTelemetry(force: boolean): void {
-    const now = nowPerfMs();
+    const now = this.now();
     if (!force && now - this.heroLastReadoutMs < READOUT_REFRESH_MS) return;
     this.heroLastReadoutMs = now;
 
@@ -817,7 +1182,7 @@ export class TurningPlanetDriver {
   }
 
   private publishLoadTelemetry(force: boolean): void {
-    const now = nowPerfMs();
+    const now = this.now();
     if (!force && now - this.loadLastReadoutMs < READOUT_REFRESH_MS) return;
     this.loadLastReadoutMs = now;
 
@@ -857,7 +1222,7 @@ export class TurningPlanetDriver {
   }
 
   private resetHeroRateWindow(): void {
-    this.heroRateStartMs = nowPerfMs();
+    this.heroRateStartMs = this.now();
     this.heroScriptSamples.length = 0;
     for (const size of SVG_PLANET_SIZES) {
       this.heroLoadedSamples[size].length = 0;
@@ -884,10 +1249,23 @@ export class TurningPlanetDriver {
     this.heroSeq += 1;
     this.heroWorld = null;
     this.heroBakeJob = null;
+    this.heroSphereJob = null;
+    this.heroSphereQueue = [];
+    this.heroPendingFramePaths = {};
     this.heroBakeDef = null;
     this.heroBusyIo = false;
     this.heroFramePaths = {};
+    this.heroPhaseOriginMs = 0;
+    this.heroLastPhaseTsMs = 0;
+    this.heroCurrentPhase = 0;
     this.clearHeroInFlightFrames(cleanupFiles);
+  }
+
+  private resetLoadRateWindow(): void {
+    this.loadRateStartMs = this.now();
+    this.loadBatchSamples.length = 0;
+    this.loadDisplayedTs.length = 0;
+    this.loadScriptSamples.length = 0;
   }
 
   private clearLoadFrames(cleanupFiles: boolean): void {
@@ -906,6 +1284,7 @@ export class TurningPlanetDriver {
   private resetLoadMotion(cleanupFiles: boolean): void {
     this.loadSeq += 1;
     this.loadBakeJob = null;
+    this.loadSphereJob = null;
     this.loadBusyIo = false;
     this.loadBakeWorldIndex = 0;
     this.loadBakeProgress = 0;

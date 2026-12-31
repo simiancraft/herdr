@@ -4138,6 +4138,8 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
   buildTerrain(graph, resolvePlanet(definition));
   const outputs = /* @__PURE__ */ new Map();
   let previous = new Float64Array(width * height * 4);
+  const surfaceBytes = new Uint8Array(width * height * 4);
+  const waterBytes = new Uint8Array(width * height * 4);
   let done = false;
   let completed = 0;
   function* work() {
@@ -4225,6 +4227,7 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
       const equalRows = matrix2.slice(0, 5).every((v, k) => v === matrix2[k + 5] && v === matrix2[k + 10]);
       const equalTables = JSON.stringify(tables[0]) === JSON.stringify(tables[1]) && JSON.stringify(tables[0]) === JSON.stringify(tables[2]);
       const copyGrey = node.kind === "feOffset" && grey(source) || arithmetic && grey(source) && grey(other) || node.kind === "feColorMatrix" && equalRows || node.kind === "feComponentTransfer" && equalTables && grey(source);
+      yield;
       const quantize = noise2 ? Math.round : Math.floor;
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
@@ -4242,6 +4245,28 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
       if (a.result) outputs.set(a.result, out);
       if (a.result === (throughSurface ? "surface" : "terrain")) break;
     }
+    const rowLen = width * 4;
+    for (let y = 0; y < height; y++) {
+      const start = y * rowLen;
+      const end = start + rowLen;
+      for (let i = start; i < end; i++) {
+        surfaceBytes[i] = Math.round((previous[i] ?? 0) * 255);
+      }
+      if (y % 16 === 15) yield;
+    }
+    yield;
+    const heights = outputs.get("height");
+    waterBytes.fill(255);
+    for (let y = 0; y < height; y++) {
+      const start = y * rowLen;
+      const end = start + rowLen;
+      for (let i = start + 3; i < end; i += 4) {
+        waterBytes[i] = Math.floor(
+          255 * Math.max(0, Math.min(1, 21 - 48 * (heights?.[i - 3] ?? 0)))
+        );
+      }
+      if (y % 16 === 15) yield;
+    }
     done = true;
   }
   const iterator = work();
@@ -4254,15 +4279,11 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
     },
     water() {
       if (!done) throw new Error("Terrain not complete");
-      const heights = outputs.get("height");
-      return Uint8Array.from(
-        previous,
-        (_, i) => i % 4 === 3 ? Math.floor(255 * Math.max(0, Math.min(1, 21 - 48 * (heights?.[i - 3] ?? 0)))) : 255
-      );
+      return new Uint8Array(waterBytes);
     },
     result() {
       if (!done) throw new Error("Terrain not complete");
-      return Uint8Array.from(previous, (v) => Math.round(v * 255));
+      return new Uint8Array(surfaceBytes);
     }
   };
 }
@@ -4567,11 +4588,15 @@ function sample(pixels, width, height, x, y, channel) {
 // src/mods/simian-space/model/planet/periodic-border.ts
 function periodicBorder(pixels, width, height) {
   const output = new Uint8Array(pixels.length * 2);
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width * 2; x++) {
-      const source = (y * width + (x + width / 2) % width) * 4;
-      output.set(pixels.subarray(source, source + 4), (y * width * 2 + x) * 4);
-    }
+  const rowBytes = width * 4;
+  const halfBytes = width / 2 * 4;
+  for (let y = 0; y < height; y++) {
+    const src = y * rowBytes;
+    const dst = y * rowBytes * 2;
+    output.set(pixels.subarray(src + halfBytes, src + rowBytes), dst);
+    output.set(pixels.subarray(src, src + rowBytes), dst + halfBytes);
+    output.set(pixels.subarray(src, src + halfBytes), dst + halfBytes + rowBytes);
+  }
   return output;
 }
 
@@ -4996,7 +5021,9 @@ function createPlanetBake(definition, width = 256, clock = Date.now, options = {
       true
     );
     while (!terrainJob.step(1).done) yield;
+    yield;
     surface.set(terrainJob.result());
+    yield;
     water.set(terrainJob.water());
     yield;
     const encodedSurface = yield* encodePngRows(
@@ -6230,14 +6257,29 @@ var SvgPlanetAssetStore = class {
     };
   }
   /**
-   * Ensures the four static sphere PNGs (`map`, `light`, `air`, `glint`) exist on disk for
-   * `(def, size)`. Reuses existing disk files across visits; otherwise bakes cooperatively in
-   * `sliceBudgetMs` slices via `createPlanetSphereBake`, yielding between slices.
+   * Checks whether all four static sphere PNGs (`map`, `light`, `air`, `glint`) for
+   * `(def, size)` already exist on disk so repeated visits reuse them without rebaking.
    */
-  async ensureBakedSphere(def, size2, yieldFn = () => Promise.resolve(), sliceBudgetMs = 5) {
+  async probeBakedSphere(def, size2) {
     if (checking2()) return null;
     const dir = await this.ensureDir();
     await this.loadDiskIndex(dir);
+    const hash = hashPlanetDefinition(def);
+    const names = bakedSphereFileNames(hash, size2);
+    if (this.knownBakedFiles.has(names.map) && this.knownBakedFiles.has(names.light) && this.knownBakedFiles.has(names.air) && this.knownBakedFiles.has(names.glint)) {
+      return {
+        map: join(dir, names.map),
+        light: join(dir, names.light),
+        air: join(dir, names.air),
+        glint: join(dir, names.glint)
+      };
+    }
+    return null;
+  }
+  /** Persists the four static sphere PNGs (`map`, `light`, `air`, `glint`) for `(def, size)`. */
+  async saveBakedSphere(def, size2, sphere) {
+    if (checking2()) return null;
+    const dir = await this.ensureDir();
     const hash = hashPlanetDefinition(def);
     const names = bakedSphereFileNames(hash, size2);
     const paths = {
@@ -6246,8 +6288,23 @@ var SvgPlanetAssetStore = class {
       air: join(dir, names.air),
       glint: join(dir, names.glint)
     };
-    if (this.knownBakedFiles.has(names.map) && this.knownBakedFiles.has(names.light) && this.knownBakedFiles.has(names.air) && this.knownBakedFiles.has(names.glint)) {
-      return { paths, sphereMs: 0, longestSliceMs: 0, cached: true };
+    await writeFile(paths.map, sphere.map);
+    await writeFile(paths.light, sphere.light);
+    await writeFile(paths.air, sphere.air);
+    await writeFile(paths.glint, sphere.glint);
+    this.recordBakedFiles([names.map, names.light, names.air, names.glint]);
+    return paths;
+  }
+  /**
+   * Ensures the four static sphere PNGs (`map`, `light`, `air`, `glint`) exist on disk for
+   * `(def, size)`. Reuses existing disk files across visits; otherwise bakes cooperatively in
+   * `sliceBudgetMs` slices via `createPlanetSphereBake`, yielding between slices.
+   */
+  async ensureBakedSphere(def, size2, yieldFn = () => Promise.resolve(), sliceBudgetMs = 5) {
+    if (checking2()) return null;
+    const cachedPaths = await this.probeBakedSphere(def, size2);
+    if (cachedPaths !== null) {
+      return { paths: cachedPaths, sphereMs: 0, longestSliceMs: 0, cached: true };
     }
     const job = startPlanetSphereBake(def, size2);
     const tStart = nowPerfMs();
@@ -6261,11 +6318,8 @@ var SvgPlanetAssetStore = class {
     }
     const sphere = job.result();
     const sphereMs = nowPerfMs() - tStart;
-    await writeFile(paths.map, sphere.map);
-    await writeFile(paths.light, sphere.light);
-    await writeFile(paths.air, sphere.air);
-    await writeFile(paths.glint, sphere.glint);
-    this.recordBakedFiles([names.map, names.light, names.air, names.glint]);
+    const paths = await this.saveBakedSphere(def, size2, sphere);
+    if (paths === null) return null;
     return { paths, sphereMs, longestSliceMs, cached: false };
   }
   /** Generates and writes one unique turning frame SVG referencing the baked PNG files on disk. */
@@ -81600,6 +81654,8 @@ function renderDebugSection(props2) {
 
 // src/mods/simian-space/runtime/turning-driver.ts
 var TICK_MS = 16;
+var BAKE_WAIT_MS = 4;
+var HIDDEN_POLL_MS = 250;
 var BAKE_SLICE_BUDGET_MS = 5;
 var BAKE_PROGRESS_NOTIFY_MS = 100;
 var RATE_WINDOW_MS = 3e3;
@@ -81610,9 +81666,15 @@ var LOAD_PERIOD_SEC = 12;
 var TurningPlanetDriver = class {
   store;
   onError;
+  now;
+  createTextureBake;
+  createSphereBake;
   bakedTextures = /* @__PURE__ */ new Map();
   bakedSpheres = /* @__PURE__ */ new Map();
   tickTask = null;
+  tickIntervalMs = null;
+  windowHidden = false;
+  hiddenSinceMs = null;
   stateSnapshot = null;
   activeOnScreen = false;
   reducedMotion = false;
@@ -81622,6 +81684,9 @@ var TurningPlanetDriver = class {
   heroSeq = 0;
   heroBakeJob = null;
   heroBakeDef = null;
+  heroSphereJob = null;
+  heroSphereQueue = [];
+  heroPendingFramePaths = {};
   heroBakeStartMs = 0;
   heroBakeWallMs = 0;
   heroBakeLongestSliceMs = 0;
@@ -81638,6 +81703,7 @@ var TurningPlanetDriver = class {
   };
   heroEmitInFlight = { 256: false, 96: false, 32: false };
   heroPhaseOriginMs = 0;
+  heroLastPhaseTsMs = 0;
   heroCurrentPhase = 0;
   heroLastReadoutMs = 0;
   heroRateStartMs = 0;
@@ -81658,6 +81724,7 @@ var TurningPlanetDriver = class {
   loadCount = 0;
   loadBakeWorldIndex = 0;
   loadBakeJob = null;
+  loadSphereJob = null;
   loadBakeStartMs = 0;
   loadBakeWallMs = 0;
   loadBakeLongestSliceMs = 0;
@@ -81670,15 +81737,19 @@ var TurningPlanetDriver = class {
   loadPendingBatch = null;
   loadEmitInFlight = false;
   loadPhaseOriginMs = 0;
+  loadLastPhaseTsMs = 0;
   loadRateStartMs = 0;
   loadLastReadoutMs = 0;
   loadBatchSamples = [];
   loadDisplayedTs = [];
   loadScriptSamples = [];
   loadTelemetry = createEmptyTurningLoadTelemetry();
-  constructor(store, onError) {
+  constructor(store, onError, deps) {
     this.store = store;
     this.onError = onError;
+    this.now = deps?.clock ?? nowPerfMs;
+    this.createTextureBake = deps?.startTextureBake ?? startPlanetTextureBake;
+    this.createSphereBake = deps?.startSphereBake ?? startPlanetSphereBake;
   }
   /** Synchronizes Turning tab and Turning load-test timers, baking, and cleanup with state. */
   sync(state, activeOnScreen, reducedMotion, cx) {
@@ -81702,10 +81773,11 @@ var TurningPlanetDriver = class {
           this.heroDepth = state.turningPipelineDepth;
           this.resetHeroRateWindow();
         }
-        if (this.heroBakeJob === null && !this.heroBusyIo && this.heroFramePaths[256] === void 0) {
+        if (this.heroBakeJob === null && this.heroSphereJob === null && !this.heroBusyIo && this.heroFramePaths[256] === void 0) {
           this.beginHeroPrep(state.svgWorld, cx);
         } else if (this.heroRateStartMs === 0 && this.heroFramePaths[256] !== void 0) {
-          this.heroPhaseOriginMs = nowPerfMs();
+          this.heroPhaseOriginMs = this.now();
+          this.heroLastPhaseTsMs = this.heroPhaseOriginMs;
           this.heroRateStartMs = this.heroPhaseOriginMs;
         }
       }
@@ -81718,27 +81790,19 @@ var TurningPlanetDriver = class {
         this.clearLoadFrames(true);
         this.loadCount = state.stressCount;
       }
-      if (needBake && this.loadBakeJob === null && !this.loadBusyIo) {
+      if (needBake && this.loadBakeJob === null && this.loadSphereJob === null && !this.loadBusyIo) {
         this.beginLoadPrep(cx);
       }
     }
-    const needTick = isWindowVisible() && (wantHero && (state.turningPlaying || this.heroBakeJob !== null) || wantLoad);
-    if (needTick && this.tickTask === null) {
-      this.tickTask = cx.timer.every(TICK_MS, (timerCx) => this.onTick(timerCx));
-    } else if (!needTick && this.tickTask !== null) {
-      this.tickTask.cancel();
-      this.tickTask = null;
-    }
+    this.syncTimer(cx);
     this.publishHeroTelemetry(true);
     this.publishLoadTelemetry(true);
   }
   /** Stops all timers and cleans up motion frame SVGs while preserving baked PNGs on disk. */
   stop(cleanupFiles) {
     this.activeOnScreen = false;
-    if (this.tickTask !== null) {
-      this.tickTask.cancel();
-      this.tickTask = null;
-    }
+    this.clearHiddenState();
+    this.cancelTimer();
     this.resetHeroMotion(cleanupFiles);
     this.resetLoadMotion(cleanupFiles);
   }
@@ -81765,12 +81829,111 @@ var TurningPlanetDriver = class {
       onTurningLoadPendingLoaded: (path, cx) => this.handleLoadPendingLoaded(path, cx)
     };
   }
+  cancelTimer() {
+    if (this.tickTask !== null) {
+      this.tickTask.cancel();
+      this.tickTask = null;
+    }
+    this.tickIntervalMs = null;
+  }
+  activeTimerMs() {
+    const state = this.stateSnapshot;
+    if (!this.activeOnScreen || this.reducedMotion || isChecking() || state === null) {
+      return null;
+    }
+    if (state.section === "turning") {
+      if (this.heroBakeJob !== null || this.heroSphereJob !== null) return BAKE_WAIT_MS;
+      if (state.turningPlaying && !this.heroBusyIo) return TICK_MS;
+      return null;
+    }
+    if (state.section === "stress" && state.turningLoadPlaying) {
+      if (this.loadBakeJob !== null || this.loadSphereJob !== null) return BAKE_WAIT_MS;
+      if (!this.loadBusyIo && this.loadWorldPaths.size >= SVG_PLANET_WORLDS.length) return TICK_MS;
+      return null;
+    }
+    return null;
+  }
+  desiredTimerMs() {
+    const active = this.activeTimerMs();
+    if (active === null) return null;
+    return isWindowVisible() ? active : HIDDEN_POLL_MS;
+  }
+  enterHiddenIfNeeded() {
+    if (this.windowHidden) return;
+    this.windowHidden = true;
+    this.hiddenSinceMs = this.now();
+  }
+  clearHiddenState() {
+    this.windowHidden = false;
+    this.hiddenSinceMs = null;
+  }
+  resumeFromHidden(now) {
+    const hiddenDelta = this.hiddenSinceMs !== null ? Math.max(0, now - this.hiddenSinceMs) : 0;
+    this.clearHiddenState();
+    if (this.heroBakeJob !== null) {
+      this.heroBakeStartMs += hiddenDelta;
+      this.heroBakeLastNotifyMs += hiddenDelta;
+    }
+    if (this.heroSphereJob !== null) {
+      this.heroSphereJob.startMs += hiddenDelta;
+    }
+    if (this.loadBakeJob !== null) {
+      this.loadBakeStartMs += hiddenDelta;
+      this.loadBakeLastNotifyMs += hiddenDelta;
+    }
+    if (this.loadSphereJob !== null) {
+      this.loadSphereJob.startMs += hiddenDelta;
+    }
+    if (this.stateSnapshot?.section === "turning") {
+      if (this.heroPhaseOriginMs > 0) {
+        const pausedAt = this.heroLastPhaseTsMs > 0 ? this.heroLastPhaseTsMs : this.heroPhaseOriginMs;
+        this.heroPhaseOriginMs += Math.max(0, now - pausedAt);
+        this.heroLastPhaseTsMs = now;
+      }
+      if (this.heroRateStartMs > 0) {
+        this.resetHeroRateWindow();
+        this.publishHeroTelemetry(true);
+      }
+    } else if (this.stateSnapshot?.section === "stress") {
+      if (this.loadPhaseOriginMs > 0) {
+        const pausedAt = this.loadLastPhaseTsMs > 0 ? this.loadLastPhaseTsMs : this.loadPhaseOriginMs;
+        this.loadPhaseOriginMs += Math.max(0, now - pausedAt);
+        this.loadLastPhaseTsMs = now;
+      }
+      if (this.loadRateStartMs > 0) {
+        this.resetLoadRateWindow();
+        this.publishLoadTelemetry(true);
+      }
+    }
+  }
+  syncTimer(cx) {
+    const desired = this.desiredTimerMs();
+    if (desired === null) {
+      this.clearHiddenState();
+      this.cancelTimer();
+      return;
+    }
+    if (desired === HIDDEN_POLL_MS) {
+      this.enterHiddenIfNeeded();
+    } else if (this.windowHidden) {
+      this.resumeFromHidden(this.now());
+    }
+    if (this.tickTask !== null && this.tickIntervalMs === desired) {
+      return;
+    }
+    this.cancelTimer();
+    this.tickIntervalMs = desired;
+    this.tickTask = cx.timer.every(desired, (timerCx) => this.onTick(timerCx));
+  }
   beginHeroPrep(world, cx) {
     const seq = ++this.heroSeq;
     const def = getSvgPlanetDefinition(world);
     const hash = hashPlanetDefinition(def);
     this.heroBusyIo = true;
     this.heroBakeJob = null;
+    this.heroSphereJob = null;
+    this.heroSphereQueue = [];
+    this.heroPendingFramePaths = {};
     this.heroBakeDef = def;
     this.heroBakeProgress = 0;
     this.heroBakeWallMs = 0;
@@ -81793,57 +81956,99 @@ var TurningPlanetDriver = class {
           this.heroBakeWallMs = texRecord.wallMs;
           this.heroBakeLongestSliceMs = texRecord.longestSliceMs;
           this.heroBakeProgress = 1;
-          await this.prepareHeroSpheres(seq, def, hash, texRecord.paths, asyncCx);
+          this.startHeroSpheres(seq, def, hash, texRecord.paths, asyncCx);
           return;
         }
-        this.heroBakeStartMs = nowPerfMs();
+        this.heroBakeStartMs = this.now();
         this.heroBakeLastNotifyMs = this.heroBakeStartMs;
-        this.heroBakeJob = startPlanetTextureBake(def, BAKED_TEXTURE_WIDTH);
+        this.heroBakeJob = this.createTextureBake(def, BAKED_TEXTURE_WIDTH);
         this.heroBusyIo = false;
+        this.syncTimer(asyncCx);
         this.publishHeroTelemetry(true);
         asyncCx.notify();
       } catch (err) {
         if (seq !== this.heroSeq) return;
         this.heroBusyIo = false;
+        this.syncTimer(asyncCx);
         this.onError(`Turning bake setup failed: ${String(err)}`);
         asyncCx.notify();
       }
     });
   }
-  async prepareHeroSpheres(seq, def, hash, texPaths, asyncCx) {
-    const nextFramePaths = {};
-    for (const size2 of SVG_PLANET_SIZES) {
-      await asyncCx.sleep(1);
-      if (seq !== this.heroSeq) return;
+  startHeroSpheres(seq, def, hash, texPaths, cx) {
+    if (seq !== this.heroSeq) return;
+    this.heroSphereQueue = [...SVG_PLANET_SIZES];
+    this.heroPendingFramePaths = {};
+    this.prepareNextHeroSphere(seq, def, hash, texPaths, cx);
+  }
+  prepareNextHeroSphere(seq, def, hash, texPaths, cx) {
+    if (seq !== this.heroSeq) return;
+    while (this.heroSphereQueue.length > 0) {
+      const size2 = this.heroSphereQueue.shift();
+      if (size2 === void 0) continue;
       const key = `${hash}-${size2}`;
-      let sphereRec = this.bakedSpheres.get(key);
-      if (sphereRec === void 0) {
-        const ensured = await this.store.ensureBakedSphere(
-          def,
-          size2,
-          () => asyncCx.sleep(1),
-          BAKE_SLICE_BUDGET_MS
-        );
-        if (seq !== this.heroSeq || ensured === null) return;
-        this.heroBakeLongestSliceMs = Math.max(this.heroBakeLongestSliceMs, ensured.longestSliceMs);
-        sphereRec = ensured;
-        this.bakedSpheres.set(key, sphereRec);
+      const cached = this.bakedSpheres.get(key);
+      if (cached !== void 0) {
+        this.heroPendingFramePaths[size2] = { ...texPaths, ...cached.paths };
+        continue;
       }
-      nextFramePaths[size2] = { ...texPaths, ...sphereRec.paths };
+      this.heroBusyIo = true;
+      this.syncTimer(cx);
+      cx.spawn(async (asyncCx) => {
+        try {
+          const onDisk = await this.store.probeBakedSphere(def, size2);
+          if (seq !== this.heroSeq) return;
+          if (onDisk !== null) {
+            const sphereRec = { paths: onDisk, sphereMs: 0, cached: true };
+            this.bakedSpheres.set(key, sphereRec);
+            this.heroPendingFramePaths[size2] = { ...texPaths, ...onDisk };
+            this.prepareNextHeroSphere(seq, def, hash, texPaths, asyncCx);
+            return;
+          }
+          if (isChecking()) {
+            this.heroBusyIo = false;
+            this.syncTimer(asyncCx);
+            return;
+          }
+          this.heroSphereJob = {
+            size: size2,
+            def,
+            hash,
+            texPaths,
+            handle: this.createSphereBake(def, size2),
+            startMs: this.now()
+          };
+          this.heroBusyIo = false;
+          this.syncTimer(asyncCx);
+          this.publishHeroTelemetry(true);
+          asyncCx.notify();
+        } catch (err) {
+          if (seq !== this.heroSeq) return;
+          this.heroBusyIo = false;
+          this.syncTimer(asyncCx);
+          this.onError(`Sphere bake setup failed: ${String(err)}`);
+          asyncCx.notify();
+        }
+      });
+      return;
     }
     if (seq !== this.heroSeq) return;
-    this.heroFramePaths = nextFramePaths;
+    this.heroFramePaths = this.heroPendingFramePaths;
+    this.heroPendingFramePaths = {};
     this.heroBusyIo = false;
-    this.heroPhaseOriginMs = nowPerfMs();
+    this.heroPhaseOriginMs = this.now();
+    this.heroLastPhaseTsMs = this.heroPhaseOriginMs;
     this.heroRateStartMs = this.heroPhaseOriginMs;
+    this.syncTimer(cx);
     this.publishHeroTelemetry(true);
-    asyncCx.notify();
+    cx.notify();
   }
   beginLoadPrep(cx) {
     const seq = ++this.loadSeq;
     this.loadBusyIo = true;
     this.loadBakeWorldIndex = 0;
     this.loadBakeJob = null;
+    this.loadSphereJob = null;
     this.loadBakeProgress = 0;
     this.loadBakeWallMs = 0;
     this.loadBakeLongestSliceMs = 0;
@@ -81854,8 +82059,10 @@ var TurningPlanetDriver = class {
     if (seq !== this.loadSeq) return;
     if (this.loadBakeWorldIndex >= SVG_PLANET_WORLDS.length) {
       this.loadBusyIo = false;
-      this.loadPhaseOriginMs = nowPerfMs();
+      this.loadPhaseOriginMs = this.now();
+      this.loadLastPhaseTsMs = this.loadPhaseOriginMs;
       this.loadRateStartMs = this.loadPhaseOriginMs;
+      this.syncTimer(cx);
       this.publishLoadTelemetry(true);
       cx.notify();
       return;
@@ -81864,6 +82071,7 @@ var TurningPlanetDriver = class {
     if (def === void 0) return;
     const hash = hashPlanetDefinition(def);
     this.loadBusyIo = true;
+    this.syncTimer(cx);
     cx.spawn(async (asyncCx) => {
       try {
         let texRec = this.bakedTextures.get(hash);
@@ -81876,67 +82084,112 @@ var TurningPlanetDriver = class {
           }
         }
         if (texRec !== void 0) {
-          await this.finishLoadWorldSphere(seq, def, hash, texRec.paths, asyncCx);
+          this.prepareLoadWorldSphere(seq, def, hash, texRec.paths, asyncCx);
           return;
         }
-        this.loadBakeStartMs = nowPerfMs();
+        this.loadBakeStartMs = this.now();
         this.loadBakeLastNotifyMs = this.loadBakeStartMs;
         this.loadBakeProgress = 0;
-        this.loadBakeJob = startPlanetTextureBake(def, BAKED_TEXTURE_WIDTH);
+        this.loadBakeJob = this.createTextureBake(def, BAKED_TEXTURE_WIDTH);
         this.loadBusyIo = false;
+        this.syncTimer(asyncCx);
         this.publishLoadTelemetry(true);
         asyncCx.notify();
       } catch (err) {
         if (seq !== this.loadSeq) return;
         this.loadBusyIo = false;
+        this.syncTimer(asyncCx);
         this.onError(`Turning load test bake failed: ${String(err)}`);
         asyncCx.notify();
       }
     });
   }
-  async finishLoadWorldSphere(seq, def, hash, texPaths, asyncCx) {
-    await asyncCx.sleep(1);
+  prepareLoadWorldSphere(seq, def, hash, texPaths, cx) {
     if (seq !== this.loadSeq) return;
     const key = `${hash}-${SVG_LOAD_TEST_SIZE_PX}`;
-    let sphereRec = this.bakedSpheres.get(key);
-    if (sphereRec === void 0) {
-      const ensured = await this.store.ensureBakedSphere(
-        def,
-        SVG_LOAD_TEST_SIZE_PX,
-        () => asyncCx.sleep(1),
-        BAKE_SLICE_BUDGET_MS
-      );
-      if (seq !== this.loadSeq || ensured === null) return;
-      this.loadBakeLongestSliceMs = Math.max(this.loadBakeLongestSliceMs, ensured.longestSliceMs);
-      sphereRec = ensured;
-      this.bakedSpheres.set(key, sphereRec);
+    const cached = this.bakedSpheres.get(key);
+    if (cached !== void 0) {
+      this.loadSphereTotalMs += cached.sphereMs;
+      this.loadWorldPaths.set(def.world, { ...texPaths, ...cached.paths });
+      this.loadBakeWorldIndex += 1;
+      this.loadBakeProgress = 0;
+      this.publishLoadTelemetry(true);
+      this.advanceLoadPrepWorld(seq, cx);
+      return;
     }
-    this.loadSphereTotalMs += sphereRec.sphereMs;
-    this.loadWorldPaths.set(def.world, { ...texPaths, ...sphereRec.paths });
-    this.loadBakeWorldIndex += 1;
-    this.loadBakeProgress = 0;
-    this.publishLoadTelemetry(true);
-    this.advanceLoadPrepWorld(seq, asyncCx);
+    this.loadBusyIo = true;
+    this.syncTimer(cx);
+    cx.spawn(async (asyncCx) => {
+      try {
+        const onDisk = await this.store.probeBakedSphere(def, SVG_LOAD_TEST_SIZE_PX);
+        if (seq !== this.loadSeq) return;
+        if (onDisk !== null) {
+          const sphereRec = { paths: onDisk, sphereMs: 0, cached: true };
+          this.bakedSpheres.set(key, sphereRec);
+          this.loadWorldPaths.set(def.world, { ...texPaths, ...onDisk });
+          this.loadBakeWorldIndex += 1;
+          this.loadBakeProgress = 0;
+          this.publishLoadTelemetry(true);
+          this.advanceLoadPrepWorld(seq, asyncCx);
+          return;
+        }
+        if (isChecking()) {
+          this.loadBusyIo = false;
+          this.syncTimer(asyncCx);
+          return;
+        }
+        this.loadSphereJob = {
+          def,
+          hash,
+          texPaths,
+          handle: this.createSphereBake(def, SVG_LOAD_TEST_SIZE_PX),
+          startMs: this.now()
+        };
+        this.loadBusyIo = false;
+        this.syncTimer(asyncCx);
+        this.publishLoadTelemetry(true);
+        asyncCx.notify();
+      } catch (err) {
+        if (seq !== this.loadSeq) return;
+        this.loadBusyIo = false;
+        this.syncTimer(asyncCx);
+        this.onError(`Turning load test sphere bake failed: ${String(err)}`);
+        asyncCx.notify();
+      }
+    });
   }
   onTick(cx) {
     const state = this.stateSnapshot;
-    if (!this.activeOnScreen || this.reducedMotion || !isWindowVisible() || state === null) {
+    if (!this.activeOnScreen || this.reducedMotion || isChecking() || state === null) {
+      this.clearHiddenState();
+      this.cancelTimer();
+      return;
+    }
+    if (!isWindowVisible()) {
+      this.syncTimer(cx);
+      return;
+    }
+    if (this.windowHidden) {
+      this.syncTimer(cx);
       return;
     }
     if (state.section === "turning") {
       this.tickHero(state, cx);
     } else if (state.section === "stress" && state.turningLoadPlaying) {
       this.tickLoad(state, cx);
+    } else {
+      this.clearHiddenState();
+      this.cancelTimer();
     }
   }
   tickHero(state, cx) {
     if (this.heroBusyIo) return;
     if (this.heroBakeJob !== null && this.heroBakeDef !== null) {
-      const t0 = nowPerfMs();
+      const t0 = this.now();
       const step = this.heroBakeJob.step(BAKE_SLICE_BUDGET_MS);
-      const sliceMs = nowPerfMs() - t0;
+      const sliceMs = this.now() - t0;
       this.heroBakeLongestSliceMs = Math.max(this.heroBakeLongestSliceMs, sliceMs);
-      this.heroBakeWallMs = nowPerfMs() - this.heroBakeStartMs;
+      this.heroBakeWallMs = this.now() - this.heroBakeStartMs;
       this.heroBakeProgress = step.progress;
       if (step.done) {
         const result = this.heroBakeJob.result();
@@ -81947,24 +82200,31 @@ var TurningPlanetDriver = class {
         const seq = this.heroSeq;
         this.heroBakeJob = null;
         this.heroBusyIo = true;
+        this.syncTimer(cx);
         this.publishHeroTelemetry(true);
         cx.notify();
         cx.spawn(async (asyncCx) => {
           try {
             const saved = await this.store.saveBakedTextures(def2, result);
-            if (seq !== this.heroSeq || saved === null) return;
+            if (seq !== this.heroSeq) return;
+            if (saved === null) {
+              this.heroBusyIo = false;
+              this.syncTimer(asyncCx);
+              return;
+            }
             this.bakedTextures.set(hash, { paths: saved, wallMs, longestSliceMs, cached: false });
-            await this.prepareHeroSpheres(seq, def2, hash, saved, asyncCx);
+            this.startHeroSpheres(seq, def2, hash, saved, asyncCx);
           } catch (err) {
             if (seq !== this.heroSeq) return;
             this.heroBusyIo = false;
+            this.syncTimer(asyncCx);
             this.onError(`Saving baked textures failed: ${String(err)}`);
             asyncCx.notify();
           }
         });
         return;
       }
-      const now2 = nowPerfMs();
+      const now2 = this.now();
       if (now2 - this.heroBakeLastNotifyMs >= BAKE_PROGRESS_NOTIFY_MS) {
         this.heroBakeLastNotifyMs = now2;
         this.publishHeroTelemetry(true);
@@ -81972,11 +82232,52 @@ var TurningPlanetDriver = class {
       }
       return;
     }
-    if (!state.turningPlaying) return;
-    const now = nowPerfMs();
+    if (this.heroSphereJob !== null) {
+      const job = this.heroSphereJob;
+      const t0 = this.now();
+      const step = job.handle.step(BAKE_SLICE_BUDGET_MS);
+      const sliceMs = this.now() - t0;
+      this.heroBakeLongestSliceMs = Math.max(this.heroBakeLongestSliceMs, sliceMs);
+      if (step.done) {
+        const sphere = job.handle.result();
+        const sphereMs = this.now() - job.startMs;
+        const seq = this.heroSeq;
+        this.heroSphereJob = null;
+        this.heroBusyIo = true;
+        this.syncTimer(cx);
+        cx.spawn(async (asyncCx) => {
+          try {
+            const saved = await this.store.saveBakedSphere(job.def, job.size, sphere);
+            if (seq !== this.heroSeq) return;
+            if (saved === null) {
+              this.heroBusyIo = false;
+              this.syncTimer(asyncCx);
+              return;
+            }
+            const key = `${job.hash}-${job.size}`;
+            this.bakedSpheres.set(key, { paths: saved, sphereMs, cached: false });
+            this.heroPendingFramePaths[job.size] = { ...job.texPaths, ...saved };
+            this.prepareNextHeroSphere(seq, job.def, job.hash, job.texPaths, asyncCx);
+          } catch (err) {
+            if (seq !== this.heroSeq) return;
+            this.heroBusyIo = false;
+            this.syncTimer(asyncCx);
+            this.onError(`Saving baked sphere failed: ${String(err)}`);
+            asyncCx.notify();
+          }
+        });
+      }
+      return;
+    }
+    if (!state.turningPlaying) {
+      this.syncTimer(cx);
+      return;
+    }
+    const now = this.now();
     const periodMs = Math.max(1e3, state.turningPeriodSec * 1e3);
     const phase = ((now - this.heroPhaseOriginMs) / periodMs % 1 + 1) % 1;
     this.heroCurrentPhase = phase;
+    this.heroLastPhaseTsMs = now;
     const def = getSvgPlanetDefinition(state.svgWorld);
     const depth = state.turningPipelineDepth;
     for (const size2 of SVG_PLANET_SIZES) {
@@ -82006,7 +82307,7 @@ var TurningPlanetDriver = class {
           return;
         }
         if (written !== null) {
-          const now = nowPerfMs();
+          const now = this.now();
           this.heroScriptSamples.push({ tsMs: now, scriptMs: written.generateMs });
           this.heroPending[size2].push({
             path: written.path,
@@ -82031,7 +82332,7 @@ var TurningPlanetDriver = class {
     if (idx === -1) return;
     const item = queue[idx];
     if (item === void 0 || item.ready) return;
-    const now = nowPerfMs();
+    const now = this.now();
     item.ready = true;
     this.heroLoadedSamples[size2].push({
       tsMs: now,
@@ -82064,44 +82365,52 @@ var TurningPlanetDriver = class {
       const def = SVG_PLANET_WORLDS[this.loadBakeWorldIndex];
       if (def === void 0) {
         this.loadBakeJob = null;
+        this.syncTimer(cx);
         return;
       }
-      const t0 = nowPerfMs();
+      const t0 = this.now();
       const step = this.loadBakeJob.step(BAKE_SLICE_BUDGET_MS);
-      const sliceMs = nowPerfMs() - t0;
+      const sliceMs = this.now() - t0;
       this.loadBakeLongestSliceMs = Math.max(this.loadBakeLongestSliceMs, sliceMs);
       this.loadBakeProgress = step.progress;
       if (step.done) {
         const result = this.loadBakeJob.result();
-        const wallMs = nowPerfMs() - this.loadBakeStartMs;
+        const wallMs = this.now() - this.loadBakeStartMs;
         this.loadBakeWallMs += wallMs;
         const hash = hashPlanetDefinition(def);
         const seq2 = this.loadSeq;
         this.loadBakeJob = null;
         this.loadBusyIo = true;
+        this.syncTimer(cx);
         this.publishLoadTelemetry(true);
         cx.notify();
         cx.spawn(async (asyncCx) => {
           try {
             const saved = await this.store.saveBakedTextures(def, result);
-            if (seq2 !== this.loadSeq || saved === null) return;
+            if (seq2 !== this.loadSeq) return;
+            if (saved === null) {
+              this.loadBusyIo = false;
+              this.syncTimer(asyncCx);
+              return;
+            }
             this.bakedTextures.set(hash, {
               paths: saved,
               wallMs,
               longestSliceMs: this.loadBakeLongestSliceMs,
               cached: false
             });
-            await this.finishLoadWorldSphere(seq2, def, hash, saved, asyncCx);
+            this.prepareLoadWorldSphere(seq2, def, hash, saved, asyncCx);
           } catch (err) {
             if (seq2 !== this.loadSeq) return;
             this.loadBusyIo = false;
+            this.syncTimer(asyncCx);
             this.onError(`Saving load-test baked textures failed: ${String(err)}`);
             asyncCx.notify();
           }
         });
         return;
       }
-      const now2 = nowPerfMs();
+      const now2 = this.now();
       if (now2 - this.loadBakeLastNotifyMs >= BAKE_PROGRESS_NOTIFY_MS) {
         this.loadBakeLastNotifyMs = now2;
         this.publishLoadTelemetry(true);
@@ -82109,8 +82418,50 @@ var TurningPlanetDriver = class {
       }
       return;
     }
+    if (this.loadSphereJob !== null) {
+      const job = this.loadSphereJob;
+      const t0 = this.now();
+      const step = job.handle.step(BAKE_SLICE_BUDGET_MS);
+      const sliceMs = this.now() - t0;
+      this.loadBakeLongestSliceMs = Math.max(this.loadBakeLongestSliceMs, sliceMs);
+      if (step.done) {
+        const sphere = job.handle.result();
+        const sphereMs = this.now() - job.startMs;
+        const seq2 = this.loadSeq;
+        this.loadSphereJob = null;
+        this.loadBusyIo = true;
+        this.syncTimer(cx);
+        cx.spawn(async (asyncCx) => {
+          try {
+            const saved = await this.store.saveBakedSphere(job.def, SVG_LOAD_TEST_SIZE_PX, sphere);
+            if (seq2 !== this.loadSeq) return;
+            if (saved === null) {
+              this.loadBusyIo = false;
+              this.syncTimer(asyncCx);
+              return;
+            }
+            const key = `${job.hash}-${SVG_LOAD_TEST_SIZE_PX}`;
+            this.bakedSpheres.set(key, { paths: saved, sphereMs, cached: false });
+            this.loadSphereTotalMs += sphereMs;
+            this.loadWorldPaths.set(job.def.world, { ...job.texPaths, ...saved });
+            this.loadBakeWorldIndex += 1;
+            this.loadBakeProgress = 0;
+            this.publishLoadTelemetry(true);
+            this.advanceLoadPrepWorld(seq2, asyncCx);
+          } catch (err) {
+            if (seq2 !== this.loadSeq) return;
+            this.loadBusyIo = false;
+            this.syncTimer(asyncCx);
+            this.onError(`Saving load-test baked sphere failed: ${String(err)}`);
+            asyncCx.notify();
+          }
+        });
+      }
+      return;
+    }
     if (this.loadWorldPaths.size < SVG_PLANET_WORLDS.length) return;
-    const now = nowPerfMs();
+    const now = this.now();
+    this.loadLastPhaseTsMs = now;
     if (this.loadPendingBatch !== null && now - this.loadPendingBatch.requestedMs > LOAD_BATCH_TIMEOUT_MS) {
       this.promotePendingLoadBatch(now, cx);
     }
@@ -82146,7 +82497,7 @@ var TurningPlanetDriver = class {
           return;
         }
         if (batch !== null) {
-          const ts = nowPerfMs();
+          const ts = this.now();
           this.loadScriptSamples.push({ tsMs: ts, scriptMs: batch.generateMs });
           this.loadPendingBatch = {
             paths: batch.paths,
@@ -82170,7 +82521,7 @@ var TurningPlanetDriver = class {
     if (batch === null || !batch.remaining.has(path)) return;
     batch.remaining.delete(path);
     if (batch.remaining.size === 0) {
-      this.promotePendingLoadBatch(nowPerfMs(), cx);
+      this.promotePendingLoadBatch(this.now(), cx);
     }
   }
   promotePendingLoadBatch(now, cx) {
@@ -82191,7 +82542,7 @@ var TurningPlanetDriver = class {
     cx.notify();
   }
   publishHeroTelemetry(force) {
-    const now = nowPerfMs();
+    const now = this.now();
     if (!force && now - this.heroLastReadoutMs < READOUT_REFRESH_MS) return;
     this.heroLastReadoutMs = now;
     const cutoff = now - RATE_WINDOW_MS;
@@ -82230,7 +82581,7 @@ var TurningPlanetDriver = class {
     };
   }
   publishLoadTelemetry(force) {
-    const now = nowPerfMs();
+    const now = this.now();
     if (!force && now - this.loadLastReadoutMs < READOUT_REFRESH_MS) return;
     this.loadLastReadoutMs = now;
     const cutoff = now - RATE_WINDOW_MS;
@@ -82259,7 +82610,7 @@ var TurningPlanetDriver = class {
     };
   }
   resetHeroRateWindow() {
-    this.heroRateStartMs = nowPerfMs();
+    this.heroRateStartMs = this.now();
     this.heroScriptSamples.length = 0;
     for (const size2 of SVG_PLANET_SIZES) {
       this.heroLoadedSamples[size2].length = 0;
@@ -82284,10 +82635,22 @@ var TurningPlanetDriver = class {
     this.heroSeq += 1;
     this.heroWorld = null;
     this.heroBakeJob = null;
+    this.heroSphereJob = null;
+    this.heroSphereQueue = [];
+    this.heroPendingFramePaths = {};
     this.heroBakeDef = null;
     this.heroBusyIo = false;
     this.heroFramePaths = {};
+    this.heroPhaseOriginMs = 0;
+    this.heroLastPhaseTsMs = 0;
+    this.heroCurrentPhase = 0;
     this.clearHeroInFlightFrames(cleanupFiles);
+  }
+  resetLoadRateWindow() {
+    this.loadRateStartMs = this.now();
+    this.loadBatchSamples.length = 0;
+    this.loadDisplayedTs.length = 0;
+    this.loadScriptSamples.length = 0;
   }
   clearLoadFrames(cleanupFiles) {
     this.loadDisplayedPaths = [];
@@ -82304,6 +82667,7 @@ var TurningPlanetDriver = class {
   resetLoadMotion(cleanupFiles) {
     this.loadSeq += 1;
     this.loadBakeJob = null;
+    this.loadSphereJob = null;
     this.loadBusyIo = false;
     this.loadBakeWorldIndex = 0;
     this.loadBakeProgress = 0;
