@@ -12493,8 +12493,8 @@ function renderAgentRow(props2) {
     } else {
       info.child(h_flex9().w_full().items_center().gap(SPACE.s8).child(name).child(badge3)).child(
         h_flex9().items_center().gap(SPACE.s6).child(mark).child(
-          div10().text_size(TEXT_SIZE.compact).text_color(t.textMuted).max_w(AGENT_COL_WIDTH.provider).truncate().child(body.modelName ?? body.software ?? brand.providerLabel)
-        ).child(now)
+          div10().text_size(TEXT_SIZE.compact).text_color(t.textMuted).w(76).flex_none().tooltip(formatSoftwareLine(body)).truncate().child(body.modelName ?? body.software ?? brand.providerLabel)
+        ).child(now.flex_1().tooltip(formatAgentNowCell(body).text))
       );
     }
     if (props2.usage !== "off") info.child(agentUsage(t, body, props2.peak));
