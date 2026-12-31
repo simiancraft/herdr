@@ -7226,7 +7226,16 @@ function framePlanet(definition, phase, size2, paths, renderer = "plain") {
   const nodes2 = [
     input(paths.map, "map"),
     input("#surface", "surface"),
-    project4("surface", "globe"),
+    // Smooth the projected texel edges before shading. The lower texture tier
+    // has twice the texel pitch. Keep the limb, reflections, and weather sharp.
+    project4("surface", size2 <= 32 ? "globe" : "projectedTerrain"),
+    ...size2 <= 32 ? [] : [
+      element("feGaussianBlur", {
+        in: "projectedTerrain",
+        stdDeviation: size2 <= 96 ? "4.4" : "2.2",
+        result: "globe"
+      })
+    ],
     input("#clouds", "clouds"),
     project4("clouds", "lowWeather"),
     input("#high-clouds", "highClouds"),
@@ -8578,13 +8587,6 @@ var AgentTurning = class {
         failed: false
       };
       this.streams.set(key, stream);
-    }
-    if (previous && previous !== stream && previous.size !== stream.size && !stream.wanted) {
-      stream.previous = previous;
-      stream.running = false;
-      this.pipeline.discard(stream.pending);
-      if (stream.displayed) this.retired.add(stream.displayed);
-      stream.displayed = void 0;
     }
     stream.drawn = Math.max(stream.drawn, drawn);
     stream.selected ||= selected;

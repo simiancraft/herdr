@@ -69,7 +69,18 @@ export function framePlanet(
   const nodes = [
     input(paths.map, 'map'),
     input('#surface', 'surface'),
-    project('surface', 'globe'),
+    // Smooth the projected texel edges before shading. The lower texture tier
+    // has twice the texel pitch. Keep the limb, reflections, and weather sharp.
+    project('surface', size <= 32 ? 'globe' : 'projectedTerrain'),
+    ...(size <= 32
+      ? []
+      : [
+          element('feGaussianBlur', {
+            in: 'projectedTerrain',
+            stdDeviation: size <= 96 ? '4.4' : '2.2',
+            result: 'globe',
+          }),
+        ]),
     input('#clouds', 'clouds'),
     project('clouds', 'lowWeather'),
     input('#high-clouds', 'highClouds'),

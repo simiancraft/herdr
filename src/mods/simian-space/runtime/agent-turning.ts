@@ -97,13 +97,8 @@ export class AgentTurning {
       };
       this.streams.set(key, stream);
     }
-    if (previous && previous !== stream && previous.size !== stream.size && !stream.wanted) {
-      stream.previous = previous;
-      stream.running = false;
-      this.pipeline.discard(stream.pending);
-      if (stream.displayed) this.retired.add(stream.displayed);
-      stream.displayed = undefined;
-    }
+    // A redraw can still be showing the previous size. Retain the new
+    // stream and its loading frames until the first one is promoted.
     stream.drawn = Math.max(stream.drawn, drawn);
     stream.selected ||= selected;
     stream.wanted ||= working;

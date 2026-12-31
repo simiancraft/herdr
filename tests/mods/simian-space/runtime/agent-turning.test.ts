@@ -239,9 +239,9 @@ test('a fixed clock carries phase and the shown frame across size classes and ba
     {
       probeBakedTextures: async () => ({ surface: 's', water: 'w', clouds: 'c' }),
       probeBakedSphere: async () => ({ map: 'm' }),
-      writeTurningFrame: (_def: unknown, phase: number) => {
+      writeTurningFrame: (_def: unknown, phase: number, size: number) => {
         phases.push(phase);
-        return Promise.resolve({ path: `p-${phases.length}` });
+        return Promise.resolve({ path: `p-${size}-${phases.length}` });
       },
       unlinkTurningFrame: () => {},
     },
@@ -257,11 +257,12 @@ test('a fixed clock carries phase and the shown frame across size classes and ba
       now += 100;
       tick();
       await Promise.all(tasks);
+      driver.begin(true);
       const view = driver.demand(def, size, true, 'body');
       for (const path of view.pending) view.loaded(path);
     }
     prior = driver.demand(def, size, true, 'body').path;
-    expect(prior).toBeDefined();
+    expect(prior).toStartWith(`p-${size}-`);
   }
   expect(phases.at(-1)).toBeGreaterThan(0.02);
   // Overlapping streams sample different rate grids, at most one 8 Hz frame apart.
