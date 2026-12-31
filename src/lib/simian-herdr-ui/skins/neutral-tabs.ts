@@ -115,9 +115,6 @@ export function buildNeutralTabsSkin(t: KitTokens): ComponentSkinParts {
       states: {
         selected: {
           textColor: t.colors.foreground,
-          edgeRules: {
-            bottom: { width: t.stroke.strong, color: t.colors.accent },
-          },
           hover: {
             bg: t.colors.hover,
             textColor: t.colors.foreground,
@@ -138,16 +135,6 @@ export function buildNeutralTabsSkin(t: KitTokens): ComponentSkinParts {
       },
       whenStates: [
         {
-          all: ['selected'],
-          variant: 'vertical',
-          style: {
-            edgeRules: {
-              bottom: null,
-              right: { width: t.stroke.strong, color: t.colors.accent },
-            },
-          },
-        },
-        {
           all: ['selected', 'focused'],
           style: {
             focusRing: {
@@ -160,6 +147,7 @@ export function buildNeutralTabsSkin(t: KitTokens): ComponentSkinParts {
     },
     indicator: {
       base: {
+        transitions: [{ property: 'opacity', duration: t.motion.fastMs, easing: 'ease-out' }],
         position: 'absolute',
         inset: { left: t.space.s0, right: t.space.s0, bottom: t.space.s0 },
         height: t.stroke.strong,

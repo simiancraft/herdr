@@ -54,8 +54,21 @@ export function segmentedControl(t: KitTokens): ComponentSkinParts {
         focused: { focusRing: frame(t) },
       },
     },
-    glyph: { base: { flexShrink: 0, alignItems: 'center', justifyContent: 'center' } },
-    label: { base: { minWidth: 0, truncate: true } },
+    glyph: {
+      base: {
+        transitions: [{ property: 'top', duration: t.motion.fastMs, easing: 'ease-out' }],
+        flexShrink: 0,
+        alignItems: 'center',
+        justifyContent: 'center',
+      },
+    },
+    label: {
+      base: {
+        transitions: [{ property: 'top', duration: t.motion.fastMs, easing: 'ease-out' }],
+        minWidth: 0,
+        truncate: true,
+      },
+    },
     divider: {
       base: { width: t.stroke.hairline, height: 'full', bg: c.rule, flexShrink: 0 },
     },

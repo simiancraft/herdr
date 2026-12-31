@@ -47,7 +47,13 @@ export function slider(t: KitTokens): ComponentSkinParts {
       states: { readonly: { cursor: 'default' }, disabled: { bg: c.rule, cursor: 'not-allowed' } },
     },
     fill: {
-      base: { ...rail, position: 'absolute', inset: { left: 0, top: 0 }, bg: c.accent },
+      base: {
+        transitions: [{ property: 'width', duration: t.motion.tintMs, easing: 'ease-out' }],
+        ...rail,
+        position: 'absolute',
+        inset: { left: 0, top: 0 },
+        bg: c.accent,
+      },
       tones: {
         neutral: { bg: c.soft },
         info: { bg: c.info },
@@ -59,6 +65,7 @@ export function slider(t: KitTokens): ComponentSkinParts {
     },
     thumb: {
       base: {
+        transitions: [{ property: 'left', duration: t.motion.tintMs, easing: 'ease-out' }],
         ...disc(regular.indicator),
         position: 'absolute',
         bg: c.foreground,

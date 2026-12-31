@@ -42,7 +42,12 @@ export function progress(t: KitTokens): ComponentSkinParts {
       densities: { compact: { height: t.control.sliderTrackH } },
     },
     fill: {
-      base: { height: 'full', bg: c.accent, radius: t.radius.pill },
+      base: {
+        transitions: [{ property: 'width', duration: t.motion.normalMs, easing: 'ease-out' }],
+        height: 'full',
+        bg: c.accent,
+        radius: t.radius.pill,
+      },
       tones: {
         neutral: { bg: c.soft },
         info: { bg: c.info },

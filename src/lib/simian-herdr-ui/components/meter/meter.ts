@@ -16,6 +16,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { measuredTrack } from '../../adapter/track-width.ts';
 import {
   type BaseSlotProps,
   definePrimitive,
@@ -265,7 +266,15 @@ export function renderMeter(
     children: s.label ? [s.label] : [],
   });
 
-  const trackChildren = buildTrackFill(instance, shared, s, t, seriesColor, options.tone);
+  const trackChildren = buildTrackFill(
+    instance,
+    shared,
+    s,
+    t,
+    seriesColor,
+    options.tone,
+    !env.reducedMotion && (env.host !== undefined || options.instance !== undefined),
+  );
   const thresholdEl = renderPart({ ...shared, part: instance.part('threshold') });
   if (thresholdEl !== null && s.thresholdRatio !== null) {
     if (s.thresholdRatio >= 1) thresholdEl.right(t.space.s0);
@@ -363,6 +372,7 @@ function buildTrackFill(
   t: KitTokens,
   seriesColor: Color | undefined,
   tone: KitTone | undefined,
+  measure: boolean,
 ): Array<NativeElement | null> {
   if (s.scale === 'segmented') {
     const partialColor = seriesColor ?? resolveToneColor(t, tone);
@@ -372,8 +382,10 @@ function buildTrackFill(
         fillFraction > 0 && fillFraction < 1
           ? div().h_full().w(formatPercent(fillFraction)).bg(partialColor)
           : null;
-      const segOverride: SkinPartStyle | undefined =
-        fillFraction >= 1 && seriesColor ? { bg: seriesColor } : undefined;
+      const segOverride: SkinPartStyle = {
+        opacity: fillFraction > 0 ? t.opacity.full : t.opacity.muted,
+        ...(fillFraction >= 1 && seriesColor ? { bg: seriesColor } : {}),
+      };
       return renderPart({
         ...shared,
         part: instance.part('segment', { value: index, fillFraction }),
@@ -387,6 +399,13 @@ function buildTrackFill(
     part: instance.part('fill'),
     styleOverride: seriesColor ? { bg: seriesColor } : undefined,
   });
+  if (fillEl !== null && measure) {
+    return [
+      measuredTrack(instance, instance.id, (width) => [
+        fillEl.w(width === undefined ? formatPercent(s.ratio) : width * s.ratio),
+      ]),
+    ];
+  }
   if (fillEl !== null) fillEl.w(formatPercent(s.ratio));
   return [fillEl];
 }

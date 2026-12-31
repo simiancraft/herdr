@@ -103,6 +103,7 @@ export function buildNeutralProgressSkin(t: KitTokens): ComponentSkinParts {
     },
     fill: {
       base: {
+        transitions: [{ property: 'width', duration: t.motion.normalMs, easing: 'ease-out' }],
         height: 'full',
         bg: t.colors.accent,
         radius: t.radius.pill,

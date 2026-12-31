@@ -262,7 +262,7 @@ export const tabsPrimitive = definePrimitive({
     indicator: slot<TabsTriggerSlotProps, TabsItemPartState>({
       role: 'presentation',
       props: TRIGGER_PROPS_SCHEMA,
-      present: (s, { key }) => s.value === key,
+      // Keep both markers mounted so a quick selection reversal can retarget the fade.
       state: projectTriggerState,
     }),
     panel: slot<TabsPanelSlotProps, TabsItemPartState>({
@@ -339,6 +339,12 @@ export function renderTabs(
       ...shared,
       container: 'row',
       part: instance.part('indicator', triggerProps),
+      styleOverride: {
+        opacity:
+          instance.getState().value === item.value
+            ? env.tokens.opacity.full
+            : env.tokens.opacity.transparent,
+      },
     });
     return renderPart({
       ...shared,

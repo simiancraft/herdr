@@ -14,9 +14,8 @@ const { TABS_CATALOGUE_ENTRY } = await import(
 const { checkPattern } = await import(
   '../../../../src/lib/simian-herdr-ui/testing/check-pattern.ts'
 );
-const { attrOfNode, findDuplicateIds, findNodeById, findNodesBySlot } = await import(
-  '../../../../src/lib/simian-herdr-ui/testing/tree.ts'
-);
+const { attrOfNode, findDuplicateIds, findNodeById, findNodesBySlot, readLastCallArg } =
+  await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 describe('components/tabs', () => {
   test('passes WAI-ARIA tabs pattern check in horizontal, manual, vertical, and keepMounted modes', () => {
@@ -260,7 +259,8 @@ describe('components/tabs', () => {
       expect(controller.call((api) => api.value())).toBe('c');
       expect(controller.call((api) => api.isSelected('c'))).toBe(true);
       expect(findNodeById(controlledView.root(), 'tabs-ctrl-panel-c')).not.toBeNull();
-      expect(findNodesBySlot(controlledView.root(), 'tabs-indicator').length).toBe(1);
+      const markers = findNodesBySlot(controlledView.root(), 'tabs-indicator');
+      expect(markers.map((node) => readLastCallArg(node, 'opacity'))).toEqual([0, 0, 1]);
       expect(tabsPrimitive.definitionName).toBe('tabs');
     } finally {
       controlledView.dispose();

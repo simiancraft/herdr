@@ -165,6 +165,11 @@ describe('components/slider', () => {
         fn({ ...point(x), pressed_button: 'left' }, cx);
         view.rerender();
       };
+      for (const slot of ['slider-thumb', 'slider-fill']) {
+        const part = findNodesBySlot(view.root(), slot)[0];
+        if (!part) throw new Error('Missing slider part');
+        expect(readLastCallArg(part, 'transition')).toBeUndefined();
+      }
       move(84);
       move(150);
       move(-10);

@@ -90,6 +90,7 @@ export function buildNeutralSliderSkin(t: KitTokens): ComponentSkinParts {
     },
     fill: {
       base: {
+        transitions: [{ property: 'width', duration: t.motion.tintMs, easing: 'ease-out' }],
         position: 'absolute',
         inset: { left: t.space.s0, top: t.space.s0 },
         height: t.control.sliderTrackH,
@@ -112,6 +113,7 @@ export function buildNeutralSliderSkin(t: KitTokens): ComponentSkinParts {
     },
     thumb: {
       base: {
+        transitions: [{ property: 'left', duration: t.motion.tintMs, easing: 'ease-out' }],
         position: 'absolute',
         width: t.density.regular.indicator,
         height: t.density.regular.indicator,
