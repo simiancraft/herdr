@@ -17,12 +17,17 @@ import { CARD_CATALOGUE_ENTRY } from './components/card/scene.ts';
 import { CAROUSEL_CATALOGUE_ENTRY } from './components/carousel/scene.ts';
 import { CHECKBOX_CATALOGUE_ENTRY } from './components/checkbox/scene.ts';
 import { COLLAPSIBLE_CATALOGUE_ENTRY } from './components/collapsible/scene.ts';
+import { DATE_INPUT_CATALOGUE_ENTRY } from './components/date-input/scene.ts';
 import { EMPTY_STATE_CATALOGUE_ENTRY } from './components/empty-state/scene.ts';
+import { FIELD_CATALOGUE_ENTRY } from './components/field/scene.ts';
+import { FILE_INPUT_CATALOGUE_ENTRY } from './components/file-input/scene.ts';
+import { INPUT_CATALOGUE_ENTRY } from './components/input/scene.ts';
 import { KEYBOARD_HINT_CATALOGUE_ENTRY } from './components/keyboard-hint/scene.ts';
 import { LABEL_CATALOGUE_ENTRY } from './components/label/scene.ts';
 import { LABEL_VALUE_CATALOGUE_ENTRY } from './components/label-value/scene.ts';
 import { LIST_ITEM_CATALOGUE_ENTRY } from './components/list-item/scene.ts';
 import { METER_CATALOGUE_ENTRY } from './components/meter/scene.ts';
+import { NUMBER_INPUT_CATALOGUE_ENTRY } from './components/number-input/scene.ts';
 import { PAGINATION_CATALOGUE_ENTRY } from './components/pagination/scene.ts';
 import { PANEL_CATALOGUE_ENTRY } from './components/panel/scene.ts';
 import { PROGRESS_CATALOGUE_ENTRY } from './components/progress/scene.ts';
@@ -31,6 +36,7 @@ import { RATING_CATALOGUE_ENTRY } from './components/rating/scene.ts';
 import { RESIZABLE_CATALOGUE_ENTRY } from './components/resizable/scene.ts';
 import type { KitCatalogueEntry } from './components/scene-types.ts';
 import { SCROLL_AREA_CATALOGUE_ENTRY } from './components/scroll-area/scene.ts';
+import { SEARCH_CATALOGUE_ENTRY } from './components/search/scene.ts';
 import { SEGMENTED_CONTROL_CATALOGUE_ENTRY } from './components/segmented-control/scene.ts';
 import { SEPARATOR_CATALOGUE_ENTRY } from './components/separator/scene.ts';
 import { SKELETON_CATALOGUE_ENTRY } from './components/skeleton/scene.ts';
@@ -40,6 +46,8 @@ import { STEPPER_CATALOGUE_ENTRY } from './components/stepper/scene.ts';
 import { SWITCH_CATALOGUE_ENTRY } from './components/switch/scene.ts';
 import { TABS_CATALOGUE_ENTRY } from './components/tabs/scene.ts';
 import { TAG_CATALOGUE_ENTRY } from './components/tag/scene.ts';
+import { TEXTAREA_CATALOGUE_ENTRY } from './components/textarea/scene.ts';
+import { TIME_INPUT_CATALOGUE_ENTRY } from './components/time-input/scene.ts';
 import { TIMELINE_CATALOGUE_ENTRY } from './components/timeline/scene.ts';
 import { TOGGLE_CATALOGUE_ENTRY } from './components/toggle/scene.ts';
 import { TOOLBAR_CATALOGUE_ENTRY } from './components/toolbar/scene.ts';
@@ -82,6 +90,14 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   CAROUSEL_CATALOGUE_ENTRY,
   TIMELINE_CATALOGUE_ENTRY,
   STEPPER_CATALOGUE_ENTRY,
+  INPUT_CATALOGUE_ENTRY,
+  TEXTAREA_CATALOGUE_ENTRY,
+  NUMBER_INPUT_CATALOGUE_ENTRY,
+  FIELD_CATALOGUE_ENTRY,
+  SEARCH_CATALOGUE_ENTRY,
+  DATE_INPUT_CATALOGUE_ENTRY,
+  TIME_INPUT_CATALOGUE_ENTRY,
+  FILE_INPUT_CATALOGUE_ENTRY,
 ];
 
 export const KIT_CATALOGUE_BY_ID: ReadonlyMap<string, KitCatalogueEntry> = new Map(
