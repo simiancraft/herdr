@@ -10,6 +10,8 @@ export function chartTooltip(t: KitTokens): ComponentSkinParts {
     header: { ...rule, bg: t.colors.well },
     title,
     subtitle: caption,
+    note: caption,
+    rank: caption,
     seriesLabel: label,
     swatch: square,
     value: label,

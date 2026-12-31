@@ -12,6 +12,7 @@ const { meterPrimitive, renderMeter } = await import(
 const {
   attrOfNode,
   collectNodeText,
+  findAllNodes,
   findDuplicateIds,
   findNodesByRole,
   findNodesBySlot,
@@ -216,6 +217,54 @@ describe('components/meter', () => {
     } finally {
       withThreshold.dispose();
     }
+  });
+
+  test('a reference adds a mark, words in the tooltip, and words for assistive technology', () => {
+    const show = (extra: Partial<Parameters<typeof renderMeter>[1]>) => {
+      const view = mountKit((ctx) =>
+        renderMeter(ctx, {
+          id: 'meter-reference',
+          label: 'Night',
+          value: 3,
+          min: 0,
+          max: 8,
+          tooltip: 'Finished at night',
+          ...extra,
+        }),
+      );
+      const root = view.root();
+      view.dispose();
+      const [mark] = findNodesBySlot(root, 'meter-reference');
+      const [meter] = findNodesByRole(root, ['meter']);
+      return {
+        left: mark === undefined ? null : readLastCallArg(mark, 'left'),
+        tooltip: root.tooltipText,
+        spoken: meter === undefined ? undefined : attrOfNode(meter, 'aria-valuetext'),
+        nodes: findAllNodes(root).length,
+      };
+    };
+    const without = show({});
+    expect(without).toEqual({
+      left: null,
+      tooltip: 'Finished at night',
+      spoken: '3',
+      nodes: without.nodes,
+    });
+    expect(show({ reference: { value: 2, label: 'Usually' } })).toEqual({
+      left: '25%',
+      tooltip: 'Finished at night · Usually 2',
+      spoken: '3, Usually 2',
+      nodes: without.nodes + 1,
+    });
+    // Outside the scale the mark has no honest place, but the words still tell the value.
+    expect(show({ reference: { value: 9, label: 'Usually' } })).toEqual({
+      left: null,
+      tooltip: 'Finished at night · Usually 9',
+      spoken: '3, Usually 9',
+      nodes: without.nodes,
+    });
+    expect(show({ reference: { value: Number.NaN, label: 'Usually' } })).toEqual(without);
+    expect(show({ value: null, reference: { value: 2, label: 'Usually' } }).left).toBeNull();
   });
 
   test('renders stale, urgency, pending, compact glyph ariaLabel, and standalone variants', () => {

@@ -16,7 +16,7 @@ import type {
 const { CHART_TOOLTIP_CATALOGUE_ENTRY } = await import(
   '../../../../src/lib/simian-herdr-ui/components/chart-tooltip/scene.ts'
 );
-const { collectNodeText, findDuplicateIds, findNodeById } = await import(
+const { collectNodeText, findDuplicateIds, findNodeById, readLastCallArg } = await import(
   '../../../../src/lib/simian-herdr-ui/testing/tree.ts'
 );
 
@@ -62,6 +62,56 @@ describe('components/chart-tooltip', () => {
       expect(findNodeById(root, 'ct-basic-unit-s1')).not.toBeNull();
       expect(findNodeById(root, 'ct-basic-unit-s2')).not.toBeNull();
       expect(findNodeById(root, 'ct-basic-unit-s3')).toBeNull();
+    } finally {
+      driver.dispose();
+    }
+  });
+
+  test('a row may bring its own color, mark, and rank, and may be pressable', () => {
+    const pressed: string[] = [];
+    const mark = {
+      id: 'own-mark',
+      points: [
+        [0, 0],
+        [6, 6],
+      ],
+      strokeColor: '#00ff00',
+      strokeWidth: 1,
+    } as const;
+    const driver = mountKit((ctx) =>
+      renderChartTooltip(ctx, {
+        id: 'ct-own',
+        title: 'Day 3',
+        note: 'Liters',
+        width: 180,
+        dense: true,
+        onRowPress: (id) => pressed.push(id),
+        rows: [
+          { id: 'a', label: 'North', value: 4, color: '#00ff00', mark: [mark], rank: 1 },
+          { id: 'b', label: 'South', value: 2 },
+        ],
+      }),
+    );
+    try {
+      const root = driver.root();
+      expect(findDuplicateIds(root)).toEqual([]);
+      expect(collectNodeText(root)).toEqual([
+        'Day 3',
+        'Liters',
+        '1',
+        'North',
+        '4',
+        '■',
+        'South',
+        '2',
+      ]);
+      expect(findNodeById(root, 'ct-own-mark-a')).not.toBeNull();
+      expect(findNodeById(root, 'ct-own-swatch-a')).toBeNull();
+      const value = findNodeById(root, 'ct-own-value-a');
+      expect(value === null ? null : readLastCallArg(value, 'text_color')).toBe('#00ff00');
+      expect(readLastCallArg(root, 'w')).toBe(180);
+      driver.click('ct-own-row-b');
+      expect(pressed).toEqual(['b']);
     } finally {
       driver.dispose();
     }

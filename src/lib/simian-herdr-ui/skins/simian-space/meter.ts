@@ -120,6 +120,17 @@ export function meter(t: KitTokens): ComponentSkinParts {
         bg: c.foreground,
       },
     },
+    reference: {
+      base: {
+        position: 'absolute',
+        inset: { top: -s.s3, bottom: -s.s3 },
+        margin: { left: -s.s2 },
+        width: s.s4,
+        bg: c.foreground,
+        borderWidth: { x: t.stroke.hairline },
+        borderColor: c.well,
+      },
+    },
     value: {
       base: {
         ...body,

@@ -8,7 +8,7 @@ Because Herdr loads one JavaScript file per mod and does not allow imports outsi
 
 The kit separates interaction logic, host rendering, design scales, and visual styling into four layers:
 
-1. **Behaviors (`behaviors/`):** Pure TypeScript state and interaction logic with zero host (`gpui-kit`, `gpui-base`, or `herdr`) imports: `press`, `toggle`, `disclosure`, `roving-focus`, `typeahead`, `selection`, `popup`, `tree`, `virtualizer`, `viewport`, `connect`, `text-entry`, `date-time-segments`, and `chart-geometry`. Each behavior is unit tested on its own.
+1. **Behaviors (`behaviors/`):** Pure TypeScript state and interaction logic with zero host (`gpui-kit`, `gpui-base`, or `herdr`) imports: `press`, `toggle`, `disclosure`, `roving-focus`, `typeahead`, `selection`, `popup`, `tree`, `virtualizer`, `viewport`, `connect`, `text-entry`, `date-time-segments`, `chart-geometry`, `trend-geometry` (lines over a real-valued axis, with gaps), `label-placement` (names that must not cover each other), `mark-geometry`, and `tick-geometry`. Each behavior is unit tested on its own.
 2. **Headless component (`define-primitive.ts`, `components/<id>/`):** `definePrimitive` registers a component's options schema, internal store (`store.ts`), controlled-prop synchronization, behavior-backed API, and typed slots. `roles.ts` enforces role, focus, press, key-handler, and ARIA attribute contracts at compile time and registration time. A primitive renders nothing.
 3. **Host adapter (`adapter/`):** `createKitHost()` retains primitive instances across GPUI render passes, allocates `FocusHandle`, `InputState`, and `TextareaState` lazily from event contexts (never during `render`), and schedules delayed work through `cx.spawn` and `asyncCx.sleep` with no JavaScript timers. `renderPart` turns evaluated slots into GPUI `NativeElement`s (`div`, `h_flex`, `v_flex`) with listeners, focus tracking, accessibility metadata, and native transitions.
 4. **Tokens and skins (`skins/`):**
@@ -54,6 +54,45 @@ function renderToolbarAction(reducedMotion: boolean, onDeploy: () => void): Nati
 
 To use only the headless state machine and slot attributes without the GPUI adapter (for custom rendering or unit testing), call `buttonPrimitive.create({ id: 'toolbar-deploy', label: 'Deploy', onPress })` directly and read `instance.api` and `instance.part('root')`.
 
+## Showing measurements
+
+Four components answer the common questions about numbers over time. They take plain numbers for the horizontal axis (milliseconds or days of age, for example), and the caller supplies the words: ticks, labels, and formats.
+
+| Question | Component |
+| --- | --- |
+| How do several lines compare, and where did they cross? | `trend-chart` |
+| When did single things happen? | `tick-strip` |
+| How large is a value beside its usual one? | `meter` with `reference` |
+| What is the one number, and is it better or worse than usual? | `stat` |
+
+```ts
+renderTrendChart(ctx, {
+  id: 'visits',
+  label: 'Visits per hour',
+  emptyLabel: 'Nobody has visited yet.',
+  domain: { min: 0, max: 24 },
+  ticks: [0, 6, 12, 18, 24].map((hour) => ({ value: hour, label: `${hour}:00` })),
+  lines: [
+    {
+      id: 'north',
+      label: 'North door',
+      points: northPoints, // { x, y } with y: null where nothing was measured
+      color: tokens.colors.series1,
+      mark: 'circle',
+      dash: 'solid',
+      emphasis: 'strong',
+    },
+  ],
+  gaps: [{ from: 6, to: 8, label: '2h gap' }],
+  onLinePress: (id) => select(id),
+});
+```
+
+- **What is not known is never drawn as zero.** A `null` interrupts a line, `gaps` hatches a stretch, and `trend-chart`, `tick-strip`, and `stat` take a sentence (`emptyLabel` or `missingLabel`) for the case that there is nothing to show. `meter` says "Not reported" by itself.
+- **Pass the same `points` array while the data stays the same.** Geometry and vector paths are kept as long as the array is the same object; a new array means new data.
+- **Line colors come from the caller**, who answers for a contrast of 4.5:1 on whatever is behind the chart. Give each line its own `mark` and `dash`, so that the chart reads without color.
+- **`components/chart-parts.ts` holds what every chart needs** besides its drawing: sizes, the plot box, reading by keyboard, the spoken label, thinned axis labels, and the legend row. Use it in a new chart instead of writing these helpers again.
+
 ## Component catalogue
 
 The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../src/lib/simian-herdr-ui/catalogue.ts) by [`scripts/kit-docs.ts`](../scripts/kit-docs.ts). Run `bun run build` (or `bun scripts/kit-docs.ts`) after adding, removing, or editing a catalogue entry; `bun run ci:build` and `bun run gate` fail if this list falls out of date.
@@ -62,9 +101,9 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 
 <!-- Generated from src/lib/simian-herdr-ui/catalogue.ts by scripts/kit-docs.ts. Do not edit by hand. -->
 
-**80 components** across **4 groups** (**246 scenes**), rendered live in Simian Space's **Components** tab.
+**83 components** across **4 groups** (**261 scenes**), rendered live in Simian Space's **Components** tab.
 
-### Basics (36)
+### Basics (37)
 
 | Component | Parts | Scenes | Summary |
 | --- | --- | ---: | --- |
@@ -83,7 +122,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 | [Label](../src/lib/simian-herdr-ui/components/label/) | `root`, `caption`, `required`, `spinner` | 3 | Name a field and show whether it is required. |
 | [Label Value](../src/lib/simian-herdr-ui/components/label-value/) | `root`, `labelGroup`, `glyph`, `caption`, `valueGroup`, `value`, `unit`, `spinner` | 3 | Pair a measurement with its name and unit. |
 | [List Item](../src/lib/simian-herdr-ui/components/list-item/) | `root`, `main`, `glyph`, `content`, `title`, `subtitle`, `metadata`, `trailingAction`, `spinner` | 5 | Show a title, a value, and an optional action in one row. |
-| [Meter](../src/lib/simian-herdr-ui/components/meter/) | `root`, `glyph`, `label`, `track`, `fill`, `segment`, `threshold`, `value`, `status`, `spinner`, `missing` | 3 | Read a value against its scale. |
+| [Meter](../src/lib/simian-herdr-ui/components/meter/) | `root`, `glyph`, `label`, `track`, `fill`, `segment`, `threshold`, `reference`, `value`, `status`, `spinner`, `missing` | 4 | Read a value against its scale. |
 | [Pagination](../src/lib/simian-herdr-ui/components/pagination/) | `root`, `previous`, `list`, `page`, `ellipsis`, `caption`, `current`, `total`, `next`, `spinner` | 3 | Move through a set of pages. |
 | [Panel](../src/lib/simian-herdr-ui/components/panel/) | `root`, `header`, `heading`, `utilities`, `body`, `footer` | 3 | Group related information and actions in one place. |
 | [Progress](../src/lib/simian-herdr-ui/components/progress/) | `root`, `header`, `label`, `value`, `track`, `fill` | 2 | Track work from start to finish. |
@@ -96,6 +135,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 | [Skeleton](../src/lib/simian-herdr-ui/components/skeleton/) | `root`, `image`, `title`, `value`, `empty` | 2 | Reserve space while a row loads. |
 | [Slider](../src/lib/simian-herdr-ui/components/slider/) | `root`, `label`, `track`, `rail`, `fill`, `thumb`, `value`, `spinner` | 3 | Set a value within a range. |
 | [Spinner](../src/lib/simian-herdr-ui/components/spinner/) | `root`, `arc`, `label` | 2 | Show that work is underway when the duration is unknown. |
+| [Stat](../src/lib/simian-herdr-ui/components/stat/) | `root`, `headline`, `valueGroup`, `value`, `unit`, `comparison`, `mark`, `note`, `missing` | 4 | Show one number, and whether it is better or worse than usual. |
 | [Stepper](../src/lib/simian-herdr-ui/components/stepper/) | `root`, `step`, `trigger`, `mark`, `label`, `description`, `connector`, `spinner` | 2 | Show progress through a series of steps. |
 | [Switch](../src/lib/simian-herdr-ui/components/switch/) | `root`, `track`, `thumb`, `label`, `description`, `spinner` | 3 | Change a setting and see its value immediately. |
 | [Tabs](../src/lib/simian-herdr-ui/components/tabs/) | `root`, `list`, `trigger`, `indicator`, `panel` | 4 | Switch between related panels. |
@@ -147,13 +187,13 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 | [Trigger Menu](../src/lib/simian-herdr-ui/components/trigger-menu/) | `root`, `trigger`, `triggerGlyph`, `triggerLabel`, `indicator`, `surface` | 3 | Pair an invoking control with an anchored action menu, including open and return states. |
 | [Virtual List](../src/lib/simian-herdr-ui/components/virtual-list/) | `root`, `header`, `viewport`, `row`, `glyph`, `title`, `subtitle`, `meta`, `empty` | 3 | Browse thousands of fixed or variable rows inside a bounded viewport. |
 
-### Canvas & charts (12)
+### Canvas & charts (14)
 
 | Component | Parts | Scenes | Summary |
 | --- | --- | ---: | --- |
 | [Area Chart](../src/lib/simian-herdr-ui/components/area-chart/) | `root`, `plotFrame`, `legend`, `tooltipSlot`, `empty` | 3 | Stacked and layered cartesian area chart rendered in a single GPUI vector surface with translucent polygons, monochrome-safe dashed top strokes and markers, and shared tooltip inspection with stacked totals. |
 | [Bar Chart](../src/lib/simian-herdr-ui/components/bar-chart/) | `root`, `plotFrame`, `legend`, `legendItem`, `tooltipSlot`, `empty` | 3 | Grouped and stacked categorical bar chart rendered in a single GPUI vector surface across vertical and horizontal orientations with direct value labels, non-color legend keys, and shared tooltip inspection. |
-| [Chart Tooltip](../src/lib/simian-herdr-ui/components/chart-tooltip/) | `root`, `header`, `title`, `subtitle`, `list`, `row`, `marker`, `swatch`, `seriesLabel`, `valueGroup`, `value`, `unit`, `footer` | 3 | Shared chart datum readout presenting a category heading, grayscale-distinct series markers and swatches, and right-aligned monospace values and units. |
+| [Chart Tooltip](../src/lib/simian-herdr-ui/components/chart-tooltip/) | `root`, `header`, `heading`, `title`, `note`, `subtitle`, `list`, `row`, `rank`, `marker`, `swatch`, `seriesLabel`, `valueGroup`, `value`, `unit`, `footer` | 3 | Shared chart datum readout presenting a category heading, grayscale-distinct series markers and swatches, and right-aligned monospace values and units. |
 | [Flow Graph](../src/lib/simian-herdr-ui/components/flow-graph/) | `root`, `toolbar`, `statusBanner`, `stage`, `empty`, `node`, `port` | 3 | Directed node-and-port workflow graph with single-pass cubic vector edges, typed port wiring with validation feedback, keyboard node nudging, and viewport pan/zoom controls. |
 | [Galactic Backdrop](../src/lib/simian-herdr-ui/components/galactic-backdrop/) | `root`, `stage`, `outgoing`, `layer`, `shootingStars`, `veil`, `hud` | 3 | Procedural SVG skies with staggered fog-to-star transitions, independent star glints, and palette-matched shooting stars. |
 | [Image Cropper](../src/lib/simian-herdr-ui/components/image-cropper/) | `root`, `toolbar`, `workspace`, `stage`, `cropFrame`, `resizeHandle`, `previewPane`, `previewViewport`, `readout`, `hostNote`, `footer` | 3 | Frame part of an image and preview the intended crop before accepting. |
@@ -162,6 +202,8 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 | [Radar Chart](../src/lib/simian-herdr-ui/components/radar-chart/) | `root`, `plotFrame`, `legend`, `legendItem`, `tooltipSlot`, `empty` | 3 | Multivariate polar web chart rendered in a single GPUI vector surface with concentric rings, active spoke highlighting, dashed series polygons, vertex markers, and shared spoke tooltip inspection. |
 | [Radial Chart](../src/lib/simian-herdr-ui/components/radial-chart/) | `root`, `plotFrame`, `legend`, `legendItem`, `tooltipSlot`, `empty` | 3 | Concentric radial progress rings and 270-degree open-bottom gauge dials rendered in a single GPUI vector surface with a centered summary readout, clickable ring legend rows, and shared tooltip inspection. |
 | [Sparkline](../src/lib/simian-herdr-ui/components/sparkline/) | `root`, `label`, `plotFrame`, `readoutGroup`, `trendGlyph`, `value`, `unit`, `empty` | 3 | Compact inline vector trendline with optional area fill, min/max/end extreme overlays, monospace value and unit readout, and non-color trend glyphs. |
+| [Tick Strip](../src/lib/simian-herdr-ui/components/tick-strip/) | `root`, `label`, `name`, `note`, `strip`, `count`, `reading`, `empty` | 4 | See when things happened over a stretch of time. |
+| [Trend Chart](../src/lib/simian-herdr-ui/components/trend-chart/) | `root`, `plotFrame`, `lineName`, `lineText`, `nameLabel`, `endValue`, `legend`, `gapLabel`, `guide`, `event`, `empty` | 6 | Compare lines over time and read all of them at one place. |
 | [Viewport](../src/lib/simian-herdr-ui/components/viewport/) | `root`, `toolbar`, `hud`, `stage`, `item` | 3 | Interactive 2D pan and zoom spatial canvas supporting drag panning, wheel zoom-toward-pointer, keyboard navigation, fit-to-bounds, and projected item selection. |
 
 <!-- KIT-CATALOGUE:END -->

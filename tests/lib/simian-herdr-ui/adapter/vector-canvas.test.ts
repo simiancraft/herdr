@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { RecordedNode } from '../../../mods/simian-space/kit-standin.ts';
 import { setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -68,5 +69,51 @@ describe('adapter/vector-canvas', () => {
     } finally {
       driver.dispose();
     }
+  });
+
+  test('fades a fill downward and strokes several lines with one opacity', () => {
+    const paintsOf = (shape: Parameters<typeof paintVectorShape>[0]) => {
+      const layer = paintVectorShape(shape) as unknown as RecordedNode | null;
+      return layer?.childNodes.map((child) => child.paintColor) ?? [];
+    };
+    const points = [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+    ] as const;
+    expect(
+      paintsOf({
+        id: 'fade',
+        closed: true,
+        points,
+        fill: '#336699',
+        fillOpacity: 0.5,
+        fillOpacityBelow: 0,
+      }),
+    ).toMatchObject([{ kind: 'linear_gradient', angle: 180, from: '#33669980', to: '#33669900' }]);
+    // A color with its own alpha cannot fade; it is painted evenly instead of wrongly.
+    expect(
+      paintsOf({
+        id: 'even',
+        closed: true,
+        points,
+        fill: '#33669980',
+        fillOpacity: 0.5,
+        fillOpacityBelow: 0,
+      }),
+    ).toMatchObject([{ kind: 'solid', color: '#33669980' }]);
+    expect(paintsOf({ id: 'plain', points, strokeColor: '#336699', strokeWidth: 1 })).toEqual([
+      '#336699',
+    ]);
+    expect(
+      paintsOf({
+        id: 'parts',
+        points,
+        moreLines: [points],
+        strokeColor: '#336699',
+        strokeOpacity: 0.3,
+        strokeWidth: 1,
+      }),
+    ).toMatchObject([{ kind: 'solid', color: '#336699' }]);
   });
 });

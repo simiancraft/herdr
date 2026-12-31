@@ -54,17 +54,20 @@ import { skeleton } from './skeleton.ts';
 import { slider } from './slider.ts';
 import { sparkline } from './sparkline.ts';
 import { spinner } from './spinner.ts';
+import { stat } from './stat.ts';
 import { stepper } from './stepper.ts';
 import { switchSkin } from './switch.ts';
 import { table } from './table.ts';
 import { tabs } from './tabs.ts';
 import { tag } from './tag.ts';
+import { tickStrip } from './tick-strip.ts';
 import { timeline } from './timeline.ts';
 import { toast } from './toast.ts';
 import { toggle } from './toggle.ts';
 import { toolbar } from './toolbar.ts';
 import { tooltip } from './tooltip.ts';
 import { tree } from './tree.ts';
+import { trendChart } from './trend-chart.ts';
 import { triggerMenu } from './trigger-menu.ts';
 import { viewport } from './viewport.ts';
 import { virtualList } from './virtual-list.ts';
@@ -89,6 +92,9 @@ export const SIMIAN_SPACE_SKIN = defineSkin({
 
     'chart-tooltip': chartTooltip,
     sparkline,
+    'trend-chart': trendChart,
+    'tick-strip': tickStrip,
+    stat,
     viewport,
     'flow-graph': flowGraph,
     'image-cropper': imageCropper,

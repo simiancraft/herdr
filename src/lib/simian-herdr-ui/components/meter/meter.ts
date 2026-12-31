@@ -3,9 +3,9 @@
  *
  * Displays a scalar measurement in compact, inspector, or standalone layouts
  * across continuous or segmented scales. Distinguishes known zero values from
- * missing readings ("Not reported"), supports optional threshold markers,
- * urgency marks, stale labels, and pending states, and delegates styling to
- * the active `KitSkin`.
+ * missing readings ("Not reported"), supports optional threshold markers, a
+ * reference mark for the usual value, urgency marks, stale labels, and pending
+ * states, and delegates styling to the active `KitSkin`.
  */
 
 import { h_flex } from 'gpui-base';
@@ -42,6 +42,8 @@ interface MeterOptions extends PrimitiveBaseOptions {
   readonly ariaLabel?: string | undefined;
   readonly hasGlyph?: boolean | undefined;
   readonly threshold?: number | undefined;
+  /** A value to compare with, such as the usual one: a mark across the bar, named in the tooltip. */
+  readonly reference?: { readonly value: number; readonly label: string } | undefined;
   readonly urgencyMark?: string | undefined;
   readonly staleLabel?: string | undefined;
   readonly pending?: boolean | undefined;
@@ -65,6 +67,9 @@ interface MeterStoreState {
   readonly hasGlyph: boolean;
   readonly threshold: number | null;
   readonly thresholdRatio: number | null;
+  /** `null` without a reference and for one outside the scale, which has no place on the bar. */
+  readonly referenceRatio: number | null;
+  readonly referenceText: string;
   readonly urgencyMark: string;
   readonly staleLabel: string;
   readonly pending: boolean;
@@ -112,6 +117,7 @@ export const meterPrimitive = definePrimitive({
     ariaLabel: 'string',
     hasGlyph: 'boolean',
     threshold: 'number',
+    reference: 'value',
     urgencyMark: 'string',
     staleLabel: 'string',
     pending: 'boolean',
@@ -193,6 +199,12 @@ export const meterPrimitive = definePrimitive({
           ? { 'data-threshold-percent': formatPercent(s.thresholdRatio) }
           : {}),
       }),
+    }),
+    reference: slot<BaseSlotProps, MeterPartState>({
+      role: 'presentation',
+      present: (s) => !s.missing && s.referenceRatio !== null,
+      state: idleState,
+      attrs: (s) => ({ 'data-reference': s.referenceText }),
     }),
     value: slot<BaseSlotProps, MeterPartState>({
       state: idleState,
@@ -281,6 +293,13 @@ export function renderMeter(
     else thresholdEl.left(formatPercent(s.thresholdRatio));
     trackChildren.push(thresholdEl);
   }
+  const referenceEl = renderPart({ ...shared, part: instance.part('reference') });
+  if (referenceEl !== null && s.referenceRatio !== null) {
+    trackChildren.push(referenceEl.left(formatPercent(s.referenceRatio)));
+  }
+  const tooltip = !s.referenceText
+    ? options.tooltip
+    : [options.tooltip, s.referenceText].filter(Boolean).join(' · ');
   const trackEl = renderPart({
     ...shared,
     part: instance.part('track'),
@@ -342,7 +361,7 @@ export function renderMeter(
         ...shared,
         part: instance.part('root'),
         container: 'column',
-        tooltip: options.tooltip,
+        tooltip,
         children: [header, trackEl ?? missingEl, ends],
       }) ?? div().id(options.id)
     );
@@ -353,7 +372,7 @@ export function renderMeter(
       ...shared,
       part: instance.part('root'),
       container: 'row',
-      tooltip: options.tooltip,
+      tooltip,
       children: [glyphEl, labelEl, trackEl ?? missingEl, valueEl, statusEl, spinnerEl],
     }) ?? div().id(options.id)
   );
@@ -423,6 +442,9 @@ function buildMeterState(options: MeterOptions): MeterStoreState {
       ? null
       : clamp((clamp(threshold, min, max) - min) / span, 0, 1);
   const unit = options.unit ?? '';
+  const reference = toOptionalFinite(options.reference?.value);
+  const referenceText =
+    reference === null ? '' : `${options.reference?.label ?? ''} ${formatValue(reference, unit)}`;
   const staleLabel = options.staleLabel ?? '';
   const displayValue =
     options.valueLabel ?? (clamped === null ? 'Not reported' : formatValue(clamped, unit));
@@ -438,12 +460,17 @@ function buildMeterState(options: MeterOptions): MeterStoreState {
     scale: options.scale ?? 'continuous',
     segmentCount: Math.max(1, Math.round(toFinite(options.segmentCount, 5))),
     displayValue,
-    ariaValueText: staleLabel ? `${displayValue}, ${staleLabel}` : displayValue,
+    ariaValueText: [displayValue, staleLabel, referenceText].filter(Boolean).join(', '),
     label,
     name: options.ariaLabel ?? label,
     hasGlyph: options.hasGlyph === true,
     threshold,
     thresholdRatio,
+    referenceRatio:
+      reference === null || span === 0 || reference < min || reference > max
+        ? null
+        : (reference - min) / span,
+    referenceText,
     urgencyMark: options.urgencyMark ?? '',
     staleLabel,
     pending: options.pending === true,

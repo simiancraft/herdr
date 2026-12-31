@@ -243,6 +243,17 @@ export function buildNeutralMeterSkin(t: KitTokens): ComponentSkinParts {
         danger: { bg: t.colors.danger },
       },
     },
+    reference: {
+      base: {
+        position: 'absolute',
+        inset: { top: -t.space.s3, bottom: -t.space.s3 },
+        margin: { left: -t.space.s2 },
+        width: t.space.s4,
+        bg: t.colors.foreground,
+        borderWidth: { x: t.stroke.hairline },
+        borderColor: t.colors.well,
+      },
+    },
     value: {
       base: {
         minWidth: inspectorValueW,

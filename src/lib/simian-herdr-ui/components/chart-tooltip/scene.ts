@@ -16,10 +16,13 @@ export const CHART_TOOLTIP_CATALOGUE_ENTRY: KitCatalogueEntry = {
   parts: [
     'root',
     'header',
+    'heading',
     'title',
+    'note',
     'subtitle',
     'list',
     'row',
+    'rank',
     'marker',
     'swatch',
     'seriesLabel',
