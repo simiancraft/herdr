@@ -27,6 +27,7 @@ import {
   importMod,
   installKitStandin,
   lastCallArg,
+  makeFakeContext,
   type RecordedNode,
 } from '../../kit-standin.ts';
 
@@ -507,5 +508,42 @@ describe('views/events', () => {
       expect(collectText(oldRow).join(' ')).not.toContain(longQuestion);
       expect(collectText(oldRow).join(' ')).toContain('node-b / Beta / node-b/t22');
     }
+  });
+});
+
+describe('views/events/index: Latest and Activity', () => {
+  test('opens with Latest and draws only the chosen view, below the switch', async () => {
+    const { renderEventsScreen } =
+      await importMod<typeof import('../../../../../src/mods/simian-space/views/events/index.ts')>(
+        'views/events/index.ts',
+      );
+    const { EventsScreenState } = await importMod<
+      typeof import('../../../../../src/mods/simian-space/views/events/activity/screen-state.ts')
+    >('views/events/activity/screen-state.ts');
+    const { div } = await import('gpui-kit');
+    const state = new EventsScreenState();
+    let drawnAgain = 0;
+    const draw = () =>
+      renderEventsScreen({
+        t: uiTokens() as never,
+        kit: {},
+        state,
+        refresh: () => {
+          drawnAgain += 1;
+        },
+        canvasHeight: 800,
+        latest: (height) => div().id('latest-view').h(height),
+        activity: (height) => div().id('activity-view').h(height),
+      }) as unknown as RecordedNode;
+    const first = draw();
+    expect(findById(first, 'activity-view')).toBeNull();
+    const latest = findById(first, 'latest-view');
+    expect(latest === null ? null : lastCallArg(latest, 'h')).toBe(760);
+    expect(collectText(first)).toEqual(['Latest', 'Activity']);
+    findById(first, 'events-activity')?.onClick?.({} as never, makeFakeContext() as never);
+    expect([state.screen, drawnAgain]).toEqual(['activity', 1]);
+    const second = draw();
+    expect(findById(second, 'activity-view')).not.toBeNull();
+    expect(findById(second, 'latest-view')).toBeNull();
   });
 });

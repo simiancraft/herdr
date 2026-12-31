@@ -8,7 +8,7 @@ Because Herdr loads one JavaScript file per mod and does not allow imports outsi
 
 The kit separates interaction logic, host rendering, design scales, and visual styling into four layers:
 
-1. **Behaviors (`behaviors/`):** Pure TypeScript state and interaction logic with zero host (`gpui-kit`, `gpui-base`, or `herdr`) imports: `press`, `toggle`, `disclosure`, `roving-focus`, `typeahead`, `selection`, `popup`, `tree`, `virtualizer`, `viewport`, `connect`, `text-entry`, `date-time-segments`, `chart-geometry`, `trend-geometry` (lines over a real-valued axis, with gaps), `label-placement` (names that must not cover each other), `mark-geometry`, and `tick-geometry`. Each behavior is unit tested on its own.
+1. **Behaviors (`behaviors/`):** Pure TypeScript state and interaction logic with zero host (`gpui-kit`, `gpui-base`, or `herdr`) imports: `press`, `toggle`, `disclosure`, `roving-focus`, `typeahead`, `selection`, `popup`, `tree`, `virtualizer`, `viewport`, `connect`, `text-entry`, `date-time-segments`, `chart-geometry`, `trend-geometry` (lines over a real-valued axis, with gaps), `lane-geometry` (stretches and moments over time), `label-placement` (names that must not cover each other), `mark-geometry`, and `tick-geometry`. Each behavior is unit tested on its own.
 2. **Headless component (`define-primitive.ts`, `components/<id>/`):** `definePrimitive` registers a component's options schema, internal store (`store.ts`), controlled-prop synchronization, behavior-backed API, and typed slots. `roles.ts` enforces role, focus, press, key-handler, and ARIA attribute contracts at compile time and registration time. A primitive renders nothing.
 3. **Host adapter (`adapter/`):** `createKitHost()` retains primitive instances across GPUI render passes, allocates `FocusHandle`, `InputState`, and `TextareaState` lazily from event contexts (never during `render`), and schedules delayed work through `cx.spawn` and `asyncCx.sleep` with no JavaScript timers. `renderPart` turns evaluated slots into GPUI `NativeElement`s (`div`, `h_flex`, `v_flex`) with listeners, focus tracking, accessibility metadata, and native transitions.
 4. **Tokens and skins (`skins/`):**
@@ -56,12 +56,13 @@ To use only the headless state machine and slot attributes without the GPUI adap
 
 ## Showing measurements
 
-Four components answer the common questions about numbers over time. They take plain numbers for the horizontal axis (milliseconds or days of age, for example), and the caller supplies the words: ticks, labels, and formats.
+Five components answer the common questions about numbers over time. They take plain numbers for the horizontal axis (milliseconds or days of age, for example), and the caller supplies the words: ticks, labels, and formats.
 
 | Question | Component |
 | --- | --- |
 | How do several lines compare, and where did they cross? | `trend-chart` |
 | When did single things happen? | `tick-strip` |
+| What did several things do over one stretch of time? | `lane-chart` |
 | How large is a value beside its usual one? | `meter` with `reference` |
 | What is the one number, and is it better or worse than usual? | `stat` |
 
@@ -88,6 +89,8 @@ renderTrendChart(ctx, {
 });
 ```
 
+A chart with thousands of marks can keep a native view for each part that rarely changes. Pass one `RetainedPictures` (`adapter/retained-pictures.ts`) as the `pictures` of a `lane-chart`, and call `settle(cx)` outside drawing, for example from the function its constructor takes. Until a view exists, the part is drawn directly, so the first drawing is complete. `prepareLane` does the layout ahead of time, and the next drawing finds it ready.
+
 - **What is not known is never drawn as zero.** A `null` interrupts a line, `gaps` hatches a stretch, and `trend-chart`, `tick-strip`, and `stat` take a sentence (`emptyLabel` or `missingLabel`) for the case that there is nothing to show. `meter` says "Not reported" by itself.
 - **Pass the same `points` array while the data stays the same.** Geometry and vector paths are kept as long as the array is the same object; a new array means new data.
 - **Give a line `valueAt` when its value between two points is known**, as for a running total. A reading then lists every line at every place, and an event is read exactly where it happened.
@@ -104,7 +107,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 
 <!-- Generated from src/lib/simian-herdr-ui/catalogue.ts by scripts/kit-docs.ts. Do not edit by hand. -->
 
-**83 components** across **4 groups** (**262 scenes**), rendered live in Simian Space's **Components** tab.
+**84 components** across **4 groups** (**264 scenes**), rendered live in Simian Space's **Components** tab.
 
 ### Basics (37)
 
@@ -190,7 +193,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 | [Trigger Menu](../src/lib/simian-herdr-ui/components/trigger-menu/) | `root`, `trigger`, `triggerGlyph`, `triggerLabel`, `indicator`, `surface` | 3 | Pair an invoking control with an anchored action menu, including open and return states. |
 | [Virtual List](../src/lib/simian-herdr-ui/components/virtual-list/) | `root`, `header`, `viewport`, `row`, `glyph`, `title`, `subtitle`, `meta`, `empty` | 3 | Browse thousands of fixed or variable rows inside a bounded viewport. |
 
-### Canvas & charts (14)
+### Canvas & charts (15)
 
 | Component | Parts | Scenes | Summary |
 | --- | --- | ---: | --- |
@@ -200,6 +203,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 | [Flow Graph](../src/lib/simian-herdr-ui/components/flow-graph/) | `root`, `toolbar`, `statusBanner`, `stage`, `empty`, `node`, `port` | 3 | Directed node-and-port workflow graph with single-pass cubic vector edges, typed port wiring with validation feedback, keyboard node nudging, and viewport pan/zoom controls. |
 | [Galactic Backdrop](../src/lib/simian-herdr-ui/components/galactic-backdrop/) | `root`, `stage`, `outgoing`, `layer`, `shootingStars`, `veil`, `hud` | 3 | Procedural SVG skies with staggered fog-to-star transitions, independent star glints, and palette-matched shooting stars. |
 | [Image Cropper](../src/lib/simian-herdr-ui/components/image-cropper/) | `root`, `toolbar`, `workspace`, `stage`, `cropFrame`, `resizeHandle`, `previewPane`, `previewViewport`, `readout`, `hostNote`, `footer` | 3 | Frame part of an image and preview the intended crop before accepting. |
+| [Lane Chart](../src/lib/simian-herdr-ui/components/lane-chart/) | `root`, `axis`, `axisHead`, `tick`, `lane`, `head`, `track`, `tail`, `cursor`, `readout`, `legend`, `legendItem` | 2 | One stretch of time shared by many lanes: each lane has a head, stretches in five tones, moments that merge into counted marks, and a tail, read by pointer or arrow keys. |
 | [Line Chart](../src/lib/simian-herdr-ui/components/line-chart/) | `root`, `plotFrame`, `legend`, `legendItem`, `tooltipSlot`, `empty` | 3 | Multi-series cartesian line chart rendered in a single GPUI vector surface with monochrome-safe dash patterns and markers, unbridged null gaps, and shared datum tooltip inspection. |
 | [Pie Chart](../src/lib/simian-herdr-ui/components/pie-chart/) | `root`, `plotFrame`, `legend`, `legendItem`, `tooltipSlot`, `empty` | 3 | Part-to-whole donut and solid pie chart rendered in a single GPUI vector surface with centered donut totals, slice marker glyphs, clickable percentage legend rows, and shared tooltip inspection. |
 | [Radar Chart](../src/lib/simian-herdr-ui/components/radar-chart/) | `root`, `plotFrame`, `legend`, `legendItem`, `tooltipSlot`, `empty` | 3 | Multivariate polar web chart rendered in a single GPUI vector surface with concentric rings, active spoke highlighting, dashed series polygons, vertex markers, and shared spoke tooltip inspection. |

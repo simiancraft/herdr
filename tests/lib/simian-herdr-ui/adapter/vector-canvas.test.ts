@@ -116,4 +116,44 @@ describe('adapter/vector-canvas', () => {
       }),
     ).toMatchObject([{ kind: 'solid', color: '#336699' }]);
   });
+
+  test('traces every line into one path and prefixes shared shape ids', () => {
+    const tokens = resolveKitTokens();
+    const shape = {
+      id: 'marks',
+      closed: true,
+      points: [
+        [0, 0],
+        [4, 0],
+        [4, 4],
+      ],
+      moreLines: [
+        [
+          [10, 0],
+          [14, 0],
+          [14, 4],
+        ],
+      ],
+      fill: tokens.colors.accent,
+    } as const;
+    const driver = mountKit(() =>
+      renderVectorSurface({
+        id: 'row',
+        width: 20,
+        height: 8,
+        shapes: [shape],
+        reusePaths: true,
+        shapeIdPrefix: 'row-',
+      }),
+    );
+    try {
+      const layer = findNodeById(driver.root(), 'row-marks') as unknown as RecordedNode;
+      const path = layer.childNodes[0]?.paintPathArg;
+      expect(path?.contours).toBe(2);
+      const again = findNodeById(driver.rerender(), 'row-marks') as unknown as RecordedNode;
+      expect(again.childNodes[0]?.paintPathArg).toBe(path);
+    } finally {
+      driver.dispose();
+    }
+  });
 });

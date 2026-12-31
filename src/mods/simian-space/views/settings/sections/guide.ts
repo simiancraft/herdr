@@ -232,8 +232,8 @@ export function renderSettingsGuideSection(p: SettingsGuideSectionProps): Native
     card(
       'away',
       history(false),
-      'Agents shows the recorded turns and waits of the last 24 hours, only for agents still listed. Read session records helps fill gaps.',
-      'Agents · 24 h',
+      'Activity, in Events, shows what happened since your last visit, by agent and by factory. Hatched time was not observed. Read session records helps fill gaps.',
+      'Activity',
     ),
   ];
   for (let i = 0; i < cards.length; i += wide ? 2 : 1) {

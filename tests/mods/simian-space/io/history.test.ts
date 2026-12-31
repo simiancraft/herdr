@@ -18,6 +18,7 @@ import {
   historyBoardKey,
 } from '../../../../src/mods/simian-space/model/history/types.ts';
 import type { Factory, LiveInput } from '../../../../src/mods/simian-space/model/types.ts';
+import { until } from '../settle.ts';
 
 // Mock Herdr's runtime-only `'herdr'` module before dynamically importing IO/runtime modules.
 // Includes all exports mocked by io.test.ts/props.test.ts so any test-order seed runs cleanly.
@@ -50,6 +51,7 @@ const {
   loadHistoryDay,
   loadRecentHistory,
   mergeAndSaveHistoryDay,
+  onHistoryDaySaved,
   pruneOldHistoryFiles,
   resolveHistoryDir,
   resolveHistoryFilePath,
@@ -760,4 +762,83 @@ test('only invalid or unreadable records report their local date', async () => {
   };
   await loadRecentHistory(new Date(2026, 11, 16, 12).getTime(), 3, deps);
   expect(dates).toEqual(['2026-12-14', '2026-12-15']);
+});
+
+test('every saved day is told as it stands in the file, until the listener stops', async () => {
+  const fs = createMemoryFs();
+  const t0 = localMs(2026, 6, 15, 10, 0);
+  const record = (atMs: number, turn: number): HistoryDayRecord => ({
+    version: HISTORY_SCHEMA_VERSION,
+    date: '2026-06-15',
+    spans: [],
+    changes: [{ atMs, agent: AGENT_1, from: 'working', to: 'done', turn }],
+    boardHours: [],
+  });
+  await mergeAndSaveHistoryDay(record(t0, 1), fs.deps);
+  const told: HistoryDayRecord[] = [];
+  const stop = onHistoryDaySaved((day) => told.push(day));
+  await mergeAndSaveHistoryDay(record(t0 + 60_000, 2), fs.deps);
+  expect(told.map((day) => day.changes.map((change) => change.turn))).toEqual([[1, 2]]);
+  stop();
+  await mergeAndSaveHistoryDay(record(t0 + 120_000, 3), fs.deps);
+  expect(told).toHaveLength(1);
+});
+
+test('what is not in the files yet stays readable while a flush is writing it', async () => {
+  const fs = createMemoryFs();
+  let finishWrite = () => {};
+  let isWriting = false;
+  const recorder = new HistoryRecorder({
+    ioDeps: {
+      ...fs.deps,
+      writeTextFile: async (...args) => {
+        isWriting = true;
+        await new Promise<void>((resolve) => {
+          finishWrite = resolve;
+        });
+        return fs.deps.writeTextFile?.(...args) ?? null;
+      },
+    },
+    isChecking: () => false,
+  });
+  const t0 = localMs(2026, 6, 15, 10, 0);
+  const observe = (status: 'working' | 'done', turn: number, atMs: number) => {
+    const terminals: LiveInput['terminals'] = [
+      {
+        address: 't1',
+        state: 'live',
+        name: 'worker',
+        template: null,
+        title: 'Task',
+        parent: null,
+        cwd: '/work',
+        foregroundCwd: null,
+        status,
+        app: 'claude-code',
+        statusMessage: null,
+        blockedKind: null,
+        statusMs: atMs,
+        turn,
+        createdMs: AGENT_1.startMs,
+        programName: 'claude',
+        spaceLabel: null,
+        argv: [],
+        foregroundArgv: [],
+      },
+    ];
+    const machines: LiveInput['machines'] = [{ name: null, layout: 'ready' }];
+    recorder.observe({ machines, spaces: [], agents: [], panes: [], terminals }, [], atMs);
+  };
+  const turns = () =>
+    recorder.unsavedRecords().flatMap((day) => day.changes.map((change) => change.turn));
+  observe('working', 1, t0);
+  expect(recorder.recordedChanges).toBe(1);
+  const flush = recorder.flushNow(t0);
+  await until(() => isWriting, 'the write has begun');
+  observe('done', 2, t0 + 1_000);
+  expect(recorder.recordedChanges).toBe(2);
+  expect(turns()).toEqual([1, 2]);
+  finishWrite();
+  await flush;
+  expect(turns()).toEqual([2]);
 });

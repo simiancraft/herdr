@@ -1094,7 +1094,7 @@ test('Guide opens all setup steps and question destinations in Demo', () => {
     turns: 'flow-range-24h',
     context: 'agents-list',
     messages: 'spatial-atlas',
-    away: 'flow-range-24h',
+    away: 'Reading the record of the last 14 days',
     needs: 'needs-item-',
   })) {
     herdrMock.props = () => ({ demo: true, tab: 'settings', section: 'guide' });
@@ -1105,6 +1105,7 @@ test('Guide opens all setup steps and question destinations in Demo', () => {
       clickNode(guide, `guide-${link}`, cx);
       const result = view.render();
       if (link === 'needs') expect(collectText(result).join(' ')).toContain('Needs you (');
+      else if (link === 'away') expect(collectText(result)).toContain(target);
       else expect(findById(result, target), link).not.toBeNull();
     } finally {
       view.close(cx);

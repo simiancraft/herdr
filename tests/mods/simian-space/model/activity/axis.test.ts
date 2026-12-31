@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
   buildActivityAxis,
-  rangeDurationMs,
   validLastVisit,
 } from '../../../../../src/mods/simian-space/model/activity/axis.ts';
 import { formatLocalDateKey } from '../../../../../src/mods/simian-space/model/history/time.ts';
@@ -43,13 +42,23 @@ describe('activity axis', () => {
     }
   });
 
-  test('the 14-day axis ticks at each local midnight, named by its date', () => {
-    const axis = buildActivityAxis('14d', localMs(2026, 11, 5, 10), null);
-    expect(axis.midnights.map((m) => m.atMs)).toEqual(bruteMidnights(axis.fromMs, axis.toMs));
-    expect(axis.midnights).toHaveLength(14);
-    expect(axis.ticks.map((t) => t.atMs)).toEqual(axis.midnights.map((m) => m.atMs));
-    expect(axis.midnights.find((m) => m.date === '2026-11-01')?.label).toBe('Nov 1');
-    expect(rangeDurationMs('14d')).toBe(14 * 24 * HOUR);
+  test('the 14-day axis covers whole local days, today as the last one', () => {
+    for (const nowMs of [localMs(2026, 11, 5, 10), localMs(2026, 3, 12, 0, 5)]) {
+      const axis = buildActivityAxis('14d', nowMs, null);
+      const start = new Date(nowMs);
+      expect(axis.fromMs).toBe(
+        localMs(start.getFullYear(), start.getMonth() + 1, start.getDate() - 13),
+      );
+      expect(axis.midnights.map((m) => m.atMs)).toEqual(bruteMidnights(axis.fromMs, axis.toMs));
+      expect(axis.midnights).toHaveLength(13);
+      expect(axis.ticks.map((t) => t.atMs)).toEqual([
+        axis.fromMs,
+        ...axis.midnights.map((m) => m.atMs),
+      ]);
+    }
+    const autumn = buildActivityAxis('14d', localMs(2026, 11, 5, 10), null);
+    expect(autumn.ticks[0]?.label).toBe('Oct 23');
+    expect(autumn.midnights.find((m) => m.date === '2026-11-01')?.label).toBe('Nov 1');
   });
 
   test('places the last visit only when one is stored and not in the future', () => {

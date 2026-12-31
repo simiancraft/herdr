@@ -58,7 +58,7 @@ Six views in one overlay or docked workspace column ([recipe](mods/simian-space/
 
 A headless-first component kit under [`src/lib/simian-herdr-ui/`](src/lib/simian-herdr-ui/) built for Herdr's GPUI-kit runtime, with no mod-specific domain logic inside ([guide and catalogue](docs/simian-herdr-ui.md)):
 
-- **80 components and 246 scenes** across basics, text entry, layers and collections, and canvas and charts, rendered live in Simian Space under **Settings, Components**.
+- **81 components and 248 scenes** across basics, text entry, layers and collections, and canvas and charts, rendered live in Simian Space under **Settings, Components**.
 - **Layered separation:** pure TypeScript `behaviors/` (tested without host imports), `definePrimitive` component registration, a GPUI-kit `adapter/`, design `tokens`, native transitions that honor reduced motion, and a typed `skins/` contract (shipping both a neutral headless fallback and the `simian-space` skin).
 - **Zero cross-mod runtime imports:** `bun run build` bundles only the parts of `src/lib/` a mod imports into that mod's own `main.js`.
 

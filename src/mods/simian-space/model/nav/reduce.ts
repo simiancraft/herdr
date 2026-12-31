@@ -494,10 +494,7 @@ function reduceFactorySelectionAction(
         ...state,
         camera: { tab: 'factories', factoryId: action.factoryId },
         selection: { kind: 'none' },
-        history:
-          state.camera.tab === 'factories' && state.camera.factoryId === null
-            ? pushHistory(state)
-            : state.history,
+        history: isFactoryListing(state.camera) ? pushHistory(state) : state.history,
         familyKey: sameFactory ? state.familyKey : null,
         laneFilter: sameFactory ? state.laneFilter : '',
         narrowFactoryBranch: sameFactory ? state.narrowFactoryBranch : 'delivery',
@@ -768,4 +765,9 @@ function reduceReplayAndModeAction(state: NavState, action: ReplayAndModeAction)
     case 'toggle-reduced-motion':
       return { ...state, reducedMotion: !state.reducedMotion };
   }
+}
+
+// Places that list factories and stay the place to come back to after opening one.
+function isFactoryListing(camera: NavState['camera']): boolean {
+  return camera.tab === 'events' || (camera.tab === 'factories' && camera.factoryId === null);
 }

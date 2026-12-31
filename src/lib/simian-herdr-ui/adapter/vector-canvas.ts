@@ -2,7 +2,7 @@
  * GPUI vector path adapter (`PathBuilder` + `window.paint_path`) for
  * canvas and chart primitives (`sparkline`, `line-chart`, `area-chart`,
  * `bar-chart`, `pie-chart`, `radar-chart`, `radial-chart`, `trend-chart`,
- * `tick-strip`, and `flow-graph`).
+ * `tick-strip`, `lane-chart`, and `flow-graph`).
  *
  * Keeps `PathBuilder` tracing and host capability checks in one place while
  * avoiding bare numeric style literals outside `skins/`.
@@ -18,7 +18,8 @@ export interface VectorShapeSpec {
   /** Further polylines in the same path, such as the parts of an interrupted line. */
   readonly moreLines?: readonly (readonly VectorPoint[])[] | undefined;
   readonly closed?: boolean | undefined;
-  readonly fill?: Color | undefined;
+  /** A color, or a native pattern or gradient. */
+  readonly fill?: Color | Background | undefined;
   readonly fillOpacity?: number | undefined;
   /** Opacity at the lower end; the fill fades to it from `fillOpacity` at the top. Needs a `#rrggbb` fill. */
   readonly fillOpacityBelow?: number | undefined;
@@ -35,6 +36,8 @@ export interface VectorSurfaceOptions {
   readonly shapes: readonly VectorShapeSpec[];
   /** Reuse immutable GPUI paths only when the same frozen geometry is redrawn. */
   readonly reusePaths?: boolean;
+  /** Put before each shape's id, so one frozen shape can be drawn on several surfaces. */
+  readonly shapeIdPrefix?: string | undefined;
   readonly overlayNodes?: readonly NativeElement[] | undefined;
 }
 
@@ -58,16 +61,20 @@ const fills = new WeakMap<VectorShapeSpec, Path>();
 const strokes = new WeakMap<VectorShapeSpec, Path>();
 
 /**
- * Paints a single open polyline or closed polygon (`fill`, `stroke`, or both)
- * into an absolute full-box overlay layer.
+ * Paints an open polyline or closed polygon (`fill`, `stroke`, or both), and any further
+ * `moreLines` in the same path, into an absolute full-box overlay layer.
  */
-export function paintVectorShape(spec: VectorShapeSpec, reusePaths = false): NativeElement | null {
+export function paintVectorShape(
+  spec: VectorShapeSpec,
+  reusePaths = false,
+  idPrefix = '',
+): NativeElement | null {
   if (!hasVectorCanvasSupport() || spec.points.length < 2) {
     return null;
   }
 
   const closed = spec.closed ?? false;
-  const layer = div().id(spec.id).absolute().inset_0();
+  const layer = div().id(`${idPrefix}${spec.id}`).absolute().inset_0();
   let painted = false;
 
   if (spec.fill !== undefined && closed && spec.points.length >= 3) {
@@ -80,7 +87,7 @@ export function paintVectorShape(spec: VectorShapeSpec, reusePaths = false): Nat
       if (reusePaths) fills.set(spec, path);
     }
     const fillBg =
-      spec.fillOpacityBelow !== undefined
+      spec.fillOpacityBelow !== undefined && typeof spec.fill === 'string'
         ? resolveFadingBackground(spec.fill, spec.fillOpacity ?? 1, spec.fillOpacityBelow)
         : resolveFillBackground(spec.fill, spec.fillOpacity);
     const fillNode = invokeHostPaintPath(path, fillBg);
@@ -126,7 +133,7 @@ export function renderVectorSurface(options: VectorSurfaceOptions): NativeElemen
     .h(options.height);
 
   for (const shape of options.shapes) {
-    const painted = paintVectorShape(shape, options.reusePaths);
+    const painted = paintVectorShape(shape, options.reusePaths, options.shapeIdPrefix);
     if (painted !== null) {
       surface.child(painted);
     }
@@ -158,11 +165,15 @@ function traceVectorPoints(
   }
 }
 
-function resolveFillBackground(color: Color, opacity: number | undefined): Background | Color {
-  if (opacity !== undefined && opacity < 1 && typeof Background?.solid === 'function') {
-    return Background.solid(color).opacity(Math.max(0, opacity));
-  }
-  return color;
+function resolveFillBackground(
+  fill: Color | Background,
+  opacity: number | undefined,
+): Background | Color {
+  if (opacity === undefined || opacity >= 1) return fill;
+  if (typeof fill !== 'string') return fill.opacity(Math.max(0, opacity));
+  return typeof Background?.solid === 'function'
+    ? Background.solid(fill).opacity(Math.max(0, opacity))
+    : fill;
 }
 
 function resolveFadingBackground(color: Color, above: number, below: number): Background | Color {

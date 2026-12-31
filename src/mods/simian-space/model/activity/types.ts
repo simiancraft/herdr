@@ -159,16 +159,6 @@ export interface AgentLane {
   readonly now: ActivityAgentState;
 }
 
-/** Moments close enough to overlap on screen, drawn as one mark with a count. */
-export interface MomentGroup {
-  /** Horizontal position in pixels of the group's mark. */
-  readonly x: number;
-  readonly fromMs: number;
-  readonly toMs: number;
-  readonly count: number;
-  readonly keys: readonly string[];
-}
-
 export interface FactoryMoment {
   readonly key: string;
   readonly kind: RepositoryMomentKind;

@@ -2,6 +2,7 @@ import { v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import type { AboutOpenError } from '../model/about.ts';
 import { attentionTerminalAction, bodyActions, externalUrlAction } from '../model/actions.ts';
+import type { ActivityRange } from '../model/activity/types.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
 import type { ResolvedFactoryLook } from '../model/factory/looks.ts';
 import type { AgentUsageStatusInput } from '../model/format/usage.ts';
@@ -24,7 +25,8 @@ import { renderAgentsTab } from '../views/agents/index.ts';
 import { renderAgentStrip } from '../views/agents/parts/agent-strip.ts';
 import { renderAgentTiles } from '../views/agents/parts/agent-tiles.ts';
 import type { AgentRosterView } from '../views/agents/roster-view.ts';
-import { renderEventsTab } from '../views/events/index.ts';
+import { renderActivity } from '../views/events/activity/screen.ts';
+import { renderEventsScreen, renderEventsTab } from '../views/events/index.ts';
 import { renderFactoryCanvas } from '../views/factory/index.ts';
 import { renderFactoryOverview } from '../views/factory/parts/overview.ts';
 import { readout } from '../views/flow/readouts.ts';
@@ -35,6 +37,8 @@ import { renderSettingsDataSection } from '../views/settings/sections/data.ts';
 import type { renderWorkspaceShell } from '../views/shell/index.ts';
 import { computeCanvasBudget, MAP_RAIL_W } from '../views/shell/layout.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
+import type { ActivityController } from './activity-controller.ts';
+import type { ActivityReading } from './activity-record.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
 import type { BackgroundSettings } from './backgrounds.ts';
 import type { ComponentsController } from './components-controller.ts';
@@ -66,6 +70,8 @@ interface FrameContext {
   modePresentation: ReturnType<typeof shellModePresentation>;
   eventsPresentation: ReturnType<typeof eventsModePresentation>;
   budget: ReturnType<typeof computeCanvasBudget>;
+  /** The space beside the rail; the shell's 320 px planning minimum can exceed it. */
+  physicalWidth: number;
   nowMs: number;
 }
 
@@ -106,10 +112,8 @@ export function buildFrameContext(params: {
     INSPECTOR_W,
     cam.tab === 'universe' || (cam.tab === 'tree' && nav.selection.kind !== 'none'),
   );
-  // The shell's 320 px planning minimum can exceed the physical space beside the rail.
-  if (cam.tab === 'agents') {
-    budget.canvasWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
-  }
+  const physicalWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
+  if (cam.tab === 'agents') budget.canvasWidth = physicalWidth;
   return {
     t: uiTokens(),
     nav,
@@ -123,6 +127,7 @@ export function buildFrameContext(params: {
       hasUnknownStatus: index.hasUnknownStatus,
     }),
     budget,
+    physicalWidth,
     nowMs,
   };
 }
@@ -192,6 +197,8 @@ export function renderActiveCanvasZone(
     life: FactoryLife;
     agentWorlds?: AgentWorlds;
     agentsView?: AgentRosterView;
+    activity: ActivityController;
+    readActivity: (range: ActivityRange) => ActivityReading;
     components: ComponentsController;
     handlers: ActiveZoneHandlers;
   },
@@ -463,18 +470,30 @@ export function renderActiveCanvasZone(
       });
     }
 
-    case 'events':
-      return renderEventsTab({
+    case 'events': {
+      const { activity } = deps;
+      const kit = activity.renderContext(nav.reducedMotion, frame.physicalWidth);
+      return renderEventsScreen({
         t,
-        index,
-        selection: nav.selection,
-        filterKind: nav.eventFilter,
-        presentation: frame.eventsPresentation,
-        nowMs,
-        handlers: deps.handlers.secondary,
-        canvasWidth: budget.canvasWidth,
+        kit,
+        state: activity.state,
+        refresh: activity.refresh,
         canvasHeight: budget.canvasHeight,
+        latest: (canvasHeight) =>
+          renderEventsTab({
+            t,
+            index,
+            selection: nav.selection,
+            filterKind: nav.eventFilter,
+            presentation: frame.eventsPresentation,
+            nowMs,
+            handlers: deps.handlers.secondary,
+            canvasWidth: budget.canvasWidth,
+            canvasHeight,
+          }),
+        activity: (height) => renderActivityZone(frame, { ...deps, kit, height }),
       });
+    }
   }
 }
 
@@ -651,5 +670,54 @@ function renderFactoryZone(
     scrollHandle: deps.handles.factoryScroll,
     nowMs,
     handlers: deps.handlers.factory,
+  });
+}
+
+function renderActivityZone(
+  { t, nav, snapshot, index, budget, physicalWidth, nowMs }: FrameContext,
+  deps: {
+    readonly activity: ActivityController;
+    readonly readActivity: (range: ActivityRange) => ActivityReading;
+    readonly agentWorlds?: AgentWorlds;
+    readonly handlers: ActiveZoneHandlers;
+    readonly kit: ReturnType<ActivityController['renderContext']>;
+    readonly height: number;
+  },
+): NativeElement {
+  const { activity, handlers } = deps;
+  const { inspector } = handlers;
+  const { view, readFailure } = deps.readActivity(activity.state.range);
+  const { narrowWindow, inspectorWidth } = budget;
+  return renderActivity({
+    t,
+    kit: deps.kit,
+    state: activity.state,
+    view,
+    readFailure,
+    areRecordsOn: snapshot.usage !== 'off',
+    index,
+    selection: nav.selection,
+    worlds: deps.agentWorlds,
+    pictures: activity.pictures,
+    stills: activity.stills,
+    nowMs,
+    width: physicalWidth,
+    // In a narrow window the inspector lies over the page.
+    otherWidth: narrowWindow
+      ? undefined
+      : physicalWidth + (inspectorWidth > 0 ? inspectorWidth : -INSPECTOR_W),
+    height: deps.height,
+    scroll: activity.scroll,
+    scrollTop: activity.scrollTop,
+    onScrollActivity: activity.onScrollActivity,
+    actions: {
+      refresh: activity.refresh,
+      openSettings: () => activity.act((cx) => handlers.secondary.onOpenUsageSettings?.(cx)),
+      openAgent: (bodyId) => activity.act((cx) => inspector.onSelectPlanet(bodyId, cx)),
+      openFactory: (factoryId) =>
+        activity.act((cx) => handlers.shell.onSelectFactory(factoryId, cx)),
+      openUrl: (url) => activity.act((cx) => inspector.onOpenExternalUrl(url, cx)),
+      pageAction: (url) => externalUrlAction(url, snapshot.mode, nav.replayEventId !== null),
+    },
   });
 }

@@ -79,6 +79,7 @@ export interface FocusControllerDeps {
   onResetClickSuppression: () => void;
   openUrl?: (url: string, cx: Context) => { readonly error: string | null };
   onMinimap?: (key: string, cx: Context) => void;
+  onShowActivity?: () => void;
   onToggleAgentUsage?: (cx: Context) => void;
   onRetrySaveAgentUsage?: (cx: Context) => void;
   hasAgentUsageSaveFailure?: () => boolean;
@@ -297,13 +298,14 @@ export class FocusController {
     if (target.kind === 'guide-agents' && this.deps.agentsView) {
       const view = this.deps.agentsView;
       view.layout = 'list';
-      if (target.view === 'turns' || target.view === 'away') view.range = '24h';
+      if (target.view === 'turns') view.range = '24h';
       view.activate(
         target.view === 'context' ? 'full' : target.view === 'turns' ? 'turns' : 'priority',
         this.deps.getAgentsScrollHandle(),
       );
       if (target.view === 'turns') view.descending = true;
     }
+    if (target.kind === 'events-activity') this.deps.onShowActivity?.();
     if (target.kind === 'minimap') {
       this.deps.onMinimap?.(target.key, cx);
       return;

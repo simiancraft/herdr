@@ -178,6 +178,21 @@ export const { renderEventsTab } = await importMod<{
     canvasHeight: number;
   }) => RecordedNode;
 }>('views/events/index.ts');
+export const { RetainedPictures } = await import(
+  '../../../../src/lib/simian-herdr-ui/adapter/retained-pictures.ts'
+);
+export const { SIMIAN_SPACE_SKIN } = await import(
+  '../../../../src/lib/simian-herdr-ui/skins/simian-space/skin.ts'
+);
+export const { simianSpaceTokens } = await import(
+  '../../../../src/lib/simian-herdr-ui/skins/tokens.ts'
+);
+export const { renderActivity } = await importMod<
+  typeof import('../../../../src/mods/simian-space/views/events/activity/screen.ts')
+>('views/events/activity/screen.ts');
+export const { EventsScreenState } = await importMod<
+  typeof import('../../../../src/mods/simian-space/views/events/activity/screen-state.ts')
+>('views/events/activity/screen-state.ts');
 const { makePlanet } = await importMod<{
   makePlanet: (
     worlds: { lookup: (body: Body) => { path: string } },

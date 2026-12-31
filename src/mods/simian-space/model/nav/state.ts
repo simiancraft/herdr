@@ -374,13 +374,15 @@ export function resolveAttentionScrollRestore(
  * True when Back should first close the inspector opened in the current list view (keeping
  * the list and its scroll position) before navigating back through prior tabs:
  * - Agents tab with a selected agent row inspector
- * - Events tab with a selected event row inspector
+ * - Events tab with a selected event row inspector, or an agent opened from Activity
  * - Needs you list inspector itself (after Back returns from an inspected request, a second
  *   Back closes Needs you before leaving the current tab)
  */
 export function isListInspectorOpen(state: Pick<NavState, 'camera' | 'selection'>): boolean {
   if (state.camera.tab === 'agents' && state.selection.kind === 'body') return true;
-  if (state.camera.tab === 'events' && state.selection.kind === 'event') return true;
+  if (state.camera.tab === 'events') {
+    return ['event', 'body', 'attention'].includes(state.selection.kind);
+  }
   if (state.selection.kind === 'attention') return true;
   return false;
 }

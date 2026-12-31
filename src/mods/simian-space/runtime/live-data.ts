@@ -1,6 +1,7 @@
 import type { AsyncContext, Context } from 'gpui-kit';
 import type { FactoryLoaderHost } from '../io/async-host.ts';
 import { isChecking, isWindowVisible, readHerdrInput } from '../io/herdr.ts';
+import type { ActivityRange } from '../model/activity/types.ts';
 import type { IssueReading } from '../model/factory/issue.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
 import type { ResolvedFactoryLook } from '../model/factory/looks.ts';
@@ -11,11 +12,14 @@ import { cameraFields } from '../model/nav/state.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { AgentTrailState } from '../model/session/trail.ts';
 import type { Body, SimianSpaceSnapshot } from '../model/types.ts';
+import type { PrepareActivity } from './activity-builder.ts';
+import { type ActivityReading, ActivityRecord } from './activity-record.ts';
 import { FactoryLooksController } from './factory-looks.ts';
 import { FactorySettings } from './factory-settings.ts';
 import { FlowRecord } from './flow-record.ts';
 import { HistoryRecorder } from './history-recorder.ts';
 import { IssueReader } from './issue-reader.ts';
+import { LastVisit } from './last-visit.ts';
 import { LiveFactories } from './live-factories.ts';
 import {
   createSimianAgentAwayPoller,
@@ -28,6 +32,7 @@ import {
 export interface LiveDataOptions {
   readonly isDemoMode: () => boolean;
   readonly onSyncBoardUrl: (url: string, submitted?: boolean) => void;
+  readonly prepareActivity?: PrepareActivity;
 }
 
 /**
@@ -40,6 +45,8 @@ export class LiveData {
   readonly factoryLooks = new FactoryLooksController();
   private readonly history = new HistoryRecorder();
   private readonly flow = new FlowRecord();
+  private readonly activityRecord: ActivityRecord;
+  private readonly lastVisit = new LastVisit();
   private readonly liveFactories = new LiveFactories();
   private readonly issueReader = new IssueReader();
   private readonly agentUsage: ReturnType<typeof createSimianAgentUsagePoller>;
@@ -47,6 +54,7 @@ export class LiveData {
   private readonly agentTrails: ReturnType<typeof createSimianAgentTrailPoller>;
 
   constructor(options: LiveDataOptions) {
+    this.activityRecord = new ActivityRecord(options.prepareActivity);
     this.factorySettings = new FactorySettings(this.liveFactories, options.onSyncBoardUrl);
     this.agentUsage = createSimianAgentUsagePoller({
       isDemoMode: options.isDemoMode,
@@ -105,7 +113,9 @@ export class LiveData {
   }
 
   start(nav: NavState, cx: AsyncContext): void {
+    this.activityRecord.start(cx);
     this.syncView(nav, cx);
+    this.lastVisit.observe(!nav.demoMode && isWindowVisible(), Date.now(), cx);
     if (!nav.demoMode) {
       const host = loaderHost(cx);
       const input = readHerdrInput();
@@ -118,6 +128,7 @@ export class LiveData {
     this.snapshots.nowMs = Date.now();
     const visible = isWindowVisible();
     this.agentAway.noteVisibility(visible, this.snapshots.nowMs);
+    this.lastVisit.observe(visible && !nav.demoMode, this.snapshots.nowMs, cx);
     if (!visible) return;
     const tickHost = loaderHost(cx);
     this.liveFactories.refresh(tickHost);
@@ -141,6 +152,7 @@ export class LiveData {
   watch(nav: NavState, cx: Context): void {
     this.agentTrails.maybeRead(readHerdrInput, loaderHost(cx));
     this.factorySettings.flushPendingConfirm(cx);
+    this.lastVisit.observe(!nav.demoMode, Date.now(), cx);
     if (this.liveFactories.retryDue(Date.now())) {
       this.liveFactories.refresh(loaderHost(cx));
     }
@@ -180,6 +192,8 @@ export class LiveData {
 
   close(cx: AsyncContext): void {
     this.flow.reset();
+    this.activityRecord.close();
+    this.lastVisit.close(cx);
     this.history.close(cx, Date.now());
     this.factorySettings.close();
     this.factorySettings.visit(false, loaderHost(cx));
@@ -194,6 +208,15 @@ export class LiveData {
 
   flowSummary(body: Body, range: FlowRange, nowMs: number): FlowSummary {
     return this.flow.summary(body, range, nowMs);
+  }
+
+  /** What Activity shows for `range`; its view is null while there is none yet. */
+  activity(snapshot: SimianSpaceSnapshot, range: ActivityRange): ActivityReading {
+    const { nowMs } = this;
+    if (snapshot.mode === 'demo') return this.activityRecord.demoReading(snapshot, range, nowMs);
+    const { known, beforeMs } = this.lastVisit;
+    const reading = this.activityRecord.live(snapshot, this.history, beforeMs, range, nowMs);
+    return known ? reading : { ...reading, view: null };
   }
 
   factoryViewState(demoMode: boolean): {
@@ -222,6 +245,7 @@ export class LiveData {
       this.liveFactories.prime(host);
       this.factoryLooks.prime(host);
       this.syncLiveFactoryLooks(host);
+      if (camera.tab === 'events') this.activityRecord.open(Date.now(), cx);
     }
     this.liveFactories.visit(active, active ? camera.factoryId : null, host);
     this.factorySettings.visitGuide(
