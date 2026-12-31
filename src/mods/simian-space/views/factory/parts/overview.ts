@@ -4,14 +4,26 @@ import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-g
 import { renderBarChart } from '../../../../../lib/simian-herdr-ui/components/bar-chart/bar-chart.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
-import { factoryActivity, factoryLayout, phaseDisplay } from '../../../model/factory/activity.ts';
+import {
+  bandRange,
+  factoryActivity,
+  factoryLayout,
+  phaseDisplay,
+} from '../../../model/factory/activity.ts';
 import { activityChartOptions } from '../../../model/factory/activity-chart.ts';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { segmentedProgress } from '../../../ui/progress.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
-import { ICON_SIZE, RULE, TEXT_SIZE as SIZE, SPACE, type UiTokens } from '../../../ui/tokens.ts';
+import {
+  CONTROL,
+  ICON_SIZE,
+  RULE,
+  TEXT_SIZE as SIZE,
+  SPACE,
+  type UiTokens,
+} from '../../../ui/tokens.ts';
 
 type Activity = ReturnType<typeof factoryActivity>;
 type Layout = ReturnType<typeof factoryLayout>;
@@ -45,12 +57,55 @@ export function renderFactoryOverview(
     activityChart(t, row, layout, maximum, now, selected === row.factory.id, open),
   );
   const gridWidth = layout.columns * layout.column + (layout.columns - 1) * SPACE.s8;
-  const title = h_flex()
-    .w(gridWidth)
-    .gap(SPACE.s12)
-    .child(text('Factory activity', SIZE.titleSm, t.text))
-    .child(div().flex_1());
-  if (gridWidth > 520 && !layout.short && hasHistory) {
+  const paged = rows.length > layout.columns;
+  const title = h_flex().items_center().w(gridWidth).gap(SPACE.s6);
+  if (!paged || gridWidth > 540) title.child(text('Factory activity', SIZE.titleSm, t.text));
+  if (paged) {
+    const { first, end } = bandRange(
+      handle?.offset().x ?? 0,
+      layout.column,
+      layout.columns,
+      rows.length,
+    );
+    const go = (index: number, cx: Context) => {
+      handle?.scroll_to_item(index);
+      cx.notify();
+    };
+    const arrow = (dir: number, label: string, index: number) =>
+      button(t, {
+        id: dir < 0 ? 'band-prev' : 'band-next',
+        label: dir < 0 ? '←' : '→',
+        tooltip: label,
+        disabled: index < 0 || index >= rows.length,
+        onClick: (cx) => go(index, cx),
+      })
+        .w(CONTROL.actionButtonIconH)
+        .h(CONTROL.actionButtonIconH);
+    title
+      .child(arrow(-1, 'Previous factory', first - 1))
+      .child(text(`${first + 1}–${end} of ${rows.length}`, SIZE.body, t.text))
+      .child(arrow(1, 'Next factory', end))
+      .child(div().flex_1());
+    for (const key of ['quiet', 'unread']) {
+      const matches = rows.filter((r) =>
+        key === 'quiet' ? r.status.toLowerCase().includes('quiet') : r.status === 'Not read',
+      );
+      const firstMatch = matches[0];
+      if (key === 'unread') title.child(text('·', SIZE.body, t.textMuted));
+      title.child(
+        button(t, {
+          variant: 'link',
+          id: `band-${key}`,
+          label: `${matches.length} ${key}`,
+          disabled: !firstMatch,
+          onClick: (cx) => {
+            if (firstMatch) go(rows.indexOf(firstMatch), cx);
+          },
+        }),
+      );
+    }
+  } else title.child(div().flex_1());
+  if (gridWidth > (paged ? 930 : 520) && !layout.short && hasHistory) {
     title
       .child(text('Repositories · 14 days', SIZE.body, t.textMuted))
       .child(text('■ Merged PRs', SIZE.body, tokens.colors.series1))

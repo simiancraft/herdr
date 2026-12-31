@@ -42159,7 +42159,21 @@ function factoryLayout(width, height, count) {
   const short = height < 650;
   const plot = height >= 800 ? 104 : 100;
   const cardHeight = short ? 84 : height >= 800 ? 258 : 211;
-  return { columns, column, short, plot, cardHeight, bandHeight: cardHeight + 42 };
+  return {
+    columns,
+    column,
+    short,
+    plot,
+    cardHeight,
+    bandHeight: cardHeight + (columns < count ? 54 : 42)
+  };
+}
+function bandRange(offset, column, columns, total) {
+  const first = Math.min(
+    Math.max(0, total - columns),
+    Math.max(0, Math.round(offset / (column + 8)))
+  );
+  return { first, end: Math.min(total, first + columns) };
 }
 function fromCards(factory) {
   const phases = new Map(factory.phases.map((p) => [p.id, labels.get(p.id) ?? p.label]));
@@ -42223,8 +42237,48 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
     (row) => activityChart(t, row, layout, maximum2, now, selected === row.factory.id, open)
   );
   const gridWidth = layout.columns * layout.column + (layout.columns - 1) * SPACE.s8;
-  const title2 = h_flex32().w(gridWidth).gap(SPACE.s12).child(text("Factory activity", TEXT_SIZE.titleSm, t.text)).child(div37().flex_1());
-  if (gridWidth > 520 && !layout.short && hasHistory) {
+  const paged = rows.length > layout.columns;
+  const title2 = h_flex32().items_center().w(gridWidth).gap(SPACE.s6);
+  if (!paged || gridWidth > 540) title2.child(text("Factory activity", TEXT_SIZE.titleSm, t.text));
+  if (paged) {
+    const { first, end } = bandRange(
+      handle?.offset().x ?? 0,
+      layout.column,
+      layout.columns,
+      rows.length
+    );
+    const go = (index, cx) => {
+      handle?.scroll_to_item(index);
+      cx.notify();
+    };
+    const arrow = (dir, label3, index) => button(t, {
+      id: dir < 0 ? "band-prev" : "band-next",
+      label: dir < 0 ? "←" : "→",
+      tooltip: label3,
+      disabled: index < 0 || index >= rows.length,
+      onClick: (cx) => go(index, cx)
+    }).w(CONTROL.actionButtonIconH).h(CONTROL.actionButtonIconH);
+    title2.child(arrow(-1, "Previous factory", first - 1)).child(text(`${first + 1}–${end} of ${rows.length}`, TEXT_SIZE.body, t.text)).child(arrow(1, "Next factory", end)).child(div37().flex_1());
+    for (const key of ["quiet", "unread"]) {
+      const matches = rows.filter(
+        (r) => key === "quiet" ? r.status.toLowerCase().includes("quiet") : r.status === "Not read"
+      );
+      const firstMatch = matches[0];
+      if (key === "unread") title2.child(text("·", TEXT_SIZE.body, t.textMuted));
+      title2.child(
+        button(t, {
+          variant: "link",
+          id: `band-${key}`,
+          label: `${matches.length} ${key}`,
+          disabled: !firstMatch,
+          onClick: (cx) => {
+            if (firstMatch) go(rows.indexOf(firstMatch), cx);
+          }
+        })
+      );
+    }
+  } else title2.child(div37().flex_1());
+  if (gridWidth > (paged ? 930 : 520) && !layout.short && hasHistory) {
     title2.child(text("Repositories · 14 days", TEXT_SIZE.body, t.textMuted)).child(text("■ Merged PRs", TEXT_SIZE.body, tokens.colors.series1)).child(text("■ Closed issues", TEXT_SIZE.body, tokens.colors.series2));
   }
   const band = v_flex25().id("factory-activity").on_hover(hover).w_full().flex_none().h(layout.bandHeight).px(SPACE.s12).pt(SPACE.s8).gap(SPACE.s6).child(title2).child(
@@ -109124,12 +109178,15 @@ var ViewHandles = class {
   bandScroll = null;
   bandIndex = -1;
   bandWidth = 0;
+  bandVisible = false;
+  bandOffset = 0;
   bandHovered = false;
   bandPending = false;
   hoverBand = (hovered) => {
     this.bandHovered = hovered;
   };
   observeBand(index, width, visible2) {
+    this.bandVisible = visible2;
     if (index < 0) {
       if (!visible2) this.bandHovered = false;
       this.bandPending = false;
@@ -109137,7 +109194,13 @@ var ViewHandles = class {
     this.bandIndex = index;
     this.bandWidth = width;
   }
-  revealBand() {
+  revealBand(cx) {
+    if (!this.bandVisible) return;
+    const offset = this.bandScroll?.offset().x ?? 0;
+    if (offset !== this.bandOffset) {
+      this.bandOffset = offset;
+      cx?.notify();
+    }
     if (!this.bandPending || this.bandHovered || this.bandIndex < 0 || !this.bandScroll) return;
     this.bandPending = false;
     this.bandScroll.scroll_to_item(this.bandIndex);
@@ -110257,7 +110320,7 @@ var SimianSpace = class extends View {
         this.focus.syncOwnership(tickCx);
         if (this.agentUsage.consumePendingNotify()) tickCx.notify();
         this.skies.flush(tickCx);
-        this.handles.revealBand();
+        this.handles.revealBand(tickCx);
         if (this.showsWorlds()) this.worlds.flush(tickCx);
         this.explorer.flush(tickCx);
         if (cameraFields(this.nav.camera).settingsSection === "components")

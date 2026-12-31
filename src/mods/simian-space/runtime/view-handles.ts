@@ -24,6 +24,8 @@ export class ViewHandles {
   bandScroll: ScrollHandle | null = null;
   private bandIndex = -1;
   private bandWidth = 0;
+  private bandVisible = false;
+  private bandOffset = 0;
   private bandHovered = false;
   private bandPending = false;
   readonly hoverBand = (hovered: boolean) => {
@@ -31,6 +33,7 @@ export class ViewHandles {
   };
 
   observeBand(index: number, width: number, visible: boolean) {
+    this.bandVisible = visible;
     if (index < 0) {
       if (!visible) this.bandHovered = false;
       this.bandPending = false;
@@ -38,7 +41,14 @@ export class ViewHandles {
     this.bandIndex = index;
     this.bandWidth = width;
   }
-  revealBand() {
+  revealBand(cx?: Context) {
+    if (!this.bandVisible) return;
+    const offset = this.bandScroll?.offset().x ?? 0;
+    if (offset !== this.bandOffset) {
+      this.bandOffset = offset;
+      cx?.notify();
+    }
+
     if (!this.bandPending || this.bandHovered || this.bandIndex < 0 || !this.bandScroll) return;
     this.bandPending = false;
     this.bandScroll.scroll_to_item(this.bandIndex);
