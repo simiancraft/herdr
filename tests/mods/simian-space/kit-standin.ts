@@ -773,6 +773,12 @@ export async function installKitStandin(): Promise<void> {
     h_flex: mk('h_flex'),
     v_flex: mk('v_flex'),
     TextView: {
+      html: (id: string, html: string) => {
+        const node = createNode('TextView');
+        node.idName = id;
+        appendChild(node, html);
+        return node;
+      },
       markdown: (id: string, markdown: string) => {
         const node = createNode('TextView');
         node.idName = id;

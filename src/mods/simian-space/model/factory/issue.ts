@@ -89,7 +89,7 @@ export function parseIssue(raw: unknown): IssueDetail {
 
 /** Keep fenced and indented code literal. Remove template notes before neutralizing
  * image markers, since deleting a comment can join an exclamation mark to a link. */
-export function issueMarkdown(raw: string, links?: Map<string, string>): string {
+export function issueMarkdown(raw: string): string {
   const source = raw.replace(/\r\n?/g, '\n');
   let fence = '';
   let i = 0;
@@ -116,7 +116,7 @@ export function issueMarkdown(raw: string, links?: Map<string, string>): string 
         const endTick = line.indexOf(delimiter, from);
         if (endTick >= 0) {
           result.push(
-            prose(line.slice(pos - i, tick), links),
+            line.slice(pos - i, tick),
             protectCode(line.slice(tick, endTick + delimiter.length)),
           );
           pos = i + endTick + delimiter.length;
@@ -128,11 +128,11 @@ export function issueMarkdown(raw: string, links?: Map<string, string>): string 
       }
       const start = at < 0 ? -1 : i + at;
       if (start < 0 || start >= next) {
-        result.push(prose(source.slice(pos, next), links));
+        result.push(source.slice(pos, next));
         pos = next;
         break;
       }
-      result.push(prose(source.slice(pos, start), links));
+      result.push(source.slice(pos, start));
       const close = source.indexOf('-->', start + 4);
       if (close >= 0) pos = close + 3;
       else {
@@ -147,26 +147,6 @@ export function issueMarkdown(raw: string, links?: Map<string, string>): string 
     .join('')
     .replace(/!+\[/g, '[')
     .replace(/^\n+|\n+$/g, '');
-}
-
-// TextView owns its link color. Keep readable text in the paragraph and draw
-// explicit links underneath it using the same navigation policy as the inspector.
-function prose(value: string, links?: Map<string, string>) {
-  if (!links) return value;
-  return value.replace(
-    /!*(?:\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|<?(https?:\/\/[^\s<>)]+)>?)/gi,
-    (
-      _all: string,
-      title: string | undefined,
-      href: string | undefined,
-      bare: string | undefined,
-    ) => {
-      const url = href ?? bare ?? '';
-      const label = title ?? url;
-      links.set(url, label);
-      return label.replace(/:\/\//g, ':\u2060//');
-    },
-  );
 }
 
 function protectCode(text: string) {
