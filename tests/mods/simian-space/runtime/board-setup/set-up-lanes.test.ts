@@ -16,6 +16,9 @@ await installKitStandin();
 const { changeRepositoryRegister, readRepositoryRegister } = await import(
   '../../../../../src/mods/simian-space/io/repository-register.ts'
 );
+const { setUpLanes } = await import(
+  '../../../../../src/mods/simian-space/runtime/board-setup/set-up-lanes.ts'
+);
 const { RepoProvisioning } = await import(
   '../../../../../src/mods/simian-space/runtime/repo-provisioning.ts'
 );
@@ -164,6 +167,7 @@ describe('board setup writes lanes only on the empty board it created (fakes onl
     const entry2 = await prov.addRepository({
       rawRepository: 'acme/aurora',
       machine: null,
+      machineLabel: 'This machine',
       spaceFolders: [],
     });
     await prov.chooseFolder(entry2.id, '/work/aurora');
@@ -311,6 +315,7 @@ describe('board setup writes lanes only on the empty board it created (fakes onl
     const entry = await prov.addRepository({
       rawRepository: 'acme/aurora',
       machine: null,
+      machineLabel: 'This machine',
       spaceFolders: [],
       hasConfigOnDefaultBranch: true,
     });
@@ -476,6 +481,7 @@ describe('board setup writes lanes only on the empty board it created (fakes onl
     const entry = await prov.addRepository({
       rawRepository: 'acme/aurora',
       machine: null,
+      machineLabel: 'This machine',
       spaceFolders: [],
       hasConfigOnDefaultBranch: true,
     });
@@ -499,6 +505,55 @@ describe('board setup writes lanes only on the empty board it created (fakes onl
     expect(prov.stopByRepo.get(entry.id)?.kind).toBe('board-not-listed-yet');
     expect(prov.stopByRepo.get(entry.id)?.sentence).toBe('GitHub does not list the new board yet.');
     expect(prov.stopByRepo.get(entry.id)?.nextStep).toBe('Press Finish setup in a minute.');
+  });
+
+  test('a setup that nobody waits for any more does not claim that GitHub lacks the board', async () => {
+    let waited = false;
+    let lanesRan = false;
+    const url = 'https://github.com/orgs/acme/projects/19';
+    const result = await setUpLanes(
+      {
+        repository: 'acme/aurora',
+        machine: null,
+        machineLabel: 'This machine',
+        folder: '/work/aurora',
+        skillDir: '/skills/bd',
+        hasConfigOnDefaultBranch: true,
+        boardUrl: url,
+        boardTitle: 'aurora_burndown_demo',
+        expectedBoardTitle: 'aurora_burndown_demo',
+        expectedBoardOwner: 'acme',
+        current: () => !waited,
+      },
+      {
+        run: (_cmd, args = []) => {
+          if (isBunLanes(args)) lanesRan = true;
+          if (isBoardRead(args)) {
+            return Promise.resolve(boardReadAnswer(url, 'aurora_burndown_demo', 0));
+          }
+          return Promise.resolve({
+            code: 0,
+            stdout: isBunDryRun(args)
+              ? "board aurora_burndown_demo  owner acme  repo acme/aurora  scopes project, repo\n  DRY RUN  would create project 'aurora_burndown_demo'\n"
+              : '',
+            stderr: '',
+          });
+        },
+        whileChecking: (work) => work(),
+        sleep: () => {
+          waited = true;
+          return Promise.resolve();
+        },
+        retryDelaysMs: [10, 10],
+      },
+    );
+    expect(waited).toBe(true);
+    expect(lanesRan).toBe(false);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.stop.kind).toBe('lanes-missing');
+      expect(result.known?.boardUrl).toBe(url);
+    }
   });
 
   test('a failed read of a known board stops Finish setup before lanes.ts and keeps the address', async () => {

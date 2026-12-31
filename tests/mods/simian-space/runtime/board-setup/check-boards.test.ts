@@ -215,6 +215,7 @@ describe('Check boards reads only the board it needs (fakes only)', () => {
     const entry = await prov.addRepository({
       rawRepository: 'acme/aurora',
       machine: null,
+      machineLabel: 'This machine',
       spaceFolders: [],
       hasConfigOnDefaultBranch: true,
     });
@@ -350,6 +351,7 @@ describe('Check boards reads only the board it needs (fakes only)', () => {
     const entry = await prov.addRepository({
       rawRepository: 'acme/aurora',
       machine: null,
+      machineLabel: 'This machine',
       spaceFolders: [],
       hasConfigOnDefaultBranch: true,
     });

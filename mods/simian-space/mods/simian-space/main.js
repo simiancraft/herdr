@@ -64437,6 +64437,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
     for (const m of snapshot.machines) if (m.machineKey) choices2.set(m.machineKey, m.displayName);
     if (state.machine && !choices2.has(state.machine)) choices2.set(state.machine, state.machine);
     let i = 0;
+    const readerLabel = choices2.get(state.machine) ?? state.machine ?? "This machine";
     for (const [key, name] of choices2)
       machines2.child(
         action(
@@ -64481,7 +64482,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
         action(
           "submit",
           state.editing ? "Save name" : "Add",
-          (cx) => state.submit(cx, spaceFolders),
+          (cx) => state.submit(cx, spaceFolders, readerLabel),
           state.editing ? !state.draft.trim() : !(parsedBoard || parsedRepo)
         )
       );
@@ -64591,7 +64592,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
             footerZone: action(
               `add-repo-${idx}`,
               "+ Add",
-              (cx) => state.addPendingRepository(repo, spaceFolders, cx)
+              (cx) => state.addPendingRepository(repo, readerLabel, spaceFolders, cx)
             )
           }).tooltip(repo.url ?? repo.repository).flex_none()
         );
@@ -114550,7 +114551,7 @@ async function findEmptyBoard(params, tools) {
 async function waitUntilListed(params, tools, urlForCount) {
   const { sleep, retryDelaysMs } = tools;
   for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
-    if (!params.current()) break;
+    if (!params.current()) return describeProvisionStop("lanes-missing");
     const dryCheck = await runBoardDryRun({
       machine: params.machine,
       folder: params.folder,
@@ -114654,6 +114655,7 @@ var RepoProvisioning = class {
     return reg;
   }
   async addRepository(params) {
+    const { machineLabel } = params;
     const target = parseRepositoryAddress(params.rawRepository);
     if (!target) throw new Error("Enter a valid GitHub repository (owner/repo or URL).");
     const prior = this.register ?? await this.loadLocal();
@@ -114681,13 +114683,15 @@ var RepoProvisioning = class {
     if (!added) throw new Error("Repository entry not saved.");
     if (match.noUnixShell) {
       this.stopByRepo.set(added.id, describeProvisionStop("no-unix-shell"));
+    } else if (match.machineUnavailable) {
+      this.stopByRepo.set(added.id, describeProvisionStop("machine-unavailable", { machineLabel }));
     } else if (match.timedOut) {
       this.stopByRepo.set(added.id, describeProvisionStop("checkout-search-timeout"));
     } else if (match.choices.length > 1) {
       this.checkoutChoicesByRepo.set(added.id, match.choices);
       this.stopByRepo.set(
         added.id,
-        describeProvisionStop("multiple-checkouts", { repository: added.repository })
+        describeProvisionStop("multiple-checkouts", { repository: added.repository, machineLabel })
       );
     }
     return added;
@@ -115346,12 +115350,13 @@ var FactorySettings = class {
       this.message = this.found.length ? "Choose boards to register." : this.pendingRepos.length ? "No other open boards found. Repositories without a board are listed below." : "No other open boards found.";
     });
   }
-  addPendingRepository(repo, spaceFolders, cx) {
+  addPendingRepository(repo, machineLabel, spaceFolders, cx) {
     const machine = this.machine;
     this.run(loaderHost(cx), "Adding repository…", async (current) => {
       await this.provisioning.addRepository({
         rawRepository: repo.repository,
         machine,
+        machineLabel,
         spaceFolders,
         hasConfigOnDefaultBranch: true
       });
@@ -115516,7 +115521,7 @@ var FactorySettings = class {
     this.message = "";
     cx.notify();
   }
-  submit(cx, spaceFolders = []) {
+  submit(cx, spaceFolders = [], machineLabel = this.machine ?? "This machine") {
     if (this.editing) {
       this.save({ kind: "rename", id: this.editing, name: this.draft }, cx);
       return;
@@ -115534,6 +115539,7 @@ var FactorySettings = class {
         await this.provisioning.addRepository({
           rawRepository: repo.repository,
           machine: machine2,
+          machineLabel,
           spaceFolders
         });
         if (!current()) return;

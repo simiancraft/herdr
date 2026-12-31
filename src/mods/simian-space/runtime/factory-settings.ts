@@ -172,12 +172,18 @@ export class FactorySettings {
     });
   }
 
-  addPendingRepository(repo: PendingSetupRepo, spaceFolders: readonly string[], cx: Context) {
+  addPendingRepository(
+    repo: PendingSetupRepo,
+    machineLabel: string,
+    spaceFolders: readonly string[],
+    cx: Context,
+  ) {
     const machine = this.machine;
     this.run(loaderHost(cx), 'Adding repository…', async (current) => {
       await this.provisioning.addRepository({
         rawRepository: repo.repository,
         machine,
+        machineLabel,
         spaceFolders,
         hasConfigOnDefaultBranch: true,
       });
@@ -379,7 +385,11 @@ export class FactorySettings {
     cx.notify();
   }
 
-  submit(cx: Context, spaceFolders: readonly string[] = []) {
+  submit(
+    cx: Context,
+    spaceFolders: readonly string[] = [],
+    machineLabel = this.machine ?? 'This machine',
+  ) {
     if (this.editing) {
       this.save({ kind: 'rename', id: this.editing, name: this.draft }, cx);
       return;
@@ -397,6 +407,7 @@ export class FactorySettings {
         await this.provisioning.addRepository({
           rawRepository: repo.repository,
           machine,
+          machineLabel,
           spaceFolders,
         });
         if (!current()) return;

@@ -183,6 +183,7 @@ describe('RepoProvisioning runs a whole board setup (fakes only)', () => {
     const entry = await prov.addRepository({
       rawRepository: 'acme/aurora',
       machine: null,
+      machineLabel: 'This machine',
       spaceFolders: ['/work/aurora'],
       hasConfigOnDefaultBranch: true,
     });
@@ -313,6 +314,7 @@ describe('RepoProvisioning runs a whole board setup (fakes only)', () => {
     const entry = await prov.addRepository({
       rawRepository: 'acme/aurora',
       machine: null,
+      machineLabel: 'This machine',
       spaceFolders: ['/work'],
       hasConfigOnDefaultBranch: true,
     });
@@ -348,6 +350,7 @@ describe('RepoProvisioning runs a whole board setup (fakes only)', () => {
     const again = await prov.addRepository({
       rawRepository: 'acme/aurora',
       machine: null,
+      machineLabel: 'This machine',
       spaceFolders: ['/work'],
       hasConfigOnDefaultBranch: true,
     });
@@ -477,6 +480,7 @@ describe('RepoProvisioning runs a whole board setup (fakes only)', () => {
     const entry = await prov.addRepository({
       rawRepository: 'acme/aurora',
       machine: null,
+      machineLabel: 'This machine',
       spaceFolders: [],
       hasConfigOnDefaultBranch: true,
     });
@@ -552,6 +556,7 @@ describe('RepoProvisioning runs a whole board setup (fakes only)', () => {
       const added = await settings.provisioning.addRepository({
         rawRepository: 'acme/aurora',
         machine: null,
+        machineLabel: 'This machine',
         spaceFolders: [],
         hasConfigOnDefaultBranch: true,
       });
@@ -654,6 +659,7 @@ describe('RepoProvisioning runs a whole board setup (fakes only)', () => {
       const added2 = await settings.provisioning.addRepository({
         rawRepository: 'other-org/aurora',
         machine: null,
+        machineLabel: 'This machine',
         spaceFolders: [],
         hasConfigOnDefaultBranch: true,
       });
@@ -728,6 +734,7 @@ describe('RepoProvisioning runs a whole board setup (fakes only)', () => {
     const entry = await prov.addRepository({
       rawRepository: 'acme/aurora',
       machine: null,
+      machineLabel: 'This machine',
       spaceFolders: [],
       hasConfigOnDefaultBranch: true,
     });
