@@ -12,6 +12,7 @@ import {
 import { formatConnection, formatMachineWorkingValue } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
+import { usageText } from '../../model/format/usage.ts';
 import { STATUS_PRESENTATION } from '../../model/presentation.ts';
 import { button } from '../../ui/button.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
@@ -199,12 +200,12 @@ export function detail(p: SpatialProps, site: Site, rate: Activity | undefined) 
         : off
           ? 'Off'
           : 'Not reported';
-  const rateText = source.rateLabel || (off ? 'Off' : 'Rate not reported');
+  const rateText = off ? 'Off' : usageText(source).summary;
   const age = formatAgeLabel(source.sinceMs, p.nowMs, source.sinceSource);
   return [
     formatSoftwareLine(source),
     `${host?.connection === 'unavailable' ? 'Last known · ' : ''}${STATUS_PRESENTATION[source.status].label} · ${age}`,
-    `Context · ${contextText} · ${rateText}`,
+    source.rates && !off ? usageText(source).tip : `Context · ${contextText} · ${rateText}`,
     formatPlanetCardTask(source).text,
   ];
 }

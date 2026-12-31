@@ -92,7 +92,10 @@ describe('Universe atlas', () => {
   test('absent rates and measured zero stay distinct', () => {
     const s = buildDemoSnapshot(nowMs);
     const atlas = new AtlasPositions();
-    for (const b of s.bodies) b.rateLabel = null;
+    for (const b of s.bodies) {
+      delete b.rates;
+      b.rateLabel = null;
+    }
     atlas.prepare(s);
     expect(atlas.activity.get('mach-orbital')?.reported).toBe(0);
     for (const b of s.bodies) b.rateLabel = '0 tok/s';

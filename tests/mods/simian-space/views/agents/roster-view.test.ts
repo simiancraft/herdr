@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import { agentIdentity } from '../../../../../src/mods/simian-space/model/body/agent-worlds.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
+import {
+  usageSummary,
+  usageText,
+} from '../../../../../src/mods/simian-space/model/format/usage.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import { AgentRosterView } from '../../../../../src/mods/simian-space/views/agents/roster-view.ts';
 import {
@@ -33,6 +37,7 @@ const bodies = [
     modelName: 'claude',
     status: 'working' as const,
     rateLabel: '30 tok/s',
+    rates: { readPerMin: 1000, readCachedPerMin: 900, writtenPerMin: 1800, rateCovered: true },
   },
   { ...original, id: 'other', software: null, modelName: null, status: 'unknown' as const },
 ];
@@ -148,4 +153,96 @@ test('flow sorts observed totals in either direction and keeps missing history l
   const first = bodies[0];
   if (!first) throw new Error('Missing test body');
   expect(view.flow(first).finishedTurns).toBeNull();
+});
+
+test('Tokens sums Read and Written. Context sorts by share and missing values stay last', () => {
+  const first = bodies[0];
+  if (!first) throw new Error('Missing example agent');
+  const high = {
+    ...first,
+    id: 'high',
+    contextUsed: 84,
+    contextCapacity: 100,
+    rates: { readPerMin: 36000, readCachedPerMin: 32000, writtenPerMin: 2000, rateCovered: true },
+  };
+  const full = {
+    ...first,
+    id: 'full',
+    contextUsed: 93,
+    contextCapacity: 100,
+    rates: { readPerMin: 5000, readCachedPerMin: 3000, writtenPerMin: 11000, rateCovered: false },
+  };
+  const unreported = {
+    ...first,
+    id: 'none',
+    contextUsed: null,
+    contextCapacity: null,
+    rateLabel: null,
+    rates: { readPerMin: null, readCachedPerMin: null, writtenPerMin: null, rateCovered: false },
+  };
+  const sample = indexSnapshot({ ...demo, bodies: [unreported, full, high] });
+  const view = new AgentRosterView();
+  const ids = () => view.project(sample).orderedBodies.map((b) => b.id);
+  view.sort('tokens');
+  expect(ids()).toEqual(['high', 'full', 'none']);
+  view.sort('tokens');
+  expect(ids()).toEqual(['full', 'high', 'none']);
+  view.sort('context');
+  expect(ids()).toEqual(['full', 'high', 'none']);
+  const summary = usageSummary(sample.orderedBodies);
+  expect(summary.peak).toBe(38000);
+  expect(summary.highest?.id).toBe('high');
+  expect(summary.full).toBe(1);
+  expect(summary.read).toBe('at least 41k');
+  expect(summary.written).toBe('at least 13k');
+  expect(usageText(full).context).toContain('93% nearly full');
+  expect(usageText(high).context).not.toContain('nearly full');
+  expect(usageText(high).tip).toContain('New 4k · From cache 32k');
+  expect(usageText(full).summary.toLowerCase()).toContain('at least');
+  expect(usageSummary([unreported]).written).toBe('Not reported');
+  expect(usageSummary([{ ...high, rates: { ...high.rates, writtenPerMin: 0 } }]).written).toBe('0');
+  const off = { ...sample, usage: 'off' as const };
+  expect(view.project(off)).toBe(off);
+  expect(view.order).toBe('priority');
+  for (let i = 0; i < 12; i++) {
+    view.activate('next', null);
+    expect(['tokens', 'context']).not.toContain(view.order);
+  }
+});
+
+test('the summary opens the busiest agent and sorts by context without changing attention', () => {
+  const state = new AgentRosterView();
+  const cx = makeFakeContext();
+  let opened = '';
+  const render = (enabled: boolean) =>
+    renderAgentsTab({
+      agentsView: state,
+      t: uiTokens(),
+      index: { ...index, usage: enabled ? 'on' : 'off' },
+      selection: { kind: 'none' },
+      nowMs: 120000,
+      canvasWidth: 1280,
+      canvasHeight: 900,
+      handlers: {
+        onClickAgentRow: (id: string) => {
+          opened = id;
+        },
+      },
+    });
+  const before = index.attention.questions;
+  const tree = render(true);
+  findById(tree, 'agents-most-tokens')?.onClick?.({ click_count: 1 }, cx);
+  expect(opened).toBe(usageSummary(index.orderedBodies).highest?.id ?? 'missing');
+  findById(tree, 'agents-full')?.onClick?.({ click_count: 1 }, cx);
+  expect(state.order).toBe('context');
+  expect(state.descending).toBe(true);
+  expect(index.attention.questions).toBe(before);
+  const disabled = render(false);
+  for (const id of [
+    'agents-most-tokens',
+    'agents-full',
+    'agents-sort-tokens',
+    'agents-sort-context',
+  ])
+    expect(findById(disabled, id)).toBeNull();
 });

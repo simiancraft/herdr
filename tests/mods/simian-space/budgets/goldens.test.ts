@@ -159,7 +159,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
-    '4bcca3d6200e2d3814549521a834510c4587de11d066493a57f10d98a5be2178',
+    'c52c702b91370168402fb3b1b00c98c408dbc50224f59becc482a890eee41c5b',
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',
@@ -244,19 +244,19 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Agents tab wide (1280px, 48 rows)',
-    'ac28b20e5f0929eca832d507053c4367416d273463db7ff67e68bd0c806e9dec',
+    '7af76f4158ff41c19d7ff7368b6592d765717ba79567dd2c6edee7476a5c37f8',
   ],
   [
     'Agents tab compact (760px, 48 rows)',
-    '9fde2ee020acc34ac08ee16d21bf5a3a7075b89246887415596b46e8cce49892',
+    '7f387cd2bfcdcbb00e96da57c95eda62cd2d62339bab516ac056d0cac679bec5',
   ],
   [
     'Agents tab tiles (1280px, 48 rows)',
-    '43121881a16849ef778880d88d0648ca4befb07cce6c376c92f069414116d4db',
+    '73dfe0ad594419dad17ed30f34c8188951d6eedcf4e17508ee2a55f694c8dad0',
   ],
   [
     'Agents tab combined (1280px, 48 rows)',
-    '676cb36f464f0194bb21060afc99499ea29ca59029655ba11895ddaddd991065',
+    '646ce2cce602cc74170123c81144e3401ad4498f4837e64aa9e383760590c7a2',
   ],
   [
     'Events tab wide (1280px, 50 rows)',

@@ -9,6 +9,7 @@ import { formatPlanetCardTask, planetCardPresentation } from '../../model/format
 import { formatConnection, formatSystemActivityLine } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { formatShortAge } from '../../model/format/time.ts';
+import { usageText } from '../../model/format/usage.ts';
 import { STATUS_PRESENTATION } from '../../model/presentation.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { Body } from '../../model/types.ts';
@@ -48,7 +49,11 @@ export function tile(
     .cursor_pointer()
     .hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted))
     .accessibility_label(`${action} ${name}`)
-    .tooltip(`${action} ${name}`);
+    .tooltip(
+      node.kind === 'body' && p.snapshot.usage !== 'off'
+        ? `${action} ${name}\n${usageText(node.value).tip}`
+        : `${action} ${name}`,
+    );
   onPressClick(root, node.key, (e, cx) => {
     if (!camera.dragged && e.click_count <= 1) activate(cx);
   });
@@ -284,7 +289,10 @@ function planet(p: SpatialProps, parent: Body, z: number, name: string) {
           : div()
               .truncate()
               .child(
-                [body.rateLabel, moons ? formatCountNoun(moons, 'moon', 'moons') : null]
+                [
+                  body.rates ? usageText(body).summary : body.rateLabel,
+                  moons ? formatCountNoun(moons, 'moon', 'moons') : null,
+                ]
                   .filter(Boolean)
                   .join(' · '),
               ),

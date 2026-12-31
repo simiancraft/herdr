@@ -7,7 +7,7 @@
  * - Double-click on an Agents row zooms to planet scale
  * - Action notice renders above bottom bar and Dismiss clears it
  * - Scan selection leaves the camera still
- * - `CONTEXT` column hides when unreported and shows when reported
+ * - The usage column distinguishes missing context from zero
  * - Event row height stays constant (74 px) across wide and compact layouts
  * - `reducedMotion: true` suppresses every `.loop(...)` animation
  */
@@ -513,7 +513,7 @@ describe('Input and shell behavioral tests', () => {
     }
   });
 
-  test('Agents tab hides CONTEXT column when no agent reports context and shows it when any agent reports context', () => {
+  test('Agents tab keeps token rates visible when only some agents report context', () => {
     const demoSnap = buildDemoSnapshot(NOW);
     const noContextSnap: SimianSpaceSnapshot = {
       ...demoSnap,
@@ -536,7 +536,7 @@ describe('Input and shell behavioral tests', () => {
       canvasHeight: 760,
     });
     const hiddenText = collectText(hiddenRoot);
-    expect(hiddenText).not.toContain('CONTEXT');
+    expect(hiddenText).toContain('CONTEXT · TOKENS/MIN VS TOP');
     expect(hiddenText.join(' ')).toContain('Context not reported');
 
     const shownRoot = renderAgentsTab({
@@ -549,8 +549,8 @@ describe('Input and shell behavioral tests', () => {
       canvasHeight: 760,
     });
     const shownText = collectText(shownRoot);
-    expect(shownText).toContain('CONTEXT');
-    expect(shownText.join(' ')).not.toContain('Context not reported');
+    expect(shownText).toContain('CONTEXT · TOKENS/MIN VS TOP');
+    expect(shownText.join(' ')).toContain('Context 25%');
   });
 
   test('Events tab keeps event row height constant (74 px) across wide and compact widths', () => {

@@ -1089,7 +1089,7 @@ describe('io/agent-usage poller, switch, Windows fallback, and view projection',
     expect(inspText).toContain('2h 0m');
     expect(inspText).toContain('142k');
     expect(inspText).not.toContain('142k /');
-    expect(inspText).toContain('38 tok/s out (5m)');
+    expect(inspText).toContain('Written 2.2k');
     expect(TERMINAL_AGE_TOOLTIP).toBe('Age of the terminal, not of the conversation');
 
     // Agents carousel strip renders absolute '142k' (no '%') for Claude and '50%' for Codex.
@@ -1112,8 +1112,8 @@ describe('io/agent-usage poller, switch, Windows fallback, and view projection',
     const stripText = stripNode !== null ? collectText(stripNode).join(' ') : '';
     expect(stripText).toContain('142k');
     expect(stripText).toContain('50%');
-    expect(stripText).toContain('38');
-    expect(stripText).toContain('18');
+    expect(stripText).toContain('Written 2.2k');
+    expect(stripText).toContain('Written 1k');
 
     // Coverage breakdown categorizes reporting vs Windows vs unavailable host vs Codex background service.
     const coverage = summarizeAgentUsageCoverage(snap, idx, poller.statusSnapshot());

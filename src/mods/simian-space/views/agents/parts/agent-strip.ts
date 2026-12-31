@@ -7,15 +7,15 @@ import { moonBody } from '../../../bodies/moon.ts';
 import { agentStripSpace } from '../../../model/agent-strip-space.ts';
 import { ART } from '../../../model/assets.ts';
 import { agentIdentity } from '../../../model/body/agent-worlds.ts';
-import { modelScale, reportedTokenRate } from '../../../model/body/orbit-rate.ts';
+import { modelScale } from '../../../model/body/orbit-rate.ts';
 import { agentGrid } from '../../../model/focus/roster-controls.ts';
 import {
   bodyLabel,
   formatSoftwareLine,
-  formatTokens,
   TERMINAL_AGE_TOOLTIP,
 } from '../../../model/format/agent.ts';
 import { formatAge, formatShortAge } from '../../../model/format/time.ts';
+import { usageSummary, usageText } from '../../../model/format/usage.ts';
 import { STATUS_PRESENTATION } from '../../../model/presentation.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
@@ -23,6 +23,7 @@ import type { Body, SelectionTarget } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { agentUsage } from './agent-usage.ts';
 
 import { moonPeriod, providerMark } from './portrait.ts';
 
@@ -77,7 +78,8 @@ const tracks = new WeakMap<
 
 /** Follow the roster selection without reordering or replacing the keyboard-accessible list. */
 export function renderAgentStrip(p: StripProps): NativeElement | null {
-  if (p.tiles) return renderGrid(p);
+  const peak = p.index.usage === 'off' ? undefined : usageSummary(p.index.orderedBodies);
+  if (p.tiles) return renderGrid(p, peak);
   if (!agentStripSpace(p.canvasWidth, p.canvasHeight)) return null;
   const planets = p.index.orderedBodies.filter((b) => b.role === 'planet');
   if (!planets.length) return null;
@@ -142,7 +144,7 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
         .children(
           planets
             .slice(first, first + count)
-            .map((planet, i) => renderTile(p, planet, api.isSelected(first + i))),
+            .map((planet, i) => renderTile(p, peak, planet, api.isSelected(first + i))),
         ),
     );
   }
@@ -164,7 +166,7 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
       cards.map((planet, offset) => {
         const index = start + offset;
         const visible = index >= first && index < first + count;
-        return renderTile(p, planet, api.isSelected(index), visible).flex_none().w(width);
+        return renderTile(p, peak, planet, api.isSelected(index), visible).flex_none().w(width);
       }),
     );
   return strip.child(
@@ -179,7 +181,10 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
 
 /** A bounded gallery keeps moving pictures off invisible pages. Selecting an
  * agent by keyboard reveals its page, including helpers without a visible parent. */
-function renderGrid(p: StripProps): NativeElement | null {
+function renderGrid(
+  p: StripProps,
+  peak: ReturnType<typeof usageSummary> | undefined,
+): NativeElement | null {
   const bodies = p.index.orderedBodies;
   if (!bodies.length) return null;
   const available = p.canvasWidth - (p.canvasWidth < 306 ? SPACE.s8 : SPACE.s24) * 2;
@@ -233,7 +238,7 @@ function renderGrid(p: StripProps): NativeElement | null {
         .gap(gap)
         .children(
           bodies.slice(i, i + columns).map((body) =>
-            renderTile(p, body, body.id === current)
+            renderTile(p, peak, body, body.id === current)
               .flex_none()
               .w(width),
           ),
@@ -263,7 +268,13 @@ function trackId(owner: object, first: number, stride: number): string {
   return `agent-strip-track-${revision}`;
 }
 
-function renderTile(p: StripProps, planet: Body, active: boolean, visible = true): NativeElement {
+function renderTile(
+  p: StripProps,
+  peak: ReturnType<typeof usageSummary> | undefined,
+  planet: Body,
+  active: boolean,
+  visible = true,
+): NativeElement {
   const { t } = p;
   const moons = p.index.moonsByParent.get(planet.id) ?? [];
   const waiting = visible
@@ -283,19 +294,6 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
   const brand = world?.identity ?? agentIdentity(planet);
   const state = STATUS_PRESENTATION[planet.status];
   const status = colorFor(t, planet);
-  const rate = reportedTokenRate(planet);
-  const used = planet.contextUsed;
-  const capacity = planet.contextCapacity;
-  const share =
-    used !== null && used >= 0 && capacity !== null && capacity > 0
-      ? Math.round((100 * used) / capacity)
-      : null;
-  const contextText =
-    share !== null
-      ? `${share}%`
-      : used !== null && Number.isFinite(used) && used >= 0 && capacity === null
-        ? formatTokens(used)
-        : null;
   const stateAge = formatShortAge(planet.sinceMs, p.nowMs, planet.sinceSource);
   const terminalFullAge = formatAge(planet.createdMs ?? null, p.nowMs);
   const terminalShortAge = formatShortAge(planet.createdMs ?? null, p.nowMs);
@@ -319,22 +317,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
   )
     .gap(SPACE.s5)
     .children([
-      metric(
-        t,
-        visible,
-        '◔',
-        contextText ?? (off ? 'Off' : null),
-        contextText === null ? t.textDim : t.cyan,
-        'Context used',
-      ),
-      metric(
-        t,
-        visible,
-        '↗',
-        rate === null ? (off ? 'Off' : null) : `${rate} t/s`,
-        rate === null ? t.textDim : t.link,
-        'Output tokens per second',
-      ),
+      ...(off ? [metric(t, visible, '◔', 'Off', t.textDim, 'Token numbers are off')] : []),
       metric(t, visible, '◷', age, t.text, ageTip),
       metric(t, visible, '◌', String(moons.length), t.textMuted, 'Direct helpers'),
     ]);
@@ -348,7 +331,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
         moon.status === 'blocked' ? 'attention' : moon.status === 'error' ? 'error' : 'none',
       selected: p.selection.kind === 'body' && p.selection.bodyId === moon.id,
       tooltip: visible
-        ? `${bodyLabel(moon)} · ${STATUS_PRESENTATION[moon.status].label}\n${formatSoftwareLine(moon)}`
+        ? `${bodyLabel(moon)} · ${STATUS_PRESENTATION[moon.status].label}\n${formatSoftwareLine(moon)}${off ? '' : `\n${usageText(moon).tip}`}`
         : undefined,
       onClick: visible ? (cx) => p.navigate(moon.id, true, cx) : undefined,
     }),
@@ -425,6 +408,14 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
         .when(!narrow, (el) => el.child(info))
         .child(renderOrbit(p, planet, moons, visible, world?.path, world?.motion))
         .child(stack),
+    )
+    .when(!off, (el) =>
+      el.child(
+        div()
+          .px(SPACE.s10)
+          .pb(SPACE.s4)
+          .child(agentUsage(t, planet, peak)),
+      ),
     )
     .when(visible && !!p.flow && !narrow, (el) => (p.flow ? el.child(p.flow(planet, 'card')) : el))
     .when(narrow, (el) => el.child(h_flex().w_full().justify_center().pb(SPACE.s4).child(info)))

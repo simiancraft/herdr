@@ -222,6 +222,13 @@ function applyLiveBodyUsageOverlays(
       body.contextUsed = overlay.contextUsed;
       body.contextCapacity = overlay.contextCapacity;
     }
+    if (overlay.rateCovered !== undefined)
+      body.rates = {
+        readPerMin: overlay.readPerMin ?? null,
+        readCachedPerMin: overlay.readCachedPerMin ?? null,
+        writtenPerMin: overlay.writtenPerMin ?? null,
+        rateCovered: overlay.rateCovered,
+      };
     if (overlay.rateLabel !== null) {
       body.rateLabel = overlay.rateLabel;
     }

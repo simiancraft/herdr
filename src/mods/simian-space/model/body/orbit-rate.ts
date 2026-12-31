@@ -1,7 +1,8 @@
 import type { Body } from '../types.ts';
 import { orbitalPeriodMs } from './spec.ts';
 
-export function reportedTokenRate(body: Pick<Body, 'rateLabel'>): number | null {
+export function reportedTokenRate(body: Pick<Body, 'rateLabel' | 'rates'>): number | null {
+  if (body.rates) return body.rates.writtenPerMin === null ? null : body.rates.writtenPerMin / 60;
   const value = body.rateLabel?.match(/^(?:at least\s+)?(\d+(?:\.\d+)?)\s+tok\/s(?:\s|$)/i)?.[1];
   return value && Number.isFinite(Number(value)) ? Number(value) : null;
 }

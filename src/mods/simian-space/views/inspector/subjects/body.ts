@@ -24,7 +24,7 @@ import {
   formatAgeLabel,
   formatClock,
 } from '../../../model/format/time.ts';
-import { AGENT_USAGE_OFF_TOOLTIP } from '../../../model/format/usage.ts';
+import { AGENT_USAGE_OFF_TOOLTIP, usageText } from '../../../model/format/usage.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { Body } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
@@ -303,7 +303,7 @@ function renderResourcesSection(
   onOpenUsageSettings: ((cx: Context) => void) | undefined,
 ): NativeElement[] | null {
   const showUsageOff = usage === 'off' && !measurements.hasContext;
-  if (measurements.hasAnyResource || showUsageOff) {
+  if (measurements.hasAnyResource || showUsageOff || planet.rates) {
     const section = v_flex().gap(SPACE.s8).child(sectionEyebrow(t, 'Resources'));
     if (measurements.hasContext) {
       section.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false, usage));
@@ -324,7 +324,16 @@ function renderResourcesSection(
     return [
       separator(t),
       section
-        .when(measurements.hasRate, (el) =>
+        .when(!!planet.rates && usage === 'on', (el) =>
+          el.child(
+            div()
+              .text_color(t.text)
+              .text_size(TEXT_SIZE.body)
+              .whitespace_normal()
+              .child(usageText(planet).tip),
+          ),
+        )
+        .when(!planet.rates && measurements.hasRate, (el) =>
           el.child(labelValue(t, { label: 'Token rate', value: planet.rateLabel ?? '' })),
         )
         .when(measurements.hasModelSize, (el) =>

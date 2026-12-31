@@ -14,8 +14,8 @@ import {
 import type { SnapshotIndex } from '../select/snapshot-index.ts';
 import type { FocusMember, FocusStop } from './types.ts';
 
-const AGENTS_COMPACT_BREAKPOINT_W = 900;
-const AGENT_ROW_H_CARD = 92;
+const AGENTS_COMPACT_BREAKPOINT_W = 1030;
+const AGENT_ROW_H_CARD = 128;
 const AGENT_ROW_H_WIDE = 66;
 
 /** Builds the single vertical `FocusStop` for the Agents priority roster (or null when empty). */
@@ -36,7 +36,7 @@ export function buildAgentsRosterStop(
     160,
     canvasHeight -
       (layout === 'combined' ? agentStripSpace(canvasWidth, canvasHeight) : 0) -
-      (compact ? 116 : 152) -
+      (compact ? 164 : 184) -
       (canvasWidth < 710 ? 60 : 30),
   );
   const pageSize = Math.max(1, Math.floor(listHeight / rowHeight));

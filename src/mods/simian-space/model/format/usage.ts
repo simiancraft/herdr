@@ -6,7 +6,7 @@
 import { isHostUnavailable } from '../select/availability.ts';
 import type { SnapshotIndex } from '../select/snapshot-index.ts';
 import type { Body, SimianSpaceSnapshot } from '../types.ts';
-import { hasReportedContext } from './agent.ts';
+import { formatTokens, hasReportedContext } from './agent.ts';
 import { formatCountNoun } from './grammar.ts';
 
 export const AGENT_USAGE_SWITCH_ID = 'settings-agent-usage-switch';
@@ -209,6 +209,106 @@ export function summarizeAgentUsageCoverage(
     subline: null,
     rows,
   };
+}
+
+export function contextShare(body: Body) {
+  const { contextUsed: used, contextCapacity: capacity } = body;
+  return used !== null && used >= 0 && capacity !== null && capacity > 0 ? used / capacity : null;
+}
+
+export function totalRate(body: Body) {
+  const r = body.rates;
+  if (
+    !r ||
+    (r.readPerMin === null && r.writtenPerMin === null) ||
+    !(r.rateCovered || r.readPerMin || r.writtenPerMin)
+  )
+    return null;
+  return (r.readPerMin ?? 0) + (r.writtenPerMin ?? 0);
+}
+
+export function usageText(body: Body) {
+  const r = body.rates;
+  const share = contextShare(body);
+  const context =
+    share === null
+      ? body.contextUsed !== null && body.contextUsed >= 0
+        ? `Context ${formatTokens(body.contextUsed)}`
+        : 'Context not reported'
+      : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? ' nearly full' : ''}`;
+  const read = rateText(r?.readPerMin ?? null, r?.rateCovered);
+  const written = rateText(r?.writtenPerMin ?? null, r?.rateCovered);
+  const fresh =
+    r && r.readPerMin !== null && r.readCachedPerMin !== null
+      ? Math.max(0, r.readPerMin - r.readCachedPerMin)
+      : null;
+  const split = `New ${rateText(fresh, r?.rateCovered)} · From cache ${rateText(r?.readCachedPerMin ?? null, r?.rateCovered)}`;
+  const summary =
+    r && !r.rateCovered && r.readPerMin !== null && r.writtenPerMin !== null
+      ? `At least ${rateText(r.readPerMin)} read · ${rateText(r.writtenPerMin)} written`
+      : r
+        ? `Read ${read} · Written ${written}`
+        : (body.rateLabel ?? 'Not reported');
+  return {
+    context,
+    summary,
+    compact:
+      r && !r.rateCovered && r.readPerMin !== null && r.writtenPerMin !== null
+        ? `Read ≥${rateText(r.readPerMin)} · Written ≥${rateText(r.writtenPerMin)}`
+        : summary,
+    tip: `${context}\n${summary}\n${split}\nTokens per minute over the last five minutes`,
+  };
+}
+
+export function usageSummary(bodies: readonly Body[]) {
+  let read: number | null = null,
+    written: number | null = null,
+    peak = 0,
+    highest: Body | null = null,
+    full = 0,
+    reported = 0;
+  let covered = true,
+    reads = 0,
+    writes = 0;
+  for (const body of bodies) {
+    if ((contextShare(body) ?? 0) >= 0.9) full++;
+    const total = totalRate(body);
+    const r = body.rates;
+    if (total === null || !r) continue;
+    reported++;
+    if (!r.rateCovered) covered = false;
+    if (r.readPerMin !== null) {
+      read = (read ?? 0) + r.readPerMin;
+      reads++;
+    }
+    if (r.writtenPerMin !== null) {
+      written = (written ?? 0) + r.writtenPerMin;
+      writes++;
+    }
+    if (total > peak) {
+      highest = body;
+      peak = total;
+    }
+  }
+  return {
+    peak,
+    highest,
+    full,
+    reported,
+    read: rateText(read, covered && reads === bodies.length),
+    written: rateText(written, covered && writes === bodies.length),
+  };
+}
+
+function rateText(rate: number | null, covered = true): string {
+  if (rate === null || (!covered && rate === 0)) return 'Not reported';
+  const scale = rate >= 1000000 ? 1000000 : rate >= 1000 ? 1000 : 1;
+  const value = Math.floor((rate / scale) * (scale === 1 ? 1 : 10)) / (scale === 1 ? 1 : 10);
+  return (
+    (covered ? '' : 'at least ') +
+    (rate > 0 && value === 0 ? '<1' : String(value)) +
+    (scale === 1000000 ? 'M' : scale === 1000 ? 'k' : '')
+  );
 }
 
 function bodyReportsUsage(
