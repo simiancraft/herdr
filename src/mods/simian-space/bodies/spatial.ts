@@ -19,7 +19,7 @@ interface SpatialCamera {
   readonly initialized: boolean;
   readonly dragged: boolean;
   set(x: number, y: number, zoom: number, cx?: Context): void;
-  fit(x: number, y: number, width: number, height: number): void;
+  fit(x: number, y: number, width: number, height: number, followBounds?: boolean): void;
 }
 
 export interface SpatialProps {

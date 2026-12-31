@@ -57,7 +57,7 @@ const { MapCamera } = await importMod<{
   MapCamera: new () => {
     resize(w: number, h: number, selected?: boolean, left?: number, overlay?: number): void;
     contain(x: number, y: number, w: number, h: number): unknown;
-    fit(x: number, y: number, w: number, h: number): void;
+    fit(x: number, y: number, w: number, h: number, followBounds?: boolean): void;
     zoom: number;
     x: number;
     y: number;
@@ -108,4 +108,18 @@ test('resizing keeps the selected card stable and clears a narrow overlay once',
   c.resize(1100, 700);
   expect(c.x).toBe(after);
   expect(c.zoom).toBe(zoom);
+});
+
+test('automatic atlas fit follows late systems until the user zooms', () => {
+  const c = new MapCamera();
+  c.resize(1000, 800);
+  c.fit(0, 0, 300, 300, true);
+  const first = c.zoom;
+  c.fit(-500, -400, 1800, 1200, true);
+  expect(c.zoom).toBeLessThan(first);
+  expect(c.x + 400 * c.zoom).toBeCloseTo(500);
+  c.wheel(120, { x: 200, y: 300 });
+  const manual = [c.x, c.y, c.zoom];
+  c.fit(-600, -200, 1500, 1400, true);
+  expect([c.x, c.y, c.zoom]).toEqual(manual);
 });

@@ -72,7 +72,7 @@ export class AtlasView {
       return canvas.child(
         div().text_color(t.textMuted).p(SPACE.s20).child('Waiting for Herdr to report a machine.'),
       );
-    camera.fit(bounds.x, bounds.y, bounds.width, bounds.height);
+    camera.fit(bounds.x, bounds.y, bounds.width, bounds.height, true);
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
     if (reveal) focus(p, reveal);
     const selectedKey = keyFor(p.selection);
