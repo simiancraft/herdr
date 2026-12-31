@@ -76,6 +76,37 @@ export class TreeView {
       for (const child of node.children) draw(child);
     };
     for (const root of forest.roots) draw(root);
+    if (!selected) {
+      const systems = forest.roots.flatMap((root) => root.children);
+      for (const right of [false, true]) {
+        const next = right
+          ? systems.find((n) => camera.x + (n.x + n.w / 2) * camera.zoom > p.canvasWidth)
+          : [...systems].reverse().find((n) => camera.x + (n.x - n.w / 2) * camera.zoom < 0);
+
+        if (!next) continue;
+        const text = title(next).slice(0, 14);
+        const jump = div().absolute().top(SPACE.s8);
+        if (right) jump.right(SPACE.s8);
+        else jump.left(SPACE.s8);
+        canvas.child(
+          jump.child(
+            button(p.t, {
+              id: right ? 'tree-more-right' : 'tree-more-left',
+              label: right ? `${text} →` : `← ${text}`,
+              size: 'sm',
+              tooltip: title(next),
+              onClick: (cx) =>
+                camera.set(
+                  p.canvasWidth / 2 - next.x * camera.zoom,
+                  camera.y,
+                  camera.zoom,
+                  p.reducedMotion ? undefined : cx,
+                ),
+            }),
+          ),
+        );
+      }
+    }
     if (selected) canvas.child(trail(p, path, selected));
     return canvas;
   }

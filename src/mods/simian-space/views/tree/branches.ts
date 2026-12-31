@@ -2,6 +2,7 @@ import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, Machine, SelectionTarget, System } from '../../model/types.ts';
 
+export const TREE_MIN_ZOOM = 0.48;
 const GAP = 22;
 const ROW_GAP = 52;
 const MACHINE = { w: 274, h: 106 };
@@ -161,10 +162,18 @@ export function waitingFrame(forest: Forest, index: SnapshotIndex, width: number
     right = Math.max(right, node.x + node.w / 2);
   }
   if (parents.size < 2) return null;
+  const whole = (width - 32) / forest.width;
+  if (whole >= TREE_MIN_ZOOM) {
+    left = 0;
+    right = forest.width;
+  }
   const zoom = Math.max(
-    0.29,
+    TREE_MIN_ZOOM,
     Math.min(0.95, (width - 32) / (right - left), (height - 90) / forest.height),
   );
+  if ((right - left) * zoom > width - 32) {
+    return { zoom, x: 16 - left * zoom, y: (height - forest.height * zoom) / 2 };
+  }
   return { zoom, x: (width - (left + right) * zoom) / 2, y: (height - forest.height * zoom) / 2 };
 }
 

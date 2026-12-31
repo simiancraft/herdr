@@ -5,6 +5,7 @@ import type { NavAction } from '../model/nav/state.ts';
 import type { Body, SelectionTarget, SimianSpaceSnapshot } from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import { AtlasView } from '../views/atlas/index.ts';
+import { TREE_MIN_ZOOM } from '../views/tree/branches.ts';
 import { TreeView } from '../views/tree/index.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import { makePlanet, type Projection, spatialStage } from '../views/universe/spatial-stage.ts';
@@ -36,7 +37,7 @@ export class Explorer {
   private readonly machineSlots = new Map<string, number>();
   private tree = new TreeView();
   private atlas = new AtlasView();
-  private readonly cameras = { tree: new MapCamera(), atlas: new MapCamera() };
+  private readonly cameras = { tree: new MapCamera(TREE_MIN_ZOOM), atlas: new MapCamera() };
   private readonly orbits = new OrbitPhases();
   private chosen: SelectionTarget = { kind: 'none' };
   private mode: Projection = 'atlas';

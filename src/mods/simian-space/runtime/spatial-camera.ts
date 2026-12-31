@@ -9,9 +9,11 @@ import {
   type ViewportTransform,
 } from '../../../lib/simian-herdr-ui/behaviors/viewport.ts';
 
-const limits = { minZoom: 0.03, maxZoom: 6 };
-
 export class MapCamera {
+  private readonly limits: { minZoom: number; maxZoom: number };
+  constructor(minZoom = 0.03) {
+    this.limits = { minZoom, maxZoom: 6 };
+  }
   private pose: ViewportTransform = { panX: 0, panY: 0, zoom: 1 };
   private box: ViewportBounds = { x: 0, y: 0, width: 1, height: 1 };
   private size = { width: 0, height: 0 };
@@ -84,7 +86,7 @@ export class MapCamera {
     if (!this.initialized) this.reset();
   }
   private fitted() {
-    return fitBoundsToViewport(this.box, this.size, { ...limits, padding: 54, maxZoom: 1.25 });
+    return fitBoundsToViewport(this.box, this.size, { ...this.limits, padding: 54, maxZoom: 1.25 });
   }
   get fitZoom() {
     return this.fitted().zoom;
@@ -103,7 +105,7 @@ export class MapCamera {
     this.stop();
     this.initialized = true;
     this.automatic = false;
-    const zoom = clampViewportZoom(z, limits);
+    const zoom = clampViewportZoom(z, this.limits);
     if (!cx || this.reduced || !cx.timer) {
       this.pose = { panX: x, panY: y, zoom };
       cx?.notify();
@@ -132,13 +134,13 @@ export class MapCamera {
         { deltaY, localX: local?.x, localY: local?.y },
         this.size,
         1.14,
-        limits,
+        this.limits,
       ) ?? this.pose;
   }
   step(factor: number, anchor = { x: this.size.width / 2, y: this.size.height / 2 }) {
     this.stop();
     this.automatic = false;
-    this.pose = stepViewportZoom(this.pose, factor, anchor, limits);
+    this.pose = stepViewportZoom(this.pose, factor, anchor, this.limits);
   }
   down(x: number, y: number) {
     this.stop();

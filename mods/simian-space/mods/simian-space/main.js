@@ -57522,7 +57522,7 @@ function buildFrameContext(params) {
     viewportHeight,
     nav.selection.kind !== "none",
     INSPECTOR_W,
-    cam.tab === "universe"
+    cam.tab === "universe" || cam.tab === "tree" && nav.selection.kind !== "none"
   );
   if (cam.tab === "agents") {
     budget.canvasWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
@@ -72742,9 +72742,9 @@ var DEFAULT_VIEWPORT_TRANSFORM = {
   panY: 0,
   zoom: 1
 };
-function clampViewportZoom(zoom, limits2) {
-  const minZoom = resolvePositive(limits2?.minZoom, DEFAULT_MIN_ZOOM);
-  const maxZoom = Math.max(minZoom, resolvePositive(limits2?.maxZoom, DEFAULT_MAX_ZOOM));
+function clampViewportZoom(zoom, limits) {
+  const minZoom = resolvePositive(limits?.minZoom, DEFAULT_MIN_ZOOM);
+  const maxZoom = Math.max(minZoom, resolvePositive(limits?.maxZoom, DEFAULT_MAX_ZOOM));
   if (!Number.isFinite(zoom) || zoom <= 0) {
     return clampNumber2(1, minZoom, maxZoom);
   }
@@ -72771,8 +72771,8 @@ function panViewport(transform, deltaX, deltaY) {
     zoom: resolvePositive(transform.zoom, 1)
   };
 }
-function zoomViewportAtPoint(transform, nextZoom, anchorScreen, limits2) {
-  const clampedZoom = clampViewportZoom(nextZoom, limits2);
+function zoomViewportAtPoint(transform, nextZoom, anchorScreen, limits) {
+  const clampedZoom = clampViewportZoom(nextZoom, limits);
   const worldAnchor = screenToWorld(anchorScreen, transform);
   return {
     panX: anchorScreen.x - worldAnchor.x * clampedZoom,
@@ -72780,11 +72780,11 @@ function zoomViewportAtPoint(transform, nextZoom, anchorScreen, limits2) {
     zoom: clampedZoom
   };
 }
-function stepViewportZoom(transform, factor, anchorScreen, limits2) {
+function stepViewportZoom(transform, factor, anchorScreen, limits) {
   const safeFactor = Number.isFinite(factor) && factor > 0 ? factor : 1;
-  return zoomViewportAtPoint(transform, transform.zoom * safeFactor, anchorScreen, limits2);
+  return zoomViewportAtPoint(transform, transform.zoom * safeFactor, anchorScreen, limits);
 }
-function applyWheelZoom(transform, event, stageSize, zoomInFactor, limits2) {
+function applyWheelZoom(transform, event, stageSize, zoomInFactor, limits) {
   if (!Number.isFinite(event.deltaY) || event.deltaY === 0) {
     return null;
   }
@@ -72794,7 +72794,7 @@ function applyWheelZoom(transform, event, stageSize, zoomInFactor, limits2) {
     x: event.localX !== void 0 && Number.isFinite(event.localX) ? event.localX : stageSize.width / 2,
     y: event.localY !== void 0 && Number.isFinite(event.localY) ? event.localY : stageSize.height / 2
   };
-  return stepViewportZoom(transform, factor, anchor, limits2);
+  return stepViewportZoom(transform, factor, anchor, limits);
 }
 function fitBoundsToViewport(contentBounds, viewportSize, options) {
   const padding = Math.max(0, options?.padding ?? DEFAULT_FIT_PADDING);
@@ -99276,10 +99276,10 @@ var viewportPrimitive = definePrimitive({
   controlled: ["transform", "selectedItemId"],
   state: (options) => {
     const base = buildViewportSlice(options);
-    const limits2 = { minZoom: base.minZoom, maxZoom: base.maxZoom };
+    const limits = { minZoom: base.minZoom, maxZoom: base.maxZoom };
     const initialTransform = sanitizeTransform(
       options.transform ?? options.defaultTransform ?? DEFAULT_VIEWPORT_TRANSFORM,
-      limits2
+      limits
     );
     return {
       ...base,
@@ -99290,8 +99290,8 @@ var viewportPrimitive = definePrimitive({
   },
   sync: (options, current) => {
     const base = buildViewportSlice(options);
-    const limits2 = { minZoom: base.minZoom, maxZoom: base.maxZoom };
-    const incomingTransform = options.transform !== void 0 ? sanitizeTransform(options.transform, limits2) : sanitizeTransform(current.transform, limits2);
+    const limits = { minZoom: base.minZoom, maxZoom: base.maxZoom };
+    const incomingTransform = options.transform !== void 0 ? sanitizeTransform(options.transform, limits) : sanitizeTransform(current.transform, limits);
     const nextTransform = transformsEqual(current.transform, incomingTransform) ? current.transform : incomingTransform;
     return {
       ...base,
@@ -99698,11 +99698,11 @@ function buildViewportSlice(options) {
     disabled: options.disabled === true
   };
 }
-function sanitizeTransform(candidate, limits2) {
+function sanitizeTransform(candidate, limits) {
   return {
     panX: Number.isFinite(candidate.panX) ? candidate.panX : 0,
     panY: Number.isFinite(candidate.panY) ? candidate.panY : 0,
-    zoom: clampViewportZoom(candidate.zoom, limits2)
+    zoom: clampViewportZoom(candidate.zoom, limits)
   };
 }
 function transformsEqual(left, right) {
@@ -108359,109 +108359,8 @@ function tracks2(p, marks, lanes) {
   return layers;
 }
 
-// src/mods/simian-space/views/tree/index.ts
-import { h_flex as h_flex158 } from "gpui-base";
-import { div as div220 } from "gpui-kit";
-
-// src/mods/simian-space/ui/breadcrumb.ts
-import { h_flex as h_flex156 } from "gpui-base";
-import { div as div218 } from "gpui-kit";
-var BREADCRUMB_SIZE_TABLE = {
-  sm: { gap: SPACE.s4, textSize: TEXT_SIZE.compact },
-  md: { gap: SPACE.s6, textSize: TEXT_SIZE.body }
-};
-var BREADCRUMB_STATE_TABLE = {
-  current: {
-    textColor: (t) => t.text,
-    medium: true,
-    interactive: false,
-    opacity: null
-  },
-  disabled: {
-    textColor: (t) => t.textDim,
-    medium: false,
-    interactive: false,
-    opacity: OPACITY.disabled
-  },
-  link: {
-    textColor: null,
-    medium: false,
-    interactive: true,
-    opacity: null
-  },
-  static: {
-    textColor: (t) => t.textMuted,
-    medium: false,
-    interactive: false,
-    opacity: null
-  }
-};
-function breadcrumb2(t, options) {
-  const size2 = options.size ?? "md";
-  const sizeSpec = BREADCRUMB_SIZE_TABLE[size2];
-  const separator3 = options.separator ?? "/";
-  const container = h_flex156();
-  if (options.role !== null) {
-    container.role(options.role ?? "navigation");
-  }
-  container.flex_1().min_w(SPACE.s0).overflow_hidden().items_center().gap(sizeSpec.gap).text_size(sizeSpec.textSize).text_color(t.textMuted);
-  if (options.id !== void 0) {
-    container.id(options.id);
-  }
-  if (options.tooltip !== void 0 && options.tooltip.trim().length > 0) {
-    container.tooltip(options.tooltip);
-  }
-  for (let i = 0; i < options.items.length; i += 1) {
-    const item = options.items[i];
-    if (item === void 0) continue;
-    if (i > 0) {
-      container.child(div218().flex_none().text_color(t.textDim).child(separator3));
-    }
-    container.child(renderCrumbItem(t, item, i));
-  }
-  return container;
-}
-function resolveCrumbState(item) {
-  if (item.current === true) return "current";
-  if (item.disabled === true) return "disabled";
-  if (item.onClick !== void 0) return "link";
-  return "static";
-}
-function renderCrumbItem(t, item, index) {
-  const state = resolveCrumbState(item);
-  const spec = BREADCRUMB_STATE_TABLE[state];
-  const shrinkable = item.shrinkable ?? index > 0;
-  const el = div218();
-  if (item.id !== void 0) {
-    el.id(item.id);
-  }
-  if (shrinkable) {
-    el.min_w(SPACE.s0).truncate();
-  } else {
-    el.flex_none();
-  }
-  if (spec.textColor !== null) {
-    el.text_color(spec.textColor(t));
-  }
-  if (spec.medium) {
-    el.font_medium();
-  }
-  if (spec.opacity !== null) {
-    el.opacity(spec.opacity);
-  }
-  if (item.tooltip !== void 0 && item.tooltip.trim().length > 0) {
-    el.tooltip(item.tooltip);
-  }
-  if (spec.interactive) {
-    const onClick = item.onClick;
-    el.cursor_pointer().hover((s) => s.text_color(t.text));
-    onPressClick(el, item.id ?? `breadcrumb:${item.label}`, (_e, cx) => onClick?.(cx));
-  }
-  el.child(item.label);
-  return applyKeyboardFocusMark(el, t, item.focused === true, "link");
-}
-
 // src/mods/simian-space/views/tree/branches.ts
+var TREE_MIN_ZOOM = 0.48;
 var GAP2 = 22;
 var ROW_GAP = 52;
 var MACHINE = { w: 274, h: 106 };
@@ -108566,10 +108465,18 @@ function waitingFrame(forest, index, width, height) {
     right = Math.max(right, node.x + node.w / 2);
   }
   if (parents.size < 2) return null;
+  const whole = (width - 32) / forest.width;
+  if (whole >= TREE_MIN_ZOOM) {
+    left = 0;
+    right = forest.width;
+  }
   const zoom = Math.max(
-    0.29,
+    TREE_MIN_ZOOM,
     Math.min(0.95, (width - 32) / (right - left), (height - 90) / forest.height)
   );
+  if ((right - left) * zoom > width - 32) {
+    return { zoom, x: 16 - left * zoom, y: (height - forest.height * zoom) / 2 };
+  }
   return { zoom, x: (width - (left + right) * zoom) / 2, y: (height - forest.height * zoom) / 2 };
 }
 function pathFor(forest, target, index) {
@@ -108621,6 +108528,108 @@ function branch(entity, size2, count, children) {
     count,
     children
   };
+}
+
+// src/mods/simian-space/views/tree/index.ts
+import { h_flex as h_flex158 } from "gpui-base";
+import { div as div220 } from "gpui-kit";
+
+// src/mods/simian-space/ui/breadcrumb.ts
+import { h_flex as h_flex156 } from "gpui-base";
+import { div as div218 } from "gpui-kit";
+var BREADCRUMB_SIZE_TABLE = {
+  sm: { gap: SPACE.s4, textSize: TEXT_SIZE.compact },
+  md: { gap: SPACE.s6, textSize: TEXT_SIZE.body }
+};
+var BREADCRUMB_STATE_TABLE = {
+  current: {
+    textColor: (t) => t.text,
+    medium: true,
+    interactive: false,
+    opacity: null
+  },
+  disabled: {
+    textColor: (t) => t.textDim,
+    medium: false,
+    interactive: false,
+    opacity: OPACITY.disabled
+  },
+  link: {
+    textColor: null,
+    medium: false,
+    interactive: true,
+    opacity: null
+  },
+  static: {
+    textColor: (t) => t.textMuted,
+    medium: false,
+    interactive: false,
+    opacity: null
+  }
+};
+function breadcrumb2(t, options) {
+  const size2 = options.size ?? "md";
+  const sizeSpec = BREADCRUMB_SIZE_TABLE[size2];
+  const separator3 = options.separator ?? "/";
+  const container = h_flex156();
+  if (options.role !== null) {
+    container.role(options.role ?? "navigation");
+  }
+  container.flex_1().min_w(SPACE.s0).overflow_hidden().items_center().gap(sizeSpec.gap).text_size(sizeSpec.textSize).text_color(t.textMuted);
+  if (options.id !== void 0) {
+    container.id(options.id);
+  }
+  if (options.tooltip !== void 0 && options.tooltip.trim().length > 0) {
+    container.tooltip(options.tooltip);
+  }
+  for (let i = 0; i < options.items.length; i += 1) {
+    const item = options.items[i];
+    if (item === void 0) continue;
+    if (i > 0) {
+      container.child(div218().flex_none().text_color(t.textDim).child(separator3));
+    }
+    container.child(renderCrumbItem(t, item, i));
+  }
+  return container;
+}
+function resolveCrumbState(item) {
+  if (item.current === true) return "current";
+  if (item.disabled === true) return "disabled";
+  if (item.onClick !== void 0) return "link";
+  return "static";
+}
+function renderCrumbItem(t, item, index) {
+  const state = resolveCrumbState(item);
+  const spec = BREADCRUMB_STATE_TABLE[state];
+  const shrinkable = item.shrinkable ?? index > 0;
+  const el = div218();
+  if (item.id !== void 0) {
+    el.id(item.id);
+  }
+  if (shrinkable) {
+    el.min_w(SPACE.s0).truncate();
+  } else {
+    el.flex_none();
+  }
+  if (spec.textColor !== null) {
+    el.text_color(spec.textColor(t));
+  }
+  if (spec.medium) {
+    el.font_medium();
+  }
+  if (spec.opacity !== null) {
+    el.opacity(spec.opacity);
+  }
+  if (item.tooltip !== void 0 && item.tooltip.trim().length > 0) {
+    el.tooltip(item.tooltip);
+  }
+  if (spec.interactive) {
+    const onClick = item.onClick;
+    el.cursor_pointer().hover((s) => s.text_color(t.text));
+    onPressClick(el, item.id ?? `breadcrumb:${item.label}`, (_e, cx) => onClick?.(cx));
+  }
+  el.child(item.label);
+  return applyKeyboardFocusMark(el, t, item.focused === true, "link");
 }
 
 // src/mods/simian-space/views/tree/tile.ts
@@ -108871,6 +108880,33 @@ var TreeView = class {
       for (const child of node.children) draw(child);
     };
     for (const root of forest.roots) draw(root);
+    if (!selected) {
+      const systems = forest.roots.flatMap((root) => root.children);
+      for (const right of [false, true]) {
+        const next = right ? systems.find((n) => camera.x + (n.x + n.w / 2) * camera.zoom > p.canvasWidth) : [...systems].reverse().find((n) => camera.x + (n.x - n.w / 2) * camera.zoom < 0);
+        if (!next) continue;
+        const text2 = title(next).slice(0, 14);
+        const jump = div220().absolute().top(SPACE.s8);
+        if (right) jump.right(SPACE.s8);
+        else jump.left(SPACE.s8);
+        canvas.child(
+          jump.child(
+            button(p.t, {
+              id: right ? "tree-more-right" : "tree-more-left",
+              label: right ? `${text2} →` : `← ${text2}`,
+              size: "sm",
+              tooltip: title(next),
+              onClick: (cx) => camera.set(
+                p.canvasWidth / 2 - next.x * camera.zoom,
+                camera.y,
+                camera.zoom,
+                p.reducedMotion ? void 0 : cx
+              )
+            })
+          )
+        );
+      }
+    }
     if (selected) canvas.child(trail(p, path, selected));
     return canvas;
   }
@@ -109000,8 +109036,11 @@ function spatialStage(p, controls, mode, change, scene) {
 }
 
 // src/mods/simian-space/runtime/spatial-camera.ts
-var limits = { minZoom: 0.03, maxZoom: 6 };
 var MapCamera = class {
+  limits;
+  constructor(minZoom = 0.03) {
+    this.limits = { minZoom, maxZoom: 6 };
+  }
   pose = { panX: 0, panY: 0, zoom: 1 };
   box = { x: 0, y: 0, width: 1, height: 1 };
   size = { width: 0, height: 0 };
@@ -109070,7 +109109,7 @@ var MapCamera = class {
     if (!this.initialized) this.reset();
   }
   fitted() {
-    return fitBoundsToViewport(this.box, this.size, { ...limits, padding: 54, maxZoom: 1.25 });
+    return fitBoundsToViewport(this.box, this.size, { ...this.limits, padding: 54, maxZoom: 1.25 });
   }
   get fitZoom() {
     return this.fitted().zoom;
@@ -109089,7 +109128,7 @@ var MapCamera = class {
     this.stop();
     this.initialized = true;
     this.automatic = false;
-    const zoom = clampViewportZoom(z, limits);
+    const zoom = clampViewportZoom(z, this.limits);
     if (!cx || this.reduced || !cx.timer) {
       this.pose = { panX: x, panY: y, zoom };
       cx?.notify();
@@ -109116,13 +109155,13 @@ var MapCamera = class {
       { deltaY, localX: local?.x, localY: local?.y },
       this.size,
       1.14,
-      limits
+      this.limits
     ) ?? this.pose;
   }
   step(factor, anchor = { x: this.size.width / 2, y: this.size.height / 2 }) {
     this.stop();
     this.automatic = false;
-    this.pose = stepViewportZoom(this.pose, factor, anchor, limits);
+    this.pose = stepViewportZoom(this.pose, factor, anchor, this.limits);
   }
   down(x, y) {
     this.stop();
@@ -109162,7 +109201,7 @@ var Explorer = class {
   machineSlots = /* @__PURE__ */ new Map();
   tree = new TreeView();
   atlas = new AtlasView();
-  cameras = { tree: new MapCamera(), atlas: new MapCamera() };
+  cameras = { tree: new MapCamera(TREE_MIN_ZOOM), atlas: new MapCamera() };
   orbits = new OrbitPhases();
   chosen = { kind: "none" };
   mode = "atlas";
@@ -110383,7 +110422,7 @@ var FocusController = class {
       this.deps.getViewport().height,
       inspectorOpen,
       INSPECTOR_W,
-      cam.tab === "universe"
+      cam.tab === "universe" || cam.tab === "tree" && inspectorOpen
     );
     const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode);
     return buildFocusPath({
@@ -113933,7 +113972,7 @@ function renderLeftRail(props2) {
   const focusedId = props2.focusedMemberId ?? null;
   const coldStartSystem = tab === "universe" && scale === "all" ? resolveColdStartSystem(snapshot) : null;
   const showLowerCards = !(narrowWindow && props2.inspectorOpen);
-  if (props2.compactMap && tab === "universe") {
+  if (props2.compactMap && (tab === "universe" || tab === "tree")) {
     const items2 = NAV_ITEMS.map(
       (item) => button(t, {
         id: `nav-${item.id}`,

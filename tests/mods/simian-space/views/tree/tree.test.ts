@@ -88,11 +88,11 @@ describe('Tree canvas', () => {
       ...snapshot,
       bodies: snapshot.bodies.map((b) => (b === peer ? { ...b, status: 'blocked' as const } : b)),
     });
-    props.canvasWidth = 510;
+    props.canvasWidth = 1440;
     draw();
     expect(drawn).toContain('planet-arch');
     expect(drawn).toContain(peer.id);
-    expect(props.camera.zoom).toBeGreaterThanOrEqual(0.29);
+    expect(props.camera.zoom).toBeGreaterThanOrEqual(0.48);
   });
 
   test('a small card keeps the parent name above a clickable helper alert', () => {
@@ -114,6 +114,22 @@ describe('Tree canvas', () => {
     }
   });
 
+  test('narrow framing preserves readable names and offers a pan to another branch', () => {
+    const { props, draw, click } = harness();
+    props.canvasWidth = 410;
+    props.index = indexSnapshot({
+      ...snapshot,
+      bodies: snapshot.bodies.map((b) =>
+        b.role === 'planet' ? { ...b, status: 'blocked' as const } : b,
+      ),
+    });
+    draw();
+    const { x, zoom } = props.camera;
+    expect(zoom).toBeGreaterThanOrEqual(0.48);
+    click('tree-more-right');
+    expect(props.camera.x).toBeLessThan(x);
+    expect(props.camera.zoom).toBe(zoom);
+  });
   test('machines alone do not consume the first agent reveal', () => {
     const { props, draw } = harness();
     props.index = indexSnapshot({ ...snapshot, bodies: [] });

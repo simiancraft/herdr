@@ -84,7 +84,7 @@ export function buildFrameContext(params: {
     viewportHeight,
     nav.selection.kind !== 'none',
     INSPECTOR_W,
-    cam.tab === 'universe',
+    cam.tab === 'universe' || (cam.tab === 'tree' && nav.selection.kind !== 'none'),
   );
   // The shell's 320 px planning minimum can exceed the physical space beside the rail.
   if (cam.tab === 'agents') {
