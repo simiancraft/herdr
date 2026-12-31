@@ -559,6 +559,10 @@ describe('SimianSpace main.ts integration behavior', () => {
         root = view.render();
         expect(findById(root, 'factory-overview')).toBeNull();
         expect(findById(root, `rail-fac-${id}`)).not.toBeNull();
+        expect(findById(root, 'factory-activity')).not.toBeNull();
+        expect(collectText(root)).toContain(`▸ ${name}`);
+        findById(root, 'factory-activity-ember-kiln')?.onClick?.({ click_count: 1 }, cx);
+        expect(collectText(view.render())).toContain('▸ Ember Kiln');
         expect(collectText(root)).toContain(name);
         expect(findById(root, 'station-A1')).not.toBeNull();
         findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);

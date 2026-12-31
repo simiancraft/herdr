@@ -1,170 +1,333 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { type Color, type Context, div, image, type NativeElement } from 'gpui-kit';
-import { overviewCounts } from '../../../model/factory/totals.ts';
+import { renderBarChart } from '../../../../../lib/simian-herdr-ui/components/bar-chart/bar-chart.ts';
+import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
+import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { factoryActivity, factoryLayout } from '../../../model/factory/activity.ts';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory } from '../../../model/types.ts';
-import { listItem } from '../../../ui/list-item.ts';
+import { segmentedProgress } from '../../../ui/progress.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
-import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { RULE, TEXT_SIZE as SIZE, SPACE, type UiTokens } from '../../../ui/tokens.ts';
+
+type Activity = ReturnType<typeof factoryActivity>;
+type Layout = ReturnType<typeof factoryLayout>;
+type Open = (id: string, cx: Context) => void;
+const tokens = simianSpaceTokens();
+const context = { tokens, skin: SIMIAN_SPACE_SKIN, density: 'compact' as const };
 
 export function renderFactoryOverview(
   t: UiTokens,
   factories: readonly Factory[],
-  nowMs: number,
+  now: number,
   width: number,
+  height: number,
   focus: string | null,
-  open: (id: string, cx: Context) => void,
-  skies?: ReadonlyMap<string, string>,
-): NativeElement {
-  const compact = width < 760;
-  const rows = factories.map((factory) => ({
-    factory,
-    ...(factory.summary ?? overviewCounts(factory)),
-  }));
-  const total = rows.reduce(
-    (a, r) => ({
-      open: a.open + r.open,
-      review: a.review + r.review,
-      unknown: a.unknown + r.unknown,
-    }),
-    { open: 0, review: 0, unknown: 0 },
+  open: Open,
+  skies: ReadonlyMap<string, string> | undefined,
+  selected: string | null,
+  detail: (height: number) => NativeElement,
+) {
+  const rows = factories.map((f) => factoryActivity(f, now));
+  const hasHistory = rows.some((row) => row.history);
+  const layout = factoryLayout(width, hasHistory ? height : 0, factories.length);
+  const maximum = Math.max(
+    1,
+    ...rows.flatMap((row) => (row.history ? [...row.history.merged, ...row.history.closed] : [])),
   );
-  const cached = rows.some((r) => r.factory.staleError !== null && r.factory.summary !== null);
-  const text = (s: string, size: number, color: Color = t.textMuted) =>
-    div().text_size(size).text_color(color).child(s);
-  const summary = [
-    `${factories.length} registered`,
-    `${total.open} open`,
-    `${total.review} need review`,
-  ];
-  if (total.unknown) summary.push(`${total.unknown} unknown`);
-  const missing = rows.filter((r) => r.factory.summary === null).length;
-  if (missing) summary.push(`Counts from ${rows.length - missing} boards`);
-  if (cached) summary.push('Includes cached data');
-  const items = [
-    h_flex()
-      .w_full()
-      .flex_wrap()
-      .gap(SPACE.s16)
-      .p(SPACE.s12)
-      .bg(t.panelDenseBg)
-      .children(summary.map((s) => text(s, TEXT_SIZE.subhead, t.text))),
-  ];
-  const openWidth = 82;
-  const reviewWidth = 108;
-  const readWidth = 160;
-  const actionWidth = 74;
-  if (!compact)
+  const charts = rows.map((row) =>
+    activityChart(t, row, layout, maximum, now, selected === row.factory.id, open),
+  );
+  const gridWidth = layout.columns * layout.column + (layout.columns - 1) * SPACE.s8;
+  const title = h_flex()
+    .w(gridWidth)
+    .gap(SPACE.s12)
+    .child(text('Factory activity', SIZE.titleSm, t.text))
+    .child(div().flex_1());
+  if (gridWidth > 520 && !layout.short && hasHistory) {
+    title
+      .child(text('Repositories · 14 days', SIZE.body, t.textMuted))
+      .child(text('■ Merged PRs', SIZE.body, tokens.colors.series1))
+      .child(text('■ Closed issues', SIZE.body, tokens.colors.series2));
+  }
+  const band = v_flex()
+    .id('factory-activity')
+    .w_full()
+    .flex_none()
+    .h(layout.bandHeight)
+    .px(SPACE.s12)
+    .pt(SPACE.s8)
+    .gap(SPACE.s6)
+    .child(title)
+    .child(
+      scrollArea({
+        axis: 'x',
+        id: 'factory-activity-scroll',
+        height: layout.cardHeight,
+        gap: SPACE.s8,
+        itemZones: charts,
+      }),
+    );
+  const root = v_flex().size_full().min_w(SPACE.s0).child(band);
+  if (selected !== null)
+    return root.child(
+      div()
+        .flex_1()
+        .min_h(SPACE.s0)
+        .child(detail(Math.max(1, height - layout.bandHeight))),
+    );
+  const total = rows.reduce((n, row) => n + (row.counts?.open ?? 0), 0);
+  const decisions = rows.reduce((n, row) => n + (row.counts?.review ?? 0), 0);
+  const missing = rows.filter((row) => !row.counts).length;
+  const heading = h_flex()
+    .w(gridWidth)
+    .flex_wrap()
+    .gap(SPACE.s12)
+    .child(text('Production lines', SIZE.titleSm, t.text))
+    .child(div().flex_1())
+    .child(
+      text(
+        missing ? `${rows.length - missing} of ${rows.length} read` : `${rows.length} registered`,
+        SIZE.body,
+        t.textMuted,
+      ),
+    )
+    .child(
+      text(missing === rows.length ? 'Counts unavailable' : `${total} open`, SIZE.body, t.text),
+    )
+    .when(missing < rows.length, (el) =>
+      el.child(text(`${decisions} board decisions`, SIZE.body, t.decision)),
+    );
+  const items = [heading];
+  for (let i = 0; i < rows.length; i += layout.columns) {
+    const group = rows.slice(i, i + layout.columns);
     items.push(
       h_flex()
-        .px(SPACE.s16)
-        .gap(SPACE.s12)
-        .py(SPACE.s8)
-        .bg(t.panelDenseBg)
-        .child(text('FACTORY', TEXT_SIZE.caption).flex_1())
-        .child(text('OPEN', TEXT_SIZE.caption).w(openWidth))
-        .child(text('TO REVIEW', TEXT_SIZE.caption).w(reviewWidth))
-        .child(text('LAST READ', TEXT_SIZE.caption).w(readWidth))
-        .child(div().w(actionWidth)),
-    );
-  for (const [index, row] of rows.entries()) {
-    const f = row.factory;
-    const id = `factory-open-${f.id}`;
-    const stale = f.staleError !== null;
-    const pending = f.summary === null;
-    const count = (value: number) => (pending ? '…' : String(value));
-    const age = pending ? 'Never read' : (formatAgeAgo(f.refreshedAtMs, nowMs) ?? 'Unknown');
-    const status = pending
-      ? stale
-        ? 'Unavailable'
-        : 'Waiting'
-      : stale
-        ? 'Unavailable · cached'
-        : 'Up to date';
-    const label = v_flex()
-      .min_w(SPACE.s0)
-      .flex_1()
-      .gap(SPACE.s5)
-      .child(text(f.name, TEXT_SIZE.title, t.text).truncate())
-      .child(text(f.boardLabel, TEXT_SIZE.bodyLg).truncate());
-    if (compact)
-      label
-        .child(
-          text(
-            `${count(row.open)} open   /   ${count(row.review)} to review`,
-            TEXT_SIZE.bodyLg,
-            t.text,
-          ),
-        )
-        .child(text(`${age} · ${status}`, TEXT_SIZE.body, stale ? t.familyHighlight : t.textMuted));
-    const cells = compact
-      ? []
-      : [
-          text(count(row.open), TEXT_SIZE.displaySm, t.text).w(openWidth),
-          text(
-            count(row.review),
-            TEXT_SIZE.displaySm,
-            row.review ? t.familyHighlight : t.textMuted,
-          ).w(reviewWidth),
-          v_flex()
-            .gap(SPACE.s5)
-            .w(readWidth)
-            .child(text(age, TEXT_SIZE.subhead, t.text))
-            .child(text(status, TEXT_SIZE.body, stale ? t.familyHighlight : t.textMuted)),
-        ];
-    const path = skies?.get(f.id);
-    const w = compact ? 64 : 104;
-    const h = compact ? 36 : 59;
-    const tile = div()
-      .relative()
-      .flex_none()
-      .w(w)
-      .h(h)
-      .overflow_hidden()
-      .border(RULE.hairline)
-      .border_color(t.cyanMuted);
-    if (path) {
-      for (const asset of [path, 'mods/simian-space/sky-cinder-stars.svg']) {
-        tile.child(image(asset).absolute().left(0).top(0).w(w).h(h));
-      }
-    } else
-      tile
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(text(String(index + 1).padStart(2, '0'), TEXT_SIZE.titleSm, t.cyan));
-    const title = h_flex()
-      .items_center()
-      .gap(SPACE.s16)
-      .min_w(SPACE.s0)
-      .flex_1()
-      .when(width >= 440, (el) => el.child(tile))
-      .child(label);
-    items.push(
-      listItem(t, {
-        id,
-        kind: 'cells',
-        surface: 'card',
-        ariaRole: 'button',
-        focused: focus === id,
-        height: compact ? 126 : 108,
-        paddingX: SPACE.s16,
-        gap: SPACE.s12,
-        titleZone: title,
-        cellZones: [...cells, text('Open  ›', TEXT_SIZE.subhead, t.cyan).w(actionWidth)],
-        tooltip: f.staleError ?? `Open ${f.name}`,
-        onClick: (cx) => open(f.id, cx),
-      })
+        .w_full()
+        .items_start()
         .flex_none()
-        .border(RULE.hairline)
-        .border_color(focus === id ? t.focusRing : t.borderStrong),
+        .gap(SPACE.s8)
+        .children(
+          group.map((row) =>
+            factoryCard(t, row, layout.column, skies?.get(row.factory.id), now, focus, open),
+          ),
+        ),
     );
   }
-  return scrollArea({
-    id: 'factory-overview',
-    fill: true,
-    padding: compact ? SPACE.s12 : SPACE.s24,
-    gap: SPACE.s12,
-    itemZones: items,
+  return root.child(
+    scrollArea({
+      id: 'factory-overview',
+      fill: true,
+      padding: SPACE.s12,
+      gap: SPACE.s12,
+      itemZones: items,
+    }),
+  );
+}
+
+function text(s: string, size: number, color: Color) {
+  return div().text_size(size).text_color(color).child(s);
+}
+
+function surface(t: UiTokens, id: string, w: number, accent: Color, open: (cx: Context) => void) {
+  return v_flex()
+    .id(id)
+    .w(w)
+    .min_w(SPACE.s0)
+    .flex_none()
+    .overflow_hidden()
+    .border(RULE.hairline)
+    .border_color(accent)
+    .bg(t.panelDenseBg)
+    .cursor_pointer()
+    .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
+    .active((s) => s.bg(t.pressBg))
+    .on_click((_, cx) => {
+      cx.stop_propagation();
+      open(cx);
+    });
+}
+
+function activityChart(
+  t: UiTokens,
+  row: Activity,
+  layout: Layout,
+  maximum: number,
+  now: number,
+  selected: boolean,
+  open: Open,
+) {
+  const { factory: f, history } = row;
+  const tight = layout.cardHeight < 230;
+  const choose = (cx: Context) => open(f.id, cx);
+  const box = surface(
+    t,
+    `factory-activity-${f.id}`,
+    layout.column,
+    selected ? t.cyan : t.borderStrong,
+    choose,
+  )
+    .h(layout.cardHeight)
+    .p(SPACE.s8)
+    .gap(tight ? SPACE.s2 : SPACE.s5)
+    .when(selected, (el) => el.bg(t.cyanFill).border_2())
+    .child(
+      text((selected ? '▸ ' : '') + f.name, SIZE.subhead, selected ? t.cyan : t.text).truncate(),
+    )
+    .child(
+      text(
+        row.status,
+        tight ? SIZE.titleXs : SIZE.titleMd,
+        row.moving ? t.cyan : t.textMuted,
+      ).truncate(),
+    )
+    .child(text(row.reason, SIZE.body, t.textMuted).truncate());
+  if (layout.short) return box;
+  if (!history)
+    return box.child(
+      v_flex()
+        .flex_1()
+        .items_center()
+        .justify_center()
+        .child(text('Repository activity', SIZE.body, t.textMuted))
+        .child(text('Not read', SIZE.body, t.textMuted)),
+    );
+  const sum = (list: number[]) => String(list.reduce((a, b) => a + b, 0));
+  const totals = h_flex()
+    .w_full()
+    .gap(SPACE.s5)
+    .child(text(sum(history.merged), tight ? SIZE.body : SIZE.titleMd, tokens.colors.series1))
+    .child(text('PRs', SIZE.caption, t.textMuted))
+    .child(div().flex_1())
+    .child(text(sum(history.closed), tight ? SIZE.body : SIZE.titleMd, tokens.colors.series2))
+    .child(text('issues', SIZE.caption, t.textMuted));
+  const categories = Array.from({ length: 14 }, (_, i) => {
+    const date = new Date(now);
+    date.setDate(date.getDate() - 13 + i);
+    return String(date.getDate());
   });
+  return box.child(totals).child(
+    renderBarChart(context, {
+      id: `factory-bars-${f.id}`,
+      domainMax: maximum,
+      onBarClick: (_, cx) => choose(cx),
+      categories,
+      series: [
+        { id: 'merged', label: 'Merged PRs', values: history.merged },
+        { id: 'closed', label: 'Closed issues', values: history.closed },
+      ],
+      width: layout.column - 38,
+      height: layout.plot,
+      showValues: false,
+      showTooltip: false,
+      showLegend: false,
+    }),
+  );
+}
+
+function factoryCard(
+  t: UiTokens,
+  row: Activity,
+  w: number,
+  sky: string | undefined,
+  now: number,
+  focus: string | null,
+  open: Open,
+) {
+  const { factory: f, counts, line, phases } = row;
+  const id = `factory-open-${f.id}`;
+  const art = v_flex()
+    .relative()
+    .w_full()
+    .h(116)
+    .flex_none()
+    .overflow_hidden()
+    .justify_end()
+    .bg(t.cardBg);
+  if (sky) {
+    const wide = Math.max(210, w);
+    for (const asset of [sky, 'mods/simian-space/sky-cinder-stars.svg']) {
+      art.child(
+        image(asset)
+          .absolute()
+          .left((w - wide) / 2)
+          .top((116 - (wide * 9) / 16) / 2)
+          .w(wide)
+          .h((wide * 9) / 16),
+      );
+    }
+  }
+  const age = counts ? formatAgeAgo(f.refreshedAtMs, now) : null;
+  const banner = v_flex()
+    .p(SPACE.s12)
+    .gap(SPACE.s5)
+    .child(text(f.name, SIZE.titleMd, t.text).truncate())
+    .child(
+      text(
+        age
+          ? f.staleError
+            ? `Cached · ${age}`
+            : `Read ${age}`
+          : f.staleError
+            ? 'Unavailable'
+            : 'Waiting',
+        SIZE.caption,
+        t.textMuted,
+      ),
+    );
+  const card = surface(t, id, w, focus === id ? t.focusRing : t.borderStrong, (cx) =>
+    open(f.id, cx),
+  )
+    .tooltip(f.staleError ?? `Open ${f.name}`)
+    .child(art.child(banner));
+  const body = v_flex().w_full().p(SPACE.s12).gap(SPACE.s8);
+  if (!counts)
+    body.child(text(f.staleError ? 'Board unavailable' : 'Reading board…', SIZE.body, t.textMuted));
+  else {
+    const max = Math.max(1, ...phases.map(([, n]) => n));
+    const total = line?.total ?? 0;
+    body.child(
+      segmentedProgress(t, {
+        segments: 16,
+        filled: line && total ? Math.round((16 * line.done) / total) : 0,
+        known: !!line && total > 0,
+        tone: 'cyan',
+        label: 'Done / all cards',
+        valueLabel: line ? `${line.done} / ${total}` : 'Unknown',
+      }),
+    );
+    for (const [name, n] of phases) {
+      const accent = /dead letter/i.test(name)
+        ? t.error
+        : /human/i.test(name)
+          ? t.decision
+          : t.textMuted;
+      body.child(
+        h_flex()
+          .w_full()
+          .gap(SPACE.s5)
+          .child(div().size(5).bg(accent))
+          .child(text(name, SIZE.body, accent).flex_1().min_w(SPACE.s0).truncate())
+          .child(
+            div()
+              .h(4)
+              .w(Math.ceil((n * 30) / max))
+              .bg(accent),
+          )
+          .child(text(String(n), SIZE.body, t.text).w(26)),
+      );
+    }
+    if (counts.unknown) body.child(text(`${counts.unknown} unknown`, SIZE.caption, t.textMuted));
+    const updated = formatAgeAgo(f.boardUpdatedAtMs, now);
+    if (updated) body.child(text(`Board updated ${updated}`, SIZE.caption, t.textMuted).truncate());
+  }
+  return card.child(
+    body.child(
+      h_flex()
+        .w_full()
+        .justify_between()
+        .child(text('Open factory', SIZE.body, t.cyan))
+        .child(text('→', SIZE.titleSm, t.cyan)),
+    ),
+  );
 }

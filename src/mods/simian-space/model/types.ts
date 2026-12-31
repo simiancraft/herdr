@@ -265,13 +265,22 @@ export interface Phase {
   collapsedByDefault: boolean;
 }
 
+interface LineActivity {
+  stationAt: number | null;
+  boardAt: number | null;
+  done: number;
+  total: number;
+}
+
 export interface Factory {
-  /** Present for registered rows without board detail. Null until the first successful read. */
+  demoHistory?: { merged: number[]; closed: number[] };
+  /** Present for registered factories, including the selected board. Null until the first successful read. */
   summary?: {
     open: number;
     review: number;
     unknown: number;
     phases: Record<string, number>;
+    line?: LineActivity;
   } | null;
   id: string;
   name: string;

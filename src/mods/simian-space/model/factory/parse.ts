@@ -31,6 +31,7 @@ interface ParsedBoardPages {
   boardUrl: string;
   boardUpdatedAtMs: number | null;
   boardStatusOptions: string[];
+  boardPhases: string[];
   rawItems: Record<string, unknown>[];
 }
 
@@ -46,6 +47,7 @@ export function parseBoardPages(pages: readonly unknown[]): ParsedBoardPages {
   let lastTotalCount: number | null = null;
 
   const boardStatusOptions: string[] = [];
+  const phases = new Set<string>();
   const seenOptionNames = new Set<string>();
   const rawItems: Record<string, unknown>[] = [];
   const seenItemIds = new Set<string>();
@@ -79,11 +81,16 @@ export function parseBoardPages(pages: readonly unknown[]): ParsedBoardPages {
     if (isRecord(projectV2.fields)) {
       for (const fieldNode of asArray(projectV2.fields.nodes)) {
         if (!isRecord(fieldNode)) continue;
-        if (asNonEmptyString(fieldNode.name) !== 'Status') continue;
+        const field = asNonEmptyString(fieldNode.name);
+        if (field !== 'Phase' && field !== 'Status') continue;
         for (const opt of asArray(fieldNode.options)) {
           if (!isRecord(opt)) continue;
           const optName = asNonEmptyString(opt.name);
           if (optName === null) continue;
+          if (field === 'Phase') {
+            phases.add(optName);
+            continue;
+          }
           if (!seenOptionNames.has(optName)) {
             seenOptionNames.add(optName);
             boardStatusOptions.push(optName);
@@ -133,6 +140,7 @@ export function parseBoardPages(pages: readonly unknown[]): ParsedBoardPages {
     boardTitle,
     boardUrl,
     boardUpdatedAtMs,
+    boardPhases: Array.from(phases),
     boardStatusOptions,
     rawItems,
   };

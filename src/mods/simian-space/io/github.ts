@@ -136,6 +136,7 @@ const PROJECT_V2_SELECTION = `projectV2(number: $n) {
 }`;
 
 const SUMMARY_SELECTION = `projectV2(number: $n) {
+  updatedAt
   fields(first: 40) {
     nodes { ... on ProjectV2SingleSelectField { name options { name } } }
   }
@@ -146,7 +147,7 @@ const SUMMARY_SELECTION = `projectV2(number: $n) {
       id
       phase: fieldValueByName(name: "Phase") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
       status: fieldValueByName(name: "Status") {
-        ... on ProjectV2ItemFieldSingleSelectValue { name }
+        ... on ProjectV2ItemFieldSingleSelectValue { name updatedAt }
       }
       content {
         __typename
