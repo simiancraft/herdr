@@ -1,26 +1,26 @@
 /**
- * What every chart needs besides its own drawing: sizes and the plot box, the
- * position a reader is at, the arrow keys that move it, the spoken label,
- * thinned axis labels, the legend row, kept geometry, and plain numbers.
+ * The frame of a chart, which is everything besides its own marks: sizes and
+ * the plot box, the header, the position a reader is at, the arrow keys that
+ * move it, the spoken label, axis labels and their thinning, vertex markers,
+ * the legend, tooltip rows, kept geometry, and plain numbers.
  *
- * Used by `trend-chart` and `tick-strip`. The older charts (`line-chart`,
- * `area-chart`, `bar-chart`, and `pie-chart`) each hold private copies of the
- * same helpers; the functions here follow them closely, so that those copies
- * can be replaced one by one.
+ * What only `line-chart` and `area-chart` share is in `point-chart-parts.ts`.
  */
 
-import { h_flex } from 'gpui-base';
-import type { NativeElement } from 'gpui-kit';
+import { h_flex, v_flex } from 'gpui-base';
+import { type Color, div, type NativeElement } from 'gpui-kit';
 import { type RenderPartOptions, renderPart } from '../adapter/render-part.ts';
 import type { VectorShapeSpec } from '../adapter/vector-canvas.ts';
-import type { ChartPlotBox } from '../behaviors/chart-geometry.ts';
+import type { ChartPlotBox, ChartSeriesColorKey } from '../behaviors/chart-geometry.ts';
 import {
   computeHatchLines,
   type TrendGapBand,
   type TrendPixel,
 } from '../behaviors/trend-geometry.ts';
 import type { HandledKey } from '../roles.ts';
-import { type KitTokens, READOUT_FONT } from '../skins/tokens.ts';
+import { HEADING_FONT, type KitTokens, READOUT_FONT } from '../skins/tokens.ts';
+import type { ChangeDispatchOptions } from '../store.ts';
+import type { ChartTooltipSeriesRow } from './chart-tooltip/chart-tooltip.ts';
 
 export interface ChartMargins {
   readonly left: number;
@@ -37,6 +37,32 @@ export interface ChartReadingMoves {
   readonly clear: () => boolean;
 }
 
+type ChartKeyDetails = ChangeDispatchOptions<'arrow-key' | 'home-key' | 'end-key' | 'escape-key'>;
+
+/** The moves of a reader from one datum to another, each told which key caused it. */
+export interface ChartDatumMoves {
+  readonly step: (delta: number, details: ChartKeyDetails) => boolean;
+  readonly first: (details: ChartKeyDetails) => boolean;
+  readonly last: (details: ChartKeyDetails) => boolean;
+  readonly clear: (details: ChartKeyDetails) => boolean;
+}
+
+/** How a series, a slice, or a ring is told from the others. */
+export interface ChartSeriesIdentity {
+  readonly id: string;
+  readonly label: string;
+  readonly seriesIndex: number;
+  readonly colorKey: ChartSeriesColorKey;
+  readonly marker: string;
+}
+
+export interface ChartSwatchSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+export type ChartNumberFormat = (value: number) => string;
+
 export interface ChartAxisLabel {
   readonly id: string;
   readonly text: string;
@@ -44,6 +70,32 @@ export interface ChartAxisLabel {
   readonly top: number;
   readonly width: number;
   readonly align: 'start' | 'center' | 'end';
+  /** Muted without one. */
+  readonly color?: Color | undefined;
+}
+
+export interface ChartSideLabel {
+  readonly id: string;
+  readonly text: string;
+  /** The height of the tick or the category that the label names. */
+  readonly center: number;
+  readonly width: number;
+  /** Muted without one. */
+  readonly color?: Color | undefined;
+}
+
+export interface SeriesLegendOptions
+  extends Pick<RenderPartOptions, 'instance' | 'context' | 'density'> {
+  readonly instance: RenderPartOptions['instance'] & {
+    readonly part: (
+      slot: 'legend' | 'legendItem',
+      props?: { readonly id: string; readonly colorKey: string },
+    ) => RenderPartOptions['part'];
+  };
+  readonly id: string;
+  readonly series: readonly ChartSeriesIdentity[];
+  readonly swatch: ChartSwatchSize;
+  readonly tokens: KitTokens;
 }
 
 export const CHART_READING_KEYS: readonly HandledKey[] = [
@@ -56,6 +108,20 @@ export const CHART_READING_KEYS: readonly HandledKey[] = [
 
 export const CHART_AXIS_LABEL_HEIGHT = 14;
 
+/** Steps for data in a row from left to right. */
+export const SIDEWAYS_STEPS: ReadonlyMap<string, 1 | -1> = new Map([
+  ['ArrowRight', 1],
+  ['ArrowLeft', -1],
+]);
+
+/** Steps for data around a circle or from top to bottom, where down also means next. */
+export const ALL_ARROW_STEPS: ReadonlyMap<string, 1 | -1> = new Map([
+  ...SIDEWAYS_STEPS,
+  ['ArrowDown', 1],
+  ['ArrowUp', -1],
+]);
+
+const VERTEX_MARKER_SIZE = 12;
 const HATCH_SPACING = 6;
 const GAP_EDGE_DASH: readonly number[] = [3, 3];
 
@@ -97,6 +163,11 @@ export function describeChart(
   return [name, holds, reading].filter((part) => part !== undefined && part !== '').join(', ');
 }
 
+/** Says which datum is being read, or nothing when it has no name. */
+export function describeActiveDatum(kind: string, label: string | undefined): string | undefined {
+  return label ? `active ${kind} ${label}` : undefined;
+}
+
 /** Moves the reader with the arrow keys, Home, and End; Escape clears a reading and is left alone without one. */
 export function handleChartReadingKey(
   event: { readonly key: string; readonly stopPropagation: () => void },
@@ -113,6 +184,34 @@ export function handleChartReadingKey(
 }
 
 /**
+ * Moves the active datum with the arrows in `steps`, Home, and End; Escape
+ * clears one and is left alone without one. Unlike `handleChartReadingKey`, it
+ * stops the event before the move, so a change callback that throws still
+ * keeps the key from the elements around the chart.
+ */
+export function handleChartDatumKey(
+  event: { readonly key: string; readonly stopPropagation: () => void },
+  active: boolean,
+  steps: ReadonlyMap<string, 1 | -1>,
+  moves: ChartDatumMoves,
+): void {
+  const step = steps.get(event.key);
+  if (step !== undefined) {
+    event.stopPropagation();
+    moves.step(step, { reason: 'arrow-key', source: 'keyboard' });
+  } else if (event.key === 'Home') {
+    event.stopPropagation();
+    moves.first({ reason: 'home-key', source: 'keyboard' });
+  } else if (event.key === 'End') {
+    event.stopPropagation();
+    moves.last({ reason: 'end-key', source: 'keyboard' });
+  } else if (event.key === 'Escape' && active) {
+    event.stopPropagation();
+    moves.clear({ reason: 'escape-key', source: 'keyboard' });
+  }
+}
+
+/**
  * Keeps at most `maxCount` items with both ends: every second, every third, and
  * so on where that comes out even, otherwise as evenly as whole places allow.
  */
@@ -125,6 +224,18 @@ export function pickEvenly<Item>(items: readonly Item[], maxCount: number): read
       return items.filter((_item, index) => index % step === 0);
     }
   }
+  return pickSpread(items, slots);
+}
+
+/**
+ * Keeps `maxCount` items, both ends among them, as far apart as whole places
+ * allow. It fills every place, where `pickEvenly` rather keeps fewer items at
+ * one regular distance.
+ */
+export function pickSpread<Item>(items: readonly Item[], maxCount: number): readonly Item[] {
+  if (items.length <= maxCount) return items;
+  const slots = Math.max(2, maxCount);
+  const last = items.length - 1;
   const picked = new Set<number>();
   for (let i = 0; i < slots; i += 1) picked.add(Math.round((i * last) / (slots - 1)));
   return items.filter((_item, index) => picked.has(index));
@@ -156,6 +267,27 @@ export function createChartMemo<Value extends object>(): (
 /** Writes a number with at most two decimals. */
 export function formatChartNumber(value: number): string {
   return String(Number.isInteger(value) ? value : Math.round(value * 100) / 100);
+}
+
+/** Makes a tooltip row for every series; a value that is not known stays `null`. */
+export function buildSeriesRows(
+  series: readonly ChartSeriesIdentity[],
+  readValue: (index: number) => number | null | undefined,
+  unit: string | undefined,
+  format: ChartNumberFormat,
+): ChartTooltipSeriesRow[] {
+  return series.map(({ id, label, seriesIndex, colorKey, marker }, index) => {
+    const value = readValue(index) ?? null;
+    return {
+      id,
+      label,
+      value: value !== null && Number.isFinite(value) ? format(value) : null,
+      unit,
+      seriesIndex,
+      colorKey,
+      marker,
+    };
+  });
 }
 
 /** Makes one shape of all polylines with the same look, and none without a polyline. */
@@ -198,6 +330,41 @@ export function gapShapes(
   ];
 }
 
+/** Draws the title and the subtitle above a chart, or nothing without either. */
+export function renderChartHeader(
+  id: string,
+  title: string | undefined,
+  subtitle: string | undefined,
+  tokens: KitTokens,
+): NativeElement | null {
+  if (!(title || subtitle)) return null;
+  const header = v_flex().id(`${id}-header`).gap(tokens.space.s2);
+  if (title) {
+    header.child(
+      div()
+        .id(`${id}-title`)
+        .font_family(HEADING_FONT)
+        .text_size(tokens.fontSize.sm)
+        .line_height(`${tokens.lineHeight.sm}px`)
+        .font_weight(tokens.fontWeight.semibold)
+        .text_color(tokens.colors.foreground)
+        .child(title),
+    );
+  }
+  if (subtitle) {
+    header.child(
+      div()
+        .id(`${id}-subtitle`)
+        .font_family(READOUT_FONT)
+        .text_size(tokens.fontSize.xs)
+        .line_height(`${tokens.lineHeight.tight}px`)
+        .text_color(tokens.colors.soft)
+        .child(subtitle),
+    );
+  }
+  return header;
+}
+
 /** Draws one word beside an axis. */
 export function renderChartAxisLabel(label: ChartAxisLabel, tokens: KitTokens): NativeElement {
   const el = h_flex()
@@ -211,14 +378,97 @@ export function renderChartAxisLabel(label: ChartAxisLabel, tokens: KitTokens): 
     .font_family(READOUT_FONT)
     .text_size(tokens.fontSize.xs)
     .line_height(`${tokens.lineHeight.tight}px`)
-    .text_color(tokens.colors.muted);
+    .text_color(label.color ?? tokens.colors.muted);
   if (label.align === 'start') el.justify_start();
   else if (label.align === 'end') el.justify_end();
   else el.justify_center();
   return el.child(label.text);
 }
 
+/** Draws one word at the left of the plot, set against its edge. */
+export function renderChartSideLabel(label: ChartSideLabel, tokens: KitTokens): NativeElement {
+  const top = Math.round(label.center - CHART_AXIS_LABEL_HEIGHT / 2);
+  return h_flex()
+    .id(label.id)
+    .absolute()
+    .left(tokens.space.s0)
+    .top(Math.max(tokens.space.s0, top))
+    .w(label.width)
+    .h(CHART_AXIS_LABEL_HEIGHT)
+    .items_center()
+    .justify_end()
+    .font_family(READOUT_FONT)
+    .text_size(tokens.fontSize.xs)
+    .line_height(`${tokens.lineHeight.tight}px`)
+    .text_color(label.color ?? tokens.colors.muted)
+    .child(label.text);
+}
+
+/** Draws the glyph of a series on one of its vertices, larger where the reader is. */
+export function renderVertexMarker(
+  id: string,
+  vertex: { readonly x: number; readonly y: number },
+  series: Pick<ChartSeriesIdentity, 'colorKey' | 'marker'>,
+  active: boolean,
+  tokens: KitTokens,
+): NativeElement {
+  return h_flex()
+    .id(id)
+    .absolute()
+    .left(Math.round(vertex.x - VERTEX_MARKER_SIZE / 2))
+    .top(Math.round(vertex.y - VERTEX_MARKER_SIZE / 2))
+    .w(VERTEX_MARKER_SIZE)
+    .h(VERTEX_MARKER_SIZE)
+    .items_center()
+    .justify_center()
+    .font_family(READOUT_FONT)
+    .text_size(active ? tokens.fontSize.sm : tokens.fontSize.nano)
+    .line_height(`${tokens.lineHeight.tight}px`)
+    .text_color(tokens.colors[series.colorKey])
+    .child(series.marker);
+}
+
+/** Draws the glyph and the color swatch that stand before a name in a legend. */
+export function renderLegendKey(
+  id: string,
+  series: Pick<ChartSeriesIdentity, 'id' | 'colorKey' | 'marker'>,
+  swatch: ChartSwatchSize,
+  tokens: KitTokens,
+): readonly [marker: NativeElement, swatch: NativeElement] {
+  const color = tokens.colors[series.colorKey];
+  return [
+    div()
+      .id(`${id}-legend-marker-${series.id}`)
+      .font_family(READOUT_FONT)
+      .text_size(tokens.fontSize.xs)
+      .line_height(`${tokens.lineHeight.tight}px`)
+      .text_color(color)
+      .child(series.marker),
+    div()
+      .id(`${id}-legend-swatch-${series.id}`)
+      .w(swatch.width)
+      .h(swatch.height)
+      .rounded(tokens.radius.xs)
+      .bg(color),
+  ];
+}
+
 /** Lays the legend's items in a row that wraps. */
 export function renderChartLegend(options: Omit<RenderPartOptions, 'container'>) {
   return renderPart({ ...options, container: 'row' })?.flex_wrap() ?? null;
+}
+
+/** Draws a legend that names every series behind its key. */
+export function renderSeriesLegend(options: SeriesLegendOptions): NativeElement | null {
+  const { instance, context, density, id, series, swatch, tokens } = options;
+  const shared = { instance, context, density };
+  const children = series.map((item) =>
+    renderPart({
+      ...shared,
+      container: 'row',
+      part: instance.part('legendItem', { id: item.id, colorKey: item.colorKey }),
+      children: [...renderLegendKey(id, item, swatch, tokens), item.label],
+    }),
+  );
+  return renderChartLegend({ ...shared, part: instance.part('legend'), children });
 }

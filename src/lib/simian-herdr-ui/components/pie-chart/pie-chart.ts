@@ -30,7 +30,7 @@ import {
   type PrimitiveBaseOptions,
 } from '../../define-primitive.ts';
 import type { KitDensity } from '../../skins/contract.ts';
-import { HEADING_FONT, type KitTokens, READOUT_FONT } from '../../skins/tokens.ts';
+import { type KitTokens, READOUT_FONT } from '../../skins/tokens.ts';
 import {
   type ChangeDetails,
   type ChangeDispatchOptions,
@@ -38,6 +38,17 @@ import {
   createChangeDetails,
   createController,
 } from '../../store.ts';
+import {
+  ALL_ARROW_STEPS,
+  chartDimension,
+  chartIndex,
+  describeActiveDatum,
+  describeChart,
+  formatChartNumber,
+  handleChartDatumKey,
+  renderChartHeader,
+  renderLegendKey,
+} from '../chart-parts.ts';
 import { type ChartTooltipSeriesRow, renderChartTooltip } from '../chart-tooltip/chart-tooltip.ts';
 
 export type PieChartVariant = 'donut' | 'pie';
@@ -140,7 +151,7 @@ const SLICE_DIMMED_FILL_OPACITY = 0.45;
 const SLICE_MARKER_MIN_PERCENT = 8;
 const SLICE_MARKER_BOX_SIZE = 14;
 const SLICE_MARKER_HALF_SIZE = 7;
-const LEGEND_SWATCH_SIZE = 10;
+const LEGEND_SWATCH = { width: 10, height: 10 } as const;
 const LEGEND_PERCENT_MIN_WIDTH = 40;
 const PIE_CENTER_HIT_EPSILON = 0.5;
 const FULL_TURN_RAD = Math.PI * 2;
@@ -169,13 +180,13 @@ export const pieChartPrimitive = definePrimitive({
   state: (options: PieChartOptions): PieChartStoreState => {
     const slice = buildPieChartSlice(options);
     const initialActive = slice.hasData
-      ? normalizeSliceIndex(
+      ? chartIndex(
           options.activeSliceIndex ?? options.defaultActiveSliceIndex ?? null,
           slice.sliceCount,
         )
       : null;
     const resetTarget = slice.hasData
-      ? normalizeSliceIndex(options.defaultActiveSliceIndex ?? null, slice.sliceCount)
+      ? chartIndex(options.defaultActiveSliceIndex ?? null, slice.sliceCount)
       : null;
     return {
       ...slice,
@@ -187,14 +198,14 @@ export const pieChartPrimitive = definePrimitive({
     const slice = buildPieChartSlice(options);
     const rawActive =
       options.activeSliceIndex !== undefined ? options.activeSliceIndex : current.activeSliceIndex;
-    const nextActive = slice.hasData ? normalizeSliceIndex(rawActive, slice.sliceCount) : null;
+    const nextActive = slice.hasData ? chartIndex(rawActive, slice.sliceCount) : null;
     return {
       ...slice,
       activeSliceIndex: nextActive,
       ...(options.defaultActiveSliceIndex !== undefined
         ? {
             initialActiveSliceIndex: slice.hasData
-              ? normalizeSliceIndex(options.defaultActiveSliceIndex, slice.sliceCount)
+              ? chartIndex(options.defaultActiveSliceIndex, slice.sliceCount)
               : null,
           }
         : {}),
@@ -207,7 +218,7 @@ export const pieChartPrimitive = definePrimitive({
       fallbackReason: PieChartChangeReason = 'imperative',
     ): boolean => {
       const s = context.store.get();
-      const clamped = s.hasData ? normalizeSliceIndex(rawNext, s.sliceCount) : null;
+      const clamped = s.hasData ? chartIndex(rawNext, s.sliceCount) : null;
       if (clamped === s.activeSliceIndex) {
         return false;
       }
@@ -323,7 +334,15 @@ export const pieChartPrimitive = definePrimitive({
         ...(s.activeSliceIndex !== null ? { 'data-active-slice': String(s.activeSliceIndex) } : {}),
       }),
       on: {
-        keyDown: (event, { state, api }) => handlePieChartKeyDown(event, state, api),
+        keyDown: (event, { state, api }) => {
+          if (!state.hasData) return;
+          handleChartDatumKey(event, state.activeSliceIndex !== null, ALL_ARROW_STEPS, {
+            step: api.stepActiveSlice,
+            first: api.selectFirstSlice,
+            last: api.selectLastSlice,
+            clear: api.clearActiveSlice,
+          });
+        },
         pointerMove: (event, { api }) => {
           if (event.localX !== undefined && event.localY !== undefined) {
             api.selectSliceFromPointer(event.localX, event.localY, 'pointer-move');
@@ -412,7 +431,7 @@ export function renderPieChart(
     density,
   };
 
-  const headerNode = buildChartHeaderNode(options.id, options.title, options.subtitle, tokens);
+  const headerNode = renderChartHeader(options.id, options.title, options.subtitle, tokens);
 
   if (!state.hasData) {
     const emptyNode = renderPart({
@@ -544,7 +563,7 @@ export function renderPieChart(
 }
 
 function buildPieChartSlice(options: PieChartOptions) {
-  const size = normalizeSize(options.size);
+  const size = chartDimension(options.size, DEFAULT_CHART_SIZE, MIN_CHART_SIZE);
   const variant = normalizeVariant(options.variant);
   const total = computePositiveTotal(options.slices);
   const hasData = options.slices.length > 0 && total > 0;
@@ -576,19 +595,6 @@ function computePositiveTotal(slices: readonly PieDatumInput[]): number {
 
 function normalizeVariant(variant: PieChartVariant | undefined): PieChartVariant {
   return variant === 'pie' ? 'pie' : 'donut';
-}
-
-function normalizeSize(raw: number | undefined): number {
-  if (raw === undefined || !Number.isFinite(raw)) return DEFAULT_CHART_SIZE;
-  return Math.max(MIN_CHART_SIZE, Math.round(raw));
-}
-
-function normalizeSliceIndex(index: number | null | undefined, count: number): number | null {
-  if (index === null || index === undefined || !Number.isFinite(index) || count <= 0) {
-    return null;
-  }
-  const truncated = Math.trunc(index);
-  return Math.min(count - 1, Math.max(0, truncated));
 }
 
 function computePieRadii(
@@ -667,75 +673,13 @@ function buildPlotFrameAriaLabel(
   slices: readonly PieDatumInput[],
   activeSliceIndex: number | null,
 ): string {
-  const fallbackName = variant === 'donut' ? 'Donut chart' : 'Pie chart';
-  const chartName = title.length > 0 ? title : fallbackName;
-  const sliceSummary = slices.length === 1 ? '1 slice' : `${slices.length} slices`;
-  const activeSlice = activeSliceIndex !== null ? slices[activeSliceIndex] : undefined;
-  if (activeSlice !== undefined && activeSlice.label.length > 0) {
-    return `${chartName}, ${sliceSummary}, active slice ${activeSlice.label}`;
-  }
-  return `${chartName}, ${sliceSummary}`;
-}
-
-function handlePieChartKeyDown(
-  event: { readonly key: string; readonly stopPropagation: () => void },
-  state: PieChartStoreState,
-  api: PieChartApi,
-): void {
-  if (!state.hasData) return;
-  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-    event.stopPropagation();
-    api.stepActiveSlice(1, { reason: 'arrow-key', source: 'keyboard' });
-  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-    event.stopPropagation();
-    api.stepActiveSlice(-1, { reason: 'arrow-key', source: 'keyboard' });
-  } else if (event.key === 'Home') {
-    event.stopPropagation();
-    api.selectFirstSlice({ reason: 'home-key', source: 'keyboard' });
-  } else if (event.key === 'End') {
-    event.stopPropagation();
-    api.selectLastSlice({ reason: 'end-key', source: 'keyboard' });
-  } else if (event.key === 'Escape' && state.activeSliceIndex !== null) {
-    event.stopPropagation();
-    api.clearActiveSlice({ reason: 'escape-key', source: 'keyboard' });
-  }
-}
-
-function buildChartHeaderNode(
-  id: string,
-  title: string | undefined,
-  subtitle: string | undefined,
-  tokens: KitTokens,
-): NativeElement | null {
-  const hasTitle = Boolean(title && title.length > 0);
-  const hasSubtitle = Boolean(subtitle && subtitle.length > 0);
-  if (!(hasTitle || hasSubtitle)) return null;
-
-  const header = v_flex().id(`${id}-header`).gap(tokens.space.s2);
-  if (hasTitle && title !== undefined) {
-    header.child(
-      div()
-        .id(`${id}-title`)
-        .font_family(HEADING_FONT)
-        .text_size(tokens.fontSize.sm)
-        .line_height(`${tokens.lineHeight.sm}px`)
-        .font_weight(tokens.fontWeight.semibold)
-        .text_color(tokens.colors.foreground)
-        .child(title),
-    );
-  }
-  if (hasSubtitle && subtitle !== undefined) {
-    header.child(
-      div()
-        .id(`${id}-subtitle`)
-        .font_family(READOUT_FONT)
-        .text_size(tokens.fontSize.xs)
-        .line_height(`${tokens.lineHeight.tight}px`)
-        .text_color(tokens.colors.soft)
-        .child(subtitle),
-    );
-  }
-  return header;
+  const active = activeSliceIndex === null ? undefined : slices[activeSliceIndex];
+  return describeChart(
+    title || (variant === 'donut' ? 'Donut chart' : 'Pie chart'),
+    slices.length,
+    ['slice', 'slices'],
+    describeActiveDatum('slice', active?.label),
+  );
 }
 
 interface CachedPieVectorData {
@@ -924,21 +868,7 @@ function buildLegendNode(
   const tightHeight: `${number}px` = `${tokens.lineHeight.tight}px`;
 
   const items = slices.map((slice) => {
-    const sliceColor = tokens.colors[slice.colorKey];
     const isActive = activeSliceIndex === slice.seriesIndex;
-    const markerNode = div()
-      .id(`${id}-legend-marker-${slice.id}`)
-      .font_family(READOUT_FONT)
-      .text_size(tokens.fontSize.xs)
-      .line_height(tightHeight)
-      .text_color(sliceColor)
-      .child(slice.marker);
-    const swatchNode = div()
-      .id(`${id}-legend-swatch-${slice.id}`)
-      .w(LEGEND_SWATCH_SIZE)
-      .h(LEGEND_SWATCH_SIZE)
-      .rounded(tokens.radius.xs)
-      .bg(sliceColor);
     const labelNode = div()
       .id(`${id}-legend-label-${slice.id}`)
       .flex_grow(tokens.space.s1)
@@ -971,7 +901,12 @@ function buildLegendNode(
         sliceIndex: slice.seriesIndex,
         colorKey: slice.colorKey,
       }),
-      children: [markerNode, swatchNode, labelNode, valueNode, percentNode],
+      children: [
+        ...renderLegendKey(id, slice, LEGEND_SWATCH, tokens),
+        labelNode,
+        valueNode,
+        percentNode,
+      ],
     });
   });
 
@@ -1015,7 +950,7 @@ function formatDisplayValue(
   value: number,
   formatValue: ((value: number) => string) | undefined,
 ): string {
-  return formatValue !== undefined ? formatValue(value) : formatDefaultNumber(value);
+  return formatValue !== undefined ? formatValue(value) : formatChartNumber(value);
 }
 
 function formatTotalWithUnit(
@@ -1030,9 +965,4 @@ function formatTotalWithUnit(
 
 function formatPercent(percent: number): string {
   return `${percent.toFixed(1)}%`;
-}
-
-function formatDefaultNumber(value: number): string {
-  if (Number.isInteger(value)) return String(value);
-  return String(Math.round(value * 100) / 100);
 }
