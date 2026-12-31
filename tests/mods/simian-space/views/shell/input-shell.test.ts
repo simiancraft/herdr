@@ -207,7 +207,7 @@ describe('Input and shell behavioral tests', () => {
     resetHerdrMock();
   });
 
-  test('Backspace and 1 to 4 are ignored while a text field has focus and work when root has focus', () => {
+  test('Backspace and 1 to 6 are ignored while a text field has focus and work when root has focus', () => {
     seedLiveLead();
     const cx = makeFakeContext();
     const view = new SimianSpace();
@@ -221,7 +221,7 @@ describe('Input and shell behavioral tests', () => {
 
       // Simulate a text field holding focus (root focusHandle is NOT focused)
       focusMock.focused = false;
-      for (const key of ['backspace', '1', '2', '4']) {
+      for (const key of ['backspace', '1', '2', '3', '4', '5', '6']) {
         root.onKeyDown?.({ key }, cx);
         root = view.render();
         expect(findById(root, 'agents-list')).not.toBeNull();
@@ -231,8 +231,8 @@ describe('Input and shell behavioral tests', () => {
       root.onKeyDown?.({ key: 'escape' }, cx);
       expect(focusMock.focused).toBe(true);
 
-      // Now 1-4 and Backspace work again
-      root.onKeyDown?.({ key: '4' }, cx);
+      // Now 1-6 and Backspace work again
+      root.onKeyDown?.({ key: '5' }, cx);
       root = view.render();
       expect(findById(root, 'events-list')).not.toBeNull();
 
@@ -240,7 +240,7 @@ describe('Input and shell behavioral tests', () => {
       root = view.render();
       expect(findById(root, 'spatial-atlas')).not.toBeNull();
 
-      root.onKeyDown?.({ key: '3' }, cx);
+      root.onKeyDown?.({ key: '4' }, cx);
       root = view.render();
       expect(findById(root, 'agents-list')).not.toBeNull();
 

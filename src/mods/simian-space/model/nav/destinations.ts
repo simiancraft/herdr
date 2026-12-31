@@ -31,6 +31,13 @@ export const NAV_DESTINATIONS: readonly NavDestinationSpec[] = [
     summary: 'Machines, systems, planets, and moons',
   },
   {
+    id: 'tree',
+    label: 'Tree',
+    title: 'TREE',
+    icon: ICONS.tree,
+    summary: 'Expand machine and system branches to inspect agents',
+  },
+  {
     id: 'factories',
     label: 'Factories',
     title: 'FACTORY',

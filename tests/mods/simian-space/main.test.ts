@@ -208,6 +208,46 @@ describe('SimianSpace main.ts integration behavior', () => {
     }
   });
 
+  test('Tree and Universe are separate rail destinations and preserve the selected agent in both directions', () => {
+    herdrMock.props = () => ({ demo: true });
+    const timers: ((cx: unknown) => void)[] = [];
+    const cx = {
+      ...makeFakeContext(),
+      timer: {
+        every(ms: number, fn: (cx: unknown) => void) {
+          if (ms === 100) timers.push(fn);
+          return { cancel: () => {} };
+        },
+      },
+    };
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const click = (id: string) => {
+        const action = findById(view.render(), id)?.onClick;
+        if (!action) throw new Error(`Expected a clickable ${id}`);
+        action({ click_count: 1 }, cx);
+      };
+      expect(findById(view.render(), 'spatial-tree')).toBeNull();
+      view.render().onSizeChange?.({ width: 1440, height: 1180 }, cx);
+      click('toggle-reduced-motion');
+      click('nav-tree');
+      expect(findById(view.render(), 'spatial-cards')).toBeNull();
+      click('tree-machine-mach-orbital');
+      click('tree-system-sys-nav');
+      click('tree-body-planet-arch');
+      click('tree-in-universe');
+      expect(findById(view.render(), 'spatial-atlas')).not.toBeNull();
+      for (const fn of timers) fn(cx);
+      expect(collectText(view.render())).toContain('Architect');
+      click('atlas-tree');
+      expect(collectText(view.render())).toContain('Architect');
+      expect(findById(view.render(), 'tree-in-universe')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
   test('Back button closes Agents and Events row inspectors first, keeping the list mounted, before returning to Universe', () => {
     seedLiveLead('live');
     const cx = makeFakeContext();

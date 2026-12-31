@@ -224,18 +224,18 @@ describe('keyboard focus layout, repeat-key gating, focus transitions, and scope
       tabNext?.({ action: ACTION_FOCUS_NEXT }, cx); // shell:about
       tabNext?.({ action: ACTION_FOCUS_NEXT }, cx); // shell:tabs -> nav-universe
       root = view.render();
-      root.onKeyDown?.({ key: 'right', is_held: false }, cx); // nav-factories
+      root.onKeyDown?.({ key: 'right', is_held: false }, cx); // nav-tree
       root = view.render();
       root.onKeyDown?.({ key: 'space', is_held: false }, cx); // STILL held!
       root = view.render();
-      // Still on Universe, did NOT switch to Factories!
+      // Still on Universe, did NOT switch to Tree!
       expect(findById(root, 'spatial-atlas')).not.toBeNull();
 
       // Releasing Space re-enables activation on next deliberate press
       root.onKeyUp?.({ key: 'space' }, cx);
       root.onKeyDown?.({ key: 'space', is_held: false }, cx);
       root = view.render();
-      expect(findById(root, 'spatial-atlas')).toBeNull(); // switched to Factories!
+      expect(findById(root, 'spatial-surface-tree')).not.toBeNull();
 
       // Same real repeat shape for Return ('enter'): 14 downs with is_held: false -> toggles Motion ONCE
       root.onKeyUp?.({ key: 'space' }, cx);

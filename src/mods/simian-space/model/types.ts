@@ -4,7 +4,7 @@
  * Contains zero `herdr` or `gpui-kit` imports so `bun test` runs cleanly.
  */
 
-export type TopTab = 'universe' | 'factories' | 'agents' | 'events' | 'settings';
+export type TopTab = 'universe' | 'tree' | 'factories' | 'agents' | 'events' | 'settings';
 
 export type SettingsSection = 'factories' | 'backgrounds' | 'components' | 'guide' | 'about';
 

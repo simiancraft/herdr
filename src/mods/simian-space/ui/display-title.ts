@@ -5,6 +5,9 @@ import { HEADING_FONT } from './tokens.ts';
 // Earth Orbiter Regular title artwork. GPUI can tint SVG masks without a local font install.
 // Each entry pairs a file stem with the ink width divided by its height.
 const titles = new Map<string, readonly [string, number]>([
+  ['SETTINGS', ['settings', 8.5623]],
+  ['Guide', ['guide', 5.4081]],
+  ['TREE', ['tree', 3.9937]],
   ['UNIVERSE', ['universe', 8.278]],
   ['GALAXY', ['galaxy', 6.3333]],
   ['SYSTEM', ['system', 6.6]],
