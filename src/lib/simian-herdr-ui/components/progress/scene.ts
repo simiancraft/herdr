@@ -24,15 +24,13 @@ export const PROGRESS_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'progress',
   title: 'Progress',
   category: 'basics',
-  summary:
-    'Accessible progressbar comparing zero, incomplete, full, indeterminate with explicit status word, unavailable, and compact vs regular track density.',
+  summary: 'Track work from start to finish.',
   parts: ['root', 'header', 'label', 'value', 'track', 'fill'],
   scenes: [
     {
       id: 'progress-core-states',
-      title: 'Zero, Incomplete, Full, Indeterminate & Unavailable',
-      description:
-        'Verifies zero has no false 1px fill, determinate clamping, indeterminate short segment with explicit word, and unavailable empty track.',
+      title: 'Task status',
+      description: 'Compare queued, active, completed, and unavailable tasks.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -71,9 +69,8 @@ export const PROGRESS_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'progress-density-and-tones',
-      title: 'Compact vs Regular Density, Tones & Disabled',
-      description:
-        'Compares 4px compact vs 6px regular tracks, semantic tones, long label truncation preserving value text, and disabled legibility.',
+      title: 'Size and emphasis',
+      description: 'Check the value at the end of each track.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()

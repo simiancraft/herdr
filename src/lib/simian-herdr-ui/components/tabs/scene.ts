@@ -33,15 +33,13 @@ export const TABS_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'tabs',
   title: 'Tabs',
   category: 'basics',
-  summary:
-    'Roving-focus tab strip and aligned content panels supporting automatic or manual activation, horizontal or vertical orientation, and disabled items.',
+  summary: 'Switch between related panels.',
   parts: ['root', 'list', 'trigger', 'indicator', 'panel'],
   scenes: [
     {
       id: 'tabs-selected-first-and-last',
-      title: 'Selected First, Selected Last & Disabled Middle Tab',
-      description:
-        'Interactive horizontal tabs showing the active 2px accent underline on the first or last tab while skipping a disabled middle tab.',
+      title: 'Selection and focus',
+      description: 'Use the arrow keys to skip Archived.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -84,9 +82,8 @@ export const TABS_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'tabs-activation-modes',
-      title: 'Automatic vs Manual Activation',
-      description:
-        'Automatic mode selects as arrows move; manual mode moves roving focus only until Enter, Space, or click activates the tab.',
+      title: 'Automatic and manual',
+      description: 'In manual mode, press Enter or Space after moving focus.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -145,9 +142,8 @@ export const TABS_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'tabs-vertical',
-      title: 'Vertical Orientation',
-      description:
-        'Vertical tablist using ArrowDown, ArrowUp, Home, and End with a right-edge active accent rule and side-aligned panel.',
+      title: 'Vertical tabs',
+      description: 'Use the up and down arrows to change panels.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderTabs(ctx, {
           id: 'sink-tabs-vertical',
@@ -176,9 +172,8 @@ export const TABS_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'tabs-density',
-      title: 'Compact vs Regular Density',
-      description:
-        'Compares 32px compact and 40px regular tab rows with independent spacing and aligned panels.',
+      title: 'Compact and regular',
+      description: 'Compare the space around each label.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()

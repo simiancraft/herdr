@@ -15,8 +15,7 @@ export const METER_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'meter',
   title: 'Meter',
   category: 'basics',
-  summary:
-    'Accessible scalar meter with compact, inspector, and standalone arrangements, continuous and five-segment ordinal scales, threshold notches, urgency and stale labels, and distinct zero vs missing states.',
+  summary: 'Read a value against its scale.',
   parts: [
     'root',
     'glyph',
@@ -33,9 +32,8 @@ export const METER_CATALOGUE_ENTRY: KitCatalogueEntry = {
   scenes: [
     {
       id: 'meter-inspector-stack',
-      title: 'Aligned Inspector & Compact Stacks',
-      description:
-        'Four aligned inspector rows with stable series hues alongside a compact glyph-only stack.',
+      title: 'Inspector and compact rows',
+      description: 'Follow each glyph across both groups.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const inspectorStack = v_flex()
@@ -141,9 +139,8 @@ export const METER_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'meter-boundaries',
-      title: 'Zero, Edges, Missing & Ordinal Scale',
-      description:
-        'Proof rows for 0%, 1%, 63%, 100%, missing ("Not reported"), and a five-segment ordinal level.',
+      title: 'Scale and availability',
+      description: 'Compare a measured zero with a missing reading.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -202,9 +199,8 @@ export const METER_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'meter-states-standalone',
-      title: 'Threshold, Urgency, Stale & Standalone',
-      description:
-        'Threshold notch with urgency mark, stale ("Last known") reading, pending/disabled states, and standalone full-width layout.',
+      title: 'Thresholds and freshness',
+      description: 'A notch marks the limit. Last known flags an older reading.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const standaloneWidth =

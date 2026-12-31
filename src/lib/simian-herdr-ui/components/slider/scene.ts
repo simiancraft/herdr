@@ -15,14 +15,13 @@ export const SLIDER_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'slider',
   title: 'Slider',
   category: 'basics',
-  summary:
-    'Accessible range slider with 4px well groove, tone fill, whole-end disc thumb, keyboard stepping (ArrowLeft, ArrowRight, PageUp, PageDown, Home, and End), and pointer track positioning.',
+  summary: 'Set a value within a range.',
   parts: ['root', 'label', 'track', 'fill', 'thumb', 'value', 'spinner'],
   scenes: [
     {
       id: 'slider-extremes',
-      title: 'Min, Mid, and Max Extremes',
-      description: 'Compares 0%, 50%, and 100% positions to verify the thumb stays whole at ends.',
+      title: 'Range',
+      description: 'Compare the thumb at the start, middle, and end of the track.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -31,7 +30,7 @@ export const SLIDER_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .children([
             renderSlider(ctx, {
               id: 'sink-slider-min',
-              label: 'Min (0%)',
+              label: 'Minimum',
               value: 0,
               min: 0,
               max: 100,
@@ -39,7 +38,7 @@ export const SLIDER_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderSlider(ctx, {
               id: 'sink-slider-mid',
-              label: 'Mid (50%)',
+              label: 'Midpoint',
               value: 50,
               min: 0,
               max: 100,
@@ -47,7 +46,7 @@ export const SLIDER_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderSlider(ctx, {
               id: 'sink-slider-max',
-              label: 'Max (100%)',
+              label: 'Maximum',
               value: 100,
               min: 0,
               max: 100,
@@ -58,8 +57,8 @@ export const SLIDER_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'slider-interactive',
-      title: 'Interactive Keyboard & Track Click',
-      description: 'Live sliders supporting arrow keys, page steps, bounds keys, and track clicks.',
+      title: 'Step size',
+      description: 'Click the track or use the arrow keys. Audio gain moves in steps of 5%.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -68,7 +67,7 @@ export const SLIDER_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .children([
             renderSlider(ctx, {
               id: 'sink-slider-live-gain',
-              label: 'Audio Gain',
+              label: 'Audio gain',
               defaultValue: 65,
               min: 0,
               max: 100,
@@ -96,8 +95,8 @@ export const SLIDER_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'slider-states-density',
-      title: 'States & Density',
-      description: 'Focused, disabled, read-only, pending, and compact vs regular thumb sizing.',
+      title: 'States and sizes',
+      description: 'Compare the thumb and value across both sizes.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -130,13 +129,13 @@ export const SLIDER_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderSlider(ctx, {
               id: 'sink-slider-compact',
-              label: 'Compact (12px thumb)',
+              label: 'Compact',
               defaultValue: 50,
               density: 'compact',
             }),
             renderSlider(ctx, {
               id: 'sink-slider-regular',
-              label: 'Regular (14px thumb)',
+              label: 'Regular',
               defaultValue: 50,
               density: 'regular',
             }),

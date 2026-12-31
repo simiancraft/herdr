@@ -13816,6 +13816,72 @@ function accordion2(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/simian-space/avatar.ts
+function avatar(t) {
+  const { colors: c, space: s, density: d, fontSize: f } = t;
+  const center = { alignItems: "center", justifyContent: "center" };
+  const square = (size) => ({ width: size, height: size });
+  const variants = { circle: { radius: t.radius.pill } };
+  const face = { ...center, width: "full", height: "full", overflowHidden: true };
+  const initial = (textSize, lineHeight) => ({ textSize, lineHeight });
+  const small = initial(f.sm, t.lineHeight.tight);
+  const normal = initial(f.title, t.lineHeight.sm);
+  return {
+    root: {
+      base: {
+        ...center,
+        ...square(d.regular.discSize),
+        position: "relative",
+        flexShrink: 0,
+        bg: c.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: c.edge
+      },
+      variants,
+      densities: { compact: square(d.compact.discSize) },
+      sizes: { xs: square(s.s16), sm: square(s.s20), md: square(s.s24), lg: square(s.s32) },
+      states: { disabled: { borderColor: c.rule } }
+    },
+    image: { base: face, variants },
+    fallback: {
+      base: { ...face, ...normal, textColor: c.foreground, fontWeight: t.fontWeight.medium },
+      variants,
+      densities: { compact: small },
+      sizes: {
+        xs: initial(f.nano, t.lineHeight.tight),
+        sm: small,
+        md: normal,
+        lg: initial(f.xl, t.lineHeight.title)
+      },
+      states: { disabled: { textColor: c.unknown } }
+    },
+    mark: {
+      base: {
+        ...center,
+        ...square(s.s12),
+        position: "absolute",
+        inset: { right: -s.s4, bottom: -s.s4 },
+        radius: t.radius.pill,
+        borderWidth: t.stroke.hairline,
+        borderColor: c.well,
+        bg: c.unknown,
+        textColor: c.well,
+        textSize: f.nano,
+        fontWeight: t.fontWeight.bold
+      },
+      densities: { compact: square(s.s10) },
+      sizes: { xs: square(s.s8), sm: square(s.s10), md: square(s.s12), lg: square(s.s14) },
+      tones: {
+        accent: { bg: c.accent },
+        success: { bg: c.success },
+        info: { bg: c.info },
+        warning: { bg: c.warning },
+        danger: { bg: c.danger }
+      }
+    }
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/button.ts
 function button2(t) {
   const { colors: c, space: s, density: d } = t;
@@ -13943,6 +14009,795 @@ function button2(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/simian-space/checkbox.ts
+function checkbox(t) {
+  const { colors: c, density: d, space: s } = t;
+  const square = (size) => ({ width: size, height: size });
+  const fill = (bg) => ({ bg, borderColor: bg });
+  const passive = { cursor: "default", hover: null, active: null };
+  const textStates = { invalid: { textColor: c.danger }, disabled: { textColor: c.disabled } };
+  return {
+    root: {
+      base: {
+        minHeight: d.regular.hitH,
+        gap: s.s6,
+        padding: { x: s.s6, y: s.s4 },
+        alignItems: "center",
+        cursor: "pointer",
+        bg: c.plate,
+        textColor: c.soft,
+        hover: { bg: c.hover, textColor: c.foreground },
+        active: { bg: c.press, textColor: c.foreground }
+      },
+      densities: { compact: { minHeight: d.compact.hitH } },
+      states: {
+        readonly: passive,
+        busy: passive,
+        disabled: { cursor: "not-allowed", textColor: c.disabled },
+        focused: { focusRing: { ...frame(t), inset: 0 } }
+      }
+    },
+    box: {
+      base: {
+        ...square(d.regular.glyph),
+        flexShrink: 0,
+        alignItems: "center",
+        justifyContent: "center",
+        radius: t.radius.none,
+        bg: c.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: c.edge
+      },
+      densities: { compact: square(d.compact.glyph) },
+      states: {
+        checked: fill(c.accent),
+        indeterminate: { borderColor: c.accent },
+        invalid: { borderColor: c.danger },
+        disabled: { borderColor: c.disabled }
+      },
+      compoundStates: {
+        "neutral:checked": fill(c.foreground),
+        "success:checked": fill(c.success),
+        "warning:checked": fill(c.warning),
+        "danger:checked": fill(c.danger),
+        "info:checked": fill(c.info)
+      },
+      whenStates: [
+        { all: ["checked", "invalid"], style: fill(c.danger) },
+        { all: ["checked", "disabled"], style: fill(c.disabled) }
+      ]
+    },
+    indicator: {
+      base: {
+        textColor: c.well,
+        textSize: t.fontSize.sm,
+        fontWeight: t.fontWeight.bold,
+        lineHeight: t.lineHeight.tight
+      },
+      densities: { compact: { textSize: t.fontSize.xs } },
+      states: { indeterminate: { textColor: c.accent } },
+      whenStates: [
+        { all: ["indeterminate", "invalid"], style: textStates.invalid },
+        { all: ["indeterminate", "disabled"], style: textStates.disabled }
+      ]
+    },
+    label: {
+      base: { textSize: t.fontSize.md, lineHeight: t.lineHeight.body },
+      sizes: {
+        xs: { textSize: t.fontSize.xs, lineHeight: t.lineHeight.sm },
+        sm: { textSize: t.fontSize.sm, lineHeight: t.lineHeight.sm },
+        lg: { textSize: t.fontSize.lg, lineHeight: t.lineHeight.lg }
+      },
+      states: textStates
+    },
+    description: {
+      base: { textColor: c.muted, textSize: t.fontSize.xs, lineHeight: t.lineHeight.sm },
+      states: textStates
+    },
+    spinner: pending(t)
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/collapsible.ts
+function collapsible(t) {
+  const {
+    colors: c,
+    density: { compact, regular },
+    space: s
+  } = t;
+  const disabled = { textColor: c.disabled };
+  return {
+    root: { base: { width: "full" } },
+    trigger: {
+      base: {
+        width: "full",
+        minHeight: regular.hitH,
+        padding: { x: regular.rowInsetX },
+        alignItems: "center",
+        gap: s.s8,
+        cursor: "pointer",
+        bg: c.plate,
+        textColor: c.foreground,
+        textSize: t.fontSize.title,
+        lineHeight: t.lineHeight.title,
+        fontWeight: t.fontWeight.medium,
+        hover: { bg: c.hover },
+        active: { bg: c.press }
+      },
+      densities: {
+        compact: {
+          minHeight: compact.hitH,
+          padding: { x: compact.rowInsetX },
+          textSize: t.fontSize.md
+        }
+      },
+      states: {
+        open: { edgeRules: { bottom: { width: t.stroke.hairline, color: c.rule } } },
+        focused: { focusRing: frame(t) },
+        busy: { hover: null, active: null, cursor: "default" },
+        disabled: { ...disabled, cursor: "not-allowed" }
+      }
+    },
+    title: { base: { minWidth: 0, flexGrow: 1, truncate: true } },
+    count: {
+      base: { fontFamily: READOUT_FONT, flexShrink: 0, textColor: c.soft, textSize: t.fontSize.sm },
+      states: { disabled }
+    },
+    spinner: pending(t),
+    chevron: {
+      base: {
+        flexShrink: 0,
+        width: regular.indicator,
+        textSize: regular.indicator,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: c.soft,
+        glyph: { orientation: "right", text: "▸" }
+      },
+      densities: { compact: { width: compact.indicator, textSize: compact.indicator } },
+      states: {
+        open: { glyph: { orientation: "down", text: "▾" }, textColor: c.foreground },
+        disabled
+      }
+    },
+    body: {
+      base: {
+        width: "full",
+        padding: regular.rowInsetX,
+        gap: s.s6,
+        bg: c.glass,
+        textColor: c.soft,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body
+      },
+      densities: { compact: { padding: compact.rowInsetX } },
+      states: {
+        closed: { height: 0, padding: 0, overflowHidden: true, opacity: t.opacity.transparent },
+        disabled
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/meter.ts
+function meter(t) {
+  const {
+    colors: c,
+    space: s,
+    density: { compact, regular }
+  } = t;
+  const control = {
+    textSize: t.fontSize.sm,
+    lineHeight: t.lineHeight.sm,
+    fontWeight: t.fontWeight.medium
+  };
+  const body = {
+    textSize: t.fontSize.md,
+    lineHeight: t.lineHeight.body,
+    fontWeight: t.fontWeight.regular
+  };
+  const title = {
+    textSize: t.fontSize.title,
+    lineHeight: t.lineHeight.title,
+    fontWeight: t.fontWeight.semibold
+  };
+  const glyph = (size) => ({ width: size, height: size });
+  const compactGlyph = glyph(compact.glyph);
+  const rail = { width: 3 * s.s32, height: t.control.progressH, flexShrink: 0 };
+  const variants = {
+    compact: { width: 3 * s.s24, height: t.control.sliderTrackH },
+    standalone: { width: "full" }
+  };
+  const well = {
+    bg: c.well,
+    borderWidth: { x: t.stroke.hairline },
+    borderColor: c.edge,
+    radius: t.radius.none
+  };
+  return {
+    root: {
+      base: { minHeight: s.s24, gap: s.s8, alignItems: "center" },
+      variants: {
+        compact: { minHeight: s.s20, gap: s.s6 },
+        standalone: { width: "full", gap: s.s6, alignItems: "stretch" }
+      }
+    },
+    glyph: {
+      base: {
+        ...glyph(regular.glyph),
+        flexShrink: 0,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: c.accent,
+        ...control
+      },
+      densities: { compact: compactGlyph },
+      variants: { compact: compactGlyph },
+      tones: {
+        neutral: { textColor: c.soft },
+        info: { textColor: c.info },
+        success: { textColor: c.success },
+        warning: { textColor: c.warning },
+        danger: { textColor: c.danger }
+      }
+    },
+    label: {
+      base: {
+        width: 3 * s.s32 + s.s24,
+        minWidth: 0,
+        flexShrink: 1,
+        truncate: true,
+        textColor: c.soft,
+        ...body
+      },
+      variants: {
+        compact: { width: 2 * s.s32, ...control },
+        standalone: { width: "auto", flexGrow: 1, textColor: c.foreground, ...title }
+      }
+    },
+    track: { base: { ...rail, ...well, position: "relative", alignItems: "center" }, variants },
+    fill: {
+      base: { height: "full", bg: c.accent, radius: t.radius.none },
+      tones: {
+        neutral: { bg: c.soft },
+        info: { bg: c.info },
+        success: { bg: c.success },
+        warning: { bg: c.warning },
+        danger: { bg: c.danger }
+      }
+    },
+    segment: {
+      base: { ...well, flexGrow: 1, height: "full", overflowHidden: true },
+      states: { active: { bg: c.accent, borderWidth: t.stroke.none } },
+      compoundStates: {
+        "neutral:active": { bg: c.solid },
+        "info:active": { bg: c.info },
+        "success:active": { bg: c.success },
+        "warning:active": { bg: c.warning },
+        "danger:active": { bg: c.danger }
+      }
+    },
+    threshold: {
+      base: {
+        position: "absolute",
+        inset: { top: 0 },
+        height: "full",
+        width: t.stroke.strong,
+        bg: c.foreground
+      }
+    },
+    value: {
+      base: {
+        ...body,
+        fontFamily: READOUT_FONT,
+        minWidth: 3 * s.s32,
+        flexShrink: 0,
+        justifyContent: "end",
+        alignItems: "center",
+        textColor: c.foreground
+      },
+      variants: {
+        compact: { ...control, minWidth: 2 * s.s32 + s.s24, margin: { left: s.s2 } },
+        standalone: { ...title, minWidth: 0 }
+      }
+    },
+    status: {
+      base: { ...control, textSize: t.fontSize.xs, flexShrink: 0, textColor: c.muted },
+      states: { active: { textColor: c.warning, fontWeight: t.fontWeight.semibold } },
+      compoundStates: { "danger:active": { textColor: c.danger } }
+    },
+    spinner: pending(t),
+    missing: {
+      base: {
+        ...rail,
+        borderWidth: { bottom: t.stroke.strong },
+        borderColor: c.unknown,
+        borderStyle: "dashed"
+      },
+      variants
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/pagination.ts
+function pagination(t) {
+  const {
+    colors: c,
+    space: s,
+    density: { compact, regular }
+  } = t;
+  const center = { alignItems: "center", justifyContent: "center", flexShrink: 0 };
+  const disabled = { textColor: c.disabled };
+  const target = {
+    ...center,
+    height: regular.hitH,
+    bg: c.plate,
+    textColor: c.soft,
+    cursor: "pointer",
+    hover: { bg: c.hover, textColor: c.foreground },
+    active: { bg: c.press }
+  };
+  const states = {
+    focused: { focusRing: frame(t) },
+    disabled: { ...disabled, cursor: "not-allowed" }
+  };
+  const arrow = {
+    base: {
+      ...target,
+      width: regular.hitH,
+      textSize: t.fontSize.lg,
+      borderWidth: t.stroke.hairline,
+      borderColor: c.rule
+    },
+    densities: { compact: { width: compact.hitH, height: compact.hitH } },
+    states
+  };
+  const densities = { compact: { height: compact.hitH } };
+  return {
+    root: { base: { alignItems: "center", gap: s.s4, textSize: t.fontSize.sm } },
+    previous: arrow,
+    next: arrow,
+    caption: {
+      base: {
+        ...center,
+        minWidth: s.s32 * 2 + s.s16,
+        height: regular.hitH,
+        bg: c.glass,
+        textColor: c.soft
+      },
+      densities,
+      states: { disabled }
+    },
+    current: {
+      base: {
+        minWidth: s.s16,
+        justifyContent: "end",
+        textColor: c.foreground,
+        fontWeight: t.fontWeight.semibold
+      },
+      states: { disabled }
+    },
+    total: { base: { textColor: c.soft }, states: { disabled } },
+    list: { base: { alignItems: "center", gap: s.s2 } },
+    page: {
+      base: { ...target, minWidth: regular.hitH, padding: { x: s.s4 } },
+      densities: { compact: { minWidth: compact.hitH, height: compact.hitH } },
+      states: {
+        ...states,
+        selected: {
+          bg: c.selected,
+          textColor: c.foreground,
+          hover: { bg: c.selectedHover },
+          edgeRules: { bottom: { width: t.stroke.strong, color: c.accent } }
+        }
+      }
+    },
+    ellipsis: {
+      base: { ...center, minWidth: s.s16, height: regular.hitH, textColor: c.dim },
+      densities
+    },
+    spinner: pending(t)
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/progress.ts
+function progress(t) {
+  const { colors: c, space: s } = t;
+  const body = {
+    textSize: t.fontSize.md,
+    lineHeight: t.lineHeight.body,
+    fontWeight: t.fontWeight.regular
+  };
+  const compact = {
+    textSize: t.fontSize.sm,
+    lineHeight: t.lineHeight.sm,
+    fontWeight: t.fontWeight.medium
+  };
+  return {
+    root: { base: { width: "full", gap: s.s4 }, densities: { compact: { gap: s.s2 } } },
+    header: {
+      base: { width: "full", gap: s.s8, alignItems: "center", justifyContent: "end" },
+      densities: { compact: { gap: s.s6 } }
+    },
+    label: {
+      base: { ...body, minWidth: 0, flexGrow: 1, flexShrink: 1, truncate: true, textColor: c.soft },
+      densities: { compact },
+      states: { disabled: { textColor: c.muted } }
+    },
+    value: {
+      base: { ...body, fontFamily: READOUT_FONT, flexShrink: 0, textColor: c.foreground },
+      densities: { compact },
+      variants: { indeterminate: { textColor: c.soft }, unavailable: { textColor: c.unknown } }
+    },
+    track: {
+      base: {
+        position: "relative",
+        width: "full",
+        height: t.control.progressH,
+        bg: c.well,
+        radius: t.radius.pill,
+        overflowHidden: true,
+        alignItems: "center"
+      },
+      densities: { compact: { height: t.control.sliderTrackH } }
+    },
+    fill: {
+      base: { height: "full", bg: c.accent, radius: t.radius.pill },
+      tones: {
+        neutral: { bg: c.soft },
+        info: { bg: c.info },
+        success: { bg: c.success },
+        warning: { bg: c.warning },
+        danger: { bg: c.danger }
+      },
+      states: {
+        indeterminate: {
+          position: "absolute",
+          inset: { left: 0, top: 0 },
+          width: s.s32,
+          loops: [
+            {
+              property: "left",
+              from: 0,
+              to: s.s32,
+              period: t.motion.cycleMs,
+              easing: "ease-in-out"
+            }
+          ]
+        },
+        disabled: { bg: c.disabled }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/radio.ts
+function radio(t) {
+  const { colors: c, density: d, space: s } = t;
+  const disc = (size) => ({ width: size, height: size, radius: t.radius.pill });
+  const disabled = { textColor: c.disabled };
+  return {
+    root: {
+      base: { gap: s.s4, alignItems: "stretch" },
+      variants: { horizontal: { gap: s.s8, alignItems: "center" } }
+    },
+    item: {
+      base: {
+        minHeight: d.regular.hitH,
+        padding: { x: d.regular.insetX, y: s.s6 },
+        gap: s.s6,
+        alignItems: "center",
+        bg: c.plate,
+        textColor: c.soft,
+        cursor: "pointer",
+        hover: { bg: c.hover, textColor: c.foreground },
+        active: { bg: c.press, textColor: c.foreground }
+      },
+      densities: {
+        compact: { minHeight: d.compact.hitH, padding: { x: d.compact.insetX, y: s.s4 } }
+      },
+      states: {
+        checked: { textColor: c.foreground },
+        readonly: { cursor: "default", hover: null, active: null },
+        disabled: { ...disabled, cursor: "not-allowed" },
+        focused: { focusRing: { ...frame(t), inset: 0 } }
+      }
+    },
+    circle: {
+      base: {
+        ...disc(d.regular.glyph),
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        bg: c.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: c.edge
+      },
+      densities: { compact: disc(d.compact.glyph) },
+      states: {
+        checked: { borderColor: c.accent },
+        disabled: { borderColor: c.disabled }
+      },
+      compoundStates: {
+        "neutral:checked": { borderColor: c.foreground },
+        "info:checked": { borderColor: c.info },
+        "success:checked": { borderColor: c.success },
+        "warning:checked": { borderColor: c.warning },
+        "danger:checked": { borderColor: c.danger }
+      }
+    },
+    dot: {
+      base: { ...disc(s.s8), bg: c.accent },
+      densities: { compact: disc(s.s6) },
+      tones: {
+        neutral: { bg: c.foreground },
+        info: { bg: c.info },
+        success: { bg: c.success },
+        warning: { bg: c.warning },
+        danger: { bg: c.danger }
+      }
+    },
+    label: {
+      base: { textSize: t.fontSize.md, lineHeight: t.lineHeight.body },
+      states: { disabled }
+    },
+    description: {
+      base: { textColor: c.muted, textSize: t.fontSize.xs, lineHeight: t.lineHeight.sm },
+      states: { disabled }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/rating.ts
+function rating(t) {
+  const {
+    colors: c,
+    density: { compact, regular },
+    space: s
+  } = t;
+  const cell = (size) => ({ width: size, height: size });
+  const passive = { cursor: "default", hover: null, active: null };
+  const target = {
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    cursor: "pointer",
+    hover: { bg: c.hover, textColor: c.foreground },
+    active: { bg: c.press, textColor: c.accent }
+  };
+  const interaction = {
+    readonly: passive,
+    busy: passive,
+    focused: { focusRing: frame(t) },
+    disabled: { cursor: "not-allowed", textColor: c.disabled }
+  };
+  return {
+    root: { base: { gap: s.s8, alignItems: "center" } },
+    marks: { base: { gap: s.s2, alignItems: "center", flexShrink: 0 } },
+    mark: {
+      base: { ...target, ...cell(regular.hitH) },
+      densities: { compact: cell(compact.hitH) },
+      states: { ...interaction, active: { bg: c.selected } }
+    },
+    glyph: {
+      base: {
+        alignItems: "center",
+        justifyContent: "center",
+        textSize: regular.glyph,
+        textColor: c.edge
+      },
+      densities: { compact: { textSize: compact.glyph } },
+      states: {
+        selected: { textColor: c.foreground },
+        highlighted: { textColor: c.accent },
+        disabled: { textColor: c.disabled }
+      },
+      whenStates: [{ all: ["selected", "disabled"], style: { textColor: c.soft } }]
+    },
+    caption: {
+      base: {
+        minWidth: s.s32 + s.s16,
+        flexShrink: 0,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        textColor: c.foreground
+      },
+      states: { highlighted: { textColor: c.accent } }
+    },
+    clear: {
+      base: {
+        ...target,
+        height: regular.hitH,
+        padding: { x: s.s8 },
+        textSize: t.fontSize.sm,
+        textColor: c.soft
+      },
+      densities: { compact: { height: compact.hitH } },
+      states: interaction
+    },
+    spinner: pending(t)
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/segmented-control.ts
+function segmentedControl(t) {
+  const { colors: c, density: d, space: s } = t;
+  return {
+    root: {
+      base: {
+        height: d.regular.hitH,
+        alignItems: "stretch",
+        bg: c.plate,
+        radius: t.radius.none,
+        overflowHidden: true
+      },
+      densities: { compact: { height: d.compact.hitH } },
+      sizes: {
+        xs: { height: d.compact.hitH },
+        sm: { height: d.compact.hitH },
+        lg: { height: t.control.lgH }
+      }
+    },
+    segment: {
+      base: {
+        height: "full",
+        minWidth: 0,
+        padding: { x: d.regular.insetX },
+        gap: s.s4,
+        alignItems: "center",
+        justifyContent: "center",
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        textColor: c.soft,
+        cursor: "pointer",
+        hover: { bg: c.hover, textColor: c.foreground },
+        active: { bg: c.press, textColor: c.foreground }
+      },
+      densities: { compact: { padding: { x: d.compact.insetX } } },
+      sizes: {
+        xs: { padding: { x: s.s6 }, textSize: t.fontSize.xs },
+        sm: { padding: { x: s.s8 }, textSize: t.fontSize.xs },
+        lg: { padding: { x: s.s16 }, textSize: t.fontSize.md }
+      },
+      states: {
+        selected: {
+          bg: c.selected,
+          textColor: c.foreground,
+          edgeRules: { bottom: { width: t.stroke.strong, color: c.accent } },
+          hover: { bg: c.selectedHover }
+        },
+        readonly: { cursor: "default", hover: null, active: null },
+        disabled: { bg: c.transparent, textColor: c.disabled, cursor: "not-allowed" },
+        focused: { focusRing: frame(t) }
+      }
+    },
+    glyph: { base: { flexShrink: 0, alignItems: "center", justifyContent: "center" } },
+    label: { base: { minWidth: 0, truncate: true } },
+    divider: {
+      base: { width: t.stroke.hairline, height: "full", bg: c.rule, flexShrink: 0 }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/separator.ts
+function separator2(t) {
+  const { compact, regular } = t.density;
+  const rule = {
+    base: { bg: t.colors.rule, flexGrow: 1 },
+    variants: {
+      horizontal: { height: t.stroke.hairline },
+      vertical: { width: t.stroke.hairline }
+    }
+  };
+  const horizontal = (x) => ({ width: "full", padding: { x } });
+  const vertical = (y) => ({ height: "full", padding: { y } });
+  return {
+    root: {
+      base: { alignItems: "center", gap: t.space.s8 },
+      variants: {
+        horizontal: { width: "full" },
+        vertical: { height: "full" },
+        "horizontal-inset-compact": horizontal(compact.rowInsetX),
+        "horizontal-inset-regular": horizontal(regular.rowInsetX),
+        "vertical-inset-compact": vertical(compact.rowInsetX),
+        "vertical-inset-regular": vertical(regular.rowInsetX)
+      }
+    },
+    leadingRule: rule,
+    trailingRule: rule,
+    caption: {
+      base: {
+        flexShrink: 0,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/slider.ts
+function slider(t) {
+  const {
+    colors: c,
+    density: { compact, regular },
+    space: s
+  } = t;
+  const control = {
+    textSize: t.fontSize.sm,
+    lineHeight: t.lineHeight.sm,
+    fontWeight: t.fontWeight.medium
+  };
+  const rail = { height: t.control.sliderTrackH, radius: t.radius.pill };
+  const disc = (size) => ({ width: size, height: size });
+  const passive = { cursor: "default", hover: null, active: null };
+  return {
+    root: {
+      base: { minHeight: regular.hitH, gap: s.s8, alignItems: "center" },
+      densities: { compact: { minHeight: compact.hitH } }
+    },
+    label: {
+      base: {
+        ...control,
+        width: 3 * s.s32,
+        minWidth: 0,
+        flexShrink: 1,
+        truncate: true,
+        textColor: c.soft
+      },
+      states: { disabled: { textColor: c.disabled } }
+    },
+    track: {
+      base: { ...rail, position: "relative", flexShrink: 0, bg: c.well, cursor: "pointer" },
+      states: { readonly: { cursor: "default" }, disabled: { bg: c.rule, cursor: "not-allowed" } }
+    },
+    fill: {
+      base: { ...rail, position: "absolute", inset: { left: 0, top: 0 }, bg: c.accent },
+      tones: {
+        neutral: { bg: c.soft },
+        info: { bg: c.info },
+        success: { bg: c.success },
+        warning: { bg: c.warning },
+        danger: { bg: c.danger }
+      },
+      states: { disabled: { bg: c.muted } }
+    },
+    thumb: {
+      base: {
+        ...disc(regular.indicator),
+        position: "absolute",
+        bg: c.foreground,
+        radius: t.radius.pill,
+        borderWidth: t.stroke.hairline,
+        borderColor: c.well,
+        cursor: "pointer",
+        hover: { borderColor: c.accent },
+        active: { bg: c.accent, borderColor: c.well }
+      },
+      densities: { compact: disc(compact.indicator) },
+      states: {
+        readonly: passive,
+        focused: { focusRing: { ...frame(t), inset: 0 } },
+        disabled: { bg: c.disabled, cursor: "not-allowed" }
+      }
+    },
+    value: {
+      base: {
+        ...control,
+        minWidth: s.s32,
+        flexShrink: 0,
+        justifyContent: "end",
+        alignItems: "center",
+        textColor: c.foreground
+      }
+    },
+    spinner: pending(t)
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/switch.ts
 function switchSkin(t) {
   const {
@@ -14042,10 +14897,291 @@ function switchSkin(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/simian-space/tabs.ts
+function tabs(t) {
+  const {
+    colors: c,
+    density: { compact, regular },
+    space: s
+  } = t;
+  const rule = { width: t.stroke.hairline, color: c.rule };
+  return {
+    root: { base: { width: "full" } },
+    list: {
+      base: {
+        width: "full",
+        minHeight: regular.rowH,
+        alignItems: "stretch",
+        bg: c.glass,
+        edgeRules: { bottom: rule }
+      },
+      densities: { compact: { minHeight: compact.rowH } },
+      variants: { vertical: { width: "auto", edgeRules: { bottom: null, right: rule } } }
+    },
+    trigger: {
+      base: {
+        position: "relative",
+        minHeight: regular.rowH,
+        padding: { x: s.s8 },
+        alignItems: "center",
+        justifyContent: "center",
+        cursor: "pointer",
+        textColor: c.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        hover: { bg: c.hover, textColor: c.foreground },
+        active: { bg: c.press }
+      },
+      densities: { compact: { minHeight: compact.rowH, padding: { x: s.s6 } } },
+      variants: { vertical: { justifyContent: "start" } },
+      states: {
+        selected: { textColor: c.accent },
+        focused: { focusRing: frame(t) },
+        disabled: { textColor: c.disabled, cursor: "not-allowed" }
+      }
+    },
+    indicator: {
+      base: {
+        position: "absolute",
+        inset: { left: 0, right: 0, bottom: 0 },
+        height: s.s8,
+        justifyContent: "center",
+        alignItems: "center",
+        textSize: t.fontSize.xs,
+        lineHeight: s.s8,
+        textColor: c.accent,
+        glyph: { text: "▴" },
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: c.accent
+      },
+      variants: {
+        vertical: {
+          inset: { top: 0, bottom: 0, right: 0 },
+          width: s.s8,
+          height: "full",
+          glyph: { text: "◂" },
+          borderWidth: { right: t.stroke.hairline }
+        }
+      }
+    },
+    panel: {
+      base: {
+        minWidth: 0,
+        flexGrow: 1,
+        padding: { x: s.s8, y: regular.panelPadBottom },
+        gap: s.s8,
+        bg: c.plate,
+        textColor: c.foreground,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body
+      },
+      densities: { compact: { padding: { x: s.s6, y: compact.panelPadBottom } } }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/toggle.ts
+function toggle(t) {
+  const { colors: c, density: d, space: s } = t;
+  const latched = {
+    bg: c.selected,
+    textColor: c.foreground,
+    edgeRules: { bottom: { width: t.stroke.strong, color: c.accent } },
+    hover: { bg: c.selectedHover }
+  };
+  const held = { bg: c.press, textColor: c.foreground };
+  const glyph = (size) => ({ width: size, height: size, textSize: size, glyph: { size } });
+  const lit = { glyph: { color: c.foreground } };
+  return {
+    root: {
+      base: {
+        position: "relative",
+        height: d.regular.hitH,
+        padding: { x: d.regular.insetX },
+        gap: s.s6,
+        alignItems: "center",
+        justifyContent: "center",
+        radius: t.radius.none,
+        bg: c.plate,
+        textColor: c.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: { bg: c.hover, textColor: c.foreground },
+        active: held
+      },
+      variants: {
+        outline: { borderWidth: t.stroke.hairline, borderColor: c.edge },
+        subtle: { bg: c.glass }
+      },
+      densities: {
+        compact: { height: d.compact.hitH, padding: { x: d.compact.insetX }, gap: s.s4 }
+      },
+      sizes: {
+        xs: { height: d.compact.hitH, textSize: t.fontSize.xs },
+        sm: { height: d.compact.hitH },
+        lg: { height: t.control.lgH, textSize: t.fontSize.md }
+      },
+      states: {
+        "icon-only": { width: d.regular.hitH, padding: 0 },
+        selected: latched,
+        pressed: latched,
+        active: held,
+        busy: { cursor: "default", hover: null, active: null },
+        disabled: { cursor: "not-allowed", bg: c.plate, textColor: c.disabled },
+        focused: { focusRing: frame(t) }
+      },
+      whenStates: [
+        { all: ["icon-only"], density: "compact", style: { width: d.compact.hitH } },
+        { all: ["icon-only"], size: "xs", style: { width: d.compact.hitH } },
+        { all: ["icon-only"], size: "sm", style: { width: d.compact.hitH } },
+        { all: ["icon-only"], size: "lg", style: { width: t.control.lgH } },
+        { all: ["pressed", "active"], none: ["disabled", "busy"], style: held },
+        { all: ["pressed", "busy"], style: { hover: null } }
+      ]
+    },
+    glyph: {
+      base: {
+        ...glyph(d.regular.glyph),
+        flexShrink: 0,
+        alignItems: "center",
+        justifyContent: "center"
+      },
+      densities: { compact: glyph(d.compact.glyph) },
+      sizes: {
+        xs: glyph(t.control.iconXs),
+        sm: glyph(t.control.iconSm),
+        md: glyph(t.control.iconMd),
+        lg: glyph(t.control.iconLg)
+      },
+      states: {
+        selected: lit,
+        pressed: lit,
+        active: lit,
+        disabled: { glyph: { color: c.disabled } }
+      },
+      whenStates: [{ all: ["icon-only", "busy"], style: { opacity: 0 } }]
+    },
+    label: { base: { truncate: true, minWidth: 0 } },
+    mark: {
+      base: {
+        position: "absolute",
+        inset: { left: 0, right: 0, bottom: 0 },
+        height: t.stroke.strong,
+        bg: c.accent
+      }
+    },
+    spinner: {
+      ...pending(t),
+      states: {
+        "icon-only": {
+          position: "absolute",
+          inset: { left: 0, right: 0, top: 0, bottom: 0 },
+          alignItems: "center",
+          justifyContent: "center"
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/toolbar.ts
+function toolbar(t) {
+  const {
+    colors: c,
+    space: s,
+    density: { compact, regular }
+  } = t;
+  const marker = { width: t.stroke.strong, color: c.accent };
+  const center = { alignItems: "center", justifyContent: "center", flexShrink: 0 };
+  return {
+    root: {
+      base: { padding: s.s8, alignItems: "center", bg: c.glass },
+      densities: { compact: { padding: s.s6 } },
+      variants: { vertical: { alignItems: "stretch" } }
+    },
+    group: {
+      base: { gap: s.s2, alignItems: "center" },
+      variants: { vertical: { alignItems: "stretch" } }
+    },
+    separator: {
+      base: {
+        width: t.stroke.hairline,
+        height: regular.discSize,
+        margin: { x: s.s8 },
+        bg: c.rule,
+        flexShrink: 0
+      },
+      densities: { compact: { height: compact.discSize } },
+      variants: { vertical: { width: "full", height: t.stroke.hairline, margin: { y: s.s8 } } }
+    },
+    item: {
+      base: {
+        ...center,
+        minWidth: regular.hitH,
+        height: regular.hitH,
+        padding: { x: s.s8 },
+        gap: s.s6,
+        bg: c.transparent,
+        textColor: c.soft,
+        textSize: t.fontSize.sm,
+        cursor: "pointer",
+        hover: { bg: c.hover, textColor: c.foreground },
+        active: { bg: c.press }
+      },
+      densities: {
+        compact: { minWidth: compact.hitH, height: compact.hitH, padding: { x: s.s6 }, gap: s.s4 }
+      },
+      states: {
+        "icon-only": { width: regular.hitH, padding: 0 },
+        selected: {
+          bg: c.selected,
+          textColor: c.foreground,
+          edgeRules: { bottom: marker },
+          hover: { bg: c.selectedHover }
+        },
+        focused: { focusRing: frame(t) },
+        busy: { cursor: "default", hover: null, active: null },
+        disabled: { cursor: "not-allowed", textColor: c.disabled }
+      },
+      compoundStates: {
+        "compact:icon-only": { width: compact.hitH },
+        "vertical:selected": { edgeRules: { bottom: null, left: marker } }
+      }
+    },
+    icon: {
+      base: { ...center, minWidth: t.control.iconSm, textSize: regular.glyph },
+      densities: { compact: { textSize: compact.glyph } }
+    },
+    label: { base: { truncate: true, minWidth: 0 } },
+    spinner: pending(t)
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/skin.ts
 var SIMIAN_SPACE_SKIN = defineSkin({
   name: "simian-space",
-  components: { button: button2, switch: switchSkin, accordion: accordion2 }
+  components: {
+    button: button2,
+    switch: switchSkin,
+    accordion: accordion2,
+    meter,
+    progress,
+    toggle,
+    checkbox,
+    tabs,
+    separator: separator2,
+    collapsible,
+    radio,
+    "segmented-control": segmentedControl,
+    slider,
+    avatar,
+    rating,
+    pagination,
+    toolbar
+  }
 });
 
 // src/mods/simian-space/views/components/index.ts
@@ -20357,7 +21493,7 @@ function renderPart(options) {
     });
   }
   wirePartEvents(el, instance, part, partAddress, env.host);
-  if (options.glyphOrientation !== void 0 && options.children === void 0) {
+  if ((options.glyphOrientation !== void 0 || resolvedStyle.glyph?.text !== void 0) && options.children === void 0) {
     el.child(renderSkinGlyph(resolvedStyle, options.glyphOrientation));
   }
   if (options.pendingIndicator === true && options.children === void 0) {
@@ -20879,7 +22015,7 @@ function createDisclosure(context) {
       source: details?.source
     });
   };
-  const toggle = (details) => {
+  const toggle2 = (details) => {
     const currentOpen = change.latest("open");
     return setOpen(!currentOpen, {
       reason: details?.reason ?? "trigger-press",
@@ -20891,12 +22027,12 @@ function createDisclosure(context) {
     setOpen,
     open: (details) => setOpen(true, details),
     close: (details) => setOpen(false, details),
-    toggle,
+    toggle: toggle2,
     handleKeyDown: (event) => {
       if (!TRIGGER_KEYS.has(event.key)) return false;
       event.stopPropagation();
       if (event.isHeld) return false;
-      return toggle({ reason: "trigger-press", source: "keyboard" });
+      return toggle2({ reason: "trigger-press", source: "keyboard" });
     }
   };
 }
@@ -22976,13 +24112,13 @@ var AVATAR_CATALOGUE_ENTRY = {
   id: "avatar",
   title: "Avatar",
   category: "basics",
-  summary: "Subject portrait with deterministic single-initial or glyph fallback in fixed square bounds, optional bottom-end status mark, and zero row reflow.",
+  summary: "Show a portrait, an initial, or an availability mark.",
   parts: ["root", "image", "fallback", "mark"],
   scenes: [
     {
       id: "avatar-alignment",
-      title: "Loaded, Broken & Unavailable Alignment",
-      description: "Loaded image beside a broken-image initial fallback, missing-image initial, and unavailable subject in one aligned row with zero reflow.",
+      title: "Image fallbacks",
+      description: "Compare a loaded portrait with missing and unavailable images.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex54().id("scene-avatar-alignment").gap(tokens.space.s16).items_center().flex_wrap().children([
@@ -22993,7 +24129,7 @@ var AVATAR_CATALOGUE_ENTRY = {
             renderAvatar(ctx, {
               id: "sink-avatar-loaded",
               name: "Ada Lovelace",
-              src: "thumb-0.png",
+              src: "mods/simian-space/thumb-0.png",
               statusTone: "success",
               tooltip: "Ada Lovelace (online)"
             })
@@ -23037,8 +24173,8 @@ var AVATAR_CATALOGUE_ENTRY = {
     },
     {
       id: "avatar-status-marks",
-      title: "Status Marks & Tones",
-      description: "Bottom-end 10/12 status marks with 1px well keyline across semantic tones and glyph marks.",
+      title: "Status marks",
+      description: "Compare six colors and an alert symbol.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex54().id("scene-avatar-status-marks").gap(tokens.space.s12).items_center().flex_wrap().children([
@@ -23070,8 +24206,8 @@ var AVATAR_CATALOGUE_ENTRY = {
     },
     {
       id: "avatar-density-shapes",
-      title: "Density, Sizes & Shapes",
-      description: "Compact 20x20 versus regular 24x24 density, xs through lg sizes, and square versus circle shapes.",
+      title: "Sizes and shapes",
+      description: "Compare both densities, square and round frames, and four sizes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex54().id("scene-avatar-density-shapes").gap(tokens.space.s16).items_center().flex_wrap().children([
@@ -23955,7 +25091,7 @@ function createToggle(context) {
       source: details?.source
     });
   };
-  const toggle = (details) => {
+  const toggle2 = (details) => {
     if (!canMutate()) return false;
     const latest = change.latest("checked");
     const nextBool = latest !== true;
@@ -23978,14 +25114,14 @@ function createToggle(context) {
     if (!(isSpace || isEnter)) return false;
     event.stopPropagation();
     if (event.isHeld) return false;
-    return toggle({ reason: "press", source: "keyboard" });
+    return toggle2({ reason: "press", source: "keyboard" });
   };
   return {
     getChecked: () => context.store.get().checked,
     isChecked: () => context.store.get().checked === true,
     isIndeterminate: () => context.store.get().checked === "indeterminate",
     setChecked,
-    toggle,
+    toggle: toggle2,
     reset,
     handleKeyDown
   };
@@ -24165,13 +25301,13 @@ var CHECKBOX_CATALOGUE_ENTRY = {
   id: "checkbox",
   title: "Checkbox",
   category: "basics",
-  summary: "Accessible tri-state checkbox supporting unchecked, mixed, and checked states, Space keyboard toggling, parent-child grouping, and compact or regular density.",
+  summary: "Select one option or a whole group.",
   parts: ["root", "box", "indicator", "label", "description", "spinner"],
   scenes: [
     {
       id: "checkbox-parent-child",
-      title: "Interactive Parent & Child Group",
-      description: "Toggling the parent checks or unchecks every child; toggling a single child updates the parent to mixed.",
+      title: "Telemetry channels",
+      description: "Choose one channel, then select the whole group.",
       render: (ctx) => {
         const { tokens, host } = resolveRenderEnvironment(ctx);
         const initialParent = deriveParentCheckboxState(
@@ -24214,8 +25350,8 @@ var CHECKBOX_CATALOGUE_ENTRY = {
     },
     {
       id: "checkbox-states",
-      title: "Unchecked, Mixed & Checked States",
-      description: "Tri-state checkboxes across resting, focused, disabled, read-only, invalid, and pending states.",
+      title: "Selection and availability",
+      description: "A dash means part of the group is selected.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex57().id("scene-checkbox-states").gap(tokens.space.s16).items_center().flex_wrap().children([
@@ -24295,8 +25431,8 @@ var CHECKBOX_CATALOGUE_ENTRY = {
     },
     {
       id: "checkbox-density",
-      title: "Compact & Regular Density",
-      description: "Square 14 px compact boxes and 16 px regular boxes across unchecked, mixed, checked, and aria-label controls.",
+      title: "Compact and regular",
+      description: "Compare the three states at both sizes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex57().id("scene-checkbox-density").gap(tokens.space.s16).items_center().flex_wrap().children([
@@ -24383,8 +25519,8 @@ var collapsiblePrimitive = definePrimitive({
     ...extractCollapsibleFlags(options)
   }),
   api: (context) => {
-    const { isOpen, setOpen, open, close, toggle } = createDisclosure(context);
-    return { isOpen, setOpen, open, close, toggle };
+    const { isOpen, setOpen, open, close, toggle: toggle2 } = createDisclosure(context);
+    return { isOpen, setOpen, open, close, toggle: toggle2 };
   },
   slots: (slot) => ({
     root: slot({
@@ -24521,13 +25657,13 @@ var COLLAPSIBLE_CATALOGUE_ENTRY = {
   id: "collapsible",
   title: "Collapsible",
   category: "basics",
-  summary: "Single-block disclosure with a persistent trigger, aligned trailing count and end chevron, optional mounted panel preservation, and keyboard activation.",
+  summary: "Show or hide a section from its heading.",
   parts: ["root", "trigger", "title", "count", "spinner", "chevron", "body"],
   scenes: [
     {
       id: "collapsible-interactive",
-      title: "Interactive Disclosure",
-      description: "Click, Enter, or Space toggles the panel while keeping the heading visible.",
+      title: "Disclosure",
+      description: "Click the heading or press Enter or Space.",
       render: (ctx) => renderCollapsible(ctx, {
         id: "sink-col-interactive",
         title: "Active Diagnostics",
@@ -24538,8 +25674,8 @@ var COLLAPSIBLE_CATALOGUE_ENTRY = {
     },
     {
       id: "collapsible-long-card",
-      title: "Collapsed vs Expanded Long Card",
-      description: "Long titles clip cleanly at the end so the trailing count and end chevron stay aligned across collapsed and expanded states.",
+      title: "Long titles",
+      description: "The count stays visible when the title shortens.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex51().id("scene-collapsible-long-card").gap(tokens.space.s8).w_full().children([
@@ -24562,8 +25698,8 @@ var COLLAPSIBLE_CATALOGUE_ENTRY = {
     },
     {
       id: "collapsible-states",
-      title: "Focused, Pending & Disabled States",
-      description: "Keyboard focus frame on the trigger, busy indicator without geometry reflow, and disabled headers retaining their open or closed direction.",
+      title: "Focus and availability",
+      description: "Check the heading as the panel refreshes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex51().id("scene-collapsible-states").gap(tokens.space.s8).w_full().children([
@@ -24604,8 +25740,8 @@ var COLLAPSIBLE_CATALOGUE_ENTRY = {
     },
     {
       id: "collapsible-density",
-      title: "Compact vs Regular Density",
-      description: "Independent compact (28 px trigger, 10 px inset) and regular (32 px trigger, 12 px inset) metrics.",
+      title: "Compact and regular",
+      description: "Compare heading height and panel spacing.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex51().id("scene-collapsible-density").gap(tokens.space.s8).w_full().children([
@@ -25946,7 +27082,7 @@ var METER_CATALOGUE_ENTRY = {
   id: "meter",
   title: "Meter",
   category: "basics",
-  summary: "Accessible scalar meter with compact, inspector, and standalone arrangements, continuous and five-segment ordinal scales, threshold notches, urgency and stale labels, and distinct zero vs missing states.",
+  summary: "Read a value against its scale.",
   parts: [
     "root",
     "glyph",
@@ -25963,8 +27099,8 @@ var METER_CATALOGUE_ENTRY = {
   scenes: [
     {
       id: "meter-inspector-stack",
-      title: "Aligned Inspector & Compact Stacks",
-      description: "Four aligned inspector rows with stable series hues alongside a compact glyph-only stack.",
+      title: "Inspector and compact rows",
+      description: "Follow each glyph across both groups.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const inspectorStack = v_flex56().id("scene-meter-inspector-col").gap(tokens.space.s4).p(tokens.space.s12).bg(tokens.colors.plate).children([
@@ -26053,8 +27189,8 @@ var METER_CATALOGUE_ENTRY = {
     },
     {
       id: "meter-boundaries",
-      title: "Zero, Edges, Missing & Ordinal Scale",
-      description: 'Proof rows for 0%, 1%, 63%, 100%, missing ("Not reported"), and a five-segment ordinal level.',
+      title: "Scale and availability",
+      description: "Compare a measured zero with a missing reading.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex56().id("scene-meter-boundaries").gap(tokens.space.s6).p(tokens.space.s12).bg(tokens.colors.plate).children([
@@ -26108,8 +27244,8 @@ var METER_CATALOGUE_ENTRY = {
     },
     {
       id: "meter-states-standalone",
-      title: "Threshold, Urgency, Stale & Standalone",
-      description: 'Threshold notch with urgency mark, stale ("Last known") reading, pending/disabled states, and standalone full-width layout.',
+      title: "Thresholds and freshness",
+      description: "A notch marks the limit. Last known flags an older reading.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const standaloneWidth = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32;
@@ -26386,6 +27522,7 @@ function renderPagination(context, options) {
   const currentEl = renderPart({
     ...shared,
     part: instance.part("current"),
+    container: "row",
     children: [String(s.page)]
   });
   const totalEl = renderPart({
@@ -26482,7 +27619,7 @@ var PAGINATION_CATALOGUE_ENTRY = {
   id: "pagination",
   title: "Pagination",
   category: "basics",
-  summary: "Discrete page navigation with compact fixed-width current-of-total caption, selectable ellipsis page lists, and persistent disabled boundary controls.",
+  summary: "Move through a set of pages.",
   parts: [
     "root",
     "previous",
@@ -26498,8 +27635,8 @@ var PAGINATION_CATALOGUE_ENTRY = {
   scenes: [
     {
       id: "pagination-width-and-boundaries",
-      title: "9 of 12 vs 10 of 12 & Boundary Controls",
-      description: "Stacked 9 of 12 and 10 of 12 compact strips keep identical control alignment, and first/last pages retain both previous and next buttons.",
+      title: "Page counts",
+      description: "Compare pages 9 and 10. Both arrows stay in place at either end.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex57().id("scene-pagination-boundaries").gap(tokens.space.s8).children([
@@ -26532,8 +27669,8 @@ var PAGINATION_CATALOGUE_ENTRY = {
     },
     {
       id: "pagination-selectable-pages",
-      title: "Selectable Page List & Ellipsis",
-      description: "Interactive page strip with ellipsis ranges, cyan lower rule on the current page, and warm focus frame.",
+      title: "Page numbers",
+      description: "Choose a page in the first row. The underline follows your selection.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex57().id("scene-pagination-pages").gap(tokens.space.s10).children([
@@ -26558,8 +27695,8 @@ var PAGINATION_CATALOGUE_ENTRY = {
     },
     {
       id: "pagination-states",
-      title: "Interactive Compact, Disabled, and Pending",
-      description: "Live compact pagination beside disabled (value intact) and pending (trailing indicator reserved) states.",
+      title: "Interaction states",
+      description: "Try the first set of arrows. The others are disabled or waiting for an update.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex65().id("scene-pagination-states").gap(tokens.space.s16).items_center().flex_wrap().children([
@@ -27195,13 +28332,13 @@ var PROGRESS_CATALOGUE_ENTRY = {
   id: "progress",
   title: "Progress",
   category: "basics",
-  summary: "Accessible progressbar comparing zero, incomplete, full, indeterminate with explicit status word, unavailable, and compact vs regular track density.",
+  summary: "Track work from start to finish.",
   parts: ["root", "header", "label", "value", "track", "fill"],
   scenes: [
     {
       id: "progress-core-states",
-      title: "Zero, Incomplete, Full, Indeterminate & Unavailable",
-      description: "Verifies zero has no false 1px fill, determinate clamping, indeterminate short segment with explicit word, and unavailable empty track.",
+      title: "Task status",
+      description: "Compare queued, active, completed, and unavailable tasks.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex59().id("scene-progress-core-states").gap(tokens.space.s12).w_full().children([
@@ -27236,8 +28373,8 @@ var PROGRESS_CATALOGUE_ENTRY = {
     },
     {
       id: "progress-density-and-tones",
-      title: "Compact vs Regular Density, Tones & Disabled",
-      description: "Compares 4px compact vs 6px regular tracks, semantic tones, long label truncation preserving value text, and disabled legibility.",
+      title: "Size and emphasis",
+      description: "Check the value at the end of each track.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex59().id("scene-progress-density-and-tones").gap(tokens.space.s10).w_full().children([
@@ -27535,13 +28672,13 @@ var RADIO_CATALOGUE_ENTRY = {
   id: "radio",
   title: "Radio",
   category: "basics",
-  summary: "Mutually exclusive radio option group with single-tab-stop roving focus, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, and End navigation, Space selection, and preserved disabled indicators.",
+  summary: "Choose one option from a group.",
   parts: ["root", "item", "circle", "dot", "label", "description"],
   scenes: [
     {
       id: "radio-interactive",
-      title: "Interactive Vertical & Horizontal Groups",
-      description: "Live vertical and horizontal labeled radio groups supporting click, Space, and arrow-key selection.",
+      title: "Group direction",
+      description: "Use the arrow keys to change the selection in either group.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex61().id("scene-radio-interactive").gap(tokens.space.s16).children([
@@ -27563,8 +28700,8 @@ var RADIO_CATALOGUE_ENTRY = {
     },
     {
       id: "radio-focus-and-disabled",
-      title: "Unselected Focus & Disabled Selection",
-      description: "Focus frame on an unselected choice beside a selected choice, plus a disabled group preserving its selected dot.",
+      title: "Focus and selection",
+      description: "The frame shows focus. The dot shows the current choice, even when disabled.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex67().id("scene-radio-focus-and-disabled").gap(tokens.space.s24).items_start().flex_wrap().children([
@@ -27614,8 +28751,8 @@ var RADIO_CATALOGUE_ENTRY = {
     },
     {
       id: "radio-density",
-      title: "Compact vs Regular Density",
-      description: "Side-by-side comparison of compact (28px hit, 14px circle, 6px dot) and regular (32px hit, 16px circle, 8px dot) densities.",
+      title: "Density",
+      description: "Compare the circle size and spacing in compact and regular groups.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex67().id("scene-radio-density").gap(tokens.space.s24).items_start().flex_wrap().children([
@@ -28033,13 +29170,13 @@ var RATING_CATALOGUE_ENTRY = {
   id: "rating",
   title: "Rating",
   category: "basics",
-  summary: "Discrete score control distinguishing unrated, explicit zero, committed marks, and independent hover preview with roving keyboard navigation.",
+  summary: "Preview a score before choosing it.",
   parts: ["root", "marks", "mark", "glyph", "caption", "clear", "spinner"],
   scenes: [
     {
       id: "rating-comparison",
-      title: "Preview Below Committed, Unrated, Zero, and Read-Only",
-      description: "Side-by-side comparison of preview below a committed score (2 over 4), unrated (null), explicit zero (0), and read-only.",
+      title: "Preview and saved score",
+      description: "The first row previews two stars while four remain saved. Compare an unrated item with a score of zero.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex62().id("scene-rating-comparison").gap(tokens.space.s8).children([
@@ -28071,8 +29208,8 @@ var RATING_CATALOGUE_ENTRY = {
     },
     {
       id: "rating-interactive",
-      title: "Interactive, Clearable, and Densities",
-      description: "Live interactive ratings supporting click, hover preview, clearable reset, compact density, and keyboard focus.",
+      title: "Choose a score",
+      description: "Hover over a star to preview it. Click to save or choose Clear to reset.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex68().id("scene-rating-interactive").gap(tokens.space.s16).items_center().flex_wrap().children([
@@ -28100,8 +29237,8 @@ var RATING_CATALOGUE_ENTRY = {
     },
     {
       id: "rating-states",
-      title: "Disabled and Pending States",
-      description: "Disabled score preserves its measurement in muted ink; pending preserves the committed score beside a separate busy indicator.",
+      title: "Disabled and pending",
+      description: "The score stays visible while a change is pending.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex68().id("scene-rating-states").gap(tokens.space.s16).items_center().flex_wrap().children([
@@ -28749,13 +29886,13 @@ var SEGMENTED_CONTROL_CATALOGUE_ENTRY = {
   id: "segmented-control",
   title: "Segmented Control",
   category: "basics",
-  summary: "Single plate strip for switching one of a small set of adjacent choices with roving keyboard navigation, 1px inter-segment dividers, and a non-shifting inset focus ring.",
+  summary: "Switch between related views in a single row.",
   parts: ["root", "segment", "glyph", "label", "divider"],
   scenes: [
     {
       id: "segmented-control-interactive",
-      title: "Interactive Adjacent Choices",
-      description: "Click, Space, or ArrowLeft, ArrowRight, Home, and End keys switch the active choice.",
+      title: "View selection",
+      description: "Click a view or use the arrow keys to switch.",
       render: (ctx) => renderSegmentedControl(ctx, {
         id: "sink-seg-interactive",
         ariaLabel: "View mode",
@@ -28765,8 +29902,8 @@ var SEGMENTED_CONTROL_CATALOGUE_ENTRY = {
     },
     {
       id: "segmented-control-long-focus",
-      title: "Long Middle Segment & Reserved Focus",
-      description: "Moving keyboard focus onto or across a long middle segment uses a reserved inset frame without shifting width.",
+      title: "Long labels",
+      description: "Compare the two rows. The focus frame leaves each segment the same width.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex64().id("scene-segmented-control-long-focus").gap(tokens.space.s8).items_start().children([
@@ -28791,8 +29928,8 @@ var SEGMENTED_CONTROL_CATALOGUE_ENTRY = {
     },
     {
       id: "segmented-control-disabled",
-      title: "Disabled Segment & Disabled Strip",
-      description: "A disabled segment is skipped by arrow navigation, and a disabled strip preserves its active selection.",
+      title: "Disabled choices",
+      description: "Arrow keys skip Maintenance. The disabled row keeps Locked selected.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex64().id("scene-segmented-control-disabled").gap(tokens.space.s8).items_start().children([
@@ -28827,8 +29964,8 @@ var SEGMENTED_CONTROL_CATALOGUE_ENTRY = {
     },
     {
       id: "segmented-control-glyphs",
-      title: "Glyph & Label Segments",
-      description: "Leading glyph marks paired with concise segment labels.",
+      title: "Icons and labels",
+      description: "Pair each layout name with its icon.",
       render: (ctx) => renderSegmentedControl(ctx, {
         id: "sink-seg-glyphs",
         ariaLabel: "Layout style",
@@ -28838,8 +29975,8 @@ var SEGMENTED_CONTROL_CATALOGUE_ENTRY = {
     },
     {
       id: "segmented-control-density",
-      title: "Compact vs Regular Density",
-      description: "Compares 28px/8px compact strips against 32px/12px regular strips.",
+      title: "Density",
+      description: "Compare the compact and regular date controls.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex70().id("scene-segmented-control-density").gap(tokens.space.s12).items_center().flex_wrap().children([
@@ -28870,16 +30007,16 @@ var SEPARATOR_CATALOGUE_ENTRY = {
   id: "separator",
   title: "Separator",
   category: "basics",
-  summary: "Quiet horizontal or vertical structural hairline rule with optional density-aware inset and inline soft caption.",
+  summary: "Divide related controls or sections.",
   parts: ["root", "leadingRule", "caption", "trailingRule"],
   scenes: [
     {
       id: "separator-vertical-toolbar",
-      title: "Vertical Tool Groups",
-      description: "Two compact tool groups joined by a vertical hairline separator.",
+      title: "Tool groups",
+      description: "Compare full and inset dividers between commands.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex71().id("scene-separator-vertical-toolbar").h(tokens.density.regular.hitH).gap(tokens.space.s8).px(tokens.space.s10).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return h_flex71().id("scene-separator-vertical-toolbar").h(tokens.density.regular.hitH).gap(tokens.space.s8).px(tokens.space.s10).items_center().bg(tokens.colors.plate).children([
           renderButton(ctx, {
             id: "sink-sep-tool-build",
             label: "Build",
@@ -28919,11 +30056,11 @@ var SEPARATOR_CATALOGUE_ENTRY = {
     },
     {
       id: "separator-horizontal-sections",
-      title: "Horizontal Panel Sections",
-      description: "Plain full-bleed and density-inset horizontal dividers between panel sections.",
+      title: "Panel sections",
+      description: "Compare full and inset rules.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex65().id("scene-separator-horizontal-sections").w_full().gap(tokens.space.s10).py(tokens.space.s10).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return v_flex65().id("scene-separator-horizontal-sections").w_full().gap(tokens.space.s10).py(tokens.space.s10).bg(tokens.colors.plate).children([
           div97().id("sink-sep-panel-section-top").px(tokens.space.s12).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child("Active Sessions"),
           renderSeparator(ctx, {
             id: "sink-sep-horizontal-plain",
@@ -28949,11 +30086,11 @@ var SEPARATOR_CATALOGUE_ENTRY = {
     },
     {
       id: "separator-captioned",
-      title: "Captioned Section Breaks",
-      description: "Soft inline caption breaks a single rule with an 8px gap on each side without doubled lines.",
+      title: "Section labels",
+      description: "A caption sits between the two lines.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex65().id("scene-separator-captioned").w_full().gap(tokens.space.s12).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return v_flex65().id("scene-separator-captioned").w_full().gap(tokens.space.s12).p(tokens.space.s12).bg(tokens.colors.plate).children([
           renderSeparator(ctx, {
             id: "sink-sep-captioned-plain",
             caption: "Secondary Controls"
@@ -29473,19 +30610,19 @@ var SLIDER_CATALOGUE_ENTRY = {
   id: "slider",
   title: "Slider",
   category: "basics",
-  summary: "Accessible range slider with 4px well groove, tone fill, whole-end disc thumb, keyboard stepping (ArrowLeft, ArrowRight, PageUp, PageDown, Home, and End), and pointer track positioning.",
+  summary: "Set a value within a range.",
   parts: ["root", "label", "track", "fill", "thumb", "value", "spinner"],
   scenes: [
     {
       id: "slider-extremes",
-      title: "Min, Mid, and Max Extremes",
-      description: "Compares 0%, 50%, and 100% positions to verify the thumb stays whole at ends.",
+      title: "Range",
+      description: "Compare the thumb at the start, middle, and end of the track.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex68().id("scene-slider-extremes").gap(tokens.space.s8).children([
           renderSlider(ctx, {
             id: "sink-slider-min",
-            label: "Min (0%)",
+            label: "Minimum",
             value: 0,
             min: 0,
             max: 100,
@@ -29493,7 +30630,7 @@ var SLIDER_CATALOGUE_ENTRY = {
           }),
           renderSlider(ctx, {
             id: "sink-slider-mid",
-            label: "Mid (50%)",
+            label: "Midpoint",
             value: 50,
             min: 0,
             max: 100,
@@ -29501,7 +30638,7 @@ var SLIDER_CATALOGUE_ENTRY = {
           }),
           renderSlider(ctx, {
             id: "sink-slider-max",
-            label: "Max (100%)",
+            label: "Maximum",
             value: 100,
             min: 0,
             max: 100,
@@ -29512,14 +30649,14 @@ var SLIDER_CATALOGUE_ENTRY = {
     },
     {
       id: "slider-interactive",
-      title: "Interactive Keyboard & Track Click",
-      description: "Live sliders supporting arrow keys, page steps, bounds keys, and track clicks.",
+      title: "Step size",
+      description: "Click the track or use the arrow keys. Audio gain moves in steps of 5%.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex68().id("scene-slider-interactive").gap(tokens.space.s8).children([
           renderSlider(ctx, {
             id: "sink-slider-live-gain",
-            label: "Audio Gain",
+            label: "Audio gain",
             defaultValue: 65,
             min: 0,
             max: 100,
@@ -29547,8 +30684,8 @@ var SLIDER_CATALOGUE_ENTRY = {
     },
     {
       id: "slider-states-density",
-      title: "States & Density",
-      description: "Focused, disabled, read-only, pending, and compact vs regular thumb sizing.",
+      title: "States and sizes",
+      description: "Compare the thumb and value across both sizes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex68().id("scene-slider-states-density").gap(tokens.space.s8).children([
@@ -29578,13 +30715,13 @@ var SLIDER_CATALOGUE_ENTRY = {
           }),
           renderSlider(ctx, {
             id: "sink-slider-compact",
-            label: "Compact (12px thumb)",
+            label: "Compact",
             defaultValue: 50,
             density: "compact"
           }),
           renderSlider(ctx, {
             id: "sink-slider-regular",
-            label: "Regular (14px thumb)",
+            label: "Regular",
             defaultValue: 50,
             density: "regular"
           })
@@ -29804,13 +30941,13 @@ var switchPrimitive = definePrimitive({
     pending: options.pending === true
   }),
   api: (context) => {
-    const toggle = createToggle(context);
+    const toggle2 = createToggle(context);
     return {
-      getChecked: toggle.getChecked,
-      isChecked: toggle.isChecked,
-      setChecked: toggle.setChecked,
-      toggle: toggle.toggle,
-      reset: toggle.reset
+      getChecked: toggle2.getChecked,
+      isChecked: toggle2.isChecked,
+      setChecked: toggle2.setChecked,
+      toggle: toggle2.toggle,
+      reset: toggle2.reset
     };
   },
   slots: (slot) => ({
@@ -30240,7 +31377,11 @@ function renderTabs(context, options) {
   const shared = { instance, context, variant: orientation, density: options.density };
   const triggers = options.items.map((item) => {
     const triggerProps = toTriggerSlotProps(item);
-    const indicatorEl = renderPart({ ...shared, part: instance.part("indicator", triggerProps) });
+    const indicatorEl = renderPart({
+      ...shared,
+      container: "row",
+      part: instance.part("indicator", triggerProps)
+    });
     return renderPart({
       ...shared,
       part: instance.part("trigger", triggerProps),
@@ -30328,13 +31469,13 @@ var TABS_CATALOGUE_ENTRY = {
   id: "tabs",
   title: "Tabs",
   category: "basics",
-  summary: "Roving-focus tab strip and aligned content panels supporting automatic or manual activation, horizontal or vertical orientation, and disabled items.",
+  summary: "Switch between related panels.",
   parts: ["root", "list", "trigger", "indicator", "panel"],
   scenes: [
     {
       id: "tabs-selected-first-and-last",
-      title: "Selected First, Selected Last & Disabled Middle Tab",
-      description: "Interactive horizontal tabs showing the active 2px accent underline on the first or last tab while skipping a disabled middle tab.",
+      title: "Selection and focus",
+      description: "Use the arrow keys to skip Archived.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex70().id("scene-tabs-edge-selection").gap(tokens.space.s12).w_full().children([
@@ -30373,8 +31514,8 @@ var TABS_CATALOGUE_ENTRY = {
     },
     {
       id: "tabs-activation-modes",
-      title: "Automatic vs Manual Activation",
-      description: "Automatic mode selects as arrows move; manual mode moves roving focus only until Enter, Space, or click activates the tab.",
+      title: "Automatic and manual",
+      description: "In manual mode, press Enter or Space after moving focus.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex70().id("scene-tabs-activation").gap(tokens.space.s12).w_full().children([
@@ -30429,8 +31570,8 @@ var TABS_CATALOGUE_ENTRY = {
     },
     {
       id: "tabs-vertical",
-      title: "Vertical Orientation",
-      description: "Vertical tablist using ArrowDown, ArrowUp, Home, and End with a right-edge active accent rule and side-aligned panel.",
+      title: "Vertical tabs",
+      description: "Use the up and down arrows to change panels.",
       render: (ctx) => renderTabs(ctx, {
         id: "sink-tabs-vertical",
         label: "Vertical sections",
@@ -30458,8 +31599,8 @@ var TABS_CATALOGUE_ENTRY = {
     },
     {
       id: "tabs-density",
-      title: "Compact vs Regular Density",
-      description: "Compares 32px compact and 40px regular tab rows with independent spacing and aligned panels.",
+      title: "Compact and regular",
+      description: "Compare the space around each label.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex70().id("scene-tabs-density").gap(tokens.space.s12).w_full().children([
@@ -31071,13 +32212,13 @@ var TOGGLE_CATALOGUE_ENTRY = {
   id: "toggle",
   title: "Toggle",
   category: "basics",
-  summary: "Two-state latched button with persistent pressed state, icon-only and labelled layouts, quiet, outline, and subtle variants, and Enter and Space activation.",
+  summary: "Turn an option on or off with a press.",
   parts: ["root", "glyph", "label", "mark", "spinner"],
   scenes: [
     {
       id: "toggle-interactive",
-      title: "Interactive Latched Toggles",
-      description: "Live glyph-only toggles with ariaLabel and glyph + label toggles across quiet, outline, and subtle variants.",
+      title: "Icons and labels",
+      description: "Try Grid or Live Sync.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex76().id("scene-toggle-interactive").gap(tokens.space.s8).items_center().flex_wrap().children([
@@ -31121,8 +32262,8 @@ var TOGGLE_CATALOGUE_ENTRY = {
     },
     {
       id: "toggle-states",
-      title: "States & Held Comparison",
-      description: "Unlatched, held-only, latched, latched-and-held, latched-and-focused, disabled off/on, and pending states.",
+      title: "Press and selection",
+      description: "A selected toggle stays on after release.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex76().id("scene-toggle-states").gap(tokens.space.s8).items_center().flex_wrap().children([
@@ -31194,8 +32335,8 @@ var TOGGLE_CATALOGUE_ENTRY = {
     },
     {
       id: "toggle-density",
-      title: "Compact vs Regular Density",
-      description: "Square 28px compact and 32px regular icon-only hits alongside labelled pairs.",
+      title: "Compact and regular",
+      description: "Compare icon buttons with labeled pairs.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex76().id("scene-toggle-density").gap(tokens.space.s8).items_center().flex_wrap().children([
@@ -31541,13 +32682,13 @@ var TOOLBAR_CATALOGUE_ENTRY = {
   id: "toolbar",
   title: "Toolbar",
   category: "basics",
-  summary: 'Grouped action and toggle strip with role="toolbar", roving horizontal or vertical arrow navigation, 1 px group rules, and child-only hover styling.',
+  summary: "Group related actions and toggles.",
   parts: ["root", "group", "separator", "item", "icon", "label", "spinner"],
   scenes: [
     {
       id: "toolbar-mixed-groups",
-      title: "Mixed Toggles, Actions, and Unavailable Items",
-      description: "Three groups separated by 1 px rules combining toggle controls (cyan edge when active), action buttons, a pending action, and disabled items.",
+      title: "Actions and toggles",
+      description: "Toggle the grid, snapping, or guides. Active tools keep a cyan edge.",
       render: (ctx) => renderToolbar(ctx, {
         id: "sink-toolbar-mixed",
         ariaLabel: "Workspace controls",
@@ -31628,8 +32769,8 @@ var TOOLBAR_CATALOGUE_ENTRY = {
     },
     {
       id: "toolbar-compact-and-focus",
-      title: "Compact Density, Keyboard Focus, and Vertical Orientation",
-      description: "Compact icon strip with a focused target beside a vertical grouped toolbar using ArrowUp and ArrowDown navigation.",
+      title: "Keyboard navigation",
+      description: "Use left and right in the compact row, or up and down in the column.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex77().id("scene-toolbar-orientations").gap(tokens.space.s16).items_start().flex_wrap().children([
@@ -32224,7 +33365,7 @@ function renderComponentsToolbar(props2) {
     (cat) => entries.some((entry) => entry.category === cat)
   );
   return h_flex82().id("components-toolbar").w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
-    h_flex82().gap(t.space.s6).items_center().flex_wrap().child(
+    populatedCategories.length === 1 && activeCategory === "all" ? div112().text_color(t.colors.soft).text_size(t.fontSize.sm).child("Jump to component") : h_flex82().gap(t.space.s6).items_center().flex_wrap().child(
       renderButton(ctx, {
         id: "components-cat-all",
         label: `All kinds (${entries.length})`,
@@ -34808,7 +35949,7 @@ var TAB_TONE_TABLE = {
     stackedIdleIcon: (t) => t.textMuted
   }
 };
-function tabs(t, options) {
+function tabs2(t, options) {
   const gap = options.gap ?? SPACE.s6;
   const fullWidth = options.fullWidth !== false;
   const triggers = options.items.map((item) => renderTabItem(t, item));
@@ -34961,7 +36102,7 @@ function renderDebugControls(props2) {
 function renderSectionRow(props2, chip) {
   const { t, state, loading, surfaceGenCount, onDispatch } = props2;
   return h_flex85().items_center().gap(SPACE.s6).flex_wrap().child(
-    tabs(t, {
+    tabs2(t, {
       id: "debug-section-tabs",
       fullWidth: false,
       wrap: true,
@@ -43143,7 +44284,7 @@ function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
     surface: "dense",
     padding: narrowWindow ? "compact" : "md",
     gap: narrowWindow ? "compact" : "md",
-    headerZone: tabs(t, {
+    headerZone: tabs2(t, {
       items: tabItems,
       gap: SPACE.s4,
       columns: navGrid.columns === 2 ? 2 : "auto",
@@ -43393,7 +44534,7 @@ var BREADCRUMB_STATE_TABLE = {
 function breadcrumb(t, options) {
   const size = options.size ?? "md";
   const sizeSpec = BREADCRUMB_SIZE_TABLE[size];
-  const separator2 = options.separator ?? "/";
+  const separator3 = options.separator ?? "/";
   const container = h_flex94();
   if (options.role !== null) {
     container.role(options.role ?? "navigation");
@@ -43409,7 +44550,7 @@ function breadcrumb(t, options) {
     const item = options.items[i];
     if (item === void 0) continue;
     if (i > 0) {
-      container.child(div129().flex_none().text_color(t.textDim).child(separator2));
+      container.child(div129().flex_none().text_color(t.textDim).child(separator3));
     }
     container.child(renderCrumbItem(t, item, i));
   }

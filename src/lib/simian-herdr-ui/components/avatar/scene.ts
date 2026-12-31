@@ -26,15 +26,13 @@ export const AVATAR_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'avatar',
   title: 'Avatar',
   category: 'basics',
-  summary:
-    'Subject portrait with deterministic single-initial or glyph fallback in fixed square bounds, optional bottom-end status mark, and zero row reflow.',
+  summary: 'Show a portrait, an initial, or an availability mark.',
   parts: ['root', 'image', 'fallback', 'mark'],
   scenes: [
     {
       id: 'avatar-alignment',
-      title: 'Loaded, Broken & Unavailable Alignment',
-      description:
-        'Loaded image beside a broken-image initial fallback, missing-image initial, and unavailable subject in one aligned row with zero reflow.',
+      title: 'Image fallbacks',
+      description: 'Compare a loaded portrait with missing and unavailable images.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -50,7 +48,7 @@ export const AVATAR_CATALOGUE_ENTRY: KitCatalogueEntry = {
               renderAvatar(ctx, {
                 id: 'sink-avatar-loaded',
                 name: 'Ada Lovelace',
-                src: 'thumb-0.png',
+                src: 'mods/simian-space/thumb-0.png',
                 statusTone: 'success',
                 tooltip: 'Ada Lovelace (online)',
               }),
@@ -94,9 +92,8 @@ export const AVATAR_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'avatar-status-marks',
-      title: 'Status Marks & Tones',
-      description:
-        'Bottom-end 10/12 status marks with 1px well keyline across semantic tones and glyph marks.',
+      title: 'Status marks',
+      description: 'Compare six colors and an alert symbol.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -133,9 +130,8 @@ export const AVATAR_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'avatar-density-shapes',
-      title: 'Density, Sizes & Shapes',
-      description:
-        'Compact 20x20 versus regular 24x24 density, xs through lg sizes, and square versus circle shapes.',
+      title: 'Sizes and shapes',
+      description: 'Compare both densities, square and round frames, and four sizes.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()

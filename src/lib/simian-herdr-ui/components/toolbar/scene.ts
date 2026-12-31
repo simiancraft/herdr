@@ -14,15 +14,13 @@ export const TOOLBAR_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'toolbar',
   title: 'Toolbar',
   category: 'basics',
-  summary:
-    'Grouped action and toggle strip with role="toolbar", roving horizontal or vertical arrow navigation, 1 px group rules, and child-only hover styling.',
+  summary: 'Group related actions and toggles.',
   parts: ['root', 'group', 'separator', 'item', 'icon', 'label', 'spinner'],
   scenes: [
     {
       id: 'toolbar-mixed-groups',
-      title: 'Mixed Toggles, Actions, and Unavailable Items',
-      description:
-        'Three groups separated by 1 px rules combining toggle controls (cyan edge when active), action buttons, a pending action, and disabled items.',
+      title: 'Actions and toggles',
+      description: 'Toggle the grid, snapping, or guides. Active tools keep a cyan edge.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderToolbar(ctx, {
           id: 'sink-toolbar-mixed',
@@ -104,9 +102,8 @@ export const TOOLBAR_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'toolbar-compact-and-focus',
-      title: 'Compact Density, Keyboard Focus, and Vertical Orientation',
-      description:
-        'Compact icon strip with a focused target beside a vertical grouped toolbar using ArrowUp and ArrowDown navigation.',
+      title: 'Keyboard navigation',
+      description: 'Use left and right in the compact row, or up and down in the column.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
