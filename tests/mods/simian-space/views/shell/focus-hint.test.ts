@@ -10,7 +10,7 @@
  *   and draws the mark without a second Tab; focus loss (`true -> false`) hides the mark and hint
  *   while retaining the active ID for return; mouse click does not show the keyboard mark.
  * - Context-scoped `simian-space:escape` action runs the entire Escape ladder (blur input,
- *   dismiss hint, cancel board settings, nav escape, close overlay, docked no-op) in overlays too.
+ *   dismiss hint, nav escape, close overlay, docked no-op) in overlays too.
  */
 
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -404,57 +404,8 @@ describe('keyboard focus layout, repeat-key gating, focus transitions, and scope
     }
   });
 
-  test('scoped Escape cancels board settings editing in overlay and is a no-op when docked at top level', async () => {
-    let closeCalls = 0;
-    herdrMock.closeOverlay = () => {
-      closeCalls += 1;
-      return null;
-    };
-    herdrMock.props = () => ({ overlay: 'ov-cfg', tab: 'factories' });
+  test('scoped Escape is a no-op when docked at top level', () => {
     const cx = makeFakeContext();
-    const view = new SimianSpace();
-    view.init({}, cx);
-    try {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      // Exercise the existing single-board form without importing a saved registration.
-      const legacy = view as unknown as {
-        factoryLoader: {
-          boardConfig: { url: string; machine: null };
-          loadState: { kind: 'failed'; failure: string };
-        };
-      };
-      legacy.factoryLoader.boardConfig = {
-        url: 'https://github.com/orgs/example/projects/1',
-        machine: null,
-      };
-      legacy.factoryLoader.loadState = { kind: 'failed', failure: 'Unavailable' };
-      let root = view.render();
-      const escAction = root.onActions.get(ACTION_ESCAPE);
-
-      // Dismiss initial tab hint first (rung 2)
-      escAction?.({ action: ACTION_ESCAPE }, cx);
-      root = view.render();
-      expect(findById(root, 'keyboard-focus-hint')).toBeNull();
-
-      // Open board settings form
-      const openConfigBtn =
-        findById(root, 'factory-failed-config') ?? findById(root, 'factory-loading-config');
-      expect(openConfigBtn).not.toBeNull();
-      openConfigBtn?.onClick?.({ click_count: 1 }, cx);
-      root = view.render();
-      expect(findById(root, 'factory-config-cancel')).not.toBeNull();
-
-      // Rung 3: Escape action cancels board settings without closing overlay
-      escAction?.({ action: ACTION_ESCAPE }, cx);
-      root = view.render();
-      expect(findById(root, 'factory-config-cancel')).toBeNull();
-      expect(closeCalls).toBe(0);
-    } finally {
-      view.close(cx);
-    }
-
-    // Rung 6: docked at top level -> Escape action does NOT call closeOverlay
-    resetHerdrMock();
     let dockedCloseCalls = 0;
     herdrMock.closeOverlay = () => {
       dockedCloseCalls += 1;

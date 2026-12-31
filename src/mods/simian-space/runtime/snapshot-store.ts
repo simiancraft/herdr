@@ -1,29 +1,13 @@
 import type { AsyncContext, Context } from 'gpui-kit';
 import { AgentAwayPoller } from '../io/agent-away.ts';
 import { AgentUsagePoller } from '../io/agent-usage.ts';
-import {
-  formatCacheNotice,
-  formatConfigSaveNotice,
-  formatUnreadableConfigNotice,
-  loadBoardConfig,
-  loadBoardConfigDetailed,
-  loadCachedFactory,
-  saveBoardConfig,
-  saveCachedFactory,
-} from '../io/cache.ts';
-import type { FactoryLoaderHost } from '../io/factory-loader.ts';
-import { FactoryLoader } from '../io/factory-loader.ts';
-import { fetchBoardPages } from '../io/github.ts';
+import type { FactoryLoaderHost } from '../io/async-host.ts';
 import {
   createHerdrAgentAwayDeps,
   createHerdrAgentUsageDeps,
-  isChecking,
-  isWindowVisible,
   readHerdrInput,
 } from '../io/herdr.ts';
-import { BURNDOWN_BLUEPRINT } from '../model/blueprint.data.ts';
 import { buildDemoSnapshot } from '../model/demo.ts';
-import { buildFactorySnapshot } from '../model/factory/snapshot.ts';
 import type { FamilySummary } from '../model/family.ts';
 import { computeFamily } from '../model/family.ts';
 import { sameLiveInput } from '../model/live/equal.ts';
@@ -32,39 +16,12 @@ import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import { indexSnapshot } from '../model/select/snapshot-index.ts';
 import type { Factory, LiveInput, SimianSpaceSnapshot } from '../model/types.ts';
 
-/** Adapts a GPUI context to the host interface expected by `FactoryLoader`. */
+/** Adapts a GPUI context to the background task host interface. */
 export function loaderHost(cx: Context | AsyncContext): FactoryLoaderHost {
   return {
     spawn: (run) => cx.spawn((asyncCx) => run(loaderHost(asyncCx))),
     notify: () => cx.notify(),
   };
-}
-
-/** Constructs the live FactoryLoader wired to Simian Space I/O and blueprint parsing. */
-export function createSimianFactoryLoader(callbacks: {
-  isDemoMode: () => boolean;
-  onSyncUrlDraft: (url: string) => void;
-  onSnapshotFetchedAt: (fetchedAtMs: number) => void;
-}): FactoryLoader {
-  return new FactoryLoader({
-    fetchPages: (target, options) => fetchBoardPages(target, options),
-    loadConfig: () => loadBoardConfig(),
-    loadConfigDetailed: () => loadBoardConfigDetailed(),
-    saveConfig: (config) => saveBoardConfig(config),
-    loadCache: (url, machine) => loadCachedFactory(url, machine),
-    saveCache: (entry) => saveCachedFactory(entry),
-    formatCacheNotice,
-    formatConfigSaveNotice,
-    formatUnreadableConfigNotice,
-    buildSnapshot: (pages, fetchedAtMs) =>
-      buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs),
-    now: () => Date.now(),
-    isChecking: () => isChecking(),
-    isVisible: () => isWindowVisible(),
-    isDemoMode: callbacks.isDemoMode,
-    onSyncUrlDraft: callbacks.onSyncUrlDraft,
-    onSnapshotFetchedAt: callbacks.onSnapshotFetchedAt,
-  });
 }
 
 /** Constructs the opt-in live agent usage poller wired to Herdr I/O. */
@@ -106,7 +63,6 @@ export class SnapshotStore {
   nowMs = Date.now();
   cachedLiveInput: LiveInput | null = null;
   private registered: Factory[] | null = null;
-  cachedLiveFactory: Factory | null = null;
   cachedUsageRevision = -1;
   cachedUsageMode: 'off' | 'on' = 'on';
   cachedRateBucket = -1;
@@ -118,7 +74,6 @@ export class SnapshotStore {
 
   currentData(
     demoMode: boolean,
-    liveFactory: Factory | null,
     registered: Factory[] | null = null,
     agentUsage?: AgentUsagePoller,
     factoryRegister?: SimianSpaceSnapshot['factoryRegister'],
@@ -143,7 +98,6 @@ export class SnapshotStore {
       this.cachedLiveInput !== null &&
       this.cachedLiveSnapshot !== null &&
       this.cachedLiveIndex !== null &&
-      this.cachedLiveFactory === liveFactory &&
       this.registered === registered &&
       this.cachedLiveSnapshot.factoryRegister === factoryRegister &&
       this.cachedUsageRevision === usageRev &&
@@ -161,13 +115,10 @@ export class SnapshotStore {
     const baseLive = buildLiveSnapshot(input, this.nowMs, overlays, usageMode, talks, talkCoverage);
     const nextLive: SimianSpaceSnapshot = registered
       ? { ...baseLive, registered: true, factories: registered }
-      : liveFactory !== null
-        ? { ...baseLive, factories: [liveFactory] }
-        : baseLive;
+      : baseLive;
     if (factoryRegister !== undefined) nextLive.factoryRegister = factoryRegister;
     const nextIndex = indexSnapshot(nextLive);
     this.cachedLiveInput = input;
-    this.cachedLiveFactory = liveFactory;
     this.registered = registered;
     this.cachedUsageRevision = usageRev;
     this.cachedUsageMode = usageMode;

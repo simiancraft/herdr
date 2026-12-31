@@ -1,4 +1,4 @@
-import type { FactoryLoaderHost } from '../io/factory-loader.ts';
+import type { FactoryLoaderHost } from '../io/async-host.ts';
 import { type Registration, readRegister } from '../io/factory-register.ts';
 import { isWindowVisible } from '../io/herdr.ts';
 import { RegisteredBoards } from '../io/registered-boards.ts';

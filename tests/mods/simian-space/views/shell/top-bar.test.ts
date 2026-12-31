@@ -125,7 +125,6 @@ function makeProps(
     isOverlay: false,
     narrowWindow: false,
     inspectorOpen: false,
-    factoryBoardConfigured: snap.factories.length > 0,
     replayEventId: null,
     reducedMotion: true,
     modePresentation: shellModePresentation(mode),

@@ -378,7 +378,7 @@ describe('Simian Space architecture boundaries', () => {
         const lazy4 = () => import('../io/commands.ts', { with: { type: 'x' } });
         const lazy5 = () => import(
           // line comment
-          '../io/factory-loader.ts'
+          '../io/async-host.ts'
         );
       `),
     ).toEqual([
@@ -388,7 +388,7 @@ describe('Simian Space architecture boundaries', () => {
       '../io/props.ts',
       '../io/herdr.ts',
       '../io/commands.ts',
-      '../io/factory-loader.ts',
+      '../io/async-host.ts',
     ]);
   });
 

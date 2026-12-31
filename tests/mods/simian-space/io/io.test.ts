@@ -1,15 +1,8 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import type {
-  BoardConfig,
-  CacheDeps,
-  CachedFactory,
-} from '../../../../src/mods/simian-space/io/cache.ts';
+import type { FactoryLoaderHost } from '../../../../src/mods/simian-space/io/async-host.ts';
+import type { CacheDeps, CachedFactory } from '../../../../src/mods/simian-space/io/cache.ts';
 import type { CommandDeps } from '../../../../src/mods/simian-space/io/commands.ts';
-import {
-  FactoryLoader,
-  type FactoryLoaderHost,
-} from '../../../../src/mods/simian-space/io/factory-loader.ts';
 import type {
   BoardTarget,
   ExecFn,
@@ -71,13 +64,9 @@ const {
   BOARD_CONFIG_VERSION,
   FACTORY_CACHE_VERSION,
   formatCacheNotice,
-  formatConfigSaveNotice,
-  formatUnreadableConfigNotice,
-  loadBoardConfig,
-  loadBoardConfigDetailed,
   loadCachedFactory,
   MAX_CACHE_BYTES,
-  saveBoardConfig,
+  parseBoardConfig,
   saveCachedFactory,
   utf8ByteLength,
 } = await import('../../../../src/mods/simian-space/io/cache.ts');
@@ -867,39 +856,10 @@ describe('fetchBoardPages', () => {
 });
 
 describe('cache', () => {
-  test('round-trips board config under <appHome>/data/simian-space/ with optimistic expected text', async () => {
-    const { deps, writes } = makeMemoryCache();
-    expect(await loadBoardConfig(deps)).toBeNull();
-
-    const firstConfig: BoardConfig = {
-      url: 'https://github.com/orgs/example-org/projects/42',
-      machine: 'laptop',
-    };
-    await saveBoardConfig(firstConfig, deps);
-    expect(writes).toHaveLength(1);
-    expect(writes[0]?.path).toBe(BOARD_CONFIG_PATH);
-    expect(writes[0]?.expected).toBeNull();
-
-    expect(await loadBoardConfig(deps)).toEqual(firstConfig);
-
-    const updatedConfig: BoardConfig = {
-      url: 'https://github.com/users/demo/projects/7',
-      machine: null,
-    };
-    await saveBoardConfig(updatedConfig, deps);
-    expect(writes).toHaveLength(2);
-    expect(writes[1]?.expected).toBe(writes[0]?.text ?? null);
-    expect(await loadBoardConfig(deps)).toEqual(updatedConfig);
-  });
-
-  test('returns null for corrupt or schema-invalid board config', async () => {
-    const corrupt = makeMemoryCache({ [BOARD_CONFIG_PATH]: '{not valid json' });
-    expect(await loadBoardConfig(corrupt.deps)).toBeNull();
-
-    const badSchema = makeMemoryCache({
-      [BOARD_CONFIG_PATH]: JSON.stringify({ url: 123, machine: null }),
-    });
-    expect(await loadBoardConfig(badSchema.deps)).toBeNull();
+  test('returns null for corrupt or schema-invalid board config', () => {
+    expect(parseBoardConfig(null)).toBeNull();
+    expect(parseBoardConfig('{not valid json')).toBeNull();
+    expect(parseBoardConfig({ url: 123, machine: null })).toBeNull();
   });
 
   test('round-trips cached factory snapshot and rejects URL mismatch or corrupt JSON', async () => {
@@ -976,7 +936,7 @@ describe('cache', () => {
     expect(await loadCachedFactory(boardUrl, null, invalidFactory.deps)).toBeNull();
   });
 
-  test('cache and settings edge cases overwrite readable corrupt files, reject unreadable prior files on CAS host with filename remedy, and omit file remedy on transient failures', async () => {
+  test('cache edge cases overwrite readable corrupt files and reject unreadable prior files on CAS host with filename remedy', async () => {
     const boardUrl = 'https://github.com/orgs/example-org/projects/42';
     const freshEntry: CachedFactory = {
       url: boardUrl,
@@ -1004,10 +964,7 @@ describe('cache', () => {
     // 3. Unreadable / oversized (> 1 MiB) prior cache file on an honest compare-and-swap host:
     // readTextFile rejects, writeTextFile(path, text, null) rejects because the file exists,
     // file stays untouched, and notice names factory-cache.json to remove.
-    const rawOnDisk = new Map<string, string>([
-      [FACTORY_CACHE_PATH, 'oversized-prior-bytes'],
-      [BOARD_CONFIG_PATH, 'unreadable-config-bytes'],
-    ]);
+    const rawOnDisk = new Map<string, string>([[FACTORY_CACHE_PATH, 'oversized-prior-bytes']]);
     const honestCasUnreadableDeps: CacheDeps = {
       appHome: () => TEST_HOME,
       checking: () => false,
@@ -1038,91 +995,11 @@ describe('cache', () => {
     expect(formatCacheNotice(unreadableCacheSave)).toBe(
       'Cache save failed. Remove data/simian-space/factory-cache.json from your Herdr home to let caching resume. Live refreshes still work.',
     );
-
-    // 4. Unreadable prior board-config.json on load and on replacement save:
-    const loadedConfig = await loadBoardConfigDetailed(honestCasUnreadableDeps);
-    expect(loadedConfig).toEqual({ config: null, unreadable: true });
-
-    // Absent, corrupt JSON, and schema-invalid JSON
-    // board-config.json are NOT unreadable (only a thrown readTextFile sets unreadable: true).
-    const absentStore = makeMemoryCache();
-    expect(await loadBoardConfigDetailed(absentStore.deps)).toEqual({
-      config: null,
-      unreadable: false,
-    });
-    const corruptConfigStore = makeMemoryCache({ [BOARD_CONFIG_PATH]: '{broken-json' });
-    expect(await loadBoardConfigDetailed(corruptConfigStore.deps)).toEqual({
-      config: null,
-      unreadable: false,
-    });
-    const schemaInvalidConfigStore = makeMemoryCache({
-      [BOARD_CONFIG_PATH]: JSON.stringify({
-        version: BOARD_CONFIG_VERSION,
-        url: '',
-        machine: null,
-      }),
-    });
-    expect(await loadBoardConfigDetailed(schemaInvalidConfigStore.deps)).toEqual({
-      config: null,
-      unreadable: false,
-    });
-    const validConfigStore = makeMemoryCache({
-      [BOARD_CONFIG_PATH]: JSON.stringify({
-        version: BOARD_CONFIG_VERSION,
-        url: boardUrl,
-        machine: 'desk',
-      }),
-    });
-    expect(await loadBoardConfigDetailed(validConfigStore.deps)).toEqual({
-      config: { url: boardUrl, machine: 'desk' },
-      unreadable: false,
-    });
-
-    expect(formatUnreadableConfigNotice()).toBe(
-      'Cannot read data/simian-space/board-config.json in your Herdr home. Move it aside, then save your settings again.',
-    );
-    const unreadableConfigSave = await saveBoardConfig(
-      { url: boardUrl, machine: 'desk' },
-      honestCasUnreadableDeps,
-    );
-    expect(unreadableConfigSave).toEqual({
-      saved: false,
-      reason: 'unreadable-prior',
-      message: 'stale snapshot',
-    });
-    expect(rawOnDisk.get(BOARD_CONFIG_PATH)).toBe('unreadable-config-bytes');
-    expect(formatConfigSaveNotice(unreadableConfigSave)).toBe(
-      'Settings apply only to this session. Move data/simian-space/board-config.json aside in your Herdr home, then save again.',
-    );
-
-    // 5. Ordinary transient write failure on board-config.json (readable/absent prior):
-    const transientConfigDeps: CacheDeps = {
-      ...makeMemoryCache().deps,
-      writeTextFile: () => Promise.reject(new Error('CAS conflict')),
-    };
-    const transientConfigSave = await saveBoardConfig(
-      { url: boardUrl, machine: null },
-      transientConfigDeps,
-    );
-    expect(transientConfigSave).toEqual({
-      saved: false,
-      reason: 'write-failed',
-      message: 'CAS conflict',
-    });
-    expect(formatConfigSaveNotice(transientConfigSave)).toBe(
-      'Could not save board settings this time. Changes apply only to this session.',
-    );
-    expect(formatConfigSaveNotice({ saved: true, bytes: 64 })).toBeNull();
-    expect(formatConfigSaveNotice({ saved: false, reason: 'checking' })).toBeNull();
   });
 
-  test('never writes config or cache files when checking() is true', async () => {
+  test('never writes cache files when checking() is true', async () => {
     const { deps, writes } = makeMemoryCache({}, true);
 
-    await saveBoardConfig(
-      { url: 'https://github.com/orgs/example-org/projects/42', machine: null },
-      deps,
-    );
     await saveCachedFactory(
       {
         url: 'https://github.com/orgs/example-org/projects/42',
@@ -1272,19 +1149,12 @@ describe('cache', () => {
       { version: BOARD_CONFIG_VERSION + 1, url: boardUrl, machine: null },
       { version: BOARD_CONFIG_VERSION, url: boardUrl, machine: '   ' },
     ]) {
-      expect(
-        await loadBoardConfig(
-          makeMemoryCache({ [BOARD_CONFIG_PATH]: JSON.stringify(badConfig) }).deps,
-        ),
-      ).toBeNull();
+      expect(parseBoardConfig(badConfig)).toBeNull();
     }
-    expect(
-      await loadBoardConfig(
-        makeMemoryCache({
-          [BOARD_CONFIG_PATH]: JSON.stringify({ url: boardUrl, machine: null }),
-        }).deps,
-      ),
-    ).toEqual({ url: boardUrl, machine: null });
+    expect(parseBoardConfig({ url: boardUrl, machine: null })).toEqual({
+      url: boardUrl,
+      machine: null,
+    });
   });
 
   test('writes compact JSON, refuses to write past the 1 MiB read limit, and formats a visible on-screen notice', async () => {
@@ -2088,6 +1958,10 @@ describe('io/herdr reader', () => {
   });
 });
 
+const { RegisteredBoards } = await import(
+  '../../../../src/mods/simian-space/io/registered-boards.ts'
+);
+
 describe('factory cache version 5, blueprintVersion check, and derived cache-shape digest guard', () => {
   const BOARD_URL = 'https://github.com/orgs/example-org/projects/42';
   const FIXED_NOW = 1_760_000_000_000;
@@ -2197,56 +2071,46 @@ describe('factory cache version 5, blueprintVersion check, and derived cache-sha
       fetchedAtMs: FIXED_NOW - 60_000,
       factory: legacyV3Factory,
     });
+    const regCachePath = `${TEST_HOME}/data/simian-space/factory-cache-f-1.json`;
     const mem = makeMemoryCache({
       [FACTORY_CACHE_PATH]: v3Payload,
-      [BOARD_CONFIG_PATH]: JSON.stringify({ version: 1, url: BOARD_URL, machine: null }),
+      [regCachePath]: v3Payload,
     });
 
     // Direct cache read refuses the v3 entry
     expect(await loadCachedFactory(BOARD_URL, null, mem.deps)).toBeNull();
+    expect(
+      await loadCachedFactory(BOARD_URL, null, { ...mem.deps, registrationId: 'f-1' }),
+    ).toBeNull();
 
-    // FactoryLoader refuses the v3 cache and fetches fresh pages instead of rendering stale headings/roles
+    // RegisteredBoards refuses the v3 cache and fetches fresh pages instead of rendering stale headings/roles
     let fetchCalls = 0;
-    const loader = new FactoryLoader({
-      fetchPages: () => {
-        fetchCalls += 1;
-        return Promise.resolve([makeFixedBoardPage()]);
-      },
-      loadConfig: () => loadBoardConfig(mem.deps),
-      loadConfigDetailed: () => loadBoardConfigDetailed(mem.deps),
-      saveConfig: (cfg) => saveBoardConfig(cfg, mem.deps),
-      loadCache: (u, m) => loadCachedFactory(u, m, mem.deps),
-      saveCache: (entry) => saveCachedFactory(entry, mem.deps),
-      formatCacheNotice,
-      formatConfigSaveNotice,
-      formatUnreadableConfigNotice,
-      buildSnapshot: (pages, atMs) => buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, atMs),
+    const boards = new RegisteredBoards({
       now: () => FIXED_NOW,
-      isChecking: () => false,
-      isVisible: () => true,
-      isDemoMode: () => false,
-    });
-    const pending: Promise<void>[] = [];
-    const host: FactoryLoaderHost = {
-      spawn: (run) => {
-        pending.push(run(host));
-        return { cancel: () => {} };
+      visible: () => true,
+      cache: mem.deps,
+      exec: () => {
+        fetchCalls += 1;
+        return Promise.resolve({
+          code: 0,
+          stdout: JSON.stringify(makeFixedBoardPage()),
+          stderr: '',
+        });
       },
-      notify: () => {},
-    };
-    loader.startInit(host);
-    while (pending.length > 0) {
-      const next = pending.shift();
-      if (next !== undefined) await next;
-    }
+    });
+    boards.update([{ id: 'f-1', name: 'Board 1', url: BOARD_URL, machine: null }]);
+    boards.select('f-1');
+    await boards.tick();
+    expect(boards.snapshot().detail).toBeNull();
+    await boards.tick();
 
     expect(fetchCalls).toBe(1);
-    const loaded = loader.snapshot().activeFactory;
+    const loaded = boards.snapshot().detail;
     expect(loaded).not.toBeNull();
     expect(loaded?.phases.find((p) => p.id === 'phase-dead-letters')?.label).toBe('Recovery');
     expect(loaded?.stations.find((s) => s.id === 'P1')?.role).toBe('work');
     expect(loaded?.decisionCount).toBe(1);
-    const rewritten = JSON.parse(mem.files.get(FACTORY_CACHE_PATH) ?? '{}') as { version?: number };
+    const rewritten = JSON.parse(mem.files.get(regCachePath) ?? '{}') as { version?: number };
     expect(rewritten.version).toBe(FACTORY_CACHE_VERSION);
   });
 
@@ -2325,8 +2189,9 @@ const { readRegister, changeRegister, preferredReader } = await import(
 describe('local factory register', () => {
   const config = { url: 'https://github.com/orgs/example-org/projects/42', machine: null };
   test('import once, isolate snapshots, preserve identity and originals, and remember an empty list', async () => {
-    const { deps, files } = makeMemoryCache();
-    await saveBoardConfig(config, deps);
+    const { deps, files } = makeMemoryCache({
+      [BOARD_CONFIG_PATH]: JSON.stringify({ version: BOARD_CONFIG_VERSION, ...config }),
+    });
     const cached = { ...config, factory: makeSampleFactory(), fetchedAtMs: 1760000000000 };
     await saveCachedFactory(cached, deps);
     const originals = new Map(files);
@@ -2399,9 +2264,6 @@ describe('local factory register', () => {
   });
 });
 
-const { RegisteredBoards } = await import(
-  '../../../../src/mods/simian-space/io/registered-boards.ts'
-);
 describe('registered board reads', () => {
   const entries = [1, 2, 3].map((n) => ({
     id: `f-${n}`,

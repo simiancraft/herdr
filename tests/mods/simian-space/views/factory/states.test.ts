@@ -1,12 +1,12 @@
 /**
- * Behavioral UI tests for Factory load states and board settings form
- * (`views/factory/index.ts`, `views/factory/parts/board-config-form.ts`, `main.ts` Enter submit):
- * - Failed first load (`Retry`, `Board settings`)
+ * Behavioral UI tests for registered Factory load states and Settings -> Factories registration
+ * (`views/factory/index.ts`, `runtime/registration-view.ts`, `main.ts` Enter submit):
+ * - Failed first load (`Retry`)
  * - Stale banner with age and failure text, keeping last complete snapshot visible
  * - `"Board is empty"` ready state distinct from failed first load
  * - `#factory-cache-notice` rendering and omission
- * - Header `Refresh` and `Board` settings buttons
- * - Settings form: `Save & load`, `Enter` submit, machine chips, invalid URL inline error
+ * - Header `Refresh` button
+ * - Registration form: `Enter` submit and invalid URL inline error
  */
 
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -25,7 +25,6 @@ import {
   installKitStandin,
   lastCallArg,
   makeFakeContext,
-  makeFakeInputState,
   type RecordedNode,
   resetHerdrMock,
 } from '../../kit-standin.ts';
@@ -60,31 +59,12 @@ function makeHandlers() {
     onSelectIssue: (_f: string, c: string) => calls.push(`card:${c}`),
     onSelectUnclassified: () => calls.push('unclassified'),
     onClearFamily: () => calls.push('clear-family'),
-    onOpenBoardConfig: () => calls.push('open-config'),
-    onCancelBoardConfig: () => calls.push('cancel-config'),
-    onSaveBoardConfig: () => calls.push('save-config'),
-    onSelectConfigMachine: (m: string | null) => calls.push(`machine:${m ?? 'local'}`),
     onRefreshBoard: () => calls.push('refresh'),
   };
   return { calls, handlers };
 }
 
-function makeBoardControls(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
-    configuredUrl: 'https://github.com/orgs/example/projects/7',
-    configuredMachine: null,
-    editing: false,
-    canCancel: true,
-    urlDraft: 'https://github.com/orgs/example/projects/7',
-    urlInput: makeFakeInputState(),
-    machineDraft: null,
-    availableMachines: ['node-a', 'node-b'],
-    savingOrLoading: false,
-    ...overrides,
-  };
-}
-
-describe('Factory load states and board settings form', () => {
+describe('Registered Factory load states and registration form', () => {
   const demoSnap = buildDemoSnapshot(NOW);
   const demoIdx = indexSnapshot(demoSnap);
   const demoFac = demoSnap.factories[0] as Factory;
@@ -96,9 +76,9 @@ describe('Factory load states and board settings form', () => {
     return {
       t: uiTokens(),
       loadState,
+      registered: true,
       configNotice: null,
       cacheNotice: null,
-      boardConfigControls: makeBoardControls(),
       index: demoIdx,
       selection: { kind: 'none' },
       collapsedPhases: defaultCollapsedPhases(demoFac),
@@ -163,7 +143,7 @@ describe('Factory load states and board settings form', () => {
       },
     };
     const loading = { kind: 'loading', previous: null } as const;
-    const props = { summaryFactory, handlers, boardConfigControls: null };
+    const props = { summaryFactory, handlers };
     const slow = renderFactoryCanvas(makeCanvasProps(loading, props));
     expect(collectText(slow)).toContain('7');
     expect(collectText(slow).join(' ')).toContain('reading cards');
@@ -201,7 +181,7 @@ describe('Factory load states and board settings form', () => {
       ),
     ).toBeNull();
   });
-  test('failed first load shows failure text, Retry, and Board settings buttons wired to handlers', () => {
+  test('failed first load shows failure text and Retry button wired to handler', () => {
     const { calls, handlers } = makeHandlers();
     const root = renderFactoryCanvas(
       makeCanvasProps(
@@ -213,20 +193,18 @@ describe('Factory load states and board settings form', () => {
     expect(text).toContain('Could not load factory board');
     expect(text).toContain('gh is not authenticated on this machine.');
     expect(text).not.toContain('Board is empty');
+    expect(text).not.toContain('Board settings');
 
     const retryBtn = findById(root, 'factory-failed-retry') as RecordedNode;
-    const cfgBtn = findById(root, 'factory-failed-config') as RecordedNode;
     expect(retryBtn).not.toBeNull();
-    expect(cfgBtn).not.toBeNull();
+    expect(findById(root, 'factory-failed-config')).toBeNull();
     expect(collectText(retryBtn)).toEqual(['Retry']);
-    expect(collectText(cfgBtn)).toEqual(['Board settings']);
 
     retryBtn.onClick?.({}, FAKE_CX);
-    cfgBtn.onClick?.({}, FAKE_CX);
-    expect(calls).toEqual(['refresh', 'open-config']);
+    expect(calls).toEqual(['refresh']);
   });
 
-  test('stale state shows failure reason, snapshot age, Retry/Board settings, and keeps last complete board visible', () => {
+  test('stale state shows failure reason, snapshot age, Retry, and keeps last complete board visible', () => {
     const { calls, handlers } = makeHandlers();
     const root = renderFactoryCanvas(
       makeCanvasProps(
@@ -244,15 +222,13 @@ describe('Factory load states and board settings form', () => {
     expect(text).toContain('Production flow');
 
     const retryBtn = findById(root, 'factory-stale-retry') as RecordedNode;
-    const cfgBtn = findById(root, 'factory-stale-config') as RecordedNode;
     expect(retryBtn).not.toBeNull();
-    expect(cfgBtn).not.toBeNull();
+    expect(findById(root, 'factory-stale-config')).toBeNull();
     retryBtn.onClick?.({}, FAKE_CX);
-    cfgBtn.onClick?.({}, FAKE_CX);
-    expect(calls).toEqual(['refresh', 'open-config']);
+    expect(calls).toEqual(['refresh']);
   });
 
-  test('ready empty board shows "Board is empty" distinct from failed load and wires Refresh / Board settings', () => {
+  test('ready empty board shows "Board is empty" distinct from failed load and wires Refresh', () => {
     const emptyFactory: Factory = {
       ...demoFac,
       stations: [],
@@ -272,13 +248,13 @@ describe('Factory load states and board settings form', () => {
     const text = collectText(root).join(' ');
     expect(text).toContain('Board is empty');
     expect(text).not.toContain('Could not load factory board');
+    expect(findById(root, 'factory-empty-config')).toBeNull();
 
     findById(root, 'factory-empty-refresh')?.onClick?.({}, FAKE_CX);
-    findById(root, 'factory-empty-config')?.onClick?.({}, FAKE_CX);
-    expect(calls).toEqual(['refresh', 'open-config']);
+    expect(calls).toEqual(['refresh']);
   });
 
-  test('renders #factory-cache-notice when present (omitted when null) and wires header Refresh and Board buttons', () => {
+  test('renders #factory-cache-notice when present (omitted when null) and wires header Refresh button', () => {
     const { calls, handlers } = makeHandlers();
     const noticeText = 'Could not save the board cache this time. Live refreshes still work.';
     const withNotice = renderFactoryCanvas(
@@ -292,13 +268,10 @@ describe('Factory load states and board settings form', () => {
     expect(collectText(noticeNode as RecordedNode).join(' ')).toContain(noticeText);
 
     const refreshBtn = findById(withNotice, 'factory-header-refresh') as RecordedNode;
-    const boardBtn = findById(withNotice, 'factory-header-config') as RecordedNode;
     expect(refreshBtn).not.toBeNull();
-    expect(boardBtn).not.toBeNull();
-    expect(collectText(boardBtn)).toEqual(['Board']);
+    expect(findById(withNotice, 'factory-header-config')).toBeNull();
     refreshBtn.onClick?.({}, FAKE_CX);
-    boardBtn.onClick?.({}, FAKE_CX);
-    expect(calls).toEqual(['refresh', 'open-config']);
+    expect(calls).toEqual(['refresh']);
 
     const withoutNotice = renderFactoryCanvas(
       makeCanvasProps(
@@ -307,69 +280,6 @@ describe('Factory load states and board settings form', () => {
       ),
     );
     expect(findById(withoutNotice, 'factory-cache-notice')).toBeNull();
-  });
-
-  test('board settings form handles valid URL Save & load, machine chips, Cancel, and invalid URL error with disabled Save', () => {
-    const { calls, handlers } = makeHandlers();
-
-    // 1. Valid URL: Save & load enabled, machine chips invoke handler, Cancel invokes handler
-    const validRoot = renderFactoryCanvas(
-      makeCanvasProps(
-        { kind: 'ready', current: { factory: demoFac, fetchedAtMs: NOW } },
-        {
-          boardConfigControls: makeBoardControls({
-            editing: true,
-            urlDraft: 'https://github.com/orgs/example/projects/7',
-            machineDraft: null,
-            availableMachines: ['node-a', 'node-b'],
-          }),
-          handlers,
-        },
-      ),
-    );
-    const validText = collectText(validRoot).join(' ');
-    expect(validText).toContain('Ready: https://github.com/orgs/example/projects/7');
-    expect(validText).toContain('Press Enter to save & load');
-
-    const saveBtn = findById(validRoot, 'factory-config-save') as RecordedNode;
-    const cancelBtn = findById(validRoot, 'factory-config-cancel') as RecordedNode;
-    const localChip = findById(validRoot, 'factory-cfg-machine-local') as RecordedNode;
-    const nodeAChip = findById(validRoot, 'factory-cfg-machine-node-a') as RecordedNode;
-    expect(saveBtn.onClick).not.toBeNull();
-    expect(localChip).not.toBeNull();
-    expect(nodeAChip).not.toBeNull();
-
-    nodeAChip.onClick?.({}, FAKE_CX);
-    localChip.onClick?.({}, FAKE_CX);
-    saveBtn.onClick?.({}, FAKE_CX);
-    cancelBtn.onClick?.({}, FAKE_CX);
-    expect(calls).toEqual(['machine:node-a', 'machine:local', 'save-config', 'cancel-config']);
-
-    // 2. Invalid URL: shows validation error and disables Save & load (no onClick)
-    const invalidCalls: string[] = [];
-    const invalidRoot = renderFactoryCanvas(
-      makeCanvasProps(
-        { kind: 'never-loaded' },
-        {
-          boardConfigControls: makeBoardControls({
-            editing: true,
-            canCancel: false,
-            configuredUrl: null,
-            urlDraft: 'http://not-github.example/board',
-          }),
-          handlers: {
-            ...handlers,
-            onSaveBoardConfig: () => invalidCalls.push('save-config'),
-          },
-        },
-      ),
-    );
-    const invalidText = collectText(invalidRoot).join(' ');
-    expect(invalidText).toContain('Enter a valid GitHub org or user project URL');
-    const disabledSave = findById(invalidRoot, 'factory-config-save') as RecordedNode;
-    expect(disabledSave.onClick).toBeNull();
-    expect(findById(invalidRoot, 'factory-config-cancel')).toBeNull();
-    expect(invalidCalls).toEqual([]);
   });
 
   test('Enter submit on boardUrlInput in SimianSpace keeps error on invalid URL and saves & loads on valid URL', async () => {

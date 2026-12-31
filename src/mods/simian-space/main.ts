@@ -101,10 +101,6 @@ export default class SimianSpace extends View {
     return this.live.snapshots;
   }
 
-  private get factoryLoader() {
-    return this.live.factoryLoader;
-  }
-
   private readonly focus = new FocusController({
     agentsView: this.agentsView,
     getNav: () => this.nav,
@@ -117,7 +113,6 @@ export default class SimianSpace extends View {
     clearActionNotice: () => {
       this.actionNotice = null;
     },
-    getFactoryLoader: () => this.factoryLoader,
     currentData: () => this.currentData(),
     getInputs: () => ({
       laneSearch: this.handles.laneSearchInput,
@@ -174,11 +169,7 @@ export default class SimianSpace extends View {
       this.actionNotice = null;
       cx.notify();
     },
-    getFactoryLoader: () => this.factoryLoader,
-    loaderHost: (cx) => this.live.host(cx),
     refreshRegistered: (cx, id) => this.live.refreshRegistered(cx, id),
-    saveBoardConfiguration: (cx) => this.saveBoardConfiguration(cx),
-    cancelBoardConfiguration: (cx) => this.cancelBoardConfiguration(cx),
   });
 
   override init(_props: unknown, cx: AsyncContext): void {
@@ -194,8 +185,7 @@ export default class SimianSpace extends View {
       onLaneFilterChange: (value, innerCx) =>
         this.dispatch({ type: 'set-lane-filter', value }, innerCx),
       onBoardUrlChange: (value, innerCx) => this.live.onBoardUrlChange(this.nav, value, innerCx),
-      onBoardUrlSubmit: (innerCx) =>
-        this.live.onBoardUrlSubmit(this.nav, innerCx, () => this.saveBoardConfiguration(innerCx)),
+      onBoardUrlSubmit: (innerCx) => this.live.onBoardUrlSubmit(this.nav, innerCx),
     });
 
     if (!isChecking()) {
@@ -310,12 +300,7 @@ export default class SimianSpace extends View {
     if (isSection(prevCam, 'components') && !isSection(nextCam, 'components'))
       this.components.clearFocus();
     if (isSection(prevCam, 'about') && !isSection(nextCam, 'about')) this.focus.clearAboutError();
-    if (
-      action.type === 'toggle-demo' &&
-      !next.demoMode &&
-      this.live.leaveDemo(cx, next.camera.tab === 'factories')
-    )
-      return;
+    if (action.type === 'toggle-demo' && !next.demoMode) this.live.leaveDemo(cx);
     cx.notify();
   }
 
@@ -332,16 +317,6 @@ export default class SimianSpace extends View {
   private blurBoardUrl(): void {
     this.handles.boardUrlInput?.blur();
     this.focus.focusRoot();
-  }
-
-  private saveBoardConfiguration(cx: Context): void {
-    if (this.live.saveBoardConfig(cx)) this.blurBoardUrl();
-  }
-
-  private cancelBoardConfiguration(cx: Context): void {
-    if (!this.live.cancelBoardConfig()) return;
-    this.blurBoardUrl();
-    cx.notify();
   }
 
   private recordCommandResult(
@@ -376,7 +351,7 @@ export default class SimianSpace extends View {
       nav: this.nav,
       snapshot,
       index,
-      loader: this.live.loaderSnapshot(this.nav.demoMode),
+      factoryState: this.live.factoryViewState(this.nav.demoMode),
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
       nowMs: this.live.nowMs,

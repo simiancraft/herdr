@@ -18,7 +18,7 @@ import {
   AGENT_USAGE_CONFIG_VERSION,
   resolveAgentUsageConfigPath,
 } from '../../../../src/mods/simian-space/io/agent-usage.ts';
-import type { FactoryLoaderHost } from '../../../../src/mods/simian-space/io/factory-loader.ts';
+import type { FactoryLoaderHost } from '../../../../src/mods/simian-space/io/async-host.ts';
 import { summarizeCombinedDayActivity } from '../../../../src/mods/simian-space/model/history/aggregate.ts';
 import {
   mergeDayRecords,

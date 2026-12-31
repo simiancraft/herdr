@@ -1,5 +1,4 @@
 import { div, type NativeElement } from 'gpui-kit';
-import type { FactoryLoader } from '../io/factory-loader.ts';
 import type { AboutOpenError } from '../model/about.ts';
 import { attentionAssistAction, bodyActions, externalUrlAction } from '../model/actions.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
@@ -20,7 +19,6 @@ import type { AgentRosterView } from '../views/agents/roster-view.ts';
 import { renderEventsTab } from '../views/events/index.ts';
 import { renderFactoryCanvas } from '../views/factory/index.ts';
 import { renderFactoryOverview } from '../views/factory/parts/overview.ts';
-import type { FactoryConfigControls } from '../views/factory/types.ts';
 import { readout } from '../views/flow/readouts.ts';
 import { renderInspector } from '../views/inspector/index.ts';
 import { renderSettingsScreen } from '../views/settings/index.ts';
@@ -40,13 +38,19 @@ import type { ViewHandles } from './view-handles.ts';
 
 type ShellProps = Parameters<typeof renderWorkspaceShell>[0]['shellProps'];
 
+interface FactoryViewState {
+  readonly loadState: FactoryLoadState;
+  readonly configNotice: string | null;
+  readonly cacheNotice: string | null;
+}
+
 interface FrameContext {
   t: UiTokens;
   nav: NavState;
   snapshot: SimianSpaceSnapshot;
   index: SnapshotIndex;
   currentFactory: Factory | null;
-  loader: ReturnType<FactoryLoader['snapshot']>;
+  factoryState: FactoryViewState;
   expandedSet: ReadonlySet<string>;
   modePresentation: ReturnType<typeof shellModePresentation>;
   eventsPresentation: ReturnType<typeof eventsModePresentation>;
@@ -77,12 +81,12 @@ export function buildFrameContext(params: {
   nav: NavState;
   snapshot: SimianSpaceSnapshot;
   index: SnapshotIndex;
-  loader: ReturnType<FactoryLoader['snapshot']>;
+  factoryState: FactoryViewState;
   viewportWidth: number;
   viewportHeight: number;
   nowMs: number;
 }): FrameContext {
-  const { nav, snapshot, index, loader, viewportWidth, viewportHeight, nowMs } = params;
+  const { nav, snapshot, index, factoryState, viewportWidth, viewportHeight, nowMs } = params;
   const cam = cameraFields(nav.camera);
   const budget = computeCanvasBudget(
     viewportWidth,
@@ -101,7 +105,7 @@ export function buildFrameContext(params: {
     snapshot,
     index,
     currentFactory: activeFactory(snapshot, index, cam.factoryId),
-    loader,
+    factoryState,
     expandedSet: new Set(nav.expandedLists),
     modePresentation: shellModePresentation(snapshot.mode),
     eventsPresentation: eventsModePresentation(snapshot.mode, {
@@ -140,8 +144,6 @@ export function buildShellProps(
     narrowWindow: frame.budget.narrowWindow,
     compactMap: frame.budget.railWidth === MAP_RAIL_W,
     inspectorOpen,
-    factoryBoardConfigured:
-      frame.nav.demoMode || frame.loader.boardConfig !== null || frame.currentFactory !== null,
     replayEventId: frame.nav.replayEventId,
     reducedMotion: frame.nav.reducedMotion,
     modePresentation: frame.modePresentation,
@@ -219,8 +221,7 @@ export function renderActiveCanvasZone(
       if (
         !nav.demoMode &&
         deps.factorySettings &&
-        (deps.factorySettings.registerState === 'failed' ||
-          !(snapshot.factories.length || frame.loader.boardConfig))
+        (deps.factorySettings.registerState === 'failed' || !snapshot.factories.length)
       )
         return renderRegistration(
           t,
@@ -522,7 +523,7 @@ function renderFactoryZone(
     handlers: ActiveZoneHandlers;
   },
 ): NativeElement {
-  const { t, nav, snapshot, index, currentFactory, loader, budget, nowMs } = frame;
+  const { t, nav, snapshot, index, currentFactory, factoryState, budget, nowMs } = frame;
   const collapsedPhases = collapsedPhasesFor(nav, currentFactory);
   const factoryLoadState: FactoryLoadState = nav.demoMode
     ? currentFactory !== null
@@ -537,7 +538,7 @@ function renderFactoryZone(
             current: { factory: currentFactory, fetchedAtMs: currentFactory.refreshedAtMs },
           }
       : { kind: 'never-loaded' }
-    : loader.loadState;
+    : factoryState.loadState;
   const boardFactory: Factory | null =
     factoryLoadState.kind === 'ready' || factoryLoadState.kind === 'stale'
       ? factoryLoadState.current.factory
@@ -545,22 +546,6 @@ function renderFactoryZone(
         ? (factoryLoadState.previous?.factory ?? null)
         : null;
   const boardFamily = deps.snapshots.resolveFamily(boardFactory, nav.familyKey);
-  const boardConfigControls: FactoryConfigControls | null =
-    !(snapshot.registered || nav.demoMode) && deps.handles.boardUrlInput !== null
-      ? {
-          configuredUrl: loader.boardConfig?.url ?? null,
-          configuredMachine: loader.boardConfig?.machine ?? null,
-          editing: loader.editingConfig,
-          canCancel: loader.boardConfig !== null,
-          urlDraft: loader.urlDraft,
-          urlInput: deps.handles.boardUrlInput,
-          machineDraft: loader.machineDraft,
-          availableMachines: snapshot.machines
-            .map((m) => m.machineKey)
-            .filter((k): k is string => k !== null && k.length > 0),
-          savingOrLoading: loader.savingOrLoading,
-        }
-      : null;
 
   return renderFactoryCanvas({
     unavailableFor: deps.handles.unavailableFor,
@@ -572,9 +557,8 @@ function renderFactoryZone(
     loadState: factoryLoadState,
     registered: snapshot.registered === true,
     summaryFactory: snapshot.registered ? currentFactory : null,
-    configNotice: nav.demoMode ? null : loader.configNotice,
-    cacheNotice: nav.demoMode ? null : loader.cacheNotice,
-    boardConfigControls,
+    configNotice: nav.demoMode ? null : factoryState.configNotice,
+    cacheNotice: nav.demoMode ? null : factoryState.cacheNotice,
     index,
     selection: nav.selection,
     collapsedPhases,

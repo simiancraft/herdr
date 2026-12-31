@@ -14,7 +14,7 @@ import { emptyState } from '../../../ui/empty.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { factoryStateCardLayout } from '../layout.ts';
-import type { FactoryConfigControls, FactoryViewHandlers } from '../types.ts';
+import type { FactoryViewHandlers } from '../types.ts';
 
 /** Renders the non-editable `never-loaded` placeholder card. */
 export function renderNeverLoadedState(t: UiTokens, canvasHeight: number): NativeElement {
@@ -30,49 +30,23 @@ export function renderNeverLoadedState(t: UiTokens, canvasHeight: number): Nativ
 }
 
 /** Renders the initial `loading` card when no prior snapshot is available. */
-export function renderInitialLoadingState(
-  t: UiTokens,
-  boardConfigControls: FactoryConfigControls | null,
-  handlers: FactoryViewHandlers,
-  canvasHeight: number,
-): NativeElement {
+export function renderInitialLoadingState(t: UiTokens, canvasHeight: number): NativeElement {
   return factoryStateCardLayout({
     t,
-    contentZone: v_flex()
-      .w_full()
-      .min_w(SPACE.s0)
-      .gap(SPACE.s12)
-      .child(
-        renderStateMessage(
-          t,
-          'Loading factory board...',
-          'Fetching GitHub Projects v2 board columns and items.',
-        ),
-      )
-      .when(boardConfigControls !== null, (el) =>
-        el.child(
-          h_flex()
-            .w_full()
-            .gap(SPACE.s8)
-            .child(
-              button(t, {
-                variant: 'action',
-                id: 'factory-loading-config',
-                label: 'Board settings',
-                onClick: (cx) => handlers.onOpenBoardConfig(cx),
-              }),
-            ),
-        ),
-      ),
+    contentZone: renderStateMessage(
+      t,
+      'Loading factory board...',
+      'Fetching GitHub Projects v2 board columns and items.',
+    ),
     canvasHeight,
   });
 }
 
-/** Renders the `failed` first-load card with Retry and Board settings actions. */
+/** Renders the `failed` first-load card with a Retry action when registered. */
 export function renderFailedState(
   t: UiTokens,
   failure: string,
-  boardConfigControls: FactoryConfigControls | null,
+  registered: boolean,
   handlers: FactoryViewHandlers,
   canvasHeight: number,
 ): NativeElement {
@@ -83,7 +57,7 @@ export function renderFailedState(
       .min_w(SPACE.s0)
       .gap(SPACE.s12)
       .child(renderStateMessage(t, 'Could not load factory board', failure, 'error'))
-      .when(boardConfigControls !== null, (el) =>
+      .when(registered, (el) =>
         el.child(
           h_flex()
             .w_full()
@@ -94,16 +68,7 @@ export function renderFailedState(
                 id: 'factory-failed-retry',
                 label: 'Retry',
                 active: true,
-                disabled: boardConfigControls?.savingOrLoading === true,
                 onClick: (cx) => handlers.onRefreshBoard(cx),
-              }),
-            )
-            .child(
-              button(t, {
-                variant: 'action',
-                id: 'factory-failed-config',
-                label: 'Board settings',
-                onClick: (cx) => handlers.onOpenBoardConfig(cx),
               }),
             ),
         ),
@@ -118,7 +83,7 @@ export function renderEmptyReadyState(
   factory: Factory,
   fetchedAtMs: number,
   nowMs: number,
-  boardConfigControls: FactoryConfigControls | null,
+  registered: boolean,
   handlers: FactoryViewHandlers,
   canvasHeight: number,
 ): NativeElement {
@@ -136,7 +101,7 @@ export function renderEmptyReadyState(
           `${factory.name} · Refreshed ${refreshedAgo}. No statuses or items were returned by the board.`,
         ),
       )
-      .when(boardConfigControls !== null, (el) =>
+      .when(registered, (el) =>
         el.child(
           h_flex()
             .w_full()
@@ -147,16 +112,7 @@ export function renderEmptyReadyState(
                 id: 'factory-empty-refresh',
                 label: 'Refresh',
                 active: true,
-                disabled: boardConfigControls?.savingOrLoading === true,
                 onClick: (cx) => handlers.onRefreshBoard(cx),
-              }),
-            )
-            .child(
-              button(t, {
-                variant: 'action',
-                id: 'factory-empty-config',
-                label: 'Board settings',
-                onClick: (cx) => handlers.onOpenBoardConfig(cx),
               }),
             ),
         ),
@@ -184,7 +140,7 @@ export function renderStaleBanner(
   failure: string,
   fetchedAtMs: number,
   nowMs: number,
-  boardConfigControls: FactoryConfigControls | null,
+  registered: boolean,
   handlers: FactoryViewHandlers,
 ): NativeElement {
   const snapshotAge = formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown';
@@ -206,7 +162,7 @@ export function renderStaleBanner(
       .text_size(TEXT_SIZE.compact)
       .text_color(t.textMuted)
       .child(`Showing last complete snapshot (${snapshotAge})`),
-    actionZone: boardConfigControls !== null ? renderStaleActions(t, handlers) : null,
+    actionZone: registered ? renderStaleActions(t, handlers) : null,
   });
 }
 
@@ -222,16 +178,6 @@ function renderStaleActions(t: UiTokens, handlers: FactoryViewHandlers): NativeE
         tone: 'danger',
         size: 'md',
         onClick: (cx) => handlers.onRefreshBoard(cx),
-      }),
-    )
-    .child(
-      button(t, {
-        variant: 'compact',
-        id: 'factory-stale-config',
-        label: 'Board settings',
-        tone: 'default',
-        size: 'md',
-        onClick: (cx) => handlers.onOpenBoardConfig(cx),
       }),
     );
 }

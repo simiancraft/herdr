@@ -70,7 +70,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
           onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx),
         }),
       );
-    if (showLowerCards && (snapshot.registered || !props.factoryBoardConfigured)) {
+    if (showLowerCards && (snapshot.registered || snapshot.factories.length === 0)) {
       const home = factoryHome(snapshot, nowMs);
       items.push(
         button(t, {
@@ -117,7 +117,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   }
   if (
     tab === 'universe' &&
-    (snapshot.registered || !props.factoryBoardConfigured) &&
+    (snapshot.registered || snapshot.factories.length === 0) &&
     showLowerCards
   ) {
     items.push(

@@ -370,7 +370,6 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
       isOverlay: false,
       narrowWindow: false,
       inspectorOpen: false,
-      factoryBoardConfigured: true,
       replayEventId: null,
       actionNotice: null,
       modePresentation: shellModePresentation('demo'),
@@ -414,7 +413,6 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
       tab: 'agents',
       modePresentation: shellModePresentation('live'),
       factoryId: null,
-      factoryBoardConfigured: false,
     });
     expect(emptyAgentsPath.stops.some((s) => s.id === 'canvas:agents-roster')).toBe(false);
 

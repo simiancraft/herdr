@@ -713,10 +713,6 @@ export const FACTORY_HANDLERS = {
   onSelectBranch: noop,
   onClearFamily: noop,
   onRefreshBoard: noop,
-  onOpenBoardConfig: noop,
-  onSelectConfigMachine: noop,
-  onSaveBoardConfig: noop,
-  onCancelBoardConfig: noop,
 };
 
 export const LIST_HANDLERS = {
@@ -784,7 +780,6 @@ export function renderLiveWorkspace(
     isOverlay: false,
     narrowWindow: budget.narrowWindow,
     inspectorOpen: false,
-    factoryBoardConfigured: false,
     replayEventId: null,
     reducedMotion: false,
     modePresentation: shellModePresentation(mode),

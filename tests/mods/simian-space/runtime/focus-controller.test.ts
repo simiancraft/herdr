@@ -72,13 +72,6 @@ describe('FocusController', () => {
       clearActionNotice: () => {
         notice = null;
       },
-      getFactoryLoader: () => ({
-        snapshot: () => ({
-          boardConfig: null,
-          editingConfig: false,
-        }),
-        cancelConfig: () => false,
-      }),
       currentData: () => ({ snapshot: demoSnap, index: demoIdx }),
       getInputs: () => ({ laneSearch, boardUrl }),
       getAgentsScrollHandle: () => null,

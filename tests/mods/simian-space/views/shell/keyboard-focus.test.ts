@@ -122,7 +122,6 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
         isOverlay: true,
         narrowWindow: false,
         inspectorOpen: false,
-        factoryBoardConfigured: true,
         replayEventId: null,
         actionNotice: null,
         modePresentation: shellModePresentation('demo'),

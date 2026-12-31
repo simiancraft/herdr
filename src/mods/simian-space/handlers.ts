@@ -9,7 +9,6 @@ import { type GuideLink, guideTarget } from './model/guide.ts';
 import type { ScrollHandle } from 'gpui-base';
 import type { Context } from 'gpui-kit';
 import { assistTerminal, focusTerminal, openExternalUrl, pinTerminal } from './io/commands.ts';
-import type { FactoryLoader, FactoryLoaderHost } from './io/factory-loader.ts';
 import { ABOUT_TRIGGER_ID, type AboutTargetId } from './model/about.ts';
 import { bodyActions, externalUrlAction } from './model/actions.ts';
 import type { StationExitStepKind } from './model/factory/layout.ts';
@@ -65,11 +64,7 @@ export interface SurfaceHandlerHost {
     cx: Context,
   ) => void;
   readonly clearActionNotice: (cx: Context) => void;
-  readonly getFactoryLoader: () => FactoryLoader;
-  readonly loaderHost: (cx: Context) => FactoryLoaderHost;
   readonly refreshRegistered?: (cx: Context, id?: string) => boolean;
-  readonly saveBoardConfiguration: (cx: Context) => void;
-  readonly cancelBoardConfiguration: (cx: Context) => void;
 }
 
 export function createSurfaceHandlers(host: SurfaceHandlerHost) {
@@ -162,19 +157,8 @@ function buildFactoryHandlers(host: SurfaceHandlerHost) {
       host.refreshRegistered?.(cx, id);
     },
     onRefreshBoard: (cx: Context) => {
-      if (!host.refreshRegistered?.(cx)) host.getFactoryLoader().startRefresh(host.loaderHost(cx));
+      host.refreshRegistered?.(cx);
     },
-    onOpenBoardConfig: (cx: Context) => {
-      host.getFactoryLoader().openConfig();
-      cx.notify();
-    },
-    onSelectConfigMachine: (machine: string | null, cx: Context) => {
-      if (host.getFactoryLoader().setMachineDraft(machine)) {
-        cx.notify();
-      }
-    },
-    onSaveBoardConfig: (cx: Context) => host.saveBoardConfiguration(cx),
-    onCancelBoardConfig: (cx: Context) => host.cancelBoardConfiguration(cx),
   };
 }
 

@@ -121,7 +121,6 @@ describe('NAV_DESTINATIONS single source of truth', () => {
       isOverlay: false,
       narrowWindow: false,
       inspectorOpen: false,
-      factoryBoardConfigured: true,
       replayEventId: null,
       actionNotice: null,
       modePresentation: shellModePresentation('demo'),

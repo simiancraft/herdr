@@ -69,9 +69,9 @@ describe('LiveData coordinator', () => {
     live.watch({ ...nav, demoMode: true }, cx as never);
     live.watch({ ...nav, demoMode: false }, cx as never);
 
-    // Leaving Demo triggers source refresh path and returns auto-refresh status.
+    // Leaving Demo triggers source refresh path cleanly.
     demoMode = false;
-    expect(typeof live.leaveDemo(cx as never)).toBe('boolean');
+    live.leaveDemo(cx as never);
 
     // Close tears down all owned sources cleanly.
     live.close(cx as never);

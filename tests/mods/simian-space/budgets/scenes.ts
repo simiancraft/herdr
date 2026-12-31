@@ -1,13 +1,12 @@
 import { AgentRosterView } from '../../../../src/mods/simian-space/views/agents/roster-view.ts';
 /**
- * Canonical definitions of all 34 render-budget scenes, shared between the per-domain
+ * Canonical definitions of all 33 render-budget scenes, shared between the per-domain
  * budget ledger tests and the golden tree-hash suite (`goldens.test.ts`) so both
  * always measure the exact same scenes.
  */
 
 import { defaultCollapsedPhases } from '../../../../src/mods/simian-space/model/factory/routes.ts';
 import { shellModePresentation } from '../../../../src/mods/simian-space/model/mode.ts';
-import { makeFakeInputState } from '../kit-standin.ts';
 import {
   type BudgetRow,
   budgetFlow,
@@ -204,7 +203,6 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
         },
         configNotice: null,
         cacheNotice: null,
-        boardConfigControls: null,
         index: routedFactory.index,
         selection: { kind: 'none' },
         collapsedPhases: defaultCollapsedPhases(routedFactory.factory),
@@ -234,7 +232,6 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
         },
         configNotice: null,
         cacheNotice: null,
-        boardConfigControls: null,
         index: routedFactory.index,
         selection: { kind: 'none' },
         collapsedPhases: defaultCollapsedPhases(routedFactory.factory),
@@ -243,46 +240,6 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
         family: null,
         canvasWidth: 674,
         canvasHeight: 874,
-        nowMs: FACTORY_NOW_MS,
-        handlers: FACTORY_HANDLERS,
-      }),
-  },
-  {
-    name: 'Factory board settings form (870x535)',
-    scene: 'Board URL + machine selector configuration form in edit mode',
-    measuredElements: 26,
-    ceilingElements: 29,
-    measuredHostCalls: 213,
-    ceilingHostCalls: 250,
-    virtualViewport: null,
-    render: () =>
-      renderFactoryCanvas({
-        t,
-        loadState: {
-          kind: 'ready',
-          current: { factory: routedFactory.factory, fetchedAtMs: FACTORY_NOW_MS },
-        },
-        configNotice: null,
-        cacheNotice: null,
-        boardConfigControls: {
-          configuredUrl: 'https://github.com/orgs/example/projects/1',
-          configuredMachine: null,
-          editing: true,
-          canCancel: true,
-          urlDraft: 'https://github.com/orgs/example/projects/1',
-          urlInput: makeFakeInputState(),
-          machineDraft: null,
-          availableMachines: ['node-b', 'node-c'],
-          savingOrLoading: false,
-        },
-        index: routedFactory.index,
-        selection: { kind: 'none' },
-        collapsedPhases: defaultCollapsedPhases(routedFactory.factory),
-        focusedPhaseId: null,
-        narrowBranch: 'delivery',
-        family: null,
-        canvasWidth: 870,
-        canvasHeight: 535,
         nowMs: FACTORY_NOW_MS,
         handlers: FACTORY_HANDLERS,
       }),
@@ -321,7 +278,6 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
         isOverlay: false,
         narrowWindow: false,
         inspectorOpen: true,
-        factoryBoardConfigured: false,
         replayEventId: replayEvent0.id,
         reducedMotion: false,
         modePresentation: shellModePresentation('live'),
@@ -354,7 +310,6 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
         isOverlay: false,
         narrowWindow: false,
         inspectorOpen: false,
-        factoryBoardConfigured: false,
         replayEventId: null,
         reducedMotion: false,
         modePresentation: shellModePresentation('live'),
@@ -428,7 +383,6 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
         isOverlay: false,
         narrowWindow: false,
         inspectorOpen: false,
-        factoryBoardConfigured: true,
         replayEventId: null,
         reducedMotion: false,
         modePresentation: shellModePresentation('demo'),

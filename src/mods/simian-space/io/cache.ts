@@ -1,7 +1,7 @@
 import { openDecisions } from '../model/factory/totals.ts';
 /**
  * Persistence and snapshot cache for Simian Space factory boards.
- * Stores board configuration and the last complete Factory strictly under
+ * Stores board summaries and the last complete Factory strictly under
  * `${appHome()}/data/simian-space/` (never inside the repository).
  */
 
@@ -55,13 +55,7 @@ export type SaveCacheResult =
   | { saved: false; reason: 'unreadable-prior'; message: string }
   | { saved: false; reason: 'write-failed'; message: string };
 
-export interface LoadedBoardConfig {
-  readonly config: BoardConfig | null;
-  readonly unreadable: boolean;
-}
-
 const DATA_SUBDIR = 'data/simian-space';
-const BOARD_CONFIG_FILE = 'board-config.json';
 const FACTORY_CACHE_FILE = 'factory-cache.json';
 
 export const BOARD_CONFIG_VERSION = 1;
@@ -107,22 +101,6 @@ export function formatCacheNotice(result: SaveCacheResult): string | null {
   return 'Could not save the board cache this time. Live refreshes still work.';
 }
 
-/** Notice shown when an existing board-config.json file could not be read on startup. */
-export function formatUnreadableConfigNotice(): string {
-  return `Cannot read ${DATA_SUBDIR}/${BOARD_CONFIG_FILE} in your Herdr home. Move it aside, then save your settings again.`;
-}
-
-/** Formats an honest on-screen notice when saving board settings fails, split by cause. */
-export function formatConfigSaveNotice(result: SaveCacheResult): string | null {
-  if (result.saved || result.reason === 'checking') {
-    return null;
-  }
-  if (result.reason === 'unreadable-prior') {
-    return `Settings apply only to this session. Move ${DATA_SUBDIR}/${BOARD_CONFIG_FILE} aside in your Herdr home, then save again.`;
-  }
-  return 'Could not save board settings this time. Changes apply only to this session.';
-}
-
 const CARD_ITEM_TYPES = new Set<CardItemType>(['issue', 'pull-request', 'draft', 'redacted']);
 const CARD_FLAGS = new Set<CardFlag>(['discrepancy', 'decision', 'dead-letter']);
 const ISSUE_KINDS = new Set<IssueKind>(['feature', 'fix', 'test', 'refactor', 'docs', 'unknown']);
@@ -143,24 +121,6 @@ const STATION_ROLES = new Set<StationRole>([
   'unknown',
 ]);
 const LINE_STATES = new Set<Factory['lineState']>(['active', 'paused', 'finishing', 'unknown']);
-
-/** Loads the saved board configuration and reports whether an existing file could not be read. */
-export async function loadBoardConfigDetailed(deps?: CacheDeps): Promise<LoadedBoardConfig> {
-  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  const { parsed, unreadable } = await readJsonFileDetailed(path, deps);
-  return { config: parseBoardConfig(parsed), unreadable };
-}
-
-/** Loads the saved board configuration from Herdr's app home, or returns null if absent/invalid. */
-export async function loadBoardConfig(deps?: CacheDeps): Promise<BoardConfig | null> {
-  return (await loadBoardConfigDetailed(deps)).config;
-}
-
-/** Persists the board configuration under Herdr's app home, reporting write outcome by cause. No-op during `herdr-app check`. */
-export function saveBoardConfig(config: BoardConfig, deps?: CacheDeps): Promise<SaveCacheResult> {
-  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  return writeCompactJsonFile(path, { version: BOARD_CONFIG_VERSION, ...config }, deps);
-}
 
 /**
  * Loads the cached Factory for `url` and `machine`, or returns null on missing,
@@ -654,27 +614,20 @@ function cacheName(deps?: CacheDeps) {
   return `factory-cache-${id}.json`;
 }
 
-async function readJsonFileDetailed(
-  path: string,
-  deps?: CacheDeps,
-): Promise<{ parsed: unknown; unreadable: boolean }> {
+async function readJsonFile(path: string, deps?: CacheDeps): Promise<unknown> {
   const read = deps?.readTextFile ?? readTextFile;
   let text: string | null;
   try {
     text = await read(path);
   } catch {
-    return { parsed: null, unreadable: true };
+    return null;
   }
-  if (text === null) return { parsed: null, unreadable: false };
+  if (text === null) return null;
   try {
-    return { parsed: JSON.parse(text) as unknown, unreadable: false };
+    return JSON.parse(text) as unknown;
   } catch {
-    return { parsed: null, unreadable: false };
+    return null;
   }
-}
-
-async function readJsonFile(path: string, deps?: CacheDeps): Promise<unknown> {
-  return (await readJsonFileDetailed(path, deps)).parsed;
 }
 
 async function writeCompactJsonFile(

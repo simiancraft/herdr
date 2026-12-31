@@ -1,7 +1,7 @@
 import type { Context } from 'gpui-kit';
+import type { FactoryLoaderHost } from '../io/async-host.ts';
 import { loadSummary } from '../io/cache.ts';
 import { discoverBoards, type FoundBoard } from '../io/discover-boards.ts';
-import type { FactoryLoaderHost } from '../io/factory-loader.ts';
 import {
   changeRegister,
   preferredReader,
