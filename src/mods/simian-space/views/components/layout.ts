@@ -3,7 +3,7 @@
  * Pure zone arrangement only: zero `model/` imports and zero domain branching.
  */
 
-import { v_flex } from 'gpui-base';
+import { type ScrollHandle, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import { SPACE } from '../../ui/tokens.ts';
@@ -14,6 +14,7 @@ export interface ComponentsScreenLayoutZones {
   readonly jumpBarZone: NativeElement | null;
   readonly paginationZone: NativeElement | null;
   readonly entriesZone: NativeElement;
+  readonly scrollHandle?: ScrollHandle | null | undefined;
 }
 
 /** Arranges the Components screen zones inside a scrollable column. */
@@ -33,6 +34,7 @@ export function componentsScreenLayout(zones: ComponentsScreenLayoutZones): Nati
     .child(
       scrollArea({
         id: 'components-screen-scroll',
+        handle: zones.scrollHandle,
         fill: true,
         padding: SPACE.s14,
         gap: SPACE.s12,

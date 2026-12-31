@@ -151,6 +151,7 @@ export default class SimianSpace extends View {
     this.nav = createInitialNavState(this.modProps);
     const initialTab = cameraFields(this.nav.camera).tab;
     this.focus.init(cx, { isOverlay: this.modProps.overlay !== null, initialTab });
+    this.components.init();
     this.handles.init({
       onInputFocus: (kind) => this.focus.onInputFocus(kind),
       onInputBlur: (kind) => this.focus.onInputBlur(kind),

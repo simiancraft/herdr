@@ -38804,6 +38804,9 @@ function renderFactoryZone(frame2, deps) {
   });
 }
 
+// src/mods/simian-space/runtime/components-controller.ts
+import { ScrollHandle } from "gpui-base";
+
 // src/lib/simian-herdr-ui/skins/simian-space/shared.ts
 function frame(t) {
   return {
@@ -42397,7 +42400,7 @@ var SIMIAN_SPACE_SKIN = defineSkin({
 });
 
 // src/mods/simian-space/views/components/index.ts
-import { v_flex as v_flex133 } from "gpui-base";
+import { h_flex as h_flex130, v_flex as v_flex134 } from "gpui-base";
 import { div as div182 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
@@ -87358,23 +87361,71 @@ var kitchenSinkBrowserPrimitive = definePrimitive({
     category: "all",
     selectedId: null,
     page: 0,
-    density: "regular"
+    density: "regular",
+    query: "",
+    preSearch: null
   }),
-  api: (context) => ({
-    getState: () => context.store.get(),
-    setCategory: (category) => {
-      context.store.set({ category, selectedId: null, page: 0 });
-    },
-    setSelectedId: (selectedId) => {
-      context.store.set({ selectedId, page: 0 });
-    },
-    setPage: (page) => {
-      context.store.set({ page: Math.max(0, page) });
-    },
-    setDensity: (density) => {
-      context.store.set({ density });
-    }
-  }),
+  api: (context) => {
+    const setQuery = (nextQuery, captureScrollItemIndex, onRestoreScroll) => {
+      const prev = context.store.get();
+      const hadQuery = prev.query.trim().length > 0;
+      const hasQuery = nextQuery.trim().length > 0;
+      if (!hadQuery && hasQuery) {
+        context.store.set({
+          query: nextQuery,
+          selectedId: null,
+          page: 0,
+          preSearch: {
+            category: prev.category,
+            selectedId: prev.selectedId,
+            page: prev.page,
+            scrollItemIndex: captureScrollItemIndex?.() ?? null
+          }
+        });
+        return;
+      }
+      if (hadQuery && hasQuery) {
+        context.store.set({ query: nextQuery, selectedId: null, page: 0 });
+        return;
+      }
+      if (hadQuery && !hasQuery) {
+        const saved = prev.preSearch;
+        context.store.set({
+          query: "",
+          category: saved?.category ?? prev.category,
+          selectedId: saved?.selectedId ?? null,
+          page: saved?.page ?? 0,
+          preSearch: null
+        });
+        if (saved?.scrollItemIndex !== null && saved?.scrollItemIndex !== void 0) {
+          onRestoreScroll?.(saved.scrollItemIndex);
+        }
+        return;
+      }
+      if (prev.query !== nextQuery) {
+        context.store.set({ query: nextQuery });
+      }
+    };
+    return {
+      getState: () => context.store.get(),
+      setCategory: (category) => {
+        context.store.set({ category, selectedId: null, page: 0 });
+      },
+      setSelectedId: (selectedId) => {
+        context.store.set({ selectedId, page: 0 });
+      },
+      setPage: (page) => {
+        context.store.set({ page: Math.max(0, page) });
+      },
+      setDensity: (density) => {
+        context.store.set({ density });
+      },
+      setQuery,
+      clearQuery: (onRestoreScroll) => {
+        setQuery("", void 0, onRestoreScroll);
+      }
+    };
+  },
   slots: (slot) => ({
     root: slot({})
   })
@@ -87397,6 +87448,55 @@ function getCatalogueIndex(entries) {
   const built = buildCatalogueIndex(entries);
   CATALOGUE_INDEX_CACHE.set(entries, built);
   return built;
+}
+function searchCatalogueIndex(index, rawQuery, activeCategory) {
+  const spacedQuery = normalizeQuerySpaced(rawQuery);
+  if (spacedQuery.length === 0) {
+    return {
+      allMatches: index.entriesByCategory.all,
+      categoryCounts: index.categoryCounts,
+      activeMatches: index.entriesByCategory[activeCategory]
+    };
+  }
+  const cached = CATALOGUE_SEARCH_CACHE.get(index);
+  if (cached !== void 0 && cached.query === spacedQuery && cached.category === activeCategory) {
+    return cached.result;
+  }
+  const tokens = spacedQuery.split(" ");
+  const compactQuery = spacedQuery.replace(/ /g, "");
+  const nameStarts = [];
+  const nameContains = [];
+  const rest = [];
+  for (const rec of index.searchRecords) {
+    if (!tokens.every((tok) => rec.allSpaced.includes(tok) || rec.allCompact.includes(tok))) {
+      continue;
+    }
+    if (rec.titleSpaced.startsWith(spacedQuery) || rec.titleCompact.startsWith(compactQuery) || rec.idSpaced.startsWith(spacedQuery) || rec.idCompact.startsWith(compactQuery)) {
+      nameStarts.push(rec.entry);
+    } else if (rec.titleSpaced.includes(spacedQuery) || rec.titleCompact.includes(compactQuery) || rec.idSpaced.includes(spacedQuery) || rec.idCompact.includes(compactQuery) || tokens.every((tok) => rec.titleSpaced.includes(tok) || rec.titleCompact.includes(tok))) {
+      nameContains.push(rec.entry);
+    } else {
+      rest.push(rec.entry);
+    }
+  }
+  const byTitle = (a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" });
+  nameStarts.sort(byTitle);
+  nameContains.sort(byTitle);
+  rest.sort(byTitle);
+  const allMatches = [...nameStarts, ...nameContains, ...rest];
+  const categoryCounts = {
+    basics: 0,
+    "text-entry": 0,
+    "layers-and-collections": 0,
+    "canvas-and-charts": 0
+  };
+  for (const entry of allMatches) {
+    categoryCounts[entry.category] += 1;
+  }
+  const activeMatches = activeCategory === "all" ? allMatches : allMatches.filter((entry) => entry.category === activeCategory);
+  const result = { allMatches, categoryCounts, activeMatches };
+  CATALOGUE_SEARCH_CACHE.set(index, { query: spacedQuery, category: activeCategory, result });
+  return result;
 }
 function resolveCatalogueJumpPillStyles(ctx) {
   const env = resolveRenderEnvironment(ctx);
@@ -87540,6 +87640,13 @@ function sliceCataloguePage(entries, category, selectedId, requestedPage, pageSi
   };
 }
 var CATALOGUE_INDEX_CACHE = /* @__PURE__ */ new WeakMap();
+var CATALOGUE_SEARCH_CACHE = /* @__PURE__ */ new WeakMap();
+function normalizeSearchSpaced(raw) {
+  return raw.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/[-_\s]+/g, " ").trim();
+}
+function normalizeQuerySpaced(raw) {
+  return raw.toLowerCase().replace(/[-_\s]+/g, " ").trim();
+}
 function buildCatalogueIndex(entries) {
   const buckets = {
     basics: [],
@@ -87549,12 +87656,35 @@ function buildCatalogueIndex(entries) {
   };
   const entryById = /* @__PURE__ */ new Map();
   const jumpLabelById = /* @__PURE__ */ new Map();
+  const searchRecords = [];
   let totalScenes = 0;
   for (const entry of entries) {
     totalScenes += entry.scenes.length;
     buckets[entry.category].push(entry);
     entryById.set(entry.id, entry);
     jumpLabelById.set(entry.id, `${entry.title} (${entry.scenes.length})`);
+    const titleSpaced = normalizeSearchSpaced(entry.title);
+    const idSpaced = normalizeSearchSpaced(entry.id);
+    const allSpaced = normalizeSearchSpaced(
+      [
+        entry.title,
+        entry.id,
+        KIT_CATEGORY_LABELS[entry.category],
+        entry.category,
+        ...entry.parts,
+        entry.summary,
+        ...entry.scenes.flatMap((scene) => [scene.title, scene.description])
+      ].join(" ")
+    );
+    searchRecords.push({
+      entry,
+      titleSpaced,
+      titleCompact: titleSpaced.replace(/ /g, ""),
+      idSpaced,
+      idCompact: idSpaced.replace(/ /g, ""),
+      allSpaced,
+      allCompact: allSpaced.replace(/ /g, "")
+    });
   }
   const categoryCounts = {
     basics: buckets.basics.length,
@@ -87587,6 +87717,7 @@ function buildCatalogueIndex(entries) {
     alphabeticalEntriesByCategory,
     entryById,
     jumpLabelById,
+    searchRecords,
     getPageTitles: (category, pageSize) => {
       const safeSize = Math.max(1, pageSize);
       const key = `${category}:${safeSize}`;
@@ -87619,6 +87750,7 @@ function componentsScreenLayout(zones) {
   return v_flex130().id("components-screen-root").relative().size_full().child(
     scrollArea({
       id: "components-screen-scroll",
+      handle: zones.scrollHandle,
       fill: true,
       padding: SPACE.s14,
       gap: SPACE.s12,
@@ -87697,61 +87829,87 @@ function renderComponentsHeader(props2) {
 }
 
 // src/mods/simian-space/views/components/parts/navigation.ts
-import { h_flex as h_flex129 } from "gpui-base";
+import { h_flex as h_flex129, v_flex as v_flex133 } from "gpui-base";
 import { div as div181 } from "gpui-kit";
+var SEARCH_FIELD_WIDTH_PX = 240;
+var NARROW_TOOLBAR_WIDTH_PX = 880;
 function renderComponentsToolbar(props2) {
-  const { ctx, tokens: t, entries, activeCategory, activeDensity } = props2;
+  const { ctx, tokens: t, entries, activeCategory, activeDensity, isFiltering } = props2;
   const catalogueIndex = props2.catalogueIndex ?? getCatalogueIndex(entries);
   const populatedCategories = catalogueIndex.populatedCategories;
-  return h_flex129().id("components-toolbar").w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
-    populatedCategories.length === 1 && activeCategory === "all" ? div181().text_color(t.colors.soft).text_size(t.fontSize.sm).child("Jump to component") : h_flex129().gap(t.space.s6).items_center().flex_wrap().child(
+  const allCount = props2.totalMatchesCount ?? entries.length;
+  const countsByCategory = props2.matchCountsByCategory ?? catalogueIndex.categoryCounts;
+  const narrow = props2.canvasWidth !== void 0 && props2.canvasWidth < NARROW_TOOLBAR_WIDTH_PX;
+  const kindsRow = populatedCategories.length === 1 && activeCategory === "all" ? div181().text_color(t.colors.soft).text_size(t.fontSize.sm).child("Jump to component") : h_flex129().gap(t.space.s6).items_center().flex_wrap().child(
+    div181().when(isFiltering && allCount === 0, (el) => el.opacity(t.opacity.disabled)).child(
       renderButton(ctx, {
         id: "components-cat-all",
-        label: `All kinds (${entries.length})`,
+        label: `All kinds (${allCount})`,
         size: "xs",
         variant: "subtle",
         selected: activeCategory === "all",
         onPress: props2.onSelectCategory !== void 0 ? () => props2.onSelectCategory?.("all") : void 0
       })
-    ).children(
-      populatedCategories.map((cat) => {
-        const count = catalogueIndex.categoryCounts[cat];
-        return renderButton(ctx, {
+    )
+  ).children(
+    populatedCategories.map((cat) => {
+      const count = countsByCategory[cat];
+      const dimmed = isFiltering && count === 0;
+      return div181().id(`components-cat-wrap-${cat}`).when(dimmed, (el) => el.opacity(t.opacity.disabled)).child(
+        renderButton(ctx, {
           id: `components-cat-${cat}`,
           label: `${KIT_CATEGORY_LABELS[cat]} (${count})`,
           size: "xs",
           variant: "subtle",
           selected: activeCategory === cat,
           onPress: props2.onSelectCategory !== void 0 ? () => props2.onSelectCategory?.(cat) : void 0
-        });
-      })
-    )
-  ).child(
-    h_flex129().gap(t.space.s4).items_center().children([
-      renderButton(ctx, {
-        id: "components-density-regular",
-        label: "Regular",
-        size: "xs",
-        variant: "outline",
-        selected: activeDensity === "regular",
-        onPress: props2.onDensityChange !== void 0 ? () => props2.onDensityChange?.("regular") : void 0
-      }),
-      renderButton(ctx, {
-        id: "components-density-compact",
-        label: "Compact",
-        size: "xs",
-        variant: "outline",
-        selected: activeDensity === "compact",
-        onPress: props2.onDensityChange !== void 0 ? () => props2.onDensityChange?.("compact") : void 0
-      })
-    ])
+        })
+      );
+    })
+  );
+  const searchWrap = div181().id("components-search-wrap").min_w(t.space.s0).when(narrow, (el) => el.w_full()).when(!narrow, (el) => el.w(SEARCH_FIELD_WIDTH_PX).flex_shrink(t.space.s0)).child(
+    renderSearch(ctx, {
+      id: "components-search",
+      ariaLabel: "Find a component",
+      placeholder: "Find a component",
+      clearLabel: "Clear component filter",
+      density: "compact",
+      value: props2.query,
+      onValueChange: props2.onQueryChange !== void 0 ? (next) => props2.onQueryChange?.(next) : void 0
+    })
+  );
+  const densityControls = h_flex129().gap(t.space.s4).items_center().flex_shrink(t.space.s0).children([
+    renderButton(ctx, {
+      id: "components-density-regular",
+      label: "Regular",
+      size: "xs",
+      variant: "outline",
+      selected: activeDensity === "regular",
+      onPress: props2.onDensityChange !== void 0 ? () => props2.onDensityChange?.("regular") : void 0
+    }),
+    renderButton(ctx, {
+      id: "components-density-compact",
+      label: "Compact",
+      size: "xs",
+      variant: "outline",
+      selected: activeDensity === "compact",
+      onPress: props2.onDensityChange !== void 0 ? () => props2.onDensityChange?.("compact") : void 0
+    })
+  ]);
+  if (narrow) {
+    return v_flex133().id("components-toolbar").w_full().gap(t.space.s8).child(
+      h_flex129().w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(kindsRow).child(densityControls)
+    ).child(searchWrap);
+  }
+  return h_flex129().id("components-toolbar").w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(kindsRow).child(
+    h_flex129().items_center().gap(t.space.s8).flex_shrink(t.space.s0).child(searchWrap).child(densityControls)
   );
 }
 function renderComponentsJumpBar(props2) {
   const { ctx, tokens: t, categoryEntries, selectedId, onSelectComponent } = props2;
   const pillStyles = resolveCatalogueJumpPillStyles(ctx);
   const labelMap = props2.jumpLabelById;
-  const sortedEntries = labelMap !== void 0 ? categoryEntries : [...categoryEntries].sort(
+  const sortedEntries = props2.preserveOrder === true || labelMap !== void 0 ? categoryEntries : [...categoryEntries].sort(
     (a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" })
   );
   const pillIds = [
@@ -87874,6 +88032,9 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
   const selectedId = browserState?.selectedId ?? null;
   const requestedPage = browserState?.page ?? 0;
   const activeDensity = props2?.density ?? browserState?.density ?? "regular";
+  const query = browserState?.query ?? "";
+  const trimmedQuery = query.trim();
+  const isFiltering = trimmedQuery.length > 0;
   const pageSize = props2?.pageSize ?? DEFAULT_KITCHEN_SINK_PAGE_SIZE;
   const ctx = {
     canvasWidth: props2?.canvasWidth,
@@ -87884,20 +88045,59 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     reducedMotion: baseEnv.reducedMotion
   };
   const catalogueIndex = getCatalogueIndex(entries);
-  const { categoryEntries, pageEntries, pageIndex, totalPages } = sliceCataloguePage(
-    entries,
-    activeCategory,
-    selectedId,
-    requestedPage,
-    pageSize
-  );
+  const searchResult = searchCatalogueIndex(catalogueIndex, query, activeCategory);
+  const safePageSize = Math.max(1, pageSize);
+  let categoryEntries;
+  let pageEntries;
+  let pageIndex;
+  let totalPages;
+  let pageTitles;
+  if (isFiltering) {
+    categoryEntries = searchResult.activeMatches;
+    const selectedMatch = selectedId !== null ? categoryEntries.find((entry) => entry.id === selectedId) : void 0;
+    const visibleList = selectedMatch !== void 0 ? [selectedMatch] : categoryEntries;
+    totalPages = Math.max(1, Math.ceil(visibleList.length / safePageSize));
+    pageIndex = Math.min(Math.max(0, requestedPage), totalPages - 1);
+    const start = pageIndex * safePageSize;
+    pageEntries = visibleList.slice(start, start + safePageSize);
+    pageTitles = Array.from(
+      { length: totalPages },
+      (_unused, idx) => visibleList.slice(idx * safePageSize, (idx + 1) * safePageSize).map((e) => e.title).join(" · ")
+    );
+  } else {
+    const sliced = sliceCataloguePage(
+      entries,
+      activeCategory,
+      selectedId,
+      requestedPage,
+      safePageSize
+    );
+    categoryEntries = sliced.categoryEntries;
+    pageEntries = sliced.pageEntries;
+    pageIndex = sliced.pageIndex;
+    totalPages = sliced.totalPages;
+    pageTitles = catalogueIndex.getPageTitles(activeCategory, safePageSize);
+  }
   const selectedEntry = selectedId !== null ? catalogueIndex.entryById.get(selectedId) : void 0;
-  const totalMatching = selectedId === null ? categoryEntries.length : selectedEntry !== void 0 && (activeCategory === "all" || selectedEntry.category === activeCategory) ? 1 : 0;
+  const totalMatching = isFiltering ? selectedId !== null && categoryEntries.some((entry) => entry.id === selectedId) ? 1 : categoryEntries.length : selectedId === null ? categoryEntries.length : selectedEntry !== void 0 && (activeCategory === "all" || selectedEntry.category === activeCategory) ? 1 : 0;
   const totalScenes = catalogueIndex.totalScenes;
+  const entriesZoneIndex = totalPages > 1 ? 4 : 3;
+  const captureScrollItemIndex = () => {
+    const handle = props2?.scrollHandle;
+    if (handle === null || handle === void 0) return null;
+    return handle.offset().y > 0 ? entriesZoneIndex : 0;
+  };
+  const restoreScrollItemIndex = (index) => {
+    const handle = props2?.scrollHandle;
+    if (handle === null || handle === void 0 || index <= 0) return;
+    handle.scroll_to_item(index);
+  };
   const onSelectCategory = browserInstance !== null ? (cat) => browserInstance.api.setCategory(cat) : void 0;
   const onSelectComponent = browserInstance !== null ? (id) => browserInstance.api.setSelectedId(id) : void 0;
   const onPageChange = browserInstance !== null ? (page) => browserInstance.api.setPage(page) : void 0;
   const onDensityChange = browserInstance !== null ? (density) => browserInstance.api.setDensity(density) : void 0;
+  const onQueryChange = browserInstance !== null ? (next) => browserInstance.api.setQuery(next, captureScrollItemIndex, restoreScrollItemIndex) : void 0;
+  const onClearSearch = browserInstance !== null ? () => browserInstance.api.clearQuery(restoreScrollItemIndex) : void 0;
   const headerZone = renderComponentsHeader({
     tokens: baseEnv.tokens,
     skin: baseEnv.skin,
@@ -87911,10 +88111,16 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
   const controlsZone = renderComponentsToolbar({
     ctx,
     tokens: baseEnv.tokens,
+    canvasWidth: props2?.canvasWidth,
     entries,
     catalogueIndex,
     activeCategory,
     activeDensity,
+    query,
+    isFiltering,
+    totalMatchesCount: searchResult.allMatches.length,
+    matchCountsByCategory: searchResult.categoryCounts,
+    onQueryChange,
     onSelectCategory,
     onDensityChange
   });
@@ -87923,28 +88129,38 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     tokens: baseEnv.tokens,
     pageIndex,
     totalPages,
-    pageTitles: catalogueIndex.getPageTitles(activeCategory, pageSize),
+    pageTitles,
     mountedCount: pageEntries.length,
     totalMatching,
     onPageChange
   }) : null;
-  const jumpBarZone = renderComponentsJumpBar({
+  const jumpBarZone = isFiltering && categoryEntries.length === 0 ? null : renderComponentsJumpBar({
     ctx,
     tokens: baseEnv.tokens,
-    categoryEntries: catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
+    categoryEntries: isFiltering ? categoryEntries : catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
     jumpLabelById: catalogueIndex.jumpLabelById,
+    preserveOrder: isFiltering,
     selectedId,
     onSelectComponent
   });
-  const entriesZone = v_flex133().id("components-entries-list").w_full().gap(baseEnv.tokens.space.s12).children(
+  const entriesZone = isFiltering && pageEntries.length === 0 ? renderNoMatchesState({
+    ctx,
+    tokens: baseEnv.tokens,
+    trimmedQuery,
+    activeCategory,
+    otherKindsMatchCount: activeCategory !== "all" ? searchResult.allMatches.length : 0,
+    onClear: onClearSearch,
+    onShowAllKinds: onSelectCategory !== void 0 ? () => onSelectCategory("all") : void 0
+  }) : v_flex134().id("components-entries-list").w_full().gap(baseEnv.tokens.space.s12).children(
     pageEntries.map(
       (entry) => renderComponentsEntryCard({
         ctx,
         tokens: baseEnv.tokens,
         skin: baseEnv.skin,
         entry,
-        // Keep multi-card canvas pages light. A direct jump still mounts every example.
-        onShowAll: pageEntries.length > 1 && entry.category === "canvas-and-charts" && entry.scenes.length > 1 && onSelectComponent ? () => onSelectComponent(entry.id) : void 0
+        // Keep multi-card canvas and filtered-search pages light (< 16 ms per keypress).
+        // A single match or a direct jump still mounts every example.
+        onShowAll: pageEntries.length > 1 && (isFiltering || entry.category === "canvas-and-charts") && entry.scenes.length > 1 && onSelectComponent ? () => onSelectComponent(entry.id) : void 0
       })
     )
   );
@@ -87953,14 +88169,47 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     controlsZone,
     jumpBarZone,
     paginationZone,
-    entriesZone
+    entriesZone,
+    scrollHandle: props2?.scrollHandle
   });
+}
+function renderNoMatchesState(params) {
+  const { ctx, tokens: t, trimmedQuery, otherKindsMatchCount, onClear, onShowAllKinds } = params;
+  const actions = h_flex130().gap(t.space.s8).items_center().flex_wrap().child(
+    renderButton(ctx, {
+      id: "components-search-empty-clear",
+      label: "Clear",
+      size: "sm",
+      variant: "outline",
+      onPress: onClear
+    })
+  );
+  if (otherKindsMatchCount > 0) {
+    actions.child(
+      renderButton(ctx, {
+        id: "components-search-show-all",
+        label: `Show all kinds (${otherKindsMatchCount})`,
+        size: "sm",
+        variant: "solid",
+        onPress: onShowAllKinds
+      })
+    );
+  }
+  return v_flex134().id("components-search-empty").w_full().p(t.space.s16).gap(t.space.s10).bg(t.colors.surface).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).child(
+    div182().id("components-search-empty-message").text_size(t.fontSize.sm).text_color(t.colors.muted).child(`No component matches "${trimmedQuery}".`)
+  ).child(actions);
 }
 
 // src/mods/simian-space/runtime/components-controller.ts
 var ComponentsController = class {
   host = createKitHost();
   tokens = simianSpaceTokens();
+  scrollHandle = null;
+  init() {
+    if (this.scrollHandle === null) {
+      this.scrollHandle = ScrollHandle.new();
+    }
+  }
   renderContext(reducedMotion, canvasWidth) {
     return {
       host: this.host,
@@ -87971,7 +88220,10 @@ var ComponentsController = class {
     };
   }
   renderCanvas(reducedMotion, canvasWidth) {
-    return renderComponentsTab(this.renderContext(reducedMotion, canvasWidth));
+    return renderComponentsTab({
+      ...this.renderContext(reducedMotion, canvasWidth),
+      scrollHandle: this.scrollHandle
+    });
   }
   hasFocus() {
     return this.host.hasFocusedPart();
@@ -87992,6 +88244,8 @@ var ComponentsController = class {
     return this.host.moveFocus(direction, cx);
   }
   close() {
+    this.scrollHandle?.release();
+    this.scrollHandle = null;
     this.host.dispose();
   }
 };
@@ -89626,11 +89880,11 @@ function reduceDebugState(state, action) {
 }
 
 // src/mods/simian-space/views/debug/parts/identities.ts
-import { h_flex as h_flex131, v_flex as v_flex134 } from "gpui-base";
+import { h_flex as h_flex132, v_flex as v_flex135 } from "gpui-base";
 import { div as div184, image as image13 } from "gpui-kit";
 
 // src/mods/simian-space/ui/stepper.ts
-import { h_flex as h_flex130 } from "gpui-base";
+import { h_flex as h_flex131 } from "gpui-base";
 import { div as div183 } from "gpui-kit";
 var STEPPER_SIZE_TABLE = {
   sm: {
@@ -89703,7 +89957,7 @@ function numericStepper(t, options) {
     toneSpec,
     onClick: options.onIncrement
   });
-  const root = h_flex130().items_center().gap(sizeSpec.gap);
+  const root = h_flex131().items_center().gap(sizeSpec.gap);
   if (options.id !== void 0) {
     root.id(options.id);
   }
@@ -89716,7 +89970,7 @@ function renderStepButton(t, cfg) {
   const bg = cfg.enabled ? cfg.toneSpec.bg(t) : t.panelBg;
   const border = cfg.enabled ? cfg.toneSpec.border(t) : t.hairline;
   const text = cfg.enabled ? cfg.toneSpec.text(t) : t.textDim;
-  const btn = h_flex130().h(cfg.sizeSpec.height).px(cfg.sizeSpec.buttonPx).items_center().justify_center().bg(bg).border(RULE.hairline).border_color(border).text_size(cfg.sizeSpec.buttonTextSize).font_medium().text_color(text);
+  const btn = h_flex131().h(cfg.sizeSpec.height).px(cfg.sizeSpec.buttonPx).items_center().justify_center().bg(bg).border(RULE.hairline).border_color(border).text_size(cfg.sizeSpec.buttonTextSize).font_medium().text_color(text);
   if (cfg.id !== void 0) {
     btn.id(cfg.id);
   }
@@ -89746,7 +90000,7 @@ function renderIdentities({
   identityGallery: page
 }) {
   const { identityPage: index, identityLocal: local, identityContext } = state;
-  const root = v_flex134().gap(SPACE.s12).text_color(t.textMuted).text_size(TEXT_SIZE.body);
+  const root = v_flex135().gap(SPACE.s12).text_color(t.textMuted).text_size(TEXT_SIZE.body);
   if (!page) return root.child("Preparing identity worlds…");
   if (page.error)
     return root.child("Could not prepare the gallery. Check the image cache.").child(
@@ -89759,7 +90013,7 @@ function renderIdentities({
     );
   const pages = Math.max(1, Math.ceil(page.total / GALLERY_COUNT));
   return root.child(
-    h_flex131().items_center().flex_wrap().gap(SPACE.s8).children(
+    h_flex132().items_center().flex_wrap().gap(SPACE.s8).children(
       (page.extra ? [false, true] : [false]).map(
         (value) => toggleChip(t, {
           id: value ? "identity-extra" : "identity-public",
@@ -89792,7 +90046,7 @@ function renderIdentities({
       "96 px planet · 32 px moon with provider badge · Fixed comparison sizes. The top mark identifies the model family or program."
     )
   ).child(
-    h_flex131().flex_wrap().gap(SPACE.s10).children(page.tiles.map((row) => tile(t, row)))
+    h_flex132().flex_wrap().gap(SPACE.s10).children(page.tiles.map((row) => tile(t, row)))
   ).child(
     div184().whitespace_normal().child(
       "Provider sets colour and landforms. Model sets terrain seed. Live readings can change diameter with model size, clouds with context used, and moon speed with token rate."
@@ -89801,18 +90055,18 @@ function renderIdentities({
 }
 function tile(t, row) {
   const { agent, planet, moon, seed: seed2 } = row;
-  return v_flex134().w(204).tooltip([agent.label, agent.providerLabel, agent.app].filter(Boolean).join(" · ")).gap(SPACE.s6).p(SPACE.s10).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).child(
-    h_flex131().gap(SPACE.s6).items_center().child(image13(agent.icon).size(22)).child(
+  return v_flex135().w(204).tooltip([agent.label, agent.providerLabel, agent.app].filter(Boolean).join(" · ")).gap(SPACE.s6).p(SPACE.s10).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).child(
+    h_flex132().gap(SPACE.s6).items_center().child(image13(agent.icon).size(22)).child(
       div184().flex_1().truncate().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(agent.label)
     )
   ).child(
-    h_flex131().items_center().justify_center().gap(SPACE.s16).child(image13(planet).size(96)).child(
+    h_flex132().items_center().justify_center().gap(SPACE.s16).child(image13(planet).size(96)).child(
       div184().relative().size(32).child(image13(moon).size(32)).child(
         div184().absolute().bottom(SPACE.s0).right(SPACE.s0).child(image13(agent.providerIcon).size(16))
       )
     )
   ).child(
-    h_flex131().items_center().gap(SPACE.s6).child(image13(agent.providerIcon).size(20)).child(
+    h_flex132().items_center().gap(SPACE.s6).child(image13(agent.providerIcon).size(20)).child(
       div184().truncate().text_size(TEXT_SIZE.body).text_color(t.text).child(agent.providerLabel)
     )
   ).child(
@@ -89821,11 +90075,11 @@ function tile(t, row) {
 }
 
 // src/mods/simian-space/views/debug/index.ts
-import { h_flex as h_flex139 } from "gpui-base";
+import { h_flex as h_flex140 } from "gpui-base";
 import { div as div195 } from "gpui-kit";
 
 // src/mods/simian-space/views/debug/layout.ts
-import { v_flex as v_flex135 } from "gpui-base";
+import { v_flex as v_flex136 } from "gpui-base";
 var FPS_HUD_CLEARANCE_PX = 185;
 function debugScreenLayout(zones) {
   const scrollItems = [
@@ -89834,7 +90088,7 @@ function debugScreenLayout(zones) {
     zones.controlsZone,
     zones.contentZone
   ].filter((zone) => zone !== null);
-  return v_flex135().id("debug-screen-root").relative().size_full().child(
+  return v_flex136().id("debug-screen-root").relative().size_full().child(
     scrollArea({
       id: "debug-screen-scroll",
       fill: true,
@@ -89849,11 +90103,11 @@ function debugScreenLayout(zones) {
 }
 
 // src/mods/simian-space/views/debug/parts/controls.ts
-import { h_flex as h_flex133 } from "gpui-base";
+import { h_flex as h_flex134 } from "gpui-base";
 import { div as div186 } from "gpui-kit";
 
 // src/mods/simian-space/ui/tabs.ts
-import { h_flex as h_flex132, v_flex as v_flex136 } from "gpui-base";
+import { h_flex as h_flex133, v_flex as v_flex137 } from "gpui-base";
 import { div as div185, svg as svg31 } from "gpui-kit";
 var HORIZONTAL_SIZE_TABLE = {
   sm: {
@@ -89908,7 +90162,7 @@ function tabs2(t, options) {
   const fullWidth = options.fullWidth !== false;
   const triggers = options.items.map((item) => renderTabItem(t, item));
   if (options.columns === 2) {
-    const grid = v_flex136();
+    const grid = v_flex137();
     if (options.role !== null) grid.role(options.role ?? "tab_list");
     if (options.id !== void 0) grid.id(options.id);
     if (fullWidth) grid.w_full();
@@ -89923,7 +90177,7 @@ function tabs2(t, options) {
         if (lone !== void 0) grid.child(lone);
         continue;
       }
-      const row2 = h_flex132();
+      const row2 = h_flex133();
       if (fullWidth) row2.w_full();
       row2.gap(gap);
       row2.children(slice);
@@ -89931,7 +90185,7 @@ function tabs2(t, options) {
     }
     return grid;
   }
-  const row = h_flex132();
+  const row = h_flex133();
   if (options.role !== null) row.role(options.role ?? "tab_list");
   if (options.id !== void 0) row.id(options.id);
   if (fullWidth) row.w_full();
@@ -89961,7 +90215,7 @@ function renderStackedTab(t, item) {
   const metrics = STACKED_SIZE_TABLE[size2];
   const iconColor = disabled ? t.textDim : item.selected ? toneSpec.selectedText(t) : toneSpec.stackedIdleIcon(t);
   const labelColor = disabled ? t.textDim : item.selected ? toneSpec.selectedText(t) : toneSpec.stackedIdleText(t);
-  const el = v_flex136().id(item.id).flex_1().min_w(SPACE.s0).py(metrics.py).px(metrics.px).items_center().gap(metrics.gap);
+  const el = v_flex137().id(item.id).flex_1().min_w(SPACE.s0).py(metrics.py).px(metrics.px).items_center().gap(metrics.gap);
   if (item.selected && !disabled) {
     el.bg(toneSpec.selectedBg(t)).border_b(RULE.hairline).border_color(toneSpec.selectedBorder(t));
   } else {
@@ -90002,7 +90256,7 @@ function renderHorizontalTab(t, item) {
   const bgColor = disabled ? t.panelBg : item.selected ? toneSpec.selectedBg(t) : toneSpec.idleBg(t);
   const borderColor = disabled ? t.hairline : item.selected ? toneSpec.selectedBorder(t) : toneSpec.idleBorder(t);
   const textColor = disabled ? t.textDim : item.selected ? toneSpec.selectedText(t) : toneSpec.idleText(t);
-  const el = h_flex132().id(item.id);
+  const el = h_flex133().id(item.id);
   metrics.applyBox(el);
   el.items_center().bg(bgColor).border(RULE.hairline).border_color(borderColor).font_medium().text_color(textColor);
   if (item.tooltip !== void 0 && item.tooltip.trim().length > 0) {
@@ -90057,7 +90311,7 @@ function renderDebugControls(props2) {
 }
 function renderSectionRow(props2, chip) {
   const { t, state, onDispatch } = props2;
-  return h_flex133().items_center().gap(SPACE.s6).flex_wrap().child(
+  return h_flex134().items_center().gap(SPACE.s6).flex_wrap().child(
     tabs2(t, {
       id: "debug-section-tabs",
       fullWidth: false,
@@ -90195,13 +90449,13 @@ function renderRateMoonsRow(t, state, chip) {
   ]);
 }
 function controlRow(t, title, items) {
-  return h_flex133().items_center().gap(SPACE.s6).flex_wrap().child(
+  return h_flex134().items_center().gap(SPACE.s6).flex_wrap().child(
     div186().w(CONTROL_LABEL_W).text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child(title)
   ).children(items);
 }
 
 // src/mods/simian-space/views/debug/parts/live-sphere-stage.ts
-import { h_flex as h_flex134, v_flex as v_flex137 } from "gpui-base";
+import { h_flex as h_flex135, v_flex as v_flex138 } from "gpui-base";
 import { div as div187, image as image14 } from "gpui-kit";
 var STAGE_SLOT_SIZE = 260;
 var STRESS_TILE_SIZE_PX = 32;
@@ -90217,8 +90471,8 @@ var STAT_MEM_W = 392;
 var SPIN_LABEL_W = 148;
 function renderDebugLiveSphere(props2) {
   const { t, state, reducedMotion } = props2;
-  const stageZone = state.liveSphereCount > 1 ? renderLiveStressGridCard(props2) : h_flex134().w_full().gap(SPACE.s12).items_start().flex_wrap().child(renderPlanetStageCard(props2).w(PLANET_CARD_W).flex_shrink_0()).child(renderFlatMapCard(props2).flex_1().min_w(FLAT_MAP_CARD_MIN_W));
-  return v_flex137().w_full().gap(SPACE.s12).child(renderLiveSphereControls(props2)).child(renderTelemetryStrip(props2)).child(stageZone).when(
+  const stageZone = state.liveSphereCount > 1 ? renderLiveStressGridCard(props2) : h_flex135().w_full().gap(SPACE.s12).items_start().flex_wrap().child(renderPlanetStageCard(props2).w(PLANET_CARD_W).flex_shrink_0()).child(renderFlatMapCard(props2).flex_1().min_w(FLAT_MAP_CARD_MIN_W));
+  return v_flex138().w_full().gap(SPACE.s12).child(renderLiveSphereControls(props2)).child(renderTelemetryStrip(props2)).child(stageZone).when(
     reducedMotion && state.liveSpherePlaying,
     (el) => el.child(
       div187().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child("Reduced motion is enabled on this system; continuous turning timer is paused.")
@@ -90308,7 +90562,7 @@ function renderTelemetryStrip(props2) {
   const active = state.liveSpherePlaying && !props2.reducedMotion;
   const writeRateLabel = active ? `${formatKb(telemetry.bytesPerSec)}/s` : `${formatKb(0)}/s`;
   const targetFpsLabel = formatFps(state.liveSphereFps);
-  return h_flex134().w_full().gap(SPACE.s8).items_center().flex_wrap().child(
+  return h_flex135().w_full().gap(SPACE.s8).items_center().flex_wrap().child(
     badge(t, {
       id: "live-stat-script",
       tone: telemetry.scriptMs <= 8 ? "success" : telemetry.scriptMs <= 16 ? "warning" : "danger",
@@ -90345,7 +90599,7 @@ function renderPlanetStageCard(props2) {
     padding: "md",
     gap: "compact",
     itemZones: [
-      h_flex134().justify_between().items_center().gap(SPACE.s8).child(
+      h_flex135().justify_between().items_center().gap(SPACE.s8).child(
         div187().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child("Live Textured Sphere")
       ).child(
         div187().w(SPIN_LABEL_W).flex_shrink_0().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
@@ -90381,7 +90635,7 @@ function renderFlatMapCard(props2) {
     padding: "md",
     gap: "compact",
     itemZones: [
-      h_flex134().justify_between().items_center().gap(SPACE.s8).child(
+      h_flex135().justify_between().items_center().gap(SPACE.s8).child(
         div187().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child("Flat Equirectangular Diffuse Map")
       ).child(
         div187().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(`${dims.width}x${dims.height} · v${telemetry.mapVersion}`)
@@ -90437,17 +90691,17 @@ function renderLiveStressGridCard(props2) {
       `Live turning stress grid (${count} distinct 32 px spheres)`,
       `${String(telemetry.framesRendered).padStart(5, " ")} ticks · ${formatKb(telemetry.frameBytes)}/tick · 5 biome diffuse maps`
     ),
-    contentZone: h_flex134().id("live-sphere-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(tiles)
+    contentZone: h_flex135().id("live-sphere-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(tiles)
   });
 }
 function controlRow2(t, title, items) {
-  return h_flex134().items_center().gap(SPACE.s6).flex_wrap().child(
+  return h_flex135().items_center().gap(SPACE.s6).flex_wrap().child(
     div187().w(CONTROL_LABEL_W2).text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child(title)
   ).children(items);
 }
 
 // src/mods/simian-space/views/debug/parts/orbit-stage.ts
-import { h_flex as h_flex135 } from "gpui-base";
+import { h_flex as h_flex136 } from "gpui-base";
 import { div as div190, svg as svg33 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/generated-body.ts
@@ -90670,8 +90924,8 @@ function renderDebugOrbitStage(props2) {
     padding: "md",
     gap: "md",
     headerZone: sectionEyebrow(t, "Orbital ring & generated moons", statusSummary),
-    contentZone: h_flex135().gap(SPACE.s12).items_start().flex_wrap().child(stage).child(legendRow),
-    footerZone: moonLabels.length > 0 ? h_flex135().gap(SPACE.s6).flex_wrap().children(moonLabels) : null
+    contentZone: h_flex136().gap(SPACE.s12).items_start().flex_wrap().child(stage).child(legendRow),
+    footerZone: moonLabels.length > 0 ? h_flex136().gap(SPACE.s6).flex_wrap().children(moonLabels) : null
   });
 }
 function buildOrbitMoonLayers(props2, cx, cy, rateNotReported, isIdle) {
@@ -90748,7 +91002,7 @@ function renderSpinOverlay(t, bundle, moonCount, cx, cy, periodMs, rateNotReport
   return null;
 }
 function renderRateLegendRow(t, orbitSpinSvg, reducedMotion) {
-  return h_flex135().gap(SPACE.s8).flex_wrap().child(
+  return h_flex136().gap(SPACE.s8).flex_wrap().child(
     renderRateLegendCard(t, {
       title: "Active (> 0 tok/s)",
       subtitle: "Solid cyan track · native spin",
@@ -90785,7 +91039,7 @@ function formatOrbitStatusSummary(tokenRate, rateNotReported, isIdle, periodMs) 
 }
 
 // src/mods/simian-space/views/debug/parts/stress.ts
-import { h_flex as h_flex136, v_flex as v_flex138 } from "gpui-base";
+import { h_flex as h_flex137, v_flex as v_flex139 } from "gpui-base";
 import { div as div192, image as image16 } from "gpui-kit";
 
 // src/mods/simian-space/ui/dot.ts
@@ -90843,7 +91097,7 @@ function renderDebugStress(props2) {
   const items = buildStressBodies(props2);
   const timingRows = renderTimingRows(t, bundle);
   const pulseActive = state.stressPulse && !reducedMotion;
-  return v_flex138().gap(SPACE.s12).child(
+  return v_flex139().gap(SPACE.s12).child(
     panel(t, {
       surface: "dense",
       tone: "neutral",
@@ -90859,7 +91113,7 @@ function renderDebugStress(props2) {
       padding: "md",
       gap: "md",
       headerZone: renderStressHeader(props2, pulseActive),
-      contentZone: h_flex136().id("debug-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(items)
+      contentZone: h_flex137().id("debug-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(items)
     })
   ).child(renderSvgLoadTestRow(props2)).child(renderTurningLoadTestRow(props2));
 }
@@ -90904,8 +91158,8 @@ function renderTurningLoadTestRow(props2) {
     tone: "neutral",
     padding: "md",
     gap: "compact",
-    headerZone: h_flex136().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
-      v_flex138().gap(SPACE.s2).child(
+    headerZone: h_flex137().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
+      v_flex139().gap(SPACE.s2).child(
         div192().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.text).child(
           `TURNING PLANETS LOAD TEST (${count} ${count === 1 ? "BODY" : "BODIES"} @ ${SVG_LOAD_TEST_SIZE_PX} PX · 4 SHARED BAKES)`
         )
@@ -90920,7 +91174,7 @@ function renderTurningLoadTestRow(props2) {
         onClick: (cx) => onDispatch({ type: "toggle-turning-load-playing" }, cx)
       })
     ),
-    contentZone: v_flex138().gap(SPACE.s8).when(
+    contentZone: v_flex139().gap(SPACE.s8).when(
       baking && tl !== void 0,
       (el) => el.child(
         segmentedProgress(t, {
@@ -90936,7 +91190,7 @@ function renderTurningLoadTestRow(props2) {
         })
       )
     ).child(
-      h_flex136().id("debug-stress-turning-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(gridChildren)
+      h_flex137().id("debug-stress-turning-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(gridChildren)
     )
   });
 }
@@ -90946,7 +91200,7 @@ function renderSvgLoadTestRow(props2) {
   const mode = state.svgLoadMode;
   const matchesCurrent = svgLoadTest !== null && svgLoadTest.entries.length === count && svgLoadTest.mode === mode;
   const summary = matchesCurrent ? `gen ${formatMs(svgLoadTest.totalGenerateMs)} · write ${formatMs(svgLoadTest.totalWriteMs)} · ${svgLoadTest.fileCount} ${svgLoadTest.fileCount === 1 ? "file" : "files"} · ${formatKb(svgLoadTest.totalBytes)} · ${svgLoadTest.writtenCount > 0 ? "first draw" : "cached"} · FPS in HUD` : mode === "distinct" ? `Generating ${count} distinct 32 px seeded worlds...` : "Generating 32 px SVG planets...";
-  const contentZone = matchesCurrent && svgLoadTest.entries.length > 0 ? h_flex136().id("debug-stress-svg-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(
+  const contentZone = matchesCurrent && svgLoadTest.entries.length > 0 ? h_flex137().id("debug-stress-svg-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(
     svgLoadTest.entries.map(
       (entry) => image16(entry.path).w(SVG_LOAD_TEST_SIZE_PX).h(SVG_LOAD_TEST_SIZE_PX)
     )
@@ -90956,14 +91210,14 @@ function renderSvgLoadTestRow(props2) {
     tone: "neutral",
     padding: "md",
     gap: "compact",
-    headerZone: h_flex136().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
-      v_flex138().gap(SPACE.s2).child(
+    headerZone: h_flex137().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
+      v_flex139().gap(SPACE.s2).child(
         div192().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.text).child(
           `SVG PLANETS LOAD TEST (${count} ${count === 1 ? "BODY" : "BODIES"} @ ${SVG_LOAD_TEST_SIZE_PX} PX)`
         )
       ).child(div192().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(summary))
     ).child(
-      h_flex136().gap(SPACE.s6).child(
+      h_flex137().gap(SPACE.s6).child(
         toggleChip(t, {
           id: "debug-stress-svg-mode-presets",
           label: "4 worlds",
@@ -91021,7 +91275,7 @@ function renderTimingRows(t, bundle) {
     ];
   }
   return bundle.timings.map(
-    (row) => h_flex136().gap(SPACE.s14).py(SPACE.s4).border_b(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
+    (row) => h_flex137().gap(SPACE.s14).py(SPACE.s4).border_b(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
       div192().w(TIMING_SIZE_W).flex_shrink_0().whitespace_nowrap().font_semibold().text_color(t.text).child(`${row.size} px`)
     ).child(
       div192().w(TIMING_SURFACE_W).flex_shrink_0().whitespace_nowrap().child(`Surface: ${formatMs(row.surfaceMs)}`)
@@ -91045,12 +91299,12 @@ function renderStressHeader(props2, pulseActive) {
       easing: "ease-in-out"
     })
   );
-  return h_flex136().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
-    h_flex136().items_center().gap(SPACE.s8).child(indicator).child(
+  return h_flex137().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
+    h_flex137().items_center().gap(SPACE.s8).child(indicator).child(
       div192().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(`On-screen body benchmark (${state.stressCount} bodies)`)
     )
   ).child(
-    h_flex136().gap(SPACE.s6).children(
+    h_flex137().gap(SPACE.s6).children(
       DEBUG_STRESS_COUNTS.map(
         (count) => toggleChip(t, {
           id: `debug-stress-${count}`,
@@ -91073,7 +91327,7 @@ function renderStressHeader(props2, pulseActive) {
 }
 
 // src/mods/simian-space/views/debug/parts/svg-planet.ts
-import { h_flex as h_flex137, v_flex as v_flex139 } from "gpui-base";
+import { h_flex as h_flex138, v_flex as v_flex140 } from "gpui-base";
 import { div as div193, image as image17 } from "gpui-kit";
 var FRAME_PAD_PX = 12;
 var FRAME_MIN_W = 196;
@@ -91087,7 +91341,7 @@ var STAT_DISK_W2 = 244;
 function renderDebugSvgPlanet(props2) {
   const { t, state, bundle, error, reducedMotion } = props2;
   const worldDef = getSvgPlanetDefinition(state.svgWorld);
-  return v_flex139().w_full().gap(SPACE.s12).child(renderSvgPlanetControls(props2)).child(renderSvgReadoutStrip(props2)).child(
+  return v_flex140().w_full().gap(SPACE.s12).child(renderSvgPlanetControls(props2)).child(renderSvgReadoutStrip(props2)).child(
     panel(t, {
       surface: "dense",
       tone: "neutral",
@@ -91098,7 +91352,7 @@ function renderDebugSvgPlanet(props2) {
         `Generated SVG planet: ${worldDef.label} (256, 96, 32 px)`,
         state.svgWeatherMoving && !reducedMotion ? props2.svgDisplayedPaths?.[256] == null && props2.svgTelemetry ? `Preparing rotation · texture bake ${Math.round(props2.svgTelemetry.progress * 100)}% · holding preview` : `One turn every ${SVG_TURN_SECONDS / state.svgWeatherSpeed} s · low and high clouds turn twice and three times · steady light` : props2.svgDisplayedPaths?.[256] ? "Paused · last rotation frame held" : props2.svgPlanets?.[256].path.includes("/still-") ? "Cached rotating surface · phase zero" : "Runtime generated via renderPlanet(host) · steady glow cached once per (world, size)"
       ),
-      contentZone: h_flex137().gap(SPACE.s12).items_end().flex_wrap().children(SVG_PLANET_SIZES.map((size2) => renderSvgCard(props2, size2)))
+      contentZone: h_flex138().gap(SPACE.s12).items_end().flex_wrap().children(SVG_PLANET_SIZES.map((size2) => renderSvgCard(props2, size2)))
     })
   ).child(renderSeededWorldsPanel(props2)).child(
     panel(t, {
@@ -91111,7 +91365,7 @@ function renderDebugSvgPlanet(props2) {
         "Still computed body comparison (256, 96, 32 px)",
         "Script-rendered pixel body at the same sizes for direct visual comparison"
       ),
-      contentZone: h_flex137().gap(SPACE.s12).items_end().flex_wrap().children(
+      contentZone: h_flex138().gap(SPACE.s12).items_end().flex_wrap().children(
         SVG_PLANET_SIZES.map((size2) => renderComputedCard(t, state.spec, bundle, error, size2))
       )
     })
@@ -91221,7 +91475,7 @@ function renderSvgReadoutStrip(props2) {
   const waitLabel = moving ? `Raster wait 256: ${formatMs(r256?.rasterWaitMs ?? 0)} · 96: ${formatMs(r96?.rasterWaitMs ?? 0)} · 32: ${formatMs(r32?.rasterWaitMs ?? 0)}` : "Raster wait: idle (measured write -> on_size_change when moving)";
   const phase = Math.floor((telemetry?.phase ?? 0) * 360);
   const filesStr = `${String(telemetry?.filesOnDisk ?? 0).padStart(2, " ")} files`;
-  return h_flex137().w_full().gap(SPACE.s8).items_center().flex_wrap().child(
+  return h_flex138().w_full().gap(SPACE.s8).items_center().flex_wrap().child(
     badge(t, {
       id: "svg-stat-gen",
       tone: moving ? "success" : "neutral",
@@ -91270,7 +91524,7 @@ function renderSvgCard(props2, size2) {
     align: "center",
     padding: "compact",
     gap: "sm",
-    headerZone: h_flex137().w_full().justify_between().gap(SPACE.s8).child(div193().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size2} px`)).child(
+    headerZone: h_flex138().w_full().justify_between().gap(SPACE.s8).child(div193().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size2} px`)).child(
       div193().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(`stated ${stated}x${stated}`)
     ),
     contentZone: div193().flex().items_center().justify_center().w(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_W)).h(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
@@ -91291,7 +91545,7 @@ function renderSvgCard(props2, size2) {
         image17(displayedPath).id(`svg-planet-disc-${size2}`).absolute().top(SPACE.s0).left(SPACE.s0).w(size2).h(size2)
       ) : div193().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(error !== null ? "generation failed" : "generating...")
     ),
-    footerZone: v_flex139().w_full().gap(SPACE.s2).child(div193().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(statsLine)).child(div193().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(statusLine)).child(div193().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(motionLine))
+    footerZone: v_flex140().w_full().gap(SPACE.s2).child(div193().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(statsLine)).child(div193().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(statusLine)).child(div193().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(motionLine))
   });
 }
 function renderSeededWorldsPanel(props2) {
@@ -91307,8 +91561,8 @@ function renderSeededWorldsPanel(props2) {
     tone: "neutral",
     padding: "md",
     gap: "compact",
-    headerZone: h_flex137().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
-      v_flex139().gap(SPACE.s2).child(
+    headerZone: h_flex138().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
+      v_flex140().gap(SPACE.s2).child(
         div193().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.text).child(`SEEDED WORLDS (SEEDS #${start}..#${end} @ ${SVG_SEEDED_TILE_SIZE_PX} PX)`)
       ).child(div193().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(summary))
     ).child(
@@ -91326,11 +91580,11 @@ function renderSeededWorldsPanel(props2) {
         onIncrement: (cx) => onDispatch({ type: "step-svg-seed-page", delta: 12 }, cx)
       })
     ),
-    contentZone: h_flex137().id("debug-svg-seeded-grid").gap(SPACE.s8).flex_wrap().children(tiles)
+    contentZone: h_flex138().id("debug-svg-seeded-grid").gap(SPACE.s8).flex_wrap().children(tiles)
   });
 }
 function renderSeededTile(t, entry, glowEnabled) {
-  return v_flex139().id(`svg-seeded-tile-${entry.key}`).items_center().gap(SPACE.s4).p(SPACE.s6).bg(t.cardBg).border(RULE.hairline).border_color(t.hairline).child(
+  return v_flex140().id(`svg-seeded-tile-${entry.key}`).items_center().gap(SPACE.s4).p(SPACE.s6).bg(t.cardBg).border(RULE.hairline).border_color(t.hairline).child(
     div193().w(SEEDED_TILE_BOX).h(SEEDED_TILE_BOX).bg(t.canvasBg).flex().items_center().justify_center().child(
       div193().relative().w(SVG_SEEDED_TILE_SIZE_PX).h(SVG_SEEDED_TILE_SIZE_PX).when(
         glowEnabled && entry.glowPath.length > 0,
@@ -91356,7 +91610,7 @@ function renderComputedCard(t, spec, bundle, error, size2) {
     align: "center",
     padding: "compact",
     gap: "sm",
-    headerZone: h_flex137().w_full().justify_between().gap(SPACE.s8).child(div193().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size2} px`)).child(div193().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(costText)),
+    headerZone: h_flex138().w_full().justify_between().gap(SPACE.s8).child(div193().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size2} px`)).child(div193().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(costText)),
     contentZone: div193().flex().items_center().justify_center().w(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_W)).h(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
       generatedBody(
         t,
@@ -91370,13 +91624,13 @@ function renderComputedCard(t, spec, bundle, error, size2) {
   });
 }
 function controlRow3(t, title, items) {
-  return h_flex137().items_center().gap(SPACE.s6).flex_wrap().child(
+  return h_flex138().items_center().gap(SPACE.s6).flex_wrap().child(
     div193().w(CONTROL_LABEL_W3).text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child(title)
   ).children(items);
 }
 
 // src/mods/simian-space/views/debug/parts/turning.ts
-import { h_flex as h_flex138, v_flex as v_flex140 } from "gpui-base";
+import { h_flex as h_flex139, v_flex as v_flex141 } from "gpui-base";
 import { div as div194, image as image18 } from "gpui-kit";
 var CONTROL_LABEL_W4 = 86;
 var FRAME_MIN_W2 = 196;
@@ -91409,16 +91663,16 @@ function renderDebugTurning(props2) {
   const telemetry = props2.turningTelemetry ?? EMPTY_TURNING_TELEMETRY;
   const active = state.turningPlaying && !props2.reducedMotion;
   const modeSummary = props2.reducedMotion ? "Reduced motion · paused" : telemetry.baking ? `Baking 256x128 textures (${Math.round(telemetry.bakeProgress * 100)}%) · still preview held` : active ? `True baked rotation · ${state.turningPeriodSec}s rev · depth ${state.turningPipelineDepth} · steady glow` : "Paused · baked textures cached on disk";
-  return v_flex140().gap(SPACE.s12).child(renderTurningControlsPanel(props2)).child(renderBakeProgressPanel(t, worldDef.label, telemetry)).child(renderTelemetryRow(t, state, telemetry, active)).child(
+  return v_flex141().gap(SPACE.s12).child(renderTurningControlsPanel(props2)).child(renderBakeProgressPanel(t, worldDef.label, telemetry)).child(renderTelemetryRow(t, state, telemetry, active)).child(
     panel(t, {
       surface: "dense",
       tone: "neutral",
       padding: "md",
       gap: "md",
-      headerZone: h_flex138().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
+      headerZone: h_flex139().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
         div194().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.text).child(`TURNING PLANET: ${worldDef.label.toUpperCase()} (256, 96, 32 PX)`)
       ).child(div194().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(modeSummary)),
-      contentZone: h_flex138().gap(SPACE.s10).items_end().flex_wrap().children(SVG_PLANET_SIZES.map((size2) => renderTurningCard(props2, size2)))
+      contentZone: h_flex139().gap(SPACE.s10).items_end().flex_wrap().children(SVG_PLANET_SIZES.map((size2) => renderTurningCard(props2, size2)))
     })
   );
 }
@@ -91518,7 +91772,7 @@ function renderTelemetryRow(t, state, telemetry, active) {
   const waitLabel = `Wait 256:${formatMs(p256.rasterWaitMs).padStart(6)} · 96:${formatMs(p96.rasterWaitMs).padStart(6)} · 32:${formatMs(p32.rasterWaitMs).padStart(6)}`;
   const phasePct = `${Math.round(telemetry.phase * 100)}%`.padStart(4);
   const diskLabel = `Disk ${String(telemetry.filesOnDisk).padStart(3)} files · φ=${phasePct}`;
-  return h_flex138().gap(SPACE.s6).flex_wrap().child(
+  return h_flex139().gap(SPACE.s6).flex_wrap().child(
     badge(t, {
       id: "turning-stat-bake",
       tone: telemetry.baking ? "warning" : "neutral",
@@ -91583,7 +91837,7 @@ function renderTurningCard(props2, size2) {
     align: "center",
     padding: "compact",
     gap: "sm",
-    headerZone: h_flex138().w_full().justify_between().gap(SPACE.s8).child(div194().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size2} px`)).child(
+    headerZone: h_flex139().w_full().justify_between().gap(SPACE.s8).child(div194().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size2} px`)).child(
       div194().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(`stated ${stated}x${stated}`)
     ),
     contentZone: div194().flex().items_center().justify_center().w(Math.max(size2 + FRAME_PAD_PX2, FRAME_MIN_W2)).h(Math.max(size2 + FRAME_PAD_PX2, FRAME_MIN_H2)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
@@ -91604,11 +91858,11 @@ function renderTurningCard(props2, size2) {
         image18(displayedPath).id(`turning-planet-disc-${size2}`).absolute().top(SPACE.s0).left(SPACE.s0).w(size2).h(size2)
       ) : div194().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(error !== null ? "bake failed" : "preparing preview...")
     ),
-    footerZone: v_flex140().w_full().gap(SPACE.s2).child(div194().text_size(TEXT_SIZE.mini).text_color(t.textMuted).child(rateNote)).child(div194().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(sphereNote))
+    footerZone: v_flex141().w_full().gap(SPACE.s2).child(div194().text_size(TEXT_SIZE.mini).text_color(t.textMuted).child(rateNote)).child(div194().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(sphereNote))
   });
 }
 function controlRow4(t, title, items) {
-  return h_flex138().items_center().gap(SPACE.s6).flex_wrap().child(
+  return h_flex139().items_center().gap(SPACE.s6).flex_wrap().child(
     div194().w(CONTROL_LABEL_W4).text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child(title)
   ).children(items);
 }
@@ -91654,7 +91908,7 @@ function renderDebugTab(props2) {
 function renderDebugHeader(t, state, reserveFpsClearance) {
   const worldLabel = getSvgPlanetDefinition(state.svgWorld).label;
   const sectionNote = state.section === "identities" ? "Agent and provider identities" : state.section === "svg-planet" ? `${worldLabel} · ${state.svgWeatherMoving ? "Rotating" : "Still"} · ${state.svgGlowEnabled ? "Glow on" : "Glow off"}` : state.section === "live-sphere" ? state.liveSphereCount > 1 ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps` : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps` : state.section === "motion" ? `Host-stacked orbital layers · ${state.moonCount} moons` : state.section === "turning" ? `${worldLabel} · ${state.turningPlaying ? `Turning (${state.turningPeriodSec}s, depth ${state.turningPipelineDepth})` : "Paused"} · ${state.svgGlowEnabled ? "Glow on" : "Glow off"}` : `Load test · ${state.stressCount} bodies`;
-  return h_flex139().justify_between().items_center().gap(SPACE.s8).flex_wrap().when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX)).child(
+  return h_flex140().justify_between().items_center().gap(SPACE.s8).flex_wrap().when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX)).child(
     div195().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleSm).font_semibold().text_color(t.text).child("Planet Renderer Debug")
   ).child(div195().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(sectionNote));
 }
@@ -100374,7 +100628,7 @@ var SnapshotStore = class {
 };
 
 // src/mods/simian-space/runtime/view-handles.ts
-import { InputState as InputState2, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
+import { InputState as InputState2, ScrollHandle as ScrollHandle2, VirtualListScrollHandle } from "gpui-base";
 var ViewHandles = class {
   laneSearchInput = null;
   boardUrlInput = null;
@@ -100385,8 +100639,8 @@ var ViewHandles = class {
   syncingFilter = false;
   syncingBoardUrl = false;
   init(callbacks) {
-    this.inspectorScroll = ScrollHandle.new();
-    this.factoryScroll = ScrollHandle.new();
+    this.inspectorScroll = ScrollHandle2.new();
+    this.factoryScroll = ScrollHandle2.new();
     this.agentsScroll = VirtualListScrollHandle.new();
     this.laneScroll = VirtualListScrollHandle.new();
     this.laneSearchInput = InputState2.new({ placeholder: "Filter cards by #, title, or wait..." });
@@ -100490,7 +100744,7 @@ function syncTextInputValue(input, nextValue, setSyncing) {
 import { div as div202, image as image19 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
-import { h_flex as h_flex140 } from "gpui-base";
+import { h_flex as h_flex141 } from "gpui-base";
 import { div as div196, svg as svg34 } from "gpui-kit";
 var MOTION_TOGGLE_W = 64;
 var EVENT_PIP_MAX_W = 140;
@@ -100523,12 +100777,12 @@ function renderBottomBar(props2) {
   const focusedId = props2.focusedMemberId ?? null;
   const replayEvent = replayEventId !== null ? index.eventById.get(replayEventId) ?? null : null;
   const isInspectingEvent = replayEventId !== null;
-  return h_flex140().w_full().h(BOTTOM_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
+  return h_flex141().w_full().h(BOTTOM_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
 }
 function renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId) {
   const { t, modePresentation, handlers } = props2;
   const badgeLabel = isInspectingEvent ? replayEvent !== null && replayEvent.atMs !== null ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : "INSPECTING EVENT" : modePresentation.modeBadgeLabel;
-  return h_flex140().items_center().gap(SPACE.s8).flex_none().child(
+  return h_flex141().items_center().gap(SPACE.s8).flex_none().child(
     badge(t, {
       tone: isInspectingEvent ? "indigo" : "success",
       variant: isInspectingEvent ? "solid" : "subtle",
@@ -100557,7 +100811,7 @@ function renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedI
 function renderTimelineStrip(props2, focusedId) {
   const { t, index, modePresentation } = props2;
   const footerEvents = recentEventsAsc(index.eventsDesc, FOOTER_EVENT_LIMIT);
-  return h_flex140().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6).overflow_hidden().children(
+  return h_flex141().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6).overflow_hidden().children(
     footerEvents.length > 0 ? footerEvents.map((ev) => renderTimelinePip(props2, ev, focusedId)) : [
       emptyState(t, {
         variant: "inline",
@@ -100591,7 +100845,7 @@ function renderFooterControls(props2, focusedId) {
   const { t, reducedMotion, aboutOpen, nowMs, handlers } = props2;
   const infoOpen = aboutOpen === true;
   const aboutBtn = applyKeyboardFocusMark(
-    h_flex140().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)).on_click((_e, cx) => {
+    h_flex141().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)).on_click((_e, cx) => {
       cx.stop_propagation();
       handlers.onOpenAbout(cx);
     }).child(svg34(ICONS.info).size(ICON_SIZE.sm).flex_none()),
@@ -100599,7 +100853,7 @@ function renderFooterControls(props2, focusedId) {
     focusedId === ABOUT_TRIGGER_ID,
     "button"
   );
-  return h_flex140().items_center().gap(SPACE.s6).flex_none().child(
+  return h_flex141().items_center().gap(SPACE.s6).flex_none().child(
     toggleChip(t, {
       id: "toggle-reduced-motion",
       label: reducedMotion ? "Static" : "Motion",
@@ -100617,17 +100871,17 @@ function renderFooterControls(props2, focusedId) {
 }
 
 // src/mods/simian-space/views/shell/parts/focus-hint-bar.ts
-import { h_flex as h_flex141 } from "gpui-base";
+import { h_flex as h_flex142 } from "gpui-base";
 import { div as div197 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
 function renderFocusHintBar(t, hint) {
-  return h_flex141().id(FOCUS_HINT_ID).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
+  return h_flex142().id(FOCUS_HINT_ID).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
     div197().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint)
   );
 }
 
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
-import { v_flex as v_flex141 } from "gpui-base";
+import { v_flex as v_flex142 } from "gpui-base";
 import { div as div198 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview) {
   return panel(t, {
@@ -100649,7 +100903,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers,
   });
 }
 function renderCurrentBoard(t, f, focusedId, handlers, hasOverview) {
-  return v_flex141().gap(SPACE.s4).child(
+  return v_flex142().gap(SPACE.s4).child(
     listItem(t, {
       id: `rail-fac-${f.id}`,
       kind: "compact-stacked",
@@ -100678,7 +100932,7 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   if (!hasLineState) railAbsent.push("line state");
   if (!hasWorkforce) railAbsent.push("workforce");
   const railUnavailable = formatUnavailableLine(railAbsent);
-  return v_flex141().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
+  return v_flex142().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
     hasLineState,
     (el) => el.child(
       labelValue(t, {
@@ -100731,11 +100985,11 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   );
 }
 function renderFactoryGlyphKey(t) {
-  return v_flex141().gap(SPACE.s3).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent");
+  return v_flex142().gap(SPACE.s3).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent");
 }
 
 // src/mods/simian-space/views/shell/parts/fleet-summary-card.ts
-import { v_flex as v_flex142 } from "gpui-base";
+import { v_flex as v_flex143 } from "gpui-base";
 function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const { t, snapshot, narrowWindow } = props2;
   const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
@@ -100746,7 +101000,7 @@ function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : connectedMachines.length === 1 ? "online machine" : "online machines";
   const navGrid = railNavLayout(railWidth);
   const tabItems = navItems.map((item) => toNavTabItem(props2, item, focusedId));
-  const metricsStack = v_flex142().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
+  const metricsStack = v_flex143().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
     labelValue(t, {
       variant: "metric",
       alignMetric: true,
@@ -100808,7 +101062,7 @@ function toNavTabItem(props2, item, focusedId) {
 }
 
 // src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
-import { h_flex as h_flex142, v_flex as v_flex143 } from "gpui-base";
+import { h_flex as h_flex143, v_flex as v_flex144 } from "gpui-base";
 import { div as div199 } from "gpui-kit";
 function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
   return card(t, {
@@ -100856,13 +101110,13 @@ function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
     padding: "md",
     gap: "md",
     headerZone: sectionEyebrow(t, formatRoleHeading(activePlanet.role)),
-    contentZone: v_flex143().gap(SPACE.s3).child(
+    contentZone: v_flex144().gap(SPACE.s3).child(
       div199().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
     ).child(
       div199().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
     ),
     itemZones: [separator(t)],
-    footerZone: h_flex142().w_full().gap(SPACE.s6).child(
+    footerZone: h_flex143().w_full().gap(SPACE.s6).child(
       button(t, {
         id: "rail-peer-prev",
         label: "Prev",
@@ -100999,11 +101253,11 @@ function renderLeftRail(props2) {
 }
 
 // src/mods/simian-space/views/shell/top-bar.ts
-import { h_flex as h_flex144 } from "gpui-base";
+import { h_flex as h_flex145 } from "gpui-base";
 import { div as div201 } from "gpui-kit";
 
 // src/mods/simian-space/ui/breadcrumb.ts
-import { h_flex as h_flex143 } from "gpui-base";
+import { h_flex as h_flex144 } from "gpui-base";
 import { div as div200 } from "gpui-kit";
 var BREADCRUMB_SIZE_TABLE = {
   sm: { gap: SPACE.s4, textSize: TEXT_SIZE.compact },
@@ -101039,7 +101293,7 @@ function breadcrumb2(t, options) {
   const size2 = options.size ?? "md";
   const sizeSpec = BREADCRUMB_SIZE_TABLE[size2];
   const separator3 = options.separator ?? "/";
-  const container = h_flex143();
+  const container = h_flex144();
   if (options.role !== null) {
     container.role(options.role ?? "navigation");
   }
@@ -101114,7 +101368,7 @@ function renderTopBar(props2) {
   const machine = machineId !== null ? index.machineById.get(machineId) ?? null : null;
   const sys = systemId !== null ? index.systemById.get(systemId) ?? null : null;
   const planet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
-  return h_flex144().w_full().h(TOP_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(RULE.hairline).border_color(t.hairline).child(renderLeftCluster(props2, machine, sys, planet, focusedId)).when(tab === "universe", (el) => el.child(renderScanCluster(props2, focusedId))).child(renderUtilityCluster(props2, focusedId));
+  return h_flex145().w_full().h(TOP_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(RULE.hairline).border_color(t.hairline).child(renderLeftCluster(props2, machine, sys, planet, focusedId)).when(tab === "universe", (el) => el.child(renderScanCluster(props2, focusedId))).child(renderUtilityCluster(props2, focusedId));
 }
 function scanIconPath(scanId) {
   if (scanId === "activity") return ICONS.activity;
@@ -101125,7 +101379,7 @@ function renderLeftCluster(props2, machine, sys, planet, focusedId) {
   const { t, tab, scale } = props2;
   const viewTitle = showsFactoryOverview(props2.snapshot, tab, props2.factoryId) ? "FACTORIES" : viewTitleFor(tab, scale);
   const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet !== null ? formatNarrowPlanetContext(planet, sys) : null : null;
-  return h_flex144().flex_1().items_center().gap(SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId)).child(displayTitle(viewTitle, 11, t.text).id("view-title")).when(
+  return h_flex145().flex_1().items_center().gap(SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId)).child(displayTitle(viewTitle, 11, t.text).id("view-title")).when(
     narrowUniverseContext !== null,
     (el) => el.child(
       div201().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(narrowUniverseContext ?? "")
@@ -101191,7 +101445,7 @@ function renderScanCluster(props2, focusedId) {
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = props2.modePresentation.cycleScansOnNarrow && props2.narrowWindow;
   const nextScan = visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
-  return h_flex144().id("top-scan-cluster").flex_none().items_center().gap(SPACE.s4).tooltip(activeScan?.legend ?? "").children(
+  return h_flex145().id("top-scan-cluster").flex_none().items_center().gap(SPACE.s4).tooltip(activeScan?.legend ?? "").children(
     visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id).map(
       (s) => toggleChip(t, {
         id: `scan-${s.id}`,
@@ -101207,7 +101461,7 @@ function renderScanCluster(props2, focusedId) {
   );
 }
 function renderUtilityCluster(props2, focusedId) {
-  const cluster = h_flex144().items_center().gap(SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId));
+  const cluster = h_flex145().items_center().gap(SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId));
   if (!showsFactoryOverview(props2.snapshot, props2.tab, props2.factoryId))
     cluster.child(renderDecisionsSlot(props2, focusedId));
   return cluster.child(renderModeToggle(props2, focusedId)).when(props2.isOverlay, (el) => el.child(renderCloseOverlayButton(props2, focusedId)));
@@ -101357,11 +101611,11 @@ function renderWorkspaceShell(props2) {
 }
 
 // src/mods/simian-space/views/shell/parts/about-modal.ts
-import { h_flex as h_flex146, v_flex as v_flex145 } from "gpui-base";
+import { h_flex as h_flex147, v_flex as v_flex146 } from "gpui-base";
 import { div as div204, svg as svg36 } from "gpui-kit";
 
 // src/mods/simian-space/ui/dialog.ts
-import { h_flex as h_flex145, v_flex as v_flex144 } from "gpui-base";
+import { h_flex as h_flex146, v_flex as v_flex145 } from "gpui-base";
 import { div as div203, svg as svg35 } from "gpui-kit";
 var DIALOG_TITLE_HEIGHT = 12;
 var DIALOG_TITLE_MIN_HEIGHT = 9;
@@ -101373,22 +101627,22 @@ function dialog2(t, options) {
     DIALOG_TITLE_HEIGHT,
     Math.max(DIALOG_TITLE_MIN_HEIGHT, Math.floor(titleLaneW / DIALOG_TITLE_MAX_RATIO))
   );
-  const titleStrip = h_flex145().w_full().h(CONTROL.dialogTitleH).flex_none().px(SPACE.s4).items_center().justify_between().border_b(RULE.hairline).border_color(t.hairline).child(div203().w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none()).child(
+  const titleStrip = h_flex146().w_full().h(CONTROL.dialogTitleH).flex_none().px(SPACE.s4).items_center().justify_between().border_b(RULE.hairline).border_color(t.hairline).child(div203().w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none()).child(
     div203().flex_1().min_w(SPACE.s0).flex().items_center().justify_center().overflow_hidden().child(displayTitle(options.title, titleHeight, t.text))
   ).child(closeButton);
-  const bodyContainer = v_flex144().w_full().min_h(SPACE.s0);
+  const bodyContainer = v_flex145().w_full().min_h(SPACE.s0);
   if (options.maxBodyHeight !== void 0) {
     bodyContainer.max_h(options.maxBodyHeight).overflow_y_scrollbar();
   }
   bodyContainer.child(options.bodyZone);
-  const plate = v_flex144().id(options.id).role("dialog").w(options.width).bg(t.dialogPlate).border(RULE.hairline).border_color(t.hairline).overflow_hidden().on_mouse_down("left", stopPointer2).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("left", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_click(stopPointer2).on_scroll_wheel(stopPointer2).child(titleStrip).child(bodyContainer);
+  const plate = v_flex145().id(options.id).role("dialog").w(options.width).bg(t.dialogPlate).border(RULE.hairline).border_color(t.hairline).overflow_hidden().on_mouse_down("left", stopPointer2).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("left", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_click(stopPointer2).on_scroll_wheel(stopPointer2).child(titleStrip).child(bodyContainer);
   return div203().id(`${options.id}-backdrop`).absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("left", stopPointer2).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("left", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_scroll_wheel(stopPointer2).on_click((_event, cx) => {
     cx.stop_propagation();
     options.onClose(cx);
   }).child(plate);
 }
 function renderDialogCloseButton(t, options) {
-  const el = h_flex145().id(options.closeId).w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none().items_center().justify_center().text_color(t.textMuted).cursor_pointer().tooltip(options.closeLabel).hover((s) => s.bg(t.hoverBg).text_color(t.text)).active((s) => s.bg(t.pressBg)).on_mouse_down("left", stopPointer2).on_click((_event, cx) => {
+  const el = h_flex146().id(options.closeId).w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none().items_center().justify_center().text_color(t.textMuted).cursor_pointer().tooltip(options.closeLabel).hover((s) => s.bg(t.hoverBg).text_color(t.text)).active((s) => s.bg(t.pressBg)).on_mouse_down("left", stopPointer2).on_click((_event, cx) => {
     cx.stop_propagation();
     options.onClose(cx);
   }).child(svg35(options.closeIcon).size(ICON_SIZE.sm).flex_none());
@@ -101415,8 +101669,8 @@ function renderAboutModal(props2) {
   const signatureLink = ABOUT_LINKS[0];
   const secondaryLinks = ABOUT_LINKS.slice(1);
   const focusedLink = findAboutLinkByMemberId(focusedMemberId);
-  const bodyZone = v_flex145().w_full().p(SPACE.s12).gap(SPACE.s4).child(renderSignatureRow(props2, signatureLink, launchAvailable)).child(div204().w_full().py(SPACE.s4).child(separator(t))).child(
-    v_flex145().w_full().children(
+  const bodyZone = v_flex146().w_full().p(SPACE.s12).gap(SPACE.s4).child(renderSignatureRow(props2, signatureLink, launchAvailable)).child(div204().w_full().py(SPACE.s4).child(separator(t))).child(
+    v_flex146().w_full().children(
       secondaryLinks.map((link) => renderLinkRow(props2, link, launchAvailable, showRowDetail))
     )
   );
@@ -101432,7 +101686,7 @@ function renderAboutModal(props2) {
           id: "about-open-error",
           tone: "danger",
           variant: "strip",
-          contentZone: v_flex145().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(
+          contentZone: v_flex146().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(
             div204().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.error).child(openError.message)
           ).child(
             div204().whitespace_normal().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(openError.url)
@@ -101457,24 +101711,24 @@ function renderAboutModal(props2) {
 function renderSignatureRow(props2, link, launchAvailable) {
   const { t, focusedMemberId } = props2;
   const siteText = launchAvailable ? link.detail ?? link.url : link.url;
-  const bylineZone = h_flex146().flex_wrap().items_baseline().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).child(div204().text_color(t.textMuted).child(ABOUT_BYLINE_PREFIX)).child(div204().text_color(t.text).font_medium().child(ABOUT_BYLINE_BRAND));
-  const siteLine = h_flex146().w_full().items_center().justify_between().gap(SPACE.s8).child(
+  const bylineZone = h_flex147().flex_wrap().items_baseline().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).child(div204().text_color(t.textMuted).child(ABOUT_BYLINE_PREFIX)).child(div204().text_color(t.text).font_medium().child(ABOUT_BYLINE_BRAND));
+  const siteLine = h_flex147().w_full().items_center().justify_between().gap(SPACE.s8).child(
     div204().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(siteText)
   );
   if (launchAvailable) {
     siteLine.child(div204().flex_none().text_size(TEXT_SIZE.body).child(EXTERNAL_ARROW));
   }
-  const row = h_flex146().id(link.id).w_full().min_h(CONTROL.dialogSignatureMinH).px(SPACE.s8).py(SPACE.s8).gap(SPACE.s10).items_center().text_color(t.textMuted).child(
-    h_flex146().w(CONTROL.dialogLogoSize).h(CONTROL.dialogLogoSize).flex_none().items_center().justify_center().child(svg36(link.icon).size(CONTROL.dialogLogoSize).flex_none().text_color(t.text))
-  ).child(v_flex145().flex_1().min_w(SPACE.s0).gap(SPACE.s4).child(bylineZone).child(siteLine));
+  const row = h_flex147().id(link.id).w_full().min_h(CONTROL.dialogSignatureMinH).px(SPACE.s8).py(SPACE.s8).gap(SPACE.s10).items_center().text_color(t.textMuted).child(
+    h_flex147().w(CONTROL.dialogLogoSize).h(CONTROL.dialogLogoSize).flex_none().items_center().justify_center().child(svg36(link.icon).size(CONTROL.dialogLogoSize).flex_none().text_color(t.text))
+  ).child(v_flex146().flex_1().min_w(SPACE.s0).gap(SPACE.s4).child(bylineZone).child(siteLine));
   attachLinkBehavior(row, t, link, launchAvailable, props2.onOpenLink);
   return applyKeyboardFocusMark(row, t, focusedMemberId === link.id, "link");
 }
 function renderLinkRow(props2, link, launchAvailable, showRowDetail) {
   const { t, focusedMemberId } = props2;
   const detailText = launchAvailable ? showRowDetail ? link.detail : null : link.url;
-  const row = h_flex146().id(link.id).w_full().h(CONTROL.dialogRowH).px(SPACE.s8).gap(SPACE.s10).items_center().text_color(t.textMuted).child(
-    h_flex146().w(CONTROL.dialogLogoSize).flex_none().items_center().justify_center().child(svg36(link.icon).size(ICON_SIZE.xl).flex_none().text_color(t.textMuted))
+  const row = h_flex147().id(link.id).w_full().h(CONTROL.dialogRowH).px(SPACE.s8).gap(SPACE.s10).items_center().text_color(t.textMuted).child(
+    h_flex147().w(CONTROL.dialogLogoSize).flex_none().items_center().justify_center().child(svg36(link.icon).size(ICON_SIZE.xl).flex_none().text_color(t.textMuted))
   ).child(
     div204().flex_none().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.text).child(link.label)
   );
@@ -101504,7 +101758,7 @@ function stopPointer3(_event, cx) {
 }
 
 // src/mods/simian-space/views/shell/parts/render-meter.ts
-import { v_flex as v_flex146 } from "gpui-base";
+import { v_flex as v_flex147 } from "gpui-base";
 import { div as div205 } from "gpui-kit";
 var METER_WIDTH_PX = 296;
 var FPS_HUD_TOP_PX = TOP_BAR_H + 8;
@@ -101515,7 +101769,7 @@ function renderHudMeterOverlay(props2) {
   if (fpsMonitor === void 0) {
     return div205().id("shell-render-hud").absolute().inset_0().child(pill);
   }
-  return v_flex146().id("shell-render-hud").absolute().inset_0().child(div205().absolute().top(FPS_HUD_TOP_PX).right(SPACE.s12).child(fpsMonitor)).child(pill);
+  return v_flex147().id("shell-render-hud").absolute().inset_0().child(div205().absolute().top(FPS_HUD_TOP_PX).right(SPACE.s12).child(fpsMonitor)).child(pill);
 }
 function renderMeterPill(t, snapshot) {
   const borderColor = snapshot.tone === "red" ? t.error : snapshot.tone === "amber" ? t.blocked : t.hairline;
@@ -101628,6 +101882,7 @@ var SimianSpace = class extends View {
     this.nav = createInitialNavState(this.modProps);
     const initialTab = cameraFields(this.nav.camera).tab;
     this.focus.init(cx, { isOverlay: this.modProps.overlay !== null, initialTab });
+    this.components.init();
     this.handles.init({
       onInputFocus: (kind) => this.focus.onInputFocus(kind),
       onInputBlur: (kind) => this.focus.onInputBlur(kind),
