@@ -279,19 +279,80 @@ export const windowMock = {
   focusPrevCalls: 0,
   boundKeys: [] as Array<{ keystroke: string; action: string; context?: string }>,
 };
+interface FakeInlineToken {
+  id: string;
+  text: string;
+  label?: string;
+}
+
+interface FakeInlineTokenSpan {
+  range: { start: number; end: number };
+  token: FakeInlineToken;
+}
+
 export interface FakeInputState {
   placeholder: string;
   blurCalls: number;
   focusCalls: number;
   value: () => string;
-  set_value: (next: string) => void;
-  on: (event: string, fn: Handler) => void;
+  set_value: (next: string | { text: string; tokens: FakeInlineTokenSpan[] }) => void;
+  content: () => { text: string; tokens: FakeInlineTokenSpan[] };
+  tokens: () => FakeInlineTokenSpan[];
+  replace_with_token: (token: FakeInlineToken) => void;
+  replace_range_with_token: (range: { start: number; end: number }, token: FakeInlineToken) => void;
+  selected_range: () => { start: number; end: number };
+  set_selected_range: (range: { start: number; end: number }) => void;
+  replace: (text: string) => void;
+  on: (event: string, fn: Handler) => boolean;
   emit: (event: string, payload?: unknown, cx?: unknown) => void;
+  set_step: (step: number | null) => void;
+  set_min: (min: number | null) => void;
+  set_max: (max: number | null) => void;
+  set_masked: (masked: boolean) => void;
+  set_loading: (loading: boolean) => void;
   focus: () => void;
   blur: () => void;
+  release: () => boolean;
+  isReleased: () => boolean;
+  isMasked: () => boolean;
+  isLoading: () => boolean;
+  stepConfig: () => { step: number | null; min: number | null; max: number | null };
 }
+
+interface FakeTextareaState {
+  placeholder: string;
+  blurCalls: number;
+  focusCalls: number;
+  value: () => string;
+  set_value: (next: string | { text: string; tokens: FakeInlineTokenSpan[] }) => void;
+  content: () => { text: string; tokens: FakeInlineTokenSpan[] };
+  tokens: () => FakeInlineTokenSpan[];
+  replace_with_token: (token: FakeInlineToken) => void;
+  replace_range_with_token: (range: { start: number; end: number }, token: FakeInlineToken) => void;
+  selected_range: () => { start: number; end: number };
+  set_selected_range: (range: { start: number; end: number }) => void;
+  replace: (text: string) => void;
+  on: (event: string, fn: Handler) => boolean;
+  emit: (event: string, payload?: unknown, cx?: unknown) => void;
+  set_rows: (rows: number) => void;
+  set_auto_grow: (minRows: number, maxRows: number) => void;
+  set_soft_wrap: (wrap: boolean) => void;
+  focus: () => void;
+  blur: () => void;
+  release: () => boolean;
+  isReleased: () => boolean;
+  layoutConfig: () => {
+    rows: number;
+    autoGrow: readonly [number, number] | null;
+    softWrap: boolean;
+  };
+}
+
 export const inputMock = {
   created: [] as FakeInputState[],
+};
+export const textareaMock = {
+  created: [] as FakeTextareaState[],
 };
 export const resetHerdrMock = (): void => {
   Object.assign(herdrMock, defaultHerdrMock());
@@ -308,28 +369,90 @@ export const resetHerdrMock = (): void => {
   windowMock.focusPrevCalls = 0;
   windowMock.boundKeys.length = 0;
   inputMock.created.length = 0;
+  textareaMock.created.length = 0;
 };
 
-export function makeFakeInputState(options?: { placeholder?: string }): FakeInputState {
-  let current = '';
+export function makeFakeInputState(options?: {
+  placeholder?: string;
+  value?: string;
+}): FakeInputState {
+  let current = options?.value ?? '';
+  let selRange = { start: current.length, end: current.length };
+  let tokenSpans: FakeInlineTokenSpan[] = [];
+  let step: number | null = 1;
+  let min: number | null = null;
+  let max: number | null = null;
+  let masked = false;
+  let loading = false;
+  let released = false;
   const listeners = new Map<string, Handler[]>();
+  const clampOffset = (n: number) => Math.max(0, Math.min(current.length, n));
   const state: FakeInputState = {
     placeholder: options?.placeholder ?? '',
     blurCalls: 0,
     focusCalls: 0,
     value: () => current,
-    set_value: (next: string) => {
-      current = next;
+    set_value: (next) => {
+      if (typeof next === 'string') {
+        current = next;
+        tokenSpans = [];
+      } else {
+        current = next.text;
+        tokenSpans = [...next.tokens];
+      }
+      selRange = { start: clampOffset(selRange.start), end: clampOffset(selRange.end) };
+    },
+    content: () => ({ text: current, tokens: [...tokenSpans] }),
+    tokens: () => [...tokenSpans],
+    replace_with_token: (token) => {
+      state.replace_range_with_token(selRange, token);
+    },
+    replace_range_with_token: (range, token) => {
+      const s = clampOffset(Math.min(range.start, range.end));
+      const e = clampOffset(Math.max(range.start, range.end));
+      current = `${current.slice(0, s)}${token.text}${current.slice(e)}`;
+      const span = { range: { start: s, end: s + token.text.length }, token };
+      tokenSpans = [...tokenSpans.filter((t) => t.range.end <= s || t.range.start >= e), span];
+      selRange = { start: span.range.end, end: span.range.end };
+    },
+    selected_range: () => ({ ...selRange }),
+    set_selected_range: (range) => {
+      const s = clampOffset(Math.min(range.start, range.end));
+      const e = clampOffset(Math.max(range.start, range.end));
+      selRange = { start: s, end: e };
+    },
+    replace: (text) => {
+      const s = clampOffset(Math.min(selRange.start, selRange.end));
+      const e = clampOffset(Math.max(selRange.start, selRange.end));
+      current = `${current.slice(0, s)}${text}${current.slice(e)}`;
+      const pos = s + text.length;
+      selRange = { start: pos, end: pos };
     },
     on: (event: string, fn: Handler) => {
       const list = listeners.get(event) ?? [];
       list.push(fn);
       listeners.set(event, list);
+      return true;
     },
     emit: (event: string, payload: unknown = {}, cx: unknown = makeFakeContext()) => {
       for (const fn of listeners.get(event) ?? []) {
         fn(payload, cx);
       }
+    },
+    set_step: (next) => {
+      step = next;
+    },
+    set_min: (next) => {
+      min = next;
+    },
+    set_max: (next) => {
+      max = next;
+    },
+    set_masked: (next) => {
+      masked = next;
+    },
+    set_loading: (next) => {
+      loading = next;
     },
     focus: () => {
       state.focusCalls += 1;
@@ -337,8 +460,65 @@ export function makeFakeInputState(options?: { placeholder?: string }): FakeInpu
     blur: () => {
       state.blurCalls += 1;
     },
+    release: () => {
+      if (released) return false;
+      released = true;
+      return true;
+    },
+    isReleased: () => released,
+    isMasked: () => masked,
+    isLoading: () => loading,
+    stepConfig: () => ({ step, min, max }),
   };
   inputMock.created.push(state);
+  return state;
+}
+
+export function makeFakeTextareaState(options?: {
+  placeholder?: string;
+  value?: string;
+  rows?: number;
+}): FakeTextareaState {
+  const base = makeFakeInputState(options);
+  inputMock.created.pop();
+  let rows = options?.rows ?? 3;
+  let autoGrow: readonly [number, number] | null = null;
+  let softWrap = true;
+  const state: FakeTextareaState = {
+    placeholder: base.placeholder,
+    blurCalls: 0,
+    focusCalls: 0,
+    value: base.value,
+    set_value: base.set_value,
+    content: base.content,
+    tokens: base.tokens,
+    replace_with_token: base.replace_with_token,
+    replace_range_with_token: base.replace_range_with_token,
+    selected_range: base.selected_range,
+    set_selected_range: base.set_selected_range,
+    replace: base.replace,
+    on: base.on,
+    emit: base.emit,
+    set_rows: (next) => {
+      rows = next;
+    },
+    set_auto_grow: (minRows, maxRows) => {
+      autoGrow = [minRows, maxRows];
+    },
+    set_soft_wrap: (wrap) => {
+      softWrap = wrap;
+    },
+    focus: () => {
+      state.focusCalls += 1;
+    },
+    blur: () => {
+      state.blurCalls += 1;
+    },
+    release: base.release,
+    isReleased: base.isReleased,
+    layoutConfig: () => ({ rows, autoGrow, softWrap }),
+  };
+  textareaMock.created.push(state);
   return state;
 }
 
@@ -478,6 +658,8 @@ export async function installKitStandin(): Promise<void> {
     h_flex: mk('h_flex'),
     v_flex: mk('v_flex'),
     Input: { new: mk('Input') },
+    NumberInput: { new: mk('NumberInput') },
+    Textarea: { new: mk('Textarea') },
     Scrollbar: { vertical: mk('Scrollbar'), horizontal: mk('Scrollbar') },
     v_virtual_list: (
       id: string,
@@ -511,6 +693,7 @@ export async function installKitStandin(): Promise<void> {
       return node;
     },
     InputState: { new: makeFakeInputState },
+    TextareaState: { new: makeFakeTextareaState },
     ScrollHandle: { new: makeScrollHandle },
     VirtualListScrollHandle: { new: noopHandle },
   }));

@@ -206,7 +206,129 @@ declare module 'gpui-kit' {
     on_mouse_move(fn: (event: MouseMoveEvent, cx: Context) => void): this;
     on_hover(fn: (hovered: boolean, cx: Context) => void): this;
     on_scroll_wheel(fn: (event: ScrollWheelEvent, cx: Context) => void): this;
+    on_drop(fn: (event: { readonly paths: string[] }, cx: Context) => void): this;
+    drag_paths(paths: string[], options?: { readonly on?: string | null }): this;
+    caret_style(fn: (el: NativeElement) => void): this;
+    token(
+      render: (token: import('gpui-base').InlineTokenContext, cx: Context) => NativeElement | null,
+    ): this;
+    on_token_click(
+      fn: (event: import('gpui-base').InlineTokenClickEvent, cx: Context) => void,
+    ): this;
+    on_token_hover(
+      fn: (event: import('gpui-base').InlineTokenHoverEvent, cx: Context) => void,
+    ): this;
   }
+}
+
+declare module 'gpui-base' {
+  import type { Context, NativeElement } from 'gpui-kit';
+
+  export interface InputRange {
+    start: number;
+    end: number;
+  }
+
+  export interface InlineToken {
+    id: string;
+    text: string;
+    label?: string;
+  }
+
+  export interface InlineTokenSpan {
+    range: InputRange;
+    token: InlineToken;
+  }
+
+  export interface InputContent {
+    text: string;
+    tokens: InlineTokenSpan[];
+  }
+
+  export interface InlineTokenContext extends InlineTokenSpan {
+    selected: boolean;
+    disabled: boolean;
+    readonly: boolean;
+    line_height: number;
+    available_width: number;
+  }
+
+  export interface InlineTokenClickEvent extends InlineTokenSpan {
+    bounds: { x: number; y: number; width: number; height: number };
+    modifiers: { shift: boolean; alt: boolean; control: boolean; platform: boolean };
+  }
+
+  export interface InlineTokenHoverEvent extends InlineTokenSpan {
+    hovered: boolean;
+    bounds: { x: number; y: number; width: number; height: number };
+  }
+
+  export interface InputEvent {
+    readonly secondary?: boolean;
+    readonly shift?: boolean;
+  }
+
+  export type InputEventName = 'change' | 'submit' | 'focus' | 'blur' | 'paste_other';
+
+  export interface InputState {
+    content(): InputContent;
+    tokens(): InlineTokenSpan[];
+    replace_with_token(token: InlineToken): void;
+    replace_range_with_token(range: InputRange, token: InlineToken): void;
+    set_selected_range(range: InputRange): void;
+    selected_range(): InputRange;
+    replace(text: string): void;
+    value(): string;
+    set_value(next: string | InputContent): void;
+    on(event: InputEventName, handler: (event: InputEvent, cx: Context) => void): boolean;
+    set_step(step: number | null): void;
+    set_min(min: number | null): void;
+    set_max(max: number | null): void;
+    set_masked(masked: boolean): void;
+    set_loading(loading: boolean): void;
+    focus(): void;
+    blur(): void;
+    release(): boolean;
+  }
+
+  export const InputState: {
+    readonly new: (options?: { placeholder?: string; value?: string }) => InputState;
+  };
+
+  export const NumberInput: {
+    readonly new: (state: InputState) => NativeElement;
+  };
+
+  export interface TextareaState {
+    content(): InputContent;
+    tokens(): InlineTokenSpan[];
+    replace_with_token(token: InlineToken): void;
+    replace_range_with_token(range: InputRange, token: InlineToken): void;
+    set_selected_range(range: InputRange): void;
+    selected_range(): InputRange;
+    replace(text: string): void;
+    value(): string;
+    set_value(next: string | InputContent): void;
+    on(event: InputEventName, handler: (event: InputEvent, cx: Context) => void): boolean;
+    set_rows(rows: number): void;
+    set_auto_grow(minRows: number, maxRows: number): void;
+    set_soft_wrap(wrap: boolean): void;
+    focus(): void;
+    blur(): void;
+    release(): boolean;
+  }
+
+  export const TextareaState: {
+    readonly new: (options?: {
+      placeholder?: string;
+      value?: string;
+      rows?: number;
+    }) => TextareaState;
+  };
+
+  export const Textarea: {
+    readonly new: (state: TextareaState) => NativeElement;
+  };
 }
 
 interface Window {
