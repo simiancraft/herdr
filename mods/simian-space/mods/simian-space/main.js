@@ -3626,470 +3626,6 @@ function formatDegrees(degrees) {
   return `${formatFixedReadout(normalized, 0, 3)}°`;
 }
 
-// src/mods/simian-space/model/body/zlib-codec.ts
-import { Buffer } from "buffer";
-import { deflateSync, inflateSync } from "zlib";
-var MAX_STORED_BLOCK_LEN = 65535;
-var ADLER_MOD = 65521;
-var ADLER_NMAX = 5552;
-var SELF_TEST_VECTOR = (() => {
-  const bytes = new Uint8Array(64);
-  for (let i = 0; i < bytes.length; i += 1) {
-    bytes[i] = i * 37 + 13 & 255;
-  }
-  return bytes;
-})();
-var CRC_TABLE = (() => {
-  const table2 = new Uint32Array(256);
-  for (let n = 0; n < 256; n += 1) {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) {
-      c = (c & 1) !== 0 ? 3988292384 ^ c >>> 1 : c >>> 1;
-    }
-    table2[n] = c >>> 0;
-  }
-  return table2;
-})();
-var cachedDiagnostics = null;
-function crc32(bytes) {
-  let c = 4294967295;
-  for (let i = 0; i < bytes.length; i += 1) {
-    const byte = bytes[i] ?? 0;
-    const entry = CRC_TABLE[(c ^ byte) & 255] ?? 0;
-    c = c >>> 8 ^ entry;
-  }
-  return (c ^ 4294967295) >>> 0;
-}
-function adler32(bytes) {
-  let s1 = 1;
-  let s2 = 0;
-  let i = 0;
-  const len = bytes.length;
-  while (i < len) {
-    const end = Math.min(i + ADLER_NMAX, len);
-    while (i < end) {
-      s1 += bytes[i] ?? 0;
-      s2 += s1;
-      i += 1;
-    }
-    s1 %= ADLER_MOD;
-    s2 %= ADLER_MOD;
-  }
-  return (s2 << 16 | s1) >>> 0;
-}
-function readUint32BE(bytes, offset) {
-  return ((bytes[offset] ?? 0) << 24 | (bytes[offset + 1] ?? 0) << 16 | (bytes[offset + 2] ?? 0) << 8 | (bytes[offset + 3] ?? 0)) >>> 0;
-}
-function isEmptyZlibStream(bytes) {
-  if (bytes.length !== 8) return false;
-  const trailer = readUint32BE(bytes, 4);
-  return trailer === 1 && (bytes[2] === 3 || bytes[2] === 1);
-}
-function encodeZlibStored(raw) {
-  const blockCount = Math.max(1, Math.ceil(raw.length / MAX_STORED_BLOCK_LEN));
-  const out = new Uint8Array(2 + blockCount * 5 + raw.length + 4);
-  out[0] = 120;
-  out[1] = 1;
-  let outPos = 2;
-  let inPos = 0;
-  for (let b = 0; b < blockCount; b += 1) {
-    const remaining = raw.length - inPos;
-    const len = Math.min(MAX_STORED_BLOCK_LEN, remaining);
-    const isFinal = b === blockCount - 1 ? 1 : 0;
-    const nlen = ~len & 65535;
-    out[outPos] = isFinal;
-    out[outPos + 1] = len & 255;
-    out[outPos + 2] = len >>> 8 & 255;
-    out[outPos + 3] = nlen & 255;
-    out[outPos + 4] = nlen >>> 8 & 255;
-    outPos += 5;
-    if (len > 0) {
-      out.set(raw.subarray(inPos, inPos + len), outPos);
-      outPos += len;
-      inPos += len;
-    }
-  }
-  const checksum = adler32(raw);
-  out[outPos] = checksum >>> 24 & 255;
-  out[outPos + 1] = checksum >>> 16 & 255;
-  out[outPos + 2] = checksum >>> 8 & 255;
-  out[outPos + 3] = checksum & 255;
-  return out;
-}
-function resolveCompressorDeps(overrides) {
-  const defaults = defaultCompressorDeps();
-  return {
-    deflate: overrides?.deflate !== void 0 ? overrides.deflate : defaults.deflate,
-    inflate: overrides?.inflate !== void 0 ? overrides.inflate : defaults.inflate,
-    toBuffer: overrides?.toBuffer !== void 0 ? overrides.toBuffer : defaults.toBuffer
-  };
-}
-function probePngEncoder(overrides) {
-  const { deflate, inflate, toBuffer } = resolveCompressorDeps(overrides);
-  const expectedAdler = adler32(SELF_TEST_VECTOR);
-  const storedOut = encodeZlibStored(SELF_TEST_VECTOR);
-  const storedHeaderErr = verifyZlibHeaderAndAdler(
-    storedOut,
-    expectedAdler,
-    SELF_TEST_VECTOR.length
-  );
-  const storedInflate = tryInflateMatch(storedOut, SELF_TEST_VECTOR, inflate, toBuffer, false);
-  const hostInflateReliable = storedInflate === "ok";
-  const uint8Probe = probeHostForm(
-    "Uint8Array",
-    SELF_TEST_VECTOR,
-    expectedAdler,
-    deflate,
-    inflate,
-    toBuffer,
-    hostInflateReliable
-  );
-  const bufferProbe = probeHostForm(
-    "Buffer",
-    SELF_TEST_VECTOR,
-    expectedAdler,
-    deflate,
-    inflate,
-    toBuffer,
-    hostInflateReliable
-  );
-  const storedProbe = {
-    form: "stored",
-    bytesIn: SELF_TEST_VECTOR.length,
-    bytesOut: storedOut.length,
-    verified: storedHeaderErr === null,
-    detail: storedHeaderErr ?? (hostInflateReliable ? "ok" : "ok (no host inflate)")
-  };
-  const mode = uint8Probe.verified ? "host deflate" : bufferProbe.verified ? "host deflate via Buffer" : "stored";
-  return {
-    mode,
-    probes: [uint8Probe, bufferProbe, storedProbe],
-    fallbackCount: 0
-  };
-}
-function getPngEncoderDiagnostics() {
-  if (cachedDiagnostics === null) {
-    cachedDiagnostics = probePngEncoder();
-  }
-  return cachedDiagnostics;
-}
-function recordCachedFallback() {
-  if (cachedDiagnostics !== null) {
-    cachedDiagnostics = {
-      ...cachedDiagnostics,
-      mode: "stored",
-      fallbackCount: cachedDiagnostics.fallbackCount + 1
-    };
-  }
-}
-function compressVerified(raw, diag, deps, recordRuntimeFallback) {
-  const expectedAdler = adler32(raw);
-  if (diag.mode === "host deflate" && deps.deflate !== null) {
-    try {
-      const out = asUint8Array(deps.deflate(raw));
-      if (out !== null && verifyZlibHeaderAndAdler(out, expectedAdler, raw.length) === null) {
-        return out;
-      }
-    } catch {
-    }
-    recordRuntimeFallback();
-  }
-  if ((diag.mode === "host deflate via Buffer" || diag.mode === "host deflate") && deps.deflate !== null && deps.toBuffer !== null) {
-    try {
-      const buf = deps.toBuffer(raw);
-      if (buf !== null) {
-        const out = asUint8Array(deps.deflate(buf));
-        if (out !== null && verifyZlibHeaderAndAdler(out, expectedAdler, raw.length) === null) {
-          return out;
-        }
-      }
-    } catch {
-    }
-    if (diag.mode === "host deflate via Buffer") {
-      recordRuntimeFallback();
-    }
-  }
-  return encodeZlibStored(raw);
-}
-function asUint8Array(value) {
-  if (value instanceof Uint8Array) {
-    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-  }
-  if (ArrayBuffer.isView(value)) {
-    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-  }
-  return null;
-}
-function bytesEqual(a, b) {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
-}
-function verifyZlibHeaderAndAdler(compressed, expectedAdler, rawLength) {
-  if (compressed.length < 6) return "stream too short";
-  const cmf = compressed[0] ?? 0;
-  const flg = compressed[1] ?? 0;
-  if ((cmf & 15) !== 8) return "invalid zlib method";
-  if ((cmf * 256 + flg) % 31 !== 0) return "bad zlib header check";
-  if (rawLength > 0 && isEmptyZlibStream(compressed)) return "empty zlib stream";
-  const actualAdler = readUint32BE(compressed, compressed.length - 4);
-  if (actualAdler !== expectedAdler) return "adler32 mismatch";
-  return null;
-}
-function defaultToBuffer(data) {
-  try {
-    if (typeof Buffer?.from === "function") {
-      return Buffer.from(data);
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-function defaultCompressorDeps() {
-  return {
-    deflate: typeof deflateSync === "function" ? (data) => deflateSync(data) : null,
-    inflate: typeof inflateSync === "function" ? (data) => inflateSync(data) : null,
-    toBuffer: defaultToBuffer
-  };
-}
-function tryInflateMatch(compressed, expected, inflate, toBuffer, preferBuffer) {
-  if (inflate === null) return "unavailable";
-  const attempts = [];
-  if (preferBuffer && toBuffer !== null) {
-    const buf = toBuffer(compressed);
-    if (buf !== null) attempts.push(buf);
-  }
-  attempts.push(compressed);
-  if (!preferBuffer && toBuffer !== null) {
-    const buf = toBuffer(compressed);
-    if (buf !== null) attempts.push(buf);
-  }
-  let ranAny = false;
-  for (const input of attempts) {
-    try {
-      ranAny = true;
-      const out = asUint8Array(inflate(input));
-      if (out !== null && bytesEqual(out, expected)) {
-        return "ok";
-      }
-    } catch {
-    }
-  }
-  return ranAny ? "mismatch" : "unavailable";
-}
-function probeHostForm(form, raw, expectedAdler, deflate, inflate, toBuffer, hostInflateReliable) {
-  if (deflate === null) {
-    return {
-      form,
-      bytesIn: raw.length,
-      bytesOut: null,
-      verified: false,
-      detail: "deflate unavailable"
-    };
-  }
-  let input = raw;
-  if (form === "Buffer") {
-    const converted = toBuffer !== null ? toBuffer(raw) : null;
-    if (converted === null) {
-      return {
-        form,
-        bytesIn: raw.length,
-        bytesOut: null,
-        verified: false,
-        detail: "Buffer unavailable"
-      };
-    }
-    input = converted;
-  }
-  let out = null;
-  try {
-    out = asUint8Array(deflate(input));
-  } catch (err) {
-    return {
-      form,
-      bytesIn: raw.length,
-      bytesOut: null,
-      verified: false,
-      detail: `threw: ${String(err).slice(0, 48)}`
-    };
-  }
-  if (out === null) {
-    return {
-      form,
-      bytesIn: raw.length,
-      bytesOut: null,
-      verified: false,
-      detail: "non-binary return"
-    };
-  }
-  const headerErr = verifyZlibHeaderAndAdler(out, expectedAdler, raw.length);
-  if (headerErr !== null) {
-    return {
-      form,
-      bytesIn: raw.length,
-      bytesOut: out.length,
-      verified: false,
-      detail: headerErr
-    };
-  }
-  if (hostInflateReliable) {
-    const inflated = tryInflateMatch(out, raw, inflate, toBuffer, form === "Buffer");
-    if (inflated !== "ok") {
-      return {
-        form,
-        bytesIn: raw.length,
-        bytesOut: out.length,
-        verified: false,
-        detail: "inflate mismatch"
-      };
-    }
-  }
-  return {
-    form,
-    bytesIn: raw.length,
-    bytesOut: out.length,
-    verified: true,
-    detail: hostInflateReliable ? "ok" : "ok (adler32)"
-  };
-}
-
-// src/mods/simian-space/model/body/png.ts
-var PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-function encodeRgbaPng(width, height, rgba, overrides) {
-  if (width <= 0 || height <= 0 || rgba.length !== width * height * 4) {
-    throw new Error(`Invalid RGBA buffer for ${width}x${height} PNG (got ${rgba.length} bytes)`);
-  }
-  const deps = resolveCompressorDeps(overrides);
-  const diag = overrides !== void 0 ? probePngEncoder(overrides) : getPngEncoderDiagnostics();
-  const raw = encodeScanlines(width, height, rgba, diag.mode !== "stored");
-  const ihdr = buildIhdrData(width, height);
-  const idatBytes = compressVerified(raw, diag, deps, () => {
-    if (overrides === void 0) {
-      recordCachedFallback();
-    }
-  });
-  const ihdrChunk = makeChunk("IHDR", ihdr);
-  const idatChunk = makeChunk("IDAT", idatBytes);
-  const iendChunk = makeChunk("IEND", new Uint8Array(0));
-  const out = new Uint8Array(
-    PNG_SIGNATURE.length + ihdrChunk.length + idatChunk.length + iendChunk.length
-  );
-  let offset = 0;
-  for (const part of [PNG_SIGNATURE, ihdrChunk, idatChunk, iendChunk]) {
-    out.set(part, offset);
-    offset += part.length;
-  }
-  const check = verifyPngBytes(out, width, height);
-  if (!check.ok) {
-    throw new Error(`Encoded PNG failed verification: ${check.reason ?? "unknown error"}`);
-  }
-  return out;
-}
-function verifyPngBytes(png, expectedWidth, expectedHeight) {
-  if (png.length < 57) {
-    return { ok: false, reason: `PNG too small (${png.length} bytes)` };
-  }
-  for (let i = 0; i < PNG_SIGNATURE.length; i += 1) {
-    if (png[i] !== PNG_SIGNATURE[i]) {
-      return { ok: false, reason: "invalid PNG signature" };
-    }
-  }
-  let offset = 8;
-  let sawIhdr = false;
-  let idatBytes = 0;
-  let firstIdatChunk = null;
-  let sawIend = false;
-  while (offset + 12 <= png.length) {
-    const length = readUint32BE(png, offset);
-    const end = offset + 12 + length;
-    if (end > png.length) {
-      return { ok: false, reason: "truncated PNG chunk" };
-    }
-    const type = String.fromCharCode(
-      png[offset + 4] ?? 0,
-      png[offset + 5] ?? 0,
-      png[offset + 6] ?? 0,
-      png[offset + 7] ?? 0
-    );
-    const data = png.subarray(offset + 8, offset + 8 + length);
-    if (type === "IHDR") {
-      if (length !== 13) return { ok: false, reason: "invalid IHDR length" };
-      const w = readUint32BE(data, 0);
-      const h = readUint32BE(data, 4);
-      if (w !== expectedWidth || h !== expectedHeight) {
-        return {
-          ok: false,
-          reason: `IHDR ${w}x${h} does not match ${expectedWidth}x${expectedHeight}`
-        };
-      }
-      sawIhdr = true;
-    } else if (type === "IDAT") {
-      idatBytes += length;
-      if (firstIdatChunk === null) firstIdatChunk = data;
-    } else if (type === "IEND") {
-      sawIend = true;
-      break;
-    }
-    offset = end;
-  }
-  if (!sawIhdr) return { ok: false, reason: "missing IHDR" };
-  if (!sawIend) return { ok: false, reason: "missing IEND" };
-  if (idatBytes <= 8 && firstIdatChunk !== null && isEmptyZlibStream(firstIdatChunk)) {
-    return { ok: false, reason: "IDAT contains empty zlib stream" };
-  }
-  if (idatBytes < 10) {
-    return { ok: false, reason: `IDAT payload too small (${idatBytes} bytes)` };
-  }
-  return { ok: true, reason: null };
-}
-function encodeScanlines(width, height, rgba, useSubFilter) {
-  const stride = width * 4;
-  const raw = new Uint8Array((stride + 1) * height);
-  for (let y = 0; y < height; y += 1) {
-    const dstRow = y * (stride + 1);
-    const srcRow = y * stride;
-    if (useSubFilter) {
-      raw[dstRow] = 1;
-      for (let i = 0; i < stride; i += 1) {
-        const cur = rgba[srcRow + i] ?? 0;
-        const left = i >= 4 ? rgba[srcRow + i - 4] ?? 0 : 0;
-        raw[dstRow + 1 + i] = cur - left & 255;
-      }
-    } else {
-      raw[dstRow] = 0;
-      raw.set(rgba.subarray(srcRow, srcRow + stride), dstRow + 1);
-    }
-  }
-  return raw;
-}
-function buildIhdrData(width, height) {
-  const ihdr = new Uint8Array(13);
-  const ihdrView = new DataView(ihdr.buffer);
-  ihdrView.setUint32(0, width, false);
-  ihdrView.setUint32(4, height, false);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-  return ihdr;
-}
-function makeChunk(type, data) {
-  const chunk = new Uint8Array(12 + data.length);
-  const view = new DataView(chunk.buffer);
-  view.setUint32(0, data.length, false);
-  for (let i = 0; i < 4; i += 1) {
-    chunk[4 + i] = type.charCodeAt(i);
-  }
-  chunk.set(data, 8);
-  const crc = crc32(chunk.subarray(4, 8 + data.length));
-  view.setUint32(8 + data.length, crc, false);
-  return chunk;
-}
-
 // src/mods/simian-space/model/planet/definition.ts
 function range(value, min, max, name) {
   if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max)
@@ -4593,7 +4129,7 @@ function buildTerrain(graph, resolved, motion = motionAt()) {
 }
 
 // src/mods/simian-space/model/planet/flat-terrain.ts
-function createFlatTerrainBake(definition, width = 256, height = 128, domainWidth = 896, domainHeight = 448, clock = Date.now, mode = "resvg") {
+function createFlatTerrainBake(definition, width = 256, height = 128, domainWidth = 896, domainHeight = 448, clock = Date.now, mode = "resvg", throughSurface = false) {
   range(width, 1, 2048, "Width");
   range(height, 1, 2048, "Height");
   if (!(Number.isInteger(width) && Number.isInteger(height)))
@@ -4640,6 +4176,15 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
               const av = (source?.[i + c] ?? 0) * (c === 3 ? 1 : source?.[i + 3] ?? 0);
               const bv = (other?.[i + c] ?? 0) * (c === 3 ? 1 : other?.[i + 3] ?? 0);
               value = Number(a.k1 ?? 0) * av * bv + Number(a.k2 ?? 0) * av + Number(a.k3 ?? 0) * bv + Number(a.k4 ?? 0);
+            } else if (node.kind === "feOffset") {
+              const sx = x - Number(a.dx ?? 0) * width / domainWidth;
+              const sy = y - Number(a.dy ?? 0) * height / domainHeight;
+              const ix = Math.floor(sx), iy = Math.floor(sy);
+              const at = (xx, yy) => {
+                if (mode === "resvg" && (xx < 0 || xx >= width || yy < 0 || yy >= height)) return 0;
+                return source?.[(Math.max(0, Math.min(height - 1, yy)) * width + (xx % width + width) % width) * 4 + c] ?? 0;
+              };
+              value = (at(ix, iy) * (1 - sx + ix) + at(ix + 1, iy) * (sx - ix)) * (1 - sy + iy) + (at(ix, iy + 1) * (1 - sx + ix) + at(ix + 1, iy + 1) * (sx - ix)) * (sy - iy);
             } else if (node.kind === "feColorMatrix") {
               value = matrix2[c * 5 + 4] ?? 0;
               for (let k = 0; k < 4; k++)
@@ -4666,7 +4211,7 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
       }
       previous = out;
       if (a.result) outputs.set(a.result, out);
-      if (a.result === "terrain") break;
+      if (a.result === (throughSurface ? "surface" : "terrain")) break;
     }
     done = true;
   }
@@ -5001,8 +4546,389 @@ function periodicBorder(pixels, width, height) {
   return output;
 }
 
+// src/mods/simian-space/model/body/zlib-codec.ts
+import { Buffer } from "buffer";
+import { deflateSync, inflateSync } from "zlib";
+var MAX_STORED_BLOCK_LEN = 65535;
+var ADLER_MOD = 65521;
+var ADLER_NMAX = 5552;
+var SELF_TEST_VECTOR = (() => {
+  const bytes = new Uint8Array(64);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = i * 37 + 13 & 255;
+  }
+  return bytes;
+})();
+var CRC_TABLE = (() => {
+  const table2 = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 3988292384 ^ c >>> 1 : c >>> 1;
+    }
+    table2[n] = c >>> 0;
+  }
+  return table2;
+})();
+var cachedDiagnostics = null;
+function crc32(bytes) {
+  let c = 4294967295;
+  for (let i = 0; i < bytes.length; i += 1) {
+    const byte = bytes[i] ?? 0;
+    const entry = CRC_TABLE[(c ^ byte) & 255] ?? 0;
+    c = c >>> 8 ^ entry;
+  }
+  return (c ^ 4294967295) >>> 0;
+}
+function adler32(bytes) {
+  let s1 = 1;
+  let s2 = 0;
+  let i = 0;
+  const len = bytes.length;
+  while (i < len) {
+    const end = Math.min(i + ADLER_NMAX, len);
+    while (i < end) {
+      s1 += bytes[i] ?? 0;
+      s2 += s1;
+      i += 1;
+    }
+    s1 %= ADLER_MOD;
+    s2 %= ADLER_MOD;
+  }
+  return (s2 << 16 | s1) >>> 0;
+}
+function readUint32BE(bytes, offset) {
+  return ((bytes[offset] ?? 0) << 24 | (bytes[offset + 1] ?? 0) << 16 | (bytes[offset + 2] ?? 0) << 8 | (bytes[offset + 3] ?? 0)) >>> 0;
+}
+function isEmptyZlibStream(bytes) {
+  if (bytes.length !== 8) return false;
+  const trailer = readUint32BE(bytes, 4);
+  return trailer === 1 && (bytes[2] === 3 || bytes[2] === 1);
+}
+function encodeZlibStored(raw) {
+  const blockCount = Math.max(1, Math.ceil(raw.length / MAX_STORED_BLOCK_LEN));
+  const out = new Uint8Array(2 + blockCount * 5 + raw.length + 4);
+  out[0] = 120;
+  out[1] = 1;
+  let outPos = 2;
+  let inPos = 0;
+  for (let b = 0; b < blockCount; b += 1) {
+    const remaining = raw.length - inPos;
+    const len = Math.min(MAX_STORED_BLOCK_LEN, remaining);
+    const isFinal = b === blockCount - 1 ? 1 : 0;
+    const nlen = ~len & 65535;
+    out[outPos] = isFinal;
+    out[outPos + 1] = len & 255;
+    out[outPos + 2] = len >>> 8 & 255;
+    out[outPos + 3] = nlen & 255;
+    out[outPos + 4] = nlen >>> 8 & 255;
+    outPos += 5;
+    if (len > 0) {
+      out.set(raw.subarray(inPos, inPos + len), outPos);
+      outPos += len;
+      inPos += len;
+    }
+  }
+  const checksum = adler32(raw);
+  out[outPos] = checksum >>> 24 & 255;
+  out[outPos + 1] = checksum >>> 16 & 255;
+  out[outPos + 2] = checksum >>> 8 & 255;
+  out[outPos + 3] = checksum & 255;
+  return out;
+}
+function resolveCompressorDeps(overrides) {
+  const defaults = defaultCompressorDeps();
+  return {
+    deflate: overrides?.deflate !== void 0 ? overrides.deflate : defaults.deflate,
+    inflate: overrides?.inflate !== void 0 ? overrides.inflate : defaults.inflate,
+    toBuffer: overrides?.toBuffer !== void 0 ? overrides.toBuffer : defaults.toBuffer
+  };
+}
+function probePngEncoder(overrides) {
+  const { deflate, inflate, toBuffer } = resolveCompressorDeps(overrides);
+  const expectedAdler = adler32(SELF_TEST_VECTOR);
+  const storedOut = encodeZlibStored(SELF_TEST_VECTOR);
+  const storedHeaderErr = verifyZlibHeaderAndAdler(
+    storedOut,
+    expectedAdler,
+    SELF_TEST_VECTOR.length
+  );
+  const storedInflate = tryInflateMatch(storedOut, SELF_TEST_VECTOR, inflate, toBuffer, false);
+  const hostInflateReliable = storedInflate === "ok";
+  const uint8Probe = probeHostForm(
+    "Uint8Array",
+    SELF_TEST_VECTOR,
+    expectedAdler,
+    deflate,
+    inflate,
+    toBuffer,
+    hostInflateReliable
+  );
+  const bufferProbe = probeHostForm(
+    "Buffer",
+    SELF_TEST_VECTOR,
+    expectedAdler,
+    deflate,
+    inflate,
+    toBuffer,
+    hostInflateReliable
+  );
+  const storedProbe = {
+    form: "stored",
+    bytesIn: SELF_TEST_VECTOR.length,
+    bytesOut: storedOut.length,
+    verified: storedHeaderErr === null,
+    detail: storedHeaderErr ?? (hostInflateReliable ? "ok" : "ok (no host inflate)")
+  };
+  const mode = uint8Probe.verified ? "host deflate" : bufferProbe.verified ? "host deflate via Buffer" : "stored";
+  return {
+    mode,
+    probes: [uint8Probe, bufferProbe, storedProbe],
+    fallbackCount: 0
+  };
+}
+function getPngEncoderDiagnostics() {
+  if (cachedDiagnostics === null) {
+    cachedDiagnostics = probePngEncoder();
+  }
+  return cachedDiagnostics;
+}
+function recordCachedFallback() {
+  if (cachedDiagnostics !== null) {
+    cachedDiagnostics = {
+      ...cachedDiagnostics,
+      mode: "stored",
+      fallbackCount: cachedDiagnostics.fallbackCount + 1
+    };
+  }
+}
+function compressVerified(raw, diag, deps, recordRuntimeFallback) {
+  const expectedAdler = adler32(raw);
+  if (diag.mode === "host deflate" && deps.deflate !== null) {
+    try {
+      const out = asUint8Array(deps.deflate(raw));
+      if (out !== null && verifyZlibHeaderAndAdler(out, expectedAdler, raw.length) === null) {
+        return out;
+      }
+    } catch {
+    }
+    recordRuntimeFallback();
+  }
+  if ((diag.mode === "host deflate via Buffer" || diag.mode === "host deflate") && deps.deflate !== null && deps.toBuffer !== null) {
+    try {
+      const buf = deps.toBuffer(raw);
+      if (buf !== null) {
+        const out = asUint8Array(deps.deflate(buf));
+        if (out !== null && verifyZlibHeaderAndAdler(out, expectedAdler, raw.length) === null) {
+          return out;
+        }
+      }
+    } catch {
+    }
+    if (diag.mode === "host deflate via Buffer") {
+      recordRuntimeFallback();
+    }
+  }
+  return encodeZlibStored(raw);
+}
+function asUint8Array(value) {
+  if (value instanceof Uint8Array) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  if (ArrayBuffer.isView(value)) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  return null;
+}
+function bytesEqual(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+function verifyZlibHeaderAndAdler(compressed, expectedAdler, rawLength) {
+  if (compressed.length < 6) return "stream too short";
+  const cmf = compressed[0] ?? 0;
+  const flg = compressed[1] ?? 0;
+  if ((cmf & 15) !== 8) return "invalid zlib method";
+  if ((cmf * 256 + flg) % 31 !== 0) return "bad zlib header check";
+  if (rawLength > 0 && isEmptyZlibStream(compressed)) return "empty zlib stream";
+  const actualAdler = readUint32BE(compressed, compressed.length - 4);
+  if (actualAdler !== expectedAdler) return "adler32 mismatch";
+  return null;
+}
+function defaultToBuffer(data) {
+  try {
+    if (typeof Buffer?.from === "function") {
+      return Buffer.from(data);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+function defaultCompressorDeps() {
+  return {
+    deflate: typeof deflateSync === "function" ? (data) => deflateSync(data) : null,
+    inflate: typeof inflateSync === "function" ? (data) => inflateSync(data) : null,
+    toBuffer: defaultToBuffer
+  };
+}
+function tryInflateMatch(compressed, expected, inflate, toBuffer, preferBuffer) {
+  if (inflate === null) return "unavailable";
+  const attempts = [];
+  if (preferBuffer && toBuffer !== null) {
+    const buf = toBuffer(compressed);
+    if (buf !== null) attempts.push(buf);
+  }
+  attempts.push(compressed);
+  if (!preferBuffer && toBuffer !== null) {
+    const buf = toBuffer(compressed);
+    if (buf !== null) attempts.push(buf);
+  }
+  let ranAny = false;
+  for (const input of attempts) {
+    try {
+      ranAny = true;
+      const out = asUint8Array(inflate(input));
+      if (out !== null && bytesEqual(out, expected)) {
+        return "ok";
+      }
+    } catch {
+    }
+  }
+  return ranAny ? "mismatch" : "unavailable";
+}
+function probeHostForm(form, raw, expectedAdler, deflate, inflate, toBuffer, hostInflateReliable) {
+  if (deflate === null) {
+    return {
+      form,
+      bytesIn: raw.length,
+      bytesOut: null,
+      verified: false,
+      detail: "deflate unavailable"
+    };
+  }
+  let input = raw;
+  if (form === "Buffer") {
+    const converted = toBuffer !== null ? toBuffer(raw) : null;
+    if (converted === null) {
+      return {
+        form,
+        bytesIn: raw.length,
+        bytesOut: null,
+        verified: false,
+        detail: "Buffer unavailable"
+      };
+    }
+    input = converted;
+  }
+  let out = null;
+  try {
+    out = asUint8Array(deflate(input));
+  } catch (err) {
+    return {
+      form,
+      bytesIn: raw.length,
+      bytesOut: null,
+      verified: false,
+      detail: `threw: ${String(err).slice(0, 48)}`
+    };
+  }
+  if (out === null) {
+    return {
+      form,
+      bytesIn: raw.length,
+      bytesOut: null,
+      verified: false,
+      detail: "non-binary return"
+    };
+  }
+  const headerErr = verifyZlibHeaderAndAdler(out, expectedAdler, raw.length);
+  if (headerErr !== null) {
+    return {
+      form,
+      bytesIn: raw.length,
+      bytesOut: out.length,
+      verified: false,
+      detail: headerErr
+    };
+  }
+  if (hostInflateReliable) {
+    const inflated = tryInflateMatch(out, raw, inflate, toBuffer, form === "Buffer");
+    if (inflated !== "ok") {
+      return {
+        form,
+        bytesIn: raw.length,
+        bytesOut: out.length,
+        verified: false,
+        detail: "inflate mismatch"
+      };
+    }
+  }
+  return {
+    form,
+    bytesIn: raw.length,
+    bytesOut: out.length,
+    verified: true,
+    detail: hostInflateReliable ? "ok" : "ok (adler32)"
+  };
+}
+
+// src/mods/simian-space/model/planet/png-rows.ts
+function* encodePngRows(width, height, pixels) {
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
+  header[8] = 8;
+  header[9] = 6;
+  const chunks = [
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", header),
+    chunk("IDAT", new Uint8Array([120, 1]))
+  ];
+  let a = 1, b = 0;
+  const stride = width * 4;
+  for (let y = 0; y < height; y++) {
+    const length = stride + 1;
+    const block = new Uint8Array(length + 5);
+    block[0] = y === height - 1 ? 1 : 0;
+    const v = new DataView(block.buffer);
+    v.setUint16(1, length, true);
+    v.setUint16(3, 65535 - length, true);
+    block.set(pixels.subarray(y * stride, (y + 1) * stride), 6);
+    for (let i = 5; i < block.length; i++) {
+      a = (a + (block[i] ?? 0)) % 65521;
+      b = (b + a) % 65521;
+    }
+    chunks.push(chunk("IDAT", block));
+    yield;
+  }
+  const checksum = new Uint8Array(4);
+  new DataView(checksum.buffer).setUint32(0, (b << 16 | a) >>> 0);
+  chunks.push(chunk("IDAT", checksum), chunk("IEND", new Uint8Array()));
+  const output = new Uint8Array(chunks.reduce((sum, bytes) => sum + bytes.length, 0));
+  let offset = 0;
+  for (const bytes of chunks) {
+    output.set(bytes, offset);
+    offset += bytes.length;
+  }
+  return output;
+}
+function chunk(type, data) {
+  const bytes = new Uint8Array(data.length + 12);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, data.length);
+  for (let i = 0; i < 4; i++) bytes[i + 4] = type.charCodeAt(i);
+  bytes.set(data, 8);
+  view.setUint32(data.length + 8, crc32(bytes.subarray(4, data.length + 8)));
+  return bytes;
+}
+
 // src/mods/simian-space/model/planet/bake.ts
-var PLANET_BAKE_VERSION = "border-1";
+var PLANET_BAKE_VERSION = "relief-1";
 function createPlanetBake(definition, width = 256, clock = Date.now, options = {}) {
   range(width, 32, 2048, "Texture width");
   if (width % 2 !== 0) throw new RangeError("Texture width must be an even integer");
@@ -5035,19 +4961,36 @@ function createPlanetBake(definition, width = 256, clock = Date.now, options = {
       896,
       448,
       Date.now,
-      "periodic"
+      "periodic",
+      true
     );
     while (!terrainJob.step(1).done) yield;
     surface.set(terrainJob.result());
     water.set(terrainJob.water());
     yield;
-    const encodedSurface = encodeRgbaPng(width * 2, height, periodicBorder(surface, width, height));
+    const encodedSurface = yield* encodePngRows(
+      width * 2,
+      height,
+      periodicBorder(surface, width, height)
+    );
     yield;
-    const encodedWater = encodeRgbaPng(width * 2, height, periodicBorder(water, width, height));
+    const encodedWater = yield* encodePngRows(
+      width * 2,
+      height,
+      periodicBorder(water, width, height)
+    );
     yield;
-    const encodedClouds = encodeRgbaPng(width * 2, height, periodicBorder(clouds2, width, height));
+    const encodedClouds = yield* encodePngRows(
+      width * 2,
+      height,
+      periodicBorder(clouds2, width, height)
+    );
     yield;
-    const encodedHigh = encodeRgbaPng(width * 2, height, periodicBorder(highClouds, width, height));
+    const encodedHigh = yield* encodePngRows(
+      width * 2,
+      height,
+      periodicBorder(highClouds, width, height)
+    );
     output = {
       width,
       height,
@@ -5074,6 +5017,140 @@ function createPlanetBake(definition, width = 256, clock = Date.now, options = {
       return output;
     }
   };
+}
+
+// src/mods/simian-space/model/body/png.ts
+var PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+function encodeRgbaPng(width, height, rgba, overrides) {
+  if (width <= 0 || height <= 0 || rgba.length !== width * height * 4) {
+    throw new Error(`Invalid RGBA buffer for ${width}x${height} PNG (got ${rgba.length} bytes)`);
+  }
+  const deps = resolveCompressorDeps(overrides);
+  const diag = overrides !== void 0 ? probePngEncoder(overrides) : getPngEncoderDiagnostics();
+  const raw = encodeScanlines(width, height, rgba, diag.mode !== "stored");
+  const ihdr = buildIhdrData(width, height);
+  const idatBytes = compressVerified(raw, diag, deps, () => {
+    if (overrides === void 0) {
+      recordCachedFallback();
+    }
+  });
+  const ihdrChunk = makeChunk("IHDR", ihdr);
+  const idatChunk = makeChunk("IDAT", idatBytes);
+  const iendChunk = makeChunk("IEND", new Uint8Array(0));
+  const out = new Uint8Array(
+    PNG_SIGNATURE.length + ihdrChunk.length + idatChunk.length + iendChunk.length
+  );
+  let offset = 0;
+  for (const part of [PNG_SIGNATURE, ihdrChunk, idatChunk, iendChunk]) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  const check = verifyPngBytes(out, width, height);
+  if (!check.ok) {
+    throw new Error(`Encoded PNG failed verification: ${check.reason ?? "unknown error"}`);
+  }
+  return out;
+}
+function verifyPngBytes(png, expectedWidth, expectedHeight) {
+  if (png.length < 57) {
+    return { ok: false, reason: `PNG too small (${png.length} bytes)` };
+  }
+  for (let i = 0; i < PNG_SIGNATURE.length; i += 1) {
+    if (png[i] !== PNG_SIGNATURE[i]) {
+      return { ok: false, reason: "invalid PNG signature" };
+    }
+  }
+  let offset = 8;
+  let sawIhdr = false;
+  let idatBytes = 0;
+  let firstIdatChunk = null;
+  let sawIend = false;
+  while (offset + 12 <= png.length) {
+    const length = readUint32BE(png, offset);
+    const end = offset + 12 + length;
+    if (end > png.length) {
+      return { ok: false, reason: "truncated PNG chunk" };
+    }
+    const type = String.fromCharCode(
+      png[offset + 4] ?? 0,
+      png[offset + 5] ?? 0,
+      png[offset + 6] ?? 0,
+      png[offset + 7] ?? 0
+    );
+    const data = png.subarray(offset + 8, offset + 8 + length);
+    if (type === "IHDR") {
+      if (length !== 13) return { ok: false, reason: "invalid IHDR length" };
+      const w = readUint32BE(data, 0);
+      const h = readUint32BE(data, 4);
+      if (w !== expectedWidth || h !== expectedHeight) {
+        return {
+          ok: false,
+          reason: `IHDR ${w}x${h} does not match ${expectedWidth}x${expectedHeight}`
+        };
+      }
+      sawIhdr = true;
+    } else if (type === "IDAT") {
+      idatBytes += length;
+      if (firstIdatChunk === null) firstIdatChunk = data;
+    } else if (type === "IEND") {
+      sawIend = true;
+      break;
+    }
+    offset = end;
+  }
+  if (!sawIhdr) return { ok: false, reason: "missing IHDR" };
+  if (!sawIend) return { ok: false, reason: "missing IEND" };
+  if (idatBytes <= 8 && firstIdatChunk !== null && isEmptyZlibStream(firstIdatChunk)) {
+    return { ok: false, reason: "IDAT contains empty zlib stream" };
+  }
+  if (idatBytes < 10) {
+    return { ok: false, reason: `IDAT payload too small (${idatBytes} bytes)` };
+  }
+  return { ok: true, reason: null };
+}
+function encodeScanlines(width, height, rgba, useSubFilter) {
+  const stride = width * 4;
+  const raw = new Uint8Array((stride + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    const dstRow = y * (stride + 1);
+    const srcRow = y * stride;
+    if (useSubFilter) {
+      raw[dstRow] = 1;
+      for (let i = 0; i < stride; i += 1) {
+        const cur = rgba[srcRow + i] ?? 0;
+        const left = i >= 4 ? rgba[srcRow + i - 4] ?? 0 : 0;
+        raw[dstRow + 1 + i] = cur - left & 255;
+      }
+    } else {
+      raw[dstRow] = 0;
+      raw.set(rgba.subarray(srcRow, srcRow + stride), dstRow + 1);
+    }
+  }
+  return raw;
+}
+function buildIhdrData(width, height) {
+  const ihdr = new Uint8Array(13);
+  const ihdrView = new DataView(ihdr.buffer);
+  ihdrView.setUint32(0, width, false);
+  ihdrView.setUint32(4, height, false);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+  return ihdr;
+}
+function makeChunk(type, data) {
+  const chunk2 = new Uint8Array(12 + data.length);
+  const view = new DataView(chunk2.buffer);
+  view.setUint32(0, data.length, false);
+  for (let i = 0; i < 4; i += 1) {
+    chunk2[4 + i] = type.charCodeAt(i);
+  }
+  chunk2.set(data, 8);
+  const crc = crc32(chunk2.subarray(4, 8 + data.length));
+  view.setUint32(8 + data.length, crc, false);
+  return chunk2;
 }
 
 // src/mods/simian-space/model/planet/bake-sphere.ts
