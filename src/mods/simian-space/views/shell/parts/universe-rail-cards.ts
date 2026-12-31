@@ -62,6 +62,7 @@ export function renderBoardSetupCard(
   narrowWindow: boolean,
   focusedId: string | null,
   handlers: ShellHandlers,
+  stats?: { count: number; moving: number },
 ): NativeElement {
   return card(t, {
     id: 'rail-board-setup',
@@ -71,17 +72,17 @@ export function renderBoardSetupCard(
     padding: narrowWindow ? 'compact' : 'md',
     gap: 'tiny',
     focused: focusedId === 'rail-board-setup',
-    headerZone: sectionEyebrow(t, 'Factory board'),
+    headerZone: sectionEyebrow(t, stats ? 'Factories' : 'Factory board'),
     contentZone: div()
       .text_size(TEXT_SIZE.bodyLg)
       .font_medium()
       .text_color(t.link)
-      .child('Set up board  →'),
+      .child(stats ? `${stats.count} registered  →` : 'Set up board  →'),
     footerZone: div()
       .text_size(TEXT_SIZE.caption)
       .text_color(t.textDim)
       .truncate()
-      .child('Connect GitHub Projects'),
+      .child(stats ? `${stats.moving} moving` : 'Connect GitHub Projects'),
     onClick: (cx) => handlers.onSelectTab('factories', cx),
   });
 }

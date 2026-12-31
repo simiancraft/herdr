@@ -199,9 +199,9 @@ export default class SimianSpace extends View {
     },
     getFactoryLoader: () => this.factoryLoader,
     loaderHost: (cx) => loaderHost(cx),
-    refreshRegistered: (cx) => {
+    refreshRegistered: (cx, id) => {
       if (!(this.liveFactories.factories || this.liveFactories.notice)) return false;
-      this.liveFactories.refresh(loaderHost(cx), true);
+      this.liveFactories.refresh(loaderHost(cx), true, id);
       return true;
     },
     saveBoardConfiguration: (cx) => this.saveBoardConfiguration(cx),
@@ -259,6 +259,7 @@ export default class SimianSpace extends View {
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
         if (!isWindowVisible()) return;
+        if (this.liveFactories.retryDue(Date.now())) this.liveFactories.refresh(loaderHost(tickCx));
         if (!this.nav.demoMode)
           this.flow.tick(
             this.snapshots.cachedLiveInput,

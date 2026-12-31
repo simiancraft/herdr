@@ -1,5 +1,10 @@
 import { describe, expect, mock, test } from 'bun:test';
 import type { HistoryIoDeps } from '../../../../src/mods/simian-space/io/history.ts';
+import { BURNDOWN_BLUEPRINT } from '../../../../src/mods/simian-space/model/blueprint.data.ts';
+import {
+  boardCounts,
+  buildFactorySnapshot,
+} from '../../../../src/mods/simian-space/model/factory/snapshot.ts';
 import {
   formatLocalDateKey,
   localHourStartMs,
@@ -359,7 +364,43 @@ describe('runtime/history-recorder throttling, gaps, and zero-text guarantee', (
     };
 
     // Tick 1 at t0 -> initial flush allowed.
-    recorder.tick(makeInput('working', 3), [factory], t0, fakeCx);
+    const nodes = ['🔨 Work', 'Private phase', '🔨 Work', '✅ Done', 'Human', 'Human', 'Done'].map(
+      (name, index) => ({
+        id: `item-${index}`,
+        phase: { name },
+        content: {
+          __typename: 'Issue',
+          number: index + 1,
+          state: index === 2 || index === 3 || index === 5 ? 'CLOSED' : 'OPEN',
+        },
+      }),
+    );
+    const pages = [{ projectV2: { items: { nodes, totalCount: nodes.length } } }];
+    const summary = {
+      ...factory,
+      id: 'summary',
+      phases: [],
+      stations: [],
+      cards: [],
+      summary: boardCounts(pages, BURNDOWN_BLUEPRINT),
+    };
+    const opened = {
+      ...buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, t0, { id: 'opened' }),
+      summary: boardCounts(pages, BURNDOWN_BLUEPRINT),
+    };
+    recorder.tick(
+      makeInput('working', 3),
+      [
+        factory,
+        summary,
+        opened,
+        { ...summary, id: 'saved', fromCache: true },
+        { ...summary, id: 'failed', staleError: 'unavailable' },
+        { ...factory, id: 'saved-detail', fromCache: true },
+      ],
+      t0,
+      fakeCx,
+    );
     await Promise.all(spawned);
     expect(fs.writeCalls).toBe(1);
 
@@ -395,11 +436,25 @@ describe('runtime/history-recorder throttling, gaps, and zero-text guarantee', (
 
     const loaded = await loadHistoryDay(dateKey, fs.deps);
     expect(loaded?.changes).toHaveLength(3);
-    expect(loaded?.boardHours).toHaveLength(1);
-    expect(loaded?.boardHours[0]?.boardKey).toBe(historyBoardKey(factory.id));
-    expect(loaded?.boardHours[0]?.hourMs).toBe(localHourStartMs(t0));
-    expect(loaded?.boardHours[0]?.phases.get('work')).toBe(2);
-    expect(loaded?.boardHours[0]?.phases.get('done')).toBe(1);
+    expect(loaded?.boardHours).toHaveLength(3);
+    const counts = loaded?.boardHours.find(
+      (b) => b.boardKey === historyBoardKey(summary.id),
+    )?.phases;
+    expect(counts?.get('phase-work')).toBe(1);
+    expect(counts?.get('phase-board-only')).toBe(1);
+    expect(counts?.get('phase-terminal')).toBe(2);
+    expect(counts?.get('phase-human')).toBe(1);
+    expect(counts?.get('phase-panel')).toBe(0);
+    expect(counts?.size).toBe(BURNDOWN_BLUEPRINT.phases.length + 1);
+    expect(
+      loaded?.boardHours.find((b) => b.boardKey === historyBoardKey(opened.id))?.phases,
+    ).toEqual(counts);
+    expect(rawText).not.toContain('Private phase');
+    const full = loaded?.boardHours.find((b) => b.boardKey === historyBoardKey(factory.id));
+    expect(full?.boardKey).toBe(historyBoardKey(factory.id));
+    expect(full?.hourMs).toBe(localHourStartMs(t0));
+    expect(full?.phases.get('work')).toBe(2);
+    expect(full?.phases.get('done')).toBe(1);
 
     // After a >90 s gap (e.g. window hidden for 5 min while turn jumped 4 -> 10),
     // recorder opens a fresh coverage span with `from: null` (never inferring turns across the gap).

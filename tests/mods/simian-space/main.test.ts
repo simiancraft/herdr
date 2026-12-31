@@ -519,7 +519,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       };
       internal.factoryLoader.loadState = { kind: 'ready', current: { factory, fetchedAtMs: NOW } };
       const root = view.render();
-      expect(findById(root, 'view-title')?.srcPath).toBe('mods/simian-space/title-factory.svg');
+      expect(collectText(findById(root, 'view-title') as RecordedNode)).toContain(factory.name);
       expect(findById(root, 'factory-overview')).toBeNull();
       expect(findById(root, 'station-A1')).not.toBeNull();
       expect(findById(root, 'top-factory-decisions')).not.toBeNull();
@@ -561,6 +561,7 @@ describe('SimianSpace main.ts integration behavior', () => {
         expect(findById(root, `rail-fac-${id}`)).not.toBeNull();
         expect(findById(root, 'factory-activity')).not.toBeNull();
         expect(collectText(root)).toContain(`▸ ${name}`);
+        expect(collectText(findById(root, 'view-title') as RecordedNode)).toContain(name);
         findById(root, 'factory-activity-ember-kiln')?.onClick?.({ click_count: 1 }, cx);
         expect(collectText(view.render())).toContain('▸ Ember Kiln');
         expect(collectText(root)).toContain(name);
@@ -787,7 +788,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       findById(view.render(), 'nav-factories')?.onClick?.({ click_count: 1 }, baseCx);
       await flush();
       expect(execCalls).toBe(execAfterInit + 1);
-      expect(collectText(view.render())).toContain('Unavailable');
+      expect(collectText(view.render())).toContain('Could not read, trying again');
     } finally {
       Date.now = origDateNow;
       view.close(initCx);
