@@ -15,6 +15,7 @@ import { quantizeViewport } from './model/geometry.ts';
 import { navigate } from './model/nav/reduce.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
 import { cameraFields, createInitialNavState } from './model/nav/state.ts';
+import { AgentWorlds } from './runtime/agent-worlds.ts';
 import {
   buildFrameContext,
   buildShellProps,
@@ -55,6 +56,7 @@ export default class SimianSpace extends View {
   private readonly snapshots = new SnapshotStore();
   private readonly pointer = new PointerClickTracker();
   private readonly handles = new ViewHandles();
+  private readonly worlds = new AgentWorlds();
   private readonly debug = new DebugController();
   private readonly components = new ComponentsController();
   private clockTask: Task | null = null;
@@ -148,6 +150,7 @@ export default class SimianSpace extends View {
 
     if (!isChecking()) {
       this.factoryLoader.startInit(loaderHost(cx));
+      if (initialTab === 'agents') this.worlds.prepare(cx);
       if (initialTab === 'debug') this.debug.triggerRegen(cx);
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
         this.snapshots.nowMs = Date.now();
@@ -168,6 +171,7 @@ export default class SimianSpace extends View {
     this.clockTask = null;
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
+    this.worlds.close();
     this.debug.close();
     this.components.close();
     this.factoryLoader.close();
@@ -192,6 +196,12 @@ export default class SimianSpace extends View {
     this.nav = next;
     if (next.laneFilter !== prev.laneFilter) this.handles.syncFilter(next.laneFilter);
     this.handles.syncScroll(prev, next, snapshot, index);
+    if (
+      cameraFields(next.camera).tab === 'agents' &&
+      cameraFields(prev.camera).tab !== 'agents' &&
+      !isChecking()
+    )
+      this.worlds.prepare(cx);
     this.debug.syncVisibility(cameraFields(next.camera).tab === 'debug', next.reducedMotion, cx);
     if (
       action.type === 'toggle-demo' &&
@@ -291,6 +301,7 @@ export default class SimianSpace extends View {
         focusedAgentId: this.focus.focusedAgentId(),
         handles: this.handles,
         snapshots: this.snapshots,
+        worldPaths: this.worlds.paths,
         debug: this.debug,
         components: this.components,
         handlers: this.handlers,

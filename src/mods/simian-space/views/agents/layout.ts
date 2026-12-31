@@ -4,18 +4,20 @@ import { SPACE } from '../../ui/tokens.ts';
 
 export interface AgentsTabLayoutProps {
   readonly headerZone: NativeElement;
+  readonly stripZone?: NativeElement | null;
   readonly bodyZone: NativeElement;
 }
 
 /** Pure zone arranger for the Agents screen: eyebrow header above the roster card body. */
 export function agentsTabLayout(props: AgentsTabLayoutProps): NativeElement {
-  return v_flex()
+  const root = v_flex()
     .w_full()
     .flex_1()
     .min_h(SPACE.s0)
     .px(SPACE.s24)
     .py(SPACE.s20)
     .gap(SPACE.s14)
-    .child(props.headerZone)
-    .child(props.bodyZone);
+    .child(props.headerZone);
+  if (props.stripZone) root.child(props.stripZone);
+  return root.child(props.bodyZone);
 }

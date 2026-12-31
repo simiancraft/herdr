@@ -1,3 +1,4 @@
+import { agentStripSpace } from '../agent-strip-space.ts';
 /**
  * Pure focus stop builders for list surfaces (Agents priority roster).
  * Imports ONLY from `model/` (zero `io/` or `ui/` imports).
@@ -28,7 +29,10 @@ export function buildAgentsRosterStop(
   const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
   const rowHeight = compact ? AGENT_ROW_H_CARD : AGENT_ROW_H_WIDE;
   // Reserve headroom for the focus hint strip so PageUp / PageDown never skip past visible rows.
-  const listHeight = Math.max(160, canvasHeight - (compact ? 116 : 152));
+  const listHeight = Math.max(
+    160,
+    canvasHeight - agentStripSpace(canvasWidth, canvasHeight) - (compact ? 116 : 152),
+  );
   const pageSize = Math.max(1, Math.floor(listHeight / rowHeight));
 
   const members: FocusMember[] = sorted.map((body, idx) => {

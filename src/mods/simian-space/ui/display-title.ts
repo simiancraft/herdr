@@ -51,6 +51,18 @@ const titles = new Map<string, readonly [string, number]>([
   ['Toggle', ['toggle', 6.3894]],
   ['Toolbar', ['toolbar', 7.3259]],
   ['Tooltip', ['tooltip', 7.553]],
+  ['Date Input', ['date-input', 9.9985]],
+  ['Field', ['field', 5.0314]],
+  ['File Input', ['file-input', 10.1581]],
+  ['Galactic Backdrop', ['galactic-backdrop', 17.7723]],
+  ['Input', ['input', 5.4836]],
+  ['Number Input', ['number-input', 12.8556]],
+  ['Password Input', ['password-input', 14.6786]],
+  ['Search', ['search', 6.1845]],
+  ['Table', ['table', 4.9372]],
+  ['Textarea', ['textarea', 8.272]],
+  ['Time Input', ['time-input', 10.4878]],
+  ['Token Input', ['token-input', 11.6729]],
 ]);
 
 /** Fixed display titles keep their accessible names. New labels fall back to live text. */
