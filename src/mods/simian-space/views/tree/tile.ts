@@ -73,7 +73,12 @@ export function tile(
     .px(zoom < 0.5 ? SPACE.s2 : SPACE.s8)
     .gap(SPACE.s6)
     .child(image(source).size(size).flex_none());
-  if (zoom < 0.32) return label.justify_center();
+  if (zoom < 0.32)
+    return label
+      .justify_center()
+      .when(node.value.attentionCount > 0, (el) =>
+        el.child(div().text_color(t.attentionBeacon).text_size(TEXT_SIZE.subhead).child('!')),
+      );
   const count = node.value.attentionCount;
   const activity = machine
     ? count > 0 && node.value.connection === 'connected'
@@ -93,10 +98,10 @@ export function tile(
     .child(
       div()
         .truncate()
-        .text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.titleSm * zoom))
+        .text_size(Math.max(TEXT_SIZE.subhead, TEXT_SIZE.titleSm * zoom))
         .child(name),
     );
-  if (zoom >= 0.57)
+  if (zoom >= 0.8)
     info.child(
       div()
         .truncate()
@@ -104,11 +109,11 @@ export function tile(
         .text_color(t.textMuted)
         .child(machine ? counts : `${counts} · ${detail}`),
     );
-  if (zoom >= 0.8)
+  if (zoom >= 0.44 || count > 0)
     info.child(
       div()
         .truncate()
-        .text_size(TEXT_SIZE.caption * zoom)
+        .text_size(Math.max(TEXT_SIZE.body, TEXT_SIZE.caption * zoom))
         .text_color(count > 0 ? t.blocked : t.textMuted)
         .child(activity),
     );
@@ -265,7 +270,13 @@ function family(p: SpatialProps, parent: Body, selected: Body, z: number) {
           .accessibility_label(label)
           .tooltip(label)
           .border(RULE.hairline)
-          .border_color(selected === moon ? p.t.cyan : p.t.hairline)
+          .border_color(
+            selected === moon
+              ? p.t.cyan
+              : moon.status === 'blocked' && !isHostUnavailable(moon, p.index)
+                ? p.t.attentionBeacon
+                : p.t.hairline,
+          )
           .cursor_pointer()
           .hover((el) => el.bg(p.t.hoverBg).border_color(p.t.cyanMuted)),
         `tree-moon-${moon.id}`,

@@ -83,12 +83,16 @@ describe('Tree canvas', () => {
   test('drag suppresses clicks, and selecting tiles preserves ancestors and offers a return to Universe', () => {
     const { props, draw, click, peeked, shown } = harness();
     const machine = 'tree-machine-mach-orbital';
+    expect(findById(draw(), 'tree-moon-moon-schema')).not.toBeNull();
+    click(machine);
     expect(findById(draw(), 'tree-system-sys-nav')).toBeNull();
     props.camera.dragged = true;
     click(machine);
-    expect(props.selection.kind).toBe('none');
+    expect(props.selection.kind).toBe('machine');
     props.camera.dragged = false;
     click(machine);
+    expect(findById(draw(), 'tree-moon-moon-schema')).not.toBeNull();
+    click('tree-system-sys-nav');
     click('tree-system-sys-nav');
     expect(props.selection).toEqual(navigation);
     const text = collectText(draw());

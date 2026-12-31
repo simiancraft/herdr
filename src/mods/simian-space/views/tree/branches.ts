@@ -1,3 +1,4 @@
+import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, Machine, SelectionTarget, System } from '../../model/types.ts';
 
@@ -36,6 +37,32 @@ export class Branches {
   private cache: { index: SnapshotIndex; forest: Forest } | null = null;
   private readonly machines = new Set<string>();
   private readonly systems = new Set<string>();
+
+  private started = false;
+  private anchor: SelectionTarget | null = null;
+
+  initialFocus(index: SnapshotIndex): SelectionTarget | null {
+    if (this.started || !index.machineById.size) return null;
+    this.started = true;
+    let focus: Body | undefined;
+    for (const body of index.orderedBodies) {
+      if (
+        (body.status !== 'blocked' && body.status !== 'working') ||
+        isHostUnavailable(body, index)
+      )
+        continue;
+      const parent = index.bodyById.get(body.rootPlanetId) ?? body;
+      this.reveal({ kind: 'body', bodyId: parent.id }, index);
+      if (!focus || (focus.status !== 'blocked' && body.status === 'blocked')) focus = body;
+    }
+    if (focus) {
+      this.anchor = { kind: 'body', bodyId: focus.rootPlanetId };
+      this.cache = null;
+      return this.anchor;
+    }
+    const first = index.machineById.values().next().value;
+    return first ? { kind: 'machine', machineId: first.id } : null;
+  }
 
   toggle(node: Branch) {
     if (!node.count) return;
@@ -87,6 +114,17 @@ export class Branches {
     }
     position(roots, 0, 0);
     const forest = { roots, width: span(roots), height };
+    // Keep the first active path within one column while allowing other siblings to fan out.
+    if (this.anchor) {
+      const path = pathFor(forest, this.anchor, index);
+      const leaf = path.at(-1);
+      if (leaf?.kind === 'body') {
+        for (const node of path.slice(0, -1)) {
+          const limit = (node.span - node.w) / 2;
+          node.x = Math.max(node.x - limit, Math.min(node.x + limit, leaf.x + 80));
+        }
+      }
+    }
     this.cache = { index, forest };
     return forest;
   }

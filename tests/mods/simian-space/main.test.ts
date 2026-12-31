@@ -233,8 +233,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       click('toggle-reduced-motion');
       click('nav-tree');
       expect(findById(view.render(), 'spatial-cards')).toBeNull();
-      click('tree-machine-mach-orbital');
-      click('tree-system-sys-nav');
+      expect(findById(view.render(), 'tree-system-sys-nav')).not.toBeNull();
       click('tree-body-planet-arch');
       click('tree-in-universe');
       expect(findById(view.render(), 'spatial-atlas')).not.toBeNull();
