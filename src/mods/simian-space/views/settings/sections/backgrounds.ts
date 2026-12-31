@@ -19,6 +19,7 @@ export function renderBackgrounds(
   controls: Controls,
   reduced: boolean,
   toggleMotion: (cx: Context) => void,
+  scroll?: import('gpui-base').ScrollHandle | null,
 ): NativeElement {
   const prefs = controls.value;
   const narrow = width < 465;
@@ -131,6 +132,7 @@ export function renderBackgrounds(
     ]),
   );
   return scrollArea({
+    handle: scroll,
     id: 'background-scroll',
     fullHeight: true,
     padding: SPACE.s12,

@@ -21,10 +21,32 @@ export class ViewHandles {
   boardUrlInput: InputState | null = null;
   inspectorScroll: ScrollHandle | null = null;
   unavailableFor: string | null = null;
-  guideScroll: ScrollHandle | null = null;
+  settingsScroll: ScrollHandle | null = null;
+  // Back restores the same camera object. Keep its exact native offset until
+  // the visit leaves the bounded history, including repeated visits to Guide.
+  private readonly savedScroll = new Map<NavState['camera'], ScrollHandle>();
+  private syncSettings(prev: NavState, next: NavState) {
+    if (prev.camera === next.camera) return;
+    if (prev.camera.tab === 'settings' && this.settingsScroll) {
+      this.savedScroll.set(prev.camera, this.settingsScroll);
+      this.settingsScroll = null;
+    }
+    if (next.camera.tab === 'settings') {
+      const saved = this.savedScroll.get(next.camera);
+      this.savedScroll.delete(next.camera);
+      this.settingsScroll = saved ?? this.settingsScroll ?? ScrollHandle.new();
+      this.guideFocus = null;
+    }
+    for (const [camera, handle] of this.savedScroll) {
+      if (!next.history.some((entry) => entry.camera === camera)) {
+        handle.release();
+        this.savedScroll.delete(camera);
+      }
+    }
+  }
   private guideFocus: string | null = null;
   revealGuide(focus: string | null, row: number) {
-    if (focus !== this.guideFocus && row >= 0) this.guideScroll?.scroll_to_item(row);
+    if (focus !== this.guideFocus && row >= 0) this.settingsScroll?.scroll_to_item(row);
     this.guideFocus = focus;
   }
   factoryScroll: ScrollHandle | null = null;
@@ -68,7 +90,7 @@ export class ViewHandles {
   init(callbacks: ViewHandleCallbacks): void {
     this.inspectorScroll = ScrollHandle.new();
     this.bandScroll = ScrollHandle.new();
-    this.guideScroll = ScrollHandle.new();
+    this.settingsScroll = ScrollHandle.new();
     this.factoryScroll = ScrollHandle.new();
     this.agentsScroll = VirtualListScrollHandle.new();
     this.laneScroll = VirtualListScrollHandle.new();
@@ -98,8 +120,10 @@ export class ViewHandles {
     this.inspectorScroll = null;
     this.bandScroll?.release();
     this.bandScroll = null;
-    this.guideScroll?.release();
-    this.guideScroll = null;
+    for (const handle of this.savedScroll.values()) handle.release();
+    this.savedScroll.clear();
+    this.settingsScroll?.release();
+    this.settingsScroll = null;
     this.factoryScroll?.release();
     this.factoryScroll = null;
     this.agentsScroll?.release();
@@ -128,6 +152,7 @@ export class ViewHandles {
     snapshot: SimianSpaceSnapshot,
     index: SnapshotIndex,
   ): void {
+    this.syncSettings(prev, next);
     syncLaneScroll(
       { inspector: this.inspectorScroll, factory: this.factoryScroll, lane: this.laneScroll },
       prev,

@@ -119,6 +119,7 @@ describe('Tree canvas', () => {
     props.canvasWidth = 410;
     props.index = indexSnapshot({
       ...snapshot,
+      systems: snapshot.systems.map((system) => ({ ...system, attentionCount: 2 })),
       bodies: snapshot.bodies.map((b) =>
         b.role === 'planet' ? { ...b, status: 'blocked' as const } : b,
       ),
@@ -126,6 +127,9 @@ describe('Tree canvas', () => {
     draw();
     const { x, zoom } = props.camera;
     expect(zoom).toBeGreaterThanOrEqual(0.48);
+    const jump = findById(draw(), 'tree-more-right');
+    if (!jump) throw new Error('No jump to the right');
+    expect(collectText(jump).join(' ')).toContain('! 2');
     click('tree-more-right');
     expect(props.camera.x).toBeLessThan(x);
     expect(props.camera.zoom).toBe(zoom);

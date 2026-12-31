@@ -272,6 +272,7 @@ export default class SimianSpace extends View {
         : action;
     const next = navigate(prev, request, snapshot, index);
     if (next === prev) return;
+    this.agentsView.sortCursor = null;
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;

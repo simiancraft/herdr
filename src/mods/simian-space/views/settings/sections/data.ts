@@ -55,6 +55,7 @@ const PRIVACY_FACTS: readonly { readonly heading: string; readonly detail: strin
 ];
 
 export interface SettingsDataSectionProps {
+  readonly scroll?: import('gpui-base').ScrollHandle | null | undefined;
   readonly t: UiTokens;
   readonly narrowWindow: boolean;
   readonly focusedMemberId: string | null;
@@ -222,6 +223,7 @@ export function renderSettingsDataSection(props: SettingsDataSectionProps): Nati
     .child(coverageCard);
 
   return scrollArea({
+    handle: props.scroll,
     id: 'settings-data-scroll',
     fullHeight: true,
     padding: narrowWindow ? SPACE.s12 : SPACE.s24,

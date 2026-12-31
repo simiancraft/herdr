@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { buildDemoSnapshot } from '../../../../src/mods/simian-space/model/demo.ts';
 import type { NavState } from '../../../../src/mods/simian-space/model/nav/state.ts';
-import { createInitialNavState } from '../../../../src/mods/simian-space/model/nav/state.ts';
+import {
+  createInitialNavState,
+  pushHistory,
+} from '../../../../src/mods/simian-space/model/nav/state.ts';
 import type { SnapshotIndex } from '../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import { indexSnapshot } from '../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type { SimianSpaceSnapshot } from '../../../../src/mods/simian-space/model/types.ts';
@@ -25,6 +28,7 @@ const { ViewHandles } = await importMod<{
       value: () => string;
       emit: (ev: string, e: unknown, cx: unknown) => void;
     } | null;
+    settingsScroll: unknown;
     inspectorScroll: { release: () => void } | null;
     factoryScroll: { release: () => void } | null;
     agentsScroll: { release: () => void } | null;
@@ -118,6 +122,18 @@ describe('ViewHandles', () => {
     expect(scrollMock.inspectorScrollToCalls).toContain(2);
     expect(scrollMock.laneScrollToCalls).toContainEqual({ index: 1, strategy: 'center' });
 
+    const guide: NavState = { ...base, camera: { tab: 'settings', section: 'guide' } };
+    handles.syncScroll(base, guide, demoSnap, demoIdx);
+    const original = handles.settingsScroll;
+    const another: NavState = {
+      ...guide,
+      camera: { tab: 'settings', section: 'guide' },
+      history: pushHistory(guide),
+    };
+    handles.syncScroll(guide, another, demoSnap, demoIdx);
+    expect(handles.settingsScroll).not.toBe(original);
+    handles.syncScroll(another, guide, demoSnap, demoIdx);
+    expect(handles.settingsScroll).toBe(original);
     handles.close();
     expect(handles.laneSearchInput).toBeNull();
     expect(handles.boardUrlInput).toBeNull();
