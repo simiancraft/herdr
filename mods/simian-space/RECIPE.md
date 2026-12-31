@@ -6,8 +6,6 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 
 ## What you see
 
-A planet may change appearance the first time it turns while its surface loads. When work pauses, the planet stops at its last longitude. The window remembers up to 64 agents. A new model, a change in cloud cover, or a much larger view can bring back the initial illustration.
-
 - **Universe** is one map you can drag and zoom, over a twinkling starfield. Each machine is a galaxy, each system a group inside it, each agent a planet, and each helper a moon with its own status. Marks show who needs you at every zoom. **Map** and **Cards** switch between the map and the older card view. **Fit** shows everything again.
 - **Tree** shows the same machines, systems, agents, and helpers from top to bottom, with as many branches open as you like. A selection carries over: **Show in Tree** and **Show in Universe** in the inspector lead from one to the other.
 - In **Cards**, open a machine to see its systems and a system to see its agents. Selecting a moon adds a cyan rim outside its status ring. **×** marks a failure. Larger error orbits are dashed. A separate **!** count includes requests below a failed moon. Hover over the moon or read its chip for the number waiting. Other child processes appear in the inspector.
@@ -31,6 +29,8 @@ Hover a card symbol or a station queue row for the card reference and full title
 ## How it behaves
 
 Click a planet or moon to inspect it. Choose **Zoom** for a closer view. In a system, select a working directory to inspect its agent. A leading ellipsis means the path was shortened to fit. Hover for the full path. If the tooltip runs off the edge, widen the window.
+
+A planet may change appearance the first time it turns while its surface loads. When work pauses, the planet stops at its last longitude. The window remembers up to 64 agents. A new model, a change in cloud cover, or a much larger view can bring back the initial illustration.
 
 A planet shows its model when known. Check the inspector if the model is missing. **No task reported** means the agent hasn’t supplied task text. A waiting agent with nothing to display reads **No message reported**.
 
