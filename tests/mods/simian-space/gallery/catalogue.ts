@@ -146,6 +146,22 @@ const { drawWorld } = (await import(
     animated: boolean,
   ) => RecordedNode;
 };
+const { closeOrbit } = (await import(
+  '../../../../src/mods/simian-space/bodies/close-orbit.ts'
+)) as unknown as {
+  closeOrbit: (
+    tokens: GalleryTokens,
+    body: Body,
+    moons: readonly Body[],
+    size: number,
+    pictures: {
+      planet: (body: Body, size: number) => RecordedNode;
+      phase: (body: Body) => number;
+    },
+    select: () => void,
+    zone: string,
+  ) => RecordedNode;
+};
 const { galaxyBody } = (await import(
   '../../../../src/mods/simian-space/bodies/galaxy.ts'
 )) as unknown as { galaxyBody: TokenFn };
@@ -391,6 +407,21 @@ const errorMoon = makeGalleryBody({
 });
 
 const galleryWorlds: WorldPictures = { lookup: (body) => ({ path: planetArtPath(body.id) }) };
+
+function galleryOrbit(tokens: GalleryTokens, body: Body, moons: readonly Body[]) {
+  return closeOrbit(
+    tokens,
+    body,
+    moons,
+    180,
+    {
+      planet: (target, size) => drawWorld(galleryWorlds, target, size, tokens, 'gallery', false),
+      phase: () => 0,
+    },
+    noop,
+    'gallery',
+  );
+}
 
 const sampleVirtualItems = ['alpha', 'beta', 'gamma'] as const;
 
@@ -1454,6 +1485,18 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
   },
 
   // Tier 2: bodies/
+  {
+    file: 'bodies/close-orbit.ts',
+    tier: 'bodies',
+    name: 'closeOrbit',
+    variants: [
+      { label: 'solitary planet', render: (tokens) => galleryOrbit(tokens, workingPlanet, []) },
+      {
+        label: 'selectable helper moons',
+        render: (tokens) => galleryOrbit(tokens, blockedPlanet, [workingMoon, blockedMoon]),
+      },
+    ],
+  },
   {
     file: 'bodies/spatial.ts',
     tier: 'bodies',

@@ -124,7 +124,7 @@ describe('Tree canvas', () => {
     click('tree-body-planet-arch-crumb');
     expect(props.selection).toEqual(architect);
     props.canPeek = () => false;
-    expect(findById(draw(), 'tree-peek-planet-arch')).toBeNull();
+    expect(findById(draw(), 'tree-peek-planet-arch')?.onClick).toBeNull();
   });
 
   test('cross-view reveal frames the selected target once, and panning culls planet draws', () => {

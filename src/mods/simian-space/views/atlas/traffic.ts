@@ -1,0 +1,85 @@
+import { div, type NativeElement, PathBuilder } from 'gpui-kit';
+import type { SpatialProps } from '../../bodies/spatial.ts';
+import { recentRoutes } from '../../model/traffic.ts';
+import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
+import type { Mark } from './index.ts';
+import { alpha } from './spiral.ts';
+
+export function traffic(p: SpatialProps, marks: ReadonlyMap<string, Mark>): NativeElement {
+  const layer = div().absolute().inset_0();
+  const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
+  let drawn = 0;
+  for (const { items, strength } of routes) {
+    const latest = items[0];
+    if (!latest || drawn >= 12) break;
+    const a = marks.get(`world/${latest.fromId}`),
+      b = marks.get(`world/${latest.toId}`);
+    if (
+      !(a && b) ||
+      Math.max(a.x, b.x) < 0 ||
+      Math.min(a.x, b.x) > p.canvasWidth ||
+      Math.max(a.y, b.y) < 0 ||
+      Math.min(a.y, b.y) > p.canvasHeight
+    )
+      continue;
+    const length = Math.hypot(a.x - b.x, a.y - b.y);
+    if (length < a.radius + b.radius + 12) continue;
+    drawn++;
+    const opacity = Math.min(1, strength * 5);
+    const path = PathBuilder.stroke(1 + strength * 4)
+      .move_to(a.x, a.y)
+      .line_to(b.x, b.y);
+    layer.child(
+      globalThis.window
+        .paint_path(path.build(), alpha(p.t.cyan, 'ab'))
+        .absolute()
+        .inset_0()
+        .opacity(opacity),
+    );
+    p.animate();
+    const dots = items.slice(0, 3);
+    for (const [i, msg] of dots.entries()) {
+      const u = (p.motionTime / 4800 + (i + 0.5) / dots.length) % 1;
+      const frac = msg.fromId === latest.fromId ? u : 1 - u;
+      const v = (a.radius + 5 + frac * (length - a.radius - b.radius - 10)) / length;
+      const x = a.x + v * (b.x - a.x),
+        y = a.y + v * (b.y - a.y);
+      if (x < 0 || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
+      p.visibleMessage?.(msg.id);
+      layer.child(
+        div()
+          .absolute()
+          .id(`traffic-${msg.id}`)
+          .left(x - 12)
+          .top(y - 12)
+          .size(24)
+          .cursor_pointer()
+          .flex()
+          .items_center()
+          .justify_center()
+          .on_hover((over) => p.freeze(msg.id, over))
+          .on_click((_ev, cx) => {
+            cx.stop_propagation();
+            if (!p.camera.dragged) p.select({ kind: 'exchange', exchangeId: msg.id }, cx);
+          })
+          .tooltip(
+            [`${msg.fromLabel} → ${msg.toLabel}`, msg.summary, msg.body].filter(Boolean).join('\n'),
+          )
+          .child(div().rounded_full().size(7).bg(p.t.cyan).opacity(opacity)),
+      );
+    }
+  }
+  if (drawn && p.canvasWidth > 490)
+    layer.child(
+      div()
+        .absolute()
+        .bottom(SPACE.s12)
+        .right(SPACE.s12)
+        .bg(p.t.scrimPlate)
+        .text_color(p.t.cyan)
+        .text_size(TEXT_SIZE.caption)
+        .p(SPACE.s6)
+        .child('● Messages · 10 min · thicker = busier'),
+    );
+  return layer;
+}

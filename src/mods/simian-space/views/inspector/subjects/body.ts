@@ -29,6 +29,7 @@ import { tailLine } from '../../../ui/text.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { renderBodyRelatedSection } from '../parts/body-related.ts';
+import { bodySystem } from '../parts/body-system.ts';
 import { inspectorFrame } from '../parts/inspector-header.ts';
 import { reportedMessage } from '../parts/reported-message.ts';
 import type { InspectorProps } from '../types.ts';
@@ -57,6 +58,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
     recentExchanges.length > 0;
 
   const body: NativeElement[] = [
+    ...(props.pictures ? [bodySystem(props, planet, parent, moons, props.pictures)] : []),
     renderStatusSection(props, planet),
     separator(t),
     renderIdentitySection(props, planet, measurements),
@@ -224,6 +226,12 @@ function renderIdentitySection(
         value: formatModel(planet),
         muted: planet.modelName === null,
       }),
+    )
+    .when(
+      planet.sizeBand === 'unknown' &&
+        !planet.modelSizeLabel &&
+        !/\b(haiku|sonnet|opus|fable|[0-9]+b)\b/i.test(planet.modelName ?? ''),
+      (el) => el.child(labelValue(t, { label: 'Size', value: 'Size not known', muted: true })),
     )
     .when(measurements.hasAccount, (el) =>
       el.child(

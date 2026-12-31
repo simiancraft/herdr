@@ -102,7 +102,10 @@ export function renderMachineCard(
       ),
       galaxyBody(t, {
         diameter: side,
-        discSrc: ART.galaxyVariants[index % ART.galaxyVariants.length] ?? ART.galaxy,
+        discSrc:
+          ART.galaxyVariants[
+            (props.machineSlots?.get(machine.id) ?? index) % ART.galaxyVariants.length
+          ] ?? ART.galaxy,
         orbitSrc: ART.orbit,
         selected: active,
         dimmed: unavailable,

@@ -20,6 +20,7 @@ interface SpatialCamera {
 }
 
 export interface SpatialProps {
+  machineSlots?: ReadonlyMap<string, number>;
   canvasWidth: number;
   canvasHeight: number;
   expandedLists: ReadonlySet<string>;
@@ -39,6 +40,7 @@ export interface SpatialProps {
   motionTime: number;
   animate: () => void;
   freeze: (id: string, hover: boolean) => void;
+  visibleMessage?: (id: string) => void;
   orbitPhase: (body: Body) => number;
   planet: (body: Body, size: number) => NativeElement;
   reveal: SelectionTarget | null;

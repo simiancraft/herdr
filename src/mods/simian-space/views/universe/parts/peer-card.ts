@@ -2,6 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { closeOrbit } from '../../../bodies/close-orbit.ts';
 import { planetVisual } from '../../../bodies/planet-visual.ts';
 import { contextMeter } from '../../../marks/context-meter.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
@@ -25,7 +26,8 @@ const SCAN_EMPHASIS_OPACITY: Record<ScanEmphasisLevel, number> = {
   quiet: OPACITY.emphasisQuiet,
 };
 
-export interface PeerColumnOptions {
+export interface PeerColumnOptions
+  extends Pick<import('../types.ts').UniverseCanvasProps, 'pictures' | 'peek' | 'canPeek'> {
   selected: boolean;
   selectedMoonId: string | null;
   scan: ScanMode;
@@ -84,22 +86,49 @@ export function renderPeerColumn(
     itemZones: [
       renderPeerHeading(t, planet, cardText.heading, cardText.subtitle, opts.compactCard),
       renderPeerMetricsPlate(t, planet, cardText.modelLine, opts),
-      planetVisual(t, planet, {
-        scale: 'card',
-        frameSize: opts.frameSize,
-        selected: opts.selected,
-        reducedMotion: opts.reducedMotion,
-        moons: opts.moons,
-        blockedMoons: opts.blockedMoons,
-        blockedMoonsLastKnown: opts.blockedMoonsLastKnown,
-        isMoonWaiting: opts.isMoonWaiting,
-        moonWaitingCount: opts.moonWaitingCount,
-        totalMoons: opts.totalMoons,
-        directMoons: opts.directMoons,
-        selectedMoonId: opts.selectedMoonId,
-        onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx),
-      }),
+      opts.pictures
+        ? closeOrbit(
+            t,
+            planet,
+            opts.moons,
+            opts.frameSize,
+            opts.pictures,
+            opts.handlers.onSelectPlanet,
+            'system',
+          )
+        : planetVisual(t, planet, {
+            scale: 'card',
+            frameSize: opts.frameSize,
+            selected: opts.selected,
+            reducedMotion: opts.reducedMotion,
+            moons: opts.moons,
+            blockedMoons: opts.blockedMoons,
+            blockedMoonsLastKnown: opts.blockedMoonsLastKnown,
+            isMoonWaiting: opts.isMoonWaiting,
+            moonWaitingCount: opts.moonWaitingCount,
+            totalMoons: opts.totalMoons,
+            directMoons: opts.directMoons,
+            selectedMoonId: opts.selectedMoonId,
+            onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx),
+          }),
       renderPeerTaskPreview(t, planet),
+      ...(opts.peek
+        ? [
+            button(t, {
+              id: `system-peek-${planet.id}`,
+              label: 'Look at terminal',
+              size: 'xs',
+              disabled: !opts.canPeek?.(planet),
+              tooltip: opts.canPeek?.(planet)
+                ? 'Read-only terminal preview'
+                : 'Live terminal unavailable',
+              onClick: (cx) => {
+                cx.stop_propagation();
+                opts.peek?.(planet, cx);
+              },
+            }),
+          ]
+        : []),
       renderPeerFooter(t, planet, blockedSuffix, opts.hostUnavailable, opts.handlers),
     ],
   });

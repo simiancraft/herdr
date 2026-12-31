@@ -15,6 +15,7 @@ import type { FocusAction, FocusTarget } from './types.ts';
 export const FOCUS_KEY_CONTEXT = 'SimianSpace';
 export const ACTION_FOCUS_NEXT = 'simian-space:focus-next';
 export const ACTION_FOCUS_PREV = 'simian-space:focus-prev';
+export const ESCAPE_KEY = 'escape';
 export const ACTION_ESCAPE = 'simian-space:escape';
 
 interface ScopedKeyBinding {
@@ -26,7 +27,7 @@ interface ScopedKeyBinding {
 export const SCOPED_KEY_BINDINGS: readonly ScopedKeyBinding[] = [
   { keystroke: 'tab', action: ACTION_FOCUS_NEXT, context: FOCUS_KEY_CONTEXT },
   { keystroke: 'shift-tab', action: ACTION_FOCUS_PREV, context: FOCUS_KEY_CONTEXT },
-  { keystroke: 'escape', action: ACTION_ESCAPE, context: FOCUS_KEY_CONTEXT },
+  { keystroke: ESCAPE_KEY, action: ACTION_ESCAPE, context: FOCUS_KEY_CONTEXT },
 ];
 
 export type ActivationKeyToken = 'enter' | 'space';

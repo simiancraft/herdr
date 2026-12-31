@@ -52,6 +52,7 @@ interface InspectorHandlers {
 }
 
 export interface InspectorProps {
+  pictures?: import('../../bodies/close-orbit.ts').SystemPictures | undefined;
   t: UiTokens;
   snapshot: SimianSpaceSnapshot;
   index: SnapshotIndex;

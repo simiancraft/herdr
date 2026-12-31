@@ -238,7 +238,7 @@ describe('Input and shell behavioral tests', () => {
 
       root.onKeyDown?.({ key: '1' }, cx);
       root = view.render();
-      expect(findById(root, 'machine-card-local:')).not.toBeNull();
+      expect(findById(root, 'spatial-atlas')).not.toBeNull();
 
       root.onKeyDown?.({ key: '3' }, cx);
       root = view.render();
@@ -247,7 +247,7 @@ describe('Input and shell behavioral tests', () => {
       root.onKeyDown?.({ key: 'backspace' }, cx);
       root = view.render();
       expect(findById(root, 'agents-list')).toBeNull();
-      expect(findById(root, 'machine-card-local:')).not.toBeNull();
+      expect(findById(root, 'spatial-atlas')).not.toBeNull();
     } finally {
       view.close(cx);
     }
@@ -416,7 +416,7 @@ describe('Input and shell behavioral tests', () => {
   test('action notice renders above bottom bar and Dismiss clears it', () => {
     seedLiveLead();
     herdrMock.run = () => {
-      throw new Error('simulated peek failure');
+      throw new Error('simulated focus failure');
     };
     const cx = makeFakeContext();
     const view = new SimianSpace();
@@ -428,16 +428,16 @@ describe('Input and shell behavioral tests', () => {
       findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
       root = view.render();
 
-      findById(root, 'act-peek')?.onClick?.({ click_count: 1 }, cx);
+      findById(root, 'act-focus')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
 
       const noticeBar = findById(root, 'action-notice-bar');
       expect(noticeBar).not.toBeNull();
-      expect(collectText(noticeBar as RecordedNode).join(' ')).toContain('simulated peek failure');
+      expect(collectText(noticeBar as RecordedNode).join(' ')).toContain('simulated focus failure');
 
       // Notice bar appears before the bottom bar in document order
       const allText = collectText(root);
-      const noticeIdx = allText.findIndex((t) => t.includes('simulated peek failure'));
+      const noticeIdx = allText.findIndex((t) => t.includes('simulated focus failure'));
       const bottomIdx = allText.findIndex((t) => t.includes('Motion') || t.includes('Esc'));
       expect(noticeIdx).toBeGreaterThanOrEqual(0);
       expect(bottomIdx).toBeGreaterThan(noticeIdx);
