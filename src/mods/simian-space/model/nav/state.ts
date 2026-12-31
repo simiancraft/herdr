@@ -12,9 +12,11 @@ import type {
   FactoryColumn,
   ScanMode,
   SelectionTarget,
+  SettingsSection,
   TopTab,
   UniverseScale,
 } from '../types.ts';
+import { DEFAULT_SETTINGS_SECTION, resolveSettingsSection } from './settings.ts';
 
 const MAX_HISTORY_ENTRIES = 40;
 export const MAX_ATTENTION_ITEMS = 12;
@@ -63,8 +65,7 @@ export type Camera =
   | { tab: 'factories'; factoryId: string | null }
   | { tab: 'agents' }
   | { tab: 'events' }
-  | { tab: 'debug' }
-  | { tab: 'components' };
+  | { tab: 'settings'; section: SettingsSection };
 
 interface NavHistoryEntry {
   camera: Camera;
@@ -103,6 +104,7 @@ export interface NavState {
 
 export type NavAction =
   | { type: 'switch-tab'; tab: TopTab }
+  | { type: 'select-settings-section'; section: SettingsSection }
   | { type: 'select-scan'; scan: ScanMode }
   | { type: 'back' }
   | { type: 'crumb-universe' }
@@ -398,10 +400,8 @@ export function defaultCameraForTab(tab: TopTab): Camera {
       return { tab: 'agents' };
     case 'events':
       return { tab: 'events' };
-    case 'debug':
-      return { tab: 'debug' };
-    case 'components':
-      return { tab: 'components' };
+    case 'settings':
+      return { tab: 'settings', section: DEFAULT_SETTINGS_SECTION };
   }
 }
 
@@ -446,12 +446,15 @@ export function createInitialNavState(opts: {
   demo: boolean;
   initialTab: TopTab | null;
   initialScale: UniverseScale | null;
+  initialSettingsSection?: SettingsSection | null;
 }): NavState {
   const tab: TopTab = opts.initialTab ?? 'universe';
-  const camera =
+  const camera: Camera =
     tab === 'universe' && opts.initialScale !== null
       ? { tab: 'universe' as const, scale: 'all' as const }
-      : defaultCameraForTab(tab);
+      : tab === 'settings'
+        ? { tab: 'settings' as const, section: resolveSettingsSection(opts.initialSettingsSection) }
+        : defaultCameraForTab(tab);
 
   return {
     demoMode: opts.demo,
@@ -511,6 +514,7 @@ export function cameraFields(camera: Camera): {
   systemId: string | null;
   planetId: string | null;
   factoryId: string | null;
+  settingsSection: SettingsSection | null;
 } {
   switch (camera.tab) {
     case 'universe':
@@ -523,6 +527,7 @@ export function cameraFields(camera: Camera): {
         systemId: null,
         planetId: null,
         factoryId: camera.factoryId,
+        settingsSection: null,
       };
     case 'agents':
       return {
@@ -532,6 +537,7 @@ export function cameraFields(camera: Camera): {
         systemId: null,
         planetId: null,
         factoryId: null,
+        settingsSection: null,
       };
     case 'events':
       return {
@@ -541,24 +547,17 @@ export function cameraFields(camera: Camera): {
         systemId: null,
         planetId: null,
         factoryId: null,
+        settingsSection: null,
       };
-    case 'debug':
+    case 'settings':
       return {
-        tab: 'debug',
+        tab: 'settings',
         scale: 'all',
         machineId: null,
         systemId: null,
         planetId: null,
         factoryId: null,
-      };
-    case 'components':
-      return {
-        tab: 'components',
-        scale: 'all',
-        machineId: null,
-        systemId: null,
-        planetId: null,
-        factoryId: null,
+        settingsSection: camera.section,
       };
   }
 }
@@ -657,6 +656,7 @@ function universeCameraFields(camera: Extract<Camera, { tab: 'universe' }>): {
   systemId: string | null;
   planetId: string | null;
   factoryId: string | null;
+  settingsSection: SettingsSection | null;
 } {
   switch (camera.scale) {
     case 'all':
@@ -667,6 +667,7 @@ function universeCameraFields(camera: Extract<Camera, { tab: 'universe' }>): {
         systemId: null,
         planetId: null,
         factoryId: null,
+        settingsSection: null,
       };
     case 'galaxy':
       return {
@@ -676,6 +677,7 @@ function universeCameraFields(camera: Extract<Camera, { tab: 'universe' }>): {
         systemId: null,
         planetId: null,
         factoryId: null,
+        settingsSection: null,
       };
     case 'system':
       return {
@@ -685,6 +687,7 @@ function universeCameraFields(camera: Extract<Camera, { tab: 'universe' }>): {
         systemId: camera.systemId,
         planetId: null,
         factoryId: null,
+        settingsSection: null,
       };
     case 'planet':
       return {
@@ -694,6 +697,7 @@ function universeCameraFields(camera: Extract<Camera, { tab: 'universe' }>): {
         systemId: camera.systemId,
         planetId: camera.bodyId,
         factoryId: null,
+        settingsSection: null,
       };
   }
 }

@@ -9,7 +9,7 @@ import type { ScrollHandle } from 'gpui-base';
 import type { Context } from 'gpui-kit';
 import { assistTerminal, focusTerminal, openExternalUrl, pinTerminal } from './io/commands.ts';
 import type { FactoryLoader, FactoryLoaderHost } from './io/factory-loader.ts';
-import { ABOUT_TRIGGER_ID } from './model/about.ts';
+import { ABOUT_TRIGGER_ID, type AboutTargetId } from './model/about.ts';
 import { bodyActions, externalUrlAction } from './model/actions.ts';
 import type { StationExitStepKind } from './model/factory/layout.ts';
 import type { FocusMemberId, FocusStopId, FocusTarget } from './model/focus/types.ts';
@@ -27,6 +27,7 @@ import type {
   EventFilter,
   FactoryColumn,
   ScanMode,
+  SettingsSection,
   SimianSpaceSnapshot,
   TopTab,
 } from './model/types.ts';
@@ -68,7 +69,6 @@ export interface SurfaceHandlerHost {
   readonly refreshRegistered?: (cx: Context) => boolean;
   readonly saveBoardConfiguration: (cx: Context) => void;
   readonly cancelBoardConfiguration: (cx: Context) => void;
-  readonly closeAboutForBlockingSurface?: () => void;
 }
 
 export function createSurfaceHandlers(host: SurfaceHandlerHost) {
@@ -78,6 +78,7 @@ export function createSurfaceHandlers(host: SurfaceHandlerHost) {
     universe,
     factory,
     shell: buildShellHandlers(host),
+    settings: buildSettingsHandlers(host),
     inspector: buildInspectorHandlers(host, universe, factory),
     secondary: buildSecondaryHandlers(host),
   };
@@ -160,7 +161,6 @@ function buildFactoryHandlers(host: SurfaceHandlerHost) {
       if (!host.refreshRegistered?.(cx)) host.getFactoryLoader().startRefresh(host.loaderHost(cx));
     },
     onOpenBoardConfig: (cx: Context) => {
-      host.closeAboutForBlockingSurface?.();
       host.getFactoryLoader().openConfig();
       cx.notify();
     },
@@ -267,6 +267,21 @@ function buildShellHandlers(host: SurfaceHandlerHost) {
       host.activateFocusTarget({ kind: 'open-about' }, 'pointer', cx, {
         stopId: 'shell:about',
         memberId: ABOUT_TRIGGER_ID,
+      }),
+  };
+}
+
+function buildSettingsHandlers(host: SurfaceHandlerHost) {
+  return {
+    onSelectSection: (section: SettingsSection, cx: Context) =>
+      host.activateFocusTarget({ kind: 'settings-section', section }, 'pointer', cx, {
+        stopId: 'settings:sections',
+        memberId: `settings-sec-${section}`,
+      }),
+    onOpenAboutLink: (targetId: AboutTargetId, cx: Context) =>
+      host.activateFocusTarget({ kind: 'about-open-link', targetId }, 'pointer', cx, {
+        stopId: 'settings:about-links',
+        memberId: targetId,
       }),
   };
 }

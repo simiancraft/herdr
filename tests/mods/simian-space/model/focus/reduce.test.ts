@@ -386,11 +386,7 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
       for (const stop of p.stops) {
         for (const member of stop.members) {
           const navAction = focusTargetToNavAction(member.target);
-          if (
-            member.target.kind === 'close-overlay' ||
-            member.target.kind === 'notice-dismiss' ||
-            member.target.kind === 'open-about'
-          ) {
+          if (member.target.kind === 'close-overlay' || member.target.kind === 'notice-dismiss') {
             expect(navAction).toBeNull();
           } else {
             expect(navAction).not.toBeNull();
@@ -422,16 +418,21 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
     });
     expect(emptyAgentsPath.stops.some((s) => s.id === 'canvas:agents-roster')).toBe(false);
 
-    // About modal open builds a self-contained 5-stop wrapping path
-    const aboutPath = buildFocusPath({ ...base, tab: 'universe', aboutOpen: true });
-    expect(aboutPath.scope).toBe('about-modal');
-    expect(aboutPath.wrapAtEnds).toBe(true);
-    expect(aboutPath.stops.map((s) => s.id)).toEqual([
-      'about:close',
-      'about:home',
-      'about:github',
-      'about:x',
-      'about:kofi',
+    // Settings -> About exposes the section strip and the four About links inside the shell path
+    const aboutPath = buildFocusPath({ ...base, tab: 'settings', settingsSection: 'about' });
+    expect(aboutPath.scope).toBe('shell');
+    const secStop = aboutPath.stops.find((s) => s.id === 'settings:sections');
+    expect(secStop?.members.map((m) => m.id)).toEqual([
+      'settings-sec-components',
+      'settings-sec-guide',
+      'settings-sec-about',
+    ]);
+    const aboutLinksStop = aboutPath.stops.find((s) => s.id === 'settings:about-links');
+    expect(aboutLinksStop?.members.map((m) => m.id)).toEqual([
+      'about-home',
+      'about-github',
+      'about-x',
+      'about-kofi',
     ]);
   });
 });

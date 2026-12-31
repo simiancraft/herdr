@@ -1,7 +1,7 @@
 /** Left navigation rail coordinator: top-level tabs, fleet totals, and contextual cards. */
 
 import type { NativeElement } from 'gpui-kit';
-import { ICONS } from '../../model/assets.ts';
+import { destinationHint, NAV_DESTINATIONS } from '../../model/nav/destinations.ts';
 import {
   activeFactory,
   resolveColdStartSystem,
@@ -20,44 +20,12 @@ import {
 } from './parts/universe-rail-cards.ts';
 import type { ShellProps } from './types.ts';
 
-const NAV_ITEMS: readonly (RailNavItem & { id: TopTab })[] = [
-  {
-    id: 'universe',
-    icon: ICONS.universe,
-    label: 'Universe',
-    tip: 'Machines, systems, planets, and moons (1)',
-  },
-  {
-    id: 'factories',
-    icon: ICONS.factory,
-    label: 'Factories',
-    tip: 'Burndown production lines and cards (2)',
-  },
-  {
-    id: 'agents',
-    icon: ICONS.agents,
-    label: 'Agents',
-    tip: 'Priority table across all machines (3)',
-  },
-  {
-    id: 'events',
-    icon: ICONS.replay,
-    label: 'Events',
-    tip: 'Latest reported agent states (4)',
-  },
-  {
-    id: 'debug',
-    icon: ICONS.activity,
-    label: 'Debug',
-    tip: 'Procedural body renderer lab (5)',
-  },
-  {
-    id: 'components',
-    icon: ICONS.components,
-    label: 'Components',
-    tip: 'UI component kit catalogue (6)',
-  },
-];
+const NAV_ITEMS: readonly (RailNavItem & { id: TopTab })[] = NAV_DESTINATIONS.map((dest, idx) => ({
+  id: dest.id,
+  icon: dest.icon,
+  label: dest.label,
+  tip: destinationHint(dest, idx),
+}));
 
 /**
  * Left rail: ends with its content so the stellar visualization continues underneath.

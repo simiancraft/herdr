@@ -39,7 +39,6 @@ import { TerminalPreview } from './runtime/terminal-preview.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
 import { AgentRosterView } from './views/agents/roster-view.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
-import { renderAboutModal } from './views/shell/parts/about-modal.ts';
 import { renderHudMeterOverlay } from './views/shell/parts/render-meter.ts';
 
 const FOCUS_WATCH_INTERVAL_MS = 100;
@@ -61,6 +60,7 @@ export default class SimianSpace extends View {
     demo: false,
     overlay: null,
     initialTab: null,
+    initialSettingsSection: null,
     initialScale: null,
   };
   private nav: NavState = createInitialNavState(this.modProps);
@@ -147,7 +147,10 @@ export default class SimianSpace extends View {
     openUrl: (url, cx) =>
       this.injectedOpenUrl !== undefined ? this.injectedOpenUrl(url, cx) : openExternalUrl(url, cx),
     canvasFocus: {
-      isActiveTab: () => cameraFields(this.nav.camera).tab === 'components',
+      isActiveTab: () => {
+        const cam = cameraFields(this.nav.camera);
+        return cam.tab === 'settings' && cam.settingsSection === 'components';
+      },
       hasFocus: () => this.components.hasFocus(),
       hasActiveModal: () => this.components.hasActiveModal(),
       handleEscape: (cx) => this.components.handleEscape(cx),
@@ -198,7 +201,6 @@ export default class SimianSpace extends View {
     },
     saveBoardConfiguration: (cx) => this.saveBoardConfiguration(cx),
     cancelBoardConfiguration: (cx) => this.cancelBoardConfiguration(cx),
-    closeAboutForBlockingSurface: () => this.focus.closeAboutSilently(),
   });
 
   override init(_props: unknown, cx: AsyncContext): void {
@@ -222,7 +224,6 @@ export default class SimianSpace extends View {
       this.syncFactories(cx);
       if (this.showsWorlds()) this.worlds.prepare(cx);
       if (this.modProps.initialScale && this.modProps.initialScale !== 'all') this.explorer.cards();
-      if (initialTab === 'debug') this.debug.triggerRegen(cx);
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
         this.snapshots.nowMs = Date.now();
         if (!isWindowVisible()) return;
@@ -237,7 +238,8 @@ export default class SimianSpace extends View {
         this.skies.flush(tickCx);
         if (this.showsWorlds()) this.worlds.flush(tickCx);
         this.explorer.flush(tickCx);
-        if (cameraFields(this.nav.camera).tab === 'components') this.components.syncScroll(tickCx);
+        if (cameraFields(this.nav.camera).settingsSection === 'components')
+          this.components.syncScroll(tickCx);
       });
     }
   }
@@ -306,14 +308,19 @@ export default class SimianSpace extends View {
     this.syncFactories(cx);
     if (next.laneFilter !== prev.laneFilter) this.handles.syncFilter(next.laneFilter);
     this.handles.syncScroll(prev, next, snapshot, index);
+    const prevCam = cameraFields(prev.camera);
+    const nextCam = cameraFields(next.camera);
     if (this.showsWorlds(next) && !this.showsWorlds(prev) && !isChecking()) this.worlds.prepare(cx);
-    if (
-      cameraFields(prev.camera).tab === 'components' &&
-      cameraFields(next.camera).tab !== 'components'
-    ) {
+    const wasComponents = prevCam.tab === 'settings' && prevCam.settingsSection === 'components';
+    const isComponents = nextCam.tab === 'settings' && nextCam.settingsSection === 'components';
+    if (wasComponents && !isComponents) {
       this.components.clearFocus();
     }
-    this.debug.syncVisibility(cameraFields(next.camera).tab === 'debug', next.reducedMotion, cx);
+    const wasAbout = prevCam.tab === 'settings' && prevCam.settingsSection === 'about';
+    const isAbout = nextCam.tab === 'settings' && nextCam.settingsSection === 'about';
+    if (wasAbout && !isAbout) {
+      this.focus.clearAboutError();
+    }
     if (
       action.type === 'toggle-demo' &&
       !next.demoMode &&
@@ -399,22 +406,9 @@ export default class SimianSpace extends View {
     this.focus.syncForRender(focusPath, activeTab);
     const rootHandle = this.focus.getRootHandle();
 
-    const aboutOpen = this.focus.isAboutOpen();
     const focusedMemberId = this.focus.focusedMemberId();
     const preview = this.preview;
-    const modalZone =
-      preview.render(frame.t, this.viewportWidth, this.viewportHeight) ??
-      (aboutOpen
-        ? renderAboutModal({
-            t: frame.t,
-            viewportWidth: this.viewportWidth,
-            viewportHeight: this.viewportHeight,
-            focusedMemberId,
-            openError: this.focus.getAboutError(),
-            onClose: (cx) => this.focus.closeAbout('pointer', cx),
-            onOpenLink: (targetId, cx) => this.focus.openAboutLink(targetId, 'pointer', cx),
-          })
-        : null);
+    const modalZone = preview.render(frame.t, this.viewportWidth, this.viewportHeight);
 
     const canvasT0 = hudEnabled ? Date.now() : 0;
     const canvasZone = renderActiveCanvasZone(frame, {
@@ -426,12 +420,12 @@ export default class SimianSpace extends View {
       focusedAgentId: this.focus.focusedAgentId(),
       rememberedAgentId: this.focus.rememberedAgentId(),
       browseAgent: (id) => this.focus.adoptPointer('canvas:agents-roster', id),
+      aboutOpenError: this.focus.getAboutError(),
       handles: this.handles,
       snapshots: this.snapshots,
       explorer: this.explorer,
       agentWorlds: this.worlds,
       agentsView: this.agentsView,
-      debug: this.debug,
       components: this.components,
       handlers: this.handlers,
     });
@@ -469,7 +463,7 @@ export default class SimianSpace extends View {
           return renderHudMeterOverlay({
             t: frame.t,
             snapshot: meterSnap,
-            ...(activeTab !== 'debug' ? { fpsMonitor: this.debug.renderFpsMonitor() } : {}),
+            fpsMonitor: this.debug.renderFpsMonitor(),
           });
         }
       : undefined;
@@ -484,7 +478,6 @@ export default class SimianSpace extends View {
       ),
       shellProps: buildShellProps(frame, {
         isOverlay: this.modProps.overlay !== null,
-        aboutOpen,
         focusedMemberId,
         handlers: this.handlers.shell,
       }),
@@ -517,7 +510,6 @@ export default class SimianSpace extends View {
       .on_action(ACTION_ESCAPE, (_e, cx) => {
         if (preview.handleEscape(cx)) return;
         if (
-          !aboutOpen &&
           activeTab === 'universe' &&
           this.nav.selection.kind === 'none' &&
           this.explorer.dismiss(cx)

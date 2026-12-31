@@ -594,12 +594,12 @@ describe('views/components search filter', () => {
       root = view.render();
       expect(findById(root, 'components-entry-flow-graph')).not.toBeNull();
 
-      // Switch to Universe, then back to Components.
+      // Switch to Universe, then back to Settings (Components).
       clickNode(root, 'nav-universe');
       root = view.render();
       expect(findById(root, 'components-screen-root')).toBeNull();
 
-      clickNode(root, 'nav-components');
+      clickNode(root, 'nav-settings');
       root = view.render();
       expect(findById(root, 'components-entry-flow-graph')).not.toBeNull();
       expect(searchState?.value()).toBe('flow');

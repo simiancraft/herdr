@@ -262,7 +262,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
     } finally {
       docked.close(cx);
     }
-    expect(focusMock.releaseCalls).toBeGreaterThanOrEqual(2);
+    expect(focusMock.releaseCalls).toBeGreaterThanOrEqual(1);
 
     // 2. Temporary overlay: focuses root, starts on active tab, first Tab lands on Needs you, and wraps
     resetHerdrMock();
@@ -618,7 +618,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       root = view.render();
       expect(findById(root, 'keyboard-focus-mark')).toBeNull();
 
-      // 6. Shift+Tab back to the top of Components exits onto pre-canvas shell:back-crumbs (top-back)
+      // 6. Shift+Tab back to the top of Components exits onto pre-canvas settings:sections
       let stepsToPreCanvas = 0;
       while (stepsToPreCanvas < 100 && findById(root, 'keyboard-focus-mark') === null) {
         tabPrev?.({ action: 'simian-space:focus-prev' }, cx);
@@ -628,10 +628,10 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       expect(stepsToPreCanvas).toBeGreaterThan(3);
       expect(stepsToPreCanvas).toBeLessThan(100);
       expect(
-        findById(findById(root, 'top-back') as RecordedNode, 'keyboard-focus-mark'),
+        findById(findById(root, 'settings-sec-components') as RecordedNode, 'keyboard-focus-mark'),
       ).not.toBeNull();
 
-      // 7. Tab from top-back enters Components at its very first toolbar button (components-cat-all)
+      // 7. Tab from settings-sec-components enters Components at its very first toolbar button (components-cat-all)
       tabNext?.({ action: 'simian-space:focus-next' }, cx);
       root = view.render();
       expect(findById(root, 'keyboard-focus-mark')).toBeNull();
@@ -725,7 +725,10 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
           );
         }
         expect(
-          findById(findById(root, 'top-back') as RecordedNode, 'keyboard-focus-mark'),
+          findById(
+            findById(root, 'settings-sec-components') as RecordedNode,
+            'keyboard-focus-mark',
+          ),
         ).not.toBeNull();
       };
 

@@ -9,6 +9,7 @@ import { defaultCollapsedPhases } from '../factory/routes.ts';
 import { activeFactory } from '../select/selection.ts';
 import type { SnapshotIndex } from '../select/snapshot-index.ts';
 import type { SimianSpaceSnapshot } from '../types.ts';
+import { resolveSettingsSection } from './settings.ts';
 import type { Camera, NavAction, NavState } from './state.ts';
 import {
   captureAttentionScrollAnchor,
@@ -55,6 +56,7 @@ function reduceNav(
 ): NavState {
   switch (action.type) {
     case 'switch-tab':
+    case 'select-settings-section':
     case 'select-scan':
     case 'crumb-universe':
     case 'crumb-machine':
@@ -109,6 +111,7 @@ type CameraAction = Extract<
   {
     type:
       | 'switch-tab'
+      | 'select-settings-section'
       | 'select-scan'
       | 'crumb-universe'
       | 'crumb-machine'
@@ -140,6 +143,21 @@ function reduceCameraAction(state: NavState, action: CameraAction, index: Snapsh
       return {
         ...state,
         camera: defaultCameraForTab(action.tab),
+        selection: { kind: 'none' },
+        inspectorScrollIndex: null,
+        focusedPhaseId: null,
+        expandedLists: [],
+        history: pushHistory(state),
+      };
+    }
+    case 'select-settings-section': {
+      const targetSection = resolveSettingsSection(action.section);
+      if (state.camera.tab === 'settings' && state.camera.section === targetSection) {
+        return state;
+      }
+      return {
+        ...state,
+        camera: { tab: 'settings', section: targetSection },
         selection: { kind: 'none' },
         inspectorScrollIndex: null,
         focusedPhaseId: null,

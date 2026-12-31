@@ -176,8 +176,7 @@ describe('model/presentation', () => {
       ['factories', 'all', 'FACTORY'],
       ['agents', 'system', 'AGENTS'],
       ['events', 'planet', 'EVENTS'],
-      ['debug', 'all', 'DEBUG'],
-      ['components', 'all', 'COMPONENTS'],
+      ['settings', 'all', 'SETTINGS'],
     ];
     for (const [tab, scale, expected] of titleCases) {
       expect(viewTitleFor(tab, scale)).toBe(expected);

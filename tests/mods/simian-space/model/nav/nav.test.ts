@@ -390,6 +390,7 @@ describe('createInitialNavState & cameraFields', () => {
       systemId: null,
       planetId: null,
       factoryId: null,
+      settingsSection: null,
     });
 
     const agents = createInitialNavState({ demo: false, initialTab: 'agents', initialScale: null });
@@ -397,6 +398,23 @@ describe('createInitialNavState & cameraFields', () => {
 
     const events = createInitialNavState({ demo: false, initialTab: 'events', initialScale: null });
     expect(events.camera).toEqual({ tab: 'events' });
+
+    const settings = createInitialNavState({
+      demo: false,
+      initialTab: 'settings',
+      initialSettingsSection: 'about',
+      initialScale: null,
+    });
+    expect(settings.camera).toEqual({ tab: 'settings', section: 'about' });
+    expect(cameraFields(settings.camera)).toEqual({
+      tab: 'settings',
+      scale: 'all',
+      machineId: null,
+      systemId: null,
+      planetId: null,
+      factoryId: null,
+      settingsSection: 'about',
+    });
 
     const withScale = createInitialNavState({
       demo: false,
@@ -414,6 +432,7 @@ describe('createInitialNavState & cameraFields', () => {
       systemId: null,
       planetId: null,
       factoryId: null,
+      settingsSection: null,
     });
     expect(cameraFields({ tab: 'universe', scale: 'galaxy', machineId: 'mach-1' })).toEqual({
       tab: 'universe',
@@ -422,6 +441,7 @@ describe('createInitialNavState & cameraFields', () => {
       systemId: null,
       planetId: null,
       factoryId: null,
+      settingsSection: null,
     });
     expect(
       cameraFields({ tab: 'universe', scale: 'system', machineId: 'mach-1', systemId: 'sys-1' }),
@@ -432,6 +452,7 @@ describe('createInitialNavState & cameraFields', () => {
       systemId: 'sys-1',
       planetId: null,
       factoryId: null,
+      settingsSection: null,
     });
     expect(
       cameraFields({
@@ -448,6 +469,7 @@ describe('createInitialNavState & cameraFields', () => {
       systemId: 'sys-1',
       planetId: 'p1',
       factoryId: null,
+      settingsSection: null,
     });
   });
 });

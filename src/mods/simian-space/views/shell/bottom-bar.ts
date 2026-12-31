@@ -183,8 +183,8 @@ function renderTimelinePip(
 }
 
 function renderFooterControls(props: ShellProps, focusedId: string | null): NativeElement {
-  const { t, reducedMotion, aboutOpen, nowMs, handlers } = props;
-  const infoOpen = aboutOpen === true;
+  const { t, tab, settingsSection, reducedMotion, nowMs, handlers } = props;
+  const infoOpen = tab === 'settings' && settingsSection === 'about';
 
   const aboutBtn = applyKeyboardFocusMark(
     h_flex()

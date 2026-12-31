@@ -3,14 +3,7 @@ import type { AsyncContext, Context, FocusHandle, KeyEvent } from 'gpui-kit';
 import { closeModOverlay, openExternalUrl } from '../io/commands.ts';
 import type { FactoryLoader } from '../io/factory-loader.ts';
 import { isChecking } from '../io/herdr.ts';
-import {
-  ABOUT_CLOSE_ID,
-  ABOUT_TRIGGER_ID,
-  type AboutOpenError,
-  type AboutTargetId,
-  aboutLinkById,
-  canOpenAbout,
-} from '../model/about.ts';
+import { type AboutOpenError, type AboutTargetId, aboutLinkById } from '../model/about.ts';
 import type { ActivationKeyToken } from '../model/focus/keys.ts';
 import {
   activationKeyToken,
@@ -98,11 +91,9 @@ export class FocusController {
   private readonly deps: FocusControllerDeps;
   private state: FocusState = createInitialFocusState({ isOverlay: false, initialTab: 'universe' });
   private focusHandle: FocusHandle | null = null;
-  private modalFocusHandle: FocusHandle | null = null;
   private focusedInput: 'lane-search' | 'board-url' | null = null;
   private lastRootFocused = false;
   private pointerFocused = false;
-  private aboutOpen = false;
   private aboutError: AboutOpenError | null = null;
   private readonly heldActivationKeys = new Set<ActivationKeyToken>();
 
@@ -113,10 +104,8 @@ export class FocusController {
   init(cx: AsyncContext, options: { isOverlay: boolean; initialTab: TopTab }): void {
     this.state = createInitialFocusState(options);
     this.focusHandle = cx.focus_handle();
-    this.modalFocusHandle = cx.focus_handle();
     this.heldActivationKeys.clear();
     this.pointerFocused = false;
-    this.aboutOpen = false;
     this.aboutError = null;
     if (!isChecking()) {
       ensureScopedKeyBindings(cx);
@@ -131,12 +120,9 @@ export class FocusController {
     this.heldActivationKeys.clear();
     this.lastRootFocused = false;
     this.pointerFocused = false;
-    this.aboutOpen = false;
     this.aboutError = null;
     this.focusHandle?.release();
     this.focusHandle = null;
-    this.modalFocusHandle?.release();
-    this.modalFocusHandle = null;
     this.focusedInput = null;
   }
 
@@ -177,74 +163,18 @@ export class FocusController {
     return this.state.visible ? this.state.activeMemberId : null;
   }
 
-  isAboutOpen(): boolean {
-    return this.aboutOpen;
-  }
-
   getAboutError(): AboutOpenError | null {
     return this.aboutError;
   }
 
-  closeAboutSilently(): void {
-    if (!this.aboutOpen) return;
-    this.aboutOpen = false;
+  clearAboutError(): void {
     this.aboutError = null;
-    this.state = reduceFocus(
-      this.state,
-      { type: 'exit-modal', visible: false },
-      this.buildPath(),
-    ).state;
-  }
-
-  openAbout(cx: Context): void {
-    if (this.aboutOpen) return;
-    const nav = this.deps.getNav();
-    const cam = cameraFields(nav.camera);
-    const loader = this.deps.getFactoryLoader().snapshot();
-    const editingBoardConfig =
-      !nav.demoMode &&
-      (loader.editingConfig ||
-        (cam.tab === 'factories' && loader.loadState?.kind === 'never-loaded'));
-    if (!canOpenAbout({ editingBoardConfig })) return;
-    this.aboutOpen = true;
-    this.aboutError = null;
-    this.heldActivationKeys.clear();
-    this.deps.canvasFocus?.clearFocus();
-    this.focusHandle?.focus();
-    this.lastRootFocused = this.ownsKeyboardFocus();
-    this.pointerFocused = false;
-    this.state = reduceFocus(
-      this.state,
-      {
-        type: 'enter-modal',
-        invoker: { stopId: 'shell:about', memberId: ABOUT_TRIGGER_ID },
-        initialStopId: 'about:close',
-        initialMemberId: ABOUT_CLOSE_ID,
-        visible: true,
-      },
-      this.buildPath(),
-    ).state;
-    cx.notify();
-  }
-
-  closeAbout(source: 'pointer' | 'keyboard', cx: Context): void {
-    if (!this.aboutOpen) return;
-    this.aboutOpen = false;
-    this.aboutError = null;
-    this.heldActivationKeys.clear();
-    this.state = reduceFocus(
-      this.state,
-      { type: 'exit-modal', visible: source === 'keyboard' },
-      this.buildPath(),
-    ).state;
-    cx.notify();
   }
 
   openAboutLink(targetId: AboutTargetId, source: 'pointer' | 'keyboard', cx: Context): void {
     const link = aboutLinkById(targetId);
     if (source === 'pointer') {
-      const stopId = ABOUT_TARGET_STOP[targetId];
-      this.adoptPointer(stopId, link.id);
+      this.adoptPointer('settings:about-links', link.id);
     }
     const opener = this.deps.openUrl ?? openExternalUrl;
     try {
@@ -268,7 +198,6 @@ export class FocusController {
   }
 
   resolveHint(focusPath: FocusPath): string | null {
-    if (this.aboutOpen) return null;
     return resolveVisibleFocusHint(this.state, focusPath);
   }
 
@@ -308,6 +237,7 @@ export class FocusController {
       systemId: cam.systemId,
       planetId: cam.planetId,
       factoryId: currentFactory?.id ?? null,
+      settingsSection: cam.settingsSection,
       canGoBack: canNavigateBack(nav),
       isOverlay: this.deps.getOverlayId() !== null,
       narrowWindow: budget.narrowWindow,
@@ -320,7 +250,6 @@ export class FocusController {
       railWidth: budget.railWidth,
       canvasWidth: budget.canvasWidth,
       canvasHeight: budget.canvasHeight,
-      aboutOpen: this.aboutOpen,
     });
   }
 
@@ -380,14 +309,6 @@ export class FocusController {
       }
       return;
     }
-    if (target.kind === 'open-about') {
-      this.openAbout(cx);
-      return;
-    }
-    if (target.kind === 'about-close') {
-      this.closeAbout(source, cx);
-      return;
-    }
     if (target.kind === 'about-open-link') {
       this.openAboutLink(target.targetId, source, cx);
       return;
@@ -401,13 +322,19 @@ export class FocusController {
           { type: 'sync-tab', tab: navAction.tab },
           this.buildPath(),
         ).state;
+      } else if (navAction.type === 'select-settings-section') {
+        this.state = reduceFocus(
+          this.state,
+          { type: 'sync-tab', tab: 'settings' },
+          this.buildPath(),
+        ).state;
       }
     }
   }
 
   handleTabAction(direction: 'next' | 'prev', cx: Context): void {
     const canvasFocus = this.deps.canvasFocus;
-    const canvasActive = !this.aboutOpen && canvasFocus?.isActiveTab() === true;
+    const canvasActive = canvasFocus?.isActiveTab() === true;
 
     if (
       canvasActive &&
@@ -503,7 +430,7 @@ export class FocusController {
 
   handleEscapeAction(cx: Context): void {
     const canvasFocus = this.deps.canvasFocus;
-    if (!this.aboutOpen && canvasFocus?.isActiveTab() === true) {
+    if (canvasFocus?.isActiveTab() === true) {
       if (canvasFocus.handleEscape?.(cx) === true) {
         this.deps.onResetClickSuppression();
         cx.stop_propagation();
@@ -535,7 +462,6 @@ export class FocusController {
       textFieldFocused,
       canGoBack: canNavigateBack(nav),
       activeTab: cameraFields(nav.camera).tab,
-      modalOpen: this.aboutOpen,
       heldActivationKeys: this.heldActivationKeys,
     });
     switch (intent.kind) {
@@ -604,11 +530,7 @@ export class FocusController {
   }
 
   private ownsKeyboardFocus(): boolean {
-    return (
-      this.focusedInput !== null ||
-      this.focusHandle?.is_focused() === true ||
-      this.modalFocusHandle?.is_focused() === true
-    );
+    return this.focusedInput !== null || this.focusHandle?.is_focused() === true;
   }
 
   private applyEffect(effect: FocusEffect, cx: Context): void {
@@ -655,7 +577,7 @@ export class FocusController {
 
   private performEscape(textFieldFocused: boolean, cx: Context): void {
     const canvasFocus = this.deps.canvasFocus;
-    if (!this.aboutOpen && canvasFocus?.isActiveTab() === true) {
+    if (canvasFocus?.isActiveTab() === true) {
       if (canvasFocus.handleEscape?.(cx) === true) {
         cx.stop_propagation();
         cx.notify();
@@ -665,7 +587,6 @@ export class FocusController {
     const path = textFieldFocused ? null : this.buildPath();
     const loader = this.deps.getFactoryLoader().snapshot();
     const step = resolveEscapeLadder({
-      aboutOpen: this.aboutOpen,
       textFieldFocused,
       hasVisibleHint: path !== null && resolveVisibleFocusHint(this.state, path) !== null,
       canCancelBoardConfig: loader.editingConfig && loader.boardConfig !== null,
@@ -674,10 +595,7 @@ export class FocusController {
     });
     switch (step.kind) {
       case 'none':
-        return;
       case 'close-about':
-        this.closeAbout('keyboard', cx);
-        cx.stop_propagation();
         return;
       case 'blur-input': {
         const inputs = this.deps.getInputs();
@@ -747,15 +665,6 @@ function resolveCanvasNeighborStop(path: FocusPath, side: 'before' | 'after'): F
 function hostWindowBridge(): HostWindowFocusBridge | undefined {
   return (globalThis as { window?: HostWindowFocusBridge }).window;
 }
-
-const ABOUT_TARGET_STOP: Readonly<
-  Record<AboutTargetId, 'about:home' | 'about:github' | 'about:x' | 'about:kofi'>
-> = {
-  'about-home': 'about:home',
-  'about-github': 'about:github',
-  'about-x': 'about:x',
-  'about-kofi': 'about:kofi',
-};
 
 /** Installs scoped keyboard actions once per host window lifetime. */
 function ensureScopedKeyBindings(cx: AsyncContext): void {
