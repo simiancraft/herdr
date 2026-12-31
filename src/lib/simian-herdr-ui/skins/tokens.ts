@@ -177,6 +177,7 @@ const KIT_MOTION = {
   disclosureMs: 140,
   normalMs: 180,
   layerMs: 180,
+  skyMs: 240,
   slowMs: 280,
   cycleMs: 900,
   pulsePeriodMs: 1200,

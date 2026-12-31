@@ -152,7 +152,16 @@ export interface GalacticBackdropOptions extends PrimitiveBaseOptions {
   readonly controller?: GalacticBackdropController | undefined;
 }
 
+export interface SkyBlendLayer {
+  readonly id: number;
+  readonly path: string | null;
+  readonly active: boolean;
+  readonly duration: number;
+  readonly mounted: (cx: Context) => void;
+}
+
 interface GalacticBackdropRenderOptions extends GalacticBackdropOptions {
+  readonly baseOverlays?: readonly SkyBlendLayer[] | undefined;
   readonly id: string;
   readonly instance?: ReturnType<typeof galacticBackdropPrimitive.create> | undefined;
 }
@@ -460,7 +469,7 @@ export function renderGalacticBackdrop(
   options: GalacticBackdropRenderOptions,
 ): NativeElement {
   const env = resolveRenderEnvironment(context);
-  const effectiveReducedMotion = options.reducedMotion ?? env.reducedMotion;
+  const effectiveReducedMotion = env.reducedMotion || options.reducedMotion === true;
   const resolvedOptions: GalacticBackdropRenderOptions = {
     ...options,
     reducedMotion: effectiveReducedMotion,
@@ -521,6 +530,24 @@ export function renderGalacticBackdrop(
         assetPath,
         cover,
       });
+      const contents = [planeContent];
+      if (plane.id === 'base' && includeGlints && !effectiveReducedMotion) {
+        for (const overlay of options.baseOverlays ?? []) {
+          const layer = buildStaticPlaneElement({
+            domPrefix: `${options.id}-blend-${overlay.id}`,
+            assetPath:
+              overlay.path ?? resolveGalacticLayerAsset(stageScene, plane, stageSeed, assetPrefix),
+            cover,
+          })
+            .opacity(overlay.active ? 1 : 0)
+            .transition('opacity', { duration: overlay.duration, easing: 'ease-in-out' });
+          if (!overlay.active)
+            attachSizeObserver(layer, (size, cx) => {
+              if (size.width > 0) overlay.mounted(cx);
+            });
+          contents.push(layer);
+        }
+      }
       const layerNode = renderPart({
         instance,
         context,
@@ -532,7 +559,7 @@ export function renderGalacticBackdrop(
         }),
         variant,
         reducedMotion: effectiveReducedMotion,
-        children: [planeContent],
+        children: contents,
       });
       if (layerNode !== null) {
         nodes.push(layerNode);

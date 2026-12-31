@@ -3,7 +3,10 @@
 import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
 import { div, image } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../lib/simian-herdr-ui/adapter/render-part.ts';
-import { renderGalacticBackdrop } from '../../../../lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts';
+import {
+  renderGalacticBackdrop,
+  type SkyBlendLayer,
+} from '../../../../lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts';
 import { INSPECTOR_W } from '../../model/geometry.ts';
 import { renderActionNoticeBar, renderBottomBar } from './bottom-bar.ts';
 import { workspaceLayout } from './layout.ts';
@@ -16,7 +19,12 @@ interface WorkspaceShellProps {
   shellProps: ShellProps;
   viewportWidth: number;
   viewportHeight: number;
-  placeSky?: { path: string | null; preload: string | null; loaded: (cx: Context) => void } | null;
+  placeSky?: {
+    overlays: readonly SkyBlendLayer[];
+    path: string | null;
+    preload: string | null;
+    loaded: (cx: Context) => void;
+  } | null;
   backdropContext?: KitRenderContext | undefined;
   canvasZone: NativeElement;
   inspectorZone: NativeElement | null;
@@ -54,6 +62,7 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
         {
           id: 'simian-space-galactic-backdrop',
           scene: 'cinder',
+          baseOverlays: props.placeSky?.overlays,
           resolveLayerSrc: placeSky
             ? (_scene, plane) =>
                 plane.id === 'base' ? placeSky : 'mods/simian-space/sky-cinder-stars.svg'

@@ -9051,6 +9051,7 @@ var KIT_MOTION = {
   disclosureMs: 140,
   normalMs: 180,
   layerMs: 180,
+  skyMs: 240,
   slowMs: 280,
   cycleMs: 900,
   pulsePeriodMs: 1200,
@@ -63231,7 +63232,7 @@ var galacticBackdropPrimitive = definePrimitive({
 });
 function renderGalacticBackdrop(context, options) {
   const env = resolveRenderEnvironment(context);
-  const effectiveReducedMotion = options.reducedMotion ?? env.reducedMotion;
+  const effectiveReducedMotion = env.reducedMotion || options.reducedMotion === true;
   const resolvedOptions = {
     ...options,
     reducedMotion: effectiveReducedMotion
@@ -63277,6 +63278,21 @@ function renderGalacticBackdrop(context, options) {
         assetPath,
         cover
       });
+      const contents = [planeContent];
+      if (plane.id === "base" && includeGlints && !effectiveReducedMotion) {
+        for (const overlay of options.baseOverlays ?? []) {
+          const layer = buildStaticPlaneElement({
+            domPrefix: `${options.id}-blend-${overlay.id}`,
+            assetPath: overlay.path ?? resolveGalacticLayerAsset(stageScene, plane, stageSeed, assetPrefix),
+            cover
+          }).opacity(overlay.active ? 1 : 0).transition("opacity", { duration: overlay.duration, easing: "ease-in-out" });
+          if (!overlay.active)
+            attachSizeObserver(layer, (size2, cx) => {
+              if (size2.width > 0) overlay.mounted(cx);
+            });
+          contents.push(layer);
+        }
+      }
       const layerNode = renderPart({
         instance,
         context,
@@ -63288,7 +63304,7 @@ function renderGalacticBackdrop(context, options) {
         }),
         variant,
         reducedMotion: effectiveReducedMotion,
-        children: [planeContent]
+        children: contents
       });
       if (layerNode !== null) {
         nodes.push(layerNode);
@@ -95082,7 +95098,12 @@ function readSlots(raw) {
 }
 
 // src/mods/simian-space/runtime/place-skies.ts
+var DURATION = simianSpaceTokens().motion.skyMs;
 var PlaceSkies = class {
+  base = null;
+  overlays = [];
+  sequence = 0;
+  cleanupAt = 0;
   pending = null;
   key = null;
   path = null;
@@ -95094,6 +95115,43 @@ var PlaceSkies = class {
   constructor(store = new PlaceSkyStore(), visible = isWindowVisible) {
     this.store = store;
     this.visible = visible;
+  }
+  /** Retain the actual native blend on interruption. A fourth target waits for a free layer. */
+  present(reduced, snapshot, camera) {
+    const image20 = this.lookup(snapshot, camera);
+    const target = image20?.path ?? null;
+    if (reduced || this.closed) {
+      this.base = target;
+      this.overlays = [];
+      this.cleanupAt = 0;
+    } else {
+      const last = this.overlays.at(-1);
+      const current = last ? last.path : this.base;
+      if (target !== current && this.overlays.length < 2) {
+        if (last && !last.active) this.overlays.pop();
+        const id = ++this.sequence;
+        this.overlays.push({
+          id,
+          path: target,
+          active: false,
+          duration: DURATION,
+          mounted: (cx) => this.start(id, cx)
+        });
+      }
+    }
+    return {
+      path: this.base,
+      overlays: this.overlays,
+      preload: image20?.preload ?? null,
+      loaded: (cx) => image20?.loaded(cx)
+    };
+  }
+  start(id, cx) {
+    const top = this.overlays.at(-1);
+    if (this.closed || !top || id !== top.id || top.active || !this.visible()) return;
+    this.overlays = [...this.overlays.slice(0, -1), { ...top, active: true }];
+    this.cleanupAt = Date.now() + DURATION + 32;
+    cx.notify();
   }
   /** Render only queues the most recent destination. */
   lookup(snapshot, camera) {
@@ -95123,6 +95181,15 @@ var PlaceSkies = class {
     };
   }
   flush(cx) {
+    const layer = this.overlays.at(-1);
+    if (layer && !this.closed && this.visible()) {
+      if (!layer.active) this.start(layer.id, cx);
+      else if (Date.now() >= this.cleanupAt) {
+        this.base = layer.path;
+        this.overlays = [];
+        cx.notify();
+      }
+    }
     const request = this.pending;
     if (!request || this.closed || this.loading || !this.visible()) return;
     this.loading = true;
@@ -95157,6 +95224,7 @@ var PlaceSkies = class {
   }
   close() {
     this.closed = true;
+    this.overlays = [];
     this.pending = null;
     this.path = null;
   }
@@ -101222,6 +101290,7 @@ function renderWorkspaceShell(props2) {
       {
         id: "simian-space-galactic-backdrop",
         scene: "cinder",
+        baseOverlays: props2.placeSky?.overlays,
         resolveLayerSrc: placeSky ? (_scene, plane) => plane.id === "base" ? placeSky : "mods/simian-space/sky-cinder-stars.svg" : void 0,
         motion: "twinkle",
         variant: "ambient",
@@ -101739,7 +101808,8 @@ var SimianSpace = class extends View {
       });
     } : void 0;
     return renderWorkspaceShell({
-      placeSky: this.skies.lookup(
+      placeSky: this.skies.present(
+        this.nav.reducedMotion,
         snapshot,
         this.nav.camera.tab === "factories" ? { tab: "factories", factoryId: frame2.currentFactory?.id ?? null } : this.nav.camera
       ),

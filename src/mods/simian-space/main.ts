@@ -371,7 +371,8 @@ export default class SimianSpace extends View {
       : undefined;
 
     return renderWorkspaceShell({
-      placeSky: this.skies.lookup(
+      placeSky: this.skies.present(
+        this.nav.reducedMotion,
         snapshot,
         this.nav.camera.tab === 'factories'
           ? { tab: 'factories', factoryId: frame.currentFactory?.id ?? null }
