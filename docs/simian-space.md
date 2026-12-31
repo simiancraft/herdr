@@ -232,7 +232,7 @@ Hide the context column when no agent reports it. In that case, append **Context
 
 **Entry.** Without a registered factory, **Factories** shows one card that leads to **Settings**, **Factories**. Choose the machine there, then find boards or paste a GitHub Projects v2 address. A project view identifies the whole board, including filtered cards. A board saved by an earlier version becomes the first registered factory.
 
-**Board access.** Run `gh api graphql` on the selected machine with its GitHub CLI sign-in. Read the project without writing to GitHub. Keep `factories.json`, `board-config.json`, and `factory-cache*.json` private under `data/simian-space/` in the Herdr app home.
+**Board access.** Run `gh api graphql` on the selected machine with its GitHub CLI sign-in. Simian Space only reads GitHub, except when you press the button in **Settings** that creates a board via the skill’s own scripts after a dry run and confirmation. Keep `factories.json`, `repositories.json`, `board-config.json`, and `factory-cache*.json` private under `data/simian-space/` in the Herdr app home.
 
 **Cache.** On open, use a version 4 snapshot only when the board address, machine, and blueprint version all match. The blueprint version includes a 12-character content digest after `#`. Skip incompatible snapshots and read fresh without showing the old board. In the Factory footer, a warning about missing lanes takes precedence over the version. Ignore a damaged file. The next successful save replaces it. If the new snapshot exceeds 1 MiB, skip caching it and say why. If a write fails, show “Could not save the board cache this time. Live refreshes still work.” Only when the previous file was unreadable and the write also failed, show this notice instead.
 

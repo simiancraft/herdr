@@ -505,4 +505,23 @@ describe('components/alert-dialog', () => {
       inlineView.dispose();
     }
   });
+
+  test('a dialog that its owner removes while open works again when it is shown again', () => {
+    let confirmed = 0;
+    const options = () => ({
+      id: 'reopen',
+      open: true,
+      title: 'Create?',
+      onOpenChange: () => undefined,
+      onConfirm: () => {
+        confirmed += 1;
+      },
+    });
+    const dialog = alertDialogPrimitive.create(options());
+    expect(dialog.api.confirm('pointer')).toBe(true);
+    dialog.setOptions(options());
+    expect(dialog.api.isOpen()).toBe(true);
+    expect(dialog.api.confirm('pointer')).toBe(true);
+    expect(confirmed).toBe(2);
+  });
 });

@@ -208,7 +208,7 @@ export function renderSettingsGuideSection(p: SettingsGuideSectionProps): Native
     card(
       'factories',
       line,
-      'Each factory tracks issues through its phases. Moving means a station changed, a pull request merged, or an issue closed in the last 24 hours.',
+      'Each factory reads a GitHub board through its phases (Simian Space only writes when you press Create board in Settings). Moving means a station changed, a pull request merged, or an issue closed in the last 24 hours.',
       'Factories',
     ),
     card(

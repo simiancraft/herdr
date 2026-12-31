@@ -35,6 +35,7 @@ import { FocusController } from './runtime/focus-controller.ts';
 import { LiveData } from './runtime/live-data.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
+import { renderProvisionConfirmDialog } from './runtime/registration-view.ts';
 import { TerminalPreview } from './runtime/terminal-preview.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
 import { AgentRosterView } from './views/agents/roster-view.ts';
@@ -376,7 +377,9 @@ export default class SimianSpace extends View {
 
     const focusedMemberId = this.focus.focusedMemberId();
     const preview = this.preview;
-    const modalZone = preview.render(frame.t, this.viewportWidth, this.viewportHeight);
+    const modalZone =
+      preview.render(frame.t, this.viewportWidth, this.viewportHeight) ??
+      renderProvisionConfirmDialog(frame.t, this.live.factorySettings);
 
     const canvasT0 = hudEnabled ? Date.now() : 0;
     const canvasZone = renderActiveCanvasZone(frame, {
@@ -456,13 +459,21 @@ export default class SimianSpace extends View {
       .tab_index(0)
       .when(rootHandle !== null, (el) => (rootHandle ? el.track_focus(rootHandle) : el))
       .on_action(ACTION_FOCUS_NEXT, (_e, cx) =>
-        preview.isOpen() ? cx.stop_propagation() : this.focus.handleTabAction('next', cx),
+        preview.isOpen() || this.live.factorySettings.provisioning.confirm !== null
+          ? cx.stop_propagation()
+          : this.focus.handleTabAction('next', cx),
       )
       .on_action(ACTION_FOCUS_PREV, (_e, cx) =>
-        preview.isOpen() ? cx.stop_propagation() : this.focus.handleTabAction('prev', cx),
+        preview.isOpen() || this.live.factorySettings.provisioning.confirm !== null
+          ? cx.stop_propagation()
+          : this.focus.handleTabAction('prev', cx),
       )
       .on_action(ACTION_ESCAPE, (_e, cx) => {
         if (preview.handleEscape(cx)) return;
+        if (this.live.factorySettings.provisioning.confirm !== null) {
+          this.live.factorySettings.cancelRepositorySetup(cx);
+          return;
+        }
         if (
           (activeTab === 'universe' || activeTab === 'tree') &&
           this.nav.selection.kind === 'none' &&
@@ -479,6 +490,11 @@ export default class SimianSpace extends View {
         clearClickGesture();
         if (preview.isOpen()) {
           if (e.keystroke === ESCAPE_KEY) preview.handleEscape(cx);
+          else cx.stop_propagation();
+          return;
+        }
+        if (this.live.factorySettings.provisioning.confirm !== null) {
+          if (e.keystroke === ESCAPE_KEY) this.live.factorySettings.cancelRepositorySetup(cx);
           else cx.stop_propagation();
           return;
         }

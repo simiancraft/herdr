@@ -103,7 +103,8 @@ export function createSelection<
   Options extends SelectionBehaviorOptions,
   State extends SelectionStateSlice,
 >(
-  context: Pick<PrimitiveContext<Options, State>, 'store' | 'options' | 'isControlled'>,
+  context: Pick<PrimitiveContext<Options, State>, 'store' | 'options' | 'isControlled'> &
+    Partial<Pick<PrimitiveContext<Options, State>, 'onOptions'>>,
 ): SelectionBehavior {
   const change = createChange(context);
 

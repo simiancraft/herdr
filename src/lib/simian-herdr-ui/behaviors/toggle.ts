@@ -99,7 +99,8 @@ export function createToggle<
   Options extends ToggleBehaviorOptions<Checked>,
   State extends ToggleStateSlice<Checked>,
 >(
-  context: Pick<PrimitiveContext<Options, State>, 'store' | 'options' | 'isControlled'>,
+  context: Pick<PrimitiveContext<Options, State>, 'store' | 'options' | 'isControlled'> &
+    Partial<Pick<PrimitiveContext<Options, State>, 'onOptions'>>,
 ): ToggleBehavior<Checked> {
   const change = createChange(context);
 

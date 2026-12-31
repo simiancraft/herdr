@@ -21,6 +21,8 @@ export function loaderHost(cx: Context | AsyncContext): FactoryLoaderHost {
   return {
     spawn: (run) => cx.spawn((asyncCx) => run(loaderHost(asyncCx))),
     notify: () => cx.notify(),
+    sleep: (ms) =>
+      'sleep' in cx && typeof cx.sleep === 'function' ? cx.sleep(ms) : Promise.resolve(),
   };
 }
 

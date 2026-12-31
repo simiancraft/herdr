@@ -161,7 +161,8 @@ export function createTextEntry<
   Options extends TextEntryOptions,
   State extends TextEntryStateSlice,
 >(
-  context: Pick<PrimitiveContext<Options, State>, 'store' | 'options' | 'isControlled'>,
+  context: Pick<PrimitiveContext<Options, State>, 'store' | 'options' | 'isControlled'> &
+    Partial<Pick<PrimitiveContext<Options, State>, 'onOptions'>>,
   config?: TextEntryConfig,
 ): TextEntryBehavior {
   const change = createChange(context);

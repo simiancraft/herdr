@@ -11,8 +11,18 @@ export interface BoardTarget {
   url: string;
 }
 
+export interface RepositoryTarget {
+  readonly owner: string;
+  readonly repo: string;
+  /** Canonical `owner/repo` slug. */
+  readonly repository: string;
+  readonly url: string;
+}
+
 const GITHUB_HTTPS_PREFIX = /^https:\/\/github\.com\/(.*)$/i;
+const GITHUB_SSH_PREFIX = /^(?:git@github\.com:|ssh:\/\/git@github\.com\/)(.*)$/i;
 const GITHUB_LOGIN_PATTERN = /^[A-Za-z0-9-]+$/;
+const GITHUB_REPO_PATTERN = /^[A-Za-z0-9._-]+$/;
 const POSITIVE_INT_PATTERN = /^[1-9]\d*$/;
 
 /**
@@ -78,6 +88,51 @@ export function parseBoardUrl(rawUrl: string): BoardTarget | null {
     owner,
     number: parsedNumber,
     url: `https://github.com/${scope}/${owner}/projects/${parsedNumber}`,
+  };
+}
+
+/**
+ * Parses `owner/repo`, a GitHub HTTPS repository URL, or a GitHub SSH remote URL
+ * into a normalized `RepositoryTarget`. Rejects board URLs and malformed inputs.
+ */
+export function parseRepositoryAddress(raw: string): RepositoryTarget | null {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || /\s/.test(trimmed)) return null;
+  if (parseBoardUrl(trimmed) !== null) return null;
+
+  let path = trimmed;
+  const httpsMatch = GITHUB_HTTPS_PREFIX.exec(trimmed);
+  const sshMatch = httpsMatch === null ? GITHUB_SSH_PREFIX.exec(trimmed) : null;
+  if (httpsMatch !== null) {
+    path = stripQueryAndFragment(httpsMatch[1] ?? '');
+  } else if (sshMatch !== null) {
+    path = stripQueryAndFragment(sshMatch[1] ?? '');
+  } else if (trimmed.includes('://') || trimmed.includes(':')) {
+    return null;
+  }
+
+  const cleanPath = path.endsWith('/') ? path.slice(0, -1) : path;
+  const segments = cleanPath.split('/');
+  if (segments.length !== 2) return null;
+
+  const owner = segments[0] ?? '';
+  let repo = segments[1] ?? '';
+  if (repo.endsWith('.git')) {
+    repo = repo.slice(0, -4);
+  }
+  if (
+    !(GITHUB_LOGIN_PATTERN.test(owner) && GITHUB_REPO_PATTERN.test(repo)) ||
+    repo === '.' ||
+    repo === '..'
+  ) {
+    return null;
+  }
+
+  return {
+    owner,
+    repo,
+    repository: `${owner}/${repo}`,
+    url: `https://github.com/${owner}/${repo}`,
   };
 }
 
