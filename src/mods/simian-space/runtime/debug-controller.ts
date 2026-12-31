@@ -2,6 +2,7 @@ import { fps_monitor } from 'gpui-fps';
 import type { AsyncContext, Context, NativeElement, Task } from 'gpui-kit';
 import { GeneratedBodyAssetStore } from '../io/body-assets.ts';
 import { isChecking, isWindowVisible } from '../io/herdr.ts';
+import { SvgPlanetAssetStore } from '../io/svg-planet-assets.ts';
 import {
   createInitialDebugState,
   type DebugAction,
@@ -28,6 +29,14 @@ import {
   type LiveSphereSizePx,
   nowPerfMs,
 } from '../model/body/spec.ts';
+import {
+  buildSvgLoadTestDefinitions,
+  DEFAULT_SVG_PLANET_DEF,
+  SVG_LOAD_TEST_SIZE_PX,
+  type SvgPlanetAssetEntry,
+  type SvgPlanetLoadTestResult,
+  type SvgPlanetSizePx,
+} from '../model/body/svg-planet-adapter.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import { renderDebugTab } from '../views/debug/index.ts';
 import type {
@@ -73,6 +82,11 @@ const EMPTY_LIVE_TELEMETRY: LiveSphereTelemetry = {
 export class DebugController {
   private state: DebugScreenState = createInitialDebugState();
   private readonly bodyAssetStore = new GeneratedBodyAssetStore();
+  private readonly svgPlanetStore = new SvgPlanetAssetStore();
+  private svgPlanets: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> | null = null;
+  private svgLoadTest: SvgPlanetLoadTestResult | null = null;
+  private svgHeroLoading = false;
+  private svgLoadSeq = 0;
   private bundle: GeneratedBodyBundle | null = null;
   private stressPaths: readonly string[] = [];
   private loading = false;
@@ -107,6 +121,12 @@ export class DebugController {
 
   ensureReady(cx: Context | AsyncContext): void {
     this.activeOnScreen = true;
+    if (this.svgPlanets === null && !this.svgHeroLoading) {
+      this.ensureSvgHeroReady(cx);
+    }
+    if (this.svgLoadTest === null || this.svgLoadTest.entries.length !== this.state.stressCount) {
+      this.ensureSvgLoadTestReady(cx);
+    }
     if (this.bundle === null && !this.loading) {
       this.triggerRegen(cx);
     }
@@ -129,6 +149,7 @@ export class DebugController {
   close(): void {
     this.activeOnScreen = false;
     this.requestSeq += 1;
+    this.svgLoadSeq += 1;
     this.liveMapRequestSeq += 1;
     this.stopLiveTimer();
     this.bodyAssetStore.cleanupLiveFrames();
@@ -174,6 +195,15 @@ export class DebugController {
   handleAction(action: DebugAction, cx: Context): void {
     this.activeOnScreen = true;
     this.state = reduceDebugState(this.state, action);
+    if (this.svgPlanets === null && !this.svgHeroLoading) {
+      this.ensureSvgHeroReady(cx);
+    }
+    if (
+      action.type === 'set-stress-count' ||
+      (action.type === 'set-section' && action.section === 'stress')
+    ) {
+      this.ensureSvgLoadTestReady(cx);
+    }
     if (needsSurfaceRegen(action) || (this.bundle === null && !this.loading)) {
       this.triggerRegen(cx);
     }
@@ -203,6 +233,8 @@ export class DebugController {
     return renderDebugTab({
       t,
       state: this.state,
+      svgPlanets: this.svgPlanets,
+      svgLoadTest: this.svgLoadTest,
       bundle: this.bundle,
       stressSurfacePaths: this.stressPaths,
       liveCurrFramePath: this.liveCurrFramePath,
@@ -216,6 +248,49 @@ export class DebugController {
       reducedMotion,
       fpsMonitorZone: this.state.showFps ? fps_monitor() : null,
       onDispatch: (action, actionCx) => this.handleAction(action, actionCx),
+    });
+  }
+
+  private ensureSvgHeroReady(cx: Context | AsyncContext): void {
+    if (isChecking() || this.svgHeroLoading) return;
+    this.svgHeroLoading = true;
+    cx.spawn(async (asyncCx) => {
+      try {
+        const result = await this.svgPlanetStore.prepareHeroPlanets(DEFAULT_SVG_PLANET_DEF, () =>
+          asyncCx.sleep(1),
+        );
+        this.svgPlanets = result;
+        this.svgHeroLoading = false;
+        asyncCx.notify();
+      } catch (err) {
+        this.svgHeroLoading = false;
+        this.error = `SVG planet generation failed: ${String(err)}`;
+        asyncCx.notify();
+      }
+    });
+  }
+
+  private ensureSvgLoadTestReady(cx: Context | AsyncContext): void {
+    if (isChecking()) return;
+    const count = this.state.stressCount;
+    if (this.svgLoadTest !== null && this.svgLoadTest.entries.length === count) return;
+    const seq = ++this.svgLoadSeq;
+    const defs = buildSvgLoadTestDefinitions(count);
+    cx.spawn(async (asyncCx) => {
+      try {
+        const result = await this.svgPlanetStore.prepareLoadTestPlanets(
+          defs,
+          SVG_LOAD_TEST_SIZE_PX,
+          () => asyncCx.sleep(1),
+        );
+        if (seq !== this.svgLoadSeq) return;
+        this.svgLoadTest = result;
+        asyncCx.notify();
+      } catch (err) {
+        if (seq !== this.svgLoadSeq) return;
+        this.error = `SVG load test generation failed: ${String(err)}`;
+        asyncCx.notify();
+      }
     });
   }
 

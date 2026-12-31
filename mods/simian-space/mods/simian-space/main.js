@@ -281,8 +281,8 @@ function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
   }
   return result;
 }
-function isValidViewportSize(size) {
-  return size !== null && size !== void 0 && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0;
+function isValidViewportSize(size2) {
+  return size2 !== null && size2 !== void 0 && Number.isFinite(size2.width) && Number.isFinite(size2.height) && size2.width > 0 && size2.height > 0;
 }
 function span(items) {
   return items.reduce((h, block) => h + block.height, 0) + Math.max(0, items.length - 1) * GAP;
@@ -376,10 +376,10 @@ function freezeMoonLayout(layout) {
   });
 }
 function moonPositionAt(frameSize, diameter, theta) {
-  const radius = Math.max(0, (frameSize - diameter) / 2);
+  const radius2 = Math.max(0, (frameSize - diameter) / 2);
   return {
-    left: Math.round(radius * (1 + Math.cos(theta))),
-    top: Math.round(radius * (1 + Math.sin(theta))),
+    left: Math.round(radius2 * (1 + Math.cos(theta))),
+    top: Math.round(radius2 * (1 + Math.sin(theta))),
     theta
   };
 }
@@ -944,11 +944,6 @@ var ART = {
     "mods/simian-space/clouds-13.webp"
   ],
   rings: ["mods/simian-space/rings-9.png", "mods/simian-space/rings-10.png"]
-};
-var SVG_PLANET_ASSETS = {
-  256: "mods/simian-space/assets/planets/pelagos-256.svg",
-  96: "mods/simian-space/assets/planets/pelagos-96.svg",
-  32: "mods/simian-space/assets/planets/pelagos-32.svg"
 };
 var ICONS = {
   universe: "mods/simian-space/universe.svg",
@@ -4117,8 +4112,8 @@ function formatRoleHeading(role) {
 function formatModel(body) {
   const modelName = body.modelName?.trim() ?? "";
   if (modelName.length === 0) return "Unknown";
-  const size = body.modelSizeLabel?.trim() ?? "";
-  const sizePart = size.length > 0 ? ` · ${size}` : "";
+  const size2 = body.modelSizeLabel?.trim() ?? "";
+  const sizePart = size2.length > 0 ? ` · ${size2}` : "";
   const sourcePart = body.modelSource === "launch-command" ? " (launch)" : body.modelSource === "foreground-command" ? " (process)" : "";
   return `${modelName}${sizePart}${sourcePart}`;
 }
@@ -4299,9 +4294,9 @@ import { div } from "gpui-kit";
 function emptyState(t, options) {
   const variant = options.variant ?? "inline";
   const tone = options.tone ?? (variant === "card" ? "primary" : "dim");
-  const size = options.size ?? "md";
+  const size2 = options.size ?? "md";
   const variantSpec = EMPTY_VARIANT_SPEC[variant];
-  const sizeSpec = EMPTY_SIZE_SPEC[size];
+  const sizeSpec = EMPTY_SIZE_SPEC[size2];
   const toneColor2 = EMPTY_TONE_COLOR[tone](t);
   const singleLineText = resolveSingleInlineText(variant, options);
   if (singleLineText !== null) {
@@ -5353,11 +5348,11 @@ var PROGRESS_SEGMENT_HEIGHT = {
 function segmentedProgress(t, options) {
   const known = options.known ?? true;
   const tone = options.tone ?? "success";
-  const size = options.size ?? "md";
+  const size2 = options.size ?? "md";
   const segmentCount = Math.max(1, Math.floor(options.segments));
   const filledCount = known ? Math.min(segmentCount, Math.max(0, Math.round(options.filled))) : 0;
   const barColor = known ? PROGRESS_TONE_COLOR[tone](t) : t.textDim;
-  const segmentHeight = PROGRESS_SEGMENT_HEIGHT[size];
+  const segmentHeight = PROGRESS_SEGMENT_HEIGHT[size2];
   const segNodes = [];
   for (let i = 0; i < segmentCount; i += 1) {
     const active = known && i < filledCount;
@@ -5516,18 +5511,18 @@ var FOCUS_MARK_ID = "keyboard-focus-mark";
 function badge(t, options) {
   const tone = options.tone ?? "neutral";
   const variant = options.variant ?? "subtle";
-  const size = options.size ?? "md";
+  const size2 = options.size ?? "md";
   const selected = options.selected === true;
   const dimmed = options.dimmed === true;
   const disabled = options.disabled === true;
   const focused = options.focused === true;
   const tonePalette = BADGE_TONE_PALETTE[tone](t);
-  const spec = BADGE_SIZE_SPEC[size];
+  const spec = BADGE_SIZE_SPEC[size2];
   if (variant === "chip") {
     return renderChipBadge(t, tonePalette, options);
   }
   const resolved = resolveSurface(t, variant, tonePalette, selected, disabled);
-  if (isFlatTag(variant, size, spec, options)) {
+  if (isFlatTag(variant, size2, spec, options)) {
     return renderFlatTag(t, variant, tonePalette, resolved, spec, options);
   }
   let el = h_flex4();
@@ -5604,9 +5599,9 @@ var BADGE_SIZE_SPEC = {
   bar: { h: CONTROL.buttonSmH, px: SPACE.s8, py: null, gap: SPACE.s5, text: TEXT_SIZE.compact }
 };
 var FLAT_SUBTLE_SIZES = /* @__PURE__ */ new Set(["micro", "micro-pill", "tag"]);
-function isFlatTag(variant, size, spec, opt) {
+function isFlatTag(variant, size2, spec, opt) {
   const plain = spec.h === null && !(opt.disabled === true || opt.dimmed === true || opt.focused === true) && (opt.icon ?? opt.glyph ?? opt.secondaryLabel ?? opt.trailingGlyph ?? opt.trailingZone ?? opt.onClick) === void 0;
-  return plain && (variant === "outline" || variant === "soft" || variant === "subtle" && FLAT_SUBTLE_SIZES.has(size));
+  return plain && (variant === "outline" || variant === "soft" || variant === "subtle" && FLAT_SUBTLE_SIZES.has(size2));
 }
 function renderFlatTag(t, variant, tonePalette, resolved, spec, options) {
   let tag2 = div6();
@@ -6234,12 +6229,12 @@ function formatEventRowHeader(ev, bodyAddress, compact) {
 import { h_flex as h_flex8 } from "gpui-base";
 import { svg as svg3 } from "gpui-kit";
 function toggleChip(t, options) {
-  const size = options.size ?? (options.compact === true ? "sm" : "md");
+  const size2 = options.size ?? (options.compact === true ? "sm" : "md");
   const tone = options.tone ?? "cyan";
   const disabled = options.disabled === true;
   const icon = options.icon ?? null;
   const chipBadge = options.badge ?? null;
-  const sizeSpec = TOGGLE_SIZE_TABLE[size];
+  const sizeSpec = TOGGLE_SIZE_TABLE[size2];
   const toneSpec = TOGGLE_TONE_TABLE[tone];
   const stateColors = options.active ? toneSpec.pressed : toneSpec.idle;
   const bgColor = disabled ? t.panelBg : stateColors.bg(t);
@@ -7094,11 +7089,11 @@ var INPUT_TONE_TABLE = {
   }
 };
 function textInput(t, options) {
-  const size = options.size ?? "md";
+  const size2 = options.size ?? "md";
   const variant = options.variant ?? "box";
   const disabled = options.disabled === true;
   const tone = resolveInputTone(options);
-  const sizeSpec = INPUT_SIZE_TABLE[size];
+  const sizeSpec = INPUT_SIZE_TABLE[size2];
   const toneSpec = INPUT_TONE_TABLE[tone];
   const bgColor = disabled ? t.panelBg : toneSpec.bg(t);
   const borderColor = disabled ? t.hairline : toneSpec.border(t);
@@ -12324,7 +12319,7 @@ function planetVisual(t, planet, options) {
   const zoom = options.scale === "zoom";
   const ratio = planetDiameter(planet.sizeBand) / BASE_PLANET_DIAMETER_PX;
   const frame2 = options.frameSize ?? (zoom ? DEFAULT_ZOOM_FRAME_PX : DEFAULT_CARD_FRAME_PX);
-  const size = Math.round(frame2 * (zoom ? ZOOM_BODY_SCALE : CARD_BODY_SCALE) * Math.sqrt(ratio));
+  const size2 = Math.round(frame2 * (zoom ? ZOOM_BODY_SCALE : CARD_BODY_SCALE) * Math.sqrt(ratio));
   const seed = stableHash(planet.id);
   const cloud = (seed >>> 8) % 4;
   const rings = (seed >>> 11) % 5;
@@ -12334,7 +12329,7 @@ function planetVisual(t, planet, options) {
   const alert3 = planet.status === "blocked" || isError;
   const tone = STATUS_TO_BODY_TONE[planet.status];
   const alertMark = isError ? "error" : planet.status === "blocked" ? "attention" : planet.unreadCompletion === true ? "unread" : "none";
-  const track = Math.round(size * ORBIT_TRACK_MULTIPLIER);
+  const track = Math.round(size2 * ORBIT_TRACK_MULTIPLIER);
   const orbitSrc = isError && track >= DASHED_ORBIT_MIN_TRACK_PX ? ART.orbitDashed : ART.orbit;
   const orbitTone = alert3 || planet.status === "working" || planet.unreadCompletion === true ? tone : "muted";
   const satellites = options.moons ?? options.blockedMoons;
@@ -12354,7 +12349,7 @@ function planetVisual(t, planet, options) {
   const overflow = buildMoonOverflowPill(planet.id, options);
   return planetBody(t, {
     frameSize: frame2,
-    diameter: size,
+    diameter: size2,
     surfaceSrc: planetArtPath(planet.id),
     cloudSrc,
     ringSrc,
@@ -13828,11 +13823,11 @@ function alert2(t) {
     space: s,
     density: { compact, regular }
   } = t;
-  const size = t.control.iconMd;
+  const size2 = t.control.iconMd;
   const edge = (color) => ({
     edgeRules: { left: { width: t.stroke.strong, color } }
   });
-  const mark = (textColor, text) => ({ textColor, glyph: { text, size } });
+  const mark = (textColor, text) => ({ textColor, glyph: { text, size: size2 } });
   const spinner2 = pending(t);
   const tint = (color) => ({ textColor: color, pendingIndicator: { color } });
   return {
@@ -13856,14 +13851,14 @@ function alert2(t) {
     },
     toneMark: {
       base: {
-        width: size,
-        height: size,
+        width: size2,
+        height: size2,
         flexShrink: 0,
         margin: { top: s.s2 },
         alignItems: "center",
         justifyContent: "center",
-        textSize: size,
-        lineHeight: size,
+        textSize: size2,
+        lineHeight: size2,
         ...mark(c.info, "ⓘ")
       },
       tones: {
@@ -13922,17 +13917,17 @@ function alert2(t) {
 // src/lib/simian-herdr-ui/skins/simian-space/avatar.ts
 function avatar(t) {
   const { colors: c, space: s, density: d, fontSize: f } = t;
-  const center = { alignItems: "center", justifyContent: "center" };
-  const square = (size) => ({ width: size, height: size });
+  const center2 = { alignItems: "center", justifyContent: "center" };
+  const square = (size2) => ({ width: size2, height: size2 });
   const variants = { circle: { radius: t.radius.pill } };
-  const face = { ...center, width: "full", height: "full", overflowHidden: true };
+  const face = { ...center2, width: "full", height: "full", overflowHidden: true };
   const initial = (textSize, lineHeight) => ({ textSize, lineHeight });
   const small = initial(f.sm, t.lineHeight.tight);
   const normal = initial(f.title, t.lineHeight.sm);
   return {
     root: {
       base: {
-        ...center,
+        ...center2,
         ...square(d.regular.discSize),
         position: "relative",
         flexShrink: 0,
@@ -13960,7 +13955,7 @@ function avatar(t) {
     },
     mark: {
       base: {
-        ...center,
+        ...center2,
         ...square(s.s12),
         position: "absolute",
         inset: { right: -s.s4, bottom: -s.s4 },
@@ -14104,7 +14099,7 @@ function breadcrumb(t) {
 function button2(t) {
   const { colors: c, space: s, density: d } = t;
   const tone = (color) => ({ textColor: color });
-  const disc = (size) => ({ minWidth: size, height: size });
+  const disc = (size2) => ({ minWidth: size2, height: size2 });
   const primary = (color) => ({
     edgeRules: { bottom: { width: t.stroke.strong, color } }
   });
@@ -14460,7 +14455,7 @@ function carousel(t) {
 // src/lib/simian-herdr-ui/skins/simian-space/checkbox.ts
 function checkbox(t) {
   const { colors: c, density: d, space: s } = t;
-  const square = (size) => ({ width: size, height: size });
+  const square = (size2) => ({ width: size2, height: size2 });
   const fill = (bg) => ({ bg, borderColor: bg });
   const passive = { cursor: "default", hover: null, active: null };
   const textStates = { invalid: { textColor: c.danger }, disabled: { textColor: c.disabled } };
@@ -14630,11 +14625,11 @@ function collapsible(t) {
 // src/lib/simian-herdr-ui/skins/simian-space/empty-state.ts
 function emptyState2(t) {
   const { colors: c, space: s } = t;
-  const center = { alignItems: "center", justifyContent: "center" };
+  const center2 = { alignItems: "center", justifyContent: "center" };
   return {
     root: {
       base: {
-        ...center,
+        ...center2,
         width: "full",
         gap: s.s6,
         padding: { x: s.s20, y: s.s24 },
@@ -14645,7 +14640,7 @@ function emptyState2(t) {
     heading: {
       base: {
         fontFamily: HEADING_FONT2,
-        ...center,
+        ...center2,
         textColor: c.foreground,
         textSize: t.fontSize.title,
         lineHeight: t.lineHeight.title
@@ -14662,7 +14657,7 @@ function emptyState2(t) {
     reason: {
       base: {
         fontFamily: HEADING_FONT2,
-        ...center,
+        ...center2,
         minWidth: 0,
         textColor: c.soft,
         textSize: t.fontSize.md,
@@ -14670,7 +14665,7 @@ function emptyState2(t) {
       },
       densities: { compact: { textSize: t.fontSize.sm, lineHeight: t.lineHeight.sm } }
     },
-    action: { base: { ...center, margin: { top: s.s6 }, gap: s.s8 } }
+    action: { base: { ...center2, margin: { top: s.s6 }, gap: s.s8 } }
   };
 }
 
@@ -14679,7 +14674,7 @@ function keyboardHint(t) {
   const { colors: c, space: s, density: d } = t;
   const disabled = { textColor: c.disabled };
   const caption = { textSize: t.fontSize.xs, lineHeight: t.lineHeight.sm };
-  const key = (size, x) => ({ minHeight: size, minWidth: size, padding: { x } });
+  const key = (size2, x) => ({ minHeight: size2, minWidth: size2, padding: { x } });
   return {
     root: { base: { gap: s.s6, alignItems: "center" } },
     keys: { base: { gap: s.s4, alignItems: "center", flexShrink: 0 } },
@@ -14708,15 +14703,15 @@ function keyboardHint(t) {
 
 // src/lib/simian-herdr-ui/skins/simian-space/label.ts
 function label(t) {
-  const { colors: c, space: s, fontSize: size, lineHeight: line } = t;
-  const control = { textSize: size.sm, lineHeight: line.sm, fontWeight: t.fontWeight.medium };
+  const { colors: c, space: s, fontSize: size2, lineHeight: line } = t;
+  const control = { textSize: size2.sm, lineHeight: line.sm, fontWeight: t.fontWeight.medium };
   const type = {
-    densities: { compact: { textSize: size.xs } },
+    densities: { compact: { textSize: size2.xs } },
     sizes: {
-      xs: { textSize: size.xs, lineHeight: line.tight },
-      sm: { textSize: size.xs },
+      xs: { textSize: size2.xs, lineHeight: line.tight },
+      sm: { textSize: size2.xs },
       md: control,
-      lg: { textSize: size.md, lineHeight: line.body }
+      lg: { textSize: size2.md, lineHeight: line.body }
     },
     states: { disabled: { textColor: c.disabled } }
   };
@@ -14740,7 +14735,7 @@ function label(t) {
 // src/lib/simian-herdr-ui/skins/simian-space/label-value.ts
 function labelValue2(t) {
   const { colors: c, space: s, density: d } = t;
-  const glyph = (size) => ({ width: size, height: size, lineHeight: size });
+  const glyph = (size2) => ({ width: size2, height: size2, lineHeight: size2 });
   const secondary = { disabled: { textColor: c.muted } };
   const tones = {
     accent: { textColor: c.accent },
@@ -14843,7 +14838,7 @@ function listItem2(t) {
   const disabled = { textColor: c.disabled };
   const selected = { bg: c.selected };
   const fixed = { flexShrink: 0, alignItems: "center", justifyContent: "center" };
-  const glyph = (size) => ({ width: size, height: size, textSize: size, lineHeight: size });
+  const glyph = (size2) => ({ width: size2, height: size2, textSize: size2, lineHeight: size2 });
   const tones = {
     accent: { textColor: c.accent },
     warning: { textColor: c.warning },
@@ -14965,7 +14960,7 @@ function meter(t) {
     lineHeight: t.lineHeight.title,
     fontWeight: t.fontWeight.semibold
   };
-  const glyph = (size) => ({ width: size, height: size });
+  const glyph = (size2) => ({ width: size2, height: size2 });
   const compactGlyph = glyph(compact.glyph);
   const rail = { width: 3 * s.s32, height: t.control.progressH, flexShrink: 0 };
   const variants = {
@@ -15090,10 +15085,10 @@ function pagination(t) {
     space: s,
     density: { compact, regular }
   } = t;
-  const center = { alignItems: "center", justifyContent: "center", flexShrink: 0 };
+  const center2 = { alignItems: "center", justifyContent: "center", flexShrink: 0 };
   const disabled = { textColor: c.disabled };
   const target = {
-    ...center,
+    ...center2,
     height: regular.hitH,
     bg: c.plate,
     textColor: c.soft,
@@ -15123,7 +15118,7 @@ function pagination(t) {
     next: arrow,
     caption: {
       base: {
-        ...center,
+        ...center2,
         minWidth: s.s32 * 2 + s.s16,
         height: regular.hitH,
         bg: c.glass,
@@ -15157,7 +15152,7 @@ function pagination(t) {
       }
     },
     ellipsis: {
-      base: { ...center, minWidth: s.s16, height: regular.hitH, textColor: c.dim },
+      base: { ...center2, minWidth: s.s16, height: regular.hitH, textColor: c.dim },
       densities
     },
     spinner: pending(t)
@@ -15309,7 +15304,7 @@ function progress(t) {
 // src/lib/simian-herdr-ui/skins/simian-space/radio.ts
 function radio(t) {
   const { colors: c, density: d, space: s } = t;
-  const disc = (size) => ({ width: size, height: size, radius: t.radius.pill });
+  const disc = (size2) => ({ width: size2, height: size2, radius: t.radius.pill });
   const disabled = { textColor: c.disabled };
   return {
     root: {
@@ -15390,7 +15385,7 @@ function rating(t) {
     density: { compact, regular },
     space: s
   } = t;
-  const cell = (size) => ({ width: size, height: size });
+  const cell = (size2) => ({ width: size2, height: size2 });
   const passive = { cursor: "default", hover: null, active: null };
   const target = {
     alignItems: "center",
@@ -15537,7 +15532,7 @@ function scrollArea2(t) {
   const reserve = (edge) => ({
     padding: { top: s.s6, left: s.s8, right: edge, bottom: edge }
   });
-  const square = (size) => ({ width: size, height: size });
+  const square = (size2) => ({ width: size2, height: size2 });
   const reveal = { bg: c.well };
   return {
     root: {
@@ -15698,7 +15693,7 @@ function skeleton(t) {
     space: s,
     density: { compact, regular }
   } = t;
-  const image13 = (size) => ({ width: size, height: size });
+  const image13 = (size2) => ({ width: size2, height: size2 });
   const line = { truncate: true, lineHeight: t.lineHeight.sm };
   const band = (width, height) => ({ bg: c.rule, width, height });
   return {
@@ -15755,7 +15750,7 @@ function slider(t) {
     fontWeight: t.fontWeight.medium
   };
   const rail = { height: t.control.sliderTrackH, radius: t.radius.pill };
-  const disc = (size) => ({ width: size, height: size });
+  const disc = (size2) => ({ width: size2, height: size2 });
   const passive = { cursor: "default", hover: null, active: null };
   return {
     root: {
@@ -15829,11 +15824,11 @@ function spinner(t) {
     space: s,
     density: { regular, compact }
   } = t;
-  const arc = (size) => ({
-    width: size,
-    height: size,
-    textSize: size,
-    pendingIndicator: { size }
+  const arc = (size2) => ({
+    width: size2,
+    height: size2,
+    textSize: size2,
+    pendingIndicator: { size: size2 }
   });
   return {
     root: {
@@ -15883,12 +15878,12 @@ function stepper(t) {
   const disabled = { textColor: c.disabled };
   const bright = { textColor: c.foreground };
   const row = { gap: s.s4, alignItems: "center" };
-  const mark = (size, inset) => ({
-    width: size,
-    height: size,
+  const mark = (size2, inset) => ({
+    width: size2,
+    height: size2,
     margin: { left: inset }
   });
-  const axis = (size, inset) => ({ left: inset + (size - t.stroke.hairline) / 2 });
+  const axis = (size2, inset) => ({ left: inset + (size2 - t.stroke.hairline) / 2 });
   return {
     root: {
       base: { width: "full", gap: s.s4, alignItems: "center" },
@@ -16164,7 +16159,7 @@ function tabs(t) {
 // src/lib/simian-herdr-ui/skins/simian-space/tag.ts
 function tag(t) {
   const { colors: c, density: d, space: s } = t;
-  const square = (size) => ({ width: size, height: size });
+  const square = (size2) => ({ width: size2, height: size2 });
   const flexible = { minWidth: 0, flexGrow: 1, flexShrink: 1 };
   const disabled = { textColor: c.disabled };
   const target = {
@@ -16271,17 +16266,17 @@ function timeline(t) {
     space: s,
     density: { regular, compact }
   } = t;
-  const center = s.s8 + t.lineHeight.title / 2;
+  const center2 = s.s8 + t.lineHeight.title / 2;
   const compactCenter = s.s6 + t.lineHeight.sm / 2;
   const offset = (mid, height) => ({ padding: { top: mid - height / 2 } });
-  const node = (size) => ({ width: size, height: size, lineHeight: size });
+  const node = (size2) => ({ width: size2, height: size2, lineHeight: size2 });
   const disabled = { textColor: c.disabled };
   return {
     root: { base: { width: "full", gap: s.s4 } },
     row: { base: { width: "full", alignItems: "stretch", gap: s.s8 } },
     timestamp: {
       base: {
-        ...offset(center, t.lineHeight.sm),
+        ...offset(center2, t.lineHeight.sm),
         width: 2 * s.s32 + s.s24,
         flexShrink: 0,
         justifyContent: "end",
@@ -16297,7 +16292,7 @@ function timeline(t) {
       variants: { unreported: { textColor: c.unknown } }
     },
     rail: {
-      base: { ...offset(center, s.s10), width: s.s10, alignItems: "center", flexShrink: 0 },
+      base: { ...offset(center2, s.s10), width: s.s10, alignItems: "center", flexShrink: 0 },
       densities: { compact: { ...offset(compactCenter, s.s8), width: s.s8 } }
     },
     node: {
@@ -16325,7 +16320,7 @@ function timeline(t) {
         width: t.stroke.hairline,
         flexGrow: 1,
         bg: c.rule,
-        margin: { bottom: -(s.s4 + center - s.s10 / 2) }
+        margin: { bottom: -(s.s4 + center2 - s.s10 / 2) }
       },
       densities: { compact: { margin: { bottom: -(s.s4 + compactCenter - s.s8 / 2) } } }
     },
@@ -16390,7 +16385,7 @@ function toggle(t) {
     hover: { bg: c.selectedHover }
   };
   const held = { bg: c.press, textColor: c.foreground };
-  const glyph = (size) => ({ width: size, height: size, textSize: size, glyph: { size } });
+  const glyph = (size2) => ({ width: size2, height: size2, textSize: size2, glyph: { size: size2 } });
   const lit = { glyph: { color: c.foreground } };
   return {
     root: {
@@ -16494,7 +16489,7 @@ function toolbar(t) {
     density: { compact, regular }
   } = t;
   const marker = { width: t.stroke.strong, color: c.accent };
-  const center = { alignItems: "center", justifyContent: "center", flexShrink: 0 };
+  const center2 = { alignItems: "center", justifyContent: "center", flexShrink: 0 };
   return {
     root: {
       base: { padding: s.s8, alignItems: "center", bg: c.glass },
@@ -16518,7 +16513,7 @@ function toolbar(t) {
     },
     item: {
       base: {
-        ...center,
+        ...center2,
         minWidth: regular.hitH,
         height: regular.hitH,
         padding: { x: s.s8 },
@@ -16551,7 +16546,7 @@ function toolbar(t) {
       }
     },
     icon: {
-      base: { ...center, minWidth: t.control.iconSm, textSize: regular.glyph },
+      base: { ...center2, minWidth: t.control.iconSm, textSize: regular.glyph },
       densities: { compact: { textSize: compact.glyph } }
     },
     label: { base: { truncate: true, minWidth: 0 } },
@@ -23769,43 +23764,43 @@ function hasVectorPaintSupport() {
   const win = globalThis.window;
   return typeof win?.paint_path === "function" && typeof PathBuilder2?.fill === "function";
 }
-function applySkinStyle(element, style, partDomId, options) {
+function applySkinStyle(element2, style, partDomId, options) {
   if (style.position === "relative") {
-    element.relative();
+    element2.relative();
   } else if (style.position === "absolute") {
-    element.absolute();
+    element2.absolute();
   }
-  applyDimensions2(element, style);
-  applyBoxSpacing(element, style);
-  applyFlexAlignment(element, style);
+  applyDimensions2(element2, style);
+  applyBoxSpacing(element2, style);
+  applyFlexAlignment(element2, style);
   if (style.overflowHidden === true) {
-    element.overflow_hidden();
+    element2.overflow_hidden();
   }
   if (style.bg !== void 0) {
-    element.bg(style.bg);
+    element2.bg(style.bg);
   }
-  applyBorders(element, style);
-  applyRadius(element, style);
-  applyShadow(element, style.shadow);
-  applyTypography(element, style);
-  applyCursor(element, style.cursor);
+  applyBorders(element2, style);
+  applyRadius(element2, style);
+  applyShadow(element2, style.shadow);
+  applyTypography(element2, style);
+  applyCursor(element2, style.cursor);
   if (style.hover !== void 0 && style.hover !== null) {
     const hoverPatch = style.hover;
-    element.hover((hoverEl) => {
+    element2.hover((hoverEl) => {
       applyInteractivePatch(hoverEl, hoverPatch);
       return hoverEl;
     });
   }
   if (style.active !== void 0 && style.active !== null) {
     const activePatch = style.active;
-    element.active((activeEl) => {
+    element2.active((activeEl) => {
       applyInteractivePatch(activeEl, activePatch);
       return activeEl;
     });
   }
-  applyMotion(element, style, options?.reducedMotion === true);
-  applyVisualOverlays(element, style, partDomId);
-  return element;
+  applyMotion(element2, style, options?.reducedMotion === true);
+  applyVisualOverlays(element2, style, partDomId);
+  return element2;
 }
 var DEFAULT_SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 var DEFAULT_STATIC_BUSY_MARK = "…";
@@ -23834,12 +23829,12 @@ function renderSkinGlyph(style, fallbackOrientation = "right") {
 function renderSkinPendingIndicator(style, tokens, reducedMotion = false) {
   const spec = style.pendingIndicator ?? void 0;
   const tint = spec?.color ?? style.textColor ?? tokens.colors.accent;
-  const size = spec?.size ?? tokens.control.iconSm;
+  const size2 = spec?.size ?? tokens.control.iconSm;
   if (reducedMotion) {
     return div65().text_color(tint).text_size(style.textSize ?? tokens.fontSize.xs).child(spec?.staticMark ?? DEFAULT_STATIC_BUSY_MARK);
   }
   if (spec?.svgPath !== void 0) {
-    return svg9(spec.svgPath).size(size).text_color(tint).spin(Math.max(100, spec.spinMs ?? tokens.motion.cycleMs));
+    return svg9(spec.svgPath).size(size2).text_color(tint).spin(Math.max(100, spec.spinMs ?? tokens.motion.cycleMs));
   }
   const frames = spec?.frames ?? DEFAULT_SPINNER_FRAMES;
   const frameMs = Math.max(16, spec?.frameMs ?? tokens.motion.spinnerFrameMs);
@@ -24338,8 +24333,8 @@ function applyEdges(edges, writers) {
 
 // src/lib/simian-herdr-ui/adapter/meta.ts
 var PART_META_MAP = /* @__PURE__ */ new WeakMap();
-function attachPartMeta(element, meta) {
-  PART_META_MAP.set(element, meta);
+function attachPartMeta(element2, meta) {
+  PART_META_MAP.set(element2, meta);
 }
 
 // src/lib/simian-herdr-ui/adapter/render-part.ts
@@ -26653,9 +26648,9 @@ function projectButtonPartState(s) {
     pressCount: s.pressCount
   };
 }
-function resolveIconDimension(tokens, size, density) {
-  if (size !== void 0) {
-    switch (size) {
+function resolveIconDimension(tokens, size2, density) {
+  if (size2 !== void 0) {
+    switch (size2) {
       case "xs":
         return tokens.control.iconXs;
       case "sm":
@@ -27100,14 +27095,14 @@ function projectAvatarPartState(s) {
     shape: s.shape
   };
 }
-function resolveIconSize(tokens, size, density) {
+function resolveIconSize(tokens, size2, density) {
   const bySize = {
     xs: tokens.control.iconXs,
     sm: tokens.control.iconSm,
     md: tokens.control.iconMd,
     lg: tokens.control.iconLg
   };
-  if (size !== void 0) return bySize[size];
+  if (size2 !== void 0) return bySize[size2];
   return density === "compact" ? tokens.density.compact.glyph : tokens.density.regular.glyph;
 }
 
@@ -27269,14 +27264,14 @@ var AVATAR_CATALOGUE_ENTRY = {
             })
           ),
           ...AVATAR_SIZES.map(
-            (size) => renderLabeledSample(
+            (size2) => renderLabeledSample(
               ctx,
-              `sink-avatar-size-row-${size}`,
-              size.toUpperCase(),
+              `sink-avatar-size-row-${size2}`,
+              size2.toUpperCase(),
               renderAvatar(ctx, {
-                id: `sink-avatar-size-${size}`,
-                name: size.toUpperCase(),
-                size,
+                id: `sink-avatar-size-${size2}`,
+                name: size2.toUpperCase(),
+                size: size2,
                 statusTone: "accent"
               })
             )
@@ -27963,10 +27958,10 @@ var BUTTON_CATALOGUE_ENTRY = {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex56().id("scene-button-sizes").gap(tokens.space.s8).items_center().flex_wrap().children([
           ...BUTTON_SIZES.map(
-            (size) => renderButton(ctx, {
-              id: `sink-btn-size-${size}`,
-              label: `Size ${size.toUpperCase()}`,
-              size
+            (size2) => renderButton(ctx, {
+              id: `sink-btn-size-${size2}`,
+              label: `Size ${size2.toUpperCase()}`,
+              size: size2
             })
           ),
           renderButton(ctx, {
@@ -29030,12 +29025,12 @@ function renderCheckbox(context, options) {
     focused,
     tone,
     density,
-    size,
+    size: size2,
     instance: explicitInstance,
     ...primOpts
   } = options;
   const instance = mountPrimitive(checkboxPrimitive, primOpts, env, explicitInstance);
-  const shared = { instance, context, tone, density, size };
+  const shared = { instance, context, tone, density, size: size2 };
   const currentChecked = instance.getState().checked;
   const indicatorEl = renderPart({
     ...shared,
@@ -30047,10 +30042,10 @@ var labelPrimitive = definePrimitive({
 });
 function renderLabel(context, options) {
   const env = resolveRenderEnvironment(context);
-  const { density, size, tooltip: tooltip2, instance: explicitInstance, ...primOpts } = options;
+  const { density, size: size2, tooltip: tooltip2, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(labelPrimitive, primOpts, env, explicitInstance);
   const snapshot = instance.getState();
-  const shared = { instance, context, density, size };
+  const shared = { instance, context, density, size: size2 };
   const captionEl = renderPart({
     ...shared,
     part: instance.part("caption"),
@@ -34324,7 +34319,7 @@ var segmentedControlPrimitive = definePrimitive({
 });
 function renderSegmentedControl(context, options) {
   const env = resolveRenderEnvironment(context);
-  const { items, density, size, instance: explicitInstance, ...primitiveOpts } = options;
+  const { items, density, size: size2, instance: explicitInstance, ...primitiveOpts } = options;
   const fullWidth = options.fullWidth;
   const resolvedDefault = options.value === void 0 ? options.defaultValue ?? items.find((i) => i.disabled !== true)?.value ?? items[0]?.value : void 0;
   const instance = mountPrimitive(
@@ -34347,8 +34342,8 @@ function renderSegmentedControl(context, options) {
     })
   );
   for (const sp of slotPropsList) instance.part("segment", sp);
-  const glyphSize = resolveGlyphSize(env.tokens, size, density ?? env.density);
-  const shared = { instance, context, density, size };
+  const glyphSize = resolveGlyphSize(env.tokens, size2, density ?? env.density);
+  const shared = { instance, context, density, size: size2 };
   const children = [];
   for (let i = 0; i < total; i += 1) {
     const item = items[i];
@@ -34407,14 +34402,14 @@ function projectSegmentState(s, ctx) {
     focused: s.focusedKey === ctx.key
   };
 }
-function resolveGlyphSize(t, size, density) {
-  if (size !== void 0) {
+function resolveGlyphSize(t, size2, density) {
+  if (size2 !== void 0) {
     return {
       xs: t.control.iconXs,
       sm: t.control.iconSm,
       md: t.control.iconMd,
       lg: t.control.iconLg
-    }[size];
+    }[size2];
   }
   return density === "compact" ? t.density.compact.glyph : t.density.regular.glyph;
 }
@@ -35345,7 +35340,7 @@ function renderSpinner(context, options) {
     variant,
     tone,
     density,
-    size,
+    size: size2,
     reducedMotion,
     tooltip: tooltip2,
     instance: explicitInstance,
@@ -35359,7 +35354,7 @@ function renderSpinner(context, options) {
     variant: variant ?? "plate",
     tone,
     density,
-    size,
+    size: size2,
     reducedMotion
   };
   const arcEl = renderPart({
@@ -35650,7 +35645,7 @@ var stepperPrimitive = definePrimitive({
 });
 function renderStepper(context, options) {
   const env = resolveRenderEnvironment(context);
-  const { steps, tone, density, size, instance: explicitInstance, ...primOpts } = options;
+  const { steps, tone, density, size: size2, instance: explicitInstance, ...primOpts } = options;
   const fallbackValue = primOpts.value === void 0 && primOpts.defaultValue === void 0 ? steps.find((st) => st.status === "current")?.id ?? steps[0]?.id : primOpts.defaultValue;
   const instance = mountPrimitive(
     stepperPrimitive,
@@ -35690,7 +35685,7 @@ function renderStepper(context, options) {
     variant: s.orientation,
     tone,
     density,
-    size
+    size: size2
   };
   const rootChildren = [];
   for (let i = 0; i < steps.length; i += 1) {
@@ -36781,8 +36776,8 @@ function tagFlags(o) {
     pending: o.pending === true
   };
 }
-function iconOrText(icon, text, size) {
-  return icon !== void 0 ? svg19(icon).size(size) : text;
+function iconOrText(icon, text, size2) {
+  return icon !== void 0 ? svg19(icon).size(size2) : text;
 }
 function controlAttrs(disabled, focusableWhenDisabled, pending2) {
   return {
@@ -37558,11 +37553,11 @@ function projectTogglePartState(s) {
     iconOnly: s.label.length === 0
   };
 }
-function resolveIconDimension2(tokens, size, density) {
-  if (size === "xs") return tokens.control.iconXs;
-  if (size === "sm") return tokens.control.iconSm;
-  if (size === "lg") return tokens.control.iconLg;
-  if (size === "md") return tokens.control.iconMd;
+function resolveIconDimension2(tokens, size2, density) {
+  if (size2 === "xs") return tokens.control.iconXs;
+  if (size2 === "sm") return tokens.control.iconSm;
+  if (size2 === "lg") return tokens.control.iconLg;
+  if (size2 === "md") return tokens.control.iconMd;
   return density === "compact" ? tokens.density.compact.glyph : tokens.density.regular.glyph;
 }
 
@@ -39363,14 +39358,14 @@ function cloudOpacities(contextShare) {
   const overcastOpacity = s <= 0.48 ? 0 : clampUnit((s - 0.48) / 0.52, 0, 1);
   return { cumulusOpacity, overcastOpacity, notReported: false };
 }
-function surfaceCacheKey(spec, size, extra = "") {
+function surfaceCacheKey(spec, size2, extra = "") {
   const s = Math.trunc(spec.seed) >>> 0;
   const r = spec.rings ? "r1" : "r0";
-  return `${spec.biome}_s${s}_${size}_${r}_${BODY_PNG_ENCODER_VERSION}${extra ? `_${extra}` : ""}`;
+  return `${spec.biome}_s${s}_${size2}_${r}_${BODY_PNG_ENCODER_VERSION}${extra ? `_${extra}` : ""}`;
 }
-function cloudCacheKey(seed, size) {
+function cloudCacheKey(seed, size2) {
   const s = Math.trunc(seed) >>> 0;
-  return `clouds_s${s}_${size}_${BODY_PNG_ENCODER_VERSION}`;
+  return `clouds_s${s}_${size2}_${BODY_PNG_ENCODER_VERSION}`;
 }
 function formatContextShare(contextShare) {
   if (contextShare === null) return "Not reported";
@@ -39471,26 +39466,26 @@ async function projectOnionLayerAsync(layer, options, yieldFn) {
       rgba: new Uint8Array(options.size * options.size * 4)
     };
   }
-  const size = options.size;
-  const rgba = new Uint8Array(size * size * 4);
-  const chunkRows = size >= 256 ? 32 : size;
-  for (let y = 0; y < size; y += chunkRows) {
-    renderMapLayerRows(rgba, layer, layer.content, options, y, Math.min(size, y + chunkRows));
-    if (y + chunkRows < size) {
+  const size2 = options.size;
+  const rgba = new Uint8Array(size2 * size2 * 4);
+  const chunkRows = size2 >= 256 ? 32 : size2;
+  for (let y = 0; y < size2; y += chunkRows) {
+    renderMapLayerRows(rgba, layer, layer.content, options, y, Math.min(size2, y + chunkRows));
+    if (y + chunkRows < size2) {
       await yieldFn();
     }
   }
   return {
     kind: "pixels",
-    width: size,
-    height: size,
+    width: size2,
+    height: size2,
     rgba
   };
 }
-function createSurfaceLayer(spec, size, rotation, opacity = 1) {
+function createSurfaceLayer(spec, size2, rotation, opacity = 1) {
   const seed = spec.seed >>> 0;
   const palette = GENERATED_BIOME_PALETTES[spec.biome];
-  const octaves = octavesForSize(size);
+  const octaves = octavesForSize(size2);
   const seedAngle = seed * 0.6180339887 % 1 * Math.PI * 2;
   const cosS = Math.cos(seedAngle);
   const sinS = Math.sin(seedAngle);
@@ -39517,8 +39512,8 @@ function createSurfaceLayer(spec, size, rotation, opacity = 1) {
     }
   };
 }
-function createCloudLayer(seed, size, deck, rotation, opacity = 1) {
-  const octaves = Math.min(3, octavesForSize(size));
+function createCloudLayer(seed, size2, deck, rotation, opacity = 1) {
+  const octaves = Math.min(3, octavesForSize(size2));
   const cloudSeed = (seed >>> 0) + 4099 >>> 0;
   const baseAngle = cloudSeed * 0.381966011 % 1 * Math.PI * 2;
   const cosA = Math.cos(baseAngle);
@@ -39556,9 +39551,9 @@ function createCloudLayer(seed, size, deck, rotation, opacity = 1) {
 }
 var ONION_SURFACE_AXIS = tiltedAxis(0.14, 0.2);
 var ONION_CLOUD_AXIS = tiltedAxis(-0.24, -0.44);
-function octavesForSize(size) {
-  if (size <= 32) return 2;
-  if (size <= 96) return 3;
+function octavesForSize(size2) {
+  if (size2 <= 32) return 2;
+  if (size2 <= 96) return 3;
   return 4;
 }
 function latLonToUnitVec3(lat, lon) {
@@ -39609,11 +39604,11 @@ function projectPointsLayer(layer, content, options) {
   });
 }
 function renderMapLayerRows(rgba, layer, content, options, yStart, yEnd) {
-  const size = options.size;
-  const half = size * 0.5;
-  const baseR = options.baseRadiusPx ?? size * SPHERE_RADIUS_FRAC;
-  const radius = baseR * layer.radius;
-  const invR = 1 / radius;
+  const size2 = options.size;
+  const half = size2 * 0.5;
+  const baseR = options.baseRadiusPx ?? size2 * SPHERE_RADIUS_FRAC;
+  const radius2 = baseR * layer.radius;
+  const invR = 1 / radius2;
   const aaWidth = Math.max(0.012, 1.35 * invR);
   const layerOpacity = clampUnit(layer.opacity, 0, 1);
   if (layerOpacity <= 0) return;
@@ -39626,10 +39621,10 @@ function renderMapLayerRows(rgba, layer, content, options, yStart, yEnd) {
   for (let y = yStart; y < yEnd; y += 1) {
     const ny = (y + 0.5 - half) * invR;
     const ny2 = ny * ny;
-    for (let x = 0; x < size; x += 1) {
+    for (let x = 0; x < size2; x += 1) {
       const nx = (x + 0.5 - half) * invR;
       const d2 = nx * nx + ny2;
-      const idx = (y * size + x) * 4;
+      const idx = (y * size2 + x) * 4;
       if (content.shading === "surface" && palette !== void 0 && d2 >= 1 + aaWidth * 4) {
         writeOuterHaloPixel(rgba, idx, palette, nx, ny, d2, layerOpacity);
         continue;
@@ -39818,36 +39813,36 @@ function createLiveSurfaceLayer(map, biome, angleRad, axis = ONION_SURFACE_AXIS)
     }
   };
 }
-function getSphereGeometryLut(size, tiltXRad = LIVE_SURFACE_TILT_X, tiltZRad = LIVE_SURFACE_TILT_Z) {
-  const key = `${size}_${tiltXRad.toFixed(4)}_${tiltZRad.toFixed(4)}`;
+function getSphereGeometryLut(size2, tiltXRad = LIVE_SURFACE_TILT_X, tiltZRad = LIVE_SURFACE_TILT_Z) {
+  const key = `${size2}_${tiltXRad.toFixed(4)}_${tiltZRad.toFixed(4)}`;
   const cached = geometryLutCache.get(key);
   if (cached !== void 0) return cached;
-  const lut = buildSphereGeometryLut(size, tiltXRad, tiltZRad, key);
+  const lut = buildSphereGeometryLut(size2, tiltXRad, tiltZRad, key);
   geometryLutCache.set(key, lut);
   return lut;
 }
-function getSphereShadingLut(size) {
-  const cached = shadingLutCache.get(size);
+function getSphereShadingLut(size2) {
+  const cached = shadingLutCache.get(size2);
   if (cached !== void 0) return cached;
-  const lut = buildSphereShadingLut(size);
-  shadingLutCache.set(size, lut);
+  const lut = buildSphereShadingLut(size2);
+  shadingLutCache.set(size2, lut);
   return lut;
 }
-function renderStaticGlowOverlayRgba(size, rimColor) {
-  const rgba = new Uint8Array(size * size * 4);
-  const half = size * 0.5;
-  const radius = size * SPHERE_RADIUS_FRAC;
-  const invR = 1 / radius;
+function renderStaticGlowOverlayRgba(size2, rimColor) {
+  const rgba = new Uint8Array(size2 * size2 * 4);
+  const half = size2 * 0.5;
+  const radius2 = size2 * SPHERE_RADIUS_FRAC;
+  const invR = 1 / radius2;
   const haloMax = 1.15;
   const haloMax2 = haloMax * haloMax;
   const seamInner = Math.max(0.92, 1 - 1.6 * invR);
   const rimR = rimColor[0];
   const rimG = rimColor[1];
   const rimB = rimColor[2];
-  for (let y = 0; y < size; y += 1) {
+  for (let y = 0; y < size2; y += 1) {
     const ny = (y + 0.5 - half) * invR;
     const ny2 = ny * ny;
-    for (let x = 0; x < size; x += 1) {
+    for (let x = 0; x < size2; x += 1) {
       const nx = (x + 0.5 - half) * invR;
       const d2 = nx * nx + ny2;
       if (d2 >= haloMax2) continue;
@@ -39863,7 +39858,7 @@ function renderStaticGlowOverlayRgba(size, rimColor) {
         alpha = edgeBand * (0.14 + 0.4 * litSide);
       }
       if (alpha > 4e-3) {
-        const idx = (y * size + x) * 4;
+        const idx = (y * size2 + x) * 4;
         rgba[idx] = rimR;
         rgba[idx + 1] = rimG;
         rgba[idx + 2] = rimB;
@@ -39873,13 +39868,13 @@ function renderStaticGlowOverlayRgba(size, rimColor) {
   }
   return rgba;
 }
-function renderLiveSphereSurfaceFrame(layer, size, frameBuf, tiltXRad = LIVE_SURFACE_TILT_X, tiltZRad = LIVE_SURFACE_TILT_Z, clockMs = nowPerfMs) {
+function renderLiveSphereSurfaceFrame(layer, size2, frameBuf, tiltXRad = LIVE_SURFACE_TILT_X, tiltZRad = LIVE_SURFACE_TILT_Z, clockMs = nowPerfMs) {
   const t0 = clockMs();
   if (layer.content.kind !== "diffuse-map") {
     return { scriptMs: 0, activePixels: 0, byteLength: frameBuf.bytes.length };
   }
-  const geom = getSphereGeometryLut(size, tiltXRad, tiltZRad);
-  const shade = getSphereShadingLut(size);
+  const geom = getSphereGeometryLut(size2, tiltXRad, tiltZRad);
+  const shade = getSphereShadingLut(size2);
   const map = layer.content.map;
   const mapRgba = map.rgba;
   const specMask = map.specMask;
@@ -39978,18 +39973,18 @@ function crossVec3(a, b) {
     z: a.x * b.y - a.y * b.x
   };
 }
-function buildSphereGeometryLut(size, tiltXRad, tiltZRad, key) {
-  const half = size * 0.5;
-  const radius = size * SPHERE_RADIUS_FRAC;
-  const invR = 1 / radius;
+function buildSphereGeometryLut(size2, tiltXRad, tiltZRad, key) {
+  const half = size2 * 0.5;
+  const radius2 = size2 * SPHERE_RADIUS_FRAC;
+  const invR = 1 / radius2;
   const up = tiltedAxis(tiltXRad, tiltZRad);
   const right = normalizeVec3(crossVec3(up, { x: 0, y: 0, z: 1 }));
   const forward = normalizeVec3(crossVec3(right, up));
   let count = 0;
-  for (let y = 0; y < size; y += 1) {
+  for (let y = 0; y < size2; y += 1) {
     const ny = (y + 0.5 - half) * invR;
     const ny2 = ny * ny;
-    for (let x = 0; x < size; x += 1) {
+    for (let x = 0; x < size2; x += 1) {
       const nx = (x + 0.5 - half) * invR;
       if (nx * nx + ny2 <= 1) count += 1;
     }
@@ -39999,10 +39994,10 @@ function buildSphereGeometryLut(size, tiltXRad, tiltZRad, key) {
   const vFixed = new Uint16Array(count);
   const discAlpha = new Uint8Array(count);
   let k = 0;
-  for (let y = 0; y < size; y += 1) {
+  for (let y = 0; y < size2; y += 1) {
     const ny = (y + 0.5 - half) * invR;
     const ny2 = ny * ny;
-    for (let x = 0; x < size; x += 1) {
+    for (let x = 0; x < size2; x += 1) {
       const nx = (x + 0.5 - half) * invR;
       const d2 = nx * nx + ny2;
       if (d2 > 1) continue;
@@ -40015,7 +40010,7 @@ function buildSphereGeometryLut(size, tiltXRad, tiltZRad, key) {
       const lon = Math.atan2(lx, lz);
       const uNorm = (lon + Math.PI) / (Math.PI * 2);
       const vNorm = (lat + Math.PI * 0.5) / Math.PI;
-      pixelOffset[k] = (y * size + x) * 4;
+      pixelOffset[k] = (y * size2 + x) * 4;
       uFixed[k] = Math.floor(uNorm * 65536) & 65535;
       vFixed[k] = Math.min(65535, Math.max(0, Math.floor(vNorm * 65536)));
       discAlpha[k] = 255;
@@ -40024,7 +40019,7 @@ function buildSphereGeometryLut(size, tiltXRad, tiltZRad, key) {
   }
   return {
     key,
-    size,
+    size: size2,
     tiltXRad,
     tiltZRad,
     pixelCount: count,
@@ -40034,15 +40029,15 @@ function buildSphereGeometryLut(size, tiltXRad, tiltZRad, key) {
     discAlpha
   };
 }
-function buildSphereShadingLut(size) {
-  const half = size * 0.5;
-  const radius = size * SPHERE_RADIUS_FRAC;
-  const invR = 1 / radius;
+function buildSphereShadingLut(size2) {
+  const half = size2 * 0.5;
+  const radius2 = size2 * SPHERE_RADIUS_FRAC;
+  const invR = 1 / radius2;
   let discCount = 0;
-  for (let y = 0; y < size; y += 1) {
+  for (let y = 0; y < size2; y += 1) {
     const ny = (y + 0.5 - half) * invR;
     const ny2 = ny * ny;
-    for (let x = 0; x < size; x += 1) {
+    for (let x = 0; x < size2; x += 1) {
       const nx = (x + 0.5 - half) * invR;
       if (nx * nx + ny2 <= 1) discCount += 1;
     }
@@ -40052,10 +40047,10 @@ function buildSphereShadingLut(size) {
   const specAdd = new Uint8Array(discCount);
   const rimAmt = new Uint8Array(discCount);
   let k = 0;
-  for (let y = 0; y < size; y += 1) {
+  for (let y = 0; y < size2; y += 1) {
     const ny = (y + 0.5 - half) * invR;
     const ny2 = ny * ny;
-    for (let x = 0; x < size; x += 1) {
+    for (let x = 0; x < size2; x += 1) {
       const nx = (x + 0.5 - half) * invR;
       const d2 = nx * nx + ny2;
       if (d2 > 1) continue;
@@ -40076,7 +40071,7 @@ function buildSphereShadingLut(size) {
     }
   }
   return {
-    size,
+    size: size2,
     pixelCount: discCount,
     shadeMul,
     twilightAmt,
@@ -40086,15 +40081,15 @@ function buildSphereShadingLut(size) {
 }
 
 // src/mods/simian-space/model/body/planetary-rings.ts
-function renderRingsRgba(spec, size) {
-  const width = Math.round(size * RING_WIDTH_FRAC);
-  const height = size;
+function renderRingsRgba(spec, size2) {
+  const width = Math.round(size2 * RING_WIDTH_FRAC);
+  const height = size2;
   const back = new Uint8Array(width * height * 4);
   const front = new Uint8Array(width * height * 4);
   const palette = GENERATED_BIOME_PALETTES[spec.biome];
   const cx = width * 0.5;
   const cy = height * 0.5;
-  const sphereR = size * SPHERE_RADIUS_FRAC;
+  const sphereR = size2 * SPHERE_RADIUS_FRAC;
   const innerR = sphereR * 1.11;
   const outerR = sphereR * 1.33;
   const tiltY = 0.34;
@@ -40607,55 +40602,55 @@ function makeChunk(type, data) {
 
 // src/mods/simian-space/model/body/sphere-clouds.ts
 var UPRIGHT_AXIS = tiltedAxis(0, 0);
-async function renderSphereCloudsRgbaAsync(seed, size, lonOffsetRad, yieldFn) {
+async function renderSphereCloudsRgbaAsync(seed, size2, lonOffsetRad, yieldFn) {
   const rot = { axis: UPRIGHT_AXIS, angleRad: lonOffsetRad };
-  const cumLayer = createCloudLayer(seed, size, "cumulus", rot);
-  const overLayer = createCloudLayer(seed, size, "overcast", rot);
-  const cumProj = await projectOnionLayerAsync(cumLayer, { size }, yieldFn);
+  const cumLayer = createCloudLayer(seed, size2, "cumulus", rot);
+  const overLayer = createCloudLayer(seed, size2, "overcast", rot);
+  const cumProj = await projectOnionLayerAsync(cumLayer, { size: size2 }, yieldFn);
   await yieldFn();
-  const overProj = await projectOnionLayerAsync(overLayer, { size }, yieldFn);
+  const overProj = await projectOnionLayerAsync(overLayer, { size: size2 }, yieldFn);
   return {
-    cumulus: cumProj.kind === "pixels" ? cumProj.rgba : new Uint8Array(size * size * 4),
-    overcast: overProj.kind === "pixels" ? overProj.rgba : new Uint8Array(size * size * 4)
+    cumulus: cumProj.kind === "pixels" ? cumProj.rgba : new Uint8Array(size2 * size2 * 4),
+    overcast: overProj.kind === "pixels" ? overProj.rgba : new Uint8Array(size2 * size2 * 4)
   };
 }
 
 // src/mods/simian-space/model/body/sphere-surface.ts
 var UPRIGHT_AXIS2 = tiltedAxis(0, 0);
-function renderSphereSurfaceRgba(spec, size, lonOffsetRad = 0) {
-  const layer = createSurfaceLayer(spec, size, {
+function renderSphereSurfaceRgba(spec, size2, lonOffsetRad = 0) {
+  const layer = createSurfaceLayer(spec, size2, {
     axis: UPRIGHT_AXIS2,
     angleRad: lonOffsetRad
   });
-  const projected = projectOnionLayer(layer, { size });
-  return projected.kind === "pixels" ? projected.rgba : new Uint8Array(size * size * 4);
+  const projected = projectOnionLayer(layer, { size: size2 });
+  return projected.kind === "pixels" ? projected.rgba : new Uint8Array(size2 * size2 * 4);
 }
-async function renderSphereSurfaceRgbaAsync(spec, size, lonOffsetRad, yieldFn) {
-  const layer = createSurfaceLayer(spec, size, {
+async function renderSphereSurfaceRgbaAsync(spec, size2, lonOffsetRad, yieldFn) {
+  const layer = createSurfaceLayer(spec, size2, {
     axis: UPRIGHT_AXIS2,
     angleRad: lonOffsetRad
   });
-  const projected = await projectOnionLayerAsync(layer, { size }, yieldFn);
-  return projected.kind === "pixels" ? projected.rgba : new Uint8Array(size * size * 4);
+  const projected = await projectOnionLayerAsync(layer, { size: size2 }, yieldFn);
+  return projected.kind === "pixels" ? projected.rgba : new Uint8Array(size2 * size2 * 4);
 }
 
 // src/mods/simian-space/model/body/pixels.ts
-async function generatePixelBodyPngsAsync(spec, size, yieldFn, lonOffsetRad = 0) {
+async function generatePixelBodyPngsAsync(spec, size2, yieldFn, lonOffsetRad = 0) {
   const t0 = nowPerfMs();
-  const surfaceRgba = await renderSphereSurfaceRgbaAsync(spec, size, lonOffsetRad, yieldFn);
+  const surfaceRgba = await renderSphereSurfaceRgbaAsync(spec, size2, lonOffsetRad, yieldFn);
   await yieldFn();
-  const surfacePng = encodeRgbaPng(size, size, surfaceRgba);
+  const surfacePng = encodeRgbaPng(size2, size2, surfaceRgba);
   const t1 = nowPerfMs();
   await yieldFn();
-  const clouds = await renderSphereCloudsRgbaAsync(spec.seed, size, lonOffsetRad, yieldFn);
+  const clouds = await renderSphereCloudsRgbaAsync(spec.seed, size2, lonOffsetRad, yieldFn);
   await yieldFn();
-  const cumulusPng = encodeRgbaPng(size, size, clouds.cumulus);
-  const overcastPng = encodeRgbaPng(size, size, clouds.overcast);
+  const cumulusPng = encodeRgbaPng(size2, size2, clouds.cumulus);
+  const overcastPng = encodeRgbaPng(size2, size2, clouds.overcast);
   const t2 = nowPerfMs();
   if (spec.rings) {
     await yieldFn();
   }
-  const rings = encodeOptionalRings(spec, size);
+  const rings = encodeOptionalRings(spec, size2);
   const t3 = nowPerfMs();
   return {
     surfacePng,
@@ -40667,16 +40662,16 @@ async function generatePixelBodyPngsAsync(spec, size, yieldFn, lonOffsetRad = 0)
     ringMs: t3 - t2
   };
 }
-function encodeOptionalRings(spec, size) {
+function encodeOptionalRings(spec, size2) {
   if (!spec.rings) {
     return {
       ringBackPng: null,
       ringFrontPng: null,
-      ringWidth: Math.round(size * RING_WIDTH_FRAC),
-      ringHeight: size
+      ringWidth: Math.round(size2 * RING_WIDTH_FRAC),
+      ringHeight: size2
     };
   }
-  const rings = renderRingsRgba(spec, size);
+  const rings = renderRingsRgba(spec, size2);
   return {
     ringBackPng: encodeRgbaPng(rings.width, rings.height, rings.back),
     ringFrontPng: encodeRgbaPng(rings.width, rings.height, rings.front),
@@ -40723,24 +40718,24 @@ var GeneratedBodyAssetStore = class {
     return bundle;
   }
   /** Ensures a compact 32px surface PNG exists for stress-testing varied seeds and biomes. */
-  async ensureStressSurface(spec, size) {
+  async ensureStressSurface(spec, size2) {
     if (checking2()) return null;
-    const key = `stress-${spec.biome}-s${spec.seed >>> 0}-${size}-${BODY_PNG_ENCODER_VERSION}.png`;
+    const key = `stress-${spec.biome}-s${spec.seed >>> 0}-${size2}-${BODY_PNG_ENCODER_VERSION}.png`;
     if (this.written.has(key)) return relPath(key);
-    const rgba = renderSphereSurfaceRgba(spec, size);
-    const png = encodeRgbaPng(size, size, rgba);
-    return await this.writeVerifiedPng(key, png, size, size);
+    const rgba = renderSphereSurfaceRgba(spec, size2);
+    const png = encodeRgbaPng(size2, size2, rgba);
+    return await this.writeVerifiedPng(key, png, size2, size2);
   }
   /**
    * Ensures ONE static atmospheric glow overlay PAM (`P7` RGBA) exists for `(size, biome)`.
    * Written once and never rewritten while turning so the halo cannot strobe.
    */
-  async ensureLiveGlowOverlay(size, biome) {
+  async ensureLiveGlowOverlay(size2, biome) {
     if (checking2()) return null;
-    const fileName = `glow-${biome}-${size}.pam`;
+    const fileName = `glow-${biome}-${size2}.pam`;
     if (this.written.has(fileName)) return relPath(fileName);
-    const rgba = renderStaticGlowOverlayRgba(size, GENERATED_BIOME_PALETTES[biome].rim);
-    const pam = encodePamRgba(size, size, rgba);
+    const rgba = renderStaticGlowOverlayRgba(size2, GENERATED_BIOME_PALETTES[biome].rim);
+    const pam = encodePamRgba(size2, size2, rgba);
     return await this.writeOnce(fileName, pam);
   }
   /**
@@ -40828,15 +40823,15 @@ var GeneratedBodyAssetStore = class {
   async preparePlanetSizes(spec, yieldFn) {
     const pixels = {};
     const timings = [];
-    for (const size of GENERATED_BODY_SIZES) {
+    for (const size2 of GENERATED_BODY_SIZES) {
       await yieldFn();
-      const surfKey = surfaceCacheKey(spec, size);
-      const cKey = cloudCacheKey(spec.seed, size);
-      const px = await generatePixelBodyPngsAsync(spec, size, yieldFn);
+      const surfKey = surfaceCacheKey(spec, size2);
+      const cKey = cloudCacheKey(spec.seed, size2);
+      const px = await generatePixelBodyPngsAsync(spec, size2, yieldFn);
       const tW0 = nowPerfMs();
-      const surface = await this.writeVerifiedPng(`surf-${surfKey}.png`, px.surfacePng, size, size);
-      const cumulus = await this.writeVerifiedPng(`cum-${cKey}.png`, px.cumulusPng, size, size);
-      const overcast = await this.writeVerifiedPng(`over-${cKey}.png`, px.overcastPng, size, size);
+      const surface = await this.writeVerifiedPng(`surf-${surfKey}.png`, px.surfacePng, size2, size2);
+      const cumulus = await this.writeVerifiedPng(`cum-${cKey}.png`, px.cumulusPng, size2, size2);
+      const overcast = await this.writeVerifiedPng(`over-${cKey}.png`, px.overcastPng, size2, size2);
       const ringBack = px.ringBackPng !== null ? await this.writeVerifiedPng(
         `rb-${surfKey}.png`,
         px.ringBackPng,
@@ -40850,7 +40845,7 @@ var GeneratedBodyAssetStore = class {
         px.ringHeight
       ) : null;
       const writeMs = nowPerfMs() - tW0;
-      pixels[size] = {
+      pixels[size2] = {
         surface,
         cumulus,
         overcast,
@@ -40861,7 +40856,7 @@ var GeneratedBodyAssetStore = class {
       };
       const totalBytes = px.surfacePng.length + px.cumulusPng.length + px.overcastPng.length + (px.ringBackPng?.length ?? 0) + (px.ringFrontPng?.length ?? 0);
       timings.push({
-        size,
+        size: size2,
         surfaceMs: px.surfaceMs,
         cloudMs: px.cloudMs,
         ringMs: px.ringMs,
@@ -40980,6 +40975,773 @@ function buildOrbitSpinSvg() {
     '  <circle cx="50" cy="8" r="3.4" fill="currentColor"/>',
     "</svg>"
   ].join("\n");
+}
+
+// src/mods/simian-space/io/svg-planet-assets.ts
+import { mkdir as mkdir2, writeFile as writeFile2 } from "fs/promises";
+import { appHome as appHome2, checking as checking3 } from "herdr";
+import { join as join2 } from "path";
+
+// src/mods/simian-space/model/planet/graph.ts
+function element(kind, attributes = {}, children = [], text = "") {
+  const name = /^[A-Za-z_][A-Za-z0-9_.:-]*$/;
+  if (name.test(kind) === false || Object.keys(attributes).some((key) => name.test(key) === false)) {
+    throw new Error("Invalid XML name");
+  }
+  return Object.freeze({
+    kind,
+    attributes: Object.freeze({ ...attributes }),
+    children: Object.freeze([...children]),
+    text
+  });
+}
+var FilterGraph = class {
+  source = Object.freeze({
+    result: "SourceGraphic",
+    ordinal: -1,
+    space: "screen",
+    channels: "color"
+  });
+  handles = /* @__PURE__ */ new Set([this.source]);
+  names = /* @__PURE__ */ new Set(["SourceGraphic", "SourceAlpha"]);
+  nodes = [];
+  mergeNode(field) {
+    if (this.handles.has(field) === false || field.result === void 0) {
+      throw new Error("Merge requires a named input from this graph");
+    }
+    return element("feMergeNode", { in: field.result });
+  }
+  get primitives() {
+    return Object.freeze([...this.nodes]);
+  }
+  add(kind, attributes, space, channels, inputs = {}, children = []) {
+    const attrs = { ...attributes };
+    for (const key of ["in", "in2"]) {
+      const field2 = inputs[key];
+      if (field2 === void 0) continue;
+      if (this.handles.has(field2) === false) throw new Error("Foreign or missing input handle");
+      if (field2.result === void 0) {
+        if (key !== "in" || field2.ordinal !== this.nodes.length - 1) {
+          throw new Error("Unnamed input must be the preceding primitive");
+        }
+      } else attrs[key] = field2.result;
+    }
+    const node = element(kind, attrs, children);
+    const checkInputs = (entry) => {
+      for (const key of ["in", "in2"]) {
+        const value = entry.attributes[key];
+        if (value !== void 0 && this.names.has(value) === false)
+          throw new Error(`Missing input: ${value}`);
+      }
+      entry.children.forEach(checkInputs);
+    };
+    checkInputs(node);
+    const result = attrs.result;
+    if (result !== void 0) {
+      if (result.length === 0 || this.names.has(result))
+        throw new Error(`Duplicate or empty result: ${result}`);
+      this.names.add(result);
+    }
+    const field = Object.freeze({ result, ordinal: this.nodes.length, space, channels });
+    this.nodes.push(node);
+    this.handles.add(field);
+    return field;
+  }
+};
+
+// src/mods/simian-space/model/planet/atmosphere.ts
+function buildAtmosphere(graph, softLight, lit) {
+  const limbFactor = graph.add(
+    "feColorMatrix",
+    { values: "0 0 -1 0 1 0 0 -1 0 1 0 0 -1 0 1 0 0 0 0 1" },
+    "screen",
+    "color",
+    { in: graph.source }
+  );
+  const haze = graph.add("feComponentTransfer", {}, "screen", "color", { in: limbFactor }, [
+    element("feFuncR", { type: "gamma", amplitude: ".63", exponent: "5.5", offset: ".018" }),
+    element("feFuncG", { type: "gamma", amplitude: ".98", exponent: "3.8", offset: ".05" }),
+    element("feFuncB", { type: "gamma", amplitude: "1.2", exponent: "2.2", offset: ".135" })
+  ]);
+  const air = graph.add("feBlend", { mode: "multiply", result: "air" }, "screen", "color", {
+    in2: softLight,
+    in: haze
+  });
+  const finalColor = graph.add("feBlend", { mode: "screen" }, "screen", "color", {
+    in: lit,
+    in2: air
+  });
+  return finalColor;
+}
+
+// src/mods/simian-space/model/planet/daylight.ts
+function buildDaylight(graph, reflective) {
+  const sun = graph.add(
+    "feColorMatrix",
+    {
+      values: "1.52 .92 .46 0 -1.22 1.52 .92 .46 0 -1.22 1.52 .92 .46 0 -1.22 0 0 0 0 1",
+      result: "sun"
+    },
+    "screen",
+    "color",
+    { in: graph.source }
+  );
+  const light = graph.add(
+    "feComponentTransfer",
+    { result: "light" },
+    "screen",
+    "color",
+    { in: sun },
+    [
+      element("feFuncR", { type: "gamma", amplitude: ".99", exponent: ".56", offset: ".01" }),
+      element("feFuncG", { type: "gamma", amplitude: ".98", exponent: ".53", offset: ".02" }),
+      element("feFuncB", { type: "gamma", amplitude: ".96", exponent: ".50", offset: ".04" })
+    ]
+  );
+  const softLight = graph.add(
+    "feGaussianBlur",
+    { stdDeviation: "3.4", result: "softLight" },
+    "screen",
+    "color",
+    { in: light }
+  );
+  const lit = graph.add("feBlend", { mode: "multiply", result: "lit" }, "screen", "color", {
+    in: softLight,
+    in2: reflective
+  });
+  return { softLight, lit };
+}
+
+// src/mods/simian-space/model/planet/profile.ts
+var size = 896;
+var radius = 416;
+var center = size / 2;
+var warpNormalization = 0.365;
+var pelagosGeometry = Object.freeze({
+  size,
+  radius,
+  center,
+  near: center - radius,
+  far: center + radius,
+  projectionScale: 2 * radius * warpNormalization
+});
+function warpTable() {
+  return Array.from({ length: 17 }, (_, index) => {
+    const z = index / 16;
+    const ratio = index === 16 ? 1 : Math.acos(z) / Math.sqrt(1 - z * z);
+    return String(Number(((1 - 2 * ratio / Math.PI) / warpNormalization).toFixed(4))).replace(
+      /^0\./,
+      "."
+    );
+  }).join(" ");
+}
+
+// src/mods/simian-space/model/planet/normals.ts
+var depthOffsets = [
+  "0",
+  ".15",
+  ".3",
+  ".4",
+  ".5",
+  ".6",
+  ".7",
+  ".75",
+  ".8",
+  ".85",
+  ".9",
+  ".93",
+  ".95",
+  ".97",
+  ".98",
+  ".99",
+  ".995",
+  ".998",
+  ".9995",
+  "1"
+];
+function buildNormals() {
+  const circle = {
+    cx: String(pelagosGeometry.center),
+    cy: String(pelagosGeometry.center),
+    r: String(pelagosGeometry.radius)
+  };
+  const square = { width: String(pelagosGeometry.size), height: String(pelagosGeometry.size) };
+  return {
+    definitions: [
+      element("clipPath", { id: "disc" }, [element("circle", circle)]),
+      element(
+        "linearGradient",
+        {
+          id: "nx",
+          gradientUnits: "userSpaceOnUse",
+          x1: String(pelagosGeometry.near),
+          x2: String(pelagosGeometry.far)
+        },
+        [
+          element("stop", { "stop-color": "#f00" }),
+          element("stop", { offset: "1", "stop-color": "#000" })
+        ]
+      ),
+      element(
+        "linearGradient",
+        {
+          id: "ny",
+          gradientUnits: "userSpaceOnUse",
+          x2: "0",
+          y1: String(pelagosGeometry.near),
+          y2: String(pelagosGeometry.far)
+        },
+        [
+          element("stop", { "stop-color": "#0f0" }),
+          element("stop", { offset: "1", "stop-color": "#000" })
+        ]
+      ),
+      element(
+        "radialGradient",
+        { id: "nz", gradientUnits: "userSpaceOnUse", ...circle },
+        depthOffsets.map((offset) => {
+          const r = Number(offset);
+          const blue = Math.round(255 * Math.sqrt(1 - r * r));
+          return element("stop", {
+            offset,
+            "stop-color": `#0000${blue.toString(16).padStart(2, "0")}`
+          });
+        })
+      )
+    ],
+    content: element("g", { "clip-path": "url(#disc)" }, [
+      element("g", { filter: "url(#planet)", style: "isolation:isolate" }, [
+        element("rect", { ...square, fill: "url(#nx)" }),
+        element("rect", { ...square, fill: "url(#ny)", style: "mix-blend-mode:screen" }),
+        element("rect", { ...square, fill: "url(#nz)", style: "mix-blend-mode:screen" })
+      ])
+    ])
+  };
+}
+
+// src/mods/simian-space/model/planet/projection.ts
+function buildProjection(graph, flat) {
+  const warpBlue = graph.add("feComponentTransfer", {}, "screen", "color", { in: graph.source }, [
+    element("feFuncB", {
+      type: "table",
+      tableValues: warpTable()
+    })
+  ]);
+  const warp = graph.add(
+    "feColorMatrix",
+    { values: "0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 1", result: "warp" },
+    "screen",
+    "scalar",
+    { in: warpBlue }
+  );
+  const uv = graph.add(
+    "feComposite",
+    { operator: "arithmetic", k1: "1", k2: "0", k3: "-.5", k4: ".5", result: "uv" },
+    "screen",
+    "offset",
+    { in: graph.source, in2: warp }
+  );
+  const projected = project2(graph, flat, uv, "projected");
+  const globe = graph.add(
+    "feGaussianBlur",
+    { stdDeviation: ".62", result: "globe" },
+    "screen",
+    "color",
+    { in: projected }
+  );
+  return { uv, globe };
+}
+function project2(graph, source, offsets, result) {
+  return graph.add(
+    "feDisplacementMap",
+    {
+      scale: String(pelagosGeometry.projectionScale),
+      xChannelSelector: "R",
+      yChannelSelector: "G",
+      result
+    },
+    "screen",
+    source.channels,
+    { in: source, in2: offsets }
+  );
+}
+
+// src/mods/simian-space/model/planet/reflection.ts
+function buildReflection(graph, height, clouds, uv, globe) {
+  const ocean = graph.add(
+    "feColorMatrix",
+    { values: "0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 -48 0 0 0 21", result: "ocean" },
+    "flat",
+    "opacity",
+    { in: height }
+  );
+  const exposedWater = graph.add("feComposite", { operator: "out" }, "flat", "opacity", {
+    in: ocean,
+    in2: clouds
+  });
+  const water = project2(graph, exposedWater, uv, "water");
+  const halfwayCosine = graph.add(
+    "feColorMatrix",
+    { values: "0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .88 .89 .538 .855 0 -.714" },
+    "screen",
+    "color",
+    { in: graph.source }
+  );
+  const specularLobe = graph.add(
+    "feComponentTransfer",
+    {},
+    "screen",
+    "color",
+    { in: halfwayCosine },
+    [element("feFuncA", { type: "gamma", amplitude: ".52", exponent: "51", offset: "0" })]
+  );
+  const softLobe = graph.add("feGaussianBlur", { stdDeviation: "3.25" }, "screen", "color", {
+    in: specularLobe
+  });
+  const maskedGlint = graph.add("feComposite", { operator: "in" }, "screen", "color", {
+    in2: water,
+    in: softLobe
+  });
+  const reflective = graph.add(
+    "feBlend",
+    { mode: "screen", result: "reflective" },
+    "screen",
+    "color",
+    { in2: globe, in: maskedGlint }
+  );
+  return reflective;
+}
+
+// src/mods/simian-space/model/planet/renderer.ts
+function adaptRenderer(root, renderer, pixelSize) {
+  if (Number.isFinite(pixelSize) === false || pixelSize <= 0)
+    throw new RangeError("Expected a positive finite pixel size");
+  const adapt = (node, isRoot) => {
+    const attrs = { ...node.attributes };
+    if (isRoot) {
+      attrs.width = String(renderer === "host" ? pixelSize / 2 : pixelSize);
+      attrs.height = attrs.width;
+    }
+    if (renderer === "host" && node.kind === "feDisplacementMap") {
+      const scale = Number(attrs.scale);
+      if (Number.isFinite(scale) === false || scale < 0)
+        throw new RangeError("Host displacement requires a nonnegative finite scale");
+      attrs.scale = String(Math.sqrt(scale));
+    }
+    return element(
+      node.kind,
+      attrs,
+      node.children.map((child) => adapt(child, false)),
+      node.text
+    );
+  };
+  return adapt(root, true);
+}
+
+// src/mods/simian-space/model/planet/serialize.ts
+function serialize(root, prefix = "") {
+  if (prefix !== "" && /^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix) === false)
+    throw new Error("Invalid ID prefix");
+  const ids = /* @__PURE__ */ new Set();
+  const collect = (node) => {
+    const id = node.attributes.id;
+    if (id !== void 0) {
+      if (ids.has(id)) throw new Error(`Duplicate document ID: ${id}`);
+      ids.add(id);
+    }
+    node.children.forEach(collect);
+  };
+  collect(root);
+  const reference = (id) => {
+    if (ids.has(id) === false) throw new Error(`Missing document ID: ${id}`);
+    return prefix + id;
+  };
+  const write = (node) => {
+    const attrs = Object.entries(node.attributes).map(([key, raw]) => {
+      const value = key === "id" ? prefix + raw : key === "aria-labelledby" ? raw.split(/\s+/).map(reference).join(" ") : raw.replace(
+        /url\(#([^)]*)\)/g,
+        (_match, id) => `url(#${reference(id)})`
+      );
+      return ` ${key}="${escapeXml(value)}"`;
+    }).join("");
+    if (node.children.length === 0 && node.text === "") return `<${node.kind}${attrs}/>`;
+    return `<${node.kind}${attrs}>${escapeXml(node.text)}${node.children.map(write).join("")}</${node.kind}>`;
+  };
+  return `${write(root)}
+`;
+}
+function escapeXml(value) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+// src/mods/simian-space/model/planet/terrain.ts
+function buildTerrain(graph) {
+  const noise = graph.add(
+    "feTurbulence",
+    { type: "fractalNoise", baseFrequency: ".0055", numOctaves: "8", seed: "17", result: "noise" },
+    "flat",
+    "color"
+  );
+  const rock = graph.add(
+    "feTurbulence",
+    { type: "fractalNoise", baseFrequency: ".056", numOctaves: "5", seed: "149", result: "rock" },
+    "flat",
+    "color"
+  );
+  const elevationMix = graph.add(
+    "feComposite",
+    { operator: "arithmetic", k2: ".876", k3: ".124" },
+    "flat",
+    "color",
+    { in: noise, in2: rock }
+  );
+  const height = graph.add(
+    "feColorMatrix",
+    { values: "0 0 0 2.45 -.875 0 0 0 2.45 -.875 0 0 0 2.45 -.875 0 0 0 0 1", result: "height" },
+    "flat",
+    "scalar",
+    { in: elevationMix }
+  );
+  const terrain = graph.add(
+    "feComponentTransfer",
+    { result: "terrain" },
+    "flat",
+    "color",
+    { in: height },
+    [
+      element("feFuncR", {
+        type: "table",
+        tableValues: "0.008 0.012 0.012 0.012 0.016 0.02 0.024 0.027 0.027 0.027 0.031 0.035 0.035 0.039 0.043 0.043 0.063 0.078 0.439 0.251 0.176 0.184 0.243 0.314 0.365 0.451 0.514 0.596 0.671 0.718 0.741 0.675 0.62 0.573 0.592 0.612 0.616 0.639 0.71 0.835 0.965"
+      }),
+      element("feFuncG", {
+        type: "table",
+        tableValues: "0.067 0.075 0.082 0.094 0.098 0.106 0.118 0.129 0.137 0.145 0.157 0.165 0.173 0.18 0.196 0.212 0.278 0.408 0.467 0.306 0.259 0.267 0.314 0.349 0.376 0.404 0.459 0.506 0.573 0.612 0.663 0.592 0.545 0.51 0.537 0.561 0.576 0.612 0.706 0.855 0.984"
+      }),
+      element("feFuncB", {
+        type: "table",
+        tableValues: "0.153 0.165 0.184 0.2 0.216 0.243 0.267 0.282 0.298 0.314 0.329 0.349 0.369 0.38 0.388 0.404 0.439 0.506 0.318 0.2 0.157 0.176 0.2 0.208 0.231 0.251 0.286 0.345 0.416 0.463 0.514 0.498 0.463 0.408 0.439 0.475 0.522 0.569 0.686 0.851 1"
+      })
+    ]
+  );
+  const hills = graph.add(
+    "feComponentTransfer",
+    { result: "hills" },
+    "flat",
+    "scalar",
+    { in: height },
+    [
+      element("feFuncR", { type: "table", tableValues: "0 0 0 0 0 .08 .24 .41 .58 .74 .9" }),
+      element("feFuncG", { type: "table", tableValues: "0 0 0 0 0 .08 .24 .41 .58 .74 .9" }),
+      element("feFuncB", { type: "table", tableValues: "0 0 0 0 0 .08 .24 .41 .58 .74 .9" })
+    ]
+  );
+  const nearby = graph.add(
+    "feOffset",
+    { dx: "1.2", dy: ".75", result: "nearby" },
+    "flat",
+    "scalar",
+    { in: hills }
+  );
+  const slopeDifference = graph.add(
+    "feComposite",
+    { operator: "arithmetic", k2: "1.8", k3: "-1.8", k4: ".5" },
+    "flat",
+    "color",
+    { in: hills, in2: nearby }
+  );
+  const relief = graph.add(
+    "feColorMatrix",
+    { values: "1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 1", result: "relief" },
+    "flat",
+    "scalar",
+    { in: slopeDifference }
+  );
+  const surface = graph.add(
+    "feComposite",
+    { operator: "arithmetic", k1: "1.5", k2: ".25", result: "surface" },
+    "flat",
+    "color",
+    { in: terrain, in2: relief }
+  );
+  return { height, surface };
+}
+
+// src/mods/simian-space/model/planet/weather.ts
+function buildWeather(graph, surface) {
+  const wind = graph.add(
+    "feTurbulence",
+    {
+      type: "fractalNoise",
+      baseFrequency: ".005 .007",
+      numOctaves: "5",
+      seed: "73",
+      result: "wind"
+    },
+    "flat",
+    "offset"
+  );
+  const vapor = graph.add(
+    "feTurbulence",
+    {
+      type: "fractalNoise",
+      baseFrequency: ".039 .095",
+      numOctaves: "5",
+      seed: "44",
+      result: "vapor"
+    },
+    "flat",
+    "scalar"
+  );
+  const wisps = graph.add(
+    "feDisplacementMap",
+    { xChannelSelector: "R", yChannelSelector: "G", scale: "178", result: "wisps" },
+    "flat",
+    "scalar",
+    { in: vapor, in2: wind }
+  );
+  const pressure = graph.add(
+    "feTurbulence",
+    {
+      type: "fractalNoise",
+      baseFrequency: ".006 .013",
+      numOctaves: "6",
+      seed: "5",
+      result: "pressure"
+    },
+    "flat",
+    "scalar"
+  );
+  const fronts = graph.add(
+    "feDisplacementMap",
+    { scale: "190", xChannelSelector: "B", yChannelSelector: "R", result: "fronts" },
+    "flat",
+    "scalar",
+    { in: pressure, in2: wind }
+  );
+  const cloudDensity = graph.add(
+    "feComposite",
+    { operator: "arithmetic", k2: ".56", k3: ".44" },
+    "flat",
+    "color",
+    { in: fronts, in2: wisps }
+  );
+  const clouds = graph.add(
+    "feColorMatrix",
+    { values: "0 0 0 0 .99 0 0 0 0 1 0 0 0 0 1 0 0 0 7.4 -3.738", result: "clouds" },
+    "flat",
+    "opacity",
+    { in: cloudDensity }
+  );
+  const offsetClouds = graph.add("feOffset", { dx: "1.6", dy: "1.1" }, "flat", "color", {
+    in: clouds
+  });
+  const shadows = graph.add(
+    "feColorMatrix",
+    { values: "0 0 0 0 .01 0 0 0 0 .05 0 0 0 0 .1 0 0 0 .55 0", result: "shadows" },
+    "flat",
+    "color",
+    { in: offsetClouds }
+  );
+  const flat = graph.add("feMerge", { result: "flat" }, "flat", "color", {}, [
+    graph.mergeNode(surface),
+    graph.mergeNode(shadows),
+    graph.mergeNode(clouds)
+  ]);
+  return { clouds, flat };
+}
+
+// src/mods/simian-space/model/planet/render.ts
+function renderPlanet(options = {}) {
+  if (options.profile !== void 0 && options.profile !== "pelagos-v1")
+    throw new Error("Unknown planet profile");
+  const graph = new FilterGraph();
+  const { height, surface } = buildTerrain(graph);
+  const { clouds, flat } = buildWeather(graph, surface);
+  const { uv, globe } = buildProjection(graph, flat);
+  const reflective = buildReflection(graph, height, clouds, uv, globe);
+  const { softLight, lit } = buildDaylight(graph, reflective);
+  buildAtmosphere(graph, softLight, lit);
+  const normals = buildNormals();
+  const root = element(
+    "svg",
+    {
+      xmlns: "http://www.w3.org/2000/svg",
+      width: String(pelagosGeometry.size),
+      height: String(pelagosGeometry.size),
+      viewBox: `0 0 ${pelagosGeometry.size} ${pelagosGeometry.size}`,
+      role: "img",
+      "aria-labelledby": "title desc"
+    },
+    [
+      element("title", { id: "title" }, [], options.title ?? "Pelagos, a procedural ocean planet"),
+      element(
+        "desc",
+        { id: "desc" },
+        [],
+        "Clouds over continents and deep blue water, illuminated from the upper left. All textures, projection and lighting are SVG filters."
+      ),
+      element("defs", {}, [
+        ...normals.definitions,
+        element(
+          "filter",
+          {
+            id: "planet",
+            filterUnits: "userSpaceOnUse",
+            x: "0",
+            y: "0",
+            width: String(pelagosGeometry.size),
+            height: String(pelagosGeometry.size),
+            "color-interpolation-filters": "sRGB"
+          },
+          graph.primitives
+        )
+      ]),
+      normals.content
+    ]
+  );
+  return serialize(
+    adaptRenderer(root, options.renderer ?? "plain", options.pixelSize ?? pelagosGeometry.size),
+    options.idPrefix
+  );
+}
+
+// src/mods/simian-space/model/body/svg-planet-adapter.ts
+var SVG_PLANET_SIZES = [256, 96, 32];
+var SVG_LOAD_TEST_SIZE_PX = 32;
+var DEFAULT_SVG_PLANET_DEF = {
+  key: "pelagos-v1",
+  label: "Pelagos",
+  profile: "pelagos-v1"
+};
+function buildSvgLoadTestDefinitions(count) {
+  const safeCount = Math.max(0, Math.trunc(count));
+  const defs = [];
+  for (let i = 0; i < safeCount; i += 1) {
+    defs.push(DEFAULT_SVG_PLANET_DEF);
+  }
+  return defs;
+}
+function generateHostPlanetSvg(def, pixelSize) {
+  const t0 = nowPerfMs();
+  const svg28 = renderPlanet({
+    profile: def.profile,
+    renderer: "host",
+    pixelSize
+  });
+  const generateMs = nowPerfMs() - t0;
+  return {
+    svg: svg28,
+    generateMs,
+    bytes: utf8ByteLength(svg28)
+  };
+}
+function utf8ByteLength(text) {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 128) bytes += 1;
+    else if (code < 2048) bytes += 2;
+    else if (code >= 55296 && code <= 56319) {
+      bytes += 4;
+      i += 1;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+// src/mods/simian-space/io/svg-planet-assets.ts
+var PLANETS_REL_DIR = "data/simian-space/planets";
+var SvgPlanetAssetStore = class {
+  dirReady = false;
+  writtenContent = /* @__PURE__ */ new Map();
+  entries = /* @__PURE__ */ new Map();
+  /** Generates and persists the 256, 96, and 32 px SVG planets for one definition. */
+  async prepareHeroPlanets(def, yieldFn = () => Promise.resolve()) {
+    if (checking3()) return null;
+    const out = {};
+    for (const size2 of SVG_PLANET_SIZES) {
+      await yieldFn();
+      const entry = await this.ensurePlanetAsset(def, size2);
+      if (entry === null) return null;
+      out[size2] = entry;
+    }
+    return out;
+  }
+  /**
+   * Prepares generated SVG planets for an ordered list of definitions at `size`.
+   * Deduplicates file generation/writes by `(definition, size)` and reports exact
+   * total generate time, distinct file count, and distinct bytes on disk.
+   */
+  async prepareLoadTestPlanets(defs, size2, yieldFn = () => Promise.resolve()) {
+    if (checking3()) return null;
+    const uniqueEntries = /* @__PURE__ */ new Map();
+    const resolved = [];
+    for (const def of defs) {
+      const id = assetId(def.key, size2);
+      let entry = uniqueEntries.get(id);
+      if (entry === void 0) {
+        await yieldFn();
+        const ensured = await this.ensurePlanetAsset(def, size2);
+        if (ensured === null) return null;
+        entry = ensured;
+        uniqueEntries.set(id, entry);
+      }
+      resolved.push(entry);
+    }
+    let totalGenerateMs = 0;
+    let totalBytes = 0;
+    for (const entry of uniqueEntries.values()) {
+      totalGenerateMs += entry.generateMs;
+      totalBytes += entry.bytes;
+    }
+    return {
+      size: size2,
+      entries: resolved,
+      fileCount: uniqueEntries.size,
+      totalBytes,
+      totalGenerateMs
+    };
+  }
+  /** Generates one `(definition, size)` SVG and writes it only when missing or changed. */
+  async ensurePlanetAsset(def, size2) {
+    if (checking3()) return null;
+    const id = assetId(def.key, size2);
+    const cached = this.entries.get(id);
+    if (cached !== void 0) return cached;
+    const generated = generateHostPlanetSvg(def, size2);
+    const fileName = `${id}.svg`;
+    const written = await this.writeIfChanged(fileName, generated.svg);
+    const entry = {
+      key: def.key,
+      label: def.label,
+      size: size2,
+      path: `${PLANETS_REL_DIR}/${fileName}`,
+      generateMs: generated.generateMs,
+      bytes: generated.bytes,
+      written
+    };
+    this.entries.set(id, entry);
+    return entry;
+  }
+  async ensureDir() {
+    const dir = join2(appHome2(), "data", "simian-space", "planets");
+    if (!this.dirReady) {
+      await mkdir2(dir, { recursive: true });
+      this.dirReady = true;
+    }
+    return dir;
+  }
+  async writeIfChanged(fileName, svg28) {
+    if (this.writtenContent.get(fileName) === svg28) return false;
+    const dir = await this.ensureDir();
+    await writeFile2(join2(dir, fileName), svg28);
+    this.writtenContent.set(fileName, svg28);
+    return true;
+  }
+};
+function assetId(key, size2) {
+  const safeKey = key.replace(/[^a-zA-Z0-9_-]/g, "_");
+  return `${safeKey}-${size2}`;
 }
 
 // src/mods/simian-space/model/body/debug-state.ts
@@ -41188,13 +41950,13 @@ var STEPPER_TONE_TABLE = {
   }
 };
 function numericStepper(t, options) {
-  const size = options.size ?? "sm";
+  const size2 = options.size ?? "sm";
   const tone = options.tone ?? "neutral";
   const disabled = options.disabled === true;
   const canDecrement = !disabled && options.canDecrement !== false;
   const canIncrement = !disabled && options.canIncrement !== false;
   const focusedTarget = options.focusedTarget ?? null;
-  const sizeSpec = STEPPER_SIZE_TABLE[size];
+  const sizeSpec = STEPPER_SIZE_TABLE[size2];
   const toneSpec = STEPPER_TONE_TABLE[tone];
   const decButton = renderStepButton(t, {
     id: options.decId,
@@ -41353,14 +42115,14 @@ function renderTabItem(t, item) {
   return renderHorizontalTab(t, item);
 }
 function renderStackedTab(t, item) {
-  const size = item.size ?? "md";
+  const size2 = item.size ?? "md";
   const tone = item.tone ?? "accent";
   const ariaRole = item.role ?? "tab";
   const disabled = item.disabled === true;
   const icon = item.icon ?? null;
   const badgeZone = item.badgeZone ?? null;
   const toneSpec = TAB_TONE_TABLE[tone];
-  const metrics = STACKED_SIZE_TABLE[size];
+  const metrics = STACKED_SIZE_TABLE[size2];
   const iconColor = disabled ? t.textDim : item.selected ? toneSpec.selectedText(t) : toneSpec.stackedIdleIcon(t);
   const labelColor = disabled ? t.textDim : item.selected ? toneSpec.selectedText(t) : toneSpec.stackedIdleText(t);
   const el = v_flex87().id(item.id).flex_1().min_w(SPACE.s0).py(metrics.py).px(metrics.px).items_center().gap(metrics.gap);
@@ -41393,14 +42155,14 @@ function renderStackedTab(t, item) {
   return applyKeyboardFocusMark(el, t, item.focused === true, ariaRole);
 }
 function renderHorizontalTab(t, item) {
-  const size = item.size ?? "md";
+  const size2 = item.size ?? "md";
   const tone = item.tone ?? "accent";
   const ariaRole = item.role ?? "tab";
   const disabled = item.disabled === true;
   const icon = item.icon ?? null;
   const badgeZone = item.badgeZone ?? null;
   const toneSpec = TAB_TONE_TABLE[tone];
-  const metrics = HORIZONTAL_SIZE_TABLE[size];
+  const metrics = HORIZONTAL_SIZE_TABLE[size2];
   const bgColor = disabled ? t.panelBg : item.selected ? toneSpec.selectedBg(t) : toneSpec.idleBg(t);
   const borderColor = disabled ? t.hairline : item.selected ? toneSpec.selectedBorder(t) : toneSpec.idleBorder(t);
   const textColor = disabled ? t.textDim : item.selected ? toneSpec.selectedText(t) : toneSpec.idleText(t);
@@ -41655,12 +42417,12 @@ function renderLiveSphereControls(props2) {
       ]),
       controlRow2(t, "Drawn size", [
         ...LIVE_SPHERE_SIZES.map(
-          (size) => chip(
-            `live-size-${size}`,
-            `${size} px`,
-            state.liveSphereSize === size,
-            { type: "set-live-size", size },
-            `Project into a ${size}x${size} live frame`
+          (size2) => chip(
+            `live-size-${size2}`,
+            `${size2} px`,
+            state.liveSphereSize === size2,
+            { type: "set-live-size", size: size2 },
+            `Project into a ${size2}x${size2} live frame`
           )
         ),
         div125().w(SPACE.s12),
@@ -41722,7 +42484,7 @@ function renderTelemetryStrip(props2) {
 }
 function renderPlanetStageCard(props2) {
   const { t, state, currFramePath, prevFramePath, glowOverlayPath, telemetry, mapBuilding } = props2;
-  const size = state.liveSphereSize;
+  const size2 = state.liveSphereSize;
   const biomeLabel = GENERATED_BIOME_PALETTES[state.spec.biome].label;
   return panel(t, {
     surface: "card",
@@ -41734,19 +42496,19 @@ function renderPlanetStageCard(props2) {
         div125().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child("Live Textured Sphere")
       ).child(
         div125().w(SPIN_LABEL_W).flex_shrink_0().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
-          `${String(size).padStart(3, " ")} px · spin ${formatDegrees(telemetry.displayAngleDeg)}`
+          `${String(size2).padStart(3, " ")} px · spin ${formatDegrees(telemetry.displayAngleDeg)}`
         )
       ),
       div125().id("live-sphere-stage-plate").w(STAGE_SLOT_SIZE).h(STAGE_SLOT_SIZE).rounded(RADIUS.none).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).flex().items_center().justify_center().child(
-        mapBuilding || currFramePath === null ? div125().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(mapBuilding ? "Generating diffuse map..." : "Waiting for first frame...") : div125().id("live-sphere-frame-box").relative().w(size).h(size).when(
+        mapBuilding || currFramePath === null ? div125().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(mapBuilding ? "Generating diffuse map..." : "Waiting for first frame...") : div125().id("live-sphere-frame-box").relative().w(size2).h(size2).when(
           prevFramePath !== null && prevFramePath !== currFramePath,
           (el) => el.child(
-            image8(prevFramePath ?? currFramePath).absolute().top(SPACE.s0).left(SPACE.s0).w(size).h(size)
+            image8(prevFramePath ?? currFramePath).absolute().top(SPACE.s0).left(SPACE.s0).w(size2).h(size2)
           )
-        ).child(image8(currFramePath).absolute().top(SPACE.s0).left(SPACE.s0).w(size).h(size)).when(
+        ).child(image8(currFramePath).absolute().top(SPACE.s0).left(SPACE.s0).w(size2).h(size2)).when(
           state.liveGlowEnabled && glowOverlayPath !== null,
           (el) => el.child(
-            image8(glowOverlayPath ?? "").id("live-sphere-glow-overlay").absolute().top(SPACE.s0).left(SPACE.s0).w(size).h(size)
+            image8(glowOverlayPath ?? "").id("live-sphere-glow-overlay").absolute().top(SPACE.s0).left(SPACE.s0).w(size2).h(size2)
           )
         )
       ),
@@ -42222,7 +42984,6 @@ var TIMING_BYTES_W = 144;
 var PULSE_PERIOD_MS = 1200;
 var PULSE_MIN_OPACITY = 0.25;
 var PULSE_MAX_OPACITY = 1;
-var SVG_PREVIEW_SIZE_PX = 32;
 function renderDebugStress(props2) {
   const { t, state, bundle, reducedMotion } = props2;
   const items = buildStressBodies(props2);
@@ -42246,9 +43007,15 @@ function renderDebugStress(props2) {
       headerZone: renderStressHeader(props2, pulseActive),
       contentZone: h_flex90().id("debug-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(items)
     })
-  ).child(renderSvgLoadTestSlot(t, state.stressCount));
+  ).child(renderSvgLoadTestRow(t, state.stressCount, props2.svgLoadTest));
 }
-function renderSvgLoadTestSlot(t, count) {
+function renderSvgLoadTestRow(t, count, svgLoadTest) {
+  const summary = svgLoadTest !== null ? `gen ${formatMs(svgLoadTest.totalGenerateMs)} · ${svgLoadTest.fileCount} ${svgLoadTest.fileCount === 1 ? "file" : "files"} · ${formatKb(svgLoadTest.totalBytes)} · FPS in HUD` : "Generating 32 px SVG planets...";
+  const contentZone = svgLoadTest !== null && svgLoadTest.entries.length > 0 ? h_flex90().id("debug-stress-svg-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(
+    svgLoadTest.entries.map(
+      (entry) => image10(entry.path).w(SVG_LOAD_TEST_SIZE_PX).h(SVG_LOAD_TEST_SIZE_PX)
+    )
+  ) : div130().id("debug-stress-svg-grid").p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Generating 32 px SVG planets...");
   return panel(t, {
     surface: "dense",
     tone: "neutral",
@@ -42256,14 +43023,10 @@ function renderSvgLoadTestSlot(t, count) {
     gap: "compact",
     headerZone: sectionEyebrow(
       t,
-      `SVG planets load test (${count} bodies)`,
-      "Reserved row for the procedural SVG planet generator"
+      `SVG planets load test (${count} ${count === 1 ? "body" : "bodies"} @ ${SVG_LOAD_TEST_SIZE_PX} px)`,
+      summary
     ),
-    contentZone: h_flex90().id("debug-stress-svg-slot").items_center().gap(SPACE.s12).p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(image10(SVG_PLANET_ASSETS[32]).w(SVG_PREVIEW_SIZE_PX).h(SVG_PREVIEW_SIZE_PX)).child(
-      div130().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
-        `Ready for 1 / 20 / 200 generated SVG filter-graph planets at 32 px (showing shipped 32 px reference tile).`
-      )
-    )
+    contentZone
   });
 }
 function buildStressBodies(props2) {
@@ -42355,12 +43118,11 @@ function renderStressHeader(props2, pulseActive) {
 // src/mods/simian-space/views/debug/parts/svg-planet.ts
 import { h_flex as h_flex91, v_flex as v_flex90 } from "gpui-base";
 import { div as div131, image as image11 } from "gpui-kit";
-var SVG_PLANET_SIZES = [256, 96, 32];
 var FRAME_PAD_PX = 12;
-var FRAME_MIN_W = 88;
+var FRAME_MIN_W = 148;
 var FRAME_MIN_H = 72;
 function renderDebugSvgPlanet(props2) {
-  const { t, spec, bundle, error } = props2;
+  const { t, spec, svgPlanets, bundle, error } = props2;
   return v_flex90().w_full().gap(SPACE.s12).child(
     panel(t, {
       surface: "dense",
@@ -42369,10 +43131,14 @@ function renderDebugSvgPlanet(props2) {
       gap: "compact",
       headerZone: sectionEyebrow(
         t,
-        "SVG filter-graph planet (256, 96, 32 px)",
-        "Shipped reference assets · sqrt displacement scale · 1:1 host raster (stated size = drawn / 2)"
+        "Generated SVG filter-graph planet (256, 96, 32 px)",
+        "Runtime generated via renderPlanet(host) · written once per (definition, size) under data/"
       ),
-      contentZone: h_flex91().gap(SPACE.s12).items_end().flex_wrap().children(SVG_PLANET_SIZES.map((size) => renderSvgCard(t, size)))
+      contentZone: h_flex91().gap(SPACE.s12).items_end().flex_wrap().children(
+        SVG_PLANET_SIZES.map(
+          (size2) => renderSvgCard(t, svgPlanets?.[size2] ?? null, size2, error)
+        )
+      )
     })
   ).child(
     panel(t, {
@@ -42383,49 +43149,54 @@ function renderDebugSvgPlanet(props2) {
       headerZone: sectionEyebrow(
         t,
         "Still computed body comparison (256, 96, 32 px)",
-        "Current script-rendered pixel body at the same sizes for direct visual comparison"
+        "Script-rendered pixel body at the same sizes for direct visual comparison"
       ),
       contentZone: h_flex91().gap(SPACE.s12).items_end().flex_wrap().children(
-        SVG_PLANET_SIZES.map((size) => renderComputedCard(t, spec, bundle, error, size))
+        SVG_PLANET_SIZES.map((size2) => renderComputedCard(t, spec, bundle, error, size2))
       )
     })
   );
 }
-function renderSvgCard(t, size) {
-  const stated = size / 2;
-  const assetPath = SVG_PLANET_ASSETS[size];
+function renderSvgCard(t, entry, size2, error) {
+  const stated = size2 / 2;
+  const statsLine = entry !== null ? `gen ${formatMs(entry.generateMs)} · ${formatKb(entry.bytes)}` : error !== null ? "failed" : "generating...";
   return card(t, {
-    id: `debug-svg-planet-${size}`,
+    id: `debug-svg-planet-${size2}`,
     surface: "panel",
     tone: "neutral",
     fullWidth: false,
     align: "center",
     padding: "compact",
     gap: "sm",
-    headerZone: h_flex91().w_full().justify_between().gap(SPACE.s8).child(div131().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size} px`)).child(
+    headerZone: h_flex91().w_full().justify_between().gap(SPACE.s8).child(div131().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size2} px`)).child(
       div131().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(`stated ${stated}x${stated}`)
     ),
-    contentZone: div131().flex().items_center().justify_center().w(Math.max(size + FRAME_PAD_PX, FRAME_MIN_W)).h(Math.max(size + FRAME_PAD_PX, FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(image11(assetPath).w(size).h(size))
+    contentZone: div131().flex().items_center().justify_center().w(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_W)).h(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
+      entry !== null ? image11(entry.path).w(size2).h(size2) : div131().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(error !== null ? "generation failed" : "generating...")
+    ),
+    footerZone: v_flex90().w_full().gap(SPACE.s2).child(div131().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(statsLine)).child(
+      div131().text_size(TEXT_SIZE.mini).text_color(t.textDim).child("raster to screen: not observable")
+    )
   });
 }
-function renderComputedCard(t, spec, bundle, error, size) {
-  const timing = bundle?.timings.find((entry) => entry.size === size) ?? null;
+function renderComputedCard(t, spec, bundle, error, size2) {
+  const timing = bundle?.timings.find((entry) => entry.size === size2) ?? null;
   const costText = error !== null ? "failed" : timing !== null ? `surf ${formatMs(timing.surfaceMs)} · cld ${formatMs(timing.cloudMs)} · ${formatKb(timing.totalBytes)}` : "generating...";
   return card(t, {
-    id: `debug-computed-compare-${size}`,
+    id: `debug-computed-compare-${size2}`,
     surface: "panel",
     tone: "neutral",
     fullWidth: false,
     align: "center",
     padding: "compact",
     gap: "sm",
-    headerZone: h_flex91().w_full().justify_between().gap(SPACE.s8).child(div131().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size} px`)).child(div131().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(costText)),
-    contentZone: div131().flex().items_center().justify_center().w(Math.max(size + FRAME_PAD_PX, FRAME_MIN_W)).h(Math.max(size + FRAME_PAD_PX, FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
+    headerZone: h_flex91().w_full().justify_between().gap(SPACE.s8).child(div131().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size2} px`)).child(div131().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(costText)),
+    contentZone: div131().flex().items_center().justify_center().w(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_W)).h(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
       generatedBody(
         t,
-        { ...spec, size, role: "planet" },
+        { ...spec, size: size2, role: "planet" },
         {
-          pixels: bundle?.pixels[size] ?? null,
+          pixels: bundle?.pixels[size2] ?? null,
           failureReason: error
         }
       )
@@ -42472,7 +43243,7 @@ function renderDebugTab(props2) {
   });
 }
 function renderDebugHeader(t, state, reserveFpsClearance) {
-  const sectionNote = state.section === "svg-planet" ? "SVG filter-graph reference (256, 96, 32 px)" : state.section === "live-sphere" ? state.liveSphereCount > 1 ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps` : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps` : state.section === "motion" ? `Host-stacked orbital layers · ${state.moonCount} moons` : `Load test · ${state.stressCount} bodies`;
+  const sectionNote = state.section === "svg-planet" ? "Runtime-generated SVG planets (256, 96, 32 px)" : state.section === "live-sphere" ? state.liveSphereCount > 1 ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps` : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps` : state.section === "motion" ? `Host-stacked orbital layers · ${state.moonCount} moons` : `Load test · ${state.stressCount} bodies`;
   return h_flex92().justify_between().items_center().gap(SPACE.s8).flex_wrap().when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX)).child(
     div132().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleSm).font_semibold().text_color(t.text).child("Planet Renderer Debug")
   ).child(div132().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(sectionNote));
@@ -42480,7 +43251,13 @@ function renderDebugHeader(t, state, reserveFpsClearance) {
 function renderDebugSection(props2) {
   const { t, state, bundle, error, stressSurfacePaths, reducedMotion, onDispatch } = props2;
   if (state.section === "svg-planet") {
-    return renderDebugSvgPlanet({ t, spec: state.spec, bundle, error });
+    return renderDebugSvgPlanet({
+      t,
+      spec: state.spec,
+      svgPlanets: props2.svgPlanets ?? null,
+      bundle,
+      error
+    });
   }
   if (state.section === "live-sphere") {
     return renderDebugLiveSphere({
@@ -42511,6 +43288,7 @@ function renderDebugSection(props2) {
     t,
     state,
     bundle,
+    svgLoadTest: props2.svgLoadTest ?? null,
     error,
     stressSurfacePaths,
     reducedMotion,
@@ -42544,6 +43322,11 @@ var EMPTY_LIVE_TELEMETRY = {
 var DebugController = class {
   state = createInitialDebugState();
   bodyAssetStore = new GeneratedBodyAssetStore();
+  svgPlanetStore = new SvgPlanetAssetStore();
+  svgPlanets = null;
+  svgLoadTest = null;
+  svgHeroLoading = false;
+  svgLoadSeq = 0;
   bundle = null;
   stressPaths = [];
   loading = false;
@@ -42575,6 +43358,12 @@ var DebugController = class {
   reducedMotion = false;
   ensureReady(cx) {
     this.activeOnScreen = true;
+    if (this.svgPlanets === null && !this.svgHeroLoading) {
+      this.ensureSvgHeroReady(cx);
+    }
+    if (this.svgLoadTest === null || this.svgLoadTest.entries.length !== this.state.stressCount) {
+      this.ensureSvgLoadTestReady(cx);
+    }
     if (this.bundle === null && !this.loading) {
       this.triggerRegen(cx);
     }
@@ -42595,6 +43384,7 @@ var DebugController = class {
   close() {
     this.activeOnScreen = false;
     this.requestSeq += 1;
+    this.svgLoadSeq += 1;
     this.liveMapRequestSeq += 1;
     this.stopLiveTimer();
     this.bodyAssetStore.cleanupLiveFrames();
@@ -42637,6 +43427,12 @@ var DebugController = class {
   handleAction(action, cx) {
     this.activeOnScreen = true;
     this.state = reduceDebugState(this.state, action);
+    if (this.svgPlanets === null && !this.svgHeroLoading) {
+      this.ensureSvgHeroReady(cx);
+    }
+    if (action.type === "set-stress-count" || action.type === "set-section" && action.section === "stress") {
+      this.ensureSvgLoadTestReady(cx);
+    }
     if (needsSurfaceRegen(action) || this.bundle === null && !this.loading) {
       this.triggerRegen(cx);
     }
@@ -42665,6 +43461,8 @@ var DebugController = class {
     return renderDebugTab({
       t,
       state: this.state,
+      svgPlanets: this.svgPlanets,
+      svgLoadTest: this.svgLoadTest,
       bundle: this.bundle,
       stressSurfacePaths: this.stressPaths,
       liveCurrFramePath: this.liveCurrFramePath,
@@ -42680,16 +43478,58 @@ var DebugController = class {
       onDispatch: (action, actionCx) => this.handleAction(action, actionCx)
     });
   }
+  ensureSvgHeroReady(cx) {
+    if (isChecking() || this.svgHeroLoading) return;
+    this.svgHeroLoading = true;
+    cx.spawn(async (asyncCx) => {
+      try {
+        const result = await this.svgPlanetStore.prepareHeroPlanets(
+          DEFAULT_SVG_PLANET_DEF,
+          () => asyncCx.sleep(1)
+        );
+        this.svgPlanets = result;
+        this.svgHeroLoading = false;
+        asyncCx.notify();
+      } catch (err) {
+        this.svgHeroLoading = false;
+        this.error = `SVG planet generation failed: ${String(err)}`;
+        asyncCx.notify();
+      }
+    });
+  }
+  ensureSvgLoadTestReady(cx) {
+    if (isChecking()) return;
+    const count = this.state.stressCount;
+    if (this.svgLoadTest !== null && this.svgLoadTest.entries.length === count) return;
+    const seq = ++this.svgLoadSeq;
+    const defs = buildSvgLoadTestDefinitions(count);
+    cx.spawn(async (asyncCx) => {
+      try {
+        const result = await this.svgPlanetStore.prepareLoadTestPlanets(
+          defs,
+          SVG_LOAD_TEST_SIZE_PX,
+          () => asyncCx.sleep(1)
+        );
+        if (seq !== this.svgLoadSeq) return;
+        this.svgLoadTest = result;
+        asyncCx.notify();
+      } catch (err) {
+        if (seq !== this.svgLoadSeq) return;
+        this.error = `SVG load test generation failed: ${String(err)}`;
+        asyncCx.notify();
+      }
+    });
+  }
   currentLiveMapKey() {
     const { seed, biome } = this.state.spec;
     return `${biome}_s${seed >>> 0}_${this.state.liveMapResolution}`;
   }
   async ensureGlowOverlayForCurrent() {
-    const size = this.state.liveSphereSize;
+    const size2 = this.state.liveSphereSize;
     const biome = this.state.spec.biome;
-    const key = `${biome}_${size}`;
+    const key = `${biome}_${size2}`;
     if (this.liveGlowOverlayKey === key && this.liveGlowOverlayPath !== null) return;
-    const path = await this.bodyAssetStore.ensureLiveGlowOverlay(size, biome);
+    const path = await this.bodyAssetStore.ensureLiveGlowOverlay(size2, biome);
     if (path !== null) {
       this.liveGlowOverlayPath = path;
       this.liveGlowOverlayKey = key;
@@ -42740,9 +43580,9 @@ var DebugController = class {
       }
     });
   }
-  ensureLiveFrameBuffer(size) {
-    if (this.liveFrameBuf === null || this.liveFrameBuf.width !== size) {
-      this.liveFrameBuf = createPamFrameBuffer(size, size);
+  ensureLiveFrameBuffer(size2) {
+    if (this.liveFrameBuf === null || this.liveFrameBuf.width !== size2) {
+      this.liveFrameBuf = createPamFrameBuffer(size2, size2);
     }
     return this.liveFrameBuf;
   }
@@ -42767,9 +43607,9 @@ var DebugController = class {
     if (this.liveMap === null) return;
     this.liveFrameInFlight = true;
     try {
-      const size = this.state.liveSphereSize;
+      const size2 = this.state.liveSphereSize;
       await this.ensureGlowOverlayForCurrent();
-      const buf = this.ensureLiveFrameBuffer(size);
+      const buf = this.ensureLiveFrameBuffer(size2);
       const layer = createLiveSurfaceLayer(
         this.liveMap,
         this.state.spec.biome,
@@ -42777,12 +43617,12 @@ var DebugController = class {
       );
       const stats = renderLiveSphereSurfaceFrame(
         layer,
-        size,
+        size2,
         buf,
         LIVE_SURFACE_TILT_X,
         LIVE_SURFACE_TILT_Z
       );
-      const written = await this.bodyAssetStore.writeLiveFrame(buf.bytes, `${size}`);
+      const written = await this.bodyAssetStore.writeLiveFrame(buf.bytes, `${size2}`);
       if (written !== null) {
         this.livePrevFramePath = this.liveCurrFramePath;
         this.liveCurrFramePath = written.path;
@@ -44433,7 +45273,7 @@ function resolveEntityZoomAction(kind, targetId, index) {
 }
 
 // src/mods/simian-space/io/cache.ts
-import { appHome as appHome2, checking as checking3, readTextFile, writeTextFile } from "herdr";
+import { appHome as appHome3, checking as checking4, readTextFile, writeTextFile } from "herdr";
 
 // src/mods/simian-space/model/blueprint.data.ts
 var BURNDOWN_BLUEPRINT = {
@@ -46051,7 +46891,7 @@ var FACTORY_CACHE_FILE = "factory-cache.json";
 var BOARD_CONFIG_VERSION = 1;
 var FACTORY_CACHE_VERSION = 4;
 var MAX_CACHE_BYTES = 1048576;
-function utf8ByteLength(text) {
+function utf8ByteLength2(text) {
   let bytes = 0;
   for (let i = 0; i < text.length; i += 1) {
     const code = text.charCodeAt(i);
@@ -46407,7 +47247,7 @@ function parseCachedFactory(raw) {
   };
 }
 function resolveDataFile(fileName, deps) {
-  const homeDir = (deps?.appHome ?? appHome2)();
+  const homeDir = (deps?.appHome ?? appHome3)();
   const normalizedHome = homeDir.replace(/[\\/]+$/, "");
   return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
 }
@@ -46430,10 +47270,10 @@ async function readJsonFile(path, deps) {
   return (await readJsonFileDetailed(path, deps)).parsed;
 }
 async function writeCompactJsonFile(path, payload, deps) {
-  const isChecking2 = deps?.checking ?? checking3;
+  const isChecking2 = deps?.checking ?? checking4;
   if (isChecking2()) return { saved: false, reason: "checking" };
   const serialized = JSON.stringify(payload);
-  const bytes = utf8ByteLength(serialized);
+  const bytes = utf8ByteLength2(serialized);
   const maxBytes = deps?.maxBytes ?? MAX_CACHE_BYTES;
   if (bytes > maxBytes) {
     return { saved: false, reason: "too-large", bytes, maxBytes };
@@ -46782,7 +47622,7 @@ var FactoryLoader = class {
 };
 
 // src/mods/simian-space/io/github.ts
-import { checking as checking4, exec } from "herdr";
+import { checking as checking5, exec } from "herdr";
 var DEFAULT_MAX_PAGES = 25;
 var DEFAULT_TIMEOUT_MS = 6e4;
 var ERROR_CHECKING = "Skipped GitHub board fetch during herdr-app check";
@@ -46897,7 +47737,7 @@ var USER_BOARD_QUERY = `query($owner: String!, $n: Int!, $after: String) {
   }
 }`;
 async function fetchBoardPages(target, options) {
-  const isChecking2 = options?.isChecking ?? checking4;
+  const isChecking2 = options?.isChecking ?? checking5;
   if (isChecking2()) {
     throw new Error(ERROR_CHECKING);
   }
@@ -50024,8 +50864,8 @@ var BREADCRUMB_STATE_TABLE = {
   }
 };
 function breadcrumb2(t, options) {
-  const size = options.size ?? "md";
-  const sizeSpec = BREADCRUMB_SIZE_TABLE[size];
+  const size2 = options.size ?? "md";
+  const sizeSpec = BREADCRUMB_SIZE_TABLE[size2];
   const separator3 = options.separator ?? "/";
   const container = h_flex96();
   if (options.role !== null) {
@@ -50673,7 +51513,7 @@ var SimianSpace = class extends View {
       focusHintText: this.focus.resolveHint(focusPath),
       modalZone,
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx)
-    }).id("simian-space-root").key_context(FOCUS_KEY_CONTEXT).tab_index(0).when(rootHandle !== null, (el) => rootHandle ? el.track_focus(rootHandle) : el).on_action(ACTION_FOCUS_NEXT, (_e, cx) => this.focus.handleTabAction("next", cx)).on_action(ACTION_FOCUS_PREV, (_e, cx) => this.focus.handleTabAction("prev", cx)).on_action(ACTION_ESCAPE, (_e, cx) => this.focus.handleEscapeAction(cx)).on_mouse_down("left", (e, cx) => this.onRootMouseDown(e, cx)).on_key_down((e, cx) => this.focus.handleKeyDown(e, cx)).on_key_up((e) => this.focus.handleKeyUp(e)).on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
+    }).id("simian-space-root").key_context(FOCUS_KEY_CONTEXT).tab_index(0).when(rootHandle !== null, (el) => rootHandle ? el.track_focus(rootHandle) : el).on_action(ACTION_FOCUS_NEXT, (_e, cx) => this.focus.handleTabAction("next", cx)).on_action(ACTION_FOCUS_PREV, (_e, cx) => this.focus.handleTabAction("prev", cx)).on_action(ACTION_ESCAPE, (_e, cx) => this.focus.handleEscapeAction(cx)).on_mouse_down("left", (e, cx) => this.onRootMouseDown(e, cx)).on_key_down((e, cx) => this.focus.handleKeyDown(e, cx)).on_key_up((e) => this.focus.handleKeyUp(e)).on_size_change((size2, cx) => this.handleResize(size2.width, size2.height, cx));
   }
 };
 export {
