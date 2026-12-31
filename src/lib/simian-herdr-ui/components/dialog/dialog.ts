@@ -18,6 +18,12 @@ import {
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
 import {
+  collectZoneModalIds,
+  collectZoneTabStops,
+  recordElementModalLayer,
+  recordElementTabStops,
+} from '../../adapter/tab-order.ts';
+import {
   createPopup,
   initialPopupState,
   type PopupBehavior,
@@ -63,6 +69,7 @@ export interface DialogOptions extends PrimitiveBaseOptions, PopupBehaviorOption
   readonly triggerLabel?: string | undefined;
   readonly closeLabel?: string | undefined;
   readonly showCloseButton?: boolean | undefined;
+  readonly containFocus?: boolean | undefined;
   readonly hasTrigger?: boolean | undefined;
   readonly hasTitle?: boolean | undefined;
   readonly hasDescription?: boolean | undefined;
@@ -120,6 +127,7 @@ export const dialogPrimitive = definePrimitive({
     triggerLabel: 'string',
     closeLabel: 'string',
     showCloseButton: 'boolean',
+    containFocus: 'boolean',
     hasTrigger: 'boolean',
     hasTitle: 'boolean',
     hasDescription: 'boolean',
@@ -131,13 +139,14 @@ export const dialogPrimitive = definePrimitive({
   },
   controlled: ['open'],
   state: (options: DialogOptions): DialogStoreState => {
+    const popupSlice = initialPopupState(options);
     const flags = extractDialogFlags(options);
     const returnFocusTarget =
       options.returnFocusTarget ??
-      (flags.hasTrigger && options.id !== undefined
+      (popupSlice.open && flags.hasTrigger && options.id !== undefined
         ? formatPartAddress(options.id, 'trigger', '')
         : null);
-    return { ...initialPopupState(options), returnFocusTarget, ...flags };
+    return { ...popupSlice, returnFocusTarget, ...flags };
   },
   sync: (options: DialogOptions): Partial<DialogStoreState> => ({
     ...syncPopupState(options),
@@ -221,7 +230,7 @@ export const dialogPrimitive = definePrimitive({
       state: projectState,
       attrs: (s, { id }) => ({
         id: `${id}-panel`,
-        'aria-modal': 'true',
+        'aria-modal': s.containFocus ? 'true' : 'false',
         ...(s.hasTitle
           ? { 'aria-labelledby': `${id}-title` }
           : s.ariaLabel !== undefined
@@ -358,17 +367,22 @@ export function renderDialog(
   );
 
   const rawPanel = instance.part('panel');
+  const bodyEl = emit('body', bodyChildren, 'column');
+  const footerEl = emit('footer', footerChildren, 'row');
+  const innerStops =
+    s.open && s.containFocus ? collectZoneTabStops([headerEl, descEl, bodyEl, footerEl]) : [];
+  const basePanelPart =
+    options.role === 'alertdialog' ? { ...rawPanel, role: 'alertdialog' as const } : rawPanel;
+  const panelPart =
+    s.open && s.containFocus && innerStops.length === 0
+      ? { ...basePanelPart, focusMode: 'tab-stop' as const }
+      : basePanelPart;
   const panelEl = renderPart({
     ...base,
-    part: options.role === 'alertdialog' ? { ...rawPanel, role: 'alertdialog' as const } : rawPanel,
+    part: panelPart,
     container: 'column',
     notifyOnActivation: true,
-    children: [
-      headerEl,
-      descEl,
-      emit('body', bodyChildren, 'column'),
-      emit('footer', footerChildren, 'row'),
-    ],
+    children: [headerEl, descEl, bodyEl, footerEl],
   });
   if (panelEl !== null) {
     panelEl.on_click((_ev, cx) => {
@@ -384,6 +398,22 @@ export function renderDialog(
     notifyOnActivation: s.dismissOnOutsidePress,
     children: [panelEl],
   });
+
+  const modalLayerId = `dialog:${instance.id}`;
+  if (s.open && s.containFocus && panelEl !== null) {
+    if (veilEl !== null) {
+      recordElementTabStops(veilEl, null);
+      recordElementModalLayer(veilEl, modalLayerId);
+    }
+    env.host?.registerModalLayer({
+      id: modalLayerId,
+      addresses: collectZoneTabStops(panelEl),
+      fallbackAddress: formatPartAddress(instance.id, 'panel', ''),
+      nestedModalIds: collectZoneModalIds(panelEl),
+    });
+  } else {
+    env.host?.releaseModalLayer(modalLayerId, s.lastCloseReason !== 'outside-press');
+  }
 
   return (
     renderPart({
@@ -408,6 +438,7 @@ function extractDialogFlags(options: DialogOptions) {
     headingLevel,
     closeLabel: options.closeLabel?.trim() || 'Close dialog',
     showCloseButton: options.showCloseButton !== false,
+    containFocus: options.containFocus !== false,
     hasTrigger: options.hasTrigger ?? options.triggerLabel !== undefined,
     hasTitle: options.hasTitle ?? title.length > 0,
     hasDescription: options.hasDescription ?? description.length > 0,

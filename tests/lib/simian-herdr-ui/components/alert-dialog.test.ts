@@ -4,6 +4,9 @@ import { mountKit, setupKitTestEnv } from '../standin.ts';
 await setupKitTestEnv();
 
 const { div } = await import('gpui-kit');
+const { renderButton } = await import(
+  '../../../../src/lib/simian-herdr-ui/components/button/button.ts'
+);
 const { alertDialogPrimitive, createAlertDialogController, renderAlertDialog } = await import(
   '../../../../src/lib/simian-herdr-ui/components/alert-dialog/alert-dialog.ts'
 );
@@ -418,6 +421,88 @@ describe('components/alert-dialog', () => {
       expect(collectNodeText(btn).join(' ')).toContain('…');
     } finally {
       pendingView.dispose();
+    }
+  });
+
+  test('holds keyboard focus inside an open alert dialog, wraps Tab and Shift+Tab across its actions, and returns focus to opener', () => {
+    const view = mountKit((ctx) =>
+      div()
+        .id('ad-trap-workspace')
+        .children([
+          renderButton(ctx, { id: 'ad-bg-before', label: 'Previous control' }),
+          renderAlertDialog(ctx, {
+            id: 'ad-trap',
+            defaultOpen: false,
+            triggerLabel: 'Purge logs',
+            title: 'Purge system logs?',
+            description: 'Stored logs cannot be recovered once purged.',
+            cancelLabel: 'Cancel',
+            confirmLabel: 'Purge logs',
+          }),
+          renderButton(ctx, { id: 'ad-bg-after', label: 'Next control' }),
+        ]),
+    );
+
+    try {
+      expect(view.tabStops().map((n) => n.idName)).toEqual([
+        'ad-bg-before',
+        'ad-trap-trigger',
+        'ad-bg-after',
+      ]);
+
+      view.click('ad-trap-trigger');
+      expect(findNodeById(view.root(), 'ad-trap-panel')).not.toBeNull();
+      expect(view.focusedId()).toBe('ad-trap-cancel');
+      expect(view.tabStops().map((n) => n.idName)).toEqual(['ad-trap-cancel', 'ad-trap-confirm']);
+
+      expect(view.tab()?.idName).toBe('ad-trap-confirm');
+      expect(view.tab()?.idName).toBe('ad-trap-cancel');
+      expect(view.shiftTab()?.idName).toBe('ad-trap-confirm');
+      expect(view.shiftTab()?.idName).toBe('ad-trap-cancel');
+
+      // Activate Cancel via keyboard -> closes and restores focus to trigger.
+      view.pressKey('Enter');
+      expect(findNodeById(view.root(), 'ad-trap-panel')).toBeNull();
+      expect(view.focusedId()).toBe('ad-trap-trigger');
+      expect(view.tabStops().map((n) => n.idName)).toEqual([
+        'ad-bg-before',
+        'ad-trap-trigger',
+        'ad-bg-after',
+      ]);
+    } finally {
+      view.dispose();
+    }
+
+    const inlineView = mountKit((ctx) =>
+      div()
+        .id('ad-inline-workspace')
+        .children([
+          renderButton(ctx, { id: 'ad-inline-before', label: 'Before' }),
+          renderAlertDialog(ctx, {
+            id: 'ad-inline',
+            defaultOpen: true,
+            containFocus: false,
+            title: 'Inline preview alert',
+            cancelLabel: 'Cancel',
+            confirmLabel: 'Confirm',
+          }),
+          renderButton(ctx, { id: 'ad-inline-after', label: 'After' }),
+        ]),
+    );
+    try {
+      expect(inlineView.host.hasActiveModalLayer()).toBe(false);
+      expect(inlineView.focusedId()).toBeNull();
+      expect(
+        attrOfNode(findNodeById(inlineView.root(), 'ad-inline-panel') as never, 'aria-modal'),
+      ).toBe('false');
+      expect(inlineView.tabStops().map((n) => n.idName)).toEqual([
+        'ad-inline-before',
+        'ad-inline-cancel',
+        'ad-inline-confirm',
+        'ad-inline-after',
+      ]);
+    } finally {
+      inlineView.dispose();
     }
   });
 });

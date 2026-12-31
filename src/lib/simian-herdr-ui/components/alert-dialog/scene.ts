@@ -92,6 +92,7 @@ export const ALERT_DIALOG_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 renderAlertDialog(ctx, {
                   id: 'sink-alert-dialog-purge',
                   defaultOpen: true,
+                  containFocus: false,
                   controller,
                   tone: 'danger',
                   title: 'Purge telemetry archive?',
@@ -166,6 +167,7 @@ export const ALERT_DIALOG_CATALOGUE_ENTRY: KitCatalogueEntry = {
             renderAlertDialog(ctx, {
               id: 'sink-alert-dialog-warning-locked',
               defaultOpen: true,
+              containFocus: false,
               dismissOnEscape: false,
               tone: 'warning',
               title: 'Fail over primary cluster?',
@@ -177,6 +179,7 @@ export const ALERT_DIALOG_CATALOGUE_ENTRY: KitCatalogueEntry = {
             renderAlertDialog(ctx, {
               id: 'sink-alert-dialog-pending',
               defaultOpen: true,
+              containFocus: false,
               dismissOnEscape: false,
               pending: true,
               tone: 'danger',

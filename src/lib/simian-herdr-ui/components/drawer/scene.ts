@@ -173,6 +173,7 @@ export const DRAWER_CATALOGUE_ENTRY: KitCatalogueEntry = {
             id: 'sink-drawer-modal',
             side: 'right',
             modal: true,
+            containFocus: false,
             defaultOpen: true,
             size: panelW,
             triggerLabel: 'Review handoff',

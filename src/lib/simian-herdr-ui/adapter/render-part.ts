@@ -45,6 +45,11 @@ import { type KitTokens, resolveKitTokens } from '../skins/tokens.ts';
 import { applySkinStyle, renderSkinGlyph, renderSkinPendingIndicator } from './apply-skin.ts';
 import { formatPartAddress, type KitHost } from './host.ts';
 import { attachPartMeta, isPartMetaTrackingEnabled } from './meta.ts';
+import {
+  collectZoneTabStops,
+  recordElementModalLayer,
+  recordElementTabStops,
+} from './tab-order.ts';
 
 type PartLayoutContainer = 'div' | 'row' | 'column';
 
@@ -236,6 +241,10 @@ export function renderSlotPendingMark(
 export function renderPart(options: RenderPartOptions): NativeElement | null {
   const { instance, part } = options;
   if (!part.present) {
+    if (options.children !== undefined) {
+      const hiddenEnv = resolveRenderEnvironment(options.context);
+      hiddenEnv.host?.unregisterTabStops(collectZoneTabStops(options.children));
+    }
     return null;
   }
 
@@ -280,6 +289,7 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
     stateRecord.focused === true ||
     (isFocusable && env.host !== undefined ? env.host.isPartFocused(partAddress) : false);
 
+  let registeredTabStopAddress: string | null = null;
   const resolvedTabOrder =
     isFocusable || options.tabIndex !== undefined
       ? resolveTabOrder(part, options.tabIndex, isNativeDisabled)
@@ -287,12 +297,15 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
   if (resolvedTabOrder.tabIndex !== null) {
     el.tab_index(resolvedTabOrder.tabIndex);
     el.tab_stop(resolvedTabOrder.tabStop);
-    if (resolvedTabOrder.tabStop && env.host !== undefined && partAddress.length > 0) {
-      env.host.registerTabStop({
-        address: partAddress,
-        onFocus: part.onFocus !== undefined ? () => part.onFocus?.() : undefined,
-        onBlur: part.onBlur !== undefined ? () => part.onBlur?.() : undefined,
-      });
+    if (resolvedTabOrder.tabStop && partAddress.length > 0) {
+      registeredTabStopAddress = partAddress;
+      if (env.host !== undefined) {
+        env.host.registerTabStop({
+          address: partAddress,
+          onFocus: part.onFocus !== undefined ? () => part.onFocus?.() : undefined,
+          onBlur: part.onBlur !== undefined ? () => part.onBlur?.() : undefined,
+        });
+      }
     }
   } else if (isNativeDisabled && isFocusable) {
     el.tab_stop(false);
@@ -375,6 +388,9 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
       }
     }
   }
+
+  recordElementTabStops(el, registeredTabStopAddress, options.children);
+  recordElementModalLayer(el, null, options.children);
 
   if (isPartMetaTrackingEnabled()) {
     attachPartMeta(el, {
@@ -604,7 +620,7 @@ function wirePartEvents(
         modifiers: toKitModifiers(clickEv.modifiers),
         stopPropagation: () => cx.stop_propagation(),
       });
-      notifyIfChangedOrPending(instance, revBefore, cx, notifyOnActivation);
+      notifyIfChangedOrPending(instance, revBefore, cx, notifyOnActivation, host);
     });
   }
 
@@ -644,6 +660,7 @@ function wirePartEvents(
         revBefore,
         cx,
         notifyOnActivation && (activated || kitEv.isPropagationStopped()),
+        host,
       );
     });
   }
@@ -653,7 +670,7 @@ function wirePartEvents(
     el.on_key_up((keyEv: KeyEvent, cx: Context) => {
       const revBefore = instance.store.version();
       keyUpFn(toKitKeyEvent(keyEv, cx));
-      notifyIfChangedOrPending(instance, revBefore, cx);
+      notifyIfChangedOrPending(instance, revBefore, cx, false, host);
     });
   }
 
@@ -662,7 +679,7 @@ function wirePartEvents(
     el.on_mouse_down('left', (ev: MouseButtonEvent, cx: Context) => {
       const revBefore = instance.store.version();
       ptrDownFn(toKitPointerButtonEvent(ev, cx));
-      notifyIfChangedOrPending(instance, revBefore, cx);
+      notifyIfChangedOrPending(instance, revBefore, cx, false, host);
     });
   }
 
@@ -671,7 +688,7 @@ function wirePartEvents(
     const up = (ev: MouseButtonEvent, cx: Context) => {
       const revBefore = instance.store.version();
       ptrUpFn(toKitPointerButtonEvent(ev, cx));
-      notifyIfChangedOrPending(instance, revBefore, cx);
+      notifyIfChangedOrPending(instance, revBefore, cx, false, host);
     };
     if (windowDrag) el.on_window_mouse_up('left', up);
     else el.on_mouse_up('left', up);
@@ -730,6 +747,7 @@ function notifyIfChangedOrPending(
   revBefore: number,
   cx: Context,
   activated = false,
+  host?: KitHost,
 ): void {
   const changedNow = instance.store.version() !== revBefore;
   const stateNow = instance.getState() as { pending?: unknown };
@@ -747,6 +765,7 @@ function notifyIfChangedOrPending(
     });
   }
   if ((changedNow || activated) && typeof cx.notify === 'function') {
+    host?.scheduleFocusSync(cx);
     cx.notify();
   }
 }

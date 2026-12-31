@@ -361,4 +361,182 @@ describe('components/dialog', () => {
       }
     }
   });
+
+  test('holds keyboard focus inside an open dialog, wraps Tab and Shift+Tab, gives topmost stacked dialog precedence, and returns focus to opener', () => {
+    let outerOpen = false;
+    let nestedOpen = false;
+    const outerController = createDialogController();
+    const nestedController = createDialogController();
+
+    const view = mountKit((ctx) =>
+      div()
+        .id('dlg-trap-workspace')
+        .children([
+          renderButton(ctx, { id: 'dlg-bg-before', label: 'Before workspace' }),
+          renderButton(ctx, {
+            id: 'dlg-ext-open',
+            label: 'External open',
+            onPress: () => {
+              outerOpen = true;
+            },
+          }),
+          renderDialog(ctx, {
+            id: 'dlg-trap',
+            open: outerOpen,
+            controller: outerController,
+            triggerLabel: 'Inline trigger',
+            title: 'Primary dialog',
+            onOpenChange: (next) => {
+              outerOpen = next;
+              if (!next) nestedOpen = false;
+            },
+            bodyZone: [
+              renderButton(ctx, { id: 'dlg-trap-field', label: 'Edit quota' }),
+              renderDialog(ctx, {
+                id: 'dlg-nested',
+                open: nestedOpen,
+                controller: nestedController,
+                showCloseButton: false,
+                triggerLabel: 'Open nested confirmation',
+                title: 'Nested confirmation',
+                onOpenChange: (next) => {
+                  nestedOpen = next;
+                },
+                footerZone: [
+                  renderButton(ctx, {
+                    id: 'dlg-nested-back',
+                    label: 'Back',
+                    variant: 'outline',
+                    onPress: () => {
+                      nestedController.call((api) => api.close('close-press', 'pointer'));
+                    },
+                  }),
+                  renderButton(ctx, {
+                    id: 'dlg-nested-apply',
+                    label: 'Apply nested',
+                    variant: 'solid',
+                    onPress: () => {
+                      nestedController.call((api) => api.close('close-press', 'pointer'));
+                    },
+                  }),
+                ],
+              }),
+            ],
+            footerZone: [
+              renderButton(ctx, {
+                id: 'dlg-trap-cancel',
+                label: 'Cancel',
+                variant: 'outline',
+                onPress: () => {
+                  outerController.call((api) => api.close('close-press', 'pointer'));
+                },
+              }),
+              renderButton(ctx, {
+                id: 'dlg-trap-save',
+                label: 'Save',
+                variant: 'solid',
+                onPress: () => {
+                  outerController.call((api) => api.close('close-press', 'pointer'));
+                },
+              }),
+            ],
+          }),
+          renderButton(ctx, { id: 'dlg-bg-after', label: 'After workspace' }),
+        ]),
+    );
+
+    try {
+      expect(view.tabStops().map((n) => n.idName)).toEqual([
+        'dlg-bg-before',
+        'dlg-ext-open',
+        'dlg-trap-trigger',
+        'dlg-bg-after',
+      ]);
+
+      // Open from external control: focus starts inside, background stops disappear, Tab & Shift+Tab wrap.
+      view.click('dlg-ext-open');
+      expect(outerOpen).toBe(true);
+      expect(view.focusedId()).toBe('dlg-trap-close');
+      expect(view.tabStops().map((n) => n.idName)).toEqual([
+        'dlg-trap-close',
+        'dlg-trap-field',
+        'dlg-nested-trigger',
+        'dlg-trap-cancel',
+        'dlg-trap-save',
+      ]);
+
+      expect(view.shiftTab()?.idName).toBe('dlg-trap-save');
+      expect(view.tab()?.idName).toBe('dlg-trap-close');
+      expect(view.tab()?.idName).toBe('dlg-trap-field');
+      expect(view.tab()?.idName).toBe('dlg-nested-trigger');
+
+      // Open stacked nested dialog: topmost modal layer wins and holds Tab until closed.
+      view.pressKey('Enter');
+      expect(nestedOpen).toBe(true);
+      expect(view.focusedId()).toBe('dlg-nested-back');
+      expect(view.tabStops().map((n) => n.idName)).toEqual(['dlg-nested-back', 'dlg-nested-apply']);
+
+      expect(view.tab()?.idName).toBe('dlg-nested-apply');
+      expect(view.tab()?.idName).toBe('dlg-nested-back');
+      expect(view.shiftTab()?.idName).toBe('dlg-nested-apply');
+
+      // Escape closes only topmost nested dialog and restores focus to its trigger inside primary dialog.
+      view.pressKey('Escape');
+      expect(nestedOpen).toBe(false);
+      expect(outerOpen).toBe(true);
+      expect(view.focusedId()).toBe('dlg-nested-trigger');
+      expect(view.tabStops().map((n) => n.idName)).toEqual([
+        'dlg-trap-close',
+        'dlg-trap-field',
+        'dlg-nested-trigger',
+        'dlg-trap-cancel',
+        'dlg-trap-save',
+      ]);
+
+      // Closing primary dialog returns focus to the external button that opened it.
+      view.pressKey('Escape');
+      expect(outerOpen).toBe(false);
+      expect(view.focusedId()).toBe('dlg-ext-open');
+      expect(view.tabStops().map((n) => n.idName)).toEqual([
+        'dlg-bg-before',
+        'dlg-ext-open',
+        'dlg-trap-trigger',
+        'dlg-bg-after',
+      ]);
+    } finally {
+      view.dispose();
+    }
+
+    // containFocus: false leaves aria-modal="false", does not register as modal or take focus, and keeps normal tab order.
+    const inlineView = mountKit((ctx) =>
+      div()
+        .id('dlg-inline-workspace')
+        .children([
+          renderButton(ctx, { id: 'dlg-inline-before', label: 'Before' }),
+          renderDialog(ctx, {
+            id: 'dlg-inline',
+            defaultOpen: true,
+            containFocus: false,
+            title: 'Inline preview dialog',
+            footerZone: renderButton(ctx, { id: 'dlg-inline-ok', label: 'OK' }),
+          }),
+          renderButton(ctx, { id: 'dlg-inline-after', label: 'After' }),
+        ]),
+    );
+    try {
+      expect(inlineView.host.hasActiveModalLayer()).toBe(false);
+      expect(inlineView.focusedId()).toBeNull();
+      expect(
+        attrOfNode(findNodeById(inlineView.root(), 'dlg-inline-panel') as never, 'aria-modal'),
+      ).toBe('false');
+      expect(inlineView.tabStops().map((n) => n.idName)).toEqual([
+        'dlg-inline-before',
+        'dlg-inline-close',
+        'dlg-inline-ok',
+        'dlg-inline-after',
+      ]);
+    } finally {
+      inlineView.dispose();
+    }
+  });
 });

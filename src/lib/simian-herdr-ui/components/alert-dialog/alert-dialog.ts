@@ -112,6 +112,7 @@ export const alertDialogPrimitive = definePrimitive({
     confirmLabel: 'string',
     closeLabel: 'string',
     showCloseButton: 'boolean',
+    containFocus: 'boolean',
     showSymbol: 'boolean',
     tone: 'string',
     cancelDisabled: 'boolean',
@@ -264,7 +265,7 @@ export const alertDialogPrimitive = definePrimitive({
         state: projectState,
         attrs: (s, { id }) => ({
           id: `${id}-panel`,
-          'aria-modal': 'true',
+          'aria-modal': s.containFocus ? 'true' : 'false',
           ...(s.hasTitle
             ? { 'aria-labelledby': `${id}-title` }
             : s.ariaLabel
@@ -423,50 +424,55 @@ export function renderAlertDialog(
       })
     : null;
 
-  const cancelEl = renderPart({
-    ...shared,
-    part: instance.part('cancelAction'),
-    container: 'row',
-    children: [
-      renderButton(context, {
-        id: `${options.id}-cancel`,
-        label: s.cancelLabel,
-        variant: 'outline',
-        tone: 'neutral',
-        density,
-        disabled: s.disabled || s.cancelDisabled || busy,
-        focusableWhenDisabled,
-        onPress: (d) => {
-          instance.api.cancel(d.source);
-        },
-      }),
-    ],
-  });
+  const cancelEl = s.open
+    ? renderPart({
+        ...shared,
+        part: instance.part('cancelAction'),
+        container: 'row',
+        children: [
+          renderButton(context, {
+            id: `${options.id}-cancel`,
+            label: s.cancelLabel,
+            variant: 'outline',
+            tone: 'neutral',
+            density,
+            disabled: s.disabled || s.cancelDisabled || busy,
+            focusableWhenDisabled,
+            onPress: (d) => {
+              instance.api.cancel(d.source);
+            },
+          }),
+        ],
+      })
+    : null;
 
-  const confirmEl = renderPart({
-    ...shared,
-    part: instance.part('confirmAction'),
-    container: 'row',
-    children: [
-      renderButton(context, {
-        id: `${options.id}-confirm`,
-        label: s.confirmLabel,
-        variant: 'solid',
-        tone: s.tone,
-        density,
-        disabled: s.disabled || s.confirmDisabled || extPending,
-        focusableWhenDisabled: focusableWhenDisabled || extPending,
-        leadingZone: pendingMark,
-        onPress: (d) => instance.api.confirm(d.source),
-      }),
-    ],
-  });
+  const confirmEl = s.open
+    ? renderPart({
+        ...shared,
+        part: instance.part('confirmAction'),
+        container: 'row',
+        children: [
+          renderButton(context, {
+            id: `${options.id}-confirm`,
+            label: s.confirmLabel,
+            variant: 'solid',
+            tone: s.tone,
+            density,
+            disabled: s.disabled || s.confirmDisabled || extPending,
+            focusableWhenDisabled: focusableWhenDisabled || extPending,
+            leadingZone: pendingMark,
+            onPress: (d) => instance.api.confirm(d.source),
+          }),
+        ],
+      })
+    : null;
 
   const triggerAddr = formatPartAddress(options.id, 'trigger', '');
   const dialogEl = renderDialog(context, {
     ...dialogProps,
     role: 'alertdialog',
     open: s.open,
+    containFocus: s.containFocus,
     dismissOnEscape: s.dismissOnEscape && !busy,
     dismissOnOutsidePress: s.dismissOnOutsidePress && !busy,
     showCloseButton: s.showCloseButton,
@@ -480,8 +486,10 @@ export function renderAlertDialog(
     tone: s.tone,
     density,
     onOpenChange: (nextOpen, details) => {
+      const viaTrigger =
+        hasTrigger && (details.reason === 'trigger-press' || details.reason === 'trigger-key');
       const ok = nextOpen
-        ? instance.api.open(details.reason, details.source, hasTrigger ? triggerAddr : undefined)
+        ? instance.api.open(details.reason, details.source, viaTrigger ? triggerAddr : undefined)
         : instance.api.close(details.reason, details.source);
       if (!ok) details.cancel();
     },
@@ -498,17 +506,18 @@ export function renderAlertDialog(
 }
 
 function buildInitialState(options: AlertDialogOptions): AlertDialogStoreState {
+  const popupSlice = initialPopupState({
+    ...options,
+    dismissOnOutsidePress: options.dismissOnOutsidePress === true,
+  });
   const flags = extractFlags(options);
   const returnFocusTarget =
     options.returnFocusTarget ??
-    (flags.hasTrigger && options.id !== undefined
+    (popupSlice.open && flags.hasTrigger && options.id !== undefined
       ? formatPartAddress(options.id, 'trigger', '')
       : null);
   return {
-    ...initialPopupState({
-      ...options,
-      dismissOnOutsidePress: options.dismissOnOutsidePress === true,
-    }),
+    ...popupSlice,
     returnFocusTarget,
     ...flags,
     confirmPending: false,
@@ -531,6 +540,7 @@ function extractFlags(o: AlertDialogOptions) {
     confirmLabel: o.confirmLabel?.trim() || 'Confirm',
     closeLabel: o.closeLabel?.trim() || 'Close alert dialog',
     showCloseButton: o.showCloseButton === true,
+    containFocus: o.containFocus !== false,
     showSymbol: o.showSymbol !== false,
     tone: o.tone ?? ('danger' as const),
     cancelDisabled: o.cancelDisabled === true,

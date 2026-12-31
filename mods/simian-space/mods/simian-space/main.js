@@ -28113,47 +28113,129 @@ function tracePoints(builder, points, closed) {
 
 // src/lib/simian-herdr-ui/adapter/host.ts
 import { InputState, TextareaState } from "gpui-base";
-function formatPartAddress(instanceId, slot, key) {
-  return key.length > 0 ? `${instanceId}:${slot}:${key}` : `${instanceId}:${slot}`;
+
+// src/lib/simian-herdr-ui/adapter/tab-order.ts
+var EMPTY_ADDRESSES = [];
+var ELEMENT_TAB_STOPS = /* @__PURE__ */ new WeakMap();
+var ELEMENT_MODAL_IDS = /* @__PURE__ */ new WeakMap();
+function recordElementTabStops(element2, ownAddress, children) {
+  const childStops = children !== void 0 ? collectZoneTabStops(children) : EMPTY_ADDRESSES;
+  if (ownAddress === null && childStops.length === 0) {
+    ELEMENT_TAB_STOPS.set(element2, EMPTY_ADDRESSES);
+    return;
+  }
+  const merged = [];
+  if (ownAddress !== null) {
+    merged.push(ownAddress);
+  }
+  for (const addr of childStops) {
+    if (!merged.includes(addr)) {
+      merged.push(addr);
+    }
+  }
+  ELEMENT_TAB_STOPS.set(element2, merged);
 }
-function createKitHost() {
-  const instances = /* @__PURE__ */ new Map();
-  const focusHandles = /* @__PURE__ */ new Map();
-  const inputStates = /* @__PURE__ */ new Map();
-  const textareaStates = /* @__PURE__ */ new Map();
-  const tasks = /* @__PURE__ */ new Set();
+function recordElementModalLayer(element2, ownModalId, children) {
+  const childIds = children !== void 0 ? collectZoneModalIds(children) : EMPTY_ADDRESSES;
+  if (ownModalId === null && childIds.length === 0) {
+    return;
+  }
+  const merged = [];
+  if (ownModalId !== null) {
+    merged.push(ownModalId);
+  }
+  for (const id of childIds) {
+    if (!merged.includes(id)) {
+      merged.push(id);
+    }
+  }
+  ELEMENT_MODAL_IDS.set(element2, merged);
+}
+function collectZoneTabStops(zone) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const visit = (item) => {
+    if (item === null || item === void 0 || typeof item !== "object") {
+      return;
+    }
+    if (Array.isArray(item)) {
+      for (const entry of item) {
+        visit(entry);
+      }
+      return;
+    }
+    const recorded = ELEMENT_TAB_STOPS.get(item);
+    if (recorded !== void 0) {
+      for (const addr of recorded) {
+        if (!seen.has(addr)) {
+          seen.add(addr);
+          out.push(addr);
+        }
+      }
+      return;
+    }
+    const childNodes = item.childNodes;
+    if (Array.isArray(childNodes)) {
+      for (const child of childNodes) {
+        visit(child);
+      }
+    }
+  };
+  visit(zone);
+  return out;
+}
+function collectZoneModalIds(zone) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const visit = (item) => {
+    if (item === null || item === void 0 || typeof item !== "object") {
+      return;
+    }
+    if (Array.isArray(item)) {
+      for (const entry of item) {
+        visit(entry);
+      }
+      return;
+    }
+    const recorded = ELEMENT_MODAL_IDS.get(item);
+    if (recorded !== void 0) {
+      for (const id of recorded) {
+        if (!seen.has(id)) {
+          seen.add(id);
+          out.push(id);
+        }
+      }
+    }
+    const childNodes = item.childNodes;
+    if (Array.isArray(childNodes)) {
+      for (const child of childNodes) {
+        visit(child);
+      }
+    }
+  };
+  visit(zone);
+  return out;
+}
+function createTabOrderCoordinator(deps) {
   const tabStops = [];
   const tabStopIndices = /* @__PURE__ */ new Map();
+  const modalLayers = [];
+  const knownModals = /* @__PURE__ */ new Map();
+  let nextModalSeq = 1;
+  let pendingFocusSync = false;
   let activeFocusAddress = null;
-  let interactionCount = 0;
-  let lastTarget = null;
-  let lastSource = null;
-  let disposed = false;
-  const ensureFocusHandle = (partAddress, cx) => {
-    const existing = focusHandles.get(partAddress);
-    if (existing !== void 0) {
-      return existing;
-    }
-    const created = cx.focus_handle();
-    focusHandles.set(partAddress, created);
-    return created;
-  };
   const resolveActiveFocusAddress = () => {
     if (activeFocusAddress === null) {
       return null;
     }
-    if (inputStates.has(activeFocusAddress) || textareaStates.has(activeFocusAddress)) {
+    if (deps.hasNativeEditor(activeFocusAddress)) {
       return activeFocusAddress;
     }
-    const handle = focusHandles.get(activeFocusAddress);
+    const handle = deps.getFocusHandle(activeFocusAddress);
     if (handle !== void 0 && !handle.is_focused()) {
       return null;
     }
     return activeFocusAddress;
-  };
-  const blurNativeEditors = (address) => {
-    inputStates.get(address)?.blur();
-    textareaStates.get(address)?.blur();
   };
   const notifyTabStopBlur = (address) => {
     const idx = tabStopIndices.get(address);
@@ -28165,7 +28247,7 @@ function createKitHost() {
     if (activeFocusAddress !== null) {
       const prev = activeFocusAddress;
       activeFocusAddress = null;
-      blurNativeEditors(prev);
+      deps.blurNativeEditors(prev);
       notifyTabStopBlur(prev);
     }
   };
@@ -28173,77 +28255,72 @@ function createKitHost() {
     const prev = resolveActiveFocusAddress();
     activeFocusAddress = stop.address;
     if (prev !== null && prev !== stop.address) {
-      blurNativeEditors(prev);
+      deps.blurNativeEditors(prev);
       notifyTabStopBlur(prev);
     }
     if (stop.isTextEditor === true && stop.onFocus !== void 0) {
       stop.onFocus(cx);
     } else {
-      const handle = ensureFocusHandle(stop.address, cx);
+      const handle = deps.ensureFocusHandle(stop.address, cx);
       handle.focus();
       stop.onFocus?.(cx);
     }
   };
+  const assignModalFocus = (nextAddress) => {
+    if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
+      deps.blurNativeEditors(activeFocusAddress);
+    }
+    activeFocusAddress = nextAddress;
+    deps.getFocusHandle(nextAddress)?.focus();
+    pendingFocusSync = true;
+  };
+  const resolveTopModal = () => {
+    if (modalLayers.length === 0) return void 0;
+    if (modalLayers.length === 1) return modalLayers[0];
+    let top = modalLayers[0];
+    for (let i = 1; i < modalLayers.length; i += 1) {
+      const candidate = modalLayers[i];
+      if (candidate === void 0 || top === void 0) continue;
+      if (top.nestedModalIds.includes(candidate.id)) {
+        top = candidate;
+      } else if (candidate.nestedModalIds.includes(top.id)) {
+      } else if (candidate.openSeq >= top.openSeq) {
+        top = candidate;
+      }
+    }
+    return top;
+  };
+  const resolveEffectiveTabStops = () => {
+    const topModal = resolveTopModal();
+    if (topModal === void 0) {
+      return tabStops;
+    }
+    const out = [];
+    for (const addr of topModal.addresses) {
+      const idx = tabStopIndices.get(addr);
+      const stop = idx !== void 0 ? tabStops[idx] : void 0;
+      if (stop !== void 0) {
+        out.push(stop);
+      }
+    }
+    return out;
+  };
   return {
-    use: (primitive, options) => {
-      const explicitId = options.id ?? "default";
-      const cacheKey = `${primitive.definitionName}:${explicitId}`;
-      const normalizedOptions = options.id === explicitId ? options : { ...options, id: explicitId };
-      const existing = instances.get(cacheKey);
-      if (existing !== void 0) {
-        existing.setOptions(normalizedOptions);
-        return existing;
-      }
-      const created = primitive.create(normalizedOptions);
-      instances.set(cacheKey, created);
-      return created;
-    },
-    getInstance: (componentName, id) => instances.get(`${componentName}:${id}`),
-    instanceCount: () => instances.size,
-    getFocusHandle: (partAddress) => focusHandles.get(partAddress),
-    ensureFocusHandle,
-    getInputState: (partAddress) => inputStates.get(partAddress),
-    ensureInputState: (partAddress, init) => {
-      const existing = inputStates.get(partAddress);
-      if (existing !== void 0) {
-        return existing;
-      }
-      const created = InputState.new({
-        ...init?.placeholder !== void 0 ? { placeholder: init.placeholder } : {},
-        ...init?.value !== void 0 ? { value: init.value } : {}
-      });
-      inputStates.set(partAddress, created);
-      return created;
-    },
-    getTextareaState: (partAddress) => textareaStates.get(partAddress),
-    ensureTextareaState: (partAddress, init) => {
-      const existing = textareaStates.get(partAddress);
-      if (existing !== void 0) {
-        return existing;
-      }
-      const created = TextareaState.new({
-        ...init?.placeholder !== void 0 ? { placeholder: init.placeholder } : {},
-        ...init?.value !== void 0 ? { value: init.value } : {},
-        ...init?.rows !== void 0 ? { rows: init.rows } : {}
-      });
-      textareaStates.set(partAddress, created);
-      return created;
-    },
     focusPart: (partAddress, cx) => {
       if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
-        blurNativeEditors(activeFocusAddress);
+        deps.blurNativeEditors(activeFocusAddress);
       }
       activeFocusAddress = partAddress;
       if (cx !== void 0) {
-        const handle = ensureFocusHandle(partAddress, cx);
+        const handle = deps.ensureFocusHandle(partAddress, cx);
         handle.focus();
       } else {
-        focusHandles.get(partAddress)?.focus();
+        deps.getFocusHandle(partAddress)?.focus();
       }
     },
     focusEditorPart: (partAddress) => {
       if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
-        blurNativeEditors(activeFocusAddress);
+        deps.blurNativeEditors(activeFocusAddress);
       }
       activeFocusAddress = partAddress;
     },
@@ -28261,7 +28338,7 @@ function createKitHost() {
       if (activeFocusAddress !== null) {
         return false;
       }
-      const handle = focusHandles.get(partAddress);
+      const handle = deps.getFocusHandle(partAddress);
       return handle?.is_focused() === true;
     },
     focusedPartAddress: () => resolveActiveFocusAddress(),
@@ -28269,6 +28346,7 @@ function createKitHost() {
     beginTabOrderPass: () => {
       tabStops.length = 0;
       tabStopIndices.clear();
+      modalLayers.length = 0;
     },
     registerTabStop: (stop) => {
       const existingIdx = tabStopIndices.get(stop.address);
@@ -28282,8 +28360,101 @@ function createKitHost() {
       tabStopIndices.set(stop.address, tabStops.length);
       tabStops.push(stop);
     },
+    unregisterTabStops: (addresses) => {
+      if (addresses.length === 0 || tabStops.length === 0) {
+        return;
+      }
+      const removeSet = new Set(addresses);
+      let writeIdx = 0;
+      tabStopIndices.clear();
+      for (let readIdx = 0; readIdx < tabStops.length; readIdx += 1) {
+        const entry = tabStops[readIdx];
+        if (entry !== void 0 && !removeSet.has(entry.address)) {
+          tabStopIndices.set(entry.address, writeIdx);
+          tabStops[writeIdx] = entry;
+          writeIdx += 1;
+        }
+      }
+      tabStops.length = writeIdx;
+    },
+    registerModalLayer: (layer) => {
+      const registeredSet = new Set(layer.addresses.filter((a) => tabStopIndices.has(a)));
+      if (registeredSet.size === 0 && layer.fallbackAddress !== void 0 && tabStopIndices.has(layer.fallbackAddress)) {
+        registeredSet.add(layer.fallbackAddress);
+      }
+      const effectiveAddresses = [...registeredSet];
+      const nestedModalIds = layer.nestedModalIds ?? EMPTY_ADDRESSES;
+      const currentFocus = resolveActiveFocusAddress();
+      let record = knownModals.get(layer.id);
+      const isNewlyOpened = record === void 0;
+      if (record === void 0) {
+        const opener = currentFocus !== null && !registeredSet.has(currentFocus) ? currentFocus : null;
+        record = {
+          openSeq: nextModalSeq,
+          openerAddress: opener,
+          lastAddresses: effectiveAddresses
+        };
+        nextModalSeq += 1;
+        knownModals.set(layer.id, record);
+      } else {
+        record.lastAddresses = effectiveAddresses;
+      }
+      modalLayers.push({
+        id: layer.id,
+        openSeq: record.openSeq,
+        addresses: effectiveAddresses,
+        nestedModalIds
+      });
+      const top = resolveTopModal();
+      if (isNewlyOpened && top?.id === layer.id && effectiveAddresses[0] !== void 0) {
+        if (currentFocus === null || !registeredSet.has(currentFocus)) {
+          assignModalFocus(effectiveAddresses[0]);
+        }
+      }
+    },
+    releaseModalLayer: (layerId, restoreFocus = true) => {
+      const record = knownModals.get(layerId);
+      if (record === void 0) {
+        return;
+      }
+      knownModals.delete(layerId);
+      const currentFocus = resolveActiveFocusAddress();
+      const focusWasInside = currentFocus !== null && record.lastAddresses.includes(currentFocus);
+      if (!restoreFocus) {
+        if (focusWasInside) {
+          clearFocus();
+        }
+        return;
+      }
+      if (record.openerAddress !== null && (currentFocus === null || focusWasInside)) {
+        assignModalFocus(record.openerAddress);
+      } else if (currentFocus !== null) {
+        pendingFocusSync = true;
+      }
+    },
+    hasActiveModalLayer: () => resolveTopModal() !== void 0,
+    activeTabStopAddresses: () => resolveEffectiveTabStops().map((s) => s.address),
+    consumePendingFocusSync: (cx) => {
+      if (!pendingFocusSync) {
+        return false;
+      }
+      pendingFocusSync = false;
+      if (activeFocusAddress === null) {
+        return true;
+      }
+      const idx = tabStopIndices.get(activeFocusAddress);
+      const stop = idx !== void 0 ? tabStops[idx] : void 0;
+      if (stop !== void 0) {
+        activateTabStop(stop, cx);
+      } else {
+        const handle = deps.ensureFocusHandle(activeFocusAddress, cx);
+        handle.focus();
+      }
+      return true;
+    },
     focusBoundary: (edge, cx) => {
-      const target = edge === "first" ? tabStops[0] : tabStops[tabStops.length - 1];
+      const stops = resolveEffectiveTabStops();
+      const target = edge === "first" ? stops[0] : stops[stops.length - 1];
       if (target === void 0) {
         return false;
       }
@@ -28291,6 +28462,28 @@ function createKitHost() {
       return true;
     },
     moveFocus: (direction, cx) => {
+      const topModal = resolveTopModal();
+      if (topModal !== void 0) {
+        const modalStops = resolveEffectiveTabStops();
+        if (modalStops.length === 0) {
+          return "moved";
+        }
+        const currentModalFocus = resolveActiveFocusAddress();
+        let modalIdx = currentModalFocus !== null ? modalStops.findIndex((s) => s.address === currentModalFocus) : -1;
+        if (modalIdx === -1 && currentModalFocus !== null) {
+          const colonIdx = currentModalFocus.indexOf(":");
+          if (colonIdx > 0) {
+            const instancePrefix = currentModalFocus.slice(0, colonIdx + 1);
+            modalIdx = modalStops.findIndex((s) => s.address.startsWith(instancePrefix));
+          }
+        }
+        const nextModalIdx = modalIdx === -1 ? direction === "next" ? 0 : modalStops.length - 1 : (modalIdx + (direction === "next" ? 1 : -1) + modalStops.length) % modalStops.length;
+        const modalTarget = modalStops[nextModalIdx];
+        if (modalTarget !== void 0) {
+          activateTabStop(modalTarget, cx);
+        }
+        return "moved";
+      }
       const current = resolveActiveFocusAddress();
       if (current === null) {
         return "none";
@@ -28338,6 +28531,130 @@ function createKitHost() {
       activateTabStop(target, cx);
       return "moved";
     },
+    reset: () => {
+      tabStops.length = 0;
+      tabStopIndices.clear();
+      modalLayers.length = 0;
+      knownModals.clear();
+      pendingFocusSync = false;
+      activeFocusAddress = null;
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/adapter/host.ts
+function formatPartAddress(instanceId, slot, key) {
+  return key.length > 0 ? `${instanceId}:${slot}:${key}` : `${instanceId}:${slot}`;
+}
+function createKitHost() {
+  const instances = /* @__PURE__ */ new Map();
+  const focusHandles = /* @__PURE__ */ new Map();
+  const inputStates = /* @__PURE__ */ new Map();
+  const textareaStates = /* @__PURE__ */ new Map();
+  const tasks = /* @__PURE__ */ new Set();
+  let focusSyncTask = null;
+  let interactionCount = 0;
+  let lastTarget = null;
+  let lastSource = null;
+  let disposed = false;
+  const ensureFocusHandle = (partAddress, cx) => {
+    const existing = focusHandles.get(partAddress);
+    if (existing !== void 0) {
+      return existing;
+    }
+    const created = cx.focus_handle();
+    focusHandles.set(partAddress, created);
+    return created;
+  };
+  const tabOrder = createTabOrderCoordinator({
+    ensureFocusHandle,
+    getFocusHandle: (partAddress) => focusHandles.get(partAddress),
+    hasNativeEditor: (partAddress) => inputStates.has(partAddress) || textareaStates.has(partAddress),
+    blurNativeEditors: (partAddress) => {
+      inputStates.get(partAddress)?.blur();
+      textareaStates.get(partAddress)?.blur();
+    }
+  });
+  return {
+    use: (primitive, options) => {
+      const explicitId = options.id ?? "default";
+      const cacheKey = `${primitive.definitionName}:${explicitId}`;
+      const normalizedOptions = options.id === explicitId ? options : { ...options, id: explicitId };
+      const existing = instances.get(cacheKey);
+      if (existing !== void 0) {
+        existing.setOptions(normalizedOptions);
+        return existing;
+      }
+      const created = primitive.create(normalizedOptions);
+      instances.set(cacheKey, created);
+      return created;
+    },
+    getInstance: (componentName, id) => instances.get(`${componentName}:${id}`),
+    instanceCount: () => instances.size,
+    getFocusHandle: (partAddress) => focusHandles.get(partAddress),
+    ensureFocusHandle,
+    getInputState: (partAddress) => inputStates.get(partAddress),
+    ensureInputState: (partAddress, init) => {
+      const existing = inputStates.get(partAddress);
+      if (existing !== void 0) {
+        return existing;
+      }
+      const created = InputState.new({
+        ...init?.placeholder !== void 0 ? { placeholder: init.placeholder } : {},
+        ...init?.value !== void 0 ? { value: init.value } : {}
+      });
+      inputStates.set(partAddress, created);
+      return created;
+    },
+    getTextareaState: (partAddress) => textareaStates.get(partAddress),
+    ensureTextareaState: (partAddress, init) => {
+      const existing = textareaStates.get(partAddress);
+      if (existing !== void 0) {
+        return existing;
+      }
+      const created = TextareaState.new({
+        ...init?.placeholder !== void 0 ? { placeholder: init.placeholder } : {},
+        ...init?.value !== void 0 ? { value: init.value } : {},
+        ...init?.rows !== void 0 ? { rows: init.rows } : {}
+      });
+      textareaStates.set(partAddress, created);
+      return created;
+    },
+    focusPart: tabOrder.focusPart,
+    focusEditorPart: tabOrder.focusEditorPart,
+    blurPart: tabOrder.blurPart,
+    clearFocus: tabOrder.clearFocus,
+    isPartFocused: tabOrder.isPartFocused,
+    focusedPartAddress: tabOrder.focusedPartAddress,
+    hasFocusedPart: tabOrder.hasFocusedPart,
+    beginTabOrderPass: tabOrder.beginTabOrderPass,
+    registerTabStop: tabOrder.registerTabStop,
+    unregisterTabStops: tabOrder.unregisterTabStops,
+    registerModalLayer: tabOrder.registerModalLayer,
+    releaseModalLayer: tabOrder.releaseModalLayer,
+    hasActiveModalLayer: tabOrder.hasActiveModalLayer,
+    activeTabStopAddresses: tabOrder.activeTabStopAddresses,
+    consumePendingFocusSync: tabOrder.consumePendingFocusSync,
+    scheduleFocusSync: (cx) => {
+      if (focusSyncTask !== null || typeof cx.spawn !== "function") {
+        return;
+      }
+      const task = cx.spawn(async (asyncCx) => {
+        await asyncCx.sleep(0);
+        tasks.delete(task);
+        if (focusSyncTask === task) {
+          focusSyncTask = null;
+        }
+        if (disposed) return;
+        if (tabOrder.consumePendingFocusSync(asyncCx)) {
+          asyncCx.notify();
+        }
+      });
+      focusSyncTask = task;
+      tasks.add(task);
+    },
+    focusBoundary: tabOrder.focusBoundary,
+    moveFocus: tabOrder.moveFocus,
     recordInteraction: (target, source) => {
       interactionCount += 1;
       lastTarget = target;
@@ -28366,6 +28683,7 @@ function createKitHost() {
         task.cancel();
       }
       tasks.clear();
+      focusSyncTask = null;
       for (const instance of instances.values()) {
         instance.destroy();
       }
@@ -28382,9 +28700,7 @@ function createKitHost() {
         textareaState.release();
       }
       textareaStates.clear();
-      tabStops.length = 0;
-      tabStopIndices.clear();
-      activeFocusAddress = null;
+      tabOrder.reset();
     }
   };
 }
@@ -28514,6 +28830,10 @@ function renderSlotPendingMark(env, query) {
 function renderPart(options) {
   const { instance, part } = options;
   if (!part.present) {
+    if (options.children !== void 0) {
+      const hiddenEnv = resolveRenderEnvironment(options.context);
+      hiddenEnv.host?.unregisterTabStops(collectZoneTabStops(options.children));
+    }
     return null;
   }
   const env = resolveRenderEnvironment(options.context);
@@ -28532,16 +28852,20 @@ function renderPart(options) {
   const hasAnyEvents = isFocusable || options.tabIndex !== void 0 || part.hasPress || part.onKeyDown !== void 0 || part.onKeyUp !== void 0 || part.onPointerDown !== void 0 || part.onPointerUp !== void 0 || part.onPointerMove !== void 0 || part.onHoverChange !== void 0 || part.onWheel !== void 0 || part.onFocus !== void 0 || part.onBlur !== void 0;
   const partAddress = hasAnyEvents ? formatPartAddress(part.instanceId, part.slot, part.key) : "";
   const isFocused = options.focused === true || stateRecord.focused === true || (isFocusable && env.host !== void 0 ? env.host.isPartFocused(partAddress) : false);
+  let registeredTabStopAddress = null;
   const resolvedTabOrder = isFocusable || options.tabIndex !== void 0 ? resolveTabOrder(part, options.tabIndex, isNativeDisabled) : TAB_ORDER_NONE;
   if (resolvedTabOrder.tabIndex !== null) {
     el.tab_index(resolvedTabOrder.tabIndex);
     el.tab_stop(resolvedTabOrder.tabStop);
-    if (resolvedTabOrder.tabStop && env.host !== void 0 && partAddress.length > 0) {
-      env.host.registerTabStop({
-        address: partAddress,
-        onFocus: part.onFocus !== void 0 ? () => part.onFocus?.() : void 0,
-        onBlur: part.onBlur !== void 0 ? () => part.onBlur?.() : void 0
-      });
+    if (resolvedTabOrder.tabStop && partAddress.length > 0) {
+      registeredTabStopAddress = partAddress;
+      if (env.host !== void 0) {
+        env.host.registerTabStop({
+          address: partAddress,
+          onFocus: part.onFocus !== void 0 ? () => part.onFocus?.() : void 0,
+          onBlur: part.onBlur !== void 0 ? () => part.onBlur?.() : void 0
+        });
+      }
     }
   } else if (isNativeDisabled && isFocusable) {
     el.tab_stop(false);
@@ -28607,6 +28931,8 @@ function renderPart(options) {
       }
     }
   }
+  recordElementTabStops(el, registeredTabStopAddress, options.children);
+  recordElementModalLayer(el, null, options.children);
   if (isPartMetaTrackingEnabled()) {
     attachPartMeta(el, {
       component: part.component,
@@ -28785,7 +29111,7 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
         modifiers: toKitModifiers(clickEv.modifiers),
         stopPropagation: () => cx.stop_propagation()
       });
-      notifyIfChangedOrPending(instance, revBefore, cx, notifyOnActivation);
+      notifyIfChangedOrPending(instance, revBefore, cx, notifyOnActivation, host);
     });
   }
   if (needsKeyHandler) {
@@ -28819,7 +29145,8 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
         instance,
         revBefore,
         cx,
-        notifyOnActivation && (activated || kitEv.isPropagationStopped())
+        notifyOnActivation && (activated || kitEv.isPropagationStopped()),
+        host
       );
     });
   }
@@ -28828,7 +29155,7 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
     el.on_key_up((keyEv, cx) => {
       const revBefore = instance.store.version();
       keyUpFn(toKitKeyEvent(keyEv, cx));
-      notifyIfChangedOrPending(instance, revBefore, cx);
+      notifyIfChangedOrPending(instance, revBefore, cx, false, host);
     });
   }
   if (part.onPointerDown !== void 0) {
@@ -28836,7 +29163,7 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
     el.on_mouse_down("left", (ev, cx) => {
       const revBefore = instance.store.version();
       ptrDownFn(toKitPointerButtonEvent(ev, cx));
-      notifyIfChangedOrPending(instance, revBefore, cx);
+      notifyIfChangedOrPending(instance, revBefore, cx, false, host);
     });
   }
   if (part.onPointerUp !== void 0) {
@@ -28844,7 +29171,7 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
     const up = (ev, cx) => {
       const revBefore = instance.store.version();
       ptrUpFn(toKitPointerButtonEvent(ev, cx));
-      notifyIfChangedOrPending(instance, revBefore, cx);
+      notifyIfChangedOrPending(instance, revBefore, cx, false, host);
     };
     if (windowDrag) el.on_window_mouse_up("left", up);
     else el.on_mouse_up("left", up);
@@ -28891,7 +29218,7 @@ function readInstanceFocusedKey(instance) {
   if (typeof state.focusedValue === "string") return state.focusedValue;
   return null;
 }
-function notifyIfChangedOrPending(instance, revBefore, cx, activated = false) {
+function notifyIfChangedOrPending(instance, revBefore, cx, activated = false, host) {
   const changedNow = instance.store.version() !== revBefore;
   const stateNow = instance.getState();
   if (stateNow.pending === true && typeof cx.spawn === "function") {
@@ -28908,6 +29235,7 @@ function notifyIfChangedOrPending(instance, revBefore, cx, activated = false) {
     });
   }
   if ((changedNow || activated) && typeof cx.notify === "function") {
+    host?.scheduleFocusSync(cx);
     cx.notify();
   }
 }
@@ -42940,7 +43268,8 @@ function initialPopupState(options, defaultAnchor = "bottom_left") {
     dismissOnEscape: options.dismissOnEscape !== false,
     dismissOnOutsidePress: options.dismissOnOutsidePress !== false,
     anchor: options.anchor ?? defaultAnchor,
-    returnFocusTarget: null
+    returnFocusTarget: null,
+    lastCloseReason: null
   };
 }
 function syncPopupState(options, defaultAnchor = "bottom_left") {
@@ -42962,14 +43291,21 @@ function createPopup(context, config) {
       return false;
     }
     const reason = details?.reason ?? "imperative";
-    if (next && invokerTargetId !== void 0) {
-      context.store.set({ returnFocusTarget: invokerTargetId });
+    if (next) {
+      context.store.set({
+        returnFocusTarget: invokerTargetId ?? null
+      });
     }
     const prevTarget = context.store.get().returnFocusTarget;
     const committed = change("open", next, {
       reason,
       source: details?.source
     });
+    if (committed) {
+      context.store.set({
+        lastCloseReason: next ? null : reason
+      });
+    }
     if (committed && !next && prevTarget !== null && FOCUS_RETURN_REASONS.has(reason)) {
       config?.onReturnFocus?.(prevTarget);
     }
@@ -43037,6 +43373,7 @@ var dialogPrimitive = definePrimitive({
     triggerLabel: "string",
     closeLabel: "string",
     showCloseButton: "boolean",
+    containFocus: "boolean",
     hasTrigger: "boolean",
     hasTitle: "boolean",
     hasDescription: "boolean",
@@ -43048,9 +43385,10 @@ var dialogPrimitive = definePrimitive({
   },
   controlled: ["open"],
   state: (options) => {
+    const popupSlice = initialPopupState(options);
     const flags = extractDialogFlags(options);
-    const returnFocusTarget = options.returnFocusTarget ?? (flags.hasTrigger && options.id !== void 0 ? formatPartAddress(options.id, "trigger", "") : null);
-    return { ...initialPopupState(options), returnFocusTarget, ...flags };
+    const returnFocusTarget = options.returnFocusTarget ?? (popupSlice.open && flags.hasTrigger && options.id !== void 0 ? formatPartAddress(options.id, "trigger", "") : null);
+    return { ...popupSlice, returnFocusTarget, ...flags };
   },
   sync: (options) => ({
     ...syncPopupState(options),
@@ -43132,7 +43470,7 @@ var dialogPrimitive = definePrimitive({
       state: projectState,
       attrs: (s, { id }) => ({
         id: `${id}-panel`,
-        "aria-modal": "true",
+        "aria-modal": s.containFocus ? "true" : "false",
         ...s.hasTitle ? { "aria-labelledby": `${id}-title` } : s.ariaLabel !== void 0 ? { "aria-label": s.ariaLabel } : {},
         ...s.hasDescription ? { "aria-describedby": `${id}-description` } : {},
         "data-dismissible": s.dismissOnEscape ? "true" : "false",
@@ -43240,17 +43578,17 @@ function renderDialog(context, options) {
     { justifyEnd: !s.hasTitle }
   );
   const rawPanel = instance.part("panel");
+  const bodyEl = emit("body", bodyChildren, "column");
+  const footerEl = emit("footer", footerChildren, "row");
+  const innerStops = s.open && s.containFocus ? collectZoneTabStops([headerEl, descEl, bodyEl, footerEl]) : [];
+  const basePanelPart = options.role === "alertdialog" ? { ...rawPanel, role: "alertdialog" } : rawPanel;
+  const panelPart = s.open && s.containFocus && innerStops.length === 0 ? { ...basePanelPart, focusMode: "tab-stop" } : basePanelPart;
   const panelEl = renderPart({
     ...base,
-    part: options.role === "alertdialog" ? { ...rawPanel, role: "alertdialog" } : rawPanel,
+    part: panelPart,
     container: "column",
     notifyOnActivation: true,
-    children: [
-      headerEl,
-      descEl,
-      emit("body", bodyChildren, "column"),
-      emit("footer", footerChildren, "row")
-    ]
+    children: [headerEl, descEl, bodyEl, footerEl]
   });
   if (panelEl !== null) {
     panelEl.on_click((_ev, cx) => {
@@ -43265,6 +43603,21 @@ function renderDialog(context, options) {
     notifyOnActivation: s.dismissOnOutsidePress,
     children: [panelEl]
   });
+  const modalLayerId = `dialog:${instance.id}`;
+  if (s.open && s.containFocus && panelEl !== null) {
+    if (veilEl !== null) {
+      recordElementTabStops(veilEl, null);
+      recordElementModalLayer(veilEl, modalLayerId);
+    }
+    env.host?.registerModalLayer({
+      id: modalLayerId,
+      addresses: collectZoneTabStops(panelEl),
+      fallbackAddress: formatPartAddress(instance.id, "panel", ""),
+      nestedModalIds: collectZoneModalIds(panelEl)
+    });
+  } else {
+    env.host?.releaseModalLayer(modalLayerId, s.lastCloseReason !== "outside-press");
+  }
   return renderPart({
     ...base,
     part: instance.part("root"),
@@ -43284,6 +43637,7 @@ function extractDialogFlags(options) {
     headingLevel,
     closeLabel: options.closeLabel?.trim() || "Close dialog",
     showCloseButton: options.showCloseButton !== false,
+    containFocus: options.containFocus !== false,
     hasTrigger: options.hasTrigger ?? options.triggerLabel !== void 0,
     hasTitle: options.hasTitle ?? title.length > 0,
     hasDescription: options.hasDescription ?? description.length > 0,
@@ -43325,6 +43679,7 @@ var alertDialogPrimitive = definePrimitive({
     confirmLabel: "string",
     closeLabel: "string",
     showCloseButton: "boolean",
+    containFocus: "boolean",
     showSymbol: "boolean",
     tone: "string",
     cancelDisabled: "boolean",
@@ -43472,7 +43827,7 @@ var alertDialogPrimitive = definePrimitive({
         state: projectState2,
         attrs: (s, { id }) => ({
           id: `${id}-panel`,
-          "aria-modal": "true",
+          "aria-modal": s.containFocus ? "true" : "false",
           ...s.hasTitle ? { "aria-labelledby": `${id}-title` } : s.ariaLabel ? { "aria-label": s.ariaLabel } : {},
           ...s.hasDescription ? { "aria-describedby": `${id}-description` } : {},
           "data-dismissible": s.dismissOnEscape && !isBusy(s) ? "true" : "false",
@@ -43592,7 +43947,7 @@ function renderAlertDialog(context, options) {
     density,
     states: ["busy"]
   }) : null;
-  const cancelEl = renderPart({
+  const cancelEl = s.open ? renderPart({
     ...shared,
     part: instance.part("cancelAction"),
     container: "row",
@@ -43610,8 +43965,8 @@ function renderAlertDialog(context, options) {
         }
       })
     ]
-  });
-  const confirmEl = renderPart({
+  }) : null;
+  const confirmEl = s.open ? renderPart({
     ...shared,
     part: instance.part("confirmAction"),
     container: "row",
@@ -43628,12 +43983,13 @@ function renderAlertDialog(context, options) {
         onPress: (d) => instance.api.confirm(d.source)
       })
     ]
-  });
+  }) : null;
   const triggerAddr = formatPartAddress(options.id, "trigger", "");
   const dialogEl = renderDialog(context, {
     ...dialogProps,
     role: "alertdialog",
     open: s.open,
+    containFocus: s.containFocus,
     dismissOnEscape: s.dismissOnEscape && !busy,
     dismissOnOutsidePress: s.dismissOnOutsidePress && !busy,
     showCloseButton: s.showCloseButton,
@@ -43647,7 +44003,8 @@ function renderAlertDialog(context, options) {
     tone: s.tone,
     density,
     onOpenChange: (nextOpen, details) => {
-      const ok = nextOpen ? instance.api.open(details.reason, details.source, hasTrigger ? triggerAddr : void 0) : instance.api.close(details.reason, details.source);
+      const viaTrigger = hasTrigger && (details.reason === "trigger-press" || details.reason === "trigger-key");
+      const ok = nextOpen ? instance.api.open(details.reason, details.source, viaTrigger ? triggerAddr : void 0) : instance.api.close(details.reason, details.source);
       if (!ok) details.cancel();
     }
   });
@@ -43659,13 +44016,14 @@ function renderAlertDialog(context, options) {
   }) ?? div75().id(`${options.id}-root`);
 }
 function buildInitialState(options) {
+  const popupSlice = initialPopupState({
+    ...options,
+    dismissOnOutsidePress: options.dismissOnOutsidePress === true
+  });
   const flags = extractFlags(options);
-  const returnFocusTarget = options.returnFocusTarget ?? (flags.hasTrigger && options.id !== void 0 ? formatPartAddress(options.id, "trigger", "") : null);
+  const returnFocusTarget = options.returnFocusTarget ?? (popupSlice.open && flags.hasTrigger && options.id !== void 0 ? formatPartAddress(options.id, "trigger", "") : null);
   return {
-    ...initialPopupState({
-      ...options,
-      dismissOnOutsidePress: options.dismissOnOutsidePress === true
-    }),
+    ...popupSlice,
     returnFocusTarget,
     ...flags,
     confirmPending: false
@@ -43684,6 +44042,7 @@ function extractFlags(o) {
     confirmLabel: o.confirmLabel?.trim() || "Confirm",
     closeLabel: o.closeLabel?.trim() || "Close alert dialog",
     showCloseButton: o.showCloseButton === true,
+    containFocus: o.containFocus !== false,
     showSymbol: o.showSymbol !== false,
     tone: o.tone ?? "danger",
     cancelDisabled: o.cancelDisabled === true,
@@ -43769,6 +44128,7 @@ var ALERT_DIALOG_CATALOGUE_ENTRY = {
             renderAlertDialog(ctx, {
               id: "sink-alert-dialog-purge",
               defaultOpen: true,
+              containFocus: false,
               controller,
               tone: "danger",
               title: "Purge telemetry archive?",
@@ -43816,6 +44176,7 @@ var ALERT_DIALOG_CATALOGUE_ENTRY = {
           renderAlertDialog(ctx, {
             id: "sink-alert-dialog-warning-locked",
             defaultOpen: true,
+            containFocus: false,
             dismissOnEscape: false,
             tone: "warning",
             title: "Fail over primary cluster?",
@@ -43826,6 +44187,7 @@ var ALERT_DIALOG_CATALOGUE_ENTRY = {
           renderAlertDialog(ctx, {
             id: "sink-alert-dialog-pending",
             defaultOpen: true,
+            containFocus: false,
             dismissOnEscape: false,
             pending: true,
             tone: "danger",
@@ -45496,9 +45858,11 @@ function renderHostedInputEditor(options) {
   }
   if (activeState !== void 0 && !disabled) {
     syncInputState(activeState, options);
-    return h_flex59().id(options.id).flex_1().min_w(tokens.space.s0).items_center().on_mouse_down("left", (_ev, cx) => {
+    const liveEl = h_flex59().id(options.id).flex_1().min_w(tokens.space.s0).items_center().on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
     }).child(Input2.new(activeState).flex_1().min_w(tokens.space.s0));
+    recordElementTabStops(liveEl, address);
+    return liveEl;
   }
   const display = renderPreviewLine(options, false);
   if (!disabled && host !== void 0) {
@@ -45519,6 +45883,7 @@ function renderHostedInputEditor(options) {
   if (readOnly && !disabled) {
     display.cursor_default();
   }
+  recordElementTabStops(display, disabled ? null : address);
   return display;
 }
 function renderHostedTextareaEditor(options) {
@@ -45551,9 +45916,11 @@ function renderHostedTextareaEditor(options) {
   }
   if (activeState !== void 0 && !disabled) {
     syncTextareaState(activeState, options);
-    return div80().id(options.id).w_full().min_w(tokens.space.s0).on_mouse_down("left", (_ev, cx) => {
+    const liveEl = div80().id(options.id).w_full().min_w(tokens.space.s0).on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
     }).child(Textarea.new(activeState).w_full());
+    recordElementTabStops(liveEl, address);
+    return liveEl;
   }
   const display = renderPreviewLine(options, options.softWrap !== false);
   if (!disabled && host !== void 0) {
@@ -45575,6 +45942,7 @@ function renderHostedTextareaEditor(options) {
   if (readOnly && !disabled) {
     display.cursor_default();
   }
+  recordElementTabStops(display, disabled ? null : address);
   return display;
 }
 function ensureWiredState(state, host, address, options) {
@@ -56227,6 +56595,7 @@ var DIALOG_CATALOGUE_ENTRY = {
             renderDialog(ctx, {
               id: "sink-dialog-config",
               defaultOpen: true,
+              containFocus: false,
               controller,
               title: "Mission configuration",
               description: "Adjust dispatch limits and automatic retries before starting the next run.",
@@ -56327,6 +56696,7 @@ var DIALOG_CATALOGUE_ENTRY = {
           renderDialog(ctx, {
             id: "sink-dialog-locked",
             defaultOpen: true,
+            containFocus: false,
             dismissOnEscape: false,
             dismissOnOutsidePress: false,
             showCloseButton: false,
@@ -56382,6 +56752,7 @@ var drawerPrimitive = definePrimitive({
     onOpenChange: "callback",
     side: "string",
     modal: "boolean",
+    containFocus: "boolean",
     size: "number",
     title: "string",
     description: "string",
@@ -56492,7 +56863,7 @@ var drawerPrimitive = definePrimitive({
         },
         attrs: (s, { id }) => ({
           id: `${id}-panel`,
-          "aria-modal": s.modal ? "true" : "false",
+          "aria-modal": s.modal && s.containFocus ? "true" : "false",
           ...s.ariaLabel !== void 0 ? { "aria-label": s.ariaLabel } : s.hasTitle ? { "aria-labelledby": `${id}-title` } : { "aria-label": "Drawer" },
           ...s.hasDescription ? { "aria-describedby": `${id}-description` } : {},
           "data-state": "open",
@@ -56606,43 +56977,45 @@ function renderDrawer(context, options) {
   ].filter((n) => n !== null);
   const headingBlock = headingParts.length > 0 ? v_flex68().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children(headingParts) : null;
   const panelSizeOverride = s.size !== void 0 ? s.side === "bottom" ? { height: s.size } : { width: s.size } : void 0;
+  const headerEl = renderPart({
+    ...base,
+    part: instance.part("header"),
+    container: "row",
+    styleOverride: headingBlock === null ? { justifyContent: "end" } : void 0,
+    children: [
+      headingBlock,
+      renderPart({
+        ...base,
+        part: instance.part("close"),
+        container: "row",
+        notifyOnActivation: true,
+        children: ["×"]
+      })
+    ]
+  });
+  const bodyEl = renderPart({
+    ...base,
+    part: instance.part("body"),
+    container: "column",
+    children: bodyChildren
+  });
+  const footerEl = renderPart({
+    ...base,
+    part: instance.part("footer"),
+    container: "row",
+    children: footerChildren
+  });
+  const innerStops = s.open && s.modal && s.containFocus ? collectZoneTabStops([headerEl, bodyEl, footerEl]) : [];
+  const rawPanel = instance.part("panel");
+  const panelPart = s.open && s.modal && s.containFocus && innerStops.length === 0 ? { ...rawPanel, focusMode: "tab-stop" } : rawPanel;
   const panelEl = renderPart({
     ...base,
-    part: instance.part("panel"),
+    part: panelPart,
     variant,
     container: "column",
     styleOverride: panelSizeOverride,
     notifyOnActivation: true,
-    children: [
-      renderPart({
-        ...base,
-        part: instance.part("header"),
-        container: "row",
-        styleOverride: headingBlock === null ? { justifyContent: "end" } : void 0,
-        children: [
-          headingBlock,
-          renderPart({
-            ...base,
-            part: instance.part("close"),
-            container: "row",
-            notifyOnActivation: true,
-            children: ["×"]
-          })
-        ]
-      }),
-      renderPart({
-        ...base,
-        part: instance.part("body"),
-        container: "column",
-        children: bodyChildren
-      }),
-      renderPart({
-        ...base,
-        part: instance.part("footer"),
-        container: "row",
-        children: footerChildren
-      })
-    ]
+    children: [headerEl, bodyEl, footerEl]
   });
   enterOverlay({ owner: instance, env }, instance.id, panelEl, s.side);
   const veilEl = renderPart({
@@ -56652,6 +57025,24 @@ function renderDrawer(context, options) {
     notifyOnActivation: true
   });
   const dockedPanel = panelEl !== null && s.modal ? dockModalPanel(panelEl, s.side, env.tokens) : panelEl;
+  const modalLayerId = `drawer:${instance.id}`;
+  if (s.open && s.modal && s.containFocus && panelEl !== null) {
+    if (veilEl !== null) {
+      recordElementTabStops(veilEl, null);
+    }
+    if (dockedPanel !== null) {
+      recordElementTabStops(dockedPanel, null);
+      recordElementModalLayer(dockedPanel, modalLayerId);
+    }
+    env.host?.registerModalLayer({
+      id: modalLayerId,
+      addresses: collectZoneTabStops(panelEl),
+      fallbackAddress: formatPartAddress(instance.id, "panel", ""),
+      nestedModalIds: collectZoneModalIds(panelEl)
+    });
+  } else {
+    env.host?.releaseModalLayer(modalLayerId, s.lastCloseReason !== "outside-press");
+  }
   const rootChildren = s.modal ? [contextEl, veilEl, dockedPanel] : s.side === "left" ? [panelEl, contextEl] : [contextEl, panelEl];
   return renderPart({
     ...base,
@@ -56677,6 +57068,7 @@ function extractDrawerFlags(o) {
   return {
     side: o.side ?? "right",
     modal: o.modal === true,
+    containFocus: o.containFocus !== false,
     size: size2,
     title,
     description,
@@ -56864,6 +57256,7 @@ var DRAWER_CATALOGUE_ENTRY = {
             id: "sink-drawer-modal",
             side: "right",
             modal: true,
+            containFocus: false,
             defaultOpen: true,
             size: panelW,
             triggerLabel: "Review handoff",
@@ -58085,6 +58478,9 @@ var WHEEL_ZOOM_IN = 1.15;
 var MIN_NODE_SCREEN_WIDTH = 96;
 var MIN_NODE_SCREEN_HEIGHT = 48;
 var DRAFT_EDGE_STUB_DX = 44;
+var WIRE_DRAG_THRESHOLD_PX = 4;
+var NODE_SELECT_DRAG_THRESHOLD_PX = 2;
+var ZERO_POINT = { x: 0, y: 0 };
 var PENDING_PORT_PROMPT = "Select an input port to connect · Esc to cancel";
 var EMPTY_NODES = [];
 var EMPTY_EDGES = [];
@@ -58382,7 +58778,7 @@ var flowGraphPrimitive = definePrimitive({
     stage: slot({
       role: "group",
       state: (s) => ({
-        active: s.panDrag !== null,
+        active: s.activeDrag !== null,
         disabled: s.disabled,
         readOnly: s.readOnly
       }),
@@ -58391,15 +58787,17 @@ var flowGraphPrimitive = definePrimitive({
         "data-zoom": String(Math.round(s.transform.zoom * 100)),
         "data-pan-x": String(Math.round(s.transform.panX)),
         "data-pan-y": String(Math.round(s.transform.panY)),
-        ...s.panDrag !== null ? { "data-panning": "" } : {},
+        ...s.activeDrag?.kind === "pan" ? { "data-panning": "" } : {},
+        ...s.activeDrag?.kind === "node" ? { "data-dragging-node": s.activeDrag.nodeId } : {},
+        ...s.activeDrag?.kind === "wire" ? { "data-wiring": "" } : {},
         ...s.readOnly ? { "data-readonly": "" } : {},
         ...s.disabled ? { "data-disabled": "" } : {}
       }),
       keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Escape"],
       on: {
-        pointerDown: (ev, c) => handleStagePan("down", ev, c),
-        pointerMove: (ev, c) => handleStagePan("move", ev, c),
-        pointerUp: (ev, c) => handleStagePan("up", ev, c),
+        pointerDown: (ev, c) => handleStagePointer("down", ev, c),
+        pointerMove: (ev, c) => handleStagePointer("move", ev, c),
+        pointerUp: (ev, c) => handleStagePointer("up", ev, c),
         wheel: (ev, c) => handleStageWheel(ev, c.state, c.api),
         keyDown: (ev, c) => handleStageKeyDown(ev, c.state, c.api)
       }
@@ -58422,7 +58820,10 @@ var flowGraphPrimitive = definePrimitive({
         x: "number",
         y: "number"
       },
-      press: ({ props: props2, api }, ev) => {
+      press: ({ props: props2, state, api }, ev) => {
+        if (ev?.source === "pointer" && state.pendingOutputPort !== null) {
+          return;
+        }
         api.selectNode(props2.id, {
           reason: "node-select",
           source: ev?.source ?? "pointer"
@@ -58430,9 +58831,7 @@ var flowGraphPrimitive = definePrimitive({
       },
       keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Escape"],
       on: {
-        pointerDown: (ev) => {
-          ev.stopPropagation();
-        },
+        pointerDown: (ev, c) => handleNodePointerDown(ev, c.props.id, c),
         keyDown: (ev, c) => handleNodeKeyDown(ev, c.props.id, c.state, c.api)
       },
       state: (s, { props: props2 }) => ({
@@ -58479,8 +58878,17 @@ var flowGraphPrimitive = definePrimitive({
       },
       keys: ["Escape"],
       on: {
-        pointerDown: (ev) => {
-          ev.stopPropagation();
+        pointerDown: (ev, c) => handlePortPointerDown(ev, c.props, c),
+        pointerUp: (_ev, c) => {
+          const snap = c.store.get();
+          if (snap.disabled || snap.readOnly) return;
+          if (c.props.side === "input" && snap.pendingOutputPort !== null) {
+            c.store.set({ activeDrag: null });
+            c.api.completeConnection(c.props.nodeId, c.props.portId, {
+              reason: "port-connect",
+              source: "pointer"
+            });
+          }
         },
         keyDown: (ev, c) => {
           if (ev.key === "Escape" && c.api.cancelConnection()) {
@@ -58600,6 +59008,14 @@ function renderFlowGraph(context, options) {
     ...shared,
     part: instance.part("statusBanner"),
     container: "row",
+    styleOverride: {
+      position: "absolute",
+      inset: {
+        top: tokens.space.s0,
+        left: tokens.space.s0,
+        right: tokens.space.s0
+      }
+    },
     children: statusText.length > 0 ? [statusText] : []
   });
   const nodeMap = /* @__PURE__ */ new Map();
@@ -58633,6 +59049,9 @@ function renderFlowGraph(context, options) {
       })
     );
   }
+  if (statusBannerEl !== null) {
+    stageChildren.push(statusBannerEl);
+  }
   const stageEl = renderPart({
     ...shared,
     part: instance.part("stage"),
@@ -58650,7 +59069,7 @@ function renderFlowGraph(context, options) {
     styleOverride: {
       width: state.width
     },
-    children: [toolbarEl, statusBannerEl, stageEl]
+    children: [toolbarEl, stageEl]
   }) ?? div116().id(options.id);
 }
 function resolveInitialState(opts) {
@@ -58673,13 +59092,15 @@ function resolveInitialState(opts) {
     pendingOutputPort: null,
     statusMessage: null,
     statusTone: null,
-    panDrag: null
+    stageOrigin: ZERO_POINT,
+    activeDrag: null
   };
 }
 function syncGraphState(opts, prev) {
   const disabled = opts.disabled === true;
   const readOnly = opts.readOnly === true;
   const locked = disabled || readOnly;
+  const nextDrag = disabled ? null : locked && prev.activeDrag !== null && prev.activeDrag.kind !== "pan" ? null : prev.activeDrag;
   return {
     nodes: opts.nodes !== void 0 ? opts.nodes : prev.nodes,
     edges: opts.edges !== void 0 ? opts.edges : prev.edges,
@@ -58695,7 +59116,8 @@ function syncGraphState(opts, prev) {
     pendingOutputPort: locked ? null : prev.pendingOutputPort,
     statusMessage: locked ? null : prev.statusMessage,
     statusTone: locked ? null : prev.statusTone,
-    panDrag: disabled ? null : prev.panDrag
+    stageOrigin: prev.stageOrigin,
+    activeDrag: nextDrag
   };
 }
 function resolvePositive2(value, fallback) {
@@ -58753,10 +59175,8 @@ function buildEdgeVectorShapes(graphId, state, nodeMap, tokens) {
       const draftAnchor = resolveFlowPortAnchor(draftNode, state.pendingOutputPort.portId);
       if (draftAnchor !== null) {
         const fromScreen = worldToScreen(draftAnchor, state.transform);
-        const toScreen = {
-          x: fromScreen.x + DRAFT_EDGE_STUB_DX,
-          y: fromScreen.y
-        };
+        const wireDrag = state.activeDrag?.kind === "wire" ? state.activeDrag : null;
+        const toScreen = wireDrag?.moved ? { x: wireDrag.pointerLocalX, y: wireDrag.pointerLocalY } : { x: fromScreen.x + DRAFT_EDGE_STUB_DX, y: fromScreen.y };
         const sampled = sampleFlowEdgePolyline(fromScreen, toScreen, EDGE_CURVE_SAMPLES);
         shapes.push({
           id: `${graphId}-edge-draft`,
@@ -58879,17 +59299,18 @@ function renderNodePortButtons(nodeId, ports, state, instance, context, density)
   }
   return buttons;
 }
-function handleStagePan(phase, ev, c) {
-  if (phase === "up") {
-    if (c.state.panDrag !== null) {
-      c.store.set({ panDrag: null });
-    }
-    return;
-  }
-  if (c.state.disabled) return;
+function handleStagePointer(phase, ev, c) {
+  const snap = c.store.get();
   if (phase === "down") {
+    if (snap.disabled) return;
+    const stageOrigin = {
+      x: ev.localX !== void 0 ? ev.x - ev.localX : 0,
+      y: ev.localY !== void 0 ? ev.y - ev.localY : 0
+    };
     c.store.set({
-      panDrag: {
+      stageOrigin,
+      activeDrag: {
+        kind: "pan",
         startX: ev.x,
         startY: ev.y,
         origin: c.api.getTransform()
@@ -58897,10 +59318,187 @@ function handleStagePan(phase, ev, c) {
     });
     return;
   }
-  const drag = c.state.panDrag;
+  const drag = snap.activeDrag;
   if (drag === null) return;
-  const next = panViewport(drag.origin, ev.x - drag.startX, ev.y - drag.startY);
-  c.api.setTransform(next, { reason: "pan", source: "pointer" });
+  if (phase === "up") {
+    c.store.set({ activeDrag: null });
+    if (drag.kind === "wire") {
+      const localX2 = ev.localX ?? ev.x - drag.stageOriginX;
+      const localY2 = ev.localY ?? ev.y - drag.stageOriginY;
+      const insideStage = localX2 >= 0 && localY2 >= 0 && localX2 <= snap.width && localY2 <= snap.height;
+      if (insideStage) {
+        const hit = hitTestFlowGraphInputPort(
+          c.api.getNodes(),
+          c.api.getTransform(),
+          localX2,
+          localY2
+        );
+        if (hit !== null && hit.nodeId !== drag.fromNodeId) {
+          c.api.completeConnection(hit.nodeId, hit.portId, {
+            reason: "port-connect",
+            source: "pointer"
+          });
+          return;
+        }
+      }
+      if (drag.moved) {
+        c.api.cancelConnection();
+      }
+    }
+    return;
+  }
+  if (snap.disabled || ev.button !== "left") {
+    if (drag.kind === "wire" && drag.moved) {
+      c.api.cancelConnection();
+    }
+    c.store.set({ activeDrag: null });
+    return;
+  }
+  if (drag.kind === "pan") {
+    const next = panViewport(drag.origin, ev.x - drag.startX, ev.y - drag.startY);
+    c.api.setTransform(next, { reason: "pan", source: "pointer" });
+    return;
+  }
+  if (drag.kind === "node") {
+    const dx = ev.x - drag.startX;
+    const dy = ev.y - drag.startY;
+    if (Math.hypot(dx, dy) >= NODE_SELECT_DRAG_THRESHOLD_PX) {
+      c.api.selectNode(drag.nodeId, { reason: "node-select", source: "pointer" });
+    }
+    const safeZoom = drag.zoom > 0 ? drag.zoom : 1;
+    c.api.moveNode(
+      drag.nodeId,
+      drag.originNodeX + dx / safeZoom,
+      drag.originNodeY + dy / safeZoom,
+      {
+        reason: "node-move",
+        source: "pointer"
+      }
+    );
+    return;
+  }
+  const localX = ev.localX ?? ev.x - drag.stageOriginX;
+  const localY = ev.localY ?? ev.y - drag.stageOriginY;
+  const moved = drag.moved || Math.hypot(ev.x - drag.startX, ev.y - drag.startY) >= WIRE_DRAG_THRESHOLD_PX;
+  c.store.set({
+    activeDrag: {
+      ...drag,
+      pointerLocalX: localX,
+      pointerLocalY: localY,
+      moved
+    }
+  });
+}
+function handleNodePointerDown(ev, nodeId, c) {
+  const snap = c.store.get();
+  if (snap.disabled) return;
+  if (snap.readOnly) {
+    c.store.set({ activeDrag: null });
+    return;
+  }
+  const curNode = c.api.getNodes().find((n) => n.id === nodeId);
+  if (curNode === void 0) return;
+  if (snap.pendingOutputPort !== null && snap.pendingOutputPort.nodeId !== nodeId) {
+    const pinHit = hitTestFlowGraphInputPort(
+      [curNode],
+      c.api.getTransform(),
+      ev.x - snap.stageOrigin.x,
+      ev.y - snap.stageOrigin.y
+    );
+    if (pinHit !== null) {
+      c.store.set({ activeDrag: null });
+      c.api.completeConnection(pinHit.nodeId, pinHit.portId, {
+        reason: "port-connect",
+        source: "pointer"
+      });
+      return;
+    }
+  }
+  c.store.set({
+    activeDrag: {
+      kind: "node",
+      nodeId,
+      startX: ev.x,
+      startY: ev.y,
+      originNodeX: curNode.x,
+      originNodeY: curNode.y,
+      zoom: c.api.getTransform().zoom
+    }
+  });
+}
+function handlePortPointerDown(ev, props2, c) {
+  ev.stopPropagation();
+  const snap = c.store.get();
+  if (snap.disabled || snap.readOnly) {
+    c.store.set({ activeDrag: null });
+    return;
+  }
+  if (props2.side === "output") {
+    const origin = snap.stageOrigin;
+    c.api.startConnection(props2.nodeId, props2.portId);
+    c.store.set({
+      activeDrag: {
+        kind: "wire",
+        fromNodeId: props2.nodeId,
+        fromPortId: props2.portId,
+        startX: ev.x,
+        startY: ev.y,
+        stageOriginX: origin.x,
+        stageOriginY: origin.y,
+        pointerLocalX: ev.x - origin.x,
+        pointerLocalY: ev.y - origin.y,
+        moved: false
+      }
+    });
+    return;
+  }
+  c.store.set({ activeDrag: null });
+  if (snap.pendingOutputPort !== null) {
+    c.api.completeConnection(props2.nodeId, props2.portId, {
+      reason: "port-connect",
+      source: "pointer"
+    });
+  }
+}
+function hitTestFlowGraphInputPort(nodes, transform, localX, localY) {
+  const zoom = transform.zoom > 0 ? transform.zoom : 1;
+  for (let i = nodes.length - 1; i >= 0; i -= 1) {
+    const node = nodes[i];
+    if (node === void 0) continue;
+    const inputs = node.inputs ?? [];
+    if (inputs.length === 0) continue;
+    const screenPos = worldToScreen({ x: node.x, y: node.y }, transform);
+    const screenW = Math.max(MIN_NODE_SCREEN_WIDTH, Math.round(node.width * zoom));
+    const screenH = Math.max(MIN_NODE_SCREEN_HEIGHT, Math.round(node.height * zoom));
+    const maxInputX = screenPos.x + Math.max(64 * Math.min(1, zoom), screenW * 0.65);
+    if (localX < screenPos.x - 10 || localX > maxInputX) continue;
+    const hasSubtitle = node.subtitle !== void 0 && node.subtitle.length > 0;
+    const minInputY = screenPos.y + Math.min(screenH * 0.45, (hasSubtitle ? 32 : 20) * zoom);
+    const maxInputY = screenPos.y + screenH + 8;
+    if (localY < minInputY || localY > maxInputY) continue;
+    if (inputs.length === 1) {
+      const only = inputs[0];
+      return only !== void 0 ? { nodeId: node.id, portId: only.id } : null;
+    }
+    const portsTop = screenPos.y + (hasSubtitle ? 40 : 24) * zoom;
+    const rowPitch = 22 * zoom;
+    let bestPort;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let j = 0; j < inputs.length; j += 1) {
+      const candidate = inputs[j];
+      if (candidate === void 0) continue;
+      const rowCenterY = portsTop + j * rowPitch + 10 * zoom;
+      const dist = Math.abs(localY - rowCenterY);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestPort = candidate;
+      }
+    }
+    if (bestPort !== void 0) {
+      return { nodeId: node.id, portId: bestPort.id };
+    }
+  }
+  return null;
 }
 function handleStageWheel(ev, state, api) {
   if (state.disabled) return;
@@ -85554,6 +86152,9 @@ var ComponentsController = class {
   hasFocus() {
     return this.host.hasFocusedPart();
   }
+  hasActiveModal() {
+    return this.host.hasActiveModalLayer();
+  }
   clearFocus() {
     this.host.clearFocus();
   }
@@ -92200,7 +92801,7 @@ var FocusController = class {
   handleTabAction(direction, cx) {
     const canvasFocus = this.deps.canvasFocus;
     const canvasActive = !this.aboutOpen && canvasFocus?.isActiveTab() === true;
-    if (canvasActive && canvasFocus?.hasFocus() === true) {
+    if (canvasActive && (canvasFocus?.hasFocus() === true || canvasFocus?.hasActiveModal?.() === true)) {
       this.deps.onResetClickSuppression();
       this.heldActivationKeys.clear();
       const step = canvasFocus.moveFocus(direction, cx);
@@ -98769,6 +99370,7 @@ var SimianSpace = class extends View {
     canvasFocus: {
       isActiveTab: () => cameraFields(this.nav.camera).tab === "components",
       hasFocus: () => this.components.hasFocus(),
+      hasActiveModal: () => this.components.hasActiveModal(),
       clearFocus: () => this.components.clearFocus(),
       focusBoundary: (edge, cx) => this.components.focusBoundary(edge, cx),
       moveFocus: (direction, cx) => this.components.moveFocus(direction, cx)
