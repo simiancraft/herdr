@@ -29758,7 +29758,8 @@ var carouselPrimitive = definePrimitive({
   },
   state: (o) => ({
     ...syncState(o, o.defaultIndex ?? 0),
-    focusedKey: null
+    focusedKey: null,
+    viewportWidth: null
   }),
   controlled: ["index"],
   sync: (o, cur) => syncState(o, cur.index),
@@ -29929,10 +29930,23 @@ function renderCarousel(context, options) {
   const s = instance.getState();
   const base = { instance, context, density };
   const row = (part, children, extra) => renderPart({ ...base, part, container: "row", children, ...extra });
-  const limit = Math.max(1, Math.floor(options.visibleSlides ?? items.length));
-  const first = Math.max(0, Math.min(s.index - Math.floor((limit - 1) / 2), items.length - limit));
-  const slides = items.slice(first, first + limit).map((item, offset) => {
-    const i = first + offset;
+  const partStyle = (part) => resolvePartStyle(
+    env.skin,
+    env.tokens,
+    { component: "carousel", part, density: density ?? env.density },
+    NEUTRAL_SKIN
+  );
+  const slideWidth = partStyle("slide").width;
+  const gap = partStyle("track").gap ?? 0;
+  const stride = typeof slideWidth === "number" ? slideWidth + gap : 0;
+  const limit = Number.isFinite(options.visibleSlides) ? Math.max(1, Math.trunc(options.visibleSlides ?? 1)) : items.length;
+  const maxWidth = stride > 0 && limit < items.length ? limit * stride - gap : void 0;
+  const trackWidth = Math.max(0, items.length * stride - gap);
+  const viewportWidth = Math.min(s.viewportWidth ?? trackWidth, maxWidth ?? trackWidth);
+  const capacity = stride > 0 ? Math.max(1, Math.floor((viewportWidth + gap) / stride)) : items.length;
+  const first = Math.max(0, s.index - Math.floor((capacity - 1) / 2));
+  const offset = Math.min(first * stride, Math.max(0, trackWidth - viewportWidth));
+  const slides = items.map((item, i) => {
     const props2 = toSlideProps(item, i);
     const unavailable = props2.unavailable === true;
     const mediaChild = !unavailable && typeof item.src === "string" ? image(item.src).size_full() : item.unavailableLabel ?? "Media unavailable";
@@ -29950,12 +29964,28 @@ function renderCarousel(context, options) {
       ]
     });
   });
+  const track = row(instance.part("track"), slides, {
+    styleOverride: {
+      position: "relative",
+      flexShrink: 0,
+      inset: { left: 0 - offset },
+      transitions: [{ property: "left", duration: env.tokens.motion.normalMs, easing: "ease-out" }]
+    }
+  });
+  const viewport2 = row(instance.part("viewport"), [track], { styleOverride: { maxWidth } });
+  if (env.host || explicit)
+    viewport2?.on_size_change(({ width }, cx) => {
+      if (Number.isFinite(width) && width > 0 && instance.getState().viewportWidth !== width) {
+        instance.store.set({ viewportWidth: width });
+        cx.notify();
+      }
+    });
   const controls = row(instance.part("controls"), [
     row(instance.part("previous"), void 0, {
       glyphOrientation: "left",
       tooltip: "Previous slide"
     }),
-    row(instance.part("viewport"), [row(instance.part("track"), slides)]),
+    viewport2,
     row(instance.part("next"), void 0, { glyphOrientation: "right", tooltip: "Next slide" })
   ]);
   const position = row(instance.part("position"), [
@@ -49940,14 +49970,16 @@ var CAROUSEL_CATALOGUE_ENTRY = {
             label: "Sector imagery",
             defaultIndex: 1,
             density: "regular",
-            items: GALLERY_SLIDES.slice(0, 2)
+            visibleSlides: 2,
+            items: GALLERY_SLIDES
           }),
           renderCarousel(ctx, {
             id: "sink-carousel-compact",
             label: "Compact sector imagery",
             defaultIndex: 0,
             density: "compact",
-            items: GALLERY_SLIDES.slice(2)
+            visibleSlides: 2,
+            items: GALLERY_SLIDES
           })
         ]);
       }

@@ -145,14 +145,16 @@ export const CAROUSEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
               label: 'Sector imagery',
               defaultIndex: 1,
               density: 'regular',
-              items: GALLERY_SLIDES.slice(0, 2),
+              visibleSlides: 2,
+              items: GALLERY_SLIDES,
             }),
             renderCarousel(ctx, {
               id: 'sink-carousel-compact',
               label: 'Compact sector imagery',
               defaultIndex: 0,
               density: 'compact',
-              items: GALLERY_SLIDES.slice(2),
+              visibleSlides: 2,
+              items: GALLERY_SLIDES,
             }),
           ]);
       },

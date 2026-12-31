@@ -21,7 +21,8 @@ import {
   definePrimitive,
   type PrimitiveBaseOptions,
 } from '../../define-primitive.ts';
-import type { KitDensity } from '../../skins/contract.ts';
+import { type KitDensity, resolvePartStyle } from '../../skins/contract.ts';
+import { NEUTRAL_SKIN } from '../../skins/neutral.ts';
 import {
   type ChangeDetails,
   type ChangeDispatchOptions,
@@ -59,6 +60,7 @@ interface StoreState {
   readonly disabled: boolean;
   readonly label: string;
   readonly focusedKey: string | null;
+  readonly viewportWidth: number | null;
 }
 
 interface SlideState {
@@ -140,6 +142,7 @@ export const carouselPrimitive = definePrimitive({
   state: (o: CarouselOptions): StoreState => ({
     ...syncState(o, o.defaultIndex ?? 0),
     focusedKey: null,
+    viewportWidth: null,
   }),
   controlled: ['index'],
   sync: (o: CarouselOptions, cur: StoreState): Partial<StoreState> => syncState(o, cur.index),
@@ -339,10 +342,29 @@ export function renderCarousel(
     extra?: Partial<Parameters<typeof renderPart>[0]>,
   ) => renderPart({ ...base, part, container: 'row', children, ...extra });
 
-  const limit = Math.max(1, Math.floor(options.visibleSlides ?? items.length));
-  const first = Math.max(0, Math.min(s.index - Math.floor((limit - 1) / 2), items.length - limit));
-  const slides = items.slice(first, first + limit).map((item, offset) => {
-    const i = first + offset;
+  // Keep one retained track so a second press can retarget an in-flight slide.
+  // The viewport clips the strip, including partial tiles on narrow layouts.
+  const partStyle = (part: string) =>
+    resolvePartStyle(
+      env.skin,
+      env.tokens,
+      { component: 'carousel', part, density: density ?? env.density },
+      NEUTRAL_SKIN,
+    );
+  const slideWidth = partStyle('slide').width;
+  const gap = partStyle('track').gap ?? 0;
+  const stride = typeof slideWidth === 'number' ? slideWidth + gap : 0;
+  const limit = Number.isFinite(options.visibleSlides)
+    ? Math.max(1, Math.trunc(options.visibleSlides ?? 1))
+    : items.length;
+  const maxWidth = stride > 0 && limit < items.length ? limit * stride - gap : undefined;
+  const trackWidth = Math.max(0, items.length * stride - gap);
+  const viewportWidth = Math.min(s.viewportWidth ?? trackWidth, maxWidth ?? trackWidth);
+  const capacity =
+    stride > 0 ? Math.max(1, Math.floor((viewportWidth + gap) / stride)) : items.length;
+  const first = Math.max(0, s.index - Math.floor((capacity - 1) / 2));
+  const offset = Math.min(first * stride, Math.max(0, trackWidth - viewportWidth));
+  const slides = items.map((item, i) => {
     const props = toSlideProps(item, i);
     const unavailable = props.unavailable === true;
     const mediaChild =
@@ -364,12 +386,29 @@ export function renderCarousel(
     });
   });
 
+  const track = row(instance.part('track'), slides, {
+    styleOverride: {
+      position: 'relative',
+      flexShrink: 0,
+      inset: { left: 0 - offset },
+      transitions: [{ property: 'left', duration: env.tokens.motion.normalMs, easing: 'ease-out' }],
+    },
+  });
+  const viewport = row(instance.part('viewport'), [track], { styleOverride: { maxWidth } });
+  if (env.host || explicit)
+    viewport?.on_size_change(({ width }, cx) => {
+      if (Number.isFinite(width) && width > 0 && instance.getState().viewportWidth !== width) {
+        instance.store.set({ viewportWidth: width });
+        cx.notify();
+      }
+    });
+
   const controls = row(instance.part('controls'), [
     row(instance.part('previous'), undefined, {
       glyphOrientation: 'left',
       tooltip: 'Previous slide',
     }),
-    row(instance.part('viewport'), [row(instance.part('track'), slides)]),
+    viewport,
     row(instance.part('next'), undefined, { glyphOrientation: 'right', tooltip: 'Next slide' }),
   ]);
   const position = row(instance.part('position'), [
