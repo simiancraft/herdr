@@ -3,8 +3,9 @@
  * Imports ONLY canonical types from `../types.ts` (zero `herdr` or `gpui-kit` dependencies).
  */
 
-import type { Body, System, TimelineEvent } from '../types.ts';
+import type { AttentionItem, Body, System, TimelineEvent } from '../types.ts';
 import { formatLocation } from './agent.ts';
+import { formatBlockedKindLabel, formatReportedRequest, isWaitingOnPerson } from './request.ts';
 
 /** Returns an event's display title verbatim (used where only the title is shown, e.g. footer pips and row headers). */
 export function formatEventTitle(ev: Pick<TimelineEvent, 'title'>): string {
@@ -31,6 +32,62 @@ export function formatEventDisplay(
         ? formatLocation(body, placedSystem ?? null)
         : '';
   return { title: formatEventTitle(ev), detail };
+}
+
+export interface EventRequestDisplay {
+  /** Reported question verbatim (via `formatReportedRequest`), blocked-kind label, or null. */
+  readonly text: string | null;
+  /** True when `text` came from the agent's reported request text rather than a kind fallback. */
+  readonly isReportedText: boolean;
+}
+
+const NO_EVENT_REQUEST: EventRequestDisplay = { text: null, isReportedText: false };
+
+/**
+ * Resolves the current blocked request for an Events entry using the same `requestSummary`
+ * and `formatReportedRequest` source as "Needs you". Returns `{ text: null, isReportedText: false }`
+ * for non-attention events, agents no longer waiting, older events whose timestamp does not match
+ * the current request, or requests with neither text nor kind.
+ */
+export function formatEventRequest(
+  ev: Pick<TimelineEvent, 'kind' | 'atMs' | 'bodyId'>,
+  body: Pick<Body, 'status' | 'sinceMs' | 'blockedKind' | 'blockedRequest'> | null,
+  attentionItem?: Pick<AttentionItem, 'waitingSinceMs' | 'blockedKind' | 'requestSummary'> | null,
+): EventRequestDisplay {
+  if (ev.kind !== 'attention' || ev.bodyId === null) {
+    return NO_EVENT_REQUEST;
+  }
+  if (body !== null && !isWaitingOnPerson(body)) {
+    return NO_EVENT_REQUEST;
+  }
+  const source =
+    attentionItem ??
+    (body !== null && isWaitingOnPerson(body)
+      ? {
+          waitingSinceMs: body.sinceMs,
+          blockedKind: body.blockedKind,
+          requestSummary: body.blockedRequest,
+        }
+      : null);
+  if (source === null || ev.atMs !== source.waitingSinceMs) {
+    return NO_EVENT_REQUEST;
+  }
+  const req = formatReportedRequest(source.requestSummary);
+  if (req.known) {
+    return { text: req.text, isReportedText: true };
+  }
+  if (source.blockedKind !== null) {
+    return { text: formatBlockedKindLabel(source.blockedKind), isReportedText: false };
+  }
+  return NO_EVENT_REQUEST;
+}
+
+/** Formats the single-line subtitle for an Events row, placing the request before the location. */
+export function formatEventRowSubtitle(eventDetail: string, request: EventRequestDisplay): string {
+  if (request.text === null) {
+    return eventDetail;
+  }
+  return eventDetail.length > 0 ? `${request.text} · ${eventDetail}` : request.text;
 }
 
 export const EVENTS_COMPACT_BREAKPOINT_W = 900;

@@ -684,6 +684,67 @@ describe('Inspector and Factory views', () => {
     }
   });
 
+  test('Event inspector shows full current request verbatim, falls back to kind or location, and omits text on older events', () => {
+    const rawQuestion = '**Confirm** deploying migration to staging cluster with 3 replicas?';
+    const liveSnap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Harbor', machine: null, active: true })],
+        agents: [],
+        panes: [],
+        terminals: [
+          makeTerminal({
+            address: 't7',
+            name: 'HarborLead',
+            status: 'blocked',
+            blockedKind: 'question',
+            statusMessage: rawQuestion,
+            statusMs: NOW - 5_000,
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't8',
+            name: 'AuthHelper',
+            status: 'blocked',
+            blockedKind: 'auth',
+            statusMessage: null,
+            statusMs: NOW - 10_000,
+            spaceLabel: 'sp-1',
+          }),
+        ],
+      },
+      NOW,
+    );
+
+    const leadEv = liveSnap.events.find((e) => e.bodyId === 'planet:t7');
+    const authEv = liveSnap.events.find((e) => e.bodyId === 'planet:t8');
+    expect(leadEv).toBeDefined();
+    expect(authEv).toBeDefined();
+
+    if (leadEv) {
+      const root = renderEventInspector(makeInspectorProps(liveSnap), leadEv);
+      const reqNode = findById(root, 'ev-inspector-request');
+      expect(reqNode).not.toBeNull();
+      expect(collectText(reqNode as RecordedNode)).toEqual([rawQuestion]);
+      expect(collectText(root)).toContain('This computer / Harbor / t7');
+
+      // Older attention event for the same agent must not get the newer question.
+      const olderEv: TimelineEvent = { ...leadEv, id: 'old-lead-ev', atMs: NOW - 90_000 };
+      const olderRoot = renderEventInspector(makeInspectorProps(liveSnap), olderEv);
+      expect(findById(olderRoot, 'ev-inspector-request')).toBeNull();
+      expect(collectText(olderRoot)).not.toContain(rawQuestion);
+      expect(collectText(olderRoot)).toContain('This computer / Harbor / t7');
+    }
+
+    if (authEv) {
+      const authRoot = renderEventInspector(makeInspectorProps(liveSnap), authEv);
+      const reqNode = findById(authRoot, 'ev-inspector-request');
+      expect(reqNode).not.toBeNull();
+      expect(collectText(reqNode as RecordedNode)).toEqual(['Asks for a sign-in']);
+      expect(collectText(authRoot)).toContain('This computer / Harbor / t8');
+    }
+  });
+
   test('Needs you inspector keeps requestSummary verbatim and uses "No message reported" when null', () => {
     const rawRequest = '**Approve** write to src/**/a.ts and src/**/b.ts?';
     const input: LiveInput = {

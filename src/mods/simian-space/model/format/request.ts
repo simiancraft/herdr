@@ -3,7 +3,7 @@
  * Imports ONLY canonical types from `../types.ts` (zero `herdr` or `gpui-kit` dependencies).
  */
 
-import type { Body } from '../types.ts';
+import type { BlockedKind, Body } from '../types.ts';
 
 const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
 const BOLD_OPEN_BEFORE = new Set(['(', '[', '{', '"', "'", '\u201C', '\u2018']);
@@ -91,9 +91,21 @@ export function isWaitingOnPerson(body: Pick<Body, 'status'>): boolean {
   return body.status === 'blocked';
 }
 
+/** Says what a waiting agent asks for when it reported no text. */
+export function formatBlockedKindLabel(kind: BlockedKind): string {
+  switch (kind) {
+    case 'permission':
+      return 'Asks for permission';
+    case 'question':
+      return 'Asks a question';
+    case 'auth':
+      return 'Asks for a sign-in';
+  }
+}
+
 /**
  * Formats an agent's blocked request verbatim for every view (Needs you list,
- * body inspector). Requests are what a person approves and are never cleaned.
+ * body inspector, Events). Requests are what a person approves and are never cleaned.
  */
 export function formatReportedRequest(
   request: string | null,

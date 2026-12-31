@@ -6,6 +6,7 @@
 import { cardIdentityKey } from '../family.ts';
 import type {
   AgentStatus,
+  AttentionItem,
   Body,
   Card,
   ExchangeItem,
@@ -162,6 +163,7 @@ export interface SnapshotIndex {
   systemById: ReadonlyMap<string, System>;
   systemsByMachine: ReadonlyMap<string, readonly System[]>;
   bodyById: ReadonlyMap<string, Body>;
+  attentionByBodyId: ReadonlyMap<string, AttentionItem>;
   moonsByParent: ReadonlyMap<string, readonly Body[]>;
   /** Precomputed descendant helper summary per parent body id (one pass per snapshot). */
   helperSummaryByBody: ReadonlyMap<string, HelperSubtreeSummary>;
@@ -257,6 +259,13 @@ export function indexSnapshot(snapshot: SimianSpaceSnapshot): SnapshotIndex {
     workstationById.set(workstation.id, workstation);
   }
 
+  const attentionByBodyId = new Map<string, AttentionItem>();
+  for (const item of snapshot.attentionQueue) {
+    if (!attentionByBodyId.has(item.bodyId)) {
+      attentionByBodyId.set(item.bodyId, item);
+    }
+  }
+
   const eventById = new Map<string, TimelineEvent>();
   for (const event of snapshot.events) {
     eventById.set(event.id, event);
@@ -277,6 +286,7 @@ export function indexSnapshot(snapshot: SimianSpaceSnapshot): SnapshotIndex {
     systemById,
     systemsByMachine,
     bodyById,
+    attentionByBodyId,
     moonsByParent,
     helperSummaryByBody,
     hasUnknownStatus,

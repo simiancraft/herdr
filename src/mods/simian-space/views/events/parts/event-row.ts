@@ -2,7 +2,12 @@ import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
-import { formatEventDisplay, formatEventRowHeader } from '../../../model/format/event.ts';
+import {
+  formatEventDisplay,
+  formatEventRequest,
+  formatEventRowHeader,
+  formatEventRowSubtitle,
+} from '../../../model/format/event.ts';
 import { formatEventRowTime } from '../../../model/format/time.ts';
 import type { EventBadgeTone, EventsModePresentation } from '../../../model/mode.ts';
 import { eventBadgePresentation } from '../../../model/mode.ts';
@@ -32,10 +37,14 @@ export function renderEventRow(props: EventRowProps): NativeElement {
   const compact = layout === 'card';
   const selected = selection.kind === 'event' && selection.eventId === ev.id;
   const body = ev.bodyId !== null ? (index.bodyById.get(ev.bodyId) ?? null) : null;
+  const attentionItem =
+    ev.bodyId !== null ? (index.attentionByBodyId.get(ev.bodyId) ?? null) : null;
   const placedSystem = ev.systemId !== null ? (index.systemById.get(ev.systemId) ?? null) : null;
   const badgeInfo = eventBadgePresentation(ev, body?.status ?? null, presentation);
   const timeText = formatEventRowTime(ev.atMs, nowMs, presentation.timePrefix);
   const eventText = formatEventDisplay(ev, body, placedSystem);
+  const request = formatEventRequest(ev, body, attentionItem);
+  const subtitle = formatEventRowSubtitle(eventText.detail, request);
   const header = formatEventRowHeader(ev, body?.address ?? null, compact);
 
   const headerRow = h_flex()
@@ -83,9 +92,12 @@ export function renderEventRow(props: EventRowProps): NativeElement {
   const detailLine = div()
     .font_family(HEADING_FONT)
     .text_size(TEXT_SIZE.lead)
-    .text_color(t.textMuted)
+    .text_color(request.isReportedText ? t.text : t.textMuted)
     .truncate()
-    .child(eventText.detail);
+    .child(subtitle);
+  if (request.text !== null) {
+    detailLine.tooltip(subtitle);
+  }
 
   return listItem(t, {
     id: `ev-row-${ev.id}`,
