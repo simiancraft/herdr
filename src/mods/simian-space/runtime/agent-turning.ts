@@ -15,6 +15,8 @@ interface Stream {
   def: SvgPlanetDefinition;
   size: 32 | 96 | 256;
   seen: boolean;
+  selected: boolean;
+  admitted: boolean;
   previous?: Stream | undefined;
   drawn: number;
   wanted: boolean;
@@ -22,7 +24,7 @@ interface Stream {
   clock: PlanetClock;
   phase: number;
   last: number;
-  displayed?: string;
+  displayed?: string | undefined;
   pending: PendingPlanetPicture[];
   paths?: BakedPlanetFramePaths | undefined;
   writing: boolean;
@@ -57,21 +59,31 @@ export class AgentTurning {
     for (const stream of this.streams.values()) {
       stream.wanted = false;
       stream.seen = false;
+      stream.drawn = 0;
+      stream.selected = false;
     }
   }
-  demand(input: SvgPlanetDefinition, drawn: number, working: boolean, id = input.key) {
+  demand(
+    input: SvgPlanetDefinition,
+    drawn: number,
+    working: boolean,
+    id = input.key,
+    selected = false,
+  ) {
     const size = drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
     const def = { ...input, bakeWidth: size === 256 ? 256 : 128 };
-    const bodyId = `${id}:${drawn}`;
+    const bodyId = id;
     this.seenBodies.add(bodyId);
     const previous = this.bodyStreams.get(bodyId);
-    const key = `${def.key}:${drawn}`;
+    const key = `${def.key}:${size}`;
     let stream = this.streams.get(key);
     if (!stream) {
       stream = {
         def,
         size,
         seen: true,
+        selected,
+        admitted: false,
         previous,
         drawn,
         wanted: false,
@@ -85,6 +97,15 @@ export class AgentTurning {
       };
       this.streams.set(key, stream);
     }
+    if (previous && previous !== stream && previous.size !== stream.size && !stream.wanted) {
+      stream.previous = previous;
+      stream.running = false;
+      this.pipeline.discard(stream.pending);
+      if (stream.displayed) this.retired.add(stream.displayed);
+      stream.displayed = undefined;
+    }
+    stream.drawn = Math.max(stream.drawn, drawn);
+    stream.selected ||= selected;
     stream.wanted ||= working;
     stream.seen = true;
     this.streams.delete(key);
@@ -119,7 +140,7 @@ export class AgentTurning {
     this.task = timer.every(interval, (tick) => this.tick(tick));
   }
   private allowed(s: Stream): boolean {
-    return !this.closed && this.enabled && s.wanted && isWindowVisible();
+    return !this.closed && this.enabled && s.wanted && s.admitted && isWindowVisible();
   }
   private tick(cx: Context): void {
     for (const id of this.bodies.keys())
@@ -128,12 +149,22 @@ export class AgentTurning {
         this.bodyStreams.delete(id);
       }
     for (const [key, stream] of this.streams)
-      if (!stream.seen || this.streams.size > MAX_STREAMS) {
+      if (!stream.seen) {
         stream.wanted = false;
         this.pipeline.discard(stream.pending);
         if (stream.displayed) this.retired.add(stream.displayed);
         this.streams.delete(key);
       }
+    const ranked = [...this.streams.values()]
+      .filter((s) => s.wanted)
+      .sort(
+        (a, b) =>
+          Number(b.selected) - Number(a.selected) ||
+          b.drawn - a.drawn ||
+          Number(b.running) - Number(a.running),
+      );
+    const admitted = new Set(ranked.slice(0, MAX_STREAMS));
+    for (const s of this.streams.values()) s.admitted = admitted.has(s);
     this.start(cx);
     const now = this.pipeline.now();
     for (const s of this.streams.values()) {
