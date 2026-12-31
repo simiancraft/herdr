@@ -3,7 +3,7 @@ import { View } from 'gpui-kit';
 import { clearClickGesture } from '../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { createSurfaceHandlers } from './handlers.ts';
 import { formatCommandErrorNotice, openExternalUrl } from './io/commands.ts';
-import { isChecking, isWindowVisible, readHerdrInput } from './io/herdr.ts';
+import { isChecking, isWindowVisible } from './io/herdr.ts';
 import type { ParsedModProps } from './io/props.ts';
 import { readModProps } from './io/props.ts';
 import {
@@ -17,7 +17,6 @@ import { quantizeViewport } from './model/geometry.ts';
 import { navigate } from './model/nav/reduce.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
 import { cameraFields, createInitialNavState } from './model/nav/state.ts';
-import { RenderMeter } from './model/render-meter.ts';
 import { isHostUnavailable } from './model/select/availability.ts';
 import { showsFactoryOverview } from './model/select/selection.ts';
 import type { Body } from './model/types.ts';
@@ -30,26 +29,15 @@ import {
 } from './runtime/canvas-zones.ts';
 import { ComponentsController } from './runtime/components-controller.ts';
 import { DebugController } from './runtime/debug-controller.ts';
-import { Explorer } from './runtime/explorer.ts';
-import { FactorySettings } from './runtime/factory-settings.ts';
-import { FlowRecord } from './runtime/flow-record.ts';
+import { Explorer, explorerTargetAction } from './runtime/explorer.ts';
 import { FocusController } from './runtime/focus-controller.ts';
-import { HistoryRecorder } from './runtime/history-recorder.ts';
-import { IssueReader } from './runtime/issue-reader.ts';
-import { LiveFactories } from './runtime/live-factories.ts';
+import { LiveData } from './runtime/live-data.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
-import {
-  createSimianAgentUsagePoller,
-  createSimianFactoryLoader,
-  loaderHost,
-  SnapshotStore,
-} from './runtime/snapshot-store.ts';
 import { TerminalPreview } from './runtime/terminal-preview.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
 import { AgentRosterView } from './views/agents/roster-view.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
-import { renderHudMeterOverlay } from './views/shell/parts/render-meter.ts';
 
 const FOCUS_WATCH_INTERVAL_MS = 100;
 
@@ -66,6 +54,7 @@ export default class SimianSpace extends View {
     super();
     this.injectedOpenUrl = options?.openUrl;
   }
+
   private modProps: ParsedModProps = {
     demo: false,
     overlay: null,
@@ -75,42 +64,27 @@ export default class SimianSpace extends View {
   };
   private nav: NavState = createInitialNavState(this.modProps);
   private readonly skies = new PlaceSkies();
-  private readonly snapshots = new SnapshotStore();
   private readonly pointer = new PointerClickTracker();
   private readonly handles = new ViewHandles();
-  private readonly flow = new FlowRecord();
+  private readonly live = new LiveData({
+    isDemoMode: () => this.nav.demoMode,
+    onSyncBoardUrl: (url, submitted) => {
+      this.handles.syncBoardUrl(url);
+      if (submitted) this.blurBoardUrl();
+    },
+  });
   private readonly agentsView = new AgentRosterView((body, range, now) =>
-    this.flow.summary(body, range, now),
+    this.live.flowSummary(body, range, now),
   );
   private readonly worlds = new AgentWorlds();
   private readonly preview = new TerminalPreview();
   private readonly explorer = new Explorer(
     this.worlds,
-    (target, cx) => {
-      switch (target.kind) {
-        case 'body':
-          this.dispatch({ type: 'select-body', bodyId: target.bodyId }, cx);
-          break;
-        case 'machine':
-          this.dispatch({ type: 'select-machine', machineId: target.machineId }, cx);
-          break;
-        case 'system':
-          this.dispatch({ type: 'select-system', systemId: target.systemId }, cx);
-          break;
-        case 'exchange':
-          this.dispatch({ type: 'select-exchange', exchangeId: target.exchangeId }, cx);
-          break;
-        case 'none':
-          this.dispatch({ type: 'close-inspector' }, cx);
-          break;
-      }
-    },
+    (t, cx) => this.dispatch(explorerTargetAction(t), cx),
     (tab, cx) => this.dispatch({ type: 'switch-tab', tab }, cx),
   );
   private readonly debug = new DebugController();
   private readonly components = new ComponentsController();
-  private readonly history = new HistoryRecorder();
-  private readonly renderMeter = new RenderMeter();
   private clockTask: Task | null = null;
   private focusWatchTask: Task | null = null;
   private actionNotice: string | null = null;
@@ -118,26 +92,13 @@ export default class SimianSpace extends View {
   private viewportHeight = 960;
   private measuredViewport: { width: number; height: number } | null = null;
 
-  private readonly issueReader = new IssueReader();
-  private readonly liveFactories = new LiveFactories();
-  private readonly factorySettings = new FactorySettings(this.liveFactories, (s, submitted) => {
-    this.handles.syncBoardUrl(s);
-    if (submitted && this.handles.boardUrlInput) {
-      this.handles.boardUrlInput.blur();
-      this.focus.focusRoot();
-    }
-  });
-  private readonly factoryLoader = createSimianFactoryLoader({
-    isDemoMode: () => this.nav.demoMode,
-    onSyncUrlDraft: (url) => this.handles.syncBoardUrl(url),
-    onSnapshotFetchedAt: (fetchedAtMs) => {
-      this.snapshots.nowMs = fetchedAtMs;
-    },
-  });
+  private get snapshots() {
+    return this.live.snapshots;
+  }
 
-  private readonly agentUsage = createSimianAgentUsagePoller({
-    isDemoMode: () => this.nav.demoMode,
-  });
+  private get factoryLoader() {
+    return this.live.factoryLoader;
+  }
 
   private readonly focus = new FocusController({
     agentsView: this.agentsView,
@@ -162,14 +123,11 @@ export default class SimianSpace extends View {
     onResetClickSuppression: () => this.pointer.resetSuppression(),
     openUrl: (url, cx) =>
       this.injectedOpenUrl !== undefined ? this.injectedOpenUrl(url, cx) : openExternalUrl(url, cx),
-    onToggleAgentUsage: (cx) => this.setAgentUsageEnabled(!this.agentUsage.isEnabled(), cx),
-    onRetrySaveAgentUsage: (cx) => this.retryAgentUsageSave(cx),
-    hasAgentUsageSaveFailure: () => this.agentUsage.hasSaveFailure(),
+    onToggleAgentUsage: (cx) => this.live.toggleUsage(cx),
+    onRetrySaveAgentUsage: (cx) => this.live.retryUsageSave(cx),
+    hasAgentUsageSaveFailure: () => this.live.hasUsageSaveFailure(),
     canvasFocus: {
-      isActiveTab: () => {
-        const cam = cameraFields(this.nav.camera);
-        return cam.tab === 'settings' && cam.settingsSection === 'components';
-      },
+      isActiveTab: () => isSection(cameraFields(this.nav.camera), 'components'),
       hasFocus: () => this.components.hasFocus(),
       hasActiveModal: () => this.components.hasActiveModal(),
       handleEscape: (cx) => this.components.handleEscape(cx),
@@ -212,12 +170,8 @@ export default class SimianSpace extends View {
       cx.notify();
     },
     getFactoryLoader: () => this.factoryLoader,
-    loaderHost: (cx) => loaderHost(cx),
-    refreshRegistered: (cx, id) => {
-      if (!(this.liveFactories.factories || this.liveFactories.notice)) return false;
-      this.liveFactories.refresh(loaderHost(cx), true, id);
-      return true;
-    },
+    loaderHost: (cx) => this.live.host(cx),
+    refreshRegistered: (cx, id) => this.live.refreshRegistered(cx, id),
     saveBoardConfiguration: (cx) => this.saveBoardConfiguration(cx),
     cancelBoardConfiguration: (cx) => this.cancelBoardConfiguration(cx),
   });
@@ -234,23 +188,13 @@ export default class SimianSpace extends View {
       onInputBlur: (kind) => this.focus.onInputBlur(kind),
       onLaneFilterChange: (value, innerCx) =>
         this.dispatch({ type: 'set-lane-filter', value }, innerCx),
-      onBoardUrlChange: (value, innerCx) => {
-        if (cameraFields(this.nav.camera).settingsSection === 'factories') {
-          this.factorySettings.draft = value;
-          innerCx.notify();
-          return;
-        }
-        if (this.factoryLoader.setUrlDraft(value)) innerCx.notify();
-      },
+      onBoardUrlChange: (value, innerCx) => this.live.onBoardUrlChange(this.nav, value, innerCx),
       onBoardUrlSubmit: (innerCx) =>
-        cameraFields(this.nav.camera).settingsSection === 'factories'
-          ? this.factorySettings.submit(innerCx)
-          : this.saveBoardConfiguration(innerCx),
+        this.live.onBoardUrlSubmit(this.nav, innerCx, () => this.saveBoardConfiguration(innerCx)),
     });
 
     if (!isChecking()) {
-      this.syncFactories(cx);
-      if (!this.nav.demoMode) this.agentUsage.maybePoll(readHerdrInput(), loaderHost(cx));
+      this.live.start(this.nav, cx);
       if (this.showsWorlds()) this.worlds.prepare(cx);
       if (
         initialTab === 'universe' &&
@@ -259,39 +203,12 @@ export default class SimianSpace extends View {
       )
         this.explorer.cards();
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
-        this.snapshots.nowMs = Date.now();
-        if (!isWindowVisible()) return;
-        const tickHost = loaderHost(tickCx);
-        this.liveFactories.refresh(tickHost);
-        if (!this.nav.demoMode) {
-          const activeFactory = this.factoryLoader.snapshot().activeFactory;
-          if (this.snapshots.cachedLiveInput)
-            this.agentsView.recordingStarted(this.snapshots.nowMs);
-          this.history.tick(
-            this.snapshots.cachedLiveInput,
-            this.liveFactories.factories ?? (activeFactory === null ? [] : [activeFactory]),
-            this.snapshots.nowMs,
-            tickCx,
-          );
-          this.agentUsage.maybePoll(readHerdrInput(), tickHost);
-        }
-        if (!this.factoryLoader.maybeAutoRefresh(tickHost, this.snapshots.nowMs)) {
-          tickCx.notify();
-        }
+        this.live.tick(this.nav, tickCx, (nowMs) => this.agentsView.recordingStarted(nowMs));
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
         if (!isWindowVisible()) return;
-        if (this.liveFactories.retryDue(Date.now())) this.liveFactories.refresh(loaderHost(tickCx));
-        if (!this.nav.demoMode)
-          this.flow.tick(
-            this.snapshots.cachedLiveInput,
-            this.snapshots.cachedLiveSnapshot?.bodies ?? [],
-            this.snapshots.nowMs,
-            tickCx,
-          );
-        else this.flow.reset();
+        this.live.watch(this.nav, tickCx);
         this.focus.syncOwnership(tickCx);
-        if (this.agentUsage.consumePendingNotify()) tickCx.notify();
         this.skies.flush(tickCx);
         this.handles.revealBand(tickCx);
         if (this.showsWorlds()) this.worlds.flush(tickCx);
@@ -307,19 +224,13 @@ export default class SimianSpace extends View {
     this.clockTask = null;
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
-    this.flow.reset();
-    this.history.close(cx, Date.now());
+    this.live.close(cx);
     this.skies.close();
     this.preview.close();
     this.explorer.close();
     this.worlds.close();
     this.debug.close();
     this.components.close();
-    this.factorySettings.visit(false, loaderHost(cx));
-    this.issueReader.clear();
-    this.liveFactories.close();
-    this.factoryLoader.close();
-    this.agentUsage.close();
     this.focus.close();
     this.handles.close();
   }
@@ -333,24 +244,9 @@ export default class SimianSpace extends View {
     );
   }
 
-  private syncFactories(cx: Context) {
-    const camera = this.nav.camera;
-    const active = !this.nav.demoMode && camera.tab === 'factories' && !isChecking();
-    this.liveFactories.visit(active, active ? camera.factoryId : null, loaderHost(cx));
-    this.factorySettings.visit(
-      !(this.nav.demoMode || isChecking()) && cameraFields(camera).settingsSection === 'factories',
-      loaderHost(cx),
-    );
-  }
-
   private currentData() {
-    const data = this.snapshots.currentData(
-      this.nav.demoMode,
-      this.factoryLoader.snapshot().activeFactory,
-      this.liveFactories.factories,
-      this.agentUsage,
-    );
-    this.agentsView.observe(data.snapshot.mode === 'demo', this.snapshots.nowMs);
+    const data = this.live.current(this.nav.demoMode);
+    this.agentsView.observe(data.snapshot.mode === 'demo', this.live.nowMs);
     return this.nav.camera.tab === 'agents'
       ? {
           ...data,
@@ -367,23 +263,7 @@ export default class SimianSpace extends View {
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
-    const selection = next.selection;
-    if (next.demoMode || selection.kind !== 'card' || prev.selection !== selection)
-      this.issueReader.clear();
-    if (
-      !next.demoMode &&
-      next.replayEventId === null &&
-      selection.kind === 'card' &&
-      (action.type === 'select-card' || action.type === 'jump-to-card')
-    ) {
-      const { factoryId, cardId } = selection;
-      const card = index.factoryIndexById.get(factoryId)?.cardById.get(cardId);
-      const machine = snapshot.registered
-        ? this.liveFactories.reader(factoryId)
-        : this.factoryLoader.snapshot().boardConfig?.machine;
-      if (card && machine !== undefined)
-        this.issueReader.open(factoryId, card, machine, loaderHost(cx));
-    }
+    this.live.syncIssueSelection(prev, next, action, snapshot, index, cx);
     if (prev.demoMode !== next.demoMode) {
       this.preview.close();
       this.explorer.resetData();
@@ -403,27 +283,16 @@ export default class SimianSpace extends View {
         prev.camera.tab === 'tree' || prev.camera.tab === 'universe' ? prev.selection : undefined,
       );
     }
-    this.syncFactories(cx);
+    this.live.syncView(next, cx);
     if (next.laneFilter !== prev.laneFilter) this.handles.syncFilter(next.laneFilter);
     this.handles.syncScroll(prev, next, snapshot, index);
     const prevCam = cameraFields(prev.camera);
     const nextCam = cameraFields(next.camera);
     if (this.showsWorlds(next) && !this.showsWorlds(prev) && !isChecking()) this.worlds.prepare(cx);
-    const wasComponents = prevCam.tab === 'settings' && prevCam.settingsSection === 'components';
-    const isComponents = nextCam.tab === 'settings' && nextCam.settingsSection === 'components';
-    if (wasComponents && !isComponents) {
+    if (isSection(prevCam, 'components') && !isSection(nextCam, 'components'))
       this.components.clearFocus();
-    }
-    const wasAbout = prevCam.tab === 'settings' && prevCam.settingsSection === 'about';
-    const isAbout = nextCam.tab === 'settings' && nextCam.settingsSection === 'about';
-    if (wasAbout && !isAbout) {
-      this.focus.clearAboutError();
-    }
-    if (action.type === 'toggle-demo' && !next.demoMode) {
-      const host = loaderHost(cx);
-      if (!isChecking()) this.agentUsage.maybePoll(readHerdrInput(), host);
-      if (this.factoryLoader.maybeAutoRefresh(host, Date.now())) return;
-    }
+    if (isSection(prevCam, 'about') && !isSection(nextCam, 'about')) this.focus.clearAboutError();
+    if (action.type === 'toggle-demo' && !next.demoMode && this.live.leaveDemo(cx)) return;
     cx.notify();
   }
 
@@ -437,30 +306,18 @@ export default class SimianSpace extends View {
     );
   }
 
-  private saveBoardConfiguration(cx: Context): void {
-    if (!this.factoryLoader.saveConfig(loaderHost(cx))) return;
+  private blurBoardUrl(): void {
     this.handles.boardUrlInput?.blur();
     this.focus.focusRoot();
+  }
+
+  private saveBoardConfiguration(cx: Context): void {
+    if (this.live.saveBoardConfig(cx)) this.blurBoardUrl();
   }
 
   private cancelBoardConfiguration(cx: Context): void {
-    if (!this.factoryLoader.cancelConfig()) return;
-    this.handles.boardUrlInput?.blur();
-    this.focus.focusRoot();
-    cx.notify();
-  }
-
-  private setAgentUsageEnabled(next: boolean, cx?: Context): void {
-    this.agentUsage.setEnabled(
-      next,
-      readHerdrInput(),
-      cx !== undefined ? loaderHost(cx) : undefined,
-    );
-    cx?.notify();
-  }
-
-  private retryAgentUsageSave(cx: Context): void {
-    this.agentUsage.retrySave(loaderHost(cx));
+    if (!this.live.cancelBoardConfig()) return;
+    this.blurBoardUrl();
     cx.notify();
   }
 
@@ -496,18 +353,10 @@ export default class SimianSpace extends View {
       nav: this.nav,
       snapshot,
       index,
-      loader:
-        !this.nav.demoMode && (this.liveFactories.factories || this.liveFactories.notice)
-          ? {
-              ...this.factoryLoader.snapshot(),
-              loadState: this.liveFactories.state,
-              configNotice: this.liveFactories.notice,
-              cacheNotice: this.liveFactories.cacheNotice,
-            }
-          : this.factoryLoader.snapshot(),
+      loader: this.live.loaderSnapshot(this.nav.demoMode),
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
-      nowMs: this.snapshots.nowMs,
+      nowMs: this.live.nowMs,
     });
     const activeTab = cameraFields(this.nav.camera).tab;
     this.explorer.begin(this.nav.reducedMotion);
@@ -522,21 +371,21 @@ export default class SimianSpace extends View {
 
     const canvasT0 = hudEnabled ? Date.now() : 0;
     const canvasZone = renderActiveCanvasZone(frame, {
-      factorySettings: this.factorySettings,
+      factorySettings: this.live.factorySettings,
       factorySkies: this.skies.previews(
         snapshot,
         showsFactoryOverview(snapshot, activeTab, cameraFields(this.nav.camera).factoryId) ||
           cameraFields(this.nav.camera).settingsSection === 'factories',
-        this.factorySettings.register?.entries.map((e) => e.id),
+        this.live.registeredFactoryIds,
       ),
       focusedMemberId,
       focusedAgentId: this.focus.focusedAgentId(),
       rememberedAgentId: this.focus.rememberedAgentId(),
       browseAgent: (id) => this.focus.adoptPointer('canvas:agents-roster', id),
       aboutOpenError: this.focus.getAboutError(),
-      agentUsageStatus: this.agentUsage.statusSnapshot(),
-      onToggleAgentUsage: (next) => this.setAgentUsageEnabled(next),
-      onRetrySaveAgentUsage: (cx) => this.retryAgentUsageSave(cx),
+      agentUsageStatus: this.live.usageStatus(),
+      onToggleAgentUsage: (next) => this.live.setUsageEnabled(next),
+      onRetrySaveAgentUsage: (cx) => this.live.retryUsageSave(cx),
       handles: this.handles,
       snapshots: this.snapshots,
       explorer: this.explorer,
@@ -553,38 +402,11 @@ export default class SimianSpace extends View {
       snapshots: this.snapshots,
       explorer: this.explorer,
       agentsView: this.agentsView,
-      issue: this.issueReader.reading,
+      issue: this.live.issueReading,
       inspectorHandlers: this.handlers.inspector,
     });
     const inspectorMs = hudEnabled ? Date.now() - inspT0 : 0;
-
-    const buildHudOverlay = hudEnabled
-      ? (chrome: {
-          readonly topBarMs: number;
-          readonly railMs: number;
-          readonly bottomBarMs: number;
-        }) => {
-          const now = Date.now();
-          const meterSnap = this.renderMeter.record(
-            {
-              totalMs: now - renderT0,
-              zones: {
-                canvas: canvasMs,
-                inspector: inspectorMs,
-                topBar: chrome.topBarMs,
-                rail: chrome.railMs,
-                bottomBar: chrome.bottomBarMs,
-              },
-            },
-            now,
-          );
-          return renderHudMeterOverlay({
-            t: frame.t,
-            snapshot: meterSnap,
-            fpsMonitor: this.debug.renderFpsMonitor(),
-          });
-        }
-      : undefined;
+    const buildHudOverlay = this.debug.hudOverlayBuilder(frame.t, renderT0, canvasMs, inspectorMs);
 
     return renderWorkspaceShell({
       placeSky: this.skies.present(
@@ -648,4 +470,8 @@ export default class SimianSpace extends View {
       .on_key_up((e) => this.focus.handleKeyUp(e))
       .on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
   }
+}
+
+function isSection(cam: ReturnType<typeof cameraFields>, section: 'components' | 'about'): boolean {
+  return cam.tab === 'settings' && cam.settingsSection === section;
 }
