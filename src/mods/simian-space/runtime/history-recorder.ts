@@ -65,12 +65,14 @@ export class HistoryRecorder {
 
   private readonly pendingByDate = new Map<string, PendingDayBucket>();
   private readonly lastAgents = new Map<string, LastObservedAgent>();
+  private readonly knownKeyByAddress = new Map<string, HistoryAgentKey>();
   private readonly lastBoardHourSig = new Map<string, string>();
   private activeSpanStartMs: number | null = null;
   private activeSpanEndMs: number | null = null;
   private lastFlushAtMs: number | null = null;
   private lastPrunedDate: string | null = null;
-  private flushing = false;
+  private activeFlush: Promise<void> | null = null;
+  private closeFlush: Promise<void> | null = null;
   private closed = false;
 
   constructor(options?: HistoryRecorderOptions) {
@@ -131,28 +133,26 @@ export class HistoryRecorder {
     this.spawnFlush(nowMs, cx);
   }
 
-  /** Flushes all pending day deltas immediately (for tests or controlled shutdown). */
+  /**
+   * Flushes all pending day deltas immediately (for tests or controlled shutdown).
+   * If a write is already running, waits for it to finish and then writes any newer deltas once.
+   */
   async flushNow(nowMs: number): Promise<void> {
-    if (this.checkGuard() || this.flushing) return;
-    const snapshots = this.takePendingSnapshots();
-    if (snapshots.length === 0) return;
-    this.flushing = true;
-    this.lastFlushAtMs = nowMs;
-    try {
-      for (const delta of snapshots) {
-        const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
-        if (!res.saved && res.reason !== 'checking') {
-          this.requeueFailedDelta(delta);
-        }
+    if (this.checkGuard()) return;
+    if (this.activeFlush !== null) {
+      await this.activeFlush;
+      if (this.checkGuard() || this.pendingByDate.size === 0) return;
+      if (this.activeFlush !== null) {
+        await this.activeFlush;
+        return;
       }
-      const todayKey = formatLocalDateKey(nowMs);
-      if (this.lastPrunedDate !== todayKey) {
-        await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
-        this.lastPrunedDate = todayKey;
-      }
-    } finally {
-      this.flushing = false;
     }
+    await this.startSingleFlush(nowMs, !this.closed);
+  }
+
+  /** Resolves once any in-flight or close-triggered flush has finished. */
+  waitForFlush(): Promise<void> {
+    return this.closeFlush ?? this.activeFlush ?? Promise.resolve();
   }
 
   /** Returns a read-only view of buffered un-flushed day records (useful for unit tests). */
@@ -164,31 +164,101 @@ export class HistoryRecorder {
     return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   }
 
-  /** Marks the recorder closed and drops in-memory tracking cleanly. */
+  /**
+   * Marks the recorder closed, waits for any in-flight write to finish, and writes
+   * remaining buffered entries once before dropping in-memory tracking.
+   */
   close(cx?: Context | AsyncContext, nowMs = Date.now()): void {
     if (this.closed) return;
-    if (cx !== undefined && !this.checkGuard() && this.pendingByDate.size > 0) {
-      this.spawnFlush(nowMs, cx);
-    }
     this.closed = true;
     this.lastAgents.clear();
+    this.knownKeyByAddress.clear();
     this.lastBoardHourSig.clear();
+
+    if (this.checkGuard() || (this.activeFlush === null && this.pendingByDate.size === 0)) {
+      return;
+    }
+
+    const drainOnClose = async (): Promise<void> => {
+      if (this.activeFlush !== null) {
+        await this.activeFlush;
+      }
+      if (!this.checkGuard() && this.pendingByDate.size > 0) {
+        await this.startSingleFlush(nowMs, false);
+      }
+    };
+
+    if (cx !== undefined) {
+      let spawnedPromise: Promise<void> | null = null;
+      cx.spawn(() => {
+        const p = drainOnClose().finally(() => {
+          if (this.closeFlush === p) {
+            this.closeFlush = null;
+          }
+        });
+        spawnedPromise = p;
+        this.closeFlush = p;
+        return p;
+      });
+      if (spawnedPromise === null) {
+        const p = drainOnClose().finally(() => {
+          if (this.closeFlush === p) {
+            this.closeFlush = null;
+          }
+        });
+        this.closeFlush = p;
+      }
+      return;
+    }
+
+    const p = drainOnClose().finally(() => {
+      if (this.closeFlush === p) {
+        this.closeFlush = null;
+      }
+    });
+    this.closeFlush = p;
   }
 
   private shouldFlush(nowMs: number): boolean {
-    if (this.flushing || this.pendingByDate.size === 0) return false;
+    if (this.activeFlush !== null || this.pendingByDate.size === 0) return false;
     if (this.lastFlushAtMs === null) return true;
     return nowMs - this.lastFlushAtMs >= this.flushIntervalMs;
   }
 
   private spawnFlush(nowMs: number, cx: Context | AsyncContext): void {
     cx.spawn(async () => {
-      await this.flushNow(nowMs);
+      await this.startSingleFlush(nowMs, !this.closed);
     });
   }
 
+  private startSingleFlush(nowMs: number, requeueOnFailure: boolean): Promise<void> {
+    if (this.activeFlush !== null) return this.activeFlush;
+    const snapshots = this.takePendingSnapshots();
+    if (snapshots.length === 0) return Promise.resolve();
+    this.lastFlushAtMs = nowMs;
+    const run = (async () => {
+      for (const delta of snapshots) {
+        const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
+        if (!res.saved && res.reason !== 'checking' && requeueOnFailure && !this.closed) {
+          this.requeueFailedDelta(delta);
+        }
+      }
+      const todayKey = formatLocalDateKey(nowMs);
+      if (this.lastPrunedDate !== todayKey) {
+        await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
+        this.lastPrunedDate = todayKey;
+      }
+    })().finally(() => {
+      if (this.activeFlush === run) {
+        this.activeFlush = null;
+      }
+    });
+    this.activeFlush = run;
+    return run;
+  }
+
   private observeAgents(input: LiveInput, nowMs: number): void {
-    const current = extractLiveAgents(input);
+    const current = extractLiveAgents(input, this.knownKeyByAddress);
     const seenKeys = new Set<string>();
     const dateKey = formatLocalDateKey(nowMs);
     const bucket = this.ensureBucket(dateKey);
@@ -206,6 +276,7 @@ export class HistoryRecorder {
         });
         this.lastAgents.set(keyStr, obs);
       } else if (prev.state !== obs.state || (obs.turn !== null && obs.turn !== prev.turn)) {
+        const effectiveTurn = obs.turn ?? prev.turn;
         bucket.changes.push({
           atMs: nowMs,
           agent: obs.agent,
@@ -213,7 +284,11 @@ export class HistoryRecorder {
           to: obs.state,
           turn: obs.turn,
         });
-        this.lastAgents.set(keyStr, obs);
+        this.lastAgents.set(keyStr, {
+          agent: obs.agent,
+          state: obs.state,
+          turn: effectiveTurn,
+        });
       }
     }
 
@@ -301,7 +376,10 @@ function bucketToDayRecord(date: string, bucket: PendingDayBucket): HistoryDayRe
   });
 }
 
-function extractLiveAgents(input: LiveInput): Map<string, LastObservedAgent> {
+function extractLiveAgents(
+  input: LiveInput,
+  knownKeyByAddress: Map<string, HistoryAgentKey>,
+): Map<string, LastObservedAgent> {
   const out = new Map<string, LastObservedAgent>();
   const agentStatusByAddress = new Map<string, HistoryAgentState>();
   for (const agent of input.agents) {
@@ -312,8 +390,9 @@ function extractLiveAgents(input: LiveInput): Map<string, LastObservedAgent> {
     if (term.state !== 'live') continue;
     const status = term.status ?? agentStatusByAddress.get(term.address) ?? null;
     if (status === null) continue;
-    const key = parseHistoryAgentAddress(term.address, term.createdMs ?? null);
-    if (key === null) continue;
+    const parsed = parseHistoryAgentAddress(term.address, term.createdMs ?? null);
+    if (parsed === null) continue;
+    const key = resolveAgentKeyWithContinuity(parsed, knownKeyByAddress);
     const keyStr = formatHistoryAgentKey(key);
     out.set(keyStr, {
       agent: key,
@@ -324,10 +403,11 @@ function extractLiveAgents(input: LiveInput): Map<string, LastObservedAgent> {
 
   // Fallback for agents reported in `agents()` without a matching `terminals()` row.
   for (const agent of input.agents) {
-    const key = parseHistoryAgentAddress(agent.address, null);
-    if (key === null) continue;
-    const alreadySeen = hasTerminalAddress(out, key.machine, key.terminal);
+    const parsed = parseHistoryAgentAddress(agent.address, null);
+    if (parsed === null) continue;
+    const alreadySeen = hasTerminalAddress(out, parsed.machine, parsed.terminal);
     if (alreadySeen) continue;
+    const key = resolveAgentKeyWithContinuity(parsed, knownKeyByAddress);
     out.set(formatHistoryAgentKey(key), {
       agent: key,
       state: agent.status,
@@ -336,6 +416,28 @@ function extractLiveAgents(input: LiveInput): Map<string, LastObservedAgent> {
   }
 
   return out;
+}
+
+function resolveAgentKeyWithContinuity(
+  parsed: HistoryAgentKey,
+  knownKeyByAddress: Map<string, HistoryAgentKey>,
+): HistoryAgentKey {
+  const slotKey = formatAddressSlotKey(parsed.machine, parsed.terminal);
+  if (parsed.startMs !== null) {
+    knownKeyByAddress.set(slotKey, parsed);
+    return parsed;
+  }
+  const existing = knownKeyByAddress.get(slotKey);
+  if (existing !== undefined) {
+    return existing;
+  }
+  knownKeyByAddress.set(slotKey, parsed);
+  return parsed;
+}
+
+function formatAddressSlotKey(machine: string | null, terminal: string): string {
+  const machinePart = machine === null ? '' : encodeURIComponent(machine);
+  return `${machinePart}|${encodeURIComponent(terminal)}`;
 }
 
 function hasTerminalAddress(

@@ -686,6 +686,17 @@ export class AgentUsagePoller {
     return this.enabled;
   }
 
+  /** Returns the known switch value once loaded or overridden, or `null` before initial load. */
+  knownEnabled(): boolean | null {
+    if (this.sessionOverride !== null) return this.sessionOverride;
+    return this.lastConfigCheckMs > 0 ? this.enabled : null;
+  }
+
+  /** Returns cached terminal `created_ms` if already fetched from `hc get`. */
+  knownCreatedMs(address: string): number | null {
+    return this.createdMsByAddress.get(address) ?? null;
+  }
+
   statusSnapshot(): AgentUsageStatusInput {
     return {
       enabled: this.enabled,

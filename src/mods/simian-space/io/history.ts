@@ -71,6 +71,15 @@ export function resolveHistoryFilePath(dateKey: string, deps?: HistoryIoDeps): s
   return join(resolveHistoryDir(deps), `${dateKey}.json`);
 }
 
+/** Resolves the aside backup path (`<YYYY-MM-DD>.unreadable.json`) for an unreadable daily file. */
+export function resolveUnreadableHistoryFilePath(
+  dateKey: string,
+  deps?: HistoryIoDeps,
+): string | null {
+  if (parseLocalDateKey(dateKey) === null) return null;
+  return join(resolveHistoryDir(deps), `${dateKey}.unreadable.json`);
+}
+
 /** Loads and strictly validates one local day's history record, or returns null when absent/invalid. */
 export async function loadHistoryDay(
   dateKey: string,
@@ -143,6 +152,32 @@ export async function mergeAndSaveHistoryDay(
     }
 
     const priorRecord = priorRaw !== null ? parseDayJson(priorRaw, delta.date) : null;
+    if (priorRaw !== null && priorRecord === null) {
+      const asidePath = resolveUnreadableHistoryFilePath(delta.date, deps);
+      if (asidePath !== null) {
+        let existingAside: string | null;
+        try {
+          existingAside = await read(asidePath);
+        } catch {
+          return { saved: false, reason: 'io-error' };
+        }
+        if (existingAside === null) {
+          try {
+            await write(asidePath, priorRaw, null);
+          } catch {
+            let afterRace: string | null = null;
+            try {
+              afterRace = await read(asidePath);
+            } catch {
+              return { saved: false, reason: 'io-error' };
+            }
+            if (afterRace === null) {
+              return { saved: false, reason: 'io-error' };
+            }
+          }
+        }
+      }
+    }
     const merged = priorRecord !== null ? mergeDayRecords(priorRecord, delta) : delta;
     const { text, bytes, trimmed } = serializeDayRecordBounded(merged, maxBytes);
 
@@ -174,8 +209,8 @@ export async function mergeAndSaveHistoryDay(
 }
 
 /**
- * Removes owned `<YYYY-MM-DD>.json` files older than `retentionDays` local days.
- * Strictly ignores any non-matching file name or subdirectory so foreign files are untouched.
+ * Removes owned `<YYYY-MM-DD>.json` and `<YYYY-MM-DD>.unreadable.json` files older than
+ * `retentionDays` local days. Strictly ignores any non-matching file name or subdirectory.
  */
 export async function pruneOldHistoryFiles(
   nowMs: number,

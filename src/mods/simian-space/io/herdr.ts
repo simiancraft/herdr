@@ -35,7 +35,9 @@ import type {
   RawSpace,
   RawTerminal,
 } from '../model/types.ts';
+import type { AgentAwayPollerDeps } from './agent-away.ts';
 import type { AgentUsagePollerDeps } from './agent-usage.ts';
+import { loadRecentHistory, mergeAndSaveHistoryDay } from './history.ts';
 
 export interface HerdrReaderDeps {
   agents?: typeof agents;
@@ -72,6 +74,35 @@ export function createHerdrAgentUsageDeps(callbacks: {
     hc: (args) => hc(args),
     exec: (cmd, args, options) => exec(cmd, args, options),
     now: () => Date.now(),
+  };
+}
+
+/** Wires Herdr host I/O functions for `AgentAwayPoller` inside `io/`. */
+export function createHerdrAgentAwayDeps(callbacks: {
+  isDemoMode: () => boolean;
+  getKnownEnabled?: () => boolean | null;
+  getKnownCreatedMs?: (address: string) => number | null;
+  onSavedDays?: (savedDays: number) => void;
+}): AgentAwayPollerDeps {
+  return {
+    appHome: () => appHome(),
+    isChecking: () => isChecking(),
+    isVisible: () => isWindowVisible(),
+    isDemoMode: callbacks.isDemoMode,
+    localPlatform: () => herdrWindow()?.platform ?? null,
+    readTextFile: (path) => readTextFile(path),
+    hc: (args) => hc(args),
+    exec: (cmd, args, options) => exec(cmd, args, options),
+    now: () => Date.now(),
+    loadRecentHistory: (nowMs, days) => loadRecentHistory(nowMs, days),
+    mergeAndSaveHistoryDay: (delta) => mergeAndSaveHistoryDay(delta),
+    ...(callbacks.getKnownEnabled !== undefined
+      ? { getKnownEnabled: callbacks.getKnownEnabled }
+      : {}),
+    ...(callbacks.getKnownCreatedMs !== undefined
+      ? { getKnownCreatedMs: callbacks.getKnownCreatedMs }
+      : {}),
+    ...(callbacks.onSavedDays !== undefined ? { onSavedDays: callbacks.onSavedDays } : {}),
   };
 }
 

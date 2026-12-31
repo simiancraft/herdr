@@ -13,6 +13,7 @@ import { HistoryRecorder } from './history-recorder.ts';
 import { IssueReader } from './issue-reader.ts';
 import { LiveFactories } from './live-factories.ts';
 import {
+  createSimianAgentAwayPoller,
   createSimianAgentUsagePoller,
   createSimianFactoryLoader,
   loaderHost,
@@ -37,6 +38,7 @@ export class LiveData {
   private readonly liveFactories = new LiveFactories();
   private readonly issueReader = new IssueReader();
   private readonly agentUsage: ReturnType<typeof createSimianAgentUsagePoller>;
+  private readonly agentAway: ReturnType<typeof createSimianAgentAwayPoller>;
 
   constructor(options: LiveDataOptions) {
     this.factorySettings = new FactorySettings(this.liveFactories, options.onSyncBoardUrl);
@@ -49,6 +51,10 @@ export class LiveData {
     });
     this.agentUsage = createSimianAgentUsagePoller({
       isDemoMode: options.isDemoMode,
+    });
+    this.agentAway = createSimianAgentAwayPoller({
+      isDemoMode: options.isDemoMode,
+      agentUsage: this.agentUsage,
     });
   }
 
@@ -71,13 +77,18 @@ export class LiveData {
   start(nav: NavState, cx: AsyncContext): void {
     this.syncView(nav, cx);
     if (!nav.demoMode) {
-      this.agentUsage.maybePoll(readHerdrInput(), loaderHost(cx));
+      const host = loaderHost(cx);
+      const input = readHerdrInput();
+      this.agentUsage.maybePoll(input, host);
+      this.agentAway.maybePoll(input, host);
     }
   }
 
   tick(nav: NavState, cx: Context, onLiveInputObserved: (nowMs: number) => void): void {
     this.snapshots.nowMs = Date.now();
-    if (!isWindowVisible()) return;
+    const visible = isWindowVisible();
+    this.agentAway.noteVisibility(visible, this.snapshots.nowMs);
+    if (!visible) return;
     const tickHost = loaderHost(cx);
     this.liveFactories.refresh(tickHost);
     if (!nav.demoMode) {
@@ -91,7 +102,9 @@ export class LiveData {
         this.snapshots.nowMs,
         cx,
       );
-      this.agentUsage.maybePoll(readHerdrInput(), tickHost);
+      const input = readHerdrInput();
+      this.agentUsage.maybePoll(input, tickHost);
+      this.agentAway.maybePoll(input, tickHost);
     }
     if (!this.factoryLoader.maybeAutoRefresh(tickHost, this.snapshots.nowMs)) {
       cx.notify();
@@ -120,7 +133,9 @@ export class LiveData {
   leaveDemo(cx: Context): boolean {
     const host = loaderHost(cx);
     if (!isChecking()) {
-      this.agentUsage.maybePoll(readHerdrInput(), host);
+      const input = readHerdrInput();
+      this.agentUsage.maybePoll(input, host);
+      this.agentAway.maybePoll(input, host);
     }
     return this.factoryLoader.maybeAutoRefresh(host, Date.now());
   }
@@ -141,6 +156,7 @@ export class LiveData {
     this.issueReader.clear();
     this.liveFactories.close();
     this.factoryLoader.close();
+    this.agentAway.close();
     this.agentUsage.close();
   }
 
@@ -238,11 +254,11 @@ export class LiveData {
   }
 
   setUsageEnabled(next: boolean, cx?: Context): void {
-    this.agentUsage.setEnabled(
-      next,
-      readHerdrInput(),
-      cx !== undefined ? loaderHost(cx) : undefined,
-    );
+    const input = readHerdrInput();
+    const host = cx !== undefined ? loaderHost(cx) : undefined;
+    this.agentUsage.setEnabled(next, input, host);
+    if (next) this.agentAway.onUsageSwitchedOn(input, host);
+    else this.agentAway.onUsageSwitchedOff();
     cx?.notify();
   }
 

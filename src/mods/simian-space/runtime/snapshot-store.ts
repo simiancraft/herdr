@@ -1,4 +1,5 @@
 import type { AsyncContext, Context } from 'gpui-kit';
+import { AgentAwayPoller } from '../io/agent-away.ts';
 import { AgentUsagePoller } from '../io/agent-usage.ts';
 import {
   formatCacheNotice,
@@ -14,6 +15,7 @@ import type { FactoryLoaderHost } from '../io/factory-loader.ts';
 import { FactoryLoader } from '../io/factory-loader.ts';
 import { fetchBoardPages } from '../io/github.ts';
 import {
+  createHerdrAgentAwayDeps,
   createHerdrAgentUsageDeps,
   isChecking,
   isWindowVisible,
@@ -70,6 +72,22 @@ export function createSimianAgentUsagePoller(callbacks: {
   isDemoMode: () => boolean;
 }): AgentUsagePoller {
   return new AgentUsagePoller(createHerdrAgentUsageDeps(callbacks));
+}
+
+/** Constructs the opt-in 24-hour retroactive session reader wired to Herdr I/O. */
+export function createSimianAgentAwayPoller(callbacks: {
+  isDemoMode: () => boolean;
+  agentUsage: AgentUsagePoller;
+  onSavedDays?: (savedDays: number) => void;
+}): AgentAwayPoller {
+  return new AgentAwayPoller(
+    createHerdrAgentAwayDeps({
+      isDemoMode: callbacks.isDemoMode,
+      getKnownEnabled: () => callbacks.agentUsage.knownEnabled(),
+      getKnownCreatedMs: (address) => callbacks.agentUsage.knownCreatedMs(address),
+      ...(callbacks.onSavedDays !== undefined ? { onSavedDays: callbacks.onSavedDays } : {}),
+    }),
+  );
 }
 
 interface CachedFamilyEntry {

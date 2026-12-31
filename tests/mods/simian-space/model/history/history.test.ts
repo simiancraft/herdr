@@ -4,6 +4,7 @@ import {
   buildFactoryPhaseSeries,
   summarizeAgentDay,
   summarizeAllAgentsForDay,
+  summarizeCombinedDayActivity,
 } from '../../../../../src/mods/simian-space/model/history/aggregate.ts';
 import {
   createEmptyDayRecord,
@@ -58,6 +59,9 @@ describe('model/history/time calendar, midnight, and DST boundaries', () => {
 
     expect(isOwnedHistoryFileName('2026-03-08.json')).toBe(true);
     expect(dateKeyFromHistoryFileName('2026-03-08.json')).toBe('2026-03-08');
+    expect(isOwnedHistoryFileName('2026-03-08.unreadable.json')).toBe(true);
+    expect(dateKeyFromHistoryFileName('2026-03-08.unreadable.json')).toBe('2026-03-08');
+    expect(isOwnedHistoryFileName('2026-02-30.unreadable.json')).toBe(false);
     expect(isOwnedHistoryFileName('2026-02-30.json')).toBe(false);
     expect(isOwnedHistoryFileName('notes.json')).toBe(false);
     expect(isOwnedHistoryFileName('2026-03-08.json.bak')).toBe(false);
@@ -485,5 +489,117 @@ describe('model/history/aggregate daily totals, 5-minute steps, gaps, midnight, 
     expect(series[1]?.phases).toBeNull();
     expect(series[2]?.phases?.get('done')).toBe(11);
     expect(series[3]?.phases).toBeNull();
+  });
+
+  test('keeps optional readAfterwards apart from observed on version 1 and lets observed win without double counting', () => {
+    const date = '2026-06-15';
+    const obsStart = localMs(2026, 6, 15, 10, 0, 0);
+    const obsEnd = localMs(2026, 6, 15, 11, 0, 0);
+
+    const observed: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date,
+      spans: [{ startMs: obsStart, endMs: obsEnd }],
+      changes: [
+        { atMs: obsStart, agent: AGENT_A, from: null, to: 'working', turn: 1 },
+        {
+          atMs: localMs(2026, 6, 15, 10, 20, 12),
+          agent: AGENT_A,
+          from: 'working',
+          to: 'done',
+          turn: 2,
+        },
+      ],
+      boardHours: [],
+    };
+
+    const afterwardsPass1: HistoryDayRecord = {
+      ...createEmptyDayRecord(date),
+      readAfterwards: [
+        {
+          machine: null,
+          software: 'claude-code',
+          state: 'live',
+          terminal: 't10',
+          startMs: AGENT_A.startMs,
+          recordAtMs: localMs(2026, 6, 15, 2, 0, 0),
+          lastAtMs: localMs(2026, 6, 15, 10, 20, 5),
+          turns: [
+            // Unobserved overnight turn -> kept in readAfterwards.
+            { atMs: localMs(2026, 6, 15, 3, 15, 0), durationMs: 42_000 },
+            // Same turn observed at 10:20:12 inside [10:00, 11:00] -> observed wins!
+            { atMs: localMs(2026, 6, 15, 10, 20, 5), durationMs: 18_000 },
+          ],
+          questions: [
+            localMs(2026, 6, 15, 3, 10, 0),
+            // Inside observed span -> dropped from readAfterwards.
+            localMs(2026, 6, 15, 10, 15, 0),
+          ],
+        },
+        {
+          // Ended session with zero invented name (terminal: null).
+          machine: null,
+          software: 'codex',
+          state: 'ended',
+          terminal: null,
+          startMs: null,
+          recordAtMs: localMs(2026, 6, 15, 4, 0, 0),
+          lastAtMs: localMs(2026, 6, 15, 4, 45, 0),
+          turns: [{ atMs: localMs(2026, 6, 15, 4, 30, 0), durationMs: null }],
+          questions: [],
+        },
+      ],
+    };
+
+    const merged = mergeDayRecords(observed, afterwardsPass1);
+    expect(merged.version).toBe(1);
+    // Re-merging a second pass (where t10 later exited) deduplicates idempotently without doubling turns.
+    const afterwardsPass2: HistoryDayRecord = {
+      ...createEmptyDayRecord(date),
+      readAfterwards: [
+        {
+          machine: null,
+          software: 'claude-code',
+          state: 'ended',
+          terminal: null,
+          startMs: null,
+          recordAtMs: localMs(2026, 6, 15, 2, 0, 0),
+          lastAtMs: localMs(2026, 6, 15, 11, 40, 0),
+          turns: [
+            { atMs: localMs(2026, 6, 15, 3, 15, 0), durationMs: 42_000 },
+            { atMs: localMs(2026, 6, 15, 11, 35, 0), durationMs: 25_000 },
+          ],
+          questions: [localMs(2026, 6, 15, 3, 10, 0)],
+        },
+      ],
+    };
+    const mergedTwice = mergeDayRecords(merged, afterwardsPass2);
+    const { text } = serializeDayRecordBounded(mergedTwice);
+    const reparsed = parseDayRecord(JSON.parse(text), date);
+    expect(reparsed).not.toBeNull();
+    expect(reparsed?.version).toBe(1);
+    expect(reparsed?.readAfterwards).toHaveLength(2);
+
+    const claudeEntry = reparsed?.readAfterwards?.find((r) => r.software === 'claude-code');
+    expect(claudeEntry?.state).toBe('ended');
+    expect(claudeEntry?.terminal).toBe('t10');
+    expect(claudeEntry?.turns).toEqual([
+      { atMs: localMs(2026, 6, 15, 3, 15, 0), durationMs: 42_000 },
+      { atMs: localMs(2026, 6, 15, 11, 35, 0), durationMs: 25_000 },
+    ]);
+    expect(claudeEntry?.questions).toEqual([localMs(2026, 6, 15, 3, 10, 0)]);
+
+    const codexEnded = reparsed?.readAfterwards?.find((r) => r.software === 'codex');
+    expect(codexEnded?.state).toBe('ended');
+    expect(codexEnded?.terminal).toBeNull();
+    expect(codexEnded?.turns).toEqual([{ atMs: localMs(2026, 6, 15, 4, 30, 0), durationMs: null }]);
+
+    // Observed flow summary stays purely observed (1 turn); combined day summary totals 1 + 3 = 4 (no double count).
+    expect(summarizeAgentDay([reparsed as HistoryDayRecord], date, AGENT_A).finishedTurns).toBe(1);
+    const combined = summarizeCombinedDayActivity([reparsed as HistoryDayRecord], date);
+    expect(combined.observedFinishedTurns).toBe(1);
+    expect(combined.afterwardsFinishedTurns).toBe(3);
+    expect(combined.totalFinishedTurns).toBe(4);
+    expect(combined.afterwardsQuestions).toBe(1);
   });
 });
