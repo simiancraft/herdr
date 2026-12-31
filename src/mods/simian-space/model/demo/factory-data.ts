@@ -40,7 +40,7 @@ type StationTemplate = Omit<Station, 'cardIds' | 'oldestPlacedAtMs'> & {
   omitOldestPlacedAt?: boolean;
 };
 
-const DEMO_REPO = 'example/nebula-factory';
+export const DEMO_REPO = 'example/nebula-factory';
 const CARD_KINDS: readonly IssueKind[] = ['feature', 'fix', 'test', 'refactor', 'docs', 'unknown'];
 const CARD_KIND_SOURCES: readonly KindSource[] = [
   'issue-type',

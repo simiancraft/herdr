@@ -2,17 +2,25 @@ import type { AsyncContext, Context } from 'gpui-kit';
 import type { FactoryLoaderHost } from '../io/async-host.ts';
 import { isChecking, isWindowVisible, readHerdrInput } from '../io/herdr.ts';
 import type { ActivityRange } from '../model/activity/types.ts';
+import { demoAgentWork } from '../model/demo/agent-work.ts';
 import type { IssueReading } from '../model/factory/issue.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
 import type { ResolvedFactoryLook } from '../model/factory/looks.ts';
 import type { FactoryRecordState } from '../model/factory/record-progress.ts';
 import type { FlowRange, FlowSummary } from '../model/flow/summary.ts';
 import type { HistoryDayRecord } from '../model/history/types.ts';
+import {
+  type BackgroundTask,
+  NO_TASKS,
+  observeBackgroundTasks,
+  type SeenTasks,
+} from '../model/live/background-tasks.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
 import { cameraFields } from '../model/nav/state.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
-import type { AgentTrailState } from '../model/session/trail.ts';
-import type { Body, SimianSpaceSnapshot } from '../model/types.ts';
+import type { SessionPullRequest } from '../model/session/pull-requests.ts';
+import type { AgentTrailState, TrailPullRequests } from '../model/session/trail.ts';
+import type { Body, LiveInput, SimianSpaceSnapshot } from '../model/types.ts';
 import type { PrepareActivity } from './activity-builder.ts';
 import { type ActivityReading, ActivityRecord } from './activity-record.ts';
 import { FactoryLooksController } from './factory-looks.ts';
@@ -22,6 +30,7 @@ import { HistoryRecorder } from './history-recorder.ts';
 import { IssueReader } from './issue-reader.ts';
 import { LastVisit } from './last-visit.ts';
 import { LiveFactories } from './live-factories.ts';
+import { PullRequestOutcomes } from './pull-request-outcomes.ts';
 import {
   createSimianAgentAwayPoller,
   createSimianAgentTrailPoller,
@@ -29,6 +38,8 @@ import {
   loaderHost,
   SnapshotStore,
 } from './snapshot-store.ts';
+
+const NONE: readonly BackgroundTask[] = [];
 
 export interface LiveDataOptions {
   readonly isDemoMode: () => boolean;
@@ -52,6 +63,9 @@ export class LiveData {
   private readonly issueReader = new IssueReader();
   private readonly agentUsage: ReturnType<typeof createSimianAgentUsagePoller>;
   private readonly agentAway: ReturnType<typeof createSimianAgentAwayPoller>;
+  private readonly outcomes = new PullRequestOutcomes();
+  private tasks: SeenTasks = NO_TASKS;
+  private tasksOf: LiveInput | null = null;
   private readonly agentTrails: ReturnType<typeof createSimianAgentTrailPoller>;
 
   constructor(options: LiveDataOptions) {
@@ -65,6 +79,7 @@ export class LiveData {
       agentUsage: this.agentUsage,
     });
     this.agentTrails = createSimianAgentTrailPoller({
+      repositories: () => this.liveFactories.repositories,
       isDemoMode: options.isDemoMode,
       agentUsage: this.agentUsage,
     });
@@ -77,6 +92,27 @@ export class LiveData {
 
   agentTrail(address: string): AgentTrailState {
     return this.agentTrails.trail(address);
+  }
+
+  /**
+   * What became of the pull requests of a ready trail, from what was already read for the
+   * factories. The same array while neither changes.
+   */
+  pullRequests(found: TrailPullRequests): readonly SessionPullRequest[] {
+    return this.outcomes.read(found.links, this.liveFactories);
+  }
+
+  /**
+   * The invented pull requests and background tasks of a demo agent, or null for one without.
+   * With its trail's `knownUntilMs` they are the pull requests of that trail.
+   */
+  demoWork(address: string, atMs: number) {
+    return demoAgentWork(address, atMs);
+  }
+
+  /** What the agent's terminal reports beside the agent, each with when it was first seen. */
+  backgroundTasks(address: string): readonly BackgroundTask[] {
+    return this.tasks.get(address)?.tasks ?? NONE;
   }
 
   get nowMs(): number {
@@ -159,6 +195,7 @@ export class LiveData {
     }
     if (!nav.demoMode) {
       this.syncLiveFactoryLooks(loaderHost(cx));
+      this.observeTasks();
       this.flow.tick(
         this.snapshots.cachedLiveInput,
         this.snapshots.cachedLiveSnapshot?.bodies ?? [],
@@ -276,6 +313,13 @@ export class LiveData {
     }
     const orderedIds = this.registeredFactoryIds ?? snapshot.factories.map((factory) => factory.id);
     return this.factoryLooks.resolveMap('live', orderedIds);
+  }
+
+  private observeTasks(): void {
+    const input = this.snapshots.cachedLiveInput;
+    if (input === null || input === this.tasksOf) return;
+    this.tasksOf = input;
+    this.tasks = observeBackgroundTasks(this.tasks, input.terminals, Date.now());
   }
 
   private syncLiveFactoryLooks(host: FactoryLoaderHost): void {

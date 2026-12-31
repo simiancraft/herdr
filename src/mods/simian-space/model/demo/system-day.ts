@@ -16,6 +16,7 @@ import {
 } from '../history/types.ts';
 import type { AgentTrail, TrailBucket, TrailContextPoint } from '../session/trail.ts';
 import type { Body } from '../types.ts';
+import { demoAgentWork } from './agent-work.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -126,6 +127,7 @@ export function demoTrail(
     context,
     resets,
     buckets,
+    pullRequests: demoAgentWork(address, nowMs)?.pullRequests ?? null,
   };
 }
 

@@ -9,6 +9,7 @@ import type {
   AgentStatus,
   BlockedKind,
   RawAgent,
+  RawBackgroundTask,
   RawMachine,
   RawPane,
   RawSpace,
@@ -190,6 +191,8 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
   const foregroundPid =
     foregroundObj !== null && isPositiveSafeInt(foregroundObj.pid) ? foregroundObj.pid : null;
 
+  const backgroundTasks = parseBackgroundTasks(entry.records);
+
   return {
     address,
     state: parseTerminalState(entry.state),
@@ -212,7 +215,26 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
     foregroundArgv,
     ...(pid !== null ? { pid } : {}),
     ...(foregroundPid !== null ? { foregroundPid } : {}),
+    ...(backgroundTasks.length > 0 ? { backgroundTasks } : {}),
   };
+}
+
+/** Ordered by id, since the order of `records` says nothing. An entry without a state is skipped. */
+function parseBackgroundTasks(records: unknown): RawBackgroundTask[] {
+  if (!isRecord(records)) return [];
+  const tasks: RawBackgroundTask[] = [];
+  for (const [id, entry] of Object.entries(records)) {
+    if (!isRecord(entry)) continue;
+    const state = parseAgentStatus(entry.state);
+    if (state === null) continue;
+    tasks.push({
+      id,
+      app: readTrimmedString(entry, 'app'),
+      title: readTrimmedString(entry, 'title'),
+      state,
+    });
+  }
+  return tasks.sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
 function readNonBlankString(record: Record<string, unknown>, key: string): string | null {

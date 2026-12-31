@@ -14,6 +14,7 @@ import {
   resolveDueMachinePidBuckets,
   type UsageExecResult,
 } from './config.ts';
+import { newSalt, repositoriesArgument } from './repository-digests.ts';
 import { buildAgentTrail, mergeTrailFiles, type TrailFiles } from './trail-build.ts';
 import { type ParsedTrailFile, type ParsedTrailRun, parseTrailStdout } from './trail-parse.ts';
 import {
@@ -25,6 +26,10 @@ import {
 export const AGENT_TRAIL_INTERVAL_MS = 300_000;
 // Room for the run's own budget, the start of Python, and a remote connection.
 const EXEC_TIMEOUT_MS = AGENT_TRAIL_BUDGET_MS + 12_000;
+/** How soon an agent's pull requests are judged again once the list of repositories changed. */
+export const AGENT_TRAIL_LIST_CHANGED_MS = 30_000;
+/** Keeps the list well below what one argument may hold. */
+const MAX_REPOSITORIES = 500;
 /** How soon to look again when none of the due agents could be read now. */
 const LOOK_AGAIN_MS = 2_000;
 const OFF: AgentTrailState = { kind: 'off' };
@@ -39,6 +44,8 @@ export interface AgentTrailPollerDeps {
   readonly isChecking: () => boolean;
   readonly isVisible: () => boolean;
   readonly isDemoMode: () => boolean;
+  /** The repositories of the factories (`owner/name`); the same array while they are the same. */
+  readonly repositories: () => readonly string[];
   readonly localPlatform: () => 'linux' | 'macos' | 'windows' | null;
   readonly hc: (args: string[]) => Promise<UsageExecResult>;
   readonly exec: (
@@ -53,6 +60,16 @@ interface AgentMemory {
   readonly pid: number | null;
   readonly files: TrailFiles;
   readonly state: AgentTrailState;
+  /** The list its pull requests were judged against. */
+  readonly repositories?: readonly string[];
+}
+
+/** One list of repositories and what the script is told of it. */
+interface KnownRepositories {
+  readonly of: readonly string[];
+  readonly sent: readonly string[];
+  /** None while there is no repository to ask for. */
+  readonly args: readonly string[];
 }
 
 export class AgentTrailPoller {
@@ -62,6 +79,9 @@ export class AgentTrailPoller {
   private readonly triedAt = new Map<string, number>();
   private readonly busy = new Set<string>();
   private readonly createdMs = new Map<string, number>();
+  /** Another one in every window, so that no two of them send the same digests. */
+  private readonly salt = newSalt();
+  private known: KnownRepositories | null = null;
   private generation = 0;
   private lookAgainMs = 0;
   private closed = false;
@@ -160,7 +180,19 @@ export class AgentTrailPoller {
   }
 
   private isDue(address: string, nowMs: number): boolean {
-    return nowMs - this.lastTry(address) >= AGENT_TRAIL_INTERVAL_MS;
+    const waitedMs = nowMs - this.lastTry(address);
+    if (waitedMs < AGENT_TRAIL_LIST_CHANGED_MS) return false;
+    return waitedMs >= AGENT_TRAIL_INTERVAL_MS || this.listChanged(address);
+  }
+
+  /** Whether the agent has pull requests that were judged against another list than today's. */
+  private listChanged(address: string): boolean {
+    const memory = this.memory.get(address);
+    if (memory?.state.kind !== 'ready' || memory.repositories === this.deps.repositories()) {
+      return false;
+    }
+    const found = memory.state.trail.pullRequests;
+    return found !== null && found.links.length + found.elsewhere > 0;
   }
 
   private stale(generation: number): boolean {
@@ -208,13 +240,15 @@ export class AgentTrailPoller {
       let run: ParsedTrailRun | null = null;
       let noShell = false;
       const startedMs = this.deps.now();
+      // Kept for this run's own answer: the list may be another one by the time it comes.
+      const { of: repositories, sent, args: list } = this.knownRepositories();
       try {
-        const args = this.argumentsOf(reading);
+        const args = [...this.argumentsOf(reading), ...list];
         const result = await this.deps.exec('sh', ['-c', AGENT_TRAIL_SH_SCRIPT, 'sh', ...args], {
           on: bucket.machineKey,
           timeout: EXEC_TIMEOUT_MS,
         });
-        if (result.code === 0) run = parseTrailStdout(result.stdout);
+        if (result.code === 0) run = parseTrailStdout(result.stdout, sent);
       } catch {
         // No `sh` there, as on Windows, unless the time ran out: that says nothing of the agent.
         noShell = this.deps.now() - startedMs < EXEC_TIMEOUT_MS;
@@ -223,10 +257,21 @@ export class AgentTrailPoller {
       for (const [address, pid] of reading) {
         // Dropped when no longer asked for; read again once it is.
         if (!this.wanted.has(address)) this.triedAt.delete(address);
-        else changed = this.apply(address, pid, run, noShell) || changed;
+        else changed = this.apply(address, pid, run, noShell, repositories) || changed;
       }
     }
     return changed;
+  }
+
+  /** The digests are made once per list, not once per run. */
+  private knownRepositories(): KnownRepositories {
+    const of = this.deps.repositories();
+    if (this.known?.of !== of) {
+      const sent = of.slice(0, MAX_REPOSITORIES);
+      const args = sent.length > 0 ? [repositoriesArgument(this.salt, sent)] : [];
+      this.known = { of, sent, args };
+    }
+    return this.known;
   }
 
   /** One argument per process, with what is known of its files. */
@@ -247,6 +292,7 @@ export class AgentTrailPoller {
     pid: number,
     run: ParsedTrailRun | null,
     noShell: boolean,
+    repositories: readonly string[],
   ): boolean {
     const memory = this.memory.get(address);
     if (memory === undefined) return false;
@@ -271,6 +317,7 @@ export class AgentTrailPoller {
       pid,
       files,
       state: trail === null ? WAITING : { kind: 'ready', trail, readAtMs: this.deps.now() },
+      repositories,
     });
     return true;
   }
@@ -287,10 +334,17 @@ export class AgentTrailPoller {
   }
 }
 
-/** `pid[,device:inode:start:mark:offset:size...]`, as `AGENT_TRAIL_SH_SCRIPT` takes it. */
+/** `pid[,device:inode:start:mark:offset:size[:link...]...]`, as `AGENT_TRAIL_SH_SCRIPT` takes it. */
 export function trailArgument(pid: number, files: Iterable<ParsedTrailFile>): string {
   const known = [...files].map((file) =>
-    [file.id, file.sessionStartMs ?? '-', file.markMs ?? '-', file.offset, file.size].join(':'),
+    [
+      file.id,
+      file.sessionStartMs ?? '-',
+      file.markMs ?? '-',
+      file.offset,
+      file.size,
+      ...file.linkOffsets,
+    ].join(':'),
   );
   return [pid, ...known].join(',');
 }

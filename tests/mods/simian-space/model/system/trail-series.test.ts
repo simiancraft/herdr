@@ -29,6 +29,7 @@ const trail: AgentTrail = {
       toolCalls: null,
     },
   ],
+  pullRequests: null,
 };
 const hours = [0, 1, 2].map((at) => ({
   x: (at + 1) * HOUR_MS,

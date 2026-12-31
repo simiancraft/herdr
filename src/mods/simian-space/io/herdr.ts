@@ -85,8 +85,10 @@ export function createHerdrAgentTrailDeps(callbacks: {
   isDemoMode: () => boolean;
   enabled: () => boolean | null;
   confirmEnabled: () => Promise<boolean>;
+  repositories: () => readonly string[];
 }): AgentTrailPollerDeps {
   return {
+    repositories: callbacks.repositories,
     enabled: callbacks.enabled,
     confirmEnabled: callbacks.confirmEnabled,
     isChecking: () => isChecking(),

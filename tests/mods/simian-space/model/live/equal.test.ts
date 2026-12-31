@@ -164,6 +164,21 @@ describe('sameLiveInput', () => {
     expect(sameLiveInput(moreTerminals, base)).toBe(false);
   });
 
+  test('detects changes in what a terminal reports beside its agent', () => {
+    const task = { id: 'a', app: 'claude-code', title: 'Compare paths', state: 'working' as const };
+    const withTask = (more: Partial<typeof task> | null) => {
+      const input = makeLiveInput();
+      const [term] = input.terminals;
+      if (term && more !== null) term.backgroundTasks = [{ ...task, ...more }];
+      return input;
+    };
+    expect(sameLiveInput(withTask({}), withTask({}))).toBe(true);
+    expect(sameLiveInput(withTask({}), withTask(null))).toBe(false);
+    for (const more of [{ id: 'b' }, { app: 'x' }, { title: 'y' }]) {
+      expect(sameLiveInput(withTask({}), withTask(more))).toBe(false);
+    }
+  });
+
   test('detects single-field changes in spaces', () => {
     const base = makeLiveInput();
 

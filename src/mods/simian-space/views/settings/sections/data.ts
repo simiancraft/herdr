@@ -41,12 +41,12 @@ const PRIVACY_FACTS: readonly { readonly heading: string; readonly detail: strin
   {
     heading: 'What is kept',
     detail:
-      'Keeps context used plus five-minute read (new and cached input) and written (output) token rates in memory (marked "at least" when a limit cut a record off) with the share of the helpers, keeps the past of the agents on screen (context used, resets, and token and tool call counts over time) in memory only, and stores 24-hour finished-turn times, durations, question timestamps, read-coverage start times, and inter-agent message times and terminal addresses in the 14-day local history record.',
+      'Keeps context used plus five-minute read (new and cached input) and written (output) token rates in memory (marked "at least" when a limit cut a record off) with the share of the helpers, keeps the past of the agents on screen (context used, resets, token and tool call counts over time, and the pull requests of your factories that Claude Code linked to the session) in memory only, and stores 24-hour finished-turn times, durations, question timestamps, read-coverage start times, and inter-agent message times and terminal addresses in the 14-day local history record.',
   },
   {
     heading: 'Never read out',
     detail:
-      'Conversation text, message lengths, prompts, and file paths never leave the filter script or reach Simian Space, its files, or its logs.',
+      'Conversation text, message lengths, prompts, file paths, and repository names never leave the filter script or reach Simian Space, its files, or its logs.',
   },
   {
     heading: 'Codex sessions',

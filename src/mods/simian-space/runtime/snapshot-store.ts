@@ -39,10 +39,12 @@ export function createSimianAgentUsagePoller(callbacks: {
 export function createSimianAgentTrailPoller(callbacks: {
   isDemoMode: () => boolean;
   agentUsage: AgentUsagePoller;
+  repositories: () => readonly string[];
 }): AgentTrailPoller {
   return new AgentTrailPoller(
     createHerdrAgentTrailDeps({
       isDemoMode: callbacks.isDemoMode,
+      repositories: callbacks.repositories,
       enabled: () => callbacks.agentUsage.knownEnabled(),
       confirmEnabled: () => callbacks.agentUsage.confirmEnabled(),
     }),

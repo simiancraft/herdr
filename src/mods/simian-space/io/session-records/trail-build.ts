@@ -75,6 +75,8 @@ export function buildAgentTrail(files: TrailFiles, nowMs: number): AgentTrail | 
     context: sum.context.filter((point) => point.atMs >= fromMs),
     resets: sum.resets.filter((atMs) => atMs >= fromMs),
     buckets: fillBuckets(sum.buckets, fromMs, untilMs, flags),
+    // From the joined flags: a run that only adds to a record does not say again what is missing.
+    pullRequests: own.pullRequests && { ...own.pullRequests, atLeast: (own.flags & 8) !== 0 },
   };
 }
 

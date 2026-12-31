@@ -1,6 +1,7 @@
 /**
  * The recorded past of one agent, as read from its software's own session file: numbers and
- * times only, never text. Pure types, no I/O and no clock.
+ * times only, never text. The only names are of repositories the mod knew before. Pure types, no
+ * I/O and no clock.
  */
 
 /** How full the context was at one moment. */
@@ -26,6 +27,31 @@ export interface TrailBucket {
   };
 }
 
+/** A pull request the session is linked to, in a repository of one of the factories. */
+export interface TrailPullRequest {
+  /** As the factory names it. */
+  readonly repository: string;
+  readonly number: number;
+  /** When the record first names it, which is not when it was opened or merged. */
+  readonly firstMs: number;
+}
+
+/**
+ * The pull requests a record names, each once, oldest first. Empty with `elsewhere` 0 means that
+ * this record names none: an older Claude Code that never noted them looks the same, so a view
+ * says "No pull request in this record" and not that the agent made none.
+ */
+export interface TrailPullRequests {
+  readonly links: readonly TrailPullRequest[];
+  /** How many more there are in repositories of no factory; nothing else is known of them. */
+  readonly elsewhere: number;
+  /**
+   * True when older ones may be missing from both: the record names more than are kept, was not
+   * read back to its start, or began before the time a trail reaches back to.
+   */
+  readonly atLeast: boolean;
+}
+
 /** One agent's past. Outside `knownFromMs` to `knownUntilMs` nothing is known. */
 export interface AgentTrail {
   readonly knownFromMs: number;
@@ -41,6 +67,8 @@ export interface AgentTrail {
   /** When the context was cleared or compacted. */
   readonly resets: readonly number[];
   readonly buckets: readonly TrailBucket[];
+  /** Null when the software writes no pull requests into its record (Codex), whatever it did. */
+  readonly pullRequests: TrailPullRequests | null;
 }
 
 /** What a view may say about one agent's past now. */

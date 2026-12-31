@@ -8,7 +8,7 @@ import {
   type FactoryLoadState,
   failFactoryLoad,
 } from '../model/factory/load.ts';
-import type { FactoryRecordState } from '../model/factory/record-progress.ts';
+import { type FactoryRecordState, repositoryKey } from '../model/factory/record-progress.ts';
 import type { Factory } from '../model/types.ts';
 import { FactoryRecords } from './factory-records.ts';
 
@@ -18,6 +18,11 @@ type Row = ReturnType<RegisteredBoards['snapshot']>['rows'][number];
 export class LiveFactories {
   allPaused = false;
   factories: Factory[] | null = null;
+  /**
+   * Every repository a board names, in lower case and in order; the same array until one comes or
+   * goes. A paused factory's board is not read, so its repositories are not among them.
+   */
+  repositories: readonly string[] = [];
   registeredIds: string[] | null = null;
   state: FactoryLoadState = { kind: 'never-loaded' };
   cacheNotice: string | null = null;
@@ -213,6 +218,10 @@ export class LiveFactories {
 
   private publish() {
     const { rows, detail } = this.boards.snapshot();
+    const names = [
+      ...new Set(rows.flatMap((row) => (row.counts?.repositories ?? []).map(repositoryKey))),
+    ].sort();
+    if (names.join('\n') !== this.repositories.join('\n')) this.repositories = names;
     this.records.update([
       ...rows.map((row) => ({
         id: row.entry.id,

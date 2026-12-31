@@ -3,7 +3,17 @@
  * Imports ONLY canonical types from `../types.ts` (zero `herdr` or `gpui-kit` dependencies).
  */
 
-import type { LiveInput, RawAgent, RawMachine, RawPane, RawSpace, RawTerminal } from '../types.ts';
+import type {
+  LiveInput,
+  RawAgent,
+  RawBackgroundTask,
+  RawMachine,
+  RawPane,
+  RawSpace,
+  RawTerminal,
+} from '../types.ts';
+
+const NO_TASKS: readonly RawBackgroundTask[] = [];
 
 /**
  * Allocation-free field-by-field comparison of two `LiveInput` snapshots.
@@ -117,6 +127,11 @@ function sameTerminal(a: RawTerminal, b: RawTerminal): boolean {
     (a.pid ?? null) === (b.pid ?? null) &&
     (a.foregroundPid ?? null) === (b.foregroundPid ?? null) &&
     sameStringArray(a.argv, b.argv) &&
-    sameStringArray(a.foregroundArgv, b.foregroundArgv)
+    sameStringArray(a.foregroundArgv, b.foregroundArgv) &&
+    sameArray(a.backgroundTasks ?? NO_TASKS, b.backgroundTasks ?? NO_TASKS, sameTask)
   );
+}
+
+function sameTask(a: RawBackgroundTask, b: RawBackgroundTask): boolean {
+  return a.id === b.id && a.app === b.app && a.title === b.title && a.state === b.state;
 }
