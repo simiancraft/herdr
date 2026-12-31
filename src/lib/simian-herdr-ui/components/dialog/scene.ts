@@ -51,6 +51,9 @@ export const DIALOG_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .children([
             v_flex()
               .id('sink-dialog-underlay')
+              .absolute()
+              .inset_0()
+              .h_full()
               .w_full()
               .p(tokens.space.s16)
               .gap(tokens.space.s12)
@@ -74,10 +77,8 @@ export const DIALOG_CATALOGUE_ENTRY: KitCatalogueEntry = {
               ]),
             v_flex()
               .id('sink-dialog-overlay-layer')
-              .absolute()
-              .inset_0()
               .w_full()
-              .h_full()
+              .min_h(tokens.density.regular.rowH * 8)
               .children([
                 renderDialog(ctx, {
                   id: 'sink-dialog-config',
