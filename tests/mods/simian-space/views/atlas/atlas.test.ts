@@ -34,6 +34,28 @@ const system: SelectionTarget = { kind: 'system', systemId: 'sys-nav' };
 const architect: SelectionTarget = { kind: 'body', bodyId: 'planet-arch' };
 
 describe('Universe atlas', () => {
+  for (const [questions, failures] of [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ] as const) {
+    test(`atlas shows ${questions} requests and ${failures} failures separately`, () => {
+      const h = harness();
+      const m = h.props.index.machineById.get('mach-orbital');
+      if (!m) throw new Error('No machine');
+      m.attentionCount = questions;
+      const f = h.props.index.attention.byMachine;
+      if (failures) f.set(m.id, failures);
+      else f.delete(m.id);
+      const node = findById(h.draw(), 'atlas-label-galaxy/mach-orbital');
+      if (!node) throw new Error('No machine label');
+      const line = collectText(node).join(' ');
+      expect(line).not.toContain('! 0');
+      expect(line.includes('1 failed')).toBe(Boolean(failures));
+      expect(line.includes(failures ? '! 1' : '1 waiting')).toBe(Boolean(questions));
+    });
+  }
   test('small crews show actual planet pictures at fit', () => {
     const h = harness();
     h.props.camera.zoom = h.props.camera.fitZoom;

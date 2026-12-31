@@ -6,7 +6,11 @@ import { contextMeter } from '../../marks/context-meter.ts';
 import { ART, ICONS } from '../../model/assets.ts';
 import { modelScale } from '../../model/body/orbit-rate.ts';
 import { formatPlanetCardTask, planetCardPresentation } from '../../model/format/agent.ts';
-import { formatConnection, formatSystemActivityLine } from '../../model/format/fleet.ts';
+import {
+  formatAttentionBadge,
+  formatConnection,
+  formatSystemActivityLine,
+} from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { formatShortAge } from '../../model/format/time.ts';
 import { usageText } from '../../model/format/usage.ts';
@@ -58,23 +62,23 @@ export function tile(
     if (!camera.dragged && e.click_count <= 1) activate(cx);
   });
   if (node.kind === 'body') return root.child(planet(p, node.value, zoom, name));
+  const machine = node.kind === 'machine';
+  const count = node.value.attentionCount;
+  const failed =
+    (machine ? p.index.attention.byMachine : p.index.attention.bySystem).get(node.value.id) ?? 0;
   if (zoom < 0.6) {
-    const waiting = node.value.attentionCount;
+    const warning = formatAttentionBadge(count, false, { compact: true, failed });
     return root.child(
-      h_flex()
+      v_flex()
         .size_full()
         .items_center()
         .justify_center()
-        .text_color(waiting ? t.attentionBeacon : t.text)
+        .text_color(count ? t.attentionBeacon : failed ? t.error : t.text)
         .text_size(TEXT_SIZE.caption)
-        .child(
-          div()
-            .truncate()
-            .child(waiting ? `! ${name}` : name),
-        ),
+        .child(div().truncate().child(name))
+        .when(warning !== null, (el) => el.child(div().child(warning ?? ''))),
     );
   }
-  const machine = node.kind === 'machine';
   const source = machine
     ? (ART.galaxyVariants[
         (p.machineSlots?.get(node.value.id) ??
@@ -100,9 +104,6 @@ export function tile(
       .when(node.value.attentionCount > 0, (el) =>
         el.child(div().text_color(t.attentionBeacon).text_size(TEXT_SIZE.subhead).child('!')),
       );
-  const count = node.value.attentionCount;
-  const failed =
-    (machine ? p.index.attention.byMachine : p.index.attention.bySystem).get(node.value.id) ?? 0;
   const activity = machine
     ? count > 0 && node.value.connection === 'connected'
       ? `! ${formatCountNoun(count, 'request', 'requests')}`
@@ -138,7 +139,7 @@ export function tile(
         .truncate()
         .text_size(Math.max(TEXT_SIZE.body, TEXT_SIZE.caption * zoom))
         .text_color(count > 0 ? t.blocked : failed ? t.error : t.textMuted)
-        .child(failed ? `${count ? `! ${count} · ` : ''}${failed} failed` : activity),
+        .child(failed ? (formatAttentionBadge(count, false, { failed }) ?? activity) : activity),
     );
   label.child(info);
   if (node.count)

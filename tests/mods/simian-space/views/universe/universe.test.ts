@@ -124,6 +124,48 @@ function makeUniverseProps(
 }
 
 describe('Universe views', () => {
+  for (const [questions, failures] of [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ] as const) {
+    test(`universe shows ${questions} requests and ${failures} failures separately`, () => {
+      const snap = buildLiveSnapshot(
+        {
+          machines: [{ name: null, layout: 'ready' }],
+          spaces: [
+            ...['Ash', 'Beech', 'Elm'].map((name) => makeSpace({ id: name, name })),
+            makeSpace({ id: 'sp-one', name: 'Forest', machine: null }),
+          ],
+          agents: [],
+          panes: [],
+          terminals: [
+            makeTerminal({
+              address: 't1',
+              spaceLabel: 'sp-one',
+              status: questions ? 'blocked' : 'working',
+              blockedKind: questions ? 'question' : null,
+            }),
+            makeTerminal({
+              address: 't2',
+              spaceLabel: 'sp-one',
+              status: failures ? 'error' : 'working',
+            }),
+          ],
+        },
+        NOW,
+      );
+      const root = renderUniverseScale(makeUniverseProps(snap, { scan: 'attention' }));
+      const card = findById(root, 'machine-card-local:');
+      if (!card) throw new Error('No local card');
+      const text = collectText(card).join(' ');
+      expect(lastCallArg(card, 'opacity') === undefined).toBe(Boolean(questions || failures));
+      expect(text.match(/1 failed/g)?.length ?? 0).toBe(failures * 2);
+      expect(text.match(/! 1/g)?.length ?? 0).toBe(questions * 2);
+      expect(text).not.toContain('! 0');
+    });
+  }
   test('machine attention badge renders in every connection state (connected, unavailable, loading, unknown)', () => {
     const input: LiveInput = {
       machines: [

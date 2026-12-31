@@ -5,6 +5,7 @@ import type { Body, SelectionTarget } from '../../../../../src/mods/simian-space
 import {
   Branches,
   frameFor,
+  jumpCenter,
   pathFor,
 } from '../../../../../src/mods/simian-space/views/tree/branches.ts';
 import {
@@ -30,6 +31,66 @@ const navigation: SelectionTarget = { kind: 'system', systemId: 'sys-nav' };
 const architect: SelectionTarget = { kind: 'body', bodyId: 'planet-arch' };
 
 describe('Tree canvas', () => {
+  for (const [questions, failures] of [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ] as const) {
+    test(`tree shows ${questions} requests and ${failures} failures separately`, () => {
+      const { props, draw, click } = harness();
+      props.index = indexSnapshot({
+        ...snapshot,
+        machines: snapshot.machines.map((m) => ({ ...m, attentionCount: questions })),
+        systems: snapshot.systems.map((s) => ({ ...s, attentionCount: questions })),
+        bodies: snapshot.bodies.map((b) => ({
+          ...b,
+          status: b.id === 'moon-schema' && failures ? ('error' as const) : ('working' as const),
+        })),
+      });
+      props.camera.autoFraming = false;
+      props.camera.zoom = 0.48;
+      props.canvasWidth = 4000;
+      const full = draw();
+      const node = findById(full, 'tree-system-sys-nav');
+      if (!node) throw new Error('No system tile');
+      props.camera.x = 600;
+      props.canvasWidth = 154;
+      const edge = findById(draw(), 'tree-more-right');
+      if (!edge) throw new Error('No edge');
+      for (const part of [node, edge]) {
+        const label = collectText(part).join(' ');
+        expect(label.includes('! 1')).toBe(Boolean(questions));
+        expect(label.includes('1 failed')).toBe(Boolean(failures));
+        expect(label).not.toContain('! 0');
+      }
+      click('tree-more-right');
+      const after = draw();
+      const following = findById(after, 'tree-more-right');
+      if (following) expect(collectText(following)).not.toEqual(collectText(edge));
+      if (failures) expect(findById(after, 'tree-body-planet-arch')).not.toBeNull();
+    });
+  }
+  test('an overflowing jump finds the asking helper before a failure and leaves quiet branches centered', () => {
+    const tree = new Branches();
+    tree.reveal(navigation, index);
+    for (const status of ['blocked', 'error', 'idle'] as const) {
+      const next = indexSnapshot({
+        ...snapshot,
+        bodies: snapshot.bodies.map((b) => ({
+          ...b,
+          status: b.id === 'moon-schema' ? status : ('idle' as const),
+        })),
+      });
+      const system = pathFor(tree.layout(next), navigation, next).at(-1);
+      if (!system) throw new Error('No branch');
+      const planet = system.children.find((c) => c.value.id === 'planet-arch');
+      if (!planet) throw new Error('No planet');
+      expect(planet.x).not.toBe(system.x);
+      expect(jumpCenter(system, 100)).toBe(status === 'idle' ? system.x : planet.x);
+      expect(jumpCenter(system, system.span)).toBe(system.x);
+    }
+  });
   test('can open siblings and separate roots together, then fold and reopen without overlap or lost choices', () => {
     const tree = new Branches();
     for (const system of snapshot.systems)
