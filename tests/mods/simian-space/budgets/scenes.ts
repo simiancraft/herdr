@@ -380,9 +380,9 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'About modal open (650x535)',
     scene: 'About Simian Space modal open over a 650x535 narrow viewport with Close focused',
-    measuredElements: 42,
+    measuredElements: 43,
     ceilingElements: 47,
-    measuredHostCalls: 281,
+    measuredHostCalls: 282,
     ceilingHostCalls: 304,
     virtualViewport: null,
     render: () =>
@@ -399,9 +399,9 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'About modal open (1280x800)',
     scene: 'About Simian Space modal open over a 1280x800 wide viewport with Close focused',
-    measuredElements: 42,
+    measuredElements: 43,
     ceilingElements: 47,
-    measuredHostCalls: 281,
+    measuredHostCalls: 282,
     ceilingHostCalls: 304,
     virtualViewport: null,
     render: () =>

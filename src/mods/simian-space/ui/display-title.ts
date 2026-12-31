@@ -14,6 +14,7 @@ const titles = new Map<string, readonly [string, number]>([
   ['EVENTS', ['events', 6.0538]],
   ['DEBUG', ['debug', 5.419]],
   ['COMPONENTS', ['components', 11.2234]],
+  ['About Simian Space', ['about-simian-space', 18.631]],
   ['Simian Herdr UI', ['simian-herdr-ui', 15.1964]],
   ['Accordion', ['accordion', 9.7634]],
   ['Alert', ['alert', 4.9791]],

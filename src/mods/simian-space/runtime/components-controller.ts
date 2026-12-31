@@ -6,6 +6,7 @@
 
 import type { NativeElement } from 'gpui-kit';
 import { createKitHost, type KitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
+import type { KitRenderContext } from '../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { renderComponentsTab } from '../views/components/index.ts';
@@ -14,14 +15,18 @@ export class ComponentsController {
   private readonly host: KitHost = createKitHost();
   private readonly tokens = simianSpaceTokens();
 
-  renderCanvas(reducedMotion: boolean, canvasWidth?: number): NativeElement {
-    return renderComponentsTab({
+  renderContext(reducedMotion: boolean, canvasWidth?: number): KitRenderContext {
+    return {
       host: this.host,
       tokens: this.tokens,
       skin: SIMIAN_SPACE_SKIN,
       reducedMotion,
       canvasWidth,
-    });
+    };
+  }
+
+  renderCanvas(reducedMotion: boolean, canvasWidth?: number): NativeElement {
+    return renderComponentsTab(this.renderContext(reducedMotion, canvasWidth));
   }
 
   close(): void {
