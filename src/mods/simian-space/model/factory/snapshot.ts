@@ -6,6 +6,7 @@
 
 import type { Blueprint, BlueprintLane } from '../blueprint.data.ts';
 import { cardIdentityKey, cardParentKey } from '../family.ts';
+import { isRecord } from '../guards.ts';
 import { classifyIssueKind } from '../kind.ts';
 import type {
   Card,
@@ -61,16 +62,20 @@ export function boardCounts(pages: readonly unknown[], rawBlueprint: Blueprint) 
     sanitizeBlueprint(rawBlueprint),
     boardStatusOptions,
   );
+  const phases = new Map<string, number>();
   const counts = { open: 0, review: 0, unknown: 0 };
   for (const [index, item] of rawItems.entries()) {
     const { statusName, trackerState } = parseBoardItem(item, index);
     if (trackerState === 'unknown') counts.unknown++;
     if (trackerState !== 'open') continue;
     counts.open++;
+    const phase =
+      isRecord(item.phase) && typeof item.phase.name === 'string' ? item.phase.name : 'Unassigned';
+    phases.set(phase, (phases.get(phase) ?? 0) + 1);
     const id = statusName === null ? undefined : boardStationByExactStatus.get(statusName);
     if (id !== undefined && stationById.get(id)?.role === 'decision') counts.review++;
   }
-  return counts;
+  return { ...counts, phases: Object.fromEntries(phases) };
 }
 
 export function buildFactorySnapshot(

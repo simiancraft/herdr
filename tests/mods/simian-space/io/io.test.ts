@@ -2448,18 +2448,28 @@ describe('registered board reads', () => {
     await boards.tick();
     expect(boards.snapshot().rows[0]?.failure).toBeTruthy();
     expect(boards.snapshot().rows[0]?.counts).toEqual(prior);
-    now += 14999;
-    expect(await boards.tick()).toBe(false);
-    now++;
+
     await boards.tick();
-    expect(boards.snapshot().rows[1]?.counts).toEqual({ open: 0, review: 0, unknown: 1 });
+    expect(boards.snapshot().rows[1]?.counts).toEqual({
+      open: 0,
+      review: 0,
+      unknown: 1,
+      phases: {},
+    });
     now += 15000;
     await boards.tick();
     now += 15000;
     expect(await boards.tick()).toBe(false);
-    now += 255000;
+    now += 270000;
     await boards.tick();
     expect(reads).toEqual(['n=1', 'n=2', 'n=3', 'n=1']);
+    expect(await boards.tick()).toBe(false);
+    const restored = new RegisteredBoards({ now: () => now, visible: () => true, cache: deps });
+    restored.update(entries);
+    for (const _ of entries) await restored.tick();
+    expect(restored.snapshot().rows.map((r) => r.counts)).toEqual(
+      boards.snapshot().rows.map((r) => r.counts),
+    );
     expect(boards.snapshot().rows[0]?.failure).toBeNull();
   });
   test('prioritize selection, never overlap, discard a deleted board in flight, and restore cached detail when unavailable', async () => {

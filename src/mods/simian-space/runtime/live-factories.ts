@@ -1,0 +1,142 @@
+import type { FactoryLoaderHost } from '../io/factory-loader.ts';
+import { readRegister } from '../io/factory-register.ts';
+import { isWindowVisible } from '../io/herdr.ts';
+import { RegisteredBoards } from '../io/registered-boards.ts';
+import {
+  completeFactoryLoad,
+  type FactoryLoadState,
+  failFactoryLoad,
+} from '../model/factory/load.ts';
+import type { Factory } from '../model/types.ts';
+
+type Row = ReturnType<RegisteredBoards['snapshot']>['rows'][number];
+
+/** A visit owns its outstanding reads. Switching tabs or entering Demo invalidates the visit. */
+export class LiveFactories {
+  factories: Factory[] | null = null;
+  state: FactoryLoadState = { kind: 'never-loaded' };
+  cacheNotice: string | null = null;
+  notice: string | null = null;
+  private open = false;
+  private selected: string | null = null;
+  private serial = 0;
+  private initialized = false;
+  private running = false;
+  private queued = false;
+  private readonly boards = new RegisteredBoards({ visible: () => this.open && isWindowVisible() });
+
+  visit(open: boolean, id: string | null, host: FactoryLoaderHost) {
+    if (open === this.open && id === this.selected) return;
+    this.open = open;
+    this.selected = id;
+    this.serial++;
+    this.boards.select(id);
+    if (open) {
+      this.state = id ? { kind: 'loading', previous: null } : { kind: 'never-loaded' };
+      this.refresh(host);
+    }
+  }
+
+  close() {
+    this.open = false;
+    this.serial++;
+    this.boards.update([]);
+  }
+
+  refresh(host: FactoryLoaderHost, manual = false) {
+    if (!(this.open && isWindowVisible())) return;
+    if (manual) this.boards.retry();
+    if (this.running) {
+      this.queued = true;
+      return;
+    }
+    this.running = true;
+    const serial = this.serial;
+    host.spawn(async (task) => {
+      try {
+        if (!this.initialized) {
+          const register = await readRegister();
+          if (this.serial !== serial) return;
+          this.initialized = true;
+          this.notice = null;
+          if (!register.entries.length) return;
+          this.boards.update(register.entries);
+          this.boards.select(this.selected);
+          this.publish();
+          task.notify();
+        }
+        if (!this.factories) return;
+        while (this.boards.needsCache()) {
+          const changed = await this.boards.tick();
+          if (this.serial !== serial || !isWindowVisible()) return;
+          if (changed) {
+            this.publish();
+            task.notify();
+          }
+        }
+        do {
+          if (this.serial !== serial || !isWindowVisible()) return;
+          const changed = await this.boards.tick();
+          if (!changed || this.serial !== serial) return;
+          this.publish();
+          task.notify();
+        } while (this.boards.moreInitial());
+      } catch {
+        if (this.serial !== serial) return;
+        this.notice = 'Cannot read the factory register. Saved boards have been left in place.';
+        this.state = { kind: 'failed', failure: this.notice };
+        task.notify();
+      } finally {
+        this.running = false;
+        if (this.queued) {
+          this.queued = false;
+          this.refresh(task);
+        }
+      }
+    });
+  }
+
+  private publish() {
+    const { rows, detail } = this.boards.snapshot();
+    this.factories = rows.map((row) =>
+      row.entry.id === detail?.id
+        ? { ...detail, name: row.entry.name, staleError: row.failure }
+        : summaryFactory(row),
+    );
+    const selected = rows.find((r) => r.entry.id === this.selected);
+    this.cacheNotice = selected?.notice ?? null;
+    if (!selected) return;
+    const current = this.factories.find((f) => f.id === detail?.id);
+    this.state = current
+      ? completeFactoryLoad(current, current.refreshedAtMs)
+      : { kind: 'loading', previous: null };
+    if (selected.failure) this.state = failFactoryLoad(this.state, selected.failure);
+  }
+}
+
+function summaryFactory({ entry, counts, readAt, failure }: Row): Factory {
+  return {
+    id: entry.id,
+    name: entry.name,
+    summary: counts,
+    boardLabel: entry.url,
+    repository: '',
+    sourceLabel: 'GitHub Projects',
+    refreshedAtMs: readAt ?? 0,
+    boardUpdatedAtMs: null,
+    blueprintVersion: '',
+    blueprintMismatchNote: null,
+    staleError: failure,
+    lineState: 'unknown',
+    pauseReason: null,
+    driverLabel: null,
+    workforceOccupied: null,
+    workforceCapacity: null,
+    phases: [],
+    stations: [],
+    cards: [],
+    unclassifiedCardIds: [],
+    decisionCount: counts?.review ?? 0,
+    discrepancyCount: 0,
+  };
+}

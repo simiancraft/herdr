@@ -58,6 +58,7 @@ const PROJECT_V2_SELECTION = `projectV2(number: $n) {
     nodes {
       id
       type
+      phase: fieldValueByName(name: "Phase") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
       status: fieldValueByName(name: "Status") {
         ... on ProjectV2ItemFieldSingleSelectValue {
           name
@@ -143,6 +144,7 @@ const SUMMARY_SELECTION = `projectV2(number: $n) {
     pageInfo { hasNextPage endCursor }
     nodes {
       id
+      phase: fieldValueByName(name: "Phase") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
       status: fieldValueByName(name: "Status") {
         ... on ProjectV2ItemFieldSingleSelectValue { name }
       }

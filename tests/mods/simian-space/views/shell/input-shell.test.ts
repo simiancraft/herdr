@@ -279,7 +279,7 @@ describe('Input and shell behavioral tests', () => {
     };
     herdrMock.exec = () => {
       execCount += 1;
-      if (execCount === 1) {
+      if (execCount <= 2) {
         return Promise.resolve({ code: 0, stdout: makeBoardPayload('Board v1'), stderr: '' });
       }
       return new Promise((resolve) => {
@@ -292,11 +292,15 @@ describe('Input and shell behavioral tests', () => {
     view.init({}, cx);
     try {
       await new Promise((r) => setTimeout(r, 0));
-      expect(execCount).toBe(1);
+      expect(execCount).toBe(0);
 
       // Open Factories and select station A1
       let root = view.render();
       findById(root, 'nav-factories')?.onClick?.({ click_count: 1 }, cx);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(execCount).toBe(1);
+      findById(view.render(), 'factory-open-f-original')?.onClick?.({ click_count: 1 }, cx);
+      await new Promise((r) => setTimeout(r, 0));
       root = view.render();
       const stationChip = findById(root, 'station-A1');
       expect(stationChip).not.toBeNull();
@@ -307,7 +311,7 @@ describe('Input and shell behavioral tests', () => {
       // Trigger manual refresh -> enters loading while keeping A1 station inspector open
       findById(root, 'factory-header-refresh')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
-      expect(execCount).toBe(2);
+      expect(execCount).toBe(3);
       expect(findById(root, 'station-lane-rows')).not.toBeNull();
       expect(collectText(root)).toContain('A1 · Inbox');
 
@@ -326,6 +330,9 @@ describe('Input and shell behavioral tests', () => {
       await new Promise((r) => setTimeout(r, 0));
       expect(execCount).toBe(3);
 
+      findById(view.render(), 'nav-factories')?.onClick?.({ click_count: 1 }, cx);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(execCount).toBe(4);
       finishPending('Board v3');
       await new Promise((r) => setTimeout(r, 0));
     } finally {

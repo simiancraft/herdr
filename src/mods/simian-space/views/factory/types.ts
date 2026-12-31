@@ -41,6 +41,7 @@ export interface FactoryViewHandlers {
 }
 
 export interface FactoryViewProps {
+  registered?: boolean;
   t: UiTokens;
   loadState: FactoryLoadState;
   configNotice?: string | null | undefined;

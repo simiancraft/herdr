@@ -681,13 +681,13 @@ describe('SimianSpace main.ts integration behavior', () => {
     const view = new SimianSpace();
     try {
       view.init({}, initCx);
-      // Let startInit load board config and complete its initial refresh attempt
+      // No board read is needed while viewing the universe.
       await flush();
 
       expect(captured.intervalMs).toBe(15_000);
       expect(captured.tickFn).not.toBeNull();
       const execAfterInit = execCalls;
-      expect(execAfterInit).toBeGreaterThanOrEqual(1);
+      expect(execAfterInit).toBe(0);
 
       // Zoom into active system sp-1 where Lead planet's age ('5s') is drawn
       let root = view.render();
@@ -732,12 +732,16 @@ describe('SimianSpace main.ts integration behavior', () => {
       expect(notifyCount).toBe(0);
       expect(execCalls).toBe(execAfterInit);
 
-      // Become visible again: next tick starts the overdue board auto-refresh
+      // Becoming visible still leaves unrelated boards alone until Factories opens.
       herdrMock.window = () => ({ visible: true });
       fakeNow += 15_000;
       captured.tickFn?.(tickCx);
       await flush();
+      expect(execCalls).toBe(execAfterInit);
+      findById(view.render(), 'nav-factories')?.onClick?.({ click_count: 1 }, baseCx);
+      await flush();
       expect(execCalls).toBe(execAfterInit + 1);
+      expect(collectText(view.render())).toContain('Unavailable');
     } finally {
       Date.now = origDateNow;
       view.close(initCx);
@@ -821,6 +825,7 @@ describe('SimianSpace main.ts integration behavior', () => {
 
       // 3. Factory finishes loading while herdr terminals stay completely quiet: cachedLiveFactory invalidates cache and board renders
       findById(afterOnlineDbl, 'nav-factories')?.onClick?.({ click_count: 1 }, baseCx);
+      await flush();
       const beforeLoadRoot = view.render();
       const snapBeforeBoard = internal.snapshots.cachedLiveSnapshot;
       expect(collectText(beforeLoadRoot)).not.toContain('Loaded Live Board');
@@ -853,7 +858,8 @@ describe('SimianSpace main.ts integration behavior', () => {
 
       const afterLoadRoot = view.render();
       expect(internal.snapshots.cachedLiveSnapshot).not.toBe(snapBeforeBoard);
-      expect(collectText(afterLoadRoot)).toContain('Loaded Live Board');
+      expect(collectText(afterLoadRoot)).toContain('Project 1');
+      expect(findById(afterLoadRoot, 'factory-open-f-original')).not.toBeNull();
 
       // 4. Demo snapshot cache hit: two consecutive renders in demo mode reuse the exact same cachedDemoSnapshot & cachedDemoIndex
       findById(afterLoadRoot, 'top-demo-toggle')?.onClick?.({ click_count: 1 }, baseCx);

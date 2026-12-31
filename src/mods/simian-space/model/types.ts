@@ -264,6 +264,13 @@ export interface Phase {
 }
 
 export interface Factory {
+  /** Present for registered rows without board detail. Null until the first successful read. */
+  summary?: {
+    open: number;
+    review: number;
+    unknown: number;
+    phases: Record<string, number>;
+  } | null;
   id: string;
   name: string;
   repository: string;
@@ -313,6 +320,7 @@ export interface SimianSpaceSnapshot {
   exchanges: ExchangeItem[];
   workstations: WorkstationItem[];
   attentionQueue: AttentionItem[];
+  registered?: boolean;
   factories: Factory[];
   events: TimelineEvent[];
 }

@@ -17,7 +17,10 @@ export function renderFactoryOverview(
   skies?: ReadonlyMap<string, string>,
 ): NativeElement {
   const compact = width < 760;
-  const rows = factories.map((factory) => ({ factory, ...overviewCounts(factory) }));
+  const rows = factories.map((factory) => ({
+    factory,
+    ...(factory.summary ?? overviewCounts(factory)),
+  }));
   const total = rows.reduce(
     (a, r) => ({
       open: a.open + r.open,
@@ -26,7 +29,7 @@ export function renderFactoryOverview(
     }),
     { open: 0, review: 0, unknown: 0 },
   );
-  const cached = rows.some((r) => r.factory.staleError !== null);
+  const cached = rows.some((r) => r.factory.staleError !== null && r.factory.summary !== null);
   const text = (s: string, size: number, color: Color = t.textMuted) =>
     div().text_size(size).text_color(color).child(s);
   const summary = [
@@ -35,6 +38,8 @@ export function renderFactoryOverview(
     `${total.review} need review`,
   ];
   if (total.unknown) summary.push(`${total.unknown} unknown`);
+  const missing = rows.filter((r) => r.factory.summary === null).length;
+  if (missing) summary.push(`Counts from ${rows.length - missing} boards`);
   if (cached) summary.push('Includes cached data');
   const items = [
     h_flex()
@@ -66,8 +71,16 @@ export function renderFactoryOverview(
     const f = row.factory;
     const id = `factory-open-${f.id}`;
     const stale = f.staleError !== null;
-    const age = formatAgeAgo(f.refreshedAtMs, nowMs) ?? 'Unknown';
-    const status = stale ? 'Unavailable · cached' : 'Up to date';
+    const pending = f.summary === null;
+    const count = (value: number) => (pending ? '…' : String(value));
+    const age = pending ? 'Never read' : (formatAgeAgo(f.refreshedAtMs, nowMs) ?? 'Unknown');
+    const status = pending
+      ? stale
+        ? 'Unavailable'
+        : 'Waiting'
+      : stale
+        ? 'Unavailable · cached'
+        : 'Up to date';
     const label = v_flex()
       .min_w(SPACE.s0)
       .flex_1()
@@ -76,14 +89,20 @@ export function renderFactoryOverview(
       .child(text(f.boardLabel, TEXT_SIZE.bodyLg).truncate());
     if (compact)
       label
-        .child(text(`${row.open} open   /   ${row.review} to review`, TEXT_SIZE.bodyLg, t.text))
+        .child(
+          text(
+            `${count(row.open)} open   /   ${count(row.review)} to review`,
+            TEXT_SIZE.bodyLg,
+            t.text,
+          ),
+        )
         .child(text(`${age} · ${status}`, TEXT_SIZE.body, stale ? t.familyHighlight : t.textMuted));
     const cells = compact
       ? []
       : [
-          text(String(row.open), TEXT_SIZE.displaySm, t.text).w(openWidth),
+          text(count(row.open), TEXT_SIZE.displaySm, t.text).w(openWidth),
           text(
-            String(row.review),
+            count(row.review),
             TEXT_SIZE.displaySm,
             row.review ? t.familyHighlight : t.textMuted,
           ).w(reviewWidth),

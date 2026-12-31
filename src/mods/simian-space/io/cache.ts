@@ -221,6 +221,48 @@ export function resolveDataFile(fileName: string, deps?: CacheDeps): string {
   return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
 }
 
+type Summary = NonNullable<Factory['summary']>;
+export async function loadSummary(url: string, machine: string | null, deps: CacheDeps) {
+  const path = resolveDataFile(`summary-${cacheName(deps)}`, deps);
+  const raw = await readJsonFile(path, deps);
+  if (
+    !isRecord(raw) ||
+    raw.version !== 1 ||
+    raw.url !== url ||
+    raw.machine !== machine ||
+    !isValidEpochMs(raw.time) ||
+    !isRecord(raw.counts)
+  )
+    return null;
+  const { open, review, unknown, phases } = raw.counts;
+  if (
+    !(isNonNegativeSafeInt(open) && isNonNegativeSafeInt(review)) ||
+    review > open ||
+    !isNonNegativeSafeInt(unknown) ||
+    !isRecord(phases)
+  )
+    return null;
+  const pairs = Object.entries(phases);
+  if (!pairs.every((pair) => isNonNegativeSafeInt(pair[1]))) return null;
+  const values = Object.fromEntries(pairs.map(([key, value]) => [key, Number(value)]));
+  if (Object.values(values).reduce((a, b) => a + b, 0) !== open) return null;
+  return { time: raw.time, counts: { open, review, unknown, phases: values } };
+}
+
+export function saveSummary(
+  url: string,
+  machine: string | null,
+  time: number,
+  counts: Summary,
+  deps: CacheDeps,
+) {
+  return writeCompactJsonFile(
+    resolveDataFile(`summary-${cacheName(deps)}`, deps),
+    { version: 1, url, machine, time, counts },
+    deps,
+  );
+}
+
 function formatMiB(bytes: number): string {
   const mib = bytes / 1_048_576;
   return `${mib.toFixed(mib >= 10 ? 1 : 2)} MiB`;

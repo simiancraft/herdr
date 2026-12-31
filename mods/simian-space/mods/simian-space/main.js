@@ -2074,14 +2074,14 @@ function finishBranchFamily(counter) {
 
 // src/mods/simian-space/model/select/selection.ts
 function showsFactoryOverview(snapshot, tab, factoryId) {
-  return snapshot.mode === "demo" && tab === "factories" && factoryId === null;
+  return (snapshot.mode === "demo" || snapshot.registered === true) && tab === "factories" && factoryId === null;
 }
 function activeFactory(snapshot, index, factoryId) {
   if (factoryId !== null) {
     const found = index.factoryById.get(factoryId);
     if (found !== void 0) return found;
   }
-  return factoryId === null && snapshot.mode === "live" ? snapshot.factories[0] ?? null : null;
+  return factoryId === null && snapshot.mode === "live" && !snapshot.registered ? snapshot.factories[0] ?? null : null;
 }
 function resolveColdStartSystem(snapshot) {
   const active = snapshot.systems.find((s) => s.active);
@@ -2284,7 +2284,9 @@ function buildFactoryHandlers(host) {
     },
     onSelectBranch: (branch2, cx) => host.dispatch({ type: "select-factory-branch", branch: branch2 }, cx),
     onClearFamily: (cx) => host.dispatch({ type: "clear-family" }, cx),
-    onRefreshBoard: (cx) => host.getFactoryLoader().startRefresh(host.loaderHost(cx)),
+    onRefreshBoard: (cx) => {
+      if (!host.refreshRegistered?.(cx)) host.getFactoryLoader().startRefresh(host.loaderHost(cx));
+    },
     onOpenBoardConfig: (cx) => {
       host.closeAboutForBlockingSurface?.();
       host.getFactoryLoader().openConfig();
@@ -2979,8 +2981,7 @@ function reduceCameraAction(state, action, index) {
   switch (action.type) {
     case "switch-tab": {
       if (state.camera.tab === action.tab) {
-        if (!state.demoMode || state.camera.tab !== "factories" || state.camera.factoryId === null)
-          return state;
+        if (state.camera.tab !== "factories" || state.camera.factoryId === null) return state;
         return {
           ...state,
           camera: { tab: "factories", factoryId: null },
@@ -3211,7 +3212,7 @@ function reduceFactorySelectionAction(state, action, index) {
         ...state,
         camera: { tab: "factories", factoryId: action.factoryId },
         selection: { kind: "none" },
-        history: state.demoMode && state.camera.tab === "factories" && state.camera.factoryId === null ? pushHistory(state) : state.history,
+        history: state.camera.tab === "factories" && state.camera.factoryId === null ? pushHistory(state) : state.history,
         familyKey: sameFactory ? state.familyKey : null,
         laneFilter: sameFactory ? state.laneFilter : "",
         narrowFactoryBranch: sameFactory ? state.narrowFactoryBranch : "delivery",
@@ -34712,7 +34713,7 @@ function renderHeaderToolbar(props2, focusStation, activeFocusedPhase) {
     div31().text_size(TEXT_SIZE.compact).text_color(focusStation !== null || activeFocusedPhase !== null ? t.cyanMuted : t.textDim).child(
       focusStation !== null ? `Exits from ${focusStation.code} · ${focusStation.label}` : activeFocusedPhase !== null ? `Exits from ${activeFocusedPhase.label} phase` : "Selected routes · Inspect a station for all exits"
     )
-  ).when(props2.boardConfigControls !== null, (el) => {
+  ).when(props2.boardConfigControls !== null || props2.registered === true, (el) => {
     const loading = props2.boardConfigControls?.savingOrLoading === true;
     return el.child(
       button(t, {
@@ -34724,15 +34725,18 @@ function renderHeaderToolbar(props2, focusStation, activeFocusedPhase) {
         disabled: loading,
         onClick: (cx) => handlers.onRefreshBoard(cx)
       })
-    ).child(
-      button(t, {
-        variant: "compact",
-        id: "factory-header-config",
-        label: "Board",
-        tone: "quiet",
-        size: "sm",
-        onClick: (cx) => handlers.onOpenBoardConfig(cx)
-      })
+    ).when(
+      !props2.registered,
+      (zone) => zone.child(
+        button(t, {
+          variant: "compact",
+          id: "factory-header-config",
+          label: "Board",
+          tone: "quiet",
+          size: "sm",
+          onClick: (cx) => handlers.onOpenBoardConfig(cx)
+        })
+      )
     );
   });
 }
@@ -34998,7 +35002,10 @@ import { h_flex as h_flex30, v_flex as v_flex24 } from "gpui-base";
 import { div as div34, image as image5 } from "gpui-kit";
 function renderFactoryOverview(t, factories, nowMs, width, focus, open, skies) {
   const compact = width < 760;
-  const rows = factories.map((factory) => ({ factory, ...overviewCounts(factory) }));
+  const rows = factories.map((factory) => ({
+    factory,
+    ...factory.summary ?? overviewCounts(factory)
+  }));
   const total = rows.reduce(
     (a, r) => ({
       open: a.open + r.open,
@@ -35007,7 +35014,7 @@ function renderFactoryOverview(t, factories, nowMs, width, focus, open, skies) {
     }),
     { open: 0, review: 0, unknown: 0 }
   );
-  const cached = rows.some((r) => r.factory.staleError !== null);
+  const cached = rows.some((r) => r.factory.staleError !== null && r.factory.summary !== null);
   const text = (s, size2, color2 = t.textMuted) => div34().text_size(size2).text_color(color2).child(s);
   const summary = [
     `${factories.length} registered`,
@@ -35015,6 +35022,8 @@ function renderFactoryOverview(t, factories, nowMs, width, focus, open, skies) {
     `${total.review} need review`
   ];
   if (total.unknown) summary.push(`${total.unknown} unknown`);
+  const missing = rows.filter((r) => r.factory.summary === null).length;
+  if (missing) summary.push(`Counts from ${rows.length - missing} boards`);
   if (cached) summary.push("Includes cached data");
   const items = [
     h_flex30().w_full().flex_wrap().gap(SPACE.s16).p(SPACE.s12).bg(t.panelDenseBg).children(summary.map((s) => text(s, TEXT_SIZE.subhead, t.text)))
@@ -35031,15 +35040,23 @@ function renderFactoryOverview(t, factories, nowMs, width, focus, open, skies) {
     const f = row.factory;
     const id = `factory-open-${f.id}`;
     const stale = f.staleError !== null;
-    const age = formatAgeAgo(f.refreshedAtMs, nowMs) ?? "Unknown";
-    const status = stale ? "Unavailable · cached" : "Up to date";
+    const pending2 = f.summary === null;
+    const count = (value) => pending2 ? "…" : String(value);
+    const age = pending2 ? "Never read" : formatAgeAgo(f.refreshedAtMs, nowMs) ?? "Unknown";
+    const status = pending2 ? stale ? "Unavailable" : "Waiting" : stale ? "Unavailable · cached" : "Up to date";
     const label2 = v_flex24().min_w(SPACE.s0).flex_1().gap(SPACE.s5).child(text(f.name, TEXT_SIZE.title, t.text).truncate()).child(text(f.boardLabel, TEXT_SIZE.bodyLg).truncate());
     if (compact)
-      label2.child(text(`${row.open} open   /   ${row.review} to review`, TEXT_SIZE.bodyLg, t.text)).child(text(`${age} · ${status}`, TEXT_SIZE.body, stale ? t.familyHighlight : t.textMuted));
+      label2.child(
+        text(
+          `${count(row.open)} open   /   ${count(row.review)} to review`,
+          TEXT_SIZE.bodyLg,
+          t.text
+        )
+      ).child(text(`${age} · ${status}`, TEXT_SIZE.body, stale ? t.familyHighlight : t.textMuted));
     const cells = compact ? [] : [
-      text(String(row.open), TEXT_SIZE.displaySm, t.text).w(openWidth),
+      text(count(row.open), TEXT_SIZE.displaySm, t.text).w(openWidth),
       text(
-        String(row.review),
+        count(row.review),
         TEXT_SIZE.displaySm,
         row.review ? t.familyHighlight : t.textMuted
       ).w(reviewWidth),
@@ -39140,7 +39157,7 @@ function renderFactoryZone(frame3, deps) {
   } : { kind: "never-loaded" } : loader.loadState;
   const boardFactory = factoryLoadState.kind === "ready" || factoryLoadState.kind === "stale" ? factoryLoadState.current.factory : factoryLoadState.kind === "loading" ? factoryLoadState.previous?.factory ?? null : null;
   const boardFamily = deps.snapshots.resolveFamily(boardFactory, nav.familyKey);
-  const boardConfigControls = !nav.demoMode && deps.handles.boardUrlInput !== null ? {
+  const boardConfigControls = !(snapshot.registered || nav.demoMode) && deps.handles.boardUrlInput !== null ? {
     configuredUrl: loader.boardConfig?.url ?? null,
     configuredMachine: loader.boardConfig?.machine ?? null,
     editing: loader.editingConfig,
@@ -39154,6 +39171,7 @@ function renderFactoryZone(frame3, deps) {
   return renderFactoryCanvas({
     t,
     loadState: factoryLoadState,
+    registered: snapshot.registered === true,
     configNotice: nav.demoMode ? null : loader.configNotice,
     cacheNotice: nav.demoMode ? null : loader.cacheNotice,
     boardConfigControls,
@@ -96307,513 +96325,11 @@ function ensureScopedKeyBindings(cx) {
   }
 }
 
-// src/mods/simian-space/io/place-skies.ts
-import { mkdir as mkdir3, readdir as readdir2, unlink as unlink3 } from "fs/promises";
-import { appHome as appHome4, checking as checking5, readTextFile as readTextFile3, writeTextFile } from "herdr";
-import { join as join4 } from "path";
-
-// src/lib/simian-herdr-ui/components/galactic-backdrop/place.ts
-function placeRecipe(place, choices = /* @__PURE__ */ new Map()) {
-  const seed2 = hash(JSON.stringify([place.kind, place.parent?.id, place.id]));
-  const parent = place.parent ? placeRecipe(place.parent, choices) : null;
-  const slots = parent ? 3 : 16;
-  const group2 = `${opaqueKey(JSON.stringify([place.kind, place.parent?.id]))}.`;
-  const key = group2 + opaqueKey(place.id);
-  const saved = choices.get(key);
-  const value = saved ?? allocate(place, choices, group2, slots, key);
-  const slot = value % slots;
-  const palette = parent?.palette ?? slot % 4;
-  const quadrant = parent ? (parent.quadrant + 1 + slot) % 4 : Math.floor(slot / 4);
-  const orientation = (palette + quadrant) % 4;
-  return {
-    kind: place.kind,
-    seed: seed2,
-    palette,
-    quadrant,
-    orientation,
-    density: 280 + seed2 % 980,
-    marker: value < slots ? null : Math.floor(value / slots)
-  };
-}
-function skyFileName(recipe) {
-  const key = JSON.stringify(recipe);
-  return `sky-2-${hash(key).toString(16)}-${hash(key, 2538058380).toString(16)}.svg`;
-}
-function opaqueKey(value) {
-  return hash(value).toString(16).padStart(8, "0") + hash(value, 2538058380).toString(16).padStart(8, "0");
-}
-function allocate(place, choices, group2, slots, key) {
-  const peers = Array.from(/* @__PURE__ */ new Set([...place.siblings, place.id])).sort();
-  const present = new Set(peers.map((id) => group2 + opaqueKey(id)));
-  const retired = /* @__PURE__ */ new Map();
-  const used = /* @__PURE__ */ new Set();
-  const departed = /* @__PURE__ */ new Map();
-  const numbers = /* @__PURE__ */ new Set();
-  for (const [id, value] of choices) {
-    if (!id.startsWith(group2)) continue;
-    if (value >= slots) {
-      if (present.has(id)) numbers.add(Math.floor(value / slots));
-      else departed.set(Math.floor(value / slots), id);
-    } else {
-      used.add(value);
-      if (!present.has(id)) retired.set(value, id);
-    }
-  }
-  let nextNumber = slots + 1;
-  for (const peer of peers) {
-    const id = group2 + opaqueKey(peer);
-    if (choices.has(id)) continue;
-    const preferred = hash(JSON.stringify([place.kind, place.parent?.id, peer])) % slots;
-    const reclaim = used.size === slots && retired.size > 0;
-    let best = -1;
-    let slot = preferred;
-    for (let i = 0; i < slots; i++) {
-      const choice = (preferred + i) % slots;
-      if (reclaim ? !retired.has(choice) : used.has(choice)) continue;
-      const sameHue = Array.from(used).some((other) => other % 4 === choice % 4);
-      const sameCore = Array.from(used).some(
-        (other) => Math.floor(other / 4) === Math.floor(choice / 4)
-      );
-      const score = place.parent ? 0 : (sameHue ? 0 : 2) + (sameCore ? 0 : 1);
-      if (score > best) {
-        slot = choice;
-        best = score;
-      }
-      if (place.parent || best === 3) break;
-    }
-    const old = retired.get(slot);
-    if (old !== void 0) {
-      choices.delete(old);
-      retired.delete(slot);
-    }
-    if (best < 0) {
-      while (numbers.has(nextNumber)) nextNumber++;
-      const former = departed.get(nextNumber);
-      if (former !== void 0) choices.delete(former);
-      choices.set(id, slots * nextNumber + slot);
-      nextNumber++;
-    } else {
-      choices.set(id, slot);
-      used.add(slot);
-    }
-  }
-  return choices.get(key) ?? 0;
-}
-function hash(text, initial = 2166136261) {
-  let value = initial;
-  for (let i = 0; i < text.length; i++) value = Math.imul(value ^ text.charCodeAt(i), 16777619);
-  return (value ^ value >>> 16) >>> 0;
-}
-
-// src/mods/simian-space/io/place-skies.ts
-var ROOT = "data/simian-space/skies";
-var LIMIT = 16;
-var OWNED = /^sky-\d+-[0-9a-f]{1,8}-[0-9a-f]{1,8}\.svg$/;
-var PlaceSkyStore = class {
-  files = /* @__PURE__ */ new Set();
-  ready = false;
-  async forPlace(place, mode, current) {
-    if (checking5() || !current()) return null;
-    const dir = join4(appHome4(), ROOT);
-    await mkdir3(dir, { recursive: true });
-    const file = join4(dir, `slots-${mode}.json`);
-    for (let attempt = 0; attempt < 2 && current(); attempt++) {
-      const raw = await readTextFile3(file);
-      if (!current()) return null;
-      const choices = readSlots(raw);
-      const recipe = placeRecipe(place, choices);
-      const updated = JSON.stringify(Object.fromEntries(choices));
-      if (raw !== updated) {
-        try {
-          await writeTextFile(file, updated, raw);
-        } catch (error) {
-          if (attempt > 0 || !current() || await readTextFile3(file) === raw) throw error;
-          continue;
-        }
-      }
-      return this.prepare(recipe, current);
-    }
-    return null;
-  }
-  async prepare(recipe, current) {
-    if (checking5() || !current()) return null;
-    const dir = join4(appHome4(), ROOT);
-    const name = skyFileName(recipe);
-    if (!this.ready) {
-      await mkdir3(dir, { recursive: true });
-      if (!current()) return null;
-      this.files = new Set((await readdir2(dir)).filter((file) => OWNED.test(file)));
-      this.ready = true;
-    }
-    if (!current()) return null;
-    const path = join4(dir, name);
-    const prior = await readTextFile3(path);
-    if (!current()) return null;
-    if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
-      const svg39 = makePlaceGas(recipe);
-      if (!current()) return null;
-      await writeTextFile(path, svg39, prior);
-    }
-    this.files.delete(name);
-    this.files.add(name);
-    for (const file of this.files) {
-      if (this.files.size <= LIMIT) break;
-      if (!current()) return null;
-      await unlink3(join4(dir, file));
-      this.files.delete(file);
-    }
-    return `${ROOT}/${name}`;
-  }
-};
-function readSlots(raw) {
-  const entries = /* @__PURE__ */ new Map();
-  if (raw === null) return entries;
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return entries;
-    for (const [id, value] of Object.entries(parsed)) {
-      if (!/^[a-f0-9]{16}\.[a-f0-9]{16}$/.test(id) || typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-        return /* @__PURE__ */ new Map();
-      entries.set(id, value);
-    }
-  } catch {
-    return /* @__PURE__ */ new Map();
-  }
-  return entries;
-}
-
-// src/mods/simian-space/runtime/place-skies.ts
-var DURATION = simianSpaceTokens().motion.skyMs;
-var PlaceSkies = class {
-  visit = null;
-  base = null;
-  overlays = [];
-  sequence = 0;
-  cleanupAt = 0;
-  pending = null;
-  key = null;
-  path = null;
-  loadingImage = null;
-  loading = false;
-  closed = false;
-  store;
-  visible;
-  constructor(store = new PlaceSkyStore(), visible = isWindowVisible) {
-    this.store = store;
-    this.visible = visible;
-  }
-  /** Retain the actual native blend on interruption. A fourth target waits for a free layer. */
-  present(reduced, snapshot, camera) {
-    const image24 = this.lookup(snapshot, camera);
-    const target = image24?.path ?? null;
-    if (reduced || this.closed) {
-      this.base = target;
-      this.overlays = [];
-      this.cleanupAt = 0;
-    } else {
-      const last = this.overlays.at(-1);
-      const current = last ? last.path : this.base;
-      if (target !== current && this.overlays.length < 2) {
-        if (last && !last.active) this.overlays.pop();
-        const id = ++this.sequence;
-        this.overlays.push({
-          id,
-          path: target,
-          active: false,
-          duration: DURATION,
-          mounted: (cx) => this.start(id, cx)
-        });
-      }
-    }
-    return {
-      path: this.base,
-      overlays: this.overlays,
-      preload: image24?.preload ?? null,
-      loaded: (cx) => image24?.loaded(cx)
-    };
-  }
-  start(id, cx) {
-    const top = this.overlays.at(-1);
-    if (this.closed || !top || id !== top.id || top.active || !this.visible()) return;
-    this.overlays = [...this.overlays.slice(0, -1), { ...top, active: true }];
-    this.cleanupAt = Date.now() + DURATION + 32;
-    cx.notify();
-  }
-  /** Render only queues the most recent destination. */
-  lookup(snapshot, camera) {
-    const key = destination(snapshot, camera);
-    if (this.closed || key === null) {
-      this.key = null;
-      this.loadingImage = null;
-      this.pending = null;
-      this.path = null;
-      return null;
-    }
-    if (key !== this.key) {
-      this.pending = { camera, snapshot };
-      this.key = key;
-      this.loadingImage = null;
-    }
-    const preload = this.loadingImage;
-    return {
-      path: this.path,
-      preload,
-      loaded: (cx) => {
-        if (this.closed || !preload || this.loadingImage !== preload || this.key !== key) return;
-        this.loadingImage = null;
-        this.path = preload;
-        cx.notify();
-      }
-    };
-  }
-  previews(snapshot, overview) {
-    if (this.closed || !overview) {
-      this.visit = null;
-      return void 0;
-    }
-    const ids = snapshot.factories.map((f) => f.id);
-    const old = this.visit;
-    if (old && old.mode === snapshot.mode && old.ids.length === ids.length && ids.every((id, i) => id === old.ids[i]))
-      return old.paths;
-    this.visit = { mode: snapshot.mode, ids, paths: /* @__PURE__ */ new Map(), next: 0 };
-    return this.visit.paths;
-  }
-  preview(cx) {
-    const visit = this.visit;
-    if (!visit) return;
-    const id = visit.ids[visit.next];
-    if (id === void 0) return;
-    this.loading = true;
-    cx.spawn(async (task) => {
-      const current = () => this.visit === visit && this.visible();
-      try {
-        if (!current()) return;
-        const path = await this.store.forPlace(
-          { kind: "factory", id, siblings: visit.ids },
-          visit.mode,
-          current
-        );
-        if (current() && path) {
-          visit.paths.set(id, path);
-          task.notify();
-        }
-      } catch {
-      } finally {
-        if (current()) visit.next++;
-        this.loading = false;
-      }
-    });
-  }
-  flush(cx) {
-    const layer = this.overlays.at(-1);
-    if (layer && !this.closed && this.visible()) {
-      if (!layer.active) this.start(layer.id, cx);
-      else if (Date.now() >= this.cleanupAt) {
-        this.base = layer.path;
-        this.overlays = [];
-        cx.notify();
-      }
-    }
-    const request = this.pending;
-    if (this.closed || this.loading || !this.visible()) return;
-    if (!request) {
-      this.preview(cx);
-      return;
-    }
-    this.loading = true;
-    cx.spawn(async (task) => {
-      const current = () => !this.closed && this.pending === request && this.visible();
-      try {
-        if (!current()) return;
-        const place = placeFor(request.snapshot, request.camera);
-        if (!place) {
-          this.pending = null;
-          return;
-        }
-        const path = await this.store.forPlace(place, request.snapshot.mode, current);
-        if (!current()) return;
-        this.pending = null;
-        if (path !== null) {
-          this.loadingImage = path;
-          task.notify();
-        }
-      } catch {
-        if (this.pending === request) {
-          this.pending = null;
-          if (this.path !== null) {
-            this.path = null;
-            if (this.visible()) task.notify();
-          }
-        }
-      } finally {
-        this.loading = false;
-      }
-    });
-  }
-  close() {
-    this.closed = true;
-    this.visit = null;
-    this.overlays = [];
-    this.pending = null;
-    this.path = null;
-  }
-};
-function destination(snapshot, camera) {
-  if (camera.tab === "factories")
-    return camera.factoryId === null ? null : `factory/${camera.factoryId}`;
-  if (camera.tab !== "universe" || camera.scale === "all") return null;
-  if (camera.scale === "galaxy") return `machine/${camera.machineId}`;
-  return camera.systemId === null ? null : JSON.stringify([snapshot.mode, camera.machineId, camera.systemId]);
-}
-function placeFor(snapshot, camera) {
-  if (camera.tab === "factories")
-    return camera.factoryId === null ? null : { kind: "factory", id: camera.factoryId, siblings: snapshot.factories.map((f) => f.id) };
-  if (camera.tab !== "universe" || camera.scale === "all") return null;
-  const machine = (id) => ({
-    kind: "machine",
-    id,
-    siblings: snapshot.machines.map((m) => m.id)
-  });
-  if (camera.scale === "galaxy") return machine(camera.machineId);
-  const system = snapshot.systems.find((s) => s.id === camera.systemId);
-  if (!system) return null;
-  return {
-    kind: "system",
-    id: system.id,
-    parent: machine(system.machineId),
-    siblings: snapshot.systems.filter((s) => s.machineId === system.machineId).map((s) => s.id)
-  };
-}
-
-// src/mods/simian-space/model/nav/click.ts
-var SAME_POSITION_CLICK_RADIUS_PX = 8;
-function resolveRepeatClick(prev, kind, clickedId, clickCount, nowMs, windowMs, position = null) {
-  const withinWindow = prev !== null && prev.kind === kind && nowMs - prev.atMs >= 0 && nowMs - prev.atMs <= windowMs;
-  if (clickCount >= 2) {
-    return {
-      targetId: withinWindow ? prev.id : clickedId,
-      shouldZoom: true,
-      nextState: null
-    };
-  }
-  if (withinWindow && prev.id === clickedId) {
-    return {
-      targetId: prev.id,
-      shouldZoom: true,
-      nextState: null
-    };
-  }
-  return {
-    targetId: clickedId,
-    shouldZoom: false,
-    nextState: { kind, id: clickedId, atMs: nowMs, position }
-  };
-}
-function matchSamePositionDoubleClick(prev, position, nowMs, windowMs, radiusPx = SAME_POSITION_CLICK_RADIUS_PX) {
-  if (prev === null || prev.position === null) {
-    return null;
-  }
-  const elapsed = nowMs - prev.atMs;
-  if (elapsed < 0 || elapsed > windowMs) {
-    return null;
-  }
-  const dx = position.x - prev.position.x;
-  const dy = position.y - prev.position.y;
-  if (dx * dx + dy * dy > radiusPx * radiusPx) {
-    return null;
-  }
-  return { kind: prev.kind, targetId: prev.id };
-}
-
-// src/mods/simian-space/runtime/pointer-nav.ts
-var DOUBLE_CLICK_MS = 350;
-var CLICK_RESET_ACTIONS = /* @__PURE__ */ new Set([
-  "switch-tab",
-  "back",
-  "close-inspector",
-  "zoom-machine",
-  "zoom-system",
-  "zoom-body",
-  "toggle-demo"
-]);
-var PointerClickTracker = class {
-  lastEntityClick = null;
-  lastPointerDown = null;
-  suppressNextClick = false;
-  resetSuppression() {
-    this.suppressNextClick = false;
-  }
-  clearOnNavAction(actionType) {
-    if (CLICK_RESET_ACTIONS.has(actionType)) {
-      this.lastEntityClick = null;
-    }
-  }
-  guardClick(fn) {
-    return (...args) => {
-      if (this.suppressNextClick) return;
-      fn(...args);
-    };
-  }
-  handleRootMouseDown(event, cx, onPointerDown, getIndex, dispatch) {
-    const pos = { x: event.position.x, y: event.position.y };
-    this.lastPointerDown = pos;
-    this.suppressNextClick = false;
-    const hidMark = onPointerDown();
-    const matched = matchSamePositionDoubleClick(
-      this.lastEntityClick,
-      pos,
-      Date.now(),
-      DOUBLE_CLICK_MS,
-      SAME_POSITION_CLICK_RADIUS_PX
-    );
-    if (matched !== null) {
-      this.lastEntityClick = null;
-      this.suppressNextClick = true;
-      cx.stop_propagation();
-      dispatch(resolveEntityZoomAction(matched.kind, matched.targetId, getIndex()), cx);
-      return;
-    }
-    if (hidMark) {
-      cx.notify();
-    }
-  }
-  handleEntityClick(kind, clickedId, clickCount, cx, getIndex, dispatch) {
-    if (this.suppressNextClick) return;
-    const outcome = resolveRepeatClick(
-      this.lastEntityClick,
-      kind,
-      clickedId,
-      clickCount,
-      Date.now(),
-      DOUBLE_CLICK_MS,
-      this.lastPointerDown
-    );
-    this.lastEntityClick = outcome.nextState;
-    if (outcome.shouldZoom) {
-      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex()), cx);
-      return;
-    }
-    if (kind === "machine") {
-      dispatch({ type: "select-machine", machineId: outcome.targetId }, cx);
-      return;
-    }
-    if (kind === "system") {
-      dispatch({ type: "select-system", systemId: outcome.targetId }, cx);
-      return;
-    }
-    dispatch({ type: "select-body", bodyId: outcome.targetId }, cx);
-  }
-};
-function resolveEntityZoomAction(kind, targetId, index) {
-  if (kind === "machine") {
-    const machine = index.machineById.get(targetId);
-    return machine?.connection === "connected" ? { type: "zoom-machine", machineId: targetId } : { type: "select-machine", machineId: targetId };
-  }
-  return kind === "system" ? { type: "zoom-system", systemId: targetId } : { type: "zoom-body", bodyId: targetId };
-}
+// src/mods/simian-space/io/factory-register.ts
+import { checking as checking6, readTextFile as readTextFile4, writeTextFile as writeTextFile2 } from "herdr";
 
 // src/mods/simian-space/io/cache.ts
-import { appHome as appHome5, checking as checking6, readTextFile as readTextFile4, writeTextFile as writeTextFile2 } from "herdr";
+import { appHome as appHome4, checking as checking5, readTextFile as readTextFile3, writeTextFile } from "herdr";
 
 // src/mods/simian-space/model/blueprint.data.ts
 var BURNDOWN_BLUEPRINT = {
@@ -97994,6 +97510,26 @@ function formatBlueprintVersion(blueprint) {
   const digest = blueprint.contentDigest.slice(0, 12);
   return digest.length > 0 ? `burndown (${machine}/${lanes}#${digest})` : `burndown (${machine}/${lanes})`;
 }
+function boardCounts(pages, rawBlueprint) {
+  const { boardStatusOptions, rawItems } = parseBoardPages(pages);
+  const { boardStationByExactStatus, stationById } = buildStationsFromBlueprint(
+    sanitizeBlueprint(rawBlueprint),
+    boardStatusOptions
+  );
+  const phases = /* @__PURE__ */ new Map();
+  const counts = { open: 0, review: 0, unknown: 0 };
+  for (const [index, item] of rawItems.entries()) {
+    const { statusName, trackerState } = parseBoardItem(item, index);
+    if (trackerState === "unknown") counts.unknown++;
+    if (trackerState !== "open") continue;
+    counts.open++;
+    const phase = isRecord(item.phase) && typeof item.phase.name === "string" ? item.phase.name : "Unassigned";
+    phases.set(phase, (phases.get(phase) ?? 0) + 1);
+    const id = statusName === null ? void 0 : boardStationByExactStatus.get(statusName);
+    if (id !== void 0 && stationById.get(id)?.role === "decision") counts.review++;
+  }
+  return { ...counts, phases: Object.fromEntries(phases) };
+}
 function buildFactorySnapshot(pages, rawBlueprint, fetchedAtMs, options) {
   const blueprint = sanitizeBlueprint(rawBlueprint);
   const { boardTitle, boardUrl, boardUpdatedAtMs, boardStatusOptions, rawItems } = parseBoardPages(pages);
@@ -98539,9 +98075,30 @@ function parseBoardConfig(raw) {
   };
 }
 function resolveDataFile(fileName, deps) {
-  const homeDir = (deps?.appHome ?? appHome5)();
+  const homeDir = (deps?.appHome ?? appHome4)();
   const normalizedHome = homeDir.replace(/[\\/]+$/, "");
   return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
+}
+async function loadSummary(url, machine, deps) {
+  const path = resolveDataFile(`summary-${cacheName(deps)}`, deps);
+  const raw = await readJsonFile(path, deps);
+  if (!isRecord(raw) || raw.version !== 1 || raw.url !== url || raw.machine !== machine || !isValidEpochMs(raw.time) || !isRecord(raw.counts))
+    return null;
+  const { open, review, unknown, phases } = raw.counts;
+  if (!(isNonNegativeSafeInt(open) && isNonNegativeSafeInt(review)) || review > open || !isNonNegativeSafeInt(unknown) || !isRecord(phases))
+    return null;
+  const pairs = Object.entries(phases);
+  if (!pairs.every((pair) => isNonNegativeSafeInt(pair[1]))) return null;
+  const values = Object.fromEntries(pairs.map(([key, value]) => [key, Number(value)]));
+  if (Object.values(values).reduce((a, b) => a + b, 0) !== open) return null;
+  return { time: raw.time, counts: { open, review, unknown, phases: values } };
+}
+function saveSummary(url, machine, time, counts, deps) {
+  return writeCompactJsonFile(
+    resolveDataFile(`summary-${cacheName(deps)}`, deps),
+    { version: 1, url, machine, time, counts },
+    deps
+  );
 }
 function formatMiB(bytes) {
   const mib = bytes / 1048576;
@@ -98798,7 +98355,7 @@ function cacheName(deps) {
   return `factory-cache-${id}.json`;
 }
 async function readJsonFileDetailed(path, deps) {
-  const read = deps?.readTextFile ?? readTextFile4;
+  const read = deps?.readTextFile ?? readTextFile3;
   let text;
   try {
     text = await read(path);
@@ -98816,7 +98373,7 @@ async function readJsonFile(path, deps) {
   return (await readJsonFileDetailed(path, deps)).parsed;
 }
 async function writeCompactJsonFile(path, payload, deps) {
-  const isChecking2 = deps?.checking ?? checking6;
+  const isChecking2 = deps?.checking ?? checking5;
   if (isChecking2()) return { saved: false, reason: "checking" };
   const serialized = JSON.stringify(payload);
   const bytes = utf8ByteLength2(serialized);
@@ -98824,8 +98381,8 @@ async function writeCompactJsonFile(path, payload, deps) {
   if (bytes > maxBytes) {
     return { saved: false, reason: "too-large", bytes, maxBytes };
   }
-  const read = deps?.readTextFile ?? readTextFile4;
-  const write = deps?.writeTextFile ?? writeTextFile2;
+  const read = deps?.readTextFile ?? readTextFile3;
+  const write = deps?.writeTextFile ?? writeTextFile;
   let expected = null;
   let priorUnreadable = false;
   try {
@@ -98845,6 +98402,564 @@ async function writeCompactJsonFile(path, payload, deps) {
     return { saved: false, reason: "write-failed", message };
   }
 }
+
+// src/mods/simian-space/io/factory-register.ts
+var file = "factories.json";
+async function readRegister(deps) {
+  const empty = { entries: [], revision: null };
+  if ((deps?.checking ?? checking6)()) return empty;
+  const read = deps?.readTextFile ?? readTextFile4;
+  const path = resolveDataFile(file, deps);
+  const revision = await read(path);
+  if (revision !== null) return { entries: validate(JSON.parse(revision)), revision };
+  const original = await read(resolveDataFile("board-config.json", deps));
+  if (original === null) return empty;
+  const config = parseBoardConfig(JSON.parse(original));
+  const target = config && parseBoardUrl(config.url);
+  if (!(config && target)) throw new Error("Cannot import saved board settings.");
+  const cached = await loadCachedFactory(target.url, config.machine, deps);
+  const entry = {
+    id: "f-original",
+    url: target.url,
+    machine: config.machine,
+    name: cached?.factory.name.replace(/[\p{Cc}]/gu, " ").trim().slice(0, 128) || `Project ${target.number}`
+  };
+  if (cached) {
+    const scoped = { ...deps, registrationId: entry.id };
+    if (!await loadCachedFactory(target.url, config.machine, scoped)) {
+      const result = await saveCachedFactory(cached, scoped);
+      if (!result.saved) throw new Error("Could not import the saved board cache.");
+    }
+  }
+  try {
+    return await persist([entry], null, deps);
+  } catch (error) {
+    const newer = await read(path);
+    if (newer === null) throw error;
+    return { entries: validate(JSON.parse(newer)), revision: newer };
+  }
+}
+async function persist(entries, expected, deps) {
+  const normalized = validate({ version: 1, entries });
+  const revision = JSON.stringify({ version: 1, entries: normalized });
+  if (utf8ByteLength2(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES))
+    throw new Error("Factory register exceeds the local file limit.");
+  if ((deps?.checking ?? checking6)()) throw new Error("Cannot edit factories during checks.");
+  await (deps?.writeTextFile ?? writeTextFile2)(resolveDataFile(file, deps), revision, expected);
+  return { entries: normalized, revision };
+}
+function validate(raw) {
+  if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.entries))
+    throw new Error("Cannot read the factory register.");
+  const ids = /* @__PURE__ */ new Set();
+  const urls = /* @__PURE__ */ new Set();
+  return raw.entries.map((item) => {
+    const config = parseBoardConfig(item);
+    const target = config && parseBoardUrl(config.url);
+    if (!(config && target && isRecord(item)) || typeof item.id !== "string" || !/^f-[a-z0-9-]{1,64}$/.test(item.id) || ids.has(item.id))
+      throw new Error("Invalid factory registration.");
+    if (typeof item.name !== "string" || !item.name.trim() || item.name.length > 128 || /[\p{Cc}]/u.test(item.name))
+      throw new Error("Enter a factory name of up to 128 characters.");
+    const key = target.url.toLowerCase();
+    if (urls.has(key)) throw new Error("That board is already registered.");
+    ids.add(item.id);
+    urls.add(key);
+    return { id: item.id, name: item.name.trim(), url: target.url, machine: config.machine };
+  });
+}
+
+// src/mods/simian-space/io/github.ts
+import { checking as checking7, exec } from "herdr";
+var DEFAULT_MAX_PAGES = 25;
+var DEFAULT_TIMEOUT_MS = 6e4;
+var ERROR_CHECKING = "Skipped GitHub board fetch during herdr-app check";
+var PROJECT_V2_SELECTION = `projectV2(number: $n) {
+  title
+  url
+  updatedAt
+  fields(first: 40) {
+    nodes {
+      ... on ProjectV2SingleSelectField {
+        name
+        options {
+          id
+          name
+          color
+        }
+      }
+    }
+  }
+  items(first: 100, after: $after) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    nodes {
+      id
+      type
+      phase: fieldValueByName(name: "Phase") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+      status: fieldValueByName(name: "Status") {
+        ... on ProjectV2ItemFieldSingleSelectValue {
+          name
+          updatedAt
+        }
+      }
+      content {
+        __typename
+        ... on Issue {
+          number
+          title
+          url
+          repository {
+            nameWithOwner
+          }
+          state
+          stateReason
+          issueType {
+            name
+          }
+          labels(first: 15) {
+            nodes {
+              name
+            }
+          }
+          parent {
+            number
+            repository {
+              nameWithOwner
+            }
+          }
+          subIssuesSummary {
+            total
+            completed
+          }
+          blockedBy(first: 10) {
+            totalCount
+            nodes {
+              number
+              state
+              repository {
+                nameWithOwner
+              }
+            }
+          }
+          closedByPullRequestsReferences(first: 3) {
+            nodes {
+              number
+              url
+              state
+            }
+          }
+        }
+        ... on PullRequest {
+          number
+          title
+          url
+          repository {
+            nameWithOwner
+          }
+          state
+          labels(first: 15) {
+            nodes {
+              name
+            }
+          }
+        }
+        ... on DraftIssue {
+          title
+          body
+        }
+      }
+    }
+  }
+}`;
+var SUMMARY_SELECTION = `projectV2(number: $n) {
+  fields(first: 40) {
+    nodes { ... on ProjectV2SingleSelectField { name options { name } } }
+  }
+  items(first: 100, after: $after) {
+    totalCount
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      id
+      phase: fieldValueByName(name: "Phase") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+      status: fieldValueByName(name: "Status") {
+        ... on ProjectV2ItemFieldSingleSelectValue { name }
+      }
+      content {
+        __typename
+        ... on Issue { state }
+        ... on PullRequest { state }
+      }
+    }
+  }
+}`;
+async function fetchBoardPages(target, options) {
+  const isChecking2 = options?.isChecking ?? checking7;
+  if (isChecking2()) {
+    throw new Error(ERROR_CHECKING);
+  }
+  const maxPages = options?.maxPages ?? DEFAULT_MAX_PAGES;
+  if (!Number.isInteger(maxPages) || maxPages < 1) {
+    throw new Error("maxPages must be a positive integer.");
+  }
+  const execFn = options?.execFn ?? exec;
+  const machine = options?.machine ?? null;
+  const timeout = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const scope = target.ownerType === "org" ? "organization" : "user";
+  const query = `query($owner: String!, $n: Int!, $after: String) {
+  ${scope}(login: $owner) {
+    ${options?.summary ? SUMMARY_SELECTION : PROJECT_V2_SELECTION}
+  }
+}`;
+  const pages = [];
+  const seenItemIds = /* @__PURE__ */ new Set();
+  let unkeyedItemCount = 0;
+  let after = null;
+  for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
+    const args = [
+      "api",
+      "graphql",
+      "-f",
+      `query=${query}`,
+      "-f",
+      `owner=${target.owner}`,
+      "-F",
+      `n=${target.number}`
+    ];
+    if (after !== null) {
+      args.push("-f", `after=${after}`);
+    }
+    if (options?.current && !options.current()) throw new Error("Board read cancelled.");
+    const remaining = options?.deadlineMs === void 0 ? timeout : Math.min(timeout, options.deadlineMs - Date.now());
+    if (remaining <= 0) throw new Error("Board read timed out.");
+    let result;
+    try {
+      result = await execFn("gh", args, { on: machine, timeout: remaining });
+    } catch (error) {
+      throw mapExecRejection(error, machine);
+    }
+    if (options?.deadlineMs !== void 0 && Date.now() >= options.deadlineMs)
+      throw new Error("Board read timed out.");
+    const parsedJson = result.stdout.trim().length > 0 ? tryParseJson(result.stdout) : null;
+    if (result.code !== 0) {
+      if (parsedJson?.ok) {
+        const graphqlError = extractGraphqlErrors(parsedJson.value, machine);
+        if (graphqlError !== null) throw graphqlError;
+      }
+      const combinedOutput = [result.stderr.trim(), result.stdout.trim()].filter((part) => part.length > 0).join("\n");
+      const classified = classifyCliFailure(combinedOutput, machine, result.code);
+      if (classified !== null) throw classified;
+      const detail = combinedOutput.length > 0 ? combinedOutput : `exit code ${result.code}`;
+      throw new Error(`GitHub CLI (gh) failed on ${formatHostLabel(machine)}: ${detail}`);
+    }
+    if (parsedJson === null || !parsedJson.ok) {
+      throw new Error(`GitHub CLI (gh) on ${formatHostLabel(machine)} returned invalid JSON.`);
+    }
+    const cursor = validateBoardPage(parsedJson.value, target, machine);
+    for (const node of cursor.nodes) {
+      const id = typeof node.id === "string" && node.id.trim().length > 0 ? node.id.trim() : null;
+      if (id !== null) {
+        seenItemIds.add(id);
+      } else {
+        unkeyedItemCount += 1;
+      }
+    }
+    pages.push(parsedJson.value);
+    if (!cursor.hasNextPage) {
+      const uniqueReadCount = seenItemIds.size + unkeyedItemCount;
+      if (uniqueReadCount !== cursor.totalCount) {
+        throw new Error(
+          `Incomplete board read: received ${uniqueReadCount} items but GitHub reported totalCount ${cursor.totalCount}.`
+        );
+      }
+      return pages;
+    }
+    if (cursor.endCursor === null) {
+      throw new Error("GitHub pagination reported hasNextPage without a valid endCursor.");
+    }
+    if (cursor.endCursor === after) {
+      throw new Error("GitHub pagination cursor did not advance.");
+    }
+    after = cursor.endCursor;
+  }
+  throw new Error(
+    `GitHub board fetch exceeded the ${maxPages}-page limit before reaching the end of the board.`
+  );
+}
+function formatHostLabel(machine) {
+  const trimmed = machine?.trim() ?? "";
+  return trimmed.length > 0 ? `machine "${trimmed}"` : "this machine";
+}
+function classifyCliFailure(text, machine, exitCode) {
+  const host = formatHostLabel(machine);
+  if (/read:project|INSUFFICIENT_SCOPES/i.test(text)) {
+    return new Error(
+      `GitHub CLI (gh) on ${host} needs the read:project scope. Run "gh auth refresh -s read:project" on ${host}.`
+    );
+  }
+  if (/not logged into|\b401\b|authentication|bad credentials|gh auth login/i.test(text)) {
+    return new Error(
+      `GitHub CLI (gh) is not signed in on ${host}. Run "gh auth login" on ${host}.`
+    );
+  }
+  if (exitCode === 127 || /enoent|command not found/i.test(text) || /\bnot found\b/i.test(text) && !/\b404\b|projectv2|could not resolve/i.test(text)) {
+    return new Error(`GitHub CLI (gh) is not installed on ${host}.`);
+  }
+  return null;
+}
+function mapExecRejection(error, machine) {
+  const message = error instanceof Error ? error.message : String(error);
+  const classified = classifyCliFailure(message, machine);
+  if (classified !== null) return classified;
+  return new Error(`Failed to execute GitHub CLI (gh) on ${formatHostLabel(machine)}: ${message}`);
+}
+function tryParseJson(text) {
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false };
+  }
+}
+function extractGraphqlErrors(payload, machine) {
+  if (!isRecord(payload)) return null;
+  const errors = payload.errors;
+  if (!Array.isArray(errors) || errors.length === 0) return null;
+  const messages = [];
+  const types = [];
+  for (const entry of errors) {
+    if (isRecord(entry)) {
+      if (typeof entry.type === "string" && entry.type.trim().length > 0) {
+        types.push(entry.type.trim());
+      }
+      if (typeof entry.message === "string" && entry.message.trim().length > 0) {
+        messages.push(entry.message.trim());
+      }
+    }
+  }
+  const combined = [...types, ...messages].join(" ");
+  const classified = classifyCliFailure(combined, machine);
+  if (classified !== null) return classified;
+  const firstMessage = messages[0] ?? "Unknown GraphQL error";
+  return new Error(`GitHub GraphQL error: ${firstMessage}`);
+}
+function validateBoardPage(payload, target, machine) {
+  const graphqlError = extractGraphqlErrors(payload, machine);
+  if (graphqlError !== null) throw graphqlError;
+  if (!isRecord(payload)) {
+    throw new Error("GitHub GraphQL response was not a JSON object.");
+  }
+  const data = payload.data;
+  if (!isRecord(data)) {
+    throw new Error(`GitHub GraphQL response is missing data for ${target.url}.`);
+  }
+  const rootKey = target.ownerType === "org" ? "organization" : "user";
+  const ownerNode = data[rootKey];
+  if (!isRecord(ownerNode)) {
+    throw new Error(
+      `GitHub GraphQL response is missing ${rootKey} "${target.owner}" for ${target.url}.`
+    );
+  }
+  const projectV2 = ownerNode.projectV2;
+  if (!isRecord(projectV2)) {
+    throw new Error(`GitHub GraphQL response is missing projectV2 for ${target.url}.`);
+  }
+  const items = projectV2.items;
+  if (!isRecord(items)) {
+    throw new Error(`GitHub GraphQL response is missing items for ${target.url}.`);
+  }
+  if (typeof items.totalCount !== "number" || !Number.isInteger(items.totalCount) || items.totalCount < 0) {
+    throw new Error(
+      `Incomplete board read: page is missing a valid items.totalCount for ${target.url}.`
+    );
+  }
+  if (!Array.isArray(items.nodes)) {
+    throw new Error(`Incomplete board read: page items.nodes is not an array for ${target.url}.`);
+  }
+  const nodes = [];
+  for (const node of items.nodes) {
+    if (!isRecord(node)) {
+      throw new Error(
+        `Incomplete board read: page items.nodes contains a null or malformed item for ${target.url}.`
+      );
+    }
+    nodes.push(node);
+  }
+  const pageInfo = items.pageInfo;
+  if (!isRecord(pageInfo) || typeof pageInfo.hasNextPage !== "boolean") {
+    throw new Error(`GitHub GraphQL response is missing valid pageInfo for ${target.url}.`);
+  }
+  const endCursor = typeof pageInfo.endCursor === "string" && pageInfo.endCursor.length > 0 ? pageInfo.endCursor : null;
+  return {
+    hasNextPage: pageInfo.hasNextPage,
+    endCursor,
+    totalCount: items.totalCount,
+    nodes
+  };
+}
+
+// src/mods/simian-space/io/registered-boards.ts
+var RegisteredBoards = class {
+  boards = /* @__PURE__ */ new Map();
+  selected = null;
+  generation = 0;
+  busy = false;
+  nextStart = 0;
+  urgent = false;
+  now;
+  options;
+  detail = null;
+  constructor(options) {
+    this.options = options;
+    this.now = options.now ?? Date.now;
+  }
+  update(entries) {
+    const next = /* @__PURE__ */ new Map();
+    for (const entry of entries) {
+      const old = this.boards.get(entry.id);
+      if (old && old.entry.url === entry.url && old.entry.machine === entry.machine) {
+        old.entry = entry;
+        next.set(entry.id, old);
+      } else
+        next.set(entry.id, {
+          entry,
+          counts: null,
+          initial: true,
+          notice: null,
+          readAt: null,
+          failure: null,
+          failures: 0,
+          nextRead: 0,
+          cached: false
+        });
+    }
+    if (this.selected !== null && next.get(this.selected) !== this.boards.get(this.selected))
+      this.select(null);
+    this.boards = next;
+  }
+  select(id) {
+    if (id !== null && !this.boards.has(id)) return;
+    if (this.selected === id) return;
+    this.generation++;
+    this.selected = id;
+    this.detail = null;
+    this.urgent = id !== null;
+    const row = id === null ? null : this.boards.get(id);
+    if (row) row.cached = false;
+  }
+  retry() {
+    if (this.selected !== null) this.urgent = true;
+  }
+  moreInitial() {
+    return this.selected === null && Array.from(this.boards.values()).some((b) => b.initial);
+  }
+  needsCache() {
+    return this.selected === null ? Array.from(this.boards.values()).some((b) => !b.cached) : this.boards.get(this.selected)?.cached === false;
+  }
+  snapshot() {
+    return {
+      rows: Array.from(this.boards.values(), (b) => ({
+        entry: b.entry,
+        counts: b.counts,
+        notice: b.notice,
+        readAt: b.readAt,
+        failure: b.failure
+      })),
+      detail: this.detail
+    };
+  }
+  /** At most one cache or network operation per call. Selection takes priority. */
+  async tick() {
+    if (this.busy || !this.options.visible()) return false;
+    const now = this.now();
+    const selected = this.selected === null ? null : this.boards.get(this.selected);
+    const rows = selected ? [selected] : Array.from(this.boards.values());
+    const row = rows.find((b) => !b.cached) ?? rows.find((b) => b.initial) ?? (this.urgent ? selected : now < this.nextStart ? null : rows.reduce(
+      (oldest, b) => b.nextRead <= now && (!oldest || b.nextRead < oldest.nextRead) ? b : oldest,
+      null
+    ));
+    if (!row) return false;
+    const generation = this.generation;
+    const { id, url, machine } = row.entry;
+    const current = () => generation === this.generation && this.boards.get(id) === row && this.options.visible();
+    const cache = { ...this.options.cache, registrationId: id };
+    this.busy = true;
+    try {
+      if (!row.cached) {
+        const saved2 = await loadSummary(url, machine, cache);
+        if (!current()) return false;
+        const prior = selected || !saved2 ? await loadCachedFactory(url, machine, cache) : null;
+        if (!current()) return false;
+        row.cached = true;
+        if (!(prior || saved2)) return false;
+        if (saved2 && (!prior || saved2.time >= prior.fetchedAtMs)) {
+          row.readAt = saved2.time;
+          row.counts = saved2.counts;
+          const due = Math.min(now, saved2.time) + 3e5;
+          row.nextRead = due <= now ? 0 : due;
+          if (!selected && row.nextRead > 0) row.initial = false;
+        }
+        if (!prior) return true;
+        if (selected) this.detail = { ...prior.factory, id };
+        if (row.readAt === null || prior.fetchedAtMs > row.readAt) {
+          const counts2 = overviewCounts(prior.factory);
+          row.counts = { ...counts2, phases: { Unassigned: counts2.open } };
+          row.readAt = prior.fetchedAtMs;
+          const due = Math.min(now, prior.fetchedAtMs) + 3e5;
+          row.nextRead = due <= now ? 0 : due;
+          if (!selected && row.nextRead > 0) row.initial = false;
+        }
+        return true;
+      }
+      const target = parseBoardUrl(url);
+      if (!target) throw new Error("Invalid board address.");
+      this.nextStart = now + 15e3;
+      const pages = await fetchBoardPages(target, {
+        machine,
+        summary: !selected,
+        deadlineMs: Date.now() + 3e4,
+        current,
+        ...this.options.exec ? { execFn: this.options.exec } : {}
+      });
+      if (!current()) return false;
+      const time = this.now();
+      const counts = boardCounts(pages, BURNDOWN_BLUEPRINT);
+      let notice = null;
+      let nextDetail = null;
+      if (selected) {
+        const factory = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, time, { id });
+        const result = await saveCachedFactory({ url, machine, fetchedAtMs: time, factory }, cache);
+        if (!current()) return false;
+        nextDetail = factory;
+        if (!result.saved)
+          notice = result.reason === "too-large" ? "Board exceeds the 1 MiB cache limit. Only counts are saved." : "Could not cache this board.";
+      }
+      const saved = await saveSummary(url, machine, time, counts, cache);
+      if (!current()) return false;
+      if (nextDetail) this.detail = nextDetail;
+      row.notice = saved.saved ? notice : "Could not save board counts.";
+      row.initial = false;
+      row.counts = counts;
+      row.readAt = time;
+      row.failure = null;
+      row.failures = 0;
+      row.nextRead = time + 3e5;
+      this.urgent = false;
+      return true;
+    } catch (error) {
+      if (!current()) return false;
+      row.cached = true;
+      row.initial = false;
+      row.failure = error instanceof Error ? error.message : "Board unavailable.";
+      row.nextRead = this.now() + Math.min(36e5, 3e5 * 2 ** Math.min(4, row.failures++));
+      this.urgent = false;
+      return true;
+    } finally {
+      this.busy = false;
+    }
+  }
+};
 
 // src/mods/simian-space/model/factory/load.ts
 function beginFactoryLoad(state) {
@@ -98904,6 +99019,632 @@ function shouldAutoRefreshFactory(opts) {
 }
 function canStartManualFactoryRefresh(opts) {
   return opts.hasConfig && !opts.demoMode && !opts.isChecking && !opts.inFlight;
+}
+
+// src/mods/simian-space/runtime/live-factories.ts
+var LiveFactories = class {
+  factories = null;
+  state = { kind: "never-loaded" };
+  cacheNotice = null;
+  notice = null;
+  open = false;
+  selected = null;
+  serial = 0;
+  initialized = false;
+  running = false;
+  queued = false;
+  boards = new RegisteredBoards({ visible: () => this.open && isWindowVisible() });
+  visit(open, id, host) {
+    if (open === this.open && id === this.selected) return;
+    this.open = open;
+    this.selected = id;
+    this.serial++;
+    this.boards.select(id);
+    if (open) {
+      this.state = id ? { kind: "loading", previous: null } : { kind: "never-loaded" };
+      this.refresh(host);
+    }
+  }
+  close() {
+    this.open = false;
+    this.serial++;
+    this.boards.update([]);
+  }
+  refresh(host, manual = false) {
+    if (!(this.open && isWindowVisible())) return;
+    if (manual) this.boards.retry();
+    if (this.running) {
+      this.queued = true;
+      return;
+    }
+    this.running = true;
+    const serial = this.serial;
+    host.spawn(async (task) => {
+      try {
+        if (!this.initialized) {
+          const register = await readRegister();
+          if (this.serial !== serial) return;
+          this.initialized = true;
+          this.notice = null;
+          if (!register.entries.length) return;
+          this.boards.update(register.entries);
+          this.boards.select(this.selected);
+          this.publish();
+          task.notify();
+        }
+        if (!this.factories) return;
+        while (this.boards.needsCache()) {
+          const changed = await this.boards.tick();
+          if (this.serial !== serial || !isWindowVisible()) return;
+          if (changed) {
+            this.publish();
+            task.notify();
+          }
+        }
+        do {
+          if (this.serial !== serial || !isWindowVisible()) return;
+          const changed = await this.boards.tick();
+          if (!changed || this.serial !== serial) return;
+          this.publish();
+          task.notify();
+        } while (this.boards.moreInitial());
+      } catch {
+        if (this.serial !== serial) return;
+        this.notice = "Cannot read the factory register. Saved boards have been left in place.";
+        this.state = { kind: "failed", failure: this.notice };
+        task.notify();
+      } finally {
+        this.running = false;
+        if (this.queued) {
+          this.queued = false;
+          this.refresh(task);
+        }
+      }
+    });
+  }
+  publish() {
+    const { rows, detail } = this.boards.snapshot();
+    this.factories = rows.map(
+      (row) => row.entry.id === detail?.id ? { ...detail, name: row.entry.name, staleError: row.failure } : summaryFactory(row)
+    );
+    const selected = rows.find((r) => r.entry.id === this.selected);
+    this.cacheNotice = selected?.notice ?? null;
+    if (!selected) return;
+    const current = this.factories.find((f) => f.id === detail?.id);
+    this.state = current ? completeFactoryLoad(current, current.refreshedAtMs) : { kind: "loading", previous: null };
+    if (selected.failure) this.state = failFactoryLoad(this.state, selected.failure);
+  }
+};
+function summaryFactory({ entry, counts, readAt, failure }) {
+  return {
+    id: entry.id,
+    name: entry.name,
+    summary: counts,
+    boardLabel: entry.url,
+    repository: "",
+    sourceLabel: "GitHub Projects",
+    refreshedAtMs: readAt ?? 0,
+    boardUpdatedAtMs: null,
+    blueprintVersion: "",
+    blueprintMismatchNote: null,
+    staleError: failure,
+    lineState: "unknown",
+    pauseReason: null,
+    driverLabel: null,
+    workforceOccupied: null,
+    workforceCapacity: null,
+    phases: [],
+    stations: [],
+    cards: [],
+    unclassifiedCardIds: [],
+    decisionCount: counts?.review ?? 0,
+    discrepancyCount: 0
+  };
+}
+
+// src/mods/simian-space/io/place-skies.ts
+import { mkdir as mkdir3, readdir as readdir2, unlink as unlink3 } from "fs/promises";
+import { appHome as appHome5, checking as checking8, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
+import { join as join4 } from "path";
+
+// src/lib/simian-herdr-ui/components/galactic-backdrop/place.ts
+function placeRecipe(place, choices = /* @__PURE__ */ new Map()) {
+  const seed2 = hash(JSON.stringify([place.kind, place.parent?.id, place.id]));
+  const parent = place.parent ? placeRecipe(place.parent, choices) : null;
+  const slots = parent ? 3 : 16;
+  const group2 = `${opaqueKey(JSON.stringify([place.kind, place.parent?.id]))}.`;
+  const key = group2 + opaqueKey(place.id);
+  const saved = choices.get(key);
+  const value = saved ?? allocate(place, choices, group2, slots, key);
+  const slot = value % slots;
+  const palette = parent?.palette ?? slot % 4;
+  const quadrant = parent ? (parent.quadrant + 1 + slot) % 4 : Math.floor(slot / 4);
+  const orientation = (palette + quadrant) % 4;
+  return {
+    kind: place.kind,
+    seed: seed2,
+    palette,
+    quadrant,
+    orientation,
+    density: 280 + seed2 % 980,
+    marker: value < slots ? null : Math.floor(value / slots)
+  };
+}
+function skyFileName(recipe) {
+  const key = JSON.stringify(recipe);
+  return `sky-2-${hash(key).toString(16)}-${hash(key, 2538058380).toString(16)}.svg`;
+}
+function opaqueKey(value) {
+  return hash(value).toString(16).padStart(8, "0") + hash(value, 2538058380).toString(16).padStart(8, "0");
+}
+function allocate(place, choices, group2, slots, key) {
+  const peers = Array.from(/* @__PURE__ */ new Set([...place.siblings, place.id])).sort();
+  const present = new Set(peers.map((id) => group2 + opaqueKey(id)));
+  const retired = /* @__PURE__ */ new Map();
+  const used = /* @__PURE__ */ new Set();
+  const departed = /* @__PURE__ */ new Map();
+  const numbers = /* @__PURE__ */ new Set();
+  for (const [id, value] of choices) {
+    if (!id.startsWith(group2)) continue;
+    if (value >= slots) {
+      if (present.has(id)) numbers.add(Math.floor(value / slots));
+      else departed.set(Math.floor(value / slots), id);
+    } else {
+      used.add(value);
+      if (!present.has(id)) retired.set(value, id);
+    }
+  }
+  let nextNumber = slots + 1;
+  for (const peer of peers) {
+    const id = group2 + opaqueKey(peer);
+    if (choices.has(id)) continue;
+    const preferred = hash(JSON.stringify([place.kind, place.parent?.id, peer])) % slots;
+    const reclaim = used.size === slots && retired.size > 0;
+    let best = -1;
+    let slot = preferred;
+    for (let i = 0; i < slots; i++) {
+      const choice = (preferred + i) % slots;
+      if (reclaim ? !retired.has(choice) : used.has(choice)) continue;
+      const sameHue = Array.from(used).some((other) => other % 4 === choice % 4);
+      const sameCore = Array.from(used).some(
+        (other) => Math.floor(other / 4) === Math.floor(choice / 4)
+      );
+      const score = place.parent ? 0 : (sameHue ? 0 : 2) + (sameCore ? 0 : 1);
+      if (score > best) {
+        slot = choice;
+        best = score;
+      }
+      if (place.parent || best === 3) break;
+    }
+    const old = retired.get(slot);
+    if (old !== void 0) {
+      choices.delete(old);
+      retired.delete(slot);
+    }
+    if (best < 0) {
+      while (numbers.has(nextNumber)) nextNumber++;
+      const former = departed.get(nextNumber);
+      if (former !== void 0) choices.delete(former);
+      choices.set(id, slots * nextNumber + slot);
+      nextNumber++;
+    } else {
+      choices.set(id, slot);
+      used.add(slot);
+    }
+  }
+  return choices.get(key) ?? 0;
+}
+function hash(text, initial = 2166136261) {
+  let value = initial;
+  for (let i = 0; i < text.length; i++) value = Math.imul(value ^ text.charCodeAt(i), 16777619);
+  return (value ^ value >>> 16) >>> 0;
+}
+
+// src/mods/simian-space/io/place-skies.ts
+var ROOT = "data/simian-space/skies";
+var LIMIT = 16;
+var OWNED = /^sky-\d+-[0-9a-f]{1,8}-[0-9a-f]{1,8}\.svg$/;
+var PlaceSkyStore = class {
+  files = /* @__PURE__ */ new Set();
+  ready = false;
+  async forPlace(place, mode, current) {
+    if (checking8() || !current()) return null;
+    const dir = join4(appHome5(), ROOT);
+    await mkdir3(dir, { recursive: true });
+    const file2 = join4(dir, `slots-${mode}.json`);
+    for (let attempt = 0; attempt < 2 && current(); attempt++) {
+      const raw = await readTextFile5(file2);
+      if (!current()) return null;
+      const choices = readSlots(raw);
+      const recipe = placeRecipe(place, choices);
+      const updated = JSON.stringify(Object.fromEntries(choices));
+      if (raw !== updated) {
+        try {
+          await writeTextFile3(file2, updated, raw);
+        } catch (error) {
+          if (attempt > 0 || !current() || await readTextFile5(file2) === raw) throw error;
+          continue;
+        }
+      }
+      return this.prepare(recipe, current);
+    }
+    return null;
+  }
+  async prepare(recipe, current) {
+    if (checking8() || !current()) return null;
+    const dir = join4(appHome5(), ROOT);
+    const name = skyFileName(recipe);
+    if (!this.ready) {
+      await mkdir3(dir, { recursive: true });
+      if (!current()) return null;
+      this.files = new Set((await readdir2(dir)).filter((file2) => OWNED.test(file2)));
+      this.ready = true;
+    }
+    if (!current()) return null;
+    const path = join4(dir, name);
+    const prior = await readTextFile5(path);
+    if (!current()) return null;
+    if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
+      const svg39 = makePlaceGas(recipe);
+      if (!current()) return null;
+      await writeTextFile3(path, svg39, prior);
+    }
+    this.files.delete(name);
+    this.files.add(name);
+    for (const file2 of this.files) {
+      if (this.files.size <= LIMIT) break;
+      if (!current()) return null;
+      await unlink3(join4(dir, file2));
+      this.files.delete(file2);
+    }
+    return `${ROOT}/${name}`;
+  }
+};
+function readSlots(raw) {
+  const entries = /* @__PURE__ */ new Map();
+  if (raw === null) return entries;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return entries;
+    for (const [id, value] of Object.entries(parsed)) {
+      if (!/^[a-f0-9]{16}\.[a-f0-9]{16}$/.test(id) || typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+        return /* @__PURE__ */ new Map();
+      entries.set(id, value);
+    }
+  } catch {
+    return /* @__PURE__ */ new Map();
+  }
+  return entries;
+}
+
+// src/mods/simian-space/runtime/place-skies.ts
+var DURATION = simianSpaceTokens().motion.skyMs;
+var PlaceSkies = class {
+  visit = null;
+  base = null;
+  overlays = [];
+  sequence = 0;
+  cleanupAt = 0;
+  pending = null;
+  key = null;
+  path = null;
+  loadingImage = null;
+  loading = false;
+  closed = false;
+  store;
+  visible;
+  constructor(store = new PlaceSkyStore(), visible = isWindowVisible) {
+    this.store = store;
+    this.visible = visible;
+  }
+  /** Retain the actual native blend on interruption. A fourth target waits for a free layer. */
+  present(reduced, snapshot, camera) {
+    const image24 = this.lookup(snapshot, camera);
+    const target = image24?.path ?? null;
+    if (reduced || this.closed) {
+      this.base = target;
+      this.overlays = [];
+      this.cleanupAt = 0;
+    } else {
+      const last = this.overlays.at(-1);
+      const current = last ? last.path : this.base;
+      if (target !== current && this.overlays.length < 2) {
+        if (last && !last.active) this.overlays.pop();
+        const id = ++this.sequence;
+        this.overlays.push({
+          id,
+          path: target,
+          active: false,
+          duration: DURATION,
+          mounted: (cx) => this.start(id, cx)
+        });
+      }
+    }
+    return {
+      path: this.base,
+      overlays: this.overlays,
+      preload: image24?.preload ?? null,
+      loaded: (cx) => image24?.loaded(cx)
+    };
+  }
+  start(id, cx) {
+    const top = this.overlays.at(-1);
+    if (this.closed || !top || id !== top.id || top.active || !this.visible()) return;
+    this.overlays = [...this.overlays.slice(0, -1), { ...top, active: true }];
+    this.cleanupAt = Date.now() + DURATION + 32;
+    cx.notify();
+  }
+  /** Render only queues the most recent destination. */
+  lookup(snapshot, camera) {
+    const key = destination(snapshot, camera);
+    if (this.closed || key === null) {
+      this.key = null;
+      this.loadingImage = null;
+      this.pending = null;
+      this.path = null;
+      return null;
+    }
+    if (key !== this.key) {
+      this.pending = { camera, snapshot };
+      this.key = key;
+      this.loadingImage = null;
+    }
+    const preload = this.loadingImage;
+    return {
+      path: this.path,
+      preload,
+      loaded: (cx) => {
+        if (this.closed || !preload || this.loadingImage !== preload || this.key !== key) return;
+        this.loadingImage = null;
+        this.path = preload;
+        cx.notify();
+      }
+    };
+  }
+  previews(snapshot, overview) {
+    if (this.closed || !overview) {
+      this.visit = null;
+      return void 0;
+    }
+    const ids = snapshot.factories.map((f) => f.id);
+    const old = this.visit;
+    if (old && old.mode === snapshot.mode && old.ids.length === ids.length && ids.every((id, i) => id === old.ids[i]))
+      return old.paths;
+    this.visit = { mode: snapshot.mode, ids, paths: /* @__PURE__ */ new Map(), next: 0 };
+    return this.visit.paths;
+  }
+  preview(cx) {
+    const visit = this.visit;
+    if (!visit) return;
+    const id = visit.ids[visit.next];
+    if (id === void 0) return;
+    this.loading = true;
+    cx.spawn(async (task) => {
+      const current = () => this.visit === visit && this.visible();
+      try {
+        if (!current()) return;
+        const path = await this.store.forPlace(
+          { kind: "factory", id, siblings: visit.ids },
+          visit.mode,
+          current
+        );
+        if (current() && path) {
+          visit.paths.set(id, path);
+          task.notify();
+        }
+      } catch {
+      } finally {
+        if (current()) visit.next++;
+        this.loading = false;
+      }
+    });
+  }
+  flush(cx) {
+    const layer = this.overlays.at(-1);
+    if (layer && !this.closed && this.visible()) {
+      if (!layer.active) this.start(layer.id, cx);
+      else if (Date.now() >= this.cleanupAt) {
+        this.base = layer.path;
+        this.overlays = [];
+        cx.notify();
+      }
+    }
+    const request = this.pending;
+    if (this.closed || this.loading || !this.visible()) return;
+    if (!request) {
+      this.preview(cx);
+      return;
+    }
+    this.loading = true;
+    cx.spawn(async (task) => {
+      const current = () => !this.closed && this.pending === request && this.visible();
+      try {
+        if (!current()) return;
+        const place = placeFor(request.snapshot, request.camera);
+        if (!place) {
+          this.pending = null;
+          return;
+        }
+        const path = await this.store.forPlace(place, request.snapshot.mode, current);
+        if (!current()) return;
+        this.pending = null;
+        if (path !== null) {
+          this.loadingImage = path;
+          task.notify();
+        }
+      } catch {
+        if (this.pending === request) {
+          this.pending = null;
+          if (this.path !== null) {
+            this.path = null;
+            if (this.visible()) task.notify();
+          }
+        }
+      } finally {
+        this.loading = false;
+      }
+    });
+  }
+  close() {
+    this.closed = true;
+    this.visit = null;
+    this.overlays = [];
+    this.pending = null;
+    this.path = null;
+  }
+};
+function destination(snapshot, camera) {
+  if (camera.tab === "factories")
+    return camera.factoryId === null ? null : `factory/${camera.factoryId}`;
+  if (camera.tab !== "universe" || camera.scale === "all") return null;
+  if (camera.scale === "galaxy") return `machine/${camera.machineId}`;
+  return camera.systemId === null ? null : JSON.stringify([snapshot.mode, camera.machineId, camera.systemId]);
+}
+function placeFor(snapshot, camera) {
+  if (camera.tab === "factories")
+    return camera.factoryId === null ? null : { kind: "factory", id: camera.factoryId, siblings: snapshot.factories.map((f) => f.id) };
+  if (camera.tab !== "universe" || camera.scale === "all") return null;
+  const machine = (id) => ({
+    kind: "machine",
+    id,
+    siblings: snapshot.machines.map((m) => m.id)
+  });
+  if (camera.scale === "galaxy") return machine(camera.machineId);
+  const system = snapshot.systems.find((s) => s.id === camera.systemId);
+  if (!system) return null;
+  return {
+    kind: "system",
+    id: system.id,
+    parent: machine(system.machineId),
+    siblings: snapshot.systems.filter((s) => s.machineId === system.machineId).map((s) => s.id)
+  };
+}
+
+// src/mods/simian-space/model/nav/click.ts
+var SAME_POSITION_CLICK_RADIUS_PX = 8;
+function resolveRepeatClick(prev, kind, clickedId, clickCount, nowMs, windowMs, position = null) {
+  const withinWindow = prev !== null && prev.kind === kind && nowMs - prev.atMs >= 0 && nowMs - prev.atMs <= windowMs;
+  if (clickCount >= 2) {
+    return {
+      targetId: withinWindow ? prev.id : clickedId,
+      shouldZoom: true,
+      nextState: null
+    };
+  }
+  if (withinWindow && prev.id === clickedId) {
+    return {
+      targetId: prev.id,
+      shouldZoom: true,
+      nextState: null
+    };
+  }
+  return {
+    targetId: clickedId,
+    shouldZoom: false,
+    nextState: { kind, id: clickedId, atMs: nowMs, position }
+  };
+}
+function matchSamePositionDoubleClick(prev, position, nowMs, windowMs, radiusPx = SAME_POSITION_CLICK_RADIUS_PX) {
+  if (prev === null || prev.position === null) {
+    return null;
+  }
+  const elapsed = nowMs - prev.atMs;
+  if (elapsed < 0 || elapsed > windowMs) {
+    return null;
+  }
+  const dx = position.x - prev.position.x;
+  const dy = position.y - prev.position.y;
+  if (dx * dx + dy * dy > radiusPx * radiusPx) {
+    return null;
+  }
+  return { kind: prev.kind, targetId: prev.id };
+}
+
+// src/mods/simian-space/runtime/pointer-nav.ts
+var DOUBLE_CLICK_MS = 350;
+var CLICK_RESET_ACTIONS = /* @__PURE__ */ new Set([
+  "switch-tab",
+  "back",
+  "close-inspector",
+  "zoom-machine",
+  "zoom-system",
+  "zoom-body",
+  "toggle-demo"
+]);
+var PointerClickTracker = class {
+  lastEntityClick = null;
+  lastPointerDown = null;
+  suppressNextClick = false;
+  resetSuppression() {
+    this.suppressNextClick = false;
+  }
+  clearOnNavAction(actionType) {
+    if (CLICK_RESET_ACTIONS.has(actionType)) {
+      this.lastEntityClick = null;
+    }
+  }
+  guardClick(fn) {
+    return (...args) => {
+      if (this.suppressNextClick) return;
+      fn(...args);
+    };
+  }
+  handleRootMouseDown(event, cx, onPointerDown, getIndex, dispatch) {
+    const pos = { x: event.position.x, y: event.position.y };
+    this.lastPointerDown = pos;
+    this.suppressNextClick = false;
+    const hidMark = onPointerDown();
+    const matched = matchSamePositionDoubleClick(
+      this.lastEntityClick,
+      pos,
+      Date.now(),
+      DOUBLE_CLICK_MS,
+      SAME_POSITION_CLICK_RADIUS_PX
+    );
+    if (matched !== null) {
+      this.lastEntityClick = null;
+      this.suppressNextClick = true;
+      cx.stop_propagation();
+      dispatch(resolveEntityZoomAction(matched.kind, matched.targetId, getIndex()), cx);
+      return;
+    }
+    if (hidMark) {
+      cx.notify();
+    }
+  }
+  handleEntityClick(kind, clickedId, clickCount, cx, getIndex, dispatch) {
+    if (this.suppressNextClick) return;
+    const outcome = resolveRepeatClick(
+      this.lastEntityClick,
+      kind,
+      clickedId,
+      clickCount,
+      Date.now(),
+      DOUBLE_CLICK_MS,
+      this.lastPointerDown
+    );
+    this.lastEntityClick = outcome.nextState;
+    if (outcome.shouldZoom) {
+      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex()), cx);
+      return;
+    }
+    if (kind === "machine") {
+      dispatch({ type: "select-machine", machineId: outcome.targetId }, cx);
+      return;
+    }
+    if (kind === "system") {
+      dispatch({ type: "select-system", systemId: outcome.targetId }, cx);
+      return;
+    }
+    dispatch({ type: "select-body", bodyId: outcome.targetId }, cx);
+  }
+};
+function resolveEntityZoomAction(kind, targetId, index) {
+  if (kind === "machine") {
+    const machine = index.machineById.get(targetId);
+    return machine?.connection === "connected" ? { type: "zoom-machine", machineId: targetId } : { type: "select-machine", machineId: targetId };
+  }
+  return kind === "system" ? { type: "zoom-system", systemId: targetId } : { type: "zoom-body", bodyId: targetId };
 }
 
 // src/mods/simian-space/io/factory-loader.ts
@@ -99166,335 +99907,6 @@ var FactoryLoader = class {
     }
   }
 };
-
-// src/mods/simian-space/io/github.ts
-import { checking as checking7, exec } from "herdr";
-var DEFAULT_MAX_PAGES = 25;
-var DEFAULT_TIMEOUT_MS = 6e4;
-var ERROR_CHECKING = "Skipped GitHub board fetch during herdr-app check";
-var PROJECT_V2_SELECTION = `projectV2(number: $n) {
-  title
-  url
-  updatedAt
-  fields(first: 40) {
-    nodes {
-      ... on ProjectV2SingleSelectField {
-        name
-        options {
-          id
-          name
-          color
-        }
-      }
-    }
-  }
-  items(first: 100, after: $after) {
-    totalCount
-    pageInfo {
-      hasNextPage
-      endCursor
-    }
-    nodes {
-      id
-      type
-      status: fieldValueByName(name: "Status") {
-        ... on ProjectV2ItemFieldSingleSelectValue {
-          name
-          updatedAt
-        }
-      }
-      content {
-        __typename
-        ... on Issue {
-          number
-          title
-          url
-          repository {
-            nameWithOwner
-          }
-          state
-          stateReason
-          issueType {
-            name
-          }
-          labels(first: 15) {
-            nodes {
-              name
-            }
-          }
-          parent {
-            number
-            repository {
-              nameWithOwner
-            }
-          }
-          subIssuesSummary {
-            total
-            completed
-          }
-          blockedBy(first: 10) {
-            totalCount
-            nodes {
-              number
-              state
-              repository {
-                nameWithOwner
-              }
-            }
-          }
-          closedByPullRequestsReferences(first: 3) {
-            nodes {
-              number
-              url
-              state
-            }
-          }
-        }
-        ... on PullRequest {
-          number
-          title
-          url
-          repository {
-            nameWithOwner
-          }
-          state
-          labels(first: 15) {
-            nodes {
-              name
-            }
-          }
-        }
-        ... on DraftIssue {
-          title
-          body
-        }
-      }
-    }
-  }
-}`;
-var SUMMARY_SELECTION = `projectV2(number: $n) {
-  fields(first: 40) {
-    nodes { ... on ProjectV2SingleSelectField { name options { name } } }
-  }
-  items(first: 100, after: $after) {
-    totalCount
-    pageInfo { hasNextPage endCursor }
-    nodes {
-      id
-      status: fieldValueByName(name: "Status") {
-        ... on ProjectV2ItemFieldSingleSelectValue { name }
-      }
-      content {
-        __typename
-        ... on Issue { state }
-        ... on PullRequest { state }
-      }
-    }
-  }
-}`;
-async function fetchBoardPages(target, options) {
-  const isChecking2 = options?.isChecking ?? checking7;
-  if (isChecking2()) {
-    throw new Error(ERROR_CHECKING);
-  }
-  const maxPages = options?.maxPages ?? DEFAULT_MAX_PAGES;
-  if (!Number.isInteger(maxPages) || maxPages < 1) {
-    throw new Error("maxPages must be a positive integer.");
-  }
-  const execFn = options?.execFn ?? exec;
-  const machine = options?.machine ?? null;
-  const timeout = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const scope = target.ownerType === "org" ? "organization" : "user";
-  const query = `query($owner: String!, $n: Int!, $after: String) {
-  ${scope}(login: $owner) {
-    ${options?.summary ? SUMMARY_SELECTION : PROJECT_V2_SELECTION}
-  }
-}`;
-  const pages = [];
-  const seenItemIds = /* @__PURE__ */ new Set();
-  let unkeyedItemCount = 0;
-  let after = null;
-  for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
-    const args = [
-      "api",
-      "graphql",
-      "-f",
-      `query=${query}`,
-      "-f",
-      `owner=${target.owner}`,
-      "-F",
-      `n=${target.number}`
-    ];
-    if (after !== null) {
-      args.push("-f", `after=${after}`);
-    }
-    if (options?.current && !options.current()) throw new Error("Board read cancelled.");
-    const remaining = options?.deadlineMs === void 0 ? timeout : Math.min(timeout, options.deadlineMs - Date.now());
-    if (remaining <= 0) throw new Error("Board read timed out.");
-    let result;
-    try {
-      result = await execFn("gh", args, { on: machine, timeout: remaining });
-    } catch (error) {
-      throw mapExecRejection(error, machine);
-    }
-    if (options?.deadlineMs !== void 0 && Date.now() >= options.deadlineMs)
-      throw new Error("Board read timed out.");
-    const parsedJson = result.stdout.trim().length > 0 ? tryParseJson(result.stdout) : null;
-    if (result.code !== 0) {
-      if (parsedJson?.ok) {
-        const graphqlError = extractGraphqlErrors(parsedJson.value, machine);
-        if (graphqlError !== null) throw graphqlError;
-      }
-      const combinedOutput = [result.stderr.trim(), result.stdout.trim()].filter((part) => part.length > 0).join("\n");
-      const classified = classifyCliFailure(combinedOutput, machine, result.code);
-      if (classified !== null) throw classified;
-      const detail = combinedOutput.length > 0 ? combinedOutput : `exit code ${result.code}`;
-      throw new Error(`GitHub CLI (gh) failed on ${formatHostLabel(machine)}: ${detail}`);
-    }
-    if (parsedJson === null || !parsedJson.ok) {
-      throw new Error(`GitHub CLI (gh) on ${formatHostLabel(machine)} returned invalid JSON.`);
-    }
-    const cursor = validateBoardPage(parsedJson.value, target, machine);
-    for (const node of cursor.nodes) {
-      const id = typeof node.id === "string" && node.id.trim().length > 0 ? node.id.trim() : null;
-      if (id !== null) {
-        seenItemIds.add(id);
-      } else {
-        unkeyedItemCount += 1;
-      }
-    }
-    pages.push(parsedJson.value);
-    if (!cursor.hasNextPage) {
-      const uniqueReadCount = seenItemIds.size + unkeyedItemCount;
-      if (uniqueReadCount !== cursor.totalCount) {
-        throw new Error(
-          `Incomplete board read: received ${uniqueReadCount} items but GitHub reported totalCount ${cursor.totalCount}.`
-        );
-      }
-      return pages;
-    }
-    if (cursor.endCursor === null) {
-      throw new Error("GitHub pagination reported hasNextPage without a valid endCursor.");
-    }
-    if (cursor.endCursor === after) {
-      throw new Error("GitHub pagination cursor did not advance.");
-    }
-    after = cursor.endCursor;
-  }
-  throw new Error(
-    `GitHub board fetch exceeded the ${maxPages}-page limit before reaching the end of the board.`
-  );
-}
-function formatHostLabel(machine) {
-  const trimmed = machine?.trim() ?? "";
-  return trimmed.length > 0 ? `machine "${trimmed}"` : "this machine";
-}
-function classifyCliFailure(text, machine, exitCode) {
-  const host = formatHostLabel(machine);
-  if (/read:project|INSUFFICIENT_SCOPES/i.test(text)) {
-    return new Error(
-      `GitHub CLI (gh) on ${host} needs the read:project scope. Run "gh auth refresh -s read:project" on ${host}.`
-    );
-  }
-  if (/not logged into|\b401\b|authentication|bad credentials|gh auth login/i.test(text)) {
-    return new Error(
-      `GitHub CLI (gh) is not signed in on ${host}. Run "gh auth login" on ${host}.`
-    );
-  }
-  if (exitCode === 127 || /enoent|command not found/i.test(text) || /\bnot found\b/i.test(text) && !/\b404\b|projectv2|could not resolve/i.test(text)) {
-    return new Error(`GitHub CLI (gh) is not installed on ${host}.`);
-  }
-  return null;
-}
-function mapExecRejection(error, machine) {
-  const message = error instanceof Error ? error.message : String(error);
-  const classified = classifyCliFailure(message, machine);
-  if (classified !== null) return classified;
-  return new Error(`Failed to execute GitHub CLI (gh) on ${formatHostLabel(machine)}: ${message}`);
-}
-function tryParseJson(text) {
-  try {
-    return { ok: true, value: JSON.parse(text) };
-  } catch {
-    return { ok: false };
-  }
-}
-function extractGraphqlErrors(payload, machine) {
-  if (!isRecord(payload)) return null;
-  const errors = payload.errors;
-  if (!Array.isArray(errors) || errors.length === 0) return null;
-  const messages = [];
-  const types = [];
-  for (const entry of errors) {
-    if (isRecord(entry)) {
-      if (typeof entry.type === "string" && entry.type.trim().length > 0) {
-        types.push(entry.type.trim());
-      }
-      if (typeof entry.message === "string" && entry.message.trim().length > 0) {
-        messages.push(entry.message.trim());
-      }
-    }
-  }
-  const combined = [...types, ...messages].join(" ");
-  const classified = classifyCliFailure(combined, machine);
-  if (classified !== null) return classified;
-  const firstMessage = messages[0] ?? "Unknown GraphQL error";
-  return new Error(`GitHub GraphQL error: ${firstMessage}`);
-}
-function validateBoardPage(payload, target, machine) {
-  const graphqlError = extractGraphqlErrors(payload, machine);
-  if (graphqlError !== null) throw graphqlError;
-  if (!isRecord(payload)) {
-    throw new Error("GitHub GraphQL response was not a JSON object.");
-  }
-  const data = payload.data;
-  if (!isRecord(data)) {
-    throw new Error(`GitHub GraphQL response is missing data for ${target.url}.`);
-  }
-  const rootKey = target.ownerType === "org" ? "organization" : "user";
-  const ownerNode = data[rootKey];
-  if (!isRecord(ownerNode)) {
-    throw new Error(
-      `GitHub GraphQL response is missing ${rootKey} "${target.owner}" for ${target.url}.`
-    );
-  }
-  const projectV2 = ownerNode.projectV2;
-  if (!isRecord(projectV2)) {
-    throw new Error(`GitHub GraphQL response is missing projectV2 for ${target.url}.`);
-  }
-  const items = projectV2.items;
-  if (!isRecord(items)) {
-    throw new Error(`GitHub GraphQL response is missing items for ${target.url}.`);
-  }
-  if (typeof items.totalCount !== "number" || !Number.isInteger(items.totalCount) || items.totalCount < 0) {
-    throw new Error(
-      `Incomplete board read: page is missing a valid items.totalCount for ${target.url}.`
-    );
-  }
-  if (!Array.isArray(items.nodes)) {
-    throw new Error(`Incomplete board read: page items.nodes is not an array for ${target.url}.`);
-  }
-  const nodes = [];
-  for (const node of items.nodes) {
-    if (!isRecord(node)) {
-      throw new Error(
-        `Incomplete board read: page items.nodes contains a null or malformed item for ${target.url}.`
-      );
-    }
-    nodes.push(node);
-  }
-  const pageInfo = items.pageInfo;
-  if (!isRecord(pageInfo) || typeof pageInfo.hasNextPage !== "boolean") {
-    throw new Error(`GitHub GraphQL response is missing valid pageInfo for ${target.url}.`);
-  }
-  const endCursor = typeof pageInfo.endCursor === "string" && pageInfo.endCursor.length > 0 ? pageInfo.endCursor : null;
-  return {
-    hasNextPage: pageInfo.hasNextPage,
-    endCursor,
-    totalCount: items.totalCount,
-    nodes
-  };
-}
 
 // src/mods/simian-space/model/demo/factory-data.ts
 var DEMO_REPO = "example/nebula-factory";
@@ -101782,13 +102194,14 @@ function createSimianFactoryLoader(callbacks) {
 var SnapshotStore = class {
   nowMs = Date.now();
   cachedLiveInput = null;
+  registered = null;
   cachedLiveFactory = null;
   cachedLiveSnapshot = null;
   cachedLiveIndex = null;
   cachedDemoSnapshot = null;
   cachedDemoIndex = null;
   cachedFamily = null;
-  currentData(demoMode, liveFactory) {
+  currentData(demoMode, liveFactory, registered = null) {
     if (demoMode) {
       if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
         return { snapshot: this.cachedDemoSnapshot, index: this.cachedDemoIndex };
@@ -101800,15 +102213,16 @@ var SnapshotStore = class {
       return { snapshot: nextDemo, index: nextIndex2 };
     }
     const input = readHerdrInput();
-    if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.cachedLiveFactory === liveFactory && sameLiveInput(this.cachedLiveInput, input)) {
+    if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.cachedLiveFactory === liveFactory && this.registered === registered && sameLiveInput(this.cachedLiveInput, input)) {
       return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
     }
     this.nowMs = Date.now();
     const baseLive = buildLiveSnapshot(input, this.nowMs);
-    const nextLive = liveFactory !== null ? { ...baseLive, factories: [liveFactory] } : baseLive;
+    const nextLive = registered ? { ...baseLive, registered: true, factories: registered } : liveFactory !== null ? { ...baseLive, factories: [liveFactory] } : baseLive;
     const nextIndex = indexSnapshot(nextLive);
     this.cachedLiveInput = input;
     this.cachedLiveFactory = liveFactory;
+    this.registered = registered;
     this.cachedLiveSnapshot = nextLive;
     this.cachedLiveIndex = nextIndex;
     return { snapshot: nextLive, index: nextIndex };
@@ -102912,6 +103326,7 @@ var SimianSpace = class extends View {
   viewportWidth = 1600;
   viewportHeight = 960;
   measuredViewport = null;
+  liveFactories = new LiveFactories();
   factoryLoader = createSimianFactoryLoader({
     isDemoMode: () => this.nav.demoMode,
     onSyncUrlDraft: (url) => this.handles.syncBoardUrl(url),
@@ -102978,6 +103393,11 @@ var SimianSpace = class extends View {
     },
     getFactoryLoader: () => this.factoryLoader,
     loaderHost: (cx) => loaderHost(cx),
+    refreshRegistered: (cx) => {
+      if (!(this.liveFactories.factories || this.liveFactories.notice)) return false;
+      this.liveFactories.refresh(loaderHost(cx), true);
+      return true;
+    },
     saveBoardConfiguration: (cx) => this.saveBoardConfiguration(cx),
     cancelBoardConfiguration: (cx) => this.cancelBoardConfiguration(cx),
     closeAboutForBlockingSurface: () => this.focus.closeAboutSilently()
@@ -102998,12 +103418,13 @@ var SimianSpace = class extends View {
       onBoardUrlSubmit: (innerCx) => this.saveBoardConfiguration(innerCx)
     });
     if (!isChecking()) {
-      this.factoryLoader.startInit(loaderHost(cx));
+      this.syncFactories(cx);
       if (this.showsWorlds()) this.worlds.prepare(cx);
       if (initialTab === "debug") this.debug.triggerRegen(cx);
       this.clockTask = cx.timer.every(15e3, (tickCx) => {
         this.snapshots.nowMs = Date.now();
         if (!isWindowVisible()) return;
+        this.liveFactories.refresh(loaderHost(tickCx));
         if (!this.factoryLoader.maybeAutoRefresh(loaderHost(tickCx), this.snapshots.nowMs)) {
           tickCx.notify();
         }
@@ -103026,6 +103447,7 @@ var SimianSpace = class extends View {
     this.worlds.close();
     this.debug.close();
     this.components.close();
+    this.liveFactories.close();
     this.factoryLoader.close();
     this.focus.close();
     this.handles.close();
@@ -103033,10 +103455,16 @@ var SimianSpace = class extends View {
   showsWorlds(nav = this.nav) {
     return nav.camera.tab === "agents" || nav.camera.tab === "universe" && this.explorer.isTree();
   }
+  syncFactories(cx) {
+    const camera = this.nav.camera;
+    const active = !this.nav.demoMode && camera.tab === "factories" && !isChecking();
+    this.liveFactories.visit(active, active ? camera.factoryId : null, loaderHost(cx));
+  }
   currentData() {
     const data = this.snapshots.currentData(
       this.nav.demoMode,
-      this.factoryLoader.snapshot().activeFactory
+      this.factoryLoader.snapshot().activeFactory,
+      this.liveFactories.factories
     );
     return this.nav.camera.tab === "agents" ? {
       ...data,
@@ -103054,6 +103482,7 @@ var SimianSpace = class extends View {
     if (prev.demoMode !== next.demoMode) this.explorer.resetData();
     if (next.camera.tab === "universe" && prev.camera !== next.camera && next.camera.scale !== "all")
       this.explorer.cards();
+    this.syncFactories(cx);
     if (next.laneFilter !== prev.laneFilter) this.handles.syncFilter(next.laneFilter);
     this.handles.syncScroll(prev, next, snapshot, index);
     if (this.showsWorlds(next) && !this.showsWorlds(prev) && !isChecking()) this.worlds.prepare(cx);
@@ -103111,7 +103540,12 @@ var SimianSpace = class extends View {
       nav: this.nav,
       snapshot,
       index,
-      loader: this.factoryLoader.snapshot(),
+      loader: !this.nav.demoMode && (this.liveFactories.factories || this.liveFactories.notice) ? {
+        ...this.factoryLoader.snapshot(),
+        loadState: this.liveFactories.state,
+        configNotice: this.liveFactories.notice,
+        cacheNotice: this.liveFactories.cacheNotice
+      } : this.factoryLoader.snapshot(),
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
       nowMs: this.snapshots.nowMs
