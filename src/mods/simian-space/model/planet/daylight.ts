@@ -1,10 +1,17 @@
 import { element, type Field, type FilterGraph } from './graph.ts';
+import type { ResolvedPlanet } from './resolve.ts';
 
-export function buildDaylight(graph: FilterGraph, reflective: Field<'screen', 'color'>) {
+export function buildDaylight(
+  graph: FilterGraph,
+  reflective: Field<'screen', 'color'>,
+  resolved?: ResolvedPlanet,
+) {
   const sun = graph.add(
     'feColorMatrix',
     {
-      values: '1.52 .92 .46 0 -1.22 1.52 .92 .46 0 -1.22 1.52 .92 .46 0 -1.22 0 0 0 0 1',
+      values:
+        resolved?.light.diffuse ??
+        '1.52 .92 .46 0 -1.22 1.52 .92 .46 0 -1.22 1.52 .92 .46 0 -1.22 0 0 0 0 1',
       result: 'sun',
     },
     'screen',
@@ -25,7 +32,7 @@ export function buildDaylight(graph: FilterGraph, reflective: Field<'screen', 'c
   );
   const softLight = graph.add(
     'feGaussianBlur',
-    { stdDeviation: '3.4', result: 'softLight' },
+    { stdDeviation: resolved ? String(resolved.lengths.lightBlur) : '3.4', result: 'softLight' },
     'screen',
     'color',
     { in: light },

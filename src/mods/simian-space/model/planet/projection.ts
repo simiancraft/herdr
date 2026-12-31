@@ -1,11 +1,16 @@
 import { element, type Field, type FilterGraph } from './graph.ts';
 import { pelagosGeometry, warpTable } from './profile.ts';
+import type { ResolvedPlanet } from './resolve.ts';
 
-export function buildProjection(graph: FilterGraph, flat: Field<'flat', 'color'>) {
+export function buildProjection(
+  graph: FilterGraph,
+  flat: Field<'flat', 'color'>,
+  resolved?: ResolvedPlanet,
+) {
   const warpBlue = graph.add('feComponentTransfer', {}, 'screen', 'color', { in: graph.source }, [
     element('feFuncB', {
       type: 'table',
-      tableValues: warpTable(),
+      tableValues: resolved?.warp ?? warpTable(),
     }),
   ]);
   const warp = graph.add(
@@ -22,10 +27,13 @@ export function buildProjection(graph: FilterGraph, flat: Field<'flat', 'color'>
     'offset',
     { in: graph.source, in2: warp },
   );
-  const projected = project(graph, flat, uv, 'projected');
+  const projected = project(graph, flat, uv, 'projected', resolved?.geometry);
   const globe = graph.add(
     'feGaussianBlur',
-    { stdDeviation: '.62', result: 'globe' },
+    {
+      stdDeviation: resolved ? String(resolved.lengths.globeBlur) : '.62',
+      result: 'globe',
+    },
     'screen',
     'color',
     { in: projected },
@@ -38,11 +46,12 @@ export function project<C extends 'color' | 'opacity'>(
   source: Field<'flat', C>,
   offsets: Field<'screen', 'offset'>,
   result: string,
+  geometry: ResolvedPlanet['geometry'] = pelagosGeometry,
 ): Field<'screen', C> {
   return graph.add(
     'feDisplacementMap',
     {
-      scale: String(pelagosGeometry.projectionScale),
+      scale: String(geometry.projectionScale),
       xChannelSelector: 'R',
       yChannelSelector: 'G',
       result,

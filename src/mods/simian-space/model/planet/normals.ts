@@ -1,5 +1,6 @@
 import { element } from './graph.ts';
-import { pelagosGeometry as geometry } from './profile.ts';
+import { pelagosGeometry } from './profile.ts';
+import type { ResolvedPlanet } from './resolve.ts';
 
 const depthOffsets = [
   '0',
@@ -24,7 +25,7 @@ const depthOffsets = [
   '1',
 ];
 
-export function buildNormals() {
+export function buildNormals(geometry: ResolvedPlanet['geometry'] = pelagosGeometry) {
   const circle = {
     cx: String(geometry.center),
     cy: String(geometry.center),
