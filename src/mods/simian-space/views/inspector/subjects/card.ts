@@ -201,7 +201,7 @@ function renderCardStatusSection(
               .map((p) => (p.failures ? `#${p.number} · ${p.failures} failed` : `#${p.number}`))
               .join(', ')
           : prField.text,
-        tone: detail?.pulls.some((p) => p.failures > 0) ? 'danger' : undefined,
+        accent: detail?.pulls.some((p) => p.failures > 0) ? t.attentionBeacon : undefined,
         muted: detail?.pulls.length ? false : prField.muted,
       }),
     )

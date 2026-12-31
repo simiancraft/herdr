@@ -242,6 +242,7 @@ export interface Card {
 }
 
 export interface Station {
+  previewCount?: number;
   id: string;
   code: string;
   label: string;
@@ -290,6 +291,7 @@ export interface Factory {
     review: number;
     unknown: number;
     phases: Record<string, number>;
+    statuses?: Record<string, number>;
     line?: LineActivity;
     repositories?: string[];
   } | null;

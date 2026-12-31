@@ -31,6 +31,7 @@ export function renderFactoryRailCard(
   focusedId: string | null,
   handlers: ShellHandlers,
   hasOverview: boolean,
+  narrow = false,
 ): NativeElement {
   const history = hasOverview ? factoryActivity(active, nowMs).history : null;
   const chart = history
@@ -39,15 +40,18 @@ export function renderFactoryRailCard(
         .gap(SPACE.s5)
         .child(sectionEyebrow(t, 'Last 14 days', 'own scale'))
         .child(
-          renderBarChart(
-            { tokens: simianSpaceTokens(), skin: SIMIAN_SPACE_SKIN, density: 'compact' },
-            activityChartOptions(`local-bars-${active.id}`, nowMs, history, 160, 118),
+          railChart(
+            narrow,
+            renderBarChart(
+              { tokens: simianSpaceTokens(), skin: SIMIAN_SPACE_SKIN, density: 'compact' },
+              activityChartOptions(`local-bars-${active.id}`, nowMs, history, 160, 118),
+            ),
           ),
         )
     : null;
   return panel(t, {
     surface: 'panel',
-    padding: 'md',
+    padding: narrow && history ? 'xs' : 'md',
     gap: 'md',
     headerZone: sectionEyebrow(
       t,
@@ -189,4 +193,9 @@ function renderFactoryGlyphKey(t: UiTokens): NativeElement {
     .text_color(t.textDim)
     .child('◆ feat · ● fix · ▲ test')
     .child('⬡ refactor · ▤ docs · ○ unknown · ⑂ parent');
+}
+
+// At 196 px the rail fits the minimum plot with one layer of horizontal padding.
+function railChart(narrow: boolean, chart: NativeElement) {
+  return narrow ? chart.px(SPACE.s0) : chart;
 }

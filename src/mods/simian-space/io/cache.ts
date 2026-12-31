@@ -248,11 +248,16 @@ export async function loadSummary(url: string, machine: string | null, deps: Cac
   if (Object.values(values).reduce((a, b) => a + b, 0) !== open) return null;
   const line = raw.counts.line;
   const repositories = raw.counts.repositories;
+  const entries = isRecord(raw.counts.statuses) ? Object.entries(raw.counts.statuses) : null;
+  const statuses = entries?.every(([, n]) => isNonNegativeSafeInt(n))
+    ? Object.fromEntries(entries.map(([name, n]) => [name, Number(n)]))
+    : undefined;
   const counts = {
     open,
     review,
     unknown,
     phases: values,
+    ...(statuses ? { statuses } : {}),
     ...(Array.isArray(repositories) && repositories.every((r) => typeof r === 'string')
       ? { repositories: repositories.map(String) }
       : {}),

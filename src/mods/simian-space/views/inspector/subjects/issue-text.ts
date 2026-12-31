@@ -110,6 +110,7 @@ export function issueText(props: InspectorProps, reading: IssueReading, key: str
       root.child(table);
     } else if (block.kind === 'item') {
       const row = h_flex()
+        .items_start()
         .w_full()
         .gap(SPACE.s6)
         .pl(Math.min(4, block.indent) * SPACE.s6);

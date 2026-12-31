@@ -3443,6 +3443,10 @@ describe('Inspector and Factory views', () => {
     expect(collectText(agedSub)[0]?.startsWith('1 card · Oldest placement 3d')).toBe(true);
     expect(agedSub.tooltipText).toContain(fac.name);
 
+    const tray = renderStationInspector(inspBase, fac, fIdx, null, [cardNoTime, cardAged], true);
+    expect(
+      collectText(findById(tray, 'station-inspector-subtitle') as RecordedNode).join(' '),
+    ).toContain('Oldest placement 3d');
     const noTimeInsp = renderStationInspector(inspBase, fac, fIdx, stNoTime, [cardNoTime], false);
     const noTimeSub = findById(noTimeInsp, 'station-inspector-subtitle') as RecordedNode;
     expect(noTimeSub).not.toBeNull();

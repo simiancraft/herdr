@@ -100,7 +100,7 @@ export function renderStationInspector(
         })
       : null;
 
-  const subtitleEl = renderStationSubtitle(t, factory.name, station, allLaneCards.length, nowMs);
+  const subtitleEl = renderStationSubtitle(t, factory.name, station, allLaneCards, nowMs);
   const queueListEl = renderStationQueueList({
     t,
     factoryId: factory.id,
@@ -209,13 +209,18 @@ function renderStationSubtitle(
   t: UiTokens,
   boardName: string,
   station: Station | null,
-  cardCount: number,
+  cards: readonly Card[],
   nowMs: number,
 ): NativeElement {
   const subtitleInfo = formatStationInspectorSubtitle({
     boardName,
-    cardCount,
-    oldestPlacedAtMs: station?.oldestPlacedAtMs ?? null,
+    cardCount: cards.length,
+    oldestPlacedAtMs:
+      station?.oldestPlacedAtMs ??
+      cards.reduce<number | null>(
+        (age, c) => (c.placedAtMs === null ? age : Math.min(age ?? c.placedAtMs, c.placedAtMs)),
+        null,
+      ),
     nowMs,
     unavailable: station?.presence === 'blueprint-only',
   });

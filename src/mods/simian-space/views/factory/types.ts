@@ -43,6 +43,7 @@ export interface FactoryViewHandlers {
 
 export interface FactoryViewProps {
   registered?: boolean;
+  summaryFactory?: import('../../model/types.ts').Factory | null;
   unavailableFor?: string | null;
   toggleUnavailable?: (id: string, cx: Context) => void;
   t: UiTokens;

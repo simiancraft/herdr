@@ -505,6 +505,7 @@ function renderFactoryZone(
     t,
     loadState: factoryLoadState,
     registered: snapshot.registered === true,
+    summaryFactory: snapshot.registered ? currentFactory : null,
     configNotice: nav.demoMode ? null : loader.configNotice,
     cacheNotice: nav.demoMode ? null : loader.cacheNotice,
     boardConfigControls,

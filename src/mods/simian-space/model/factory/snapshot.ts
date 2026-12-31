@@ -65,6 +65,7 @@ export function boardCounts(
     sanitizeBlueprint(rawBlueprint),
     boardStatusOptions,
   );
+  const statuses = new Map<string, number>(boardStatusOptions.map((name) => [name, 0]));
   const phases = new Map<string, number>(boardPhases.map((name) => [name, 0]));
   let stationAt: number | null = null;
   let done = 0;
@@ -72,6 +73,8 @@ export function boardCounts(
   const counts = { open: 0, review: 0, unknown: 0 };
   for (const [index, item] of rawItems.entries()) {
     const { statusName, trackerState, placedAtMs, repository } = parseBoardItem(item, index);
+    if (statusName !== null && statuses.has(statusName))
+      statuses.set(statusName, (statuses.get(statusName) ?? 0) + 1);
     if (repository) repositories.add(repository.toLowerCase());
     if (placedAtMs !== null && (stationAt === null || placedAtMs > stationAt))
       stationAt = placedAtMs;
@@ -94,8 +97,25 @@ export function boardCounts(
     ...counts,
     ...(repositories.size ? { repositories: Array.from(repositories).sort() } : {}),
     phases: Object.fromEntries(phases),
+    ...(statuses.size ? { statuses: Object.fromEntries(statuses) } : {}),
     line: { stationAt, boardAt: boardUpdatedAtMs, done, total: rawItems.length },
   };
+}
+
+/** Reuse the board's exact status order and mapping without inventing cards. */
+export function previewFactory(factory: Factory, blueprint: Blueprint): Factory {
+  const counts = factory.summary?.statuses;
+  if (!counts) return factory;
+  const { stations, stationById, boardStationByExactStatus } = buildStationsFromBlueprint(
+    blueprint,
+    Object.keys(counts),
+  );
+  for (const [label, count] of Object.entries(counts)) {
+    const id = boardStationByExactStatus.get(label);
+    const station = id === undefined ? undefined : stationById.get(id);
+    if (station) station.previewCount = count;
+  }
+  return { ...factory, stations, phases: buildFactoryPhases(blueprint, stations) };
 }
 
 export function buildFactorySnapshot(
