@@ -118,6 +118,15 @@ function renderSectionRow(props: DebugControlsProps, chip: ChipBuilder): NativeE
             tooltip: '1 / 20 / 200 body load test with frame monitor and SVG planet benchmark slot',
             onSelect: (cx) => onDispatch({ type: 'set-section', section: 'stress' }, cx),
           },
+          {
+            id: 'debug-sec-turning',
+            label: '5. Turning',
+            size: 'sm',
+            selected: state.section === 'turning',
+            tooltip:
+              'True baked planet rotation with sliced baking and configurable pipeline depth',
+            onSelect: (cx) => onDispatch({ type: 'set-section', section: 'turning' }, cx),
+          },
         ],
       }),
     )

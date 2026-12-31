@@ -11,6 +11,7 @@ import {
   needsLiveTimerSync,
   needsSurfaceRegen,
   needsSvgWeatherTimerSync,
+  needsTurningTimerSync,
   reduceDebugState,
 } from '../model/body/debug-state.ts';
 import {
@@ -51,6 +52,7 @@ import type {
   LiveSphereGridSlot,
   LiveSphereTelemetry,
 } from '../views/debug/parts/live-sphere-stage.ts';
+import { TurningPlanetDriver } from './turning-driver.ts';
 
 const STRESS_SURFACE_COUNT = 10;
 const STRESS_SURFACE_SEED_BASE = 100;
@@ -110,6 +112,9 @@ export class DebugController {
   private state: DebugScreenState = createInitialDebugState();
   private readonly bodyAssetStore = new GeneratedBodyAssetStore();
   private readonly svgPlanetStore = new SvgPlanetAssetStore();
+  private readonly turningDriver = new TurningPlanetDriver(this.svgPlanetStore, (msg) => {
+    this.error = msg;
+  });
   private svgPlanets: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> | null = null;
   private svgLoadedWorld: SvgPlanetWorldId | null = null;
   private svgDisplayed: Record<SvgPlanetSizePx, string | null> = { 256: null, 96: null, 32: null };
@@ -195,6 +200,7 @@ export class DebugController {
       this.ensureLiveMapReady(cx);
       this.syncLiveTimer(cx);
     }
+    this.turningDriver.sync(this.state, this.activeOnScreen, this.reducedMotion, cx);
   }
 
   syncVisibility(isDebugTab: boolean, reducedMotion: boolean, cx: Context | AsyncContext): void {
@@ -205,6 +211,7 @@ export class DebugController {
     } else {
       this.stopLiveTimer();
       this.stopSvgWeatherTimer(false);
+      this.turningDriver.stop(true);
     }
   }
 
@@ -217,6 +224,7 @@ export class DebugController {
     this.liveMapRequestSeq += 1;
     this.stopLiveTimer();
     this.stopSvgWeatherTimer(true);
+    this.turningDriver.close();
     this.bodyAssetStore.cleanupLiveFrames();
   }
 
@@ -304,6 +312,9 @@ export class DebugController {
       this.syncSvgWeatherTimer(cx);
       this.publishSvgTelemetry(true);
     }
+    if (needsTurningTimerSync(action)) {
+      this.turningDriver.sync(this.state, this.activeOnScreen, this.reducedMotion, cx);
+    }
     cx.notify();
   }
 
@@ -314,6 +325,7 @@ export class DebugController {
       96: this.svgPending[96]?.path ?? null,
       32: this.svgPending[32]?.path ?? null,
     };
+    const turningProps = this.turningDriver.viewProps();
     return renderDebugTab({
       t,
       state: this.state,
@@ -323,6 +335,7 @@ export class DebugController {
       svgPendingPaths,
       svgTelemetry: this.svgTelemetry,
       svgLoadTest: this.svgLoadTest,
+      ...turningProps,
       bundle: this.bundle,
       stressSurfacePaths: this.stressPaths,
       liveCurrFramePath: this.liveCurrFramePath,

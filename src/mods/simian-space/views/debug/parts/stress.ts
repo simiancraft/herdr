@@ -13,6 +13,7 @@ import {
   type DebugScreenState,
 } from '../../../model/body/debug-state.ts';
 import {
+  formatFps,
   formatKb,
   formatMs,
   GENERATED_BIOMES,
@@ -23,10 +24,12 @@ import {
 import {
   SVG_LOAD_TEST_SIZE_PX,
   type SvgPlanetLoadTestResult,
+  type TurningLoadTelemetry,
 } from '../../../model/body/svg-planet-adapter.ts';
 import { dot } from '../../../ui/dot.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import { panel } from '../../../ui/panel.ts';
+import { segmentedProgress } from '../../../ui/progress.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
@@ -45,10 +48,14 @@ export interface DebugStressProps {
   readonly state: DebugScreenState;
   readonly bundle: GeneratedBodyBundle | null;
   readonly svgLoadTest: SvgPlanetLoadTestResult | null;
+  readonly turningLoadDisplayedPaths?: readonly string[];
+  readonly turningLoadPendingPaths?: readonly string[];
+  readonly turningLoadTelemetry?: TurningLoadTelemetry;
   readonly error: string | null;
   readonly stressSurfacePaths: readonly string[];
   readonly reducedMotion: boolean;
   readonly onDispatch: (action: DebugAction, cx: Context) => void;
+  readonly onTurningLoadPendingLoaded?: (path: string, cx: Context) => void;
 }
 
 /** Renders the real-host timings table and the 1 / 20 / 200 computed-pixel stress grid. */
@@ -88,7 +95,147 @@ export function renderDebugStress(props: DebugStressProps): NativeElement {
           .children(items),
       }),
     )
-    .child(renderSvgLoadTestRow(props));
+    .child(renderSvgLoadTestRow(props))
+    .child(renderTurningLoadTestRow(props));
+}
+
+function renderTurningLoadTestRow(props: DebugStressProps): NativeElement {
+  const {
+    t,
+    state,
+    svgLoadTest,
+    turningLoadDisplayedPaths,
+    turningLoadPendingPaths,
+    turningLoadTelemetry,
+    reducedMotion,
+    onDispatch,
+    onTurningLoadPendingLoaded,
+  } = props;
+  const count = state.stressCount;
+  const playing = state.turningLoadPlaying && !reducedMotion;
+  const tl = turningLoadTelemetry;
+  const baking = playing && tl !== undefined && tl.bakingWorldIndex < tl.totalWorlds;
+  const displayPaths =
+    turningLoadDisplayedPaths !== undefined && turningLoadDisplayedPaths.length === count
+      ? turningLoadDisplayedPaths
+      : (svgLoadTest?.entries.slice(0, count).map((e) => e.path) ?? []);
+  const pendingPaths = turningLoadPendingPaths ?? [];
+
+  const summary = !playing
+    ? reducedMotion
+      ? 'Reduced motion active · turning load test paused'
+      : 'Click Turn: On to bake 4 shared worlds (256x128) and turn all bodies at staggered phases'
+    : baking && tl !== undefined
+      ? `Baking shared world ${tl.bakingWorldIndex + 1}/${tl.totalWorlds} (${tl.bakingWorldLabel}) · ${Math.round(tl.bakeProgress * 100)}% · max slice ${formatMs(tl.bakeLongestSliceMs)}`
+      : tl !== undefined
+        ? `script ${formatMs(tl.scriptMs)}/batch · load/disp ${formatFps(tl.loadedHz)}/${formatFps(tl.displayedHz)} Hz · wait ${formatMs(tl.rasterWaitMs)} · sphere ${formatMs(tl.sphereMs)} · ${tl.filesOnDisk} files · FPS in HUD`
+        : 'Starting turning load test...';
+
+  const gridChildren =
+    displayPaths.length > 0
+      ? displayPaths.map((path, idx) => {
+          const pending = pendingPaths[idx];
+          return div()
+            .relative()
+            .w(SVG_LOAD_TEST_SIZE_PX)
+            .h(SVG_LOAD_TEST_SIZE_PX)
+            .when(pending !== undefined && pending !== path, (el) =>
+              el.child(
+                div()
+                  .id(`tload-preload-${idx}-${pending ?? ''}`)
+                  .absolute()
+                  .top(SVG_LOAD_TEST_SIZE_PX / 4)
+                  .left(SVG_LOAD_TEST_SIZE_PX / 4)
+                  .on_size_change((sz, cx) => {
+                    if (sz.width > 0 && pending !== undefined) {
+                      onTurningLoadPendingLoaded?.(pending, cx);
+                    }
+                  })
+                  .child(image(pending ?? '')),
+              ),
+            )
+            .child(
+              image(path)
+                .absolute()
+                .top(SPACE.s0)
+                .left(SPACE.s0)
+                .w(SVG_LOAD_TEST_SIZE_PX)
+                .h(SVG_LOAD_TEST_SIZE_PX),
+            );
+        })
+      : [
+          div()
+            .text_size(TEXT_SIZE.compact)
+            .text_color(t.textDim)
+            .child('Waiting for 32 px planet previews...'),
+        ];
+
+  return panel(t, {
+    surface: 'dense',
+    tone: 'neutral',
+    padding: 'md',
+    gap: 'compact',
+    headerZone: h_flex()
+      .w_full()
+      .justify_between()
+      .items_center()
+      .gap(SPACE.s8)
+      .flex_wrap()
+      .child(
+        v_flex()
+          .gap(SPACE.s2)
+          .child(
+            div()
+              .text_size(TEXT_SIZE.caption)
+              .font_semibold()
+              .text_color(t.text)
+              .child(
+                `TURNING PLANETS LOAD TEST (${count} ${count === 1 ? 'BODY' : 'BODIES'} @ ${SVG_LOAD_TEST_SIZE_PX} PX · 4 SHARED BAKES)`,
+              ),
+          )
+          .child(div().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(summary)),
+      )
+      .child(
+        toggleChip(t, {
+          id: 'debug-stress-turning-toggle',
+          label: state.turningLoadPlaying ? 'Turn: On' : 'Turn: Off',
+          active: state.turningLoadPlaying,
+          compact: true,
+          tooltip: 'Turn 1, 20, or 200 32 px planets together from 4 shared baked worlds',
+          onClick: (cx) => onDispatch({ type: 'toggle-turning-load-playing' }, cx),
+        }),
+      ),
+    contentZone: v_flex()
+      .gap(SPACE.s8)
+      .when(baking && tl !== undefined, (el) =>
+        el.child(
+          segmentedProgress(t, {
+            id: 'debug-stress-turning-bake-progress',
+            segments: 20,
+            filled: Math.round(
+              (((tl?.bakingWorldIndex ?? 0) + (tl?.bakeProgress ?? 0)) /
+                Math.max(1, tl?.totalWorlds ?? 4)) *
+                20,
+            ),
+            tone: 'cyan',
+            size: 'sm',
+            label: `Baking 4 shared worlds (${(tl?.bakingWorldIndex ?? 0) + 1}/${tl?.totalWorlds ?? 4}: ${tl?.bakingWorldLabel ?? ''})`,
+            valueLabel: `${Math.round((((tl?.bakingWorldIndex ?? 0) + (tl?.bakeProgress ?? 0)) / Math.max(1, tl?.totalWorlds ?? 4)) * 100)}%`,
+          }),
+        ),
+      )
+      .child(
+        h_flex()
+          .id('debug-stress-turning-grid')
+          .gap(SPACE.s6)
+          .flex_wrap()
+          .p(SPACE.s8)
+          .bg(t.canvasBg)
+          .border(RULE.hairline)
+          .border_color(t.hairline)
+          .children(gridChildren),
+      ),
+  });
 }
 
 function renderSvgLoadTestRow(props: DebugStressProps): NativeElement {
