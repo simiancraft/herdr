@@ -80,6 +80,40 @@ describe('Tree canvas', () => {
     expect(small.y + forest.height * small.zoom).toBeLessThanOrEqual(488 - 44);
   });
 
+  test('the first view includes waiting roots on separate branches', () => {
+    const { props, draw, drawn } = harness();
+    const peer = snapshot.bodies.find((b) => b.role === 'planet' && b.systemId !== 'sys-nav');
+    if (!peer) throw new Error('missing second system');
+    props.index = indexSnapshot({
+      ...snapshot,
+      bodies: snapshot.bodies.map((b) => (b === peer ? { ...b, status: 'blocked' as const } : b)),
+    });
+    props.canvasWidth = 510;
+    draw();
+    expect(drawn).toContain('planet-arch');
+    expect(drawn).toContain(peer.id);
+    expect(props.camera.zoom).toBeGreaterThanOrEqual(0.29);
+  });
+
+  test('a small card keeps the parent name above a clickable helper alert', () => {
+    for (const status of ['blocked', 'error'] as const) {
+      const { props, draw, click } = harness();
+      props.index = indexSnapshot({
+        ...snapshot,
+        bodies: snapshot.bodies.map((b) => (b.id === 'moon-schema' ? { ...b, status } : b)),
+      });
+      props.camera.autoFraming = false;
+      props.camera.zoom = 0.6;
+      const text = collectText(draw());
+      expect(text).toContain('Architect');
+      expect(text).toContain(
+        status === 'blocked' ? '! Schema Check asks' : '× Schema Check failed',
+      );
+      click('tree-mini-moon-schema');
+      expect(props.selection).toEqual({ kind: 'body', bodyId: 'moon-schema' });
+    }
+  });
+
   test('machines alone do not consume the first agent reveal', () => {
     const { props, draw } = harness();
     props.index = indexSnapshot({ ...snapshot, bodies: [] });

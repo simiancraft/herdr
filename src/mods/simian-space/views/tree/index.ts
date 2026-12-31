@@ -6,7 +6,7 @@ import { breadcrumb } from '../../ui/breadcrumb.ts';
 import { button } from '../../ui/button.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
-import { type Branch, Branches, frameFor, pathFor } from './branches.ts';
+import { type Branch, Branches, frameFor, pathFor, waitingFrame } from './branches.ts';
 import { tile, title } from './tile.ts';
 
 export class TreeView {
@@ -26,7 +26,9 @@ export class TreeView {
     if (reveal && selected) frame(p, selected);
     else if (initial && camera.autoFraming) {
       const node = pathFor(forest, initial, index).at(-1);
-      if (node && (node.kind === 'body' || camera.zoom < 0.8)) {
+      const group = waitingFrame(forest, index, p.canvasWidth, p.canvasHeight);
+      if (group) camera.set(group.x, group.y, group.zoom);
+      else if (node && (node.kind === 'body' || camera.zoom < 0.8)) {
         const pose = frameFor(node, p.canvasWidth, p.canvasHeight);
         const zoom = p.canvasWidth > 800 ? Math.min(0.9, pose.zoom) : pose.zoom;
         const offset = p.canvasWidth > 800 ? Math.min(160, p.canvasWidth * 0.14) : 0;
