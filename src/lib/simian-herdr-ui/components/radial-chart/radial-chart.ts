@@ -418,11 +418,16 @@ export function renderRadialChart(
     );
   }
 
-  const ringGeometries = computeRadialRings(options.rings, state);
   const activeIndex = state.activeRingIndex;
+  const { ringGeometries, shapes } = resolveCachedRadialVectorData(
+    instance,
+    options.id,
+    options.rings,
+    state,
+    activeIndex,
+    tokens,
+  );
   const activeRing = activeIndex !== null ? ringGeometries[activeIndex] : undefined;
-
-  const shapes = buildRadialVectorShapes(options.id, ringGeometries, activeIndex, tokens);
   const overlayNodes = buildCenterOverlayNodes(
     options.id,
     ringGeometries,
@@ -438,6 +443,7 @@ export function renderRadialChart(
     width: state.size,
     height: state.size,
     shapes,
+    reusePaths: true,
     overlayNodes,
   });
 
@@ -690,6 +696,63 @@ function buildChartHeaderNode(
     );
   }
   return header;
+}
+
+interface CachedRadialVectorData {
+  readonly id: string;
+  readonly rings: readonly RadialRingInput[];
+  readonly size: number;
+  readonly ringThickness: number;
+  readonly ringGap: number;
+  readonly sweep: RadialChartSweep;
+  readonly activeRingIndex: number | null;
+  readonly tokens: KitTokens;
+  readonly ringGeometries: readonly RadialRingGeometry[];
+  readonly shapes: readonly VectorShapeSpec[];
+}
+
+const RADIAL_VECTOR_CACHE = new WeakMap<object, CachedRadialVectorData>();
+
+function resolveCachedRadialVectorData(
+  owner: object,
+  id: string,
+  rings: readonly RadialRingInput[],
+  state: Pick<RadialChartStoreState, 'size' | 'ringThickness' | 'ringGap' | 'sweep'>,
+  activeRingIndex: number | null,
+  tokens: KitTokens,
+): {
+  readonly ringGeometries: readonly RadialRingGeometry[];
+  readonly shapes: readonly VectorShapeSpec[];
+} {
+  const cached = RADIAL_VECTOR_CACHE.get(owner);
+  if (
+    cached !== undefined &&
+    cached.id === id &&
+    cached.rings === rings &&
+    cached.size === state.size &&
+    cached.ringThickness === state.ringThickness &&
+    cached.ringGap === state.ringGap &&
+    cached.sweep === state.sweep &&
+    cached.activeRingIndex === activeRingIndex &&
+    cached.tokens === tokens
+  ) {
+    return { ringGeometries: cached.ringGeometries, shapes: cached.shapes };
+  }
+  const ringGeometries = computeRadialRings(rings, state);
+  const shapes = buildRadialVectorShapes(id, ringGeometries, activeRingIndex, tokens);
+  RADIAL_VECTOR_CACHE.set(owner, {
+    id,
+    rings,
+    size: state.size,
+    ringThickness: state.ringThickness,
+    ringGap: state.ringGap,
+    sweep: state.sweep,
+    activeRingIndex,
+    tokens,
+    ringGeometries,
+    shapes,
+  });
+  return { ringGeometries, shapes };
 }
 
 function buildRadialVectorShapes(

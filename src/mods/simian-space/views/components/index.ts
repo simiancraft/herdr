@@ -122,6 +122,7 @@ function renderHydratedComponentsCatalogue(
   const activeCategory: KitComponentCategory | 'all' = browserState?.category ?? 'all';
   const selectedId: string | null = browserState?.selectedId ?? null;
   const requestedPage: number = browserState?.page ?? 0;
+  const expandedEntryIds: readonly string[] = browserState?.expandedEntryIds ?? [];
   const activeDensity: KitDensity = props?.density ?? browserState?.density ?? 'regular';
   const query: string = browserState?.query ?? '';
   const trimmedQuery = query.trim();
@@ -227,6 +228,8 @@ function renderHydratedComponentsCatalogue(
           browserInstance.api.setPage(page);
         }
       : undefined;
+  const onExpandEntry =
+    browserInstance !== null ? (id: string) => browserInstance.api.expandEntry(id) : undefined;
   const onDensityChange =
     browserInstance !== null
       ? (density: KitDensity) => browserInstance.api.setDensity(density)
@@ -336,14 +339,16 @@ function renderHydratedComponentsCatalogue(
                 entry,
                 scrollTracker,
                 scrollHandle,
-                // Keep multi-card canvas and filtered-search pages light (< 16 ms per keypress).
-                // A single match or a direct jump still mounts every example.
+                // Multi-card browse pages preview the first example per card to keep every
+                // page under 16 ms; jump pills, search results, single views, and expanded
+                // cards render every example.
                 onShowAll:
+                  !isFiltering &&
                   pageEntries.length > 1 &&
-                  (isFiltering || entry.category === 'canvas-and-charts') &&
                   entry.scenes.length > 1 &&
-                  onSelectComponent
-                    ? () => onSelectComponent(entry.id)
+                  !expandedEntryIds.includes(entry.id) &&
+                  onExpandEntry !== undefined
+                    ? () => onExpandEntry(entry.id)
                     : undefined,
               });
             }),

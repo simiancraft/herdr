@@ -411,17 +411,22 @@ export function renderRadarChart(
   const cy = state.size / 2;
   const radius = Math.max(MIN_RADAR_RADIUS, Math.round(state.size * RADAR_RADIUS_RATIO));
   const labelOffset = Math.max(MIN_LABEL_OFFSET, Math.round(state.size * LABEL_OFFSET_RATIO));
-  const geom = computeRadarChartGeometry(options.axes, options.series, {
+  const activeIndex = state.activeAxisIndex;
+  const { geom, shapes } = resolveCachedRadarVectorData(
+    instance,
+    options.id,
+    options.axes,
+    options.series,
+    state.size,
+    options.maxValue,
+    state.levels,
     cx,
     cy,
     radius,
-    ...(options.maxValue !== undefined ? { maxValue: options.maxValue } : {}),
-    levels: state.levels,
     labelOffset,
-  });
-
-  const activeIndex = state.activeAxisIndex;
-  const shapes = buildRadarVectorShapes(options.id, geom, activeIndex, tokens);
+    activeIndex,
+    tokens,
+  );
   const overlayNodes = buildRadarOverlayNodes(
     options.id,
     geom,
@@ -437,6 +442,7 @@ export function renderRadarChart(
     width: state.size,
     height: state.size,
     shapes,
+    reusePaths: true,
     overlayNodes,
   });
 
@@ -601,6 +607,74 @@ function buildChartHeaderNode(
     );
   }
   return header;
+}
+
+interface CachedRadarVectorData {
+  readonly id: string;
+  readonly axes: RadarChartOptions['axes'];
+  readonly series: RadarChartOptions['series'];
+  readonly size: number;
+  readonly maxValue: number | undefined;
+  readonly levels: number;
+  readonly activeAxisIndex: number | null;
+  readonly tokens: KitTokens;
+  readonly geom: RadarChartGeometry;
+  readonly shapes: readonly VectorShapeSpec[];
+}
+
+const RADAR_VECTOR_CACHE = new WeakMap<object, CachedRadarVectorData>();
+
+function resolveCachedRadarVectorData(
+  owner: object,
+  id: string,
+  axes: RadarChartOptions['axes'],
+  series: RadarChartOptions['series'],
+  size: number,
+  maxValue: number | undefined,
+  levels: number,
+  cx: number,
+  cy: number,
+  radius: number,
+  labelOffset: number,
+  activeAxisIndex: number | null,
+  tokens: KitTokens,
+): { readonly geom: RadarChartGeometry; readonly shapes: readonly VectorShapeSpec[] } {
+  const cached = RADAR_VECTOR_CACHE.get(owner);
+  if (
+    cached !== undefined &&
+    cached.id === id &&
+    cached.axes === axes &&
+    cached.series === series &&
+    cached.size === size &&
+    cached.maxValue === maxValue &&
+    cached.levels === levels &&
+    cached.activeAxisIndex === activeAxisIndex &&
+    cached.tokens === tokens
+  ) {
+    return { geom: cached.geom, shapes: cached.shapes };
+  }
+  const geom = computeRadarChartGeometry(axes, series, {
+    cx,
+    cy,
+    radius,
+    ...(maxValue !== undefined ? { maxValue } : {}),
+    levels,
+    labelOffset,
+  });
+  const shapes = buildRadarVectorShapes(id, geom, activeAxisIndex, tokens);
+  RADAR_VECTOR_CACHE.set(owner, {
+    id,
+    axes,
+    series,
+    size,
+    maxValue,
+    levels,
+    activeAxisIndex,
+    tokens,
+    geom,
+    shapes,
+  });
+  return { geom, shapes };
 }
 
 function buildRadarVectorShapes(

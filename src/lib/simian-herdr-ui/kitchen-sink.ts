@@ -76,6 +76,7 @@ interface SinkBrowserState {
   readonly density: KitDensity;
   readonly query: string;
   readonly preSearch: SinkBrowserPreSearchSnapshot | null;
+  readonly expandedEntryIds: readonly string[];
 }
 
 export const kitchenSinkBrowserPrimitive = definePrimitive({
@@ -87,6 +88,7 @@ export const kitchenSinkBrowserPrimitive = definePrimitive({
     density: 'regular',
     query: '',
     preSearch: null,
+    expandedEntryIds: [],
   }),
   api: (context) => {
     const setQuery = (
@@ -103,6 +105,7 @@ export const kitchenSinkBrowserPrimitive = definePrimitive({
           query: nextQuery,
           selectedId: null,
           page: 0,
+          expandedEntryIds: [],
           preSearch: {
             category: prev.category,
             selectedId: prev.selectedId,
@@ -114,7 +117,7 @@ export const kitchenSinkBrowserPrimitive = definePrimitive({
       }
 
       if (hadQuery && hasQuery) {
-        context.store.set({ query: nextQuery, selectedId: null, page: 0 });
+        context.store.set({ query: nextQuery, selectedId: null, page: 0, expandedEntryIds: [] });
         return;
       }
 
@@ -126,6 +129,7 @@ export const kitchenSinkBrowserPrimitive = definePrimitive({
           selectedId: saved?.selectedId ?? null,
           page: saved?.page ?? 0,
           preSearch: null,
+          expandedEntryIds: [],
         });
         if (saved?.scrollItemIndex !== null && saved?.scrollItemIndex !== undefined) {
           onRestoreScroll?.(saved.scrollItemIndex);
@@ -141,13 +145,19 @@ export const kitchenSinkBrowserPrimitive = definePrimitive({
     return {
       getState: () => context.store.get(),
       setCategory: (category: KitComponentCategory | 'all') => {
-        context.store.set({ category, selectedId: null, page: 0 });
+        context.store.set({ category, selectedId: null, page: 0, expandedEntryIds: [] });
       },
       setSelectedId: (selectedId: string | null) => {
-        context.store.set({ selectedId, page: 0 });
+        context.store.set({ selectedId, page: 0, expandedEntryIds: [] });
       },
       setPage: (page: number) => {
-        context.store.set({ page: Math.max(0, page) });
+        context.store.set({ page: Math.max(0, page), expandedEntryIds: [] });
+      },
+      expandEntry: (entryId: string) => {
+        const prev = context.store.get().expandedEntryIds;
+        if (!prev.includes(entryId)) {
+          context.store.set({ expandedEntryIds: [...prev, entryId] });
+        }
       },
       setDensity: (density: KitDensity) => {
         context.store.set({ density });

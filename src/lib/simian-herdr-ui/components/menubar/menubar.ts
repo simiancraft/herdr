@@ -491,7 +491,7 @@ export function renderMenubar(
       }) ?? div().id(triggerDomId);
 
     let surfaceEl: NativeElement | null = null;
-    if (isOpen) {
+    if (isOpen && env.anchorVisible) {
       const menuEl = renderMenu(context, {
         id: formatSubmenuId(instance.id, heading.id),
         ariaLabel: heading.menuAriaLabel ?? heading.label,

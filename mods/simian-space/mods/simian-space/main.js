@@ -68899,7 +68899,8 @@ function renderDatePicker(context, options) {
     notifyOnActivation: true,
     children: [triggerLabel ?? DEFAULT_TRIGGER_GLYPH]
   });
-  const calendarEl = s.open ? renderCalendar(context, {
+  const renderSurface = s.open && env.anchorVisible;
+  const calendarEl = renderSurface ? renderCalendar(context, {
     id: `${instance.id}-calendar`,
     ariaLabel: `${s.ariaLabel} calendar`,
     value: s.value,
@@ -68922,14 +68923,14 @@ function renderDatePicker(context, options) {
     },
     onMonthChange: (nextView) => instance.api.setMonth(nextView.year, nextView.month)
   }) : null;
-  const surfaceEl = renderPart({
+  const surfaceEl = renderSurface ? renderPart({
     ...shared,
     part: instance.part("surface"),
     container: "column",
     variant: s.anchor,
     notifyOnActivation: true,
     children: calendarEl !== null ? [calendarEl] : []
-  });
+  }) : null;
   const anchoredPopupEl = renderAnchoredPopup({
     motion: { owner: instance, env },
     id: `${instance.id}-popup`,
@@ -80498,7 +80499,7 @@ function renderMenubar(context, options) {
       ]
     }) ?? div146().id(triggerDomId);
     let surfaceEl = null;
-    if (isOpen) {
+    if (isOpen && env.anchorVisible) {
       const menuEl = renderMenu(context, {
         id: formatSubmenuId(instance.id, heading.id),
         ariaLabel: heading.menuAriaLabel ?? heading.label,
@@ -83925,14 +83926,20 @@ function renderPieChart(context, options) {
     }) ?? div155().id(options.id);
   }
   const { cx, cy, outerRadius, innerRadius } = computePieRadii(state.size, state.variant);
-  const geom = computePieChartGeometry(options.slices, {
+  const activeIndex = state.activeSliceIndex;
+  const { geom, shapes } = resolveCachedPieVectorData(
+    instance,
+    options.id,
+    options.slices,
+    state.size,
+    state.variant,
     cx,
     cy,
     outerRadius,
-    innerRadius
-  });
-  const activeIndex = state.activeSliceIndex;
-  const shapes = buildPieVectorShapes(options.id, geom.slices, activeIndex, tokens4);
+    innerRadius,
+    activeIndex,
+    tokens4
+  );
   const overlayNodes = buildPieOverlayNodes(
     options.id,
     geom,
@@ -83951,6 +83958,7 @@ function renderPieChart(context, options) {
     width: state.size,
     height: state.size,
     shapes,
+    reusePaths: true,
     overlayNodes
   });
   const plotFrameNode = renderPart({
@@ -84139,6 +84147,26 @@ function buildChartHeaderNode4(id, title2, subtitle, tokens4) {
     );
   }
   return header;
+}
+var PIE_VECTOR_CACHE = /* @__PURE__ */ new WeakMap();
+function resolveCachedPieVectorData(owner, id, slices, size2, variant, cx, cy, outerRadius, innerRadius, activeSliceIndex, tokens4) {
+  const cached = PIE_VECTOR_CACHE.get(owner);
+  if (cached !== void 0 && cached.id === id && cached.slices === slices && cached.size === size2 && cached.variant === variant && cached.activeSliceIndex === activeSliceIndex && cached.tokens === tokens4) {
+    return { geom: cached.geom, shapes: cached.shapes };
+  }
+  const geom = computePieChartGeometry(slices, { cx, cy, outerRadius, innerRadius });
+  const shapes = buildPieVectorShapes(id, geom.slices, activeSliceIndex, tokens4);
+  PIE_VECTOR_CACHE.set(owner, {
+    id,
+    slices,
+    size: size2,
+    variant,
+    activeSliceIndex,
+    tokens: tokens4,
+    geom,
+    shapes
+  });
+  return { geom, shapes };
 }
 function buildPieVectorShapes(id, slices, activeSliceIndex, tokens4) {
   const shapes = [];
@@ -86481,16 +86509,22 @@ function renderRadarChart(context, options) {
   const cy = state.size / 2;
   const radius2 = Math.max(MIN_RADAR_RADIUS, Math.round(state.size * RADAR_RADIUS_RATIO));
   const labelOffset = Math.max(MIN_LABEL_OFFSET, Math.round(state.size * LABEL_OFFSET_RATIO));
-  const geom = computeRadarChartGeometry(options.axes, options.series, {
+  const activeIndex = state.activeAxisIndex;
+  const { geom, shapes } = resolveCachedRadarVectorData(
+    instance,
+    options.id,
+    options.axes,
+    options.series,
+    state.size,
+    options.maxValue,
+    state.levels,
     cx,
     cy,
-    radius: radius2,
-    ...options.maxValue !== void 0 ? { maxValue: options.maxValue } : {},
-    levels: state.levels,
-    labelOffset
-  });
-  const activeIndex = state.activeAxisIndex;
-  const shapes = buildRadarVectorShapes(options.id, geom, activeIndex, tokens4);
+    radius2,
+    labelOffset,
+    activeIndex,
+    tokens4
+  );
   const overlayNodes = buildRadarOverlayNodes(
     options.id,
     geom,
@@ -86505,6 +86539,7 @@ function renderRadarChart(context, options) {
     width: state.size,
     height: state.size,
     shapes,
+    reusePaths: true,
     overlayNodes
   });
   const plotFrameNode = renderPart({
@@ -86620,6 +86655,35 @@ function buildChartHeaderNode5(id, title2, subtitle, tokens4) {
     );
   }
   return header;
+}
+var RADAR_VECTOR_CACHE = /* @__PURE__ */ new WeakMap();
+function resolveCachedRadarVectorData(owner, id, axes, series, size2, maxValue, levels, cx, cy, radius2, labelOffset, activeAxisIndex, tokens4) {
+  const cached = RADAR_VECTOR_CACHE.get(owner);
+  if (cached !== void 0 && cached.id === id && cached.axes === axes && cached.series === series && cached.size === size2 && cached.maxValue === maxValue && cached.levels === levels && cached.activeAxisIndex === activeAxisIndex && cached.tokens === tokens4) {
+    return { geom: cached.geom, shapes: cached.shapes };
+  }
+  const geom = computeRadarChartGeometry(axes, series, {
+    cx,
+    cy,
+    radius: radius2,
+    ...maxValue !== void 0 ? { maxValue } : {},
+    levels,
+    labelOffset
+  });
+  const shapes = buildRadarVectorShapes(id, geom, activeAxisIndex, tokens4);
+  RADAR_VECTOR_CACHE.set(owner, {
+    id,
+    axes,
+    series,
+    size: size2,
+    maxValue,
+    levels,
+    activeAxisIndex,
+    tokens: tokens4,
+    geom,
+    shapes
+  });
+  return { geom, shapes };
 }
 function buildRadarVectorShapes(id, geom, activeAxisIndex, tokens4) {
   const shapes = [];
@@ -87137,10 +87201,16 @@ function renderRadialChart(context, options) {
       children: [headerNode, emptyNode]
     }) ?? div161().id(options.id);
   }
-  const ringGeometries = computeRadialRings(options.rings, state);
   const activeIndex = state.activeRingIndex;
+  const { ringGeometries, shapes } = resolveCachedRadialVectorData(
+    instance,
+    options.id,
+    options.rings,
+    state,
+    activeIndex,
+    tokens4
+  );
   const activeRing = activeIndex !== null ? ringGeometries[activeIndex] : void 0;
-  const shapes = buildRadialVectorShapes(options.id, ringGeometries, activeIndex, tokens4);
   const overlayNodes = buildCenterOverlayNodes(
     options.id,
     ringGeometries,
@@ -87155,6 +87225,7 @@ function renderRadialChart(context, options) {
     width: state.size,
     height: state.size,
     shapes,
+    reusePaths: true,
     overlayNodes
   });
   const plotFrameNode = renderPart({
@@ -87335,6 +87406,28 @@ function buildChartHeaderNode6(id, title2, subtitle, tokens4) {
     );
   }
   return header;
+}
+var RADIAL_VECTOR_CACHE = /* @__PURE__ */ new WeakMap();
+function resolveCachedRadialVectorData(owner, id, rings, state, activeRingIndex, tokens4) {
+  const cached = RADIAL_VECTOR_CACHE.get(owner);
+  if (cached !== void 0 && cached.id === id && cached.rings === rings && cached.size === state.size && cached.ringThickness === state.ringThickness && cached.ringGap === state.ringGap && cached.sweep === state.sweep && cached.activeRingIndex === activeRingIndex && cached.tokens === tokens4) {
+    return { ringGeometries: cached.ringGeometries, shapes: cached.shapes };
+  }
+  const ringGeometries = computeRadialRings(rings, state);
+  const shapes = buildRadialVectorShapes(id, ringGeometries, activeRingIndex, tokens4);
+  RADIAL_VECTOR_CACHE.set(owner, {
+    id,
+    rings,
+    size: state.size,
+    ringThickness: state.ringThickness,
+    ringGap: state.ringGap,
+    sweep: state.sweep,
+    activeRingIndex,
+    tokens: tokens4,
+    ringGeometries,
+    shapes
+  });
+  return { ringGeometries, shapes };
 }
 function buildRadialVectorShapes(id, rings, activeRingIndex, tokens4) {
   const shapes = [];
@@ -97561,7 +97654,7 @@ function renderTriggerMenu(context, options) {
     ]
   });
   let surfaceEl = null;
-  if (visible2) {
+  if (visible2 && env.anchorVisible) {
     const menuId = `${instance.id}-menu`;
     const focusEdge = instance.api.consumePendingFocus();
     const targetItem = focusEdge !== null ? findEdgeEnabledItem(options.items, focusEdge) : void 0;
@@ -99247,7 +99340,8 @@ var kitchenSinkBrowserPrimitive = definePrimitive({
     page: 0,
     density: "regular",
     query: "",
-    preSearch: null
+    preSearch: null,
+    expandedEntryIds: []
   }),
   api: (context) => {
     const setQuery = (nextQuery, captureScrollItemIndex, onRestoreScroll) => {
@@ -99259,6 +99353,7 @@ var kitchenSinkBrowserPrimitive = definePrimitive({
           query: nextQuery,
           selectedId: null,
           page: 0,
+          expandedEntryIds: [],
           preSearch: {
             category: prev.category,
             selectedId: prev.selectedId,
@@ -99269,7 +99364,7 @@ var kitchenSinkBrowserPrimitive = definePrimitive({
         return;
       }
       if (hadQuery && hasQuery) {
-        context.store.set({ query: nextQuery, selectedId: null, page: 0 });
+        context.store.set({ query: nextQuery, selectedId: null, page: 0, expandedEntryIds: [] });
         return;
       }
       if (hadQuery && !hasQuery) {
@@ -99279,7 +99374,8 @@ var kitchenSinkBrowserPrimitive = definePrimitive({
           category: saved?.category ?? prev.category,
           selectedId: saved?.selectedId ?? null,
           page: saved?.page ?? 0,
-          preSearch: null
+          preSearch: null,
+          expandedEntryIds: []
         });
         if (saved?.scrollItemIndex !== null && saved?.scrollItemIndex !== void 0) {
           onRestoreScroll?.(saved.scrollItemIndex);
@@ -99293,13 +99389,19 @@ var kitchenSinkBrowserPrimitive = definePrimitive({
     return {
       getState: () => context.store.get(),
       setCategory: (category) => {
-        context.store.set({ category, selectedId: null, page: 0 });
+        context.store.set({ category, selectedId: null, page: 0, expandedEntryIds: [] });
       },
       setSelectedId: (selectedId) => {
-        context.store.set({ selectedId, page: 0 });
+        context.store.set({ selectedId, page: 0, expandedEntryIds: [] });
       },
       setPage: (page) => {
-        context.store.set({ page: Math.max(0, page) });
+        context.store.set({ page: Math.max(0, page), expandedEntryIds: [] });
+      },
+      expandEntry: (entryId) => {
+        const prev = context.store.get().expandedEntryIds;
+        if (!prev.includes(entryId)) {
+          context.store.set({ expandedEntryIds: [...prev, entryId] });
+        }
       },
       setDensity: (density) => {
         context.store.set({ density });
@@ -99969,6 +100071,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
   const activeCategory = browserState?.category ?? "all";
   const selectedId = browserState?.selectedId ?? null;
   const requestedPage = browserState?.page ?? 0;
+  const expandedEntryIds = browserState?.expandedEntryIds ?? [];
   const activeDensity = props2?.density ?? browserState?.density ?? "regular";
   const query = browserState?.query ?? "";
   const trimmedQuery = query.trim();
@@ -100046,6 +100149,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     resetPageScroll();
     browserInstance.api.setPage(page);
   } : void 0;
+  const onExpandEntry = browserInstance !== null ? (id) => browserInstance.api.expandEntry(id) : void 0;
   const onDensityChange = browserInstance !== null ? (density) => browserInstance.api.setDensity(density) : void 0;
   const onQueryChange = browserInstance !== null ? (next) => browserInstance.api.setQuery(next, captureScrollItemIndex, restoreScrollItemIndex) : void 0;
   const onClearSearch = browserInstance !== null ? () => browserInstance.api.clearQuery(restoreScrollItemIndex) : void 0;
@@ -100123,9 +100227,10 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
         entry,
         scrollTracker,
         scrollHandle,
-        // Keep multi-card canvas and filtered-search pages light (< 16 ms per keypress).
-        // A single match or a direct jump still mounts every example.
-        onShowAll: pageEntries.length > 1 && (isFiltering || entry.category === "canvas-and-charts") && entry.scenes.length > 1 && onSelectComponent ? () => onSelectComponent(entry.id) : void 0
+        // Multi-card browse pages preview the first example per card to keep every
+        // page under 16 ms; jump pills, search results, single views, and expanded
+        // cards render every example.
+        onShowAll: !isFiltering && pageEntries.length > 1 && entry.scenes.length > 1 && !expandedEntryIds.includes(entry.id) && onExpandEntry !== void 0 ? () => onExpandEntry(entry.id) : void 0
       });
     })
   );

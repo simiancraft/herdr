@@ -432,15 +432,20 @@ export function renderPieChart(
   }
 
   const { cx, cy, outerRadius, innerRadius } = computePieRadii(state.size, state.variant);
-  const geom = computePieChartGeometry(options.slices, {
+  const activeIndex = state.activeSliceIndex;
+  const { geom, shapes } = resolveCachedPieVectorData(
+    instance,
+    options.id,
+    options.slices,
+    state.size,
+    state.variant,
     cx,
     cy,
     outerRadius,
     innerRadius,
-  });
-
-  const activeIndex = state.activeSliceIndex;
-  const shapes = buildPieVectorShapes(options.id, geom.slices, activeIndex, tokens);
+    activeIndex,
+    tokens,
+  );
   const overlayNodes = buildPieOverlayNodes(
     options.id,
     geom,
@@ -460,6 +465,7 @@ export function renderPieChart(
     width: state.size,
     height: state.size,
     shapes,
+    reusePaths: true,
     overlayNodes,
   });
 
@@ -730,6 +736,59 @@ function buildChartHeaderNode(
     );
   }
   return header;
+}
+
+interface CachedPieVectorData {
+  readonly id: string;
+  readonly slices: readonly PieDatumInput[];
+  readonly size: number;
+  readonly variant: PieChartVariant;
+  readonly activeSliceIndex: number | null;
+  readonly tokens: KitTokens;
+  readonly geom: PieChartGeometry;
+  readonly shapes: readonly VectorShapeSpec[];
+}
+
+const PIE_VECTOR_CACHE = new WeakMap<object, CachedPieVectorData>();
+
+function resolveCachedPieVectorData(
+  owner: object,
+  id: string,
+  slices: readonly PieDatumInput[],
+  size: number,
+  variant: PieChartVariant,
+  cx: number,
+  cy: number,
+  outerRadius: number,
+  innerRadius: number,
+  activeSliceIndex: number | null,
+  tokens: KitTokens,
+): { readonly geom: PieChartGeometry; readonly shapes: readonly VectorShapeSpec[] } {
+  const cached = PIE_VECTOR_CACHE.get(owner);
+  if (
+    cached !== undefined &&
+    cached.id === id &&
+    cached.slices === slices &&
+    cached.size === size &&
+    cached.variant === variant &&
+    cached.activeSliceIndex === activeSliceIndex &&
+    cached.tokens === tokens
+  ) {
+    return { geom: cached.geom, shapes: cached.shapes };
+  }
+  const geom = computePieChartGeometry(slices, { cx, cy, outerRadius, innerRadius });
+  const shapes = buildPieVectorShapes(id, geom.slices, activeSliceIndex, tokens);
+  PIE_VECTOR_CACHE.set(owner, {
+    id,
+    slices,
+    size,
+    variant,
+    activeSliceIndex,
+    tokens,
+    geom,
+    shapes,
+  });
+  return { geom, shapes };
 }
 
 function buildPieVectorShapes(
