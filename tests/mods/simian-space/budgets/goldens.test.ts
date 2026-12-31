@@ -244,7 +244,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Agents tab compact (760px, 48 rows)',
-    '9dc351c1e0e98959cccd770099b9d90cd29d9473c3c261c9476335abe6dac511',
+    '6faede04c25f064c4e5d91f67d633d3dc3e9aeaced7c5bdbff29178ecb121757',
   ],
   [
     'Agents tab tiles (1280px, 48 rows)',

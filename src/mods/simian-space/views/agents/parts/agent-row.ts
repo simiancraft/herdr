@@ -113,11 +113,13 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
             div()
               .text_size(TEXT_SIZE.compact)
               .text_color(t.textMuted)
-              .max_w(AGENT_COL_WIDTH.provider)
+              .w(76)
+              .flex_none()
+              .tooltip(formatSoftwareLine(body))
               .truncate()
               .child(body.modelName ?? body.software ?? brand.providerLabel),
           )
-          .child(now),
+          .child(now.flex_1().tooltip(formatAgentNowCell(body).text)),
       );
     }
     if (props.usage !== 'off') info.child(agentUsage(t, body, props.peak));
