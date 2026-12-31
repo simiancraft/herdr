@@ -99,15 +99,41 @@ describe('components/tag', () => {
       expect(gpuiRoleOfNode(action)).toBe('button');
       expect(tabStopInfoOf(action)).toEqual({ tabIndex: 0, tabStop: true });
       expect(attrOfNode(action, 'aria-pressed')).toBe('false');
-      expect(findNodeById(uncontrolled.root(), 'tag-sel-action-edge-left')).toBeNull();
-      expect(findNodeById(uncontrolled.root(), 'tag-sel-action-edge-bottom')).toBeNull();
+      expect(
+        findNodeById(uncontrolled.root(), 'tag-sel-action-edge-left')?.calls.find(
+          (c) => c.method === 'opacity',
+        )?.args[0],
+      ).toBe(0);
+      expect(
+        findNodeById(uncontrolled.root(), 'tag-sel-action-edge-bottom')?.calls.find(
+          (c) => c.method === 'opacity',
+        )?.args[0],
+      ).toBe(0);
 
       uncontrolled.click('tag-sel-action');
       expect(
         attrOfNode(findNodeById(uncontrolled.root(), 'tag-sel-action') ?? action, 'aria-pressed'),
       ).toBe('true');
-      expect(findNodeById(uncontrolled.root(), 'tag-sel-action-edge-left')).not.toBeNull();
-      expect(findNodeById(uncontrolled.root(), 'tag-sel-action-edge-bottom')).not.toBeNull();
+      expect(
+        findNodeById(uncontrolled.root(), 'tag-sel-action-edge-left')?.calls.find(
+          (c) => c.method === 'opacity',
+        )?.args[0],
+      ).toBe(1);
+      expect(
+        findNodeById(uncontrolled.root(), 'tag-sel-action-edge-left')?.calls.find(
+          (c) => c.method === 'transition',
+        )?.args[0],
+      ).toBe('opacity');
+      expect(
+        findNodeById(uncontrolled.root(), 'tag-sel-action-edge-bottom')?.calls.find(
+          (c) => c.method === 'opacity',
+        )?.args[0],
+      ).toBe(1);
+      expect(
+        findNodeById(uncontrolled.root(), 'tag-sel-action-edge-bottom')?.calls.find(
+          (c) => c.method === 'transition',
+        )?.args[0],
+      ).toBe('opacity');
 
       uncontrolled.focus('tag-sel-action');
       uncontrolled.pressKey('Space');

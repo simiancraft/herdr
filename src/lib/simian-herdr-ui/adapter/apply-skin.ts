@@ -37,6 +37,7 @@ import type { KitTokens } from '../skins/tokens.ts';
 
 export interface ApplySkinOptions {
   readonly reducedMotion?: boolean | undefined;
+  readonly selectionTokens?: KitTokens | undefined;
 }
 
 interface AmbientPaintWindow {
@@ -93,7 +94,12 @@ export function applySkinStyle(
   }
 
   applyMotion(element, style, options?.reducedMotion === true);
-  applyVisualOverlays(element, style, partDomId);
+  applyVisualOverlays(
+    element,
+    style,
+    partDomId,
+    options?.reducedMotion ? undefined : options?.selectionTokens,
+  );
 
   return element;
 }
@@ -437,7 +443,13 @@ function applyMotion(el: NativeElement, style: SkinPartStyle, reducedMotion: boo
   }
 }
 
-function applyVisualOverlays(el: NativeElement, style: SkinPartStyle, partDomId: string): void {
+function applyVisualOverlays(
+  el: NativeElement,
+  style: SkinPartStyle,
+  partDomId: string,
+  selectionTokens?: KitTokens,
+): void {
+  const selection = selectionTokens === undefined ? undefined : style.selectionEdges;
   const hasEdgeRules =
     style.edgeRules !== undefined &&
     style.edgeRules !== null &&
@@ -451,6 +463,7 @@ function applyVisualOverlays(el: NativeElement, style: SkinPartStyle, partDomId:
     style.gradient !== undefined ||
     style.gradientStroke !== undefined ||
     hasEdgeRules ||
+    selection !== undefined ||
     style.notch !== undefined ||
     style.glow !== undefined ||
     (style.focusRing !== undefined && style.focusRing !== null) ||
@@ -473,8 +486,8 @@ function applyVisualOverlays(el: NativeElement, style: SkinPartStyle, partDomId:
     }
   }
 
-  if (hasEdgeRules && style.edgeRules !== undefined && style.edgeRules !== null) {
-    appendEdgeRuleOverlays(el, style.edgeRules, partDomId);
+  if (hasEdgeRules || selection) {
+    appendEdgeRuleOverlays(el, style.edgeRules, partDomId, selection, selectionTokens);
   }
 
   if (style.notch !== undefined) {
@@ -504,18 +517,26 @@ function applyVisualOverlays(el: NativeElement, style: SkinPartStyle, partDomId:
   }
 }
 
-function appendEdgeRuleOverlays(el: NativeElement, edges: SkinEdgeRules, partDomId: string): void {
-  if (edges.top !== undefined && edges.top !== null) {
-    el.child(buildSingleEdgeOverlay(edges.top, 'top', `${partDomId}-edge-top`));
-  }
-  if (edges.right !== undefined && edges.right !== null) {
-    el.child(buildSingleEdgeOverlay(edges.right, 'right', `${partDomId}-edge-right`));
-  }
-  if (edges.bottom !== undefined && edges.bottom !== null) {
-    el.child(buildSingleEdgeOverlay(edges.bottom, 'bottom', `${partDomId}-edge-bottom`));
-  }
-  if (edges.left !== undefined && edges.left !== null) {
-    el.child(buildSingleEdgeOverlay(edges.left, 'left', `${partDomId}-edge-left`));
+const EDGE_SIDES = ['top', 'right', 'bottom', 'left'] as const;
+
+function appendEdgeRuleOverlays(
+  el: NativeElement,
+  edges: SkinEdgeRules | null | undefined,
+  partDomId: string,
+  selection?: SkinEdgeRules,
+  tokens?: KitTokens,
+): void {
+  for (const side of EDGE_SIDES) {
+    const active = edges?.[side];
+    const rule = active ?? selection?.[side];
+    if (!rule) continue;
+    const bar = buildSingleEdgeOverlay(rule, side, `${partDomId}-edge-${side}`);
+    if (selection?.[side] && tokens) {
+      bar
+        .opacity(active ? tokens.opacity.full : tokens.opacity.transparent)
+        .transition('opacity', { duration: tokens.motion.fastMs, easing: 'ease-out' });
+    }
+    el.child(bar);
   }
 }
 

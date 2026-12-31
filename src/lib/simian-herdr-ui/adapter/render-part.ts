@@ -321,7 +321,18 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
     NEUTRAL_SKIN,
   );
 
-  applySkinStyle(el, resolvedStyle, domId, { reducedMotion: effectiveReducedMotion });
+  // Checked controls have their own marks. Keep dense grids free of per-cell overlays.
+  const selectable =
+    resolvedStyle.selectionEdges &&
+    part.role !== 'gridcell' &&
+    part.attrs['aria-checked'] === undefined &&
+    (part.attrs['aria-selected'] !== undefined ||
+      part.attrs['aria-pressed'] !== undefined ||
+      (part.key.length > 0 && typeof stateRecord.selected === 'boolean'));
+  applySkinStyle(el, resolvedStyle, domId, {
+    reducedMotion: effectiveReducedMotion,
+    selectionTokens: selectable ? env.tokens : undefined,
+  });
   if (options.styleOverride !== undefined) {
     applySkinStyle(el, options.styleOverride, `${domId}-override`, {
       reducedMotion: effectiveReducedMotion,
