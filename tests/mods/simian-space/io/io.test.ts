@@ -2317,3 +2317,83 @@ describe('factory cache version 4, blueprintVersion check, and derived cache-sha
     expect(FACTORY_CACHE_VERSION).toBe(RECORDED_CACHE_SHAPE.cacheVersion);
   });
 });
+
+const { readRegister, changeRegister } = await import(
+  '../../../../src/mods/simian-space/io/factory-register.ts'
+);
+describe('local factory register', () => {
+  const config = { url: 'https://github.com/orgs/example-org/projects/42', machine: null };
+  test('import once, isolate snapshots, preserve identity and originals, and remember an empty list', async () => {
+    const { deps, files } = makeMemoryCache();
+    await saveBoardConfig(config, deps);
+    const cached = { ...config, factory: makeSampleFactory(), fetchedAtMs: 1760000000000 };
+    await saveCachedFactory(cached, deps);
+    const originals = new Map(files);
+    const initial = await readRegister(deps);
+    const first = initial.entries[0];
+    if (!first) throw new Error('Missing import');
+    expect(first.name).toBe(cached.factory.name);
+    expect(
+      await loadCachedFactory(config.url, null, { ...deps, registrationId: first.id }),
+    ).toEqual(cached);
+    const renamed = await changeRegister(
+      initial,
+      { kind: 'rename', id: first.id, name: ' Ember Kiln ' },
+      deps,
+    );
+    expect(renamed.entries).toEqual([{ ...first, name: 'Ember Kiln' }]);
+    await expect(changeRegister(initial, { kind: 'remove', id: first.id }, deps)).rejects.toThrow();
+    expect(await readRegister(deps)).toEqual(renamed);
+    const added = await changeRegister(
+      renamed,
+      {
+        kind: 'add',
+        name: 'Tidal Archive',
+        config: { ...config, url: 'https://github.com/users/demo/projects/7/views/1' },
+      },
+      deps,
+    );
+    const other = added.entries[1];
+    if (!other) throw new Error('Missing second factory');
+    expect(other.url).toBe('https://github.com/users/demo/projects/7');
+    expect(
+      await loadCachedFactory(config.url, null, { ...deps, registrationId: other.id }),
+    ).toBeNull();
+    const remaining = await changeRegister(added, { kind: 'remove', id: first.id }, deps);
+    await changeRegister(remaining, { kind: 'remove', id: other.id }, deps);
+    expect((await readRegister(deps)).entries).toEqual([]);
+    for (const [key, value] of originals) expect(files.get(key)).toBe(value);
+  });
+  test('reject equivalent addresses, invalid names, oversized writes, and unsafe cache keys', async () => {
+    const { deps } = makeMemoryCache();
+    const initial = await readRegister(deps);
+    const add = { kind: 'add', name: 'Aurora Loom', config } as const;
+    const saved = await changeRegister(initial, add, deps);
+    await expect(
+      changeRegister(
+        saved,
+        {
+          ...add,
+          config: { ...config, url: `${config.url.replace('example', 'Example')}/views/2` },
+        },
+        deps,
+      ),
+    ).rejects.toThrow('already registered');
+    await expect(changeRegister(initial, { ...add, name: '  ' }, deps)).rejects.toThrow();
+    await expect(changeRegister(initial, add, { ...deps, maxBytes: 10 })).rejects.toThrow();
+    await expect(
+      loadCachedFactory(config.url, null, { ...deps, registrationId: '../other' }),
+    ).rejects.toThrow();
+    expect(await readRegister(deps)).toEqual(saved);
+  });
+  test('damaged files never trigger a rewrite or a fallback registration', async () => {
+    for (const path of [BOARD_CONFIG_PATH, `${TEST_HOME}/data/simian-space/factories.json`]) {
+      const { deps, writes } = makeMemoryCache({
+        [BOARD_CONFIG_PATH]: JSON.stringify(config),
+        [path]: '{broken',
+      });
+      await expect(readRegister(deps)).rejects.toThrow();
+      expect(writes).toHaveLength(0);
+    }
+  });
+});

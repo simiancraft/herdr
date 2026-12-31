@@ -36,6 +36,7 @@ export interface CachedFactory {
 }
 
 export interface CacheDeps {
+  registrationId?: string;
   appHome?: () => string;
   checking?: () => boolean;
   readTextFile?: (path: string) => Promise<string | null>;
@@ -169,7 +170,7 @@ export async function loadCachedFactory(
   machine: string | null,
   deps?: CacheDeps,
 ): Promise<CachedFactory | null> {
-  const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
+  const path = resolveDataFile(cacheName(deps), deps);
   const parsed = await readJsonFile(path, deps);
   const entry = parseCachedFactory(parsed);
   const normalizedMachine = machine !== null && machine.trim().length > 0 ? machine.trim() : null;
@@ -195,8 +196,29 @@ export function saveCachedFactory(
   entry: CachedFactory,
   deps?: CacheDeps,
 ): Promise<SaveCacheResult> {
-  const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
+  const path = resolveDataFile(cacheName(deps), deps);
   return writeCompactJsonFile(path, { version: FACTORY_CACHE_VERSION, ...entry }, deps);
+}
+
+export function parseBoardConfig(raw: unknown): BoardConfig | null {
+  if (!isRecord(raw)) return null;
+  if (raw.version !== undefined && raw.version !== BOARD_CONFIG_VERSION) return null;
+  if (typeof raw.url !== 'string') return null;
+  const url = raw.url.trim();
+  if (url.length === 0 || hasControlChar(url)) return null;
+  if (!isNullableString(raw.machine)) return null;
+  const machine = raw.machine === null ? null : raw.machine.trim();
+  if (machine !== null && (machine.length === 0 || hasControlChar(machine))) return null;
+  return {
+    url,
+    machine,
+  };
+}
+
+export function resolveDataFile(fileName: string, deps?: CacheDeps): string {
+  const homeDir = (deps?.appHome ?? appHome)();
+  const normalizedHome = homeDir.replace(/[\\/]+$/, '');
+  return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
 }
 
 function formatMiB(bytes: number): string {
@@ -517,21 +539,6 @@ function parseFactory(raw: unknown): Factory | null {
   };
 }
 
-function parseBoardConfig(raw: unknown): BoardConfig | null {
-  if (!isRecord(raw)) return null;
-  if (raw.version !== undefined && raw.version !== BOARD_CONFIG_VERSION) return null;
-  if (typeof raw.url !== 'string') return null;
-  const url = raw.url.trim();
-  if (url.length === 0 || hasControlChar(url)) return null;
-  if (!isNullableString(raw.machine)) return null;
-  const machine = raw.machine === null ? null : raw.machine.trim();
-  if (machine !== null && (machine.length === 0 || hasControlChar(machine))) return null;
-  return {
-    url,
-    machine,
-  };
-}
-
 function parseCachedFactory(raw: unknown): CachedFactory | null {
   if (!isRecord(raw)) return null;
   if (raw.version !== FACTORY_CACHE_VERSION) return null;
@@ -552,10 +559,11 @@ function parseCachedFactory(raw: unknown): CachedFactory | null {
   };
 }
 
-function resolveDataFile(fileName: string, deps?: CacheDeps): string {
-  const homeDir = (deps?.appHome ?? appHome)();
-  const normalizedHome = homeDir.replace(/[\\/]+$/, '');
-  return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
+function cacheName(deps?: CacheDeps) {
+  const id = deps?.registrationId;
+  if (id === undefined) return FACTORY_CACHE_FILE;
+  if (!/^f-[a-z0-9-]{1,64}$/.test(id)) throw new Error('Invalid factory ID.');
+  return `factory-cache-${id}.json`;
 }
 
 async function readJsonFileDetailed(
