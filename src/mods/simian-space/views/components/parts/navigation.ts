@@ -1,3 +1,4 @@
+import { categoryLabel } from '../../../../../lib/simian-herdr-ui/kitchen-sink.ts';
 /**
  * Category grouping, density switch, the component picker, and pagination controls
  * for the Components catalogue screen.
@@ -9,10 +10,9 @@ import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapte
 import { renderButton } from '../../../../../lib/simian-herdr-ui/components/button/button.ts';
 import { renderCombobox } from '../../../../../lib/simian-herdr-ui/components/combobox/combobox.ts';
 import { renderPagination } from '../../../../../lib/simian-herdr-ui/components/pagination/pagination.ts';
-import {
-  KIT_CATEGORY_LABELS,
-  type KitCatalogueEntry,
-  type KitComponentCategory,
+import type {
+  KitCatalogueEntry,
+  KitComponentCategory,
 } from '../../../../../lib/simian-herdr-ui/components/scene-types.ts';
 import { renderSearch } from '../../../../../lib/simian-herdr-ui/components/search/search.ts';
 import {
@@ -96,7 +96,7 @@ export function renderComponentsToolbar(props: ComponentsToolbarProps): NativeEl
                 .child(
                   renderButton(ctx, {
                     id: `components-cat-${cat}`,
-                    label: `${KIT_CATEGORY_LABELS[cat]} (${count})`,
+                    label: `${categoryLabel(cat)} (${count})`,
                     size: 'xs',
                     variant: 'subtle',
                     selected: activeCategory === cat,
@@ -140,12 +140,12 @@ export function renderComponentsToolbar(props: ComponentsToolbarProps): NativeEl
 
   const matches = new Set(props.categoryEntries.map((e) => e.id));
   const options = populatedCategories.flatMap((kind) =>
-    catalogueIndex.alphabeticalEntriesByCategory[kind]
+    (catalogueIndex.alphabeticalEntriesByCategory[kind] ?? [])
       .filter((e) => matches.has(e.id))
       .map((e) => ({
         value: e.id,
         label: e.title,
-        group: KIT_CATEGORY_LABELS[kind],
+        group: categoryLabel(kind),
         textValue: e.id,
       })),
   );

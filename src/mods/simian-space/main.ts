@@ -88,7 +88,7 @@ export default class SimianSpace extends View {
     (tab, cx) => this.dispatch({ type: 'switch-tab', tab }, cx),
   );
   private readonly debug = new DebugController();
-  private readonly components = new ComponentsController();
+  private readonly components = new ComponentsController(this.worlds, this.debug);
   private clockTask: Task | null = null;
   private focusWatchTask: Task | null = null;
   private actionNotice: string | null = null;
@@ -243,6 +243,7 @@ export default class SimianSpace extends View {
 
   private showsWorlds(nav: NavState = this.nav) {
     return (
+      isSection(cameraFields(nav.camera), 'components') ||
       nav.camera.tab === 'tree' ||
       nav.camera.tab === 'agents' ||
       nav.camera.tab === 'universe' ||
