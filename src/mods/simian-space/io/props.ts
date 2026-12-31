@@ -15,6 +15,8 @@ export interface ParsedModProps {
   initialTab: TopTab | null;
   initialSettingsSection: SettingsSection | null;
   initialScale: UniverseScale | null;
+  /** This copy only holds the keyboard under a terminal window; it shows no map. */
+  keyboardHold: boolean;
 }
 
 const DEFAULT_MOD_PROPS: ParsedModProps = {
@@ -23,6 +25,7 @@ const DEFAULT_MOD_PROPS: ParsedModProps = {
   initialTab: null,
   initialSettingsSection: null,
   initialScale: null,
+  keyboardHold: false,
 };
 
 /**
@@ -45,6 +48,7 @@ export function parseModProps(raw: unknown): ParsedModProps {
     initialTab: parsedTab.tab,
     initialSettingsSection: parsedTab.section,
     initialScale,
+    keyboardHold: typeof raw.keyboardHold === 'number',
   };
 }
 

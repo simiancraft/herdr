@@ -125,10 +125,10 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Planet workspace (870x535)',
     scene: 'Space 0 first planet zoomed with orbiting moons + planet-scale left rail card',
-    measuredElements: 151,
+    measuredElements: 156,
     ceilingElements: 162,
-    measuredHostCalls: 1134,
-    ceilingHostCalls: 1169,
+    measuredHostCalls: 1182,
+    ceilingHostCalls: 1182,
     virtualViewport: null,
     render: () =>
       renderLiveWorkspace('planet', liveFleet.snapshot.systems[0]?.id ?? null, {
@@ -138,10 +138,10 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Moon workspace (870x535, jump to parent)',
     scene: 'Space 0 helper moon zoomed drawing the jump-parent-planet control',
-    measuredElements: 126,
+    measuredElements: 131,
     ceilingElements: 134,
-    measuredHostCalls: 934,
-    ceilingHostCalls: 939,
+    measuredHostCalls: 982,
+    ceilingHostCalls: 982,
     virtualViewport: null,
     render: () =>
       renderLiveWorkspace('planet', liveFleet.snapshot.systems[0]?.id ?? null, {

@@ -481,8 +481,23 @@ describe('model/geometry layoutFactoryDiagram', () => {
     // 120 cells of 8px + 14px; 40 rows of 18px + 70px of bar, padding, and border
     expect(size(120, 40)).toEqual({ width: 974, height: 790 });
     expect(size(40, 10)).toEqual({ width: 654, height: 502 });
-    expect(size(null, null)).toEqual({ width: 654, height: 502 });
-    expect(size(200, 120)).toEqual({ width: 1296, height: 1062 });
+    expect(size(201, 120)).toEqual({ width: 1296, height: 1062 });
+    // Shown nowhere yet, or no size reported: 110x34 in at most 60% of the window
+    expect(size(200, 120)).toEqual({ width: 864, height: 682 });
+    expect(size(null, null)).toEqual({ width: 864, height: 682 });
+    const wide = { width: 2560, height: 1440 };
+    expect(terminalWindowSize({ cols: 200, rows: 120, metrics, viewport: wide })).toEqual({
+      width: 894,
+      height: 682,
+    });
+    expect(terminalWindowSize({ cols: 200, rows: 120, metrics, viewport: null })).toEqual({
+      width: 0.6,
+      height: 0.6,
+    });
+    expect(terminalWindowSize({ cols: 120, rows: 40, metrics, viewport, extraHeight: 1 })).toEqual({
+      width: 974,
+      height: 791,
+    });
     // A window too small for 80x24 gets 90% of it
     expect(
       terminalWindowSize({

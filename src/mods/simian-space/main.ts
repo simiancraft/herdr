@@ -30,6 +30,7 @@ import { ComponentsController } from './runtime/components-controller.ts';
 import { DrawingMeter } from './runtime/drawing-meter.ts';
 import { Explorer, explorerTargetAction } from './runtime/explorer.ts';
 import { FocusController } from './runtime/focus-controller.ts';
+import { holdKeyboard } from './runtime/keyboard-hold.ts';
 import { LiveData } from './runtime/live-data.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
@@ -61,6 +62,7 @@ export default class SimianSpace extends View {
     initialTab: null,
     initialSettingsSection: null,
     initialScale: null,
+    keyboardHold: false,
   };
   private nav: NavState = createInitialNavState(this.modProps);
   private readonly backgrounds = new BackgroundSettings((reducedMotion) => {
@@ -164,8 +166,14 @@ export default class SimianSpace extends View {
     refreshRegistered: (cx, id) => this.live.refreshRegistered(cx, id),
   });
 
+  private keyboardHold: ReturnType<typeof holdKeyboard> | null = null;
+
   override init(_props: unknown, cx: AsyncContext): void {
     this.modProps = readModProps();
+    if (this.modProps.keyboardHold) {
+      this.keyboardHold = holdKeyboard(cx);
+      return;
+    }
     this.nav = createInitialNavState(this.modProps);
     const initialTab = cameraFields(this.nav.camera).tab;
     this.focus.init(cx, { isOverlay: this.modProps.overlay !== null, initialTab });
@@ -208,6 +216,10 @@ export default class SimianSpace extends View {
   }
 
   override close(cx: AsyncContext): void {
+    if (this.keyboardHold) {
+      this.keyboardHold.close();
+      return;
+    }
     this.clockTask?.cancel();
     this.clockTask = null;
     this.focusWatchTask?.cancel();
@@ -336,6 +348,7 @@ export default class SimianSpace extends View {
   }
 
   override render(): NativeElement {
+    if (this.keyboardHold) return this.keyboardHold.render();
     const moving =
       this.nav.camera.tab === 'universe' && !this.nav.reducedMotion && this.explorer.movingMap;
     return this.live.snapshots.frame(moving, () => this.drawFrame());

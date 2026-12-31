@@ -361,6 +361,32 @@ describe('Universe views', () => {
     expect(pill?.tooltipText).toBe('2 moons total · 1 direct · 1 needs you');
   });
 
+  test('zoomed planet offers Terminal and Focus beside Inspect', () => {
+    const snap = buildDemoSnapshot(NOW);
+    const planet = snap.bodies.find((b) => b.parentId === null);
+    const sys = snap.systems.find((s) => s.id === planet?.systemId);
+    const calls: string[] = [];
+    const root = renderPlanetScale(
+      makeUniverseProps(snap, {
+        scale: 'planet',
+        machineId: sys?.machineId ?? null,
+        systemId: sys?.id ?? null,
+        planetId: planet?.id ?? null,
+        openTerminal: (body: { id: string }) => calls.push(`terminal:${body.id}`),
+        terminalAction: () => ({ available: true, tooltip: 'Open' }),
+        focusAgent: (body: { id: string }) => calls.push(`focus:${body.id}`),
+        focusAction: () => ({ available: false, reason: 'No pane' }),
+      }),
+    );
+    const click = { click_count: 1 };
+    findById(root, `system-terminal-${planet?.id}`)?.onClick?.(click, {
+      stop_propagation: () => {},
+    });
+    expect(calls).toEqual([`terminal:${planet?.id}`]);
+    expect(findById(root, `system-focus-${planet?.id}`)?.tooltipText).toBe('No pane');
+    expect(findById(root, 'planet-details')).not.toBeNull();
+  });
+
   test('zoomed planet header location uses placed system machine and separates differing host', () => {
     const input: LiveInput = {
       machines: [
@@ -1954,7 +1980,8 @@ describe('Universe views', () => {
     );
     const blockedOrbitSvg = findNodes(
       zoomedBlockedRoot,
-      (n) => n.kind === 'svg',
+      // The orbit ring, not a button's icon.
+      (n) => n.kind === 'svg' && Number(lastCallArg(n, 'size') ?? 0) > 40,
     )[0] as RecordedNode;
     expect(blockedOrbitSvg).toBeDefined();
     expect(lastCallArg(blockedOrbitSvg, 'text_color')).toBe(t.blocked);
@@ -1986,7 +2013,8 @@ describe('Universe views', () => {
     );
     const workingOrbitSvg = findNodes(
       zoomedWorkingRoot,
-      (n) => n.kind === 'svg',
+      // The orbit ring, not a button's icon.
+      (n) => n.kind === 'svg' && Number(lastCallArg(n, 'size') ?? 0) > 40,
     )[0] as RecordedNode;
     expect(lastCallArg(workingOrbitSvg, 'text_color')).toBe(t.working);
     const workingOrbitSize = lastCallArg(workingOrbitSvg, 'size') as number;

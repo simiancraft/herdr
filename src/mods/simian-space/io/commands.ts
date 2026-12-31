@@ -17,6 +17,7 @@ import {
 import {
   parseTerminalMetrics,
   TERMINAL_BAR_H,
+  TERMINAL_HOLD_H,
   terminalWindowSize,
   terminalWindowSlot,
   terminalWindowSpot,
@@ -109,10 +110,14 @@ export function openTerminalWindow(
     }
     const metrics = parseTerminalMetrics((deps?.settings ?? settings)());
     const viewport = (deps?.readWindowViewport ?? readWindowViewportSize)();
+    // A dialog closes so that its windows can be seen. The keyboard would then go to the
+    // terminal underneath, perhaps another agent's, so the window holds it until clicked.
+    const hold = overlayId !== null;
     const size = terminalWindowSize({
       ...readGrid(body.address, entries),
       metrics,
       viewport,
+      extraHeight: hold ? TERMINAL_HOLD_H : 0,
     });
     const { slot, next } = terminalWindowSlot(
       (deps?.shared ?? shared)(TERMINAL_WINDOWS_KEY),
@@ -132,6 +137,16 @@ export function openTerminalWindow(
             content: { mod: 'peek', props: { terminal: body.address } },
           },
           { type: 'block', content: { terminal: body.address } },
+          ...(hold
+            ? [
+                {
+                  type: 'block' as const,
+                  size: { px: TERMINAL_HOLD_H },
+                  // A new value each time, so that opening the same window again holds again.
+                  content: { mod: 'simian-space', props: { keyboardHold: Date.now() } },
+                },
+              ]
+            : []),
         ],
       },
     });

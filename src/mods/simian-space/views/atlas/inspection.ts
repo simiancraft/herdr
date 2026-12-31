@@ -229,7 +229,6 @@ function actions(p: SpatialProps, site: Site, center: (site: Site, cx: Context) 
         icon: ICONS.tree,
         label: body ? undefined : 'Tree',
         tooltip: 'Show in Tree',
-        tone: 'accent',
         onClick: (cx) => p.showOther(site.target, cx),
       }).accessibility_label('Show in Tree'),
     );

@@ -36,6 +36,7 @@ const EMPTY: ParsedModProps = {
   initialTab: null,
   initialSettingsSection: null,
   initialScale: null,
+  keyboardHold: false,
 };
 
 describe('parseModProps', () => {
@@ -62,6 +63,7 @@ describe('parseModProps', () => {
       initialTab: 'factories',
       initialSettingsSection: null,
       initialScale: 'system',
+      keyboardHold: false,
     });
   });
 
@@ -69,10 +71,12 @@ describe('parseModProps', () => {
     expect(parseModProps({ scale: 'universe' })).toEqual({
       ...EMPTY,
       initialScale: 'all',
+      keyboardHold: false,
     });
     expect(parseModProps({ scale: 'all' })).toEqual({
       ...EMPTY,
       initialScale: 'all',
+      keyboardHold: false,
     });
   });
 

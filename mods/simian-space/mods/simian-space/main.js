@@ -288,10 +288,16 @@ var RAIL_NAV_MIN_SLOT_W = 60;
 var CELL_WIDTH_PER_FONT_PX = 0.6;
 var LINE_HEIGHT_PER_FONT_PX = 1.32;
 var TERMINAL_BAR_H = 32;
+var TERMINAL_HOLD_H = 1;
 var TERMINAL_WINDOW_BORDER = 1;
 var TERMINAL_MIN_COLS = 80;
 var TERMINAL_MIN_ROWS = 24;
 var TERMINAL_WINDOW_SHARE = 0.9;
+var UNSHOWN_COLS = 200;
+var UNSHOWN_ROWS = 120;
+var COMFORTABLE_COLS = 110;
+var COMFORTABLE_ROWS = 34;
+var COMFORTABLE_WINDOW_SHARE = 0.6;
 var TERMINAL_CASCADE_STEP = 28;
 var TERMINAL_CASCADE_ORIGIN = 24;
 var TERMINAL_SLOT_LIMIT = 64;
@@ -313,21 +319,35 @@ function parseTerminalMetrics(raw) {
 }
 function terminalWindowSize(opts) {
   const { metrics, viewport: viewport2 } = opts;
+  const unshown = opts.cols === null || opts.rows === null || opts.cols === UNSHOWN_COLS && opts.rows === UNSHOWN_ROWS;
+  const share = unshown ? COMFORTABLE_WINDOW_SHARE : TERMINAL_WINDOW_SHARE;
   if (!isValidViewportSize(viewport2)) {
-    return { width: TERMINAL_WINDOW_SHARE, height: TERMINAL_WINDOW_SHARE };
+    return { width: share, height: share };
   }
   const { zoom, fontSize } = metrics;
   const cellW = Math.max(1, Math.floor(fontSize * CELL_WIDTH_PER_FONT_PX * metrics.cellWidth));
   const cellH = Math.max(1, Math.floor(fontSize * LINE_HEIGHT_PER_FONT_PX * metrics.lineHeight));
   const chromeW = 2 * (metrics.paddingX + TERMINAL_WINDOW_BORDER) * zoom;
-  const chromeH = (TERMINAL_BAR_H + 2 * (metrics.paddingY + TERMINAL_WINDOW_BORDER)) * zoom;
+  const chromeH = (TERMINAL_BAR_H + (opts.extraHeight ?? 0) + 2 * (metrics.paddingY + TERMINAL_WINDOW_BORDER)) * zoom;
   const fit = (cells2, min, cell, chrome, room) => {
     const wanted = Math.ceil((Math.max(min, cells2 ?? min) * cell + chrome) / zoom - 1e-6);
-    return Math.max(2, Math.min(wanted, Math.floor(room * TERMINAL_WINDOW_SHARE / zoom)));
+    return Math.max(2, Math.min(wanted, Math.floor(room * share / zoom)));
   };
   return {
-    width: fit(opts.cols, TERMINAL_MIN_COLS, cellW, chromeW, viewport2.width),
-    height: fit(opts.rows, TERMINAL_MIN_ROWS, cellH, chromeH, viewport2.height)
+    width: fit(
+      unshown ? COMFORTABLE_COLS : opts.cols,
+      TERMINAL_MIN_COLS,
+      cellW,
+      chromeW,
+      viewport2.width
+    ),
+    height: fit(
+      unshown ? COMFORTABLE_ROWS : opts.rows,
+      TERMINAL_MIN_ROWS,
+      cellH,
+      chromeH,
+      viewport2.height
+    )
   };
 }
 function terminalWindowSpot(slot, size2, zoom, viewport2) {
@@ -2532,10 +2552,12 @@ function openTerminalWindow(body, overlayId, deps) {
     }
     const metrics = parseTerminalMetrics((deps?.settings ?? settings)());
     const viewport2 = (deps?.readWindowViewport ?? readWindowViewportSize)();
+    const hold = overlayId !== null;
     const size2 = terminalWindowSize({
       ...readGrid(body.address, entries),
       metrics,
-      viewport: viewport2
+      viewport: viewport2,
+      extraHeight: hold ? TERMINAL_HOLD_H : 0
     });
     const { slot, next } = terminalWindowSlot(
       (deps?.shared ?? shared)(TERMINAL_WINDOWS_KEY),
@@ -2554,7 +2576,15 @@ function openTerminalWindow(body, overlayId, deps) {
             size: { px: TERMINAL_BAR_H },
             content: { mod: "peek", props: { terminal: body.address } }
           },
-          { type: "block", content: { terminal: body.address } }
+          { type: "block", content: { terminal: body.address } },
+          ...hold ? [
+            {
+              type: "block",
+              size: { px: TERMINAL_HOLD_H },
+              // A new value each time, so that opening the same window again holds again.
+              content: { mod: "simian-space", props: { keyboardHold: Date.now() } }
+            }
+          ] : []
         ]
       }
     });
@@ -2844,7 +2874,7 @@ function terminalAction(mode, isReplay, hostUnavailable) {
   if (mode === "demo") return { available: false, reason: DEMO_UNAVAILABLE_REASON };
   if (isReplay) return { available: false, reason: "Return to Live before opening a terminal" };
   if (hostUnavailable) return { available: false, reason: "Machine unavailable" };
-  return { available: true, tooltip: "Open terminal" };
+  return { available: true, tooltip: "Open terminal, click it to type" };
 }
 function isValidGithubHttpsUrl(raw) {
   return GITHUB_HTTPS_URL.test(raw);
@@ -4391,7 +4421,8 @@ var DEFAULT_MOD_PROPS = {
   overlay: null,
   initialTab: null,
   initialSettingsSection: null,
-  initialScale: null
+  initialScale: null,
+  keyboardHold: false
 };
 function parseModProps(raw) {
   if (!isRecord(raw)) {
@@ -4406,7 +4437,8 @@ function parseModProps(raw) {
     overlay,
     initialTab: parsedTab.tab,
     initialSettingsSection: parsedTab.section,
-    initialScale
+    initialScale,
+    keyboardHold: typeof raw.keyboardHold === "number"
   };
 }
 function readModProps() {
@@ -52820,17 +52852,19 @@ function renderPlanetScale(props2) {
     ).child(
       div88().text_color(t.text).text_size(TEXT_SIZE.body).truncate().child(formatPlanetCardTask(planet2).text)
     ),
-    ...props2.selection.kind === "none" ? [
-      button(t, {
-        id: "planet-details",
-        icon: ICONS.info,
-        label: "Inspect",
-        tooltip: "Inspect agent",
-        tone: "ghost",
-        size: "xs",
-        onClick: (cx) => handlers.onSelectPlanet(planet2.id, cx)
-      })
-    ] : [],
+    renderTerminalActions(t, planet2, props2).children(
+      props2.selection.kind === "none" ? [
+        button(t, {
+          id: "planet-details",
+          icon: ICONS.info,
+          label: "Inspect",
+          tooltip: "Inspect agent",
+          tone: "ghost",
+          size: "xs",
+          onClick: (cx) => handlers.onSelectPlanet(planet2.id, cx)
+        })
+      ] : []
+    ),
     ...helperLinks(
       t,
       planet2,
@@ -104847,7 +104881,6 @@ function actions(p, site, center2) {
       icon: ICONS.tree,
       label: body ? void 0 : "Tree",
       tooltip: "Show in Tree",
-      tone: "accent",
       onClick: (cx) => p.showOther(site.target, cx)
     }).accessibility_label("Show in Tree")
   );
@@ -109177,6 +109210,25 @@ function ensureScopedKeyBindings(cx) {
     win?.sessionStorage?.setItem?.(KEYS_BOUND_SESSION_KEY, KEYS_BOUND_SESSION_VALUE);
   } catch {
   }
+}
+
+// src/mods/simian-space/runtime/keyboard-hold.ts
+import { div as div213 } from "gpui-kit";
+var HOLD_DELAY_MS = 100;
+function holdKeyboard(cx) {
+  const handle = cx.focus_handle();
+  const timer = cx.timer.every(HOLD_DELAY_MS, (tickCx) => {
+    timer.cancel();
+    handle.focus();
+    tickCx.notify();
+  });
+  return {
+    render: () => div213().id("keyboard-hold").size_full().overflow_hidden().track_focus(handle),
+    close: () => {
+      timer.cancel();
+      handle.release();
+    }
+  };
 }
 
 // src/mods/simian-space/io/factory-looks.ts
@@ -116525,14 +116577,14 @@ function syncTextInputValue(input, nextValue, setSyncing) {
 
 // src/mods/simian-space/views/shell/index.ts
 import { v_flex as v_flex160 } from "gpui-base";
-import { div as div219, image as image23 } from "gpui-kit";
+import { div as div220, image as image23 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
 import { h_flex as h_flex153 } from "gpui-base";
-import { div as div214, svg as svg39 } from "gpui-kit";
+import { div as div215, svg as svg39 } from "gpui-kit";
 
 // src/mods/simian-space/ui/dot.ts
-import { div as div213 } from "gpui-kit";
+import { div as div214 } from "gpui-kit";
 var DOT_TONE_COLOR = {
   neutral: (t) => t.text,
   muted: (t) => t.textMuted,
@@ -116559,7 +116611,7 @@ function dot(t, options) {
   const sizeSpec = DOT_SIZE_SPEC[options.size ?? "sm"];
   const color2 = DOT_TONE_COLOR[options.tone](t);
   const hollow = options.hollow === true;
-  let el = div213().w(sizeSpec.diameter).h(sizeSpec.diameter).rounded(sizeSpec.radius).flex_none();
+  let el = div214().w(sizeSpec.diameter).h(sizeSpec.diameter).rounded(sizeSpec.radius).flex_none();
   if (hollow) {
     el = el.border(sizeSpec.borderWidth).border_color(color2);
   } else {
@@ -116588,7 +116640,7 @@ function renderActionNoticeBar(t, message, onDismiss, focused = false) {
     id: "action-notice-bar",
     tone: "danger",
     variant: "strip",
-    contentZone: div214().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
+    contentZone: div215().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
     actionZone: button(t, {
       id: "action-notice-dismiss",
       icon: ICONS.close,
@@ -116665,7 +116717,7 @@ function renderTimelinePip(props2, ev, focusedId) {
     focused: focusedId === id,
     tooltip: ev.atMs !== null ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}` : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
     leadingZone: dot(t, { tone: EVENT_PIP_DOT_TONE[ev.kind] }),
-    trailingZone: div214().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
+    trailingZone: div215().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
     onClick: (cx) => handlers.onSelectReplayEvent(ev.id, cx)
   });
 }
@@ -116695,23 +116747,23 @@ function renderFooterControls(props2, focusedId) {
       onClick: (cx) => handlers.onToggleReducedMotion(cx)
     })
   ).child(
-    div214().pl(SPACE.s4).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
+    div215().pl(SPACE.s4).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
   ).child(aboutBtn);
 }
 
 // src/mods/simian-space/views/shell/parts/focus-hint-bar.ts
 import { h_flex as h_flex154 } from "gpui-base";
-import { div as div215 } from "gpui-kit";
+import { div as div216 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
 function renderFocusHintBar(t, hint) {
   return h_flex154().id(FOCUS_HINT_ID).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
-    div215().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint)
+    div216().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint)
   );
 }
 
 // src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
 import { h_flex as h_flex155, v_flex as v_flex157 } from "gpui-base";
-import { div as div216 } from "gpui-kit";
+import { div as div217 } from "gpui-kit";
 function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
   return card2(t, {
     id: "current-system",
@@ -116722,11 +116774,11 @@ function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handle
     gap: "tiny",
     focused: focusedId === "current-system",
     headerZone: sectionEyebrow(t, coldStartSystem.heading),
-    contentZone: div216().font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
+    contentZone: div217().font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
     itemZones: [
-      div216().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
+      div217().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
     ],
-    footerZone: div216().pt(SPACE.s1).text_size(TEXT_SIZE.body).text_color(t.link).child("Open system  →"),
+    footerZone: div217().pt(SPACE.s1).text_size(TEXT_SIZE.body).text_color(t.link).child("Open system  →"),
     onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
   });
 }
@@ -116742,8 +116794,8 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home2) {
     gap: "tiny",
     focused: focusedId === "rail-board-setup",
     headerZone: sectionEyebrow(t, "Factories"),
-    contentZone: div216().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home2.line),
-    footerZone: div216().text_size(TEXT_SIZE.caption).text_color(home2.settings ? t.link : t.textDim).truncate().child(home2.detail),
+    contentZone: div217().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home2.line),
+    footerZone: div217().text_size(TEXT_SIZE.caption).text_color(home2.settings ? t.link : t.textDim).truncate().child(home2.detail),
     onClick: (cx) => home2.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
   });
 }
@@ -116764,9 +116816,9 @@ function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
     gap: "md",
     headerZone: sectionEyebrow(t, formatRoleHeading(activePlanet.role)),
     contentZone: v_flex157().gap(SPACE.s3).child(
-      div216().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
+      div217().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
     ).child(
-      div216().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
+      div217().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
     ),
     itemZones: [separator(t)],
     footerZone: h_flex155().w_full().gap(SPACE.s6).child(
@@ -116803,22 +116855,22 @@ function renderUniverseLegendCard(t, hasUnknownStatus) {
     gap: "snug",
     headerZone: sectionEyebrow(t, "Legend & Signals"),
     itemZones: [...legendRows(t, hasUnknownStatus), separator(t)],
-    footerZone: div216().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Click to inspect or double-click to zoom.")
+    footerZone: div217().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Click to inspect or double-click to zoom.")
   });
 }
 function legendRows(t, hasUnknownStatus) {
   const legendItems = [
-    div216().text_size(TEXT_SIZE.body).text_color(t.working).child("◈ Working"),
-    div216().text_size(TEXT_SIZE.body).text_color(t.blocked).child("! Waiting for you"),
-    div216().text_size(TEXT_SIZE.body).text_color(t.done).child("● Finished · unseen result")
+    div217().text_size(TEXT_SIZE.body).text_color(t.working).child("◈ Working"),
+    div217().text_size(TEXT_SIZE.body).text_color(t.blocked).child("! Waiting for you"),
+    div217().text_size(TEXT_SIZE.body).text_color(t.done).child("● Finished · unseen result")
   ];
   if (hasUnknownStatus) {
     legendItems.push(
-      div216().text_size(TEXT_SIZE.body).text_color(t.textDim).child("? Unknown status")
+      div217().text_size(TEXT_SIZE.body).text_color(t.textDim).child("? Unknown status")
     );
   }
   legendItems.push(
-    div216().text_size(TEXT_SIZE.body).text_color(t.textDim).child(
+    div217().text_size(TEXT_SIZE.body).text_color(t.textDim).child(
       "☾ Moon · child agent\nColor · provider / model\nClouds · context used\nPlanet and moon speed · token use\nDashed orbit · rate unknown"
     )
   );
@@ -116827,7 +116879,7 @@ function legendRows(t, hasUnknownStatus) {
 
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
 import { v_flex as v_flex158 } from "gpui-base";
-import { div as div217 } from "gpui-kit";
+import { div as div218 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview, narrow = false, look) {
   const history = hasOverview ? factoryActivity(active, nowMs).history : null;
   const baseTokens = simianSpaceTokens();
@@ -116879,7 +116931,7 @@ function renderCurrentBoard(t, f, focusedId, handlers, hasOverview, look) {
       focused: focusedId === `rail-fac-${f.id}`,
       ariaRole: "button",
       tooltip: hasOverview ? `All factories · ${f.name} · ${f.sourceLabel}` : `${f.name} · ${f.sourceLabel}`,
-      titleZone: div217().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(look ? t.text : t.cyan).truncate().when(
+      titleZone: div218().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(look ? t.text : t.cyan).truncate().when(
         look !== void 0,
         (el) => el.border_b(RULE.accent).border_color(look?.hex ?? t.cyan).pb(SPACE.s1)
       ).child(f.name),
@@ -116948,7 +117000,7 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   ).when(
     railUnavailable !== null,
     (el) => el.child(
-      div217().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
+      div218().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
     )
   );
 }
@@ -117162,7 +117214,7 @@ function renderLeftRail(props2) {
 
 // src/mods/simian-space/views/shell/top-bar.ts
 import { h_flex as h_flex156 } from "gpui-base";
-import { div as div218 } from "gpui-kit";
+import { div as div219 } from "gpui-kit";
 var NEEDS_YOU_WIDE_W = 122;
 var NEEDS_YOU_NARROW_W = 59;
 var DECISIONS_WIDE_W = 118;
@@ -117196,7 +117248,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet2 !== null ? formatNarrowPlanetContext(planet2, sys) : null : null;
   const cluster = h_flex156().flex_1().items_center().gap(factory ? SPACE.s8 : SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId));
   cluster.child(
-    (factory ? div218().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title")
+    (factory ? div219().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title")
   );
   if (prevFactory && nextFactory) {
     cluster.child(
@@ -117225,12 +117277,12 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   }
   if (factory && !props2.narrowWindow)
     cluster.child(
-      div218().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
+      div219().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
     );
   return cluster.when(
     narrowUniverseContext !== null,
     (el) => el.child(
-      div218().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(narrowUniverseContext ?? "")
+      div219().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(narrowUniverseContext ?? "")
     )
   ).when(
     tab === "universe" && !props2.narrowWindow,
@@ -117341,7 +117393,7 @@ function renderDecisionsSlot(props2, focusedId) {
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
   const current = props2.factoryId === null ? null : props2.index.factoryById.get(props2.factoryId) ?? null;
   const badge3 = decisionBadge(snapshot.factories, current);
-  if (!badge3) return div218().w(slotWidth).h(CONTROL.buttonH).flex_none();
+  if (!badge3) return div219().w(slotWidth).h(CONTROL.buttonH).flex_none();
   const { count, unread, hint } = badge3;
   const plus = unread > 0 ? "+" : "";
   return toggleChip(t, {
@@ -117390,7 +117442,7 @@ function renderWorkspaceShell(props2) {
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
   const placeSky = props2.placeSky?.path;
-  const skyZone = div219().id("simian-space-sky").absolute().inset_0().overflow_hidden();
+  const skyZone = div220().id("simian-space-sky").absolute().inset_0().overflow_hidden();
   const scene = props2.placeSky?.scene ?? "cinder";
   const customPicture = props2.placeSky?.customPicture === true || props2.placeSky?.topCustomPicture === true;
   if (scene !== "plain") {
@@ -117403,7 +117455,7 @@ function renderWorkspaceShell(props2) {
       if (!shellProps.reducedMotion) {
         for (const overlay of props2.placeSky?.overlays ?? []) {
           const overlaySrc = overlay.path ?? `mods/simian-space/sky-${scene}-base.svg`;
-          const layer = div219().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
+          const layer = div220().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
             duration: overlay.duration,
             ...overlay.delay !== void 0 ? { delay: overlay.delay } : {},
             easing: overlay.easing ?? "ease-out"
@@ -117418,7 +117470,7 @@ function renderWorkspaceShell(props2) {
           skyZone.child(layer);
         }
       }
-      skyZone.child(div219().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
+      skyZone.child(div220().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
     } else {
       skyZone.child(
         renderGalacticBackdrop(
@@ -117448,7 +117500,7 @@ function renderWorkspaceShell(props2) {
   if (pending2) {
     const hidden = 0;
     skyZone.child(
-      div219().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
+      div220().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
         if (size2.width > 0) props2.placeSky?.loaded(cx);
       }).child(image23(pending2)).opacity(hidden)
     );
@@ -117492,7 +117544,7 @@ function renderWorkspaceShell(props2) {
       contentZone: renderLegendSummary(t, shellProps.index.hasUnknownStatus)
     });
     canvasZone = v_flex160().size_full().relative().child(canvasZone).child(
-      div219().absolute().right(SPACE.s12).bottom(SPACE.s24 * 2).child(legend)
+      div220().absolute().right(SPACE.s12).bottom(SPACE.s24 * 2).child(legend)
     );
   }
   return workspaceLayout({
@@ -117526,7 +117578,8 @@ var SimianSpace = class extends View2 {
     overlay: null,
     initialTab: null,
     initialSettingsSection: null,
-    initialScale: null
+    initialScale: null,
+    keyboardHold: false
   };
   nav = createInitialNavState(this.modProps);
   backgrounds = new BackgroundSettings((reducedMotion) => {
@@ -117623,8 +117676,13 @@ var SimianSpace = class extends View2 {
     },
     refreshRegistered: (cx, id) => this.live.refreshRegistered(cx, id)
   });
+  keyboardHold = null;
   init(_props, cx) {
     this.modProps = readModProps();
+    if (this.modProps.keyboardHold) {
+      this.keyboardHold = holdKeyboard(cx);
+      return;
+    }
     this.nav = createInitialNavState(this.modProps);
     const initialTab = cameraFields(this.nav.camera).tab;
     this.focus.init(cx, { isOverlay: this.modProps.overlay !== null, initialTab });
@@ -117660,6 +117718,10 @@ var SimianSpace = class extends View2 {
     }
   }
   close(cx) {
+    if (this.keyboardHold) {
+      this.keyboardHold.close();
+      return;
+    }
     this.clockTask?.cancel();
     this.clockTask = null;
     this.focusWatchTask?.cancel();
@@ -117754,6 +117816,7 @@ var SimianSpace = class extends View2 {
     }
   }
   render() {
+    if (this.keyboardHold) return this.keyboardHold.render();
     const moving2 = this.nav.camera.tab === "universe" && !this.nav.reducedMotion && this.explorer.movingMap;
     return this.live.snapshots.frame(moving2, () => this.drawFrame());
   }
