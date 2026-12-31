@@ -6386,7 +6386,7 @@ function generateHostPlanetSvg(def, pixelSize, timeSec = 0) {
   const definition = def.planet ?? planetPresets[def.world];
   const clampedTime = Math.max(0, Math.min(SVG_WEATHER_DURATION_SEC, timeSec));
   const t0 = nowPerfMs();
-  const svg41 = renderPlanet({
+  const svg42 = renderPlanet({
     definition,
     renderer: "host",
     pixelSize,
@@ -6394,20 +6394,20 @@ function generateHostPlanetSvg(def, pixelSize, timeSec = 0) {
   });
   const generateMs = nowPerfMs() - t0;
   return {
-    svg: svg41,
+    svg: svg42,
     generateMs,
-    bytes: utf8ByteLength(svg41)
+    bytes: utf8ByteLength(svg42)
   };
 }
 function generateHostPlanetGlowSvg(def, pixelSize) {
   const definition = def.planet ?? planetPresets[def.world];
   const t0 = nowPerfMs();
-  const svg41 = renderPlanetGlow(definition, pixelSize, "host");
+  const svg42 = renderPlanetGlow(definition, pixelSize, "host");
   const generateMs = nowPerfMs() - t0;
   return {
-    svg: svg41,
+    svg: svg42,
     generateMs,
-    bytes: utf8ByteLength(svg41)
+    bytes: utf8ByteLength(svg42)
   };
 }
 function hashPlanetDefinition(def) {
@@ -6457,12 +6457,12 @@ function generateHostTurningFrameSvg(def, phase, size2, paths) {
   const definition = def.planet ?? planetPresets[def.world];
   const wrapped = Number.isFinite(phase) ? (phase % 1 + 1) % 1 : 0;
   const t0 = nowPerfMs();
-  const svg41 = framePlanet(definition, wrapped, size2, paths, "host");
+  const svg42 = framePlanet(definition, wrapped, size2, paths, "host");
   const generateMs = nowPerfMs() - t0;
   return {
-    svg: svg41,
+    svg: svg42,
     generateMs,
-    bytes: utf8ByteLength(svg41)
+    bytes: utf8ByteLength(svg42)
   };
 }
 function fnv1a32(text2, seed2) {
@@ -7265,11 +7265,11 @@ var SvgPlanetAssetStore = class {
     }
     return dir;
   }
-  async writeIfChanged(fileName, svg41) {
-    if (this.writtenContent.get(fileName) === svg41) return false;
+  async writeIfChanged(fileName, svg42) {
+    if (this.writtenContent.get(fileName) === svg42) return false;
     const dir = await this.ensureDir();
-    await writeFile(join2(dir, fileName), svg41);
-    this.writtenContent.set(fileName, svg41);
+    await writeFile(join2(dir, fileName), svg42);
+    this.writtenContent.set(fileName, svg42);
     return true;
   }
 };
@@ -35498,7 +35498,7 @@ function renderConfigNoticeBanner(t, configNotice) {
 
 // src/mods/simian-space/views/factory/parts/overview.ts
 import { h_flex as h_flex31, v_flex as v_flex25 } from "gpui-base";
-import { div as div37, image as image5 } from "gpui-kit";
+import { div as div37, image as image5, svg as svg9 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/bar-chart/bar-chart.ts
 import { h_flex as h_flex30, v_flex as v_flex24 } from "gpui-base";
@@ -40840,6 +40840,777 @@ var SIMIAN_SPACE_SKIN = defineSkin({
   }
 });
 
+// src/mods/simian-space/model/blueprint.data.ts
+var BURNDOWN_BLUEPRINT = {
+  source: {
+    machine: "0c6ff6f6f2cfc0e940ba591a2baec3f6139370dd",
+    lanes: "1f221aa4e5c2d509478272b0f1f4b9021072aecb"
+  },
+  contentDigest: "93f19fe1abadd5d21ed2e456b41f4ecae7c93df058614a57562003db55fc8a79",
+  phases: [
+    { key: "appraisal", label: "Appraisal", emoji: "📏", color: "BLUE" },
+    { key: "ready", label: "Ready", emoji: "🟢", color: "GREEN" },
+    { key: "carving", label: "Carving", emoji: "🔪", color: "PURPLE" },
+    { key: "work", label: "Work", emoji: "🔨", color: "YELLOW" },
+    { key: "review", label: "Review", emoji: "🔍", color: "ORANGE" },
+    { key: "landing", label: "Landing", emoji: "🚀", color: "GREEN" },
+    { key: "waits", label: "Waits", emoji: "⏳", color: "GRAY" },
+    { key: "dead-letters", label: "Dead letters", emoji: "☠️", color: "RED" },
+    { key: "panel", label: "Panel", emoji: "⚖️", color: "ORANGE" },
+    { key: "human", label: "Human", emoji: "🙋", color: "PINK" },
+    { key: "terminal", label: "Done", emoji: "✅", color: "GRAY" }
+  ],
+  lanes: [
+    {
+      key: "A1",
+      phase: "appraisal",
+      name: "Inbox",
+      label: "📏 Inbox",
+      state: "ticket.appraisal.inbox",
+      role: "work"
+    },
+    {
+      key: "A2",
+      phase: "appraisal",
+      name: "Appraising",
+      label: "📏 Appraising",
+      state: "ticket.appraisal.appraising",
+      role: "work"
+    },
+    {
+      key: "A3",
+      phase: "appraisal",
+      name: "Confirming close",
+      label: "📏 Confirming close",
+      state: "ticket.appraisal.confirmingClose",
+      role: "work"
+    },
+    {
+      key: "B1",
+      phase: "ready",
+      name: "Ready",
+      label: "🟢 Ready",
+      state: "ticket.ready.ready",
+      role: "work"
+    },
+    {
+      key: "C1",
+      phase: "carving",
+      name: "To carve",
+      label: "🔪 To carve",
+      state: "ticket.carving.toCarve",
+      role: "work"
+    },
+    {
+      key: "C2",
+      phase: "carving",
+      name: "Carving",
+      label: "🔪 Carving",
+      state: "ticket.carving.carving",
+      role: "work"
+    },
+    {
+      key: "C3",
+      phase: "carving",
+      name: "Confirming cut",
+      label: "🔪 Confirming cut",
+      state: "ticket.carving.confirmingCut",
+      role: "work"
+    },
+    {
+      key: "C4",
+      phase: "carving",
+      name: "Spawning children",
+      label: "🔪 Spawning children",
+      state: "ticket.carving.spawningChildren",
+      role: "work"
+    },
+    {
+      key: "C5",
+      phase: "carving",
+      name: "Epic: children in flight",
+      label: "🔪 Epic: children in flight",
+      state: "ticket.carving.childrenInFlight",
+      role: "work"
+    },
+    {
+      key: "C6",
+      phase: "carving",
+      name: "Revisiting",
+      label: "🔪 Revisiting",
+      state: "ticket.carving.revisiting",
+      role: "work"
+    },
+    {
+      key: "C7",
+      phase: "carving",
+      name: "Rolling up",
+      label: "🔪 Rolling up",
+      state: "ticket.carving.rollingUp",
+      role: "work"
+    },
+    {
+      key: "D4",
+      phase: "work",
+      name: "Sent back",
+      label: "🔨 Sent back",
+      state: "ticket.work.sentBack",
+      role: "work"
+    },
+    {
+      key: "D1",
+      phase: "work",
+      name: "Coding",
+      label: "🔨 Coding",
+      state: "ticket.work.coding",
+      role: "work"
+    },
+    {
+      key: "D2",
+      phase: "work",
+      name: "Proving",
+      label: "🔨 Proving",
+      state: "ticket.work.proving",
+      role: "work"
+    },
+    {
+      key: "D3",
+      phase: "work",
+      name: "Drafted",
+      label: "🔨 Drafted",
+      state: "ticket.work.drafted",
+      role: "work"
+    },
+    {
+      key: "E1",
+      phase: "review",
+      name: "Ready for review",
+      label: "🔍 Ready for review",
+      state: "ticket.review.readyForReview",
+      role: "work"
+    },
+    {
+      key: "E2",
+      phase: "review",
+      name: "Evidence under review",
+      label: "🔍 Evidence under review",
+      state: "ticket.review.evidenceUnderReview",
+      role: "work"
+    },
+    {
+      key: "F1",
+      phase: "landing",
+      name: "Approved",
+      label: "🚀 Approved",
+      state: "ticket.landing.approved",
+      role: "work"
+    },
+    {
+      key: "F2",
+      phase: "landing",
+      name: "Catching up",
+      label: "🚀 Catching up",
+      state: "ticket.landing.catchingUp",
+      role: "work"
+    },
+    {
+      key: "F3",
+      phase: "landing",
+      name: "Checks pending",
+      label: "🚀 Checks pending",
+      state: "ticket.landing.checksPending",
+      role: "work"
+    },
+    {
+      key: "F4",
+      phase: "landing",
+      name: "Smoke",
+      label: "🚀 Smoke",
+      state: "ticket.landing.smoke",
+      role: "work"
+    },
+    {
+      key: "F5",
+      phase: "landing",
+      name: "Merging",
+      label: "🚀 Merging",
+      state: "ticket.landing.merging",
+      role: "work"
+    },
+    {
+      key: "W1",
+      phase: "waits",
+      name: "Blocked by sibling",
+      label: "⏳ Blocked by sibling",
+      state: "ticket.waits.blockedBySibling",
+      role: "work"
+    },
+    {
+      key: "W2",
+      phase: "waits",
+      name: "Paused by epic",
+      label: "⏳ Paused by epic",
+      state: "ticket.waits.pausedByEpic",
+      role: "work"
+    },
+    {
+      key: "W3",
+      phase: "waits",
+      name: "Claimed elsewhere",
+      label: "⏳ Claimed elsewhere",
+      state: "ticket.waits.claimedElsewhere",
+      role: "work"
+    },
+    {
+      key: "Q1",
+      phase: "dead-letters",
+      name: "Appraisal DLQ",
+      label: "☠️ Appraisal DLQ",
+      state: "ticket.deadLetters.appraisal",
+      role: "dlq"
+    },
+    {
+      key: "Q2",
+      phase: "dead-letters",
+      name: "Carve DLQ",
+      label: "☠️ Carve DLQ",
+      state: "ticket.deadLetters.carve",
+      role: "dlq"
+    },
+    {
+      key: "Q3",
+      phase: "dead-letters",
+      name: "Work DLQ",
+      label: "☠️ Work DLQ",
+      state: "ticket.deadLetters.work",
+      role: "dlq"
+    },
+    {
+      key: "Q4",
+      phase: "dead-letters",
+      name: "Review DLQ",
+      label: "☠️ Review DLQ",
+      state: "ticket.deadLetters.review",
+      role: "dlq"
+    },
+    {
+      key: "Q5",
+      phase: "dead-letters",
+      name: "Landing DLQ",
+      label: "☠️ Landing DLQ",
+      state: "ticket.deadLetters.landing",
+      role: "dlq"
+    },
+    {
+      key: "P1",
+      phase: "panel",
+      name: "Panel review",
+      label: "⚖️ Panel review",
+      state: "ticket.panel.reviewing",
+      role: "work"
+    },
+    {
+      key: "H1",
+      phase: "human",
+      name: "Needs decision",
+      label: "🙋 Needs decision",
+      state: "ticket.human.needsDecision",
+      role: "decision"
+    },
+    {
+      key: "H2",
+      phase: "human",
+      name: "Needs human",
+      label: "🙋 Needs human",
+      state: "ticket.human.needsHuman",
+      role: "decision"
+    },
+    {
+      key: "H3",
+      phase: "human",
+      name: "Parked",
+      label: "🙋 Parked",
+      state: "ticket.human.parked",
+      role: "parked"
+    },
+    {
+      key: "T1",
+      phase: "terminal",
+      name: "Merged",
+      label: "✅ Merged",
+      state: "ticket.terminal.merged",
+      role: "done"
+    },
+    {
+      key: "T2",
+      phase: "terminal",
+      name: "Closed without code",
+      label: "✅ Closed without code",
+      state: "ticket.terminal.closedWithoutCode",
+      role: "done"
+    },
+    {
+      key: "T3",
+      phase: "terminal",
+      name: "Verified on the floor",
+      label: "✅ Verified on the floor",
+      state: "ticket.terminal.verifiedOnFloor",
+      role: "done"
+    }
+  ],
+  edges: [
+    { from: "ticket.reconcile", to: "T1", event: "always", guard: "issueClosedByMerge" },
+    { from: "ticket.reconcile", to: "T2", event: "always", guard: "issueClosed" },
+    { from: "ticket.reconcile", to: "T1", event: "always", guard: "prMergedIssueOpen" },
+    { from: "ticket.reconcile", to: "H1", event: "always", guard: "labelNeedsDecision" },
+    { from: "ticket.reconcile", to: "H2", event: "always", guard: "labelNeedsHuman" },
+    { from: "ticket.reconcile", to: "H3", event: "always", guard: "labelParked" },
+    {
+      from: "ticket.reconcile",
+      to: "H1",
+      event: "always",
+      guard: "labelDeliberating and panelStale"
+    },
+    { from: "ticket.reconcile", to: "W3", event: "always", guard: "labelDeliberating" },
+    { from: "ticket.reconcile", to: "Q1", event: "always", guard: "labelDlqAppraise" },
+    { from: "ticket.reconcile", to: "Q2", event: "always", guard: "labelDlqCarve" },
+    { from: "ticket.reconcile", to: "Q3", event: "always", guard: "labelDlqWork" },
+    { from: "ticket.reconcile", to: "Q4", event: "always", guard: "labelDlqReview" },
+    { from: "ticket.reconcile", to: "Q5", event: "always", guard: "labelDlqLand" },
+    { from: "ticket.reconcile", to: "W2", event: "always", guard: "pausedByAncestor" },
+    { from: "ticket.reconcile", to: "W3", event: "always", guard: "foreignClaimLive" },
+    {
+      from: "ticket.reconcile",
+      to: "C4",
+      event: "always",
+      guard: "ownClaimLive and applyingRecord"
+    },
+    {
+      from: "ticket.reconcile",
+      to: "C6",
+      event: "always",
+      guard: "ownClaimLive and trunkFingerprintMoved"
+    },
+    {
+      from: "ticket.reconcile",
+      to: "C2",
+      event: "always",
+      guard: "ownClaimLive and oversizedNoRecord"
+    },
+    {
+      from: "ticket.reconcile",
+      to: "F1",
+      event: "always",
+      guard: "ownClaimLive and readyPr and verdictMerge"
+    },
+    { from: "ticket.reconcile", to: "E1", event: "always", guard: "ownClaimLive and readyPr" },
+    { from: "ticket.reconcile", to: "D3", event: "always", guard: "ownClaimLive and draftPr" },
+    { from: "ticket.reconcile", to: "D1", event: "always", guard: "ownClaimLive" },
+    { from: "ticket.reconcile", to: "Q3", event: "always", guard: "deadClaim and draftPr" },
+    {
+      from: "ticket.reconcile",
+      to: "E1",
+      event: "always",
+      guard: "deadClaim and readyPr and trustedVerdict"
+    },
+    { from: "ticket.reconcile", to: "E1", event: "always", guard: "readyPr" },
+    { from: "ticket.reconcile", to: "D3", event: "always", guard: "draftPr" },
+    { from: "ticket.reconcile", to: "C4", event: "always", guard: "applyingRecord" },
+    { from: "ticket.reconcile", to: "C5", event: "always", guard: "liveRecord or openChild" },
+    { from: "ticket.reconcile", to: "C7", event: "always", guard: "releasedLabel" },
+    { from: "ticket.reconcile", to: "W1", event: "always", guard: "blockerOpen" },
+    { from: "ticket.reconcile", to: "C1", event: "always", guard: "sizedOverCeiling" },
+    { from: "ticket.reconcile", to: "B1", event: "always", guard: "sizedWithinCeiling" },
+    { from: "ticket.reconcile", to: "A1", event: "always", guard: null },
+    { from: "ticket.appraisal", to: "Q1", event: "AGENT_FAILED", guard: null },
+    { from: "A1", to: "A2", event: "APPRAISER_DISPATCHED", guard: "lineActive" },
+    { from: "A1", to: "D1", event: "PERSON_DISPATCHED", guard: "noOpenPr" },
+    { from: "A2", to: "T2", event: "APPRAISED", guard: "verdictIsClose and closesUnconfirmed" },
+    { from: "A2", to: "A3", event: "APPRAISED", guard: "verdictIsClose" },
+    {
+      from: "A2",
+      to: "P1",
+      event: "APPRAISED",
+      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
+    },
+    { from: "A2", to: "H1", event: "APPRAISED", guard: "verdictNeedsDecision" },
+    { from: "A2", to: "H2", event: "APPRAISED", guard: "verdictNeedsHuman" },
+    { from: "A2", to: "C1", event: "APPRAISED", guard: "sizedOverCeiling" },
+    { from: "A2", to: "B1", event: "APPRAISED", guard: "sizedWithinCeiling" },
+    { from: "A2", to: "C7", event: "APPRAISED", guard: "appraisalsUnderCap and releasedLabel" },
+    { from: "A2", to: "A1", event: "APPRAISED", guard: "appraisalsUnderCap" },
+    { from: "A2", to: "Q1", event: "APPRAISED", guard: null },
+    { from: "A2", to: "C7", event: "AGENT_FAILED", guard: "appraisalsUnderCap and releasedLabel" },
+    { from: "A2", to: "A1", event: "AGENT_FAILED", guard: "appraisalsUnderCap" },
+    { from: "A2", to: "Q1", event: "AGENT_FAILED", guard: null },
+    { from: "A3", to: "T2", event: "CONFIRMED", guard: null },
+    {
+      from: "A3",
+      to: "C7",
+      event: "DISPUTED",
+      guard: "closeByAppraiser and firstDisputedClose and releasedLabel"
+    },
+    { from: "A3", to: "A1", event: "DISPUTED", guard: "closeByAppraiser and firstDisputedClose" },
+    { from: "A3", to: "H2", event: "DISPUTED", guard: null },
+    {
+      from: "A3",
+      to: "B1",
+      event: "AGENT_FAILED",
+      guard: "closeByWorker and attemptsUnderCap and noOpenPr"
+    },
+    { from: "A3", to: "Q3", event: "AGENT_FAILED", guard: "closeByWorker" },
+    { from: "A3", to: "C7", event: "AGENT_FAILED", guard: "appraisalsUnderCap and releasedLabel" },
+    { from: "A3", to: "A1", event: "AGENT_FAILED", guard: "appraisalsUnderCap" },
+    { from: "A3", to: "Q1", event: "AGENT_FAILED", guard: null },
+    { from: "B1", to: "D1", event: "DISPATCHED", guard: "lineActive and noOpenPr" },
+    { from: "B1", to: "W1", event: "BLOCKER_OPENED", guard: null },
+    { from: "B1", to: "W2", event: "PAUSED_BY_TRUNK", guard: null },
+    { from: "ticket.carving", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C1", to: "C2", event: "KNIFE_DISPATCHED", guard: "lineActive" },
+    { from: "C2", to: "C3", event: "CUT_PROPOSED", guard: null },
+    {
+      from: "C2",
+      to: "P1",
+      event: "KNIFE_VERDICT",
+      guard: "verdictTooUncertain and panelAvailable and panelsUnderCap"
+    },
+    { from: "C2", to: "H1", event: "KNIFE_VERDICT", guard: "verdictTooUncertain" },
+    {
+      from: "C2",
+      to: "H2",
+      event: "KNIFE_VERDICT",
+      guard: "verdictIndivisible or verdictSmallEnough or verdictNothingLeft"
+    },
+    { from: "C2", to: "C7", event: "KNIFE_VERDICT", guard: "carvesUnderCap and releasedLabel" },
+    { from: "C2", to: "C1", event: "KNIFE_VERDICT", guard: "carvesUnderCap" },
+    { from: "C2", to: "Q2", event: "KNIFE_VERDICT", guard: null },
+    { from: "C2", to: "C7", event: "AGENT_FAILED", guard: "carvesUnderCap and releasedLabel" },
+    { from: "C2", to: "C1", event: "AGENT_FAILED", guard: "carvesUnderCap" },
+    { from: "C2", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C3", to: "C4", event: "CUT_CONFIRMED", guard: null },
+    {
+      from: "C3",
+      to: "B1",
+      event: "OPINION_CONFIRMED",
+      guard: "verdictSmallEnough and firstCarving"
+    },
+    {
+      from: "C3",
+      to: "B1",
+      event: "OPINION_CONFIRMED",
+      guard: "verdictIndivisible and firstCarving"
+    },
+    {
+      from: "C3",
+      to: "C7",
+      event: "OPINION_CONFIRMED",
+      guard: "verdictNothingLeft and firstCarving"
+    },
+    {
+      from: "C3",
+      to: "P1",
+      event: "OPINION_CONFIRMED",
+      guard: "verdictTooUncertain and panelAvailable and panelsUnderCap"
+    },
+    { from: "C3", to: "H1", event: "OPINION_CONFIRMED", guard: "verdictTooUncertain" },
+    { from: "C3", to: "H2", event: "OPINION_CONFIRMED", guard: null },
+    { from: "C3", to: "C2", event: "CUT_DISPUTED", guard: "carveRoundsUnderCap" },
+    { from: "C3", to: "Q2", event: "CUT_DISPUTED", guard: null },
+    { from: "C3", to: "C7", event: "AGENT_FAILED", guard: "carvesUnderCap and releasedLabel" },
+    { from: "C3", to: "C1", event: "AGENT_FAILED", guard: "carvesUnderCap" },
+    { from: "C3", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C4", to: "C5", event: "SPAWN_COMPLETE", guard: null },
+    { from: "C4", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C5", to: "C6", event: "FINGERPRINT_CHANGED", guard: "lineActive" },
+    { from: "C5", to: "C6", event: "ALL_CHILDREN_CLOSED", guard: "lineActive" },
+    { from: "C6", to: "B1", event: "REVISITED", guard: "verdictIndivisible and childlessRecord" },
+    { from: "C6", to: "C5", event: "REVISITED", guard: "verdictStillGood" },
+    { from: "C6", to: "C4", event: "REVISITED", guard: "verdictAmend" },
+    { from: "C6", to: "C7", event: "REVISITED", guard: "verdictExhausted" },
+    {
+      from: "C6",
+      to: "P1",
+      event: "REVISITED",
+      guard: "verdictQuestion and panelAvailable and panelsUnderCap"
+    },
+    { from: "C6", to: "H1", event: "REVISITED", guard: "verdictQuestion" },
+    { from: "C6", to: "H2", event: "REVISITED", guard: "verdictIndivisible" },
+    { from: "C6", to: "Q2", event: "REVISITED", guard: null },
+    { from: "C6", to: "Q2", event: "CAP_REACHED", guard: null },
+    { from: "C6", to: "C5", event: "AGENT_FAILED", guard: "carvesUnderCap" },
+    { from: "C6", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C7", to: "T2", event: "ROLLED_UP", guard: "nothingRemains" },
+    { from: "C7", to: "C5", event: "ROLLED_UP", guard: "liveRecord" },
+    { from: "C7", to: "C1", event: "ROLLED_UP", guard: "sizedOverCeiling" },
+    { from: "C7", to: "B1", event: "ROLLED_UP", guard: "sizedWithinCeiling" },
+    { from: "C7", to: "A2", event: "ROLLED_UP", guard: null },
+    { from: "ticket.work", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
+    {
+      from: "ticket.work",
+      to: "P1",
+      event: "WORKER_VERDICT",
+      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
+    },
+    { from: "ticket.work", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
+    { from: "ticket.work", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
+    {
+      from: "ticket.work",
+      to: "C1",
+      event: "WORKER_VERDICT",
+      guard: "verdictOutOfBandOverCeiling"
+    },
+    {
+      from: "ticket.work",
+      to: "B1",
+      event: "WORKER_VERDICT",
+      guard: "attemptsUnderCap and noOpenPr"
+    },
+    { from: "ticket.work", to: "Q3", event: "WORKER_VERDICT", guard: null },
+    {
+      from: "ticket.work",
+      to: "B1",
+      event: "AGENT_FAILED",
+      guard: "attemptsUnderCap and noOpenPr"
+    },
+    { from: "ticket.work", to: "Q3", event: "AGENT_FAILED", guard: null },
+    { from: "D4", to: "D2", event: "CODED", guard: null },
+    { from: "D4", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
+    {
+      from: "D4",
+      to: "P1",
+      event: "WORKER_VERDICT",
+      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
+    },
+    { from: "D4", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
+    { from: "D4", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
+    { from: "D4", to: "C1", event: "WORKER_VERDICT", guard: "verdictOutOfBandOverCeiling" },
+    { from: "D4", to: "Q3", event: "AGENT_FAILED", guard: null },
+    { from: "D1", to: "D2", event: "CODED", guard: null },
+    { from: "D1", to: "D2", event: "PROOF_ONLY", guard: null },
+    { from: "D1", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
+    {
+      from: "D1",
+      to: "P1",
+      event: "WORKER_VERDICT",
+      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
+    },
+    { from: "D1", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
+    { from: "D1", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
+    { from: "D1", to: "C1", event: "WORKER_VERDICT", guard: "verdictOutOfBandOverCeiling" },
+    { from: "D2", to: "E1", event: "PROVED", guard: null },
+    { from: "D2", to: "D1", event: "PROOF_REFUSED", guard: "attemptsUnderCap" },
+    { from: "D2", to: "Q3", event: "PROOF_REFUSED", guard: null },
+    { from: "D2", to: "B1", event: "AGENT_FAILED", guard: "attemptsUnderCap and noOpenPr" },
+    { from: "D2", to: "Q3", event: "AGENT_FAILED", guard: null },
+    { from: "D3", to: "E1", event: "PR_READY", guard: null },
+    { from: "D3", to: "F2", event: "RESUMED", guard: "behindBase" },
+    { from: "D3", to: "D2", event: "RESUMED", guard: null },
+    { from: "D3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "D3", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "D3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "D3", to: "Q3", event: "RUN_DIED", guard: null },
+    { from: "ticket.review", to: "Q4", event: "AGENT_FAILED", guard: null },
+    { from: "E1", to: "F2", event: "REVIEWER_DISPATCHED", guard: "behindBase" },
+    { from: "E1", to: "E2", event: "REVIEWER_DISPATCHED", guard: null },
+    { from: "E1", to: "F1", event: "RESUMED", guard: "approvalStandsAtHead" },
+    { from: "E1", to: "F2", event: "RESUMED", guard: "behindBase" },
+    { from: "E1", to: "D2", event: "RESUMED", guard: null },
+    { from: "E1", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "E1", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "E1", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "E1", to: "D3", event: "PR_TO_DRAFT", guard: null },
+    { from: "E1", to: "Q3", event: "UNDECLARED_WORK", guard: null },
+    { from: "E2", to: "F1", event: "REVIEWED", guard: "decisionMerge" },
+    { from: "E2", to: "F2", event: "REVIEWED", guard: "reviewRoundsUnderCap and behindBase" },
+    {
+      from: "E2",
+      to: "D2",
+      event: "REVIEWED",
+      guard: "decisionGatherMore and reviewRoundsUnderCap"
+    },
+    { from: "E2", to: "D4", event: "REVIEWED", guard: "reviewRoundsUnderCap" },
+    { from: "E2", to: "Q4", event: "REVIEWED", guard: null },
+    { from: "E2", to: "Q4", event: "AGENT_FAILED", guard: null },
+    { from: "E2", to: "D3", event: "PR_TO_DRAFT", guard: null },
+    { from: "ticket.landing", to: "Q5", event: "AGENT_FAILED", guard: null },
+    { from: "F1", to: "H3", event: "BOUNDARY_REFUSED", guard: null },
+    { from: "F1", to: "E1", event: "HEAD_MOVED", guard: null },
+    { from: "F1", to: "F2", event: "FRONT_OF_QUEUE", guard: "behindBase" },
+    { from: "F1", to: "F3", event: "FRONT_OF_QUEUE", guard: null },
+    { from: "F2", to: "D2", event: "CAUGHT_UP", guard: "resuming" },
+    {
+      from: "F2",
+      to: "F3",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictMerge and movementOutsideClosure and netChangeIntact"
+    },
+    {
+      from: "F2",
+      to: "E1",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictMerge and refreshesUnderCap"
+    },
+    {
+      from: "F2",
+      to: "D2",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictGatherMore and reviewRoundsUnderCap"
+    },
+    {
+      from: "F2",
+      to: "D4",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictRejection and reviewRoundsUnderCap"
+    },
+    {
+      from: "F2",
+      to: "Q4",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictRejection or standingVerdictGatherMore"
+    },
+    {
+      from: "F2",
+      to: "E1",
+      event: "CAUGHT_UP",
+      guard: "noVerdictYet and movementOutsideClosure and netChangeIntact"
+    },
+    { from: "F2", to: "D2", event: "CAUGHT_UP", guard: "noVerdictYet and refreshesUnderCap" },
+    { from: "F2", to: "Q5", event: "CAUGHT_UP", guard: null },
+    { from: "F2", to: "Q5", event: "CONFLICT", guard: null },
+    {
+      from: "F3",
+      to: "F2",
+      event: "CHECKS",
+      guard: "checksGreen and behindBase and refreshesUnderCap"
+    },
+    { from: "F3", to: "Q5", event: "CHECKS", guard: "checksGreen and behindBase" },
+    { from: "F3", to: "F4", event: "CHECKS", guard: "checksGreen and smokeConfigured" },
+    { from: "F3", to: "F5", event: "CHECKS", guard: "checksGreen" },
+    { from: "F3", to: "Q5", event: "CHECKS", guard: null },
+    {
+      from: "F4",
+      to: "F2",
+      event: "SMOKE",
+      guard: "smokePassed and behindBase and refreshesUnderCap"
+    },
+    { from: "F4", to: "Q5", event: "SMOKE", guard: "smokePassed and behindBase" },
+    { from: "F4", to: "F5", event: "SMOKE", guard: "smokePassed" },
+    { from: "F4", to: "Q5", event: "SMOKE", guard: null },
+    { from: "F5", to: "T1", event: "MERGED", guard: null },
+    { from: "F5", to: "H3", event: "ISSUE_CHANGED_UNDER_REVIEW", guard: null },
+    { from: "F5", to: "F2", event: "BASE_MOVED_WHILE_WAITING", guard: "refreshesUnderCap" },
+    { from: "F5", to: "Q5", event: "BASE_MOVED_WHILE_WAITING", guard: null },
+    { from: "F5", to: "Q5", event: "MERGE_UNREPORTED", guard: null },
+    { from: "F5", to: "Q5", event: "LINE_GAVE_UP", guard: null },
+    { from: "W1", to: "ticket.reconcile", event: "BLOCKER_CLOSED", guard: "blockerCompleted" },
+    { from: "W1", to: "ticket.reconcile", event: "BLOCKER_CLOSED", guard: "hasOpenParent" },
+    { from: "W1", to: "H2", event: "BLOCKER_CLOSED", guard: null },
+    { from: "W2", to: "ticket.reconcile", event: "PAUSE_LIFTED", guard: null },
+    { from: "W3", to: "ticket.reconcile", event: "CLAIM_RELEASED", guard: null },
+    { from: "W3", to: "ticket.reconcile", event: "CLAIM_EXPIRED", guard: null },
+    { from: "Q1", to: "A2", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    { from: "Q1", to: "H2", event: "TRIAGED", guard: null },
+    { from: "Q1", to: "Q1", event: "AGENT_FAILED", guard: null },
+    { from: "Q2", to: "C6", event: "REDRIVEN", guard: "liveRecord or openChild" },
+    { from: "Q2", to: "C1", event: "REDRIVEN", guard: null },
+    {
+      from: "Q2",
+      to: "C4",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and applyingRecord"
+    },
+    { from: "Q2", to: "C2", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    { from: "Q2", to: "H2", event: "TRIAGED", guard: null },
+    { from: "Q2", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "Q3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "Q3", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "Q3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "Q3", to: "C1", event: "TRIAGED", guard: "decisionOversize" },
+    {
+      from: "Q3",
+      to: "F2",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and prExists and behindBase"
+    },
+    {
+      from: "Q3",
+      to: "D2",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and readyPr"
+    },
+    {
+      from: "Q3",
+      to: "D3",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and draftPr"
+    },
+    { from: "Q3", to: "D1", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    { from: "Q3", to: "H3", event: "TRIAGED", guard: "prExists" },
+    { from: "Q3", to: "H2", event: "TRIAGED", guard: null },
+    { from: "Q3", to: "Q3", event: "AGENT_FAILED", guard: null },
+    { from: "Q4", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "Q4", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "Q4", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "Q4", to: "E1", event: "TRIAGED", guard: "decisionRerunReviewer and redrivesUnderCap" },
+    {
+      from: "Q4",
+      to: "F2",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and behindBase"
+    },
+    { from: "Q4", to: "D4", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    {
+      from: "Q4",
+      to: "P1",
+      event: "TRIAGED",
+      guard: "decisionDesignObjection and panelAvailable and panelsUnderCap"
+    },
+    { from: "Q4", to: "H1", event: "TRIAGED", guard: "decisionDesignObjection" },
+    { from: "Q4", to: "H3", event: "TRIAGED", guard: null },
+    { from: "Q4", to: "Q4", event: "AGENT_FAILED", guard: null },
+    { from: "Q5", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "Q5", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "Q5", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    {
+      from: "Q5",
+      to: "F2",
+      event: "TRIAGED",
+      guard: "decisionResolveConflict and redrivesUnderCap"
+    },
+    { from: "Q5", to: "F1", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    { from: "Q5", to: "H3", event: "TRIAGED", guard: null },
+    { from: "Q5", to: "Q5", event: "AGENT_FAILED", guard: null },
+    { from: "P1", to: "C6", event: "PANEL_PROCEED", guard: "isTrunk" },
+    { from: "P1", to: "A1", event: "PANEL_PROCEED", guard: null },
+    { from: "P1", to: "H1", event: "PANEL_HOLD", guard: null },
+    { from: "H1", to: "C6", event: "HOLD_REMOVED", guard: "isTrunk" },
+    { from: "H1", to: "A1", event: "HOLD_REMOVED", guard: null },
+    { from: "H2", to: "ticket.reconcile", event: "HOLD_REMOVED", guard: null },
+    { from: "H3", to: "ticket.reconcile", event: "HOLD_REMOVED", guard: null },
+    { from: "H3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "H3", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "H3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "H3", to: "T1", event: "LANDED_BY_HAND", guard: null },
+    { from: "T1", to: "T3", event: "WALKED", guard: "walkPassed" },
+    { from: "T1", to: "T1", event: "WALKED", guard: null },
+    { from: "T1", to: "ticket.reconcile", event: "REOPENED", guard: null },
+    { from: "T2", to: "ticket.reconcile", event: "REOPENED", guard: null },
+    { from: "T3", to: "ticket.reconcile", event: "REOPENED", guard: null }
+  ],
+  globalEdges: [
+    { from: "ticket", to: "T1", event: "ISSUE_CLOSED", guard: "aMergedPrReferencesIt" },
+    { from: "ticket", to: "T2", event: "ISSUE_CLOSED", guard: null },
+    { from: "ticket", to: "T1", event: "PR_MERGED", guard: null },
+    { from: "ticket", to: "H1", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsNeedsDecision" },
+    { from: "ticket", to: "H2", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsNeedsHuman" },
+    { from: "ticket", to: "H3", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsParked" },
+    { from: "ticket", to: "ticket.offBoard", event: "SKIPPED", guard: null },
+    { from: "ticket", to: "W3", event: "FOREIGN_CLAIM", guard: null },
+    { from: "ticket", to: "ticket.reconcile", event: "RUN_STARTED", guard: null },
+    { from: "ticket", to: "ticket.reconcile", event: "HAND_MOVED", guard: null }
+  ]
+};
+
 // src/mods/simian-space/model/factory/activity.ts
 var DAY = 864e5;
 var labels = new Map(
@@ -40856,6 +41627,13 @@ var labels = new Map(
     "phase-done": "Done"
   })
 );
+function phaseDisplay(raw) {
+  const label3 = raw.replace(/^(?:\p{Extended_Pictographic}|\uFE0F|\u200D|\p{Emoji_Modifier}|\s)+/u, "").trim();
+  const known = BURNDOWN_BLUEPRINT.phases.find(
+    (p) => p.label.toLowerCase() === label3.toLowerCase()
+  );
+  return known ? { label: label3, key: known.key, icon: `mods/simian-space/phase-${known.key}.svg` } : { label: raw, key: null, icon: null };
+}
 function factoryActivity(factory, now) {
   const counts = factory.summary === void 0 ? fromCards(factory) : factory.summary;
   const line = counts?.line;
@@ -41101,11 +41879,13 @@ function factoryCard(t, row, w, sky, now, focus2, open, retry) {
       })
     );
     for (const [name, n] of phases) {
-      const accent = /dead letter/i.test(name) ? t.error : /human/i.test(name) ? t.decision : t.textMuted;
+      const { label: label3, key, icon } = phaseDisplay(name);
+      const accent = n > 0 && key === "dead-letters" ? t.error : n > 0 && key === "human" ? t.decision : t.textMuted;
+      const mark = h_flex31().w(SPACE.s20).flex_none().justify_center().child(icon ? svg9(icon).size(ICON_SIZE.lg).text_color(accent) : div37().size(5).bg(accent));
       body.child(
-        h_flex31().w_full().gap(SPACE.s5).child(div37().size(5).bg(accent)).child(text(name, TEXT_SIZE.body, accent).flex_1().min_w(SPACE.s0).truncate()).child(
-          div37().h(4).w(Math.ceil(n * 30 / max)).bg(accent)
-        ).child(text(String(n), TEXT_SIZE.body, t.text).w(26))
+        h_flex31().w_full().gap(SPACE.s6).child(mark).child(text(label3, TEXT_SIZE.body, accent).flex_1().min_w(SPACE.s0).truncate().tooltip(name)).child(
+          div37().h(4).w(Math.ceil(n * (w < 230 ? 16 : 30) / max)).bg(accent)
+        ).child(text(String(n), TEXT_SIZE.body, t.text).w(23))
       );
     }
     if (counts.unknown) body.child(text(`${counts.unknown} unknown`, TEXT_SIZE.caption, t.textMuted));
@@ -41661,7 +42441,7 @@ function renderAttentionPagination(props2, totalCount, hiddenCount, showAllAtten
 
 // src/mods/simian-space/views/inspector/subjects/body.ts
 import { h_flex as h_flex38, v_flex as v_flex32 } from "gpui-base";
-import { div as div49, svg as svg10 } from "gpui-kit";
+import { div as div49, svg as svg11 } from "gpui-kit";
 
 // src/mods/simian-space/ui/label-value.ts
 import { h_flex as h_flex36, v_flex as v_flex29 } from "gpui-base";
@@ -41922,7 +42702,7 @@ function renderRecentExchangeCard(props2, ex) {
 import { v_flex as v_flex31 } from "gpui-base";
 
 // src/mods/simian-space/bodies/close-orbit.ts
-import { div as div47, svg as svg9 } from "gpui-kit";
+import { div as div47, svg as svg10 } from "gpui-kit";
 function closeOrbit(t, body, moons, frame3, worlds, select2, zone) {
   const center2 = frame3 / 2;
   const satellites = moons.slice(0, 6);
@@ -41934,7 +42714,7 @@ function closeOrbit(t, body, moons, frame3, worlds, select2, zone) {
   const display = div47().relative().flex_none().size(frame3);
   if (satellites.length)
     display.child(
-      svg9(ART.orbit).absolute().left(frame3 * (magnified ? 0.09 : 0.16)).top(frame3 * (magnified ? 0.09 : 0.16)).size(frame3 * (magnified ? 0.82 : 0.68)).text_color(t.borderStrong)
+      svg10(ART.orbit).absolute().left(frame3 * (magnified ? 0.09 : 0.16)).top(frame3 * (magnified ? 0.09 : 0.16)).size(frame3 * (magnified ? 0.82 : 0.68)).text_color(t.borderStrong)
     );
   display.child(
     div47().absolute().top(center2 - diameter / 2).left(center2 - diameter / 2).child(worlds.planet(body, diameter))
@@ -42065,7 +42845,7 @@ function renderBlockedRequestCallout(t, planet2) {
   const req = formatReportedRequest(planet2.blockedRequest);
   const itemZones = [
     h_flex38().w_full().items_center().justify_between().gap(SPACE.s8).child(
-      h_flex38().items_center().gap(SPACE.s6).child(svg10(ICONS.attention).size(ICON_SIZE.md).flex_none().text_color(t.blocked)).child(
+      h_flex38().items_center().gap(SPACE.s6).child(svg11(ICONS.attention).size(ICON_SIZE.md).flex_none().text_color(t.blocked)).child(
         div49().text_size(TEXT_SIZE.compact).font_semibold().text_color(t.blocked).child("NEEDS YOU")
       )
     ).when(
@@ -43637,7 +44417,7 @@ function renderInspector(props2) {
 
 // src/mods/simian-space/ui/tabs.ts
 import { h_flex as h_flex46, v_flex as v_flex44 } from "gpui-base";
-import { div as div62, svg as svg11 } from "gpui-kit";
+import { div as div62, svg as svg12 } from "gpui-kit";
 var HORIZONTAL_SIZE_TABLE = {
   sm: {
     applyBox: (el) => el.h(CONTROL.buttonSmH).px(SPACE.s8).gap(SPACE.s5).text_size(TEXT_SIZE.compact),
@@ -43765,7 +44545,7 @@ function renderStackedTab(t, item) {
     el.opacity(OPACITY.disabled);
   }
   if (icon !== null) {
-    el.child(svg11(icon).size(metrics.iconSize).flex_none().text_color(iconColor));
+    el.child(svg12(icon).size(metrics.iconSize).flex_none().text_color(iconColor));
   }
   el.child(
     div62().text_size(metrics.labelSize).font_medium().text_color(labelColor).child(item.label)
@@ -43802,7 +44582,7 @@ function renderHorizontalTab(t, item) {
     el.opacity(OPACITY.disabled);
   }
   if (icon !== null) {
-    el.child(svg11(icon).size(metrics.iconSize).flex_none().text_color(textColor));
+    el.child(svg12(icon).size(metrics.iconSize).flex_none().text_color(textColor));
   }
   el.child(item.label);
   if (badgeZone !== null) el.child(badgeZone);
@@ -43823,10 +44603,10 @@ function settingsScreenLayout(zones) {
 
 // src/mods/simian-space/views/settings/sections/about.ts
 import { h_flex as h_flex48, v_flex as v_flex46 } from "gpui-base";
-import { div as div65, image as image6, svg as svg13 } from "gpui-kit";
+import { div as div65, image as image6, svg as svg14 } from "gpui-kit";
 
 // src/mods/simian-space/ui/display-title.ts
-import { div as div64, svg as svg12 } from "gpui-kit";
+import { div as div64, svg as svg13 } from "gpui-kit";
 var titles = /* @__PURE__ */ new Map([
   ["SETTINGS", ["settings", 8.5623]],
   ["Guide", ["guide", 5.4081]],
@@ -43929,7 +44709,7 @@ function displayTitle(label3, height, color2) {
   if (!asset)
     return div64().font_family(HEADING_FONT).text_size(height + 3).text_color(color2).truncate().child(label3);
   const [slug, ratio] = asset;
-  return svg12(`mods/simian-space/title-${slug}.svg`).accessibility_label(label3).flex_none().w(Math.round(height * ratio)).h(height).text_color(color2);
+  return svg13(`mods/simian-space/title-${slug}.svg`).accessibility_label(label3).flex_none().w(Math.round(height * ratio)).h(height).text_color(color2);
 }
 
 // src/mods/simian-space/views/settings/sections/about.ts
@@ -43998,7 +44778,7 @@ function renderSignatureRow(props2, link, launchAvailable) {
   if (launchAvailable) {
     siteLine.child(div65().flex_none().text_size(TEXT_SIZE.body).child(EXTERNAL_ARROW));
   }
-  const row = h_flex48().id(link.id).w_full().min_h(CONTROL.dialogSignatureMinH).px(SPACE.s8).py(SPACE.s8).gap(SPACE.s10).items_center().text_color(t.textMuted).child(svg13(link.icon).size(CONTROL.dialogLogoSize).flex_none().text_color(t.text)).child(v_flex46().flex_1().min_w(SPACE.s0).gap(SPACE.s4).child(bylineZone).child(siteLine));
+  const row = h_flex48().id(link.id).w_full().min_h(CONTROL.dialogSignatureMinH).px(SPACE.s8).py(SPACE.s8).gap(SPACE.s10).items_center().text_color(t.textMuted).child(svg14(link.icon).size(CONTROL.dialogLogoSize).flex_none().text_color(t.text)).child(v_flex46().flex_1().min_w(SPACE.s0).gap(SPACE.s4).child(bylineZone).child(siteLine));
   attachLinkBehavior(row, t, link, launchAvailable, props2.onOpenLink);
   return applyKeyboardFocusMark(row, t, focusedMemberId === link.id, "link");
 }
@@ -44006,7 +44786,7 @@ function renderLinkRow(props2, link, launchAvailable, showRowDetail) {
   const { t, focusedMemberId } = props2;
   const detailText = launchAvailable ? showRowDetail ? link.detail : null : link.url;
   const row = h_flex48().id(link.id).w_full().h(CONTROL.dialogRowH).px(SPACE.s8).gap(SPACE.s10).items_center().text_color(t.textMuted).child(
-    h_flex48().w(CONTROL.dialogLogoSize).flex_none().items_center().justify_center().child(svg13(link.icon).size(ICON_SIZE.xl).flex_none().text_color(t.textMuted))
+    h_flex48().w(CONTROL.dialogLogoSize).flex_none().items_center().justify_center().child(svg14(link.icon).size(ICON_SIZE.xl).flex_none().text_color(t.textMuted))
   ).child(
     div65().flex_none().font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).text_color(t.text).child(link.label)
   );
@@ -44037,7 +44817,7 @@ function stopPointer(_event, cx) {
 
 // src/mods/simian-space/views/settings/sections/guide.ts
 import { h_flex as h_flex49, v_flex as v_flex47 } from "gpui-base";
-import { div as div66, image as image7, svg as svg14 } from "gpui-kit";
+import { div as div66, image as image7, svg as svg15 } from "gpui-kit";
 var topics = [
   [
     ART.galaxy,
@@ -44086,7 +44866,7 @@ function illustration(t, art, title2, d) {
   const frame3 = div66().relative().flex_none().size(d).flex().items_center().justify_center();
   if (title2 === "Tree")
     return frame3.child(
-      svg14(art).size(d * 0.65).text_color(t.cyan)
+      svg15(art).size(d * 0.65).text_color(t.cyan)
     );
   if (title2 === "Universe") return frame3.child(image7(art).size(d));
   frame3.child(image7(art).size(d * 0.72));
@@ -44094,7 +44874,7 @@ function illustration(t, art, title2, d) {
     return frame3.child(
       div66().absolute().right(0).top(0).size(22).flex().items_center().justify_center().rounded_full().bg(t.attentionBeacon).text_color(t.onAccent).font_semibold().child("!")
     );
-  return frame3.child(svg14(ART.orbit).absolute().inset_0().size(d).text_color(t.cyanMuted)).child(
+  return frame3.child(svg15(ART.orbit).absolute().inset_0().size(d).text_color(t.cyanMuted)).child(
     image7(planetArtPath("helper")).size(d * 0.28).absolute().top(0).right(0)
   );
 }
@@ -44238,7 +45018,7 @@ import { h_flex as h_flex52, v_flex as v_flex49 } from "gpui-base";
 import { div as div69 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/galaxy.ts
-import { div as div68, image as image8, svg as svg15 } from "gpui-kit";
+import { div as div68, image as image8, svg as svg16 } from "gpui-kit";
 var GALAXY_TONE_COLOR = {
   working: (t) => t.working,
   blocked: (t) => t.blocked,
@@ -44283,7 +45063,7 @@ function galaxyBody(t, props2) {
   disc.child(image8(props2.discSrc).size(props2.diameter).opacity(discOpacity));
   if (props2.orbitSrc !== void 0) {
     disc.child(
-      svg15(props2.orbitSrc).absolute().inset_0().size(props2.diameter).text_color(ringColor).opacity(ringOpacity)
+      svg16(props2.orbitSrc).absolute().inset_0().size(props2.diameter).text_color(ringColor).opacity(ringOpacity)
     );
   }
   if (props2.overlayZone !== void 0) {
@@ -44500,7 +45280,7 @@ import { div as div71, image as image9 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/orbital.ts
 import { h_flex as h_flex53 } from "gpui-base";
-import { div as div70, svg as svg16 } from "gpui-kit";
+import { div as div70, svg as svg17 } from "gpui-kit";
 var ORBITAL_TONE_COLOR = {
   working: (t) => t.working,
   blocked: (t) => t.blocked,
@@ -44535,7 +45315,7 @@ function orbitalRing(t, props2) {
   const trackOffset = (props2.frameSize - props2.trackDiameter) / 2;
   let trackElement;
   if (props2.orbitSrc !== void 0) {
-    trackElement = svg16(props2.orbitSrc).size(props2.trackDiameter).absolute().left(trackOffset).top(trackOffset).text_color(trackColor).opacity(trackOpacity);
+    trackElement = svg17(props2.orbitSrc).size(props2.trackDiameter).absolute().left(trackOffset).top(trackOffset).text_color(trackColor).opacity(trackOpacity);
     if (!reducedMotion && pulsing) {
       trackElement.loop("opacity", PULSE_OPACITY_ANIMATION);
     }
@@ -47221,777 +48001,6 @@ function sameParsedPidUsageRecord(a, b) {
 
 // src/mods/simian-space/io/cache.ts
 import { appHome as appHome4, checking as checking4, readTextFile as readTextFile4, writeTextFile as writeTextFile2 } from "herdr";
-
-// src/mods/simian-space/model/blueprint.data.ts
-var BURNDOWN_BLUEPRINT = {
-  source: {
-    machine: "0c6ff6f6f2cfc0e940ba591a2baec3f6139370dd",
-    lanes: "1f221aa4e5c2d509478272b0f1f4b9021072aecb"
-  },
-  contentDigest: "93f19fe1abadd5d21ed2e456b41f4ecae7c93df058614a57562003db55fc8a79",
-  phases: [
-    { key: "appraisal", label: "Appraisal", emoji: "📏", color: "BLUE" },
-    { key: "ready", label: "Ready", emoji: "🟢", color: "GREEN" },
-    { key: "carving", label: "Carving", emoji: "🔪", color: "PURPLE" },
-    { key: "work", label: "Work", emoji: "🔨", color: "YELLOW" },
-    { key: "review", label: "Review", emoji: "🔍", color: "ORANGE" },
-    { key: "landing", label: "Landing", emoji: "🚀", color: "GREEN" },
-    { key: "waits", label: "Waits", emoji: "⏳", color: "GRAY" },
-    { key: "dead-letters", label: "Dead letters", emoji: "☠️", color: "RED" },
-    { key: "panel", label: "Panel", emoji: "⚖️", color: "ORANGE" },
-    { key: "human", label: "Human", emoji: "🙋", color: "PINK" },
-    { key: "terminal", label: "Done", emoji: "✅", color: "GRAY" }
-  ],
-  lanes: [
-    {
-      key: "A1",
-      phase: "appraisal",
-      name: "Inbox",
-      label: "📏 Inbox",
-      state: "ticket.appraisal.inbox",
-      role: "work"
-    },
-    {
-      key: "A2",
-      phase: "appraisal",
-      name: "Appraising",
-      label: "📏 Appraising",
-      state: "ticket.appraisal.appraising",
-      role: "work"
-    },
-    {
-      key: "A3",
-      phase: "appraisal",
-      name: "Confirming close",
-      label: "📏 Confirming close",
-      state: "ticket.appraisal.confirmingClose",
-      role: "work"
-    },
-    {
-      key: "B1",
-      phase: "ready",
-      name: "Ready",
-      label: "🟢 Ready",
-      state: "ticket.ready.ready",
-      role: "work"
-    },
-    {
-      key: "C1",
-      phase: "carving",
-      name: "To carve",
-      label: "🔪 To carve",
-      state: "ticket.carving.toCarve",
-      role: "work"
-    },
-    {
-      key: "C2",
-      phase: "carving",
-      name: "Carving",
-      label: "🔪 Carving",
-      state: "ticket.carving.carving",
-      role: "work"
-    },
-    {
-      key: "C3",
-      phase: "carving",
-      name: "Confirming cut",
-      label: "🔪 Confirming cut",
-      state: "ticket.carving.confirmingCut",
-      role: "work"
-    },
-    {
-      key: "C4",
-      phase: "carving",
-      name: "Spawning children",
-      label: "🔪 Spawning children",
-      state: "ticket.carving.spawningChildren",
-      role: "work"
-    },
-    {
-      key: "C5",
-      phase: "carving",
-      name: "Epic: children in flight",
-      label: "🔪 Epic: children in flight",
-      state: "ticket.carving.childrenInFlight",
-      role: "work"
-    },
-    {
-      key: "C6",
-      phase: "carving",
-      name: "Revisiting",
-      label: "🔪 Revisiting",
-      state: "ticket.carving.revisiting",
-      role: "work"
-    },
-    {
-      key: "C7",
-      phase: "carving",
-      name: "Rolling up",
-      label: "🔪 Rolling up",
-      state: "ticket.carving.rollingUp",
-      role: "work"
-    },
-    {
-      key: "D4",
-      phase: "work",
-      name: "Sent back",
-      label: "🔨 Sent back",
-      state: "ticket.work.sentBack",
-      role: "work"
-    },
-    {
-      key: "D1",
-      phase: "work",
-      name: "Coding",
-      label: "🔨 Coding",
-      state: "ticket.work.coding",
-      role: "work"
-    },
-    {
-      key: "D2",
-      phase: "work",
-      name: "Proving",
-      label: "🔨 Proving",
-      state: "ticket.work.proving",
-      role: "work"
-    },
-    {
-      key: "D3",
-      phase: "work",
-      name: "Drafted",
-      label: "🔨 Drafted",
-      state: "ticket.work.drafted",
-      role: "work"
-    },
-    {
-      key: "E1",
-      phase: "review",
-      name: "Ready for review",
-      label: "🔍 Ready for review",
-      state: "ticket.review.readyForReview",
-      role: "work"
-    },
-    {
-      key: "E2",
-      phase: "review",
-      name: "Evidence under review",
-      label: "🔍 Evidence under review",
-      state: "ticket.review.evidenceUnderReview",
-      role: "work"
-    },
-    {
-      key: "F1",
-      phase: "landing",
-      name: "Approved",
-      label: "🚀 Approved",
-      state: "ticket.landing.approved",
-      role: "work"
-    },
-    {
-      key: "F2",
-      phase: "landing",
-      name: "Catching up",
-      label: "🚀 Catching up",
-      state: "ticket.landing.catchingUp",
-      role: "work"
-    },
-    {
-      key: "F3",
-      phase: "landing",
-      name: "Checks pending",
-      label: "🚀 Checks pending",
-      state: "ticket.landing.checksPending",
-      role: "work"
-    },
-    {
-      key: "F4",
-      phase: "landing",
-      name: "Smoke",
-      label: "🚀 Smoke",
-      state: "ticket.landing.smoke",
-      role: "work"
-    },
-    {
-      key: "F5",
-      phase: "landing",
-      name: "Merging",
-      label: "🚀 Merging",
-      state: "ticket.landing.merging",
-      role: "work"
-    },
-    {
-      key: "W1",
-      phase: "waits",
-      name: "Blocked by sibling",
-      label: "⏳ Blocked by sibling",
-      state: "ticket.waits.blockedBySibling",
-      role: "work"
-    },
-    {
-      key: "W2",
-      phase: "waits",
-      name: "Paused by epic",
-      label: "⏳ Paused by epic",
-      state: "ticket.waits.pausedByEpic",
-      role: "work"
-    },
-    {
-      key: "W3",
-      phase: "waits",
-      name: "Claimed elsewhere",
-      label: "⏳ Claimed elsewhere",
-      state: "ticket.waits.claimedElsewhere",
-      role: "work"
-    },
-    {
-      key: "Q1",
-      phase: "dead-letters",
-      name: "Appraisal DLQ",
-      label: "☠️ Appraisal DLQ",
-      state: "ticket.deadLetters.appraisal",
-      role: "dlq"
-    },
-    {
-      key: "Q2",
-      phase: "dead-letters",
-      name: "Carve DLQ",
-      label: "☠️ Carve DLQ",
-      state: "ticket.deadLetters.carve",
-      role: "dlq"
-    },
-    {
-      key: "Q3",
-      phase: "dead-letters",
-      name: "Work DLQ",
-      label: "☠️ Work DLQ",
-      state: "ticket.deadLetters.work",
-      role: "dlq"
-    },
-    {
-      key: "Q4",
-      phase: "dead-letters",
-      name: "Review DLQ",
-      label: "☠️ Review DLQ",
-      state: "ticket.deadLetters.review",
-      role: "dlq"
-    },
-    {
-      key: "Q5",
-      phase: "dead-letters",
-      name: "Landing DLQ",
-      label: "☠️ Landing DLQ",
-      state: "ticket.deadLetters.landing",
-      role: "dlq"
-    },
-    {
-      key: "P1",
-      phase: "panel",
-      name: "Panel review",
-      label: "⚖️ Panel review",
-      state: "ticket.panel.reviewing",
-      role: "work"
-    },
-    {
-      key: "H1",
-      phase: "human",
-      name: "Needs decision",
-      label: "🙋 Needs decision",
-      state: "ticket.human.needsDecision",
-      role: "decision"
-    },
-    {
-      key: "H2",
-      phase: "human",
-      name: "Needs human",
-      label: "🙋 Needs human",
-      state: "ticket.human.needsHuman",
-      role: "decision"
-    },
-    {
-      key: "H3",
-      phase: "human",
-      name: "Parked",
-      label: "🙋 Parked",
-      state: "ticket.human.parked",
-      role: "parked"
-    },
-    {
-      key: "T1",
-      phase: "terminal",
-      name: "Merged",
-      label: "✅ Merged",
-      state: "ticket.terminal.merged",
-      role: "done"
-    },
-    {
-      key: "T2",
-      phase: "terminal",
-      name: "Closed without code",
-      label: "✅ Closed without code",
-      state: "ticket.terminal.closedWithoutCode",
-      role: "done"
-    },
-    {
-      key: "T3",
-      phase: "terminal",
-      name: "Verified on the floor",
-      label: "✅ Verified on the floor",
-      state: "ticket.terminal.verifiedOnFloor",
-      role: "done"
-    }
-  ],
-  edges: [
-    { from: "ticket.reconcile", to: "T1", event: "always", guard: "issueClosedByMerge" },
-    { from: "ticket.reconcile", to: "T2", event: "always", guard: "issueClosed" },
-    { from: "ticket.reconcile", to: "T1", event: "always", guard: "prMergedIssueOpen" },
-    { from: "ticket.reconcile", to: "H1", event: "always", guard: "labelNeedsDecision" },
-    { from: "ticket.reconcile", to: "H2", event: "always", guard: "labelNeedsHuman" },
-    { from: "ticket.reconcile", to: "H3", event: "always", guard: "labelParked" },
-    {
-      from: "ticket.reconcile",
-      to: "H1",
-      event: "always",
-      guard: "labelDeliberating and panelStale"
-    },
-    { from: "ticket.reconcile", to: "W3", event: "always", guard: "labelDeliberating" },
-    { from: "ticket.reconcile", to: "Q1", event: "always", guard: "labelDlqAppraise" },
-    { from: "ticket.reconcile", to: "Q2", event: "always", guard: "labelDlqCarve" },
-    { from: "ticket.reconcile", to: "Q3", event: "always", guard: "labelDlqWork" },
-    { from: "ticket.reconcile", to: "Q4", event: "always", guard: "labelDlqReview" },
-    { from: "ticket.reconcile", to: "Q5", event: "always", guard: "labelDlqLand" },
-    { from: "ticket.reconcile", to: "W2", event: "always", guard: "pausedByAncestor" },
-    { from: "ticket.reconcile", to: "W3", event: "always", guard: "foreignClaimLive" },
-    {
-      from: "ticket.reconcile",
-      to: "C4",
-      event: "always",
-      guard: "ownClaimLive and applyingRecord"
-    },
-    {
-      from: "ticket.reconcile",
-      to: "C6",
-      event: "always",
-      guard: "ownClaimLive and trunkFingerprintMoved"
-    },
-    {
-      from: "ticket.reconcile",
-      to: "C2",
-      event: "always",
-      guard: "ownClaimLive and oversizedNoRecord"
-    },
-    {
-      from: "ticket.reconcile",
-      to: "F1",
-      event: "always",
-      guard: "ownClaimLive and readyPr and verdictMerge"
-    },
-    { from: "ticket.reconcile", to: "E1", event: "always", guard: "ownClaimLive and readyPr" },
-    { from: "ticket.reconcile", to: "D3", event: "always", guard: "ownClaimLive and draftPr" },
-    { from: "ticket.reconcile", to: "D1", event: "always", guard: "ownClaimLive" },
-    { from: "ticket.reconcile", to: "Q3", event: "always", guard: "deadClaim and draftPr" },
-    {
-      from: "ticket.reconcile",
-      to: "E1",
-      event: "always",
-      guard: "deadClaim and readyPr and trustedVerdict"
-    },
-    { from: "ticket.reconcile", to: "E1", event: "always", guard: "readyPr" },
-    { from: "ticket.reconcile", to: "D3", event: "always", guard: "draftPr" },
-    { from: "ticket.reconcile", to: "C4", event: "always", guard: "applyingRecord" },
-    { from: "ticket.reconcile", to: "C5", event: "always", guard: "liveRecord or openChild" },
-    { from: "ticket.reconcile", to: "C7", event: "always", guard: "releasedLabel" },
-    { from: "ticket.reconcile", to: "W1", event: "always", guard: "blockerOpen" },
-    { from: "ticket.reconcile", to: "C1", event: "always", guard: "sizedOverCeiling" },
-    { from: "ticket.reconcile", to: "B1", event: "always", guard: "sizedWithinCeiling" },
-    { from: "ticket.reconcile", to: "A1", event: "always", guard: null },
-    { from: "ticket.appraisal", to: "Q1", event: "AGENT_FAILED", guard: null },
-    { from: "A1", to: "A2", event: "APPRAISER_DISPATCHED", guard: "lineActive" },
-    { from: "A1", to: "D1", event: "PERSON_DISPATCHED", guard: "noOpenPr" },
-    { from: "A2", to: "T2", event: "APPRAISED", guard: "verdictIsClose and closesUnconfirmed" },
-    { from: "A2", to: "A3", event: "APPRAISED", guard: "verdictIsClose" },
-    {
-      from: "A2",
-      to: "P1",
-      event: "APPRAISED",
-      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
-    },
-    { from: "A2", to: "H1", event: "APPRAISED", guard: "verdictNeedsDecision" },
-    { from: "A2", to: "H2", event: "APPRAISED", guard: "verdictNeedsHuman" },
-    { from: "A2", to: "C1", event: "APPRAISED", guard: "sizedOverCeiling" },
-    { from: "A2", to: "B1", event: "APPRAISED", guard: "sizedWithinCeiling" },
-    { from: "A2", to: "C7", event: "APPRAISED", guard: "appraisalsUnderCap and releasedLabel" },
-    { from: "A2", to: "A1", event: "APPRAISED", guard: "appraisalsUnderCap" },
-    { from: "A2", to: "Q1", event: "APPRAISED", guard: null },
-    { from: "A2", to: "C7", event: "AGENT_FAILED", guard: "appraisalsUnderCap and releasedLabel" },
-    { from: "A2", to: "A1", event: "AGENT_FAILED", guard: "appraisalsUnderCap" },
-    { from: "A2", to: "Q1", event: "AGENT_FAILED", guard: null },
-    { from: "A3", to: "T2", event: "CONFIRMED", guard: null },
-    {
-      from: "A3",
-      to: "C7",
-      event: "DISPUTED",
-      guard: "closeByAppraiser and firstDisputedClose and releasedLabel"
-    },
-    { from: "A3", to: "A1", event: "DISPUTED", guard: "closeByAppraiser and firstDisputedClose" },
-    { from: "A3", to: "H2", event: "DISPUTED", guard: null },
-    {
-      from: "A3",
-      to: "B1",
-      event: "AGENT_FAILED",
-      guard: "closeByWorker and attemptsUnderCap and noOpenPr"
-    },
-    { from: "A3", to: "Q3", event: "AGENT_FAILED", guard: "closeByWorker" },
-    { from: "A3", to: "C7", event: "AGENT_FAILED", guard: "appraisalsUnderCap and releasedLabel" },
-    { from: "A3", to: "A1", event: "AGENT_FAILED", guard: "appraisalsUnderCap" },
-    { from: "A3", to: "Q1", event: "AGENT_FAILED", guard: null },
-    { from: "B1", to: "D1", event: "DISPATCHED", guard: "lineActive and noOpenPr" },
-    { from: "B1", to: "W1", event: "BLOCKER_OPENED", guard: null },
-    { from: "B1", to: "W2", event: "PAUSED_BY_TRUNK", guard: null },
-    { from: "ticket.carving", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C1", to: "C2", event: "KNIFE_DISPATCHED", guard: "lineActive" },
-    { from: "C2", to: "C3", event: "CUT_PROPOSED", guard: null },
-    {
-      from: "C2",
-      to: "P1",
-      event: "KNIFE_VERDICT",
-      guard: "verdictTooUncertain and panelAvailable and panelsUnderCap"
-    },
-    { from: "C2", to: "H1", event: "KNIFE_VERDICT", guard: "verdictTooUncertain" },
-    {
-      from: "C2",
-      to: "H2",
-      event: "KNIFE_VERDICT",
-      guard: "verdictIndivisible or verdictSmallEnough or verdictNothingLeft"
-    },
-    { from: "C2", to: "C7", event: "KNIFE_VERDICT", guard: "carvesUnderCap and releasedLabel" },
-    { from: "C2", to: "C1", event: "KNIFE_VERDICT", guard: "carvesUnderCap" },
-    { from: "C2", to: "Q2", event: "KNIFE_VERDICT", guard: null },
-    { from: "C2", to: "C7", event: "AGENT_FAILED", guard: "carvesUnderCap and releasedLabel" },
-    { from: "C2", to: "C1", event: "AGENT_FAILED", guard: "carvesUnderCap" },
-    { from: "C2", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C3", to: "C4", event: "CUT_CONFIRMED", guard: null },
-    {
-      from: "C3",
-      to: "B1",
-      event: "OPINION_CONFIRMED",
-      guard: "verdictSmallEnough and firstCarving"
-    },
-    {
-      from: "C3",
-      to: "B1",
-      event: "OPINION_CONFIRMED",
-      guard: "verdictIndivisible and firstCarving"
-    },
-    {
-      from: "C3",
-      to: "C7",
-      event: "OPINION_CONFIRMED",
-      guard: "verdictNothingLeft and firstCarving"
-    },
-    {
-      from: "C3",
-      to: "P1",
-      event: "OPINION_CONFIRMED",
-      guard: "verdictTooUncertain and panelAvailable and panelsUnderCap"
-    },
-    { from: "C3", to: "H1", event: "OPINION_CONFIRMED", guard: "verdictTooUncertain" },
-    { from: "C3", to: "H2", event: "OPINION_CONFIRMED", guard: null },
-    { from: "C3", to: "C2", event: "CUT_DISPUTED", guard: "carveRoundsUnderCap" },
-    { from: "C3", to: "Q2", event: "CUT_DISPUTED", guard: null },
-    { from: "C3", to: "C7", event: "AGENT_FAILED", guard: "carvesUnderCap and releasedLabel" },
-    { from: "C3", to: "C1", event: "AGENT_FAILED", guard: "carvesUnderCap" },
-    { from: "C3", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C4", to: "C5", event: "SPAWN_COMPLETE", guard: null },
-    { from: "C4", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C5", to: "C6", event: "FINGERPRINT_CHANGED", guard: "lineActive" },
-    { from: "C5", to: "C6", event: "ALL_CHILDREN_CLOSED", guard: "lineActive" },
-    { from: "C6", to: "B1", event: "REVISITED", guard: "verdictIndivisible and childlessRecord" },
-    { from: "C6", to: "C5", event: "REVISITED", guard: "verdictStillGood" },
-    { from: "C6", to: "C4", event: "REVISITED", guard: "verdictAmend" },
-    { from: "C6", to: "C7", event: "REVISITED", guard: "verdictExhausted" },
-    {
-      from: "C6",
-      to: "P1",
-      event: "REVISITED",
-      guard: "verdictQuestion and panelAvailable and panelsUnderCap"
-    },
-    { from: "C6", to: "H1", event: "REVISITED", guard: "verdictQuestion" },
-    { from: "C6", to: "H2", event: "REVISITED", guard: "verdictIndivisible" },
-    { from: "C6", to: "Q2", event: "REVISITED", guard: null },
-    { from: "C6", to: "Q2", event: "CAP_REACHED", guard: null },
-    { from: "C6", to: "C5", event: "AGENT_FAILED", guard: "carvesUnderCap" },
-    { from: "C6", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C7", to: "T2", event: "ROLLED_UP", guard: "nothingRemains" },
-    { from: "C7", to: "C5", event: "ROLLED_UP", guard: "liveRecord" },
-    { from: "C7", to: "C1", event: "ROLLED_UP", guard: "sizedOverCeiling" },
-    { from: "C7", to: "B1", event: "ROLLED_UP", guard: "sizedWithinCeiling" },
-    { from: "C7", to: "A2", event: "ROLLED_UP", guard: null },
-    { from: "ticket.work", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
-    {
-      from: "ticket.work",
-      to: "P1",
-      event: "WORKER_VERDICT",
-      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
-    },
-    { from: "ticket.work", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
-    { from: "ticket.work", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
-    {
-      from: "ticket.work",
-      to: "C1",
-      event: "WORKER_VERDICT",
-      guard: "verdictOutOfBandOverCeiling"
-    },
-    {
-      from: "ticket.work",
-      to: "B1",
-      event: "WORKER_VERDICT",
-      guard: "attemptsUnderCap and noOpenPr"
-    },
-    { from: "ticket.work", to: "Q3", event: "WORKER_VERDICT", guard: null },
-    {
-      from: "ticket.work",
-      to: "B1",
-      event: "AGENT_FAILED",
-      guard: "attemptsUnderCap and noOpenPr"
-    },
-    { from: "ticket.work", to: "Q3", event: "AGENT_FAILED", guard: null },
-    { from: "D4", to: "D2", event: "CODED", guard: null },
-    { from: "D4", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
-    {
-      from: "D4",
-      to: "P1",
-      event: "WORKER_VERDICT",
-      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
-    },
-    { from: "D4", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
-    { from: "D4", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
-    { from: "D4", to: "C1", event: "WORKER_VERDICT", guard: "verdictOutOfBandOverCeiling" },
-    { from: "D4", to: "Q3", event: "AGENT_FAILED", guard: null },
-    { from: "D1", to: "D2", event: "CODED", guard: null },
-    { from: "D1", to: "D2", event: "PROOF_ONLY", guard: null },
-    { from: "D1", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
-    {
-      from: "D1",
-      to: "P1",
-      event: "WORKER_VERDICT",
-      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
-    },
-    { from: "D1", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
-    { from: "D1", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
-    { from: "D1", to: "C1", event: "WORKER_VERDICT", guard: "verdictOutOfBandOverCeiling" },
-    { from: "D2", to: "E1", event: "PROVED", guard: null },
-    { from: "D2", to: "D1", event: "PROOF_REFUSED", guard: "attemptsUnderCap" },
-    { from: "D2", to: "Q3", event: "PROOF_REFUSED", guard: null },
-    { from: "D2", to: "B1", event: "AGENT_FAILED", guard: "attemptsUnderCap and noOpenPr" },
-    { from: "D2", to: "Q3", event: "AGENT_FAILED", guard: null },
-    { from: "D3", to: "E1", event: "PR_READY", guard: null },
-    { from: "D3", to: "F2", event: "RESUMED", guard: "behindBase" },
-    { from: "D3", to: "D2", event: "RESUMED", guard: null },
-    { from: "D3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "D3", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "D3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "D3", to: "Q3", event: "RUN_DIED", guard: null },
-    { from: "ticket.review", to: "Q4", event: "AGENT_FAILED", guard: null },
-    { from: "E1", to: "F2", event: "REVIEWER_DISPATCHED", guard: "behindBase" },
-    { from: "E1", to: "E2", event: "REVIEWER_DISPATCHED", guard: null },
-    { from: "E1", to: "F1", event: "RESUMED", guard: "approvalStandsAtHead" },
-    { from: "E1", to: "F2", event: "RESUMED", guard: "behindBase" },
-    { from: "E1", to: "D2", event: "RESUMED", guard: null },
-    { from: "E1", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "E1", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "E1", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "E1", to: "D3", event: "PR_TO_DRAFT", guard: null },
-    { from: "E1", to: "Q3", event: "UNDECLARED_WORK", guard: null },
-    { from: "E2", to: "F1", event: "REVIEWED", guard: "decisionMerge" },
-    { from: "E2", to: "F2", event: "REVIEWED", guard: "reviewRoundsUnderCap and behindBase" },
-    {
-      from: "E2",
-      to: "D2",
-      event: "REVIEWED",
-      guard: "decisionGatherMore and reviewRoundsUnderCap"
-    },
-    { from: "E2", to: "D4", event: "REVIEWED", guard: "reviewRoundsUnderCap" },
-    { from: "E2", to: "Q4", event: "REVIEWED", guard: null },
-    { from: "E2", to: "Q4", event: "AGENT_FAILED", guard: null },
-    { from: "E2", to: "D3", event: "PR_TO_DRAFT", guard: null },
-    { from: "ticket.landing", to: "Q5", event: "AGENT_FAILED", guard: null },
-    { from: "F1", to: "H3", event: "BOUNDARY_REFUSED", guard: null },
-    { from: "F1", to: "E1", event: "HEAD_MOVED", guard: null },
-    { from: "F1", to: "F2", event: "FRONT_OF_QUEUE", guard: "behindBase" },
-    { from: "F1", to: "F3", event: "FRONT_OF_QUEUE", guard: null },
-    { from: "F2", to: "D2", event: "CAUGHT_UP", guard: "resuming" },
-    {
-      from: "F2",
-      to: "F3",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictMerge and movementOutsideClosure and netChangeIntact"
-    },
-    {
-      from: "F2",
-      to: "E1",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictMerge and refreshesUnderCap"
-    },
-    {
-      from: "F2",
-      to: "D2",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictGatherMore and reviewRoundsUnderCap"
-    },
-    {
-      from: "F2",
-      to: "D4",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictRejection and reviewRoundsUnderCap"
-    },
-    {
-      from: "F2",
-      to: "Q4",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictRejection or standingVerdictGatherMore"
-    },
-    {
-      from: "F2",
-      to: "E1",
-      event: "CAUGHT_UP",
-      guard: "noVerdictYet and movementOutsideClosure and netChangeIntact"
-    },
-    { from: "F2", to: "D2", event: "CAUGHT_UP", guard: "noVerdictYet and refreshesUnderCap" },
-    { from: "F2", to: "Q5", event: "CAUGHT_UP", guard: null },
-    { from: "F2", to: "Q5", event: "CONFLICT", guard: null },
-    {
-      from: "F3",
-      to: "F2",
-      event: "CHECKS",
-      guard: "checksGreen and behindBase and refreshesUnderCap"
-    },
-    { from: "F3", to: "Q5", event: "CHECKS", guard: "checksGreen and behindBase" },
-    { from: "F3", to: "F4", event: "CHECKS", guard: "checksGreen and smokeConfigured" },
-    { from: "F3", to: "F5", event: "CHECKS", guard: "checksGreen" },
-    { from: "F3", to: "Q5", event: "CHECKS", guard: null },
-    {
-      from: "F4",
-      to: "F2",
-      event: "SMOKE",
-      guard: "smokePassed and behindBase and refreshesUnderCap"
-    },
-    { from: "F4", to: "Q5", event: "SMOKE", guard: "smokePassed and behindBase" },
-    { from: "F4", to: "F5", event: "SMOKE", guard: "smokePassed" },
-    { from: "F4", to: "Q5", event: "SMOKE", guard: null },
-    { from: "F5", to: "T1", event: "MERGED", guard: null },
-    { from: "F5", to: "H3", event: "ISSUE_CHANGED_UNDER_REVIEW", guard: null },
-    { from: "F5", to: "F2", event: "BASE_MOVED_WHILE_WAITING", guard: "refreshesUnderCap" },
-    { from: "F5", to: "Q5", event: "BASE_MOVED_WHILE_WAITING", guard: null },
-    { from: "F5", to: "Q5", event: "MERGE_UNREPORTED", guard: null },
-    { from: "F5", to: "Q5", event: "LINE_GAVE_UP", guard: null },
-    { from: "W1", to: "ticket.reconcile", event: "BLOCKER_CLOSED", guard: "blockerCompleted" },
-    { from: "W1", to: "ticket.reconcile", event: "BLOCKER_CLOSED", guard: "hasOpenParent" },
-    { from: "W1", to: "H2", event: "BLOCKER_CLOSED", guard: null },
-    { from: "W2", to: "ticket.reconcile", event: "PAUSE_LIFTED", guard: null },
-    { from: "W3", to: "ticket.reconcile", event: "CLAIM_RELEASED", guard: null },
-    { from: "W3", to: "ticket.reconcile", event: "CLAIM_EXPIRED", guard: null },
-    { from: "Q1", to: "A2", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    { from: "Q1", to: "H2", event: "TRIAGED", guard: null },
-    { from: "Q1", to: "Q1", event: "AGENT_FAILED", guard: null },
-    { from: "Q2", to: "C6", event: "REDRIVEN", guard: "liveRecord or openChild" },
-    { from: "Q2", to: "C1", event: "REDRIVEN", guard: null },
-    {
-      from: "Q2",
-      to: "C4",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and applyingRecord"
-    },
-    { from: "Q2", to: "C2", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    { from: "Q2", to: "H2", event: "TRIAGED", guard: null },
-    { from: "Q2", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "Q3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "Q3", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "Q3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "Q3", to: "C1", event: "TRIAGED", guard: "decisionOversize" },
-    {
-      from: "Q3",
-      to: "F2",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and prExists and behindBase"
-    },
-    {
-      from: "Q3",
-      to: "D2",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and readyPr"
-    },
-    {
-      from: "Q3",
-      to: "D3",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and draftPr"
-    },
-    { from: "Q3", to: "D1", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    { from: "Q3", to: "H3", event: "TRIAGED", guard: "prExists" },
-    { from: "Q3", to: "H2", event: "TRIAGED", guard: null },
-    { from: "Q3", to: "Q3", event: "AGENT_FAILED", guard: null },
-    { from: "Q4", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "Q4", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "Q4", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "Q4", to: "E1", event: "TRIAGED", guard: "decisionRerunReviewer and redrivesUnderCap" },
-    {
-      from: "Q4",
-      to: "F2",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and behindBase"
-    },
-    { from: "Q4", to: "D4", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    {
-      from: "Q4",
-      to: "P1",
-      event: "TRIAGED",
-      guard: "decisionDesignObjection and panelAvailable and panelsUnderCap"
-    },
-    { from: "Q4", to: "H1", event: "TRIAGED", guard: "decisionDesignObjection" },
-    { from: "Q4", to: "H3", event: "TRIAGED", guard: null },
-    { from: "Q4", to: "Q4", event: "AGENT_FAILED", guard: null },
-    { from: "Q5", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "Q5", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "Q5", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    {
-      from: "Q5",
-      to: "F2",
-      event: "TRIAGED",
-      guard: "decisionResolveConflict and redrivesUnderCap"
-    },
-    { from: "Q5", to: "F1", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    { from: "Q5", to: "H3", event: "TRIAGED", guard: null },
-    { from: "Q5", to: "Q5", event: "AGENT_FAILED", guard: null },
-    { from: "P1", to: "C6", event: "PANEL_PROCEED", guard: "isTrunk" },
-    { from: "P1", to: "A1", event: "PANEL_PROCEED", guard: null },
-    { from: "P1", to: "H1", event: "PANEL_HOLD", guard: null },
-    { from: "H1", to: "C6", event: "HOLD_REMOVED", guard: "isTrunk" },
-    { from: "H1", to: "A1", event: "HOLD_REMOVED", guard: null },
-    { from: "H2", to: "ticket.reconcile", event: "HOLD_REMOVED", guard: null },
-    { from: "H3", to: "ticket.reconcile", event: "HOLD_REMOVED", guard: null },
-    { from: "H3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "H3", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "H3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "H3", to: "T1", event: "LANDED_BY_HAND", guard: null },
-    { from: "T1", to: "T3", event: "WALKED", guard: "walkPassed" },
-    { from: "T1", to: "T1", event: "WALKED", guard: null },
-    { from: "T1", to: "ticket.reconcile", event: "REOPENED", guard: null },
-    { from: "T2", to: "ticket.reconcile", event: "REOPENED", guard: null },
-    { from: "T3", to: "ticket.reconcile", event: "REOPENED", guard: null }
-  ],
-  globalEdges: [
-    { from: "ticket", to: "T1", event: "ISSUE_CLOSED", guard: "aMergedPrReferencesIt" },
-    { from: "ticket", to: "T2", event: "ISSUE_CLOSED", guard: null },
-    { from: "ticket", to: "T1", event: "PR_MERGED", guard: null },
-    { from: "ticket", to: "H1", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsNeedsDecision" },
-    { from: "ticket", to: "H2", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsNeedsHuman" },
-    { from: "ticket", to: "H3", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsParked" },
-    { from: "ticket", to: "ticket.offBoard", event: "SKIPPED", guard: null },
-    { from: "ticket", to: "W3", event: "FOREIGN_CLAIM", guard: null },
-    { from: "ticket", to: "ticket.reconcile", event: "RUN_STARTED", guard: null },
-    { from: "ticket", to: "ticket.reconcile", event: "HAND_MOVED", guard: null }
-  ]
-};
 
 // src/mods/simian-space/model/kind.ts
 var ISSUE_TYPE_ENTRIES = [
@@ -52787,7 +52796,7 @@ import { v_flex as v_flex59 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/accordion/accordion.ts
 import { h_flex as h_flex65 } from "gpui-base";
-import { div as div85, svg as svg17 } from "gpui-kit";
+import { div as div85, svg as svg18 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/disclosure.ts
 var TRIGGER_KEYS = /* @__PURE__ */ new Set(["Enter", "enter", "Space", "space", " "]);
@@ -53266,7 +53275,7 @@ function renderSingleAccordionItem(item, instance, shared, identitySize, space, 
     part: indicatorPart,
     glyphOrientation: indicatorPart.state.open ? "down" : "right"
   });
-  const identityNode = item.identityIcon !== void 0 ? svg17(item.identityIcon).size(identitySize) : item.identityText;
+  const identityNode = item.identityIcon !== void 0 ? svg18(item.identityIcon).size(identitySize) : item.identityText;
   const identityEl = renderPart({
     ...shared,
     part: instance.part("identity", subProps),
@@ -53520,10 +53529,10 @@ var ACCORDION_CATALOGUE_ENTRY = {
 import { v_flex as v_flex60 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/alert/alert.ts
-import { div as div87, svg as svg19 } from "gpui-kit";
+import { div as div87, svg as svg20 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/button/button.ts
-import { div as div86, svg as svg18 } from "gpui-kit";
+import { div as div86, svg as svg19 } from "gpui-kit";
 var buttonPrimitive = definePrimitive({
   name: "button",
   options: {
@@ -53657,7 +53666,7 @@ function renderButton(context2, options) {
     container: "row",
     children: pendingMark !== null ? [pendingMark] : []
   }) : null;
-  const leadingContent = isPending && hasLeading && pendingMark !== null ? pendingMark : options.leadingZone ?? (options.leadingIcon !== void 0 ? svg18(options.leadingIcon).size(iconSize) : options.leadingText);
+  const leadingContent = isPending && hasLeading && pendingMark !== null ? pendingMark : options.leadingZone ?? (options.leadingIcon !== void 0 ? svg19(options.leadingIcon).size(iconSize) : options.leadingText);
   const leadingEl = hasLeading ? renderPart({
     ...shared,
     part: instance.part("leading"),
@@ -53670,7 +53679,7 @@ function renderButton(context2, options) {
     part: instance.part("label"),
     children: options.label !== void 0 ? [options.label] : []
   }) : null;
-  const trailingContent = options.trailingZone ?? (options.trailingIcon !== void 0 ? svg18(options.trailingIcon).size(iconSize) : options.trailingText);
+  const trailingContent = options.trailingZone ?? (options.trailingIcon !== void 0 ? svg19(options.trailingIcon).size(iconSize) : options.trailingText);
   const trailingEl = hasTrailing ? renderPart({
     ...shared,
     part: instance.part("trailing"),
@@ -53790,7 +53799,7 @@ function renderAlert(context2, options) {
   );
   const s = instance.getState();
   const shared = { instance, context: context2, tone: s.tone, density, reducedMotion: options.reducedMotion };
-  const customMark = options.toneMarkZone ?? (options.toneMarkIcon !== void 0 ? svg19(options.toneMarkIcon).size(env.tokens.control.iconMd) : options.toneMarkText || void 0);
+  const customMark = options.toneMarkZone ?? (options.toneMarkIcon !== void 0 ? svg20(options.toneMarkIcon).size(env.tokens.control.iconMd) : options.toneMarkText || void 0);
   const headingEl = renderPart({
     ...shared,
     part: instance.part("heading"),
@@ -54157,7 +54166,7 @@ function normalizeZone(zone) {
 
 // src/lib/simian-herdr-ui/components/alert-dialog/alert-dialog.ts
 import { h_flex as h_flex66 } from "gpui-base";
-import { div as div90, svg as svg20 } from "gpui-kit";
+import { div as div90, svg as svg21 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/popup-host.ts
 import { Popup } from "gpui-base";
@@ -54931,7 +54940,7 @@ function renderAlertDialog(context2, options) {
   const busy = isBusy(s);
   const density = options.density ?? env.density;
   const shared = { instance, context: context2, tone: s.tone, density, size: options.size };
-  const customSymbol = symbolZone ?? (symbolIcon !== void 0 ? svg20(symbolIcon).size(env.tokens.control.iconSm) : symbolText || void 0);
+  const customSymbol = symbolZone ?? (symbolIcon !== void 0 ? svg21(symbolIcon).size(env.tokens.control.iconSm) : symbolText || void 0);
   const symbolEl = renderPart({
     ...shared,
     part: instance.part("symbol"),
@@ -55958,7 +55967,7 @@ var AREA_CHART_CATALOGUE_ENTRY = {
 import { v_flex as v_flex64 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/autocomplete/autocomplete.ts
-import { div as div94, svg as svg21 } from "gpui-kit";
+import { div as div94, svg as svg22 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/text-host.ts
 import {
@@ -57115,7 +57124,7 @@ function renderAutocomplete(context2, opts) {
   const editorAddr = formatPartAddress(opts.id, "editor", "");
   const density = opts.density ?? env.density ?? "regular";
   const iconSize = env.tokens.density[density === "compact" ? "compact" : "regular"].glyph;
-  const leadingNode = opts.leadingZone ?? (opts.leadingIcon !== void 0 ? svg21(opts.leadingIcon).size(iconSize) : opts.leadingText);
+  const leadingNode = opts.leadingZone ?? (opts.leadingIcon !== void 0 ? svg22(opts.leadingIcon).size(iconSize) : opts.leadingText);
   const hasNativeEditor = opts.disabled !== true && (opts.inputState !== void 0 || env.host?.getInputState(editorAddr) !== void 0);
   const instance = mountPrimitive(
     autocompletePrimitive,
@@ -57453,7 +57462,7 @@ import { h_flex as h_flex71 } from "gpui-base";
 import { div as div96 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/avatar/avatar.ts
-import { div as div95, image as image13, svg as svg22 } from "gpui-kit";
+import { div as div95, image as image13, svg as svg23 } from "gpui-kit";
 var avatarPrimitive = definePrimitive({
   name: "avatar",
   options: {
@@ -57528,7 +57537,7 @@ function renderAvatar(context2, options) {
   const imagePart = instance.part("image");
   const fallbackPart = instance.part("fallback");
   const rawRoot = instance.part("root");
-  const fallbackChild = fallbackPart.present ? s.fallbackIcon ? svg22(s.fallbackIcon).size(
+  const fallbackChild = fallbackPart.present ? s.fallbackIcon ? svg23(s.fallbackIcon).size(
     resolveIconSize(env.tokens, options.size, options.density ?? env.density)
   ) : resolveFallbackText(s) : void 0;
   return renderPart({
@@ -57787,7 +57796,7 @@ import { h_flex as h_flex72, v_flex as v_flex65 } from "gpui-base";
 import { div as div98 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/badge/badge.ts
-import { div as div97, svg as svg23 } from "gpui-kit";
+import { div as div97, svg as svg24 } from "gpui-kit";
 var badgePrimitive = definePrimitive({
   name: "badge",
   options: {
@@ -57863,7 +57872,7 @@ function renderBadge(context2, options) {
     density: options.density,
     reducedMotion: options.reducedMotion
   };
-  const symbolChild = options.symbolIcon ? svg23(options.symbolIcon).size(env.tokens.control.iconXs) : options.symbolText;
+  const symbolChild = options.symbolIcon ? svg24(options.symbolIcon).size(env.tokens.control.iconXs) : options.symbolText;
   const rootPart = instance.part("root");
   return renderPart({
     ...shared,
@@ -60947,7 +60956,7 @@ import { h_flex as h_flex80 } from "gpui-base";
 import { div as div109 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/input/input.ts
-import { div as div107, svg as svg24 } from "gpui-kit";
+import { div as div107, svg as svg25 } from "gpui-kit";
 var inputPrimitive = definePrimitive({
   name: "input",
   options: {
@@ -61183,7 +61192,7 @@ function buildInputMeta(o) {
   };
 }
 function resolveAdornment(zone, icon, text2, iconSize) {
-  return zone ?? (icon !== void 0 ? svg24(icon).size(iconSize) : text2);
+  return zone ?? (icon !== void 0 ? svg25(icon).size(iconSize) : text2);
 }
 
 // src/lib/simian-herdr-ui/components/slider/slider.ts
@@ -72048,7 +72057,7 @@ import { h_flex as h_flex91, v_flex as v_flex90 } from "gpui-base";
 import { div as div132 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/label-value/label-value.ts
-import { div as div130, svg as svg25 } from "gpui-kit";
+import { div as div130, svg as svg26 } from "gpui-kit";
 var labelValuePrimitive = definePrimitive({
   name: "label-value",
   options: {
@@ -72130,7 +72139,7 @@ function renderLabelValue(context2, options) {
   const shared = { instance, context: context2, variant: s.layout, tone: options.tone, density };
   const partEl = (name, extra) => renderPart({ ...shared, part: instance.part(name), ...extra });
   const glyphSize = env.tokens.density[density].glyph;
-  const glyphNode = options.glyphIcon !== void 0 ? svg25(options.glyphIcon).size(glyphSize) : options.glyphText;
+  const glyphNode = options.glyphIcon !== void 0 ? svg26(options.glyphIcon).size(glyphSize) : options.glyphText;
   return partEl("root", {
     container: s.layout === "stacked" ? "column" : "row",
     tooltip: options.tooltip,
@@ -72190,7 +72199,7 @@ function projectPartState3(s) {
 
 // src/lib/simian-herdr-ui/components/hover-card/hover-card.ts
 import { v_flex as v_flex89 } from "gpui-base";
-import { div as div131, svg as svg26 } from "gpui-kit";
+import { div as div131, svg as svg27 } from "gpui-kit";
 var DEFAULT_OPEN_DELAY_MS = 180;
 var DEFAULT_CLOSE_DELAY_MS = 140;
 var EMPTY_PRESENCE = {
@@ -72497,7 +72506,7 @@ function renderHoverCard(context2, options) {
   wireHover(triggerEl, "trigger");
   let surfaceEl = null;
   if (visible2) {
-    const glyphChild = options.glyphZone ?? (options.glyphIcon !== void 0 ? svg26(options.glyphIcon).size(env.tokens.density[density].glyph) : options.glyphText);
+    const glyphChild = options.glyphZone ?? (options.glyphIcon !== void 0 ? svg27(options.glyphIcon).size(env.tokens.density[density].glyph) : options.glyphText);
     const headings = [
       put("eyebrow", { children: [eyebrow] }),
       put("title", { children: [title2] }),
@@ -72766,7 +72775,7 @@ var HOVER_CARD_CATALOGUE_ENTRY = {
 import { div as div134, image as image15 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/segmented-control/segmented-control.ts
-import { div as div133, svg as svg27 } from "gpui-kit";
+import { div as div133, svg as svg28 } from "gpui-kit";
 var SEGMENT_PROPS = {
   value: "string",
   disabled: "boolean",
@@ -72930,7 +72939,7 @@ function renderSegmentedControl(context2, options) {
       children.push(
         renderPart({ ...shared, part: instance.part("divider", { value: item.value }) })
       );
-    const glyphNode = item.glyphIcon !== void 0 ? svg27(item.glyphIcon).size(glyphSize) : item.glyphText;
+    const glyphNode = item.glyphIcon !== void 0 ? svg28(item.glyphIcon).size(glyphSize) : item.glyphText;
     const lift = {
       position: "relative",
       inset: {
@@ -75024,7 +75033,7 @@ import { div as div139 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/list-item/list-item.ts
 import { h_flex as h_flex97, v_flex as v_flex96 } from "gpui-base";
-import { div as div138, image as image16, svg as svg28 } from "gpui-kit";
+import { div as div138, image as image16, svg as svg29 } from "gpui-kit";
 var listItemPrimitive = definePrimitive({
   name: "list-item",
   options: {
@@ -75118,7 +75127,7 @@ var listItemPrimitive = definePrimitive({
 function renderListItem(context2, o) {
   const env = resolveRenderEnvironment(context2);
   const density = o.density ?? env.density ?? "regular";
-  const glyph = o.glyphZone ?? (o.glyphIcon ? svg28(o.glyphIcon).size(env.tokens.density[density].glyph) : o.glyphText);
+  const glyph = o.glyphZone ?? (o.glyphIcon ? svg29(o.glyphIcon).size(env.tokens.density[density].glyph) : o.glyphText);
   const meta = o.metadataZone ?? (o.metadata !== void 0 ? String(o.metadata) : void 0);
   const instance = mountPrimitive(
     listItemPrimitive,
@@ -75462,7 +75471,7 @@ import { v_flex as v_flex99 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/listbox/listbox.ts
 import { v_flex as v_flex98 } from "gpui-base";
-import { div as div140, svg as svg29 } from "gpui-kit";
+import { div as div140, svg as svg30 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/typeahead.ts
 function extractTypeaheadChar(event, bufferActive) {
@@ -75770,7 +75779,7 @@ function renderListbox(context2, options) {
   } = options;
   const instance = mountPrimitive(listboxPrimitive, primOpts, env, ext);
   const prepared = items.map((opt, idx) => {
-    const glyphNode = opt.glyphZone ?? (opt.glyphIcon ? svg29(opt.glyphIcon).size(env.tokens.density[density].glyph) : opt.glyphText);
+    const glyphNode = opt.glyphZone ?? (opt.glyphIcon ? svg30(opt.glyphIcon).size(env.tokens.density[density].glyph) : opt.glyphText);
     const metaNode = opt.metaZone ?? (opt.meta !== void 0 ? String(opt.meta) : void 0);
     const slotProps = {
       value: opt.value,
@@ -77131,7 +77140,7 @@ import { div as div144 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/meter/meter.ts
 import { h_flex as h_flex99 } from "gpui-base";
-import { div as div143, svg as svg30 } from "gpui-kit";
+import { div as div143, svg as svg31 } from "gpui-kit";
 var meterPrimitive = definePrimitive({
   name: "meter",
   options: {
@@ -77271,7 +77280,7 @@ function renderMeter(context2, options) {
   const seriesColor = resolveSeriesColor2(t, options.series);
   const shared = { instance, context: context2, variant, tone: options.tone, density: options.density };
   const glyphSize = variant === "compact" || (options.density ?? env.density) === "compact" ? t.density.compact.glyph : t.density.regular.glyph;
-  const glyphNode = options.glyphIcon !== void 0 ? svg30(options.glyphIcon).size(glyphSize) : options.glyphText;
+  const glyphNode = options.glyphIcon !== void 0 ? svg31(options.glyphIcon).size(glyphSize) : options.glyphText;
   const glyphEl = renderPart({
     ...shared,
     part: instance.part("glyph"),
@@ -81075,7 +81084,7 @@ import { h_flex as h_flex107 } from "gpui-base";
 import { div as div155 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/select/select.ts
-import { div as div154, svg as svg31 } from "gpui-kit";
+import { div as div154, svg as svg32 } from "gpui-kit";
 var SELECT_KEYS = [
   "ArrowDown",
   "ArrowUp",
@@ -81394,7 +81403,7 @@ function renderSelect(context2, options) {
     bridge.pendingFocusRestore = null;
   }
   const committed = findOption(options.options, s.selectedKeys[0] ?? null);
-  const glyphNode = committed?.glyphZone ?? (committed?.glyphIcon ? svg31(committed.glyphIcon).size(env.tokens.density[density].glyph) : committed?.glyphText);
+  const glyphNode = committed?.glyphZone ?? (committed?.glyphIcon ? svg32(committed.glyphIcon).size(env.tokens.density[density].glyph) : committed?.glyphText);
   const emit = (name, extra) => renderPart({ instance, context: context2, density, tone, part: instance.part(name), ...extra });
   const triggerEl = emit("trigger", {
     container: "row",
@@ -89091,7 +89100,7 @@ import { h_flex as h_flex122, v_flex as v_flex127 } from "gpui-base";
 import { div as div172 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/tag/tag.ts
-import { div as div171, svg as svg32 } from "gpui-kit";
+import { div as div171, svg as svg33 } from "gpui-kit";
 var tagPrimitive = definePrimitive({
   name: "tag",
   options: {
@@ -89259,7 +89268,7 @@ function tagFlags(o) {
   };
 }
 function iconOrText(icon, text2, size2) {
-  return icon !== void 0 ? svg32(icon).size(size2) : text2;
+  return icon !== void 0 ? svg33(icon).size(size2) : text2;
 }
 function controlAttrs(disabled, focusableWhenDisabled, pending2) {
   return {
@@ -91247,7 +91256,7 @@ function resolveQueueState(host2) {
 import { h_flex as h_flex127 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/toggle/toggle.ts
-import { div as div178, svg as svg33 } from "gpui-kit";
+import { div as div178, svg as svg34 } from "gpui-kit";
 var togglePrimitive = definePrimitive({
   name: "toggle",
   options: {
@@ -91385,7 +91394,7 @@ function renderToggle(context2, options) {
     density: options.density,
     size: options.size
   };
-  const glyphContent = options.glyphZone ?? (options.glyphIcon !== void 0 ? svg33(options.glyphIcon).size(iconSize) : options.glyphText);
+  const glyphContent = options.glyphZone ?? (options.glyphIcon !== void 0 ? svg34(options.glyphIcon).size(iconSize) : options.glyphText);
   const pressed = instance.getState().pressed;
   const lift = {
     position: "relative",
@@ -92146,7 +92155,7 @@ var TOKEN_INPUT_CATALOGUE_ENTRY = {
 import { h_flex as h_flex129, v_flex as v_flex134 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/toolbar/toolbar.ts
-import { div as div180, svg as svg34 } from "gpui-kit";
+import { div as div180, svg as svg35 } from "gpui-kit";
 var ITEM_PROPS_SCHEMA = {
   id: "string",
   kind: "string",
@@ -92337,7 +92346,7 @@ function renderToolbar(context2, options) {
     }
     const itemEls = group2.items.map((item) => {
       const slotProps = toItemSlotProps2(item);
-      const iconNode = item.icon !== void 0 ? svg34(item.icon).size(iconSize) : item.iconText;
+      const iconNode = item.icon !== void 0 ? svg35(item.icon).size(iconSize) : item.iconText;
       return renderPart({
         ...shared,
         tone: item.tone,
@@ -92925,7 +92934,7 @@ var TOOLTIP_CATALOGUE_ENTRY = {
 import { v_flex as v_flex136 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/tree/tree.ts
-import { div as div183, svg as svg35 } from "gpui-kit";
+import { div as div183, svg as svg36 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/tree.ts
 function flattenVisibleTree(roots, expandedIds) {
@@ -93409,7 +93418,7 @@ function renderTree(context2, options) {
   const indentStep = density === "compact" ? env.tokens.space.s12 : env.tokens.space.s16;
   const rowEls = visible2.map((flat) => {
     const raw = nodeLookup.get(flat.id);
-    const glyphNode = raw?.glyphZone ?? (raw?.glyphIcon ? svg35(raw.glyphIcon).size(env.tokens.density[density].glyph) : raw?.glyphText);
+    const glyphNode = raw?.glyphZone ?? (raw?.glyphIcon ? svg36(raw.glyphIcon).size(env.tokens.density[density].glyph) : raw?.glyphText);
     const detailNode = raw?.detailZone ?? flat.detail;
     const slotProps = {
       value: flat.id,
@@ -99015,7 +99024,7 @@ function controlRow2(t, title2, items) {
 
 // src/mods/simian-space/views/debug/parts/orbit-stage.ts
 import { h_flex as h_flex143 } from "gpui-base";
-import { div as div199, svg as svg37 } from "gpui-kit";
+import { div as div199, svg as svg38 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/generated-body.ts
 import { div as div197, image as image20, PathBuilder as PathBuilder5 } from "gpui-kit";
@@ -99124,7 +99133,7 @@ function buildEllipseArc(cx, cy, rx, ry, half, dashed) {
 }
 
 // src/mods/simian-space/views/debug/parts/rate-legend-card.ts
-import { div as div198, svg as svg36 } from "gpui-kit";
+import { div as div198, svg as svg37 } from "gpui-kit";
 var LEGEND_STAGE_W = 96;
 var LEGEND_STAGE_H = 44;
 var LEGEND_RX = 38;
@@ -99164,7 +99173,7 @@ function renderLegendStage(t, kind, orbitSpinSvg, reducedMotion) {
   ).when(
     kind === "active" && orbitSpinSvg !== null && !reducedMotion,
     (el) => el.child(
-      svg36(orbitSpinSvg ?? "").w(LEGEND_SPIN_SIZE).h(LEGEND_SPIN_SIZE).absolute().left(cx - LEGEND_SPIN_HALF).top(cy - LEGEND_SPIN_HALF).text_color(t.cyan).spin(LEGEND_SPIN_PERIOD_MS)
+      svg37(orbitSpinSvg ?? "").w(LEGEND_SPIN_SIZE).h(LEGEND_SPIN_SIZE).absolute().left(cx - LEGEND_SPIN_HALF).top(cy - LEGEND_SPIN_HALF).text_color(t.cyan).spin(LEGEND_SPIN_PERIOD_MS)
     )
   ).child(renderLegendMarker(t, kind, cx, cy));
 }
@@ -99305,7 +99314,7 @@ function renderOrbitMoon(t, moonSpec, pixels, error, left, top, rateNotReported)
 }
 function renderSpinOverlay(t, bundle, moonCount, cx, cy, periodMs, rateNotReported, isIdle, reducedMotion) {
   if (bundle === null || moonCount <= 0) return null;
-  const orbitIcon = svg37(bundle.orbitSpinSvg).w(ORBIT_SPIN_RING_SIZE).h(ORBIT_SPIN_RING_SIZE).absolute().left(Math.round(cx - ORBIT_SPIN_RING_SIZE * 0.5)).top(Math.round(cy - ORBIT_SPIN_RING_SIZE * 0.5)).text_color(rateNotReported ? t.blocked : isIdle ? t.idle : t.cyan);
+  const orbitIcon = svg38(bundle.orbitSpinSvg).w(ORBIT_SPIN_RING_SIZE).h(ORBIT_SPIN_RING_SIZE).absolute().left(Math.round(cx - ORBIT_SPIN_RING_SIZE * 0.5)).top(Math.round(cy - ORBIT_SPIN_RING_SIZE * 0.5)).text_color(rateNotReported ? t.blocked : isIdle ? t.idle : t.cyan);
   if (periodMs !== null && !reducedMotion) {
     return orbitIcon.spin(periodMs);
   }
@@ -103277,7 +103286,7 @@ import { h_flex as h_flex152, v_flex as v_flex153 } from "gpui-base";
 import { div as div213 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/spatial.ts
-import { div as div212, image as image25, svg as svg38 } from "gpui-kit";
+import { div as div212, image as image25, svg as svg39 } from "gpui-kit";
 function drawWorld(worlds, body, diameter, t, zone, animated, selected = false) {
   const size2 = Math.max(4, Math.round(diameter));
   const picture = worlds.lookup(body, animated, pictureTier(size2), selected);
@@ -103286,7 +103295,7 @@ function drawWorld(worlds, body, diameter, t, zone, animated, selected = false) 
   const disk = div212().relative().size(size2).flex_none().accessibility_label(bodyLabel(body));
   if (body.moonIds.length > 0)
     disk.child(
-      svg38(ART.orbit).absolute().left(-size2 * 0.12).top(-size2 * 0.12).size(size2 * 1.24).text_color(t.cyanMuted)
+      svg39(ART.orbit).absolute().left(-size2 * 0.12).top(-size2 * 0.12).size(size2 * 1.24).text_color(t.cyanMuted)
     );
   if (path) disk.child(image25(path).size(size2));
   else
@@ -107342,9 +107351,9 @@ var PlaceSkyStore = class {
     const prior = await readTextFile7(path);
     if (!current()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
-      const svg41 = makePlaceGas(recipe);
+      const svg42 = makePlaceGas(recipe);
       if (!current()) return null;
-      await writeTextFile5(path, svg41, prior);
+      await writeTextFile5(path, svg42, prior);
     }
     this.files.delete(name);
     this.files.add(name);
@@ -107728,7 +107737,7 @@ function terminalTail(address, read = host.terminalRows) {
 
 // src/mods/simian-space/ui/dialog.ts
 import { h_flex as h_flex153, v_flex as v_flex154 } from "gpui-base";
-import { div as div214, svg as svg39 } from "gpui-kit";
+import { div as div214, svg as svg40 } from "gpui-kit";
 var DIALOG_TITLE_HEIGHT = 12;
 var DIALOG_TITLE_MIN_HEIGHT = 9;
 var DIALOG_TITLE_MAX_RATIO = 19;
@@ -107757,7 +107766,7 @@ function renderDialogCloseButton(t, options) {
   const el = h_flex153().id(options.closeId).w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none().items_center().justify_center().text_color(t.textMuted).cursor_pointer().tooltip(options.closeLabel).hover((s) => s.bg(t.hoverBg).text_color(t.text)).active((s) => s.bg(t.pressBg)).on_mouse_down("left", stopPointer3).on_click((_event, cx) => {
     cx.stop_propagation();
     options.onClose(cx);
-  }).child(svg39(options.closeIcon).size(ICON_SIZE.sm).flex_none());
+  }).child(svg40(options.closeIcon).size(ICON_SIZE.sm).flex_none());
   return applyKeyboardFocusMark(el, t, options.closeFocused === true, "button");
 }
 function stopPointer3(_event, cx) {
@@ -107965,7 +107974,7 @@ import { div as div221, image as image26 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
 import { h_flex as h_flex155 } from "gpui-base";
-import { div as div216, svg as svg40 } from "gpui-kit";
+import { div as div216, svg as svg41 } from "gpui-kit";
 var MOTION_TOGGLE_W = 64;
 var EVENT_PIP_MAX_W = 140;
 var FOOTER_EVENT_LIMIT = 6;
@@ -108068,7 +108077,7 @@ function renderFooterControls(props2, focusedId) {
     h_flex155().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)).on_click((_e, cx) => {
       cx.stop_propagation();
       handlers.onOpenAbout(cx);
-    }).child(svg40(ICONS.info).size(ICON_SIZE.sm).flex_none()),
+    }).child(svg41(ICONS.info).size(ICON_SIZE.sm).flex_none()),
     t,
     focusedId === ABOUT_TRIGGER_ID,
     "button"
