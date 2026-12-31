@@ -18847,11 +18847,23 @@ function formatTokenRate(tokenRate) {
   if (tokenRate <= 0) return "Idle (0 tok/s)";
   return `${Math.round(tokenRate)} tok/s`;
 }
+function formatFixedReadout(value, decimals, width, unit = "") {
+  const safe = Number.isFinite(value) ? value : 0;
+  const digits = safe.toFixed(decimals).padStart(width, " ");
+  return unit.length > 0 ? `${digits} ${unit}` : digits;
+}
 function formatMs(ms) {
-  return `${ms.toFixed(ms >= 10 ? 1 : 2)} ms`;
+  return formatFixedReadout(ms, 1, 5, "ms");
 }
 function formatKb(bytes) {
-  return `${(bytes / 1024).toFixed(1)} KB`;
+  return formatFixedReadout(bytes / 1024, 1, 6, "KB");
+}
+function formatFps(fps) {
+  return formatFixedReadout(fps, 1, 4);
+}
+function formatDegrees(degrees) {
+  const normalized = (Math.round(degrees) % 360 + 360) % 360;
+  return `${formatFixedReadout(normalized, 0, 3)}°`;
 }
 
 // src/mods/simian-space/model/body/onion.ts
@@ -19280,22 +19292,45 @@ function getSphereShadingLut(size) {
   shadingLutCache.set(size, lut);
   return lut;
 }
-function primeLiveFrameHalo(frameBuf, size, rimColor) {
-  const shading = getSphereShadingLut(size);
-  const pixels = frameBuf.pixels;
-  pixels.fill(0);
-  const r = rimColor[0];
-  const g = rimColor[1];
-  const b = rimColor[2];
-  const offsets = shading.haloOffset;
-  const alphas = shading.haloAlpha;
-  for (let i = 0; i < offsets.length; i += 1) {
-    const off = offsets[i] ?? 0;
-    pixels[off] = r;
-    pixels[off + 1] = g;
-    pixels[off + 2] = b;
-    pixels[off + 3] = alphas[i] ?? 0;
+function renderStaticGlowOverlayRgba(size, rimColor) {
+  const rgba = new Uint8Array(size * size * 4);
+  const half = size * 0.5;
+  const radius = size * SPHERE_RADIUS_FRAC;
+  const invR = 1 / radius;
+  const haloMax = 1.15;
+  const haloMax2 = haloMax * haloMax;
+  const seamInner = Math.max(0.92, 1 - 1.6 * invR);
+  const rimR = rimColor[0];
+  const rimG = rimColor[1];
+  const rimB = rimColor[2];
+  for (let y = 0; y < size; y += 1) {
+    const ny = (y + 0.5 - half) * invR;
+    const ny2 = ny * ny;
+    for (let x = 0; x < size; x += 1) {
+      const nx = (x + 0.5 - half) * invR;
+      const d2 = nx * nx + ny2;
+      if (d2 >= haloMax2) continue;
+      const dist = Math.sqrt(d2);
+      if (dist < seamInner) continue;
+      const litSide = smoothstep(-0.35, 0.78, nx * LIGHT_X + ny * LIGHT_Y + 0.25);
+      let alpha = 0;
+      if (dist > 1) {
+        const falloff = smoothstep(haloMax, 1, dist);
+        alpha = falloff * falloff * (0.11 + 0.42 * litSide);
+      } else {
+        const edgeBand = smoothstep(seamInner, 1, dist);
+        alpha = edgeBand * (0.14 + 0.4 * litSide);
+      }
+      if (alpha > 4e-3) {
+        const idx = (y * size + x) * 4;
+        rgba[idx] = rimR;
+        rgba[idx + 1] = rimG;
+        rgba[idx + 2] = rimB;
+        rgba[idx + 3] = clampByte(alpha * 255);
+      }
+    }
   }
+  return rgba;
 }
 function renderLiveSphereSurfaceFrame(layer, size, frameBuf, tiltXRad = LIVE_SURFACE_TILT_X, tiltZRad = LIVE_SURFACE_TILT_Z, clockMs = nowPerfMs) {
   const t0 = clockMs();
@@ -19406,9 +19441,6 @@ function buildSphereGeometryLut(size, tiltXRad, tiltZRad, key) {
   const half = size * 0.5;
   const radius = size * SPHERE_RADIUS_FRAC;
   const invR = 1 / radius;
-  const aaWidth = Math.max(0.014, 1.35 * invR);
-  const maxDist = 1 + aaWidth;
-  const maxDist2 = maxDist * maxDist;
   const up = tiltedAxis(tiltXRad, tiltZRad);
   const right = normalizeVec3(crossVec3(up, { x: 0, y: 0, z: 1 }));
   const forward = normalizeVec3(crossVec3(right, up));
@@ -19418,7 +19450,7 @@ function buildSphereGeometryLut(size, tiltXRad, tiltZRad, key) {
     const ny2 = ny * ny;
     for (let x = 0; x < size; x += 1) {
       const nx = (x + 0.5 - half) * invR;
-      if (nx * nx + ny2 < maxDist2) count += 1;
+      if (nx * nx + ny2 <= 1) count += 1;
     }
   }
   const pixelOffset = new Uint32Array(count);
@@ -19432,15 +19464,11 @@ function buildSphereGeometryLut(size, tiltXRad, tiltZRad, key) {
     for (let x = 0; x < size; x += 1) {
       const nx = (x + 0.5 - half) * invR;
       const d2 = nx * nx + ny2;
-      if (d2 >= maxDist2) continue;
-      const dist = Math.sqrt(d2);
-      const cov = smoothstep(1 + aaWidth, 1 - aaWidth, dist);
-      const sx = dist > 1 ? nx / dist : nx;
-      const sy = dist > 1 ? ny / dist : ny;
-      const sz = dist > 1 ? 0 : Math.sqrt(Math.max(0, 1 - d2));
-      const lx = sx * right.x + sy * right.y + sz * right.z;
-      const ly = sx * up.x + sy * up.y + sz * up.z;
-      const lz = sx * forward.x + sy * forward.y + sz * forward.z;
+      if (d2 > 1) continue;
+      const sz = Math.sqrt(Math.max(0, 1 - d2));
+      const lx = nx * right.x + ny * right.y + sz * right.z;
+      const ly = nx * up.x + ny * up.y + sz * up.z;
+      const lz = nx * forward.x + ny * forward.y + sz * forward.z;
       const clampedLy = Math.max(-1, Math.min(1, ly));
       const lat = Math.asin(clampedLy);
       const lon = Math.atan2(lx, lz);
@@ -19449,7 +19477,7 @@ function buildSphereGeometryLut(size, tiltXRad, tiltZRad, key) {
       pixelOffset[k] = (y * size + x) * 4;
       uFixed[k] = Math.floor(uNorm * 65536) & 65535;
       vFixed[k] = Math.min(65535, Math.max(0, Math.floor(vNorm * 65536)));
-      discAlpha[k] = clampByte(cov * 255);
+      discAlpha[k] = 255;
       k += 1;
     }
   }
@@ -19469,64 +19497,41 @@ function buildSphereShadingLut(size) {
   const half = size * 0.5;
   const radius = size * SPHERE_RADIUS_FRAC;
   const invR = 1 / radius;
-  const aaWidth = Math.max(0.014, 1.35 * invR);
-  const maxDist = 1 + aaWidth;
-  const maxDist2 = maxDist * maxDist;
-  const haloMax = 1.15;
-  const haloMax2 = haloMax * haloMax;
   let discCount = 0;
-  let haloCount = 0;
   for (let y = 0; y < size; y += 1) {
     const ny = (y + 0.5 - half) * invR;
     const ny2 = ny * ny;
     for (let x = 0; x < size; x += 1) {
       const nx = (x + 0.5 - half) * invR;
-      const d2 = nx * nx + ny2;
-      if (d2 < maxDist2) {
-        discCount += 1;
-      } else if (d2 < haloMax2) {
-        haloCount += 1;
-      }
+      if (nx * nx + ny2 <= 1) discCount += 1;
     }
   }
   const shadeMul = new Uint16Array(discCount);
   const twilightAmt = new Uint8Array(discCount);
   const specAdd = new Uint8Array(discCount);
   const rimAmt = new Uint8Array(discCount);
-  const haloOffset = new Uint32Array(haloCount);
-  const haloAlpha = new Uint8Array(haloCount);
   let k = 0;
-  let h = 0;
   for (let y = 0; y < size; y += 1) {
     const ny = (y + 0.5 - half) * invR;
     const ny2 = ny * ny;
     for (let x = 0; x < size; x += 1) {
       const nx = (x + 0.5 - half) * invR;
       const d2 = nx * nx + ny2;
-      if (d2 < maxDist2) {
-        const nz = d2 >= 1 ? 0 : Math.sqrt(1 - d2);
-        const ndotl = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z2;
-        const litDiffuse = smoothstep(-0.24, 0.58, ndotl);
-        const limbDark = 0.62 + 0.38 * nz ** 0.52;
-        const shade = (0.065 + 1.02 * litDiffuse) * limbDark;
-        const twilight = Math.exp(-((ndotl + 0.02) * (ndotl + 0.02)) / 0.026);
-        const ndoth = Math.max(0, nx * HALF_X2 + ny * HALF_Y2 + nz * HALF_Z2);
-        const spec = ndoth ** 18 * 0.42 * Math.max(0, ndotl);
-        const fresnel = (1 - nz) ** 2.7 * (0.14 + 0.86 * smoothstep(-0.2, 0.65, ndotl));
-        shadeMul[k] = Math.min(340, Math.round(shade * 256));
-        twilightAmt[k] = clampByte(twilight * 255);
-        specAdd[k] = clampByte(spec * 255);
-        rimAmt[k] = clampByte(Math.min(0.84, fresnel * 0.84) * 255);
-        k += 1;
-      } else if (d2 < haloMax2) {
-        const dist = Math.sqrt(d2);
-        const falloff = smoothstep(haloMax, 1, dist);
-        const litSide = smoothstep(-0.35, 0.78, nx * LIGHT_X + ny * LIGHT_Y + 0.25);
-        const alpha = falloff * falloff * (0.11 + 0.42 * litSide);
-        haloOffset[h] = (y * size + x) * 4;
-        haloAlpha[h] = clampByte(alpha * 255);
-        h += 1;
-      }
+      if (d2 > 1) continue;
+      const nz = Math.sqrt(Math.max(0, 1 - d2));
+      const ndotl = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z2;
+      const litDiffuse = smoothstep(-0.24, 0.58, ndotl);
+      const limbDark = 0.62 + 0.38 * nz ** 0.52;
+      const shade = (0.065 + 1.02 * litDiffuse) * limbDark;
+      const twilight = Math.exp(-((ndotl + 0.02) * (ndotl + 0.02)) / 0.026);
+      const ndoth = Math.max(0, nx * HALF_X2 + ny * HALF_Y2 + nz * HALF_Z2);
+      const spec = ndoth ** 18 * 0.42 * Math.max(0, ndotl);
+      const fresnel = (1 - nz) ** 2.7 * (0.14 + 0.86 * smoothstep(-0.2, 0.65, ndotl));
+      shadeMul[k] = Math.min(340, Math.round(shade * 256));
+      twilightAmt[k] = clampByte(twilight * 255);
+      specAdd[k] = clampByte(spec * 255);
+      rimAmt[k] = clampByte(Math.min(0.84, fresnel * 0.84) * 255);
+      k += 1;
     }
   }
   return {
@@ -19535,9 +19540,7 @@ function buildSphereShadingLut(size) {
     shadeMul,
     twilightAmt,
     specAdd,
-    rimAmt,
-    haloOffset,
-    haloAlpha
+    rimAmt
   };
 }
 
@@ -20196,6 +20199,18 @@ var GeneratedBodyAssetStore = class {
     return await this.writeVerifiedPng(key, png, size, size);
   }
   /**
+   * Ensures ONE static atmospheric glow overlay PAM (`P7` RGBA) exists for `(size, biome)`.
+   * Written once and never rewritten while turning so the halo cannot strobe.
+   */
+  async ensureLiveGlowOverlay(size, biome) {
+    if (checking2()) return null;
+    const fileName = `glow-${biome}-${size}.pam`;
+    if (this.written.has(fileName)) return relPath(fileName);
+    const rgba = renderStaticGlowOverlayRgba(size, GENERATED_BIOME_PALETTES[biome].rim);
+    const pam = encodePamRgba(size, size, rgba);
+    return await this.writeOnce(fileName, pam);
+  }
+  /**
    * Writes one live sphere PAM (`P7` RGBA) frame under `data/simian-space/live/` with a fresh
    * filename so `image()` picks it up immediately, and unlinks any frame older than the active
    * double-buffer pair (keeping at most 2 files on disk).
@@ -20434,6 +20449,7 @@ function createInitialDebugState() {
     liveSphereFps: 30,
     liveMapResolution: "256x128",
     liveSpherePlaying: true,
+    liveGlowEnabled: true,
     liveSphereAngleRad: 0.45
   };
 }
@@ -20531,6 +20547,11 @@ function reduceDebugState(state, action) {
       return {
         ...state,
         liveSpherePlaying: !state.liveSpherePlaying
+      };
+    case "toggle-live-glow":
+      return {
+        ...state,
+        liveGlowEnabled: !state.liveGlowEnabled
       };
     case "live-tick": {
       const twoPi = Math.PI * 2;
@@ -21027,6 +21048,11 @@ var FLAT_MAP_W = 384;
 var FLAT_MAP_H = 192;
 var FLAT_MAP_CARD_MIN_W = 416;
 var CONTROL_LABEL_W2 = 88;
+var STAT_SCRIPT_W = 228;
+var STAT_FPS_W = 190;
+var STAT_DISK_W = 368;
+var STAT_MEM_W = 324;
+var SPIN_LABEL_W = 132;
 function renderDebugLiveSphere(props2) {
   const { t, state, reducedMotion } = props2;
   return v_flex54().w_full().gap(SPACE.s12).child(renderLiveSphereControls(props2)).child(renderTelemetryStrip(props2)).child(
@@ -21071,6 +21097,13 @@ function renderLiveSphereControls(props2) {
           state.liveSpherePlaying,
           { type: "toggle-live-play" },
           "Stop the timer completely when idle (zero script work and zero disk writes)"
+        ),
+        chip(
+          "live-toggle-glow",
+          state.liveGlowEnabled ? "Glow: On" : "Glow: Off",
+          state.liveGlowEnabled,
+          { type: "toggle-live-glow" },
+          "Toggle static atmospheric rim and outer glow overlay (drawn once per size, never rewritten per frame)"
         )
       ]),
       controlRow2(t, "Drawn size", [
@@ -21101,37 +21134,37 @@ function renderLiveSphereControls(props2) {
 function renderTelemetryStrip(props2) {
   const { t, state, telemetry } = props2;
   const active = state.liveSpherePlaying && !props2.reducedMotion;
-  const writeRateLabel = active ? `${formatKb(telemetry.bytesPerSec)}/s` : "0.0 KB/s (idle)";
+  const writeRateLabel = active ? `${formatKb(telemetry.bytesPerSec)}/s` : `${formatKb(0)}/s`;
+  const targetFpsLabel = formatFps(state.liveSphereFps);
   return h_flex63().w_full().gap(SPACE.s8).items_center().flex_wrap().child(
     badge(t, {
       id: "live-stat-script",
       tone: telemetry.scriptMs <= 8 ? "success" : telemetry.scriptMs <= 16 ? "warning" : "danger",
       label: `Script ${formatMs(telemetry.scriptMs)} · Write ${formatMs(telemetry.writeMs)}`
-    })
+    }).w(STAT_SCRIPT_W).flex_shrink_0()
   ).child(
     badge(t, {
       id: "live-stat-fps",
       tone: active ? "cyan" : "idle",
-      label: active ? `Achieved ${telemetry.achievedFps.toFixed(1)} / ${state.liveSphereFps} fps` : "Idle · 0.0 fps (no timer)"
-    })
+      label: active ? `Achieved ${formatFps(telemetry.achievedFps)} / ${targetFpsLabel} fps` : `Idle ${formatFps(0)} fps (no timer)`
+    }).w(STAT_FPS_W).flex_shrink_0()
   ).child(
     badge(t, {
       id: "live-stat-bytes",
       tone: "neutral",
-      label: `Disk ${writeRateLabel} · ${formatKb(telemetry.frameBytes)}/frame (PAM P7, max 2 files)`
-    })
+      label: `Disk ${writeRateLabel} · ${formatKb(telemetry.frameBytes)}/frame (PAM P7)`
+    }).w(STAT_DISK_W).flex_shrink_0()
   ).child(
     badge(t, {
       id: "live-stat-memory",
       tone: "info",
-      label: "Host memory: live in FPS HUD (asset cache cap 128 imgs / 128 MiB)"
-    })
+      label: "Host memory: live in FPS HUD (cap 128 imgs / 128 MiB)"
+    }).w(STAT_MEM_W).flex_shrink_0()
   );
 }
 function renderPlanetStageCard(props2) {
-  const { t, state, currFramePath, prevFramePath, telemetry, mapBuilding } = props2;
+  const { t, state, currFramePath, prevFramePath, glowOverlayPath, telemetry, mapBuilding } = props2;
   const size = state.liveSphereSize;
-  const angleDeg = Math.round(state.liveSphereAngleRad * 180 / Math.PI % 360);
   const biomeLabel = GENERATED_BIOME_PALETTES[state.spec.biome].label;
   return panel(t, {
     surface: "card",
@@ -21142,7 +21175,9 @@ function renderPlanetStageCard(props2) {
       h_flex63().justify_between().items_center().gap(SPACE.s8).child(
         div78().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child("Live Textured Sphere")
       ).child(
-        div78().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(`${size} px · spin ${angleDeg}°`)
+        div78().w(SPIN_LABEL_W).flex_shrink_0().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
+          `${String(size).padStart(3, " ")} px · spin ${formatDegrees(telemetry.displayAngleDeg)}`
+        )
       ),
       div78().id("live-sphere-stage-plate").w(STAGE_SLOT_SIZE).h(STAGE_SLOT_SIZE).rounded(RADIUS.none).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).flex().items_center().justify_center().child(
         mapBuilding || currFramePath === null ? div78().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(mapBuilding ? "Generating diffuse map..." : "Waiting for first frame...") : div78().id("live-sphere-frame-box").relative().w(size).h(size).when(
@@ -21150,12 +21185,15 @@ function renderPlanetStageCard(props2) {
           (el) => el.child(
             image5(prevFramePath ?? currFramePath).absolute().top(SPACE.s0).left(SPACE.s0).w(size).h(size)
           )
-        ).child(
-          image5(currFramePath).absolute().top(SPACE.s0).left(SPACE.s0).w(size).h(size)
+        ).child(image5(currFramePath).absolute().top(SPACE.s0).left(SPACE.s0).w(size).h(size)).when(
+          state.liveGlowEnabled && glowOverlayPath !== null,
+          (el) => el.child(
+            image5(glowOverlayPath ?? "").id("live-sphere-glow-overlay").absolute().top(SPACE.s0).left(SPACE.s0).w(size).h(size)
+          )
         )
       ),
       div78().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
-        `${biomeLabel} #${state.spec.seed} · ${telemetry.activePixels} active disc px · ${telemetry.framesRendered} live frames (0 baked)`
+        `${biomeLabel} #${state.spec.seed} · ${telemetry.activePixels} disc px · ${String(telemetry.framesRendered).padStart(5, " ")} live frames`
       )
     ]
   });
@@ -21181,7 +21219,7 @@ function renderFlatMapCard(props2) {
         `Built once in ${formatMs(telemetry.mapBuildMs)} · ${formatKb(telemetry.mapBytes)} · seamless lon wrap, fixed view-space light`
       ),
       div78().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(
-        "Geometry and shading tables are shared by all bodies of this size; each frame is a longitude offset lookup with zero trig."
+        "Per-frame sphere pixels are 100% opaque inside the disc; outer glow is a static still layer drawn once per size."
       )
     ]
   });
@@ -21828,7 +21866,8 @@ var DEFAULT_LIVE_TELEMETRY = {
   mapBuildMs: 0,
   mapBytes: 0,
   mapVersion: 1,
-  framesRendered: 0
+  framesRendered: 0,
+  displayAngleDeg: 0
 };
 function renderDebugTab(props2) {
   const { t, state, loading, error, encoderSummary, surfaceGenCount, fpsMonitorZone, onDispatch } = props2;
@@ -21888,6 +21927,7 @@ function renderDebugSection(props2) {
       state,
       currFramePath: props2.liveCurrFramePath ?? null,
       prevFramePath: props2.livePrevFramePath ?? null,
+      glowOverlayPath: props2.liveGlowOverlayPath ?? null,
       flatMapPath: props2.liveFlatMapPath ?? null,
       telemetry: props2.liveTelemetry ?? DEFAULT_LIVE_TELEMETRY,
       mapBuilding: props2.liveMapBuilding ?? false,
@@ -21912,6 +21952,8 @@ var STRESS_SURFACE_SEED_BASE = 100;
 var STRESS_SURFACE_SEED_STEP = 37;
 var STRESS_SURFACE_SIZE_PX = 32;
 var LIVE_SPIN_RAD_PER_SEC = 0.52;
+var ROLLING_WINDOW_MS = 500;
+var READOUT_REFRESH_MS = 333;
 var EMPTY_LIVE_TELEMETRY = {
   scriptMs: 0,
   writeMs: 0,
@@ -21922,7 +21964,8 @@ var EMPTY_LIVE_TELEMETRY = {
   mapBuildMs: 0,
   mapBytes: 0,
   mapVersion: 1,
-  framesRendered: 0
+  framesRendered: 0,
+  displayAngleDeg: 26
 };
 var DebugController = class {
   state = createInitialDebugState();
@@ -21938,16 +21981,17 @@ var DebugController = class {
   liveMapBuilding = false;
   liveMapRequestSeq = 0;
   liveFlatMapPath = null;
+  liveGlowOverlayPath = null;
+  liveGlowOverlayKey = null;
   liveCurrFramePath = null;
   livePrevFramePath = null;
   liveFrameBuf = null;
-  liveFrameBufTag = null;
   liveFrameInFlight = false;
   liveTickTask = null;
   liveLastTickMs = 0;
-  liveWindowStartMs = 0;
-  liveWindowFrames = 0;
-  liveWindowBytes = 0;
+  liveLastReadoutMs = 0;
+  liveFramesTotal = 0;
+  liveSamples = [];
   liveTelemetry = EMPTY_LIVE_TELEMETRY;
   activeOnScreen = false;
   reducedMotion = false;
@@ -22023,6 +22067,8 @@ var DebugController = class {
       if (needsLiveMapRegen(action) || this.liveMap === null && !this.liveMapBuilding) {
         this.ensureLiveMapReady(cx);
       } else if (action.type === "set-live-size") {
+        this.liveSamples.length = 0;
+        this.liveLastReadoutMs = 0;
         this.renderSingleLiveFrame(cx);
       }
     }
@@ -22040,6 +22086,7 @@ var DebugController = class {
       stressSurfacePaths: this.stressPaths,
       liveCurrFramePath: this.liveCurrFramePath,
       livePrevFramePath: this.livePrevFramePath,
+      liveGlowOverlayPath: this.liveGlowOverlayPath,
       liveFlatMapPath: this.liveFlatMapPath,
       liveTelemetry: this.liveTelemetry,
       liveMapBuilding: this.liveMapBuilding,
@@ -22056,11 +22103,22 @@ var DebugController = class {
     const { seed, biome } = this.state.spec;
     return `${biome}_s${seed >>> 0}_${this.state.liveMapResolution}`;
   }
+  async ensureGlowOverlayForCurrent() {
+    const size = this.state.liveSphereSize;
+    const biome = this.state.spec.biome;
+    const key = `${biome}_${size}`;
+    if (this.liveGlowOverlayKey === key && this.liveGlowOverlayPath !== null) return;
+    const path = await this.bodyAssetStore.ensureLiveGlowOverlay(size, biome);
+    if (path !== null) {
+      this.liveGlowOverlayPath = path;
+      this.liveGlowOverlayKey = key;
+    }
+  }
   ensureLiveMapReady(cx) {
     if (isChecking()) return;
     const key = this.currentLiveMapKey();
     if (this.liveMap !== null && this.liveMapKey === key && this.liveFlatMapPath !== null) {
-      if (this.liveCurrFramePath === null) {
+      if (this.liveCurrFramePath === null || this.liveGlowOverlayPath === null) {
         this.renderSingleLiveFrame(cx);
       }
       return;
@@ -22069,6 +22127,8 @@ var DebugController = class {
     const { seed, biome } = this.state.spec;
     const res = this.state.liveMapResolution;
     this.liveMapBuilding = true;
+    this.liveSamples.length = 0;
+    this.liveLastReadoutMs = 0;
     cx.spawn(async (asyncCx) => {
       try {
         const t0 = nowPerfMs();
@@ -22076,6 +22136,8 @@ var DebugController = class {
         if (seq !== this.liveMapRequestSeq) return;
         const mapBuildMs = nowPerfMs() - t0;
         const preview = await this.bodyAssetStore.writeLiveDiffuseMapPreview(key, map);
+        if (seq !== this.liveMapRequestSeq) return;
+        await this.ensureGlowOverlayForCurrent();
         if (seq !== this.liveMapRequestSeq) return;
         this.liveMap = map;
         this.liveMapKey = key;
@@ -22087,7 +22149,7 @@ var DebugController = class {
           mapBytes: preview?.bytes ?? 0,
           mapVersion: map.version
         };
-        await this.renderAndWriteLiveFrame();
+        await this.renderAndWriteLiveFrame(true);
         asyncCx.notify();
       } catch (err) {
         if (seq !== this.liveMapRequestSeq) return;
@@ -22098,30 +22160,25 @@ var DebugController = class {
     });
   }
   ensureLiveFrameBuffer(size) {
-    const biome = this.state.spec.biome;
-    const tag = `${size}_${biome}`;
     if (this.liveFrameBuf === null || this.liveFrameBuf.width !== size) {
       this.liveFrameBuf = createPamFrameBuffer(size, size);
-      this.liveFrameBufTag = null;
-    }
-    if (this.liveFrameBufTag !== tag) {
-      primeLiveFrameHalo(this.liveFrameBuf, size, GENERATED_BIOME_PALETTES[biome].rim);
-      this.liveFrameBufTag = tag;
     }
     return this.liveFrameBuf;
   }
   renderSingleLiveFrame(cx) {
     if (isChecking() || this.liveMap === null || this.liveFrameInFlight) return;
     cx.spawn(async (asyncCx) => {
-      await this.renderAndWriteLiveFrame();
+      await this.ensureGlowOverlayForCurrent();
+      await this.renderAndWriteLiveFrame(true);
       asyncCx.notify();
     });
   }
-  async renderAndWriteLiveFrame() {
+  async renderAndWriteLiveFrame(forceReadoutPublish = false) {
     if (this.liveMap === null || this.liveFrameInFlight) return;
     this.liveFrameInFlight = true;
     try {
       const size = this.state.liveSphereSize;
+      await this.ensureGlowOverlayForCurrent();
       const buf = this.ensureLiveFrameBuffer(size);
       const layer = createLiveSurfaceLayer(
         this.liveMap,
@@ -22139,38 +22196,45 @@ var DebugController = class {
       if (written !== null) {
         this.livePrevFramePath = this.liveCurrFramePath;
         this.liveCurrFramePath = written.path;
+        this.liveFramesTotal += 1;
         const now = nowPerfMs();
-        if (this.liveWindowStartMs === 0) {
-          this.liveWindowStartMs = now;
-        }
-        this.liveWindowFrames += 1;
-        this.liveWindowBytes += written.bytes;
-        const elapsedMs = now - this.liveWindowStartMs;
-        let achievedFps = this.liveTelemetry.achievedFps;
-        let bytesPerSec = this.liveTelemetry.bytesPerSec;
-        if (elapsedMs >= 450) {
-          achievedFps = this.liveWindowFrames * 1e3 / elapsedMs;
-          bytesPerSec = this.liveWindowBytes * 1e3 / elapsedMs;
-          this.liveWindowStartMs = now;
-          this.liveWindowFrames = 0;
-          this.liveWindowBytes = 0;
-        } else if (achievedFps === 0 && elapsedMs > 0) {
-          achievedFps = Math.min(
-            this.state.liveSphereFps,
-            this.liveWindowFrames * 1e3 / elapsedMs
-          );
-          bytesPerSec = this.liveWindowBytes * 1e3 / elapsedMs;
-        }
-        this.liveTelemetry = {
-          ...this.liveTelemetry,
+        this.liveSamples.push({
+          tsMs: now,
           scriptMs: stats.scriptMs,
           writeMs: written.writeMs,
-          achievedFps,
-          bytesPerSec,
-          activePixels: stats.activePixels,
-          frameBytes: written.bytes,
-          framesRendered: this.liveTelemetry.framesRendered + 1
-        };
+          bytes: written.bytes
+        });
+        while (this.liveSamples.length > 1 && now - (this.liveSamples[0]?.tsMs ?? now) > ROLLING_WINDOW_MS) {
+          this.liveSamples.shift();
+        }
+        const shouldPublish = forceReadoutPublish || this.liveLastReadoutMs === 0 || now - this.liveLastReadoutMs >= READOUT_REFRESH_MS;
+        if (shouldPublish) {
+          this.liveLastReadoutMs = now;
+          const n = this.liveSamples.length;
+          let sumScript = 0;
+          let sumWrite = 0;
+          let sumBytes = 0;
+          for (const sample of this.liveSamples) {
+            sumScript += sample.scriptMs;
+            sumWrite += sample.writeMs;
+            sumBytes += sample.bytes;
+          }
+          const oldestTs = this.liveSamples[0]?.tsMs ?? now;
+          const spanMs = Math.max(1e3 / this.state.liveSphereFps, now - oldestTs);
+          const achievedFps = n <= 1 ? Math.min(this.state.liveSphereFps, 1e3 / spanMs) : (n - 1) * 1e3 / spanMs;
+          const bytesPerSec = n <= 1 ? written.bytes * achievedFps : (sumBytes - (this.liveSamples[0]?.bytes ?? 0)) * 1e3 / spanMs;
+          this.liveTelemetry = {
+            ...this.liveTelemetry,
+            scriptMs: sumScript / n,
+            writeMs: sumWrite / n,
+            achievedFps: Math.min(this.state.liveSphereFps, achievedFps),
+            bytesPerSec,
+            activePixels: stats.activePixels,
+            frameBytes: written.bytes,
+            framesRendered: this.liveFramesTotal,
+            displayAngleDeg: Math.round(this.state.liveSphereAngleRad * 180 / Math.PI % 360)
+          };
+        }
       }
     } finally {
       this.liveFrameInFlight = false;
@@ -22180,9 +22244,8 @@ var DebugController = class {
     this.liveTickTask?.cancel();
     this.liveTickTask = null;
     this.liveLastTickMs = 0;
-    this.liveWindowStartMs = 0;
-    this.liveWindowFrames = 0;
-    this.liveWindowBytes = 0;
+    this.liveLastReadoutMs = 0;
+    this.liveSamples.length = 0;
   }
   syncLiveTimer(cx) {
     this.stopLiveTimer();
@@ -22190,7 +22253,6 @@ var DebugController = class {
     if (!shouldRun) return;
     const intervalMs = Math.max(16, Math.round(1e3 / this.state.liveSphereFps));
     this.liveLastTickMs = nowPerfMs();
-    this.liveWindowStartMs = this.liveLastTickMs;
     this.liveTickTask = cx.timer.every(intervalMs, (tickCx) => {
       if (!isWindowVisible()) return;
       if (this.state.section !== "live-sphere" || !this.state.liveSpherePlaying) {
@@ -22206,7 +22268,7 @@ var DebugController = class {
         deltaRad: dtSec * LIVE_SPIN_RAD_PER_SEC
       });
       tickCx.spawn(async (asyncCx) => {
-        await this.renderAndWriteLiveFrame();
+        await this.renderAndWriteLiveFrame(false);
         asyncCx.notify();
       });
     });

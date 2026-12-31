@@ -14,8 +14,8 @@ import {
   getSphereGeometryLut,
   getSphereShadingLut,
   liveMapDimensions,
-  primeLiveFrameHalo,
   renderLiveSphereSurfaceFrame,
+  renderStaticGlowOverlayRgba,
   stampDecalOnDiffuseMap,
 } from '../../../../../src/mods/simian-space/model/body/live-sphere.ts';
 import { GENERATED_BIOME_PALETTES } from '../../../../../src/mods/simian-space/model/body/palettes.ts';
@@ -83,13 +83,11 @@ describe('live textured sphere model and LUT renderer', () => {
     expect(flatPam[1]).toBe(0x37); // '7'
   });
 
-  test('turns the textured sphere with fixed upper-left lighting and reflects in-place map edits on the next frame', () => {
+  test('turns the textured sphere with strictly binary alpha (zero translucent strobe) and renders static glow overlay separately', () => {
     const size = 96 as const;
     const map = buildSurfaceDiffuseMap({ seed: 42, biome: 'verdant' }, '128x64');
     const bufA = createPamFrameBuffer(size, size);
     const bufB = createPamFrameBuffer(size, size);
-    primeLiveFrameHalo(bufA, size, GENERATED_BIOME_PALETTES.verdant.rim);
-    primeLiveFrameHalo(bufB, size, GENERATED_BIOME_PALETTES.verdant.rim);
 
     const statsA = renderLiveSphereSurfaceFrame(
       createLiveSurfaceLayer(map, 'verdant', 0),
@@ -111,6 +109,23 @@ describe('live textured sphere model and LUT renderer', () => {
     expect(statsB.byteLength).toBe(bufB.bytes.length);
     // Rotating changes pixels on the sphere surface.
     expect(Buffer.compare(Buffer.from(bufA.pixels), Buffer.from(bufB.pixels))).not.toBe(0);
+
+    // Every pixel in the per-frame buffer is strictly binary alpha (0 or 255): zero translucent halo/edge strobe.
+    for (let i = 3; i < bufA.pixels.length; i += 4) {
+      const a = bufA.pixels[i] ?? 0;
+      expect(a === 0 || a === 255).toBe(true);
+    }
+
+    // Static glow overlay carries the atmospheric rim + outer halo while keeping the interior transparent.
+    const glow = renderStaticGlowOverlayRgba(size, GENERATED_BIOME_PALETTES.verdant.rim);
+    expect(glow[3]).toBe(0); // outer corner transparent
+    const centerIdx = (48 * size + 48) * 4;
+    expect(glow[centerIdx + 3]).toBe(0); // sphere interior transparent
+    let haloPixels = 0;
+    for (let i = 3; i < glow.length; i += 4) {
+      if ((glow[i] ?? 0) > 0) haloPixels += 1;
+    }
+    expect(haloPixels).toBeGreaterThan(200);
 
     // Fixed upper-left key light: upper-left quadrant is brighter than lower-right night side.
     const litIdx = (34 * size + 34) * 4;
