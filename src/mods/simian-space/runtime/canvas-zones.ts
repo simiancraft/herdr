@@ -1,4 +1,4 @@
-import { div, type NativeElement } from 'gpui-kit';
+import type { NativeElement } from 'gpui-kit';
 import type { AboutOpenError } from '../model/about.ts';
 import { attentionTerminalAction, bodyActions, externalUrlAction } from '../model/actions.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
@@ -277,8 +277,6 @@ export function renderActiveCanvasZone(
       const renderFlow = view
         ? (body: Body, style: 'cell' | 'card') => {
             const data = view.flow(body);
-            if (!nav.demoMode && data.finishedTurns === null && !data.readFailure)
-              return style === 'cell' ? div().w(186) : div();
             return readout(
               t,
               data,

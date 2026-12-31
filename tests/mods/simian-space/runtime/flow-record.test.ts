@@ -54,7 +54,7 @@ const { FlowRecord } = await importMod<{
 function harness(load: Load) {
   const row = buildDemoSnapshot(now).bodies[0];
   if (!row) throw new Error('Missing test body');
-  const body = { ...row, address: 'blue/t1' };
+  const body: Body = { ...row, address: 'blue/t1', createdMs: epoch };
   const tasks: Promise<void>[] = [];
   let notifications = 0;
   const cx = {
@@ -104,23 +104,23 @@ test('only observations of this terminal instance count and a partial wait stops
   expect(h.notifications()).toBe(1);
   h.tick();
   expect(h.tasks.length).toBe(1);
-  expect(h.view.summary(h.body, '30m', now + 5 * minute).finishedTurns).toBeNull();
 });
 test('reused or unidentified terminals and late reads never borrow prior results', async () => {
   const records = [record([change(25, null, 'blocked', 1)])];
   const h = harness(async () => records);
   h.tick();
-  const replacement = { ...h.body };
+  const replacement = { ...h.body, createdMs: epoch + 1 };
   h.tick(epoch + 1, replacement);
   await Promise.all(h.tasks);
   expect(h.notifications()).toBe(1);
   expect(h.view.summary(h.body, '30m', now).waitingSeconds).toBeNull();
   expect(h.view.summary(replacement, '30m', now).waitingSeconds).toBeNull();
-  h.tick(epoch, replacement);
+  h.tick();
   await Promise.all(h.tasks);
-  expect(h.view.summary(replacement, '30m', now).waitingSeconds).toBe(25 * 60);
-  h.tick(null, replacement);
+  expect(h.view.summary(h.body, '30m', now).waitingSeconds).toBe(25 * 60);
   expect(h.view.summary(replacement, '30m', now).waitingSeconds).toBeNull();
+  h.tick(null);
+  expect(h.view.summary(h.body, '30m', now).waitingSeconds).toBeNull();
   h.tick();
   h.view.reset();
   await Promise.all(h.tasks);
@@ -207,4 +207,40 @@ test('a window ending at local midnight excludes the next record', async () => {
   await Promise.all(h.tasks);
   expect(h.view.summary(h.body, '30m', midnight).readFailure).toBeUndefined();
   expect(h.view.summary(h.body, '30m', midnight + 5 * minute).readFailure).toContain('Dec 21');
+});
+
+const observed = () =>
+  Promise.resolve([record([change(29, null, 'working', 1), change(25, 'working', 'done', 2)])]);
+
+test('new snapshot objects keep the reading before the next tick', async () => {
+  const h = harness(observed);
+  h.tick();
+  await Promise.all(h.tasks);
+  const fresh = { ...h.body, contextUsed: 12 };
+  expect(h.view.summary(fresh, '30m', now).finishedTurns).toBe(1);
+});
+
+test('the last reading stays across a step boundary until the new one is read', async () => {
+  const h = harness(observed);
+  h.tick();
+  await Promise.all(h.tasks);
+  const next = now + 5 * minute;
+  expect(h.view.summary(h.body, '30m', next).finishedTurns).toBe(1);
+  h.tick(epoch, h.body, next);
+  expect(h.view.summary(h.body, '30m', next).finishedTurns).toBe(1);
+  await Promise.all(h.tasks);
+  expect(h.view.summary(h.body, '30m', next).endMs).toBe(next);
+  expect(h.view.summary(h.body, '30m', next + 60 * minute).finishedTurns).toBeNull();
+});
+
+test('an agent restarted at the same address never shows its predecessor', async () => {
+  const h = harness(observed);
+  h.tick();
+  await Promise.all(h.tasks);
+  const restarted = { ...h.body, createdMs: now - minute };
+  expect(h.view.summary(restarted, '30m', now).finishedTurns).toBeNull();
+  h.tick(restarted.createdMs, restarted);
+  expect(h.view.summary(restarted, '30m', now).finishedTurns).toBeNull();
+  await Promise.all(h.tasks);
+  expect(h.view.summary(restarted, '30m', now).finishedTurns).toBeNull();
 });

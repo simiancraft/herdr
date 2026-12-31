@@ -31,7 +31,6 @@ export class FlowRecord {
   private generation = 0;
   private input: Input | null = null;
   private bodies: readonly Body[] | null = null;
-  private bindings = new Map<Body, string>();
   private agents = new Map<string, HistoryAgentKey>();
   private ready = new Map<string, FlowWindows>();
   private empty = flowWindows(0, []);
@@ -46,18 +45,23 @@ export class FlowRecord {
     this.load = load;
   }
 
+  /** A body is matched by its address and start time, so a newer snapshot of the same
+   * agent keeps its reading and a restarted agent never inherits one. */
   summary(body: Body, range: FlowRange, nowMs: number): FlowSummary {
-    const key = this.bindings.get(body);
-    const data = key ? this.ready.get(key) : undefined;
+    const agent = agentKey(body.address, body.createdMs);
+    const data = agent ? this.ready.get(formatHistoryAgentKey(agent)) : undefined;
     const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
     if (this.empty[range].endMs !== at) {
       this.empty = flowWindows(nowMs, []);
       this.warnings.clear();
     }
-    const summary = data?.[range].endMs === at ? data[range] : this.empty[range];
+    // One step old is the last reading, kept while the files are read again.
+    const known = data?.[range];
+    const age = known ? at - known.endMs : -1;
+    const summary = known && age >= 0 && age <= STEP_MS ? known : this.empty[range];
     if (!(this.failure || this.failedDays.length)) return summary;
     if (!this.warnings.has(range))
-      this.warnings.set(range, this.failure ?? warning(this.failedDays, summary));
+      this.warnings.set(range, this.failure ?? warning(this.failedDays, this.empty[range]));
     const readFailure = this.warnings.get(range);
     return readFailure ? { ...summary, readFailure } : summary;
   }
@@ -65,7 +69,6 @@ export class FlowRecord {
   reset(): void {
     if (!this.input) return;
     this.generation++;
-    this.bindings.clear();
     this.agents.clear();
     this.ready.clear();
     this.failure = undefined;
@@ -87,9 +90,7 @@ export class FlowRecord {
       this.reset();
       return;
     }
-    const rebound = this.input !== input || this.bodies !== bodies;
-    const changed = rebound && this.bind(input, bodies);
-    if (rebound && this.ready.size > 0 && !changed) cx.notify();
+    const changed = (this.input !== input || this.bodies !== bodies) && this.bind(input, bodies);
     const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
     if (
       !changed &&
@@ -144,22 +145,14 @@ export class FlowRecord {
     this.bodies = bodies;
     const byAddress = new Map<string, HistoryAgentKey | null>();
     for (const terminal of input.terminals) {
-      const since = terminal.createdMs;
       if (terminal.state !== 'live') continue;
-      const agent =
-        isValidEpochMs(since) && since > 0
-          ? parseHistoryAgentAddress(terminal.address, since)
-          : null;
+      const agent = agentKey(terminal.address, terminal.createdMs);
       byAddress.set(terminal.address, byAddress.has(terminal.address) ? null : agent);
     }
     const agents = new Map<string, HistoryAgentKey>();
-    this.bindings.clear();
     for (const body of bodies) {
       const agent = byAddress.get(body.address);
-      if (!agent) continue;
-      const id = formatHistoryAgentKey(agent);
-      agents.set(id, agent);
-      this.bindings.set(body, id);
+      if (agent) agents.set(formatHistoryAgentKey(agent), agent);
     }
     const changed =
       agents.size !== this.agents.size ||
@@ -168,6 +161,10 @@ export class FlowRecord {
     for (const id of this.ready.keys()) if (!agents.has(id)) this.ready.delete(id);
     return changed;
   }
+}
+
+function agentKey(address: string, since: number | null | undefined) {
+  return isValidEpochMs(since) && since > 0 ? parseHistoryAgentAddress(address, since) : null;
 }
 
 // Files follow local midnight. A range ending at midnight excludes the new day.

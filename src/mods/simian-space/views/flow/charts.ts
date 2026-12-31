@@ -10,9 +10,8 @@ import {
   formatFlowTurns,
   formatFlowWaiting,
 } from '../../model/flow/summary.ts';
-import { TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
+import { FLOW_SLOT, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 
-const TREND_HEIGHT = 28;
 const PLOT_TOP = 10;
 const BASELINE = 80;
 const STRIP_TOP = 90;
@@ -34,7 +33,7 @@ export function flowTrend(
   width: number,
 ): NativeElement {
   const w = Math.max(1, Math.round(width));
-  const height = TREND_HEIGHT;
+  const height = FLOW_SLOT.trend;
   if (data.finishedTurns === null)
     return div()
       .id(id)

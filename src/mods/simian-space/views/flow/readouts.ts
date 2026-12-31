@@ -2,7 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import { type FlowSummary, formatFlowTurns, formatFlowWaiting } from '../../model/flow/summary.ts';
 import { toggleChip } from '../../ui/toggle.ts';
-import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
+import { FLOW_SLOT, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { flowChart, flowTrend } from './charts.ts';
 
 const ranges = { '30m': '30 min', '24h': '24 h', '14d': '14 days' } as const;
@@ -42,8 +42,17 @@ export function readout(
       );
     col.child(controls);
   }
+  if (!detail) col.h(FLOW_SLOT[style]);
   if (missing) {
     if (style === 'card') col.px(SPACE.s10).pb(SPACE.s4);
+    if (cell) col.w(186);
+    if (!detail)
+      return col.child(
+        caption
+          .truncate()
+          .tooltip(data.readFailure ?? note)
+          .child(data.readFailure ? 'History unavailable' : 'No data'),
+      );
     if (data.readFailure)
       return col.child(caption.tooltip(data.readFailure).child('History unavailable'));
     const text = note.startsWith('Recorded while') ? 'No observations' : note;
@@ -53,6 +62,11 @@ export function readout(
     .items_center()
     .gap(SPACE.s6)
     .text_size(cell ? TEXT_SIZE.caption : TEXT_SIZE.body)
+    .when(!detail, (el) =>
+      el
+        .h(FLOW_SLOT[cell ? 'cellRow' : 'cardRow'])
+        .line_height(`${FLOW_SLOT[cell ? 'cellRow' : 'cardRow']}px`),
+    )
     .child(
       div()
         .text_color(t.cyan)
