@@ -92,10 +92,13 @@ describe('svg-planet-adapter (single contact point with model/planet/)', () => {
     const seeded1 = seededSvgPlanetDefinition(101);
     const seeded2 = seededSvgPlanetDefinition(102);
 
-    expect(hashPlanetDefinition(ocean)).toBe(hashPlanetDefinition(getSvgPlanetDefinition('ocean')));
+    const oceanHash = hashPlanetDefinition(ocean);
+    expect(oceanHash).toBe(hashPlanetDefinition(getSvgPlanetDefinition('ocean')));
+    expect(oceanHash).not.toMatch(/^b2-/);
+    expect(oceanHash).toMatch(/^[a-z0-9._-]+-[0-9a-f]{16}$/i);
     expect(
       new Set([
-        hashPlanetDefinition(ocean),
+        oceanHash,
         hashPlanetDefinition(arid),
         hashPlanetDefinition(seeded1),
         hashPlanetDefinition(seeded2),

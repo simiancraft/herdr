@@ -22,11 +22,17 @@ interface WorkspaceShellProps {
   focusHintText: string | null;
   modalZone?: NativeElement | null;
   onInspectorMouseDown: (event: MouseButtonEvent, cx: Context) => void;
+  /** Optional hook to time shell chrome zones and build the HUD overlay after all zones finish. */
+  buildHudOverlay?: (chromeTimings: {
+    readonly topBarMs: number;
+    readonly railMs: number;
+    readonly bottomBarMs: number;
+  }) => NativeElement | null;
 }
 
 /** Composes the full workspace shell around the active screen canvas and optional inspector. */
 export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement {
-  const { shellProps, viewportWidth, viewportHeight } = props;
+  const { shellProps, viewportWidth, viewportHeight, buildHudOverlay } = props;
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
   const sky = computeSkyCover(viewportWidth, viewportHeight);
@@ -46,18 +52,43 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
   const focusHintZone =
     props.focusHintText !== null ? renderFocusHintBar(t, props.focusHintText) : null;
 
+  let topBarZone: NativeElement;
+  let railZone: NativeElement;
+  let bottomBarZone: NativeElement;
+  let hudOverlayZone: NativeElement | null = null;
+
+  if (buildHudOverlay !== undefined) {
+    const tTop0 = Date.now();
+    topBarZone = renderTopBar(shellProps);
+    const tTop1 = Date.now();
+    railZone = renderLeftRail(shellProps);
+    const tRail1 = Date.now();
+    bottomBarZone = renderBottomBar(shellProps);
+    const tBot1 = Date.now();
+    hudOverlayZone = buildHudOverlay({
+      topBarMs: tTop1 - tTop0,
+      railMs: tRail1 - tTop1,
+      bottomBarMs: tBot1 - tRail1,
+    });
+  } else {
+    topBarZone = renderTopBar(shellProps);
+    railZone = renderLeftRail(shellProps);
+    bottomBarZone = renderBottomBar(shellProps);
+  }
+
   return workspaceLayout({
     t,
     narrowWindow,
     inspectorWidth: INSPECTOR_W,
     skyZone,
-    topBarZone: renderTopBar(shellProps),
-    railZone: renderLeftRail(shellProps),
+    topBarZone,
+    railZone,
     canvasZone: props.canvasZone,
     inspectorZone: props.inspectorZone,
     actionNoticeZone,
     focusHintZone,
-    bottomBarZone: renderBottomBar(shellProps),
+    bottomBarZone,
+    ...(hudOverlayZone !== null ? { hudOverlayZone } : {}),
     modalZone: props.modalZone ?? null,
     onInspectorMouseDown: props.onInspectorMouseDown,
   });

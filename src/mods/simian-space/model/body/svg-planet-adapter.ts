@@ -5,7 +5,7 @@
  * require editing only this module.
  */
 
-import { createPlanetBake } from '../planet/bake.ts';
+import { createPlanetBake, PLANET_BAKE_VERSION } from '../planet/bake.ts';
 import { createPlanetSphereBake } from '../planet/bake-sphere.ts';
 import { framePlanet } from '../planet/baked-frame.ts';
 import type { PlanetDefinition, RGB, SeedRole } from '../planet/definition.ts';
@@ -33,7 +33,7 @@ export const DEFAULT_TURNING_PERIOD_SEC: TurningPeriodSec = 20;
 export const TURNING_PIPELINE_DEPTHS: readonly TurningPipelineDepth[] = [1, 2, 3];
 export const DEFAULT_TURNING_PIPELINE_DEPTH: TurningPipelineDepth = 3;
 export const BAKED_TEXTURE_WIDTH = 256;
-const BAKED_HASH_VERSION = 'b2';
+const BAKED_HASH_VERSION = PLANET_BAKE_VERSION.replace(/[^a-zA-Z0-9._-]+/g, '_');
 const SVG_WEATHER_DURATION_SEC = 60;
 const SVG_VIEWBOX_SIZE = 896;
 const SVG_STUDY_UNITS_PER_SEC = 1.5;
