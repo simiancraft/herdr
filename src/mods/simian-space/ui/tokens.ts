@@ -541,3 +541,11 @@ function luminance(color: Color): number {
 
 /** Spiral hues sampled from the four galaxy illustrations, in asset order. */
 export const MACHINE_HUES = ['#7cb5e7', '#ea9e63', '#6be9c7', '#d589e3'] as const;
+
+const FLOW_PARTS = { cardRow: 20, cellRow: 16, trend: 28 } as const;
+/** The place of the flow line and chart, the same with and without data. */
+export const FLOW_SLOT = {
+  ...FLOW_PARTS,
+  card: FLOW_PARTS.cardRow + SPACE.s3 + FLOW_PARTS.trend + SPACE.s4,
+  cell: FLOW_PARTS.cellRow + SPACE.s3 + FLOW_PARTS.trend,
+} as const;

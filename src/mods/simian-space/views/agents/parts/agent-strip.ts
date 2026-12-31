@@ -22,7 +22,7 @@ import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
-import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { FLOW_SLOT, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { agentUsage } from './agent-usage.ts';
 
 import { moonPeriod, providerMark } from './portrait.ts';
@@ -67,6 +67,8 @@ const SIDE = 60;
 const MOON_SIZE = 30;
 const MAX_ORBITS = 4;
 const SLIDE_MS = simianSpaceTokens().motion.normalMs;
+/** One height with and without the request button. */
+const FOOTER_HEIGHT = 28;
 const tracks = new WeakMap<
   object,
   {
@@ -442,12 +444,15 @@ function renderTile(
           .child(agentUsage(t, planet, peak)),
       ),
     )
-    .when(visible && !!p.flow && !narrow, (el) => (p.flow ? el.child(p.flow(planet, 'card')) : el))
+    .when(!!p.flow && !narrow, (el) =>
+      el.child(visible && p.flow ? p.flow(planet, 'card') : div().h(FLOW_SLOT.card).flex_none()),
+    )
     .when(narrow, (el) => el.child(h_flex().w_full().justify_center().pb(SPACE.s4).child(info)))
     .child(
       h_flex()
         .px(SPACE.s10)
-        .py(SPACE.s5)
+        .h(FOOTER_HEIGHT)
+        .line_height(`${SPACE.s16}px`)
         .bg(t.scrimPlate)
         .items_center()
         .gap(SPACE.s8)
