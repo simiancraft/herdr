@@ -28116,8 +28116,10 @@ import { InputState, TextareaState } from "gpui-base";
 
 // src/lib/simian-herdr-ui/adapter/tab-order.ts
 var EMPTY_ADDRESSES = [];
+var EMPTY_ESCAPE_HANDLERS = [];
 var ELEMENT_TAB_STOPS = /* @__PURE__ */ new WeakMap();
 var ELEMENT_MODAL_IDS = /* @__PURE__ */ new WeakMap();
+var ELEMENT_ESCAPE_HANDLERS = /* @__PURE__ */ new WeakMap();
 function recordElementTabStops(element2, ownAddress, children) {
   const childStops = children !== void 0 ? collectZoneTabStops(children) : EMPTY_ADDRESSES;
   if (ownAddress === null && childStops.length === 0) {
@@ -28150,6 +28152,22 @@ function recordElementModalLayer(element2, ownModalId, children) {
     }
   }
   ELEMENT_MODAL_IDS.set(element2, merged);
+}
+function recordElementEscapeHandler(element2, ownHandler, children) {
+  const childHandlers = children !== void 0 ? collectZoneEscapeHandlers(children) : EMPTY_ESCAPE_HANDLERS;
+  if (ownHandler === null && childHandlers.length === 0) {
+    return;
+  }
+  const merged = [];
+  if (ownHandler !== null) {
+    merged.push(ownHandler);
+  }
+  for (const fn of childHandlers) {
+    if (!merged.includes(fn)) {
+      merged.push(fn);
+    }
+  }
+  ELEMENT_ESCAPE_HANDLERS.set(element2, merged);
 }
 function collectZoneTabStops(zone) {
   const out = [];
@@ -28216,17 +28234,56 @@ function collectZoneModalIds(zone) {
   visit(zone);
   return out;
 }
+function collectZoneEscapeHandlers(zone) {
+  const out = [];
+  const visit = (item) => {
+    if (item === null || item === void 0 || typeof item !== "object") {
+      return;
+    }
+    if (Array.isArray(item)) {
+      for (const entry of item) {
+        visit(entry);
+      }
+      return;
+    }
+    const recorded = ELEMENT_ESCAPE_HANDLERS.get(item);
+    if (recorded !== void 0) {
+      for (const fn of recorded) {
+        if (!out.includes(fn)) {
+          out.push(fn);
+        }
+      }
+      return;
+    }
+    const childNodes = item.childNodes;
+    if (Array.isArray(childNodes)) {
+      for (const child of childNodes) {
+        visit(child);
+      }
+    }
+  };
+  visit(zone);
+  return out;
+}
 function createTabOrderCoordinator(deps) {
   const tabStops = [];
   const tabStopIndices = /* @__PURE__ */ new Map();
   const modalLayers = [];
   const knownModals = /* @__PURE__ */ new Map();
-  let nextModalSeq = 1;
+  const escapeLayers = [];
+  const knownEscapeSeqs = /* @__PURE__ */ new Map();
+  const partEscapeHandlers = /* @__PURE__ */ new Map();
+  let passCount = 0;
+  let nextLayerSeq = 1;
   let pendingFocusSync = false;
+  let pendingBlurAddress = null;
   let activeFocusAddress = null;
   const resolveActiveFocusAddress = () => {
     if (activeFocusAddress === null) {
       return null;
+    }
+    if (pendingFocusSync) {
+      return activeFocusAddress;
     }
     if (deps.hasNativeEditor(activeFocusAddress)) {
       return activeFocusAddress;
@@ -28266,12 +28323,11 @@ function createTabOrderCoordinator(deps) {
       stop.onFocus?.(cx);
     }
   };
-  const assignModalFocus = (nextAddress) => {
+  const deferModalFocus = (nextAddress) => {
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
-      deps.blurNativeEditors(activeFocusAddress);
+      pendingBlurAddress = activeFocusAddress;
     }
     activeFocusAddress = nextAddress;
-    deps.getFocusHandle(nextAddress)?.focus();
     pendingFocusSync = true;
   };
   const resolveTopModal = () => {
@@ -28305,17 +28361,42 @@ function createTabOrderCoordinator(deps) {
     }
     return out;
   };
+  const applyActiveFocus = (cx) => {
+    if (pendingBlurAddress !== null && pendingBlurAddress !== activeFocusAddress) {
+      deps.blurNativeEditors(pendingBlurAddress);
+    }
+    pendingBlurAddress = null;
+    if (activeFocusAddress === null) {
+      return;
+    }
+    const idx = tabStopIndices.get(activeFocusAddress);
+    const stop = idx !== void 0 ? tabStops[idx] : void 0;
+    if (stop !== void 0) {
+      activateTabStop(stop, cx);
+    } else {
+      const handle = deps.ensureFocusHandle(activeFocusAddress, cx);
+      handle.focus();
+    }
+  };
   return {
     focusPart: (partAddress, cx) => {
       if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
         deps.blurNativeEditors(activeFocusAddress);
       }
       activeFocusAddress = partAddress;
+      const idx = tabStopIndices.get(partAddress);
+      if (idx !== void 0 && tabStops[idx]?.isTextEditor === true) {
+        return;
+      }
       if (cx !== void 0) {
         const handle = deps.ensureFocusHandle(partAddress, cx);
         handle.focus();
       } else {
-        deps.getFocusHandle(partAddress)?.focus();
+        const existing = deps.getFocusHandle(partAddress);
+        if (existing !== void 0) {
+          existing.focus();
+        }
+        pendingFocusSync = true;
       }
     },
     focusEditorPart: (partAddress) => {
@@ -28344,10 +28425,14 @@ function createTabOrderCoordinator(deps) {
     focusedPartAddress: () => resolveActiveFocusAddress(),
     hasFocusedPart: () => resolveActiveFocusAddress() !== null,
     beginTabOrderPass: () => {
+      passCount += 1;
       tabStops.length = 0;
       tabStopIndices.clear();
       modalLayers.length = 0;
+      escapeLayers.length = 0;
+      partEscapeHandlers.clear();
     },
+    renderPassCount: () => passCount,
     registerTabStop: (stop) => {
       const existingIdx = tabStopIndices.get(stop.address);
       if (existingIdx !== void 0) {
@@ -28390,11 +28475,11 @@ function createTabOrderCoordinator(deps) {
       if (record === void 0) {
         const opener = currentFocus !== null && !registeredSet.has(currentFocus) ? currentFocus : null;
         record = {
-          openSeq: nextModalSeq,
+          openSeq: nextLayerSeq,
           openerAddress: opener,
           lastAddresses: effectiveAddresses
         };
-        nextModalSeq += 1;
+        nextLayerSeq += 1;
         knownModals.set(layer.id, record);
       } else {
         record.lastAddresses = effectiveAddresses;
@@ -28408,7 +28493,7 @@ function createTabOrderCoordinator(deps) {
       const top = resolveTopModal();
       if (isNewlyOpened && top?.id === layer.id && effectiveAddresses[0] !== void 0) {
         if (currentFocus === null || !registeredSet.has(currentFocus)) {
-          assignModalFocus(effectiveAddresses[0]);
+          deferModalFocus(effectiveAddresses[0]);
         }
       }
     },
@@ -28422,35 +28507,85 @@ function createTabOrderCoordinator(deps) {
       const focusWasInside = currentFocus !== null && record.lastAddresses.includes(currentFocus);
       if (!restoreFocus) {
         if (focusWasInside) {
-          clearFocus();
+          pendingBlurAddress = activeFocusAddress;
+          activeFocusAddress = null;
         }
         return;
       }
       if (record.openerAddress !== null && (currentFocus === null || focusWasInside)) {
-        assignModalFocus(record.openerAddress);
+        deferModalFocus(record.openerAddress);
       } else if (currentFocus !== null) {
         pendingFocusSync = true;
       }
     },
     hasActiveModalLayer: () => resolveTopModal() !== void 0,
     activeTabStopAddresses: () => resolveEffectiveTabStops().map((s) => s.address),
+    registerEscapeLayer: (layer) => {
+      let seq = knownEscapeSeqs.get(layer.id);
+      if (seq === void 0) {
+        seq = nextLayerSeq;
+        nextLayerSeq += 1;
+        knownEscapeSeqs.set(layer.id, seq);
+      }
+      escapeLayers.push({
+        id: layer.id,
+        openSeq: seq,
+        passOrder: escapeLayers.length,
+        blocksUnderlying: layer.blocksUnderlying === true,
+        nestedIds: layer.nestedIds ?? EMPTY_ADDRESSES,
+        onEscape: layer.onEscape
+      });
+    },
+    releaseEscapeLayer: (layerId) => {
+      knownEscapeSeqs.delete(layerId);
+    },
+    registerPartEscapeHandler: (partAddress, onEscape) => {
+      if (partAddress.length > 0) {
+        partEscapeHandlers.set(partAddress, onEscape);
+      }
+    },
+    handleEscape: () => {
+      if (escapeLayers.length > 0) {
+        const ordered = [...escapeLayers].sort((a, b) => {
+          if (a.nestedIds.includes(b.id)) return 1;
+          if (b.nestedIds.includes(a.id)) return -1;
+          if (b.openSeq !== a.openSeq) return b.openSeq - a.openSeq;
+          return b.passOrder - a.passOrder;
+        });
+        for (const layer of ordered) {
+          if (layer.onEscape()) {
+            return true;
+          }
+          if (layer.blocksUnderlying) {
+            return true;
+          }
+        }
+      }
+      const focused = resolveActiveFocusAddress();
+      if (focused !== null) {
+        const partHandler = partEscapeHandlers.get(focused);
+        if (partHandler?.() === true) {
+          return true;
+        }
+      }
+      return false;
+    },
+    requestFocusSync: () => {
+      pendingFocusSync = true;
+    },
     consumePendingFocusSync: (cx) => {
       if (!pendingFocusSync) {
         return false;
       }
       pendingFocusSync = false;
-      if (activeFocusAddress === null) {
-        return true;
-      }
-      const idx = tabStopIndices.get(activeFocusAddress);
-      const stop = idx !== void 0 ? tabStops[idx] : void 0;
-      if (stop !== void 0) {
-        activateTabStop(stop, cx);
-      } else {
-        const handle = deps.ensureFocusHandle(activeFocusAddress, cx);
-        handle.focus();
-      }
+      applyActiveFocus(cx);
       return true;
+    },
+    reassertActiveFocus: (cx) => {
+      if (activeFocusAddress === null) {
+        return;
+      }
+      applyActiveFocus(cx);
     },
     focusBoundary: (edge, cx) => {
       const stops = resolveEffectiveTabStops();
@@ -28536,13 +28671,19 @@ function createTabOrderCoordinator(deps) {
       tabStopIndices.clear();
       modalLayers.length = 0;
       knownModals.clear();
+      escapeLayers.length = 0;
+      knownEscapeSeqs.clear();
+      partEscapeHandlers.clear();
       pendingFocusSync = false;
+      pendingBlurAddress = null;
       activeFocusAddress = null;
     }
   };
 }
 
 // src/lib/simian-herdr-ui/adapter/host.ts
+var FOCUS_SYNC_SLEEP_MS = 8;
+var FOCUS_SYNC_MAX_WAITS = 12;
 function formatPartAddress(instanceId, slot, key) {
   return key.length > 0 ? `${instanceId}:${slot}:${key}` : `${instanceId}:${slot}`;
 }
@@ -28564,6 +28705,7 @@ function createKitHost() {
     }
     const created = cx.focus_handle();
     focusHandles.set(partAddress, created);
+    tabOrder.requestFocusSync();
     return created;
   };
   const tabOrder = createTabOrderCoordinator({
@@ -28575,6 +28717,46 @@ function createKitHost() {
       textareaStates.get(partAddress)?.blur();
     }
   });
+  const scheduleFocusSync = (cx) => {
+    if (typeof cx.spawn !== "function") {
+      return;
+    }
+    if (focusSyncTask !== null) {
+      focusSyncTask.cancel();
+      tasks.delete(focusSyncTask);
+      focusSyncTask = null;
+    }
+    const targetPass = tabOrder.renderPassCount() + 1;
+    const task = cx.spawn(async (asyncCx) => {
+      let waits = 0;
+      while (!disposed && tabOrder.renderPassCount() < targetPass && waits < FOCUS_SYNC_MAX_WAITS) {
+        await asyncCx.sleep(FOCUS_SYNC_SLEEP_MS);
+        waits += 1;
+      }
+      if (disposed || focusSyncTask !== task) {
+        tasks.delete(task);
+        return;
+      }
+      if (tabOrder.consumePendingFocusSync(asyncCx)) {
+        const trackedPass = tabOrder.renderPassCount() + 1;
+        asyncCx.notify();
+        let paintWaits = 0;
+        while (!disposed && focusSyncTask === task && tabOrder.renderPassCount() < trackedPass && paintWaits < FOCUS_SYNC_MAX_WAITS) {
+          await asyncCx.sleep(FOCUS_SYNC_SLEEP_MS);
+          paintWaits += 1;
+        }
+        if (!disposed && focusSyncTask === task) {
+          tabOrder.reassertActiveFocus(asyncCx);
+        }
+      }
+      tasks.delete(task);
+      if (focusSyncTask === task) {
+        focusSyncTask = null;
+      }
+    });
+    focusSyncTask = task;
+    tasks.add(task);
+  };
   return {
     use: (primitive, options) => {
       const explicitId = options.id ?? "default";
@@ -28634,25 +28816,18 @@ function createKitHost() {
     releaseModalLayer: tabOrder.releaseModalLayer,
     hasActiveModalLayer: tabOrder.hasActiveModalLayer,
     activeTabStopAddresses: tabOrder.activeTabStopAddresses,
-    consumePendingFocusSync: tabOrder.consumePendingFocusSync,
-    scheduleFocusSync: (cx) => {
-      if (focusSyncTask !== null || typeof cx.spawn !== "function") {
-        return;
+    registerEscapeLayer: tabOrder.registerEscapeLayer,
+    releaseEscapeLayer: tabOrder.releaseEscapeLayer,
+    registerPartEscapeHandler: tabOrder.registerPartEscapeHandler,
+    handleEscape: (cx) => {
+      const handled = tabOrder.handleEscape();
+      if (handled) {
+        scheduleFocusSync(cx);
       }
-      const task = cx.spawn(async (asyncCx) => {
-        await asyncCx.sleep(0);
-        tasks.delete(task);
-        if (focusSyncTask === task) {
-          focusSyncTask = null;
-        }
-        if (disposed) return;
-        if (tabOrder.consumePendingFocusSync(asyncCx)) {
-          asyncCx.notify();
-        }
-      });
-      focusSyncTask = task;
-      tasks.add(task);
+      return handled;
     },
+    consumePendingFocusSync: tabOrder.consumePendingFocusSync,
+    scheduleFocusSync,
     focusBoundary: tabOrder.focusBoundary,
     moveFocus: tabOrder.moveFocus,
     recordInteraction: (target, source) => {
@@ -28806,6 +28981,8 @@ var KIT_ROLE_TO_GPUI_ROLE = {
   treeitem: "tree_item"
 };
 var SPACE_ONLY_PRESS_ROLES = /* @__PURE__ */ new Set(["switch", "checkbox", "radio"]);
+var SUPPRESSED_KEYBOARD_CLICKS = /* @__PURE__ */ new Set();
+var KEYBOARD_CLICK_SUPPRESS_MS = 150;
 function resolveRenderEnvironment(ctx) {
   return {
     tokens: ctx?.tokens ?? resolveKitTokens(),
@@ -28931,8 +29108,30 @@ function renderPart(options) {
       }
     }
   }
+  let escapeHandler = null;
+  if (part.onKeyDown !== void 0 && part.handledKeys.includes("Escape")) {
+    const keyDownFn = part.onKeyDown;
+    escapeHandler = () => {
+      const revBefore = instance.store.version();
+      let stopped = false;
+      keyDownFn({
+        key: "Escape",
+        keystroke: "escape",
+        keyChar: void 0,
+        isHeld: false,
+        modifiers: NO_MODIFIERS,
+        stopPropagation: () => {
+          stopped = true;
+        },
+        isPropagationStopped: () => stopped
+      });
+      return stopped || instance.store.version() !== revBefore;
+    };
+    env.host?.registerPartEscapeHandler(partAddress, escapeHandler);
+  }
   recordElementTabStops(el, registeredTabStopAddress, options.children);
   recordElementModalLayer(el, null, options.children);
+  recordElementEscapeHandler(el, escapeHandler, options.children);
   if (isPartMetaTrackingEnabled()) {
     attachPartMeta(el, {
       component: part.component,
@@ -28967,6 +29166,12 @@ function resolvePartDomId(part) {
 var TAB_ORDER_NONE = { tabIndex: null, tabStop: false };
 var TAB_ORDER_ZERO = { tabIndex: 0, tabStop: true };
 var TAB_ORDER_MINUS_ONE = { tabIndex: -1, tabStop: false };
+var NO_MODIFIERS = {
+  shift: false,
+  control: false,
+  alt: false,
+  platform: false
+};
 function resolveTabOrder(part, explicitTabIndex, isNativeDisabled) {
   if (isNativeDisabled) {
     return TAB_ORDER_NONE;
@@ -29098,6 +29303,11 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
   const needsKeyHandler = part.onKeyDown !== void 0 || part.hasPress && part.focusMode !== void 0;
   if (part.hasPress) {
     el.on_click((clickEv, cx) => {
+      if (SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress)) {
+        cx.stop_propagation();
+        return;
+      }
+      SUPPRESSED_KEYBOARD_CLICKS.clear();
       cx.stop_propagation();
       if (part.focusMode !== void 0) {
         host?.focusPart(partAddress, cx);
@@ -29120,6 +29330,15 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       const revBefore = instance.store.version();
       const prevFocusedKey = readInstanceFocusedKey(instance);
       let activated = false;
+      if (part.hasPress && part.focusMode !== void 0 && isKeyboardActivationKey(keyEv)) {
+        SUPPRESSED_KEYBOARD_CLICKS.add(partAddress);
+        if (typeof cx.spawn === "function") {
+          cx.spawn(async (asyncCx) => {
+            await asyncCx.sleep(KEYBOARD_CLICK_SUPPRESS_MS);
+            SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress);
+          });
+        }
+      }
       part.onKeyDown?.(kitEv);
       if (!kitEv.isPropagationStopped() && part.hasPress && shouldPressOnKey(part.role, keyEv)) {
         cx.stop_propagation();
@@ -29158,12 +29377,15 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       notifyIfChangedOrPending(instance, revBefore, cx, false, host);
     });
   }
-  if (part.onPointerDown !== void 0) {
+  if (part.onPointerDown !== void 0 || part.hasPress && part.focusMode !== void 0) {
     const ptrDownFn = part.onPointerDown;
     el.on_mouse_down("left", (ev, cx) => {
-      const revBefore = instance.store.version();
-      ptrDownFn(toKitPointerButtonEvent(ev, cx));
-      notifyIfChangedOrPending(instance, revBefore, cx, false, host);
+      SUPPRESSED_KEYBOARD_CLICKS.clear();
+      if (ptrDownFn !== void 0) {
+        const revBefore = instance.store.version();
+        ptrDownFn(toKitPointerButtonEvent(ev, cx));
+        notifyIfChangedOrPending(instance, revBefore, cx, false, host);
+      }
     });
   }
   if (part.onPointerUp !== void 0) {
@@ -29202,6 +29424,10 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       notifyIfChangedOrPending(instance, revBefore, cx);
     });
   }
+}
+function isKeyboardActivationKey(keyEv) {
+  const normalized = keyEv.key.toLowerCase();
+  return normalized === "space" || normalized === " " || normalized === "enter" || normalized === "return";
 }
 function shouldPressOnKey(role, keyEv) {
   const normalized = keyEv.key.toLowerCase();
@@ -43229,13 +43455,30 @@ function enterOverlay({ owner, env }, id, surface, kind) {
 function renderAnchoredPopup(options) {
   const anchor = options.anchor ?? "bottom_left";
   const popup = Popup.new(options.id, options.trigger).anchor(anchor);
+  const host = options.motion?.env.host;
+  const escapeLayerId = `popup:${options.id}`;
   if (options.motion) {
     enterOverlay(options.motion, options.id, options.open ? options.surface : null, "popup");
   }
   if (!options.open || options.surface === null) {
+    host?.releaseEscapeLayer(escapeLayerId);
     return popup;
   }
   const surface = options.surface;
+  if (host !== void 0) {
+    const handlers = collectZoneEscapeHandlers([surface, options.trigger]);
+    if (handlers.length > 0) {
+      host.registerEscapeLayer({
+        id: escapeLayerId,
+        onEscape: () => {
+          for (const fn of handlers) {
+            if (fn()) return true;
+          }
+          return false;
+        }
+      });
+    }
+  }
   if (options.dismissOnOutsidePress !== false && options.onOutsidePress !== void 0) {
     const dismiss = options.onOutsidePress;
     surface.on_mouse_down_out((_ev, cx) => {
@@ -43604,6 +43847,17 @@ function renderDialog(context, options) {
     children: [panelEl]
   });
   const modalLayerId = `dialog:${instance.id}`;
+  const nestedModalIds = s.open && panelEl !== null ? collectZoneModalIds(panelEl) : [];
+  if (s.open && panelEl !== null) {
+    env.host?.registerEscapeLayer({
+      id: modalLayerId,
+      blocksUnderlying: s.containFocus,
+      nestedIds: nestedModalIds,
+      onEscape: () => s.dismissOnEscape && instance.api.close("escape-key", "keyboard")
+    });
+  } else {
+    env.host?.releaseEscapeLayer(modalLayerId);
+  }
   if (s.open && s.containFocus && panelEl !== null) {
     if (veilEl !== null) {
       recordElementTabStops(veilEl, null);
@@ -43613,7 +43867,7 @@ function renderDialog(context, options) {
       id: modalLayerId,
       addresses: collectZoneTabStops(panelEl),
       fallbackAddress: formatPartAddress(instance.id, "panel", ""),
-      nestedModalIds: collectZoneModalIds(panelEl)
+      nestedModalIds
     });
   } else {
     env.host?.releaseModalLayer(modalLayerId, s.lastCloseReason !== "outside-press");
@@ -57148,6 +57402,17 @@ function renderDrawer(context, options) {
   });
   const dockedPanel = panelEl !== null && s.modal ? dockModalPanel(panelEl, s.side, env.tokens) : panelEl;
   const modalLayerId = `drawer:${instance.id}`;
+  const nestedModalIds = s.open && panelEl !== null ? collectZoneModalIds(panelEl) : [];
+  if (s.open && panelEl !== null) {
+    env.host?.registerEscapeLayer({
+      id: modalLayerId,
+      blocksUnderlying: s.modal && s.containFocus,
+      nestedIds: nestedModalIds,
+      onEscape: () => s.dismissOnEscape && instance.api.close("escape-key", "keyboard")
+    });
+  } else {
+    env.host?.releaseEscapeLayer(modalLayerId);
+  }
   if (s.open && s.modal && s.containFocus && panelEl !== null) {
     if (veilEl !== null) {
       recordElementTabStops(veilEl, null);
@@ -57160,7 +57425,7 @@ function renderDrawer(context, options) {
       id: modalLayerId,
       addresses: collectZoneTabStops(panelEl),
       fallbackAddress: formatPartAddress(instance.id, "panel", ""),
-      nestedModalIds: collectZoneModalIds(panelEl)
+      nestedModalIds
     });
   } else {
     env.host?.releaseModalLayer(modalLayerId, s.lastCloseReason !== "outside-press");
@@ -62511,6 +62776,7 @@ function renderHoverCard(context, options) {
     if (surfaceEl !== null) wireHover(surfaceEl, "surface");
   }
   const anchored = renderAnchoredPopup({
+    motion: { owner: instance, env },
     id: `${options.id}-popup`,
     trigger: triggerEl,
     open: visible,
@@ -82709,6 +82975,15 @@ function renderTooltip(context, options) {
   if (surfaceEl !== null) {
     applyPlacementAnchor(surfaceEl, s.placement);
     surfaceEl.whitespace_normal();
+    env.host?.registerEscapeLayer({
+      id: `tooltip:${instance.id}`,
+      onEscape: () => {
+        instance.api.dismiss();
+        return true;
+      }
+    });
+  } else {
+    env.host?.releaseEscapeLayer(`tooltip:${instance.id}`);
   }
   return renderPart({
     ...shared,
@@ -86313,6 +86588,9 @@ var ComponentsController = class {
   }
   hasActiveModal() {
     return this.host.hasActiveModalLayer();
+  }
+  handleEscape(cx) {
+    return this.host.handleEscape(cx);
   }
   clearFocus() {
     this.host.clearFocus();
@@ -93043,6 +93321,15 @@ var FocusController = class {
     );
   }
   handleEscapeAction(cx) {
+    const canvasFocus = this.deps.canvasFocus;
+    if (!this.aboutOpen && canvasFocus?.isActiveTab() === true) {
+      if (canvasFocus.handleEscape?.(cx) === true) {
+        this.deps.onResetClickSuppression();
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      }
+    }
     if (!this.ownsKeyboardFocus()) return;
     this.deps.onResetClickSuppression();
     this.performEscape(this.isTextFieldFocused(), cx);
@@ -93171,6 +93458,14 @@ var FocusController = class {
     }
   }
   performEscape(textFieldFocused, cx) {
+    const canvasFocus = this.deps.canvasFocus;
+    if (!this.aboutOpen && canvasFocus?.isActiveTab() === true) {
+      if (canvasFocus.handleEscape?.(cx) === true) {
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      }
+    }
     const path = textFieldFocused ? null : this.buildPath();
     const loader = this.deps.getFactoryLoader().snapshot();
     const step = resolveEscapeLadder({
@@ -99530,6 +99825,7 @@ var SimianSpace = class extends View {
       isActiveTab: () => cameraFields(this.nav.camera).tab === "components",
       hasFocus: () => this.components.hasFocus(),
       hasActiveModal: () => this.components.hasActiveModal(),
+      handleEscape: (cx) => this.components.handleEscape(cx),
       clearFocus: () => this.components.clearFocus(),
       focusBoundary: (edge, cx) => this.components.focusBoundary(edge, cx),
       moveFocus: (direction, cx) => this.components.moveFocus(direction, cx)

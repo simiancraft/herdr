@@ -9,7 +9,7 @@
 import type { Context } from 'gpui-kit';
 import { createKitHost, formatPartAddress, type KitHost } from '../adapter/host.ts';
 import { enablePartMetaTracking, getPartMeta } from '../adapter/meta.ts';
-import type { KitRenderContext } from '../adapter/render-part.ts';
+import { clearSuppressedKeyboardClicks, type KitRenderContext } from '../adapter/render-part.ts';
 import type { KitDensity, KitSkin } from '../skins/contract.ts';
 import { NEUTRAL_SKIN } from '../skins/neutral.ts';
 import { type KitTokens, resolveKitTokens } from '../skins/tokens.ts';
@@ -324,6 +324,7 @@ export function createTreeDriver(
   };
 
   const handlePool = new Set<{ focused: boolean }>();
+  let inRender = false;
   let activeDomId: string | null = null;
   let currentTree: InspectableNode;
 
@@ -358,6 +359,7 @@ export function createTreeDriver(
         handlePool.add(cell);
         return {
           focus: () => {
+            if (inRender) return;
             for (const other of handlePool) other.focused = false;
             cell.focused = true;
           },
@@ -395,13 +397,21 @@ export function createTreeDriver(
     return cx;
   };
 
-  const renderWithTabOrder = (): InspectableNode => {
+  const runRenderPass = (): InspectableNode => {
     host.beginTabOrderPass();
-    let tree = renderFn(context) as InspectableNode;
+    inRender = true;
+    try {
+      return renderFn(context) as InspectableNode;
+    } finally {
+      inRender = false;
+    }
+  };
+
+  const renderWithTabOrder = (): InspectableNode => {
+    let tree = runRenderPass();
     const syncCx = createDriverCx({ stopped: false, notified: false }) as unknown as Context;
     if (host.consumePendingFocusSync(syncCx)) {
-      host.beginTabOrderPass();
-      tree = renderFn(context) as InspectableNode;
+      tree = runRenderPass();
     }
     return tree;
   };
@@ -498,6 +508,7 @@ export function createTreeDriver(
   };
 
   const click = (target: string | InspectableNode): void => {
+    clearSuppressedKeyboardClicks();
     const startNode = resolveTargetNode(target);
     if (startNode === null) return;
     const parents = buildParentMap(currentTree);

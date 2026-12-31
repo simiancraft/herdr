@@ -400,6 +400,17 @@ export function renderDialog(
   });
 
   const modalLayerId = `dialog:${instance.id}`;
+  const nestedModalIds = s.open && panelEl !== null ? collectZoneModalIds(panelEl) : [];
+  if (s.open && panelEl !== null) {
+    env.host?.registerEscapeLayer({
+      id: modalLayerId,
+      blocksUnderlying: s.containFocus,
+      nestedIds: nestedModalIds,
+      onEscape: () => s.dismissOnEscape && instance.api.close('escape-key', 'keyboard'),
+    });
+  } else {
+    env.host?.releaseEscapeLayer(modalLayerId);
+  }
   if (s.open && s.containFocus && panelEl !== null) {
     if (veilEl !== null) {
       recordElementTabStops(veilEl, null);
@@ -409,7 +420,7 @@ export function renderDialog(
       id: modalLayerId,
       addresses: collectZoneTabStops(panelEl),
       fallbackAddress: formatPartAddress(instance.id, 'panel', ''),
-      nestedModalIds: collectZoneModalIds(panelEl),
+      nestedModalIds,
     });
   } else {
     env.host?.releaseModalLayer(modalLayerId, s.lastCloseReason !== 'outside-press');

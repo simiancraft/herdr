@@ -12,6 +12,7 @@ import type { Context, NativeElement } from 'gpui-kit';
 import type { PopupAnchor } from '../behaviors/popup.ts';
 import type { KitHost } from './host.ts';
 import { enterOverlay, type OverlayMotion } from './overlay-motion.ts';
+import { collectZoneEscapeHandlers } from './tab-order.ts';
 
 export interface AnchoredPopupRenderOptions {
   readonly id: string;
@@ -31,15 +32,32 @@ export interface AnchoredPopupRenderOptions {
 export function renderAnchoredPopup(options: AnchoredPopupRenderOptions): NativeElement {
   const anchor: PopupAnchor = options.anchor ?? 'bottom_left';
   const popup = Popup.new(options.id, options.trigger).anchor(anchor);
+  const host = options.motion?.env.host;
+  const escapeLayerId = `popup:${options.id}`;
 
   if (options.motion) {
     enterOverlay(options.motion, options.id, options.open ? options.surface : null, 'popup');
   }
   if (!options.open || options.surface === null) {
+    host?.releaseEscapeLayer(escapeLayerId);
     return popup;
   }
 
   const surface = options.surface;
+  if (host !== undefined) {
+    const handlers = collectZoneEscapeHandlers([surface, options.trigger]);
+    if (handlers.length > 0) {
+      host.registerEscapeLayer({
+        id: escapeLayerId,
+        onEscape: () => {
+          for (const fn of handlers) {
+            if (fn()) return true;
+          }
+          return false;
+        },
+      });
+    }
+  }
   if (options.dismissOnOutsidePress !== false && options.onOutsidePress !== undefined) {
     const dismiss = options.onOutsidePress;
     surface.on_mouse_down_out((_ev, cx: Context) => {

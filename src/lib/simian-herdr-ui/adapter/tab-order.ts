@@ -1,11 +1,12 @@
 /**
- * Render-pass tab-stop registry and modal-layer keyboard focus containment
- * (`createTabOrderCoordinator`) for `simian-herdr-ui`.
+ * Render-pass tab-stop registry, modal-layer keyboard focus containment, and
+ * open-layer Escape routing (`createTabOrderCoordinator`) for `simian-herdr-ui`.
  *
  * Tracks ordered focusable part addresses across each GPUI render pass,
- * prunes unmounted eager zones via `WeakMap` element metadata, and restricts
- * `Tab` / `Shift+Tab` traversal (with wraparound, initial focus entry, and
- * opener focus return) to the topmost open modal layer when active.
+ * prunes unmounted eager zones via `WeakMap` element metadata, restricts
+ * `Tab` / `Shift+Tab` traversal (with wraparound, post-render initial focus,
+ * and opener focus return) to the topmost open modal layer when active, and
+ * dispatches `Escape` to the topmost open kit layer before host fallbacks.
  */
 
 import type { AsyncContext, Context, FocusHandle } from 'gpui-kit';
@@ -26,6 +27,13 @@ export interface KitModalLayerRegistration {
   readonly nestedModalIds?: readonly string[] | undefined;
 }
 
+export interface KitEscapeLayerRegistration {
+  readonly id: string;
+  readonly onEscape: () => boolean;
+  readonly blocksUnderlying?: boolean | undefined;
+  readonly nestedIds?: readonly string[] | undefined;
+}
+
 export interface TabOrderDependencies {
   readonly ensureFocusHandle: (partAddress: string, cx: Context | AsyncContext) => FocusHandle;
   readonly getFocusHandle: (partAddress: string) => FocusHandle | undefined;
@@ -42,13 +50,20 @@ export interface TabOrderCoordinator {
   readonly focusedPartAddress: () => string | null;
   readonly hasFocusedPart: () => boolean;
   readonly beginTabOrderPass: () => void;
+  readonly renderPassCount: () => number;
   readonly registerTabStop: (stop: KitTabStopRegistration) => void;
   readonly unregisterTabStops: (addresses: readonly string[]) => void;
   readonly registerModalLayer: (layer: KitModalLayerRegistration) => void;
   readonly releaseModalLayer: (layerId: string, restoreFocus?: boolean) => void;
   readonly hasActiveModalLayer: () => boolean;
   readonly activeTabStopAddresses: () => readonly string[];
+  readonly registerEscapeLayer: (layer: KitEscapeLayerRegistration) => void;
+  readonly releaseEscapeLayer: (layerId: string) => void;
+  readonly registerPartEscapeHandler: (partAddress: string, onEscape: () => boolean) => void;
+  readonly handleEscape: () => boolean;
+  readonly requestFocusSync: () => void;
   readonly consumePendingFocusSync: (cx: Context | AsyncContext) => boolean;
+  readonly reassertActiveFocus: (cx: Context | AsyncContext) => void;
   readonly focusBoundary: (edge: 'first' | 'last', cx: Context | AsyncContext) => boolean;
   readonly moveFocus: (direction: 'next' | 'prev', cx: Context | AsyncContext) => KitTabMoveResult;
   readonly reset: () => void;
@@ -67,9 +82,20 @@ interface ActiveModalLayer {
   readonly nestedModalIds: readonly string[];
 }
 
+interface ActiveEscapeLayer {
+  readonly id: string;
+  readonly openSeq: number;
+  readonly passOrder: number;
+  readonly blocksUnderlying: boolean;
+  readonly nestedIds: readonly string[];
+  readonly onEscape: () => boolean;
+}
+
 const EMPTY_ADDRESSES: readonly string[] = [];
+const EMPTY_ESCAPE_HANDLERS: readonly (() => boolean)[] = [];
 const ELEMENT_TAB_STOPS = new WeakMap<object, readonly string[]>();
 const ELEMENT_MODAL_IDS = new WeakMap<object, readonly string[]>();
+const ELEMENT_ESCAPE_HANDLERS = new WeakMap<object, readonly (() => boolean)[]>();
 
 /**
  * Associates ordered tab-stop addresses with a rendered `NativeElement` so
@@ -121,6 +147,32 @@ export function recordElementModalLayer(
     }
   }
   ELEMENT_MODAL_IDS.set(element, merged);
+}
+
+/**
+ * Associates `Escape` dismissal callbacks beneath `element` so anchored popups
+ * can forward host-level `Escape` actions to their active surface or trigger.
+ */
+export function recordElementEscapeHandler(
+  element: object,
+  ownHandler: (() => boolean) | null,
+  children?: readonly unknown[],
+): void {
+  const childHandlers =
+    children !== undefined ? collectZoneEscapeHandlers(children) : EMPTY_ESCAPE_HANDLERS;
+  if (ownHandler === null && childHandlers.length === 0) {
+    return;
+  }
+  const merged: (() => boolean)[] = [];
+  if (ownHandler !== null) {
+    merged.push(ownHandler);
+  }
+  for (const fn of childHandlers) {
+    if (!merged.includes(fn)) {
+      merged.push(fn);
+    }
+  }
+  ELEMENT_ESCAPE_HANDLERS.set(element, merged);
 }
 
 /**
@@ -197,20 +249,63 @@ export function collectZoneModalIds(zone: unknown): readonly string[] {
 }
 
 /**
- * Creates a retained tab-order and modal-layer focus coordinator for a `KitHost`.
+ * Collects `Escape` callbacks recorded beneath `zone` (surface before trigger).
+ */
+export function collectZoneEscapeHandlers(zone: unknown): readonly (() => boolean)[] {
+  const out: (() => boolean)[] = [];
+  const visit = (item: unknown): void => {
+    if (item === null || item === undefined || typeof item !== 'object') {
+      return;
+    }
+    if (Array.isArray(item)) {
+      for (const entry of item) {
+        visit(entry);
+      }
+      return;
+    }
+    const recorded = ELEMENT_ESCAPE_HANDLERS.get(item);
+    if (recorded !== undefined) {
+      for (const fn of recorded) {
+        if (!out.includes(fn)) {
+          out.push(fn);
+        }
+      }
+      return;
+    }
+    const childNodes = (item as { readonly childNodes?: unknown }).childNodes;
+    if (Array.isArray(childNodes)) {
+      for (const child of childNodes) {
+        visit(child);
+      }
+    }
+  };
+  visit(zone);
+  return out;
+}
+
+/**
+ * Creates a retained tab-order, modal-layer, and Escape-routing coordinator for a `KitHost`.
  */
 export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderCoordinator {
   const tabStops: KitTabStopRegistration[] = [];
   const tabStopIndices = new Map<string, number>();
   const modalLayers: ActiveModalLayer[] = [];
   const knownModals = new Map<string, KnownModalRecord>();
-  let nextModalSeq = 1;
+  const escapeLayers: ActiveEscapeLayer[] = [];
+  const knownEscapeSeqs = new Map<string, number>();
+  const partEscapeHandlers = new Map<string, () => boolean>();
+  let passCount = 0;
+  let nextLayerSeq = 1;
   let pendingFocusSync = false;
+  let pendingBlurAddress: string | null = null;
   let activeFocusAddress: string | null = null;
 
   const resolveActiveFocusAddress = (): string | null => {
     if (activeFocusAddress === null) {
       return null;
+    }
+    if (pendingFocusSync) {
+      return activeFocusAddress;
     }
     if (deps.hasNativeEditor(activeFocusAddress)) {
       return activeFocusAddress;
@@ -254,12 +349,13 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     }
   };
 
-  const assignModalFocus = (nextAddress: string): void => {
+  // Called during render: never invokes native .focus() or .blur() here because
+  // the host ignores focus mutations during render; defers native transfer to consumePendingFocusSync.
+  const deferModalFocus = (nextAddress: string): void => {
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
-      deps.blurNativeEditors(activeFocusAddress);
+      pendingBlurAddress = activeFocusAddress;
     }
     activeFocusAddress = nextAddress;
-    deps.getFocusHandle(nextAddress)?.focus();
     pendingFocusSync = true;
   };
 
@@ -297,17 +393,43 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     return out;
   };
 
+  const applyActiveFocus = (cx: Context | AsyncContext): void => {
+    if (pendingBlurAddress !== null && pendingBlurAddress !== activeFocusAddress) {
+      deps.blurNativeEditors(pendingBlurAddress);
+    }
+    pendingBlurAddress = null;
+    if (activeFocusAddress === null) {
+      return;
+    }
+    const idx = tabStopIndices.get(activeFocusAddress);
+    const stop = idx !== undefined ? tabStops[idx] : undefined;
+    if (stop !== undefined) {
+      activateTabStop(stop, cx);
+    } else {
+      const handle = deps.ensureFocusHandle(activeFocusAddress, cx);
+      handle.focus();
+    }
+  };
+
   return {
     focusPart: (partAddress: string, cx?: Context | AsyncContext) => {
       if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
         deps.blurNativeEditors(activeFocusAddress);
       }
       activeFocusAddress = partAddress;
+      const idx = tabStopIndices.get(partAddress);
+      if (idx !== undefined && tabStops[idx]?.isTextEditor === true) {
+        return;
+      }
       if (cx !== undefined) {
         const handle = deps.ensureFocusHandle(partAddress, cx);
         handle.focus();
       } else {
-        deps.getFocusHandle(partAddress)?.focus();
+        const existing = deps.getFocusHandle(partAddress);
+        if (existing !== undefined) {
+          existing.focus();
+        }
+        pendingFocusSync = true;
       }
     },
     focusEditorPart: (partAddress: string) => {
@@ -336,10 +458,14 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     focusedPartAddress: () => resolveActiveFocusAddress(),
     hasFocusedPart: () => resolveActiveFocusAddress() !== null,
     beginTabOrderPass: () => {
+      passCount += 1;
       tabStops.length = 0;
       tabStopIndices.clear();
       modalLayers.length = 0;
+      escapeLayers.length = 0;
+      partEscapeHandlers.clear();
     },
+    renderPassCount: () => passCount,
     registerTabStop: (stop: KitTabStopRegistration) => {
       const existingIdx = tabStopIndices.get(stop.address);
       if (existingIdx !== undefined) {
@@ -388,11 +514,11 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
         const opener =
           currentFocus !== null && !registeredSet.has(currentFocus) ? currentFocus : null;
         record = {
-          openSeq: nextModalSeq,
+          openSeq: nextLayerSeq,
           openerAddress: opener,
           lastAddresses: effectiveAddresses,
         };
-        nextModalSeq += 1;
+        nextLayerSeq += 1;
         knownModals.set(layer.id, record);
       } else {
         record.lastAddresses = effectiveAddresses;
@@ -408,7 +534,7 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
       const top = resolveTopModal();
       if (isNewlyOpened && top?.id === layer.id && effectiveAddresses[0] !== undefined) {
         if (currentFocus === null || !registeredSet.has(currentFocus)) {
-          assignModalFocus(effectiveAddresses[0]);
+          deferModalFocus(effectiveAddresses[0]);
         }
       }
     },
@@ -422,35 +548,85 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
       const focusWasInside = currentFocus !== null && record.lastAddresses.includes(currentFocus);
       if (!restoreFocus) {
         if (focusWasInside) {
-          clearFocus();
+          pendingBlurAddress = activeFocusAddress;
+          activeFocusAddress = null;
         }
         return;
       }
       if (record.openerAddress !== null && (currentFocus === null || focusWasInside)) {
-        assignModalFocus(record.openerAddress);
+        deferModalFocus(record.openerAddress);
       } else if (currentFocus !== null) {
         pendingFocusSync = true;
       }
     },
     hasActiveModalLayer: () => resolveTopModal() !== undefined,
     activeTabStopAddresses: () => resolveEffectiveTabStops().map((s) => s.address),
+    registerEscapeLayer: (layer: KitEscapeLayerRegistration) => {
+      let seq = knownEscapeSeqs.get(layer.id);
+      if (seq === undefined) {
+        seq = nextLayerSeq;
+        nextLayerSeq += 1;
+        knownEscapeSeqs.set(layer.id, seq);
+      }
+      escapeLayers.push({
+        id: layer.id,
+        openSeq: seq,
+        passOrder: escapeLayers.length,
+        blocksUnderlying: layer.blocksUnderlying === true,
+        nestedIds: layer.nestedIds ?? EMPTY_ADDRESSES,
+        onEscape: layer.onEscape,
+      });
+    },
+    releaseEscapeLayer: (layerId: string) => {
+      knownEscapeSeqs.delete(layerId);
+    },
+    registerPartEscapeHandler: (partAddress: string, onEscape: () => boolean) => {
+      if (partAddress.length > 0) {
+        partEscapeHandlers.set(partAddress, onEscape);
+      }
+    },
+    handleEscape: (): boolean => {
+      if (escapeLayers.length > 0) {
+        const ordered = [...escapeLayers].sort((a, b) => {
+          if (a.nestedIds.includes(b.id)) return 1;
+          if (b.nestedIds.includes(a.id)) return -1;
+          if (b.openSeq !== a.openSeq) return b.openSeq - a.openSeq;
+          return b.passOrder - a.passOrder;
+        });
+        for (const layer of ordered) {
+          if (layer.onEscape()) {
+            return true;
+          }
+          if (layer.blocksUnderlying) {
+            return true;
+          }
+        }
+      }
+      const focused = resolveActiveFocusAddress();
+      if (focused !== null) {
+        const partHandler = partEscapeHandlers.get(focused);
+        if (partHandler?.() === true) {
+          return true;
+        }
+      }
+      return false;
+    },
+    requestFocusSync: () => {
+      pendingFocusSync = true;
+    },
     consumePendingFocusSync: (cx: Context | AsyncContext): boolean => {
       if (!pendingFocusSync) {
         return false;
       }
       pendingFocusSync = false;
-      if (activeFocusAddress === null) {
-        return true;
-      }
-      const idx = tabStopIndices.get(activeFocusAddress);
-      const stop = idx !== undefined ? tabStops[idx] : undefined;
-      if (stop !== undefined) {
-        activateTabStop(stop, cx);
-      } else {
-        const handle = deps.ensureFocusHandle(activeFocusAddress, cx);
-        handle.focus();
-      }
+      applyActiveFocus(cx);
       return true;
+    },
+    reassertActiveFocus: (cx: Context | AsyncContext): void => {
+      if (activeFocusAddress === null) {
+        return;
+      }
+      applyActiveFocus(cx);
     },
     focusBoundary: (edge: 'first' | 'last', cx: Context | AsyncContext): boolean => {
       const stops = resolveEffectiveTabStops();
@@ -545,7 +721,11 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
       tabStopIndices.clear();
       modalLayers.length = 0;
       knownModals.clear();
+      escapeLayers.length = 0;
+      knownEscapeSeqs.clear();
+      partEscapeHandlers.clear();
       pendingFocusSync = false;
+      pendingBlurAddress = null;
       activeFocusAddress = null;
     },
   };

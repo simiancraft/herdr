@@ -47,6 +47,7 @@ import { formatPartAddress, type KitHost } from './host.ts';
 import { attachPartMeta, isPartMetaTrackingEnabled } from './meta.ts';
 import {
   collectZoneTabStops,
+  recordElementEscapeHandler,
   recordElementModalLayer,
   recordElementTabStops,
 } from './tab-order.ts';
@@ -176,6 +177,13 @@ export const KIT_ROLE_TO_GPUI_ROLE: Readonly<Record<KitRole, GpuiRole | null>> =
 };
 
 const SPACE_ONLY_PRESS_ROLES: ReadonlySet<string> = new Set(['switch', 'checkbox', 'radio']);
+const SUPPRESSED_KEYBOARD_CLICKS = new Set<string>();
+const KEYBOARD_CLICK_SUPPRESS_MS = 150;
+
+/** Clears pending keyboard-activation click guards before synthetic unit-test clicks. */
+export function clearSuppressedKeyboardClicks(): void {
+  SUPPRESSED_KEYBOARD_CLICKS.clear();
+}
 
 /**
  * Resolves `KitTokens` and `KitSkin` from an optional `KitRenderContext`.
@@ -389,8 +397,31 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
     }
   }
 
+  let escapeHandler: (() => boolean) | null = null;
+  if (part.onKeyDown !== undefined && part.handledKeys.includes('Escape')) {
+    const keyDownFn = part.onKeyDown;
+    escapeHandler = (): boolean => {
+      const revBefore = instance.store.version();
+      let stopped = false;
+      keyDownFn({
+        key: 'Escape',
+        keystroke: 'escape',
+        keyChar: undefined,
+        isHeld: false,
+        modifiers: NO_MODIFIERS,
+        stopPropagation: () => {
+          stopped = true;
+        },
+        isPropagationStopped: () => stopped,
+      });
+      return stopped || instance.store.version() !== revBefore;
+    };
+    env.host?.registerPartEscapeHandler(partAddress, escapeHandler);
+  }
+
   recordElementTabStops(el, registeredTabStopAddress, options.children);
   recordElementModalLayer(el, null, options.children);
+  recordElementEscapeHandler(el, escapeHandler, options.children);
 
   if (isPartMetaTrackingEnabled()) {
     attachPartMeta(el, {
@@ -429,6 +460,12 @@ function resolvePartDomId(part: EvaluatedPart<object, object>): string {
 const TAB_ORDER_NONE = { tabIndex: null, tabStop: false } as const;
 const TAB_ORDER_ZERO = { tabIndex: 0, tabStop: true } as const;
 const TAB_ORDER_MINUS_ONE = { tabIndex: -1, tabStop: false } as const;
+const NO_MODIFIERS: KitModifiers = {
+  shift: false,
+  control: false,
+  alt: false,
+  platform: false,
+};
 
 function resolveTabOrder(
   part: EvaluatedPart<object, object>,
@@ -607,6 +644,11 @@ function wirePartEvents(
 
   if (part.hasPress) {
     el.on_click((clickEv: ClickEvent, cx: Context) => {
+      if (SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress)) {
+        cx.stop_propagation();
+        return;
+      }
+      SUPPRESSED_KEYBOARD_CLICKS.clear();
       cx.stop_propagation();
       if (part.focusMode !== undefined) {
         host?.focusPart(partAddress, cx);
@@ -630,6 +672,16 @@ function wirePartEvents(
       const revBefore = instance.store.version();
       const prevFocusedKey = readInstanceFocusedKey(instance);
       let activated = false;
+
+      if (part.hasPress && part.focusMode !== undefined && isKeyboardActivationKey(keyEv)) {
+        SUPPRESSED_KEYBOARD_CLICKS.add(partAddress);
+        if (typeof cx.spawn === 'function') {
+          cx.spawn(async (asyncCx) => {
+            await asyncCx.sleep(KEYBOARD_CLICK_SUPPRESS_MS);
+            SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress);
+          });
+        }
+      }
 
       part.onKeyDown?.(kitEv);
 
@@ -674,12 +726,15 @@ function wirePartEvents(
     });
   }
 
-  if (part.onPointerDown !== undefined) {
+  if (part.onPointerDown !== undefined || (part.hasPress && part.focusMode !== undefined)) {
     const ptrDownFn = part.onPointerDown;
     el.on_mouse_down('left', (ev: MouseButtonEvent, cx: Context) => {
-      const revBefore = instance.store.version();
-      ptrDownFn(toKitPointerButtonEvent(ev, cx));
-      notifyIfChangedOrPending(instance, revBefore, cx, false, host);
+      SUPPRESSED_KEYBOARD_CLICKS.clear();
+      if (ptrDownFn !== undefined) {
+        const revBefore = instance.store.version();
+        ptrDownFn(toKitPointerButtonEvent(ev, cx));
+        notifyIfChangedOrPending(instance, revBefore, cx, false, host);
+      }
     });
   }
 
@@ -722,6 +777,16 @@ function wirePartEvents(
       notifyIfChangedOrPending(instance, revBefore, cx);
     });
   }
+}
+
+function isKeyboardActivationKey(keyEv: KeyEvent): boolean {
+  const normalized = keyEv.key.toLowerCase();
+  return (
+    normalized === 'space' ||
+    normalized === ' ' ||
+    normalized === 'enter' ||
+    normalized === 'return'
+  );
 }
 
 function shouldPressOnKey(role: KitRole | undefined, keyEv: KeyEvent): boolean {

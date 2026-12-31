@@ -533,6 +533,7 @@ export function renderHoverCard(
   }
 
   const anchored = renderAnchoredPopup({
+    motion: { owner: instance, env },
     id: `${options.id}-popup`,
     trigger: triggerEl,
     open: visible,

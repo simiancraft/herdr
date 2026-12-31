@@ -4,9 +4,9 @@
  * - Retains `PrimitiveInstance` stores keyed by `component:id` across GPUI render passes
  *   so uncontrolled defaults, async pending actions, and roving focus memory survive redraws.
  * - Allocates and tracks native `FocusHandle`s, `InputState`s, and `TextareaState`s lazily
- *   from event/init contexts (never during `render`, where GPUI forbids live state allocation),
+ *   from event/init/task contexts (never during `render`, where GPUI forbids live state allocation),
  *   releasing all retained handles on `dispose()`.
- * - Delegates render-pass tab-stop ordering and modal-layer focus containment to
+ * - Delegates render-pass tab-stop ordering, modal-layer containment, and Escape routing to
  *   `createTabOrderCoordinator` (`adapter/tab-order.ts`).
  * - Schedules delayed work exclusively through `cx.spawn` and `asyncCx.sleep(ms)` (zero JS timers).
  */
@@ -22,6 +22,7 @@ import type {
 import type { ChangeSource } from '../store.ts';
 import {
   createTabOrderCoordinator,
+  type KitEscapeLayerRegistration,
   type KitModalLayerRegistration,
   type KitTabMoveResult,
   type KitTabStopRegistration,
@@ -43,6 +44,9 @@ interface KitTextareaStateInit {
   readonly value?: string | undefined;
   readonly rows?: number | undefined;
 }
+
+const FOCUS_SYNC_SLEEP_MS = 8;
+const FOCUS_SYNC_MAX_WAITS = 12;
 
 export interface KitHost {
   readonly use: <
@@ -76,6 +80,10 @@ export interface KitHost {
   readonly releaseModalLayer: (layerId: string, restoreFocus?: boolean) => void;
   readonly hasActiveModalLayer: () => boolean;
   readonly activeTabStopAddresses: () => readonly string[];
+  readonly registerEscapeLayer: (layer: KitEscapeLayerRegistration) => void;
+  readonly releaseEscapeLayer: (layerId: string) => void;
+  readonly registerPartEscapeHandler: (partAddress: string, onEscape: () => boolean) => void;
+  readonly handleEscape: (cx: Context) => boolean;
   readonly consumePendingFocusSync: (cx: Context | AsyncContext) => boolean;
   readonly scheduleFocusSync: (cx: Context) => void;
   readonly focusBoundary: (edge: 'first' | 'last', cx: Context | AsyncContext) => boolean;
@@ -115,6 +123,7 @@ export function createKitHost(): KitHost {
     }
     const created = cx.focus_handle();
     focusHandles.set(partAddress, created);
+    tabOrder.requestFocusSync();
     return created;
   };
 
@@ -128,6 +137,52 @@ export function createKitHost(): KitHost {
       textareaStates.get(partAddress)?.blur();
     },
   });
+
+  const scheduleFocusSync = (cx: Context): void => {
+    if (typeof cx.spawn !== 'function') {
+      return;
+    }
+    if (focusSyncTask !== null) {
+      focusSyncTask.cancel();
+      tasks.delete(focusSyncTask);
+      focusSyncTask = null;
+    }
+    const targetPass = tabOrder.renderPassCount() + 1;
+    const task = cx.spawn(async (asyncCx) => {
+      let waits = 0;
+      while (!disposed && tabOrder.renderPassCount() < targetPass && waits < FOCUS_SYNC_MAX_WAITS) {
+        await asyncCx.sleep(FOCUS_SYNC_SLEEP_MS);
+        waits += 1;
+      }
+      if (disposed || focusSyncTask !== task) {
+        tasks.delete(task);
+        return;
+      }
+      if (tabOrder.consumePendingFocusSync(asyncCx)) {
+        const trackedPass = tabOrder.renderPassCount() + 1;
+        asyncCx.notify();
+        let paintWaits = 0;
+        while (
+          !disposed &&
+          focusSyncTask === task &&
+          tabOrder.renderPassCount() < trackedPass &&
+          paintWaits < FOCUS_SYNC_MAX_WAITS
+        ) {
+          await asyncCx.sleep(FOCUS_SYNC_SLEEP_MS);
+          paintWaits += 1;
+        }
+        if (!disposed && focusSyncTask === task) {
+          tabOrder.reassertActiveFocus(asyncCx);
+        }
+      }
+      tasks.delete(task);
+      if (focusSyncTask === task) {
+        focusSyncTask = null;
+      }
+    });
+    focusSyncTask = task;
+    tasks.add(task);
+  };
 
   return {
     use: <
@@ -199,25 +254,18 @@ export function createKitHost(): KitHost {
     releaseModalLayer: tabOrder.releaseModalLayer,
     hasActiveModalLayer: tabOrder.hasActiveModalLayer,
     activeTabStopAddresses: tabOrder.activeTabStopAddresses,
-    consumePendingFocusSync: tabOrder.consumePendingFocusSync,
-    scheduleFocusSync: (cx: Context) => {
-      if (focusSyncTask !== null || typeof cx.spawn !== 'function') {
-        return;
+    registerEscapeLayer: tabOrder.registerEscapeLayer,
+    releaseEscapeLayer: tabOrder.releaseEscapeLayer,
+    registerPartEscapeHandler: tabOrder.registerPartEscapeHandler,
+    handleEscape: (cx: Context): boolean => {
+      const handled = tabOrder.handleEscape();
+      if (handled) {
+        scheduleFocusSync(cx);
       }
-      const task = cx.spawn(async (asyncCx) => {
-        await asyncCx.sleep(0);
-        tasks.delete(task);
-        if (focusSyncTask === task) {
-          focusSyncTask = null;
-        }
-        if (disposed) return;
-        if (tabOrder.consumePendingFocusSync(asyncCx)) {
-          asyncCx.notify();
-        }
-      });
-      focusSyncTask = task;
-      tasks.add(task);
+      return handled;
     },
+    consumePendingFocusSync: tabOrder.consumePendingFocusSync,
+    scheduleFocusSync,
     focusBoundary: tabOrder.focusBoundary,
     moveFocus: tabOrder.moveFocus,
     recordInteraction: (target: string, source: ChangeSource) => {

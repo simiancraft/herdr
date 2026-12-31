@@ -38,6 +38,10 @@ export class ComponentsController {
     return this.host.hasActiveModalLayer();
   }
 
+  handleEscape(cx: Context): boolean {
+    return this.host.handleEscape(cx);
+  }
+
   clearFocus(): void {
     this.host.clearFocus();
   }

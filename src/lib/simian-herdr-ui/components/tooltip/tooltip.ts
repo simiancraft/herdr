@@ -227,6 +227,15 @@ export function renderTooltip(
   if (surfaceEl !== null) {
     applyPlacementAnchor(surfaceEl, s.placement);
     surfaceEl.whitespace_normal();
+    env.host?.registerEscapeLayer({
+      id: `tooltip:${instance.id}`,
+      onEscape: () => {
+        instance.api.dismiss();
+        return true;
+      },
+    });
+  } else {
+    env.host?.releaseEscapeLayer(`tooltip:${instance.id}`);
   }
   return (
     renderPart({

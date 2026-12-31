@@ -444,6 +444,17 @@ export function renderDrawer(
   const dockedPanel =
     panelEl !== null && s.modal ? dockModalPanel(panelEl, s.side, env.tokens) : panelEl;
   const modalLayerId = `drawer:${instance.id}`;
+  const nestedModalIds = s.open && panelEl !== null ? collectZoneModalIds(panelEl) : [];
+  if (s.open && panelEl !== null) {
+    env.host?.registerEscapeLayer({
+      id: modalLayerId,
+      blocksUnderlying: s.modal && s.containFocus,
+      nestedIds: nestedModalIds,
+      onEscape: () => s.dismissOnEscape && instance.api.close('escape-key', 'keyboard'),
+    });
+  } else {
+    env.host?.releaseEscapeLayer(modalLayerId);
+  }
   if (s.open && s.modal && s.containFocus && panelEl !== null) {
     if (veilEl !== null) {
       recordElementTabStops(veilEl, null);
@@ -456,7 +467,7 @@ export function renderDrawer(
       id: modalLayerId,
       addresses: collectZoneTabStops(panelEl),
       fallbackAddress: formatPartAddress(instance.id, 'panel', ''),
-      nestedModalIds: collectZoneModalIds(panelEl),
+      nestedModalIds,
     });
   } else {
     env.host?.releaseModalLayer(modalLayerId, s.lastCloseReason !== 'outside-press');
