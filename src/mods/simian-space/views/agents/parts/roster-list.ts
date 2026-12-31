@@ -61,6 +61,7 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
     onItemClick: onClickAgentRow,
     renderItem: (body) =>
       renderAgentRow({
+        usage: index.usage,
         flow: props.flow,
         t,
         body,

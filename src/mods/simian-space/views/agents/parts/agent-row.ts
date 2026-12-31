@@ -40,6 +40,7 @@ export const AGENT_ROW_HEIGHT: Record<AgentRowLayout, number> = {
 };
 
 export interface AgentRowProps {
+  usage?: 'off' | 'on';
   flow?: ((body: Body, style: 'cell' | 'card') => NativeElement) | undefined;
   readonly t: UiTokens;
   readonly body: Body;
@@ -117,6 +118,7 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
           .child(now),
       );
     }
+    info.child(compactContext(t, body, props.usage));
     return listItem(t, {
       ...rowOptions,
       gap: SPACE.s8,
@@ -179,6 +181,43 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
   });
 }
 
+function compactContext(t: UiTokens, body: Body, usage: AgentRowProps['usage']) {
+  const used = body.contextUsed,
+    capacity = body.contextCapacity;
+  const ratio =
+    usage !== 'off' &&
+    used !== null &&
+    Number.isFinite(used) &&
+    used >= 0 &&
+    capacity !== null &&
+    Number.isFinite(capacity) &&
+    capacity > 0
+      ? used / capacity
+      : null;
+  const label = usage === 'off' ? 'Off' : ratio === null ? '–' : `${Math.round(ratio * 100)}%`;
+  return h_flex()
+    .items_center()
+    .gap(SPACE.s6)
+    .text_size(TEXT_SIZE.caption)
+    .text_color(t.textMuted)
+    .child('CTX')
+    .child(
+      div()
+        .w(64)
+        .h(SPACE.s5)
+        .bg(t.borderStrong)
+        .when(ratio !== null, (el) =>
+          el.child(
+            div()
+              .h_full()
+              .w(64 * Math.min(1, ratio ?? 0))
+              .bg((ratio ?? 0) >= 0.9 ? t.contextFull : t.cyan),
+          ),
+        ),
+    )
+    .child(label.padStart(5, '\u00a0'))
+    .tooltip(label === '–' ? 'Context not reported' : `Context used · ${label}`);
+}
 function renderAgentNameCell(
   t: UiTokens,
   body: Body,

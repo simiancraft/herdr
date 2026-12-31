@@ -255,6 +255,13 @@ export function renderActiveCanvasZone(
             )
         : undefined;
       return renderAgentsTab({
+        onDemo:
+          snapshot.mode === 'live'
+            ? (cx) => {
+                deps.handlers.shell.onToggleDemo(cx);
+                deps.handlers.shell.onSelectTab('agents', cx);
+              }
+            : undefined,
         flow: renderFlow,
         agentsView: deps.agentsView,
         focusedMemberId: deps.focusedMemberId ?? null,

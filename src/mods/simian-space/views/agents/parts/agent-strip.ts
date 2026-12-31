@@ -17,6 +17,7 @@ import {
 } from '../../../model/format/agent.ts';
 import { formatAge, formatShortAge } from '../../../model/format/time.ts';
 import { STATUS_PRESENTATION } from '../../../model/presentation.ts';
+import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
@@ -265,6 +266,10 @@ function trackId(owner: object, first: number, stride: number): string {
 function renderTile(p: StripProps, planet: Body, active: boolean, visible = true): NativeElement {
   const { t } = p;
   const moons = p.index.moonsByParent.get(planet.id) ?? [];
+  const waiting = visible
+    ? moons.find((m) => m.status === 'blocked' && !isHostUnavailable(m, p.index))
+    : undefined;
+  const waitAge = waiting ? formatShortAge(waiting.sinceMs, p.nowMs, waiting.sinceSource) : null;
   const name = bodyLabel(planet);
   const software = formatSoftwareLine(planet);
   const world = p.worlds?.lookup(
@@ -324,7 +329,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
         t,
         visible,
         '↗',
-        rate === null ? (off ? 'Off' : null) : String(rate),
+        rate === null ? (off ? 'Off' : null) : `${rate} t/s`,
         rate === null ? t.textDim : t.link,
         'Output tokens per second',
       ),
@@ -431,7 +436,18 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
         .text_size(TEXT_SIZE.caption)
         .text_color(status)
         .child(div().flex_none().child(`${state.glyph} ${state.label}`))
-        .child(div().text_color(t.textMuted).truncate().child(planet.systemName)),
+        .child(
+          waiting
+            ? button(t, {
+                id: `agent-request-${waiting.id}`,
+                label: `! ${bodyLabel(waiting).slice(0, 14)}${waitAge ? ` · ${waitAge}` : ''}`,
+                tooltip: `${bodyLabel(waiting)} needs you`,
+                size: 'xs',
+                tone: 'attention',
+                onClick: (cx) => p.navigate(waiting.id, true, cx),
+              })
+            : div().text_color(t.textMuted).truncate().child(planet.systemName),
+        ),
     );
 }
 

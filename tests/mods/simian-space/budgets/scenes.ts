@@ -677,10 +677,10 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agents tab compact (760px, 48 rows)',
     scene: '48 synthetic bodies at compact 760px width, virtualized 760px + 2 overscan',
-    measuredElements: 324,
+    measuredElements: 357,
     ceilingElements: 357,
-    measuredHostCalls: 2040,
-    ceilingHostCalls: 2216,
+    measuredHostCalls: 2227,
+    ceilingHostCalls: 2450,
     virtualViewport: LIST_VIEWPORT,
     render: () => agentsScene('list', 760),
   },

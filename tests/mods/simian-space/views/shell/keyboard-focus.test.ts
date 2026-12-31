@@ -135,6 +135,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       expect(agentsList).not.toBeNull();
       expect(findById(root, 'agent-tile-planet-arch')).not.toBeNull();
       expect(findById(root, 'agent-satellite-moon-schema')).not.toBeNull();
+      expect(findById(root, 'agent-request-moon-schema')).not.toBeNull();
       expect(findById(root, 'agent-orbit-moon-schema')).not.toBeNull();
       const virtualKeys = new Set(agentsList.itemKeys);
 
@@ -167,7 +168,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       for (const node of clickableNodes) {
         const id = node.idName ?? '';
         // Planet and moon shortcuts share activation with the same keyboard roster entry.
-        const alias = id.match(/^agent-(?:tile|satellite)-(.+)$/)?.[1];
+        const alias = id.match(/^agent-(?:tile|satellite|request)-(.+)$/)?.[1];
         const covered =
           pathMemberIds.has(id) ||
           EXCLUSIONS.has(id) ||

@@ -1,10 +1,13 @@
 import { h_flex, type VirtualListScrollHandle, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
+import { image } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { planetArtPath } from '../../model/assets.ts';
 import { hasReportedContext } from '../../model/format/agent.ts';
 import { AGENT_USAGE_OFF_TOOLTIP, AGENTS_USAGE_OFF_BANNER } from '../../model/format/usage.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget } from '../../model/types.ts';
+import { button } from '../../ui/button.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { panel } from '../../ui/panel.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
@@ -28,6 +31,7 @@ interface AgentsTabHandlers {
 }
 
 interface AgentsTabProps {
+  onDemo?: ((cx: Context) => void) | undefined;
   flow?: ((body: Body, style: 'cell' | 'card') => NativeElement) | undefined;
   readonly agentsView?: AgentRosterView | undefined;
   readonly reducedMotion?: boolean;
@@ -73,7 +77,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
         usageOffBanner !== null
           ? v_flex().w_full().flex_none().gap(SPACE.s6).child(headerZone).child(usageOffBanner)
           : headerZone,
-      bodyZone: renderEmptyRosterCard(t, compact, showContextCol),
+      bodyZone: renderEmptyRosterCard(t, props.onDemo),
     });
   }
 
@@ -130,28 +134,35 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
   });
 }
 
-function renderEmptyRosterCard(
-  t: UiTokens,
-  compact: boolean,
-  showContextCol: boolean,
-): NativeElement {
-  const headerZones = !compact ? [renderAgentsColumnHeader(t, showContextCol), separator(t)] : [];
-  return panel(t, {
-    id: 'agents-table-card',
-    surface: 'dense',
-    tone: 'neutral',
-    padding: 'none',
-    gap: 'none',
-    itemZones: [
-      ...headerZones,
-      emptyState(t, {
-        variant: 'panel',
-        tone: 'muted',
-        size: 'md',
-        title: 'No live agents detected.',
-      }),
-    ],
-  });
+function renderEmptyRosterCard(t: UiTokens, onDemo: AgentsTabProps['onDemo']): NativeElement {
+  return v_flex()
+    .w_full()
+    .items_center()
+    .pt(SPACE.s20)
+    .child(
+      v_flex()
+        .w_full()
+        .max_w(320)
+        .items_center()
+        .gap(SPACE.s8)
+        .child(image(planetArtPath('agent')).size(72))
+        .child(
+          emptyState(t, {
+            variant: 'panel',
+            size: 'md',
+            title: 'No live agents detected.',
+            description: 'Running agents appear here when connected.',
+            actionZone: onDemo
+              ? button(t, {
+                  id: 'agents-demo',
+                  label: 'View Demo',
+                  tone: 'accent',
+                  onClick: onDemo,
+                })
+              : undefined,
+          }),
+        ),
+    );
 }
 
 function renderPopulatedRosterCard(
