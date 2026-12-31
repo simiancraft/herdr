@@ -22,6 +22,7 @@ interface AgentsTabHandlers {
 }
 
 interface AgentsTabProps {
+  readonly stripZone?: NativeElement | null;
   readonly t: UiTokens;
   readonly index: SnapshotIndex;
   readonly selection: SelectionTarget;
@@ -58,6 +59,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
 
   return agentsTabLayout({
     headerZone,
+    stripZone: props.stripZone ?? null,
     bodyZone: renderPopulatedRosterCard(
       t,
       compact,

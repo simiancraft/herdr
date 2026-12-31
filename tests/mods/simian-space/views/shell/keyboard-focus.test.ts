@@ -129,6 +129,9 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
 
       const agentsList = findById(root, 'agents-list') as RecordedNode;
       expect(agentsList).not.toBeNull();
+      expect(findById(root, 'agent-tile-planet-arch')).not.toBeNull();
+      expect(findById(root, 'agent-satellite-moon-schema')).not.toBeNull();
+      expect(findById(root, 'agent-orbit-moon-schema')).not.toBeNull();
       const virtualKeys = new Set(agentsList.itemKeys);
 
       // 1. Every member in FocusPath is found in the rendered tree by id (or virtual list itemKeys)
@@ -157,7 +160,12 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       );
       for (const node of clickableNodes) {
         const id = node.idName ?? '';
-        const covered = pathMemberIds.has(id) || EXCLUSIONS.has(id);
+        // Planet and moon shortcuts share activation with the same keyboard roster entry.
+        const alias = id.match(/^agent-(?:tile|satellite)-(.+)$/)?.[1];
+        const covered =
+          pathMemberIds.has(id) ||
+          EXCLUSIONS.has(id) ||
+          (alias !== undefined && virtualKeys.has(alias) && pathMemberIds.has(alias));
         expect(covered, `Clickable id "${id}" missing from FocusPath and exclusion list`).toBe(
           true,
         );

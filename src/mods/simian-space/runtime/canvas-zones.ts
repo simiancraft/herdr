@@ -11,6 +11,7 @@ import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { Body, Factory, SimianSpaceSnapshot } from '../model/types.ts';
 import { type UiTokens, uiTokens } from '../ui/tokens.ts';
 import { renderAgentsTab } from '../views/agents/index.ts';
+import { renderAgentStrip } from '../views/agents/parts/agent-strip.ts';
 import { renderEventsTab } from '../views/events/index.ts';
 import { renderFactoryCanvas } from '../views/factory/index.ts';
 import type { FactoryConfigControls } from '../views/factory/types.ts';
@@ -128,6 +129,7 @@ export function renderActiveCanvasZone(
     focusedAgentId: string | null;
     handles: ViewHandles;
     snapshots: SnapshotStore;
+    worldPaths?: readonly string[];
     debug: DebugController;
     components: ComponentsController;
     handlers: ActiveZoneHandlers;
@@ -162,6 +164,18 @@ export function renderActiveCanvasZone(
 
     case 'agents':
       return renderAgentsTab({
+        stripZone: renderAgentStrip({
+          worlds: deps.worldPaths ?? [],
+          t,
+          index,
+          selection: nav.selection,
+          focusedBodyId: deps.focusedAgentId ?? null,
+          nowMs,
+          canvasWidth: budget.canvasWidth,
+          canvasHeight: budget.canvasHeight,
+          reducedMotion: nav.reducedMotion,
+          select: deps.handlers.secondary.onClickAgentRow,
+        }),
         t,
         index,
         selection: nav.selection,

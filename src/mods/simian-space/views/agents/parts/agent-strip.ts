@@ -1,0 +1,239 @@
+import { h_flex, v_flex } from 'gpui-base';
+import { type Color, type Context, div, image, type NativeElement, svg } from 'gpui-kit';
+import { moonBody } from '../../../bodies/moon.ts';
+import { agentStripSpace } from '../../../model/agent-strip-space.ts';
+import { ART, planetThumbPath, stableHash } from '../../../model/assets.ts';
+import { orbitalPeriodMs } from '../../../model/body/spec.ts';
+import { bodyLabel, formatSoftwareLine } from '../../../model/format/agent.ts';
+import { formatShortAge } from '../../../model/format/time.ts';
+import { STATUS_PRESENTATION } from '../../../model/presentation.ts';
+import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
+import type { Body, SelectionTarget } from '../../../model/types.ts';
+import { scrollArea } from '../../../ui/scroll-area.ts';
+import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+
+interface StripProps {
+  worlds: readonly string[];
+  t: UiTokens;
+  index: SnapshotIndex;
+  selection: SelectionTarget;
+  focusedBodyId: string | null;
+  nowMs: number;
+  canvasWidth: number;
+  canvasHeight: number;
+  reducedMotion: boolean;
+  select: (id: string, cx: Context) => void;
+}
+const TILE_WIDTH = 258;
+const FRAME = 104;
+const SIDE = 60;
+const MOON_SIZE = 30;
+const MAX_ORBITS = 4;
+
+/** Follow the roster selection without reordering or replacing the keyboard-accessible list. */
+export function renderAgentStrip(p: StripProps): NativeElement | null {
+  if (!agentStripSpace(p.canvasWidth, p.canvasHeight)) return null;
+  const planets = p.index.orderedBodies.filter((b) => b.role === 'planet');
+  if (!planets.length) return null;
+  const target = p.focusedBodyId ?? (p.selection.kind === 'body' ? p.selection.bodyId : null);
+  const active = target ? p.index.bodyById.get(target)?.rootPlanetId : null;
+  const count = Math.max(1, Math.min(5, Math.floor((p.canvasWidth - SPACE.s24 * 2) / TILE_WIDTH)));
+  const anchor = Math.max(
+    0,
+    planets.findIndex((b) => b.id === active),
+  );
+  const first = Math.max(0, Math.min(anchor - Math.floor(count / 2), planets.length - count));
+  return h_flex()
+    .id('agent-strip')
+    .w_full()
+    .flex_none()
+    .gap(SPACE.s4)
+    .children(
+      planets
+        .slice(first, first + count)
+        .map((planet) => renderTile(p, planet, planet.id === active)),
+    );
+}
+
+function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement {
+  const { t } = p;
+  const moons = p.index.moonsByParent.get(planet.id) ?? [];
+  const name = bodyLabel(planet);
+  const software = formatSoftwareLine(planet);
+  const brand = provider(planet.software);
+  const state = STATUS_PRESENTATION[planet.status];
+  const status = colorFor(t, planet);
+  const rate = rateOf(planet);
+  const used = planet.contextUsed;
+  const capacity = planet.contextCapacity;
+  const share =
+    used !== null && capacity !== null && capacity > 0 ? Math.round((100 * used) / capacity) : null;
+  const age = formatShortAge(planet.sinceMs, p.nowMs, planet.sinceSource);
+  const info = v_flex()
+    .w(SIDE)
+    .gap(SPACE.s5)
+    .children([
+      metric(t, '◔', share === null ? null : `${share}%`, t.cyan, 'Context used'),
+      metric(t, '↗', rate === null ? null : String(rate), t.link, 'Output tokens per second'),
+      metric(t, '◷', age, t.text, 'Time in state'),
+      metric(t, '◌', String(moons.length), t.textMuted, 'Direct helpers'),
+    ]);
+  const stack = scrollArea({
+    id: `agent-stack-${planet.id}`,
+    width: SIDE,
+    height: FRAME,
+    align: 'center',
+    gap: SPACE.s2,
+    itemZones: moons.map((moon) =>
+      moonBody(t, {
+        id: `agent-satellite-${moon.id}`,
+        thumbSrc: planetThumbPath(moon.id),
+        diameter: MOON_SIZE,
+        tone: moon.status === 'unknown' ? 'muted' : moon.status,
+        alertKind:
+          moon.status === 'blocked' ? 'attention' : moon.status === 'error' ? 'error' : 'none',
+        selected: p.selection.kind === 'body' && p.selection.bodyId === moon.id,
+        tooltip: `${bodyLabel(moon)} · ${STATUS_PRESENTATION[moon.status].label}\n${formatSoftwareLine(moon)}`,
+        onClick: (cx) => p.select(moon.id, cx),
+      }),
+    ),
+  });
+  return v_flex()
+    .id(`agent-tile-${planet.id}`)
+    .flex_1()
+    .min_w(SPACE.s0)
+    .max_w(TILE_WIDTH + SIDE * 3)
+    .bg(t.panelBg)
+    .border(RULE.hairline)
+    .border_color(active ? t.cyan : t.hairline)
+    .cursor_pointer()
+    .hover((s) => s.bg(t.hoverBg))
+    .on_click((_ev, cx) => p.select(planet.id, cx))
+    .child(
+      v_flex()
+        .px(SPACE.s12)
+        .pt(SPACE.s8)
+        .gap(SPACE.s3)
+        .child(
+          div()
+            .text_size(TEXT_SIZE.titleSm)
+            .text_color(active ? t.cyan : t.text)
+            .truncate()
+            .child(name),
+        )
+        .child(
+          h_flex()
+            .items_center()
+            .gap(SPACE.s6)
+            .text_size(TEXT_SIZE.caption)
+            .text_color(t.textMuted)
+            .when(brand !== null, (el) =>
+              brand
+                ? el.child(
+                    svg(`mods/simian-space/provider-${brand}.svg`)
+                      .size(SPACE.s14)
+                      .flex_none()
+                      .text_color(t.text),
+                  )
+                : el,
+            )
+            .child(div().truncate().child(software)),
+        )
+        .tooltip(`${name}\n${software}`),
+    )
+    .child(
+      h_flex()
+        .items_center()
+        .justify_between()
+        .px(SPACE.s8)
+        .py(SPACE.s4)
+        .child(info)
+        .child(renderOrbit(p, planet, moons))
+        .child(stack),
+    )
+    .child(
+      h_flex()
+        .px(SPACE.s10)
+        .py(SPACE.s5)
+        .bg(t.scrimPlate)
+        .items_center()
+        .gap(SPACE.s8)
+        .text_size(TEXT_SIZE.caption)
+        .text_color(status)
+        .child(div().flex_none().child(`${state.glyph} ${state.label}`))
+        .child(div().text_color(t.textMuted).truncate().child(planet.systemName)),
+    );
+}
+
+function metric(
+  t: UiTokens,
+  glyph: string,
+  value: string | null,
+  color: Color,
+  label: string,
+): NativeElement {
+  return h_flex()
+    .w_full()
+    .justify_end()
+    .gap(SPACE.s4)
+    .text_size(TEXT_SIZE.caption)
+    .tooltip(`${label}: ${value ?? 'Not reported'}`)
+    .text_color(value === null ? t.textDim : color)
+    .child(value ?? '–')
+    .child(div().w(SPACE.s14).text_center().child(glyph));
+}
+
+function renderOrbit(p: StripProps, planet: Body, moons: readonly Body[]): NativeElement {
+  const rate = rateOf(planet);
+  const period = p.reducedMotion ? null : orbitalPeriodMs(rate);
+  const size = planet.sizeBand === 'large' ? 98 : planet.sizeBand === 'small' ? 74 : 86;
+  const path = p.worlds.length ? p.worlds[stableHash(planet.id) % p.worlds.length] : undefined;
+  return h_flex()
+    .relative()
+    .size(FRAME)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .child(
+      svg(ART.orbit).size(FRAME).absolute().left(SPACE.s0).top(SPACE.s0).text_color(p.t.cyanMuted),
+    )
+    .child(
+      path
+        ? image(path).size(size).accessibility_label(bodyLabel(planet))
+        : svg(ART.orbit)
+            .size(size)
+            .text_color(p.t.textDim)
+            .accessibility_label('Planet unavailable'),
+    )
+    .children(
+      moons.slice(0, MAX_ORBITS).map((moon, i) => {
+        const marker = svg(`mods/simian-space/satellite-${i}.svg`)
+          .id(`agent-orbit-${moon.id}`)
+          .size(FRAME)
+          .absolute()
+          .left(SPACE.s0)
+          .top(SPACE.s0)
+          .text_color(colorFor(p.t, moon));
+        return period === null ? marker : marker.spin(period);
+      }),
+    );
+}
+
+function colorFor(t: UiTokens, b: Body): Color {
+  return b.status === 'unknown' ? t.textDim : t[b.status];
+}
+
+function rateOf(b: Body): number | null {
+  const match = b.rateLabel?.match(/^([0-9]+(?:\.[0-9]+)?)\s*tok\/s\b/i);
+  return match ? Number(match[1]) : null;
+}
+
+function provider(software: string | null): string | null {
+  const id = software?.toLowerCase() ?? '';
+  if (id.includes('claude')) return 'claude';
+  if (id.includes('codex')) return 'codex';
+  if (/google|gemini|antigravity/.test(id)) return 'google';
+  if (id.includes('qwen')) return 'qwen';
+  if (id.includes('deepseek')) return 'deepseek';
+  return null;
+}
