@@ -4,7 +4,7 @@
  */
 
 import { h_flex } from 'gpui-base';
-import { div, type NativeElement } from 'gpui-kit';
+import { type Context, div, type NativeElement } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { renderButton } from '../../../../../lib/simian-herdr-ui/components/button/button.ts';
 import { renderPagination } from '../../../../../lib/simian-herdr-ui/components/pagination/pagination.ts';
@@ -145,6 +145,34 @@ export function renderComponentsJumpBar(props: ComponentsJumpBarProps): NativeEl
       : [...categoryEntries].sort((a, b) =>
           a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }),
         );
+  const pillIds = [
+    'components-jump-paged',
+    ...sortedEntries.map((entry) => `components-jump-${entry.id}`),
+  ];
+  const focusedAddr = ctx.host?.focusedPartAddress() ?? null;
+  const selectedPillId =
+    selectedId !== null && pillIds.includes(`components-jump-${selectedId}`)
+      ? `components-jump-${selectedId}`
+      : 'components-jump-paged';
+  const activeTabStopId =
+    focusedAddr !== null && pillIds.includes(focusedAddr) ? focusedAddr : selectedPillId;
+  const moveJumpFocus = (
+    fromIdx: number,
+    step: 'prev' | 'next' | 'first' | 'last',
+    cx: Context,
+  ): void => {
+    if (pillIds.length === 0) return;
+    let nextIdx = fromIdx;
+    if (step === 'first') nextIdx = 0;
+    else if (step === 'last') nextIdx = pillIds.length - 1;
+    else if (step === 'prev') nextIdx = (fromIdx - 1 + pillIds.length) % pillIds.length;
+    else nextIdx = (fromIdx + 1) % pillIds.length;
+    const nextId = pillIds[nextIdx];
+    if (nextId !== undefined) {
+      ctx.host?.focusPart(nextId, cx);
+      if (typeof cx.notify === 'function') cx.notify();
+    }
+  };
 
   return h_flex()
     .id('components-jump-bar')
@@ -157,22 +185,27 @@ export function renderComponentsJumpBar(props: ComponentsJumpBarProps): NativeEl
         id: 'components-jump-paged',
         label: `Paged view (${sortedEntries.length})`,
         selected: selectedId === null,
+        isTabStop: activeTabStopId === 'components-jump-paged',
         styles: pillStyles,
         host: ctx.host,
         onPress: onSelectComponent !== undefined ? () => onSelectComponent(null) : undefined,
+        onMoveFocus: (step, cx) => moveJumpFocus(0, step, cx),
       }),
     )
     .children(
-      sortedEntries.map((entry) =>
-        renderCatalogueJumpPill({
-          id: `components-jump-${entry.id}`,
+      sortedEntries.map((entry, idx) => {
+        const pillId = `components-jump-${entry.id}`;
+        return renderCatalogueJumpPill({
+          id: pillId,
           label: labelMap?.get(entry.id) ?? `${entry.title} (${entry.scenes.length})`,
           selected: selectedId === entry.id,
+          isTabStop: activeTabStopId === pillId,
           styles: pillStyles,
           host: ctx.host,
           onPress: onSelectComponent !== undefined ? () => onSelectComponent(entry.id) : undefined,
-        }),
-      ),
+          onMoveFocus: (step, cx) => moveJumpFocus(idx + 1, step, cx),
+        });
+      }),
     );
 }
 

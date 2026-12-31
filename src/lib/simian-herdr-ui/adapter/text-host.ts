@@ -97,6 +97,30 @@ export function renderHostedInputEditor(options: HostedInputEditorOptions): Nati
   const placeholder = options.placeholder ?? '';
   const activeState = options.inputState ?? host?.getInputState(address);
 
+  if (!disabled && host !== undefined) {
+    host.registerTabStop({
+      address,
+      isTextEditor: true,
+      onFocus: () => {
+        const state =
+          options.inputState ??
+          host.ensureInputState(address, {
+            placeholder,
+            value: options.value,
+          });
+        syncInputState(state, options);
+        host.focusEditorPart(address);
+        state.focus();
+        options.onFocusChange?.(true);
+      },
+      onBlur: () => {
+        const current = options.inputState ?? host.getInputState(address);
+        current?.blur();
+        options.onFocusChange?.(false);
+      },
+    });
+  }
+
   if (activeState !== undefined && !disabled) {
     syncInputState(activeState, options);
     return h_flex()
@@ -119,7 +143,7 @@ export function renderHostedInputEditor(options: HostedInputEditorOptions): Nati
         value: options.value,
       });
       syncInputState(created, options);
-      host.focusPart(address, cx);
+      host.focusEditorPart(address);
       host.recordInteraction(address, 'pointer');
       created.focus();
       options.onFocusChange?.(true);
@@ -143,6 +167,31 @@ export function renderHostedTextareaEditor(options: HostedTextareaEditorOptions)
   const placeholder = options.placeholder ?? '';
   const activeState = options.textareaState ?? host?.getTextareaState(address);
 
+  if (!disabled && host !== undefined) {
+    host.registerTabStop({
+      address,
+      isTextEditor: true,
+      onFocus: () => {
+        const state =
+          options.textareaState ??
+          host.ensureTextareaState(address, {
+            placeholder,
+            value: options.value,
+            rows: options.rows,
+          });
+        syncTextareaState(state, options);
+        host.focusEditorPart(address);
+        state.focus();
+        options.onFocusChange?.(true);
+      },
+      onBlur: () => {
+        const current = options.textareaState ?? host.getTextareaState(address);
+        current?.blur();
+        options.onFocusChange?.(false);
+      },
+    });
+  }
+
   if (activeState !== undefined && !disabled) {
     syncTextareaState(activeState, options);
     return div()
@@ -165,7 +214,7 @@ export function renderHostedTextareaEditor(options: HostedTextareaEditorOptions)
         rows: options.rows,
       });
       syncTextareaState(created, options);
-      host.focusPart(address, cx);
+      host.focusEditorPart(address);
       host.recordInteraction(address, 'pointer');
       created.focus();
       options.onFocusChange?.(true);
@@ -233,7 +282,7 @@ function ensureWiredState(
   });
 
   state.on('focus', (_ev: InputEvent, cx: Context) => {
-    host?.focusPart(address, cx);
+    host?.focusEditorPart(address);
     binding.onFocusChange?.(true);
     cx.notify();
   });

@@ -127,6 +127,14 @@ export function reduceFocus(
       return reduceEnterModal(rawState, action, path);
     case 'exit-modal':
       return reduceExitModal(rawState, action, path);
+    case 'focus-stop': {
+      const stop = findStop(path, action.stopId);
+      const member = stop !== null ? resolveMemberForStop(rawState, stop) : null;
+      if (stop !== null && member !== null) {
+        return focusOn(rawState, stop, member, path, { visible: true, reveal: true });
+      }
+      return { state: rawState, effect: { kind: 'none' } };
+    }
     case 'reconcile':
       return { state: reconcileFocus(rawState, path), effect: { kind: 'none' } };
     case 'enter-keyboard':

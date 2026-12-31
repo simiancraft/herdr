@@ -99,6 +99,13 @@ export default class SimianSpace extends View {
     onResetClickSuppression: () => this.pointer.resetSuppression(),
     openUrl: (url, cx) =>
       this.injectedOpenUrl !== undefined ? this.injectedOpenUrl(url, cx) : openExternalUrl(url, cx),
+    canvasFocus: {
+      isActiveTab: () => cameraFields(this.nav.camera).tab === 'components',
+      hasFocus: () => this.components.hasFocus(),
+      clearFocus: () => this.components.clearFocus(),
+      focusBoundary: (edge, cx) => this.components.focusBoundary(edge, cx),
+      moveFocus: (direction, cx) => this.components.moveFocus(direction, cx),
+    },
   });
 
   private readonly handlers = createSurfaceHandlers({
@@ -206,6 +213,12 @@ export default class SimianSpace extends View {
       !isChecking()
     )
       this.worlds.prepare(cx);
+    if (
+      cameraFields(prev.camera).tab === 'components' &&
+      cameraFields(next.camera).tab !== 'components'
+    ) {
+      this.components.clearFocus();
+    }
     this.debug.syncVisibility(cameraFields(next.camera).tab === 'debug', next.reducedMotion, cx);
     if (
       action.type === 'toggle-demo' &&

@@ -261,6 +261,7 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
   const isFocusable = part.focusMode !== undefined;
   const hasAnyEvents =
     isFocusable ||
+    options.tabIndex !== undefined ||
     part.hasPress ||
     part.onKeyDown !== undefined ||
     part.onKeyUp !== undefined ||
@@ -286,6 +287,13 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
   if (resolvedTabOrder.tabIndex !== null) {
     el.tab_index(resolvedTabOrder.tabIndex);
     el.tab_stop(resolvedTabOrder.tabStop);
+    if (resolvedTabOrder.tabStop && env.host !== undefined && partAddress.length > 0) {
+      env.host.registerTabStop({
+        address: partAddress,
+        onFocus: part.onFocus !== undefined ? () => part.onFocus?.() : undefined,
+        onBlur: part.onBlur !== undefined ? () => part.onBlur?.() : undefined,
+      });
+    }
   } else if (isNativeDisabled && isFocusable) {
     el.tab_stop(false);
   }

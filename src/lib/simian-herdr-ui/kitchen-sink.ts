@@ -125,6 +125,8 @@ export interface PrecomputedCatalogueIndex {
 export interface CatalogueJumpPillStyleSet {
   readonly rest: SkinPartStyle;
   readonly selected: SkinPartStyle;
+  readonly focused: SkinPartStyle;
+  readonly selectedFocused: SkinPartStyle;
   readonly reducedMotion: boolean;
 }
 
@@ -176,6 +178,32 @@ export function resolveCatalogueJumpPillStyles(ctx: KitRenderContext): Catalogue
       },
       NEUTRAL_SKIN,
     ),
+    focused: resolvePartStyle(
+      env.skin,
+      env.tokens,
+      {
+        component: 'button',
+        part: 'root',
+        variant: 'subtle',
+        size: 'sm',
+        density: env.density,
+        states: ['focused'],
+      },
+      NEUTRAL_SKIN,
+    ),
+    selectedFocused: resolvePartStyle(
+      env.skin,
+      env.tokens,
+      {
+        component: 'button',
+        part: 'root',
+        variant: 'subtle',
+        size: 'sm',
+        density: env.density,
+        states: ['selected', 'focused'],
+      },
+      NEUTRAL_SKIN,
+    ),
     reducedMotion: env.reducedMotion,
   };
 }
@@ -188,41 +216,92 @@ export function renderCatalogueJumpPill(options: {
   readonly id: string;
   readonly label: string;
   readonly selected: boolean;
+  readonly isTabStop?: boolean | undefined;
   readonly styles: CatalogueJumpPillStyleSet;
   readonly host?: KitHost | undefined;
   readonly onPress?: (() => void) | undefined;
+  readonly onMoveFocus?:
+    | ((step: 'prev' | 'next' | 'first' | 'last', cx: Context) => void)
+    | undefined;
 }): NativeElement {
-  const style = options.selected ? options.styles.selected : options.styles.rest;
+  const isFocused = options.host?.isPartFocused(options.id) === true;
+  const isTabStop = options.isTabStop ?? true;
+  const style = options.selected
+    ? isFocused
+      ? options.styles.selectedFocused
+      : options.styles.selected
+    : isFocused
+      ? options.styles.focused
+      : options.styles.rest;
   const pill = h_flex()
     .id(options.id)
     .role('button')
-    .tab_index(0)
-    .tab_stop(true)
+    .tab_index(isTabStop ? 0 : -1)
+    .tab_stop(isTabStop)
     .pressed(options.selected);
+
+  if (options.host !== undefined) {
+    if (isTabStop) {
+      options.host.registerTabStop({ address: options.id });
+    }
+    const existingHandle = options.host.getFocusHandle(options.id);
+    if (existingHandle !== undefined) {
+      pill.track_focus(existingHandle);
+    }
+  }
 
   applySkinStyle(pill, style, options.id, { reducedMotion: options.styles.reducedMotion });
   pill.child(options.label);
 
   const onPress = options.onPress;
+  const onMoveFocus = options.onMoveFocus;
   if (onPress !== undefined) {
     pill.on_click((_ev, cx: Context) => {
       cx.stop_propagation();
+      options.host?.focusPart(options.id, cx);
       options.host?.recordInteraction(options.id, 'pointer');
       onPress();
       if (typeof cx.notify === 'function') {
         cx.notify();
       }
     });
+  }
+  if (onPress !== undefined || onMoveFocus !== undefined) {
     pill.on_key_down((keyEv: KeyEvent, cx: Context) => {
       const lower = keyEv.key.toLowerCase();
-      if (lower === 'enter' || lower === 'return' || lower === 'space' || lower === ' ') {
+      if (
+        onPress !== undefined &&
+        (lower === 'enter' || lower === 'return' || lower === 'space' || lower === ' ')
+      ) {
         cx.stop_propagation();
         if (keyEv.is_held !== true) {
+          options.host?.focusPart(options.id, cx);
           options.host?.recordInteraction(options.id, 'keyboard');
           onPress();
           if (typeof cx.notify === 'function') {
             cx.notify();
           }
+        }
+        return;
+      }
+      if (onMoveFocus !== undefined) {
+        if (lower === 'left' || lower === 'arrowleft' || lower === 'up' || lower === 'arrowup') {
+          cx.stop_propagation();
+          onMoveFocus('prev', cx);
+        } else if (
+          lower === 'right' ||
+          lower === 'arrowright' ||
+          lower === 'down' ||
+          lower === 'arrowdown'
+        ) {
+          cx.stop_propagation();
+          onMoveFocus('next', cx);
+        } else if (lower === 'home') {
+          cx.stop_propagation();
+          onMoveFocus('first', cx);
+        } else if (lower === 'end') {
+          cx.stop_propagation();
+          onMoveFocus('last', cx);
         }
       }
     });
@@ -280,6 +359,7 @@ export function renderKitchenSink(options?: KitchenSinkOptions): NativeElement {
     density: options?.density,
     reducedMotion: options?.reducedMotion,
   });
+  baseEnv.host?.beginTabOrderPass();
   const t = baseEnv.tokens;
   const entries = options?.entries ?? KIT_CATALOGUE;
   const pageSize = options?.pageSize ?? DEFAULT_KITCHEN_SINK_PAGE_SIZE;
@@ -616,6 +696,32 @@ function renderFilterBar(
   onSelect: ((componentId: string | null) => void) | undefined,
 ): NativeElement {
   const pillStyles = resolveCatalogueJumpPillStyles(ctx);
+  const pillIds = ['simian-kit-filter-all', ...entries.map((e) => `simian-kit-filter-${e.id}`)];
+  const focusedAddr = ctx.host?.focusedPartAddress() ?? null;
+  const selectedPillId =
+    selectedId !== null && pillIds.includes(`simian-kit-filter-${selectedId}`)
+      ? `simian-kit-filter-${selectedId}`
+      : 'simian-kit-filter-all';
+  const activeTabStopId =
+    focusedAddr !== null && pillIds.includes(focusedAddr) ? focusedAddr : selectedPillId;
+  const moveJumpFocus = (
+    fromIdx: number,
+    step: 'prev' | 'next' | 'first' | 'last',
+    cx: Context,
+  ): void => {
+    if (pillIds.length === 0) return;
+    let nextIdx = fromIdx;
+    if (step === 'first') nextIdx = 0;
+    else if (step === 'last') nextIdx = pillIds.length - 1;
+    else if (step === 'prev') nextIdx = (fromIdx - 1 + pillIds.length) % pillIds.length;
+    else nextIdx = (fromIdx + 1) % pillIds.length;
+    const nextId = pillIds[nextIdx];
+    if (nextId !== undefined) {
+      ctx.host?.focusPart(nextId, cx);
+      if (typeof cx.notify === 'function') cx.notify();
+    }
+  };
+
   return h_flex()
     .id('simian-kit-filter-bar')
     .w_full()
@@ -627,22 +733,27 @@ function renderFilterBar(
         id: 'simian-kit-filter-all',
         label: `Paged (${entries.length})`,
         selected: selectedId === null,
+        isTabStop: activeTabStopId === 'simian-kit-filter-all',
         styles: pillStyles,
         host: ctx.host,
         onPress: onSelect !== undefined ? () => onSelect(null) : undefined,
+        onMoveFocus: (step, cx) => moveJumpFocus(0, step, cx),
       }),
     )
     .children(
-      entries.map((entry) =>
-        renderCatalogueJumpPill({
-          id: `simian-kit-filter-${entry.id}`,
+      entries.map((entry, idx) => {
+        const pillId = `simian-kit-filter-${entry.id}`;
+        return renderCatalogueJumpPill({
+          id: pillId,
           label: jumpLabelById.get(entry.id) ?? `${entry.title} (${entry.scenes.length})`,
           selected: selectedId === entry.id,
+          isTabStop: activeTabStopId === pillId,
           styles: pillStyles,
           host: ctx.host,
           onPress: onSelect !== undefined ? () => onSelect(entry.id) : undefined,
-        }),
-      ),
+          onMoveFocus: (step, cx) => moveJumpFocus(idx + 1, step, cx),
+        });
+      }),
     );
 }
 

@@ -274,6 +274,7 @@ export const scrollMock = {
 };
 export const focusMock = {
   focused: true,
+  activeHandle: null as object | null,
   focusCalls: 0,
   blurCalls: 0,
   releaseCalls: 0,
@@ -366,6 +367,7 @@ export const resetHerdrMock = (): void => {
   scrollMock.inspectorScrollToCalls.length = 0;
   scrollMock.laneScrollToCalls.length = 0;
   focusMock.focused = true;
+  focusMock.activeHandle = null;
   focusMock.focusCalls = 0;
   focusMock.blurCalls = 0;
   focusMock.releaseCalls = 0;
@@ -459,9 +461,14 @@ export function makeFakeInputState(options?: {
       loading = next;
     },
     focus: () => {
+      focusMock.activeHandle = state;
+      focusMock.focused = true;
       state.focusCalls += 1;
     },
     blur: () => {
+      if (focusMock.activeHandle === state) {
+        focusMock.activeHandle = null;
+      }
       state.blurCalls += 1;
     },
     release: () => {
@@ -513,9 +520,14 @@ export function makeFakeTextareaState(options?: {
       softWrap = wrap;
     },
     focus: () => {
+      focusMock.activeHandle = state;
+      focusMock.focused = true;
       state.focusCalls += 1;
     },
     blur: () => {
+      if (focusMock.activeHandle === state) {
+        focusMock.activeHandle = null;
+      }
       state.blurCalls += 1;
     },
     release: base.release,
@@ -760,21 +772,33 @@ export function makeFakeContext() {
       windowMock.boundKeys.push(...bindings);
       return bindings.length;
     },
-    focus_handle: () => ({
-      focus: () => {
-        focusMock.focused = true;
-        focusMock.focusCalls += 1;
-      },
-      blur: () => {
-        focusMock.focused = false;
-        focusMock.blurCalls += 1;
-      },
-      release: () => {
-        focusMock.releaseCalls += 1;
-        return true;
-      },
-      is_focused: () => focusMock.focused,
-    }),
+    focus_handle: () => {
+      const handle = {
+        focus: () => {
+          focusMock.activeHandle = handle;
+          focusMock.focused = true;
+          focusMock.focusCalls += 1;
+        },
+        blur: () => {
+          if (focusMock.activeHandle === handle) {
+            focusMock.activeHandle = null;
+          }
+          focusMock.focused = false;
+          focusMock.blurCalls += 1;
+        },
+        release: () => {
+          if (focusMock.activeHandle === handle) {
+            focusMock.activeHandle = null;
+          }
+          focusMock.releaseCalls += 1;
+          return true;
+        },
+        is_focused: () =>
+          focusMock.focused &&
+          (focusMock.activeHandle === null || focusMock.activeHandle === handle),
+      };
+      return handle;
+    },
     spawn: (run: (asyncCx: unknown) => Promise<void>) => {
       run(cx).catch(() => {});
       return { cancel: () => {} };
