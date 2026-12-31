@@ -11,6 +11,7 @@ import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { renderSwitch } from '../../../../../lib/simian-herdr-ui/components/switch/switch.ts';
+import { ICONS } from '../../../model/assets.ts';
 import {
   AGENT_USAGE_RETRY_SAVE_ID,
   AGENT_USAGE_SAVE_ERROR_MESSAGE,
@@ -119,7 +120,8 @@ export function renderSettingsDataSection(props: SettingsDataSectionProps): Nati
           .child(AGENT_USAGE_SAVE_ERROR_MESSAGE),
         actionZone: button(t, {
           id: AGENT_USAGE_RETRY_SAVE_ID,
-          label: 'Try again',
+          icon: ICONS.refresh,
+          label: 'Retry',
           size: 'sm',
           tone: 'accent',
           focused: focusedMemberId === AGENT_USAGE_RETRY_SAVE_ID,

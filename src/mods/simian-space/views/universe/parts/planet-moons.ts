@@ -3,6 +3,7 @@ import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
+import { ICONS } from '../../../model/assets.ts';
 import { bodyLabel, formatMoonWaitingDescendants } from '../../../model/format/agent.ts';
 import { formatAgeLabel } from '../../../model/format/time.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
@@ -20,9 +21,10 @@ export function renderParentJumpLink(
   onZoomPlanet: (planetId: string, cx: Context) => void,
 ): NativeElement {
   return button(t, {
-    variant: 'chip',
     id: 'jump-parent-planet',
-    label: `Parent planet: ${parent.label} (${parent.address}) ->`,
+    icon: ICONS.back,
+    label: parent.label,
+    tooltip: `Parent planet: ${parent.label} (${parent.address})`,
     tone: 'quiet',
     size: 'md',
     onClick: (cx) => onZoomPlanet(parent.id, cx),

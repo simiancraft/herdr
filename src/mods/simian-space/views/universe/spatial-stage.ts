@@ -61,7 +61,9 @@ export function spatialStage(
       toolbar.child(
         button(t, {
           id: tree ? 'system-tree' : 'system-universe',
+          icon: tree ? ICONS.tree : ICONS.universe,
           label: tree ? 'Tree' : 'Universe',
+          tooltip: tree ? 'Show in Tree' : 'Show in Universe',
           size: 'sm',
           onClick: (cx) => change(dest, cx),
         }),

@@ -1,5 +1,6 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { div } from 'gpui-kit';
+import { ICONS } from '../../../model/assets.ts';
 import type { IssueReading } from '../../../model/factory/issue.ts';
 import { badge } from '../../../ui/badge.ts';
 import { button } from '../../../ui/button.ts';
@@ -26,7 +27,8 @@ export function renderIssueReading(props: InspectorProps, reading: IssueReading)
       button(t, {
         id: 'issue-retry',
         variant: 'compact',
-        label: 'Try again',
+        icon: ICONS.refresh,
+        label: 'Retry',
         onClick: (cx) =>
           props.handlers.onSelectIssue(
             reading.factoryId,

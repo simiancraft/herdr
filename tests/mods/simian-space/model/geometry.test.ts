@@ -6,15 +6,7 @@ import type {
   DiagramRoute,
 } from '../../../../src/mods/simian-space/model/geometry.ts';
 import {
-  ASSIST_MARGIN_X,
-  ASSIST_MARGIN_Y,
-  ASSIST_MAX_HEIGHT,
-  ASSIST_MAX_WIDTH,
-  ASSIST_MIN_HEIGHT,
-  ASSIST_MIN_WIDTH,
-  ASSIST_WINDOW_SHARE,
   areMoonsClearOfEachOther,
-  computeAssistOverlaySize,
   computeDiagramWidth,
   computeHelperPillRect,
   computeSystemPeerLayout,
@@ -32,6 +24,7 @@ import {
   MOON_LAYOUT_CACHE_MAX,
   MOON_MARK_OVERHANG_PX,
   NARROW_DIAGRAM_BREAKPOINT_W,
+  parseTerminalMetrics,
   planetMoonLayoutCacheSize,
   quantizeViewport,
   railNavLayout,
@@ -39,6 +32,9 @@ import {
   SYSTEM_SHUTTLE_SLOT_W,
   selectOrbitalMoons,
   stationGlyphLimit,
+  terminalWindowSize,
+  terminalWindowSlot,
+  terminalWindowSpot,
 } from '../../../../src/mods/simian-space/model/geometry.ts';
 
 function blocksFor(seed: number): DiagramBlock[] {
@@ -448,164 +444,97 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(decisionRoute?.points[1]?.[0]).toBe(h0Box.left - 12);
   });
 
-  test('computeAssistOverlaySize sizes from the window when known and falls back to the pane when window size is unknown', () => {
-    // Pin exported sizing constants to their exact literals
-    expect([
-      ASSIST_MAX_WIDTH,
-      ASSIST_MAX_HEIGHT,
-      ASSIST_MARGIN_X,
-      ASSIST_MARGIN_Y,
-      ASSIST_MIN_WIDTH,
-      ASSIST_MIN_HEIGHT,
-      ASSIST_WINDOW_SHARE,
-    ]).toEqual([780, 520, 48, 48, 480, 300, 0.9]);
+  test('parseTerminalMetrics reads settings() and falls back to Herdr defaults', () => {
+    const defaults = {
+      fontSize: 14,
+      zoom: 1,
+      cellWidth: 1,
+      lineHeight: 1,
+      paddingX: 6,
+      paddingY: 18,
+    };
+    expect(parseTerminalMetrics(undefined)).toEqual(defaults);
+    expect(parseTerminalMetrics({ font_size: 'big', terminal_padding: [-1] })).toEqual(defaults);
+    expect(
+      parseTerminalMetrics({
+        font_size: 16.8,
+        zoom: 1.2,
+        terminal_cell_width: 1.1,
+        terminal_line_height: 1.5,
+        terminal_padding: [4, 10],
+      }),
+    ).toEqual({
+      fontSize: 16.8,
+      zoom: 1.2,
+      cellWidth: 1.1,
+      lineHeight: 1.5,
+      paddingX: 4,
+      paddingY: 10,
+    });
+  });
 
-    // 1. Window size known: min(780, windowW - 48) x min(520, windowH - 48) in pixels,
-    // regardless of pane width (no 0.9 blow-up and no 527->528 cliff)
-    const paneWidths: Array<number | null> = [
-      null,
-      320,
-      400,
-      500,
-      527,
-      528,
-      650,
-      828,
-      900,
-      1200,
-      1600,
-    ];
-    const windowCases: Array<{ winW: number; expectedW: number }> = [
-      { winW: 650, expectedW: 602 },
-      { winW: 960, expectedW: 780 },
-      { winW: 1280, expectedW: 780 },
-      { winW: 1600, expectedW: 780 },
-      { winW: 1920, expectedW: 780 },
-      { winW: 2560, expectedW: 780 },
-    ];
-    for (const paneW of paneWidths) {
-      const pane = paneW === null ? null : { width: paneW, height: 800 };
-      for (const { winW, expectedW } of windowCases) {
-        if (paneW !== null && winW < paneW) continue;
-        expect(computeAssistOverlaySize({ width: winW, height: 960 }, pane)).toEqual({
-          width: expectedW,
-          height: 520,
-        });
-      }
+  test('terminalWindowSize keeps the present grid between 80x24 and 90% of the window', () => {
+    const metrics = parseTerminalMetrics({});
+    const viewport = { width: 1440, height: 1180 };
+    const size = (cols: number | null, rows: number | null) =>
+      terminalWindowSize({ cols, rows, metrics, viewport });
+    // 120 cells of 8px + 14px; 40 rows of 18px + 70px of bar, padding, and border
+    expect(size(120, 40)).toEqual({ width: 974, height: 790 });
+    expect(size(40, 10)).toEqual({ width: 654, height: 502 });
+    expect(size(null, null)).toEqual({ width: 654, height: 502 });
+    expect(size(200, 120)).toEqual({ width: 1296, height: 1062 });
+    // A window too small for 80x24 gets 90% of it
+    expect(
+      terminalWindowSize({
+        cols: 80,
+        rows: 24,
+        metrics,
+        viewport: { width: 500, height: 400 },
+      }),
+    ).toEqual({ width: 450, height: 360 });
+    // Herdr multiplies by the zoom, so the numbers are unzoomed
+    const zoomed = parseTerminalMetrics({ zoom: 1.2, font_size: 16.8 });
+    expect(terminalWindowSize({ cols: 80, rows: 24, metrics: zoomed, viewport })).toEqual({
+      width: 681,
+      height: 510,
+    });
+    expect(terminalWindowSize({ cols: 80, rows: 24, metrics, viewport: null })).toEqual({
+      width: 0.9,
+      height: 0.9,
+    });
+    expect(
+      terminalWindowSize({ cols: 80, rows: 24, metrics, viewport: { width: 1, height: 1 } }),
+    ).toEqual({ width: 2, height: 2 });
+  });
+
+  test('terminalWindowSpot cascades by 28px and stays inside the window', () => {
+    const viewport = { width: 1440, height: 1180 };
+    const size = { width: 654, height: 502 };
+    expect(terminalWindowSpot(0, size, 1, viewport)).toEqual({ x: 24, y: 24 });
+    expect(terminalWindowSpot(1, size, 1, viewport)).toEqual({ x: 52, y: 52 });
+    const large = { width: 1296, height: 1062 };
+    const spots = Array.from({ length: 12 }, (_, i) => terminalWindowSpot(i, large, 1, viewport));
+    for (const spot of spots) {
+      expect(spot.x + large.width).toBeLessThanOrEqual(viewport.width);
+      expect(spot.y + large.height).toBeLessThanOrEqual(viewport.height);
     }
-    // Short window (650x340): pixels in both dimensions (602x292), no fraction
+    expect(new Set(spots.map((s) => `${s.x},${s.y}`)).size).toBe(12);
     expect(
-      computeAssistOverlaySize({ width: 650, height: 340 }, { width: 400, height: 300 }),
-    ).toEqual({ width: 602, height: 292 });
-    // Compact window (650x535): 602x487 regardless of narrow pane
-    expect(
-      computeAssistOverlaySize({ width: 650, height: 535 }, { width: 320, height: 300 }),
-    ).toEqual({ width: 602, height: 487 });
-    // Narrow 400px pane in wide 1600x960 window: capped at 780x520
-    expect(
-      computeAssistOverlaySize({ width: 1600, height: 960 }, { width: 400, height: 900 }),
-    ).toEqual({ width: 780, height: 520 });
-    // Degenerate window <= margin + 1 px falls back to 0.9 so OverlaySpec never gets <= 1 px
-    expect(computeAssistOverlaySize({ width: 49, height: 48 }, null)).toEqual({
-      width: 0.9,
-      height: 0.9,
-    });
-    expect(computeAssistOverlaySize({ width: 50, height: 50 }, null)).toEqual({
-      width: 2,
-      height: 2,
-    });
+      terminalWindowSpot(3, { width: 500, height: 400 }, 1.2, { width: 600, height: 480 }),
+    ).toEqual({ x: 0, y: 0 });
+  });
 
-    // 2. Window size unknown (null/undefined/invalid): exact pane-based fallback
-    expect(computeAssistOverlaySize(null, { width: 650, height: 535 })).toEqual({
-      width: 602,
-      height: 487,
-    });
-    expect(computeAssistOverlaySize(null, { width: 650, height: 340 })).toEqual({
-      width: 602,
-      height: 0.9,
-    });
-    expect(computeAssistOverlaySize(null, { width: 400, height: 900 })).toEqual({
-      width: 0.9,
-      height: 520,
-    });
-    expect(computeAssistOverlaySize(null, { width: 1600, height: 960 })).toEqual({
-      width: 780,
-      height: 520,
-    });
-    // Invalid windowSize falls back to valid paneSize
-    expect(
-      computeAssistOverlaySize({ width: Number.NaN, height: 960 }, { width: 650, height: 535 }),
-    ).toEqual({
-      width: 602,
-      height: 487,
-    });
-    expect(
-      computeAssistOverlaySize({ width: 0, height: 960 }, { width: 650, height: 535 }),
-    ).toEqual({
-      width: 602,
-      height: 487,
-    });
-    expect(
-      computeAssistOverlaySize({ width: -100, height: 960 }, { width: 650, height: 535 }),
-    ).toEqual({
-      width: 602,
-      height: 487,
-    });
-
-    // Literal pane fallback boundary pins (independent of exported constants)
-    expect(computeAssistOverlaySize(null, { width: 828, height: 568 })).toEqual({
-      width: 780,
-      height: 520,
-    });
-    expect(computeAssistOverlaySize(null, { width: 827, height: 567 })).toEqual({
-      width: 779,
-      height: 519,
-    });
-    expect(computeAssistOverlaySize(null, { width: 528, height: 348 })).toEqual({
-      width: 480,
-      height: 300,
-    });
-    expect(computeAssistOverlaySize(null, { width: 527, height: 347 })).toEqual({
-      width: 0.9,
-      height: 0.9,
-    });
-
-    // Both window and pane missing or invalid -> 0.9 x 0.9 window share
-    expect(computeAssistOverlaySize(null, null)).toEqual({ width: 0.9, height: 0.9 });
-    expect(computeAssistOverlaySize(undefined, undefined)).toEqual({ width: 0.9, height: 0.9 });
-    expect(computeAssistOverlaySize(null, { width: 0, height: 535 })).toEqual({
-      width: 0.9,
-      height: 0.9,
-    });
-    expect(computeAssistOverlaySize(null, { width: 650, height: 0 })).toEqual({
-      width: 0.9,
-      height: 0.9,
-    });
-    expect(computeAssistOverlaySize(null, { width: -10, height: 600 })).toEqual({
-      width: 0.9,
-      height: 0.9,
-    });
-    // Non-finite pane width or height sends BOTH dimensions to the 0.9 share
-    expect(computeAssistOverlaySize(null, { width: Number.NaN, height: 600 })).toEqual({
-      width: 0.9,
-      height: 0.9,
-    });
-    expect(computeAssistOverlaySize(null, { width: 650, height: Number.NaN })).toEqual({
-      width: 0.9,
-      height: 0.9,
-    });
-    expect(
-      computeAssistOverlaySize(null, { width: Number.POSITIVE_INFINITY, height: 600 }),
-    ).toEqual({
-      width: 0.9,
-      height: 0.9,
-    });
-    expect(
-      computeAssistOverlaySize(null, { width: 650, height: Number.POSITIVE_INFINITY }),
-    ).toEqual({
-      width: 0.9,
-      height: 0.9,
-    });
+  test('terminalWindowSlot keeps an address in its place and gives a new one the next', () => {
+    const first = terminalWindowSlot(undefined, 't1');
+    expect(first).toEqual({ slot: 0, next: { count: 1, slots: { t1: 0 } } });
+    const second = terminalWindowSlot(first.next, 't2');
+    expect(second.slot).toBe(1);
+    expect(terminalWindowSlot(second.next, 't1')).toEqual({ slot: 0, next: second.next });
+    expect(terminalWindowSlot({ count: -3, slots: { bad: 'x' } }, 't3').slot).toBe(0);
+    let state: unknown;
+    for (let i = 0; i < 70; i += 1) state = terminalWindowSlot(state, `t${i}`).next;
+    expect(terminalWindowSlot(state, 't99')).toMatchObject({ slot: 70 });
+    expect(Object.keys((state as { slots: object }).slots).length).toBeLessThanOrEqual(64);
   });
 });
 

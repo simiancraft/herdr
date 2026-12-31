@@ -24,10 +24,6 @@ const BARE_ON_CLICK_ALLOWLIST: Readonly<
     maxCount: 1,
     reason: 'Action-zone wrapper only stops click propagation to the clickable card surface.',
   },
-  'ui/dialog.ts': {
-    maxCount: 1,
-    reason: 'Dialog plate only stops click propagation to the dismissive backdrop.',
-  },
   'ui/list-item.ts': {
     maxCount: 2,
     reason: 'Isolated trailing and action wrappers only stop click propagation to the row.',

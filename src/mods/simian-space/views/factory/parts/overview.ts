@@ -4,6 +4,7 @@ import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-g
 import { renderBarChart } from '../../../../../lib/simian-herdr-ui/components/bar-chart/bar-chart.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { ICONS } from '../../../model/assets.ts';
 import {
   bandRange,
   factoryActivity,
@@ -206,7 +207,9 @@ export function renderFactoryOverview(
       tone: 'default',
       size: 'md',
       id: 'factory-add',
-      label: '+ Add factory',
+      icon: ICONS.plus,
+      label: 'Factory',
+      tooltip: 'Add factory',
       onClick: add,
     }),
   );
@@ -444,7 +447,9 @@ function factoryCard(
       button(t, {
         variant: 'compact',
         id: `factory-retry-${f.id}`,
-        label: 'Try now',
+        icon: ICONS.refresh,
+        label: 'Retry',
+        tooltip: 'Read this board again now',
         tone: 'quiet',
         size: 'sm',
         onClick: (cx) => {

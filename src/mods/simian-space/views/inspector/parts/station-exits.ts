@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { ICONS } from '../../../model/assets.ts';
 import {
   computeStationExitWindow,
   STATION_EXIT_ROW_GAP_H,
@@ -142,6 +143,7 @@ function renderExitPageButton(
   const { id, label, tooltip, enabled, direction, exitWindow, handlers } = options;
   return button(t, {
     id,
+    icon: direction < 0 ? ICONS.chevronLeft : ICONS.chevronRight,
     label,
     tone: 'muted',
     size: 'xs',

@@ -484,8 +484,8 @@ const PROVISION_DIALOG_SKIN: KitSkin = {
 
 /**
  * Renders the full-viewport confirm modal for board provisioning (mounted in the
- * shell's `modalZone`, matching `ui/dialog.ts` so the dark veil covers the whole
- * screen below the window header without a double-darkened inner strip).
+ * shell's `modalZone` so the dark veil covers the whole screen below the window header
+ * without a double-darkened inner strip).
  */
 export function renderProvisionConfirmDialog(
   t: UiTokens,

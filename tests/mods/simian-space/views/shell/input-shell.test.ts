@@ -421,7 +421,7 @@ describe('Input and shell behavioral tests', () => {
       agentsList.onItemClick?.('planet:t1', cx);
       root = view.render();
       expect(findById(root, 'agents-list')).not.toBeNull();
-      expect(findById(root, 'act-peek')).not.toBeNull();
+      expect(findById(root, 'act-terminal')).not.toBeNull();
 
       // Second click within DOUBLE_CLICK_MS zooms to planet scale
       findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);

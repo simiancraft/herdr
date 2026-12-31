@@ -1,6 +1,6 @@
 import { div, type NativeElement } from 'gpui-kit';
 import type { AboutOpenError } from '../model/about.ts';
-import { attentionAssistAction, bodyActions, externalUrlAction } from '../model/actions.ts';
+import { attentionTerminalAction, bodyActions, externalUrlAction } from '../model/actions.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
 import type { ResolvedFactoryLook } from '../model/factory/looks.ts';
 import type { AgentUsageStatusInput } from '../model/format/usage.ts';
@@ -206,11 +206,12 @@ export function renderActiveCanvasZone(
     case 'universe': {
       const show = deps.explorer ? deps.explorer.render.bind(deps.explorer) : renderUniverseCanvas;
       return show({
-        canPeek: (b: Body) =>
-          b.paneId !== null &&
-          !isHostUnavailable(b, index) &&
-          bodyActions(b, snapshot.mode, nav.replayEventId !== null).peek.available,
-        peek: deps.handlers.inspector.onPeekAgent,
+        terminalAction: (b: Body) =>
+          bodyActions(b, snapshot.mode, nav.replayEventId !== null, isHostUnavailable(b, index))
+            .terminal,
+        openTerminal: deps.handlers.inspector.onOpenTerminal,
+        focusAction: (b: Body) => bodyActions(b, snapshot.mode, nav.replayEventId !== null).focus,
+        focusAgent: deps.handlers.inspector.onFocusAgent,
         miniFocus: deps.focusedMemberId ?? null,
         railWidth: budget.railWidth,
         layoutWidth: budget.canvasWidth + budget.inspectorWidth,
@@ -513,20 +514,15 @@ export function renderActiveInspectorZone(
     snapshot,
     index,
     selection: nav.selection,
-    bodyActionsFor: (body: Body) => {
-      const actions = bodyActions(body, snapshot.mode, isReplay);
-      return actions.peek.available && (!body.paneId || isHostUnavailable(body, index))
-        ? {
-            ...actions,
-            peek: {
-              available: false,
-              reason: !body.paneId ? 'No attached terminal' : 'Machine unavailable',
-            },
-          }
-        : actions;
-    },
-    attentionAssistFor: (bodyPresent: boolean) =>
-      attentionAssistAction(bodyPresent, snapshot.mode, isReplay),
+    bodyActionsFor: (body: Body) =>
+      bodyActions(body, snapshot.mode, isReplay, isHostUnavailable(body, index)),
+    attentionTerminalFor: (body: Body | undefined) =>
+      attentionTerminalAction(
+        body !== undefined,
+        snapshot.mode,
+        isReplay,
+        body !== undefined && isHostUnavailable(body, index),
+      ),
     externalUrlActionFor: (url: string | null) => externalUrlAction(url, snapshot.mode, isReplay),
     eventsPresentation,
     isZoomed: isZoomedPlanet,

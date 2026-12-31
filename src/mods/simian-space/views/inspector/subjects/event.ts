@@ -2,6 +2,7 @@ import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { ICONS } from '../../../model/assets.ts';
 import { formatEventDisplay, formatEventRequest } from '../../../model/format/event.ts';
 import { formatEventInspectorTime } from '../../../model/format/time.ts';
 import { eventBadgePresentation } from '../../../model/mode.ts';
@@ -83,7 +84,9 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
       ? button(t, {
           variant: 'action',
           id: 'ev-goto-agent',
-          label: 'Inspect agent',
+          icon: ICONS.info,
+          label: 'Inspect',
+          tooltip: 'Inspect agent',
           onClick: (cx) => {
             if (ev.bodyId) handlers.onSelectPlanet(ev.bodyId, cx);
           },

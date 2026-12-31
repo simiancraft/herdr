@@ -2,6 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { ICONS } from '../../../model/assets.ts';
 import { formatAgeAgo, formatClock } from '../../../model/format/time.ts';
 import type { ExchangeItem } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
@@ -58,7 +59,9 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
       button(t, {
         variant: 'action',
         id: 'ex-goto-from',
+        icon: ICONS.info,
         label: 'Sender',
+        tooltip: 'Inspect sender',
         disabled: !fromAvailable,
         onClick: (cx) => handlers.onSelectPlanet(ex.fromId, cx),
       }),
@@ -67,7 +70,9 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
       button(t, {
         variant: 'action',
         id: 'ex-goto-to',
+        icon: ICONS.info,
         label: 'Recipient',
+        tooltip: 'Inspect recipient',
         disabled: !toAvailable,
         onClick: (cx) => handlers.onSelectPlanet(ex.toId, cx),
       }),

@@ -3,6 +3,7 @@ import { type Context, div, image, type NativeElement } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { contextMeter } from '../../marks/context-meter.ts';
+import { actionTooltip } from '../../model/actions.ts';
 import { ART, ICONS } from '../../model/assets.ts';
 import { modelScale } from '../../model/body/orbit-rate.ts';
 import {
@@ -138,7 +139,7 @@ function viewSlot(p: SpatialProps, node: Branch, actions: Actions) {
   if (!actions.hovered) return div().w(width).h(height).flex_none();
   const view = button(p.t, {
     id: `${node.key}-view`,
-    icon: ICONS.focus,
+    icon: ICONS.zoom,
     ...(labeled ? { label: 'View' } : {}),
     tooltip: 'View system',
     size: 'xs',
@@ -400,30 +401,25 @@ function planet(
     );
   if (z >= 0.8) {
     header.child(viewSlot(p, node, actions));
-    const available = p.canPeek(body) && !lastKnown;
-    const hint = available
-      ? 'Look at terminal (read only)'
-      : lastKnown
-        ? 'Machine unavailable'
-        : body.paneId === null
-          ? 'No attached terminal pane'
-          : 'Available for connected Live terminals';
+    const opening = p.terminalAction(body);
+    const available = opening.available && !lastKnown;
+    const hint = lastKnown ? 'Machine unavailable' : actionTooltip(opening);
     header.child(
       button(t, {
-        id: `tree-peek-${body.id}`,
+        id: `tree-terminal-${body.id}`,
         icon: ICONS.terminal,
         ...(z >= 1.15 ? { label: 'Terminal' } : {}),
         size: 'xs',
         tooltip: hint,
         disabled: !available,
         onClick: (cx) => {
-          if (!p.camera.dragged) p.peek(body, cx);
+          if (!p.camera.dragged) p.openTerminal(body, cx);
         },
       })
         .px(SPACE.s2)
         .h(24)
         .flex_none()
-        .accessibility_label('Peek'),
+        .accessibility_label('Open terminal'),
     );
   }
   info.child(header).child(

@@ -28,9 +28,14 @@ await mock.module('herdr', () => ({
   machines: () => [],
   openOverlay: () => 'overlay-default',
   panes: () => [],
+  pickFiles: async () => [],
+  pickFolder: async () => null,
   props: () => ({}),
   readTextFile: async () => null,
   run: () => null,
+  setShared: () => null,
+  settings: () => ({}),
+  shared: () => undefined,
   spaces: () => [],
   terminals: () => [],
   theme: () => ({}),
@@ -39,7 +44,6 @@ await mock.module('herdr', () => ({
 }));
 
 const {
-  assistTerminal,
   closeModOverlay,
   ERROR_TERMINAL_NOT_LISTED,
   ERROR_TERMINAL_NOT_RUNNING,
@@ -47,7 +51,8 @@ const {
   focusTerminal,
   formatCommandErrorNotice,
   openExternalUrl,
-  peekTerminal,
+  openTerminalWindow,
+  TERMINAL_WINDOWS_KEY,
   pinTerminal,
 } = await import('../../../../src/mods/simian-space/io/commands.ts');
 const {
@@ -1235,17 +1240,23 @@ describe('cache', () => {
 });
 
 describe('io/commands overlay failure ordering', () => {
-  test('peekTerminal, assistTerminal, and focusTerminal run the command first and close the overlay only on success', () => {
+  test('openTerminalWindow and focusTerminal run first and close the overlay only on success', () => {
     const events: string[] = [];
-    const liveT7 = () => [{ address: 't7', state: 'live' }];
+    const store = new Map<string, unknown>();
+    const liveT7 = () => [{ address: 't7', state: 'live', cols: 120, rows: 40 }];
     const okDeps: CommandDeps = {
       terminals: liveT7,
+      settings: () => ({}),
+      readWindowViewport: () => ({ width: 1440, height: 1180 }),
+      shared: (key) => store.get(key),
+      setShared: (key, value) => store.set(key, value),
       run: (cmd, args) => {
         events.push(`run:${cmd}:${String((args as { terminal?: string } | undefined)?.terminal)}`);
         return null;
       },
       openOverlay: (opts) => {
-        events.push(`openOverlay:${opts.key ?? ''}:${String(opts.width)}x${String(opts.height)}`);
+        const at = typeof opts.at === 'object' ? `${opts.at.x},${opts.at.y}` : '';
+        events.push(`${opts.kind}:${opts.key}:${opts.width}x${opts.height}@${at}`);
         return 'win-1';
       },
       closeOverlay: (id) => {
@@ -1254,53 +1265,21 @@ describe('io/commands overlay failure ordering', () => {
       },
     };
 
-    expect(peekTerminal({ address: 't7' }, 'ov-1', okDeps)).toEqual({ data: true, error: null });
-    expect(events).toEqual(['run:terminal.peek:t7', 'closeOverlay:ov-1']);
-
-    events.length = 0;
-    expect(assistTerminal({ address: 't7' }, 'ov-2', { width: 1600, height: 960 }, okDeps)).toEqual(
-      { data: true, error: null },
-    );
-    expect(events).toEqual(['openOverlay:simian-space-assist-t7:780x520', 'closeOverlay:ov-2']);
-
-    // Compact 650x535 viewport caps Assist overlay to viewport minus margins
-    events.length = 0;
-    expect(assistTerminal({ address: 't7' }, 'ov-2b', { width: 650, height: 535 }, okDeps)).toEqual(
-      { data: true, error: null },
-    );
-    expect(events).toEqual(['openOverlay:simian-space-assist-t7:602x487', 'closeOverlay:ov-2b']);
-
-    // Narrow pane / unknown viewport passes 0.9 window share instead of undersized or overflowing pixels
-    events.length = 0;
-    expect(assistTerminal({ address: 't7' }, 'ov-2c', { width: 400, height: 900 }, okDeps)).toEqual(
-      { data: true, error: null },
-    );
-    expect(events).toEqual(['openOverlay:simian-space-assist-t7:0.9x520', 'closeOverlay:ov-2c']);
-
-    events.length = 0;
-    expect(assistTerminal({ address: 't7' }, 'ov-2d', null, okDeps)).toEqual({
+    // A dialog closes so it does not hide the window; a layout slot (null) stays
+    expect(openTerminalWindow({ address: 't7' }, 'ov-2', okDeps)).toEqual({
       data: true,
       error: null,
     });
-    expect(events).toEqual(['openOverlay:simian-space-assist-t7:0.9x0.9', 'closeOverlay:ov-2d']);
-
-    // When host window viewport_size is known, narrow pane and null pane both size from the window (780x520)
-    const wideWinDeps: CommandDeps = {
-      ...okDeps,
-      readWindowViewport: () => ({ width: 1600, height: 960 }),
-    };
-    events.length = 0;
-    expect(
-      assistTerminal({ address: 't7' }, 'ov-2e', { width: 400, height: 900 }, wideWinDeps),
-    ).toEqual({ data: true, error: null });
-    expect(events).toEqual(['openOverlay:simian-space-assist-t7:780x520', 'closeOverlay:ov-2e']);
-
-    events.length = 0;
-    expect(assistTerminal({ address: 't7' }, 'ov-2f', null, wideWinDeps)).toEqual({
+    expect(openTerminalWindow({ address: 't7' }, null, okDeps)).toEqual({
       data: true,
       error: null,
     });
-    expect(events).toEqual(['openOverlay:simian-space-assist-t7:780x520', 'closeOverlay:ov-2f']);
+    expect(events).toEqual([
+      'window:simian-space-terminal-t7:974x790@24,24',
+      'closeOverlay:ov-2',
+      'window:simian-space-terminal-t7:974x790@24,24',
+    ]);
+    expect(store.get(TERMINAL_WINDOWS_KEY)).toEqual({ count: 1, slots: { t7: 0 } });
 
     // Checked reader readWindowViewportSize accepts finite positive sizes and rejects all bad inputs
     expect(readWindowViewportSize({ viewport_size: () => ({ width: 1600, height: 960 }) })).toEqual(
@@ -1349,15 +1328,11 @@ describe('io/commands overlay failure ordering', () => {
     });
     expect(events).toEqual(['run:agent.focus:t7', 'closeOverlay:ov-3']);
 
-    // Docked mode (overlayId null) never calls closeOverlay
-    events.length = 0;
-    expect(peekTerminal({ address: 't7' }, null, okDeps)).toEqual({ data: true, error: null });
-    expect(events).toEqual(['run:terminal.peek:t7']);
-
-    // Failure path: when run() or openOverlay() throws, closeOverlay is NEVER called so the overlay and selection remain
+    // Failure path: a throw leaves the overlay and the selection, and takes no cascade place
     const closedOnFailure: string[] = [];
+    store.clear();
     const failDeps: CommandDeps = {
-      terminals: liveT7,
+      ...okDeps,
       run: () => {
         throw new Error('terminal gone');
       },
@@ -1369,12 +1344,7 @@ describe('io/commands overlay failure ordering', () => {
         return null;
       },
     };
-
-    expect(peekTerminal({ address: 't7' }, 'ov-stay', failDeps)).toEqual({
-      data: null,
-      error: 'terminal gone',
-    });
-    expect(assistTerminal({ address: 't7' }, 'ov-stay', null, failDeps)).toEqual({
+    expect(openTerminalWindow({ address: 't7' }, 'ov-stay', failDeps)).toEqual({
       data: null,
       error: 'overlay refused',
     });
@@ -1383,9 +1353,10 @@ describe('io/commands overlay failure ordering', () => {
       error: 'terminal gone',
     });
     expect(closedOnFailure).toEqual([]);
+    expect(store.size).toBe(0);
   });
 
-  test('pre-check distinguishes finished, unrecognized/missing state, and not-listed with exact standalone sentences, precheckFailure tag, and zero calls across all four actions', () => {
+  test('pre-check distinguishes finished, unrecognized/missing state, and not-listed with exact standalone sentences, precheckFailure tag, and zero calls across all three actions', () => {
     const calls: string[] = [];
     let terminalReads = 0;
     let agentReads = 0;
@@ -1401,6 +1372,10 @@ describe('io/commands overlay failure ordering', () => {
         agentReads += 1;
         return agentEntries;
       },
+      settings: () => ({}),
+      readWindowViewport: () => ({ width: 1440, height: 1180 }),
+      shared: () => undefined,
+      setShared: () => null,
       run: (cmd, args) => {
         calls.push(`run:${cmd}:${JSON.stringify(args)}`);
         return null;
@@ -1431,8 +1406,7 @@ describe('io/commands overlay failure ordering', () => {
       precheckFailure: 'not-listed' as const,
     };
 
-    const peekNotListed = peekTerminal({ address: 't7' }, 'ov-1', notListedDeps);
-    const assistNotListed = assistTerminal({ address: 't7' }, 'ov-2', null, notListedDeps);
+    const openNotListed = openTerminalWindow({ address: 't7' }, 'ov-2', notListedDeps);
     const focusPaneNotListed = focusTerminal(
       { address: 't7', paneId: 'p1' },
       'ov-3',
@@ -1445,23 +1419,22 @@ describe('io/commands overlay failure ordering', () => {
     );
     const pinNotListed = pinTerminal({ address: 't7', pinned: false }, notListedDeps);
 
-    expect(peekNotListed).toEqual(expectedNotListed);
-    expect(assistNotListed).toEqual(expectedNotListed);
+    expect(openNotListed).toEqual(expectedNotListed);
     expect(focusPaneNotListed).toEqual(expectedNotListed);
     expect(focusPanelessNotListed).toEqual(expectedNotListed);
     expect(pinNotListed).toEqual(expectedNotListed);
     expect(calls).toEqual([]);
-    expect(terminalReads).toBe(5);
-    expect(agentReads).toBe(5);
+    expect(terminalReads).toBe(4);
+    expect(agentReads).toBe(4);
 
     // Standalone notices render verbatim without an action prefix; raw throws keep the prefix
-    expect(formatCommandErrorNotice('Peek', peekNotListed)).toBe(
+    expect(formatCommandErrorNotice('Terminal', openNotListed)).toBe(
       'Herdr no longer lists this terminal.',
     );
-    expect(formatCommandErrorNotice('Peek', { error: 'host error' })).toBe(
-      'Peek failed: host error',
+    expect(formatCommandErrorNotice('Terminal', { error: 'host error' })).toBe(
+      'Terminal failed: host error',
     );
-    expect(formatCommandErrorNotice('Peek', { error: null })).toBeNull();
+    expect(formatCommandErrorNotice('Terminal', { error: null })).toBeNull();
 
     // 2. Listed as 'finished' in terminals() EVEN THOUGH agents() still has it -> 'finished'
     terminalReads = 0;
@@ -1476,8 +1449,7 @@ describe('io/commands overlay failure ordering', () => {
       standalone: true,
       precheckFailure: 'finished' as const,
     };
-    expect(peekTerminal({ address: 'vps/t7' }, 'ov-5', finishedDeps)).toEqual(expectedFinished);
-    expect(assistTerminal({ address: 'vps/t7' }, 'ov-6', null, finishedDeps)).toEqual(
+    expect(openTerminalWindow({ address: 'vps/t7' }, 'ov-6', finishedDeps)).toEqual(
       expectedFinished,
     );
     expect(focusTerminal({ address: 'vps/t7', paneId: 'p1' }, 'ov-7', finishedDeps)).toEqual(
@@ -1490,7 +1462,7 @@ describe('io/commands overlay failure ordering', () => {
       'This terminal is no longer running.',
     );
     expect(calls).toEqual([]);
-    expect(terminalReads).toBe(4);
+    expect(terminalReads).toBe(3);
     expect(agentReads).toBe(0);
 
     // 3. Listed with an unrecognized state ('suspended') OR missing state key -> 'unrecognized-state'
@@ -1507,8 +1479,7 @@ describe('io/commands overlay failure ordering', () => {
       terminalReads = 0;
       agentReads = 0;
       const unrecDeps = makeCheckedDeps([entry], [{ address: 't4', status: 'working' }]);
-      expect(peekTerminal({ address: 't4' }, 'ov-u1', unrecDeps)).toEqual(expectedUnrecognized);
-      expect(assistTerminal({ address: 't4' }, 'ov-u2', null, unrecDeps)).toEqual(
+      expect(openTerminalWindow({ address: 't4' }, 'ov-u2', unrecDeps)).toEqual(
         expectedUnrecognized,
       );
       expect(focusTerminal({ address: 't4', paneId: 'p1' }, 'ov-u3', unrecDeps)).toEqual(
@@ -1517,11 +1488,11 @@ describe('io/commands overlay failure ordering', () => {
       expect(pinTerminal({ address: 't4', pinned: false }, unrecDeps)).toEqual(
         expectedUnrecognized,
       );
-      expect(formatCommandErrorNotice('Assist', expectedUnrecognized)).toBe(
+      expect(formatCommandErrorNotice('Terminal', expectedUnrecognized)).toBe(
         'Terminal state unrecognized. Nothing ran.',
       );
       expect(calls).toEqual([]);
-      expect(terminalReads).toBe(4);
+      expect(terminalReads).toBe(3);
       expect(agentReads).toBe(0);
     }
 
@@ -1529,11 +1500,7 @@ describe('io/commands overlay failure ordering', () => {
     terminalReads = 0;
     agentReads = 0;
     const fallbackDeps = makeCheckedDeps([], [{ address: 't-fb', status: 'working' }]);
-    expect(peekTerminal({ address: 't-fb' }, 'ov-fb-1', fallbackDeps)).toEqual({
-      data: true,
-      error: null,
-    });
-    expect(assistTerminal({ address: 't-fb' }, 'ov-fb-2', null, fallbackDeps)).toEqual({
+    expect(openTerminalWindow({ address: 't-fb' }, 'ov-fb-2', fallbackDeps)).toEqual({
       data: true,
       error: null,
     });
@@ -1545,12 +1512,10 @@ describe('io/commands overlay failure ordering', () => {
       data: true,
       error: null,
     });
-    expect(terminalReads).toBe(4);
-    expect(agentReads).toBe(4);
+    expect(terminalReads).toBe(3);
+    expect(agentReads).toBe(3);
     expect(calls).toEqual([
-      'run:terminal.peek:{"terminal":"t-fb"}',
-      'closeOverlay:ov-fb-1',
-      'openOverlay:simian-space-assist-t-fb',
+      'openOverlay:simian-space-terminal-t-fb',
       'closeOverlay:ov-fb-2',
       'run:agent.focus:{"terminal":"t-fb"}',
       'closeOverlay:ov-fb-3',
@@ -1562,11 +1527,7 @@ describe('io/commands overlay failure ordering', () => {
     terminalReads = 0;
     agentReads = 0;
     const presentDeps = makeCheckedDeps([{ address: 'vps/t7', state: 'live' }], []);
-    expect(peekTerminal({ address: 'vps/t7' }, 'ov-8', presentDeps)).toEqual({
-      data: true,
-      error: null,
-    });
-    expect(assistTerminal({ address: 'vps/t7' }, 'ov-9', null, presentDeps)).toEqual({
+    expect(openTerminalWindow({ address: 'vps/t7' }, 'ov-9', presentDeps)).toEqual({
       data: true,
       error: null,
     });
@@ -1578,12 +1539,10 @@ describe('io/commands overlay failure ordering', () => {
       data: true,
       error: null,
     });
-    expect(terminalReads).toBe(4);
+    expect(terminalReads).toBe(3);
     expect(agentReads).toBe(0);
     expect(calls).toEqual([
-      'run:terminal.peek:{"terminal":"vps/t7"}',
-      'closeOverlay:ov-8',
-      'openOverlay:simian-space-assist-vps/t7',
+      'openOverlay:simian-space-terminal-vps/t7',
       'closeOverlay:ov-9',
       'run:agent.focus:{"terminal":"vps/t7"}',
       'closeOverlay:ov-10',
@@ -1600,6 +1559,13 @@ describe('io/commands overlay failure ordering', () => {
         calls.push(`${cmd}:${JSON.stringify(args)}`);
         return null;
       },
+      openOverlay: (opts) => {
+        calls.push(`window:${opts.key}`);
+        return 'win';
+      },
+      settings: () => ({}),
+      shared: () => undefined,
+      setShared: () => null,
       closeOverlay: (id) => {
         calls.push(`close:${id}`);
         return null;
@@ -1928,6 +1894,13 @@ describe('io/herdr reader', () => {
         calls.push(`${cmd}:${JSON.stringify(args)}`);
         return null;
       },
+      openOverlay: (opts) => {
+        calls.push(`window:${opts.key}`);
+        return 'win';
+      },
+      settings: () => ({}),
+      shared: () => undefined,
+      setShared: () => null,
       closeOverlay: (id) => {
         calls.push(`close:${id}`);
         return null;
@@ -1935,13 +1908,13 @@ describe('io/herdr reader', () => {
     };
 
     // Missing/undefined status rows are refused as not-listed, matching readHerdrInput
-    expect(peekTerminal({ address: 't-no-status' }, 'ov-1', cmdDeps)).toEqual({
+    expect(openTerminalWindow({ address: 't-no-status' }, 'ov-1', cmdDeps)).toEqual({
       data: null,
       error: ERROR_TERMINAL_NOT_LISTED,
       standalone: true,
       precheckFailure: 'not-listed',
     });
-    expect(peekTerminal({ address: 't-undef-status' }, 'ov-2', cmdDeps)).toEqual({
+    expect(openTerminalWindow({ address: 't-undef-status' }, 'ov-2', cmdDeps)).toEqual({
       data: null,
       error: ERROR_TERMINAL_NOT_LISTED,
       standalone: true,
@@ -1950,11 +1923,11 @@ describe('io/herdr reader', () => {
     expect(calls).toEqual([]);
 
     // Padded "  t9  " row matches trimmed body address 't9' in pre-check too
-    expect(peekTerminal({ address: 't9' }, 'ov-3', cmdDeps)).toEqual({
+    expect(openTerminalWindow({ address: 't9' }, 'ov-3', cmdDeps)).toEqual({
       data: true,
       error: null,
     });
-    expect(calls).toEqual(['terminal.peek:{"terminal":"t9"}', 'close:ov-3']);
+    expect(calls).toEqual(['window:simian-space-terminal-t9', 'close:ov-3']);
   });
 });
 

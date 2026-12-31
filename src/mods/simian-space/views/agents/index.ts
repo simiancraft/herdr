@@ -2,7 +2,7 @@ import { h_flex, type VirtualListScrollHandle, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
-import { planetArtPath } from '../../model/assets.ts';
+import { ICONS, planetArtPath } from '../../model/assets.ts';
 import { compactSortWidth } from '../../model/focus/roster-controls.ts';
 import { bodyLabel, hasReportedContext } from '../../model/format/agent.ts';
 import {
@@ -217,7 +217,9 @@ function renderEmptyRosterCard(t: UiTokens, onDemo: AgentsTabProps['onDemo']): N
             actionZone: onDemo
               ? button(t, {
                   id: 'agents-demo',
-                  label: 'View Demo',
+                  icon: ICONS.replay,
+                  label: 'Demo',
+                  tooltip: 'View Demo',
                   tone: 'accent',
                   onClick: onDemo,
                 })

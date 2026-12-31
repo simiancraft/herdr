@@ -12,7 +12,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import {
-  attentionAssistAction,
+  attentionTerminalAction,
   bodyActions,
   externalUrlAction,
 } from '../../../../src/mods/simian-space/model/actions.ts';
@@ -737,8 +737,7 @@ const INSPECTOR_HANDLERS = {
   onBackToStation: noop,
   onJumpToIssue: noop,
   onShowFamily: noop,
-  onPeekAgent: noop,
-  onAssistAgent: noop,
+  onOpenTerminal: noop,
   onFocusAgent: noop,
   onTogglePinAgent: noop,
   onOpenExternalUrl: noop,
@@ -861,7 +860,8 @@ export function renderInspectorScene(
     index: fixture.index,
     selection,
     bodyActionsFor: (body: Body) => bodyActions(body, mode, false),
-    attentionAssistFor: (present: boolean) => attentionAssistAction(present, mode, false),
+    attentionTerminalFor: (body: Body | undefined) =>
+      attentionTerminalAction(body !== undefined, mode, false),
     externalUrlActionFor: (url: string | null) => externalUrlAction(url, mode, false),
     eventsPresentation: eventsModePresentation(mode, { hasUnknownStatus: false }),
     isZoomed: opts?.isZoomed ?? false,

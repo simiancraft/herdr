@@ -21,6 +21,7 @@ import {
   importMod,
   installKitStandin,
   lastCallArg,
+  makeFakeContext,
   type RecordedNode,
 } from '../../kit-standin.ts';
 
@@ -1335,6 +1336,37 @@ describe('Universe views', () => {
     const remoteRow = findById(ashGalaxyRoot, `galaxy-remote-${relay?.id ?? ''}`);
     expect(remoteRow).not.toBeNull();
     expect(lastCallArg(remoteRow as RecordedNode, 'border_color')).toBe(t.blocked);
+  });
+
+  test('a System card pairs Terminal with Focus and gives the reason when Focus cannot run', () => {
+    const snapshot = buildDemoSnapshot(NOW);
+    const planet = snapshot.bodies.find((b) => b.role === 'planet');
+    if (!planet) throw new Error('Missing planet');
+    const focused: string[] = [];
+    const draw = (available: boolean) =>
+      renderSystemScale(
+        makeUniverseProps(snapshot, {
+          scale: 'system',
+          machineId: planet.machineId,
+          systemId: planet.systemId,
+          openTerminal: () => {},
+          terminalAction: () => ({ available: true, tooltip: 'Open terminal' }),
+          focusAgent: (body: { id: string }) => focused.push(body.id),
+          focusAction: () =>
+            available
+              ? { available: true, tooltip: 'Focus this agent in its workspace' }
+              : { available: false, reason: 'Agent has no pane; use Terminal' },
+        }),
+      );
+    const root = draw(true);
+    const focus = findById(root, `system-focus-${planet.id}`);
+    expect(findById(root, `system-terminal-${planet.id}`)).not.toBeNull();
+    expect(focus?.tooltipText).toBe('Show this terminal in the terminal area');
+    focus?.onClick?.({ click_count: 1 }, makeFakeContext());
+    expect(focused).toEqual([planet.id]);
+    expect(findById(draw(false), `system-focus-${planet.id}`)?.tooltipText).toBe(
+      'Agent has no pane; use Terminal',
+    );
   });
 
   test('unavailable machine card dims its galaxy image (opacity 0.32 vs 1) and hides its working pill', () => {

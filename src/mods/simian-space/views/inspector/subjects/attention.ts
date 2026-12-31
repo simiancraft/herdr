@@ -92,7 +92,9 @@ export function renderAttentionInspector(
             button(t, {
               variant: 'action',
               id: `failed-inspect-${agent.id}`,
+              icon: ICONS.info,
               label: 'Inspect',
+              tooltip: 'Inspect agent',
               onClick: (cx) => props.handlers.onZoomPlanet(agent.id, cx),
             }),
           ],
@@ -210,7 +212,7 @@ function renderAttentionCardHeader(props: InspectorProps, item: AttentionItem): 
 function renderAttentionCardActions(props: InspectorProps, item: AttentionItem): NativeElement {
   const { t, index, handlers } = props;
   const planet = index.bodyById.get(item.bodyId);
-  const assist = props.attentionAssistFor(planet !== undefined);
+  const terminal = props.attentionTerminalFor(planet);
 
   return h_flex()
     .gap(SPACE.s6)
@@ -219,21 +221,23 @@ function renderAttentionCardActions(props: InspectorProps, item: AttentionItem):
       button(t, {
         variant: 'action',
         id: `needs-inspect-${item.id}`,
+        icon: ICONS.info,
         label: 'Inspect',
+        tooltip: 'Inspect agent',
         onClick: (cx) => handlers.onZoomPlanet(item.bodyId, cx),
       }),
     )
     .child(
       button(t, {
         variant: 'action',
-        id: `needs-assist-${item.id}`,
-        icon: ICONS.assist,
-        label: 'Assist',
+        id: `needs-terminal-${item.id}`,
+        icon: ICONS.terminal,
+        label: 'Terminal',
         danger: true,
-        disabled: !assist.available,
-        tooltip: actionTooltip(assist),
+        disabled: !terminal.available,
+        tooltip: actionTooltip(terminal),
         onClick: (cx) => {
-          if (planet) handlers.onAssistAgent(planet, cx);
+          if (planet) handlers.onOpenTerminal(planet, cx);
         },
       }),
     );

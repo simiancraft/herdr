@@ -18,8 +18,7 @@ interface PinActionState {
 }
 
 export interface BodyActionSet {
-  readonly peek: ActionAvailability;
-  readonly assist: ActionAvailability;
+  readonly terminal: ActionAvailability;
   readonly focus: ActionAvailability;
   readonly pin: PinActionState;
 }
@@ -34,20 +33,11 @@ export function bodyActions(
   body: Pick<Body, 'paneId' | 'pinned' | 'role'>,
   mode: SnapshotMode,
   isReplay: boolean,
+  hostUnavailable = false,
 ): BodyActionSet {
   const isDemo = mode === 'demo';
 
-  const peek: ActionAvailability = isDemo
-    ? { available: false, reason: DEMO_UNAVAILABLE_REASON }
-    : isReplay
-      ? { available: false, reason: 'Return to Live before peeking at a terminal' }
-      : { available: true, tooltip: 'Temporarily peek at this live terminal' };
-
-  const assist: ActionAvailability = isDemo
-    ? { available: false, reason: DEMO_UNAVAILABLE_REASON }
-    : isReplay
-      ? { available: false, reason: 'Return to Live before assisting a terminal' }
-      : { available: true, tooltip: 'Open live terminal window over scene to respond' };
+  const terminal = terminalAction(mode, isReplay, hostUnavailable);
 
   const focus: ActionAvailability = isDemo
     ? { available: false, reason: DEMO_UNAVAILABLE_REASON }
@@ -58,8 +48,8 @@ export function bodyActions(
             available: false,
             reason:
               body.role === 'moon'
-                ? 'Moon has no pane; use Peek or Assist'
-                : 'Agent has no pane; use Peek or Assist',
+                ? 'Moon has no pane; use Terminal'
+                : 'Agent has no pane; use Terminal',
           }
         : { available: true, tooltip: 'Focus this agent in its workspace' };
 
@@ -72,8 +62,7 @@ export function bodyActions(
         : { available: true, tooltip: 'Pin agent to top of agent lists' };
 
   return {
-    peek,
-    assist,
+    terminal,
     focus,
     pin: {
       label: body.pinned === true ? 'Unpin' : 'Pin',
@@ -108,21 +97,28 @@ export function externalUrlAction(
   return { available: true, tooltip: url };
 }
 
-export function attentionAssistAction(
+export function attentionTerminalAction(
   bodyPresent: boolean,
   mode: SnapshotMode,
   isReplay: boolean,
+  hostUnavailable = false,
 ): ActionAvailability {
-  if (mode === 'demo') {
-    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
+  const state = terminalAction(mode, isReplay, hostUnavailable);
+  if (state.available && !bodyPresent) {
+    return { available: false, reason: 'This agent is no longer listed' };
   }
-  if (isReplay) {
-    return { available: false, reason: 'Return to Live first' };
-  }
-  if (!bodyPresent) {
-    return { available: false, reason: 'Open live terminal to answer' };
-  }
-  return { available: true, tooltip: 'Open live terminal to answer' };
+  return state;
+}
+
+function terminalAction(
+  mode: SnapshotMode,
+  isReplay: boolean,
+  hostUnavailable: boolean,
+): ActionAvailability {
+  if (mode === 'demo') return { available: false, reason: DEMO_UNAVAILABLE_REASON };
+  if (isReplay) return { available: false, reason: 'Return to Live before opening a terminal' };
+  if (hostUnavailable) return { available: false, reason: 'Machine unavailable' };
+  return { available: true, tooltip: 'Open terminal' };
 }
 
 function isValidGithubHttpsUrl(raw: string): boolean {

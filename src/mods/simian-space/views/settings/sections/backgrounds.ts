@@ -1,5 +1,6 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { type Context, div, image, type NativeElement } from 'gpui-kit';
+import { ICONS } from '../../../model/assets.ts';
 import { type Backgrounds, places, screens } from '../../../model/backgrounds.ts';
 import { button } from '../../../ui/button.ts';
 import { panel } from '../../../ui/panel.ts';
@@ -45,13 +46,22 @@ export function renderBackgrounds(
     });
   const column = v_flex().w_full().max_w(680).gap(SPACE.s12);
   if (controls.failed)
-    column.child(
-      button(t, {
-        id: 'background-retry',
-        label: 'Could not sync backgrounds. Retry',
-        onClick: (cx) => controls.update({}, cx),
-      }),
-    );
+    column
+      .child(
+        div()
+          .text_color(t.textMuted)
+          .text_size(TEXT_SIZE.body)
+          .child('Could not sync backgrounds.'),
+      )
+      .child(
+        button(t, {
+          id: 'background-retry',
+          icon: ICONS.refresh,
+          label: 'Retry',
+          tooltip: 'Sync backgrounds again',
+          onClick: (cx) => controls.update({}, cx),
+        }),
+      );
   column.child(
     card('background-motion', [
       row(

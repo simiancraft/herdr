@@ -286,6 +286,9 @@ const defaultHerdrMock = () => ({
   }),
   machines: (): readonly unknown[] => [],
   openOverlay: (_spec: unknown): string => 'overlay-id',
+  settings: (): unknown => ({}),
+  shared: (_key: string): unknown => undefined,
+  setShared: (_key: string, _value: unknown): null => null,
   panes: (): readonly unknown[] => [],
   pickFiles: (_options?: { prompt?: string; multiple?: boolean }): Promise<string[] | null> =>
     Promise.resolve(null),

@@ -1,5 +1,6 @@
 import { v_flex } from 'gpui-base';
 import { closeOrbit, type SystemPictures } from '../../../bodies/close-orbit.ts';
+import { ICONS } from '../../../model/assets.ts';
 import type { Body } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { SPACE } from '../../../ui/tokens.ts';
@@ -18,7 +19,8 @@ export function bodySystem(
     stage.child(
       button(t, {
         id: `orbit-up-${planet.id}`,
-        label: `↑ Back to ${parent.label}`,
+        icon: ICONS.back,
+        label: 'Parent',
         tooltip: `Inspect parent · ${parent.label}`,
         onClick: (cx) => handlers.onSelectPlanet(parent.id, cx),
       }),

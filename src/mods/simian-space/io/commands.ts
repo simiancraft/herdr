@@ -4,8 +4,24 @@
  * `closeOverlay`, and GPUI `cx.open_url`.
  */
 
-import { agents, closeOverlay, openOverlay, run, terminals } from 'herdr';
-import { computeAssistOverlaySize } from '../model/geometry.ts';
+import {
+  agents,
+  closeOverlay,
+  openOverlay,
+  run,
+  setShared,
+  settings,
+  shared,
+  terminals,
+} from 'herdr';
+import {
+  parseTerminalMetrics,
+  TERMINAL_BAR_H,
+  terminalWindowSize,
+  terminalWindowSlot,
+  terminalWindowSpot,
+} from '../model/geometry.ts';
+import { isRecord } from '../model/guards.ts';
 import type { TerminalPrecheckStatus } from '../model/live/parse.ts';
 import { classifyTerminalInInput, parseRawAgent, parseRawTerminal } from '../model/live/parse.ts';
 import type { Body, RawAgent, RawTerminal } from '../model/types.ts';
@@ -29,8 +45,13 @@ export interface CommandDeps {
   terminals?: () => readonly unknown[];
   agents?: () => readonly unknown[];
   readWindowViewport?: () => { width: number; height: number } | null;
+  settings?: () => unknown;
+  shared?: (key: string) => unknown;
+  setShared?: (key: string, value: unknown) => unknown;
 }
 
+/** Where the cascade's places are kept: it has to outlive a mod that closes itself. */
+export const TERMINAL_WINDOWS_KEY = 'simian-space.terminal-windows';
 const HTTP_URL_PREFIX = /^https?:\/\//i;
 const ERROR_PIN_UNAVAILABLE = 'Pinned state unavailable for this terminal';
 const ERROR_INVALID_URL = 'URL must start with http:// or https://';
@@ -70,67 +91,51 @@ export function closeModOverlay(overlayId: string | null, deps?: CommandDeps): C
   }
 }
 
-/** Opens Herdr's peek drawer for a running terminal and closes the mod overlay only on success. */
-export function peekTerminal(
+/**
+ * Opens a draggable terminal window over the Herdr window, one per terminal: the same key brings
+ * the open one forward where it stands. Closes the mod only when it is itself a dialog, which
+ * would hide the window behind it.
+ */
+export function openTerminalWindow(
   body: Pick<Body, 'address'>,
   overlayId: string | null,
   deps?: CommandDeps,
 ): CommandResult {
   try {
-    const status = checkTerminalStatus(
-      body.address,
-      deps?.terminals ?? terminals,
-      deps?.agents ?? agents,
-    );
+    const entries = (deps?.terminals ?? terminals)();
+    const status = checkTerminalStatus(body.address, () => entries, deps?.agents ?? agents);
     if (status !== 'live') {
       return precheckFailureResult(status);
     }
-    (deps?.run ?? run)('terminal.peek', { terminal: body.address });
-    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
-    return { data: true, error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
-}
-
-/** Opens a persistent assist window for a running terminal sized to fit the viewport, closing the mod overlay only on success. */
-export function assistTerminal(
-  body: Pick<Body, 'address'>,
-  overlayId: string | null,
-  viewport?: { width: number; height: number } | null,
-  deps?: CommandDeps,
-): CommandResult {
-  try {
-    const status = checkTerminalStatus(
+    const metrics = parseTerminalMetrics((deps?.settings ?? settings)());
+    const viewport = (deps?.readWindowViewport ?? readWindowViewportSize)();
+    const size = terminalWindowSize({
+      ...readGrid(body.address, entries),
+      metrics,
+      viewport,
+    });
+    const { slot, next } = terminalWindowSlot(
+      (deps?.shared ?? shared)(TERMINAL_WINDOWS_KEY),
       body.address,
-      deps?.terminals ?? terminals,
-      deps?.agents ?? agents,
     );
-    if (status !== 'live') {
-      return precheckFailureResult(status);
-    }
-    const windowSize = (deps?.readWindowViewport ?? readWindowViewportSize)();
-    const { width, height } = computeAssistOverlaySize(windowSize, viewport);
     (deps?.openOverlay ?? openOverlay)({
       kind: 'window',
-      key: `simian-space-assist-${body.address}`,
-      width,
-      height,
+      key: `simian-space-terminal-${body.address}`,
+      ...size,
+      ...(viewport ? { at: terminalWindowSpot(slot, size, metrics.zoom, viewport) } : {}),
       layout: {
         type: 'column',
         children: [
           {
             type: 'block',
-            size: { px: 32 },
+            size: { px: TERMINAL_BAR_H },
             content: { mod: 'peek', props: { terminal: body.address } },
           },
-          {
-            type: 'block',
-            content: { terminal: body.address },
-          },
+          { type: 'block', content: { terminal: body.address } },
         ],
       },
     });
+    (deps?.setShared ?? setShared)(TERMINAL_WINDOWS_KEY, next);
     closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
     return { data: true, error: null };
   } catch (err) {
@@ -249,6 +254,18 @@ function checkTerminalStatus(
     }
   }
   return classifyTerminalInInput(address, parsedTerminals, parsedAgents);
+}
+
+/** The terminal's present columns and rows, or null for what Herdr does not say. */
+function readGrid(
+  address: string,
+  entries: readonly unknown[],
+): { cols: number | null; rows: number | null } {
+  const entry = entries.find((item) => isRecord(item) && item.address === address);
+  const count = (value: unknown) => (typeof value === 'number' && value > 0 ? value : null);
+  return isRecord(entry)
+    ? { cols: count(entry.cols), rows: count(entry.rows) }
+    : { cols: null, rows: null };
 }
 
 function precheckFailureResult(reason: TerminalPrecheckFailure): CommandResult {

@@ -53,6 +53,7 @@ export function renderActionNoticeBar(
       .child(message),
     actionZone: button(t, {
       id: 'action-notice-dismiss',
+      icon: ICONS.close,
       label: 'Dismiss',
       tone: 'surface',
       size: 'pill',

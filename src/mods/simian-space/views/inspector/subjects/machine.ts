@@ -3,6 +3,7 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
+import { ICONS } from '../../../model/assets.ts';
 import { bodyLabel } from '../../../model/format/agent.ts';
 import {
   formatConnection,
@@ -56,7 +57,9 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
   const footer = button(t, {
     variant: 'action',
     id: 'insp-zoom-machine',
-    label: 'View machine',
+    icon: ICONS.zoom,
+    label: 'Machine',
+    tooltip: 'View machine',
     onClick: (cx) => handlers.onZoomMachine(machine.id, cx),
   });
 

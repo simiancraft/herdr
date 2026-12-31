@@ -114,35 +114,25 @@ describe('SimianSpace main.ts integration behavior', () => {
     resetHerdrMock();
   });
 
-  test('Assist uses 0.9 window share before first on_size_change and measured viewport size after', () => {
+  test('Terminal opens a draggable window and closes the mod when it is a dialog that would hide it', () => {
     seedLiveLead('live');
-    const openedSpecs: Array<{ width?: number; height?: number }> = [];
+    const opened: Array<{ kind?: string; key?: string }> = [];
+    const closed: string[] = [];
     herdrMock.openOverlay = (spec) => {
-      openedSpecs.push(spec as { width?: number; height?: number });
-      return 'assist-ov';
+      opened.push(spec as { kind?: string; key?: string });
+      return 'win';
+    };
+    herdrMock.closeOverlay = (id) => {
+      closed.push(id);
     };
 
     const { view, cx, root } = mountAndSelectLead();
     try {
-      const assistBtn = findById(root, 'act-assist');
-      expect(assistBtn?.onClick).not.toBeNull();
-
-      // Before first on_size_change: Assist gets null viewport -> 0.9 x 0.9 share (NOT 1600x960 guess)
-      assistBtn?.onClick?.({ click_count: 1 }, cx);
-      expect(openedSpecs).toHaveLength(1);
-      expect(openedSpecs[0]?.width).toBe(0.9);
-      expect(openedSpecs[0]?.height).toBe(0.9);
-
-      // Fire on_size_change for a 650x535 viewport -> Assist gets 602x487 pixels
-      expect(root.onSizeChange).not.toBeNull();
-      root.onSizeChange?.({ width: 650, height: 535 }, cx);
-
-      const afterResizeRoot = view.render();
-      const assistBtnAfter = findById(afterResizeRoot, 'act-assist');
-      assistBtnAfter?.onClick?.({ click_count: 1 }, cx);
-      expect(openedSpecs).toHaveLength(2);
-      expect(openedSpecs[1]?.width).toBe(602);
-      expect(openedSpecs[1]?.height).toBe(487);
+      findById(root, 'act-terminal')?.onClick?.({ click_count: 1 }, cx);
+      expect(opened.map((spec) => [spec.kind, spec.key])).toEqual([
+        ['window', 'simian-space-terminal-t1'],
+      ]);
+      expect(closed).toEqual(['ov-test']);
     } finally {
       view.close(cx);
     }
@@ -393,11 +383,11 @@ describe('SimianSpace main.ts integration behavior', () => {
       root = view.render();
       findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
       root = view.render();
-      expect(findById(root, 'act-peek')).not.toBeNull();
+      expect(findById(root, 'act-terminal')).not.toBeNull();
 
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
-      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'act-terminal')).toBeNull();
       expect(findById(root, 'agents-list')).not.toBeNull();
 
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
@@ -497,7 +487,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       // Inspect t3 while t2 is anchored as first visible
       findById(root, 'needs-inspect-att:planet:t3')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
-      expect(findById(root, 'act-peek')).not.toBeNull();
+      expect(findById(root, 'act-terminal')).not.toBeNull();
 
       // Case 1: A new oldest request t0 arrives while inspecting -> t2 shifts from index 1 to index 2,
       // and with saved visibleSpan 1 (t2..t3 visible), restore reveals t3 (index 3 -> direct child index 4)
@@ -612,7 +602,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       // Select row in Agents (history is still empty) -> Back button becomes enabled
       findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
       root = view.render();
-      expect(findById(root, 'act-peek')).not.toBeNull();
+      expect(findById(root, 'act-terminal')).not.toBeNull();
       const backEnabled = findById(root, 'top-back');
       expect(backEnabled?.onClick).not.toBeNull();
       expect(lastCallArg(backEnabled as RecordedNode, 'opacity')).toBeUndefined();
@@ -620,18 +610,18 @@ describe('SimianSpace main.ts integration behavior', () => {
       // Clicking enabled Back button closes row inspector and disables Back again
       backEnabled?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
-      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'act-terminal')).toBeNull();
       expect(findById(root, 'agents-list')).not.toBeNull();
       expect(findById(root, 'top-back')?.onClick).toBeNull();
 
       // Re-open row inspector with empty history -> Backspace closes it
       findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
       root = view.render();
-      expect(findById(root, 'act-peek')).not.toBeNull();
+      expect(findById(root, 'act-terminal')).not.toBeNull();
       expect(root.onKeyDown).not.toBeNull();
       root.onKeyDown?.({ key: 'backspace' }, cx);
       root = view.render();
-      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'act-terminal')).toBeNull();
       expect(findById(root, 'agents-list')).not.toBeNull();
     } finally {
       view.close(cx);
@@ -826,41 +816,6 @@ describe('SimianSpace main.ts integration behavior', () => {
       ]);
       expect(findById(root, 'exit-link-B1-0')).not.toBeNull();
     } finally {
-      view.close(cx);
-    }
-  });
-
-  test('Assist sizes from globalThis.window.viewport_size() when available even in a narrow 400px pane or before first resize', () => {
-    seedLiveLead('live');
-    const openedSpecs: Array<{ width?: number; height?: number }> = [];
-    herdrMock.openOverlay = (spec) => {
-      openedSpecs.push(spec as { width?: number; height?: number });
-      return 'assist-ov';
-    };
-    const g = globalThis as unknown as { window?: Record<string, unknown> };
-    const prevWindow = g.window;
-    g.window = {
-      ...(prevWindow ?? {}),
-      viewport_size: () => ({ width: 1600, height: 960 }),
-    };
-
-    const { view, cx, root } = mountAndSelectLead();
-    try {
-      // Before first on_size_change: window.viewport_size() yields 780x520 (not 0.9x0.9)
-      findById(root, 'act-assist')?.onClick?.({ click_count: 1 }, cx);
-      expect(openedSpecs).toHaveLength(1);
-      expect(openedSpecs[0]?.width).toBe(780);
-      expect(openedSpecs[0]?.height).toBe(520);
-
-      // Narrow 400x900 pane inside 1600x960 window: still 780x520 (not 0.9 share = 1440px!)
-      root.onSizeChange?.({ width: 400, height: 900 }, cx);
-      const afterResizeRoot = view.render();
-      findById(afterResizeRoot, 'act-assist')?.onClick?.({ click_count: 1 }, cx);
-      expect(openedSpecs).toHaveLength(2);
-      expect(openedSpecs[1]?.width).toBe(780);
-      expect(openedSpecs[1]?.height).toBe(520);
-    } finally {
-      g.window = prevWindow;
       view.close(cx);
     }
   });

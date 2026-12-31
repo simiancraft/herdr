@@ -3,7 +3,7 @@
  * - `inspectorFrame`: header, close button, and footer stay fixed outside `#inspector-body-scroll`
  * - `renderBodyInspector`: section order (status/now -> identity/location -> resources -> related work -> history),
  *   `Own space`, `Host machine` / `Placed system`, `Software`, Resources `"Not reported"` line,
- *   and 4-slot footer (`Peek`, `Assist`, `Focus`, `Pin`) with disabled reasons
+ *   and 3-slot footer (`Terminal`, `Focus`, `Pin`) with disabled reasons
  * - `renderCardInspector`: `Locate agent` disabled without a body, `GitHub` disabled in Demo, enabled in Live
  * - `renderStationInspector`: pinned heading + filter outside `#station-lane-rows`, independent queue scroll,
  *   `LEGAL EXITS (N)` links, unavailable exits, and wheel handler isolation
@@ -12,7 +12,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import {
-  attentionAssistAction,
+  attentionTerminalAction,
   bodyActions,
   externalUrlAction,
 } from '../../../../../src/mods/simian-space/model/actions.ts';
@@ -108,8 +108,7 @@ function makeInspectorHandlers() {
     onBackToStation: (_f: string, s: string, c: string) => calls.push(`back-station:${s}:${c}`),
     onJumpToIssue: (_f: string, key: string) => calls.push(`jump-issue:${key}`),
     onShowFamily: (key: string) => calls.push(`show-family:${key}`),
-    onPeekAgent: (b: Body) => calls.push(`peek:${b.id}`),
-    onAssistAgent: (b: Body) => calls.push(`assist:${b.id}`),
+    onOpenTerminal: (b: Body) => calls.push(`terminal:${b.id}`),
     onFocusAgent: (b: Body) => calls.push(`focus:${b.id}`),
     onTogglePinAgent: (b: Body) => calls.push(`pin:${b.id}`),
     onOpenExternalUrl: (url: string) => calls.push(`open-url:${url}`),
@@ -276,7 +275,8 @@ function makeBaseProps(
     index,
     selection: { kind: 'none' },
     bodyActionsFor: (body: Body) => bodyActions(body, mode, false),
-    attentionAssistFor: (present: boolean) => attentionAssistAction(present, mode, false),
+    attentionTerminalFor: (body: Body | undefined) =>
+      attentionTerminalAction(body !== undefined, mode, false),
     externalUrlActionFor: (url: string | null) => externalUrlAction(url, mode, false),
     eventsPresentation: eventsModePresentation(mode, { hasUnknownStatus: false }),
     isZoomed: false,
@@ -352,25 +352,17 @@ describe('Inspectors behavioral tests', () => {
     expect(orderedText).toContain('Lead Space');
     expect(orderedText).toContain('Not reported: token rate, model size');
 
-    // Four-slot footer in exact order: Peek, Assist, Focus, Pin
-    const peekBtn = findById(planetRoot, 'act-peek') as RecordedNode;
-    const assistBtn = findById(planetRoot, 'act-assist') as RecordedNode;
+    // Three-slot footer in exact order: Terminal, Focus, Pin
+    const terminalBtn = findById(planetRoot, 'act-terminal') as RecordedNode;
     const focusBtn = findById(planetRoot, 'act-focus') as RecordedNode;
     const pinBtn = findById(planetRoot, 'act-pin') as RecordedNode;
-    expect(collectText(peekBtn)).toEqual(['Peek']);
-    expect(collectText(assistBtn)).toEqual(['Assist']);
+    expect(collectText(terminalBtn)).toEqual(['Terminal']);
     expect(collectText(focusBtn)).toEqual(['Focus']);
     expect(collectText(pinBtn)).toEqual(['Pin']);
-    peekBtn.onClick?.({}, FAKE_CX);
-    assistBtn.onClick?.({}, FAKE_CX);
+    terminalBtn.onClick?.({}, FAKE_CX);
     focusBtn.onClick?.({}, FAKE_CX);
     pinBtn.onClick?.({}, FAKE_CX);
-    expect(calls).toEqual([
-      'peek:planet:t1',
-      'assist:planet:t1',
-      'focus:planet:t1',
-      'pin:planet:t1',
-    ]);
+    expect(calls).toEqual(['terminal:planet:t1', 'focus:planet:t1', 'pin:planet:t1']);
 
     // 2. Cross-host moon: Host machine + Placed system, no Own space, Unknown Software,
     //    all-unreported Resources line, and Focus disabled with reason (no paneId)
@@ -389,10 +381,10 @@ describe('Inspectors behavioral tests', () => {
     expect(moonFocus.onClick).toBeNull();
     expect(moonFocus.tooltipText).toContain('pane');
 
-    // 3. Demo mode disables all 4 footer buttons with explanatory reasons
+    // 3. Demo mode disables all 3 footer buttons with explanatory reasons
     const demoSnap: SimianSpaceSnapshot = { ...snapshot, mode: 'demo' };
     const demoRoot = renderBodyInspector(makeBaseProps(demoSnap, { handlers }), planet);
-    for (const id of ['act-peek', 'act-assist', 'act-focus', 'act-pin']) {
+    for (const id of ['act-terminal', 'act-focus', 'act-pin']) {
       const btn = findById(demoRoot, id) as RecordedNode;
       expect(btn.onClick).toBeNull();
       expect(btn.tooltipText?.toLowerCase()).toContain('demo');
