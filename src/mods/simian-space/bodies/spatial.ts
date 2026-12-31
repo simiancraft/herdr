@@ -60,6 +60,7 @@ export interface WorldPictures {
     body: Body,
     visible: boolean,
     drawn: number,
+    selected?: boolean,
   ) => {
     path: string | undefined;
     motion?:
@@ -75,9 +76,10 @@ export function drawWorld(
   t: UiTokens,
   zone: string,
   animated: boolean,
+  selected = false,
 ) {
   const size = Math.max(4, Math.round(diameter));
-  const picture = worlds.lookup(body, animated, pictureTier(size));
+  const picture = worlds.lookup(body, animated, pictureTier(size), selected);
   const motion = picture.motion;
   const path = motion?.path ?? picture.path;
   const disk = div().relative().size(size).flex_none().accessibility_label(bodyLabel(body));

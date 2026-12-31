@@ -66,9 +66,15 @@ export class Explorer {
       this.time += this.now - this.previous;
     this.previous = this.now;
   }
-  pictures(t: UiTokens, zone: string) {
+  pictures(t: UiTokens, zone: string, selection: SelectionTarget) {
     return {
-      planet: makePlanet(this.worlds, t, zone, this.animated),
+      planet: makePlanet(
+        this.worlds,
+        t,
+        zone,
+        this.animated,
+        selection.kind === 'body' ? selection.bodyId : undefined,
+      ),
       phase: (body: Body) => this.orbits.phase(body, this.time, this.animated),
     };
   }
@@ -123,7 +129,7 @@ export class Explorer {
       if (props.selection.kind !== 'none') this.select({ kind: 'none' }, cx);
       cx.notify();
     };
-    const pictures = this.pictures(props.t, mode);
+    const pictures = this.pictures(props.t, mode, selection);
     let frozenVisible = false;
     const p = {
       ...props,

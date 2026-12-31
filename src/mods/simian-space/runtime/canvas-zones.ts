@@ -303,7 +303,7 @@ export function renderActiveInspectorZone(
       : null;
 
   return renderInspector({
-    pictures: deps.explorer?.pictures(t, 'detail'),
+    pictures: deps.explorer?.pictures(t, 'detail', nav.selection),
     t,
     snapshot,
     index,

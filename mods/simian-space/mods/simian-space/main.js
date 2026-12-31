@@ -7603,7 +7603,7 @@ var AgentWorlds = class {
     const used = body.contextUsed;
     const capacity = body.contextCapacity;
     const share = used !== null && used >= 0 && capacity !== null && capacity > 0 ? Math.min(1, used / capacity) : null;
-    const size2 = body.role === "moon" || drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
+    const size2 = body.role === "moon" && !selected || drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
     const key = JSON.stringify([
       identity2.provider,
       identity2.model,
@@ -7621,7 +7621,7 @@ var AgentWorlds = class {
       this.pending.set(key, { identity: identity2, share, size: size2 });
     const motion = visible2 ? this.turning.demand(
       agentWorldFor(identity2, share),
-      body.role === "moon" ? 32 : drawn,
+      body.role === "moon" && !selected ? 32 : drawn,
       body.status === "working",
       body.id,
       selected
@@ -32516,7 +32516,12 @@ function renderTile(p, planet2, active, visible2 = true) {
   const moons = p.index.moonsByParent.get(planet2.id) ?? [];
   const name = bodyLabel(planet2);
   const software = formatSoftwareLine(planet2);
-  const world = p.worlds?.lookup(planet2, visible2, Math.round(72 * modelScale(planet2)));
+  const world = p.worlds?.lookup(
+    planet2,
+    visible2,
+    Math.round(72 * modelScale(planet2)),
+    p.selection.kind === "body" && p.selection.bodyId === planet2.id
+  );
   const brand = world?.identity ?? agentIdentity(planet2);
   const state = STATUS_PRESENTATION[planet2.status];
   const status = colorFor(t, planet2);
@@ -39868,7 +39873,7 @@ function renderActiveInspectorZone(frame3, deps) {
   const isZoomedPlanet = cam.scale === "planet" && nav.selection.kind === "body" && nav.selection.bodyId === cam.planetId;
   const inspectorFactory = nav.selection.kind === "station" || nav.selection.kind === "unclassified" ? index.factoryById.get(nav.selection.factoryId) ?? null : null;
   return renderInspector({
-    pictures: deps.explorer?.pictures(t, "detail"),
+    pictures: deps.explorer?.pictures(t, "detail", nav.selection),
     t,
     snapshot,
     index,
@@ -96283,9 +96288,9 @@ import { div as div209 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/spatial.ts
 import { div as div208, image as image22, svg as svg37 } from "gpui-kit";
-function drawWorld(worlds, body, diameter, t, zone, animated) {
+function drawWorld(worlds, body, diameter, t, zone, animated, selected = false) {
   const size2 = Math.max(4, Math.round(diameter));
-  const picture = worlds.lookup(body, animated, pictureTier(size2));
+  const picture = worlds.lookup(body, animated, pictureTier(size2), selected);
   const motion = picture.motion;
   const path = motion?.path ?? picture.path;
   const disk = div208().relative().size(size2).flex_none().accessibility_label(bodyLabel(body));
@@ -96313,8 +96318,8 @@ function pictureTier(diameter) {
 }
 
 // src/mods/simian-space/views/universe/spatial-stage.ts
-function makePlanet(worlds, t, zone, animated) {
-  return (body, size2) => drawWorld(worlds, body, size2, t, zone, animated);
+function makePlanet(worlds, t, zone, animated, selectedId) {
+  return (body, size2) => drawWorld(worlds, body, size2, t, zone, animated, body.id === selectedId);
 }
 function spatialStage(p, controls, mode, change, scene) {
   const { t, camera } = p;
@@ -96528,9 +96533,15 @@ var Explorer = class {
       this.time += this.now - this.previous;
     this.previous = this.now;
   }
-  pictures(t, zone) {
+  pictures(t, zone, selection) {
     return {
-      planet: makePlanet(this.worlds, t, zone, this.animated),
+      planet: makePlanet(
+        this.worlds,
+        t,
+        zone,
+        this.animated,
+        selection.kind === "body" ? selection.bodyId : void 0
+      ),
       phase: (body) => this.orbits.phase(body, this.time, this.animated)
     };
   }
@@ -96584,7 +96595,7 @@ var Explorer = class {
       if (props2.selection.kind !== "none") this.select({ kind: "none" }, cx);
       cx.notify();
     };
-    const pictures = this.pictures(props2.t, mode);
+    const pictures = this.pictures(props2.t, mode, selection);
     let frozenVisible = false;
     const p = {
       ...props2,

@@ -29,6 +29,7 @@ export interface StripProps {
           body: Body,
           visible?: boolean,
           drawn?: number,
+          selected?: boolean,
         ) => {
           identity: ReturnType<typeof agentIdentity>;
           path: string | undefined;
@@ -260,7 +261,12 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
   const moons = p.index.moonsByParent.get(planet.id) ?? [];
   const name = bodyLabel(planet);
   const software = formatSoftwareLine(planet);
-  const world = p.worlds?.lookup(planet, visible, Math.round(72 * modelScale(planet)));
+  const world = p.worlds?.lookup(
+    planet,
+    visible,
+    Math.round(72 * modelScale(planet)),
+    p.selection.kind === 'body' && p.selection.bodyId === planet.id,
+  );
   const brand = world?.identity ?? agentIdentity(planet);
   const state = STATUS_PRESENTATION[planet.status];
   const status = colorFor(t, planet);
