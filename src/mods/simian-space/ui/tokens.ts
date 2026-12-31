@@ -1,6 +1,9 @@
 import type { Color } from 'gpui-kit';
 import { window as herdrWindow, theme } from 'herdr';
 
+const RESTING_SURFACE: Color = '#121b2e';
+const STATUS_INK_MINIMUM = 4.5;
+
 const platform = typeof herdrWindow === 'function' ? herdrWindow()?.platform : undefined;
 export const HEADING_FONT =
   platform === 'windows' ? 'Consolas' : platform === 'macos' ? 'Menlo' : 'Ubuntu Sans Mono';
@@ -328,10 +331,10 @@ export function uiTokens(): UiTokens {
     return cachedTokens;
   }
 
-  const working = asHex(raw.working, '#4cd49b');
-  const blocked = asHex(raw.blocked, '#f2a93b');
-  const done = asHex(raw.done, '#69a7ff');
-  const error = asHex(raw.ansi1, '#e85c68');
+  const working = readableInk(asHex(raw.working, '#4cd49b'), RESTING_SURFACE, STATUS_INK_MINIMUM);
+  const blocked = readableInk(asHex(raw.blocked, '#f2a93b'), RESTING_SURFACE, STATUS_INK_MINIMUM);
+  const done = readableInk(asHex(raw.done, '#69a7ff'), RESTING_SURFACE, STATUS_INK_MINIMUM);
+  const error = readableInk(asHex(raw.ansi1, '#e85c68'), RESTING_SURFACE, STATUS_INK_MINIMUM);
   const cyan: Color = '#38d9f5';
   const link: Color = '#88e6f7';
   const decision: Color = '#ffc072';
@@ -479,6 +482,28 @@ export function toneFillColor(t: UiTokens, tone: UiFillTone): Color {
   }
 }
 
+/** WCAG 2 contrast ratio of two hex colors; alpha digits are ignored. */
+export function contrastRatio(a: Color, b: Color): number {
+  const lighter = Math.max(luminance(a), luminance(b));
+  const darker = Math.min(luminance(a), luminance(b));
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/** Lightens an ink only as far as needed to reach the minimum contrast on a surface. */
+export function readableInk(ink: Color, surface: Color, minimum: number): Color {
+  if (contrastRatio(ink, surface) >= minimum) {
+    return ink;
+  }
+  const from = rgb(ink);
+  for (let step = 1; step <= 20; step += 1) {
+    const candidate = hexOf(from.map((value) => value + (255 - value) * step * 0.05));
+    if (contrastRatio(candidate, surface) >= minimum) {
+      return candidate;
+    }
+  }
+  return '#ffffff';
+}
+
 function asHex(value: string | undefined, fallback: Color): Color {
   if (typeof value === 'string' && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value)) {
     return value as Color;
@@ -489,6 +514,30 @@ function asHex(value: string | undefined, fallback: Color): Color {
 function withAlpha(hex: Color, alphaHex: string): Color {
   const base = hex.length >= 7 ? hex.slice(0, 7) : hex;
   return `${base}${alphaHex}` as Color;
+}
+
+function rgb(color: Color): [number, number, number] {
+  const digits = color.slice(1, 7);
+  return [
+    Number.parseInt(digits.slice(0, 2), 16),
+    Number.parseInt(digits.slice(2, 4), 16),
+    Number.parseInt(digits.slice(4, 6), 16),
+  ];
+}
+
+function hexOf(values: readonly number[]): Color {
+  const digits = values.map((value) => Math.round(value).toString(16).padStart(2, '0')).join('');
+  return `#${digits}` as Color;
+}
+
+function linear(value: number): number {
+  const channel = value / 255;
+  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+}
+
+function luminance(color: Color): number {
+  const [r, g, b] = rgb(color);
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 }
 
 /** Spiral hues sampled from the four galaxy illustrations, in asset order. */
