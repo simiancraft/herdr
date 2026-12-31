@@ -27,9 +27,11 @@ export function traffic(p: SpatialProps, marks: ReadonlyMap<string, Mark>): Nati
     if (length < a.radius + b.radius + 12) continue;
     drawn++;
     const active = !!p.hoveredMessage && items.some((item) => item.id === p.hoveredMessage);
+    a.endpoint = true;
+    b.endpoint = true;
     if (active) {
-      a.endpoint = true;
-      b.endpoint = true;
+      a.hoveredEndpoint = true;
+      b.hoveredEndpoint = true;
     }
     const opacity = Math.min(1, strength * 5);
     const path = PathBuilder.stroke((active ? 3 : 1) + strength * 4)

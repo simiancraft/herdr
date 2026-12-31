@@ -3363,9 +3363,9 @@ function openDecisions(stations, cards) {
     if (c.stationId !== null && needsDecision(roles.get(c.stationId), c.trackerState)) count++;
   return count;
 }
-function decisionLabel(station, cards) {
+function stationCountLabel(station, cards) {
   const count = station.cardIds.length;
-  const open = openDecisions([station], cards);
+  const open = cards.filter((c) => c.stationId === station.id && c.trackerState === "open").length;
   return `${count} ${count === 1 ? "card" : "cards"}${count !== open ? ` · ${open} open` : ""}`;
 }
 function overviewRoles(stations) {
@@ -42788,7 +42788,7 @@ function renderStationIdentity(t, station, isSelected, isUnavailable) {
 function renderStationMetrics(props2, isUnavailable) {
   const { t, factory, fIdx, station, view, selectedCardId, familyCardIds, handlers } = props2;
   const cards = view?.cards ?? [];
-  const split = station.role === "decision" && cards.some((c) => c.trackerState !== "open");
+  const split = (station.role === "decision" || station.role === "parked") && cards.some((c) => c.trackerState !== "open");
   const shown = split ? [] : view?.shown ?? [];
   const remainder = view?.remainder ?? 0;
   const discrepancies = view?.discrepancies ?? 0;
@@ -42820,7 +42820,7 @@ function renderStationMetrics(props2, isUnavailable) {
     ).child(
       div31().text_size(TEXT_SIZE.body).font_semibold().text_color(
         station.role === "decision" && !cards.some((c) => c.trackerState === "open") ? t.text : stationCountColor(t, station)
-      ).child(split ? decisionLabel(station, cards) : String(cards.length))
+      ).child(split ? stationCountLabel(station, cards) : String(cards.length))
     )
   );
 }
@@ -46151,6 +46151,7 @@ function factoryCard(t, row2, w, sky, now, focus2, open, retry) {
         valueLabel: line ? `${line.done} / ${total}` : "Unknown"
       })
     );
+    if (phases.length) body.child(text("Open cards by phase", TEXT_SIZE.caption, t.textMuted));
     for (const [name, n, role] of phases) {
       const { label: label3, key, icon } = role === "decision" ? { label: name, key: null, icon: "mods/simian-space/phase-human.svg" } : phaseDisplay(name);
       const accent = n > 0 && key === "dead-letters" ? t.error : n > 0 && role === "decision" ? t.decision : t.textMuted;
@@ -48505,7 +48506,7 @@ function renderDecisionStationCard(props2, factory, st) {
   const { t, nowMs, handlers } = props2;
   const isUnavailable = st.presence === "blueprint-only";
   const count = st.cardIds.length;
-  const countLabel = isUnavailable ? "Unavailable" : count === 0 ? "Empty" : decisionLabel(st, factory.cards);
+  const countLabel = isUnavailable ? "Unavailable" : count === 0 ? "Empty" : stationCountLabel(st, factory.cards);
   const oldestAgo = formatAgeAgo(st.oldestPlacedAtMs, nowMs);
   const detailText = isUnavailable ? "Defined in blueprint; absent on this board" : count === 0 ? "No cards currently recorded here" : oldestAgo !== null ? `Oldest placed ${oldestAgo}` : "Placement time unknown";
   const topRow = h_flex44().w_full().justify_between().items_center().gap(SPACE.s8).child(
@@ -103034,9 +103035,11 @@ function traffic(p, marks) {
     if (length < a.radius + b.radius + 12) continue;
     drawn++;
     const active = !!p.hoveredMessage && items.some((item) => item.id === p.hoveredMessage);
+    a.endpoint = true;
+    b.endpoint = true;
     if (active) {
-      a.endpoint = true;
-      b.endpoint = true;
+      a.hoveredEndpoint = true;
+      b.hoveredEndpoint = true;
     }
     const opacity = Math.min(1, strength * 5);
     const path = PathBuilder7.stroke((active ? 3 : 1) + strength * 4).move_to(a.x, a.y).line_to(b.x, b.y);
@@ -103207,7 +103210,7 @@ var AtlasView = class {
         box.child(
           div205().size(size2).rounded_full().bg(source.status === "blocked" ? t.blocked : color2)
         );
-      if (selected || mark.endpoint)
+      if (selected || mark.hoveredEndpoint)
         box.child(
           div205().absolute().inset_0().rounded_full().border(RULE.medium).border_color(t.cyan)
         );
@@ -103224,7 +103227,7 @@ var AtlasView = class {
       canvas.child(box);
       candidates.push(mark);
     }
-    const priority = (m) => m.site.target.kind === "machine" ? -1 : attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === selectedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.site.target.kind === "system" ? 4 : 5;
+    const priority = (m) => m.site.target.kind === "machine" ? -1 : attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === selectedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.endpoint ? 3 : m.site.target.kind === "system" ? 4 : 5;
     candidates.sort((a, b) => priority(a) - priority(b));
     for (const mark of candidates) {
       const { site, radius: radius2, x, y } = mark;
@@ -103232,7 +103235,7 @@ var AtlasView = class {
       const machine = site.target.kind === "machine";
       const selected = site.key === selectedKey;
       const failed = failures.has(site.key);
-      if (!(urgent || selected || failed) && site.target.kind === "body" && radius2 < 5 && candidates.length > 40)
+      if (!(urgent || selected || failed || mark.endpoint) && site.target.kind === "body" && radius2 < 5 && candidates.length > 40)
         continue;
       const w = Math.min(
         p.canvasWidth - 8,
@@ -103323,9 +103326,9 @@ function label2(p, mark, selected, w, top, left, urgent, failed) {
   const { site, color: color2 } = mark;
   const isMachine = site.target.kind === "machine";
   const t = p.t;
-  const target = buttonAt(p, mark, w, "atlas-label-", left, top, isMachine ? 43 : 22).flex().flex_col().justify_center().bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate).hover((s) => s.bg(t.hoverBg)).border_t(urgent ? RULE.medium : RULE.hairline).border_color(
-    urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : alpha(color2, "88")
-  ).px(SPACE.s6).text_center().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).text_color(urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : t.text).child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name);
+  const target = buttonAt(p, mark, w, "atlas-label-", left, top, isMachine ? 43 : 22).flex().flex_col().justify_center().bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate).hover((s) => s.bg(t.hoverBg)).border_t(urgent || mark.endpoint ? RULE.medium : RULE.hairline).border_color(
+    mark.endpoint ? t.cyan : urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : alpha(color2, "88")
+  ).px(SPACE.s6).text_center().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).text_color(urgent ? t.attentionBeacon : failed ? t.cardFlag : selected ? t.cyan : t.text).child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name);
   const m = site.source;
   const failedHere = p.index.attention.byMachine.get(m.id) ?? 0;
   if ("displayName" in m)
