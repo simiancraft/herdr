@@ -143,23 +143,23 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Live narrow System workspace (870x535)',
-    '149af4ffe3a3a895fac9254021907dc3a7ef427e6835c3cfbaaf40dd5b22bdf5',
+    'b315919c0c6c2b5eea1cf9d4be087dbcc97005c92ebb4db2f315368b77a61ec4',
   ],
   [
     'System workspace under Context scan (870x535)',
-    '020215723c6a51463bc4b606f330f72e56755f53bd8b6c32615061bd73f49fa1',
+    '70556b4180bbc8b1a2d9060fe8c98f8b2d319e85d1c3b285e6e059c001a33fbd',
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    'c2d03e0dc241496de374802e2aec899a0ed0d92a882dbac7f0b4159c6608638f',
+    '0e1029393f5c2e9223140225081c1a82bf851966fc962540218502043854a579',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    '1e4c2ceb03bc987daed29aa51252e8e8308c367b0f1ba725f3d4b03996368f81',
+    '0d3a67c688cfc5c53b34b5d88c2f338ef9f5f39f7e0327b2d245839b4a5d8c20',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
-    'c52c702b91370168402fb3b1b00c98c408dbc50224f59becc482a890eee41c5b',
+    '79dcaf48f3f3dc83f02268d0dd6de5e1e10c875f76171335c52a30ce0a91a3ba',
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',

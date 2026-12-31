@@ -4,12 +4,19 @@ import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { closeOrbit } from '../../bodies/close-orbit.ts';
 import { planetVisual } from '../../bodies/planet-visual.ts';
-import { bodyLabel, formatLocation, formatSoftwareLine } from '../../model/format/agent.ts';
-import { areAllHostsUnavailable } from '../../model/select/availability.ts';
+import {
+  bodyLabel,
+  formatLocation,
+  formatPlanetCardTask,
+  formatSoftwareLine,
+} from '../../model/format/agent.ts';
+import { areAllHostsUnavailable, isHostUnavailable } from '../../model/select/availability.ts';
 import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../model/select/subtree.ts';
+import { button } from '../../ui/button.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
+import { helperLinks, renderPeerMetricsPlate } from './parts/peer-card.ts';
 import { renderDirectMoonsSection, renderParentJumpLink } from './parts/planet-moons.ts';
 import type { UniverseCanvasProps } from './types.ts';
 
@@ -64,12 +71,52 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
           .text_color(t.textDim)
           .child(formatLocation(planet, placedSystem)),
       ),
+    v_flex()
+      .w(Math.max(1, Math.min(490, props.canvasWidth - 54)))
+      .gap(SPACE.s6)
+      .child(
+        renderPeerMetricsPlate(t, planet, null, {
+          compactCard: props.canvasWidth < 440,
+          reserveModelSlot: false,
+          scan: props.scan,
+          usage: props.snapshot.usage,
+          nowMs,
+        }),
+      )
+      .child(
+        div()
+          .text_color(t.text)
+          .text_size(TEXT_SIZE.body)
+          .truncate()
+          .child(formatPlanetCardTask(planet).text),
+      ),
+    ...(props.selection.kind === 'none'
+      ? [
+          button(t, {
+            variant: 'chip',
+            id: 'planet-details',
+            label: 'Inspect agent',
+            tone: 'ghost',
+            size: 'xs',
+            onClick: (cx) => handlers.onSelectPlanet(planet.id, cx),
+          }),
+        ]
+      : []),
+    ...helperLinks(
+      t,
+      planet,
+      helperSubtree.blocked.filter((m) => !isHostUnavailable(m, index)),
+      index.attention.failed.filter(
+        (m) => m.parentId === planet.id && !isHostUnavailable(m, index),
+      ),
+      handlers,
+    ),
     props.pictures
       ? closeOrbit(
           t,
           planet,
           moons,
-          Math.max(120, Math.min(600, props.canvasWidth - 70, props.canvasHeight - 220)),
+          Math.max(120, Math.min(600, props.canvasWidth - 70, props.canvasHeight - 350)),
           props.pictures,
           handlers.onZoomPlanet,
           'zoom',
