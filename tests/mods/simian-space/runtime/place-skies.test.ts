@@ -34,6 +34,10 @@ const { PlaceSkies } = await importMod<{
     store: PlaceStore,
     visible: () => boolean,
   ) => {
+    previews: (
+      snapshot: SimianSpaceSnapshot,
+      overview: boolean,
+    ) => ReadonlyMap<string, string> | undefined;
     present: (
       reduced: boolean,
       snapshot: SimianSpaceSnapshot,
@@ -240,6 +244,24 @@ test('keep departed slots until a new sibling needs the last one', () => {
   expect(newest.quadrant).toBe(initial.quadrant);
 });
 
+test('recycle the lowest departed number without moving surviving systems', () => {
+  const choices = new Map<string, number>();
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const sky = (id: string) =>
+    placeRecipe({ kind: 'system', id, siblings: ids, parent: machine }, choices);
+  const stable = ids.map(sky);
+  expect(stable.map((s) => s.marker)).toEqual([null, null, null, 4, 5, 6]);
+  for (let turn = 0; turn < 200; turn++) {
+    const index = turn % 2 ? 3 : 4;
+    const id = `new-${turn}`;
+    ids[index] = id;
+    expect(sky(id).marker).toBe(index + 1);
+    stable[index] = sky(id);
+    expect(ids.map(sky)).toEqual(stable);
+    expect(choices.size).toBe(ids.length + new Set([...machine.siblings, machine.id]).size);
+  }
+});
+
 test('a broken list recovers atomically and Demo and Live never share assignments', async () => {
   const home = mkdtempSync(join(tmpdir(), 'sky-choices-'));
   try {
@@ -267,4 +289,49 @@ test('a broken list recovers atomically and Demo and Live never share assignment
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test('preview only the visible overview, one factory at a time, ignoring stale completions', async () => {
+  let visible = false;
+  let task: Promise<void> | undefined;
+  let notices = 0;
+  const calls: string[] = [];
+  const cx = {
+    spawn: (run: (ctx: unknown) => Promise<void>) => {
+      task = run(cx);
+    },
+    notify: () => {
+      notices++;
+    },
+  };
+  const skies = new PlaceSkies(
+    {
+      forPlace: (place) => {
+        calls.push(place.id);
+        return Promise.resolve(place.id);
+      },
+    },
+    () => visible,
+  );
+  const snapshot = buildDemoSnapshot(1);
+  const ids = snapshot.factories.map((f) => f.id);
+  const first = skies.previews(snapshot, true);
+  skies.flush(cx);
+  expect(calls).toEqual([]);
+  visible = true;
+  skies.flush(cx);
+  skies.previews(snapshot, false);
+  await task;
+  expect(first?.size).toBe(0);
+  const second = skies.previews(snapshot, true);
+  for (const _ of ids) {
+    skies.flush(cx);
+    skies.flush(cx);
+    await task;
+  }
+  skies.flush(cx);
+  expect(skies.previews(buildDemoSnapshot(2), true)).toBe(second);
+  expect(calls).toEqual([...ids.slice(0, 1), ...ids]);
+  expect(Array.from(second?.values() ?? [])).toEqual(ids);
+  expect(notices).toBe(ids.length);
 });

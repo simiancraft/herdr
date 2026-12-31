@@ -16,6 +16,7 @@ import { navigate } from './model/nav/reduce.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
 import { cameraFields, createInitialNavState } from './model/nav/state.ts';
 import { RenderMeter } from './model/render-meter.ts';
+import { showsFactoryOverview } from './model/select/selection.ts';
 import { AgentWorlds } from './runtime/agent-worlds.ts';
 import {
   buildFrameContext,
@@ -322,6 +323,10 @@ export default class SimianSpace extends View {
 
     const canvasT0 = hudEnabled ? Date.now() : 0;
     const canvasZone = renderActiveCanvasZone(frame, {
+      factorySkies: this.skies.previews(
+        snapshot,
+        showsFactoryOverview(snapshot, activeTab, cameraFields(this.nav.camera).factoryId),
+      ),
       focusedMemberId,
       focusedAgentId: this.focus.focusedAgentId(),
       rememberedAgentId: this.focus.rememberedAgentId(),

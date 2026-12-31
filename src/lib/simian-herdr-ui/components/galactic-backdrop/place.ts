@@ -56,11 +56,14 @@ function allocate(
   const present = new Set(peers.map((id) => group + opaqueKey(id)));
   const retired = new Map<number, string>();
   const used = new Set<number>();
+  const departed = new Map<number, string>();
   const numbers = new Set<number>();
   for (const [id, value] of choices) {
     if (!id.startsWith(group)) continue;
-    if (value >= slots) numbers.add(Math.floor(value / slots));
-    else {
+    if (value >= slots) {
+      if (present.has(id)) numbers.add(Math.floor(value / slots));
+      else departed.set(Math.floor(value / slots), id);
+    } else {
       used.add(value);
       if (!present.has(id)) retired.set(value, id);
     }
@@ -95,6 +98,8 @@ function allocate(
     // A numbered overflow entry can reuse a visual slot, but never another place's number.
     if (best < 0) {
       while (numbers.has(nextNumber)) nextNumber++;
+      const former = departed.get(nextNumber);
+      if (former !== undefined) choices.delete(former);
       choices.set(id, slots * nextNumber + slot);
       nextNumber++;
     } else {

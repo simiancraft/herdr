@@ -16,6 +16,12 @@ interface Request {
 }
 
 export class PlaceSkies {
+  private visit: {
+    mode: SimianSpaceSnapshot['mode'];
+    ids: string[];
+    paths: Map<string, string>;
+    next: number;
+  } | null = null;
   private base: string | null = null;
   private overlays: SkyBlendLayer[] = [];
   private sequence = 0;
@@ -104,6 +110,52 @@ export class PlaceSkies {
     };
   }
 
+  previews(snapshot: SimianSpaceSnapshot, overview: boolean) {
+    if (this.closed || !overview) {
+      this.visit = null;
+      return undefined;
+    }
+    const ids = snapshot.factories.map((f) => f.id);
+    const old = this.visit;
+    if (
+      old &&
+      old.mode === snapshot.mode &&
+      old.ids.length === ids.length &&
+      ids.every((id, i) => id === old.ids[i])
+    )
+      return old.paths;
+    this.visit = { mode: snapshot.mode, ids, paths: new Map(), next: 0 };
+    return this.visit.paths;
+  }
+
+  private preview(cx: Context) {
+    const visit = this.visit;
+    if (!visit) return;
+    const id = visit.ids[visit.next];
+    if (id === undefined) return;
+    this.loading = true;
+    cx.spawn(async (task) => {
+      const current = () => this.visit === visit && this.visible();
+      try {
+        if (!current()) return;
+        const path = await this.store.forPlace(
+          { kind: 'factory', id, siblings: visit.ids },
+          visit.mode,
+          current,
+        );
+        if (current() && path) {
+          visit.paths.set(id, path);
+          task.notify();
+        }
+      } catch {
+        // Leave the numbered fallback until the next visit.
+      } finally {
+        if (current()) visit.next++;
+        this.loading = false;
+      }
+    });
+  }
+
   flush(cx: Context): void {
     const layer = this.overlays.at(-1);
     if (layer && !this.closed && this.visible()) {
@@ -115,7 +167,11 @@ export class PlaceSkies {
       }
     }
     const request = this.pending;
-    if (!request || this.closed || this.loading || !this.visible()) return;
+    if (this.closed || this.loading || !this.visible()) return;
+    if (!request) {
+      this.preview(cx);
+      return;
+    }
     this.loading = true;
     cx.spawn(async (task) => {
       const current = () => !this.closed && this.pending === request && this.visible();
@@ -150,6 +206,7 @@ export class PlaceSkies {
 
   close(): void {
     this.closed = true;
+    this.visit = null;
     this.overlays = [];
     this.pending = null;
     this.path = null;
