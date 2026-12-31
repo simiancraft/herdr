@@ -57,6 +57,7 @@ export function renderComponentsTab(props?: ComponentsTabProps): NativeElement {
     density: props?.density,
     reducedMotion: props?.reducedMotion,
   });
+  baseEnv.host?.beginTabOrderPass();
 
   if (entries.length === 0) {
     return renderEmptyComponentsCatalogue(baseEnv.tokens, baseEnv.skin, baseEnv.host, props);
@@ -159,6 +160,28 @@ function renderHydratedComponentsCatalogue(
       ? (density: KitDensity) => browserInstance.api.setDensity(density)
       : undefined;
 
+  const headerZone = renderComponentsHeader({
+    tokens: baseEnv.tokens,
+    skin: baseEnv.skin,
+    host: baseEnv.host,
+    density: activeDensity,
+    reducedMotion: baseEnv.reducedMotion,
+    componentCount: entries.length,
+    sceneCount: totalScenes,
+    platformLabel: props?.platformLabel,
+  });
+
+  const controlsZone = renderComponentsToolbar({
+    ctx,
+    tokens: baseEnv.tokens,
+    entries,
+    catalogueIndex,
+    activeCategory,
+    activeDensity,
+    onSelectCategory,
+    onDensityChange,
+  });
+
   const paginationZone =
     totalPages > 1
       ? renderComponentsPagination({
@@ -172,6 +195,15 @@ function renderHydratedComponentsCatalogue(
           onPageChange,
         })
       : null;
+
+  const jumpBarZone = renderComponentsJumpBar({
+    ctx,
+    tokens: baseEnv.tokens,
+    categoryEntries: catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
+    jumpLabelById: catalogueIndex.jumpLabelById,
+    selectedId,
+    onSelectComponent,
+  });
 
   const entriesZone = v_flex()
     .id('components-entries-list')
@@ -197,34 +229,9 @@ function renderHydratedComponentsCatalogue(
     );
 
   return componentsScreenLayout({
-    headerZone: renderComponentsHeader({
-      tokens: baseEnv.tokens,
-      skin: baseEnv.skin,
-      host: baseEnv.host,
-      density: activeDensity,
-      reducedMotion: baseEnv.reducedMotion,
-      componentCount: entries.length,
-      sceneCount: totalScenes,
-      platformLabel: props?.platformLabel,
-    }),
-    controlsZone: renderComponentsToolbar({
-      ctx,
-      tokens: baseEnv.tokens,
-      entries,
-      catalogueIndex,
-      activeCategory,
-      activeDensity,
-      onSelectCategory,
-      onDensityChange,
-    }),
-    jumpBarZone: renderComponentsJumpBar({
-      ctx,
-      tokens: baseEnv.tokens,
-      categoryEntries: catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
-      jumpLabelById: catalogueIndex.jumpLabelById,
-      selectedId,
-      onSelectComponent,
-    }),
+    headerZone,
+    controlsZone,
+    jumpBarZone,
     paginationZone,
     entriesZone,
   });

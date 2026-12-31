@@ -28122,6 +28122,8 @@ function createKitHost() {
   const inputStates = /* @__PURE__ */ new Map();
   const textareaStates = /* @__PURE__ */ new Map();
   const tasks = /* @__PURE__ */ new Set();
+  const tabStops = [];
+  const tabStopIndices = /* @__PURE__ */ new Map();
   let activeFocusAddress = null;
   let interactionCount = 0;
   let lastTarget = null;
@@ -28135,6 +28137,52 @@ function createKitHost() {
     const created = cx.focus_handle();
     focusHandles.set(partAddress, created);
     return created;
+  };
+  const resolveActiveFocusAddress = () => {
+    if (activeFocusAddress === null) {
+      return null;
+    }
+    if (inputStates.has(activeFocusAddress) || textareaStates.has(activeFocusAddress)) {
+      return activeFocusAddress;
+    }
+    const handle = focusHandles.get(activeFocusAddress);
+    if (handle !== void 0 && !handle.is_focused()) {
+      return null;
+    }
+    return activeFocusAddress;
+  };
+  const blurNativeEditors = (address) => {
+    inputStates.get(address)?.blur();
+    textareaStates.get(address)?.blur();
+  };
+  const notifyTabStopBlur = (address) => {
+    const idx = tabStopIndices.get(address);
+    if (idx !== void 0) {
+      tabStops[idx]?.onBlur?.();
+    }
+  };
+  const clearFocus = () => {
+    if (activeFocusAddress !== null) {
+      const prev = activeFocusAddress;
+      activeFocusAddress = null;
+      blurNativeEditors(prev);
+      notifyTabStopBlur(prev);
+    }
+  };
+  const activateTabStop = (stop, cx) => {
+    const prev = resolveActiveFocusAddress();
+    activeFocusAddress = stop.address;
+    if (prev !== null && prev !== stop.address) {
+      blurNativeEditors(prev);
+      notifyTabStopBlur(prev);
+    }
+    if (stop.isTextEditor === true && stop.onFocus !== void 0) {
+      stop.onFocus(cx);
+    } else {
+      const handle = ensureFocusHandle(stop.address, cx);
+      handle.focus();
+      stop.onFocus?.(cx);
+    }
   };
   return {
     use: (primitive, options) => {
@@ -28182,6 +28230,9 @@ function createKitHost() {
       return created;
     },
     focusPart: (partAddress, cx) => {
+      if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
+        blurNativeEditors(activeFocusAddress);
+      }
       activeFocusAddress = partAddress;
       if (cx !== void 0) {
         const handle = ensureFocusHandle(partAddress, cx);
@@ -28190,17 +28241,103 @@ function createKitHost() {
         focusHandles.get(partAddress)?.focus();
       }
     },
+    focusEditorPart: (partAddress) => {
+      if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
+        blurNativeEditors(activeFocusAddress);
+      }
+      activeFocusAddress = partAddress;
+    },
     blurPart: (partAddress) => {
       if (activeFocusAddress === partAddress) {
         activeFocusAddress = null;
       }
     },
+    clearFocus,
     isPartFocused: (partAddress) => {
-      if (activeFocusAddress === partAddress) return true;
+      const current = resolveActiveFocusAddress();
+      if (current !== null) {
+        return current === partAddress;
+      }
+      if (activeFocusAddress !== null) {
+        return false;
+      }
       const handle = focusHandles.get(partAddress);
       return handle?.is_focused() === true;
     },
-    focusedPartAddress: () => activeFocusAddress,
+    focusedPartAddress: () => resolveActiveFocusAddress(),
+    hasFocusedPart: () => resolveActiveFocusAddress() !== null,
+    beginTabOrderPass: () => {
+      tabStops.length = 0;
+      tabStopIndices.clear();
+    },
+    registerTabStop: (stop) => {
+      const existingIdx = tabStopIndices.get(stop.address);
+      if (existingIdx !== void 0) {
+        if (tabStops[existingIdx]?.isTextEditor === true && stop.isTextEditor !== true) {
+          return;
+        }
+        tabStops[existingIdx] = stop;
+        return;
+      }
+      tabStopIndices.set(stop.address, tabStops.length);
+      tabStops.push(stop);
+    },
+    focusBoundary: (edge, cx) => {
+      const target = edge === "first" ? tabStops[0] : tabStops[tabStops.length - 1];
+      if (target === void 0) {
+        return false;
+      }
+      activateTabStop(target, cx);
+      return true;
+    },
+    moveFocus: (direction, cx) => {
+      const current = resolveActiveFocusAddress();
+      if (current === null) {
+        return "none";
+      }
+      if (tabStops.length === 0) {
+        clearFocus();
+        return direction === "next" ? "leave-end" : "leave-start";
+      }
+      let idx = tabStopIndices.get(current);
+      if (idx === void 0) {
+        const colonIdx = current.indexOf(":");
+        if (colonIdx > 0) {
+          const instancePrefix = current.slice(0, colonIdx + 1);
+          for (let i = 0; i < tabStops.length; i += 1) {
+            if (tabStops[i]?.address.startsWith(instancePrefix)) {
+              idx = i;
+              break;
+            }
+          }
+        }
+      }
+      if (idx === void 0) {
+        const fallback = direction === "next" ? tabStops[0] : tabStops[tabStops.length - 1];
+        if (fallback === void 0) {
+          clearFocus();
+          return direction === "next" ? "leave-end" : "leave-start";
+        }
+        activateTabStop(fallback, cx);
+        return "moved";
+      }
+      const nextIdx = direction === "next" ? idx + 1 : idx - 1;
+      if (nextIdx < 0) {
+        clearFocus();
+        return "leave-start";
+      }
+      if (nextIdx >= tabStops.length) {
+        clearFocus();
+        return "leave-end";
+      }
+      const target = tabStops[nextIdx];
+      if (target === void 0) {
+        clearFocus();
+        return direction === "next" ? "leave-end" : "leave-start";
+      }
+      activateTabStop(target, cx);
+      return "moved";
+    },
     recordInteraction: (target, source) => {
       interactionCount += 1;
       lastTarget = target;
@@ -28245,6 +28382,8 @@ function createKitHost() {
         textareaState.release();
       }
       textareaStates.clear();
+      tabStops.length = 0;
+      tabStopIndices.clear();
       activeFocusAddress = null;
     }
   };
@@ -28390,13 +28529,20 @@ function renderPart(options) {
   const isNativeDisabled = stateRecord.disabled === true && part.attrs["aria-disabled"] !== "true";
   const isSemanticallyDisabled = stateRecord.disabled === true || part.attrs["aria-disabled"] === "true";
   const isFocusable = part.focusMode !== void 0;
-  const hasAnyEvents = isFocusable || part.hasPress || part.onKeyDown !== void 0 || part.onKeyUp !== void 0 || part.onPointerDown !== void 0 || part.onPointerUp !== void 0 || part.onPointerMove !== void 0 || part.onHoverChange !== void 0 || part.onWheel !== void 0 || part.onFocus !== void 0 || part.onBlur !== void 0;
+  const hasAnyEvents = isFocusable || options.tabIndex !== void 0 || part.hasPress || part.onKeyDown !== void 0 || part.onKeyUp !== void 0 || part.onPointerDown !== void 0 || part.onPointerUp !== void 0 || part.onPointerMove !== void 0 || part.onHoverChange !== void 0 || part.onWheel !== void 0 || part.onFocus !== void 0 || part.onBlur !== void 0;
   const partAddress = hasAnyEvents ? formatPartAddress(part.instanceId, part.slot, part.key) : "";
   const isFocused = options.focused === true || stateRecord.focused === true || (isFocusable && env.host !== void 0 ? env.host.isPartFocused(partAddress) : false);
   const resolvedTabOrder = isFocusable || options.tabIndex !== void 0 ? resolveTabOrder(part, options.tabIndex, isNativeDisabled) : TAB_ORDER_NONE;
   if (resolvedTabOrder.tabIndex !== null) {
     el.tab_index(resolvedTabOrder.tabIndex);
     el.tab_stop(resolvedTabOrder.tabStop);
+    if (resolvedTabOrder.tabStop && env.host !== void 0 && partAddress.length > 0) {
+      env.host.registerTabStop({
+        address: partAddress,
+        onFocus: part.onFocus !== void 0 ? () => part.onFocus?.() : void 0,
+        onBlur: part.onBlur !== void 0 ? () => part.onBlur?.() : void 0
+      });
+    }
   } else if (isNativeDisabled && isFocusable) {
     el.tab_stop(false);
   }
@@ -45325,6 +45471,27 @@ function renderHostedInputEditor(options) {
   const readOnly = options.readOnly === true;
   const placeholder = options.placeholder ?? "";
   const activeState = options.inputState ?? host?.getInputState(address);
+  if (!disabled && host !== void 0) {
+    host.registerTabStop({
+      address,
+      isTextEditor: true,
+      onFocus: () => {
+        const state = options.inputState ?? host.ensureInputState(address, {
+          placeholder,
+          value: options.value
+        });
+        syncInputState(state, options);
+        host.focusEditorPart(address);
+        state.focus();
+        options.onFocusChange?.(true);
+      },
+      onBlur: () => {
+        const current = options.inputState ?? host.getInputState(address);
+        current?.blur();
+        options.onFocusChange?.(false);
+      }
+    });
+  }
   if (activeState !== void 0 && !disabled) {
     syncInputState(activeState, options);
     return h_flex59().id(options.id).flex_1().min_w(tokens.space.s0).items_center().on_mouse_down("left", (_ev, cx) => {
@@ -45340,7 +45507,7 @@ function renderHostedInputEditor(options) {
         value: options.value
       });
       syncInputState(created, options);
-      host.focusPart(address, cx);
+      host.focusEditorPart(address);
       host.recordInteraction(address, "pointer");
       created.focus();
       options.onFocusChange?.(true);
@@ -45358,6 +45525,28 @@ function renderHostedTextareaEditor(options) {
   const readOnly = options.readOnly === true;
   const placeholder = options.placeholder ?? "";
   const activeState = options.textareaState ?? host?.getTextareaState(address);
+  if (!disabled && host !== void 0) {
+    host.registerTabStop({
+      address,
+      isTextEditor: true,
+      onFocus: () => {
+        const state = options.textareaState ?? host.ensureTextareaState(address, {
+          placeholder,
+          value: options.value,
+          rows: options.rows
+        });
+        syncTextareaState(state, options);
+        host.focusEditorPart(address);
+        state.focus();
+        options.onFocusChange?.(true);
+      },
+      onBlur: () => {
+        const current = options.textareaState ?? host.getTextareaState(address);
+        current?.blur();
+        options.onFocusChange?.(false);
+      }
+    });
+  }
   if (activeState !== void 0 && !disabled) {
     syncTextareaState(activeState, options);
     return div80().id(options.id).w_full().min_w(tokens.space.s0).on_mouse_down("left", (_ev, cx) => {
@@ -45374,7 +45563,7 @@ function renderHostedTextareaEditor(options) {
         rows: options.rows
       });
       syncTextareaState(created, options);
-      host.focusPart(address, cx);
+      host.focusEditorPart(address);
       host.recordInteraction(address, "pointer");
       created.focus();
       options.onFocusChange?.(true);
@@ -45429,7 +45618,7 @@ function ensureWiredState(state, host, address, options) {
     cx.notify();
   });
   state.on("focus", (_ev, cx) => {
-    host?.focusPart(address, cx);
+    host?.focusEditorPart(address);
     binding.onFocusChange?.(true);
     cx.notify();
   });
@@ -84161,34 +84350,92 @@ function resolveCatalogueJumpPillStyles(ctx) {
       },
       NEUTRAL_SKIN
     ),
+    focused: resolvePartStyle(
+      env.skin,
+      env.tokens,
+      {
+        component: "button",
+        part: "root",
+        variant: "subtle",
+        size: "sm",
+        density: env.density,
+        states: ["focused"]
+      },
+      NEUTRAL_SKIN
+    ),
+    selectedFocused: resolvePartStyle(
+      env.skin,
+      env.tokens,
+      {
+        component: "button",
+        part: "root",
+        variant: "subtle",
+        size: "sm",
+        density: env.density,
+        states: ["selected", "focused"]
+      },
+      NEUTRAL_SKIN
+    ),
     reducedMotion: env.reducedMotion
   };
 }
 function renderCatalogueJumpPill(options) {
-  const style = options.selected ? options.styles.selected : options.styles.rest;
-  const pill = h_flex125().id(options.id).role("button").tab_index(0).tab_stop(true).pressed(options.selected);
+  const isFocused = options.host?.isPartFocused(options.id) === true;
+  const isTabStop = options.isTabStop ?? true;
+  const style = options.selected ? isFocused ? options.styles.selectedFocused : options.styles.selected : isFocused ? options.styles.focused : options.styles.rest;
+  const pill = h_flex125().id(options.id).role("button").tab_index(isTabStop ? 0 : -1).tab_stop(isTabStop).pressed(options.selected);
+  if (options.host !== void 0) {
+    if (isTabStop) {
+      options.host.registerTabStop({ address: options.id });
+    }
+    const existingHandle = options.host.getFocusHandle(options.id);
+    if (existingHandle !== void 0) {
+      pill.track_focus(existingHandle);
+    }
+  }
   applySkinStyle(pill, style, options.id, { reducedMotion: options.styles.reducedMotion });
   pill.child(options.label);
   const onPress = options.onPress;
+  const onMoveFocus = options.onMoveFocus;
   if (onPress !== void 0) {
     pill.on_click((_ev, cx) => {
       cx.stop_propagation();
+      options.host?.focusPart(options.id, cx);
       options.host?.recordInteraction(options.id, "pointer");
       onPress();
       if (typeof cx.notify === "function") {
         cx.notify();
       }
     });
+  }
+  if (onPress !== void 0 || onMoveFocus !== void 0) {
     pill.on_key_down((keyEv, cx) => {
       const lower = keyEv.key.toLowerCase();
-      if (lower === "enter" || lower === "return" || lower === "space" || lower === " ") {
+      if (onPress !== void 0 && (lower === "enter" || lower === "return" || lower === "space" || lower === " ")) {
         cx.stop_propagation();
         if (keyEv.is_held !== true) {
+          options.host?.focusPart(options.id, cx);
           options.host?.recordInteraction(options.id, "keyboard");
           onPress();
           if (typeof cx.notify === "function") {
             cx.notify();
           }
+        }
+        return;
+      }
+      if (onMoveFocus !== void 0) {
+        if (lower === "left" || lower === "arrowleft" || lower === "up" || lower === "arrowup") {
+          cx.stop_propagation();
+          onMoveFocus("prev", cx);
+        } else if (lower === "right" || lower === "arrowright" || lower === "down" || lower === "arrowdown") {
+          cx.stop_propagation();
+          onMoveFocus("next", cx);
+        } else if (lower === "home") {
+          cx.stop_propagation();
+          onMoveFocus("first", cx);
+        } else if (lower === "end") {
+          cx.stop_propagation();
+          onMoveFocus("last", cx);
         }
       }
     });
@@ -84431,26 +84678,51 @@ function renderComponentsJumpBar(props2) {
   const sortedEntries = labelMap !== void 0 ? categoryEntries : [...categoryEntries].sort(
     (a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" })
   );
+  const pillIds = [
+    "components-jump-paged",
+    ...sortedEntries.map((entry) => `components-jump-${entry.id}`)
+  ];
+  const focusedAddr = ctx.host?.focusedPartAddress() ?? null;
+  const selectedPillId = selectedId !== null && pillIds.includes(`components-jump-${selectedId}`) ? `components-jump-${selectedId}` : "components-jump-paged";
+  const activeTabStopId = focusedAddr !== null && pillIds.includes(focusedAddr) ? focusedAddr : selectedPillId;
+  const moveJumpFocus = (fromIdx, step, cx) => {
+    if (pillIds.length === 0) return;
+    let nextIdx = fromIdx;
+    if (step === "first") nextIdx = 0;
+    else if (step === "last") nextIdx = pillIds.length - 1;
+    else if (step === "prev") nextIdx = (fromIdx - 1 + pillIds.length) % pillIds.length;
+    else nextIdx = (fromIdx + 1) % pillIds.length;
+    const nextId = pillIds[nextIdx];
+    if (nextId !== void 0) {
+      ctx.host?.focusPart(nextId, cx);
+      if (typeof cx.notify === "function") cx.notify();
+    }
+  };
   return h_flex128().id("components-jump-bar").w_full().gap(t.space.s6).items_center().flex_wrap().child(
     renderCatalogueJumpPill({
       id: "components-jump-paged",
       label: `Paged view (${sortedEntries.length})`,
       selected: selectedId === null,
+      isTabStop: activeTabStopId === "components-jump-paged",
       styles: pillStyles,
       host: ctx.host,
-      onPress: onSelectComponent !== void 0 ? () => onSelectComponent(null) : void 0
+      onPress: onSelectComponent !== void 0 ? () => onSelectComponent(null) : void 0,
+      onMoveFocus: (step, cx) => moveJumpFocus(0, step, cx)
     })
   ).children(
-    sortedEntries.map(
-      (entry) => renderCatalogueJumpPill({
-        id: `components-jump-${entry.id}`,
+    sortedEntries.map((entry, idx) => {
+      const pillId = `components-jump-${entry.id}`;
+      return renderCatalogueJumpPill({
+        id: pillId,
         label: labelMap?.get(entry.id) ?? `${entry.title} (${entry.scenes.length})`,
         selected: selectedId === entry.id,
+        isTabStop: activeTabStopId === pillId,
         styles: pillStyles,
         host: ctx.host,
-        onPress: onSelectComponent !== void 0 ? () => onSelectComponent(entry.id) : void 0
-      })
-    )
+        onPress: onSelectComponent !== void 0 ? () => onSelectComponent(entry.id) : void 0,
+        onMoveFocus: (step, cx) => moveJumpFocus(idx + 1, step, cx)
+      });
+    })
   );
 }
 function renderComponentsPagination(props2) {
@@ -84494,6 +84766,7 @@ function renderComponentsTab(props2) {
     density: props2?.density,
     reducedMotion: props2?.reducedMotion
   });
+  baseEnv.host?.beginTabOrderPass();
   if (entries.length === 0) {
     return renderEmptyComponentsCatalogue(baseEnv.tokens, baseEnv.skin, baseEnv.host, props2);
   }
@@ -84549,6 +84822,26 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
   const onSelectComponent = browserInstance !== null ? (id) => browserInstance.api.setSelectedId(id) : void 0;
   const onPageChange = browserInstance !== null ? (page) => browserInstance.api.setPage(page) : void 0;
   const onDensityChange = browserInstance !== null ? (density) => browserInstance.api.setDensity(density) : void 0;
+  const headerZone = renderComponentsHeader({
+    tokens: baseEnv.tokens,
+    skin: baseEnv.skin,
+    host: baseEnv.host,
+    density: activeDensity,
+    reducedMotion: baseEnv.reducedMotion,
+    componentCount: entries.length,
+    sceneCount: totalScenes,
+    platformLabel: props2?.platformLabel
+  });
+  const controlsZone = renderComponentsToolbar({
+    ctx,
+    tokens: baseEnv.tokens,
+    entries,
+    catalogueIndex,
+    activeCategory,
+    activeDensity,
+    onSelectCategory,
+    onDensityChange
+  });
   const paginationZone = totalPages > 1 ? renderComponentsPagination({
     ctx,
     tokens: baseEnv.tokens,
@@ -84559,6 +84852,14 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     totalMatching,
     onPageChange
   }) : null;
+  const jumpBarZone = renderComponentsJumpBar({
+    ctx,
+    tokens: baseEnv.tokens,
+    categoryEntries: catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
+    jumpLabelById: catalogueIndex.jumpLabelById,
+    selectedId,
+    onSelectComponent
+  });
   const entriesZone = v_flex131().id("components-entries-list").w_full().gap(baseEnv.tokens.space.s12).children(
     pageEntries.map(
       (entry) => renderComponentsEntryCard({
@@ -84572,34 +84873,9 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     )
   );
   return componentsScreenLayout({
-    headerZone: renderComponentsHeader({
-      tokens: baseEnv.tokens,
-      skin: baseEnv.skin,
-      host: baseEnv.host,
-      density: activeDensity,
-      reducedMotion: baseEnv.reducedMotion,
-      componentCount: entries.length,
-      sceneCount: totalScenes,
-      platformLabel: props2?.platformLabel
-    }),
-    controlsZone: renderComponentsToolbar({
-      ctx,
-      tokens: baseEnv.tokens,
-      entries,
-      catalogueIndex,
-      activeCategory,
-      activeDensity,
-      onSelectCategory,
-      onDensityChange
-    }),
-    jumpBarZone: renderComponentsJumpBar({
-      ctx,
-      tokens: baseEnv.tokens,
-      categoryEntries: catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
-      jumpLabelById: catalogueIndex.jumpLabelById,
-      selectedId,
-      onSelectComponent
-    }),
+    headerZone,
+    controlsZone,
+    jumpBarZone,
     paginationZone,
     entriesZone
   });
@@ -84620,6 +84896,18 @@ var ComponentsController = class {
   }
   renderCanvas(reducedMotion, canvasWidth) {
     return renderComponentsTab(this.renderContext(reducedMotion, canvasWidth));
+  }
+  hasFocus() {
+    return this.host.hasFocusedPart();
+  }
+  clearFocus() {
+    this.host.clearFocus();
+  }
+  focusBoundary(edge, cx) {
+    return this.host.focusBoundary(edge, cx);
+  }
+  moveFocus(direction, cx) {
+    return this.host.moveFocus(direction, cx);
   }
   close() {
     this.host.dispose();
@@ -90612,6 +90900,14 @@ function reduceFocus(rawState, action, path) {
       return reduceEnterModal(rawState, action, path);
     case "exit-modal":
       return reduceExitModal(rawState, action, path);
+    case "focus-stop": {
+      const stop = findStop(path, action.stopId);
+      const member = stop !== null ? resolveMemberForStop(rawState, stop) : null;
+      if (stop !== null && member !== null) {
+        return focusOn(rawState, stop, member, path, { visible: true, reveal: true });
+      }
+      return { state: rawState, effect: { kind: "none" } };
+    }
     case "reconcile":
       return { state: reconcileFocus(rawState, path), effect: { kind: "none" } };
     case "enter-keyboard":
@@ -91086,6 +91382,7 @@ var FocusController = class {
     this.aboutOpen = true;
     this.aboutError = null;
     this.heldActivationKeys.clear();
+    this.deps.canvasFocus?.clearFocus();
     this.focusHandle?.focus();
     this.lastRootFocused = this.ownsKeyboardFocus();
     this.pointerFocused = false;
@@ -91199,8 +91496,16 @@ var FocusController = class {
     this.state = reconcileFocus(this.state, focusPath);
   }
   activateTarget(target, source, cx, pointerAdopt) {
-    if (source === "pointer" && pointerAdopt !== void 0) {
-      this.adoptPointer(pointerAdopt.stopId, pointerAdopt.memberId);
+    if (source === "pointer") {
+      if (this.deps.canvasFocus?.hasFocus() === true) {
+        this.deps.canvasFocus.clearFocus();
+        this.pointerFocused = true;
+        this.focusHandle?.focus();
+        this.lastRootFocused = this.ownsKeyboardFocus();
+      }
+      if (pointerAdopt !== void 0) {
+        this.adoptPointer(pointerAdopt.stopId, pointerAdopt.memberId);
+      }
     }
     if (target.kind === "close-overlay") {
       closeModOverlay(this.deps.getOverlayId());
@@ -91239,6 +91544,57 @@ var FocusController = class {
     }
   }
   handleTabAction(direction, cx) {
+    const canvasFocus = this.deps.canvasFocus;
+    const canvasActive = !this.aboutOpen && canvasFocus?.isActiveTab() === true;
+    if (canvasActive && canvasFocus?.hasFocus() === true) {
+      this.deps.onResetClickSuppression();
+      this.heldActivationKeys.clear();
+      const step = canvasFocus.moveFocus(direction, cx);
+      if (step === "moved") {
+        if (this.state.visible) {
+          this.state = { ...this.state, visible: false, hintDismissedFor: null };
+        }
+        this.lastRootFocused = this.ownsKeyboardFocus();
+        this.pointerFocused = false;
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      }
+      if (step === "leave-start" || step === "leave-end") {
+        this.focusHandle?.focus();
+        this.lastRootFocused = true;
+        this.pointerFocused = false;
+        const path2 = this.buildPath();
+        const neighbor = resolveCanvasNeighborStop(
+          path2,
+          step === "leave-start" ? "before" : "after"
+        );
+        if (neighbor !== null) {
+          this.state = reduceFocus(
+            this.state,
+            { type: "focus-stop", stopId: neighbor.id },
+            path2
+          ).state;
+          cx.stop_propagation();
+          cx.notify();
+          return;
+        }
+        if (!path2.wrapAtEnds) {
+          this.state = { ...this.state, visible: false, hintDismissedFor: null };
+          this.applyEffect({ kind: "leave-host", direction }, cx);
+          cx.stop_propagation();
+          cx.notify();
+          return;
+        }
+        const defaultTab2 = cameraFields(this.deps.getNav().camera).tab;
+        this.performAction(
+          { type: direction === "next" ? "tab-next" : "tab-prev", defaultTab: defaultTab2 },
+          path2,
+          cx
+        );
+        return;
+      }
+    }
     if (!this.ownsKeyboardFocus()) return;
     this.lastRootFocused = true;
     this.pointerFocused = false;
@@ -91250,10 +91606,25 @@ var FocusController = class {
       this.focusedInput = null;
       this.focusHandle?.focus();
     }
+    const path = this.buildPath();
+    if (canvasActive && canvasFocus !== void 0 && this.state.activeStopId !== null) {
+      const preStop = resolveCanvasNeighborStop(path, "before");
+      const postStop = resolveCanvasNeighborStop(path, "after");
+      const enterFirst = direction === "next" && preStop !== null && this.state.activeStopId === preStop.id;
+      const enterLast = direction === "prev" && postStop !== null && this.state.activeStopId === postStop.id;
+      if (enterFirst && canvasFocus.focusBoundary("first", cx) || enterLast && canvasFocus.focusBoundary("last", cx)) {
+        this.heldActivationKeys.clear();
+        this.state = { ...this.state, visible: false, hintDismissedFor: null };
+        this.lastRootFocused = this.ownsKeyboardFocus();
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      }
+    }
     const defaultTab = cameraFields(this.deps.getNav().camera).tab;
     this.performAction(
       { type: direction === "next" ? "tab-next" : "tab-prev", defaultTab },
-      this.buildPath(),
+      path,
       cx
     );
   }
@@ -91440,6 +91811,31 @@ var FocusController = class {
     }
   }
 };
+var POST_CANVAS_STOP_IDS = /* @__PURE__ */ new Set([
+  "shell:notice",
+  "shell:return-to-live",
+  "shell:footer-events",
+  "shell:motion",
+  "shell:about"
+]);
+function resolveCanvasNeighborStop(path, side) {
+  if (path.scope !== "shell") return null;
+  if (side === "before") {
+    for (let i = path.stops.length - 1; i >= 0; i -= 1) {
+      const stop = path.stops[i];
+      if (stop !== void 0 && stop.members.length > 0 && !POST_CANVAS_STOP_IDS.has(stop.id)) {
+        return stop;
+      }
+    }
+    return null;
+  }
+  for (const stop of path.stops) {
+    if (stop.members.length > 0 && POST_CANVAS_STOP_IDS.has(stop.id)) {
+      return stop;
+    }
+  }
+  return null;
+}
 function hostWindowBridge() {
   return globalThis.window;
 }
@@ -97715,7 +98111,14 @@ var SimianSpace = class extends View {
     getAgentsScrollHandle: () => this.handles.agentsScroll,
     dispatch: (action, cx) => this.dispatch(action, cx),
     onResetClickSuppression: () => this.pointer.resetSuppression(),
-    openUrl: (url, cx) => this.injectedOpenUrl !== void 0 ? this.injectedOpenUrl(url, cx) : openExternalUrl(url, cx)
+    openUrl: (url, cx) => this.injectedOpenUrl !== void 0 ? this.injectedOpenUrl(url, cx) : openExternalUrl(url, cx),
+    canvasFocus: {
+      isActiveTab: () => cameraFields(this.nav.camera).tab === "components",
+      hasFocus: () => this.components.hasFocus(),
+      clearFocus: () => this.components.clearFocus(),
+      focusBoundary: (edge, cx) => this.components.focusBoundary(edge, cx),
+      moveFocus: (direction, cx) => this.components.moveFocus(direction, cx)
+    }
   });
   handlers = createSurfaceHandlers({
     guardClick: (fn) => this.pointer.guardClick(fn),
@@ -97810,6 +98213,9 @@ var SimianSpace = class extends View {
     this.handles.syncScroll(prev, next, snapshot, index);
     if (cameraFields(next.camera).tab === "agents" && cameraFields(prev.camera).tab !== "agents" && !isChecking())
       this.worlds.prepare(cx);
+    if (cameraFields(prev.camera).tab === "components" && cameraFields(next.camera).tab !== "components") {
+      this.components.clearFocus();
+    }
     this.debug.syncVisibility(cameraFields(next.camera).tab === "debug", next.reducedMotion, cx);
     if (action.type === "toggle-demo" && !next.demoMode && this.factoryLoader.maybeAutoRefresh(loaderHost(cx), Date.now())) {
       return;

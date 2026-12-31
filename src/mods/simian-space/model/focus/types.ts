@@ -133,6 +133,7 @@ export type FocusAction =
       readonly visible: boolean;
     }
   | { readonly type: 'exit-modal'; readonly visible: boolean }
+  | { readonly type: 'focus-stop'; readonly stopId: FocusStopId }
   | { readonly type: 'reconcile' };
 
 export type FocusEffect =

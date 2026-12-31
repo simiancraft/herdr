@@ -535,4 +535,123 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       v3.close(cx);
     }
   });
+
+  test('Tab and Shift+Tab advance across kit controls after pressing a kit button and enter/leave Components in reading order', () => {
+    herdrMock.props = () => ({ demo: true, tab: 'components' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      const tabNext = root.onActions.get('simian-space:focus-next');
+      const tabPrev = root.onActions.get('simian-space:focus-prev');
+      expect(tabNext).toBeDefined();
+      expect(tabPrev).toBeDefined();
+
+      const hasTrackedFocus = (id: string): boolean => {
+        const node = findById(root, id);
+        if (!node) return false;
+        const handle = node.calls.findLast((c) => c.method === 'track_focus')?.args[0] as
+          | { is_focused?: () => boolean }
+          | undefined;
+        return handle?.is_focused?.() === true;
+      };
+
+      // 1. Click "Press me (0)" on Page 1 -> focuses sink-btn-live
+      const liveBtn = findById(root, 'sink-btn-live') as RecordedNode;
+      expect(liveBtn).not.toBeNull();
+      liveBtn.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(collectText(findById(root, 'sink-btn-live') as RecordedNode)).toEqual([
+        'Press me (1)',
+      ]);
+      expect(hasTrackedFocus('sink-btn-live')).toBe(true);
+
+      // 2. Tab x3 moves across subsequent kit controls, skipping native-disabled sink-btn-disabled
+      tabNext?.({ action: 'simian-space:focus-next' }, cx);
+      root = view.render();
+      expect(hasTrackedFocus('sink-btn-live')).toBe(false);
+      expect(hasTrackedFocus('sink-btn-selected')).toBe(true);
+
+      tabNext?.({ action: 'simian-space:focus-next' }, cx);
+      root = view.render();
+      expect(hasTrackedFocus('sink-btn-focused')).toBe(true);
+
+      tabNext?.({ action: 'simian-space:focus-next' }, cx);
+      root = view.render();
+      expect(hasTrackedFocus('sink-btn-focusable-disabled')).toBe(true);
+
+      // 3. Shift+Tab steps backward cleanly onto sink-btn-focused -> sink-btn-selected -> sink-btn-live
+      tabPrev?.({ action: 'simian-space:focus-prev' }, cx);
+      root = view.render();
+      expect(hasTrackedFocus('sink-btn-focused')).toBe(true);
+
+      tabPrev?.({ action: 'simian-space:focus-prev' }, cx);
+      tabPrev?.({ action: 'simian-space:focus-prev' }, cx);
+      root = view.render();
+      expect(hasTrackedFocus('sink-btn-live')).toBe(true);
+
+      // 4. Tab forward to the end of the Components page leaves into post-canvas shell stops and then out of host
+      let stepsToPostCanvas = 0;
+      while (stepsToPostCanvas < 80 && findById(root, 'keyboard-focus-mark') === null) {
+        tabNext?.({ action: 'simian-space:focus-next' }, cx);
+        root = view.render();
+        stepsToPostCanvas += 1;
+      }
+      expect(stepsToPostCanvas).toBeGreaterThan(3);
+      expect(stepsToPostCanvas).toBeLessThan(80);
+      expect(findById(root, 'keyboard-focus-mark')).not.toBeNull();
+      const postCanvasStopNodes = findNodes(
+        root,
+        (n) =>
+          (n.idName?.startsWith('tl-pip-') === true || n.idName === 'toggle-reduced-motion') &&
+          findById(n, 'keyboard-focus-mark') !== null,
+      );
+      expect(postCanvasStopNodes).toHaveLength(1);
+
+      // 5. Shift+Tab from the first post-canvas stop re-enters Components at its last kit control
+      tabPrev?.({ action: 'simian-space:focus-prev' }, cx);
+      root = view.render();
+      expect(findById(root, 'keyboard-focus-mark')).toBeNull();
+
+      // 6. Shift+Tab back to the top of Components exits onto pre-canvas shell:back-crumbs (top-back)
+      let stepsToPreCanvas = 0;
+      while (stepsToPreCanvas < 100 && findById(root, 'keyboard-focus-mark') === null) {
+        tabPrev?.({ action: 'simian-space:focus-prev' }, cx);
+        root = view.render();
+        stepsToPreCanvas += 1;
+      }
+      expect(stepsToPreCanvas).toBeGreaterThan(3);
+      expect(stepsToPreCanvas).toBeLessThan(100);
+      expect(
+        findById(findById(root, 'top-back') as RecordedNode, 'keyboard-focus-mark'),
+      ).not.toBeNull();
+
+      // 7. Tab from top-back enters Components at its very first toolbar button (components-cat-all)
+      tabNext?.({ action: 'simian-space:focus-next' }, cx);
+      root = view.render();
+      expect(findById(root, 'keyboard-focus-mark')).toBeNull();
+      expect(hasTrackedFocus('components-cat-all')).toBe(true);
+
+      // 8. Jump to Input component and verify Tab enters and leaves hosted InputState editors without trapping
+      const jumpInput = findById(root, 'components-jump-input') as RecordedNode;
+      expect(jumpInput).not.toBeNull();
+      jumpInput.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(hasTrackedFocus('components-jump-input')).toBe(true);
+
+      const inputsBefore = inputMock.created.length;
+      tabNext?.({ action: 'simian-space:focus-next' }, cx);
+      root = view.render();
+      expect(inputMock.created.length).toBeGreaterThan(inputsBefore);
+      const firstEditor = inputMock.created.at(-1);
+      expect(firstEditor?.focusCalls).toBe(1);
+
+      tabNext?.({ action: 'simian-space:focus-next' }, cx);
+      root = view.render();
+      expect(firstEditor?.blurCalls).toBeGreaterThanOrEqual(1);
+    } finally {
+      view.close(cx);
+    }
+  });
 });

@@ -31,6 +31,7 @@ import type {
   FocusMemberId,
   FocusPath,
   FocusState,
+  FocusStop,
   FocusStopId,
   FocusTarget,
 } from '../model/focus/types.ts';
@@ -57,6 +58,17 @@ interface HostWindowFocusBridge {
   focus_prev?: () => void;
 }
 
+interface CanvasTabFocusBridge {
+  readonly isActiveTab: () => boolean;
+  readonly hasFocus: () => boolean;
+  readonly clearFocus: () => void;
+  readonly focusBoundary: (edge: 'first' | 'last', cx: Context) => boolean;
+  readonly moveFocus: (
+    direction: 'next' | 'prev',
+    cx: Context,
+  ) => 'moved' | 'leave-start' | 'leave-end' | 'none';
+}
+
 export interface FocusControllerDeps {
   getNav: () => NavState;
   setNav: (next: NavState) => void;
@@ -71,6 +83,7 @@ export interface FocusControllerDeps {
   dispatch: (action: NavAction, cx: Context) => void;
   onResetClickSuppression: () => void;
   openUrl?: (url: string, cx: Context) => { readonly error: string | null };
+  canvasFocus?: CanvasTabFocusBridge;
 }
 
 /**
@@ -192,6 +205,7 @@ export class FocusController {
     this.aboutOpen = true;
     this.aboutError = null;
     this.heldActivationKeys.clear();
+    this.deps.canvasFocus?.clearFocus();
     this.focusHandle?.focus();
     this.lastRootFocused = this.ownsKeyboardFocus();
     this.pointerFocused = false;
@@ -333,8 +347,16 @@ export class FocusController {
     cx: Context,
     pointerAdopt?: { readonly stopId: FocusStopId; readonly memberId: FocusMemberId },
   ): void {
-    if (source === 'pointer' && pointerAdopt !== undefined) {
-      this.adoptPointer(pointerAdopt.stopId, pointerAdopt.memberId);
+    if (source === 'pointer') {
+      if (this.deps.canvasFocus?.hasFocus() === true) {
+        this.deps.canvasFocus.clearFocus();
+        this.pointerFocused = true;
+        this.focusHandle?.focus();
+        this.lastRootFocused = this.ownsKeyboardFocus();
+      }
+      if (pointerAdopt !== undefined) {
+        this.adoptPointer(pointerAdopt.stopId, pointerAdopt.memberId);
+      }
     }
     if (target.kind === 'close-overlay') {
       closeModOverlay(this.deps.getOverlayId());
@@ -374,6 +396,59 @@ export class FocusController {
   }
 
   handleTabAction(direction: 'next' | 'prev', cx: Context): void {
+    const canvasFocus = this.deps.canvasFocus;
+    const canvasActive = !this.aboutOpen && canvasFocus?.isActiveTab() === true;
+
+    if (canvasActive && canvasFocus?.hasFocus() === true) {
+      this.deps.onResetClickSuppression();
+      this.heldActivationKeys.clear();
+      const step = canvasFocus.moveFocus(direction, cx);
+      if (step === 'moved') {
+        if (this.state.visible) {
+          this.state = { ...this.state, visible: false, hintDismissedFor: null };
+        }
+        this.lastRootFocused = this.ownsKeyboardFocus();
+        this.pointerFocused = false;
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      }
+      if (step === 'leave-start' || step === 'leave-end') {
+        this.focusHandle?.focus();
+        this.lastRootFocused = true;
+        this.pointerFocused = false;
+        const path = this.buildPath();
+        const neighbor = resolveCanvasNeighborStop(
+          path,
+          step === 'leave-start' ? 'before' : 'after',
+        );
+        if (neighbor !== null) {
+          this.state = reduceFocus(
+            this.state,
+            { type: 'focus-stop', stopId: neighbor.id },
+            path,
+          ).state;
+          cx.stop_propagation();
+          cx.notify();
+          return;
+        }
+        if (!path.wrapAtEnds) {
+          this.state = { ...this.state, visible: false, hintDismissedFor: null };
+          this.applyEffect({ kind: 'leave-host', direction }, cx);
+          cx.stop_propagation();
+          cx.notify();
+          return;
+        }
+        const defaultTab = cameraFields(this.deps.getNav().camera).tab;
+        this.performAction(
+          { type: direction === 'next' ? 'tab-next' : 'tab-prev', defaultTab },
+          path,
+          cx,
+        );
+        return;
+      }
+    }
+
     if (!this.ownsKeyboardFocus()) return;
     this.lastRootFocused = true;
     this.pointerFocused = false;
@@ -385,10 +460,30 @@ export class FocusController {
       this.focusedInput = null;
       this.focusHandle?.focus();
     }
+    const path = this.buildPath();
+    if (canvasActive && canvasFocus !== undefined && this.state.activeStopId !== null) {
+      const preStop = resolveCanvasNeighborStop(path, 'before');
+      const postStop = resolveCanvasNeighborStop(path, 'after');
+      const enterFirst =
+        direction === 'next' && preStop !== null && this.state.activeStopId === preStop.id;
+      const enterLast =
+        direction === 'prev' && postStop !== null && this.state.activeStopId === postStop.id;
+      if (
+        (enterFirst && canvasFocus.focusBoundary('first', cx)) ||
+        (enterLast && canvasFocus.focusBoundary('last', cx))
+      ) {
+        this.heldActivationKeys.clear();
+        this.state = { ...this.state, visible: false, hintDismissedFor: null };
+        this.lastRootFocused = this.ownsKeyboardFocus();
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      }
+    }
     const defaultTab = cameraFields(this.deps.getNav().camera).tab;
     this.performAction(
       { type: direction === 'next' ? 'tab-next' : 'tab-prev', defaultTab },
-      this.buildPath(),
+      path,
       cx,
     );
   }
@@ -590,6 +685,33 @@ export class FocusController {
         return;
     }
   }
+}
+
+const POST_CANVAS_STOP_IDS: ReadonlySet<FocusStopId> = new Set<FocusStopId>([
+  'shell:notice',
+  'shell:return-to-live',
+  'shell:footer-events',
+  'shell:motion',
+  'shell:about',
+]);
+
+function resolveCanvasNeighborStop(path: FocusPath, side: 'before' | 'after'): FocusStop | null {
+  if (path.scope !== 'shell') return null;
+  if (side === 'before') {
+    for (let i = path.stops.length - 1; i >= 0; i -= 1) {
+      const stop = path.stops[i];
+      if (stop !== undefined && stop.members.length > 0 && !POST_CANVAS_STOP_IDS.has(stop.id)) {
+        return stop;
+      }
+    }
+    return null;
+  }
+  for (const stop of path.stops) {
+    if (stop.members.length > 0 && POST_CANVAS_STOP_IDS.has(stop.id)) {
+      return stop;
+    }
+  }
+  return null;
 }
 
 function hostWindowBridge(): HostWindowFocusBridge | undefined {

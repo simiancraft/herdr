@@ -4,8 +4,12 @@
  * density selection, and pagination persist across redraws and dispose cleanly on close.
  */
 
-import type { NativeElement } from 'gpui-kit';
-import { createKitHost, type KitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
+import type { Context, NativeElement } from 'gpui-kit';
+import {
+  createKitHost,
+  type KitHost,
+  type KitTabMoveResult,
+} from '../../../lib/simian-herdr-ui/adapter/host.ts';
 import type { KitRenderContext } from '../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts';
@@ -27,6 +31,22 @@ export class ComponentsController {
 
   renderCanvas(reducedMotion: boolean, canvasWidth?: number): NativeElement {
     return renderComponentsTab(this.renderContext(reducedMotion, canvasWidth));
+  }
+
+  hasFocus(): boolean {
+    return this.host.hasFocusedPart();
+  }
+
+  clearFocus(): void {
+    this.host.clearFocus();
+  }
+
+  focusBoundary(edge: 'first' | 'last', cx: Context): boolean {
+    return this.host.focusBoundary(edge, cx);
+  }
+
+  moveFocus(direction: 'next' | 'prev', cx: Context): KitTabMoveResult {
+    return this.host.moveFocus(direction, cx);
   }
 
   close(): void {
