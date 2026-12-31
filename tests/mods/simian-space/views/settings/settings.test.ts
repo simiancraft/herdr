@@ -13,6 +13,7 @@ import {
   AGENT_USAGE_SWITCH_ID,
   AGENTS_USAGE_OFF_BANNER,
 } from '../../../../../src/mods/simian-space/model/format/usage.ts';
+import { guideHistory } from '../../../../../src/mods/simian-space/model/guide.ts';
 import { shellModePresentation } from '../../../../../src/mods/simian-space/model/mode.ts';
 import {
   destinationHint,
@@ -715,4 +716,23 @@ test('Guide sends disabled session features to Data, without enabling collection
       view.close(cx);
     }
   }
+});
+
+test('Guide examples skip missing records and choose turns and waits independently', () => {
+  const bodies = buildDemoSnapshot(1).bodies;
+  const [, second, third] = bodies;
+  if (!(second && third)) throw new Error('Expected at least three demo agents');
+  const result = guideHistory(bodies, (b) =>
+    b === second
+      ? { finishedTurns: 0, waitingSeconds: 90 }
+      : b === third
+        ? { finishedTurns: 8, waitingSeconds: 0 }
+        : undefined,
+  );
+  expect(result.turns).toEqual({ body: third, value: 8 });
+  expect(result.wait).toEqual({ body: second, value: 90 });
+  expect(
+    guideHistory(bodies, () => ({ finishedTurns: 0, waitingSeconds: null })).turns?.value,
+  ).toBe(0);
+  expect(guideHistory(bodies).turns).toBeUndefined();
 });

@@ -12,7 +12,7 @@ import {
 } from '../../../model/flow/summary.ts';
 import { bodyLabel } from '../../../model/format/agent.ts';
 import { contextShare } from '../../../model/format/usage.ts';
-import { type GuideLink, guideLinks } from '../../../model/guide.ts';
+import { type GuideLink, guideHistory, guideLinks } from '../../../model/guide.ts';
 import type { Body, SimianSpaceSnapshot } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { displayTitle } from '../../../ui/display-title.ts';
@@ -171,20 +171,20 @@ export function renderSettingsGuideSection(p: SettingsGuideSectionProps): Native
         .right(SPACE.s6)
         .child(drawWorld(p.worlds, moon, wide ? 32 : 24, t, 'guide-moon', false)),
     );
-  const flow = planet ? p.flow?.(planet) : undefined;
+  const examples = guideHistory(bodies, p.flow);
   const history = (turns: boolean) => {
     const preview = art().child(icon(turns ? ICONS.activity : ICONS.replay));
-    if (planet && flow)
-      preview
-        .child(caption(bodyLabel(planet)))
-        .child(
-          caption(
-            (turns ? formatFlowTurns(flow.finishedTurns) : formatFlowWaiting(flow.waitingSeconds))
-              .replace('History unavailable', 'No history')
-              .replace(' waiting', ' wait'),
-          ),
-        );
-    return preview;
+    const example = turns ? examples.turns : examples.wait;
+    if (!example) return preview.child(caption('No history'));
+    return preview
+      .child(caption(bodyLabel(example.body)))
+      .child(
+        caption(
+          turns
+            ? formatFlowTurns(example.value)
+            : formatFlowWaiting(example.value).replace(' waiting', ' wait'),
+        ),
+      );
   };
   const cards = [
     card(
