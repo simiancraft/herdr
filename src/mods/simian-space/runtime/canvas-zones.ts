@@ -495,6 +495,11 @@ function renderFactoryZone(
       : null;
 
   return renderFactoryCanvas({
+    unavailableFor: deps.handles.unavailableFor,
+    toggleUnavailable: (id, cx) => {
+      deps.handles.unavailableFor = deps.handles.unavailableFor === id ? null : id;
+      cx.notify();
+    },
     t,
     loadState: factoryLoadState,
     registered: snapshot.registered === true,

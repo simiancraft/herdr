@@ -4,7 +4,7 @@ import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts
  * narrow branch tabs, routed or stacked diagram, unclassified tray, and legend footer.
  */
 
-import { h_flex } from 'gpui-base';
+import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { estimatePhaseBlockHeight } from '../../../model/factory/layout.ts';
@@ -23,6 +23,7 @@ import {
 } from '../../../model/geometry.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Card, Factory, Phase, Station } from '../../../model/types.ts';
+import { accordion } from '../../../ui/accordion.ts';
 import { alert } from '../../../ui/alert.ts';
 import { button } from '../../../ui/button.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
@@ -45,6 +46,7 @@ export function renderReadyFactory(
   const { t, index, selection, focusedPhaseId, narrowBranch, family, canvasWidth, handlers } =
     props;
   const fIdx = index.factoryIndexById.get(factory.id);
+  const unavailable = factory.stations.filter((s) => s.presence === 'blueprint-only');
   const phases = orderedDiagramPhases(factory);
   const phaseById = new Map<string, Phase>(phases.map((phase) => [phase.id, phase]));
   const stationById: ReadonlyMap<string, Station> =
@@ -69,7 +71,7 @@ export function renderReadyFactory(
     props,
     factory,
     fIdx,
-    phases,
+    phases: phases.filter((p) => (stationsByPhaseId.get(p.id)?.length ?? 0) > 0),
     phaseById,
     stationsByPhaseId,
     focusStationId,
@@ -93,12 +95,23 @@ export function renderReadyFactory(
     pauseBannerZone: renderPauseBanner(t, factory),
     statusBannerZone,
     cacheNoticeZone: renderCacheNotice(t, props.cacheNotice ?? null),
-    headerZone: renderReadyHeader(props, factory, fetchedAtMs, focusStation, activeFocusedPhase),
+    headerZone: flowHeader(
+      props,
+      factory,
+      renderReadyHeader(props, factory, fetchedAtMs, focusStation, activeFocusedPhase),
+      unclassifiedCards.length,
+    ),
     familyBannerZone: renderFamilyBanner(props, factory, fIdx),
     branchTabsZone: isNarrow
       ? renderBranchTabs(t, factory, family, narrowBranch, handlers.onSelectBranch)
       : null,
-    diagramZone,
+    diagramZone: unavailable.length
+      ? v_flex()
+          .w_full()
+          .gap(SPACE.s8)
+          .child(diagramZone)
+          .child(unavailableStations(props, factory, unavailable))
+      : diagramZone,
     unclassifiedZone:
       unclassifiedCards.length > 0
         ? renderUnclassifiedTray(t, factory, unclassifiedCards, {
@@ -122,7 +135,7 @@ function groupStationsByPhase(
     const ordered: Station[] = [];
     for (const stationId of phase.stationIds) {
       const station = stationById.get(stationId);
-      if (station !== undefined) {
+      if (station !== undefined && station.presence !== 'blueprint-only') {
         ordered.push(station);
       }
     }
@@ -253,7 +266,7 @@ function renderReadyHeader(
   focusStation: Station | null,
   activeFocusedPhase: Phase | null,
 ): NativeElement {
-  const { t, nowMs, handlers } = props;
+  const { t, nowMs } = props;
   const totals = factoryTotals(factory);
   const refreshedAge = formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown';
   const boardUpdatedAge = formatAgeAgo(factory.boardUpdatedAtMs, nowMs) ?? 'Unknown';
@@ -304,18 +317,6 @@ function renderReadyHeader(
               .font_medium()
               .text_color(t.discrepancy)
               .child(formatCountNoun(totals.discrepancyCount, 'discrepancy', 'discrepancies')),
-          ),
-        )
-        .when(totals.unclassifiedCount > 0, (el) =>
-          el.child(
-            button(t, {
-              variant: 'link',
-              id: 'top-unclassified-jump',
-              label: `${totals.unclassifiedCount} unclassified`,
-              tone: 'violet',
-              size: 'md',
-              onClick: (cx) => handlers.onSelectUnclassified(factory.id, cx),
-            }),
           ),
         )
         .child(
@@ -439,5 +440,77 @@ function renderCacheNotice(t: UiTokens, cacheNoticeText: string | null): NativeE
       .text_size(TEXT_SIZE.body)
       .text_color(t.textMuted)
       .child(cacheNoticeText),
+  });
+}
+
+function flowHeader(
+  props: FactoryViewProps,
+  factory: Factory,
+  header: NativeElement,
+  missing: number,
+) {
+  const { t, handlers } = props;
+  const group = v_flex()
+    .w_full()
+    .gap(SPACE.s5)
+    .child(header)
+    .child(
+      div()
+        .text_size(TEXT_SIZE.body)
+        .text_color(t.textMuted)
+        .whitespace_normal()
+        .child('Overview counts open cards by phase. Stations group cards by board status.'),
+    );
+  if (missing)
+    group.child(
+      alert(t, {
+        variant: 'strip',
+        tone: 'amber',
+        titleZone: div()
+          .text_color(t.text)
+          .text_size(TEXT_SIZE.body)
+          .whitespace_normal()
+          .child(
+            missing === 1
+              ? '1 card has no matching station'
+              : `${missing} cards have no matching station`,
+          ),
+        actionZone: button(t, {
+          id: 'top-unclassified-jump',
+          label: 'Inspect',
+          variant: 'compact',
+          onClick: (cx) => handlers.onSelectUnclassified(factory.id, cx),
+        }),
+      }),
+    );
+  return group;
+}
+
+function unavailableStations(
+  props: FactoryViewProps,
+  factory: Factory,
+  stations: readonly Station[],
+) {
+  const { t } = props;
+  const expanded = props.unavailableFor === factory.id;
+  const rows = h_flex().w_full().p(SPACE.s8).gap(SPACE.s6).flex_wrap();
+  if (expanded)
+    for (const station of stations)
+      rows.child(
+        button(t, {
+          id: `station-${station.id}`,
+          variant: 'compact',
+          label: `${station.code} · ${station.label}`,
+          tooltip: 'Unavailable on this board',
+          onClick: (cx) => props.handlers.onSelectStation(factory.id, station.id, cx),
+        }),
+      );
+  return accordion(t, {
+    headerId: 'unavailable-stations',
+    expanded,
+    tone: 'muted',
+    onToggle: (cx) => props.toggleUnavailable?.(factory.id, cx),
+    headerZone: div().text_color(t.textMuted).child(`Unavailable stations (${stations.length})`),
+    contentZone: expanded ? rows : null,
   });
 }
