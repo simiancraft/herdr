@@ -108,6 +108,8 @@ export interface PaginationOptions extends PrimitiveBaseOptions {
 export interface PaginationRenderOptions extends Omit<PaginationOptions, 'id'> {
   readonly id: string;
   readonly focusedPart?: 'previous' | 'next' | number | undefined;
+  readonly wrapPages?: boolean | undefined;
+  readonly pageTooltip?: ((page: number) => string | undefined) | undefined;
   readonly previousLabel?: string | undefined;
   readonly nextLabel?: string | undefined;
   readonly captionSeparator?: string | undefined;
@@ -350,6 +352,7 @@ export function renderPagination(
     instance,
     context,
     variant: s.mode,
+    notifyOnActivation: options.page !== undefined && options.onPageChange !== undefined,
     tone: options.tone,
     density: options.density,
     size: options.size,
@@ -396,6 +399,7 @@ export function renderPagination(
                 part: instance.part('page', { value: item.page }),
                 container: 'row',
                 focused: options.focusedPart === item.page,
+                tooltip: options.pageTooltip?.(item.page),
                 children: [String(item.page)],
               }),
         )
@@ -406,6 +410,8 @@ export function renderPagination(
     container: 'row',
     children: pageEls,
   });
+
+  if (options.wrapPages) listEl?.min_w(env.tokens.space.s0).flex_wrap();
 
   const nextEl = renderPart({
     ...shared,

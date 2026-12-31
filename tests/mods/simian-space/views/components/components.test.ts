@@ -114,7 +114,24 @@ describe('views/components screen', () => {
       expect(badge1 ? collectText(badge1).join(' ') : '').toBe('skinned · simian-01');
       expect(badge2 ? collectText(badge2).join(' ') : '').toBe('headless · neutral skin');
 
-      clickNode(page1, 'components-page-next');
+      clickNode(page1, 'components-page-page-3');
+      const last = renderComponentsTab({
+        host,
+        skin,
+        entries,
+        pageSize: 4,
+      }) as unknown as RecordedNode;
+      expect(findById(last, 'live-scene-9')).not.toBeNull();
+      expect(findById(last, 'live-scene-8')).toBeNull();
+      clickNode(last, 'components-page-page-1');
+      const first = renderComponentsTab({
+        host,
+        skin,
+        entries,
+        pageSize: 4,
+      }) as unknown as RecordedNode;
+      expect(findById(first, 'live-scene-1')).not.toBeNull();
+      clickNode(first, 'components-page-next');
       const page2 = renderComponentsTab({
         host,
         skin,

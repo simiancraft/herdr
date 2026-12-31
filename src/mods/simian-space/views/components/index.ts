@@ -158,6 +158,12 @@ function renderHydratedComponentsCatalogue(
           tokens: baseEnv.tokens,
           pageIndex,
           totalPages,
+          pageTitles: Array.from({ length: totalPages }, (_, i) =>
+            categoryEntries
+              .slice(i * pageSize, (i + 1) * pageSize)
+              .map((entry) => entry.title)
+              .join(' · '),
+          ),
           mountedCount: pageEntries.length,
           totalMatching,
           onPageChange,
