@@ -32,8 +32,7 @@ export const ACCORDION_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'accordion',
   title: 'Accordion',
   category: 'basics',
-  summary:
-    'Vertically stacked disclosure sections with single or multiple expansion, locked active mode, and roving arrow-key navigation across header triggers.',
+  summary: 'Expand sections in place. Use the arrow keys to move between headings.',
   parts: [
     'root',
     'item',
@@ -50,8 +49,8 @@ export const ACCORDION_CATALOGUE_ENTRY: KitCatalogueEntry = {
   scenes: [
     {
       id: 'accordion-single-collapsible',
-      title: 'Single Collapsible (Interactive)',
-      description: 'At most one panel open at a time; pressing the open header collapses it.',
+      title: 'One open at a time',
+      description: 'Choose the open heading again to collapse it.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderAccordion(ctx, {
           id: 'sink-acc-single',
@@ -61,9 +60,8 @@ export const ACCORDION_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'accordion-single-locked',
-      title: 'Single Non-Collapsible (Locked Active)',
-      description:
-        'With collapsible=false, one panel remains open and its trigger announces aria-disabled="true".',
+      title: 'One always open',
+      description: 'Choose another heading to switch sections.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderAccordion(ctx, {
           id: 'sink-acc-locked',
@@ -74,9 +72,8 @@ export const ACCORDION_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'accordion-multiple',
-      title: 'Compound States, Counts & Long Titles',
-      description:
-        'Two expanded headers, one collapsed, independent selected row, separate focused header, and three-digit count + warning surviving a long title.',
+      title: 'Multiple open sections',
+      description: 'Selection and keyboard focus can sit on different rows.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderAccordion(ctx, {
           id: 'sink-acc-multiple',
@@ -116,9 +113,8 @@ export const ACCORDION_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'accordion-states',
-      title: 'Focused Trigger, Disabled Item & Ghost Variant',
-      description:
-        'Shows keyboard focus framing on a header trigger, a disabled item skipped by arrow keys, and a disabled ghost accordion.',
+      title: 'Focus and availability',
+      description: 'Arrow keys skip disabled sections.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
