@@ -21,6 +21,7 @@ import { isHostUnavailable } from './model/select/availability.ts';
 import { showsFactoryOverview } from './model/select/selection.ts';
 import type { Body } from './model/types.ts';
 import { AgentWorlds } from './runtime/agent-worlds.ts';
+import { BackgroundSettings } from './runtime/backgrounds.ts';
 import {
   buildFrameContext,
   buildShellProps,
@@ -63,6 +64,9 @@ export default class SimianSpace extends View {
     initialScale: null,
   };
   private nav: NavState = createInitialNavState(this.modProps);
+  private readonly backgrounds = new BackgroundSettings((reducedMotion) => {
+    this.nav = { ...this.nav, reducedMotion };
+  });
   private readonly skies = new PlaceSkies();
   private readonly pointer = new PointerClickTracker();
   private readonly handles = new ViewHandles();
@@ -194,6 +198,7 @@ export default class SimianSpace extends View {
     });
 
     if (!isChecking()) {
+      this.backgrounds.update({}, cx);
       this.live.start(this.nav, cx);
       if (this.showsWorlds()) this.worlds.prepare(cx);
       if (
@@ -225,6 +230,7 @@ export default class SimianSpace extends View {
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
     this.live.close(cx);
+    this.backgrounds.close();
     this.skies.close();
     this.preview.close();
     this.explorer.close();
@@ -263,6 +269,8 @@ export default class SimianSpace extends View {
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
+    if (prev.reducedMotion !== next.reducedMotion && !isChecking())
+      this.backgrounds.update({ reducedMotion: next.reducedMotion }, cx);
     this.live.syncIssueSelection(prev, next, action, snapshot, index, cx);
     if (prev.demoMode !== next.demoMode) {
       this.preview.close();
@@ -371,12 +379,14 @@ export default class SimianSpace extends View {
 
     const canvasT0 = hudEnabled ? Date.now() : 0;
     const canvasZone = renderActiveCanvasZone(frame, {
+      backgrounds: this.backgrounds,
       factorySettings: this.live.factorySettings,
       factorySkies: this.skies.previews(
         snapshot,
         showsFactoryOverview(snapshot, activeTab, cameraFields(this.nav.camera).factoryId) ||
           cameraFields(this.nav.camera).settingsSection === 'factories',
         this.live.registeredFactoryIds,
+        this.backgrounds.value,
       ),
       focusedMemberId,
       focusedAgentId: this.focus.focusedAgentId(),
@@ -415,6 +425,7 @@ export default class SimianSpace extends View {
         this.nav.camera.tab === 'factories'
           ? { tab: 'factories', factoryId: frame.currentFactory?.id ?? null }
           : this.nav.camera,
+        this.backgrounds.value,
       ),
       shellProps: buildShellProps(frame, {
         isOverlay: this.modProps.overlay !== null,

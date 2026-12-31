@@ -24,6 +24,7 @@ interface WorkspaceShellProps {
   viewportWidth: number;
   viewportHeight: number;
   placeSky?: {
+    scene?: 'cinder' | 'cygnus' | 'plain';
     overlays: readonly SkyBlendLayer[];
     path: string | null;
     preload: string | null;
@@ -52,12 +53,10 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
   const focusedMemberId = shellProps.focusedMemberId ?? null;
 
   const placeSky = props.placeSky?.path;
-  const skyZone = div()
-    .id('simian-space-sky')
-    .absolute()
-    .inset_0()
-    .overflow_hidden()
-    .child(
+  const skyZone = div().id('simian-space-sky').absolute().inset_0().overflow_hidden();
+  const scene = props.placeSky?.scene ?? 'cinder';
+  if (scene !== 'plain')
+    skyZone.child(
       renderGalacticBackdrop(
         props.backdropContext ?? {
           reducedMotion: shellProps.reducedMotion,
@@ -65,11 +64,11 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
         },
         {
           id: 'simian-space-galactic-backdrop',
-          scene: 'cinder',
+          scene,
           baseOverlays: props.placeSky?.overlays,
           resolveLayerSrc: placeSky
             ? (_scene, plane) =>
-                plane.id === 'base' ? placeSky : 'mods/simian-space/sky-cinder-stars.svg'
+                plane.id === 'base' ? placeSky : `mods/simian-space/sky-${scene}-stars.svg`
             : undefined,
           motion: 'twinkle',
           variant: 'ambient',

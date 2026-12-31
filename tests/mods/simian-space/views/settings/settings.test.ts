@@ -154,7 +154,7 @@ describe('NAV_DESTINATIONS single source of truth', () => {
 });
 
 describe('Settings screen and sections', () => {
-  test('declares planned sections in order and hides Backgrounds until available', () => {
+  test('declares planned sections in order', () => {
     expect(SETTINGS_SECTIONS.map((s) => s.id)).toEqual([
       'factories',
       'backgrounds',
@@ -165,6 +165,7 @@ describe('Settings screen and sections', () => {
     ]);
     expect(visibleSettingsSections().map((s) => s.id)).toEqual([
       'factories',
+      'backgrounds',
       'components',
       'data',
       'guide',
@@ -172,7 +173,7 @@ describe('Settings screen and sections', () => {
     ]);
     expect(DEFAULT_SETTINGS_SECTION).toBe('factories');
     expect(resolveSettingsSection('factories')).toBe('factories');
-    expect(resolveSettingsSection('backgrounds')).toBe('factories');
+    expect(resolveSettingsSection('backgrounds')).toBe('backgrounds');
     expect(resolveSettingsSection('data')).toBe('data');
     expect(resolveSettingsSection('guide')).toBe('guide');
     expect(resolveSettingsSection('about')).toBe('about');
@@ -198,7 +199,7 @@ describe('Settings screen and sections', () => {
       expect(findById(root, 'settings-screen-root')).not.toBeNull();
       expect(findById(root, 'settings-about-section')).not.toBeNull();
       expect(findById(root, 'settings-sec-factories')).not.toBeNull();
-      expect(findById(root, 'settings-sec-backgrounds')).toBeNull();
+      expect(findById(root, 'settings-sec-backgrounds')).not.toBeNull();
       expect(findById(root, 'view-title')?.srcPath).toBe('mods/simian-space/title-settings.svg');
       expect(
         findById(root, 'settings-about-title')?.calls.some(
@@ -643,4 +644,27 @@ test('board discovery selects cards once and keeps secondary commands behind Mor
   clickNode(menu, 'registration-pause-A');
   expect(changes.at(-1)).toEqual({ kind: 'pause', id: 'A', paused: true });
   expect(findById(draw(440), 'registration-menu-A')).toBeNull();
+});
+
+test('plain Settings drops the backdrop and Motion uses the footer switch', () => {
+  herdrMock.props = () => ({ demo: true, overlay: 'ov-bg' });
+  const cx = makeFakeContext();
+  const view = new SimianSpace();
+  view.init({}, cx);
+  try {
+    clickNode(view.render(), ABOUT_TRIGGER_ID, cx);
+    clickNode(view.render(), 'settings-sec-backgrounds', cx);
+    clickNode(view.render(), 'background-settings-plain', cx);
+    expect(findById(view.render(), 'simian-space-sky')?.childNodes).toHaveLength(0);
+    clickNode(view.render(), 'background-settings-cygnus', cx);
+    clickNode(view.render(), 'background-off', cx);
+    expect(
+      findNodes(view.render(), (node) => node.srcPath?.endsWith('sky-cygnus-base.svg') === true)
+        .length,
+    ).toBeGreaterThan(1);
+    clickNode(view.render(), 'toggle-reduced-motion', cx);
+    expect(findById(view.render(), 'background-on')).not.toBeNull();
+  } finally {
+    view.close(cx);
+  }
 });

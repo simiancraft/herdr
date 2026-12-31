@@ -24,11 +24,13 @@ import type { FactoryConfigControls } from '../views/factory/types.ts';
 import { readout } from '../views/flow/readouts.ts';
 import { renderInspector } from '../views/inspector/index.ts';
 import { renderSettingsScreen } from '../views/settings/index.ts';
+import { renderBackgrounds } from '../views/settings/sections/backgrounds.ts';
 import { renderSettingsDataSection } from '../views/settings/sections/data.ts';
 import type { renderWorkspaceShell } from '../views/shell/index.ts';
 import { computeCanvasBudget, MAP_RAIL_W } from '../views/shell/layout.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
+import type { BackgroundSettings } from './backgrounds.ts';
 import type { ComponentsController } from './components-controller.ts';
 import type { Explorer } from './explorer.ts';
 import type { FactorySettings } from './factory-settings.ts';
@@ -148,6 +150,7 @@ export function buildShellProps(
 export function renderActiveCanvasZone(
   frame: FrameContext,
   deps: {
+    backgrounds?: BackgroundSettings;
     factorySettings?: FactorySettings;
     factorySkies?: ReadonlyMap<string, string> | undefined;
     focusedMemberId?: string | null;
@@ -339,6 +342,16 @@ export function renderActiveCanvasZone(
       return renderSettingsScreen({
         t,
         activeSection: section,
+        backgroundsZone:
+          section === 'backgrounds' && deps.backgrounds
+            ? renderBackgrounds(
+                t,
+                budget.canvasWidth,
+                deps.backgrounds,
+                nav.reducedMotion,
+                deps.handlers.shell.onToggleReducedMotion,
+              )
+            : null,
         canvasWidth: budget.canvasWidth,
         narrowWindow: budget.narrowWindow,
         focusedMemberId: deps.focusedMemberId ?? null,

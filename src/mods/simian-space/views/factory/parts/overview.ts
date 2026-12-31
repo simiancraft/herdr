@@ -314,7 +314,12 @@ function factoryCard(
     .bg(t.cardBg);
   if (sky) {
     const wide = Math.max(210, w);
-    for (const asset of [sky, 'mods/simian-space/sky-cinder-stars.svg']) {
+    for (const asset of [
+      sky,
+      sky.endsWith('sky-cygnus-base.svg')
+        ? 'mods/simian-space/sky-cygnus-stars.svg'
+        : 'mods/simian-space/sky-cinder-stars.svg',
+    ]) {
       art.child(
         image(asset)
           .absolute()
