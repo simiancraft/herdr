@@ -60,6 +60,7 @@ const { SvgPlanetAssetStore } = await importMod<{
       readonly writtenCount: number;
     } | null>;
     diskFileCount: () => number;
+    trimBakes: (protectedPaths: readonly string[]) => Promise<void>;
     probeBakedTextures: (def: SvgPlanetDefinition) => Promise<BakedTexturePaths | null>;
     saveBakedTextures: (
       def: SvgPlanetDefinition,
@@ -247,4 +248,40 @@ describe('SvgPlanetAssetStore', () => {
     expect(remaining.filter((n) => n.startsWith('bake-'))).toHaveLength(4);
     expect(remaining.filter((n) => n.startsWith('sphere-'))).toHaveLength(4);
   });
+});
+
+test('bake LRU protects referenced files and bounds disk PNGs', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'simian-bake-lru-'));
+  tempDirs.push(home);
+  herdrMock.checking = () => false;
+  herdrMock.appHome = () => home;
+  const store = new SvgPlanetAssetStore();
+  const defs = buildDistinctLoadTestDefinitions(132);
+  const byte = new Uint8Array([0]);
+  const saved: BakedTexturePaths[] = [];
+  for (const def of defs) {
+    const paths = await store.saveBakedTextures(def, {
+      width: 32,
+      height: 16,
+      surface: byte,
+      water: byte,
+      clouds: byte,
+      highClouds: byte,
+    });
+    if (paths) saved.push(paths);
+  }
+  const first = defs[0];
+  const pinned = saved[1];
+  const oldest = defs[2];
+  if (!(first && pinned && oldest)) throw new Error('missing fixture');
+  await store.probeBakedTextures(first);
+  await store.trimBakes(Object.values(pinned));
+  expect(
+    readdirSync(join(home, 'data', 'simian-space', 'planets')).filter((name) =>
+      name.endsWith('.png'),
+    ).length,
+  ).toBe(512);
+  expect(await store.probeBakedTextures(first)).not.toBeNull();
+  expect(existsSync(pinned.surface)).toBe(true);
+  expect(await store.probeBakedTextures(oldest)).toBeNull();
 });

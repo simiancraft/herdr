@@ -9,6 +9,8 @@ import {
   type SvgPlanetSizePx,
   startPlanetSphereBake,
   startPlanetTextureBake,
+  startPlanetWeatherBake,
+  surfaceDefinition,
 } from '../model/body/svg-planet-adapter.ts';
 
 export interface PendingPlanetPicture {
@@ -53,22 +55,30 @@ export class PlanetPicturePipeline {
     yieldSlice: () => Promise<void>,
   ): Promise<BakedPlanetFramePaths | null> {
     if (!active()) return null;
-    let textures = await this.store.probeBakedTextures(def);
-    if (!textures) {
-      const job = this.texture(def);
-      while (active() && !job.step(5).done) await yieldSlice();
+    const width = def.bakeWidth ?? 256;
+    const surfaceDef = surfaceDefinition(def);
+    let surface = await this.store.probeBakedTextures(surfaceDef, 'surface');
+    let textures = await this.store.probeBakedTextures(def, 'weather');
+    if (!(surface && textures)) {
+      const job = surface ? startPlanetWeatherBake(def, width) : this.texture(def, width);
+      while (active() && !job.step(3).done) await yieldSlice();
       if (!active()) return null;
-      textures = await this.store.saveBakedTextures(def, job.result());
+      const result = job.result();
+      if (!surface) surface = await this.store.saveBakedTextures(surfaceDef, result, 'surface');
+      if (!active()) return null;
+      textures = await this.store.saveBakedTextures(def, result, 'weather');
     }
-    if (!(textures && active())) return null;
-    let sphere = await this.store.probeBakedSphere(def, size);
+    if (!(surface && textures && active())) return null;
+    let sphere = await this.store.probeBakedSphere(surfaceDef, size);
     if (!sphere) {
-      const job = this.sphere(def, size);
-      while (active() && !job.step(5).done) await yieldSlice();
+      const job = this.sphere(surfaceDef, size);
+      while (active() && !job.step(3).done) await yieldSlice();
       if (!active()) return null;
-      sphere = await this.store.saveBakedSphere(def, size, job.result());
+      sphere = await this.store.saveBakedSphere(surfaceDef, size, job.result());
     }
-    return sphere ? { ...textures, ...sphere } : null;
+    return sphere
+      ? { ...textures, surface: surface.surface, water: surface.water, ...sphere }
+      : null;
   }
 
   async emit(
