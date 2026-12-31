@@ -104,6 +104,10 @@ export function renderUniverseRailCard(
   return renderUniverseLegendCard(t, hasUnknownStatus);
 }
 
+export function renderLegendSummary(t: UiTokens, unknown: boolean): NativeElement {
+  return v_flex().gap(SPACE.s4).children(legendRows(t, unknown));
+}
+
 /** Renders the zoomed planet identity card with previous/next peer step controls. */
 function renderPlanetPeerCard(
   t: UiTokens,
@@ -165,6 +169,19 @@ function renderPlanetPeerCard(
 
 /** Renders the Universe status signal legend and interaction hint. */
 function renderUniverseLegendCard(t: UiTokens, hasUnknownStatus: boolean): NativeElement {
+  return panel(t, {
+    surface: 'panel',
+    padding: 'md',
+    gap: 'snug',
+    headerZone: sectionEyebrow(t, 'Legend & Signals'),
+    itemZones: [...legendRows(t, hasUnknownStatus), separator(t)],
+    footerZone: div()
+      .text_size(TEXT_SIZE.compact)
+      .text_color(t.textDim)
+      .child('Planet surfaces identify agents. Click to inspect or double-click to zoom.'),
+  });
+}
+function legendRows(t: UiTokens, hasUnknownStatus: boolean) {
   const legendItems: NativeElement[] = [
     div().text_size(TEXT_SIZE.body).text_color(t.working).child('◈ Working'),
     div().text_size(TEXT_SIZE.body).text_color(t.blocked).child('! Waiting for you'),
@@ -177,18 +194,6 @@ function renderUniverseLegendCard(t: UiTokens, hasUnknownStatus: boolean): Nativ
   }
   legendItems.push(
     div().text_size(TEXT_SIZE.body).text_color(t.textDim).child('☾ Moon · child agent'),
-    separator(t),
   );
-
-  return panel(t, {
-    surface: 'panel',
-    padding: 'md',
-    gap: 'snug',
-    headerZone: sectionEyebrow(t, 'Legend & Signals'),
-    itemZones: legendItems,
-    footerZone: div()
-      .text_size(TEXT_SIZE.compact)
-      .text_color(t.textDim)
-      .child('Planet surfaces identify agents. Click to inspect or double-click to zoom.'),
-  });
+  return legendItems;
 }

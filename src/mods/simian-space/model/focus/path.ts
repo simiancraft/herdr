@@ -70,6 +70,7 @@ interface BuildFocusPathInput {
   readonly actionNotice: string | null;
   readonly modePresentation: ShellModePresentation;
   readonly railWidth: number;
+  readonly compactMap?: boolean;
   readonly canvasWidth: number;
   readonly canvasHeight: number;
   readonly agentsView?: { readonly layout: AgentLayout; readonly order: AgentOrder } | undefined;
@@ -160,10 +161,11 @@ export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
 
 function appendTopBarStops(stops: FocusStop[], input: BuildFocusPathInput): void {
   const navGrid = railNavLayout(input.railWidth);
-  const columns: 1 | 2 = navGrid.columns === 2 ? 2 : 1;
+  const vertical = input.compactMap === true;
+  const columns: 1 | 2 = !vertical && navGrid.columns === 2 ? 2 : 1;
   stops.push({
     id: 'shell:tabs',
-    orientation: columns === 2 ? 'grid' : 'horizontal',
+    orientation: vertical ? 'vertical' : columns === 2 ? 'grid' : 'horizontal',
     members: NAV_DESTINATIONS.map((dest, idx) => ({
       id: `nav-${dest.id}`,
       target: { kind: 'tab', tab: dest.id },

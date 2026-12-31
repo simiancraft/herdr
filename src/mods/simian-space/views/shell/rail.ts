@@ -1,7 +1,9 @@
 /** Left navigation rail coordinator: top-level tabs, fleet totals, and contextual cards. */
 
 import type { NativeElement } from 'gpui-kit';
+import { ICONS } from '../../model/assets.ts';
 import { factoryActivity } from '../../model/factory/activity.ts';
+
 import { destinationHint, NAV_DESTINATIONS } from '../../model/nav/destinations.ts';
 import {
   activeFactory,
@@ -9,9 +11,11 @@ import {
   showsFactoryOverview,
 } from '../../model/select/selection.ts';
 import type { TopTab } from '../../model/types.ts';
+import { button } from '../../ui/button.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
+import { separator } from '../../ui/separator.ts';
 import { SPACE } from '../../ui/tokens.ts';
-import { RAIL_NARROW_W, RAIL_W } from './layout.ts';
+import { MAP_RAIL_W, RAIL_NARROW_W, RAIL_W } from './layout.ts';
 import { renderFactoryRailCard } from './parts/factory-rail-card.ts';
 import { type RailNavItem, renderFleetSummaryCard } from './parts/fleet-summary-card.ts';
 import {
@@ -40,6 +44,68 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   const coldStartSystem =
     tab === 'universe' && scale === 'all' ? resolveColdStartSystem(snapshot) : null;
   const showLowerCards = !(narrowWindow && props.inspectorOpen);
+  if (props.compactMap && tab === 'universe') {
+    const items = NAV_ITEMS.map((item) =>
+      button(t, {
+        id: `nav-${item.id}`,
+        icon: item.icon,
+        tooltip: item.tip,
+        selected: tab === item.id,
+        focused: focusedId === `nav-${item.id}`,
+        size: 'toolbar',
+        layout: 'auto',
+        onClick: (cx) => handlers.onSelectTab(item.id, cx),
+      }).accessibility_label(item.label),
+    );
+    items.push(separator(t));
+    if (coldStartSystem)
+      items.push(
+        button(t, {
+          id: 'current-system',
+          icon: ICONS.focus,
+          tooltip: `${coldStartSystem.heading} · ${coldStartSystem.system.name}`,
+          focused: focusedId === 'current-system',
+          size: 'toolbar',
+          layout: 'auto',
+          onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx),
+        }),
+      );
+    if (showLowerCards && (snapshot.registered || !props.factoryBoardConfigured))
+      items.push(
+        button(t, {
+          id: 'rail-board-setup',
+          label: snapshot.registered ? String(snapshot.factories.length) : '+',
+          tooltip: snapshot.registered ? 'Open Factories' : 'Set up Factory board',
+          focused: focusedId === 'rail-board-setup',
+          size: 'toolbar',
+          layout: 'auto',
+          onClick: (cx) => handlers.onSelectTab('factories', cx),
+        }),
+      );
+    if (showLowerCards && scale === 'planet' && planetId !== null && index.bodyById.has(planetId)) {
+      for (const prev of [true, false]) {
+        const id = prev ? 'rail-peer-prev' : 'rail-peer-next';
+        items.push(
+          button(t, {
+            id,
+            label: prev ? '‹' : '›',
+            tooltip: prev ? 'Previous peer ([)' : 'Next peer (])',
+            focused: focusedId === id,
+            size: 'toolbar',
+            layout: 'auto',
+            onClick: (cx) => (prev ? handlers.onPeerPrev(cx) : handlers.onPeerNext(cx)),
+          }),
+        );
+      }
+    }
+    return scrollArea({
+      width: MAP_RAIL_W,
+      fullHeight: true,
+      padding: SPACE.s4,
+      gap: SPACE.s4,
+      itemZones: items,
+    });
+  }
   const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
 
   const items: NativeElement[] = [renderFleetSummaryCard(props, NAV_ITEMS, railWidth, focusedId)];

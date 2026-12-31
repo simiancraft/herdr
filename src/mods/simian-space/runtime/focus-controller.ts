@@ -36,7 +36,7 @@ import { activeFactory } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { SimianSpaceSnapshot, TopTab } from '../model/types.ts';
 import type { AgentRosterView } from '../views/agents/roster-view.ts';
-import { computeCanvasBudget } from '../views/shell/layout.ts';
+import { computeCanvasBudget, MAP_RAIL_W } from '../views/shell/layout.ts';
 
 const KEYS_BOUND_SESSION_KEY = 'simian-space:keys-bound:v1';
 const KEYS_BOUND_SESSION_VALUE = 'bound';
@@ -227,6 +227,7 @@ export class FocusController {
         this.deps.getViewport().height,
         inspectorOpen,
         INSPECTOR_W,
+        cam.tab === 'universe',
       );
     const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode);
     return buildFocusPath({
@@ -251,6 +252,7 @@ export class FocusController {
       actionNotice: this.deps.getActionNotice(),
       modePresentation,
       railWidth: budget.railWidth,
+      compactMap: budget.railWidth === MAP_RAIL_W,
       canvasWidth: budget.canvasWidth,
       canvasHeight: budget.canvasHeight,
       agentUsageSaveFailed: this.deps.hasAgentUsageSaveFailure?.() === true,
