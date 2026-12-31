@@ -13424,12 +13424,15 @@ function renderFactoryZone(frame2, deps) {
 }
 
 // src/lib/simian-herdr-ui/adapter/host.ts
+import { InputState, TextareaState } from "gpui-base";
 function formatPartAddress(instanceId, slot, key) {
   return key.length > 0 ? `${instanceId}:${slot}:${key}` : `${instanceId}:${slot}`;
 }
 function createKitHost() {
   const instances = /* @__PURE__ */ new Map();
   const focusHandles = /* @__PURE__ */ new Map();
+  const inputStates = /* @__PURE__ */ new Map();
+  const textareaStates = /* @__PURE__ */ new Map();
   const tasks = /* @__PURE__ */ new Set();
   let activeFocusAddress = null;
   let interactionCount = 0;
@@ -13462,6 +13465,33 @@ function createKitHost() {
     instanceCount: () => instances.size,
     getFocusHandle: (partAddress) => focusHandles.get(partAddress),
     ensureFocusHandle,
+    getInputState: (partAddress) => inputStates.get(partAddress),
+    ensureInputState: (partAddress, init) => {
+      const existing = inputStates.get(partAddress);
+      if (existing !== void 0) {
+        return existing;
+      }
+      const created = InputState.new({
+        ...init?.placeholder !== void 0 ? { placeholder: init.placeholder } : {},
+        ...init?.value !== void 0 ? { value: init.value } : {}
+      });
+      inputStates.set(partAddress, created);
+      return created;
+    },
+    getTextareaState: (partAddress) => textareaStates.get(partAddress),
+    ensureTextareaState: (partAddress, init) => {
+      const existing = textareaStates.get(partAddress);
+      if (existing !== void 0) {
+        return existing;
+      }
+      const created = TextareaState.new({
+        ...init?.placeholder !== void 0 ? { placeholder: init.placeholder } : {},
+        ...init?.value !== void 0 ? { value: init.value } : {},
+        ...init?.rows !== void 0 ? { rows: init.rows } : {}
+      });
+      textareaStates.set(partAddress, created);
+      return created;
+    },
     focusPart: (partAddress, cx) => {
       activeFocusAddress = partAddress;
       if (cx !== void 0) {
@@ -13518,6 +13548,14 @@ function createKitHost() {
         handle.release();
       }
       focusHandles.clear();
+      for (const inputState of inputStates.values()) {
+        inputState.release();
+      }
+      inputStates.clear();
+      for (const textareaState of textareaStates.values()) {
+        textareaState.release();
+      }
+      textareaStates.clear();
       activeFocusAddress = null;
     }
   };
@@ -47851,7 +47889,7 @@ var SnapshotStore = class {
 };
 
 // src/mods/simian-space/runtime/view-handles.ts
-import { InputState, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
+import { InputState as InputState2, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
 var ViewHandles = class {
   laneSearchInput = null;
   boardUrlInput = null;
@@ -47866,14 +47904,14 @@ var ViewHandles = class {
     this.factoryScroll = ScrollHandle.new();
     this.agentsScroll = VirtualListScrollHandle.new();
     this.laneScroll = VirtualListScrollHandle.new();
-    this.laneSearchInput = InputState.new({ placeholder: "Filter cards by #, title, or wait..." });
+    this.laneSearchInput = InputState2.new({ placeholder: "Filter cards by #, title, or wait..." });
     this.laneSearchInput.on("focus", () => callbacks.onInputFocus("lane-search"));
     this.laneSearchInput.on("blur", () => callbacks.onInputBlur("lane-search"));
     this.laneSearchInput.on("change", (_e, cx) => {
       if (this.syncingFilter) return;
       callbacks.onLaneFilterChange(this.laneSearchInput?.value() ?? "", cx);
     });
-    this.boardUrlInput = InputState.new({
+    this.boardUrlInput = InputState2.new({
       placeholder: "https://github.com/orgs/<login>/projects/<n>"
     });
     this.boardUrlInput.on("focus", () => callbacks.onInputFocus("board-url"));

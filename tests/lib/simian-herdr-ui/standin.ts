@@ -12,9 +12,13 @@ import type {
   TreeDriverOptions,
 } from '../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import {
+  inputMock,
   installKitStandin,
   makeFakeContext,
+  makeFakeInputState,
+  makeFakeTextareaState,
   resetHerdrMock,
+  textareaMock,
 } from '../../mods/simian-space/kit-standin.ts';
 
 type CreateTreeDriverFn = (
@@ -43,4 +47,4 @@ export function mountKit(
   return loadedCreateTreeDriver(renderFn, options);
 }
 
-export { makeFakeContext };
+export { inputMock, makeFakeContext, makeFakeInputState, makeFakeTextareaState, textareaMock };
