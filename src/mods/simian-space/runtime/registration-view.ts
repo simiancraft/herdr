@@ -1,12 +1,15 @@
 import { h_flex, type InputState, v_flex } from 'gpui-base';
 import { type Context, div, image, type NativeElement } from 'gpui-kit';
-import { renderCard } from '../../../lib/simian-herdr-ui/components/card/card.ts';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { renderCheckbox } from '../../../lib/simian-herdr-ui/components/checkbox/checkbox.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { parseBoardUrl } from '../model/board-url.ts';
 import { formatAgeAgo } from '../model/format/time.ts';
 import type { SimianSpaceSnapshot } from '../model/types.ts';
+import { alert } from '../ui/alert.ts';
 import { button } from '../ui/button.ts';
+import { card as surface } from '../ui/card.ts';
 import { textInput } from '../ui/input.ts';
 import { scrollArea } from '../ui/scroll-area.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../ui/tokens.ts';
@@ -22,6 +25,7 @@ export function renderRegistration(
   toggle: (cx: Context) => void,
   now: number,
   add?: (cx: Context) => void,
+  width = 0,
 ) {
   const label = (s: string, strong = false) =>
     div()
@@ -83,6 +87,15 @@ export function renderRegistration(
         action('undo', 'Undo removal', (cx) => state.save({ kind: 'restore', ...undo }, cx)),
       );
     top.child(controls);
+    if (state.discoveryWarning)
+      top.child(
+        alert(t, {
+          id: 'registration-incomplete',
+          variant: 'strip',
+          tone: 'slate',
+          titleZone: label(state.discoveryWarning).flex_1().min_w(SPACE.s0),
+        }),
+      );
     if (state.message) top.child(label(state.message));
     if (state.register) {
       const form = row()
@@ -115,13 +128,63 @@ export function renderRegistration(
     }
     if (state.found.length) {
       const selected = state.found.filter((b) => b.checked);
-      const picks = panel().child(
-        action(
-          'batch',
-          selected.length === 0
-            ? 'Choose boards first'
-            : `Add ${selected.length} board${selected.length === 1 ? '' : 's'}`,
-          (cx) =>
+      const picks = panel().child(label('Found boards', true));
+      const cards = row();
+      const context = {
+        tokens: simianSpaceTokens(),
+        skin: SIMIAN_SPACE_SKIN,
+        density: 'regular' as const,
+        reducedMotion: true,
+      };
+      for (const [idx, b] of state.found.entries()) {
+        const id = `registration-pick-${idx}`;
+        const pick = surface(t, {
+          layout: 'row',
+          align: 'center',
+          fullWidth: false,
+          surface: 'card',
+          padding: 'compact',
+          gap: 'sm',
+          selected: b.checked,
+          tone: b.checked ? 'cyan' : 'neutral',
+          disabled: state.busy,
+          headerZone: renderCheckbox(context, {
+            id: `registration-checkmark-${idx}`,
+            checked: b.checked,
+            readOnly: true,
+          }),
+          contentZone: v_flex()
+            .flex_1()
+            .min_w(SPACE.s0)
+            .gap(SPACE.s4)
+            .child(label(b.name, true))
+            .child(label(b.owner)),
+        })
+          .relative()
+          .py(SPACE.s8)
+          .w(Math.min(270, Math.max(210, width - 64)))
+          .flex_none();
+        // The marker is read-only. The whole card is one hit target, including the marker.
+        if (!state.busy)
+          pick.child(
+            onPressClick(
+              div().absolute().inset_0().id(id).role('button').cursor_pointer().tooltip(b.url),
+              id,
+              (_, cx) => {
+                b.checked = !b.checked;
+                cx.notify();
+              },
+            ),
+          );
+        cards.child(pick);
+      }
+      picks.child(cards).child(
+        button(t, {
+          id: 'registration-batch',
+          tone: 'accent',
+          label: `Add selected (${selected.length})`,
+          disabled: state.busy || !selected.length,
+          onClick: (cx) =>
             state.save(
               {
                 kind: 'batch',
@@ -129,55 +192,31 @@ export function renderRegistration(
               },
               cx,
             ),
-          !selected.length,
-        ),
+        }).h(36),
       );
-      const cards = row();
-      const context = {
-        tokens: simianSpaceTokens(),
-        skin: SIMIAN_SPACE_SKIN,
-        density: 'compact' as const,
-      };
-      for (const [idx, b] of state.found.entries()) {
-        cards.child(
-          div()
-            .w(230)
-            .flex_none()
-            .child(
-              renderCard(context, {
-                id: `registration-pick-${idx}`,
-                title: b.name,
-                subtitle: b.owner,
-                tooltip: b.url,
-                selected: b.checked,
-                selectable: true,
-                disabled: state.busy,
-                onSelectedChange: (next) => {
-                  b.checked = next;
-                },
-                bodyZone: action(
-                  `choose-${idx}`,
-                  b.checked ? '✓ Selected' : 'Select board',
-                  (cx) => {
-                    b.checked = !b.checked;
-                    cx.notify();
-                  },
-                ),
-              }),
-            ),
-        );
-      }
-      picks.child(cards);
       items.push(picks);
     }
     const known = new Map(snapshot.factories.map((f) => [f.id, f]));
-    for (const entry of entries) {
+    const columns = width >= 2 * 360 + 3 * SPACE.s12 ? 2 : 1;
+    let group = h_flex();
+    for (const [index, entry] of entries.entries()) {
+      if (index % columns === 0) {
+        group = h_flex().w_full().flex_none().items_start().gap(SPACE.s12);
+        items.push(group);
+      }
+
       const { id, name, paused, machine } = entry;
       const f = known.get(id);
-      const card = panel();
-      const title = row();
+      const card = surface(t, {
+        id: `registration-board-${id}`,
+        surface: 'dense',
+        padding: 'md',
+        gap: 'sm',
+        minWidth: SPACE.s0,
+      }).flex_1();
+      const title = h_flex().w_full().items_center().gap(SPACE.s8);
       const path = skies?.get(id);
-      if (path) title.child(image(path).w(96).h(54).flex_none());
+      title.child((path ? image(path) : div().bg(t.cardBg)).w(88).h(52).flex_none());
       const cached = state.lastRead.get(id);
       const time = f?.refreshedAtMs || cached?.time;
       const age = time ? formatAgeAgo(time, now) : null;
@@ -196,26 +235,61 @@ export function renderRegistration(
           .child(label(name, true))
           .child(label(`${choices.get(machine) ?? machine} · ${status}`)),
       );
-      card.child(title).child(label(entry.url));
+      card.child(title.tooltip(entry.url));
       const repos = (f?.summary ?? cached?.counts)?.repositories;
       if (repos?.length) card.child(label(repos.join(' · ')));
+      const open = state.menu === id;
       const tools = row()
         .child(action(`check-${id}`, 'Check now', (cx) => state.check(entry, cx), !!paused))
+        .child(div().flex_1())
         .child(
-          action(`pause-${id}`, paused ? 'Resume' : 'Pause', (cx) =>
-            state.save({ kind: 'pause', id, paused: !paused }, cx),
-          ),
-        )
-        .child(action(`rename-${id}`, 'Rename', (cx) => state.edit(entry, cx)));
-      if (machine !== state.machine)
-        tools.child(
-          action(`move-${id}`, `Use ${choices.get(state.machine) ?? 'chosen machine'}`, (cx) =>
-            state.save({ kind: 'machine', machine: state.machine, id }, cx),
-          ),
+          action(`more-${id}`, open ? 'Close ▴' : 'More ▾', (cx) => {
+            state.menu = open ? null : id;
+            cx.notify();
+          }),
         );
-      tools.child(action(`remove-${id}`, 'Remove', (cx) => state.save({ kind: 'remove', id }, cx)));
-      items.push(card.child(tools));
+      card.child(tools);
+      if (open) {
+        const menu = v_flex()
+          .id(`registration-menu-${id}`)
+          .role('menu')
+          .w_full()
+          .gap(SPACE.s4)
+          .bg(t.panelDenseBg);
+        const command = (key: string, text: string, run: (cx: Context) => void) =>
+          button(t, {
+            id: `registration-${key}-${id}`,
+            label: text,
+            tone: key === 'remove' ? 'danger' : 'quiet',
+            align: 'start',
+            disabled: state.busy,
+            onClick: (cx) => {
+              state.menu = null;
+              run(cx);
+            },
+          })
+            .w_full()
+            .role('menu_item');
+        menu
+          .child(
+            command('pause', paused ? 'Resume' : 'Pause', (cx) =>
+              state.save({ kind: 'pause', id, paused: !paused }, cx),
+            ),
+          )
+          .child(command('rename', 'Rename', (cx) => state.edit(entry, cx)));
+        if (machine !== state.machine)
+          menu.child(
+            command('move', `Use ${choices.get(state.machine) ?? 'chosen machine'}`, (cx) =>
+              state.save({ kind: 'machine', machine: state.machine, id }, cx),
+            ),
+          );
+        menu.child(command('remove', 'Remove', (cx) => state.save({ kind: 'remove', id }, cx)));
+        card.child(menu);
+      }
+      group.child(card);
     }
+    if (entries.length % columns)
+      group.child(div().flex_1().p(SPACE.s12).border(RULE.hairline).border_color(t.transparent));
   }
   return scrollArea({
     id: 'registered-factories',

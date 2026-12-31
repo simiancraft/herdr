@@ -34,6 +34,7 @@ import {
   inputMock,
   installKitStandin,
   makeFakeContext,
+  makeFakeInputState,
   type RecordedNode,
   resetHerdrMock,
 } from '../../kit-standin.ts';
@@ -578,4 +579,68 @@ describe('Settings screen and sections', () => {
       view.close(cx);
     }
   });
+});
+
+test('board discovery selects cards once and keeps secondary commands behind More', async () => {
+  const { renderRegistration } = await importMod<{
+    renderRegistration: (...args: unknown[]) => RecordedNode;
+  }>('runtime/registration-view.ts');
+  const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
+  const snapshot = { ...buildDemoSnapshot(1760000000000), mode: 'live', factories: [] };
+  const entries = ['A', 'B', 'C'].map((id, i) => ({
+    id,
+    name: `Observatory ${id}`,
+    url: `https://github.com/orgs/example/projects/${i + 1}`,
+    machine: null,
+  }));
+  const found = [
+    {
+      name: 'Sky survey',
+      owner: 'example',
+      checked: false,
+      url: 'https://github.com/orgs/example/projects/6',
+    },
+  ];
+  const changes: unknown[] = [];
+  const state = {
+    machine: null,
+    register: { entries },
+    lastRead: new Map(),
+    found,
+    discoveryWarning: 'Partial results',
+    draft: '',
+    save: (change: unknown) => changes.push(change),
+  };
+  const draw = (width: number) =>
+    renderRegistration(
+      uiTokens(),
+      state,
+      snapshot,
+      makeFakeInputState(),
+      undefined,
+      () => {},
+      1760000000000,
+      undefined,
+      width,
+    );
+  const wide = draw(1000);
+  expect(findById(wide, 'registration-incomplete')).not.toBeNull();
+  expect(findById(wide, 'registration-field')).not.toBeNull();
+  expect(findById(wide, 'registration-check-A')).not.toBeNull();
+  expect(findById(wide, 'registration-remove-A')).toBeNull();
+  expect(collectText(wide)).toContain('Add selected (0)');
+  clickNode(wide, 'registration-pick-0');
+  expect(found[0]?.checked).toBe(true);
+  const picked = draw(440);
+  expect(collectText(picked)).toContain('Add selected (1)');
+  clickNode(picked, 'registration-batch');
+  expect(changes).toEqual([
+    { kind: 'batch', boards: [{ name: 'Sky survey', url: found[0]?.url, machine: null }] },
+  ]);
+  clickNode(picked, 'registration-more-A');
+  const menu = findById(draw(440), 'registration-menu-A') as RecordedNode;
+  expect(collectText(menu)).toEqual(['Pause', 'Rename', 'Remove']);
+  clickNode(menu, 'registration-pause-A');
+  expect(changes.at(-1)).toEqual({ kind: 'pause', id: 'A', paused: true });
+  expect(findById(draw(440), 'registration-menu-A')).toBeNull();
 });
