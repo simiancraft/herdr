@@ -6,6 +6,7 @@
  * resolving `gpui-kit`, `gpui-base`, or `herdr` prior to `installKitStandin()`.
  */
 
+import { afterEach } from 'bun:test';
 import type { KitRenderContext } from '../../../src/lib/simian-herdr-ui/adapter/render-part.ts';
 import type {
   MountedTreeDriver,
@@ -31,6 +32,9 @@ let loadedCreateTreeDriver: CreateTreeDriverFn | null = null;
 export async function setupKitTestEnv(): Promise<void> {
   await installKitStandin();
   resetHerdrMock();
+  afterEach(() => {
+    resetHerdrMock();
+  });
   if (loadedCreateTreeDriver === null) {
     const metaMod = await import('../../../src/lib/simian-herdr-ui/adapter/meta.ts');
     metaMod.enablePartMetaTracking(true);

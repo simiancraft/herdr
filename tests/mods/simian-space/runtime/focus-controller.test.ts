@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { buildDemoSnapshot } from '../../../../src/mods/simian-space/model/demo.ts';
 import type { NavAction, NavState } from '../../../../src/mods/simian-space/model/nav/state.ts';
 import { createInitialNavState } from '../../../../src/mods/simian-space/model/nav/state.ts';
@@ -37,6 +37,10 @@ const { FocusController } = await importMod<{
 }>('runtime/focus-controller.ts');
 
 const NOW = 1_760_000_000_000;
+
+beforeEach(() => {
+  resetHerdrMock();
+});
 
 afterEach(() => {
   resetHerdrMock();
