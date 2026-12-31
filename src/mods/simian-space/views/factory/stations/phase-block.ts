@@ -1,3 +1,4 @@
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 /**
  * Positioned factory phase block combining the collapsible phase header,
  * active station rows, and compact empty-station strip via `accordion`.
@@ -278,6 +279,7 @@ function buildPhaseTrailingZones(
     allUnavailable
       ? emptyState(t, { variant: 'inline', size: 'sm', tone: 'dim', title: 'Unavailable' })
       : div()
+          .font_family(HEADING_FONT)
           .text_size(TEXT_SIZE.lead)
           .font_semibold()
           .text_color(colors.total)

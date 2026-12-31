@@ -1,6 +1,7 @@
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { requestKindBadge } from '../../../marks/request-kind-badge.ts';
 import { actionTooltip } from '../../../model/actions.ts';
 import { ICONS } from '../../../model/assets.ts';
@@ -79,6 +80,7 @@ function renderAttentionCard(props: InspectorProps, item: AttentionItem): Native
 
   itemZones.push(
     div()
+      .font_family(HEADING_FONT)
       .text_size(TEXT_SIZE.leadLg)
       .text_color(req.known ? t.text : t.textMuted)
       .child(req.text),
@@ -128,6 +130,7 @@ function renderAttentionCardHeader(props: InspectorProps, item: AttentionItem): 
         .min_w(SPACE.s0)
         .child(
           div()
+            .font_family(HEADING_FONT)
             .text_size(TEXT_SIZE.subhead)
             .font_semibold()
             .text_color(t.text)

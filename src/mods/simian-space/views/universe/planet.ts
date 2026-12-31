@@ -1,6 +1,7 @@
 import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { planetVisual } from '../../bodies/planet-visual.ts';
 import { bodyLabel, formatLocation, formatSoftwareLine } from '../../model/format/agent.ts';
 import { areAllHostsUnavailable } from '../../model/select/availability.ts';
@@ -49,6 +50,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
       .gap(SPACE.s4)
       .child(
         div()
+          .font_family(HEADING_FONT)
           .text_size(TEXT_SIZE.displayLg)
           .font_semibold()
           .text_color(t.text)

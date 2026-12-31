@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { galaxyBody } from '../../../bodies/galaxy.ts';
 import { ART } from '../../../model/assets.ts';
 import {
@@ -88,6 +89,7 @@ export function renderMachineCard(
       div()
         .max_w(side)
         .truncate()
+        .font_family(HEADING_FONT)
         .text_size(TEXT_SIZE.display)
         .text_color(t.text)
         .child(machine.displayName),

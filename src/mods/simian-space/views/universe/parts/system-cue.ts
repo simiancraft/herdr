@@ -1,6 +1,7 @@
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { formatCountNoun } from '../../../model/format/grammar.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
@@ -97,6 +98,7 @@ export function renderPeerExpansionCards(opts: {
         justify: 'center',
         onClick: (cx) => handlers.onToggleExpandedList('system-peers', cx),
         headerZone: div()
+          .font_family(HEADING_FONT)
           .text_size(TEXT_SIZE.displayLg)
           .font_semibold()
           .text_color(t.link)

@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { contextMeter } from '../../../marks/context-meter.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
 import { ICONS } from '../../../model/assets.ts';
@@ -119,6 +120,7 @@ function renderAgentNameCell(
         )
         .child(
           div()
+            .font_family(HEADING_FONT)
             .text_size(TEXT_SIZE.leadLg)
             .font_semibold()
             .text_color(selected ? t.cyan : t.text)

@@ -1,3 +1,4 @@
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 /**
  * Hydrated factory canvas composition: header toolbar, pause/family/cache banners,
  * narrow branch tabs, routed or stacked diagram, unclassified tray, and legend footer.
@@ -271,6 +272,7 @@ function renderReadyHeader(
         .gap(SPACE.s12)
         .child(
           div()
+            .font_family(HEADING_FONT)
             .text_size(TEXT_SIZE.title)
             .font_semibold()
             .text_color(t.text)

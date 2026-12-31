@@ -3,7 +3,7 @@ import type { Color, Context, NativeElement, Role } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
-import { OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
+import { HEADING_FONT, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
 export type ListItemKind =
   | 'compact'
@@ -307,7 +307,7 @@ function isolateZoneClick(zone: NativeElement, isolate: boolean): NativeElement 
 function inlineRow(headerGap: number): ZoneMounter {
   return (root, opts, isolate) => {
     const leading = opts.leadingZone ?? null;
-    const subtitle = opts.subtitleZone ?? null;
+    const subtitle = opts.subtitleZone?.font_family(HEADING_FONT) ?? null;
     let next: NativeElement;
     if (leading === null && subtitle === null) {
       next = root.child(opts.titleZone);
@@ -328,7 +328,7 @@ function mountDefaultRow(
   isolate: boolean,
 ): NativeElement {
   const leading = opts.leadingZone ?? null;
-  const subtitle = opts.subtitleZone ?? null;
+  const subtitle = opts.subtitleZone?.font_family(HEADING_FONT) ?? null;
   let stack = v_flex().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(opts.titleZone);
   if (subtitle !== null) stack = stack.child(subtitle);
   let left = h_flex().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6);
@@ -342,7 +342,7 @@ function mountDirectColumn(
   isolate: boolean,
 ): NativeElement {
   const meta = opts.metaZone ?? null;
-  const subtitle = opts.subtitleZone ?? null;
+  const subtitle = opts.subtitleZone?.font_family(HEADING_FONT) ?? null;
   const trailing = opts.trailingZone ?? null;
   const action = opts.actionZone ?? null;
   let next = root.child(opts.titleZone);
@@ -355,7 +355,7 @@ function mountDirectColumn(
 
 function mountCardRow(root: NativeElement, opts: ListItemOptions, isolate: boolean): NativeElement {
   const leading = opts.leadingZone ?? null;
-  const subtitle = opts.subtitleZone ?? null;
+  const subtitle = opts.subtitleZone?.font_family(HEADING_FONT) ?? null;
   const meta = opts.metaZone ?? null;
   const trailing = opts.trailingZone ?? null;
   const action = opts.actionZone ?? null;
