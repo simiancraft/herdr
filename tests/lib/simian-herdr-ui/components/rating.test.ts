@@ -69,6 +69,11 @@ describe('components/rating', () => {
     );
 
     try {
+      const opacities = () =>
+        findNodesBySlot(view.root(), 'rating-glyph').map((node) =>
+          readLastCallArg(node, 'opacity'),
+        );
+      expect(opacities()).toEqual([1, 1, 1, 1, 0.9]);
       const mark2 = findNodeById(view.root(), 'rt-preview-mark-2');
       expect(mark2).not.toBeNull();
       if (mark2 === null) return;
@@ -83,6 +88,10 @@ describe('components/rating', () => {
 
       expect(attrOfNode(view.root(), 'data-value')).toBe('4');
       expect(attrOfNode(view.root(), 'data-preview')).toBe('2');
+      expect(opacities()).toEqual([1, 1, 0.68, 0.68, 0.9]);
+      for (const glyph of findNodesBySlot(view.root(), 'rating-glyph')) {
+        expect(readLastCallArg(glyph, 'transition')).toBe('opacity');
+      }
       expect(collectNodeText(view.root())).toContain('2/5');
 
       const m2 = findNodeById(view.root(), 'rt-preview-mark-2');
@@ -98,6 +107,7 @@ describe('components/rating', () => {
       expect(attrOfNode(view.root(), 'data-preview')).toBeUndefined();
       expect(collectNodeText(view.root())).toContain('4/5');
       expect(previews).toEqual([2, null]);
+      expect(opacities()).toEqual([1, 1, 1, 1, 0.9]);
     } finally {
       view.dispose();
     }

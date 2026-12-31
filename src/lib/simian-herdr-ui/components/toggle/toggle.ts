@@ -201,7 +201,6 @@ export const togglePrimitive = definePrimitive({
     }),
     mark: slot<BaseSlotProps, TogglePartState>({
       role: 'presentation',
-      present: (s) => s.pressed,
       state: projectTogglePartState,
       attrs: (s) => ({ 'data-state': s.pressed ? 'on' : 'off' }),
     }),
@@ -264,13 +263,21 @@ export function renderToggle(
     options.glyphZone ??
     (options.glyphIcon !== undefined ? svg(options.glyphIcon).size(iconSize) : options.glyphText);
 
+  const pressed = instance.getState().pressed;
+  const lift = {
+    position: 'relative',
+    inset: { top: pressed ? -env.tokens.space.s1 : env.tokens.space.s0 },
+    transitions: [{ property: 'top', duration: env.tokens.motion.fastMs, easing: 'ease-out' }],
+  } as const;
   const glyphEl = renderPart({
+    styleOverride: lift,
     ...shared,
     part: instance.part('glyph'),
     container: 'row',
     children: glyphContent !== undefined ? [glyphContent] : [],
   });
   const labelEl = renderPart({
+    styleOverride: lift,
     ...shared,
     part: instance.part('label'),
     children: options.label !== undefined ? [options.label] : [],
@@ -280,7 +287,16 @@ export function renderToggle(
     part: instance.part('spinner'),
     pendingIndicator: true,
   });
-  const markEl = renderPart({ ...shared, part: instance.part('mark') });
+  const markEl = renderPart({
+    ...shared,
+    part: instance.part('mark'),
+    styleOverride: {
+      opacity: pressed ? env.tokens.opacity.full : env.tokens.opacity.transparent,
+      transitions: [
+        { property: 'opacity', duration: env.tokens.motion.tintMs, easing: 'ease-out' },
+      ],
+    },
+  });
 
   return (
     renderPart({

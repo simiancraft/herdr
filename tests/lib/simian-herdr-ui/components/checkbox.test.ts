@@ -15,11 +15,33 @@ const { checkPattern } = await import(
 const { resolvePartStyle } = await import('../../../../src/lib/simian-herdr-ui/skins/contract.ts');
 const { NEUTRAL_SKIN } = await import('../../../../src/lib/simian-herdr-ui/skins/neutral.ts');
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
-const { attrOfNode, collectNodeText, findNodeById, findNodesBySlot, gpuiRoleOfNode } = await import(
-  '../../../../src/lib/simian-herdr-ui/testing/tree.ts'
-);
+const {
+  attrOfNode,
+  collectNodeText,
+  findNodeById,
+  findNodesBySlot,
+  gpuiRoleOfNode,
+  readLastCallArg,
+} = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 describe('components/checkbox', () => {
+  test('retains a native fade on checkbox-indicator and disables it with reduced motion', () => {
+    for (const reducedMotion of [true, false]) {
+      const view = mountKit((ctx) => renderCheckbox(ctx, { id: 'fade-test', label: 'Example' }), {
+        reducedMotion,
+      });
+      try {
+        const marks = findNodesBySlot(view.root(), 'checkbox-indicator');
+        expect(marks.length).toBeGreaterThan(0);
+        for (const mark of marks) {
+          expect(readLastCallArg(mark, 'transition')).toBe(reducedMotion ? undefined : 'opacity');
+        }
+      } finally {
+        view.dispose();
+      }
+    }
+  });
+
   test('passes WAI-ARIA checkbox pattern check for inline-labelled, mixed, and ariaLabel checkboxes', () => {
     const labelled = mountKit((ctx) =>
       renderCheckbox(ctx, {
@@ -31,7 +53,11 @@ describe('components/checkbox', () => {
     checkPattern(labelled, 'checkbox');
     expect(gpuiRoleOfNode(labelled.root())).toBe('check_box');
     expect(findNodesBySlot(labelled.root(), 'checkbox-box').length).toBe(1);
-    expect(findNodesBySlot(labelled.root(), 'checkbox-indicator').length).toBe(0);
+    expect(
+      findNodesBySlot(labelled.root(), 'checkbox-indicator').map((node) =>
+        readLastCallArg(node, 'opacity'),
+      ),
+    ).toEqual([0]);
     labelled.dispose();
 
     const mixed = mountKit((ctx) =>
@@ -53,7 +79,11 @@ describe('components/checkbox', () => {
     );
     checkPattern(bare, 'checkbox');
     expect(findNodesBySlot(bare.root(), 'checkbox-label').length).toBe(0);
-    expect(findNodesBySlot(bare.root(), 'checkbox-indicator').length).toBe(1);
+    expect(
+      findNodesBySlot(bare.root(), 'checkbox-indicator').map((node) =>
+        readLastCallArg(node, 'opacity'),
+      ),
+    ).toEqual([1]);
     expect(collectNodeText(bare.root()).join('')).toContain('✓');
     bare.dispose();
   });
@@ -73,11 +103,19 @@ describe('components/checkbox', () => {
 
     try {
       expect(attrOfNode(view.root(), 'aria-checked')).toBe('false');
-      expect(findNodesBySlot(view.root(), 'checkbox-indicator').length).toBe(0);
+      expect(
+        findNodesBySlot(view.root(), 'checkbox-indicator').map((node) =>
+          readLastCallArg(node, 'opacity'),
+        ),
+      ).toEqual([0]);
 
       view.click('cb-cycle');
       expect(attrOfNode(view.root(), 'aria-checked')).toBe('true');
-      expect(findNodesBySlot(view.root(), 'checkbox-indicator').length).toBe(1);
+      expect(
+        findNodesBySlot(view.root(), 'checkbox-indicator').map((node) =>
+          readLastCallArg(node, 'opacity'),
+        ),
+      ).toEqual([1]);
       expect(collectNodeText(view.root()).join('')).toContain('✓');
 
       view.focus('cb-cycle');
@@ -86,7 +124,11 @@ describe('components/checkbox', () => {
 
       view.pressKey('Space');
       expect(attrOfNode(view.root(), 'aria-checked')).toBe('false');
-      expect(findNodesBySlot(view.root(), 'checkbox-indicator').length).toBe(0);
+      expect(
+        findNodesBySlot(view.root(), 'checkbox-indicator').map((node) =>
+          readLastCallArg(node, 'opacity'),
+        ),
+      ).toEqual([0]);
 
       expect(changes).toEqual([
         { checked: true, source: 'pointer' },

@@ -417,6 +417,16 @@ export function renderRating(
     const glyphEl = renderPart({
       ...shared,
       part: glyphPart,
+      styleOverride: {
+        opacity: glyphPart.state.abovePreview
+          ? env.tokens.opacity.muted
+          : glyphPart.state.previewed || glyphPart.state.committed
+            ? env.tokens.opacity.full
+            : env.tokens.opacity.hover,
+        transitions: [
+          { property: 'opacity', duration: env.tokens.motion.tintMs, easing: 'ease-out' },
+        ],
+      },
       container: 'row',
       children: [glyphPart.state.committed ? '★' : '☆'],
     });

@@ -50347,7 +50347,7 @@ var checkboxPrimitive = definePrimitive({
       state: projectCheckboxPartState,
       attrs: (s) => ({
         "aria-checked": formatAriaChecked(s.checked),
-        ...s.ariaLabel !== void 0 ? { "aria-label": s.ariaLabel } : {},
+        ...s.ariaLabel !== void 0 || s.label ? { "aria-label": s.ariaLabel ?? s.label } : {},
         ...s.disabled ? { "aria-disabled": "true", "data-disabled": "" } : {},
         ...s.readOnly ? { "aria-readonly": "true", "data-readonly": "" } : {},
         ...s.required ? { "aria-required": "true", "data-required": "" } : {},
@@ -50369,7 +50369,6 @@ var checkboxPrimitive = definePrimitive({
     }),
     indicator: slot({
       role: "presentation",
-      present: (s) => s.checked === true || s.checked === "indeterminate",
       state: projectCheckboxPartState,
       attrs: (s) => ({ "data-state": formatCheckboxDataState(s.checked) })
     }),
@@ -50414,6 +50413,12 @@ function renderCheckbox(context, options) {
   const indicatorEl = renderPart({
     ...shared,
     part: instance.part("indicator"),
+    styleOverride: {
+      opacity: currentChecked === false ? env.tokens.opacity.transparent : env.tokens.opacity.full,
+      transitions: [
+        { property: "opacity", duration: env.tokens.motion.tintMs, easing: "ease-out" }
+      ]
+    },
     container: "row",
     children: [currentChecked === "indeterminate" ? "−" : "✓"]
   });
@@ -72327,8 +72332,7 @@ var radioPrimitive = definePrimitive({
       dot: slot({
         role: "presentation",
         ...sub,
-        present: (s, { key }) => s.value === key,
-        attrs: () => ({ "data-state": "checked" })
+        attrs: (s, { key }) => ({ "data-state": s.value === key ? "checked" : "unchecked" })
       }),
       label: slot(sub),
       description: slot({
@@ -72360,7 +72364,16 @@ function renderRadio(context, options) {
   const shared = { instance, context, variant: orientation, tone, density };
   const children = items.map((item, idx) => {
     const props2 = itemProps[idx];
-    const dotEl = renderPart({ ...shared, part: instance.part("dot", props2) });
+    const dotEl = renderPart({
+      ...shared,
+      part: instance.part("dot", props2),
+      styleOverride: {
+        opacity: instance.getState().value === item.value ? env.tokens.opacity.full : env.tokens.opacity.transparent,
+        transitions: [
+          { property: "opacity", duration: env.tokens.motion.tintMs, easing: "ease-out" }
+        ]
+      }
+    });
     const circleEl = renderPart({
       ...shared,
       part: instance.part("circle", props2),
@@ -72817,6 +72830,12 @@ function renderRating(context, options) {
     const glyphEl = renderPart({
       ...shared,
       part: glyphPart,
+      styleOverride: {
+        opacity: glyphPart.state.abovePreview ? env.tokens.opacity.muted : glyphPart.state.previewed || glyphPart.state.committed ? env.tokens.opacity.full : env.tokens.opacity.hover,
+        transitions: [
+          { property: "opacity", duration: env.tokens.motion.tintMs, easing: "ease-out" }
+        ]
+      },
       container: "row",
       children: [glyphPart.state.committed ? "★" : "☆"]
     });
@@ -79599,7 +79618,6 @@ var togglePrimitive = definePrimitive({
     }),
     mark: slot({
       role: "presentation",
-      present: (s) => s.pressed,
       state: projectTogglePartState,
       attrs: (s) => ({ "data-state": s.pressed ? "on" : "off" })
     }),
@@ -79642,13 +79660,21 @@ function renderToggle(context, options) {
     size: options.size
   };
   const glyphContent = options.glyphZone ?? (options.glyphIcon !== void 0 ? svg28(options.glyphIcon).size(iconSize) : options.glyphText);
+  const pressed = instance.getState().pressed;
+  const lift = {
+    position: "relative",
+    inset: { top: pressed ? -env.tokens.space.s1 : env.tokens.space.s0 },
+    transitions: [{ property: "top", duration: env.tokens.motion.fastMs, easing: "ease-out" }]
+  };
   const glyphEl = renderPart({
+    styleOverride: lift,
     ...shared,
     part: instance.part("glyph"),
     container: "row",
     children: glyphContent !== void 0 ? [glyphContent] : []
   });
   const labelEl = renderPart({
+    styleOverride: lift,
     ...shared,
     part: instance.part("label"),
     children: options.label !== void 0 ? [options.label] : []
@@ -79658,7 +79684,16 @@ function renderToggle(context, options) {
     part: instance.part("spinner"),
     pendingIndicator: true
   });
-  const markEl = renderPart({ ...shared, part: instance.part("mark") });
+  const markEl = renderPart({
+    ...shared,
+    part: instance.part("mark"),
+    styleOverride: {
+      opacity: pressed ? env.tokens.opacity.full : env.tokens.opacity.transparent,
+      transitions: [
+        { property: "opacity", duration: env.tokens.motion.tintMs, easing: "ease-out" }
+      ]
+    }
+  });
   return renderPart({
     ...shared,
     part: instance.part("root"),
