@@ -68,6 +68,17 @@ function findFocusedMemberId(root: RecordedNode): string | null {
   return null;
 }
 
+function findSvgByPath(root: RecordedNode, srcPath: string): RecordedNode | null {
+  if (root.kind === 'svg' && root.srcPath === srcPath) {
+    return root;
+  }
+  for (const child of root.childNodes) {
+    const hit = findSvgByPath(child, srcPath);
+    if (hit !== null) return hit;
+  }
+  return null;
+}
+
 describe('About Simian Space button and modal', () => {
   beforeEach(() => {
     resetHerdrMock();
@@ -98,7 +109,14 @@ describe('About Simian Space button and modal', () => {
       // Open via footer button click
       aboutBtn.onClick?.({ click_count: 1 }, cx);
       root = view.render();
-      expect(findById(root, ABOUT_DIALOG_ID)).not.toBeNull();
+      const dialogNode = findById(root, ABOUT_DIALOG_ID) as RecordedNode;
+      expect(dialogNode).not.toBeNull();
+      // Modal title renders the Earth Orbiter SVG artwork with accessible label
+      const titleSvg = findSvgByPath(dialogNode, 'mods/simian-space/title-about-simian-space.svg');
+      expect(titleSvg).not.toBeNull();
+      expect(lastCallArg(titleSvg as RecordedNode, 'accessibility_label')).toBe(
+        'About Simian Space',
+      );
       expect(findFocusedMemberId(root)).toBe(ABOUT_CLOSE_ID);
       // Footer button wears cyan glyph while open
       expect(lastCallArg(findById(root, ABOUT_TRIGGER_ID) as RecordedNode, 'text_color')).toBe(

@@ -26,10 +26,6 @@ interface LayoutModule {
     canvasWidth: number;
     canvasHeight: number;
   };
-  computeSkyCover: (
-    viewportWidth: number,
-    viewportHeight: number,
-  ) => { left: number; top: number; width: number; height: number };
   workspaceLayout: (zones: {
     t: Record<string, string>;
     narrowWindow: boolean;
@@ -48,8 +44,9 @@ const layoutModulePath = join(
   import.meta.dir,
   '../../../../../src/mods/simian-space/views/shell/layout.ts',
 );
-const { computeCanvasBudget, computeSkyCover, RAIL_NARROW_W, RAIL_W, workspaceLayout } =
-  (await import(layoutModulePath)) as LayoutModule;
+const { computeCanvasBudget, RAIL_NARROW_W, RAIL_W, workspaceLayout } = (await import(
+  layoutModulePath
+)) as LayoutModule;
 
 function findById(root: MockElement, id: string): MockElement | null {
   if (root.idName === id) return root;
@@ -172,13 +169,5 @@ describe('ui/layout budget and sky cover', () => {
     expect(narrow.railWidth).toBe(RAIL_NARROW_W);
     expect(narrow.inspectorWidth).toBe(0);
     expect(narrow.canvasWidth).toBe(870 - RAIL_NARROW_W);
-  });
-
-  test('computeSkyCover covers viewport without letterboxing', () => {
-    const cover = computeSkyCover(870, 535);
-    expect(cover.width).toBeGreaterThanOrEqual(870);
-    expect(cover.height).toBeGreaterThanOrEqual(535);
-    expect(cover.left).toBeLessThanOrEqual(0);
-    expect(cover.top).toBeLessThanOrEqual(0);
   });
 });

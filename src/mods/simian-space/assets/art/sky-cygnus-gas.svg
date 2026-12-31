@@ -1,0 +1,288 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1456 816" width="728" height="408" role="img" aria-labelledby="cygnus-gas-title cygnus-gas-desc">
+<title id="cygnus-gas-title">Cygnus Drift</title>
+<desc id="cygnus-gas-desc">An oblique river of cold starlight, split by dark clouds and a small amber core.</desc>
+<defs>
+<radialGradient id="cygnus-gas-haze"><stop stop-color="#f00" offset="0" stop-opacity="1"/><stop stop-color="#f00" offset="0.12" stop-opacity="0.93"/><stop stop-color="#f00" offset="0.25" stop-opacity="0.78"/><stop stop-color="#f00" offset="0.38" stop-opacity="0.58"/><stop stop-color="#f00" offset="0.52" stop-opacity="0.35"/><stop stop-color="#f00" offset="0.68" stop-opacity="0.15"/><stop stop-color="#f00" offset="0.86" stop-opacity="0.032"/><stop stop-color="#f00" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-gas-shock"><stop stop-color="#0f0" offset="0" stop-opacity="1"/><stop stop-color="#0f0" offset="0.12" stop-opacity="0.93"/><stop stop-color="#0f0" offset="0.25" stop-opacity="0.78"/><stop stop-color="#0f0" offset="0.38" stop-opacity="0.58"/><stop stop-color="#0f0" offset="0.52" stop-opacity="0.35"/><stop stop-color="#0f0" offset="0.68" stop-opacity="0.15"/><stop stop-color="#0f0" offset="0.86" stop-opacity="0.032"/><stop stop-color="#0f0" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-gas-embers"><stop stop-color="#00f" offset="0" stop-opacity="1"/><stop stop-color="#00f" offset="0.12" stop-opacity="0.93"/><stop stop-color="#00f" offset="0.25" stop-opacity="0.78"/><stop stop-color="#00f" offset="0.38" stop-opacity="0.58"/><stop stop-color="#00f" offset="0.52" stop-opacity="0.35"/><stop stop-color="#00f" offset="0.68" stop-opacity="0.15"/><stop stop-color="#00f" offset="0.86" stop-opacity="0.032"/><stop stop-color="#00f" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-gas-dust"><stop stop-color="#000" offset="0" stop-opacity="1"/><stop stop-color="#000" offset="0.12" stop-opacity="0.93"/><stop stop-color="#000" offset="0.25" stop-opacity="0.78"/><stop stop-color="#000" offset="0.38" stop-opacity="0.58"/><stop stop-color="#000" offset="0.52" stop-opacity="0.35"/><stop stop-color="#000" offset="0.68" stop-opacity="0.15"/><stop stop-color="#000" offset="0.86" stop-opacity="0.032"/><stop stop-color="#000" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-gas-flare0"><stop stop-color="#408dff" offset="0" stop-opacity="1"/><stop stop-color="#408dff" offset="0.04" stop-opacity="0.78"/><stop stop-color="#408dff" offset="0.1" stop-opacity="0.42"/><stop stop-color="#408dff" offset="0.23" stop-opacity="0.2"/><stop stop-color="#408dff" offset="0.48" stop-opacity="0.056"/><stop stop-color="#408dff" offset="0.75" stop-opacity="0.014"/><stop stop-color="#408dff" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-gas-flare1"><stop stop-color="#75c6ff" offset="0" stop-opacity="1"/><stop stop-color="#75c6ff" offset="0.04" stop-opacity="0.78"/><stop stop-color="#75c6ff" offset="0.1" stop-opacity="0.42"/><stop stop-color="#75c6ff" offset="0.23" stop-opacity="0.2"/><stop stop-color="#75c6ff" offset="0.48" stop-opacity="0.056"/><stop stop-color="#75c6ff" offset="0.75" stop-opacity="0.014"/><stop stop-color="#75c6ff" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-gas-flare2"><stop stop-color="#b9c8ff" offset="0" stop-opacity="1"/><stop stop-color="#b9c8ff" offset="0.04" stop-opacity="0.78"/><stop stop-color="#b9c8ff" offset="0.1" stop-opacity="0.42"/><stop stop-color="#b9c8ff" offset="0.23" stop-opacity="0.2"/><stop stop-color="#b9c8ff" offset="0.48" stop-opacity="0.056"/><stop stop-color="#b9c8ff" offset="0.75" stop-opacity="0.014"/><stop stop-color="#b9c8ff" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-gas-flare3"><stop stop-color="#2864ff" offset="0" stop-opacity="1"/><stop stop-color="#2864ff" offset="0.04" stop-opacity="0.78"/><stop stop-color="#2864ff" offset="0.1" stop-opacity="0.42"/><stop stop-color="#2864ff" offset="0.23" stop-opacity="0.2"/><stop stop-color="#2864ff" offset="0.48" stop-opacity="0.056"/><stop stop-color="#2864ff" offset="0.75" stop-opacity="0.014"/><stop stop-color="#2864ff" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-gas-flare4"><stop stop-color="#ff9360" offset="0" stop-opacity="1"/><stop stop-color="#ff9360" offset="0.04" stop-opacity="0.78"/><stop stop-color="#ff9360" offset="0.1" stop-opacity="0.42"/><stop stop-color="#ff9360" offset="0.23" stop-opacity="0.2"/><stop stop-color="#ff9360" offset="0.48" stop-opacity="0.056"/><stop stop-color="#ff9360" offset="0.75" stop-opacity="0.014"/><stop stop-color="#ff9360" offset="1" stop-opacity="0"/></radialGradient>
+<filter id="cygnus-gas-gas" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"
+    x="-128" y="-128" width="1712" height="1072">
+  <!-- Warp the painted envelopes at two spatial scales. -->
+  <feTurbulence type="fractalNoise" baseFrequency=".0045 .0056" numOctaves="6" seed="116" result="flow"/>
+  <feTurbulence type="fractalNoise" baseFrequency=".033 .041" numOctaves="5" seed="74" result="detail"/>
+  <feDisplacementMap in="SourceGraphic" in2="flow" scale="104" xChannelSelector="R" yChannelSelector="G" result="cloudBank"/>
+  <feDisplacementMap in="cloudBank" in2="detail" scale="12" xChannelSelector="R" yChannelSelector="G" result="puffs"/>
+  <feComposite in="puffs" in2="SourceGraphic" operator="over" result="folds"/>
+  <!-- Use independent channels for extinction and fine structure. -->
+  <feComposite in="flow" in2="detail" operator="arithmetic" k1="0" k2="0.69" k3="0.31" k4="0" result="clouds"/>
+  <feColorMatrix in="clouds" result="transmission" values="0 0 0 1.34 .075  0 0 0 1.34 .075  0 0 0 1.34 .075  0 0 0 0 1"/>
+  <feTurbulence type="fractalNoise" baseFrequency=".134 .119" numOctaves="3" seed="419" result="eddies"/>
+  <feComposite in="detail" in2="eddies" operator="arithmetic" k1="0" k2="0.65" k3="0.35" k4="0" result="mottling"/>
+  <feColorMatrix in="mottling" result="smallScale" values="0 0 0 1.04 .25  0 0 0 1.04 .25  0 0 0 1.04 .25  0 0 0 0 1"/>
+  <feComposite in="folds" in2="transmission" operator="arithmetic" k1="0.9" k2="0.1" k3="0" k4="0" result="litClouds"/>
+  <feComposite in="litClouds" in2="smallScale" operator="arithmetic" k1="0.86" k2="0.14" k3="0" k4="0" result="diffuse"/>
+  <!-- Narrow contours inside the flow give the dust a filamentary edge. -->
+  <feDisplacementMap in="flow" in2="detail" scale="32" xChannelSelector="B" yChannelSelector="A" result="curl"/>
+  <feComposite in="curl" in2="detail" operator="arithmetic" k1="0" k2="0.81" k3="0.19" k4="0" result="contours"/>
+  <feColorMatrix in="contours" result="bands" values="0 0 2.6 0 -.8  0 0 2.6 0 -.8  0 0 2.6 0 -.8  0 0 0 0 1"/>
+  <feComponentTransfer in="bands" result="fine">
+    <feFuncR type="table" tableValues="0 .03 .08 .16 .4 .15 .1 .11 .22 .45 1 .38 .18 .12 .1 .13 .22 .14 .09 .04 0"/>
+    <feFuncG type="table" tableValues="0 .03 .08 .16 .4 .15 .1 .11 .22 .45 1 .38 .18 .12 .1 .13 .22 .14 .09 .04 0"/>
+    <feFuncB type="table" tableValues="0 .03 .08 .16 .4 .15 .1 .11 .22 .45 1 .38 .18 .12 .1 .13 .22 .14 .09 .04 0"/>
+  </feComponentTransfer>
+  <feComposite in="diffuse" in2="fine" operator="arithmetic" k1="0.6" k2="0.9" k3="0" k4="0" result="gasLight"/>
+  <feColorMatrix in="gasLight" result="color" values=".267 .36 .55 0 .011  .413 .52 .332 0 .018  .665 .77 .16 0 .033  0 0 0 0 1"/>
+  <!-- Unresolved background stars, brighter along the dense star clouds. -->
+  <feTurbulence type="fractalNoise" baseFrequency=".61 .73" numOctaves="2" seed="209" result="grains"/>
+  <feColorMatrix in="grains" result="pinholes" values="0 0 0 3.6 -2.58  0 0 0 4 -2.84  0 0 0 4.4 -3.09  0 0 0 0 1"/>
+  <feColorMatrix in="litClouds" result="weight" values="1.32 .91 .6 0 .082  1.32 .91 .6 0 .082  1.32 .91 .6 0 .082  0 0 0 0 1"/>
+  <feComposite in="pinholes" in2="weight" operator="arithmetic" k1="1" k2="0" k3="0" k4="0" result="points"/>
+  <feBlend in="color" in2="points" mode="screen"/>
+</filter>
+
+</defs>
+<g id="cygnus-gas-interstellar-medium" filter="url(#cygnus-gas-gas)" style="isolation:isolate">
+<rect x="-128" y="-128" width="1712" height="1072" fill="#000"/>
+<g id="cygnus-gas-silicate" fill="url(#cygnus-gas-haze)">
+<ellipse rx="1060" ry="520" transform="translate(977 63) rotate(-6)" opacity="0.25"/>
+<ellipse rx="491" ry="262" transform="translate(876 372) rotate(15)" opacity="0.06"/>
+<ellipse rx="317" ry="143" transform="translate(544 466) rotate(-21)" opacity="0.11"/>
+<ellipse rx="188" ry="120" transform="translate(331 577) rotate(-50)" opacity="0.13"/>
+<ellipse rx="839" ry="494" transform="translate(676 488) rotate(-23)" opacity="0.11"/>
+<ellipse rx="347" ry="466" transform="translate(1262 351) rotate(25)" opacity="0.131"/>
+<ellipse rx="427" ry="442" transform="translate(226 660) rotate(40)" opacity="0.111"/>
+<ellipse rx="614" ry="476" transform="translate(1210 177) rotate(-12)" opacity="0.2"/>
+<ellipse rx="564" ry="207" transform="translate(1021 261) rotate(-9)" opacity="0.48"/>
+<ellipse rx="455" ry="165" transform="translate(1303 180) rotate(-27)" opacity="0.27"/>
+<ellipse rx="286" ry="105" transform="translate(1092 268) rotate(-12)" opacity="0.37"/>
+<ellipse rx="176" ry="54" transform="translate(1057 271) rotate(-11)" opacity="0.47"/>
+<ellipse rx="294" ry="125" transform="translate(849 263) rotate(19)" opacity="0.31"/>
+<ellipse rx="195" ry="74" transform="translate(845 311) rotate(-20)" opacity="0.32"/>
+<ellipse rx="320" ry="163" transform="translate(1189 314) rotate(33)" opacity="0.26"/>
+<ellipse rx="220" ry="126" transform="translate(1192 400) rotate(26)" opacity="0.28"/>
+<ellipse rx="410" ry="245" transform="translate(1411 364) rotate(5)" opacity="0.22"/>
+<ellipse rx="546" ry="197" transform="translate(1222 490) rotate(-41)" opacity="0.21"/>
+<ellipse rx="369" ry="140" transform="translate(1100 585) rotate(-52)" opacity="0.18"/>
+<ellipse rx="383" ry="100" transform="translate(1000 434) rotate(-61)" opacity="0.13"/>
+<ellipse rx="165" ry="83" transform="translate(741 205) rotate(14)" opacity="0.21"/>
+<ellipse rx="221" ry="80" transform="translate(704 243) rotate(58)" opacity="0.11"/>
+<ellipse rx="455" ry="138" transform="translate(393 95) rotate(33)" opacity="0.09"/>
+<ellipse rx="339" ry="77" transform="translate(744 351) rotate(-22)" opacity="0.26"/>
+<ellipse rx="245" ry="66" transform="translate(590 439) rotate(-37)" opacity="0.19"/>
+<ellipse rx="323" ry="222" transform="translate(628 308) rotate(-26)" opacity="0.11"/>
+<ellipse rx="556" ry="82" transform="translate(803 168) rotate(15)" opacity="0.09"/>
+<ellipse rx="222" ry="57" transform="translate(220 44) rotate(51)" opacity="0.2"/>
+<ellipse rx="430" ry="163" transform="translate(430 7) rotate(0)" opacity="0.07"/>
+<ellipse rx="569" ry="246" transform="translate(536 507) rotate(-40)" opacity="0.33"/>
+<ellipse rx="716" ry="297" transform="translate(282 607) rotate(-34)" opacity="0.3"/>
+<ellipse rx="541" ry="114" transform="translate(324 605) rotate(-39)" opacity="0.33"/>
+<ellipse rx="528" ry="155" transform="translate(256 569) rotate(-25)" opacity="0.2"/>
+<ellipse rx="263" ry="161" transform="translate(136 622) rotate(-18)" opacity="0.38"/>
+<ellipse rx="181" ry="76" transform="translate(167 690) rotate(-33)" opacity="0.5"/>
+<ellipse rx="180" ry="66" transform="translate(59 745) rotate(-50)" opacity="0.22"/>
+<ellipse rx="213" ry="81" transform="translate(391 538) rotate(-53)" opacity="0.38"/>
+<ellipse rx="273" ry="78" transform="translate(483 542) rotate(-36)" opacity="0.31"/>
+<ellipse rx="127" ry="53" transform="translate(484 548) rotate(-35)" opacity="0.31"/>
+<ellipse rx="304" ry="131" transform="translate(329 782) rotate(-40)" opacity="0.26"/>
+<ellipse rx="227" ry="79" transform="translate(104 410) rotate(-25)" opacity="0.1"/>
+<ellipse rx="309" ry="70" transform="translate(499 290) rotate(-9)" opacity="0.12"/>
+<ellipse rx="290" ry="84" transform="translate(799 421) rotate(57)" opacity="0.1"/>
+<ellipse rx="319" ry="89" transform="translate(1333 770) rotate(31)" opacity="0.065"/>
+</g>
+<g id="cygnus-gas-ionization" fill="url(#cygnus-gas-shock)" style="mix-blend-mode:screen">
+<ellipse rx="280" ry="36" transform="translate(1173 228) rotate(-19)" opacity="0.46"/>
+<ellipse rx="188" ry="24" transform="translate(1234 200) rotate(-18)" opacity="0.38"/>
+<ellipse rx="204" ry="24" transform="translate(1048 267) rotate(-9)" opacity="0.65"/>
+<ellipse rx="112" ry="9" transform="translate(1045 269) rotate(-7)" opacity="0.74"/>
+<ellipse rx="175" ry="28" transform="translate(975 253) rotate(13)" opacity="0.51"/>
+<ellipse rx="119" ry="19" transform="translate(896 294) rotate(-18)" opacity="0.3"/>
+<ellipse rx="222" ry="22" transform="translate(772 207) rotate(19)" opacity="0.41"/>
+<ellipse rx="90" ry="40" transform="translate(734 193) rotate(15)" opacity="0.4"/>
+<ellipse rx="212" ry="37" transform="translate(1196 376) rotate(34)" opacity="0.38"/>
+<ellipse rx="124" ry="21" transform="translate(1210 409) rotate(9)" opacity="0.38"/>
+<ellipse rx="164" ry="33" transform="translate(1322 452) rotate(-21)" opacity="0.18"/>
+<ellipse rx="162" ry="22" transform="translate(993 485) rotate(-60)" opacity="0.24"/>
+<ellipse rx="204" ry="21" transform="translate(595 270) rotate(4)" opacity="0.21"/>
+<ellipse rx="177" ry="25" transform="translate(228 55) rotate(62)" opacity="0.22"/>
+<ellipse rx="159" ry="12" transform="translate(284 116) rotate(27)" opacity="0.14"/>
+<ellipse rx="209" ry="31" transform="translate(490 549) rotate(-40)" opacity="0.18"/>
+<ellipse rx="119" ry="40" transform="translate(147 682) rotate(-23)" opacity="0.34"/>
+<ellipse rx="188" ry="32" transform="translate(73 732) rotate(-49)" opacity="0.24"/>
+<ellipse rx="215" ry="25" transform="translate(313 621) rotate(-36)" opacity="0.29"/>
+<ellipse rx="150" ry="23" transform="translate(333 754) rotate(-49)" opacity="0.2"/>
+<ellipse rx="140" ry="18" transform="translate(391 506) rotate(-48)" opacity="0.17"/>
+<ellipse rx="290" ry="106" transform="translate(1048 596) rotate(-55)" opacity="0.12"/>
+<ellipse rx="413" ry="12" transform="translate(873 305) rotate(-19)" opacity="0.17"/>
+<ellipse rx="260" ry="9" transform="translate(680 353) rotate(-27)" opacity="0.16"/>
+<ellipse rx="197" ry="13" transform="translate(1052 654) rotate(-49)" opacity="0.13"/>
+</g>
+<g id="cygnus-gas-hot-dust" fill="url(#cygnus-gas-embers)" style="mix-blend-mode:screen">
+<ellipse rx="204" ry="37" transform="translate(487 544) rotate(-37)" opacity="0.38"/>
+<ellipse rx="38" ry="9" transform="translate(471 535) rotate(-19)" opacity="0.49"/>
+<ellipse rx="67" ry="22" transform="translate(499 535) rotate(-41)" opacity="0.88"/>
+<ellipse rx="86" ry="16" transform="translate(447 575) rotate(-38)" opacity="0.46"/>
+<ellipse rx="111" ry="39" transform="translate(556 483) rotate(-34)" opacity="0.18"/>
+<ellipse rx="240" ry="98" transform="translate(504 542) rotate(-38)" opacity="0.14"/>
+<ellipse rx="170" ry="41" transform="translate(375 649) rotate(-26)" opacity="0.11"/>
+</g>
+<g id="cygnus-gas-extinction" fill="url(#cygnus-gas-dust)">
+<ellipse rx="348" ry="25" transform="translate(255 651) rotate(-49)" opacity="0.72"/>
+<ellipse rx="193" ry="19" transform="translate(349 555) rotate(-52)" opacity="0.74"/>
+<ellipse rx="186" ry="27" transform="translate(290 639) rotate(-30)" opacity="0.67"/>
+<ellipse rx="210" ry="42" transform="translate(215 728) rotate(-59)" opacity="0.84"/>
+<ellipse rx="229" ry="29" transform="translate(212 499) rotate(-27)" opacity="0.78"/>
+<ellipse rx="162" ry="15" transform="translate(100 536) rotate(14)" opacity="0.67"/>
+<ellipse rx="239" ry="73" transform="translate(334 417) rotate(3)" opacity="0.93"/>
+<ellipse rx="179" ry="27" transform="translate(464 428) rotate(-38)" opacity="0.84"/>
+<ellipse rx="347" ry="104" transform="translate(146 277) rotate(24)" opacity="0.8"/>
+<ellipse rx="310" ry="46" transform="translate(814 430) rotate(57)" opacity="0.91"/>
+<ellipse rx="224" ry="21" transform="translate(868 501) rotate(54)" opacity="0.86"/>
+<ellipse rx="158" ry="31" transform="translate(966 544) rotate(-35)" opacity="0.72"/>
+<ellipse rx="230" ry="54" transform="translate(807 80) rotate(27)" opacity="0.91"/>
+<ellipse rx="170" ry="30" transform="translate(1136 126) rotate(-18)" opacity="0.41"/>
+<ellipse rx="143" ry="81" transform="translate(1309 585) rotate(-24)" opacity="0.88"/>
+<ellipse rx="97" ry="25" transform="translate(1252 570) rotate(-49)" opacity="0.78"/>
+<ellipse rx="226" ry="24" transform="translate(1016 690) rotate(-49)" opacity="0.86"/>
+<ellipse rx="191" ry="109" transform="translate(880 723) rotate(47)" opacity="0.81"/>
+<ellipse rx="119" ry="12" transform="translate(111 607) rotate(-13)" opacity="0.61"/>
+<ellipse rx="194" ry="22" transform="translate(45 658) rotate(-23)" opacity="0.43"/>
+</g>
+<g id="cygnus-gas-gas-veins" fill="none" stroke="#0f0" style="mix-blend-mode:screen">
+<path stroke-width="0.77" opacity="0.1" d="M720 211C829 230 998 327 1202 207"/>
+<path stroke-width="0.97" opacity="0.05" d="M718 210C821 218 986 320 1193 201"/>
+<path stroke-width="1.6" opacity="0.11" d="M722 196C823 229 991 318 1205 202"/>
+<path stroke-width="0.69" opacity="0.07" d="M726 203C828 226 990 313 1205 205"/>
+<path stroke-width="1.01" opacity="0.07" d="M723 205C829 228 996 321 1197 203"/>
+<path stroke-width="0.82" opacity="0.04" d="M846 283C1016 225 1117 304 1303 172"/>
+<path stroke-width="1.07" opacity="0.05" d="M831 297C1016 244 1099 329 1304 166"/>
+<path stroke-width="1.18" opacity="0.03" d="M843 306C1027 239 1126 307 1319 148"/>
+<path stroke-width="1.26" opacity="0.03" d="M820 286C1033 212 1095 322 1307 150"/>
+<path stroke-width="1.24" opacity="0.08" d="M1188 214C1241 175 1282 234 1363 144"/>
+<path stroke-width="0.6" opacity="0.11" d="M1177 216C1228 178 1292 222 1364 146"/>
+<path stroke-width="1.11" opacity="0.1" d="M1201 222C1241 158 1280 223 1358 133"/>
+<path stroke-width="1.11" opacity="0.07" d="M1180 220C1246 171 1280 234 1369 147"/>
+<path stroke-width="2.69" opacity="0.1" d="M432 227C592 287 700 274 814 233"/>
+<path stroke-width="0.74" opacity="0.12" d="M427 231C593 288 694 283 809 226"/>
+<path stroke-width="1.03" opacity="0.12" d="M427 227C595 282 698 273 814 230"/>
+<path stroke-width="0.92" opacity="0.04" d="M650 272C715 163 732 171 852 205"/>
+<path stroke-width="3.12" opacity="0.05" d="M663 284C713 162 731 169 844 215"/>
+<path stroke-width="0.77" opacity="0.07" d="M657 288C715 163 731 174 834 208"/>
+<path stroke-width="2.85" opacity="0.08" d="M648 272C717 152 732 185 855 221"/>
+<path stroke-width="0.55" opacity="0.09" d="M660 261C710 162 728 193 840 220"/>
+<path stroke-width="2.86" opacity="0.03" d="M935 365C1018 266 1054 296 1135 218"/>
+<path stroke-width="2.57" opacity="0.05" d="M945 366C1018 281 1055 292 1120 203"/>
+<path stroke-width="0.81" opacity="0.07" d="M947 376C1011 270 1054 283 1123 208"/>
+<path stroke-width="2.79" opacity="0.09" d="M934 367C1009 278 1068 288 1135 194"/>
+<path stroke-width="0.59" opacity="0.09" d="M1022 229C1151 289 1143 421 1271 401"/>
+<path stroke-width="1.08" opacity="0.04" d="M1028 235C1143 280 1143 422 1274 410"/>
+<path stroke-width="0.7" opacity="0.04" d="M1033 219C1155 283 1153 433 1282 412"/>
+<path stroke-width="1.03" opacity="0.06" d="M1032 228C1153 284 1132 429 1280 414"/>
+<path stroke-width="1.54" opacity="0.1" d="M1034 229C1156 290 1130 436 1272 410"/>
+<path stroke-width="0.94" opacity="0.05" d="M1024 231C1145 286 1150 431 1276 403"/>
+<path stroke-width="0.78" opacity="0.1" d="M1136 463C1157 354 1253 422 1350 477"/>
+<path stroke-width="2.96" opacity="0.04" d="M1114 467C1189 344 1246 428 1333 485"/>
+<path stroke-width="0.92" opacity="0.04" d="M1127 450C1161 349 1247 425 1352 485"/>
+<path stroke-width="2.67" opacity="0.07" d="M1121 446C1172 345 1243 421 1334 487"/>
+<path stroke-width="2.83" opacity="0.03" d="M1128 462C1169 348 1225 421 1337 491"/>
+<path stroke-width="3.18" opacity="0.02" d="M937 612C955 550 1001 451 1055 388"/>
+<path stroke-width="1.14" opacity="0.04" d="M943 610C943 544 1046 435 1059 396"/>
+<path stroke-width="0.7" opacity="0.05" d="M958 629C971 544 1020 435 1043 393"/>
+<path stroke-width="3.31" opacity="0.05" d="M945 612C981 539 1021 432 1070 403"/>
+<path stroke-width="2.36" opacity="0.05" d="M931 626C976 542 1025 463 1034 408"/>
+<path stroke-width="1.46" opacity="0.09" d="M1222 607C1258 562 1389 547 1465 381"/>
+<path stroke-width="0.82" opacity="0.08" d="M1224 585C1260 561 1385 573 1484 393"/>
+<path stroke-width="2.67" opacity="0.06" d="M1227 583C1266 525 1400 546 1497 395"/>
+<path stroke-width="1.29" opacity="0.03" d="M1258 579C1275 535 1384 545 1499 380"/>
+<path stroke-width="0.7" opacity="0.09" d="M1235 604C1286 571 1390 540 1482 394"/>
+<path stroke-width="2.5" opacity="0.06" d="M1233 566C1280 534 1408 539 1471 393"/>
+<path stroke-width="2.46" opacity="0.08" d="M146 -20C212 133 304 82 358 172"/>
+<path stroke-width="2.71" opacity="0.04" d="M138 -14C217 132 314 96 344 158"/>
+<path stroke-width="0.55" opacity="0.05" d="M149 -28C212 132 313 83 350 164"/>
+<path stroke-width="2.56" opacity="0.08" d="M145 -21C215 135 302 81 353 167"/>
+<path stroke-width="0.71" opacity="0.1" d="M-22 735C122 688 150 756 220 618"/>
+<path stroke-width="1.26" opacity="0.07" d="M-16 737C123 690 138 766 213 612"/>
+<path stroke-width="1.51" opacity="0.08" d="M-16 734C131 681 154 761 207 617"/>
+<path stroke-width="3.4" opacity="0.08" d="M-20 732C132 685 141 761 210 623"/>
+<path stroke-width="3.37" opacity="0.03" d="M157 577C220 613 341 482 402 444"/>
+<path stroke-width="1.05" opacity="0.06" d="M166 549C217 612 344 477 387 442"/>
+<path stroke-width="1.39" opacity="0.03" d="M161 553C207 611 345 489 391 460"/>
+<path stroke-width="1.45" opacity="0.03" d="M162 575C202 611 341 482 401 449"/>
+<path stroke-width="3.02" opacity="0.05" d="M155 562C207 604 335 482 404 446"/>
+</g>
+<g id="cygnus-gas-dust-lanes" fill="none" stroke="#000">
+<path stroke-width="2.97" opacity="0.11" d="M370 459C342 522 249 624 183 789"/>
+<path stroke-width="0.61" opacity="0.14" d="M403 444C377 554 240 624 204 757"/>
+<path stroke-width="0.73" opacity="0.24" d="M397 465C368 513 250 588 173 758"/>
+<path stroke-width="0.69" opacity="0.13" d="M372 469C344 521 279 596 197 785"/>
+<path stroke-width="3.18" opacity="0.14" d="M395 419C389 539 249 587 218 739"/>
+<path stroke-width="3.74" opacity="0.15" d="M401 442C327 528 250 566 223 768"/>
+<path stroke-width="0.51" opacity="0.12" d="M375 439C369 512 277 617 209 781"/>
+<path stroke-width="0.89" opacity="0.1" d="M374 462C384 527 268 605 230 772"/>
+<path stroke-width="3.78" opacity="0.23" d="M402 444C366 505 220 562 193 775"/>
+<path stroke-width="3.67" opacity="0.13" d="M392 452C361 558 219 598 189 804"/>
+<path stroke-width="0.82" opacity="0.23" d="M377 457C378 535 250 608 184 749"/>
+<path stroke-width="0.61" opacity="0.22" d="M386 419C382 541 255 605 188 800"/>
+<path stroke-width="0.61" opacity="0.14" d="M405 452C394 531 267 554 191 763"/>
+<path stroke-width="1.55" opacity="0.25" d="M381 476C361 546 253 576 194 799"/>
+<path stroke-width="0.57" opacity="0.12" d="M383 425C383 551 260 598 173 747"/>
+<path stroke-width="0.84" opacity="0.1" d="M368 459C358 494 250 599 193 783"/>
+<path stroke-width="4.22" opacity="0.11" d="M422 418C395 502 232 566 193 789"/>
+<path stroke-width="0.66" opacity="0.15" d="M406 461C364 523 237 585 211 789"/>
+<path stroke-width="4.26" opacity="0.14" d="M395 464C372 544 264 575 179 768"/>
+<path stroke-width="0.45" opacity="0.15" d="M151 781C189 716 226 674 284 561"/>
+<path stroke-width="0.48" opacity="0.17" d="M139 754C168 734 240 685 275 536"/>
+<path stroke-width="0.62" opacity="0.16" d="M165 744C173 713 246 696 280 549"/>
+<path stroke-width="1.53" opacity="0.14" d="M153 755C187 714 226 691 269 537"/>
+<path stroke-width="0.46" opacity="0.13" d="M134 768C185 709 218 662 273 530"/>
+<path stroke-width="0.6" opacity="0.21" d="M162 761C202 737 224 682 287 572"/>
+<path stroke-width="0.45" opacity="0.14" d="M117 777C185 681 235 680 304 526"/>
+<path stroke-width="4.27" opacity="0.15" d="M127 749C180 711 236 688 283 541"/>
+<path stroke-width="1.8" opacity="0.17" d="M237 606C150 573 131 607 4 702"/>
+<path stroke-width="0.64" opacity="0.22" d="M289 581C183 578 91 612 -15 708"/>
+<path stroke-width="0.59" opacity="0.14" d="M288 599C172 598 107 624 -6 704"/>
+<path stroke-width="4.44" opacity="0.09" d="M239 614C142 587 94 613 2 723"/>
+<path stroke-width="1.01" opacity="0.22" d="M262 601C173 580 128 595 -9 698"/>
+<path stroke-width="0.46" opacity="0.18" d="M265 600C161 556 128 622 -16 682"/>
+<path stroke-width="0.93" opacity="0.22" d="M278 611C140 576 126 628 -40 712"/>
+<path stroke-width="3.8" opacity="0.09" d="M178 599C263 568 293 384 474 460"/>
+<path stroke-width="0.62" opacity="0.19" d="M163 564C247 553 348 443 480 438"/>
+<path stroke-width="0.46" opacity="0.17" d="M165 567C250 556 286 400 464 434"/>
+<path stroke-width="0.57" opacity="0.17" d="M134 608C236 556 310 441 516 401"/>
+<path stroke-width="0.63" opacity="0.17" d="M184 579C262 526 325 419 469 444"/>
+<path stroke-width="0.72" opacity="0.15" d="M200 591C204 531 303 437 456 433"/>
+<path stroke-width="0.52" opacity="0.14" d="M202 563C239 571 298 410 488 394"/>
+<path stroke-width="1.35" opacity="0.11" d="M163 547C232 533 290 417 472 381"/>
+<path stroke-width="0.5" opacity="0.18" d="M134 564C242 580 343 429 450 400"/>
+<path stroke-width="0.7" opacity="0.18" d="M170 602C257 569 347 429 484 425"/>
+<path stroke-width="0.72" opacity="0.13" d="M38 564C101 524 137 563 262 528"/>
+<path stroke-width="0.48" opacity="0.19" d="M60 623C62 518 96 562 296 481"/>
+<path stroke-width="1.02" opacity="0.21" d="M23 588C84 494 142 598 309 441"/>
+<path stroke-width="0.84" opacity="0.22" d="M75 611C105 541 136 569 300 475"/>
+<path stroke-width="0.46" opacity="0.17" d="M49 591C98 565 123 559 265 501"/>
+<path stroke-width="2.1" opacity="0.15" d="M61 626C81 549 143 567 247 499"/>
+<path stroke-width="1.1" opacity="0.17" d="M37 614C107 541 148 542 253 486"/>
+<path stroke-width="4.01" opacity="0.23" d="M55 580C106 534 137 583 262 501"/>
+<path stroke-width="2.5" opacity="0.22" d="M34 554C90 519 141 575 297 490"/>
+<path stroke-width="0.89" opacity="0.14" d="M540 606C605 543 490 540 563 471"/>
+<path stroke-width="3.66" opacity="0.17" d="M542 601C616 537 492 546 574 470"/>
+<path stroke-width="0.97" opacity="0.13" d="M523 595C607 540 488 534 558 451"/>
+<path stroke-width="2.95" opacity="0.17" d="M536 591C611 542 491 535 571 471"/>
+<path stroke-width="0.58" opacity="0.09" d="M523 612C610 537 489 526 569 466"/>
+<path stroke-width="2.8" opacity="0.11" d="M700 315C806 349 785 387 886 523"/>
+<path stroke-width="0.45" opacity="0.15" d="M727 324C805 370 805 442 913 561"/>
+<path stroke-width="0.45" opacity="0.14" d="M738 303C817 376 798 441 856 551"/>
+<path stroke-width="0.61" opacity="0.1" d="M744 345C815 375 799 443 868 534"/>
+<path stroke-width="1.24" opacity="0.15" d="M737 334C787 372 805 394 864 527"/>
+<path stroke-width="0.46" opacity="0.1" d="M719 312C828 348 823 454 878 509"/>
+<path stroke-width="3.58" opacity="0.1" d="M733 330C787 374 783 395 894 560"/>
+<path stroke-width="2.43" opacity="0.08" d="M718 317C817 356 788 412 891 568"/>
+<path stroke-width="0.53" opacity="0.13" d="M738 310C821 361 786 422 878 562"/>
+</g>
+</g>
+</svg>
