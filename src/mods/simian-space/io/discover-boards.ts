@@ -7,6 +7,7 @@ export interface FoundBoard {
   name: string;
   url: string;
   checked: boolean;
+  owner: string;
 }
 
 /** Cursor through memberships and projects without writing to GitHub. */
@@ -14,8 +15,9 @@ export async function discoverBoards(
   machine: string | null,
   current: () => boolean,
   run: ExecFn = exec,
-): Promise<FoundBoard[]> {
-  if (checking()) return [];
+) {
+  const warnings: string[] = [];
+  if (checking()) return { boards: [] as FoundBoard[], warnings };
   const list = new Map<string, FoundBoard>();
   const owners: string[] = [];
   let login = '';
@@ -61,6 +63,7 @@ export async function discoverBoards(
             .slice(0, 128) || `Project ${target.number}`;
         list.set(target.url.toLowerCase(), {
           url: target.url,
+          owner: target.owner,
           name,
           checked: name.toLowerCase().endsWith(`_burndown_${login}`),
         });
@@ -73,9 +76,33 @@ export async function discoverBoards(
       seen.add(next);
     }
   }
-  await pages(null, true);
-  await pages(null, false);
-  for (const org of owners) await pages(org, false);
+  try {
+    await pages(null, true);
+  } catch (error) {
+    if (!login) throw error;
+    warnings.push('The organization list is incomplete.');
+  }
+  try {
+    await pages(null, false);
+  } catch {
+    warnings.push('Personal projects could not be read.');
+  }
+  const denied: string[] = [];
+  for (const org of new Set(owners)) {
+    if (!current()) break;
+    try {
+      await pages(org, false);
+    } catch {
+      denied.push(org);
+    }
+  }
+  if (denied.length)
+    warnings.push(
+      `${denied.length} organization${denied.length === 1 ? '' : 's'} could not be read (${denied.join(', ')}).`,
+    );
   const rank = (b: FoundBoard) => (b.checked ? 0 : /_burndown_[a-z0-9-]+$/i.test(b.name) ? 1 : 2);
-  return [...list.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  return {
+    warnings,
+    boards: [...list.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)),
+  };
 }

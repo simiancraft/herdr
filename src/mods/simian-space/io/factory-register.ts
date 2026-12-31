@@ -32,6 +32,20 @@ export type RegisterChange =
   | { kind: 'rename'; id: string; name: string }
   | { kind: 'remove'; id: string };
 
+/** Resolve ties in registration order. */
+export function preferredReader(entries: readonly Registration[]) {
+  const counts = new Map<string | null, number>();
+  for (const e of entries) counts.set(e.machine, (counts.get(e.machine) ?? 0) + 1);
+  let best: string | null = null;
+  let max = 0;
+  for (const [machine, n] of counts)
+    if (n > max) {
+      best = machine;
+      max = n;
+    }
+  return best;
+}
+
 export function changeRegister(
   prior: Register,
   change: RegisterChange,

@@ -4,6 +4,7 @@ import { discoverBoards, type FoundBoard } from '../io/discover-boards.ts';
 import type { FactoryLoaderHost } from '../io/factory-loader.ts';
 import {
   changeRegister,
+  preferredReader,
   type Register,
   type RegisterChange,
   type Registration,
@@ -56,6 +57,7 @@ export class FactorySettings {
     this.run(host, 'Reading registered factories…', async (current) => {
       const register = await readRegister();
       if (!current()) return;
+      if (!this.register) this.machine = preferredReader(register.entries);
       this.register = register;
       this.live.update(register.entries);
       this.found = [];
@@ -78,13 +80,14 @@ export class FactorySettings {
 
   find(cx: Context) {
     this.run(loaderHost(cx), 'Looking for boards…', async (current) => {
-      const found = await discoverBoards(this.machine, current);
+      const { boards: found, warnings } = await discoverBoards(this.machine, current);
       if (!current()) return;
       const known = new Set(this.register?.entries.map((e) => e.url.toLowerCase()));
       this.found = found.filter((b) => !known.has(b.url.toLowerCase()));
-      this.message = this.found.length
-        ? 'Choose boards to register.'
-        : 'No other open boards found.';
+      this.message = [
+        ...warnings,
+        this.found.length ? 'Choose boards to register.' : 'No other open boards found.',
+      ].join(' ');
     });
   }
 
@@ -153,11 +156,14 @@ export class FactorySettings {
     const index =
       change.kind === 'remove' ? before.entries.findIndex((e) => e.id === change.id) : -1;
     const removed = before.entries[index];
+    const prior = removed ? this.live.factories?.find((f) => f.id === removed.id) : undefined;
     const register = await changeRegister(before, change);
     if (!current()) return;
     this.register = register;
     this.live.update(register.entries);
     if (change.kind === 'machine') this.lastRead.delete(change.id);
+    if (prior?.summary && prior.refreshedAtMs)
+      this.lastRead.set(prior.id, { time: prior.refreshedAtMs, counts: prior.summary });
     if (removed) this.undo = { entry: removed, index };
     if (change.kind === 'restore') this.undo = null;
     this.found = this.found.filter(
