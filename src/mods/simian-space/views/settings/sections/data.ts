@@ -36,7 +36,7 @@ const PRIVACY_FACTS: readonly { readonly heading: string; readonly detail: strin
   {
     heading: 'What is read',
     detail:
-      "Reads backwards in 256 KB blocks from the end of each running agent's own session record until the five-minute window is covered (at most 8 MB per record and 64 MB per machine, at most every 30 seconds while visible), together with the records Claude Code keeps of that session's own sub-agents if they changed within those minutes, and on return after more than 15 minutes away (at most every 15 minutes) scans up to 8 MB from the end of up to 40 own records from the last 24 hours (at most 200 MB total). While a view shows agents' past context and tokens, it reads the whole of their present session records once, then only what was added (at most eight agents at a time, each at most every five minutes, at most 8 seconds per run).",
+      "Reads backwards in 256 KB blocks from the end of each running agent's own session record until the five-minute window is covered (at most 8 MB per record and 64 MB per machine, at most every 30 seconds while visible), together with the records Claude Code keeps of that session's own sub-agents if they changed within those minutes, and on return after more than 15 minutes away (at most every 15 minutes) scans up to 8 MB from the end of up to 40 own records from the last 24 hours (at most 200 MB total). While a view shows agents' past context and tokens, it reads the whole of their present session records and those of their sub-agents once, then only what was added (at most eight agents at a time, each at most every five minutes, at most 8 seconds per run).",
   },
   {
     heading: 'What is kept',

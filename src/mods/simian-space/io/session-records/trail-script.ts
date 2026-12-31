@@ -18,9 +18,18 @@
  * Limits: the budget is checked every 4 MB, an alarm ends a run that hangs in the file system,
  * lines over 16 MB are skipped, and at most `MAX_ANSWERS` answers are held.
  *
- * Claude Code `isSidechain` lines and Codex sub-agent records held open by child processes add
- * to their parent's tokens and tool calls, never to its context. Not counted: a Codex helper
- * that closed before the first read, and Claude Code sub-agents in files of their own.
+ * Helpers add to their parent's tokens and tool calls, never to its context, and each bucket
+ * says what part was theirs: Claude Code `isSidechain` lines, Codex sub-agent records held open
+ * by child processes, and the records of Claude Code sub-agents (`subagents/agent-*.jsonl` in the
+ * folder named after the session), finished or not. Not counted: a Codex helper that closed
+ * before the first read.
+ *
+ * A session may have hundreds of Claude Code helpers, so their files are not named one by one:
+ * all of them make one line, and the next run gets one time back, written as the file `0:0` with
+ * that time in place of an offset. What helpers did up to it is counted for good; the next run
+ * opens only files changed since and stops at the first older line. The time lies
+ * `HELPER_SETTLE_MS` back, when no answer can still grow. Files are read newest first; when the
+ * budget runs out, the line says up to when a file left out was still written.
  */
 
 import { RECORD_PYTHON } from './record-python.ts';
@@ -46,7 +55,12 @@ CHUNK_BYTES = 4194304
 MAX_LINE_BYTES = 16777216
 MAX_CONTEXT = ${AGENT_TRAIL_MAX_CONTEXT}
 MAX_RESETS = 200
+# Codex sub-agent records of one agent, each named on its own.
 MAX_HELPERS = 8
+HELPERS = (0, 0)
+HELPER_SETTLE_MS = 900000
+# Sets apart the offsets of different helper files.
+HELPER_STRIDE = 1 << 48
 OPEN_ANSWERS = 8
 MAX_ANSWERS = 200000
 MIN_TS_MS = NOW_MS - ${AGENT_TRAIL_MAX_SPAN_MS}
@@ -109,7 +123,7 @@ def add_answer(found, key, entry, offset, merge):
     prev["last"] = max(prev["last"], offset)
     prev["first_ms"] = min(prev["first_ms"], entry["ts_ms"])
 
-def take_claude(found, line, offset):
+def take_claude(found, line, offset, helper):
     if not (b'"usage"' in line or b'"tool_use"' in line or b"compact_boundary" in line):
         return
     try:
@@ -121,8 +135,9 @@ def take_claude(found, line, offset):
     ts_ms = parse_ts_ms(obj.get("timestamp"))
     if ts_ms is None or not MIN_TS_MS <= ts_ms <= MAX_TS_MS:
         return
+    sidechain = helper or bool(obj.get("isSidechain"))
     if obj.get("type") == "system" and obj.get("subtype") == "compact_boundary":
-        if not obj.get("isSidechain"):
+        if not sidechain:
             found["resets"].append((ts_ms, offset))
         return
     msg = obj.get("message")
@@ -131,10 +146,11 @@ def take_claude(found, line, offset):
             if isinstance(block, dict) and block.get("type") == "tool_use":
                 bid = block.get("id")
                 key = bid if isinstance(bid, str) and bid else (offset, n)
-                found["tools"].setdefault(key, (ts_ms, offset))
+                found["tools"].setdefault(key, (ts_ms, offset, sidechain))
     answer = claude_answer(obj)
     if answer is not None:
         rid, entry = answer
+        entry["sidechain"] = sidechain
         add_answer(found, rid if rid is not None else offset, entry, offset, merge_claude_answer)
 
 def take_codex(found, line, offset, helper):
@@ -164,15 +180,15 @@ def take_codex(found, line, offset, helper):
             found["resets"].append((ts_ms, offset))
     elif kind == "response_item" and payload.get("type") in CODEX_CALLS:
         cid = payload.get("call_id") or payload.get("id")
-        found["tools"].setdefault(str(cid) if cid else offset, (ts_ms, offset))
+        found["tools"].setdefault(str(cid) if cid else offset, (ts_ms, offset, helper))
     else:
         answer = codex_answer(obj, payload, helper)
         if answer is not None:
             total, entry = answer
             add_answer(found, total if total is not None else offset, entry, offset, merge_codex_answer)
 
-def read_back(f, stop, size, deadline, found, take):
-    """Hands every line between stop and size to take, newest piece first."""
+def read_back(f, stop, size, deadline, found, take, since_ms=None):
+    """Hands every line between stop and size to take, newest piece first, back to since_ms."""
     end = size
     carry = b""
     line_end = None
@@ -207,6 +223,10 @@ def read_back(f, stop, size, deadline, found, take):
                 except Exception:
                     pass  # A damaged line costs its own numbers, not the whole record's.
             offset += len(line) + 1
+        if since_ms is not None and end > stop:
+            first_ms = next((ms for ms in map(line_time, part.split(b"\n", 16)[:16]) if ms is not None), None)
+            if first_ms is not None and first_ms <= since_ms:
+                break
     return True, stop, line_end
 
 def settle_offset(answers, stop, line_end):
@@ -242,22 +262,25 @@ def thin(points, resets):
 def join(items):
     return ",".join(":".join(str(v) for v in item) for item in items) if items else "-"
 
-def piece(answers, tools, resets, helper):
+def piece(answers, tools, resets):
     buckets = {}
     def bucket(ms):
         size = HOUR_MS if ms < COARSE_BEFORE_MS else FIVE_MS
-        return buckets.setdefault(ms - ms % size, [0, 0, 0, 0])
+        return buckets.setdefault(ms - ms % size, [0] * 8)
     points = []
     for a in answers:
         ms = a["when"]
         sums = bucket(ms)
-        sums[0] += a["out_tok"]
-        sums[1] += a["new_in"] or 0
-        sums[2] += a["cached_in"] or 0
-        if not (helper or a["sidechain"]):
+        for part in (0, 4) if a["sidechain"] else (0,):
+            sums[part] += a["out_tok"]
+            sums[part + 1] += a["new_in"] or 0
+            sums[part + 2] += a["cached_in"] or 0
+        if not a["sidechain"]:
             points.append((ms, a["ctx_tok"]))
-    for ms, _ in tools:
-        bucket(ms)[3] += 1
+    for ms, _, sidechain in tools:
+        sums = bucket(ms)
+        sums[3] += 1
+        sums[7] += 1 if sidechain else 0
     marks = []
     for ms in sorted(ms for ms, _ in resets):
         if not marks or ms - marks[-1] > RESET_ECHO_MS:
@@ -266,7 +289,8 @@ def piece(answers, tools, resets, helper):
     return [
         join(thin(points, marks)),
         ",".join(str(ms) for ms in marks) if marks else "-",
-        join([[start] + buckets[start] for start in sorted(buckets)]),
+        # The part of the helpers follows only where they had one.
+        join([[start] + (sums if any(sums[4:]) else sums[:4]) for start, sums in sorted(buckets.items())]),
     ]
 
 def file_key(st):
@@ -289,7 +313,7 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
         if codex:
             take = lambda line, offset: take_codex(found, line, offset, helper)
         else:
-            take = lambda line, offset: take_claude(found, line, offset)
+            take = lambda line, offset: take_claude(found, line, offset, False)
         covered, lowest, line_end = read_back(f, stop, size, deadline, found, take)
         if not covered:
             anew = True
@@ -306,7 +330,13 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
             else:
                 own_seen.update(same(a) for a in answers)
                 own_seen.update(found["tools"])
+        else:
+            own_seen.update(key for key in found["answers"] if isinstance(key, str))
+            own_seen.update(key for key in found["tools"] if isinstance(key, str))
         offset = settle_offset(answers, settled, line_end)
+        if not codex:
+            # Read again what helpers are read again for, to know what their records repeat.
+            offset = min([offset] + [a["off"] for a in answers if a["when"] > NOW_MS - HELPER_SETTLE_MS])
         flags = 0
         if answers:
             flags = 1
@@ -323,13 +353,11 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
             [a for a in answers if a["off"] < offset],
             [t for t in found["tools"].values() if t[1] < offset],
             [r for r in found["resets"] if r[1] < offset],
-            helper,
         )
         tail = piece(
             [a for a in answers if a["off"] >= offset],
             [t for t in found["tools"].values() if t[1] >= offset],
             [r for r in found["resets"] if r[1] >= offset],
-            helper,
         )
         opt = lambda v: "-" if v is None else v
         fields = [
@@ -338,6 +366,43 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
         ] + done + tail
     sys.stdout.write(" ".join(str(v) for v in fields) + "\n")
     return anew
+
+def read_claude_helpers(pid, path, since_ms, deadline, own_seen):
+    """One line for all sub-agent records of a session."""
+    anew = since_ms is None
+    until_ms = max(since_ms or 0, NOW_MS - HELPER_SETTLE_MS)
+    found = new_found()
+    left_ms = None
+    for index, (mtime_ms, helper_path) in enumerate(sorted(find_claude_helpers(path), reverse=True)):
+        if since_ms is not None and mtime_ms < since_ms - 60000:
+            break
+        covered = False
+        if time.monotonic() <= deadline and len(found["answers"]) <= MAX_ANSWERS:
+            base = index * HELPER_STRIDE
+            take = lambda line, offset: take_claude(found, line, base + offset, True)
+            try:
+                with open(helper_path, "rb") as f:
+                    covered = read_back(f, 0, os.fstat(f.fileno()).st_size, deadline, found, take, since_ms)[0]
+            except FileNotFoundError:
+                continue
+            except Exception:
+                pass
+        if not covered:
+            left_ms = max(left_ms or 0, mtime_ms)
+    after = since_ms or 0
+    answers = [a for key, a in found["answers"].items() if key not in own_seen and a["when"] > after]
+    tools = [t for key, t in found["tools"].items() if key not in own_seen and t[0] > after]
+    flags = 0
+    if answers:
+        flags = 1
+        flags |= 2 if any(a["new_in"] is not None for a in answers) else 0
+        flags |= 4 if any(a["cached_in"] is not None for a in answers) else 0
+    fields = (
+        ["F", pid, *HELPERS, "-", until_ms, 0, 1, 1 if anew else 0, flags, "-", "-" if left_ms is None else left_ms, "-"]
+        + piece([a for a in answers if a["when"] <= until_ms], [t for t in tools if t[0] <= until_ms], [])
+        + piece([a for a in answers if a["when"] > until_ms], [t for t in tools if t[0] > until_ms], [])
+    )
+    sys.stdout.write(" ".join(str(v) for v in fields) + "\n")
 
 def parse_arg(raw):
     parts = raw.split(",")
@@ -379,6 +444,12 @@ for index, (pid, seen) in enumerate(agents):
             continue
         codex, own_path, helpers = records
         own_seen = set()
+        if not codex:
+            # The time up to which helpers are counted holds for this record only.
+            known = file_key(os.stat(own_path)) in seen and HELPERS in seen
+            read_file(pid, own_path, False, False, seen, deadline, not known, own_seen)
+            read_claude_helpers(pid, own_path, seen[HELPERS][2] if known else None, deadline, own_seen)
+            continue
         # A new helper may repeat any part of its parent's history: read all of that again.
         fresh = any(file_key(os.stat(path)) not in seen for path in helpers)
         anew = read_file(pid, own_path, codex, False, seen, deadline, fresh, own_seen)
