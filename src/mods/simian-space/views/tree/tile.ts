@@ -290,7 +290,7 @@ function planet(p: SpatialProps, parent: Body, z: number, name: string) {
               .truncate()
               .child(
                 [
-                  body.rates ? usageText(body).summary : body.rateLabel,
+                  body.rates ? usageText(body).compact : null,
                   moons ? formatCountNoun(moons, 'moon', 'moons') : null,
                 ]
                   .filter(Boolean)

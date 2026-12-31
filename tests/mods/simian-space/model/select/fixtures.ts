@@ -45,7 +45,6 @@ export function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>
     lastActionAtMs: null,
     blockedKind: null,
     blockedRequest: null,
-    rateLabel: null,
     intensity: null,
     contextUsed: null,
     contextCapacity: null,

@@ -203,14 +203,13 @@ export function renderPeerMetricsPlate(
         .text_color(opts.scan === 'consumption' ? t.cyan : t.textDim)
         .truncate()
         .child(
-          planet.rates && opts.usage !== 'off'
-            ? usageText(planet).summary
-            : (planet.rateLabel ??
-                (showingTerminalAge
-                  ? 'Terminal age'
-                  : planet.sinceSource === 'terminal'
-                    ? 'Terminal status'
-                    : 'In this state')),
+          opts.usage !== 'off'
+            ? usageText(planet).compact
+            : showingTerminalAge
+              ? 'Terminal age'
+              : planet.sinceSource === 'terminal'
+                ? 'Terminal status'
+                : 'In this state',
         ),
     )
     .child(

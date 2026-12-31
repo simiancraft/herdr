@@ -168,7 +168,7 @@ export function detail(p: SpatialProps, site: Site, rate: Activity | undefined) 
   const { source } = site;
   if ('displayName' in source) {
     const measured = rate?.reported
-      ? `${Math.round(rate.sum)} tok/s${rate.reported < rate.total ? ' (partial)' : ''}`
+      ? `Written ${Math.round(rate.sum * 60)} / min${rate.reported < rate.total ? ' (partial)' : ''}`
       : 'Rate not reported';
     return [
       formatConnection(source.connection, source.lastSeenMs, p.nowMs),

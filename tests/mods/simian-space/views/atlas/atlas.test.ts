@@ -94,11 +94,11 @@ describe('Universe atlas', () => {
     const atlas = new AtlasPositions();
     for (const b of s.bodies) {
       delete b.rates;
-      b.rateLabel = null;
     }
     atlas.prepare(s);
     expect(atlas.activity.get('mach-orbital')?.reported).toBe(0);
-    for (const b of s.bodies) b.rateLabel = '0 tok/s';
+    for (const b of s.bodies)
+      b.rates = { writtenPerMin: 0, readPerMin: 0, readCachedPerMin: 0, rateCovered: true };
     atlas.prepare(s);
     expect(atlas.activity.get('mach-orbital')?.reported).toBeGreaterThan(0);
     expect(atlas.activity.get('mach-orbital')?.sum).toBe(0);

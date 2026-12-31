@@ -192,8 +192,6 @@ export interface Body {
   /** Agent's own reported blocked message, or null when none was reported. */
   blockedRequest: string | null;
   rates?: TokenRates;
-  /** Recent output rate label, or null when unknown. */
-  rateLabel: string | null;
   /** 0..1 normalized recent intensity, or null when unmeasured (always null in live mode). */
   intensity: number | null;
   /** Context used / capacity in tokens, null when unknown. */
@@ -498,15 +496,6 @@ export interface RawTerminal {
 }
 
 interface TokenRates {
-  readonly readPerMin: number | null;
-  readonly readCachedPerMin: number | null;
-  readonly writtenPerMin: number | null;
-  readonly rateCovered: boolean;
-}
-export interface LiveBodyUsageOverlay extends Partial<TokenRates> {
-  readonly createdMs: number | null;
-  readonly contextUsed: number | null;
-  readonly contextCapacity: number | null;
   /** Input tokens per minute over the last five minutes, cache included. */
   readonly readPerMin: number | null;
   /** The part of readPerMin that came from the cache. */
@@ -515,7 +504,11 @@ export interface LiveBodyUsageOverlay extends Partial<TokenRates> {
   readonly writtenPerMin: number | null;
   /** False when the read did not reach back five minutes: the rates are then a lower bound. */
   readonly rateCovered: boolean;
-  readonly rateLabel: string | null;
+}
+export interface LiveBodyUsageOverlay extends TokenRates {
+  readonly createdMs: number | null;
+  readonly contextUsed: number | null;
+  readonly contextCapacity: number | null;
 }
 
 export interface LiveInput {

@@ -139,23 +139,23 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Live narrow System workspace (870x535)',
-    'b315919c0c6c2b5eea1cf9d4be087dbcc97005c92ebb4db2f315368b77a61ec4',
+    '0c67ca86a701d7a7e8fdf358e91533b825e1043247f8942722f52dd88dfe8aa6',
   ],
   [
     'System workspace under Context scan (870x535)',
-    '70556b4180bbc8b1a2d9060fe8c98f8b2d319e85d1c3b285e6e059c001a33fbd',
+    '064c7d1033985339d22615c5e8f3da02a16c317123a0ee8faa8c42c14c682be8',
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    '0e1029393f5c2e9223140225081c1a82bf851966fc962540218502043854a579',
+    '4069283b5232640ee40016dcf2d9b016e5c40f5a16ce00fe4f477775ba5dd39f',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    '0d3a67c688cfc5c53b34b5d88c2f338ef9f5f39f7e0327b2d245839b4a5d8c20',
+    'fe3fddb352e759adda7cdbb3225082224f7a0e8c08ee38a4e5e3a80aef6d2fa3',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
-    '79dcaf48f3f3dc83f02268d0dd6de5e1e10c875f76171335c52a30ce0a91a3ba',
+    'ed50647eadccecb499debf719c3c9f9d23a61bb428299ee69f1922fd31a5565b',
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',
@@ -180,11 +180,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Settings About page (650x535)',
-    '9216687807a6af720775da72434ffd2126ee812304d204ece72f97aab7826600',
+    '7f23cc2fb906df3541548f65d11dff188509c7419d517a6d6b7b3df4bffe3ce2',
   ],
   [
     'Settings About page (1280x800)',
-    '060bc8744073b621921e6b7fd2c985066ac52b315a8a259091be2972d351c085',
+    'b0c7036faee5c771862b43565012e5de647ee178e76fcc47caa7b8d23d0f453b',
   ],
   [
     'Left rail Factory card (wide)',
@@ -204,7 +204,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Agent inspector (blocked planet with 3 moons)',
-    '077478e089c9afd3bb60ec01cef9267ac6b73f1fb4277941ee62916fb3c68a6a',
+    'c23b8fa87bbcfa2774e012d6140a7866d70e61d993f5cecff420e2c53ffa017a',
   ],
   [
     'Agent inspector (moon with parent link)',
@@ -240,19 +240,19 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Agents tab wide (1280px, 48 rows)',
-    '7af76f4158ff41c19d7ff7368b6592d765717ba79567dd2c6edee7476a5c37f8',
+    'a0e2e9389d5a84c880282ca4a2c85c858d1ceb294d5ecaa48732faef6526f681',
   ],
   [
     'Agents tab compact (760px, 48 rows)',
-    '7f387cd2bfcdcbb00e96da57c95eda62cd2d62339bab516ac056d0cac679bec5',
+    '9dc351c1e0e98959cccd770099b9d90cd29d9473c3c261c9476335abe6dac511',
   ],
   [
     'Agents tab tiles (1280px, 48 rows)',
-    '73dfe0ad594419dad17ed30f34c8188951d6eedcf4e17508ee2a55f694c8dad0',
+    '3acb5cadaf607f1829b41740a995ea79034a2aeb0a84da17ab059034a15d701f',
   ],
   [
     'Agents tab combined (1280px, 48 rows)',
-    '646ce2cce602cc74170123c81144e3401ad4498f4837e64aa9e383760590c7a2',
+    'd4cdfa0ab261a0ab20bfbc8b5261f5adbaf9623e29d22b8adcf1a4d2988dd165',
   ],
   [
     'Events tab wide (1280px, 50 rows)',

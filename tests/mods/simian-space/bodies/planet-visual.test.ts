@@ -74,7 +74,6 @@ function makeBody(overrides: Partial<Body> & { id: string; status: AgentStatus }
     lastActionAtMs: null,
     blockedKind: null,
     blockedRequest: null,
-    rateLabel: null,
     intensity: null,
     contextUsed: null,
     contextCapacity: null,

@@ -73,7 +73,6 @@ describe('station metrics and unavailable lines', () => {
         account: null,
         contextUsed: null,
         contextCapacity: null,
-        rateLabel: null,
         modelSizeLabel: null,
       }),
     ).toEqual({
@@ -90,8 +89,8 @@ describe('station metrics and unavailable lines', () => {
         account: 'acct@example.com',
         contextUsed: 100_000,
         contextCapacity: 200_000,
-        rateLabel: '42 tok/s',
         modelSizeLabel: '200k ctx',
+        rates: { writtenPerMin: 2520, readPerMin: null, readCachedPerMin: null, rateCovered: true },
       }),
     ).toEqual({
       hasAccount: true,

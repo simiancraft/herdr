@@ -36,7 +36,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionSpec[] = [
   {
     id: 'data',
     label: 'Data',
-    summary: 'Token and context numbers from agent session records',
+    summary: 'Session records, privacy, and coverage',
     available: true,
   },
   {

@@ -702,7 +702,7 @@ describe('buildLiveSnapshot', () => {
       expect(body.sizeBand).toBe('unknown');
       expect(body.account).toBeNull();
       expect(body.accountInferred).toBe(false);
-      expect(body.rateLabel).toBeNull();
+      expect(body.rates).toBeUndefined();
       expect(body.contextUsed).toBeNull();
       expect(body.contextCapacity).toBeNull();
       expect(body.workstationId).toBeNull();

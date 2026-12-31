@@ -2704,7 +2704,7 @@ var SETTINGS_SECTIONS = [
   {
     id: "data",
     label: "Data",
-    summary: "Token and context numbers from agent session records",
+    summary: "Session records, privacy, and coverage",
     available: true
   },
   {
@@ -9688,6 +9688,9 @@ function isValidBoldCloserFollow(ch) {
 
 // src/mods/simian-space/model/format/agent.ts
 var TERMINAL_AGE_TOOLTIP = "Age of the terminal, not of the conversation";
+function hasTokenRate({ rates }) {
+  return !!rates && (rates.readPerMin !== null || rates.writtenPerMin !== null) && !!(rates.rateCovered || rates.readPerMin || rates.writtenPerMin);
+}
 function formatTokens(count) {
   const clamped = Math.max(0, count);
   if (clamped >= 1e6) return `${(clamped / 1e6).toFixed(1)}M`;
@@ -9827,7 +9830,7 @@ function hasReportedContext(bodies) {
 function summarizeBodyMeasurements(body, usage = "on") {
   const hasAccount = body.account !== null && body.account.trim().length > 0;
   const hasContext = isReportedContext(body.contextUsed, body.contextCapacity);
-  const hasRate = body.rateLabel !== null && body.rateLabel.trim().length > 0;
+  const hasRate = hasTokenRate(body);
   const hasModelSize = body.modelSizeLabel !== null && body.modelSizeLabel.trim().length > 0;
   const absent = [];
   if (!hasAccount) absent.push("account");
@@ -9899,7 +9902,7 @@ function isReportedContext(used, capacity) {
 
 // src/mods/simian-space/model/format/usage.ts
 var AGENT_USAGE_SWITCH_ID = "settings-agent-usage-switch";
-var AGENT_USAGE_SWITCH_LABEL = "Token and context numbers";
+var AGENT_USAGE_SWITCH_LABEL = "Read session records";
 var AGENT_USAGE_OFF_TOOLTIP = "Token numbers are off · Click to open Settings > Data";
 var AGENTS_USAGE_OFF_BANNER = "Token numbers are off. Switch on in Settings";
 var AGENT_USAGE_SAVE_ERROR_MESSAGE = "Could not save this choice. It applies until this window closes.";
@@ -10043,8 +10046,7 @@ function contextShare(body) {
 }
 function totalRate(body) {
   const r = body.rates;
-  if (!r || r.readPerMin === null && r.writtenPerMin === null || !(r.rateCovered || r.readPerMin || r.writtenPerMin))
-    return null;
+  if (!(r && hasTokenRate(body))) return null;
   return (r.readPerMin ?? 0) + (r.writtenPerMin ?? 0);
 }
 function usageText(body) {
@@ -10055,11 +10057,17 @@ function usageText(body) {
   const written = rateText(r?.writtenPerMin ?? null, r?.rateCovered);
   const fresh = r && r.readPerMin !== null && r.readCachedPerMin !== null ? Math.max(0, r.readPerMin - r.readCachedPerMin) : null;
   const split = `New ${rateText(fresh, r?.rateCovered)} · From cache ${rateText(r?.readCachedPerMin ?? null, r?.rateCovered)}`;
-  const summary = r && !r.rateCovered && r.readPerMin !== null && r.writtenPerMin !== null ? `At least ${rateText(r.readPerMin)} read · ${rateText(r.writtenPerMin)} written` : r ? `Read ${read} · Written ${written}` : body.rateLabel ?? "Not reported";
+  const missing = "Read · Written not reported";
+  if (!hasTokenRate(body))
+    return { context, summary: missing, compact: missing, tip: `${context}
+${missing}` };
+  const lower = r && !r.rateCovered && r.readPerMin !== null && r.writtenPerMin !== null && r.readPerMin > 0 && r.writtenPerMin > 0;
+  const summary = lower ? `At least ${rateText(r.readPerMin)} read · ${rateText(r.writtenPerMin)} written / min` : `Read ${read} · Written ${written} / min`;
+  const compact = lower ? `Read ≥${rateText(r.readPerMin)} · Written ≥${rateText(r.writtenPerMin)} / min` : summary;
   return {
     context,
     summary,
-    compact: r && !r.rateCovered && r.readPerMin !== null && r.writtenPerMin !== null ? `Read ≥${rateText(r.readPerMin)} · Written ≥${rateText(r.writtenPerMin)}` : summary,
+    compact,
     tip: `${context}
 ${summary}
 ${split}
@@ -10105,7 +10113,7 @@ function rateText(rate, covered = true) {
   return (covered ? "" : "at least ") + (rate > 0 && value === 0 ? "<1" : String(value)) + (scale === 1e6 ? "M" : scale === 1e3 ? "k" : "");
 }
 function bodyReportsUsage(body) {
-  return hasReportedContext([body]) || body.rateLabel !== null && body.rateLabel.trim().length > 0;
+  return hasReportedContext([body]) || hasTokenRate(body);
 }
 function classifyAgentRecordFamily(body) {
   const combined = `${body.software ?? ""} ${body.modelName ?? ""}`.toLowerCase();
@@ -12272,12 +12280,7 @@ function agentUsage(t, body, scale) {
 ${comparison}`);
   block.child(line(copy.context, ink));
   block.child(bar(share ?? 0, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
-  block.child(
-    line(
-      total === null && !body.rateLabel ? "Read · Written not reported" : body.rates ? `${copy.compact} / min` : copy.compact,
-      t.text
-    )
-  );
+  block.child(line(copy.compact, t.text));
   block.child(bar(scale?.peak ? (total ?? 0) / scale.peak : 0, t.discrepancy));
   return block;
 }
@@ -12288,9 +12291,8 @@ import { image, svg as svg4 } from "gpui-kit";
 
 // src/mods/simian-space/model/body/orbit-rate.ts
 function reportedTokenRate(body) {
-  if (body.rates) return body.rates.writtenPerMin === null ? null : body.rates.writtenPerMin / 60;
-  const value = body.rateLabel?.match(/^(?:at least\s+)?(\d+(?:\.\d+)?)\s+tok\/s(?:\s|$)/i)?.[1];
-  return value && Number.isFinite(Number(value)) ? Number(value) : null;
+  const written = body.rates?.writtenPerMin;
+  return written == null ? null : written / 60;
 }
 function modelScale(body) {
   const model = body.modelName?.toLowerCase() ?? "";
@@ -45885,7 +45887,7 @@ function closeOrbit(t, body, moons, frame3, worlds, select2, zone) {
     const size2 = Math.round((magnified ? frame3 * 0.12 : base) * modelScale(moon));
     display.child(
       onPressClick(
-        div51().id(`${zone}-moon-${moon.id}`).absolute().left(center2 + Math.cos(angle) * radius2 - size2 / 2).top(center2 + Math.sin(angle) * radius2 - size2 / 2).size(size2).rounded_full().cursor_pointer().tooltip(`${bodyLabel(moon)} · ${moon.rateLabel ?? "Rate not reported"}`),
+        div51().id(`${zone}-moon-${moon.id}`).absolute().left(center2 + Math.cos(angle) * radius2 - size2 / 2).top(center2 + Math.sin(angle) * radius2 - size2 / 2).size(size2).rounded_full().cursor_pointer().tooltip(`${bodyLabel(moon)} · ${usageText(moon).compact}`),
         `${zone}-moon-${moon.id}`,
         (_e, cx) => select2(moon.id, cx)
       ).child(worlds.planet(moon, size2))
@@ -46124,9 +46126,6 @@ function renderResourcesSection(t, planet2, measurements, usage, onOpenUsageSett
         (el) => el.child(
           div53().text_color(t.text).text_size(TEXT_SIZE.body).whitespace_normal().child(usageText(planet2).tip)
         )
-      ).when(
-        !planet2.rates && measurements.hasRate,
-        (el) => el.child(labelValue2(t, { label: "Token rate", value: planet2.rateLabel ?? "" }))
       ).when(
         measurements.hasModelSize,
         (el) => el.child(labelValue2(t, { label: "Model size", value: planet2.modelSizeLabel ?? "" }))
@@ -48941,7 +48940,12 @@ function renderSettingsDataSection(props2) {
   ).child(
     div75().id("settings-data-switch-state").text_size(TEXT_SIZE.compact).text_color(usageStatus.enabled ? t.cyan : t.textDim).child(usageStatus.enabled ? "On" : "Off")
   );
-  const switchCardZones = [switchRow];
+  const switchCardZones = [
+    switchRow,
+    div75().text_size(TEXT_SIZE.body).text_color(t.textMuted).whitespace_normal().child(
+      "Shows token rates, context usage, finished turns, and when agents messaged each other."
+    )
+  ];
   if (usageStatus.saveFailed === true) {
     switchCardZones.push(
       alert(t, {
@@ -49989,7 +49993,7 @@ function renderPeerMetricsPlate(t, planet2, modelLine, opts) {
   const showingTerminalAge = planet2.sinceMs === null && (planet2.createdMs ?? null) !== null;
   const ageRow = h_flex61().w_full().justify_between().text_size(opts.compactCard ? TEXT_SIZE.caption : TEXT_SIZE.bodyLg).child(
     div83().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
-      planet2.rates && opts.usage !== "off" ? usageText(planet2).summary : planet2.rateLabel ?? (showingTerminalAge ? "Terminal age" : planet2.sinceSource === "terminal" ? "Terminal status" : "In this state")
+      opts.usage !== "off" ? usageText(planet2).compact : showingTerminalAge ? "Terminal age" : planet2.sinceSource === "terminal" ? "Terminal status" : "In this state"
     )
   ).child(
     div83().text_color(t.textDim).child(
@@ -51093,7 +51097,6 @@ function makeBody(base) {
     lastActionAtMs: null,
     blockedKind: base.blockedKind,
     blockedRequest: base.blockedRequest,
-    rateLabel: null,
     intensity: null,
     contextUsed: null,
     contextCapacity: null,
@@ -51901,26 +51904,6 @@ function parseAgentUsageStdout(stdout) {
   }
   return byPid;
 }
-function formatOutputRateLabel(recentAnswers, nowMs, windowCovered = true) {
-  const windowStart = nowMs - AGENT_USAGE_RATE_WINDOW_MS;
-  const windowEnd = nowMs + FUTURE_SKEW_TOLERANCE_MS2;
-  let totalOutputTokens = 0;
-  for (const ans of recentAnswers) {
-    if (ans.atMs >= windowStart && ans.atMs <= windowEnd && ans.outputTokens > 0) {
-      totalOutputTokens += ans.outputTokens;
-    }
-  }
-  const prefix = windowCovered ? "" : "at least ";
-  if (totalOutputTokens <= 0) {
-    return `${prefix}0 tok/s out (5m)`;
-  }
-  const perSec = totalOutputTokens / (AGENT_USAGE_RATE_WINDOW_MS / 1e3);
-  if (perSec >= 10) {
-    return `${prefix}${Math.round(perSec)} tok/s out (5m)`;
-  }
-  const rounded = Math.max(0.1, Number(perSec.toFixed(1)));
-  return `${prefix}${rounded} tok/s out (5m)`;
-}
 function projectBodyUsageOverlay(record, createdMs, enabled, nowMs) {
   const covered = record?.windowCovered ?? true;
   if (!enabled || record === void 0 || record.latestAtMs === null && covered) {
@@ -51931,8 +51914,7 @@ function projectBodyUsageOverlay(record, createdMs, enabled, nowMs) {
       readPerMin: null,
       readCachedPerMin: null,
       writtenPerMin: null,
-      rateCovered: true,
-      rateLabel: null
+      rateCovered: true
     };
   }
   const rates = computeOverlayTokenRates(
@@ -51948,8 +51930,7 @@ function projectBodyUsageOverlay(record, createdMs, enabled, nowMs) {
     readPerMin: rates.readPerMin,
     readCachedPerMin: rates.readCachedPerMin,
     writtenPerMin: rates.writtenPerMin,
-    rateCovered: rates.rateCovered,
-    rateLabel: formatOutputRateLabel(record.recentAnswers, nowMs, covered)
+    rateCovered: rates.rateCovered
   };
 }
 var AgentUsagePoller = class {
@@ -56062,7 +56043,6 @@ function demoBody(partial) {
     lastActionAtMs: null,
     blockedKind: null,
     blockedRequest: null,
-    rateLabel: null,
     intensity: null,
     contextUsed: null,
     contextCapacity: null,
@@ -56103,7 +56083,6 @@ function buildArchitectBody(mins) {
     lastAction: "Published model interfaces for factory stations",
     lastActionAtMs: mins(2),
     rates: { readPerMin: 35e3, readCachedPerMin: 3e4, writtenPerMin: 2280, rateCovered: true },
-    rateLabel: "38 tok/s out (5m)",
     intensity: 0.72,
     contextUsed: 168e3,
     contextCapacity: 2e5,
@@ -56168,7 +56147,6 @@ function buildSchemaMoonBody(mins) {
     blockedKind: "question",
     blockedRequest: "Confirm whether legacy fixture board-v1.json should be kept for version-mismatch tests or regenerated.",
     rates: { readPerMin: 0, readCachedPerMin: 0, writtenPerMin: 0, rateCovered: true },
-    rateLabel: "0 tok/s out (5m)",
     intensity: 0.12,
     contextUsed: 44e3,
     contextCapacity: 128e3,
@@ -56224,7 +56202,6 @@ function buildDesignerBody(mins) {
     lastAction: "Exported planet-0..5.webp and sky.jpg",
     lastActionAtMs: mins(1),
     rates: { readPerMin: 98e3, readCachedPerMin: 83e3, writtenPerMin: 3240, rateCovered: true },
-    rateLabel: "54 tok/s out (5m)",
     intensity: 0.88,
     contextUsed: 76e3,
     contextCapacity: 2e5,
@@ -56273,7 +56250,6 @@ function buildReviewerBody(mins) {
     lastAction: "Reported zero errors across 11 UI modules",
     lastActionAtMs: mins(3),
     rates: { readPerMin: 34e3, readCachedPerMin: 31e3, writtenPerMin: 5520, rateCovered: true },
-    rateLabel: "92 tok/s out (5m)",
     intensity: 0.92,
     contextUsed: 24e3,
     contextCapacity: 64e3,
@@ -56316,7 +56292,6 @@ function buildTelemetryBody(mins) {
     lastAction: "Flushed event timeline ring buffer",
     lastActionAtMs: mins(22),
     rates: { readPerMin: 0, readCachedPerMin: 0, writtenPerMin: 0, rateCovered: true },
-    rateLabel: "0 tok/s out (5m)",
     intensity: 0.08,
     contextUsed: 186e3,
     contextCapacity: 2e5,
@@ -56357,7 +56332,6 @@ function buildForgeBody(mins, landingCard) {
     lastAction: "Rebased candidate onto main; waiting for test suite",
     lastActionAtMs: mins(1),
     rates: { readPerMin: 29e4, readCachedPerMin: 272e3, writtenPerMin: 3840, rateCovered: true },
-    rateLabel: "64 tok/s out (5m)",
     intensity: 0.78,
     cwd: "~/work/nebula-release",
     branch: "release/0.2",
@@ -56674,16 +56648,8 @@ function applyLiveBodyUsageOverlays(bodies, usageByAddress) {
       body.contextUsed = overlay.contextUsed;
       body.contextCapacity = overlay.contextCapacity;
     }
-    if (overlay.rateCovered !== void 0)
-      body.rates = {
-        readPerMin: overlay.readPerMin ?? null,
-        readCachedPerMin: overlay.readCachedPerMin ?? null,
-        writtenPerMin: overlay.writtenPerMin ?? null,
-        rateCovered: overlay.rateCovered
-      };
-    if (overlay.rateLabel !== null) {
-      body.rateLabel = overlay.rateLabel;
-    }
+    const { readPerMin, readCachedPerMin, writtenPerMin, rateCovered } = overlay;
+    body.rates = { readPerMin, readCachedPerMin, writtenPerMin, rateCovered };
   }
 }
 function indexLiveInputs(input) {
@@ -93489,7 +93455,7 @@ var AGENT_COLUMNS = [
     label: "Throughput",
     minWidth: 132,
     numeric: true,
-    unit: "tok/s",
+    unit: "tokens/min",
     sortable: true
   },
   { key: "helpers", label: "Helpers", minWidth: 100, numeric: true, sortable: true },
@@ -93571,7 +93537,7 @@ var OVERFLOW_COLUMNS = [
     label: "Throughput",
     width: 124,
     numeric: true,
-    unit: "tok/s",
+    unit: "tokens/min",
     sortable: true
   },
   { key: "helpers", label: "Helpers", width: 96, numeric: true, sortable: true },
@@ -102159,7 +102125,7 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
 function detail(p, site, rate) {
   const { source } = site;
   if ("displayName" in source) {
-    const measured = rate?.reported ? `${Math.round(rate.sum)} tok/s${rate.reported < rate.total ? " (partial)" : ""}` : "Rate not reported";
+    const measured = rate?.reported ? `Written ${Math.round(rate.sum * 60)} / min${rate.reported < rate.total ? " (partial)" : ""}` : "Rate not reported";
     return [
       formatConnection(source.connection, source.lastSeenMs, p.nowMs),
       `${formatMachineWorkingValue(source)} working · ${measured}`
@@ -103407,7 +103373,7 @@ function planet(p, parent, z, name) {
         }
       }) : div207().truncate().child(
         [
-          body.rates ? usageText(body).summary : body.rateLabel,
+          body.rates ? usageText(body).compact : null,
           moons ? formatCountNoun(moons, "moon", "moons") : null
         ].filter(Boolean).join(" · ")
       )
@@ -104354,7 +104320,7 @@ function appendCanvasStops(stops, input) {
         {
           id: AGENT_USAGE_SWITCH_ID,
           target: { kind: "toggle-agent-usage" },
-          hint: `${AGENT_USAGE_SWITCH_LABEL} · Read token counts and context windows from agent session records`
+          hint: `${AGENT_USAGE_SWITCH_LABEL} · Tokens, context, finished turns, and messages between agents`
         }
       ];
       if (input.agentUsageSaveFailed === true) {

@@ -37,16 +37,7 @@ export function agentUsage(
   const block = v_flex().min_w(SPACE.s0).gap(SPACE.s2).tooltip(`${copy.tip}\n${comparison}`);
   block.child(line(copy.context, ink));
   block.child(bar(share ?? 0, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
-  block.child(
-    line(
-      total === null && !body.rateLabel
-        ? 'Read · Written not reported'
-        : body.rates
-          ? `${copy.compact} / min`
-          : copy.compact,
-      t.text,
-    ),
-  );
+  block.child(line(copy.compact, t.text));
   block.child(bar(scale?.peak ? (total ?? 0) / scale.peak : 0, t.discrepancy));
   return block;
 }

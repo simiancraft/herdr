@@ -8,19 +8,23 @@ import { recentRoutes } from '../../../../src/mods/simian-space/model/traffic.ts
 test('orbit rate follows reported throughput independently of model tier', () => {
   const phases = new OrbitPhases();
   const angle = (
-    rateLabel: string | null,
+    writtenPerMin: number | null,
     status: 'working' | 'idle' = 'working',
     enabled = true,
   ) => {
-    const body = { id: String(rateLabel) + status + enabled, status, rateLabel };
+    const body = {
+      id: String(writtenPerMin) + status + enabled,
+      status,
+      rates: { writtenPerMin, readPerMin: null, readCachedPerMin: null, rateCovered: true },
+    };
     phases.phase(body, 0, enabled);
     return phases.phase(body, 200, enabled);
   };
-  expect(angle('90 tok/s')).toBeGreaterThan(angle('10 tok/s'));
+  expect(angle(5400)).toBeGreaterThan(angle(600));
   expect(angle(null)).toBe(0);
-  expect(angle('0 tok/s')).toBe(0);
-  expect(angle('90 tok/s', 'idle')).toBe(0);
-  expect(angle('90 tok/s', 'working', false)).toBe(0);
+  expect(angle(0)).toBe(0);
+  expect(angle(5400, 'idle')).toBe(0);
+  expect(angle(5400, 'working', false)).toBe(0);
   const sizes = ['Haiku', 'Sonnet', 'Opus', 'Fable'].map((modelName) =>
     modelScale({ modelName, sizeBand: 'unknown' }),
   );
