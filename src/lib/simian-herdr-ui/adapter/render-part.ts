@@ -76,6 +76,7 @@ export interface RenderPartOptions {
   readonly focused?: boolean | undefined;
   readonly extraStates?: readonly SkinStateKey[] | undefined;
   readonly styleOverride?: SkinPartStyle | undefined;
+  readonly notifyOnActivation?: boolean | undefined;
   readonly tooltip?: string | undefined;
   readonly glyphOrientation?: SkinGlyphOrientation | undefined;
   readonly pendingIndicator?: boolean | undefined;
@@ -304,7 +305,7 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
     });
   }
 
-  wirePartEvents(el, instance, part, partAddress, env.host);
+  wirePartEvents(el, instance, part, partAddress, env.host, options.notifyOnActivation);
 
   if (
     (options.glyphOrientation !== undefined || resolvedStyle.glyph?.text !== undefined) &&
@@ -502,6 +503,7 @@ function wirePartEvents(
   part: EvaluatedPart<object, object>,
   partAddress: string,
   host: KitHost | undefined,
+  notifyOnActivation = false,
 ): void {
   const needsKeyHandler =
     part.onKeyDown !== undefined || (part.hasPress && part.focusMode !== undefined);
@@ -521,7 +523,7 @@ function wirePartEvents(
         modifiers: toKitModifiers(clickEv.modifiers),
         stopPropagation: () => cx.stop_propagation(),
       });
-      notifyIfChangedOrPending(instance, revBefore, cx);
+      notifyIfChangedOrPending(instance, revBefore, cx, notifyOnActivation);
     });
   }
 
@@ -530,6 +532,7 @@ function wirePartEvents(
       const kitEv = toKitKeyEvent(keyEv, cx);
       const revBefore = instance.store.version();
       const prevFocusedKey = readInstanceFocusedKey(instance);
+      let activated = false;
 
       part.onKeyDown?.(kitEv);
 
@@ -538,6 +541,7 @@ function wirePartEvents(
         if (keyEv.is_held !== true) {
           host?.focusPart(partAddress, cx);
           host?.recordInteraction(partAddress, 'keyboard');
+          activated = true;
           part.press({
             source: 'keyboard',
             clickCount: 1,
@@ -554,7 +558,12 @@ function wirePartEvents(
         host?.recordInteraction(movedAddress, 'keyboard');
       }
 
-      notifyIfChangedOrPending(instance, revBefore, cx);
+      notifyIfChangedOrPending(
+        instance,
+        revBefore,
+        cx,
+        notifyOnActivation && (activated || kitEv.isPropagationStopped()),
+      );
     });
   }
 
@@ -630,10 +639,12 @@ function readInstanceFocusedKey(instance: PartOwnerInstance): string | null {
   return null;
 }
 
+// Controlled presses can update the parent without changing the local store version.
 function notifyIfChangedOrPending(
   instance: PartOwnerInstance,
   revBefore: number,
   cx: Context,
+  activated = false,
 ): void {
   const changedNow = instance.store.version() !== revBefore;
   const stateNow = instance.getState() as { pending?: unknown };
@@ -650,7 +661,7 @@ function notifyIfChangedOrPending(
       });
     });
   }
-  if (changedNow && typeof cx.notify === 'function') {
+  if ((changedNow || activated) && typeof cx.notify === 'function') {
     cx.notify();
   }
 }

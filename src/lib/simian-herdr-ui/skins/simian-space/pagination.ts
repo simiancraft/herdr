@@ -62,12 +62,20 @@ export function pagination(t: KitTokens): ComponentSkinParts {
     total: { base: { textColor: c.soft }, states: { disabled } },
     list: { base: { alignItems: 'center', gap: s.s2 } },
     page: {
-      base: { ...target, minWidth: regular.hitH, padding: { x: s.s4 } },
+      base: {
+        ...target,
+        minWidth: regular.hitH,
+        padding: { x: s.s4 },
+        borderWidth: t.stroke.hairline,
+        borderColor: c.rule,
+        hover: { bg: c.hover, textColor: c.foreground, borderColor: c.accent },
+      },
       densities: { compact: { minWidth: compact.hitH, height: compact.hitH } },
       states: {
         ...states,
         selected: {
           bg: c.selected,
+          borderColor: c.accent,
           textColor: c.foreground,
           hover: { bg: c.selectedHover },
           edgeRules: { bottom: { width: t.stroke.strong, color: c.accent } },

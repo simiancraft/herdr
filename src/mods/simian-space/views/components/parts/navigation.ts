@@ -7,6 +7,7 @@ import { h_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { renderButton } from '../../../../../lib/simian-herdr-ui/components/button/button.ts';
+import { renderPagination } from '../../../../../lib/simian-herdr-ui/components/pagination/pagination.ts';
 import {
   KIT_CATEGORY_LABELS,
   KIT_COMPONENT_CATEGORIES,
@@ -39,6 +40,7 @@ export interface ComponentsPaginationProps {
   readonly tokens: KitTokens;
   readonly pageIndex: number;
   readonly totalPages: number;
+  readonly pageTitles: readonly string[];
   readonly mountedCount: number;
   readonly totalMatching: number;
   readonly onPageChange: ((page: number) => void) | undefined;
@@ -160,7 +162,7 @@ export function renderComponentsJumpBar(props: ComponentsJumpBarProps): NativeEl
     );
 }
 
-/** Renders the bounded page stepper when the active filter exceeds one page. */
+/** Keep every page directly reachable, with the component names available on hover. */
 export function renderComponentsPagination(props: ComponentsPaginationProps): NativeElement {
   const {
     ctx,
@@ -170,50 +172,36 @@ export function renderComponentsPagination(props: ComponentsPaginationProps): Na
     mountedCount,
     totalMatching,
     onPageChange,
+    pageTitles,
   } = props;
-
   return h_flex()
     .id('components-pagination')
     .w_full()
     .justify_between()
     .items_center()
+    .flex_wrap()
     .gap(t.space.s8)
+    .child(
+      renderPagination(ctx, {
+        id: 'components-page',
+        ariaLabel: 'Component pages',
+        mode: 'pages',
+        density: 'compact',
+        page: pageIndex + 1,
+        totalPages,
+        boundaryCount: totalPages,
+        wrapPages: true,
+        pageTooltip: (page) => pageTitles[page - 1],
+        onPageChange: onPageChange ? (page) => onPageChange(page - 1) : undefined,
+      }),
+    )
     .child(
       div()
         .id('components-page-summary')
-        .text_size(t.fontSize.xs)
-        .text_color(t.colors.muted)
+        .text_size(t.fontSize.sm)
+        .text_color(t.colors.soft)
         .child(
-          `Page ${pageIndex + 1} of ${totalPages} · showing ${mountedCount} of ${totalMatching} components`,
+          `Page ${pageIndex + 1} of ${totalPages} · ${mountedCount} of ${totalMatching} components`,
         ),
-    )
-    .child(
-      h_flex()
-        .gap(t.space.s6)
-        .items_center()
-        .children([
-          renderButton(ctx, {
-            id: 'components-page-prev',
-            label: 'Prev',
-            size: 'xs',
-            variant: 'outline',
-            disabled: pageIndex <= 0,
-            onPress:
-              onPageChange !== undefined && pageIndex > 0
-                ? () => onPageChange(pageIndex - 1)
-                : undefined,
-          }),
-          renderButton(ctx, {
-            id: 'components-page-next',
-            label: 'Next',
-            size: 'xs',
-            variant: 'outline',
-            disabled: pageIndex >= totalPages - 1,
-            onPress:
-              onPageChange !== undefined && pageIndex < totalPages - 1
-                ? () => onPageChange(pageIndex + 1)
-                : undefined,
-          }),
-        ]),
     );
 }

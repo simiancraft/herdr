@@ -15238,12 +15238,20 @@ function pagination(t) {
     total: { base: { textColor: c.soft }, states: { disabled } },
     list: { base: { alignItems: "center", gap: s.s2 } },
     page: {
-      base: { ...target, minWidth: regular.hitH, padding: { x: s.s4 } },
+      base: {
+        ...target,
+        minWidth: regular.hitH,
+        padding: { x: s.s4 },
+        borderWidth: t.stroke.hairline,
+        borderColor: c.rule,
+        hover: { bg: c.hover, textColor: c.foreground, borderColor: c.accent }
+      },
       densities: { compact: { minWidth: compact.hitH, height: compact.hitH } },
       states: {
         ...states,
         selected: {
           bg: c.selected,
+          borderColor: c.accent,
           textColor: c.foreground,
           hover: { bg: c.selectedHover },
           edgeRules: { bottom: { width: t.stroke.strong, color: c.accent } }
@@ -26192,7 +26200,7 @@ function renderPart(options) {
       reducedMotion: effectiveReducedMotion
     });
   }
-  wirePartEvents(el, instance, part, partAddress, env.host);
+  wirePartEvents(el, instance, part, partAddress, env.host, options.notifyOnActivation);
   if ((options.glyphOrientation !== void 0 || resolvedStyle.glyph?.text !== void 0) && options.children === void 0) {
     el.child(renderSkinGlyph(resolvedStyle, options.glyphOrientation));
   }
@@ -26343,7 +26351,7 @@ function deriveSkinStates(part, stateRecord, isFocused, extraStates) {
   }
   return [...states];
 }
-function wirePartEvents(el, instance, part, partAddress, host) {
+function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivation = false) {
   const needsKeyHandler = part.onKeyDown !== void 0 || part.hasPress && part.focusMode !== void 0;
   if (part.hasPress) {
     el.on_click((clickEv, cx) => {
@@ -26360,7 +26368,7 @@ function wirePartEvents(el, instance, part, partAddress, host) {
         modifiers: toKitModifiers(clickEv.modifiers),
         stopPropagation: () => cx.stop_propagation()
       });
-      notifyIfChangedOrPending(instance, revBefore, cx);
+      notifyIfChangedOrPending(instance, revBefore, cx, notifyOnActivation);
     });
   }
   if (needsKeyHandler) {
@@ -26368,12 +26376,14 @@ function wirePartEvents(el, instance, part, partAddress, host) {
       const kitEv = toKitKeyEvent(keyEv, cx);
       const revBefore = instance.store.version();
       const prevFocusedKey = readInstanceFocusedKey(instance);
+      let activated = false;
       part.onKeyDown?.(kitEv);
       if (!kitEv.isPropagationStopped() && part.hasPress && shouldPressOnKey(part.role, keyEv)) {
         cx.stop_propagation();
         if (keyEv.is_held !== true) {
           host?.focusPart(partAddress, cx);
           host?.recordInteraction(partAddress, "keyboard");
+          activated = true;
           part.press({
             source: "keyboard",
             clickCount: 1,
@@ -26388,7 +26398,12 @@ function wirePartEvents(el, instance, part, partAddress, host) {
         host?.focusPart(movedAddress, cx);
         host?.recordInteraction(movedAddress, "keyboard");
       }
-      notifyIfChangedOrPending(instance, revBefore, cx);
+      notifyIfChangedOrPending(
+        instance,
+        revBefore,
+        cx,
+        notifyOnActivation && (activated || kitEv.isPropagationStopped())
+      );
     });
   }
   if (part.onKeyUp !== void 0) {
@@ -26455,7 +26470,7 @@ function readInstanceFocusedKey(instance) {
   if (typeof state.focusedValue === "string") return state.focusedValue;
   return null;
 }
-function notifyIfChangedOrPending(instance, revBefore, cx) {
+function notifyIfChangedOrPending(instance, revBefore, cx, activated = false) {
   const changedNow = instance.store.version() !== revBefore;
   const stateNow = instance.getState();
   if (stateNow.pending === true && typeof cx.spawn === "function") {
@@ -26471,7 +26486,7 @@ function notifyIfChangedOrPending(instance, revBefore, cx) {
       });
     });
   }
-  if (changedNow && typeof cx.notify === "function") {
+  if ((changedNow || activated) && typeof cx.notify === "function") {
     cx.notify();
   }
 }
@@ -36723,6 +36738,7 @@ function renderPagination(context, options) {
     instance,
     context,
     variant: s.mode,
+    notifyOnActivation: options.page !== void 0 && options.onPageChange !== void 0,
     tone: options.tone,
     density: options.density,
     size: options.size
@@ -36762,6 +36778,7 @@ function renderPagination(context, options) {
       part: instance.part("page", { value: item.page }),
       container: "row",
       focused: options.focusedPart === item.page,
+      tooltip: options.pageTooltip?.(item.page),
       children: [String(item.page)]
     })
   ) : [];
@@ -36771,6 +36788,7 @@ function renderPagination(context, options) {
     container: "row",
     children: pageEls
   });
+  if (options.wrapPages) listEl?.min_w(env.tokens.space.s0).flex_wrap();
   const nextEl = renderPart({
     ...shared,
     part: instance.part("next"),
@@ -44392,8 +44410,8 @@ function componentsScreenLayout(zones) {
   const scrollItems = [
     zones.headerZone,
     zones.controlsZone,
-    zones.jumpBarZone,
     zones.paginationZone,
+    zones.jumpBarZone,
     zones.entriesZone
   ].filter((zone) => zone !== null);
   return v_flex91().id("components-screen-root").relative().size_full().child(
@@ -44545,31 +44563,26 @@ function renderComponentsPagination(props2) {
     totalPages,
     mountedCount,
     totalMatching,
-    onPageChange
+    onPageChange,
+    pageTitles
   } = props2;
-  return h_flex89().id("components-pagination").w_full().justify_between().items_center().gap(t.space.s8).child(
-    div132().id("components-page-summary").text_size(t.fontSize.xs).text_color(t.colors.muted).child(
-      `Page ${pageIndex + 1} of ${totalPages} · showing ${mountedCount} of ${totalMatching} components`
-    )
+  return h_flex89().id("components-pagination").w_full().justify_between().items_center().flex_wrap().gap(t.space.s8).child(
+    renderPagination(ctx, {
+      id: "components-page",
+      ariaLabel: "Component pages",
+      mode: "pages",
+      density: "compact",
+      page: pageIndex + 1,
+      totalPages,
+      boundaryCount: totalPages,
+      wrapPages: true,
+      pageTooltip: (page) => pageTitles[page - 1],
+      onPageChange: onPageChange ? (page) => onPageChange(page - 1) : void 0
+    })
   ).child(
-    h_flex89().gap(t.space.s6).items_center().children([
-      renderButton(ctx, {
-        id: "components-page-prev",
-        label: "Prev",
-        size: "xs",
-        variant: "outline",
-        disabled: pageIndex <= 0,
-        onPress: onPageChange !== void 0 && pageIndex > 0 ? () => onPageChange(pageIndex - 1) : void 0
-      }),
-      renderButton(ctx, {
-        id: "components-page-next",
-        label: "Next",
-        size: "xs",
-        variant: "outline",
-        disabled: pageIndex >= totalPages - 1,
-        onPress: onPageChange !== void 0 && pageIndex < totalPages - 1 ? () => onPageChange(pageIndex + 1) : void 0
-      })
-    ])
+    div132().id("components-page-summary").text_size(t.fontSize.sm).text_color(t.colors.soft).child(
+      `Page ${pageIndex + 1} of ${totalPages} · ${mountedCount} of ${totalMatching} components`
+    )
   );
 }
 
@@ -44640,6 +44653,10 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     tokens: baseEnv.tokens,
     pageIndex,
     totalPages,
+    pageTitles: Array.from(
+      { length: totalPages },
+      (_, i) => categoryEntries.slice(i * pageSize, (i + 1) * pageSize).map((entry) => entry.title).join(" · ")
+    ),
     mountedCount: pageEntries.length,
     totalMatching,
     onPageChange

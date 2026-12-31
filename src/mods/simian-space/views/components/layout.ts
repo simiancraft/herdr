@@ -21,8 +21,8 @@ export function componentsScreenLayout(zones: ComponentsScreenLayoutZones): Nati
   const scrollItems = [
     zones.headerZone,
     zones.controlsZone,
-    zones.jumpBarZone,
     zones.paginationZone,
+    zones.jumpBarZone,
     zones.entriesZone,
   ].filter((zone): zone is NativeElement => zone !== null);
 
