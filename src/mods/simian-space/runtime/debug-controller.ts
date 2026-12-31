@@ -10,6 +10,7 @@ import {
   needsLiveMapRegen,
   needsLiveTimerSync,
   needsSurfaceRegen,
+  needsSvgWeatherTimerSync,
   reduceDebugState,
 } from '../model/body/debug-state.ts';
 import {
@@ -31,11 +32,16 @@ import {
 } from '../model/body/spec.ts';
 import {
   buildSvgLoadTestDefinitions,
-  DEFAULT_SVG_PLANET_DEF,
+  DEFAULT_SVG_WEATHER_RATES,
+  getSvgPlanetDefinition,
+  pingPongWeatherTime,
   SVG_LOAD_TEST_SIZE_PX,
+  SVG_PLANET_SIZES,
   type SvgPlanetAssetEntry,
   type SvgPlanetLoadTestResult,
   type SvgPlanetSizePx,
+  type SvgPlanetWorldId,
+  type SvgWeatherTelemetry,
 } from '../model/body/svg-planet-adapter.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import { renderDebugTab } from '../views/debug/index.ts';
@@ -52,7 +58,21 @@ const LIVE_STRESS_TILE_PX: LiveSphereSizePx = 32;
 const LIVE_SPIN_RAD_PER_SEC = 0.52;
 const LIVE_STRESS_PHASE_STEP_RAD = 0.71;
 const ROLLING_WINDOW_MS = 500;
+const SVG_RATE_WINDOW_MS = 2000;
+const SVG_SCHEDULER_TICK_MS = 50;
+const SVG_PENDING_TIMEOUT_MS = 3500;
 const READOUT_REFRESH_MS = 333;
+
+interface SvgGenSample {
+  readonly tsMs: number;
+  readonly genMs: number;
+  readonly writeMs: number;
+}
+
+interface PendingSvgLoad {
+  readonly path: string;
+  readonly emittedAtMs: number;
+}
 
 interface LiveFrameSample {
   readonly tsMs: number;
@@ -84,8 +104,24 @@ export class DebugController {
   private readonly bodyAssetStore = new GeneratedBodyAssetStore();
   private readonly svgPlanetStore = new SvgPlanetAssetStore();
   private svgPlanets: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> | null = null;
+  private svgLoadedWorld: SvgPlanetWorldId | null = null;
+  private svgDisplayed: Record<SvgPlanetSizePx, string | null> = { 256: null, 96: null, 32: null };
+  private svgPending: Record<SvgPlanetSizePx, PendingSvgLoad | null> = {
+    256: null,
+    96: null,
+    32: null,
+  };
+  private svgEmitInFlight: Record<SvgPlanetSizePx, boolean> = { 256: false, 96: false, 32: false };
+  private svgLastEmitMs: Record<SvgPlanetSizePx, number> = { 256: 0, 96: 0, 32: 0 };
+  private readonly svgDeliveredTs: Record<SvgPlanetSizePx, number[]> = { 256: [], 96: [], 32: [] };
+  private readonly svgGenSamples: SvgGenSample[] = [];
+  private svgWeatherTask: Task | null = null;
+  private svgWeatherLastTickMs = 0;
+  private svgWeatherElapsedSec = 0;
+  private svgLastReadoutMs = 0;
+  private svgTelemetry: SvgWeatherTelemetry = createEmptySvgTelemetry();
   private svgLoadTest: SvgPlanetLoadTestResult | null = null;
-  private svgHeroLoading = false;
+  private svgHeroSeq = 0;
   private svgLoadSeq = 0;
   private bundle: GeneratedBodyBundle | null = null;
   private stressPaths: readonly string[] = [];
@@ -121,7 +157,7 @@ export class DebugController {
 
   ensureReady(cx: Context | AsyncContext): void {
     this.activeOnScreen = true;
-    if (this.svgPlanets === null && !this.svgHeroLoading) {
+    if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
       this.ensureSvgHeroReady(cx);
     }
     if (this.svgLoadTest === null || this.svgLoadTest.entries.length !== this.state.stressCount) {
@@ -129,6 +165,9 @@ export class DebugController {
     }
     if (this.bundle === null && !this.loading) {
       this.triggerRegen(cx);
+    }
+    if (this.state.section === 'svg-planet') {
+      this.syncSvgWeatherTimer(cx);
     }
     if (this.state.section === 'live-sphere') {
       this.ensureLiveMapReady(cx);
@@ -143,15 +182,18 @@ export class DebugController {
       this.ensureReady(cx);
     } else {
       this.stopLiveTimer();
+      this.stopSvgWeatherTimer(false);
     }
   }
 
   close(): void {
     this.activeOnScreen = false;
     this.requestSeq += 1;
+    this.svgHeroSeq += 1;
     this.svgLoadSeq += 1;
     this.liveMapRequestSeq += 1;
     this.stopLiveTimer();
+    this.stopSvgWeatherTimer(true);
     this.bodyAssetStore.cleanupLiveFrames();
   }
 
@@ -195,7 +237,13 @@ export class DebugController {
   handleAction(action: DebugAction, cx: Context): void {
     this.activeOnScreen = true;
     this.state = reduceDebugState(this.state, action);
-    if (this.svgPlanets === null && !this.svgHeroLoading) {
+    if (action.type === 'set-svg-world') {
+      this.stopSvgWeatherTimer(true);
+      this.ensureSvgHeroReady(cx);
+    } else if (action.type === 'set-svg-weather-moving' && !action.moving) {
+      this.stopSvgWeatherTimer(true);
+      this.restoreStillSvgDisplayed();
+    } else if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
       this.ensureSvgHeroReady(cx);
     }
     if (
@@ -225,15 +273,27 @@ export class DebugController {
     if (needsLiveTimerSync(action)) {
       this.syncLiveTimer(cx);
     }
+    if (needsSvgWeatherTimerSync(action)) {
+      this.syncSvgWeatherTimer(cx);
+      this.publishSvgTelemetry(true);
+    }
     cx.notify();
   }
 
   renderCanvas(t: UiTokens, reducedMotion: boolean): NativeElement {
     this.reducedMotion = reducedMotion;
+    const svgPendingPaths: Record<SvgPlanetSizePx, string | null> = {
+      256: this.svgPending[256]?.path ?? null,
+      96: this.svgPending[96]?.path ?? null,
+      32: this.svgPending[32]?.path ?? null,
+    };
     return renderDebugTab({
       t,
       state: this.state,
       svgPlanets: this.svgPlanets,
+      svgDisplayedPaths: this.svgDisplayed,
+      svgPendingPaths,
+      svgTelemetry: this.svgTelemetry,
       svgLoadTest: this.svgLoadTest,
       bundle: this.bundle,
       stressSurfacePaths: this.stressPaths,
@@ -248,26 +308,206 @@ export class DebugController {
       reducedMotion,
       fpsMonitorZone: this.state.showFps ? fps_monitor() : null,
       onDispatch: (action, actionCx) => this.handleAction(action, actionCx),
+      onSvgPendingLoaded: (size, path, loadCx) => this.handleSvgPendingLoaded(size, path, loadCx),
     });
   }
 
   private ensureSvgHeroReady(cx: Context | AsyncContext): void {
-    if (isChecking() || this.svgHeroLoading) return;
-    this.svgHeroLoading = true;
+    if (isChecking()) return;
+    const world = this.state.svgWorld;
+    const seq = ++this.svgHeroSeq;
+    const def = getSvgPlanetDefinition(world);
     cx.spawn(async (asyncCx) => {
       try {
-        const result = await this.svgPlanetStore.prepareHeroPlanets(DEFAULT_SVG_PLANET_DEF, () =>
-          asyncCx.sleep(1),
-        );
+        const result = await this.svgPlanetStore.prepareHeroPlanets(def, () => asyncCx.sleep(1));
+        if (seq !== this.svgHeroSeq || result === null) return;
         this.svgPlanets = result;
-        this.svgHeroLoading = false;
+        this.svgLoadedWorld = world;
+        for (const size of SVG_PLANET_SIZES) {
+          this.svgDisplayed[size] = result[size].path;
+          this.svgPending[size] = null;
+        }
+        this.publishSvgTelemetry(true);
+        if (this.state.section === 'svg-planet' && this.state.svgWeatherMoving) {
+          this.syncSvgWeatherTimer(asyncCx);
+        }
         asyncCx.notify();
       } catch (err) {
-        this.svgHeroLoading = false;
+        if (seq !== this.svgHeroSeq) return;
         this.error = `SVG planet generation failed: ${String(err)}`;
         asyncCx.notify();
       }
     });
+  }
+
+  private restoreStillSvgDisplayed(): void {
+    if (this.svgPlanets === null) return;
+    for (const size of SVG_PLANET_SIZES) {
+      this.svgDisplayed[size] = this.svgPlanets[size].path;
+      this.svgPending[size] = null;
+    }
+    this.publishSvgTelemetry(true);
+  }
+
+  private handleSvgPendingLoaded(size: SvgPlanetSizePx, path: string, cx: Context): void {
+    const pending = this.svgPending[size];
+    if (pending === null || pending.path !== path) return;
+    this.svgDisplayed[size] = path;
+    this.svgPending[size] = null;
+    const now = nowPerfMs();
+    const list = this.svgDeliveredTs[size];
+    list.push(now);
+    while (list.length > 0 && now - (list[0] ?? now) > SVG_RATE_WINDOW_MS) {
+      list.shift();
+    }
+    this.publishSvgTelemetry(false);
+    cx.notify();
+  }
+
+  private stopSvgWeatherTimer(cleanupFiles: boolean): void {
+    this.svgWeatherTask?.cancel();
+    this.svgWeatherTask = null;
+    this.svgWeatherLastTickMs = 0;
+    this.svgLastReadoutMs = 0;
+    for (const size of SVG_PLANET_SIZES) {
+      this.svgPending[size] = null;
+      this.svgEmitInFlight[size] = false;
+      this.svgLastEmitMs[size] = 0;
+      this.svgDeliveredTs[size].length = 0;
+    }
+    this.svgGenSamples.length = 0;
+    if (cleanupFiles) {
+      this.svgWeatherElapsedSec = 0;
+      this.svgPlanetStore.cleanupMotionFrames();
+    }
+  }
+
+  private syncSvgWeatherTimer(cx: Context | AsyncContext): void {
+    this.stopSvgWeatherTimer(false);
+    const shouldRun =
+      this.activeOnScreen &&
+      this.state.section === 'svg-planet' &&
+      this.state.svgWeatherMoving &&
+      !this.reducedMotion &&
+      !isChecking();
+    if (!shouldRun) return;
+
+    this.svgWeatherLastTickMs = nowPerfMs();
+    this.svgWeatherTask = cx.timer.every(SVG_SCHEDULER_TICK_MS, (tickCx) => {
+      if (!isWindowVisible()) return;
+      if (this.state.section !== 'svg-planet' || !this.state.svgWeatherMoving) {
+        this.stopSvgWeatherTimer(false);
+        return;
+      }
+      if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) return;
+
+      const now = nowPerfMs();
+      const dtSec = Math.max(0.01, Math.min(0.25, (now - this.svgWeatherLastTickMs) / 1000));
+      this.svgWeatherLastTickMs = now;
+      this.svgWeatherElapsedSec += dtSec;
+      const weatherTimeSec = pingPongWeatherTime(this.svgWeatherElapsedSec);
+      const world = this.state.svgWorld;
+      const def = getSvgPlanetDefinition(world);
+
+      for (const size of SVG_PLANET_SIZES) {
+        const pending = this.svgPending[size];
+        if (pending !== null && now - pending.emittedAtMs > SVG_PENDING_TIMEOUT_MS) {
+          this.svgPending[size] = null;
+        }
+        if (this.svgPending[size] !== null || this.svgEmitInFlight[size]) continue;
+
+        const rateHz = Math.max(0.25, this.state.svgWeatherRates[size]);
+        const minIntervalMs = 1000 / rateHz;
+        if (this.svgLastEmitMs[size] !== 0 && now - this.svgLastEmitMs[size] < minIntervalMs) {
+          continue;
+        }
+
+        this.svgLastEmitMs[size] = now;
+        this.svgEmitInFlight[size] = true;
+        tickCx.spawn(async (asyncCx) => {
+          try {
+            const written = await this.svgPlanetStore.writeWeatherMotionFrame(
+              def,
+              size,
+              weatherTimeSec,
+            );
+            if (
+              written !== null &&
+              this.state.section === 'svg-planet' &&
+              this.state.svgWeatherMoving &&
+              this.state.svgWorld === world
+            ) {
+              const doneAt = nowPerfMs();
+              this.svgPending[size] = { path: written.path, emittedAtMs: doneAt };
+              this.svgGenSamples.push({
+                tsMs: doneAt,
+                genMs: written.generateMs,
+                writeMs: written.writeMs,
+              });
+              while (
+                this.svgGenSamples.length > 1 &&
+                doneAt - (this.svgGenSamples[0]?.tsMs ?? doneAt) > ROLLING_WINDOW_MS
+              ) {
+                this.svgGenSamples.shift();
+              }
+              this.publishSvgTelemetry(false);
+              asyncCx.notify();
+            }
+          } finally {
+            this.svgEmitInFlight[size] = false;
+          }
+        });
+      }
+    });
+  }
+
+  private publishSvgTelemetry(force: boolean): void {
+    const now = nowPerfMs();
+    if (!force && this.svgLastReadoutMs !== 0 && now - this.svgLastReadoutMs < READOUT_REFRESH_MS) {
+      return;
+    }
+    this.svgLastReadoutMs = now;
+
+    let genMs = 0;
+    let writeMs = 0;
+    if (this.svgGenSamples.length > 0) {
+      for (const s of this.svgGenSamples) {
+        genMs += s.genMs;
+        writeMs += s.writeMs;
+      }
+      genMs /= this.svgGenSamples.length;
+      writeMs /= this.svgGenSamples.length;
+    } else if (this.svgPlanets !== null) {
+      genMs =
+        (this.svgPlanets[256].generateMs +
+          this.svgPlanets[96].generateMs +
+          this.svgPlanets[32].generateMs) /
+        3;
+    }
+
+    const achievedFor = (size: SvgPlanetSizePx): number => {
+      const list = this.svgDeliveredTs[size];
+      while (list.length > 0 && now - (list[0] ?? now) > SVG_RATE_WINDOW_MS) {
+        list.shift();
+      }
+      if (!this.state.svgWeatherMoving || list.length === 0) return 0;
+      return (list.length * 1000) / SVG_RATE_WINDOW_MS;
+    };
+
+    const rates = this.state.svgWeatherRates;
+    this.svgTelemetry = {
+      genMs,
+      writeMs,
+      filesOnDisk: this.svgPlanetStore.diskFileCount(),
+      weatherTimeSec: this.state.svgWeatherMoving
+        ? pingPongWeatherTime(this.svgWeatherElapsedSec)
+        : 0,
+      perSize: {
+        256: { requestedHz: rates[256], achievedHz: achievedFor(256) },
+        96: { requestedHz: rates[96], achievedHz: achievedFor(96) },
+        32: { requestedHz: rates[32], achievedHz: achievedFor(32) },
+      },
+    };
   }
 
   private ensureSvgLoadTestReady(cx: Context | AsyncContext): void {
@@ -620,4 +860,20 @@ export class DebugController {
       });
     });
   }
+}
+
+function createEmptySvgTelemetry(
+  rates: Readonly<Record<SvgPlanetSizePx, number>> = DEFAULT_SVG_WEATHER_RATES,
+): SvgWeatherTelemetry {
+  return {
+    genMs: 0,
+    writeMs: 0,
+    filesOnDisk: 0,
+    weatherTimeSec: 0,
+    perSize: {
+      256: { requestedHz: rates[256], achievedHz: 0 },
+      96: { requestedHz: rates[96], achievedHz: 0 },
+      32: { requestedHz: rates[32], achievedHz: 0 },
+    },
+  };
 }

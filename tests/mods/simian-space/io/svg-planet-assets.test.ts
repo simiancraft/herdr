@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   buildSvgLoadTestDefinitions,
-  DEFAULT_SVG_PLANET_DEF,
+  getSvgPlanetDefinition,
+  type SvgPlanetDefinition,
+  type SvgPlanetSizePx,
 } from '../../../../src/mods/simian-space/model/body/svg-planet-adapter.ts';
 import { herdrMock, importMod, installKitStandin, resetHerdrMock } from '../kit-standin.ts';
 
@@ -12,24 +14,38 @@ await installKitStandin();
 
 const { SvgPlanetAssetStore } = await importMod<{
   SvgPlanetAssetStore: new () => {
-    prepareHeroPlanets: (def: typeof DEFAULT_SVG_PLANET_DEF) => Promise<Record<
-      256 | 96 | 32,
+    prepareHeroPlanets: (def: SvgPlanetDefinition) => Promise<Record<
+      SvgPlanetSizePx,
       {
         readonly path: string;
+        readonly glowPath: string;
         readonly bytes: number;
+        readonly glowBytes: number;
         readonly generateMs: number;
         readonly written: boolean;
       }
     > | null>;
     prepareLoadTestPlanets: (
-      defs: readonly (typeof DEFAULT_SVG_PLANET_DEF)[],
-      size: 256 | 96 | 32,
+      defs: readonly SvgPlanetDefinition[],
+      size: SvgPlanetSizePx,
     ) => Promise<{
-      readonly entries: readonly { readonly path: string }[];
+      readonly entries: readonly { readonly path: string; readonly key: string }[];
       readonly fileCount: number;
       readonly totalBytes: number;
       readonly totalGenerateMs: number;
     } | null>;
+    writeWeatherMotionFrame: (
+      def: SvgPlanetDefinition,
+      size: SvgPlanetSizePx,
+      timeSec: number,
+    ) => Promise<{
+      readonly path: string;
+      readonly generateMs: number;
+      readonly writeMs: number;
+      readonly bytes: number;
+    } | null>;
+    cleanupMotionFrames: () => void;
+    diskFileCount: () => number;
   };
 }>('io/svg-planet-assets.ts');
 
@@ -44,42 +60,53 @@ afterEach(() => {
 });
 
 describe('SvgPlanetAssetStore', () => {
-  test('writes one SVG per (definition, size) and never rewrites an unchanged still planet', async () => {
+  test('writes still + static glow once per (world, size), rotates 4 load-test worlds, and rings motion frames', async () => {
     const home = mkdtempSync(join(tmpdir(), 'simian-svg-planets-'));
     tempDirs.push(home);
     herdrMock.checking = () => false;
     herdrMock.appHome = () => home;
 
-    const store1 = new SvgPlanetAssetStore();
-    const first = await store1.prepareHeroPlanets(DEFAULT_SVG_PLANET_DEF);
+    const ocean = getSvgPlanetDefinition('ocean');
+    const store = new SvgPlanetAssetStore();
+    const first = await store.prepareHeroPlanets(ocean);
     expect(first).not.toBeNull();
     if (first === null) return;
 
-    const firstMtimes = new Map<number, number>();
+    const glowMtimes = new Map<number, number>();
     for (const size of [256, 96, 32] as const) {
       expect(first[size].written).toBe(true);
-      expect(first[size].path).toBe(`data/simian-space/planets/pelagos-v1-${size}.svg`);
-      const diskPath = join(home, first[size].path);
-      expect(existsSync(diskPath)).toBe(true);
-      const st = statSync(diskPath);
-      expect(st.size).toBe(first[size].bytes);
-      firstMtimes.set(size, st.mtimeMs);
+      expect(first[size].path).toBe(`data/simian-space/planets/ocean-${size}.svg`);
+      expect(first[size].glowPath).toBe(`data/simian-space/planets/glow-ocean-${size}.svg`);
+      expect(existsSync(join(home, first[size].path))).toBe(true);
+      expect(existsSync(join(home, first[size].glowPath))).toBe(true);
+      glowMtimes.set(size, statSync(join(home, first[size].glowPath)).mtimeMs);
     }
 
-    // Repeated preparation of the same still planet returns the cached entry without rewriting disk.
-    const second = await store1.prepareHeroPlanets(DEFAULT_SVG_PLANET_DEF);
-    expect(second).not.toBeNull();
-    if (second === null) return;
-    for (const size of [256, 96, 32] as const) {
-      expect(statSync(join(home, second[size].path)).mtimeMs).toBe(firstMtimes.get(size) ?? -1);
-    }
-
-    // Load test deduplicates backing files by (definition, size) while returning all 200 entries.
-    const load200 = await store1.prepareLoadTestPlanets(buildSvgLoadTestDefinitions(200), 32);
+    // Load test across 200 bodies rotates across all 4 preset worlds -> 4 distinct backing files.
+    const load200 = await store.prepareLoadTestPlanets(buildSvgLoadTestDefinitions(200), 32);
     expect(load200).not.toBeNull();
     expect(load200?.entries.length).toBe(200);
-    expect(load200?.fileCount).toBe(1);
-    expect(load200?.totalBytes).toBe(first[32].bytes);
-    expect(statSync(join(home, first[32].path)).mtimeMs).toBe(firstMtimes.get(32) ?? -1);
+    expect(load200?.fileCount).toBe(4);
+    expect(new Set(load200?.entries.map((e) => e.path)).size).toBe(4);
+
+    // Emit 7 weather motion frames at 256 px; ring caps to 4 kept files and never rewrites static glow.
+    const emitted: string[] = [];
+    for (let i = 1; i <= 7; i += 1) {
+      const f = await store.writeWeatherMotionFrame(ocean, 256, i * 2);
+      expect(f).not.toBeNull();
+      if (f !== null) emitted.push(f.path);
+    }
+    expect(new Set(emitted).size).toBe(7);
+    await new Promise((r) => setTimeout(r, 25));
+
+    const planetsDir = join(home, 'data', 'simian-space', 'planets');
+    const motionFiles = readdirSync(planetsDir).filter((name) => name.startsWith('m-'));
+    expect(motionFiles.length).toBeLessThanOrEqual(4);
+    expect(statSync(join(home, first[256].glowPath)).mtimeMs).toBe(glowMtimes.get(256) ?? -1);
+
+    // Cleanup removes all motion files cleanly.
+    store.cleanupMotionFrames();
+    await new Promise((r) => setTimeout(r, 25));
+    expect(readdirSync(planetsDir).filter((name) => name.startsWith('m-')).length).toBe(0);
   });
 });

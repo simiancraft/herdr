@@ -742,40 +742,58 @@ const debugBundleFixture: GeneratedBodyBundle = {
 
 const debugSvgPlanetsFixture: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> = {
   256: {
-    key: 'pelagos-v1',
+    key: 'ocean',
     label: 'Pelagos',
     size: 256,
-    path: 'data/simian-space/planets/pelagos-v1-256.svg',
-    generateMs: 1.2,
-    bytes: 10840,
+    path: 'data/simian-space/planets/ocean-256.svg',
+    glowPath: 'data/simian-space/planets/glow-ocean-256.svg',
+    generateMs: 2.6,
+    bytes: 7060,
+    glowBytes: 640,
     written: true,
   },
   96: {
-    key: 'pelagos-v1',
+    key: 'ocean',
     label: 'Pelagos',
     size: 96,
-    path: 'data/simian-space/planets/pelagos-v1-96.svg',
-    generateMs: 1.0,
-    bytes: 10838,
+    path: 'data/simian-space/planets/ocean-96.svg',
+    glowPath: 'data/simian-space/planets/glow-ocean-96.svg',
+    generateMs: 2.4,
+    bytes: 7058,
+    glowBytes: 640,
     written: true,
   },
   32: {
-    key: 'pelagos-v1',
+    key: 'ocean',
     label: 'Pelagos',
     size: 32,
-    path: 'data/simian-space/planets/pelagos-v1-32.svg',
-    generateMs: 0.9,
-    bytes: 10838,
+    path: 'data/simian-space/planets/ocean-32.svg',
+    glowPath: 'data/simian-space/planets/glow-ocean-32.svg',
+    generateMs: 2.4,
+    bytes: 7058,
+    glowBytes: 640,
     written: true,
   },
 };
 
 const debugSvgLoadTestFixture: SvgPlanetLoadTestResult = {
   size: 32,
-  entries: Array.from({ length: 20 }, () => debugSvgPlanetsFixture[32]),
-  fileCount: 1,
-  totalBytes: debugSvgPlanetsFixture[32].bytes,
-  totalGenerateMs: debugSvgPlanetsFixture[32].generateMs,
+  entries: Array.from({ length: 20 }, (_, i) => {
+    const keys = ['ocean', 'arid', 'ice', 'vesper'] as const;
+    const labels = ['Pelagos', 'Sirocco', 'Nacre', 'Vesper'] as const;
+    const key = keys[i % 4] ?? 'ocean';
+    const label = labels[i % 4] ?? 'Pelagos';
+    return {
+      ...debugSvgPlanetsFixture[32],
+      key,
+      label,
+      path: `data/simian-space/planets/${key}-32.svg`,
+      glowPath: `data/simian-space/planets/glow-${key}-32.svg`,
+    };
+  }),
+  fileCount: 4,
+  totalBytes: debugSvgPlanetsFixture[32].bytes * 4,
+  totalGenerateMs: debugSvgPlanetsFixture[32].generateMs * 4,
 };
 
 const debugBaseState = createInitialDebugState();
@@ -784,11 +802,11 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Debug screen: SVG planet (256/96/32 px, 1280px)',
     scene:
-      'Debug screen SVG planet tab with runtime-generated 256/96/32 px SVGs beside computed-pixel bodies',
-    measuredElements: 81,
-    ceilingElements: 90,
-    measuredHostCalls: 479,
-    ceilingHostCalls: 530,
+      'Debug screen SVG planet tab with four-world selector, steady glow, weather motion controls, readouts, and computed-pixel comparison',
+    measuredElements: 122,
+    ceilingElements: 135,
+    measuredHostCalls: 917,
+    ceilingHostCalls: 1010,
     virtualViewport: null,
     render: () =>
       renderDebugTab({

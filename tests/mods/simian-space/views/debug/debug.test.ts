@@ -95,30 +95,36 @@ function makeBundle(): GeneratedBodyBundle {
 function makeSvgPlanets(): Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> {
   return {
     256: {
-      key: 'pelagos-v1',
+      key: 'ocean',
       label: 'Pelagos',
       size: 256,
-      path: 'data/simian-space/planets/pelagos-v1-256.svg',
-      generateMs: 1.2,
-      bytes: 10840,
+      path: 'data/simian-space/planets/ocean-256.svg',
+      glowPath: 'data/simian-space/planets/glow-ocean-256.svg',
+      generateMs: 2.6,
+      bytes: 7060,
+      glowBytes: 640,
       written: true,
     },
     96: {
-      key: 'pelagos-v1',
+      key: 'ocean',
       label: 'Pelagos',
       size: 96,
-      path: 'data/simian-space/planets/pelagos-v1-96.svg',
-      generateMs: 1.0,
-      bytes: 10838,
+      path: 'data/simian-space/planets/ocean-96.svg',
+      glowPath: 'data/simian-space/planets/glow-ocean-96.svg',
+      generateMs: 2.4,
+      bytes: 7058,
+      glowBytes: 640,
       written: true,
     },
     32: {
-      key: 'pelagos-v1',
+      key: 'ocean',
       label: 'Pelagos',
       size: 32,
-      path: 'data/simian-space/planets/pelagos-v1-32.svg',
-      generateMs: 0.9,
-      bytes: 10838,
+      path: 'data/simian-space/planets/ocean-32.svg',
+      glowPath: 'data/simian-space/planets/glow-ocean-32.svg',
+      generateMs: 2.4,
+      bytes: 7058,
+      glowBytes: 640,
       written: true,
     },
   };
@@ -129,9 +135,9 @@ function makeSvgLoadTest(count: number): SvgPlanetLoadTestResult {
   return {
     size: 32,
     entries: Array.from({ length: count }, () => entry),
-    fileCount: 1,
-    totalBytes: entry.bytes,
-    totalGenerateMs: entry.generateMs,
+    fileCount: 4,
+    totalBytes: entry.bytes * 4,
+    totalGenerateMs: entry.generateMs * 4,
   };
 }
 
@@ -302,33 +308,88 @@ describe('views/debug screen', () => {
     expect(collectText(pendingStressRoot)).toContain('Measuring real-host timings...');
   });
 
-  test('renderDebugSvgPlanet renders 256, 96, and 32 px runtime-generated SVG cards beside computed bodies', () => {
+  test('renderDebugSvgPlanet renders 4 worlds, steady glow behind disc, moving weather controls, and 1-in-flight preloader', () => {
     const t = uiTokens();
     const bundle = makeBundle();
     const svgPlanets = makeSvgPlanets();
-    const root = measureRender(() =>
+    const baseState = createInitialDebugState();
+    const actions: DebugAction[] = [];
+
+    const stillRoot = measureRender(() =>
       renderDebugSvgPlanet({
         t,
-        spec: { ...DEFAULT_GENERATED_BODY_SPEC, rings: true },
+        state: { ...baseState, svgGlowEnabled: true, svgWeatherMoving: false },
         svgPlanets,
         bundle,
         error: null,
+        reducedMotion: false,
+        onDispatch: (action: DebugAction) => actions.push(action),
       }),
     ).result;
 
     for (const size of [256, 96, 32] as const) {
-      const svgCard = findById(root, `debug-svg-planet-${size}`) as RecordedNode;
+      const svgCard = findById(stillRoot, `debug-svg-planet-${size}`) as RecordedNode;
       expect(svgCard).not.toBeNull();
       const cardText = collectText(svgCard).join(' ');
       expect(cardText).toContain(`${size} px`);
       expect(cardText).toContain('raster to screen: not observable');
+      const stack = findById(svgCard, `svg-planet-stack-${size}`) as RecordedNode;
+      // Glow layer stacks behind the planet disc.
+      expect(stack.childNodes.map((n) => n.idName)).toEqual([
+        `svg-planet-glow-${size}`,
+        `svg-planet-disc-${size}`,
+      ]);
       const images = findNodes(svgCard, (n) => n.kind === 'image');
       expect(images.map((n) => n.srcPath)).toContain(svgPlanets[size].path);
-
-      const compCard = findById(root, `debug-computed-compare-${size}`) as RecordedNode;
-      expect(compCard).not.toBeNull();
-      expect(collectText(compCard).join(' ')).toContain(`${size} px`);
+      expect(images.map((n) => n.srcPath)).toContain(svgPlanets[size].glowPath);
     }
+
+    findById(stillRoot, 'svg-world-vesper')?.onClick?.({}, FAKE_CX);
+    findById(stillRoot, 'svg-toggle-glow')?.onClick?.({}, FAKE_CX);
+    findById(stillRoot, 'svg-weather-moving')?.onClick?.({}, FAKE_CX);
+    findById(stillRoot, 'svg-rate-256-2')?.onClick?.({}, FAKE_CX);
+    expect(actions).toEqual([
+      { type: 'set-svg-world', world: 'vesper' },
+      { type: 'toggle-svg-glow' },
+      { type: 'set-svg-weather-moving', moving: true },
+      { type: 'set-svg-weather-rate', size: 256, rateHz: 2 },
+    ]);
+
+    const loadedEvents: Array<{ size: number; path: string }> = [];
+    const movingRoot = measureRender(() =>
+      renderDebugSvgPlanet({
+        t,
+        state: { ...baseState, svgGlowEnabled: false, svgWeatherMoving: true },
+        svgPlanets,
+        svgDisplayedPaths: {
+          256: svgPlanets[256].path,
+          96: svgPlanets[96].path,
+          32: svgPlanets[32].path,
+        },
+        svgPendingPaths: {
+          256: 'data/simian-space/planets/m-ocean-256-2.svg',
+          96: null,
+          32: null,
+        },
+        bundle,
+        error: null,
+        reducedMotion: false,
+        onDispatch: () => {},
+        onPendingLoaded: (size: number, path: string) => loadedEvents.push({ size, path }),
+      }),
+    ).result;
+
+    expect(findById(movingRoot, 'svg-planet-glow-256')).toBeNull();
+    expect(collectText(movingRoot).join(' ')).toContain('continents slide (not true rotation)');
+    const preload = findById(
+      movingRoot,
+      'svg-planet-preload-256-data/simian-space/planets/m-ocean-256-2.svg',
+    ) as RecordedNode;
+    expect(preload).not.toBeNull();
+    preload?.onSizeChange?.({ width: 128, height: 128 }, FAKE_CX);
+    expect(loadedEvents).toEqual([
+      { size: 256, path: 'data/simian-space/planets/m-ocean-256-2.svg' },
+    ]);
   });
 
   test('renderDebugOrbitStage differentiates active spin, idle still, not-reported cues, and reducedMotion', () => {

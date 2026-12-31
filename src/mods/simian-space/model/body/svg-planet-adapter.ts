@@ -1,22 +1,48 @@
 /**
- * Single contact point between the Debug screen and `model/planet/render.ts`.
- * When planet definitions, worlds, glow, or motion options change in `model/planet/`,
- * only this adapter needs updating.
+ * Single contact point between the Debug screen and `model/planet/`.
+ * Owns preset worlds, host-corrected planet and glow generation, bounded weather time
+ * calculation, and load-test definition rotation so future generator option changes
+ * require editing only this module.
  */
 
+import { renderPlanetGlow } from '../planet/glow.ts';
+import { planetPresets } from '../planet/presets.ts';
 import { renderPlanet } from '../planet/render.ts';
 import { nowPerfMs } from './spec.ts';
 
 export type SvgPlanetSizePx = 256 | 96 | 32;
+export type SvgPlanetWorldId = 'ocean' | 'arid' | 'ice' | 'vesper';
 
 export const SVG_PLANET_SIZES: readonly SvgPlanetSizePx[] = [256, 96, 32];
 export const SVG_LOAD_TEST_SIZE_PX: SvgPlanetSizePx = 32;
+const SVG_WEATHER_DURATION_SEC = 60;
+
+export const SVG_WEATHER_RATE_OPTIONS: Readonly<Record<SvgPlanetSizePx, readonly number[]>> = {
+  256: [0.5, 1, 2],
+  96: [2, 4, 6, 8],
+  32: [4, 6, 8, 10],
+};
+
+export const DEFAULT_SVG_WEATHER_RATES: Readonly<Record<SvgPlanetSizePx, number>> = {
+  256: 1,
+  96: 6,
+  32: 8,
+};
 
 export interface SvgPlanetDefinition {
+  readonly world: SvgPlanetWorldId;
   readonly key: string;
   readonly label: string;
-  readonly profile: 'pelagos-v1';
 }
+
+export const SVG_PLANET_WORLDS: readonly SvgPlanetDefinition[] = [
+  { world: 'ocean', key: 'ocean', label: planetPresets.ocean.name },
+  { world: 'arid', key: 'arid', label: planetPresets.arid.name },
+  { world: 'ice', key: 'ice', label: planetPresets.ice.name },
+  { world: 'vesper', key: 'vesper', label: planetPresets.vesper.name },
+];
+
+export const DEFAULT_SVG_PLANET_WORLD: SvgPlanetWorldId = 'ocean';
 
 export interface GeneratedSvgPlanetOutput {
   readonly svg: string;
@@ -29,9 +55,24 @@ export interface SvgPlanetAssetEntry {
   readonly label: string;
   readonly size: SvgPlanetSizePx;
   readonly path: string;
+  readonly glowPath: string;
   readonly generateMs: number;
   readonly bytes: number;
+  readonly glowBytes: number;
   readonly written: boolean;
+}
+
+interface SvgPlanetSizeTelemetry {
+  readonly requestedHz: number;
+  readonly achievedHz: number;
+}
+
+export interface SvgWeatherTelemetry {
+  readonly genMs: number;
+  readonly writeMs: number;
+  readonly filesOnDisk: number;
+  readonly weatherTimeSec: number;
+  readonly perSize: Readonly<Record<SvgPlanetSizePx, SvgPlanetSizeTelemetry>>;
 }
 
 export interface SvgPlanetLoadTestResult {
@@ -42,33 +83,64 @@ export interface SvgPlanetLoadTestResult {
   readonly totalGenerateMs: number;
 }
 
-export const DEFAULT_SVG_PLANET_DEF: SvgPlanetDefinition = {
-  key: 'pelagos-v1',
-  label: 'Pelagos',
-  profile: 'pelagos-v1',
-};
+/** Returns the definition metadata for a named preset world. */
+export function getSvgPlanetDefinition(world: SvgPlanetWorldId): SvgPlanetDefinition {
+  for (const def of SVG_PLANET_WORLDS) {
+    if (def.world === world) return def;
+  }
+  return SVG_PLANET_WORLDS[0] as SvgPlanetDefinition;
+}
 
-/** Builds an ordered list of planet definitions for the SVG load test row. */
+/** Builds an ordered list of definitions rotating through all four preset worlds. */
 export function buildSvgLoadTestDefinitions(count: number): readonly SvgPlanetDefinition[] {
   const safeCount = Math.max(0, Math.trunc(count));
   const defs: SvgPlanetDefinition[] = [];
   for (let i = 0; i < safeCount; i += 1) {
-    defs.push(DEFAULT_SVG_PLANET_DEF);
+    const def = SVG_PLANET_WORLDS[i % SVG_PLANET_WORLDS.length];
+    if (def !== undefined) defs.push(def);
   }
   return defs;
 }
 
-/** Generates a host-corrected SVG planet string and measures script generation time and UTF-8 bytes. */
+/** Maps monotonically increasing elapsed seconds onto a 0..60 s ping-pong weather study. */
+export function pingPongWeatherTime(elapsedSec: number): number {
+  if (!Number.isFinite(elapsedSec) || elapsedSec <= 0) return 0;
+  const cycle = SVG_WEATHER_DURATION_SEC * 2;
+  const pos = elapsedSec % cycle;
+  return pos <= SVG_WEATHER_DURATION_SEC ? pos : cycle - pos;
+}
+
+/** Generates a host-corrected SVG planet string at `pixelSize` and optional weather `timeSec`. */
 export function generateHostPlanetSvg(
   def: SvgPlanetDefinition,
   pixelSize: SvgPlanetSizePx,
+  timeSec = 0,
 ): GeneratedSvgPlanetOutput {
+  const preset = planetPresets[def.world];
+  const clampedTime = Math.max(0, Math.min(SVG_WEATHER_DURATION_SEC, timeSec));
   const t0 = nowPerfMs();
   const svg = renderPlanet({
-    profile: def.profile,
+    definition: preset,
     renderer: 'host',
     pixelSize,
+    ...(clampedTime > 0 ? { time: clampedTime } : {}),
   });
+  const generateMs = nowPerfMs() - t0;
+  return {
+    svg,
+    generateMs,
+    bytes: utf8ByteLength(svg),
+  };
+}
+
+/** Generates the separate static outer atmosphere glow SVG stacked behind the planet disc. */
+export function generateHostPlanetGlowSvg(
+  def: SvgPlanetDefinition,
+  pixelSize: SvgPlanetSizePx,
+): GeneratedSvgPlanetOutput {
+  const preset = planetPresets[def.world];
+  const t0 = nowPerfMs();
+  const svg = renderPlanetGlow(preset, pixelSize, 'host');
   const generateMs = nowPerfMs() - t0;
   return {
     svg,

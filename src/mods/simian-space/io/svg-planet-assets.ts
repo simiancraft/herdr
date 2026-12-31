@@ -1,17 +1,20 @@
 /**
- * Disk persistence for runtime-generated SVG filter-graph planets under
- * `${appHome()}/data/simian-space/planets/`.
+ * Disk persistence for runtime-generated SVG filter-graph planets, static outer glow layers,
+ * and bounded-ring moving weather frames under `${appHome()}/data/simian-space/planets/`.
  *
- * Writes one file per `(definition, size)` and only when missing or changed so a
- * still planet is never rewritten. No-op during `herdr-app check`.
+ * Still planets and glow layers are written once per `(world, size)` and never rewritten
+ * while weather moves. Moving weather frames use unique filenames and unlink stale frames
+ * older than a few steps. No-op during `herdr-app check`.
  */
 
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr provides bare 'fs/promises' rather than 'node:fs/promises'.
-import { mkdir, writeFile } from 'fs/promises';
+import { mkdir, unlink, writeFile } from 'fs/promises';
 import { appHome, checking } from 'herdr';
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr provides bare 'path' rather than 'node:path'.
 import { join } from 'path';
+import { nowPerfMs } from '../model/body/spec.ts';
 import {
+  generateHostPlanetGlowSvg,
   generateHostPlanetSvg,
   SVG_PLANET_SIZES,
   type SvgPlanetAssetEntry,
@@ -21,13 +24,23 @@ import {
 } from '../model/body/svg-planet-adapter.ts';
 
 const PLANETS_REL_DIR = 'data/simian-space/planets';
+const MAX_KEPT_MOTION_FILES_PER_SIZE = 4;
+
+export interface WrittenWeatherFrame {
+  readonly path: string;
+  readonly generateMs: number;
+  readonly writeMs: number;
+  readonly bytes: number;
+}
 
 export class SvgPlanetAssetStore {
   private dirReady = false;
   private readonly writtenContent = new Map<string, string>();
   private readonly entries = new Map<string, SvgPlanetAssetEntry>();
+  private readonly motionRings = new Map<SvgPlanetSizePx, string[]>();
+  private motionSeq = 0;
 
-  /** Generates and persists the 256, 96, and 32 px SVG planets for one definition. */
+  /** Generates and persists the 256, 96, and 32 px still planets and static glows for one world. */
   async prepareHeroPlanets(
     def: SvgPlanetDefinition,
     yieldFn: () => Promise<void> = () => Promise.resolve(),
@@ -44,9 +57,9 @@ export class SvgPlanetAssetStore {
   }
 
   /**
-   * Prepares generated SVG planets for an ordered list of definitions at `size`.
-   * Deduplicates file generation/writes by `(definition, size)` and reports exact
-   * total generate time, distinct file count, and distinct bytes on disk.
+   * Prepares still generated SVG planets for an ordered list of definitions at `size`.
+   * Deduplicates writes by `(definition, size)` and reports exact generate time, file count,
+   * and bytes on disk.
    */
   async prepareLoadTestPlanets(
     defs: readonly SvgPlanetDefinition[],
@@ -86,7 +99,7 @@ export class SvgPlanetAssetStore {
     };
   }
 
-  /** Generates one `(definition, size)` SVG and writes it only when missing or changed. */
+  /** Generates one still `(definition, size)` planet + its static glow layer and writes only if changed. */
   async ensurePlanetAsset(
     def: SvgPlanetDefinition,
     size: SvgPlanetSizePx,
@@ -96,20 +109,91 @@ export class SvgPlanetAssetStore {
     const cached = this.entries.get(id);
     if (cached !== undefined) return cached;
 
-    const generated = generateHostPlanetSvg(def, size);
+    const generated = generateHostPlanetSvg(def, size, 0);
+    const glow = generateHostPlanetGlowSvg(def, size);
     const fileName = `${id}.svg`;
-    const written = await this.writeIfChanged(fileName, generated.svg);
+    const glowFileName = `glow-${id}.svg`;
+    const writtenPlanet = await this.writeIfChanged(fileName, generated.svg);
+    const writtenGlow = await this.writeIfChanged(glowFileName, glow.svg);
+
     const entry: SvgPlanetAssetEntry = {
       key: def.key,
       label: def.label,
       size,
       path: `${PLANETS_REL_DIR}/${fileName}`,
+      glowPath: `${PLANETS_REL_DIR}/${glowFileName}`,
       generateMs: generated.generateMs,
       bytes: generated.bytes,
-      written,
+      glowBytes: glow.bytes,
+      written: writtenPlanet || writtenGlow,
     };
     this.entries.set(id, entry);
     return entry;
+  }
+
+  /**
+   * Generates and writes one unique moving weather SVG frame for `(def, size, timeSec)`,
+   * unlinking frames older than `MAX_KEPT_MOTION_FILES_PER_SIZE` for that size.
+   */
+  async writeWeatherMotionFrame(
+    def: SvgPlanetDefinition,
+    size: SvgPlanetSizePx,
+    timeSec: number,
+  ): Promise<WrittenWeatherFrame | null> {
+    if (checking()) return null;
+    const dir = await this.ensureDir();
+    const generated = generateHostPlanetSvg(def, size, timeSec);
+    this.motionSeq += 1;
+    const fileName = `m-${assetId(def.key, size)}-${this.motionSeq}.svg`;
+    const fullPath = join(dir, fileName);
+
+    const t0 = nowPerfMs();
+    await writeFile(fullPath, generated.svg);
+    const writeMs = nowPerfMs() - t0;
+
+    let ring = this.motionRings.get(size);
+    if (ring === undefined) {
+      ring = [];
+      this.motionRings.set(size, ring);
+    }
+    ring.push(fileName);
+    while (ring.length > MAX_KEPT_MOTION_FILES_PER_SIZE) {
+      const stale = ring.shift();
+      if (stale !== undefined) {
+        unlink(join(dir, stale)).catch(() => {});
+      }
+    }
+
+    return {
+      path: `${PLANETS_REL_DIR}/${fileName}`,
+      generateMs: generated.generateMs,
+      writeMs,
+      bytes: generated.bytes,
+    };
+  }
+
+  /** Unlinks all tracked moving weather SVG files cleanly. */
+  cleanupMotionFrames(): void {
+    if (checking() || !this.dirReady) return;
+    const dir = join(appHome(), 'data', 'simian-space', 'planets');
+    for (const [size, ring] of [...this.motionRings.entries()]) {
+      while (ring.length > 0) {
+        const stale = ring.pop();
+        if (stale !== undefined) {
+          unlink(join(dir, stale)).catch(() => {});
+        }
+      }
+      this.motionRings.delete(size);
+    }
+  }
+
+  /** Returns the exact number of tracked still, glow, and active motion SVG files on disk. */
+  diskFileCount(): number {
+    let motionCount = 0;
+    for (const ring of this.motionRings.values()) {
+      motionCount += ring.length;
+    }
+    return this.writtenContent.size + motionCount;
   }
 
   private async ensureDir(): Promise<string> {
