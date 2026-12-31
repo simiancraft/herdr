@@ -203,6 +203,10 @@ export function createNode(
     tooltip: put('tooltipText', (v) => (typeof v === 'string' ? v : String(v))),
     child: chain((v) => appendChild(node, v)),
     children: chain((v) => appendChild(node, v)),
+    content: chain((v) => {
+      node.calls.push({ method: 'content', args: [v] });
+      appendChild(node, v);
+    }),
     when: (cond, fn) => (cond ? (fn as Handler)(proxy) : proxy),
     when_some: (v, fn) => (v !== null && v !== undefined ? (fn as Handler)(proxy, v) : proxy),
     on_click: chain((fn) => {
@@ -660,6 +664,16 @@ export async function installKitStandin(): Promise<void> {
     Input: { new: mk('Input') },
     NumberInput: { new: mk('NumberInput') },
     Textarea: { new: mk('Textarea') },
+    Popup: {
+      new: (id: unknown, trigger?: unknown) => {
+        const node = createNode('Popup');
+        node.idName = String(id);
+        if (trigger !== undefined) {
+          appendChild(node, trigger);
+        }
+        return node;
+      },
+    },
     Scrollbar: { vertical: mk('Scrollbar'), horizontal: mk('Scrollbar') },
     v_virtual_list: (
       id: string,

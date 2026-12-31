@@ -31,6 +31,7 @@ import { METER_CATALOGUE_ENTRY } from './components/meter/scene.ts';
 import { NUMBER_INPUT_CATALOGUE_ENTRY } from './components/number-input/scene.ts';
 import { PAGINATION_CATALOGUE_ENTRY } from './components/pagination/scene.ts';
 import { PANEL_CATALOGUE_ENTRY } from './components/panel/scene.ts';
+import { PASSWORD_INPUT_CATALOGUE_ENTRY } from './components/password-input/scene.ts';
 import { PROGRESS_CATALOGUE_ENTRY } from './components/progress/scene.ts';
 import { RADIO_CATALOGUE_ENTRY } from './components/radio/scene.ts';
 import { RATING_CATALOGUE_ENTRY } from './components/rating/scene.ts';
@@ -51,6 +52,7 @@ import { TEXTAREA_CATALOGUE_ENTRY } from './components/textarea/scene.ts';
 import { TIME_INPUT_CATALOGUE_ENTRY } from './components/time-input/scene.ts';
 import { TIMELINE_CATALOGUE_ENTRY } from './components/timeline/scene.ts';
 import { TOGGLE_CATALOGUE_ENTRY } from './components/toggle/scene.ts';
+import { TOKEN_INPUT_CATALOGUE_ENTRY } from './components/token-input/scene.ts';
 import { TOOLBAR_CATALOGUE_ENTRY } from './components/toolbar/scene.ts';
 import { TOOLTIP_CATALOGUE_ENTRY } from './components/tooltip/scene.ts';
 
@@ -99,6 +101,8 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   DATE_INPUT_CATALOGUE_ENTRY,
   TIME_INPUT_CATALOGUE_ENTRY,
   FILE_INPUT_CATALOGUE_ENTRY,
+  TOKEN_INPUT_CATALOGUE_ENTRY,
+  PASSWORD_INPUT_CATALOGUE_ENTRY,
   GALACTIC_BACKDROP_CATALOGUE_ENTRY,
 ];
 
