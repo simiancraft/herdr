@@ -59229,6 +59229,518 @@ import { div as div118 } from "gpui-kit";
 // src/lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts
 import { div as div117, image as image9 } from "gpui-kit";
 
+// src/lib/simian-herdr-ui/components/galactic-backdrop/glint-table.ts
+var PRECOMPUTED_SKY_GLINT_STARS = {
+  cinder: [
+    {
+      x: 1020,
+      y: 58.3,
+      normX: 0.7005494505494505,
+      normY: 0.07144607843137254,
+      radius: 1.33,
+      brightness: 0.72,
+      spectrum: 1
+    },
+    {
+      x: 107.5,
+      y: 758.7,
+      normX: 0.07383241758241758,
+      normY: 0.9297794117647059,
+      radius: 0.84,
+      brightness: 0.43,
+      spectrum: 1
+    },
+    {
+      x: 269.5,
+      y: 134.2,
+      normX: 0.18509615384615385,
+      normY: 0.1644607843137255,
+      radius: 1.34,
+      brightness: 0.61,
+      spectrum: 1
+    },
+    {
+      x: 954.7,
+      y: 764,
+      normX: 0.6557005494505495,
+      normY: 0.9362745098039216,
+      radius: 0.56,
+      brightness: 0.58,
+      spectrum: 0
+    },
+    {
+      x: 1367,
+      y: 426.6,
+      normX: 0.9388736263736264,
+      normY: 0.5227941176470589,
+      radius: 1.15,
+      brightness: 0.69,
+      spectrum: 1
+    },
+    {
+      x: 544.6,
+      y: 648.4,
+      normX: 0.37403846153846154,
+      normY: 0.7946078431372549,
+      radius: 1,
+      brightness: 0.54,
+      spectrum: 0
+    },
+    {
+      x: 774.4,
+      y: 347.8,
+      normX: 0.5318681318681319,
+      normY: 0.42622549019607847,
+      radius: 0.95,
+      brightness: 0.45,
+      spectrum: 0
+    },
+    {
+      x: 286.9,
+      y: 435.3,
+      normX: 0.1970467032967033,
+      normY: 0.5334558823529412,
+      radius: 0.96,
+      brightness: 0.55,
+      spectrum: 3
+    },
+    {
+      x: 524.6,
+      y: 353.5,
+      normX: 0.3603021978021978,
+      normY: 0.4332107843137255,
+      radius: 0.92,
+      brightness: 0.74,
+      spectrum: 1
+    },
+    {
+      x: 736.3,
+      y: 81.3,
+      normX: 0.5057005494505494,
+      normY: 0.09963235294117646,
+      radius: 0.56,
+      brightness: 0.54,
+      spectrum: 2
+    },
+    {
+      x: 1106.9,
+      y: 345.4,
+      normX: 0.7602335164835166,
+      normY: 0.4232843137254902,
+      radius: 0.55,
+      brightness: 0.45,
+      spectrum: 1
+    },
+    {
+      x: 772.5,
+      y: 584.9,
+      normX: 0.5305631868131868,
+      normY: 0.7167892156862745,
+      radius: 1.08,
+      brightness: 0.62,
+      spectrum: 2
+    },
+    {
+      x: 1096.7,
+      y: 578.5,
+      normX: 0.753228021978022,
+      normY: 0.7089460784313726,
+      radius: 0.94,
+      brightness: 0.71,
+      spectrum: 0
+    },
+    {
+      x: 155.3,
+      y: 310.6,
+      normX: 0.10666208791208792,
+      normY: 0.3806372549019608,
+      radius: 0.88,
+      brightness: 0.68,
+      spectrum: 2
+    },
+    {
+      x: 305.8,
+      y: 733,
+      normX: 0.21002747252747253,
+      normY: 0.8982843137254902,
+      radius: 0.6,
+      brightness: 0.41,
+      spectrum: 2
+    },
+    {
+      x: 603.5,
+      y: 186.8,
+      normX: 0.41449175824175827,
+      normY: 0.228921568627451,
+      radius: 1.22,
+      brightness: 0.63,
+      spectrum: 1
+    },
+    {
+      x: 433.8,
+      y: 161.5,
+      normX: 0.29793956043956044,
+      normY: 0.19791666666666666,
+      radius: 1.39,
+      brightness: 0.57,
+      spectrum: 2
+    },
+    {
+      x: 106.9,
+      y: 473.5,
+      normX: 0.07342032967032967,
+      normY: 0.5802696078431373,
+      radius: 0.6,
+      brightness: 0.67,
+      spectrum: 1
+    },
+    {
+      x: 746.5,
+      y: 738.7,
+      normX: 0.5127060439560439,
+      normY: 0.9052696078431373,
+      radius: 0.81,
+      brightness: 0.73,
+      spectrum: 0
+    },
+    {
+      x: 354.7,
+      y: 292.9,
+      normX: 0.24361263736263736,
+      normY: 0.3589460784313725,
+      radius: 0.96,
+      brightness: 0.62,
+      spectrum: 0
+    },
+    {
+      x: 1250.1,
+      y: 614.6,
+      normX: 0.8585851648351648,
+      normY: 0.7531862745098039,
+      radius: 0.99,
+      brightness: 0.38,
+      spectrum: 0
+    },
+    {
+      x: 127.6,
+      y: 149.2,
+      normX: 0.08763736263736263,
+      normY: 0.18284313725490195,
+      radius: 0.57,
+      brightness: 0.7,
+      spectrum: 0
+    },
+    {
+      x: 1114,
+      y: 730.4,
+      normX: 0.7651098901098901,
+      normY: 0.8950980392156862,
+      radius: 0.55,
+      brightness: 0.51,
+      spectrum: 3
+    },
+    {
+      x: 440.3,
+      y: 748,
+      normX: 0.30240384615384613,
+      normY: 0.9166666666666666,
+      radius: 1.2,
+      brightness: 0.46,
+      spectrum: 1
+    },
+    {
+      x: 960.3,
+      y: 590.4,
+      normX: 0.6595467032967033,
+      normY: 0.7235294117647059,
+      radius: 0.57,
+      brightness: 0.65,
+      spectrum: 0
+    },
+    {
+      x: 1211.6,
+      y: 495.2,
+      normX: 0.8321428571428571,
+      normY: 0.6068627450980392,
+      radius: 1,
+      brightness: 0.6,
+      spectrum: 1
+    },
+    {
+      x: 225.8,
+      y: 635.3,
+      normX: 0.1550824175824176,
+      normY: 0.7785539215686273,
+      radius: 0.74,
+      brightness: 0.67,
+      spectrum: 0
+    },
+    {
+      x: 1084.6,
+      y: 158.7,
+      normX: 0.7449175824175823,
+      normY: 0.19448529411764703,
+      radius: 1.19,
+      brightness: 0.65,
+      spectrum: 0
+    }
+  ],
+  cygnus: [
+    {
+      x: 321.7,
+      y: 192.7,
+      normX: 0.2209478021978022,
+      normY: 0.23615196078431372,
+      radius: 1.31,
+      brightness: 0.97,
+      spectrum: 3
+    },
+    {
+      x: 1388.5,
+      y: 615.2,
+      normX: 0.9536401098901099,
+      normY: 0.7539215686274511,
+      radius: 1.19,
+      brightness: 0.81,
+      spectrum: 0
+    },
+    {
+      x: 988.1,
+      y: 34.5,
+      normX: 0.6786401098901099,
+      normY: 0.042279411764705885,
+      radius: 1.25,
+      brightness: 0.75,
+      spectrum: 0
+    },
+    {
+      x: 715.7,
+      y: 736.9,
+      normX: 0.49155219780219783,
+      normY: 0.9030637254901961,
+      radius: 0.81,
+      brightness: 0.8,
+      spectrum: 0
+    },
+    {
+      x: 128,
+      y: 745.5,
+      normX: 0.08791208791208792,
+      normY: 0.9136029411764706,
+      radius: 0.81,
+      brightness: 0.72,
+      spectrum: 2
+    },
+    {
+      x: 1320.1,
+      y: 226.4,
+      normX: 0.9066620879120878,
+      normY: 0.2774509803921569,
+      radius: 1.01,
+      brightness: 0.93,
+      spectrum: 2
+    },
+    {
+      x: 774.4,
+      y: 359.6,
+      normX: 0.5318681318681319,
+      normY: 0.44068627450980397,
+      radius: 0.93,
+      brightness: 0.83,
+      spectrum: 4
+    },
+    {
+      x: 1055.6,
+      y: 548.6,
+      normX: 0.725,
+      normY: 0.6723039215686275,
+      radius: 1.29,
+      brightness: 0.77,
+      spectrum: 1
+    },
+    {
+      x: 445.8,
+      y: 524.2,
+      normX: 0.3061813186813187,
+      normY: 0.6424019607843138,
+      radius: 0.59,
+      brightness: 0.75,
+      spectrum: 0
+    },
+    {
+      x: 91.6,
+      y: 445.9,
+      normX: 0.06291208791208791,
+      normY: 0.5464460784313725,
+      radius: 1.26,
+      brightness: 0.84,
+      spectrum: 0
+    },
+    {
+      x: 645.8,
+      y: 88.4,
+      normX: 0.443543956043956,
+      normY: 0.10833333333333334,
+      radius: 0.57,
+      brightness: 0.93,
+      spectrum: 0
+    },
+    {
+      x: 443.6,
+      y: 776.2,
+      normX: 0.3046703296703297,
+      normY: 0.9512254901960785,
+      radius: 0.94,
+      brightness: 0.77,
+      spectrum: 0
+    },
+    {
+      x: 1205.3,
+      y: 775.7,
+      normX: 0.827815934065934,
+      normY: 0.9506127450980393,
+      radius: 0.56,
+      brightness: 0.98,
+      spectrum: 0
+    },
+    {
+      x: 1029,
+      y: 305.4,
+      normX: 0.7067307692307693,
+      normY: 0.3742647058823529,
+      radius: 0.82,
+      brightness: 0.78,
+      spectrum: 0
+    },
+    {
+      x: 918.6,
+      y: 773.8,
+      normX: 0.6309065934065934,
+      normY: 0.9482843137254902,
+      radius: 1.29,
+      brightness: 0.9,
+      spectrum: 1
+    },
+    {
+      x: 123.8,
+      y: 192.6,
+      normX: 0.08502747252747253,
+      normY: 0.23602941176470588,
+      radius: 0.73,
+      brightness: 0.92,
+      spectrum: 0
+    },
+    {
+      x: 825.6,
+      y: 557.7,
+      normX: 0.567032967032967,
+      normY: 0.6834558823529412,
+      radius: 1.06,
+      brightness: 0.67,
+      spectrum: 0
+    },
+    {
+      x: 593.5,
+      y: 271,
+      normX: 0.40762362637362637,
+      normY: 0.3321078431372549,
+      radius: 1.02,
+      brightness: 0.9,
+      spectrum: 1
+    },
+    {
+      x: 626.4,
+      y: 574.7,
+      normX: 0.4302197802197802,
+      normY: 0.7042892156862746,
+      radius: 0.95,
+      brightness: 0.93,
+      spectrum: 1
+    },
+    {
+      x: 1131.2,
+      y: 154.1,
+      normX: 0.7769230769230769,
+      normY: 0.18884803921568627,
+      radius: 0.84,
+      brightness: 0.99,
+      spectrum: 3
+    },
+    {
+      x: 1373.5,
+      y: 425.6,
+      normX: 0.9433379120879121,
+      normY: 0.5215686274509804,
+      radius: 1.14,
+      brightness: 0.72,
+      spectrum: 1
+    },
+    {
+      x: 1238.7,
+      y: 535.4,
+      normX: 0.8507554945054946,
+      normY: 0.6561274509803922,
+      radius: 0.92,
+      brightness: 0.78,
+      spectrum: 0
+    },
+    {
+      x: 824.6,
+      y: 78.4,
+      normX: 0.5663461538461538,
+      normY: 0.09607843137254903,
+      radius: 0.58,
+      brightness: 0.9,
+      spectrum: 0
+    },
+    {
+      x: 330.9,
+      y: 368,
+      normX: 0.22726648351648351,
+      normY: 0.45098039215686275,
+      radius: 0.61,
+      brightness: 0.78,
+      spectrum: 1
+    },
+    {
+      x: 1186.2,
+      y: 365.7,
+      normX: 0.8146978021978022,
+      normY: 0.4481617647058823,
+      radius: 1.21,
+      brightness: 0.65,
+      spectrum: 1
+    },
+    {
+      x: 282.8,
+      y: 683.1,
+      normX: 0.19423076923076923,
+      normY: 0.8371323529411765,
+      radius: 0.58,
+      brightness: 0.9,
+      spectrum: 0
+    },
+    {
+      x: 371.6,
+      y: 44.6,
+      normX: 0.25521978021978026,
+      normY: 0.05465686274509804,
+      radius: 1.29,
+      brightness: 0.78,
+      spectrum: 0
+    },
+    {
+      x: 1081.7,
+      y: 684,
+      normX: 0.7429258241758242,
+      normY: 0.8382352941176471,
+      radius: 1.14,
+      brightness: 0.83,
+      spectrum: 2
+    }
+  ]
+};
+
 // src/lib/simian-herdr-ui/components/galactic-backdrop/skies.ts
 var SKY_WIDTH = 1456;
 var SKY_HEIGHT = 816;
@@ -59293,11 +59805,7 @@ ${veins(cfg)}
   const layers = {
     "backdrop-base": dim ? `${gasLayer}
 ${shockLayer}` : gasLayer,
-    "stars-steady": catalog["stars-steady"],
-    "stars-twinkle-a": catalog["stars-twinkle-a"],
-    "stars-twinkle-b": catalog["stars-twinkle-b"],
-    "stars-twinkle-c": catalog["stars-twinkle-c"],
-    "stars-twinkle-d": catalog["stars-twinkle-d"]
+    "stars-all": catalog["stars-all"]
   };
   const layer = options.layer;
   if (layer !== void 0 && !(Object.hasOwn(layers, layer) && layers[layer])) {
@@ -59306,7 +59814,7 @@ ${shockLayer}` : gasLayer,
   const body = layer === void 0 ? [gasLayer, shockLayer, catalog["distant-stars"], catalog["foreground-stars"]].join("\n") : layers[layer];
   const outW = options.renderWidth ?? SKY_WIDTH;
   const outH = options.renderHeight ?? SKY_HEIGHT;
-  const isStarBandOnly = layer === "stars-steady" || layer === "stars-twinkle-a" || layer === "stars-twinkle-b" || layer === "stars-twinkle-c" || layer === "stars-twinkle-d";
+  const isStarBandOnly = layer === "stars-all";
   const defsBlock = isStarBandOnly ? STAR_BLOOM.map((col, i) => gradient(`flare${i}`, col, HOT_STOPS)).join("\n") : `${defs}
 ${STAR_BLOOM.map((col, i) => gradient(`flare${i}`, col, HOT_STOPS)).join("\n")}
 ${gasFilter(cfg)}
@@ -59322,6 +59830,18 @@ ${body}
 `;
   return xml.replaceAll('id="', `id="${prefix}-`).replaceAll("url(#", `url(#${prefix}-`).replace('aria-labelledby="title desc"', `aria-labelledby="${prefix}-title ${prefix}-desc"`);
 }
+var starCatalogCallCount = 0;
+var DEFAULT_BRIGHT_STARS_CACHE = /* @__PURE__ */ new Map();
+function extractSkyBrightStars(name, seed2) {
+  if (seed2 === void 0) {
+    const cached = DEFAULT_BRIGHT_STARS_CACHE.get(name);
+    if (cached !== void 0) return cached;
+    const stars = starCatalog(resolveScene(name)).brightStars;
+    DEFAULT_BRIGHT_STARS_CACHE.set(name, stars);
+    return stars;
+  }
+  return starCatalog(resolveScene(name, seed2)).brightStars;
+}
 function describeSkyPreset(name) {
   const cfg = name === "cygnus" ? BLUE_SCENE : CINDER_SCENE;
   return {
@@ -59330,7 +59850,7 @@ function describeSkyPreset(name) {
     desc: cfg.desc,
     defaultCatalogSeed: cfg.catalog,
     hasShockFronts: name === "cinder",
-    layerCount: 6
+    layerCount: 2
   };
 }
 function fmt2(n) {
@@ -59420,19 +59940,14 @@ function gasFilter(cfg) {
 </filter>`;
 }
 function starCatalog(cfg) {
+  starCatalogCallCount += 1;
   const rng = randomSource(cfg.catalog);
   const dense = cfg.id === "cygnus";
   const normal = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
   const pools = /* @__PURE__ */ new Map();
-  const steadyPools = /* @__PURE__ */ new Map();
-  const twinklePools = [
-    /* @__PURE__ */ new Map(),
-    /* @__PURE__ */ new Map()
-  ];
   const loc = (n) => +n.toFixed(1);
   const main = [];
-  const mainBrightened = [];
-  let distantSeq = 0;
+  const brightStars = [];
   const pushToPool = (target, key, cmd) => {
     let pool = target.get(key);
     if (!pool) {
@@ -59446,14 +59961,6 @@ function starCatalog(cfg) {
     const key = tier * 10 + col;
     const cmd = `M${loc(x)} ${loc(y)}h.03`;
     pushToPool(pools, key, cmd);
-    const idx = distantSeq;
-    distantSeq += 1;
-    if (tier >= 3 && idx % 4 === 0) {
-      const band = twinklePools[Math.floor(idx / 4) % 2];
-      if (band !== void 0) pushToPool(band, key, cmd);
-    } else {
-      pushToPool(steadyPools, key, cmd);
-    }
   }
   const temperature = () => {
     const t = rng();
@@ -59508,17 +60015,25 @@ function starCatalog(cfg) {
     return `<path stroke="${STAR_SPECTRA[key % 10]}" opacity="${opacity}" stroke-width="${diameter}" d="${path.join("\n")}"/>`;
   }).join("\n");
   const paths = formatPools(pools);
-  function beacon(x, y, r, col, brightness = 1) {
+  function beacon(x, y, r, col, brightness = 1, recordGlintCandidate = false) {
     const tint = STAR_SPECTRA[col];
     const radius2 = fmt2(r * (6 + rng() * 4));
+    const sx = loc(x);
+    const sy = loc(y);
     main.push(
-      `<g transform="translate(${loc(x)} ${loc(y)})" opacity="${fmt2(brightness)}"><circle r="${radius2}" fill="url(#flare${col})"/><circle r="${fmt2(r * 1.6)}" opacity=".18" fill="${tint}"/><circle r="${fmt2(r)}" fill="${tint}"/><circle r="${fmt2(r * 0.64)}" fill="${SVG_WHITE}"/></g>`
+      `<g transform="translate(${sx} ${sy})" opacity="${fmt2(brightness)}"><circle r="${radius2}" fill="url(#flare${col})"/><circle r="${fmt2(r * 1.6)}" opacity=".18" fill="${tint}"/><circle r="${fmt2(r)}" fill="${tint}"/><circle r="${fmt2(r * 0.64)}" fill="${SVG_WHITE}"/></g>`
     );
-    const peak = fmt2(Math.min(1, Math.max(0.88, brightness + 0.32)));
-    const glintRadius = fmt2(radius2 * 1.35);
-    mainBrightened.push(
-      `<g transform="translate(${loc(x)} ${loc(y)})" opacity="${peak}"><circle r="${glintRadius}" fill="url(#flare${col})"/><circle r="${fmt2(r * 2.1)}" opacity=".28" fill="${tint}"/><circle r="${fmt2(r * 1.15)}" fill="${tint}"/><circle r="${fmt2(r * 0.72)}" fill="${SVG_WHITE}"/></g>`
-    );
+    if (recordGlintCandidate) {
+      brightStars.push({
+        x: sx,
+        y: sy,
+        normX: sx / SKY_WIDTH,
+        normY: sy / SKY_HEIGHT,
+        radius: fmt2(r),
+        brightness: fmt2(brightness),
+        spectrum: col
+      });
+    }
   }
   for (let i = 0; i < (dense ? 145 : 55); i += 1) {
     const x = rng() * SKY_WIDTH;
@@ -59528,7 +60043,8 @@ function starCatalog(cfg) {
       y,
       (0.53 + 0.81 * rng() ** 2) * (dense ? 1 : 1.04),
       temperature(),
-      dense ? 0.65 + 0.35 * rng() : 0.38 + 0.37 * rng()
+      dense ? 0.65 + 0.35 * rng() : 0.38 + 0.37 * rng(),
+      true
     );
   }
   if (dense) {
@@ -59545,51 +60061,18 @@ function starCatalog(cfg) {
     beacon(420, 730, 1.03, 0, 0.71);
     beacon(1180, 264, 1.2, 4, 0.74);
   }
-  const freeCount = dense ? main.length - CYGNUS_ANCHORS.length : main.length - 8;
-  const steadyFg = main.slice(freeCount);
-  const twinkleFg = [[], [], [], []];
-  for (let i = 0; i < freeCount; i += 1) {
-    const item = main[i];
-    const brightItem = mainBrightened[i] ?? item;
-    if (item === void 0 || brightItem === void 0) continue;
-    const slot = i % 4;
-    if (slot === 0) {
-      twinkleFg[0].push(item);
-    } else if (slot === 1) {
-      twinkleFg[1].push(item);
-    } else if (slot === 2) {
-      twinkleFg[2].push(brightItem);
-    } else {
-      twinkleFg[3].push(brightItem);
-    }
-  }
-  const buildStarBand = (bandId, distantMap, fgItems) => {
-    const parts = [];
-    if (distantMap !== null) {
-      const distantMarkup = formatPools(distantMap);
-      if (distantMarkup.length > 0) {
-        parts.push(
-          group(`${bandId}-distant`, distantMarkup, ' stroke-linecap="round" fill="none"')
-        );
-      }
-    }
-    if (fgItems.length > 0) {
-      parts.push(group(`${bandId}-foreground`, fgItems.join("\n")));
-    }
-    return group(bandId, parts.join("\n"));
-  };
+  const distantGroup = group("distant-stars", paths, ' stroke-linecap="round" fill="none"');
+  const foregroundGroup = group(
+    "foreground-stars",
+    main.join("\n"),
+    ' style="mix-blend-mode:screen"'
+  );
   return {
-    "distant-stars": group("distant-stars", paths, ' stroke-linecap="round" fill="none"'),
-    "foreground-stars": group(
-      "foreground-stars",
-      main.join("\n"),
-      ' style="mix-blend-mode:screen"'
-    ),
-    "stars-steady": buildStarBand("stars-steady", steadyPools, steadyFg),
-    "stars-twinkle-a": buildStarBand("stars-twinkle-a", twinklePools[0], twinkleFg[0]),
-    "stars-twinkle-b": buildStarBand("stars-twinkle-b", twinklePools[1], twinkleFg[1]),
-    "stars-twinkle-c": buildStarBand("stars-twinkle-c", null, twinkleFg[2]),
-    "stars-twinkle-d": buildStarBand("stars-twinkle-d", null, twinkleFg[3])
+    "distant-stars": distantGroup,
+    "foreground-stars": foregroundGroup,
+    "stars-all": group("stars-all", `${distantGroup}
+${foregroundGroup}`),
+    brightStars
   };
 }
 function strandsFilter() {
@@ -59999,34 +60482,73 @@ var CYGNUS_RIFTS = [
 ];
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/motion.ts
-var SKY_TWINKLE_PLANES = [
-  { id: "base", assetSuffix: "base" },
-  { id: "steady", assetSuffix: "steady" },
-  {
-    id: "twinkle-a",
-    assetSuffix: "twinkle-a",
-    twinkle: { fromOpacity: 0.5, toOpacity: 1, periodMs: 6700 }
-  },
-  {
-    id: "twinkle-b",
-    assetSuffix: "twinkle-b",
-    twinkle: { fromOpacity: 1, toOpacity: 0.45, periodMs: 9700 }
-  },
-  {
-    id: "twinkle-c",
-    assetSuffix: "twinkle-c",
-    twinkle: { fromOpacity: 0.2, toOpacity: 1, periodMs: 5300 }
-  },
-  {
-    id: "twinkle-d",
-    assetSuffix: "twinkle-d",
-    twinkle: { fromOpacity: 1, toOpacity: 0.18, periodMs: 3700 }
-  }
-];
+var DEFAULT_GLINT_COUNT = 20;
+var MAX_GLINT_COUNT = 28;
 var SKY_COVER_OVERSCAN = 1.04;
 var SKY_COVER_MIN_BLEED_PX = 64;
+var GLINT_EDGE_MARGIN = 0.04;
+var SKY_STATIC_PLANES = [
+  { id: "base", assetSuffix: "base" },
+  { id: "stars", assetSuffix: "stars" }
+];
+var GLINT_PRIME_PERIODS_MS = [
+  2311,
+  2683,
+  3079,
+  3499,
+  3917,
+  4373,
+  4871,
+  5381,
+  5923,
+  6469,
+  7043,
+  7649,
+  8291,
+  8963,
+  9677,
+  10427,
+  11213,
+  12037,
+  12911,
+  13831,
+  14741,
+  15467,
+  16183,
+  16927,
+  17389,
+  17863,
+  18143,
+  18457
+];
+var GLINT_SIZE_BUCKETS_PX = [14, 20, 26];
+var DEFAULT_GLINT_CACHE = /* @__PURE__ */ new Map();
 function resolveGalacticPlanes(_scene) {
-  return SKY_TWINKLE_PLANES;
+  return SKY_STATIC_PLANES;
+}
+function selectBrightStarsForGlints(candidates, count) {
+  const eligible = candidates.filter(
+    (s) => s.normX >= GLINT_EDGE_MARGIN && s.normX <= 1 - GLINT_EDGE_MARGIN && s.normY >= GLINT_EDGE_MARGIN && s.normY <= 1 - GLINT_EDGE_MARGIN
+  );
+  return pickSpatiallySpreadStars(eligible.length > 0 ? eligible : candidates, count);
+}
+function selectSkyGlints(scene, seed2 = null, count = DEFAULT_GLINT_COUNT) {
+  const clampedCount = Math.max(
+    0,
+    Math.min(MAX_GLINT_COUNT, Math.trunc(finiteOr2(count, DEFAULT_GLINT_COUNT)))
+  );
+  if (clampedCount === 0) return [];
+  if (seed2 === null) {
+    const cacheKey = `${scene}:${clampedCount}`;
+    const cached = DEFAULT_GLINT_CACHE.get(cacheKey);
+    if (cached !== void 0) return cached;
+    const precomputed = PRECOMPUTED_SKY_GLINT_STARS[scene].slice(0, clampedCount);
+    const computed = buildGlintSpecsFromStars(precomputed);
+    DEFAULT_GLINT_CACHE.set(cacheKey, computed);
+    return computed;
+  }
+  const chosen = selectBrightStarsForGlints(extractSkyBrightStars(scene, seed2), clampedCount);
+  return buildGlintSpecsFromStars(chosen);
 }
 function computeSkyCoverBox(viewportWidth, viewportHeight) {
   const vw = Math.max(1, finiteOr2(viewportWidth, SKY_WIDTH));
@@ -60042,6 +60564,83 @@ function computeSkyCoverBox(viewportWidth, viewportHeight) {
     centerLeft: Math.round((vw - width) / 2),
     centerTop: Math.round((vh - height) / 2)
   };
+}
+function projectGlintBox(glint, cover) {
+  const half = glint.sizePx / 2;
+  return {
+    left: Math.round(cover.centerLeft + glint.normX * cover.width - half),
+    top: Math.round(cover.centerTop + glint.normY * cover.height - half),
+    size: glint.sizePx
+  };
+}
+function buildGlintSpecsFromStars(stars) {
+  return stars.map((star, index) => {
+    const periodMs = GLINT_PRIME_PERIODS_MS[index] ?? 5381 + index * 317;
+    const startsBright = index % 3 === 1;
+    const strength = computeGlintStrength(star, index);
+    const sizePx = selectGlintSize(star, index);
+    const floor = startsBright ? 0 : +(0.02 * (index % 3)).toFixed(2);
+    return {
+      id: `g${index}`,
+      normX: star.normX,
+      normY: star.normY,
+      sizePx,
+      fromOpacity: startsBright ? strength : floor,
+      toOpacity: startsBright ? floor : strength,
+      periodMs,
+      easing: startsBright ? "ease-out" : "ease-in"
+    };
+  });
+}
+function pickSpatiallySpreadStars(candidates, count) {
+  if (candidates.length <= count) return candidates;
+  const scored = candidates.map((star) => ({
+    star,
+    weight: star.brightness * 0.65 + Math.min(1, star.radius / 1.5) * 0.35
+  }));
+  scored.sort((a, b) => b.weight - a.weight);
+  const selected = [];
+  const used = /* @__PURE__ */ new Set();
+  const first = scored[0];
+  if (first === void 0) return [];
+  selected.push(first.star);
+  used.add(0);
+  while (selected.length < count) {
+    let bestIdx = -1;
+    let bestScore = -1;
+    for (let i = 0; i < scored.length; i += 1) {
+      if (used.has(i)) continue;
+      const entry = scored[i];
+      if (entry === void 0) continue;
+      let minDistSq = Number.POSITIVE_INFINITY;
+      for (const prev of selected) {
+        const dx = (entry.star.normX - prev.normX) * (SKY_WIDTH / SKY_HEIGHT);
+        const dy = entry.star.normY - prev.normY;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < minDistSq) minDistSq = distSq;
+      }
+      const combined = Math.sqrt(minDistSq) * (0.55 + 0.45 * entry.weight);
+      if (combined > bestScore) {
+        bestScore = combined;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) break;
+    const picked = scored[bestIdx];
+    if (picked === void 0) break;
+    selected.push(picked.star);
+    used.add(bestIdx);
+  }
+  return selected;
+}
+function computeGlintStrength(star, index) {
+  const base = 0.56 + Math.min(0.28, (star.radius - 0.5) * 0.24) + index % 5 * 0.04;
+  return +Math.min(1, Math.max(0.52, base)).toFixed(2);
+}
+function selectGlintSize(star, index) {
+  if (star.radius >= 1.15 || index < 4) return GLINT_SIZE_BUCKETS_PX[2];
+  if (star.radius >= 0.8 || index % 2 === 0) return GLINT_SIZE_BUCKETS_PX[1];
+  return GLINT_SIZE_BUCKETS_PX[0];
 }
 function finiteOr2(raw, fallback) {
   return typeof raw === "number" && Number.isFinite(raw) ? raw : fallback;
@@ -60059,6 +60658,9 @@ function resolveGalacticLayerAsset(scene, plane, seed2, assetPrefix = DEFAULT_AS
   }
   return `${assetPrefix}-${scene}-${plane.assetSuffix}.svg`;
 }
+function resolveGalacticGlintAsset(assetPrefix = DEFAULT_ASSET_PREFIX) {
+  return `${assetPrefix}-glint.svg`;
+}
 var galacticBackdropPrimitive = definePrimitive({
   name: "galactic-backdrop",
   controlled: ["scene", "seed", "motion"],
@@ -60071,6 +60673,7 @@ var galacticBackdropPrimitive = definePrimitive({
     onSeedChange: "callback",
     motion: "string",
     defaultMotion: "string",
+    glintCount: "number",
     transitionMs: "number",
     variant: "string",
     reducedMotion: "boolean",
@@ -60249,14 +60852,13 @@ var galacticBackdropPrimitive = definePrimitive({
     layer: slot({
       role: "presentation",
       props: {
-        plane: "value",
+        planeId: "string",
         stageVersion: "number",
         assetPath: "string"
       },
       attrs: (_state, { id, props: props2 }) => ({
-        id: `${id}-stage-v${props2.stageVersion}-${props2.plane.id}`,
-        "data-plane": props2.plane.id,
-        "data-twinkle": props2.plane.twinkle !== void 0 ? "true" : "false",
+        id: `${id}-stage-v${props2.stageVersion}-${props2.planeId}`,
+        "data-plane": props2.planeId,
         "data-asset": props2.assetPath
       })
     }),
@@ -60294,6 +60896,8 @@ function renderGalacticBackdrop(context, options) {
   const variant = options.variant ?? "ambient";
   const transitionMs = resolveTransitionMs(options.transitionMs);
   const assetPrefix = options.assetPrefix ?? DEFAULT_ASSET_PREFIX;
+  const glintAssetPath = resolveGalacticGlintAsset(assetPrefix);
+  const requestedGlints = options.glintCount ?? DEFAULT_GLINT_COUNT;
   const viewportW = options.viewportWidth ?? state.viewportWidth ?? context?.canvasWidth ?? DEFAULT_VIEWPORT_WIDTH;
   const viewportH = options.viewportHeight ?? state.viewportHeight ?? (Math.max(1, Math.round(viewportW * SKY_HEIGHT / SKY_WIDTH)) || DEFAULT_VIEWPORT_HEIGHT);
   const cover = computeSkyCoverBox(viewportW, viewportH);
@@ -60306,7 +60910,7 @@ function renderGalacticBackdrop(context, options) {
       }
     ]
   } : void 0;
-  const buildStageLayers = (stageScene, stageSeed, stageVersion) => {
+  const buildStageLayers = (stageScene, stageSeed, stageVersion, includeGlints) => {
     const planes = resolveGalacticPlanes(stageScene);
     const nodes = [];
     for (const plane of planes) {
@@ -60318,20 +60922,17 @@ function renderGalacticBackdrop(context, options) {
         options.resolveLayerSrc
       );
       const planeKey = `v${stageVersion}-${plane.id}`;
-      const planeContent = buildPlaneElement({
+      const planeContent = buildStaticPlaneElement({
         domPrefix: `${options.id}-v${stageVersion}-${plane.id}`,
         assetPath,
-        plane,
-        cover,
-        motion: state.motion,
-        reducedMotion: effectiveReducedMotion
+        cover
       });
       const layerNode = renderPart({
         instance,
         context,
         part: instance.part("layer", {
           id: planeKey,
-          plane,
+          planeId: plane.id,
           stageVersion,
           assetPath
         }),
@@ -60341,6 +60942,35 @@ function renderGalacticBackdrop(context, options) {
       });
       if (layerNode !== null) {
         nodes.push(layerNode);
+      }
+    }
+    if (includeGlints && state.motion === "twinkle" && !effectiveReducedMotion) {
+      const glints = selectSkyGlints(stageScene, stageSeed, requestedGlints);
+      if (glints.length > 0) {
+        const glintElements = glints.map(
+          (glint) => buildGlintElement({
+            domId: `${options.id}-v${stageVersion}-glint-${glint.id}`,
+            glintAssetPath,
+            glint,
+            cover
+          })
+        );
+        const glintLayer = renderPart({
+          instance,
+          context,
+          part: instance.part("layer", {
+            id: `v${stageVersion}-glints`,
+            planeId: "glints",
+            stageVersion,
+            assetPath: glintAssetPath
+          }),
+          variant,
+          reducedMotion: effectiveReducedMotion,
+          children: glintElements
+        });
+        if (glintLayer !== null) {
+          nodes.push(glintLayer);
+        }
       }
     }
     return nodes;
@@ -60358,7 +60988,7 @@ function renderGalacticBackdrop(context, options) {
     variant,
     reducedMotion: effectiveReducedMotion,
     styleOverride: stageTransitionStyle,
-    children: buildStageLayers(state.scene, state.seed, state.version)
+    children: buildStageLayers(state.scene, state.seed, state.version, true)
   });
   if (activeStage !== null) {
     children.push(activeStage);
@@ -60376,7 +61006,12 @@ function renderGalacticBackdrop(context, options) {
       variant,
       reducedMotion: effectiveReducedMotion,
       styleOverride: stageTransitionStyle,
-      children: buildStageLayers(state.outgoing.scene, state.outgoing.seed, state.outgoing.version)
+      children: buildStageLayers(
+        state.outgoing.scene,
+        state.outgoing.seed,
+        state.outgoing.version,
+        false
+      )
     });
     if (outgoingStage !== null) {
       children.push(outgoingStage);
@@ -60433,18 +61068,18 @@ function renderGalacticBackdrop(context, options) {
   }
   return root;
 }
-function buildPlaneElement(input) {
-  const { cover, plane, motion, reducedMotion } = input;
-  const img = image9(input.assetPath).id(`${input.domPrefix}-img`).absolute().left(cover.centerLeft).top(cover.centerTop).w(cover.width).h(cover.height);
-  if (motion === "twinkle" && !reducedMotion && plane.twinkle !== void 0) {
-    return img.opacity(plane.twinkle.fromOpacity).loop("opacity", {
-      from: plane.twinkle.fromOpacity,
-      to: plane.twinkle.toOpacity,
-      period: plane.twinkle.periodMs,
-      easing: "ease-in-out"
-    });
-  }
-  return img;
+function buildStaticPlaneElement(input) {
+  const { cover } = input;
+  return image9(input.assetPath).id(`${input.domPrefix}-img`).absolute().left(cover.centerLeft).top(cover.centerTop).w(cover.width).h(cover.height);
+}
+function buildGlintElement(input) {
+  const box = projectGlintBox(input.glint, input.cover);
+  return image9(input.glintAssetPath).id(input.domId).absolute().left(box.left).top(box.top).w(box.size).h(box.size).opacity(input.glint.fromOpacity).loop("opacity", {
+    from: input.glint.fromOpacity,
+    to: input.glint.toOpacity,
+    period: input.glint.periodMs,
+    easing: input.glint.easing
+  });
 }
 function buildTelemetry(state, opts) {
   const preset = describeSkyPreset(state.scene);
@@ -60452,6 +61087,7 @@ function buildTelemetry(state, opts) {
   const prefix = opts.assetPrefix ?? DEFAULT_ASSET_PREFIX;
   const reducedMotion = opts.reducedMotion === true;
   const transitionMs = resolveTransitionMs(opts.transitionMs);
+  const activeGlints = !reducedMotion && state.motion === "twinkle" ? selectSkyGlints(state.scene, state.seed, opts.glintCount ?? DEFAULT_GLINT_COUNT).length : 0;
   return {
     scene: state.scene,
     title: preset.title,
@@ -60466,14 +61102,15 @@ function buildTelemetry(state, opts) {
     transitionMs,
     reducedMotion,
     layerCount: planes.length,
-    twinkleBandCount: planes.filter((p) => p.twinkle !== void 0).length,
+    glintCount: activeGlints,
     layerPaths: planes.map(
       (plane) => resolveGalacticLayerAsset(state.scene, plane, state.seed, prefix, opts.resolveLayerSrc)
-    )
+    ),
+    glintAssetPath: resolveGalacticGlintAsset(prefix)
   };
 }
 function formatTelemetryReadout(t) {
-  const motionLabel = t.effectiveMotion === "twinkle" ? `twinkle (${t.twinkleBandCount} bands)` : t.effectiveMotion;
+  const motionLabel = t.effectiveMotion === "twinkle" ? `${t.glintCount} glints` : t.effectiveMotion;
   const transitionLabel = t.transitioning && t.outgoingScene !== null ? ` | xfade ${t.outgoingScene}->${t.scene}` : "";
   return `${t.title} · seed ${t.seed} · v${t.version} · ${t.layerCount} layers · ${motionLabel}${transitionLabel}`;
 }
@@ -60505,7 +61142,7 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
   id: "galactic-backdrop",
   title: "Galactic Backdrop",
   category: "canvas-and-charts",
-  summary: "Stationary procedural SVG skies with asynchronous star twinkle, preset crossfades, and telemetry.",
+  summary: "Stationary procedural SVG skies with independent star glints, preset crossfades, and telemetry.",
   parts: ["root", "stage", "outgoing", "layer", "veil", "hud"],
   scenes: [
     {
@@ -60590,8 +61227,8 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
     },
     {
       id: "galactic-backdrop-cinder-veil",
-      title: "Cinder Veil twinkling starfield",
-      description: "Stationary dark nebula and copper remnant shell with four out-of-phase twinkling star bands.",
+      title: "Cinder Veil independent star glints",
+      description: "Stationary dark nebula and copper remnant shell with independent localized glints pinned to real bright stars.",
       render: (ctx) => {
         const { tokens: t } = resolveRenderEnvironment(ctx);
         const stageW = t.space.s32 * 20;

@@ -10,15 +10,33 @@ const {
   createGalacticBackdropController,
   galacticBackdropPrimitive,
   renderGalacticBackdrop,
+  resolveGalacticGlintAsset,
   resolveGalacticLayerAsset,
 } = await import(
   '../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts'
 );
-const { computeSkyCoverBox, resolveGalacticPlanes } = await import(
-  '../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/motion.ts'
+const {
+  computeSkyCoverBox,
+  DEFAULT_GLINT_COUNT,
+  MAX_GLINT_COUNT,
+  projectGlintBox,
+  resolveGalacticPlanes,
+  selectBrightStarsForGlints,
+  selectSkyGlints,
+} = await import('../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/motion.ts');
+const { PRECOMPUTED_SKY_GLINT_STARS } = await import(
+  '../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/glint-table.ts'
 );
-const { describeSkyPreset, makeSkies, makeSky, SKY_REFERENCE_HASHES, SKY_SEED_839_HASHES } =
-  await import('../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/skies.ts');
+const {
+  describeSkyPreset,
+  extractSkyBrightStars,
+  getStarCatalogCallCount,
+  makeGlintSpriteSvg,
+  makeSkies,
+  makeSky,
+  SKY_REFERENCE_HASHES,
+  SKY_SEED_839_HASHES,
+} = await import('../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/skies.ts');
 const { GALACTIC_BACKDROP_CATALOGUE_ENTRY } = await import(
   '../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/scene.ts'
 );
@@ -55,7 +73,7 @@ describe('components/galactic-backdrop procedural SVG generator', () => {
     expect(sha256(cinder839)).toBe(SKY_SEED_839_HASHES.cinder.sha256);
   });
 
-  test('matches documented structural counts and losslessly partitions stars into steady and twinkle bands', () => {
+  test('preserves complete static starfield and extracts exact real bright stars', () => {
     const cygnus = makeSky('cygnus');
     const cinder = makeSky('cinder');
 
@@ -67,33 +85,25 @@ describe('components/galactic-backdrop procedural SVG generator', () => {
     const cinderShell = cinder.match(/<g id="cinder-shock-fronts"[\s\S]*?<\/g>/)?.[0] ?? '';
     expect(cinderShell.match(/<path /g)?.length).toBe(419);
 
-    const cinderDistant =
-      cinder.match(/<g id="cinder-distant-stars"[^>]*>([\s\S]*?)<\/g>/)?.[1] ?? '';
-    expect(cinderDistant.match(/M\d/g)?.length).toBe(1477);
+    const cinderStarsAll = makeSky('cinder', { layer: 'stars-all' });
+    expect((cinderStarsAll.match(/M\d/g) ?? []).length).toBe(1477);
+    expect(cinderStarsAll).toContain('translate(508 492)');
 
-    // Lossless twinkle band partitioning: steady + a + b == 1477 distant stars for Cinder,
-    // and pearl nebula halo stays on steady (never flickers).
-    const countM = (xml: string): number => (xml.match(/M\d/g) ?? []).length;
-    const cinderSteady = makeSky('cinder', { layer: 'stars-steady' });
-    const cinderA = makeSky('cinder', { layer: 'stars-twinkle-a' });
-    const cinderB = makeSky('cinder', { layer: 'stars-twinkle-b' });
-    const cinderC = makeSky('cinder', { layer: 'stars-twinkle-c' });
-    const cinderD = makeSky('cinder', { layer: 'stars-twinkle-d' });
-    expect(countM(cinderSteady) + countM(cinderA) + countM(cinderB)).toBe(1477);
-    expect(cinderSteady).toContain('translate(508 492)');
-    expect(cinderA).not.toContain('translate(508 492)');
-    expect(cinderB).not.toContain('translate(508 492)');
-    expect(cinderC).not.toContain('translate(508 492)');
-    expect(cinderD).not.toContain('translate(508 492)');
-    // Prominent bright twinkle bands c and d together hold ~27-28 stars across the sky.
-    const countFg = (xml: string): number => (xml.match(/<g transform="translate\(/g) ?? []).length;
-    expect(countFg(cinderC) + countFg(cinderD)).toBeGreaterThanOrEqual(24);
+    const cinderBright = extractSkyBrightStars('cinder');
+    const cygnusBright = extractSkyBrightStars('cygnus');
+    expect(cinderBright.length).toBe(55);
+    expect(cygnusBright.length).toBe(145);
+
+    const glintSprite = makeGlintSpriteSvg();
+    expect(glintSprite).toContain('viewBox="0 0 32 32"');
+    expect(glintSprite).not.toContain('feTurbulence');
   });
 
-  test('layered SVG assets for every active Cygnus and Cinder plane exist on disk', () => {
+  test('static sky SVGs and shared glint sprite exist on disk', () => {
     for (const scene of ['cygnus', 'cinder'] as const) {
       const planes = resolveGalacticPlanes(scene);
       expect(planes.length).toBe(describeSkyPreset(scene).layerCount);
+      expect(planes.length).toBe(2);
       for (const plane of planes) {
         const assetPath = resolveGalacticLayerAsset(scene, plane, null);
         const fileName = assetPath.replace(/^mods\/simian-space\//, '');
@@ -102,10 +112,14 @@ describe('components/galactic-backdrop procedural SVG generator', () => {
         expect(statSync(fullPath).size).toBeGreaterThan(0);
       }
     }
+    const glintFile = resolveGalacticGlintAsset().replace(/^mods\/simian-space\//, '');
+    const glintFull = resolve(ASSETS_ART_DIR, glintFile);
+    expect(existsSync(glintFull), `missing glint sprite ${glintFile}`).toBe(true);
+    expect(statSync(glintFull).size).toBeGreaterThan(0);
   });
 });
 
-describe('components/galactic-backdrop cover geometry and twinkle bands', () => {
+describe('components/galactic-backdrop cover geometry and independent star glints', () => {
   test('cover box extends strictly past all four viewport edges across aspect ratios', () => {
     const viewports: readonly (readonly [number, number])[] = [
       [1280, 720],
@@ -120,37 +134,104 @@ describe('components/galactic-backdrop cover geometry and twinkle bands', () => 
       expect(cover.centerTop).toBeLessThan(0);
       expect(cover.centerLeft + cover.width).toBeGreaterThan(vw);
       expect(cover.centerTop + cover.height).toBeGreaterThan(vh);
-      // Enough bleed on each side to absorb quantized viewport buckets without leaving a gap.
       expect(cover.width - vw).toBeGreaterThanOrEqual(64);
       expect(cover.height - vh).toBeGreaterThanOrEqual(64);
     }
   });
 
-  test('twinkle bands use distinct non-zero opacity ranges and mutually non-dividing periods', () => {
-    const planes = resolveGalacticPlanes('cinder');
-    const twinkleBands = planes.flatMap((p) => (p.twinkle !== undefined ? [p.twinkle] : []));
-    expect(twinkleBands.length).toBe(4);
-    const periods = twinkleBands.map((b) => b.periodMs);
-    expect(new Set(periods).size).toBe(4);
-    for (const band of twinkleBands) {
-      expect(Math.min(band.fromOpacity, band.toOpacity)).toBeGreaterThan(0);
-      expect(Math.max(band.fromOpacity, band.toOpacity)).toBeLessThanOrEqual(1);
-      expect(band.periodMs).toBeGreaterThanOrEqual(3000);
-      expect(band.periodMs).toBeLessThanOrEqual(11000);
+  test('precomputed glint table matches the live generator for every canonical sky preset', () => {
+    for (const scene of ['cinder', 'cygnus'] as const) {
+      const generated = selectBrightStarsForGlints(extractSkyBrightStars(scene), MAX_GLINT_COUNT);
+      expect(PRECOMPUTED_SKY_GLINT_STARS[scene]).toEqual(generated);
+      expect(PRECOMPUTED_SKY_GLINT_STARS[scene].length).toBe(MAX_GLINT_COUNT);
     }
-    // No period is a multiple of another.
-    for (let i = 0; i < periods.length; i += 1) {
-      for (let j = i + 1; j < periods.length; j += 1) {
-        const a = periods[i] ?? 1;
-        const b = periods[j] ?? 1;
-        expect(Math.max(a, b) % Math.min(a, b)).not.toBe(0);
+  });
+
+  test('rendering canonical skies never invokes the procedural star catalog generator', () => {
+    const callsBefore = getStarCatalogCallCount();
+    for (const scene of ['cinder', 'cygnus'] as const) {
+      const view = mountKit((ctx) =>
+        renderGalacticBackdrop(ctx, {
+          id: `gb-no-gen-${scene}`,
+          scene,
+          motion: 'twinkle',
+          viewportWidth: 1280,
+          viewportHeight: 800,
+        }),
+      );
+      try {
+        expect(findDuplicateIds(view.root())).toEqual([]);
+      } finally {
+        view.dispose();
+      }
+    }
+    for (const scene of GALACTIC_BACKDROP_CATALOGUE_ENTRY.scenes) {
+      const sceneView = mountKit((ctx) => scene.render(ctx));
+      sceneView.dispose();
+    }
+    expect(getStarCatalogCallCount()).toBe(callsBefore);
+  });
+
+  test('every glint sits on a real bright star with unique non-dividing periods, staggered start, and varied strength', () => {
+    for (const scene of ['cinder', 'cygnus'] as const) {
+      const catalog = extractSkyBrightStars(scene);
+      const glints = selectSkyGlints(scene, null, DEFAULT_GLINT_COUNT);
+      expect(glints.length).toBe(DEFAULT_GLINT_COUNT);
+
+      const periods = glints.map((g) => g.periodMs);
+      expect(new Set(periods).size).toBe(glints.length);
+
+      for (let i = 0; i < periods.length; i += 1) {
+        for (let j = i + 1; j < periods.length; j += 1) {
+          const a = periods[i] ?? 1;
+          const b = periods[j] ?? 1;
+          expect(Math.max(a, b) % Math.min(a, b)).not.toBe(0);
+        }
+      }
+
+      // Every glint maps back to an actual bright star from the generator catalog.
+      for (const glint of glints) {
+        const match = catalog.some(
+          (s) => Math.abs(s.normX - glint.normX) < 1e-9 && Math.abs(s.normY - glint.normY) < 1e-9,
+        );
+        expect(match).toBe(true);
+        expect(glint.fromOpacity).toBeGreaterThanOrEqual(0);
+        expect(glint.fromOpacity).toBeLessThanOrEqual(1);
+        expect(glint.toOpacity).toBeGreaterThanOrEqual(0);
+        expect(glint.toOpacity).toBeLessThanOrEqual(1);
+        expect(Math.max(glint.fromOpacity, glint.toOpacity)).toBeGreaterThanOrEqual(0.5);
+      }
+
+      // Few glints start bright (~30%) while most start dim (~70%), with varied peak strengths.
+      const startsBright = glints.filter((g) => g.fromOpacity > g.toOpacity).length;
+      const startsDim = glints.filter((g) => g.fromOpacity < g.toOpacity).length;
+      expect(startsBright).toBeGreaterThan(0);
+      expect(startsDim).toBeGreaterThan(startsBright);
+
+      const peaks = new Set(glints.map((g) => Math.max(g.fromOpacity, g.toOpacity)));
+      expect(peaks.size).toBeGreaterThanOrEqual(4);
+
+      // Projection keeps every glint centered on its star across window sizes.
+      const coverWide = computeSkyCoverBox(1600, 900);
+      const coverTall = computeSkyCoverBox(650, 900);
+      for (const glint of glints) {
+        const boxWide = projectGlintBox(glint, coverWide);
+        const boxTall = projectGlintBox(glint, coverTall);
+        const expectedCenterXWide = coverWide.centerLeft + glint.normX * coverWide.width;
+        const expectedCenterYTall = coverTall.centerTop + glint.normY * coverTall.height;
+        expect(Math.abs(boxWide.left + boxWide.size / 2 - expectedCenterXWide)).toBeLessThanOrEqual(
+          1,
+        );
+        expect(Math.abs(boxTall.top + boxTall.size / 2 - expectedCenterYTall)).toBeLessThanOrEqual(
+          1,
+        );
       }
     }
   });
 });
 
 describe('components/galactic-backdrop primitive, transitions, and telemetry', () => {
-  test('emits 4 out-of-phase opacity loops with zero position loops and stops under reducedMotion or paused', () => {
+  test('renders 2 static full-bleed layers plus independent glint loops and stops under reducedMotion or paused', () => {
     const twinkleView = mountKit((ctx) =>
       renderGalacticBackdrop(ctx, {
         id: 'gb-twinkle',
@@ -166,14 +247,24 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
       const layers = findAllNodes(twinkleView.root()).filter(
         (n) => attrOfNode(n, 'data-slot') === 'galactic-backdrop-layer',
       );
-      expect(layers.length).toBe(6);
+      // 2 static full-bleed planes (base + stars) + 1 glints container layer
+      expect(layers.length).toBe(3);
 
-      const opacityLoops: Array<{ from: number; to: number; period: number }> = [];
+      // Full-bleed sky plane images carry zero animations.
+      for (const planeId of ['base', 'stars']) {
+        const imgNode = findNodeById(twinkleView.root(), `gb-twinkle-v1-${planeId}-img`);
+        expect(imgNode).not.toBeNull();
+        expect(imgNode?.calls.some((c) => c.method === 'loop')).toBe(false);
+      }
+
+      const opacityLoops: Array<{ from: number; to: number; period: number; easing: string }> = [];
       let posLoops = 0;
       for (const node of findAllNodes(twinkleView.root())) {
         for (const call of node.calls) {
           if (call.method === 'loop' && call.args[0] === 'opacity') {
-            opacityLoops.push(call.args[1] as { from: number; to: number; period: number });
+            opacityLoops.push(
+              call.args[1] as { from: number; to: number; period: number; easing: string },
+            );
           }
           if (call.method === 'loop' && (call.args[0] === 'left' || call.args[0] === 'top')) {
             posLoops += 1;
@@ -181,7 +272,8 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
         }
       }
       expect(posLoops).toBe(0);
-      expect(opacityLoops.length).toBe(4);
+      expect(opacityLoops.length).toBe(DEFAULT_GLINT_COUNT);
+      expect(new Set(opacityLoops.map((l) => l.period)).size).toBe(DEFAULT_GLINT_COUNT);
       expect(opacityLoops.some((l) => l.from < l.to)).toBe(true);
       expect(opacityLoops.some((l) => l.from > l.to)).toBe(true);
       expect(findDuplicateIds(twinkleView.root())).toEqual([]);
@@ -202,6 +294,10 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
         renderGalacticBackdrop(ctx, { ...opts, viewportWidth: 960, viewportHeight: 540 }),
       );
       try {
+        const layers = findAllNodes(staticView.root()).filter(
+          (n) => attrOfNode(n, 'data-slot') === 'galactic-backdrop-layer',
+        );
+        expect(layers.length).toBe(2);
         const loops = findAllNodes(staticView.root()).flatMap((n) =>
           n.calls.filter((c) => c.method === 'loop'),
         );
@@ -267,8 +363,8 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
       const telemetry = controller.call((api) => api.getTelemetry());
       expect(telemetry?.transitioning).toBe(true);
       expect(telemetry?.outgoingScene).toBe('cinder');
-      expect(telemetry?.layerCount).toBe(6);
-      expect(telemetry?.twinkleBandCount).toBe(4);
+      expect(telemetry?.layerCount).toBe(2);
+      expect(telemetry?.glintCount).toBe(DEFAULT_GLINT_COUNT);
       expect(collectNodeText(view.root()).join(' ')).toContain('xfade cinder->cygnus');
 
       controller.call((api) => api.completeTransition());
@@ -280,6 +376,7 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
       controller.call((api) => api.pause());
       view.rerender();
       expect(controller.call((api) => api.getTelemetry())?.motion).toBe('paused');
+      expect(controller.call((api) => api.getTelemetry())?.glintCount).toBe(0);
       const generated = controller.call((api) => api.generateSvg());
       expect(generated).toContain('<title id="cygnus-title">Cygnus Drift</title>');
       expect(reasons).toEqual(['scene-change', 'scene-change']);

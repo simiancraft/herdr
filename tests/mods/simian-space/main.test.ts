@@ -1112,7 +1112,7 @@ describe('SimianSpace main.ts integration behavior', () => {
     }
   });
 
-  test('workspace shell mounts 6-plane Cinder Veil galactic backdrop with twinkling stars respecting Motion toggle', () => {
+  test('workspace shell mounts static Cinder Veil sky with independent star glints respecting Motion toggle', () => {
     herdrMock.props = () => ({ demo: true });
     const cx = makeFakeContext();
     const view = new SimianSpace();
@@ -1124,10 +1124,14 @@ describe('SimianSpace main.ts integration behavior', () => {
       const backdrop = findById(root, 'simian-space-galactic-backdrop');
       expect(backdrop).not.toBeNull();
 
-      const collectLoops = (node: RecordedNode, out: string[] = []): string[] => {
+      const collectLoops = (
+        node: RecordedNode,
+        out: Array<{ prop: string; period: number }> = [],
+      ): Array<{ prop: string; period: number }> => {
         for (const call of node.calls) {
           if (call.method === 'loop' && typeof call.args[0] === 'string') {
-            out.push(call.args[0]);
+            const policy = call.args[1] as { period?: number } | undefined;
+            out.push({ prop: call.args[0], period: policy?.period ?? 0 });
           }
         }
         for (const child of node.childNodes) {
@@ -1142,28 +1146,28 @@ describe('SimianSpace main.ts integration behavior', () => {
       };
 
       const images = collectImages(backdrop as RecordedNode);
-      expect(images).toEqual([
+      const uniqueImages = [...new Set(images)];
+      expect(uniqueImages).toEqual([
         'mods/simian-space/sky-cinder-base.svg',
-        'mods/simian-space/sky-cinder-steady.svg',
-        'mods/simian-space/sky-cinder-twinkle-a.svg',
-        'mods/simian-space/sky-cinder-twinkle-b.svg',
-        'mods/simian-space/sky-cinder-twinkle-c.svg',
-        'mods/simian-space/sky-cinder-twinkle-d.svg',
+        'mods/simian-space/sky-cinder-stars.svg',
+        'mods/simian-space/sky-glint.svg',
       ]);
-      // 4 out-of-phase opacity twinkle loops and zero position loops (no pixel-snapping twitch)
-      expect(collectLoops(backdrop as RecordedNode)).toEqual([
-        'opacity',
-        'opacity',
-        'opacity',
-        'opacity',
-      ]);
+      // Independent localized opacity glints with distinct periods and zero position loops
+      const loops = collectLoops(backdrop as RecordedNode);
+      expect(loops.length).toBeGreaterThanOrEqual(12);
+      expect(loops.every((l) => l.prop === 'opacity')).toBe(true);
+      expect(new Set(loops.map((l) => l.period)).size).toBe(loops.length);
 
-      // Toggling reduced motion removes all twinkle loops immediately
+      // Toggling reduced motion removes all glint loops immediately and keeps only the 2 static layers
       findById(root, 'toggle-reduced-motion')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       const staticBackdrop = findById(root, 'simian-space-galactic-backdrop');
       expect(staticBackdrop).not.toBeNull();
       expect(collectLoops(staticBackdrop as RecordedNode)).toEqual([]);
+      expect(collectImages(staticBackdrop as RecordedNode)).toEqual([
+        'mods/simian-space/sky-cinder-base.svg',
+        'mods/simian-space/sky-cinder-stars.svg',
+      ]);
     } finally {
       view.close(cx);
     }
