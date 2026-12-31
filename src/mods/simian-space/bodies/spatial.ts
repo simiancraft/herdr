@@ -13,6 +13,7 @@ interface SpatialCamera {
   readonly x: number;
   readonly y: number;
   readonly zoom: number;
+  readonly fitZoom: number;
   readonly autoFraming: boolean;
   readonly initialized: boolean;
   readonly dragged: boolean;

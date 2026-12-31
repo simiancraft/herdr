@@ -6,10 +6,10 @@ import { alpha } from './spiral.ts';
 
 /** A convex envelope around the machine and the full reach of each orbit.
  * The boundary is independent of the animated bodies' current phases. */
-export function border(machine: Site) {
+export function border(machine: Site, padding = 0) {
   const points: Point[] = [];
   for (const center of [machine, ...machine.children]) {
-    const radius = center.extent + 18;
+    const radius = center.extent + 18 + padding;
     for (let i = 0; i < 24; i++) {
       const angle = (i * Math.PI) / 12;
       points.push({

@@ -178,7 +178,7 @@ function renderUniverseLegendCard(t: UiTokens, hasUnknownStatus: boolean): Nativ
     footerZone: div()
       .text_size(TEXT_SIZE.compact)
       .text_color(t.textDim)
-      .child('Planet surfaces identify agents. Click to inspect or double-click to zoom.'),
+      .child('Click to inspect or double-click to zoom.'),
   });
 }
 function legendRows(t: UiTokens, hasUnknownStatus: boolean) {
@@ -193,7 +193,10 @@ function legendRows(t: UiTokens, hasUnknownStatus: boolean) {
     );
   }
   legendItems.push(
-    div().text_size(TEXT_SIZE.body).text_color(t.textDim).child('☾ Moon · child agent'),
+    div()
+      .text_size(TEXT_SIZE.body)
+      .text_color(t.textDim)
+      .child('☾ Moon · child agent\nColor · provider / model\nClouds · context used'),
   );
   return legendItems;
 }

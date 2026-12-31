@@ -33,6 +33,13 @@ const system: SelectionTarget = { kind: 'system', systemId: 'sys-nav' };
 const architect: SelectionTarget = { kind: 'body', bodyId: 'planet-arch' };
 
 describe('Universe atlas', () => {
+  test('small crews show actual planet pictures at fit', () => {
+    const h = harness();
+    h.props.camera.zoom = h.props.camera.fitZoom;
+    h.draw();
+    expect(h.sizes.length).toBeGreaterThan(0);
+    expect(Math.min(...h.sizes)).toBeGreaterThanOrEqual(22);
+  });
   test('adding a host and reordering peers keeps settled anchors and orbit slots', () => {
     const s = buildDemoSnapshot(nowMs);
     const atlas = new AtlasPositions();
@@ -150,15 +157,27 @@ describe('Universe atlas', () => {
   test('a moon travels along with its moving parent and a distant view culls raster demand', () => {
     const h = harness();
     h.props.reveal = architect;
-    const point = (id: string) =>
-      findById(h.draw(), `atlas-point-world/${id}`)?.calls.find((c) => c.method === 'left')
-        ?.args[0];
-    const before = [point('planet-arch'), point('moon-schema')].map(Number);
+    const positions = () => {
+      const tree = h.draw();
+      return ['planet-arch', 'moon-schema'].map((id) => {
+        const node = findById(tree, `atlas-point-world/${id}`);
+        const axis = (axisName: string) =>
+          Number(node?.calls.find((c) => c.method === axisName)?.args[0]);
+        return { x: axis('left'), y: axis('top') };
+      });
+    };
+    const before = positions();
     h.props.reveal = null;
     h.setPhase(Math.PI);
-    const delta = Number(point('planet-arch')) - Number(before[0]);
-    expect(Math.abs(delta)).toBeGreaterThan(4);
-    expect(Number(point('moon-schema')) - Number(before[1])).toBeCloseTo(delta, 2);
+    const delta = positions().map((point, i) => ({
+      x: point.x - Number(before[i]?.x),
+      y: point.y - Number(before[i]?.y),
+    }));
+    const [planet, moon] = delta;
+    if (!(planet && moon)) throw new Error('Missing orbital pair');
+    expect(Math.hypot(planet.x, planet.y)).toBeGreaterThan(4);
+    expect(moon.x).toBeCloseTo(planet.x, 2);
+    expect(moon.y).toBeCloseTo(planet.y, 2);
     h.drawn.length = 0;
     h.props.camera.x = -1e6;
     h.draw();
@@ -173,6 +192,7 @@ function harness() {
   const shown: SelectionTarget[] = [];
   const peeked: string[] = [];
   const drawn: string[] = [];
+  const sizes: number[] = [];
   let phase = 0;
   const props = {
     canvasWidth: 1200,
@@ -188,6 +208,7 @@ function harness() {
       x: 600,
       y: 350,
       zoom: 0.65,
+      fitZoom: 0.35,
       dragged: false,
       fit() {},
       set(x: number, y: number, zoom: number) {
@@ -202,7 +223,8 @@ function harness() {
     canPeek: () => true,
     peek: (body: Body) => peeked.push(body.id),
     showOther: (target: SelectionTarget) => shown.push(target),
-    planet: (body: Body) => {
+    planet: (body: Body, size: number) => {
+      sizes.push(size);
       drawn.push(body.id);
       return createNode('div');
     },
@@ -219,6 +241,7 @@ function harness() {
     click,
     props,
     drawn,
+    sizes,
     shown,
     peeked,
     setPhase: (n: number) => {

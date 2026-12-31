@@ -220,16 +220,14 @@ function allocateOrbits(sites: Site[]) {
   for (let i = sites.length - 1; i >= 0; i--) {
     const node = sites[i];
     if (!node || node.target.kind === 'machine') continue;
+    // Consecutive terminal IDs have nearly identical hash fractions.
+    let angle = TAU * seedOf(`${node.key}/orbit`);
     for (const child of node.children) {
       child.lane = node.extent + child.extent + 12;
+      child.x = child.lane * Math.cos(angle);
+      child.y = child.lane * Math.sin(angle);
+      angle += 2.39996;
       node.extent = child.lane + child.extent;
     }
-  }
-  for (const node of sites) {
-    const parent = node.parent;
-    if (!parent || node.target.kind !== 'body') continue;
-    const angle = TAU * seedOf(node.key);
-    node.x = node.lane * Math.cos(angle);
-    node.y = node.lane * Math.sin(angle);
   }
 }
