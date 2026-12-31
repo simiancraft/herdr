@@ -472,6 +472,9 @@ export function makeFakeInputState(options?: {
       state.blurCalls += 1;
     },
     release: () => {
+      if (focusMock.activeHandle === state) {
+        focusMock.activeHandle = null;
+      }
       if (released) return false;
       released = true;
       return true;
@@ -530,7 +533,12 @@ export function makeFakeTextareaState(options?: {
       }
       state.blurCalls += 1;
     },
-    release: base.release,
+    release: () => {
+      if (focusMock.activeHandle === state) {
+        focusMock.activeHandle = null;
+      }
+      return base.release();
+    },
     isReleased: base.isReleased,
     layoutConfig: () => ({ rows, autoGrow, softWrap }),
   };

@@ -24,7 +24,7 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
   title: 'Galactic Backdrop',
   category: 'canvas-and-charts',
   summary:
-    'Stationary procedural SVG skies with asynchronous star twinkle, preset crossfades, and telemetry.',
+    'Stationary procedural SVG skies with independent star glints, preset crossfades, and telemetry.',
   parts: ['root', 'stage', 'outgoing', 'layer', 'veil', 'hud'],
   scenes: [
     {
@@ -129,9 +129,9 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'galactic-backdrop-cinder-veil',
-      title: 'Cinder Veil twinkling starfield',
+      title: 'Cinder Veil independent star glints',
       description:
-        'Stationary dark nebula and copper remnant shell with four out-of-phase twinkling star bands.',
+        'Stationary dark nebula and copper remnant shell with independent localized glints pinned to real bright stars.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens: t } = resolveRenderEnvironment(ctx);
         const stageW = t.space.s32 * 20;

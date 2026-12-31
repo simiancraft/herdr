@@ -2,9 +2,10 @@
  * `galactic-backdrop` primitive and GPUI adapter.
  *
  * Renders stationary procedural SVG skies (`Cinder Veil` and `Cygnus Drift`)
- * with host-driven asynchronous star twinkle (zero pixel translation, zero
- * script per frame), smooth opacity crossfade transitions between presets or
- * seeds, full `reducedMotion` compliance, and an instrumentable telemetry API.
+ * with independent localized star glints (zero pixel translation, zero
+ * full-window animated layers, zero script per frame), smooth opacity
+ * crossfade transitions between presets or seeds, full `reducedMotion`
+ * compliance, and an instrumentable telemetry API.
  */
 
 import { type Context, div, image, type NativeElement } from 'gpui-kit';
@@ -26,7 +27,15 @@ import {
   createChange,
   createController,
 } from '../../store.ts';
-import { computeSkyCoverBox, type GalacticPlaneSpec, resolveGalacticPlanes } from './motion.ts';
+import {
+  computeSkyCoverBox,
+  DEFAULT_GLINT_COUNT,
+  type GalacticGlintSpec,
+  type GalacticPlaneSpec,
+  projectGlintBox,
+  resolveGalacticPlanes,
+  selectSkyGlints,
+} from './motion.ts';
 import {
   describeSkyPreset,
   makeSky,
@@ -61,8 +70,9 @@ export interface GalacticBackdropTelemetry {
   readonly transitionMs: number;
   readonly reducedMotion: boolean;
   readonly layerCount: number;
-  readonly twinkleBandCount: number;
+  readonly glintCount: number;
   readonly layerPaths: readonly string[];
+  readonly glintAssetPath: string;
 }
 
 export interface GalacticBackdropApi {
@@ -113,13 +123,15 @@ export interface GalacticBackdropOptions extends PrimitiveBaseOptions {
   readonly motion?: GalacticBackdropMotion | undefined;
   /** Initial uncontrolled star twinkle mode (defaults to `'twinkle'`). */
   readonly defaultMotion?: GalacticBackdropMotion | undefined;
+  /** Number of independent localized star glints when active (defaults to `20`). */
+  readonly glintCount?: number | undefined;
   /** Crossfade duration in milliseconds when switching versions (defaults to `900`). */
   readonly transitionMs?: number | undefined;
   /** Visual framing variant (`'ambient'` edge-to-edge or `'framed'` bordered stage). */
   readonly variant?: GalacticBackdropVariant | undefined;
   /** Density applied to the optional instrumentation HUD. */
   readonly density?: KitDensity | undefined;
-  /** Respects host reduced-motion settings, disabling twinkle loops and crossfade timers. */
+  /** Respects host reduced-motion settings, disabling glint loops and crossfade timers. */
   readonly reducedMotion?: boolean | undefined;
   /** Renders an optional skinnable contrast scrim over the starfield. */
   readonly showVeil?: boolean | undefined;
@@ -161,7 +173,7 @@ interface GalacticBackdropStageSlotProps extends BaseSlotProps {
 }
 
 interface GalacticBackdropLayerSlotProps extends BaseSlotProps {
-  readonly plane: GalacticPlaneSpec;
+  readonly planeId: string;
   readonly stageVersion: number;
   readonly assetPath: string;
 }
@@ -177,7 +189,7 @@ export function createGalacticBackdropController(): GalacticBackdropController {
   return createController<GalacticBackdropApi>();
 }
 
-/** Resolves the asset path for one stationary or twinkling plane of `scene`. */
+/** Resolves the asset path for one static full-bleed plane of `scene`. */
 export function resolveGalacticLayerAsset(
   scene: SkyName,
   plane: GalacticPlaneSpec,
@@ -189,6 +201,11 @@ export function resolveGalacticLayerAsset(
     return customResolver(scene, plane, seed);
   }
   return `${assetPrefix}-${scene}-${plane.assetSuffix}.svg`;
+}
+
+/** Resolves the shared localized star-glint sprite asset path. */
+export function resolveGalacticGlintAsset(assetPrefix = DEFAULT_ASSET_PREFIX): string {
+  return `${assetPrefix}-glint.svg`;
 }
 
 export const galacticBackdropPrimitive = definePrimitive({
@@ -203,6 +220,7 @@ export const galacticBackdropPrimitive = definePrimitive({
     onSeedChange: 'callback',
     motion: 'string',
     defaultMotion: 'string',
+    glintCount: 'number',
     transitionMs: 'number',
     variant: 'string',
     reducedMotion: 'boolean',
@@ -401,14 +419,13 @@ export const galacticBackdropPrimitive = definePrimitive({
     layer: slot<GalacticBackdropLayerSlotProps>({
       role: 'presentation',
       props: {
-        plane: 'value',
+        planeId: 'string',
         stageVersion: 'number',
         assetPath: 'string',
       },
       attrs: (_state, { id, props }) => ({
-        id: `${id}-stage-v${props.stageVersion}-${props.plane.id}`,
-        'data-plane': props.plane.id,
-        'data-twinkle': props.plane.twinkle !== undefined ? 'true' : 'false',
+        id: `${id}-stage-v${props.stageVersion}-${props.planeId}`,
+        'data-plane': props.planeId,
         'data-asset': props.assetPath,
       }),
     }),
@@ -430,7 +447,7 @@ export const galacticBackdropPrimitive = definePrimitive({
   }),
 });
 
-/** Renders the layered procedural `galactic-backdrop` primitive into GPUI elements. */
+/** Renders the procedural `galactic-backdrop` primitive with independent star glints. */
 export function renderGalacticBackdrop(
   context: KitRenderContext | undefined,
   options: GalacticBackdropRenderOptions,
@@ -451,6 +468,8 @@ export function renderGalacticBackdrop(
   const variant: GalacticBackdropVariant = options.variant ?? 'ambient';
   const transitionMs = resolveTransitionMs(options.transitionMs);
   const assetPrefix = options.assetPrefix ?? DEFAULT_ASSET_PREFIX;
+  const glintAssetPath = resolveGalacticGlintAsset(assetPrefix);
+  const requestedGlints = options.glintCount ?? DEFAULT_GLINT_COUNT;
 
   const viewportW =
     options.viewportWidth ?? state.viewportWidth ?? context?.canvasWidth ?? DEFAULT_VIEWPORT_WIDTH;
@@ -477,6 +496,7 @@ export function renderGalacticBackdrop(
     stageScene: SkyName,
     stageSeed: number | null,
     stageVersion: number,
+    includeGlints: boolean,
   ): NativeElement[] => {
     const planes = resolveGalacticPlanes(stageScene);
     const nodes: NativeElement[] = [];
@@ -489,20 +509,17 @@ export function renderGalacticBackdrop(
         options.resolveLayerSrc,
       );
       const planeKey = `v${stageVersion}-${plane.id}`;
-      const planeContent = buildPlaneElement({
+      const planeContent = buildStaticPlaneElement({
         domPrefix: `${options.id}-v${stageVersion}-${plane.id}`,
         assetPath,
-        plane,
         cover,
-        motion: state.motion,
-        reducedMotion: effectiveReducedMotion,
       });
       const layerNode = renderPart({
         instance,
         context,
         part: instance.part('layer', {
           id: planeKey,
-          plane,
+          planeId: plane.id,
           stageVersion,
           assetPath,
         }),
@@ -514,6 +531,37 @@ export function renderGalacticBackdrop(
         nodes.push(layerNode);
       }
     }
+
+    if (includeGlints && state.motion === 'twinkle' && !effectiveReducedMotion) {
+      const glints = selectSkyGlints(stageScene, stageSeed, requestedGlints);
+      if (glints.length > 0) {
+        const glintElements = glints.map((glint) =>
+          buildGlintElement({
+            domId: `${options.id}-v${stageVersion}-glint-${glint.id}`,
+            glintAssetPath,
+            glint,
+            cover,
+          }),
+        );
+        const glintLayer = renderPart({
+          instance,
+          context,
+          part: instance.part('layer', {
+            id: `v${stageVersion}-glints`,
+            planeId: 'glints',
+            stageVersion,
+            assetPath: glintAssetPath,
+          }),
+          variant,
+          reducedMotion: effectiveReducedMotion,
+          children: glintElements,
+        });
+        if (glintLayer !== null) {
+          nodes.push(glintLayer);
+        }
+      }
+    }
+
     return nodes;
   };
 
@@ -531,7 +579,7 @@ export function renderGalacticBackdrop(
     variant,
     reducedMotion: effectiveReducedMotion,
     styleOverride: stageTransitionStyle,
-    children: buildStageLayers(state.scene, state.seed, state.version),
+    children: buildStageLayers(state.scene, state.seed, state.version, true),
   });
   if (activeStage !== null) {
     children.push(activeStage);
@@ -550,7 +598,12 @@ export function renderGalacticBackdrop(
       variant,
       reducedMotion: effectiveReducedMotion,
       styleOverride: stageTransitionStyle,
-      children: buildStageLayers(state.outgoing.scene, state.outgoing.seed, state.outgoing.version),
+      children: buildStageLayers(
+        state.outgoing.scene,
+        state.outgoing.seed,
+        state.outgoing.version,
+        false,
+      ),
     });
     if (outgoingStage !== null) {
       children.push(outgoingStage);
@@ -617,34 +670,42 @@ export function renderGalacticBackdrop(
   return root;
 }
 
-function buildPlaneElement(input: {
+function buildStaticPlaneElement(input: {
   readonly domPrefix: string;
   readonly assetPath: string;
-  readonly plane: GalacticPlaneSpec;
   readonly cover: ReturnType<typeof computeSkyCoverBox>;
-  readonly motion: GalacticBackdropMotion;
-  readonly reducedMotion: boolean;
 }): NativeElement {
-  const { cover, plane, motion, reducedMotion } = input;
-
-  const img = image(input.assetPath)
+  const { cover } = input;
+  return image(input.assetPath)
     .id(`${input.domPrefix}-img`)
     .absolute()
     .left(cover.centerLeft)
     .top(cover.centerTop)
     .w(cover.width)
     .h(cover.height);
+}
 
-  if (motion === 'twinkle' && !reducedMotion && plane.twinkle !== undefined) {
-    return img.opacity(plane.twinkle.fromOpacity).loop('opacity', {
-      from: plane.twinkle.fromOpacity,
-      to: plane.twinkle.toOpacity,
-      period: plane.twinkle.periodMs,
-      easing: 'ease-in-out',
+function buildGlintElement(input: {
+  readonly domId: string;
+  readonly glintAssetPath: string;
+  readonly glint: GalacticGlintSpec;
+  readonly cover: ReturnType<typeof computeSkyCoverBox>;
+}): NativeElement {
+  const box = projectGlintBox(input.glint, input.cover);
+  return image(input.glintAssetPath)
+    .id(input.domId)
+    .absolute()
+    .left(box.left)
+    .top(box.top)
+    .w(box.size)
+    .h(box.size)
+    .opacity(input.glint.fromOpacity)
+    .loop('opacity', {
+      from: input.glint.fromOpacity,
+      to: input.glint.toOpacity,
+      period: input.glint.periodMs,
+      easing: input.glint.easing,
     });
-  }
-
-  return img;
 }
 
 function buildTelemetry(
@@ -656,6 +717,10 @@ function buildTelemetry(
   const prefix = opts.assetPrefix ?? DEFAULT_ASSET_PREFIX;
   const reducedMotion = opts.reducedMotion === true;
   const transitionMs = resolveTransitionMs(opts.transitionMs);
+  const activeGlints =
+    !reducedMotion && state.motion === 'twinkle'
+      ? selectSkyGlints(state.scene, state.seed, opts.glintCount ?? DEFAULT_GLINT_COUNT).length
+      : 0;
   return {
     scene: state.scene,
     title: preset.title,
@@ -670,16 +735,17 @@ function buildTelemetry(
     transitionMs,
     reducedMotion,
     layerCount: planes.length,
-    twinkleBandCount: planes.filter((p) => p.twinkle !== undefined).length,
+    glintCount: activeGlints,
     layerPaths: planes.map((plane) =>
       resolveGalacticLayerAsset(state.scene, plane, state.seed, prefix, opts.resolveLayerSrc),
     ),
+    glintAssetPath: resolveGalacticGlintAsset(prefix),
   };
 }
 
 function formatTelemetryReadout(t: GalacticBackdropTelemetry): string {
   const motionLabel =
-    t.effectiveMotion === 'twinkle' ? `twinkle (${t.twinkleBandCount} bands)` : t.effectiveMotion;
+    t.effectiveMotion === 'twinkle' ? `${t.glintCount} glints` : t.effectiveMotion;
   const transitionLabel =
     t.transitioning && t.outgoingScene !== null ? ` | xfade ${t.outgoingScene}->${t.scene}` : '';
   return `${t.title} · seed ${t.seed} · v${t.version} · ${t.layerCount} layers · ${motionLabel}${transitionLabel}`;
