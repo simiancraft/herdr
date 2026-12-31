@@ -121,6 +121,7 @@ export class SnapshotStore {
     liveFactory: Factory | null,
     registered: Factory[] | null = null,
     agentUsage?: AgentUsagePoller,
+    factoryRegister?: SimianSpaceSnapshot['factoryRegister'],
   ): { snapshot: SimianSpaceSnapshot; index: SnapshotIndex } {
     if (demoMode) {
       if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
@@ -144,6 +145,7 @@ export class SnapshotStore {
       this.cachedLiveIndex !== null &&
       this.cachedLiveFactory === liveFactory &&
       this.registered === registered &&
+      this.cachedLiveSnapshot.factoryRegister === factoryRegister &&
       this.cachedUsageRevision === usageRev &&
       this.cachedUsageMode === usageMode &&
       this.cachedRateBucket === rateBucket &&
@@ -162,6 +164,7 @@ export class SnapshotStore {
       : liveFactory !== null
         ? { ...baseLive, factories: [liveFactory] }
         : baseLive;
+    if (factoryRegister !== undefined) nextLive.factoryRegister = factoryRegister;
     const nextIndex = indexSnapshot(nextLive);
     this.cachedLiveInput = input;
     this.cachedLiveFactory = liveFactory;

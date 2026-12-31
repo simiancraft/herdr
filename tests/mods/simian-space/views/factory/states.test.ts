@@ -184,7 +184,9 @@ describe('Factory load states and board settings form', () => {
       }),
     );
     const header = findById(mixed, 'preview-phase-human') as RecordedNode;
-    expect(collectText(header).join(' ')).toContain('2 to decide · 9 cards');
+    expect(
+      collectText(header.childNodes[0]?.childNodes.at(-1) as RecordedNode).join(' '),
+    ).toContain('2 to decide · 9 cards');
     const failed = renderFactoryCanvas(
       makeCanvasProps({ kind: 'failed', failure: 'Read timed out' }, props),
     );
@@ -412,11 +414,8 @@ describe('Factory load states and board settings form', () => {
       let root = view.render();
       findById(root, 'nav-factories')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
-      expect(findById(root, 'registration-pending')).not.toBeNull();
-      expect(findById(root, 'registration-welcome')).toBeNull();
-      await new Promise((r) => setTimeout(r, 0));
-      root = view.render();
-
+      expect(findById(root, 'registration-pending')).toBeNull();
+      expect(findById(root, 'registration-welcome')).not.toBeNull();
       expect(collectText(root)).toContain(
         'A factory is a read-only view of a GitHub Projects board.',
       );

@@ -1350,22 +1350,123 @@ test('reveal the selected chart once on selection or narrowing, after the pointe
   handles.bandScroll.release();
 });
 
-test('empty Universe factory card opens registration directly', async () => {
-  herdrMock.props = () => ({ overlay: 'ov-empty' });
-  const view = new SimianSpace();
-  const cx = makeFakeContext();
-  view.init({}, cx);
-  try {
-    const card = findById(view.render(), 'rail-board-setup');
-    expect(card).not.toBeNull();
-    expect(card ? collectText(card).join(' ') : '').toContain('No factories yet');
-    card?.onClick?.({ click_count: 1 }, cx);
-    const root = view.render();
-    expect(findById(root, 'settings-screen-root')).not.toBeNull();
-    expect(findById(root, 'registration-pending')).not.toBeNull();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(collectText(view.render()).join(' ')).toContain('Find boards');
-  } finally {
-    view.close(cx);
+describe('Factory startup', () => {
+  afterEach(() => resetHerdrMock());
+  test('empty Universe factory card opens registration directly', async () => {
+    herdrMock.props = () => ({ overlay: 'ov-empty' });
+    const view = new SimianSpace();
+    const cx = makeFakeContext();
+    view.init({}, cx);
+    try {
+      const pending = findById(view.render(), 'rail-board-setup') as RecordedNode;
+      expect(collectText(pending).join(' ').toLowerCase()).toBe('factories');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const card = findById(view.render(), 'rail-board-setup');
+      expect(card).not.toBeNull();
+      expect(card ? collectText(card).join(' ') : '').toContain('No factories yet');
+      card?.onClick?.({ click_count: 1 }, cx);
+      const root = view.render();
+      expect(findById(root, 'settings-screen-root')).not.toBeNull();
+      expect(findById(root, 'registration-pending')).not.toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(collectText(view.render()).join(' ')).toContain('Find boards');
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('a damaged register leads from Universe to factory settings', async () => {
+    herdrMock.props = () => ({ overlay: 'ov-broken' });
+    herdrMock.readTextFile = async (path) => (path.endsWith('factories.json') ? '{' : null);
+    const view = new SimianSpace();
+    const cx = makeFakeContext();
+    view.init({}, cx);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const card = findById(view.render(), 'rail-board-setup') as RecordedNode;
+      expect(collectText(card).join(' ')).toContain('The list cannot be read');
+      card.onClick?.({ click_count: 1 }, cx);
+      expect(findById(view.render(), 'settings-screen-root')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  for (const cached of [false, true]) {
+    test(`Live startup reads only local factory data, with saved counts ${cached}`, async () => {
+      herdrMock.props = () => ({ overlay: 'ov-home' });
+      const entries = ['sun', 'moon'].map((name, i) => ({
+        id: `f-${name}`,
+        name,
+        url: `https://github.com/orgs/example/projects/${81 + i}`,
+        machine: null,
+      }));
+      const time = Date.now() - 600000;
+      let reads = 0;
+      let requests = 0;
+      herdrMock.readTextFile = (path) => {
+        if (path.endsWith('factories.json')) {
+          reads++;
+          return Promise.resolve(JSON.stringify({ version: 1, entries }));
+        }
+        if (cached && path.endsWith('summary-factory-cache-f-sun.json'))
+          return Promise.resolve(
+            JSON.stringify({
+              version: 1,
+              url: entries[0]?.url,
+              machine: null,
+              time,
+              counts: {
+                open: 4,
+                unknown: 0,
+                review: 2,
+                phases: { Human: 2, Work: 2 },
+                line: { total: 4, done: 0, boardAt: null, stationAt: time },
+              },
+            }),
+          );
+        return Promise.resolve(null);
+      };
+      herdrMock.exec = (cmd) => {
+        if (cmd === 'gh') requests++;
+        return Promise.resolve({ code: 1, stdout: '', stderr: 'unavailable' });
+      };
+      const view = new SimianSpace();
+      const cx = makeFakeContext();
+      view.init({}, cx);
+      try {
+        const first = view.render();
+        const height = lastCallArg(findById(first, 'rail-board-setup') as RecordedNode, 'h');
+        expect(findById(first, 'top-factory-decisions')).toBeNull();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const root = view.render();
+        const card = findById(root, 'rail-board-setup') as RecordedNode;
+        expect(lastCallArg(card, 'h')).toBe(height);
+        expect(collectText(card).join(' ')).toContain('2 registered');
+        const badge = findById(root, 'top-factory-decisions');
+        if (cached) {
+          expect(card.tooltipText).toContain('1 moving · 10m ago');
+          expect(badge?.tooltipText).toContain('1 of 2 read');
+          expect(collectText(badge as RecordedNode).join(' ')).toContain('2+');
+        } else {
+          expect(card.tooltipText).not.toContain('moving');
+          expect(badge).toBeNull();
+        }
+        for (const id of ['nav-tree', 'nav-agents', 'nav-events', 'nav-universe']) {
+          const nav = findById(view.render(), id) as RecordedNode;
+          nav.onClick?.({ click_count: 1 }, cx);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        view.render().onSizeChange?.({ width: 700, height: 1024 }, cx);
+        expect(findById(view.render(), 'rail-board-setup')?.tooltipText).toBe(card.tooltipText);
+        expect(reads).toBe(1);
+        expect(requests).toBe(0);
+        findById(view.render(), 'nav-factories')?.onClick?.({ click_count: 1 }, cx);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(requests).toBeGreaterThan(0);
+      } finally {
+        view.close(cx);
+      }
+    });
   }
 });

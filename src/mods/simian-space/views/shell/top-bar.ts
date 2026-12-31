@@ -1,5 +1,5 @@
 import { factoryActivity } from '../../model/factory/activity.ts';
-import { allFactoriesDecisionHint, decisionTotal } from '../../model/factory/totals.ts';
+import { decisionBadge } from '../../model/factory/totals.ts';
 import { showsFactoryOverview } from '../../model/select/selection.ts';
 import { displayTitle } from '../../ui/display-title.ts';
 /** Top header strip: Back, view title, breadcrumb, scan selector, Needs you, Decisions, mode, and close. */
@@ -261,12 +261,11 @@ function renderNeedsYouButton(props: ShellProps, focusedId: string | null): Nati
 function renderDecisionsSlot(props: ShellProps, focusedId: string | null): NativeElement {
   const { t, snapshot, narrowWindow, handlers } = props;
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
-  if (snapshot.factories.length === 0) {
-    return div().w(slotWidth).h(CONTROL.buttonH).flex_none();
-  }
   const current =
     props.factoryId === null ? null : (props.index.factoryById.get(props.factoryId) ?? null);
-  const { count, unread } = decisionTotal(snapshot.factories, current);
+  const badge = decisionBadge(snapshot.factories, current);
+  if (!badge) return div().w(slotWidth).h(CONTROL.buttonH).flex_none();
+  const { count, unread, hint } = badge;
   const plus = unread > 0 ? '+' : '';
 
   return toggleChip(t, {
@@ -278,10 +277,7 @@ function renderDecisionsSlot(props: ShellProps, focusedId: string | null): Nativ
     width: slotWidth,
     icon: ICONS.factory,
     focused: focusedId === 'top-factory-decisions',
-    tooltip:
-      current === null
-        ? allFactoriesDecisionHint(unread)
-        : 'Factory cards awaiting decision (kept separate from live agent alerts)',
+    tooltip: hint,
     onClick: (cx) => handlers.onOpenFactoryDecisions(cx),
   });
 }

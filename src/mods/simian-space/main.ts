@@ -310,7 +310,12 @@ export default class SimianSpace extends View {
     if (isSection(prevCam, 'components') && !isSection(nextCam, 'components'))
       this.components.clearFocus();
     if (isSection(prevCam, 'about') && !isSection(nextCam, 'about')) this.focus.clearAboutError();
-    if (action.type === 'toggle-demo' && !next.demoMode && this.live.leaveDemo(cx)) return;
+    if (
+      action.type === 'toggle-demo' &&
+      !next.demoMode &&
+      this.live.leaveDemo(cx, next.camera.tab === 'factories')
+    )
+      return;
     cx.notify();
   }
 

@@ -3422,9 +3422,19 @@ function decisionTotal(factories, current) {
   }
   return { count, unread };
 }
-function allFactoriesDecisionHint(unread) {
-  const suffix = unread > 0 ? ` · ${unread} not read yet` : "";
-  return `Cards awaiting decision in all factories${suffix}`;
+function decisionBadge(factories, current) {
+  const { count, unread } = decisionTotal(factories, current);
+  if (current) {
+    if (current.summary === null && !current.cards.length) return null;
+    return {
+      count,
+      unread,
+      hint: "Factory cards awaiting decision (kept separate from live agent alerts)"
+    };
+  }
+  if (unread === factories.length) return null;
+  const hint = `Cards awaiting decision in all factories · ${factories.length - unread} of ${factories.length} read`;
+  return { count, unread, hint };
 }
 function decisionStations(factory) {
   return factory.stations.filter((station) => station.role === "decision");
@@ -42303,6 +42313,41 @@ function bandRange(offset, column, columns, total) {
   );
   return { first, end: Math.min(total, first + columns) };
 }
+function factoryHome(snapshot, now) {
+  const status = snapshot.factoryRegister ?? snapshot.factories.length;
+  if (status === "pending")
+    return { line: "", detail: "", label: "", hint: "Factories", settings: false };
+  if (status === "failed")
+    return {
+      line: "The list cannot be read",
+      detail: "Settings  →",
+      label: "!",
+      hint: "The list cannot be read · Settings, Factories",
+      settings: true
+    };
+  if (!status)
+    return {
+      line: "No factories yet,",
+      detail: "add one  →",
+      label: "+",
+      hint: "No factories yet, add one",
+      settings: true
+    };
+  const moving2 = snapshot.factories.filter(
+    (f) => f.summary !== null && factoryActivity(f, now).moving
+  );
+  const oldest = moving2.reduce((time, f) => Math.min(time, f.refreshedAtMs), now);
+  const age = now - oldest > 3e5 ? formatShortAge(oldest, now) : null;
+  const detail2 = moving2.length ? `${moving2.length} moving${age ? ` · ${age} ago` : ""}` : "";
+  const line = `${status} registered`;
+  return {
+    line,
+    detail: detail2,
+    label: String(status),
+    hint: ["Factories", line, detail2].filter(Boolean).join(" · "),
+    settings: false
+  };
+}
 function overviewRows(counts) {
   const rows = [];
   if (!counts) return rows;
@@ -43568,13 +43613,15 @@ function previewPhase(t, phase, stations, box, collapsed, decisions) {
     tone: "muted",
     overflowHidden: true
   }).p(SPACE.s0).gap(SPACE.s0).absolute().left(box.left).top(box.top).w(box.width).h(box.height).child(
-    h_flex28().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div36().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).when(
-      decisions > 0 && stations.some((s) => s.role === "decision" && s.presence !== "blueprint-only"),
-      (row2) => row2.child(
-        div36().text_size(TEXT_SIZE.body).text_color(t.decision).child(`${decisions} to decide ·`)
+    h_flex28().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div36().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).child(
+      h_flex28().items_center().gap(SPACE.s6).flex_none().when(
+        decisions > 0 && stations.some((s) => s.role === "decision" && s.presence !== "blueprint-only"),
+        (row2) => row2.child(
+          div36().text_size(TEXT_SIZE.body).text_color(t.decision).child(`${decisions} to decide ·`)
+        )
+      ).child(
+        div36().text_color(people ? t.text : t.link).child(people ? `${total} ${total === 1 ? "card" : "cards"}` : String(total))
       )
-    ).child(
-      div36().text_color(people ? t.text : t.link).child(people ? `${total} ${total === 1 ? "card" : "cards"}` : String(total))
     )
   );
   if (collapsed) return panel3;
@@ -59011,7 +59058,7 @@ var SnapshotStore = class {
   cachedDemoSnapshot = null;
   cachedDemoIndex = null;
   cachedFamily = null;
-  currentData(demoMode, liveFactory, registered = null, agentUsage2) {
+  currentData(demoMode, liveFactory, registered = null, agentUsage2, factoryRegister) {
     if (demoMode) {
       if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
         return { snapshot: this.cachedDemoSnapshot, index: this.cachedDemoIndex };
@@ -59026,7 +59073,7 @@ var SnapshotStore = class {
     const usageRev = agentUsage2?.revision() ?? 0;
     const usageMode = agentUsage2 !== void 0 ? agentUsage2.isEnabled() ? "on" : "off" : "on";
     const rateBucket = usageMode === "on" ? Math.floor(this.nowMs / 15e3) : 0;
-    if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.cachedLiveFactory === liveFactory && this.registered === registered && this.cachedUsageRevision === usageRev && this.cachedUsageMode === usageMode && this.cachedRateBucket === rateBucket && sameLiveInput(this.cachedLiveInput, input)) {
+    if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.cachedLiveFactory === liveFactory && this.registered === registered && this.cachedLiveSnapshot.factoryRegister === factoryRegister && this.cachedUsageRevision === usageRev && this.cachedUsageMode === usageMode && this.cachedRateBucket === rateBucket && sameLiveInput(this.cachedLiveInput, input)) {
       return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
     }
     this.nowMs = Date.now();
@@ -59035,6 +59082,7 @@ var SnapshotStore = class {
     const talkCoverage = agentUsage2?.talkCoverageAt();
     const baseLive = buildLiveSnapshot(input, this.nowMs, overlays, usageMode, talks, talkCoverage);
     const nextLive = registered ? { ...baseLive, registered: true, factories: registered } : liveFactory !== null ? { ...baseLive, factories: [liveFactory] } : baseLive;
+    if (factoryRegister !== void 0) nextLive.factoryRegister = factoryRegister;
     const nextIndex = indexSnapshot(nextLive);
     this.cachedLiveInput = input;
     this.cachedLiveFactory = liveFactory;
@@ -104663,18 +104711,19 @@ function appendTopBarStops(stops, input) {
   });
   if (input.snapshot.factories.length > 0 && !showsFactoryOverview(input.snapshot, input.tab, input.factoryId)) {
     const current = activeFactory(input.snapshot, input.index, input.factoryId);
-    const { unread } = decisionTotal(input.snapshot.factories, current);
-    stops.push({
-      id: "shell:decisions",
-      orientation: "single",
-      members: [
-        {
-          id: "top-factory-decisions",
-          target: { kind: "decisions" },
-          hint: current === null ? allFactoriesDecisionHint(unread) : "Factory cards awaiting decision (kept separate from live agent alerts)"
-        }
-      ]
-    });
+    const badge3 = decisionBadge(input.snapshot.factories, current);
+    if (badge3)
+      stops.push({
+        id: "shell:decisions",
+        orientation: "single",
+        members: [
+          {
+            id: "top-factory-decisions",
+            target: { kind: "decisions" },
+            hint: badge3.hint
+          }
+        ]
+      });
   }
   stops.push({
     id: "shell:mode",
@@ -104780,11 +104829,12 @@ function appendRailStops(stops, input) {
       hint: `${coldStartSystem.heading} · ${coldStartSystem.system.name} (${coldStartSystem.machineName})`
     });
   }
-  if (tab === "universe" && (snapshot.registered || !factoryBoardConfigured) && showLowerCards) {
+  if ((tab === "universe" || tab === "tree" && input.compactMap) && (snapshot.registered || !factoryBoardConfigured) && showLowerCards) {
+    const home2 = factoryHome(snapshot, input.nowMs ?? snapshot.capturedAtMs);
     railMembers.push({
       id: "rail-board-setup",
-      target: snapshot.factories.length ? { kind: "tab", tab: "factories" } : { kind: "settings-section", section: "factories" },
-      hint: snapshot.factories.length ? "Open Factories" : "No factories yet, add one"
+      target: home2.settings ? { kind: "settings-section", section: "factories" } : { kind: "tab", tab: "factories" },
+      hint: home2.hint
     });
   }
   if (showLowerCards && tab === "universe" && scale === "planet") {
@@ -105583,6 +105633,7 @@ var FocusController = class {
     const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode);
     return buildFocusPath({
       agentsView: this.deps.agentsView,
+      nowMs: Date.now(),
       snapshot,
       index,
       tab: cam.tab,
@@ -106284,7 +106335,7 @@ var FactorySettings = class {
     if (active)
       host2.spawn(async (task) => {
         try {
-          const register = await readRegister();
+          const register = await this.live.readLocal();
           if (serial === this.guideRequest) {
             this.guideCount = register.entries.length;
             task.notify();
@@ -106315,7 +106366,7 @@ var FactorySettings = class {
     this.run(host2, "Reading registered factories…", async (current) => {
       let register;
       try {
-        register = await readRegister();
+        register = await this.live.readLocal();
       } catch {
         if (current()) {
           this.register = null;
@@ -107460,6 +107511,28 @@ var RegisteredBoards = class {
   moreInitial() {
     return this.selected === null && Array.from(this.boards.values()).some((b) => b.initial) || this.dueActivity() !== void 0;
   }
+  /** Read only local summaries. Do not fetch or parse full boards on the home screen. */
+  async restoreSummaries() {
+    let changed = false;
+    for (const row2 of this.boards.values()) {
+      const { id, url, machine } = row2.entry;
+      if (row2.cached || id === this.selected) continue;
+      const saved = await loadSummary(url, machine, { ...this.options.cache, registrationId: id });
+      if (!saved || this.boards.get(id) !== row2 || row2.cached || id === this.selected) continue;
+      row2.cached = true;
+      this.applySummary(row2, saved, false, this.now());
+      changed = true;
+    }
+    return changed;
+  }
+  applySummary(row2, saved, selected, now) {
+    row2.fromCache = true;
+    row2.readAt = saved.time;
+    row2.counts = saved.counts;
+    const due = Math.min(now, saved.time) + 3e5;
+    row2.nextRead = due <= now ? 0 : due;
+    if (!selected && row2.nextRead > 0) row2.initial = false;
+  }
   needsCache() {
     return this.selected === null ? Array.from(this.boards.values()).some((b) => !b.cached) : this.boards.get(this.selected)?.cached === false;
   }
@@ -107503,12 +107576,7 @@ var RegisteredBoards = class {
         row2.cached = true;
         if (!(prior || saved2)) return false;
         if (saved2 && (!prior || saved2.time >= prior.fetchedAtMs)) {
-          row2.fromCache = true;
-          row2.readAt = saved2.time;
-          row2.counts = saved2.counts;
-          const due = Math.min(now, saved2.time) + 3e5;
-          row2.nextRead = due <= now ? 0 : due;
-          if (!selected && row2.nextRead > 0) row2.initial = false;
+          this.applySummary(row2, saved2, selected, now);
         }
         if (!prior) return true;
         if (selected) this.detail = { ...prior.factory, id, fromCache: true };
@@ -107620,6 +107688,46 @@ var LiveFactories = class {
   selected = null;
   serial = 0;
   registerState = "pending";
+  closed = false;
+  loading = false;
+  reading = null;
+  registeredCount = 0;
+  get registerStatus() {
+    return this.registerState === "ready" ? this.registeredCount : this.registerState;
+  }
+  readLocal() {
+    this.reading ??= readRegister().finally(() => {
+      this.reading = null;
+    });
+    return this.reading;
+  }
+  /** Local startup outlives a tab change. Only an open visit can start polling. */
+  prime(host2) {
+    if (this.closed || this.loading || this.registerState !== "pending") return;
+    this.loading = true;
+    host2.spawn(async (task) => {
+      try {
+        const register = await this.readLocal();
+        if (this.closed || this.registerState !== "pending") return;
+        this.update(register.entries);
+        if (!register.entries.length && register.revision === null) this.factories = null;
+        this.boards.select(this.selected);
+        task.notify();
+        if (await this.boards.restoreSummaries() && !this.closed) {
+          this.publish();
+          task.notify();
+        }
+      } catch {
+        if (!this.closed && this.registerState === "pending") {
+          this.registerFailed();
+          task.notify();
+        }
+      } finally {
+        this.loading = false;
+        if (this.open) this.refresh(task);
+      }
+    });
+  }
   registerFailed() {
     this.registerState = "failed";
     this.notice = "Cannot read the factory register. Saved boards have been left in place.";
@@ -107643,12 +107751,14 @@ var LiveFactories = class {
     }
   }
   close() {
+    this.closed = true;
     this.open = false;
     this.serial++;
     this.boards.update([]);
   }
   update(entries) {
     this.registerState = "ready";
+    this.registeredCount = entries.length;
     if (this.notice) this.state = { kind: "never-loaded" };
     this.notice = null;
     this.allPaused = entries.length > 0 && entries.every((entry) => entry.paused);
@@ -107664,7 +107774,12 @@ var LiveFactories = class {
   }
   refresh(host2, manual = false, id) {
     if (!(this.open && isWindowVisible())) return;
-    if (this.registerState === "failed" && !manual) return;
+    if (this.loading) return;
+    if (this.registerState !== "ready") {
+      if (manual) this.registerState = "pending";
+      this.prime(host2);
+      return;
+    }
     if (manual && this.registerState === "ready") this.boards.retry(id);
     if (this.running) {
       this.queued = true;
@@ -107674,21 +107789,6 @@ var LiveFactories = class {
     const serial = this.serial;
     host2.spawn(async (task) => {
       try {
-        if (this.registerState !== "ready") {
-          this.registerState = "pending";
-          const register = await readRegister();
-          if (this.serial !== serial) return;
-          if (!register.entries.length && register.revision === null) {
-            this.update([]);
-            this.factories = null;
-            task.notify();
-            return;
-          }
-          this.update(register.entries);
-          this.boards.select(this.selected);
-          this.publish();
-          task.notify();
-        }
         if (!this.factories) return;
         while (this.boards.needsCache()) {
           const changed = await this.boards.tick();
@@ -107707,11 +107807,6 @@ var LiveFactories = class {
         } while (this.boards.moreInitial());
       } catch {
         if (this.serial !== serial) return;
-        if (this.registerState !== "ready") {
-          this.registerFailed();
-          task.notify();
-          return;
-        }
         this.notice = "Could not refresh the boards. Saved boards have been left in place.";
         this.state = { kind: "failed", failure: this.notice };
         task.notify();
@@ -107843,7 +107938,7 @@ var LiveData = class {
       this.agentUsage.maybePoll(input, tickHost);
       this.agentAway.maybePoll(input, tickHost);
     }
-    if (!this.factoryLoader.maybeAutoRefresh(tickHost, this.snapshots.nowMs)) {
+    if (nav.camera.tab !== "factories" || !this.factoryLoader.maybeAutoRefresh(tickHost, this.snapshots.nowMs)) {
       cx.notify();
     }
   }
@@ -107865,21 +107960,22 @@ var LiveData = class {
       cx.notify();
     }
   }
-  leaveDemo(cx) {
+  leaveDemo(cx, inFactories = false) {
     const host2 = loaderHost(cx);
     if (!isChecking()) {
       const input = readHerdrInput();
       this.agentUsage.maybePoll(input, host2);
       this.agentAway.maybePoll(input, host2);
     }
-    return this.factoryLoader.maybeAutoRefresh(host2, Date.now());
+    return inFactories && this.factoryLoader.maybeAutoRefresh(host2, Date.now());
   }
   current(demoMode) {
     return this.snapshots.currentData(
       demoMode,
       this.factoryLoader.snapshot().activeFactory,
       this.liveFactories.factories,
-      this.agentUsage
+      this.agentUsage,
+      this.liveFactories.registerStatus
     );
   }
   close(cx) {
@@ -107907,6 +108003,7 @@ var LiveData = class {
   syncView(nav, cx) {
     const camera = nav.camera;
     const active = !nav.demoMode && camera.tab === "factories" && !isChecking();
+    if (!(nav.demoMode || isChecking())) this.liveFactories.prime(loaderHost(cx));
     this.liveFactories.visit(active, active ? camera.factoryId : null, loaderHost(cx));
     this.factorySettings.visitGuide(
       !isChecking() && cameraFields(camera).settingsSection === "guide",
@@ -109025,9 +109122,11 @@ function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handle
     onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
   });
 }
-function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, stats) {
+function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home2) {
   return card2(t, {
     id: "rail-board-setup",
+    fixedHeight: narrowWindow ? 78 : 90,
+    tooltip: home2.hint,
     fullWidth: false,
     surface: "panel",
     tone: "neutral",
@@ -109035,9 +109134,9 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, stats) {
     gap: "tiny",
     focused: focusedId === "rail-board-setup",
     headerZone: sectionEyebrow(t, "Factories"),
-    contentZone: div216().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.link).child(stats ? `${stats.count} registered  →` : "No factories yet,"),
-    footerZone: div216().text_size(TEXT_SIZE.caption).text_color(stats ? t.textDim : t.link).truncate().child(stats ? `${stats.moving} moving` : "add one  →"),
-    onClick: (cx) => stats ? handlers.onSelectTab("factories", cx) : handlers.onAddFactory(cx)
+    contentZone: div216().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home2.line),
+    footerZone: div216().text_size(TEXT_SIZE.caption).text_color(home2.settings ? t.link : t.textDim).truncate().child(home2.detail),
+    onClick: (cx) => home2.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
   });
 }
 function renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, focusedId, handlers) {
@@ -109347,18 +109446,20 @@ function renderLeftRail(props2) {
           onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
         })
       );
-    if (showLowerCards && (snapshot.registered || !props2.factoryBoardConfigured))
+    if (showLowerCards && (snapshot.registered || !props2.factoryBoardConfigured)) {
+      const home2 = factoryHome(snapshot, nowMs);
       items2.push(
         button(t, {
           id: "rail-board-setup",
-          label: snapshot.factories.length > 0 ? String(snapshot.factories.length) : "+",
-          tooltip: snapshot.factories.length > 0 ? "Open Factories" : "No factories yet, add one",
+          ...home2.label ? { label: home2.label } : { icon: ICONS.factory },
+          tooltip: home2.hint,
           focused: focusedId === "rail-board-setup",
           size: "toolbar",
           layout: "auto",
-          onClick: (cx) => snapshot.factories.length ? handlers.onSelectTab("factories", cx) : handlers.onAddFactory(cx)
+          onClick: (cx) => home2.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
         })
       );
+    }
     if (showLowerCards && scale === "planet" && planetId !== null && index.bodyById.has(planetId)) {
       for (const prev of [true, false]) {
         const id = prev ? "rail-peer-prev" : "rail-peer-next";
@@ -109390,16 +109491,7 @@ function renderLeftRail(props2) {
   }
   if (tab === "universe" && (snapshot.registered || !props2.factoryBoardConfigured) && showLowerCards) {
     items.push(
-      renderBoardSetupCard(
-        t,
-        narrowWindow,
-        focusedId,
-        handlers,
-        snapshot.factories.length > 0 ? {
-          count: snapshot.factories.length,
-          moving: snapshot.factories.filter((f) => factoryActivity(f, nowMs).moving).length
-        } : void 0
-      )
+      renderBoardSetupCard(t, narrowWindow, focusedId, handlers, factoryHome(snapshot, nowMs))
     );
   }
   if (showLowerCards && tab === "universe") {
@@ -109583,11 +109675,10 @@ function renderNeedsYouButton(props2, focusedId) {
 function renderDecisionsSlot(props2, focusedId) {
   const { t, snapshot, narrowWindow, handlers } = props2;
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
-  if (snapshot.factories.length === 0) {
-    return div218().w(slotWidth).h(CONTROL.buttonH).flex_none();
-  }
   const current = props2.factoryId === null ? null : props2.index.factoryById.get(props2.factoryId) ?? null;
-  const { count, unread } = decisionTotal(snapshot.factories, current);
+  const badge3 = decisionBadge(snapshot.factories, current);
+  if (!badge3) return div218().w(slotWidth).h(CONTROL.buttonH).flex_none();
+  const { count, unread, hint } = badge3;
   const plus = unread > 0 ? "+" : "";
   return toggleChip(t, {
     id: "top-factory-decisions",
@@ -109598,7 +109689,7 @@ function renderDecisionsSlot(props2, focusedId) {
     width: slotWidth,
     icon: ICONS.factory,
     focused: focusedId === "top-factory-decisions",
-    tooltip: current === null ? allFactoriesDecisionHint(unread) : "Factory cards awaiting decision (kept separate from live agent alerts)",
+    tooltip: hint,
     onClick: (cx) => handlers.onOpenFactoryDecisions(cx)
   });
 }
@@ -109947,7 +110038,8 @@ var SimianSpace = class extends View {
     if (isSection(prevCam, "components") && !isSection(nextCam, "components"))
       this.components.clearFocus();
     if (isSection(prevCam, "about") && !isSection(nextCam, "about")) this.focus.clearAboutError();
-    if (action.type === "toggle-demo" && !next.demoMode && this.live.leaveDemo(cx)) return;
+    if (action.type === "toggle-demo" && !next.demoMode && this.live.leaveDemo(cx, next.camera.tab === "factories"))
+      return;
     cx.notify();
   }
   onRootMouseDown(event, cx) {

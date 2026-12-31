@@ -399,6 +399,8 @@ export interface SimianSpaceSnapshot {
   workstations: WorkstationItem[];
   attentionQueue: AttentionItem[];
   registered?: boolean;
+  /** Number of saved entries, including paused boards, once the local read succeeds. */
+  factoryRegister?: 'pending' | 'failed' | number;
   factories: Factory[];
   events: TimelineEvent[];
 }
