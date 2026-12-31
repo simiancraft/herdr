@@ -30511,6 +30511,8 @@ var FRAME = 104;
 var SIDE = 60;
 var MOON_SIZE = 30;
 var MAX_ORBITS = 4;
+var SLIDE_MS = simianSpaceTokens().motion.normalMs;
+var tracks = /* @__PURE__ */ new WeakMap();
 function renderAgentStrip(p) {
   if (!agentStripSpace(p.canvasWidth, p.canvasHeight)) return null;
   const planets = p.index.orderedBodies.filter((b) => b.role === "planet");
@@ -30523,7 +30525,8 @@ function renderAgentStrip(p) {
     defaultIndex: planets.findIndex((b) => b.id === active)
   });
   const gap = SPACE.s8;
-  const available = p.canvasWidth - 2 * SPACE.s24 - 2 * RULE.hairline;
+  const inset = p.canvasWidth < 306 ? SPACE.s8 : SPACE.s24;
+  const available = p.canvasWidth - 2 * inset - 2 * RULE.hairline;
   const count = Math.max(1, Math.min(5, Math.floor((available + gap) / (TILE_WIDTH + gap))));
   const first = Math.max(
     0,
@@ -30553,13 +30556,43 @@ function renderAgentStrip(p) {
       ).child(arrow("next"))
     );
   }
+  const owner = p.motionOwner;
+  if (!owner || p.reducedMotion || planets.length <= count) {
+    if (owner) tracks.delete(owner);
+    return strip.child(
+      h_flex11().w_full().gap(gap).children(
+        planets.slice(first, first + count).map((planet, i) => renderTile(p, planet, api.isSelected(first + i)))
+      )
+    );
+  }
+  const width = Math.min(TILE_WIDTH + SIDE * 3, Math.floor((available + gap) / count) - gap);
+  const stride = width + gap;
+  const start = Math.max(0, first - 1);
+  const cards = planets.slice(start, first + count + 1);
+  const track = h_flex11().id(trackId(owner, first, stride)).relative().left(0 - first * stride).transition("left", { duration: SLIDE_MS, easing: "ease-out" }).flex_none().w((start + cards.length) * stride - gap).pl(start * stride).gap(gap).children(
+    cards.map((planet, offset) => {
+      const index = start + offset;
+      const visible = index >= first && index < first + count;
+      return renderTile(p, planet, api.isSelected(index), visible).flex_none().w(width);
+    })
+  );
   return strip.child(
-    h_flex11().w_full().gap(gap).children(
-      planets.slice(first, first + count).map((planet, i) => renderTile(p, planet, api.isSelected(first + i)))
-    )
+    h_flex11().id("agent-strip-viewport").w_full().max_w(count * stride - gap).overflow_hidden().child(track)
   );
 }
-function renderTile(p, planet, active) {
+function trackId(owner, first, stride) {
+  const prior = tracks.get(owner);
+  const now = Date.now();
+  const delta = first - (prior?.first ?? first);
+  const direction = Math.sign(delta);
+  const reset = prior && (prior.stride !== stride || Math.abs(delta) > 1 || delta !== 0 && direction === prior.direction && now - prior.started < SLIDE_MS);
+  const revision = (prior?.revision ?? 0) + (reset ? 1 : 0);
+  if (!prior || reset || delta !== 0) {
+    tracks.set(owner, { first, stride, revision, direction: reset ? 0 : direction, started: now });
+  }
+  return `agent-strip-track-${revision}`;
+}
+function renderTile(p, planet, active, visible = true) {
   const { t } = p;
   const moons = p.index.moonsByParent.get(planet.id) ?? [];
   const name = bodyLabel(planet);
@@ -30576,32 +30609,43 @@ function renderTile(p, planet, active) {
   const age = formatShortAge(planet.sinceMs, p.nowMs, planet.sinceSource);
   const narrow = p.canvasWidth < 306;
   const info = (narrow ? h_flex11().flex_wrap().w(SIDE * 2 + SPACE.s5) : v_flex11().w(SIDE)).gap(SPACE.s5).children([
-    metric(t, "◔", share === null ? null : `${share}%`, t.cyan, "Context used"),
-    metric(t, "↗", rate === null ? null : String(rate), t.link, "Output tokens per second"),
-    metric(t, "◷", age, t.text, "Time in state"),
-    metric(t, "◌", String(moons.length), t.textMuted, "Direct helpers")
+    metric(t, visible, "◔", share === null ? null : `${share}%`, t.cyan, "Context used"),
+    metric(
+      t,
+      visible,
+      "↗",
+      rate === null ? null : String(rate),
+      t.link,
+      "Output tokens per second"
+    ),
+    metric(t, visible, "◷", age, t.text, "Time in state"),
+    metric(t, visible, "◌", String(moons.length), t.textMuted, "Direct helpers")
   ]);
-  const stack = scrollArea({
+  const satellites = (visible ? moons : moons.slice(0, MAX_ORBITS)).map(
+    (moon) => moonBody(t, {
+      id: visible ? `agent-satellite-${moon.id}` : void 0,
+      thumbSrc: p.worlds?.lookup(moon).path ?? agentIdentity(moon).icon,
+      diameter: MOON_SIZE,
+      tone: moon.status === "unknown" ? "muted" : moon.status,
+      alertKind: moon.status === "blocked" ? "attention" : moon.status === "error" ? "error" : "none",
+      selected: p.selection.kind === "body" && p.selection.bodyId === moon.id,
+      tooltip: visible ? `${bodyLabel(moon)} · ${STATUS_PRESENTATION[moon.status].label}
+${formatSoftwareLine(moon)}` : void 0,
+      onClick: visible ? (cx) => p.navigate(moon.id, true, cx) : void 0
+    })
+  );
+  const stack = visible ? scrollArea({
     id: `agent-stack-${planet.id}`,
     width: SIDE,
     height: FRAME,
     align: "center",
     gap: SPACE.s2,
-    itemZones: moons.map(
-      (moon) => moonBody(t, {
-        id: `agent-satellite-${moon.id}`,
-        thumbSrc: p.worlds?.lookup(moon).path ?? agentIdentity(moon).icon,
-        diameter: MOON_SIZE,
-        tone: moon.status === "unknown" ? "muted" : moon.status,
-        alertKind: moon.status === "blocked" ? "attention" : moon.status === "error" ? "error" : "none",
-        selected: p.selection.kind === "body" && p.selection.bodyId === moon.id,
-        tooltip: `${bodyLabel(moon)} · ${STATUS_PRESENTATION[moon.status].label}
-${formatSoftwareLine(moon)}`,
-        onClick: (cx) => p.navigate(moon.id, true, cx)
-      })
-    )
-  });
-  return v_flex11().id(`agent-tile-${planet.id}`).flex_1().min_w(SPACE.s0).max_w(TILE_WIDTH + SIDE * 3).overflow_hidden().bg(t.panelBg).border(RULE.hairline).border_color(active ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_ev, cx) => p.navigate(planet.id, true, cx)).child(
+    itemZones: satellites
+  }) : v_flex11().w(SIDE).h(FRAME).overflow_hidden().items_center().gap(SPACE.s2).children(satellites);
+  return v_flex11().id(visible ? `agent-tile-${planet.id}` : `agent-buffer-${planet.id}`).flex_1().min_w(SPACE.s0).max_w(TILE_WIDTH + SIDE * 3).overflow_hidden().bg(t.panelBg).border(RULE.hairline).border_color(active ? t.cyan : t.hairline).when(
+    visible,
+    (el) => el.cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_ev, cx) => p.navigate(planet.id, true, cx))
+  ).child(
     v_flex11().px(SPACE.s12).pt(SPACE.s8).gap(SPACE.s3).child(
       div15().text_size(TEXT_SIZE.titleSm).text_color(active ? t.cyan : t.text).truncate().child(name)
     ).child(
@@ -30615,25 +30659,25 @@ ${formatSoftwareLine(moon)}`,
           image3(brand.icon).size(SPACE.s14).flex_none().accessibility_label(brand.label)
         )
       ).child(div15().min_w(SPACE.s0).truncate().child(software))
-    ).tooltip(`${name}
-${software}`)
+    ).when(visible, (el) => el.tooltip(`${name}
+${software}`))
   ).child(
-    h_flex11().items_center().justify_between().px(SPACE.s8).py(SPACE.s4).when(!narrow, (el) => el.child(info)).child(renderOrbit(p, planet, moons, world?.path)).child(stack)
+    h_flex11().items_center().justify_between().px(SPACE.s8).py(SPACE.s4).when(!narrow, (el) => el.child(info)).child(renderOrbit(p, planet, moons, visible, world?.path)).child(stack)
   ).when(narrow, (el) => el.child(h_flex11().w_full().justify_center().pb(SPACE.s4).child(info))).child(
     h_flex11().px(SPACE.s10).py(SPACE.s5).bg(t.scrimPlate).items_center().gap(SPACE.s8).text_size(TEXT_SIZE.caption).text_color(status).child(div15().flex_none().child(`${state.glyph} ${state.label}`)).child(div15().text_color(t.textMuted).truncate().child(planet.systemName))
   );
 }
-function metric(t, glyph, value, color2, label2) {
-  return h_flex11().w(SIDE).justify_end().gap(SPACE.s4).text_size(TEXT_SIZE.caption).tooltip(`${label2}: ${value ?? "Not reported"}`).text_color(value === null ? t.textDim : color2).child(value ?? "–").child(div15().w(SPACE.s14).text_center().child(glyph));
+function metric(t, visible, glyph, value, color2, label2) {
+  return h_flex11().w(SIDE).justify_end().gap(SPACE.s4).text_size(TEXT_SIZE.caption).when(visible, (el) => el.tooltip(`${label2}: ${value ?? "Not reported"}`)).text_color(value === null ? t.textDim : color2).child(value ?? "–").child(div15().w(SPACE.s14).text_center().child(glyph));
 }
-function renderOrbit(p, planet, moons, path) {
+function renderOrbit(p, planet, moons, visible, path) {
   const rate = rateOf(planet);
-  const period2 = p.reducedMotion ? null : orbitalPeriodMs(rate);
+  const period2 = !visible || p.reducedMotion ? null : orbitalPeriodMs(rate);
   const size2 = planet.sizeBand === "large" ? 98 : planet.sizeBand === "small" ? 74 : 86;
   return h_flex11().relative().size(FRAME).flex_none().items_center().justify_center().child(
     svg5(ART.orbit).size(FRAME).absolute().left(SPACE.s0).top(SPACE.s0).text_color(p.t.cyanMuted)
   ).child(
-    path ? image3(path).size(size2).accessibility_label(bodyLabel(planet)) : svg5(ART.orbit).size(size2).text_color(p.t.textDim).accessibility_label("Planet unavailable")
+    path ? image3(path).size(size2).when(visible, (el) => el.accessibility_label(bodyLabel(planet))) : svg5(ART.orbit).size(size2).text_color(p.t.textDim).when(visible, (el) => el.accessibility_label("Planet unavailable"))
   ).children(
     moons.slice(0, MAX_ORBITS).map((moon, i) => {
       const marker = svg5(`mods/simian-space/satellite-${i}.svg`).id(`agent-orbit-${moon.id}`).size(FRAME).absolute().left(SPACE.s0).top(SPACE.s0).text_color(colorFor(p.t, moon));
@@ -37426,6 +37470,7 @@ function renderActiveCanvasZone(frame2, deps) {
     case "agents":
       return renderAgentsTab({
         stripZone: renderAgentStrip({
+          motionOwner: deps.handles,
           worlds: deps.agentWorlds,
           t,
           index,

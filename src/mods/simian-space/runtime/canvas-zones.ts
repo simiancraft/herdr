@@ -173,6 +173,7 @@ export function renderActiveCanvasZone(
     case 'agents':
       return renderAgentsTab({
         stripZone: renderAgentStrip({
+          motionOwner: deps.handles,
           worlds: deps.agentWorlds,
           t,
           index,

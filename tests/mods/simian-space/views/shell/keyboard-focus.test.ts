@@ -350,6 +350,54 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
     }
   });
 
+  test('Agents carousel tweens adjacent steps, bounds inert buffers, and snaps on distant jumps or reduced motion', () => {
+    seedLiveFleet(Array.from({ length: 80 }, (_, i) => `t${i + 1}`));
+    herdrMock.props = () => ({ tab: 'agents' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      view.render().onSizeChange?.({ width: 400, height: 760 }, cx);
+      let root = view.render();
+      const track = () => {
+        const node = findById(root, 'agent-strip-viewport')?.childNodes[0];
+        if (!node) throw new Error('Missing carousel track');
+        return node;
+      };
+      const initial = track();
+      expect(initial.childNodes).toHaveLength(2);
+      expect(initial.calls.find((call) => call.method === 'left')?.args).toEqual([0]);
+      expect(initial.calls.find((call) => call.method === 'transition')?.args[0]).toBe('left');
+      findById(root, 'agent-strip-next')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      const next = track();
+      expect(next.idName).toBe(initial.idName);
+      expect(next.childNodes).toHaveLength(3);
+      expect(next.calls.find((call) => call.method === 'left')?.args[0]).toBeLessThan(0);
+      const buffers = findNodes(next, (n) => n.idName?.startsWith('agent-buffer-') === true);
+      expect(buffers).toHaveLength(2);
+      for (const buffer of buffers) {
+        expect(findNodes(buffer, (n) => n.onClick !== null || n.tooltipText !== null)).toHaveLength(
+          0,
+        );
+      }
+      findById(root, 'agents-list')?.onItemClick?.('planet:t70', cx);
+      root = view.render();
+      expect(track().idName).not.toBe(next.idName);
+      expect(findById(root, 'agent-tile-planet:t70')).not.toBeNull();
+      expect(track().childNodes.length).toBeLessThanOrEqual(3);
+      findById(root, 'toggle-reduced-motion')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'agent-strip-viewport')).toBeNull();
+      expect(findById(root, 'agent-tile-planet:t70')).not.toBeNull();
+      expect(findNodes(root, (n) => n.idName?.startsWith('agent-buffer-') === true)).toHaveLength(
+        0,
+      );
+    } finally {
+      view.close(cx);
+    }
+  });
+
   test('narrow cards retain the full long agent label in a tooltip', () => {
     const label = 'Long agent name '.repeat(10).trim();
     seedLiveFleet(['t123'], label);
