@@ -59,6 +59,7 @@ function findById(root: MockElement, id: string): MockElement | null {
 
 const FAKE_TOKENS: Record<string, string> = {
   canvasBg: '#000000',
+  text: '#e0e0e0',
   borderStrong: '#111111',
   skyVignette: '#00000080',
   panelDenseBg: '#0a0f1d',
@@ -88,6 +89,9 @@ describe('ui/layout narrow inspector overlay occlusion', () => {
         order.push('capture');
       },
     });
+
+    // Text without a color of its own must not take Herdr's, which is dark in a light theme.
+    expect(root.calls.find((c) => c.method === 'text_color')?.args).toEqual(['#e0e0e0']);
 
     const overlay = findById(root, 'narrow-inspector-overlay');
     expect(overlay).not.toBeNull();
