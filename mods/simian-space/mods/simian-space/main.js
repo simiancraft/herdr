@@ -104578,12 +104578,18 @@ function seedOf(id) {
   for (let i = 0; i < id.length; i++) hash2 = Math.imul(hash2 ^ id.charCodeAt(i), 16777619);
   return (hash2 >>> 0) / 4294967296;
 }
-var AtlasPositions = class {
+var AtlasPositions = class _AtlasPositions {
   sites = /* @__PURE__ */ new Map();
   activity = /* @__PURE__ */ new Map();
   bounds = { x: 0, y: 0, width: 1, height: 1 };
   maxPadding = 0;
   movedUntil = 0;
+  // Live departures preserve empty lanes. Only reconsider their cost between visits.
+  compactAlternative(snapshot) {
+    const fresh = new _AtlasPositions();
+    fresh.prepare(snapshot);
+    return this.bounds.width * this.bounds.height > 1.5 * fresh.bounds.width * fresh.bounds.height ? fresh : null;
+  }
   prepare(snapshot) {
     const previous = this.sites;
     const sites = /* @__PURE__ */ new Map();
@@ -105203,8 +105209,11 @@ var AtlasView = class {
   }
   positions = new AtlasPositions();
   galaxies = new Galaxies();
-  prepare(snapshot) {
-    const changed = this.positions.prepare(snapshot);
+  prepare(snapshot, returning = false) {
+    const updated = this.positions.prepare(snapshot);
+    const compact = returning ? this.positions.compactAlternative(snapshot) : null;
+    if (compact) this.positions = compact;
+    const changed = updated || compact !== null;
     this.hints.clear();
     if (changed) {
       this.padding = -1;
@@ -105230,6 +105239,7 @@ var AtlasView = class {
       snapshot.machines.map((m) => m.id),
       this.positions.activity
     );
+    return compact !== null;
   }
   render(p) {
     const { camera, t } = p;
@@ -107131,6 +107141,17 @@ var Explorer = class {
     this.reveal = null;
     this.chosen = selection;
     return true;
+  }
+  returnToUniverse(snapshot) {
+    if (this.mode !== "atlas" || !this.prepared) return;
+    const repacked = this.atlas.prepare(snapshot, true);
+    this.requested = snapshot;
+    this.prepared = snapshot;
+    if (repacked) {
+      this.cameras.atlas.stop();
+      this.cameras.atlas.initialized = false;
+      this.reveal ??= this.chosen.kind === "none" ? null : this.chosen;
+    }
   }
   cards() {
     this.mode = "cards";
@@ -116409,6 +116430,8 @@ var SimianSpace = class extends View2 {
         prev.camera.tab === "tree" || prev.camera.tab === "universe" ? prev.selection : void 0
       );
     }
+    if (prev.camera.tab !== "universe" && next.camera.tab === "universe")
+      this.explorer.returnToUniverse(snapshot);
     this.live.syncView(next, cx);
     if (next.laneFilter !== prev.laneFilter) this.handles.syncFilter(next.laneFilter);
     this.handles.syncScroll(prev, next, snapshot, index);

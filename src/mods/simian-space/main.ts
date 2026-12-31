@@ -295,6 +295,8 @@ export default class SimianSpace extends View {
         prev.camera.tab === 'tree' || prev.camera.tab === 'universe' ? prev.selection : undefined,
       );
     }
+    if (prev.camera.tab !== 'universe' && next.camera.tab === 'universe')
+      this.explorer.returnToUniverse(snapshot);
     this.live.syncView(next, cx);
     if (next.laneFilter !== prev.laneFilter) this.handles.syncFilter(next.laneFilter);
     this.handles.syncScroll(prev, next, snapshot, index);

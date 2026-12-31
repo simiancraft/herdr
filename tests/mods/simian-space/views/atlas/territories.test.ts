@@ -134,3 +134,20 @@ test('a growing orbit in a crowded system keeps neighboring stars nearby', () =>
     expect(Math.hypot(s.x - next.x, s.y - next.y)).toBeLessThan(span / 10);
   }
 });
+
+test('only a return with more than 50 percent excess area warrants a fresh layout', () => {
+  const map = new AtlasPositions();
+  const small = fleet([[1]]);
+  map.prepare(fleet([[35]]));
+  const before = { ...map.bounds };
+  map.prepare(small);
+  expect(map.bounds).toEqual(before);
+  const fresh = map.compactAlternative(small);
+  if (!fresh) throw new Error('Expected a smaller map');
+  expect(fresh.bounds.width).toBeLessThan(before.width);
+  expect(fresh.compactAlternative(small)).toBeNull();
+  map.bounds = { ...fresh.bounds, width: fresh.bounds.width * 1.5 };
+  expect(map.compactAlternative(small)).toBeNull();
+  map.bounds.width++;
+  expect(map.compactAlternative(small)).not.toBeNull();
+});

@@ -189,6 +189,17 @@ export class Explorer {
     this.chosen = selection;
     return true;
   }
+  returnToUniverse(snapshot: SimianSpaceSnapshot) {
+    if (this.mode !== 'atlas' || !this.prepared) return;
+    const repacked = this.atlas.prepare(snapshot, true);
+    this.requested = snapshot;
+    this.prepared = snapshot;
+    if (repacked) {
+      this.cameras.atlas.stop();
+      this.cameras.atlas.initialized = false;
+      this.reveal ??= this.chosen.kind === 'none' ? null : this.chosen;
+    }
+  }
   cards() {
     this.mode = 'cards';
     this.frozen = null;
