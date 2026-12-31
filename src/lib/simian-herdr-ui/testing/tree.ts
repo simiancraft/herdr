@@ -9,7 +9,11 @@
 import type { Context } from 'gpui-kit';
 import { createKitHost, formatPartAddress, type KitHost } from '../adapter/host.ts';
 import { enablePartMetaTracking, getPartMeta } from '../adapter/meta.ts';
-import { clearSuppressedKeyboardClicks, type KitRenderContext } from '../adapter/render-part.ts';
+import {
+  clearSuppressedKeyboardClicks,
+  type KitRenderContext,
+  releaseHeldKeyboardActivation,
+} from '../adapter/render-part.ts';
 import type { KitDensity, KitSkin } from '../skins/contract.ts';
 import { NEUTRAL_SKIN } from '../skins/neutral.ts';
 import { type KitTokens, resolveKitTokens } from '../skins/tokens.ts';
@@ -579,6 +583,28 @@ export function createTreeDriver(
         cursor.onKeyDown(keyEvent, cx);
       }
       cursor = parents.get(cursor);
+    }
+
+    if (mods?.isHeld !== true) {
+      releaseHeldKeyboardActivation(key);
+      const upState = { stopped: false, notified: false };
+      const upCx = createDriverCx(upState);
+      const upEvent = {
+        key,
+        keystroke: keyEvent.keystroke,
+        key_char: keyEvent.key_char,
+        modifiers,
+      };
+      let upCursor: InspectableNode | undefined = startNode;
+      while (upCursor !== undefined && !upState.stopped) {
+        if (upCursor.onKeyUp !== null) {
+          upCursor.onKeyUp(upEvent, upCx);
+        }
+        upCursor = parents.get(upCursor);
+      }
+      if (upState.notified) {
+        dispatchState.notified = true;
+      }
     }
 
     syncActiveDomIdFromHost();

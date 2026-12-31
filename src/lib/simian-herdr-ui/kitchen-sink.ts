@@ -13,7 +13,14 @@ import { type Context, div, type KeyEvent, type NativeElement } from 'gpui-kit';
 import { window as herdrWindow } from 'herdr';
 import { applySkinStyle, hasVectorPaintSupport } from './adapter/apply-skin.ts';
 import type { KitHost } from './adapter/host.ts';
-import { type KitRenderContext, resolveRenderEnvironment } from './adapter/render-part.ts';
+import {
+  armKeyboardActivationGuard,
+  clearSuppressedKeyboardClicks,
+  consumeSuppressedKeyboardClick,
+  type KitRenderContext,
+  releaseHeldKeyboardActivation,
+  resolveRenderEnvironment,
+} from './adapter/render-part.ts';
 import { KIT_CATALOGUE } from './catalogue.ts';
 import { renderButton } from './components/button/button.ts';
 import {
@@ -424,10 +431,20 @@ export function renderCatalogueJumpPill(options: {
   applySkinStyle(pill, style, options.id, { reducedMotion: options.styles.reducedMotion });
   pill.child(options.label);
 
+  const canTakeKeyboard = isTabStop || isFocused;
   const onPress = options.onPress;
   const onMoveFocus = options.onMoveFocus;
   if (onPress !== undefined) {
+    if (canTakeKeyboard) {
+      pill.on_mouse_down('left', () => {
+        clearSuppressedKeyboardClicks(options.id);
+      });
+    }
     pill.on_click((_ev, cx: Context) => {
+      if (consumeSuppressedKeyboardClick(options.id)) {
+        cx.stop_propagation();
+        return;
+      }
       cx.stop_propagation();
       options.host?.focusPart(options.id, cx);
       options.host?.recordInteraction(options.id, 'pointer');
@@ -436,6 +453,11 @@ export function renderCatalogueJumpPill(options: {
         cx.notify();
       }
     });
+    if (canTakeKeyboard) {
+      pill.on_key_up((keyEv: KeyEvent) => {
+        releaseHeldKeyboardActivation(keyEv.key, options.id);
+      });
+    }
   }
   if (onPress !== undefined || onMoveFocus !== undefined) {
     pill.on_key_down((keyEv: KeyEvent, cx: Context) => {
@@ -444,8 +466,9 @@ export function renderCatalogueJumpPill(options: {
         onPress !== undefined &&
         (lower === 'enter' || lower === 'return' || lower === 'space' || lower === ' ')
       ) {
+        const alreadyHeld = armKeyboardActivationGuard(options.id, keyEv);
         cx.stop_propagation();
-        if (keyEv.is_held !== true) {
+        if (alreadyHeld !== true) {
           options.host?.focusPart(options.id, cx);
           options.host?.recordInteraction(options.id, 'keyboard');
           onPress();
