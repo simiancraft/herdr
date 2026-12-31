@@ -1493,9 +1493,9 @@ function filterAfterwardsAgainstObserved(records, spans, changes) {
   const spansByMachine = collectObservedSpansByMachine(coalesced, sortedChanges);
   const out = [];
   for (const rec of records) {
-    const machineKey = rec.machine ?? "";
-    const machineSpans = spansByMachine.get(machineKey) ?? [];
-    const termTurnTimes = rec.terminal !== null ? observedTurnsByTerminal.get(`${machineKey}|${rec.terminal}`) ?? [] : [];
+    const machineKey2 = rec.machine ?? "";
+    const machineSpans = spansByMachine.get(machineKey2) ?? [];
+    const termTurnTimes = rec.terminal !== null ? observedTurnsByTerminal.get(`${machineKey2}|${rec.terminal}`) ?? [] : [];
     const keptTurns = [];
     for (const turn of rec.turns) {
       if (isTimestampInsideSpans(turn.atMs, machineSpans)) continue;
@@ -58315,11 +58315,11 @@ function machineKeyFromAddress(address) {
   const slash = address.indexOf("/");
   return slash > 0 ? address.slice(0, slash) : null;
 }
-function machineIdOf(machineKey) {
-  return machineKey === null ? LOCAL_MACHINE_ID : `${REMOTE_MACHINE_ID_PREFIX}${machineKey}`;
+function machineIdOf(machineKey2) {
+  return machineKey2 === null ? LOCAL_MACHINE_ID : `${REMOTE_MACHINE_ID_PREFIX}${machineKey2}`;
 }
-function machineLabelOf(machineKey) {
-  return machineKey === null ? "This computer" : machineKey;
+function machineLabelOf(machineKey2) {
+  return machineKey2 === null ? "This computer" : machineKey2;
 }
 function spaceSystemIdOf(spaceId) {
   return `${SPACE_SYSTEM_ID_PREFIX}${spaceId}`;
@@ -58376,8 +58376,8 @@ function createsCycle(childAddress, candidateParent, bodyMap) {
   }
   return false;
 }
-function resolveDirectSpaceFields(machineKey, agentSpace, spaceLabel, spaceById) {
-  return resolveSpaceRef(machineKey, agentSpace, spaceById) ?? resolveSpaceRef(machineKey, spaceLabel, spaceById);
+function resolveDirectSpaceFields(machineKey2, agentSpace, spaceLabel, spaceById) {
+  return resolveSpaceRef(machineKey2, agentSpace, spaceById) ?? resolveSpaceRef(machineKey2, spaceLabel, spaceById);
 }
 function resolveInheritedSpace(address, spaceParentByAddress, directSpaceByAddress) {
   const direct = directSpaceByAddress.get(address) ?? null;
@@ -58416,7 +58416,7 @@ function createDraftFromTerminal(term, agent, pane) {
   }
   const status = termStatus === "idle" && agent?.status === "done" ? "done" : termStatus;
   const agentMatchesDisplayedStatus = agent === void 0 || agent.status === status || status === "done" && agent.status === "idle";
-  const machineKey = machineKeyFromAddress(term.address);
+  const machineKey2 = machineKeyFromAddress(term.address);
   const title2 = cleanTerminalTitle(term.title ?? agent?.title ?? pane?.title ?? null, term.address);
   const { label: label3, labelKind } = chooseLabel(
     agent?.paneName ?? pane?.name ?? null,
@@ -58439,7 +58439,7 @@ function createDraftFromTerminal(term, agent, pane) {
   const unreadCompletion = status !== "done" ? false : agent === void 0 ? null : agent.status === "done" ? true : agent.status === "idle" ? false : null;
   const body = makeBody({
     address: term.address,
-    machineKey,
+    machineKey: machineKey2,
     paneId: agent?.pane ?? pane?.pane ?? null,
     label: label3,
     labelKind,
@@ -58463,14 +58463,14 @@ function createDraftFromTerminal(term, agent, pane) {
   return {
     body,
     parentAddress: null,
-    machineKey,
+    machineKey: machineKey2,
     rawParent: term.parent,
     agentSpace: agent?.space ?? null,
     spaceLabel: term.spaceLabel
   };
 }
 function createDraftFromAgentFallback(agent, pane) {
-  const machineKey = machineKeyFromAddress(agent.address);
+  const machineKey2 = machineKeyFromAddress(agent.address);
   const title2 = cleanTerminalTitle(agent.title ?? pane?.title ?? null, agent.address);
   const { label: label3, labelKind } = chooseLabel(
     agent.paneName ?? pane?.name ?? null,
@@ -58482,7 +58482,7 @@ function createDraftFromAgentFallback(agent, pane) {
   const software = agent.app ?? agent.programName ?? null;
   const body = makeBody({
     address: agent.address,
-    machineKey,
+    machineKey: machineKey2,
     paneId: agent.pane ?? pane?.pane ?? null,
     label: label3,
     labelKind,
@@ -58505,7 +58505,7 @@ function createDraftFromAgentFallback(agent, pane) {
   return {
     body,
     parentAddress: null,
-    machineKey,
+    machineKey: machineKey2,
     rawParent: null,
     agentSpace: agent.space,
     spaceLabel: null
@@ -58535,14 +58535,14 @@ function chooseLabel(paneName, hcName, template, title2, address) {
   }
   return { label: address, labelKind: "address" };
 }
-function resolveSpaceRef(machineKey, ref, spaceById) {
+function resolveSpaceRef(machineKey2, ref, spaceById) {
   if (ref === null || ref.length === 0) return null;
   if (ref.includes("/")) {
     return spaceById.get(ref) ?? null;
   }
-  if (machineKey !== null) {
-    const prefixed = spaceById.get(`${machineKey}/${ref}`);
-    return prefixed !== void 0 && prefixed.machine === machineKey ? prefixed : null;
+  if (machineKey2 !== null) {
+    const prefixed = spaceById.get(`${machineKey2}/${ref}`);
+    return prefixed !== void 0 && prefixed.machine === machineKey2 ? prefixed : null;
   }
   const localSpace = spaceById.get(ref);
   return localSpace !== void 0 && localSpace.machine === null ? localSpace : null;
@@ -58712,7 +58712,7 @@ function parseAgentAwayStdout(stdout) {
   }
   return out;
 }
-function buildAwayMachineProjection(machineKey, parsedRecords, liveByPid) {
+function buildAwayMachineProjection(machineKey2, parsedRecords, liveByPid) {
   const afterwardsByDate = /* @__PURE__ */ new Map();
   const talksByDate = /* @__PURE__ */ new Map();
   const allTalks = [];
@@ -58720,7 +58720,7 @@ function buildAwayMachineProjection(machineKey, parsedRecords, liveByPid) {
   for (const rec of parsedRecords) {
     const binding = rec.matchedPid !== null ? liveByPid.get(rec.matchedPid) : void 0;
     const parsedAddr = binding !== void 0 ? parseHistoryAgentAddress(binding.address, binding.createdMs) : null;
-    const machine = parsedAddr !== null ? parsedAddr.machine : machineKey;
+    const machine = parsedAddr !== null ? parsedAddr.machine : machineKey2;
     const terminal = parsedAddr !== null ? parsedAddr.terminal : null;
     const startMs = parsedAddr !== null ? parsedAddr.startMs : null;
     const state = terminal !== null ? "live" : "ended";
@@ -59616,11 +59616,11 @@ function collectLiveAgentTargets(input) {
     if (term.state === "finished") continue;
     const isAgent = isLiveTerminalState(term.state) ? term.status !== null : agentAddresses.has(term.address);
     if (!isAgent) continue;
-    const machineKey = machineKeyFromAddress(term.address);
-    if (unavailableMachines.has(machineKey)) continue;
+    const machineKey2 = machineKeyFromAddress(term.address);
+    if (unavailableMachines.has(machineKey2)) continue;
     targets.push({
       address: term.address,
-      machineKey,
+      machineKey: machineKey2,
       createdMs: term.createdMs ?? null,
       foregroundPid: term.foregroundPid ?? term.pid ?? null
     });
@@ -59628,11 +59628,11 @@ function collectLiveAgentTargets(input) {
   for (const agent of input.agents) {
     if (seen.has(agent.address)) continue;
     seen.add(agent.address);
-    const machineKey = machineKeyFromAddress(agent.address);
-    if (unavailableMachines.has(machineKey)) continue;
+    const machineKey2 = machineKeyFromAddress(agent.address);
+    if (unavailableMachines.has(machineKey2)) continue;
     targets.push({
       address: agent.address,
-      machineKey,
+      machineKey: machineKey2,
       createdMs: null,
       foregroundPid: null
     });
@@ -59848,12 +59848,12 @@ var AgentAwayPoller = class {
       if (term.state === "finished") continue;
       const isAgent = isLiveTerminalState(term.state) ? term.status !== null : agentAddresses.has(term.address);
       if (!isAgent) continue;
-      const machineKey = machineKeyFromAddress(term.address);
-      if (unavailableMachines.has(machineKey)) continue;
-      readyMachineByKey.set(machineIdOf(machineKey), machineKey);
+      const machineKey2 = machineKeyFromAddress(term.address);
+      if (unavailableMachines.has(machineKey2)) continue;
+      readyMachineByKey.set(machineIdOf(machineKey2), machineKey2);
       liveTargets.push({
         address: term.address,
-        machineKey,
+        machineKey: machineKey2,
         createdMs: term.createdMs ?? null,
         foregroundPid: term.foregroundPid ?? term.pid ?? null
       });
@@ -59861,12 +59861,12 @@ var AgentAwayPoller = class {
     for (const agent of input.agents) {
       if (seenAddresses.has(agent.address)) continue;
       seenAddresses.add(agent.address);
-      const machineKey = machineKeyFromAddress(agent.address);
-      if (unavailableMachines.has(machineKey)) continue;
-      readyMachineByKey.set(machineIdOf(machineKey), machineKey);
+      const machineKey2 = machineKeyFromAddress(agent.address);
+      if (unavailableMachines.has(machineKey2)) continue;
+      readyMachineByKey.set(machineIdOf(machineKey2), machineKey2);
       liveTargets.push({
         address: agent.address,
-        machineKey,
+        machineKey: machineKey2,
         createdMs: null,
         foregroundPid: null
       });
@@ -59909,10 +59909,10 @@ var AgentAwayPoller = class {
       }
     }
     const out = [];
-    for (const [bKey, machineKey] of readyMachineByKey.entries()) {
-      if (machineKey === null && this.deps.localPlatform() === "windows") continue;
+    for (const [bKey, machineKey2] of readyMachineByKey.entries()) {
+      if (machineKey2 === null && this.deps.localPlatform() === "windows") continue;
       out.push({
-        machineKey,
+        machineKey: machineKey2,
         liveByPid: pidsByMachineId.get(bKey) ?? /* @__PURE__ */ new Map()
       });
     }
@@ -61137,8 +61137,8 @@ var AgentUsagePoller = class {
   hasPolledConfigRecently(nowMs) {
     return this.lastConfigCheckMs > 0 && nowMs - this.lastConfigCheckMs < this.pollIntervalMs;
   }
-  isMachineDue(machineKey, nowMs) {
-    const key = machineIdOf(machineKey);
+  isMachineDue(machineKey2, nowMs) {
+    const key = machineIdOf(machineKey2);
     const last = this.lastPollAtByMachineKey.get(key);
     return last === void 0 || nowMs - last >= this.pollIntervalMs;
   }
@@ -63166,8 +63166,8 @@ function resolveSpacesAndPlacement(bodyMap, statuslessLiveTerminals, spaceById) 
   for (const space of spaceById.values()) {
     systemMachineIdBySystemId.set(spaceSystemIdOf(space.id), machineIdOf(space.machine));
   }
-  for (const machineKey of unassignedMachines) {
-    const mid = machineIdOf(machineKey);
+  for (const machineKey2 of unassignedMachines) {
+    const mid = machineIdOf(machineKey2);
     systemMachineIdBySystemId.set(unassignedSystemIdOf(mid), mid);
   }
   for (const body of allBodies) {
@@ -63212,10 +63212,10 @@ function resolveMachinesAndConnections(input, spaceById, bodyMap, machineByKey) 
     }
   }
   const connectionByMachineId = /* @__PURE__ */ new Map();
-  for (const machineKey of orderedMachineKeys) {
+  for (const machineKey2 of orderedMachineKeys) {
     connectionByMachineId.set(
-      machineIdOf(machineKey),
-      connectionStateOf(machineByKey.get(machineKey))
+      machineIdOf(machineKey2),
+      connectionStateOf(machineByKey.get(machineKey2))
     );
   }
   return { orderedMachineKeys, connectionByMachineId };
@@ -63308,16 +63308,16 @@ function buildLiveSystems(spaceById, orderedMachineKeys, unassignedMachines, sys
       )
     );
   }
-  for (const machineKey of orderedMachineKeys) {
-    if (!unassignedMachines.has(machineKey)) continue;
-    const machineId = machineIdOf(machineKey);
+  for (const machineKey2 of orderedMachineKeys) {
+    if (!unassignedMachines.has(machineKey2)) continue;
+    const machineId = machineIdOf(machineKey2);
     const sysId = unassignedSystemIdOf(machineId);
     systems.push(
       makeSystem(
         {
           id: sysId,
           machineId,
-          machineName: machineLabelOf(machineKey),
+          machineName: machineLabelOf(machineKey2),
           name: "Unassigned",
           named: false,
           unassigned: true,
@@ -63341,14 +63341,14 @@ function buildLiveMachines(orderedMachineKeys, connectionByMachineId, systems, m
       systemIdsByMachine.set(sys.machineId, [sys.id]);
     }
   }
-  return orderedMachineKeys.map((machineKey) => {
-    const machineId = machineIdOf(machineKey);
+  return orderedMachineKeys.map((machineKey2) => {
+    const machineId = machineIdOf(machineKey2);
     const connection = connectionByMachineId.get(machineId) ?? "unknown";
     const counts = machineCounts.get(machineId);
     return {
       id: machineId,
-      machineKey,
-      displayName: machineLabelOf(machineKey),
+      machineKey: machineKey2,
+      displayName: machineLabelOf(machineKey2),
       connection,
       lastSeenMs: null,
       systemIds: systemIdsByMachine.get(machineId) ?? [],
@@ -113591,8 +113591,476 @@ var IssueReader = class {
   }
 };
 
+// src/mods/simian-space/io/factory-records.ts
+import { mkdir as mkdir5 } from "fs/promises";
+import { appHome as appHome8, checking as checking13, exec as exec6, readTextFile as readTextFile10, writeTextFile as writeTextFile8 } from "herdr";
+
+// src/mods/simian-space/model/factory/record-file.ts
+var RECORD_FILE_VERSION = 1;
+var NO_PROGRESS = {
+  cursor: null,
+  complete: false,
+  reachesMs: null,
+  sinceMs: null
+};
+function emptyStoredRecord(factoryId) {
+  return {
+    factoryId,
+    writtenMs: 0,
+    lease: null,
+    pausedUntilMs: null,
+    completeFromMs: null,
+    listed: [],
+    repositories: []
+  };
+}
+function emptyRepository(name) {
+  return {
+    name,
+    startedMs: null,
+    asOfMs: null,
+    updatedMs: null,
+    pulls: NO_PROGRESS,
+    issues: NO_PROGRESS,
+    pullRequests: [],
+    issueTimes: []
+  };
+}
+function serializeStoredRecord(record) {
+  return JSON.stringify({
+    version: RECORD_FILE_VERSION,
+    factory: record.factoryId,
+    written: record.writtenMs,
+    lease: record.lease === null ? null : [record.lease.owner, record.lease.untilMs],
+    paused: record.pausedUntilMs,
+    from: record.completeFromMs,
+    listed: record.listed,
+    repositories: record.repositories.map((repo) => ({
+      name: repo.name,
+      started: repo.startedMs,
+      asof: repo.asOfMs,
+      updated: repo.updatedMs,
+      pulls: progressRow(repo.pulls),
+      issues: progressRow(repo.issues),
+      p: repo.pullRequests.map((pull) => [
+        pull.number,
+        toSeconds(pull.openedMs),
+        pull.mergedMs === null ? null : toSeconds(pull.mergedMs)
+      ]),
+      i: repo.issueTimes.map((issue) => [
+        issue.number,
+        toSeconds(issue.openedMs),
+        issue.closedMs === null ? null : toSeconds(issue.closedMs),
+        issue.points
+      ])
+    }))
+  });
+}
+function parseStoredRecord(text2, factoryId) {
+  const raw = parseJson2(text2);
+  if (!isRecord(raw) || raw.version !== RECORD_FILE_VERSION || raw.factory !== factoryId || !isNonNegativeSafeInt(raw.written) || !(isNullableEpoch(raw.paused) && isNullableEpoch(raw.from)) || !isNames(raw.listed) || !Array.isArray(raw.repositories)) {
+    return null;
+  }
+  const lease = parseLease(raw.lease);
+  if (lease === void 0) return null;
+  const repositories = [];
+  const names = /* @__PURE__ */ new Set();
+  for (const entry of raw.repositories) {
+    const repo = parseRepository(entry);
+    if (repo === null || names.has(repo.name)) return null;
+    names.add(repo.name);
+    repositories.push(repo);
+  }
+  return {
+    factoryId,
+    writtenMs: raw.written,
+    lease,
+    pausedUntilMs: raw.paused,
+    completeFromMs: raw.from,
+    listed: raw.listed,
+    repositories
+  };
+}
+function isNewerRecordFile(text2) {
+  const raw = parseJson2(text2);
+  return isRecord(raw) && isPositiveSafeInt(raw.version) && raw.version > RECORD_FILE_VERSION;
+}
+function newerRecord(a, b) {
+  if (a === null) return b;
+  if (b === null) return a;
+  return b.writtenMs > a.writtenMs ? b : a;
+}
+function parseJson2(text2) {
+  try {
+    return JSON.parse(text2);
+  } catch {
+    return null;
+  }
+}
+function toSeconds(ms) {
+  return Math.floor(ms / 1e3);
+}
+function progressRow(progress2) {
+  return [progress2.cursor, progress2.complete ? 1 : 0, progress2.reachesMs, progress2.sinceMs];
+}
+function isNullableEpoch(value) {
+  return value === null || isValidEpochMs(value);
+}
+function isSeconds(value) {
+  return isNonNegativeSafeInt(value) && isValidEpochMs(value * 1e3);
+}
+function isNames(value) {
+  return Array.isArray(value) && value.every((name) => typeof name === "string" && name !== "");
+}
+function parseLease(raw) {
+  if (raw === null) return null;
+  if (!Array.isArray(raw) || raw.length !== 2) return void 0;
+  const [owner, untilMs] = raw;
+  if (typeof owner !== "string" || owner.length === 0 || !isValidEpochMs(untilMs)) {
+    return void 0;
+  }
+  return { owner, untilMs };
+}
+function parseProgress(raw) {
+  if (!Array.isArray(raw) || raw.length !== 4) return null;
+  const [first, complete, reachesMs, sinceMs] = raw;
+  const cursor = first === null ? null : typeof first === "string" && first ? first : void 0;
+  if (cursor === void 0) return null;
+  if (complete !== 0 && complete !== 1) return null;
+  if (!(isNullableEpoch(reachesMs) && isNullableEpoch(sinceMs))) return null;
+  return { cursor, complete: complete === 1, reachesMs, sinceMs };
+}
+function parseRepository(raw) {
+  if (!isRecord(raw) || typeof raw.name !== "string" || raw.name.length === 0) return null;
+  if (!(isNullableEpoch(raw.started) && isNullableEpoch(raw.updated))) return null;
+  if (!isNullableEpoch(raw.asof)) return null;
+  const pulls = parseProgress(raw.pulls);
+  const issues = parseProgress(raw.issues);
+  if (pulls === null || issues === null || !Array.isArray(raw.p) || !Array.isArray(raw.i)) {
+    return null;
+  }
+  const pullRequests = [];
+  const pullNumbers = /* @__PURE__ */ new Set();
+  for (const row2 of raw.p) {
+    if (!Array.isArray(row2) || row2.length !== 3) return null;
+    const [number, opened, merged] = row2;
+    if (!(isPositiveSafeInt(number) && isSeconds(opened)) || pullNumbers.has(number)) return null;
+    if (merged !== null && !isSeconds(merged)) return null;
+    pullNumbers.add(number);
+    pullRequests.push({
+      number,
+      openedMs: opened * 1e3,
+      mergedMs: merged === null ? null : merged * 1e3
+    });
+  }
+  const issueTimes = [];
+  const issueNumbers = /* @__PURE__ */ new Set();
+  for (const row2 of raw.i) {
+    if (!Array.isArray(row2) || row2.length !== 4) return null;
+    const [number, opened, closed, points] = row2;
+    if (!(isPositiveSafeInt(number) && isSeconds(opened)) || issueNumbers.has(number)) {
+      return null;
+    }
+    if (closed !== null && !isSeconds(closed)) return null;
+    if (points !== null && !isNonNegativeSafeInt(points)) return null;
+    issueNumbers.add(number);
+    issueTimes.push({
+      number,
+      openedMs: opened * 1e3,
+      closedMs: closed === null ? null : closed * 1e3,
+      points
+    });
+  }
+  return {
+    name: raw.name,
+    startedMs: raw.started,
+    asOfMs: raw.asof,
+    updatedMs: raw.updated,
+    pulls,
+    issues,
+    pullRequests,
+    issueTimes
+  };
+}
+
+// src/mods/simian-space/model/factory/record-page.ts
+var RECORD_PAGE_SIZE = 100;
+var LOW_RATE_LIMIT = 500;
+function recordQuery(kind, order) {
+  const orderBy = order === "first" ? "{field:CREATED_AT,direction:ASC}" : "{field:UPDATED_AT,direction:DESC}";
+  const connection = kind === "pulls" ? "pullRequests" : "issues";
+  const fields = kind === "pulls" ? "number createdAt updatedAt mergedAt closedAt state" : "number createdAt updatedAt closedAt state labels(first:20){nodes{name}}";
+  return [
+    "query($owner:String!,$name:String!,$after:String){",
+    " rateLimit{remaining resetAt}",
+    " repository(owner:$owner,name:$name){",
+    "  nameWithOwner",
+    `  ${connection}(first:${RECORD_PAGE_SIZE},after:$after,orderBy:${orderBy}){`,
+    "   pageInfo{hasNextPage endCursor}",
+    `   nodes{${fields}}`,
+    "  }",
+    " }",
+    "}"
+  ].join("\n");
+}
+function recordArgs(request) {
+  const parts = splitRepository(request.repository);
+  if (parts === null) return null;
+  const args = [
+    "api",
+    "graphql",
+    // The status and headers carry GitHub's clock and, when refused, when to come back.
+    "--include",
+    "-f",
+    `query=${recordQuery(request.kind, request.order)}`,
+    "-f",
+    `owner=${parts.owner}`,
+    "-f",
+    `name=${parts.name}`
+  ];
+  if (request.after !== null) args.push("-f", `after=${request.after}`);
+  return args;
+}
+function sizePoints(labels2) {
+  for (const label3 of labels2) {
+    const match = /^size:\s*(\d{1,4})$/i.exec(label3.trim());
+    const digits = match?.[1];
+    if (digits !== void 0) return Number(digits);
+  }
+  return null;
+}
+function parseRecordPage(result, request) {
+  const answer = splitAnswer(result.stdout);
+  const raw = parseJson3(answer.body);
+  const serverMs = parseTime(answer.headers.get("date"));
+  if (isRateLimited(answer.status, raw)) {
+    return { kind: "rate-limited", retryInMs: retryIn(answer.headers, serverMs) };
+  }
+  if (isRecord(raw) && Array.isArray(raw.errors) && raw.errors.length > 0) {
+    const missing = raw.errors.some(isUnreadableRepository);
+    return missing ? { kind: "not-read", reason: "missing" } : { kind: "failed" };
+  }
+  if (result.code !== 0) return { kind: "failed" };
+  if (!(isRecord(raw) && isRecord(raw.data)) || serverMs === null) return { kind: "malformed" };
+  const repository = raw.data.repository;
+  if (repository === null) return { kind: "not-read", reason: "missing" };
+  if (!isRecord(repository) || typeof repository.nameWithOwner !== "string") {
+    return { kind: "malformed" };
+  }
+  if (repository.nameWithOwner.toLowerCase() !== request.repository.toLowerCase()) {
+    return { kind: "not-read", reason: "renamed" };
+  }
+  const connection = repository[request.kind === "pulls" ? "pullRequests" : "issues"];
+  if (!(isRecord(connection) && Array.isArray(connection.nodes))) return { kind: "malformed" };
+  const pageInfo = connection.pageInfo;
+  if (!isRecord(pageInfo) || typeof pageInfo.hasNextPage !== "boolean") {
+    return { kind: "malformed" };
+  }
+  const endCursor = typeof pageInfo.endCursor === "string" && pageInfo.endCursor.length > 0 ? pageInfo.endCursor : null;
+  if (pageInfo.hasNextPage && (endCursor === null || endCursor === request.after)) {
+    return { kind: "malformed" };
+  }
+  const rateLimit = parseRateLimit(raw.data.rateLimit);
+  if (rateLimit === void 0) return { kind: "malformed" };
+  const items = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const node of connection.nodes) {
+    const item = parseItem(node, request.kind);
+    if (item === null || seen.has(item.number)) return { kind: "malformed" };
+    seen.add(item.number);
+    items.push(item);
+  }
+  const { hasNextPage } = pageInfo;
+  return { kind: "page", items, hasNextPage, endCursor, rateLimit, serverMs };
+}
+function isUnreadableRepository(error) {
+  if (!isRecord(error)) return false;
+  if (error.type === "NOT_FOUND") return true;
+  return error.type === "FORBIDDEN" && Array.isArray(error.path) && error.path[0] === "repository";
+}
+function splitAnswer(stdout) {
+  const headers = /* @__PURE__ */ new Map();
+  if (!stdout.startsWith("HTTP/")) return { status: null, headers, body: stdout };
+  const gap = /\r?\n\r?\n/.exec(stdout);
+  const head = gap === null ? stdout : stdout.slice(0, gap.index);
+  const body = gap === null ? "" : stdout.slice(gap.index + gap[0].length);
+  const [first = "", ...lines] = head.split(/\r?\n/);
+  for (const line of lines) {
+    const colon = line.indexOf(":");
+    if (colon > 0) {
+      headers.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
+    }
+  }
+  const status = Number(first.split(" ")[1]);
+  return { status: Number.isInteger(status) ? status : null, headers, body };
+}
+function isRateLimited(status, raw) {
+  if (!isRecord(raw)) return false;
+  const errors = Array.isArray(raw.errors) ? raw.errors : [];
+  const typed = errors.some(
+    (error) => isRecord(error) && (error.type === "RATE_LIMITED" || error.type === "RATE_LIMIT")
+  );
+  if (typed) return true;
+  const messages = [raw, ...errors].map(
+    (entry) => isRecord(entry) && typeof entry.message === "string" ? entry.message : ""
+  );
+  const refused = status === 403 || status === 429;
+  const wanted = refused ? /rate limit/i : /secondary rate limit/i;
+  return messages.some((message) => wanted.test(message));
+}
+function retryIn(headers, serverMs) {
+  const after = Number(headers.get("retry-after") ?? Number.NaN);
+  if (Number.isFinite(after) && after > 0) return after * 1e3;
+  const reset = Number(headers.get("x-ratelimit-reset") ?? Number.NaN);
+  if (headers.get("x-ratelimit-remaining") !== "0" || serverMs === null) return null;
+  return Number.isFinite(reset) && reset * 1e3 > serverMs ? reset * 1e3 - serverMs : null;
+}
+function splitRepository(repository) {
+  const match = /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})$/.exec(repository);
+  const owner = match?.[1];
+  const name = match?.[2];
+  if (owner === void 0 || name === void 0) return null;
+  return { owner, name };
+}
+function parseJson3(text2) {
+  if (text2.trim().length === 0) return null;
+  try {
+    return JSON.parse(text2);
+  } catch {
+    return null;
+  }
+}
+function parseTime(value) {
+  if (typeof value !== "string") return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) && ms >= 0 ? ms : null;
+}
+function parseRateLimit(raw) {
+  if (raw === null || raw === void 0) return null;
+  if (!(isRecord(raw) && isNonNegativeSafeInt(raw.remaining))) return void 0;
+  const resetMs = parseTime(raw.resetAt);
+  if (resetMs === null) return void 0;
+  return { remaining: raw.remaining, resetMs };
+}
+function parseItem(node, kind) {
+  if (!(isRecord(node) && isPositiveSafeInt(node.number))) return null;
+  const openedMs = parseTime(node.createdAt);
+  const updatedMs = parseTime(node.updatedAt);
+  if (openedMs === null || updatedMs === null || typeof node.state !== "string") return null;
+  if (kind === "pulls") {
+    if (node.state !== "MERGED") {
+      return { number: node.number, openedMs, updatedMs, doneMs: null, points: null };
+    }
+    const mergedMs = parseTime(node.mergedAt);
+    if (mergedMs === null) return null;
+    return { number: node.number, openedMs, updatedMs, doneMs: mergedMs, points: null };
+  }
+  const labels2 = node.labels;
+  if (!(isRecord(labels2) && Array.isArray(labels2.nodes))) return null;
+  const names = [];
+  for (const label3 of labels2.nodes) {
+    if (!isRecord(label3) || typeof label3.name !== "string") return null;
+    names.push(label3.name);
+  }
+  const points = sizePoints(names);
+  if (node.state !== "CLOSED") {
+    return { number: node.number, openedMs, updatedMs, doneMs: null, points };
+  }
+  const closedMs = parseTime(node.closedAt);
+  if (closedMs === null) return null;
+  return { number: node.number, openedMs, updatedMs, doneMs: closedMs, points };
+}
+
+// src/mods/simian-space/io/factory-records.ts
+var RECORDS_DIR = "data/simian-space/records";
+var PAGE_TIMEOUT_MS = 3e4;
+function recordPath(factoryId, deps) {
+  return `${recordsDir(deps)}/${checkedId(factoryId)}.json`;
+}
+function createRecordIo(deps = {}) {
+  return {
+    checking: () => (deps.checking ?? checking13)(),
+    load: (factoryId) => loadRecordFile(factoryId, deps),
+    save: (record, expected) => saveRecordFile(record, expected, deps),
+    page: (machine, request) => readRecordPage(machine, request, deps)
+  };
+}
+async function loadRecordFile(factoryId, deps = {}) {
+  const read = deps.readTextFile ?? readTextFile10;
+  let text2;
+  try {
+    text2 = await read(recordPath(factoryId, deps));
+  } catch {
+    return { kind: "unreadable", text: null, preserved: false };
+  }
+  if (text2 === null) return { kind: "missing" };
+  const record = parseStoredRecord(text2, factoryId);
+  if (record !== null) return { kind: "ok", record, text: text2 };
+  if (isNewerRecordFile(text2)) return { kind: "newer" };
+  if ((deps.checking ?? checking13)()) return { kind: "unreadable", text: text2, preserved: false };
+  const preserved = await setAside(
+    `${recordsDir(deps)}/${checkedId(factoryId)}.unreadable.json`,
+    text2,
+    read,
+    deps.writeTextFile ?? writeTextFile8
+  );
+  return { kind: "unreadable", text: text2, preserved };
+}
+async function saveRecordFile(record, expected, deps = {}) {
+  if ((deps.checking ?? checking13)()) return { saved: false, reason: "checking" };
+  const text2 = serializeStoredRecord(record);
+  const bytes = utf8ByteLength3(text2);
+  if (bytes > (deps.maxBytes ?? MAX_CACHE_BYTES)) return { saved: false, reason: "too-large" };
+  const path = recordPath(record.factoryId, deps);
+  const write = deps.writeTextFile ?? writeTextFile8;
+  const read = deps.readTextFile ?? readTextFile10;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await write(path, text2, expected);
+      return { saved: true, text: text2, bytes };
+    } catch {
+      let found;
+      try {
+        found = await read(path);
+      } catch {
+        return { saved: false, reason: "write-failed" };
+      }
+      if (found !== expected) return { saved: false, reason: "changed" };
+      if (attempt > 0 || expected !== null) return { saved: false, reason: "write-failed" };
+      try {
+        await (deps.mkdir ?? mkdir5)(recordsDir(deps), { recursive: true });
+      } catch {
+        return { saved: false, reason: "write-failed" };
+      }
+    }
+  }
+  return { saved: false, reason: "write-failed" };
+}
+async function readRecordPage(machine, request, deps = {}) {
+  const args = recordArgs(request);
+  if (args === null) return { kind: "not-read", reason: "missing" };
+  if ((deps.checking ?? checking13)()) return { kind: "failed" };
+  try {
+    const result = await (deps.exec ?? exec6)("gh", args, {
+      on: machine,
+      timeout: PAGE_TIMEOUT_MS
+    });
+    return parseRecordPage(result, request);
+  } catch {
+    return { kind: "failed" };
+  }
+}
+function recordsDir(deps) {
+  const home2 = (deps?.appHome ?? appHome8)().replace(/[\\/]+$/, "");
+  return `${home2}/${RECORDS_DIR}`;
+}
+function checkedId(factoryId) {
+  if (!/^f-[a-z0-9-]{1,64}$/.test(factoryId)) throw new Error("Invalid factory ID.");
+  return factoryId;
+}
+
 // src/mods/simian-space/io/repository-activity.ts
-import { checking as checking13, exec as exec6 } from "herdr";
+import { checking as checking14, exec as exec7 } from "herdr";
 
 // src/mods/simian-space/model/factory/repository-moments.ts
 var MOMENTS_KEPT_MAX = 200;
@@ -113662,7 +114130,7 @@ var SEARCH = `query($queryText:String!,$after:String){
  }
 }`;
 async function readRepositoryActivity(repositories, source) {
-  if (checking13() || !source.current()) throw new Error("Activity read cancelled.");
+  if (checking14() || !source.current()) throw new Error("Activity read cancelled.");
   const days = Array.from({ length: 14 }, (_, i) => {
     const date = new Date(source.now);
     date.setHours(0, 0, 0, 0);
@@ -113704,7 +114172,7 @@ async function readRepositoryActivity(repositories, source) {
         if (!source.current() || timeout <= 0) throw new Error("Activity read interrupted.");
         const args = ["api", "graphql", "-f", `query=${SEARCH}`, "-f", `queryText=${query}`];
         if (cursor !== null) args.push("-f", `after=${cursor}`);
-        const response = await (source.run ?? exec6)("gh", args, { on: source.machine, timeout });
+        const response = await (source.run ?? exec7)("gh", args, { on: source.machine, timeout });
         if (response.code !== 0 || !source.current() || Date.now() >= deadline)
           throw new Error("Activity unavailable.");
         const raw = JSON.parse(response.stdout);
@@ -114028,6 +114496,577 @@ function failFactoryLoad(state, failure) {
   }
 }
 
+// src/mods/simian-space/model/factory/record-progress.ts
+var RECORD_UPDATE_INTERVAL_MS = 15 * 6e4;
+var RECORD_RETRY_MS = 5 * 6e4;
+var RECORD_OVERLAP_MS = 5 * 6e4;
+var RECORD_STALE_MS = 2 * RECORD_UPDATE_INTERVAL_MS;
+var RECORD_LEASE_MS = 3 * 6e4;
+var MAX_RECORD_BYTES = 1048576;
+var RECORD_ROOM = 0.9;
+var NO_NOTES = { notRead: [], failure: null, pausedUntilMs: null };
+function repositoryKey(name) {
+  return name.trim().toLowerCase();
+}
+function withRepositories(record, names) {
+  const known = new Set(record.repositories.map((repo) => repo.name));
+  const added = [];
+  for (const name of names) {
+    const key = repositoryKey(name);
+    if (known.has(key)) continue;
+    known.add(key);
+    added.push(emptyRepository(key));
+  }
+  if (added.length === 0) return record;
+  return { ...record, repositories: [...record.repositories, ...added] };
+}
+function repositoryOf(record, name) {
+  const key = repositoryKey(name);
+  return record?.repositories.find((repo) => repo.name === key) ?? emptyRepository(key);
+}
+function replaceRepository(record, repo) {
+  const found = record.repositories.some((entry) => entry.name === repo.name);
+  return {
+    ...record,
+    repositories: found ? record.repositories.map((entry) => entry.name === repo.name ? repo : entry) : [...record.repositories, repo]
+  };
+}
+function firstReadingComplete(repo) {
+  return repo.pulls.complete && repo.issues.complete;
+}
+function firstReadingRequest(repo) {
+  if (!repo.pulls.complete) {
+    return { repository: repo.name, kind: "pulls", order: "first", after: repo.pulls.cursor };
+  }
+  if (!repo.issues.complete) {
+    return { repository: repo.name, kind: "issues", order: "first", after: repo.issues.cursor };
+  }
+  return null;
+}
+function applyFirstPage(repo, kind, page, startedMs) {
+  const progress2 = kind === "pulls" ? repo.pulls : repo.issues;
+  let reachesMs = progress2.reachesMs;
+  for (const item of page.items) {
+    if (reachesMs === null || item.openedMs > reachesMs) reachesMs = item.openedMs;
+  }
+  const nextProgress = {
+    cursor: page.hasNextPage ? page.endCursor : null,
+    complete: !page.hasNextPage,
+    reachesMs,
+    sinceMs: progress2.sinceMs
+  };
+  const merged = mergeItems({ ...repo, startedMs: repo.startedMs ?? startedMs }, kind, page.items);
+  const next = kind === "pulls" ? { ...merged, pulls: nextProgress } : { ...merged, issues: nextProgress };
+  if (!firstReadingComplete(next)) return next;
+  return {
+    ...next,
+    pulls: { ...next.pulls, sinceMs: next.pulls.sinceMs ?? next.startedMs },
+    issues: { ...next.issues, sinceMs: next.issues.sinceMs ?? next.startedMs }
+  };
+}
+function updateDue(repo, nowMs) {
+  if (!firstReadingComplete(repo)) return false;
+  return repo.updatedMs === null || nowMs - repo.updatedMs >= RECORD_UPDATE_INTERVAL_MS;
+}
+function hasWork(record, names, nowMs) {
+  return names.some((name) => {
+    const repo = repositoryOf(record, name);
+    return !firstReadingComplete(repo) || updateDue(repo, nowMs);
+  });
+}
+function updateRequest(repo, kind, after) {
+  return { repository: repo.name, kind, order: "update", after };
+}
+function applyUpdatePage(repo, kind, page) {
+  const progress2 = kind === "pulls" ? repo.pulls : repo.issues;
+  const floorMs = (progress2.sinceMs ?? 0) - RECORD_OVERLAP_MS;
+  let newestMs = null;
+  let oldestMs = null;
+  for (const item of page.items) {
+    if (newestMs === null || item.updatedMs > newestMs) newestMs = item.updatedMs;
+    if (oldestMs === null || item.updatedMs < oldestMs) oldestMs = item.updatedMs;
+  }
+  const changed = page.items.filter((item) => item.updatedMs >= floorMs);
+  const more = page.hasNextPage && oldestMs !== null && oldestMs >= floorMs;
+  return { repo: mergeItems(repo, kind, changed), more, newestMs };
+}
+function finishUpdate(repo, newest, updatedMs, asOfMs) {
+  return {
+    ...repo,
+    pulls: { ...repo.pulls, sinceMs: laterOf(repo.pulls.sinceMs, newest.pulls) },
+    issues: { ...repo.issues, sinceMs: laterOf(repo.issues.sinceMs, newest.issues) },
+    asOfMs,
+    updatedMs
+  };
+}
+function rateLimitLow(rateLimit) {
+  return rateLimit !== null && rateLimit.remaining < LOW_RATE_LIMIT;
+}
+function fitRecord(record, maxBytes) {
+  let next = withoutDropped(record);
+  let size2 = serializeStoredRecord(next).length;
+  if (size2 <= maxBytes) return next;
+  if (next.listed.length > 0) {
+    const listed = new Set(next.listed);
+    next = { ...next, repositories: next.repositories.filter((repo) => listed.has(repo.name)) };
+    size2 = serializeStoredRecord(next).length;
+  }
+  const target = Math.floor(maxBytes * RECORD_ROOM);
+  while (size2 > target) {
+    const times = itemTimes(next);
+    const oldest = times[0];
+    if (oldest === void 0) break;
+    const count = Math.max(1, Math.ceil(times.length * (1 - target / size2)));
+    const at = times[Math.min(count, times.length - 1)] ?? oldest;
+    const completeFromMs = at > oldest ? at : times.find((t) => t > oldest) ?? oldest + 1e3;
+    next = withoutDropped({ ...next, completeFromMs });
+    size2 = serializeStoredRecord(next).length;
+  }
+  return next;
+}
+function toFactoryRecord(record, names, readAtMs) {
+  const pullRequests = [];
+  const issues = [];
+  for (const name of names) {
+    const repo = repositoryOf(record, name);
+    pullRequests.push(...repo.pullRequests);
+    issues.push(...repo.issueTimes);
+  }
+  return { factoryId: record.factoryId, readAtMs, pullRequests, issues };
+}
+function recordState(record, names, notes, nowMs) {
+  const keys = uniqueKeys(names);
+  if (notes.failure === "unreadable-file" || notes.failure === "newer-version") {
+    return { kind: "failed", reason: notes.failure, repositories: keys };
+  }
+  if (notes.notRead.length > 0) {
+    return { kind: "failed", reason: "not-read", repositories: uniqueKeys(notes.notRead) };
+  }
+  if (keys.length === 0) return { kind: "not-started" };
+  const repos = keys.map((key) => repositoryOf(record, key));
+  const whole = wholeRecord(record, keys, repos);
+  const pausedUntilMs = laterOf(notes.pausedUntilMs, record?.pausedUntilMs ?? null);
+  if (pausedUntilMs !== null && pausedUntilMs > nowMs) {
+    const paused = { kind: "paused", untilMs: pausedUntilMs, reason: "rate-limit" };
+    return whole === null ? { ...paused, record: null } : { ...paused, ...whole.kept };
+  }
+  if (notes.failure !== null) {
+    if (whole !== null) {
+      const reason = notes.failure === "read-failed" ? "update-failed" : "not-saved";
+      return { kind: "stale", ...whole.kept, readAtMs: whole.readAtMs, reason };
+    }
+    const unfinished = repos.filter((repo) => !firstReadingComplete(repo)).map((r) => r.name);
+    return { kind: "failed", reason: notes.failure, repositories: unfinished };
+  }
+  if (whole === null) return unfinishedState(repos);
+  const { kept, readAtMs } = whole;
+  const readHereMs = Math.min(...repos.map((repo) => repo.updatedMs ?? record?.writtenMs ?? nowMs));
+  if (nowMs - readHereMs > RECORD_STALE_MS) {
+    return { kind: "stale", ...kept, readAtMs, reason: "out-of-date" };
+  }
+  return { kind: "ready", ...kept, readAtMs };
+}
+function pausedFactoryState(record, notes) {
+  if (notes.failure === "unreadable-file" || notes.failure === "newer-version") {
+    return { kind: "failed", reason: notes.failure, repositories: record?.listed ?? [] };
+  }
+  const keys = record?.listed ?? [];
+  if (keys.length === 0) return { kind: "not-started" };
+  const repos = keys.map((key) => repositoryOf(record, key));
+  const whole = wholeRecord(record, keys, repos);
+  if (whole === null) return unfinishedState(repos);
+  return { kind: "stale", ...whole.kept, readAtMs: whole.readAtMs, reason: "factory-paused" };
+}
+function wholeRecord(record, keys, repos) {
+  const readAtMs = repos.every(firstReadingComplete) ? readAtOf(repos) : null;
+  if (record === null || readAtMs === null) return null;
+  const kept = {
+    record: toFactoryRecord(record, keys, readAtMs),
+    completeFromMs: record.completeFromMs
+  };
+  return { kept, readAtMs };
+}
+function unfinishedState(repos) {
+  const started = repos.some((repo) => repo.startedMs !== null);
+  if (!started) return { kind: "not-started" };
+  return { kind: "reading", ...readingProgress(repos) };
+}
+function withoutDropped(record) {
+  const from = record.completeFromMs;
+  if (from === null) return record;
+  return {
+    ...record,
+    repositories: record.repositories.map((repo) => ({
+      ...repo,
+      pullRequests: repo.pullRequests.filter((pull) => (pull.mergedMs ?? pull.openedMs) >= from),
+      issueTimes: repo.issueTimes.filter((issue) => (issue.closedMs ?? issue.openedMs) >= from)
+    }))
+  };
+}
+function itemTimes(record) {
+  const times = [];
+  for (const repo of record.repositories) {
+    for (const pull of repo.pullRequests) times.push(pull.mergedMs ?? pull.openedMs);
+    for (const issue of repo.issueTimes) times.push(issue.closedMs ?? issue.openedMs);
+  }
+  return times.sort((a, b) => a - b);
+}
+function mergeItems(repo, kind, items) {
+  if (items.length === 0) return repo;
+  if (kind === "pulls") {
+    const pulls = /* @__PURE__ */ new Map();
+    for (const pull of repo.pullRequests) pulls.set(pull.number, pull);
+    for (const item of items) {
+      pulls.set(item.number, {
+        number: item.number,
+        openedMs: item.openedMs,
+        mergedMs: item.doneMs
+      });
+    }
+    return { ...repo, pullRequests: [...pulls.values()].sort(byNumberAscending) };
+  }
+  const issues = /* @__PURE__ */ new Map();
+  for (const issue of repo.issueTimes) issues.set(issue.number, issue);
+  for (const item of items) {
+    issues.set(item.number, {
+      number: item.number,
+      openedMs: item.openedMs,
+      closedMs: item.doneMs,
+      points: item.points
+    });
+  }
+  return { ...repo, issueTimes: [...issues.values()].sort(byNumberAscending) };
+}
+function byNumberAscending(a, b) {
+  return a.number - b.number;
+}
+function uniqueKeys(names) {
+  return [...new Set(names.map(repositoryKey))];
+}
+function laterOf(a, b) {
+  if (a === null) return b;
+  if (b === null) return a;
+  return Math.max(a, b);
+}
+function readAtOf(repos) {
+  let readAtMs = null;
+  for (const repo of repos) {
+    const at = repo.asOfMs ?? repo.startedMs;
+    if (at === null) return null;
+    if (readAtMs === null || at < readAtMs) readAtMs = at;
+  }
+  return readAtMs;
+}
+function readingProgress(repos) {
+  let from = null;
+  let items = 0;
+  const reaches = [];
+  for (const repo of repos) {
+    items += repo.pullRequests.length + repo.issueTimes.length;
+    for (const row2 of [...repo.pullRequests, ...repo.issueTimes]) {
+      if (from === null || row2.openedMs < from) from = row2.openedMs;
+    }
+    if (!repo.pulls.complete) reaches.push(repo.pulls.reachesMs);
+    if (!repo.issues.complete) reaches.push(repo.issues.reachesMs);
+  }
+  let reachesMs = null;
+  for (const at of reaches) {
+    if (at === null) return { from, reachesMs: null, items };
+    if (reachesMs === null || at < reachesMs) reachesMs = at;
+  }
+  return { from, reachesMs, items };
+}
+
+// src/mods/simian-space/runtime/factory-records.ts
+var MAX_RECORD_RUNS = 2;
+var KINDS = ["pulls", "issues"];
+var FactoryRecords = class {
+  slots = /* @__PURE__ */ new Map();
+  machinePauses = /* @__PURE__ */ new Map();
+  /** Ids with a run in flight; a run outlives the slot of a removed factory until its page. */
+  running = /* @__PURE__ */ new Set();
+  closed = false;
+  now;
+  owner;
+  options;
+  constructor(options) {
+    this.options = options;
+    this.now = options.now ?? Date.now;
+    this.owner = options.owner ?? `w-${Date.now().toString(36)}-${Math.random().toString(36)}`;
+  }
+  /** Sets the factories to keep. A removed factory's file stays on disk for when it returns. */
+  update(factories) {
+    const next = /* @__PURE__ */ new Map();
+    for (const factory of factories) {
+      const old = this.slots.get(factory.id);
+      if (old === void 0) {
+        next.set(factory.id, {
+          factory,
+          stored: null,
+          text: null,
+          loaded: false,
+          newer: false,
+          nextMs: 0,
+          notes: NO_NOTES,
+          generation: 0
+        });
+        continue;
+      }
+      if (old.factory.machine !== factory.machine || old.factory.paused !== factory.paused || keysOf(old.factory.repositories) !== keysOf(factory.repositories)) {
+        old.generation += 1;
+        if (!old.newer) old.notes = NO_NOTES;
+        old.nextMs = 0;
+      }
+      old.factory = factory;
+      next.set(factory.id, old);
+    }
+    this.slots = next;
+  }
+  /** What the view may say about one factory's record now. */
+  state(id) {
+    const slot = this.slots.get(id);
+    if (slot === void 0) return { kind: "not-started" };
+    if (slot.factory.paused) return pausedFactoryState(slot.stored, slot.notes);
+    const machinePause = this.machinePauses.get(machineKey(slot.factory.machine)) ?? null;
+    const notes = machinePause === null ? slot.notes : { ...slot.notes, pausedUntilMs: Math.max(machinePause, slot.notes.pausedUntilMs ?? 0) };
+    return recordState(slot.stored, slot.factory.repositories, notes, this.now());
+  }
+  /** True when a turn would start at least one run. */
+  due() {
+    if (this.closed || !this.options.visible() || this.options.io.checking()) return false;
+    return this.running.size < MAX_RECORD_RUNS && this.dueSlots(this.now()).length > 0;
+  }
+  /**
+   * Starts the due factories, up to two running at once, and waits for them. `notify` is
+   * called after every page that changed what `state` says. Returns whether anything changed.
+   */
+  async turn(notify) {
+    if (!this.due()) return false;
+    const free = MAX_RECORD_RUNS - this.running.size;
+    const chosen = this.dueSlots(this.now()).slice(0, free);
+    const results = await Promise.all(chosen.map((slot) => this.run(slot, notify)));
+    return results.some((changed) => changed);
+  }
+  /** Stops every run at its next page and starts no more. */
+  close() {
+    this.closed = true;
+  }
+  dueSlots(nowMs) {
+    const due = [];
+    for (const slot of this.slots.values()) {
+      if (this.running.has(slot.factory.id) || slot.newer || slot.nextMs > nowMs) continue;
+      if (slot.factory.paused) {
+        if (!slot.loaded) due.push(slot);
+        continue;
+      }
+      if (slot.factory.repositories.length === 0) continue;
+      if ((this.machinePauses.get(machineKey(slot.factory.machine)) ?? 0) > nowMs) continue;
+      if ((slot.stored?.pausedUntilMs ?? 0) > nowMs) continue;
+      if (slot.loaded && !hasWork(slot.stored, slot.factory.repositories, nowMs)) continue;
+      due.push(slot);
+    }
+    return due;
+  }
+  async run(slot, notify) {
+    const generation = slot.generation;
+    const id = slot.factory.id;
+    const current = () => !this.closed && this.options.visible() && !this.options.io.checking() && this.slots.get(id) === slot && slot.generation === generation;
+    this.running.add(id);
+    try {
+      return await this.runSlot(slot, current, notify);
+    } catch {
+      if (!current()) return false;
+      slot.notes = { ...slot.notes, failure: "read-failed" };
+      slot.nextMs = this.now() + RECORD_RETRY_MS;
+      return true;
+    } finally {
+      this.running.delete(id);
+    }
+  }
+  async runSlot(slot, current, notify) {
+    const loaded = await this.options.io.load(slot.factory.id);
+    if (!current()) return false;
+    if (loaded.kind === "newer") return leaveNewer(slot);
+    if (!adopt(slot, loaded, false)) {
+      slot.notes = { ...NO_NOTES, failure: "unreadable-file" };
+      slot.nextMs = this.now() + RECORD_RETRY_MS;
+      return true;
+    }
+    slot.loaded = true;
+    if (slot.factory.paused) return true;
+    const nowMs = this.now();
+    const lease = slot.stored?.lease ?? null;
+    if (lease !== null && lease.owner !== this.owner && lease.untilMs > nowMs) {
+      slot.nextMs = lease.untilMs;
+      return true;
+    }
+    const pausedUntilMs = slot.stored?.pausedUntilMs ?? null;
+    if (pausedUntilMs !== null && pausedUntilMs > nowMs) return true;
+    const names = slot.factory.repositories;
+    if (!hasWork(slot.stored, names, nowMs)) {
+      if (loaded.kind === "ok" && slot.stored === loaded.record) slot.notes = NO_NOTES;
+      return true;
+    }
+    slot.notes = { ...NO_NOTES, notRead: slot.notes.notRead };
+    const known = withRepositories(slot.stored ?? emptyStoredRecord(slot.factory.id), names);
+    const start = { ...known, listed: [...new Set(names.map(repositoryKey))] };
+    if (!await this.write(slot, { ...start, pausedUntilMs: null }, true, current)) return true;
+    notify();
+    for (const name of names) {
+      const outcome = await this.readRepository(slot, name, current, notify);
+      if (outcome === "stop") return true;
+      const key = repositoryKey(name);
+      const others = slot.notes.notRead.filter((entry) => entry !== key);
+      slot.notes = { ...slot.notes, notRead: outcome === "not-read" ? [...others, key] : others };
+    }
+    if (slot.stored !== null) await this.write(slot, slot.stored, false, current);
+    if (slot.notes.notRead.length > 0) slot.nextMs = this.now() + RECORD_RETRY_MS;
+    return true;
+  }
+  async readRepository(slot, name, current, notify) {
+    for (; ; ) {
+      const repo = repositoryOf(slot.stored, name);
+      const request = firstReadingRequest(repo);
+      if (request === null) break;
+      const page = await this.options.io.page(slot.factory.machine, request);
+      if (!current()) return "stop";
+      if (page.kind === "not-read") return "not-read";
+      if (page.kind !== "page") return await this.refused(slot, page, current);
+      const grown = applyFirstPage(repo, request.kind, page, page.serverMs);
+      if (!await this.writePage(slot, grown, page, current)) return "stop";
+      notify();
+      if (rateLimitLow(page.rateLimit)) return "stop";
+    }
+    const updateMs = this.now();
+    if (!updateDue(repositoryOf(slot.stored, name), updateMs)) return "done";
+    const newest = { pulls: null, issues: null };
+    let asOfMs = null;
+    for (const kind of KINDS) {
+      let after = null;
+      for (; ; ) {
+        const repo = repositoryOf(slot.stored, name);
+        const page = await this.options.io.page(
+          slot.factory.machine,
+          updateRequest(repo, kind, after)
+        );
+        if (!current()) return "stop";
+        if (page.kind === "not-read") return "not-read";
+        if (page.kind !== "page") return await this.refused(slot, page, current);
+        asOfMs ??= page.serverMs;
+        const applied = applyUpdatePage(repo, kind, page);
+        const seenMs = newest[kind];
+        if (applied.newestMs !== null && (seenMs === null || applied.newestMs > seenMs)) {
+          newest[kind] = applied.newestMs;
+        }
+        if (!await this.writePage(slot, applied.repo, page, current)) return "stop";
+        notify();
+        if (rateLimitLow(page.rateLimit)) return "stop";
+        if (!applied.more) break;
+        after = page.endCursor;
+      }
+    }
+    if (asOfMs === null) return "done";
+    const finished = finishUpdate(repositoryOf(slot.stored, name), newest, updateMs, asOfMs);
+    if (!await this.writePage(slot, finished, null, current)) return "stop";
+    notify();
+    return "done";
+  }
+  /** Writes one grown repository; a low budget pauses the factory and its machine. */
+  async writePage(slot, repo, page, current) {
+    const base = slot.stored ?? emptyStoredRecord(slot.factory.id);
+    const grown = replaceRepository(base, repo);
+    const rateLimit = page?.rateLimit ?? null;
+    if (page === null || rateLimit === null || !rateLimitLow(rateLimit)) {
+      return await this.write(slot, grown, true, current);
+    }
+    return await this.pause(slot, grown, rateLimit.resetMs - page.serverMs, current);
+  }
+  /**
+   * Pauses the factory and its machine for `waitMs` (GitHub's reset seen from GitHub's clock,
+   * so this computer's clock does not matter), or until the next try when that is not known.
+   */
+  async pause(slot, record, waitMs, current) {
+    const known = waitMs !== null && waitMs > 0 ? waitMs : RECORD_RETRY_MS;
+    const untilMs = this.now() + known;
+    slot.notes = { ...slot.notes, pausedUntilMs: untilMs };
+    this.machinePauses.set(machineKey(slot.factory.machine), untilMs);
+    return await this.write(slot, { ...record, pausedUntilMs: untilMs }, false, current);
+  }
+  /** An exhausted budget pauses. A failed page keeps what was read and waits to retry. */
+  async refused(slot, page, current) {
+    if (page.kind === "rate-limited") {
+      const record = slot.stored ?? emptyStoredRecord(slot.factory.id);
+      await this.pause(slot, record, page.retryInMs, current);
+      return "stop";
+    }
+    slot.notes = { ...slot.notes, failure: "read-failed" };
+    slot.nextMs = this.now() + RECORD_RETRY_MS;
+    if (slot.stored !== null) await this.write(slot, slot.stored, false, current);
+    return "stop";
+  }
+  /**
+   * Writes only while `current()`, and only over the file this window last saw. When another
+   * window changed it first, its copy is taken and this run ends.
+   */
+  async write(slot, record, keepLease, current) {
+    if (!current()) return false;
+    const nowMs = this.now();
+    const next = fitRecord(
+      {
+        ...record,
+        writtenMs: Math.max(nowMs, (slot.stored?.writtenMs ?? 0) + 1),
+        lease: keepLease ? { owner: this.owner, untilMs: nowMs + RECORD_LEASE_MS } : null
+      },
+      this.options.maxBytes ?? MAX_RECORD_BYTES
+    );
+    const result = await this.options.io.save(next, slot.text);
+    if (result.saved) {
+      slot.stored = next;
+      slot.text = result.text;
+      return true;
+    }
+    if (result.reason === "checking") return false;
+    slot.nextMs = this.now() + RECORD_RETRY_MS;
+    if (result.reason === "changed") {
+      const loaded = await this.options.io.load(slot.factory.id);
+      if (loaded.kind === "newer") leaveNewer(slot);
+      else if (!adopt(slot, loaded, true)) slot.notes = { ...NO_NOTES, failure: "unreadable-file" };
+      return false;
+    }
+    slot.stored = next;
+    slot.notes = { ...slot.notes, failure: "not-saved" };
+    return false;
+  }
+};
+function adopt(slot, loaded, fileWins) {
+  if (loaded.kind === "unreadable") {
+    if (!loaded.preserved || loaded.text === null) return false;
+    slot.text = loaded.text;
+    if (fileWins) slot.stored = null;
+    return true;
+  }
+  if (loaded.kind === "missing") {
+    slot.text = null;
+    if (fileWins) slot.stored = null;
+    return true;
+  }
+  slot.text = loaded.text;
+  slot.stored = fileWins ? loaded.record : newerRecord(slot.stored, loaded.record);
+  return true;
+}
+function leaveNewer(slot) {
+  slot.newer = true;
+  slot.stored = null;
+  slot.notes = { ...NO_NOTES, failure: "newer-version" };
+  return true;
+}
+function keysOf(names) {
+  return names.map(repositoryKey).join("\n");
+}
+function machineKey(machine) {
+  return machine ?? "";
+}
+
 // src/mods/simian-space/runtime/live-factories.ts
 var LiveFactories = class {
   allPaused = false;
@@ -114044,6 +115083,7 @@ var LiveFactories = class {
   loading = false;
   reading = null;
   registeredCount = 0;
+  pausedEntries = [];
   get registerStatus() {
     return this.registerState === "ready" ? this.registeredCount : this.registerState;
   }
@@ -114088,8 +115128,17 @@ var LiveFactories = class {
   running = false;
   queued = false;
   boards = new RegisteredBoards({ visible: () => this.open && isWindowVisible() });
+  /** Pull requests and issues of each factory, read only while Factories is open. */
+  records = new FactoryRecords({
+    io: createRecordIo(),
+    visible: () => this.open && isWindowVisible()
+  });
   reader(id) {
     return this.boards.reader(id);
+  }
+  /** What is known of a factory's record of pull requests and issues. */
+  recordState(id) {
+    return this.records.state(id);
   }
   visit(open, id, host) {
     if (open === this.open && id === this.selected) return;
@@ -114107,6 +115156,7 @@ var LiveFactories = class {
     this.open = false;
     this.serial++;
     this.boards.update([]);
+    this.records.close();
   }
   update(entries) {
     this.registerState = "ready";
@@ -114115,6 +115165,7 @@ var LiveFactories = class {
     if (this.notice) this.state = { kind: "never-loaded" };
     this.notice = null;
     this.allPaused = entries.length > 0 && entries.every((entry) => entry.paused);
+    this.pausedEntries = entries.filter((e) => e.paused);
     this.boards.update(entries.filter((e) => !e.paused));
     this.publish();
   }
@@ -114134,6 +115185,7 @@ var LiveFactories = class {
       return;
     }
     if (manual && this.registerState === "ready") this.boards.retry(id);
+    this.readRecords(host);
     if (this.running) {
       this.queued = true;
       return;
@@ -114172,8 +115224,28 @@ var LiveFactories = class {
       }
     });
   }
+  readRecords(host) {
+    if (!this.records.due()) return;
+    host.spawn(async (task) => {
+      if (await this.records.turn(() => task.notify())) task.notify();
+    });
+  }
   publish() {
     const { rows: rows2, detail: detail2 } = this.boards.snapshot();
+    this.records.update([
+      ...rows2.map((row2) => ({
+        id: row2.entry.id,
+        machine: row2.entry.machine,
+        repositories: row2.counts?.repositories ?? []
+      })),
+      // A paused factory is not on the boards, but its record on disk is still shown.
+      ...this.pausedEntries.map(({ id, machine }) => ({
+        id,
+        machine,
+        repositories: [],
+        paused: true
+      }))
+    ]);
     this.factories = rows2.map(
       (row2) => row2.entry.id === detail2?.id ? {
         ...detail2,
@@ -114246,6 +115318,10 @@ var LiveData = class {
   }
   get issueReading() {
     return this.issueReader.reading;
+  }
+  /** What is known of a factory's record of pull requests and issues. */
+  factoryRecord(id) {
+    return this.liveFactories.recordState(id);
   }
   get registeredFactoryIds() {
     return this.factorySettings.register?.entries.map((entry) => entry.id) ?? this.liveFactories.registeredIds ?? void 0;
@@ -114535,8 +115611,8 @@ function hash(text2, initial = 2166136261) {
 }
 
 // src/mods/simian-space/io/place-skies.ts
-import { mkdir as mkdir5, readdir as readdir4, unlink as unlink4 } from "fs/promises";
-import { appHome as appHome8, checking as checking14, readTextFile as readTextFile10, writeTextFile as writeTextFile8 } from "herdr";
+import { mkdir as mkdir6, readdir as readdir4, unlink as unlink4 } from "fs/promises";
+import { appHome as appHome9, checking as checking15, readTextFile as readTextFile11, writeTextFile as writeTextFile9 } from "herdr";
 import { join as join6 } from "path";
 var ROOT = "data/simian-space/skies";
 var LOOKS_ROOT = "data/simian-space/looks";
@@ -114557,21 +115633,21 @@ var PlaceSkyStore = class {
     return null;
   }
   async forPlace(place2, mode, current) {
-    if (checking14() || !current()) return null;
-    const dir = join6(appHome8(), ROOT);
-    await mkdir5(dir, { recursive: true });
+    if (checking15() || !current()) return null;
+    const dir = join6(appHome9(), ROOT);
+    await mkdir6(dir, { recursive: true });
     const file2 = join6(dir, `slots-${mode}.json`);
     for (let attempt = 0; attempt < 2 && current(); attempt++) {
-      const raw = await readTextFile10(file2);
+      const raw = await readTextFile11(file2);
       if (!current()) return null;
       const choices2 = readSlots(raw);
       const recipe = placeRecipe(place2, choices2);
       const updated = JSON.stringify(Object.fromEntries(choices2));
       if (raw !== updated) {
         try {
-          await writeTextFile8(file2, updated, raw);
+          await writeTextFile9(file2, updated, raw);
         } catch (error) {
-          if (attempt > 0 || !current() || await readTextFile10(file2) === raw) throw error;
+          if (attempt > 0 || !current() || await readTextFile11(file2) === raw) throw error;
           continue;
         }
       }
@@ -114580,62 +115656,62 @@ var PlaceSkyStore = class {
     return null;
   }
   async forFactorySlot(slot, current) {
-    if (checking14() || !current()) return null;
+    if (checking15() || !current()) return null;
     const normalized = (Math.trunc(slot) % 16 + 16) % 16;
-    const dir = join6(appHome8(), LOOKS_ROOT);
-    await mkdir5(dir, { recursive: true });
+    const dir = join6(appHome9(), LOOKS_ROOT);
+    await mkdir6(dir, { recursive: true });
     if (!current()) return null;
     const name = `sky-slot-${normalized}.svg`;
     const path = join6(dir, name);
-    const prior = await readTextFile10(path);
+    const prior = await readTextFile11(path);
     if (!current()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
       const svg40 = makePlaceGas(factorySkySlotRecipe(normalized));
       if (!current()) return null;
-      await writeTextFile8(path, svg40, prior);
+      await writeTextFile9(path, svg40, prior);
     }
     const relPath = `${LOOKS_ROOT}/${name}`;
     this.palettes.set(relPath, normalized % 4);
     return relPath;
   }
   async forFactoryPreviewSlot(slot, current) {
-    if (checking14() || !current()) return null;
+    if (checking15() || !current()) return null;
     const normalized = (Math.trunc(slot) % 16 + 16) % 16;
-    const dir = join6(appHome8(), LOOKS_ROOT);
-    await mkdir5(dir, { recursive: true });
+    const dir = join6(appHome9(), LOOKS_ROOT);
+    await mkdir6(dir, { recursive: true });
     if (!current()) return null;
     const name = `sky-preview-bright-${normalized}.svg`;
     const path = join6(dir, name);
-    const prior = await readTextFile10(path);
+    const prior = await readTextFile11(path);
     if (!current()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
       const recipe = factorySkySlotRecipe(normalized);
       const svg40 = makeFactoryPreviewSvg(makePlaceGas(recipe));
       if (!current()) return null;
-      await writeTextFile8(path, svg40, prior);
+      await writeTextFile9(path, svg40, prior);
     }
     const relPath = `${LOOKS_ROOT}/${name}`;
     this.palettes.set(relPath, normalized % 4);
     return relPath;
   }
   async prepare(recipe, current) {
-    if (checking14() || !current()) return null;
-    const dir = join6(appHome8(), ROOT);
+    if (checking15() || !current()) return null;
+    const dir = join6(appHome9(), ROOT);
     const name = skyFileName(recipe);
     if (!this.ready) {
-      await mkdir5(dir, { recursive: true });
+      await mkdir6(dir, { recursive: true });
       if (!current()) return null;
       this.files = new Set((await readdir4(dir)).filter((file2) => OWNED.test(file2)));
       this.ready = true;
     }
     if (!current()) return null;
     const path = join6(dir, name);
-    const prior = await readTextFile10(path);
+    const prior = await readTextFile11(path);
     if (!current()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
       const svg40 = makePlaceGas(recipe);
       if (!current()) return null;
-      await writeTextFile8(path, svg40, prior);
+      await writeTextFile9(path, svg40, prior);
     }
     this.files.delete(name);
     this.files.add(name);
@@ -116532,7 +117608,7 @@ var SimianSpace = class extends View2 {
       (action, innerCx) => this.dispatch(action, innerCx),
       this.nav.camera.tab === "tree"
     ),
-    activateFocusTarget: (target, source, cx, adopt) => this.focus.activateTarget(target, source, cx, adopt),
+    activateFocusTarget: (target, source, cx, adopt2) => this.focus.activateTarget(target, source, cx, adopt2),
     adoptPointerFocus: (stopId, memberId) => this.focus.adoptPointer(stopId, memberId),
     currentData: () => this.currentData(),
     currentMode: () => this.nav.demoMode ? "demo" : "live",

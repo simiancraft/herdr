@@ -4,6 +4,7 @@ import { isChecking, isWindowVisible, readHerdrInput } from '../io/herdr.ts';
 import type { IssueReading } from '../model/factory/issue.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
 import type { ResolvedFactoryLook } from '../model/factory/looks.ts';
+import type { FactoryRecordState } from '../model/factory/record-progress.ts';
 import type { FlowRange, FlowSummary } from '../model/flow/summary.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
 import { cameraFields } from '../model/nav/state.ts';
@@ -59,6 +60,11 @@ export class LiveData {
 
   get issueReading(): IssueReading | null {
     return this.issueReader.reading;
+  }
+
+  /** What is known of a factory's record of pull requests and issues. */
+  factoryRecord(id: string): FactoryRecordState {
+    return this.liveFactories.recordState(id);
   }
 
   get registeredFactoryIds(): string[] | undefined {
