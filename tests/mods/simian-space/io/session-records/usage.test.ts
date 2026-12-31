@@ -1688,10 +1688,10 @@ describe('io/session-records/usage-poller, config, and talk-window switch, Windo
       lastAtMs: nowMs - 20 * 60_000,
     });
 
-    // 3. Daily history file persisted all 5 talks under version 1 with zero text.
+    // 3. Daily history file persisted all 5 talks under current schema version with zero text.
     const savedDays = [...savedHistoryByDate.values()];
     expect(savedDays).toHaveLength(1);
-    expect(savedDays[0]?.version).toBe(1);
+    expect(savedDays[0]?.version).toBe(2);
     expect(savedDays[0]?.talks).toHaveLength(5);
 
     // 4. Ingesting 24h away-pass talks with partial coverage (`readFromMs` > now - 24h, `reachedBof: false`)

@@ -673,7 +673,7 @@ describe('io/session-records/away-poller visibility trigger, 15-minute throttle,
     // Verify daily file merges readAfterwards apart from observed and drops the duplicate 10:15 turn!
     const day = historyStore.loadDay(dateKey);
     expect(day).not.toBeNull();
-    expect(day?.version).toBe(1);
+    expect(day?.version).toBe(HISTORY_SCHEMA_VERSION);
     expect(day?.spans).toEqual([{ startMs: obsStart, endMs: obsEnd }]);
     expect(day?.readAfterwards).toHaveLength(2);
     const combined = summarizeCombinedDayActivity([day as NonNullable<typeof day>], dateKey);

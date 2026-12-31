@@ -966,7 +966,8 @@ import { appHome, checking, readTextFile, writeTextFile } from "herdr";
 import { join } from "path";
 
 // src/mods/simian-space/model/history/types.ts
-var HISTORY_SCHEMA_VERSION = 1;
+var HISTORY_LEGACY_SCHEMA_VERSION = 1;
+var HISTORY_SCHEMA_VERSION = 2;
 var HISTORY_RETENTION_DAYS = 14;
 var HISTORY_MAX_BYTES_PER_DAY = 256 * 1024;
 var HISTORY_FLUSH_INTERVAL_MS = 6e4;
@@ -1105,15 +1106,293 @@ function recentLocalDateKeys(nowMs, days = HISTORY_RETENTION_DAYS) {
   return keys;
 }
 
+// src/mods/simian-space/model/history/wire.ts
+function stringifyWireRecord(record) {
+  const afterwards = record.readAfterwards;
+  const agentsTable = [];
+  const agentIndexByKey = /* @__PURE__ */ new Map();
+  const indexOfAgent = (agent) => {
+    const key = formatHistoryAgentKey(agent);
+    const existing = agentIndexByKey.get(key);
+    if (existing !== void 0) return existing;
+    const idx = agentsTable.length;
+    agentsTable.push([agent.machine, agent.terminal, agent.startMs]);
+    agentIndexByKey.set(key, idx);
+    return idx;
+  };
+  const spanIndexByStart = /* @__PURE__ */ new Map();
+  const spanStates = [];
+  const seenAtSpanStart = [];
+  for (let i = 0; i < record.spans.length; i += 1) {
+    const span3 = record.spans[i];
+    if (span3 !== void 0 && !spanIndexByStart.has(span3.startMs)) {
+      spanIndexByStart.set(span3.startMs, i);
+    }
+    spanStates.push([]);
+    seenAtSpanStart.push(/* @__PURE__ */ new Set());
+  }
+  const wireChanges = [];
+  for (const c of record.changes) {
+    const agentIdx = indexOfAgent(c.agent);
+    const spanIdx = c.from === null ? spanIndexByStart.get(c.atMs) : void 0;
+    const seen = spanIdx !== void 0 ? seenAtSpanStart[spanIdx] : void 0;
+    const stateBucket = spanIdx !== void 0 ? spanStates[spanIdx] : void 0;
+    if (seen !== void 0 && stateBucket !== void 0 && !seen.has(agentIdx)) {
+      seen.add(agentIdx);
+      const code = encodeAgentState(c.to);
+      stateBucket.push(c.turn === null ? [agentIdx, code] : [agentIdx, code, c.turn]);
+    } else {
+      const fromCode = c.from === null ? null : encodeAgentState(c.from);
+      const toCode = encodeAgentState(c.to);
+      wireChanges.push(
+        c.turn === null ? [c.atMs, agentIdx, fromCode, toCode] : [c.atMs, agentIdx, fromCode, toCode, c.turn]
+      );
+    }
+  }
+  return JSON.stringify({
+    version: HISTORY_SCHEMA_VERSION,
+    date: record.date,
+    spans: record.spans.map((s) => [s.startMs, s.endMs]),
+    agents: agentsTable,
+    spanStates,
+    changes: wireChanges,
+    boardHours: record.boardHours.map((b) => {
+      const phasesObj = {};
+      const sortedPhaseIds = [...b.phases.keys()].sort();
+      for (const phaseId of sortedPhaseIds) {
+        const count = b.phases.get(phaseId);
+        if (count !== void 0) {
+          Object.defineProperty(phasesObj, phaseId, {
+            value: count,
+            enumerable: true,
+            writable: true,
+            configurable: true
+          });
+        }
+      }
+      return {
+        b: b.boardKey,
+        h: b.hourMs,
+        r: b.recordedAtMs,
+        p: phasesObj
+      };
+    }),
+    ...afterwards !== void 0 && afterwards.length > 0 ? {
+      readAfterwards: afterwards.map((r) => ({
+        m: r.machine,
+        sw: r.software,
+        st: r.state,
+        t: r.terminal,
+        s: r.startMs,
+        ra: r.recordAtMs,
+        ...r.readFromMs !== void 0 && r.readFromMs > r.recordAtMs ? { rf: r.readFromMs } : {},
+        la: r.lastAtMs,
+        turns: r.turns.map(
+          (turn) => turn.durationMs === null ? [turn.atMs] : [turn.atMs, turn.durationMs]
+        ),
+        q: r.questions
+      }))
+    } : {},
+    ...record.talks !== void 0 && record.talks.length > 0 ? {
+      talks: record.talks.map((talk) => ({
+        at: talk.atMs,
+        from: talk.from,
+        to: talk.to
+      }))
+    } : {}
+  });
+}
+function parseWireSpansAndChanges(raw, parseSafeId) {
+  if (!(Array.isArray(raw.spans) && Array.isArray(raw.changes))) {
+    return null;
+  }
+  if (raw.version === HISTORY_SCHEMA_VERSION) {
+    if (raw.agents !== void 0 && !Array.isArray(raw.agents)) return null;
+    if (raw.spanStates !== void 0 && !Array.isArray(raw.spanStates)) return null;
+  }
+  const agentsTable = [];
+  if (raw.version === HISTORY_SCHEMA_VERSION && Array.isArray(raw.agents)) {
+    for (const item of raw.agents) {
+      agentsTable.push(parseAgentTuple(item, parseSafeId));
+    }
+  }
+  const rawSpanStates = raw.version === HISTORY_SCHEMA_VERSION && Array.isArray(raw.spanStates) ? raw.spanStates : void 0;
+  const spans = [];
+  const changes = [];
+  for (let i = 0; i < raw.spans.length; i += 1) {
+    const parsedSpan = parseSpan(raw.spans[i]);
+    if (parsedSpan === null) continue;
+    spans.push(parsedSpan);
+    const stateList = rawSpanStates?.[i];
+    if (Array.isArray(stateList)) {
+      for (const entry of stateList) {
+        const sighting = parseSpanStateEntry(entry, parsedSpan.startMs, agentsTable);
+        if (sighting !== null) {
+          changes.push(sighting);
+        }
+      }
+    }
+  }
+  for (const item of raw.changes) {
+    const parsed = raw.version === HISTORY_SCHEMA_VERSION && Array.isArray(item) ? parseChangeTuple(item, agentsTable) : parseLegacyChange(item, parseSafeId);
+    if (parsed !== null) {
+      changes.push(parsed);
+    }
+  }
+  return { spans, changes };
+}
+function encodeAgentState(state) {
+  switch (state) {
+    case "working":
+      return "w";
+    case "blocked":
+      return "b";
+    case "done":
+      return "d";
+    case "idle":
+      return "i";
+    case "error":
+      return "e";
+    case "unknown":
+      return "u";
+  }
+}
+function decodeAgentState(raw) {
+  switch (raw) {
+    case "w":
+    case "working":
+      return "working";
+    case "b":
+    case "blocked":
+      return "blocked";
+    case "d":
+    case "done":
+      return "done";
+    case "i":
+    case "idle":
+      return "idle";
+    case "e":
+    case "error":
+      return "error";
+    case "u":
+    case "unknown":
+      return "unknown";
+    default:
+      return null;
+  }
+}
+function parseSpan(raw) {
+  if (Array.isArray(raw) && raw.length === 2) {
+    const startMs = raw[0];
+    const endMs = raw[1];
+    if (isValidEpochMs(startMs) && isValidEpochMs(endMs) && endMs >= startMs) {
+      return { startMs, endMs };
+    }
+    return null;
+  }
+  if (isRecord(raw) && isValidEpochMs(raw.startMs) && isValidEpochMs(raw.endMs)) {
+    if (raw.endMs >= raw.startMs) {
+      return { startMs: raw.startMs, endMs: raw.endMs };
+    }
+  }
+  return null;
+}
+function parseAgentTuple(raw, parseSafeId) {
+  if (!Array.isArray(raw) || raw.length !== 2 && raw.length !== 3) return null;
+  let machine = null;
+  if (raw[0] !== null && raw[0] !== void 0) {
+    machine = parseSafeId(raw[0], 64);
+    if (machine === null) return null;
+  }
+  const terminal = parseSafeId(raw[1], 64);
+  if (terminal === null) return null;
+  let startMs = null;
+  if (raw[2] !== null && raw[2] !== void 0) {
+    if (!isValidEpochMs(raw[2])) return null;
+    startMs = raw[2];
+  }
+  return { machine, terminal, startMs };
+}
+function parseSpanStateEntry(raw, spanStartMs, agentsTable) {
+  if (!Array.isArray(raw) || raw.length !== 2 && raw.length !== 3) return null;
+  const idx = raw[0];
+  if (!isNonNegativeSafeInt(idx) || idx >= agentsTable.length) return null;
+  const agent = agentsTable[idx] ?? null;
+  if (agent === null) return null;
+  const to = decodeAgentState(raw[1]);
+  if (to === null) return null;
+  let turn = null;
+  if (raw.length === 3 && raw[2] !== null && raw[2] !== void 0) {
+    if (!isNonNegativeSafeInt(raw[2])) return null;
+    turn = raw[2];
+  }
+  return { atMs: spanStartMs, agent, from: null, to, turn };
+}
+function parseChangeTuple(raw, agentsTable) {
+  if (raw.length !== 4 && raw.length !== 5) return null;
+  const atMs = raw[0];
+  const idx = raw[1];
+  if (!(isValidEpochMs(atMs) && isNonNegativeSafeInt(idx)) || idx >= agentsTable.length) {
+    return null;
+  }
+  const agent = agentsTable[idx] ?? null;
+  if (agent === null) return null;
+  let from = null;
+  if (raw[2] !== null && raw[2] !== void 0) {
+    from = decodeAgentState(raw[2]);
+    if (from === null) return null;
+  }
+  const to = decodeAgentState(raw[3]);
+  if (to === null) return null;
+  let turn = null;
+  if (raw.length === 5 && raw[4] !== null && raw[4] !== void 0) {
+    if (!isNonNegativeSafeInt(raw[4])) return null;
+    turn = raw[4];
+  }
+  return { atMs, agent, from, to, turn };
+}
+function parseLegacyChange(raw, parseSafeId) {
+  if (!isRecord(raw)) return null;
+  const atMs = raw.at;
+  if (!isValidEpochMs(atMs)) return null;
+  let machine;
+  if (raw.m === null || raw.m === void 0) {
+    machine = null;
+  } else {
+    machine = parseSafeId(raw.m, 64);
+    if (machine === null) return null;
+  }
+  const terminal = parseSafeId(raw.t, 64);
+  if (terminal === null) return null;
+  let startMs;
+  if (raw.s === null || raw.s === void 0) {
+    startMs = null;
+  } else if (isValidEpochMs(raw.s)) {
+    startMs = raw.s;
+  } else {
+    return null;
+  }
+  let from;
+  if (raw.from === null || raw.from === void 0) {
+    from = null;
+  } else {
+    from = decodeAgentState(raw.from);
+    if (from === null) return null;
+  }
+  const to = decodeAgentState(raw.to);
+  if (to === null) return null;
+  let turn;
+  if (raw.turn === null || raw.turn === void 0) {
+    turn = null;
+  } else if (isNonNegativeSafeInt(raw.turn)) {
+    turn = raw.turn;
+  } else {
+    return null;
+  }
+  return { atMs, agent: { machine, terminal, startMs }, from, to, turn };
+}
+
 // src/mods/simian-space/model/history/record.ts
-var VALID_STATES = /* @__PURE__ */ new Set([
-  "working",
-  "blocked",
-  "done",
-  "idle",
-  "error",
-  "unknown"
-]);
 var VALID_AFTERWARDS_SOFTWARE = /* @__PURE__ */ new Set([
   "claude-code",
   "codex"
@@ -1123,6 +1402,7 @@ var BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
 var PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
 var SPAN_MERGE_EPSILON_MS = 1e3;
 var OBSERVED_TURN_MATCH_TOLERANCE_MS = 3e4;
+var LEGACY_FULL_FILE_SLACK_BYTES = 512;
 function createEmptyDayRecord(date) {
   return {
     version: HISTORY_SCHEMA_VERSION,
@@ -1183,24 +1463,27 @@ function filterAfterwardsAgainstObserved(records, spans, changes) {
   }
   return out;
 }
-function parseDayRecord(raw, expectedDate) {
-  if (!isRecord(raw)) return null;
-  if (raw.version !== HISTORY_SCHEMA_VERSION) return null;
-  if (typeof raw.date !== "string" || parseLocalDateKey(raw.date) === null) return null;
-  if (expectedDate !== void 0 && raw.date !== expectedDate) return null;
-  if (!(Array.isArray(raw.spans) && Array.isArray(raw.changes) && Array.isArray(raw.boardHours))) {
+function parseDayJsonText(rawText, expectedDate, maxBytes = HISTORY_MAX_BYTES_PER_DAY) {
+  const rawBytes = utf8ByteLength(rawText);
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
     return null;
   }
-  const spans = [];
-  for (const item of raw.spans) {
-    const parsed = parseSpan(item);
-    if (parsed !== null) spans.push(parsed);
+  return parseDayRecord(parsed, expectedDate, { rawBytes, maxBytes });
+}
+function parseDayRecord(raw, expectedDate, options) {
+  if (!isRecord(raw)) return null;
+  const isLegacyV1 = raw.version === HISTORY_LEGACY_SCHEMA_VERSION;
+  if (!isLegacyV1 && raw.version !== HISTORY_SCHEMA_VERSION) return null;
+  if (typeof raw.date !== "string" || parseLocalDateKey(raw.date) === null) return null;
+  if (expectedDate !== void 0 && raw.date !== expectedDate) return null;
+  if (!Array.isArray(raw.boardHours)) {
+    return null;
   }
-  const changes = [];
-  for (const item of raw.changes) {
-    const parsed = parseChange(item);
-    if (parsed !== null) changes.push(parsed);
-  }
+  const parsedSpansAndChanges = parseWireSpansAndChanges(raw, parseSafeIdentifier);
+  if (parsedSpansAndChanges === null) return null;
   const boardHours = [];
   for (const item of raw.boardHours) {
     const parsed = parseBoardHour(item);
@@ -1220,19 +1503,28 @@ function parseDayRecord(raw, expectedDate) {
       if (parsed !== null) rawTalks.push(parsed);
     }
   }
-  const coalescedSpans = coalesceSpans(spans);
-  const dedupedChanges = deduplicateAndSortChanges(changes);
+  let effectiveSpans = coalesceSpans(parsedSpansAndChanges.spans);
+  let effectiveChanges = deduplicateAndSortChanges(parsedSpansAndChanges.changes);
+  if (isLegacyV1 && options?.rawBytes !== void 0) {
+    const maxBytes = options.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
+    const slack = Math.min(LEGACY_FULL_FILE_SLACK_BYTES, Math.floor(maxBytes / 4));
+    if (options.rawBytes >= maxBytes - slack) {
+      const cut = cutLegacyFullFileAtNextSpan(effectiveSpans, effectiveChanges);
+      effectiveSpans = cut.spans;
+      effectiveChanges = cut.changes;
+    }
+  }
   const readAfterwards = filterAfterwardsAgainstObserved(
     mergeAfterwardsRecords(rawAfterwards),
-    coalescedSpans,
-    dedupedChanges
+    effectiveSpans,
+    effectiveChanges
   );
   const talks = deduplicateAndSortTalks(rawTalks);
   return {
     version: HISTORY_SCHEMA_VERSION,
     date: raw.date,
-    spans: coalescedSpans,
-    changes: dedupedChanges,
+    spans: effectiveSpans,
+    changes: effectiveChanges,
     boardHours: mergeBoardHours(boardHours),
     ...readAfterwards.length > 0 ? { readAfterwards } : {},
     ...talks.length > 0 ? { talks } : {}
@@ -1241,19 +1533,21 @@ function parseDayRecord(raw, expectedDate) {
 function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY) {
   const coalescedSpans = coalesceSpans(record.spans);
   const dedupedChanges = deduplicateAndSortChanges(record.changes);
-  const readAfterwards = filterAfterwardsAgainstObserved(
-    mergeAfterwardsRecords(record.readAfterwards ?? []),
+  const mergedAfterwards = mergeAfterwardsRecords(record.readAfterwards ?? []);
+  const mergedBoardHours = mergeBoardHours(record.boardHours);
+  const dedupedTalks = deduplicateAndSortTalks(record.talks ?? []);
+  const fullReadAfterwards = filterAfterwardsAgainstObserved(
+    mergedAfterwards,
     coalescedSpans,
     dedupedChanges
   );
-  const dedupedTalks = deduplicateAndSortTalks(record.talks ?? []);
   const normalized = {
     version: HISTORY_SCHEMA_VERSION,
     date: record.date,
     spans: coalescedSpans,
     changes: dedupedChanges,
-    boardHours: mergeBoardHours(record.boardHours),
-    ...readAfterwards.length > 0 ? { readAfterwards } : {},
+    boardHours: mergedBoardHours,
+    ...fullReadAfterwards.length > 0 ? { readAfterwards: fullReadAfterwards } : {},
     ...dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}
   };
   let text2 = stringifyWireRecord(normalized);
@@ -1261,19 +1555,34 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
   if (bytes <= maxBytes) {
     return { text: text2, bytes, trimmed: false };
   }
+  const buildTrimmedChangesCandidate = (keep) => {
+    const sliced = sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep);
+    const readAfterwards = filterAfterwardsAgainstObserved(
+      mergedAfterwards,
+      sliced.spans,
+      sliced.changes
+    );
+    return {
+      version: HISTORY_SCHEMA_VERSION,
+      date: record.date,
+      spans: sliced.spans,
+      changes: sliced.changes,
+      boardHours: mergedBoardHours,
+      ...readAfterwards.length > 0 ? { readAfterwards } : {},
+      ...dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}
+    };
+  };
   let lo = 0;
-  let hi = normalized.changes.length;
+  let hi = dedupedChanges.length - 1;
+  let bestKeep = -1;
   let bestText = null;
   let bestBytes = 0;
   while (lo <= hi) {
     const keep = Math.floor((lo + hi) / 2);
-    const candidate = {
-      ...normalized,
-      changes: normalized.changes.slice(normalized.changes.length - keep)
-    };
-    const candText = stringifyWireRecord(candidate);
+    const candText = stringifyWireRecord(buildTrimmedChangesCandidate(keep));
     const candBytes = utf8ByteLength(candText);
     if (candBytes <= maxBytes) {
+      bestKeep = keep;
       bestText = candText;
       bestBytes = candBytes;
       lo = keep + 1;
@@ -1282,9 +1591,27 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
     }
   }
   if (bestText !== null) {
+    for (let probe = bestKeep + 1; probe < dedupedChanges.length && probe <= bestKeep + 4; probe += 1) {
+      const candText = stringifyWireRecord(buildTrimmedChangesCandidate(probe));
+      const candBytes = utf8ByteLength(candText);
+      if (candBytes <= maxBytes) {
+        bestText = candText;
+        bestBytes = candBytes;
+      }
+    }
     return { text: bestText, bytes: bestBytes, trimmed: true };
   }
-  const withoutChanges = { ...normalized, changes: [] };
+  const fallbackSpans = dedupedChanges.length > 0 ? [] : coalescedSpans;
+  const fallbackAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, fallbackSpans, []);
+  const withoutChanges = {
+    version: HISTORY_SCHEMA_VERSION,
+    date: record.date,
+    spans: fallbackSpans,
+    changes: [],
+    boardHours: mergedBoardHours,
+    ...fallbackAfterwards.length > 0 ? { readAfterwards: fallbackAfterwards } : {},
+    ...dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}
+  };
   const talksList = withoutChanges.talks ?? [];
   if (talksList.length > 0) {
     let tLo = 0;
@@ -1407,66 +1734,93 @@ function utf8ByteLength(text2) {
   }
   return bytes;
 }
-function stringifyWireRecord(record) {
-  const afterwards = record.readAfterwards;
-  return JSON.stringify({
-    version: record.version,
-    date: record.date,
-    spans: record.spans.map((s) => [s.startMs, s.endMs]),
-    changes: record.changes.map((c) => ({
-      at: c.atMs,
-      m: c.agent.machine,
-      t: c.agent.terminal,
-      s: c.agent.startMs,
-      from: c.from,
-      to: c.to,
-      turn: c.turn
-    })),
-    boardHours: record.boardHours.map((b) => {
-      const phasesObj = {};
-      const sortedPhaseIds = [...b.phases.keys()].sort();
-      for (const phaseId of sortedPhaseIds) {
-        const count = b.phases.get(phaseId);
-        if (count !== void 0) {
-          Object.defineProperty(phasesObj, phaseId, {
-            value: count,
-            enumerable: true,
-            writable: true,
-            configurable: true
-          });
-        }
-      }
-      return {
-        b: b.boardKey,
-        h: b.hourMs,
-        r: b.recordedAtMs,
-        p: phasesObj
-      };
-    }),
-    ...afterwards !== void 0 && afterwards.length > 0 ? {
-      readAfterwards: afterwards.map((r) => ({
-        m: r.machine,
-        sw: r.software,
-        st: r.state,
-        t: r.terminal,
-        s: r.startMs,
-        ra: r.recordAtMs,
-        ...r.readFromMs !== void 0 && r.readFromMs > r.recordAtMs ? { rf: r.readFromMs } : {},
-        la: r.lastAtMs,
-        turns: r.turns.map(
-          (turn) => turn.durationMs === null ? [turn.atMs] : [turn.atMs, turn.durationMs]
-        ),
-        q: r.questions
-      }))
-    } : {},
-    ...record.talks !== void 0 && record.talks.length > 0 ? {
-      talks: record.talks.map((talk) => ({
-        at: talk.atMs,
-        from: talk.from,
-        to: talk.to
-      }))
-    } : {}
-  });
+function cutLegacyFullFileAtNextSpan(coalescedSpans, dedupedChanges) {
+  const firstKept = dedupedChanges[0];
+  if (firstKept === void 0) {
+    return { spans: [], changes: [] };
+  }
+  const nextSpan = coalescedSpans.find((s) => s.startMs > firstKept.atMs);
+  if (nextSpan === void 0) {
+    return { spans: [], changes: [] };
+  }
+  const cutMs = nextSpan.startMs;
+  return {
+    spans: coalescedSpans.filter((s) => s.startMs >= cutMs),
+    changes: dedupedChanges.filter((c) => c.atMs >= cutMs)
+  };
+}
+function sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep) {
+  if (keep <= 0) {
+    return {
+      spans: dedupedChanges.length > 0 ? [] : [...coalescedSpans],
+      changes: []
+    };
+  }
+  if (keep >= dedupedChanges.length) {
+    return { spans: [...coalescedSpans], changes: [...dedupedChanges] };
+  }
+  const splitIdx = dedupedChanges.length - keep;
+  const keptTail = dedupedChanges.slice(splitIdx);
+  const firstKept = keptTail[0];
+  if (firstKept === void 0) {
+    return { spans: [], changes: [] };
+  }
+  const cutMs = firstKept.atMs;
+  const cutSpans = [];
+  let splitSpan = null;
+  for (const span3 of coalescedSpans) {
+    if (span3.endMs < cutMs) continue;
+    if (span3.startMs <= cutMs) {
+      splitSpan = span3;
+      cutSpans.push({ startMs: cutMs, endMs: span3.endMs });
+    } else {
+      cutSpans.push(span3);
+    }
+  }
+  if (splitSpan === null) {
+    return { spans: cutSpans, changes: keptTail };
+  }
+  const activeAtCut = /* @__PURE__ */ new Map();
+  for (let i = 0; i < splitIdx; i += 1) {
+    const c = dedupedChanges[i];
+    if (c === void 0) continue;
+    if (c.atMs < splitSpan.startMs || c.atMs > splitSpan.endMs) continue;
+    const key = formatHistoryAgentKey(c.agent);
+    const prev = activeAtCut.get(key);
+    activeAtCut.set(key, {
+      agent: c.agent,
+      state: c.to,
+      turn: c.turn ?? prev?.turn ?? null
+    });
+  }
+  if (activeAtCut.size === 0) {
+    return { spans: cutSpans, changes: keptTail };
+  }
+  const sightedAtCut = /* @__PURE__ */ new Set();
+  for (const c of keptTail) {
+    if (c.atMs > cutMs) break;
+    if (c.atMs === cutMs && c.from === null) {
+      sightedAtCut.add(formatHistoryAgentKey(c.agent));
+    }
+  }
+  const rolled = [];
+  for (const [key, snap] of activeAtCut.entries()) {
+    if (sightedAtCut.has(key)) continue;
+    rolled.push({
+      atMs: cutMs,
+      agent: snap.agent,
+      from: null,
+      to: snap.state,
+      turn: snap.turn
+    });
+  }
+  if (rolled.length === 0) {
+    return { spans: cutSpans, changes: keptTail };
+  }
+  return {
+    spans: cutSpans,
+    changes: deduplicateAndSortChanges([...rolled, ...keptTail])
+  };
 }
 function coalesceSpans(raw) {
   const valid = raw.filter((s) => isValidEpochMs(s.startMs) && isValidEpochMs(s.endMs) && s.endMs >= s.startMs).sort((x, y) => x.startMs - y.startMs || x.endMs - y.endMs);
@@ -1500,6 +1854,9 @@ function deduplicateAndSortChanges(raw) {
     const kx = formatHistoryAgentKey(x.agent);
     const ky = formatHistoryAgentKey(y.agent);
     if (kx !== ky) return kx < ky ? -1 : 1;
+    const xInit = x.from === null ? 0 : 1;
+    const yInit = y.from === null ? 0 : 1;
+    if (xInit !== yInit) return xInit - yInit;
     const tx = x.turn ?? -1;
     const ty = y.turn ?? -1;
     if (tx !== ty) return tx - ty;
@@ -1523,29 +1880,6 @@ function mergeBoardHours(raw) {
     return x.boardKey < y.boardKey ? -1 : x.boardKey > y.boardKey ? 1 : 0;
   });
 }
-function parseSpan(raw) {
-  if (Array.isArray(raw) && raw.length === 2) {
-    const startMs = raw[0];
-    const endMs = raw[1];
-    if (isValidEpochMs(startMs) && isValidEpochMs(endMs) && endMs >= startMs) {
-      return { startMs, endMs };
-    }
-    return null;
-  }
-  if (isRecord(raw) && isValidEpochMs(raw.startMs) && isValidEpochMs(raw.endMs)) {
-    if (raw.endMs >= raw.startMs) {
-      return { startMs: raw.startMs, endMs: raw.endMs };
-    }
-  }
-  return null;
-}
-function parseState(raw) {
-  if (typeof raw !== "string") return null;
-  for (const state of VALID_STATES) {
-    if (state === raw) return state;
-  }
-  return null;
-}
 function parseSafeIdentifier(raw, maxLen) {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
@@ -1555,47 +1889,6 @@ function parseSafeIdentifier(raw, maxLen) {
     if (code <= 31 || code === 127) return null;
   }
   return trimmed;
-}
-function parseChange(raw) {
-  if (!isRecord(raw)) return null;
-  const atMs = raw.at;
-  if (!isValidEpochMs(atMs)) return null;
-  let machine;
-  if (raw.m === null || raw.m === void 0) {
-    machine = null;
-  } else {
-    machine = parseSafeIdentifier(raw.m, 64);
-    if (machine === null) return null;
-  }
-  const terminal = parseSafeIdentifier(raw.t, 64);
-  if (terminal === null) return null;
-  let startMs;
-  if (raw.s === null || raw.s === void 0) {
-    startMs = null;
-  } else if (isValidEpochMs(raw.s)) {
-    startMs = raw.s;
-  } else {
-    return null;
-  }
-  let from;
-  if (raw.from === null || raw.from === void 0) {
-    from = null;
-  } else {
-    from = parseState(raw.from);
-    if (from === null) return null;
-  }
-  const to = parseState(raw.to);
-  if (to === null) return null;
-  let turn;
-  if (raw.turn === null || raw.turn === void 0) {
-    turn = null;
-  } else if (isNonNegativeSafeInt(raw.turn)) {
-    turn = raw.turn;
-  } else {
-    return null;
-  }
-  const agent = { machine, terminal, startMs };
-  return { atMs, agent, from, to, turn };
 }
 function parseBoardHour(raw) {
   if (!isRecord(raw)) return null;
@@ -1958,7 +2251,8 @@ async function loadHistoryDay(dateKey, deps) {
     return null;
   }
   if (text2 === null) return null;
-  const record = parseDayJson(text2, dateKey);
+  const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
+  const record = parseDayJsonText(text2, dateKey, maxBytes);
   if (!record) deps?.onReadFailure?.("A local history record was invalid.", dateKey);
   return record;
 }
@@ -1996,7 +2290,7 @@ async function mergeAndSaveHistoryDay(delta, deps) {
     } catch {
       return { saved: false, reason: "io-error" };
     }
-    const priorRecord = priorRaw !== null ? parseDayJson(priorRaw, delta.date) : null;
+    const priorRecord = priorRaw !== null ? parseDayJsonText(priorRaw, delta.date, maxBytes) : null;
     if (priorRaw !== null && priorRecord === null) {
       const asidePath = resolveUnreadableHistoryFilePath(delta.date, deps);
       if (asidePath !== null) {
@@ -2056,15 +2350,6 @@ async function pruneOldHistoryFiles(nowMs, retentionDays = HISTORY_RETENTION_DAY
     }
   }
   return removed.sort();
-}
-function parseDayJson(rawText, expectedDate) {
-  let parsed;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    return null;
-  }
-  return parseDayRecord(parsed, expectedDate);
 }
 
 // src/mods/simian-space/io/herdr.ts
@@ -106580,7 +106865,7 @@ var HistoryRecorder = class {
 };
 function bucketToDayRecord(date, bucket2) {
   return mergeDayRecords(createEmptyDayRecord(date), {
-    version: 1,
+    version: HISTORY_SCHEMA_VERSION,
     date,
     spans: bucket2.spans,
     changes: bucket2.changes,

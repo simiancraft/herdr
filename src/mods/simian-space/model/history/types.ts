@@ -10,7 +10,8 @@
 
 import type { AgentStatus } from '../types.ts';
 
-export const HISTORY_SCHEMA_VERSION = 1;
+export const HISTORY_LEGACY_SCHEMA_VERSION = 1;
+export const HISTORY_SCHEMA_VERSION = 2;
 export const HISTORY_RETENTION_DAYS = 14;
 export const HISTORY_MAX_BYTES_PER_DAY = 256 * 1024;
 export const HISTORY_FLUSH_INTERVAL_MS = 60_000;

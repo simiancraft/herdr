@@ -9,6 +9,7 @@ import {
 import {
   createEmptyDayRecord,
   mergeDayRecords,
+  parseDayJsonText,
   parseDayRecord,
   serializeDayRecordBounded,
   utf8ByteLength,
@@ -203,7 +204,7 @@ describe('model/history/record merge, strict parsing, privacy, and 256 KB cap', 
 
     // Oversized record trims oldest changes to fit strictly within HISTORY_MAX_BYTES_PER_DAY.
     const manyChanges: HistoryAgentChange[] = [];
-    for (let i = 0; i < 4500; i += 1) {
+    for (let i = 0; i < 10_000; i += 1) {
       manyChanges.push({
         atMs: t0 + i * 1000,
         agent: AGENT_A,
@@ -214,7 +215,7 @@ describe('model/history/record merge, strict parsing, privacy, and 256 KB cap', 
     }
     const big: HistoryDayRecord = {
       ...createEmptyDayRecord('2026-06-15'),
-      spans: [{ startMs: t0, endMs: t0 + 4_500_000 }],
+      spans: [{ startMs: t0, endMs: t0 + 10_000_000 }],
       changes: manyChanges,
     };
     const bounded = serializeDayRecordBounded(big, HISTORY_MAX_BYTES_PER_DAY);
@@ -224,7 +225,7 @@ describe('model/history/record merge, strict parsing, privacy, and 256 KB cap', 
     const reparsed = parseDayRecord(JSON.parse(bounded.text), '2026-06-15');
     expect(reparsed).not.toBeNull();
     // Newest change is preserved when oldest are trimmed.
-    expect(reparsed?.changes.at(-1)?.turn).toBe(4499);
+    expect(reparsed?.changes.at(-1)?.turn).toBe(9999);
   });
 });
 
@@ -552,7 +553,7 @@ describe('model/history/aggregate daily totals, 5-minute steps, gaps, midnight, 
     };
 
     const merged = mergeDayRecords(observed, afterwardsPass1);
-    expect(merged.version).toBe(1);
+    expect(merged.version).toBe(HISTORY_SCHEMA_VERSION);
     // Re-merging a second pass (where t10 later exited) deduplicates idempotently without doubling turns.
     const afterwardsPass2: HistoryDayRecord = {
       ...createEmptyDayRecord(date),
@@ -577,7 +578,7 @@ describe('model/history/aggregate daily totals, 5-minute steps, gaps, midnight, 
     const { text } = serializeDayRecordBounded(mergedTwice);
     const reparsed = parseDayRecord(JSON.parse(text), date);
     expect(reparsed).not.toBeNull();
-    expect(reparsed?.version).toBe(1);
+    expect(reparsed?.version).toBe(HISTORY_SCHEMA_VERSION);
     expect(reparsed?.readAfterwards).toHaveLength(2);
 
     const claudeEntry = reparsed?.readAfterwards?.find((r) => r.software === 'claude-code');
@@ -628,7 +629,7 @@ describe('model/history/aggregate daily totals, 5-minute steps, gaps, midnight, 
       date,
     );
     expect(parsed).not.toBeNull();
-    expect(parsed?.version).toBe(1);
+    expect(parsed?.version).toBe(HISTORY_SCHEMA_VERSION);
     expect(parsed?.talks).toEqual([
       { atMs: t0, from: 't2', to: 't1' },
       { atMs: t0 + 5_000, from: 'east/t4', to: 'east/t8' },
@@ -650,5 +651,376 @@ describe('model/history/aggregate daily totals, 5-minute steps, gaps, midnight, 
       boardHours: [],
     });
     expect(older?.talks).toBeUndefined();
+  });
+
+  test('never claims dropped morning time as observed 0-turn coverage, keeps every active agent state true at a mid-span cut, and leaves boardHours, talks, and readAfterwards untouched', () => {
+    const date = '2026-06-15';
+    const morningStart = localMs(2026, 6, 15, 1, 0, 0);
+    const morningEnd = localMs(2026, 6, 15, 3, 0, 0);
+    const secondStart = localMs(2026, 6, 15, 3, 10, 0);
+    const secondEnd = localMs(2026, 6, 15, 5, 0, 0);
+    const bKey = historyBoardKey('factory:demo/board-morning');
+
+    const changes: HistoryAgentChange[] = [
+      // Morning span [01:00, 03:00]: AGENT_A finishes 2 turns and waits 20 minutes.
+      { atMs: morningStart, agent: AGENT_A, from: null, to: 'working', turn: 1 },
+      { atMs: morningStart + 30 * 60_000, agent: AGENT_A, from: 'working', to: 'blocked', turn: 1 },
+      { atMs: morningStart + 50 * 60_000, agent: AGENT_A, from: 'blocked', to: 'working', turn: 1 },
+      { atMs: morningStart + 60 * 60_000, agent: AGENT_A, from: 'working', to: 'done', turn: 2 },
+      { atMs: morningStart + 70 * 60_000, agent: AGENT_A, from: 'done', to: 'working', turn: 2 },
+      { atMs: morningStart + 90 * 60_000, agent: AGENT_A, from: 'working', to: 'done', turn: 3 },
+      // Second span [03:10, 05:00]: AGENT_REMOTE is sighted blocked at 03:10 with no later change.
+      { atMs: secondStart, agent: AGENT_REMOTE, from: null, to: 'blocked', turn: 4 },
+      { atMs: secondStart, agent: AGENT_A, from: null, to: 'working', turn: 3 },
+    ];
+    for (let i = 1; i <= 300; i += 1) {
+      const working = i % 2 === 0;
+      changes.push({
+        atMs: secondStart + i * 20_000,
+        agent: AGENT_A,
+        from: working ? 'done' : 'working',
+        to: working ? 'working' : 'done',
+        turn: 3 + Math.ceil(i / 2),
+      });
+    }
+
+    const day: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date,
+      spans: [
+        { startMs: morningStart, endMs: morningEnd },
+        { startMs: secondStart, endMs: secondEnd },
+      ],
+      changes,
+      boardHours: [
+        {
+          boardKey: bKey,
+          hourMs: localHourStartMs(morningStart),
+          recordedAtMs: morningStart + 60_000,
+          phases: new Map([['work', 6]]),
+        },
+      ],
+      talks: [{ atMs: morningStart + 15 * 60_000, from: 't2', to: 't10' }],
+      readAfterwards: [
+        {
+          machine: null,
+          software: 'codex',
+          state: 'ended',
+          terminal: null,
+          startMs: null,
+          recordAtMs: morningStart + 5 * 60_000,
+          lastAtMs: morningStart + 25 * 60_000,
+          turns: [{ atMs: morningStart + 20 * 60_000, durationMs: 12_000 }],
+          questions: [],
+        },
+      ],
+    };
+
+    const bounded = serializeDayRecordBounded(day, 8_192);
+    expect(bounded.trimmed).toBe(true);
+    expect(bounded.bytes).toBeLessThanOrEqual(8_192);
+
+    const reparsed = parseDayRecord(JSON.parse(bounded.text), date);
+    expect(reparsed).not.toBeNull();
+    const record = reparsed as HistoryDayRecord;
+
+    // Morning span [01:00, 03:00] and the dropped prefix of [03:10, 05:00] must become a gap.
+    const firstSpan = record.spans[0];
+    expect(firstSpan).toBeDefined();
+    expect(firstSpan?.startMs).toBeGreaterThan(secondStart);
+    const morningSteps = buildAgentFiveMinuteSteps([record], morningStart, morningEnd, AGENT_A);
+    expect(morningSteps.length).toBeGreaterThan(0);
+    for (const step of morningSteps) {
+      expect(step.coveredSec).toBe(0);
+      expect(step.finishedTurns).toBeNull();
+      expect(step.waitingSec).toBeNull();
+    }
+
+    // AGENT_REMOTE had no change after 03:10, yet its blocked state stays true from the cut onward.
+    const cutStart = firstSpan?.startMs ?? secondEnd;
+    const remoteSummary = summarizeAgentDay([record], date, AGENT_REMOTE);
+    expect(remoteSummary.waitingSec).toBe(Math.round((secondEnd - cutStart) / 1000));
+
+    // Board samples, talks, and turns read afterwards from 01:00..03:00 remain untouched.
+    expect(record.boardHours).toHaveLength(1);
+    expect(record.talks).toEqual([{ atMs: morningStart + 15 * 60_000, from: 't2', to: 't10' }]);
+    expect(record.readAfterwards?.[0]?.turns).toEqual([
+      { atMs: morningStart + 20 * 60_000, durationMs: 12_000 },
+    ]);
+  });
+
+  test('fits 50 agents, 100 spans, and 1,500 transitions under the 256 KB cap with nothing dropped and round-trips every agent summary', () => {
+    const date = '2026-06-15';
+    const baseMs = localMs(2026, 6, 15, 0, 5, 0);
+    const agents: HistoryAgentKey[] = Array.from({ length: 50 }, (_, idx) => ({
+      machine: idx % 2 === 0 ? null : `host-${(idx % 3) + 1}`,
+      terminal: `t${idx + 1}`,
+      startMs: baseMs - (idx + 1) * 60_000,
+    }));
+    const states = ['working', 'blocked', 'done', 'idle'] as const;
+
+    const spans = Array.from({ length: 100 }, (_, sp) => ({
+      startMs: baseMs + sp * 8 * 60_000,
+      endMs: baseMs + sp * 8 * 60_000 + 6 * 60_000,
+    }));
+
+    const changes: HistoryAgentChange[] = [];
+    const currentState = new Array<(typeof states)[number]>(50).fill('working');
+    const currentTurn = new Array<number>(50).fill(1);
+
+    for (let sp = 0; sp < spans.length; sp += 1) {
+      const span = spans[sp];
+      if (!span) continue;
+      // All 50 agents sighted at the start of every span (5,000 sightings total).
+      for (let a = 0; a < 50; a += 1) {
+        const agent = agents[a];
+        const init = states[(a + sp) % states.length];
+        if (!(agent && init)) continue;
+        currentState[a] = init;
+        changes.push({
+          atMs: span.startMs,
+          agent,
+          from: null,
+          to: init,
+          turn: currentTurn[a] ?? 1,
+        });
+      }
+      // 15 transitions per span * 100 spans = 1,500 transitions.
+      for (let k = 0; k < 15; k += 1) {
+        const a = (sp * 15 + k) % 50;
+        const agent = agents[a];
+        const prev = currentState[a];
+        if (!(agent && prev)) continue;
+        const next = prev === 'working' ? 'done' : 'working';
+        const nextTurn = (currentTurn[a] ?? 1) + (next === 'done' ? 1 : 0);
+        currentTurn[a] = nextTurn;
+        currentState[a] = next;
+        changes.push({
+          atMs: span.startMs + (k + 1) * 20_000,
+          agent,
+          from: prev,
+          to: next,
+          turn: nextTurn,
+        });
+      }
+    }
+
+    const day: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date,
+      spans,
+      changes,
+      boardHours: [
+        {
+          boardKey: historyBoardKey('factory:demo/board-capacity'),
+          hourMs: localHourStartMs(baseMs),
+          recordedAtMs: baseMs + 30_000,
+          phases: new Map([
+            ['phase-work', 14],
+            ['phase-human', 3],
+          ]),
+        },
+      ],
+      talks: [{ atMs: baseMs + 90_000, from: 't2', to: 't1' }],
+    };
+
+    const bounded = serializeDayRecordBounded(day, HISTORY_MAX_BYTES_PER_DAY);
+    expect(bounded.trimmed).toBe(false);
+    expect(bounded.bytes).toBeLessThanOrEqual(HISTORY_MAX_BYTES_PER_DAY);
+
+    // Version 2 wire payload returns null under the old version === 1 parser check.
+    const rawWire = JSON.parse(bounded.text) as Record<string, unknown>;
+    expect(rawWire.version).toBe(2);
+    const parseWithOldV1OnlyGuard = (raw: unknown): HistoryDayRecord | null => {
+      if (typeof raw !== 'object' || raw === null || (raw as { version?: unknown }).version !== 1) {
+        return null;
+      }
+      return parseDayRecord(raw, date);
+    };
+    expect(parseWithOldV1OnlyGuard(rawWire)).toBeNull();
+
+    // New parser reads version 2 losslessly.
+    const reparsed = parseDayJsonText(bounded.text, date);
+    expect(reparsed).not.toBeNull();
+    expect(reparsed?.spans).toEqual(spans);
+    expect(summarizeAllAgentsForDay([reparsed as HistoryDayRecord], date)).toEqual(
+      summarizeAllAgentsForDay([day], date),
+    );
+  });
+
+  test('cuts a full legacy version 1 file at the start of the next span (5-of-49 partial moment fixture) while keeping boardHours, talks, and readAfterwards untouched', () => {
+    const date = '2026-06-15';
+    const earlySpan1: [number, number] = [
+      localMs(2026, 6, 15, 1, 18, 48),
+      localMs(2026, 6, 15, 2, 10, 0),
+    ];
+    const earlySpan2: [number, number] = [
+      localMs(2026, 6, 15, 2, 12, 0),
+      localMs(2026, 6, 15, 3, 19, 40),
+    ];
+    const partialSpan: [number, number] = [
+      localMs(2026, 6, 15, 3, 20, 22),
+      localMs(2026, 6, 15, 3, 25, 10),
+    ];
+    const nextSpanStart = localMs(2026, 6, 15, 3, 25, 50);
+    const nextSpanEnd = localMs(2026, 6, 15, 8, 30, 0);
+
+    const agents49 = Array.from({ length: 49 }, (_, idx) => ({
+      m: idx % 2 === 0 ? 'node-east' : null,
+      t: `t${idx + 1}`,
+      s: localMs(2026, 6, 15, 0, 10, 0) + idx * 1_000,
+    }));
+
+    const rawLegacyChanges: Record<string, unknown>[] = [];
+    // Only 5 of 49 sightings survived at 03:20:22 in partialSpan.
+    for (let i = 44; i < 49; i += 1) {
+      const a = agents49[i];
+      if (!a) continue;
+      rawLegacyChanges.push({
+        at: partialSpan[0],
+        m: a.m,
+        t: a.t,
+        s: a.s,
+        from: null,
+        to: 'working',
+        turn: 1,
+      });
+    }
+    // All 49 sightings are present at the start of the next span (03:25:50).
+    for (let i = 0; i < 49; i += 1) {
+      const a = agents49[i];
+      if (!a) continue;
+      rawLegacyChanges.push({
+        at: nextSpanStart,
+        m: a.m,
+        t: a.t,
+        s: a.s,
+        from: null,
+        to: i === 0 ? 'blocked' : 'working',
+        turn: 2,
+      });
+    }
+
+    const basePayload = {
+      version: 1,
+      date,
+      spans: [earlySpan1, earlySpan2, partialSpan, [nextSpanStart, nextSpanEnd]],
+      changes: rawLegacyChanges,
+      boardHours: [
+        {
+          b: historyBoardKey('factory:demo/board-legacy'),
+          h: localHourStartMs(earlySpan1[0]),
+          r: earlySpan1[0] + 30_000,
+          p: { 'phase-work': 9 },
+        },
+      ],
+      talks: [{ at: earlySpan1[0] + 60_000, from: 't2', to: 't1' }],
+      readAfterwards: [
+        {
+          m: null,
+          sw: 'claude-code',
+          st: 'ended',
+          t: null,
+          s: null,
+          ra: earlySpan1[0] + 10_000,
+          la: earlySpan1[0] + 120_000,
+          turns: [[earlySpan1[0] + 90_000, 15_000]],
+          q: [],
+        },
+      ],
+    };
+
+    // Pad valid later transitions inside [nextSpanStart, nextSpanEnd] until the v1 file sits at the 256 KB cap.
+    const targetChangeCount = 2_650;
+    for (let step = 1; step <= targetChangeCount; step += 1) {
+      const a = agents49[(step % 48) + 1];
+      if (!a) break;
+      const working = step % 2 === 0;
+      rawLegacyChanges.push({
+        at: nextSpanStart + step * 5_000,
+        m: a.m,
+        t: a.t,
+        s: a.s,
+        from: working ? 'done' : 'working',
+        to: working ? 'working' : 'done',
+        turn: 2 + Math.ceil(step / 2),
+      });
+    }
+    while (utf8ByteLength(JSON.stringify(basePayload)) > HISTORY_MAX_BYTES_PER_DAY) {
+      rawLegacyChanges.pop();
+    }
+    while (utf8ByteLength(JSON.stringify(basePayload)) < HISTORY_MAX_BYTES_PER_DAY - 220) {
+      const step = rawLegacyChanges.length;
+      const a = agents49[(step % 48) + 1];
+      if (!a) break;
+      const working = step % 2 === 0;
+      rawLegacyChanges.push({
+        at: nextSpanStart + step * 5_000,
+        m: a.m,
+        t: a.t,
+        s: a.s,
+        from: working ? 'done' : 'working',
+        to: working ? 'working' : 'done',
+        turn: 2 + Math.ceil(step / 2),
+      });
+    }
+
+    const fullLegacyText = JSON.stringify(basePayload);
+    const fullBytes = utf8ByteLength(fullLegacyText);
+    expect(fullBytes).toBeGreaterThanOrEqual(HISTORY_MAX_BYTES_PER_DAY - 220);
+    expect(fullBytes).toBeLessThanOrEqual(HISTORY_MAX_BYTES_PER_DAY);
+
+    const parsed = parseDayJsonText(fullLegacyText, date);
+    expect(parsed).not.toBeNull();
+    const record = parsed as HistoryDayRecord;
+
+    // Cut lands at the start of the NEXT span (03:25:50), not 01:18:48 and not 03:20:22.
+    expect(record.spans).toEqual([{ startMs: nextSpanStart, endMs: nextSpanEnd }]);
+
+    // Agent 0 (missing from the 5-of-49 partial moment at 03:20:22) has an honest gap across every
+    // whole 5-minute step before 03:25:00, partial 250 s coverage on [03:25:00, 03:30:00), and its
+    // full blocked duration from 03:25:50 onward.
+    const first49 = agents49[0];
+    if (!first49) throw new Error('Missing agent 0');
+    const agent0: HistoryAgentKey = {
+      machine: first49.m,
+      terminal: first49.t,
+      startMs: first49.s,
+    };
+    const stepsThroughCut = buildAgentFiveMinuteSteps(
+      [record],
+      earlySpan1[0],
+      localMs(2026, 6, 15, 3, 30, 0),
+      agent0,
+    );
+    const pureBeforeCut = stepsThroughCut.filter((st) => st.endMs <= nextSpanStart);
+    expect(pureBeforeCut.length).toBeGreaterThan(0);
+    expect(pureBeforeCut.every((st) => st.coveredSec === 0 && st.finishedTurns === null)).toBe(
+      true,
+    );
+    expect(stepsThroughCut.at(-1)?.coveredSec).toBe(250);
+    expect(summarizeAgentDay([record], date, agent0).waitingSec).toBe(
+      Math.round((nextSpanEnd - nextSpanStart) / 1000),
+    );
+
+    // Early boardHours, talks, and readAfterwards remain intact.
+    expect(record.boardHours).toHaveLength(1);
+    expect(record.talks).toEqual([{ atMs: earlySpan1[0] + 60_000, from: 't2', to: 't1' }]);
+    expect(record.readAfterwards?.[0]?.turns).toEqual([
+      { atMs: earlySpan1[0] + 90_000, durationMs: 15_000 },
+    ]);
+
+    // If a full legacy v1 file has NO next span after the first kept change, agent coverage is empty
+    // while boardHours, talks, and readAfterwards remain intact.
+    const singleSpanPayload = {
+      ...basePayload,
+      spans: [[earlySpan1[0], nextSpanEnd]],
+    };
+    const singleSpanParsed = parseDayJsonText(JSON.stringify(singleSpanPayload), date);
+    expect(singleSpanParsed?.spans).toEqual([]);
+    expect(singleSpanParsed?.changes).toEqual([]);
+    expect(singleSpanParsed?.boardHours).toHaveLength(1);
+    expect(singleSpanParsed?.talks).toHaveLength(1);
+    expect(singleSpanParsed?.readAfterwards).toHaveLength(1);
   });
 });
