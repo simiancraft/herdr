@@ -115,6 +115,10 @@ declare module 'gpui-kit' {
     function checkerboard(color: Color, size: number): Background;
   }
 
+  export interface Path {
+    readonly __pathBrand?: undefined;
+  }
+
   export interface PathBuilder {
     move_to(x: PathCoordinate, y: PathCoordinate): PathBuilder;
     line_to(x: PathCoordinate, y: PathCoordinate): PathBuilder;
@@ -131,10 +135,14 @@ declare module 'gpui-kit' {
       points: ReadonlyArray<readonly [PathCoordinate, PathCoordinate]>,
       closed?: boolean,
     ): PathBuilder;
+    close(): PathBuilder;
+    dash_array(values: readonly number[]): PathBuilder;
+    build(): Path;
   }
 
   export namespace PathBuilder {
     function fill(): PathBuilder;
+    function stroke(width: number): PathBuilder;
   }
 
   export interface NativeElement {

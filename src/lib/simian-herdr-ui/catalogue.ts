@@ -18,6 +18,7 @@ import { BUTTON_CATALOGUE_ENTRY } from './components/button/scene.ts';
 import { CALENDAR_CATALOGUE_ENTRY } from './components/calendar/scene.ts';
 import { CARD_CATALOGUE_ENTRY } from './components/card/scene.ts';
 import { CAROUSEL_CATALOGUE_ENTRY } from './components/carousel/scene.ts';
+import { CHART_TOOLTIP_CATALOGUE_ENTRY } from './components/chart-tooltip/scene.ts';
 import { CHECKBOX_CATALOGUE_ENTRY } from './components/checkbox/scene.ts';
 import { COLLAPSIBLE_CATALOGUE_ENTRY } from './components/collapsible/scene.ts';
 import { COLOR_PICKER_CATALOGUE_ENTRY } from './components/color-picker/scene.ts';
@@ -30,12 +31,15 @@ import { DRAWER_CATALOGUE_ENTRY } from './components/drawer/scene.ts';
 import { EMPTY_STATE_CATALOGUE_ENTRY } from './components/empty-state/scene.ts';
 import { FIELD_CATALOGUE_ENTRY } from './components/field/scene.ts';
 import { FILE_INPUT_CATALOGUE_ENTRY } from './components/file-input/scene.ts';
+import { FLOW_GRAPH_CATALOGUE_ENTRY } from './components/flow-graph/scene.ts';
 import { GALACTIC_BACKDROP_CATALOGUE_ENTRY } from './components/galactic-backdrop/scene.ts';
 import { HOVER_CARD_CATALOGUE_ENTRY } from './components/hover-card/scene.ts';
+import { IMAGE_CROPPER_CATALOGUE_ENTRY } from './components/image-cropper/scene.ts';
 import { INPUT_CATALOGUE_ENTRY } from './components/input/scene.ts';
 import { KEYBOARD_HINT_CATALOGUE_ENTRY } from './components/keyboard-hint/scene.ts';
 import { LABEL_CATALOGUE_ENTRY } from './components/label/scene.ts';
 import { LABEL_VALUE_CATALOGUE_ENTRY } from './components/label-value/scene.ts';
+import { LINE_CHART_CATALOGUE_ENTRY } from './components/line-chart/scene.ts';
 import { LIST_ITEM_CATALOGUE_ENTRY } from './components/list-item/scene.ts';
 import { LISTBOX_CATALOGUE_ENTRY } from './components/listbox/scene.ts';
 import { MENU_CATALOGUE_ENTRY } from './components/menu/scene.ts';
@@ -59,6 +63,7 @@ import { SELECT_CATALOGUE_ENTRY } from './components/select/scene.ts';
 import { SEPARATOR_CATALOGUE_ENTRY } from './components/separator/scene.ts';
 import { SKELETON_CATALOGUE_ENTRY } from './components/skeleton/scene.ts';
 import { SLIDER_CATALOGUE_ENTRY } from './components/slider/scene.ts';
+import { SPARKLINE_CATALOGUE_ENTRY } from './components/sparkline/scene.ts';
 import { SPINNER_CATALOGUE_ENTRY } from './components/spinner/scene.ts';
 import { STEPPER_CATALOGUE_ENTRY } from './components/stepper/scene.ts';
 import { SWITCH_CATALOGUE_ENTRY } from './components/switch/scene.ts';
@@ -75,6 +80,7 @@ import { TOOLBAR_CATALOGUE_ENTRY } from './components/toolbar/scene.ts';
 import { TOOLTIP_CATALOGUE_ENTRY } from './components/tooltip/scene.ts';
 import { TREE_CATALOGUE_ENTRY } from './components/tree/scene.ts';
 import { TRIGGER_MENU_CATALOGUE_ENTRY } from './components/trigger-menu/scene.ts';
+import { VIEWPORT_CATALOGUE_ENTRY } from './components/viewport/scene.ts';
 import { VIRTUAL_LIST_CATALOGUE_ENTRY } from './components/virtual-list/scene.ts';
 
 export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
@@ -146,6 +152,12 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   NAVIGATION_MENU_CATALOGUE_ENTRY,
   SELECT_CATALOGUE_ENTRY,
   GALACTIC_BACKDROP_CATALOGUE_ENTRY,
+  CHART_TOOLTIP_CATALOGUE_ENTRY,
+  SPARKLINE_CATALOGUE_ENTRY,
+  VIEWPORT_CATALOGUE_ENTRY,
+  FLOW_GRAPH_CATALOGUE_ENTRY,
+  IMAGE_CROPPER_CATALOGUE_ENTRY,
+  LINE_CHART_CATALOGUE_ENTRY,
 ];
 
 export const KIT_CATALOGUE_BY_ID: ReadonlyMap<string, KitCatalogueEntry> = new Map(

@@ -430,6 +430,7 @@ export function auditRoleAttributes(
   const isNameless = NAMELESS_SET.has(role);
   for (const attrName in attrs) {
     if (attrs[attrName] === undefined) continue;
+    if (attrName.charCodeAt(0) !== 97 || !attrName.startsWith('aria-')) continue;
     const allowedRoles = SUPPORT_MAP.get(attrName);
     if (allowedRoles !== undefined && !allowedRoles.has(role)) {
       if (notAllowed === null) notAllowed = [];

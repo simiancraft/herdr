@@ -1,0 +1,143 @@
+/**
+ * GPUI vector path adapter (`PathBuilder` + `window.paint_path`) for
+ * canvas and chart primitives (`sparkline`, `line-chart`, `area-chart`,
+ * `bar-chart`, `pie-chart`, `radar-chart`, `radial-chart`, and `flow-graph`).
+ *
+ * Keeps `PathBuilder` tracing and host capability checks in one place while
+ * avoiding bare numeric style literals outside `skins/`.
+ */
+
+import { Background, type Color, div, type NativeElement, type Path, PathBuilder } from 'gpui-kit';
+
+type VectorPoint = readonly [number, number];
+
+export interface VectorShapeSpec {
+  readonly id: string;
+  readonly points: readonly VectorPoint[];
+  readonly closed?: boolean | undefined;
+  readonly fill?: Color | undefined;
+  readonly fillOpacity?: number | undefined;
+  readonly strokeColor?: Color | undefined;
+  readonly strokeWidth?: number | undefined;
+  readonly dashArray?: readonly number[] | undefined;
+}
+
+export interface VectorSurfaceOptions {
+  readonly id: string;
+  readonly width: number;
+  readonly height: number;
+  readonly shapes: readonly VectorShapeSpec[];
+  readonly overlayNodes?: readonly NativeElement[] | undefined;
+}
+
+interface AmbientVectorPaintWindow {
+  paint_path?: (path: Path, background: Background | Color) => NativeElement;
+}
+
+/** Reports whether the active GPUI runtime or stand-in exposes `PathBuilder` + `window.paint_path`. */
+export function hasVectorCanvasSupport(): boolean {
+  const win = (globalThis as { window?: AmbientVectorPaintWindow }).window;
+  return (
+    typeof win?.paint_path === 'function' &&
+    typeof PathBuilder?.fill === 'function' &&
+    typeof PathBuilder?.stroke === 'function'
+  );
+}
+
+/**
+ * Paints a single open polyline or closed polygon (`fill`, `stroke`, or both)
+ * into an absolute full-box overlay layer.
+ */
+export function paintVectorShape(spec: VectorShapeSpec): NativeElement | null {
+  if (!hasVectorCanvasSupport() || spec.points.length < 2) {
+    return null;
+  }
+
+  const closed = spec.closed ?? false;
+  const layer = div().id(spec.id).absolute().inset_0();
+  let painted = false;
+
+  if (spec.fill !== undefined && closed && spec.points.length >= 3) {
+    const fillBuilder = PathBuilder.fill();
+    traceVectorPoints(fillBuilder, spec.points, true);
+    const fillBg = resolveFillBackground(spec.fill, spec.fillOpacity);
+    const fillNode = invokeHostPaintPath(fillBuilder.build(), fillBg);
+    if (fillNode !== null) {
+      layer.child(fillNode);
+      painted = true;
+    }
+  }
+
+  if (spec.strokeColor !== undefined && (spec.strokeWidth ?? 0) > 0) {
+    const strokeBuilder = PathBuilder.stroke(spec.strokeWidth ?? 1);
+    if (spec.dashArray !== undefined && spec.dashArray.length > 0) {
+      strokeBuilder.dash_array(spec.dashArray);
+    }
+    traceVectorPoints(strokeBuilder, spec.points, closed);
+    const strokeNode = invokeHostPaintPath(strokeBuilder.build(), spec.strokeColor);
+    if (strokeNode !== null) {
+      layer.child(strokeNode);
+      painted = true;
+    }
+  }
+
+  return painted ? layer : null;
+}
+
+/**
+ * Renders a bounded relative vector surface of `(width, height)` stacking
+ * painted vector paths underneath optional interactive/label `overlayNodes`.
+ */
+export function renderVectorSurface(options: VectorSurfaceOptions): NativeElement {
+  const surface = div()
+    .id(options.id)
+    .relative()
+    .overflow_hidden()
+    .w(options.width)
+    .h(options.height);
+
+  for (const shape of options.shapes) {
+    const painted = paintVectorShape(shape);
+    if (painted !== null) {
+      surface.child(painted);
+    }
+  }
+
+  if (options.overlayNodes !== undefined && options.overlayNodes.length > 0) {
+    surface.children(options.overlayNodes);
+  }
+
+  return surface;
+}
+
+function traceVectorPoints(
+  builder: PathBuilder,
+  points: readonly VectorPoint[],
+  closed: boolean,
+): void {
+  const first = points[0];
+  if (first === undefined) return;
+  builder.move_to(first[0], first[1]);
+  for (let i = 1; i < points.length; i += 1) {
+    const pt = points[i];
+    if (pt !== undefined) {
+      builder.line_to(pt[0], pt[1]);
+    }
+  }
+  if (closed) {
+    builder.close();
+  }
+}
+
+function resolveFillBackground(color: Color, opacity: number | undefined): Background | Color {
+  if (opacity !== undefined && opacity < 1 && typeof Background?.solid === 'function') {
+    return Background.solid(color).opacity(Math.max(0, opacity));
+  }
+  return color;
+}
+
+function invokeHostPaintPath(path: Path, paint: Background | Color): NativeElement | null {
+  const win = (globalThis as { window?: AmbientVectorPaintWindow }).window;
+  if (typeof win?.paint_path !== 'function') return null;
+  return win.paint_path(path, paint);
+}
