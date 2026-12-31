@@ -35,6 +35,7 @@ export function title(node: Branch): string {
 
 interface Actions {
   moving: boolean;
+  radial: boolean;
   hovered: boolean;
   hover: (over: boolean, cx: Context) => void;
   view: (cx: Context) => void;
@@ -88,7 +89,7 @@ export function tile(
     }
   });
   if (node.kind !== 'machine') root.on_hover(actions.hover);
-  if (z < 0.47) {
+  if (z < 0.47 || (actions.radial && z < 0.7)) {
     const alert =
       node.kind === 'body'
         ? node.value.status === 'blocked' ||
@@ -101,12 +102,12 @@ export function tile(
         : (node.kind === 'machine' ? p.index.attention.byMachine : p.index.attention.bySystem).get(
             node.value.id,
           );
-    if (node.kind === 'body' && z > 0.18) root.child(p.planet(node.value, Math.round(52 * z)));
+    if (node.kind === 'body' && z > 0.18) root.child(p.planet(node.value, Math.round(42 * z)));
     const prefix = alert ? '! ' : failed ? '× ' : '';
-    const font = Math.min(12, Math.max(8, node.h * z * 0.68));
+    const font = Math.min(12, Math.max(9, (node.w * z) / (node.kind === 'body' ? 12.6 : 12.2)));
     const chars = Math.max(
       1,
-      Math.floor((node.w * z - (node.kind === 'body' ? 52 * z : 0) - 5) / (font * 0.64)),
+      Math.floor((node.w * z - (node.kind === 'body' ? 42 * z : 0) - 5) / (font * 0.64)),
     );
     const caption = prefix + name;
     return root

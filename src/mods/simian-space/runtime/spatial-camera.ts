@@ -91,13 +91,17 @@ export class MapCamera {
   }
   fitInset = 0;
   private fitted() {
+    const portrait = this.fitInset > 0 && this.size.width < 860 && this.box.height > this.box.width;
     return fitBoundsToViewport(
       this.box,
       {
-        ...this.size,
-        width: Math.max(1, this.size.width - (this.fitInset ? this.fitInset + this.covered : 0)),
+        height: Math.max(1, this.size.height - (portrait ? 182 : 0)),
+        width: Math.max(
+          1,
+          this.size.width - (this.fitInset ? (portrait ? 0 : this.fitInset) + this.covered : 0),
+        ),
       },
-      { ...this.limits, padding: 54, maxZoom: 1.25 },
+      { ...this.limits, padding: portrait ? 12 : 54, maxZoom: 1.25 },
     );
   }
   get fitZoom() {

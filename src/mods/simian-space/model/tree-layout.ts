@@ -43,12 +43,17 @@ export interface Forest {
   height: number;
 }
 
-type Input = { index: SnapshotIndex; machines: ReadonlySet<string>; opened: ReadonlySet<string> };
+type Input = {
+  portrait: boolean;
+  index: SnapshotIndex;
+  machines: ReadonlySet<string>;
+  opened: ReadonlySet<string>;
+};
 export const treeLayouts = {
   flat: (data: Input) => rows(data, false, false),
   staggered: (data: Input) => rows(data, true, false),
   compact: (data: Input) => rows(data, true, true),
-  radial: (data: Input) => polar(rows(data, false, false), Math.PI * 2),
+  radial: (data: Input) => polar(rows(data, false, false), Math.PI * 2, data.portrait),
   fan: (data: Input) => fan(rows(data, false, false)),
 };
 function rows({ index, machines, opened }: Input, stagger: boolean, dense: boolean): Forest {
@@ -147,60 +152,102 @@ function centerBranch(node: Branch, top: number, bottom: number) {
   node.y = node.center = (top + bottom) / 2;
 }
 
-// Lay out each machine independently. A system gets one angular slot per
-// visible child. Measure distances in card units so labels stay horizontal.
-function polar(forest: Forest, sweep: number): Forest {
+// One shared center. Allocate an angular sector per machine, then per system.
+// The nearest free vertical interval keeps even long horizontal labels apart.
+function polar(forest: Forest, sweep: number, portrait: boolean): Forest {
+  const weight = (n: Branch) => Math.max(1, n.children.length);
+  const slotsFor = (root: Branch) =>
+    Math.max(
+      1,
+      root.children.reduce((sum, n) => sum + weight(n), 0),
+    );
+  const total = forest.roots.reduce((sum, r) => sum + slotsFor(r), 0);
+  const angle = (slot: number) => sweep * (slot / Math.max(total, 1) - 0.5);
+  const nodes: Branch[] = [];
+  function put(n: Branch, slot: number, r: number) {
+    n.w = n.kind === 'body' ? 258 : 288;
+    n.x = Math.cos(angle(slot)) * r - n.w / 2;
+    n.y = Math.sin(angle(slot)) * r * 0.86;
+    n.span = n.h;
+    delete n.alertY;
+    nodes.push(n);
+  }
+  let cursor = 0;
+  const bands = Math.max(1, Math.ceil(Math.sqrt(total / 9)));
+  const radius = Math.max(540, Math.sqrt(total) * 121);
+  for (const root of forest.roots) {
+    const span = slotsFor(root);
+    put(root, cursor + span / 2, forest.roots.length === 1 ? 0 : radius * 0.2);
+    for (const system of root.children) {
+      const size = weight(system);
+      put(system, cursor + size / 2, radius * (forest.roots.length === 1 ? 0.36 : 0.42));
+      for (const [i, body] of system.children.entries()) {
+        const band = (cursor + i) % bands;
+        put(body, cursor + i + 0.5, radius * (1 - 0.2 * band));
+      }
+      cursor += size;
+    }
+    if (!root.children.length) cursor++;
+  }
+  if (portrait) {
+    // On narrow canvases find the nearest clear slot to each point on
+    // the ellipse. Work from the center out so parents stay central.
+    const slots = new Set<number>();
+    const order = nodes
+      .slice()
+      .sort((a, b) => Math.hypot(a.x + a.w / 2, a.y) - Math.hypot(b.x + b.w / 2, b.y));
+    for (const n of order) {
+      const ideal = (n.x + n.w / 2) / radius;
+      n.w = 304;
+      let best = Infinity;
+      const targetY = n.y;
+      for (let col = -1; col <= 1; col++) {
+        const row = Math.round(targetY / 98);
+        for (let delta = 0; delta <= nodes.length; delta++) {
+          const distance = (ideal - col) ** 2 * 5 + delta ** 2;
+          if (distance >= best) break;
+          const free = [row + delta, row - delta].find((i) => !slots.has(i * 3 + col));
+          if (free === undefined) continue;
+          best = distance;
+          // Bow the two outer columns toward the perimeter of the ellipse.
+          n.x = col * (320 + 100 * Math.max(0, 1 - (free / 9) ** 2)) - n.w / 2;
+          n.y = free * 98;
+          break;
+        }
+      }
+      slots.add(Math.round(n.y / 98) * 3 + Math.round((n.x + n.w / 2) / 400));
+    }
+  }
+  const placed: Branch[] = [];
+  for (const n of nodes.sort(
+    (a, b) =>
+      Number(a.kind === 'body') - Number(b.kind === 'body') || Math.abs(a.y) - Math.abs(b.y),
+  )) {
+    const near = placed.filter((other) => n.x < other.x + other.w + 12 && other.x < n.x + n.w + 12);
+    const above = near.slice().sort((a, b) => b.y - a.y);
+    let up = n.y,
+      down = n.y;
+    for (const peer of above) {
+      const gap = (n.h + peer.h) / 2 + 12;
+      if (Math.abs(peer.y - up) < gap) up = peer.y - gap;
+    }
+    for (const peer of above.reverse()) {
+      const gap = (n.h + peer.h) / 2 + 12;
+      if (Math.abs(peer.y - down) < gap) down = peer.y + gap;
+    }
+    n.y = n.y - up < down - n.y ? up : down;
+    placed.push(n);
+  }
+  const left = Math.min(...nodes.map((n) => n.x)),
+    top = Math.min(...nodes.map((n) => n.y - n.h / 2));
   let width = 0,
     height = 0;
-  for (const root of forest.roots) {
-    const nodes = [root];
-    const weights = root.children.map((n) => Math.max(1, n.children.length));
-    const slots = weights.reduce((a, b) => a + b, 0);
-    const step = sweep / Math.max(1, slots);
-    const angle = (i: number) => (i - slots / 2) * step;
-    // A chord longer than the diagonal separates even diagonally adjacent cards.
-    const radius = (gap: number) => 0.72 / Math.sin(Math.min(Math.PI, gap) / 2);
-    let inner = 1.26;
-    if (weights.length > 1)
-      for (const [i, w] of weights.entries()) {
-        const next = weights[(i + 1) % weights.length] ?? 1;
-        inner = Math.max(inner, radius((step * (w + next)) / 2) * 0.84);
-      }
-    const bands = Math.max(1, Math.ceil(Math.sqrt(slots / 9)));
-    const outer = Math.max(inner + 1.3, radius(sweep / Math.ceil(slots / bands)));
-    function put(n: Branch, a: number, r: number) {
-      n.x = Math.cos(a) * r * 276 - n.w / 2;
-      n.y = Math.sin(a) * r * 156;
-      n.span = n.h;
-      delete n.alertY;
-      nodes.push(n);
-    }
-    root.x = -root.w / 2;
-    root.y = 0;
-    root.span = root.h;
-    let cursor = 0;
-    for (const system of root.children) {
-      const weight = Math.max(1, system.children.length);
-      put(system, angle(cursor + weight / 2), inner);
-      for (const [i, body] of system.children.entries()) {
-        const slot = cursor + i;
-        const band = slot % bands;
-        const count = Math.ceil((slots - band) / bands);
-        const a = angle(((Math.floor(slot / bands) + 0.5) * slots) / count) + (band * step) / 2;
-        put(body, a, outer + band * 1.3);
-      }
-      cursor += weight;
-    }
-    const left = Math.min(...nodes.map((n) => n.x));
-    const top = Math.min(...nodes.map((n) => n.y - n.h / 2));
-    const start = height + (height ? MACHINE_GAP : 0);
-    for (const n of nodes) {
-      n.x -= left;
-      n.y += start - top;
-      n.center = n.y;
-      width = Math.max(width, n.x + n.w);
-      height = Math.max(height, n.y + n.h / 2);
-    }
+  for (const node of nodes) {
+    node.x -= left;
+    node.y -= top;
+    node.center = node.y;
+    width = Math.max(width, node.x + node.w);
+    height = Math.max(height, node.y + node.h / 2);
   }
   return { roots: forest.roots, width, height, expandedWidth: width, polar: true };
 }

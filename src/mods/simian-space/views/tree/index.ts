@@ -115,6 +115,7 @@ export class TreeView {
         canvas.child(
           tile(p, node, node === selected, {
             moving,
+            radial: this.branches.style === 'radial',
             hovered: this.hovered === node.key,
             hover: (over, cx) => {
               if (over) this.hovered = node.key;
