@@ -531,12 +531,15 @@ export function computeBarChartGeometry(
     readonly mode?: 'grouped' | 'stacked';
     readonly orientation?: 'vertical' | 'horizontal';
     readonly tickCount?: number;
+    readonly domainMax?: number | undefined;
   },
 ): BarChartGeometry {
   const mode = options?.mode ?? 'grouped';
   const orientation = options?.orientation ?? 'vertical';
   const totals = new Array<number>(categories.length).fill(0);
   const domainValues: number[] = [0];
+  const bound = options?.domainMax;
+  if (bound !== undefined && Number.isFinite(bound) && bound > 0) domainValues.push(bound);
 
   for (const s of series) {
     for (let i = 0; i < categories.length; i += 1) {

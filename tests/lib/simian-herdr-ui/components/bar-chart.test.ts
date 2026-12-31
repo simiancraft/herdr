@@ -34,6 +34,111 @@ const {
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 describe('components/bar-chart', () => {
+  test('compact daily plots retain both endpoints without overlapping category labels', () => {
+    const view = mountKit((ctx) =>
+      renderBarChart(ctx, {
+        id: 'daily',
+        width: 160,
+        height: 100,
+        categories: Array.from({ length: 14 }, (_, i) => String(i + 1)),
+        series: [{ id: 'merged', label: 'Merged', values: Array.from({ length: 14 }, () => 2) }],
+      }),
+    );
+    try {
+      expect(findNodeById(view.root(), 'daily-catlabel-0')).not.toBeNull();
+      expect(findNodeById(view.root(), 'daily-catlabel-13')).not.toBeNull();
+      for (let i = 1; i < 13; i++)
+        expect(findNodeById(view.root(), `daily-catlabel-${i}`)).toBeNull();
+    } finally {
+      view.dispose();
+    }
+  });
+  test('share a scale without clipping values or adding visible bars', () => {
+    const box = { x: 0, y: 0, width: 160, height: 100 };
+    const geometry = (v: number, bound: number) =>
+      computeBarChartGeometry(['Day'], [{ id: 'a', label: 'A', values: [v] }], box, {
+        domainMax: bound,
+      });
+    const small = geometry(2, 12);
+    const large = geometry(12, 12);
+    expect(small.domain).toEqual(large.domain);
+    expect(small.bars).toHaveLength(1);
+    expect(small.bars[0]?.height).toBeCloseTo((large.bars[0]?.height ?? 0) / 6);
+    expect(geometry(22, 12).domain.max).toBeGreaterThanOrEqual(22);
+    expect(geometry(2, Number.NaN).domain).toEqual(geometry(2, 0).domain);
+  });
+
+  for (const mode of ['grouped', 'stacked'] as const)
+    for (const orientation of ['vertical', 'horizontal'] as const) {
+      test(`${mode} ${orientation} clicks identify a bar on commit, independent of hover`, () => {
+        const hits: string[] = [];
+        const categories = ['Mon', 'Tue'];
+        const series = [
+          { id: 'a', label: 'A', values: [1, 0] },
+          { id: 'b', label: 'B', values: [2, 5] },
+        ];
+        const cx = makeFakeContext();
+        const changes: number[] = [];
+        const view = mountKit((ctx) =>
+          renderBarChart(ctx, {
+            id: 'tap',
+            width: 400,
+            height: 240,
+            domainMax: 10,
+            categories,
+            series,
+            mode,
+            orientation,
+            onBarClick: (bar, context) => {
+              expect(Object.is(context, cx)).toBe(true);
+              hits.push(`${bar.seriesId}-${bar.categoryIndex}-${bar.value}`);
+            },
+            onActiveCategoryChange: (i) => changes.push(i ?? -1),
+          }),
+        );
+        try {
+          const surface = findNodeById(view.root(), 'tap-surface') as unknown as RecordedNode;
+          const plot = findNodeById(view.root(), 'tap-plotFrame') as unknown as RecordedNode;
+          const geom = computeBarChartGeometry(
+            categories,
+            series,
+            orientation === 'vertical'
+              ? { x: 44, y: 18, width: 344, height: 198 }
+              : { x: 76, y: 12, width: 288, height: 204 },
+            { mode, orientation, domainMax: 10 },
+          );
+          const move = plot.calls.find((c) => c.method === 'on_mouse_move')?.args[0];
+          const press = surface.mouseDown.get('left');
+          const click = () => surface.onClick?.({ click_count: 1 }, cx);
+          const expected: string[] = [];
+          for (const b of geom.bars) {
+            if (b.value === 0) continue;
+            const event = {
+              local_position: { x: b.x + b.width / 2, y: b.y + b.height / 2 },
+              modifiers: {},
+            };
+            if (typeof move === 'function') move({ ...event, position: event.local_position }, cx);
+            for (let n = 0; n < 2; n++) {
+              press?.(event, cx);
+              expect(hits).toEqual(expected);
+              click();
+              expected.push(`${b.seriesId}-${b.categoryIndex}-${b.value}`);
+              click();
+              expect(hits).toEqual(expected);
+            }
+          }
+          expect(hits).toHaveLength(6);
+          expect(changes).toEqual([]);
+          for (const ev of [{}, { local_position: { x: 0, y: 0 } }]) {
+            press?.(ev, cx);
+            click();
+          }
+          expect(hits).toHaveLength(6);
+        } finally {
+          view.dispose();
+        }
+      });
+    }
   test('renders grouped vertical bar vector layers, marker-keyed legend items, and active category highlight', () => {
     const mode: BarChartMode = 'grouped';
     const orientation: BarChartOrientation = 'vertical';
