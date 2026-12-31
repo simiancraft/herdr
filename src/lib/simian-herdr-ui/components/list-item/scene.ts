@@ -16,8 +16,7 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'list-item',
   title: 'List Item',
   category: 'basics',
-  summary:
-    'Single-line (32/40) and two-line (48/56) selectable or passive row with leading glyph, opposite-end truncation, trailing metadata, and separate action target.',
+  summary: 'Show a title, a value, and an optional action in one row.',
   parts: [
     'root',
     'main',
@@ -32,9 +31,8 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
   scenes: [
     {
       id: 'list-item-selection-warning',
-      title: 'Selection, Warning, and Trailing Actions',
-      description:
-        'Selection keeps its 2px accent left rule alongside a warning mark, focus frame, pending indicator, and separate trailing action.',
+      title: 'Selection and actions',
+      description: 'Select the storage row or use Inspect. The first row also shows a warning.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -48,7 +46,7 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .children([
             renderListItem(ctx, {
               id: 'sink-li-selected-warning',
-              title: 'Orbital Telemetry Relay',
+              title: 'Telemetry relay',
               subtitle: 'Signal drift detected in sector four',
               glyphText: '◆',
               metadata: '!',
@@ -58,8 +56,8 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderListItem(ctx, {
               id: 'sink-li-selectable-action',
-              title: 'Storage Indexer',
-              subtitle: 'Click row to toggle selection, or press Inspect independently',
+              title: 'Storage indexer',
+              subtitle: 'Select this row or inspect it separately.',
               glyphText: '●',
               metadata: '18 ms',
               selectable: true,
@@ -73,7 +71,7 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderListItem(ctx, {
               id: 'sink-li-selected-focused',
-              title: 'Active Session Target',
+              title: 'Current session',
               glyphText: '▸',
               metadata: 'Online',
               metadataTone: 'success',
@@ -83,7 +81,7 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderListItem(ctx, {
               id: 'sink-li-pending',
-              title: 'Synchronizing Workspace Manifest',
+              title: 'Syncing workspace',
               glyphText: '◎',
               metadata: '42%',
               pending: true,
@@ -94,9 +92,8 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'list-item-truncation',
-      title: 'Opposite-End Truncation',
-      description:
-        'A narrow row clips the long title at the end and the long file path at the start so opposite ends remain readable.',
+      title: 'Long text',
+      description: 'The title keeps its beginning. The path keeps the file name.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const narrowWidth = tokens.space.s32 * 8;
@@ -110,7 +107,7 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .children([
             renderListItem(ctx, {
               id: 'sink-li-narrow-path',
-              title: 'Station Inspector Diagnostics Overview and Telemetry Summary',
+              title: 'Station diagnostics and recent signal readings',
               subtitle: '/workspace/projects/simian-space/src/views/inspector/station.ts',
               subtitleTruncate: 'start',
               glyphText: '▸',
@@ -121,8 +118,8 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderListItem(ctx, {
               id: 'sink-li-narrow-end-subtitle',
-              title: 'Standard Description Row With Long Title Text',
-              subtitle: 'Secondary caption text that clips cleanly at the trailing edge',
+              title: 'Storage index and replication report',
+              subtitle: 'Last updated after the overnight storage check.',
               subtitleTruncate: 'end',
               glyphText: '●',
               metadata: 'TS',
@@ -133,9 +130,8 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'list-item-densities',
-      title: 'Single-Line vs Two-Line Densities',
-      description:
-        'Compares compact (32/48) and regular (40/56) rows across single-line and two-line layouts.',
+      title: 'Row height',
+      description: 'Compare one and two lines at both densities.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -149,7 +145,7 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .children([
             renderListItem(ctx, {
               id: 'sink-li-single-compact',
-              title: 'Single-line compact row (32px)',
+              title: 'Compact',
               glyphText: '●',
               metadata: '32',
               density: 'compact',
@@ -157,7 +153,7 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderListItem(ctx, {
               id: 'sink-li-single-regular',
-              title: 'Single-line regular row (40px)',
+              title: 'Regular',
               glyphText: '●',
               metadata: '40',
               density: 'regular',
@@ -165,8 +161,8 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderListItem(ctx, {
               id: 'sink-li-two-line-compact',
-              title: 'Two-line compact row (48px)',
-              subtitle: 'Soft caption inside compact density',
+              title: 'Compact',
+              subtitle: 'With a caption',
               glyphText: '◆',
               metadata: '48',
               density: 'compact',
@@ -174,8 +170,8 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderListItem(ctx, {
               id: 'sink-li-two-line-regular',
-              title: 'Two-line regular row (56px)',
-              subtitle: 'Soft caption inside regular density',
+              title: 'Regular',
+              subtitle: 'With a caption',
               glyphText: '◆',
               metadata: '56',
               density: 'regular',
@@ -186,9 +182,8 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'list-item-passive-disabled',
-      title: 'Passive and Disabled Rows',
-      description:
-        'Passive rows stay non-focusable without hover fills, and disabled rows dim ink while keeping metadata values and selection markers intact.',
+      title: 'Passive and disabled rows',
+      description: 'The summary is read-only. Disabled rows keep their values.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -202,13 +197,13 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .children([
             renderListItem(ctx, {
               id: 'sink-li-passive',
-              title: 'Static Summary Row',
-              subtitle: 'Informational row without activation',
+              title: 'Version',
+              subtitle: 'Installed locally',
               metadata: 'v2.4',
             }),
             renderListItem(ctx, {
               id: 'sink-li-disabled',
-              title: 'Archived Worker',
+              title: 'Archived worker',
               subtitle: 'Unavailable while offline',
               glyphText: '○',
               metadata: '42 jobs',
@@ -217,7 +212,7 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderListItem(ctx, {
               id: 'sink-li-disabled-selected',
-              title: 'Locked Selection Row',
+              title: 'Locked selection',
               glyphText: '◆',
               metadata: '!',
               metadataTone: 'warning',

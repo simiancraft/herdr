@@ -17,21 +17,21 @@ const INSPECTABLE_EVENTS: readonly TimelineItemInput[] = [
     value: 'boot',
     timestamp: '14:00',
     title: 'Telemetry link established',
-    detail: 'Primary relay synchronized across four active nodes.',
+    detail: 'Four nodes connected.',
     tone: 'success',
   },
   {
     value: 'sync-a',
     timestamp: '14:02',
     title: 'Sector checksum verified',
-    detail: 'First of two same-time events recorded without an invented interval.',
+    detail: 'All sectors passed.',
     tone: 'info',
   },
   {
     value: 'sync-b',
     timestamp: '14:02',
-    title: 'Thermal threshold advisory',
-    detail: 'Second event sharing timestamp 14:02 while preserving source order.',
+    title: 'Temperature above limit',
+    detail: 'Cooling fan started.',
     tone: 'warning',
     focused: true,
   },
@@ -39,15 +39,15 @@ const INSPECTABLE_EVENTS: readonly TimelineItemInput[] = [
     value: 'archived',
     timestamp: '14:05',
     title: 'Manual override locked',
-    detail: 'Disabled entry skipped by vertical ArrowUp, ArrowDown, Home, and End navigation.',
+    detail: 'Only operators can unlock this control.',
     tone: 'danger',
     disabled: true,
   },
   {
     value: 'unreported',
     timestamp: null,
-    title: 'Unattributed signal packet',
-    detail: 'Final entry renders Not reported in unknown ink with zero spine extending below it.',
+    title: 'Signal received',
+    detail: 'The relay sent no timestamp.',
     tone: 'neutral',
   },
 ];
@@ -57,7 +57,7 @@ const DENSITY_EVENTS: readonly TimelineItemInput[] = [
     value: 'd1',
     timestamp: '09:15',
     title: 'Snapshot queued',
-    detail: 'Awaiting worker confirmation.',
+    detail: 'Waiting for a worker.',
     tone: 'accent',
     pending: true,
   },
@@ -65,7 +65,7 @@ const DENSITY_EVENTS: readonly TimelineItemInput[] = [
     value: 'd2',
     timestamp: '09:15',
     title: 'Manifest sealed',
-    detail: 'Same-time follow-up entry.',
+    detail: 'All files accounted for.',
     tone: 'success',
   },
   {
@@ -80,19 +80,17 @@ export const TIMELINE_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'timeline',
   title: 'Timeline',
   category: 'basics',
-  summary:
-    'Ordered event reader with an aligned timestamp column, single hairline spine terminating at the final entry, tone-coded symbol nodes, and selectable or passive entry plates.',
+  summary: 'Follow events in the order they arrived.',
   parts: ['root', 'row', 'timestamp', 'rail', 'node', 'spine', 'entry', 'title', 'detail'],
   scenes: [
     {
       id: 'timeline-inspectable',
-      title: 'Inspectable Events, Same-Time Entries & Unreported Time',
-      description:
-        'Selectable timeline with tone nodes, two 14:02 same-time events, a disabled entry, cyan selected left edge rule, and a final Not reported entry with no trailing spine.',
+      title: 'Event history',
+      description: 'Select an event. Two share a time, and the last has no timestamp.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderTimeline(ctx, {
           id: 'sink-timeline-inspectable',
-          label: 'Inspectable mission events',
+          label: 'Relay events',
           selectable: true,
           defaultValue: 'sync-b',
           items: INSPECTABLE_EVENTS,
@@ -100,9 +98,8 @@ export const TIMELINE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'timeline-passive',
-      title: 'Passive Read-Only Stream',
-      description:
-        'Non-selectable timeline rendering quiet plates without pointer affordances or tab stops, omitting empty detail slots cleanly.',
+      title: 'Read-only history',
+      description: 'Review the log without selecting an entry.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderTimeline(ctx, {
           id: 'sink-timeline-passive',
@@ -119,7 +116,7 @@ export const TIMELINE_CATALOGUE_ENTRY: KitCatalogueEntry = {
               value: 'p2',
               timestamp: null,
               title: 'Legacy migration marker',
-              detail: 'Timestamp omitted by upstream source.',
+              detail: 'The source omitted the time.',
               tone: 'neutral',
             },
           ],
@@ -127,9 +124,8 @@ export const TIMELINE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'timeline-density',
-      title: 'Compact vs Regular Density',
-      description:
-        'Compares 8px compact and 10px regular nodes, aligned timestamp widths, and compact versus regular plate padding.',
+      title: 'Compact and regular',
+      description: 'Compare the spacing of the same three events.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
