@@ -177,6 +177,8 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
 
   const blockedKind = reportObj !== null ? parseBlockedKind(reportObj.kind) : null;
   const statusMs = readEpochMs(entry, 'status_ms');
+  const turn = readNonNegativeInt(entry, 'turn');
+  const createdMs = readEpochMs(entry, 'created_ms');
   const reportedTitle = reportObj !== null ? readTrimmedString(reportObj, 'title') : null;
 
   const argv = parseStringArray(entry.argv);
@@ -199,6 +201,8 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
     statusMessage,
     blockedKind,
     statusMs,
+    turn,
+    createdMs,
     programName: extractProgramName(entry.program),
     spaceLabel: extractLabel(entry.labels, 'herdr.space'),
     argv,
@@ -218,6 +222,11 @@ function readTrimmedString(record: Record<string, unknown>, key: string): string
 function readEpochMs(record: Record<string, unknown>, key: string): number | null {
   const value = record[key];
   return isValidEpochMs(value) ? value : null;
+}
+
+function readNonNegativeInt(record: Record<string, unknown>, key: string): number | null {
+  const value = record[key];
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 /**
