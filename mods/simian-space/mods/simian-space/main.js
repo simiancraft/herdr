@@ -104323,6 +104323,125 @@ function miniSize(w, mode) {
 // src/mods/simian-space/views/atlas/index.ts
 import { div as div206, PathBuilder as PathBuilder8 } from "gpui-kit";
 
+// src/mods/simian-space/views/atlas/hulls.ts
+function border(machine, padding = 0) {
+  const points = [];
+  for (const center2 of [machine, ...machine.children]) {
+    const radius2 = center2.extent + 18 + padding;
+    for (let i = 0; i < 24; i++) {
+      const angle = i * Math.PI / 12;
+      points.push({
+        x: center2.x + Math.cos(angle) * radius2,
+        y: center2.y + Math.sin(angle) * radius2
+      });
+    }
+  }
+  for (const dx of [-86, 86])
+    points.push({ x: machine.x + dx, y: machine.y + machine.radius + 50 });
+  points.sort((a, b) => a.x - b.x || a.y - b.y);
+  return [...hullSide(points), ...hullSide(points.reverse())];
+}
+function settle(hosts, padding) {
+  const placed = [];
+  let right = -Infinity;
+  for (const host2 of hosts) {
+    const hull = border(host2, padding);
+    const move = (dx, dy) => {
+      for (const point of [host2, ...host2.children, ...hull]) {
+        point.x += dx;
+        point.y += dy;
+      }
+    };
+    for (let pass = 0; pass < 12; pass++) {
+      let collision = false;
+      for (const neighbor of placed) {
+        const delta = separate(hull, neighbor);
+        if (delta) {
+          move(delta.x, delta.y);
+          collision = true;
+        }
+      }
+      if (!collision) break;
+      if (pass === 11) move(right + 8 - Math.min(...hull.map((p) => p.x)), 0);
+    }
+    placed.push(hull);
+    for (const p of hull) right = Math.max(right, p.x);
+  }
+}
+function relax(hosts, padding) {
+  const groups = hosts.map((host2) => ({
+    host: host2,
+    hull: border(host2, padding),
+    mass: Math.sqrt(1 + host2.children.length)
+  }));
+  function move(group2, delta, weight) {
+    for (const p of [group2.host, ...group2.host.children, ...group2.hull]) {
+      p.x += weight * delta.x;
+      p.y += weight * delta.y;
+    }
+  }
+  for (let pass = 0; pass < 16; pass++) {
+    let changed = false;
+    for (const [i, a] of groups.entries())
+      for (const b of groups.slice(i + 1)) {
+        const delta = separate(a.hull, b.hull);
+        if (!delta) continue;
+        move(a, delta, b.mass / (a.mass + b.mass));
+        move(b, delta, -a.mass / (a.mass + b.mass));
+        changed = true;
+      }
+    if (!changed) return;
+  }
+  settle(hosts, padding);
+}
+function hullSide(points) {
+  const side = [];
+  for (const c of points) {
+    while (side.length > 1) {
+      const a = side.at(-2), b = side.at(-1);
+      if (!(a && b) || (b.x - a.x) * (c.y - a.y) > (b.y - a.y) * (c.x - a.x)) break;
+      side.pop();
+    }
+    side.push(c);
+  }
+  side.pop();
+  return side;
+}
+function separate(a, b) {
+  let distance = Infinity;
+  let shift = { x: 0, y: 0 };
+  for (const polygon of [a, b]) {
+    let prev = polygon.at(-1);
+    if (!prev) continue;
+    for (const p of polygon) {
+      const dx = p.x - prev.x, dy = p.y - prev.y;
+      prev = p;
+      const length = Math.hypot(dx, dy);
+      if (length === 0) continue;
+      const x = -dy / length, y = dx / length;
+      let minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
+      for (const v of a) {
+        const d = v.x * x + v.y * y;
+        minA = Math.min(minA, d);
+        maxA = Math.max(maxA, d);
+      }
+      for (const v of b) {
+        const d = v.x * x + v.y * y;
+        minB = Math.min(minB, d);
+        maxB = Math.max(maxB, d);
+      }
+      if (maxA <= minB || maxB <= minA) return null;
+      const delta = maxB - minA < maxA - minB ? maxB - minA : minB - maxA;
+      if (Math.abs(delta) < distance) {
+        distance = Math.abs(delta);
+        const move = delta + Math.sign(delta) * 8;
+        shift = { x: move * x, y: move * y };
+      }
+    }
+  }
+  return shift;
+}
+
 // src/mods/simian-space/views/atlas/inspection.ts
 import { h_flex as h_flex145, v_flex as v_flex152 } from "gpui-base";
 import { div as div203 } from "gpui-kit";
@@ -104463,21 +104582,16 @@ var AtlasPositions = class {
   sites = /* @__PURE__ */ new Map();
   activity = /* @__PURE__ */ new Map();
   bounds = { x: 0, y: 0, width: 1, height: 1 };
+  maxPadding = 0;
+  movedUntil = 0;
   prepare(snapshot) {
     const previous = this.sites;
     const sites = /* @__PURE__ */ new Map();
-    const additions = [];
-    const anchors = [];
+    let changed = false;
     const add = (source, parent) => {
       const site = describe(source, parent);
       const old = previous.get(site.key);
-      if (site.target.kind !== "body") {
-        if (old && old.parent?.key === parent?.key) {
-          site.x = old.x;
-          site.y = old.y;
-          anchors.push(site);
-        } else additions.push(site);
-      }
+      if (!old || old.parent?.key !== parent?.key || old.radius !== site.radius) changed = true;
       parent?.children.push(site);
       sites.set(site.key, site);
     };
@@ -104503,15 +104617,64 @@ var AtlasPositions = class {
       for (const child of children.get(body.id) ?? []) queue.push(child);
     }
     const nodes2 = Array.from(sites.values());
-    for (const node of nodes2)
-      if (node.target.kind !== "machine")
-        node.children.sort(
-          (a, b) => (previous.get(a.key)?.lane ?? Infinity) - (previous.get(b.key)?.lane ?? Infinity) || a.key.localeCompare(b.key)
-        );
+    this.activity = activityByMachine(snapshot);
+    if (!changed && previous.size === sites.size) {
+      for (const node of nodes2) {
+        const old = previous.get(node.key);
+        if (old) {
+          old.source = node.source;
+          old.name = node.name;
+        }
+      }
+      return false;
+    }
+    this.sites = sites;
+    const retained = (site) => {
+      const old = previous.get(site.key);
+      return old?.parent?.key === site.parent?.key ? old : void 0;
+    };
+    for (const node of nodes2) {
+      const old = retained(node);
+      if (old) {
+        node.x = old.x;
+        node.y = old.y;
+        node.lane = old.lane;
+      }
+      node.children.sort(
+        (a, b) => (retained(a)?.lane ?? Infinity) - (retained(b)?.lane ?? Infinity) || a.key.localeCompare(b.key)
+      );
+    }
     allocateOrbits(nodes2);
-    const cursors = /* @__PURE__ */ new Map();
-    for (const site of additions)
-      cursors.set(site.parent, place(site, cursors.get(site.parent) ?? 0, anchors));
+    const hosts = nodes2.filter((n) => n.target.kind === "machine").sort(
+      (a, b) => Number(!a.children.length) - Number(!b.children.length) || Number("machineKey" in b.source && b.source.machineKey === null) - Number("machineKey" in a.source && a.source.machineKey === null) || a.key.localeCompare(b.key)
+    );
+    const anchors = hosts.filter(retained);
+    const continuing = anchors.length > 0;
+    let cursor = 0;
+    for (const host2 of hosts) if (!retained(host2)) cursor = place(host2, cursor, anchors);
+    for (const host2 of hosts) {
+      const local = [host2];
+      const ordered = [...host2.children].sort(
+        (a, b) => Number(!retained(a)) - Number(!retained(b)) || Number(a.extent > (retained(a)?.extent ?? 0)) - Number(b.extent > (retained(b)?.extent ?? 0))
+      );
+      for (const system of ordered) {
+        if (!retained(system)) placeSystem(system, host2, local);
+        local.push(system);
+      }
+      if (retained(host2)) clearNeighbors(host2, local);
+      anchors.push(...host2.children);
+    }
+    this.maxPadding = hosts.length > 1 ? 32 : Infinity;
+    if (continuing)
+      hosts.sort(
+        (a, b) => Number(!retained(a)) - Number(!retained(b)) || b.children.length - a.children.length
+      );
+    if (hosts.length > 1)
+      (continuing && hosts.every(retained) ? relax : settle)(hosts, this.maxPadding);
+    this.movedUntil = anchors.some((site) => {
+      const old = retained(site);
+      return old && (old.x !== site.x || old.y !== site.y);
+    }) ? Date.now() + 260 : 0;
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
     for (const site of anchors) {
       const pad = site.extent + 48;
@@ -104520,9 +104683,14 @@ var AtlasPositions = class {
       top = Math.min(top, site.y - pad);
       bottom = Math.max(bottom, site.y + pad);
     }
-    this.sites = sites;
-    this.activity = activityByMachine(snapshot);
+    if (continuing && hosts.length === Array.from(previous.values()).filter((n) => n.target.kind === "machine").length) {
+      left = Math.min(left, this.bounds.x);
+      top = Math.min(top, this.bounds.y);
+      right = Math.max(right, this.bounds.x + this.bounds.width);
+      bottom = Math.max(bottom, this.bounds.y + this.bounds.height);
+    }
     this.bounds = anchors.length ? { x: left, y: top, width: right - left, height: bottom - top } : { x: 0, y: 0, width: 1, height: 1 };
+    return true;
   }
 };
 function activityByMachine(snapshot) {
@@ -104576,29 +104744,64 @@ function describe(source, parent) {
   };
 }
 var TAU = Math.PI * 2;
+function clearNeighbors(host2, local) {
+  for (let pass = 0; pass < 32; pass++) {
+    let changed = false;
+    for (const [i, other] of local.entries())
+      for (const site of local.slice(i + 1)) {
+        const dx = site.x - other.x, dy = site.y - other.y;
+        const gap = Math.hypot(dx, dy);
+        const overlap = site.extent + other.extent + 24 - gap;
+        if (overlap <= 0) continue;
+        const fraction = other === host2 ? 1 : other.extent / (site.extent + other.extent);
+        const x = dx * (overlap + 2) / gap, y = dy * (overlap + 2) / gap;
+        site.x += x * fraction;
+        site.y += y * fraction;
+        other.x -= x * (1 - fraction);
+        other.y -= y * (1 - fraction);
+        changed = true;
+      }
+    if (!changed) return;
+  }
+  const placed = [host2];
+  for (const site of local.slice(1)) {
+    if (placed.some(
+      (peer) => Math.hypot(site.x - peer.x, site.y - peer.y) < site.extent + peer.extent + 24
+    ))
+      placeSystem(site, host2, placed);
+    placed.push(site);
+  }
+}
+function placeSystem(site, host2, local) {
+  const phase = TAU * seedOf(host2.key);
+  let best = Infinity;
+  for (let i = 0; i < 24; i++) {
+    const angle = phase + Math.floor(i / 2) * TAU / 24 + i % 2 * Math.PI;
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    let distance = site.extent + host2.extent + 30;
+    for (const peer of local) {
+      if (peer === host2) continue;
+      const x = peer.x - host2.x, y = peer.y - host2.y;
+      const clearance = site.extent + peer.extent + 26;
+      const chord = clearance ** 2 - (x * dy - y * dx) ** 2;
+      if (chord > 0) distance = Math.max(distance, x * dx + y * dy + Math.sqrt(chord));
+    }
+    if (distance < best) {
+      best = distance;
+      site.x = host2.x + distance * dx;
+      site.y = host2.y + distance * dy;
+    }
+  }
+}
 function place(site, start, anchors) {
-  const parent = site.parent;
-  const phase = parent ? TAU * seedOf(parent.key) : 0;
   let next = start;
   do {
     const slot = next++;
-    if (!parent) {
-      const angle = slot === 1 ? 2.82 : slot === 2 ? -0.36 : slot * 2.39996;
-      const radius2 = slot === 0 ? 0 : slot < 3 ? 552 : 460 * Math.sqrt(slot);
-      site.x = radius2 * Math.cos(angle);
-      site.y = radius2 * Math.sin(angle) * 0.72;
-    } else {
-      const ring = Math.floor((Math.sqrt(1 + slot * 4 / 3) - 1) / 2);
-      const index = slot - 3 * ring * (ring + 1);
-      const angle = phase + ring * 1.37 + TAU * Math.floor(index / 2) / (6 * (ring + 1)) + index % 2 * Math.PI;
-      const radius2 = Math.max(218, site.extent + parent.extent + 30) + ring * 180;
-      site.x = parent.x + radius2 * Math.cos(angle);
-      site.y = parent.y + radius2 * Math.sin(angle);
-    }
-  } while (anchors.some((other) => {
-    const spacing = !(parent || other.parent) ? 490 : site.extent + other.extent + 25;
-    return (site.x - other.x) ** 2 + (site.y - other.y) ** 2 < spacing ** 2;
-  }));
+    const angle = slot === 1 ? 2.82 : slot === 2 ? -0.36 : slot * 2.39996;
+    const radius2 = slot === 0 ? 0 : slot < 3 ? 552 : 460 * Math.sqrt(slot);
+    site.x = radius2 * Math.cos(angle);
+    site.y = radius2 * Math.sin(angle) * 0.72;
+  } while (anchors.some((other) => (site.x - other.x) ** 2 + (site.y - other.y) ** 2 < 490 ** 2));
   anchors.push(site);
   return next;
 }
@@ -104607,10 +104810,30 @@ function allocateOrbits(sites) {
     const node = sites[i];
     if (!node || node.target.kind === "machine") continue;
     let angle = TAU * seedOf(`${node.key}/orbit`);
+    if (node.children.some((c) => c.lane > 0)) {
+      const ordered = node.children.filter((c) => c.lane > 0);
+      for (const child of node.children) {
+        if (child.lane) continue;
+        let slot = 0, edge = node.extent;
+        for (const peer of ordered) {
+          if (peer.lane - peer.extent - edge >= 2 * child.extent + 24) break;
+          edge = peer.lane + peer.extent;
+          slot++;
+        }
+        if (slot === ordered.length) break;
+        ordered.splice(slot, 0, child);
+      }
+      const included = new Set(ordered);
+      node.children = [...ordered, ...node.children.filter((c) => !included.has(c))];
+    }
     for (const child of node.children) {
-      child.lane = node.extent + child.extent + 12;
-      child.x = child.lane * Math.cos(angle);
-      child.y = child.lane * Math.sin(angle);
+      const minimum = node.extent + child.extent + 12;
+      if (child.lane < minimum) {
+        const phase = child.lane ? Math.atan2(child.y, child.x) : angle;
+        child.lane = minimum;
+        child.x = minimum * Math.cos(phase);
+        child.y = minimum * Math.sin(phase);
+      }
       angle += 2.39996;
       node.extent = child.lane + child.extent;
     }
@@ -104864,21 +105087,6 @@ function placeAtFit(sites, p, profile, center2) {
 
 // src/mods/simian-space/views/atlas/territory.ts
 import { PathBuilder as PathBuilder6 } from "gpui-kit";
-function border(machine, padding = 0) {
-  const points = [];
-  for (const center2 of [machine, ...machine.children]) {
-    const radius2 = center2.extent + 18 + padding;
-    for (let i = 0; i < 24; i++) {
-      const angle = i * Math.PI / 12;
-      points.push({
-        x: center2.x + Math.cos(angle) * radius2,
-        y: center2.y + Math.sin(angle) * radius2
-      });
-    }
-  }
-  points.sort((a, b) => a.x - b.x || a.y - b.y);
-  return [...hullSide(points), ...hullSide(points.reverse())];
-}
 var TerritoryPaths = class {
   entries = /* @__PURE__ */ new WeakMap();
   get(points, p) {
@@ -104914,19 +105122,6 @@ function domains(marks, p, borders, cache) {
     }
   }
   return result;
-}
-function hullSide(points) {
-  const side = [];
-  for (const c of points) {
-    while (side.length > 1) {
-      const a = side.at(-2), b = side.at(-1);
-      if (!(a && b) || (b.x - a.x) * (c.y - a.y) > (b.y - a.y) * (c.x - a.x)) break;
-      side.pop();
-    }
-    side.push(c);
-  }
-  side.pop();
-  return side;
 }
 
 // src/mods/simian-space/views/atlas/traffic.ts
@@ -105009,25 +105204,27 @@ var AtlasView = class {
   positions = new AtlasPositions();
   galaxies = new Galaxies();
   prepare(snapshot) {
-    this.positions.prepare(snapshot);
+    const changed = this.positions.prepare(snapshot);
     this.hints.clear();
-    this.padding = -1;
-    this.borders.clear();
-    this.lanes.clear();
-    const hosts = Array.from(this.positions.sites.values()).filter((s) => s.target.kind === "machine").sort(
-      (a, b) => Math.hypot(a.x, a.y / 0.72) - Math.hypot(b.x, b.y / 0.72) || a.key.localeCompare(b.key)
-    );
-    const placed = [];
-    for (const site of hosts) {
-      let nearest = Infinity;
-      for (const other of placed) {
-        const d = (site.x - other.x) ** 2 + (site.y - other.y) ** 2;
-        if (d < nearest) {
-          nearest = d;
-          this.lanes.set(site.key, other.key);
+    if (changed) {
+      this.padding = -1;
+      this.borders.clear();
+      this.lanes.clear();
+      const hosts = Array.from(this.positions.sites.values()).filter((s) => s.target.kind === "machine").sort(
+        (a, b) => Math.hypot(a.x, a.y / 0.72) - Math.hypot(b.x, b.y / 0.72) || a.key.localeCompare(b.key)
+      );
+      const placed = [];
+      for (const site of hosts) {
+        let nearest = Infinity;
+        for (const other of placed) {
+          const d = (site.x - other.x) ** 2 + (site.y - other.y) ** 2;
+          if (d < nearest) {
+            nearest = d;
+            this.lanes.set(site.key, other.key);
+          }
         }
+        placed.push(site);
       }
-      placed.push(site);
     }
     this.galaxies.prepare(
       snapshot.machines.map((m) => m.id),
@@ -105047,7 +105244,7 @@ var AtlasView = class {
     if (reveal) focus(p, reveal);
     const selectedKey = keyFor(p.selection);
     const profile = fitProfile(p);
-    const padding = profile.padding;
+    const padding = Math.min(profile.padding, this.positions.maxPadding);
     if (this.padding !== padding || this.fitBase !== profile.base) {
       this.fitBase = profile.base;
       this.padding = padding;
@@ -105082,8 +105279,17 @@ var AtlasView = class {
     canvas.children(domains(marks, p, this.borders, this.paths));
     canvas.children(tracks2(p, marks, this.lanes));
     canvas.child(traffic(p, marks));
+    const glide = (el) => {
+      if (!p.reducedMotion && this.positions.movedUntil > Date.now())
+        el.transition("left", { duration: 240, easing: "ease-out" }).transition("top", {
+          duration: 240,
+          easing: "ease-out"
+        });
+      return el;
+    };
     const labels2 = [];
     const occupied = [];
+    const moving2 = [];
     const mini = miniSize(p.canvasWidth, "atlas");
     occupied.push({
       x: p.canvasWidth - 19 - mini.width / 2,
@@ -105092,7 +105298,7 @@ var AtlasView = class {
       h: mini.height + 56
     });
     const upperLeft = Array.from(marks.values()).some(
-      (m) => m.site.target.kind !== "body" && m.x >= 0 && m.x < 300 && m.y <= p.canvasHeight && m.y > p.canvasHeight - 285
+      (m) => m.site.target.kind !== "body" && m.x >= 0 && m.x < 300 && m.y <= p.canvasHeight && m.y + (m.site.target.kind === "machine" ? m.radius + 50 : 0) > p.canvasHeight - 285
     );
     if (marks.has(selectedKey))
       occupied.push({ x: 150, y: upperLeft ? 0 : p.canvasHeight - 300, w: 290, h: 300 });
@@ -105110,7 +105316,12 @@ var AtlasView = class {
         failures.add(m.site.key);
       if (!visible(p, m, m.radius)) continue;
       const r = Math.max(8, m.radius);
-      occupied.push({ x: m.x, y: m.y - r, w: r * 2, h: 2 * r });
+      (m.site.target.kind === "body" ? moving2 : occupied).push({
+        x: m.x,
+        y: m.y - r,
+        w: r * 2,
+        h: 2 * r
+      });
     }
     for (const mark of marks.values()) {
       const { site, radius: radius2, color: color2 } = mark;
@@ -105144,13 +105355,17 @@ var AtlasView = class {
           div206().absolute().right(offset).top(offset).size(side).rounded_full().flex().items_center().justify_center().bg(urgent ? t.attentionBeacon : failed ? t.cardFlag : t.scrimPlate).text_color(urgent || failed ? t.onAccent : toneColor(t, status.tone)).text_size(Math.min(TEXT_SIZE.body, side)).font_semibold().accessibility_label(status.label).child(status.glyph)
         );
       }
-      canvas.child(box);
+      canvas.child(glide(box));
       candidates.push(mark);
     }
     const priority = (m) => m.site.target.kind === "machine" ? -1 : attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === selectedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.endpoint ? 3 : m.site.target.kind === "system" ? 4 : 5;
     candidates.sort((a, b) => priority(a) - priority(b));
     for (const mark of candidates) {
       const { site, radius: radius2, x, y } = mark;
+      if (mark.site.target.kind !== "machine" && moving2.length) {
+        occupied.push(...moving2);
+        moving2.length = 0;
+      }
       const urgent = attention.has(site.key);
       const machine = site.target.kind === "machine";
       const selected = site.key === selectedKey;
@@ -105177,7 +105392,7 @@ var AtlasView = class {
             continue slots;
         }
         occupied.push({ x: center2, y: top, w, h });
-        labels2.push(label2(p, mark, selected, w, top, center2 - w / 2, urgent, failed));
+        labels2.push(glide(label2(p, mark, selected, w, top, center2 - w / 2, urgent, failed)));
         break;
       }
     }

@@ -298,6 +298,22 @@ describe('Universe atlas', () => {
   });
 });
 
+test('a machine caption holds its place through a complete orbit', () => {
+  const h = harness();
+  const location = () => {
+    const label = findById(h.draw(), 'atlas-label-galaxy/mach-orbital');
+    if (!label) throw new Error('missing galaxy');
+    return label.calls
+      .filter((c) => c.method === 'left' || c.method === 'top')
+      .map((c) => c.args[0]);
+  };
+  const initial = location();
+  for (let i = 1; i <= 24; i++) {
+    h.setPhase((i * Math.PI) / 12);
+    expect(location()).toEqual(initial);
+  }
+});
+
 function harness() {
   const snapshot = buildDemoSnapshot(nowMs);
   const view = new AtlasView();

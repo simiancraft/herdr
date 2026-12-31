@@ -1,26 +1,8 @@
 import { type NativeElement, type Path, PathBuilder } from 'gpui-kit';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import type { Mark } from './index.ts';
-import type { Point, Site } from './positions.ts';
+import type { Point } from './positions.ts';
 import { alpha } from './spiral.ts';
-
-/** A convex envelope around the machine and the full reach of each orbit.
- * The boundary is independent of the animated bodies' current phases. */
-export function border(machine: Site, padding = 0) {
-  const points: Point[] = [];
-  for (const center of [machine, ...machine.children]) {
-    const radius = center.extent + 18 + padding;
-    for (let i = 0; i < 24; i++) {
-      const angle = (i * Math.PI) / 12;
-      points.push({
-        x: center.x + Math.cos(angle) * radius,
-        y: center.y + Math.sin(angle) * radius,
-      });
-    }
-  }
-  points.sort((a, b) => a.x - b.x || a.y - b.y);
-  return [...hullSide(points), ...hullSide(points.reverse())];
-}
 
 // A territory only changes when the hull or camera changes. Keep host paths,
 // never the elements that reference them, across animated planet frames.
@@ -77,19 +59,4 @@ export function domains(
     }
   }
   return result;
-}
-
-function hullSide(points: Point[]) {
-  const side: Point[] = [];
-  for (const c of points) {
-    while (side.length > 1) {
-      const a = side.at(-2),
-        b = side.at(-1);
-      if (!(a && b) || (b.x - a.x) * (c.y - a.y) > (b.y - a.y) * (c.x - a.x)) break;
-      side.pop();
-    }
-    side.push(c);
-  }
-  side.pop();
-  return side;
 }
