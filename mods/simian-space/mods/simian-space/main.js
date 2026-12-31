@@ -9549,11 +9549,1401 @@ function luminance(color2) {
 var MACHINE_HUES = ["#7cb5e7", "#ea9e63", "#6be9c7", "#d589e3"];
 
 // src/mods/simian-space/views/agents/index.ts
-import { h_flex as h_flex13, v_flex as v_flex12 } from "gpui-base";
-import { div as div16, image as image2 } from "gpui-kit";
+import { h_flex as h_flex12, v_flex as v_flex11 } from "gpui-base";
+import { div as div17, image as image2 } from "gpui-kit";
 
-// src/lib/simian-herdr-ui/components/menu/menu.ts
+// src/mods/simian-space/model/presentation.ts
+function planetDiameter(band) {
+  switch (band) {
+    case "small":
+      return 74;
+    case "medium":
+      return 92;
+    case "large":
+      return 112;
+    case "unknown":
+      return 88;
+  }
+}
+var STATUS_PRESENTATION = {
+  working: { glyph: "◈", label: "Working", tone: "working", fillTone: "working" },
+  blocked: { glyph: "!", label: "Needs you", tone: "blocked", fillTone: "blocked" },
+  done: { glyph: "●", label: "Finished", tone: "done", fillTone: "done" },
+  idle: { glyph: "○", label: "Idle", tone: "idle", fillTone: "card" },
+  error: { glyph: "×", label: "Error", tone: "error", fillTone: "error" },
+  unknown: { glyph: "?", label: "Unknown", tone: "dim", fillTone: "card" }
+};
+var FACTORY_KIND_ORDER = [
+  "feature",
+  "fix",
+  "test",
+  "refactor",
+  "docs",
+  "unknown"
+];
+var ISSUE_KIND_PRESENTATION = {
+  feature: { glyph: "◆", label: "Feature", tone: "link" },
+  fix: { glyph: "●", label: "Fix", tone: "working" },
+  test: { glyph: "▲", label: "Test", tone: "done" },
+  refactor: { glyph: "⬡", label: "Refactor", tone: "kindRefactor" },
+  docs: { glyph: "▤", label: "Docs", tone: "muted" },
+  unknown: { glyph: "○", label: "Unknown", tone: "dim" }
+};
+function factoryCardTone(card3, inFamily) {
+  if (card3.discrepancy !== null) return "discrepancy";
+  if (card3.flag !== null) return "cardFlag";
+  if (inFamily) return "family";
+  return ISSUE_KIND_PRESENTATION[card3.kind].tone;
+}
+var SCAN_MODES = [
+  { id: "activity", label: "Activity", legend: "Live working state, tasks, and atmosphere" },
+  {
+    id: "attention",
+    label: "Attention",
+    legend: "Dims quiet planets; highlights requests and paths"
+  },
+  { id: "communication", label: "Communication", legend: "Emphasizes observed message routes" },
+  {
+    id: "consumption",
+    label: "Consumption",
+    legend: "Compares token rates over the same interval"
+  },
+  { id: "context", label: "Context", legend: "Highlights remaining context window capacity" },
+  { id: "ownership", label: "Ownership", legend: "Highlights accounts, software, and providers" }
+];
+var LINE_STATE_PRESENTATION = {
+  active: { label: "ACTIVE", tone: "working" },
+  finishing: { label: "FINISHING", tone: "done" },
+  paused: { label: "PAUSED", tone: "paused" },
+  unknown: { label: "UNKNOWN", tone: "muted" }
+};
+var TRACKER_STATE_LABEL = {
+  open: "Open",
+  closed: "Closed",
+  unknown: "Unknown"
+};
+var KIND_SOURCE_LABEL = {
+  "issue-type": "issue type",
+  label: "label",
+  "title-prefix": "title prefix"
+};
+var SCALE_TITLE = {
+  all: "UNIVERSE",
+  galaxy: "GALAXY",
+  system: "SYSTEM",
+  planet: "PLANET"
+};
+function viewTitleFor(tab, scale) {
+  return tab === "universe" ? SCALE_TITLE[scale] : destinationTitle(tab);
+}
+
+// src/mods/simian-space/model/focus/roster-controls.ts
+function directionLabel(order, descending, first) {
+  switch (order) {
+    case "priority":
+      return "Pinned first";
+    case "status":
+      return first && first !== "unknown" ? `${STATUS_PRESENTATION[first].label} first` : "No status";
+    case "type":
+    case "model":
+    case "provider":
+      return descending ? "Z to A" : "A to Z";
+    default:
+      return descending ? "High first" : "Low first";
+  }
+}
+var layouts = { combined: "Combined", list: "List", tiles: "Tiles" };
+var orders = {
+  priority: "Priority",
+  status: "Status",
+  type: "Type",
+  provider: "Provider",
+  model: "Model",
+  turns: "Turns",
+  tokens: "Tokens",
+  context: "Context",
+  waiting: "Waiting"
+};
+var allKeys = Object.keys(orders);
+var basicKeys = allKeys.filter((key) => key !== "tokens" && key !== "context");
+function orderKeys(enabled) {
+  return enabled ? allKeys : basicKeys;
+}
+var layoutKeys = Object.keys(layouts);
+var compactSortWidth = 594;
+function rosterToolbar(width, order, enabled = true) {
+  const controls = [...layoutKeys];
+  if (width < (enabled ? 760 : compactSortWidth)) controls.push("next", "reverse");
+  else controls.push(...orderKeys(enabled));
+  controls.push("30m", "24h", "14d");
+  return controls.map((control) => {
+    if (control === "30m" || control === "24h" || control === "14d")
+      return {
+        control,
+        id: `flow-range-${control}`,
+        label: control === "30m" ? "30 min" : control === "24h" ? "24 h" : "14 days",
+        mode: false,
+        disabled: false,
+        hint: "Flow interval"
+      };
+    if (control === "combined" || control === "list" || control === "tiles")
+      return {
+        control,
+        id: `agents-view-${control}`,
+        hint: control === "combined" ? "Carousel and list" : `Show ${layouts[control].toLowerCase()}`,
+        label: layouts[control],
+        mode: true,
+        disabled: false
+      };
+    const hint = control === "next" ? "Choose sort field" : control === "reverse" ? "Reverse sort direction" : control === "priority" ? "Pinned first, then urgency" : `Sort by ${control === "type" ? "agent software" : control}. Activate again to reverse.`;
+    return {
+      control,
+      id: `agents-sort-${control}`,
+      mode: false,
+      hint,
+      disabled: control === "reverse" && order === "priority",
+      label: control === "next" ? `Sort: ${orders[order]}` : control === "reverse" ? "" : orders[control]
+    };
+  });
+}
+function agentGrid(width, height) {
+  const available = width - (width < 306 ? 16 : 48);
+  const columns = Math.max(1, Math.min(5, Math.floor((available + 8) / 266)));
+  const rows = Math.max(1, Math.min(3, Math.floor((height - 220) / (width < 306 ? 320 : 290))));
+  return { columns, count: columns * rows };
+}
+
+// src/mods/simian-space/model/format/grammar.ts
+function formatCountNoun(count, singular, plural) {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+function formatUnavailableLine(labels2) {
+  return labels2.length > 0 ? `Not reported: ${labels2.join(", ")}` : null;
+}
+
+// src/mods/simian-space/model/format/time.ts
+function formatAge(sinceMs, nowMs) {
+  if (sinceMs === null || !isValidEpochMs(sinceMs) || !isValidEpochMs(nowMs)) return null;
+  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
+  if (diffSec < 60) return `${diffSec}s`;
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ${mins % 60}m`;
+  const days = Math.floor(hours / 24);
+  return `${days}d`;
+}
+function formatAgeLabel(sinceMs, nowMs, source) {
+  const age = formatAge(sinceMs, nowMs);
+  if (age === null) return "Unknown";
+  if (source === "terminal") return `~${age} (est.)`;
+  return age;
+}
+function formatShortAge(sinceMs, nowMs, source) {
+  if (sinceMs === null || !isValidEpochMs(sinceMs) || !isValidEpochMs(nowMs)) return null;
+  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
+  let unit;
+  if (diffSec < 60) {
+    unit = `${diffSec}s`;
+  } else {
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) {
+      unit = `${mins}m`;
+    } else {
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) {
+        unit = `${hours}h`;
+      } else {
+        unit = `${Math.floor(hours / 24)}d`;
+      }
+    }
+  }
+  return source === "terminal" ? `~${unit}` : unit;
+}
+function formatAgeAgo(sinceMs, nowMs) {
+  const age = formatAge(sinceMs, nowMs);
+  return age === null ? null : `${age} ago`;
+}
+function formatClock(atMs) {
+  if (!isValidEpochMs(atMs)) return "--:--";
+  const d = new Date(atMs);
+  if (Number.isNaN(d.getTime())) return "--:--";
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+function formatEventRowTime(atMs, nowMs, prefix) {
+  if (atMs === null || !isValidEpochMs(atMs)) return `${prefix}: Not reported`;
+  const ago = formatAgeAgo(atMs, nowMs);
+  return ago !== null ? `${prefix} ${formatClock(atMs)} · ${ago}` : `${prefix} ${formatClock(atMs)}`;
+}
+function formatEventInspectorTime(atMs, nowMs, subtitleKind) {
+  if (atMs === null || !isValidEpochMs(atMs)) {
+    return {
+      value: "Not reported",
+      muted: true,
+      subtitle: `${subtitleKind} · Time not reported`
+    };
+  }
+  const evAgo = formatAgeAgo(atMs, nowMs);
+  const clock = formatClock(atMs);
+  return {
+    value: evAgo !== null ? `${clock} (${evAgo})` : clock,
+    muted: false,
+    subtitle: `${subtitleKind} · ${clock}`
+  };
+}
+
+// src/mods/simian-space/model/format/fleet.ts
+var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding unavailable machines";
+var UNAVAILABLE_LAST_KNOWN_LABEL = "Unavailable · Last known";
+var AGENTS_UNSEEN_TOOLTIP = "Finished results you haven't viewed. Excludes results with no reported read status.";
+function formatNeedsYouCount(count) {
+  return `${count} ${count === 1 ? "needs" : "need"} you`;
+}
+function formatAgentsSummary(opts) {
+  const showContextNote = !(opts.compact || opts.showContextCol) && opts.total > 0;
+  return {
+    leading: `${opts.total} total · ${formatNeedsYouCount(opts.blocked)}`,
+    unseen: `${opts.unseen} unseen`,
+    trailing: `${opts.pinned} pinned${showContextNote ? " · Context not reported" : ""}`
+  };
+}
+function formatAttentionBadge(count, unavailable = false, options) {
+  if (count <= 0) return null;
+  if (unavailable) {
+    return `! ${count} · Last known`;
+  }
+  return options?.compact === true ? `! ${count}` : `! ${formatNeedsYouCount(count)}`;
+}
+function formatMachineWorkingValue(machine) {
+  return machine.connection === "unavailable" ? `${machine.lastKnownWorkingCount} · Last known` : String(machine.liveWorkingCount);
+}
+function formatSystemWorkingPill(counts) {
+  if (counts.live > 0) {
+    const value = String(counts.live);
+    return { value, label: "working", secondary: null, text: `${value} working` };
+  }
+  if (counts.lastKnown > 0) {
+    const value = String(counts.lastKnown);
+    return {
+      value,
+      label: "working",
+      secondary: "Last known",
+      text: `${value} working · Last known`
+    };
+  }
+  return { value: "0", label: "working", secondary: null, text: "0 working" };
+}
+function formatSystemActivityLine(opts) {
+  if (opts.attentionCount > 0) {
+    return opts.attentionLastKnown ? `${opts.attentionCount} needing input · Last known` : `${opts.attentionCount} needing input`;
+  }
+  if (opts.working.live > 0 || opts.working.lastKnown > 0) {
+    return formatSystemWorkingPill(opts.working).text;
+  }
+  if (opts.bodyCount > 0) {
+    return "quiet";
+  }
+  return opts.machineConnection === "unavailable" ? "no agents reported" : "no agents";
+}
+function formatMachineNeedsYouRow(attentionCount, summary) {
+  if (summary.allUnavailable && attentionCount > 0) {
+    return { value: `${attentionCount} · Last known`, tooltip: null };
+  }
+  if (summary.mixed) {
+    return {
+      value: String(attentionCount),
+      tooltip: `${summary.unavailableHostCount} of ${summary.counted} requests from unavailable hosts`
+    };
+  }
+  return { value: String(attentionCount), tooltip: null };
+}
+function formatMachineSummary(systemCount, mappedElsewhereCount) {
+  const systemsText = formatCountNoun(systemCount, "system", "systems");
+  if (mappedElsewhereCount <= 0) return systemsText;
+  return `${systemsText} · ${mappedElsewhereCount} mapped elsewhere`;
+}
+function formatConnection(connection, lastSeenMs, nowMs) {
+  switch (connection) {
+    case "connected":
+      return "Connected";
+    case "unavailable": {
+      const ago = formatAgeAgo(lastSeenMs, nowMs);
+      return ago === null ? "Unavailable" : `Unavailable · ${ago}`;
+    }
+    case "loading":
+      return "Loading layout…";
+    case "unknown":
+      return "Unknown";
+  }
+}
+
+// src/mods/simian-space/model/format/request.ts
+var LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
+var BOLD_OPEN_BEFORE = /* @__PURE__ */ new Set(["(", "[", "{", '"', "'", "“", "‘"]);
+var BOLD_CLOSE_AFTER = /* @__PURE__ */ new Set([".", ",", ";", ":", "!", "?", ")", "]", "-"]);
+function cleanPreviewBold(text2) {
+  if (text2.length < 5) return text2;
+  const parts = [];
+  let plainStart = 0;
+  let i = 0;
+  while (i < text2.length - 1) {
+    if (text2[i] === "*" && text2[i + 1] === "*") {
+      if (text2[i + 2] === "*") {
+        while (i < text2.length && text2[i] === "*") {
+          i += 1;
+        }
+        continue;
+      }
+      const beforeOpen = i > 0 ? text2[i - 1] : void 0;
+      if (isValidBoldOpenerPrecede(beforeOpen) && isLetterOrDigitAt(text2, i + 2)) {
+        const k = text2.indexOf("*", i + 2);
+        if (k === -1) break;
+        if (text2[k + 1] === "*" && text2[k + 2] !== "*") {
+          const lastInner = text2[k - 1];
+          const afterClose = text2[k + 2];
+          if (lastInner !== void 0 && !isWhitespaceChar(lastInner) && lastInner !== "/" && lastInner !== "\\" && isValidBoldCloserFollow(afterClose)) {
+            if (i > plainStart) parts.push(text2.slice(plainStart, i));
+            parts.push(text2.slice(i + 2, k));
+            i = k + 2;
+            plainStart = i;
+            continue;
+          }
+          i = k;
+          continue;
+        }
+        let runEnd = k;
+        while (runEnd < text2.length && text2[runEnd] === "*") {
+          runEnd += 1;
+        }
+        i = runEnd;
+        continue;
+      }
+      i += 2;
+      continue;
+    }
+    i += 1;
+  }
+  if (plainStart === 0) return text2;
+  if (plainStart < text2.length) parts.push(text2.slice(plainStart));
+  return parts.join("");
+}
+function messageLine(message, fallback) {
+  if (message === null) return fallback;
+  const trimmed = message.trim();
+  return trimmed.length > 0 ? trimmed : fallback;
+}
+var NO_MESSAGE_REPORTED = "No message reported";
+var NO_TASK_REPORTED = "No task reported";
+function isWaitingOnPerson(body) {
+  return body.status === "blocked";
+}
+function formatReportedRequest(request, fallback = NO_MESSAGE_REPORTED) {
+  if (request !== null) {
+    const trimmed = request.trim();
+    if (trimmed.length > 0) {
+      return { text: trimmed, known: true };
+    }
+  }
+  return { text: fallback, known: false };
+}
+function isWhitespaceChar(ch) {
+  return ch === " " || ch === "	" || ch === "\n" || ch === "\r";
+}
+function isLetterOrDigitAt(text2, idx) {
+  const cp = text2.codePointAt(idx);
+  return cp !== void 0 && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
+}
+function isValidBoldOpenerPrecede(ch) {
+  return ch === void 0 || isWhitespaceChar(ch) || BOLD_OPEN_BEFORE.has(ch);
+}
+function isValidBoldCloserFollow(ch) {
+  return ch === void 0 || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
+}
+
+// src/mods/simian-space/model/format/agent.ts
+var TERMINAL_AGE_TOOLTIP = "Age of the terminal, not of the conversation";
+function hasTokenRate({ rates }) {
+  return !!rates && (rates.readPerMin !== null || rates.writtenPerMin !== null) && !!(rates.rateCovered || rates.readPerMin || rates.writtenPerMin);
+}
+function formatTokens(count) {
+  const clamped = Math.max(0, count);
+  if (clamped >= 1e6) return `${(clamped / 1e6).toFixed(1)}M`;
+  if (clamped >= 1e3) return `${Math.round(clamped / 1e3)}k`;
+  return String(clamped);
+}
+function bodyLabel(body) {
+  switch (body.role) {
+    case "moon":
+      return `☾ ${body.label}`;
+    case "planet":
+      return body.label;
+  }
+}
+function formatRoleHeading(role) {
+  switch (role) {
+    case "planet":
+      return "Selected planet";
+    case "moon":
+      return "Selected moon";
+    case null:
+      return "Selection";
+  }
+}
+function formatModel(body) {
+  const modelName = body.modelName?.trim() ?? "";
+  if (modelName.length === 0) return "Unknown";
+  const size2 = body.modelSizeLabel?.trim() ?? "";
+  const sizePart = size2.length > 0 ? ` · ${size2}` : "";
+  const sourcePart = body.modelSource === "launch-command" ? " (launch)" : body.modelSource === "foreground-command" ? " (process)" : "";
+  return `${modelName}${sizePart}${sourcePart}`;
+}
+function formatSoftwareLine(body) {
+  const software = body.software?.trim() ?? "";
+  const hasModel = (body.modelName?.trim() ?? "").length > 0;
+  if (software.length === 0 && !hasModel) return "Unknown";
+  if (software.length === 0) return `Unknown · ${formatModel(body)}`;
+  if (!hasModel) return `${software} · Unknown model`;
+  return `${software} · ${formatModel(body)}`;
+}
+function planetCardPresentation(planet2) {
+  const software = planet2.software?.trim() ?? "";
+  const title2 = planet2.title?.trim() ?? "";
+  const label3 = planet2.label.trim();
+  let heading;
+  if (planet2.labelKind === "address") {
+    heading = title2.length > 0 ? title2 : software.length > 0 ? software : label3;
+  } else {
+    heading = label3.length > 0 ? label3 : title2.length > 0 ? title2 : software || planet2.address;
+  }
+  const softwareMatchesHeading = software.length > 0 && software.toLowerCase() === heading.toLowerCase();
+  const addressMatchesHeading = planet2.address.toLowerCase() === heading.toLowerCase();
+  const subtitleParts = [];
+  if (software.length > 0 && !softwareMatchesHeading) {
+    subtitleParts.push(software);
+  }
+  if (planet2.address.length > 0 && !addressMatchesHeading) {
+    subtitleParts.push(planet2.address);
+  }
+  const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : "planet";
+  const hasModel = (planet2.modelName?.trim() ?? "").length > 0;
+  const modelLine = hasModel ? formatModel(planet2) : null;
+  return { heading, subtitle, modelLine };
+}
+function shouldReservePlanetModelSlot(peers, scan) {
+  if (scan === "ownership") return true;
+  return peers.some((p) => (p.modelName?.trim() ?? "").length > 0);
+}
+function formatHelperSubtreeTooltip(total, direct, blocked, blockedLastKnown = false) {
+  const parts = [`${formatCountNoun(total, "moon", "moons")} total`, `${direct} direct`];
+  if (blocked > 0) {
+    parts.push(
+      blockedLastKnown ? `${formatNeedsYouCount(blocked)} · Last known` : formatNeedsYouCount(blocked)
+    );
+  }
+  return parts.join(" · ");
+}
+function formatBodyStatusBadgeText(statusLabel, options) {
+  const lastKnown = options?.lastKnown === true;
+  const suffix = options?.suffix;
+  if (!lastKnown) {
+    return {
+      primary: suffix ? `${statusLabel} · ${suffix}` : statusLabel,
+      secondary: null
+    };
+  }
+  if (options?.compact === true) {
+    return {
+      primary: statusLabel,
+      secondary: suffix ? `Last known · ${suffix}` : "Last known"
+    };
+  }
+  const parts = [statusLabel, "Last known"];
+  if (suffix) parts.push(suffix);
+  return {
+    primary: parts.join(" · "),
+    secondary: null
+  };
+}
+function formatNarrowPlanetContext(body, placedSystem) {
+  return `${placedSystem?.name ?? body.systemName} / ${bodyLabel(body)}`;
+}
+function describeBodyLocation(body, placedSystem) {
+  const placedMachineName = placedSystem?.machineName ?? body.machineName;
+  const placedSystemName = placedSystem?.name ?? body.systemName;
+  const differs = placedSystem !== null && placedSystem.machineId !== body.machineId;
+  const placedSystemLabel = `${placedMachineName} / ${placedSystemName}`;
+  const separateHostMachine = differs ? body.machineName : null;
+  const inline = separateHostMachine !== null ? `${placedSystemLabel} · host: ${separateHostMachine} · ${body.address}` : `${placedSystemLabel} / ${body.address}`;
+  return {
+    placedMachineName,
+    placedSystemName,
+    placedSystemLabel,
+    separateHostMachine,
+    inline
+  };
+}
+function formatAgentCompactLocation(address, loc) {
+  if (loc.separateHostMachine !== null) {
+    return `Host ${loc.separateHostMachine} · ${loc.placedSystemLabel}`;
+  }
+  return `${address} · ${loc.placedSystemLabel}`;
+}
+function formatBodyLocationRows(body, placedSystem) {
+  const loc = describeBodyLocation(body, placedSystem);
+  if (loc.separateHostMachine !== null) {
+    return [
+      { label: "Host machine", value: `${loc.separateHostMachine} · ${body.address}` },
+      { label: "Placed system", value: loc.placedSystemLabel }
+    ];
+  }
+  return [{ label: "Location", value: loc.inline }];
+}
+function hasReportedContext(bodies) {
+  return bodies.some((body) => isReportedContext(body.contextUsed, body.contextCapacity));
+}
+function summarizeBodyMeasurements(body, usage = "on") {
+  const hasAccount = body.account !== null && body.account.trim().length > 0;
+  const hasContext = isReportedContext(body.contextUsed, body.contextCapacity);
+  const hasRate = hasTokenRate(body);
+  const hasModelSize = body.modelSizeLabel !== null && body.modelSizeLabel.trim().length > 0;
+  const absent = [];
+  if (!hasAccount) absent.push("account");
+  if (!hasContext && usage !== "off") absent.push("context");
+  if (!hasRate && usage !== "off") absent.push("token rate");
+  if (!hasModelSize) absent.push("model size");
+  return {
+    hasAccount,
+    hasContext,
+    hasRate,
+    hasModelSize,
+    hasAnyResource: hasContext || hasRate || hasModelSize,
+    unavailableLine: formatUnavailableLine(absent)
+  };
+}
+function formatLocation(body, placedSystem) {
+  return describeBodyLocation(body, placedSystem ?? null).inline;
+}
+function formatPlanetCardTask(body) {
+  const req = formatReportedRequest(body.blockedRequest);
+  if (req.known && body.blockedRequest !== null) {
+    return { text: body.blockedRequest, quiet: false };
+  }
+  if (body.currentTask !== null && body.currentTask.trim().length > 0) {
+    return { text: cleanPreviewBold(body.currentTask), quiet: false };
+  }
+  if (body.lastAction !== null && body.lastAction.trim().length > 0) {
+    return { text: cleanPreviewBold(body.lastAction), quiet: false };
+  }
+  if (isWaitingOnPerson(body)) {
+    return { text: req.text, quiet: true };
+  }
+  return { text: NO_TASK_REPORTED, quiet: true };
+}
+function formatAgentNowCell(body) {
+  if (isWaitingOnPerson(body)) {
+    const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : "";
+    const req = formatReportedRequest(body.blockedRequest);
+    return { text: `${kindPrefix}${req.text}`, muted: !req.known };
+  }
+  if (body.currentTask !== null) {
+    const trimmed = body.currentTask.trim();
+    if (trimmed.length > 0) {
+      return { text: cleanPreviewBold(trimmed), muted: false };
+    }
+  }
+  if (body.title !== null) {
+    return { text: `Title: ${body.title}`, muted: true };
+  }
+  return { text: "No status reported", muted: true };
+}
+function formatMoonWaitingDescendants(waitingDescendants) {
+  if (waitingDescendants <= 0) return null;
+  return waitingDescendants === 1 ? "1 helper needs you" : `${waitingDescendants} helpers need you`;
+}
+function formatMoonSatelliteTooltip(label3, statusLabel, waitingDescendants) {
+  const waiting = formatMoonWaitingDescendants(waitingDescendants);
+  return waiting !== null ? `${label3} · ${statusLabel} · ${waiting}` : `${label3} · ${statusLabel}`;
+}
+function isReportedContext(used, capacity) {
+  if (used === null || !Number.isFinite(used) || used < 0) {
+    return false;
+  }
+  if (capacity === null) {
+    return true;
+  }
+  return Number.isFinite(capacity) && capacity > 0;
+}
+
+// src/mods/simian-space/model/format/usage.ts
+var AGENT_USAGE_SWITCH_ID = "settings-agent-usage-switch";
+var AGENT_USAGE_SWITCH_LABEL = "Read session records";
+var AGENT_USAGE_OFF_TOOLTIP = `Turn on “${AGENT_USAGE_SWITCH_LABEL}” in Settings > Data for messages, token rates, and context.`;
+var AGENTS_USAGE_OFF_BANNER = `${AGENT_USAGE_SWITCH_LABEL} · Off · Settings › Data`;
+var AGENT_USAGE_SAVE_ERROR_MESSAGE = "Could not save this choice. It applies until this window closes.";
+var AGENT_USAGE_RETRY_SAVE_ID = "settings-agent-usage-retry-save";
+function summarizeAgentUsageCoverage(snapshot, index, status) {
+  const bodies = snapshot.bodies;
+  const totalCount = bodies.length;
+  if (snapshot.mode === "demo") {
+    const demoReporting = bodies.filter((b) => bodyReportsUsage(b)).length;
+    return {
+      reportingCount: demoReporting,
+      notReportingCount: totalCount - demoReporting,
+      totalCount,
+      headline: `Demo mode shows fictional numbers (${demoReporting} of ${formatCountNoun(totalCount, "agent", "agents")})`,
+      subline: status.enabled ? "Live reading is on and runs whenever you switch back to Live." : "Live reading is off. Your choice here applies when you switch to Live.",
+      rows: []
+    };
+  }
+  if (!status.enabled) {
+    return {
+      reportingCount: 0,
+      notReportingCount: totalCount,
+      totalCount,
+      headline: totalCount === 0 ? "Off · no live agents running" : `Off · 0 of ${formatCountNoun(totalCount, "agent", "agents")} reporting`,
+      subline: "Turn on the switch above to read token counts and context usage in Live.",
+      rows: totalCount > 0 ? [
+        {
+          key: "off",
+          tone: "unreported",
+          count: totalCount,
+          label: `${formatCountNoun(totalCount, "agent", "agents")} not reporting because reading is turned off`
+        }
+      ] : []
+    };
+  }
+  if (!status.hasPolledWhenEnabled && totalCount > 0) {
+    return {
+      reportingCount: 0,
+      notReportingCount: totalCount,
+      totalCount,
+      headline: `Checking ${formatCountNoun(totalCount, "live agent", "live agents")}...`,
+      subline: "Reading the tail of matched session records.",
+      rows: []
+    };
+  }
+  if (totalCount === 0) {
+    return {
+      reportingCount: 0,
+      notReportingCount: 0,
+      totalCount: 0,
+      headline: "On · no live agents running",
+      subline: "Numbers appear automatically once a Claude Code or Codex terminal starts.",
+      rows: []
+    };
+  }
+  let reportingCount = 0;
+  let unavailableCount = 0;
+  let windowsCount = 0;
+  let codexUnmatchedCount = 0;
+  let claudeUnmatchedCount = 0;
+  let unsupportedSoftwareCount = 0;
+  for (const body of bodies) {
+    if (bodyReportsUsage(body)) {
+      reportingCount += 1;
+      continue;
+    }
+    if (isHostUnavailable(body, index)) {
+      unavailableCount += 1;
+      continue;
+    }
+    if (status.windowsMachineIds.has(body.machineId)) {
+      windowsCount += 1;
+      continue;
+    }
+    const kind = classifyAgentRecordFamily(body);
+    if (kind === "codex") {
+      codexUnmatchedCount += 1;
+    } else if (kind === "claude") {
+      claudeUnmatchedCount += 1;
+    } else {
+      unsupportedSoftwareCount += 1;
+    }
+  }
+  const notReportingCount = totalCount - reportingCount;
+  const rows = [];
+  if (reportingCount > 0) {
+    rows.push({
+      key: "reporting",
+      tone: "reporting",
+      count: reportingCount,
+      label: `${formatCountNoun(reportingCount, "agent", "agents")} reporting token and context numbers`
+    });
+  }
+  const unrepBuckets = [
+    {
+      key: "codex-daemon",
+      count: codexUnmatchedCount,
+      reason: "Codex without an open own rollout record in its process (shared background service or no completed turn)"
+    },
+    {
+      key: "claude-unmatched",
+      count: claudeUnmatchedCount,
+      reason: "Claude Code without a matched session record or completed turn yet"
+    },
+    {
+      key: "unsupported",
+      count: unsupportedSoftwareCount,
+      reason: "other agent software (only Claude Code and Codex session records are read today)"
+    },
+    {
+      key: "windows",
+      count: windowsCount,
+      reason: "on a Windows machine (no sh filter available)"
+    },
+    {
+      key: "unavailable",
+      count: unavailableCount,
+      reason: "on an unavailable machine"
+    }
+  ];
+  unrepBuckets.filter((b) => b.count > 0).sort((a, b) => b.count - a.count).forEach((b) => {
+    rows.push({
+      key: b.key,
+      tone: "unreported",
+      count: b.count,
+      label: `${formatCountNoun(b.count, "agent", "agents")}: ${b.reason}`
+    });
+  });
+  return {
+    reportingCount,
+    notReportingCount,
+    totalCount,
+    headline: `${reportingCount} reporting · ${notReportingCount} not reporting (${formatCountNoun(totalCount, "live agent", "live agents")})`,
+    subline: null,
+    rows
+  };
+}
+function contextShare2(body) {
+  const { contextUsed: used, contextCapacity: capacity } = body;
+  return used !== null && used >= 0 && capacity !== null && capacity > 0 ? used / capacity : null;
+}
+function totalRate(body) {
+  const r = body.rates;
+  if (!(r && hasTokenRate(body))) return null;
+  return (r.readPerMin ?? 0) + (r.writtenPerMin ?? 0);
+}
+function usageText(body) {
+  const r = body.rates;
+  const share = contextShare2(body);
+  const context = share === null ? body.contextUsed !== null && body.contextUsed >= 0 ? `Context ${formatTokens(body.contextUsed)}` : "Context not reported" : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? " nearly full" : ""}`;
+  const read = rateText(r?.readPerMin ?? null, r?.rateCovered);
+  const written = rateText(r?.writtenPerMin ?? null, r?.rateCovered);
+  const fresh = r && r.readPerMin !== null && r.readCachedPerMin !== null ? Math.max(0, r.readPerMin - r.readCachedPerMin) : null;
+  const split = `New ${rateText(fresh, r?.rateCovered)} · From cache ${rateText(r?.readCachedPerMin ?? null, r?.rateCovered)}`;
+  const missing = "Read · Written not reported";
+  if (!hasTokenRate(body))
+    return { context, summary: missing, compact: missing, tip: `${context}
+${missing}` };
+  const lower = r && !r.rateCovered && r.readPerMin !== null && r.writtenPerMin !== null && r.readPerMin > 0 && r.writtenPerMin > 0;
+  const summary = lower ? `At least ${rateText(r.readPerMin)} read · ${rateText(r.writtenPerMin)} written / min` : `Read ${read} · Written ${written} / min`;
+  const compact = lower ? `Read ≥${rateText(r.readPerMin)} · Written ≥${rateText(r.writtenPerMin)} / min` : summary;
+  return {
+    context,
+    summary,
+    compact,
+    tip: `${context}
+${summary}
+${split}
+Tokens per minute over the last five minutes`
+  };
+}
+function usageSummary(bodies) {
+  let read = null, written = null, peak = 0, highest = null, full = 0, reported = 0;
+  let covered = true, reads = 0, writes = 0;
+  for (const body of bodies) {
+    if ((contextShare2(body) ?? 0) >= 0.9) full++;
+    const total = totalRate(body);
+    const r = body.rates;
+    if (total === null || !r) continue;
+    reported++;
+    if (!r.rateCovered) covered = false;
+    if (r.readPerMin !== null) {
+      read = (read ?? 0) + r.readPerMin;
+      reads++;
+    }
+    if (r.writtenPerMin !== null) {
+      written = (written ?? 0) + r.writtenPerMin;
+      writes++;
+    }
+    if (total > peak) {
+      highest = body;
+      peak = total;
+    }
+  }
+  return {
+    peak,
+    highest,
+    full,
+    reported,
+    read: rateText(read, covered && reads === bodies.length),
+    written: rateText(written, covered && writes === bodies.length)
+  };
+}
+function rateText(rate, covered = true) {
+  if (rate === null || !covered && rate === 0) return "Not reported";
+  const scale = rate >= 1e6 ? 1e6 : rate >= 1e3 ? 1e3 : 1;
+  const value = Math.floor(rate / scale * (scale === 1 ? 1 : 10)) / (scale === 1 ? 1 : 10);
+  return (covered ? "" : "at least ") + (rate > 0 && value === 0 ? "<1" : String(value)) + (scale === 1e6 ? "M" : scale === 1e3 ? "k" : "");
+}
+function bodyReportsUsage(body) {
+  return hasReportedContext([body]) || hasTokenRate(body);
+}
+function classifyAgentRecordFamily(body) {
+  const combined = `${body.software ?? ""} ${body.modelName ?? ""}`.toLowerCase();
+  if (combined.includes("codex")) return "codex";
+  if (combined.includes("claude")) return "claude";
+  return "other";
+}
+
+// src/mods/simian-space/ui/button.ts
+import { h_flex } from "gpui-base";
+import { div as div2, svg } from "gpui-kit";
+
+// src/mods/simian-space/ui/focus.ts
+import { div } from "gpui-kit";
+function applyKeyboardFocusMark(el, t, focused, ariaRole = "button") {
+  if (!focused) return el;
+  return el.relative().role(ariaRole).aria_active_descendant().child(
+    div().id(FOCUS_MARK_ID).absolute().inset_0().border(RULE.focusSep).border_color(t.focusSep).child(div().size_full().border(RULE.focusFrame).border_color(t.focusRing))
+  );
+}
+var FOCUS_MARK_ID = "keyboard-focus-mark";
+
+// src/mods/simian-space/ui/button.ts
+function button(t, options) {
+  switch (options.variant) {
+    case void 0:
+    case "standard":
+      return renderStandard(t, options);
+    case "bare-icon":
+      return renderBareIcon(t, options);
+    case "action":
+      return renderAction(t, options);
+    case "compact":
+      return renderCompact(t, options);
+    case "inline":
+      return renderInline(t, options);
+    case "chip":
+      return renderChip(t, options);
+    case "link":
+      return renderLink(t, options);
+  }
+}
+function renderStandard(t, o) {
+  const tone = o.tone ?? "default";
+  const [palBg, palBorder, palText, hBorder, hText, medium, ext] = STANDARD_TONES[tone](t);
+  const [w, h, px, py, gap, textSize, iconSize, inlineBox] = STANDARD_SIZES[o.size ?? "md"];
+  const sel = o.selected === true;
+  const dis = o.disabled === true;
+  const solid = ext?.solid === true;
+  const selBg = solid ? palBg ?? t.cyanFill : t.cyanFill;
+  const selAccent = solid ? palText : t.cyan;
+  const bg = dis ? ext?.dis !== void 0 ? ext.dis : palBg ? t.panelBg : null : sel ? selBg : palBg;
+  const border2 = dis ? palBorder ? t.hairline : null : sel ? selAccent : palBorder;
+  const text2 = dis ? t.textDim : sel ? selAccent : palText;
+  const inlineDiv = inlineBox && o.icon === void 0 && o.leadingZone === void 0 && o.trailingZone === void 0;
+  const el = (inlineDiv ? div2() : h_flex()).id(o.id);
+  LAYOUTS[o.layout ?? "auto"](el);
+  if (w !== null) el.w(w);
+  if (h !== null) el.h(h);
+  if (px > S.s0) el.px(px);
+  if (py !== null) el.py(py);
+  if (gap > S.s0) el.gap(gap);
+  if (!inlineDiv) {
+    el.items_center();
+    if (o.align !== "start") el.justify_center();
+  }
+  if (tone === "ghost-clear" && !dis) {
+    el.when(sel, (n) => n.bg(selBg).border(RULE.hairline).border_color(selAccent)).when(
+      !sel,
+      (n) => n.border(RULE.hairline).border_color(palBorder ?? selAccent)
+    );
+  } else {
+    if (bg !== null) el.bg(bg);
+    if (border2 !== null) el.border(RULE.hairline).border_color(border2);
+  }
+  el.text_size(textSize);
+  if (medium) el.font_medium();
+  el.text_color(text2);
+  const hoverBg = sel || solid ? selBg : t.hoverBg;
+  const hoverBorder = sel ? ext?.selHb !== void 0 ? ext.selHb : selAccent : hBorder;
+  const hoverText = sel ? null : hText;
+  attachInteraction(el, o, false, OPACITY.disabled, true, (s) => {
+    s.bg(hoverBg);
+    if (hoverBorder !== null) s.border_color(hoverBorder);
+    if (hoverText !== null) s.text_color(hoverText);
+    return s;
+  });
+  if (o.icon !== void 0) {
+    const ic = dis ? text2 : o.iconTone === "success" ? t.working : text2;
+    el.child(svg(o.icon).size(iconSize).flex_none().text_color(ic));
+  }
+  if (o.leadingZone) el.child(o.leadingZone);
+  if (o.label) el.child(o.label);
+  if (o.trailingZone) el.child(o.trailingZone);
+  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
+}
+function renderBareIcon(t, o) {
+  const s = C.iconButtonSize;
+  const el = h_flex().id(o.id).w(s).h(s).items_center().justify_center();
+  attachInteraction(el, o, false, OPACITY.disabled, true, (node) => node.bg(t.hoverBg));
+  const color2 = o.disabled ? t.textDim : t.textMuted;
+  el.child(svg(o.icon).size(I.md).flex_none().text_color(color2));
+  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
+}
+function renderAction(t, o) {
+  const slot = o.icon !== void 0 ? "icon" : "text";
+  const [h, px, disOp] = ACTION_SLOTS[slot];
+  const state = o.disabled ? "disabled" : o.active ? "active" : o.danger ? "danger" : "default";
+  const [bg, border2, baseText, hover] = ACTION_VISUALS[state](t, slot);
+  const text2 = state === "disabled" ? baseText : o.labelColor ?? baseText;
+  const el = h_flex().id(o.id);
+  if (o.layout === "block") el.w_full();
+  else el.flex_1();
+  el.h(h).px(px).gap(S.s5).items_center().justify_center().bg(bg).border(RULE.hairline);
+  el.border_color(border2).text_size(T.body).font_medium().text_color(text2);
+  attachInteraction(el, o, false, disOp, true, hover);
+  if (o.icon !== void 0) el.child(svg(o.icon).size(I.md).flex_none().text_color(text2));
+  if (o.leadingZone) el.child(o.leadingZone);
+  if (o.label) el.child(o.label);
+  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
+}
+function renderCompact(t, o) {
+  const tone = o.tone ?? "default";
+  const [palBg, palBorder, palText, medium, keepSel, selBg] = COMPACT_TONES[tone](t);
+  const [px, py, textSize] = COMPACT_SIZES[o.size ?? "sm"];
+  const sel = o.selected === true;
+  const dis = o.disabled === true;
+  const bg = palBg === null ? null : dis ? t.panelBg : sel && selBg ? selBg : palBg;
+  const el = div2().id(o.id);
+  LAYOUTS[o.layout ?? "auto"](el);
+  el.px(px).py(py);
+  if (bg !== null) el.bg(bg);
+  el.border(RULE.hairline).border_color(dis ? t.hairline : sel ? keepSel ? palBorder : t.cyan : palBorder).text_size(textSize);
+  if (medium) el.font_medium();
+  el.text_color(dis ? t.textDim : sel ? keepSel ? palText : t.cyan : palText);
+  attachInteraction(el, o, o.stopMouseDown === true, null, true, COMPACT_HOVERS[tone](t));
+  if (o.label) el.child(o.label);
+  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
+}
+function renderInline(t, o) {
+  const el = h_flex().id(o.id).items_center().justify_center().py(S.s5).px(S.s9).gap(S.s6);
+  if (!o.disabled && o.onClick !== void 0) el.cursor_pointer();
+  el.text_color(o.disabled ? t.textDim : t.text);
+  attachInteraction(
+    el,
+    o,
+    false,
+    OPACITY.disabled,
+    false,
+    (s) => s.bg(t.cyanFill).text_color(t.cyan)
+  );
+  if (o.icon !== void 0) el.child(svg(o.icon).size(I.lg));
+  if (o.label) el.child(div2().text_size(T.lead).child(o.label));
+  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
+}
+function renderChip(t, o) {
+  const [palBg, palBorder, palText, hoverBg] = CHIP_TONES[o.tone ?? "default"](t);
+  const [flex, px, py, h, flexCenter, gap, textSize, pointer] = CHIP_SIZES[o.size ?? "sm"];
+  const sel = o.selected === true;
+  const dis = o.disabled === true;
+  const bg = dis ? palBg ? t.panelBg : null : sel ? t.cyanFill : palBg;
+  const el = (flex ? h_flex() : div2()).id(o.id).px(px);
+  if (py !== null) el.py(py);
+  if (h !== null) el.h(h);
+  if (flexCenter) el.flex().items_center();
+  if (gap > S.s0) el.gap(gap);
+  if (bg !== null) el.bg(bg);
+  el.border(RULE.hairline).border_color(dis ? t.hairline : sel ? t.cyan : palBorder).text_size(textSize).text_color(dis ? t.textDim : sel ? t.cyan : palText);
+  attachInteraction(
+    el,
+    o,
+    false,
+    OPACITY.disabled,
+    pointer,
+    (s) => s.border_color(t.cyan).bg(hoverBg)
+  );
+  if (o.label) el.child(o.label);
+  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
+}
+function renderLink(t, o) {
+  const text2 = o.disabled ? t.textDim : o.selected ? t.cyan : LINK_TONES[o.tone ?? "default"](t);
+  const el = div2().id(o.id).text_size(LINK_SIZES[o.size ?? "md"]).font_medium().text_color(text2);
+  attachInteraction(el, o, false, OPACITY.disabled, true, (s) => s.text_color(t.text));
+  if (o.label) el.child(o.label);
+  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
+}
+function attachInteraction(el, o, stopMouseDown, disabledOpacity, pointer, hover) {
+  if (o.tooltip !== void 0 && o.tooltip.trim().length > 0) el.tooltip(o.tooltip);
+  if (o.disabled !== true && o.onClick !== void 0) {
+    const onClick = o.onClick;
+    if (pointer) el.cursor_pointer();
+    el.hover(hover);
+    onPressClick(el, o.id, (_e, cx) => onClick(cx), { stopMouseDown });
+  } else if (o.disabled === true && disabledOpacity !== null) {
+    el.opacity(disabledOpacity);
+  }
+}
+var C = CONTROL;
+var I = ICON_SIZE;
+var S = SPACE;
+var T = TEXT_SIZE;
+var STANDARD_TONES = {
+  default: (t) => [t.cardBg, t.borderStrong, t.text, t.cyan, null, true],
+  accent: (t) => [t.cyanFill, t.cyan, t.cyan, t.cyan, null, true, { solid: true }],
+  attention: (t) => [t.blockedFill, t.blocked, t.blocked, t.blocked, null, true, { solid: true }],
+  danger: (t) => [t.errorFill, t.error, t.error, t.error, null, true, { solid: true }],
+  quiet: (t) => [t.transparent, t.hairline, t.textMuted, t.borderStrong, t.text, true],
+  ghost: (t) => [null, t.hairline, t.text, t.borderStrong, null, false],
+  "ghost-clear": (t) => [null, t.transparent, t.textMuted, null, t.text, false, { selHb: null }],
+  surface: (t) => [t.panelBg, t.borderStrong, t.text, t.cyan, t.cyan, false],
+  dense: (t) => [t.panelDenseBg, t.borderStrong, t.text, t.text, null, true],
+  muted: (t) => [t.cardBg, t.borderStrong, t.textMuted, t.cyan, t.text, false, { dis: t.cardBg }],
+  subtle: (t) => [t.cardBg, null, t.textMuted, null, t.text, false]
+};
+var STANDARD_SIZES = {
+  xs: [null, null, S.s5, S.s1, S.s4, T.tag, I.xs, false],
+  pill: [null, null, S.s8, S.s2, S.s0, T.compact, I.sm, true],
+  pip: [null, C.buttonSmH, S.s8, null, S.s6, T.compact, I.sm, false],
+  compact: [null, C.buttonSmH, S.s9, null, S.s0, T.body, I.sm, false],
+  sm: [null, C.buttonSmH, S.s8, null, S.s5, T.compact, I.sm, false],
+  md: [null, C.actionButtonH, S.s8, null, S.s5, T.body, I.md, false],
+  toolbar: [null, C.buttonH, S.s8, null, S.s5, T.body, I.md, false],
+  "toolbar-plain": [null, C.buttonH, S.s0, null, S.s0, T.body, I.md, false],
+  banner: [null, null, S.s8, S.s6, S.s6, T.body, I.md, false],
+  icon: [C.iconButtonSize, C.iconButtonSize, S.s0, null, S.s0, T.body, I.md, false]
+};
+var LAYOUTS = {
+  auto: (el) => el.flex_none(),
+  fill: (el) => el.flex_1(),
+  intrinsic: (el) => el,
+  none: (el) => el
+};
+var ACTION_SLOTS = {
+  text: [C.actionButtonH, S.s8, OPACITY.disabledText],
+  icon: [C.actionButtonIconH, S.s6, OPACITY.disabledIcon]
+};
+var ACTION_VISUALS = {
+  disabled: (t) => [t.panelBg, t.hairline, t.textDim, (s) => s],
+  active: (t) => [t.cyanFill, t.cyan, t.cyan, (s) => s.bg(t.cyanFill)],
+  danger: (t, slot) => [
+    slot === "icon" ? t.blockedFill : t.cardBg,
+    t.blocked,
+    t.blocked,
+    (s) => s.bg(slot === "icon" ? t.blockedFill : t.hoverBg).border_color(t.blocked)
+  ],
+  default: (t, slot) => [
+    t.cardBg,
+    slot === "icon" ? t.hairline : t.borderStrong,
+    t.text,
+    (s) => s.bg(t.hoverBg).border_color(slot === "icon" ? t.borderStrong : t.cyan)
+  ]
+};
+var COMPACT_TONES = {
+  default: (t) => [t.panelDenseBg, t.hairline, t.textMuted, false, false, null],
+  danger: (t) => [t.panelDenseBg, t.error, t.text, true, true, null],
+  gold: (t) => [t.panelDenseBg, t.familyHighlight, t.text, false, true, null],
+  quiet: (t) => [t.panelBg, t.hairline, t.textMuted, false, false, null],
+  ghost: (t) => [null, t.hairline, t.textMuted, false, false, null],
+  muted: (t) => [t.cardBg, t.hairline, t.textDim, false, false, null],
+  "panel-dim": (t) => [t.panelBg, t.hairline, t.textDim, true, false, t.cyanFill]
+};
+var COMPACT_HOVERS = {
+  default: (t) => (s) => s.bg(t.hoverBg).text_color(t.text),
+  danger: (t) => (s) => s.bg(t.hoverBg),
+  gold: (t) => (s) => s.bg(t.hoverBg),
+  quiet: (t) => (s) => s.border_color(t.borderStrong).bg(t.hoverBg).text_color(t.text),
+  ghost: (t) => (s) => s.border_color(t.borderStrong).text_color(t.text),
+  muted: (t) => (s) => s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
+  "panel-dim": (t) => (s) => s.border_color(t.cyan).text_color(t.cyan).bg(t.cyanFill)
+};
+var COMPACT_SIZES = {
+  mini: [S.s5, S.s1, T.mini],
+  tag: [S.s5, S.s1, T.tag],
+  xs: [S.s8, S.s2, T.caption],
+  sm: [S.s8, S.s3, T.caption],
+  md: [S.s8, S.s3, T.compact]
+};
+var CHIP_TONES = {
+  default: (t) => [t.cardBg, t.hairline, t.link, t.hoverBg],
+  attention: (t) => [t.cardBg, t.blocked, t.link, t.hoverBg],
+  quiet: (t) => [t.panelBg, t.borderStrong, t.cyanMuted, t.cyanFill],
+  ghost: (t) => [null, t.borderStrong, t.cyanMuted, t.cyanFill],
+  dense: (t) => [t.panelDenseBg, t.hairline, t.link, t.hoverBg]
+};
+var CHIP_SIZES = {
+  xs: [false, S.s6, S.s2, null, false, S.s0, T.caption, false],
+  pill: [false, S.s5, null, C.chipH, true, S.s0, T.caption, true],
+  sm: [false, S.s7, S.s2, null, false, S.s0, T.caption, true],
+  md: [true, S.s10, S.s5, null, false, S.s6, T.body, true]
+};
+var LINK_TONES = {
+  default: (t) => t.link,
+  violet: (t) => t.discrepancy,
+  muted: (t) => t.textMuted
+};
+var LINK_SIZES = {
+  xs: T.caption,
+  sm: T.compact,
+  md: T.body
+};
+
+// src/mods/simian-space/ui/empty.ts
+import { v_flex } from "gpui-base";
+import { div as div3 } from "gpui-kit";
+function emptyState(t, options) {
+  const variant = options.variant ?? "inline";
+  const tone = options.tone ?? (variant === "card" ? "primary" : "dim");
+  const size2 = options.size ?? "md";
+  const variantSpec = EMPTY_VARIANT_SPEC[variant];
+  const sizeSpec = EMPTY_SIZE_SPEC[size2];
+  const toneColor2 = EMPTY_TONE_COLOR[tone](t);
+  const singleLineText = resolveSingleInlineText(variant, options);
+  if (singleLineText !== null) {
+    const line = div3();
+    if (options.marginTop !== void 0) line.mt(options.marginTop);
+    if (options.paddingY !== void 0) line.py(options.paddingY);
+    if (variant === "box") {
+      line.p(SPACE.s8).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline);
+    }
+    line.text_size(sizeSpec.inlineTextSize).text_color(toneColor2);
+    if (options.id !== void 0) line.id(options.id);
+    if (options.tooltip !== void 0 && options.tooltip.length > 0) {
+      line.tooltip(options.tooltip);
+    }
+    return line.child(singleLineText);
+  }
+  let root = v_flex().w_full().min_w(SPACE.s0).gap(variantSpec.gap);
+  if (options.id !== void 0) root = root.id(options.id);
+  if (options.tooltip !== void 0 && options.tooltip.length > 0) {
+    root = root.tooltip(options.tooltip);
+  }
+  if (variantSpec.bordered) {
+    root = root.bg(t.panelDenseBg).border(RULE.hairline).border_color(t.hairline);
+  }
+  if (variantSpec.padding !== null) {
+    root = root.p(variantSpec.padding);
+  }
+  if (options.eyebrow !== void 0 && options.eyebrow.length > 0) {
+    root = root.child(
+      div3().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textMuted).child(options.eyebrow.toUpperCase())
+    );
+  }
+  if (options.title !== void 0 && options.title.length > 0) {
+    const titleSize = variantSpec.useCardTitleSize ? sizeSpec.titleSize : sizeSpec.inlineTextSize;
+    let titleEl = div3().text_size(titleSize);
+    if (variantSpec.useCardTitleSize && variantSpec.semiboldBeforeColor === true) {
+      titleEl = titleEl.font_semibold().text_color(toneColor2);
+    } else {
+      titleEl = titleEl.text_color(toneColor2);
+      if (variantSpec.useCardTitleSize) titleEl = titleEl.font_semibold();
+    }
+    root = root.child(titleEl.font_family(HEADING_FONT).child(options.title));
+  }
+  if (options.description !== void 0 && options.description.length > 0) {
+    const descColor = options.title !== void 0 ? t.textMuted : toneColor2;
+    root = root.child(
+      div3().w_full().min_w(SPACE.s0).whitespace_normal().text_size(sizeSpec.descriptionSize).text_color(descColor).child(options.description)
+    );
+  }
+  if (options.actionZone !== void 0) {
+    root = root.child(options.actionZone);
+  }
+  return root;
+}
+var EMPTY_TONE_COLOR = {
+  primary: (t) => t.text,
+  muted: (t) => t.textMuted,
+  dim: (t) => t.textDim,
+  success: (t) => t.working,
+  danger: (t) => t.error
+};
+var EMPTY_SIZE_SPEC = {
+  xs: {
+    inlineTextSize: TEXT_SIZE.caption,
+    titleSize: TEXT_SIZE.body,
+    descriptionSize: TEXT_SIZE.caption
+  },
+  sm: {
+    inlineTextSize: TEXT_SIZE.compact,
+    titleSize: TEXT_SIZE.leadLg,
+    descriptionSize: TEXT_SIZE.compact
+  },
+  body: {
+    inlineTextSize: TEXT_SIZE.body,
+    titleSize: TEXT_SIZE.subhead,
+    descriptionSize: TEXT_SIZE.body
+  },
+  "body-lg": {
+    inlineTextSize: TEXT_SIZE.bodyLg,
+    titleSize: TEXT_SIZE.subhead,
+    descriptionSize: TEXT_SIZE.bodyLg
+  },
+  lead: {
+    inlineTextSize: TEXT_SIZE.lead,
+    titleSize: TEXT_SIZE.title,
+    descriptionSize: TEXT_SIZE.lead
+  },
+  md: {
+    inlineTextSize: TEXT_SIZE.leadLg,
+    titleSize: TEXT_SIZE.title,
+    descriptionSize: TEXT_SIZE.lead
+  }
+};
+var EMPTY_VARIANT_SPEC = {
+  card: { bordered: true, padding: SPACE.s20, gap: SPACE.s12, useCardTitleSize: true },
+  box: { bordered: true, padding: SPACE.s8, gap: SPACE.s4, useCardTitleSize: false },
+  panel: { bordered: false, padding: SPACE.s18, gap: SPACE.s8, useCardTitleSize: false },
+  inline: { bordered: false, padding: null, gap: SPACE.s4, useCardTitleSize: false },
+  block: {
+    bordered: false,
+    padding: null,
+    gap: SPACE.s8,
+    useCardTitleSize: true,
+    semiboldBeforeColor: true
+  }
+};
+function resolveSingleInlineText(variant, options) {
+  if (variant !== "inline" && variant !== "box") return null;
+  if (options.eyebrow !== void 0 || options.actionZone !== void 0) return null;
+  const hasTitle = options.title !== void 0 && options.title.length > 0;
+  const hasDesc = options.description !== void 0 && options.description.length > 0;
+  if (hasTitle && hasDesc) return null;
+  if (hasTitle) return options.title ?? null;
+  if (hasDesc) return options.description ?? null;
+  return null;
+}
+
+// src/mods/simian-space/ui/panel.ts
+import { h_flex as h_flex2, v_flex as v_flex2 } from "gpui-base";
+function panel(t, options) {
+  const surface2 = options.surface ?? "panel";
+  const tone = options.tone ?? "neutral";
+  const paddingSpec = PANEL_PADDING_SPEC[options.padding ?? "md"];
+  const gapPx = PANEL_GAP_PX[options.gap ?? "sm"];
+  let el = (options.direction ?? "column") === "row" ? h_flex2() : v_flex2();
+  if (options.id !== void 0) el = el.id(options.id);
+  if (options.fullWidth !== false) el = el.w_full();
+  if (options.fill === true) el = el.flex_1().min_h(SPACE.s0).overflow_hidden();
+  if (options.width !== void 0) el = el.w(options.width);
+  if (options.maxWidth !== void 0) el = el.max_w(options.maxWidth);
+  if (options.height !== void 0) el = el.h(options.height);
+  if (options.flexNone === true) el = el.flex_none();
+  if (options.wrap === true) el = el.flex_wrap();
+  if (options.align === "center") el = el.items_center();
+  if (options.justify === "between") el = el.justify_between();
+  if (surface2 === "scrim") {
+    el = applyPanelPadding(el, paddingSpec, options.paddingRight);
+    if (gapPx > SPACE.s0) el = el.gap(gapPx);
+    el = el.border(RULE.hairline).border_color(PANEL_TONE_BORDER[tone](t)).bg(PANEL_SURFACE_BG[surface2](t));
+  } else if (!paddingSpec.uniform) {
+    if (gapPx > SPACE.s0) el = el.gap(gapPx);
+    el = applyPanelPadding(el, paddingSpec, options.paddingRight);
+    el = el.bg(PANEL_SURFACE_BG[surface2](t)).border(RULE.hairline).border_color(PANEL_TONE_BORDER[tone](t));
+  } else {
+    el = el.bg(PANEL_SURFACE_BG[surface2](t)).border(RULE.hairline).border_color(PANEL_TONE_BORDER[tone](t));
+    el = applyPanelPadding(el, paddingSpec, options.paddingRight);
+    if (gapPx > SPACE.s0) el = el.gap(gapPx);
+  }
+  if (options.tooltip !== void 0 && options.tooltip.length > 0) el = el.tooltip(options.tooltip);
+  if (options.headerZone != null) el = el.child(options.headerZone);
+  if (options.contentZone != null) el = el.child(options.contentZone);
+  if (options.itemZones !== void 0 && options.itemZones.length > 0) {
+    el = el.children([...options.itemZones]);
+  }
+  if (options.footerZone != null) el = el.child(options.footerZone);
+  return el;
+}
+function applyPanelPadding(el, spec, paddingRight) {
+  let next = el;
+  if (spec.uniform) {
+    if (spec.px > SPACE.s0) next = next.p(spec.px);
+  } else {
+    if (spec.px > SPACE.s0) next = next.px(spec.px);
+    if (spec.py > SPACE.s0) next = next.py(spec.py);
+  }
+  if (paddingRight !== void 0) next = next.pr(paddingRight);
+  return next;
+}
+var PANEL_SURFACE_BG = {
+  panel: (t) => t.panelBg,
+  dense: (t) => t.panelDenseBg,
+  card: (t) => t.cardBg,
+  scrim: (t) => t.scrimCard,
+  plate: (t) => t.scrimPlate
+};
+var PANEL_TONE_BORDER = {
+  neutral: (t) => t.hairline,
+  strong: (t) => t.borderStrong,
+  accent: (t) => t.cyan
+};
+var PANEL_PADDING_SPEC = {
+  none: { px: SPACE.s0, py: SPACE.s0, uniform: true },
+  xs: { px: SPACE.s6, py: SPACE.s6, uniform: true },
+  sm: { px: SPACE.s8, py: SPACE.s8, uniform: true },
+  compact: { px: SPACE.s10, py: SPACE.s10, uniform: true },
+  md: { px: SPACE.s12, py: SPACE.s12, uniform: true },
+  lg: { px: SPACE.s16, py: SPACE.s16, uniform: true },
+  xl: { px: SPACE.s20, py: SPACE.s20, uniform: true },
+  bar: { px: SPACE.s10, py: SPACE.s6, uniform: false }
+};
+var PANEL_GAP_PX = {
+  none: SPACE.s0,
+  xs: SPACE.s4,
+  sm: SPACE.s6,
+  snug: SPACE.s7,
+  compact: SPACE.s8,
+  md: SPACE.s10,
+  lg: SPACE.s14
+};
+
+// src/mods/simian-space/ui/section.ts
+import { h_flex as h_flex3 } from "gpui-base";
 import { div as div4 } from "gpui-kit";
+function sectionEyebrow(t, title2, trailingZone) {
+  return h_flex3().w_full().items_center().justify_between().pb(SPACE.s4).child(
+    div4().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textMuted).child(title2.toUpperCase())
+  ).when(
+    trailingZone !== void 0 && trailingZone !== "",
+    (el) => trailingZone === void 0 || trailingZone === "" ? el : el.child(
+      typeof trailingZone === "string" ? div4().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(trailingZone) : trailingZone
+    )
+  );
+}
+
+// src/mods/simian-space/ui/separator.ts
+import { div as div5 } from "gpui-kit";
+function separator(t, options) {
+  const orientation = options?.orientation ?? "horizontal";
+  const tone = options?.tone ?? "hairline";
+  return SEPARATOR_ORIENTATION_APPLY[orientation](div5()).flex_none().bg(SEPARATOR_TONE_COLOR[tone](t));
+}
+var SEPARATOR_TONE_COLOR = {
+  hairline: (t) => t.hairline,
+  strong: (t) => t.borderStrong
+};
+var SEPARATOR_ORIENTATION_APPLY = {
+  horizontal: (el) => el.w_full().h(RULE.hairline),
+  vertical: (el) => el.w(RULE.hairline).h_full()
+};
+
+// src/mods/simian-space/views/agents/layout.ts
+import { v_flex as v_flex3 } from "gpui-base";
+function agentsTabLayout(props2) {
+  const root = v_flex3().w_full().flex_1().min_h(SPACE.s0).px(props2.narrow ? SPACE.s8 : SPACE.s24).py(SPACE.s20).gap(SPACE.s14).child(props2.headerZone);
+  if (props2.stripZone) root.child(props2.stripZone);
+  return root.child(props2.bodyZone);
+}
+
+// src/mods/simian-space/views/agents/parts/roster-controls.ts
+import { h_flex as h_flex7, v_flex as v_flex6 } from "gpui-base";
+import { div as div12 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/components/trigger-menu/trigger-menu.ts
+import { div as div10 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/host.ts
 import { InputState, TextareaState } from "gpui-base";
@@ -10324,10 +11714,98 @@ function createKitHost() {
   };
 }
 
+// src/lib/simian-herdr-ui/adapter/popup-host.ts
+import { Popup } from "gpui-base";
+
+// src/lib/simian-herdr-ui/adapter/overlay-motion.ts
+var entrances = /* @__PURE__ */ new WeakMap();
+function enterOverlay({ owner, env }, id, surface2, kind) {
+  if (!env.host) return;
+  const previous = entrances.get(owner);
+  if (!surface2) {
+    if (previous?.id === id) entrances.delete(owner);
+    return;
+  }
+  const entry = previous?.id === id ? previous : { id, settled: false };
+  entrances.set(owner, entry);
+  if (env.reducedMotion) {
+    entry.settled = true;
+    return;
+  }
+  const { motion, opacity, space } = env.tokens;
+  if (!entry.settled) {
+    surface2.on_size_change(({ width, height }, cx) => {
+      if (width <= 0 || height <= 0 || entry.settled || entrances.get(owner) !== entry) return;
+      entry.settled = true;
+      cx.notify();
+    });
+  }
+  surface2.opacity(entry.settled ? opacity.full : opacity.muted).transition("opacity", { duration: motion.fastMs, easing: "ease-out" });
+  if (kind === "popup") return;
+  const slide = { duration: motion.layerMs, easing: "ease-out" };
+  const distance = kind === "dialog" || kind === "toast" ? space.s8 : space.s24;
+  const offset = entry.settled ? space.s0 : distance;
+  if (kind === "left" || kind === "right") {
+    surface2.relative().left(kind === "left" ? space.s0 - offset : offset).transition("left", slide);
+  } else {
+    surface2.relative().top(offset).transition("top", slide);
+  }
+}
+
+// src/lib/simian-herdr-ui/adapter/popup-host.ts
+function renderAnchoredPopup(options) {
+  const anchor = options.anchor ?? "bottom_left";
+  const popup = Popup.new(options.id, options.trigger).anchor(anchor);
+  const host2 = options.motion?.env.host;
+  const escapeLayerId = `popup:${options.id}`;
+  const anchorVisible = options.anchorVisible !== false && options.motion?.env.anchorVisible !== false;
+  if (options.motion && (!options.open || anchorVisible)) {
+    enterOverlay(options.motion, options.id, options.open ? options.surface : null, "popup");
+  }
+  if (!options.open || options.surface === null || !anchorVisible) {
+    if (!anchorVisible && options.open && options.surface !== null && host2 !== void 0) {
+      host2.unregisterTabStops(collectZoneTabStops(options.surface));
+    }
+    host2?.releaseEscapeLayer(escapeLayerId);
+    return popup;
+  }
+  const surface2 = options.surface;
+  if (host2 !== void 0) {
+    const handlers = collectZoneEscapeHandlers([surface2, options.trigger]);
+    if (handlers.length > 0) {
+      host2.registerEscapeLayer({
+        id: escapeLayerId,
+        onEscape: () => {
+          for (const fn of handlers) {
+            if (fn()) return true;
+          }
+          return false;
+        }
+      });
+    }
+  }
+  if (options.dismissOnOutsidePress !== false && options.onOutsidePress !== void 0) {
+    const dismiss = options.onOutsidePress;
+    surface2.on_mouse_down_out((_ev, cx) => {
+      if (dismiss()) {
+        cx.notify();
+      }
+    });
+  }
+  return popup.content(surface2);
+}
+function restoreTriggerFocus(host2, partAddress, cx) {
+  if (host2 === void 0 || partAddress === null || partAddress.length === 0) {
+    return;
+  }
+  host2.focusPart(partAddress, cx);
+  cx?.notify();
+}
+
 // src/lib/simian-herdr-ui/adapter/render-part.ts
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex as h_flex4, v_flex as v_flex4 } from "gpui-base";
 import {
-  div as div2
+  div as div7
 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/skins/contract.ts
@@ -28342,9 +29820,9 @@ function buildNeutralFallbackSkin(t) {
 // src/lib/simian-herdr-ui/adapter/apply-skin.ts
 import {
   Background,
-  div,
+  div as div6,
   PathBuilder,
-  svg
+  svg as svg2
 } from "gpui-kit";
 var ALL_CORNERS = ["top-left", "top-right", "bottom-right", "bottom-left"];
 function hasVectorPaintSupport() {
@@ -28399,14 +29877,14 @@ function renderSkinGlyph(style, fallbackOrientation = "right") {
   const orientation = spec?.orientation ?? fallbackOrientation;
   const tint = spec?.color ?? style.textColor;
   if (spec?.svgPath !== void 0) {
-    const icon = svg(spec.svgPath);
+    const icon = svg2(spec.svgPath);
     if (spec.size !== void 0) icon.size(spec.size);
     if (tint !== void 0) icon.text_color(tint);
     return icon;
   }
   const glyphText = spec?.text ?? DIRECTIONAL_CHEVRON_TEXT[orientation];
   if (tint !== void 0) {
-    return div().text_color(tint).child(glyphText);
+    return div6().text_color(tint).child(glyphText);
   }
   return glyphText;
 }
@@ -28415,14 +29893,14 @@ function renderSkinPendingIndicator(style, tokens4, reducedMotion = false) {
   const tint = spec?.color ?? style.textColor ?? tokens4.colors.accent;
   const size2 = spec?.size ?? tokens4.control.iconSm;
   if (reducedMotion) {
-    return div().text_color(tint).text_size(style.textSize ?? tokens4.fontSize.xs).child(spec?.staticMark ?? DEFAULT_STATIC_BUSY_MARK);
+    return div6().text_color(tint).text_size(style.textSize ?? tokens4.fontSize.xs).child(spec?.staticMark ?? DEFAULT_STATIC_BUSY_MARK);
   }
   if (spec?.svgPath !== void 0) {
-    return svg(spec.svgPath).size(size2).text_color(tint).spin(Math.max(100, spec.spinMs ?? tokens4.motion.cycleMs));
+    return svg2(spec.svgPath).size(size2).text_color(tint).spin(Math.max(100, spec.spinMs ?? tokens4.motion.cycleMs));
   }
   const frames = spec?.frames ?? DEFAULT_SPINNER_FRAMES;
   const frameMs = Math.max(16, spec?.frameMs ?? tokens4.motion.spinnerFrameMs);
-  return div().text_color(tint).text_size(style.textSize ?? tokens4.fontSize.xs).frames([...frames], frameMs);
+  return div6().text_color(tint).text_size(style.textSize ?? tokens4.fontSize.xs).frames([...frames], frameMs);
 }
 function applyDimensions(el, style) {
   if (style.width === "full") el.w_full();
@@ -28672,13 +30150,13 @@ function applyVisualOverlays(el, style, partDomId, selectionTokens) {
   if (style.gradient !== void 0) {
     const painted = paintFullBoxFill(style.gradient);
     if (painted !== null) {
-      el.child(div().id(`${partDomId}-gradient`).absolute().inset_0().child(painted));
+      el.child(div6().id(`${partDomId}-gradient`).absolute().inset_0().child(painted));
     }
   }
   if (style.gradientStroke !== void 0) {
     const strokeNode = paintGradientStroke(style.gradientStroke);
     if (strokeNode !== null) {
-      el.child(div().id(`${partDomId}-gradient-stroke`).absolute().inset_0().child(strokeNode));
+      el.child(div6().id(`${partDomId}-gradient-stroke`).absolute().inset_0().child(strokeNode));
     }
   }
   if (hasEdgeRules || selection) {
@@ -28722,7 +30200,7 @@ function appendEdgeRuleOverlays(el, edges, partDomId, selection, tokens4) {
 }
 function buildSingleEdgeOverlay(rule, side, overlayId) {
   const offset = rule.inset ?? 0;
-  const bar = div().id(overlayId).absolute().bg(rule.color);
+  const bar = div6().id(overlayId).absolute().bg(rule.color);
   switch (side) {
     case "top":
       return bar.top(offset).left(offset).right(offset).h(rule.width);
@@ -28735,7 +30213,7 @@ function buildSingleEdgeOverlay(rule, side, overlayId) {
   }
 }
 function buildGlowOverlay(glow, overlayId) {
-  const layer = div().id(overlayId).absolute().border(glow.width).border_color(glow.color);
+  const layer = div6().id(overlayId).absolute().border(glow.width).border_color(glow.color);
   if (glow.inset !== void 0) {
     layer.inset(glow.inset);
   } else {
@@ -28747,7 +30225,7 @@ function buildGlowOverlay(glow, overlayId) {
   return layer;
 }
 function buildFocusRingOverlay(ring, overlayId) {
-  const outer = div().id(overlayId).absolute().border(ring.frameWidth).border_color(ring.frameColor);
+  const outer = div6().id(overlayId).absolute().border(ring.frameWidth).border_color(ring.frameColor);
   if (ring.inset !== void 0) {
     outer.inset(ring.inset);
   } else {
@@ -28757,7 +30235,7 @@ function buildFocusRingOverlay(ring, overlayId) {
     outer.rounded(ring.radius);
   }
   if (ring.separatorColor !== void 0 && ring.separatorWidth !== void 0) {
-    const inner = div().size_full().border(ring.separatorWidth).border_color(ring.separatorColor);
+    const inner = div6().size_full().border(ring.separatorWidth).border_color(ring.separatorColor);
     if (ring.radius !== void 0) {
       inner.rounded(Math.max(0, ring.radius - ring.frameWidth));
     }
@@ -28846,7 +30324,7 @@ function buildNotchOverlay(spec, overlayId) {
   } else {
     polygon.push([0, "100%"]);
   }
-  const wrapper = div().id(overlayId).absolute().inset_0();
+  const wrapper = div6().id(overlayId).absolute().inset_0();
   let added = false;
   if (spec.fill !== void 0) {
     const fillBuilder = PathBuilder.fill();
@@ -28871,7 +30349,7 @@ function buildNotchOverlay(spec, overlayId) {
 function paintVectorDecoration(dec, overlayId) {
   if (!hasVectorPaintSupport() || dec.points.length < 2) return null;
   const closed = dec.kind === "polygon";
-  const wrapper = div().id(overlayId).absolute().inset_0();
+  const wrapper = div6().id(overlayId).absolute().inset_0();
   let added = false;
   if (dec.fill !== void 0 && closed) {
     const fillBuilder = PathBuilder.fill();
@@ -29126,7 +30604,7 @@ function renderPart(options) {
   }
   const env = resolveRenderEnvironment(options.context);
   const container = options.container ?? "div";
-  const el = container === "row" ? h_flex() : container === "column" ? v_flex() : div2();
+  const el = container === "row" ? h_flex4() : container === "column" ? v_flex4() : div7();
   const domId = resolvePartDomId(part);
   el.id(domId);
   const gpuiRole = part.role !== void 0 ? KIT_ROLE_TO_GPUI_ROLE[part.role] ?? null : null;
@@ -29739,257 +31217,230 @@ function toKitWheelEvent(ev, cx) {
   };
 }
 
-// src/lib/simian-herdr-ui/behaviors/roving-focus.ts
-var HORIZONTAL_KEYS = ["ArrowLeft", "ArrowRight", "Home", "End"];
-var VERTICAL_KEYS = ["ArrowUp", "ArrowDown", "Home", "End"];
-var BOTH_AXIS_KEYS = [
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "Home",
-  "End"
-];
-function stepRovingIndex(fromIndex, step, count, loop) {
-  if (count <= 0) return -1;
-  if (step === "first") return 0;
-  if (step === "last") return count - 1;
-  const candidate = fromIndex + step;
-  if (candidate >= 0 && candidate < count) return candidate;
-  if (!loop) {
-    return Math.max(0, Math.min(count - 1, fromIndex));
+// src/lib/simian-herdr-ui/store.ts
+var PROGRAMMATIC_REASONS = /* @__PURE__ */ new Set(["imperative", "reset", "timeout"]);
+function sameStateValue(left, right) {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    if (left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i += 1) {
+      if (!Object.is(left[i], right[i])) return false;
+    }
+    return true;
   }
-  return (candidate % count + count) % count;
+  return false;
 }
-function resolveRovingStopKey(candidates, rememberedKey) {
-  const focusables = candidates.filter((c) => c.focusable);
-  if (focusables.length === 0) return null;
-  if (rememberedKey !== null) {
-    const remembered = focusables.find((c) => c.key === rememberedKey && !c.disabled);
-    if (remembered !== void 0) return remembered.key;
-  }
-  const preferredEnabled = focusables.find((c) => c.preferred && !c.disabled);
-  if (preferredEnabled !== void 0) return preferredEnabled.key;
-  const firstEnabled = focusables.find((c) => !c.disabled);
-  if (firstEnabled !== void 0) return firstEnabled.key;
-  return focusables[0]?.key ?? null;
-}
-function createRovingFocus(context, options) {
-  const remember = options.remember ?? true;
-  const tabStopMode = options.tabStopMode ?? "roving";
-  let rememberedKey = null;
-  const focusListeners = /* @__PURE__ */ new Set();
-  context.onDestroy(() => {
-    focusListeners.clear();
-  });
-  const orientation = () => options.orientation?.() ?? "vertical";
-  const shouldLoop = () => options.loop?.() ?? true;
-  const readCandidates = () => context.partsOf(options.slot).map((rec) => {
-    const typedProps = rec.props;
-    const entry = { key: rec.key, props: typedProps };
-    const isDisabled = options.disabled ? options.disabled(entry) : false;
-    const isFocusable = options.focusable ? options.focusable(entry) : !isDisabled;
-    const isPreferred = options.preferred ? options.preferred(entry) : false;
-    return {
-      key: rec.key,
-      props: typedProps,
-      disabled: isDisabled,
-      focusable: isFocusable,
-      preferred: isPreferred
-    };
-  });
-  const setStopInStore = (nextKey) => {
-    context.store.set({ [options.stateKey]: nextKey });
-  };
-  const emitFocusRequest = (targetKey) => {
-    for (const listener of focusListeners) {
-      listener(targetKey);
-    }
-  };
-  const resolveActiveStop = (snapshot = context.store.get()) => {
-    const stored = snapshot[options.stateKey] ?? null;
-    const candidates = readCandidates();
-    if (candidates.length === 0) return stored;
-    const desired = resolveRovingStopKey(candidates, remember ? stored ?? rememberedKey : null);
-    return desired;
-  };
-  const reconcile = () => {
-    const next = resolveActiveStop();
-    const current = context.store.get()[options.stateKey] ?? null;
-    if (next !== current) {
-      if (remember) rememberedKey = next;
-      setStopInStore(next);
-    }
-    return next;
-  };
-  const focus2 = (requestedKey) => {
-    const candidates = readCandidates().filter((c) => c.focusable && !c.disabled);
-    let target = null;
-    if (requestedKey !== void 0) {
-      const exact = candidates.find((c) => c.key === requestedKey);
-      target = exact ? exact.key : null;
-    } else {
-      target = resolveActiveStop();
-    }
-    if (target !== null) {
-      if (remember) rememberedKey = target;
-      setStopInStore(target);
-      emitFocusRequest(target);
-    }
-    return target;
-  };
-  const handleItemFocus = (itemKey) => {
-    if (remember) {
-      rememberedKey = itemKey;
-    }
-    setStopInStore(itemKey);
-  };
-  const handleKeyDown = (fromKey, event) => {
-    if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) {
-      return void 0;
-    }
-    const focusables = readCandidates().filter((c) => c.focusable && !c.disabled);
-    if (focusables.length === 0) return void 0;
-    const fromIndex = focusables.findIndex((c) => c.key === fromKey);
-    const resolvedFromIndex = Math.max(fromIndex, 0);
-    const originKey = focusables[resolvedFromIndex]?.key ?? fromKey;
-    let targetKey;
-    if (options.move !== void 0) {
-      targetKey = options.move(event, {
-        fromKey: originKey,
-        fromIndex: resolvedFromIndex,
-        items: focusables
-      });
-    } else {
-      const step = keyToStep(event.key, orientation());
-      if (step === void 0) return void 0;
-      const nextIndex = stepRovingIndex(resolvedFromIndex, step, focusables.length, shouldLoop());
-      targetKey = focusables[nextIndex]?.key;
-    }
-    if (targetKey === void 0) return void 0;
-    event.stopPropagation();
-    if (remember) {
-      rememberedKey = targetKey;
-    }
-    setStopInStore(targetKey);
-    if (targetKey !== originKey) {
-      emitFocusRequest(targetKey);
-      options.onFocusMove?.(targetKey, originKey, event);
-    }
-    return {
-      key: targetKey,
-      from: originKey,
-      shift: event.modifiers.shift
-    };
-  };
+function createStore(initial) {
+  let current = { ...initial };
+  let rev = 0;
+  const listeners = /* @__PURE__ */ new Set();
   return {
-    activeStop: resolveActiveStop,
-    tabIndexFor: (snapshot, itemKey, ownDisabled = false) => {
-      if (ownDisabled) return -1;
-      if (tabStopMode === "all") return 0;
-      const winner = resolveActiveStop(snapshot);
-      if (winner === null) return 0;
-      return winner === itemKey ? 0 : -1;
+    get: () => current,
+    set: (partial) => {
+      const changed = /* @__PURE__ */ new Set();
+      for (const rawKey of Object.keys(partial)) {
+        if (!(rawKey in partial)) continue;
+        const incoming = partial[rawKey];
+        if (incoming === void 0 && !(rawKey in current)) continue;
+        if (!sameStateValue(current[rawKey], incoming)) {
+          changed.add(rawKey);
+        }
+      }
+      if (changed.size === 0) return false;
+      current = { ...current, ...partial };
+      rev += 1;
+      for (const listener of [...listeners]) {
+        listener(current, changed);
+      }
+      return true;
     },
-    isFocused: (snapshot, itemKey) => {
-      const stored = snapshot[options.stateKey] ?? null;
-      return stored !== null && stored === itemKey;
-    },
-    handledKeys: () => {
-      const dir = orientation();
-      if (dir === "horizontal") return HORIZONTAL_KEYS;
-      if (dir === "vertical") return VERTICAL_KEYS;
-      return BOTH_AXIS_KEYS;
-    },
-    items: readCandidates,
-    focus: focus2,
-    handleItemFocus,
-    handleKeyDown,
-    reconcile,
-    onFocusRequest: (listener) => {
-      focusListeners.add(listener);
+    subscribe: (listener) => {
+      listeners.add(listener);
       return () => {
-        focusListeners.delete(listener);
+        listeners.delete(listener);
       };
+    },
+    version: () => rev
+  };
+}
+function createChangeDetails(reason, explicitSource) {
+  const resolvedSource = explicitSource ?? (PROGRAMMATIC_REASONS.has(reason) ? "programmatic" : "pointer");
+  let isCanceled = false;
+  return {
+    reason,
+    source: resolvedSource,
+    cancel: () => {
+      isCanceled = true;
+    },
+    get canceled() {
+      return isCanceled;
     }
   };
 }
-function keyToStep(rawKey, dir) {
-  const normalized = rawKey.toLowerCase();
-  if (normalized === "home") return "first";
-  if (normalized === "end") return "last";
-  if (normalized === "arrowdown" || normalized === "down") {
-    return dir !== "horizontal" ? 1 : void 0;
-  }
-  if (normalized === "arrowup" || normalized === "up") {
-    return dir !== "horizontal" ? -1 : void 0;
-  }
-  if (normalized === "arrowright" || normalized === "right") {
-    return dir !== "vertical" ? 1 : void 0;
-  }
-  if (normalized === "arrowleft" || normalized === "left") {
-    return dir !== "vertical" ? -1 : void 0;
-  }
-  return void 0;
+function createChange(ctx) {
+  const pendingValues = /* @__PURE__ */ new Map();
+  ctx.store.subscribe((_next, changedKeys) => {
+    for (const k of changedKeys) {
+      pendingValues.delete(String(k));
+    }
+  });
+  const dispatch = (key, nextValue, dispatchOpts) => {
+    const currentVal = pendingValues.has(key) ? pendingValues.get(key) : ctx.store.get()[key];
+    if (sameStateValue(currentVal, nextValue)) {
+      return false;
+    }
+    const reason = dispatchOpts?.reason ?? "imperative";
+    const details = createChangeDetails(reason, dispatchOpts?.source);
+    const cbName = `on${capitalizeKey(key)}Change`;
+    const optsRecord = ctx.options();
+    const callback = optsRecord[cbName];
+    if (typeof callback === "function") {
+      callback(nextValue, details);
+    }
+    if (!ctx.isControlled(key)) {
+      if (details.canceled) {
+        return false;
+      }
+      pendingValues.set(key, nextValue);
+      ctx.store.set({ [key]: nextValue });
+      pendingValues.delete(key);
+      return true;
+    }
+    if (details.canceled) {
+      return false;
+    }
+    pendingValues.set(key, nextValue);
+    return true;
+  };
+  return Object.assign(dispatch, {
+    latest: (key) => {
+      if (pendingValues.has(key)) {
+        return pendingValues.get(key);
+      }
+      return ctx.store.get()[key];
+    }
+  });
+}
+function createController() {
+  let bound = null;
+  return {
+    current: () => bound,
+    attach: (api) => {
+      bound = api;
+      return () => {
+        if (bound === api) {
+          bound = null;
+        }
+      };
+    },
+    call: (fn) => {
+      if (bound === null) return void 0;
+      return fn(bound);
+    }
+  };
+}
+function capitalizeKey(key) {
+  if (key.length === 0) return key;
+  return `${key.charAt(0).toUpperCase()}${key.slice(1)}`;
 }
 
-// src/lib/simian-herdr-ui/behaviors/typeahead.ts
-function extractTypeaheadChar(event, bufferActive) {
-  if (event.modifiers.control || event.modifiers.alt || event.modifiers.platform) {
-    return null;
-  }
-  if (event.key === "Space") {
-    return bufferActive ? " " : null;
-  }
-  const ch = event.keyChar ?? (event.key.length === 1 ? event.key : "");
-  if (ch.length === 1 && ch > " ") {
-    return ch;
-  }
-  return null;
-}
-function createTypeahead(options) {
-  const timeoutMs = options?.timeoutMs !== void 0 && options.timeoutMs > 0 ? options.timeoutMs : 500;
-  let buffer = "";
-  let lastAtMs = -Infinity;
-  const activeBuffer = (nowMs) => {
-    if (nowMs - lastAtMs > timeoutMs) {
-      buffer = "";
-    }
-    return buffer;
+// src/lib/simian-herdr-ui/behaviors/popup.ts
+var FOCUS_RETURN_REASONS = /* @__PURE__ */ new Set([
+  "escape-key",
+  "item-select",
+  "close-press",
+  "trigger-key"
+]);
+function initialPopupState(options, defaultAnchor = "bottom_left") {
+  return {
+    open: options.open ?? options.defaultOpen ?? false,
+    disabled: options.disabled === true,
+    dismissOnEscape: options.dismissOnEscape !== false,
+    dismissOnOutsidePress: options.dismissOnOutsidePress !== false,
+    anchor: options.anchor ?? defaultAnchor,
+    returnFocusTarget: null,
+    lastCloseReason: null
   };
-  const matchKey = (rawChar, candidates, currentKey, nowMs = Date.now()) => {
-    const ch = rawChar.toLowerCase();
-    if (ch.length === 0) return null;
-    const prev = activeBuffer(nowMs);
-    const nextBuf = `${prev}${ch}`;
-    buffer = nextBuf;
-    lastAtMs = nowMs;
-    const enabled = candidates.filter((c) => c.disabled !== true && c.text.trim().length > 0);
-    if (enabled.length === 0) return null;
-    const curIdx = currentKey !== null ? enabled.findIndex((c) => c.key === currentKey) : -1;
-    const isRepeatedSingleChar = nextBuf.length > 1 && [...nextBuf].every((letter) => letter === ch);
-    const query = isRepeatedSingleChar ? ch : nextBuf;
-    const startOffset = isRepeatedSingleChar || prev.length === 0 ? curIdx + 1 : Math.max(0, curIdx);
-    for (let step = 0; step < enabled.length; step += 1) {
-      const candidate = enabled[(startOffset + step) % enabled.length];
-      if (candidate?.text.trim().toLowerCase().startsWith(query)) {
-        return candidate.key;
-      }
+}
+function syncPopupState(options, defaultAnchor = "bottom_left") {
+  return {
+    ...options.open !== void 0 ? { open: options.open } : {},
+    disabled: options.disabled === true,
+    dismissOnEscape: options.dismissOnEscape !== false,
+    dismissOnOutsidePress: options.dismissOnOutsidePress !== false,
+    anchor: options.anchor ?? defaultAnchor
+  };
+}
+function createPopup(context, config) {
+  const change = createChange(context);
+  const openOnArrows = config?.openOnArrowKeys === true;
+  const isOpen = () => change.latest("open");
+  const setOpen = (next, details, invokerTargetId) => {
+    const snap = context.store.get();
+    if (next && snap.disabled) {
+      return false;
     }
-    return null;
+    const reason = details?.reason ?? "imperative";
+    if (next) {
+      context.store.set({
+        returnFocusTarget: invokerTargetId ?? null
+      });
+    }
+    const prevTarget = context.store.get().returnFocusTarget;
+    const committed = change("open", next, {
+      reason,
+      source: details?.source
+    });
+    if (committed) {
+      context.store.set({
+        lastCloseReason: next ? null : reason
+      });
+    }
+    if (committed && !next && prevTarget !== null && FOCUS_RETURN_REASONS.has(reason)) {
+      config?.onReturnFocus?.(prevTarget);
+    }
+    return committed;
+  };
+  const openPopup = (reason = "imperative", source = "programmatic", invokerTargetId) => setOpen(true, { reason, source }, invokerTargetId);
+  const closePopup = (reason = "imperative", source = "programmatic") => setOpen(false, { reason, source });
+  const togglePopup = (reason = "trigger-press", source = "pointer", invokerTargetId) => isOpen() ? closePopup(reason, source) : openPopup(reason, source, invokerTargetId);
+  const handleTriggerKeyDown = (event, invokerTargetId) => {
+    const snap = context.store.get();
+    if (snap.disabled) return false;
+    if (event.key === "Escape" && isOpen() && snap.dismissOnEscape) {
+      event.stopPropagation();
+      return closePopup("escape-key", "keyboard");
+    }
+    if (openOnArrows && !isOpen() && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+      event.stopPropagation();
+      return openPopup("trigger-key", "keyboard", invokerTargetId);
+    }
+    return false;
+  };
+  const handleSurfaceKeyDown = (event) => {
+    const snap = context.store.get();
+    if (event.key === "Escape" && isOpen() && snap.dismissOnEscape) {
+      event.stopPropagation();
+      return closePopup("escape-key", "keyboard");
+    }
+    return false;
+  };
+  const handleOutsidePress = () => {
+    const snap = context.store.get();
+    if (!(isOpen() && snap.dismissOnOutsidePress)) {
+      return false;
+    }
+    return closePopup("outside-press", "pointer");
   };
   return {
-    getBuffer: (nowMs = Date.now()) => activeBuffer(nowMs),
-    reset: () => {
-      buffer = "";
-      lastAtMs = -Infinity;
-    },
-    matchKey,
-    matchFromEvent: (event, candidates, currentKey, nowMs = Date.now()) => {
-      const ch = extractTypeaheadChar(event, activeBuffer(nowMs).length > 0);
-      if (ch === null) return null;
-      return matchKey(ch, candidates, currentKey, nowMs);
-    }
+    isOpen,
+    setOpen,
+    openPopup,
+    closePopup,
+    togglePopup,
+    handleTriggerKeyDown,
+    handleSurfaceKeyDown,
+    handleOutsidePress
   };
 }
 
@@ -30272,133 +31723,6 @@ function auditRoleAttributes(role, attrs) {
     notAllowed: notAllowed ?? EMPTY_AUDIT_ISSUES,
     missing: missing ?? EMPTY_AUDIT_ISSUES
   };
-}
-
-// src/lib/simian-herdr-ui/store.ts
-var PROGRAMMATIC_REASONS = /* @__PURE__ */ new Set(["imperative", "reset", "timeout"]);
-function sameStateValue(left, right) {
-  if (Object.is(left, right)) return true;
-  if (Array.isArray(left) && Array.isArray(right)) {
-    if (left.length !== right.length) return false;
-    for (let i = 0; i < left.length; i += 1) {
-      if (!Object.is(left[i], right[i])) return false;
-    }
-    return true;
-  }
-  return false;
-}
-function createStore(initial) {
-  let current = { ...initial };
-  let rev = 0;
-  const listeners = /* @__PURE__ */ new Set();
-  return {
-    get: () => current,
-    set: (partial) => {
-      const changed = /* @__PURE__ */ new Set();
-      for (const rawKey of Object.keys(partial)) {
-        if (!(rawKey in partial)) continue;
-        const incoming = partial[rawKey];
-        if (incoming === void 0 && !(rawKey in current)) continue;
-        if (!sameStateValue(current[rawKey], incoming)) {
-          changed.add(rawKey);
-        }
-      }
-      if (changed.size === 0) return false;
-      current = { ...current, ...partial };
-      rev += 1;
-      for (const listener of [...listeners]) {
-        listener(current, changed);
-      }
-      return true;
-    },
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    version: () => rev
-  };
-}
-function createChangeDetails(reason, explicitSource) {
-  const resolvedSource = explicitSource ?? (PROGRAMMATIC_REASONS.has(reason) ? "programmatic" : "pointer");
-  let isCanceled = false;
-  return {
-    reason,
-    source: resolvedSource,
-    cancel: () => {
-      isCanceled = true;
-    },
-    get canceled() {
-      return isCanceled;
-    }
-  };
-}
-function createChange(ctx) {
-  const pendingValues = /* @__PURE__ */ new Map();
-  ctx.store.subscribe((_next, changedKeys) => {
-    for (const k of changedKeys) {
-      pendingValues.delete(String(k));
-    }
-  });
-  const dispatch = (key, nextValue, dispatchOpts) => {
-    const currentVal = pendingValues.has(key) ? pendingValues.get(key) : ctx.store.get()[key];
-    if (sameStateValue(currentVal, nextValue)) {
-      return false;
-    }
-    const reason = dispatchOpts?.reason ?? "imperative";
-    const details = createChangeDetails(reason, dispatchOpts?.source);
-    const cbName = `on${capitalizeKey(key)}Change`;
-    const optsRecord = ctx.options();
-    const callback = optsRecord[cbName];
-    if (typeof callback === "function") {
-      callback(nextValue, details);
-    }
-    if (!ctx.isControlled(key)) {
-      if (details.canceled) {
-        return false;
-      }
-      pendingValues.set(key, nextValue);
-      ctx.store.set({ [key]: nextValue });
-      pendingValues.delete(key);
-      return true;
-    }
-    if (details.canceled) {
-      return false;
-    }
-    pendingValues.set(key, nextValue);
-    return true;
-  };
-  return Object.assign(dispatch, {
-    latest: (key) => {
-      if (pendingValues.has(key)) {
-        return pendingValues.get(key);
-      }
-      return ctx.store.get()[key];
-    }
-  });
-}
-function createController() {
-  let bound = null;
-  return {
-    current: () => bound,
-    attach: (api) => {
-      bound = api;
-      return () => {
-        if (bound === api) {
-          bound = null;
-        }
-      };
-    },
-    call: (fn) => {
-      if (bound === null) return void 0;
-      return fn(bound);
-    }
-  };
-}
-function capitalizeKey(key) {
-  if (key.length === 0) return key;
-  return `${key.charAt(0).toUpperCase()}${key.slice(1)}`;
 }
 
 // src/lib/simian-herdr-ui/define-primitive.ts
@@ -30698,8 +32022,265 @@ function validateControlledTransition(componentName, instanceId, controlledKeys,
   }
 }
 
+// src/lib/simian-herdr-ui/components/menu/menu.ts
+import { div as div9 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/behaviors/roving-focus.ts
+var HORIZONTAL_KEYS = ["ArrowLeft", "ArrowRight", "Home", "End"];
+var VERTICAL_KEYS = ["ArrowUp", "ArrowDown", "Home", "End"];
+var BOTH_AXIS_KEYS = [
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End"
+];
+function stepRovingIndex(fromIndex, step, count, loop) {
+  if (count <= 0) return -1;
+  if (step === "first") return 0;
+  if (step === "last") return count - 1;
+  const candidate = fromIndex + step;
+  if (candidate >= 0 && candidate < count) return candidate;
+  if (!loop) {
+    return Math.max(0, Math.min(count - 1, fromIndex));
+  }
+  return (candidate % count + count) % count;
+}
+function resolveRovingStopKey(candidates, rememberedKey) {
+  const focusables = candidates.filter((c) => c.focusable);
+  if (focusables.length === 0) return null;
+  if (rememberedKey !== null) {
+    const remembered = focusables.find((c) => c.key === rememberedKey && !c.disabled);
+    if (remembered !== void 0) return remembered.key;
+  }
+  const preferredEnabled = focusables.find((c) => c.preferred && !c.disabled);
+  if (preferredEnabled !== void 0) return preferredEnabled.key;
+  const firstEnabled = focusables.find((c) => !c.disabled);
+  if (firstEnabled !== void 0) return firstEnabled.key;
+  return focusables[0]?.key ?? null;
+}
+function createRovingFocus(context, options) {
+  const remember = options.remember ?? true;
+  const tabStopMode = options.tabStopMode ?? "roving";
+  let rememberedKey = null;
+  const focusListeners = /* @__PURE__ */ new Set();
+  context.onDestroy(() => {
+    focusListeners.clear();
+  });
+  const orientation = () => options.orientation?.() ?? "vertical";
+  const shouldLoop = () => options.loop?.() ?? true;
+  const readCandidates = () => context.partsOf(options.slot).map((rec) => {
+    const typedProps = rec.props;
+    const entry = { key: rec.key, props: typedProps };
+    const isDisabled = options.disabled ? options.disabled(entry) : false;
+    const isFocusable = options.focusable ? options.focusable(entry) : !isDisabled;
+    const isPreferred = options.preferred ? options.preferred(entry) : false;
+    return {
+      key: rec.key,
+      props: typedProps,
+      disabled: isDisabled,
+      focusable: isFocusable,
+      preferred: isPreferred
+    };
+  });
+  const setStopInStore = (nextKey) => {
+    context.store.set({ [options.stateKey]: nextKey });
+  };
+  const emitFocusRequest = (targetKey) => {
+    for (const listener of focusListeners) {
+      listener(targetKey);
+    }
+  };
+  const resolveActiveStop = (snapshot = context.store.get()) => {
+    const stored = snapshot[options.stateKey] ?? null;
+    const candidates = readCandidates();
+    if (candidates.length === 0) return stored;
+    const desired = resolveRovingStopKey(candidates, remember ? stored ?? rememberedKey : null);
+    return desired;
+  };
+  const reconcile = () => {
+    const next = resolveActiveStop();
+    const current = context.store.get()[options.stateKey] ?? null;
+    if (next !== current) {
+      if (remember) rememberedKey = next;
+      setStopInStore(next);
+    }
+    return next;
+  };
+  const focus2 = (requestedKey) => {
+    const candidates = readCandidates().filter((c) => c.focusable && !c.disabled);
+    let target = null;
+    if (requestedKey !== void 0) {
+      const exact = candidates.find((c) => c.key === requestedKey);
+      target = exact ? exact.key : null;
+    } else {
+      target = resolveActiveStop();
+    }
+    if (target !== null) {
+      if (remember) rememberedKey = target;
+      setStopInStore(target);
+      emitFocusRequest(target);
+    }
+    return target;
+  };
+  const handleItemFocus = (itemKey) => {
+    if (remember) {
+      rememberedKey = itemKey;
+    }
+    setStopInStore(itemKey);
+  };
+  const handleKeyDown = (fromKey, event) => {
+    if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) {
+      return void 0;
+    }
+    const focusables = readCandidates().filter((c) => c.focusable && !c.disabled);
+    if (focusables.length === 0) return void 0;
+    const fromIndex = focusables.findIndex((c) => c.key === fromKey);
+    const resolvedFromIndex = Math.max(fromIndex, 0);
+    const originKey = focusables[resolvedFromIndex]?.key ?? fromKey;
+    let targetKey;
+    if (options.move !== void 0) {
+      targetKey = options.move(event, {
+        fromKey: originKey,
+        fromIndex: resolvedFromIndex,
+        items: focusables
+      });
+    } else {
+      const step = keyToStep(event.key, orientation());
+      if (step === void 0) return void 0;
+      const nextIndex = stepRovingIndex(resolvedFromIndex, step, focusables.length, shouldLoop());
+      targetKey = focusables[nextIndex]?.key;
+    }
+    if (targetKey === void 0) return void 0;
+    event.stopPropagation();
+    if (remember) {
+      rememberedKey = targetKey;
+    }
+    setStopInStore(targetKey);
+    if (targetKey !== originKey) {
+      emitFocusRequest(targetKey);
+      options.onFocusMove?.(targetKey, originKey, event);
+    }
+    return {
+      key: targetKey,
+      from: originKey,
+      shift: event.modifiers.shift
+    };
+  };
+  return {
+    activeStop: resolveActiveStop,
+    tabIndexFor: (snapshot, itemKey, ownDisabled = false) => {
+      if (ownDisabled) return -1;
+      if (tabStopMode === "all") return 0;
+      const winner = resolveActiveStop(snapshot);
+      if (winner === null) return 0;
+      return winner === itemKey ? 0 : -1;
+    },
+    isFocused: (snapshot, itemKey) => {
+      const stored = snapshot[options.stateKey] ?? null;
+      return stored !== null && stored === itemKey;
+    },
+    handledKeys: () => {
+      const dir = orientation();
+      if (dir === "horizontal") return HORIZONTAL_KEYS;
+      if (dir === "vertical") return VERTICAL_KEYS;
+      return BOTH_AXIS_KEYS;
+    },
+    items: readCandidates,
+    focus: focus2,
+    handleItemFocus,
+    handleKeyDown,
+    reconcile,
+    onFocusRequest: (listener) => {
+      focusListeners.add(listener);
+      return () => {
+        focusListeners.delete(listener);
+      };
+    }
+  };
+}
+function keyToStep(rawKey, dir) {
+  const normalized = rawKey.toLowerCase();
+  if (normalized === "home") return "first";
+  if (normalized === "end") return "last";
+  if (normalized === "arrowdown" || normalized === "down") {
+    return dir !== "horizontal" ? 1 : void 0;
+  }
+  if (normalized === "arrowup" || normalized === "up") {
+    return dir !== "horizontal" ? -1 : void 0;
+  }
+  if (normalized === "arrowright" || normalized === "right") {
+    return dir !== "vertical" ? 1 : void 0;
+  }
+  if (normalized === "arrowleft" || normalized === "left") {
+    return dir !== "vertical" ? -1 : void 0;
+  }
+  return void 0;
+}
+
+// src/lib/simian-herdr-ui/behaviors/typeahead.ts
+function extractTypeaheadChar(event, bufferActive) {
+  if (event.modifiers.control || event.modifiers.alt || event.modifiers.platform) {
+    return null;
+  }
+  if (event.key === "Space") {
+    return bufferActive ? " " : null;
+  }
+  const ch = event.keyChar ?? (event.key.length === 1 ? event.key : "");
+  if (ch.length === 1 && ch > " ") {
+    return ch;
+  }
+  return null;
+}
+function createTypeahead(options) {
+  const timeoutMs = options?.timeoutMs !== void 0 && options.timeoutMs > 0 ? options.timeoutMs : 500;
+  let buffer = "";
+  let lastAtMs = -Infinity;
+  const activeBuffer = (nowMs) => {
+    if (nowMs - lastAtMs > timeoutMs) {
+      buffer = "";
+    }
+    return buffer;
+  };
+  const matchKey = (rawChar, candidates, currentKey, nowMs = Date.now()) => {
+    const ch = rawChar.toLowerCase();
+    if (ch.length === 0) return null;
+    const prev = activeBuffer(nowMs);
+    const nextBuf = `${prev}${ch}`;
+    buffer = nextBuf;
+    lastAtMs = nowMs;
+    const enabled = candidates.filter((c) => c.disabled !== true && c.text.trim().length > 0);
+    if (enabled.length === 0) return null;
+    const curIdx = currentKey !== null ? enabled.findIndex((c) => c.key === currentKey) : -1;
+    const isRepeatedSingleChar = nextBuf.length > 1 && [...nextBuf].every((letter) => letter === ch);
+    const query = isRepeatedSingleChar ? ch : nextBuf;
+    const startOffset = isRepeatedSingleChar || prev.length === 0 ? curIdx + 1 : Math.max(0, curIdx);
+    for (let step = 0; step < enabled.length; step += 1) {
+      const candidate = enabled[(startOffset + step) % enabled.length];
+      if (candidate?.text.trim().toLowerCase().startsWith(query)) {
+        return candidate.key;
+      }
+    }
+    return null;
+  };
+  return {
+    getBuffer: (nowMs = Date.now()) => activeBuffer(nowMs),
+    reset: () => {
+      buffer = "";
+      lastAtMs = -Infinity;
+    },
+    matchKey,
+    matchFromEvent: (event, candidates, currentKey, nowMs = Date.now()) => {
+      const ch = extractTypeaheadChar(event, activeBuffer(nowMs).length > 0);
+      if (ch === null) return null;
+      return matchKey(ch, candidates, currentKey, nowMs);
+    }
+  };
+}
+
 // src/lib/simian-herdr-ui/components/keyboard-hint/keyboard-hint.ts
-import { div as div3 } from "gpui-kit";
+import { div as div8 } from "gpui-kit";
 var keyboardHintPrimitive = definePrimitive({
   name: "keyboard-hint",
   options: {
@@ -30796,7 +32377,7 @@ function renderKeyboardHint(context, options) {
     tooltip: tooltip3,
     children: [keysEl, actionEl]
   });
-  return rootEl ?? div3().id(options.id);
+  return rootEl ?? div8().id(options.id);
 }
 function buildKeyboardHintState(options) {
   const keys = options.keys.map((k) => k.trim()).filter((k) => k.length > 0);
@@ -31183,7 +32764,7 @@ function renderMenu(context, options) {
     notifyOnActivation: true,
     children: rowNodes
   });
-  return rootEl ?? div4().id(options.id);
+  return rootEl ?? div9().id(options.id);
 }
 function syncFlags(options) {
   return {
@@ -31260,6 +32841,317 @@ function sameRecord(a, b) {
 }
 function sanitizeKey(raw) {
   return raw.replace(/[^A-Za-z0-9_-]/g, "_");
+}
+
+// src/lib/simian-herdr-ui/components/trigger-menu/trigger-menu.ts
+var menuControllers = /* @__PURE__ */ new WeakMap();
+var triggerMenuPrimitive = definePrimitive({
+  name: "trigger-menu",
+  options: {
+    open: "boolean",
+    defaultOpen: "boolean",
+    disabled: "boolean",
+    dismissOnEscape: "boolean",
+    dismissOnOutsidePress: "boolean",
+    anchor: "string",
+    onOpenChange: "callback",
+    triggerAriaLabel: "string",
+    menuAriaLabel: "string",
+    hasTriggerLabel: "boolean",
+    hasTriggerGlyph: "boolean",
+    showIndicator: "boolean",
+    hasCustomTrigger: "boolean",
+    closeOnSelect: "boolean",
+    closeOnCheck: "boolean",
+    onReturnFocus: "callback",
+    controller: "value"
+  },
+  state: (options) => ({
+    ...initialPopupState(options, "bottom_left"),
+    returnFocusTarget: formatPartAddress(options.id ?? "trigger-menu", "trigger", ""),
+    ...extractConfig(options)
+  }),
+  controlled: ["open"],
+  sync: (options) => ({
+    ...syncPopupState(options, "bottom_left"),
+    ...extractConfig(options)
+  }),
+  api: (context) => {
+    const triggerAddress = formatPartAddress(context.id, "trigger", "");
+    let pendingFocus = null;
+    const popup = createPopup(context, {
+      openOnArrowKeys: true,
+      onReturnFocus: (targetAddress) => context.options().onReturnFocus?.(targetAddress)
+    });
+    const open = (reason = "imperative", source = "programmatic", focusEdge = null) => {
+      const opened = popup.openPopup(reason, source, triggerAddress);
+      if (opened) pendingFocus = focusEdge;
+      return opened;
+    };
+    const close = (reason = "imperative", source = "programmatic") => {
+      pendingFocus = null;
+      return popup.closePopup(reason, source);
+    };
+    const toggle2 = (reason = "trigger-press", source = "pointer") => popup.isOpen() ? close(reason, source) : open(reason, source, source === "keyboard" ? "first" : null);
+    const handleTriggerKeyDown = (event) => {
+      const snap = context.store.get();
+      if (snap.disabled) return false;
+      if (event.key === "Escape" && popup.isOpen() && snap.dismissOnEscape) {
+        pendingFocus = null;
+        return popup.handleTriggerKeyDown(event, triggerAddress);
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const edge = event.key === "ArrowUp" ? "last" : "first";
+        if (!popup.isOpen()) {
+          const opened = popup.handleTriggerKeyDown(event, triggerAddress);
+          if (opened) pendingFocus = edge;
+          return opened;
+        }
+        event.stopPropagation();
+        pendingFocus = edge;
+        return true;
+      }
+      return false;
+    };
+    return {
+      isOpen: () => isVisible(context.store.get()),
+      getAnchor: () => context.store.get().anchor,
+      setOpen: popup.setOpen,
+      open,
+      close,
+      toggle: toggle2,
+      handleTriggerKeyDown,
+      handleSurfaceKeyDown: (event) => {
+        pendingFocus = null;
+        return popup.handleSurfaceKeyDown(event);
+      },
+      handleOutsidePress: () => {
+        pendingFocus = null;
+        return popup.handleOutsidePress();
+      },
+      consumePendingFocus: () => {
+        const next = pendingFocus;
+        pendingFocus = null;
+        return next;
+      }
+    };
+  },
+  slots: (slot) => {
+    const own = slot;
+    const surf = slot;
+    return {
+      root: own({
+        state: projectPartState,
+        attrs: (s) => ({
+          "data-state": isVisible(s) ? "open" : "closed",
+          "data-anchor": s.anchor,
+          ...s.disabled ? { "data-disabled": "" } : {}
+        })
+      }),
+      trigger: own({
+        role: "button",
+        focus: "tab-stop",
+        keys: ["ArrowDown", "ArrowUp", "Escape"],
+        state: projectPartState,
+        attrs: (s, { id }) => {
+          const visible2 = isVisible(s);
+          return {
+            id: `${id}-trigger`,
+            "aria-haspopup": "menu",
+            "aria-expanded": visible2 ? "true" : "false",
+            ...visible2 ? { "aria-controls": `${id}-menu` } : {},
+            ...s.triggerAriaLabel !== void 0 ? { "aria-label": s.triggerAriaLabel } : {},
+            ...s.disabled ? { "data-disabled": "" } : {},
+            "data-state": visible2 ? "open" : "closed",
+            "data-anchor": s.anchor
+          };
+        },
+        press: ({ api }, event) => {
+          const source = event?.source ?? "pointer";
+          api.toggle(source === "keyboard" ? "trigger-key" : "trigger-press", source);
+        },
+        on: { keyDown: (event, { api }) => api.handleTriggerKeyDown(event) }
+      }),
+      triggerGlyph: own({
+        role: "presentation",
+        present: (s) => !s.hasCustomTrigger && s.hasTriggerGlyph,
+        state: projectPartState
+      }),
+      triggerLabel: own({
+        present: (s) => !s.hasCustomTrigger && s.hasTriggerLabel,
+        state: projectPartState
+      }),
+      indicator: own({
+        role: "presentation",
+        present: (s) => !s.hasCustomTrigger && s.showIndicator,
+        state: projectPartState,
+        attrs: (s) => ({ "data-state": isVisible(s) ? "open" : "closed" })
+      }),
+      surface: surf({
+        present: isVisible,
+        keys: ["Escape"],
+        state: projectSurfaceState,
+        attrs: (s, { id }) => ({
+          id: `${id}-surface`,
+          "data-state": "open",
+          "data-anchor": s.anchor
+        }),
+        on: { keyDown: (event, { api }) => api.handleSurfaceKeyDown(event) }
+      })
+    };
+  },
+  agent: { actions: ["setOpen", "open", "close", "toggle"] }
+});
+function renderTriggerMenu(context, options) {
+  const env = resolveRenderEnvironment(context);
+  const triggerLabel = options.triggerLabel?.trim() ?? "";
+  const triggerGlyph = options.triggerGlyph?.trim() ?? "";
+  const instance = mountPrimitive(
+    triggerMenuPrimitive,
+    {
+      ...options,
+      hasTriggerLabel: triggerLabel.length > 0,
+      hasTriggerGlyph: triggerGlyph.length > 0,
+      hasCustomTrigger: options.triggerZone !== void 0,
+      onReturnFocus: (targetAddress) => {
+        restoreTriggerFocus(env.host, targetAddress);
+        options.onReturnFocus?.(targetAddress);
+      }
+    },
+    env,
+    options.instance
+  );
+  let menuController = menuControllers.get(instance);
+  if (menuController === void 0) {
+    menuController = createMenuController();
+    menuControllers.set(instance, menuController);
+  }
+  const s = instance.getState();
+  const visible2 = isVisible(s);
+  const emit = (name, extra) => renderPart({
+    instance,
+    context,
+    density: options.density,
+    part: instance.part(name),
+    ...extra
+  });
+  const triggerEl = emit("trigger", {
+    container: "row",
+    variant: s.hasCustomTrigger ? "custom" : options.triggerVariant ?? "default",
+    tone: s.hasCustomTrigger ? void 0 : options.triggerTone,
+    size: s.hasCustomTrigger ? void 0 : options.triggerSize,
+    focused: options.focused,
+    tooltip: options.tooltip,
+    notifyOnActivation: true,
+    children: options.triggerZone !== void 0 ? [options.triggerZone] : [
+      emit("triggerGlyph", {
+        container: "row",
+        children: triggerGlyph.length > 0 ? [triggerGlyph] : []
+      }),
+      emit("triggerLabel", { children: triggerLabel.length > 0 ? [triggerLabel] : [] }),
+      emit("indicator", { container: "row", children: [visible2 ? "▴" : "▾"] })
+    ]
+  });
+  let surfaceEl = null;
+  if (visible2 && env.anchorVisible) {
+    const menuId = `${instance.id}-menu`;
+    const focusEdge = instance.api.consumePendingFocus();
+    const targetItem = focusEdge !== null ? findEdgeEnabledItem(options.items, focusEdge) : void 0;
+    if (targetItem !== void 0) {
+      env.host?.focusPart(
+        formatPartAddress(menuId, resolveMenuItemSlot(targetItem), targetItem.id)
+      );
+      menuController.call((api) => api.focus(targetItem.id));
+    }
+    const menuEl = renderMenu(context, {
+      id: menuId,
+      items: options.items,
+      ariaLabel: s.menuAriaLabel ?? (triggerLabel.length > 0 ? void 0 : s.triggerAriaLabel ?? "Menu"),
+      ariaLabelledBy: s.menuAriaLabel === void 0 && triggerLabel.length > 0 ? `${instance.id}-trigger` : void 0,
+      loop: options.loop,
+      disabled: s.disabled,
+      checkedIds: options.checkedIds,
+      defaultCheckedIds: options.defaultCheckedIds,
+      onCheckedIdsChange: options.onCheckedIdsChange,
+      radioValues: options.radioValues,
+      defaultRadioValues: options.defaultRadioValues,
+      onRadioValuesChange: options.onRadioValuesChange,
+      density: options.density,
+      controller: menuController,
+      onAction: (itemId) => {
+        options.onAction?.(itemId);
+        if (s.closeOnSelect) {
+          instance.api.close("item-select", env.host?.interactions().lastSource ?? "pointer");
+        }
+      },
+      onCheckedChange: (itemId, checked) => {
+        options.onCheckedChange?.(itemId, checked);
+        if (s.closeOnSelect && s.closeOnCheck) {
+          instance.api.close("item-select", env.host?.interactions().lastSource ?? "pointer");
+        }
+      },
+      onDismiss: (reason) => {
+        if (s.dismissOnEscape) instance.api.close(reason, "keyboard");
+      }
+    });
+    if (targetItem !== void 0) menuController.call((api) => api.focus(targetItem.id));
+    surfaceEl = emit("surface", {
+      container: "column",
+      variant: s.anchor,
+      notifyOnActivation: true,
+      children: [menuEl]
+    });
+  }
+  const anchoredEl = renderAnchoredPopup({
+    motion: { owner: instance, env },
+    id: `${instance.id}-popup`,
+    trigger: triggerEl ?? div10().id(`${instance.id}-trigger-fallback`),
+    open: visible2,
+    surface: surfaceEl,
+    anchor: s.anchor,
+    dismissOnOutsidePress: s.dismissOnOutsidePress,
+    onOutsidePress: () => instance.api.handleOutsidePress()
+  });
+  return emit("root", { container: "row", children: [anchoredEl] }) ?? div10().id(options.id);
+}
+function extractConfig(options) {
+  return {
+    triggerAriaLabel: options.triggerAriaLabel?.trim() || void 0,
+    menuAriaLabel: options.menuAriaLabel?.trim() || void 0,
+    hasTriggerLabel: options.hasTriggerLabel === true,
+    hasTriggerGlyph: options.hasTriggerGlyph === true,
+    showIndicator: options.showIndicator !== false,
+    hasCustomTrigger: options.hasCustomTrigger === true,
+    closeOnSelect: options.closeOnSelect !== false,
+    closeOnCheck: options.closeOnCheck !== false
+  };
+}
+function isVisible(state) {
+  return state.open && !state.disabled;
+}
+function projectPartState(state) {
+  return {
+    open: isVisible(state),
+    disabled: state.disabled,
+    anchor: state.anchor,
+    hasCustomTrigger: state.hasCustomTrigger
+  };
+}
+function projectSurfaceState(state) {
+  const { disabled: _disabled, ...rest } = projectPartState(state);
+  return rest;
+}
+function findEdgeEnabledItem(items, edge) {
+  const enabled = items.filter((entry) => {
+    const kind = entry.kind ?? "action";
+    return kind !== "separator" && kind !== "label" && entry.disabled !== true;
+  });
+  return edge === "last" ? enabled[enabled.length - 1] : enabled[0];
+}
+function resolveMenuItemSlot(entry) {
+  if (entry.kind === "checkbox") return "checkboxItem";
+  if (entry.kind === "radio") return "radioItem";
+  return "item";
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/shared.ts
@@ -31791,7 +33683,7 @@ function breadcrumb(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/button.ts
-function button(t) {
+function button2(t) {
   const { colors: c, space: s, density: d } = t;
   const tone = (color2) => ({ textColor: color2 });
   const disc = (size2) => ({ minWidth: size2, height: size2 });
@@ -32440,7 +34332,7 @@ function drawer(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/empty-state.ts
-function emptyState(t) {
+function emptyState2(t) {
   const { colors: c, space: s } = t;
   const center2 = { alignItems: "center", justifyContent: "center" };
   return {
@@ -33108,7 +35000,7 @@ function pagination(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/panel.ts
-function panel(t) {
+function panel2(t) {
   const {
     colors: c,
     space: s,
@@ -33692,7 +35584,7 @@ function select(t) {
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/separator.ts
-function separator(t) {
+function separator2(t) {
   const { compact, regular } = t.density;
   const rule = {
     base: { bg: t.colors.rule, flexGrow: 1 },
@@ -34782,7 +36674,7 @@ function virtualList(t) {
 var SIMIAN_SPACE_SKIN = defineSkin({
   name: "simian-space",
   components: {
-    button,
+    button: button2,
     switch: switchSkin,
     accordion,
     meter,
@@ -34823,7 +36715,7 @@ var SIMIAN_SPACE_SKIN = defineSkin({
     listbox,
     calendar,
     "virtual-list": virtualList,
-    separator,
+    separator: separator2,
     collapsible,
     radio,
     "segmented-control": segmentedControl,
@@ -34832,7 +36724,7 @@ var SIMIAN_SPACE_SKIN = defineSkin({
     rating,
     pagination,
     toolbar,
-    panel,
+    panel: panel2,
     tag,
     tooltip,
     label,
@@ -34840,7 +36732,7 @@ var SIMIAN_SPACE_SKIN = defineSkin({
     "label-value": labelValue,
     breadcrumb,
     alert,
-    "empty-state": emptyState,
+    "empty-state": emptyState2,
     skeleton,
     spinner,
     "keyboard-hint": keyboardHint,
@@ -34854,1414 +36746,13 @@ var SIMIAN_SPACE_SKIN = defineSkin({
   }
 });
 
-// src/mods/simian-space/model/focus/roster-controls.ts
-var layouts = { combined: "Combined", list: "List", tiles: "Tiles" };
-var orders = {
-  priority: "Priority",
-  status: "Status",
-  type: "Type",
-  provider: "Provider",
-  model: "Model",
-  turns: "Turns",
-  tokens: "Tokens",
-  context: "Context",
-  waiting: "Waiting"
-};
-var allKeys = Object.keys(orders);
-var basicKeys = allKeys.filter((key) => key !== "tokens" && key !== "context");
-function orderKeys(enabled) {
-  return enabled ? allKeys : basicKeys;
-}
-var layoutKeys = Object.keys(layouts);
-var compactSortWidth = 594;
-function rosterToolbar(width, order, enabled = true) {
-  const controls = [...layoutKeys];
-  if (width < (enabled ? 760 : compactSortWidth)) controls.push("next", "reverse");
-  else controls.push(...orderKeys(enabled));
-  controls.push("30m", "24h", "14d");
-  return controls.map((control) => {
-    if (control === "30m" || control === "24h" || control === "14d")
-      return {
-        control,
-        id: `flow-range-${control}`,
-        label: control === "30m" ? "30 min" : control === "24h" ? "24 h" : "14 days",
-        mode: false,
-        disabled: false,
-        hint: "Flow interval"
-      };
-    if (control === "combined" || control === "list" || control === "tiles")
-      return {
-        control,
-        id: `agents-view-${control}`,
-        hint: control === "combined" ? "Carousel and list" : `Show ${layouts[control].toLowerCase()}`,
-        label: layouts[control],
-        mode: true,
-        disabled: false
-      };
-    const hint = control === "next" ? "Choose sort field" : control === "reverse" ? "Reverse sort direction" : control === "priority" ? "Pinned first, then urgency" : `Sort by ${control === "type" ? "agent software" : control}. Activate again to reverse.`;
-    return {
-      control,
-      id: `agents-sort-${control}`,
-      mode: false,
-      hint,
-      disabled: control === "reverse" && order === "priority",
-      label: control === "next" ? `Sort: ${orders[order]}` : control === "reverse" ? "" : orders[control]
-    };
-  });
-}
-function agentGrid(width, height) {
-  const available = width - (width < 306 ? 16 : 48);
-  const columns = Math.max(1, Math.min(5, Math.floor((available + 8) / 266)));
-  const rows = Math.max(1, Math.min(3, Math.floor((height - 220) / (width < 306 ? 320 : 290))));
-  return { columns, count: columns * rows };
-}
-
-// src/mods/simian-space/model/format/grammar.ts
-function formatCountNoun(count, singular, plural) {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-function formatUnavailableLine(labels2) {
-  return labels2.length > 0 ? `Not reported: ${labels2.join(", ")}` : null;
-}
-
-// src/mods/simian-space/model/format/time.ts
-function formatAge(sinceMs, nowMs) {
-  if (sinceMs === null || !isValidEpochMs(sinceMs) || !isValidEpochMs(nowMs)) return null;
-  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
-  if (diffSec < 60) return `${diffSec}s`;
-  const mins = Math.floor(diffSec / 60);
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ${mins % 60}m`;
-  const days = Math.floor(hours / 24);
-  return `${days}d`;
-}
-function formatAgeLabel(sinceMs, nowMs, source) {
-  const age = formatAge(sinceMs, nowMs);
-  if (age === null) return "Unknown";
-  if (source === "terminal") return `~${age} (est.)`;
-  return age;
-}
-function formatShortAge(sinceMs, nowMs, source) {
-  if (sinceMs === null || !isValidEpochMs(sinceMs) || !isValidEpochMs(nowMs)) return null;
-  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
-  let unit;
-  if (diffSec < 60) {
-    unit = `${diffSec}s`;
-  } else {
-    const mins = Math.floor(diffSec / 60);
-    if (mins < 60) {
-      unit = `${mins}m`;
-    } else {
-      const hours = Math.floor(mins / 60);
-      if (hours < 24) {
-        unit = `${hours}h`;
-      } else {
-        unit = `${Math.floor(hours / 24)}d`;
-      }
-    }
-  }
-  return source === "terminal" ? `~${unit}` : unit;
-}
-function formatAgeAgo(sinceMs, nowMs) {
-  const age = formatAge(sinceMs, nowMs);
-  return age === null ? null : `${age} ago`;
-}
-function formatClock(atMs) {
-  if (!isValidEpochMs(atMs)) return "--:--";
-  const d = new Date(atMs);
-  if (Number.isNaN(d.getTime())) return "--:--";
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${hh}:${mm}`;
-}
-function formatEventRowTime(atMs, nowMs, prefix) {
-  if (atMs === null || !isValidEpochMs(atMs)) return `${prefix}: Not reported`;
-  const ago = formatAgeAgo(atMs, nowMs);
-  return ago !== null ? `${prefix} ${formatClock(atMs)} · ${ago}` : `${prefix} ${formatClock(atMs)}`;
-}
-function formatEventInspectorTime(atMs, nowMs, subtitleKind) {
-  if (atMs === null || !isValidEpochMs(atMs)) {
-    return {
-      value: "Not reported",
-      muted: true,
-      subtitle: `${subtitleKind} · Time not reported`
-    };
-  }
-  const evAgo = formatAgeAgo(atMs, nowMs);
-  const clock = formatClock(atMs);
-  return {
-    value: evAgo !== null ? `${clock} (${evAgo})` : clock,
-    muted: false,
-    subtitle: `${subtitleKind} · ${clock}`
-  };
-}
-
-// src/mods/simian-space/model/format/fleet.ts
-var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding unavailable machines";
-var UNAVAILABLE_LAST_KNOWN_LABEL = "Unavailable · Last known";
-var AGENTS_UNSEEN_TOOLTIP = "Finished results you haven't viewed. Excludes results with no reported read status.";
-function formatNeedsYouCount(count) {
-  return `${count} ${count === 1 ? "needs" : "need"} you`;
-}
-function formatAgentsSummary(opts) {
-  const showContextNote = !(opts.compact || opts.showContextCol) && opts.total > 0;
-  return {
-    leading: `${opts.total} total · ${formatNeedsYouCount(opts.blocked)}`,
-    unseen: `${opts.unseen} unseen`,
-    trailing: `${opts.pinned} pinned${showContextNote ? " · Context not reported" : ""}`
-  };
-}
-function formatAttentionBadge(count, unavailable = false, options) {
-  if (count <= 0) return null;
-  if (unavailable) {
-    return `! ${count} · Last known`;
-  }
-  return options?.compact === true ? `! ${count}` : `! ${formatNeedsYouCount(count)}`;
-}
-function formatMachineWorkingValue(machine) {
-  return machine.connection === "unavailable" ? `${machine.lastKnownWorkingCount} · Last known` : String(machine.liveWorkingCount);
-}
-function formatSystemWorkingPill(counts) {
-  if (counts.live > 0) {
-    const value = String(counts.live);
-    return { value, label: "working", secondary: null, text: `${value} working` };
-  }
-  if (counts.lastKnown > 0) {
-    const value = String(counts.lastKnown);
-    return {
-      value,
-      label: "working",
-      secondary: "Last known",
-      text: `${value} working · Last known`
-    };
-  }
-  return { value: "0", label: "working", secondary: null, text: "0 working" };
-}
-function formatSystemActivityLine(opts) {
-  if (opts.attentionCount > 0) {
-    return opts.attentionLastKnown ? `${opts.attentionCount} needing input · Last known` : `${opts.attentionCount} needing input`;
-  }
-  if (opts.working.live > 0 || opts.working.lastKnown > 0) {
-    return formatSystemWorkingPill(opts.working).text;
-  }
-  if (opts.bodyCount > 0) {
-    return "quiet";
-  }
-  return opts.machineConnection === "unavailable" ? "no agents reported" : "no agents";
-}
-function formatMachineNeedsYouRow(attentionCount, summary) {
-  if (summary.allUnavailable && attentionCount > 0) {
-    return { value: `${attentionCount} · Last known`, tooltip: null };
-  }
-  if (summary.mixed) {
-    return {
-      value: String(attentionCount),
-      tooltip: `${summary.unavailableHostCount} of ${summary.counted} requests from unavailable hosts`
-    };
-  }
-  return { value: String(attentionCount), tooltip: null };
-}
-function formatMachineSummary(systemCount, mappedElsewhereCount) {
-  const systemsText = formatCountNoun(systemCount, "system", "systems");
-  if (mappedElsewhereCount <= 0) return systemsText;
-  return `${systemsText} · ${mappedElsewhereCount} mapped elsewhere`;
-}
-function formatConnection(connection, lastSeenMs, nowMs) {
-  switch (connection) {
-    case "connected":
-      return "Connected";
-    case "unavailable": {
-      const ago = formatAgeAgo(lastSeenMs, nowMs);
-      return ago === null ? "Unavailable" : `Unavailable · ${ago}`;
-    }
-    case "loading":
-      return "Loading layout…";
-    case "unknown":
-      return "Unknown";
-  }
-}
-
-// src/mods/simian-space/model/format/request.ts
-var LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
-var BOLD_OPEN_BEFORE = /* @__PURE__ */ new Set(["(", "[", "{", '"', "'", "“", "‘"]);
-var BOLD_CLOSE_AFTER = /* @__PURE__ */ new Set([".", ",", ";", ":", "!", "?", ")", "]", "-"]);
-function cleanPreviewBold(text2) {
-  if (text2.length < 5) return text2;
-  const parts = [];
-  let plainStart = 0;
-  let i = 0;
-  while (i < text2.length - 1) {
-    if (text2[i] === "*" && text2[i + 1] === "*") {
-      if (text2[i + 2] === "*") {
-        while (i < text2.length && text2[i] === "*") {
-          i += 1;
-        }
-        continue;
-      }
-      const beforeOpen = i > 0 ? text2[i - 1] : void 0;
-      if (isValidBoldOpenerPrecede(beforeOpen) && isLetterOrDigitAt(text2, i + 2)) {
-        const k = text2.indexOf("*", i + 2);
-        if (k === -1) break;
-        if (text2[k + 1] === "*" && text2[k + 2] !== "*") {
-          const lastInner = text2[k - 1];
-          const afterClose = text2[k + 2];
-          if (lastInner !== void 0 && !isWhitespaceChar(lastInner) && lastInner !== "/" && lastInner !== "\\" && isValidBoldCloserFollow(afterClose)) {
-            if (i > plainStart) parts.push(text2.slice(plainStart, i));
-            parts.push(text2.slice(i + 2, k));
-            i = k + 2;
-            plainStart = i;
-            continue;
-          }
-          i = k;
-          continue;
-        }
-        let runEnd = k;
-        while (runEnd < text2.length && text2[runEnd] === "*") {
-          runEnd += 1;
-        }
-        i = runEnd;
-        continue;
-      }
-      i += 2;
-      continue;
-    }
-    i += 1;
-  }
-  if (plainStart === 0) return text2;
-  if (plainStart < text2.length) parts.push(text2.slice(plainStart));
-  return parts.join("");
-}
-function messageLine(message, fallback) {
-  if (message === null) return fallback;
-  const trimmed = message.trim();
-  return trimmed.length > 0 ? trimmed : fallback;
-}
-var NO_MESSAGE_REPORTED = "No message reported";
-var NO_TASK_REPORTED = "No task reported";
-function isWaitingOnPerson(body) {
-  return body.status === "blocked";
-}
-function formatReportedRequest(request, fallback = NO_MESSAGE_REPORTED) {
-  if (request !== null) {
-    const trimmed = request.trim();
-    if (trimmed.length > 0) {
-      return { text: trimmed, known: true };
-    }
-  }
-  return { text: fallback, known: false };
-}
-function isWhitespaceChar(ch) {
-  return ch === " " || ch === "	" || ch === "\n" || ch === "\r";
-}
-function isLetterOrDigitAt(text2, idx) {
-  const cp = text2.codePointAt(idx);
-  return cp !== void 0 && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
-}
-function isValidBoldOpenerPrecede(ch) {
-  return ch === void 0 || isWhitespaceChar(ch) || BOLD_OPEN_BEFORE.has(ch);
-}
-function isValidBoldCloserFollow(ch) {
-  return ch === void 0 || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
-}
-
-// src/mods/simian-space/model/format/agent.ts
-var TERMINAL_AGE_TOOLTIP = "Age of the terminal, not of the conversation";
-function hasTokenRate({ rates }) {
-  return !!rates && (rates.readPerMin !== null || rates.writtenPerMin !== null) && !!(rates.rateCovered || rates.readPerMin || rates.writtenPerMin);
-}
-function formatTokens(count) {
-  const clamped = Math.max(0, count);
-  if (clamped >= 1e6) return `${(clamped / 1e6).toFixed(1)}M`;
-  if (clamped >= 1e3) return `${Math.round(clamped / 1e3)}k`;
-  return String(clamped);
-}
-function bodyLabel(body) {
-  switch (body.role) {
-    case "moon":
-      return `☾ ${body.label}`;
-    case "planet":
-      return body.label;
-  }
-}
-function formatRoleHeading(role) {
-  switch (role) {
-    case "planet":
-      return "Selected planet";
-    case "moon":
-      return "Selected moon";
-    case null:
-      return "Selection";
-  }
-}
-function formatModel(body) {
-  const modelName = body.modelName?.trim() ?? "";
-  if (modelName.length === 0) return "Unknown";
-  const size2 = body.modelSizeLabel?.trim() ?? "";
-  const sizePart = size2.length > 0 ? ` · ${size2}` : "";
-  const sourcePart = body.modelSource === "launch-command" ? " (launch)" : body.modelSource === "foreground-command" ? " (process)" : "";
-  return `${modelName}${sizePart}${sourcePart}`;
-}
-function formatSoftwareLine(body) {
-  const software = body.software?.trim() ?? "";
-  const hasModel = (body.modelName?.trim() ?? "").length > 0;
-  if (software.length === 0 && !hasModel) return "Unknown";
-  if (software.length === 0) return `Unknown · ${formatModel(body)}`;
-  if (!hasModel) return `${software} · Unknown model`;
-  return `${software} · ${formatModel(body)}`;
-}
-function planetCardPresentation(planet2) {
-  const software = planet2.software?.trim() ?? "";
-  const title2 = planet2.title?.trim() ?? "";
-  const label3 = planet2.label.trim();
-  let heading;
-  if (planet2.labelKind === "address") {
-    heading = title2.length > 0 ? title2 : software.length > 0 ? software : label3;
-  } else {
-    heading = label3.length > 0 ? label3 : title2.length > 0 ? title2 : software || planet2.address;
-  }
-  const softwareMatchesHeading = software.length > 0 && software.toLowerCase() === heading.toLowerCase();
-  const addressMatchesHeading = planet2.address.toLowerCase() === heading.toLowerCase();
-  const subtitleParts = [];
-  if (software.length > 0 && !softwareMatchesHeading) {
-    subtitleParts.push(software);
-  }
-  if (planet2.address.length > 0 && !addressMatchesHeading) {
-    subtitleParts.push(planet2.address);
-  }
-  const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : "planet";
-  const hasModel = (planet2.modelName?.trim() ?? "").length > 0;
-  const modelLine = hasModel ? formatModel(planet2) : null;
-  return { heading, subtitle, modelLine };
-}
-function shouldReservePlanetModelSlot(peers, scan) {
-  if (scan === "ownership") return true;
-  return peers.some((p) => (p.modelName?.trim() ?? "").length > 0);
-}
-function formatHelperSubtreeTooltip(total, direct, blocked, blockedLastKnown = false) {
-  const parts = [`${formatCountNoun(total, "moon", "moons")} total`, `${direct} direct`];
-  if (blocked > 0) {
-    parts.push(
-      blockedLastKnown ? `${formatNeedsYouCount(blocked)} · Last known` : formatNeedsYouCount(blocked)
-    );
-  }
-  return parts.join(" · ");
-}
-function formatBodyStatusBadgeText(statusLabel, options) {
-  const lastKnown = options?.lastKnown === true;
-  const suffix = options?.suffix;
-  if (!lastKnown) {
-    return {
-      primary: suffix ? `${statusLabel} · ${suffix}` : statusLabel,
-      secondary: null
-    };
-  }
-  if (options?.compact === true) {
-    return {
-      primary: statusLabel,
-      secondary: suffix ? `Last known · ${suffix}` : "Last known"
-    };
-  }
-  const parts = [statusLabel, "Last known"];
-  if (suffix) parts.push(suffix);
-  return {
-    primary: parts.join(" · "),
-    secondary: null
-  };
-}
-function formatNarrowPlanetContext(body, placedSystem) {
-  return `${placedSystem?.name ?? body.systemName} / ${bodyLabel(body)}`;
-}
-function describeBodyLocation(body, placedSystem) {
-  const placedMachineName = placedSystem?.machineName ?? body.machineName;
-  const placedSystemName = placedSystem?.name ?? body.systemName;
-  const differs = placedSystem !== null && placedSystem.machineId !== body.machineId;
-  const placedSystemLabel = `${placedMachineName} / ${placedSystemName}`;
-  const separateHostMachine = differs ? body.machineName : null;
-  const inline = separateHostMachine !== null ? `${placedSystemLabel} · host: ${separateHostMachine} · ${body.address}` : `${placedSystemLabel} / ${body.address}`;
-  return {
-    placedMachineName,
-    placedSystemName,
-    placedSystemLabel,
-    separateHostMachine,
-    inline
-  };
-}
-function formatAgentCompactLocation(address, loc) {
-  if (loc.separateHostMachine !== null) {
-    return `Host ${loc.separateHostMachine} · ${loc.placedSystemLabel}`;
-  }
-  return `${address} · ${loc.placedSystemLabel}`;
-}
-function formatBodyLocationRows(body, placedSystem) {
-  const loc = describeBodyLocation(body, placedSystem);
-  if (loc.separateHostMachine !== null) {
-    return [
-      { label: "Host machine", value: `${loc.separateHostMachine} · ${body.address}` },
-      { label: "Placed system", value: loc.placedSystemLabel }
-    ];
-  }
-  return [{ label: "Location", value: loc.inline }];
-}
-function hasReportedContext(bodies) {
-  return bodies.some((body) => isReportedContext(body.contextUsed, body.contextCapacity));
-}
-function summarizeBodyMeasurements(body, usage = "on") {
-  const hasAccount = body.account !== null && body.account.trim().length > 0;
-  const hasContext = isReportedContext(body.contextUsed, body.contextCapacity);
-  const hasRate = hasTokenRate(body);
-  const hasModelSize = body.modelSizeLabel !== null && body.modelSizeLabel.trim().length > 0;
-  const absent = [];
-  if (!hasAccount) absent.push("account");
-  if (!hasContext && usage !== "off") absent.push("context");
-  if (!hasRate && usage !== "off") absent.push("token rate");
-  if (!hasModelSize) absent.push("model size");
-  return {
-    hasAccount,
-    hasContext,
-    hasRate,
-    hasModelSize,
-    hasAnyResource: hasContext || hasRate || hasModelSize,
-    unavailableLine: formatUnavailableLine(absent)
-  };
-}
-function formatLocation(body, placedSystem) {
-  return describeBodyLocation(body, placedSystem ?? null).inline;
-}
-function formatPlanetCardTask(body) {
-  const req = formatReportedRequest(body.blockedRequest);
-  if (req.known && body.blockedRequest !== null) {
-    return { text: body.blockedRequest, quiet: false };
-  }
-  if (body.currentTask !== null && body.currentTask.trim().length > 0) {
-    return { text: cleanPreviewBold(body.currentTask), quiet: false };
-  }
-  if (body.lastAction !== null && body.lastAction.trim().length > 0) {
-    return { text: cleanPreviewBold(body.lastAction), quiet: false };
-  }
-  if (isWaitingOnPerson(body)) {
-    return { text: req.text, quiet: true };
-  }
-  return { text: NO_TASK_REPORTED, quiet: true };
-}
-function formatAgentNowCell(body) {
-  if (isWaitingOnPerson(body)) {
-    const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : "";
-    const req = formatReportedRequest(body.blockedRequest);
-    return { text: `${kindPrefix}${req.text}`, muted: !req.known };
-  }
-  if (body.currentTask !== null) {
-    const trimmed = body.currentTask.trim();
-    if (trimmed.length > 0) {
-      return { text: cleanPreviewBold(trimmed), muted: false };
-    }
-  }
-  if (body.title !== null) {
-    return { text: `Title: ${body.title}`, muted: true };
-  }
-  return { text: "No status reported", muted: true };
-}
-function formatMoonWaitingDescendants(waitingDescendants) {
-  if (waitingDescendants <= 0) return null;
-  return waitingDescendants === 1 ? "1 helper needs you" : `${waitingDescendants} helpers need you`;
-}
-function formatMoonSatelliteTooltip(label3, statusLabel, waitingDescendants) {
-  const waiting = formatMoonWaitingDescendants(waitingDescendants);
-  return waiting !== null ? `${label3} · ${statusLabel} · ${waiting}` : `${label3} · ${statusLabel}`;
-}
-function isReportedContext(used, capacity) {
-  if (used === null || !Number.isFinite(used) || used < 0) {
-    return false;
-  }
-  if (capacity === null) {
-    return true;
-  }
-  return Number.isFinite(capacity) && capacity > 0;
-}
-
-// src/mods/simian-space/model/format/usage.ts
-var AGENT_USAGE_SWITCH_ID = "settings-agent-usage-switch";
-var AGENT_USAGE_SWITCH_LABEL = "Read session records";
-var AGENT_USAGE_OFF_TOOLTIP = "Token numbers are off · Click to open Settings > Data";
-var AGENTS_USAGE_OFF_BANNER = "Token numbers are off. Switch on in Settings";
-var AGENT_USAGE_SAVE_ERROR_MESSAGE = "Could not save this choice. It applies until this window closes.";
-var AGENT_USAGE_RETRY_SAVE_ID = "settings-agent-usage-retry-save";
-function summarizeAgentUsageCoverage(snapshot, index, status) {
-  const bodies = snapshot.bodies;
-  const totalCount = bodies.length;
-  if (snapshot.mode === "demo") {
-    const demoReporting = bodies.filter((b) => bodyReportsUsage(b)).length;
-    return {
-      reportingCount: demoReporting,
-      notReportingCount: totalCount - demoReporting,
-      totalCount,
-      headline: `Demo mode shows fictional numbers (${demoReporting} of ${formatCountNoun(totalCount, "agent", "agents")})`,
-      subline: status.enabled ? "Live reading is on and runs whenever you switch back to Live." : "Live reading is off. Your choice here applies when you switch to Live.",
-      rows: []
-    };
-  }
-  if (!status.enabled) {
-    return {
-      reportingCount: 0,
-      notReportingCount: totalCount,
-      totalCount,
-      headline: totalCount === 0 ? "Off · no live agents running" : `Off · 0 of ${formatCountNoun(totalCount, "agent", "agents")} reporting`,
-      subline: "Turn on the switch above to read token counts and context usage in Live.",
-      rows: totalCount > 0 ? [
-        {
-          key: "off",
-          tone: "unreported",
-          count: totalCount,
-          label: `${formatCountNoun(totalCount, "agent", "agents")} not reporting because reading is turned off`
-        }
-      ] : []
-    };
-  }
-  if (!status.hasPolledWhenEnabled && totalCount > 0) {
-    return {
-      reportingCount: 0,
-      notReportingCount: totalCount,
-      totalCount,
-      headline: `Checking ${formatCountNoun(totalCount, "live agent", "live agents")}...`,
-      subline: "Reading the tail of matched session records.",
-      rows: []
-    };
-  }
-  if (totalCount === 0) {
-    return {
-      reportingCount: 0,
-      notReportingCount: 0,
-      totalCount: 0,
-      headline: "On · no live agents running",
-      subline: "Numbers appear automatically once a Claude Code or Codex terminal starts.",
-      rows: []
-    };
-  }
-  let reportingCount = 0;
-  let unavailableCount = 0;
-  let windowsCount = 0;
-  let codexUnmatchedCount = 0;
-  let claudeUnmatchedCount = 0;
-  let unsupportedSoftwareCount = 0;
-  for (const body of bodies) {
-    if (bodyReportsUsage(body)) {
-      reportingCount += 1;
-      continue;
-    }
-    if (isHostUnavailable(body, index)) {
-      unavailableCount += 1;
-      continue;
-    }
-    if (status.windowsMachineIds.has(body.machineId)) {
-      windowsCount += 1;
-      continue;
-    }
-    const kind = classifyAgentRecordFamily(body);
-    if (kind === "codex") {
-      codexUnmatchedCount += 1;
-    } else if (kind === "claude") {
-      claudeUnmatchedCount += 1;
-    } else {
-      unsupportedSoftwareCount += 1;
-    }
-  }
-  const notReportingCount = totalCount - reportingCount;
-  const rows = [];
-  if (reportingCount > 0) {
-    rows.push({
-      key: "reporting",
-      tone: "reporting",
-      count: reportingCount,
-      label: `${formatCountNoun(reportingCount, "agent", "agents")} reporting token and context numbers`
-    });
-  }
-  const unrepBuckets = [
-    {
-      key: "codex-daemon",
-      count: codexUnmatchedCount,
-      reason: "Codex without an open own rollout record in its process (shared background service or no completed turn)"
-    },
-    {
-      key: "claude-unmatched",
-      count: claudeUnmatchedCount,
-      reason: "Claude Code without a matched session record or completed turn yet"
-    },
-    {
-      key: "unsupported",
-      count: unsupportedSoftwareCount,
-      reason: "other agent software (only Claude Code and Codex session records are read today)"
-    },
-    {
-      key: "windows",
-      count: windowsCount,
-      reason: "on a Windows machine (no sh filter available)"
-    },
-    {
-      key: "unavailable",
-      count: unavailableCount,
-      reason: "on an unavailable machine"
-    }
-  ];
-  unrepBuckets.filter((b) => b.count > 0).sort((a, b) => b.count - a.count).forEach((b) => {
-    rows.push({
-      key: b.key,
-      tone: "unreported",
-      count: b.count,
-      label: `${formatCountNoun(b.count, "agent", "agents")}: ${b.reason}`
-    });
-  });
-  return {
-    reportingCount,
-    notReportingCount,
-    totalCount,
-    headline: `${reportingCount} reporting · ${notReportingCount} not reporting (${formatCountNoun(totalCount, "live agent", "live agents")})`,
-    subline: null,
-    rows
-  };
-}
-function contextShare2(body) {
-  const { contextUsed: used, contextCapacity: capacity } = body;
-  return used !== null && used >= 0 && capacity !== null && capacity > 0 ? used / capacity : null;
-}
-function totalRate(body) {
-  const r = body.rates;
-  if (!(r && hasTokenRate(body))) return null;
-  return (r.readPerMin ?? 0) + (r.writtenPerMin ?? 0);
-}
-function usageText(body) {
-  const r = body.rates;
-  const share = contextShare2(body);
-  const context = share === null ? body.contextUsed !== null && body.contextUsed >= 0 ? `Context ${formatTokens(body.contextUsed)}` : "Context not reported" : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? " nearly full" : ""}`;
-  const read = rateText(r?.readPerMin ?? null, r?.rateCovered);
-  const written = rateText(r?.writtenPerMin ?? null, r?.rateCovered);
-  const fresh = r && r.readPerMin !== null && r.readCachedPerMin !== null ? Math.max(0, r.readPerMin - r.readCachedPerMin) : null;
-  const split = `New ${rateText(fresh, r?.rateCovered)} · From cache ${rateText(r?.readCachedPerMin ?? null, r?.rateCovered)}`;
-  const missing = "Read · Written not reported";
-  if (!hasTokenRate(body))
-    return { context, summary: missing, compact: missing, tip: `${context}
-${missing}` };
-  const lower = r && !r.rateCovered && r.readPerMin !== null && r.writtenPerMin !== null && r.readPerMin > 0 && r.writtenPerMin > 0;
-  const summary = lower ? `At least ${rateText(r.readPerMin)} read · ${rateText(r.writtenPerMin)} written / min` : `Read ${read} · Written ${written} / min`;
-  const compact = lower ? `Read ≥${rateText(r.readPerMin)} · Written ≥${rateText(r.writtenPerMin)} / min` : summary;
-  return {
-    context,
-    summary,
-    compact,
-    tip: `${context}
-${summary}
-${split}
-Tokens per minute over the last five minutes`
-  };
-}
-function usageSummary(bodies) {
-  let read = null, written = null, peak = 0, highest = null, full = 0, reported = 0;
-  let covered = true, reads = 0, writes = 0;
-  for (const body of bodies) {
-    if ((contextShare2(body) ?? 0) >= 0.9) full++;
-    const total = totalRate(body);
-    const r = body.rates;
-    if (total === null || !r) continue;
-    reported++;
-    if (!r.rateCovered) covered = false;
-    if (r.readPerMin !== null) {
-      read = (read ?? 0) + r.readPerMin;
-      reads++;
-    }
-    if (r.writtenPerMin !== null) {
-      written = (written ?? 0) + r.writtenPerMin;
-      writes++;
-    }
-    if (total > peak) {
-      highest = body;
-      peak = total;
-    }
-  }
-  return {
-    peak,
-    highest,
-    full,
-    reported,
-    read: rateText(read, covered && reads === bodies.length),
-    written: rateText(written, covered && writes === bodies.length)
-  };
-}
-function rateText(rate, covered = true) {
-  if (rate === null || !covered && rate === 0) return "Not reported";
-  const scale = rate >= 1e6 ? 1e6 : rate >= 1e3 ? 1e3 : 1;
-  const value = Math.floor(rate / scale * (scale === 1 ? 1 : 10)) / (scale === 1 ? 1 : 10);
-  return (covered ? "" : "at least ") + (rate > 0 && value === 0 ? "<1" : String(value)) + (scale === 1e6 ? "M" : scale === 1e3 ? "k" : "");
-}
-function bodyReportsUsage(body) {
-  return hasReportedContext([body]) || hasTokenRate(body);
-}
-function classifyAgentRecordFamily(body) {
-  const combined = `${body.software ?? ""} ${body.modelName ?? ""}`.toLowerCase();
-  if (combined.includes("codex")) return "codex";
-  if (combined.includes("claude")) return "claude";
-  return "other";
-}
-
-// src/mods/simian-space/ui/button.ts
-import { h_flex as h_flex2 } from "gpui-base";
-import { div as div6, svg as svg2 } from "gpui-kit";
-
-// src/mods/simian-space/ui/focus.ts
-import { div as div5 } from "gpui-kit";
-function applyKeyboardFocusMark(el, t, focused, ariaRole = "button") {
-  if (!focused) return el;
-  return el.relative().role(ariaRole).aria_active_descendant().child(
-    div5().id(FOCUS_MARK_ID).absolute().inset_0().border(RULE.focusSep).border_color(t.focusSep).child(div5().size_full().border(RULE.focusFrame).border_color(t.focusRing))
-  );
-}
-var FOCUS_MARK_ID = "keyboard-focus-mark";
-
-// src/mods/simian-space/ui/button.ts
-function button2(t, options) {
-  switch (options.variant) {
-    case void 0:
-    case "standard":
-      return renderStandard(t, options);
-    case "bare-icon":
-      return renderBareIcon(t, options);
-    case "action":
-      return renderAction(t, options);
-    case "compact":
-      return renderCompact(t, options);
-    case "inline":
-      return renderInline(t, options);
-    case "chip":
-      return renderChip(t, options);
-    case "link":
-      return renderLink(t, options);
-  }
-}
-function renderStandard(t, o) {
-  const tone = o.tone ?? "default";
-  const [palBg, palBorder, palText, hBorder, hText, medium, ext] = STANDARD_TONES[tone](t);
-  const [w, h, px, py, gap, textSize, iconSize, inlineBox] = STANDARD_SIZES[o.size ?? "md"];
-  const sel = o.selected === true;
-  const dis = o.disabled === true;
-  const solid = ext?.solid === true;
-  const selBg = solid ? palBg ?? t.cyanFill : t.cyanFill;
-  const selAccent = solid ? palText : t.cyan;
-  const bg = dis ? ext?.dis !== void 0 ? ext.dis : palBg ? t.panelBg : null : sel ? selBg : palBg;
-  const border2 = dis ? palBorder ? t.hairline : null : sel ? selAccent : palBorder;
-  const text2 = dis ? t.textDim : sel ? selAccent : palText;
-  const inlineDiv = inlineBox && o.icon === void 0 && o.leadingZone === void 0 && o.trailingZone === void 0;
-  const el = (inlineDiv ? div6() : h_flex2()).id(o.id);
-  LAYOUTS[o.layout ?? "auto"](el);
-  if (w !== null) el.w(w);
-  if (h !== null) el.h(h);
-  if (px > S.s0) el.px(px);
-  if (py !== null) el.py(py);
-  if (gap > S.s0) el.gap(gap);
-  if (!inlineDiv) {
-    el.items_center();
-    if (o.align !== "start") el.justify_center();
-  }
-  if (tone === "ghost-clear" && !dis) {
-    el.when(sel, (n) => n.bg(selBg).border(RULE.hairline).border_color(selAccent)).when(
-      !sel,
-      (n) => n.border(RULE.hairline).border_color(palBorder ?? selAccent)
-    );
-  } else {
-    if (bg !== null) el.bg(bg);
-    if (border2 !== null) el.border(RULE.hairline).border_color(border2);
-  }
-  el.text_size(textSize);
-  if (medium) el.font_medium();
-  el.text_color(text2);
-  const hoverBg = sel || solid ? selBg : t.hoverBg;
-  const hoverBorder = sel ? ext?.selHb !== void 0 ? ext.selHb : selAccent : hBorder;
-  const hoverText = sel ? null : hText;
-  attachInteraction(el, o, false, OPACITY.disabled, true, (s) => {
-    s.bg(hoverBg);
-    if (hoverBorder !== null) s.border_color(hoverBorder);
-    if (hoverText !== null) s.text_color(hoverText);
-    return s;
-  });
-  if (o.icon !== void 0) {
-    const ic = dis ? text2 : o.iconTone === "success" ? t.working : text2;
-    el.child(svg2(o.icon).size(iconSize).flex_none().text_color(ic));
-  }
-  if (o.leadingZone) el.child(o.leadingZone);
-  if (o.label) el.child(o.label);
-  if (o.trailingZone) el.child(o.trailingZone);
-  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
-}
-function renderBareIcon(t, o) {
-  const s = C.iconButtonSize;
-  const el = h_flex2().id(o.id).w(s).h(s).items_center().justify_center();
-  attachInteraction(el, o, false, OPACITY.disabled, true, (node) => node.bg(t.hoverBg));
-  const color2 = o.disabled ? t.textDim : t.textMuted;
-  el.child(svg2(o.icon).size(I.md).flex_none().text_color(color2));
-  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
-}
-function renderAction(t, o) {
-  const slot = o.icon !== void 0 ? "icon" : "text";
-  const [h, px, disOp] = ACTION_SLOTS[slot];
-  const state = o.disabled ? "disabled" : o.active ? "active" : o.danger ? "danger" : "default";
-  const [bg, border2, baseText, hover] = ACTION_VISUALS[state](t, slot);
-  const text2 = state === "disabled" ? baseText : o.labelColor ?? baseText;
-  const el = h_flex2().id(o.id);
-  if (o.layout === "block") el.w_full();
-  else el.flex_1();
-  el.h(h).px(px).gap(S.s5).items_center().justify_center().bg(bg).border(RULE.hairline);
-  el.border_color(border2).text_size(T.body).font_medium().text_color(text2);
-  attachInteraction(el, o, false, disOp, true, hover);
-  if (o.icon !== void 0) el.child(svg2(o.icon).size(I.md).flex_none().text_color(text2));
-  if (o.leadingZone) el.child(o.leadingZone);
-  if (o.label) el.child(o.label);
-  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
-}
-function renderCompact(t, o) {
-  const tone = o.tone ?? "default";
-  const [palBg, palBorder, palText, medium, keepSel, selBg] = COMPACT_TONES[tone](t);
-  const [px, py, textSize] = COMPACT_SIZES[o.size ?? "sm"];
-  const sel = o.selected === true;
-  const dis = o.disabled === true;
-  const bg = palBg === null ? null : dis ? t.panelBg : sel && selBg ? selBg : palBg;
-  const el = div6().id(o.id);
-  LAYOUTS[o.layout ?? "auto"](el);
-  el.px(px).py(py);
-  if (bg !== null) el.bg(bg);
-  el.border(RULE.hairline).border_color(dis ? t.hairline : sel ? keepSel ? palBorder : t.cyan : palBorder).text_size(textSize);
-  if (medium) el.font_medium();
-  el.text_color(dis ? t.textDim : sel ? keepSel ? palText : t.cyan : palText);
-  attachInteraction(el, o, o.stopMouseDown === true, null, true, COMPACT_HOVERS[tone](t));
-  if (o.label) el.child(o.label);
-  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
-}
-function renderInline(t, o) {
-  const el = h_flex2().id(o.id).items_center().justify_center().py(S.s5).px(S.s9).gap(S.s6);
-  if (!o.disabled && o.onClick !== void 0) el.cursor_pointer();
-  el.text_color(o.disabled ? t.textDim : t.text);
-  attachInteraction(
-    el,
-    o,
-    false,
-    OPACITY.disabled,
-    false,
-    (s) => s.bg(t.cyanFill).text_color(t.cyan)
-  );
-  if (o.icon !== void 0) el.child(svg2(o.icon).size(I.lg));
-  if (o.label) el.child(div6().text_size(T.lead).child(o.label));
-  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
-}
-function renderChip(t, o) {
-  const [palBg, palBorder, palText, hoverBg] = CHIP_TONES[o.tone ?? "default"](t);
-  const [flex, px, py, h, flexCenter, gap, textSize, pointer] = CHIP_SIZES[o.size ?? "sm"];
-  const sel = o.selected === true;
-  const dis = o.disabled === true;
-  const bg = dis ? palBg ? t.panelBg : null : sel ? t.cyanFill : palBg;
-  const el = (flex ? h_flex2() : div6()).id(o.id).px(px);
-  if (py !== null) el.py(py);
-  if (h !== null) el.h(h);
-  if (flexCenter) el.flex().items_center();
-  if (gap > S.s0) el.gap(gap);
-  if (bg !== null) el.bg(bg);
-  el.border(RULE.hairline).border_color(dis ? t.hairline : sel ? t.cyan : palBorder).text_size(textSize).text_color(dis ? t.textDim : sel ? t.cyan : palText);
-  attachInteraction(
-    el,
-    o,
-    false,
-    OPACITY.disabled,
-    pointer,
-    (s) => s.border_color(t.cyan).bg(hoverBg)
-  );
-  if (o.label) el.child(o.label);
-  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
-}
-function renderLink(t, o) {
-  const text2 = o.disabled ? t.textDim : o.selected ? t.cyan : LINK_TONES[o.tone ?? "default"](t);
-  const el = div6().id(o.id).text_size(LINK_SIZES[o.size ?? "md"]).font_medium().text_color(text2);
-  attachInteraction(el, o, false, OPACITY.disabled, true, (s) => s.text_color(t.text));
-  if (o.label) el.child(o.label);
-  return applyKeyboardFocusMark(el, t, o.focused === true, "button");
-}
-function attachInteraction(el, o, stopMouseDown, disabledOpacity, pointer, hover) {
-  if (o.tooltip !== void 0 && o.tooltip.trim().length > 0) el.tooltip(o.tooltip);
-  if (o.disabled !== true && o.onClick !== void 0) {
-    const onClick = o.onClick;
-    if (pointer) el.cursor_pointer();
-    el.hover(hover);
-    onPressClick(el, o.id, (_e, cx) => onClick(cx), { stopMouseDown });
-  } else if (o.disabled === true && disabledOpacity !== null) {
-    el.opacity(disabledOpacity);
-  }
-}
-var C = CONTROL;
-var I = ICON_SIZE;
-var S = SPACE;
-var T = TEXT_SIZE;
-var STANDARD_TONES = {
-  default: (t) => [t.cardBg, t.borderStrong, t.text, t.cyan, null, true],
-  accent: (t) => [t.cyanFill, t.cyan, t.cyan, t.cyan, null, true, { solid: true }],
-  attention: (t) => [t.blockedFill, t.blocked, t.blocked, t.blocked, null, true, { solid: true }],
-  danger: (t) => [t.errorFill, t.error, t.error, t.error, null, true, { solid: true }],
-  quiet: (t) => [t.transparent, t.hairline, t.textMuted, t.borderStrong, t.text, true],
-  ghost: (t) => [null, t.hairline, t.text, t.borderStrong, null, false],
-  "ghost-clear": (t) => [null, t.transparent, t.textMuted, null, t.text, false, { selHb: null }],
-  surface: (t) => [t.panelBg, t.borderStrong, t.text, t.cyan, t.cyan, false],
-  dense: (t) => [t.panelDenseBg, t.borderStrong, t.text, t.text, null, true],
-  muted: (t) => [t.cardBg, t.borderStrong, t.textMuted, t.cyan, t.text, false, { dis: t.cardBg }],
-  subtle: (t) => [t.cardBg, null, t.textMuted, null, t.text, false]
-};
-var STANDARD_SIZES = {
-  xs: [null, null, S.s5, S.s1, S.s4, T.tag, I.xs, false],
-  pill: [null, null, S.s8, S.s2, S.s0, T.compact, I.sm, true],
-  pip: [null, C.buttonSmH, S.s8, null, S.s6, T.compact, I.sm, false],
-  compact: [null, C.buttonSmH, S.s9, null, S.s0, T.body, I.sm, false],
-  sm: [null, C.buttonSmH, S.s8, null, S.s5, T.compact, I.sm, false],
-  md: [null, C.actionButtonH, S.s8, null, S.s5, T.body, I.md, false],
-  toolbar: [null, C.buttonH, S.s8, null, S.s5, T.body, I.md, false],
-  "toolbar-plain": [null, C.buttonH, S.s0, null, S.s0, T.body, I.md, false],
-  banner: [null, null, S.s8, S.s6, S.s6, T.body, I.md, false],
-  icon: [C.iconButtonSize, C.iconButtonSize, S.s0, null, S.s0, T.body, I.md, false]
-};
-var LAYOUTS = {
-  auto: (el) => el.flex_none(),
-  fill: (el) => el.flex_1(),
-  intrinsic: (el) => el,
-  none: (el) => el
-};
-var ACTION_SLOTS = {
-  text: [C.actionButtonH, S.s8, OPACITY.disabledText],
-  icon: [C.actionButtonIconH, S.s6, OPACITY.disabledIcon]
-};
-var ACTION_VISUALS = {
-  disabled: (t) => [t.panelBg, t.hairline, t.textDim, (s) => s],
-  active: (t) => [t.cyanFill, t.cyan, t.cyan, (s) => s.bg(t.cyanFill)],
-  danger: (t, slot) => [
-    slot === "icon" ? t.blockedFill : t.cardBg,
-    t.blocked,
-    t.blocked,
-    (s) => s.bg(slot === "icon" ? t.blockedFill : t.hoverBg).border_color(t.blocked)
-  ],
-  default: (t, slot) => [
-    t.cardBg,
-    slot === "icon" ? t.hairline : t.borderStrong,
-    t.text,
-    (s) => s.bg(t.hoverBg).border_color(slot === "icon" ? t.borderStrong : t.cyan)
-  ]
-};
-var COMPACT_TONES = {
-  default: (t) => [t.panelDenseBg, t.hairline, t.textMuted, false, false, null],
-  danger: (t) => [t.panelDenseBg, t.error, t.text, true, true, null],
-  gold: (t) => [t.panelDenseBg, t.familyHighlight, t.text, false, true, null],
-  quiet: (t) => [t.panelBg, t.hairline, t.textMuted, false, false, null],
-  ghost: (t) => [null, t.hairline, t.textMuted, false, false, null],
-  muted: (t) => [t.cardBg, t.hairline, t.textDim, false, false, null],
-  "panel-dim": (t) => [t.panelBg, t.hairline, t.textDim, true, false, t.cyanFill]
-};
-var COMPACT_HOVERS = {
-  default: (t) => (s) => s.bg(t.hoverBg).text_color(t.text),
-  danger: (t) => (s) => s.bg(t.hoverBg),
-  gold: (t) => (s) => s.bg(t.hoverBg),
-  quiet: (t) => (s) => s.border_color(t.borderStrong).bg(t.hoverBg).text_color(t.text),
-  ghost: (t) => (s) => s.border_color(t.borderStrong).text_color(t.text),
-  muted: (t) => (s) => s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
-  "panel-dim": (t) => (s) => s.border_color(t.cyan).text_color(t.cyan).bg(t.cyanFill)
-};
-var COMPACT_SIZES = {
-  mini: [S.s5, S.s1, T.mini],
-  tag: [S.s5, S.s1, T.tag],
-  xs: [S.s8, S.s2, T.caption],
-  sm: [S.s8, S.s3, T.caption],
-  md: [S.s8, S.s3, T.compact]
-};
-var CHIP_TONES = {
-  default: (t) => [t.cardBg, t.hairline, t.link, t.hoverBg],
-  attention: (t) => [t.cardBg, t.blocked, t.link, t.hoverBg],
-  quiet: (t) => [t.panelBg, t.borderStrong, t.cyanMuted, t.cyanFill],
-  ghost: (t) => [null, t.borderStrong, t.cyanMuted, t.cyanFill],
-  dense: (t) => [t.panelDenseBg, t.hairline, t.link, t.hoverBg]
-};
-var CHIP_SIZES = {
-  xs: [false, S.s6, S.s2, null, false, S.s0, T.caption, false],
-  pill: [false, S.s5, null, C.chipH, true, S.s0, T.caption, true],
-  sm: [false, S.s7, S.s2, null, false, S.s0, T.caption, true],
-  md: [true, S.s10, S.s5, null, false, S.s6, T.body, true]
-};
-var LINK_TONES = {
-  default: (t) => t.link,
-  violet: (t) => t.discrepancy,
-  muted: (t) => t.textMuted
-};
-var LINK_SIZES = {
-  xs: T.caption,
-  sm: T.compact,
-  md: T.body
-};
-
-// src/mods/simian-space/ui/empty.ts
-import { v_flex as v_flex2 } from "gpui-base";
-import { div as div7 } from "gpui-kit";
-function emptyState2(t, options) {
-  const variant = options.variant ?? "inline";
-  const tone = options.tone ?? (variant === "card" ? "primary" : "dim");
-  const size2 = options.size ?? "md";
-  const variantSpec = EMPTY_VARIANT_SPEC[variant];
-  const sizeSpec = EMPTY_SIZE_SPEC[size2];
-  const toneColor2 = EMPTY_TONE_COLOR[tone](t);
-  const singleLineText = resolveSingleInlineText(variant, options);
-  if (singleLineText !== null) {
-    const line = div7();
-    if (options.marginTop !== void 0) line.mt(options.marginTop);
-    if (options.paddingY !== void 0) line.py(options.paddingY);
-    if (variant === "box") {
-      line.p(SPACE.s8).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline);
-    }
-    line.text_size(sizeSpec.inlineTextSize).text_color(toneColor2);
-    if (options.id !== void 0) line.id(options.id);
-    if (options.tooltip !== void 0 && options.tooltip.length > 0) {
-      line.tooltip(options.tooltip);
-    }
-    return line.child(singleLineText);
-  }
-  let root = v_flex2().w_full().min_w(SPACE.s0).gap(variantSpec.gap);
-  if (options.id !== void 0) root = root.id(options.id);
-  if (options.tooltip !== void 0 && options.tooltip.length > 0) {
-    root = root.tooltip(options.tooltip);
-  }
-  if (variantSpec.bordered) {
-    root = root.bg(t.panelDenseBg).border(RULE.hairline).border_color(t.hairline);
-  }
-  if (variantSpec.padding !== null) {
-    root = root.p(variantSpec.padding);
-  }
-  if (options.eyebrow !== void 0 && options.eyebrow.length > 0) {
-    root = root.child(
-      div7().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textMuted).child(options.eyebrow.toUpperCase())
-    );
-  }
-  if (options.title !== void 0 && options.title.length > 0) {
-    const titleSize = variantSpec.useCardTitleSize ? sizeSpec.titleSize : sizeSpec.inlineTextSize;
-    let titleEl = div7().text_size(titleSize);
-    if (variantSpec.useCardTitleSize && variantSpec.semiboldBeforeColor === true) {
-      titleEl = titleEl.font_semibold().text_color(toneColor2);
-    } else {
-      titleEl = titleEl.text_color(toneColor2);
-      if (variantSpec.useCardTitleSize) titleEl = titleEl.font_semibold();
-    }
-    root = root.child(titleEl.font_family(HEADING_FONT).child(options.title));
-  }
-  if (options.description !== void 0 && options.description.length > 0) {
-    const descColor = options.title !== void 0 ? t.textMuted : toneColor2;
-    root = root.child(
-      div7().w_full().min_w(SPACE.s0).whitespace_normal().text_size(sizeSpec.descriptionSize).text_color(descColor).child(options.description)
-    );
-  }
-  if (options.actionZone !== void 0) {
-    root = root.child(options.actionZone);
-  }
-  return root;
-}
-var EMPTY_TONE_COLOR = {
-  primary: (t) => t.text,
-  muted: (t) => t.textMuted,
-  dim: (t) => t.textDim,
-  success: (t) => t.working,
-  danger: (t) => t.error
-};
-var EMPTY_SIZE_SPEC = {
-  xs: {
-    inlineTextSize: TEXT_SIZE.caption,
-    titleSize: TEXT_SIZE.body,
-    descriptionSize: TEXT_SIZE.caption
-  },
-  sm: {
-    inlineTextSize: TEXT_SIZE.compact,
-    titleSize: TEXT_SIZE.leadLg,
-    descriptionSize: TEXT_SIZE.compact
-  },
-  body: {
-    inlineTextSize: TEXT_SIZE.body,
-    titleSize: TEXT_SIZE.subhead,
-    descriptionSize: TEXT_SIZE.body
-  },
-  "body-lg": {
-    inlineTextSize: TEXT_SIZE.bodyLg,
-    titleSize: TEXT_SIZE.subhead,
-    descriptionSize: TEXT_SIZE.bodyLg
-  },
-  lead: {
-    inlineTextSize: TEXT_SIZE.lead,
-    titleSize: TEXT_SIZE.title,
-    descriptionSize: TEXT_SIZE.lead
-  },
-  md: {
-    inlineTextSize: TEXT_SIZE.leadLg,
-    titleSize: TEXT_SIZE.title,
-    descriptionSize: TEXT_SIZE.lead
-  }
-};
-var EMPTY_VARIANT_SPEC = {
-  card: { bordered: true, padding: SPACE.s20, gap: SPACE.s12, useCardTitleSize: true },
-  box: { bordered: true, padding: SPACE.s8, gap: SPACE.s4, useCardTitleSize: false },
-  panel: { bordered: false, padding: SPACE.s18, gap: SPACE.s8, useCardTitleSize: false },
-  inline: { bordered: false, padding: null, gap: SPACE.s4, useCardTitleSize: false },
-  block: {
-    bordered: false,
-    padding: null,
-    gap: SPACE.s8,
-    useCardTitleSize: true,
-    semiboldBeforeColor: true
-  }
-};
-function resolveSingleInlineText(variant, options) {
-  if (variant !== "inline" && variant !== "box") return null;
-  if (options.eyebrow !== void 0 || options.actionZone !== void 0) return null;
-  const hasTitle = options.title !== void 0 && options.title.length > 0;
-  const hasDesc = options.description !== void 0 && options.description.length > 0;
-  if (hasTitle && hasDesc) return null;
-  if (hasTitle) return options.title ?? null;
-  if (hasDesc) return options.description ?? null;
-  return null;
-}
-
-// src/mods/simian-space/ui/panel.ts
-import { h_flex as h_flex3, v_flex as v_flex3 } from "gpui-base";
-function panel2(t, options) {
-  const surface2 = options.surface ?? "panel";
-  const tone = options.tone ?? "neutral";
-  const paddingSpec = PANEL_PADDING_SPEC[options.padding ?? "md"];
-  const gapPx = PANEL_GAP_PX[options.gap ?? "sm"];
-  let el = (options.direction ?? "column") === "row" ? h_flex3() : v_flex3();
-  if (options.id !== void 0) el = el.id(options.id);
-  if (options.fullWidth !== false) el = el.w_full();
-  if (options.fill === true) el = el.flex_1().min_h(SPACE.s0).overflow_hidden();
-  if (options.width !== void 0) el = el.w(options.width);
-  if (options.maxWidth !== void 0) el = el.max_w(options.maxWidth);
-  if (options.height !== void 0) el = el.h(options.height);
-  if (options.flexNone === true) el = el.flex_none();
-  if (options.wrap === true) el = el.flex_wrap();
-  if (options.align === "center") el = el.items_center();
-  if (options.justify === "between") el = el.justify_between();
-  if (surface2 === "scrim") {
-    el = applyPanelPadding(el, paddingSpec, options.paddingRight);
-    if (gapPx > SPACE.s0) el = el.gap(gapPx);
-    el = el.border(RULE.hairline).border_color(PANEL_TONE_BORDER[tone](t)).bg(PANEL_SURFACE_BG[surface2](t));
-  } else if (!paddingSpec.uniform) {
-    if (gapPx > SPACE.s0) el = el.gap(gapPx);
-    el = applyPanelPadding(el, paddingSpec, options.paddingRight);
-    el = el.bg(PANEL_SURFACE_BG[surface2](t)).border(RULE.hairline).border_color(PANEL_TONE_BORDER[tone](t));
-  } else {
-    el = el.bg(PANEL_SURFACE_BG[surface2](t)).border(RULE.hairline).border_color(PANEL_TONE_BORDER[tone](t));
-    el = applyPanelPadding(el, paddingSpec, options.paddingRight);
-    if (gapPx > SPACE.s0) el = el.gap(gapPx);
-  }
-  if (options.tooltip !== void 0 && options.tooltip.length > 0) el = el.tooltip(options.tooltip);
-  if (options.headerZone != null) el = el.child(options.headerZone);
-  if (options.contentZone != null) el = el.child(options.contentZone);
-  if (options.itemZones !== void 0 && options.itemZones.length > 0) {
-    el = el.children([...options.itemZones]);
-  }
-  if (options.footerZone != null) el = el.child(options.footerZone);
-  return el;
-}
-function applyPanelPadding(el, spec, paddingRight) {
-  let next = el;
-  if (spec.uniform) {
-    if (spec.px > SPACE.s0) next = next.p(spec.px);
-  } else {
-    if (spec.px > SPACE.s0) next = next.px(spec.px);
-    if (spec.py > SPACE.s0) next = next.py(spec.py);
-  }
-  if (paddingRight !== void 0) next = next.pr(paddingRight);
-  return next;
-}
-var PANEL_SURFACE_BG = {
-  panel: (t) => t.panelBg,
-  dense: (t) => t.panelDenseBg,
-  card: (t) => t.cardBg,
-  scrim: (t) => t.scrimCard,
-  plate: (t) => t.scrimPlate
-};
-var PANEL_TONE_BORDER = {
-  neutral: (t) => t.hairline,
-  strong: (t) => t.borderStrong,
-  accent: (t) => t.cyan
-};
-var PANEL_PADDING_SPEC = {
-  none: { px: SPACE.s0, py: SPACE.s0, uniform: true },
-  xs: { px: SPACE.s6, py: SPACE.s6, uniform: true },
-  sm: { px: SPACE.s8, py: SPACE.s8, uniform: true },
-  compact: { px: SPACE.s10, py: SPACE.s10, uniform: true },
-  md: { px: SPACE.s12, py: SPACE.s12, uniform: true },
-  lg: { px: SPACE.s16, py: SPACE.s16, uniform: true },
-  xl: { px: SPACE.s20, py: SPACE.s20, uniform: true },
-  bar: { px: SPACE.s10, py: SPACE.s6, uniform: false }
-};
-var PANEL_GAP_PX = {
-  none: SPACE.s0,
-  xs: SPACE.s4,
-  sm: SPACE.s6,
-  snug: SPACE.s7,
-  compact: SPACE.s8,
-  md: SPACE.s10,
-  lg: SPACE.s14
-};
-
-// src/mods/simian-space/ui/scroll-area.ts
-import { h_flex as h_flex4, v_flex as v_flex4 } from "gpui-base";
-var CONTAINER_FACTORY = {
-  y: () => v_flex4(),
-  x: () => h_flex4()
-};
-var OVERFLOW_APPLIER = {
-  y: {
-    visible: (container) => container.overflow_y_scrollbar(),
-    hidden: (container) => container.overflow_y_scroll()
-  },
-  x: {
-    visible: (container) => container.overflow_x_scrollbar(),
-    hidden: (container) => container.overflow_x_scroll()
-  }
-};
-var FILL_APPLIER = {
-  y: (container) => container.flex_1().min_h(SPACE.s0),
-  x: (container) => container.flex_1().min_w(SPACE.s0)
-};
-var ALIGN_APPLIER = {
-  stretch: (container) => container,
-  start: (container) => container.items_start(),
-  center: (container) => container.items_center()
-};
-var JUSTIFY_APPLIER = {
-  start: (container) => container,
-  center: (container) => container.justify_center()
-};
-function scrollArea2(options) {
-  const axis = options.axis ?? "y";
-  const scrollbar = options.scrollbar ?? "visible";
-  const align = options.align ?? "stretch";
-  const justify = options.justify ?? "start";
-  let container = CONTAINER_FACTORY[axis]();
-  if (options.id !== void 0 && options.id.length > 0) {
-    container = container.id(options.id);
-  }
-  container = applyDimensions2(
-    container,
-    axis,
-    options.width,
-    options.height,
-    options.fill === true,
-    options.fullHeight === true
-  );
-  container = OVERFLOW_APPLIER[axis][scrollbar](container);
-  container = ALIGN_APPLIER[align](container);
-  container = JUSTIFY_APPLIER[justify](container);
-  if (options.handle !== void 0 && options.handle !== null) {
-    container = container.track_scroll(options.handle);
-  }
-  if (options.padding !== void 0) {
-    container = applyPadding(container, options.padding);
-  }
-  if (options.gap !== void 0) {
-    container = container.gap(options.gap);
-  }
-  if (options.contentZone !== void 0 && options.contentZone !== null) {
-    container = container.child(options.contentZone);
-  }
-  if (options.itemZones !== void 0 && options.itemZones.length > 0) {
-    container = container.children([...options.itemZones]);
-  }
-  return container;
-}
-function applyDimensions2(container, axis, width, height, fill, fullHeight) {
-  let next = container;
-  if (width !== void 0) {
-    next = next.w(width);
-    if (fullHeight && height === void 0) {
-      next = next.h_full();
-    }
-    if (axis === "y" || !fill) {
-      next = next.flex_none();
-    }
-  } else {
-    if (axis === "y") {
-      next = next.w_full();
-    }
-    if (fullHeight && height === void 0) {
-      next = next.h_full();
-    }
-  }
-  if (height !== void 0) {
-    next = next.h(height);
-    if (axis === "x" || !fill) {
-      next = next.flex_none();
-    }
-  }
-  const hasAxisExtent = axis === "y" ? height !== void 0 : width !== void 0;
-  if (fill && !hasAxisExtent) {
-    next = FILL_APPLIER[axis](next);
-  }
-  return next;
-}
-function applyPadding(container, padding) {
-  if (typeof padding === "number") {
-    return container.p(padding);
-  }
-  let next = container;
-  if (padding.x !== void 0) next = next.px(padding.x);
-  if (padding.y !== void 0) next = next.py(padding.y);
-  if (padding.top !== void 0) next = next.pt(padding.top);
-  if (padding.right !== void 0) next = next.pr(padding.right);
-  if (padding.bottom !== void 0) next = next.pb(padding.bottom);
-  if (padding.left !== void 0) next = next.pl(padding.left);
-  return next;
-}
-
-// src/mods/simian-space/ui/section.ts
-import { h_flex as h_flex5 } from "gpui-base";
-import { div as div8 } from "gpui-kit";
-function sectionEyebrow(t, title2, trailingZone) {
-  return h_flex5().w_full().items_center().justify_between().pb(SPACE.s4).child(
-    div8().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textMuted).child(title2.toUpperCase())
-  ).when(
-    trailingZone !== void 0 && trailingZone !== "",
-    (el) => trailingZone === void 0 || trailingZone === "" ? el : el.child(
-      typeof trailingZone === "string" ? div8().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(trailingZone) : trailingZone
-    )
-  );
-}
-
-// src/mods/simian-space/ui/separator.ts
-import { div as div9 } from "gpui-kit";
-function separator2(t, options) {
-  const orientation = options?.orientation ?? "horizontal";
-  const tone = options?.tone ?? "hairline";
-  return SEPARATOR_ORIENTATION_APPLY[orientation](div9()).flex_none().bg(SEPARATOR_TONE_COLOR[tone](t));
-}
-var SEPARATOR_TONE_COLOR = {
-  hairline: (t) => t.hairline,
-  strong: (t) => t.borderStrong
-};
-var SEPARATOR_ORIENTATION_APPLY = {
-  horizontal: (el) => el.w_full().h(RULE.hairline),
-  vertical: (el) => el.w(RULE.hairline).h_full()
-};
-
-// src/mods/simian-space/views/agents/layout.ts
-import { v_flex as v_flex5 } from "gpui-base";
-function agentsTabLayout(props2) {
-  const root = v_flex5().w_full().flex_1().min_h(SPACE.s0).px(props2.narrow ? SPACE.s8 : SPACE.s24).py(SPACE.s20).gap(SPACE.s14).child(props2.headerZone);
-  if (props2.stripZone) root.child(props2.stripZone);
-  return root.child(props2.bodyZone);
-}
-
-// src/mods/simian-space/views/agents/parts/roster-controls.ts
-import { h_flex as h_flex8, v_flex as v_flex7 } from "gpui-base";
-import { div as div11 } from "gpui-kit";
-
 // src/mods/simian-space/ui/toggle.ts
-import { h_flex as h_flex7 } from "gpui-base";
+import { h_flex as h_flex6 } from "gpui-base";
 import { svg as svg4 } from "gpui-kit";
 
 // src/mods/simian-space/ui/badge.ts
-import { h_flex as h_flex6, v_flex as v_flex6 } from "gpui-base";
-import { div as div10, svg as svg3 } from "gpui-kit";
+import { h_flex as h_flex5, v_flex as v_flex5 } from "gpui-base";
+import { div as div11, svg as svg3 } from "gpui-kit";
 function badge2(t, options) {
   const tone = options.tone ?? "neutral";
   const variant = options.variant ?? "subtle";
@@ -36279,7 +36770,7 @@ function badge2(t, options) {
   if (isFlatTag(variant, size2, spec, options)) {
     return renderFlatTag(t, variant, tonePalette, resolved, spec, options);
   }
-  let el = h_flex6();
+  let el = h_flex5();
   if (spec.h !== null) {
     if (options.id !== void 0) el = el.id(options.id);
     el = el.h(spec.h).px(spec.px).gap(spec.gap).items_center();
@@ -36359,7 +36850,7 @@ function isFlatTag(variant, size2, spec, opt) {
   return plain && (variant === "outline" || variant === "soft" || variant === "subtle" && FLAT_SUBTLE_SIZES.has(size2));
 }
 function renderFlatTag(t, variant, tonePalette, resolved, spec, options) {
-  let tag2 = div10();
+  let tag2 = div11();
   if (options.flexNone === true) tag2 = tag2.flex_none();
   if (variant === "soft") {
     tag2 = tag2.bg(resolved.bg ?? tonePalette.fill).px(spec.px);
@@ -36386,7 +36877,7 @@ function renderChipBadge(t, tonePalette, options) {
   const bg = disabled ? t.panelBg : selected ? t.cyanFill : highlighted ? t.familyFill : t.cardBg;
   const border2 = disabled ? t.hairline : selected ? t.cyan : highlighted ? t.familyHighlight : options.borderTone === "tone" ? tonePalette.border : t.hairline;
   const color2 = disabled ? t.textDim : tonePalette.text;
-  let el = h_flex6();
+  let el = h_flex5();
   if (options.id !== void 0) el = el.id(options.id);
   el = el.h(CONTROL.chipH).px(SPACE.s5).gap(SPACE.s3).items_center().bg(bg).border(RULE.hairline).border_color(border2).text_size(TEXT_SIZE.caption).text_color(color2);
   const tip = options.tooltip !== void 0 && options.tooltip.length > 0 ? options.tooltip : null;
@@ -36418,8 +36909,8 @@ function appendBadgeContent(el, t, options, textColor, fallbackTone, allowSecond
   if (options.label !== void 0) {
     const sec = allowSecondary ? options.secondaryLabel : void 0;
     next = next.child(
-      sec === void 0 ? options.label : v_flex6().gap(SPACE.s1).child(div10().child(options.label)).child(
-        div10().text_size(TEXT_SIZE.micro).font_medium().text_color(t.textMuted).child(sec)
+      sec === void 0 ? options.label : v_flex5().gap(SPACE.s1).child(div11().child(options.label)).child(
+        div11().text_size(TEXT_SIZE.micro).font_medium().text_color(t.textMuted).child(sec)
       )
     );
   }
@@ -36427,7 +36918,7 @@ function appendBadgeContent(el, t, options, textColor, fallbackTone, allowSecond
     const trailingTone = options.trailingTone ?? fallbackTone;
     const trailingColor = options.disabled === true ? t.textDim : BADGE_TONE_PALETTE[trailingTone](t).text;
     next = next.child(
-      div10().text_size(TEXT_SIZE.micro).text_color(trailingColor).child(options.trailingGlyph)
+      div11().text_size(TEXT_SIZE.micro).text_color(trailingColor).child(options.trailingGlyph)
     );
   }
   if (options.trailingZone !== void 0) next = next.child(options.trailingZone);
@@ -36464,7 +36955,7 @@ function toggleChip(t, options) {
   const bgColor = disabled ? t.panelBg : stateColors.bg(t);
   const borderColor = disabled ? t.hairline : stateColors.border(t);
   const textColor = disabled ? t.textDim : stateColors.text(t);
-  const pill = h_flex7().id(options.id);
+  const pill = h_flex6().id(options.id);
   sizeSpec.applyBox(pill, options.width);
   pill.bg(bgColor).border(RULE.hairline).border_color(borderColor);
   sizeSpec.applyTypography(pill).text_color(textColor);
@@ -36651,17 +37142,44 @@ var TOGGLE_TONE_TABLE = {
 };
 
 // src/mods/simian-space/views/agents/parts/roster-controls.ts
-function rosterControls(t, view, width, handle, focused, enabled) {
-  const mode = h_flex8().gap(SPACE.s2).items_center();
-  const sort = h_flex8().items_center().gap(SPACE.s3);
+function rosterControls(t, view, width, handle, focused, enabled, first, reducedMotion) {
+  const mode = h_flex7().gap(SPACE.s2).items_center();
+  const sort = h_flex7().items_center().gap(SPACE.s3);
   if (width >= (enabled ? 760 : compactSortWidth))
-    sort.child(div11().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("SORT"));
-  const ranges2 = h_flex8().items_center().flex_wrap().gap(SPACE.s4).child(div11().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child("FLOW"));
+    sort.child(div12().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("SORT"));
+  const ranges2 = h_flex7().items_center().flex_wrap().gap(SPACE.s4).child(div12().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child("FLOW"));
   const indicator = view.order === "priority" ? "" : view.descending ? " ↓" : " ↑";
   for (const item of rosterToolbar(width, view.order, enabled)) {
     const interval = item.id.startsWith("flow-range-");
-    const active = item.control === "next" && view.sortCursor !== null || item.control === view.range || item.control === view.order || item.control === view.layout;
-    const label3 = item.control === "reverse" ? view.order === "priority" ? "Pinned first" : view.descending ? "High first ↓" : "Low first ↑" : item.label + (active && !interval && !item.mode ? indicator : "");
+    if (item.control === "next") {
+      sort.child(
+        renderTriggerMenu(
+          { skin: SIMIAN_SPACE_SKIN, tokens: simianSpaceTokens(), reducedMotion },
+          {
+            id: item.id,
+            triggerLabel: item.label,
+            anchor: "top_left",
+            focused: item.id === focused,
+            density: "compact",
+            menuAriaLabel: "Sort agents by",
+            open: view.sortCursor !== null,
+            onOpenChange: (open) => {
+              view.sortCursor = open ? view.order : null;
+            },
+            items: orderKeys(enabled).map((key) => ({
+              id: key,
+              label: orders[key],
+              glyph: view.order === key ? "●" : "○",
+              focused: view.sortCursor === key,
+              onAction: () => view.activate(key, handle)
+            }))
+          }
+        )
+      );
+      continue;
+    }
+    const active = item.control === view.range || item.control === view.order || item.control === view.layout;
+    const label3 = item.control === "reverse" ? directionLabel(view.order, view.descending, first) + indicator : item.label + (active && !interval && !item.mode ? indicator : "");
     const group2 = interval ? ranges2 : item.mode ? mode : sort;
     group2.child(
       toggleChip(t, {
@@ -36679,17 +37197,17 @@ function rosterControls(t, view, width, handle, focused, enabled) {
       })
     );
   }
-  const controls = (width < (enabled ? 1030 : 870) ? v_flex7() : h_flex8().items_center().justify_between()).w_full().flex_none().gap(SPACE.s6).child(mode).child(sort);
+  const controls = (width < (enabled ? 1030 : 870) ? v_flex6() : h_flex7().items_center().justify_between()).w_full().flex_none().gap(SPACE.s6).child(mode).child(sort);
   if (width >= 620)
     ranges2.child(
-      div11().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(view.recordingNote)
+      div12().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(view.recordingNote)
     );
-  return v_flex7().flex_none().gap(SPACE.s4).child(controls).child(ranges2);
+  return v_flex6().flex_none().gap(SPACE.s4).child(controls).child(ranges2);
 }
 
 // src/mods/simian-space/views/agents/parts/roster-list.ts
-import { h_flex as h_flex12 } from "gpui-base";
-import { div as div15 } from "gpui-kit";
+import { h_flex as h_flex11 } from "gpui-base";
+import { div as div16 } from "gpui-kit";
 
 // src/mods/simian-space/model/select/snapshot-index.ts
 var STATUS_PRIORITY = {
@@ -36987,7 +37505,7 @@ function attentionSummary(snapshot) {
 }
 
 // src/mods/simian-space/ui/virtual-list.ts
-import { Scrollbar, v_flex as v_flex8, v_virtual_list } from "gpui-base";
+import { Scrollbar, v_flex as v_flex7, v_virtual_list } from "gpui-base";
 function virtualList2(options) {
   const { items, renderItem, getKey, onItemClick } = options;
   if (items.length === 0 && options.emptyZone !== void 0 && options.emptyZone !== null) {
@@ -37028,7 +37546,7 @@ function virtualList2(options) {
       onItemClick(key, cx);
     });
   }
-  let viewport2 = v_flex8().relative().w_full();
+  let viewport2 = v_flex7().relative().w_full();
   if (options.viewportId !== void 0 && options.viewportId.length > 0) {
     viewport2 = viewport2.id(options.viewportId);
   }
@@ -37056,93 +37574,8 @@ function normalizeItemSizes(sizes, count) {
 }
 
 // src/mods/simian-space/views/agents/parts/agent-row.ts
-import { h_flex as h_flex11, v_flex as v_flex11 } from "gpui-base";
-import { div as div14, svg as svg6 } from "gpui-kit";
-
-// src/mods/simian-space/model/presentation.ts
-function planetDiameter(band) {
-  switch (band) {
-    case "small":
-      return 74;
-    case "medium":
-      return 92;
-    case "large":
-      return 112;
-    case "unknown":
-      return 88;
-  }
-}
-var STATUS_PRESENTATION = {
-  working: { glyph: "◈", label: "Working", tone: "working", fillTone: "working" },
-  blocked: { glyph: "!", label: "Needs you", tone: "blocked", fillTone: "blocked" },
-  done: { glyph: "●", label: "Finished", tone: "done", fillTone: "done" },
-  idle: { glyph: "○", label: "Idle", tone: "idle", fillTone: "card" },
-  error: { glyph: "×", label: "Error", tone: "error", fillTone: "error" },
-  unknown: { glyph: "?", label: "Unknown", tone: "dim", fillTone: "card" }
-};
-var FACTORY_KIND_ORDER = [
-  "feature",
-  "fix",
-  "test",
-  "refactor",
-  "docs",
-  "unknown"
-];
-var ISSUE_KIND_PRESENTATION = {
-  feature: { glyph: "◆", label: "Feature", tone: "link" },
-  fix: { glyph: "●", label: "Fix", tone: "working" },
-  test: { glyph: "▲", label: "Test", tone: "done" },
-  refactor: { glyph: "⬡", label: "Refactor", tone: "kindRefactor" },
-  docs: { glyph: "▤", label: "Docs", tone: "muted" },
-  unknown: { glyph: "○", label: "Unknown", tone: "dim" }
-};
-function factoryCardTone(card3, inFamily) {
-  if (card3.discrepancy !== null) return "discrepancy";
-  if (card3.flag !== null) return "cardFlag";
-  if (inFamily) return "family";
-  return ISSUE_KIND_PRESENTATION[card3.kind].tone;
-}
-var SCAN_MODES = [
-  { id: "activity", label: "Activity", legend: "Live working state, tasks, and atmosphere" },
-  {
-    id: "attention",
-    label: "Attention",
-    legend: "Dims quiet planets; highlights requests and paths"
-  },
-  { id: "communication", label: "Communication", legend: "Emphasizes observed message routes" },
-  {
-    id: "consumption",
-    label: "Consumption",
-    legend: "Compares token rates over the same interval"
-  },
-  { id: "context", label: "Context", legend: "Highlights remaining context window capacity" },
-  { id: "ownership", label: "Ownership", legend: "Highlights accounts, software, and providers" }
-];
-var LINE_STATE_PRESENTATION = {
-  active: { label: "ACTIVE", tone: "working" },
-  finishing: { label: "FINISHING", tone: "done" },
-  paused: { label: "PAUSED", tone: "paused" },
-  unknown: { label: "UNKNOWN", tone: "muted" }
-};
-var TRACKER_STATE_LABEL = {
-  open: "Open",
-  closed: "Closed",
-  unknown: "Unknown"
-};
-var KIND_SOURCE_LABEL = {
-  "issue-type": "issue type",
-  label: "label",
-  "title-prefix": "title prefix"
-};
-var SCALE_TITLE = {
-  all: "UNIVERSE",
-  galaxy: "GALAXY",
-  system: "SYSTEM",
-  planet: "PLANET"
-};
-function viewTitleFor(tab, scale) {
-  return tab === "universe" ? SCALE_TITLE[scale] : destinationTitle(tab);
-}
+import { h_flex as h_flex10, v_flex as v_flex10 } from "gpui-base";
+import { div as div15, svg as svg6 } from "gpui-kit";
 
 // src/mods/simian-space/marks/status-badge.ts
 var STATUS_BADGE_TONE = {
@@ -37168,8 +37601,8 @@ function statusBadge(t, status, options) {
 }
 
 // src/mods/simian-space/ui/list-item.ts
-import { h_flex as h_flex9, v_flex as v_flex9 } from "gpui-base";
-import { div as div12 } from "gpui-kit";
+import { h_flex as h_flex8, v_flex as v_flex8 } from "gpui-base";
+import { div as div13 } from "gpui-kit";
 function listItem2(t, options) {
   const tone = options.tone ?? "neutral";
   const spec = KIND_SPEC[options.kind ?? "default"];
@@ -37216,29 +37649,29 @@ function listItem2(t, options) {
   return applyKeyboardFocusMark(root, t, options.focused === true, options.ariaRole ?? "list_item");
 }
 var KIND_SPEC = {
-  compact: kindSpec(h_flex9, rowGap(SPACE.s8, SPACE.s7, SPACE.s8), inlineRow(SPACE.s6)),
-  row: kindSpec(h_flex9, rowGap(SPACE.s8, SPACE.s8, SPACE.s0), inlineRow(SPACE.s6)),
-  inset: kindSpec(h_flex9, rowJustify(SPACE.s8, SPACE.s7, SPACE.s8), inlineRow(SPACE.s6)),
-  tight: kindSpec(h_flex9, rowJustify(SPACE.s8, SPACE.s6, SPACE.s8), inlineRow(SPACE.s6)),
+  compact: kindSpec(h_flex8, rowGap(SPACE.s8, SPACE.s7, SPACE.s8), inlineRow(SPACE.s6)),
+  row: kindSpec(h_flex8, rowGap(SPACE.s8, SPACE.s8, SPACE.s0), inlineRow(SPACE.s6)),
+  inset: kindSpec(h_flex8, rowJustify(SPACE.s8, SPACE.s7, SPACE.s8), inlineRow(SPACE.s6)),
+  tight: kindSpec(h_flex8, rowJustify(SPACE.s8, SPACE.s6, SPACE.s8), inlineRow(SPACE.s6)),
   inline: {
-    root: h_flex9,
+    root: h_flex8,
     applyLayout: rowItems(SPACE.s4, SPACE.s8),
     applyType: (el) => el.text_size(TEXT_SIZE.compact),
     mount: inlineRow(SPACE.s5)
   },
   text: {
-    root: div12,
+    root: div13,
     applyLayout: boxLayout(SPACE.s8, SPACE.s6),
     applyType: (el, t) => el.text_size(TEXT_SIZE.body).text_color(t.textMuted),
     mount: (root, opts) => root.child(opts.titleZone)
   },
-  default: kindSpec(h_flex9, rowGap(SPACE.s10, SPACE.s8, SPACE.s10), mountDefaultRow),
-  stacked: kindSpec(v_flex9, colLayout(SPACE.s8, SPACE.s7, SPACE.s4), mountDirectColumn),
-  "compact-stacked": kindSpec(v_flex9, colLayout(SPACE.s8, SPACE.s6, SPACE.s2), mountDirectColumn),
-  lane: kindSpec(v_flex9, colLayout(SPACE.s9, SPACE.s0, SPACE.s3), mountDirectColumn),
-  card: kindSpec(v_flex9, colLayout(SPACE.s11, SPACE.s11, SPACE.s6), mountCardRow),
-  cells: kindSpec(h_flex9, rowGapItems(SPACE.s12, SPACE.s12), mountCells),
-  strip: kindSpec(h_flex9, applyStripLayout, mountStrip)
+  default: kindSpec(h_flex8, rowGap(SPACE.s10, SPACE.s8, SPACE.s10), mountDefaultRow),
+  stacked: kindSpec(v_flex8, colLayout(SPACE.s8, SPACE.s7, SPACE.s4), mountDirectColumn),
+  "compact-stacked": kindSpec(v_flex8, colLayout(SPACE.s8, SPACE.s6, SPACE.s2), mountDirectColumn),
+  lane: kindSpec(v_flex8, colLayout(SPACE.s9, SPACE.s0, SPACE.s3), mountDirectColumn),
+  card: kindSpec(v_flex8, colLayout(SPACE.s11, SPACE.s11, SPACE.s6), mountCardRow),
+  cells: kindSpec(h_flex8, rowGapItems(SPACE.s12, SPACE.s12), mountCells),
+  strip: kindSpec(h_flex8, applyStripLayout, mountStrip)
 };
 var TONE_PALETTE = {
   neutral: (t) => ({ accent: t.borderStrong, fill: t.cardBg }),
@@ -37331,7 +37764,7 @@ function stopProp(_event, cx) {
   cx.stop_propagation();
 }
 function isolateZoneClick(zone, isolate) {
-  const wrapper = h_flex9().flex_none().items_center().child(zone);
+  const wrapper = h_flex8().flex_none().items_center().child(zone);
   return isolate ? wrapper.on_click(stopProp) : wrapper;
 }
 function inlineRow(headerGap) {
@@ -37342,7 +37775,7 @@ function inlineRow(headerGap) {
     if (leading === null && subtitle === null) {
       next = root.child(opts.titleZone);
     } else {
-      let left = h_flex9().flex_1().min_w(SPACE.s0).items_center().gap(headerGap);
+      let left = h_flex8().flex_1().min_w(SPACE.s0).items_center().gap(headerGap);
       if (leading !== null) left = left.child(leading);
       left = left.child(opts.titleZone);
       if (subtitle !== null) left = left.child(subtitle);
@@ -37354,9 +37787,9 @@ function inlineRow(headerGap) {
 function mountDefaultRow(root, opts, isolate) {
   const leading = opts.leadingZone ?? null;
   const subtitle = opts.subtitleZone?.font_family(HEADING_FONT) ?? null;
-  let stack2 = v_flex9().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(opts.titleZone);
+  let stack2 = v_flex8().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(opts.titleZone);
   if (subtitle !== null) stack2 = stack2.child(subtitle);
-  let left = h_flex9().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6);
+  let left = h_flex8().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6);
   if (leading !== null) left = left.child(leading);
   return appendRowTrailing(root.child(left.child(stack2)), SPACE.s6, opts, isolate);
 }
@@ -37378,15 +37811,15 @@ function mountCardRow(root, opts, isolate) {
   const meta = opts.metaZone ?? null;
   const trailing = opts.trailingZone ?? null;
   const action = opts.actionZone ?? null;
-  let headerLeft = h_flex9().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s8);
+  let headerLeft = h_flex8().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s8);
   if (leading !== null) headerLeft = headerLeft.child(leading);
-  let headerRow = h_flex9().w_full().items_center().justify_between().gap(SPACE.s8).child(headerLeft.child(opts.titleZone));
+  let headerRow = h_flex8().w_full().items_center().justify_between().gap(SPACE.s8).child(headerLeft.child(opts.titleZone));
   if (trailing !== null) headerRow = headerRow.child(isolateZoneClick(trailing, isolate));
   let next = root.child(headerRow);
   if (meta !== null) next = next.child(meta);
   if (subtitle !== null) next = next.child(subtitle);
   if (action !== null) {
-    const actionRow = h_flex9().w_full().items_center().pt(SPACE.s2).child(action);
+    const actionRow = h_flex8().w_full().items_center().pt(SPACE.s2).child(action);
     next = next.child(isolate ? actionRow.on_click(stopProp) : actionRow);
   }
   return next;
@@ -37415,7 +37848,7 @@ function appendRowTrailing(root, headerGap, opts, isolate) {
   const action = opts.actionZone ?? null;
   if (meta === null && trailing === null && action === null) return root;
   if (meta !== null && trailing === null && action === null) return root.child(meta);
-  let right = h_flex9().flex_none().items_center().gap(headerGap);
+  let right = h_flex8().flex_none().items_center().gap(headerGap);
   if (meta !== null) right = right.child(meta);
   if (trailing !== null) right = right.child(isolateZoneClick(trailing, isolate));
   if (action !== null) right = right.child(isolateZoneClick(action, isolate));
@@ -37423,19 +37856,19 @@ function appendRowTrailing(root, headerGap, opts, isolate) {
 }
 
 // src/mods/simian-space/views/agents/parts/agent-usage.ts
-import { v_flex as v_flex10 } from "gpui-base";
-import { div as div13 } from "gpui-kit";
+import { v_flex as v_flex9 } from "gpui-base";
+import { div as div14 } from "gpui-kit";
 function agentUsage(t, body, scale) {
   const share = contextShare2(body);
   const total = totalRate(body);
   const copy = usageText(body);
   const ink = share !== null && share >= 0.8 ? t.contextFull : t.text;
-  const line = (text2, color2) => div13().text_size(TEXT_SIZE.caption).text_color(color2).truncate().child(text2);
-  const bar = (fraction, color2) => div13().w(152).h(SPACE.s3).bg(t.borderStrong).child(
-    div13().h_full().w(fraction > 0 ? Math.max(1, 152 * Math.min(1, fraction)) : 0).bg(color2)
+  const line = (text2, color2) => div14().text_size(TEXT_SIZE.caption).text_color(color2).truncate().child(text2);
+  const bar = (fraction, color2) => div14().w(152).h(SPACE.s3).bg(t.borderStrong).child(
+    div14().h_full().w(fraction > 0 ? Math.max(1, 152 * Math.min(1, fraction)) : 0).bg(color2)
   );
   const comparison = scale?.highest ? `Compared with the busiest agent, ${scale.highest.label}` : "Read and Written compared with the busiest agent";
-  const block = v_flex10().min_w(SPACE.s0).gap(SPACE.s2).tooltip(`${copy.tip}
+  const block = v_flex9().min_w(SPACE.s0).gap(SPACE.s2).tooltip(`${copy.tip}
 ${comparison}`);
   block.child(line(copy.context, ink));
   block.child(bar(share ?? 0, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
@@ -37445,7 +37878,7 @@ ${comparison}`);
 }
 
 // src/mods/simian-space/views/agents/parts/portrait.ts
-import { h_flex as h_flex10 } from "gpui-base";
+import { h_flex as h_flex9 } from "gpui-base";
 import { image, svg as svg5 } from "gpui-kit";
 
 // src/mods/simian-space/model/body/orbit-rate.ts
@@ -37495,7 +37928,7 @@ function providerMark(body, identity2 = agentIdentity(body)) {
 function portrait(t, body, moons, path, reducedMotion) {
   const frame3 = 46;
   const diameter = Math.round(30 * modelScale(body));
-  const cluster = h_flex10().relative().items_center().justify_center().size(frame3).flex_none();
+  const cluster = h_flex9().relative().items_center().justify_center().size(frame3).flex_none();
   if (moons.length)
     cluster.child(
       svg5(ART.orbit).size(frame3).absolute().left(SPACE.s0).top(SPACE.s0).text_color(t.cyanMuted)
@@ -37534,7 +37967,7 @@ function renderAgentRow(props2) {
   const name = renderAgentNameCell(t, body, loc, selected, isCard);
   if (props2.flow && !isCard)
     name.child(
-      div14().truncate().text_color(t.textMuted).text_size(TEXT_SIZE.caption).tooltip(loc.inline).child(body.systemName)
+      div15().truncate().text_color(t.textMuted).text_size(TEXT_SIZE.caption).tooltip(loc.inline).child(body.systemName)
     );
   const badge3 = renderAgentStatusCell(t, body, hostUnavailable, nowMs);
   const now = renderAgentNowCell(t, body, isCard);
@@ -37555,13 +37988,13 @@ function renderAgentRow(props2) {
   const brand = props2.world?.identity ?? agentIdentity(body);
   const mark = providerMark(body, brand);
   if (isCard) {
-    const info = v_flex11().flex_1().min_w(SPACE.s0).gap(SPACE.s2);
+    const info = v_flex10().flex_1().min_w(SPACE.s0).gap(SPACE.s2);
     if (props2.stacked) {
-      info.child(name.flex_none()).child(h_flex11().items_center().gap(SPACE.s4).child(mark).child(badge3)).child(now);
+      info.child(name.flex_none()).child(h_flex10().items_center().gap(SPACE.s4).child(mark).child(badge3)).child(now);
     } else {
-      info.child(h_flex11().w_full().items_center().gap(SPACE.s8).child(name).child(badge3)).child(
-        h_flex11().items_center().gap(SPACE.s6).child(mark).child(
-          div14().text_size(TEXT_SIZE.compact).text_color(t.textMuted).w(76).flex_none().tooltip(formatSoftwareLine(body)).truncate().child(body.modelName ?? body.software ?? brand.providerLabel)
+      info.child(h_flex10().w_full().items_center().gap(SPACE.s8).child(name).child(badge3)).child(
+        h_flex10().items_center().gap(SPACE.s6).child(mark).child(
+          div15().text_size(TEXT_SIZE.compact).text_color(t.textMuted).w(76).flex_none().tooltip(formatSoftwareLine(body)).truncate().child(body.modelName ?? body.software ?? brand.providerLabel)
         ).child(now.flex_1().tooltip(formatAgentNowCell(body).text))
       );
     }
@@ -37573,13 +38006,13 @@ function renderAgentRow(props2) {
       cellZones: props2.flow && !props2.stacked ? [info, props2.flow(body, "cell")] : [info]
     });
   }
-  const provider = h_flex11().w(AGENT_COL_WIDTH.provider).items_center().gap(SPACE.s6).id(`agent-provider-${body.id}`).tooltip(`${brand.providerLabel} · ${formatSoftwareLine(body)}`).child(mark).child(
-    v_flex11().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(
-      div14().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).truncate().child(
+  const provider = h_flex10().w(AGENT_COL_WIDTH.provider).items_center().gap(SPACE.s6).id(`agent-provider-${body.id}`).tooltip(`${brand.providerLabel} · ${formatSoftwareLine(body)}`).child(mark).child(
+    v_flex10().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(
+      div15().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).truncate().child(
         brand.provider === "unknown" ? body.software ?? "Provider not known" : brand.providerLabel
       )
     ).child(
-      div14().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(formatModel(body))
+      div15().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(formatModel(body))
     )
   );
   const cellZones = [
@@ -37590,7 +38023,7 @@ function renderAgentRow(props2) {
   ];
   if (props2.showContextCol) {
     cellZones.push(
-      div14().w(AGENT_COL_WIDTH.context).child(agentUsage(t, body, props2.peak))
+      div15().w(AGENT_COL_WIDTH.context).child(agentUsage(t, body, props2.peak))
     );
   }
   if (props2.flow) cellZones.push(props2.flow(body, "cell"));
@@ -37602,31 +38035,31 @@ function renderAgentRow(props2) {
   });
 }
 function renderAgentNameCell(t, body, loc, selected, isCard) {
-  return v_flex11().when(isCard, (el) => el.flex_1()).when(!isCard, (el) => el.w(AGENT_COL_WIDTH.name)).min_w(SPACE.s0).gap(SPACE.s2).child(
-    h_flex11().items_center().gap(SPACE.s6).when(
+  return v_flex10().when(isCard, (el) => el.flex_1()).when(!isCard, (el) => el.w(AGENT_COL_WIDTH.name)).min_w(SPACE.s0).gap(SPACE.s2).child(
+    h_flex10().items_center().gap(SPACE.s6).when(
       body.pinned === true,
       (el) => el.child(svg6(ICONS.pin).size(ICON_SIZE.xs).flex_none().text_color(t.cyan))
     ).child(
-      div14().font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(bodyLabel(body))
+      div15().font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(bodyLabel(body))
     )
   ).child(
-    div14().when(isCard, (el) => el.id(`agent-loc-compact-${body.id}`).tooltip(loc.inline)).text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(
+    div15().when(isCard, (el) => el.id(`agent-loc-compact-${body.id}`).tooltip(loc.inline)).text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(
       isCard ? formatAgentCompactLocation(body.address, loc) : `${body.address} · ${body.software ?? "Unknown"}`
     )
   );
 }
 function renderAgentLocationCell(t, bodyId, loc) {
   const machineSubline = loc.separateHostMachine !== null ? `${loc.placedMachineName} · host: ${loc.separateHostMachine}` : loc.placedMachineName;
-  return v_flex11().id(`agent-loc-wide-${bodyId}`).w(AGENT_COL_WIDTH.location).min_w(SPACE.s0).gap(SPACE.s2).tooltip(loc.inline).child(
-    div14().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).truncate().child(loc.placedSystemName)
+  return v_flex10().id(`agent-loc-wide-${bodyId}`).w(AGENT_COL_WIDTH.location).min_w(SPACE.s0).gap(SPACE.s2).tooltip(loc.inline).child(
+    div15().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).truncate().child(loc.placedSystemName)
   ).child(
-    div14().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(machineSubline)
+    div15().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(machineSubline)
   );
 }
 function renderAgentStatusCell(t, body, hostUnavailable, nowMs) {
   const shortAge = body.status === "blocked" ? formatShortAge(body.sinceMs, nowMs, body.sinceSource) : null;
   const fullAge = body.status === "blocked" && body.sinceMs !== null ? formatAgeLabel(body.sinceMs, nowMs, body.sinceSource) : null;
-  return div14().flex_none().w(AGENT_COL_WIDTH.status).overflow_hidden().child(
+  return div15().flex_none().w(AGENT_COL_WIDTH.status).overflow_hidden().child(
     statusBadge(t, body.status, {
       compact: true,
       lastKnown: hostUnavailable,
@@ -37638,7 +38071,7 @@ function renderAgentStatusCell(t, body, hostUnavailable, nowMs) {
 function renderAgentNowCell(t, body, isCard) {
   const nowCell = formatAgentNowCell(body);
   const color2 = body.status === "blocked" ? nowCell.muted ? t.textMuted : t.blocked : nowCell.muted ? t.textDim : t.textMuted;
-  return div14().when(!isCard, (el) => el.flex_1()).min_w(SPACE.s0).text_size(TEXT_SIZE.lead).text_color(color2).truncate().child(nowCell.text);
+  return div15().when(!isCard, (el) => el.flex_1()).min_w(SPACE.s0).text_size(TEXT_SIZE.lead).text_color(color2).truncate().child(nowCell.text);
 }
 
 // src/mods/simian-space/views/agents/parts/roster-list.ts
@@ -37688,10 +38121,10 @@ function renderAgentsRosterList(props2) {
   });
 }
 function renderAgentsColumnHeader(t, showContextCol, flow = false) {
-  return h_flex12().w_full().px(SPACE.s14).py(SPACE.s8).gap(SPACE.s12).text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textDim).child(div15().w(AGENT_COL_WIDTH.portrait).child("ORBIT")).child(div15().w(AGENT_COL_WIDTH.name).child("AGENT / TYPE")).child(div15().w(AGENT_COL_WIDTH.provider).child("PROVIDER / MODEL")).when(!flow, (el) => el.child(div15().w(AGENT_COL_WIDTH.location).child("LOCATION"))).child(div15().w(AGENT_COL_WIDTH.status).child("STATUS")).when(
+  return h_flex11().w_full().px(SPACE.s14).py(SPACE.s8).gap(SPACE.s12).text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textDim).child(div16().w(AGENT_COL_WIDTH.portrait).child("ORBIT")).child(div16().w(AGENT_COL_WIDTH.name).child("AGENT / TYPE")).child(div16().w(AGENT_COL_WIDTH.provider).child("PROVIDER / MODEL")).when(!flow, (el) => el.child(div16().w(AGENT_COL_WIDTH.location).child("LOCATION"))).child(div16().w(AGENT_COL_WIDTH.status).child("STATUS")).when(
     showContextCol,
-    (hdr) => hdr.child(div15().w(AGENT_COL_WIDTH.context).child("CONTEXT · TOKENS/MIN VS TOP"))
-  ).when(flow, (el) => el.child(div15().w(186).child("FLOW"))).child(div15().flex_1().child("NOW"));
+    (hdr) => hdr.child(div16().w(AGENT_COL_WIDTH.context).child("CONTEXT · TOKENS/MIN VS TOP"))
+  ).when(flow, (el) => el.child(div16().w(186).child("FLOW"))).child(div16().flex_1().child("NOW"));
 }
 function renderAgentsSummary(t, sorted, showContextCol, compact, failures = 0) {
   const summaryParts = formatAgentsSummary({
@@ -37699,11 +38132,11 @@ function renderAgentsSummary(t, sorted, showContextCol, compact, failures = 0) {
     showContextCol,
     compact
   });
-  return h_flex12().id("agents-summary").items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(
-    div15().child(failures ? `${summaryParts.leading} · ${failures} failed` : summaryParts.leading)
-  ).child(div15().child("·")).child(
-    div15().id("agents-summary-unseen").tooltip(AGENTS_UNSEEN_TOOLTIP).child(summaryParts.unseen)
-  ).child(div15().child("·")).child(div15().child(summaryParts.trailing));
+  return h_flex11().id("agents-summary").items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(
+    div16().child(failures ? `${summaryParts.leading} · ${failures} failed` : summaryParts.leading)
+  ).child(div16().child("·")).child(
+    div16().id("agents-summary-unseen").tooltip(AGENTS_UNSEEN_TOOLTIP).child(summaryParts.unseen)
+  ).child(div16().child("·")).child(div16().child(summaryParts.trailing));
 }
 
 // src/mods/simian-space/model/flow/summary.ts
@@ -37963,20 +38396,22 @@ function renderAgentsTab(props2) {
   const usageOffBanner = index.usage === "off" ? renderAgentsUsageOffBanner(t, handlers.onOpenUsageSettings) : null;
   if (sorted.length === 0) {
     return agentsTabLayout({
-      headerZone: usageOffBanner !== null ? v_flex12().w_full().flex_none().gap(SPACE.s6).child(headerZone).child(usageOffBanner) : headerZone,
+      headerZone: usageOffBanner !== null ? v_flex11().w_full().flex_none().gap(SPACE.s6).child(headerZone).child(usageOffBanner) : headerZone,
       bodyZone: renderEmptyRosterCard(t, props2.onDemo)
     });
   }
   const view = props2.agentsView ?? new AgentRosterView();
   if (canvasWidth >= (showContextCol ? 760 : compactSortWidth)) view.sortCursor = null;
-  const header = v_flex12().w_full().flex_none().gap(SPACE.s6).child(headerZone).child(
+  const header = v_flex11().w_full().flex_none().gap(SPACE.s6).child(headerZone).child(
     rosterControls(
       t,
       view,
       canvasWidth,
       props2.scrollHandle ?? null,
       props2.focusedMemberId ?? null,
-      showContextCol
+      showContextCol,
+      sorted[0]?.status,
+      props2.reducedMotion
     )
   );
   if (usageOffBanner !== null) {
@@ -37984,16 +38419,16 @@ function renderAgentsTab(props2) {
   } else {
     const totals = usageSummary(sorted);
     const top = totals.highest;
-    const line = h_flex13().items_center().flex_wrap().gap(SPACE.s6).text_color(t.text).text_size(TEXT_SIZE.body).tooltip(
+    const line = h_flex12().items_center().flex_wrap().gap(SPACE.s6).text_color(t.text).text_size(TEXT_SIZE.body).tooltip(
       `Tokens per minute over five minutes, including helpers. ${totals.reported} of ${sorted.length} agents reported. Read includes cached input.`
     ).child(
-      div16().whitespace_normal().child(
+      div17().whitespace_normal().child(
         totals.reported ? `Read ${totals.read} · Written ${totals.written} / min` : "Tokens/min · Not reported"
       )
     );
     if (top)
       line.child(
-        button2(t, {
+        button(t, {
           id: "agents-most-tokens",
           focused: props2.focusedMemberId === "agents-most-tokens",
           size: "xs",
@@ -38002,7 +38437,7 @@ function renderAgentsTab(props2) {
         })
       );
     line.child(
-      button2(t, {
+      button(t, {
         id: "agents-full",
         focused: props2.focusedMemberId === "agents-full",
         size: "xs",
@@ -38015,28 +38450,6 @@ function renderAgentsTab(props2) {
       })
     );
     header.child(line);
-  }
-  if (view.sortCursor) {
-    const menu2 = renderMenu(
-      { skin: SIMIAN_SPACE_SKIN, tokens: simianSpaceTokens(), reducedMotion: props2.reducedMotion },
-      {
-        id: "agents-order-menu",
-        ariaLabel: "Sort agents by",
-        density: "compact",
-        items: orderKeys(showContextCol).map((key) => ({
-          id: key,
-          label: orders[key],
-          glyph: view.order === key ? "●" : "○",
-          focused: view.sortCursor === key,
-          onAction: () => view.activate(key, props2.scrollHandle ?? null)
-        }))
-      }
-    );
-    return agentsTabLayout({
-      headerZone: header,
-      narrow: canvasWidth < 306,
-      bodyZone: scrollArea2({ id: "agents-order-scroll", fill: true, contentZone: menu2 })
-    });
   }
   if (view.layout === "tiles" && props2.stripZone)
     return agentsTabLayout({
@@ -38073,14 +38486,14 @@ function renderAgentsTab(props2) {
   });
 }
 function renderEmptyRosterCard(t, onDemo) {
-  return v_flex12().w_full().items_center().pt(SPACE.s20).child(
-    v_flex12().w_full().max_w(320).items_center().gap(SPACE.s8).child(image2(planetArtPath("agent")).size(72)).child(
-      emptyState2(t, {
+  return v_flex11().w_full().items_center().pt(SPACE.s20).child(
+    v_flex11().w_full().max_w(320).items_center().gap(SPACE.s8).child(image2(planetArtPath("agent")).size(72)).child(
+      emptyState(t, {
         variant: "panel",
         size: "md",
         title: "No live agents detected.",
         description: "Running agents appear here when connected.",
-        actionZone: onDemo ? button2(t, {
+        actionZone: onDemo ? button(t, {
           id: "agents-demo",
           label: "View Demo",
           tone: "accent",
@@ -38091,8 +38504,8 @@ function renderEmptyRosterCard(t, onDemo) {
   );
 }
 function renderPopulatedRosterCard(t, compact, showContextCol, listZone, flow) {
-  const headerZones = !compact ? [renderAgentsColumnHeader(t, showContextCol, flow), separator2(t)] : [];
-  return panel2(t, {
+  const headerZones = !compact ? [renderAgentsColumnHeader(t, showContextCol, flow), separator(t)] : [];
+  return panel(t, {
     id: "agents-table-card",
     surface: "dense",
     tone: "neutral",
@@ -38103,16 +38516,16 @@ function renderPopulatedRosterCard(t, compact, showContextCol, listZone, flow) {
   });
 }
 function renderAgentsUsageOffBanner(t, onOpenUsageSettings) {
-  const banner = h_flex13().id("agents-usage-off-link").w_full().px(SPACE.s10).py(SPACE.s5).items_center().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.cyan).cursor_pointer().tooltip(AGENT_USAGE_OFF_TOOLTIP).hover((s) => s.bg(t.hoverBg).border_color(t.cyanMuted)).child(AGENTS_USAGE_OFF_BANNER);
+  const banner = h_flex12().id("agents-usage-off-link").w_full().px(SPACE.s10).py(SPACE.s5).items_center().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.cyan).cursor_pointer().tooltip(AGENT_USAGE_OFF_TOOLTIP).hover((s) => s.bg(t.hoverBg).border_color(t.cyanMuted)).child(AGENTS_USAGE_OFF_BANNER);
   return onPressClick(banner, "agents-usage-off-link", (_e, cx) => onOpenUsageSettings?.(cx));
 }
 
 // src/mods/simian-space/views/agents/parts/agent-strip.ts
 import { h_flex as h_flex14, v_flex as v_flex13 } from "gpui-base";
-import { div as div19, image as image5, svg as svg7 } from "gpui-kit";
+import { div as div20, image as image5, svg as svg7 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/carousel/carousel.ts
-import { div as div17, image as image3 } from "gpui-kit";
+import { div as div18, image as image3 } from "gpui-kit";
 var SLIDE_SCHEMA = {
   value: "string",
   index: "number",
@@ -38390,7 +38803,7 @@ function renderCarousel(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [controls, position]
-  }) ?? div17().id(options.id);
+  }) ?? div18().id(options.id);
 }
 function syncState(o, fallbackIndex) {
   const count = o.count !== void 0 && Number.isFinite(o.count) ? Math.max(0, Math.trunc(o.count)) : 0;
@@ -38438,7 +38851,7 @@ function cleanKey(raw) {
 }
 
 // src/mods/simian-space/bodies/moon.ts
-import { div as div18, image as image4 } from "gpui-kit";
+import { div as div19, image as image4 } from "gpui-kit";
 var MOON_TONE_COLOR = {
   working: (t) => t.working,
   blocked: (t) => t.blocked,
@@ -38467,7 +38880,7 @@ function moonBody(t, props2) {
   const hasPosition = props2.left !== void 0 && props2.top !== void 0;
   const innerDiameter = Math.max(MOON_MIN_INNER_DIAMETER_PX, props2.diameter - MOON_RING_INSET_PX);
   const thumbSize = Math.max(MOON_MIN_THUMB_SIZE_PX, innerDiameter - alertSpec.borderWidth * 2);
-  const root = div18();
+  const root = div19();
   if (props2.id !== void 0) root.id(props2.id);
   if (hasPosition) {
     root.absolute().left(props2.left ?? SPACE.s0).top(props2.top ?? SPACE.s0);
@@ -38488,11 +38901,11 @@ function moonBody(t, props2) {
     root.tooltip(props2.tooltip);
   }
   root.child(
-    div18().size(innerDiameter).rounded(innerDiameter / 2).bg(t.canvasBg).border(alertSpec.borderWidth).border_color(ringColor).child(image4(props2.thumbSrc).size(thumbSize))
+    div19().size(innerDiameter).rounded(innerDiameter / 2).bg(t.canvasBg).border(alertSpec.borderWidth).border_color(ringColor).child(image4(props2.thumbSrc).size(thumbSize))
   );
   if (alertSpec.glyph !== null) {
     root.child(
-      div18().absolute().right(-SPACE.s4).top(-SPACE.s4).size(CONTROL.alertBadgeSmSize).rounded(RADIUS.indicatorSm).bg(ringColor).text_color(t.canvasBg).flex().items_center().justify_center().text_size(TEXT_SIZE.caption).font_bold().child(alertSpec.glyph)
+      div19().absolute().right(-SPACE.s4).top(-SPACE.s4).size(CONTROL.alertBadgeSmSize).rounded(RADIUS.indicatorSm).bg(ringColor).text_color(t.canvasBg).flex().items_center().justify_center().text_size(TEXT_SIZE.caption).font_bold().child(alertSpec.glyph)
     );
   }
   const marked = applyKeyboardFocusMark(
@@ -38508,6 +38921,116 @@ function moonBody(t, props2) {
 function agentStripSpace(width, height) {
   if (width < 202 || height < 525) return 0;
   return width < 306 ? 337 : 295;
+}
+
+// src/mods/simian-space/ui/scroll-area.ts
+import { h_flex as h_flex13, v_flex as v_flex12 } from "gpui-base";
+var CONTAINER_FACTORY = {
+  y: () => v_flex12(),
+  x: () => h_flex13()
+};
+var OVERFLOW_APPLIER = {
+  y: {
+    visible: (container) => container.overflow_y_scrollbar(),
+    hidden: (container) => container.overflow_y_scroll()
+  },
+  x: {
+    visible: (container) => container.overflow_x_scrollbar(),
+    hidden: (container) => container.overflow_x_scroll()
+  }
+};
+var FILL_APPLIER = {
+  y: (container) => container.flex_1().min_h(SPACE.s0),
+  x: (container) => container.flex_1().min_w(SPACE.s0)
+};
+var ALIGN_APPLIER = {
+  stretch: (container) => container,
+  start: (container) => container.items_start(),
+  center: (container) => container.items_center()
+};
+var JUSTIFY_APPLIER = {
+  start: (container) => container,
+  center: (container) => container.justify_center()
+};
+function scrollArea2(options) {
+  const axis = options.axis ?? "y";
+  const scrollbar = options.scrollbar ?? "visible";
+  const align = options.align ?? "stretch";
+  const justify = options.justify ?? "start";
+  let container = CONTAINER_FACTORY[axis]();
+  if (options.id !== void 0 && options.id.length > 0) {
+    container = container.id(options.id);
+  }
+  container = applyDimensions2(
+    container,
+    axis,
+    options.width,
+    options.height,
+    options.fill === true,
+    options.fullHeight === true
+  );
+  container = OVERFLOW_APPLIER[axis][scrollbar](container);
+  container = ALIGN_APPLIER[align](container);
+  container = JUSTIFY_APPLIER[justify](container);
+  if (options.handle !== void 0 && options.handle !== null) {
+    container = container.track_scroll(options.handle);
+  }
+  if (options.padding !== void 0) {
+    container = applyPadding(container, options.padding);
+  }
+  if (options.gap !== void 0) {
+    container = container.gap(options.gap);
+  }
+  if (options.contentZone !== void 0 && options.contentZone !== null) {
+    container = container.child(options.contentZone);
+  }
+  if (options.itemZones !== void 0 && options.itemZones.length > 0) {
+    container = container.children([...options.itemZones]);
+  }
+  return container;
+}
+function applyDimensions2(container, axis, width, height, fill, fullHeight) {
+  let next = container;
+  if (width !== void 0) {
+    next = next.w(width);
+    if (fullHeight && height === void 0) {
+      next = next.h_full();
+    }
+    if (axis === "y" || !fill) {
+      next = next.flex_none();
+    }
+  } else {
+    if (axis === "y") {
+      next = next.w_full();
+    }
+    if (fullHeight && height === void 0) {
+      next = next.h_full();
+    }
+  }
+  if (height !== void 0) {
+    next = next.h(height);
+    if (axis === "x" || !fill) {
+      next = next.flex_none();
+    }
+  }
+  const hasAxisExtent = axis === "y" ? height !== void 0 : width !== void 0;
+  if (fill && !hasAxisExtent) {
+    next = FILL_APPLIER[axis](next);
+  }
+  return next;
+}
+function applyPadding(container, padding) {
+  if (typeof padding === "number") {
+    return container.p(padding);
+  }
+  let next = container;
+  if (padding.x !== void 0) next = next.px(padding.x);
+  if (padding.y !== void 0) next = next.py(padding.y);
+  if (padding.top !== void 0) next = next.pt(padding.top);
+  if (padding.right !== void 0) next = next.pr(padding.right);
+  if (padding.bottom !== void 0) next = next.pb(padding.bottom);
+  if (padding.left !== void 0) next = next.pl(padding.left);
+  return next;
 }
 
 // src/mods/simian-space/views/agents/parts/agent-strip.ts
@@ -38543,7 +39066,7 @@ function renderAgentStrip(p) {
   const arrow = (direction) => {
     const previous = direction === "previous";
     const label3 = previous ? "Previous planet" : "Next planet";
-    return button2(p.t, {
+    return button(p.t, {
       id: `agent-strip-${direction}`,
       size: "icon",
       label: previous ? "←" : "→",
@@ -38560,7 +39083,7 @@ function renderAgentStrip(p) {
   if (planets.length > 1) {
     strip.child(
       h_flex14().items_center().gap(gap).child(arrow("previous")).child(
-        div19().id("agent-strip-position").text_size(TEXT_SIZE.body).text_color(p.t.textMuted).child(`${api.index() + 1} / ${planets.length}`)
+        div20().id("agent-strip-position").text_size(TEXT_SIZE.body).text_color(p.t.textMuted).child(`${api.index() + 1} / ${planets.length}`)
       ).child(arrow("next"))
     );
   }
@@ -38602,7 +39125,7 @@ function renderGrid(p, peak) {
     ) / count
   ) * count;
   const last = Math.min(first + count, bodies.length);
-  const move = (step) => button2(p.t, {
+  const move = (step) => button(p.t, {
     id: step < 0 ? "agents-tiles-prev" : "agents-tiles-next",
     label: step < 0 ? "←" : "→",
     size: "icon",
@@ -38617,7 +39140,7 @@ function renderGrid(p, peak) {
   if (count < bodies.length)
     grid.child(
       h_flex14().flex_none().items_center().gap(gap).child(move(-1)).child(
-        div19().text_size(TEXT_SIZE.body).text_color(p.t.textMuted).child(`${first + 1}–${last} / ${bodies.length}`)
+        div20().text_size(TEXT_SIZE.body).text_color(p.t.textMuted).child(`${first + 1}–${last} / ${bodies.length}`)
       ).child(move(1))
     );
   const lines = [];
@@ -38669,7 +39192,7 @@ function renderTile(p, peak, planet2, active, visible2 = true) {
   const narrow = p.canvasWidth < 306;
   const off = p.index.usage === "off";
   const info = (narrow ? h_flex14().flex_wrap().w(SIDE * 2 + SPACE.s5) : v_flex13().w(SIDE)).gap(SPACE.s5).children([
-    ...off ? [metric(t, visible2, "◔", "Off", t.textDim, "Token numbers are off")] : [],
+    ...off ? [metric(t, visible2, "◔", "Off", t.textDim, AGENT_USAGE_OFF_TOOLTIP)] : [],
     metric(t, visible2, "◷", age, t.text, ageTip),
     metric(t, visible2, "◌", String(moons.length), t.textMuted, "Direct helpers")
   ]);
@@ -38687,7 +39210,7 @@ ${usageText(moon).tip}`}` : void 0,
       onClick: visible2 ? (cx) => p.navigate(moon.id, true, cx) : void 0
     })
   );
-  const stack2 = !moons.length ? div19().w(SIDE) : visible2 ? scrollArea2({
+  const stack2 = !moons.length ? div20().w(SIDE) : visible2 ? scrollArea2({
     id: `agent-stack-${planet2.id}`,
     width: SIDE,
     height: FRAME,
@@ -38705,14 +39228,14 @@ ${usageText(moon).tip}`}` : void 0,
     )
   ).child(
     v_flex13().px(SPACE.s12).pt(SPACE.s8).gap(SPACE.s3).child(
-      div19().text_size(TEXT_SIZE.titleSm).text_color(active ? t.cyan : t.text).truncate().child(name)
+      div20().text_size(TEXT_SIZE.titleSm).text_color(active ? t.cyan : t.text).truncate().child(name)
     ).child(
       h_flex14().items_center().gap(SPACE.s6).text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(providerMark(planet2, brand)).when(
         !narrow && brand.provider !== "unknown",
         (el) => el.child(
           image5(brand.icon).size(SPACE.s18).flex_none().accessibility_label(brand.label)
         )
-      ).child(div19().min_w(SPACE.s0).truncate().child(software))
+      ).child(div20().min_w(SPACE.s0).truncate().child(software))
     ).when(visible2, (el) => el.tooltip(`${name}
 ${software}`))
   ).child(
@@ -38720,23 +39243,23 @@ ${software}`))
   ).when(
     !off,
     (el) => el.child(
-      div19().px(SPACE.s10).pb(SPACE.s4).child(agentUsage(t, planet2, peak))
+      div20().px(SPACE.s10).pb(SPACE.s4).child(agentUsage(t, planet2, peak))
     )
   ).when(visible2 && !!p.flow && !narrow, (el) => p.flow ? el.child(p.flow(planet2, "card")) : el).when(narrow, (el) => el.child(h_flex14().w_full().justify_center().pb(SPACE.s4).child(info))).child(
-    h_flex14().px(SPACE.s10).py(SPACE.s5).bg(t.scrimPlate).items_center().gap(SPACE.s8).text_size(TEXT_SIZE.caption).text_color(status).child(div19().flex_none().child(`${state.glyph} ${state.label}`)).child(
-      waiting ? button2(t, {
+    h_flex14().px(SPACE.s10).py(SPACE.s5).bg(t.scrimPlate).items_center().gap(SPACE.s8).text_size(TEXT_SIZE.caption).text_color(status).child(div20().flex_none().child(`${state.glyph} ${state.label}`)).child(
+      waiting ? button(t, {
         id: waiting.parentId === planet2.id ? `agent-request-${waiting.id}` : `agent-request-via-${planet2.id}-${waiting.id}`,
         label: `! ${bodyLabel(waiting).slice(0, 14)}${waitAge ? ` · ${waitAge}` : ""}`,
         tooltip: `${bodyLabel(waiting)} needs you`,
         size: "xs",
         tone: "attention",
         onClick: (cx) => p.navigate(waiting.id, true, cx)
-      }) : div19().text_color(t.textMuted).truncate().child(planet2.systemName)
+      }) : div20().text_color(t.textMuted).truncate().child(planet2.systemName)
     )
   );
 }
 function metric(t, visible2, glyph, value, color2, label3) {
-  return h_flex14().w(SIDE).justify_end().gap(SPACE.s4).text_size(TEXT_SIZE.caption).when(visible2, (el) => el.tooltip(`${label3}: ${value ?? "Not reported"}`)).text_color(value === null ? t.textDim : color2).child(value ?? "–").child(div19().w(SPACE.s14).text_center().child(glyph));
+  return h_flex14().w(SIDE).justify_end().gap(SPACE.s4).text_size(TEXT_SIZE.caption).when(visible2, (el) => el.tooltip(`${label3}: ${value ?? "Not reported"}`)).text_color(value === null ? t.textDim : color2).child(value ?? "–").child(div20().w(SPACE.s14).text_center().child(glyph));
 }
 function renderOrbit(p, planet2, moons, visible2, path, motion) {
   const size2 = Math.round(72 * modelScale(planet2));
@@ -38754,7 +39277,7 @@ function renderOrbit(p, planet2, moons, visible2, path, motion) {
     )
   ).children(
     (motion?.pending ?? []).map(
-      (pending2) => div19().id(`agent-preload-${planet2.id}-${pending2}`).absolute().top(30).left(30).on_size_change((sz) => {
+      (pending2) => div20().id(`agent-preload-${planet2.id}-${pending2}`).absolute().top(30).left(30).on_size_change((sz) => {
         if (sz.width > 0) motion?.loaded(pending2);
       }).child(image5(pending2)).opacity(PRELOAD_OPACITY)
     )
@@ -38772,7 +39295,7 @@ function colorFor(t, b) {
 
 // src/mods/simian-space/views/events/index.ts
 import { h_flex as h_flex16 } from "gpui-base";
-import { div as div21 } from "gpui-kit";
+import { div as div22 } from "gpui-kit";
 
 // src/mods/simian-space/model/format/event.ts
 function formatEventTitle(ev) {
@@ -38813,12 +39336,12 @@ function formatEventRowHeader(ev, bodyAddress, compact) {
 import { v_flex as v_flex14 } from "gpui-base";
 function eventsTabLayout(props2) {
   const { t, compact, headerZone, noteZone, filterZone, listZone } = props2;
-  return v_flex14().w_full().flex_1().min_h(SPACE.s0).px(compact ? SPACE.s14 : SPACE.s24).py(SPACE.s20).gap(SPACE.s12).child(headerZone).child(noteZone).child(filterZone).child(panel2(t, { surface: "dense", padding: "none", gap: "none", contentZone: listZone }));
+  return v_flex14().w_full().flex_1().min_h(SPACE.s0).px(compact ? SPACE.s14 : SPACE.s24).py(SPACE.s20).gap(SPACE.s12).child(headerZone).child(noteZone).child(filterZone).child(panel(t, { surface: "dense", padding: "none", gap: "none", contentZone: listZone }));
 }
 
 // src/mods/simian-space/views/events/parts/event-row.ts
 import { h_flex as h_flex15 } from "gpui-base";
-import { div as div20 } from "gpui-kit";
+import { div as div21 } from "gpui-kit";
 var EVENT_ROW_H = 74;
 function renderEventRow(props2) {
   const { t, event: ev, index, selection, nowMs, presentation, layout } = props2;
@@ -38843,13 +39366,13 @@ function renderEventRow(props2) {
     ).when(
       header.shortTerminalId !== null,
       (el) => el.child(
-        div20().id(`ev-term-${ev.id}`).flex_none().text_size(TEXT_SIZE.compact).font_semibold().text_color(t.cyanMuted).child(header.shortTerminalId ?? "")
+        div21().id(`ev-term-${ev.id}`).flex_none().text_size(TEXT_SIZE.compact).font_semibold().text_color(t.cyanMuted).child(header.shortTerminalId ?? "")
       )
     ).child(
-      div20().text_size(compact ? TEXT_SIZE.leadLg : TEXT_SIZE.subhead).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(header.title)
+      div21().text_size(compact ? TEXT_SIZE.leadLg : TEXT_SIZE.subhead).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(header.title)
     )
-  ).child(div20().flex_none().text_size(TEXT_SIZE.body).text_color(t.textDim).child(timeText));
-  const detailLine = div20().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.textMuted).truncate().child(eventText.detail);
+  ).child(div21().flex_none().text_size(TEXT_SIZE.body).text_color(t.textDim).child(timeText));
+  const detailLine = div21().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.textMuted).truncate().child(eventText.detail);
   return listItem2(t, {
     id: `ev-row-${ev.id}`,
     kind: "stacked",
@@ -38918,7 +39441,7 @@ function renderEventsTab(props2) {
   );
   const listHeight = Math.max(EVENTS_MIN_LIST_H, canvasHeight - EVENTS_HEADER_CHROME_H);
   const headerZone = sectionEyebrow(t, presentation.heading, countLabel);
-  const noteZone = div21().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.textDim).child(presentation.uncollectedNote);
+  const noteZone = div22().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.textDim).child(presentation.uncollectedNote);
   const filterZone = h_flex16().gap(SPACE.s6).flex_wrap().children(
     presentation.filters.map(
       (filter) => toggleChip(t, {
@@ -38929,7 +39452,7 @@ function renderEventsTab(props2) {
       })
     )
   );
-  const listZone = items.length === 0 ? emptyState2(t, {
+  const listZone = items.length === 0 ? emptyState(t, {
     variant: "panel",
     tone: "dim",
     size: "md",
@@ -38972,7 +39495,7 @@ function filterEvents(allEvents, index, effectiveFilter, presentation) {
 
 // src/mods/simian-space/views/factory/index.ts
 import { v_flex as v_flex26 } from "gpui-base";
-import { div as div38 } from "gpui-kit";
+import { div as div39 } from "gpui-kit";
 
 // src/mods/simian-space/model/blueprint.data.ts
 var BURNDOWN_BLUEPRINT = {
@@ -40641,7 +41164,7 @@ function deriveRepository(cards, boardUrl, boardTitle) {
 
 // src/mods/simian-space/ui/alert.ts
 import { h_flex as h_flex17, v_flex as v_flex15 } from "gpui-base";
-import { div as div22, svg as svg8 } from "gpui-kit";
+import { div as div23, svg as svg8 } from "gpui-kit";
 function alert2(t, options) {
   const tone = options.tone ?? "neutral";
   const variant = options.variant ?? "card";
@@ -40745,7 +41268,7 @@ function renderLeadingMark(icon, glyph, accentColor) {
     return svg8(icon).size(ICON_SIZE.md).flex_none().text_color(accentColor);
   }
   if (glyph !== void 0 && glyph.length > 0) {
-    return div22().flex_none().text_size(TEXT_SIZE.body).font_semibold().text_color(accentColor).child(glyph);
+    return div23().flex_none().text_size(TEXT_SIZE.body).font_semibold().text_color(accentColor).child(glyph);
   }
   return null;
 }
@@ -40774,7 +41297,7 @@ function wrapAlertAction(actionZone, guardBubble) {
 
 // src/mods/simian-space/views/factory/parts/board-config-form.ts
 import { h_flex as h_flex20, v_flex as v_flex17 } from "gpui-base";
-import { div as div25 } from "gpui-kit";
+import { div as div26 } from "gpui-kit";
 
 // src/mods/simian-space/model/board-url.ts
 var GITHUB_HTTPS_PREFIX = /^https:\/\/github\.com\/(.*)$/i;
@@ -40836,7 +41359,7 @@ function stripQueryAndFragment(pathWithSuffix) {
 
 // src/mods/simian-space/ui/input.ts
 import { h_flex as h_flex18, Input } from "gpui-base";
-import { div as div23 } from "gpui-kit";
+import { div as div24 } from "gpui-kit";
 var INPUT_SIZE_TABLE = {
   sm: {
     applyBoxFrame: (el) => el.px(SPACE.s9).py(SPACE.s6).gap(SPACE.s6).text_size(TEXT_SIZE.bodyLg),
@@ -40875,7 +41398,7 @@ function textInput(t, options) {
   const borderColor = disabled ? t.hairline : toneSpec.border(t);
   const textColor = disabled ? t.textDim : toneSpec.text(t);
   if (variant === "plain") {
-    const plain = div23();
+    const plain = div24();
     if (options.id !== void 0) {
       plain.id(options.id);
     }
@@ -40914,7 +41437,7 @@ function textInput(t, options) {
   }
   if (disabled) {
     frame3.child(
-      div23().flex_1().min_w(SPACE.s0).truncate().text_color(t.textDim).child(options.state.value())
+      div24().flex_1().min_w(SPACE.s0).truncate().text_color(t.textDim).child(options.state.value())
     );
   } else {
     frame3.child(Input.new(options.state).flex_1().min_w(SPACE.s0));
@@ -40931,7 +41454,7 @@ function resolveInputTone(options) {
 
 // src/mods/simian-space/views/factory/layout.ts
 import { h_flex as h_flex19, v_flex as v_flex16 } from "gpui-base";
-import { div as div24 } from "gpui-kit";
+import { div as div25 } from "gpui-kit";
 var FACTORY_CARD_MAX_W = 460;
 var STATE_CARD_COMPACT_H = 360;
 var STATE_CARD_CENTER_H = 400;
@@ -40960,7 +41483,7 @@ function boardConfigCardLayout(zones) {
   const { t, budget, headerZone, bodyZone, footerZone } = zones;
   const cardItems = [
     h_flex19().w_full().h(budget.headerHeight).flex_none().px(SPACE.s16).items_center().child(headerZone),
-    separator2(t)
+    separator(t)
   ];
   if (budget.bodyHeight > 0) {
     cardItems.push(
@@ -40973,11 +41496,11 @@ function boardConfigCardLayout(zones) {
     );
   }
   cardItems.push(
-    separator2(t),
+    separator(t),
     h_flex19().w_full().h(budget.footerHeight).flex_none().px(SPACE.s16).items_center().gap(SPACE.s8).child(footerZone)
   );
   return v_flex16().size_full().min_h(SPACE.s0).items_center().justify_center().px(SPACE.s16).py(budget.outerPadY).child(
-    panel2(t, {
+    panel(t, {
       id: "factory-config-card",
       surface: "dense",
       tone: "neutral",
@@ -40998,7 +41521,7 @@ function factoryStateCardLayout(zones) {
     align: "center",
     justify: canvasHeight >= STATE_CARD_CENTER_H ? "center" : "start",
     padding: { x: SPACE.s16, y: padY },
-    contentZone: panel2(t, {
+    contentZone: panel(t, {
       direction: "row",
       surface: "dense",
       tone: "neutral",
@@ -41006,7 +41529,7 @@ function factoryStateCardLayout(zones) {
       gap: "none",
       maxWidth: FACTORY_CARD_MAX_W,
       flexNone: true,
-      contentZone: div24().w_full().min_w(SPACE.s0).child(contentZone)
+      contentZone: div25().w_full().min_w(SPACE.s0).child(contentZone)
     })
   });
 }
@@ -41021,9 +41544,9 @@ function renderBoardConfigForm(t, controls, handlers, canvasHeight) {
   const saveDisabled = parsed === null || saveBlockedByLoad;
   const machineChoices = collectMachineChoices(controls);
   const budget = computeBoardConfigLayout(canvasHeight);
-  const headerZone = div25().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleSm).font_semibold().text_color(t.text).truncate().child(isEditingExisting ? "Factory board settings" : "Configure factory board");
+  const headerZone = div26().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleSm).font_semibold().text_color(t.text).truncate().child(isEditingExisting ? "Factory board settings" : "Configure factory board");
   const bodyZone = v_flex17().w_full().min_w(SPACE.s0).gap(SPACE.s12).child(
-    div25().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(
+    div26().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(
       "Reads a GitHub Projects v2 board with gh api graphql. Board settings and cached snapshots stay inside your Herdr home."
     )
   ).child(renderUrlField(t, controls, hasDraft, parsed?.url ?? null)).child(renderMachineSelector(t, controls, machineChoices, handlers));
@@ -41068,7 +41591,7 @@ function renderUrlField(t, controls, hasDraft, parsedUrl) {
       invalid: hasDraft && parsedUrl === null
     })
   ).child(
-    div25().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.compact).text_color(hasDraft ? parsedUrl !== null ? t.working : t.error : t.textDim).child(
+    div26().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.compact).text_color(hasDraft ? parsedUrl !== null ? t.working : t.error : t.textDim).child(
       !hasDraft ? "Accepts https://github.com/orgs/<login>/projects/<n> or https://github.com/users/<login>/projects/<n>." : parsedUrl !== null ? `Ready: ${parsedUrl} · Press Enter to save & load` : "Enter a valid GitHub org or user project URL (orgs/<login>/projects/<n> or users/<login>/projects/<n>)."
     )
   );
@@ -41090,7 +41613,7 @@ function renderMachineSelector(t, controls, machineChoices, handlers) {
 }
 function renderConfigFooter(t, controls, hasValidUrl, saveBlockedByLoad, saveDisabled, handlers) {
   return h_flex20().w_full().items_center().gap(SPACE.s8).child(
-    button2(t, {
+    button(t, {
       variant: "action",
       id: "factory-config-save",
       label: saveBlockedByLoad ? "Loading..." : "Save & load",
@@ -41102,7 +41625,7 @@ function renderConfigFooter(t, controls, hasValidUrl, saveBlockedByLoad, saveDis
   ).when(
     controls.canCancel,
     (el) => el.child(
-      button2(t, {
+      button(t, {
         variant: "action",
         id: "factory-config-cancel",
         label: "Cancel",
@@ -41222,7 +41745,7 @@ function unmatchedReason(cards) {
 
 // src/mods/simian-space/views/factory/parts/ready-canvas.ts
 import { h_flex as h_flex29, v_flex as v_flex24 } from "gpui-base";
-import { div as div36 } from "gpui-kit";
+import { div as div37 } from "gpui-kit";
 
 // src/mods/simian-space/model/format/station.ts
 function formatOldestPlacement(oldestPlacedAtMs, cardCount, nowMs) {
@@ -41519,7 +42042,7 @@ function humanizeGuardExpression(guardExpr) {
 
 // src/mods/simian-space/ui/accordion.ts
 import { h_flex as h_flex21, v_flex as v_flex18 } from "gpui-base";
-import { div as div26 } from "gpui-kit";
+import { div as div27 } from "gpui-kit";
 function accordion2(t, options) {
   const tone = options.tone ?? "neutral";
   const surface2 = options.surface ?? "dense";
@@ -41576,7 +42099,7 @@ function accordion2(t, options) {
   const leading = h_flex21().items_center().gap(SPACE.s6).min_w(SPACE.s0);
   if (indicator === "chevron") {
     leading.child(
-      div26().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(ACCORDION_CHEVRON[options.expanded ? "expanded" : "collapsed"])
+      div27().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(ACCORDION_CHEVRON[options.expanded ? "expanded" : "collapsed"])
     );
   }
   leading.child(options.headerZone);
@@ -41743,7 +42266,7 @@ function fromCards(factory) {
 
 // src/mods/simian-space/views/factory/stations/phase-block.ts
 import { v_flex as v_flex20 } from "gpui-base";
-import { div as div31 } from "gpui-kit";
+import { div as div32 } from "gpui-kit";
 
 // src/mods/simian-space/model/factory/station.ts
 function stationView(factory, station, options) {
@@ -41855,11 +42378,11 @@ function findLaneAnchorIndex(cards, query, anchorCardId, searchTextById) {
 
 // src/mods/simian-space/views/factory/stations/station-card.ts
 import { h_flex as h_flex24 } from "gpui-base";
-import { div as div30 } from "gpui-kit";
+import { div as div31 } from "gpui-kit";
 
 // src/mods/simian-space/ui/card.ts
 import { h_flex as h_flex22, v_flex as v_flex19 } from "gpui-base";
-import { div as div27 } from "gpui-kit";
+import { div as div28 } from "gpui-kit";
 function card2(t, options) {
   const layout = options.layout ?? "stack";
   const surfaceSpec = CARD_SURFACE_META[options.surface ?? "panel"];
@@ -42091,7 +42614,7 @@ function mountCardZones(el, opts, interactive) {
 }
 function pairWithAction(zone, action) {
   const row2 = h_flex22().w_full().items_center().justify_between().gap(SPACE.s8);
-  return row2.child(div27().min_w(SPACE.s0).flex_1().child(zone)).child(action);
+  return row2.child(div28().min_w(SPACE.s0).flex_1().child(zone)).child(action);
 }
 function wrapActionZone(actionZone, guardBubble) {
   const wrapper = h_flex22().flex_none().items_center().gap(SPACE.s6);
@@ -42102,10 +42625,10 @@ function wrapActionZone(actionZone, guardBubble) {
 
 // src/mods/simian-space/views/factory/stations/inline-glyphs.ts
 import { h_flex as h_flex23 } from "gpui-base";
-import { div as div29 } from "gpui-kit";
+import { div as div30 } from "gpui-kit";
 
 // src/mods/simian-space/marks/issue-chip.ts
-import { div as div28 } from "gpui-kit";
+import { div as div29 } from "gpui-kit";
 var CARD_TONE_TO_BADGE = {
   working: "success",
   blocked: "warning",
@@ -42153,12 +42676,12 @@ function renderInlineGlyph(t, issue, presentation, options) {
   const baseTip = formatCardRowTooltip(issue, presentation.refLabel);
   const tip = `${baseTip}${presentation.flagTag !== null ? ` (${presentation.flagTag})` : ""}`;
   const glyph = onPressClick(
-    div28().id(`fg-${issue.id}`).w(issue.isParent ? CONTROL.buttonSmH : CONTROL.glyphSlotW).h(CONTROL.glyphSlotH).flex().items_center().justify_center().text_size(TEXT_SIZE.compact).text_color(toneColor(t, presentation.cardTone)).cursor_pointer().tooltip(tip).when(options.highlighted, (el) => el.bg(t.familyFill)).when(options.selected && !options.highlighted, (el) => el.bg(t.cyanFill)).when(options.selected, (el) => el.border(RULE.hairline).border_color(t.cyan)).when(options.dimmed, (el) => el.opacity(OPACITY.dimmed)).hover((s) => s.bg(t.hoverBg)),
+    div29().id(`fg-${issue.id}`).w(issue.isParent ? CONTROL.buttonSmH : CONTROL.glyphSlotW).h(CONTROL.glyphSlotH).flex().items_center().justify_center().text_size(TEXT_SIZE.compact).text_color(toneColor(t, presentation.cardTone)).cursor_pointer().tooltip(tip).when(options.highlighted, (el) => el.bg(t.familyFill)).when(options.selected && !options.highlighted, (el) => el.bg(t.cyanFill)).when(options.selected, (el) => el.border(RULE.hairline).border_color(t.cyan)).when(options.dimmed, (el) => el.opacity(OPACITY.dimmed)).hover((s) => s.bg(t.hoverBg)),
     `fg-${issue.id}`,
     (_e, cx) => options.onClick(cx)
   ).child(presentation.glyph);
   if (issue.isParent) {
-    glyph.gap(SPACE.s1).child(div28().text_size(TEXT_SIZE.micro).text_color(t.link).child("⑂"));
+    glyph.gap(SPACE.s1).child(div29().text_size(TEXT_SIZE.micro).text_color(t.link).child("⑂"));
   }
   return glyph;
 }
@@ -42199,7 +42722,7 @@ function renderInlineCardGlyphs(t, factoryId, stationId, shown, remainder, opts)
   ).when(
     remainder > 0,
     (el) => el.child(
-      div29().pl(SPACE.s2).text_size(TEXT_SIZE.tag).text_color(t.textDim).child(`+${remainder}`)
+      div30().pl(SPACE.s2).text_size(TEXT_SIZE.tag).text_color(t.textDim).child(`+${remainder}`)
     )
   );
 }
@@ -42229,9 +42752,9 @@ function renderStationRow(props2) {
   });
 }
 function renderEmptyStationStrip(t, factoryId, emptyStations, onSelectStation) {
-  return h_flex24().w_full().h(EMPTY_STRIP_H).flex_none().px(SPACE.s10).gap(SPACE.s6).items_center().overflow_hidden().child(div30().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("Empty")).children(
+  return h_flex24().w_full().h(EMPTY_STRIP_H).flex_none().px(SPACE.s10).gap(SPACE.s6).items_center().overflow_hidden().child(div31().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("Empty")).children(
     emptyStations.map(
-      (st) => button2(t, {
+      (st) => button(t, {
         variant: "compact",
         id: `station-${st.id}`,
         label: st.code,
@@ -42246,8 +42769,8 @@ function renderEmptyStationStrip(t, factoryId, emptyStations, onSelectStation) {
 function renderStationIdentity(t, station, isSelected, isUnavailable) {
   const isBoardOnly = station.presence === "board-only";
   const isSubdued = station.role === "parked" || isUnavailable;
-  return h_flex24().items_center().gap(SPACE.s6).min_w(SPACE.s0).flex_1().child(div30().flex_none().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(station.code)).child(
-    div30().text_size(TEXT_SIZE.body).text_color(isSelected ? t.cyan : isSubdued ? t.textDim : t.text).truncate().child(station.label)
+  return h_flex24().items_center().gap(SPACE.s6).min_w(SPACE.s0).flex_1().child(div31().flex_none().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(station.code)).child(
+    div31().text_size(TEXT_SIZE.body).text_color(isSelected ? t.cyan : isSubdued ? t.textDim : t.text).truncate().child(station.label)
   ).when(
     isBoardOnly,
     (left) => left.child(
@@ -42272,11 +42795,11 @@ function renderStationMetrics(props2, isUnavailable) {
   return h_flex24().flex_none().items_center().gap(SPACE.s6).when(
     isUnavailable,
     (right) => right.child(
-      emptyState2(t, { variant: "inline", size: "xs", tone: "dim", title: "Unavailable" })
+      emptyState(t, { variant: "inline", size: "xs", tone: "dim", title: "Unavailable" })
     )
   ).when(
     !isUnavailable && cards.length === 0,
-    (right) => right.child(emptyState2(t, { variant: "inline", size: "xs", tone: "dim", title: "Empty" }))
+    (right) => right.child(emptyState(t, { variant: "inline", size: "xs", tone: "dim", title: "Empty" }))
   ).when(
     !isUnavailable && cards.length > 0,
     (right) => right.when(
@@ -42292,10 +42815,10 @@ function renderStationMetrics(props2, isUnavailable) {
     ).when(
       discrepancies > 0,
       (d) => d.child(
-        div30().text_size(TEXT_SIZE.tag).font_semibold().text_color(t.discrepancy).child(`◆${discrepancies}`)
+        div31().text_size(TEXT_SIZE.tag).font_semibold().text_color(t.discrepancy).child(`◆${discrepancies}`)
       )
     ).child(
-      div30().text_size(TEXT_SIZE.body).font_semibold().text_color(stationCountColor(t, station)).child(split ? decisionLabel(station, cards) : String(cards.length))
+      div31().text_size(TEXT_SIZE.body).font_semibold().text_color(stationCountColor(t, station)).child(split ? decisionLabel(station, cards) : String(cards.length))
     )
   );
 }
@@ -42389,7 +42912,7 @@ function renderPhaseBlock(props2) {
     frame: box,
     headerHeight: PHASE_HEADER_H,
     tooltip: deadLetter ? "Dead letters" : void 0,
-    headerZone: div31().text_size(TEXT_SIZE.compact).font_semibold().text_color(colors.title).truncate().child(phase.label.toUpperCase()),
+    headerZone: div32().text_size(TEXT_SIZE.compact).font_semibold().text_color(colors.title).truncate().child(phase.label.toUpperCase()),
     trailingZones,
     contentZone,
     onToggle: (cx) => {
@@ -42468,15 +42991,15 @@ function buildPhaseTrailingZones(props2, colors, phaseTotal, familyBadgeText, al
   const difference = overviewDifference(props2.factory, phase.id, phaseTotal);
   const people = props2.stations.some((s) => s.role === "decision" || s.role === "parked");
   const total = people ? `${phaseTotal} ${phaseTotal === 1 ? "card" : "cards"}` : String(phaseTotal);
-  const count = div31().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).font_semibold().text_color(people ? t.text : colors.total);
+  const count = div32().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).font_semibold().text_color(people ? t.text : colors.total);
   if (difference) count.tooltip(difference);
   zones.push(
-    allUnavailable ? emptyState2(t, { variant: "inline", size: "sm", tone: "dim", title: "Unavailable" }) : count.child(difference ? `${total} ⓘ` : total)
+    allUnavailable ? emptyState(t, { variant: "inline", size: "sm", tone: "dim", title: "Unavailable" }) : count.child(difference ? `${total} ⓘ` : total)
   );
   return zones;
 }
 function renderPhaseFocusButton(t, phase, focusedPhase, onFocusPhase) {
-  return button2(t, {
+  return button(t, {
     variant: "compact",
     id: `phase-focus-${phase.id}`,
     label: "Exits",
@@ -42492,7 +43015,7 @@ function renderPhaseFocusButton(t, phase, focusedPhase, onFocusPhase) {
 
 // src/mods/simian-space/views/factory/stations/unclassified-tray.ts
 import { h_flex as h_flex25 } from "gpui-base";
-import { div as div32 } from "gpui-kit";
+import { div as div33 } from "gpui-kit";
 
 // src/mods/simian-space/model/select/subtree.ts
 function summarizeHelpersBelow(bodyId, index) {
@@ -42572,9 +43095,9 @@ function renderUnclassifiedTray(t, factory, unclassifiedCards, opts) {
 }
 function renderTrayHeader(t, factoryId, cards, opts) {
   return h_flex25().w_full().items_center().justify_between().gap(SPACE.s8).child(
-    div32().text_size(TEXT_SIZE.body).font_semibold().text_color(t.discrepancy).flex_1().min_w(SPACE.s0).whitespace_normal().child(unmatchedReason(cards))
+    div33().text_size(TEXT_SIZE.body).font_semibold().text_color(t.discrepancy).flex_1().min_w(SPACE.s0).whitespace_normal().child(unmatchedReason(cards))
   ).child(
-    button2(t, {
+    button(t, {
       variant: "compact",
       id: `inspect-unclassified-${factoryId}`,
       label: "Inspect tray",
@@ -42600,7 +43123,7 @@ function renderTrayChips(t, factoryId, shown, remainder, opts) {
   ).when(
     remainder > 0,
     (el) => el.child(
-      button2(t, {
+      button(t, {
         variant: "chip",
         id: `unclassified-more-${factoryId}`,
         label: `+${remainder}`,
@@ -42742,11 +43265,11 @@ function appendRouteSegment(linePath, arrowPath, route) {
 
 // src/mods/simian-space/views/factory/parts/legend.ts
 import { h_flex as h_flex27, v_flex as v_flex21 } from "gpui-base";
-import { div as div33 } from "gpui-kit";
+import { div as div34 } from "gpui-kit";
 function renderFactoryLegendBar(t, factory) {
-  return v_flex21().w_full().gap(SPACE.s8).pt(SPACE.s4).child(separator2(t)).child(
+  return v_flex21().w_full().gap(SPACE.s8).pt(SPACE.s4).child(separator(t)).child(
     h_flex27().w_full().flex_wrap().items_center().justify_between().gap(SPACE.s10).child(renderFactoryLegend(t)).child(
-      div33().text_size(TEXT_SIZE.caption).text_color(factory.blueprintMismatchNote !== null ? t.decision : t.textDim).truncate().child(factory.blueprintMismatchNote ?? factory.blueprintVersion)
+      div34().text_size(TEXT_SIZE.caption).text_color(factory.blueprintMismatchNote !== null ? t.decision : t.textDim).truncate().child(factory.blueprintMismatchNote ?? factory.blueprintVersion)
     )
   );
 }
@@ -42755,28 +43278,28 @@ function renderFactoryLegend(t) {
     FACTORY_KIND_ORDER.map((kind) => {
       const meta = ISSUE_KIND_PRESENTATION[kind];
       return h_flex27().items_center().gap(SPACE.s3).child(
-        div33().text_size(TEXT_SIZE.caption).text_color(toneColor(t, meta.tone)).child(meta.glyph)
+        div34().text_size(TEXT_SIZE.caption).text_color(toneColor(t, meta.tone)).child(meta.glyph)
       ).child(
-        div33().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(meta.label.toLowerCase())
+        div34().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(meta.label.toLowerCase())
       );
     })
   ).child(
-    h_flex27().items_center().gap(SPACE.s3).child(div33().text_size(TEXT_SIZE.caption).text_color(t.link).child("⑂")).child(div33().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("parent"))
+    h_flex27().items_center().gap(SPACE.s3).child(div34().text_size(TEXT_SIZE.caption).text_color(t.link).child("⑂")).child(div34().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("parent"))
   ).child(renderLegendSwatch(t.cardFlag, "decision or dead letter")).child(renderLegendSwatch(t.discrepancy, "discrepancy"));
 }
 function renderLegendSwatch(color2, label3) {
   return h_flex27().items_center().gap(SPACE.s4).child(
-    div33().w(CONTROL.swatchSize).h(CONTROL.swatchSize).rounded(RADIUS.swatch).flex_none().bg(color2)
-  ).child(div33().text_size(TEXT_SIZE.caption).text_color(color2).child(label3));
+    div34().w(CONTROL.swatchSize).h(CONTROL.swatchSize).rounded(RADIUS.swatch).flex_none().bg(color2)
+  ).child(div34().text_size(TEXT_SIZE.caption).text_color(color2).child(label3));
 }
 
 // src/mods/simian-space/views/factory/parts/preview.ts
 import { h_flex as h_flex28, v_flex as v_flex23 } from "gpui-base";
-import { div as div35 } from "gpui-kit";
+import { div as div36 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/skeleton/skeleton.ts
 import { v_flex as v_flex22 } from "gpui-base";
-import { div as div34 } from "gpui-kit";
+import { div as div35 } from "gpui-kit";
 var skeletonPrimitive = definePrimitive({
   name: "skeleton",
   options: {
@@ -42887,7 +43410,7 @@ function renderSkeleton(context, options) {
     tooltip: tooltip3,
     children: s.status === "empty" ? [emptyEl] : [imageEl, textStack]
   });
-  return rootEl ?? div34().id(options.id);
+  return rootEl ?? div35().id(options.id);
 }
 function buildSkeletonState(options, status) {
   return {
@@ -42918,8 +43441,8 @@ function previewHeader(props2, factory) {
   const age = formatAgeAgo(factory.refreshedAtMs, nowMs);
   const failed = loadState.kind === "failed";
   const head = v_flex23().id("factory-preview").w_full().gap(SPACE.s6).child(
-    h_flex28().gap(SPACE.s10).flex_wrap().items_center().child(div35().text_color(t.text).text_size(TEXT_SIZE.title).child("Production flow")).child(
-      div35().text_color(t.link).text_size(TEXT_SIZE.body).child(`Counts${age ? ` from ${age}` : ""}${failed ? "" : " · reading cards"}`)
+    h_flex28().gap(SPACE.s10).flex_wrap().items_center().child(div36().text_color(t.text).text_size(TEXT_SIZE.title).child("Production flow")).child(
+      div36().text_color(t.link).text_size(TEXT_SIZE.body).child(`Counts${age ? ` from ${age}` : ""}${failed ? "" : " · reading cards"}`)
     )
   );
   if (failed)
@@ -42927,8 +43450,8 @@ function previewHeader(props2, factory) {
       alert2(t, {
         tone: "amber",
         variant: "strip",
-        titleZone: div35().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.body).whitespace_normal().text_color(t.text).child(loadState.failure),
-        actionZone: button2(t, {
+        titleZone: div36().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.body).whitespace_normal().text_color(t.text).child(loadState.failure),
+        actionZone: button(t, {
           id: "preview-retry",
           label: "Try again",
           variant: "compact",
@@ -42945,7 +43468,7 @@ function previewHeader(props2, factory) {
         card2(t, {
           surface: "dense",
           padding: "sm",
-          contentZone: div35().text_color(t.text).child(`${phase} ${count}`)
+          contentZone: div36().text_color(t.text).child(`${phase} ${count}`)
         })
       );
     }
@@ -42960,8 +43483,8 @@ function previewPhase(t, phase, stations, box, collapsed) {
     tone: "muted",
     overflowHidden: true
   }).p(SPACE.s0).gap(SPACE.s0).absolute().left(box.left).top(box.top).w(box.width).h(box.height).child(
-    h_flex28().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div35().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).child(
-      div35().text_color(people ? t.text : t.link).child(people ? `${total} ${total === 1 ? "card" : "cards"}` : String(total))
+    h_flex28().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div36().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).child(
+      div36().text_color(people ? t.text : t.link).child(people ? `${total} ${total === 1 ? "card" : "cards"}` : String(total))
     )
   );
   if (collapsed) return panel3;
@@ -42973,9 +43496,9 @@ function previewPhase(t, phase, stations, box, collapsed) {
     }
     panel3.child(
       h_flex28().h(STATION_ROW_H).flex_none().px(SPACE.s8).items_center().gap(SPACE.s6).child(
-        div35().flex_1().min_w(SPACE.s0).text_color(t.textMuted).text_size(TEXT_SIZE.body).truncate().child(`${station.code} ${station.label}`)
+        div36().flex_1().min_w(SPACE.s0).text_color(t.textMuted).text_size(TEXT_SIZE.body).truncate().child(`${station.code} ${station.label}`)
       ).child(
-        div35().w(SPACE.s28).h(SPACE.s16).overflow_hidden().child(
+        div36().w(SPACE.s28).h(SPACE.s16).overflow_hidden().child(
           renderSkeleton(
             { skin: SIMIAN_SPACE_SKIN, tokens, reducedMotion: true, density: "compact" },
             {
@@ -42987,7 +43510,7 @@ function previewPhase(t, phase, stations, box, collapsed) {
             }
           )
         )
-      ).child(div35().text_color(t.text).child(String(station.previewCount)))
+      ).child(div36().text_color(t.text).child(String(station.previewCount)))
     );
   }
   if (empty.length) panel3.child(renderEmptyStationStrip(t, "preview", empty, null));
@@ -43046,7 +43569,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone, prev
       ambiguousNumbers: fIdx?.ambiguousNumbers,
       handlers
     }) : null,
-    legendZone: preview ? div36() : renderFactoryLegendBar(t, factory)
+    legendZone: preview ? div37() : renderFactoryLegendBar(t, factory)
   });
 }
 function groupStationsByPhase(phases, stationById) {
@@ -43133,7 +43656,7 @@ function buildDiagramZone(input) {
   }
   return {
     height: diagram.height,
-    diagramZone: div36().relative().w(diagram.width).h(diagram.height).flex_none().children([...connectorLayers, ...visiblePhaseBlocks])
+    diagramZone: div37().relative().w(diagram.width).h(diagram.height).flex_none().children([...connectorLayers, ...visiblePhaseBlocks])
   };
 }
 function renderPauseBanner(t, factory) {
@@ -43141,8 +43664,8 @@ function renderPauseBanner(t, factory) {
   return alert2(t, {
     tone: "slate",
     variant: "card",
-    titleZone: div36().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.paused).child(formatPauseBanner(factory.pauseReason)),
-    actionZone: div36().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child("Recorded station placements preserved")
+    titleZone: div37().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.paused).child(formatPauseBanner(factory.pauseReason)),
+    actionZone: div37().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child("Recorded station placements preserved")
   });
 }
 function renderReadyHeader(props2, factory, fetchedAtMs, focusStation, activeFocusedPhase) {
@@ -43152,38 +43675,38 @@ function renderReadyHeader(props2, factory, fetchedAtMs, focusStation, activeFoc
   const boardUpdatedAge = formatAgeAgo(factory.boardUpdatedAtMs, nowMs) ?? "Unknown";
   return h_flex29().w_full().flex_wrap().items_center().justify_between().gap(SPACE.s10).pb(SPACE.s4).child(
     h_flex29().flex_wrap().items_center().gap(SPACE.s12).child(
-      div36().font_family(HEADING_FONT2).text_size(TEXT_SIZE.title).font_semibold().text_color(t.text).child("Production flow")
+      div37().font_family(HEADING_FONT2).text_size(TEXT_SIZE.title).font_semibold().text_color(t.text).child("Production flow")
     ).child(
-      div36().text_size(TEXT_SIZE.body).font_medium().text_color(t.cyanMuted).child(formatCountNoun(totals.totalCards, "card", "cards"))
+      div37().text_size(TEXT_SIZE.body).font_medium().text_color(t.cyanMuted).child(formatCountNoun(totals.totalCards, "card", "cards"))
     ).when(
       totals.boardOnlyCards > 0,
       (el) => el.child(
-        div36().text_size(TEXT_SIZE.body).font_medium().text_color(t.textMuted).tooltip(
+        div37().text_size(TEXT_SIZE.body).font_medium().text_color(t.textMuted).tooltip(
           "Cards in board-only statuses outside the blueprint; no role or discrepancy checks applied."
         ).child(`${totals.boardOnlyCards} in board-only statuses`)
       )
     ).when(
       totals.discrepancyCount > 0,
       (el) => el.child(
-        div36().text_size(TEXT_SIZE.body).font_medium().text_color(t.discrepancy).child(formatCountNoun(totals.discrepancyCount, "discrepancy", "discrepancies"))
+        div37().text_size(TEXT_SIZE.body).font_medium().text_color(t.discrepancy).child(formatCountNoun(totals.discrepancyCount, "discrepancy", "discrepancies"))
       )
     ).child(
-      div36().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(`Refreshed ${refreshedAge}`)
+      div37().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(`Refreshed ${refreshedAge}`)
     ).child(
-      div36().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(`Board updated ${boardUpdatedAge}`)
+      div37().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(`Board updated ${boardUpdatedAge}`)
     )
   ).child(renderHeaderToolbar(props2, focusStation, activeFocusedPhase));
 }
 function renderHeaderToolbar(props2, focusStation, activeFocusedPhase) {
   const { t, handlers } = props2;
   return h_flex29().flex_wrap().items_center().gap(SPACE.s8).child(
-    div36().text_size(TEXT_SIZE.compact).text_color(focusStation !== null || activeFocusedPhase !== null ? t.cyanMuted : t.textDim).child(
+    div37().text_size(TEXT_SIZE.compact).text_color(focusStation !== null || activeFocusedPhase !== null ? t.cyanMuted : t.textDim).child(
       focusStation !== null ? `Exits from ${focusStation.code} · ${focusStation.label}` : activeFocusedPhase !== null ? `Exits from ${activeFocusedPhase.label} phase` : "Selected routes · Inspect a station for all exits"
     )
   ).when(props2.boardConfigControls !== null || props2.registered === true, (el) => {
     const loading = props2.boardConfigControls?.savingOrLoading === true;
     return el.child(
-      button2(t, {
+      button(t, {
         variant: "compact",
         id: "factory-header-refresh",
         label: loading ? "Refreshing..." : "Refresh",
@@ -43195,7 +43718,7 @@ function renderHeaderToolbar(props2, focusStation, activeFocusedPhase) {
     ).when(
       !props2.registered,
       (zone) => zone.child(
-        button2(t, {
+        button(t, {
           variant: "compact",
           id: "factory-header-config",
           label: "Board",
@@ -43221,8 +43744,8 @@ function renderFamilyBanner(props2, factory, fIdx) {
   return alert2(t, {
     tone: "gold",
     variant: "card",
-    titleZone: div36().min_w(SPACE.s0).text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.familyHighlight).truncate().when(compactFamilyBanner, (el) => el.tooltip(fullFamilyBannerText)).child(familyBannerText),
-    actionZone: button2(t, {
+    titleZone: div37().min_w(SPACE.s0).text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.familyHighlight).truncate().when(compactFamilyBanner, (el) => el.tooltip(fullFamilyBannerText)).child(familyBannerText),
+    actionZone: button(t, {
       variant: "compact",
       id: "clear-family-filter",
       label: "Clear family",
@@ -43238,7 +43761,7 @@ function renderCacheNotice(t, cacheNoticeText) {
     id: "factory-cache-notice",
     tone: "slate",
     variant: "card",
-    contentZone: div36().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(cacheNoticeText)
+    contentZone: div37().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(cacheNoticeText)
   });
 }
 function flowHeader(props2, factory, header, missing) {
@@ -43251,8 +43774,8 @@ function flowHeader(props2, factory, header, missing) {
       alert2(t, {
         variant: "strip",
         tone: "amber",
-        titleZone: div36().text_color(t.text).text_size(TEXT_SIZE.body).whitespace_normal().flex_1().min_w(SPACE.s0).child(unmatchedReason(missing)),
-        actionZone: button2(t, {
+        titleZone: div37().text_color(t.text).text_size(TEXT_SIZE.body).whitespace_normal().flex_1().min_w(SPACE.s0).child(unmatchedReason(missing)),
+        actionZone: button(t, {
           id: "top-unclassified-jump",
           label: "Inspect",
           variant: "compact",
@@ -43269,7 +43792,7 @@ function unavailableStations(props2, factory, stations) {
   if (expanded)
     for (const station of stations)
       rows.child(
-        button2(t, {
+        button(t, {
           id: `station-${station.id}`,
           variant: "compact",
           label: `${station.code} · ${station.label}`,
@@ -43282,14 +43805,14 @@ function unavailableStations(props2, factory, stations) {
     expanded,
     tone: "muted",
     onToggle: (cx) => props2.toggleUnavailable?.(factory.id, cx),
-    headerZone: div36().text_color(t.textMuted).child(`Unavailable stations (${stations.length})`),
+    headerZone: div37().text_color(t.textMuted).child(`Unavailable stations (${stations.length})`),
     contentZone: expanded ? rows : null
   });
 }
 
 // src/mods/simian-space/views/factory/parts/state-view.ts
 import { h_flex as h_flex30, v_flex as v_flex25 } from "gpui-base";
-import { div as div37 } from "gpui-kit";
+import { div as div38 } from "gpui-kit";
 function renderNeverLoadedState(t, canvasHeight) {
   return factoryStateCardLayout({
     t,
@@ -43314,7 +43837,7 @@ function renderInitialLoadingState(t, boardConfigControls, handlers, canvasHeigh
       boardConfigControls !== null,
       (el) => el.child(
         h_flex30().w_full().gap(SPACE.s8).child(
-          button2(t, {
+          button(t, {
             variant: "action",
             id: "factory-loading-config",
             label: "Board settings",
@@ -43333,7 +43856,7 @@ function renderFailedState(t, failure, boardConfigControls, handlers, canvasHeig
       boardConfigControls !== null,
       (el) => el.child(
         h_flex30().w_full().gap(SPACE.s8).child(
-          button2(t, {
+          button(t, {
             variant: "action",
             id: "factory-failed-retry",
             label: "Retry",
@@ -43342,7 +43865,7 @@ function renderFailedState(t, failure, boardConfigControls, handlers, canvasHeig
             onClick: (cx) => handlers.onRefreshBoard(cx)
           })
         ).child(
-          button2(t, {
+          button(t, {
             variant: "action",
             id: "factory-failed-config",
             label: "Board settings",
@@ -43368,7 +43891,7 @@ function renderEmptyReadyState(t, factory, fetchedAtMs, nowMs, boardConfigContro
       boardConfigControls !== null,
       (el) => el.child(
         h_flex30().w_full().gap(SPACE.s8).child(
-          button2(t, {
+          button(t, {
             variant: "action",
             id: "factory-empty-refresh",
             label: "Refresh",
@@ -43377,7 +43900,7 @@ function renderEmptyReadyState(t, factory, fetchedAtMs, nowMs, boardConfigContro
             onClick: (cx) => handlers.onRefreshBoard(cx)
           })
         ).child(
-          button2(t, {
+          button(t, {
             variant: "action",
             id: "factory-empty-config",
             label: "Board settings",
@@ -43393,7 +43916,7 @@ function renderRefreshingBanner(t) {
   return alert2(t, {
     tone: "cyan",
     variant: "card",
-    contentZone: div37().text_size(TEXT_SIZE.body).font_medium().text_color(t.cyan).child("Refreshing board…")
+    contentZone: div38().text_size(TEXT_SIZE.body).font_medium().text_color(t.cyan).child("Refreshing board…")
   });
 }
 function renderStaleBanner(t, failure, fetchedAtMs, nowMs, boardConfigControls, handlers) {
@@ -43401,14 +43924,14 @@ function renderStaleBanner(t, failure, fetchedAtMs, nowMs, boardConfigControls, 
   return alert2(t, {
     tone: "danger",
     variant: "card",
-    titleZone: div37().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).font_medium().text_color(t.error).tooltip(failure).child(`Refresh failed: ${failure}`),
-    contentZone: div37().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(`Showing last complete snapshot (${snapshotAge})`),
+    titleZone: div38().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).font_medium().text_color(t.error).tooltip(failure).child(`Refresh failed: ${failure}`),
+    contentZone: div38().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(`Showing last complete snapshot (${snapshotAge})`),
     actionZone: boardConfigControls !== null ? renderStaleActions(t, handlers) : null
   });
 }
 function renderStaleActions(t, handlers) {
   return h_flex30().gap(SPACE.s6).flex_none().child(
-    button2(t, {
+    button(t, {
       variant: "compact",
       id: "factory-stale-retry",
       label: "Retry",
@@ -43417,7 +43940,7 @@ function renderStaleActions(t, handlers) {
       onClick: (cx) => handlers.onRefreshBoard(cx)
     })
   ).child(
-    button2(t, {
+    button(t, {
       variant: "compact",
       id: "factory-stale-config",
       label: "Board settings",
@@ -43428,7 +43951,7 @@ function renderStaleActions(t, handlers) {
   );
 }
 function renderStateMessage(t, title2, detail2, tone = "neutral") {
-  return emptyState2(t, {
+  return emptyState(t, {
     variant: "block",
     tone: tone === "error" ? "danger" : "primary",
     size: "md",
@@ -43510,24 +44033,24 @@ function renderConfigNoticeBanner(t, configNotice) {
     id: "factory-config-notice",
     tone: "danger",
     variant: "strip",
-    contentZone: div38().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(configNotice)
+    contentZone: div39().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(configNotice)
   });
 }
 
 // src/mods/simian-space/views/factory/parts/overview.ts
 import { h_flex as h_flex33, v_flex as v_flex29 } from "gpui-base";
-import { div as div43, image as image6, svg as svg9 } from "gpui-kit";
+import { div as div44, image as image6, svg as svg9 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/bar-chart/bar-chart.ts
 import { h_flex as h_flex31, v_flex as v_flex27 } from "gpui-base";
 import {
   Background as Background3,
-  div as div41,
+  div as div42,
   PathBuilder as PathBuilder4
 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/vector-canvas.ts
-import { Background as Background2, div as div39, PathBuilder as PathBuilder3 } from "gpui-kit";
+import { Background as Background2, div as div40, PathBuilder as PathBuilder3 } from "gpui-kit";
 function hasVectorCanvasSupport() {
   const win = globalThis.window;
   return typeof win?.paint_path === "function" && typeof PathBuilder3?.fill === "function" && typeof PathBuilder3?.stroke === "function";
@@ -43539,7 +44062,7 @@ function paintVectorShape(spec, reusePaths = false) {
     return null;
   }
   const closed = spec.closed ?? false;
-  const layer = div39().id(spec.id).absolute().inset_0();
+  const layer = div40().id(spec.id).absolute().inset_0();
   let painted = false;
   if (spec.fill !== void 0 && closed && spec.points.length >= 3) {
     let path = reusePaths ? fills.get(spec) : void 0;
@@ -43576,7 +44099,7 @@ function paintVectorShape(spec, reusePaths = false) {
   return painted ? layer : null;
 }
 function renderVectorSurface(options) {
-  const surface2 = div39().id(options.id).relative().overflow_hidden().w(options.width).h(options.height);
+  const surface2 = div40().id(options.id).relative().overflow_hidden().w(options.width).h(options.height);
   for (const shape of options.shapes) {
     const painted = paintVectorShape(shape, options.reusePaths);
     if (painted !== null) {
@@ -44204,7 +44727,7 @@ function roundClean(value) {
 }
 
 // src/lib/simian-herdr-ui/components/chart-tooltip/chart-tooltip.ts
-import { div as div40 } from "gpui-kit";
+import { div as div41 } from "gpui-kit";
 var ROW_ID_SCHEMA = { id: "string" };
 var chartTooltipPrimitive = definePrimitive({
   name: "chart-tooltip",
@@ -44291,7 +44814,7 @@ function renderChartTooltip(context, options) {
   const instance = mountPrimitive(chartTooltipPrimitive, options, env, options.instance);
   const s = instance.getState();
   if (!s.open) {
-    return div40().id(`${options.id}-closed`);
+    return div41().id(`${options.id}-closed`);
   }
   const colShared = {
     instance,
@@ -44392,7 +44915,7 @@ function renderChartTooltip(context, options) {
     ...colShared,
     part: instance.part("root"),
     children: [headerNode, listNode, footerNode]
-  }) ?? div40().id(options.id);
+  }) ?? div41().id(options.id);
 }
 function buildChartTooltipState(options) {
   return {
@@ -44691,7 +45214,7 @@ function renderBarChart(context, options) {
       part: instance.part("root"),
       container: "column",
       children: [headerNode, emptyNode]
-    }) ?? div41().id(options.id);
+    }) ?? div42().id(options.id);
   }
   const plotBox = computeBarChartPlotBox(state.width, state.height, state.orientation);
   const geom = computeBarChartGeometry(options.categories, options.series, plotBox, {
@@ -44742,7 +45265,7 @@ function renderBarChart(context, options) {
     const vertical = state.orientation === "vertical";
     const step = (vertical ? plotBox.width : plotBox.height) / Math.max(1, geom.categoryAnchors.length);
     for (const { index } of geom.categoryAnchors) {
-      const region = div41().id(`${options.id}-hint-${index}`).absolute().left(plotBox.x + (vertical ? step * index : 0)).top(plotBox.y + (vertical ? 0 : step * index)).w(vertical ? step : plotBox.width).h(vertical ? plotBox.height : step);
+      const region = div42().id(`${options.id}-hint-${index}`).absolute().left(plotBox.x + (vertical ? step * index : 0)).top(plotBox.y + (vertical ? 0 : step * index)).w(vertical ? step : plotBox.width).h(vertical ? plotBox.height : step);
       if (categoryTooltip) region.tooltip(categoryTooltip(index));
       if (onCategoryClick)
         onPressClick(
@@ -44819,7 +45342,7 @@ function renderBarChart(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [headerNode, legendNode, plotFrameNode, tooltipNode]
-  }) ?? div41().id(options.id);
+  }) ?? div42().id(options.id);
 }
 function buildBarChartSlice(options) {
   const width = normalizeDimension(options.width, DEFAULT_CHART_WIDTH, MIN_CHART_WIDTH);
@@ -44927,12 +45450,12 @@ function buildChartHeaderNode(id, title2, subtitle, tokens4) {
   const header = v_flex27().id(`${id}-header`).gap(tokens4.space.s2);
   if (hasTitle && title2 !== void 0) {
     header.child(
-      div41().id(`${id}-title`).font_family(HEADING_FONT2).text_size(tokens4.fontSize.sm).line_height(`${tokens4.lineHeight.sm}px`).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(title2)
+      div42().id(`${id}-title`).font_family(HEADING_FONT2).text_size(tokens4.fontSize.sm).line_height(`${tokens4.lineHeight.sm}px`).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(title2)
     );
   }
   if (hasSubtitle && subtitle !== void 0) {
     header.child(
-      div41().id(`${id}-subtitle`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.soft).child(subtitle)
+      div42().id(`${id}-subtitle`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.soft).child(subtitle)
     );
   }
   return header;
@@ -45040,7 +45563,7 @@ function paintBarBatchLayer(layerId, bars, fillColor, fillOpacity, strokeColor, 
   if (fillNode === null && strokeNode === null) {
     return null;
   }
-  const layer = div41().id(layerId).absolute().inset_0();
+  const layer = div42().id(layerId).absolute().inset_0();
   if (fillNode !== null) layer.child(fillNode);
   if (strokeNode !== null) layer.child(strokeNode);
   return layer;
@@ -45257,8 +45780,8 @@ function buildLegendNode(id, seriesList, instance, context, density, tokens4) {
   const tightHeight = `${tokens4.lineHeight.tight}px`;
   const items = seriesList.map((series) => {
     const seriesColor = tokens4.colors[series.colorKey];
-    const markerNode = div41().id(`${id}-legend-marker-${series.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(seriesColor).child(series.marker);
-    const swatchNode = div41().id(`${id}-legend-swatch-${series.id}`).w(LEGEND_SWATCH_WIDTH).h(LEGEND_SWATCH_HEIGHT).rounded(tokens4.radius.xs).bg(seriesColor);
+    const markerNode = div42().id(`${id}-legend-marker-${series.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(seriesColor).child(series.marker);
+    const swatchNode = div42().id(`${id}-legend-swatch-${series.id}`).w(LEGEND_SWATCH_WIDTH).h(LEGEND_SWATCH_HEIGHT).rounded(tokens4.radius.xs).bg(seriesColor);
     return renderPart({
       instance,
       context,
@@ -45342,7 +45865,7 @@ function activityChartOptions(id, now, history, width, height, maximum2) {
 
 // src/mods/simian-space/ui/progress.ts
 import { h_flex as h_flex32, v_flex as v_flex28 } from "gpui-base";
-import { div as div42 } from "gpui-kit";
+import { div as div43 } from "gpui-kit";
 var PROGRESS_TONE_COLOR = {
   success: (t) => t.working,
   cyan: (t) => t.cyan,
@@ -45367,7 +45890,7 @@ function segmentedProgress(t, options) {
   for (let i = 0; i < segmentCount; i += 1) {
     const active = known && i < filledCount;
     segNodes.push(
-      div42().h(segmentHeight).flex_1().border(RULE.hairline).border_color(active ? barColor : t.hairline).when(active, (el) => el.bg(barColor))
+      div43().h(segmentHeight).flex_1().border(RULE.hairline).border_color(active ? barColor : t.hairline).when(active, (el) => el.bg(barColor))
     );
   }
   let root = v_flex28().w_full().gap(SPACE.s3);
@@ -45379,11 +45902,11 @@ function segmentedProgress(t, options) {
   if (hasHeader) {
     let header = h_flex32().w_full().justify_between().text_size(TEXT_SIZE.caption);
     if (options.label !== void 0) {
-      header = header.child(div42().text_color(t.textDim).child(options.label));
+      header = header.child(div43().text_color(t.textDim).child(options.label));
     }
     if (options.valueLabel !== void 0) {
       header = header.child(
-        div42().font_medium().text_color(known ? t.textMuted : t.textDim).child(options.valueLabel)
+        div43().font_medium().text_color(known ? t.textMuted : t.textDim).child(options.valueLabel)
       );
     }
     root = root.child(header);
@@ -45419,14 +45942,14 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
       handle?.scroll_to_item(index);
       cx.notify();
     };
-    const arrow = (dir, label3, index) => button2(t, {
+    const arrow = (dir, label3, index) => button(t, {
       id: dir < 0 ? "band-prev" : "band-next",
       label: dir < 0 ? "←" : "→",
       tooltip: label3,
       disabled: index < 0 || index >= rows.length,
       onClick: (cx) => go(index, cx)
     }).w(CONTROL.actionButtonIconH).h(CONTROL.actionButtonIconH);
-    title2.child(arrow(-1, "Previous factory", first - 1)).child(text(`${first + 1}–${end} of ${rows.length}`, TEXT_SIZE.body, t.text)).child(arrow(1, "Next factory", end)).child(div43().flex_1());
+    title2.child(arrow(-1, "Previous factory", first - 1)).child(text(`${first + 1}–${end} of ${rows.length}`, TEXT_SIZE.body, t.text)).child(arrow(1, "Next factory", end)).child(div44().flex_1());
     for (const key of ["quiet", "unread"]) {
       const matches = rows.filter(
         (r) => key === "quiet" ? r.status.toLowerCase().includes("quiet") : r.status === "Not read"
@@ -45434,7 +45957,7 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
       const firstMatch = matches[0];
       if (key === "unread") title2.child(text("·", TEXT_SIZE.body, t.textMuted));
       title2.child(
-        button2(t, {
+        button(t, {
           variant: "link",
           id: `band-${key}`,
           label: `${matches.length} ${key}`,
@@ -45445,7 +45968,7 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
         })
       );
     }
-  } else title2.child(div43().flex_1());
+  } else title2.child(div44().flex_1());
   if (gridWidth > (paged ? 930 : 520) && !layout.short && hasHistory) {
     title2.child(text("Repositories · 14 days", TEXT_SIZE.body, t.textMuted)).child(text("■ Merged PRs", TEXT_SIZE.body, tokens2.colors.series1)).child(text("■ Closed issues", TEXT_SIZE.body, tokens2.colors.series2));
   }
@@ -45462,12 +45985,12 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
   const root = v_flex29().size_full().min_w(SPACE.s0).child(band);
   if (selected !== null)
     return root.child(
-      div43().flex_1().min_h(SPACE.s0).child(detail2(Math.max(1, height - layout.bandHeight)))
+      div44().flex_1().min_h(SPACE.s0).child(detail2(Math.max(1, height - layout.bandHeight)))
     );
   const total = rows.reduce((n, row2) => n + (row2.counts?.open ?? 0), 0);
   const decisions = rows.reduce((n, row2) => n + (row2.counts?.review ?? 0), 0);
   const missing = rows.filter((row2) => !row2.counts).length;
-  const heading = h_flex33().w(gridWidth).flex_wrap().gap(SPACE.s12).child(text("Production lines", TEXT_SIZE.titleSm, t.text)).child(div43().flex_1()).child(
+  const heading = h_flex33().w(gridWidth).flex_wrap().gap(SPACE.s12).child(text("Production lines", TEXT_SIZE.titleSm, t.text)).child(div44().flex_1()).child(
     text(
       missing ? `${rows.length - missing} of ${rows.length} read` : `${rows.length} registered`,
       TEXT_SIZE.body,
@@ -45480,7 +46003,7 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
     (el) => el.child(text(`${decisions} board decisions`, TEXT_SIZE.body, t.decision))
   );
   heading.child(
-    button2(t, {
+    button(t, {
       variant: "compact",
       tone: "default",
       size: "md",
@@ -45511,7 +46034,7 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
   );
 }
 function text(s, size2, color2) {
-  return div43().text_size(size2).text_color(color2).child(s);
+  return div44().text_size(size2).text_color(color2).child(s);
 }
 function surface(t, id, w, accent, open) {
   return onPressClick(
@@ -45545,7 +46068,7 @@ function activityChart(t, row2, layout, maximum2, now, selected, open) {
       v_flex29().flex_1().items_center().justify_center().child(text("Repository activity", TEXT_SIZE.body, t.textMuted)).child(text("Not read", TEXT_SIZE.body, t.textMuted))
     );
   const sum = (list) => String(list.reduce((a, b) => a + b, 0));
-  const totals = h_flex33().w_full().gap(SPACE.s5).child(text(sum(history.merged), tight ? TEXT_SIZE.body : TEXT_SIZE.titleMd, tokens2.colors.series1)).child(text("PRs", TEXT_SIZE.caption, t.textMuted)).child(div43().flex_1()).child(text(sum(history.closed), tight ? TEXT_SIZE.body : TEXT_SIZE.titleMd, tokens2.colors.series2)).child(text("issues", TEXT_SIZE.caption, t.textMuted));
+  const totals = h_flex33().w_full().gap(SPACE.s5).child(text(sum(history.merged), tight ? TEXT_SIZE.body : TEXT_SIZE.titleMd, tokens2.colors.series1)).child(text("PRs", TEXT_SIZE.caption, t.textMuted)).child(div44().flex_1()).child(text(sum(history.closed), tight ? TEXT_SIZE.body : TEXT_SIZE.titleMd, tokens2.colors.series2)).child(text("issues", TEXT_SIZE.caption, t.textMuted));
   return box.child(totals).child(
     renderBarChart(
       { tokens: tokens2, skin: SIMIAN_SPACE_SKIN, density: "compact" },
@@ -45596,7 +46119,7 @@ function factoryCard(t, row2, w, sky, now, focus2, open, retry) {
   const body = v_flex29().w_full().p(SPACE.s12).gap(SPACE.s8);
   if (f.staleError)
     body.child(text(row2.reason, TEXT_SIZE.body, t.textMuted)).child(
-      button2(t, {
+      button(t, {
         variant: "compact",
         id: `factory-retry-${f.id}`,
         label: "Try now",
@@ -45625,12 +46148,12 @@ function factoryCard(t, row2, w, sky, now, focus2, open, retry) {
     for (const [name, n, role] of phases) {
       const { label: label3, key, icon } = role === "decision" ? { label: name, key: null, icon: "mods/simian-space/phase-human.svg" } : phaseDisplay(name);
       const accent = n > 0 && key === "dead-letters" ? t.error : n > 0 && role === "decision" ? t.decision : t.textMuted;
-      const mark = h_flex33().w(SPACE.s20).flex_none().justify_center().child(icon ? svg9(icon).size(ICON_SIZE.lg).text_color(accent) : div43().size(5).bg(accent));
+      const mark = h_flex33().w(SPACE.s20).flex_none().justify_center().child(icon ? svg9(icon).size(ICON_SIZE.lg).text_color(accent) : div44().size(5).bg(accent));
       body.child(
         h_flex33().w_full().gap(SPACE.s6).child(mark).child(
           text(label3, TEXT_SIZE.body, accent).flex_1().min_w(SPACE.s0).truncate().tooltip(role ? `Open cards · ${name}` : name)
         ).child(
-          div43().h(4).w(Math.ceil(n * (w < 230 ? 16 : 30) / max)).bg(accent)
+          div44().h(4).w(Math.ceil(n * (w < 230 ? 16 : 30) / max)).bg(accent)
         ).child(
           text(String(n), TEXT_SIZE.body, role === "decision" && n > 0 ? t.decision : t.text).w(23)
         )
@@ -45649,10 +46172,10 @@ function factoryCard(t, row2, w, sky, now, focus2, open, retry) {
 
 // src/mods/simian-space/views/flow/readouts.ts
 import { h_flex as h_flex34, v_flex as v_flex30 } from "gpui-base";
-import { div as div45 } from "gpui-kit";
+import { div as div46 } from "gpui-kit";
 
 // src/mods/simian-space/views/flow/charts.ts
-import { div as div44 } from "gpui-kit";
+import { div as div45 } from "gpui-kit";
 var TREND_HEIGHT = 28;
 var PLOT_TOP = 10;
 var BASELINE = 80;
@@ -45668,7 +46191,7 @@ function flowTrend(t, data, id, width) {
   const w = Math.max(1, Math.round(width));
   const height = TREND_HEIGHT;
   if (data.finishedTurns === null)
-    return div44().id(id).w(w).h(height).text_color(t.textDim).text_size(TEXT_SIZE.caption).truncate().child("History unavailable");
+    return div45().id(id).w(w).h(height).text_color(t.textDim).text_size(TEXT_SIZE.caption).truncate().child("History unavailable");
   let cache = trends.get(data);
   if (!cache) {
     cache = /* @__PURE__ */ new Map();
@@ -45687,7 +46210,7 @@ function flowTrend(t, data, id, width) {
 function flowChart(t, data, id, width) {
   const w = Math.max(1, Math.round(width));
   if (data.finishedTurns === null)
-    return div44().id(id).w(w).text_color(t.textDim).text_size(TEXT_SIZE.body).child("History unavailable");
+    return div45().id(id).w(w).text_color(t.textDim).text_size(TEXT_SIZE.body).child("History unavailable");
   const peak = maximum(data);
   const step = Math.max(1, Math.ceil(peak / 3));
   const top = step * Math.ceil(peak / step);
@@ -45696,7 +46219,7 @@ function flowChart(t, data, id, width) {
   const y = createLinearScale(0, top, BASELINE, PLOT_TOP);
   const shapes = [];
   const overlayNodes = [];
-  const text2 = (label3) => div44().absolute().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(label3);
+  const text2 = (label3) => div45().absolute().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(label3);
   for (let tick = 0; tick <= top; tick += step) {
     const py = y(tick);
     shapes.push({
@@ -45715,7 +46238,7 @@ function flowChart(t, data, id, width) {
   for (const [i, b] of data.buckets.entries()) {
     const start = x(i), slot = x(i + 1) - start;
     const description = tooltip2(b);
-    const node = div44().absolute().id(`${id}-bin-${i}`).left(start).top(0).w(slot).h(STRIP_TOP + BAR_HEIGHT).tooltip(description).accessibility_label(description).hover((s) => s.bg(t.hoverBg));
+    const node = div45().absolute().id(`${id}-bin-${i}`).left(start).top(0).w(slot).h(STRIP_TOP + BAR_HEIGHT).tooltip(description).accessibility_label(description).hover((s) => s.bg(t.hoverBg));
     if (b.finishedTurns === null || b.waitingSeconds === null) {
       node.child(
         text2("–").top((PLOT_TOP + BASELINE) / 2 - 7).left(0).w(slot).text_center()
@@ -45724,14 +46247,14 @@ function flowChart(t, data, id, width) {
       const barWidth = Math.max(1, slot * 0.64);
       const high = BASELINE - y(b.finishedTurns);
       const left = (slot - barWidth) / 2;
-      const part = (offset, h) => div44().absolute().left(left).top(offset).w(barWidth).h(h);
+      const part = (offset, h) => div45().absolute().left(left).top(offset).w(barWidth).h(h);
       if (high > 0) node.child(part(BASELINE - high, high).bg(b.complete ? t.cyan : t.cyanMuted));
       else node.child(part(BASELINE - 1, 1).bg(t.cyan));
       if (!b.complete) node.child(part(2, 2).bg(t.textMuted));
       const waitWidth = barWidth * Math.min(1, b.waitingSeconds * 1e3 / (b.endMs - b.startMs));
       const track = part(STRIP_TOP, BAR_HEIGHT).bg(t.borderStrong);
       if (waitWidth > 0)
-        track.child(div44().h(BAR_HEIGHT).w(Math.max(1, waitWidth)).bg(t.attentionBeacon));
+        track.child(div45().h(BAR_HEIGHT).w(Math.max(1, waitWidth)).bg(t.attentionBeacon));
       node.child(track);
     }
     overlayNodes.push(node);
@@ -45825,9 +46348,9 @@ function readout(t, data, id, style, change, note = "Recorded while Simian Space
   const turns = formatFlowTurns(data.finishedTurns);
   const wait = formatFlowWaiting(data.waitingSeconds);
   const missing = data.finishedTurns === null;
-  const caption = div45().text_size(TEXT_SIZE.caption).text_color(t.textMuted);
+  const caption = div46().text_size(TEXT_SIZE.caption).text_color(t.textMuted);
   if (detail2) {
-    const controls = h_flex34().items_center().gap(SPACE.s4).child(div45().text_size(TEXT_SIZE.caption).text_color(t.cyan).child("FLOW")).child(div45().flex_1());
+    const controls = h_flex34().items_center().gap(SPACE.s4).child(div46().text_size(TEXT_SIZE.caption).text_color(t.cyan).child("FLOW")).child(div46().flex_1());
     for (const range2 of Object.keys(ranges))
       controls.child(
         toggleChip(t, {
@@ -45851,15 +46374,15 @@ function readout(t, data, id, style, change, note = "Recorded while Simian Space
     return col.child(caption.whitespace_normal().child(text2));
   }
   const row2 = h_flex34().items_center().gap(SPACE.s6).text_size(cell ? TEXT_SIZE.caption : TEXT_SIZE.body).child(
-    div45().text_color(t.cyan).child(detail2 ? turns.replace("turn", "finished turn") : turns)
-  ).child(div45().text_color(t.textDim).child("·")).child(
-    div45().text_color(data.waitingSeconds ? t.attentionBeacon : t.textMuted).truncate().child(
+    div46().text_color(t.cyan).child(detail2 ? turns.replace("turn", "finished turn") : turns)
+  ).child(div46().text_color(t.textDim).child("·")).child(
+    div46().text_color(data.waitingSeconds ? t.attentionBeacon : t.textMuted).truncate().child(
       cell && wait.length + turns.length > 20 ? wait.replace(" min", "m").replace(" h ", "h").replace(" waiting", " wait") : wait
     )
   );
   if (!data.complete)
     row2.child(
-      div45().text_color(t.textMuted).child("*").tooltip("Only observed intervals are counted")
+      div46().text_color(t.textMuted).child("*").tooltip("Only observed intervals are counted")
     );
   if (detail2) {
     return col.child(row2).child(flowChart(t, data, id, 302)).child(caption.whitespace_normal().child("Recorded while Simian Space was open."));
@@ -45873,11 +46396,11 @@ function readout(t, data, id, style, change, note = "Recorded while Simian Space
 
 // src/mods/simian-space/views/inspector/parts/inspector-header.ts
 import { h_flex as h_flex35, v_flex as v_flex32 } from "gpui-base";
-import { div as div47 } from "gpui-kit";
+import { div as div48 } from "gpui-kit";
 
 // src/mods/simian-space/views/inspector/layout.ts
 import { v_flex as v_flex31 } from "gpui-base";
-import { div as div46 } from "gpui-kit";
+import { div as div47 } from "gpui-kit";
 function inspectorShellLayout(zones) {
   const {
     t,
@@ -45901,8 +46424,8 @@ function inspectorShellLayout(zones) {
     })
   ).when(
     footerZone !== void 0,
-    (el) => el.child(separator2(t)).child(
-      div46().w_full().p(SPACE.s12).bg(t.panelBg).child(footerZone ?? div46())
+    (el) => el.child(separator(t)).child(
+      div47().w_full().p(SPACE.s12).bg(t.panelBg).child(footerZone ?? div47())
     )
   );
 }
@@ -45910,20 +46433,20 @@ function inspectorPinnedQueueLayout(zones) {
   const { t, width, borderLeft, headerZone, summaryZone, searchZone, queueZone } = zones;
   return buildInspectorOuterFrame(t, width, borderLeft, headerZone).when(
     summaryZone !== null,
-    (el) => summaryZone !== null ? el.child(summaryZone).child(separator2(t)) : el
-  ).child(searchZone).child(separator2(t)).child(queueZone);
+    (el) => summaryZone !== null ? el.child(summaryZone).child(separator(t)) : el
+  ).child(searchZone).child(separator(t)).child(queueZone);
 }
 function buildInspectorOuterFrame(t, width, borderLeft, headerZone) {
-  return v_flex31().w(width).h_full().flex_none().bg(t.panelDenseBg).border_l(borderLeft).border_color(t.hairline).child(headerZone).child(separator2(t));
+  return v_flex31().w(width).h_full().flex_none().bg(t.panelDenseBg).border_l(borderLeft).border_color(t.hairline).child(headerZone).child(separator(t));
 }
 
 // src/mods/simian-space/views/inspector/parts/inspector-header.ts
 function inspectorHeader(props2, title2, subtitle) {
   const { t, handlers } = props2;
-  const titleZone = typeof title2 === "string" ? div47().font_family(HEADING_FONT2).text_size(TEXT_SIZE.title).font_semibold().text_color(t.text).truncate().child(title2) : title2;
-  const subtitleZone = typeof subtitle === "string" ? div47().font_family(HEADING_FONT2).text_size(TEXT_SIZE.body).text_color(t.textDim).truncate().child(subtitle) : subtitle;
+  const titleZone = typeof title2 === "string" ? div48().font_family(HEADING_FONT2).text_size(TEXT_SIZE.title).font_semibold().text_color(t.text).truncate().child(title2) : title2;
+  const subtitleZone = typeof subtitle === "string" ? div48().font_family(HEADING_FONT2).text_size(TEXT_SIZE.body).text_color(t.textDim).truncate().child(subtitle) : subtitle;
   return h_flex35().w_full().h(CONTROL.headerH).flex_none().px(SPACE.s16).items_center().justify_between().gap(SPACE.s10).child(v_flex32().flex_1().min_w(SPACE.s0).gap(SPACE.s3).child(titleZone).child(subtitleZone)).child(
-    button2(t, {
+    button(t, {
       variant: "bare-icon",
       id: "inspector-close",
       icon: ICONS.close,
@@ -45948,7 +46471,7 @@ function inspectorFrame(props2, title2, subtitle, bodyZones, footerZone, options
 
 // src/mods/simian-space/views/inspector/subjects/attention.ts
 import { h_flex as h_flex37 } from "gpui-base";
-import { div as div50 } from "gpui-kit";
+import { div as div51 } from "gpui-kit";
 
 // src/mods/simian-space/marks/request-kind-badge.ts
 function requestKindBadge(t, kind) {
@@ -45977,7 +46500,7 @@ function formatRequestDirectory(path) {
 
 // src/mods/simian-space/ui/disclosure.ts
 import { h_flex as h_flex36 } from "gpui-base";
-import { div as div48 } from "gpui-kit";
+import { div as div49 } from "gpui-kit";
 function disclosureToggle(t, options) {
   const variant = options.variant ?? "button";
   const tone = options.tone ?? "link";
@@ -45987,7 +46510,7 @@ function disclosureToggle(t, options) {
   const textColor = disabled ? t.textDim : DISCLOSURE_TONE_COLOR[tone](t);
   const chevron = showChevron ? renderChevron(options.expanded, textColor) : null;
   if (variant === "block" || variant === "action") {
-    return button2(t, {
+    return button(t, {
       id: options.id,
       variant: "action",
       layout: variant === "block" ? "block" : "fill",
@@ -46021,7 +46544,7 @@ function disclosureToggle(t, options) {
   return applyKeyboardFocusMark(el, t, focused, "button");
 }
 function renderChevron(expanded, textColor) {
-  return div48().flex_none().text_size(TEXT_SIZE.tag).text_color(textColor).child(DISCLOSURE_CHEVRON[expanded ? "expanded" : "collapsed"]);
+  return div49().flex_none().text_size(TEXT_SIZE.tag).text_color(textColor).child(DISCLOSURE_CHEVRON[expanded ? "expanded" : "collapsed"]);
 }
 var DISCLOSURE_CHEVRON = {
   expanded: "▴",
@@ -46045,9 +46568,9 @@ var DISCLOSURE_INLINE_META = {
 };
 
 // src/mods/simian-space/ui/text.ts
-import { div as div49 } from "gpui-kit";
+import { div as div50 } from "gpui-kit";
 function tailLine(t, text2, options) {
-  let el = div49().min_w(SPACE.s0).overflow_hidden().whitespace_nowrap().text_ellipsis_start().text_color(options?.color ?? t.textMuted);
+  let el = div50().min_w(SPACE.s0).overflow_hidden().whitespace_nowrap().text_ellipsis_start().text_color(options?.color ?? t.textMuted);
   if (options?.id) el = el.id(options.id);
   if (options?.tooltip) el = el.tooltip(options.tooltip);
   if (options?.size !== void 0) el = el.text_size(options.size);
@@ -46062,11 +46585,11 @@ function renderAttentionInspector(props2, items) {
   const visibleItems = showAllAttention ? items : items.slice(0, MAX_ATTENTION_ITEMS);
   const hiddenCount = items.length - visibleItems.length;
   const body = [
-    div50().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(
+    div51().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(
       !items.length && failed.length ? "No questions waiting. Inspect a failed agent to see its last report." : "Distinct agents explicitly requesting input, ordered oldest first. Factory decisions are tracked separately."
     ),
     ...visibleItems.length > 0 ? visibleItems.map((item) => renderAttentionCard(props2, item)) : failed.length ? [] : [
-      emptyState2(t, {
+      emptyState(t, {
         variant: "inline",
         tone: "success",
         size: "md",
@@ -46077,7 +46600,7 @@ function renderAttentionInspector(props2, items) {
   ];
   if (failed.length) {
     body.push(
-      div50().text_color(t.error).text_size(TEXT_SIZE.bodyLg).child(`Failed (${failed.length})`)
+      div51().text_color(t.error).text_size(TEXT_SIZE.bodyLg).child(`Failed (${failed.length})`)
     );
     for (const agent of failed) {
       const age = formatAgeLabel(agent.sinceMs, props2.nowMs, agent.sinceSource);
@@ -46090,14 +46613,14 @@ function renderAttentionInspector(props2, items) {
           gap: "snug",
           fullWidth: false,
           itemZones: [
-            div50().text_color(t.text).child(bodyLabel(agent)),
-            div50().text_color(t.textMuted).text_size(TEXT_SIZE.compact).child(
+            div51().text_color(t.text).child(bodyLabel(agent)),
+            div51().text_color(t.textMuted).text_size(TEXT_SIZE.compact).child(
               `${host2} · ${agent.address} · ${agent.sinceMs === null ? "Time unknown" : age}`
             ),
             ...agent.currentTask ? [
-              div50().text_color(t.textMuted).text_size(TEXT_SIZE.compact).truncate().child(agent.currentTask)
+              div51().text_color(t.textMuted).text_size(TEXT_SIZE.compact).truncate().child(agent.currentTask)
             ] : [],
-            button2(t, {
+            button(t, {
               variant: "action",
               id: `failed-inspect-${agent.id}`,
               label: "Inspect",
@@ -46125,15 +46648,15 @@ function renderAttentionCard(props2, item) {
   const req = formatReportedRequest(item.requestSummary);
   const itemZones = [
     renderAttentionCardHeader(props2, item),
-    div50().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(metaLine)
+    div51().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(metaLine)
   ];
   if (unavailable) {
     itemZones.push(
-      div50().text_size(TEXT_SIZE.compact).font_medium().text_color(t.textMuted).child(UNAVAILABLE_LAST_KNOWN_LABEL)
+      div51().text_size(TEXT_SIZE.compact).font_medium().text_color(t.textMuted).child(UNAVAILABLE_LAST_KNOWN_LABEL)
     );
   }
   itemZones.push(
-    div50().font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).text_color(req.known ? t.text : t.textMuted).child(req.text)
+    div51().font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).text_color(req.known ? t.text : t.textMuted).child(req.text)
   );
   if (requestDir !== null) {
     itemZones.push(
@@ -46147,7 +46670,7 @@ function renderAttentionCard(props2, item) {
   }
   if (item.lastExchange !== null) {
     itemZones.push(
-      div50().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(item.lastExchange)
+      div51().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(item.lastExchange)
     );
   }
   itemZones.push(renderAttentionCardActions(props2, item));
@@ -46166,13 +46689,13 @@ function renderAttentionCardHeader(props2, item) {
   const { t, nowMs } = props2;
   return h_flex37().justify_between().items_center().gap(SPACE.s8).child(
     h_flex37().items_center().gap(SPACE.s6).min_w(SPACE.s0).child(
-      div50().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel({ label: item.name, role: item.role }))
+      div51().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel({ label: item.name, role: item.role }))
     ).when(
       item.blockedKind !== null,
       (badgeEl) => item.blockedKind !== null ? badgeEl.child(requestKindBadge(t, item.blockedKind)) : badgeEl
     )
   ).child(
-    div50().flex_none().text_size(TEXT_SIZE.compact).font_semibold().text_color(t.blocked).child(`waiting ${formatAgeLabel(item.waitingSinceMs, nowMs)}`)
+    div51().flex_none().text_size(TEXT_SIZE.compact).font_semibold().text_color(t.blocked).child(`waiting ${formatAgeLabel(item.waitingSinceMs, nowMs)}`)
   );
 }
 function renderAttentionCardActions(props2, item) {
@@ -46180,14 +46703,14 @@ function renderAttentionCardActions(props2, item) {
   const planet2 = index.bodyById.get(item.bodyId);
   const assist = props2.attentionAssistFor(planet2 !== void 0);
   return h_flex37().gap(SPACE.s6).pt(SPACE.s2).child(
-    button2(t, {
+    button(t, {
       variant: "action",
       id: `needs-inspect-${item.id}`,
       label: "Inspect",
       onClick: (cx) => handlers.onZoomPlanet(item.bodyId, cx)
     })
   ).child(
-    button2(t, {
+    button(t, {
       variant: "action",
       id: `needs-assist-${item.id}`,
       icon: ICONS.assist,
@@ -46232,7 +46755,7 @@ function renderAttentionPagination(props2, totalCount, hiddenCount, showAllAtten
 
 // src/mods/simian-space/views/inspector/subjects/body.ts
 import { h_flex as h_flex40, v_flex as v_flex36 } from "gpui-base";
-import { div as div55, svg as svg11 } from "gpui-kit";
+import { div as div56, svg as svg11 } from "gpui-kit";
 
 // src/mods/simian-space/model/select/scan.ts
 function contextBand(used, capacity) {
@@ -46286,7 +46809,7 @@ function contextMeter(t, used, capacity, compact = false, usage = "on") {
 
 // src/mods/simian-space/ui/label-value.ts
 import { h_flex as h_flex38, v_flex as v_flex33 } from "gpui-base";
-import { div as div51 } from "gpui-kit";
+import { div as div52 } from "gpui-kit";
 function labelValue2(t, options) {
   if (options.variant === "metric") {
     return renderMetricReadout(t, options);
@@ -46316,7 +46839,7 @@ var METRIC_TONE_COLORS = {
   amber: (t) => ({ glyph: t.decision, value: t.decision })
 };
 var BUILD_VALUE_TEXT = {
-  end: (_t, value, color2) => div51().text_color(color2).truncate().child(value),
+  end: (_t, value, color2) => div52().text_color(color2).truncate().child(value),
   start: (t, value, color2) => tailLine(t, value, { color: color2 })
 };
 function renderMetadataRow(t, options) {
@@ -46328,7 +46851,7 @@ function renderMetadataRow(t, options) {
   }
   const truncate = options.truncate ?? "end";
   const valueEl = options.valueZone ?? BUILD_VALUE_TEXT[truncate](t, options.value ?? "", valueColor);
-  return h_flex38().when(Boolean(options.id), (el) => el.id(options.id ?? "")).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).w_full().justify_between().gap(SPACE.s12).text_size(TEXT_SIZE.body).child(div51().flex_none().text_color(t.textDim).child(options.label)).child(valueEl);
+  return h_flex38().when(Boolean(options.id), (el) => el.id(options.id ?? "")).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).w_full().justify_between().gap(SPACE.s12).text_size(TEXT_SIZE.body).child(div52().flex_none().text_color(t.textDim).child(options.label)).child(valueEl);
 }
 function renderCompactMetadataRow(t, options, density, valueColor) {
   const row2 = h_flex38();
@@ -46341,14 +46864,14 @@ function renderCompactMetadataRow(t, options, density, valueColor) {
     row2.cursor_pointer().hover((s) => s.bg(t.hoverBg));
     onPressClick(row2, options.id ?? `label-value:${options.label}`, (_e, cx) => onClick(cx));
   }
-  const labelEl = density === "compact" ? div51().flex_none().text_color(t.textDim).child(options.label) : div51().text_color(t.textDim).child(options.label);
+  const labelEl = density === "compact" ? div52().flex_none().text_color(t.textDim).child(options.label) : div52().text_color(t.textDim).child(options.label);
   let valueEl;
   if (options.valueZone !== void 0) {
     valueEl = options.valueZone;
   } else if (density === "compact") {
     valueEl = BUILD_VALUE_TEXT[options.truncate ?? "end"](t, options.value ?? "", valueColor);
   } else {
-    const plainVal = div51();
+    const plainVal = div52();
     if (options.semibold === true) plainVal.font_semibold();
     valueEl = plainVal.text_color(valueColor).child(options.value ?? "");
   }
@@ -46360,20 +46883,20 @@ function renderMetricReadout(t, options) {
   const glyphColor = options.accent ?? toneColors.glyph;
   const valueColor = options.accent ?? toneColors.value;
   const row2 = h_flex38().items_center().gap(options.alignMetric ? SPACE.s6 : SPACE.s4).text_size(TEXT_SIZE.body).child(
-    div51().when(options.alignMetric === true, (el) => el.w(SPACE.s14).text_center()).text_color(glyphColor).child(options.glyph ?? "")
+    div52().when(options.alignMetric === true, (el) => el.w(SPACE.s14).text_center()).text_color(glyphColor).child(options.glyph ?? "")
   ).child(
-    div51().when(options.alignMetric === true, (el) => el.min_w(SPACE.s20).text_right()).text_color(valueColor).child(options.value ?? "")
-  ).child(div51().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(options.label));
+    div52().when(options.alignMetric === true, (el) => el.min_w(SPACE.s20).text_right()).text_color(valueColor).child(options.value ?? "")
+  ).child(div52().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(options.label));
   const secondary = options.secondary ?? null;
   if (secondary !== null) {
-    return v_flex33().when(Boolean(options.id), (el) => el.id(options.id ?? "")).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).gap(SPACE.s1).child(row2).child(div51().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(secondary));
+    return v_flex33().when(Boolean(options.id), (el) => el.id(options.id ?? "")).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).gap(SPACE.s1).child(row2).child(div52().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(secondary));
   }
   return row2.when(Boolean(options.id), (el) => el.id(options.id ?? "")).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? ""));
 }
 
 // src/mods/simian-space/views/inspector/parts/body-related.ts
 import { h_flex as h_flex39, v_flex as v_flex34 } from "gpui-base";
-import { div as div52 } from "gpui-kit";
+import { div as div53 } from "gpui-kit";
 
 // src/mods/simian-space/model/traffic.ts
 var TALK_LINE_WINDOW_MS = 60 * 6e4;
@@ -46561,8 +47084,8 @@ function renderParentLink(props2, parent) {
     fullWidth: false,
     gap: null,
     onClick: (cx) => handlers.onSelectPlanet(parent.id, cx),
-    titleZone: div52().text_size(TEXT_SIZE.bodyLg).text_color(t.text).truncate().child(`Parent · ${parent.label}`),
-    metaZone: div52().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Inspect")
+    titleZone: div53().text_size(TEXT_SIZE.bodyLg).text_color(t.text).truncate().child(`Parent · ${parent.label}`),
+    metaZone: div53().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Inspect")
   });
 }
 function renderDirectMoonsSection(props2, moons) {
@@ -46571,7 +47094,7 @@ function renderDirectMoonsSection(props2, moons) {
   const selectedBodyId = props2.selection.kind === "body" ? props2.selection.bodyId : null;
   const moonsSample = showAllMoons ? { shown: moons, remainder: 0 } : sampleBodiesWithCap(moons, MAX_INSPECTOR_ROWS, selectedBodyId, index);
   return v_flex34().gap(SPACE.s5).pt(SPACE.s2).child(
-    div52().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textMuted).child(`Direct moons (${moons.length})`)
+    div53().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textMuted).child(`Direct moons (${moons.length})`)
   ).children(
     moonsSample.shown.map(
       (moon) => listItem2(t, {
@@ -46582,7 +47105,7 @@ function renderDirectMoonsSection(props2, moons) {
         tone: "warning",
         accentBar: hasWaitingInSubtree(moon, index),
         onClick: (cx) => handlers.onSelectPlanet(moon.id, cx),
-        titleZone: div52().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.text).child(bodyLabel(moon)),
+        titleZone: div53().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.text).child(bodyLabel(moon)),
         metaZone: statusBadge(t, moon.status, {
           compact: true,
           lastKnown: isHostUnavailable(moon, index)
@@ -46615,9 +47138,9 @@ function renderProcessesSection(props2, planet2) {
         surface: "card",
         fullWidth: false,
         titleZone: h_flex39().w_full().justify_between().gap(SPACE.s8).child(
-          div52().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.text).truncate().child(proc.label)
+          div53().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.text).truncate().child(proc.label)
         ).child(
-          div52().flex_none().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(proc.address)
+          div53().flex_none().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(proc.address)
         ),
         subtitleZone: proc.cwd !== null && proc.cwd.length > 0 ? tailLine(t, proc.cwd, {
           id: `insp-proc-cwd-${proc.address}`,
@@ -46655,8 +47178,8 @@ function renderIssueLink(props2, planet2) {
         handlers.onJumpToIssue(planet2.factoryId, planet2.cardKey, cx);
       }
     },
-    titleZone: div52().text_size(TEXT_SIZE.bodyLg).text_color(t.link).truncate().child(`Factory ${formatCardNumber(planet2.cardNumber)} · ${planet2.cardTitle ?? ""}`),
-    metaZone: div52().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Open")
+    titleZone: div53().text_size(TEXT_SIZE.bodyLg).text_color(t.link).truncate().child(`Factory ${formatCardNumber(planet2.cardNumber)} · ${planet2.cardTitle ?? ""}`),
+    metaZone: div53().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Open")
   });
 }
 function renderWorkstationLink(props2, workstation) {
@@ -46668,7 +47191,7 @@ function renderWorkstationLink(props2, workstation) {
     fullWidth: false,
     onClick: (cx) => handlers.onSelectWorkstation(workstation.id, cx),
     titleZone: h_flex39().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s4).child(
-      div52().id("insp-ws-link-prefix").flex_none().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child("Worktree ·")
+      div53().id("insp-ws-link-prefix").flex_none().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child("Worktree ·")
     ).child(
       tailLine(t, wsTarget, {
         id: "insp-ws-link-value",
@@ -46677,13 +47200,13 @@ function renderWorkstationLink(props2, workstation) {
         color: t.textMuted
       })
     ),
-    metaZone: div52().id("insp-ws-link-action").flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Details")
+    metaZone: div53().id("insp-ws-link-action").flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Details")
   });
 }
 function renderReceivedTalks24hRow(props2, summary) {
   const { t } = props2;
   const formatted = formatAgentReceivedTalks24h(summary, formatClock);
-  return div52().id("insp-talks-24h").w_full().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(formatted.fullTooltip).child(formatted.text);
+  return div53().id("insp-talks-24h").w_full().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.textMuted).tooltip(formatted.fullTooltip).child(formatted.text);
 }
 function renderRecentExchangeCard(props2, ex) {
   const { t, nowMs, handlers } = props2;
@@ -46694,8 +47217,8 @@ function renderRecentExchangeCard(props2, ex) {
     fullWidth: false,
     gap: SPACE.s3,
     onClick: (cx) => handlers.onSelectExchange(ex.id, cx),
-    titleZone: div52().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(`${ex.fromLabel} -> ${ex.toLabel}${exAgo !== null ? ` · ${exAgo}` : ""}`),
-    subtitleZone: div52().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).truncate().child(ex.summary)
+    titleZone: div53().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(`${ex.fromLabel} -> ${ex.toLabel}${exAgo !== null ? ` · ${exAgo}` : ""}`),
+    subtitleZone: div53().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).truncate().child(ex.summary)
   });
 }
 
@@ -46703,7 +47226,7 @@ function renderRecentExchangeCard(props2, ex) {
 import { v_flex as v_flex35 } from "gpui-base";
 
 // src/mods/simian-space/bodies/close-orbit.ts
-import { div as div53, svg as svg10 } from "gpui-kit";
+import { div as div54, svg as svg10 } from "gpui-kit";
 function closeOrbit(t, body, moons, frame3, worlds, select2, zone) {
   const center2 = frame3 / 2;
   const satellites = moons.slice(0, 6);
@@ -46712,13 +47235,13 @@ function closeOrbit(t, body, moons, frame3, worlds, select2, zone) {
   const diameter = Math.round(
     magnified ? frame3 * (satellites.length ? 0.6 : 0.82) : base * modelScale(body)
   );
-  const display = div53().relative().flex_none().size(frame3);
+  const display = div54().relative().flex_none().size(frame3);
   if (satellites.length)
     display.child(
       svg10(ART.orbit).absolute().left(frame3 * (magnified ? 0.09 : 0.16)).top(frame3 * (magnified ? 0.09 : 0.16)).size(frame3 * (magnified ? 0.82 : 0.68)).text_color(t.borderStrong)
     );
   display.child(
-    div53().absolute().top(center2 - diameter / 2).left(center2 - diameter / 2).child(worlds.planet(body, diameter))
+    div54().absolute().top(center2 - diameter / 2).left(center2 - diameter / 2).child(worlds.planet(body, diameter))
   );
   for (const [i, moon] of satellites.entries()) {
     const angle = i / satellites.length * 2 * Math.PI - Math.PI / 4 + worlds.phase(moon);
@@ -46726,7 +47249,7 @@ function closeOrbit(t, body, moons, frame3, worlds, select2, zone) {
     const size2 = Math.round((magnified ? frame3 * 0.12 : base) * modelScale(moon));
     display.child(
       onPressClick(
-        div53().id(`${zone}-moon-${moon.id}`).absolute().left(center2 + Math.cos(angle) * radius2 - size2 / 2).top(center2 + Math.sin(angle) * radius2 - size2 / 2).size(size2).rounded_full().cursor_pointer().tooltip(`${bodyLabel(moon)} · ${usageText(moon).compact}`),
+        div54().id(`${zone}-moon-${moon.id}`).absolute().left(center2 + Math.cos(angle) * radius2 - size2 / 2).top(center2 + Math.sin(angle) * radius2 - size2 / 2).size(size2).rounded_full().cursor_pointer().tooltip(`${bodyLabel(moon)} · ${usageText(moon).compact}`),
         `${zone}-moon-${moon.id}`,
         (_e, cx) => select2(moon.id, cx)
       ).child(worlds.planet(moon, size2))
@@ -46741,7 +47264,7 @@ function bodySystem(props2, planet2, parent, moons, pictures) {
   const stage = v_flex35().items_center().w_full().gap(SPACE.s4);
   if (parent)
     stage.child(
-      button2(t, {
+      button(t, {
         id: `orbit-up-${planet2.id}`,
         label: `↑ Back to ${parent.label}`,
         tooltip: `Inspect parent · ${parent.label}`,
@@ -46755,11 +47278,11 @@ function bodySystem(props2, planet2, parent, moons, pictures) {
 }
 
 // src/mods/simian-space/views/inspector/parts/reported-message.ts
-import { div as div54 } from "gpui-kit";
+import { div as div55 } from "gpui-kit";
 function reportedMessage(t, value, fallback, options) {
   const known = value !== null && value.trim().length > 0;
   const fallbackColor = options?.mutedTone === "muted" ? t.textMuted : t.textDim;
-  return div54().text_size(options?.size ?? TEXT_SIZE.subhead).text_color(known ? t.text : fallbackColor).child(messageLine(value, fallback));
+  return div55().text_size(options?.size ?? TEXT_SIZE.subhead).text_color(known ? t.text : fallbackColor).child(messageLine(value, fallback));
 }
 
 // src/mods/simian-space/views/inspector/subjects/body.ts
@@ -46780,7 +47303,7 @@ function renderBodyInspector(props2, planet2) {
     ...props2.pictures ? [bodySystem(props2, planet2, parent, moons, props2.pictures)] : [],
     renderStatusSection(props2, planet2),
     ...props2.flow ? [props2.flow(planet2)] : [],
-    separator2(t),
+    separator(t),
     renderIdentitySection(props2, planet2, measurements)
   ];
   const resourcesSection = renderResourcesSection(
@@ -46795,7 +47318,7 @@ function renderBodyInspector(props2, planet2) {
   }
   if (hasRelatedWork) {
     body.push(
-      separator2(t),
+      separator(t),
       renderBodyRelatedSection(props2, planet2, {
         parent,
         moons,
@@ -46806,7 +47329,7 @@ function renderBodyInspector(props2, planet2) {
     );
   }
   if (planet2.history.length > 0) {
-    body.push(separator2(t), renderHistorySection(t, planet2));
+    body.push(separator(t), renderHistorySection(t, planet2));
   }
   return inspectorFrame(
     props2,
@@ -46830,7 +47353,7 @@ function renderStatusSection(props2, planet2) {
     ).when(
       !isZoomed,
       (el) => el.child(
-        button2(t, {
+        button(t, {
           id: "insp-zoom-planet",
           label: "Zoom",
           tone: "ghost",
@@ -46849,7 +47372,7 @@ function renderStatusSection(props2, planet2) {
     (el) => el.child(labelValue2(t, { label: "Title", value: planet2.title ?? "" }))
   ).when(
     planet2.lastAction !== null,
-    (el) => el.child(div55().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(lastActionLabel))
+    (el) => el.child(div56().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(lastActionLabel))
   );
 }
 function renderBlockedRequestCallout(t, planet2) {
@@ -46858,13 +47381,13 @@ function renderBlockedRequestCallout(t, planet2) {
   const itemZones = [
     h_flex40().w_full().items_center().justify_between().gap(SPACE.s8).child(
       h_flex40().items_center().gap(SPACE.s6).child(svg11(ICONS.attention).size(ICON_SIZE.md).flex_none().text_color(t.blocked)).child(
-        div55().text_size(TEXT_SIZE.compact).font_semibold().text_color(t.blocked).child("NEEDS YOU")
+        div56().text_size(TEXT_SIZE.compact).font_semibold().text_color(t.blocked).child("NEEDS YOU")
       )
     ).when(
       planet2.blockedKind !== null,
       (badgeEl) => planet2.blockedKind !== null ? badgeEl.child(requestKindBadge(t, planet2.blockedKind)) : badgeEl
     ),
-    div55().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).text_color(req.known ? t.text : t.textMuted).child(req.text)
+    div56().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).text_color(req.known ? t.text : t.textMuted).child(req.text)
   ];
   if (requestDir !== null) {
     itemZones.push(
@@ -46952,18 +47475,18 @@ function renderResourcesSection(t, planet2, measurements, usage, onOpenUsageSett
     } else if (showUsageOff) {
       section.child(
         onPressClick(
-          div55().id("insp-open-usage-settings").w_full().cursor_pointer().tooltip(AGENT_USAGE_OFF_TOOLTIP).hover((s) => s.bg(t.hoverBg)),
+          div56().id("insp-open-usage-settings").w_full().cursor_pointer().tooltip(AGENT_USAGE_OFF_TOOLTIP).hover((s) => s.bg(t.hoverBg)),
           "insp-open-usage-settings",
           (_e, cx) => onOpenUsageSettings?.(cx)
         ).child(contextMeter(t, planet2.contextUsed, planet2.contextCapacity, false, "off"))
       );
     }
     return [
-      separator2(t),
+      separator(t),
       section.when(
         !!planet2.rates && usage === "on",
         (el) => el.child(
-          div55().text_color(t.text).text_size(TEXT_SIZE.body).whitespace_normal().child(usageText(planet2).tip)
+          div56().text_color(t.text).text_size(TEXT_SIZE.body).whitespace_normal().child(usageText(planet2).tip)
         )
       ).when(
         measurements.hasModelSize,
@@ -46971,7 +47494,7 @@ function renderResourcesSection(t, planet2, measurements, usage, onOpenUsageSett
       ).when(
         measurements.unavailableLine !== null,
         (el) => el.child(
-          emptyState2(t, {
+          emptyState(t, {
             variant: "inline",
             tone: "dim",
             size: "sm",
@@ -46983,7 +47506,7 @@ function renderResourcesSection(t, planet2, measurements, usage, onOpenUsageSett
   }
   if (measurements.unavailableLine !== null) {
     return [
-      emptyState2(t, {
+      emptyState(t, {
         variant: "inline",
         tone: "dim",
         size: "sm",
@@ -46997,8 +47520,8 @@ function renderHistorySection(t, planet2) {
   return v_flex36().gap(SPACE.s8).child(sectionEyebrow(t, "History", String(planet2.history.length))).children(
     planet2.history.map(
       (entry) => v_flex36().gap(SPACE.s2).py(SPACE.s3).child(
-        h_flex40().justify_between().text_size(TEXT_SIZE.caption).child(div55().text_color(t.textDim).child(entry.source)).child(div55().text_color(t.textDim).child(formatClock(entry.atMs)))
-      ).child(div55().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(entry.summary))
+        h_flex40().justify_between().text_size(TEXT_SIZE.caption).child(div56().text_color(t.textDim).child(entry.source)).child(div56().text_color(t.textDim).child(formatClock(entry.atMs)))
+      ).child(div56().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(entry.summary))
     )
   );
 }
@@ -47006,7 +47529,7 @@ function renderBodyActionFooter(props2, planet2) {
   const { t, handlers } = props2;
   const actions = props2.bodyActionsFor(planet2);
   return h_flex40().w_full().gap(SPACE.s6).child(
-    button2(t, {
+    button(t, {
       variant: "action",
       id: "act-peek",
       icon: ICONS.peek,
@@ -47016,7 +47539,7 @@ function renderBodyActionFooter(props2, planet2) {
       onClick: (cx) => handlers.onPeekAgent(planet2, cx)
     })
   ).child(
-    button2(t, {
+    button(t, {
       variant: "action",
       id: "act-assist",
       icon: ICONS.assist,
@@ -47027,7 +47550,7 @@ function renderBodyActionFooter(props2, planet2) {
       onClick: (cx) => handlers.onAssistAgent(planet2, cx)
     })
   ).child(
-    button2(t, {
+    button(t, {
       variant: "action",
       id: "act-focus",
       icon: ICONS.focus,
@@ -47037,7 +47560,7 @@ function renderBodyActionFooter(props2, planet2) {
       onClick: (cx) => handlers.onFocusAgent(planet2, cx)
     })
   ).child(
-    button2(t, {
+    button(t, {
       variant: "action",
       id: "act-pin",
       icon: ICONS.pin,
@@ -47052,19 +47575,19 @@ function renderBodyActionFooter(props2, planet2) {
 
 // src/mods/simian-space/views/inspector/subjects/card.ts
 import { h_flex as h_flex43, v_flex as v_flex40 } from "gpui-base";
-import { div as div59 } from "gpui-kit";
+import { div as div60 } from "gpui-kit";
 
 // src/mods/simian-space/views/inspector/subjects/issue-reading.ts
 import { h_flex as h_flex42, v_flex as v_flex39 } from "gpui-base";
-import { div as div58 } from "gpui-kit";
+import { div as div59 } from "gpui-kit";
 
 // src/mods/simian-space/views/inspector/subjects/issue-text.ts
 import { h_flex as h_flex41, TextView, v_flex as v_flex38 } from "gpui-base";
-import { div as div57 } from "gpui-kit";
+import { div as div58 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/checkbox/checkbox.ts
 import { v_flex as v_flex37 } from "gpui-base";
-import { div as div56 } from "gpui-kit";
+import { div as div57 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/toggle.ts
 var SPACE_KEYS = /* @__PURE__ */ new Set(["Space", "space", " "]);
@@ -47291,7 +47814,7 @@ function renderCheckbox(context, options) {
     tooltip: tooltip3,
     children: [boxEl, textColumn, spinnerEl]
   });
-  return rootEl ?? div56().id(options.id);
+  return rootEl ?? div57().id(options.id);
 }
 function projectCheckboxPartState(s) {
   return {
@@ -47547,7 +48070,7 @@ function issueText(props2, reading, key, body) {
         continue;
       }
       stack2.child(
-        props2.externalUrlActionFor(url).available ? button2(t, {
+        props2.externalUrlActionFor(url).available ? button(t, {
           id: next(),
           variant: "link",
           label: `↗ ${span3.text}`,
@@ -47564,7 +48087,7 @@ function issueText(props2, reading, key, body) {
       if (block.headings.length === 2 && block.rows.every((row2) => row2.length === 2)) {
         for (const [i, row2] of [block.headings, ...block.rows].entries()) {
           const pair = h_flex41().w_full().gap(SPACE.s8).p(SPACE.s6).bg(i === 0 ? t.hoverBg : t.cardBg);
-          for (const value of row2) pair.child(div57().min_w(SPACE.s0).flex_1().child(rich(value)));
+          for (const value of row2) pair.child(div58().min_w(SPACE.s0).flex_1().child(rich(value)));
           table2.child(pair);
         }
       } else {
@@ -47573,7 +48096,7 @@ function issueText(props2, reading, key, body) {
           const record = card2(t, { surface: "card", padding: "sm", gap: "xs", fullWidth: true });
           for (let i = 0; i < Math.max(row2.length, block.headings.length); i++) {
             record.child(
-              div57().text_color(t.textMuted).text_size(TEXT_SIZE.body).child(block.headings[i] ?? `Column ${i + 1}`)
+              div58().text_color(t.textMuted).text_size(TEXT_SIZE.body).child(block.headings[i] ?? `Column ${i + 1}`)
             ).child(rich(row2[i] ?? ""));
           }
           table2.child(record);
@@ -47583,12 +48106,12 @@ function issueText(props2, reading, key, body) {
     } else if (block.kind === "item") {
       const row2 = h_flex41().items_start().w_full().gap(SPACE.s6).pl(Math.min(4, block.indent) * SPACE.s6);
       row2.child(
-        block.checked === null ? div57().flex_none().text_color(t.link).child(block.marker) : renderCheckbox(
+        block.checked === null ? div58().flex_none().text_color(t.link).child(block.marker) : renderCheckbox(
           { tokens: tokens3, skin: SIMIAN_SPACE_SKIN, density: "compact", reducedMotion: true },
           { id: next(), checked: block.checked, readOnly: true }
         )
       );
-      root.child(row2.child(div57().flex_1().min_w(SPACE.s0).child(rich(block.text))));
+      root.child(row2.child(div58().flex_1().min_w(SPACE.s0).child(rich(block.text))));
     } else if (block.kind === "quote" || block.kind === "code") {
       root.child(
         card2(t, {
@@ -47605,7 +48128,7 @@ function issueText(props2, reading, key, body) {
   }
   if (short)
     root.child(
-      button2(t, {
+      button(t, {
         id: `${id}-all`,
         label: "Show all",
         onClick: (cx) => {
@@ -47621,11 +48144,11 @@ function issueText(props2, reading, key, body) {
 function renderIssueReading(props2, reading) {
   const { t } = props2;
   const box = v_flex39().text_color(t.text).text_size(TEXT_SIZE.lead).w_full().min_w(SPACE.s0).gap(SPACE.s8);
-  const text2 = (s) => div58().text_color(t.textMuted).text_size(TEXT_SIZE.body).whitespace_normal().child(s);
+  const text2 = (s) => div59().text_color(t.textMuted).text_size(TEXT_SIZE.body).whitespace_normal().child(s);
   if (reading.kind === "loading") return box.child(text2("Reading issue…"));
   if (reading.kind !== "ready")
     return box.child(text2("Could not read this issue.")).child(
-      button2(t, {
+      button(t, {
         id: "issue-retry",
         variant: "compact",
         label: "Try again",
@@ -47650,7 +48173,7 @@ function renderIssueReading(props2, reading) {
   for (const pr of detail2.pulls) {
     const panel3 = card2(t, { surface: "card", padding: "md", gap: "xs", fullWidth: true }).child(
       h_flex42().items_center().gap(SPACE.s6).w_full().child(
-        div58().flex_1().min_w(SPACE.s0).whitespace_normal().child(`#${pr.number} ${pr.title}`)
+        div59().flex_1().min_w(SPACE.s0).whitespace_normal().child(`#${pr.number} ${pr.title}`)
       ).child(badge2(t, { label: pr.state, tone: "muted", variant: "outline", flexNone: true }))
     );
     for (const check of pr.checks) {
@@ -47661,9 +48184,9 @@ function renderIssueReading(props2, reading) {
           height: SPACE.s28,
           fullWidth: true,
           tooltip: `${check.name} · ${check.status}`,
-          leadingZone: div58().flex_none().text_color(color2).text_size(TEXT_SIZE.titleSm).child(glyph),
-          titleZone: div58().flex_1().min_w(SPACE.s0).truncate().child(check.name),
-          trailingZone: div58().flex_none().text_color(color2).child(check.status.replaceAll("_", " "))
+          leadingZone: div59().flex_none().text_color(color2).text_size(TEXT_SIZE.titleSm).child(glyph),
+          titleZone: div59().flex_1().min_w(SPACE.s0).truncate().child(check.name),
+          trailingZone: div59().flex_none().text_color(color2).child(check.status.replaceAll("_", " "))
         })
       );
     }
@@ -47706,10 +48229,10 @@ function renderCardInspector(props2, factory, factoryIndex, card3, fromStation) 
   appendCardRelationsSections(props2, factory, factoryIndex, card3, parentCard, body, pushSection);
   appendCardBlockersSection(props2, factory, factoryIndex, card3, body, pushSection);
   if (card3.latestEvidence) {
-    pushSection(separator2(props2.t));
+    pushSection(separator(props2.t));
     pushSection(
       v_flex40().gap(SPACE.s5).child(sectionEyebrow(props2.t, "Latest Evidence")).child(
-        div59().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(props2.t.textMuted).child(card3.latestEvidence)
+        div60().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(props2.t.textMuted).child(card3.latestEvidence)
       )
     );
   }
@@ -47724,7 +48247,7 @@ function renderCardInspector(props2, factory, factoryIndex, card3, fromStation) 
 }
 function renderCardBackButton(props2, factory, card3, fromStation) {
   const { t, handlers } = props2;
-  return button2(t, {
+  return button(t, {
     id: "issue-back-lane",
     icon: ICONS.back,
     label: `Back to ${fromStation.label} station`,
@@ -47745,8 +48268,8 @@ function renderCardDiscrepancyBanner(props2, discrepancy) {
     gap: "xs",
     fullWidth: false,
     itemZones: [
-      div59().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.discrepancy).child("◆ BOARD DISCREPANCY"),
-      div59().text_size(TEXT_SIZE.bodyLg).text_color(t.text).child(discrepancy)
+      div60().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.discrepancy).child("◆ BOARD DISCREPANCY"),
+      div60().text_size(TEXT_SIZE.bodyLg).text_color(t.text).child(discrepancy)
     ]
   });
 }
@@ -47759,7 +48282,7 @@ function renderCardStatusSection(props2, card3, station, detail2) {
   const execFields = summarizeCardExecutionFields(card3);
   const prField = formatCardPullRequest(card3);
   return v_flex40().gap(SPACE.s7).child(
-    div59().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleXs).font_semibold().text_color(t.text).child(detail2?.title ?? card3.title)
+    div60().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleXs).font_semibold().text_color(t.text).child(detail2?.title ?? card3.title)
   ).child(labelValue2(t, { label: "Station", value: stationLabel, muted: card3.stationId === null })).child(
     labelValue2(t, {
       label: "Tracker state",
@@ -47791,7 +48314,7 @@ function renderCardStatusSection(props2, card3, station, detail2) {
   ).when(
     !detail2 && execFields.unavailableLine !== null,
     (el) => el.child(
-      emptyState2(t, {
+      emptyState(t, {
         variant: "inline",
         tone: "dim",
         size: "sm",
@@ -47808,7 +48331,7 @@ function appendCardRelationsSections(props2, factory, factoryIndex, card3, paren
       card3.repository,
       factoryIndex.ambiguousNumbers
     ) : formatCardNumber(parentCard.number, parentCard.itemType);
-    pushSection(separator2(t));
+    pushSection(separator(t));
     const parentScrollIndex = body.length;
     pushSection(
       listItem2(t, {
@@ -47818,16 +48341,16 @@ function appendCardRelationsSections(props2, factory, factoryIndex, card3, paren
         tone: "gold",
         accentBar: true,
         onClick: (cx) => handlers.onSelectIssue(factory.id, parentCard.id, null, cx, parentScrollIndex),
-        titleZone: div59().text_size(TEXT_SIZE.bodyLg).text_color(t.familyHighlight).truncate().child(`Parent ${parentRefLabel} · ${parentCard.title}`),
-        metaZone: div59().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Open")
+        titleZone: div60().text_size(TEXT_SIZE.bodyLg).text_color(t.familyHighlight).truncate().child(`Parent ${parentRefLabel} · ${parentCard.title}`),
+        metaZone: div60().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Open")
       })
     );
   }
   if (card3.childKeys.length > 0) {
-    pushSection(separator2(t));
+    pushSection(separator(t));
     pushSection(
       v_flex40().gap(SPACE.s5).child(sectionEyebrow(t, "Child Cards", `${card3.childKeys.length} linked`)).child(
-        div59().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(
+        div60().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(
           card3.childKeys.map((k) => formatCardRefLabel(k, card3.repository, factoryIndex.ambiguousNumbers)).join(", ")
         )
       )
@@ -47838,11 +48361,11 @@ function appendCardBlockersSection(props2, factory, factoryIndex, card3, body, p
   const { t } = props2;
   const blockers = resolveCardBlockers(card3, factoryIndex.cardByKey, factoryIndex.ambiguousNumbers);
   if (blockers === null) return;
-  pushSection(separator2(t));
+  pushSection(separator(t));
   pushSection(sectionEyebrow(t, "Blocked by", blockers.countLabel));
   if (blockers.entries.length === 0) {
     body.push(
-      emptyState2(t, {
+      emptyState(t, {
         variant: "inline",
         tone: "dim",
         size: "body",
@@ -47872,13 +48395,13 @@ function renderCardBlockerRow(props2, factory, entry, idx, rowScrollIndex) {
       marginTop: SPACE.s5,
       tooltip: fullLabel,
       onClick: (cx) => handlers.onSelectIssue(factory.id, entry.card.id, null, cx, rowScrollIndex),
-      titleZone: div59().min_w(SPACE.s0).text_size(TEXT_SIZE.bodyLg).text_color(t.link).truncate().child(fullLabel),
+      titleZone: div60().min_w(SPACE.s0).text_size(TEXT_SIZE.bodyLg).text_color(t.link).truncate().child(fullLabel),
       metaZone: h_flex43().flex_none().items_center().gap(SPACE.s6).when(
         entry.stateLabel !== null,
         (s) => s.child(
-          div59().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(entry.stateLabel ?? "")
+          div60().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(entry.stateLabel ?? "")
         )
-      ).child(div59().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Inspect"))
+      ).child(div60().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Inspect"))
     });
   }
   return listItem2(t, {
@@ -47886,15 +48409,15 @@ function renderCardBlockerRow(props2, factory, entry, idx, rowScrollIndex) {
     surface: "card",
     fullWidth: false,
     marginTop: SPACE.s5,
-    titleZone: div59().min_w(SPACE.s0).text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).truncate().child(entry.label),
-    metaZone: div59().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("Not on board")
+    titleZone: div60().min_w(SPACE.s0).text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).truncate().child(entry.label),
+    metaZone: div60().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("Not on board")
   });
 }
 function renderCardActions(props2, factoryIndex, card3, familyTargetKey) {
   const { t, handlers } = props2;
   const ghAction = props2.externalUrlActionFor(card3.url);
   return h_flex43().w_full().gap(SPACE.s6).child(
-    button2(t, {
+    button(t, {
       variant: "action",
       id: "iss-show-family",
       label: "Show family",
@@ -47906,7 +48429,7 @@ function renderCardActions(props2, factoryIndex, card3, familyTargetKey) {
       }
     })
   ).child(
-    button2(t, {
+    button(t, {
       variant: "action",
       id: "iss-locate-agent",
       label: "Locate agent",
@@ -47917,7 +48440,7 @@ function renderCardActions(props2, factoryIndex, card3, familyTargetKey) {
       }
     })
   ).child(
-    button2(t, {
+    button(t, {
       variant: "action",
       id: "iss-open-gh",
       label: props2.issue ? "Open on GitHub" : "GitHub",
@@ -47939,22 +48462,22 @@ function renderCardSubtitle(props2, card3, station) {
       ...card3.repository !== null ? { tooltip: repoText } : {},
       color: t.textDim
     }).flex_shrink(1)
-  ).child(div59().flex_none().child("·")).child(
-    div59().id(`insp-card-station-sub-${card3.id}`).flex_shrink(0).min_w(SPACE.s0).max_w(SUBTITLE_STATION_MAX_W).truncate().child(stationSubtitle)
+  ).child(div60().flex_none().child("·")).child(
+    div60().id(`insp-card-station-sub-${card3.id}`).flex_shrink(0).min_w(SPACE.s0).max_w(SUBTITLE_STATION_MAX_W).truncate().child(stationSubtitle)
   );
 }
 
 // src/mods/simian-space/views/inspector/subjects/decisions.ts
 import { h_flex as h_flex44 } from "gpui-base";
-import { div as div60 } from "gpui-kit";
+import { div as div61 } from "gpui-kit";
 function renderDecisionsInspector(props2, factory, stations) {
   const { t } = props2;
   const body = [
-    div60().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(
+    div61().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(
       "Only open cards need a decision. Parked items and live agent alerts are tracked separately."
     ),
     ...stations.length > 0 ? stations.map((st) => renderDecisionStationCard(props2, factory, st)) : [
-      emptyState2(t, {
+      emptyState(t, {
         variant: "inline",
         tone: "dim",
         size: "lead",
@@ -47978,14 +48501,14 @@ function renderDecisionStationCard(props2, factory, st) {
   const oldestAgo = formatAgeAgo(st.oldestPlacedAtMs, nowMs);
   const detailText = isUnavailable ? "Defined in blueprint; absent on this board" : count === 0 ? "No cards currently recorded here" : oldestAgo !== null ? `Oldest placed ${oldestAgo}` : "Placement time unknown";
   const topRow = h_flex44().w_full().justify_between().items_center().gap(SPACE.s8).child(
-    div60().min_w(SPACE.s0).font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).font_semibold().text_color(isUnavailable ? t.textDim : t.text).truncate().child(`${st.code} · ${st.label}`)
+    div61().min_w(SPACE.s0).font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).font_semibold().text_color(isUnavailable ? t.textDim : t.text).truncate().child(`${st.code} · ${st.label}`)
   ).child(
-    div60().flex_none().text_size(TEXT_SIZE.body).font_semibold().text_color(!isUnavailable && count > 0 ? t.decision : t.textDim).child(countLabel)
+    div61().flex_none().text_size(TEXT_SIZE.body).font_semibold().text_color(!isUnavailable && count > 0 ? t.decision : t.textDim).child(countLabel)
   );
   const bottomRow = h_flex44().w_full().justify_between().items_center().gap(SPACE.s8).child(
-    div60().min_w(SPACE.s0).text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(detailText)
+    div61().min_w(SPACE.s0).text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(detailText)
   ).child(
-    div60().flex_none().text_size(TEXT_SIZE.compact).text_color(isUnavailable ? t.textDim : t.link).child(isUnavailable ? "Details" : "Open")
+    div61().flex_none().text_size(TEXT_SIZE.compact).text_color(isUnavailable ? t.textDim : t.link).child(isUnavailable ? "Details" : "Open")
   );
   return card2(t, {
     id: `decisions-station-${st.id}`,
@@ -48002,7 +48525,7 @@ function renderDecisionStationCard(props2, factory, st) {
 
 // src/mods/simian-space/views/inspector/subjects/event.ts
 import { v_flex as v_flex41 } from "gpui-base";
-import { div as div61 } from "gpui-kit";
+import { div as div62 } from "gpui-kit";
 function renderEventInspector(props2, ev) {
   const { t, index, nowMs, handlers, eventsPresentation } = props2;
   const timeInfo = formatEventInspectorTime(
@@ -48029,10 +48552,10 @@ function renderEventInspector(props2, ev) {
         muted: timeInfo.muted
       })
     ),
-    separator2(t),
-    div61().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).text_color(t.text).child(eventText.detail)
+    separator(t),
+    div62().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).text_color(t.text).child(eventText.detail)
   ];
-  const footer = ev.bodyId !== null ? button2(t, {
+  const footer = ev.bodyId !== null ? button(t, {
     variant: "action",
     id: "ev-goto-agent",
     label: "Inspect agent",
@@ -48045,26 +48568,26 @@ function renderEventInspector(props2, ev) {
 
 // src/mods/simian-space/views/inspector/subjects/exchange.ts
 import { h_flex as h_flex45, v_flex as v_flex42 } from "gpui-base";
-import { div as div62 } from "gpui-kit";
+import { div as div63 } from "gpui-kit";
 function renderExchangeInspector(props2, ex) {
   const { t, nowMs, handlers } = props2;
   const obsAgo = formatAgeAgo(ex.atMs, nowMs);
   const obsText = obsAgo !== null ? `${formatClock(ex.atMs)} (${obsAgo})` : formatClock(ex.atMs);
   const body = [
     v_flex42().gap(SPACE.s6).child(labelValue2(t, { label: "From", value: ex.fromLabel })).child(labelValue2(t, { label: "To", value: ex.toLabel })).child(labelValue2(t, { label: "Observed", value: obsText })),
-    separator2(t),
+    separator(t),
     v_flex42().gap(SPACE.s6).child(sectionEyebrow(t, "Summary")).child(
-      div62().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).text_color(t.text).child(ex.summary)
+      div63().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).text_color(t.text).child(ex.summary)
     ),
-    separator2(t),
+    separator(t),
     v_flex42().gap(SPACE.s6).child(sectionEyebrow(t, "Payload")).child(
-      div62().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(ex.body ? t.textMuted : t.textDim).child(ex.body ?? "Text is not read")
+      div63().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(ex.body ? t.textMuted : t.textDim).child(ex.body ?? "Text is not read")
     )
   ];
   const fromAvailable = props2.index.bodyById.has(ex.fromId);
   const toAvailable = props2.index.bodyById.has(ex.toId);
   const footer = h_flex45().w_full().gap(SPACE.s6).child(
-    button2(t, {
+    button(t, {
       variant: "action",
       id: "ex-goto-from",
       label: "Sender",
@@ -48072,7 +48595,7 @@ function renderExchangeInspector(props2, ex) {
       onClick: (cx) => handlers.onSelectPlanet(ex.fromId, cx)
     })
   ).child(
-    button2(t, {
+    button(t, {
       variant: "action",
       id: "ex-goto-to",
       label: "Recipient",
@@ -48091,20 +48614,20 @@ function renderExchangeInspector(props2, ex) {
 
 // src/mods/simian-space/views/inspector/subjects/machine.ts
 import { h_flex as h_flex46, v_flex as v_flex43 } from "gpui-base";
-import { div as div63 } from "gpui-kit";
+import { div as div64 } from "gpui-kit";
 function renderMachineInspector(props2, machine) {
   const { t, index, handlers } = props2;
   const systems = index.systemsByMachine.get(machine.id) ?? [];
   const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
   const body = [
     renderMachineMetadataSection(props2, machine),
-    separator2(t),
+    separator(t),
     renderMachineSystemsSection(props2, machine, systems)
   ];
   if (remoteHelpers.length > 0) {
-    body.push(separator2(t), renderMachineRemoteHelpersSection(props2, remoteHelpers));
+    body.push(separator(t), renderMachineRemoteHelpersSection(props2, remoteHelpers));
   }
-  const footer = button2(t, {
+  const footer = button(t, {
     variant: "action",
     id: "insp-zoom-machine",
     label: "View machine",
@@ -48143,7 +48666,7 @@ function renderMachineMetadataSection(props2, machine) {
   ).when(
     gpuAbsentLine !== null,
     (el) => el.child(
-      emptyState2(t, {
+      emptyState(t, {
         variant: "inline",
         tone: "dim",
         size: "sm",
@@ -48183,9 +48706,9 @@ function renderMachineSystemRow(props2, machine, sys) {
     accentBar: sys.attentionCount > 0,
     onClick: (cx) => handlers.onZoomSystem(sys.id, cx),
     titleZone: v_flex43().min_w(SPACE.s0).gap(SPACE.s2).child(
-      div63().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).font_semibold().text_color(t.text).truncate().child(sys.name)
+      div64().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).font_semibold().text_color(t.text).truncate().child(sys.name)
     ).child(
-      div63().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(
+      div64().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(
         formatSystemActivityLine({
           attentionCount: sys.attentionCount,
           attentionLastKnown: isSystemAttentionLastKnown(sys),
@@ -48198,7 +48721,7 @@ function renderMachineSystemRow(props2, machine, sys) {
         })
       )
     ),
-    metaZone: div63().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Open")
+    metaZone: div64().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Open")
   });
 }
 function renderMachineRemoteHelpersSection(props2, remoteHelpers) {
@@ -48218,7 +48741,7 @@ function renderMachineRemoteHelperRow(props2, entry) {
     accentBar: hasWaitingInSubtree(helper, index),
     onClick: (cx) => handlers.onZoomPlanet(planet2.id, cx),
     titleZone: h_flex46().w_full().justify_between().items_center().gap(SPACE.s6).child(
-      div63().min_w(SPACE.s0).text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).truncate().child(bodyLabel(helper))
+      div64().min_w(SPACE.s0).text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).truncate().child(bodyLabel(helper))
     ).child(
       statusBadge(t, helper.status, {
         compact: true,
@@ -48226,20 +48749,20 @@ function renderMachineRemoteHelperRow(props2, entry) {
       })
     ),
     subtitleZone: h_flex46().w_full().justify_between().items_center().gap(SPACE.s6).child(
-      div63().min_w(SPACE.s0).text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(targetSummary)
+      div64().min_w(SPACE.s0).text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(targetSummary)
     ).child(
-      div63().flex_none().text_size(TEXT_SIZE.compact).text_color(t.link).child("Open planet")
+      div64().flex_none().text_size(TEXT_SIZE.compact).text_color(t.link).child("Open planet")
     )
   });
 }
 
 // src/mods/simian-space/views/inspector/subjects/station.ts
 import { v_flex as v_flex47 } from "gpui-base";
-import { div as div67 } from "gpui-kit";
+import { div as div68 } from "gpui-kit";
 
 // src/mods/simian-space/views/inspector/parts/station-lane-row.ts
 import { h_flex as h_flex47, v_flex as v_flex44 } from "gpui-base";
-import { div as div64 } from "gpui-kit";
+import { div as div65 } from "gpui-kit";
 function renderStationLaneRow(input) {
   const { t, card: card3, rowHeight, familyIdSet, zeroFamilyMatches, ambiguousNumbers, nowMs } = input;
   const inFamily = familyIdSet?.has(card3.id) ?? false;
@@ -48255,7 +48778,7 @@ function renderStationLaneRow(input) {
   const topRow = h_flex47().w_full().items_center().justify_between().gap(SPACE.s6).child(titleLead).when(
     card3.placedAtMs !== null,
     (w) => w.child(
-      div64().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(`Placed ${formatAgeLabel(card3.placedAtMs, nowMs)}`)
+      div65().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(`Placed ${formatAgeLabel(card3.placedAtMs, nowMs)}`)
     )
   );
   const detailZone = card3.waitReason !== null || hasDiscrepancy ? buildLaneRowDetail(t, card3, hasDiscrepancy, dimMarks) : null;
@@ -48278,27 +48801,27 @@ function renderStationLaneRow(input) {
 function buildLaneRowTitleLead(t, card3, refLabel, dimMarks) {
   const meta = ISSUE_KIND_PRESENTATION[card3.kind];
   const hidePrefix = shouldHideQueueCardPrefix(card3);
-  const glyphEl = div64().text_size(TEXT_SIZE.body).text_color(toneColor(t, meta.tone)).child(meta.glyph);
+  const glyphEl = div65().text_size(TEXT_SIZE.body).text_color(toneColor(t, meta.tone)).child(meta.glyph);
   if (dimMarks) {
     glyphEl.opacity(OPACITY.mutedRow);
   }
   const titleLead = h_flex47().items_center().gap(SPACE.s6).min_w(SPACE.s0).child(glyphEl);
   if (card3.isParent) {
-    const mark = div64().flex_none().text_size(TEXT_SIZE.mini).text_color(t.link).child("⑂");
+    const mark = div65().flex_none().text_size(TEXT_SIZE.mini).text_color(t.link).child("⑂");
     if (dimMarks) mark.opacity(OPACITY.mutedRow);
     titleLead.child(mark);
   }
   return titleLead.when(
     !hidePrefix,
     (el) => el.child(
-      div64().flex_none().text_size(TEXT_SIZE.body).font_semibold().text_color(t.textMuted).child(refLabel)
+      div65().flex_none().text_size(TEXT_SIZE.body).font_semibold().text_color(t.textMuted).child(refLabel)
     )
   ).child(
-    div64().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.text).truncate().child(card3.title)
+    div65().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.text).truncate().child(card3.title)
   );
 }
 function buildLaneRowDetail(t, card3, hasDiscrepancy, dimMarks) {
-  const detailEl = div64().text_size(TEXT_SIZE.compact).text_color(hasDiscrepancy ? t.discrepancy : t.textDim).truncate().child(card3.waitReason ?? "◆ Board discrepancy");
+  const detailEl = div65().text_size(TEXT_SIZE.compact).text_color(hasDiscrepancy ? t.discrepancy : t.textDim).truncate().child(card3.waitReason ?? "◆ Board discrepancy");
   if (dimMarks) {
     detailEl.opacity(OPACITY.mutedRow);
   }
@@ -48314,11 +48837,11 @@ function resolveCardRefLabel(card3, ambiguousNumbers) {
 
 // src/mods/simian-space/views/inspector/parts/station-summary.ts
 import { h_flex as h_flex49, v_flex as v_flex46 } from "gpui-base";
-import { div as div66 } from "gpui-kit";
+import { div as div67 } from "gpui-kit";
 
 // src/mods/simian-space/views/inspector/parts/station-exits.ts
 import { h_flex as h_flex48, v_flex as v_flex45 } from "gpui-base";
-import { div as div65 } from "gpui-kit";
+import { div as div66 } from "gpui-kit";
 function renderStationExitsSection(input) {
   const { props: props2, factory, factoryIndex, station, visibleExitRows } = input;
   const { t, handlers } = props2;
@@ -48345,12 +48868,12 @@ function renderStationExitsSection(input) {
 }
 function renderExitsHeader(t, totalExits, exitWindow, handlers) {
   return h_flex48().id("station-exits-header").w_full().h(STATION_EXITS_HEADER_H).flex_none().items_center().justify_between().gap(SPACE.s8).child(
-    div65().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textDim).child(`LEGAL EXITS (${totalExits})`)
+    div66().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textDim).child(`LEGAL EXITS (${totalExits})`)
   ).when(
     exitWindow.paged,
     (el) => el.child(
       h_flex48().flex_none().items_center().gap(SPACE.s6).child(
-        div65().id("station-exits-range").text_size(TEXT_SIZE.caption).text_color(t.textDim).child(exitWindow.rangeText ?? "")
+        div66().id("station-exits-range").text_size(TEXT_SIZE.caption).text_color(t.textDim).child(exitWindow.rangeText ?? "")
       ).child(
         renderExitPageButton(t, {
           id: "station-exits-prev",
@@ -48377,7 +48900,7 @@ function renderExitsHeader(t, totalExits, exitWindow, handlers) {
 }
 function renderExitPageButton(t, options) {
   const { id, label: label3, tooltip: tooltip3, enabled, direction, exitWindow, handlers } = options;
-  return button2(t, {
+  return button(t, {
     id,
     label: label3,
     tone: "muted",
@@ -48393,7 +48916,7 @@ function renderExitRow(props2, factory, factoryIndex, station, exit, absIdx) {
   const target = resolveStationExitTarget(exit, factoryIndex.stationById);
   const conditionLabel = formatExitCondition(exit.condition);
   const conditionTooltip = formatExitConditionTooltip(exit.condition);
-  const conditionEl = div65().min_w(SPACE.s0).text_color(t.textDim).truncate().tooltip(conditionTooltip).child(conditionLabel);
+  const conditionEl = div66().min_w(SPACE.s0).text_color(t.textDim).truncate().tooltip(conditionTooltip).child(conditionLabel);
   const rowId = `exit-link-${station.id}-${absIdx}`;
   if (target.kind === "station") {
     const isRework = isReviewReworkExit(station.phaseId, target.station.phaseId);
@@ -48404,7 +48927,7 @@ function renderExitRow(props2, factory, factoryIndex, station, exit, absIdx) {
       surface: "plain",
       height: STATION_EXIT_ROW_H,
       onClick: (cx) => handlers.onFollowStationExit(factory.id, targetStationId, cx),
-      titleZone: isRework ? h_flex48().flex_none().items_center().gap(SPACE.s5).child(div65().text_color(t.link).child(`-> ${exit.label}`)).child(renderReworkBadge(t)) : div65().flex_none().text_color(t.link).child(`-> ${exit.label}`),
+      titleZone: isRework ? h_flex48().flex_none().items_center().gap(SPACE.s5).child(div66().text_color(t.link).child(`-> ${exit.label}`)).child(renderReworkBadge(t)) : div66().flex_none().text_color(t.link).child(`-> ${exit.label}`),
       metaZone: conditionEl
     });
   }
@@ -48415,7 +48938,7 @@ function renderExitRow(props2, factory, factoryIndex, station, exit, absIdx) {
       kind: "inline",
       surface: "plain",
       height: STATION_EXIT_ROW_H,
-      titleZone: h_flex48().flex_none().items_center().gap(SPACE.s5).child(div65().text_color(t.textDim).child(`-> ${exit.label}`)).when(isRework, (el) => el.child(renderReworkBadge(t))).child(div65().text_size(TEXT_SIZE.mini).text_color(t.textDim).child("(Unavailable)")),
+      titleZone: h_flex48().flex_none().items_center().gap(SPACE.s5).child(div66().text_color(t.textDim).child(`-> ${exit.label}`)).when(isRework, (el) => el.child(renderReworkBadge(t))).child(div66().text_size(TEXT_SIZE.mini).text_color(t.textDim).child("(Unavailable)")),
       metaZone: conditionEl
     });
   }
@@ -48424,7 +48947,7 @@ function renderExitRow(props2, factory, factoryIndex, station, exit, absIdx) {
     kind: "inline",
     surface: "plain",
     height: STATION_EXIT_ROW_H,
-    titleZone: div65().flex_none().text_color(t.textMuted).child(`-> ${exit.label}`),
+    titleZone: div66().flex_none().text_color(t.textMuted).child(`-> ${exit.label}`),
     metaZone: conditionEl
   });
 }
@@ -48461,7 +48984,7 @@ function renderStationSummarySection(input) {
   }
   if (station.exits.length > 0) {
     if (summaryParts.length > 0) {
-      summaryParts.push(separator2(t).id("station-summary-divider"));
+      summaryParts.push(separator(t).id("station-summary-divider"));
     }
     summaryParts.push(
       renderStationExitsSection({
@@ -48498,8 +49021,8 @@ function renderPresenceNote(t, presenceNote) {
     padding: "callout",
     gap: "tiny",
     tooltip: `${presenceNote.title}: ${presenceNote.detail}`,
-    headerZone: div66().id("station-presence-note-title").h(STATION_PRESENCE_NOTE_TITLE_H).flex_none().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textMuted).truncate().child(presenceNote.title),
-    contentZone: div66().id("station-presence-note-detail").w_full().h(STATION_PRESENCE_NOTE_BODY_H).flex_none().overflow_hidden().text_size(TEXT_SIZE.body).line_height(`${STATION_PRESENCE_NOTE_BODY_LINE_H}px`).text_color(t.text).child(presenceNote.detail)
+    headerZone: div67().id("station-presence-note-title").h(STATION_PRESENCE_NOTE_TITLE_H).flex_none().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textMuted).truncate().child(presenceNote.title),
+    contentZone: div67().id("station-presence-note-detail").w_full().h(STATION_PRESENCE_NOTE_BODY_H).flex_none().overflow_hidden().text_size(TEXT_SIZE.body).line_height(`${STATION_PRESENCE_NOTE_BODY_LINE_H}px`).text_color(t.text).child(presenceNote.detail)
   });
 }
 function renderMetricsSection(t, metricCells, metricsSummary) {
@@ -48517,12 +49040,12 @@ function renderMetricsSection(t, metricCells, metricsSummary) {
   return null;
 }
 function renderMetricCell(t, cell) {
-  return v_flex46().id(`station-metric-${cell.id}`).flex_1().min_w(SPACE.s0).h_full().justify_center().px(SPACE.s6).py(SPACE.s4).gap(SPACE.s1).bg(t.cardBg).child(div66().text_size(TEXT_SIZE.tag).text_color(t.textDim).truncate().child(cell.label)).child(
-    div66().text_size(TEXT_SIZE.body).font_medium().text_color(t.textMuted).truncate().child(cell.value)
+  return v_flex46().id(`station-metric-${cell.id}`).flex_1().min_w(SPACE.s0).h_full().justify_center().px(SPACE.s6).py(SPACE.s4).gap(SPACE.s1).bg(t.cardBg).child(div67().text_size(TEXT_SIZE.tag).text_color(t.textDim).truncate().child(cell.label)).child(
+    div67().text_size(TEXT_SIZE.body).font_medium().text_color(t.textMuted).truncate().child(cell.value)
   );
 }
 function renderUnavailableLine(t, text2) {
-  return div66().id("station-metrics-unavailable").h(STATION_UNAVAILABLE_LINE_H).flex_none().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(text2);
+  return div67().id("station-metrics-unavailable").h(STATION_UNAVAILABLE_LINE_H).flex_none().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(text2);
 }
 
 // src/mods/simian-space/views/inspector/subjects/station.ts
@@ -48609,7 +49132,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
       subtitleEl
     ),
     summaryZone: note ? v_flex47().w_full().flex_none().child(
-      div67().w_full().px(SPACE.s16).py(SPACE.s5).text_color(t.textMuted).text_size(TEXT_SIZE.body).whitespace_normal().child(note)
+      div68().w_full().px(SPACE.s16).py(SPACE.s5).text_color(t.textMuted).text_size(TEXT_SIZE.body).whitespace_normal().child(note)
     ).when(summarySection !== null, (el) => summarySection ? el.child(summarySection) : el) : summarySection,
     searchZone: renderStationQueueSearch(t, queueSummaryText, laneSearchInput),
     queueZone: queueListEl
@@ -48631,7 +49154,7 @@ function renderStationQueueList(input) {
     nowMs,
     onSelectIssue
   } = input;
-  const buildEmptyZone = () => emptyState2(t, {
+  const buildEmptyZone = () => emptyState(t, {
     variant: "inline",
     tone: "dim",
     size: "body-lg",
@@ -48670,7 +49193,7 @@ function renderStationSubtitle(t, boardName, station, cards, nowMs) {
     nowMs,
     unavailable: station?.presence === "blueprint-only"
   });
-  return div67().id("station-inspector-subtitle").text_size(TEXT_SIZE.body).text_color(t.textDim).truncate().tooltip(subtitleInfo.tooltip).child(subtitleInfo.text);
+  return div68().id("station-inspector-subtitle").text_size(TEXT_SIZE.body).text_color(t.textDim).truncate().tooltip(subtitleInfo.tooltip).child(subtitleInfo.text);
 }
 function renderStationQueueSearch(t, queueSummaryText, laneSearchInput) {
   return v_flex47().w_full().h(STATION_QUEUE_SEARCH_H).flex_none().justify_center().px(SPACE.s16).gap(SPACE.s6).child(sectionEyebrow(t, "Station Queue", queueSummaryText)).child(textInput(t, { state: laneSearchInput, size: "sm", variant: "plain" }));
@@ -48686,16 +49209,16 @@ function countFamilyMatches(cards, familyIdSet) {
 
 // src/mods/simian-space/views/inspector/subjects/system.ts
 import { v_flex as v_flex48 } from "gpui-base";
-import { div as div68 } from "gpui-kit";
+import { div as div69 } from "gpui-kit";
 function renderSystemInspector(props2, sys) {
   const { t, index, handlers } = props2;
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const body = [
     renderSystemMetadataSection(props2, sys),
-    separator2(t),
+    separator(t),
     renderSystemPlanetsSection(props2, peers)
   ];
-  const footer = button2(t, {
+  const footer = button(t, {
     variant: "action",
     id: "insp-zoom-sys",
     label: "Open system",
@@ -48735,7 +49258,7 @@ function renderSystemMetadataSection(props2, sys) {
   ).when(
     unavailableLine !== null,
     (el) => el.child(
-      emptyState2(t, {
+      emptyState(t, {
         variant: "inline",
         tone: "dim",
         size: "sm",
@@ -48773,9 +49296,9 @@ function renderSystemPlanetRow(props2, planet2) {
     accentBar: hasWaitingInSubtree(planet2, index),
     onClick: (cx) => handlers.onSelectPlanet(planet2.id, cx),
     titleZone: v_flex48().min_w(SPACE.s0).gap(SPACE.s2).child(
-      div68().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).font_semibold().text_color(t.text).truncate().child(planet2.label)
+      div69().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).font_semibold().text_color(t.text).truncate().child(planet2.label)
     ).child(
-      div68().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(planet2.address)
+      div69().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(planet2.address)
     ),
     metaZone: statusBadge(t, planet2.status, {
       compact: true,
@@ -48786,15 +49309,15 @@ function renderSystemPlanetRow(props2, planet2) {
 
 // src/mods/simian-space/views/inspector/subjects/workstation.ts
 import { v_flex as v_flex49 } from "gpui-base";
-import { div as div69 } from "gpui-kit";
+import { div as div70 } from "gpui-kit";
 function renderWorkstationInspector(props2, ws) {
   const { t, index } = props2;
   const associated = resolveAssociatedBodies(ws, index);
   const body = [
     renderWorkstationMetadata(props2, ws),
-    separator2(t),
+    separator(t),
     renderWorkstationProcesses(props2, ws),
-    separator2(t),
+    separator(t),
     renderWorkstationAgents(props2, associated)
   ];
   return inspectorFrame(
@@ -48865,7 +49388,7 @@ function renderWorkstationProcesses(props2, ws) {
         titleZone: proc
       })
     ) : [
-      emptyState2(t, {
+      emptyState(t, {
         variant: "inline",
         tone: "dim",
         size: "body",
@@ -48884,7 +49407,7 @@ function renderWorkstationAgents(props2, associated) {
         fullWidth: false,
         gap: null,
         onClick: (cx) => handlers.onSelectPlanet(peer.id, cx),
-        titleZone: div69().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.text).child(bodyLabel(peer)),
+        titleZone: div70().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.text).child(bodyLabel(peer)),
         metaZone: statusBadge(t, peer.status, {
           compact: true,
           lastKnown: isHostUnavailable(peer, index)
@@ -48903,7 +49426,7 @@ function renderInspector(props2) {
       return null;
     case "gone":
       return inspectorFrame(props2, `${resolved.what} unavailable`, "No longer present", [
-        emptyState2(t, {
+        emptyState(t, {
           variant: "inline",
           tone: "muted",
           size: "md",
@@ -48957,7 +49480,7 @@ function renderInspector(props2) {
 
 // src/mods/simian-space/ui/tabs.ts
 import { h_flex as h_flex50, v_flex as v_flex50 } from "gpui-base";
-import { div as div70, svg as svg12 } from "gpui-kit";
+import { div as div71, svg as svg12 } from "gpui-kit";
 var HORIZONTAL_SIZE_TABLE = {
   sm: {
     applyBox: (el) => el.h(CONTROL.buttonSmH).px(SPACE.s8).gap(SPACE.s5).text_size(TEXT_SIZE.compact),
@@ -49084,7 +49607,7 @@ function renderStackedTab(t, item) {
     el.child(svg12(icon).size(metrics.iconSize).flex_none().text_color(iconColor));
   }
   el.child(
-    div70().text_size(metrics.labelSize).font_medium().text_color(labelColor).child(item.label)
+    div71().text_size(metrics.labelSize).font_medium().text_color(labelColor).child(item.label)
   );
   if (badgeZone !== null) el.child(badgeZone);
   return applyKeyboardFocusMark(el, t, item.focused === true, ariaRole);
@@ -49125,22 +49648,22 @@ function renderHorizontalTab(t, item) {
 
 // src/mods/simian-space/views/settings/layout.ts
 import { h_flex as h_flex51, v_flex as v_flex51 } from "gpui-base";
-import { div as div71 } from "gpui-kit";
+import { div as div72 } from "gpui-kit";
 function settingsScreenLayout(zones) {
   const { t, narrowWindow } = zones;
   return v_flex51().id("settings-screen-root").size_full().min_w(SPACE.s0).min_h(SPACE.s0).child(
     h_flex51().id("settings-sections-bar").w_full().flex_none().px(narrowWindow ? SPACE.s12 : SPACE.s16).py(SPACE.s10).items_center().bg(t.panelDenseBg).border_b(RULE.hairline).border_color(t.hairline).child(zones.sectionsNavZone)
   ).child(
-    div71().id("settings-section-content").flex_1().min_w(SPACE.s0).min_h(SPACE.s0).w_full().overflow_hidden().child(zones.contentZone)
+    div72().id("settings-section-content").flex_1().min_w(SPACE.s0).min_h(SPACE.s0).w_full().overflow_hidden().child(zones.contentZone)
   );
 }
 
 // src/mods/simian-space/views/settings/sections/about.ts
 import { h_flex as h_flex52, v_flex as v_flex52 } from "gpui-base";
-import { div as div73, image as image7, svg as svg14 } from "gpui-kit";
+import { div as div74, image as image7, svg as svg14 } from "gpui-kit";
 
 // src/mods/simian-space/ui/display-title.ts
-import { div as div72, svg as svg13 } from "gpui-kit";
+import { div as div73, svg as svg13 } from "gpui-kit";
 var titles = /* @__PURE__ */ new Map([
   ["SETTINGS", ["settings", 8.5623]],
   ["Guide", ["guide", 5.4081]],
@@ -49240,7 +49763,7 @@ var titles = /* @__PURE__ */ new Map([
 function displayTitle(label3, height, color2) {
   const asset = titles.get(label3);
   if (!asset)
-    return div72().font_family(HEADING_FONT).text_size(height + 3).text_color(color2).truncate().child(label3);
+    return div73().font_family(HEADING_FONT).text_size(height + 3).text_color(color2).truncate().child(label3);
   const [slug, ratio] = asset;
   return svg13(`mods/simian-space/title-${slug}.svg`).accessibility_label(label3).flex_none().w(Math.round(height * ratio)).h(height).text_color(color2);
 }
@@ -49256,31 +49779,31 @@ function renderSettingsAboutSection(props2) {
   const signatureLink = ABOUT_LINKS[0];
   const secondaryLinks = ABOUT_LINKS.slice(1);
   const focusedLink = findAboutLinkByMemberId(focusedMemberId);
-  const bodyZone = v_flex52().w_full().gap(SPACE.s4).child(renderSignatureRow(props2, signatureLink, launchAvailable)).child(separator2(t)).children(
+  const bodyZone = v_flex52().w_full().gap(SPACE.s4).child(renderSignatureRow(props2, signatureLink, launchAvailable)).child(separator(t)).children(
     secondaryLinks.map((link) => renderLinkRow(props2, link, launchAvailable, showRowDetail))
   );
   if (focusedLink !== null) {
     bodyZone.child(
-      div73().id("about-focus-destination").w_full().pt(SPACE.s6).px(SPACE.s8).text_size(TEXT_SIZE.caption).text_color(t.textMuted).truncate().child(focusedLink.url)
+      div74().id("about-focus-destination").w_full().pt(SPACE.s6).px(SPACE.s8).text_size(TEXT_SIZE.caption).text_color(t.textMuted).truncate().child(focusedLink.url)
     );
   }
   if (openError !== null) {
     bodyZone.child(
-      div73().w_full().pt(SPACE.s6).child(
+      div74().w_full().pt(SPACE.s6).child(
         alert2(t, {
           id: "about-open-error",
           tone: "danger",
           variant: "strip",
           contentZone: v_flex52().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(
-            div73().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.error).child(openError.message)
+            div74().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.error).child(openError.message)
           ).child(
-            div73().whitespace_normal().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(openError.url)
+            div74().whitespace_normal().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(openError.url)
           )
         })
       )
     );
   }
-  const pageCard = panel2(t, {
+  const pageCard = panel(t, {
     surface: "dense",
     id: "settings-about-section",
     fullWidth: true,
@@ -49305,8 +49828,8 @@ function renderSettingsAboutSection(props2) {
 function renderSignatureRow(props2, link, launchAvailable) {
   const { t, focusedMemberId } = props2;
   const siteText = launchAvailable ? link.detail ?? link.url : link.url;
-  const bylineZone = h_flex52().flex_wrap().items_baseline().font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).text_color(t.textMuted).child(ABOUT_BYLINE_PREFIX).child(div73().text_color(t.text).font_medium().child(ABOUT_BYLINE_BRAND));
-  const siteLine = h_flex52().w_full().items_center().justify_between().gap(SPACE.s8).text_size(TEXT_SIZE.body).text_color(t.textMuted).child(div73().flex_1().min_w(SPACE.s0).truncate().child(siteText));
+  const bylineZone = h_flex52().flex_wrap().items_baseline().font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).text_color(t.textMuted).child(ABOUT_BYLINE_PREFIX).child(div74().text_color(t.text).font_medium().child(ABOUT_BYLINE_BRAND));
+  const siteLine = h_flex52().w_full().items_center().justify_between().gap(SPACE.s8).text_size(TEXT_SIZE.body).text_color(t.textMuted).child(div74().flex_1().min_w(SPACE.s0).truncate().child(siteText));
   if (launchAvailable) {
     siteLine.child(EXTERNAL_ARROW);
   }
@@ -49320,14 +49843,14 @@ function renderLinkRow(props2, link, launchAvailable, showRowDetail) {
   const row2 = h_flex52().id(link.id).w_full().h(CONTROL.dialogRowH).px(SPACE.s8).gap(SPACE.s10).items_center().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(
     h_flex52().w(CONTROL.dialogLogoSize).flex_none().items_center().justify_center().child(svg14(link.icon).size(ICON_SIZE.xl).flex_none().text_color(t.textMuted))
   ).child(
-    div73().flex_none().font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).text_color(t.text).child(link.label)
+    div74().flex_none().font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).text_color(t.text).child(link.label)
   );
   if (detailText !== null) {
     row2.child(
-      div73().flex_1().min_w(SPACE.s0).flex().justify_end().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(detailText)
+      div74().flex_1().min_w(SPACE.s0).flex().justify_end().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(detailText)
     );
   } else {
-    row2.child(div73().flex_1().min_w(SPACE.s0));
+    row2.child(div74().flex_1().min_w(SPACE.s0));
   }
   if (launchAvailable) {
     row2.child(EXTERNAL_ARROW);
@@ -49344,16 +49867,16 @@ function attachLinkBehavior(row2, t, link, launchAvailable, onOpenLink) {
 
 // src/mods/simian-space/views/settings/sections/guide.ts
 import { h_flex as h_flex53, v_flex as v_flex53 } from "gpui-base";
-import { div as div75, image as image9, svg as svg16 } from "gpui-kit";
+import { div as div76, image as image9, svg as svg16 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/spatial.ts
-import { div as div74, image as image8, svg as svg15 } from "gpui-kit";
+import { div as div75, image as image8, svg as svg15 } from "gpui-kit";
 function drawWorld(worlds, body, diameter, t, zone, animated, selected = false) {
   const size2 = Math.max(4, Math.round(diameter));
   const picture = worlds.lookup(body, animated, pictureTier(size2), selected, size2);
   const motion = picture.motion;
   const path = motion?.path ?? picture.path;
-  const disk = div74().relative().size(size2).flex_none().accessibility_label(bodyLabel(body));
+  const disk = div75().relative().size(size2).flex_none().accessibility_label(bodyLabel(body));
   if (body.moonIds.length > 0)
     disk.child(
       svg15(ART.orbit).absolute().left(-size2 * 0.12).top(-size2 * 0.12).size(size2 * 1.24).text_color(t.cyanMuted)
@@ -49361,12 +49884,12 @@ function drawWorld(worlds, body, diameter, t, zone, animated, selected = false) 
   if (path) disk.child(image8(path).size(size2));
   else
     disk.child(
-      div74().size(size2).rounded_full().border(RULE.hairline).border_color(t.textMuted).bg(t.cardBg)
+      div75().size(size2).rounded_full().border(RULE.hairline).border_color(t.textMuted).bg(t.cardBg)
     );
   if (motion)
     for (const frame3 of motion.pending) {
       disk.child(
-        div74().absolute().top(0).left(0).id(`${zone}-buffer-${body.id}${frame3}`).opacity(1e-3).on_size_change((s) => {
+        div75().absolute().top(0).left(0).id(`${zone}-buffer-${body.id}${frame3}`).opacity(1e-3).on_size_change((s) => {
           if (s.width > 0) motion.loaded(frame3);
         }).child(image8(frame3))
       );
@@ -49385,8 +49908,8 @@ function renderSettingsGuideSection(p) {
   const bodies = s?.bodies ?? [];
   const planet2 = bodies.find((b) => b.role === "planet" && b.moonIds.length > 0) ?? bodies.find((b) => b.role === "planet");
   const picture = (size2) => planet2 && p.worlds ? drawWorld(p.worlds, planet2, size2, t, "guide", false) : image9(planetArtPath("agent")).size(size2);
-  const section = (label3) => h_flex53().w_full().items_center().gap(SPACE.s12).child(div75().text_color(t.text).text_size(TEXT_SIZE.title).font_semibold().child(label3)).child(div75().flex_1().h(RULE.hairline).bg(t.borderStrong));
-  const action = (key, label3, done = false) => button2(t, {
+  const section = (label3) => h_flex53().w_full().items_center().gap(SPACE.s12).child(div76().text_color(t.text).text_size(TEXT_SIZE.title).font_semibold().child(label3)).child(div76().flex_1().h(RULE.hairline).bg(t.borderStrong));
+  const action = (key, label3, done = false) => button(t, {
     id: `guide-${key}`,
     label: (done ? "✓  " : "") + label3,
     focused: p.focus === `guide-${key}`,
@@ -49409,13 +49932,13 @@ function renderSettingsGuideSection(p) {
   const frame3 = () => v_flex53().min_w(0).p(SPACE.s12).gap(SPACE.s8).bg(t.panelBg).border(RULE.hairline).border_color(t.borderStrong).rounded(SPACE.s8);
   const art = () => v_flex53().w(108).flex_none().items_center().justify_center().gap(SPACE.s6);
   const icon = (path) => svg16(path).size(28).text_color(t.cyan);
-  const caption = (value) => div75().text_size(TEXT_SIZE.caption).text_color(t.textMuted).max_w(106).truncate().child(value);
-  const copy = (value) => div75().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).whitespace_normal().child(value);
+  const caption = (value) => div76().text_size(TEXT_SIZE.caption).text_color(t.textMuted).max_w(106).truncate().child(value);
+  const copy = (value) => div76().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).whitespace_normal().child(value);
   const card3 = (key, visual, description, label3) => {
     const panel3 = frame3().id(`guide-card-${key}`);
     const row2 = h_flex53().gap(SPACE.s12).items_center().w_full();
     const words = v_flex53().flex_1().min_w(0).gap(SPACE.s8).items_start().child(
-      div75().text_size(TEXT_SIZE.lead).font_semibold().text_color(t.text).whitespace_normal().child(guideLinks[key])
+      div76().text_size(TEXT_SIZE.lead).font_semibold().text_color(t.text).whitespace_normal().child(guideLinks[key])
     ).child(copy(description)).child(action(key, label3));
     return panel3.child(row2.child(visual).child(words));
   };
@@ -49440,14 +49963,14 @@ function renderSettingsGuideSection(p) {
     (e) => e.atMs <= (p.nowMs ?? 0) && e.atMs >= (p.nowMs ?? 0) - 36e5
   );
   const talk = art().child(caption(last?.fromLabel ?? "Sender")).child(
-    h_flex53().items_center().child(div75().size(7).rounded_full().bg(t.cyan)).child(div75().w(62).h(RULE.medium).bg(t.cyanMuted)).child(div75().text_color(t.cyan).child("→"))
+    h_flex53().items_center().child(div76().size(7).rounded_full().bg(t.cyan)).child(div76().w(62).h(RULE.medium).bg(t.cyanMuted)).child(div76().text_color(t.cyan).child("→"))
   ).child(caption(last?.toLabel ?? "Receiver"));
   const portrait2 = h_flex53().relative().items_center().justify_center().size(wide ? 180 : 114).flex_none().child(picture(wide ? 148 : 92));
   const helper = planet2?.moonIds[0];
   const moon = helper ? bodies.find((b) => b.id === helper) : void 0;
   if (moon && p.worlds)
     portrait2.child(
-      div75().absolute().top(SPACE.s12).right(SPACE.s6).child(drawWorld(p.worlds, moon, wide ? 32 : 24, t, "guide-moon", false))
+      div76().absolute().top(SPACE.s12).right(SPACE.s6).child(drawWorld(p.worlds, moon, wide ? 32 : 24, t, "guide-moon", false))
     );
   const examples = guideHistory(bodies, p.flow);
   const history = (turns) => {
@@ -49630,18 +50153,18 @@ function resolveSectionContentZone(props2, section) {
 
 // src/mods/simian-space/views/settings/sections/backgrounds.ts
 import { h_flex as h_flex54, v_flex as v_flex54 } from "gpui-base";
-import { div as div76, image as image10 } from "gpui-kit";
+import { div as div77, image as image10 } from "gpui-kit";
 function renderBackgrounds(t, width, controls, reduced, toggleMotion, scroll) {
   const prefs = controls.value;
   const narrow = width < 465;
-  const label3 = (s) => div76().text_color(t.text).text_size(TEXT_SIZE.titleSm).child(s);
+  const label3 = (s) => div77().text_color(t.text).text_size(TEXT_SIZE.titleSm).child(s);
   const title2 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const row2 = (s, items) => {
     const options = h_flex54().gap(SPACE.s6).flex_wrap();
     for (const item of items) options.child(item);
     return (width < 360 ? v_flex54() : h_flex54().items_center().justify_between()).w_full().gap(SPACE.s6).child(label3(s)).child(options);
   };
-  const card3 = (id, itemZones) => panel2(t, {
+  const card3 = (id, itemZones) => panel(t, {
     id,
     surface: "dense",
     fullWidth: true,
@@ -49652,7 +50175,7 @@ function renderBackgrounds(t, width, controls, reduced, toggleMotion, scroll) {
   const column = v_flex54().w_full().max_w(680).gap(SPACE.s12);
   if (controls.failed)
     column.child(
-      button2(t, {
+      button(t, {
         id: "background-retry",
         label: "Could not sync backgrounds. Retry",
         onClick: (cx) => controls.update({}, cx)
@@ -49679,7 +50202,7 @@ function renderBackgrounds(t, width, controls, reduced, toggleMotion, scroll) {
   const previews = h_flex54().w_full().gap(SPACE.s8);
   for (const sky of skies) {
     const swatch = v_flex54().flex_1().items_center().gap(SPACE.s6);
-    const art = div76().w_full().h(narrow ? 48 : 84).overflow_hidden().bg(t.canvasBg);
+    const art = div77().w_full().h(narrow ? 48 : 84).overflow_hidden().bg(t.canvasBg);
     if (sky !== "plain")
       for (const layer of ["base", "stars"])
         art.child(
@@ -49708,7 +50231,7 @@ function renderBackgrounds(t, width, controls, reduced, toggleMotion, scroll) {
   );
   column.child(
     card3("background-places", [
-      div76().text_color(t.textMuted).text_size(TEXT_SIZE.body).child(
+      div77().text_color(t.textMuted).text_size(TEXT_SIZE.body).child(
         "Give each place its own sky or keep the background of the screen you opened it from."
       ),
       ...places.map(
@@ -49737,11 +50260,11 @@ function renderBackgrounds(t, width, controls, reduced, toggleMotion, scroll) {
 
 // src/mods/simian-space/views/settings/sections/data.ts
 import { h_flex as h_flex55, v_flex as v_flex56 } from "gpui-base";
-import { div as div78 } from "gpui-kit";
+import { div as div79 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/switch/switch.ts
 import { v_flex as v_flex55 } from "gpui-base";
-import { div as div77 } from "gpui-kit";
+import { div as div78 } from "gpui-kit";
 var switchPrimitive = definePrimitive({
   name: "switch",
   options: {
@@ -49883,7 +50406,7 @@ function renderSwitch(context, options) {
     tooltip: options.tooltip,
     children: [trackEl, textColumn, spinnerEl]
   });
-  return rootEl ?? div77().id(options.id);
+  return rootEl ?? div78().id(options.id);
 }
 function projectSwitchPartState(s) {
   return {
@@ -49927,11 +50450,11 @@ function renderSettingsDataSection(props2) {
       onCheckedChange: (next) => props2.onToggleEnabled(next)
     })
   ).child(
-    div78().id("settings-data-switch-state").text_size(TEXT_SIZE.compact).text_color(usageStatus.enabled ? t.cyan : t.textDim).child(usageStatus.enabled ? "On" : "Off")
+    div79().id("settings-data-switch-state").text_size(TEXT_SIZE.compact).text_color(usageStatus.enabled ? t.cyan : t.textDim).child(usageStatus.enabled ? "On" : "Off")
   );
   const switchCardZones = [
     switchRow,
-    div78().text_size(TEXT_SIZE.body).text_color(t.textMuted).whitespace_normal().child(
+    div79().text_size(TEXT_SIZE.body).text_color(t.textMuted).whitespace_normal().child(
       "Shows token rates, context usage, finished turns, and when agents messaged each other."
     )
   ];
@@ -49941,8 +50464,8 @@ function renderSettingsDataSection(props2) {
         id: "settings-data-save-error",
         tone: "amber",
         variant: "card",
-        contentZone: div78().flex_1().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.text).child(AGENT_USAGE_SAVE_ERROR_MESSAGE),
-        actionZone: button2(t, {
+        contentZone: div79().flex_1().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.text).child(AGENT_USAGE_SAVE_ERROR_MESSAGE),
+        actionZone: button(t, {
           id: AGENT_USAGE_RETRY_SAVE_ID,
           label: "Try again",
           size: "sm",
@@ -49954,10 +50477,10 @@ function renderSettingsDataSection(props2) {
     );
   }
   switchCardZones.push(
-    separator2(t),
+    separator(t),
     v_flex56().w_full().gap(SPACE.s10).children(PRIVACY_FACTS.map((fact) => renderPrivacyFactRow(t, fact)))
   );
-  const switchCard = panel2(t, {
+  const switchCard = panel(t, {
     surface: "dense",
     id: "settings-data-section",
     fullWidth: true,
@@ -49966,28 +50489,28 @@ function renderSettingsDataSection(props2) {
     itemZones: switchCardZones
   });
   const coverageZones = [
-    div78().id("settings-data-coverage-headline").text_size(TEXT_SIZE.titleSm).text_color(t.text).whitespace_normal().child(coverage.headline)
+    div79().id("settings-data-coverage-headline").text_size(TEXT_SIZE.titleSm).text_color(t.text).whitespace_normal().child(coverage.headline)
   ];
   if (coverage.subline !== null) {
     coverageZones.push(
-      div78().id("settings-data-coverage-subline").text_size(TEXT_SIZE.body).text_color(t.textMuted).whitespace_normal().child(coverage.subline)
+      div79().id("settings-data-coverage-subline").text_size(TEXT_SIZE.body).text_color(t.textMuted).whitespace_normal().child(coverage.subline)
     );
   }
   if (coverage.rows.length > 0) {
     coverageZones.push(
-      separator2(t),
+      separator(t),
       v_flex56().id("settings-data-coverage-rows").w_full().gap(SPACE.s6).children(
         coverage.rows.map(
           (row2) => h_flex55().id(`settings-data-reason-${row2.key}`).w_full().items_start().gap(SPACE.s8).child(
-            div78().flex_none().text_size(TEXT_SIZE.body).text_color(row2.tone === "reporting" ? t.cyan : t.textDim).child(row2.tone === "reporting" ? "●" : "○")
+            div79().flex_none().text_size(TEXT_SIZE.body).text_color(row2.tone === "reporting" ? t.cyan : t.textDim).child(row2.tone === "reporting" ? "●" : "○")
           ).child(
-            div78().flex_1().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(row2.tone === "reporting" ? t.text : t.textMuted).child(row2.label)
+            div79().flex_1().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(row2.tone === "reporting" ? t.text : t.textMuted).child(row2.label)
           )
         )
       )
     );
   }
-  const coverageCard = panel2(t, {
+  const coverageCard = panel(t, {
     surface: "dense",
     id: "settings-data-coverage",
     fullWidth: true,
@@ -49996,7 +50519,7 @@ function renderSettingsDataSection(props2) {
     itemZones: coverageZones
   });
   const column = v_flex56().w_full().max_w(DATA_PAGE_MAX_W).gap(SPACE.s12).child(
-    h_flex55().items_center().gap(SPACE.s16).py(SPACE.s12).child(displayTitle("Data", 16, t.text).id("settings-data-title")).child(div78().h(RULE.hairline).flex_1().bg(t.borderStrong))
+    h_flex55().items_center().gap(SPACE.s16).py(SPACE.s12).child(displayTitle("Data", 16, t.text).id("settings-data-title")).child(div79().h(RULE.hairline).flex_1().bg(t.borderStrong))
   ).child(switchCard).child(coverageCard);
   return scrollArea2({
     handle: props2.scroll,
@@ -50007,14 +50530,14 @@ function renderSettingsDataSection(props2) {
   });
 }
 function renderPrivacyFactRow(t, fact) {
-  return v_flex56().w_full().gap(SPACE.s2).pl(SPACE.s10).border_l(RULE.medium).border_color(t.cyanMuted).child(div78().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(fact.heading)).child(
-    div78().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(fact.detail)
+  return v_flex56().w_full().gap(SPACE.s2).pl(SPACE.s10).border_l(RULE.medium).border_color(t.cyanMuted).child(div79().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(fact.heading)).child(
+    div79().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(fact.detail)
   );
 }
 
 // src/mods/simian-space/views/shell/layout.ts
 import { h_flex as h_flex56, v_flex as v_flex57 } from "gpui-base";
-import { div as div79 } from "gpui-kit";
+import { div as div80 } from "gpui-kit";
 var MAP_RAIL_W = 52;
 var RAIL_W = 232;
 var RAIL_NARROW_W = 196;
@@ -50035,7 +50558,7 @@ function workspaceLayout(zones) {
     h_flex56().w_full().flex_1().min_h(SPACE.s0).items_stretch().relative().child(zones.railZone).child(v_flex57().flex_1().min_w(SPACE.s0).h_full().child(zones.canvasZone)).when(
       inspectorZone !== null,
       (el) => inspectorZone ? el.child(
-        narrowWindow ? div79().id("narrow-inspector-overlay").absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0).w(inspectorWidth).bg(t.panelDenseBg).on_mouse_down("left", (e, cx) => {
+        narrowWindow ? div80().id("narrow-inspector-overlay").absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0).w(inspectorWidth).bg(t.panelDenseBg).on_mouse_down("left", (e, cx) => {
           zones.onInspectorMouseDown?.(e, cx);
           cx.stop_propagation();
         }).on_mouse_down("right", stopPointer).on_mouse_down("middle", stopPointer).on_mouse_up("left", stopPointer).on_mouse_up("right", stopPointer).on_mouse_up("middle", stopPointer).on_click(stopPointer).on_scroll_wheel(stopPointer).child(inspectorZone) : inspectorZone
@@ -50049,7 +50572,7 @@ function workspaceLayout(zones) {
     outerStack.child(zones.focusHintZone);
   }
   outerStack.child(zones.bottomBarZone);
-  const root = div79().relative().size_full().overflow_hidden().bg(t.canvasBg).text_color(t.text).font_family(READOUT_FONT).border(RULE.hairline).border_color(t.borderStrong).child(zones.skyZone).child(div79().absolute().inset_0().bg(t.skyVignette)).child(outerStack);
+  const root = div80().relative().size_full().overflow_hidden().bg(t.canvasBg).text_color(t.text).font_family(READOUT_FONT).border(RULE.hairline).border_color(t.borderStrong).child(zones.skyZone).child(div80().absolute().inset_0().bg(t.skyVignette)).child(outerStack);
   if (zones.hudOverlayZone) {
     root.child(zones.hudOverlayZone);
   }
@@ -50063,7 +50586,7 @@ function stopPointer(_event, cx) {
 }
 
 // src/mods/simian-space/views/universe/galaxy.ts
-import { div as div84 } from "gpui-kit";
+import { div as div85 } from "gpui-kit";
 
 // src/mods/simian-space/views/universe/layout.ts
 import { h_flex as h_flex57 } from "gpui-base";
@@ -50081,10 +50604,10 @@ function universeScene(t, zones) {
 
 // src/mods/simian-space/views/universe/parts/machine-card.ts
 import { h_flex as h_flex58, v_flex as v_flex58 } from "gpui-base";
-import { div as div81 } from "gpui-kit";
+import { div as div82 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/galaxy.ts
-import { div as div80, image as image11, svg as svg17 } from "gpui-kit";
+import { div as div81, image as image11, svg as svg17 } from "gpui-kit";
 var GALAXY_TONE_COLOR = {
   working: (t) => t.working,
   blocked: (t) => t.blocked,
@@ -50111,7 +50634,7 @@ function galaxyBody(t, props2) {
   const discOpacity = GALAXY_DISC_OPACITY[dimmed ? "dimmed" : "default"];
   const ringColor = selected ? t.cyan : GALAXY_TONE_COLOR[tone](t);
   const ringOpacity = GALAXY_RING_OPACITY[selected ? "selected" : "default"];
-  const disc = div80();
+  const disc = div81();
   if (props2.id !== void 0) disc.id(props2.id);
   disc.relative().size(props2.diameter).flex_none();
   if (disabled) {
@@ -50158,7 +50681,7 @@ function requestMark(t, count, unavailable = false, options) {
   });
 }
 function drillButton(t, id, what, action) {
-  return button2(t, {
+  return button(t, {
     variant: "inline",
     id,
     icon: ICONS.focus,
@@ -50219,7 +50742,7 @@ function renderMachineCard(props2, machine, systems, index) {
     },
     onClick: (cx, event) => handlers.onClickMachine(machine.id, event.click_count, cx),
     itemZones: [
-      div81().max_w(side).truncate().font_family(HEADING_FONT2).text_size(TEXT_SIZE.display).text_color(t.text).child(machine.displayName),
+      div82().max_w(side).truncate().font_family(HEADING_FONT2).text_size(TEXT_SIZE.display).text_color(t.text).child(machine.displayName),
       renderMachineCaptionRow(
         t,
         machine,
@@ -50298,8 +50821,8 @@ function renderRemotePreviewRow(t, machineId, count, zoom) {
     textTone: "muted",
     hoverTextTone: "accent",
     onClick: zoom,
-    titleZone: div81().flex_1().min_w(SPACE.s0).truncate().child("Hosted here, shown elsewhere"),
-    cellZones: [div81().text_color(t.textMuted).child(String(count))]
+    titleZone: div82().flex_1().min_w(SPACE.s0).truncate().child("Hosted here, shown elsewhere"),
+    cellZones: [div82().text_color(t.textMuted).child(String(count))]
   });
 }
 function renderSystemPreviewRow(t, sys, handlers) {
@@ -50310,7 +50833,7 @@ function renderSystemPreviewRow(t, sys, handlers) {
   });
   let attentionBadge = null;
   if (attentionText !== null) {
-    attentionBadge = div81().flex_none().text_size(TEXT_SIZE.body).text_color(t.blocked).child(attentionText);
+    attentionBadge = div82().flex_none().text_size(TEXT_SIZE.body).text_color(t.blocked).child(attentionText);
     if (attentionTooltip !== null) {
       attentionBadge.id(`m-sys-req-${sys.id}`).tooltip(attentionTooltip);
     }
@@ -50324,9 +50847,9 @@ function renderSystemPreviewRow(t, sys, handlers) {
     textTone: "primary",
     hoverTextTone: "accent",
     onClick: (cx) => handlers.onZoomSystem(sys.id, cx),
-    titleZone: div81().flex_1().min_w(SPACE.s0).truncate().child(sys.name),
+    titleZone: div82().flex_1().min_w(SPACE.s0).truncate().child(sys.name),
     metaZone: attentionBadge,
-    cellZones: [div81().flex_none().text_color(t.textMuted).child(String(sys.planetIds.length))]
+    cellZones: [div82().flex_none().text_color(t.textMuted).child(String(sys.planetIds.length))]
   });
 }
 function renderMachineFooter(t, machine, systemCount, zoom) {
@@ -50338,17 +50861,17 @@ function renderMachineFooter(t, machine, systemCount, zoom) {
       variant: "inline",
       tone: "link",
       onToggle: zoom
-    }) : div81().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(machine.gpuUtilization ?? "")
+    }) : div82().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(machine.gpuUtilization ?? "")
   ).child(drillButton(t, `zoom-${machine.id}`, "View machine", zoom));
 }
 
 // src/mods/simian-space/views/universe/parts/system-card.ts
 import { h_flex as h_flex60, v_flex as v_flex59 } from "gpui-base";
-import { div as div83, image as image12 } from "gpui-kit";
+import { div as div84, image as image12 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/orbital.ts
 import { h_flex as h_flex59 } from "gpui-base";
-import { div as div82, svg as svg18 } from "gpui-kit";
+import { div as div83, svg as svg18 } from "gpui-kit";
 var ORBITAL_TONE_COLOR = {
   working: (t) => t.working,
   blocked: (t) => t.blocked,
@@ -50388,13 +50911,13 @@ function orbitalRing(t, props2) {
       trackElement.loop("opacity", PULSE_OPACITY_ANIMATION);
     }
   } else {
-    trackElement = div82().absolute().top(trackOffset).left(trackOffset).size(props2.trackDiameter).rounded(props2.trackDiameter / 2).border(RULE.hairline).border_color(trackColor);
+    trackElement = div83().absolute().top(trackOffset).left(trackOffset).size(props2.trackDiameter).rounded(props2.trackDiameter / 2).border(RULE.hairline).border_color(trackColor);
   }
   let frame3;
   if (props2.frameZone !== void 0) {
     frame3 = props2.frameZone;
   } else {
-    frame3 = div82().relative().size(props2.frameSize).flex_none();
+    frame3 = div83().relative().size(props2.frameSize).flex_none();
     if (props2.centerZone !== void 0) {
       frame3.child(props2.centerZone);
     }
@@ -50403,7 +50926,7 @@ function orbitalRing(t, props2) {
     const rim = props2.selectionRimDiameter;
     const rimOffset = (props2.frameSize - rim) / 2;
     frame3.child(
-      div82().absolute().left(rimOffset).top(rimOffset).size(rim).rounded(rim / 2).border(RULE.strong).border_color(selected ? t.cyan : t.transparent)
+      div83().absolute().left(rimOffset).top(rimOffset).size(rim).rounded(rim / 2).border(RULE.strong).border_color(selected ? t.cyan : t.transparent)
     );
   }
   frame3.child(trackElement);
@@ -50496,7 +51019,7 @@ function renderSystemSummaryCard(props2, sys) {
     fade: { active: scan === "attention" && !sys.attentionCount, opacity: OPACITY.quietCard },
     onClick: (cx, e) => handlers.onClickSystem(sys.id, e.click_count, cx),
     itemZones: [
-      div83().font_family(HEADING_FONT2).text_size(TEXT_SIZE.title).text_color(t.text).truncate().child(sys.name),
+      div84().font_family(HEADING_FONT2).text_size(TEXT_SIZE.title).text_color(t.text).truncate().child(sys.name),
       renderSystemCardSubline(t, sys),
       h_flex60().items_center().gap(SPACE.s8).child(renderSystemOrbitDisc(t, orbitSample, index)).child(renderSystemMetricsColumn(t, peers.length, sys.moonCount, workingPill)),
       h_flex60().items_center().justify_between().w_full().border_t(RULE.hairline).border_color(t.hairline).child(
@@ -50505,14 +51028,14 @@ function renderSystemSummaryCard(props2, sys) {
           sys.attentionCount,
           sysAttentionSummary.allUnavailable,
           sysAttentionTooltip !== null ? { id: `sys-req-${sys.id}`, tooltip: sysAttentionTooltip } : void 0
-        ) : div83()
+        ) : div84()
       ).child(drillButton(t, `zoom-${sys.id}`, "Open system", zoom))
     ]
   });
 }
 function renderRemoteHelpersCard(props2, remoteHelpers) {
   const { t, handlers } = props2;
-  return panel2(t, {
+  return panel(t, {
     id: "galaxy-remote-helpers",
     surface: "scrim",
     width: SYSTEM_CARD_W,
@@ -50521,8 +51044,8 @@ function renderRemoteHelpersCard(props2, remoteHelpers) {
     padding: "compact",
     gap: "compact",
     itemZones: [
-      div83().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleXs).font_semibold().text_color(t.text).child("Hosted here, shown elsewhere"),
-      div83().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("These agents run here. Their systems show who needs you."),
+      div84().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleXs).font_semibold().text_color(t.text).child("Hosted here, shown elsewhere"),
+      div84().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("These agents run here. Their systems show who needs you."),
       v_flex59().gap(SPACE.s5).children(
         remoteHelpers.map(
           ({ helper, planet: planet2, system }) => renderRemoteHelperRow(props2, helper, planet2, system, handlers.onZoomPlanet)
@@ -50540,14 +51063,14 @@ function renderSystemCardSubline(t, sys) {
       color: t.textMuted
     });
   }
-  return div83().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(sys.branch ?? sys.machineName);
+  return div84().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(sys.branch ?? sys.machineName);
 }
 function renderSystemOrbitDisc(t, orbitSample, index) {
   const slots = orbitSample.map((planet2, i) => {
     const angle = i * 2 * Math.PI / orbitSample.length + SYSTEM_ORBIT_BASE_ANGLE;
     const borderColor = hasWaitingInSubtree(planet2, index) ? t.blocked : planet2.status === "error" ? t.error : t.borderStrong;
     return {
-      moonZone: div83().absolute().left(SYSTEM_ORBIT_CENTER_OFFSET_PX + SYSTEM_ORBIT_RADIUS_PX * Math.cos(angle)).top(SYSTEM_ORBIT_CENTER_OFFSET_PX + SYSTEM_ORBIT_RADIUS_PX * Math.sin(angle)).size(CONTROL.glyphSlotH).rounded(RADIUS.thumb).border(RULE.hairline).border_color(borderColor).child(image12(planetThumbPath(planet2.id)).size(CONTROL.glyphSlotW))
+      moonZone: div84().absolute().left(SYSTEM_ORBIT_CENTER_OFFSET_PX + SYSTEM_ORBIT_RADIUS_PX * Math.cos(angle)).top(SYSTEM_ORBIT_CENTER_OFFSET_PX + SYSTEM_ORBIT_RADIUS_PX * Math.sin(angle)).size(CONTROL.glyphSlotH).rounded(RADIUS.thumb).border(RULE.hairline).border_color(borderColor).child(image12(planetThumbPath(planet2.id)).size(CONTROL.glyphSlotW))
     };
   });
   return orbitalRing(t, {
@@ -50599,7 +51122,7 @@ function renderRemoteHelperRow(props2, helper, planet2, system, onZoomPlanet) {
     gap: "xs",
     onClick: (cx) => onZoomPlanet(planet2.id, cx),
     headerZone: h_flex60().w_full().justify_between().items_center().gap(SPACE.s6).child(
-      div83().min_w(SPACE.s0).text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).truncate().child(bodyLabel(helper))
+      div84().min_w(SPACE.s0).text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).truncate().child(bodyLabel(helper))
     ).child(
       statusBadge(t, helper.status, {
         compact: true,
@@ -50607,9 +51130,9 @@ function renderRemoteHelperRow(props2, helper, planet2, system, onZoomPlanet) {
       })
     ),
     contentZone: h_flex60().w_full().justify_between().items_center().gap(SPACE.s6).child(
-      div83().min_w(SPACE.s0).text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child(targetSummary)
+      div84().min_w(SPACE.s0).text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child(targetSummary)
     ).child(
-      div83().flex_none().text_size(TEXT_SIZE.caption).text_color(t.link).child("Open planet")
+      div84().flex_none().text_size(TEXT_SIZE.caption).text_color(t.link).child("Open planet")
     )
   });
 }
@@ -50647,18 +51170,18 @@ function renderGalaxyScale(props2) {
 }
 function buildUniverseScene(t, title2, detail2, cardZones, emptyText) {
   return universeScene(t, {
-    titleZone: title2 === null ? displayTitle("UNIVERSE", 15, t.text) : div84().flex_1().min_w(SPACE.s0).font_family(HEADING_FONT2).text_size(TEXT_SIZE.displaySm).text_color(t.text).truncate().child(title2),
-    detailZone: div84().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.textMuted).child(detail2),
-    contentZones: cardZones.length > 0 ? cardZones : [emptyState2(t, { variant: "inline", tone: "muted", size: "md", description: emptyText })]
+    titleZone: title2 === null ? displayTitle("UNIVERSE", 15, t.text) : div85().flex_1().min_w(SPACE.s0).font_family(HEADING_FONT2).text_size(TEXT_SIZE.displaySm).text_color(t.text).truncate().child(title2),
+    detailZone: div85().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.textMuted).child(detail2),
+    contentZones: cardZones.length > 0 ? cardZones : [emptyState(t, { variant: "inline", tone: "muted", size: "md", description: emptyText })]
   });
 }
 
 // src/mods/simian-space/views/universe/planet.ts
 import { v_flex as v_flex62 } from "gpui-base";
-import { div as div88 } from "gpui-kit";
+import { div as div89 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/planet.ts
-import { div as div85, image as image13 } from "gpui-kit";
+import { div as div86, image as image13 } from "gpui-kit";
 var PLANET_TONE_COLOR = {
   working: (t) => t.working,
   blocked: (t) => t.blocked,
@@ -50682,7 +51205,7 @@ function planetBody(t, props2) {
   const disabled = props2.disabled === true;
   const onClick = props2.onClick;
   const interactive = !disabled && onClick !== void 0;
-  const frame3 = div85();
+  const frame3 = div86();
   if (props2.id !== void 0) frame3.id(props2.id);
   frame3.relative().size(props2.frameSize).flex_none();
   if (disabled) {
@@ -50712,7 +51235,7 @@ function planetBody(t, props2) {
     const rim = props2.selectionRimDiameter;
     const offset = (props2.frameSize - rim) / 2;
     frame3.child(
-      div85().absolute().left(offset).top(offset).size(rim).rounded(rim / 2).border(RULE.strong).border_color(selected ? t.cyan : t.transparent)
+      div86().absolute().left(offset).top(offset).size(rim).rounded(rim / 2).border(RULE.strong).border_color(selected ? t.cyan : t.transparent)
     );
   }
   const alertBadge = alertSpec.visible ? renderAlertBadge(t, accent, alertSpec) : void 0;
@@ -50743,7 +51266,7 @@ function centeredArt(path, width, frameSize) {
   return image13(path).size(width).absolute().top(offset).left(offset);
 }
 function renderAlertBadge(t, accent, spec) {
-  return div85().absolute().top(SPACE.s5).left(SPACE.s5).size(spec.size).rounded(RADIUS.indicator).bg(accent).flex().items_center().justify_center().text_size(TEXT_SIZE.subhead).font_bold().text_color(t.canvasBg).child(spec.glyph);
+  return div86().absolute().top(SPACE.s5).left(SPACE.s5).size(spec.size).rounded(RADIUS.indicator).bg(accent).flex().items_center().justify_center().text_size(TEXT_SIZE.subhead).font_bold().text_color(t.canvasBg).child(spec.glyph);
 }
 
 // src/mods/simian-space/bodies/planet-visual.ts
@@ -50879,7 +51402,7 @@ function buildMoonOverflowPill(planetId, options) {
 
 // src/mods/simian-space/views/universe/parts/peer-card.ts
 import { h_flex as h_flex61, v_flex as v_flex60 } from "gpui-base";
-import { div as div86 } from "gpui-kit";
+import { div as div87 } from "gpui-kit";
 var PLATE_HEADER_COMPACT_H = 42;
 var PLATE_HEADER_WIDE_H = 44;
 var TASK_PREVIEW_H_PX = 44;
@@ -50939,7 +51462,7 @@ function renderPeerColumn(t, planet2, opts) {
       ] : [],
       renderPeerTaskPreview(t, planet2),
       ...opts.peek ? [
-        button2(t, {
+        button(t, {
           id: `system-peek-${planet2.id}`,
           label: "Look at terminal",
           size: "xs",
@@ -50963,7 +51486,7 @@ function helperLinks(t, parent, requests, failures, handlers) {
     const asks = group2 === requests;
     const label3 = group2.length === 1 ? first.label : `${group2.length} helpers`;
     items.push(
-      button2(t, {
+      button(t, {
         id: `helper-${parent.id}-${first.id}`,
         label: asks ? `! ${label3} ${group2.length === 1 ? "asks" : "ask"}` : `× ${label3} failed`,
         tone: asks ? "attention" : "danger",
@@ -50982,38 +51505,38 @@ function renderPeerMetricsPlate(t, planet2, modelLine, opts) {
   const topPlateLine = opts.scan === "ownership" ? planet2.account ?? "account unknown" : modelLine;
   const showingTerminalAge = planet2.sinceMs === null && (planet2.createdMs ?? null) !== null;
   const ageRow = h_flex61().w_full().justify_between().text_size(opts.compactCard ? TEXT_SIZE.caption : TEXT_SIZE.bodyLg).child(
-    div86().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
+    div87().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
       opts.usage !== "off" ? usageText(planet2).compact : showingTerminalAge ? "Terminal age" : planet2.sinceSource === "terminal" ? "Terminal status" : "In this state"
     )
   ).child(
-    div86().text_color(t.textDim).child(
+    div87().text_color(t.textDim).child(
       showingTerminalAge ? formatAgeLabel(planet2.createdMs ?? null, opts.nowMs) : formatAgeLabel(planet2.sinceMs, opts.nowMs, planet2.sinceSource)
     )
   );
   if (showingTerminalAge) {
     ageRow.tooltip(TERMINAL_AGE_TOOLTIP);
   }
-  const modelRow = topPlateLine !== null ? div86().id(`planet-model-${planet2.id}`).text_size(opts.compactCard ? TEXT_SIZE.body : TEXT_SIZE.lead).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(topPlateLine) : null;
+  const modelRow = topPlateLine !== null ? div87().id(`planet-model-${planet2.id}`).text_size(opts.compactCard ? TEXT_SIZE.body : TEXT_SIZE.lead).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(topPlateLine) : null;
   const headerBlock = opts.reserveModelSlot ? v_flex60().id(`planet-plate-header-${planet2.id}`).w_full().h(opts.compactCard ? PLATE_HEADER_COMPACT_H : PLATE_HEADER_WIDE_H).justify_center().gap(SPACE.s5).when(modelRow !== null, (el) => modelRow !== null ? el.child(modelRow) : el).child(ageRow) : ageRow;
-  return v_flex60().w_full().gap(SPACE.s5).px(SPACE.s10).py(SPACE.s6).bg(t.scrimPlate).tooltip(opts.usage === "off" ? "Token numbers off" : usageText(planet2).tip).child(headerBlock).child(
+  return v_flex60().w_full().gap(SPACE.s5).px(SPACE.s10).py(SPACE.s6).bg(t.scrimPlate).tooltip(opts.usage === "off" ? AGENT_USAGE_OFF_TOOLTIP : usageText(planet2).tip).child(headerBlock).child(
     planet2.contextUsed === null ? h_flex61().w_full().justify_between().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("CTX").h(26).child(opts.usage === "off" ? "Off" : "Not reported") : contextMeter(t, planet2.contextUsed, planet2.contextCapacity, true, opts.usage)
   );
 }
 function renderPeerHeading(t, planet2, heading, subtitle, compactCard) {
   return v_flex60().w_full().items_center().gap(SPACE.s2).child(
     h_flex61().max_w_full().items_center().gap(SPACE.s5).child(
-      div86().min_w(SPACE.s0).text_size(compactCard ? TEXT_SIZE.titleSm : TEXT_SIZE.titleLg).text_color(t.text).truncate().tooltip(heading).child(heading)
+      div87().min_w(SPACE.s0).text_size(compactCard ? TEXT_SIZE.titleSm : TEXT_SIZE.titleLg).text_color(t.text).truncate().tooltip(heading).child(heading)
     ).when(
       planet2.pinned === true,
-      (el) => el.child(div86().flex_none().text_size(TEXT_SIZE.caption).text_color(t.cyan).child("★"))
+      (el) => el.child(div87().flex_none().text_size(TEXT_SIZE.caption).text_color(t.cyan).child("★"))
     )
   ).child(
-    div86().max_w_full().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(subtitle)
+    div87().max_w_full().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(subtitle)
   );
 }
 function renderPeerTaskPreview(t, planet2) {
   const taskPreview = formatPlanetCardTask(planet2);
-  return div86().id(`planet-task-${planet2.id}`).w_full().h(TASK_PREVIEW_H_PX).overflow_hidden().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(taskPreview.quiet ? t.textDim : t.text).child(taskPreview.text);
+  return div87().id(`planet-task-${planet2.id}`).w_full().h(TASK_PREVIEW_H_PX).overflow_hidden().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(taskPreview.quiet ? t.textDim : t.text).child(taskPreview.text);
 }
 function renderPeerFooter(t, planet2, blockedSuffix, hostUnavailable, handlers) {
   return h_flex61().w_full().items_center().justify_between().gap(SPACE.s4).child(
@@ -51023,7 +51546,7 @@ function renderPeerFooter(t, planet2, blockedSuffix, hostUnavailable, handlers) 
       ...blockedSuffix !== null ? { suffix: blockedSuffix } : {}
     })
   ).child(
-    button2(t, {
+    button(t, {
       variant: "chip",
       id: `zoom-planet-${planet2.id}`,
       label: "Zoom",
@@ -51036,9 +51559,9 @@ function renderPeerFooter(t, planet2, blockedSuffix, hostUnavailable, handlers) 
 
 // src/mods/simian-space/views/universe/parts/planet-moons.ts
 import { h_flex as h_flex62, v_flex as v_flex61 } from "gpui-base";
-import { div as div87 } from "gpui-kit";
+import { div as div88 } from "gpui-kit";
 function renderParentJumpLink(t, parent, onZoomPlanet) {
-  return button2(t, {
+  return button(t, {
     variant: "chip",
     id: "jump-parent-planet",
     label: `Parent planet: ${parent.label} (${parent.address}) ->`,
@@ -51050,7 +51573,7 @@ function renderParentJumpLink(t, parent, onZoomPlanet) {
 function renderDirectMoonsSection2(opts) {
   const { t, moons, selection, index, nowMs, onZoomPlanet } = opts;
   return v_flex61().items_center().gap(SPACE.s6).child(
-    div87().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textMuted).child(`Direct moons (${moons.length})`)
+    div88().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textMuted).child(`Direct moons (${moons.length})`)
   ).child(
     h_flex62().gap(SPACE.s10).flex_wrap().justify_center().children(
       moons.map((m) => renderDirectMoonChip(t, m, selection, index, nowMs, onZoomPlanet))
@@ -51063,7 +51586,7 @@ function renderDirectMoonChip(t, moon, selection, index, nowMs, onZoomPlanet) {
   const statusTone = moon.status === "error" ? "danger" : hasWaitingInSubtree(moon, index) ? "warning" : moon.status === "working" ? "success" : "muted";
   const badgeSuffix = moon.status === "blocked" && moon.sinceMs !== null ? formatAgeLabel(moon.sinceMs, nowMs, moon.sinceSource) : moon.status === "error" ? formatMoonWaitingDescendants(waitingBelow) ?? void 0 : void 0;
   return onPressClick(
-    div87().id(`orbit-moon-${moon.id}`).p(SPACE.s2).border(RULE.strong).border_color(moonSelected ? t.cyan : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan)),
+    div88().id(`orbit-moon-${moon.id}`).p(SPACE.s2).border(RULE.strong).border_color(moonSelected ? t.cyan : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan)),
     `orbit-moon-${moon.id}`,
     (_e, cx) => onZoomPlanet(moon.id, cx),
     { stopPropagation: false }
@@ -51077,7 +51600,7 @@ function renderDirectMoonChip(t, moon, selection, index, nowMs, onZoomPlanet) {
       gap: "compact",
       selected: moonSelected,
       itemZones: [
-        div87().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(bodyLabel(moon)),
+        div88().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(bodyLabel(moon)),
         statusBadge(t, moon.status, {
           compact: true,
           lastKnown: isHostUnavailable(moon, index),
@@ -51098,7 +51621,7 @@ function renderPlanetScale(props2) {
   const planet2 = planetId !== null ? index.bodyById.get(planetId) : void 0;
   if (!planet2) {
     return v_flex62().size_full().items_center().justify_center().child(
-      emptyState2(t, {
+      emptyState(t, {
         variant: "inline",
         tone: "muted",
         size: "md",
@@ -51113,9 +51636,9 @@ function renderPlanetScale(props2) {
   const softwareSubtitle = planet2.account ? `${formatSoftwareLine(planet2)} · ${planet2.account}` : formatSoftwareLine(planet2);
   const itemZones = [
     v_flex62().items_center().gap(SPACE.s4).child(
-      div88().font_family(HEADING_FONT2).text_size(TEXT_SIZE.displayLg).font_semibold().text_color(t.text).child(bodyLabel(planet2))
-    ).child(div88().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(softwareSubtitle)).child(
-      div88().text_size(TEXT_SIZE.body).text_color(t.textDim).child(formatLocation(planet2, placedSystem))
+      div89().font_family(HEADING_FONT2).text_size(TEXT_SIZE.displayLg).font_semibold().text_color(t.text).child(bodyLabel(planet2))
+    ).child(div89().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(softwareSubtitle)).child(
+      div89().text_size(TEXT_SIZE.body).text_color(t.textDim).child(formatLocation(planet2, placedSystem))
     ),
     v_flex62().w(Math.max(1, Math.min(490, props2.canvasWidth - 54))).gap(SPACE.s6).child(
       renderPeerMetricsPlate(t, planet2, null, {
@@ -51126,10 +51649,10 @@ function renderPlanetScale(props2) {
         nowMs
       })
     ).child(
-      div88().text_color(t.text).text_size(TEXT_SIZE.body).truncate().child(formatPlanetCardTask(planet2).text)
+      div89().text_color(t.text).text_size(TEXT_SIZE.body).truncate().child(formatPlanetCardTask(planet2).text)
     ),
     ...props2.selection.kind === "none" ? [
-      button2(t, {
+      button(t, {
         variant: "chip",
         id: "planet-details",
         label: "Inspect agent",
@@ -51213,7 +51736,7 @@ function demoDockLayout(zones) {
 
 // src/mods/simian-space/views/universe/dock/parts/assignment-list.ts
 import { h_flex as h_flex64 } from "gpui-base";
-import { div as div89 } from "gpui-kit";
+import { div as div90 } from "gpui-kit";
 
 // src/mods/simian-space/views/universe/dock/parts/dock-column.ts
 import { v_flex as v_flex63 } from "gpui-base";
@@ -51233,7 +51756,7 @@ function renderDockColumn(t, options) {
       })
     ] : []
   ] : [
-    emptyState2(t, {
+    emptyState(t, {
       variant: "box",
       tone: "dim",
       size: "body",
@@ -51271,14 +51794,14 @@ function renderAssignmentCard(t, peer, onJumpToIssue) {
         onJumpToIssue(peer.factoryId, peer.cardKey, cx);
       }
     },
-    headerZone: h_flex64().justify_between().text_size(TEXT_SIZE.compact).child(div89().font_semibold().text_color(t.link).child(formatCardNumber(peer.cardNumber))).child(div89().text_color(t.textDim).child(peer.label)),
-    contentZone: div89().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(peer.cardTitle ?? "Assigned card")
+    headerZone: h_flex64().justify_between().text_size(TEXT_SIZE.compact).child(div90().font_semibold().text_color(t.link).child(formatCardNumber(peer.cardNumber))).child(div90().text_color(t.textDim).child(peer.label)),
+    contentZone: div90().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(peer.cardTitle ?? "Assigned card")
   });
 }
 
 // src/mods/simian-space/views/universe/dock/parts/exchange-list.ts
 import { h_flex as h_flex65 } from "gpui-base";
-import { div as div90 } from "gpui-kit";
+import { div as div91 } from "gpui-kit";
 var MAX_DOCK_EXCHANGES = 3;
 function renderExchangeColumn(props2) {
   const { t, exchanges, expanded, selection, nowMs, onSelectExchange, onToggleExpand } = props2;
@@ -51312,16 +51835,16 @@ function renderExchangeCard(t, ex, selected, nowMs, onSelectExchange) {
     selected,
     onClick: (cx) => onSelectExchange(ex.id, cx),
     headerZone: h_flex65().justify_between().text_size(TEXT_SIZE.compact).child(
-      div90().font_semibold().text_color(t.cyanMuted).truncate().child(`${ex.fromLabel} -> ${ex.toLabel}`)
+      div91().font_semibold().text_color(t.cyanMuted).truncate().child(`${ex.fromLabel} -> ${ex.toLabel}`)
     ).child(
-      div90().text_color(t.textDim).child(formatAgeAgo(ex.atMs, nowMs) ?? "Unknown")
+      div91().text_color(t.textDim).child(formatAgeAgo(ex.atMs, nowMs) ?? "Unknown")
     ),
-    contentZone: div90().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(ex.summary)
+    contentZone: div91().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(ex.summary)
   });
 }
 
 // src/mods/simian-space/views/universe/dock/parts/workstation-list.ts
-import { div as div91 } from "gpui-kit";
+import { div as div92 } from "gpui-kit";
 var MAX_DOCK_WORKSTATIONS = 6;
 function renderWorkstationColumn(props2) {
   const { t, workstations, expanded, selection, onSelectWorkstation, onToggleExpand } = props2;
@@ -51363,12 +51886,12 @@ function renderWorkstationCard(t, ws, selected, onSelectWorkstation) {
   }).when(
     ws.branch !== null && ws.branch.length > 0,
     (el) => el.child(
-      div91().id(`dock-ws-branch-${ws.id}`).min_w(SPACE.s0).text_size(TEXT_SIZE.caption).text_color(t.cyanMuted).truncate().child(ws.branch ?? "")
+      div92().id(`dock-ws-branch-${ws.id}`).min_w(SPACE.s0).text_size(TEXT_SIZE.caption).text_color(t.cyanMuted).truncate().child(ws.branch ?? "")
     )
   ).child(tailLine(t, ws.path, { size: TEXT_SIZE.compact, color: t.textDim })).when(
     ws.changedFiles !== null,
     (el) => el.child(
-      div91().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(`${ws.changedFiles} changed`)
+      div92().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(`${ws.changedFiles} changed`)
     )
   );
 }
@@ -51414,7 +51937,7 @@ function renderSystemDemoDock(props2) {
 }
 
 // src/mods/simian-space/views/universe/dock/shuttle.ts
-import { div as div92 } from "gpui-kit";
+import { div as div93 } from "gpui-kit";
 function renderShuttleLink(props2) {
   if (props2.variant === "strip") {
     return renderStripShuttleLink(props2);
@@ -51434,8 +51957,8 @@ function renderStripShuttleLink(props2) {
     tooltip: `${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`,
     onClick: (cx) => handlers.onSelectExchange(ex.id, cx),
     itemZones: [
-      div92().text_size(TEXT_SIZE.caption).text_color(t.cyanMuted).child(`${ex.fromLabel} -> ${ex.toLabel}`),
-      div92().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs))
+      div93().text_size(TEXT_SIZE.caption).text_color(t.cyanMuted).child(`${ex.fromLabel} -> ${ex.toLabel}`),
+      div93().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs))
     ]
   });
 }
@@ -51454,22 +51977,22 @@ function renderInlineShuttleLink(props2) {
     tooltip: `${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`,
     onClick: (cx) => handlers.onSelectExchange(ex.id, cx),
     itemZones: [
-      div92().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.cyanMuted).child(reverse ? "◁ · ·" : "· · ▷"),
-      div92().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs))
+      div93().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.cyanMuted).child(reverse ? "◁ · ·" : "· · ▷"),
+      div93().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs))
     ]
   });
 }
 
 // src/mods/simian-space/views/universe/parts/directories-panel.ts
 import { h_flex as h_flex66, v_flex as v_flex64 } from "gpui-base";
-import { div as div93 } from "gpui-kit";
+import { div as div94 } from "gpui-kit";
 var DIRECTORY_TILE_W_PX = 244;
 function renderDirectories(t, peers, handlers) {
   const located = peers.filter((p) => p.cwd || p.branch);
   return v_flex64().w_full().gap(SPACE.s7).child(sectionEyebrow(t, "Working directories", String(located.length))).when(
     !located.length,
     (el) => el.child(
-      emptyState2(t, {
+      emptyState(t, {
         variant: "inline",
         tone: "dim",
         size: "body",
@@ -51493,18 +52016,18 @@ function renderDirectoryTile(t, peer, handlers) {
     gap: "xs",
     tooltip: [peer.cwd ?? "", peer.branch].filter(Boolean).join(" · "),
     onClick: (cx) => handlers.onSelectPlanet(peer.id, cx),
-    headerZone: div93().text_size(TEXT_SIZE.body).text_color(t.cyanMuted).truncate().child([peer.address, peer.branch].filter(Boolean).join(" · ")),
-    contentZone: trimmedPath.length > 0 ? tailLine(t, trimmedPath, { size: TEXT_SIZE.lead, color: t.text }) : div93().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.text).truncate().child("Directory unavailable")
+    headerZone: div94().text_size(TEXT_SIZE.body).text_color(t.cyanMuted).truncate().child([peer.address, peer.branch].filter(Boolean).join(" · ")),
+    contentZone: trimmedPath.length > 0 ? tailLine(t, trimmedPath, { size: TEXT_SIZE.lead, color: t.text }) : div94().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.text).truncate().child("Directory unavailable")
   });
 }
 
 // src/mods/simian-space/views/universe/parts/system-cue.ts
 import { h_flex as h_flex67 } from "gpui-base";
-import { div as div94 } from "gpui-kit";
+import { div as div95 } from "gpui-kit";
 var BELOW_FOLD_JUMP_CAP = 3;
 function renderBelowFoldCue(opts) {
   const { t, totalPeers, columnsPerRow, wrappedPeers, selection, index, handlers } = opts;
-  return panel2(t, {
+  return panel(t, {
     id: "system-below-fold-cue",
     direction: "row",
     surface: "dense",
@@ -51515,13 +52038,13 @@ function renderBelowFoldCue(opts) {
     padding: "bar",
     gap: "compact",
     itemZones: [
-      div94().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(
+      div95().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(
         `${formatCountNoun(totalPeers, "planet", "planets")} · ${columnsPerRow} in first row · ↓ ${wrappedPeers.length} more below (scroll)`
       ),
       h_flex67().flex_wrap().items_center().gap(SPACE.s6).children(
         wrappedPeers.slice(0, BELOW_FOLD_JUMP_CAP).map((peer) => {
           const isSel = selection.kind === "body" && selection.bodyId === peer.id;
-          return button2(t, {
+          return button(t, {
             variant: "chip",
             id: `system-below-jump-${peer.id}`,
             label: peer.label,
@@ -51534,7 +52057,7 @@ function renderBelowFoldCue(opts) {
       ).when(
         wrappedPeers.length > BELOW_FOLD_JUMP_CAP,
         (more) => more.child(
-          div94().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(`+${wrappedPeers.length - BELOW_FOLD_JUMP_CAP}`)
+          div95().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(`+${wrappedPeers.length - BELOW_FOLD_JUMP_CAP}`)
         )
       )
     ]
@@ -51554,8 +52077,8 @@ function renderPeerExpansionCards(opts) {
         align: "center",
         justify: "center",
         onClick: (cx) => handlers.onToggleExpandedList("system-peers", cx),
-        headerZone: div94().font_family(HEADING_FONT2).text_size(TEXT_SIZE.displayLg).font_semibold().text_color(t.link).child(`+${hiddenPeers}`),
-        contentZone: div94().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(`Show all ${totalPeers} agents`)
+        headerZone: div95().font_family(HEADING_FONT2).text_size(TEXT_SIZE.displayLg).font_semibold().text_color(t.link).child(`+${hiddenPeers}`),
+        contentZone: div95().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(`Show all ${totalPeers} agents`)
       })
     ];
   }
@@ -51597,7 +52120,7 @@ function renderSystemScale(props2) {
   const sys = systemId !== null ? index.systemById.get(systemId) : void 0;
   if (!sys) {
     return v_flex65().size_full().items_center().justify_center().child(
-      emptyState2(t, {
+      emptyState(t, {
         variant: "inline",
         tone: "muted",
         size: "md",
@@ -51663,7 +52186,7 @@ function renderSystemScale(props2) {
       })
     );
   }
-  itemZones.push(separator2(t));
+  itemZones.push(separator(t));
   itemZones.push(
     renderSystemFooterSection(props2, visiblePeers, sysExchanges, assignedPeers, sysWorkstations)
   );
@@ -51693,7 +52216,7 @@ function buildPeerGridItems(props2, visiblePeers, hiddenPeers, showAllPeers, tot
   const { t, index, selection, scan, reducedMotion, nowMs, handlers } = props2;
   if (visiblePeers.length === 0) {
     return [
-      emptyState2(t, {
+      emptyState(t, {
         variant: "card",
         tone: "muted",
         size: "md",
@@ -51803,8 +52326,308 @@ function renderUniverseCanvas(props2) {
 }
 
 // src/mods/simian-space/runtime/registration-view.ts
-import { h_flex as h_flex69, v_flex as v_flex66 } from "gpui-base";
-import { div as div95, image as image14 } from "gpui-kit";
+import { h_flex as h_flex70, v_flex as v_flex66 } from "gpui-base";
+import { div as div97, image as image15 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/components/card/card.ts
+import { h_flex as h_flex69 } from "gpui-base";
+import { div as div96, image as image14 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/behaviors/press.ts
+var ACTIVATION_KEYS = /* @__PURE__ */ new Set(["Enter", "enter", "Space", "space", " "]);
+function initialPressState(options) {
+  return {
+    disabled: options.disabled === true,
+    focusableWhenDisabled: options.focusableWhenDisabled === true,
+    pending: false,
+    error: null,
+    pressCount: 0
+  };
+}
+function syncPressState(options) {
+  return {
+    disabled: options.disabled === true,
+    focusableWhenDisabled: options.focusableWhenDisabled === true
+  };
+}
+function createPress(context) {
+  let alive = true;
+  let activeRunId = 0;
+  context.onDestroy(() => {
+    alive = false;
+    activeRunId += 1;
+  });
+  const isUnavailable = () => {
+    const snap = context.store.get();
+    return snap.disabled || snap.pending;
+  };
+  const executePress = (event) => {
+    event?.stopPropagation?.();
+    if (isUnavailable()) {
+      return false;
+    }
+    const source = event?.source ?? "pointer";
+    const clickCount = event?.clickCount ?? 1;
+    const prevCount = context.store.get().pressCount;
+    context.store.set({ error: null, pressCount: prevCount + 1 });
+    const handler = context.options().onPress;
+    if (handler === void 0) {
+      return true;
+    }
+    let result;
+    try {
+      result = handler({ source, clickCount });
+    } catch (err) {
+      context.store.set({ pending: false, error: err });
+      return false;
+    }
+    if (isPromiseLike(result)) {
+      activeRunId += 1;
+      const runId = activeRunId;
+      context.store.set({ pending: true });
+      result.then(
+        () => {
+          if (!alive || runId !== activeRunId) return;
+          context.store.set({ pending: false });
+        },
+        (err) => {
+          if (!alive || runId !== activeRunId) return;
+          context.store.set({ pending: false, error: err });
+        }
+      );
+    }
+    return true;
+  };
+  const handleKeyDown = (event) => {
+    if (!ACTIVATION_KEYS.has(event.key)) {
+      return false;
+    }
+    event.stopPropagation();
+    if (event.isHeld) {
+      return false;
+    }
+    return executePress({
+      source: "keyboard",
+      clickCount: 1,
+      modifiers: event.modifiers
+    });
+  };
+  return {
+    isUnavailable,
+    isPending: () => context.store.get().pending,
+    getError: () => context.store.get().error,
+    press: executePress,
+    handleKeyDown,
+    clearError: () => {
+      context.store.set({ error: null });
+    }
+  };
+}
+function isPromiseLike(value) {
+  return typeof value === "object" && value !== null && "then" in value && typeof value.then === "function";
+}
+
+// src/lib/simian-herdr-ui/components/card/card.ts
+var cardPrimitive = definePrimitive({
+  name: "card",
+  options: {
+    selectable: "boolean",
+    selected: "boolean",
+    defaultSelected: "boolean",
+    onSelectedChange: "callback",
+    disabled: "boolean",
+    focusableWhenDisabled: "boolean",
+    onPress: "action",
+    ariaLabel: "string",
+    artAlt: "string",
+    presence: "value",
+    controller: "value"
+  },
+  controlled: ["selected"],
+  state: (o) => ({
+    ...initialPressState(o),
+    ...cardFlags(o, o.defaultSelected ?? false)
+  }),
+  sync: (o, s) => ({
+    ...syncPressState(o),
+    ...cardFlags(o, s.selected)
+  }),
+  api: (ctx) => {
+    const pb = createPress(ctx);
+    const setSelected = (next) => {
+      const opts = ctx.options();
+      if (opts.selectable !== true || pb.isUnavailable() || ctx.store.get().selected === next)
+        return false;
+      if (!ctx.isControlled("selected")) ctx.store.set({ selected: next });
+      opts.onSelectedChange?.(next);
+      return true;
+    };
+    const toggleSelected = () => setSelected(!ctx.store.get().selected);
+    const press = (event) => {
+      if (!ctx.store.get().interactive) return false;
+      const ok = pb.press(event);
+      if (ok && ctx.options().selectable === true) toggleSelected();
+      return ok;
+    };
+    return {
+      ...pb,
+      isInteractive: () => ctx.store.get().interactive,
+      isSelected: () => ctx.store.get().selected && ctx.store.get().selectable,
+      setSelected,
+      toggleSelected,
+      press
+    };
+  },
+  slots: (slot) => {
+    const id = (s) => s;
+    const mk = (present) => slot({ present, state: id });
+    return {
+      root: slot({
+        role: "article",
+        state: id,
+        attrs: (s, ctx) => ({
+          ...cardAttrs(s, ctx.id),
+          ...s.presence.art ? { "data-has-art": "" } : {},
+          ...s.disabled ? { "data-disabled": "" } : {}
+        })
+      }),
+      art: slot({
+        present: (s) => s.presence.art,
+        state: id,
+        attrs: (s) => s.artAlt ? { "aria-label": s.artAlt } : { "aria-hidden": "true" }
+      }),
+      identity: slot({
+        present: (s) => s.presence.title || s.presence.subtitle || s.interactive,
+        state: id,
+        attrs: (s) => ({
+          ...s.interactive ? { "data-interactive": "" } : {},
+          ...s.selected && s.selectable ? { "data-selected": "" } : {}
+        })
+      }),
+      selectTrigger: slot({
+        role: "button",
+        focus: "tab-stop",
+        present: (s) => s.interactive,
+        state: id,
+        attrs: (s, ctx) => ({
+          id: `${ctx.id}-select-trigger`,
+          ...cardAttrs(s, ctx.id),
+          ...s.selectable ? { "aria-pressed": s.selected ? "true" : "false" } : {},
+          ...s.pending ? { "aria-busy": "true", "data-pending": "" } : {},
+          ...s.pending || s.disabled && s.focusableWhenDisabled ? { "aria-disabled": "true" } : {},
+          ...s.disabled ? { "data-disabled": "" } : {}
+        }),
+        press: ({ api }, event) => {
+          api.press(event);
+        }
+      }),
+      title: slot({
+        present: (s) => s.presence.title,
+        state: id,
+        attrs: (_s, ctx) => ({ id: `${ctx.id}-title` })
+      }),
+      subtitle: mk((s) => s.presence.subtitle),
+      rows: mk((s) => s.presence.rows),
+      footer: mk((s) => s.presence.footer)
+    };
+  },
+  agent: { actions: ["press", "toggleSelected", "clearError"] }
+});
+function renderCard(context, options) {
+  const env = resolveRenderEnvironment(context);
+  const title2 = options.title?.trim() ?? "";
+  const subtitle = options.subtitle?.trim() ?? "";
+  const artSrc = options.artSrc?.trim() ?? "";
+  const body = buildCardRows(env.tokens, options.id, options.rows, options.bodyZone);
+  const footer = toList(options.footerZone);
+  const presence = {
+    art: artSrc.length > 0 || options.artZone !== void 0 && options.artZone !== null,
+    title: title2.length > 0,
+    subtitle: subtitle.length > 0,
+    rows: body.length > 0,
+    footer: footer.length > 0
+  };
+  const {
+    title: _t,
+    subtitle: _s,
+    tooltip: tooltip3,
+    artSrc: _a,
+    artZone,
+    rows: _r,
+    bodyZone: _b,
+    footerZone: _f,
+    focused,
+    density,
+    instance: explicit,
+    ...primOpts
+  } = options;
+  const instance = mountPrimitive(cardPrimitive, { ...primOpts, presence }, env, explicit);
+  const put = (name, children, container, extra) => renderPart({
+    instance,
+    context,
+    density,
+    part: instance.part(name),
+    children,
+    container,
+    ...extra
+  });
+  const artAlt = options.artAlt?.trim();
+  const artEl = artZone ?? (artSrc ? artAlt ? image14(artSrc).w_full().flex_none().accessibility_label(artAlt) : image14(artSrc).w_full().flex_none() : null);
+  const heading = [put("title", [title2]), put("subtitle", [subtitle])];
+  const { interactive } = instance.getState();
+  const headerChildren = interactive ? [put("selectTrigger", heading, "column", { focused, tooltip: tooltip3 })] : heading;
+  return put(
+    "root",
+    [
+      put("art", [artEl], artZone ? void 0 : "column"),
+      put("identity", headerChildren, "column", {
+        variant: interactive ? "interactive" : "static"
+      }),
+      put("rows", body, "column"),
+      put("footer", footer, "row")
+    ],
+    "column"
+  ) ?? div96().id(options.id);
+}
+function cardFlags(o, prevSelected) {
+  const selectable = o.selectable === true;
+  return {
+    interactive: selectable || o.onPress !== void 0,
+    selectable,
+    selected: selectable && (o.selected ?? prevSelected),
+    ariaLabel: o.ariaLabel,
+    artAlt: o.artAlt?.trim() || void 0,
+    presence: o.presence ?? {
+      art: false,
+      title: false,
+      subtitle: false,
+      rows: false,
+      footer: false
+    }
+  };
+}
+function cardAttrs(s, id) {
+  return {
+    ...s.ariaLabel !== void 0 ? { "aria-label": s.ariaLabel } : s.presence.title ? { "aria-labelledby": `${id}-title` } : {},
+    ...s.interactive ? { "data-interactive": "" } : {},
+    ...s.selected && s.selectable ? { "data-selected": "" } : {}
+  };
+}
+function toList(zone) {
+  if (zone === void 0 || zone === null) return [];
+  return Array.isArray(zone) ? zone.filter((item) => Boolean(item)) : [zone];
+}
+function buildCardRows(t, cardId, rows, bodyZone) {
+  return [
+    ...(rows ?? []).map(
+      (entry, i) => "label" in entry && "value" in entry && typeof entry.label === "string" ? h_flex69().id(`${cardId}-row-${entry.id ?? i}`).w_full().items_center().justify_between().gap(t.space.s8).children([
+        div96().text_size(t.fontSize.sm).text_color(t.colors.soft).child(entry.label),
+        div96().text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(entry.value)
+      ]) : entry
+    ),
+    ...toList(bodyZone)
+  ];
+}
 
 // src/mods/simian-space/model/live/draft.ts
 var BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
@@ -58145,10 +58968,10 @@ var SnapshotStore = class {
 
 // src/mods/simian-space/runtime/registration-view.ts
 function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add, width = 0, scroll) {
-  const label3 = (s, strong = false) => div95().text_size(strong ? TEXT_SIZE.titleSm : TEXT_SIZE.body).text_color(strong ? t.text : t.textMuted).whitespace_normal().child(s);
-  const row2 = () => h_flex69().w_full().flex_wrap().items_center().gap(SPACE.s8);
+  const label3 = (s, strong = false) => div97().text_size(strong ? TEXT_SIZE.titleSm : TEXT_SIZE.body).text_color(strong ? t.text : t.textMuted).whitespace_normal().child(s);
+  const row2 = () => h_flex70().w_full().flex_wrap().items_center().gap(SPACE.s8);
   const panel3 = () => v_flex66().w_full().flex_none().border(RULE.hairline).border_color(t.borderStrong).bg(t.panelDenseBg).p(SPACE.s12).gap(SPACE.s8);
-  const action = (id, title2, onClick, disabled = false) => button2(t, {
+  const action = (id, title2, onClick, disabled = false) => button(t, {
     variant: "compact",
     id: `registration-${id}`,
     label: title2,
@@ -58157,13 +58980,33 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
     disabled: disabled || state.busy,
     onClick
   });
+  if (add) {
+    const paused = state.allPaused;
+    const card3 = renderCard(
+      { skin: SIMIAN_SPACE_SKIN, tokens: simianSpaceTokens() },
+      {
+        id: "registration-welcome",
+        title: paused ? "All factories are paused" : "Your first factory",
+        artSrc: ART.galaxy,
+        bodyZone: label3(
+          paused ? "In Settings, choose More › Resume on a paused factory." : "A factory is a read-only view of a GitHub Projects board."
+        ),
+        footerZone: action("open", paused ? "Resume a factory" : "+ Add factory", add)
+      }
+    );
+    return scrollArea2({
+      id: "registered-factories",
+      fill: true,
+      padding: SPACE.s16,
+      align: "center",
+      itemZones: [v_flex66().w_full().max_w(480).flex_none().child(card3)]
+    });
+  }
   const entries = state.register?.entries ?? [];
   const items = [];
   const top = panel3().child(label3("Factories", true));
   items.push(top);
-  if (add)
-    top.child(label3("No active factories. Add a board or resume a paused factory in Settings.")).child(action("open", "+ Add factory", add));
-  else if (snapshot.mode === "demo")
+  if (snapshot.mode === "demo")
     top.child(label3("Demo uses fictional boards. Switch to Live to manage this home’s factories.")).child(action("live", "Switch to Live", toggle2));
   else if (input) {
     const machines2 = row2().child(label3("Read on"));
@@ -58199,7 +59042,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
     if (state.message) top.child(label3(state.message));
     if (state.register) {
       const form = row2().child(
-        div95().flex_1().min_w(150).child(
+        div97().flex_1().min_w(150).child(
           textInput(t, {
             id: "registration-field",
             state: input,
@@ -58251,7 +59094,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
         if (!state.busy)
           pick.child(
             onPressClick(
-              div95().absolute().inset_0().id(id).role("button").cursor_pointer().tooltip(b.url),
+              div97().absolute().inset_0().id(id).role("button").cursor_pointer().tooltip(b.url),
               id,
               (_, cx) => {
                 b.checked = !b.checked;
@@ -58262,7 +59105,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
         cards.child(pick);
       }
       picks.child(cards).child(
-        button2(t, {
+        button(t, {
           id: "registration-batch",
           tone: "accent",
           label: `Add selected (${selected.length})`,
@@ -58280,10 +59123,10 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
     }
     const known = new Map(snapshot.factories.map((f) => [f.id, f]));
     const columns = width >= 2 * 360 + 3 * SPACE.s12 ? 2 : 1;
-    let group2 = h_flex69();
+    let group2 = h_flex70();
     for (const [index, entry] of entries.entries()) {
       if (index % columns === 0) {
-        group2 = h_flex69().w_full().flex_none().items_start().gap(SPACE.s12);
+        group2 = h_flex70().w_full().flex_none().items_start().gap(SPACE.s12);
         items.push(group2);
       }
       const { id, name, paused, machine } = entry;
@@ -58295,9 +59138,9 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
         gap: "sm",
         minWidth: SPACE.s0
       }).flex_1();
-      const title2 = h_flex69().w_full().items_center().gap(SPACE.s8);
+      const title2 = h_flex70().w_full().items_center().gap(SPACE.s8);
       const path = skies?.get(id);
-      title2.child((path ? image14(path) : div95().bg(t.cardBg)).w(88).h(52).flex_none());
+      title2.child((path ? image15(path) : div97().bg(t.cardBg)).w(88).h(52).flex_none());
       const cached = state.lastRead.get(id);
       const time = f?.refreshedAtMs || cached?.time;
       const age = time ? formatAgeAgo(time, now) : null;
@@ -58309,7 +59152,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
       const repos = (f?.summary ?? cached?.counts)?.repositories;
       if (repos?.length) card3.child(label3(repos.join(" · ")));
       const open = state.menu === id;
-      const tools = row2().child(action(`check-${id}`, "Check now", (cx) => state.check(entry, cx), !!paused)).child(div95().flex_1()).child(
+      const tools = row2().child(action(`check-${id}`, "Check now", (cx) => state.check(entry, cx), !!paused)).child(div97().flex_1()).child(
         action(`more-${id}`, open ? "Close ▴" : "More ▾", (cx) => {
           state.menu = open ? null : id;
           cx.notify();
@@ -58318,7 +59161,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
       card3.child(tools);
       if (open) {
         const menu2 = v_flex66().id(`registration-menu-${id}`).role("menu").w_full().gap(SPACE.s4).bg(t.panelDenseBg);
-        const command2 = (key, text2, run2) => button2(t, {
+        const command2 = (key, text2, run2) => button(t, {
           id: `registration-${key}-${id}`,
           label: text2,
           tone: key === "remove" ? "danger" : "quiet",
@@ -58350,7 +59193,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
       group2.child(card3);
     }
     if (entries.length % columns)
-      group2.child(div95().flex_1().p(SPACE.s12).border(RULE.hairline).border_color(t.transparent));
+      group2.child(div97().flex_1().p(SPACE.s12).border(RULE.hairline).border_color(t.transparent));
   }
   return scrollArea2({
     handle: scroll,
@@ -58739,8 +59582,8 @@ function renderFactoryZone(frame3, deps) {
 import { v_flex as v_flex68 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/accordion/accordion.ts
-import { h_flex as h_flex70 } from "gpui-base";
-import { div as div96, svg as svg19 } from "gpui-kit";
+import { h_flex as h_flex71 } from "gpui-base";
+import { div as div98, svg as svg19 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/disclosure.ts
 var TRIGGER_KEYS = /* @__PURE__ */ new Set(["Enter", "enter", "Space", "space", " "]);
@@ -59209,7 +60052,7 @@ function renderAccordion(context, options) {
     container: "column",
     children: renderedItems
   });
-  return rootEl ?? div96().id(options.id);
+  return rootEl ?? div98().id(options.id);
 }
 function renderSingleAccordionItem(item, instance, shared, identitySize, space, reserveStatus, renderPanel2) {
   const subProps = buildSubSlotProps(item);
@@ -59253,11 +60096,11 @@ function renderSingleAccordionItem(item, instance, shared, identitySize, space, 
   const leadChildren = [indicatorEl, identityEl, titleEl].filter(
     (child) => child !== null
   );
-  const leadGroup = h_flex70().gap(space.s6).items_center().flex_1().min_w(space.s0).children(leadChildren);
+  const leadGroup = h_flex71().gap(space.s6).items_center().flex_1().min_w(space.s0).children(leadChildren);
   const trailChildren = [spinnerEl, countEl, statusEl].filter(
     (child) => child !== null
   );
-  const trailGroup = trailChildren.length > 0 ? h_flex70().gap(space.s6).items_center().flex_none().children(trailChildren) : null;
+  const trailGroup = trailChildren.length > 0 ? h_flex71().gap(space.s6).items_center().flex_none().children(trailChildren) : null;
   const triggerEl = renderPart({
     ...shared,
     part: instance.part("trigger", subProps),
@@ -59273,7 +60116,7 @@ function renderSingleAccordionItem(item, instance, shared, identitySize, space, 
     children: [triggerEl]
   });
   const panel3 = instance.part("panel", subProps);
-  const bodyNode = item.contentZone ?? (item.content !== void 0 ? div96().child(item.content) : null);
+  const bodyNode = item.contentZone ?? (item.content !== void 0 ? div98().child(item.content) : null);
   const panelEl = renderPanel2({
     ...shared,
     part: panel3,
@@ -59473,106 +60316,10 @@ var ACCORDION_CATALOGUE_ENTRY = {
 import { v_flex as v_flex69 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/alert/alert.ts
-import { div as div98, svg as svg21 } from "gpui-kit";
+import { div as div100, svg as svg21 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/button/button.ts
-import { div as div97, svg as svg20 } from "gpui-kit";
-
-// src/lib/simian-herdr-ui/behaviors/press.ts
-var ACTIVATION_KEYS = /* @__PURE__ */ new Set(["Enter", "enter", "Space", "space", " "]);
-function initialPressState(options) {
-  return {
-    disabled: options.disabled === true,
-    focusableWhenDisabled: options.focusableWhenDisabled === true,
-    pending: false,
-    error: null,
-    pressCount: 0
-  };
-}
-function syncPressState(options) {
-  return {
-    disabled: options.disabled === true,
-    focusableWhenDisabled: options.focusableWhenDisabled === true
-  };
-}
-function createPress(context) {
-  let alive = true;
-  let activeRunId = 0;
-  context.onDestroy(() => {
-    alive = false;
-    activeRunId += 1;
-  });
-  const isUnavailable = () => {
-    const snap = context.store.get();
-    return snap.disabled || snap.pending;
-  };
-  const executePress = (event) => {
-    event?.stopPropagation?.();
-    if (isUnavailable()) {
-      return false;
-    }
-    const source = event?.source ?? "pointer";
-    const clickCount = event?.clickCount ?? 1;
-    const prevCount = context.store.get().pressCount;
-    context.store.set({ error: null, pressCount: prevCount + 1 });
-    const handler = context.options().onPress;
-    if (handler === void 0) {
-      return true;
-    }
-    let result;
-    try {
-      result = handler({ source, clickCount });
-    } catch (err) {
-      context.store.set({ pending: false, error: err });
-      return false;
-    }
-    if (isPromiseLike(result)) {
-      activeRunId += 1;
-      const runId = activeRunId;
-      context.store.set({ pending: true });
-      result.then(
-        () => {
-          if (!alive || runId !== activeRunId) return;
-          context.store.set({ pending: false });
-        },
-        (err) => {
-          if (!alive || runId !== activeRunId) return;
-          context.store.set({ pending: false, error: err });
-        }
-      );
-    }
-    return true;
-  };
-  const handleKeyDown = (event) => {
-    if (!ACTIVATION_KEYS.has(event.key)) {
-      return false;
-    }
-    event.stopPropagation();
-    if (event.isHeld) {
-      return false;
-    }
-    return executePress({
-      source: "keyboard",
-      clickCount: 1,
-      modifiers: event.modifiers
-    });
-  };
-  return {
-    isUnavailable,
-    isPending: () => context.store.get().pending,
-    getError: () => context.store.get().error,
-    press: executePress,
-    handleKeyDown,
-    clearError: () => {
-      context.store.set({ error: null });
-    }
-  };
-}
-function isPromiseLike(value) {
-  return typeof value === "object" && value !== null && "then" in value && typeof value.then === "function";
-}
-
-// src/lib/simian-herdr-ui/components/button/button.ts
+import { div as div99, svg as svg20 } from "gpui-kit";
 var buttonPrimitive = definePrimitive({
   name: "button",
   options: {
@@ -59734,7 +60481,7 @@ function renderButton(context, options) {
     tooltip: options.tooltip,
     children: [leadingEl, labelEl, trailingEl, spinnerEl]
   });
-  return rootEl ?? div97().id(options.id);
+  return rootEl ?? div99().id(options.id);
 }
 function projectButtonPartState(s) {
   return {
@@ -59883,7 +60630,7 @@ function renderAlert(context, options) {
       })
     ]
   });
-  return rootEl ?? div98().id(options.id);
+  return rootEl ?? div100().id(options.id);
 }
 function buildAlertState(options) {
   const tone = options.tone ?? "info";
@@ -60058,11 +60805,11 @@ var ALERT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/alert-dialog/scene.ts
-import { h_flex as h_flex72, v_flex as v_flex70 } from "gpui-base";
-import { div as div102 } from "gpui-kit";
+import { h_flex as h_flex73, v_flex as v_flex70 } from "gpui-base";
+import { div as div104 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/panel/panel.ts
-import { div as div99 } from "gpui-kit";
+import { div as div101 } from "gpui-kit";
 var panelPrimitive = definePrimitive({
   name: "panel",
   options: {
@@ -60176,7 +60923,7 @@ function renderPanel(context, options) {
       emit("body", bodyChildren, "column"),
       emit("footer", footerChildren, "row")
     ]
-  }) ?? div99().id(options.id);
+  }) ?? div101().id(options.id);
 }
 function buildPanelState(options) {
   const title2 = options.title?.trim() ?? "";
@@ -60205,199 +60952,11 @@ function normalizeZone(zone) {
 }
 
 // src/lib/simian-herdr-ui/components/alert-dialog/alert-dialog.ts
-import { h_flex as h_flex71 } from "gpui-base";
-import { div as div101, svg as svg22 } from "gpui-kit";
-
-// src/lib/simian-herdr-ui/adapter/popup-host.ts
-import { Popup } from "gpui-base";
-
-// src/lib/simian-herdr-ui/adapter/overlay-motion.ts
-var entrances = /* @__PURE__ */ new WeakMap();
-function enterOverlay({ owner, env }, id, surface2, kind) {
-  if (!env.host) return;
-  const previous = entrances.get(owner);
-  if (!surface2) {
-    if (previous?.id === id) entrances.delete(owner);
-    return;
-  }
-  const entry = previous?.id === id ? previous : { id, settled: false };
-  entrances.set(owner, entry);
-  if (env.reducedMotion) {
-    entry.settled = true;
-    return;
-  }
-  const { motion, opacity, space } = env.tokens;
-  if (!entry.settled) {
-    surface2.on_size_change(({ width, height }, cx) => {
-      if (width <= 0 || height <= 0 || entry.settled || entrances.get(owner) !== entry) return;
-      entry.settled = true;
-      cx.notify();
-    });
-  }
-  surface2.opacity(entry.settled ? opacity.full : opacity.muted).transition("opacity", { duration: motion.fastMs, easing: "ease-out" });
-  if (kind === "popup") return;
-  const slide = { duration: motion.layerMs, easing: "ease-out" };
-  const distance = kind === "dialog" || kind === "toast" ? space.s8 : space.s24;
-  const offset = entry.settled ? space.s0 : distance;
-  if (kind === "left" || kind === "right") {
-    surface2.relative().left(kind === "left" ? space.s0 - offset : offset).transition("left", slide);
-  } else {
-    surface2.relative().top(offset).transition("top", slide);
-  }
-}
-
-// src/lib/simian-herdr-ui/adapter/popup-host.ts
-function renderAnchoredPopup(options) {
-  const anchor = options.anchor ?? "bottom_left";
-  const popup = Popup.new(options.id, options.trigger).anchor(anchor);
-  const host2 = options.motion?.env.host;
-  const escapeLayerId = `popup:${options.id}`;
-  const anchorVisible = options.anchorVisible !== false && options.motion?.env.anchorVisible !== false;
-  if (options.motion && (!options.open || anchorVisible)) {
-    enterOverlay(options.motion, options.id, options.open ? options.surface : null, "popup");
-  }
-  if (!options.open || options.surface === null || !anchorVisible) {
-    if (!anchorVisible && options.open && options.surface !== null && host2 !== void 0) {
-      host2.unregisterTabStops(collectZoneTabStops(options.surface));
-    }
-    host2?.releaseEscapeLayer(escapeLayerId);
-    return popup;
-  }
-  const surface2 = options.surface;
-  if (host2 !== void 0) {
-    const handlers = collectZoneEscapeHandlers([surface2, options.trigger]);
-    if (handlers.length > 0) {
-      host2.registerEscapeLayer({
-        id: escapeLayerId,
-        onEscape: () => {
-          for (const fn of handlers) {
-            if (fn()) return true;
-          }
-          return false;
-        }
-      });
-    }
-  }
-  if (options.dismissOnOutsidePress !== false && options.onOutsidePress !== void 0) {
-    const dismiss = options.onOutsidePress;
-    surface2.on_mouse_down_out((_ev, cx) => {
-      if (dismiss()) {
-        cx.notify();
-      }
-    });
-  }
-  return popup.content(surface2);
-}
-function restoreTriggerFocus(host2, partAddress, cx) {
-  if (host2 === void 0 || partAddress === null || partAddress.length === 0) {
-    return;
-  }
-  host2.focusPart(partAddress, cx);
-  cx?.notify();
-}
-
-// src/lib/simian-herdr-ui/behaviors/popup.ts
-var FOCUS_RETURN_REASONS = /* @__PURE__ */ new Set([
-  "escape-key",
-  "item-select",
-  "close-press",
-  "trigger-key"
-]);
-function initialPopupState(options, defaultAnchor = "bottom_left") {
-  return {
-    open: options.open ?? options.defaultOpen ?? false,
-    disabled: options.disabled === true,
-    dismissOnEscape: options.dismissOnEscape !== false,
-    dismissOnOutsidePress: options.dismissOnOutsidePress !== false,
-    anchor: options.anchor ?? defaultAnchor,
-    returnFocusTarget: null,
-    lastCloseReason: null
-  };
-}
-function syncPopupState(options, defaultAnchor = "bottom_left") {
-  return {
-    ...options.open !== void 0 ? { open: options.open } : {},
-    disabled: options.disabled === true,
-    dismissOnEscape: options.dismissOnEscape !== false,
-    dismissOnOutsidePress: options.dismissOnOutsidePress !== false,
-    anchor: options.anchor ?? defaultAnchor
-  };
-}
-function createPopup(context, config) {
-  const change = createChange(context);
-  const openOnArrows = config?.openOnArrowKeys === true;
-  const isOpen = () => change.latest("open");
-  const setOpen = (next, details, invokerTargetId) => {
-    const snap = context.store.get();
-    if (next && snap.disabled) {
-      return false;
-    }
-    const reason = details?.reason ?? "imperative";
-    if (next) {
-      context.store.set({
-        returnFocusTarget: invokerTargetId ?? null
-      });
-    }
-    const prevTarget = context.store.get().returnFocusTarget;
-    const committed = change("open", next, {
-      reason,
-      source: details?.source
-    });
-    if (committed) {
-      context.store.set({
-        lastCloseReason: next ? null : reason
-      });
-    }
-    if (committed && !next && prevTarget !== null && FOCUS_RETURN_REASONS.has(reason)) {
-      config?.onReturnFocus?.(prevTarget);
-    }
-    return committed;
-  };
-  const openPopup = (reason = "imperative", source = "programmatic", invokerTargetId) => setOpen(true, { reason, source }, invokerTargetId);
-  const closePopup = (reason = "imperative", source = "programmatic") => setOpen(false, { reason, source });
-  const togglePopup = (reason = "trigger-press", source = "pointer", invokerTargetId) => isOpen() ? closePopup(reason, source) : openPopup(reason, source, invokerTargetId);
-  const handleTriggerKeyDown = (event, invokerTargetId) => {
-    const snap = context.store.get();
-    if (snap.disabled) return false;
-    if (event.key === "Escape" && isOpen() && snap.dismissOnEscape) {
-      event.stopPropagation();
-      return closePopup("escape-key", "keyboard");
-    }
-    if (openOnArrows && !isOpen() && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-      event.stopPropagation();
-      return openPopup("trigger-key", "keyboard", invokerTargetId);
-    }
-    return false;
-  };
-  const handleSurfaceKeyDown = (event) => {
-    const snap = context.store.get();
-    if (event.key === "Escape" && isOpen() && snap.dismissOnEscape) {
-      event.stopPropagation();
-      return closePopup("escape-key", "keyboard");
-    }
-    return false;
-  };
-  const handleOutsidePress = () => {
-    const snap = context.store.get();
-    if (!(isOpen() && snap.dismissOnOutsidePress)) {
-      return false;
-    }
-    return closePopup("outside-press", "pointer");
-  };
-  return {
-    isOpen,
-    setOpen,
-    openPopup,
-    closePopup,
-    togglePopup,
-    handleTriggerKeyDown,
-    handleSurfaceKeyDown,
-    handleOutsidePress
-  };
-}
+import { h_flex as h_flex72 } from "gpui-base";
+import { div as div103, svg as svg22 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/dialog/dialog.ts
-import { div as div100 } from "gpui-kit";
+import { div as div102 } from "gpui-kit";
 var dialogPrimitive = definePrimitive({
   name: "dialog",
   options: {
@@ -60676,7 +61235,7 @@ function renderDialog(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [triggerEl, veilEl]
-  }) ?? div100().id(options.id);
+  }) ?? div102().id(options.id);
 }
 function extractDialogFlags(options) {
   const title2 = options.title?.trim() ?? "";
@@ -60988,9 +61547,9 @@ function renderAlertDialog(context, options) {
     ...customSymbol !== void 0 ? { children: [customSymbol] } : { glyphOrientation: "right" }
   });
   const titleNode = options.titleZone ?? (s.title.length > 0 ? s.title : null);
-  const headerTitleZone = symbolEl !== null && titleNode !== null ? h_flex71().id(`${options.id}-title-row`).w_full().items_center().gap(env.tokens.space.s8).children([
+  const headerTitleZone = symbolEl !== null && titleNode !== null ? h_flex72().id(`${options.id}-title-row`).w_full().items_center().gap(env.tokens.space.s8).children([
     symbolEl,
-    div101().id(`${options.id}-title-text`).flex_1().min_w(env.tokens.space.s0).truncate().child(titleNode)
+    div103().id(`${options.id}-title-text`).flex_1().min_w(env.tokens.space.s0).truncate().child(titleNode)
   ]) : titleNode ?? symbolEl;
   const extPending = s.pending && !s.confirmPending;
   const pendingMark = extPending ? renderSlotPendingMark(env, {
@@ -61066,7 +61625,7 @@ function renderAlertDialog(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [dialogEl]
-  }) ?? div101().id(`${options.id}-root`);
+  }) ?? div103().id(`${options.id}-root`);
 }
 function buildInitialState(options) {
   const popupSlice = initialPopupState({
@@ -61153,7 +61712,7 @@ var ALERT_DIALOG_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         const controller = createAlertDialogController();
-        return div102().id("scene-alert-dialog-destructive").relative().w_full().rounded(tokens4.radius.sm).overflow_hidden().children([
+        return div104().id("scene-alert-dialog-destructive").relative().w_full().rounded(tokens4.radius.sm).overflow_hidden().children([
           v_flex70().id("sink-alert-dialog-underlay").w_full().p(tokens4.space.s16).gap(tokens4.space.s12).bg(tokens4.colors.well).children([
             renderPanel(ctx, {
               id: "sink-alert-dialog-underlay-panel",
@@ -61174,7 +61733,7 @@ var ALERT_DIALOG_CATALOGUE_ENTRY = {
                 buildContextRow(ctx, "sink-alert-dialog-ctx-2", "Disk usage", "18.6 GB"),
                 buildContextRow(ctx, "sink-alert-dialog-ctx-3", "Last snapshot", "12 min ago")
               ],
-              footerZone: div102().id("sink-alert-dialog-underlay-note").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Outside veil clicks are locked until an explicit decision is made")
+              footerZone: div104().id("sink-alert-dialog-underlay-note").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Outside veil clicks are locked until an explicit decision is made")
             })
           ]),
           v_flex70().id("sink-alert-dialog-overlay-layer").absolute().inset_0().w_full().h_full().children([
@@ -61186,7 +61745,7 @@ var ALERT_DIALOG_CATALOGUE_ENTRY = {
               tone: "danger",
               title: "Purge telemetry archive?",
               description: "This permanently deletes 1.42M archived telemetry records and cannot be undone.",
-              bodyZone: div102().id("sink-alert-dialog-purge-scope").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Target scope: us-east-1 cold archive (18.6 GB)"),
+              bodyZone: div104().id("sink-alert-dialog-purge-scope").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Target scope: us-east-1 cold archive (18.6 GB)"),
               cancelLabel: "Cancel",
               confirmLabel: "Purge telemetry"
             })
@@ -61202,7 +61761,7 @@ var ALERT_DIALOG_CATALOGUE_ENTRY = {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         const controller = createAlertDialogController();
         return v_flex70().id("scene-alert-dialog-trigger-flow").w_full().p(tokens4.space.s16).gap(tokens4.space.s10).bg(tokens4.colors.well).border(tokens4.stroke.hairline).border_color(tokens4.colors.border).rounded(tokens4.radius.sm).children([
-          div102().id("sink-alert-dialog-trigger-note").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child(
+          div104().id("sink-alert-dialog-trigger-note").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child(
             "Activate the trigger to review the decision. Both Cancel and Confirm return focus to the trigger."
           ),
           renderAlertDialog(ctx, {
@@ -61256,18 +61815,18 @@ var ALERT_DIALOG_CATALOGUE_ENTRY = {
 };
 function buildContextRow(ctx, id, label3, value) {
   const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
-  return h_flex72().id(id).w_full().items_center().justify_between().gap(tokens4.space.s8).children([
-    div102().id(`${id}-label`).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.soft).child(label3),
-    div102().id(`${id}-value`).text_size(tokens4.fontSize.sm).font_weight(tokens4.fontWeight.medium).text_color(tokens4.colors.foreground).child(value)
+  return h_flex73().id(id).w_full().items_center().justify_between().gap(tokens4.space.s8).children([
+    div104().id(`${id}-label`).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.soft).child(label3),
+    div104().id(`${id}-value`).text_size(tokens4.fontSize.sm).font_weight(tokens4.fontWeight.medium).text_color(tokens4.colors.foreground).child(value)
   ]);
 }
 
 // src/lib/simian-herdr-ui/components/area-chart/scene.ts
-import { h_flex as h_flex74 } from "gpui-base";
+import { h_flex as h_flex75 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/area-chart/area-chart.ts
-import { h_flex as h_flex73, v_flex as v_flex71 } from "gpui-base";
-import { div as div103 } from "gpui-kit";
+import { h_flex as h_flex74, v_flex as v_flex71 } from "gpui-base";
+import { div as div105 } from "gpui-kit";
 var DEFAULT_CHART_WIDTH2 = 500;
 var DEFAULT_CHART_HEIGHT2 = 220;
 var MIN_CHART_WIDTH2 = 160;
@@ -61509,7 +62068,7 @@ function renderAreaChart(context, options) {
       part: instance.part("root"),
       container: "column",
       children: [headerNode, emptyNode]
-    }) ?? div103().id(options.id);
+    }) ?? div105().id(options.id);
   }
   const plotBox = computeAreaChartPlotBox(state.width, state.height);
   const geom = computeCartesianAreaGeometry(options.categories, options.series, plotBox, {
@@ -61576,7 +62135,7 @@ function renderAreaChart(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [headerNode, legendNode, plotFrameNode, tooltipNode]
-  }) ?? div103().id(options.id);
+  }) ?? div105().id(options.id);
 }
 function buildAreaChartSlice(options) {
   const width = normalizeDimension2(options.width, DEFAULT_CHART_WIDTH2, MIN_CHART_WIDTH2);
@@ -61662,12 +62221,12 @@ function buildChartHeaderNode2(id, title2, subtitle, tokens4) {
   const header = v_flex71().id(`${id}-header`).gap(tokens4.space.s2);
   if (hasTitle && title2 !== void 0) {
     header.child(
-      div103().id(`${id}-title`).font_family(HEADING_FONT2).text_size(tokens4.fontSize.sm).line_height(`${tokens4.lineHeight.sm}px`).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(title2)
+      div105().id(`${id}-title`).font_family(HEADING_FONT2).text_size(tokens4.fontSize.sm).line_height(`${tokens4.lineHeight.sm}px`).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(title2)
     );
   }
   if (hasSubtitle && subtitle !== void 0) {
     header.child(
-      div103().id(`${id}-subtitle`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.soft).child(subtitle)
+      div105().id(`${id}-subtitle`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.soft).child(subtitle)
     );
   }
   return header;
@@ -61737,7 +62296,7 @@ function buildChartOverlayNodes2(id, geom, plotBox, surfaceWidth, activeCategory
     const labelText = formatValue2 !== void 0 ? formatValue2(tick.value) : formatDefaultNumber2(tick.value);
     const topPos = Math.max(tokens4.space.s0, Math.round(tick.y - Y_TICK_OFFSET_Y));
     overlays.push(
-      h_flex73().id(`${id}-ytick-${i}`).absolute().left(tokens4.space.s0).top(topPos).w(Y_TICK_LABEL_WIDTH2).h(Y_TICK_LABEL_HEIGHT).items_center().justify_end().font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tickLineHeight).text_color(tokens4.colors.muted).child(labelText)
+      h_flex74().id(`${id}-ytick-${i}`).absolute().left(tokens4.space.s0).top(topPos).w(Y_TICK_LABEL_WIDTH2).h(Y_TICK_LABEL_HEIGHT).items_center().justify_end().font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tickLineHeight).text_color(tokens4.colors.muted).child(labelText)
     );
   }
   const xLabels = selectDecimatedAnchors(geom.xAnchors, MAX_X_AXIS_LABELS);
@@ -61751,7 +62310,7 @@ function buildChartOverlayNodes2(id, geom, plotBox, surfaceWidth, activeCategory
     const isActive = anchor.index === activeCategoryIndex;
     const rawLeft = isFirst ? anchor.x : isLast ? anchor.x - X_LABEL_WIDTH : anchor.x - X_LABEL_WIDTH / 2;
     const leftPos = Math.max(plotBox.x, Math.min(maxLabelLeft, Math.round(rawLeft)));
-    const labelEl = h_flex73().id(`${id}-xlabel-${anchor.index}`).absolute().left(leftPos).top(labelTop).w(X_LABEL_WIDTH).h(X_LABEL_HEIGHT).items_center().font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tickLineHeight).text_color(isActive ? tokens4.colors.accent : tokens4.colors.muted);
+    const labelEl = h_flex74().id(`${id}-xlabel-${anchor.index}`).absolute().left(leftPos).top(labelTop).w(X_LABEL_WIDTH).h(X_LABEL_HEIGHT).items_center().font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tickLineHeight).text_color(isActive ? tokens4.colors.accent : tokens4.colors.muted);
     if (isFirst) {
       labelEl.justify_start();
     } else if (isLast) {
@@ -61771,7 +62330,7 @@ function buildChartOverlayNodes2(id, geom, plotBox, surfaceWidth, activeCategory
         const leftPos = Math.round(vertex.x - MARKER_HALF_SIZE);
         const topPos = Math.round(vertex.y - MARKER_HALF_SIZE);
         overlays.push(
-          h_flex73().id(`${id}-marker-${series.id}-${vertex.categoryIndex}`).absolute().left(leftPos).top(topPos).w(MARKER_BOX_SIZE).h(MARKER_BOX_SIZE).items_center().justify_center().font_family(READOUT_FONT).text_size(isActive ? tokens4.fontSize.sm : tokens4.fontSize.nano).line_height(tickLineHeight).text_color(seriesColor).child(series.marker)
+          h_flex74().id(`${id}-marker-${series.id}-${vertex.categoryIndex}`).absolute().left(leftPos).top(topPos).w(MARKER_BOX_SIZE).h(MARKER_BOX_SIZE).items_center().justify_center().font_family(READOUT_FONT).text_size(isActive ? tokens4.fontSize.sm : tokens4.fontSize.nano).line_height(tickLineHeight).text_color(seriesColor).child(series.marker)
         );
       }
     }
@@ -61820,9 +62379,9 @@ function buildLegendNode2(id, seriesList, instance, context, density, tokens4) {
   const itemGap = density === "compact" ? tokens4.space.s3 : tokens4.space.s4;
   const items = seriesList.map((series) => {
     const seriesColor = tokens4.colors[series.colorKey];
-    const markerNode = div103().id(`${id}-legend-marker-${series.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(seriesColor).child(series.marker);
-    const swatchNode = div103().id(`${id}-legend-swatch-${series.id}`).w(LEGEND_SWATCH_WIDTH2).h(LEGEND_SWATCH_HEIGHT2).rounded(tokens4.radius.xs).bg(seriesColor);
-    return h_flex73().id(`${id}-legend-item-${series.id}`).role("list_item").gap(itemGap).items_center().text_color(tokens4.colors.soft).text_size(tokens4.fontSize.xs).line_height(labelHeight).children([markerNode, swatchNode, series.label]);
+    const markerNode = div105().id(`${id}-legend-marker-${series.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(seriesColor).child(series.marker);
+    const swatchNode = div105().id(`${id}-legend-swatch-${series.id}`).w(LEGEND_SWATCH_WIDTH2).h(LEGEND_SWATCH_HEIGHT2).rounded(tokens4.radius.xs).bg(seriesColor);
+    return h_flex74().id(`${id}-legend-item-${series.id}`).role("list_item").gap(itemGap).items_center().text_color(tokens4.colors.soft).text_size(tokens4.fontSize.xs).line_height(labelHeight).children([markerNode, swatchNode, series.label]);
   });
   const legend = renderPart({
     instance,
@@ -61976,7 +62535,7 @@ var AREA_CHART_CATALOGUE_ENTRY = {
       description: "Compares the polite empty-state placeholder against a compact density stacked area chart for tight side-by-side instrumentation panels.",
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
-        return h_flex74().id("scene-area-chart-empty-compact-row").gap(tokens4.space.s12).items_start().flex_wrap().children([
+        return h_flex75().id("scene-area-chart-empty-compact-row").gap(tokens4.space.s12).items_start().flex_wrap().children([
           renderAreaChart(ctx, {
             id: "scene-area-chart-empty",
             title: "Pending Power Feed",
@@ -62007,16 +62566,16 @@ var AREA_CHART_CATALOGUE_ENTRY = {
 import { v_flex as v_flex73 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/autocomplete/autocomplete.ts
-import { div as div105, svg as svg23 } from "gpui-kit";
+import { div as div107, svg as svg23 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/text-host.ts
 import {
-  h_flex as h_flex75,
+  h_flex as h_flex76,
   Input as Input2,
   Textarea,
   v_flex as v_flex72
 } from "gpui-base";
-import { div as div104 } from "gpui-kit";
+import { div as div106 } from "gpui-kit";
 var WIRED_INPUT_STATES = /* @__PURE__ */ new WeakMap();
 var ACTIVE_HOST_TEXT_BINDING = /* @__PURE__ */ new WeakMap();
 function isHostedEditorFocused(host2, address, disabled, stateFocused, showcaseFocused) {
@@ -62069,7 +62628,7 @@ function renderHostedInputEditor(options) {
   }
   if (activeState !== void 0 && !disabled) {
     const binding = syncInputStateForRender(activeState, options);
-    const liveEl = h_flex75().id(options.id).flex_1().min_w(tokens4.space.s0).items_center().on_mouse_down("left", (_ev, cx) => {
+    const liveEl = h_flex76().id(options.id).flex_1().min_w(tokens4.space.s0).items_center().on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
       options.onPointerDown?.();
       if (host2 !== void 0) {
@@ -62139,7 +62698,7 @@ function renderHostedTextareaEditor(options) {
   }
   if (activeState !== void 0 && !disabled) {
     const binding = syncTextareaStateForRender(activeState, options);
-    const liveEl = div104().id(options.id).w_full().min_w(tokens4.space.s0).on_mouse_down("left", (_ev, cx) => {
+    const liveEl = div106().id(options.id).w_full().min_w(tokens4.space.s0).on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
       options.onPointerDown?.();
       if (host2 !== void 0) {
@@ -62363,14 +62922,14 @@ function renderPreviewLine(options, multilineWrap) {
   const caretColor = options.caretColor ?? tokens4.colors.accent;
   const shownValue = options.masked === true ? "•".repeat(options.value.length) : options.value;
   const placeholder = options.placeholder ?? "";
-  const caretNode = () => div104().id(`${options.id}-caret`).w(tokens4.stroke.strong).h(tokens4.fontSize.md).bg(caretColor).flex_shrink(tokens4.space.s0);
+  const caretNode = () => div106().id(`${options.id}-caret`).w(tokens4.stroke.strong).h(tokens4.fontSize.md).bg(caretColor).flex_shrink(tokens4.space.s0);
   if (shownValue.length === 0) {
-    const row2 = h_flex75().id(options.id).flex_1().min_w(tokens4.space.s0).items_center().gap(tokens4.space.s1);
+    const row2 = h_flex76().id(options.id).flex_1().min_w(tokens4.space.s0).items_center().gap(tokens4.space.s1);
     if (focused && !readOnly) {
       row2.child(caretNode());
     }
     if (placeholder.length > 0) {
-      const ph = div104().text_color(placeholderColor).child(placeholder);
+      const ph = div106().text_color(placeholderColor).child(placeholder);
       row2.child(multilineWrap ? ph.whitespace_normal() : ph.truncate());
     }
     return row2;
@@ -62393,37 +62952,37 @@ function renderPreviewLine(options, multilineWrap) {
     const before = shownValue.slice(0, selStart);
     const mid = shownValue.slice(selStart, selEnd);
     const after = shownValue.slice(selEnd);
-    const row2 = h_flex75().id(options.id).flex_1().min_w(tokens4.space.s0).items_center();
+    const row2 = h_flex76().id(options.id).flex_1().min_w(tokens4.space.s0).items_center();
     if (multilineWrap) {
       row2.flex_wrap();
     }
     if (before.length > 0) {
-      row2.child(div104().text_color(textColor).child(before));
+      row2.child(div106().text_color(textColor).child(before));
     }
     row2.child(
-      div104().id(`${options.id}-selection`).bg(selectionBg).text_color(tokens4.colors.foreground).px(tokens4.space.s1).child(mid)
+      div106().id(`${options.id}-selection`).bg(selectionBg).text_color(tokens4.colors.foreground).px(tokens4.space.s1).child(mid)
     );
     if (after.length > 0) {
-      row2.child(div104().text_color(textColor).child(after));
+      row2.child(div106().text_color(textColor).child(after));
     }
     return row2;
   }
   if (focused && !readOnly) {
     const before = shownValue.slice(0, selStart);
     const after = shownValue.slice(selStart);
-    const row2 = h_flex75().id(options.id).flex_1().min_w(tokens4.space.s0).items_center();
+    const row2 = h_flex76().id(options.id).flex_1().min_w(tokens4.space.s0).items_center();
     if (before.length > 0) {
-      const beforeEl = div104().text_color(textColor).child(before);
+      const beforeEl = div106().text_color(textColor).child(before);
       row2.child(multilineWrap ? beforeEl.whitespace_normal() : beforeEl.truncate());
     }
     row2.child(caretNode());
     if (after.length > 0) {
-      const afterEl = div104().text_color(textColor).child(after);
+      const afterEl = div106().text_color(textColor).child(after);
       row2.child(multilineWrap ? afterEl.whitespace_normal() : afterEl.truncate());
     }
     return row2;
   }
-  const plain = div104().id(options.id).flex_1().min_w(tokens4.space.s0).text_color(textColor);
+  const plain = div106().id(options.id).flex_1().min_w(tokens4.space.s0).text_color(textColor);
   if (multilineWrap) {
     plain.whitespace_normal();
   } else {
@@ -62448,15 +63007,15 @@ function renderMultilinePreview(params) {
       const before = line.slice(0, localStart);
       const mid = line.slice(localStart, localEnd);
       const after = line.slice(localEnd);
-      const row2 = h_flex75().w_full().min_w(tokens4.space.s0).items_center().flex_wrap();
-      if (before.length > 0) row2.child(div104().text_color(textColor).child(before));
-      const selEl = div104().bg(selectionBg).text_color(tokens4.colors.foreground).px(tokens4.space.s1).child(mid);
+      const row2 = h_flex76().w_full().min_w(tokens4.space.s0).items_center().flex_wrap();
+      if (before.length > 0) row2.child(div106().text_color(textColor).child(before));
+      const selEl = div106().bg(selectionBg).text_color(tokens4.colors.foreground).px(tokens4.space.s1).child(mid);
       if (!selectionIdUsed) {
         selEl.id(`${id}-selection`);
         selectionIdUsed = true;
       }
       row2.child(selEl);
-      if (after.length > 0) row2.child(div104().text_color(textColor).child(after));
+      if (after.length > 0) row2.child(div106().text_color(textColor).child(after));
       col.child(row2);
       continue;
     }
@@ -62464,19 +63023,19 @@ function renderMultilinePreview(params) {
       const localCaret = selStart - lineStart;
       const before = line.slice(0, localCaret);
       const after = line.slice(localCaret);
-      const row2 = h_flex75().w_full().min_w(tokens4.space.s0).items_center().flex_wrap();
+      const row2 = h_flex76().w_full().min_w(tokens4.space.s0).items_center().flex_wrap();
       if (before.length > 0) {
-        row2.child(div104().text_color(textColor).whitespace_normal().child(before));
+        row2.child(div106().text_color(textColor).whitespace_normal().child(before));
       }
       row2.child(caretNode());
       if (after.length > 0) {
-        row2.child(div104().text_color(textColor).whitespace_normal().child(after));
+        row2.child(div106().text_color(textColor).whitespace_normal().child(after));
       }
       col.child(row2);
       continue;
     }
     col.child(
-      div104().w_full().min_w(tokens4.space.s0).text_color(textColor).whitespace_normal().child(line.length > 0 ? line : " ")
+      div106().w_full().min_w(tokens4.space.s0).text_color(textColor).whitespace_normal().child(line.length > 0 ? line : " ")
     );
   }
   return col;
@@ -63046,19 +63605,19 @@ var autocompletePrimitive = definePrimitive({
     const sug = slot;
     return {
       root: own({
-        state: projectPartState,
+        state: projectPartState2,
         attrs: (s, { api }) => controlDataAttrs(s, shouldShowPopup(s, api.getMatches().length))
       }),
       control: own({
-        state: projectPartState,
+        state: projectPartState2,
         attrs: (s, { api }) => controlDataAttrs(s, shouldShowPopup(s, api.getMatches().length))
       }),
-      leading: own({ role: "presentation", present: (s) => s.hasLeading, state: projectPartState }),
+      leading: own({ role: "presentation", present: (s) => s.hasLeading, state: projectPartState2 }),
       editor: own({
         role: "combobox",
         focus: (s) => s.hasNativeEditor ? "native" : "tab-stop",
         keys: EDITOR_KEYS,
-        state: projectPartState,
+        state: projectPartState2,
         attrs: (s, { id, api }) => buildEditorAttrs(s, id, api.getMatches()),
         on: {
           keyDown: (ev, { api }) => {
@@ -63072,7 +63631,7 @@ var autocompletePrimitive = definePrimitive({
         role: "button",
         focus: "tab-stop",
         present: (s) => s.clearable && s.value.length > 0 && !s.disabled && !s.readOnly,
-        state: (s) => ({ ...projectPartState(s), focused: false }),
+        state: (s) => ({ ...projectPartState2(s), focused: false }),
         attrs: (s, { id }) => ({ id: `${id}-clearButton`, "aria-label": s.clearLabel }),
         press: ({ api }, ev) => {
           api.clear(ev?.source ?? "pointer");
@@ -63081,7 +63640,7 @@ var autocompletePrimitive = definePrimitive({
       surface: own({
         present: (s, { api }) => shouldShowPopup(s, api.getMatches().length),
         keys: ["Escape"],
-        state: projectPartState,
+        state: projectPartState2,
         attrs: (s, { id }) => ({
           id: `${id}-surface`,
           "data-state": "open",
@@ -63099,7 +63658,7 @@ var autocompletePrimitive = definePrimitive({
           none: "Keyboard navigation stays on the combobox editor via aria-activedescendant."
         },
         present: (s, { api }) => shouldShowPopup(s, api.getMatches().length),
-        state: projectPartState,
+        state: projectPartState2,
         attrs: (s, { id }) => ({ id: `${id}-list`, "aria-label": s.listAriaLabel })
       }),
       suggestion: sug({
@@ -63138,7 +63697,7 @@ var autocompletePrimitive = definePrimitive({
       freeTextNotice: own({
         role: "status",
         present: (s, { api }) => shouldShowPopup(s, api.getMatches().length) && api.getMatches().length === 0 && s.showFreeTextNotice,
-        state: projectPartState,
+        state: projectPartState2,
         attrs: (_s, { id }) => ({
           id: `${id}-freeTextNotice`,
           "aria-live": "polite",
@@ -63273,14 +63832,14 @@ function renderAutocomplete(context, opts) {
   const anchoredEl = renderAnchoredPopup({
     motion: { owner: instance, env },
     id: `${instance.id}-popup`,
-    trigger: controlEl ?? div105().id(`${instance.id}-control-fallback`),
+    trigger: controlEl ?? div107().id(`${instance.id}-control-fallback`),
     open: showPopup,
     surface: surfaceEl,
     anchor: s.anchor,
     dismissOnOutsidePress: s.dismissOnOutsidePress,
     onOutsidePress: () => instance.api.handleOutsidePress()
   });
-  return paint(instance.part("root"), { container: "column", children: [anchoredEl] }) ?? div105().id(opts.id);
+  return paint(instance.part("root"), { container: "column", children: [anchoredEl] }) ?? div107().id(opts.id);
 }
 function toTextEntryOpts(o) {
   return { ...o, onSubmit: void 0 };
@@ -63338,7 +63897,7 @@ function buildEditorAttrs(s, id, matches) {
     ...s.pending ? { "aria-busy": "true" } : {}
   };
 }
-function projectPartState(s) {
+function projectPartState2(s) {
   return {
     open: s.open && !s.disabled && !s.readOnly,
     disabled: s.disabled,
@@ -63498,11 +64057,11 @@ var AUTOCOMPLETE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/avatar/scene.ts
-import { h_flex as h_flex76 } from "gpui-base";
-import { div as div107 } from "gpui-kit";
+import { h_flex as h_flex77 } from "gpui-base";
+import { div as div109 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/avatar/avatar.ts
-import { div as div106, image as image15, svg as svg24 } from "gpui-kit";
+import { div as div108, image as image16, svg as svg24 } from "gpui-kit";
 var avatarPrimitive = definePrimitive({
   name: "avatar",
   options: {
@@ -63588,7 +64147,7 @@ function renderAvatar(context, options) {
       renderPart({
         ...shared,
         part: imagePart,
-        children: imagePart.present && s.src !== null ? [image15(s.src).size_full()] : []
+        children: imagePart.present && s.src !== null ? [image16(s.src).size_full()] : []
       }),
       renderPart({
         ...shared,
@@ -63602,7 +64161,7 @@ function renderAvatar(context, options) {
         children: s.statusMark ? [s.statusMark] : []
       })
     ]
-  }) ?? div106().id(options.id);
+  }) ?? div108().id(options.id);
 }
 function buildStoreState(options, current) {
   const src = options.src?.trim() || null;
@@ -63668,7 +64227,7 @@ var AVATAR_CATALOGUE_ENTRY = {
       description: "Compare a loaded portrait with missing and unavailable images.",
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
-        return h_flex76().id("scene-avatar-alignment").gap(tokens4.space.s16).items_center().flex_wrap().children([
+        return h_flex77().id("scene-avatar-alignment").gap(tokens4.space.s16).items_center().flex_wrap().children([
           renderLabeledSample(
             ctx,
             "sink-avatar-row-loaded",
@@ -63724,7 +64283,7 @@ var AVATAR_CATALOGUE_ENTRY = {
       description: "Compare six colors and an alert symbol.",
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
-        return h_flex76().id("scene-avatar-status-marks").gap(tokens4.space.s12).items_center().flex_wrap().children([
+        return h_flex77().id("scene-avatar-status-marks").gap(tokens4.space.s12).items_center().flex_wrap().children([
           ...AVATAR_TONES.map(
             (tone) => renderLabeledSample(
               ctx,
@@ -63757,7 +64316,7 @@ var AVATAR_CATALOGUE_ENTRY = {
       description: "Compare both densities, square and round frames, and four sizes.",
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
-        return h_flex76().id("scene-avatar-density-shapes").gap(tokens4.space.s16).items_center().flex_wrap().children([
+        return h_flex77().id("scene-avatar-density-shapes").gap(tokens4.space.s16).items_center().flex_wrap().children([
           renderLabeledSample(
             ctx,
             "sink-avatar-density-compact-row",
@@ -63822,9 +64381,9 @@ var AVATAR_CATALOGUE_ENTRY = {
 };
 function renderLabeledSample(ctx, id, caption, avatarEl) {
   const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
-  return h_flex76().id(id).gap(tokens4.space.s6).items_center().children([
+  return h_flex77().id(id).gap(tokens4.space.s6).items_center().children([
     avatarEl,
-    div107().text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child(caption)
+    div109().text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child(caption)
   ]);
 }
 function capitalizeWord(word) {
@@ -63832,11 +64391,11 @@ function capitalizeWord(word) {
 }
 
 // src/lib/simian-herdr-ui/components/badge/scene.ts
-import { h_flex as h_flex77, v_flex as v_flex74 } from "gpui-base";
-import { div as div109 } from "gpui-kit";
+import { h_flex as h_flex78, v_flex as v_flex74 } from "gpui-base";
+import { div as div111 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/badge/badge.ts
-import { div as div108, svg as svg25 } from "gpui-kit";
+import { div as div110, svg as svg25 } from "gpui-kit";
 var badgePrimitive = definePrimitive({
   name: "badge",
   options: {
@@ -63934,7 +64493,7 @@ function renderBadge(context, options) {
       }),
       renderPart({ ...shared, part: instance.part("spinner"), pendingIndicator: true })
     ]
-  }) ?? div108().id(options.id);
+  }) ?? div110().id(options.id);
 }
 function buildBadgeState(options) {
   const raw = options.count;
@@ -63980,7 +64539,7 @@ var BADGE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         return v_flex74().id("scene-badge-counts-and-unknown").w_full().gap(tokens4.space.s8).p(tokens4.space.s12).bg(tokens4.colors.surface).border(tokens4.stroke.hairline).border_color(tokens4.colors.border).rounded(tokens4.radius.sm).children([
-          h_flex77().id("sink-badge-scale-row").gap(tokens4.space.s8).items_center().children([
+          h_flex78().id("sink-badge-scale-row").gap(tokens4.space.s8).items_center().children([
             renderBadge(ctx, {
               id: "sink-badge-zero",
               symbolText: "•",
@@ -64013,8 +64572,8 @@ var BADGE_CATALOGUE_ENTRY = {
               ariaLabel: "Job count unknown"
             })
           ]),
-          h_flex77().id("sink-badge-width-row").gap(tokens4.space.s8).items_center().children([
-            div109().id("sink-badge-width-caption").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Unreserved vs reserved:"),
+          h_flex78().id("sink-badge-width-row").gap(tokens4.space.s8).items_center().children([
+            div111().id("sink-badge-width-caption").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Unreserved vs reserved:"),
             renderBadge(ctx, {
               id: "sink-badge-unreserved",
               count: 1,
@@ -64035,7 +64594,7 @@ var BADGE_CATALOGUE_ENTRY = {
       description: "Each shape identifies a status even without color.",
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
-        return h_flex77().id("scene-badge-semantic-tones").w_full().gap(tokens4.space.s8).p(tokens4.space.s12).items_center().bg(tokens4.colors.surface).border(tokens4.stroke.hairline).border_color(tokens4.colors.border).rounded(tokens4.radius.sm).children(
+        return h_flex78().id("scene-badge-semantic-tones").w_full().gap(tokens4.space.s8).p(tokens4.space.s12).items_center().bg(tokens4.colors.surface).border(tokens4.stroke.hairline).border_color(tokens4.colors.border).rounded(tokens4.radius.sm).children(
           TONE_SPECIMENS.map(
             (item) => renderBadge(ctx, {
               id: `sink-badge-tone-${item.id}`,
@@ -64055,8 +64614,8 @@ var BADGE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         return v_flex74().id("scene-badge-density-and-states").w_full().gap(tokens4.space.s8).p(tokens4.space.s12).bg(tokens4.colors.surface).border(tokens4.stroke.hairline).border_color(tokens4.colors.border).rounded(tokens4.radius.sm).children([
-          h_flex77().id("sink-badge-density-compact-row").gap(tokens4.space.s8).items_center().children([
-            div109().id("sink-badge-compact-label").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Compact"),
+          h_flex78().id("sink-badge-density-compact-row").gap(tokens4.space.s8).items_center().children([
+            div111().id("sink-badge-compact-label").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Compact"),
             renderBadge(ctx, {
               id: "sink-badge-compact-ready",
               density: "compact",
@@ -64081,8 +64640,8 @@ var BADGE_CATALOGUE_ENTRY = {
               disabled: true
             })
           ]),
-          h_flex77().id("sink-badge-density-regular-row").gap(tokens4.space.s8).items_center().children([
-            div109().id("sink-badge-regular-label").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Regular"),
+          h_flex78().id("sink-badge-density-regular-row").gap(tokens4.space.s8).items_center().children([
+            div111().id("sink-badge-regular-label").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Regular"),
             renderBadge(ctx, {
               id: "sink-badge-regular-ready",
               density: "regular",
@@ -64114,7 +64673,7 @@ var BADGE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/bar-chart/scene.ts
-import { h_flex as h_flex78 } from "gpui-base";
+import { h_flex as h_flex79 } from "gpui-base";
 var DISPATCH_CATEGORIES = [
   "North",
   "East",
@@ -64202,7 +64761,7 @@ var BAR_CHART_CATALOGUE_ENTRY = {
       description: "Pairs a stacked vertical allocation breakdown with a horizontal latency ranking chart, both displaying direct numeric value labels.",
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
-        return h_flex78().id("scene-bar-chart-stacked-horizontal-row").gap(tokens4.space.s12).items_start().flex_wrap().children([
+        return h_flex79().id("scene-bar-chart-stacked-horizontal-row").gap(tokens4.space.s12).items_start().flex_wrap().children([
           renderBarChart(ctx, {
             id: "scene-bar-chart-stacked",
             title: "Resource Allocation",
@@ -64239,7 +64798,7 @@ var BAR_CHART_CATALOGUE_ENTRY = {
       description: "Compares the polite empty-state placeholder against a compact density stacked bar chart for dense telemetry strips.",
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
-        return h_flex78().id("scene-bar-chart-empty-compact-row").gap(tokens4.space.s12).items_start().flex_wrap().children([
+        return h_flex79().id("scene-bar-chart-empty-compact-row").gap(tokens4.space.s12).items_start().flex_wrap().children([
           renderBarChart(ctx, {
             id: "scene-bar-chart-empty",
             title: "Pending Dispatch Feed",
@@ -64268,10 +64827,10 @@ var BAR_CHART_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/breadcrumb/scene.ts
 import { v_flex as v_flex75 } from "gpui-base";
-import { div as div111 } from "gpui-kit";
+import { div as div113 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/breadcrumb/breadcrumb.ts
-import { div as div110 } from "gpui-kit";
+import { div as div112 } from "gpui-kit";
 var DIVIDER_CHEVRON = "›";
 var ELLIPSIS_GLYPH = "…";
 var NODE_SCHEMA = { id: "string", disabled: "boolean" };
@@ -64421,7 +64980,7 @@ function renderBreadcrumb(context, options) {
     });
   });
   const listEl = renderPart({ ...shared, part: instance.part("list"), children: items });
-  return renderPart({ ...shared, part: instance.part("root"), children: [listEl] }) ?? div110().id(options.id);
+  return renderPart({ ...shared, part: instance.part("root"), children: [listEl] }) ?? div112().id(options.id);
 }
 function syncTrailState(options) {
   const trail2 = resolveTrail(options.items, options.maxItems);
@@ -64514,7 +65073,7 @@ var BREADCRUMB_CATALOGUE_ENTRY = {
             id: "sink-bc-normal",
             items: NORMAL_TRAIL_ITEMS
           }),
-          div111().id("sink-bc-normal-status").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.muted).child(
+          div113().id("sink-bc-normal-status").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.muted).child(
             lastActivated !== null ? `You chose ${lastActivated}.` : "Click a link or focus it and press Enter."
           )
         ]);
@@ -64582,7 +65141,7 @@ var BREADCRUMB_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/button/scene.ts
-import { h_flex as h_flex79 } from "gpui-base";
+import { h_flex as h_flex80 } from "gpui-base";
 var BUTTON_VARIANTS = [
   "default",
   "solid",
@@ -64613,7 +65172,7 @@ var BUTTON_CATALOGUE_ENTRY = {
       description: "Compare the same action across six treatments.",
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
-        return h_flex79().id("scene-button-variants").gap(tokens4.space.s8).items_center().flex_wrap().children(
+        return h_flex80().id("scene-button-variants").gap(tokens4.space.s8).items_center().flex_wrap().children(
           BUTTON_VARIANTS.map(
             (variant) => renderButton(ctx, {
               id: `sink-btn-variant-${variant}`,
@@ -64630,7 +65189,7 @@ var BUTTON_CATALOGUE_ENTRY = {
       description: "Use color and a clear verb together.",
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
-        return h_flex79().id("scene-button-tones").gap(tokens4.space.s8).items_center().flex_wrap().children(
+        return h_flex80().id("scene-button-tones").gap(tokens4.space.s8).items_center().flex_wrap().children(
           BUTTON_TONES.map(
             (tone) => renderButton(ctx, {
               id: `sink-btn-tone-${tone}`,
@@ -64648,7 +65207,7 @@ var BUTTON_CATALOGUE_ENTRY = {
       description: "Compare a text button, a circular command, and an icon alone.",
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
-        return h_flex79().id("scene-button-sizes").gap(tokens4.space.s8).items_center().flex_wrap().children([
+        return h_flex80().id("scene-button-sizes").gap(tokens4.space.s8).items_center().flex_wrap().children([
           ...BUTTON_SIZES.map(
             (size2) => renderButton(ctx, {
               id: `sink-btn-size-${size2}`,
@@ -64707,7 +65266,7 @@ var BUTTON_CATALOGUE_ENTRY = {
         const { tokens: tokens4, host: host2 } = resolveRenderEnvironment(ctx);
         const liveInst = host2?.getInstance("button", "sink-btn-live");
         const liveCount = liveInst?.getState()?.pressCount ?? 0;
-        return h_flex79().id("scene-button-states").gap(tokens4.space.s8).items_center().flex_wrap().children([
+        return h_flex80().id("scene-button-states").gap(tokens4.space.s8).items_center().flex_wrap().children([
           renderButton(ctx, {
             id: "sink-btn-live",
             label: `Press me (${liveCount})`,
@@ -64747,10 +65306,10 @@ function capitalizeWord2(word) {
 
 // src/lib/simian-herdr-ui/components/calendar/scene.ts
 import { v_flex as v_flex76 } from "gpui-base";
-import { div as div113 } from "gpui-kit";
+import { div as div115 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/calendar/calendar.ts
-import { div as div112 } from "gpui-kit";
+import { div as div114 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/virtualizer.ts
 var CALENDAR_MONTH_NAMES = [
@@ -65336,7 +65895,7 @@ function renderCalendar(context, options) {
     container: "column",
     children: [headerEl, gridEl, footerEl]
   });
-  return rootEl ?? div112().id(options.id);
+  return rootEl ?? div114().id(options.id);
 }
 function syncFlags2(o) {
   return {
@@ -65493,8 +66052,8 @@ var CALENDAR_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         const legend = v_flex76().id("sink-cal-launch-legend").gap(tokens4.space.s4).children([
-          div113().text_color(tokens4.colors.accent).child("Today: 2026-12-30"),
-          div113().text_color(tokens4.colors.soft).child("Weekends and blackout days disabled")
+          div115().text_color(tokens4.colors.accent).child("Today: 2026-12-30"),
+          div115().text_color(tokens4.colors.soft).child("Weekends and blackout days disabled")
         ]);
         return renderCalendar(ctx, {
           id: "sink-cal-launch",
@@ -65539,212 +66098,6 @@ var CALENDAR_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/card/scene.ts
 import { h_flex as h_flex81, v_flex as v_flex77 } from "gpui-base";
-
-// src/lib/simian-herdr-ui/components/card/card.ts
-import { h_flex as h_flex80 } from "gpui-base";
-import { div as div114, image as image16 } from "gpui-kit";
-var cardPrimitive = definePrimitive({
-  name: "card",
-  options: {
-    selectable: "boolean",
-    selected: "boolean",
-    defaultSelected: "boolean",
-    onSelectedChange: "callback",
-    disabled: "boolean",
-    focusableWhenDisabled: "boolean",
-    onPress: "action",
-    ariaLabel: "string",
-    artAlt: "string",
-    presence: "value",
-    controller: "value"
-  },
-  controlled: ["selected"],
-  state: (o) => ({
-    ...initialPressState(o),
-    ...cardFlags(o, o.defaultSelected ?? false)
-  }),
-  sync: (o, s) => ({
-    ...syncPressState(o),
-    ...cardFlags(o, s.selected)
-  }),
-  api: (ctx) => {
-    const pb = createPress(ctx);
-    const setSelected = (next) => {
-      const opts = ctx.options();
-      if (opts.selectable !== true || pb.isUnavailable() || ctx.store.get().selected === next)
-        return false;
-      if (!ctx.isControlled("selected")) ctx.store.set({ selected: next });
-      opts.onSelectedChange?.(next);
-      return true;
-    };
-    const toggleSelected = () => setSelected(!ctx.store.get().selected);
-    const press = (event) => {
-      if (!ctx.store.get().interactive) return false;
-      const ok = pb.press(event);
-      if (ok && ctx.options().selectable === true) toggleSelected();
-      return ok;
-    };
-    return {
-      ...pb,
-      isInteractive: () => ctx.store.get().interactive,
-      isSelected: () => ctx.store.get().selected && ctx.store.get().selectable,
-      setSelected,
-      toggleSelected,
-      press
-    };
-  },
-  slots: (slot) => {
-    const id = (s) => s;
-    const mk = (present) => slot({ present, state: id });
-    return {
-      root: slot({
-        role: "article",
-        state: id,
-        attrs: (s, ctx) => ({
-          ...cardAttrs(s, ctx.id),
-          ...s.presence.art ? { "data-has-art": "" } : {},
-          ...s.disabled ? { "data-disabled": "" } : {}
-        })
-      }),
-      art: slot({
-        present: (s) => s.presence.art,
-        state: id,
-        attrs: (s) => s.artAlt ? { "aria-label": s.artAlt } : { "aria-hidden": "true" }
-      }),
-      identity: slot({
-        present: (s) => s.presence.title || s.presence.subtitle || s.interactive,
-        state: id,
-        attrs: (s) => ({
-          ...s.interactive ? { "data-interactive": "" } : {},
-          ...s.selected && s.selectable ? { "data-selected": "" } : {}
-        })
-      }),
-      selectTrigger: slot({
-        role: "button",
-        focus: "tab-stop",
-        present: (s) => s.interactive,
-        state: id,
-        attrs: (s, ctx) => ({
-          id: `${ctx.id}-select-trigger`,
-          ...cardAttrs(s, ctx.id),
-          ...s.selectable ? { "aria-pressed": s.selected ? "true" : "false" } : {},
-          ...s.pending ? { "aria-busy": "true", "data-pending": "" } : {},
-          ...s.pending || s.disabled && s.focusableWhenDisabled ? { "aria-disabled": "true" } : {},
-          ...s.disabled ? { "data-disabled": "" } : {}
-        }),
-        press: ({ api }, event) => {
-          api.press(event);
-        }
-      }),
-      title: slot({
-        present: (s) => s.presence.title,
-        state: id,
-        attrs: (_s, ctx) => ({ id: `${ctx.id}-title` })
-      }),
-      subtitle: mk((s) => s.presence.subtitle),
-      rows: mk((s) => s.presence.rows),
-      footer: mk((s) => s.presence.footer)
-    };
-  },
-  agent: { actions: ["press", "toggleSelected", "clearError"] }
-});
-function renderCard(context, options) {
-  const env = resolveRenderEnvironment(context);
-  const title2 = options.title?.trim() ?? "";
-  const subtitle = options.subtitle?.trim() ?? "";
-  const artSrc = options.artSrc?.trim() ?? "";
-  const body = buildCardRows(env.tokens, options.id, options.rows, options.bodyZone);
-  const footer = toList(options.footerZone);
-  const presence = {
-    art: artSrc.length > 0 || options.artZone !== void 0 && options.artZone !== null,
-    title: title2.length > 0,
-    subtitle: subtitle.length > 0,
-    rows: body.length > 0,
-    footer: footer.length > 0
-  };
-  const {
-    title: _t,
-    subtitle: _s,
-    tooltip: tooltip3,
-    artSrc: _a,
-    artZone,
-    rows: _r,
-    bodyZone: _b,
-    footerZone: _f,
-    focused,
-    density,
-    instance: explicit,
-    ...primOpts
-  } = options;
-  const instance = mountPrimitive(cardPrimitive, { ...primOpts, presence }, env, explicit);
-  const put = (name, children, container, extra) => renderPart({
-    instance,
-    context,
-    density,
-    part: instance.part(name),
-    children,
-    container,
-    ...extra
-  });
-  const artAlt = options.artAlt?.trim();
-  const artEl = artZone ?? (artSrc ? artAlt ? image16(artSrc).w_full().flex_none().accessibility_label(artAlt) : image16(artSrc).w_full().flex_none() : null);
-  const heading = [put("title", [title2]), put("subtitle", [subtitle])];
-  const { interactive } = instance.getState();
-  const headerChildren = interactive ? [put("selectTrigger", heading, "column", { focused, tooltip: tooltip3 })] : heading;
-  return put(
-    "root",
-    [
-      put("art", [artEl], artZone ? void 0 : "column"),
-      put("identity", headerChildren, "column", {
-        variant: interactive ? "interactive" : "static"
-      }),
-      put("rows", body, "column"),
-      put("footer", footer, "row")
-    ],
-    "column"
-  ) ?? div114().id(options.id);
-}
-function cardFlags(o, prevSelected) {
-  const selectable = o.selectable === true;
-  return {
-    interactive: selectable || o.onPress !== void 0,
-    selectable,
-    selected: selectable && (o.selected ?? prevSelected),
-    ariaLabel: o.ariaLabel,
-    artAlt: o.artAlt?.trim() || void 0,
-    presence: o.presence ?? {
-      art: false,
-      title: false,
-      subtitle: false,
-      rows: false,
-      footer: false
-    }
-  };
-}
-function cardAttrs(s, id) {
-  return {
-    ...s.ariaLabel !== void 0 ? { "aria-label": s.ariaLabel } : s.presence.title ? { "aria-labelledby": `${id}-title` } : {},
-    ...s.interactive ? { "data-interactive": "" } : {},
-    ...s.selected && s.selectable ? { "data-selected": "" } : {}
-  };
-}
-function toList(zone) {
-  if (zone === void 0 || zone === null) return [];
-  return Array.isArray(zone) ? zone.filter((item) => Boolean(item)) : [zone];
-}
-function buildCardRows(t, cardId, rows, bodyZone) {
-  return [
-    ...(rows ?? []).map(
-      (entry, i) => "label" in entry && "value" in entry && typeof entry.label === "string" ? h_flex80().id(`${cardId}-row-${entry.id ?? i}`).w_full().items_center().justify_between().gap(t.space.s8).children([
-        div114().text_size(t.fontSize.sm).text_color(t.colors.soft).child(entry.label),
-        div114().text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(entry.value)
-      ]) : entry
-    ),
-    ...toList(bodyZone)
-  ];
-}
-
-// src/lib/simian-herdr-ui/components/card/scene.ts
 var CARD_CATALOGUE_ENTRY = {
   id: "card",
   title: "Card",
@@ -65915,10 +66268,10 @@ var CARD_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/carousel/scene.ts
 import { h_flex as h_flex82, v_flex as v_flex78 } from "gpui-base";
-import { div as div116 } from "gpui-kit";
+import { div as div117 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/tabs/tabs.ts
-import { div as div115 } from "gpui-kit";
+import { div as div116 } from "gpui-kit";
 var TRIGGER_PROPS_SCHEMA = {
   value: "string",
   disabled: "boolean",
@@ -66135,7 +66488,7 @@ function renderTabs(context, options) {
     children: triggers
   });
   const panels = options.items.map((item) => {
-    const bodyNode = item.contentZone ?? (item.content !== void 0 ? div115().child(item.content) : null);
+    const bodyNode = item.contentZone ?? (item.content !== void 0 ? div116().child(item.content) : null);
     return renderPart({
       ...shared,
       part: instance.part("panel", { value: item.value, keepMounted: item.keepMounted }),
@@ -66149,7 +66502,7 @@ function renderTabs(context, options) {
     container: orientation === "vertical" ? "row" : "column",
     children: [listEl, ...panels]
   });
-  return rootEl ?? div115().id(options.id);
+  return rootEl ?? div116().id(options.id);
 }
 function toTriggerSlotProps(item) {
   return {
@@ -66263,11 +66616,11 @@ var CAROUSEL_CATALOGUE_ENTRY = {
                   ariaLabel: `${name}, ${kind}, ${state}`,
                   src: `mods/simian-space/${src}.webp`,
                   captionZone: h_flex82().items_center().w_full().justify_between().child(
-                    v_flex78().min_w(t.space.s0).child(div116().truncate().child(name)).child(
-                      div116().text_size(t.fontSize.xs).text_color(t.colors.soft).child(kind.toUpperCase())
+                    v_flex78().min_w(t.space.s0).child(div117().truncate().child(name)).child(
+                      div117().text_size(t.fontSize.xs).text_color(t.colors.soft).child(kind.toUpperCase())
                     )
                   ).child(
-                    div116().text_color(
+                    div117().text_color(
                       state === "Failed" ? t.colors.danger : state === "Complete" ? t.colors.success : t.colors.accent
                     ).child(state === "Complete" ? "✓" : state === "Failed" ? "!" : "◎")
                   )
@@ -66670,7 +67023,7 @@ import { v_flex as v_flex80 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/collapsible/collapsible.ts
 import { h_flex as h_flex85 } from "gpui-base";
-import { div as div117 } from "gpui-kit";
+import { div as div118 } from "gpui-kit";
 var collapsiblePrimitive = definePrimitive({
   name: "collapsible",
   options: {
@@ -66801,7 +67154,7 @@ function renderCollapsible(context, options) {
     ]
   });
   const panel3 = instance.part("body");
-  const bodyNode = options.contentZone ?? (options.content !== void 0 ? div117().child(options.content) : null);
+  const bodyNode = options.contentZone ?? (options.content !== void 0 ? div118().child(options.content) : null);
   const renderPanel2 = createDisclosureRenderer(
     env.host === void 0 ? options.instance : instance,
     env
@@ -66818,7 +67171,7 @@ function renderCollapsible(context, options) {
     container: "column",
     children: [triggerEl, bodyEl]
   });
-  return rootEl ?? div117().id(options.id);
+  return rootEl ?? div118().id(options.id);
 }
 function extractCollapsibleFlags(options) {
   return {
@@ -66950,10 +67303,10 @@ var COLLAPSIBLE_CATALOGUE_ENTRY = {
 import { h_flex as h_flex86 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/color-picker/color-picker.ts
-import { div as div120 } from "gpui-kit";
+import { div as div121 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/input/input.ts
-import { div as div118, svg as svg26 } from "gpui-kit";
+import { div as div119, svg as svg26 } from "gpui-kit";
 var inputPrimitive = definePrimitive({
   name: "input",
   options: {
@@ -66992,18 +67345,18 @@ var inputPrimitive = definePrimitive({
   }),
   api: (ctx) => createTextEntry(ctx, { clearOnEscape: ctx.options().clearOnEscape === true }),
   slots: (slot) => ({
-    root: slot({ state: projectPartState2, attrs: fieldDataAttrs }),
-    field: slot({ state: projectPartState2, attrs: fieldDataAttrs }),
+    root: slot({ state: projectPartState3, attrs: fieldDataAttrs }),
+    field: slot({ state: projectPartState3, attrs: fieldDataAttrs }),
     leading: slot({
       role: "presentation",
       present: (s) => s.hasLeading,
-      state: projectPartState2
+      state: projectPartState3
     }),
     editor: slot({
       role: "textbox",
       focus: (s) => s.hasNativeEditor ? "native" : "tab-stop",
       keys: ["ArrowLeft", "ArrowRight", "Home", "End", "Backspace", "Delete", "Enter", "Escape"],
-      state: projectPartState2,
+      state: projectPartState3,
       attrs: (s, ctx) => buildEditorAttrs2(s, ctx.id),
       on: {
         keyDown: (ev, { state, api }) => {
@@ -67021,18 +67374,18 @@ var inputPrimitive = definePrimitive({
       role: "button",
       focus: "tab-stop",
       present: (s) => s.clearable && s.value.length > 0 && !s.disabled && !s.readOnly,
-      state: (s) => ({ ...projectPartState2(s), focused: false }),
+      state: (s) => ({ ...projectPartState3(s), focused: false }),
       attrs: (s) => ({ "aria-label": s.clearLabel }),
       press: ({ api }, ev) => api.clear(ev?.source ?? "pointer")
     }),
     trailing: slot({
       role: "presentation",
       present: (s) => s.hasTrailing || s.pending,
-      state: projectPartState2
+      state: projectPartState3
     }),
     message: slot({
       present: (s) => s.validationMessage.length > 0,
-      state: projectPartState2,
+      state: projectPartState3,
       attrs: (s) => ({
         "aria-live": s.invalid ? "assertive" : "polite",
         ...s.invalid ? { "data-invalid": "" } : {}
@@ -67140,7 +67493,7 @@ function renderInput(context, opts) {
     part: instance.part("root"),
     container: "column",
     children: [fieldEl, messageEl]
-  }) ?? div118().id(opts.id);
+  }) ?? div119().id(opts.id);
 }
 function fieldDataAttrs(s) {
   return {
@@ -67166,7 +67519,7 @@ function buildEditorAttrs2(s, id) {
     ...s.pending ? { "aria-busy": "true" } : {}
   };
 }
-function projectPartState2(s) {
+function projectPartState3(s) {
   return {
     disabled: s.disabled,
     readOnly: s.readOnly,
@@ -67193,7 +67546,7 @@ function resolveAdornment(zone, icon, text2, iconSize) {
 }
 
 // src/lib/simian-herdr-ui/components/slider/slider.ts
-import { div as div119 } from "gpui-kit";
+import { div as div120 } from "gpui-kit";
 var sliderPrimitive = definePrimitive({
   name: "slider",
   options: {
@@ -67439,7 +67792,7 @@ function renderSlider(context, options) {
       renderPart({ ...shared, part: instance.part("spinner"), pendingIndicator: true })
     ]
   });
-  return rootEl ?? div119().id(options.id);
+  return rootEl ?? div120().id(options.id);
 }
 function handleSliderKeyDown(event, state, api) {
   const details = { reason: "step-key", source: "keyboard" };
@@ -67974,7 +68327,7 @@ function renderColorPicker(context, options) {
       partEl(instance.part("hostNote"), { children: s.hostNote.length > 0 ? [s.hostNote] : [] }),
       footerZone
     ]
-  }) ?? div120().id(options.id);
+  }) ?? div121().id(options.id);
 }
 function syncColorMeta(o) {
   return {
@@ -68201,7 +68554,7 @@ import { v_flex as v_flex82 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/combobox/combobox.ts
 import { v_flex as v_flex81 } from "gpui-base";
-import { div as div121 } from "gpui-kit";
+import { div as div122 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/selection.ts
 function initialSelectionState(options) {
@@ -68860,8 +69213,8 @@ function renderCombobox(context, options) {
   if (!(showCommitted || s.inputValue)) {
     const selected = instance.api.getCommittedOption();
     hostedInput.min_h(env.tokens.fontSize.lg).relative().child(
-      div121().absolute().inset_0().flex().items_center().text_color(selected ? env.tokens.colors.foreground : env.tokens.colors.dim).child(
-        div121().truncate().child(selected?.label ?? s.placeholder)
+      div122().absolute().inset_0().flex().items_center().text_color(selected ? env.tokens.colors.foreground : env.tokens.colors.dim).child(
+        div122().truncate().child(selected?.label ?? s.placeholder)
       )
     );
   }
@@ -68960,14 +69313,14 @@ function renderCombobox(context, options) {
   const anchoredEl = renderAnchoredPopup({
     motion: { owner: instance, env },
     id: `${instance.id}-popup`,
-    trigger: controlEl ?? div121().id(`${instance.id}-control-fallback`),
+    trigger: controlEl ?? div122().id(`${instance.id}-control-fallback`),
     open: s.open,
     surface: surfaceEl,
     anchor: s.anchor,
     dismissOnOutsidePress: s.dismissOnOutsidePress,
     onOutsidePress: () => instance.api.handleOutsidePress()
   });
-  return paint(instance.part("root"), { container: "column", children: [committedEl, anchoredEl] }) ?? div121().id(options.id);
+  return paint(instance.part("root"), { container: "column", children: [committedEl, anchoredEl] }) ?? div122().id(options.id);
 }
 function extractMeta(o) {
   return {
@@ -69240,7 +69593,7 @@ import { v_flex as v_flex84 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/command/command.ts
 import { v_flex as v_flex83 } from "gpui-base";
-import { div as div122 } from "gpui-kit";
+import { div as div123 } from "gpui-kit";
 var INPUT_KEYS = [
   "ArrowDown",
   "ArrowUp",
@@ -69718,7 +70071,7 @@ function renderCommand(context, options) {
     container: "column",
     tooltip: tooltip3,
     children: [searchBar, listEl, footerEl]
-  }) ?? div122().id(options.id);
+  }) ?? div123().id(options.id);
 }
 function buildMeta2(o) {
   return {
@@ -69983,7 +70336,7 @@ var COMMAND_CATALOGUE_ENTRY = {
 import { h_flex as h_flex87, v_flex as v_flex85 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/date-input/date-input.ts
-import { div as div123 } from "gpui-kit";
+import { div as div124 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/date-time-segments.ts
 var DATE_SEGMENT_ORDER = ["year", "month", "day"];
@@ -70553,7 +70906,7 @@ function renderDateInput(context, options) {
     tooltip: tooltip3,
     children: [fieldEl, statusEl]
   });
-  return rootEl ?? div123().id(options.id);
+  return rootEl ?? div124().id(options.id);
 }
 function syncDateFlags(options) {
   return {
@@ -70699,10 +71052,10 @@ var DATE_INPUT_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/date-picker/scene.ts
 import { h_flex as h_flex88 } from "gpui-base";
-import { div as div125 } from "gpui-kit";
+import { div as div126 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/date-picker/date-picker.ts
-import { div as div124 } from "gpui-kit";
+import { div as div125 } from "gpui-kit";
 var DEFAULT_TRIGGER_ARIA_LABEL = "Choose date from calendar";
 var DEFAULT_TRIGGER_GLYPH = "▦";
 var datePickerPrimitive = definePrimitive({
@@ -71027,7 +71380,7 @@ function renderDatePicker(context, options) {
   const anchoredPopupEl = renderAnchoredPopup({
     motion: { owner: instance, env },
     id: `${instance.id}-popup`,
-    trigger: triggerEl ?? div124().id(`${instance.id}-trigger-fallback`),
+    trigger: triggerEl ?? div125().id(`${instance.id}-trigger-fallback`),
     open: s.open,
     surface: surfaceEl,
     anchor: s.anchor,
@@ -71051,7 +71404,7 @@ function renderDatePicker(context, options) {
     container: "column",
     tooltip: tooltip3,
     children: [fieldRowEl, statusEl]
-  }) ?? div124().id(options.id);
+  }) ?? div125().id(options.id);
 }
 function syncPickerFlags(o) {
   return {
@@ -71129,8 +71482,8 @@ var DATE_PICKER_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         const legend = h_flex88().id("sink-dp-open-legend").gap(tokens4.space.s8).items_center().children([
-          div125().text_color(tokens4.colors.accent).child("Today: 2026-12-30"),
-          div125().text_color(tokens4.colors.soft).child("Blackout: Dec 24, 25, and 31")
+          div126().text_color(tokens4.colors.accent).child("Today: 2026-12-30"),
+          div126().text_color(tokens4.colors.soft).child("Blackout: Dec 24, 25, and 31")
         ]);
         return renderDatePicker(ctx, {
           id: "sink-dp-open",
@@ -71220,13 +71573,13 @@ var DATE_PICKER_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/dialog/scene.ts
 import { h_flex as h_flex90, v_flex as v_flex86 } from "gpui-base";
-import { div as div129 } from "gpui-kit";
+import { div as div130 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/field/field.ts
-import { div as div127 } from "gpui-kit";
+import { div as div128 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/label/label.ts
-import { div as div126 } from "gpui-kit";
+import { div as div127 } from "gpui-kit";
 var labelPrimitive = definePrimitive({
   name: "label",
   options: {
@@ -71316,7 +71669,7 @@ function renderLabel(context, options) {
     rootEl.items_baseline();
     return rootEl;
   }
-  return div126().id(options.id);
+  return div127().id(options.id);
 }
 function buildLabelState(options) {
   const trimmedFor = options.forId?.trim();
@@ -71427,13 +71780,13 @@ function renderField(context, options) {
     density,
     size: size2
   }) : null;
-  const optionalEl = !s.required && s.optionalText ? div127().id(`${id}-optional`).whitespace_nowrap().child(s.optionalText) : null;
+  const optionalEl = !s.required && s.optionalText ? div128().id(`${id}-optional`).whitespace_nowrap().child(s.optionalText) : null;
   const helpEl = put("help", s.hasHelp ? [s.help] : []);
   helpEl?.whitespace_normal();
   const { space, fontWeight, colors } = env.tokens;
   const glyphColor = s.disabled ? colors.disabled : colors.danger;
-  const errGlyph = div127().id(`${id}-error-glyph`).flex_shrink(space.s0);
-  const errText = div127().id(`${id}-error-text`).flex_1().min_w(space.s0).whitespace_normal();
+  const errGlyph = div128().id(`${id}-error-glyph`).flex_shrink(space.s0);
+  const errText = div128().id(`${id}-error-text`).flex_1().min_w(space.s0).whitespace_normal();
   const errorEl = put(
     "error",
     s.hasError ? [
@@ -71447,7 +71800,7 @@ function renderField(context, options) {
   const metaEl = put("meta", [optionalEl, metaZone], "row");
   const headerEl = put("header", [labelEl, metaEl], "row");
   const controlEl = put("control", controlZone ? [controlZone] : [], "column");
-  return put("root", [headerEl, controlEl, helpEl, errorEl], "column", void 0, tooltip3) ?? div127().id(id);
+  return put("root", [headerEl, controlEl, helpEl, errorEl], "column", void 0, tooltip3) ?? div128().id(id);
 }
 function buildFieldAria(id, s) {
   const described = [...s.hasHelp ? [`${id}-help`] : [], ...s.hasError ? [`${id}-error`] : []];
@@ -71492,7 +71845,7 @@ function fieldDataAttrs2(s) {
 }
 
 // src/lib/simian-herdr-ui/components/progress/progress.ts
-import { div as div128 } from "gpui-kit";
+import { div as div129 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/track-width.ts
 import { h_flex as h_flex89 } from "gpui-base";
@@ -71624,7 +71977,7 @@ function renderProgress(context, options) {
     });
     return width === void 0 && snapshot.mode === "determinate" && snapshot.fraction < 1 ? [
       fill,
-      div128().h_full().flex_grow(1 - snapshot.fraction)
+      div129().h_full().flex_grow(1 - snapshot.fraction)
     ] : [fill];
   };
   const measure = snapshot.mode === "determinate" && !env.reducedMotion && reducedMotion !== true && (env.host !== void 0 || explicitInstance !== void 0);
@@ -71640,7 +71993,7 @@ function renderProgress(context, options) {
     container: "column",
     tooltip: tooltip3,
     children: [headerEl, trackEl]
-  }) ?? div128().id(options.id);
+  }) ?? div129().id(options.id);
 }
 function projectProgressPartState(s) {
   const { label: _l, valueText: _vt, showValue: _sv, ariaLabel: _al, ...partState5 } = s;
@@ -71705,7 +72058,7 @@ var DIALOG_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         const controller = createDialogController();
-        return div129().id("scene-dialog-mission-config").relative().w_full().rounded(tokens4.radius.sm).overflow_hidden().children([
+        return div130().id("scene-dialog-mission-config").relative().w_full().rounded(tokens4.radius.sm).overflow_hidden().children([
           v_flex86().id("sink-dialog-underlay").absolute().inset_0().h_full().w_full().p(tokens4.space.s16).gap(tokens4.space.s12).bg(tokens4.colors.well).children([
             renderPanel(ctx, {
               id: "sink-dialog-underlay-panel",
@@ -71716,7 +72069,7 @@ var DIALOG_CATALOGUE_ENTRY = {
                 buildContextRow2(ctx, "sink-dialog-ctx-2", "Target region", "us-west-2"),
                 buildContextRow2(ctx, "sink-dialog-ctx-3", "Telemetry stream", "Connected")
               ],
-              footerZone: div129().id("sink-dialog-underlay-note").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Underlying view dimmed behind the modal veil")
+              footerZone: div130().id("sink-dialog-underlay-note").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Underlying view dimmed behind the modal veil")
             })
           ]),
           v_flex86().id("sink-dialog-overlay-layer").w_full().min_h(tokens4.density.regular.rowH * 8).children([
@@ -71776,7 +72129,7 @@ var DIALOG_CATALOGUE_ENTRY = {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         const controller = createDialogController();
         return v_flex86().id("scene-dialog-trigger-flow").w_full().p(tokens4.space.s16).gap(tokens4.space.s10).bg(tokens4.colors.well).border(tokens4.stroke.hairline).border_color(tokens4.colors.border).rounded(tokens4.radius.sm).children([
-          div129().id("sink-dialog-trigger-note").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child(
+          div130().id("sink-dialog-trigger-note").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child(
             "Activate the button to open the task dialog. Press Escape or Close to restore focus."
           ),
           renderDialog(ctx, {
@@ -71839,7 +72192,7 @@ var DIALOG_CATALOGUE_ENTRY = {
               showValue: true
             }),
             footerZone: [
-              div129().id("sink-dialog-locked-status").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Locked until migration completes"),
+              div130().id("sink-dialog-locked-status").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Locked until migration completes"),
               renderButton(ctx, {
                 id: "sink-dialog-locked-action",
                 label: "Working…",
@@ -71857,18 +72210,18 @@ var DIALOG_CATALOGUE_ENTRY = {
 function buildContextRow2(ctx, id, label3, value) {
   const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
   return h_flex90().id(id).w_full().items_center().justify_between().gap(tokens4.space.s8).children([
-    div129().id(`${id}-label`).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.soft).child(label3),
-    div129().id(`${id}-value`).text_size(tokens4.fontSize.sm).font_weight(tokens4.fontWeight.medium).text_color(tokens4.colors.foreground).child(value)
+    div130().id(`${id}-label`).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.soft).child(label3),
+    div130().id(`${id}-value`).text_size(tokens4.fontSize.sm).font_weight(tokens4.fontWeight.medium).text_color(tokens4.colors.foreground).child(value)
   ]);
 }
 
 // src/lib/simian-herdr-ui/components/drawer/scene.ts
 import { h_flex as h_flex92, v_flex as v_flex88 } from "gpui-base";
-import { div as div131 } from "gpui-kit";
+import { div as div132 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/drawer/drawer.ts
 import { h_flex as h_flex91, v_flex as v_flex87 } from "gpui-base";
-import { div as div130 } from "gpui-kit";
+import { div as div131 } from "gpui-kit";
 var drawerPrimitive = definePrimitive({
   name: "drawer",
   options: {
@@ -72189,7 +72542,7 @@ function renderDrawer(context, options) {
     variant,
     container: s.modal || s.side === "bottom" ? "column" : "row",
     children: rootChildren
-  }) ?? div130().id(options.id);
+  }) ?? div131().id(options.id);
 }
 function buildInitialDrawerState(options) {
   const popupSlice = initialPopupState(options);
@@ -72226,7 +72579,7 @@ function projectDrawerPartState(s) {
 }
 function dockModalPanel(panel3, side, tokens4) {
   const z = tokens4.space.s0;
-  const anchor = div130().absolute();
+  const anchor = div131().absolute();
   if (side === "left") return anchor.top(z).bottom(z).left(z).child(panel3);
   if (side === "bottom") return anchor.left(z).right(z).bottom(z).child(panel3);
   return anchor.top(z).bottom(z).right(z).child(panel3);
@@ -72438,11 +72791,11 @@ var DRAWER_CATALOGUE_ENTRY = {
   ]
 };
 function frameWorkspace(t, id, height, content) {
-  return div131().id(id).w_full().h(height).bg(t.colors.well).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).overflow_hidden().child(content);
+  return div132().id(id).w_full().h(height).bg(t.colors.well).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).overflow_hidden().child(content);
 }
 function buildTelemetryCanvas(t, id, heading, rows) {
   return v_flex88().id(id).w_full().flex_1().p(t.space.s12).gap(t.space.s8).children([
-    div131().id(`${id}-heading`).font_family(HEADING_FONT2).text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(heading),
+    div132().id(`${id}-heading`).font_family(HEADING_FONT2).text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(heading),
     buildMetricList(t, `${id}-rows`, rows)
   ]);
 }
@@ -72450,8 +72803,8 @@ function buildMetricList(t, id, rows) {
   return v_flex88().id(id).w_full().gap(t.space.s6).children(
     rows.map(
       ([label3, value], index) => h_flex92().id(`${id}-row-${index}`).w_full().items_center().justify_between().gap(t.space.s8).children([
-        div131().id(`${id}-label-${index}`).text_size(t.fontSize.xs).text_color(t.colors.soft).child(label3),
-        div131().id(`${id}-value-${index}`).text_size(t.fontSize.xs).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(value)
+        div132().id(`${id}-label-${index}`).text_size(t.fontSize.xs).text_color(t.colors.soft).child(label3),
+        div132().id(`${id}-value-${index}`).text_size(t.fontSize.xs).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(value)
       ])
     )
   );
@@ -72459,10 +72812,10 @@ function buildMetricList(t, id, rows) {
 
 // src/lib/simian-herdr-ui/components/empty-state/scene.ts
 import { h_flex as h_flex93, v_flex as v_flex89 } from "gpui-base";
-import { div as div133 } from "gpui-kit";
+import { div as div134 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/empty-state/empty-state.ts
-import { div as div132 } from "gpui-kit";
+import { div as div133 } from "gpui-kit";
 var emptyStatePrimitive = definePrimitive({
   name: "empty-state",
   options: {
@@ -72546,7 +72899,7 @@ function renderEmptyState(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [headingEl, reasonEl, actionEl]
-  }) ?? div132().id(options.id);
+  }) ?? div133().id(options.id);
 }
 function buildEmptyState(options) {
   return {
@@ -72593,7 +72946,7 @@ var EMPTY_STATE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         const frameBackdrop = (id, caption, content) => v_flex89().id(id).w_full().gap(tokens4.space.s6).p(tokens4.space.s12).bg(tokens4.colors.surface).border(tokens4.stroke.hairline).border_color(tokens4.colors.border).rounded(tokens4.radius.sm).children([
-          div133().id(`${id}-caption`).text_size(tokens4.fontSize.xs).text_color(tokens4.colors.muted).child(caption),
+          div134().id(`${id}-caption`).text_size(tokens4.fontSize.xs).text_color(tokens4.colors.muted).child(caption),
           content
         ]);
         return v_flex89().id("scene-empty-state-kinds").w_full().gap(tokens4.space.s12).children([
@@ -72643,7 +72996,7 @@ var EMPTY_STATE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         const densityCard = (id, label3, content) => v_flex89().id(id).flex_1().gap(tokens4.space.s6).p(tokens4.space.s10).bg(tokens4.colors.surface).border(tokens4.stroke.hairline).border_color(tokens4.colors.border).rounded(tokens4.radius.sm).children([
-          div133().id(`${id}-label`).text_size(tokens4.fontSize.xs).text_color(tokens4.colors.muted).child(label3),
+          div134().id(`${id}-label`).text_size(tokens4.fontSize.xs).text_color(tokens4.colors.muted).child(label3),
           content
         ]);
         return h_flex93().id("scene-empty-state-density").w_full().gap(tokens4.space.s12).children([
@@ -72683,7 +73036,7 @@ var EMPTY_STATE_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/field/scene.ts
 import { h_flex as h_flex94, v_flex as v_flex90 } from "gpui-base";
-import { div as div134 } from "gpui-kit";
+import { div as div135 } from "gpui-kit";
 var FIELD_CATALOGUE_ENTRY = {
   id: "field",
   title: "Field",
@@ -72767,7 +73120,7 @@ var FIELD_CATALOGUE_ENTRY = {
               id: "sink-field-notes",
               label: "Release summary",
               optionalText: "Optional",
-              metaZone: div134().id("sink-field-notes-count").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.muted).child("18 / 64"),
+              metaZone: div135().id("sink-field-notes-count").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.muted).child("18 / 64"),
               help: "Shown beside the artifact checksum in build logs.",
               controlZone: renderControlBox(
                 tokens4,
@@ -72852,7 +73205,7 @@ var FIELD_CATALOGUE_ENTRY = {
   ]
 };
 function renderControlBox(tokens4, id, value, disabled, invalid) {
-  return div134().id(id).w_full().min_h(tokens4.density.compact.hitH).px(tokens4.space.s8).py(tokens4.space.s4).bg(tokens4.colors.well).border(tokens4.stroke.hairline).border_color(
+  return div135().id(id).w_full().min_h(tokens4.density.compact.hitH).px(tokens4.space.s8).py(tokens4.space.s4).bg(tokens4.colors.well).border(tokens4.stroke.hairline).border_color(
     invalid ? tokens4.colors.danger : disabled ? tokens4.colors.rule : tokens4.colors.edge
   ).rounded(tokens4.radius.sm).text_size(tokens4.fontSize.sm).text_color(disabled ? tokens4.colors.disabled : tokens4.colors.foreground).child(value.length > 0 ? value : "Enter value...");
 }
@@ -72862,7 +73215,7 @@ import { v_flex as v_flex92 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/file-input/file-input.ts
 import { v_flex as v_flex91 } from "gpui-base";
-import { div as div135 } from "gpui-kit";
+import { div as div136 } from "gpui-kit";
 var HOST_UNAVAILABLE_NOTICE = "Host file dialog unavailable; drop path or inject picker";
 var fileInputPrimitive = definePrimitive({
   name: "file-input",
@@ -73119,7 +73472,7 @@ function renderFileInput(context, options) {
       tooltip: filePath,
       children: [filePath]
     });
-    const nameEl = div135().w_full().min_w(t.space.s0).truncate().text_color(s.disabled ? t.colors.disabled : t.colors.foreground).text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).child(name);
+    const nameEl = div136().w_full().min_w(t.space.s0).truncate().text_color(s.disabled ? t.colors.disabled : t.colors.foreground).text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).child(name);
     const meta = v_flex91().flex_grow(t.space.s1).min_w(t.space.s0).gap(t.space.s2).overflow_hidden().children(pathEl !== null ? [nameEl, pathEl] : [nameEl]);
     const removeEl = renderPart({
       ...base,
@@ -73152,7 +73505,7 @@ function renderFileInput(context, options) {
       errorEl
     ]
   });
-  return rootEl ?? div135().id(options.id);
+  return rootEl ?? div136().id(options.id);
 }
 function syncFlags3(o) {
   return {
@@ -73328,7 +73681,7 @@ import { v_flex as v_flex94 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/flow-graph/flow-graph.ts
 import { h_flex as h_flex95, v_flex as v_flex93 } from "gpui-base";
-import { div as div136 } from "gpui-kit";
+import { div as div137 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/connect.ts
 var DEFAULT_HEADER_OFFSET = 28;
@@ -74085,7 +74438,7 @@ function renderFlowGraph(context, options) {
   const tokens4 = env.tokens;
   const effDensity = density ?? env.density ?? "regular";
   const shared = { instance, context, density: effDensity };
-  const toolbarReadout = div136().id(`${options.id}-toolbar-readout`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child(formatToolbarSummary(state));
+  const toolbarReadout = div137().id(`${options.id}-toolbar-readout`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child(formatToolbarSummary(state));
   const toolbarControls = h_flex95().id(`${options.id}-toolbar-actions`).items_center().gap(tokens4.space.s4).children([
     renderButton(context, {
       id: `${options.id}-zoom-out`,
@@ -74209,7 +74562,7 @@ function renderFlowGraph(context, options) {
       width: state.width
     },
     children: [toolbarEl, stageEl]
-  }) ?? div136().id(options.id);
+  }) ?? div137().id(options.id);
 }
 function resolveInitialState(opts) {
   const nodes2 = opts.nodes ?? opts.defaultNodes ?? EMPTY_NODES;
@@ -74340,13 +74693,13 @@ function buildNodeElements(graphId, state, instance, context, density, tokens4) 
     const screenW = Math.max(MIN_NODE_SCREEN_WIDTH, Math.round(node.width * zoom));
     const screenH = Math.max(MIN_NODE_SCREEN_HEIGHT, Math.round(node.height * zoom));
     const headerRow = h_flex95().id(`${graphId}-node-${node.id}-header`).w_full().items_center().gap(tokens4.space.s4).children([
-      div136().id(`${graphId}-node-${node.id}-status`).flex_shrink(tokens4.space.s0).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).text_color(resolveStatusColor(status, tokens4)).child(STATUS_GLYPH[status]),
-      div136().id(`${graphId}-node-${node.id}-title`).flex_grow(tokens4.space.s1).min_w(tokens4.space.s0).truncate().font_family(HEADING_FONT2).text_size(tokens4.fontSize.xs).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(node.label)
+      div137().id(`${graphId}-node-${node.id}-status`).flex_shrink(tokens4.space.s0).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).text_color(resolveStatusColor(status, tokens4)).child(STATUS_GLYPH[status]),
+      div137().id(`${graphId}-node-${node.id}-title`).flex_grow(tokens4.space.s1).min_w(tokens4.space.s0).truncate().font_family(HEADING_FONT2).text_size(tokens4.fontSize.xs).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(node.label)
     ]);
     const nodeBody = [headerRow];
     if (node.subtitle !== void 0 && node.subtitle.length > 0) {
       nodeBody.push(
-        div136().id(`${graphId}-node-${node.id}-subtitle`).w_full().truncate().font_family(READOUT_FONT).text_size(tokens4.fontSize.nano).text_color(tokens4.colors.soft).child(node.subtitle)
+        div137().id(`${graphId}-node-${node.id}-subtitle`).w_full().truncate().font_family(READOUT_FONT).text_size(tokens4.fontSize.nano).text_color(tokens4.colors.soft).child(node.subtitle)
       );
     }
     const inputs = node.inputs ?? [];
@@ -74968,10 +75321,10 @@ var FLOW_GRAPH_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/scene.ts
 import { h_flex as h_flex96, v_flex as v_flex95 } from "gpui-base";
-import { div as div138 } from "gpui-kit";
+import { div as div139 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts
-import { div as div137, image as image17 } from "gpui-kit";
+import { div as div138, image as image17 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/glint-table.ts
 var PRECOMPUTED_SKY_GLINT_STARS = {
@@ -77528,7 +77881,7 @@ function renderGalacticBackdrop(context, options) {
     density: options.density,
     reducedMotion: effectiveReducedMotion,
     children
-  }) ?? div137().id(options.id);
+  }) ?? div138().id(options.id);
   if (options.viewportWidth === void 0 || options.viewportHeight === void 0) {
     attachSizeObserver(root, (sz, cx) => {
       const prevW = instance.getState().viewportWidth;
@@ -77688,7 +78041,7 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
             })
           ])
         ).child(
-          div138().id("scene-galactic-backdrop-stage-box").w(stageW).h(stageH).child(
+          div139().id("scene-galactic-backdrop-stage-box").w(stageW).h(stageH).child(
             renderGalacticBackdrop(ctx, {
               id: LIVE_BACKDROP_ID,
               instance,
@@ -77710,7 +78063,7 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
         const { tokens: t } = resolveRenderEnvironment(ctx);
         const stageW = t.space.s32 * 20;
         const stageH = t.space.s32 * 11 + t.space.s8;
-        return div138().id("scene-galactic-backdrop-cinder-box").w(stageW).h(stageH).child(
+        return div139().id("scene-galactic-backdrop-cinder-box").w(stageW).h(stageH).child(
           renderGalacticBackdrop(ctx, {
             id: "sink-galactic-backdrop-cinder",
             scene: "cinder",
@@ -77732,7 +78085,7 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
         const halfW = t.space.s32 * 10;
         const halfH = t.space.s32 * 6;
         return h_flex96().id("scene-galactic-backdrop-motion-compare").gap(t.space.s12).w_full().children([
-          div138().id("scene-galactic-backdrop-static-box").w(halfW).h(halfH).child(
+          div139().id("scene-galactic-backdrop-static-box").w(halfW).h(halfH).child(
             renderGalacticBackdrop(ctx, {
               id: "sink-galactic-backdrop-static",
               scene: "cinder",
@@ -77745,7 +78098,7 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
               viewportHeight: halfH
             })
           ),
-          div138().id("scene-galactic-backdrop-live-box").w(halfW).h(halfH).child(
+          div139().id("scene-galactic-backdrop-live-box").w(halfW).h(halfH).child(
             renderGalacticBackdrop(ctx, {
               id: "sink-galactic-backdrop-quiet",
               scene: "cygnus",
@@ -77766,10 +78119,10 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/hover-card/scene.ts
 import { h_flex as h_flex97, v_flex as v_flex97 } from "gpui-base";
-import { div as div141 } from "gpui-kit";
+import { div as div142 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/label-value/label-value.ts
-import { div as div139, svg as svg27 } from "gpui-kit";
+import { div as div140, svg as svg27 } from "gpui-kit";
 var labelValuePrimitive = definePrimitive({
   name: "label-value",
   options: {
@@ -77805,7 +78158,7 @@ var labelValuePrimitive = definePrimitive({
     return {
       root: part({
         role: "group",
-        state: projectPartState3,
+        state: projectPartState4,
         attrs: (s) => ({
           ...s.name ? { "aria-label": s.name } : {},
           ...s.pending ? { "aria-busy": "true", "data-pending": "" } : {},
@@ -77816,24 +78169,24 @@ var labelValuePrimitive = definePrimitive({
       }),
       labelGroup: part({
         present: (s) => s.hasGlyph || s.label.length > 0,
-        state: projectPartState3
+        state: projectPartState4
       }),
-      glyph: part({ role: "presentation", present: (s) => s.hasGlyph, state: projectPartState3 }),
-      caption: part({ role: "term", present: (s) => s.label.length > 0, state: projectPartState3 }),
+      glyph: part({ role: "presentation", present: (s) => s.hasGlyph, state: projectPartState4 }),
+      caption: part({ role: "term", present: (s) => s.label.length > 0, state: projectPartState4 }),
       valueGroup: part({
-        state: projectPartState3,
+        state: projectPartState4,
         attrs: (s) => ({ "data-layout": s.layout, ...s.missing ? { "data-missing": "" } : {} })
       }),
       value: part({
         role: "definition",
-        state: projectPartState3,
+        state: projectPartState4,
         attrs: (s) => ({
           ...s.missing ? { "data-missing": "" } : {},
           ...s.pending ? { "data-pending": "" } : {}
         })
       }),
-      unit: part({ present: (s) => !s.missing && s.unit.length > 0, state: projectPartState3 }),
-      spinner: part({ role: "presentation", present: (s) => s.pending, state: projectPartState3 })
+      unit: part({ present: (s) => !s.missing && s.unit.length > 0, state: projectPartState4 }),
+      spinner: part({ role: "presentation", present: (s) => s.pending, state: projectPartState4 })
     };
   }
 });
@@ -77879,7 +78232,7 @@ function renderLabelValue(context, options) {
         ]
       })
     ]
-  }) ?? div139().id(options.id);
+  }) ?? div140().id(options.id);
 }
 function buildLabelValueState(options) {
   const label3 = options.label?.trim() ?? "";
@@ -77905,13 +78258,13 @@ function buildLabelValueState(options) {
     disabled: options.disabled === true
   };
 }
-function projectPartState3(s) {
+function projectPartState4(s) {
   return { layout: s.layout, missing: s.missing, pending: s.pending, disabled: s.disabled };
 }
 
 // src/lib/simian-herdr-ui/components/hover-card/hover-card.ts
 import { v_flex as v_flex96 } from "gpui-base";
-import { div as div140, svg as svg28 } from "gpui-kit";
+import { div as div141, svg as svg28 } from "gpui-kit";
 var DEFAULT_OPEN_DELAY_MS = 180;
 var DEFAULT_CLOSE_DELAY_MS = 140;
 var EMPTY_PRESENCE = {
@@ -77949,11 +78302,11 @@ var hoverCardPrimitive = definePrimitive({
     surfaceHovered: false,
     triggerFocused: false,
     surfaceFocused: false,
-    ...extractConfig(o)
+    ...extractConfig2(o)
   }),
   sync: (o) => ({
     ...syncPopupState(o, "bottom_left"),
-    ...extractConfig(o)
+    ...extractConfig2(o)
   }),
   api: (context) => {
     const triggerAddr = formatPartAddress(context.id, "trigger", "");
@@ -78082,7 +78435,7 @@ var hoverCardPrimitive = definePrimitive({
       root: slot({
         state: projectState4,
         attrs: (s) => ({
-          "data-state": isVisible(s) ? "open" : "closed",
+          "data-state": isVisible2(s) ? "open" : "closed",
           "data-anchor": s.anchor,
           ...s.disabled ? { "data-disabled": "" } : {}
         })
@@ -78104,18 +78457,18 @@ var hoverCardPrimitive = definePrimitive({
         state: projectState4,
         attrs: (s, { id }) => ({
           id: `${id}-trigger`,
-          "aria-expanded": isVisible(s) ? "true" : "false",
+          "aria-expanded": isVisible2(s) ? "true" : "false",
           "aria-haspopup": "dialog",
-          ...isVisible(s) ? { "aria-controls": `${id}-surface` } : {},
+          ...isVisible2(s) ? { "aria-controls": `${id}-surface` } : {},
           ...s.triggerAriaLabel ? { "aria-label": s.triggerAriaLabel } : {},
-          "data-state": isVisible(s) ? "open" : "closed",
+          "data-state": isVisible2(s) ? "open" : "closed",
           "data-anchor": s.anchor,
           ...s.disabled ? { "data-disabled": "" } : {}
         })
       }),
       surface: slot({
         role: "dialog",
-        present: isVisible,
+        present: isVisible2,
         keys: ["Escape"],
         on: {
           keyDown: (event, { api }) => {
@@ -78186,7 +78539,7 @@ function renderHoverCard(context, options) {
   const surfaceFocused = focusedAddr !== null && (focusedAddr === formatPartAddress(instance.id, "surface", "") || focusedAddr === formatPartAddress(`${instance.id}-inspect`, "root", "") || hasFocusedAddress(options.actionZone, focusedAddr) || hasFocusedAddress(options.bodyZone, focusedAddr));
   instance.api.syncFocus(triggerFocused, surfaceFocused);
   const s = instance.getState();
-  const visible2 = isVisible(s);
+  const visible2 = isVisible2(s);
   const density = options.density ?? env.density ?? "regular";
   const put = (name, extra) => renderPart({
     instance,
@@ -78214,7 +78567,7 @@ function renderHoverCard(context, options) {
     focused: triggerFocused,
     notifyOnActivation: true,
     children: triggerChild !== void 0 && triggerChild !== null ? [triggerChild] : []
-  }) ?? div140().id(`${options.id}-trigger`);
+  }) ?? div141().id(`${options.id}-trigger`);
   wireHover(triggerEl, "trigger");
   let surfaceEl = null;
   if (visible2) {
@@ -78255,7 +78608,7 @@ function renderHoverCard(context, options) {
         put("body", {
           container: "column",
           children: [
-            description.length > 0 ? div140().whitespace_normal().child(description) : null,
+            description.length > 0 ? div141().whitespace_normal().child(description) : null,
             ...bodyItems
           ]
         }),
@@ -78277,9 +78630,9 @@ function renderHoverCard(context, options) {
     dismissOnOutsidePress: s.dismissOnOutsidePress,
     onOutsidePress: () => instance.api.handleOutsidePress()
   });
-  return put("root", { container: "row", children: [anchored] }) ?? div140().id(options.id);
+  return put("root", { container: "row", children: [anchored] }) ?? div141().id(options.id);
 }
-function extractConfig(o) {
+function extractConfig2(o) {
   return {
     openDelayMs: Math.max(0, o.openDelayMs ?? DEFAULT_OPEN_DELAY_MS),
     closeDelayMs: Math.max(0, o.closeDelayMs ?? DEFAULT_CLOSE_DELAY_MS),
@@ -78289,12 +78642,12 @@ function extractConfig(o) {
     presence: o.presence ?? EMPTY_PRESENCE
   };
 }
-function isVisible(s) {
+function isVisible2(s) {
   return s.open && !s.disabled;
 }
 function projectState4(s) {
   return {
-    open: isVisible(s),
+    open: isVisible2(s),
     disabled: s.disabled,
     anchor: s.anchor,
     triggerFocused: s.triggerFocused,
@@ -78380,9 +78733,9 @@ var HOVER_CARD_CATALOGUE_ENTRY = {
             tone: "accent",
             triggerAriaLabel: "Preview Kepler-442b relay node",
             triggerZone: h_flex97().id("sink-hover-card-subject-row").gap(tokens4.space.s8).items_center().children([
-              div141().text_size(tokens4.fontSize.sm).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.accent).child("◉"),
-              div141().text_size(tokens4.fontSize.sm).font_weight(tokens4.fontWeight.medium).text_color(tokens4.colors.foreground).child("Kepler-442b"),
-              div141().text_size(tokens4.fontSize.xs).text_color(tokens4.colors.muted).child("Sector 04 · Nominal")
+              div142().text_size(tokens4.fontSize.sm).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.accent).child("◉"),
+              div142().text_size(tokens4.fontSize.sm).font_weight(tokens4.fontWeight.medium).text_color(tokens4.colors.foreground).child("Kepler-442b"),
+              div142().text_size(tokens4.fontSize.xs).text_color(tokens4.colors.muted).child("Sector 04 · Nominal")
             ]),
             glyphText: "◉",
             eyebrow: "PLANETARY NODE",
@@ -78484,10 +78837,10 @@ var HOVER_CARD_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/image-cropper/image-cropper.ts
-import { div as div143, image as image18 } from "gpui-kit";
+import { div as div144, image as image18 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/segmented-control/segmented-control.ts
-import { div as div142, svg as svg29 } from "gpui-kit";
+import { div as div143, svg as svg29 } from "gpui-kit";
 var SEGMENT_PROPS = {
   value: "string",
   disabled: "boolean",
@@ -78689,7 +79042,7 @@ function renderSegmentedControl(context, options) {
     container: "row",
     styleOverride: fullWidth === true ? { width: "full" } : void 0,
     children
-  }) ?? div142().id(options.id);
+  }) ?? div143().id(options.id);
 }
 function readFlags(o) {
   return {
@@ -79121,7 +79474,7 @@ function renderImageCropper(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [toolbarEl, workspaceEl, footerEl]
-  }) ?? div143().id(options.id);
+  }) ?? div144().id(options.id);
 }
 function buildAspectControl(context, env, cropperId, state, api, density) {
   const segOpts = {
@@ -79159,10 +79512,10 @@ function buildMaskBands(id, crop, sourceW, sourceH, t) {
   const cropRight = crop.x + crop.width;
   const rightW = Math.max(zero, sourceW - cropRight);
   return [
-    div143().id(`${id}-mask-top`).absolute().left(zero).top(zero).w(sourceW).h(crop.y).bg(veil),
-    div143().id(`${id}-mask-bottom`).absolute().left(zero).top(cropBottom).w(sourceW).h(bottomH).bg(veil),
-    div143().id(`${id}-mask-left`).absolute().left(zero).top(crop.y).w(crop.x).h(crop.height).bg(veil),
-    div143().id(`${id}-mask-right`).absolute().left(cropRight).top(crop.y).w(rightW).h(crop.height).bg(veil)
+    div144().id(`${id}-mask-top`).absolute().left(zero).top(zero).w(sourceW).h(crop.y).bg(veil),
+    div144().id(`${id}-mask-bottom`).absolute().left(zero).top(cropBottom).w(sourceW).h(bottomH).bg(veil),
+    div144().id(`${id}-mask-left`).absolute().left(zero).top(crop.y).w(crop.x).h(crop.height).bg(veil),
+    div144().id(`${id}-mask-right`).absolute().left(cropRight).top(crop.y).w(rightW).h(crop.height).bg(veil)
   ];
 }
 function buildRuleOfThirdsGrid(id, crop, t) {
@@ -79175,14 +79528,14 @@ function buildRuleOfThirdsGrid(id, crop, t) {
   const h1Y = Math.round(crop.height / 3);
   const h2Y = Math.round(crop.height * 2 / 3);
   return [
-    div143().id(`${id}-grid-v1`).absolute().left(v1X).top(zero).w(hairline).h(crop.height).bg(lineColor).opacity(lineOpacity),
-    div143().id(`${id}-grid-v2`).absolute().left(v2X).top(zero).w(hairline).h(crop.height).bg(lineColor).opacity(lineOpacity),
-    div143().id(`${id}-grid-h1`).absolute().left(zero).top(h1Y).w(crop.width).h(hairline).bg(lineColor).opacity(lineOpacity),
-    div143().id(`${id}-grid-h2`).absolute().left(zero).top(h2Y).w(crop.width).h(hairline).bg(lineColor).opacity(lineOpacity)
+    div144().id(`${id}-grid-v1`).absolute().left(v1X).top(zero).w(hairline).h(crop.height).bg(lineColor).opacity(lineOpacity),
+    div144().id(`${id}-grid-v2`).absolute().left(v2X).top(zero).w(hairline).h(crop.height).bg(lineColor).opacity(lineOpacity),
+    div144().id(`${id}-grid-h1`).absolute().left(zero).top(h1Y).w(crop.width).h(hairline).bg(lineColor).opacity(lineOpacity),
+    div144().id(`${id}-grid-h2`).absolute().left(zero).top(h2Y).w(crop.width).h(hairline).bg(lineColor).opacity(lineOpacity)
   ];
 }
 function buildAcceptedBadge(id, t) {
-  return div143().id(`${id}-accepted-badge`).px(t.space.s6).py(t.space.s1).bg(t.colors.successSubtle).border(t.stroke.hairline).border_color(t.colors.success).rounded(t.radius.xs).text_size(t.fontSize.nano).font_weight(t.fontWeight.semibold).text_color(t.colors.success).child("Accepted");
+  return div144().id(`${id}-accepted-badge`).px(t.space.s6).py(t.space.s1).bg(t.colors.successSubtle).border(t.stroke.hairline).border_color(t.colors.success).rounded(t.radius.xs).text_size(t.fontSize.nano).font_weight(t.fontWeight.semibold).text_color(t.colors.success).child("Accepted");
 }
 function resolveCropperState(options, prev) {
   const sourceWidth = resolvePositiveInt(options.sourceWidth, DEFAULT_SOURCE_WIDTH);
@@ -79720,7 +80073,7 @@ var KEYBOARD_HINT_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/label/scene.ts
 import { h_flex as h_flex99, v_flex as v_flex100 } from "gpui-base";
-import { div as div144 } from "gpui-kit";
+import { div as div145 } from "gpui-kit";
 var LABEL_CATALOGUE_ENTRY = {
   id: "label",
   title: "Label",
@@ -79842,12 +80195,12 @@ var LABEL_CATALOGUE_ENTRY = {
   ]
 };
 function renderEditorBox(tokens4, id, value, disabled) {
-  return div144().id(id).w_full().min_h(tokens4.density.compact.hitH).px(tokens4.space.s8).py(tokens4.space.s4).bg(tokens4.colors.well).border(tokens4.stroke.hairline).border_color(disabled ? tokens4.colors.rule : tokens4.colors.edge).rounded(tokens4.radius.sm).text_size(tokens4.fontSize.sm).text_color(disabled ? tokens4.colors.disabled : tokens4.colors.foreground).child(value);
+  return div145().id(id).w_full().min_h(tokens4.density.compact.hitH).px(tokens4.space.s8).py(tokens4.space.s4).bg(tokens4.colors.well).border(tokens4.stroke.hairline).border_color(disabled ? tokens4.colors.rule : tokens4.colors.edge).rounded(tokens4.radius.sm).text_size(tokens4.fontSize.sm).text_color(disabled ? tokens4.colors.disabled : tokens4.colors.foreground).child(value);
 }
 
 // src/lib/simian-herdr-ui/components/label-value/scene.ts
 import { h_flex as h_flex100, v_flex as v_flex101 } from "gpui-base";
-import { div as div145 } from "gpui-kit";
+import { div as div146 } from "gpui-kit";
 var LABEL_VALUE_CATALOGUE_ENTRY = {
   id: "label-value",
   title: "Label Value",
@@ -79920,7 +80273,7 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
         const wideWidth = tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s16;
         const narrowWidth = tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s24;
         const inlineColumn = v_flex101().id("scene-label-value-inline-col").w(wideWidth).gap(tokens4.space.s2).p(tokens4.space.s12).bg(tokens4.colors.plate).border(tokens4.stroke.hairline).border_color(tokens4.colors.rule).rounded(tokens4.radius.sm).children([
-          div145().id("sink-lv-inline-heading").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Inline"),
+          div146().id("sink-lv-inline-heading").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Inline"),
           renderLabelValue(ctx, {
             id: "sink-lv-inline-pos",
             layout: "inline",
@@ -79946,7 +80299,7 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
           })
         ]);
         const stackedColumn = v_flex101().id("scene-label-value-stacked-col").w(narrowWidth).gap(tokens4.space.s6).p(tokens4.space.s10).bg(tokens4.colors.plate).border(tokens4.stroke.hairline).border_color(tokens4.colors.rule).rounded(tokens4.radius.sm).children([
-          div145().id("sink-lv-stacked-heading").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Narrow Stacked"),
+          div146().id("sink-lv-stacked-heading").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Narrow Stacked"),
           renderLabelValue(ctx, {
             id: "sink-lv-stacked-pos",
             layout: "stacked",
@@ -79982,7 +80335,7 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         const colWidth = tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s32 + tokens4.space.s24;
         const compactCol = v_flex101().id("scene-label-value-compact-col").w(colWidth).gap(tokens4.space.s2).p(tokens4.space.s10).bg(tokens4.colors.plate).border(tokens4.stroke.hairline).border_color(tokens4.colors.rule).rounded(tokens4.radius.sm).children([
-          div145().id("sink-lv-compact-heading").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Compact"),
+          div146().id("sink-lv-compact-heading").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Compact"),
           renderLabelValue(ctx, {
             id: "sink-lv-compact-1",
             density: "compact",
@@ -80001,7 +80354,7 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
           })
         ]);
         const regularCol = v_flex101().id("scene-label-value-regular-col").w(colWidth).gap(tokens4.space.s4).p(tokens4.space.s12).bg(tokens4.colors.plate).border(tokens4.stroke.hairline).border_color(tokens4.colors.rule).rounded(tokens4.radius.sm).children([
-          div145().id("sink-lv-regular-heading").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Regular"),
+          div146().id("sink-lv-regular-heading").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Regular"),
           renderLabelValue(ctx, {
             id: "sink-lv-regular-1",
             density: "regular",
@@ -80030,7 +80383,7 @@ import { h_flex as h_flex102 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/line-chart/line-chart.ts
 import { h_flex as h_flex101, v_flex as v_flex102 } from "gpui-base";
-import { div as div146 } from "gpui-kit";
+import { div as div147 } from "gpui-kit";
 var DEFAULT_CHART_WIDTH3 = 500;
 var DEFAULT_CHART_HEIGHT3 = 220;
 var MIN_CHART_WIDTH3 = 160;
@@ -80273,7 +80626,7 @@ function renderLineChart(context, options) {
       part: instance.part("root"),
       container: "column",
       children: [headerNode, emptyNode]
-    }) ?? div146().id(options.id);
+    }) ?? div147().id(options.id);
   }
   const plotBox = computeLineChartPlotBox(state.width, state.height);
   const geom = computeCartesianLineGeometry(options.categories, options.series, plotBox, {
@@ -80334,7 +80687,7 @@ function renderLineChart(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [headerNode, legendNode, plotFrameNode, tooltipNode]
-  }) ?? div146().id(options.id);
+  }) ?? div147().id(options.id);
 }
 function buildLineChartSlice(options) {
   const width = normalizeDimension3(options.width, DEFAULT_CHART_WIDTH3, MIN_CHART_WIDTH3);
@@ -80418,12 +80771,12 @@ function buildChartHeaderNode3(id, title2, subtitle, tokens4) {
   const header = v_flex102().id(`${id}-header`).gap(tokens4.space.s2);
   if (hasTitle && title2 !== void 0) {
     header.child(
-      div146().id(`${id}-title`).font_family(HEADING_FONT2).text_size(tokens4.fontSize.sm).line_height(`${tokens4.lineHeight.sm}px`).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(title2)
+      div147().id(`${id}-title`).font_family(HEADING_FONT2).text_size(tokens4.fontSize.sm).line_height(`${tokens4.lineHeight.sm}px`).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(title2)
     );
   }
   if (hasSubtitle && subtitle !== void 0) {
     header.child(
-      div146().id(`${id}-subtitle`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.soft).child(subtitle)
+      div147().id(`${id}-subtitle`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.soft).child(subtitle)
     );
   }
   return header;
@@ -80566,8 +80919,8 @@ function buildLegendNode3(id, seriesList, instance, context, density, tokens4) {
   const tightHeight = `${tokens4.lineHeight.tight}px`;
   const items = seriesList.map((series) => {
     const seriesColor = tokens4.colors[series.colorKey];
-    const markerNode = div146().id(`${id}-legend-marker-${series.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(seriesColor).child(series.marker);
-    const swatchNode = div146().id(`${id}-legend-swatch-${series.id}`).w(LEGEND_SWATCH_WIDTH3).h(LEGEND_SWATCH_HEIGHT3).rounded(tokens4.radius.xs).bg(seriesColor);
+    const markerNode = div147().id(`${id}-legend-marker-${series.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(seriesColor).child(series.marker);
+    const swatchNode = div147().id(`${id}-legend-swatch-${series.id}`).w(LEGEND_SWATCH_WIDTH3).h(LEGEND_SWATCH_HEIGHT3).rounded(tokens4.radius.xs).bg(seriesColor);
     return renderPart({
       instance,
       context,
@@ -80741,11 +81094,11 @@ var LINE_CHART_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/list-item/scene.ts
 import { h_flex as h_flex104, v_flex as v_flex104 } from "gpui-base";
-import { div as div148 } from "gpui-kit";
+import { div as div149 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/list-item/list-item.ts
 import { h_flex as h_flex103, v_flex as v_flex103 } from "gpui-base";
-import { div as div147, image as image19, svg as svg30 } from "gpui-kit";
+import { div as div148, image as image19, svg as svg30 } from "gpui-kit";
 var listItemPrimitive = definePrimitive({
   name: "list-item",
   options: {
@@ -80882,7 +81235,7 @@ function renderListItem(context, o) {
     styleOverride: art ? { padding: space.s0, gap: space.s0 } : void 0,
     container: art ? "column" : "row",
     children: art ? [
-      h_flex103().w_full().items_center().child(illustration ?? div147()).child(content ?? div147()).children(
+      h_flex103().w_full().items_center().child(illustration ?? div148()).child(content ?? div148()).children(
         [
           row2("glyph", { tone: o.glyphTone ?? o.tone, children: [glyph] }),
           row2("metadata", { tone: o.metadataTone ?? o.tone, children: [meta] }),
@@ -80898,7 +81251,7 @@ function renderListItem(context, o) {
     ]
   });
   const trail2 = row2("trailingAction", { children: [o.trailingActionZone] });
-  return row2("root", { variant: rowVar, children: [mainEl, trail2] }) ?? div147().id(o.id);
+  return row2("root", { variant: rowVar, children: [mainEl, trail2] }) ?? div148().id(o.id);
 }
 function extractFields(o) {
   return {
@@ -81000,10 +81353,10 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
                 alt: item.title,
                 footer: h_flex104().w_full().items_center().justify_between().text_color(c.soft).child(
                   h_flex104().gap(t.space.s6).child(item.locked ? "Locked" : "Impact").child(
-                    div148().text_color(item.locked ? c.warning : c.success).child(`◇ ${item.impact}`)
+                    div149().text_color(item.locked ? c.warning : c.success).child(`◇ ${item.impact}`)
                   )
                 ).child(
-                  h_flex104().gap(t.space.s6).child("Cost").child(div148().text_color(c.warning).child(`${item.cost} ◆`))
+                  h_flex104().gap(t.space.s6).child("Cost").child(div149().text_color(c.warning).child(`${item.cost} ◆`))
                 )
               }
             })
@@ -81071,7 +81424,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         const narrowWidth = tokens4.space.s32 * 8;
-        return div148().id("scene-list-item-truncation").w(narrowWidth).bg(tokens4.colors.surface).border(tokens4.stroke.hairline).border_color(tokens4.colors.border).rounded(tokens4.radius.sm).children([
+        return div149().id("scene-list-item-truncation").w(narrowWidth).bg(tokens4.colors.surface).border(tokens4.stroke.hairline).border_color(tokens4.colors.border).rounded(tokens4.radius.sm).children([
           renderListItem(ctx, {
             id: "sink-li-narrow-path",
             title: "Station diagnostics and recent signal readings",
@@ -81183,7 +81536,7 @@ import { v_flex as v_flex106 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/listbox/listbox.ts
 import { v_flex as v_flex105 } from "gpui-base";
-import { div as div149, svg as svg31 } from "gpui-kit";
+import { div as div150, svg as svg31 } from "gpui-kit";
 var LISTBOX_KEYS = [
   "ArrowDown",
   "ArrowUp",
@@ -81498,7 +81851,7 @@ function renderListbox(context, options) {
     container: s.orientation === "horizontal" ? "row" : "column",
     notifyOnActivation: true,
     children: rows
-  }) ?? div149().id(options.id);
+  }) ?? div150().id(options.id);
 }
 function syncListboxFields(o) {
   return {
@@ -81765,7 +82118,7 @@ var MENU_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/menubar/menubar.ts
-import { div as div150 } from "gpui-kit";
+import { div as div151 } from "gpui-kit";
 var MENUBAR_KEYS = [
   "ArrowLeft",
   "ArrowRight",
@@ -82069,7 +82422,7 @@ function renderMenubar(context, options) {
           children: [isOpen ? "▴" : "▾"]
         })
       ]
-    }) ?? div150().id(triggerDomId);
+    }) ?? div151().id(triggerDomId);
     let surfaceEl = null;
     if (isOpen && env.anchorVisible) {
       const menuEl = renderMenu(context, {
@@ -82132,7 +82485,7 @@ function renderMenubar(context, options) {
     notifyOnActivation: true,
     children: wrapperNodes
   });
-  return rootEl ?? div150().id(options.id);
+  return rootEl ?? div151().id(options.id);
 }
 function syncFlags4(options) {
   return {
@@ -82345,11 +82698,11 @@ var MENUBAR_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/meter/scene.ts
 import { h_flex as h_flex106, v_flex as v_flex107 } from "gpui-base";
-import { div as div152 } from "gpui-kit";
+import { div as div153 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/meter/meter.ts
 import { h_flex as h_flex105 } from "gpui-base";
-import { div as div151, svg as svg32 } from "gpui-kit";
+import { div as div152, svg as svg32 } from "gpui-kit";
 var meterPrimitive = definePrimitive({
   name: "meter",
   options: {
@@ -82549,14 +82902,14 @@ function renderMeter(context, options) {
       h_flex105().items_center().gap(t.space.s6).children(nonNull(glyphEl, labelEl)),
       h_flex105().items_center().gap(t.space.s6).children(nonNull(valueEl, statusEl, spinnerEl))
     ]);
-    const ends = options.minLabel !== void 0 || options.maxLabel !== void 0 ? h_flex105().w_full().items_center().justify_between().text_size(t.fontSize.xs).line_height(`${t.lineHeight.sm}px`).text_color(t.colors.muted).children([div151().child(options.minLabel ?? ""), div151().child(options.maxLabel ?? "")]) : null;
+    const ends = options.minLabel !== void 0 || options.maxLabel !== void 0 ? h_flex105().w_full().items_center().justify_between().text_size(t.fontSize.xs).line_height(`${t.lineHeight.sm}px`).text_color(t.colors.muted).children([div152().child(options.minLabel ?? ""), div152().child(options.maxLabel ?? "")]) : null;
     return renderPart({
       ...shared,
       part: instance.part("root"),
       container: "column",
       tooltip: options.tooltip,
       children: [header, trackEl ?? missingEl, ends]
-    }) ?? div151().id(options.id);
+    }) ?? div152().id(options.id);
   }
   return renderPart({
     ...shared,
@@ -82564,14 +82917,14 @@ function renderMeter(context, options) {
     container: "row",
     tooltip: options.tooltip,
     children: [glyphEl, labelEl, trackEl ?? missingEl, valueEl, statusEl, spinnerEl]
-  }) ?? div151().id(options.id);
+  }) ?? div152().id(options.id);
 }
 function buildTrackFill(instance, shared, s, t, seriesColor, tone, measure) {
   if (s.scale === "segmented") {
     const partialColor = seriesColor ?? resolveToneColor(t, tone);
     return Array.from({ length: s.segmentCount }, (_u, index) => {
       const fillFraction = clamp3(s.ratio * s.segmentCount - index, 0, 1);
-      const partial = fillFraction > 0 && fillFraction < 1 ? div151().h_full().w(formatPercent(fillFraction)).bg(partialColor) : null;
+      const partial = fillFraction > 0 && fillFraction < 1 ? div152().h_full().w(formatPercent(fillFraction)).bg(partialColor) : null;
       const segOverride = {
         opacity: fillFraction > 0 ? t.opacity.full : t.opacity.muted,
         ...fillFraction >= 1 && seriesColor ? { bg: seriesColor } : {}
@@ -82891,7 +83244,7 @@ var METER_CATALOGUE_ENTRY = {
             disabled: true,
             series: 1
           }),
-          div152().w(standaloneWidth).child(
+          div153().w(standaloneWidth).child(
             renderMeter(ctx, {
               id: "sink-meter-standalone",
               variant: "standalone",
@@ -82913,7 +83266,7 @@ var METER_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/navigation-menu/navigation-menu.ts
 import { h_flex as h_flex107 } from "gpui-base";
-import { div as div153 } from "gpui-kit";
+import { div as div154 } from "gpui-kit";
 var TOP_SLOTS = ["link", "trigger"];
 var HORIZONTAL_KEYS2 = [
   "ArrowRight",
@@ -83476,7 +83829,7 @@ function renderNavigationMenu(context, options) {
       renderAnchoredPopup({
         motion: { owner: instance, env },
         id: `${instance.id}-popup-${sanitizeKey9(item.id)}`,
-        trigger: triggerEl ?? div153().id(`${instance.id}-trigger-fallback-${sanitizeKey9(item.id)}`),
+        trigger: triggerEl ?? div154().id(`${instance.id}-trigger-fallback-${sanitizeKey9(item.id)}`),
         open,
         surface: viewportEl,
         anchor: "bottom_left",
@@ -83502,7 +83855,7 @@ function renderNavigationMenu(context, options) {
     part: instance.part("root"),
     container: s.orientation === "vertical" ? "column" : "row",
     children: [listEl]
-  }) ?? div153().id(options.id);
+  }) ?? div154().id(options.id);
 }
 function renderItemDecorations(shared, instance, entry, selected) {
   const badgeText = entry.badge !== void 0 && String(entry.badge).trim().length > 0 ? String(entry.badge).trim() : void 0;
@@ -83722,7 +84075,7 @@ var NAVIGATION_MENU_CATALOGUE_ENTRY = {
 import { v_flex as v_flex108 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/number-input/number-input.ts
-import { div as div154 } from "gpui-kit";
+import { div as div155 } from "gpui-kit";
 var SPIN_KEYS = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", "Enter"];
 var numberInputPrimitive = definePrimitive({
   name: "number-input",
@@ -83978,7 +84331,7 @@ function renderNumberInput(context, options) {
       renderPart({ ...shared, part: instance.part("message"), children: [resolveMessage(s)] })
     ]
   });
-  return rootEl ?? div154().id(options.id);
+  return rootEl ?? div155().id(options.id);
 }
 function handleSpinKeyDown(ev, state, api) {
   const details = { reason: "step-key", source: "keyboard" };
@@ -84211,7 +84564,7 @@ var NUMBER_INPUT_CATALOGUE_ENTRY = {
 import { h_flex as h_flex108, v_flex as v_flex109 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/pagination/pagination.ts
-import { div as div155 } from "gpui-kit";
+import { div as div156 } from "gpui-kit";
 var PAGINATION_KEYS = ["ArrowLeft", "ArrowRight", "Home", "End"];
 function computePaginationItems(page, totalPages, siblingCount = 1, boundaryCount = 1) {
   const total = normalizeTotalPages(totalPages);
@@ -84438,7 +84791,7 @@ function renderPagination(context, options) {
     ...shared,
     part: instance.part("caption"),
     container: "row",
-    children: [currentEl, div155().child(options.captionSeparator ?? " of "), totalEl]
+    children: [currentEl, div156().child(options.captionSeparator ?? " of "), totalEl]
   });
   const pageEls = s.mode === "pages" ? computePaginationItems(s.page, s.totalPages, s.siblingCount, s.boundaryCount).map(
     (item) => item.kind === "ellipsis" ? renderPart({
@@ -84488,7 +84841,7 @@ function renderPagination(context, options) {
     container: "row",
     children: [prevEl, listEl, captionEl, nextEl, spinnerEl]
   });
-  return rootEl ?? div155().id(options.id);
+  return rootEl ?? div156().id(options.id);
 }
 function syncPaginationFlags(options) {
   const mode = options.mode ?? "compact";
@@ -84635,10 +84988,10 @@ var PAGINATION_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/panel/scene.ts
 import { h_flex as h_flex109, v_flex as v_flex110 } from "gpui-base";
-import { div as div157 } from "gpui-kit";
+import { div as div158 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/separator/separator.ts
-import { div as div156 } from "gpui-kit";
+import { div as div157 } from "gpui-kit";
 var separatorPrimitive = definePrimitive({
   name: "separator",
   options: {
@@ -84717,7 +85070,7 @@ function renderSeparator(context, options) {
     variant: rootVariant,
     children: [leadingRuleEl, captionEl, trailingRuleEl]
   });
-  return rootEl ?? div156().id(options.id);
+  return rootEl ?? div157().id(options.id);
 }
 function buildSeparatorState(options) {
   return {
@@ -84753,7 +85106,7 @@ var PANEL_CATALOGUE_ENTRY = {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         return v_flex110().id("scene-panel-overlay-vs-docked").w_full().gap(tokens4.space.s12).children([
           v_flex110().id("sink-panel-bright-backdrop").w_full().p(tokens4.space.s12).gap(tokens4.space.s8).bg(tokens4.colors.warning).rounded(tokens4.radius.sm).children([
-            div157().id("sink-panel-bright-label").text_size(tokens4.fontSize.xs).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.accentForeground).child("Bright background"),
+            div158().id("sink-panel-bright-label").text_size(tokens4.fontSize.xs).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.accentForeground).child("Bright background"),
             renderPanel(ctx, {
               id: "sink-panel-overlay",
               title: "Relay status",
@@ -84784,7 +85137,7 @@ var PANEL_CATALOGUE_ENTRY = {
                 ])
               ],
               footerZone: [
-                div157().id("sink-panel-overlay-status").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Updated just now"),
+                div158().id("sink-panel-overlay-status").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Updated just now"),
                 renderButton(ctx, {
                   id: "sink-panel-overlay-apply",
                   label: "Sync now",
@@ -84795,7 +85148,7 @@ var PANEL_CATALOGUE_ENTRY = {
             })
           ]),
           v_flex110().id("sink-panel-docked-backdrop").w_full().p(tokens4.space.s12).gap(tokens4.space.s8).bg(tokens4.colors.well).rounded(tokens4.radius.sm).children([
-            div157().id("sink-panel-docked-label").text_size(tokens4.fontSize.xs).font_weight(tokens4.fontWeight.medium).text_color(tokens4.colors.soft).child("Docked view"),
+            div158().id("sink-panel-docked-label").text_size(tokens4.fontSize.xs).font_weight(tokens4.fontWeight.medium).text_color(tokens4.colors.soft).child("Docked view"),
             renderPanel(ctx, {
               id: "sink-panel-docked",
               title: "Workspace",
@@ -84819,7 +85172,7 @@ var PANEL_CATALOGUE_ENTRY = {
                   ["Layout", "Docked"]
                 ])
               ],
-              footerZone: div157().id("sink-panel-docked-footer-note").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Last refreshed a minute ago")
+              footerZone: div158().id("sink-panel-docked-footer-note").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Last refreshed a minute ago")
             })
           ])
         ]);
@@ -84863,7 +85216,7 @@ var PANEL_CATALOGUE_ENTRY = {
           ])
         ],
         footerZone: [
-          div157().id("sink-panel-dense-summary").child("All checks passed"),
+          div158().id("sink-panel-dense-summary").child("All checks passed"),
           renderButton(ctx, {
             id: "sink-panel-dense-run",
             label: "Run checks",
@@ -84910,8 +85263,8 @@ function buildMetricGroup(ctx, idPrefix, rows) {
   return v_flex110().id(idPrefix).w_full().gap(tokens4.space.s6).children(
     rows.map(
       ([label3, value], index) => h_flex109().id(`${idPrefix}-row-${index}`).w_full().items_center().justify_between().gap(tokens4.space.s8).children([
-        div157().id(`${idPrefix}-label-${index}`).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.soft).child(label3),
-        div157().id(`${idPrefix}-value-${index}`).text_size(tokens4.fontSize.sm).font_weight(tokens4.fontWeight.medium).text_color(tokens4.colors.foreground).child(value)
+        div158().id(`${idPrefix}-label-${index}`).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.soft).child(label3),
+        div158().id(`${idPrefix}-value-${index}`).text_size(tokens4.fontSize.sm).font_weight(tokens4.fontWeight.medium).text_color(tokens4.colors.foreground).child(value)
       ])
     )
   );
@@ -84921,7 +85274,7 @@ function buildMetricGroup(ctx, idPrefix, rows) {
 import { v_flex as v_flex111 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/password-input/password-input.ts
-import { div as div158 } from "gpui-kit";
+import { div as div159 } from "gpui-kit";
 var passwordInputPrimitive = definePrimitive({
   name: "password-input",
   options: {
@@ -85088,7 +85441,7 @@ function renderPasswordInput(context, opts) {
   const messageEl = partEl(s.invalid ? { ...msgPart, role: "alert" } : msgPart, {
     children: s.validationMessage.length > 0 ? [s.validationMessage] : []
   });
-  return partEl(instance.part("root"), { container: "column", children: [fieldEl, messageEl] }) ?? div158().id(opts.id);
+  return partEl(instance.part("root"), { container: "column", children: [fieldEl, messageEl] }) ?? div159().id(opts.id);
 }
 function isRevealedState(s) {
   return s.revealable && !s.disabled && s.revealed;
@@ -85229,7 +85582,7 @@ import { h_flex as h_flex111 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/pie-chart/pie-chart.ts
 import { h_flex as h_flex110, v_flex as v_flex112 } from "gpui-base";
-import { div as div159 } from "gpui-kit";
+import { div as div160 } from "gpui-kit";
 var DEFAULT_CHART_SIZE = 184;
 var MIN_CHART_SIZE = 112;
 var PLOT_OUTER_PADDING = 8;
@@ -85495,7 +85848,7 @@ function renderPieChart(context, options) {
       part: instance.part("root"),
       container: "column",
       children: [headerNode, emptyNode]
-    }) ?? div159().id(options.id);
+    }) ?? div160().id(options.id);
   }
   const { cx, cy, outerRadius, innerRadius } = computePieRadii(state.size, state.variant);
   const activeIndex = state.activeSliceIndex;
@@ -85584,7 +85937,7 @@ function renderPieChart(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [headerNode, bodyNode, tooltipNode]
-  }) ?? div159().id(options.id);
+  }) ?? div160().id(options.id);
 }
 function buildPieChartSlice(options) {
   const size2 = normalizeSize(options.size);
@@ -85710,12 +86063,12 @@ function buildChartHeaderNode4(id, title2, subtitle, tokens4) {
   const header = v_flex112().id(`${id}-header`).gap(tokens4.space.s2);
   if (hasTitle && title2 !== void 0) {
     header.child(
-      div159().id(`${id}-title`).font_family(HEADING_FONT2).text_size(tokens4.fontSize.sm).line_height(`${tokens4.lineHeight.sm}px`).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(title2)
+      div160().id(`${id}-title`).font_family(HEADING_FONT2).text_size(tokens4.fontSize.sm).line_height(`${tokens4.lineHeight.sm}px`).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(title2)
     );
   }
   if (hasSubtitle && subtitle !== void 0) {
     header.child(
-      div159().id(`${id}-subtitle`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.soft).child(subtitle)
+      div160().id(`${id}-subtitle`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.soft).child(subtitle)
     );
   }
   return header;
@@ -85772,11 +86125,11 @@ function buildPieOverlayNodes(id, geom, variant, cx, cy, innerRadius, centerLabe
     const centerTotalText = formatTotalWithUnit(geom.total, unit, formatValue2);
     const resolvedCenterLabel = centerLabel === void 0 ? DEFAULT_CENTER_LABEL : centerLabel;
     const centerChildren = [
-      div159().id(`${id}-center-total`).font_family(READOUT_FONT).text_size(tokens4.fontSize.title).line_height(smLineHeight).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(centerTotalText)
+      div160().id(`${id}-center-total`).font_family(READOUT_FONT).text_size(tokens4.fontSize.title).line_height(smLineHeight).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(centerTotalText)
     ];
     if (resolvedCenterLabel.length > 0) {
       centerChildren.push(
-        div159().id(`${id}-center-label`).font_family(READOUT_FONT).text_size(tokens4.fontSize.nano).line_height(tightLineHeight).text_color(tokens4.colors.muted).child(resolvedCenterLabel)
+        div160().id(`${id}-center-label`).font_family(READOUT_FONT).text_size(tokens4.fontSize.nano).line_height(tightLineHeight).text_color(tokens4.colors.muted).child(resolvedCenterLabel)
       );
     }
     overlays.push(
@@ -85801,11 +86154,11 @@ function buildLegendNode4(id, slices, activeSliceIndex, unit, formatValue2, inst
   const items = slices.map((slice) => {
     const sliceColor = tokens4.colors[slice.colorKey];
     const isActive = activeSliceIndex === slice.seriesIndex;
-    const markerNode = div159().id(`${id}-legend-marker-${slice.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(sliceColor).child(slice.marker);
-    const swatchNode = div159().id(`${id}-legend-swatch-${slice.id}`).w(LEGEND_SWATCH_SIZE).h(LEGEND_SWATCH_SIZE).rounded(tokens4.radius.xs).bg(sliceColor);
-    const labelNode = div159().id(`${id}-legend-label-${slice.id}`).flex_grow(tokens4.space.s1).min_w(tokens4.space.s0).truncate().child(slice.label);
-    const valueNode = div159().id(`${id}-legend-value-${slice.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(isActive ? tokens4.colors.foreground : tokens4.colors.soft).child(formatTotalWithUnit(slice.value, unit, formatValue2));
-    const percentNode = div159().id(`${id}-legend-percent-${slice.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).min_w(LEGEND_PERCENT_MIN_WIDTH).text_color(isActive ? tokens4.colors.accent : tokens4.colors.muted).child(formatPercent2(slice.percent));
+    const markerNode = div160().id(`${id}-legend-marker-${slice.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(sliceColor).child(slice.marker);
+    const swatchNode = div160().id(`${id}-legend-swatch-${slice.id}`).w(LEGEND_SWATCH_SIZE).h(LEGEND_SWATCH_SIZE).rounded(tokens4.radius.xs).bg(sliceColor);
+    const labelNode = div160().id(`${id}-legend-label-${slice.id}`).flex_grow(tokens4.space.s1).min_w(tokens4.space.s0).truncate().child(slice.label);
+    const valueNode = div160().id(`${id}-legend-value-${slice.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(isActive ? tokens4.colors.foreground : tokens4.colors.soft).child(formatTotalWithUnit(slice.value, unit, formatValue2));
+    const percentNode = div160().id(`${id}-legend-percent-${slice.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).min_w(LEGEND_PERCENT_MIN_WIDTH).text_color(isActive ? tokens4.colors.accent : tokens4.colors.muted).child(formatPercent2(slice.percent));
     return renderPart({
       instance,
       context,
@@ -85945,10 +86298,10 @@ var PIE_CHART_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/popover/scene.ts
 import { h_flex as h_flex112, v_flex as v_flex113 } from "gpui-base";
-import { div as div161 } from "gpui-kit";
+import { div as div162 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/popover/popover.ts
-import { div as div160 } from "gpui-kit";
+import { div as div161 } from "gpui-kit";
 var popoverPrimitive = definePrimitive({
   name: "popover",
   options: {
@@ -86003,7 +86356,7 @@ var popoverPrimitive = definePrimitive({
     const surf = slot;
     return {
       root: own({
-        state: projectPartState4,
+        state: projectPartState5,
         attrs: (s) => ({
           "data-state": s.open ? "open" : "closed",
           "data-anchor": s.anchor,
@@ -86014,7 +86367,7 @@ var popoverPrimitive = definePrimitive({
         role: "button",
         focus: "tab-stop",
         keys: ["Escape"],
-        state: projectPartState4,
+        state: projectPartState5,
         attrs: (s, { id }) => ({
           id: `${id}-trigger`,
           "aria-haspopup": "dialog",
@@ -86043,7 +86396,7 @@ var popoverPrimitive = definePrimitive({
         role: "dialog",
         present: (s) => s.open,
         keys: ["Escape"],
-        state: projectSurfaceState,
+        state: projectSurfaceState2,
         attrs: (s, { id }) => ({
           id: `${id}-surface`,
           "aria-modal": "false",
@@ -86056,27 +86409,27 @@ var popoverPrimitive = definePrimitive({
       }),
       header: surf({
         present: (s) => s.open && s.hasHeader,
-        state: projectSurfaceState,
+        state: projectSurfaceState2,
         attrs: (s) => ({ "data-anchor": s.anchor })
       }),
       title: surf({
         role: "heading",
         present: (s) => s.open && s.hasTitle,
-        state: projectSurfaceState,
+        state: projectSurfaceState2,
         attrs: (_s, { id }) => ({ id: `${id}-title`, "aria-level": "3" })
       }),
       description: surf({
         present: (s) => s.open && s.hasDescription,
-        state: projectSurfaceState,
+        state: projectSurfaceState2,
         attrs: (_s, { id }) => ({ id: `${id}-description` })
       }),
-      body: surf({ present: (s) => s.open && s.hasBody, state: projectSurfaceState }),
-      footer: surf({ present: (s) => s.open && s.hasFooter, state: projectSurfaceState }),
+      body: surf({ present: (s) => s.open && s.hasBody, state: projectSurfaceState2 }),
+      footer: surf({ present: (s) => s.open && s.hasFooter, state: projectSurfaceState2 }),
       close: surf({
         role: "button",
         focus: "tab-stop",
         present: (s) => s.open && s.showClose,
-        state: projectSurfaceState,
+        state: projectSurfaceState2,
         attrs: (s, { id }) => ({ id: `${id}-close`, "aria-label": s.closeAriaLabel }),
         press: ({ api }, event) => {
           api.close("close-press", event?.source ?? "pointer");
@@ -86090,7 +86443,7 @@ function renderPopover(context, options) {
   const env = resolveRenderEnvironment(context);
   const bodyChildren = normalizeZone4(options.contentZone);
   if (bodyChildren.length === 0 && options.content) {
-    bodyChildren.push(div160().whitespace_normal().child(options.content));
+    bodyChildren.push(div161().whitespace_normal().child(options.content));
   }
   const footerChildren = normalizeZone4(options.footerZone);
   const instance = mountPrimitive(
@@ -86149,14 +86502,14 @@ function renderPopover(context, options) {
   const anchoredEl = renderAnchoredPopup({
     motion: { owner: instance, env },
     id: `${instance.id}-popup`,
-    trigger: triggerEl ?? div160().id(`${instance.id}-trigger-fallback`),
+    trigger: triggerEl ?? div161().id(`${instance.id}-trigger-fallback`),
     open: s.open,
     surface: surfaceEl,
     anchor: s.anchor,
     dismissOnOutsidePress: s.dismissOnOutsidePress,
     onOutsidePress: () => instance.api.handleOutsidePress()
   });
-  return emit("root", { container: "row", children: [anchoredEl] }) ?? div160().id(options.id);
+  return emit("root", { container: "row", children: [anchoredEl] }) ?? div161().id(options.id);
 }
 function extractContentFlags(options) {
   const title2 = options.title?.trim() ?? "";
@@ -86178,7 +86531,7 @@ function extractContentFlags(options) {
     hasCustomTrigger: options.hasCustomTrigger === true
   };
 }
-function projectPartState4(s) {
+function projectPartState5(s) {
   return {
     open: s.open,
     disabled: s.disabled,
@@ -86188,8 +86541,8 @@ function projectPartState4(s) {
     hasCustomTrigger: s.hasCustomTrigger
   };
 }
-function projectSurfaceState(s) {
-  const { disabled: _disabled, ...rest } = projectPartState4(s);
+function projectSurfaceState2(s) {
+  const { disabled: _disabled, ...rest } = projectPartState5(s);
   return rest;
 }
 function normalizeZone4(zone) {
@@ -86255,7 +86608,7 @@ var POPOVER_CATALOGUE_ENTRY = {
                 value: 8
               })
             ]),
-            footerZone: div161().id("sink-popover-summary-timestamp").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Updated 2 s ago")
+            footerZone: div162().id("sink-popover-summary-timestamp").text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Updated 2 s ago")
           })
         ]);
       }
@@ -86317,10 +86670,10 @@ var POPOVER_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/preferences/preferences.ts
 import { h_flex as h_flex113 } from "gpui-base";
-import { div as div163 } from "gpui-kit";
+import { div as div164 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/select/select.ts
-import { div as div162, svg as svg33 } from "gpui-kit";
+import { div as div163, svg as svg33 } from "gpui-kit";
 var SELECT_KEYS = [
   "ArrowDown",
   "ArrowUp",
@@ -86526,13 +86879,13 @@ var selectPrimitive = definePrimitive({
       ...s.invalid ? { "data-invalid": "" } : {}
     });
     return {
-      root: part({ state: projectPartState5, attrs: flags }),
-      controlRow: part({ state: projectPartState5, attrs: flags }),
+      root: part({ state: projectPartState6, attrs: flags }),
+      controlRow: part({ state: projectPartState6, attrs: flags }),
       trigger: part({
         role: "combobox",
         focus: "tab-stop",
         keys: SELECT_KEYS,
-        state: projectPartState5,
+        state: projectPartState6,
         attrs: (s, { id, api }) => ({
           id: `${id}-trigger`,
           "aria-haspopup": "listbox",
@@ -86561,22 +86914,22 @@ var selectPrimitive = definePrimitive({
       valueGlyph: part({
         role: "presentation",
         present: (_s, { api }) => api.hasCommittedGlyph(),
-        state: projectPartState5
+        state: projectPartState6
       }),
       valueText: part({
-        state: projectPartState5,
+        state: projectPartState6,
         attrs: (s) => s.selectedKeys.length === 0 ? { "data-placeholder": "" } : {}
       }),
       indicator: part({
         role: "presentation",
-        state: projectPartState5,
+        state: projectPartState6,
         attrs: (s) => ({ "data-state": s.open ? "open" : "closed" })
       }),
       clearButton: part({
         role: "button",
         focus: "tab-stop",
         present: (s) => s.clearable && s.selectedKeys.length > 0 && !s.disabled && !s.readOnly,
-        state: projectPartState5,
+        state: projectPartState6,
         attrs: (s, { id }) => ({ id: `${id}-clear`, "aria-label": s.clearAriaLabel }),
         press: ({ api, id }, ev) => {
           api.clear(
@@ -86588,7 +86941,7 @@ var selectPrimitive = definePrimitive({
       surface: part({
         present: (s) => s.open,
         keys: ["Escape"],
-        state: projectPartState5,
+        state: projectPartState6,
         attrs: (s, { id }) => ({
           id: `${id}-surface`,
           "data-state": "open",
@@ -86599,7 +86952,7 @@ var selectPrimitive = definePrimitive({
       status: part({
         role: "alert",
         present: (s) => s.invalidMessage.length > 0,
-        state: projectPartState5,
+        state: projectPartState6,
         attrs: (_s, { id }) => ({ id: `${id}-status` })
       })
     };
@@ -86678,7 +87031,7 @@ function renderSelect(context, options) {
   const anchoredEl = renderAnchoredPopup({
     motion: { owner: instance, env },
     id: `${instance.id}-popup`,
-    trigger: controlRowEl ?? div162().id(`${instance.id}-control-fallback`),
+    trigger: controlRowEl ?? div163().id(`${instance.id}-control-fallback`),
     open: s.open,
     surface: surfaceEl,
     anchor: s.anchor,
@@ -86691,7 +87044,7 @@ function renderSelect(context, options) {
       anchoredEl,
       emit("status", { children: s.invalidMessage ? [s.invalidMessage] : [] })
     ]
-  }) ?? div162().id(options.id);
+  }) ?? div163().id(options.id);
 }
 function renderOpenSurface(context, host2, instance, s, options, density, tone, emptyLabel, emptyZone, emit) {
   const bridge = getListboxBridge(instance);
@@ -86775,7 +87128,7 @@ function syncSelectFields(o) {
     typeaheadTimeoutMs: o.typeaheadTimeoutMs
   };
 }
-function projectPartState5(s) {
+function projectPartState6(s) {
   return {
     open: s.open,
     hasValue: s.selectedKeys.length > 0,
@@ -87053,7 +87406,7 @@ function renderPreferences(context, options) {
     return {
       value: group2.id,
       label: gDirty > 0 ? `${group2.title} (${gDirty})` : group2.title,
-      contentZone: isActive ? buildActiveGroupBody(context, env, instance, s, group2, id, density) : div163().id(`${id}-tab-placeholder-${safeGroup}`)
+      contentZone: isActive ? buildActiveGroupBody(context, env, instance, s, group2, id, density) : div164().id(`${id}-tab-placeholder-${safeGroup}`)
     };
   });
   const tabsEl = renderTabs(context, {
@@ -87063,7 +87416,7 @@ function renderPreferences(context, options) {
     instance: tabsInst
   });
   const footerSummaryText = dirtyCount === 0 ? "All changes saved" : `${dirtyCount === 1 ? "1 unsaved change" : `${dirtyCount} unsaved changes`}${hasErrors ? " · Fix validation errors to apply" : ""}`;
-  const footerSummaryEl = div163().id(`${id}-footer-status`).text_size(env.tokens.fontSize.xs).text_color(hasErrors ? env.tokens.colors.danger : env.tokens.colors.soft).child(footerSummaryText);
+  const footerSummaryEl = div164().id(`${id}-footer-status`).text_size(env.tokens.fontSize.xs).text_color(hasErrors ? env.tokens.colors.danger : env.tokens.colors.soft).child(footerSummaryText);
   const actionsDisabled = dirtyCount === 0 || s.disabled || s.readOnly;
   const footerActionsEl = h_flex113().id(`${id}-footer-actions`).items_center().gap(env.tokens.space.s8).children([
     renderButton(context, {
@@ -87102,7 +87455,7 @@ function renderPreferences(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [panelEl]
-  }) ?? div163().id(id);
+  }) ?? div164().id(id);
 }
 function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
   const safeGroup = sanitizeKey11(group2.id);
@@ -87110,7 +87463,7 @@ function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
   const bodyChildren = [];
   if (group2.description !== void 0 && group2.description.trim().length > 0) {
     bodyChildren.push(
-      div163().id(`${id}-group-desc-${safeGroup}`).text_size(env.tokens.fontSize.xs).text_color(env.tokens.colors.soft).whitespace_normal().child(group2.description.trim())
+      div164().id(`${id}-group-desc-${safeGroup}`).text_size(env.tokens.fontSize.xs).text_color(env.tokens.colors.soft).whitespace_normal().child(group2.description.trim())
     );
   }
   for (let i = 0; i < group2.settings.length; i += 1) {
@@ -87201,7 +87554,7 @@ function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
     part: instance.part("groupBody"),
     container: "column",
     children: bodyChildren
-  }) ?? div163().id(`${id}-group-${safeGroup}`);
+  }) ?? div164().id(`${id}-group-${safeGroup}`);
 }
 function renderSettingControl(context, env, instance, s, setting, controlId, draft, invalid, density) {
   switch (setting.kind) {
@@ -87834,7 +88187,7 @@ import { h_flex as h_flex115 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/radar-chart/radar-chart.ts
 import { h_flex as h_flex114, v_flex as v_flex115 } from "gpui-base";
-import { div as div164 } from "gpui-kit";
+import { div as div165 } from "gpui-kit";
 var MIN_RADAR_AXES = 3;
 var DEFAULT_RADAR_SIZE = 240;
 var MIN_RADAR_SIZE = 160;
@@ -88075,7 +88428,7 @@ function renderRadarChart(context, options) {
       part: instance.part("root"),
       container: "column",
       children: [headerNode, emptyNode]
-    }) ?? div164().id(options.id);
+    }) ?? div165().id(options.id);
   }
   const cx = state.size / 2;
   const cy = state.size / 2;
@@ -88144,7 +88497,7 @@ function renderRadarChart(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [headerNode, legendNode, plotFrameNode, tooltipNode]
-  }) ?? div164().id(options.id);
+  }) ?? div165().id(options.id);
 }
 function buildRadarChartSlice(options) {
   const size2 = normalizeInteger(options.size, DEFAULT_RADAR_SIZE, MIN_RADAR_SIZE);
@@ -88218,12 +88571,12 @@ function buildChartHeaderNode5(id, title2, subtitle, tokens4) {
   const header = v_flex115().id(`${id}-header`).gap(tokens4.space.s2);
   if (hasTitle && title2 !== void 0) {
     header.child(
-      div164().id(`${id}-title`).font_family(HEADING_FONT2).text_size(tokens4.fontSize.sm).line_height(`${tokens4.lineHeight.sm}px`).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(title2)
+      div165().id(`${id}-title`).font_family(HEADING_FONT2).text_size(tokens4.fontSize.sm).line_height(`${tokens4.lineHeight.sm}px`).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(title2)
     );
   }
   if (hasSubtitle && subtitle !== void 0) {
     header.child(
-      div164().id(`${id}-subtitle`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.soft).child(subtitle)
+      div165().id(`${id}-subtitle`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.soft).child(subtitle)
     );
   }
   return header;
@@ -88351,8 +88704,8 @@ function buildLegendNode5(id, seriesList, instance, context, density, tokens4) {
   const tightHeight = `${tokens4.lineHeight.tight}px`;
   const items = seriesList.map((series) => {
     const seriesColor = tokens4.colors[series.colorKey];
-    const markerNode = div164().id(`${id}-legend-marker-${series.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(seriesColor).child(series.marker);
-    const swatchNode = div164().id(`${id}-legend-swatch-${series.id}`).w(LEGEND_SWATCH_WIDTH4).h(LEGEND_SWATCH_HEIGHT4).rounded(tokens4.radius.xs).bg(seriesColor);
+    const markerNode = div165().id(`${id}-legend-marker-${series.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(seriesColor).child(series.marker);
+    const swatchNode = div165().id(`${id}-legend-swatch-${series.id}`).w(LEGEND_SWATCH_WIDTH4).h(LEGEND_SWATCH_HEIGHT4).rounded(tokens4.radius.xs).bg(seriesColor);
     return renderPart({
       instance,
       context,
@@ -88522,7 +88875,7 @@ import { h_flex as h_flex117 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/radial-chart/radial-chart.ts
 import { h_flex as h_flex116, v_flex as v_flex116 } from "gpui-base";
-import { div as div165 } from "gpui-kit";
+import { div as div166 } from "gpui-kit";
 var DEFAULT_CHART_SIZE2 = 188;
 var MIN_CHART_SIZE2 = 100;
 var DEFAULT_RING_THICKNESS = 12;
@@ -88771,7 +89124,7 @@ function renderRadialChart(context, options) {
       part: instance.part("root"),
       container: "column",
       children: [headerNode, emptyNode]
-    }) ?? div165().id(options.id);
+    }) ?? div166().id(options.id);
   }
   const activeIndex = state.activeRingIndex;
   const { ringGeometries, shapes } = resolveCachedRadialVectorData(
@@ -88845,7 +89198,7 @@ function renderRadialChart(context, options) {
     part: instance.part("root"),
     container: "column",
     children: [headerNode, bodyNode, tooltipNode]
-  }) ?? div165().id(options.id);
+  }) ?? div166().id(options.id);
 }
 function buildRadialChartSlice(options) {
   const size2 = normalizeDimension4(options.size, DEFAULT_CHART_SIZE2, MIN_CHART_SIZE2);
@@ -88969,12 +89322,12 @@ function buildChartHeaderNode6(id, title2, subtitle, tokens4) {
   const header = v_flex116().id(`${id}-header`).gap(tokens4.space.s2);
   if (hasTitle && title2 !== void 0) {
     header.child(
-      div165().id(`${id}-title`).font_family(HEADING_FONT2).text_size(tokens4.fontSize.sm).line_height(`${tokens4.lineHeight.sm}px`).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(title2)
+      div166().id(`${id}-title`).font_family(HEADING_FONT2).text_size(tokens4.fontSize.sm).line_height(`${tokens4.lineHeight.sm}px`).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(title2)
     );
   }
   if (hasSubtitle && subtitle !== void 0) {
     header.child(
-      div165().id(`${id}-subtitle`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.soft).child(subtitle)
+      div166().id(`${id}-subtitle`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(`${tokens4.lineHeight.tight}px`).text_color(tokens4.colors.soft).child(subtitle)
     );
   }
   return header;
@@ -89045,8 +89398,8 @@ function buildCenterOverlayNodes(id, rings, activeRing, centerLabel, unit, forma
     secondaryText = centerLabel !== void 0 && centerLabel.length > 0 ? centerLabel : "Average";
   }
   const centerNode = v_flex116().id(`${id}-center`).absolute().inset_0().items_center().justify_center().gap(tokens4.space.s1).children([
-    div165().id(`${id}-center-value`).font_family(READOUT_FONT).text_size(tokens4.fontSize.lg).line_height(headingHeight).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(primaryText),
-    div165().id(`${id}-center-label`).font_family(READOUT_FONT).text_size(tokens4.fontSize.nano).line_height(tightHeight).text_color(tokens4.colors.soft).child(secondaryText)
+    div166().id(`${id}-center-value`).font_family(READOUT_FONT).text_size(tokens4.fontSize.lg).line_height(headingHeight).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child(primaryText),
+    div166().id(`${id}-center-label`).font_family(READOUT_FONT).text_size(tokens4.fontSize.nano).line_height(tightHeight).text_color(tokens4.colors.soft).child(secondaryText)
   ]);
   return [centerNode];
 }
@@ -89061,10 +89414,10 @@ function buildLegendNode6(id, rings, activeRingIndex, unit, formatValue2, instan
     const maxText = formatRingValue(ring.max, formatValue2);
     const percentText = formatPercent3(ring.percent);
     const readoutText = `${valueText} / ${maxText}${unitSuffix} (${percentText})`;
-    const markerNode = div165().id(`${id}-legend-marker-${ring.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(ringColor).child(ring.marker);
-    const swatchNode = div165().id(`${id}-legend-swatch-${ring.id}`).w(LEGEND_SWATCH_SIZE2).h(LEGEND_SWATCH_SIZE2).rounded(tokens4.radius.xs).bg(ringColor);
-    const labelNode = div165().id(`${id}-legend-label-${ring.id}`).flex_1().text_size(tokens4.fontSize.xs).line_height(smHeight).font_weight(isActive ? tokens4.fontWeight.semibold : tokens4.fontWeight.regular).text_color(isActive ? tokens4.colors.foreground : tokens4.colors.soft).child(ring.label);
-    const readoutNode = div165().id(`${id}-legend-value-${ring.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(smHeight).text_color(isActive ? tokens4.colors.foreground : tokens4.colors.muted).child(readoutText);
+    const markerNode = div166().id(`${id}-legend-marker-${ring.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(tightHeight).text_color(ringColor).child(ring.marker);
+    const swatchNode = div166().id(`${id}-legend-swatch-${ring.id}`).w(LEGEND_SWATCH_SIZE2).h(LEGEND_SWATCH_SIZE2).rounded(tokens4.radius.xs).bg(ringColor);
+    const labelNode = div166().id(`${id}-legend-label-${ring.id}`).flex_1().text_size(tokens4.fontSize.xs).line_height(smHeight).font_weight(isActive ? tokens4.fontWeight.semibold : tokens4.fontWeight.regular).text_color(isActive ? tokens4.colors.foreground : tokens4.colors.soft).child(ring.label);
+    const readoutNode = div166().id(`${id}-legend-value-${ring.id}`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).line_height(smHeight).text_color(isActive ? tokens4.colors.foreground : tokens4.colors.muted).child(readoutText);
     return renderPart({
       instance,
       context,
@@ -89209,7 +89562,7 @@ import { h_flex as h_flex118, v_flex as v_flex118 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/radio/radio.ts
 import { v_flex as v_flex117 } from "gpui-base";
-import { div as div166 } from "gpui-kit";
+import { div as div167 } from "gpui-kit";
 var ITEM_PROPS3 = {
   value: "string",
   disabled: "boolean",
@@ -89415,7 +89768,7 @@ function renderRadio(context, options) {
     container: orientation === "horizontal" ? "row" : "column",
     children
   });
-  return rootEl ?? div166().id(options.id);
+  return rootEl ?? div167().id(options.id);
 }
 function syncFields(o) {
   return {
@@ -89580,7 +89933,7 @@ var RADIO_CATALOGUE_ENTRY = {
 import { h_flex as h_flex119, v_flex as v_flex119 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/rating/rating.ts
-import { div as div167 } from "gpui-kit";
+import { div as div168 } from "gpui-kit";
 var RATING_KEYS = [
   "ArrowLeft",
   "ArrowRight",
@@ -89888,7 +90241,7 @@ function renderRating(context, options) {
     tooltip: options.tooltip,
     children: [marksEl, captionEl, clearEl, spinnerEl]
   });
-  return rootEl ?? div167().id(options.id);
+  return rootEl ?? div168().id(options.id);
 }
 function syncRatingFlags(options) {
   return {
@@ -90060,10 +90413,10 @@ var RATING_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/resizable/scene.ts
 import { v_flex as v_flex120 } from "gpui-base";
-import { div as div169 } from "gpui-kit";
+import { div as div170 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/resizable/resizable.ts
-import { div as div168 } from "gpui-kit";
+import { div as div169 } from "gpui-kit";
 var resizablePrimitive = definePrimitive({
   name: "resizable",
   options: {
@@ -90111,7 +90464,7 @@ var resizablePrimitive = definePrimitive({
     };
     const deco = slot({
       role: "presentation",
-      state: projectPartState6
+      state: projectPartState7
     });
     const paneSlot = (suffix) => slot({
       attrs: (s, { id }) => ({ id: `${id}-${suffix}`, "data-orientation": s.orientation })
@@ -90140,7 +90493,7 @@ var resizablePrimitive = definePrimitive({
           pointerDown: (ev, c) => handleDrag("down", ev, c),
           hoverChange: (h, c) => c.store.set({ hovered: !c.state.disabled && h })
         },
-        state: projectPartState6,
+        state: projectPartState7,
         attrs: (s, { id }) => ({
           id: `${id}-handle`,
           "aria-label": s.ariaLabel,
@@ -90200,7 +90553,7 @@ function renderResizable(context, options) {
       }),
       pane("secondPane", clamp4(1 - s.ratio, 0.5, 0, 1), secondPane)
     ]
-  }) ?? div168().id(options.id);
+  }) ?? div169().id(options.id);
 }
 function resolveState(o, prev) {
   const minRatio = clamp4(o.minRatio, 0.2, 0, 1);
@@ -90222,7 +90575,7 @@ function resolveState(o, prev) {
     ariaLabel: o.ariaLabel ?? "Resize panes"
   };
 }
-function projectPartState6(s) {
+function projectPartState7(s) {
   return {
     disabled: s.disabled,
     pending: s.pending,
@@ -90444,21 +90797,21 @@ var RESIZABLE_CATALOGUE_ENTRY = {
   ]
 };
 function frameSplit(t, id, height, content) {
-  return div169().id(id).w_full().h(height).bg(t.colors.surface).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).overflow_hidden().child(content);
+  return div170().id(id).w_full().h(height).bg(t.colors.surface).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).overflow_hidden().child(content);
 }
 function paneBody(t, title2, detail2) {
   return v_flex120().w_full().gap(t.space.s4).children([
-    div169().truncate().font_family(HEADING_FONT2).text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(title2),
-    div169().text_size(t.fontSize.xs).text_color(t.colors.soft).child(detail2)
+    div170().truncate().font_family(HEADING_FONT2).text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(title2),
+    div170().text_size(t.fontSize.xs).text_color(t.colors.soft).child(detail2)
   ]);
 }
 
 // src/lib/simian-herdr-ui/components/scroll-area/scene.ts
 import { h_flex as h_flex120, v_flex as v_flex121 } from "gpui-base";
-import { div as div171 } from "gpui-kit";
+import { div as div172 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/scroll-area/scroll-area.ts
-import { div as div170 } from "gpui-kit";
+import { div as div171 } from "gpui-kit";
 var VERTICAL_KEYS3 = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"];
 var HORIZONTAL_KEYS3 = ["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"];
 function computeScrollThumbMetrics(params) {
@@ -90685,7 +91038,7 @@ function renderScrollArea(context, options) {
     tooltip: tooltip3,
     children: [viewportEl, railEl, spinnerEl]
   });
-  return rootEl ?? div170().id(options.id);
+  return rootEl ?? div171().id(options.id);
 }
 function buildScrollAreaState(options, rawOffset, prevHovered) {
   const viewportSize = Math.max(1, finiteOr3(options.viewportSize, 160));
@@ -90823,7 +91176,7 @@ function sampleList(ctx, lines, density = ctx.density ?? "regular") {
   const inset = typeof padding === "number" ? 2 * padding : (padding?.top ?? padding?.y ?? 0) + (padding?.bottom ?? padding?.y ?? 0);
   const height = tokens4.space.s24;
   const children = lines.map(
-    (line) => div171().h(height).flex_shrink(0).truncate().text_ellipsis_start().child(line)
+    (line) => div172().h(height).flex_shrink(0).truncate().text_ellipsis_start().child(line)
   );
   const contentSize = children.length * height + (children.length - 1) * gap + inset;
   return { children, contentSize, density };
@@ -90833,7 +91186,7 @@ function sampleList(ctx, lines, density = ctx.density ?? "regular") {
 import { v_flex as v_flex122 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/search/search.ts
-import { div as div172 } from "gpui-kit";
+import { div as div173 } from "gpui-kit";
 var searchPrimitive = definePrimitive({
   name: "search",
   controlled: ["value"],
@@ -90870,15 +91223,15 @@ var searchPrimitive = definePrimitive({
   slots: (slot) => ({
     root: slot({
       role: "search",
-      state: projectPartState7,
+      state: projectPartState8,
       attrs: (s) => ({ "aria-label": s.ariaLabel, ...stateAttrs(s) })
     }),
-    icon: slot({ role: "presentation", state: projectPartState7 }),
+    icon: slot({ role: "presentation", state: projectPartState8 }),
     input: slot({
       role: "searchbox",
       focus: (s) => s.hasNativeEditor ? "native" : "tab-stop",
       keys: ["ArrowLeft", "ArrowRight", "Home", "End", "Backspace", "Delete", "Enter", "Escape"],
-      state: projectPartState7,
+      state: projectPartState8,
       attrs: (s) => ({
         "aria-label": s.ariaLabel,
         ...s.placeholder.length > 0 ? { "aria-placeholder": s.placeholder } : {},
@@ -90905,7 +91258,7 @@ var searchPrimitive = definePrimitive({
     count: slot({
       role: "status",
       present: (s) => s.resultCount !== void 0,
-      state: projectPartState7,
+      state: projectPartState8,
       attrs: (s) => ({
         "aria-live": "polite",
         ...s.resultCount === 0 ? { "data-zero-matches": "" } : {}
@@ -90914,13 +91267,13 @@ var searchPrimitive = definePrimitive({
     spinner: slot({
       role: "presentation",
       present: (s) => s.pending,
-      state: projectPartState7
+      state: projectPartState8
     }),
     clear: slot({
       role: "button",
       focus: "tab-stop",
       present: (s) => s.value.length > 0 && !s.disabled && !s.readOnly,
-      state: (s) => ({ ...projectPartState7(s), focused: false }),
+      state: (s) => ({ ...projectPartState8(s), focused: false }),
       attrs: (s) => ({ "aria-label": s.clearLabel }),
       press: ({ api }, event) => {
         api.clear(event?.source ?? "pointer");
@@ -90929,7 +91282,7 @@ var searchPrimitive = definePrimitive({
     shortcut: slot({
       role: "presentation",
       present: (s) => s.shortcutKeys.length > 0 && s.value.length === 0,
-      state: projectPartState7
+      state: projectPartState8
     })
   }),
   agent: { actions: ["setValue", "clear", "reset", "submit"] }
@@ -90989,7 +91342,7 @@ function renderSearch(context, options) {
       row2(instance.part("clear"), { children: ["×"] }),
       row2(shortcutPart, { children: hint })
     ]
-  }) ?? div172().id(options.id);
+  }) ?? div173().id(options.id);
 }
 function buildMeta3(options) {
   const rawCount = options.resultCount;
@@ -91012,7 +91365,7 @@ function stateAttrs(s) {
     ...s.value.length > 0 ? { "data-has-value": "" } : {}
   };
 }
-function projectPartState7({
+function projectPartState8({
   disabled,
   readOnly,
   invalid,
@@ -91428,7 +91781,7 @@ var SELECT_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/separator/scene.ts
 import { h_flex as h_flex122, v_flex as v_flex125 } from "gpui-base";
-import { div as div173 } from "gpui-kit";
+import { div as div174 } from "gpui-kit";
 var SEPARATOR_CATALOGUE_ENTRY = {
   id: "separator",
   title: "Separator",
@@ -91487,26 +91840,26 @@ var SEPARATOR_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         return v_flex125().id("scene-separator-horizontal-sections").w_full().gap(tokens4.space.s10).py(tokens4.space.s10).bg(tokens4.colors.plate).children([
-          div173().id("sink-sep-panel-section-top").px(tokens4.space.s12).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.foreground).child("Active Sessions"),
+          div174().id("sink-sep-panel-section-top").px(tokens4.space.s12).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.foreground).child("Active Sessions"),
           renderSeparator(ctx, {
             id: "sink-sep-horizontal-plain",
             orientation: "horizontal"
           }),
-          div173().id("sink-sep-panel-section-mid").px(tokens4.space.s12).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.foreground).child("Pinned Workspaces"),
+          div174().id("sink-sep-panel-section-mid").px(tokens4.space.s12).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.foreground).child("Pinned Workspaces"),
           renderSeparator(ctx, {
             id: "sink-sep-horizontal-inset-regular",
             orientation: "horizontal",
             inset: true,
             density: "regular"
           }),
-          div173().id("sink-sep-panel-section-low").px(tokens4.space.s12).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.foreground).child("Compact Inset Section"),
+          div174().id("sink-sep-panel-section-low").px(tokens4.space.s12).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.foreground).child("Compact Inset Section"),
           renderSeparator(ctx, {
             id: "sink-sep-horizontal-inset-compact",
             orientation: "horizontal",
             inset: true,
             density: "compact"
           }),
-          div173().id("sink-sep-panel-section-end").px(tokens4.space.s12).text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Recent diagnostics")
+          div174().id("sink-sep-panel-section-end").px(tokens4.space.s12).text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child("Recent diagnostics")
         ]);
       }
     },
@@ -91744,7 +92097,7 @@ function formatPercent4(value) {
 import { h_flex as h_flex124, v_flex as v_flex128 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/sparkline/sparkline.ts
-import { div as div174 } from "gpui-kit";
+import { div as div175 } from "gpui-kit";
 var SPARKLINE_WIDTH_COMPACT = 104;
 var SPARKLINE_WIDTH_REGULAR = 128;
 var SPARKLINE_HEIGHT_COMPACT = 24;
@@ -91951,7 +92304,7 @@ function renderSparkline(context, options) {
     container: "row",
     part: instance.part("root"),
     children: [labelNode, plotFrameNode, readoutNode, emptyNode]
-  }) ?? div174().id(options.id);
+  }) ?? div175().id(options.id);
 }
 function buildSparklineState(options) {
   return computeSparklineState(options, options.values, options.values);
@@ -92085,7 +92438,7 @@ function buildPlotOverlays(input) {
   );
 }
 function buildDotNode(id, left, top, color2, radius2) {
-  return div174().id(id).absolute().left(left).top(top).w(SPARKLINE_EXTREME_DOT_SIZE).h(SPARKLINE_EXTREME_DOT_SIZE).rounded(radius2).bg(color2);
+  return div175().id(id).absolute().left(left).top(top).w(SPARKLINE_EXTREME_DOT_SIZE).h(SPARKLINE_EXTREME_DOT_SIZE).rounded(radius2).bg(color2);
 }
 function buildAriaLabel(label3, latest, min, max, unit, trend) {
   const latestText = formatWithUnit(latest, unit);
@@ -92285,7 +92638,7 @@ var SPARKLINE_CATALOGUE_ENTRY = {
 import { h_flex as h_flex125 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/spinner/spinner.ts
-import { div as div175 } from "gpui-kit";
+import { div as div176 } from "gpui-kit";
 var spinnerPrimitive = definePrimitive({
   name: "spinner",
   options: {
@@ -92364,7 +92717,7 @@ function renderSpinner(context, options) {
     tooltip: tooltip3,
     children: [arcEl, labelEl]
   });
-  return rootEl ?? div175().id(options.id);
+  return rootEl ?? div176().id(options.id);
 }
 function buildSpinnerState(options) {
   const active = options.active !== false;
@@ -92456,7 +92809,7 @@ import { v_flex as v_flex130 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/stepper/stepper.ts
 import { v_flex as v_flex129 } from "gpui-base";
-import { div as div176 } from "gpui-kit";
+import { div as div177 } from "gpui-kit";
 var STEP_SLOT_PROPS_SCHEMA = {
   id: "string",
   index: "number",
@@ -92738,7 +93091,7 @@ function renderStepper(context, options) {
     container,
     children: rootChildren
   });
-  return rootEl ?? div176().id(options.id);
+  return rootEl ?? div177().id(options.id);
 }
 function syncStepperFlags(options) {
   return {
@@ -92988,7 +93341,7 @@ function capitalizeWord4(word) {
 
 // src/lib/simian-herdr-ui/components/table/table.ts
 import { h_flex as h_flex127, v_flex as v_flex131 } from "gpui-base";
-import { div as div177, image as image20 } from "gpui-kit";
+import { div as div178, image as image20 } from "gpui-kit";
 var GRID_KEYS2 = [
   "ArrowUp",
   "ArrowDown",
@@ -93458,7 +93811,7 @@ function renderTable(context, options) {
           tooltip: tip,
           children: [
             hdrGlyph,
-            div177().truncate().child(col.label),
+            div178().truncate().child(col.label),
             put(instance.part("sortIndicator", colProps), {
               container: "row",
               children: [arrow]
@@ -93467,7 +93820,7 @@ function renderTable(context, options) {
         }),
         align
       )
-    ] : [hdrGlyph, div177().truncate().child(col.label)];
+    ] : [hdrGlyph, div178().truncate().child(col.label)];
     return applyColSizing(
       put(instance.part("columnHeader", colProps), {
         container: "row",
@@ -93555,8 +93908,8 @@ function renderTable(context, options) {
   const emptyEl = sortedRows.length === 0 ? put(instance.part("empty"), {
     container: "column",
     children: emptyZone != null ? [emptyZone] : [
-      div177().text_color(env.tokens.colors.foreground).child(s.emptyMessage),
-      emptyDescription ? div177().text_size(env.tokens.fontSize.xs).text_color(env.tokens.colors.soft).child(emptyDescription) : null
+      div178().text_color(env.tokens.colors.foreground).child(s.emptyMessage),
+      emptyDescription ? div178().text_size(env.tokens.fontSize.xs).text_color(env.tokens.colors.soft).child(emptyDescription) : null
     ]
   }) : null;
   const bodyEl = put(instance.part("body"), {
@@ -93580,7 +93933,7 @@ function renderTable(context, options) {
     container: "column",
     styleOverride: width !== void 0 || maxWidth !== void 0 ? { width, maxWidth } : void 0,
     children: [viewportEl]
-  }) ?? div177().id(options.id);
+  }) ?? div178().id(options.id);
 }
 function buildCellNodes(context, tokens4, shared, instance, rowId, col, cellKey, cell, rowDisabled) {
   if (cell.customZone) return [cell.customZone];
@@ -94259,10 +94612,10 @@ var TABS_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/tag/scene.ts
 import { h_flex as h_flex128, v_flex as v_flex133 } from "gpui-base";
-import { div as div179 } from "gpui-kit";
+import { div as div180 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/tag/tag.ts
-import { div as div178, svg as svg34 } from "gpui-kit";
+import { div as div179, svg as svg34 } from "gpui-kit";
 var tagPrimitive = definePrimitive({
   name: "tag",
   options: {
@@ -94412,7 +94765,7 @@ function renderTag(context, options) {
   return row2("root", interactive ? [actionEl, removeEl] : [glyphEl, labelEl, spinnerEl, removeEl], {
     variant,
     tooltip: interactive ? void 0 : options.tooltip
-  }) ?? div178().id(options.id);
+  }) ?? div179().id(options.id);
 }
 function tagFlags(o) {
   return {
@@ -94559,7 +94912,7 @@ var TAG_CATALOGUE_ENTRY = {
               removeFocused: true
             })
           ]),
-          div179().id("scene-tag-truncate-box").max_w(narrowWidth).child(
+          div180().id("scene-tag-truncate-box").max_w(narrowWidth).child(
             renderTag(ctx, {
               id: "sink-tag-long-removable",
               glyphText: "◆",
@@ -94648,7 +95001,7 @@ var TAG_CATALOGUE_ENTRY = {
 import { h_flex as h_flex129, v_flex as v_flex134 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/textarea/textarea.ts
-import { div as div180 } from "gpui-kit";
+import { div as div181 } from "gpui-kit";
 var DEFAULT_ROWS = 3;
 var KEYS = [
   "ArrowLeft",
@@ -94836,7 +95189,7 @@ function renderTextarea(context, options) {
     container: "column",
     tooltip: tooltip3,
     children: [fieldEl, footerEl, messageEl]
-  }) ?? div180().id(options.id);
+  }) ?? div181().id(options.id);
 }
 function buildTextareaFields(options) {
   const validationMessage = options.validationMessage ?? "";
@@ -94870,11 +95223,11 @@ function computeFieldHeightStyle(tokens4, density, s) {
   };
 }
 function buildFooterChildren(id, s) {
-  const items = s.hint ? [div180().id(`${id}-hint`).child(s.hint)] : [];
+  const items = s.hint ? [div181().id(`${id}-hint`).child(s.hint)] : [];
   if (s.showCount || s.maxLength !== null) {
-    if (!s.hint) items.push(div180().flex_1());
+    if (!s.hint) items.push(div181().flex_1());
     const count = s.maxLength !== null ? `${s.value.length} / ${s.maxLength}` : `${s.value.length} chars`;
-    items.push(div180().id(`${id}-count`).child(count));
+    items.push(div181().id(`${id}-count`).child(count));
   }
   return items;
 }
@@ -95013,7 +95366,7 @@ var TEXTAREA_CATALOGUE_ENTRY = {
 import { h_flex as h_flex130, v_flex as v_flex135 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/time-input/time-input.ts
-import { div as div181 } from "gpui-kit";
+import { div as div182 } from "gpui-kit";
 var TIME_SEGMENT_KEYS = [
   "ArrowLeft",
   "ArrowRight",
@@ -95352,7 +95705,7 @@ function renderTimeInput(context, options) {
     tooltip: tooltip3,
     children: [fieldEl, errorEl]
   });
-  return rootEl ?? div181().id(options.id);
+  return rootEl ?? div182().id(options.id);
 }
 function syncTimeFlags(options) {
   const hourCycle = options.hourCycle === 12 ? 12 : 24;
@@ -95500,7 +95853,7 @@ var TIME_INPUT_CATALOGUE_ENTRY = {
 import { v_flex as v_flex136 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/timeline/timeline.ts
-import { div as div182 } from "gpui-kit";
+import { div as div183 } from "gpui-kit";
 var ITEM_SCHEMA = {
   value: "string",
   disabled: "boolean",
@@ -95706,7 +96059,7 @@ function renderTimeline(context, options) {
     part: inst.part("root"),
     container: "column",
     children: rows
-  }) ?? div182().id(options.id);
+  }) ?? div183().id(options.id);
 }
 function extractFlags2(o) {
   const hasSelection = o.value !== void 0 || o.defaultValue !== void 0 || o.onValueChange !== void 0;
@@ -95879,11 +96232,11 @@ var TIMELINE_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/toast/scene.ts
 import { h_flex as h_flex132, v_flex as v_flex138 } from "gpui-base";
-import { div as div184 } from "gpui-kit";
+import { div as div185 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/toast/toast.ts
 import { h_flex as h_flex131, v_flex as v_flex137 } from "gpui-base";
-import { div as div183 } from "gpui-kit";
+import { div as div184 } from "gpui-kit";
 var toastPrimitive = definePrimitive({
   name: "toast",
   options: {
@@ -96116,7 +96469,7 @@ function renderToast(context, options) {
     rootEl,
     "toast"
   );
-  if (rootEl === null) return div183().id(`${options.id}-closed`);
+  if (rootEl === null) return div184().id(`${options.id}-closed`);
   rootEl.on_hover((hovered, cx) => {
     const revBefore = instance.store.version();
     instance.api.setHovered(hovered);
@@ -96234,8 +96587,8 @@ var TOAST_CATALOGUE_ENTRY = {
         const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
         return h_flex132().id("scene-toast-non-interrupting-stack").w_full().gap(tokens4.space.s16).items_start().children([
           v_flex138().id("sink-toast-active-task").flex_grow(tokens4.space.s1).p(tokens4.space.s12).gap(tokens4.space.s8).bg(tokens4.colors.surface).border(tokens4.stroke.hairline).border_color(tokens4.colors.border).rounded(tokens4.radius.sm).children([
-            div184().id("sink-toast-task-heading").text_size(tokens4.fontSize.title).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child("Active workspace task"),
-            div184().id("sink-toast-task-copy").text_size(tokens4.fontSize.sm).text_color(tokens4.colors.soft).whitespace_normal().child(
+            div185().id("sink-toast-task-heading").text_size(tokens4.fontSize.title).font_weight(tokens4.fontWeight.semibold).text_color(tokens4.colors.foreground).child("Active workspace task"),
+            div185().id("sink-toast-task-copy").text_size(tokens4.fontSize.sm).text_color(tokens4.colors.soft).whitespace_normal().child(
               "Focus stays on this task control while transient outcomes appear beside it."
             ),
             renderButton(ctx, {
@@ -96418,7 +96771,7 @@ function resolveQueueState(host2) {
 import { h_flex as h_flex133 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/toggle/toggle.ts
-import { div as div185, svg as svg35 } from "gpui-kit";
+import { div as div186, svg as svg35 } from "gpui-kit";
 var togglePrimitive = definePrimitive({
   name: "toggle",
   options: {
@@ -96599,7 +96952,7 @@ function renderToggle(context, options) {
     extraStates: options.held === true ? ["active"] : void 0,
     tooltip: options.tooltip,
     children: [glyphEl, labelEl, spinnerEl, markEl]
-  }) ?? div185().id(options.id);
+  }) ?? div186().id(options.id);
 }
 function projectTogglePartState(s) {
   return {
@@ -96809,7 +97162,7 @@ import { v_flex as v_flex139 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/token-input/token-input.ts
 import { h_flex as h_flex134 } from "gpui-base";
-import { div as div186 } from "gpui-kit";
+import { div as div187 } from "gpui-kit";
 var DEFAULT_DELIMITERS = ["Enter", ","];
 var EDITOR_KEYS3 = ["Enter", "Backspace", "Delete", "Escape"];
 var tokenInputPrimitive = definePrimitive({
@@ -97176,14 +97529,14 @@ function renderTokenInput(context, options) {
     part: instance.part("count"),
     children: [countText]
   });
-  const footer = messageEl !== null || countEl !== null ? h_flex134().w_full().gap(env.tokens.space.s8).justify_between().items_center().children([messageEl ?? div186(), countEl].filter((n) => n !== null)) : null;
+  const footer = messageEl !== null || countEl !== null ? h_flex134().w_full().gap(env.tokens.space.s8).justify_between().items_center().children([messageEl ?? div187(), countEl].filter((n) => n !== null)) : null;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
     container: "column",
     children: [fieldEl, footer]
   });
-  return rootEl ?? div186().id(options.id);
+  return rootEl ?? div187().id(options.id);
 }
 function syncTokenFlags(o) {
   return {
@@ -97317,7 +97670,7 @@ var TOKEN_INPUT_CATALOGUE_ENTRY = {
 import { h_flex as h_flex135, v_flex as v_flex140 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/toolbar/toolbar.ts
-import { div as div187, svg as svg36 } from "gpui-kit";
+import { div as div188, svg as svg36 } from "gpui-kit";
 var ITEM_PROPS_SCHEMA = {
   id: "string",
   kind: "string",
@@ -97554,7 +97907,7 @@ function renderToolbar(context, options) {
     container,
     children: rootChildren
   });
-  return rootEl ?? div187().id(options.id);
+  return rootEl ?? div188().id(options.id);
 }
 function syncToolbarFlags(options) {
   return {
@@ -97785,10 +98138,10 @@ var TOOLBAR_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/tooltip/scene.ts
 import { h_flex as h_flex136, v_flex as v_flex141 } from "gpui-base";
-import { div as div189 } from "gpui-kit";
+import { div as div190 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/tooltip/tooltip.ts
-import { div as div188 } from "gpui-kit";
+import { div as div189 } from "gpui-kit";
 var tooltipPrimitive = definePrimitive({
   name: "tooltip",
   options: {
@@ -97807,12 +98160,12 @@ var tooltipPrimitive = definePrimitive({
     open: o.open ?? o.defaultOpen ?? false,
     focused: o.focused === true,
     hovered: false,
-    ...extractConfig2(o)
+    ...extractConfig3(o)
   }),
   controlled: ["open"],
   sync: (o) => ({
     ...o.open !== void 0 ? { open: o.open } : {},
-    ...extractConfig2(o)
+    ...extractConfig3(o)
   }),
   api: (context) => {
     const change = createChange(context);
@@ -97844,7 +98197,7 @@ var tooltipPrimitive = definePrimitive({
     root: slot({
       state: projectState7,
       attrs: (s) => ({
-        "data-state": isVisible2(s) ? "open" : "closed",
+        "data-state": isVisible3(s) ? "open" : "closed",
         "data-placement": s.placement,
         ...s.disabled ? { "data-disabled": "" } : {}
       })
@@ -97861,7 +98214,7 @@ var tooltipPrimitive = definePrimitive({
         focus: ({ api }) => api.syncFocus(true),
         blur: ({ api }) => api.syncFocus(false),
         keyDown: (event, { state, api }) => {
-          if (event.key !== "Escape" || !isVisible2(state)) return;
+          if (event.key !== "Escape" || !isVisible3(state)) return;
           event.stopPropagation();
           api.dismiss();
         }
@@ -97869,16 +98222,16 @@ var tooltipPrimitive = definePrimitive({
       state: projectState7,
       attrs: (s, { id }) => ({
         id: `${id}-anchor`,
-        ...isVisible2(s) ? { "aria-describedby": `${id}-surface` } : {},
+        ...isVisible3(s) ? { "aria-describedby": `${id}-surface` } : {},
         ...s.ariaLabel ? { "aria-label": s.ariaLabel } : {},
         ...s.disabled ? { "data-disabled": "" } : {},
-        "data-state": isVisible2(s) ? "open" : "closed",
+        "data-state": isVisible3(s) ? "open" : "closed",
         "data-placement": s.placement
       })
     }),
     surface: slot({
       role: "tooltip",
-      present: isVisible2,
+      present: isVisible3,
       state: projectState7,
       attrs: (s, { id }) => ({
         id: `${id}-surface`,
@@ -97932,9 +98285,9 @@ function renderTooltip(context, options) {
     part: instance.part("root"),
     container: "row",
     children: [anchorEl, surfaceEl]
-  }) ?? div188().id(options.id);
+  }) ?? div189().id(options.id);
 }
-function extractConfig2(o) {
+function extractConfig3(o) {
   return {
     placement: o.placement ?? "top",
     disabled: o.disabled === true,
@@ -97943,11 +98296,11 @@ function extractConfig2(o) {
     interactive: o.interactive ?? true
   };
 }
-function isVisible2(s) {
+function isVisible3(s) {
   return s.open && !s.disabled && s.text.length > 0;
 }
 function projectState7(s) {
-  return { open: isVisible2(s), placement: s.placement, disabled: s.disabled, focused: s.focused };
+  return { open: isVisible3(s), placement: s.placement, disabled: s.disabled, focused: s.focused };
 }
 function applyPlacementAnchor(el, placement) {
   if (placement === "top") el.bottom("100%");
@@ -97957,7 +98310,7 @@ function applyPlacementAnchor(el, placement) {
 }
 function buildSurfaceLines(text2) {
   return text2.includes("\n") ? text2.split("\n").map(
-    (l) => div188().whitespace_normal().child(l.length > 0 ? l : " ")
+    (l) => div189().whitespace_normal().child(l.length > 0 ? l : " ")
   ) : [text2];
 }
 
@@ -98010,7 +98363,7 @@ var TOOLTIP_CATALOGUE_ENTRY = {
                 placement: side,
                 defaultOpen: true,
                 text: `6 px`,
-                anchorZone: div189().id(`sink-tooltip-anchor-box-${side}`).px(tokens4.space.s6).py(tokens4.space.s6).bg(tokens4.colors.raised).border(tokens4.stroke.hairline).border_color(tokens4.colors.edge).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.foreground).child(side.toUpperCase())
+                anchorZone: div190().id(`sink-tooltip-anchor-box-${side}`).px(tokens4.space.s6).py(tokens4.space.s6).bg(tokens4.colors.raised).border(tokens4.stroke.hairline).border_color(tokens4.colors.edge).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.foreground).child(side.toUpperCase())
               })
             )
           )
@@ -98096,7 +98449,7 @@ var TOOLTIP_CATALOGUE_ENTRY = {
 import { v_flex as v_flex142 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/tree/tree.ts
-import { div as div190, svg as svg37 } from "gpui-kit";
+import { div as div191, svg as svg37 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/tree.ts
 function flattenVisibleTree(roots, expandedIds) {
@@ -98673,7 +99026,7 @@ function renderTree(context, options) {
       detailText.length > 0 ? paint(instance.part("ancestryDetail"), { container: "row", children: [detailText] }) : null
     ]
   });
-  return paint(instance.part("root"), { container: "column", children: [ancestryBarEl, treeEl] }) ?? div190().id(options.id);
+  return paint(instance.part("root"), { container: "column", children: [ancestryBarEl, treeEl] }) ?? div191().id(options.id);
 }
 function toSelOpts(o, mode) {
   return {
@@ -98741,9 +99094,9 @@ function buildAncestryTrail(labels2, emptyFallback, fg, soft) {
     if (seg === void 0) continue;
     const isLast = i === labels2.length - 1;
     out.push(
-      div190().text_color(isLast ? fg : soft).child(seg)
+      div191().text_color(isLast ? fg : soft).child(seg)
     );
-    if (!isLast) out.push(div190().text_color(soft).child(" › "));
+    if (!isLast) out.push(div191().text_color(soft).child(" › "));
   }
   return out;
 }
@@ -99014,320 +99367,6 @@ var TREE_CATALOGUE_ENTRY = {
 
 // src/lib/simian-herdr-ui/components/trigger-menu/scene.ts
 import { h_flex as h_flex137 } from "gpui-base";
-
-// src/lib/simian-herdr-ui/components/trigger-menu/trigger-menu.ts
-import { div as div191 } from "gpui-kit";
-var menuControllers = /* @__PURE__ */ new WeakMap();
-var triggerMenuPrimitive = definePrimitive({
-  name: "trigger-menu",
-  options: {
-    open: "boolean",
-    defaultOpen: "boolean",
-    disabled: "boolean",
-    dismissOnEscape: "boolean",
-    dismissOnOutsidePress: "boolean",
-    anchor: "string",
-    onOpenChange: "callback",
-    triggerAriaLabel: "string",
-    menuAriaLabel: "string",
-    hasTriggerLabel: "boolean",
-    hasTriggerGlyph: "boolean",
-    showIndicator: "boolean",
-    hasCustomTrigger: "boolean",
-    closeOnSelect: "boolean",
-    closeOnCheck: "boolean",
-    onReturnFocus: "callback",
-    controller: "value"
-  },
-  state: (options) => ({
-    ...initialPopupState(options, "bottom_left"),
-    returnFocusTarget: formatPartAddress(options.id ?? "trigger-menu", "trigger", ""),
-    ...extractConfig3(options)
-  }),
-  controlled: ["open"],
-  sync: (options) => ({
-    ...syncPopupState(options, "bottom_left"),
-    ...extractConfig3(options)
-  }),
-  api: (context) => {
-    const triggerAddress = formatPartAddress(context.id, "trigger", "");
-    let pendingFocus = null;
-    const popup = createPopup(context, {
-      openOnArrowKeys: true,
-      onReturnFocus: (targetAddress) => context.options().onReturnFocus?.(targetAddress)
-    });
-    const open = (reason = "imperative", source = "programmatic", focusEdge = null) => {
-      const opened = popup.openPopup(reason, source, triggerAddress);
-      if (opened) pendingFocus = focusEdge;
-      return opened;
-    };
-    const close = (reason = "imperative", source = "programmatic") => {
-      pendingFocus = null;
-      return popup.closePopup(reason, source);
-    };
-    const toggle2 = (reason = "trigger-press", source = "pointer") => popup.isOpen() ? close(reason, source) : open(reason, source, source === "keyboard" ? "first" : null);
-    const handleTriggerKeyDown = (event) => {
-      const snap = context.store.get();
-      if (snap.disabled) return false;
-      if (event.key === "Escape" && popup.isOpen() && snap.dismissOnEscape) {
-        pendingFocus = null;
-        return popup.handleTriggerKeyDown(event, triggerAddress);
-      }
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        const edge = event.key === "ArrowUp" ? "last" : "first";
-        if (!popup.isOpen()) {
-          const opened = popup.handleTriggerKeyDown(event, triggerAddress);
-          if (opened) pendingFocus = edge;
-          return opened;
-        }
-        event.stopPropagation();
-        pendingFocus = edge;
-        return true;
-      }
-      return false;
-    };
-    return {
-      isOpen: () => isVisible3(context.store.get()),
-      getAnchor: () => context.store.get().anchor,
-      setOpen: popup.setOpen,
-      open,
-      close,
-      toggle: toggle2,
-      handleTriggerKeyDown,
-      handleSurfaceKeyDown: (event) => {
-        pendingFocus = null;
-        return popup.handleSurfaceKeyDown(event);
-      },
-      handleOutsidePress: () => {
-        pendingFocus = null;
-        return popup.handleOutsidePress();
-      },
-      consumePendingFocus: () => {
-        const next = pendingFocus;
-        pendingFocus = null;
-        return next;
-      }
-    };
-  },
-  slots: (slot) => {
-    const own = slot;
-    const surf = slot;
-    return {
-      root: own({
-        state: projectPartState8,
-        attrs: (s) => ({
-          "data-state": isVisible3(s) ? "open" : "closed",
-          "data-anchor": s.anchor,
-          ...s.disabled ? { "data-disabled": "" } : {}
-        })
-      }),
-      trigger: own({
-        role: "button",
-        focus: "tab-stop",
-        keys: ["ArrowDown", "ArrowUp", "Escape"],
-        state: projectPartState8,
-        attrs: (s, { id }) => {
-          const visible2 = isVisible3(s);
-          return {
-            id: `${id}-trigger`,
-            "aria-haspopup": "menu",
-            "aria-expanded": visible2 ? "true" : "false",
-            ...visible2 ? { "aria-controls": `${id}-menu` } : {},
-            ...s.triggerAriaLabel !== void 0 ? { "aria-label": s.triggerAriaLabel } : {},
-            ...s.disabled ? { "data-disabled": "" } : {},
-            "data-state": visible2 ? "open" : "closed",
-            "data-anchor": s.anchor
-          };
-        },
-        press: ({ api }, event) => {
-          const source = event?.source ?? "pointer";
-          api.toggle(source === "keyboard" ? "trigger-key" : "trigger-press", source);
-        },
-        on: { keyDown: (event, { api }) => api.handleTriggerKeyDown(event) }
-      }),
-      triggerGlyph: own({
-        role: "presentation",
-        present: (s) => !s.hasCustomTrigger && s.hasTriggerGlyph,
-        state: projectPartState8
-      }),
-      triggerLabel: own({
-        present: (s) => !s.hasCustomTrigger && s.hasTriggerLabel,
-        state: projectPartState8
-      }),
-      indicator: own({
-        role: "presentation",
-        present: (s) => !s.hasCustomTrigger && s.showIndicator,
-        state: projectPartState8,
-        attrs: (s) => ({ "data-state": isVisible3(s) ? "open" : "closed" })
-      }),
-      surface: surf({
-        present: isVisible3,
-        keys: ["Escape"],
-        state: projectSurfaceState2,
-        attrs: (s, { id }) => ({
-          id: `${id}-surface`,
-          "data-state": "open",
-          "data-anchor": s.anchor
-        }),
-        on: { keyDown: (event, { api }) => api.handleSurfaceKeyDown(event) }
-      })
-    };
-  },
-  agent: { actions: ["setOpen", "open", "close", "toggle"] }
-});
-function renderTriggerMenu(context, options) {
-  const env = resolveRenderEnvironment(context);
-  const triggerLabel = options.triggerLabel?.trim() ?? "";
-  const triggerGlyph = options.triggerGlyph?.trim() ?? "";
-  const instance = mountPrimitive(
-    triggerMenuPrimitive,
-    {
-      ...options,
-      hasTriggerLabel: triggerLabel.length > 0,
-      hasTriggerGlyph: triggerGlyph.length > 0,
-      hasCustomTrigger: options.triggerZone !== void 0,
-      onReturnFocus: (targetAddress) => {
-        restoreTriggerFocus(env.host, targetAddress);
-        options.onReturnFocus?.(targetAddress);
-      }
-    },
-    env,
-    options.instance
-  );
-  let menuController = menuControllers.get(instance);
-  if (menuController === void 0) {
-    menuController = createMenuController();
-    menuControllers.set(instance, menuController);
-  }
-  const s = instance.getState();
-  const visible2 = isVisible3(s);
-  const emit = (name, extra) => renderPart({
-    instance,
-    context,
-    density: options.density,
-    part: instance.part(name),
-    ...extra
-  });
-  const triggerEl = emit("trigger", {
-    container: "row",
-    variant: s.hasCustomTrigger ? "custom" : options.triggerVariant ?? "default",
-    tone: s.hasCustomTrigger ? void 0 : options.triggerTone,
-    size: s.hasCustomTrigger ? void 0 : options.triggerSize,
-    focused: options.focused,
-    tooltip: options.tooltip,
-    notifyOnActivation: true,
-    children: options.triggerZone !== void 0 ? [options.triggerZone] : [
-      emit("triggerGlyph", {
-        container: "row",
-        children: triggerGlyph.length > 0 ? [triggerGlyph] : []
-      }),
-      emit("triggerLabel", { children: triggerLabel.length > 0 ? [triggerLabel] : [] }),
-      emit("indicator", { container: "row", children: [visible2 ? "▴" : "▾"] })
-    ]
-  });
-  let surfaceEl = null;
-  if (visible2 && env.anchorVisible) {
-    const menuId = `${instance.id}-menu`;
-    const focusEdge = instance.api.consumePendingFocus();
-    const targetItem = focusEdge !== null ? findEdgeEnabledItem(options.items, focusEdge) : void 0;
-    if (targetItem !== void 0) {
-      env.host?.focusPart(
-        formatPartAddress(menuId, resolveMenuItemSlot(targetItem), targetItem.id)
-      );
-      menuController.call((api) => api.focus(targetItem.id));
-    }
-    const menuEl = renderMenu(context, {
-      id: menuId,
-      items: options.items,
-      ariaLabel: s.menuAriaLabel ?? (triggerLabel.length > 0 ? void 0 : s.triggerAriaLabel ?? "Menu"),
-      ariaLabelledBy: s.menuAriaLabel === void 0 && triggerLabel.length > 0 ? `${instance.id}-trigger` : void 0,
-      loop: options.loop,
-      disabled: s.disabled,
-      checkedIds: options.checkedIds,
-      defaultCheckedIds: options.defaultCheckedIds,
-      onCheckedIdsChange: options.onCheckedIdsChange,
-      radioValues: options.radioValues,
-      defaultRadioValues: options.defaultRadioValues,
-      onRadioValuesChange: options.onRadioValuesChange,
-      density: options.density,
-      controller: menuController,
-      onAction: (itemId) => {
-        options.onAction?.(itemId);
-        if (s.closeOnSelect) {
-          instance.api.close("item-select", env.host?.interactions().lastSource ?? "pointer");
-        }
-      },
-      onCheckedChange: (itemId, checked) => {
-        options.onCheckedChange?.(itemId, checked);
-        if (s.closeOnSelect && s.closeOnCheck) {
-          instance.api.close("item-select", env.host?.interactions().lastSource ?? "pointer");
-        }
-      },
-      onDismiss: (reason) => {
-        if (s.dismissOnEscape) instance.api.close(reason, "keyboard");
-      }
-    });
-    if (targetItem !== void 0) menuController.call((api) => api.focus(targetItem.id));
-    surfaceEl = emit("surface", {
-      container: "column",
-      variant: s.anchor,
-      notifyOnActivation: true,
-      children: [menuEl]
-    });
-  }
-  const anchoredEl = renderAnchoredPopup({
-    motion: { owner: instance, env },
-    id: `${instance.id}-popup`,
-    trigger: triggerEl ?? div191().id(`${instance.id}-trigger-fallback`),
-    open: visible2,
-    surface: surfaceEl,
-    anchor: s.anchor,
-    dismissOnOutsidePress: s.dismissOnOutsidePress,
-    onOutsidePress: () => instance.api.handleOutsidePress()
-  });
-  return emit("root", { container: "row", children: [anchoredEl] }) ?? div191().id(options.id);
-}
-function extractConfig3(options) {
-  return {
-    triggerAriaLabel: options.triggerAriaLabel?.trim() || void 0,
-    menuAriaLabel: options.menuAriaLabel?.trim() || void 0,
-    hasTriggerLabel: options.hasTriggerLabel === true,
-    hasTriggerGlyph: options.hasTriggerGlyph === true,
-    showIndicator: options.showIndicator !== false,
-    hasCustomTrigger: options.hasCustomTrigger === true,
-    closeOnSelect: options.closeOnSelect !== false,
-    closeOnCheck: options.closeOnCheck !== false
-  };
-}
-function isVisible3(state) {
-  return state.open && !state.disabled;
-}
-function projectPartState8(state) {
-  return {
-    open: isVisible3(state),
-    disabled: state.disabled,
-    anchor: state.anchor,
-    hasCustomTrigger: state.hasCustomTrigger
-  };
-}
-function projectSurfaceState2(state) {
-  const { disabled: _disabled, ...rest } = projectPartState8(state);
-  return rest;
-}
-function findEdgeEnabledItem(items, edge) {
-  const enabled = items.filter((entry) => {
-    const kind = entry.kind ?? "action";
-    return kind !== "separator" && kind !== "label" && entry.disabled !== true;
-  });
-  return edge === "last" ? enabled[enabled.length - 1] : enabled[0];
-}
-function resolveMenuItemSlot(entry) {
-  if (entry.kind === "checkbox") return "checkboxItem";
-  if (entry.kind === "radio") return "radioItem";
-  return "item";
-}
-
-// src/lib/simian-herdr-ui/components/trigger-menu/scene.ts
 var WORKSPACE_ACTION_ITEMS = [
   { id: "lbl-session", kind: "label", label: "Session" },
   { id: "reload", label: "Reload pane", glyph: "↻", shortcutKeys: ["Ctrl", "R"] },
@@ -102410,7 +102449,7 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
     h_flex146().items_center().justify_between().child(
       div202().flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.titleXs).text_color(t.text).child(site.name)
     ).child(
-      button2(t, {
+      button(t, {
         variant: "bare-icon",
         id: "atlas-close",
         icon: ICONS.close,
@@ -102426,7 +102465,7 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
   if (site.parent) {
     const ancestor = site.parent;
     panel3.child(
-      button2(t, {
+      button(t, {
         id: "atlas-parent",
         size: "sm",
         label: `↑ ${ancestor.name}`,
@@ -102459,14 +102498,14 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
   }
   return panel3.child(
     h_flex146().items_center().gap(SPACE.s6).child(
-      button2(t, {
+      button(t, {
         id: "atlas-focus",
         size: "sm",
         label: "Focus",
         onClick: (cx) => focus2(site, cx)
       })
     ).child(
-      button2(t, {
+      button(t, {
         id: "atlas-tree",
         size: "sm",
         label: "Show in Tree",
@@ -102477,7 +102516,7 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
     ).when(
       "role" in source && p.canPeek(source),
       (el) => el.child(
-        button2(t, {
+        button(t, {
           id: "atlas-peek",
           size: "sm",
           label: "Peek",
@@ -103729,7 +103768,7 @@ function planet(p, parent, z, name) {
       div207().w_full().text_size(TEXT_SIZE.compact * Math.max(z, 0.9)).truncate().text_color(task.quiet ? t.textMuted : t.text).id(`tree-task-${body.id}`).tooltip(task.text).child(task.text)
     );
     const footer = h_flex148().w_full().items_center().justify_between().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
-      waiting ? button2(t, {
+      waiting ? button(t, {
         id: `tree-request-${waiting.id}`,
         label: alertText,
         tooltip: alertText,
@@ -103748,7 +103787,7 @@ function planet(p, parent, z, name) {
     const available = p.canPeek(body) && !lastKnown;
     const hint = available ? "Look at terminal (read only)" : lastKnown ? "Machine unavailable" : body.paneId === null ? "No attached terminal pane" : "Available for connected Live terminals";
     footer.child(
-      button2(t, {
+      button(t, {
         id: `tree-peek-${body.id}`,
         label: "Peek",
         size: "xs",
@@ -103798,7 +103837,7 @@ var TreeView = class {
     const { camera, index, reveal } = p;
     const canvas = div208().relative().size_full().overflow_hidden();
     if (!index.machineById.size)
-      return canvas.child(emptyState2(p.t, { variant: "box", title: "No machines reported" }));
+      return canvas.child(emptyState(p.t, { variant: "box", title: "No machines reported" }));
     const initial = this.branches.initialFocus(index);
     if (reveal && reveal.kind !== "machine") this.branches.reveal(reveal, index);
     const forest = this.branches.layout(index);
@@ -103861,7 +103900,7 @@ var TreeView = class {
         else jump.left(SPACE.s8);
         canvas.child(
           jump.child(
-            button2(p.t, {
+            button(p.t, {
               id: right ? "tree-more-right" : "tree-more-left",
               label: right ? `${text2} →` : `← ${text2}`,
               size: "sm",
@@ -103934,7 +103973,7 @@ function trail(p, path, selected) {
       items: moon ? [...items, { label: moon.label, current: true }] : items
     })
   ).child(
-    button2(t, {
+    button(t, {
       id: "tree-in-universe",
       label: p.canvasWidth > 520 ? "Show in Universe" : "Universe",
       icon: ICONS.universe,
@@ -103979,7 +104018,7 @@ function spatialStage(p, controls, mode, change, scene) {
       toolbar2.child(
         div209().px(SPACE.s6).text_size(TEXT_SIZE.caption).text_color(t.text).child(`${Math.round(camera.zoom * 100)}%`)
       );
-    const tool = (id, label3, tip, click) => button2(t, { id: `spatial-${id}`, label: label3, tooltip: tip, size: "xs", onClick: click });
+    const tool = (id, label3, tip, click) => button(t, { id: `spatial-${id}`, label: label3, tooltip: tip, size: "xs", onClick: click });
     toolbar2.child(
       tool("out", "−", "Zoom out", (cx) => {
         controls.step(0.8);
@@ -106102,6 +106141,9 @@ var FactorySettings = class {
     this.live = live;
     this.sync = sync;
   }
+  get allPaused() {
+    return this.live.allPaused;
+  }
   guideCount = null;
   guideRequest = 0;
   showingGuide = false;
@@ -107406,6 +107448,7 @@ var RegisteredBoards = class {
 
 // src/mods/simian-space/runtime/live-factories.ts
 var LiveFactories = class {
+  allPaused = false;
   factories = null;
   state = { kind: "never-loaded" };
   cacheNotice = null;
@@ -107439,6 +107482,7 @@ var LiveFactories = class {
   update(entries) {
     this.initialized = true;
     this.notice = null;
+    this.allPaused = entries.length > 0 && entries.every((entry) => entry.paused);
     this.boards.update(entries.filter((e) => !e.paused));
     this.publish();
   }
@@ -108663,7 +108707,7 @@ function renderActionNoticeBar(t, message, onDismiss, focused = false) {
     tone: "danger",
     variant: "strip",
     contentZone: div213().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
-    actionZone: button2(t, {
+    actionZone: button(t, {
       id: "action-notice-dismiss",
       label: "Dismiss",
       tone: "surface",
@@ -108694,7 +108738,7 @@ function renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedI
   ).when(
     isInspectingEvent,
     (el) => el.child(
-      button2(t, {
+      button(t, {
         id: "return-to-live",
         label: modePresentation.returnFromEventLabel,
         icon: ICONS.live,
@@ -108714,7 +108758,7 @@ function renderTimelineStrip(props2, focusedId) {
   const footerEvents = recentEventsAsc(index.eventsDesc, FOOTER_EVENT_LIMIT);
   return h_flex153().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6).overflow_hidden().children(
     footerEvents.length > 0 ? footerEvents.map((ev) => renderTimelinePip(props2, ev, focusedId)) : [
-      emptyState2(t, {
+      emptyState(t, {
         variant: "inline",
         tone: "dim",
         size: "sm",
@@ -108728,7 +108772,7 @@ function renderTimelinePip(props2, ev, focusedId) {
   const selected = replayEventId === ev.id;
   const eventTitle = formatEventTitle(ev);
   const id = `tl-pip-${ev.id}`;
-  return button2(t, {
+  return button(t, {
     id,
     tone: "ghost-clear",
     size: "pip",
@@ -108829,7 +108873,7 @@ function renderLegendSummary(t, unknown) {
   return v_flex158().gap(SPACE.s4).children(legendRows(t, unknown));
 }
 function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
-  return panel2(t, {
+  return panel(t, {
     surface: "panel",
     padding: "md",
     gap: "md",
@@ -108839,9 +108883,9 @@ function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
     ).child(
       div215().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
     ),
-    itemZones: [separator2(t)],
+    itemZones: [separator(t)],
     footerZone: h_flex155().w_full().gap(SPACE.s6).child(
-      button2(t, {
+      button(t, {
         id: "rail-peer-prev",
         label: "Prev",
         tone: "ghost",
@@ -108851,7 +108895,7 @@ function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
         onClick: (cx) => handlers.onPeerPrev(cx)
       })
     ).child(
-      button2(t, {
+      button(t, {
         id: "rail-peer-next",
         label: "Next",
         tone: "ghost",
@@ -108864,12 +108908,12 @@ function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
   });
 }
 function renderUniverseLegendCard(t, hasUnknownStatus) {
-  return panel2(t, {
+  return panel(t, {
     surface: "panel",
     padding: "md",
     gap: "snug",
     headerZone: sectionEyebrow(t, "Legend & Signals"),
-    itemZones: [...legendRows(t, hasUnknownStatus), separator2(t)],
+    itemZones: [...legendRows(t, hasUnknownStatus), separator(t)],
     footerZone: div215().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Click to inspect or double-click to zoom.")
   });
 }
@@ -108904,7 +108948,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers,
       )
     )
   ) : null;
-  return panel2(t, {
+  return panel(t, {
     surface: "panel",
     padding: narrow && history ? "xs" : "md",
     gap: "md",
@@ -108916,9 +108960,9 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers,
     contentZone: renderCurrentBoard(t, active, focusedId, handlers, hasOverview),
     itemZones: [
       ...chart ? [chart] : [],
-      separator2(t),
+      separator(t),
       renderFactoryMetricsList(t, active, nowMs, focusedId, handlers),
-      separator2(t)
+      separator(t)
     ],
     footerZone: renderFactoryGlyphKey(t)
   });
@@ -109055,7 +109099,7 @@ function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
       accent: attentionTotal > 0 ? t.blocked : t.textDim
     })
   );
-  return panel2(t, {
+  return panel(t, {
     surface: "dense",
     padding: narrowWindow ? "compact" : "md",
     gap: narrowWindow ? "compact" : "md",
@@ -109066,7 +109110,7 @@ function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
       alignCenter: false,
       role: null
     }),
-    contentZone: separator2(t),
+    contentZone: separator(t),
     footerZone: metricsStack
   });
 }
@@ -109101,7 +109145,7 @@ function renderLeftRail(props2) {
   const showLowerCards = !(narrowWindow && props2.inspectorOpen);
   if (props2.compactMap && (tab === "universe" || tab === "tree")) {
     const items2 = NAV_ITEMS.map(
-      (item) => button2(t, {
+      (item) => button(t, {
         id: `nav-${item.id}`,
         icon: item.icon,
         tooltip: item.tip,
@@ -109112,10 +109156,10 @@ function renderLeftRail(props2) {
         onClick: (cx) => handlers.onSelectTab(item.id, cx)
       }).accessibility_label(item.label)
     );
-    items2.push(separator2(t));
+    items2.push(separator(t));
     if (coldStartSystem)
       items2.push(
-        button2(t, {
+        button(t, {
           id: "current-system",
           icon: ICONS.focus,
           tooltip: `${coldStartSystem.heading} · ${coldStartSystem.system.name}`,
@@ -109127,7 +109171,7 @@ function renderLeftRail(props2) {
       );
     if (showLowerCards && (snapshot.registered || !props2.factoryBoardConfigured))
       items2.push(
-        button2(t, {
+        button(t, {
           id: "rail-board-setup",
           label: snapshot.factories.length > 0 ? String(snapshot.factories.length) : "+",
           tooltip: snapshot.factories.length > 0 ? "Open Factories" : "No factories yet, add one",
@@ -109141,7 +109185,7 @@ function renderLeftRail(props2) {
       for (const prev of [true, false]) {
         const id = prev ? "rail-peer-prev" : "rail-peer-next";
         items2.push(
-          button2(t, {
+          button(t, {
             id,
             label: prev ? "‹" : "›",
             tooltip: prev ? "Previous peer ([)" : "Next peer (])",
@@ -109261,7 +109305,7 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
 }
 function renderBackButton(props2, focusedId) {
   const { t, canGoBack, narrowWindow, handlers } = props2;
-  return button2(t, {
+  return button(t, {
     id: "top-back",
     ...narrowWindow ? {} : { label: "Back" },
     icon: ICONS.back,
@@ -109396,7 +109440,7 @@ function renderModeToggle(props2, focusedId) {
 }
 function renderCloseOverlayButton(props2, focusedId) {
   const { t, handlers } = props2;
-  return button2(t, {
+  return button(t, {
     id: "top-close-overlay",
     icon: ICONS.close,
     tone: "quiet",

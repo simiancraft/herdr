@@ -1,9 +1,11 @@
 import { h_flex, type InputState, v_flex } from 'gpui-base';
 import { type Context, div, image, type NativeElement } from 'gpui-kit';
 import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { renderCard } from '../../../lib/simian-herdr-ui/components/card/card.ts';
 import { renderCheckbox } from '../../../lib/simian-herdr-ui/components/checkbox/checkbox.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { ART } from '../model/assets.ts';
 import { parseBoardUrl } from '../model/board-url.ts';
 import { formatAgeAgo } from '../model/format/time.ts';
 import type { SimianSpaceSnapshot } from '../model/types.ts';
@@ -54,15 +56,35 @@ export function renderRegistration(
       disabled: disabled || state.busy,
       onClick,
     });
+  if (add) {
+    const paused = state.allPaused;
+    const card = renderCard(
+      { skin: SIMIAN_SPACE_SKIN, tokens: simianSpaceTokens() },
+      {
+        id: 'registration-welcome',
+        title: paused ? 'All factories are paused' : 'Your first factory',
+        artSrc: ART.galaxy,
+        bodyZone: label(
+          paused
+            ? 'In Settings, choose More › Resume on a paused factory.'
+            : 'A factory is a read-only view of a GitHub Projects board.',
+        ),
+        footerZone: action('open', paused ? 'Resume a factory' : '+ Add factory', add),
+      },
+    );
+    return scrollArea({
+      id: 'registered-factories',
+      fill: true,
+      padding: SPACE.s16,
+      align: 'center',
+      itemZones: [v_flex().w_full().max_w(480).flex_none().child(card)],
+    });
+  }
   const entries = state.register?.entries ?? [];
   const items: NativeElement[] = [];
   const top = panel().child(label('Factories', true));
   items.push(top);
-  if (add)
-    top
-      .child(label('No active factories. Add a board or resume a paused factory in Settings.'))
-      .child(action('open', '+ Add factory', add));
-  else if (snapshot.mode === 'demo')
+  if (snapshot.mode === 'demo')
     top
       .child(label('Demo uses fictional boards. Switch to Live to manage this home’s factories.'))
       .child(action('live', 'Switch to Live', toggle));

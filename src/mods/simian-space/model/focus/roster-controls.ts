@@ -1,3 +1,23 @@
+import { STATUS_PRESENTATION } from '../presentation.ts';
+import type { AgentStatus } from '../types.ts';
+
+export function directionLabel(order: AgentOrder, descending: boolean, first?: AgentStatus) {
+  switch (order) {
+    case 'priority':
+      return 'Pinned first';
+    case 'status':
+      return first && first !== 'unknown'
+        ? `${STATUS_PRESENTATION[first].label} first`
+        : 'No status';
+    case 'type':
+    case 'model':
+    case 'provider':
+      return descending ? 'Z to A' : 'A to Z';
+    default:
+      return descending ? 'High first' : 'Low first';
+  }
+}
+
 const layouts = { combined: 'Combined', list: 'List', tiles: 'Tiles' } as const;
 export const orders = {
   priority: 'Priority',

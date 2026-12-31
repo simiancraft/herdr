@@ -11,8 +11,8 @@ import { formatCountNoun } from './grammar.ts';
 
 export const AGENT_USAGE_SWITCH_ID = 'settings-agent-usage-switch';
 export const AGENT_USAGE_SWITCH_LABEL = 'Read session records';
-export const AGENT_USAGE_OFF_TOOLTIP = 'Token numbers are off · Click to open Settings > Data';
-export const AGENTS_USAGE_OFF_BANNER = 'Token numbers are off. Switch on in Settings';
+export const AGENT_USAGE_OFF_TOOLTIP = `Turn on “${AGENT_USAGE_SWITCH_LABEL}” in Settings > Data for messages, token rates, and context.`;
+export const AGENTS_USAGE_OFF_BANNER = `${AGENT_USAGE_SWITCH_LABEL} · Off · Settings › Data`;
 export const AGENT_USAGE_SAVE_ERROR_MESSAGE =
   'Could not save this choice. It applies until this window closes.';
 export const AGENT_USAGE_RETRY_SAVE_ID = 'settings-agent-usage-retry-save';

@@ -12,7 +12,7 @@ import {
   TERMINAL_AGE_TOOLTIP,
 } from '../../../model/format/agent.ts';
 import { formatAgeLabel, formatShortAge } from '../../../model/format/time.ts';
-import { usageText } from '../../../model/format/usage.ts';
+import { AGENT_USAGE_OFF_TOOLTIP, usageText } from '../../../model/format/usage.ts';
 import type { ScanEmphasisLevel } from '../../../model/select/scan.ts';
 import { scanEmphasis } from '../../../model/select/scan.ts';
 import type { Body, ScanMode } from '../../../model/types.ts';
@@ -250,7 +250,7 @@ export function renderPeerMetricsPlate(
     .px(SPACE.s10)
     .py(SPACE.s6)
     .bg(t.scrimPlate)
-    .tooltip(opts.usage === 'off' ? 'Token numbers off' : usageText(planet).tip)
+    .tooltip(opts.usage === 'off' ? AGENT_USAGE_OFF_TOOLTIP : usageText(planet).tip)
     .child(headerBlock)
     .child(
       planet.contextUsed === null
