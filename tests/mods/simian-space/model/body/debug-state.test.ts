@@ -4,6 +4,7 @@ import {
   needsLiveMapRegen,
   needsLiveTimerSync,
   needsSurfaceRegen,
+  needsSvgWeatherTimerSync,
   reduceDebugState,
 } from '../../../../../src/mods/simian-space/model/body/debug-state.ts';
 
@@ -76,5 +77,31 @@ describe('debug screen state reducer', () => {
     expect(state.liveSpherePlaying).toBe(false);
     expect(state.liveGlowEnabled).toBe(false);
     expect(state.liveSphereAngleRad).toBeCloseTo(startAngle + 0.5, 6);
+  });
+
+  test('SVG planet controls update world, glow, moving weather (enabling FPS HUD), and per-size step rates', () => {
+    expect(needsSvgWeatherTimerSync({ type: 'set-svg-world', world: 'arid' })).toBe(true);
+    expect(needsSvgWeatherTimerSync({ type: 'set-svg-weather-moving', moving: true })).toBe(true);
+    expect(needsSvgWeatherTimerSync({ type: 'set-svg-weather-rate', size: 256, rateHz: 2 })).toBe(
+      true,
+    );
+    expect(needsSvgWeatherTimerSync({ type: 'toggle-svg-glow' })).toBe(false);
+
+    let state = createInitialDebugState();
+    expect(state.svgWorld).toBe('ocean');
+    expect(state.svgGlowEnabled).toBe(true);
+    expect(state.svgWeatherMoving).toBe(false);
+    expect(state.svgWeatherRates).toEqual({ 256: 1, 96: 6, 32: 8 });
+
+    state = reduceDebugState(state, { type: 'set-svg-world', world: 'vesper' });
+    state = reduceDebugState(state, { type: 'toggle-svg-glow' });
+    state = reduceDebugState(state, { type: 'set-svg-weather-moving', moving: true });
+    state = reduceDebugState(state, { type: 'set-svg-weather-rate', size: 96, rateHz: 4 });
+
+    expect(state.svgWorld).toBe('vesper');
+    expect(state.svgGlowEnabled).toBe(false);
+    expect(state.svgWeatherMoving).toBe(true);
+    expect(state.showFps).toBe(true);
+    expect(state.svgWeatherRates[96]).toBe(4);
   });
 });

@@ -46880,7 +46880,7 @@ function buildOrbitSpinSvg() {
 }
 
 // src/mods/simian-space/io/svg-planet-assets.ts
-import { mkdir as mkdir2, writeFile as writeFile2 } from "fs/promises";
+import { mkdir as mkdir2, unlink as unlink2, writeFile as writeFile2 } from "fs/promises";
 import { appHome as appHome2, checking as checking3 } from "herdr";
 import { join as join2 } from "path";
 
@@ -46948,6 +46948,363 @@ var FilterGraph = class {
     this.nodes.push(node);
     this.handles.add(field);
     return field;
+  }
+};
+
+// src/mods/simian-space/model/planet/renderer.ts
+function adaptRenderer(root, renderer, pixelSize) {
+  if (Number.isFinite(pixelSize) === false || pixelSize <= 0)
+    throw new RangeError("Expected a positive finite pixel size");
+  const adapt = (node, isRoot) => {
+    const attrs = { ...node.attributes };
+    if (isRoot) {
+      attrs.width = String(renderer === "host" ? pixelSize / 2 : pixelSize);
+      attrs.height = attrs.width;
+    }
+    if (renderer === "host" && node.kind === "feDisplacementMap") {
+      const scale = Number(attrs.scale);
+      if (Number.isFinite(scale) === false || scale < 0)
+        throw new RangeError("Host displacement requires a nonnegative finite scale");
+      attrs.scale = String(Math.sqrt(scale));
+    }
+    return element(
+      node.kind,
+      attrs,
+      node.children.map((child) => adapt(child, false)),
+      node.text
+    );
+  };
+  return adapt(root, true);
+}
+
+// src/mods/simian-space/model/planet/definition.ts
+function range(value, min, max, name) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max)
+    throw new RangeError(`${name} must be in [${min}, ${max}]`);
+  return value;
+}
+function color(value) {
+  if (value.length !== 3) throw new RangeError("Expected three color channels");
+  return [
+    range(value[0], 0, 1, "Color"),
+    range(value[1], 0, 1, "Color"),
+    range(value[2], 0, 1, "Color")
+  ];
+}
+
+// src/mods/simian-space/model/planet/lighting.ts
+function resolveLighting(vector, scale) {
+  const length = Math.hypot(...vector);
+  if (vector.length !== 3 || !vector.every(Number.isFinite) || !Number.isFinite(length) || length < 1e-9)
+    throw new RangeError("Expected a nonzero finite light vector");
+  const [x, y, z] = [vector[0] / length, vector[1] / length, vector[2] / length];
+  const row = (a, b, c) => [-2 * a, -2 * b, c, 0, a + b];
+  const diffuse = row(x, y, z);
+  const half = Math.hypot(x, y, z + 1);
+  return {
+    diffuse: [...diffuse, ...diffuse, ...diffuse, 0, 0, 0, 0, 1].join(" "),
+    specular: half < 1e-9 ? "0 0 0 0 0" : row(x / half, y / half, (z + 1) / half).join(" "),
+    relief: { dx: String(-x * 1.6 * scale), dy: String(-y * 1.6 * scale) },
+    shadow: { dx: String(-x * 2.2 * scale), dy: String(-y * 2.2 * scale) }
+  };
+}
+
+// src/mods/simian-space/model/planet/palettes.ts
+var oceanPalette = [
+  [8e-3, 0.067, 0.153],
+  [0.012, 0.075, 0.165],
+  [0.012, 0.082, 0.184],
+  [0.012, 0.094, 0.2],
+  [0.016, 0.098, 0.216],
+  [0.02, 0.106, 0.243],
+  [0.024, 0.118, 0.267],
+  [0.027, 0.129, 0.282],
+  [0.027, 0.137, 0.298],
+  [0.027, 0.145, 0.314],
+  [0.031, 0.157, 0.329],
+  [0.035, 0.165, 0.349],
+  [0.035, 0.173, 0.369],
+  [0.039, 0.18, 0.38],
+  [0.043, 0.196, 0.388],
+  [0.043, 0.212, 0.404],
+  [0.063, 0.278, 0.439],
+  [0.078, 0.408, 0.506],
+  [0.439, 0.467, 0.318],
+  [0.251, 0.306, 0.2],
+  [0.176, 0.259, 0.157],
+  [0.184, 0.267, 0.176],
+  [0.243, 0.314, 0.2],
+  [0.314, 0.349, 0.208],
+  [0.365, 0.376, 0.231],
+  [0.451, 0.404, 0.251],
+  [0.514, 0.459, 0.286],
+  [0.596, 0.506, 0.345],
+  [0.671, 0.573, 0.416],
+  [0.718, 0.612, 0.463],
+  [0.741, 0.663, 0.514],
+  [0.675, 0.592, 0.498],
+  [0.62, 0.545, 0.463],
+  [0.573, 0.51, 0.408],
+  [0.592, 0.537, 0.439],
+  [0.612, 0.561, 0.475],
+  [0.616, 0.576, 0.522],
+  [0.639, 0.612, 0.569],
+  [0.71, 0.706, 0.686],
+  [0.835, 0.855, 0.851],
+  [0.965, 0.984, 1]
+];
+function paletteRamp(deep, shore, lowland, summit) {
+  const mix = (a, b, t) => [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t
+  ];
+  return Array.from(
+    { length: 41 },
+    (_, i) => i <= 17 ? mix(deep, shore, i / 17) : mix(lowland, summit, (i - 18) / 22)
+  );
+}
+function paletteTables(palette) {
+  return [
+    palette.map((v) => v[0]).join(" "),
+    palette.map((v) => v[1]).join(" "),
+    palette.map((v) => v[2]).join(" ")
+  ];
+}
+
+// src/mods/simian-space/model/planet/profile.ts
+var size = 896;
+var radius = 416;
+var center = size / 2;
+var warpNormalization = 0.365;
+var pelagosGeometry = Object.freeze({
+  size,
+  radius,
+  center,
+  near: center - radius,
+  far: center + radius,
+  projectionScale: 2 * radius * warpNormalization
+});
+function warpTable() {
+  return Array.from({ length: 17 }, (_, index) => {
+    const z = index / 16;
+    const ratio = index === 16 ? 1 : Math.acos(z) / Math.sqrt(1 - z * z);
+    return String(Number(((1 - 2 * ratio / Math.PI) / warpNormalization).toFixed(4))).replace(
+      /^0\./,
+      "."
+    );
+  }).join(" ");
+}
+
+// src/mods/simian-space/model/planet/resolve.ts
+function resolvePlanet(definition) {
+  const { geology, weather, atmosphere } = definition;
+  const radius2 = range(definition.geometry.radius, 64, 432, "Radius");
+  const scale = radius2 / 416;
+  const master = seed(geology.seed);
+  const roles = ["continents", "rock", "wind", "vapor", "pressure"];
+  const seeds = Object.fromEntries(
+    roles.map((role) => [role, seed(geology.seeds?.[role] ?? roleSeed(master, role))])
+  );
+  const continentSize = range(geology.continentSize, 0.25, 4, "Continent size");
+  const ruggedness = range(geology.ruggedness, 0, 1, "Ruggedness");
+  const seaLevel = range(geology.seaLevel, 0, 1, "Sea level");
+  if (geology.palette.length !== 41) throw new RangeError("Palette needs 41 RGB samples");
+  const palette = geology.palette.map(color);
+  const cover = range(weather.cloudCover, 0, 1, "Cloud cover");
+  const softness = range(weather.softness, 0.02, 0.5, "Cloud softness");
+  const onset = 1 - cover * (1 + softness);
+  const gain = 1 / softness;
+  const bias = -onset * gain;
+  const heightBias = -0.875 + 0.5 - seaLevel;
+  const heightRow = `0 0 0 2.45 ${heightBias}`;
+  return {
+    name: definition.name,
+    scale,
+    seeds,
+    geometry: {
+      size: 896,
+      center: 448,
+      radius: radius2,
+      near: 448 - radius2,
+      far: 448 + radius2,
+      projectionScale: 2 * radius2 * 0.365
+    },
+    warp: warpTable(),
+    continentFrequency: String(55e-4 / continentSize / scale),
+    rockFrequency: String(0.056 / scale),
+    rockMix: ruggedness * 0.35,
+    heightMatrix: `${heightRow} ${heightRow} ${heightRow} 0 0 0 0 1`,
+    palette: paletteTables(palette),
+    frequencies: {
+      wind: `${5e-3 / scale} ${7e-3 / scale}`,
+      vapor: `${0.039 / scale} ${0.095 / scale}`,
+      pressure: `${6e-3 / scale} ${0.013 / scale}`
+    },
+    lengths: {
+      wisps: 178 * scale,
+      fronts: 190 * scale,
+      globeBlur: 0.62 * scale,
+      lightBlur: 3.4 * scale,
+      glintBlur: 3.25 * scale
+    },
+    cloud: { onset, saturation: onset + softness, gain, bias },
+    light: resolveLighting(definition.lighting.direction, scale),
+    atmosphere: {
+      color: color(atmosphere.color),
+      amplitude: atmosphere.color.map((v) => v * atmosphere.strength * 2),
+      offset: atmosphere.color.map((v) => v * atmosphere.strength * 0.12),
+      strength: range(atmosphere.strength, 0, 1, "Atmosphere strength")
+    }
+  };
+}
+function seed(value) {
+  range(value, 0, 2147483646, "Seed");
+  if (!Number.isInteger(value)) throw new RangeError("Seed must be an integer");
+  return value;
+}
+function roleSeed(master, role) {
+  let hash = 2166136261;
+  for (const character of `${master}:${role}`) {
+    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619) >>> 0;
+  }
+  return hash % 2147483647;
+}
+
+// src/mods/simian-space/model/planet/serialize.ts
+function serialize(root, prefix = "") {
+  if (prefix !== "" && /^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix) === false)
+    throw new Error("Invalid ID prefix");
+  const ids = /* @__PURE__ */ new Set();
+  const collect = (node) => {
+    const id = node.attributes.id;
+    if (id !== void 0) {
+      if (ids.has(id)) throw new Error(`Duplicate document ID: ${id}`);
+      ids.add(id);
+    }
+    node.children.forEach(collect);
+  };
+  collect(root);
+  const reference = (id) => {
+    if (ids.has(id) === false) throw new Error(`Missing document ID: ${id}`);
+    return prefix + id;
+  };
+  const write = (node) => {
+    const attrs = Object.entries(node.attributes).map(([key, raw]) => {
+      const value = key === "id" ? prefix + raw : key === "aria-labelledby" ? raw.split(/\s+/).map(reference).join(" ") : raw.replace(
+        /url\(#([^)]*)\)/g,
+        (_match, id) => `url(#${reference(id)})`
+      );
+      return ` ${key}="${escapeXml(value)}"`;
+    }).join("");
+    if (node.children.length === 0 && node.text === "") return `<${node.kind}${attrs}/>`;
+    return `<${node.kind}${attrs}>${escapeXml(node.text)}${node.children.map(write).join("")}</${node.kind}>`;
+  };
+  return `${write(root)}
+`;
+}
+function escapeXml(value) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+// src/mods/simian-space/model/planet/glow.ts
+function renderPlanetGlow(definition, pixelSize, renderer = "plain", idPrefix = "glow-") {
+  const { geometry, atmosphere } = resolvePlanet(definition);
+  const outer = Math.min(448, geometry.radius * 448 / 416);
+  const edge = geometry.radius / outer;
+  const rgb = `rgb(${atmosphere.color.map((v) => Math.round(v * 255)).join(",")})`;
+  const stop = (offset, opacity) => element("stop", {
+    offset: String(offset),
+    "stop-color": rgb,
+    "stop-opacity": String(opacity * atmosphere.strength)
+  });
+  const root = element("svg", { xmlns: "http://www.w3.org/2000/svg", viewBox: "0 0 896 896" }, [
+    element("defs", {}, [
+      element("radialGradient", { id: "halo" }, [
+        stop(0, 0),
+        stop(edge * 0.98, 0),
+        stop(edge, 0.65),
+        stop(edge + (1 - edge) * 0.25, 0.24),
+        stop(edge + (1 - edge) * 0.6, 0.045),
+        stop(1, 0)
+      ])
+    ]),
+    element("circle", { cx: "448", cy: "448", r: String(outer), fill: "url(#halo)" })
+  ]);
+  return serialize(adaptRenderer(root, renderer, pixelSize), idPrefix);
+}
+
+// src/mods/simian-space/model/planet/presets.ts
+var ocean = {
+  name: "Pelagos",
+  geometry: { radius: 416 },
+  geology: {
+    seed: 17,
+    seeds: { continents: 17, rock: 149, wind: 73, vapor: 44, pressure: 5 },
+    continentSize: 1,
+    seaLevel: 0.5,
+    ruggedness: 0.124 / 0.35,
+    palette: oceanPalette
+  },
+  atmosphere: { color: [0.25, 0.55, 1], strength: 0.6 },
+  weather: { cloudCover: (1 - 3.738 / 7.4) / (1 + 1 / 7.4), softness: 1 / 7.4 },
+  lighting: { direction: [-0.76, -0.46, 0.46] }
+};
+var planetPresets = {
+  ocean,
+  arid: {
+    ...ocean,
+    name: "Sirocco",
+    geology: {
+      seed: 3801,
+      continentSize: 1.7,
+      seaLevel: 0.12,
+      ruggedness: 0.8,
+      palette: paletteRamp(
+        [0.1, 0.055, 0.035],
+        [0.32, 0.19, 0.1],
+        [0.55, 0.28, 0.12],
+        [0.96, 0.79, 0.5]
+      )
+    },
+    weather: { cloudCover: 0.18, softness: 0.17 },
+    atmosphere: { color: [1, 0.48, 0.19], strength: 0.25 }
+  },
+  ice: {
+    ...ocean,
+    name: "Nacre",
+    geology: {
+      seed: 902,
+      continentSize: 0.55,
+      seaLevel: 0.32,
+      ruggedness: 0.9,
+      palette: paletteRamp(
+        [0.025, 0.12, 0.22],
+        [0.16, 0.5, 0.65],
+        [0.49, 0.72, 0.79],
+        [0.98, 1, 1]
+      )
+    },
+    weather: { cloudCover: 0.32, softness: 0.12 },
+    atmosphere: { color: [0.4, 0.83, 1], strength: 0.4 }
+  },
+  vesper: {
+    ...ocean,
+    name: "Vesper",
+    geology: {
+      seed: 713,
+      continentSize: 0.7,
+      seaLevel: 0.63,
+      ruggedness: 0.65,
+      palette: paletteRamp(
+        [0.025, 0.012, 0.065],
+        [0.21, 0.085, 0.29],
+        [0.45, 0.22, 0.09],
+        [0.94, 0.69, 0.4]
+      )
+    },
+    weather: { cloudCover: 0.49, softness: 0.09 },
+    atmosphere: { color: [0.74, 0.32, 0.9], strength: 0.65 }
   }
 };
 
@@ -47029,21 +47386,6 @@ function buildDaylight(graph, reflective, resolved) {
   return { softLight, lit };
 }
 
-// src/mods/simian-space/model/planet/definition.ts
-function range(value, min, max, name) {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max)
-    throw new RangeError(`${name} must be in [${min}, ${max}]`);
-  return value;
-}
-function color(value) {
-  if (value.length !== 3) throw new RangeError("Expected three color channels");
-  return [
-    range(value[0], 0, 1, "Color"),
-    range(value[1], 0, 1, "Color"),
-    range(value[2], 0, 1, "Color")
-  ];
-}
-
 // src/mods/simian-space/model/planet/motion.ts
 function motionAt(time = 0, scale = 1) {
   range(time, 0, 60, "Weather time");
@@ -47065,30 +47407,6 @@ function translate(graph, field, name, rate, motion, vertical = 0.08) {
     field.channels,
     { in: field }
   );
-}
-
-// src/mods/simian-space/model/planet/profile.ts
-var size = 896;
-var radius = 416;
-var center = size / 2;
-var warpNormalization = 0.365;
-var pelagosGeometry = Object.freeze({
-  size,
-  radius,
-  center,
-  near: center - radius,
-  far: center + radius,
-  projectionScale: 2 * radius * warpNormalization
-});
-function warpTable() {
-  return Array.from({ length: 17 }, (_, index) => {
-    const z = index / 16;
-    const ratio = index === 16 ? 1 : Math.acos(z) / Math.sqrt(1 - z * z);
-    return String(Number(((1 - 2 * ratio / Math.PI) / warpNormalization).toFixed(4))).replace(
-      /^0\./,
-      "."
-    );
-  }).join(" ");
 }
 
 // src/mods/simian-space/model/planet/normals.ts
@@ -47226,7 +47544,7 @@ function project2(graph, source, offsets, result, geometry = pelagosGeometry) {
 
 // src/mods/simian-space/model/planet/reflection.ts
 function buildReflection(graph, height, clouds, uv, globe, resolved) {
-  const ocean = graph.add(
+  const ocean2 = graph.add(
     "feColorMatrix",
     { values: "0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 -48 0 0 0 21", result: "ocean" },
     "flat",
@@ -47234,7 +47552,7 @@ function buildReflection(graph, height, clouds, uv, globe, resolved) {
     { in: height }
   );
   const exposedWater = graph.add("feComposite", { operator: "out" }, "flat", "opacity", {
-    in: ocean,
+    in: ocean2,
     in2: clouds
   });
   const water = project2(graph, exposedWater, uv, "water", resolved?.geometry);
@@ -47276,212 +47594,6 @@ function buildReflection(graph, height, clouds, uv, globe, resolved) {
     { in2: globe, in: maskedGlint }
   );
   return reflective;
-}
-
-// src/mods/simian-space/model/planet/renderer.ts
-function adaptRenderer(root, renderer, pixelSize) {
-  if (Number.isFinite(pixelSize) === false || pixelSize <= 0)
-    throw new RangeError("Expected a positive finite pixel size");
-  const adapt = (node, isRoot) => {
-    const attrs = { ...node.attributes };
-    if (isRoot) {
-      attrs.width = String(renderer === "host" ? pixelSize / 2 : pixelSize);
-      attrs.height = attrs.width;
-    }
-    if (renderer === "host" && node.kind === "feDisplacementMap") {
-      const scale = Number(attrs.scale);
-      if (Number.isFinite(scale) === false || scale < 0)
-        throw new RangeError("Host displacement requires a nonnegative finite scale");
-      attrs.scale = String(Math.sqrt(scale));
-    }
-    return element(
-      node.kind,
-      attrs,
-      node.children.map((child) => adapt(child, false)),
-      node.text
-    );
-  };
-  return adapt(root, true);
-}
-
-// src/mods/simian-space/model/planet/lighting.ts
-function resolveLighting(vector, scale) {
-  const length = Math.hypot(...vector);
-  if (vector.length !== 3 || !vector.every(Number.isFinite) || !Number.isFinite(length) || length < 1e-9)
-    throw new RangeError("Expected a nonzero finite light vector");
-  const [x, y, z] = [vector[0] / length, vector[1] / length, vector[2] / length];
-  const row = (a, b, c) => [-2 * a, -2 * b, c, 0, a + b];
-  const diffuse = row(x, y, z);
-  const half = Math.hypot(x, y, z + 1);
-  return {
-    diffuse: [...diffuse, ...diffuse, ...diffuse, 0, 0, 0, 0, 1].join(" "),
-    specular: half < 1e-9 ? "0 0 0 0 0" : row(x / half, y / half, (z + 1) / half).join(" "),
-    relief: { dx: String(-x * 1.6 * scale), dy: String(-y * 1.6 * scale) },
-    shadow: { dx: String(-x * 2.2 * scale), dy: String(-y * 2.2 * scale) }
-  };
-}
-
-// src/mods/simian-space/model/planet/palettes.ts
-var oceanPalette = [
-  [8e-3, 0.067, 0.153],
-  [0.012, 0.075, 0.165],
-  [0.012, 0.082, 0.184],
-  [0.012, 0.094, 0.2],
-  [0.016, 0.098, 0.216],
-  [0.02, 0.106, 0.243],
-  [0.024, 0.118, 0.267],
-  [0.027, 0.129, 0.282],
-  [0.027, 0.137, 0.298],
-  [0.027, 0.145, 0.314],
-  [0.031, 0.157, 0.329],
-  [0.035, 0.165, 0.349],
-  [0.035, 0.173, 0.369],
-  [0.039, 0.18, 0.38],
-  [0.043, 0.196, 0.388],
-  [0.043, 0.212, 0.404],
-  [0.063, 0.278, 0.439],
-  [0.078, 0.408, 0.506],
-  [0.439, 0.467, 0.318],
-  [0.251, 0.306, 0.2],
-  [0.176, 0.259, 0.157],
-  [0.184, 0.267, 0.176],
-  [0.243, 0.314, 0.2],
-  [0.314, 0.349, 0.208],
-  [0.365, 0.376, 0.231],
-  [0.451, 0.404, 0.251],
-  [0.514, 0.459, 0.286],
-  [0.596, 0.506, 0.345],
-  [0.671, 0.573, 0.416],
-  [0.718, 0.612, 0.463],
-  [0.741, 0.663, 0.514],
-  [0.675, 0.592, 0.498],
-  [0.62, 0.545, 0.463],
-  [0.573, 0.51, 0.408],
-  [0.592, 0.537, 0.439],
-  [0.612, 0.561, 0.475],
-  [0.616, 0.576, 0.522],
-  [0.639, 0.612, 0.569],
-  [0.71, 0.706, 0.686],
-  [0.835, 0.855, 0.851],
-  [0.965, 0.984, 1]
-];
-function paletteTables(palette) {
-  return [
-    palette.map((v) => v[0]).join(" "),
-    palette.map((v) => v[1]).join(" "),
-    palette.map((v) => v[2]).join(" ")
-  ];
-}
-
-// src/mods/simian-space/model/planet/resolve.ts
-function resolvePlanet(definition) {
-  const { geology, weather, atmosphere } = definition;
-  const radius2 = range(definition.geometry.radius, 64, 432, "Radius");
-  const scale = radius2 / 416;
-  const master = seed(geology.seed);
-  const roles = ["continents", "rock", "wind", "vapor", "pressure"];
-  const seeds = Object.fromEntries(
-    roles.map((role) => [role, seed(geology.seeds?.[role] ?? roleSeed(master, role))])
-  );
-  const continentSize = range(geology.continentSize, 0.25, 4, "Continent size");
-  const ruggedness = range(geology.ruggedness, 0, 1, "Ruggedness");
-  const seaLevel = range(geology.seaLevel, 0, 1, "Sea level");
-  if (geology.palette.length !== 41) throw new RangeError("Palette needs 41 RGB samples");
-  const palette = geology.palette.map(color);
-  const cover = range(weather.cloudCover, 0, 1, "Cloud cover");
-  const softness = range(weather.softness, 0.02, 0.5, "Cloud softness");
-  const onset = 1 - cover * (1 + softness);
-  const gain = 1 / softness;
-  const bias = -onset * gain;
-  const heightBias = -0.875 + 0.5 - seaLevel;
-  const heightRow = `0 0 0 2.45 ${heightBias}`;
-  return {
-    name: definition.name,
-    scale,
-    seeds,
-    geometry: {
-      size: 896,
-      center: 448,
-      radius: radius2,
-      near: 448 - radius2,
-      far: 448 + radius2,
-      projectionScale: 2 * radius2 * 0.365
-    },
-    warp: warpTable(),
-    continentFrequency: String(55e-4 / continentSize / scale),
-    rockFrequency: String(0.056 / scale),
-    rockMix: ruggedness * 0.35,
-    heightMatrix: `${heightRow} ${heightRow} ${heightRow} 0 0 0 0 1`,
-    palette: paletteTables(palette),
-    frequencies: {
-      wind: `${5e-3 / scale} ${7e-3 / scale}`,
-      vapor: `${0.039 / scale} ${0.095 / scale}`,
-      pressure: `${6e-3 / scale} ${0.013 / scale}`
-    },
-    lengths: {
-      wisps: 178 * scale,
-      fronts: 190 * scale,
-      globeBlur: 0.62 * scale,
-      lightBlur: 3.4 * scale,
-      glintBlur: 3.25 * scale
-    },
-    cloud: { onset, saturation: onset + softness, gain, bias },
-    light: resolveLighting(definition.lighting.direction, scale),
-    atmosphere: {
-      color: color(atmosphere.color),
-      amplitude: atmosphere.color.map((v) => v * atmosphere.strength * 2),
-      offset: atmosphere.color.map((v) => v * atmosphere.strength * 0.12),
-      strength: range(atmosphere.strength, 0, 1, "Atmosphere strength")
-    }
-  };
-}
-function seed(value) {
-  range(value, 0, 2147483646, "Seed");
-  if (!Number.isInteger(value)) throw new RangeError("Seed must be an integer");
-  return value;
-}
-function roleSeed(master, role) {
-  let hash = 2166136261;
-  for (const character of `${master}:${role}`) {
-    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619) >>> 0;
-  }
-  return hash % 2147483647;
-}
-
-// src/mods/simian-space/model/planet/serialize.ts
-function serialize(root, prefix = "") {
-  if (prefix !== "" && /^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix) === false)
-    throw new Error("Invalid ID prefix");
-  const ids = /* @__PURE__ */ new Set();
-  const collect = (node) => {
-    const id = node.attributes.id;
-    if (id !== void 0) {
-      if (ids.has(id)) throw new Error(`Duplicate document ID: ${id}`);
-      ids.add(id);
-    }
-    node.children.forEach(collect);
-  };
-  collect(root);
-  const reference = (id) => {
-    if (ids.has(id) === false) throw new Error(`Missing document ID: ${id}`);
-    return prefix + id;
-  };
-  const write = (node) => {
-    const attrs = Object.entries(node.attributes).map(([key, raw]) => {
-      const value = key === "id" ? prefix + raw : key === "aria-labelledby" ? raw.split(/\s+/).map(reference).join(" ") : raw.replace(
-        /url\(#([^)]*)\)/g,
-        (_match, id) => `url(#${reference(id)})`
-      );
-      return ` ${key}="${escapeXml(value)}"`;
-    }).join("");
-    if (node.children.length === 0 && node.text === "") return `<${node.kind}${attrs}/>`;
-    return `<${node.kind}${attrs}>${escapeXml(node.text)}${node.children.map(write).join("")}</${node.kind}>`;
-  };
-  return `${write(root)}
-`;
-}
-function escapeXml(value) {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 
 // src/mods/simian-space/model/planet/relief.ts
@@ -47783,26 +47895,66 @@ function renderPlanet(options = {}) {
 // src/mods/simian-space/model/body/svg-planet-adapter.ts
 var SVG_PLANET_SIZES = [256, 96, 32];
 var SVG_LOAD_TEST_SIZE_PX = 32;
-var DEFAULT_SVG_PLANET_DEF = {
-  key: "pelagos-v1",
-  label: "Pelagos",
-  profile: "pelagos-v1"
+var SVG_WEATHER_DURATION_SEC = 60;
+var SVG_WEATHER_RATE_OPTIONS = {
+  256: [0.5, 1, 2],
+  96: [2, 4, 6, 8],
+  32: [4, 6, 8, 10]
 };
+var DEFAULT_SVG_WEATHER_RATES = {
+  256: 1,
+  96: 6,
+  32: 8
+};
+var SVG_PLANET_WORLDS = [
+  { world: "ocean", key: "ocean", label: planetPresets.ocean.name },
+  { world: "arid", key: "arid", label: planetPresets.arid.name },
+  { world: "ice", key: "ice", label: planetPresets.ice.name },
+  { world: "vesper", key: "vesper", label: planetPresets.vesper.name }
+];
+var DEFAULT_SVG_PLANET_WORLD = "ocean";
+function getSvgPlanetDefinition(world) {
+  for (const def of SVG_PLANET_WORLDS) {
+    if (def.world === world) return def;
+  }
+  return SVG_PLANET_WORLDS[0];
+}
 function buildSvgLoadTestDefinitions(count) {
   const safeCount = Math.max(0, Math.trunc(count));
   const defs = [];
   for (let i = 0; i < safeCount; i += 1) {
-    defs.push(DEFAULT_SVG_PLANET_DEF);
+    const def = SVG_PLANET_WORLDS[i % SVG_PLANET_WORLDS.length];
+    if (def !== void 0) defs.push(def);
   }
   return defs;
 }
-function generateHostPlanetSvg(def, pixelSize) {
+function pingPongWeatherTime(elapsedSec) {
+  if (!Number.isFinite(elapsedSec) || elapsedSec <= 0) return 0;
+  const cycle = SVG_WEATHER_DURATION_SEC * 2;
+  const pos = elapsedSec % cycle;
+  return pos <= SVG_WEATHER_DURATION_SEC ? pos : cycle - pos;
+}
+function generateHostPlanetSvg(def, pixelSize, timeSec = 0) {
+  const preset = planetPresets[def.world];
+  const clampedTime = Math.max(0, Math.min(SVG_WEATHER_DURATION_SEC, timeSec));
   const t0 = nowPerfMs();
   const svg30 = renderPlanet({
-    profile: def.profile,
+    definition: preset,
     renderer: "host",
-    pixelSize
+    pixelSize,
+    ...clampedTime > 0 ? { time: clampedTime } : {}
   });
+  const generateMs = nowPerfMs() - t0;
+  return {
+    svg: svg30,
+    generateMs,
+    bytes: utf8ByteLength(svg30)
+  };
+}
+function generateHostPlanetGlowSvg(def, pixelSize) {
+  const preset = planetPresets[def.world];
+  const t0 = nowPerfMs();
+  const svg30 = renderPlanetGlow(preset, pixelSize, "host");
   const generateMs = nowPerfMs() - t0;
   return {
     svg: svg30,
@@ -47826,11 +47978,14 @@ function utf8ByteLength(text) {
 
 // src/mods/simian-space/io/svg-planet-assets.ts
 var PLANETS_REL_DIR = "data/simian-space/planets";
+var MAX_KEPT_MOTION_FILES_PER_SIZE = 4;
 var SvgPlanetAssetStore = class {
   dirReady = false;
   writtenContent = /* @__PURE__ */ new Map();
   entries = /* @__PURE__ */ new Map();
-  /** Generates and persists the 256, 96, and 32 px SVG planets for one definition. */
+  motionRings = /* @__PURE__ */ new Map();
+  motionSeq = 0;
+  /** Generates and persists the 256, 96, and 32 px still planets and static glows for one world. */
   async prepareHeroPlanets(def, yieldFn = () => Promise.resolve()) {
     if (checking3()) return null;
     const out = {};
@@ -47843,9 +47998,9 @@ var SvgPlanetAssetStore = class {
     return out;
   }
   /**
-   * Prepares generated SVG planets for an ordered list of definitions at `size`.
-   * Deduplicates file generation/writes by `(definition, size)` and reports exact
-   * total generate time, distinct file count, and distinct bytes on disk.
+   * Prepares still generated SVG planets for an ordered list of definitions at `size`.
+   * Deduplicates writes by `(definition, size)` and reports exact generate time, file count,
+   * and bytes on disk.
    */
   async prepareLoadTestPlanets(defs, size2, yieldFn = () => Promise.resolve()) {
     if (checking3()) return null;
@@ -47877,26 +48032,88 @@ var SvgPlanetAssetStore = class {
       totalGenerateMs
     };
   }
-  /** Generates one `(definition, size)` SVG and writes it only when missing or changed. */
+  /** Generates one still `(definition, size)` planet + its static glow layer and writes only if changed. */
   async ensurePlanetAsset(def, size2) {
     if (checking3()) return null;
     const id = assetId(def.key, size2);
     const cached = this.entries.get(id);
     if (cached !== void 0) return cached;
-    const generated = generateHostPlanetSvg(def, size2);
+    const generated = generateHostPlanetSvg(def, size2, 0);
+    const glow = generateHostPlanetGlowSvg(def, size2);
     const fileName = `${id}.svg`;
-    const written = await this.writeIfChanged(fileName, generated.svg);
+    const glowFileName = `glow-${id}.svg`;
+    const writtenPlanet = await this.writeIfChanged(fileName, generated.svg);
+    const writtenGlow = await this.writeIfChanged(glowFileName, glow.svg);
     const entry = {
       key: def.key,
       label: def.label,
       size: size2,
       path: `${PLANETS_REL_DIR}/${fileName}`,
+      glowPath: `${PLANETS_REL_DIR}/${glowFileName}`,
       generateMs: generated.generateMs,
       bytes: generated.bytes,
-      written
+      glowBytes: glow.bytes,
+      written: writtenPlanet || writtenGlow
     };
     this.entries.set(id, entry);
     return entry;
+  }
+  /**
+   * Generates and writes one unique moving weather SVG frame for `(def, size, timeSec)`,
+   * unlinking frames older than `MAX_KEPT_MOTION_FILES_PER_SIZE` for that size.
+   */
+  async writeWeatherMotionFrame(def, size2, timeSec) {
+    if (checking3()) return null;
+    const dir = await this.ensureDir();
+    const generated = generateHostPlanetSvg(def, size2, timeSec);
+    this.motionSeq += 1;
+    const fileName = `m-${assetId(def.key, size2)}-${this.motionSeq}.svg`;
+    const fullPath = join2(dir, fileName);
+    const t0 = nowPerfMs();
+    await writeFile2(fullPath, generated.svg);
+    const writeMs = nowPerfMs() - t0;
+    let ring = this.motionRings.get(size2);
+    if (ring === void 0) {
+      ring = [];
+      this.motionRings.set(size2, ring);
+    }
+    ring.push(fileName);
+    while (ring.length > MAX_KEPT_MOTION_FILES_PER_SIZE) {
+      const stale = ring.shift();
+      if (stale !== void 0) {
+        unlink2(join2(dir, stale)).catch(() => {
+        });
+      }
+    }
+    return {
+      path: `${PLANETS_REL_DIR}/${fileName}`,
+      generateMs: generated.generateMs,
+      writeMs,
+      bytes: generated.bytes
+    };
+  }
+  /** Unlinks all tracked moving weather SVG files cleanly. */
+  cleanupMotionFrames() {
+    if (checking3() || !this.dirReady) return;
+    const dir = join2(appHome2(), "data", "simian-space", "planets");
+    for (const [size2, ring] of [...this.motionRings.entries()]) {
+      while (ring.length > 0) {
+        const stale = ring.pop();
+        if (stale !== void 0) {
+          unlink2(join2(dir, stale)).catch(() => {
+          });
+        }
+      }
+      this.motionRings.delete(size2);
+    }
+  }
+  /** Returns the exact number of tracked still, glow, and active motion SVG files on disk. */
+  diskFileCount() {
+    let motionCount = 0;
+    for (const ring of this.motionRings.values()) {
+      motionCount += ring.length;
+    }
+    return this.writtenContent.size + motionCount;
   }
   async ensureDir() {
     const dir = join2(appHome2(), "data", "simian-space", "planets");
@@ -47925,6 +48142,10 @@ function createInitialDebugState() {
   return {
     spec: { ...DEFAULT_GENERATED_BODY_SPEC },
     section: "svg-planet",
+    svgWorld: DEFAULT_SVG_PLANET_WORLD,
+    svgGlowEnabled: true,
+    svgWeatherMoving: false,
+    svgWeatherRates: { ...DEFAULT_SVG_WEATHER_RATES },
     moonCount: 3,
     stressCount: 20,
     stressPulse: true,
@@ -47947,6 +48168,9 @@ function needsLiveMapRegen(action) {
 function needsLiveTimerSync(action) {
   return action.type === "set-section" || action.type === "set-live-fps" || action.type === "toggle-live-play";
 }
+function needsSvgWeatherTimerSync(action) {
+  return action.type === "set-section" || action.type === "set-svg-world" || action.type === "set-svg-weather-moving" || action.type === "set-svg-weather-rate";
+}
 function reduceDebugState(state, action) {
   switch (action.type) {
     case "set-section":
@@ -47954,6 +48178,30 @@ function reduceDebugState(state, action) {
         ...state,
         section: action.section,
         showFps: action.section === "stress" || action.section === "live-sphere" ? true : state.showFps
+      };
+    case "set-svg-world":
+      return {
+        ...state,
+        svgWorld: action.world
+      };
+    case "toggle-svg-glow":
+      return {
+        ...state,
+        svgGlowEnabled: !state.svgGlowEnabled
+      };
+    case "set-svg-weather-moving":
+      return {
+        ...state,
+        svgWeatherMoving: action.moving,
+        showFps: action.moving ? true : state.showFps
+      };
+    case "set-svg-weather-rate":
+      return {
+        ...state,
+        svgWeatherRates: {
+          ...state.svgWeatherRates,
+          [action.size]: Math.max(0.25, action.rateHz)
+        }
       };
     case "set-seed":
       return {
@@ -49294,11 +49542,27 @@ function renderStressHeader(props2, pulseActive) {
 import { h_flex as h_flex99, v_flex as v_flex100 } from "gpui-base";
 import { div as div144, image as image12 } from "gpui-kit";
 var FRAME_PAD_PX = 12;
-var FRAME_MIN_W = 148;
+var FRAME_MIN_W = 164;
 var FRAME_MIN_H = 72;
+var CONTROL_LABEL_W3 = 84;
+var STAT_GEN_W = 248;
+var STAT_RATES_W = 412;
+var STAT_DISK_W2 = 244;
+var EMPTY_WEATHER_TELEMETRY = {
+  genMs: 0,
+  writeMs: 0,
+  filesOnDisk: 0,
+  weatherTimeSec: 0,
+  perSize: {
+    256: { requestedHz: 1, achievedHz: 0 },
+    96: { requestedHz: 6, achievedHz: 0 },
+    32: { requestedHz: 8, achievedHz: 0 }
+  }
+};
 function renderDebugSvgPlanet(props2) {
-  const { t, spec, svgPlanets, bundle, error } = props2;
-  return v_flex100().w_full().gap(SPACE.s12).child(
+  const { t, state, bundle, error, reducedMotion } = props2;
+  const worldDef = getSvgPlanetDefinition(state.svgWorld);
+  return v_flex100().w_full().gap(SPACE.s12).child(renderSvgPlanetControls(props2)).child(renderSvgReadoutStrip(props2)).child(
     panel(t, {
       surface: "dense",
       tone: "neutral",
@@ -49306,14 +49570,10 @@ function renderDebugSvgPlanet(props2) {
       gap: "compact",
       headerZone: sectionEyebrow(
         t,
-        "Generated SVG filter-graph planet (256, 96, 32 px)",
-        "Runtime generated via renderPlanet(host) · written once per (definition, size) under data/"
+        `Generated SVG planet: ${worldDef.label} (256, 96, 32 px)`,
+        state.svgWeatherMoving && !reducedMotion ? "Bounded study (0-60s ping-pong); continents slide (not true rotation) · steady glow behind disc" : "Runtime generated via renderPlanet(host) · steady glow cached once per (world, size)"
       ),
-      contentZone: h_flex99().gap(SPACE.s12).items_end().flex_wrap().children(
-        SVG_PLANET_SIZES.map(
-          (size2) => renderSvgCard(t, svgPlanets?.[size2] ?? null, size2, error)
-        )
-      )
+      contentZone: h_flex99().gap(SPACE.s12).items_end().flex_wrap().children(SVG_PLANET_SIZES.map((size2) => renderSvgCard(props2, size2)))
     })
   ).child(
     panel(t, {
@@ -49327,14 +49587,117 @@ function renderDebugSvgPlanet(props2) {
         "Script-rendered pixel body at the same sizes for direct visual comparison"
       ),
       contentZone: h_flex99().gap(SPACE.s12).items_end().flex_wrap().children(
-        SVG_PLANET_SIZES.map((size2) => renderComputedCard(t, spec, bundle, error, size2))
+        SVG_PLANET_SIZES.map((size2) => renderComputedCard(t, state.spec, bundle, error, size2))
       )
     })
   );
 }
-function renderSvgCard(t, entry, size2, error) {
+function renderSvgPlanetControls(props2) {
+  const { t, state, onDispatch } = props2;
+  const chip = (id, label2, active, action, tip) => toggleChip(t, {
+    id,
+    label: label2,
+    active,
+    compact: true,
+    ...tip !== void 0 ? { tooltip: tip } : {},
+    onClick: (cx) => onDispatch(action, cx)
+  });
+  return panel(t, {
+    surface: "dense",
+    tone: "neutral",
+    padding: "md",
+    gap: "compact",
+    itemZones: [
+      controlRow3(t, "World", [
+        ...SVG_PLANET_WORLDS.map(
+          (def) => chip(`svg-world-${def.world}`, def.label, state.svgWorld === def.world, {
+            type: "set-svg-world",
+            world: def.world
+          })
+        ),
+        div144().w(SPACE.s10),
+        chip(
+          "svg-toggle-glow",
+          state.svgGlowEnabled ? "Glow: On" : "Glow: Off",
+          state.svgGlowEnabled,
+          { type: "toggle-svg-glow" },
+          "Separate static outer atmosphere halo drawn once per (world, size) behind the planet disc"
+        ),
+        div144().w(SPACE.s10),
+        div144().text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child("Weather:"),
+        chip("svg-weather-still", "Still", !state.svgWeatherMoving, {
+          type: "set-svg-weather-moving",
+          moving: false
+        }),
+        chip(
+          "svg-weather-moving",
+          "Moving",
+          state.svgWeatherMoving,
+          { type: "set-svg-weather-moving", moving: true },
+          "Bounded 0-60s ping-pong study; one frame in flight per size, continents slide (not true rotation)"
+        )
+      ]),
+      controlRow3(
+        t,
+        "Step rate",
+        SVG_PLANET_SIZES.flatMap((size2, idx) => [
+          ...idx > 0 ? [div144().w(SPACE.s8)] : [],
+          div144().text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child(`${size2} px:`),
+          ...SVG_WEATHER_RATE_OPTIONS[size2].map(
+            (rateHz) => chip(
+              `svg-rate-${size2}-${String(rateHz).replace(".", "_")}`,
+              `${rateHz} Hz`,
+              state.svgWeatherRates[size2] === rateHz,
+              { type: "set-svg-weather-rate", size: size2, rateHz },
+              `Target ${rateHz} weather steps/sec at ${size2} px`
+            )
+          )
+        ])
+      )
+    ]
+  });
+}
+function renderSvgReadoutStrip(props2) {
+  const { t, state, reducedMotion } = props2;
+  const telemetry = props2.svgTelemetry ?? EMPTY_WEATHER_TELEMETRY;
+  const moving = state.svgWeatherMoving && !reducedMotion;
+  const r256 = telemetry.perSize[256];
+  const r96 = telemetry.perSize[96];
+  const r32 = telemetry.perSize[32];
+  const ratesLabel = moving ? `256: ${formatFps(r256.achievedHz)}/${formatFps(r256.requestedHz)} · 96: ${formatFps(r96.achievedHz)}/${formatFps(r96.requestedHz)} · 32: ${formatFps(r32.achievedHz)}/${formatFps(r32.requestedHz)} Hz` : `Still · defaults ${formatFps(state.svgWeatherRates[256])} / ${formatFps(state.svgWeatherRates[96])} / ${formatFps(state.svgWeatherRates[32])} Hz`;
+  const timeStr = `${telemetry.weatherTimeSec.toFixed(1).padStart(4, " ")}s`;
+  const filesStr = `${String(telemetry.filesOnDisk).padStart(2, " ")} files`;
+  return h_flex99().w_full().gap(SPACE.s8).items_center().flex_wrap().child(
+    badge(t, {
+      id: "svg-stat-gen",
+      tone: moving ? "success" : "neutral",
+      label: `Gen ${formatMs(telemetry.genMs)} · Write ${formatMs(telemetry.writeMs)}`
+    }).w(STAT_GEN_W).flex_shrink_0()
+  ).child(
+    badge(t, {
+      id: "svg-stat-rates",
+      tone: moving ? "cyan" : "idle",
+      label: ratesLabel
+    }).w(STAT_RATES_W).flex_shrink_0()
+  ).child(
+    badge(t, {
+      id: "svg-stat-disk",
+      tone: "neutral",
+      label: `Disk ${filesStr} · t=${timeStr} (0-60s)`
+    }).w(STAT_DISK_W2).flex_shrink_0()
+  );
+}
+function renderSvgCard(props2, size2) {
+  const { t, state, svgPlanets, svgDisplayedPaths, svgPendingPaths, error, onPendingLoaded } = props2;
+  const entry = svgPlanets?.[size2] ?? null;
+  const displayedPath = svgDisplayedPaths?.[size2] ?? entry?.path ?? null;
+  const pendingPath = svgPendingPaths?.[size2] ?? null;
+  const glowPath = entry?.glowPath ?? null;
   const stated = size2 / 2;
+  const telemetry = props2.svgTelemetry ?? EMPTY_WEATHER_TELEMETRY;
+  const sizeRates = telemetry.perSize[size2];
   const statsLine = entry !== null ? `gen ${formatMs(entry.generateMs)} · ${formatKb(entry.bytes)}` : error !== null ? "failed" : "generating...";
+  const statusLine = state.svgWeatherMoving && !props2.reducedMotion ? `steps ${formatFps(sizeRates.achievedHz)} / ${formatFps(sizeRates.requestedHz)} Hz` : "raster to screen: not observable";
   return card(t, {
     id: `debug-svg-planet-${size2}`,
     surface: "panel",
@@ -49347,11 +49710,25 @@ function renderSvgCard(t, entry, size2, error) {
       div144().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(`stated ${stated}x${stated}`)
     ),
     contentZone: div144().flex().items_center().justify_center().w(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_W)).h(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
-      entry !== null ? image12(entry.path).w(size2).h(size2) : div144().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(error !== null ? "generation failed" : "generating...")
+      displayedPath !== null ? div144().id(`svg-planet-stack-${size2}`).relative().w(size2).h(size2).when(
+        state.svgGlowEnabled && glowPath !== null,
+        (el) => el.child(
+          image12(glowPath ?? "").id(`svg-planet-glow-${size2}`).absolute().top(SPACE.s0).left(SPACE.s0).w(size2).h(size2)
+        )
+      ).when(
+        pendingPath !== null && pendingPath !== displayedPath,
+        (el) => el.child(
+          div144().id(`svg-planet-preload-${size2}-${pendingPath ?? ""}`).absolute().top(size2 / 4).left(size2 / 4).on_size_change((sz, cx) => {
+            if (sz.width > 0 && pendingPath !== null) {
+              onPendingLoaded?.(size2, pendingPath, cx);
+            }
+          }).child(image12(pendingPath ?? ""))
+        )
+      ).child(
+        image12(displayedPath).id(`svg-planet-disc-${size2}`).absolute().top(SPACE.s0).left(SPACE.s0).w(size2).h(size2)
+      ) : div144().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(error !== null ? "generation failed" : "generating...")
     ),
-    footerZone: v_flex100().w_full().gap(SPACE.s2).child(div144().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(statsLine)).child(
-      div144().text_size(TEXT_SIZE.mini).text_color(t.textDim).child("raster to screen: not observable")
-    )
+    footerZone: v_flex100().w_full().gap(SPACE.s2).child(div144().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(statsLine)).child(div144().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(statusLine))
   });
 }
 function renderComputedCard(t, spec, bundle, error, size2) {
@@ -49377,6 +49754,11 @@ function renderComputedCard(t, spec, bundle, error, size2) {
       )
     )
   });
+}
+function controlRow3(t, title, items) {
+  return h_flex99().items_center().gap(SPACE.s6).flex_wrap().child(
+    div144().w(CONTROL_LABEL_W3).text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child(title)
+  ).children(items);
 }
 
 // src/mods/simian-space/views/debug/index.ts
@@ -49418,7 +49800,8 @@ function renderDebugTab(props2) {
   });
 }
 function renderDebugHeader(t, state, reserveFpsClearance) {
-  const sectionNote = state.section === "svg-planet" ? "Runtime-generated SVG planets (256, 96, 32 px)" : state.section === "live-sphere" ? state.liveSphereCount > 1 ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps` : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps` : state.section === "motion" ? `Host-stacked orbital layers · ${state.moonCount} moons` : `Load test · ${state.stressCount} bodies`;
+  const worldLabel = getSvgPlanetDefinition(state.svgWorld).label;
+  const sectionNote = state.section === "svg-planet" ? `${worldLabel} · ${state.svgWeatherMoving ? "Weather moving (0-60s)" : "Still"} · ${state.svgGlowEnabled ? "Glow on" : "Glow off"}` : state.section === "live-sphere" ? state.liveSphereCount > 1 ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps` : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps` : state.section === "motion" ? `Host-stacked orbital layers · ${state.moonCount} moons` : `Load test · ${state.stressCount} bodies`;
   return h_flex100().justify_between().items_center().gap(SPACE.s8).flex_wrap().when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX)).child(
     div145().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleSm).font_semibold().text_color(t.text).child("Planet Renderer Debug")
   ).child(div145().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(sectionNote));
@@ -49428,10 +49811,16 @@ function renderDebugSection(props2) {
   if (state.section === "svg-planet") {
     return renderDebugSvgPlanet({
       t,
-      spec: state.spec,
+      state,
       svgPlanets: props2.svgPlanets ?? null,
+      ...props2.svgDisplayedPaths !== void 0 ? { svgDisplayedPaths: props2.svgDisplayedPaths } : {},
+      ...props2.svgPendingPaths !== void 0 ? { svgPendingPaths: props2.svgPendingPaths } : {},
+      ...props2.svgTelemetry !== void 0 ? { svgTelemetry: props2.svgTelemetry } : {},
       bundle,
-      error
+      error,
+      reducedMotion,
+      onDispatch,
+      ...props2.onSvgPendingLoaded !== void 0 ? { onPendingLoaded: props2.onSvgPendingLoaded } : {}
     });
   }
   if (state.section === "live-sphere") {
@@ -49480,6 +49869,9 @@ var LIVE_STRESS_TILE_PX = 32;
 var LIVE_SPIN_RAD_PER_SEC = 0.52;
 var LIVE_STRESS_PHASE_STEP_RAD = 0.71;
 var ROLLING_WINDOW_MS = 500;
+var SVG_RATE_WINDOW_MS = 2e3;
+var SVG_SCHEDULER_TICK_MS = 50;
+var SVG_PENDING_TIMEOUT_MS = 3500;
 var READOUT_REFRESH_MS = 333;
 var EMPTY_LIVE_TELEMETRY = {
   scriptMs: 0,
@@ -49499,8 +49891,24 @@ var DebugController = class {
   bodyAssetStore = new GeneratedBodyAssetStore();
   svgPlanetStore = new SvgPlanetAssetStore();
   svgPlanets = null;
+  svgLoadedWorld = null;
+  svgDisplayed = { 256: null, 96: null, 32: null };
+  svgPending = {
+    256: null,
+    96: null,
+    32: null
+  };
+  svgEmitInFlight = { 256: false, 96: false, 32: false };
+  svgLastEmitMs = { 256: 0, 96: 0, 32: 0 };
+  svgDeliveredTs = { 256: [], 96: [], 32: [] };
+  svgGenSamples = [];
+  svgWeatherTask = null;
+  svgWeatherLastTickMs = 0;
+  svgWeatherElapsedSec = 0;
+  svgLastReadoutMs = 0;
+  svgTelemetry = createEmptySvgTelemetry();
   svgLoadTest = null;
-  svgHeroLoading = false;
+  svgHeroSeq = 0;
   svgLoadSeq = 0;
   bundle = null;
   stressPaths = [];
@@ -49533,7 +49941,7 @@ var DebugController = class {
   reducedMotion = false;
   ensureReady(cx) {
     this.activeOnScreen = true;
-    if (this.svgPlanets === null && !this.svgHeroLoading) {
+    if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
       this.ensureSvgHeroReady(cx);
     }
     if (this.svgLoadTest === null || this.svgLoadTest.entries.length !== this.state.stressCount) {
@@ -49541,6 +49949,9 @@ var DebugController = class {
     }
     if (this.bundle === null && !this.loading) {
       this.triggerRegen(cx);
+    }
+    if (this.state.section === "svg-planet") {
+      this.syncSvgWeatherTimer(cx);
     }
     if (this.state.section === "live-sphere") {
       this.ensureLiveMapReady(cx);
@@ -49554,14 +49965,17 @@ var DebugController = class {
       this.ensureReady(cx);
     } else {
       this.stopLiveTimer();
+      this.stopSvgWeatherTimer(false);
     }
   }
   close() {
     this.activeOnScreen = false;
     this.requestSeq += 1;
+    this.svgHeroSeq += 1;
     this.svgLoadSeq += 1;
     this.liveMapRequestSeq += 1;
     this.stopLiveTimer();
+    this.stopSvgWeatherTimer(true);
     this.bodyAssetStore.cleanupLiveFrames();
   }
   triggerRegen(cx) {
@@ -49602,7 +50016,13 @@ var DebugController = class {
   handleAction(action, cx) {
     this.activeOnScreen = true;
     this.state = reduceDebugState(this.state, action);
-    if (this.svgPlanets === null && !this.svgHeroLoading) {
+    if (action.type === "set-svg-world") {
+      this.stopSvgWeatherTimer(true);
+      this.ensureSvgHeroReady(cx);
+    } else if (action.type === "set-svg-weather-moving" && !action.moving) {
+      this.stopSvgWeatherTimer(true);
+      this.restoreStillSvgDisplayed();
+    } else if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
       this.ensureSvgHeroReady(cx);
     }
     if (action.type === "set-stress-count" || action.type === "set-section" && action.section === "stress") {
@@ -49629,14 +50049,26 @@ var DebugController = class {
     if (needsLiveTimerSync(action)) {
       this.syncLiveTimer(cx);
     }
+    if (needsSvgWeatherTimerSync(action)) {
+      this.syncSvgWeatherTimer(cx);
+      this.publishSvgTelemetry(true);
+    }
     cx.notify();
   }
   renderCanvas(t, reducedMotion) {
     this.reducedMotion = reducedMotion;
+    const svgPendingPaths = {
+      256: this.svgPending[256]?.path ?? null,
+      96: this.svgPending[96]?.path ?? null,
+      32: this.svgPending[32]?.path ?? null
+    };
     return renderDebugTab({
       t,
       state: this.state,
       svgPlanets: this.svgPlanets,
+      svgDisplayedPaths: this.svgDisplayed,
+      svgPendingPaths,
+      svgTelemetry: this.svgTelemetry,
       svgLoadTest: this.svgLoadTest,
       bundle: this.bundle,
       stressSurfacePaths: this.stressPaths,
@@ -49650,27 +50082,174 @@ var DebugController = class {
       error: this.error,
       reducedMotion,
       fpsMonitorZone: this.state.showFps ? fps_monitor() : null,
-      onDispatch: (action, actionCx) => this.handleAction(action, actionCx)
+      onDispatch: (action, actionCx) => this.handleAction(action, actionCx),
+      onSvgPendingLoaded: (size2, path, loadCx) => this.handleSvgPendingLoaded(size2, path, loadCx)
     });
   }
   ensureSvgHeroReady(cx) {
-    if (isChecking() || this.svgHeroLoading) return;
-    this.svgHeroLoading = true;
+    if (isChecking()) return;
+    const world = this.state.svgWorld;
+    const seq = ++this.svgHeroSeq;
+    const def = getSvgPlanetDefinition(world);
     cx.spawn(async (asyncCx) => {
       try {
-        const result = await this.svgPlanetStore.prepareHeroPlanets(
-          DEFAULT_SVG_PLANET_DEF,
-          () => asyncCx.sleep(1)
-        );
+        const result = await this.svgPlanetStore.prepareHeroPlanets(def, () => asyncCx.sleep(1));
+        if (seq !== this.svgHeroSeq || result === null) return;
         this.svgPlanets = result;
-        this.svgHeroLoading = false;
+        this.svgLoadedWorld = world;
+        for (const size2 of SVG_PLANET_SIZES) {
+          this.svgDisplayed[size2] = result[size2].path;
+          this.svgPending[size2] = null;
+        }
+        this.publishSvgTelemetry(true);
+        if (this.state.section === "svg-planet" && this.state.svgWeatherMoving) {
+          this.syncSvgWeatherTimer(asyncCx);
+        }
         asyncCx.notify();
       } catch (err) {
-        this.svgHeroLoading = false;
+        if (seq !== this.svgHeroSeq) return;
         this.error = `SVG planet generation failed: ${String(err)}`;
         asyncCx.notify();
       }
     });
+  }
+  restoreStillSvgDisplayed() {
+    if (this.svgPlanets === null) return;
+    for (const size2 of SVG_PLANET_SIZES) {
+      this.svgDisplayed[size2] = this.svgPlanets[size2].path;
+      this.svgPending[size2] = null;
+    }
+    this.publishSvgTelemetry(true);
+  }
+  handleSvgPendingLoaded(size2, path, cx) {
+    const pending2 = this.svgPending[size2];
+    if (pending2 === null || pending2.path !== path) return;
+    this.svgDisplayed[size2] = path;
+    this.svgPending[size2] = null;
+    const now = nowPerfMs();
+    const list = this.svgDeliveredTs[size2];
+    list.push(now);
+    while (list.length > 0 && now - (list[0] ?? now) > SVG_RATE_WINDOW_MS) {
+      list.shift();
+    }
+    this.publishSvgTelemetry(false);
+    cx.notify();
+  }
+  stopSvgWeatherTimer(cleanupFiles) {
+    this.svgWeatherTask?.cancel();
+    this.svgWeatherTask = null;
+    this.svgWeatherLastTickMs = 0;
+    this.svgLastReadoutMs = 0;
+    for (const size2 of SVG_PLANET_SIZES) {
+      this.svgPending[size2] = null;
+      this.svgEmitInFlight[size2] = false;
+      this.svgLastEmitMs[size2] = 0;
+      this.svgDeliveredTs[size2].length = 0;
+    }
+    this.svgGenSamples.length = 0;
+    if (cleanupFiles) {
+      this.svgWeatherElapsedSec = 0;
+      this.svgPlanetStore.cleanupMotionFrames();
+    }
+  }
+  syncSvgWeatherTimer(cx) {
+    this.stopSvgWeatherTimer(false);
+    const shouldRun = this.activeOnScreen && this.state.section === "svg-planet" && this.state.svgWeatherMoving && !this.reducedMotion && !isChecking();
+    if (!shouldRun) return;
+    this.svgWeatherLastTickMs = nowPerfMs();
+    this.svgWeatherTask = cx.timer.every(SVG_SCHEDULER_TICK_MS, (tickCx) => {
+      if (!isWindowVisible()) return;
+      if (this.state.section !== "svg-planet" || !this.state.svgWeatherMoving) {
+        this.stopSvgWeatherTimer(false);
+        return;
+      }
+      if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) return;
+      const now = nowPerfMs();
+      const dtSec = Math.max(0.01, Math.min(0.25, (now - this.svgWeatherLastTickMs) / 1e3));
+      this.svgWeatherLastTickMs = now;
+      this.svgWeatherElapsedSec += dtSec;
+      const weatherTimeSec = pingPongWeatherTime(this.svgWeatherElapsedSec);
+      const world = this.state.svgWorld;
+      const def = getSvgPlanetDefinition(world);
+      for (const size2 of SVG_PLANET_SIZES) {
+        const pending2 = this.svgPending[size2];
+        if (pending2 !== null && now - pending2.emittedAtMs > SVG_PENDING_TIMEOUT_MS) {
+          this.svgPending[size2] = null;
+        }
+        if (this.svgPending[size2] !== null || this.svgEmitInFlight[size2]) continue;
+        const rateHz = Math.max(0.25, this.state.svgWeatherRates[size2]);
+        const minIntervalMs = 1e3 / rateHz;
+        if (this.svgLastEmitMs[size2] !== 0 && now - this.svgLastEmitMs[size2] < minIntervalMs) {
+          continue;
+        }
+        this.svgLastEmitMs[size2] = now;
+        this.svgEmitInFlight[size2] = true;
+        tickCx.spawn(async (asyncCx) => {
+          try {
+            const written = await this.svgPlanetStore.writeWeatherMotionFrame(
+              def,
+              size2,
+              weatherTimeSec
+            );
+            if (written !== null && this.state.section === "svg-planet" && this.state.svgWeatherMoving && this.state.svgWorld === world) {
+              const doneAt = nowPerfMs();
+              this.svgPending[size2] = { path: written.path, emittedAtMs: doneAt };
+              this.svgGenSamples.push({
+                tsMs: doneAt,
+                genMs: written.generateMs,
+                writeMs: written.writeMs
+              });
+              while (this.svgGenSamples.length > 1 && doneAt - (this.svgGenSamples[0]?.tsMs ?? doneAt) > ROLLING_WINDOW_MS) {
+                this.svgGenSamples.shift();
+              }
+              this.publishSvgTelemetry(false);
+              asyncCx.notify();
+            }
+          } finally {
+            this.svgEmitInFlight[size2] = false;
+          }
+        });
+      }
+    });
+  }
+  publishSvgTelemetry(force) {
+    const now = nowPerfMs();
+    if (!force && this.svgLastReadoutMs !== 0 && now - this.svgLastReadoutMs < READOUT_REFRESH_MS) {
+      return;
+    }
+    this.svgLastReadoutMs = now;
+    let genMs = 0;
+    let writeMs = 0;
+    if (this.svgGenSamples.length > 0) {
+      for (const s of this.svgGenSamples) {
+        genMs += s.genMs;
+        writeMs += s.writeMs;
+      }
+      genMs /= this.svgGenSamples.length;
+      writeMs /= this.svgGenSamples.length;
+    } else if (this.svgPlanets !== null) {
+      genMs = (this.svgPlanets[256].generateMs + this.svgPlanets[96].generateMs + this.svgPlanets[32].generateMs) / 3;
+    }
+    const achievedFor = (size2) => {
+      const list = this.svgDeliveredTs[size2];
+      while (list.length > 0 && now - (list[0] ?? now) > SVG_RATE_WINDOW_MS) {
+        list.shift();
+      }
+      if (!this.state.svgWeatherMoving || list.length === 0) return 0;
+      return list.length * 1e3 / SVG_RATE_WINDOW_MS;
+    };
+    const rates = this.state.svgWeatherRates;
+    this.svgTelemetry = {
+      genMs,
+      writeMs,
+      filesOnDisk: this.svgPlanetStore.diskFileCount(),
+      weatherTimeSec: this.state.svgWeatherMoving ? pingPongWeatherTime(this.svgWeatherElapsedSec) : 0,
+      perSize: {
+        256: { requestedHz: rates[256], achievedHz: achievedFor(256) },
+        96: { requestedHz: rates[96], achievedHz: achievedFor(96) },
+        32: { requestedHz: rates[32], achievedHz: achievedFor(32) }
+      }
+    };
   }
   ensureSvgLoadTestReady(cx) {
     if (isChecking()) return;
@@ -49975,6 +50554,19 @@ var DebugController = class {
     });
   }
 };
+function createEmptySvgTelemetry(rates = DEFAULT_SVG_WEATHER_RATES) {
+  return {
+    genMs: 0,
+    writeMs: 0,
+    filesOnDisk: 0,
+    weatherTimeSec: 0,
+    perSize: {
+      256: { requestedHz: rates[256], achievedHz: 0 },
+      96: { requestedHz: rates[96], achievedHz: 0 },
+      32: { requestedHz: rates[32], achievedHz: 0 }
+    }
+  };
+}
 
 // src/mods/simian-space/model/focus/lists-path.ts
 var AGENTS_COMPACT_BREAKPOINT_W2 = 900;

@@ -1,47 +1,81 @@
 /**
- * Debug screen tab "1. SVG planet": displays runtime-generated SVG filter-graph planets
- * at 256, 96, and 32 px beside the still computed-pixel body at the same sizes.
+ * Debug screen tab "1. SVG planet": displays runtime-generated SVG filter-graph worlds
+ * (Pelagos, Sirocco, Nacre, Vesper) with a separate steady outer glow layer, optional
+ * bounded ping-pong weather motion (1-in-flight with no blanking), fixed-width averaged
+ * readouts, and the still computed-pixel body comparison row.
  */
 
 import { h_flex, v_flex } from 'gpui-base';
-import type { NativeElement } from 'gpui-kit';
+import type { Context, NativeElement } from 'gpui-kit';
 import { div, image } from 'gpui-kit';
 import { generatedBody } from '../../../bodies/generated-body.ts';
+import type { DebugAction, DebugScreenState } from '../../../model/body/debug-state.ts';
 import {
+  formatFps,
   formatKb,
   formatMs,
   type GeneratedBodyBundle,
-  type GeneratedBodySpec,
 } from '../../../model/body/spec.ts';
 import {
+  getSvgPlanetDefinition,
   SVG_PLANET_SIZES,
+  SVG_PLANET_WORLDS,
+  SVG_WEATHER_RATE_OPTIONS,
   type SvgPlanetAssetEntry,
   type SvgPlanetSizePx,
+  type SvgWeatherTelemetry,
 } from '../../../model/body/svg-planet-adapter.ts';
+import { badge } from '../../../ui/badge.ts';
 import { card } from '../../../ui/card.ts';
 import { panel } from '../../../ui/panel.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
+import { toggleChip } from '../../../ui/toggle.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
 const FRAME_PAD_PX = 12;
-const FRAME_MIN_W = 148;
+const FRAME_MIN_W = 164;
 const FRAME_MIN_H = 72;
+const CONTROL_LABEL_W = 84;
+const STAT_GEN_W = 248;
+const STAT_RATES_W = 412;
+const STAT_DISK_W = 244;
 
 export interface DebugSvgPlanetProps {
   readonly t: UiTokens;
-  readonly spec: GeneratedBodySpec;
+  readonly state: DebugScreenState;
   readonly svgPlanets: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> | null;
+  readonly svgDisplayedPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
+  readonly svgPendingPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
+  readonly svgTelemetry?: SvgWeatherTelemetry;
   readonly bundle: GeneratedBodyBundle | null;
   readonly error: string | null;
+  readonly reducedMotion: boolean;
+  readonly onDispatch: (action: DebugAction, cx: Context) => void;
+  readonly onPendingLoaded?: (size: SvgPlanetSizePx, path: string, cx: Context) => void;
 }
 
-/** Renders runtime-generated SVG planets at 256, 96, and 32 px beside still computed bodies. */
+const EMPTY_WEATHER_TELEMETRY: SvgWeatherTelemetry = {
+  genMs: 0,
+  writeMs: 0,
+  filesOnDisk: 0,
+  weatherTimeSec: 0,
+  perSize: {
+    256: { requestedHz: 1, achievedHz: 0 },
+    96: { requestedHz: 6, achievedHz: 0 },
+    32: { requestedHz: 8, achievedHz: 0 },
+  },
+};
+
+/** Renders the four generated worlds, steady glow layer, weather motion controls, and readouts. */
 export function renderDebugSvgPlanet(props: DebugSvgPlanetProps): NativeElement {
-  const { t, spec, svgPlanets, bundle, error } = props;
+  const { t, state, bundle, error, reducedMotion } = props;
+  const worldDef = getSvgPlanetDefinition(state.svgWorld);
 
   return v_flex()
     .w_full()
     .gap(SPACE.s12)
+    .child(renderSvgPlanetControls(props))
+    .child(renderSvgReadoutStrip(props))
     .child(
       panel(t, {
         surface: 'dense',
@@ -50,18 +84,16 @@ export function renderDebugSvgPlanet(props: DebugSvgPlanetProps): NativeElement 
         gap: 'compact',
         headerZone: sectionEyebrow(
           t,
-          'Generated SVG filter-graph planet (256, 96, 32 px)',
-          'Runtime generated via renderPlanet(host) · written once per (definition, size) under data/',
+          `Generated SVG planet: ${worldDef.label} (256, 96, 32 px)`,
+          state.svgWeatherMoving && !reducedMotion
+            ? 'Bounded study (0-60s ping-pong); continents slide (not true rotation) · steady glow behind disc'
+            : 'Runtime generated via renderPlanet(host) · steady glow cached once per (world, size)',
         ),
         contentZone: h_flex()
           .gap(SPACE.s12)
           .items_end()
           .flex_wrap()
-          .children(
-            SVG_PLANET_SIZES.map((size) =>
-              renderSvgCard(t, svgPlanets?.[size] ?? null, size, error),
-            ),
-          ),
+          .children(SVG_PLANET_SIZES.map((size) => renderSvgCard(props, size))),
       }),
     )
     .child(
@@ -80,25 +112,155 @@ export function renderDebugSvgPlanet(props: DebugSvgPlanetProps): NativeElement 
           .items_end()
           .flex_wrap()
           .children(
-            SVG_PLANET_SIZES.map((size) => renderComputedCard(t, spec, bundle, error, size)),
+            SVG_PLANET_SIZES.map((size) => renderComputedCard(t, state.spec, bundle, error, size)),
           ),
       }),
     );
 }
 
-function renderSvgCard(
-  t: UiTokens,
-  entry: SvgPlanetAssetEntry | null,
-  size: SvgPlanetSizePx,
-  error: string | null,
-): NativeElement {
+function renderSvgPlanetControls(props: DebugSvgPlanetProps): NativeElement {
+  const { t, state, onDispatch } = props;
+  const chip = (id: string, label: string, active: boolean, action: DebugAction, tip?: string) =>
+    toggleChip(t, {
+      id,
+      label,
+      active,
+      compact: true,
+      ...(tip !== undefined ? { tooltip: tip } : {}),
+      onClick: (cx) => onDispatch(action, cx),
+    });
+
+  return panel(t, {
+    surface: 'dense',
+    tone: 'neutral',
+    padding: 'md',
+    gap: 'compact',
+    itemZones: [
+      controlRow(t, 'World', [
+        ...SVG_PLANET_WORLDS.map((def) =>
+          chip(`svg-world-${def.world}`, def.label, state.svgWorld === def.world, {
+            type: 'set-svg-world',
+            world: def.world,
+          }),
+        ),
+        div().w(SPACE.s10),
+        chip(
+          'svg-toggle-glow',
+          state.svgGlowEnabled ? 'Glow: On' : 'Glow: Off',
+          state.svgGlowEnabled,
+          { type: 'toggle-svg-glow' },
+          'Separate static outer atmosphere halo drawn once per (world, size) behind the planet disc',
+        ),
+        div().w(SPACE.s10),
+        div().text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child('Weather:'),
+        chip('svg-weather-still', 'Still', !state.svgWeatherMoving, {
+          type: 'set-svg-weather-moving',
+          moving: false,
+        }),
+        chip(
+          'svg-weather-moving',
+          'Moving',
+          state.svgWeatherMoving,
+          { type: 'set-svg-weather-moving', moving: true },
+          'Bounded 0-60s ping-pong study; one frame in flight per size, continents slide (not true rotation)',
+        ),
+      ]),
+      controlRow(
+        t,
+        'Step rate',
+        SVG_PLANET_SIZES.flatMap((size, idx) => [
+          ...(idx > 0 ? [div().w(SPACE.s8)] : []),
+          div()
+            .text_size(TEXT_SIZE.caption)
+            .font_medium()
+            .text_color(t.textMuted)
+            .child(`${size} px:`),
+          ...SVG_WEATHER_RATE_OPTIONS[size].map((rateHz) =>
+            chip(
+              `svg-rate-${size}-${String(rateHz).replace('.', '_')}`,
+              `${rateHz} Hz`,
+              state.svgWeatherRates[size] === rateHz,
+              { type: 'set-svg-weather-rate', size, rateHz },
+              `Target ${rateHz} weather steps/sec at ${size} px`,
+            ),
+          ),
+        ]),
+      ),
+    ],
+  });
+}
+
+function renderSvgReadoutStrip(props: DebugSvgPlanetProps): NativeElement {
+  const { t, state, reducedMotion } = props;
+  const telemetry = props.svgTelemetry ?? EMPTY_WEATHER_TELEMETRY;
+  const moving = state.svgWeatherMoving && !reducedMotion;
+  const r256 = telemetry.perSize[256];
+  const r96 = telemetry.perSize[96];
+  const r32 = telemetry.perSize[32];
+
+  const ratesLabel = moving
+    ? `256: ${formatFps(r256.achievedHz)}/${formatFps(r256.requestedHz)} · 96: ${formatFps(r96.achievedHz)}/${formatFps(r96.requestedHz)} · 32: ${formatFps(r32.achievedHz)}/${formatFps(r32.requestedHz)} Hz`
+    : `Still · defaults ${formatFps(state.svgWeatherRates[256])} / ${formatFps(state.svgWeatherRates[96])} / ${formatFps(state.svgWeatherRates[32])} Hz`;
+
+  const timeStr = `${telemetry.weatherTimeSec.toFixed(1).padStart(4, ' ')}s`;
+  const filesStr = `${String(telemetry.filesOnDisk).padStart(2, ' ')} files`;
+
+  return h_flex()
+    .w_full()
+    .gap(SPACE.s8)
+    .items_center()
+    .flex_wrap()
+    .child(
+      badge(t, {
+        id: 'svg-stat-gen',
+        tone: moving ? 'success' : 'neutral',
+        label: `Gen ${formatMs(telemetry.genMs)} · Write ${formatMs(telemetry.writeMs)}`,
+      })
+        .w(STAT_GEN_W)
+        .flex_shrink_0(),
+    )
+    .child(
+      badge(t, {
+        id: 'svg-stat-rates',
+        tone: moving ? 'cyan' : 'idle',
+        label: ratesLabel,
+      })
+        .w(STAT_RATES_W)
+        .flex_shrink_0(),
+    )
+    .child(
+      badge(t, {
+        id: 'svg-stat-disk',
+        tone: 'neutral',
+        label: `Disk ${filesStr} · t=${timeStr} (0-60s)`,
+      })
+        .w(STAT_DISK_W)
+        .flex_shrink_0(),
+    );
+}
+
+function renderSvgCard(props: DebugSvgPlanetProps, size: SvgPlanetSizePx): NativeElement {
+  const { t, state, svgPlanets, svgDisplayedPaths, svgPendingPaths, error, onPendingLoaded } =
+    props;
+  const entry = svgPlanets?.[size] ?? null;
+  const displayedPath = svgDisplayedPaths?.[size] ?? entry?.path ?? null;
+  const pendingPath = svgPendingPaths?.[size] ?? null;
+  const glowPath = entry?.glowPath ?? null;
   const stated = size / 2;
+  const telemetry = props.svgTelemetry ?? EMPTY_WEATHER_TELEMETRY;
+  const sizeRates = telemetry.perSize[size];
+
   const statsLine =
     entry !== null
       ? `gen ${formatMs(entry.generateMs)} · ${formatKb(entry.bytes)}`
       : error !== null
         ? 'failed'
         : 'generating...';
+
+  const statusLine =
+    state.svgWeatherMoving && !props.reducedMotion
+      ? `steps ${formatFps(sizeRates.achievedHz)} / ${formatFps(sizeRates.requestedHz)} Hz`
+      : 'raster to screen: not observable';
 
   return card(t, {
     id: `debug-svg-planet-${size}`,
@@ -126,8 +288,47 @@ function renderSvgCard(
       .border(RULE.hairline)
       .border_color(t.hairline)
       .child(
-        entry !== null
-          ? image(entry.path).w(size).h(size)
+        displayedPath !== null
+          ? div()
+              .id(`svg-planet-stack-${size}`)
+              .relative()
+              .w(size)
+              .h(size)
+              .when(state.svgGlowEnabled && glowPath !== null, (el) =>
+                el.child(
+                  image(glowPath ?? '')
+                    .id(`svg-planet-glow-${size}`)
+                    .absolute()
+                    .top(SPACE.s0)
+                    .left(SPACE.s0)
+                    .w(size)
+                    .h(size),
+                ),
+              )
+              .when(pendingPath !== null && pendingPath !== displayedPath, (el) =>
+                el.child(
+                  div()
+                    .id(`svg-planet-preload-${size}-${pendingPath ?? ''}`)
+                    .absolute()
+                    .top(size / 4)
+                    .left(size / 4)
+                    .on_size_change((sz, cx) => {
+                      if (sz.width > 0 && pendingPath !== null) {
+                        onPendingLoaded?.(size, pendingPath, cx);
+                      }
+                    })
+                    .child(image(pendingPath ?? '')),
+                ),
+              )
+              .child(
+                image(displayedPath)
+                  .id(`svg-planet-disc-${size}`)
+                  .absolute()
+                  .top(SPACE.s0)
+                  .left(SPACE.s0)
+                  .w(size)
+                  .h(size),
+              )
           : div()
               .text_size(TEXT_SIZE.tag)
               .text_color(t.textDim)
@@ -137,18 +338,13 @@ function renderSvgCard(
       .w_full()
       .gap(SPACE.s2)
       .child(div().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(statsLine))
-      .child(
-        div()
-          .text_size(TEXT_SIZE.mini)
-          .text_color(t.textDim)
-          .child('raster to screen: not observable'),
-      ),
+      .child(div().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(statusLine)),
   });
 }
 
 function renderComputedCard(
   t: UiTokens,
-  spec: GeneratedBodySpec,
+  spec: DebugScreenState['spec'],
   bundle: GeneratedBodyBundle | null,
   error: string | null,
   size: SvgPlanetSizePx,
@@ -195,4 +391,20 @@ function renderComputedCard(
         ),
       ),
   });
+}
+
+function controlRow(t: UiTokens, title: string, items: NativeElement[]): NativeElement {
+  return h_flex()
+    .items_center()
+    .gap(SPACE.s6)
+    .flex_wrap()
+    .child(
+      div()
+        .w(CONTROL_LABEL_W)
+        .text_size(TEXT_SIZE.caption)
+        .font_medium()
+        .text_color(t.textMuted)
+        .child(title),
+    )
+    .children(items);
 }

@@ -9,10 +9,12 @@ import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { DebugAction, DebugScreenState } from '../../model/body/debug-state.ts';
 import type { GeneratedBodyBundle } from '../../model/body/spec.ts';
-import type {
-  SvgPlanetAssetEntry,
-  SvgPlanetLoadTestResult,
-  SvgPlanetSizePx,
+import {
+  getSvgPlanetDefinition,
+  type SvgPlanetAssetEntry,
+  type SvgPlanetLoadTestResult,
+  type SvgPlanetSizePx,
+  type SvgWeatherTelemetry,
 } from '../../model/body/svg-planet-adapter.ts';
 import { alert } from '../../ui/alert.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
@@ -45,6 +47,9 @@ export interface DebugTabProps {
   readonly t: UiTokens;
   readonly state: DebugScreenState;
   readonly svgPlanets?: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> | null;
+  readonly svgDisplayedPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
+  readonly svgPendingPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
+  readonly svgTelemetry?: SvgWeatherTelemetry;
   readonly svgLoadTest?: SvgPlanetLoadTestResult | null;
   readonly bundle: GeneratedBodyBundle | null;
   readonly stressSurfacePaths: readonly string[];
@@ -59,6 +64,7 @@ export interface DebugTabProps {
   readonly reducedMotion: boolean;
   readonly fpsMonitorZone: NativeElement | null;
   readonly onDispatch: (action: DebugAction, cx: Context) => void;
+  readonly onSvgPendingLoaded?: (size: SvgPlanetSizePx, path: string, cx: Context) => void;
 }
 
 /** Renders the pared-down Debug screen: SVG planet, Live sphere, Moons & Orbits, and Load test. */
@@ -105,9 +111,10 @@ function renderDebugHeader(
   state: DebugScreenState,
   reserveFpsClearance: boolean,
 ): NativeElement {
+  const worldLabel = getSvgPlanetDefinition(state.svgWorld).label;
   const sectionNote =
     state.section === 'svg-planet'
-      ? 'Runtime-generated SVG planets (256, 96, 32 px)'
+      ? `${worldLabel} · ${state.svgWeatherMoving ? 'Weather moving (0-60s)' : 'Still'} · ${state.svgGlowEnabled ? 'Glow on' : 'Glow off'}`
       : state.section === 'live-sphere'
         ? state.liveSphereCount > 1
           ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps`
@@ -139,10 +146,20 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
   if (state.section === 'svg-planet') {
     return renderDebugSvgPlanet({
       t,
-      spec: state.spec,
+      state,
       svgPlanets: props.svgPlanets ?? null,
+      ...(props.svgDisplayedPaths !== undefined
+        ? { svgDisplayedPaths: props.svgDisplayedPaths }
+        : {}),
+      ...(props.svgPendingPaths !== undefined ? { svgPendingPaths: props.svgPendingPaths } : {}),
+      ...(props.svgTelemetry !== undefined ? { svgTelemetry: props.svgTelemetry } : {}),
       bundle,
       error,
+      reducedMotion,
+      onDispatch,
+      ...(props.onSvgPendingLoaded !== undefined
+        ? { onPendingLoaded: props.onSvgPendingLoaded }
+        : {}),
     });
   }
   if (state.section === 'live-sphere') {

@@ -13,6 +13,12 @@ import {
   type LiveSphereFps,
   type LiveSphereSizePx,
 } from './spec.ts';
+import {
+  DEFAULT_SVG_PLANET_WORLD,
+  DEFAULT_SVG_WEATHER_RATES,
+  type SvgPlanetSizePx,
+  type SvgPlanetWorldId,
+} from './svg-planet-adapter.ts';
 
 type DebugSection = 'svg-planet' | 'live-sphere' | 'motion' | 'stress';
 
@@ -23,6 +29,10 @@ export const DEBUG_STRESS_COUNTS: readonly DebugStressCount[] = [1, 20, 200];
 export interface DebugScreenState {
   readonly spec: GeneratedBodySpec;
   readonly section: DebugSection;
+  readonly svgWorld: SvgPlanetWorldId;
+  readonly svgGlowEnabled: boolean;
+  readonly svgWeatherMoving: boolean;
+  readonly svgWeatherRates: Readonly<Record<SvgPlanetSizePx, number>>;
   readonly moonCount: number;
   readonly stressCount: DebugStressCount;
   readonly stressPulse: boolean;
@@ -38,6 +48,14 @@ export interface DebugScreenState {
 
 export type DebugAction =
   | { readonly type: 'set-section'; readonly section: DebugSection }
+  | { readonly type: 'set-svg-world'; readonly world: SvgPlanetWorldId }
+  | { readonly type: 'toggle-svg-glow' }
+  | { readonly type: 'set-svg-weather-moving'; readonly moving: boolean }
+  | {
+      readonly type: 'set-svg-weather-rate';
+      readonly size: SvgPlanetSizePx;
+      readonly rateHz: number;
+    }
   | { readonly type: 'set-seed'; readonly seed: number }
   | { readonly type: 'step-seed'; readonly delta: number }
   | { readonly type: 'set-biome'; readonly biome: GeneratedBodyBiome }
@@ -61,6 +79,10 @@ export function createInitialDebugState(): DebugScreenState {
   return {
     spec: { ...DEFAULT_GENERATED_BODY_SPEC },
     section: 'svg-planet',
+    svgWorld: DEFAULT_SVG_PLANET_WORLD,
+    svgGlowEnabled: true,
+    svgWeatherMoving: false,
+    svgWeatherRates: { ...DEFAULT_SVG_WEATHER_RATES },
     moonCount: 3,
     stressCount: 20,
     stressPulse: true,
@@ -105,6 +127,16 @@ export function needsLiveTimerSync(action: DebugAction): boolean {
   );
 }
 
+/** True when `action` changes the SVG weather motion timer schedule. */
+export function needsSvgWeatherTimerSync(action: DebugAction): boolean {
+  return (
+    action.type === 'set-section' ||
+    action.type === 'set-svg-world' ||
+    action.type === 'set-svg-weather-moving' ||
+    action.type === 'set-svg-weather-rate'
+  );
+}
+
 /** Pure state transition for the Debug screen. */
 export function reduceDebugState(state: DebugScreenState, action: DebugAction): DebugScreenState {
   switch (action.type) {
@@ -114,6 +146,30 @@ export function reduceDebugState(state: DebugScreenState, action: DebugAction): 
         section: action.section,
         showFps:
           action.section === 'stress' || action.section === 'live-sphere' ? true : state.showFps,
+      };
+    case 'set-svg-world':
+      return {
+        ...state,
+        svgWorld: action.world,
+      };
+    case 'toggle-svg-glow':
+      return {
+        ...state,
+        svgGlowEnabled: !state.svgGlowEnabled,
+      };
+    case 'set-svg-weather-moving':
+      return {
+        ...state,
+        svgWeatherMoving: action.moving,
+        showFps: action.moving ? true : state.showFps,
+      };
+    case 'set-svg-weather-rate':
+      return {
+        ...state,
+        svgWeatherRates: {
+          ...state.svgWeatherRates,
+          [action.size]: Math.max(0.25, action.rateHz),
+        },
       };
     case 'set-seed':
       return {
