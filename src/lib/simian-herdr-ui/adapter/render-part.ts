@@ -55,6 +55,7 @@ interface PartOwnerInstance {
 }
 
 export interface KitRenderContext {
+  readonly canvasWidth?: number | undefined;
   readonly tokens?: KitTokens | undefined;
   readonly skin?: KitSkin | undefined;
   readonly host?: KitHost | undefined;

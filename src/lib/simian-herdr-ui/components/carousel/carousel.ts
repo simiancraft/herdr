@@ -112,6 +112,7 @@ export interface CarouselSlideInput {
 interface CarouselRenderOptions extends Omit<CarouselOptions, 'count'> {
   readonly id: string;
   readonly items: readonly CarouselSlideInput[];
+  readonly visibleSlides?: number | undefined;
   readonly density?: KitDensity | undefined;
   readonly instance?: ReturnType<typeof carouselPrimitive.create> | undefined;
 }
@@ -338,7 +339,10 @@ export function renderCarousel(
     extra?: Partial<Parameters<typeof renderPart>[0]>,
   ) => renderPart({ ...base, part, container: 'row', children, ...extra });
 
-  const slides = items.map((item, i) => {
+  const limit = Math.max(1, Math.floor(options.visibleSlides ?? items.length));
+  const first = Math.max(0, Math.min(s.index - Math.floor((limit - 1) / 2), items.length - limit));
+  const slides = items.slice(first, first + limit).map((item, offset) => {
+    const i = first + offset;
     const props = toSlideProps(item, i);
     const unavailable = props.unavailable === true;
     const mediaChild =
@@ -368,7 +372,10 @@ export function renderCarousel(
     row(instance.part('viewport'), [row(instance.part('track'), slides)]),
     row(instance.part('next'), undefined, { glyphOrientation: 'right', tooltip: 'Next slide' }),
   ]);
-  const position = row(instance.part('position'), [formatPosition(s.index, s.count)]);
+  const position = row(instance.part('position'), [
+    options.visibleSlides ? `${s.index + 1} / ${s.count}` : formatPosition(s.index, s.count),
+  ]);
+  if (options.visibleSlides) position?.justify_center();
   return (
     renderPart({
       ...base,

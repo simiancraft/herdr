@@ -5,7 +5,7 @@
  * passive vs disabled row states.
  */
 
-import { v_flex } from 'gpui-base';
+import { h_flex, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import { type KitRenderContext, resolveRenderEnvironment } from '../../adapter/render-part.ts';
 import { renderButton } from '../button/button.ts';
@@ -29,6 +29,86 @@ export const LIST_ITEM_CATALOGUE_ENTRY: KitCatalogueEntry = {
     'spinner',
   ],
   scenes: [
+    {
+      id: 'list-item-illustrated',
+      title: 'Operations',
+      description: 'Select an operation to stage it. Locked operations show their requirements.',
+      render: (ctx) => {
+        const { tokens: t } = resolveRenderEnvironment(ctx);
+        const c = t.colors;
+        return v_flex()
+          .w_full()
+          .max_w(t.space.s32 * 19)
+          .gap(t.space.s8)
+          .children(
+            [
+              {
+                id: 'survey',
+                title: 'Survey orbit',
+                image: 'planet-1.webp',
+                description: 'Map active relays and mark gaps in coverage.',
+                impact: '3 relays',
+                cost: '12',
+                locked: false,
+              },
+              {
+                id: 'link',
+                title: 'Link clusters',
+                image: 'galaxy-15.webp',
+                description: 'Connect two clusters to share idle workers.',
+                impact: '2 clusters',
+                cost: '24',
+                locked: false,
+              },
+              {
+                id: 'archive',
+                title: 'Archive sector',
+                image: 'planet-3.webp',
+                description: 'Finish the running jobs before archiving.',
+                impact: '6 jobs',
+                cost: '40',
+                locked: true,
+              },
+            ].map((item) =>
+              renderListItem(ctx, {
+                id: `sink-op-${item.id}`,
+                title: item.title,
+                subtitle: item.description,
+                selectable: true,
+                disabled: item.locked,
+                ariaLabel: [item.title, item.description, item.impact, `${item.cost} credits`].join(
+                  ', ',
+                ),
+                artwork: {
+                  src: `mods/simian-space/${item.image}`,
+                  alt: item.title,
+                  footer: h_flex()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .text_color(c.soft)
+                    .child(
+                      h_flex()
+                        .gap(t.space.s6)
+                        .child(item.locked ? 'Locked' : 'Impact')
+                        .child(
+                          div()
+                            .text_color(item.locked ? c.warning : c.success)
+                            .child(`◇ ${item.impact}`),
+                        ),
+                    )
+                    .child(
+                      h_flex()
+                        .gap(t.space.s6)
+                        .child('Cost')
+                        .child(div().text_color(c.warning).child(`${item.cost} ◆`)),
+                    ),
+                },
+              }),
+            ),
+          );
+      },
+    },
     {
       id: 'list-item-selection-warning',
       title: 'Selection and actions',
