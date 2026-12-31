@@ -22,8 +22,12 @@ export class AgentWorlds {
   private loading = false;
   private closed = false;
 
+  identity(body: Body) {
+    return agentIdentity(body, this.roster ?? []);
+  }
+
   lookup(body: Body, visible = false, drawn = 96) {
-    const identity = agentIdentity(body, this.roster ?? []);
+    const identity = this.identity(body);
     const used = body.contextUsed;
     const capacity = body.contextCapacity;
     const share =

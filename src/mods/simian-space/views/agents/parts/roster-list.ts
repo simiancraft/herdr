@@ -13,11 +13,15 @@ import { virtualList } from '../../../ui/virtual-list.ts';
 import type { AgentRowLayout } from './agent-row.ts';
 import { AGENT_COL_WIDTH, AGENT_ROW_HEIGHT, renderAgentRow } from './agent-row.ts';
 
+import type { PortraitSource } from './portrait.ts';
+
 export const AGENTS_COMPACT_BREAKPOINT_W = 900;
 
 export interface AgentsRosterListProps {
   readonly t: UiTokens;
   readonly index: SnapshotIndex;
+  readonly reducedMotion: boolean;
+  readonly worlds?: PortraitSource;
   readonly sorted: readonly Body[];
   readonly selection: SelectionTarget;
   readonly focusedBodyId: string | null;
@@ -58,6 +62,9 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
       renderAgentRow({
         t,
         body,
+        reducedMotion: props.reducedMotion,
+        world: props.worlds?.lookup(body),
+        moons: index.moonsByParent.get(body.id) ?? [],
         placedSystem: index.systemById.get(body.systemId) ?? null,
         hostUnavailable: isHostUnavailable(body, index),
         selection,
@@ -80,7 +87,9 @@ export function renderAgentsColumnHeader(t: UiTokens, showContextCol: boolean): 
     .text_size(TEXT_SIZE.caption)
     .font_semibold()
     .text_color(t.textDim)
-    .child(div().w(AGENT_COL_WIDTH.name).child('AGENT / ADDRESS'))
+    .child(div().w(AGENT_COL_WIDTH.portrait).child('ORBIT'))
+    .child(div().w(AGENT_COL_WIDTH.name).child('AGENT / TYPE'))
+    .child(div().w(AGENT_COL_WIDTH.provider).child('PROVIDER / MODEL'))
     .child(div().w(AGENT_COL_WIDTH.location).child('LOCATION'))
     .child(div().w(AGENT_COL_WIDTH.status).child('STATUS'))
     .when(showContextCol, (hdr) => hdr.child(div().w(AGENT_COL_WIDTH.context).child('CONTEXT')))

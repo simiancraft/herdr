@@ -1,4 +1,5 @@
 import { agentStripSpace } from '../agent-strip-space.ts';
+import { type AgentLayout, agentGrid } from './roster-controls.ts';
 /**
  * Pure focus stop builders for list surfaces (Agents priority roster).
  * Imports ONLY from `model/` (zero `io/` or `ui/` imports).
@@ -22,16 +23,21 @@ export function buildAgentsRosterStop(
   index: SnapshotIndex,
   canvasWidth: number,
   canvasHeight: number,
+  layout: AgentLayout = 'combined',
 ): FocusStop | null {
   const sorted = index.orderedBodies;
   if (sorted.length === 0) return null;
 
+  const grid = layout === 'tiles' ? agentGrid(canvasWidth, canvasHeight) : null;
   const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
   const rowHeight = compact ? AGENT_ROW_H_CARD : AGENT_ROW_H_WIDE;
   // Reserve headroom for the focus hint strip so PageUp / PageDown never skip past visible rows.
   const listHeight = Math.max(
     160,
-    canvasHeight - agentStripSpace(canvasWidth, canvasHeight) - (compact ? 116 : 152),
+    canvasHeight -
+      (layout === 'combined' ? agentStripSpace(canvasWidth, canvasHeight) : 0) -
+      (compact ? 116 : 152) -
+      (canvasWidth < 710 ? 60 : 30),
   );
   const pageSize = Math.max(1, Math.floor(listHeight / rowHeight));
 
@@ -47,14 +53,16 @@ export function buildAgentsRosterStop(
       id: body.id,
       target: { kind: 'body', bodyId: body.id },
       hint: hintParts.join(' · '),
-      scrollIndex: idx,
+      ...(grid
+        ? { grid: { col: idx % grid.columns, row: Math.floor(idx / grid.columns) } }
+        : { scrollIndex: idx }),
     };
   });
 
   return {
     id: 'canvas:agents-roster',
-    orientation: 'vertical',
+    orientation: grid ? 'grid' : 'vertical',
     members,
-    pageSize,
+    pageSize: grid?.count ?? pageSize,
   };
 }

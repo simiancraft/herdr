@@ -1,3 +1,4 @@
+import type { AgentControl } from './roster-controls.ts';
 /**
  * Canonical pure types for Simian Space keyboard navigation (Focus Path + Stops).
  * Imports ONLY canonical model types from `../types.ts` (zero `io/` or `ui/` imports).
@@ -21,6 +22,7 @@ export type FocusStopId =
   | 'shell:rail-actions'
   | 'factory:overview'
   | 'canvas:agents-roster'
+  | 'canvas:agents-controls'
   | 'shell:notice'
   | 'shell:return-to-live'
   | 'shell:footer-events'
@@ -36,6 +38,7 @@ export type FocusStopId =
 export type FocusMemberId = string;
 
 export type FocusTarget =
+  | { readonly kind: 'agents-control'; readonly control: AgentControl }
   | { readonly kind: 'tab'; readonly tab: TopTab }
   | { readonly kind: 'needs-you' }
   | { readonly kind: 'decisions' }

@@ -42,6 +42,7 @@ import { cameraFields, canNavigateBack } from '../model/nav/state.ts';
 import { activeFactory } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { SimianSpaceSnapshot, TopTab } from '../model/types.ts';
+import type { AgentRosterView } from '../views/agents/roster-view.ts';
 import { computeCanvasBudget } from '../views/shell/layout.ts';
 
 const KEYS_BOUND_SESSION_KEY = 'simian-space:keys-bound:v1';
@@ -72,6 +73,7 @@ interface CanvasTabFocusBridge {
 }
 
 export interface FocusControllerDeps {
+  agentsView?: AgentRosterView;
   getNav: () => NavState;
   setNav: (next: NavState) => void;
   getOverlayId: () => string | null;
@@ -296,6 +298,7 @@ export class FocusController {
       );
     const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode);
     return buildFocusPath({
+      agentsView: this.deps.agentsView,
       snapshot,
       index,
       tab: cam.tab,
@@ -359,6 +362,11 @@ export class FocusController {
       if (pointerAdopt !== undefined) {
         this.adoptPointer(pointerAdopt.stopId, pointerAdopt.memberId);
       }
+    }
+    if (target.kind === 'agents-control') {
+      this.deps.agentsView?.activate(target.control, this.deps.getAgentsScrollHandle());
+      cx.notify();
+      return;
     }
     if (target.kind === 'close-overlay') {
       closeModOverlay(this.deps.getOverlayId());
