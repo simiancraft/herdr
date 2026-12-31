@@ -12,6 +12,7 @@ import type { Body, Factory, SimianSpaceSnapshot } from '../model/types.ts';
 import { type UiTokens, uiTokens } from '../ui/tokens.ts';
 import { renderAgentsTab } from '../views/agents/index.ts';
 import { renderAgentStrip } from '../views/agents/parts/agent-strip.ts';
+import type { AgentRosterView } from '../views/agents/roster-view.ts';
 import { renderEventsTab } from '../views/events/index.ts';
 import { renderFactoryCanvas } from '../views/factory/index.ts';
 import { renderFactoryOverview } from '../views/factory/parts/overview.ts';
@@ -141,6 +142,7 @@ export function renderActiveCanvasZone(
     handles: ViewHandles;
     snapshots: SnapshotStore;
     agentWorlds?: AgentWorlds;
+    agentsView?: AgentRosterView;
     debug: DebugController;
     components: ComponentsController;
     handlers: ActiveZoneHandlers;
@@ -186,30 +188,38 @@ export function renderActiveCanvasZone(
 
     case 'agents':
       return renderAgentsTab({
-        stripZone: renderAgentStrip({
-          motionOwner: deps.handles,
-          worlds: deps.agentWorlds,
-          t,
-          index,
-          selection: nav.selection,
-          focusedBodyId: deps.focusedAgentId ?? null,
-          nowMs,
-          canvasWidth: budget.canvasWidth,
-          canvasHeight: budget.canvasHeight,
-          reducedMotion: nav.reducedMotion,
-          rememberedBodyId: deps.rememberedAgentId,
-          navigate: (id, inspect, cx) => {
-            const row = index.orderedBodies.findIndex((body) => body.id === id);
-            if (row < 0) return;
-            deps.handles.agentsScroll?.scroll_to_item(row);
-            if (inspect || nav.selection.kind === 'body') {
-              deps.handlers.secondary.onClickAgentRow(id, cx);
-            } else {
-              deps.browseAgent(id);
-              cx.notify();
-            }
-          },
-        }),
+        agentsView: deps.agentsView,
+        focusedMemberId: deps.focusedMemberId ?? null,
+        reducedMotion: nav.reducedMotion,
+        worlds: deps.agentWorlds,
+        stripZone:
+          deps.agentsView?.layout === 'list'
+            ? null
+            : renderAgentStrip({
+                tiles: deps.agentsView?.layout === 'tiles',
+                motionOwner: deps.handles,
+                worlds: deps.agentWorlds,
+                t,
+                index,
+                selection: nav.selection,
+                focusedBodyId: deps.focusedAgentId ?? null,
+                nowMs,
+                canvasWidth: budget.canvasWidth,
+                canvasHeight: budget.canvasHeight,
+                reducedMotion: nav.reducedMotion,
+                rememberedBodyId: deps.rememberedAgentId,
+                navigate: (id, inspect, cx) => {
+                  const row = index.orderedBodies.findIndex((body) => body.id === id);
+                  if (row < 0) return;
+                  deps.handles.agentsScroll?.scroll_to_item(row);
+                  if (inspect || nav.selection.kind === 'body') {
+                    deps.handlers.secondary.onClickAgentRow(id, cx);
+                  } else {
+                    deps.browseAgent(id);
+                    cx.notify();
+                  }
+                },
+              }),
         t,
         index,
         selection: nav.selection,

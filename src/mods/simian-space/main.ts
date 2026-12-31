@@ -31,6 +31,7 @@ import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
 import { createSimianFactoryLoader, loaderHost, SnapshotStore } from './runtime/snapshot-store.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
+import { AgentRosterView } from './views/agents/roster-view.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
 import { renderAboutModal } from './views/shell/parts/about-modal.ts';
 import { renderHudMeterOverlay } from './views/shell/parts/render-meter.ts';
@@ -61,6 +62,7 @@ export default class SimianSpace extends View {
   private readonly snapshots = new SnapshotStore();
   private readonly pointer = new PointerClickTracker();
   private readonly handles = new ViewHandles();
+  private readonly agentsView = new AgentRosterView();
   private readonly worlds = new AgentWorlds();
   private readonly debug = new DebugController();
   private readonly components = new ComponentsController();
@@ -81,6 +83,7 @@ export default class SimianSpace extends View {
   });
 
   private readonly focus = new FocusController({
+    agentsView: this.agentsView,
     getNav: () => this.nav,
     setNav: (next) => {
       this.nav = next;
@@ -199,10 +202,16 @@ export default class SimianSpace extends View {
   }
 
   private currentData() {
-    return this.snapshots.currentData(
+    const data = this.snapshots.currentData(
       this.nav.demoMode,
       this.factoryLoader.snapshot().activeFactory,
     );
+    return this.nav.camera.tab === 'agents'
+      ? {
+          ...data,
+          index: this.agentsView.project(data.index, (body) => this.worlds.identity(body)),
+        }
+      : data;
   }
 
   private dispatch(action: NavAction, cx: Context): void {
@@ -334,6 +343,7 @@ export default class SimianSpace extends View {
       handles: this.handles,
       snapshots: this.snapshots,
       agentWorlds: this.worlds,
+      agentsView: this.agentsView,
       debug: this.debug,
       components: this.components,
       handlers: this.handlers,

@@ -148,8 +148,14 @@ export const { renderUniverseCanvas } = await importMod<{
 export const { renderFactoryCanvas } = await importMod<{
   renderFactoryCanvas: (props: Record<string, unknown>) => RecordedNode;
 }>('views/factory/index.ts');
+export const { renderAgentStrip } = await importMod<{
+  renderAgentStrip: (props: Record<string, unknown>) => RecordedNode;
+}>('views/agents/parts/agent-strip.ts');
+
 export const { renderAgentsTab } = await importMod<{
   renderAgentsTab: (props: {
+    agentsView?: import('../../../../src/mods/simian-space/views/agents/roster-view.ts').AgentRosterView;
+    stripZone?: RecordedNode | null;
     t: Record<string, string>;
     index: SnapshotIndex;
     selection: SelectionTarget;

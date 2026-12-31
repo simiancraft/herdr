@@ -1,4 +1,4 @@
-import type { VirtualListScrollHandle } from 'gpui-base';
+import { type VirtualListScrollHandle, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { hasReportedContext } from '../../model/format/agent.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
@@ -7,25 +7,32 @@ import { emptyState } from '../../ui/empty.ts';
 import { panel } from '../../ui/panel.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { separator } from '../../ui/separator.ts';
-import type { UiTokens } from '../../ui/tokens.ts';
+import { SPACE, type UiTokens } from '../../ui/tokens.ts';
 import { agentsTabLayout } from './layout.ts';
 import type { AgentRowLayout } from './parts/agent-row.ts';
+import type { PortraitSource } from './parts/portrait.ts';
+import { rosterControls } from './parts/roster-controls.ts';
 import {
   AGENTS_COMPACT_BREAKPOINT_W,
   renderAgentsColumnHeader,
   renderAgentsRosterList,
   renderAgentsSummary,
 } from './parts/roster-list.ts';
+import { AgentRosterView } from './roster-view.ts';
 
 interface AgentsTabHandlers {
   readonly onClickAgentRow: (bodyId: string, cx: Context) => void;
 }
 
 interface AgentsTabProps {
+  readonly agentsView?: AgentRosterView | undefined;
+  readonly reducedMotion?: boolean;
+  readonly worlds?: PortraitSource;
   readonly stripZone?: NativeElement | null;
   readonly t: UiTokens;
   readonly index: SnapshotIndex;
   readonly selection: SelectionTarget;
+  readonly focusedMemberId?: string | null;
   readonly focusedBodyId?: string | null;
   readonly scrollHandle?: VirtualListScrollHandle | null;
   readonly nowMs: number;
@@ -59,8 +66,29 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
     });
   }
 
+  const view = props.agentsView ?? new AgentRosterView();
+  const header = v_flex()
+    .w_full()
+    .flex_none()
+    .gap(SPACE.s6)
+    .child(headerZone)
+    .child(
+      rosterControls(
+        t,
+        view,
+        canvasWidth,
+        props.scrollHandle ?? null,
+        props.focusedMemberId ?? null,
+      ),
+    );
+  if (view.layout === 'tiles' && props.stripZone)
+    return agentsTabLayout({
+      headerZone: header,
+      narrow: canvasWidth < 306,
+      bodyZone: props.stripZone,
+    });
   return agentsTabLayout({
-    headerZone,
+    headerZone: header,
     narrow: canvasWidth < 306,
     stripZone: props.stripZone ?? null,
     bodyZone: renderPopulatedRosterCard(
@@ -71,6 +99,8 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
         t,
         index,
         sorted,
+        worlds: props.worlds,
+        reducedMotion: props.reducedMotion ?? false,
         selection,
         focusedBodyId: props.focusedBodyId ?? null,
         scrollHandle: props.scrollHandle ?? null,

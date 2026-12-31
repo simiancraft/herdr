@@ -6,7 +6,9 @@ import { moonBody } from '../../../bodies/moon.ts';
 import { agentStripSpace } from '../../../model/agent-strip-space.ts';
 import { ART } from '../../../model/assets.ts';
 import { agentIdentity } from '../../../model/body/agent-worlds.ts';
-import { orbitalPeriodMs } from '../../../model/body/spec.ts';
+import { modelScale, reportedTokenRate } from '../../../model/body/orbit-rate.ts';
+import { agentGrid } from '../../../model/focus/roster-controls.ts';
+
 import { bodyLabel, formatSoftwareLine } from '../../../model/format/agent.ts';
 import { formatShortAge } from '../../../model/format/time.ts';
 import { STATUS_PRESENTATION } from '../../../model/presentation.ts';
@@ -16,7 +18,10 @@ import { button } from '../../../ui/button.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
-interface StripProps {
+import { moonPeriod, providerMark } from './portrait.ts';
+
+export interface StripProps {
+  tiles?: boolean;
   motionOwner?: object;
   worlds:
     | {
@@ -64,6 +69,7 @@ const tracks = new WeakMap<
 
 /** Follow the roster selection without reordering or replacing the keyboard-accessible list. */
 export function renderAgentStrip(p: StripProps): NativeElement | null {
+  if (p.tiles) return renderGrid(p);
   if (!agentStripSpace(p.canvasWidth, p.canvasHeight)) return null;
   const planets = p.index.orderedBodies.filter((b) => b.role === 'planet');
   if (!planets.length) return null;
@@ -163,6 +169,72 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
   );
 }
 
+/** A bounded gallery keeps moving pictures off invisible pages. Selecting an
+ * agent by keyboard reveals its page, including helpers without a visible parent. */
+function renderGrid(p: StripProps): NativeElement | null {
+  const bodies = p.index.orderedBodies;
+  if (!bodies.length) return null;
+  const available = p.canvasWidth - (p.canvasWidth < 306 ? SPACE.s8 : SPACE.s24) * 2;
+  const gap = SPACE.s8;
+  const { columns, count } = agentGrid(p.canvasWidth, p.canvasHeight);
+  const current =
+    p.focusedBodyId ?? (p.selection.kind === 'body' ? p.selection.bodyId : p.rememberedBodyId);
+  const first =
+    Math.floor(
+      Math.max(
+        0,
+        bodies.findIndex((b) => b.id === current),
+      ) / count,
+    ) * count;
+  const last = Math.min(first + count, bodies.length);
+  const move = (step: number) =>
+    button(p.t, {
+      id: step < 0 ? 'agents-tiles-prev' : 'agents-tiles-next',
+      label: step < 0 ? '←' : '→',
+      size: 'icon',
+      tooltip: step < 0 ? 'Previous page' : 'Next page',
+      disabled: step < 0 ? first === 0 : last === bodies.length,
+      onClick(cx) {
+        const next = bodies[first + step * count];
+        if (next) p.navigate(next.id, false, cx);
+      },
+    });
+  const grid = v_flex().id('agents-tiles').flex_1().min_h(SPACE.s0).gap(gap);
+  if (count < bodies.length)
+    grid.child(
+      h_flex()
+        .flex_none()
+        .items_center()
+        .gap(gap)
+        .child(move(-1))
+        .child(
+          div()
+            .text_size(TEXT_SIZE.body)
+            .text_color(p.t.textMuted)
+            .child(`${first + 1}–${last} / ${bodies.length}`),
+        )
+        .child(move(1)),
+    );
+  const lines: NativeElement[] = [];
+  const width = Math.floor((available + gap) / columns) - gap;
+  for (let i = first; i < last; i += columns) {
+    lines.push(
+      h_flex()
+        .flex_none()
+        .w_full()
+        .gap(gap)
+        .children(
+          bodies.slice(i, i + columns).map((body) =>
+            renderTile(p, body, body.id === current)
+              .flex_none()
+              .w(width),
+          ),
+        ),
+    );
+  }
+  return grid.child(scrollArea({ id: 'agents-tile-rows', fill: true, gap, itemZones: lines }));
+}
+
 // Preserve the native track for adjacent steps and reversals. A distant jump,
 // resize, or second rapid step can outrun the one-card buffer, so start a fresh
 // track already at its destination instead of sliding through empty space.
@@ -188,19 +260,11 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
   const moons = p.index.moonsByParent.get(planet.id) ?? [];
   const name = bodyLabel(planet);
   const software = formatSoftwareLine(planet);
-  const world = p.worlds?.lookup(
-    planet,
-    visible,
-    planet.sizeBand === 'large' ? 98 : planet.sizeBand === 'small' ? 74 : 86,
-  );
+  const world = p.worlds?.lookup(planet, visible, Math.round(72 * modelScale(planet)));
   const brand = world?.identity ?? agentIdentity(planet);
-  const mark =
-    brand.provider === 'unknown'
-      ? agentIdentity({ software: planet.software, modelName: null })
-      : brand;
   const state = STATUS_PRESENTATION[planet.status];
   const status = colorFor(t, planet);
-  const rate = rateOf(planet);
+  const rate = reportedTokenRate(planet);
   const used = planet.contextUsed;
   const capacity = planet.contextCapacity;
   const share =
@@ -232,7 +296,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
     moonBody(t, {
       id: visible ? `agent-satellite-${moon.id}` : undefined,
       thumbSrc: p.worlds?.lookup(moon).path ?? agentIdentity(moon).icon,
-      diameter: MOON_SIZE,
+      diameter: Math.round(MOON_SIZE * modelScale(moon)),
       tone: moon.status === 'unknown' ? 'muted' : moon.status,
       alertKind:
         moon.status === 'blocked' ? 'attention' : moon.status === 'error' ? 'error' : 'none',
@@ -243,16 +307,24 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
       onClick: visible ? (cx) => p.navigate(moon.id, true, cx) : undefined,
     }),
   );
-  const stack = visible
-    ? scrollArea({
-        id: `agent-stack-${planet.id}`,
-        width: SIDE,
-        height: FRAME,
-        align: 'center',
-        gap: SPACE.s2,
-        itemZones: satellites,
-      })
-    : v_flex().w(SIDE).h(FRAME).overflow_hidden().items_center().gap(SPACE.s2).children(satellites);
+  const stack = !moons.length
+    ? div().w(SIDE)
+    : visible
+      ? scrollArea({
+          id: `agent-stack-${planet.id}`,
+          width: SIDE,
+          height: FRAME,
+          align: 'center',
+          gap: SPACE.s2,
+          itemZones: satellites,
+        })
+      : v_flex()
+          .w(SIDE)
+          .h(FRAME)
+          .overflow_hidden()
+          .items_center()
+          .gap(SPACE.s2)
+          .children(satellites);
   return v_flex()
     .id(visible ? `agent-tile-${planet.id}` : `agent-buffer-${planet.id}`)
     .flex_1()
@@ -286,17 +358,10 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
             .gap(SPACE.s6)
             .text_size(TEXT_SIZE.caption)
             .text_color(t.textMuted)
-            .child(
-              image(brand.provider === 'unknown' ? mark.icon : brand.providerIcon)
-                .size(SPACE.s14)
-                .flex_none()
-                .accessibility_label(
-                  brand.provider === 'unknown' ? mark.label : brand.providerLabel,
-                ),
-            )
+            .child(providerMark(planet, brand))
             .when(!narrow && brand.provider !== 'unknown', (el) =>
               el.child(
-                image(brand.icon).size(SPACE.s14).flex_none().accessibility_label(brand.label),
+                image(brand.icon).size(SPACE.s18).flex_none().accessibility_label(brand.label),
               ),
             )
             .child(div().min_w(SPACE.s0).truncate().child(software)),
@@ -357,9 +422,7 @@ function renderOrbit(
     | undefined
     | { path?: string | undefined; pending: string[]; loaded: (path: string) => void },
 ): NativeElement {
-  const rate = rateOf(planet);
-  const period = !visible || p.reducedMotion ? null : orbitalPeriodMs(rate);
-  const size = planet.sizeBand === 'large' ? 98 : planet.sizeBand === 'small' ? 74 : 86;
+  const size = Math.round(72 * modelScale(planet));
 
   return h_flex()
     .relative()
@@ -367,17 +430,23 @@ function renderOrbit(
     .flex_none()
     .items_center()
     .justify_center()
-    .child(
-      svg(ART.orbit).size(FRAME).absolute().left(SPACE.s0).top(SPACE.s0).text_color(p.t.cyanMuted),
+    .when(moons.length > 0, (el) =>
+      el.child(
+        svg(ART.orbit)
+          .size(FRAME)
+          .absolute()
+          .left(SPACE.s0)
+          .top(SPACE.s0)
+          .text_color(p.t.cyanMuted),
+      ),
     )
     .child(
       path
         ? image(path)
             .size(size)
             .when(visible, (el) => el.accessibility_label(bodyLabel(planet)))
-        : svg(ART.orbit)
+        : image(agentIdentity(planet).icon)
             .size(size)
-            .text_color(p.t.textDim)
             .when(visible, (el) => el.accessibility_label('Planet unavailable')),
     )
     .when(path !== undefined, (el) =>
@@ -415,6 +484,7 @@ function renderOrbit(
           .left(SPACE.s0)
           .top(SPACE.s0)
           .text_color(colorFor(p.t, moon));
+        const period = moonPeriod(moon, !visible || p.reducedMotion);
         return period === null ? marker : marker.spin(period);
       }),
     );
@@ -422,9 +492,4 @@ function renderOrbit(
 
 function colorFor(t: UiTokens, b: Body): Color {
   return b.status === 'unknown' ? t.textDim : t[b.status];
-}
-
-function rateOf(b: Body): number | null {
-  const match = b.rateLabel?.match(/^([0-9]+(?:\.[0-9]+)?)\s*tok\/s\b/i);
-  return match ? Number(match[1]) : null;
 }

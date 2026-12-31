@@ -27,6 +27,7 @@ import type { SnapshotIndex } from '../select/snapshot-index.ts';
 import { recentEventsAsc } from '../select/snapshot-index.ts';
 import type { ScanMode, SimianSpaceSnapshot, TopTab, UniverseScale } from '../types.ts';
 import { buildAgentsRosterStop } from './lists-path.ts';
+import { type AgentLayout, type AgentOrder, rosterToolbar } from './roster-controls.ts';
 import type { FocusMember, FocusPath, FocusStop, FocusTarget } from './types.ts';
 
 const NAV_TAB_SPECS: readonly {
@@ -77,6 +78,7 @@ interface BuildFocusPathInput {
   readonly railWidth: number;
   readonly canvasWidth: number;
   readonly canvasHeight: number;
+  readonly agentsView?: { readonly layout: AgentLayout; readonly order: AgentOrder } | undefined;
   readonly aboutOpen?: boolean;
   readonly aboutLaunchAvailable?: boolean;
 }
@@ -119,6 +121,7 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
     case 'motion':
       return { type: 'toggle-reduced-motion' };
     case 'close-overlay':
+    case 'agents-control':
     case 'notice-dismiss':
     case 'open-about':
     case 'about-close':
@@ -430,8 +433,25 @@ function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void
     return;
   }
   if (input.tab !== 'agents') return;
-  const agentsStop = buildAgentsRosterStop(input.index, input.canvasWidth, input.canvasHeight);
+  const agentsStop = buildAgentsRosterStop(
+    input.index,
+    input.canvasWidth,
+    input.canvasHeight,
+    input.agentsView?.layout,
+  );
   if (agentsStop !== null) {
+    stops.push({
+      id: 'canvas:agents-controls',
+      orientation: 'horizontal',
+      members: rosterToolbar(input.canvasWidth, input.agentsView?.order ?? 'priority').map(
+        ({ control, id, hint, disabled }) => ({
+          id,
+          hint,
+          disabled,
+          target: { kind: 'agents-control', control },
+        }),
+      ),
+    });
     stops.push(agentsStop);
   }
 }
