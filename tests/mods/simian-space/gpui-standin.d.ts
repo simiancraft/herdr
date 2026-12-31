@@ -162,6 +162,7 @@ declare module 'gpui-base' {
 
   export interface ScrollHandle {
     offset(): { readonly x: number; readonly y: number };
+    scroll_to_item(index: number): void;
   }
 
   export interface VirtualListScrollHandle {

@@ -3,7 +3,7 @@
  * for the Components catalogue screen.
  */
 
-import { h_flex } from 'gpui-base';
+import { h_flex, v_flex } from 'gpui-base';
 import { type Context, div, type NativeElement } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { renderButton } from '../../../../../lib/simian-herdr-ui/components/button/button.ts';
@@ -13,6 +13,7 @@ import {
   type KitCatalogueEntry,
   type KitComponentCategory,
 } from '../../../../../lib/simian-herdr-ui/components/scene-types.ts';
+import { renderSearch } from '../../../../../lib/simian-herdr-ui/components/search/search.ts';
 import {
   getCatalogueIndex,
   type PrecomputedCatalogueIndex,
@@ -22,13 +23,22 @@ import {
 import type { KitDensity } from '../../../../../lib/simian-herdr-ui/skins/contract.ts';
 import type { KitTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 
+const SEARCH_FIELD_WIDTH_PX = 240;
+const NARROW_TOOLBAR_WIDTH_PX = 880;
+
 export interface ComponentsToolbarProps {
   readonly ctx: KitRenderContext;
   readonly tokens: KitTokens;
+  readonly canvasWidth?: number | undefined;
   readonly entries: readonly KitCatalogueEntry[];
   readonly catalogueIndex?: PrecomputedCatalogueIndex | undefined;
   readonly activeCategory: KitComponentCategory | 'all';
   readonly activeDensity: KitDensity;
+  readonly query: string;
+  readonly isFiltering: boolean;
+  readonly totalMatchesCount?: number | undefined;
+  readonly matchCountsByCategory?: Readonly<Record<KitComponentCategory, number>> | undefined;
+  readonly onQueryChange?: ((next: string) => void) | undefined;
   readonly onSelectCategory: ((category: KitComponentCategory | 'all') => void) | undefined;
   readonly onDensityChange: ((density: KitDensity) => void) | undefined;
 }
@@ -38,6 +48,7 @@ export interface ComponentsJumpBarProps {
   readonly tokens: KitTokens;
   readonly categoryEntries: readonly KitCatalogueEntry[];
   readonly jumpLabelById?: ReadonlyMap<string, string> | undefined;
+  readonly preserveOrder?: boolean | undefined;
   readonly selectedId: string | null;
   readonly onSelectComponent: ((componentId: string | null) => void) | undefined;
 }
@@ -53,11 +64,126 @@ export interface ComponentsPaginationProps {
   readonly onPageChange: ((page: number) => void) | undefined;
 }
 
-/** Renders the kind filter tabs and the Regular/Compact density toggle. */
+/** Renders the kind filter tabs, the Search filter field, and the Regular/Compact density toggle. */
 export function renderComponentsToolbar(props: ComponentsToolbarProps): NativeElement {
-  const { ctx, tokens: t, entries, activeCategory, activeDensity } = props;
+  const { ctx, tokens: t, entries, activeCategory, activeDensity, isFiltering } = props;
   const catalogueIndex = props.catalogueIndex ?? getCatalogueIndex(entries);
   const populatedCategories = catalogueIndex.populatedCategories;
+  const allCount = props.totalMatchesCount ?? entries.length;
+  const countsByCategory = props.matchCountsByCategory ?? catalogueIndex.categoryCounts;
+  const narrow = props.canvasWidth !== undefined && props.canvasWidth < NARROW_TOOLBAR_WIDTH_PX;
+
+  const kindsRow =
+    populatedCategories.length === 1 && activeCategory === 'all'
+      ? div().text_color(t.colors.soft).text_size(t.fontSize.sm).child('Jump to component')
+      : h_flex()
+          .gap(t.space.s6)
+          .items_center()
+          .flex_wrap()
+          .child(
+            div()
+              .when(isFiltering && allCount === 0, (el) => el.opacity(t.opacity.disabled))
+              .child(
+                renderButton(ctx, {
+                  id: 'components-cat-all',
+                  label: `All kinds (${allCount})`,
+                  size: 'xs',
+                  variant: 'subtle',
+                  selected: activeCategory === 'all',
+                  onPress:
+                    props.onSelectCategory !== undefined
+                      ? () => props.onSelectCategory?.('all')
+                      : undefined,
+                }),
+              ),
+          )
+          .children(
+            populatedCategories.map((cat) => {
+              const count = countsByCategory[cat];
+              const dimmed = isFiltering && count === 0;
+              return div()
+                .id(`components-cat-wrap-${cat}`)
+                .when(dimmed, (el) => el.opacity(t.opacity.disabled))
+                .child(
+                  renderButton(ctx, {
+                    id: `components-cat-${cat}`,
+                    label: `${KIT_CATEGORY_LABELS[cat]} (${count})`,
+                    size: 'xs',
+                    variant: 'subtle',
+                    selected: activeCategory === cat,
+                    onPress:
+                      props.onSelectCategory !== undefined
+                        ? () => props.onSelectCategory?.(cat)
+                        : undefined,
+                  }),
+                );
+            }),
+          );
+
+  const searchWrap = div()
+    .id('components-search-wrap')
+    .min_w(t.space.s0)
+    .when(narrow, (el) => el.w_full())
+    .when(!narrow, (el) => el.w(SEARCH_FIELD_WIDTH_PX).flex_shrink(t.space.s0))
+    .child(
+      renderSearch(ctx, {
+        id: 'components-search',
+        ariaLabel: 'Find a component',
+        placeholder: 'Find a component',
+        clearLabel: 'Clear component filter',
+        density: 'compact',
+        value: props.query,
+        onValueChange:
+          props.onQueryChange !== undefined ? (next) => props.onQueryChange?.(next) : undefined,
+      }),
+    );
+
+  const densityControls = h_flex()
+    .gap(t.space.s4)
+    .items_center()
+    .flex_shrink(t.space.s0)
+    .children([
+      renderButton(ctx, {
+        id: 'components-density-regular',
+        label: 'Regular',
+        size: 'xs',
+        variant: 'outline',
+        selected: activeDensity === 'regular',
+        onPress:
+          props.onDensityChange !== undefined
+            ? () => props.onDensityChange?.('regular')
+            : undefined,
+      }),
+      renderButton(ctx, {
+        id: 'components-density-compact',
+        label: 'Compact',
+        size: 'xs',
+        variant: 'outline',
+        selected: activeDensity === 'compact',
+        onPress:
+          props.onDensityChange !== undefined
+            ? () => props.onDensityChange?.('compact')
+            : undefined,
+      }),
+    ]);
+
+  if (narrow) {
+    return v_flex()
+      .id('components-toolbar')
+      .w_full()
+      .gap(t.space.s8)
+      .child(
+        h_flex()
+          .w_full()
+          .justify_between()
+          .items_center()
+          .gap(t.space.s8)
+          .flex_wrap()
+          .child(kindsRow)
+          .child(densityControls),
+      )
+      .child(searchWrap);
+  }
 
   return h_flex()
     .id('components-toolbar')
@@ -66,81 +192,24 @@ export function renderComponentsToolbar(props: ComponentsToolbarProps): NativeEl
     .items_center()
     .gap(t.space.s8)
     .flex_wrap()
-    .child(
-      populatedCategories.length === 1 && activeCategory === 'all'
-        ? div().text_color(t.colors.soft).text_size(t.fontSize.sm).child('Jump to component')
-        : h_flex()
-            .gap(t.space.s6)
-            .items_center()
-            .flex_wrap()
-            .child(
-              renderButton(ctx, {
-                id: 'components-cat-all',
-                label: `All kinds (${entries.length})`,
-                size: 'xs',
-                variant: 'subtle',
-                selected: activeCategory === 'all',
-                onPress:
-                  props.onSelectCategory !== undefined
-                    ? () => props.onSelectCategory?.('all')
-                    : undefined,
-              }),
-            )
-            .children(
-              populatedCategories.map((cat) => {
-                const count = catalogueIndex.categoryCounts[cat];
-                return renderButton(ctx, {
-                  id: `components-cat-${cat}`,
-                  label: `${KIT_CATEGORY_LABELS[cat]} (${count})`,
-                  size: 'xs',
-                  variant: 'subtle',
-                  selected: activeCategory === cat,
-                  onPress:
-                    props.onSelectCategory !== undefined
-                      ? () => props.onSelectCategory?.(cat)
-                      : undefined,
-                });
-              }),
-            ),
-    )
+    .child(kindsRow)
     .child(
       h_flex()
-        .gap(t.space.s4)
         .items_center()
-        .children([
-          renderButton(ctx, {
-            id: 'components-density-regular',
-            label: 'Regular',
-            size: 'xs',
-            variant: 'outline',
-            selected: activeDensity === 'regular',
-            onPress:
-              props.onDensityChange !== undefined
-                ? () => props.onDensityChange?.('regular')
-                : undefined,
-          }),
-          renderButton(ctx, {
-            id: 'components-density-compact',
-            label: 'Compact',
-            size: 'xs',
-            variant: 'outline',
-            selected: activeDensity === 'compact',
-            onPress:
-              props.onDensityChange !== undefined
-                ? () => props.onDensityChange?.('compact')
-                : undefined,
-          }),
-        ]),
+        .gap(t.space.s8)
+        .flex_shrink(t.space.s0)
+        .child(searchWrap)
+        .child(densityControls),
     );
 }
 
-/** Renders the direct jump-to-component pill bar for the active kind in alphabetical title order. */
+/** Renders the direct jump-to-component pill bar for the active kind. */
 export function renderComponentsJumpBar(props: ComponentsJumpBarProps): NativeElement {
   const { ctx, tokens: t, categoryEntries, selectedId, onSelectComponent } = props;
   const pillStyles = resolveCatalogueJumpPillStyles(ctx);
   const labelMap = props.jumpLabelById;
   const sortedEntries =
-    labelMap !== undefined
+    props.preserveOrder === true || labelMap !== undefined
       ? categoryEntries
       : [...categoryEntries].sort((a, b) =>
           a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }),

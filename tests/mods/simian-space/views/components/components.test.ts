@@ -2,20 +2,37 @@ import { describe, expect, test } from 'bun:test';
 import {
   collectText,
   findById,
+  herdrMock,
+  importMod,
+  inputMock,
   installKitStandin,
+  lastCallArg,
   makeFakeContext,
   measureRender,
   type RecordedNode,
+  resetHerdrMock,
 } from '../../kit-standin.ts';
 
 await installKitStandin();
+
+interface SimianSpaceInstance {
+  init(props: unknown, cx: unknown): void;
+  close(cx: unknown): void;
+  render(): RecordedNode;
+}
 
 const { div } = await import('gpui-kit');
 const { getPartMeta } = await import('../../../../../src/lib/simian-herdr-ui/adapter/meta.ts');
 const { createKitHost } = await import('../../../../../src/lib/simian-herdr-ui/adapter/host.ts');
 const { KIT_CATALOGUE } = await import('../../../../../src/lib/simian-herdr-ui/catalogue.ts');
-const { DEFAULT_KITCHEN_SINK_PAGE_SIZE, kitchenSinkBrowserPrimitive } = await import(
-  '../../../../../src/lib/simian-herdr-ui/kitchen-sink.ts'
+const {
+  DEFAULT_KITCHEN_SINK_PAGE_SIZE,
+  getCatalogueIndex,
+  kitchenSinkBrowserPrimitive,
+  searchCatalogueIndex,
+} = await import('../../../../../src/lib/simian-herdr-ui/kitchen-sink.ts');
+const { default: SimianSpace } = await importMod<{ default: new () => SimianSpaceInstance }>(
+  'main.ts',
 );
 const { defineSkin } = await import('../../../../../src/lib/simian-herdr-ui/skins/contract.ts');
 const { SIMIAN_SPACE_SKIN } = await import(
@@ -385,4 +402,209 @@ test('paged canvas previews open every example through the selected component', 
   } finally {
     host.dispose();
   }
+});
+
+describe('views/components search filter', () => {
+  test('matches name, kind, parts, descriptions, and example titles with normalization, multi-word AND, and ranked ordering', () => {
+    const index = getCatalogueIndex(KIT_CATALOGUE);
+
+    // Space, hyphen, case, and collapsed-compound normalization all find Flow Graph first.
+    for (const q of ['flowgraph', 'flow graph', 'flow-graph', 'FLOW-GRAPH']) {
+      const res = searchCatalogueIndex(index, q, 'all');
+      expect(res.activeMatches.length).toBeGreaterThanOrEqual(1);
+      expect(res.activeMatches[0]?.id).toBe('flow-graph');
+    }
+
+    // Ranking: name starts with query -> name contains query -> rest, alphabetical within each group.
+    const inputRes = searchCatalogueIndex(index, 'input', 'all');
+    expect(inputRes.activeMatches[0]?.id).toBe('input');
+    const nameContainsIds = inputRes.activeMatches
+      .filter((e) => e.id !== 'input' && e.title.toLowerCase().includes('input'))
+      .map((e) => e.title);
+    expect(nameContainsIds).toEqual(
+      [...nameContainsIds].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })),
+    );
+    const firstNonNameIdx = inputRes.activeMatches.findIndex(
+      (e) => !e.title.toLowerCase().includes('input'),
+    );
+    expect(firstNonNameIdx).toBeGreaterThan(nameContainsIds.length);
+
+    // Multi-word AND: every word must match.
+    const multi = searchCatalogueIndex(index, 'date input', 'all');
+    expect(multi.activeMatches[0]?.id).toBe('date-input');
+    expect(multi.activeMatches.some((e) => e.id === 'input')).toBe(false);
+    const multiFlow = searchCatalogueIndex(index, 'flow graph', 'all');
+    expect(multiFlow.activeMatches.map((e) => e.id)).toEqual(['flow-graph']);
+
+    // Description-only and part-name matches ("prose" is only in Textarea's description; "grid" matches Calendar's grid part).
+    const prose = searchCatalogueIndex(index, 'prose', 'all');
+    expect(prose.activeMatches.some((e) => e.id === 'textarea')).toBe(true);
+    const grid = searchCatalogueIndex(index, 'grid', 'all');
+    expect(grid.activeMatches.some((e) => e.id === 'calendar')).toBe(true);
+
+    // Part-name match (camelCase split + compact match).
+    const partMatch = searchCatalogueIndex(index, 'toggle button', 'all');
+    expect(partMatch.activeMatches.some((e) => e.id === 'combobox')).toBe(true);
+
+    // Kind match.
+    const kindMatch = searchCatalogueIndex(index, 'canvas charts', 'all');
+    expect(kindMatch.activeMatches.length).toBeGreaterThanOrEqual(8);
+  });
+
+  test('filters pills and pages, updates and dims kind counts, leaves single view on type, and handles narrow layout', () => {
+    const host = createKitHost();
+    const cx = makeFakeContext();
+    let fakeScrollY = 0;
+    const restoredScrollIndices: number[] = [];
+    const scrollHandle = {
+      offset: () => ({ x: 0, y: fakeScrollY }),
+      scroll_to_item: (index: number) => {
+        restoredScrollIndices.push(index);
+      },
+      content_size: () => ({ width: 960, height: 1800 }),
+      viewport_size: () => ({ width: 960, height: 600 }),
+      release: () => true,
+    } as unknown as import('gpui-base').ScrollHandle;
+    const render = (canvasWidth = 1040) =>
+      renderComponentsTab({
+        canvasWidth,
+        scrollHandle,
+        host,
+        skin: SIMIAN_SPACE_SKIN,
+        tokens: simianSpaceTokens(),
+      }) as unknown as RecordedNode;
+
+    try {
+      // Wide layout: search field sits in toolbar row at 240 px width.
+      const wide = render(1040);
+      expect(findById(wide, 'components-toolbar')?.kind).toBe('h_flex');
+      const wideSearchWrap = findById(wide, 'components-search-wrap');
+      expect(lastCallArg(wideSearchWrap as RecordedNode, 'w')).toBe(240);
+      expect(collectText(findById(wide, 'components-search') as RecordedNode).join(' ')).toContain(
+        'Find a component',
+      );
+
+      // Narrow layout (~900 px window -> canvasWidth ~660): search moves to its own full-width row.
+      const narrow = render(660);
+      expect(findById(narrow, 'components-toolbar')?.kind).toBe('v_flex');
+      const narrowSearchWrap = findById(narrow, 'components-search-wrap');
+      expect(narrowSearchWrap?.calls.some((c) => c.method === 'w_full')).toBe(true);
+
+      // Start on Basics page 2 with a single component open and scrolled down.
+      clickNode(wide, 'components-cat-basics');
+      let tree = render();
+      clickNode(tree, 'components-page-page-2');
+      tree = render();
+      clickNode(tree, 'components-jump-button');
+      tree = render();
+      expect(findById(tree, 'components-entry-button')).not.toBeNull();
+      fakeScrollY = 320;
+      restoredScrollIndices.length = 0;
+
+      // Activate the Search field and type "flow graph" -> chosen kind (Basics) stays and yields 0 matches,
+      // while Canvas & charts shows 1 match and "Show all kinds (1)" is offered.
+      const editorSurface = findById(tree, 'components-search-editor');
+      expect(editorSurface).not.toBeNull();
+      editorSurface?.mouseDown.get('left')?.({}, cx);
+      tree = render();
+      const searchState = inputMock.created.at(-1);
+      expect(searchState).toBeDefined();
+
+      searchState?.set_value('flow graph');
+      searchState?.emit('change', {}, cx);
+      tree = render();
+
+      // Single-component view was exited; Basics has 0 matches so no-match state + Show all kinds appear.
+      const emptyBox = findById(tree, 'components-search-empty');
+      expect(emptyBox).not.toBeNull();
+      expect(collectText(emptyBox as RecordedNode).join(' ')).toContain(
+        'No component matches "flow graph".',
+      );
+      expect(findById(tree, 'components-search-empty-clear')).not.toBeNull();
+      const showAll = findById(tree, 'components-search-show-all');
+      expect(showAll).not.toBeNull();
+      expect(collectText(showAll as RecordedNode).join(' ')).toContain('Show all kinds (1)');
+
+      // Zero-match kinds are dimmed; Canvas & charts is not dimmed.
+      expect(
+        lastCallArg(findById(tree, 'components-cat-wrap-basics') as RecordedNode, 'opacity'),
+      ).toBe(0.45);
+      expect(
+        lastCallArg(
+          findById(tree, 'components-cat-wrap-canvas-and-charts') as RecordedNode,
+          'opacity',
+        ),
+      ).toBeUndefined();
+      expect(collectText(findById(tree, 'components-cat-all') as RecordedNode).join(' ')).toContain(
+        'All kinds (1)',
+      );
+
+      // Clicking "Show all kinds (1)" reveals Flow Graph in jump bar and entry list.
+      clickNode(tree, 'components-search-show-all');
+      tree = render();
+      expect(findById(tree, 'components-entry-flow-graph')).not.toBeNull();
+      expect(findById(tree, 'components-jump-flow-graph')).not.toBeNull();
+
+      // Re-focus the Search field, then press Escape -> clears the filter and restores
+      // pre-search kind (Basics), page (2), selected component (button), and scroll position.
+      findById(tree, 'components-search-editor')?.mouseDown.get('left')?.({}, cx);
+      tree = render();
+      expect(host.handleEscape(cx as never)).toBe(true);
+      tree = render();
+      const browserState = host
+        .use(kitchenSinkBrowserPrimitive, { id: 'components-screen-browser' })
+        .api.getState();
+      expect(browserState.query).toBe('');
+      expect(browserState.category).toBe('basics');
+      expect(browserState.selectedId).toBe('button');
+      expect(restoredScrollIndices.length).toBeGreaterThanOrEqual(1);
+
+      // Pressing Escape when the Search field is already empty does NOT consume Escape.
+      expect(host.handleEscape(cx as never)).toBe(false);
+
+      // Type a no-match query, then clear via the field's own x button.
+      searchState?.set_value('zzzz-none');
+      searchState?.emit('change', {}, cx);
+      tree = render();
+      expect(findById(tree, 'components-search-empty')).not.toBeNull();
+      expect(findById(tree, 'components-search-show-all')).toBeNull();
+      clickNode(tree, 'components-search-clear');
+      tree = render();
+      expect(findById(tree, 'components-search-empty')).toBeNull();
+    } finally {
+      host.dispose();
+    }
+  });
+
+  test('keeps search text when leaving Components for another tab and coming back', () => {
+    herdrMock.props = () => ({ demo: true, tab: 'components' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      const searchEditor = findById(root, 'components-search-editor');
+      expect(searchEditor).not.toBeNull();
+      searchEditor?.mouseDown.get('left')?.({}, cx);
+      root = view.render();
+      const searchState = inputMock.created.at(-1);
+      searchState?.set_value('flow');
+      searchState?.emit('change', {}, cx);
+      root = view.render();
+      expect(findById(root, 'components-entry-flow-graph')).not.toBeNull();
+
+      // Switch to Universe, then back to Components.
+      clickNode(root, 'nav-universe');
+      root = view.render();
+      expect(findById(root, 'components-screen-root')).toBeNull();
+
+      clickNode(root, 'nav-components');
+      root = view.render();
+      expect(findById(root, 'components-entry-flow-graph')).not.toBeNull();
+      expect(searchState?.value()).toBe('flow');
+    } finally {
+      view.close(cx);
+      resetHerdrMock();
+    }
+  });
 });

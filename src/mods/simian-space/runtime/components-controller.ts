@@ -4,6 +4,7 @@
  * density selection, and pagination persist across redraws and dispose cleanly on close.
  */
 
+import { ScrollHandle } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { createKitHost, type KitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
 import type { KitRenderContext } from '../../../lib/simian-herdr-ui/adapter/render-part.ts';
@@ -15,6 +16,13 @@ import { renderComponentsTab } from '../views/components/index.ts';
 export class ComponentsController {
   private readonly host: KitHost = createKitHost();
   private readonly tokens = simianSpaceTokens();
+  private scrollHandle: ScrollHandle | null = null;
+
+  init(): void {
+    if (this.scrollHandle === null) {
+      this.scrollHandle = ScrollHandle.new();
+    }
+  }
 
   renderContext(reducedMotion: boolean, canvasWidth?: number): KitRenderContext {
     return {
@@ -27,7 +35,10 @@ export class ComponentsController {
   }
 
   renderCanvas(reducedMotion: boolean, canvasWidth?: number): NativeElement {
-    return renderComponentsTab(this.renderContext(reducedMotion, canvasWidth));
+    return renderComponentsTab({
+      ...this.renderContext(reducedMotion, canvasWidth),
+      scrollHandle: this.scrollHandle,
+    });
   }
 
   hasFocus(): boolean {
@@ -55,6 +66,8 @@ export class ComponentsController {
   }
 
   close(): void {
+    this.scrollHandle?.release();
+    this.scrollHandle = null;
     this.host.dispose();
   }
 }

@@ -6,7 +6,7 @@
  * resolved zones through `componentsScreenLayout`.
  */
 
-import { v_flex } from 'gpui-base';
+import { h_flex, type ScrollHandle, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import type { KitHost } from '../../../../lib/simian-herdr-ui/adapter/host.ts';
 import {
@@ -14,6 +14,7 @@ import {
   resolveRenderEnvironment,
 } from '../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { KIT_CATALOGUE } from '../../../../lib/simian-herdr-ui/catalogue.ts';
+import { renderButton } from '../../../../lib/simian-herdr-ui/components/button/button.ts';
 import type {
   KitCatalogueEntry,
   KitComponentCategory,
@@ -22,6 +23,7 @@ import {
   DEFAULT_KITCHEN_SINK_PAGE_SIZE,
   getCatalogueIndex,
   kitchenSinkBrowserPrimitive,
+  searchCatalogueIndex,
   sliceCataloguePage,
 } from '../../../../lib/simian-herdr-ui/kitchen-sink.ts';
 import type { KitDensity, KitSkin } from '../../../../lib/simian-herdr-ui/skins/contract.ts';
@@ -37,6 +39,7 @@ import {
 
 export interface ComponentsTabProps {
   readonly canvasWidth?: number | undefined;
+  readonly scrollHandle?: ScrollHandle | null | undefined;
   readonly host?: KitHost | undefined;
   readonly skin?: KitSkin | undefined;
   readonly tokens?: KitTokens | undefined;
@@ -116,6 +119,9 @@ function renderHydratedComponentsCatalogue(
   const selectedId: string | null = browserState?.selectedId ?? null;
   const requestedPage: number = browserState?.page ?? 0;
   const activeDensity: KitDensity = props?.density ?? browserState?.density ?? 'regular';
+  const query: string = browserState?.query ?? '';
+  const trimmedQuery = query.trim();
+  const isFiltering = trimmedQuery.length > 0;
   const pageSize = props?.pageSize ?? DEFAULT_KITCHEN_SINK_PAGE_SIZE;
 
   const ctx: KitRenderContext = {
@@ -128,22 +134,69 @@ function renderHydratedComponentsCatalogue(
   };
 
   const catalogueIndex = getCatalogueIndex(entries);
-  const { categoryEntries, pageEntries, pageIndex, totalPages } = sliceCataloguePage(
-    entries,
-    activeCategory,
-    selectedId,
-    requestedPage,
-    pageSize,
-  );
+  const searchResult = searchCatalogueIndex(catalogueIndex, query, activeCategory);
+  const safePageSize = Math.max(1, pageSize);
+
+  let categoryEntries: readonly KitCatalogueEntry[];
+  let pageEntries: readonly KitCatalogueEntry[];
+  let pageIndex: number;
+  let totalPages: number;
+  let pageTitles: readonly string[];
+
+  if (isFiltering) {
+    categoryEntries = searchResult.activeMatches;
+    const selectedMatch =
+      selectedId !== null ? categoryEntries.find((entry) => entry.id === selectedId) : undefined;
+    const visibleList = selectedMatch !== undefined ? [selectedMatch] : categoryEntries;
+    totalPages = Math.max(1, Math.ceil(visibleList.length / safePageSize));
+    pageIndex = Math.min(Math.max(0, requestedPage), totalPages - 1);
+    const start = pageIndex * safePageSize;
+    pageEntries = visibleList.slice(start, start + safePageSize);
+    pageTitles = Array.from({ length: totalPages }, (_unused, idx) =>
+      visibleList
+        .slice(idx * safePageSize, (idx + 1) * safePageSize)
+        .map((e) => e.title)
+        .join(' · '),
+    );
+  } else {
+    const sliced = sliceCataloguePage(
+      entries,
+      activeCategory,
+      selectedId,
+      requestedPage,
+      safePageSize,
+    );
+    categoryEntries = sliced.categoryEntries;
+    pageEntries = sliced.pageEntries;
+    pageIndex = sliced.pageIndex;
+    totalPages = sliced.totalPages;
+    pageTitles = catalogueIndex.getPageTitles(activeCategory, safePageSize);
+  }
+
   const selectedEntry = selectedId !== null ? catalogueIndex.entryById.get(selectedId) : undefined;
-  const totalMatching =
-    selectedId === null
+  const totalMatching = isFiltering
+    ? selectedId !== null && categoryEntries.some((entry) => entry.id === selectedId)
+      ? 1
+      : categoryEntries.length
+    : selectedId === null
       ? categoryEntries.length
       : selectedEntry !== undefined &&
           (activeCategory === 'all' || selectedEntry.category === activeCategory)
         ? 1
         : 0;
   const totalScenes = catalogueIndex.totalScenes;
+
+  const entriesZoneIndex = totalPages > 1 ? 4 : 3;
+  const captureScrollItemIndex = (): number | null => {
+    const handle = props?.scrollHandle;
+    if (handle === null || handle === undefined) return null;
+    return handle.offset().y > 0 ? entriesZoneIndex : 0;
+  };
+  const restoreScrollItemIndex = (index: number): void => {
+    const handle = props?.scrollHandle;
+    if (handle === null || handle === undefined || index <= 0) return;
+    handle.scroll_to_item(index);
+  };
 
   const onSelectCategory =
     browserInstance !== null
@@ -158,6 +211,15 @@ function renderHydratedComponentsCatalogue(
   const onDensityChange =
     browserInstance !== null
       ? (density: KitDensity) => browserInstance.api.setDensity(density)
+      : undefined;
+  const onQueryChange =
+    browserInstance !== null
+      ? (next: string) =>
+          browserInstance.api.setQuery(next, captureScrollItemIndex, restoreScrollItemIndex)
+      : undefined;
+  const onClearSearch =
+    browserInstance !== null
+      ? () => browserInstance.api.clearQuery(restoreScrollItemIndex)
       : undefined;
 
   const headerZone = renderComponentsHeader({
@@ -174,10 +236,16 @@ function renderHydratedComponentsCatalogue(
   const controlsZone = renderComponentsToolbar({
     ctx,
     tokens: baseEnv.tokens,
+    canvasWidth: props?.canvasWidth,
     entries,
     catalogueIndex,
     activeCategory,
     activeDensity,
+    query,
+    isFiltering,
+    totalMatchesCount: searchResult.allMatches.length,
+    matchCountsByCategory: searchResult.categoryCounts,
+    onQueryChange,
     onSelectCategory,
     onDensityChange,
   });
@@ -189,44 +257,63 @@ function renderHydratedComponentsCatalogue(
           tokens: baseEnv.tokens,
           pageIndex,
           totalPages,
-          pageTitles: catalogueIndex.getPageTitles(activeCategory, pageSize),
+          pageTitles,
           mountedCount: pageEntries.length,
           totalMatching,
           onPageChange,
         })
       : null;
 
-  const jumpBarZone = renderComponentsJumpBar({
-    ctx,
-    tokens: baseEnv.tokens,
-    categoryEntries: catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
-    jumpLabelById: catalogueIndex.jumpLabelById,
-    selectedId,
-    onSelectComponent,
-  });
-
-  const entriesZone = v_flex()
-    .id('components-entries-list')
-    .w_full()
-    .gap(baseEnv.tokens.space.s12)
-    .children(
-      pageEntries.map((entry) =>
-        renderComponentsEntryCard({
+  const jumpBarZone =
+    isFiltering && categoryEntries.length === 0
+      ? null
+      : renderComponentsJumpBar({
           ctx,
           tokens: baseEnv.tokens,
-          skin: baseEnv.skin,
-          entry,
-          // Keep multi-card canvas pages light. A direct jump still mounts every example.
-          onShowAll:
-            pageEntries.length > 1 &&
-            entry.category === 'canvas-and-charts' &&
-            entry.scenes.length > 1 &&
-            onSelectComponent
-              ? () => onSelectComponent(entry.id)
-              : undefined,
-        }),
-      ),
-    );
+          categoryEntries: isFiltering
+            ? categoryEntries
+            : catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
+          jumpLabelById: catalogueIndex.jumpLabelById,
+          preserveOrder: isFiltering,
+          selectedId,
+          onSelectComponent,
+        });
+
+  const entriesZone =
+    isFiltering && pageEntries.length === 0
+      ? renderNoMatchesState({
+          ctx,
+          tokens: baseEnv.tokens,
+          trimmedQuery,
+          activeCategory,
+          otherKindsMatchCount: activeCategory !== 'all' ? searchResult.allMatches.length : 0,
+          onClear: onClearSearch,
+          onShowAllKinds:
+            onSelectCategory !== undefined ? () => onSelectCategory('all') : undefined,
+        })
+      : v_flex()
+          .id('components-entries-list')
+          .w_full()
+          .gap(baseEnv.tokens.space.s12)
+          .children(
+            pageEntries.map((entry) =>
+              renderComponentsEntryCard({
+                ctx,
+                tokens: baseEnv.tokens,
+                skin: baseEnv.skin,
+                entry,
+                // Keep multi-card canvas and filtered-search pages light (< 16 ms per keypress).
+                // A single match or a direct jump still mounts every example.
+                onShowAll:
+                  pageEntries.length > 1 &&
+                  (isFiltering || entry.category === 'canvas-and-charts') &&
+                  entry.scenes.length > 1 &&
+                  onSelectComponent
+                    ? () => onSelectComponent(entry.id)
+                    : undefined,
+              }),
+            ),
+          );
 
   return componentsScreenLayout({
     headerZone,
@@ -234,5 +321,60 @@ function renderHydratedComponentsCatalogue(
     jumpBarZone,
     paginationZone,
     entriesZone,
+    scrollHandle: props?.scrollHandle,
   });
+}
+
+function renderNoMatchesState(params: {
+  readonly ctx: KitRenderContext;
+  readonly tokens: KitTokens;
+  readonly trimmedQuery: string;
+  readonly activeCategory: KitComponentCategory | 'all';
+  readonly otherKindsMatchCount: number;
+  readonly onClear: (() => void) | undefined;
+  readonly onShowAllKinds: (() => void) | undefined;
+}): NativeElement {
+  const { ctx, tokens: t, trimmedQuery, otherKindsMatchCount, onClear, onShowAllKinds } = params;
+  const actions = h_flex()
+    .gap(t.space.s8)
+    .items_center()
+    .flex_wrap()
+    .child(
+      renderButton(ctx, {
+        id: 'components-search-empty-clear',
+        label: 'Clear',
+        size: 'sm',
+        variant: 'outline',
+        onPress: onClear,
+      }),
+    );
+  if (otherKindsMatchCount > 0) {
+    actions.child(
+      renderButton(ctx, {
+        id: 'components-search-show-all',
+        label: `Show all kinds (${otherKindsMatchCount})`,
+        size: 'sm',
+        variant: 'solid',
+        onPress: onShowAllKinds,
+      }),
+    );
+  }
+
+  return v_flex()
+    .id('components-search-empty')
+    .w_full()
+    .p(t.space.s16)
+    .gap(t.space.s10)
+    .bg(t.colors.surface)
+    .border(t.stroke.hairline)
+    .border_color(t.colors.border)
+    .rounded(t.radius.sm)
+    .child(
+      div()
+        .id('components-search-empty-message')
+        .text_size(t.fontSize.sm)
+        .text_color(t.colors.muted)
+        .child(`No component matches "${trimmedQuery}".`),
+    )
+    .child(actions);
 }

@@ -54,11 +54,20 @@ export interface KitchenSinkOptions {
   readonly entries?: readonly KitCatalogueEntry[] | undefined;
 }
 
+interface SinkBrowserPreSearchSnapshot {
+  readonly category: KitComponentCategory | 'all';
+  readonly selectedId: string | null;
+  readonly page: number;
+  readonly scrollItemIndex: number | null;
+}
+
 interface SinkBrowserState {
   readonly category: KitComponentCategory | 'all';
   readonly selectedId: string | null;
   readonly page: number;
   readonly density: KitDensity;
+  readonly query: string;
+  readonly preSearch: SinkBrowserPreSearchSnapshot | null;
 }
 
 export const kitchenSinkBrowserPrimitive = definePrimitive({
@@ -68,22 +77,79 @@ export const kitchenSinkBrowserPrimitive = definePrimitive({
     selectedId: null,
     page: 0,
     density: 'regular',
+    query: '',
+    preSearch: null,
   }),
-  api: (context) => ({
-    getState: () => context.store.get(),
-    setCategory: (category: KitComponentCategory | 'all') => {
-      context.store.set({ category, selectedId: null, page: 0 });
-    },
-    setSelectedId: (selectedId: string | null) => {
-      context.store.set({ selectedId, page: 0 });
-    },
-    setPage: (page: number) => {
-      context.store.set({ page: Math.max(0, page) });
-    },
-    setDensity: (density: KitDensity) => {
-      context.store.set({ density });
-    },
-  }),
+  api: (context) => {
+    const setQuery = (
+      nextQuery: string,
+      captureScrollItemIndex?: () => number | null,
+      onRestoreScroll?: (index: number) => void,
+    ): void => {
+      const prev = context.store.get();
+      const hadQuery = prev.query.trim().length > 0;
+      const hasQuery = nextQuery.trim().length > 0;
+
+      if (!hadQuery && hasQuery) {
+        context.store.set({
+          query: nextQuery,
+          selectedId: null,
+          page: 0,
+          preSearch: {
+            category: prev.category,
+            selectedId: prev.selectedId,
+            page: prev.page,
+            scrollItemIndex: captureScrollItemIndex?.() ?? null,
+          },
+        });
+        return;
+      }
+
+      if (hadQuery && hasQuery) {
+        context.store.set({ query: nextQuery, selectedId: null, page: 0 });
+        return;
+      }
+
+      if (hadQuery && !hasQuery) {
+        const saved = prev.preSearch;
+        context.store.set({
+          query: '',
+          category: saved?.category ?? prev.category,
+          selectedId: saved?.selectedId ?? null,
+          page: saved?.page ?? 0,
+          preSearch: null,
+        });
+        if (saved?.scrollItemIndex !== null && saved?.scrollItemIndex !== undefined) {
+          onRestoreScroll?.(saved.scrollItemIndex);
+        }
+        return;
+      }
+
+      if (prev.query !== nextQuery) {
+        context.store.set({ query: nextQuery });
+      }
+    };
+
+    return {
+      getState: () => context.store.get(),
+      setCategory: (category: KitComponentCategory | 'all') => {
+        context.store.set({ category, selectedId: null, page: 0 });
+      },
+      setSelectedId: (selectedId: string | null) => {
+        context.store.set({ selectedId, page: 0 });
+      },
+      setPage: (page: number) => {
+        context.store.set({ page: Math.max(0, page) });
+      },
+      setDensity: (density: KitDensity) => {
+        context.store.set({ density });
+      },
+      setQuery,
+      clearQuery: (onRestoreScroll?: (index: number) => void) => {
+        setQuery('', undefined, onRestoreScroll);
+      },
+    };
+  },
   slots: (slot) => ({
     root: slot({}),
   }),
@@ -104,6 +170,22 @@ export function detectKitchenSinkPlatform(): string {
   return 'headless';
 }
 
+interface IndexedCatalogueSearchRecord {
+  readonly entry: KitCatalogueEntry;
+  readonly titleSpaced: string;
+  readonly titleCompact: string;
+  readonly idSpaced: string;
+  readonly idCompact: string;
+  readonly allSpaced: string;
+  readonly allCompact: string;
+}
+
+export interface CatalogueSearchResult {
+  readonly allMatches: readonly KitCatalogueEntry[];
+  readonly categoryCounts: Readonly<Record<KitComponentCategory, number>>;
+  readonly activeMatches: readonly KitCatalogueEntry[];
+}
+
 export interface PrecomputedCatalogueIndex {
   readonly totalScenes: number;
   readonly populatedCategories: readonly KitComponentCategory[];
@@ -116,6 +198,7 @@ export interface PrecomputedCatalogueIndex {
   >;
   readonly entryById: ReadonlyMap<string, KitCatalogueEntry>;
   readonly jumpLabelById: ReadonlyMap<string, string>;
+  readonly searchRecords: readonly IndexedCatalogueSearchRecord[];
   readonly getPageTitles: (
     category: KitComponentCategory | 'all',
     pageSize: number,
@@ -131,8 +214,9 @@ export interface CatalogueJumpPillStyleSet {
 }
 
 /**
- * Memoizes static catalogue groupings, scene counts, jump labels, and page hover
- * titles per `entries` reference so no static structure is re-scanned on `notify()`.
+ * Memoizes static catalogue groupings, scene counts, jump labels, precomputed
+ * search text, and page hover titles per `entries` reference so no static
+ * structure is re-scanned on `notify()`.
  */
 export function getCatalogueIndex(
   entries: readonly KitCatalogueEntry[],
@@ -144,6 +228,93 @@ export function getCatalogueIndex(
   const built = buildCatalogueIndex(entries);
   CATALOGUE_INDEX_CACHE.set(entries, built);
   return built;
+}
+
+/**
+ * Filters and ranks catalogue entries using the precomputed `searchRecords`
+ * built once in `getCatalogueIndex`.
+ *
+ * Matching rules:
+ * - Case-insensitive; spaces, hyphens, underscores, and collapsed compounds
+ *   ("flowgraph", "flow graph", "flow-graph") match identically.
+ * - Multi-word queries require every word to match somewhere across name,
+ *   kind, part names, description, and example titles/descriptions.
+ * - Order: name starts with query, name contains query, then other matches;
+ *   alphabetical by title inside each group.
+ */
+export function searchCatalogueIndex(
+  index: PrecomputedCatalogueIndex,
+  rawQuery: string,
+  activeCategory: KitComponentCategory | 'all',
+): CatalogueSearchResult {
+  const spacedQuery = normalizeQuerySpaced(rawQuery);
+  if (spacedQuery.length === 0) {
+    return {
+      allMatches: index.entriesByCategory.all,
+      categoryCounts: index.categoryCounts,
+      activeMatches: index.entriesByCategory[activeCategory],
+    };
+  }
+
+  const cached = CATALOGUE_SEARCH_CACHE.get(index);
+  if (cached !== undefined && cached.query === spacedQuery && cached.category === activeCategory) {
+    return cached.result;
+  }
+
+  const tokens = spacedQuery.split(' ');
+  const compactQuery = spacedQuery.replace(/ /g, '');
+  const nameStarts: KitCatalogueEntry[] = [];
+  const nameContains: KitCatalogueEntry[] = [];
+  const rest: KitCatalogueEntry[] = [];
+
+  for (const rec of index.searchRecords) {
+    if (!tokens.every((tok) => rec.allSpaced.includes(tok) || rec.allCompact.includes(tok))) {
+      continue;
+    }
+    if (
+      rec.titleSpaced.startsWith(spacedQuery) ||
+      rec.titleCompact.startsWith(compactQuery) ||
+      rec.idSpaced.startsWith(spacedQuery) ||
+      rec.idCompact.startsWith(compactQuery)
+    ) {
+      nameStarts.push(rec.entry);
+    } else if (
+      rec.titleSpaced.includes(spacedQuery) ||
+      rec.titleCompact.includes(compactQuery) ||
+      rec.idSpaced.includes(spacedQuery) ||
+      rec.idCompact.includes(compactQuery) ||
+      tokens.every((tok) => rec.titleSpaced.includes(tok) || rec.titleCompact.includes(tok))
+    ) {
+      nameContains.push(rec.entry);
+    } else {
+      rest.push(rec.entry);
+    }
+  }
+
+  const byTitle = (a: KitCatalogueEntry, b: KitCatalogueEntry) =>
+    a.title.localeCompare(b.title, 'en', { sensitivity: 'base' });
+  nameStarts.sort(byTitle);
+  nameContains.sort(byTitle);
+  rest.sort(byTitle);
+
+  const allMatches: readonly KitCatalogueEntry[] = [...nameStarts, ...nameContains, ...rest];
+  const categoryCounts: Record<KitComponentCategory, number> = {
+    basics: 0,
+    'text-entry': 0,
+    'layers-and-collections': 0,
+    'canvas-and-charts': 0,
+  };
+  for (const entry of allMatches) {
+    categoryCounts[entry.category] += 1;
+  }
+  const activeMatches =
+    activeCategory === 'all'
+      ? allMatches
+      : allMatches.filter((entry) => entry.category === activeCategory);
+
+  const result: CatalogueSearchResult = { allMatches, categoryCounts, activeMatches };
+  CATALOGUE_SEARCH_CACHE.set(index, { query: spacedQuery, category: activeCategory, result });
+  return result;
 }
 
 /**
@@ -473,6 +644,29 @@ const CATALOGUE_INDEX_CACHE = new WeakMap<
   readonly KitCatalogueEntry[],
   PrecomputedCatalogueIndex
 >();
+const CATALOGUE_SEARCH_CACHE = new WeakMap<
+  PrecomputedCatalogueIndex,
+  {
+    readonly query: string;
+    readonly category: KitComponentCategory | 'all';
+    readonly result: CatalogueSearchResult;
+  }
+>();
+
+function normalizeSearchSpaced(raw: string): string {
+  return raw
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .replace(/[-_\s]+/g, ' ')
+    .trim();
+}
+
+function normalizeQuerySpaced(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[-_\s]+/g, ' ')
+    .trim();
+}
 
 function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): PrecomputedCatalogueIndex {
   const buckets: Record<KitComponentCategory, KitCatalogueEntry[]> = {
@@ -483,6 +677,7 @@ function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): Precomputed
   };
   const entryById = new Map<string, KitCatalogueEntry>();
   const jumpLabelById = new Map<string, string>();
+  const searchRecords: IndexedCatalogueSearchRecord[] = [];
   let totalScenes = 0;
 
   for (const entry of entries) {
@@ -490,6 +685,29 @@ function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): Precomputed
     buckets[entry.category].push(entry);
     entryById.set(entry.id, entry);
     jumpLabelById.set(entry.id, `${entry.title} (${entry.scenes.length})`);
+
+    const titleSpaced = normalizeSearchSpaced(entry.title);
+    const idSpaced = normalizeSearchSpaced(entry.id);
+    const allSpaced = normalizeSearchSpaced(
+      [
+        entry.title,
+        entry.id,
+        KIT_CATEGORY_LABELS[entry.category],
+        entry.category,
+        ...entry.parts,
+        entry.summary,
+        ...entry.scenes.flatMap((scene) => [scene.title, scene.description]),
+      ].join(' '),
+    );
+    searchRecords.push({
+      entry,
+      titleSpaced,
+      titleCompact: titleSpaced.replace(/ /g, ''),
+      idSpaced,
+      idCompact: idSpaced.replace(/ /g, ''),
+      allSpaced,
+      allCompact: allSpaced.replace(/ /g, ''),
+    });
   }
 
   const categoryCounts: Record<KitComponentCategory, number> = {
@@ -528,6 +746,7 @@ function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): Precomputed
     alphabeticalEntriesByCategory,
     entryById,
     jumpLabelById,
+    searchRecords,
     getPageTitles: (category, pageSize) => {
       const safeSize = Math.max(1, pageSize);
       const key = `${category}:${safeSize}`;
