@@ -135,66 +135,19 @@ const SVG_GREEN = svgColor('0f0');
  * (`'cygnus'` or `'cinder'`) or one of its isolated depth layers.
  */
 export function makeSky(name: SkyName, options: SkyOptions = {}): string {
-  const cfg = resolveScene(name, options.seed);
-  const prefix = options.prefix ?? name;
-  if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix)) {
-    throw new TypeError('Invalid SVG prefix');
-  }
+  return prepareSky(name, options.seed).svg(options);
+}
 
-  const dim = name === 'cinder';
-  const defs = FIELD_CHANNELS.map(([id, color]) => gradient(id, color, ENVELOPE_STOPS)).join('\n');
-  const veil = [
-    clouds('silicate', 'haze', cfg.haze),
-    clouds('ionization', 'shock', cfg.shock),
-    clouds('hot-dust', 'embers', cfg.embers),
-    clouds('extinction', 'dust', cfg.dust),
-  ].join('\n');
-
+/** Share a single catalog across the reference image, both planes, and the glint table. */
+export function prepareSky(name: SkyName, seed?: number) {
+  const cfg = resolveScene(name, seed);
   const catalog = starCatalog(cfg);
-  const gasLayer = `<g id="interstellar-medium" filter="url(#gas)" style="isolation:isolate">
-<rect x="-128" y="-128" width="1712" height="1072" fill="${SVG_BLACK}"/>
-${veil}
-${veins(cfg)}
-</g>`;
-  const shockLayer = dim ? strands() : '';
-  const layers: Record<SkyLayer, string> = {
-    'backdrop-base': dim ? `${gasLayer}\n${shockLayer}` : gasLayer,
-    'stars-all': catalog['stars-all'],
+  return {
+    brightStars: catalog.brightStars,
+    svg(options: Omit<SkyOptions, 'seed'> = {}): string {
+      return renderSky(cfg, catalog, options);
+    },
   };
-
-  const layer = options.layer;
-  if (layer !== undefined && !(Object.hasOwn(layers, layer) && layers[layer])) {
-    throw new RangeError(`No ${layer} layer in ${name}`);
-  }
-
-  const body =
-    layer === undefined
-      ? [gasLayer, shockLayer, catalog['distant-stars'], catalog['foreground-stars']].join('\n')
-      : layers[layer];
-  const outW = options.renderWidth ?? SKY_WIDTH;
-  const outH = options.renderHeight ?? SKY_HEIGHT;
-  const isStarBandOnly = layer === 'stars-all';
-
-  const defsBlock = isStarBandOnly
-    ? STAR_BLOOM.map((col, i) => gradient(`flare${i}`, col, HOT_STOPS)).join('\n')
-    : `${defs}
-${STAR_BLOOM.map((col, i) => gradient(`flare${i}`, col, HOT_STOPS)).join('\n')}
-${gasFilter(cfg)}
-${dim ? strandsFilter() : ''}`;
-
-  const xml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SKY_WIDTH} ${SKY_HEIGHT}" width="${outW}" height="${outH}" role="img" aria-labelledby="title desc">
-<title id="title">${cfg.title}</title>
-<desc id="desc">${cfg.desc}</desc>
-<defs>
-${defsBlock}
-</defs>
-${body}
-</svg>\n`;
-
-  return xml
-    .replaceAll('id="', `id="${prefix}-`)
-    .replaceAll('url(#', `url(#${prefix}-`)
-    .replace('aria-labelledby="title desc"', `aria-labelledby="${prefix}-title ${prefix}-desc"`);
 }
 
 /** Generates both canonical procedural SVG skies (or both for a variant `seed`). */
@@ -219,6 +172,37 @@ export function makeGlintSpriteSvg(): string {
 <ellipse cx="16" cy="16" rx="13" ry="0.9" fill="${SVG_WHITE}" opacity="0.34"/>
 <ellipse cx="16" cy="16" rx="0.9" ry="13" fill="${SVG_WHITE}" opacity="0.34"/>
 <circle cx="16" cy="16" r="2.1" fill="${SVG_WHITE}"/>
+</svg>
+`;
+}
+
+/** Total number of star spectral classes emitted by the procedural sky generator. */
+export const SKY_SPECTRUM_COUNT = STAR_SPECTRA.length;
+
+/**
+ * Generates a 32x32 spectral-tinted radial star-glint sprite SVG using the
+ * star's own `STAR_SPECTRA[spectrum]` core tint and `STAR_BLOOM[spectrum]`
+ * outer bloom, with zero SVG filters.
+ */
+export function makeColoredGlintSpriteSvg(spectrum: number): string {
+  const idx = Math.max(0, Math.min(STAR_SPECTRA.length - 1, Math.trunc(spectrum)));
+  const coreTint = STAR_SPECTRA[idx] ?? SVG_WHITE;
+  const bloomTint = STAR_BLOOM[idx] ?? SVG_WHITE;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Colored star glint">
+<defs>
+<radialGradient id="sky-glint-s${idx}-halo" cx="50%" cy="50%" r="50%">
+<stop stop-color="${SVG_WHITE}" offset="0" stop-opacity="1"/>
+<stop stop-color="${coreTint}" offset="0.18" stop-opacity="0.88"/>
+<stop stop-color="${bloomTint}" offset="0.46" stop-opacity="0.42"/>
+<stop stop-color="${bloomTint}" offset="0.78" stop-opacity="0.1"/>
+<stop stop-color="${bloomTint}" offset="1" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<circle cx="16" cy="16" r="15.5" fill="url(#sky-glint-s${idx}-halo)"/>
+<ellipse cx="16" cy="16" rx="14" ry="1.05" fill="${coreTint}" opacity="0.48"/>
+<ellipse cx="16" cy="16" rx="1.05" ry="14" fill="${coreTint}" opacity="0.48"/>
+<circle cx="16" cy="16" r="2.6" fill="${coreTint}" opacity="0.75"/>
+<circle cx="16" cy="16" r="1.6" fill="${SVG_WHITE}"/>
 </svg>
 `;
 }
@@ -266,6 +250,72 @@ export function describeSkyPreset(name: SkyName): {
     hasShockFronts: name === 'cinder',
     layerCount: 2,
   };
+}
+
+function renderSky(
+  cfg: Scene,
+  catalog: ReturnType<typeof starCatalog>,
+  options: Omit<SkyOptions, 'seed'>,
+): string {
+  const name = cfg.id;
+  const prefix = options.prefix ?? name;
+  if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix)) {
+    throw new TypeError('Invalid SVG prefix');
+  }
+
+  const dim = name === 'cinder';
+  const defs = FIELD_CHANNELS.map(([id, color]) => gradient(id, color, ENVELOPE_STOPS)).join('\n');
+  const veil = [
+    clouds('silicate', 'haze', cfg.haze),
+    clouds('ionization', 'shock', cfg.shock),
+    clouds('hot-dust', 'embers', cfg.embers),
+    clouds('extinction', 'dust', cfg.dust),
+  ].join('\n');
+
+  const gasLayer = `<g id="interstellar-medium" filter="url(#gas)" style="isolation:isolate">
+<rect x="-128" y="-128" width="1712" height="1072" fill="${SVG_BLACK}"/>
+${veil}
+${veins(cfg)}
+</g>`;
+  const shockLayer = dim ? strands() : '';
+  const layers: Record<SkyLayer, string> = {
+    'backdrop-base': dim ? `${gasLayer}\n${shockLayer}` : gasLayer,
+    'stars-all': catalog['stars-all'],
+  };
+
+  const layer = options.layer;
+  if (layer !== undefined && !(Object.hasOwn(layers, layer) && layers[layer])) {
+    throw new RangeError(`No ${layer} layer in ${name}`);
+  }
+
+  const body =
+    layer === undefined
+      ? [gasLayer, shockLayer, catalog['distant-stars'], catalog['foreground-stars']].join('\n')
+      : layers[layer];
+  const outW = options.renderWidth ?? SKY_WIDTH;
+  const outH = options.renderHeight ?? SKY_HEIGHT;
+  const isStarBandOnly = layer === 'stars-all';
+
+  const defsBlock = isStarBandOnly
+    ? STAR_BLOOM.map((col, i) => gradient(`flare${i}`, col, HOT_STOPS)).join('\n')
+    : `${defs}
+${STAR_BLOOM.map((col, i) => gradient(`flare${i}`, col, HOT_STOPS)).join('\n')}
+${gasFilter(cfg)}
+${dim ? strandsFilter() : ''}`;
+
+  const xml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SKY_WIDTH} ${SKY_HEIGHT}" width="${outW}" height="${outH}" role="img" aria-labelledby="title desc">
+<title id="title">${cfg.title}</title>
+<desc id="desc">${cfg.desc}</desc>
+<defs>
+${defsBlock}
+</defs>
+${body}
+</svg>\n`;
+
+  return xml
+    .replaceAll('id="', `id="${prefix}-`)
+    .replaceAll('url(#', `url(#${prefix}-`)
+    .replace('aria-labelledby="title desc"', `aria-labelledby="${prefix}-title ${prefix}-desc"`);
 }
 
 function fmt2(n: number): number {
@@ -408,8 +458,41 @@ function starCatalog(cfg: Scene): {
     pool.push(cmd);
   };
 
+  const levels: readonly (readonly [number, number])[] = dense
+    ? [
+        [0.64, 0.46],
+        [0.81, 0.55],
+        [1.04, 0.7],
+        [1.14, 0.78],
+        [1.4, 0.87],
+        [1.8, 0.97],
+      ]
+    : [
+        [0.7, 0.32],
+        [0.92, 0.42],
+        [1.18, 0.51],
+        [1.32, 0.6],
+        [1.53, 0.73],
+        [2, 0.86],
+      ];
+
   function star(x: number, y: number, tier: number, col: number): void {
     if (x < 0 || y < 0 || x > SKY_WIDTH || y > SKY_HEIGHT) return;
+    // Use the upper two tiers of the sparse field without consuming extra random draws.
+    const level = levels[tier];
+    if (!dense && tier >= 4 && level) {
+      const sx = loc(x);
+      const sy = loc(y);
+      brightStars.push({
+        x: sx,
+        y: sy,
+        normX: sx / SKY_WIDTH,
+        normY: sy / SKY_HEIGHT,
+        radius: level[0] / 2,
+        brightness: level[1],
+        spectrum: col,
+      });
+    }
     const key = tier * 10 + col;
     const cmd = `M${loc(x)} ${loc(y)}h.03`;
     pushToPool(pools, key, cmd);
@@ -446,24 +529,6 @@ function starCatalog(cfg: Scene): {
     scatter(390, () => [1105 + normal() * 275, 320 + normal() * 223]);
     scatter(260, () => [380 + normal() * 230, 589 + normal() * 180]);
   }
-
-  const levels: readonly (readonly [number, number])[] = dense
-    ? [
-        [0.64, 0.46],
-        [0.81, 0.55],
-        [1.04, 0.7],
-        [1.14, 0.78],
-        [1.4, 0.87],
-        [1.8, 0.97],
-      ]
-    : [
-        [0.7, 0.32],
-        [0.92, 0.42],
-        [1.18, 0.51],
-        [1.32, 0.6],
-        [1.53, 0.73],
-        [2, 0.86],
-      ];
 
   const formatPools = (source: Map<number, string[]>): string =>
     Array.from(source)

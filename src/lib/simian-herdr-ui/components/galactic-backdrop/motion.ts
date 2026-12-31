@@ -38,6 +38,8 @@ export interface GalacticGlintSpec {
   readonly toOpacity: number;
   readonly periodMs: number;
   readonly easing: GlintEasing;
+  /** Star's generator spectral class (`0..4`) when this glint is one of the few tinted hero stars; `null` for neutral white. */
+  readonly tintSpectrum: number | null;
 }
 
 export interface GalacticCoverBox {
@@ -54,10 +56,13 @@ export interface ProjectedGlintBox {
 }
 
 /** Default count of independent localized star glints (tunable by host measurements). */
-export const DEFAULT_GLINT_COUNT = 20;
+export const DEFAULT_GLINT_COUNT = 60;
 
 /** Maximum number of precomputed glints stored per canonical sky preset. */
-export const MAX_GLINT_COUNT = 28;
+export const MAX_GLINT_COUNT = 60;
+
+/** Maximum number of bright stars given a spectral tint so colored stars stay few. */
+export const MAX_COLORED_GLINTS = 5;
 
 const SKY_COVER_OVERSCAN = 1.04;
 const SKY_COVER_MIN_BLEED_PX = 64;
@@ -74,16 +79,18 @@ const SKY_STATIC_PLANES: readonly GalacticPlaneSpec[] = [
 ];
 
 /**
- * 28 mutually prime periods (in ms) spaced across 2.3 s to 18.5 s so no two
+ * 60 prime periods (in ms) spaced across 2.3 s to 18.5 s so no two
  * glints share a period, beat together, or divide one another.
  */
 const GLINT_PRIME_PERIODS_MS: readonly number[] = [
-  2311, 2683, 3079, 3499, 3917, 4373, 4871, 5381, 5923, 6469, 7043, 7649, 8291, 8963, 9677, 10427,
-  11213, 12037, 12911, 13831, 14741, 15467, 16183, 16927, 17389, 17863, 18143, 18457,
+  2311, 8597, 14869, 4783, 11047, 17327, 7229, 13513, 3407, 9689, 15971, 5861, 12143, 18427, 8317,
+  14621, 4507, 10781, 17053, 6959, 13241, 3137, 9413, 15727, 5591, 11867, 18149, 8053, 14323, 4229,
+  10501, 16787, 6679, 12959, 2857, 9137, 15427, 5323, 11593, 17881, 7789, 14051, 3967, 10243, 16519,
+  6421, 12689, 2591, 8863, 15149, 5051, 11321, 17599, 7499, 13781, 3677, 9967, 16249, 6133, 12413,
 ];
 
 /** Discrete sprite sizes (px) keep GPUI's cached glint textures tiny and bounded. */
-const GLINT_SIZE_BUCKETS_PX: readonly [number, number, number] = [14, 20, 26];
+const GLINT_SIZE_BUCKETS_PX: readonly [number, number, number] = [10, 14, 20];
 
 const DEFAULT_GLINT_CACHE = new Map<string, readonly GalacticGlintSpec[]>();
 
@@ -180,25 +187,71 @@ export function projectGlintBox(
 }
 
 function buildGlintSpecsFromStars(stars: readonly SkyBrightStar[]): readonly GalacticGlintSpec[] {
+  const coloredIndices = pickColoredHeroIndices(stars, Math.min(MAX_COLORED_GLINTS, stars.length));
+  let coloredOrder = 0;
   return stars.map((star, index): GalacticGlintSpec => {
     const periodMs = GLINT_PRIME_PERIODS_MS[index] ?? 5381 + index * 317;
+    const isColored = coloredIndices.has(index);
     // Roughly 30% start near peak and drop swiftly (`ease-out`), while ~70% start
     // quiet and briefly flare (`ease-in`) so few stars are bright at any moment.
-    const startsBright = index % 3 === 1;
-    const strength = computeGlintStrength(star, index);
-    const sizePx = selectGlintSize(star, index);
-    const floor = startsBright ? 0 : +(0.02 * (index % 3)).toFixed(2);
+    // Stagger colored hero stars independently so 2 start gleaming and 3 start quiet.
+    const startsBright = isColored ? coloredOrder % 3 === 0 : index % 3 === 1;
+    if (isColored) coloredOrder += 1;
+    const strength = isColored
+      ? +Math.min(1, Math.max(0.84, computeGlintStrength(star, index) + 0.14)).toFixed(2)
+      : computeGlintStrength(star, index);
+    const sizePx = isColored ? GLINT_SIZE_BUCKETS_PX[2] : selectGlintSize(star, index);
+    // A loop has no delay. Offset both endpoints so the first frame varies too.
+    const offset = ((index * 37) % 61) / 61;
+    const floor = 0.16 * offset;
+    const peak = strength * (0.91 + 0.09 * offset);
     return {
       id: `g${index}`,
       normX: star.normX,
       normY: star.normY,
       sizePx,
-      fromOpacity: startsBright ? strength : floor,
-      toOpacity: startsBright ? floor : strength,
+      fromOpacity: startsBright ? peak : floor,
+      toOpacity: startsBright ? floor : peak,
       periodMs,
       easing: startsBright ? 'ease-out' : 'ease-in',
+      tintSpectrum: isColored ? star.spectrum : null,
     };
   });
+}
+
+/**
+ * Selects up to `limit` prominent bright stars for spectral tinting, preferring
+ * one brightest star per distinct spectral class first so rare warm amber and
+ * deep sapphire stars are represented without exceeding `limit`.
+ */
+function pickColoredHeroIndices(
+  stars: readonly SkyBrightStar[],
+  limit: number,
+): ReadonlySet<number> {
+  const chosen = new Set<number>();
+  if (limit <= 0 || stars.length === 0) return chosen;
+
+  const ranked = stars
+    .map((star, index) => ({
+      index,
+      spectrum: star.spectrum,
+      prominence: star.radius * 0.6 + star.brightness * 0.4,
+    }))
+    .sort((a, b) => b.prominence - a.prominence);
+
+  // First pass: at most one brightest star per spectral class (preferring warm amber/sapphire first).
+  const preferredOrder: readonly number[] = [4, 3, 0, 1, 2];
+  for (const spec of preferredOrder) {
+    if (chosen.size >= limit) break;
+    const hit = ranked.find((r) => r.spectrum === spec && !chosen.has(r.index));
+    if (hit !== undefined) chosen.add(hit.index);
+  }
+  // Second pass: fill remaining slots (if any class was absent) by prominence.
+  for (const entry of ranked) {
+    if (chosen.size >= limit) break;
+    chosen.add(entry.index);
+  }
+  return chosen;
 }
 
 function pickSpatiallySpreadStars(
@@ -207,10 +260,15 @@ function pickSpatiallySpreadStars(
 ): readonly SkyBrightStar[] {
   if (candidates.length <= count) return candidates;
 
-  // Deterministic brightness score per star so the brightest beacons lead selection.
+  // Deterministic brightness score per star so the brightest beacons lead selection,
+  // giving a modest boost to prominent warm-amber/sapphire giants so real spectral
+  // variety stays represented in the top glints.
   const scored = candidates.map((star) => ({
     star,
-    weight: star.brightness * 0.65 + Math.min(1, star.radius / 1.5) * 0.35,
+    weight:
+      star.brightness * 0.6 +
+      Math.min(1, star.radius / 1.5) * 0.35 +
+      ((star.spectrum === 4 || star.spectrum === 3) && star.radius >= 0.9 ? 0.12 : 0),
   }));
   scored.sort((a, b) => b.weight - a.weight);
 

@@ -17,12 +17,14 @@ import {
   selectBrightStarsForGlints,
 } from '../src/lib/simian-herdr-ui/components/galactic-backdrop/motion.ts';
 import {
-  extractSkyBrightStars,
+  makeColoredGlintSpriteSvg,
   makeGlintSpriteSvg,
   makeSky,
+  prepareSky,
   SKY_HEIGHT,
   SKY_REFERENCE_HASHES,
   SKY_SEED_839_HASHES,
+  SKY_SPECTRUM_COUNT,
   SKY_WIDTH,
   type SkyBrightStar,
   type SkyName,
@@ -34,6 +36,7 @@ const GLINT_TABLE_PATH = resolve(
   import.meta.dir,
   '../src/lib/simian-herdr-ui/components/galactic-backdrop/glint-table.ts',
 );
+const prepared = { cinder: prepareSky('cinder'), cygnus: prepareSky('cygnus') };
 const BASE_W = Math.round(SKY_WIDTH / 2);
 const BASE_H = Math.round(SKY_HEIGHT / 2);
 
@@ -86,7 +89,7 @@ function verifyReference(
   seed: number | undefined,
   expected: { readonly bytes: number; readonly sha256: string },
 ): void {
-  const xml = makeSky(name, seed === undefined ? {} : { seed });
+  const xml = seed === undefined ? prepared[name].svg() : makeSky(name, { seed });
   const bytes = Buffer.byteLength(xml, 'utf8');
   const hash = sha256(xml);
   if (bytes !== expected.bytes || hash !== expected.sha256) {
@@ -112,8 +115,8 @@ function formatStarRow(star: SkyBrightStar): string {
 }
 
 function buildGlintTableSource(): string {
-  const cinderStars = selectBrightStarsForGlints(extractSkyBrightStars('cinder'), MAX_GLINT_COUNT);
-  const cygnusStars = selectBrightStarsForGlints(extractSkyBrightStars('cygnus'), MAX_GLINT_COUNT);
+  const cinderStars = selectBrightStarsForGlints(prepared.cinder.brightStars, MAX_GLINT_COUNT);
+  const cygnusStars = selectBrightStarsForGlints(prepared.cygnus.brightStars, MAX_GLINT_COUNT);
 
   return `/**
  * Precomputed bright-star coordinates for canonical \`galactic-backdrop\` presets.
@@ -158,7 +161,7 @@ if (process.argv.includes('--check')) {
 } else {
   mkdirSync(ART_DIR, { recursive: true });
   for (const spec of LAYER_EXPORTS) {
-    const xml = makeSky(spec.scene, spec.options);
+    const xml = prepared[spec.scene].svg(spec.options);
     const outPath = resolve(ART_DIR, spec.file);
     writeFileSync(outPath, xml, 'utf8');
     console.log(
@@ -171,6 +174,14 @@ if (process.argv.includes('--check')) {
   console.log(
     `wrote  ${'sky-glint.svg'.padEnd(28)} ${String(Buffer.byteLength(glintXml, 'utf8')).padStart(7)} B`,
   );
+  for (let spectrum = 0; spectrum < SKY_SPECTRUM_COUNT; spectrum += 1) {
+    const file = `sky-glint-s${spectrum}.svg`;
+    const coloredXml = makeColoredGlintSpriteSvg(spectrum);
+    writeFileSync(resolve(ART_DIR, file), coloredXml, 'utf8');
+    console.log(
+      `wrote  ${file.padEnd(28)} ${String(Buffer.byteLength(coloredXml, 'utf8')).padStart(7)} B`,
+    );
+  }
   writeFileSync(GLINT_TABLE_PATH, tableSource, 'utf8');
   console.log(
     `wrote  ${'glint-table.ts'.padEnd(28)} ${String(Buffer.byteLength(tableSource, 'utf8')).padStart(7)} B`,

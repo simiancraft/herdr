@@ -71,6 +71,7 @@ export interface GalacticBackdropTelemetry {
   readonly reducedMotion: boolean;
   readonly layerCount: number;
   readonly glintCount: number;
+  readonly coloredGlintCount: number;
   readonly layerPaths: readonly string[];
   readonly glintAssetPath: string;
 }
@@ -123,7 +124,7 @@ export interface GalacticBackdropOptions extends PrimitiveBaseOptions {
   readonly motion?: GalacticBackdropMotion | undefined;
   /** Initial uncontrolled star twinkle mode (defaults to `'twinkle'`). */
   readonly defaultMotion?: GalacticBackdropMotion | undefined;
-  /** Number of independent localized star glints when active (defaults to `20`). */
+  /** Number of independent localized star glints when active (defaults to `60`). */
   readonly glintCount?: number | undefined;
   /** Crossfade duration in milliseconds when switching versions (defaults to `900`). */
   readonly transitionMs?: number | undefined;
@@ -203,8 +204,14 @@ export function resolveGalacticLayerAsset(
   return `${assetPrefix}-${scene}-${plane.assetSuffix}.svg`;
 }
 
-/** Resolves the shared localized star-glint sprite asset path. */
-export function resolveGalacticGlintAsset(assetPrefix = DEFAULT_ASSET_PREFIX): string {
+/** Resolves the shared localized star-glint sprite asset path (neutral or spectral-tinted). */
+export function resolveGalacticGlintAsset(
+  assetPrefix = DEFAULT_ASSET_PREFIX,
+  tintSpectrum: number | null = null,
+): string {
+  if (tintSpectrum !== null) {
+    return `${assetPrefix}-glint-s${tintSpectrum}.svg`;
+  }
   return `${assetPrefix}-glint.svg`;
 }
 
@@ -535,14 +542,25 @@ export function renderGalacticBackdrop(
     if (includeGlints && state.motion === 'twinkle' && !effectiveReducedMotion) {
       const glints = selectSkyGlints(stageScene, stageSeed, requestedGlints);
       if (glints.length > 0) {
-        const glintElements = glints.map((glint) =>
-          buildGlintElement({
-            domId: `${options.id}-v${stageVersion}-glint-${glint.id}`,
-            glintAssetPath,
-            glint,
-            cover,
-          }),
-        );
+        const glintElements: NativeElement[] = [];
+        for (const glint of glints) {
+          const box = projectGlintBox(glint, cover);
+          if (
+            box.left + box.size <= 0 ||
+            box.top + box.size <= 0 ||
+            box.left >= viewportW ||
+            box.top >= viewportH
+          )
+            continue;
+          glintElements.push(
+            buildGlintElement({
+              domId: `${options.id}-v${stageVersion}-glint-${glint.id}`,
+              glintAssetPath: resolveGalacticGlintAsset(assetPrefix, glint.tintSpectrum),
+              glint,
+              box,
+            }),
+          );
+        }
         const glintLayer = renderPart({
           instance,
           context,
@@ -689,9 +707,9 @@ function buildGlintElement(input: {
   readonly domId: string;
   readonly glintAssetPath: string;
   readonly glint: GalacticGlintSpec;
-  readonly cover: ReturnType<typeof computeSkyCoverBox>;
+  readonly box: ReturnType<typeof projectGlintBox>;
 }): NativeElement {
-  const box = projectGlintBox(input.glint, input.cover);
+  const { box } = input;
   return image(input.glintAssetPath)
     .id(input.domId)
     .absolute()
@@ -717,10 +735,12 @@ function buildTelemetry(
   const prefix = opts.assetPrefix ?? DEFAULT_ASSET_PREFIX;
   const reducedMotion = opts.reducedMotion === true;
   const transitionMs = resolveTransitionMs(opts.transitionMs);
-  const activeGlints =
+  const activeGlintSpecs =
     !reducedMotion && state.motion === 'twinkle'
-      ? selectSkyGlints(state.scene, state.seed, opts.glintCount ?? DEFAULT_GLINT_COUNT).length
-      : 0;
+      ? selectSkyGlints(state.scene, state.seed, opts.glintCount ?? DEFAULT_GLINT_COUNT)
+      : [];
+  const activeGlints = activeGlintSpecs.length;
+  const coloredGlints = activeGlintSpecs.filter((g) => g.tintSpectrum !== null).length;
   return {
     scene: state.scene,
     title: preset.title,
@@ -736,6 +756,7 @@ function buildTelemetry(
     reducedMotion,
     layerCount: planes.length,
     glintCount: activeGlints,
+    coloredGlintCount: coloredGlints,
     layerPaths: planes.map((plane) =>
       resolveGalacticLayerAsset(state.scene, plane, state.seed, prefix, opts.resolveLayerSrc),
     ),
