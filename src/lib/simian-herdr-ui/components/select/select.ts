@@ -530,6 +530,7 @@ export function renderSelect(
     : null;
 
   const anchoredEl = renderAnchoredPopup({
+    motion: { owner: instance, env },
     id: `${instance.id}-popup`,
     trigger: controlRowEl ?? div().id(`${instance.id}-control-fallback`),
     open: s.open,

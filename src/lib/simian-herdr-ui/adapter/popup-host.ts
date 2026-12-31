@@ -11,9 +11,11 @@ import { Popup } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import type { PopupAnchor } from '../behaviors/popup.ts';
 import type { KitHost } from './host.ts';
+import { enterOverlay, type OverlayMotion } from './overlay-motion.ts';
 
 export interface AnchoredPopupRenderOptions {
   readonly id: string;
+  readonly motion?: OverlayMotion | undefined;
   readonly trigger: NativeElement;
   readonly open: boolean;
   readonly surface: NativeElement | null;
@@ -30,6 +32,9 @@ export function renderAnchoredPopup(options: AnchoredPopupRenderOptions): Native
   const anchor: PopupAnchor = options.anchor ?? 'bottom_left';
   const popup = Popup.new(options.id, options.trigger).anchor(anchor);
 
+  if (options.motion) {
+    enterOverlay(options.motion, options.id, options.open ? options.surface : null, 'popup');
+  }
   if (!options.open || options.surface === null) {
     return popup;
   }

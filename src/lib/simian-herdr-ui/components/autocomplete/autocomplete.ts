@@ -625,6 +625,7 @@ export function renderAutocomplete(
   });
 
   const anchoredEl = renderAnchoredPopup({
+    motion: { owner: instance, env },
     id: `${instance.id}-popup`,
     trigger: controlEl ?? div().id(`${instance.id}-control-fallback`),
     open: showPopup,

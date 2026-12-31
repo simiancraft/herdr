@@ -42617,9 +42617,49 @@ import { div as div75, svg as svg15 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/popup-host.ts
 import { Popup } from "gpui-base";
+
+// src/lib/simian-herdr-ui/adapter/overlay-motion.ts
+var entrances = /* @__PURE__ */ new WeakMap();
+function enterOverlay({ owner, env }, id, surface, kind) {
+  if (!env.host) return;
+  const previous = entrances.get(owner);
+  if (!surface) {
+    if (previous?.id === id) entrances.delete(owner);
+    return;
+  }
+  const entry = previous?.id === id ? previous : { id, settled: false };
+  entrances.set(owner, entry);
+  if (env.reducedMotion) {
+    entry.settled = true;
+    return;
+  }
+  const { motion, opacity, space } = env.tokens;
+  if (!entry.settled) {
+    surface.on_size_change(({ width, height }, cx) => {
+      if (width <= 0 || height <= 0 || entry.settled || entrances.get(owner) !== entry) return;
+      entry.settled = true;
+      cx.notify();
+    });
+  }
+  surface.opacity(entry.settled ? opacity.full : opacity.muted).transition("opacity", { duration: motion.fastMs, easing: "ease-out" });
+  if (kind === "popup") return;
+  const slide = { duration: motion.layerMs, easing: "ease-out" };
+  const distance = kind === "dialog" || kind === "toast" ? space.s8 : space.s24;
+  const offset = entry.settled ? space.s0 : distance;
+  if (kind === "left" || kind === "right") {
+    surface.relative().left(kind === "left" ? space.s0 - offset : offset).transition("left", slide);
+  } else {
+    surface.relative().top(offset).transition("top", slide);
+  }
+}
+
+// src/lib/simian-herdr-ui/adapter/popup-host.ts
 function renderAnchoredPopup(options) {
   const anchor = options.anchor ?? "bottom_left";
   const popup = Popup.new(options.id, options.trigger).anchor(anchor);
+  if (options.motion) {
+    enterOverlay(options.motion, options.id, options.open ? options.surface : null, "popup");
+  }
   if (!options.open || options.surface === null) {
     return popup;
   }
@@ -42973,6 +43013,7 @@ function renderDialog(context, options) {
       cx.stop_propagation();
     });
   }
+  enterOverlay({ owner: instance, env }, instance.id, panelEl, "dialog");
   const veilEl = renderPart({
     ...base,
     part: instance.part("veil"),
@@ -46149,6 +46190,7 @@ function renderAutocomplete(context, opts) {
     ]
   });
   const anchoredEl = renderAnchoredPopup({
+    motion: { owner: instance, env },
     id: `${instance.id}-popup`,
     trigger: controlEl ?? div81().id(`${instance.id}-control-fallback`),
     open: showPopup,
@@ -52853,6 +52895,7 @@ function renderCombobox(context, options) {
   });
   const surfaceEl = paint(instance.part("surface"), { container: "column", children: [listEl] });
   const anchoredEl = renderAnchoredPopup({
+    motion: { owner: instance, env },
     id: `${instance.id}-popup`,
     trigger: controlEl ?? div99().id(`${instance.id}-control-fallback`),
     open: s.open,
@@ -55039,6 +55082,7 @@ function renderDatePicker(context, options) {
     children: calendarEl !== null ? [calendarEl] : []
   });
   const anchoredPopupEl = renderAnchoredPopup({
+    motion: { owner: instance, env },
     id: `${instance.id}-popup`,
     trigger: triggerEl ?? div103().id(`${instance.id}-trigger-fallback`),
     open: s.open,
@@ -56308,6 +56352,7 @@ function renderDrawer(context, options) {
       })
     ]
   });
+  enterOverlay({ owner: instance, env }, instance.id, panelEl, s.side);
   const veilEl = renderPart({
     ...base,
     part: instance.part("veil"),
@@ -65148,6 +65193,7 @@ function renderMenubar(context, options) {
       });
     }
     const popupEl = renderAnchoredPopup({
+      motion: { owner: instance, env },
       id: `${instance.id}-popup-${sanitizeKey8(heading.id)}`,
       trigger: triggerEl,
       open: isOpen,
@@ -66512,6 +66558,7 @@ function renderNavigationMenu(context, options) {
     });
     const groupChildren = s.panelMode === "anchored" ? [
       renderAnchoredPopup({
+        motion: { owner: instance, env },
         id: `${instance.id}-popup-${sanitizeKey9(item.id)}`,
         trigger: triggerEl ?? div134().id(`${instance.id}-trigger-fallback-${sanitizeKey9(item.id)}`),
         open,
@@ -69151,6 +69198,7 @@ function renderPopover(context, options) {
     ]
   });
   const anchoredEl = renderAnchoredPopup({
+    motion: { owner: instance, env },
     id: `${instance.id}-popup`,
     trigger: triggerEl ?? div141().id(`${instance.id}-trigger-fallback`),
     open: s.open,
@@ -69679,6 +69727,7 @@ function renderSelect(context, options) {
     emit
   ) : null;
   const anchoredEl = renderAnchoredPopup({
+    motion: { owner: instance, env },
     id: `${instance.id}-popup`,
     trigger: controlRowEl ?? div143().id(`${instance.id}-control-fallback`),
     open: s.open,
@@ -79145,6 +79194,12 @@ function renderToast(context, options) {
       renderPart({ ...shared, part: instance.part("dismiss"), container: "row", children: ["×"] })
     ]
   });
+  enterOverlay(
+    { owner: instance, env: options.reducedMotion ? { ...env, reducedMotion: true } : env },
+    instance.id,
+    rootEl,
+    "toast"
+  );
   if (rootEl === null) return div165().id(`${options.id}-closed`);
   rootEl.on_hover((hovered, cx) => {
     const revBefore = instance.store.version();
@@ -82276,6 +82331,7 @@ function renderTriggerMenu(context, options) {
     });
   }
   const anchoredEl = renderAnchoredPopup({
+    motion: { owner: instance, env },
     id: `${instance.id}-popup`,
     trigger: triggerEl ?? div173().id(`${instance.id}-trigger-fallback`),
     open: visible,

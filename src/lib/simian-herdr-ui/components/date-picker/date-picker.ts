@@ -512,6 +512,7 @@ export function renderDatePicker(
     children: calendarEl !== null ? [calendarEl] : [],
   });
   const anchoredPopupEl = renderAnchoredPopup({
+    motion: { owner: instance, env },
     id: `${instance.id}-popup`,
     trigger: triggerEl ?? div().id(`${instance.id}-trigger-fallback`),
     open: s.open,

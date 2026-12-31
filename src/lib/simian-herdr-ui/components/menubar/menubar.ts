@@ -530,6 +530,7 @@ export function renderMenubar(
     }
 
     const popupEl = renderAnchoredPopup({
+      motion: { owner: instance, env },
       id: `${instance.id}-popup-${sanitizeKey(heading.id)}`,
       trigger: triggerEl,
       open: isOpen,

@@ -845,6 +845,7 @@ export function renderCombobox(
   });
   const surfaceEl = paint(instance.part('surface'), { container: 'column', children: [listEl] });
   const anchoredEl = renderAnchoredPopup({
+    motion: { owner: instance, env },
     id: `${instance.id}-popup`,
     trigger: controlEl ?? div().id(`${instance.id}-control-fallback`),
     open: s.open,

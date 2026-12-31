@@ -852,6 +852,7 @@ export function renderNavigationMenu(
       s.panelMode === 'anchored'
         ? [
             renderAnchoredPopup({
+              motion: { owner: instance, env },
               id: `${instance.id}-popup-${sanitizeKey(item.id)}`,
               trigger:
                 triggerEl ?? div().id(`${instance.id}-trigger-fallback-${sanitizeKey(item.id)}`),

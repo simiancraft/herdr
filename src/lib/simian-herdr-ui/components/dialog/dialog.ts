@@ -9,6 +9,7 @@
 
 import { div, type NativeElement } from 'gpui-kit';
 import { formatPartAddress } from '../../adapter/host.ts';
+import { enterOverlay } from '../../adapter/overlay-motion.ts';
 import { restoreTriggerFocus } from '../../adapter/popup-host.ts';
 import {
   type KitRenderContext,
@@ -375,6 +376,7 @@ export function renderDialog(
     });
   }
 
+  enterOverlay({ owner: instance, env }, instance.id, panelEl, 'dialog');
   const veilEl = renderPart({
     ...base,
     part: instance.part('veil'),

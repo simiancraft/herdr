@@ -12,6 +12,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import { type AsyncContext, type Context, div, type NativeElement, type Task } from 'gpui-kit';
 import { applySkinStyle } from '../../adapter/apply-skin.ts';
 import type { KitHost } from '../../adapter/host.ts';
+import { enterOverlay } from '../../adapter/overlay-motion.ts';
 import {
   type KitRenderContext,
   mountPrimitive,
@@ -395,6 +396,12 @@ export function renderToast(
     ],
   });
 
+  enterOverlay(
+    { owner: instance, env: options.reducedMotion ? { ...env, reducedMotion: true } : env },
+    instance.id,
+    rootEl,
+    'toast',
+  );
   if (rootEl === null) return div().id(`${options.id}-closed`);
 
   rootEl.on_hover((hovered: boolean, cx: Context) => {
