@@ -15,8 +15,14 @@
  *   `AGENT_USAGE_FIRST_LINE_BYTES`: `session_meta` with a string `source` and no
  *   `parent_thread_id`), counting sub-agent rollout files held open by child processes
  *   only toward the 5-minute token rate.
- * - Deduplicates Claude `requestId` lines, treats `isSidechain` lines as rate-only, and
- *   extracts opening `<hc from="...">` sender addresses from user deliveries.
+ * - Opens the records of Claude Code sub-agents (regular files `agent-*.jsonl` in
+ *   `<session id>/subagents` beside the matched record, never the `*.meta.json` there) that
+ *   changed within the window, after every agent's own record and newest first, so many helpers
+ *   cannot use up the bytes another agent's context needs. They count only toward the rate.
+ * - Counts each helper file and each Claude `requestId` once and for one agent, so rates can be
+ *   added up over a machine. Treats `isSidechain` lines as rate-only, marks every helper's
+ *   answer with a last field `1`, and extracts opening `<hc from="...">` sender addresses from
+ *   user deliveries.
  * - Emits exclusively integer PIDs, timestamps, token and context counts, coverage flags
  *   (`0` or `1`), validated sender addresses (`t7` or `machine/t7`, `?` when unknown),
  *   and punctuation (`:`, `,`, `-`) on `stdout` while silencing `stderr`, so conversation
@@ -41,6 +47,8 @@ MAX_TOTAL_BYTES = 67108864
 CUTOFF_MS = NOW_MS - 330000
 TALK_CUTOFF_MS = NOW_MS - 86400000
 total_bytes_read = 0
+# Claude request ids already counted for some agent.
+answered = set()
 
 def nonneg_int(v):
     if isinstance(v, bool) or not isinstance(v, (int, float)):
@@ -173,6 +181,26 @@ def find_claude_record(pid, live_start):
             continue
     return None
 
+HELPER_FILE_RE = re.compile(r"^agent-.+\.jsonl$")
+
+def find_claude_helpers(record_path):
+    session_dir = record_path[:-len(".jsonl")]
+    folder = os.path.join(session_dir, "subagents")
+    if os.path.islink(session_dir) or os.path.islink(folder):
+        return []
+    found = []
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                try:
+                    if HELPER_FILE_RE.match(entry.name) and entry.is_file(follow_symlinks=False):
+                        found.append((entry.stat(follow_symlinks=False).st_mtime_ns // 1000000, entry.path))
+                except OSError:
+                    continue
+    except OSError:
+        return []
+    return found
+
 def is_own_codex_rollout(path):
     try:
         with open(path, "rb") as f:
@@ -250,7 +278,7 @@ def add_deduped_talk(talk_buckets, ts_ms, sender, digest, merge_window_ms):
             return
     slots.append(ts_ms)
 
-def parse_claude_tail(path):
+def parse_claude_tail(path, helper=False):
     entries = {}
     talk_buckets = {}
     raw_lines, covered = read_backward_window(path)
@@ -268,7 +296,7 @@ def parse_claude_tail(path):
             continue
         if not isinstance(obj, dict):
             continue
-        sidechain = bool(obj.get("isSidechain"))
+        sidechain = helper or bool(obj.get("isSidechain"))
         if not sidechain and has_hc:
             otype = obj.get("type")
             if otype == "user":
@@ -305,6 +333,8 @@ def parse_claude_tail(path):
         win = pos_int_or_none(obj.get("model_context_window")) or pos_int_or_none(usage.get("model_context_window"))
         rid = obj.get("requestId")
         key = ("req", rid.strip()) if isinstance(rid, str) and rid.strip() else ("idx", idx)
+        if helper and key in answered:
+            continue
         prev = entries.get(key)
         if prev is None:
             entries[key] = {
@@ -330,6 +360,7 @@ def parse_claude_tail(path):
             prev["sidechain"] = prev["sidechain"] or sidechain
             if win is not None:
                 prev["win"] = win
+    answered.update(key for key in entries if key[0] == "req")
     return list(entries.values()), finalize_talks(talk_buckets), covered
 
 def parse_codex_tail(path, sidechain=False):
@@ -434,7 +465,7 @@ def emit(pid, items, talks, covered):
         ctx_s = "-"
         win_s = "-"
     recent = [
-        f"{it['ts_ms']}:{it['out_tok']}:{fmt_opt_int(it['new_in'])}:{fmt_opt_int(it['cached_in'])}"
+        f"{it['ts_ms']}:{it['out_tok']}:{fmt_opt_int(it['new_in'])}:{fmt_opt_int(it['cached_in'])}{':1' if it['sidechain'] else ''}"
         for it in items
         if it["ts_ms"] >= CUTOFF_MS
     ]
@@ -443,6 +474,8 @@ def emit(pid, items, talks, covered):
     cov_s = "1" if covered else "0"
     sys.stdout.write(f"{pid} {latest_s} {ctx_s} {win_s} {rec_s} {talks_s} {cov_s}\n")
 
+agents = []
+helper_files = []
 seen_pids = set()
 for raw_arg in sys.argv[1:]:
     tok = raw_arg.strip()
@@ -457,17 +490,34 @@ for raw_arg in sys.argv[1:]:
         continue
     claude_path = find_claude_record(pid, live_start)
     if claude_path is not None:
-        c_items, c_talks, c_cov = parse_claude_tail(claude_path)
-        emit(pid, c_items, c_talks, c_cov)
+        agent = [pid, *parse_claude_tail(claude_path)]
+        agents.append(agent)
+        for mtime_ms, path in find_claude_helpers(claude_path):
+            if mtime_ms >= CUTOFF_MS:
+                helper_files.append((mtime_ms, path, agent, parse_claude_tail))
         continue
     codex_pair = find_codex_records(pid)
     if codex_pair is not None:
         own_path, sub_paths = codex_pair
-        items, talks, cov = parse_codex_tail(own_path, False)
-        for sp in sub_paths:
-            sub_items, _, sub_cov = parse_codex_tail(sp, True)
-            items.extend(sub_items)
-            cov = cov and sub_cov
-        emit(pid, items, talks, cov)
+        agent = [pid, *parse_codex_tail(own_path, False)]
+        agents.append(agent)
+        for path in sub_paths:
+            try:
+                mtime_ms = os.stat(path).st_mtime_ns // 1000000
+            except OSError:
+                continue
+            helper_files.append((mtime_ms, path, agent, parse_codex_tail))
+
+helper_files.sort(key=lambda h: h[0], reverse=True)
+taken = set()
+for _, path, agent, parse in helper_files:
+    if path in taken:
+        continue
+    taken.add(path)
+    items, _, cov = parse(path, True)
+    agent[1].extend(items)
+    agent[3] = agent[3] and cov and os.access(path, os.R_OK)
+for agent in agents:
+    emit(*agent)
 ${PYTHON_HEREDOC_CLOSE}
 `.trim();

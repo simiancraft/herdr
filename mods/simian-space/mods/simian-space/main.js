@@ -10732,6 +10732,7 @@ function usageText(body) {
   const written = rateText(r?.writtenPerMin ?? null, r?.rateCovered);
   const fresh = r && r.readPerMin !== null && r.readCachedPerMin !== null ? Math.max(0, r.readPerMin - r.readCachedPerMin) : null;
   const split = `New ${rateText(fresh, r?.rateCovered)} · From cache ${rateText(r?.readCachedPerMin ?? null, r?.rateCovered)}`;
+  const helpers = r ? helperShareText(r) : null;
   const missing = "Read · Written not reported";
   if (!hasTokenRate(body))
     return { context, summary: missing, compact: missing, tip: `${context}
@@ -10746,18 +10747,22 @@ ${missing}` };
     tip: `${context}
 ${summary}
 ${split}
-Tokens per minute over the last five minutes`
+${helpers === null ? "" : `${helpers}
+`}Tokens per minute over the last five minutes`
   };
 }
 function usageSummary(bodies) {
   let read = null, written = null, peak = 0, highest = null, full = 0, reported = 0;
   let covered = true, reads = 0, writes = 0;
+  let helperRead = 0, helperWritten = 0;
   for (const body of bodies) {
     if ((contextShare2(body) ?? 0) >= 0.9) full++;
     const total = totalRate(body);
     const r = body.rates;
     if (total === null || !r) continue;
     reported++;
+    helperRead += r.helpers?.readPerMin ?? 0;
+    helperWritten += r.helpers?.writtenPerMin ?? 0;
     if (!r.rateCovered) covered = false;
     if (r.readPerMin !== null) {
       read = (read ?? 0) + r.readPerMin;
@@ -10778,8 +10783,30 @@ function usageSummary(bodies) {
     full,
     reported,
     read: rateText(read, covered && reads === bodies.length),
-    written: rateText(written, covered && writes === bodies.length)
+    written: rateText(written, covered && writes === bodies.length),
+    helpers: helperShareText({
+      readPerMin: read,
+      writtenPerMin: written,
+      rateCovered: covered,
+      ...helperRead + helperWritten > 0 ? { helpers: { readPerMin: helperRead, writtenPerMin: helperWritten } } : {}
+    })
   };
+}
+function helperShareText(rates) {
+  const { helpers } = rates;
+  if (helpers === void 0) return null;
+  if (!rates.rateCovered) return "Includes helpers · share not known";
+  const parts = [];
+  if (rates.readPerMin) parts.push(`${sharePercent(helpers.readPerMin, rates.readPerMin)} of read`);
+  if (rates.writtenPerMin)
+    parts.push(`${sharePercent(helpers.writtenPerMin, rates.writtenPerMin)} of written`);
+  return parts.length ? `Of which helpers ${parts.join(" · ")}` : null;
+}
+function sharePercent(part, whole) {
+  const percent = part / whole * 100;
+  if (percent > 0 && percent < 1) return "<1%";
+  if (percent > 99 && percent < 100) return ">99%";
+  return `${Math.round(percent)}%`;
 }
 function rateText(rate, covered = true) {
   if (rate === null || !covered && rate === 0) return "Not reported";
@@ -39281,6 +39308,8 @@ function renderAgentsTab(props2) {
         totals.reported ? `Read ${totals.read} · Written ${totals.written} / min` : "Tokens/min · Not reported"
       )
     );
+    if (totals.helpers !== null)
+      line.child(div17().whitespace_normal().text_color(t.textMuted).child(totals.helpers));
     if (top)
       line.child(
         button(t, {
@@ -55892,11 +55921,11 @@ var DATA_PAGE_MAX_W = 720;
 var PRIVACY_FACTS = [
   {
     heading: "What is read",
-    detail: "Reads backwards in 256 KB blocks from the end of each running agent's own session record until the five-minute window is covered (at most 8 MB per record and 64 MB per machine, at most every 30 seconds while visible), and on return after more than 15 minutes away (at most every 15 minutes) scans up to 8 MB from the end of up to 40 own records from the last 24 hours (at most 200 MB total)."
+    detail: "Reads backwards in 256 KB blocks from the end of each running agent's own session record until the five-minute window is covered (at most 8 MB per record and 64 MB per machine, at most every 30 seconds while visible), together with the records Claude Code keeps of that session's own sub-agents if they changed within those minutes, and on return after more than 15 minutes away (at most every 15 minutes) scans up to 8 MB from the end of up to 40 own records from the last 24 hours (at most 200 MB total)."
   },
   {
     heading: "What is kept",
-    detail: 'Keeps context used plus five-minute read (new and cached input) and written (output) token rates in memory (marked "at least" when a record wrote more than 8 MB in five minutes), and stores 24-hour finished-turn times, durations, question timestamps, read-coverage start times, and inter-agent message times and terminal addresses in the 14-day local history record.'
+    detail: 'Keeps context used plus five-minute read (new and cached input) and written (output) token rates in memory (marked "at least" when a limit cut a record off), with the share of the helpers, and stores 24-hour finished-turn times, durations, question timestamps, read-coverage start times, and inter-agent message times and terminal addresses in the 14-day local history record.'
   },
   {
     heading: "Never read out",
@@ -55904,7 +55933,7 @@ var PRIVACY_FACTS = [
   },
   {
     heading: "Codex sessions",
-    detail: "Reads only the first line (up to 64 KB) of each open rollout file to tell a terminal's own record from sub-agent records, which count only toward output rate. Codex started through its shared background service holds no rollout record in its own process and stays not reported."
+    detail: "Reads only the first line (up to 64 KB) of each open rollout file to tell a terminal's own record from sub-agent records, which count only toward token rates. Codex started through its shared background service holds no rollout record in its own process and stays not reported."
   }
 ];
 function renderSettingsDataSection(props2) {
@@ -64354,7 +64383,7 @@ async function runAgentAwayPass(machines2, deps, isCancelled) {
 // src/mods/simian-space/io/session-records/usage-parse.ts
 var AGENT_USAGE_RATE_WINDOW_MS = 3e5;
 var FUTURE_SKEW_TOLERANCE_MS2 = 6e4;
-var STRICT_USAGE_LINE_RE = /^\d+ (?:-|\d+) (?:-|\d+) (?:-|\d+) (?:-|\d+:\d+(?::(?:-|\d+):(?:-|\d+))?(?:,\d+:\d+(?::(?:-|\d+):(?:-|\d+))?)*)(?: (?:-|\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8})(?:,\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8}))*)(?: (?:0|1))?)?$/;
+var STRICT_USAGE_LINE_RE = /^\d+ (?:-|\d+) (?:-|\d+) (?:-|\d+) (?:-|\d+:\d+(?::(?:-|\d+):(?:-|\d+)(?::1)?)?(?:,\d+:\d+(?::(?:-|\d+):(?:-|\d+)(?::1)?)?)*)(?: (?:-|\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8})(?:,\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8}))*)(?: (?:0|1))?)?$/;
 function parseAgentUsageStdout(stdout) {
   const byPid = /* @__PURE__ */ new Map();
   for (const rawLine of stdout.split(/\r?\n/)) {
@@ -64379,8 +64408,8 @@ function parseAgentUsageStdout(stdout) {
     if (answersRaw !== "-") {
       for (const pair of answersRaw.split(",")) {
         const fields = pair.split(":");
-        if (fields.length !== 2 && fields.length !== 4) continue;
-        const [tsStr, outStr, newInStr, cachedInStr] = fields;
+        if (fields.length !== 2 && fields.length !== 4 && fields.length !== 5) continue;
+        const [tsStr, outStr, newInStr, cachedInStr, helperStr] = fields;
         if (!(tsStr && outStr)) continue;
         const atMs = Number(tsStr);
         const outputTokens = Number(outStr);
@@ -64401,7 +64430,8 @@ function parseAgentUsageStdout(stdout) {
           atMs,
           outputTokens,
           newInputTokens,
-          cachedInputTokens
+          cachedInputTokens,
+          ...helperStr === "1" ? { helper: true } : {}
         });
       }
     }
@@ -64457,7 +64487,8 @@ function projectBodyUsageOverlay(record, createdMs, enabled, nowMs) {
     readPerMin: rates.readPerMin,
     readCachedPerMin: rates.readCachedPerMin,
     writtenPerMin: rates.writtenPerMin,
-    rateCovered: rates.rateCovered
+    rateCovered: rates.rateCovered,
+    ...rates.helpers !== void 0 ? { helpers: rates.helpers } : {}
   };
 }
 function buildBodyUsageOverlays(recordByAddress, createdMsByAddress, enabled, nowMs) {
@@ -64492,7 +64523,7 @@ function sameParsedPidUsageRecord(a, b) {
   for (let i = 0; i < a.recentAnswers.length; i += 1) {
     const x = a.recentAnswers[i];
     const y = b.recentAnswers[i];
-    if (x === void 0 || y === void 0 || x.atMs !== y.atMs || x.outputTokens !== y.outputTokens || x.newInputTokens !== y.newInputTokens || x.cachedInputTokens !== y.cachedInputTokens) {
+    if (x === void 0 || y === void 0 || x.atMs !== y.atMs || x.outputTokens !== y.outputTokens || x.newInputTokens !== y.newInputTokens || x.cachedInputTokens !== y.cachedInputTokens || x.helper !== y.helper) {
       return false;
     }
   }
@@ -64523,6 +64554,8 @@ function computeOverlayTokenRates(recentAnswers, nowMs, rateCovered, hasUsageRec
   let hasNewIn = false;
   let hasCachedIn = false;
   let inWindowCount = 0;
+  let helperOut = 0;
+  let helperRead = 0;
   for (const ans of recentAnswers) {
     if (ans.atMs < windowStart || ans.atMs > windowEnd) continue;
     inWindowCount += 1;
@@ -64534,6 +64567,10 @@ function computeOverlayTokenRates(recentAnswers, nowMs, rateCovered, hasUsageRec
     if (ans.cachedInputTokens !== null) {
       hasCachedIn = true;
       totalCachedIn += ans.cachedInputTokens;
+    }
+    if (ans.helper) {
+      helperOut += ans.outputTokens;
+      helperRead += (ans.newInputTokens ?? 0) + (ans.cachedInputTokens ?? 0);
     }
   }
   if (inWindowCount === 0) {
@@ -64561,7 +64598,8 @@ function computeOverlayTokenRates(recentAnswers, nowMs, rateCovered, hasUsageRec
     readPerMin,
     readCachedPerMin,
     writtenPerMin,
-    rateCovered
+    rateCovered,
+    ...helperOut + helperRead > 0 ? { helpers: { readPerMin: helperRead / minutes, writtenPerMin: helperOut / minutes } } : {}
   };
 }
 
@@ -64812,6 +64850,8 @@ MAX_TOTAL_BYTES = 67108864
 CUTOFF_MS = NOW_MS - 330000
 TALK_CUTOFF_MS = NOW_MS - 86400000
 total_bytes_read = 0
+# Claude request ids already counted for some agent.
+answered = set()
 
 def nonneg_int(v):
     if isinstance(v, bool) or not isinstance(v, (int, float)):
@@ -64944,6 +64984,26 @@ def find_claude_record(pid, live_start):
             continue
     return None
 
+HELPER_FILE_RE = re.compile(r"^agent-.+\.jsonl$")
+
+def find_claude_helpers(record_path):
+    session_dir = record_path[:-len(".jsonl")]
+    folder = os.path.join(session_dir, "subagents")
+    if os.path.islink(session_dir) or os.path.islink(folder):
+        return []
+    found = []
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                try:
+                    if HELPER_FILE_RE.match(entry.name) and entry.is_file(follow_symlinks=False):
+                        found.append((entry.stat(follow_symlinks=False).st_mtime_ns // 1000000, entry.path))
+                except OSError:
+                    continue
+    except OSError:
+        return []
+    return found
+
 def is_own_codex_rollout(path):
     try:
         with open(path, "rb") as f:
@@ -65021,7 +65081,7 @@ def add_deduped_talk(talk_buckets, ts_ms, sender, digest, merge_window_ms):
             return
     slots.append(ts_ms)
 
-def parse_claude_tail(path):
+def parse_claude_tail(path, helper=False):
     entries = {}
     talk_buckets = {}
     raw_lines, covered = read_backward_window(path)
@@ -65039,7 +65099,7 @@ def parse_claude_tail(path):
             continue
         if not isinstance(obj, dict):
             continue
-        sidechain = bool(obj.get("isSidechain"))
+        sidechain = helper or bool(obj.get("isSidechain"))
         if not sidechain and has_hc:
             otype = obj.get("type")
             if otype == "user":
@@ -65076,6 +65136,8 @@ def parse_claude_tail(path):
         win = pos_int_or_none(obj.get("model_context_window")) or pos_int_or_none(usage.get("model_context_window"))
         rid = obj.get("requestId")
         key = ("req", rid.strip()) if isinstance(rid, str) and rid.strip() else ("idx", idx)
+        if helper and key in answered:
+            continue
         prev = entries.get(key)
         if prev is None:
             entries[key] = {
@@ -65101,6 +65163,7 @@ def parse_claude_tail(path):
             prev["sidechain"] = prev["sidechain"] or sidechain
             if win is not None:
                 prev["win"] = win
+    answered.update(key for key in entries if key[0] == "req")
     return list(entries.values()), finalize_talks(talk_buckets), covered
 
 def parse_codex_tail(path, sidechain=False):
@@ -65205,7 +65268,7 @@ def emit(pid, items, talks, covered):
         ctx_s = "-"
         win_s = "-"
     recent = [
-        f"{it['ts_ms']}:{it['out_tok']}:{fmt_opt_int(it['new_in'])}:{fmt_opt_int(it['cached_in'])}"
+        f"{it['ts_ms']}:{it['out_tok']}:{fmt_opt_int(it['new_in'])}:{fmt_opt_int(it['cached_in'])}{':1' if it['sidechain'] else ''}"
         for it in items
         if it["ts_ms"] >= CUTOFF_MS
     ]
@@ -65214,6 +65277,8 @@ def emit(pid, items, talks, covered):
     cov_s = "1" if covered else "0"
     sys.stdout.write(f"{pid} {latest_s} {ctx_s} {win_s} {rec_s} {talks_s} {cov_s}\n")
 
+agents = []
+helper_files = []
 seen_pids = set()
 for raw_arg in sys.argv[1:]:
     tok = raw_arg.strip()
@@ -65228,18 +65293,35 @@ for raw_arg in sys.argv[1:]:
         continue
     claude_path = find_claude_record(pid, live_start)
     if claude_path is not None:
-        c_items, c_talks, c_cov = parse_claude_tail(claude_path)
-        emit(pid, c_items, c_talks, c_cov)
+        agent = [pid, *parse_claude_tail(claude_path)]
+        agents.append(agent)
+        for mtime_ms, path in find_claude_helpers(claude_path):
+            if mtime_ms >= CUTOFF_MS:
+                helper_files.append((mtime_ms, path, agent, parse_claude_tail))
         continue
     codex_pair = find_codex_records(pid)
     if codex_pair is not None:
         own_path, sub_paths = codex_pair
-        items, talks, cov = parse_codex_tail(own_path, False)
-        for sp in sub_paths:
-            sub_items, _, sub_cov = parse_codex_tail(sp, True)
-            items.extend(sub_items)
-            cov = cov and sub_cov
-        emit(pid, items, talks, cov)
+        agent = [pid, *parse_codex_tail(own_path, False)]
+        agents.append(agent)
+        for path in sub_paths:
+            try:
+                mtime_ms = os.stat(path).st_mtime_ns // 1000000
+            except OSError:
+                continue
+            helper_files.append((mtime_ms, path, agent, parse_codex_tail))
+
+helper_files.sort(key=lambda h: h[0], reverse=True)
+taken = set()
+for _, path, agent, parse in helper_files:
+    if path in taken:
+        continue
+    taken.add(path)
+    items, _, cov = parse(path, True)
+    agent[1].extend(items)
+    agent[3] = agent[3] and cov and os.access(path, os.R_OK)
+for agent in agents:
+    emit(*agent)
 ${PYTHON_HEREDOC_CLOSE}
 `.trim();
 
@@ -67348,8 +67430,14 @@ function applyLiveBodyUsageOverlays(bodies, usageByAddress) {
       body.contextUsed = overlay.contextUsed;
       body.contextCapacity = overlay.contextCapacity;
     }
-    const { readPerMin, readCachedPerMin, writtenPerMin, rateCovered } = overlay;
-    body.rates = { readPerMin, readCachedPerMin, writtenPerMin, rateCovered };
+    const { readPerMin, readCachedPerMin, writtenPerMin, rateCovered, helpers } = overlay;
+    body.rates = {
+      readPerMin,
+      readCachedPerMin,
+      writtenPerMin,
+      rateCovered,
+      ...helpers !== void 0 ? { helpers } : {}
+    };
   }
 }
 function indexLiveInputs(input) {

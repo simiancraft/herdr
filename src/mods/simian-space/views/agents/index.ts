@@ -131,6 +131,8 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
               : 'Tokens/min · Not reported',
           ),
       );
+    if (totals.helpers !== null)
+      line.child(div().whitespace_normal().text_color(t.textMuted).child(totals.helpers));
     if (top)
       line.child(
         button(t, {
