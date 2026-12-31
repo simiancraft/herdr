@@ -67365,7 +67365,7 @@ function renderCombobox(context, options) {
     inputState,
     tokens: env.tokens,
     value: s.inputValue,
-    placeholder: s.placeholder,
+    placeholder: showCommitted ? s.placeholder : "",
     disabled: s.disabled,
     readOnly: s.readOnly,
     focused: isFocused,
@@ -67387,8 +67387,17 @@ function renderCombobox(context, options) {
     },
     onPointerDown: () => {
       instance.api.preserveQueryOnTriggerPress();
+      if (!instance.api.isOpen()) instance.api.toggleOpen("pointer");
     }
   });
+  if (!(showCommitted || s.inputValue)) {
+    const selected = instance.api.getCommittedOption();
+    hostedInput.min_h(env.tokens.fontSize.lg).relative().child(
+      div116().absolute().inset_0().flex().items_center().text_color(selected ? env.tokens.colors.foreground : env.tokens.colors.dim).child(
+        div116().truncate().child(selected?.label ?? s.placeholder)
+      )
+    );
+  }
   const controlEl = paint(instance.part("control"), {
     container: "row",
     focused: isFocused,
@@ -100558,7 +100567,7 @@ function renderComponentsToolbar(props2) {
         id: "components-jump",
         anchor: "top_left",
         ariaLabel: "Jump to a component",
-        placeholder: options.find((o) => o.value === props2.selectedId)?.label ?? "Jump to a component",
+        placeholder: "Jump to a component",
         density: "compact",
         showCommitted: false,
         listMaxHeight: 264,
@@ -100568,6 +100577,19 @@ function renderComponentsToolbar(props2) {
       })
     )
   );
+  if (props2.selectedId !== null)
+    searchWrap.child(
+      renderButton(ctx, {
+        id: "components-all",
+        label: "All components",
+        size: "sm",
+        variant: "outline",
+        onPress: () => {
+          props2.onQueryChange?.("");
+          props2.onSelectCategory?.("all");
+        }
+      })
+    );
   return v_flex148().id("components-toolbar").w_full().gap(t.space.s8).child(
     h_flex143().w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(kindsRow).child(densityControls)
   ).child(searchWrap);

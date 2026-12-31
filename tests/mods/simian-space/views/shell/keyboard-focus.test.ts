@@ -660,6 +660,9 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       expect(hasTrackedFocus('components-jump-toggleButton')).toBe(true);
       tabNext?.({ action: 'simian-space:focus-next' }, cx);
       root = view.render();
+      expect(hasTrackedFocus('components-all')).toBe(true);
+      tabNext?.({ action: 'simian-space:focus-next' }, cx);
+      root = view.render();
       expect(inputMock.created.length).toBeGreaterThan(inputsBefore);
       const firstEditor = inputMock.created.at(-1);
       expect(firstEditor?.focusCalls).toBe(1);

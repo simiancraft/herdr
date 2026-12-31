@@ -334,6 +334,17 @@ describe('views/components screen', () => {
       renderComponentsTab({ host, skin: SIMIAN_SPACE_SKIN, tokens });
       input?.emit('submit', {}, cx);
       expect(browser.api.getState().selectedId).toBe('switch');
+      const picked = renderComponentsTab({
+        host,
+        skin: SIMIAN_SPACE_SKIN,
+        tokens,
+      }) as unknown as RecordedNode;
+      expect(
+        collectText(findById(picked, 'components-jump-input') as RecordedNode).join(' '),
+      ).toContain('Switch');
+      clickNode(picked, 'components-all');
+      expect(browser.api.getState().selectedId).toBeNull();
+      expect(browser.api.getState().category).toBe('all');
     } finally {
       host.dispose();
     }

@@ -182,8 +182,7 @@ export function renderComponentsToolbar(props: ComponentsToolbarProps): NativeEl
             id: 'components-jump',
             anchor: 'top_left',
             ariaLabel: 'Jump to a component',
-            placeholder:
-              options.find((o) => o.value === props.selectedId)?.label ?? 'Jump to a component',
+            placeholder: 'Jump to a component',
             density: 'compact',
             showCommitted: false,
             listMaxHeight: 264,
@@ -194,6 +193,19 @@ export function renderComponentsToolbar(props: ComponentsToolbarProps): NativeEl
         ),
     );
 
+  if (props.selectedId !== null)
+    searchWrap.child(
+      renderButton(ctx, {
+        id: 'components-all',
+        label: 'All components',
+        size: 'sm',
+        variant: 'outline',
+        onPress: () => {
+          props.onQueryChange?.('');
+          props.onSelectCategory?.('all');
+        },
+      }),
+    );
   return v_flex()
     .id('components-toolbar')
     .w_full()
