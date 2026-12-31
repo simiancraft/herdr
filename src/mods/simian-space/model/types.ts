@@ -338,6 +338,9 @@ export interface Factory {
     review: number;
     unknown: number;
     phases: Record<string, number>;
+    /** Missing role counts are distinct from present but empty stations. */
+    hasDecision?: boolean;
+    openParked?: number;
     statuses?: Record<string, number>;
     line?: LineActivity;
     repositories?: string[];

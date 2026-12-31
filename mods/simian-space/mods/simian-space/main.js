@@ -3382,6 +3382,13 @@ function decisionLabel(station, cards) {
   const open = openDecisions([station], cards);
   return `${count} ${count === 1 ? "card" : "cards"}${count !== open ? ` · ${open} open` : ""}`;
 }
+function overviewRoles(stations) {
+  const present = stations.filter((s) => s.presence !== "blueprint-only");
+  return {
+    ...present.some((s) => s.role === "decision") ? { hasDecision: true } : {},
+    ...present.some((s) => s.role === "parked") ? { openParked: 0 } : {}
+  };
+}
 function overviewCounts(factory) {
   let open = 0;
   const review = openDecisions(factory.stations, factory.cards);
@@ -40155,7 +40162,7 @@ function formatBlueprintVersion(blueprint) {
 }
 function boardCounts(pages, rawBlueprint) {
   const { boardStatusOptions, rawItems, boardUpdatedAtMs, boardPhases } = parseBoardPages(pages);
-  const { boardStationByExactStatus, stationById } = buildStationsFromBlueprint(
+  const { stations, boardStationByExactStatus, stationById } = buildStationsFromBlueprint(
     sanitizeBlueprint(rawBlueprint),
     boardStatusOptions
   );
@@ -40164,7 +40171,7 @@ function boardCounts(pages, rawBlueprint) {
   let stationAt = null;
   let done = 0;
   const repositories = /* @__PURE__ */ new Set();
-  const counts = { open: 0, review: 0, unknown: 0 };
+  const counts = { open: 0, review: 0, unknown: 0, ...overviewRoles(stations) };
   for (const [index, item] of rawItems.entries()) {
     const { statusName, trackerState, placedAtMs, repository } = parseBoardItem(item, index);
     if (statusName !== null && statuses.has(statusName))
@@ -40180,7 +40187,9 @@ function boardCounts(pages, rawBlueprint) {
     const phase = isRecord(item.phase) && typeof item.phase.name === "string" ? item.phase.name : "Unassigned";
     phases.set(phase, (phases.get(phase) ?? 0) + 1);
     const id = statusName === null ? void 0 : boardStationByExactStatus.get(statusName);
-    if (id !== void 0 && needsDecision(stationById.get(id)?.role, trackerState)) counts.review++;
+    const role = id === void 0 ? void 0 : stationById.get(id)?.role;
+    if (needsDecision(role, trackerState)) counts.review++;
+    if (role === "parked" && counts.openParked !== void 0) counts.openParked++;
   }
   return {
     ...counts,
@@ -41659,9 +41668,7 @@ function factoryActivity(factory, now) {
   const pendingRepo = !history && !!counts?.repositories?.length;
   const status = moving2 ? "Moving" : !lineKnown ? "Not read" : age === null ? "Unknown" : pendingRepo ? "Line quiet" : `Quiet for ${age.split(" ")[0]}`;
   const reason = factory.staleError ? "Could not read, trying again" : age ? `${source} · ${age} ago` : !lineKnown ? counts ? "Cached board" : "Reading board…" : "No station time";
-  const phases = Object.entries(counts?.phases ?? {}).filter(
-    ([key, n]) => !(/\bdone$/i.test(key) && n === 0)
-  );
+  const phases = overviewRows(counts);
   return { factory, counts, status, reason, history, moving: moving2, phases, line };
 }
 function factoryLayout(width, height, count) {
@@ -41687,11 +41694,32 @@ function bandRange(offset, column, columns, total) {
   );
   return { first, end: Math.min(total, first + columns) };
 }
+function overviewRows(counts) {
+  const rows = [];
+  if (!counts) return rows;
+  const addRoles = () => {
+    if (counts.hasDecision || counts.review > 0)
+      rows.push(["Decisions", counts.review, "decision"]);
+    if (counts.openParked !== void 0) rows.push(["Parked", counts.openParked, "parked"]);
+  };
+  let added = false;
+  for (const [name, count] of Object.entries(counts.phases)) {
+    if (phaseDisplay(name).key === "human") {
+      if (!added) addRoles();
+      added = true;
+    } else if (count || !/\bdone$/i.test(name)) rows.push([name, count]);
+  }
+  if (!added) addRoles();
+  return rows;
+}
 function fromCards(factory) {
   const phases = new Map(factory.phases.map((p) => [p.id, labels.get(p.id) ?? p.label]));
   const stations = new Map(
     factory.stations.map((s) => [s.id, phases.get(s.phaseId) ?? "Unassigned"])
   );
+  const roles = overviewRoles(factory.stations);
+  const parked = new Set(factory.stations.filter((s) => s.role === "parked").map((s) => s.id));
+  phases.delete("phase-parked");
   const byName = new Map(Array.from(phases.values(), (name) => [name, 0]));
   let stationAt = null;
   let done = 0;
@@ -41700,10 +41728,14 @@ function fromCards(factory) {
       stationAt = card3.placedAtMs;
     const name = card3.stationId && stations.get(card3.stationId) || "Unassigned";
     if (name === "Done") done++;
-    if (card3.trackerState === "open") byName.set(name, (byName.get(name) ?? 0) + 1);
+    if (card3.trackerState !== "open") continue;
+    if (card3.stationId && parked.has(card3.stationId) && roles.openParked !== void 0)
+      roles.openParked++;
+    else byName.set(name, (byName.get(name) ?? 0) + 1);
   }
   return {
     ...overviewCounts(factory),
+    ...roles,
     phases: Object.fromEntries(byName),
     line: { done, total: factory.cards.length, stationAt, boardAt: factory.boardUpdatedAtMs }
   };
@@ -42312,7 +42344,7 @@ function renderPhaseBlock(props2) {
     t,
     summary,
     deadLetter,
-    isDecisionOrWaitPhase(phase.id),
+    phase.id === "phase-waits" || summary.openDecisions > 0,
     allUnavailable,
     focusedPhase,
     family2 !== null
@@ -42373,14 +42405,12 @@ function renderPhaseBlock(props2) {
 function isDeadLetterPhase(phaseId) {
   return phaseId === "phase-dead-letters" || phaseId === "phase-dlq";
 }
-function isDecisionOrWaitPhase(phaseId) {
-  return phaseId === "phase-human" || phaseId === "phase-waits" || phaseId === "phase-parked";
-}
 function summarizePhaseStations(props2, selectedCardId) {
   const { factory, fIdx, stations, box, selection, family: family2 } = props2;
   const glyphLimit = stationGlyphLimit(box.width);
   let selectedInPhase = false;
   let phaseTotal = 0;
+  let openDecisions2 = 0;
   let phaseFamilyTotal = 0;
   let phaseHasParent = false;
   const viewByStationId = /* @__PURE__ */ new Map();
@@ -42393,6 +42423,8 @@ function summarizePhaseStations(props2, selectedCardId) {
     });
     viewByStationId.set(st.id, view);
     phaseTotal += view.cards.length;
+    if (st.role === "decision")
+      openDecisions2 += view.cards.filter((c) => c.trackerState === "open").length;
     phaseFamilyTotal += view.familyCount;
     if (view.hasParent) {
       phaseHasParent = true;
@@ -42401,7 +42433,14 @@ function summarizePhaseStations(props2, selectedCardId) {
       selectedInPhase = true;
     }
   }
-  return { selectedInPhase, phaseTotal, phaseFamilyTotal, phaseHasParent, viewByStationId };
+  return {
+    selectedInPhase,
+    openDecisions: openDecisions2,
+    phaseTotal,
+    phaseFamilyTotal,
+    phaseHasParent,
+    viewByStationId
+  };
 }
 function resolvePhaseColors(t, summary, deadLetter, decisionOrWait, allUnavailable, focusedPhase, familyActive) {
   const hasFamilyInPhase = familyActive && (summary.phaseFamilyTotal > 0 || summary.phaseHasParent);
@@ -42427,10 +42466,12 @@ function buildPhaseTrailingZones(props2, colors, phaseTotal, familyBadgeText, al
     zones.push(renderPhaseFocusButton(t, phase, focusedPhase, handlers.onFocusPhase));
   }
   const difference = overviewDifference(props2.factory, phase.id, phaseTotal);
-  const count = div31().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).font_semibold().text_color(colors.total);
+  const people = props2.stations.some((s) => s.role === "decision" || s.role === "parked");
+  const total = people ? `${phaseTotal} ${phaseTotal === 1 ? "card" : "cards"}` : String(phaseTotal);
+  const count = div31().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).font_semibold().text_color(people ? t.text : colors.total);
   if (difference) count.tooltip(difference);
   zones.push(
-    allUnavailable ? emptyState2(t, { variant: "inline", size: "sm", tone: "dim", title: "Unavailable" }) : count.child(difference ? `${phaseTotal} ⓘ` : String(phaseTotal))
+    allUnavailable ? emptyState2(t, { variant: "inline", size: "sm", tone: "dim", title: "Unavailable" }) : count.child(difference ? `${total} ⓘ` : total)
   );
   return zones;
 }
@@ -42911,6 +42952,7 @@ function previewHeader(props2, factory) {
   return head;
 }
 function previewPhase(t, phase, stations, box, collapsed) {
+  const people = stations.some((s) => s.role === "decision" || s.role === "parked");
   const total = stations.reduce((n, s) => n + (s.previewCount ?? 0), 0);
   const panel3 = card2(t, {
     id: `preview-${phase.id}`,
@@ -42918,7 +42960,9 @@ function previewPhase(t, phase, stations, box, collapsed) {
     tone: "muted",
     overflowHidden: true
   }).p(SPACE.s0).gap(SPACE.s0).absolute().left(box.left).top(box.top).w(box.width).h(box.height).child(
-    h_flex28().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div35().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).child(div35().text_color(t.link).child(String(total)))
+    h_flex28().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div35().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).child(
+      div35().text_color(people ? t.text : t.link).child(people ? `${total} ${total === 1 ? "card" : "cards"}` : String(total))
+    )
   );
   if (collapsed) return panel3;
   const empty = [];
@@ -45578,14 +45622,18 @@ function factoryCard(t, row2, w, sky, now, focus2, open, retry) {
         valueLabel: line ? `${line.done} / ${total}` : "Unknown"
       })
     );
-    for (const [name, n] of phases) {
-      const { label: label3, key, icon } = phaseDisplay(name);
-      const accent = n > 0 && key === "dead-letters" ? t.error : n > 0 && key === "human" ? t.decision : t.textMuted;
+    for (const [name, n, role] of phases) {
+      const { label: label3, key, icon } = role === "decision" ? { label: name, key: null, icon: "mods/simian-space/phase-human.svg" } : phaseDisplay(name);
+      const accent = n > 0 && key === "dead-letters" ? t.error : n > 0 && role === "decision" ? t.decision : t.textMuted;
       const mark = h_flex33().w(SPACE.s20).flex_none().justify_center().child(icon ? svg9(icon).size(ICON_SIZE.lg).text_color(accent) : div43().size(5).bg(accent));
       body.child(
-        h_flex33().w_full().gap(SPACE.s6).child(mark).child(text(label3, TEXT_SIZE.body, accent).flex_1().min_w(SPACE.s0).truncate().tooltip(name)).child(
+        h_flex33().w_full().gap(SPACE.s6).child(mark).child(
+          text(label3, TEXT_SIZE.body, accent).flex_1().min_w(SPACE.s0).truncate().tooltip(role ? `Open cards · ${name}` : name)
+        ).child(
           div43().h(4).w(Math.ceil(n * (w < 230 ? 16 : 30) / max)).bg(accent)
-        ).child(text(String(n), TEXT_SIZE.body, t.text).w(23))
+        ).child(
+          text(String(n), TEXT_SIZE.body, role === "decision" && n > 0 ? t.decision : t.text).w(23)
+        )
       );
     }
     if (counts.unknown) body.child(text(`${counts.unknown} unknown`, TEXT_SIZE.caption, t.textMuted));
@@ -54965,6 +55013,8 @@ async function loadSummary(url, machine, deps) {
     review,
     unknown,
     phases: values,
+    ...typeof raw.counts.hasDecision === "boolean" ? { hasDecision: raw.counts.hasDecision } : {},
+    ...isNonNegativeSafeInt(raw.counts.openParked) && raw.counts.openParked <= open - review ? { openParked: raw.counts.openParked } : {},
     ...statuses ? { statuses } : {},
     ...Array.isArray(repositories) && repositories.every((r) => typeof r === "string") ? { repositories: repositories.map(String) } : {}
   };

@@ -1,7 +1,7 @@
 import { BURNDOWN_BLUEPRINT } from '../blueprint.data.ts';
 import { formatAge } from '../format/time.ts';
 import type { Factory } from '../types.ts';
-import { overviewCounts } from './totals.ts';
+import { overviewCounts, overviewRoles } from './totals.ts';
 
 const DAY = 86400000;
 const labels = new Map(
@@ -84,9 +84,7 @@ export function factoryActivity(factory: Factory, now: number) {
           ? 'Cached board'
           : 'Reading board…'
         : 'No station time';
-  const phases = Object.entries(counts?.phases ?? {}).filter(
-    ([key, n]) => !(/\bdone$/i.test(key) && n === 0),
-  );
+  const phases = overviewRows(counts);
   return { factory, counts, status, reason, history, moving, phases, line };
 }
 
@@ -115,11 +113,33 @@ export function bandRange(offset: number, column: number, columns: number, total
   return { first, end: Math.min(total, first + columns) };
 }
 
+function overviewRows(counts: Factory['summary']) {
+  const rows: [name: string, count: number, role?: 'decision' | 'parked'][] = [];
+  if (!counts) return rows;
+  const addRoles = () => {
+    if (counts.hasDecision || counts.review > 0)
+      rows.push(['Decisions', counts.review, 'decision']);
+    if (counts.openParked !== undefined) rows.push(['Parked', counts.openParked, 'parked']);
+  };
+  let added = false;
+  for (const [name, count] of Object.entries(counts.phases)) {
+    if (phaseDisplay(name).key === 'human') {
+      if (!added) addRoles();
+      added = true;
+    } else if (count || !/\bdone$/i.test(name)) rows.push([name, count]);
+  }
+  if (!added) addRoles();
+  return rows;
+}
+
 function fromCards(factory: Factory): NonNullable<Factory['summary']> {
   const phases = new Map(factory.phases.map((p) => [p.id, labels.get(p.id) ?? p.label]));
   const stations = new Map(
     factory.stations.map((s) => [s.id, phases.get(s.phaseId) ?? 'Unassigned']),
   );
+  const roles = overviewRoles(factory.stations);
+  const parked = new Set(factory.stations.filter((s) => s.role === 'parked').map((s) => s.id));
+  phases.delete('phase-parked');
   const byName = new Map<string, number>(Array.from(phases.values(), (name) => [name, 0]));
   let stationAt: number | null = null;
   let done = 0;
@@ -128,10 +148,14 @@ function fromCards(factory: Factory): NonNullable<Factory['summary']> {
       stationAt = card.placedAtMs;
     const name = (card.stationId && stations.get(card.stationId)) || 'Unassigned';
     if (name === 'Done') done++;
-    if (card.trackerState === 'open') byName.set(name, (byName.get(name) ?? 0) + 1);
+    if (card.trackerState !== 'open') continue;
+    if (card.stationId && parked.has(card.stationId) && roles.openParked !== undefined)
+      roles.openParked++;
+    else byName.set(name, (byName.get(name) ?? 0) + 1);
   }
   return {
     ...overviewCounts(factory),
+    ...roles,
     phases: Object.fromEntries(byName),
     line: { done, total: factory.cards.length, stationAt, boardAt: factory.boardUpdatedAtMs },
   };
