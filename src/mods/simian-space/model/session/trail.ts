@@ -17,12 +17,24 @@ export interface TrailBucket {
   readonly readNew: number | null;
   readonly readCached: number | null;
   readonly toolCalls: number | null;
+  /** The part of the numbers above that its helpers account for; unset where they had none. */
+  readonly helpers?: {
+    readonly written: number;
+    readonly readNew: number;
+    readonly readCached: number;
+    readonly toolCalls: number;
+  };
 }
 
 /** One agent's past. Outside `knownFromMs` to `knownUntilMs` nothing is known. */
 export interface AgentTrail {
   readonly knownFromMs: number;
   readonly knownUntilMs: number;
+  /**
+   * Set when some of its helpers' records were left out: before this time the tokens and tool
+   * calls of the buckets are "at least", since then they are whole.
+   */
+  readonly helpersFromMs?: number;
   readonly sessionStartMs: number | null;
   readonly contextLimit: number | null;
   readonly context: readonly TrailContextPoint[];

@@ -7131,9 +7131,9 @@ function encodeRgbaPng(width, height, rgba, overrides) {
     PNG_SIGNATURE.length + ihdrChunk.length + idatChunk.length + iendChunk.length
   );
   let offset = 0;
-  for (const part of [PNG_SIGNATURE, ihdrChunk, idatChunk, iendChunk]) {
-    out.set(part, offset);
-    offset += part.length;
+  for (const part2 of [PNG_SIGNATURE, ihdrChunk, idatChunk, iendChunk]) {
+    out.set(part2, offset);
+    offset += part2.length;
   }
   const check = verifyPngBytes(out, width, height);
   if (!check.ok) {
@@ -10816,8 +10816,8 @@ function helperShareText(rates) {
     parts.push(`${sharePercent(helpers.writtenPerMin, rates.writtenPerMin)} of written`);
   return parts.length ? `Of which helpers ${parts.join(" · ")}` : null;
 }
-function sharePercent(part, whole) {
-  const percent = part / whole * 100;
+function sharePercent(part2, whole) {
+  const percent = part2 / whole * 100;
   if (percent > 0 && percent < 1) return "<1%";
   if (percent > 99 && percent < 100) return ">99%";
   return `${Math.round(percent)}%`;
@@ -12444,7 +12444,7 @@ function matchesCompoundStateRule(rule, activeSet, query) {
   }
   return true;
 }
-function findPartRule(skin, tokens4, component, part) {
+function findPartRule(skin, tokens4, component, part2) {
   let byTokens = PART_TABLE_CACHE.get(skin);
   if (byTokens === void 0) {
     byTokens = /* @__PURE__ */ new WeakMap();
@@ -12461,9 +12461,9 @@ function findPartRule(skin, tokens4, component, part) {
     table2 = factory !== void 0 ? factory(tokens4) : null;
     byComp.set(component, table2);
   }
-  return table2 !== null ? table2[part] : void 0;
+  return table2 !== null ? table2[part2] : void 0;
 }
-function findFallbackRule(skin, tokens4, part) {
+function findFallbackRule(skin, tokens4, part2) {
   if (skin.fallback === void 0) return void 0;
   let byTokens = FALLBACK_TABLE_CACHE.get(skin);
   if (byTokens === void 0) {
@@ -12475,7 +12475,7 @@ function findFallbackRule(skin, tokens4, part) {
     table2 = skin.fallback(tokens4);
     byTokens.set(tokens4, table2);
   }
-  return table2 !== null ? table2[part] : void 0;
+  return table2 !== null ? table2[part2] : void 0;
 }
 
 // src/lib/simian-herdr-ui/skins/neutral-alert.ts
@@ -31347,8 +31347,8 @@ function renderSlotPendingMark(env, query) {
   return renderSkinPendingIndicator(style, env.tokens, env.reducedMotion);
 }
 function renderPart(options) {
-  const { instance, part } = options;
-  if (!part.present) {
+  const { instance, part: part2 } = options;
+  if (!part2.present) {
     if (options.children !== void 0) {
       const hiddenEnv = resolveRenderEnvironment(options.context);
       hiddenEnv.host?.unregisterTabStops(collectZoneTabStops(options.children));
@@ -31358,23 +31358,23 @@ function renderPart(options) {
   const env = resolveRenderEnvironment(options.context);
   const container = options.container ?? "div";
   const el = container === "row" ? h_flex4() : container === "column" ? v_flex4() : div7();
-  const domId = resolvePartDomId(part);
+  const domId = resolvePartDomId(part2);
   el.id(domId);
-  const gpuiRole = part.role !== void 0 ? KIT_ROLE_TO_GPUI_ROLE[part.role] ?? null : null;
+  const gpuiRole = part2.role !== void 0 ? KIT_ROLE_TO_GPUI_ROLE[part2.role] ?? null : null;
   if (gpuiRole !== null) {
     el.role(gpuiRole);
   }
-  const stateRecord = part.state;
-  const isNativeDisabled = stateRecord.disabled === true && part.attrs["aria-disabled"] !== "true";
-  const isSemanticallyDisabled = stateRecord.disabled === true || part.attrs["aria-disabled"] === "true";
-  const isFocusable = part.focusMode !== void 0;
-  const hasAnyEvents = isFocusable || options.tabIndex !== void 0 || part.hasPress || part.onKeyDown !== void 0 || part.onKeyUp !== void 0 || part.onPointerDown !== void 0 || part.onPointerUp !== void 0 || part.onPointerMove !== void 0 || part.onHoverChange !== void 0 || part.onWheel !== void 0 || part.onFocus !== void 0 || part.onBlur !== void 0;
-  const partAddress = hasAnyEvents ? formatPartAddress(part.instanceId, part.slot, part.key) : "";
-  const isKeyboardFocusable = part.focusMode === "tab-stop" || part.focusMode === "roving" || part.focusMode === "native";
+  const stateRecord = part2.state;
+  const isNativeDisabled = stateRecord.disabled === true && part2.attrs["aria-disabled"] !== "true";
+  const isSemanticallyDisabled = stateRecord.disabled === true || part2.attrs["aria-disabled"] === "true";
+  const isFocusable = part2.focusMode !== void 0;
+  const hasAnyEvents = isFocusable || options.tabIndex !== void 0 || part2.hasPress || part2.onKeyDown !== void 0 || part2.onKeyUp !== void 0 || part2.onPointerDown !== void 0 || part2.onPointerUp !== void 0 || part2.onPointerMove !== void 0 || part2.onHoverChange !== void 0 || part2.onWheel !== void 0 || part2.onFocus !== void 0 || part2.onBlur !== void 0;
+  const partAddress = hasAnyEvents ? formatPartAddress(part2.instanceId, part2.slot, part2.key) : "";
+  const isKeyboardFocusable = part2.focusMode === "tab-stop" || part2.focusMode === "roving" || part2.focusMode === "native";
   const hostHasLiveFocus = hasHostFocusActivity(env.host);
-  const isFocused = hostHasLiveFocus ? isKeyboardFocusable ? env.host?.isPartFocused(partAddress) === true : part.focusMode === "active-descendant" ? options.focused === true || stateRecord.focused === true : options.focused === true : options.focused === true || stateRecord.focused === true || (isFocusable && env.host !== void 0 ? env.host.isPartFocused(partAddress) : false);
+  const isFocused = hostHasLiveFocus ? isKeyboardFocusable ? env.host?.isPartFocused(partAddress) === true : part2.focusMode === "active-descendant" ? options.focused === true || stateRecord.focused === true : options.focused === true : options.focused === true || stateRecord.focused === true || (isFocusable && env.host !== void 0 ? env.host.isPartFocused(partAddress) : false);
   let registeredTabStopAddress = null;
-  const resolvedTabOrder = isFocusable || options.tabIndex !== void 0 ? resolveTabOrder(part, options.tabIndex, isNativeDisabled) : TAB_ORDER_NONE;
+  const resolvedTabOrder = isFocusable || options.tabIndex !== void 0 ? resolveTabOrder(part2, options.tabIndex, isNativeDisabled) : TAB_ORDER_NONE;
   if (resolvedTabOrder.tabIndex !== null) {
     el.tab_index(resolvedTabOrder.tabIndex);
     el.tab_stop(resolvedTabOrder.tabStop);
@@ -31383,11 +31383,11 @@ function renderPart(options) {
       if (env.host !== void 0) {
         env.host.registerTabStop({
           address: partAddress,
-          onFocus: part.onFocus !== void 0 ? () => part.onFocus?.() : void 0,
+          onFocus: part2.onFocus !== void 0 ? () => part2.onFocus?.() : void 0,
           onBlur: () => {
             HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
             scheduleClickGuardCleanup(partAddress);
-            part.onBlur?.();
+            part2.onBlur?.();
           }
         });
       }
@@ -31401,19 +31401,19 @@ function renderPart(options) {
       el.track_focus(existingHandle);
     }
   }
-  applyAriaSemanticsToElement(el, part, isFocused, isSemanticallyDisabled);
+  applyAriaSemanticsToElement(el, part2, isFocused, isSemanticallyDisabled);
   if (options.tooltip !== void 0 && options.tooltip.length > 0) {
     el.tooltip(options.tooltip);
   }
   const effectiveDensity = options.density ?? env.density;
   const effectiveReducedMotion = env.reducedMotion || options.reducedMotion === true;
-  const skinStates = deriveSkinStates(part, stateRecord, isFocused, options.extraStates);
+  const skinStates = deriveSkinStates(part2, stateRecord, isFocused, options.extraStates);
   const resolvedStyle = resolvePartStyle(
     env.skin,
     env.tokens,
     {
-      component: part.component,
-      part: part.slot,
+      component: part2.component,
+      part: part2.slot,
       variant: options.variant,
       tone: options.tone,
       density: effectiveDensity,
@@ -31422,7 +31422,7 @@ function renderPart(options) {
     },
     NEUTRAL_SKIN
   );
-  const selectable = resolvedStyle.selectionEdges && part.role !== "gridcell" && part.attrs["aria-checked"] === void 0 && (part.attrs["aria-selected"] !== void 0 || part.attrs["aria-pressed"] !== void 0 || part.key.length > 0 && typeof stateRecord.selected === "boolean");
+  const selectable = resolvedStyle.selectionEdges && part2.role !== "gridcell" && part2.attrs["aria-checked"] === void 0 && (part2.attrs["aria-selected"] !== void 0 || part2.attrs["aria-pressed"] !== void 0 || part2.key.length > 0 && typeof stateRecord.selected === "boolean");
   applySkinStyle(el, resolvedStyle, domId, {
     reducedMotion: effectiveReducedMotion,
     selectionTokens: selectable ? env.tokens : void 0
@@ -31436,7 +31436,7 @@ function renderPart(options) {
     wirePartEvents(
       el,
       instance,
-      part,
+      part2,
       partAddress,
       env.host,
       options.notifyOnActivation,
@@ -31457,8 +31457,8 @@ function renderPart(options) {
     }
   }
   let escapeHandler = null;
-  if (part.onKeyDown !== void 0 && part.handledKeys.includes("Escape")) {
-    const keyDownFn = part.onKeyDown;
+  if (part2.onKeyDown !== void 0 && part2.handledKeys.includes("Escape")) {
+    const keyDownFn = part2.onKeyDown;
     escapeHandler = () => {
       const revBefore = instance.store.version();
       let stopped = false;
@@ -31482,34 +31482,34 @@ function renderPart(options) {
   recordElementEscapeHandler(el, escapeHandler, options.children);
   if (isPartMetaTrackingEnabled()) {
     attachPartMeta(el, {
-      component: part.component,
-      instanceId: part.instanceId,
-      slot: part.slot,
-      dataSlot: part.dataSlot,
+      component: part2.component,
+      instanceId: part2.instanceId,
+      slot: part2.slot,
+      dataSlot: part2.dataSlot,
       domId,
-      key: part.key,
-      role: part.role,
+      key: part2.key,
+      role: part2.role,
       gpuiRole,
-      focusMode: part.focusMode,
+      focusMode: part2.focusMode,
       tabIndex: resolvedTabOrder.tabIndex,
       tabStop: resolvedTabOrder.tabStop,
       focused: isFocused,
       disabled: isSemanticallyDisabled,
-      attrs: part.attrs,
+      attrs: part2.attrs,
       state: stateRecord,
       skinStates,
-      handledKeys: part.handledKeys
+      handledKeys: part2.handledKeys
     });
   }
   return el;
 }
-function resolvePartDomId(part) {
-  const explicitAttrId = part.attrs.id;
+function resolvePartDomId(part2) {
+  const explicitAttrId = part2.attrs.id;
   if (typeof explicitAttrId === "string" && explicitAttrId.length > 0) {
     return explicitAttrId;
   }
-  const base = part.slot === "root" ? part.instanceId : `${part.instanceId}-${part.slot}`;
-  return part.key.length > 0 ? `${base}-${part.key}` : base;
+  const base = part2.slot === "root" ? part2.instanceId : `${part2.instanceId}-${part2.slot}`;
+  return part2.key.length > 0 ? `${base}-${part2.key}` : base;
 }
 var TAB_ORDER_NONE = { tabIndex: null, tabStop: false };
 var TAB_ORDER_ZERO = { tabIndex: 0, tabStop: true };
@@ -31520,7 +31520,7 @@ var NO_MODIFIERS = {
   alt: false,
   platform: false
 };
-function resolveTabOrder(part, explicitTabIndex, isNativeDisabled) {
+function resolveTabOrder(part2, explicitTabIndex, isNativeDisabled) {
   if (isNativeDisabled) {
     return TAB_ORDER_NONE;
   }
@@ -31529,11 +31529,11 @@ function resolveTabOrder(part, explicitTabIndex, isNativeDisabled) {
     if (explicitTabIndex === -1) return TAB_ORDER_MINUS_ONE;
     return { tabIndex: explicitTabIndex, tabStop: explicitTabIndex >= 0 };
   }
-  if (part.focusMode === "tab-stop") {
+  if (part2.focusMode === "tab-stop") {
     return TAB_ORDER_ZERO;
   }
-  if (part.focusMode === "roving") {
-    const attrTab = part.attrs.tabindex;
+  if (part2.focusMode === "roving") {
+    const attrTab = part2.attrs.tabindex;
     if (attrTab === void 0 || attrTab === "0") return TAB_ORDER_ZERO;
     if (attrTab === "-1") return TAB_ORDER_MINUS_ONE;
     const parsed = Number.parseInt(attrTab, 10);
@@ -31542,8 +31542,8 @@ function resolveTabOrder(part, explicitTabIndex, isNativeDisabled) {
   }
   return TAB_ORDER_NONE;
 }
-function applyAriaSemanticsToElement(el, part, isFocused, isDisabled) {
-  const attrs = part.attrs;
+function applyAriaSemanticsToElement(el, part2, isFocused, isDisabled) {
+  const attrs = part2.attrs;
   if (typeof attrs["aria-label"] === "string" && attrs["aria-label"].length > 0) {
     el.accessibility_label(attrs["aria-label"]);
   }
@@ -31581,7 +31581,7 @@ function applyAriaSemanticsToElement(el, part, isFocused, isDisabled) {
       el.set_position(pos, total);
     }
   }
-  if (part.focusMode === "active-descendant" && isFocused) {
+  if (part2.focusMode === "active-descendant" && isFocused) {
     el.aria_active_descendant();
   }
 }
@@ -31591,7 +31591,7 @@ function pushUniqueState(list, key) {
     list.push(key);
   }
 }
-function deriveSkinStates(part, stateRecord, isFocused, extraStates) {
+function deriveSkinStates(part2, stateRecord, isFocused, extraStates) {
   let states = extraStates !== void 0 && extraStates.length > 0 ? [...extraStates] : null;
   const add = (key) => {
     if (states === null) {
@@ -31602,7 +31602,7 @@ function deriveSkinStates(part, stateRecord, isFocused, extraStates) {
       states.push(key);
     }
   };
-  const attrs = part.attrs;
+  const attrs = part2.attrs;
   if (stateRecord.iconOnly === true || attrs["data-icon-only"] !== void 0) {
     add("icon-only");
   }
@@ -31647,27 +31647,27 @@ function deriveSkinStates(part, stateRecord, isFocused, extraStates) {
   }
   return states ?? EMPTY_SKIN_STATES;
 }
-function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivation = false, windowDrag = false) {
-  const stateRecord = part.state;
-  const isNativeDisabled = stateRecord.disabled === true && part.attrs["aria-disabled"] !== "true";
-  const canTakeKeyboard = !isNativeDisabled && (part.focusMode === "tab-stop" || part.focusMode === "roving" || part.focusMode === "native");
-  const canKeyboardActivate = part.hasPress && canTakeKeyboard;
-  const needsKeyHandler = part.onKeyDown !== void 0 || canKeyboardActivate;
-  if (part.hasPress) {
-    const ptrDownFn = part.onPointerDown;
-    const ptrUpFn = part.onPointerUp;
+function wirePartEvents(el, instance, part2, partAddress, host, notifyOnActivation = false, windowDrag = false) {
+  const stateRecord = part2.state;
+  const isNativeDisabled = stateRecord.disabled === true && part2.attrs["aria-disabled"] !== "true";
+  const canTakeKeyboard = !isNativeDisabled && (part2.focusMode === "tab-stop" || part2.focusMode === "roving" || part2.focusMode === "native");
+  const canKeyboardActivate = part2.hasPress && canTakeKeyboard;
+  const needsKeyHandler = part2.onKeyDown !== void 0 || canKeyboardActivate;
+  if (part2.hasPress) {
+    const ptrDownFn = part2.onPointerDown;
+    const ptrUpFn = part2.onPointerUp;
     onPressClick(
       el,
       partAddress,
       (clickEv, cx) => {
-        if (part.focusMode !== void 0) {
+        if (part2.focusMode !== void 0) {
           markHostFocusActivity(host);
           host?.focusPart(partAddress, cx);
-          part.onFocus?.();
+          part2.onFocus?.();
         }
         host?.recordInteraction(partAddress, "pointer");
         const revBefore = instance.store.version();
-        part.press({
+        part2.press({
           source: "pointer",
           clickCount: clickEv.click_count,
           modifiers: toKitModifiers(clickEv.modifiers),
@@ -31707,15 +31707,15 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       const revBefore = instance.store.version();
       const prevFocusedKey = readInstanceFocusedKey(instance);
       let activated = false;
-      part.onKeyDown?.(kitEv);
-      if (!kitEv.isPropagationStopped() && canKeyboardActivate && shouldPressOnKey(part.role, keyEv)) {
+      part2.onKeyDown?.(kitEv);
+      if (!kitEv.isPropagationStopped() && canKeyboardActivate && shouldPressOnKey(part2.role, keyEv)) {
         cx.stop_propagation();
         if (keyEv.is_held !== true) {
           markHostFocusActivity(host);
           host?.focusPart(partAddress, cx);
           host?.recordInteraction(partAddress, "keyboard");
           activated = true;
-          part.press({
+          part2.press({
             source: "keyboard",
             clickCount: 1,
             modifiers: kitEv.modifiers,
@@ -31725,7 +31725,7 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       }
       const nextFocusedKey = readInstanceFocusedKey(instance);
       if (nextFocusedKey !== null && nextFocusedKey !== prevFocusedKey) {
-        const movedAddress = formatPartAddress(part.instanceId, part.slot, nextFocusedKey);
+        const movedAddress = formatPartAddress(part2.instanceId, part2.slot, nextFocusedKey);
         markHostFocusActivity(host);
         host?.focusPart(movedAddress, cx);
         host?.recordInteraction(movedAddress, "keyboard");
@@ -31739,8 +31739,8 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       );
     });
   }
-  if (part.onKeyUp !== void 0 || canKeyboardActivate) {
-    const keyUpFn = part.onKeyUp;
+  if (part2.onKeyUp !== void 0 || canKeyboardActivate) {
+    const keyUpFn = part2.onKeyUp;
     el.on_key_up((keyEv, cx) => {
       releaseHeldKeyboardActivation(keyEv.key, partAddress);
       if (keyUpFn !== void 0) {
@@ -31750,8 +31750,8 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       }
     });
   }
-  if (!part.hasPress && (part.onPointerDown !== void 0 || canKeyboardActivate)) {
-    const ptrDownFn = part.onPointerDown;
+  if (!part2.hasPress && (part2.onPointerDown !== void 0 || canKeyboardActivate)) {
+    const ptrDownFn = part2.onPointerDown;
     el.on_mouse_down("left", (ev, cx) => {
       clearSuppressedKeyboardClicks(partAddress);
       if (ptrDownFn !== void 0) {
@@ -31761,8 +31761,8 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       }
     });
   }
-  if (part.onPointerUp !== void 0 && (!part.hasPress || windowDrag)) {
-    const ptrUpFn = part.onPointerUp;
+  if (part2.onPointerUp !== void 0 && (!part2.hasPress || windowDrag)) {
+    const ptrUpFn = part2.onPointerUp;
     const up = (ev, cx) => {
       if (windowDrag) clearClickGesture();
       const revBefore = instance.store.version();
@@ -31772,8 +31772,8 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
     if (windowDrag) el.on_window_mouse_up("left", up);
     else el.on_mouse_up("left", up);
   }
-  if (part.onPointerMove !== void 0) {
-    const ptrMoveFn = part.onPointerMove;
+  if (part2.onPointerMove !== void 0) {
+    const ptrMoveFn = part2.onPointerMove;
     const move = (ev, cx) => {
       const revBefore = instance.store.version();
       ptrMoveFn(toKitPointerMoveEvent(ev, cx));
@@ -31782,16 +31782,16 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
     if (windowDrag) el.on_window_mouse_move(move);
     else el.on_mouse_move(move);
   }
-  if (part.onHoverChange !== void 0) {
-    const hoverFn = part.onHoverChange;
+  if (part2.onHoverChange !== void 0) {
+    const hoverFn = part2.onHoverChange;
     el.on_hover((hovered, cx) => {
       const revBefore = instance.store.version();
       hoverFn(hovered);
       notifyIfChangedOrPending(instance, revBefore, cx);
     });
   }
-  if (part.onWheel !== void 0) {
-    const wheelFn = part.onWheel;
+  if (part2.onWheel !== void 0) {
+    const wheelFn = part2.onWheel;
     el.on_scroll_wheel((ev, cx) => {
       const revBefore = instance.store.version();
       wheelFn(toKitWheelEvent(ev, cx));
@@ -39621,11 +39621,11 @@ function renderCarousel(context, options) {
   }
   const s = instance.getState();
   const base = { instance, context, density };
-  const row2 = (part, children, extra) => renderPart({ ...base, part, container: "row", children, ...extra });
-  const partStyle = (part) => resolvePartStyle(
+  const row2 = (part2, children, extra) => renderPart({ ...base, part: part2, container: "row", children, ...extra });
+  const partStyle = (part2) => resolvePartStyle(
     env.skin,
     env.tokens,
-    { component: "carousel", part, density: density ?? env.density },
+    { component: "carousel", part: part2, density: density ?? env.density },
     NEUTRAL_SKIN
   );
   const size2 = options.slideSize;
@@ -44024,7 +44024,7 @@ function chartPlotBox(width, height, margins) {
 }
 function describeChart(name, count, [one, many], reading) {
   const holds = `${count} ${count === 1 ? one : many}`;
-  return [name, holds, reading].filter((part) => part !== void 0 && part !== "").join(", ");
+  return [name, holds, reading].filter((part2) => part2 !== void 0 && part2 !== "").join(", ");
 }
 function describeActiveDatum(kind, label3) {
   return label3 ? `active ${kind} ${label3}` : void 0;
@@ -46581,7 +46581,7 @@ function createLifeScoreReader() {
   };
   const placeOf = (entries, self, axis) => {
     const key = [axis, self, ...entries];
-    if (ranked?.key.length === key.length && ranked.key.every((part, i) => part === key[i])) {
+    if (ranked?.key.length === key.length && ranked.key.every((part2, i) => part2 === key[i])) {
       return ranked.rank;
     }
     if (!may()) {
@@ -49052,7 +49052,7 @@ function notes(props2) {
     const drawn = score.lines.some((shown) => shown.id === subject.id);
     const since = sinceWords(subject.state);
     const empty = !drawn && keptOf(subject.state) !== null ? "no issue or pull request yet" : null;
-    const parts = [recordWords(subject.state), since, empty].filter((part) => part !== null);
+    const parts = [recordWords(subject.state), since, empty].filter((part2) => part2 !== null);
     if (parts.length === 0) continue;
     if (subjects.length > 1 && (!drawn || since !== null)) parts.push("not ranked");
     line(`${subject.name}: ${parts.join(" · ")}`, canRetry(subject.state) ? subject.id : void 0);
@@ -49130,30 +49130,30 @@ var statPrimitive = definePrimitive({
     describe: () => context.store.get().name
   }),
   slots: (slot) => {
-    const part = slot;
+    const part2 = slot;
     return {
-      root: part({
+      root: part2({
         role: "group",
         attrs: (s) => ({
           "aria-label": s.name,
           ...s.missing ? { "data-missing": "" } : {}
         })
       }),
-      headline: part({}),
-      valueGroup: part({ present: (s) => !s.missing }),
-      value: part({ present: (s) => !s.missing }),
-      unit: part({ present: (s) => !s.missing && s.hasUnit }),
-      comparison: part({
+      headline: part2({}),
+      valueGroup: part2({ present: (s) => !s.missing }),
+      value: part2({ present: (s) => !s.missing }),
+      unit: part2({ present: (s) => !s.missing && s.hasUnit }),
+      comparison: part2({
         present: (s) => !s.missing && s.tone !== null,
         attrs: (s) => ({ "data-tone": s.tone ?? "" })
       }),
-      mark: part({
+      mark: part2({
         role: "presentation",
         present: (s) => s.tone !== null && TONES[s.tone].mark !== "",
         attrs: () => ({ "aria-hidden": "true" })
       }),
-      note: part({ present: (s) => s.hasNote }),
-      missing: part({ role: "status", present: (s) => s.missing })
+      note: part2({ present: (s) => s.hasNote }),
+      missing: part2({ role: "status", present: (s) => s.missing })
     };
   }
 });
@@ -49164,28 +49164,28 @@ function renderStat(context, options) {
   const { valueText } = instance.getState();
   const { comparison } = options;
   const look = TONES[comparison?.tone ?? "neutral"];
-  const part = (name, extra) => renderPart({ instance, context, part: instance.part(name), ...extra });
-  const headline = part("headline", {
+  const part2 = (name, extra) => renderPart({ instance, context, part: instance.part(name), ...extra });
+  const headline = part2("headline", {
     container: "row",
     children: [
-      part("valueGroup", {
+      part2("valueGroup", {
         container: "row",
         children: [
-          part("value", { children: [valueText] }),
-          part("unit", { children: [options.unit] })
+          part2("value", { children: [valueText] }),
+          part2("unit", { children: [options.unit] })
         ]
       }),
-      part("missing", { children: [options.missingLabel] }),
-      part("comparison", {
+      part2("missing", { children: [options.missingLabel] }),
+      part2("comparison", {
         container: "row",
         tone: look.tone,
-        children: [part("mark", { tone: look.tone, children: [look.mark] }), comparison?.text]
+        children: [part2("mark", { tone: look.tone, children: [look.mark] }), comparison?.text]
       })
     ]
   });
-  return part("root", {
+  return part2("root", {
     container: "column",
-    children: [headline?.flex_wrap() ?? null, part("note", { children: [options.note] })]
+    children: [headline?.flex_wrap() ?? null, part2("note", { children: [options.note] })]
   }) ?? div36().id(options.id);
 }
 function buildStatState(options) {
@@ -49338,9 +49338,9 @@ function factoryActivity(factory, now) {
   const lineKnown = counts !== null && factory.staleError === null;
   const recentRepo = history && repo ? repo.latest : null;
   const source = recentRepo !== null && (!lineKnown || station === null || recentRepo > station) ? "Repository" : "Line";
-  const latest = source === "Repository" ? recentRepo : lineKnown ? station : null;
-  const age = formatAge(latest, now);
-  const moving2 = latest !== null && latest <= now && now - latest < DAY;
+  const latest2 = source === "Repository" ? recentRepo : lineKnown ? station : null;
+  const age = formatAge(latest2, now);
+  const moving2 = latest2 !== null && latest2 <= now && now - latest2 < DAY;
   const pendingRepo = !history && !!counts?.repositories?.length;
   const status = moving2 ? "Moving" : !lineKnown ? "Not read" : age === null ? "Unknown" : pendingRepo ? "Line quiet" : `Quiet for ${age.split(" ")[0]}`;
   const reason = factory.staleError ? "Could not read, trying again" : age ? `${source} · ${age} ago` : !lineKnown ? counts ? "Cached board" : "Reading board…" : "No station time";
@@ -51665,12 +51665,12 @@ function flowChart(t, data, id, width) {
       const barWidth = Math.max(1, slot * 0.64);
       const high = BASELINE - y(b.finishedTurns);
       const left = (slot - barWidth) / 2;
-      const part = (offset, h) => div53().absolute().left(left).top(offset).w(barWidth).h(h);
-      if (high > 0) node.child(part(BASELINE - high, high).bg(b.complete ? t.cyan : t.cyanMuted));
-      else node.child(part(BASELINE - 1, 1).bg(t.cyan));
-      if (!b.complete) node.child(part(2, 2).bg(t.textMuted));
+      const part2 = (offset, h) => div53().absolute().left(left).top(offset).w(barWidth).h(h);
+      if (high > 0) node.child(part2(BASELINE - high, high).bg(b.complete ? t.cyan : t.cyanMuted));
+      else node.child(part2(BASELINE - 1, 1).bg(t.cyan));
+      if (!b.complete) node.child(part2(2, 2).bg(t.textMuted));
       const waitWidth = barWidth * Math.min(1, b.waitingSeconds * 1e3 / (b.endMs - b.startMs));
-      const track = part(STRIP_TOP, BAR_HEIGHT).bg(t.borderStrong);
+      const track = part2(STRIP_TOP, BAR_HEIGHT).bg(t.borderStrong);
       if (waitWidth > 0)
         track.child(div53().h(BAR_HEIGHT).w(Math.max(1, waitWidth)).bg(t.attentionBeacon));
       node.child(track);
@@ -51917,7 +51917,7 @@ function formatPathBasename(path) {
   if (path === null || path === void 0) return null;
   const trimmed = path.trim();
   if (trimmed.length === 0) return null;
-  const segments = trimmed.split(/[\\/]+/).filter((part) => part.length > 0);
+  const segments = trimmed.split(/[\\/]+/).filter((part2) => part2.length > 0);
   if (segments.length === 0) {
     return trimmed[0] === "\\" ? "\\" : "/";
   }
@@ -53174,8 +53174,8 @@ function createToggle(context) {
   };
   const toggle2 = (details) => {
     if (!canMutate()) return false;
-    const latest = change.latest("checked");
-    const nextBool = latest !== true;
+    const latest2 = change.latest("checked");
+    const nextBool = latest2 !== true;
     return change("checked", nextBool, {
       reason: details?.reason ?? "press",
       source: details?.source
@@ -55935,7 +55935,7 @@ var DATA_PAGE_MAX_W = 720;
 var PRIVACY_FACTS = [
   {
     heading: "What is read",
-    detail: "Reads backwards in 256 KB blocks from the end of each running agent's own session record until the five-minute window is covered (at most 8 MB per record and 64 MB per machine, at most every 30 seconds while visible), together with the records Claude Code keeps of that session's own sub-agents if they changed within those minutes, and on return after more than 15 minutes away (at most every 15 minutes) scans up to 8 MB from the end of up to 40 own records from the last 24 hours (at most 200 MB total). While a view shows agents' past context and tokens, it reads the whole of their present session records once, then only what was added (at most eight agents at a time, each at most every five minutes, at most 8 seconds per run)."
+    detail: "Reads backwards in 256 KB blocks from the end of each running agent's own session record until the five-minute window is covered (at most 8 MB per record and 64 MB per machine, at most every 30 seconds while visible), together with the records Claude Code keeps of that session's own sub-agents if they changed within those minutes, and on return after more than 15 minutes away (at most every 15 minutes) scans up to 8 MB from the end of up to 40 own records from the last 24 hours (at most 200 MB total). While a view shows agents' past context and tokens, it reads the whole of their present session records and those of their sub-agents once, then only what was added (at most eight agents at a time, each at most every five minutes, at most 8 seconds per run)."
   },
   {
     heading: "What is kept",
@@ -59592,7 +59592,7 @@ function renderColorPicker(context, options) {
   const s = instance.getState();
   const rgb2 = instance.api.getRgb();
   const hsl = rgbToHsl(rgb2.r, rgb2.g, rgb2.b);
-  const partEl = (part, extra) => renderPart({ instance, context, tone, density, part, ...extra });
+  const partEl = (part2, extra) => renderPart({ instance, context, tone, density, part: part2, ...extra });
   const hexOpts = {
     id: `${options.id}-hex`,
     ariaLabel: `${s.ariaLabel} hex value`,
@@ -64669,7 +64669,12 @@ CHUNK_BYTES = 4194304
 MAX_LINE_BYTES = 16777216
 MAX_CONTEXT = ${AGENT_TRAIL_MAX_CONTEXT}
 MAX_RESETS = 200
+# Codex sub-agent records of one agent, each named on its own.
 MAX_HELPERS = 8
+HELPERS = (0, 0)
+HELPER_SETTLE_MS = 900000
+# Sets apart the offsets of different helper files.
+HELPER_STRIDE = 1 << 48
 OPEN_ANSWERS = 8
 MAX_ANSWERS = 200000
 MIN_TS_MS = NOW_MS - ${AGENT_TRAIL_MAX_SPAN_MS}
@@ -64732,7 +64737,7 @@ def add_answer(found, key, entry, offset, merge):
     prev["last"] = max(prev["last"], offset)
     prev["first_ms"] = min(prev["first_ms"], entry["ts_ms"])
 
-def take_claude(found, line, offset):
+def take_claude(found, line, offset, helper):
     if not (b'"usage"' in line or b'"tool_use"' in line or b"compact_boundary" in line):
         return
     try:
@@ -64744,8 +64749,9 @@ def take_claude(found, line, offset):
     ts_ms = parse_ts_ms(obj.get("timestamp"))
     if ts_ms is None or not MIN_TS_MS <= ts_ms <= MAX_TS_MS:
         return
+    sidechain = helper or bool(obj.get("isSidechain"))
     if obj.get("type") == "system" and obj.get("subtype") == "compact_boundary":
-        if not obj.get("isSidechain"):
+        if not sidechain:
             found["resets"].append((ts_ms, offset))
         return
     msg = obj.get("message")
@@ -64754,10 +64760,11 @@ def take_claude(found, line, offset):
             if isinstance(block, dict) and block.get("type") == "tool_use":
                 bid = block.get("id")
                 key = bid if isinstance(bid, str) and bid else (offset, n)
-                found["tools"].setdefault(key, (ts_ms, offset))
+                found["tools"].setdefault(key, (ts_ms, offset, sidechain))
     answer = claude_answer(obj)
     if answer is not None:
         rid, entry = answer
+        entry["sidechain"] = sidechain
         add_answer(found, rid if rid is not None else offset, entry, offset, merge_claude_answer)
 
 def take_codex(found, line, offset, helper):
@@ -64787,15 +64794,15 @@ def take_codex(found, line, offset, helper):
             found["resets"].append((ts_ms, offset))
     elif kind == "response_item" and payload.get("type") in CODEX_CALLS:
         cid = payload.get("call_id") or payload.get("id")
-        found["tools"].setdefault(str(cid) if cid else offset, (ts_ms, offset))
+        found["tools"].setdefault(str(cid) if cid else offset, (ts_ms, offset, helper))
     else:
         answer = codex_answer(obj, payload, helper)
         if answer is not None:
             total, entry = answer
             add_answer(found, total if total is not None else offset, entry, offset, merge_codex_answer)
 
-def read_back(f, stop, size, deadline, found, take):
-    """Hands every line between stop and size to take, newest piece first."""
+def read_back(f, stop, size, deadline, found, take, since_ms=None):
+    """Hands every line between stop and size to take, newest piece first, back to since_ms."""
     end = size
     carry = b""
     line_end = None
@@ -64830,6 +64837,10 @@ def read_back(f, stop, size, deadline, found, take):
                 except Exception:
                     pass  # A damaged line costs its own numbers, not the whole record's.
             offset += len(line) + 1
+        if since_ms is not None and end > stop:
+            first_ms = next((ms for ms in map(line_time, part.split(b"\n", 16)[:16]) if ms is not None), None)
+            if first_ms is not None and first_ms <= since_ms:
+                break
     return True, stop, line_end
 
 def settle_offset(answers, stop, line_end):
@@ -64865,22 +64876,25 @@ def thin(points, resets):
 def join(items):
     return ",".join(":".join(str(v) for v in item) for item in items) if items else "-"
 
-def piece(answers, tools, resets, helper):
+def piece(answers, tools, resets):
     buckets = {}
     def bucket(ms):
         size = HOUR_MS if ms < COARSE_BEFORE_MS else FIVE_MS
-        return buckets.setdefault(ms - ms % size, [0, 0, 0, 0])
+        return buckets.setdefault(ms - ms % size, [0] * 8)
     points = []
     for a in answers:
         ms = a["when"]
         sums = bucket(ms)
-        sums[0] += a["out_tok"]
-        sums[1] += a["new_in"] or 0
-        sums[2] += a["cached_in"] or 0
-        if not (helper or a["sidechain"]):
+        for part in (0, 4) if a["sidechain"] else (0,):
+            sums[part] += a["out_tok"]
+            sums[part + 1] += a["new_in"] or 0
+            sums[part + 2] += a["cached_in"] or 0
+        if not a["sidechain"]:
             points.append((ms, a["ctx_tok"]))
-    for ms, _ in tools:
-        bucket(ms)[3] += 1
+    for ms, _, sidechain in tools:
+        sums = bucket(ms)
+        sums[3] += 1
+        sums[7] += 1 if sidechain else 0
     marks = []
     for ms in sorted(ms for ms, _ in resets):
         if not marks or ms - marks[-1] > RESET_ECHO_MS:
@@ -64889,7 +64903,8 @@ def piece(answers, tools, resets, helper):
     return [
         join(thin(points, marks)),
         ",".join(str(ms) for ms in marks) if marks else "-",
-        join([[start] + buckets[start] for start in sorted(buckets)]),
+        # The part of the helpers follows only where they had one.
+        join([[start] + (sums if any(sums[4:]) else sums[:4]) for start, sums in sorted(buckets.items())]),
     ]
 
 def file_key(st):
@@ -64912,7 +64927,7 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
         if codex:
             take = lambda line, offset: take_codex(found, line, offset, helper)
         else:
-            take = lambda line, offset: take_claude(found, line, offset)
+            take = lambda line, offset: take_claude(found, line, offset, False)
         covered, lowest, line_end = read_back(f, stop, size, deadline, found, take)
         if not covered:
             anew = True
@@ -64929,7 +64944,13 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
             else:
                 own_seen.update(same(a) for a in answers)
                 own_seen.update(found["tools"])
+        else:
+            own_seen.update(key for key in found["answers"] if isinstance(key, str))
+            own_seen.update(key for key in found["tools"] if isinstance(key, str))
         offset = settle_offset(answers, settled, line_end)
+        if not codex:
+            # Read again what helpers are read again for, to know what their records repeat.
+            offset = min([offset] + [a["off"] for a in answers if a["when"] > NOW_MS - HELPER_SETTLE_MS])
         flags = 0
         if answers:
             flags = 1
@@ -64946,13 +64967,11 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
             [a for a in answers if a["off"] < offset],
             [t for t in found["tools"].values() if t[1] < offset],
             [r for r in found["resets"] if r[1] < offset],
-            helper,
         )
         tail = piece(
             [a for a in answers if a["off"] >= offset],
             [t for t in found["tools"].values() if t[1] >= offset],
             [r for r in found["resets"] if r[1] >= offset],
-            helper,
         )
         opt = lambda v: "-" if v is None else v
         fields = [
@@ -64961,6 +64980,43 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
         ] + done + tail
     sys.stdout.write(" ".join(str(v) for v in fields) + "\n")
     return anew
+
+def read_claude_helpers(pid, path, since_ms, deadline, own_seen):
+    """One line for all sub-agent records of a session."""
+    anew = since_ms is None
+    until_ms = max(since_ms or 0, NOW_MS - HELPER_SETTLE_MS)
+    found = new_found()
+    left_ms = None
+    for index, (mtime_ms, helper_path) in enumerate(sorted(find_claude_helpers(path), reverse=True)):
+        if since_ms is not None and mtime_ms < since_ms - 60000:
+            break
+        covered = False
+        if time.monotonic() <= deadline and len(found["answers"]) <= MAX_ANSWERS:
+            base = index * HELPER_STRIDE
+            take = lambda line, offset: take_claude(found, line, base + offset, True)
+            try:
+                with open(helper_path, "rb") as f:
+                    covered = read_back(f, 0, os.fstat(f.fileno()).st_size, deadline, found, take, since_ms)[0]
+            except FileNotFoundError:
+                continue
+            except Exception:
+                pass
+        if not covered:
+            left_ms = max(left_ms or 0, mtime_ms)
+    after = since_ms or 0
+    answers = [a for key, a in found["answers"].items() if key not in own_seen and a["when"] > after]
+    tools = [t for key, t in found["tools"].items() if key not in own_seen and t[0] > after]
+    flags = 0
+    if answers:
+        flags = 1
+        flags |= 2 if any(a["new_in"] is not None for a in answers) else 0
+        flags |= 4 if any(a["cached_in"] is not None for a in answers) else 0
+    fields = (
+        ["F", pid, *HELPERS, "-", until_ms, 0, 1, 1 if anew else 0, flags, "-", "-" if left_ms is None else left_ms, "-"]
+        + piece([a for a in answers if a["when"] <= until_ms], [t for t in tools if t[0] <= until_ms], [])
+        + piece([a for a in answers if a["when"] > until_ms], [t for t in tools if t[0] > until_ms], [])
+    )
+    sys.stdout.write(" ".join(str(v) for v in fields) + "\n")
 
 def parse_arg(raw):
     parts = raw.split(",")
@@ -65002,6 +65058,12 @@ for index, (pid, seen) in enumerate(agents):
             continue
         codex, own_path, helpers = records
         own_seen = set()
+        if not codex:
+            # The time up to which helpers are counted holds for this record only.
+            known = file_key(os.stat(own_path)) in seen and HELPERS in seen
+            read_file(pid, own_path, False, False, seen, deadline, not known, own_seen)
+            read_claude_helpers(pid, own_path, seen[HELPERS][2] if known else None, deadline, own_seen)
+            continue
         # A new helper may repeat any part of its parent's history: read all of that again.
         fresh = any(file_key(os.stat(path)) not in seen for path in helpers)
         anew = read_file(pid, own_path, codex, False, seen, deadline, fresh, own_seen)
@@ -65023,17 +65085,21 @@ var DAY_MS3 = 864e5;
 var MAX_RESETS = 200;
 var EMPTY_PIECE = { context: [], resets: [], buckets: /* @__PURE__ */ new Map() };
 var NOTHING = { written: 0, readNew: 0, readCached: 0, toolCalls: 0 };
+var HELPERS_ID = "0:0";
 function mergeTrailFiles(previous, incoming) {
   const own = incoming.find((file2) => !file2.helper);
   const replaced = own !== void 0 && [...previous.values()].some((file2) => !file2.helper && file2.id !== own.id);
-  const files = new Map(replaced || (own?.anew ?? false) ? [] : previous);
+  const files = new Map(replaced ? [] : previous);
+  if (own?.anew) {
+    for (const id of previous.keys()) if (id !== HELPERS_ID) files.delete(id);
+  }
   for (const file2 of incoming) {
     const before = file2.anew ? void 0 : files.get(file2.id);
     files.set(file2.id, {
       ...file2,
       flags: file2.flags | (before?.flags ?? 0),
       sessionStartMs: file2.sessionStartMs ?? before?.sessionStartMs ?? null,
-      knownFromMs: file2.knownFromMs ?? before?.knownFromMs ?? null,
+      knownFromMs: file2.id === HELPERS_ID ? latest(file2.knownFromMs, before?.knownFromMs ?? null) : file2.knownFromMs ?? before?.knownFromMs ?? null,
       contextLimit: file2.contextLimit ?? before?.contextLimit ?? null,
       done: before === void 0 ? file2.done : addPieces([before.done, file2.done])
     });
@@ -65050,7 +65116,9 @@ function buildAgentTrail(files, nowMs) {
   const flags = all.reduce((bits, file2) => bits | file2.flags, 0);
   const untilMs = Math.max(nowMs, (sum.context.at(-1)?.atMs ?? -1) + 1);
   const fromMs = Math.max(Math.min(readFromMs, untilMs), untilMs - AGENT_TRAIL_MAX_SPAN_MS);
+  const helpersFromMs = files.get(HELPERS_ID)?.knownFromMs ?? null;
   return {
+    ...helpersFromMs !== null && helpersFromMs > fromMs ? { helpersFromMs } : {},
     knownFromMs: fromMs,
     knownUntilMs: untilMs,
     sessionStartMs: own.sessionStartMs,
@@ -65060,45 +65128,53 @@ function buildAgentTrail(files, nowMs) {
     buckets: fillBuckets(sum.buckets, fromMs, untilMs, flags)
   };
 }
+function latest(a, b) {
+  return a === null || b === null ? a ?? b : Math.max(a, b);
+}
 function fillBuckets(sums, fromMs, untilMs, flags) {
   const coarseBefore = Math.floor((untilMs - DAY_MS3) / HOUR_MS2) * HOUR_MS2;
   const byStart2 = /* @__PURE__ */ new Map();
-  for (const [start2, part] of sums) {
+  for (const [start2, part2] of sums) {
     const size2 = start2 < coarseBefore ? HOUR_MS2 : FIVE_MS;
-    addSums(byStart2, Math.floor(start2 / size2) * size2, part);
+    addSums(byStart2, Math.floor(start2 / size2) * size2, part2);
   }
   const buckets = [];
   let start = Math.floor(fromMs / (fromMs < coarseBefore ? HOUR_MS2 : FIVE_MS));
   start *= fromMs < coarseBefore ? HOUR_MS2 : FIVE_MS;
   while (start < untilMs) {
     const next = start + (start < coarseBefore ? HOUR_MS2 : FIVE_MS);
-    const part = byStart2.get(start) ?? NOTHING;
+    const part2 = byStart2.get(start) ?? NOTHING;
     buckets.push({
       fromMs: Math.max(start, fromMs),
       toMs: Math.min(next, untilMs),
-      written: flags & 1 ? part.written : null,
-      readNew: flags & 2 ? part.readNew : null,
-      readCached: flags & 4 ? part.readCached : null,
-      toolCalls: part.toolCalls
+      written: flags & 1 ? part2.written : null,
+      readNew: flags & 2 ? part2.readNew : null,
+      readCached: flags & 4 ? part2.readCached : null,
+      toolCalls: part2.toolCalls,
+      ...part2.helpers === void 0 ? {} : { helpers: part2.helpers }
     });
     start = next;
   }
   return buckets;
 }
-function addSums(into, start, part) {
+function addSums(into, start, part2) {
   const before = into.get(start) ?? NOTHING;
-  into.set(start, {
-    written: before.written + part.written,
-    readNew: before.readNew + part.readNew,
-    readCached: before.readCached + part.readCached,
-    toolCalls: before.toolCalls + part.toolCalls
-  });
+  const helpers = before.helpers && part2.helpers ? addParts(before.helpers, part2.helpers) : before.helpers ?? part2.helpers;
+  into.set(start, { ...addParts(before, part2), ...helpers === void 0 ? {} : { helpers } });
+}
+function addParts(a, b) {
+  return {
+    written: a.written + b.written,
+    readNew: a.readNew + b.readNew,
+    readCached: a.readCached + b.readCached,
+    toolCalls: a.toolCalls + b.toolCalls
+  };
 }
 function addPieces(pieces) {
   if (pieces.length === 0) return EMPTY_PIECE;
   const buckets = /* @__PURE__ */ new Map();
   for (const piece of pieces) {
-    for (const [start, part] of piece.buckets) addSums(buckets, start, part);
+    for (const [start, part2] of piece.buckets) addSums(buckets, start, part2);
   }
   let lastMs = Number.NEGATIVE_INFINITY;
   const resets = pieces.flatMap((piece) => piece.resets).sort((a, b) => a - b).filter((atMs) => {
@@ -65195,23 +65271,24 @@ function optional(raw) {
   const value = Number(raw);
   return isNonNegativeSafeInt(value) ? value : null;
 }
-function rows(raw, width) {
+function rows(raw, ...widths2) {
   if (raw === void 0 || raw === "-") return [];
-  return raw.split(",").map((row2) => row2.split(":").map(Number)).filter((row2) => row2.length === width && row2.every(isNonNegativeSafeInt));
+  return raw.split(",").map((row2) => row2.split(":").map(Number)).filter((row2) => widths2.includes(row2.length) && row2.every(isNonNegativeSafeInt));
 }
 function parsePiece(context, resets, buckets) {
   const sums = /* @__PURE__ */ new Map();
-  for (const [from = 0, written = 0, readNew = 0, readCached = 0, toolCalls = 0] of rows(
-    buckets,
-    5
-  )) {
-    sums.set(from, { written, readNew, readCached, toolCalls });
+  for (const [from = 0, ...row2] of rows(buckets, 5, 9)) {
+    const all = part(row2);
+    sums.set(from, row2.length > 4 ? { ...all, helpers: part(row2.slice(4)) } : all);
   }
   return {
     context: rows(context, 2).map(([atMs = 0, used = 0]) => ({ atMs, used })),
     resets: rows(resets, 1).map(([atMs = 0]) => atMs),
     buckets: sums
   };
+}
+function part([written = 0, readNew = 0, readCached = 0, toolCalls = 0]) {
+  return { written, readNew, readCached, toolCalls };
 }
 
 // src/mods/simian-space/io/session-records/trail-poller.ts
@@ -70042,10 +70119,10 @@ function createDisclosureRenderer(owner, env) {
   layouts2.set(owner, current);
   const { space, motion } = env.tokens;
   return (options) => {
-    const { part } = options;
-    const id = part.attrs.id;
+    const { part: part2 } = options;
+    const id = part2.attrs.id;
     if (id === void 0) return renderPart(options);
-    const open = part.attrs["data-state"] === "open";
+    const open = part2.attrs["data-state"] === "open";
     const prior = previous?.get(id);
     const layout = prior?.open === open ? prior : {
       open,
@@ -70063,12 +70140,12 @@ function createDisclosureRenderer(owner, env) {
     const panel3 = renderPart({
       ...options,
       part: layout.closing ? {
-        ...part,
+        ...part2,
         present: true,
         role: "presentation",
-        attrs: { ...part.attrs, "aria-disabled": "true" },
-        state: { ...part.state, open: true }
-      } : part
+        attrs: { ...part2.attrs, "aria-disabled": "true" },
+        state: { ...part2.state, open: true }
+      } : part2
     });
     if (panel3 !== null) {
       panel3.flex_none();
@@ -72171,7 +72248,7 @@ function renderAutocomplete(context, opts) {
     s.focused,
     opts.focused
   );
-  const paint = (part, extra) => renderPart({ instance, context, tone: opts.tone, density, part, ...extra });
+  const paint = (part2, extra) => renderPart({ instance, context, tone: opts.tone, density, part: part2, ...extra });
   const hostedEditor = renderHostedInputEditor({
     id: `${opts.id}-hosted-editor`,
     address: editorAddr,
@@ -76439,7 +76516,7 @@ function renderCombobox(context, options) {
   instance.api.clearPendingOutsidePress();
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, editorAddr, s.disabled, s.focused, focused);
-  const paint = (part, extra) => renderPart({ instance, context, tone, density, part, ...extra });
+  const paint = (part2, extra) => renderPart({ instance, context, tone, density, part: part2, ...extra });
   const committedEl = !showCommitted ? null : paint(instance.part("committedReadout"), {
     container: "row",
     children: [
@@ -76681,7 +76758,7 @@ function filterOptions(options, rawQuery, customFilter) {
   if (customFilter !== void 0) return options.filter((opt) => customFilter(opt, rawQuery));
   const needle = query.toLowerCase();
   return options.filter(
-    (opt) => [opt.label, opt.textValue, opt.description, opt.group].filter((part) => typeof part === "string" && part.length > 0).join(" ").toLowerCase().includes(needle)
+    (opt) => [opt.label, opt.textValue, opt.description, opt.group].filter((part2) => typeof part2 === "string" && part2.length > 0).join(" ").toLowerCase().includes(needle)
   );
 }
 function resolveHighlight(filtered, cur, committed) {
@@ -77212,7 +77289,7 @@ function renderCommand(context, options) {
   );
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, inputAddr, s.disabled, s.focused, focused);
-  const paint = (part, extra) => renderPart({ instance, context, density, part, ...extra });
+  const paint = (part2, extra) => renderPart({ instance, context, density, part: part2, ...extra });
   const editor = renderHostedInputEditor({
     id: `${options.id}-editor`,
     address: inputAddr,
@@ -85736,9 +85813,9 @@ var labelValuePrimitive = definePrimitive({
     setLayout: (next) => ctx.store.set(buildLabelValueState({ ...ctx.options(), layout: next }))
   }),
   slots: (slot) => {
-    const part = slot;
+    const part2 = slot;
     return {
-      root: part({
+      root: part2({
         role: "group",
         state: projectPartState4,
         attrs: (s) => ({
@@ -85749,17 +85826,17 @@ var labelValuePrimitive = definePrimitive({
           "data-layout": s.layout
         })
       }),
-      labelGroup: part({
+      labelGroup: part2({
         present: (s) => s.hasGlyph || s.label.length > 0,
         state: projectPartState4
       }),
-      glyph: part({ role: "presentation", present: (s) => s.hasGlyph, state: projectPartState4 }),
-      caption: part({ role: "term", present: (s) => s.label.length > 0, state: projectPartState4 }),
-      valueGroup: part({
+      glyph: part2({ role: "presentation", present: (s) => s.hasGlyph, state: projectPartState4 }),
+      caption: part2({ role: "term", present: (s) => s.label.length > 0, state: projectPartState4 }),
+      valueGroup: part2({
         state: projectPartState4,
         attrs: (s) => ({ "data-layout": s.layout, ...s.missing ? { "data-missing": "" } : {} })
       }),
-      value: part({
+      value: part2({
         role: "definition",
         state: projectPartState4,
         attrs: (s) => ({
@@ -85767,8 +85844,8 @@ var labelValuePrimitive = definePrimitive({
           ...s.pending ? { "data-pending": "" } : {}
         })
       }),
-      unit: part({ present: (s) => !s.missing && s.unit.length > 0, state: projectPartState4 }),
-      spinner: part({ role: "presentation", present: (s) => s.pending, state: projectPartState4 })
+      unit: part2({ present: (s) => !s.missing && s.unit.length > 0, state: projectPartState4 }),
+      spinner: part2({ role: "presentation", present: (s) => s.pending, state: projectPartState4 })
     };
   }
 });
@@ -89150,7 +89227,7 @@ function renderListbox(context, options) {
   for (const entry of prepared) instance.part("option", entry.slotProps);
   const s = instance.getState();
   const shared2 = { instance, context, variant: s.mode, tone, density };
-  const paint = (part, extra) => renderPart({ ...shared2, part, ...extra });
+  const paint = (part2, extra) => renderPart({ ...shared2, part: part2, ...extra });
   const rows3 = [];
   let lastGroup;
   let groupSeq = 0;
@@ -92436,7 +92513,7 @@ function renderPasswordInput(context, opts) {
   const s = instance.getState();
   const revealed = isRevealedState(s);
   const isFocused = isHostedEditorFocused(env.host, addr, s.disabled, s.focused, opts.focused);
-  const partEl = (part, extra) => renderPart({ instance, context, tone: opts.tone, density: opts.density, part, ...extra });
+  const partEl = (part2, extra) => renderPart({ instance, context, tone: opts.tone, density: opts.density, part: part2, ...extra });
   const surface2 = renderHostedInputEditor({
     id: `${opts.id}-surface`,
     address: addr,
@@ -93866,7 +93943,7 @@ var selectPrimitive = definePrimitive({
     };
   },
   slots: (slot) => {
-    const part = slot;
+    const part2 = slot;
     const flags = (s) => ({
       "data-state": s.open ? "open" : "closed",
       ...s.disabled ? { "data-disabled": "" } : {},
@@ -93874,9 +93951,9 @@ var selectPrimitive = definePrimitive({
       ...s.invalid ? { "data-invalid": "" } : {}
     });
     return {
-      root: part({ state: projectPartState6, attrs: flags }),
-      controlRow: part({ state: projectPartState6, attrs: flags }),
-      trigger: part({
+      root: part2({ state: projectPartState6, attrs: flags }),
+      controlRow: part2({ state: projectPartState6, attrs: flags }),
+      trigger: part2({
         role: "combobox",
         focus: "tab-stop",
         keys: SELECT_KEYS,
@@ -93906,21 +93983,21 @@ var selectPrimitive = definePrimitive({
           }
         }
       }),
-      valueGlyph: part({
+      valueGlyph: part2({
         role: "presentation",
         present: (_s, { api }) => api.hasCommittedGlyph(),
         state: projectPartState6
       }),
-      valueText: part({
+      valueText: part2({
         state: projectPartState6,
         attrs: (s) => s.selectedKeys.length === 0 ? { "data-placeholder": "" } : {}
       }),
-      indicator: part({
+      indicator: part2({
         role: "presentation",
         state: projectPartState6,
         attrs: (s) => ({ "data-state": s.open ? "open" : "closed" })
       }),
-      clearButton: part({
+      clearButton: part2({
         role: "button",
         focus: "tab-stop",
         present: (s) => s.clearable && s.selectedKeys.length > 0 && !s.disabled && !s.readOnly,
@@ -93933,7 +94010,7 @@ var selectPrimitive = definePrimitive({
           );
         }
       }),
-      surface: part({
+      surface: part2({
         present: (s) => s.open,
         keys: ["Escape"],
         state: projectPartState6,
@@ -93944,7 +94021,7 @@ var selectPrimitive = definePrimitive({
         }),
         on: { keyDown: (ev, { api }) => api.handleSurfaceKeyDown(ev) }
       }),
-      status: part({
+      status: part2({
         role: "alert",
         present: (s) => s.invalidMessage.length > 0,
         state: projectPartState6,
@@ -98155,7 +98232,7 @@ function renderSearch(context, options) {
   const s = instance.getState();
   const effectiveDensity = density ?? env.density;
   const isFocused = isHostedEditorFocused(env.host, inputAddr, s.disabled, s.focused, focused);
-  const row2 = (part, extra) => renderPart({ instance, context, density: effectiveDensity, container: "row", part, ...extra });
+  const row2 = (part2, extra) => renderPart({ instance, context, density: effectiveDensity, container: "row", part: part2, ...extra });
   const editor = renderHostedInputEditor({
     id: `${options.id}-editor`,
     address: inputAddr,
@@ -99299,8 +99376,8 @@ function buildPlotOverlays(input) {
 function buildDotNode(id, left, top, color2, radius2) {
   return div185().id(id).absolute().left(left).top(top).w(SPARKLINE_EXTREME_DOT_SIZE).h(SPARKLINE_EXTREME_DOT_SIZE).rounded(radius2).bg(color2);
 }
-function buildAriaLabel(label3, latest, min, max, unit, trend) {
-  const latestText = formatWithUnit(latest, unit);
+function buildAriaLabel(label3, latest2, min, max, unit, trend) {
+  const latestText = formatWithUnit(latest2, unit);
   const minText = formatWithUnit(min, unit);
   const maxText = formatWithUnit(max, unit);
   return `${label3}: latest ${latestText}, min ${minText}, max ${maxText}, trend ${trend}`;
@@ -100432,7 +100509,7 @@ function renderTable(context, options) {
   const colOffset = s.showSelectionCheckbox ? 1 : 0;
   const cbWidth = env.tokens.space.s32 + env.tokens.space.s4;
   const shared2 = { instance, context, density: effectiveDensity };
-  const put = (part, extra) => renderPart({ ...shared2, part, ...extra });
+  const put = (part2, extra) => renderPart({ ...shared2, part: part2, ...extra });
   const headerCbCell = s.showSelectionCheckbox ? wrapCheckCell(
     `${instance.id}-hdr-select-col`,
     cbWidth,
@@ -100654,9 +100731,9 @@ function buildCellNodes(context, tokens4, shared2, instance, rowId, col, cellKey
 function wrapCheckCell(id, width, child) {
   return h_flex132().id(id).w(width).flex_none().items_center().justify_center().children(child ? [child] : []);
 }
-function renderCheck(shared2, part) {
-  const mark = part.attrs["aria-checked"] === "true" ? "✓" : part.attrs["aria-checked"] === "mixed" ? "-" : "";
-  return renderPart({ ...shared2, part, container: "row", children: mark ? [mark] : [] });
+function renderCheck(shared2, part2) {
+  const mark = part2.attrs["aria-checked"] === "true" ? "✓" : part2.attrs["aria-checked"] === "mixed" ? "-" : "";
+  return renderPart({ ...shared2, part: part2, container: "row", children: mark ? [mark] : [] });
 }
 function extractTableFields(o, prev) {
   const selectionMode = o.selectionMode ?? "none";
@@ -103082,8 +103159,8 @@ var toastPrimitive = definePrimitive({
       activeTask = host.schedule(cx, snap.durationMs, () => {
         if (gen !== scheduleGen) return;
         activeTask = null;
-        const latest = context.store.get();
-        if (!latest.open || latest.paused) return;
+        const latest2 = context.store.get();
+        if (!latest2.open || latest2.paused) return;
         setOpen(false, { reason: "timeout", source: "programmatic" });
       });
       return true;
@@ -104330,8 +104407,8 @@ function splitByDelimiters(raw, charDelims) {
   let pieces = [raw];
   for (const delim of charDelims) {
     const next = [];
-    for (const part of pieces) {
-      next.push(...part.split(delim));
+    for (const part2 of pieces) {
+      next.push(...part2.split(delim));
     }
     pieces = next;
   }
@@ -105694,7 +105771,7 @@ function renderTree(context, options) {
   const visible2 = instance.api.getVisibleNodes();
   const nodeLookup = indexTreeNodes(s.nodes);
   const shared2 = { instance, context, variant, tone, density };
-  const paint = (part, extra) => renderPart({ ...shared2, part, ...extra });
+  const paint = (part2, extra) => renderPart({ ...shared2, part: part2, ...extra });
   const baseInset = env.tokens.density[density].rowInsetX;
   const indentStep = density === "compact" ? env.tokens.space.s12 : env.tokens.space.s16;
   const rowEls = visible2.map((flat) => {
@@ -110489,9 +110566,9 @@ function traffic(p, marks) {
   const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
   let drawn = 0;
   for (const { items, strength } of routes) {
-    const latest = items[0];
-    if (!latest || drawn >= 12) break;
-    const a = marks.get(`world/${latest.fromId}`), b = marks.get(`world/${latest.toId}`);
+    const latest2 = items[0];
+    if (!latest2 || drawn >= 12) break;
+    const a = marks.get(`world/${latest2.fromId}`), b = marks.get(`world/${latest2.toId}`);
     if (!(a && b) || Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > p.canvasWidth || Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > p.canvasHeight)
       continue;
     const length = Math.hypot(a.x - b.x, a.y - b.y);
@@ -110513,7 +110590,7 @@ function traffic(p, marks) {
     const dots = items.slice(0, 3);
     for (const [i, msg] of dots.entries()) {
       const u = (p.motionTime / 4800 + (i + 0.5) / dots.length) % 1;
-      const frac = msg.fromId === latest.fromId ? u : 1 - u;
+      const frac = msg.fromId === latest2.fromId ? u : 1 - u;
       const v = (a.radius + 5 + frac * (length - a.radius - b.radius - 10)) / length;
       const x = a.x + v * (b.x - a.x), y = a.y + v * (b.y - a.y);
       if (x < 0 || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
@@ -113013,7 +113090,7 @@ function keyOf(tab, axis, { snapshot, openedId, nowMs }, subjects) {
   return key;
 }
 function sameKey(a, b) {
-  return a.length === b.length && a.every((part, i) => part === b[i]);
+  return a.length === b.length && a.every((part2, i) => part2 === b[i]);
 }
 
 // src/mods/simian-space/model/focus/lists-path.ts
@@ -114766,7 +114843,7 @@ function parseSvgPixelAttr(raw) {
 }
 function parseSvgViewBox(raw) {
   if (raw === null) return null;
-  const parts = raw.trim().split(/[\s,]+/).map((part) => Number(part));
+  const parts = raw.trim().split(/[\s,]+/).map((part2) => Number(part2));
   if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return null;
   const width = parts[2] ?? 0;
   const height = parts[3] ?? 0;
@@ -115819,7 +115896,7 @@ async function fetchBoardPages(target, options) {
         const graphqlError = extractGraphqlErrors(parsedJson.value, machine);
         if (graphqlError !== null) throw graphqlError;
       }
-      const combinedOutput = [result.stderr.trim(), result.stdout.trim()].filter((part) => part.length > 0).join("\n");
+      const combinedOutput = [result.stderr.trim(), result.stdout.trim()].filter((part2) => part2.length > 0).join("\n");
       const classified = classifyCliFailure(combinedOutput, machine, result.code);
       if (classified !== null) throw classified;
       const detail2 = combinedOutput.length > 0 ? combinedOutput : `exit code ${result.code}`;
@@ -117371,8 +117448,8 @@ var RepoProvisioning = class {
     ACTIVE_PROVISIONS.add(plan.entryId);
     const nowMs = (this.deps.now ?? Date.now)();
     try {
-      const latest = await this.loadLocal();
-      const entry = latest.entries.find((e) => e.id === plan.entryId);
+      const latest2 = await this.loadLocal();
+      const entry = latest2.entries.find((e) => e.id === plan.entryId);
       if (!entry || isProvisionLockActive(entry, nowMs)) return false;
       if (plan.dryRun.exists !== null) {
         this.stepByRepo.set(entry.id, "added");
@@ -117475,8 +117552,8 @@ var RepoProvisioning = class {
     ACTIVE_PROVISIONS.add(entry.id);
     this.stopByRepo.delete(entry.id);
     try {
-      const latest = await this.loadLocal();
-      const fresh = latest.entries.find((e) => e.id === entry.id);
+      const latest2 = await this.loadLocal();
+      const fresh = latest2.entries.find((e) => e.id === entry.id);
       if (!fresh?.folder) {
         this.stopByRepo.set(
           entry.id,
@@ -117487,7 +117564,7 @@ var RepoProvisioning = class {
       const skill = await locateSkill({
         machine: fresh.machine,
         machineLabel,
-        rememberedPath: getSkillDirForMachine(latest, fresh.machine),
+        rememberedPath: getSkillDirForMachine(latest2, fresh.machine),
         spaceFolders: params.spaceFolders,
         checkoutFolder: fresh.folder,
         run: this.deps.exec
@@ -117498,7 +117575,7 @@ var RepoProvisioning = class {
         return false;
       }
       this.register = await changeRepositoryRegister(
-        latest,
+        latest2,
         { kind: "acquire-lock", id: fresh.id, phase: "lanes-missing", nowMs },
         this.deps.cache
       );
@@ -117588,8 +117665,8 @@ var RepoProvisioning = class {
     );
   }
   async checkBoardsNow(entry, current) {
-    const latest = await this.loadLocal();
-    const fresh = latest.entries.find((e) => e.id === entry.id) ?? entry;
+    const latest2 = await this.loadLocal();
+    const fresh = latest2.entries.find((e) => e.id === entry.id) ?? entry;
     const { status, change, stop } = await checkForCreatedBoard({
       entry: fresh,
       current,
@@ -117597,7 +117674,7 @@ var RepoProvisioning = class {
       run: this.deps.exec
     });
     if (change) {
-      this.register = await changeRepositoryRegister(latest, change, this.deps.cache);
+      this.register = await changeRepositoryRegister(latest2, change, this.deps.cache);
     }
     if (stop) this.stopByRepo.set(fresh.id, stop);
     else this.stopByRepo.delete(fresh.id);
@@ -118533,9 +118610,9 @@ function warning(days, window) {
   const first = formatLocalDateKey(window.startMs);
   const last = formatLocalDateKey(window.endMs - 1);
   const affected = days.filter((day) => day >= first && day <= last);
-  const latest = affected.at(-1);
-  if (!latest) return void 0;
-  const label3 = `${MONTHS2[Number(latest.slice(5, 7)) - 1]} ${Number(latest.slice(8))}`;
+  const latest2 = affected.at(-1);
+  if (!latest2) return void 0;
+  const label3 = `${MONTHS2[Number(latest2.slice(5, 7)) - 1]} ${Number(latest2.slice(8))}`;
   return affected.length === 1 ? `The record for ${label3} cannot be read.` : `${affected.length} daily records cannot be read. The latest is ${label3}.`;
 }
 

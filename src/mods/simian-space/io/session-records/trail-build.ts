@@ -15,6 +15,9 @@ const MAX_RESETS = 200;
 const EMPTY_PIECE: TrailPiece = { context: [], resets: [], buckets: new Map() };
 const NOTHING: TrailSums = { written: 0, readNew: 0, readCached: 0, toolCalls: 0 };
 
+/** The one entry for all sub-agent records of a Claude Code session. */
+const HELPERS_ID = '0:0';
+
 /** What is remembered of one file between runs. Keyed by device and inode number. */
 export type TrailFiles = ReadonlyMap<string, ParsedTrailFile>;
 
@@ -26,14 +29,21 @@ export function mergeTrailFiles(
   const own = incoming.find((file) => !file.helper);
   const replaced =
     own !== undefined && [...previous.values()].some((file) => !file.helper && file.id !== own.id);
-  const files = new Map(replaced || (own?.anew ?? false) ? [] : previous);
+  const files = new Map(replaced ? [] : previous);
+  if (own?.anew) {
+    // Counted by time and not by place, so the helpers of the same session stay counted.
+    for (const id of previous.keys()) if (id !== HELPERS_ID) files.delete(id);
+  }
   for (const file of incoming) {
     const before = file.anew ? undefined : files.get(file.id);
     files.set(file.id, {
       ...file,
       flags: file.flags | (before?.flags ?? 0),
       sessionStartMs: file.sessionStartMs ?? before?.sessionStartMs ?? null,
-      knownFromMs: file.knownFromMs ?? before?.knownFromMs ?? null,
+      knownFromMs:
+        file.id === HELPERS_ID
+          ? latest(file.knownFromMs, before?.knownFromMs ?? null)
+          : (file.knownFromMs ?? before?.knownFromMs ?? null),
       contextLimit: file.contextLimit ?? before?.contextLimit ?? null,
       done: before === undefined ? file.done : addPieces([before.done, file.done]),
     });
@@ -55,7 +65,9 @@ export function buildAgentTrail(files: TrailFiles, nowMs: number): AgentTrail | 
   // A record stamped at this very moment still falls inside the last stretch.
   const untilMs = Math.max(nowMs, (sum.context.at(-1)?.atMs ?? -1) + 1);
   const fromMs = Math.max(Math.min(readFromMs, untilMs), untilMs - AGENT_TRAIL_MAX_SPAN_MS);
+  const helpersFromMs = files.get(HELPERS_ID)?.knownFromMs ?? null;
   return {
+    ...(helpersFromMs !== null && helpersFromMs > fromMs ? { helpersFromMs } : {}),
     knownFromMs: fromMs,
     knownUntilMs: untilMs,
     sessionStartMs: own.sessionStartMs,
@@ -64,6 +76,10 @@ export function buildAgentTrail(files: TrailFiles, nowMs: number): AgentTrail | 
     resets: sum.resets.filter((atMs) => atMs >= fromMs),
     buckets: fillBuckets(sum.buckets, fromMs, untilMs, flags),
   };
+}
+
+function latest(a: number | null, b: number | null): number | null {
+  return a === null || b === null ? (a ?? b) : Math.max(a, b);
 }
 
 /** Every stretch from `fromMs` to `untilMs`, so a quiet one reads as zero and not as unknown. */
@@ -92,6 +108,7 @@ function fillBuckets(
       readNew: flags & 2 ? part.readNew : null,
       readCached: flags & 4 ? part.readCached : null,
       toolCalls: part.toolCalls,
+      ...(part.helpers === undefined ? {} : { helpers: part.helpers }),
     });
     start = next;
   }
@@ -100,12 +117,20 @@ function fillBuckets(
 
 function addSums(into: Map<number, TrailSums>, start: number, part: TrailSums): void {
   const before = into.get(start) ?? NOTHING;
-  into.set(start, {
-    written: before.written + part.written,
-    readNew: before.readNew + part.readNew,
-    readCached: before.readCached + part.readCached,
-    toolCalls: before.toolCalls + part.toolCalls,
-  });
+  const helpers =
+    before.helpers && part.helpers
+      ? addParts(before.helpers, part.helpers)
+      : (before.helpers ?? part.helpers);
+  into.set(start, { ...addParts(before, part), ...(helpers === undefined ? {} : { helpers }) });
+}
+
+function addParts(a: TrailSums, b: TrailSums) {
+  return {
+    written: a.written + b.written,
+    readNew: a.readNew + b.readNew,
+    readCached: a.readCached + b.readCached,
+    toolCalls: a.toolCalls + b.toolCalls,
+  };
 }
 
 function addPieces(pieces: readonly TrailPiece[]): TrailPiece {

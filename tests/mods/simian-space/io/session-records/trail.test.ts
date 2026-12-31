@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   appendFileSync,
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   renameSync,
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -79,6 +81,15 @@ function machine() {
       );
       const path = join(project, `${id}.jsonl`);
       writeFileSync(path, lines.join(''));
+      return path;
+    },
+    /** A sub-agent's file in a session's own folder, last written at `atMs`. */
+    helper(session: string, name: string, lines: string[], atMs: number): string {
+      const dir = join(project, session, 'subagents');
+      mkdirSync(dir, { recursive: true });
+      const path = join(dir, `agent-${name}.jsonl`);
+      writeFileSync(path, lines.join(''));
+      utimesSync(path, atMs / 1000, atMs / 1000);
       return path;
     },
     codex(pid: number, name: string, lines: string[]): string {
@@ -176,13 +187,28 @@ function read(
   nowMs: number,
   files: TrailFiles = new Map(),
   budgetMs?: number,
-): { files: TrailFiles; trail: AgentTrail; stdout: string; anew: boolean[] } {
+): {
+  files: TrailFiles;
+  trail: AgentTrail;
+  stdout: string;
+  anew: boolean[];
+  /** The one line for Claude Code sub-agents, which follows the record's own. */
+  helpersAnew: boolean | undefined;
+} {
   const stdout = m.trail([trailArgument(pid, files.values())], nowMs, budgetMs);
   const incoming = parseTrailStdout(stdout).files.get(pid) ?? [];
   const merged = mergeTrailFiles(files, incoming);
   const trail = buildAgentTrail(merged, nowMs);
   if (trail === null) throw new Error(`no trail from ${stdout}`);
-  return { files: merged, trail, stdout, anew: incoming.map((f) => f.anew) };
+  const helpers = incoming.filter((f) => f.id === '0:0');
+  expect(helpers.length).toBeLessThan(2);
+  return {
+    files: merged,
+    trail,
+    stdout,
+    anew: incoming.filter((f) => f.id !== '0:0').map((f) => f.anew),
+    helpersAnew: helpers[0]?.anew,
+  };
 }
 
 function sumOf(trail: AgentTrail, part: 'written' | 'readNew' | 'readCached' | 'toolCalls') {
@@ -430,7 +456,8 @@ describe('knowing a file again without anything of what it says', () => {
     m.closeAll(200);
     m.codex(200, 'own', two.codex);
     expect(m.trail(['100', '200'], NOW)).toBe(before);
-    expect(before.split('\n').filter((row) => row.startsWith('F '))).toHaveLength(2);
+    // Two records, and the line for the Claude Code session's sub-agents.
+    expect(before.split('\n').filter((row) => row.startsWith('F '))).toHaveLength(3);
   });
 
   test('the head of a line is ids, places, and times the file system or the record states', () => {
@@ -735,7 +762,7 @@ describe('reading only what a view asks for', () => {
     r.tick();
     await r.settle();
     expect(r.calls).toHaveLength(2);
-    expect(r.calls[1]?.args[0]).toMatch(/^100(?:,\d+:\d+:\d+:(?:\d+|-):\d+:\d+)$/);
+    expect(r.calls[1]?.args[0]).toMatch(/^100,[1-9]\d*:\d+:\d+:(?:\d+|-):\d+:\d+,0:0:-:-:\d+:0$/);
     r.poller.want([]);
     r.state.now += AGENT_TRAIL_INTERVAL_MS;
     r.tick();
@@ -901,5 +928,213 @@ describe('reading only what a view asks for', () => {
       kind: 'failed',
       last: ready.kind === 'ready' ? ready.trail : null,
     });
+  });
+});
+
+describe('sub-agents of a Claude Code session in files of their own', () => {
+  const side = (atMs: number, a: Answer) => claudeAnswer(atMs, { ...a, sidechain: true });
+  const helperSum = (trail: AgentTrail, part: 'written' | 'readNew' | 'readCached' | 'toolCalls') =>
+    trail.buckets.reduce((sum, bucket) => sum + (bucket.helpers?.[part] ?? 0), 0);
+
+  test('count in the past of their parent, finished or not, with their part told apart', () => {
+    const m = machine();
+    m.claude(100, [
+      claudeAnswer(NOW - 9 * HOUR, { id: 'a', out: 100, input: 5, cached: 10, tool: 't1' }),
+      claudeAnswer(NOW - MINUTE, { id: 'b', out: 200, input: 6, cached: 20 }),
+    ]);
+    m.helper(
+      'session-100',
+      'finished',
+      [side(NOW - 8 * HOUR, { id: 'h1', out: 1000, input: 7, cached: 30, tool: 't2' })],
+      NOW - 8 * HOUR,
+    );
+    // Not marked by the program: the folder alone says that these are helpers.
+    m.helper(
+      'session-100',
+      'at-work',
+      [
+        claudeReset(NOW - 3 * MINUTE),
+        claudeAnswer(NOW - 2 * MINUTE, { id: 'h2', out: 2000, input: 8, cached: 40, tool: 't3' }),
+      ],
+      NOW - 2 * MINUTE,
+    );
+    m.helper('session-other', 'stranger', [side(NOW - HOUR, { id: 'x', out: 9 })], NOW);
+    const { trail, stdout } = read(m, 100, NOW);
+    expectOnlyNumbers(stdout, m);
+    expect(sumOf(trail, 'written')).toBe(3300);
+    expect(sumOf(trail, 'readNew')).toBe(26);
+    expect(sumOf(trail, 'readCached')).toBe(100);
+    expect(sumOf(trail, 'toolCalls')).toBe(3);
+    expect(helperSum(trail, 'written')).toBe(3000);
+    expect(helperSum(trail, 'readNew')).toBe(15);
+    expect(helperSum(trail, 'readCached')).toBe(70);
+    expect(helperSum(trail, 'toolCalls')).toBe(2);
+    expect(trail.buckets[0]?.helpers).toBeUndefined();
+    expect(trail.context.map((point) => point.used)).toEqual([15, 26]);
+    expect(trail.resets).toEqual([]);
+    expect(trail.helpersFromMs).toBeUndefined();
+  });
+
+  test('a hundred agree with a separate count and stay one short line between runs', () => {
+    const m = machine();
+    m.claude(100, [claudeAnswer(NOW - 9 * HOUR, { id: 'a', out: 1 })]);
+    let written = 0;
+    for (let i = 0; i < 100; i += 1) {
+      const lines: string[] = [];
+      for (let n = 0; n < 20; n += 1) {
+        const out = 1 + ((i * 31 + n * 17) % 400);
+        written += out;
+        lines.push(side(NOW - 8 * HOUR + i * 4 * MINUTE + n * 1000, { id: `h${i}-${n}`, out }));
+      }
+      m.helper('session-100', String(i), lines, NOW - 8 * HOUR + i * 4 * MINUTE + 20_000);
+    }
+    const { trail, stdout, files } = read(m, 100, NOW);
+    expect(helperSum(trail, 'written')).toBe(written);
+    expect(sumOf(trail, 'written')).toBe(written + 1);
+    expect(stdout.split('\n').filter((row) => row.startsWith('F '))).toHaveLength(2);
+    expect(stdout.length).toBeLessThan(8000);
+    expect(trailArgument(100, files.values()).length).toBeLessThan(150);
+  });
+
+  test('run after run equals one fresh reading while helpers come, grow, and finish', () => {
+    const m = machine();
+    const start = NOW - 3 * HOUR;
+    const own = m.claude(100, [claudeAnswer(start, { id: 'own', out: 1 })]);
+    let files: TrailFiles = new Map();
+    let reopened = 0;
+    const saved = new Map<string, string>();
+    for (let step = 1; step <= 30; step += 1) {
+      const at = start + step * 5 * MINUTE;
+      if (step % 3 === 0)
+        appendFileSync(own, claudeAnswer(at - 1000, { id: `o${step}`, out: step }));
+      // Helper k works from step 2k to 2k + 5; one answer spans two runs.
+      for (let k = 0; k < 14; k += 1) {
+        if (step < 2 * k || step > 2 * k + 5) continue;
+        const span = { id: `h${k}-${step}`, out: 10 * step + k, tool: `t${k}-${step}` };
+        const lines = [
+          side(at - 1000, { id: `h${k}-${step - 1}`, out: 10 * (step - 1) + k + 100 }),
+          side(at - 500, span),
+        ];
+        const path = m.helper('session-100', `${k}`, [], at);
+        const before = saved.get(path) ?? '';
+        saved.set(path, before + lines.join(''));
+        writeFileSync(path, saved.get(path) ?? '');
+        utimesSync(path, at / 1000, at / 1000);
+      }
+      const next = read(m, 100, at, files);
+      files = next.files;
+      if (next.helpersAnew) reopened += 1;
+      const fresh = read(m, 100, at);
+      for (const part of ['written', 'readNew', 'readCached', 'toolCalls'] as const) {
+        expect(sumOf(next.trail, part)).toBe(sumOf(fresh.trail, part));
+        expect(helperSum(next.trail, part)).toBe(helperSum(fresh.trail, part));
+      }
+      expect(next.trail.buckets).toEqual(fresh.trail.buckets);
+    }
+    expect(reopened).toBe(1);
+  });
+
+  test('opens a file again only when it changed', () => {
+    const m = machine();
+    m.claude(100, [claudeAnswer(NOW - 9 * HOUR, { id: 'a', out: 1 })]);
+    const path = m.helper(
+      'session-100',
+      'done',
+      [side(NOW - HOUR, { id: 'h', out: 5 })],
+      NOW - HOUR,
+    );
+    const first = read(m, 100, NOW);
+    // One that cannot be opened would be told as left out.
+    chmodSync(path, 0);
+    const second = read(m, 100, NOW + 5 * MINUTE, first.files);
+    expect(second.trail.helpersFromMs).toBeUndefined();
+    expect(helperSum(second.trail, 'written')).toBe(5);
+    expect(read(m, 100, NOW).trail.helpersFromMs).toBe(NOW - HOUR);
+  });
+
+  test('an answer repeated from the parent or another helper counts once, in later runs too', () => {
+    const m = machine();
+    const shared = [
+      { id: 'a', out: 100, tool: 't1' },
+      { id: 'b', out: 200, tool: 't2' },
+    ];
+    m.claude(100, [
+      claudeAnswer(NOW - HOUR, shared[0] as Answer),
+      claudeAnswer(NOW - 10 * MINUTE, shared[1] as Answer),
+      // More than the script reads again for the parent's own sake.
+      ...Array.from({ length: 12 }, (_, i) =>
+        claudeAnswer(NOW - 9 * MINUTE + i * 1000, { id: `n${i}`, out: 0 }),
+      ),
+    ]);
+    const first = read(m, 100, NOW);
+    const withoutHelpers = new Map([...first.files].filter(([id]) => id !== '0:0'));
+    const forked = [
+      side(NOW - HOUR, shared[0] as Answer),
+      side(NOW - 10 * MINUTE, shared[1] as Answer),
+      side(NOW + MINUTE, { id: 'h', out: 7 }),
+    ];
+    m.helper('session-100', 'one', forked, NOW + MINUTE);
+    m.helper('session-100', 'two', forked, NOW + MINUTE);
+    for (const known of [first.files, withoutHelpers, undefined]) {
+      const { trail } = read(m, 100, NOW + 2 * MINUTE, known);
+      expect(sumOf(trail, 'written')).toBe(307);
+      expect(sumOf(trail, 'toolCalls')).toBe(2);
+      expect(helperSum(trail, 'written')).toBe(7);
+    }
+  });
+
+  test('a damaged one costs its damaged lines, and a new process finds them all again', () => {
+    const m = machine();
+    const own = [claudeAnswer(NOW - HOUR, { id: 'a', out: 1 })];
+    m.claude(100, own, 'kept');
+    m.helper(
+      'kept',
+      'bad',
+      ['{"usage":\n[1]\n\0\n', side(NOW - MINUTE, { id: 'h', out: 5 }), '{"message":{"usage"'],
+      NOW,
+    );
+    const before = read(m, 100, NOW).trail;
+    expect(helperSum(before, 'written')).toBe(5);
+    m.claude(300, own, 'kept');
+    expect(read(m, 300, NOW).trail).toEqual(before);
+  });
+
+  test('reads all that was added, however much, and keeps unnamed answers of two files apart', () => {
+    const m = machine();
+    m.claude(100, [claudeAnswer(NOW - HOUR, { id: 'a', out: 1 })]);
+    const first = read(m, 100, NOW);
+    const at = NOW + 4 * MINUTE;
+    const filler = line({ type: 'user', timestamp: iso(at - 1000), text: 'x'.repeat(5_000_000) });
+    const unnamed = (out: number) => side(at - 2000, { id: '', out });
+    m.helper('session-100', 'one', [unnamed(5), filler, side(at, { id: 'h', out: 7 })], at);
+    m.helper('session-100', 'two', [unnamed(6)], at);
+    expect(helperSum(read(m, 100, at, first.files).trail, 'written')).toBe(18);
+  });
+
+  test('another session in the same terminal drops the helpers of the last one', () => {
+    const m = machine();
+    m.claude(100, [claudeAnswer(NOW - HOUR, { id: 'a', out: 1 })], 'first');
+    m.helper('first', 'x', [side(NOW - HOUR, { id: 'h', out: 50 })], NOW - HOUR);
+    const first = read(m, 100, NOW);
+    m.claude(100, [claudeAnswer(NOW - HOUR, { id: 'c', out: 2 })], 'second');
+    m.helper('second', 'y', [side(NOW - HOUR, { id: 'i', out: 60 })], NOW - HOUR);
+    const second = read(m, 100, NOW, first.files);
+    expect(second.helpersAnew).toBe(true);
+    expect(sumOf(second.trail, 'written')).toBe(62);
+  });
+
+  test('says up to when helpers were left out once the time ran out', () => {
+    const m = machine();
+    m.claude(100, [claudeAnswer(NOW - 9 * HOUR, { id: 'a', out: 1 })]);
+    m.helper('session-100', 'old', [side(NOW - 5 * HOUR, { id: 'h1', out: 5 })], NOW - 5 * HOUR);
+    m.helper('session-100', 'new', [side(NOW - HOUR, { id: 'h2', out: 6 })], NOW - HOUR);
+    const cut = read(m, 100, NOW, undefined, 0);
+    expect(cut.trail.helpersFromMs).toBe(NOW - HOUR);
+    expect(helperSum(cut.trail, 'written')).toBe(0);
+    // Read in time later on, the older hole stays told.
+    m.helper('session-100', 'later', [side(NOW, { id: 'h3', out: 7 })], NOW);
+    const next = read(m, 100, NOW + MINUTE, cut.files);
+    expect(next.trail.helpersFromMs).toBe(NOW - HOUR);
+    expect(helperSum(next.trail, 'written')).toBe(7);
   });
 });
