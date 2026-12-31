@@ -125,6 +125,7 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
     case 'motion':
       return { type: 'toggle-reduced-motion' };
     case 'close-overlay':
+    case 'minimap':
     case 'agents-control':
     case 'notice-dismiss':
     case 'about-close':
@@ -375,7 +376,38 @@ function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
   }
 }
 
+const minimapStops = new WeakMap<SimianSpaceSnapshot, FocusStop>();
+function minimapStop(snapshot: SimianSpaceSnapshot): FocusStop {
+  const previous = minimapStops.get(snapshot);
+  if (previous) return previous;
+  const member = (key: string, hint: string): FocusMember => ({
+    id: `mini-${key}`,
+    target: { kind: 'minimap', key },
+    hint,
+  });
+  const stop: FocusStop = {
+    id: 'canvas:minimap',
+    orientation: 'horizontal',
+    members: [
+      member('universe', 'Fit Universe'),
+      member('tree', 'Fit Tree'),
+      ...snapshot.machines.map((m) => member(`galaxy/${m.id}`, m.displayName)),
+      ...snapshot.systems.map((s) => member(`star/${s.id}`, s.name)),
+      ...snapshot.bodies.map((b) => member(`world/${b.id}`, b.label)),
+    ],
+  };
+  minimapStops.set(snapshot, stop);
+  return stop;
+}
+
 function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void {
+  if (
+    (input.tab === 'universe' || input.tab === 'tree') &&
+    input.snapshot.machines.length &&
+    input.canvasWidth >= 160
+  )
+    stops.push(minimapStop(input.snapshot));
+
   if (input.tab === 'settings') {
     const sections = visibleSettingsSections();
     if (sections.length > 0) {

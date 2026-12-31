@@ -19,6 +19,9 @@ import {
 import { tile, title } from './tile.ts';
 
 export class TreeView {
+  get geography(): Pick<Branches, 'layout' | 'reveal' | 'initialFocus'> {
+    return this.branches;
+  }
   private readonly branches = new Branches();
   private pinned: { key: string; y: number; zoom: number } | null = null;
   private hovered: string | null = null;

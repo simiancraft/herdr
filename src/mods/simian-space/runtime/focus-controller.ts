@@ -78,6 +78,7 @@ export interface FocusControllerDeps {
   dispatch: (action: NavAction, cx: Context) => void;
   onResetClickSuppression: () => void;
   openUrl?: (url: string, cx: Context) => { readonly error: string | null };
+  onMinimap?: (key: string, cx: Context) => void;
   onToggleAgentUsage?: (cx: Context) => void;
   onRetrySaveAgentUsage?: (cx: Context) => void;
   hasAgentUsageSaveFailure?: () => boolean;
@@ -302,6 +303,10 @@ export class FocusController {
         this.deps.getAgentsScrollHandle(),
       );
       if (target.view === 'turns') view.descending = true;
+    }
+    if (target.kind === 'minimap') {
+      this.deps.onMinimap?.(target.key, cx);
+      return;
     }
     if (target.kind === 'agents-control') {
       this.deps.agentsView?.activate(target.control, this.deps.getAgentsScrollHandle());

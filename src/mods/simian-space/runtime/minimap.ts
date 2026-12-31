@@ -1,0 +1,155 @@
+import { type Context, type Path, PathBuilder } from 'gpui-kit';
+import { destination, footprint, miniSize, projection } from '../model/nav/minimap.ts';
+import { type AtlasPositions, keyFor, type Site } from '../views/atlas/positions.ts';
+import { alpha, machineColor } from '../views/atlas/spiral.ts';
+import { border } from '../views/atlas/territory.ts';
+import { drawMinimap } from '../views/minimap/index.ts';
+import { pathFor, TREE_MIN_ZOOM } from '../views/tree/branches.ts';
+import type { TreeView } from '../views/tree/index.ts';
+import type { Projection } from '../views/universe/spatial-stage.ts';
+import type { UniverseCanvasProps } from '../views/universe/types.ts';
+
+type Options = UniverseCanvasProps & Pick<Parameters<TreeView['render']>[0], 'select' | 'camera'>;
+type Tab = 'tree' | 'universe';
+
+export class Minimap {
+  private open = false;
+  private action: ((key: string, cx: Context) => void) | null = null;
+  activate(key: string, cx: Context) {
+    this.action?.(key, cx);
+  }
+  private cache?: ReturnType<typeof chart>;
+  render(
+    p: Options,
+    mode: Projection,
+    atlas: Readonly<AtlasPositions>,
+    tree: TreeView['geography'],
+    focus: string | null,
+    fit: (tab: Tab, cx: Context) => void,
+  ) {
+    const { t, camera, canvasHeight: h, index } = p;
+    const w = p.canvasWidth - (p.overlayWidth ?? 0);
+    this.action = null;
+    if (!atlas.sites.size || w < 160) return null;
+    const { width, height, bottom } = miniSize(w, mode);
+    if (!this.cache || this.cache.sites !== atlas.sites || this.cache.map.width !== width)
+      this.cache = chart(atlas, width, height);
+    const { map, dots, regions } = this.cache;
+    const selected = keyFor(p.selection);
+    const place =
+      mode !== 'cards'
+        ? ''
+        : p.planetId
+          ? `world/${p.planetId}`
+          : p.systemId
+            ? `star/${p.systemId}`
+            : p.machineId
+              ? `galaxy/${p.machineId}`
+              : '';
+    const pin = dots.get(selected) || dots.get(place);
+    let anchor = pin ?? { x: width / 2, y: height / 2 };
+    if (mode === 'tree') {
+      let distance = Infinity;
+      for (const root of tree.layout(index, p.canvasWidth).roots) {
+        for (const node of [root, ...root.children]) {
+          const d = Math.hypot(
+            camera.x + (node.x + node.w / 2) * camera.zoom - w / 2,
+            camera.y + node.center * camera.zoom - h / 2,
+          );
+          const dot = dots.get(keyFor(node.target));
+          if (dot && d < distance) {
+            anchor = dot;
+            distance = d;
+          }
+        }
+      }
+    }
+    const level =
+      mode === 'cards' ? { all: 1, galaxy: 0.55, system: 0.29, planet: 0.14 }[p.scale] : undefined;
+    const box = footprint(map, camera, w, h, mode === 'atlas' ? undefined : anchor, level);
+    const jump = (site: Site, cx: Context) => {
+      const target = site.target;
+      if (mode === 'cards') {
+        if (target.kind === 'machine') p.handlers.onZoomMachine(target.machineId, cx);
+        else if (target.kind === 'system') p.handlers.onZoomSystem(target.systemId, cx);
+        else if (p.scale === 'system' && 'systemId' in site.source)
+          p.handlers.onZoomSystem(site.source.systemId, cx, target.bodyId);
+        else p.handlers.onZoomPlanet(target.bodyId, cx);
+        return;
+      }
+      let center = { x: site.x, y: site.y };
+      if (mode === 'tree') {
+        tree.reveal(target, index);
+        const forest = tree.layout(index, p.canvasWidth);
+        const node = pathFor(forest, target, index).at(-1);
+        if (!node) return;
+        center = { x: node.x + node.w / 2, y: node.y };
+      } else {
+        let home = site;
+        while (home.target.kind === 'body' && home.parent) home = home.parent;
+        center = home;
+      }
+      const dest = destination(camera, w, h, center, mode === 'tree' ? TREE_MIN_ZOOM : 0);
+      camera.set(dest.x, dest.y, dest.zoom, cx);
+      p.select(target, cx);
+    };
+
+    this.action = (key, cx) => {
+      this.open = false;
+      if (key === 'universe' || key === 'tree') fit(key, cx);
+      else {
+        const dot = dots.get(key);
+        if (dot) jump(dot.site, cx);
+      }
+    };
+    return drawMinimap({
+      t,
+      width,
+      height,
+      bottom,
+      mode,
+      right:
+        (p.overlayWidth ?? 0) +
+        (mode === 'cards' && !p.overlayWidth && p.railWidth === 52 ? 104 : 12),
+      box,
+      dots: dots.values(),
+      regions,
+      pin,
+      focus,
+      ink: (host) => machineColor(host, p.machineSlots?.get(host)),
+      alpha,
+      fit: (tab, cx) => this.activate(tab, cx),
+      open: this.open,
+      toggle: (cx) => {
+        this.open = !this.open;
+        cx.notify();
+      },
+      jump: (key, cx) => this.activate(key, cx),
+    });
+  }
+}
+
+function chart(atlas: Readonly<AtlasPositions>, width: number, height: number) {
+  const map = projection(atlas.bounds, width, height);
+  const dots = new Map<string, { x: number; y: number; site: Site; host: string }>();
+  const regions: { host: string; path: Path }[] = [];
+  for (const site of atlas.sites.values()) {
+    const parent = site.parent ? dots.get(site.parent.key) : undefined;
+    const host = site.target.kind === 'machine' ? site.target.machineId : (parent?.host ?? '');
+    const pos =
+      site.target.kind === 'body' && parent
+        ? { x: parent.x + site.x * map.scale, y: parent.y + site.y * map.scale }
+        : map.point(site);
+    dots.set(site.key, { ...pos, site, host });
+    if (site.target.kind !== 'machine') continue;
+    const shape = PathBuilder.fill();
+    for (const [i, pt] of border(site).entries()) {
+      const { x, y } = map.point(pt);
+      if (i === 0) shape.move_to(x, y);
+      else shape.line_to(x, y);
+    }
+    shape.close();
+    regions.push({ host, path: shape.build() });
+  }
+  return { map, dots, regions, sites: atlas.sites };
+}

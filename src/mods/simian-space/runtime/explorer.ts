@@ -1,16 +1,17 @@
-import type { Context, Task } from 'gpui-kit';
+import { type Context, div, type Task } from 'gpui-kit';
 import { isWindowVisible } from '../io/herdr.ts';
 import { OrbitPhases } from '../model/body/orbit-rate.ts';
+import { miniSize } from '../model/nav/minimap.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
 import type { Body, SelectionTarget, SimianSpaceSnapshot } from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import { AtlasView } from '../views/atlas/index.ts';
-import { TREE_MIN_ZOOM } from '../views/tree/branches.ts';
 import { TreeView } from '../views/tree/index.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import { makePlanet, type Projection, spatialStage } from '../views/universe/spatial-stage.ts';
 import type { UniverseCanvasProps } from '../views/universe/types.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
+import { Minimap } from './minimap.ts';
 import { MapCamera } from './spatial-camera.ts';
 
 type ExplorerTarget = Extract<
@@ -35,9 +36,10 @@ export function explorerTargetAction(target: ExplorerTarget): NavAction {
 
 export class Explorer {
   private readonly machineSlots = new Map<string, number>();
+  readonly minimap = new Minimap();
   private tree = new TreeView();
   private atlas = new AtlasView();
-  private readonly cameras = { tree: new MapCamera(TREE_MIN_ZOOM), atlas: new MapCamera() };
+  private readonly cameras = { tree: new MapCamera(), atlas: new MapCamera() };
   private readonly orbits = new OrbitPhases();
   private chosen: SelectionTarget = { kind: 'none' };
   private mode: Projection = 'atlas';
@@ -49,6 +51,7 @@ export class Explorer {
   private time = 0;
   private previous = 0;
   private frozen: string | null = null;
+  private fitTree = false;
   private motion = false;
   private animated = false;
   private readonly worlds: AgentWorlds;
@@ -190,7 +193,7 @@ export class Explorer {
     this.mode = 'cards';
     this.frozen = null;
   }
-  render(props: UniverseCanvasProps) {
+  render(props: UniverseCanvasProps & { miniFocus?: string | null }) {
     const mode = this.mode;
     for (const machine of props.snapshot.machines) {
       if (!this.machineSlots.has(machine.id))
@@ -199,7 +202,12 @@ export class Explorer {
     const selection = props.selection.kind === 'none' ? this.chosen : props.selection;
     this.orbits.prune(props.index.bodyById);
     const camera = this.cameras[mode === 'tree' ? 'tree' : 'atlas'];
-    const canvasHeight = Math.max(1, props.canvasHeight - 40);
+    const available = props.canvasWidth - (props.overlayWidth ?? 0);
+    const footer =
+      mode === 'cards' && available >= 160 && this.atlas.geography.sites.size
+        ? miniSize(available, mode).height + 64
+        : 0;
+    const canvasHeight = Math.max(1, props.canvasHeight - 40 - footer);
     camera.resize(
       props.canvasWidth,
       canvasHeight,
@@ -208,9 +216,7 @@ export class Explorer {
       props.overlayWidth,
     );
     camera.reduced = props.reducedMotion;
-    if (mode === 'atlas') {
-      this.requested = props.snapshot;
-    }
+    this.requested = props.snapshot;
     const change = (next: Projection, cx: Context, target?: SelectionTarget) => {
       if (next === mode) return;
       if (mode === 'cards' && props.scale === 'system') {
@@ -268,6 +274,11 @@ export class Explorer {
       canPeek: props.canPeek ?? (() => false),
       peek: props.peek ?? (() => {}),
     };
+    if (mode === 'tree' && this.fitTree) {
+      // Consume Tree's first-visit framing so the explicit fit wins.
+      this.tree.geography.initialFocus(p.index, p.canvasWidth, canvasHeight);
+      this.fitTree = false;
+    }
     const scene =
       mode === 'cards'
         ? renderUniverseCanvas({
@@ -281,6 +292,38 @@ export class Explorer {
           : this.atlas.render(p);
     if (mode !== 'atlas' || this.prepared === props.snapshot) this.reveal = null;
     if (!frozenVisible) this.frozen = null;
-    return spatialStage(p, camera, mode, change, scene);
+    const stage = spatialStage(p, camera, mode, change, scene);
+    const mini = this.minimap.render(
+      p,
+      mode,
+      this.atlas.geography,
+      this.tree.geography,
+      props.miniFocus ?? null,
+      (tab, cx) => {
+        this.fitTree = tab === 'tree' && mode !== 'tree';
+        this.switchTab(tab, cx);
+        this.enter(tab);
+        this.chosen = { kind: 'none' };
+        this.reveal = null;
+        if (props.selection.kind !== 'none' && (tab === 'tree') === (mode === 'tree'))
+          this.select({ kind: 'none' }, cx);
+        const next = this.cameras[tab === 'tree' ? 'tree' : 'atlas'];
+        if (mode === (tab === 'tree' ? 'tree' : 'atlas')) next.reset(cx);
+        else {
+          next.stop();
+          next.initialized = false;
+        }
+        cx.notify();
+      },
+    );
+    return mini
+      ? div()
+          .relative()
+          .size_full()
+          .child(
+            footer ? div().absolute().left(0).right(0).top(0).bottom(footer).child(stage) : stage,
+          )
+          .child(mini)
+      : stage;
   }
 }

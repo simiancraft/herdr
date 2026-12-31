@@ -4,6 +4,7 @@ import type { SpatialProps } from '../../bodies/spatial.ts';
 import { mapTokensPerMinute } from '../../model/body/orbit-rate.ts';
 import { formatAttentionBadge } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
+import { miniSize } from '../../model/nav/minimap.ts';
 import { STATUS_PRESENTATION } from '../../model/presentation.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { SimianSpaceSnapshot } from '../../model/types.ts';
@@ -34,6 +35,9 @@ export class AtlasView {
   private fitBase = 0;
   private readonly paths = new TerritoryPaths();
   private readonly borders = new Map<string, Point[]>();
+  get geography(): Readonly<AtlasPositions> {
+    return this.positions;
+  }
   private readonly positions = new AtlasPositions();
   readonly galaxies = new Galaxies();
   prepare(snapshot: SimianSpaceSnapshot) {
@@ -119,6 +123,13 @@ export class AtlasView {
     canvas.child(traffic(p, marks));
     const labels: NativeElement[] = [];
     const occupied: { x: number; y: number; w: number; h: number }[] = [];
+    const mini = miniSize(p.canvasWidth, 'atlas');
+    occupied.push({
+      x: p.canvasWidth - 19 - mini.width / 2,
+      y: p.canvasHeight - mini.bottom - mini.height - 50,
+      w: mini.width + 26,
+      h: mini.height + 56,
+    });
     // Only fixed anchors can move the panel, so moving agents never dislodge a control.
     const upperLeft = Array.from(marks.values()).some(
       (m) =>

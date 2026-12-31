@@ -203,6 +203,7 @@ export function renderActiveCanvasZone(
           !isHostUnavailable(b, index) &&
           bodyActions(b, snapshot.mode, nav.replayEventId !== null).peek.available,
         peek: deps.handlers.inspector.onPeekAgent,
+        miniFocus: deps.focusedMemberId ?? null,
         railWidth: budget.railWidth,
         layoutWidth: budget.canvasWidth + budget.inspectorWidth,
         overlayWidth: budget.narrowWindow && nav.selection.kind !== 'none' ? INSPECTOR_W : 0,
