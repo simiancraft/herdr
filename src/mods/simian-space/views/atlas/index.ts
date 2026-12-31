@@ -9,11 +9,12 @@ import { STATUS_PRESENTATION } from '../../model/presentation.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { SimianSpaceSnapshot } from '../../model/types.ts';
 import { HEADING_FONT, RULE, SPACE, TEXT_SIZE, toneColor } from '../../ui/tokens.ts';
+import { border } from './hulls.ts';
 import { detail, inspect } from './inspection.ts';
 import { AtlasPositions, keyFor, type Point, type Site } from './positions.ts';
 import { fitProfile, placeAtFit, project } from './projection.ts';
 import { alpha, Galaxies } from './spiral.ts';
-import { border, domains, TerritoryPaths } from './territory.ts';
+import { domains, TerritoryPaths } from './territory.ts';
 import { traffic } from './traffic.ts';
 
 export interface Mark extends Point {
@@ -41,29 +42,31 @@ export class AtlasView {
   private readonly positions = new AtlasPositions();
   readonly galaxies = new Galaxies();
   prepare(snapshot: SimianSpaceSnapshot) {
-    this.positions.prepare(snapshot);
+    const changed = this.positions.prepare(snapshot);
     this.hints.clear();
-    this.padding = -1;
-    this.borders.clear();
-    this.lanes.clear();
-    // Add hosts to their nearest established neighbor without rerouting old lanes.
-    const hosts = Array.from(this.positions.sites.values())
-      .filter((s) => s.target.kind === 'machine')
-      .sort(
-        (a, b) =>
-          Math.hypot(a.x, a.y / 0.72) - Math.hypot(b.x, b.y / 0.72) || a.key.localeCompare(b.key),
-      );
-    const placed: Site[] = [];
-    for (const site of hosts) {
-      let nearest = Infinity;
-      for (const other of placed) {
-        const d = (site.x - other.x) ** 2 + (site.y - other.y) ** 2;
-        if (d < nearest) {
-          nearest = d;
-          this.lanes.set(site.key, other.key);
+    if (changed) {
+      this.padding = -1;
+      this.borders.clear();
+      this.lanes.clear();
+      // Add hosts to their nearest established neighbor without rerouting old lanes.
+      const hosts = Array.from(this.positions.sites.values())
+        .filter((s) => s.target.kind === 'machine')
+        .sort(
+          (a, b) =>
+            Math.hypot(a.x, a.y / 0.72) - Math.hypot(b.x, b.y / 0.72) || a.key.localeCompare(b.key),
+        );
+      const placed: Site[] = [];
+      for (const site of hosts) {
+        let nearest = Infinity;
+        for (const other of placed) {
+          const d = (site.x - other.x) ** 2 + (site.y - other.y) ** 2;
+          if (d < nearest) {
+            nearest = d;
+            this.lanes.set(site.key, other.key);
+          }
         }
+        placed.push(site);
       }
-      placed.push(site);
     }
     this.galaxies.prepare(
       snapshot.machines.map((m) => m.id),
@@ -86,7 +89,7 @@ export class AtlasView {
     const profile = fitProfile(p);
     // The camera reserves 54 px on every edge. Allow for two enlarged
     // orbital offsets without making the domain move with its occupants.
-    const padding = profile.padding;
+    const padding = Math.min(profile.padding, this.positions.maxPadding);
     if (this.padding !== padding || this.fitBase !== profile.base) {
       this.fitBase = profile.base;
       this.padding = padding;
@@ -121,8 +124,17 @@ export class AtlasView {
     canvas.children(domains(marks, p, this.borders, this.paths));
     canvas.children(tracks(p, marks, this.lanes));
     canvas.child(traffic(p, marks));
+    const glide = (el: NativeElement) => {
+      if (!p.reducedMotion && this.positions.movedUntil > Date.now())
+        el.transition('left', { duration: 240, easing: 'ease-out' }).transition('top', {
+          duration: 240,
+          easing: 'ease-out',
+        });
+      return el;
+    };
     const labels: NativeElement[] = [];
     const occupied: { x: number; y: number; w: number; h: number }[] = [];
+    const moving: typeof occupied = [];
     const mini = miniSize(p.canvasWidth, 'atlas');
     occupied.push({
       x: p.canvasWidth - 19 - mini.width / 2,
@@ -137,7 +149,7 @@ export class AtlasView {
         m.x >= 0 &&
         m.x < 300 &&
         m.y <= p.canvasHeight &&
-        m.y > p.canvasHeight - 285,
+        m.y + (m.site.target.kind === 'machine' ? m.radius + 50 : 0) > p.canvasHeight - 285,
     );
     if (marks.has(selectedKey))
       occupied.push({ x: 150, y: upperLeft ? 0 : p.canvasHeight - 300, w: 290, h: 300 });
@@ -155,7 +167,12 @@ export class AtlasView {
         failures.add(m.site.key);
       if (!visible(p, m, m.radius)) continue;
       const r = Math.max(8, m.radius);
-      occupied.push({ x: m.x, y: m.y - r, w: r * 2, h: 2 * r });
+      (m.site.target.kind === 'body' ? moving : occupied).push({
+        x: m.x,
+        y: m.y - r,
+        w: r * 2,
+        h: 2 * r,
+      });
     }
     for (const mark of marks.values()) {
       const { site, radius, color } = mark;
@@ -216,7 +233,7 @@ export class AtlasView {
             .child(status.glyph),
         );
       }
-      canvas.child(box);
+      canvas.child(glide(box));
       candidates.push(mark);
     }
     const priority = (m: Mark) =>
@@ -238,6 +255,10 @@ export class AtlasView {
     candidates.sort((a, b) => priority(a) - priority(b));
     for (const mark of candidates) {
       const { site, radius, x, y } = mark;
+      if (mark.site.target.kind !== 'machine' && moving.length) {
+        occupied.push(...moving);
+        moving.length = 0;
+      }
       const urgent = attention.has(site.key);
       const machine = site.target.kind === 'machine';
       const selected = site.key === selectedKey;
@@ -276,7 +297,7 @@ export class AtlasView {
             continue slots;
         }
         occupied.push({ x: center, y: top, w, h });
-        labels.push(label(p, mark, selected, w, top, center - w / 2, urgent, failed));
+        labels.push(glide(label(p, mark, selected, w, top, center - w / 2, urgent, failed)));
         break;
       }
     }

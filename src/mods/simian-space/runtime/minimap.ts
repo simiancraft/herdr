@@ -1,8 +1,8 @@
 import { type Context, type Path, PathBuilder } from 'gpui-kit';
 import { destination, footprint, miniSize, projection } from '../model/nav/minimap.ts';
+import { border } from '../views/atlas/hulls.ts';
 import { type AtlasPositions, keyFor, type Site } from '../views/atlas/positions.ts';
 import { alpha, machineColor } from '../views/atlas/spiral.ts';
-import { border } from '../views/atlas/territory.ts';
 import { drawMinimap } from '../views/minimap/index.ts';
 import { pathFor, TREE_MIN_ZOOM } from '../views/tree/branches.ts';
 import type { TreeView } from '../views/tree/index.ts';
