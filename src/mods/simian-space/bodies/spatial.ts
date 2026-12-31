@@ -10,6 +10,7 @@ import type {
 import type { UiTokens } from '../ui/tokens.ts';
 
 interface SpatialCamera {
+  contain?(x: number, y: number, w: number, h: number): { dx: number; dy: number } | undefined;
   readonly x: number;
   readonly y: number;
   readonly zoom: number;

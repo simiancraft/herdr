@@ -33,7 +33,27 @@ export class MapCamera {
   get zoom() {
     return this.pose.zoom;
   }
-  resize(width: number, height: number) {
+  private hadSelection = false;
+  private left = 0;
+  private covered = 0;
+  private keepVisible = false;
+  resize(width: number, height: number, selected = false, left = 0, covered = 0) {
+    const changed =
+      width !== this.size.width ||
+      height !== this.size.height ||
+      this.left !== left ||
+      this.covered !== covered;
+    const shift = this.left - left;
+    this.left = left;
+    this.covered = covered;
+    this.keepVisible = this.initialized && changed && selected;
+    const preserve = this.keepVisible || (this.initialized && changed && this.hadSelection);
+    this.hadSelection = selected;
+    if (preserve) {
+      this.set(this.x + shift, this.y, this.zoom);
+      this.size = { width, height };
+      return;
+    }
     if (this.initialized && (width !== this.size.width || height !== this.size.height)) {
       this.stop();
       this.pose = panViewport(
@@ -45,6 +65,19 @@ export class MapCamera {
     const resize = width !== this.size.width || height !== this.size.height;
     this.size = { width, height };
     if (resize && this.automatic) this.initialized = false;
+  }
+  // Only constrain the first frame after a resize. Panning stays free afterward.
+  contain(x: number, y: number, w: number, h: number) {
+    if (!this.keepVisible) return;
+    this.keepVisible = false;
+    const nudge = (center: number, span: number, room: number) => {
+      const inset = Math.min(room / 2, span / 2 + 16);
+      return Math.max(inset, Math.min(center, room - inset)) - center;
+    };
+    const dx = nudge(x, w, Math.max(1, this.size.width - this.covered));
+    const dy = nudge(y, h, this.size.height);
+    this.pose = panViewport(this.pose, dx, dy);
+    return { dx, dy };
   }
   fit(x: number, y: number, width: number, height: number) {
     this.box = { x, y, width, height };
