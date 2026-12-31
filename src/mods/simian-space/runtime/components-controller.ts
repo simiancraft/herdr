@@ -1,4 +1,5 @@
 import { KIT_CATALOGUE } from '../../../lib/simian-herdr-ui/catalogue.ts';
+import { getCatalogueIndex } from '../../../lib/simian-herdr-ui/kitchen-sink.ts';
 import { type DrawingTimes, spaceEntries } from '../views/components/space.ts';
 /**
  * Retained lifecycle controller for the Components catalogue screen.
@@ -37,6 +38,7 @@ export class ComponentsController {
   init(): void {
     if (this.scrollHandle === null) {
       this.scrollHandle = ScrollHandle.new();
+      getCatalogueIndex(this.entries);
     }
   }
 

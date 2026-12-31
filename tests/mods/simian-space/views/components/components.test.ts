@@ -506,6 +506,25 @@ test('multi-card pages preview the first example, expand in place until page cha
 });
 
 describe('views/components search filter', () => {
+  test('browse without reading descriptions and index them once on demand', () => {
+    const entry = KIT_CATALOGUE[0];
+    if (!entry) throw new Error('Missing catalogue entry');
+    let reads = 0;
+    const index = getCatalogueIndex([
+      {
+        ...entry,
+        get summary() {
+          reads += 1;
+          return 'lighthouse';
+        },
+      },
+    ]);
+    searchCatalogueIndex(index, ' ', 'all');
+    expect(reads).toBe(0);
+    expect(searchCatalogueIndex(index, 'lighthouse', 'all').activeMatches).toHaveLength(1);
+    searchCatalogueIndex(index, 'other', 'all');
+    expect(reads).toBe(1);
+  });
   test('matches name, kind, parts, descriptions, and example titles with normalization, multi-word AND, and ranked ordering', () => {
     const index = getCatalogueIndex(KIT_CATALOGUE);
 
