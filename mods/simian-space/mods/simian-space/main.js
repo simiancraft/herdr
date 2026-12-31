@@ -106742,6 +106742,99 @@ function spiral(id, density) {
   };
 }
 
+// src/mods/simian-space/views/atlas/projection.ts
+function fitProfile(p) {
+  const count = p.snapshot.bodies.length;
+  const room = Math.sqrt(p.canvasWidth * p.canvasHeight / Math.max(1, count));
+  const base = Math.min(27, Math.max(11, room / 9.5));
+  const weight = Math.min(1, Math.max(0, (60 - count) / 40));
+  const fit = p.camera.fitZoom;
+  const scale = weight * Math.min(1, p.camera.zoom / fit);
+  return { base, scale, weight, padding: weight * Math.max(0, 52 / fit - 24) };
+}
+function project3(site, p, profile, anchor, offset = 0) {
+  const { scale, base } = profile;
+  const { zoom, x, y } = p.camera;
+  const source = site.source;
+  const hostId = "displayName" in source ? source.id : "placedMachineId" in source ? source.placedMachineId : source.machineId;
+  const color2 = machineColor(hostId, p.machineSlots?.get(hostId));
+  const radius2 = Math.max(
+    3,
+    Math.round(site.radius * zoom),
+    "role" in source ? Math.round(base * scale * (source.role === "moon" ? 0.61 : 1) * Math.sqrt(site.radius / 14)) : 0
+  );
+  const { parent } = site;
+  if (parent && anchor && "role" in source) {
+    const dx = site.x;
+    const dy = site.y;
+    const angle = p.orbitPhase(source) + offset;
+    const distance = Math.max(
+      site.lane * zoom,
+      anchor.radius + radius2 + Math.min(14, base * 0.55) * scale,
+      Math.min(site.lane * 0.78 * scale, site.lane * zoom + 28 * scale)
+    );
+    const localZoom = distance / site.lane;
+    return {
+      site,
+      color: color2,
+      radius: radius2,
+      x: anchor.x + localZoom * (dx * Math.cos(angle) - dy * Math.sin(angle)),
+      y: anchor.y + localZoom * (dx * Math.sin(angle) + dy * Math.cos(angle))
+    };
+  }
+  return { site, x: x + site.x * zoom, y: y + site.y * zoom, radius: radius2, color: color2 };
+}
+function placeAtFit(sites, p, profile, center2) {
+  const angles = /* @__PURE__ */ new Map();
+  const fit = p.camera.fitZoom;
+  if (!(profile.scale && fit)) return angles;
+  const scene = {
+    ...p,
+    camera: {
+      ...p.camera,
+      zoom: fit,
+      x: p.canvasWidth / 2 - center2.x * fit,
+      y: p.canvasHeight / 2 - center2.y * fit
+    },
+    orbitPhase: () => 0
+  };
+  const fitted = { ...profile, scale: profile.weight };
+  const placed = /* @__PURE__ */ new Map();
+  const reserved = [];
+  for (const site of sites.values()) {
+    const parent = site.parent ? placed.get(site.parent.key) : void 0;
+    const m = project3(site, scene, fitted, parent);
+    if (parent && site.target.kind === "body") {
+      const dx = m.x - parent.x, dy = m.y - parent.y;
+      const margin = m.radius + 10;
+      let best = -Infinity;
+      for (let i = 0; i < 24; i++) {
+        const angle = Math.ceil(i / 2) * (i % 2 ? 1 : -1) * Math.PI / 12;
+        const x = parent.x + dx * Math.cos(angle) - dy * Math.sin(angle);
+        const y = parent.y + dx * Math.sin(angle) + dy * Math.cos(angle);
+        let clearance = Math.min(x, p.canvasWidth - x, y, p.canvasHeight - y) - margin - 22;
+        for (const r2 of reserved)
+          clearance = Math.min(
+            clearance,
+            Math.max(Math.abs(x - r2.x) - r2.w, Math.abs(y - r2.y) - r2.h) - margin
+          );
+        if (clearance > best) {
+          best = clearance;
+          m.x = x;
+          m.y = y;
+          angles.set(site.key, angle);
+        }
+        if (clearance >= 0) break;
+      }
+    }
+    placed.set(site.key, m);
+    const r = Math.max(m.radius, 10);
+    reserved.push({ x: m.x, y: m.y, w: r, h: r });
+    if (site.target.kind === "machine") reserved.push({ x: m.x, y: m.y + r + 24, w: 84, h: 24 });
+  }
+  return angles;
+}
+
 // src/mods/simian-space/views/atlas/territory.ts
 import { PathBuilder as PathBuilder8 } from "gpui-kit";
 function border(machine, padding = 0) {
@@ -106759,31 +106852,37 @@ function border(machine, padding = 0) {
   points.sort((a, b) => a.x - b.x || a.y - b.y);
   return [...hullSide(points), ...hullSide(points.reverse())];
 }
-function domains(marks, p, borders) {
+var TerritoryPaths = class {
+  entries = /* @__PURE__ */ new WeakMap();
+  get(points, p) {
+    const { x, y, zoom } = p.camera;
+    const cached = this.entries.get(points);
+    if (cached && cached.x === x && cached.y === y && cached.zoom === zoom) return cached.paths;
+    const paths = [PathBuilder8.fill(), PathBuilder8.stroke(1)].map((builder) => {
+      for (const [i, point] of points.entries()) {
+        const left = x + point.x * zoom, top = y + point.y * zoom;
+        if (!i) builder.move_to(left, top);
+        else builder.line_to(left, top);
+      }
+      builder.close();
+      return builder.build();
+    });
+    this.entries.set(points, { x, y, zoom, paths });
+    return paths;
+  }
+};
+function domains(marks, p, borders, cache) {
   const result = [];
   for (const m of marks.values()) {
     if (m.site.target.kind !== "machine") continue;
     const points = borders.get(m.site.key);
     if (!points) continue;
-    const outline = points.map((point) => ({
-      x: p.camera.x + point.x * p.camera.zoom,
-      y: p.camera.y + point.y * p.camera.zoom
-    }));
-    if (outline.every((v) => v.x < 0) || outline.every((v) => v.y < 0) || outline.every((v) => v.x > p.canvasWidth) || outline.every((v) => v.y > p.canvasHeight))
+    const { x, y, zoom } = p.camera;
+    if (points.every((v) => x + v.x * zoom < 0) || points.every((v) => x + v.x * zoom > p.canvasWidth) || points.every((v) => y + v.y * zoom < 0) || points.every((v) => y + v.y * zoom > p.canvasHeight))
       continue;
-    for (const [builder, opacity] of [
-      [PathBuilder8.fill(), "14"],
-      [PathBuilder8.stroke(1), "69"]
-    ]) {
-      for (let i = 0; i < outline.length; i++) {
-        const vertex = outline[i];
-        if (!vertex) continue;
-        if (i === 0) builder.move_to(vertex.x, vertex.y);
-        else builder.line_to(vertex.x, vertex.y);
-      }
-      builder.close();
+    for (const [i, path] of cache.get(points, p).entries()) {
       result.push(
-        globalThis.window.paint_path(builder.build(), alpha(m.color, opacity)).absolute().inset_0()
+        globalThis.window.paint_path(path, alpha(m.color, i === 0 ? "14" : "69")).absolute().inset_0()
       );
     }
   }
@@ -106854,13 +106953,19 @@ function traffic(p, marks) {
 
 // src/mods/simian-space/views/atlas/index.ts
 var AtlasView = class {
+  hints = /* @__PURE__ */ new Map();
+  hintSecond = -1;
   lanes = /* @__PURE__ */ new Map();
+  angles = /* @__PURE__ */ new Map();
   padding = -1;
+  fitBase = 0;
+  paths = new TerritoryPaths();
   borders = /* @__PURE__ */ new Map();
   positions = new AtlasPositions();
   galaxies = new Galaxies();
   prepare(snapshot) {
     this.positions.prepare(snapshot);
+    this.hints.clear();
     this.padding = -1;
     this.borders.clear();
     this.lanes.clear();
@@ -106896,18 +107001,28 @@ var AtlasView = class {
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
     if (reveal) focus(p, reveal);
     const selectedKey = keyFor(p.selection);
-    const scale = p.snapshot.bodies.length <= 20 ? Math.min(1, camera.zoom / camera.fitZoom) : 0;
-    const padding = scale ? Math.max(0, 46 / camera.fitZoom - 42) : 0;
-    if (this.padding !== padding) {
+    const profile = fitProfile(p);
+    const padding = profile.padding;
+    if (this.padding !== padding || this.fitBase !== profile.base) {
+      this.fitBase = profile.base;
       this.padding = padding;
+      this.angles = placeAtFit(sites, p, profile, {
+        x: bounds.x + bounds.width / 2,
+        y: bounds.y + bounds.height / 2
+      });
       for (const s of sites.values())
         if (s.target.kind === "machine") this.borders.set(s.key, border(s, padding));
     }
     const marks = /* @__PURE__ */ new Map();
     for (const site of sites.values()) {
       const parent = site.parent ? marks.get(site.parent.key) : void 0;
-      const mark = project3(site, p, scale, parent);
+      const mark = project3(site, p, profile, parent, this.angles.get(site.key));
       marks.set(site.key, mark);
+    }
+    const second = Math.floor(p.nowMs / 1e3);
+    if (second !== this.hintSecond) {
+      this.hintSecond = second;
+      this.hints.clear();
     }
     const picked = marks.get(selectedKey);
     if (picked && !reveal) {
@@ -106919,7 +107034,7 @@ var AtlasView = class {
           mark.y += move.dy;
         }
     }
-    canvas.children(domains(marks, p, this.borders));
+    canvas.children(domains(marks, p, this.borders, this.paths));
     canvas.children(tracks2(p, marks, this.lanes));
     canvas.child(traffic(p, marks));
     const labels2 = [];
@@ -106952,6 +107067,8 @@ var AtlasView = class {
       const selected = site.key === selectedKey;
       const size2 = radius2 * 2;
       const hit = Math.max(16, size2);
+      mark.tooltip = this.hints.get(site.key) ?? ("role" in source ? [site.name, ...detail(p, site, void 0)].join("\n") : site.name);
+      this.hints.set(site.key, mark.tooltip);
       const box = buttonAt(p, mark, hit, "atlas-point-").flex().items_center().justify_center().rounded_full().hover((s) => s.bg(t.hoverBg));
       if ("displayName" in source) {
         box.child(this.galaxies.draw(source.id, color2, size2, t.text));
@@ -106969,16 +107086,16 @@ var AtlasView = class {
       const failed = failures.has(site.key);
       if (urgent || failed || "role" in source && size2 >= 14) {
         const status = "role" in source ? STATUS_PRESENTATION[isHostUnavailable(source, p.index) ? "unknown" : source.status] : STATUS_PRESENTATION.blocked;
-        const side = urgent ? 19 : 15;
-        const offset = Math.round(hit * 0.15 - side / 2);
+        const side = Math.min(urgent ? 18 : 14, Math.max(5, Math.floor(size2 / 3)));
+        const offset = Math.round((hit - size2) / 2 + size2 * 0.146 - side * 0.9);
         box.child(
-          div213().absolute().right(offset).top(offset).size(side).rounded_full().flex().items_center().justify_center().bg(urgent ? t.attentionBeacon : failed ? t.cardFlag : t.scrimPlate).text_color(urgent || failed ? t.onAccent : toneColor(t, status.tone)).text_size(urgent ? TEXT_SIZE.subhead : TEXT_SIZE.body).font_semibold().accessibility_label(status.label).child(status.glyph)
+          div213().absolute().right(offset).top(offset).size(side).rounded_full().flex().items_center().justify_center().bg(urgent ? t.attentionBeacon : failed ? t.cardFlag : t.scrimPlate).text_color(urgent || failed ? t.onAccent : toneColor(t, status.tone)).text_size(Math.min(TEXT_SIZE.body, side)).font_semibold().accessibility_label(status.label).child(status.glyph)
         );
       }
       canvas.child(box);
       candidates.push(mark);
     }
-    const priority = (m) => attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === selectedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.site.target.kind === "machine" ? 3 : m.site.target.kind === "system" ? 4 : 5;
+    const priority = (m) => m.site.target.kind === "machine" ? -1 : attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === selectedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.site.target.kind === "system" ? 4 : 5;
     candidates.sort((a, b) => priority(a) - priority(b));
     for (const mark of candidates) {
       const { site, radius: radius2, x, y } = mark;
@@ -106994,14 +107111,14 @@ var AtlasView = class {
       );
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
-      const gap = Math.max(radius2, 8) + (urgent || failed ? 11 : 6);
+      const gap = Math.max(radius2, 8) + (machine ? 3 : 6);
       const slots = [
         [x, y + gap],
         [x, y - gap - h],
         [x + gap + w / 2, y - h / 2],
         [x - gap - w / 2, y - h / 2]
       ];
-      if (urgent || failed)
+      if (urgent || failed || site.target.kind === "body")
         for (let i = 1; i <= 5; i++)
           slots.push([x, y + gap + i * (h + 4)], [x, y - gap - h - i * (h + 4)]);
       for (const [cx = 0, top = 0] of slots) {
@@ -107034,37 +107151,6 @@ var AtlasView = class {
     return canvas;
   }
 };
-function project3(site, p, scale, anchor) {
-  const { zoom, x, y } = p.camera;
-  const source = site.source;
-  const hostId = "displayName" in source ? source.id : "placedMachineId" in source ? source.placedMachineId : source.machineId;
-  const color2 = machineColor(hostId, p.machineSlots?.get(hostId));
-  const radius2 = Math.max(
-    3,
-    Math.round(site.radius * zoom),
-    "role" in source ? Math.round(11 * scale) : 0
-  );
-  const { parent } = site;
-  if (parent && anchor && "role" in source) {
-    const dx = site.x;
-    const dy = site.y;
-    const angle = p.orbitPhase(source);
-    const distance = Math.max(
-      site.lane * zoom,
-      anchor.radius + radius2 + 6 * scale,
-      Math.min(site.lane * 0.68 * scale, site.lane * zoom + 22 * scale)
-    );
-    const localZoom = distance / site.lane;
-    return {
-      site,
-      color: color2,
-      radius: radius2,
-      x: anchor.x + localZoom * (dx * Math.cos(angle) - dy * Math.sin(angle)),
-      y: anchor.y + localZoom * (dx * Math.sin(angle) + dy * Math.cos(angle))
-    };
-  }
-  return { site, x: x + site.x * zoom, y: y + site.y * zoom, radius: radius2, color: color2 };
-}
 function visible(p, { x, y }, r) {
   return x + r >= 0 && x - r <= p.canvasWidth && y + r >= 0 && y - r <= p.canvasHeight;
 }
@@ -107088,10 +107174,9 @@ function focus(p, site, cx) {
   const z = Math.min(6, Math.max(0.03, Math.min(w - inset, h - 44) / Math.max(208, span3)));
   p.camera.set((w + inset) / 2 - anchor.x * z, h / 2 + 22 - anchor.y * z, z, cx);
 }
-function buttonAt(p, mark, side, id) {
+function buttonAt(p, mark, side, id, left = mark.x - side / 2, top = mark.y - side / 2, height = side) {
   const elId = id + mark.site.key;
-  mark.tooltip ??= "role" in mark.site.source ? [mark.site.name, ...detail(p, mark.site, void 0)].join("\n") : mark.site.name;
-  const el = div213().absolute().left(mark.x - side / 2).top(mark.y - side / 2).size(side).id(elId).cursor_pointer().tooltip(mark.tooltip);
+  const el = div213().absolute().left(left).top(top).w(side).h(height).id(elId).cursor_pointer().tooltip(mark.tooltip ?? mark.site.name);
   return onPressClick(el, elId, (e, cx) => {
     if (p.camera.dragged) return;
     p.select(mark.site.target, cx);
@@ -107108,11 +107193,9 @@ function label2(p, mark, selected, w, top, left, urgent, failed) {
   const { site, color: color2 } = mark;
   const isMachine = site.target.kind === "machine";
   const t = p.t;
-  const target = buttonAt(p, mark, w, "atlas-label-").left(left).flex().flex_col().justify_center().top(top).h(isMachine ? 43 : 22).bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate).hover((s) => s.bg(t.hoverBg)).border_t(urgent ? RULE.medium : RULE.hairline).border_color(
+  const target = buttonAt(p, mark, w, "atlas-label-", left, top, isMachine ? 43 : 22).flex().flex_col().justify_center().bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate).hover((s) => s.bg(t.hoverBg)).border_t(urgent ? RULE.medium : RULE.hairline).border_color(
     urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : alpha(color2, "88")
-  ).px(SPACE.s6).text_center().child(
-    div213().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).text_color(urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : t.text).child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name)
-  );
+  ).px(SPACE.s6).text_center().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).text_color(urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : t.text).child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name);
   const m = site.source;
   const failedHere = p.index.attention.byMachine.get(m.id) ?? 0;
   if ("displayName" in m)

@@ -1,4 +1,4 @@
-import { type NativeElement, PathBuilder } from 'gpui-kit';
+import { type NativeElement, type Path, PathBuilder } from 'gpui-kit';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import type { Mark } from './index.ts';
 import type { Point, Site } from './positions.ts';
@@ -22,40 +22,57 @@ export function border(machine: Site, padding = 0) {
   return [...hullSide(points), ...hullSide(points.reverse())];
 }
 
+// A territory only changes when the hull or camera changes. Keep host paths,
+// never the elements that reference them, across animated planet frames.
+export class TerritoryPaths {
+  private readonly entries = new WeakMap<
+    Point[],
+    { x: number; y: number; zoom: number; paths: Path[] }
+  >();
+  get(points: Point[], p: SpatialProps) {
+    const { x, y, zoom } = p.camera;
+    const cached = this.entries.get(points);
+    if (cached && cached.x === x && cached.y === y && cached.zoom === zoom) return cached.paths;
+    const paths = [PathBuilder.fill(), PathBuilder.stroke(1)].map((builder) => {
+      for (const [i, point] of points.entries()) {
+        const left = x + point.x * zoom,
+          top = y + point.y * zoom;
+        if (!i) builder.move_to(left, top);
+        else builder.line_to(left, top);
+      }
+      builder.close();
+      return builder.build();
+    });
+    this.entries.set(points, { x, y, zoom, paths });
+    return paths;
+  }
+}
+
 export function domains(
   marks: ReadonlyMap<string, Mark>,
   p: SpatialProps,
   borders: ReadonlyMap<string, Point[]>,
+  cache: TerritoryPaths,
 ) {
   const result: NativeElement[] = [];
   for (const m of marks.values()) {
     if (m.site.target.kind !== 'machine') continue;
     const points = borders.get(m.site.key);
     if (!points) continue;
-    const outline = points.map((point) => ({
-      x: p.camera.x + point.x * p.camera.zoom,
-      y: p.camera.y + point.y * p.camera.zoom,
-    }));
+    const { x, y, zoom } = p.camera;
     if (
-      outline.every((v) => v.x < 0) ||
-      outline.every((v) => v.y < 0) ||
-      outline.every((v) => v.x > p.canvasWidth) ||
-      outline.every((v) => v.y > p.canvasHeight)
+      points.every((v) => x + v.x * zoom < 0) ||
+      points.every((v) => x + v.x * zoom > p.canvasWidth) ||
+      points.every((v) => y + v.y * zoom < 0) ||
+      points.every((v) => y + v.y * zoom > p.canvasHeight)
     )
       continue;
-    for (const [builder, opacity] of [
-      [PathBuilder.fill(), '14'],
-      [PathBuilder.stroke(1), '69'],
-    ] as const) {
-      for (let i = 0; i < outline.length; i++) {
-        const vertex = outline[i];
-        if (!vertex) continue;
-        if (i === 0) builder.move_to(vertex.x, vertex.y);
-        else builder.line_to(vertex.x, vertex.y);
-      }
-      builder.close();
+    for (const [i, path] of cache.get(points, p).entries()) {
       result.push(
-        globalThis.window.paint_path(builder.build(), alpha(m.color, opacity)).absolute().inset_0(),
+        globalThis.window
+          .paint_path(path, alpha(m.color, i === 0 ? '14' : '69'))
+          .absolute()
+          .inset_0(),
       );
     }
   }
