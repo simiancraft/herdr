@@ -126,11 +126,16 @@ export function renderAgentsSummary(
   return h_flex()
     .id('agents-summary')
     .items_center()
+    .min_w(SPACE.s0)
+    .whitespace_nowrap()
     .gap(SPACE.s4)
     .text_size(TEXT_SIZE.caption)
     .text_color(t.textDim)
     .child(
-      div().child(failures ? `${summaryParts.leading} · ${failures} failed` : summaryParts.leading),
+      div()
+        .min_w(SPACE.s0)
+        .truncate()
+        .child(failures ? `${summaryParts.leading} · ${failures} failed` : summaryParts.leading),
     )
     .child(div().child('·'))
     .child(

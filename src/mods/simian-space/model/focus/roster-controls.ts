@@ -91,10 +91,3 @@ export function rosterToolbar(width: number, order: AgentOrder, enabled = true) 
     };
   });
 }
-
-export function agentGrid(width: number, height: number) {
-  const available = width - (width < 306 ? 16 : 48);
-  const columns = Math.max(1, Math.min(5, Math.floor((available + 8) / 266)));
-  const rows = Math.max(1, Math.min(3, Math.floor((height - 220) / (width < 306 ? 320 : 290))));
-  return { columns, count: columns * rows };
-}

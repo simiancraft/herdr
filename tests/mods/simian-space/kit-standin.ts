@@ -652,6 +652,7 @@ export async function installKitStandin(): Promise<void> {
     release: () => true,
   });
   const makeScrollHandle = () => {
+    if (hostRenderDepth > 0) throw new Error('ScrollHandle.new() cannot run during render');
     const handle = {
       scrollToCalls: [] as number[],
       released: false,

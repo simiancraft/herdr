@@ -229,6 +229,8 @@ Show the counts beside **Agents**, for example **12 total · 2 need you · 3 uns
 
 Hide the context column when no agent reports it. In that case, append **Context not reported** to the wide summary only. **Flow** shows how many turns an agent finished and how long it waited for a person. It describes flow, not quality. Intervals nobody observed stay gaps, partly observed ones are marked, and nothing is extrapolated. At narrow widths stack the name, location, and current task. Select a row to inspect the agent and double-click to zoom.
 
+**Tiles** puts every agent into one scrolling area, in as many columns as fit. All tiles have one height: name, software, planet, usage, flow, and state keep their places, with or without data. A long name is cut; its tooltip shows it in full. The header above the tiles takes its rows from the width of the window alone, never from a number or note that changes; where the share of the helpers does not fit, it moves to the tooltip of the token line. Draw only the rows in view and one above and below. Keep the scroll position while numbers and states change and while the inspector opens or closes; the agent in use stays in view. A selection scrolls to its tile once, and a new sort order starts at the top. The wheel over a long stack of moons moves the stack until its end, then the tiles.
+
 
 ## 7 · Factory | Follow the work
 

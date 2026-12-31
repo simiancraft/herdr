@@ -6,6 +6,8 @@ import { cameraFields, selectionSubjectKey } from '../model/nav/state.ts';
 import { activeFactory } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { SimianSpaceSnapshot } from '../model/types.ts';
+import { StillParts } from './still-parts.ts';
+import { TileScroll } from './tile-scroll.ts';
 
 export interface ViewHandleCallbacks {
   onInputFocus: (kind: 'lane-search' | 'board-url') => void;
@@ -60,6 +62,13 @@ export class ViewHandles {
     cx.notify();
   }
   agentsScroll: VirtualListScrollHandle | null = null;
+  tileScroll: TileScroll | null = null;
+  readonly tileParts = new StillParts();
+  tendTiles(shown: boolean, cx: Context) {
+    if (!shown) return this.tileParts.release();
+    this.tileScroll?.watch(cx);
+    this.tileParts.flush(cx);
+  }
   laneScroll: VirtualListScrollHandle | null = null;
   private syncingFilter = false;
   private syncingBoardUrl = false;
@@ -70,6 +79,7 @@ export class ViewHandles {
     this.settingsScroll = ScrollHandle.new();
     this.factoryScroll = ScrollHandle.new();
     this.agentsScroll = VirtualListScrollHandle.new();
+    this.tileScroll = new TileScroll();
     this.laneScroll = VirtualListScrollHandle.new();
 
     this.laneSearchInput = InputState.new({ placeholder: 'Filter cards by #, title, or wait...' });
@@ -105,6 +115,9 @@ export class ViewHandles {
     this.factoryScroll = null;
     this.agentsScroll?.release();
     this.agentsScroll = null;
+    this.tileScroll?.release();
+    this.tileScroll = null;
+    this.tileParts.release();
     this.laneScroll?.release();
     this.laneScroll = null;
     this.laneSearchInput = null;

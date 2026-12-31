@@ -214,6 +214,10 @@ export default class SimianSpace extends View {
         this.skies.flush(tickCx);
         this.handles.noteBandScroll(tickCx);
         this.life.flush(tickCx, cameraFields(this.nav.camera).factoryId !== null);
+        this.handles.tendTiles(
+          this.nav.camera.tab === 'agents' && this.agentsView.layout === 'tiles',
+          tickCx,
+        );
         if (this.showsWorlds()) this.worlds.flush(tickCx);
         this.explorer.flush(tickCx);
         if (cameraFields(this.nav.camera).settingsSection === 'components')
