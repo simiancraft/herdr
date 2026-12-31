@@ -63,6 +63,7 @@ export type Camera =
       bodyId: string;
     }
   | { tab: 'factories'; factoryId: string | null }
+  | { tab: 'tree' }
   | { tab: 'agents' }
   | { tab: 'events' }
   | { tab: 'settings'; section: SettingsSection };
@@ -396,8 +397,9 @@ export function defaultCameraForTab(tab: TopTab): Camera {
       return { tab: 'universe', scale: 'all' };
     case 'factories':
       return { tab: 'factories', factoryId: null };
+    case 'tree':
     case 'agents':
-      return { tab: 'agents' };
+      return { tab };
     case 'events':
       return { tab: 'events' };
     case 'settings':
@@ -529,9 +531,10 @@ export function cameraFields(camera: Camera): {
         factoryId: camera.factoryId,
         settingsSection: null,
       };
+    case 'tree':
     case 'agents':
       return {
-        tab: 'agents',
+        tab: camera.tab,
         scale: 'all',
         machineId: null,
         systemId: null,

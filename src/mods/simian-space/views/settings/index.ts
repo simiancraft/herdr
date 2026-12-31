@@ -10,6 +10,7 @@
 
 import type { Context, NativeElement } from 'gpui-kit';
 import type { AboutOpenError, AboutTargetId } from '../../model/about.ts';
+import { ICONS } from '../../model/assets.ts';
 import { resolveSettingsSection, visibleSettingsSections } from '../../model/nav/settings.ts';
 import type { SettingsSection } from '../../model/types.ts';
 import { type TabItem, tabs } from '../../ui/tabs.ts';
@@ -40,6 +41,17 @@ export function renderSettingsScreen(props: SettingsScreenProps): NativeElement 
   const sectionItems: TabItem[] = sections.map((sec) => ({
     id: `settings-sec-${sec.id}`,
     label: sec.label,
+    icon:
+      props.canvasWidth < 380
+        ? null
+        : {
+            components: ICONS.components,
+            guide: ICONS.universe,
+            about: ICONS.brandSimiancraft,
+            backgrounds: ICONS.settings,
+            factories: ICONS.factory,
+          }[sec.id],
+    orientation: props.canvasWidth >= 520 ? 'stacked' : 'horizontal',
     selected: activeSection === sec.id,
     focused: props.focusedMemberId === `settings-sec-${sec.id}`,
     size: props.narrowWindow ? 'sm' : 'md',
@@ -50,9 +62,9 @@ export function renderSettingsScreen(props: SettingsScreenProps): NativeElement 
   const sectionsNavZone = tabs(props.t, {
     id: 'settings-section-tabs',
     items: sectionItems,
-    gap: SPACE.s6,
+    gap: SPACE.s10,
     wrap: true,
-    fullWidth: false,
+    fullWidth: true,
   });
 
   const contentZone = resolveSectionContentZone(props, activeSection);

@@ -67,16 +67,17 @@ afterEach(() => {
 });
 
 describe('NAV_DESTINATIONS single source of truth', () => {
-  test('rail, number keys, and focus path all derive from the same 5-entry destination table', () => {
+  test('rail, number keys, and focus path all derive from the same 6-entry destination table', () => {
     expect(NAV_DESTINATIONS.map((d) => d.id)).toEqual([
       'universe',
+      'tree',
       'factories',
       'agents',
       'events',
       'settings',
     ]);
 
-    // 1. Number keys 1..5 match NAV_DESTINATIONS in order; 6 is unassigned until Tree joins.
+    // 1. Number keys 1..6 match NAV_DESTINATIONS in order.
     for (let i = 0; i < NAV_DESTINATIONS.length; i += 1) {
       const dest = NAV_DESTINATIONS[i];
       if (!dest) continue;
@@ -162,7 +163,7 @@ describe('Settings screen and sections', () => {
     expect(resolveSettingsSection('about')).toBe('about');
   });
 
-  test('switches sections with Back history, preserves Components search, renders calm Guide placeholder, and opens About via footer i', () => {
+  test('switches sections with Back history, preserves Components search, renders calm Guide, and opens About via footer i', () => {
     const openedUrls: string[] = [];
     let nextOpenError: string | null = null;
     herdrMock.props = () => ({ demo: true, overlay: 'ov-nav1' });
@@ -183,9 +184,7 @@ describe('Settings screen and sections', () => {
       expect(findById(root, 'settings-about-section')).not.toBeNull();
       expect(findById(root, 'settings-sec-factories')).toBeNull();
       expect(findById(root, 'settings-sec-backgrounds')).toBeNull();
-      expect(collectText(findById(root, 'view-title') as RecordedNode).join(' ')).toContain(
-        'SETTINGS',
-      );
+      expect(findById(root, 'view-title')?.srcPath).toBe('mods/simian-space/title-settings.svg');
       expect(
         findById(root, 'settings-about-title')?.calls.some(
           (c) => c.method === 'accessibility_label' && c.args[0] === ABOUT_TITLE,
@@ -206,14 +205,12 @@ describe('Settings screen and sections', () => {
         'No default browser configured',
       );
 
-      // Switch to Guide -> calm placeholder sentence, zero clickable links inside Guide card.
+      // Switch to Guide -> map controls, zero clickable links inside Guide card.
       clickNode(root, 'settings-sec-guide', cx);
       root = view.render();
       const guideSection = findById(root, 'settings-guide-section') as RecordedNode;
       expect(guideSection).not.toBeNull();
-      expect(collectText(guideSection).join(' ')).toContain(
-        'The guide is being written. It will appear here.',
-      );
+      expect(collectText(guideSection).join(' ')).toContain('Drag to pan.');
       expect(findNodes(guideSection, (n) => n.onClick !== null)).toHaveLength(0);
 
       // Switch to Components -> Components screen + search live inside Settings.
@@ -244,8 +241,8 @@ describe('Settings screen and sections', () => {
       root = view.render();
       expect(findById(root, 'settings-screen-root')).toBeNull();
 
-      // Number key '5' opens Settings at Components (with the retained search still present!).
-      root.onKeyDown?.({ key: '5', is_held: false }, cx);
+      // Number key '6' opens Settings at Components (with the retained search still present!).
+      root.onKeyDown?.({ key: '6', is_held: false }, cx);
       root = view.render();
       expect(findById(root, 'settings-screen-root')).not.toBeNull();
       expect(findById(root, 'components-entry-flow-graph')).not.toBeNull();

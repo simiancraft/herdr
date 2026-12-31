@@ -135,27 +135,27 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Live narrow Universe workspace (870x535)',
-    '5b36133eb28c7e91762e8cc5109e31022325f175ffbfc0c4346d932c5e7a403a',
+    '08d8b5ce17b705934dbbda620f27b011c786ff0a79800f50003488cafbe685a4',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    'c85a6ea4e7f0df69825983190747ee258e9d436237da921dda727d0722fcab7c',
+    'd270def933268573479f9e105a44df55cc9af39eec442aa24214c0a42b0f4aec',
   ],
   [
     'Live narrow System workspace (870x535)',
-    '9f28e465de2429492ef60a8c04277b70287615dc30e4096b1070809a4117201d',
+    'dab47703e109b929e067d457b4dc73e3cc109a8f7ebc2e5b64e6d052395f1f4b',
   ],
   [
     'System workspace under Context scan (870x535)',
-    'e41b3c54f2679b6750d697c5faa1cd7e292f2ed633add2cafd64a8bf05ebb548',
+    'bc7e1f0fe2ff3309b2aa502bb322ff72301971f496d247f203f5928bb4f9b199',
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    '686033b46e0d9b22c1d47743490acb8b4d1ba1885c76412b413af0b4aacf9351',
+    'f96d7cc5d0975b5511a5ceb7fce4b90412ea1ea78da736bc2b7578cd3fe75abf',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    '5f7ec97d35b6cde031cbea594c513b8a819c7d720dc4d2a5f2b9686e5446de38',
+    '90ed99bf796d44f4c42ac4a96bf9f4e1aa49e2c99ce5fce521e6bc35c028ea8e',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
@@ -184,15 +184,15 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Settings About page (650x535)',
-    '298d8278063bbab30074268d31731f65935b24850a05ec532334a56b55a72bb9',
+    'bb9a0bcf4a03cdd040ca85433bebafb7e10c1785f359baa32b6c9b167b9571b7',
   ],
   [
     'Settings About page (1280x800)',
-    '8a03e224763afae94521dc3b438dfa4225e64da6b6c542c40cc6e13f9d3d2a6a',
+    'f6ec0879521b98bffe25868626173111aa831c1e52f1a73825f57e24c1b7a0d3',
   ],
   [
     'Left rail Factory card (wide)',
-    'f94b8251ccdd611cdc06b9a59bb5836f3096dd026be8a74ed5cae9034a38112a',
+    '094e1b0f9d11c4ea53d535889c8cccb6de7407bbeb00d115f3f2900625c13b75',
   ],
   [
     'Station inspector lane (172 cards)',

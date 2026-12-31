@@ -42,16 +42,17 @@ export function spatialStage(
     .px(SPACE.s6)
     .h(40)
     .bg(t.scrimSoft);
-  for (const k of ['atlas', 'tree', 'cards'] as const)
-    toolbar.child(
-      toggleChip(t, {
-        id: `spatial-${k}`,
-        label: { atlas: 'Universe', tree: 'Tree', cards: 'Cards' }[k],
-        active: k === mode,
-        size: 'sm',
-        onClick: (cx) => change(k, cx),
-      }),
-    );
+  if (mode !== 'tree')
+    for (const k of ['atlas', 'cards'] as const)
+      toolbar.child(
+        toggleChip(t, {
+          id: `spatial-${k}`,
+          label: { atlas: 'Map', cards: 'Cards' }[k],
+          active: k === mode,
+          size: 'sm',
+          onClick: (cx) => change(k, cx),
+        }),
+      );
   toolbar.child(div().flex_1());
   const stage = div().relative().flex_1().min_h(0).w_full().overflow_hidden().child(scene);
   if (mode !== 'cards') {

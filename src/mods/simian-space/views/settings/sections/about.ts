@@ -7,7 +7,7 @@
 
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
-import { div, svg } from 'gpui-kit';
+import { div, image, svg } from 'gpui-kit';
 import {
   ABOUT_BYLINE_BRAND,
   ABOUT_BYLINE_PREFIX,
@@ -18,6 +18,7 @@ import {
   type AboutTargetId,
   findAboutLinkByMemberId,
 } from '../../../model/about.ts';
+import { ART } from '../../../model/assets.ts';
 import { alert } from '../../../ui/alert.ts';
 import { displayTitle } from '../../../ui/display-title.ts';
 import { applyKeyboardFocusMark } from '../../../ui/focus.ts';
@@ -27,7 +28,7 @@ import { separator } from '../../../ui/separator.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { CONTROL, HEADING_FONT, ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 
-const ABOUT_PAGE_MAX_W = 560;
+const ABOUT_PAGE_MAX_W = 620;
 const SHOW_DETAIL_MIN_W = 360;
 const EXTERNAL_ARROW = '↗';
 
@@ -54,13 +55,9 @@ export function renderSettingsAboutSection(props: SettingsAboutSectionProps): Na
     .w_full()
     .gap(SPACE.s4)
     .child(renderSignatureRow(props, signatureLink, launchAvailable))
-    .child(div().w_full().py(SPACE.s4).child(separator(t)))
-    .child(
-      v_flex()
-        .w_full()
-        .children(
-          secondaryLinks.map((link) => renderLinkRow(props, link, launchAvailable, showRowDetail)),
-        ),
+    .child(separator(t))
+    .children(
+      secondaryLinks.map((link) => renderLinkRow(props, link, launchAvailable, showRowDetail)),
     );
 
   if (focusedLink !== null) {
@@ -110,26 +107,34 @@ export function renderSettingsAboutSection(props: SettingsAboutSectionProps): Na
     );
   }
 
-  const pageCard = div()
-    .id('settings-about-section')
-    .w_full()
-    .max_w(ABOUT_PAGE_MAX_W)
-    .child(
-      panel(t, {
-        surface: 'dense',
-        padding: 'lg',
-        gap: 'md',
-        headerZone: displayTitle(ABOUT_TITLE, 14, t.text).id('settings-about-title'),
-        contentZone: bodyZone,
-      }),
-    );
+  const pageCard = panel(t, {
+    surface: 'dense',
+    id: 'settings-about-section',
+    fullWidth: true,
+    maxWidth: ABOUT_PAGE_MAX_W,
+    padding: 'lg',
+    gap: 'md',
+    headerZone: v_flex()
+      .w_full()
+      .items_center()
+      .gap(SPACE.s12)
+      .py(SPACE.s16)
+      .child(
+        image(ART.galaxy)
+          .size(narrowWindow ? 96 : 152)
+          .flex_none(),
+      )
+      .child(displayTitle(ABOUT_TITLE, narrowWindow ? 11 : 16, t.text).id('settings-about-title')),
+    contentZone: bodyZone,
+  });
 
   return scrollArea({
     id: 'settings-about-scroll',
     fullHeight: true,
     padding: narrowWindow ? SPACE.s12 : SPACE.s20,
     gap: SPACE.s12,
-    itemZones: [v_flex().w_full().child(pageCard)],
+    align: 'center',
+    itemZones: [pageCard],
   });
 }
 
@@ -176,15 +181,7 @@ function renderSignatureRow(
     .gap(SPACE.s10)
     .items_center()
     .text_color(t.textMuted)
-    .child(
-      h_flex()
-        .w(CONTROL.dialogLogoSize)
-        .h(CONTROL.dialogLogoSize)
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .child(svg(link.icon).size(CONTROL.dialogLogoSize).flex_none().text_color(t.text)),
-    )
+    .child(svg(link.icon).size(CONTROL.dialogLogoSize).flex_none().text_color(t.text))
     .child(v_flex().flex_1().min_w(SPACE.s0).gap(SPACE.s4).child(bylineZone).child(siteLine));
 
   attachLinkBehavior(row, t, link, launchAvailable, props.onOpenLink);

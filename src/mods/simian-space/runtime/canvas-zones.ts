@@ -160,6 +160,7 @@ export function renderActiveCanvasZone(
   const cam = cameraFields(nav.camera);
 
   switch (cam.tab) {
+    case 'tree':
     case 'universe': {
       const show = deps.explorer ? deps.explorer.render.bind(deps.explorer) : renderUniverseCanvas;
       return show({

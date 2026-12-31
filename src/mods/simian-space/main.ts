@@ -71,39 +71,43 @@ export default class SimianSpace extends View {
   private readonly agentsView = new AgentRosterView();
   private readonly worlds = new AgentWorlds();
   private readonly preview = new TerminalPreview();
-  private readonly explorer = new Explorer(this.worlds, (target, cx) => {
-    switch (target.kind) {
-      case 'body':
-        this.dispatch({ type: 'select-body', bodyId: target.bodyId }, cx);
-        break;
-      case 'machine':
-        this.dispatch({ type: 'select-machine', machineId: target.machineId }, cx);
-        break;
-      case 'system':
-        this.dispatch({ type: 'select-system', systemId: target.systemId }, cx);
-        break;
-      case 'exchange':
-        this.dispatch({ type: 'select-exchange', exchangeId: target.exchangeId }, cx);
-        break;
-      case 'none':
-        this.dispatch({ type: 'close-inspector' }, cx);
-        break;
-      case 'workstation':
-        throw new Error('TODO: Not implemented yet');
-      case 'station':
-        throw new Error('TODO: Not implemented yet');
-      case 'unclassified':
-        throw new Error('TODO: Not implemented yet');
-      case 'decisions':
-        throw new Error('TODO: Not implemented yet');
-      case 'card':
-        throw new Error('TODO: Not implemented yet');
-      case 'attention':
-        throw new Error('TODO: Not implemented yet');
-      case 'event':
-        throw new Error('TODO: Not implemented yet');
-    }
-  });
+  private readonly explorer = new Explorer(
+    this.worlds,
+    (target, cx) => {
+      switch (target.kind) {
+        case 'body':
+          this.dispatch({ type: 'select-body', bodyId: target.bodyId }, cx);
+          break;
+        case 'machine':
+          this.dispatch({ type: 'select-machine', machineId: target.machineId }, cx);
+          break;
+        case 'system':
+          this.dispatch({ type: 'select-system', systemId: target.systemId }, cx);
+          break;
+        case 'exchange':
+          this.dispatch({ type: 'select-exchange', exchangeId: target.exchangeId }, cx);
+          break;
+        case 'none':
+          this.dispatch({ type: 'close-inspector' }, cx);
+          break;
+        case 'workstation':
+          throw new Error('TODO: Not implemented yet');
+        case 'station':
+          throw new Error('TODO: Not implemented yet');
+        case 'unclassified':
+          throw new Error('TODO: Not implemented yet');
+        case 'decisions':
+          throw new Error('TODO: Not implemented yet');
+        case 'card':
+          throw new Error('TODO: Not implemented yet');
+        case 'attention':
+          throw new Error('TODO: Not implemented yet');
+        case 'event':
+          throw new Error('TODO: Not implemented yet');
+      }
+    },
+    (tab, cx) => this.dispatch({ type: 'switch-tab', tab }, cx),
+  );
   private readonly debug = new DebugController();
   private readonly components = new ComponentsController();
   private readonly renderMeter = new RenderMeter();
@@ -208,6 +212,7 @@ export default class SimianSpace extends View {
     this.nav = createInitialNavState(this.modProps);
     const initialTab = cameraFields(this.nav.camera).tab;
     this.focus.init(cx, { isOverlay: this.modProps.overlay !== null, initialTab });
+    if (initialTab === 'tree') this.explorer.enter('tree');
     this.components.init();
     this.handles.init({
       onInputFocus: (kind) => this.focus.onInputFocus(kind),
@@ -223,7 +228,12 @@ export default class SimianSpace extends View {
     if (!isChecking()) {
       this.syncFactories(cx);
       if (this.showsWorlds()) this.worlds.prepare(cx);
-      if (this.modProps.initialScale && this.modProps.initialScale !== 'all') this.explorer.cards();
+      if (
+        initialTab === 'universe' &&
+        this.modProps.initialScale &&
+        this.modProps.initialScale !== 'all'
+      )
+        this.explorer.cards();
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
         this.snapshots.nowMs = Date.now();
         if (!isWindowVisible()) return;
@@ -263,7 +273,10 @@ export default class SimianSpace extends View {
 
   private showsWorlds(nav: NavState = this.nav) {
     return (
-      nav.camera.tab === 'agents' || nav.camera.tab === 'universe' || nav.selection.kind === 'body'
+      nav.camera.tab === 'tree' ||
+      nav.camera.tab === 'agents' ||
+      nav.camera.tab === 'universe' ||
+      nav.selection.kind === 'body'
     );
   }
 
@@ -305,6 +318,15 @@ export default class SimianSpace extends View {
       next.camera.scale !== 'all'
     )
       this.explorer.cards();
+    else if (
+      prev.camera.tab !== next.camera.tab &&
+      (next.camera.tab === 'tree' || next.camera.tab === 'universe')
+    ) {
+      this.explorer.enter(
+        next.camera.tab,
+        prev.camera.tab === 'tree' || prev.camera.tab === 'universe' ? prev.selection : undefined,
+      );
+    }
     this.syncFactories(cx);
     if (next.laneFilter !== prev.laneFilter) this.handles.syncFilter(next.laneFilter);
     this.handles.syncScroll(prev, next, snapshot, index);
@@ -510,7 +532,7 @@ export default class SimianSpace extends View {
       .on_action(ACTION_ESCAPE, (_e, cx) => {
         if (preview.handleEscape(cx)) return;
         if (
-          activeTab === 'universe' &&
+          (activeTab === 'universe' || activeTab === 'tree') &&
           this.nav.selection.kind === 'none' &&
           this.explorer.dismiss(cx)
         )

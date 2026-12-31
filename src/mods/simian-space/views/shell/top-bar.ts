@@ -60,9 +60,12 @@ function renderLeftCluster(
   focusedId: string | null,
 ): NativeElement {
   const { t, tab, scale } = props;
-  const viewTitle = showsFactoryOverview(props.snapshot, tab, props.factoryId)
-    ? 'FACTORIES'
-    : viewTitleFor(tab, scale);
+  const viewTitle =
+    tab === 'factories' &&
+    (showsFactoryOverview(props.snapshot, tab, props.factoryId) ||
+      props.snapshot.factories.length === 0)
+      ? 'FACTORIES'
+      : viewTitleFor(tab, scale);
   const narrowUniverseContext =
     tab === 'universe' && props.narrowWindow
       ? scale === 'galaxy' && machine !== null

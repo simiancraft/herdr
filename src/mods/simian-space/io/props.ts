@@ -65,6 +65,7 @@ function parseInitialTab(
   }
   if (
     rawTab === 'universe' ||
+    rawTab === 'tree' ||
     rawTab === 'factories' ||
     rawTab === 'agents' ||
     rawTab === 'events'

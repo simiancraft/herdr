@@ -31,7 +31,13 @@ export class Explorer {
   private animated = false;
   private readonly worlds: AgentWorlds;
   private readonly select: (target: SelectionTarget, cx: Context) => void;
-  constructor(worlds: AgentWorlds, select: (target: SelectionTarget, cx: Context) => void) {
+  private readonly switchTab: (tab: 'tree' | 'universe', cx: Context) => void;
+  constructor(
+    worlds: AgentWorlds,
+    select: (target: SelectionTarget, cx: Context) => void,
+    switchTab: (tab: 'tree' | 'universe', cx: Context) => void,
+  ) {
+    this.switchTab = switchTab;
     this.worlds = worlds;
     this.select = select;
   }
@@ -98,6 +104,19 @@ export class Explorer {
     this.cameras.atlas.stop();
     this.cameras.tree.stop();
   }
+  enter(tab: 'tree' | 'universe', selection?: SelectionTarget) {
+    const mode = tab === 'tree' ? 'tree' : 'atlas';
+    if (this.mode === mode) return;
+    this.cameras[this.mode === 'tree' ? 'tree' : 'atlas'].stop();
+    this.mode = mode;
+    this.frozen = null;
+    const target = selection && selection.kind !== 'none' ? selection : this.chosen;
+    this.reveal =
+      target.kind === 'body' || target.kind === 'system' || target.kind === 'machine'
+        ? target
+        : null;
+    this.chosen = this.reveal ?? { kind: 'none' };
+  }
   cards() {
     this.mode = 'cards';
     this.frozen = null;
@@ -119,6 +138,12 @@ export class Explorer {
     }
     const change = (next: Projection, cx: Context, target?: SelectionTarget) => {
       if (next === mode) return;
+      if (next === 'tree' || mode === 'tree') {
+        const tab = next === 'tree' ? 'tree' : 'universe';
+        this.enter(tab, target ?? selection);
+        this.switchTab(tab, cx);
+        return;
+      }
       camera.stop();
       this.mode = next;
       this.frozen = null;
