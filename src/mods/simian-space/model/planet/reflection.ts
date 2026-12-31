@@ -22,6 +22,16 @@ export function buildReflection(
     in2: clouds,
   });
   const water = project(graph, exposedWater, uv, 'water', resolved?.geometry);
+  return buildScreenReflection(graph, water, globe, resolved);
+}
+
+/** Shared screen stage; callers supply already projected exposed water. */
+export function buildScreenReflection(
+  graph: FilterGraph,
+  water: Field<'screen', 'opacity'>,
+  globe: Field<'screen', 'color'>,
+  resolved?: ResolvedPlanet,
+) {
   const halfwayCosine = graph.add(
     'feColorMatrix',
     {

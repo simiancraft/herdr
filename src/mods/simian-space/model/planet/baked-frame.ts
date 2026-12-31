@@ -1,8 +1,13 @@
+import { buildAtmosphere } from './atmosphere.ts';
+import { buildDaylight } from './daylight.ts';
 import { type PlanetDefinition, range } from './definition.ts';
-import { element } from './graph.ts';
+import { element, FilterGraph } from './graph.ts';
+import { buildNormals } from './normals.ts';
+import { buildScreenReflection } from './reflection.ts';
 import { adaptRenderer, type Renderer } from './renderer.ts';
 import { resolvePlanet } from './resolve.ts';
 import { serialize } from './serialize.ts';
+import { buildCloudShadow } from './weather.ts';
 
 interface PlanetPaths {
   readonly surface: string;
@@ -28,9 +33,9 @@ export function framePlanet(
 ): string {
   range(phase, 0, 1, 'Phase');
   const p = phase === 1 ? 0 : phase;
-  const { geometry, light } = resolvePlanet(definition);
+  const resolved = resolvePlanet(definition);
+  const { geometry } = resolved;
   const radius = geometry.radius;
-  const image = (href: string) => element('image', { href, width: '896', height: '896' });
   const tile = (id: string, href: string, offset: number) =>
     element(
       'g',
@@ -79,58 +84,43 @@ export function framePlanet(
       ['lowWeather', 'highWeather'].map((name) => element('feMergeNode', { in: name })),
     ),
     element('feGaussianBlur', { in: 'combinedWeather', stdDeviation: '1.5', result: 'weather' }),
-    element('feOffset', { in: 'weather', ...light.shadow, result: 'offset' }),
-    element('feColorMatrix', {
-      in: 'offset',
-      values: '0 0 0 0 .01 0 0 0 0 .05 0 0 0 0 .1 0 0 0 .55 0',
-      result: 'shadow',
-    }),
     element(
       'feMerge',
       { result: 'composite' },
-      ['globe', 'shadow', 'weather'].map((name) => element('feMergeNode', { in: name })),
+      ['globe', 'shadows', 'weather'].map((name) => element('feMergeNode', { in: name })),
     ),
     input('#water', 'water'),
     project('water', 'ocean'),
     element('feComposite', { in: 'ocean', in2: 'weather', operator: 'out', result: 'exposed' }),
-    input(paths.glint, 'glint'),
-    element('feComposite', { in: 'glint', in2: 'exposed', operator: 'in', result: 'reflection' }),
-    element('feBlend', {
-      in: 'reflection',
-      in2: 'composite',
-      mode: 'screen',
-      result: 'reflective',
-    }),
-    input(paths.light, 'light'),
-    element('feBlend', { in: 'light', in2: 'reflective', mode: 'multiply', result: 'lit' }),
-    input(paths.air, 'air'),
-    element('feBlend', { in: 'lit', in2: 'air', mode: 'screen' }),
-    element(
-      'feComponentTransfer',
-      {},
-      ['R', 'G', 'B'].map((channel) =>
-        element(`feFunc${channel}`, {
-          type: 'gamma',
-          amplitude: '1',
-          exponent: '.72',
-          offset: '0',
-        }),
-      ),
-    ),
   ];
+  const graph = new FilterGraph();
+  let globe = graph.source;
+  for (const node of nodes.slice(0, -1)) {
+    const field = graph.add(node.kind, node.attributes, 'screen', 'color', {}, node.children);
+    if (node.attributes.result === 'composite') globe = field;
+    if (node.attributes.result === 'weather') buildCloudShadow(graph, field, resolved);
+  }
+  const water = graph.add(
+    'feComposite',
+    { in: 'ocean', in2: 'weather', operator: 'out', result: 'exposed' },
+    'screen',
+    'opacity',
+  );
+  const reflective = buildScreenReflection(graph, water, globe, resolved);
+  const { softLight, lit } = buildDaylight(graph, reflective, resolved);
+  buildAtmosphere(graph, softLight, lit, resolved);
+  const normals = buildNormals(geometry);
   const root = element('svg', { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 896 896' }, [
     element('defs', {}, [
       tile('surface', paths.surface, p),
       tile('water', paths.water, p),
       tile('clouds', paths.clouds, (2 * p) % 1),
       tile('high-clouds', paths.highClouds ?? paths.clouds, (3 * p) % 1),
-      element('clipPath', { id: 'disc' }, [
-        element('circle', { cx: '448', cy: '448', r: String(radius) }),
-      ]),
+      ...normals.definitions,
       element(
         'filter',
         {
-          id: 'sphere',
+          id: 'planet',
           x: '0',
           y: '0',
           width: '896',
@@ -138,12 +128,10 @@ export function framePlanet(
           filterUnits: 'userSpaceOnUse',
           'color-interpolation-filters': 'sRGB',
         },
-        nodes,
+        graph.primitives,
       ),
     ]),
-    element('g', { 'clip-path': 'url(#disc)' }, [
-      element('g', { filter: 'url(#sphere)' }, [image(paths.surface)]),
-    ]),
+    normals.content,
   ]);
   return serialize(adaptRenderer(root, renderer, size));
 }

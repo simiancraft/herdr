@@ -4202,6 +4202,9 @@ function buildReflection(graph, height, clouds, uv, globe, resolved) {
     in2: clouds
   });
   const water = project(graph, exposedWater, uv, "water", resolved?.geometry);
+  return buildScreenReflection(graph, water, globe, resolved);
+}
+function buildScreenReflection(graph, water, globe, resolved) {
   const halfwayCosine = graph.add(
     "feColorMatrix",
     {
@@ -4450,10 +4453,19 @@ function buildWeather(graph, surface, resolved, motion = motionAt()) {
     { in: cloudDensity }
   );
   const clouds = translate(graph, cloudsBase, "clouds", 0, motion, 0.08);
+  const shadows = buildCloudShadow(graph, clouds, resolved);
+  const flat = graph.add("feMerge", { result: "flat" }, "flat", "color", {}, [
+    graph.mergeNode(surface),
+    graph.mergeNode(shadows),
+    graph.mergeNode(clouds)
+  ]);
+  return { clouds, flat };
+}
+function buildCloudShadow(graph, clouds, resolved) {
   const offsetClouds = graph.add(
     "feOffset",
     resolved?.light.shadow ?? { dx: "1.6", dy: "1.1" },
-    "flat",
+    clouds.space,
     "color",
     {
       in: clouds
@@ -4462,16 +4474,11 @@ function buildWeather(graph, surface, resolved, motion = motionAt()) {
   const shadows = graph.add(
     "feColorMatrix",
     { values: "0 0 0 0 .01 0 0 0 0 .05 0 0 0 0 .1 0 0 0 .55 0", result: "shadows" },
-    "flat",
+    clouds.space,
     "color",
     { in: offsetClouds }
   );
-  const flat = graph.add("feMerge", { result: "flat" }, "flat", "color", {}, [
-    graph.mergeNode(surface),
-    graph.mergeNode(shadows),
-    graph.mergeNode(clouds)
-  ]);
-  return { clouds, flat };
+  return shadows;
 }
 
 // src/mods/simian-space/model/planet/render.ts

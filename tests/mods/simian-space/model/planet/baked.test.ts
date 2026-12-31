@@ -77,3 +77,13 @@ test('sphere slices match synchronous output and stop at synthetic deadlines', (
   }
   expect(job.result()).toEqual(bakePlanetSphere(definition, 32));
 });
+
+test('turning screen graph uses shared lighting instead of cached light pictures', () => {
+  const svg = framePlanet(definition, 0, 256, paths);
+  expect(svg).toContain('result="softLight"');
+  expect(svg).toContain('result="reflective"');
+  expect(svg).toContain('result="air"');
+  expect(svg).not.toContain('exponent=".72"');
+  expect(svg).not.toContain('href="/light.png"');
+  expect(svg).not.toContain('href="/glint.png"');
+});
