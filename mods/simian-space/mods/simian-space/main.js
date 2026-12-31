@@ -927,7 +927,7 @@ function precheckFailureResult(reason) {
 
 // src/mods/simian-space/model/assets.ts
 var ART = {
-  sky: "mods/simian-space/sky.jpg",
+  sky: "mods/simian-space/sky.svg",
   galaxy: "mods/simian-space/galaxy.webp",
   system: "mods/simian-space/system.png",
   orbit: "mods/simian-space/orbit.svg",
@@ -13124,7 +13124,7 @@ var RAIL_NARROW_W = 196;
 var TOP_BAR_H = CONTROL.topBarH;
 var BOTTOM_BAR_H = CONTROL.bottomBarH;
 var NARROW_BREAKPOINT_W = 960;
-var SKY_ASPECT = 1920 / 1080;
+var SKY_ASPECT = 1456 / 816;
 function computeCanvasBudget(viewportWidth, viewportHeight, inspectorOpen, panelInspectorWidth) {
   const narrowWindow = viewportWidth < NARROW_BREAKPOINT_W;
   const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;

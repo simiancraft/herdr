@@ -4,7 +4,7 @@
  */
 
 export const ART = {
-  sky: 'mods/simian-space/sky.jpg',
+  sky: 'mods/simian-space/sky.svg',
   galaxy: 'mods/simian-space/galaxy.webp',
   system: 'mods/simian-space/system.png',
   orbit: 'mods/simian-space/orbit.svg',

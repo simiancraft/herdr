@@ -10,7 +10,7 @@ export const RAIL_NARROW_W = 196;
 export const TOP_BAR_H = CONTROL.topBarH;
 export const BOTTOM_BAR_H = CONTROL.bottomBarH;
 const NARROW_BREAKPOINT_W = 960;
-const SKY_ASPECT = 1920 / 1080;
+const SKY_ASPECT = 1456 / 816;
 
 interface CanvasBudget {
   narrowWindow: boolean;
