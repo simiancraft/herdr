@@ -249,7 +249,7 @@ export function renderSettingsGuideSection(p: SettingsGuideSectionProps): Native
     .child(copy('Color · provider / model'))
     .child(copy('Clouds · context used'))
     .child(copy('☾ Moon · child agent or helper'))
-    .child(copy('Faster orbits · more tokens written per minute'))
+    .child(copy('Faster orbits · more new input and output tokens per minute'))
     .child(copy('Turn on Read session records for cloud cover and orbit speeds in Live.'))
     .child(
       h_flex()

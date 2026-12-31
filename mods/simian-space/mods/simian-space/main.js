@@ -38179,6 +38179,11 @@ function reportedTokenRate(body) {
   const written = body.rates?.writtenPerMin;
   return written == null ? null : written / 60;
 }
+function mapTokensPerMinute({ rates }) {
+  if (rates?.readPerMin == null && rates?.writtenPerMin == null) return null;
+  const fresh = Math.max(0, (rates?.readPerMin ?? 0) - (rates?.readCachedPerMin ?? 0));
+  return fresh + (rates?.writtenPerMin ?? 0);
+}
 function modelScale(body) {
   const model = body.modelName?.toLowerCase() ?? "";
   if (/\bfable\b/.test(model)) return 1.4;
@@ -38197,7 +38202,7 @@ var OrbitPhases = class {
     this.moving = false;
   }
   phase(body, now, enabled) {
-    const period = enabled && body.status === "working" ? orbitalPeriodMs(reportedTokenRate(body)) : null;
+    const period = enabled && body.status === "working" ? mapPeriodMs(mapTokensPerMinute(body)) : null;
     const prev = this.phases.get(body.id);
     const dt = prev ? Math.max(0, now - prev.time) : 0;
     const angle = ((prev?.angle ?? 0) + (prev?.period && dt < 500 ? dt * 2 * Math.PI / prev.period : 0)) % (2 * Math.PI);
@@ -38209,6 +38214,13 @@ var OrbitPhases = class {
     for (const key of this.phases.keys()) if (!live.has(key)) this.phases.delete(key);
   }
 };
+function mapPeriodMs(tokensPerMinute) {
+  if (tokensPerMinute === null || !Number.isFinite(tokensPerMinute) || tokensPerMinute <= 0)
+    return null;
+  const activity = Math.min(1, tokensPerMinute / 2e5);
+  const degreesPerSecond = 4 + 20 * activity;
+  return 36e4 / degreesPerSecond;
+}
 
 // src/mods/simian-space/views/agents/parts/portrait.ts
 function providerMark(body, identity2 = agentIdentity(body)) {
@@ -50246,7 +50258,7 @@ function renderSettingsGuideSection(p) {
     rows.push(row2);
   }
   const footer = v_flex51().gap(SPACE.s12).w_full().child(section("How to read a planet"));
-  const legend = v_flex51().flex_1().min_w(0).gap(SPACE.s6).child(copy("Color · provider / model")).child(copy("Clouds · context used")).child(copy("☾ Moon · child agent or helper")).child(copy("Faster orbits · more tokens written per minute")).child(copy("Turn on Read session records for cloud cover and orbit speeds in Live.")).child(
+  const legend = v_flex51().flex_1().min_w(0).gap(SPACE.s6).child(copy("Color · provider / model")).child(copy("Clouds · context used")).child(copy("☾ Moon · child agent or helper")).child(copy("Faster orbits · more new input and output tokens per minute")).child(copy("Turn on Read session records for cloud cover and orbit speeds in Live.")).child(
     h_flex51().flex_wrap().gap(SPACE.s8).children(
       ["working", "blocked", "done"].map(
         (status) => statusBadge(t, status, { compact: true })
@@ -102429,7 +102441,7 @@ function tracks2(p, marks, lanes) {
     } else if ("role" in site.source && p.camera.zoom > 0.48) {
       const radius2 = Math.hypot(x - parent.x, y - parent.y);
       if (!visible(p, parent, radius2)) continue;
-      const missing = reportedTokenRate(site.source) === null;
+      const missing = mapTokensPerMinute(site.source) === null;
       const path = missing ? unreported : orbits;
       path.move_to(parent.x - radius2, parent.y).arc_to(radius2, radius2, 0, false, true, parent.x + radius2, parent.y).arc_to(radius2, radius2, 0, false, true, parent.x - radius2, parent.y);
       if (missing) unknown = true;
