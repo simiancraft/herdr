@@ -80,6 +80,27 @@ describe('Tree canvas', () => {
     expect(small.y + forest.height * small.zoom).toBeLessThanOrEqual(488 - 44);
   });
 
+  test('machines alone do not consume the first agent reveal', () => {
+    const { props, draw } = harness();
+    props.index = indexSnapshot({ ...snapshot, bodies: [] });
+    draw();
+    draw();
+    props.index = index;
+    expect(findById(draw(), 'tree-moon-moon-schema')).not.toBeNull();
+    expect(props.camera.zoom).toBeCloseTo(0.9);
+  });
+
+  test('late agents open their branches without taking the camera back', () => {
+    const { props, draw } = harness();
+    props.index = indexSnapshot({ ...snapshot, bodies: [] });
+    draw();
+    props.camera.autoFraming = false;
+    props.camera.set(-18, 20, 0.75);
+    props.index = index;
+    expect(findById(draw(), 'tree-moon-moon-schema')).not.toBeNull();
+    expect(props.camera).toMatchObject({ x: -18, y: 20, zoom: 0.75 });
+  });
+
   test('drag suppresses clicks, and selecting tiles preserves ancestors and offers a return to Universe', () => {
     const { props, draw, click, peeked, shown } = harness();
     const machine = 'tree-machine-mach-orbital';
@@ -163,6 +184,7 @@ function harness() {
       x: 0,
       y: 60,
       zoom: 1,
+      autoFraming: true,
       dragged: false,
       fit() {},
       set(x: number, y: number, zoom: number) {
