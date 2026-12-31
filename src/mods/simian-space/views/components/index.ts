@@ -184,6 +184,14 @@ function renderHydratedComponentsCatalogue(
           tokens: baseEnv.tokens,
           skin: baseEnv.skin,
           entry,
+          // Keep multi-card canvas pages light. A direct jump still mounts every example.
+          onShowAll:
+            pageEntries.length > 1 &&
+            entry.category === 'canvas-and-charts' &&
+            entry.scenes.length > 1 &&
+            onSelectComponent
+              ? () => onSelectComponent(entry.id)
+              : undefined,
         }),
       ),
     );

@@ -792,7 +792,7 @@ function peekTerminal(body, overlayId, deps) {
     return { data: null, error: errorMessage(err) };
   }
 }
-function assistTerminal(body, overlayId, viewport, deps) {
+function assistTerminal(body, overlayId, viewport2, deps) {
   try {
     const status = checkTerminalStatus(
       body.address,
@@ -803,7 +803,7 @@ function assistTerminal(body, overlayId, viewport, deps) {
       return precheckFailureResult(status);
     }
     const windowSize = (deps?.readWindowViewport ?? readWindowViewportSize)();
-    const { width, height } = computeAssistOverlaySize(windowSize, viewport);
+    const { width, height } = computeAssistOverlaySize(windowSize, viewport2);
     (deps?.openOverlay ?? openOverlay)({
       kind: "window",
       key: `simian-space-assist-${body.address}`,
@@ -8001,23 +8001,23 @@ function virtualList(options) {
       onItemClick(key, cx);
     });
   }
-  let viewport = v_flex4().relative().w_full();
+  let viewport2 = v_flex4().relative().w_full();
   if (options.viewportId !== void 0 && options.viewportId.length > 0) {
-    viewport = viewport.id(options.viewportId);
+    viewport2 = viewport2.id(options.viewportId);
   }
   if (options.height !== void 0) {
-    viewport = viewport.h(options.height);
+    viewport2 = viewport2.h(options.height);
   } else if (options.fill !== false) {
-    viewport = viewport.flex_1().min_h(SPACE.s0);
+    viewport2 = viewport2.flex_1().min_h(SPACE.s0);
   }
-  viewport = viewport.child(list);
+  viewport2 = viewport2.child(list);
   const scrollbarMode = options.scrollbar ?? "visible";
   const scrollbarId = options.scrollbarId ?? options.id;
-  return SCROLLBAR_OVERLAY[scrollbarMode](viewport, scrollbarId);
+  return SCROLLBAR_OVERLAY[scrollbarMode](viewport2, scrollbarId);
 }
 var SCROLLBAR_OVERLAY = {
-  visible: (viewport, barId) => viewport.child(Scrollbar.vertical(barId).absolute().inset_0()),
-  hidden: (viewport) => viewport
+  visible: (viewport2, barId) => viewport2.child(Scrollbar.vertical(barId).absolute().inset_0()),
+  hidden: (viewport2) => viewport2
 };
 function normalizeItemSizes(sizes, count) {
   const out = [];
@@ -14912,7 +14912,13 @@ var titles = /* @__PURE__ */ new Map([
   ["Command", ["command", 8.3289]],
   ["Date Picker", ["date-picker", 10.8854]],
   ["Color Picker", ["color-picker", 12.6589]],
-  ["Tree", ["tree", 3.9937]]
+  ["Tree", ["tree", 3.9937]],
+  ["Chart Tooltip", ["chart-tooltip", 13.2515]],
+  ["Sparkline", ["sparkline", 9.2616]],
+  ["Viewport", ["viewport", 8.2265]],
+  ["Flow Graph", ["flow-graph", 10.1979]],
+  ["Image Cropper", ["image-cropper", 13.4702]],
+  ["Line Chart", ["line-chart", 9.8423]]
 ]);
 function displayTitle(label2, height, color2) {
   const asset = titles.get(label2);
@@ -19007,6 +19013,251 @@ function carousel(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-chart-tooltip.ts
+var TOOLTIP_MIN_WIDTH_COMPACT = 200;
+var TOOLTIP_MIN_WIDTH_REGULAR = 236;
+var TOOLTIP_MAX_WIDTH_COMPACT = 280;
+var TOOLTIP_MAX_WIDTH_REGULAR = 320;
+var SWATCH_SIZE_COMPACT = 8;
+var SWATCH_SIZE_REGULAR = 10;
+function buildNeutralChartTooltipSkin(t) {
+  return {
+    root: {
+      base: {
+        minWidth: TOOLTIP_MIN_WIDTH_REGULAR,
+        maxWidth: TOOLTIP_MAX_WIDTH_REGULAR,
+        bg: t.colors.popover,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.sm,
+        shadow: "md",
+        overflowHidden: true
+      },
+      densities: {
+        compact: {
+          minWidth: TOOLTIP_MIN_WIDTH_COMPACT,
+          maxWidth: TOOLTIP_MAX_WIDTH_COMPACT
+        },
+        regular: {
+          minWidth: TOOLTIP_MIN_WIDTH_REGULAR,
+          maxWidth: TOOLTIP_MAX_WIDTH_REGULAR
+        }
+      }
+    },
+    header: {
+      base: {
+        width: "full",
+        padding: { x: t.space.s10, y: t.space.s6 },
+        gap: t.space.s2,
+        bg: t.colors.plate,
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.rule
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s8, y: t.space.s4 }
+        },
+        regular: {
+          padding: { x: t.space.s10, y: t.space.s6 }
+        }
+      }
+    },
+    title: {
+      base: {
+        fontFamily: HEADING_FONT2,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.semibold,
+        truncate: "end"
+      },
+      densities: {
+        compact: {
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          textSize: t.fontSize.sm
+        }
+      }
+    },
+    subtitle: {
+      base: {
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight
+      }
+    },
+    list: {
+      base: {
+        width: "full",
+        padding: { y: t.space.s4 },
+        gap: t.space.s1
+      },
+      densities: {
+        compact: {
+          padding: { y: t.space.s2 }
+        },
+        regular: {
+          padding: { y: t.space.s4 }
+        }
+      }
+    },
+    row: {
+      base: {
+        position: "relative",
+        width: "full",
+        padding: { x: t.space.s10, y: t.space.s3 },
+        gap: t.space.s6,
+        alignItems: "center"
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s8, y: t.space.s2 },
+          gap: t.space.s4
+        },
+        regular: {
+          padding: { x: t.space.s10, y: t.space.s3 },
+          gap: t.space.s6
+        }
+      },
+      states: {
+        highlighted: {
+          bg: t.colors.selected,
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.accent }
+          }
+        }
+      }
+    },
+    marker: {
+      base: {
+        width: t.control.iconXs,
+        height: t.control.iconXs,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        fontFamily: READOUT_FONT,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight
+      }
+    },
+    swatch: {
+      base: {
+        width: SWATCH_SIZE_REGULAR,
+        height: SWATCH_SIZE_REGULAR,
+        flexShrink: t.space.s0,
+        radius: t.radius.xs,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule
+      },
+      densities: {
+        compact: {
+          width: SWATCH_SIZE_COMPACT,
+          height: SWATCH_SIZE_COMPACT
+        },
+        regular: {
+          width: SWATCH_SIZE_REGULAR,
+          height: SWATCH_SIZE_REGULAR
+        }
+      }
+    },
+    seriesLabel: {
+      base: {
+        flexGrow: t.space.s1,
+        flexShrink: t.space.s1,
+        minWidth: t.space.s0,
+        truncate: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      states: {
+        highlighted: {
+          textColor: t.colors.foreground,
+          fontWeight: t.fontWeight.semibold
+        }
+      }
+    },
+    valueGroup: {
+      base: {
+        flexShrink: t.space.s0,
+        gap: t.space.s3,
+        alignItems: "center",
+        justifyContent: "end"
+      }
+    },
+    value: {
+      base: {
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.semibold
+      },
+      variants: {
+        present: {
+          textColor: t.colors.foreground
+        },
+        missing: {
+          textColor: t.colors.unknown,
+          fontWeight: t.fontWeight.regular
+        }
+      },
+      states: {
+        highlighted: {
+          textColor: t.colors.accent
+        }
+      }
+    },
+    unit: {
+      base: {
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      }
+    },
+    footer: {
+      base: {
+        width: "full",
+        padding: { x: t.space.s10, y: t.space.s4 },
+        bg: t.colors.plate,
+        borderWidth: { top: t.stroke.hairline },
+        borderColor: t.colors.rule,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s8, y: t.space.s3 }
+        },
+        regular: {
+          padding: { x: t.space.s10, y: t.space.s4 }
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/chart-tooltip.ts
+function chartTooltip(t) {
+  const { square, title, label: label2, rule, caption, panel: panel3 } = surfacePaint(t);
+  return paintParts(buildNeutralChartTooltipSkin(t), {
+    root: panel3,
+    header: { ...rule, bg: t.colors.well },
+    title,
+    subtitle: caption,
+    seriesLabel: label2,
+    swatch: square,
+    value: label2,
+    unit: { ...caption, minWidth: 32 },
+    footer: caption
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/checkbox.ts
 function checkbox(t) {
   const { colors: c, density: d, space: s } = t;
@@ -20911,6 +21162,252 @@ function emptyState2(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-flow-graph.ts
+function buildNeutralFlowGraphSkin(t) {
+  const focusRing = {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator
+  };
+  return {
+    root: {
+      base: {
+        bg: t.colors.surface,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.md,
+        overflowHidden: true
+      },
+      states: {
+        disabled: {
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    toolbar: {
+      base: {
+        width: "full",
+        padding: { x: t.space.s8, y: t.space.s6 },
+        gap: t.space.s6,
+        alignItems: "center",
+        justifyContent: "between",
+        bg: t.colors.plate,
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.rule
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s6, y: t.space.s4 },
+          gap: t.space.s4
+        },
+        regular: {
+          padding: { x: t.space.s8, y: t.space.s6 },
+          gap: t.space.s6
+        }
+      }
+    },
+    statusBanner: {
+      base: {
+        width: "full",
+        padding: { x: t.space.s10, y: t.space.s4 },
+        gap: t.space.s6,
+        alignItems: "center",
+        bg: t.colors.infoSubtle,
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.info,
+        fontFamily: READOUT_FONT,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        textColor: t.colors.foreground
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s8, y: t.space.s3 }
+        },
+        regular: {
+          padding: { x: t.space.s10, y: t.space.s4 }
+        }
+      },
+      states: {
+        invalid: {
+          bg: t.colors.dangerSubtle,
+          borderColor: t.colors.danger,
+          textColor: t.colors.danger
+        }
+      }
+    },
+    stage: {
+      base: {
+        position: "relative",
+        overflowHidden: true,
+        bg: t.colors.well,
+        cursor: "pointer"
+      },
+      states: {
+        readonly: {
+          cursor: "default"
+        },
+        disabled: {
+          cursor: "not-allowed"
+        }
+      }
+    },
+    empty: {
+      base: {
+        position: "absolute",
+        inset: t.space.s16,
+        padding: t.space.s16,
+        gap: t.space.s4,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.plate,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        borderStyle: "dashed",
+        radius: t.radius.sm,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.md
+      }
+    },
+    node: {
+      base: {
+        position: "absolute",
+        padding: { x: t.space.s8, y: t.space.s6 },
+        gap: t.space.s4,
+        bg: t.colors.raised,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.sm,
+        shadow: "xs",
+        cursor: "pointer",
+        overflowHidden: true,
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.borderStrong
+        }
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s6, y: t.space.s4 },
+          gap: t.space.s3
+        },
+        regular: {
+          padding: { x: t.space.s8, y: t.space.s6 },
+          gap: t.space.s4
+        }
+      },
+      tones: {
+        neutral: {},
+        accent: {
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.accent }
+          }
+        },
+        success: {
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.success }
+          }
+        },
+        warning: {
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.warning }
+          }
+        },
+        danger: {
+          borderColor: t.colors.danger,
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.danger }
+          }
+        }
+      },
+      states: {
+        selected: {
+          bg: t.colors.selected,
+          borderColor: t.colors.accent,
+          borderWidth: t.stroke.medium
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null
+        }
+      }
+    },
+    port: {
+      base: {
+        padding: { x: t.space.s4, y: t.space.s1 },
+        gap: t.space.s3,
+        alignItems: "center",
+        bg: t.colors.surface,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.xs,
+        fontFamily: READOUT_FONT,
+        textSize: t.fontSize.nano,
+        lineHeight: t.lineHeight.tight,
+        textColor: t.colors.soft,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.accent,
+          textColor: t.colors.foreground
+        }
+      },
+      variants: {
+        input: {
+          justifyContent: "start"
+        },
+        output: {
+          justifyContent: "end"
+        }
+      },
+      states: {
+        pressed: {
+          bg: t.colors.accentSubtle,
+          borderColor: t.colors.accent,
+          textColor: t.colors.accent,
+          fontWeight: t.fontWeight.semibold
+        },
+        active: {
+          bg: t.colors.accentSubtle,
+          borderColor: t.colors.accent,
+          textColor: t.colors.accent
+        },
+        focused: {
+          focusRing
+        },
+        readonly: {
+          cursor: "default",
+          hover: null
+        },
+        disabled: {
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/flow-graph.ts
+function flowGraph(t) {
+  const { plate, band, label: label2, rule, caption } = surfacePaint(t);
+  return paintParts(buildNeutralFlowGraphSkin(t), {
+    root: { ...plate, bg: t.colors.glass },
+    toolbar: { ...band, ...rule },
+    stage: { bg: t.colors.veil },
+    node: plate,
+    statusBanner: label2,
+    empty: caption
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/neutral-hover-card.ts
 var HOVER_CARD_MIN_WIDTH_COMPACT = 248;
 var HOVER_CARD_MIN_WIDTH_REGULAR = 280;
@@ -21165,6 +21662,249 @@ function hoverCard(t) {
   });
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-image-cropper.ts
+var HANDLE_SIZE_COMPACT = 10;
+var HANDLE_SIZE_REGULAR = 12;
+function buildNeutralImageCropperSkin(t) {
+  const focusRing = buildCropperFocusRing(t);
+  return {
+    root: {
+      base: {
+        padding: t.space.s12,
+        gap: t.space.s10,
+        alignItems: "stretch",
+        bg: t.colors.surface,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.md
+      },
+      densities: {
+        compact: {
+          padding: t.space.s8,
+          gap: t.space.s6
+        },
+        regular: {
+          padding: t.space.s12,
+          gap: t.space.s10
+        }
+      },
+      states: {
+        readonly: {
+          bg: t.colors.plate
+        },
+        disabled: {
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    toolbar: {
+      base: {
+        width: "full",
+        gap: t.space.s8,
+        alignItems: "center",
+        justifyContent: "between"
+      },
+      densities: {
+        compact: {
+          gap: t.space.s6
+        },
+        regular: {
+          gap: t.space.s8
+        }
+      }
+    },
+    workspace: {
+      base: {
+        width: "full",
+        gap: t.space.s12,
+        alignItems: "start"
+      },
+      densities: {
+        compact: {
+          gap: t.space.s8
+        },
+        regular: {
+          gap: t.space.s12
+        }
+      }
+    },
+    stage: {
+      base: {
+        position: "relative",
+        flexShrink: t.space.s0,
+        overflowHidden: true,
+        bg: t.colors.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.xs
+      }
+    },
+    cropFrame: {
+      base: {
+        position: "absolute",
+        overflowHidden: true,
+        bg: t.colors.transparent,
+        borderWidth: t.stroke.strong,
+        borderColor: t.colors.accent,
+        cursor: "pointer"
+      },
+      states: {
+        active: {
+          borderColor: t.colors.foreground
+        },
+        focused: {
+          focusRing
+        },
+        readonly: {
+          borderColor: t.colors.soft,
+          cursor: "default"
+        },
+        disabled: {
+          borderColor: t.colors.disabled,
+          cursor: "not-allowed"
+        }
+      }
+    },
+    resizeHandle: {
+      base: {
+        position: "absolute",
+        width: HANDLE_SIZE_REGULAR,
+        height: HANDLE_SIZE_REGULAR,
+        inset: { right: t.space.s0, bottom: t.space.s0 },
+        bg: t.colors.accent,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.accentForeground,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          width: HANDLE_SIZE_COMPACT,
+          height: HANDLE_SIZE_COMPACT
+        },
+        regular: {
+          width: HANDLE_SIZE_REGULAR,
+          height: HANDLE_SIZE_REGULAR
+        }
+      },
+      states: {
+        active: {
+          bg: t.colors.foreground
+        },
+        disabled: {
+          bg: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null
+        }
+      }
+    },
+    previewPane: {
+      base: {
+        flexShrink: t.space.s0,
+        gap: t.space.s8,
+        alignItems: "start"
+      },
+      densities: {
+        compact: {
+          gap: t.space.s6
+        },
+        regular: {
+          gap: t.space.s8
+        }
+      }
+    },
+    previewViewport: {
+      base: {
+        position: "relative",
+        overflowHidden: true,
+        bg: t.colors.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.borderStrong,
+        radius: t.radius.xs
+      },
+      states: {
+        selected: {
+          borderColor: t.colors.success
+        }
+      }
+    },
+    readout: {
+      base: {
+        gap: t.space.s6,
+        alignItems: "center",
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    hostNote: {
+      base: {
+        textColor: t.colors.dim,
+        textSize: t.fontSize.nano,
+        lineHeight: t.lineHeight.tight
+      }
+    },
+    footer: {
+      base: {
+        width: "full",
+        padding: { top: t.space.s8 },
+        gap: t.space.s8,
+        alignItems: "center",
+        justifyContent: "end",
+        borderWidth: { top: t.stroke.hairline },
+        borderColor: t.colors.rule
+      },
+      densities: {
+        compact: {
+          padding: { top: t.space.s6 },
+          gap: t.space.s6
+        },
+        regular: {
+          padding: { top: t.space.s8 },
+          gap: t.space.s8
+        }
+      }
+    }
+  };
+}
+function buildCropperFocusRing(t) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    radius: t.radius.none
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/image-cropper.ts
+function imageCropper(t) {
+  const { square, plate, band, label: label2, rule, caption } = surfacePaint(t);
+  return paintParts(buildNeutralImageCropperSkin(t), {
+    root: { ...plate, bg: t.colors.glass, maxWidth: 760 },
+    toolbar: { ...band, ...rule },
+    stage: square,
+    cropFrame: square,
+    previewPane: { ...band, minWidth: 0, flexShrink: 1 },
+    previewViewport: square,
+    readout: label2,
+    hostNote: caption,
+    footer: caption
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/keyboard-hint.ts
 function keyboardHint(t) {
   const { colors: c, space: s, density: d } = t;
@@ -21316,6 +22056,149 @@ function labelValue2(t) {
     },
     spinner: pending(t)
   };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-line-chart.ts
+var EMPTY_MIN_HEIGHT_COMPACT = 112;
+var EMPTY_MIN_HEIGHT_REGULAR = 152;
+function buildNeutralLineChartSkin(t) {
+  return {
+    root: {
+      base: {
+        padding: t.space.s12,
+        gap: t.space.s8,
+        bg: t.colors.surface,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.sm
+      },
+      densities: {
+        compact: {
+          padding: t.space.s8,
+          gap: t.space.s6
+        },
+        regular: {
+          padding: t.space.s12,
+          gap: t.space.s8
+        }
+      }
+    },
+    plotFrame: {
+      base: {
+        position: "relative",
+        bg: t.colors.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        radius: t.radius.xs,
+        overflowHidden: true,
+        cursor: "pointer",
+        hover: {
+          borderColor: t.colors.edge
+        }
+      },
+      states: {
+        active: {
+          borderColor: t.colors.edge
+        },
+        focused: {
+          focusRing: {
+            frameColor: t.colors.focusRing,
+            frameWidth: t.stroke.focusFrame,
+            separatorColor: t.colors.focusSeparator,
+            separatorWidth: t.stroke.focusSeparator
+          }
+        }
+      }
+    },
+    legend: {
+      base: {
+        width: "full",
+        gap: t.space.s10,
+        alignItems: "center",
+        padding: { y: t.space.s2 }
+      },
+      densities: {
+        compact: {
+          gap: t.space.s8,
+          padding: { y: t.space.s1 }
+        },
+        regular: {
+          gap: t.space.s10,
+          padding: { y: t.space.s2 }
+        }
+      }
+    },
+    legendItem: {
+      base: {
+        gap: t.space.s4,
+        alignItems: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          gap: t.space.s3
+        },
+        regular: {
+          gap: t.space.s4
+        }
+      }
+    },
+    tooltipSlot: {
+      base: {
+        width: "full",
+        padding: { top: t.space.s2 }
+      },
+      densities: {
+        compact: {
+          padding: { top: t.space.s1 }
+        },
+        regular: {
+          padding: { top: t.space.s2 }
+        }
+      }
+    },
+    empty: {
+      base: {
+        width: "full",
+        minHeight: EMPTY_MIN_HEIGHT_REGULAR,
+        padding: t.space.s16,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        radius: t.radius.xs,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          minHeight: EMPTY_MIN_HEIGHT_COMPACT,
+          padding: t.space.s10
+        },
+        regular: {
+          minHeight: EMPTY_MIN_HEIGHT_REGULAR,
+          padding: t.space.s16
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/line-chart.ts
+function lineChart(t) {
+  const { square, plate, label: label2, caption } = surfacePaint(t);
+  return paintParts(buildNeutralLineChartSkin(t), {
+    root: { ...plate, bg: t.colors.glass, maxWidth: 500 },
+    plotFrame: { ...square, bg: t.colors.veil },
+    legendItem: label2,
+    tooltipSlot: label2,
+    empty: caption
+  });
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/list-item.ts
@@ -24194,6 +25077,163 @@ function slider(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-sparkline.ts
+var LABEL_MIN_WIDTH_COMPACT = 76;
+var LABEL_MIN_WIDTH_REGULAR = 96;
+var READOUT_MIN_WIDTH_COMPACT = 64;
+var READOUT_MIN_WIDTH_REGULAR = 76;
+function buildNeutralSparklineSkin(t) {
+  return {
+    root: {
+      base: {
+        alignItems: "center",
+        gap: t.space.s8,
+        padding: { x: t.space.s8, y: t.space.s4 },
+        bg: t.colors.surface,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        radius: t.radius.sm
+      },
+      densities: {
+        compact: {
+          gap: t.space.s6,
+          padding: { x: t.space.s6, y: t.space.s2 }
+        },
+        regular: {
+          gap: t.space.s8,
+          padding: { x: t.space.s8, y: t.space.s4 }
+        }
+      }
+    },
+    label: {
+      base: {
+        minWidth: LABEL_MIN_WIDTH_REGULAR,
+        flexShrink: t.space.s1,
+        fontFamily: HEADING_FONT2,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        truncate: "end"
+      },
+      densities: {
+        compact: {
+          minWidth: LABEL_MIN_WIDTH_COMPACT,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          minWidth: LABEL_MIN_WIDTH_REGULAR,
+          textSize: t.fontSize.sm
+        }
+      }
+    },
+    plotFrame: {
+      base: {
+        position: "relative",
+        flexShrink: t.space.s0,
+        bg: t.colors.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        radius: t.radius.xs,
+        overflowHidden: true
+      }
+    },
+    readoutGroup: {
+      base: {
+        minWidth: READOUT_MIN_WIDTH_REGULAR,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "end",
+        gap: t.space.s3
+      },
+      densities: {
+        compact: {
+          minWidth: READOUT_MIN_WIDTH_COMPACT,
+          gap: t.space.s2
+        },
+        regular: {
+          minWidth: READOUT_MIN_WIDTH_REGULAR,
+          gap: t.space.s3
+        }
+      }
+    },
+    trendGlyph: {
+      base: {
+        flexShrink: t.space.s0,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight,
+        fontWeight: t.fontWeight.semibold
+      },
+      variants: {
+        up: {
+          textColor: t.colors.success
+        },
+        down: {
+          textColor: t.colors.danger
+        },
+        flat: {
+          textColor: t.colors.muted
+        }
+      }
+    },
+    value: {
+      base: {
+        flexShrink: t.space.s0,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.semibold
+      }
+    },
+    unit: {
+      base: {
+        flexShrink: t.space.s0,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      }
+    },
+    empty: {
+      base: {
+        padding: { x: t.space.s6, y: t.space.s2 },
+        bg: t.colors.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        radius: t.radius.xs,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.unknown,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s4, y: t.space.s1 }
+        },
+        regular: {
+          padding: { x: t.space.s6, y: t.space.s2 }
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/sparkline.ts
+function sparkline(t) {
+  const { square, plate, label: label2, caption } = surfacePaint(t);
+  return paintParts(buildNeutralSparklineSkin(t), {
+    root: { ...plate, bg: t.colors.glass, maxWidth: 460 },
+    label: label2,
+    plotFrame: { ...square, bg: t.colors.transparent, borderWidth: 0 },
+    value: label2,
+    unit: caption,
+    empty: caption
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/spinner.ts
 var arcFrames = ["◜", "◠", "◝", "◞", "◡", "◟"];
 function spinner(t) {
@@ -26443,6 +27483,154 @@ function triggerMenu(t) {
   });
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-viewport.ts
+function buildNeutralViewportSkin(t) {
+  const focusRing = {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator
+  };
+  return {
+    root: {
+      base: {
+        bg: t.colors.surface,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.sm,
+        overflowHidden: true
+      },
+      states: {
+        disabled: {
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    toolbar: {
+      base: {
+        width: "full",
+        padding: { x: t.space.s8, y: t.space.s6 },
+        gap: t.space.s6,
+        alignItems: "center",
+        justifyContent: "between",
+        bg: t.colors.plate,
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.rule
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s6, y: t.space.s4 },
+          gap: t.space.s4
+        },
+        regular: {
+          padding: { x: t.space.s8, y: t.space.s6 },
+          gap: t.space.s6
+        }
+      }
+    },
+    hud: {
+      base: {
+        padding: { x: t.space.s6, y: t.space.s2 },
+        bg: t.colors.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        radius: t.radius.xs,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s4, y: t.space.s1 },
+          textSize: t.fontSize.nano
+        },
+        regular: {
+          padding: { x: t.space.s6, y: t.space.s2 },
+          textSize: t.fontSize.xs
+        }
+      }
+    },
+    stage: {
+      base: {
+        position: "relative",
+        overflowHidden: true,
+        bg: t.colors.well,
+        cursor: "pointer"
+      },
+      states: {
+        focused: {
+          focusRing
+        },
+        disabled: {
+          cursor: "not-allowed"
+        }
+      }
+    },
+    item: {
+      base: {
+        position: "absolute",
+        alignItems: "center",
+        gap: t.space.s4,
+        padding: { x: t.space.s8, y: t.space.s4 },
+        bg: t.colors.raised,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.sm,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.borderStrong
+        }
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s6, y: t.space.s2 },
+          gap: t.space.s3,
+          textSize: t.fontSize.nano
+        },
+        regular: {
+          padding: { x: t.space.s8, y: t.space.s4 },
+          gap: t.space.s4,
+          textSize: t.fontSize.xs
+        }
+      },
+      states: {
+        selected: {
+          bg: t.colors.selected,
+          borderWidth: t.stroke.strong,
+          borderColor: t.colors.accent,
+          textColor: t.colors.foreground
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/viewport.ts
+function viewport(t) {
+  const { square, plate, band, label: label2, rule } = surfacePaint(t);
+  return paintParts(buildNeutralViewportSkin(t), {
+    root: { ...plate, bg: t.colors.glass },
+    toolbar: { ...band, ...rule },
+    hud: { ...square, ...label2 },
+    stage: { bg: t.colors.veil },
+    item: { ...square, ...label2, bg: t.colors.plate }
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/neutral-virtual-list.ts
 function buildNeutralVirtualListSkin(t) {
   const focusRing = buildVirtualListFocusRing(t);
@@ -26737,6 +27925,12 @@ var SIMIAN_SPACE_SKIN = defineSkin({
     checkbox,
     tabs,
     table,
+    "chart-tooltip": chartTooltip,
+    sparkline,
+    viewport,
+    "flow-graph": flowGraph,
+    "image-cropper": imageCropper,
+    "line-chart": lineChart,
     "trigger-menu": triggerMenu,
     menubar,
     "navigation-menu": navigationMenu,
@@ -27997,235 +29191,6 @@ function buildDiscArrowRule(t, focusRing, orientation) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-chart-tooltip.ts
-var TOOLTIP_MIN_WIDTH_COMPACT = 200;
-var TOOLTIP_MIN_WIDTH_REGULAR = 236;
-var TOOLTIP_MAX_WIDTH_COMPACT = 280;
-var TOOLTIP_MAX_WIDTH_REGULAR = 320;
-var SWATCH_SIZE_COMPACT = 8;
-var SWATCH_SIZE_REGULAR = 10;
-function buildNeutralChartTooltipSkin(t) {
-  return {
-    root: {
-      base: {
-        minWidth: TOOLTIP_MIN_WIDTH_REGULAR,
-        maxWidth: TOOLTIP_MAX_WIDTH_REGULAR,
-        bg: t.colors.popover,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.sm,
-        shadow: "md",
-        overflowHidden: true
-      },
-      densities: {
-        compact: {
-          minWidth: TOOLTIP_MIN_WIDTH_COMPACT,
-          maxWidth: TOOLTIP_MAX_WIDTH_COMPACT
-        },
-        regular: {
-          minWidth: TOOLTIP_MIN_WIDTH_REGULAR,
-          maxWidth: TOOLTIP_MAX_WIDTH_REGULAR
-        }
-      }
-    },
-    header: {
-      base: {
-        width: "full",
-        padding: { x: t.space.s10, y: t.space.s6 },
-        gap: t.space.s2,
-        bg: t.colors.plate,
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.rule
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s8, y: t.space.s4 }
-        },
-        regular: {
-          padding: { x: t.space.s10, y: t.space.s6 }
-        }
-      }
-    },
-    title: {
-      base: {
-        fontFamily: HEADING_FONT2,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.semibold,
-        truncate: "end"
-      },
-      densities: {
-        compact: {
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          textSize: t.fontSize.sm
-        }
-      }
-    },
-    subtitle: {
-      base: {
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight
-      }
-    },
-    list: {
-      base: {
-        width: "full",
-        padding: { y: t.space.s4 },
-        gap: t.space.s1
-      },
-      densities: {
-        compact: {
-          padding: { y: t.space.s2 }
-        },
-        regular: {
-          padding: { y: t.space.s4 }
-        }
-      }
-    },
-    row: {
-      base: {
-        position: "relative",
-        width: "full",
-        padding: { x: t.space.s10, y: t.space.s3 },
-        gap: t.space.s6,
-        alignItems: "center"
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s8, y: t.space.s2 },
-          gap: t.space.s4
-        },
-        regular: {
-          padding: { x: t.space.s10, y: t.space.s3 },
-          gap: t.space.s6
-        }
-      },
-      states: {
-        highlighted: {
-          bg: t.colors.selected,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.accent }
-          }
-        }
-      }
-    },
-    marker: {
-      base: {
-        width: t.control.iconXs,
-        height: t.control.iconXs,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        fontFamily: READOUT_FONT,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight
-      }
-    },
-    swatch: {
-      base: {
-        width: SWATCH_SIZE_REGULAR,
-        height: SWATCH_SIZE_REGULAR,
-        flexShrink: t.space.s0,
-        radius: t.radius.xs,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule
-      },
-      densities: {
-        compact: {
-          width: SWATCH_SIZE_COMPACT,
-          height: SWATCH_SIZE_COMPACT
-        },
-        regular: {
-          width: SWATCH_SIZE_REGULAR,
-          height: SWATCH_SIZE_REGULAR
-        }
-      }
-    },
-    seriesLabel: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      states: {
-        highlighted: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        }
-      }
-    },
-    valueGroup: {
-      base: {
-        flexShrink: t.space.s0,
-        gap: t.space.s3,
-        alignItems: "center",
-        justifyContent: "end"
-      }
-    },
-    value: {
-      base: {
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.semibold
-      },
-      variants: {
-        present: {
-          textColor: t.colors.foreground
-        },
-        missing: {
-          textColor: t.colors.unknown,
-          fontWeight: t.fontWeight.regular
-        }
-      },
-      states: {
-        highlighted: {
-          textColor: t.colors.accent
-        }
-      }
-    },
-    unit: {
-      base: {
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      }
-    },
-    footer: {
-      base: {
-        width: "full",
-        padding: { x: t.space.s10, y: t.space.s4 },
-        bg: t.colors.plate,
-        borderWidth: { top: t.stroke.hairline },
-        borderColor: t.colors.rule,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s8, y: t.space.s3 }
-        },
-        regular: {
-          padding: { x: t.space.s10, y: t.space.s4 }
-        }
-      }
-    }
-  };
-}
-
 // src/lib/simian-herdr-ui/skins/neutral-checkbox.ts
 function buildNeutralCheckboxSkin(t) {
   const focusRing = checkboxFocusRing(t);
@@ -29347,239 +30312,6 @@ function buildFileInputFocusRing(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-flow-graph.ts
-function buildNeutralFlowGraphSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
-  };
-  return {
-    root: {
-      base: {
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.md,
-        overflowHidden: true
-      },
-      states: {
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    toolbar: {
-      base: {
-        width: "full",
-        padding: { x: t.space.s8, y: t.space.s6 },
-        gap: t.space.s6,
-        alignItems: "center",
-        justifyContent: "between",
-        bg: t.colors.plate,
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.rule
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s6, y: t.space.s4 },
-          gap: t.space.s4
-        },
-        regular: {
-          padding: { x: t.space.s8, y: t.space.s6 },
-          gap: t.space.s6
-        }
-      }
-    },
-    statusBanner: {
-      base: {
-        width: "full",
-        padding: { x: t.space.s10, y: t.space.s4 },
-        gap: t.space.s6,
-        alignItems: "center",
-        bg: t.colors.infoSubtle,
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.info,
-        fontFamily: READOUT_FONT,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        textColor: t.colors.foreground
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s8, y: t.space.s3 }
-        },
-        regular: {
-          padding: { x: t.space.s10, y: t.space.s4 }
-        }
-      },
-      states: {
-        invalid: {
-          bg: t.colors.dangerSubtle,
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger
-        }
-      }
-    },
-    stage: {
-      base: {
-        position: "relative",
-        overflowHidden: true,
-        bg: t.colors.well,
-        cursor: "pointer"
-      },
-      states: {
-        readonly: {
-          cursor: "default"
-        },
-        disabled: {
-          cursor: "not-allowed"
-        }
-      }
-    },
-    empty: {
-      base: {
-        position: "absolute",
-        inset: t.space.s16,
-        padding: t.space.s16,
-        gap: t.space.s4,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.plate,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        borderStyle: "dashed",
-        radius: t.radius.sm,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.md
-      }
-    },
-    node: {
-      base: {
-        position: "absolute",
-        padding: { x: t.space.s8, y: t.space.s6 },
-        gap: t.space.s4,
-        bg: t.colors.raised,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.sm,
-        shadow: "xs",
-        cursor: "pointer",
-        overflowHidden: true,
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.borderStrong
-        }
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s6, y: t.space.s4 },
-          gap: t.space.s3
-        },
-        regular: {
-          padding: { x: t.space.s8, y: t.space.s6 },
-          gap: t.space.s4
-        }
-      },
-      tones: {
-        neutral: {},
-        accent: {
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.accent }
-          }
-        },
-        success: {
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.success }
-          }
-        },
-        warning: {
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.warning }
-          }
-        },
-        danger: {
-          borderColor: t.colors.danger,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.danger }
-          }
-        }
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          borderColor: t.colors.accent,
-          borderWidth: t.stroke.medium
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null
-        }
-      }
-    },
-    port: {
-      base: {
-        padding: { x: t.space.s4, y: t.space.s1 },
-        gap: t.space.s3,
-        alignItems: "center",
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textSize: t.fontSize.nano,
-        lineHeight: t.lineHeight.tight,
-        textColor: t.colors.soft,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.accent,
-          textColor: t.colors.foreground
-        }
-      },
-      variants: {
-        input: {
-          justifyContent: "start"
-        },
-        output: {
-          justifyContent: "end"
-        }
-      },
-      states: {
-        pressed: {
-          bg: t.colors.accentSubtle,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent,
-          fontWeight: t.fontWeight.semibold
-        },
-        active: {
-          bg: t.colors.accentSubtle,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent
-        },
-        focused: {
-          focusRing
-        },
-        readonly: {
-          cursor: "default",
-          hover: null
-        },
-        disabled: {
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null
-        }
-      }
-    }
-  };
-}
-
 // src/lib/simian-herdr-ui/skins/neutral-galactic-backdrop.ts
 function buildNeutralGalacticBackdropSkin(t) {
   return {
@@ -29676,233 +30408,6 @@ function buildNeutralGalacticBackdropSkin(t) {
         }
       }
     }
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-image-cropper.ts
-var HANDLE_SIZE_COMPACT = 10;
-var HANDLE_SIZE_REGULAR = 12;
-function buildNeutralImageCropperSkin(t) {
-  const focusRing = buildCropperFocusRing(t);
-  return {
-    root: {
-      base: {
-        padding: t.space.s12,
-        gap: t.space.s10,
-        alignItems: "stretch",
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.md
-      },
-      densities: {
-        compact: {
-          padding: t.space.s8,
-          gap: t.space.s6
-        },
-        regular: {
-          padding: t.space.s12,
-          gap: t.space.s10
-        }
-      },
-      states: {
-        readonly: {
-          bg: t.colors.plate
-        },
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    toolbar: {
-      base: {
-        width: "full",
-        gap: t.space.s8,
-        alignItems: "center",
-        justifyContent: "between"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s6
-        },
-        regular: {
-          gap: t.space.s8
-        }
-      }
-    },
-    workspace: {
-      base: {
-        width: "full",
-        gap: t.space.s12,
-        alignItems: "start"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s8
-        },
-        regular: {
-          gap: t.space.s12
-        }
-      }
-    },
-    stage: {
-      base: {
-        position: "relative",
-        flexShrink: t.space.s0,
-        overflowHidden: true,
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.xs
-      }
-    },
-    cropFrame: {
-      base: {
-        position: "absolute",
-        overflowHidden: true,
-        bg: t.colors.transparent,
-        borderWidth: t.stroke.strong,
-        borderColor: t.colors.accent,
-        cursor: "pointer"
-      },
-      states: {
-        active: {
-          borderColor: t.colors.foreground
-        },
-        focused: {
-          focusRing
-        },
-        readonly: {
-          borderColor: t.colors.soft,
-          cursor: "default"
-        },
-        disabled: {
-          borderColor: t.colors.disabled,
-          cursor: "not-allowed"
-        }
-      }
-    },
-    resizeHandle: {
-      base: {
-        position: "absolute",
-        width: HANDLE_SIZE_REGULAR,
-        height: HANDLE_SIZE_REGULAR,
-        inset: { right: t.space.s0, bottom: t.space.s0 },
-        bg: t.colors.accent,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.accentForeground,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          width: HANDLE_SIZE_COMPACT,
-          height: HANDLE_SIZE_COMPACT
-        },
-        regular: {
-          width: HANDLE_SIZE_REGULAR,
-          height: HANDLE_SIZE_REGULAR
-        }
-      },
-      states: {
-        active: {
-          bg: t.colors.foreground
-        },
-        disabled: {
-          bg: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null
-        }
-      }
-    },
-    previewPane: {
-      base: {
-        flexShrink: t.space.s0,
-        gap: t.space.s8,
-        alignItems: "start"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s6
-        },
-        regular: {
-          gap: t.space.s8
-        }
-      }
-    },
-    previewViewport: {
-      base: {
-        position: "relative",
-        overflowHidden: true,
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.borderStrong,
-        radius: t.radius.xs
-      },
-      states: {
-        selected: {
-          borderColor: t.colors.success
-        }
-      }
-    },
-    readout: {
-      base: {
-        gap: t.space.s6,
-        alignItems: "center",
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    hostNote: {
-      base: {
-        textColor: t.colors.dim,
-        textSize: t.fontSize.nano,
-        lineHeight: t.lineHeight.tight
-      }
-    },
-    footer: {
-      base: {
-        width: "full",
-        padding: { top: t.space.s8 },
-        gap: t.space.s8,
-        alignItems: "center",
-        justifyContent: "end",
-        borderWidth: { top: t.stroke.hairline },
-        borderColor: t.colors.rule
-      },
-      densities: {
-        compact: {
-          padding: { top: t.space.s6 },
-          gap: t.space.s6
-        },
-        regular: {
-          padding: { top: t.space.s8 },
-          gap: t.space.s8
-        }
-      }
-    }
-  };
-}
-function buildCropperFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
   };
 }
 
@@ -30491,137 +30996,6 @@ function buildNeutralLabelValueSkin(t) {
         },
         regular: {
           minWidth: t.density.regular.indicator
-        }
-      }
-    }
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-line-chart.ts
-var EMPTY_MIN_HEIGHT_COMPACT = 112;
-var EMPTY_MIN_HEIGHT_REGULAR = 152;
-function buildNeutralLineChartSkin(t) {
-  return {
-    root: {
-      base: {
-        padding: t.space.s12,
-        gap: t.space.s8,
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          padding: t.space.s8,
-          gap: t.space.s6
-        },
-        regular: {
-          padding: t.space.s12,
-          gap: t.space.s8
-        }
-      }
-    },
-    plotFrame: {
-      base: {
-        position: "relative",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        overflowHidden: true,
-        cursor: "pointer",
-        hover: {
-          borderColor: t.colors.edge
-        }
-      },
-      states: {
-        active: {
-          borderColor: t.colors.edge
-        },
-        focused: {
-          focusRing: {
-            frameColor: t.colors.focusRing,
-            frameWidth: t.stroke.focusFrame,
-            separatorColor: t.colors.focusSeparator,
-            separatorWidth: t.stroke.focusSeparator
-          }
-        }
-      }
-    },
-    legend: {
-      base: {
-        width: "full",
-        gap: t.space.s10,
-        alignItems: "center",
-        padding: { y: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          gap: t.space.s8,
-          padding: { y: t.space.s1 }
-        },
-        regular: {
-          gap: t.space.s10,
-          padding: { y: t.space.s2 }
-        }
-      }
-    },
-    legendItem: {
-      base: {
-        gap: t.space.s4,
-        alignItems: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          gap: t.space.s3
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
-    tooltipSlot: {
-      base: {
-        width: "full",
-        padding: { top: t.space.s2 }
-      },
-      densities: {
-        compact: {
-          padding: { top: t.space.s1 }
-        },
-        regular: {
-          padding: { top: t.space.s2 }
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: EMPTY_MIN_HEIGHT_REGULAR,
-        padding: t.space.s16,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          minHeight: EMPTY_MIN_HEIGHT_COMPACT,
-          padding: t.space.s10
-        },
-        regular: {
-          minHeight: EMPTY_MIN_HEIGHT_REGULAR,
-          padding: t.space.s16
         }
       }
     }
@@ -33765,150 +34139,6 @@ function buildNeutralSliderSkin(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-sparkline.ts
-var LABEL_MIN_WIDTH_COMPACT = 76;
-var LABEL_MIN_WIDTH_REGULAR = 96;
-var READOUT_MIN_WIDTH_COMPACT = 64;
-var READOUT_MIN_WIDTH_REGULAR = 76;
-function buildNeutralSparklineSkin(t) {
-  return {
-    root: {
-      base: {
-        alignItems: "center",
-        gap: t.space.s8,
-        padding: { x: t.space.s8, y: t.space.s4 },
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          gap: t.space.s6,
-          padding: { x: t.space.s6, y: t.space.s2 }
-        },
-        regular: {
-          gap: t.space.s8,
-          padding: { x: t.space.s8, y: t.space.s4 }
-        }
-      }
-    },
-    label: {
-      base: {
-        minWidth: LABEL_MIN_WIDTH_REGULAR,
-        flexShrink: t.space.s1,
-        fontFamily: HEADING_FONT2,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        truncate: "end"
-      },
-      densities: {
-        compact: {
-          minWidth: LABEL_MIN_WIDTH_COMPACT,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          minWidth: LABEL_MIN_WIDTH_REGULAR,
-          textSize: t.fontSize.sm
-        }
-      }
-    },
-    plotFrame: {
-      base: {
-        position: "relative",
-        flexShrink: t.space.s0,
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        overflowHidden: true
-      }
-    },
-    readoutGroup: {
-      base: {
-        minWidth: READOUT_MIN_WIDTH_REGULAR,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        gap: t.space.s3
-      },
-      densities: {
-        compact: {
-          minWidth: READOUT_MIN_WIDTH_COMPACT,
-          gap: t.space.s2
-        },
-        regular: {
-          minWidth: READOUT_MIN_WIDTH_REGULAR,
-          gap: t.space.s3
-        }
-      }
-    },
-    trendGlyph: {
-      base: {
-        flexShrink: t.space.s0,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight,
-        fontWeight: t.fontWeight.semibold
-      },
-      variants: {
-        up: {
-          textColor: t.colors.success
-        },
-        down: {
-          textColor: t.colors.danger
-        },
-        flat: {
-          textColor: t.colors.muted
-        }
-      }
-    },
-    value: {
-      base: {
-        flexShrink: t.space.s0,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.semibold
-      }
-    },
-    unit: {
-      base: {
-        flexShrink: t.space.s0,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      }
-    },
-    empty: {
-      base: {
-        padding: { x: t.space.s6, y: t.space.s2 },
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.unknown,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s4, y: t.space.s1 }
-        },
-        regular: {
-          padding: { x: t.space.s6, y: t.space.s2 }
-        }
-      }
-    }
-  };
-}
-
 // src/lib/simian-herdr-ui/skins/neutral-spinner.ts
 var OPEN_ARC_FRAMES = ["◜", "◠", "◝", "◞", "◡", "◟"];
 function buildNeutralSpinnerSkin(t) {
@@ -36130,142 +36360,6 @@ function buildNeutralTooltipSkin(t) {
         right: {
           inset: { top: t.space.s0 },
           margin: { left: t.space.s6 }
-        }
-      }
-    }
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-viewport.ts
-function buildNeutralViewportSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
-  };
-  return {
-    root: {
-      base: {
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm,
-        overflowHidden: true
-      },
-      states: {
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    toolbar: {
-      base: {
-        width: "full",
-        padding: { x: t.space.s8, y: t.space.s6 },
-        gap: t.space.s6,
-        alignItems: "center",
-        justifyContent: "between",
-        bg: t.colors.plate,
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.rule
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s6, y: t.space.s4 },
-          gap: t.space.s4
-        },
-        regular: {
-          padding: { x: t.space.s8, y: t.space.s6 },
-          gap: t.space.s6
-        }
-      }
-    },
-    hud: {
-      base: {
-        padding: { x: t.space.s6, y: t.space.s2 },
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s4, y: t.space.s1 },
-          textSize: t.fontSize.nano
-        },
-        regular: {
-          padding: { x: t.space.s6, y: t.space.s2 },
-          textSize: t.fontSize.xs
-        }
-      }
-    },
-    stage: {
-      base: {
-        position: "relative",
-        overflowHidden: true,
-        bg: t.colors.well,
-        cursor: "pointer"
-      },
-      states: {
-        focused: {
-          focusRing
-        },
-        disabled: {
-          cursor: "not-allowed"
-        }
-      }
-    },
-    item: {
-      base: {
-        position: "absolute",
-        alignItems: "center",
-        gap: t.space.s4,
-        padding: { x: t.space.s8, y: t.space.s4 },
-        bg: t.colors.raised,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.borderStrong
-        }
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s6, y: t.space.s2 },
-          gap: t.space.s3,
-          textSize: t.fontSize.nano
-        },
-        regular: {
-          padding: { x: t.space.s8, y: t.space.s4 },
-          gap: t.space.s4,
-          textSize: t.fontSize.xs
-        }
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          borderWidth: t.stroke.strong,
-          borderColor: t.colors.accent,
-          textColor: t.colors.foreground
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null
         }
       }
     }
@@ -66097,15 +66191,15 @@ import { div as div144 } from "gpui-kit";
 var VERTICAL_KEYS3 = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"];
 var HORIZONTAL_KEYS3 = ["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"];
 function computeScrollThumbMetrics(params) {
-  const viewport = Math.max(1, finiteOr3(params.viewportSize, 1));
-  const content = Math.max(0, finiteOr3(params.contentSize, viewport));
-  const track = Math.max(1, finiteOr3(params.trackLength, viewport));
+  const viewport2 = Math.max(1, finiteOr3(params.viewportSize, 1));
+  const content = Math.max(0, finiteOr3(params.contentSize, viewport2));
+  const track = Math.max(1, finiteOr3(params.trackLength, viewport2));
   const minThumb = Math.max(1, Math.min(track, finiteOr3(params.minThumbLength, 24)));
-  const maxScroll = Math.max(0, content - viewport);
+  const maxScroll = Math.max(0, content - viewport2);
   const scrollable = maxScroll > 0;
   const scrollOffset = scrollable ? Math.max(0, Math.min(maxScroll, finiteOr3(params.scrollOffset, 0))) : 0;
   const ratio = scrollable ? scrollOffset / maxScroll : 0;
-  const rawThumb = content > 0 ? Math.round(viewport / content * track) : track;
+  const rawThumb = content > 0 ? Math.round(viewport2 / content * track) : track;
   const thumbLength = scrollable ? Math.min(track, Math.max(minThumb, rawThumb)) : 0;
   const travel = Math.max(0, track - thumbLength);
   const thumbOffset = Math.round(ratio * travel);
@@ -77336,7 +77430,18 @@ function renderComponentsEntryCard(props2) {
   return v_flex123().id(`components-entry-${entry.id}`).w_full().bg(t.colors.glass).border(t.stroke.hairline).border_color(t.colors.border).child(
     v_flex123().gap(t.space.s4).bg(t.colors.plate).px(t.space.s16).py(t.space.s12).child(
       h_flex114().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
-        h_flex114().gap(t.space.s8).items_center().child(displayTitle(entry.title, 12, t.colors.foreground)).child(
+        h_flex114().flex_wrap().gap(t.space.s8).items_center().child(displayTitle(entry.title, 12, t.colors.foreground)).when(
+          Boolean(props2.onShowAll),
+          (el) => el.child(
+            renderButton(ctx, {
+              id: `components-examples-${entry.id}`,
+              label: `All examples (${entry.scenes.length})`,
+              size: "xs",
+              variant: "subtle",
+              onPress: props2.onShowAll
+            })
+          )
+        ).child(
           div172().id(`components-skin-badge-${entry.id}`).px(t.space.s6).py(t.space.s2).bg(skinStatus.skinned ? t.colors.accentSubtle : t.colors.raised).text_size(t.fontSize.xs).text_color(skinStatus.skinned ? t.colors.accent : t.colors.soft).child(skinStatus.label)
         )
       ).child(
@@ -77345,7 +77450,11 @@ function renderComponentsEntryCard(props2) {
     ).child(
       div172().font_family(HEADING_FONT2).text_size(t.fontSize.md).text_color(t.colors.soft).child(entry.summary)
     )
-  ).children(entry.scenes.map((scene) => renderEntryScene(ctx, t, scene)));
+  ).children(
+    (props2.onShowAll ? entry.scenes.slice(0, 1) : entry.scenes).map(
+      (scene) => renderEntryScene(ctx, t, scene)
+    )
+  );
 }
 function renderEntryScene(ctx, t, scene) {
   return v_flex123().id(`components-scene-${scene.id}`).w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s10).border_t(t.stroke.hairline).border_color(t.colors.border).child(
@@ -77573,7 +77682,9 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
         ctx,
         tokens: baseEnv.tokens,
         skin: baseEnv.skin,
-        entry
+        entry,
+        // Keep multi-card canvas pages light. A direct jump still mounts every example.
+        onShowAll: pageEntries.length > 1 && entry.category === "canvas-and-charts" && entry.scenes.length > 1 && onSelectComponent ? () => onSelectComponent(entry.id) : void 0
       })
     )
   );

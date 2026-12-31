@@ -337,3 +337,24 @@ describe('views/components screen', () => {
     }
   });
 });
+
+test('paged canvas previews open every example through the selected component', () => {
+  const host = createKitHost();
+  try {
+    const entries = KIT_CATALOGUE.filter(
+      (item) => item.category === 'canvas-and-charts' && item.scenes.length > 1,
+    );
+    const render = () => renderComponentsTab({ host, entries }) as unknown as RecordedNode;
+    const tree = render();
+    const entry = entries[0];
+    if (!entry) throw new Error('Missing canvas examples');
+    const ids = entry.scenes.map((scene) => `components-scene-${scene.id}`);
+    for (const [index, id] of ids.entries()) expect(Boolean(findById(tree, id))).toBe(index === 0);
+    clickNode(tree, `components-examples-${entry.id}`);
+    const detail = render();
+    for (const id of ids) expect(findById(detail, id)).not.toBeNull();
+    expect(findById(detail, `components-examples-${entry.id}`)).toBeNull();
+  } finally {
+    host.dispose();
+  }
+});

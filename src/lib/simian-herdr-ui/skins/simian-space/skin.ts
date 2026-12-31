@@ -10,6 +10,7 @@ import { button } from './button.ts';
 import { calendar } from './calendar.ts';
 import { card } from './card.ts';
 import { carousel } from './carousel.ts';
+import { chartTooltip } from './chart-tooltip.ts';
 import { checkbox } from './checkbox.ts';
 import { collapsible } from './collapsible.ts';
 import { colorPicker } from './color-picker.ts';
@@ -19,10 +20,13 @@ import { datePicker } from './date-picker.ts';
 import { dialog } from './dialog.ts';
 import { drawer } from './drawer.ts';
 import { emptyState } from './empty-state.ts';
+import { flowGraph } from './flow-graph.ts';
 import { hoverCard } from './hover-card.ts';
+import { imageCropper } from './image-cropper.ts';
 import { keyboardHint } from './keyboard-hint.ts';
 import { label } from './label.ts';
 import { labelValue } from './label-value.ts';
+import { lineChart } from './line-chart.ts';
 import { listItem } from './list-item.ts';
 import { listbox } from './listbox.ts';
 import { menu } from './menu.ts';
@@ -42,6 +46,7 @@ import { select } from './select.ts';
 import { separator } from './separator.ts';
 import { skeleton } from './skeleton.ts';
 import { slider } from './slider.ts';
+import { sparkline } from './sparkline.ts';
 import { spinner } from './spinner.ts';
 import { stepper } from './stepper.ts';
 import { switchSkin } from './switch.ts';
@@ -55,6 +60,7 @@ import { toolbar } from './toolbar.ts';
 import { tooltip } from './tooltip.ts';
 import { tree } from './tree.ts';
 import { triggerMenu } from './trigger-menu.ts';
+import { viewport } from './viewport.ts';
 import { virtualList } from './virtual-list.ts';
 export const SIMIAN_SPACE_SKIN = defineSkin({
   name: 'simian-space',
@@ -68,6 +74,13 @@ export const SIMIAN_SPACE_SKIN = defineSkin({
     checkbox,
     tabs,
     table,
+    'chart-tooltip': chartTooltip,
+    sparkline,
+    viewport,
+    'flow-graph': flowGraph,
+    'image-cropper': imageCropper,
+    'line-chart': lineChart,
+
     'trigger-menu': triggerMenu,
     menubar,
     'navigation-menu': navigationMenu,

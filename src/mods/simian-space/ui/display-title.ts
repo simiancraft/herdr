@@ -84,6 +84,12 @@ const titles = new Map<string, readonly [string, number]>([
   ['Date Picker', ['date-picker', 10.8854]],
   ['Color Picker', ['color-picker', 12.6589]],
   ['Tree', ['tree', 3.9937]],
+  ['Chart Tooltip', ['chart-tooltip', 13.2515]],
+  ['Sparkline', ['sparkline', 9.2616]],
+  ['Viewport', ['viewport', 8.2265]],
+  ['Flow Graph', ['flow-graph', 10.1979]],
+  ['Image Cropper', ['image-cropper', 13.4702]],
+  ['Line Chart', ['line-chart', 9.8423]],
 ]);
 
 /** Fixed display titles keep their accessible names. New labels fall back to live text. */
