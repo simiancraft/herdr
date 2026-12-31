@@ -63,6 +63,15 @@ const titles = new Map<string, readonly [string, number]>([
   ['Textarea', ['textarea', 8.272]],
   ['Time Input', ['time-input', 10.4878]],
   ['Token Input', ['token-input', 11.6729]],
+  ['Popover', ['popover', 7.3289]],
+  ['Hover Card', ['hover-card', 9.7094]],
+  ['Dialog', ['dialog', 6.2545]],
+  ['Drawer', ['drawer', 6.4425]],
+  ['Menu', ['menu', 4.6231]],
+  ['Toast', ['toast', 5.2054]],
+  ['Listbox', ['listbox', 7.4953]],
+  ['Calendar', ['calendar', 8.3452]],
+  ['Virtual List', ['virtual-list', 11.4858]],
 ]);
 
 /** Fixed display titles keep their accessible names. New labels fall back to live text. */

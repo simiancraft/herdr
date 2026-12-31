@@ -6600,7 +6600,7 @@ function resolveKitTokens(explicitTheme) {
   const isLight = appearance === "light";
   const surface = normalizeHex(source.surface, isLight ? "#f4f6f8" : "#131924");
   const raised = normalizeHex(source.raised, isLight ? "#e9edf2" : "#1b2433");
-  const popover = normalizeHex(source.popover, isLight ? "#ffffff" : "#18202e");
+  const popover2 = normalizeHex(source.popover, isLight ? "#ffffff" : "#18202e");
   const hover = normalizeHex(source.hover, isLight ? "#e2e8f0" : "#232f42");
   const selected = normalizeHex(source.selected, isLight ? "#dbeafe" : "#1e3352");
   const selection = normalizeHex(source.selection, isLight ? "#bfdbfe88" : "#38bdf844");
@@ -6632,7 +6632,7 @@ function resolveKitTokens(explicitTheme) {
     well: canvas,
     surface,
     raised,
-    popover,
+    popover: popover2,
     hover,
     press: selected,
     selected,
@@ -13300,7 +13300,16 @@ var titles = /* @__PURE__ */ new Map([
   ["Table", ["table", 4.9372]],
   ["Textarea", ["textarea", 8.272]],
   ["Time Input", ["time-input", 10.4878]],
-  ["Token Input", ["token-input", 11.6729]]
+  ["Token Input", ["token-input", 11.6729]],
+  ["Popover", ["popover", 7.3289]],
+  ["Hover Card", ["hover-card", 9.7094]],
+  ["Dialog", ["dialog", 6.2545]],
+  ["Drawer", ["drawer", 6.4425]],
+  ["Menu", ["menu", 4.6231]],
+  ["Toast", ["toast", 5.2054]],
+  ["Listbox", ["listbox", 7.4953]],
+  ["Calendar", ["calendar", 8.3452]],
+  ["Virtual List", ["virtual-list", 11.4858]]
 ]);
 function displayTitle(label2, height, color2) {
   const asset = titles.get(label2);
@@ -15963,6 +15972,370 @@ function button2(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-calendar.ts
+function buildNeutralCalendarSkin(t) {
+  const focusRing = standardFocusRing(t);
+  const navButtonRule = {
+    base: {
+      width: t.density.regular.hitH,
+      height: t.density.regular.hitH,
+      alignItems: "center",
+      justifyContent: "center",
+      bg: t.colors.plate,
+      borderWidth: t.stroke.hairline,
+      borderColor: t.colors.border,
+      radius: t.radius.sm,
+      textColor: t.colors.soft,
+      textSize: t.fontSize.md,
+      fontWeight: t.fontWeight.medium,
+      cursor: "pointer",
+      hover: {
+        bg: t.colors.hover,
+        borderColor: t.colors.borderStrong,
+        textColor: t.colors.foreground
+      },
+      active: {
+        bg: t.colors.press,
+        textColor: t.colors.foreground
+      }
+    },
+    densities: {
+      compact: {
+        width: t.density.compact.hitH,
+        height: t.density.compact.hitH,
+        textSize: t.fontSize.sm
+      },
+      regular: {
+        width: t.density.regular.hitH,
+        height: t.density.regular.hitH,
+        textSize: t.fontSize.md
+      }
+    },
+    states: {
+      focused: {
+        focusRing
+      },
+      disabled: {
+        textColor: t.colors.disabled,
+        opacity: t.opacity.disabled,
+        cursor: "not-allowed",
+        hover: null,
+        active: null
+      }
+    }
+  };
+  return {
+    root: {
+      base: {
+        padding: t.space.s12,
+        gap: t.space.s8,
+        alignItems: "stretch",
+        bg: t.colors.surface,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.md
+      },
+      densities: {
+        compact: {
+          padding: t.space.s8,
+          gap: t.space.s6
+        },
+        regular: {
+          padding: t.space.s12,
+          gap: t.space.s8
+        }
+      },
+      states: {
+        disabled: {
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    header: {
+      base: {
+        width: "full",
+        gap: t.space.s8,
+        alignItems: "center",
+        justifyContent: "between"
+      }
+    },
+    prevButton: navButtonRule,
+    nextButton: navButtonRule,
+    monthLabel: {
+      base: {
+        flexGrow: t.space.s1,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.md,
+        fontWeight: t.fontWeight.semibold
+      },
+      densities: {
+        compact: {
+          textSize: t.fontSize.sm
+        },
+        regular: {
+          textSize: t.fontSize.md
+        }
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    grid: {
+      base: {
+        gap: t.space.s2,
+        alignItems: "stretch"
+      }
+    },
+    weekdayRow: {
+      base: {
+        gap: t.space.s2,
+        alignItems: "center"
+      }
+    },
+    weekday: {
+      base: {
+        width: t.density.regular.hitH,
+        height: t.control.xsH,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        fontWeight: t.fontWeight.semibold,
+        fontFamily: READOUT_FONT
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.hitH,
+          height: t.space.s20
+        },
+        regular: {
+          width: t.density.regular.hitH,
+          height: t.control.xsH
+        }
+      }
+    },
+    weekRow: {
+      base: {
+        gap: t.space.s2,
+        alignItems: "center"
+      }
+    },
+    day: {
+      base: {
+        width: t.density.regular.hitH,
+        height: t.density.regular.hitH,
+        gap: t.space.s1,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.transparent,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.transparent,
+        radius: t.radius.sm,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        fontWeight: t.fontWeight.medium,
+        fontFamily: READOUT_FONT,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.border,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.hitH,
+          height: t.density.compact.hitH,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.hitH,
+          height: t.density.regular.hitH,
+          textSize: t.fontSize.sm
+        }
+      },
+      variants: {
+        "in-month": {},
+        outside: {
+          textColor: t.colors.muted,
+          opacity: t.opacity.muted
+        }
+      },
+      states: {
+        selected: {
+          bg: t.colors.selected,
+          borderColor: t.colors.accent,
+          textColor: t.colors.foreground,
+          fontWeight: t.fontWeight.semibold,
+          opacity: t.opacity.full,
+          edgeRules: {
+            bottom: { width: t.stroke.strong, color: t.colors.accent }
+          },
+          hover: {
+            bg: t.colors.selectedHover,
+            borderColor: t.colors.accent,
+            textColor: t.colors.foreground
+          },
+          active: {
+            bg: t.colors.press,
+            textColor: t.colors.foreground
+          }
+        },
+        highlighted: {
+          bg: t.colors.accentSubtle,
+          borderColor: t.colors.accent,
+          textColor: t.colors.accent,
+          fontWeight: t.fontWeight.semibold,
+          edgeRules: {
+            bottom: { width: t.stroke.hairline, color: t.colors.accent }
+          }
+        },
+        readonly: {
+          cursor: "default",
+          hover: null,
+          active: null
+        },
+        disabled: {
+          bg: t.colors.transparent,
+          borderColor: t.colors.transparent,
+          textColor: t.colors.disabled,
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        },
+        focused: {
+          focusRing
+        }
+      },
+      whenStates: [
+        {
+          all: ["selected", "highlighted"],
+          style: {
+            bg: t.colors.selected,
+            borderColor: t.colors.accent,
+            textColor: t.colors.foreground,
+            fontWeight: t.fontWeight.semibold,
+            opacity: t.opacity.full,
+            edgeRules: {
+              bottom: { width: t.stroke.strong, color: t.colors.accent }
+            }
+          }
+        },
+        {
+          all: ["selected", "focused"],
+          style: {
+            focusRing: {
+              ...focusRing,
+              inset: t.stroke.strong
+            }
+          }
+        },
+        {
+          all: ["highlighted", "disabled"],
+          style: {
+            bg: t.colors.transparent,
+            borderColor: t.colors.rule,
+            textColor: t.colors.disabled,
+            opacity: t.opacity.disabled,
+            edgeRules: null
+          }
+        }
+      ]
+    },
+    todayMarker: {
+      base: {
+        width: t.space.s4,
+        height: t.space.s4,
+        radius: t.radius.pill,
+        bg: t.colors.accent
+      },
+      states: {
+        selected: {
+          bg: t.colors.foreground
+        },
+        disabled: {
+          bg: t.colors.disabled
+        }
+      }
+    },
+    footer: {
+      base: {
+        width: "full",
+        padding: { top: t.space.s6 },
+        borderWidth: { top: t.stroke.hairline },
+        borderColor: t.colors.rule,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs
+      }
+    }
+  };
+}
+function standardFocusRing(t) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/surfaces.ts
+function paintParts(parts, paint) {
+  return Object.fromEntries(
+    Object.entries(parts).map(([name, rule]) => [
+      name,
+      paint[name] ? { ...rule, base: { ...rule.base, ...paint[name] } } : rule
+    ])
+  );
+}
+function surfacePaint(t) {
+  const { colors: c, fontWeight: w, radius: radius2, stroke } = t;
+  const square = { radius: radius2.none };
+  const plate = {
+    ...square,
+    bg: c.plate,
+    shadow: "none",
+    borderColor: c.border,
+    fontFamily: READOUT_FONT
+  };
+  const band = {
+    ...square,
+    bg: c.well,
+    textColor: c.accent,
+    fontFamily: READOUT_FONT,
+    fontWeight: w.regular
+  };
+  const title = { fontFamily: HEADING_FONT2, fontWeight: w.regular, textColor: c.foreground };
+  const label2 = { fontFamily: READOUT_FONT, fontWeight: w.regular };
+  const rule = { borderWidth: { bottom: stroke.hairline }, borderColor: c.rule };
+  const caption = { ...label2, textColor: c.soft };
+  const panel3 = { ...plate, edgeRules: { top: { width: stroke.strong, color: c.accent } } };
+  return { square, plate, band, title, label: label2, rule, caption, panel: panel3 };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/calendar.ts
+function calendar(t) {
+  const { square, plate, band, title, label: label2, rule, caption } = surfacePaint(t);
+  return paintParts(buildNeutralCalendarSkin(t), {
+    root: { ...plate, bg: t.colors.glass, maxWidth: 320 },
+    header: rule,
+    monthLabel: title,
+    weekdayRow: band,
+    weekday: { ...caption, flexGrow: 1 },
+    day: { flexGrow: 1, ...label2, ...square },
+    footer: caption
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/card.ts
 function card2(t) {
   const {
@@ -16364,6 +16737,602 @@ function collapsible(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-dialog.ts
+var DIALOG_MAX_WIDTH_XS = 320;
+var DIALOG_MAX_WIDTH_SM = 380;
+var DIALOG_MAX_WIDTH_MD = 480;
+var DIALOG_MAX_WIDTH_LG = 600;
+function buildNeutralDialogSkin(t) {
+  const focusRing = {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.sm
+  };
+  return {
+    root: {
+      base: {
+        width: "full",
+        gap: t.space.s8
+      }
+    },
+    trigger: {
+      base: {
+        height: t.density.regular.hitH,
+        padding: { x: t.density.regular.insetX },
+        gap: t.space.s6,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.raised,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.sm,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.borderStrong
+        },
+        active: {
+          bg: t.colors.press
+        }
+      },
+      densities: {
+        compact: {
+          height: t.density.compact.hitH,
+          padding: { x: t.density.compact.insetX }
+        },
+        regular: {
+          height: t.density.regular.hitH,
+          padding: { x: t.density.regular.insetX }
+        }
+      },
+      states: {
+        open: {
+          bg: t.colors.selected,
+          borderColor: t.colors.accent
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    },
+    veil: {
+      base: {
+        width: "full",
+        flexGrow: t.space.s1,
+        padding: t.space.s20,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.veil,
+        radius: t.radius.sm
+      },
+      densities: {
+        compact: {
+          padding: t.space.s12
+        },
+        regular: {
+          padding: t.space.s20
+        }
+      }
+    },
+    panel: {
+      base: {
+        width: "full",
+        maxWidth: DIALOG_MAX_WIDTH_MD,
+        bg: t.colors.surface,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.sm,
+        overflowHidden: true,
+        shadow: "lg",
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body
+      },
+      sizes: {
+        xs: { maxWidth: DIALOG_MAX_WIDTH_XS },
+        sm: { maxWidth: DIALOG_MAX_WIDTH_SM },
+        md: { maxWidth: DIALOG_MAX_WIDTH_MD },
+        lg: { maxWidth: DIALOG_MAX_WIDTH_LG }
+      },
+      tones: {
+        neutral: {},
+        accent: { borderColor: t.colors.accent },
+        info: { borderColor: t.colors.info },
+        success: { borderColor: t.colors.success },
+        warning: { borderColor: t.colors.warning },
+        danger: { borderColor: t.colors.danger }
+      }
+    },
+    header: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
+        gap: t.space.s8,
+        alignItems: "center",
+        justifyContent: "between",
+        bg: t.colors.plate,
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.rule
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 }
+        }
+      }
+    },
+    title: {
+      base: {
+        flexGrow: t.space.s1,
+        minWidth: t.space.s0,
+        truncate: "end",
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.lg,
+        lineHeight: t.lineHeight.lg,
+        fontWeight: t.fontWeight.semibold
+      }
+    },
+    description: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, top: t.space.s12, bottom: t.space.s0 },
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, top: t.space.s10, bottom: t.space.s0 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, top: t.space.s12, bottom: t.space.s0 }
+        }
+      }
+    },
+    body: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
+        gap: t.space.s12,
+        bg: t.colors.surface,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s10 },
+          gap: t.space.s10
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
+          gap: t.space.s12
+        }
+      }
+    },
+    footer: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
+        gap: t.space.s8,
+        alignItems: "center",
+        justifyContent: "end",
+        bg: t.colors.plate,
+        borderWidth: { top: t.stroke.hairline },
+        borderColor: t.colors.rule,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
+          gap: t.space.s6
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
+          gap: t.space.s8
+        }
+      }
+    },
+    close: {
+      base: {
+        width: t.density.regular.hitH,
+        height: t.density.regular.hitH,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.transparent,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.transparent,
+        radius: t.radius.sm,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.lg,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.border,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press
+        }
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.hitH,
+          height: t.density.compact.hitH
+        },
+        regular: {
+          width: t.density.regular.hitH,
+          height: t.density.regular.hitH
+        }
+      },
+      states: {
+        focused: {
+          focusRing
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/dialog.ts
+function dialog(t) {
+  const { square, title, label: label2, rule, caption, panel: panel3 } = surfacePaint(t);
+  return paintParts(buildNeutralDialogSkin(t), {
+    panel: panel3,
+    veil: square,
+    header: rule,
+    title,
+    description: caption,
+    body: label2,
+    footer: label2,
+    trigger: square,
+    close: square
+  });
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-drawer.ts
+var DRAWER_DEFAULT_WIDTH = 320;
+var DRAWER_DEFAULT_HEIGHT = 220;
+function buildNeutralDrawerSkin(t) {
+  const focusRing = {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.sm
+  };
+  const rightDock = {
+    width: DRAWER_DEFAULT_WIDTH,
+    height: "full",
+    borderWidth: { left: t.stroke.hairline },
+    borderColor: t.colors.edge,
+    edgeRules: { left: { width: t.stroke.strong, color: t.colors.accent } }
+  };
+  const leftDock = {
+    width: DRAWER_DEFAULT_WIDTH,
+    height: "full",
+    borderWidth: { right: t.stroke.hairline },
+    borderColor: t.colors.edge,
+    edgeRules: { right: { width: t.stroke.strong, color: t.colors.accent } }
+  };
+  const bottomDock = {
+    width: "full",
+    height: DRAWER_DEFAULT_HEIGHT,
+    borderWidth: { top: t.stroke.hairline },
+    borderColor: t.colors.edge,
+    edgeRules: { top: { width: t.stroke.strong, color: t.colors.accent } }
+  };
+  return {
+    root: {
+      base: {
+        position: "relative",
+        width: "full",
+        height: "full",
+        alignItems: "stretch",
+        overflowHidden: true,
+        bg: t.colors.transparent
+      }
+    },
+    context: {
+      base: {
+        flexGrow: t.space.s1,
+        flexShrink: t.space.s1,
+        minWidth: t.space.s0,
+        minHeight: t.space.s0,
+        width: "full",
+        height: "full",
+        gap: t.space.s10,
+        overflowHidden: true,
+        bg: t.colors.transparent
+      }
+    },
+    trigger: {
+      base: {
+        height: t.control.mdH,
+        padding: { x: t.space.s12 },
+        gap: t.space.s6,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.raised,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.sm,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.borderStrong
+        },
+        active: {
+          bg: t.colors.selected
+        }
+      },
+      densities: {
+        compact: {
+          height: t.density.compact.hitH,
+          padding: { x: t.density.compact.insetX }
+        },
+        regular: {
+          height: t.density.regular.hitH,
+          padding: { x: t.density.regular.insetX }
+        }
+      },
+      states: {
+        open: {
+          bg: t.colors.selected,
+          borderColor: t.colors.accent,
+          textColor: t.colors.foreground
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    },
+    veil: {
+      base: {
+        position: "absolute",
+        inset: t.space.s0,
+        bg: t.colors.veil,
+        cursor: "pointer"
+      },
+      variants: {
+        dismissible: {
+          cursor: "pointer"
+        },
+        "non-dismissible": {
+          cursor: "default"
+        }
+      }
+    },
+    panel: {
+      base: {
+        flexShrink: t.space.s0,
+        bg: t.colors.surface,
+        borderColor: t.colors.edge,
+        overflowHidden: true,
+        shadow: "md",
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body
+      },
+      variants: {
+        right: {
+          ...rightDock,
+          shadow: "sm"
+        },
+        left: {
+          ...leftDock,
+          shadow: "sm"
+        },
+        bottom: {
+          ...bottomDock,
+          shadow: "sm"
+        },
+        "right-modal": {
+          ...rightDock,
+          bg: t.colors.popover,
+          shadow: "lg"
+        },
+        "left-modal": {
+          ...leftDock,
+          bg: t.colors.popover,
+          shadow: "lg"
+        },
+        "bottom-modal": {
+          ...bottomDock,
+          bg: t.colors.popover,
+          shadow: "lg"
+        }
+      }
+    },
+    header: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
+        gap: t.space.s8,
+        alignItems: "start",
+        justifyContent: "between",
+        bg: t.colors.plate,
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.rule,
+        flexShrink: t.space.s0
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
+          gap: t.space.s6
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
+          gap: t.space.s8
+        }
+      }
+    },
+    title: {
+      base: {
+        width: "full",
+        minWidth: t.space.s0,
+        truncate: "end",
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.lg,
+        lineHeight: t.lineHeight.lg,
+        fontWeight: t.fontWeight.semibold
+      }
+    },
+    description: {
+      base: {
+        width: "full",
+        minWidth: t.space.s0,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      }
+    },
+    body: {
+      base: {
+        width: "full",
+        flexGrow: t.space.s1,
+        minHeight: t.space.s0,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
+        gap: t.space.s12,
+        bg: t.colors.transparent,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
+          gap: t.space.s8
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
+          gap: t.space.s12
+        }
+      }
+    },
+    footer: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
+        gap: t.space.s8,
+        alignItems: "center",
+        justifyContent: "end",
+        bg: t.colors.plate,
+        borderWidth: { top: t.stroke.hairline },
+        borderColor: t.colors.rule,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        flexShrink: t.space.s0
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
+          gap: t.space.s6
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
+          gap: t.space.s8
+        }
+      }
+    },
+    close: {
+      base: {
+        width: t.density.regular.hitH,
+        height: t.density.regular.hitH,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.transparent,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.transparent,
+        radius: t.radius.sm,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.lg,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.border,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press
+        }
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.hitH,
+          height: t.density.compact.hitH
+        },
+        regular: {
+          width: t.density.regular.hitH,
+          height: t.density.regular.hitH
+        }
+      },
+      states: {
+        focused: {
+          focusRing
+        },
+        disabled: {
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/drawer.ts
+function drawer(t) {
+  const { square, plate, title, label: label2, rule, caption } = surfacePaint(t);
+  return paintParts(buildNeutralDrawerSkin(t), {
+    panel: plate,
+    veil: square,
+    header: rule,
+    title,
+    description: caption,
+    body: label2,
+    footer: label2,
+    trigger: square,
+    close: square
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/empty-state.ts
 function emptyState2(t) {
   const { colors: c, space: s } = t;
@@ -16409,6 +17378,260 @@ function emptyState2(t) {
     },
     action: { base: { ...center2, margin: { top: s.s6 }, gap: s.s8 } }
   };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-hover-card.ts
+var HOVER_CARD_MIN_WIDTH_COMPACT = 248;
+var HOVER_CARD_MIN_WIDTH_REGULAR = 280;
+var HOVER_CARD_MAX_WIDTH_COMPACT = 320;
+var HOVER_CARD_MAX_WIDTH_REGULAR = 360;
+function buildNeutralHoverCardSkin(t) {
+  const focusRing = {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.none
+  };
+  return {
+    root: {
+      base: {
+        position: "relative",
+        alignItems: "center"
+      }
+    },
+    trigger: {
+      base: {
+        alignItems: "center",
+        gap: t.space.s6,
+        padding: { x: t.space.s8, y: t.space.s4 },
+        bg: t.colors.transparent,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.transparent,
+        radius: t.radius.none,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.rule
+        },
+        active: {
+          bg: t.colors.press
+        }
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s6, y: t.space.s3 }
+        },
+        regular: {
+          padding: { x: t.space.s8, y: t.space.s4 }
+        }
+      },
+      states: {
+        open: {
+          bg: t.colors.selected,
+          borderColor: t.colors.edge
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    },
+    surface: {
+      base: {
+        minWidth: HOVER_CARD_MIN_WIDTH_REGULAR,
+        maxWidth: HOVER_CARD_MAX_WIDTH_REGULAR,
+        bg: t.colors.plate,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.none,
+        shadow: "md",
+        overflowHidden: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body,
+        cursor: "default"
+      },
+      densities: {
+        compact: {
+          minWidth: HOVER_CARD_MIN_WIDTH_COMPACT,
+          maxWidth: HOVER_CARD_MAX_WIDTH_COMPACT
+        },
+        regular: {
+          minWidth: HOVER_CARD_MIN_WIDTH_REGULAR,
+          maxWidth: HOVER_CARD_MAX_WIDTH_REGULAR
+        }
+      },
+      tones: {
+        neutral: {},
+        accent: { borderColor: t.colors.accent },
+        info: { borderColor: t.colors.info },
+        success: { borderColor: t.colors.success },
+        warning: { borderColor: t.colors.warning },
+        danger: { borderColor: t.colors.danger }
+      }
+    },
+    header: {
+      base: {
+        width: "full",
+        alignItems: "center",
+        gap: t.space.s10,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
+        bg: t.colors.surface,
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.rule
+      },
+      densities: {
+        compact: {
+          gap: t.space.s8,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
+        },
+        regular: {
+          gap: t.space.s10,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 }
+        }
+      }
+    },
+    glyph: {
+      base: {
+        width: t.density.regular.discSize,
+        height: t.density.regular.discSize,
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        bg: t.colors.raised,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        radius: t.radius.none,
+        textColor: t.colors.accent,
+        textSize: t.fontSize.sm,
+        fontWeight: t.fontWeight.semibold
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.discSize,
+          height: t.density.compact.discSize
+        },
+        regular: {
+          width: t.density.regular.discSize,
+          height: t.density.regular.discSize
+        }
+      },
+      tones: {
+        neutral: { textColor: t.colors.foreground },
+        accent: { textColor: t.colors.accent },
+        info: { textColor: t.colors.info },
+        success: { textColor: t.colors.success },
+        warning: { textColor: t.colors.warning },
+        danger: { textColor: t.colors.danger }
+      }
+    },
+    eyebrow: {
+      base: {
+        width: "full",
+        minWidth: t.space.s0,
+        truncate: true,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.nano,
+        lineHeight: t.lineHeight.tight,
+        fontWeight: t.fontWeight.semibold
+      },
+      tones: {
+        neutral: {},
+        accent: { textColor: t.colors.accent },
+        info: { textColor: t.colors.info },
+        success: { textColor: t.colors.success },
+        warning: { textColor: t.colors.warning },
+        danger: { textColor: t.colors.danger }
+      }
+    },
+    title: {
+      base: {
+        width: "full",
+        minWidth: t.space.s0,
+        truncate: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.title,
+        lineHeight: t.lineHeight.title,
+        fontWeight: t.fontWeight.semibold
+      }
+    },
+    subtitle: {
+      base: {
+        width: "full",
+        minWidth: t.space.s0,
+        truncate: true,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      }
+    },
+    body: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
+        gap: t.space.s8,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
+          gap: t.space.s6
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
+          gap: t.space.s8
+        }
+      }
+    },
+    footer: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s8 },
+        gap: t.space.s8,
+        alignItems: "center",
+        justifyContent: "end",
+        borderWidth: { top: t.stroke.hairline },
+        borderColor: t.colors.rule
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s6 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s8 }
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/hover-card.ts
+function hoverCard(t) {
+  const { square, title, label: label2, rule, caption, panel: panel3 } = surfacePaint(t);
+  return paintParts(buildNeutralHoverCardSkin(t), {
+    surface: panel3,
+    header: rule,
+    title,
+    eyebrow: { ...label2, textColor: t.colors.accent },
+    subtitle: caption,
+    body: label2,
+    footer: caption,
+    trigger: square
+  });
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/keyboard-hint.ts
@@ -16681,6 +17904,590 @@ function listItem2(t) {
       densities: { compact: { padding: { right: compact.rowInsetX } } }
     }
   };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-listbox.ts
+function buildNeutralListboxSkin(t) {
+  const focusRing = buildListboxFocusRing(t);
+  const selectedEdge = {
+    left: { width: t.stroke.strong, color: t.colors.accent }
+  };
+  return {
+    root: {
+      base: {
+        width: "full",
+        padding: { y: t.space.s4 },
+        gap: t.space.s1,
+        bg: t.colors.plate,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.sm
+      },
+      states: {
+        readonly: {
+          bg: t.colors.surface
+        },
+        disabled: {
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    groupLabel: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.semibold
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
+        }
+      }
+    },
+    option: {
+      base: {
+        position: "relative",
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+        gap: t.space.s8,
+        alignItems: "center",
+        bg: t.colors.plate,
+        textColor: t.colors.foreground,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
+          gap: t.space.s6
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+          gap: t.space.s8
+        }
+      },
+      states: {
+        selected: {
+          bg: t.colors.selected,
+          textColor: t.colors.foreground,
+          edgeRules: selectedEdge,
+          hover: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground
+          },
+          active: {
+            bg: t.colors.press,
+            textColor: t.colors.foreground
+          }
+        },
+        active: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        readonly: {
+          cursor: "default"
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      },
+      whenStates: [
+        {
+          all: ["selected", "active"],
+          style: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground,
+            edgeRules: selectedEdge
+          }
+        },
+        {
+          all: ["selected", "focused"],
+          style: {
+            edgeRules: selectedEdge,
+            focusRing: {
+              ...focusRing,
+              inset: t.stroke.strong
+            }
+          }
+        },
+        {
+          all: ["selected", "active", "focused"],
+          style: {
+            bg: t.colors.selectedHover,
+            edgeRules: selectedEdge,
+            focusRing: {
+              ...focusRing,
+              inset: t.stroke.strong
+            }
+          }
+        },
+        {
+          all: ["selected", "disabled"],
+          style: {
+            edgeRules: selectedEdge
+          }
+        }
+      ]
+    },
+    indicator: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.indicator,
+        height: t.density.regular.indicator,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.accent,
+        textSize: t.fontSize.xs,
+        fontWeight: t.fontWeight.bold
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.indicator,
+          height: t.density.compact.indicator
+        },
+        regular: {
+          width: t.density.regular.indicator,
+          height: t.density.regular.indicator
+        }
+      },
+      variants: {
+        multiple: {
+          bg: t.colors.well,
+          borderWidth: t.stroke.hairline,
+          borderColor: t.colors.edge,
+          radius: t.radius.xs
+        }
+      },
+      states: {
+        selected: {
+          textColor: t.colors.accent
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      },
+      compoundStates: {
+        "multiple:selected": {
+          bg: t.colors.accentSubtle,
+          borderColor: t.colors.accent,
+          textColor: t.colors.accent
+        }
+      }
+    },
+    glyph: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.glyph,
+        height: t.density.regular.glyph,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.glyph,
+          height: t.density.compact.glyph,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.glyph,
+          height: t.density.regular.glyph,
+          textSize: t.fontSize.sm
+        }
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    label: {
+      base: {
+        minWidth: t.space.s0,
+        truncate: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground,
+          fontWeight: t.fontWeight.semibold
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    description: {
+      base: {
+        minWidth: t.space.s0,
+        truncate: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    meta: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    empty: {
+      base: {
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
+        }
+      }
+    }
+  };
+}
+function buildListboxFocusRing(t) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.none
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/listbox.ts
+function listbox(t) {
+  const { square, plate, band, label: label2, caption } = surfacePaint(t);
+  return paintParts(buildNeutralListboxSkin(t), {
+    root: { ...plate, bg: t.colors.glass, maxWidth: 480 },
+    groupLabel: band,
+    option: square,
+    label: label2,
+    description: caption,
+    meta: caption
+  });
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-menu.ts
+var MENU_MIN_WIDTH_COMPACT = 200;
+var MENU_MIN_WIDTH_REGULAR = 240;
+function buildNeutralMenuSkin(t) {
+  const focusRing = buildMenuFocusRing(t);
+  const interactiveRow = buildMenuRowRule(t, focusRing);
+  return {
+    root: {
+      base: {
+        minWidth: MENU_MIN_WIDTH_REGULAR,
+        padding: t.space.s4,
+        gap: t.space.s2,
+        bg: t.colors.popover,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.md,
+        shadow: "md"
+      },
+      densities: {
+        compact: {
+          minWidth: MENU_MIN_WIDTH_COMPACT,
+          padding: t.space.s3,
+          gap: t.space.s1
+        },
+        regular: {
+          minWidth: MENU_MIN_WIDTH_REGULAR,
+          padding: t.space.s4,
+          gap: t.space.s2
+        }
+      },
+      states: {
+        disabled: {
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    groupLabel: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s4 },
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.semibold
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s2 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s4 }
+        }
+      }
+    },
+    separator: {
+      base: {
+        width: "full",
+        height: t.stroke.hairline,
+        margin: { y: t.space.s4 },
+        bg: t.colors.rule,
+        flexShrink: t.space.s0
+      },
+      densities: {
+        compact: {
+          margin: { y: t.space.s2 }
+        },
+        regular: {
+          margin: { y: t.space.s4 }
+        }
+      }
+    },
+    item: interactiveRow,
+    checkboxItem: interactiveRow,
+    radioItem: interactiveRow,
+    indicator: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.indicator,
+        height: t.density.regular.indicator,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.accent,
+        textSize: t.fontSize.xs,
+        fontWeight: t.fontWeight.bold
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.indicator,
+          height: t.density.compact.indicator
+        },
+        regular: {
+          width: t.density.regular.indicator,
+          height: t.density.regular.indicator
+        }
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    glyph: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.glyph,
+        height: t.density.regular.glyph,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.glyph,
+          height: t.density.compact.glyph,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.glyph,
+          height: t.density.regular.glyph,
+          textSize: t.fontSize.sm
+        }
+      },
+      tones: {
+        neutral: { textColor: t.colors.soft },
+        danger: { textColor: t.colors.danger }
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    label: {
+      base: {
+        flexGrow: t.space.s1,
+        minWidth: t.space.s0,
+        truncate: "end"
+      },
+      tones: {
+        neutral: { textColor: t.colors.foreground },
+        danger: { textColor: t.colors.danger }
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    shortcut: {
+      base: {
+        flexShrink: t.space.s0,
+        margin: { left: t.space.s12 },
+        alignItems: "center",
+        justifyContent: "end"
+      }
+    }
+  };
+}
+function buildMenuFocusRing(t) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.sm
+  };
+}
+function buildMenuRowRule(t, focusRing) {
+  return {
+    base: {
+      width: "full",
+      minHeight: t.density.regular.hitH,
+      padding: { x: t.density.regular.rowInsetX, y: t.space.s4 },
+      gap: t.space.s8,
+      alignItems: "center",
+      bg: t.colors.transparent,
+      radius: t.radius.sm,
+      textColor: t.colors.foreground,
+      textSize: t.fontSize.sm,
+      lineHeight: t.lineHeight.md,
+      fontWeight: t.fontWeight.medium,
+      cursor: "pointer",
+      hover: {
+        bg: t.colors.hover,
+        textColor: t.colors.foreground
+      },
+      active: {
+        bg: t.colors.press,
+        textColor: t.colors.foreground
+      }
+    },
+    densities: {
+      compact: {
+        minHeight: t.density.compact.hitH,
+        padding: { x: t.density.compact.rowInsetX, y: t.space.s2 },
+        gap: t.space.s6
+      },
+      regular: {
+        minHeight: t.density.regular.hitH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s4 },
+        gap: t.space.s8
+      }
+    },
+    tones: {
+      neutral: {},
+      danger: {
+        textColor: t.colors.danger,
+        hover: {
+          bg: t.colors.dangerSubtle,
+          textColor: t.colors.danger
+        },
+        active: {
+          bg: t.colors.dangerSubtle,
+          textColor: t.colors.danger
+        }
+      }
+    },
+    states: {
+      focused: {
+        bg: t.colors.plate,
+        focusRing
+      },
+      disabled: {
+        textColor: t.colors.disabled,
+        opacity: t.opacity.disabled,
+        cursor: "not-allowed",
+        hover: null,
+        active: null
+      }
+    },
+    whenStates: [
+      {
+        all: ["focused"],
+        tone: "danger",
+        style: {
+          bg: t.colors.dangerSubtle,
+          textColor: t.colors.danger,
+          focusRing
+        }
+      },
+      {
+        all: ["disabled"],
+        tone: "danger",
+        style: {
+          textColor: t.colors.disabled
+        }
+      }
+    ]
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/menu.ts
+function menu(t) {
+  const { square, plate, band, label: label2, caption } = surfacePaint(t);
+  return paintParts(buildNeutralMenuSkin(t), {
+    root: { ...plate, maxWidth: 360 },
+    groupLabel: band,
+    item: square,
+    checkboxItem: square,
+    radioItem: square,
+    label: label2,
+    shortcut: caption
+  });
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/meter.ts
@@ -16981,6 +18788,273 @@ function panel2(t) {
       densities
     }
   };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-popover.ts
+var POPOVER_MAX_WIDTH_COMPACT = 260;
+var POPOVER_MAX_WIDTH_REGULAR = 300;
+function buildNeutralPopoverSkin(t) {
+  const focusRing = {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.none
+  };
+  return {
+    root: {
+      base: {
+        position: "relative",
+        alignItems: "center"
+      }
+    },
+    trigger: {
+      base: {
+        minHeight: t.density.regular.hitH,
+        padding: { x: t.density.regular.insetX },
+        gap: t.space.s6,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.raised,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.sm,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.borderStrong
+        },
+        active: {
+          bg: t.colors.selected
+        }
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.hitH,
+          padding: { x: t.density.compact.insetX },
+          gap: t.space.s4
+        },
+        regular: {
+          minHeight: t.density.regular.hitH,
+          padding: { x: t.density.regular.insetX },
+          gap: t.space.s6
+        }
+      },
+      variants: {
+        default: {},
+        custom: {
+          minHeight: t.space.s0,
+          padding: t.space.s0,
+          bg: t.colors.transparent,
+          borderWidth: t.stroke.none,
+          borderColor: t.colors.transparent,
+          radius: t.radius.none,
+          hover: null,
+          active: null
+        }
+      },
+      states: {
+        open: {
+          bg: t.colors.selected,
+          borderColor: t.colors.accent
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          opacity: t.opacity.disabled,
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      },
+      compoundStates: {
+        "custom:open": {
+          bg: t.colors.transparent,
+          borderColor: t.colors.transparent
+        }
+      }
+    },
+    surface: {
+      base: {
+        maxWidth: POPOVER_MAX_WIDTH_REGULAR,
+        padding: t.space.s10,
+        gap: t.space.s8,
+        bg: t.colors.popover,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.sm,
+        shadow: "md",
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.md,
+        cursor: "default"
+      },
+      densities: {
+        compact: {
+          maxWidth: POPOVER_MAX_WIDTH_COMPACT,
+          padding: t.space.s8,
+          gap: t.space.s6
+        },
+        regular: {
+          maxWidth: POPOVER_MAX_WIDTH_REGULAR,
+          padding: t.space.s10,
+          gap: t.space.s8
+        }
+      },
+      variants: {
+        bottom_left: { margin: { top: t.space.s4 } },
+        bottom_right: { margin: { top: t.space.s4 } },
+        bottom_center: { margin: { top: t.space.s4 } },
+        top_left: { margin: { bottom: t.space.s4 } },
+        top_right: { margin: { bottom: t.space.s4 } },
+        top_center: { margin: { bottom: t.space.s4 } },
+        left_center: { margin: { right: t.space.s4 } },
+        right_center: { margin: { left: t.space.s4 } }
+      }
+    },
+    header: {
+      base: {
+        width: "full",
+        alignItems: "center",
+        justifyContent: "between",
+        gap: t.space.s8,
+        padding: { bottom: t.space.s6 },
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.rule
+      },
+      densities: {
+        compact: {
+          gap: t.space.s6,
+          padding: { bottom: t.space.s4 }
+        },
+        regular: {
+          gap: t.space.s8,
+          padding: { bottom: t.space.s6 }
+        }
+      }
+    },
+    title: {
+      base: {
+        flexGrow: t.space.s1,
+        minWidth: t.space.s0,
+        truncate: "end",
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.title,
+        lineHeight: t.lineHeight.title,
+        fontWeight: t.fontWeight.semibold
+      }
+    },
+    description: {
+      base: {
+        width: "full",
+        minWidth: t.space.s0,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.regular
+      }
+    },
+    body: {
+      base: {
+        width: "full",
+        gap: t.space.s6,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.md
+      },
+      densities: {
+        compact: {
+          gap: t.space.s4
+        },
+        regular: {
+          gap: t.space.s6
+        }
+      }
+    },
+    footer: {
+      base: {
+        width: "full",
+        alignItems: "center",
+        justifyContent: "end",
+        gap: t.space.s8,
+        padding: { top: t.space.s6 },
+        borderWidth: { top: t.stroke.hairline },
+        borderColor: t.colors.rule,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight
+      },
+      densities: {
+        compact: {
+          gap: t.space.s6,
+          padding: { top: t.space.s4 }
+        },
+        regular: {
+          gap: t.space.s8,
+          padding: { top: t.space.s6 }
+        }
+      }
+    },
+    close: {
+      base: {
+        width: t.control.xsH,
+        height: t.control.xsH,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.transparent,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.transparent,
+        radius: t.radius.xs,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.tight,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.border,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press
+        }
+      },
+      states: {
+        focused: {
+          focusRing
+        },
+        disabled: {
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/popover.ts
+function popover(t) {
+  const { square, title, label: label2, rule, caption, panel: panel3 } = surfacePaint(t);
+  return paintParts(buildNeutralPopoverSkin(t), {
+    surface: panel3,
+    header: rule,
+    title,
+    description: caption,
+    body: label2,
+    footer: label2,
+    trigger: square,
+    close: square
+  });
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/progress.ts
@@ -18678,6 +20752,278 @@ function timeline(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-toast.ts
+var TOAST_MAX_WIDTH_COMPACT = 340;
+var TOAST_MAX_WIDTH_REGULAR = 380;
+function buildNeutralToastSkin(t) {
+  const dismissFocusRing = {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.xs
+  };
+  return {
+    region: {
+      base: {
+        width: "full",
+        maxWidth: TOAST_MAX_WIDTH_REGULAR,
+        gap: t.space.s8,
+        alignItems: "stretch"
+      },
+      densities: {
+        compact: {
+          maxWidth: TOAST_MAX_WIDTH_COMPACT,
+          gap: t.space.s6
+        },
+        regular: {
+          maxWidth: TOAST_MAX_WIDTH_REGULAR,
+          gap: t.space.s8
+        }
+      },
+      variants: {
+        inline: {},
+        "top-right": {
+          position: "absolute",
+          inset: { top: t.space.s16, right: t.space.s16 }
+        },
+        "top-left": {
+          position: "absolute",
+          inset: { top: t.space.s16, left: t.space.s16 }
+        },
+        "bottom-right": {
+          position: "absolute",
+          inset: { bottom: t.space.s16, right: t.space.s16 }
+        },
+        "bottom-left": {
+          position: "absolute",
+          inset: { bottom: t.space.s16, left: t.space.s16 }
+        }
+      }
+    },
+    root: {
+      base: {
+        width: "full",
+        padding: { x: t.space.s12, y: t.space.s10 },
+        gap: t.space.s10,
+        alignItems: "start",
+        bg: t.colors.popover,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.sm,
+        shadow: "md",
+        edgeRules: {
+          left: { width: t.stroke.strong, color: t.colors.soft }
+        }
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s10, y: t.space.s8 },
+          gap: t.space.s8
+        },
+        regular: {
+          padding: { x: t.space.s12, y: t.space.s10 },
+          gap: t.space.s10
+        }
+      },
+      tones: {
+        neutral: {
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.soft }
+          }
+        },
+        info: {
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.info }
+          }
+        },
+        accent: {
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.accent }
+          }
+        },
+        success: {
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.success }
+          }
+        },
+        warning: {
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.warning }
+          }
+        },
+        danger: {
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.danger }
+          }
+        }
+      }
+    },
+    symbol: {
+      base: {
+        width: t.control.iconMd,
+        height: t.control.iconMd,
+        margin: { top: t.space.s2 },
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.bold,
+        glyph: {
+          text: "●",
+          color: t.colors.soft,
+          size: t.control.iconMd
+        }
+      },
+      tones: {
+        neutral: {
+          textColor: t.colors.soft,
+          glyph: { text: "●", color: t.colors.soft, size: t.control.iconMd }
+        },
+        info: {
+          textColor: t.colors.info,
+          glyph: { text: "ℹ", color: t.colors.info, size: t.control.iconMd }
+        },
+        accent: {
+          textColor: t.colors.accent,
+          glyph: { text: "◆", color: t.colors.accent, size: t.control.iconMd }
+        },
+        success: {
+          textColor: t.colors.success,
+          glyph: { text: "✓", color: t.colors.success, size: t.control.iconMd }
+        },
+        warning: {
+          textColor: t.colors.warning,
+          glyph: { text: "!", color: t.colors.warning, size: t.control.iconMd }
+        },
+        danger: {
+          textColor: t.colors.danger,
+          glyph: { text: "×", color: t.colors.danger, size: t.control.iconMd }
+        }
+      }
+    },
+    content: {
+      base: {
+        flexGrow: t.space.s1,
+        flexShrink: t.space.s1,
+        minWidth: t.space.s0,
+        gap: t.space.s4
+      },
+      densities: {
+        compact: {
+          gap: t.space.s2
+        },
+        regular: {
+          gap: t.space.s4
+        }
+      }
+    },
+    title: {
+      base: {
+        flexGrow: t.space.s1,
+        minWidth: t.space.s0,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.title,
+        fontWeight: t.fontWeight.semibold
+      },
+      densities: {
+        compact: {
+          textSize: t.fontSize.sm,
+          lineHeight: t.lineHeight.md
+        },
+        regular: {
+          textSize: t.fontSize.md,
+          lineHeight: t.lineHeight.title
+        }
+      }
+    },
+    description: {
+      base: {
+        width: "full",
+        minWidth: t.space.s0,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body,
+        fontWeight: t.fontWeight.regular
+      }
+    },
+    timestamp: {
+      base: {
+        flexShrink: t.space.s0,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.regular
+      }
+    },
+    action: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        gap: t.space.s6
+      }
+    },
+    dismiss: {
+      base: {
+        position: "relative",
+        width: t.density.regular.hitH,
+        height: t.density.regular.hitH,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.transparent,
+        radius: t.radius.xs,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.hitH,
+          height: t.density.compact.hitH
+        },
+        regular: {
+          width: t.density.regular.hitH,
+          height: t.density.regular.hitH
+        }
+      },
+      states: {
+        focused: {
+          focusRing: dismissFocusRing
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/toast.ts
+function toast(t) {
+  const { square, plate, title, caption } = surfacePaint(t);
+  return paintParts(buildNeutralToastSkin(t), {
+    root: plate,
+    title,
+    description: caption,
+    timestamp: caption,
+    action: square,
+    dismiss: square
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/toggle.ts
 function toggle(t) {
   const { colors: c, density: d, space: s } = t;
@@ -18895,6 +21241,287 @@ function tooltip(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-virtual-list.ts
+function buildNeutralVirtualListSkin(t) {
+  const focusRing = buildVirtualListFocusRing(t);
+  const selectedEdge = {
+    left: { width: t.stroke.strong, color: t.colors.accent }
+  };
+  return {
+    root: {
+      base: {
+        width: "full",
+        bg: t.colors.glass,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        radius: t.radius.none,
+        overflowHidden: true
+      },
+      variants: {
+        default: {},
+        well: {
+          bg: t.colors.well
+        }
+      },
+      states: {
+        disabled: {
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    header: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+        gap: t.space.s8,
+        alignItems: "center",
+        justifyContent: "between",
+        bg: t.colors.well,
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.rule,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontFamily: READOUT_FONT,
+        fontWeight: t.fontWeight.medium
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 }
+        }
+      }
+    },
+    viewport: {
+      base: {
+        position: "relative",
+        width: "full",
+        bg: t.colors.well,
+        radius: t.radius.none,
+        overflowHidden: true
+      },
+      states: {
+        focused: {
+          focusRing
+        },
+        disabled: {
+          cursor: "not-allowed"
+        }
+      }
+    },
+    row: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s4 },
+        gap: t.space.s8,
+        alignItems: "center",
+        bg: t.colors.transparent,
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.rule,
+        textColor: t.colors.foreground,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s2 },
+          gap: t.space.s6
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s4 },
+          gap: t.space.s8
+        }
+      },
+      states: {
+        selected: {
+          bg: t.colors.selected,
+          textColor: t.colors.foreground,
+          edgeRules: selectedEdge,
+          hover: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground
+          }
+        },
+        highlighted: {
+          bg: t.colors.plate,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.plate,
+          textColor: t.colors.foreground
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      },
+      whenStates: [
+        {
+          all: ["selected", "highlighted"],
+          style: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground,
+            edgeRules: selectedEdge
+          }
+        },
+        {
+          all: ["selected", "disabled"],
+          style: {
+            edgeRules: selectedEdge
+          }
+        }
+      ]
+    },
+    glyph: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.glyph,
+        height: t.density.regular.glyph,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        fontFamily: READOUT_FONT
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.glyph,
+          height: t.density.compact.glyph
+        },
+        regular: {
+          width: t.density.regular.glyph,
+          height: t.density.regular.glyph
+        }
+      },
+      tones: {
+        neutral: { textColor: t.colors.soft },
+        accent: { textColor: t.colors.accent },
+        info: { textColor: t.colors.info },
+        success: { textColor: t.colors.success },
+        warning: { textColor: t.colors.warning },
+        danger: { textColor: t.colors.danger }
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    title: {
+      base: {
+        width: "full",
+        minWidth: t.space.s0,
+        truncate: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.md,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    subtitle: {
+      base: {
+        width: "full",
+        minWidth: t.space.s0,
+        truncate: true,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.regular
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    meta: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontFamily: READOUT_FONT,
+        fontWeight: t.fontWeight.medium
+      },
+      tones: {
+        neutral: { textColor: t.colors.soft },
+        accent: { textColor: t.colors.accent },
+        info: { textColor: t.colors.info },
+        success: { textColor: t.colors.success },
+        warning: {
+          textColor: t.colors.warning,
+          fontWeight: t.fontWeight.semibold
+        },
+        danger: {
+          textColor: t.colors.danger,
+          fontWeight: t.fontWeight.semibold
+        }
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    empty: {
+      base: {
+        width: "full",
+        height: "full",
+        padding: t.space.s16,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.muted,
+        textSize: t.fontSize.sm,
+        fontFamily: READOUT_FONT
+      }
+    }
+  };
+}
+function buildVirtualListFocusRing(t) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.none
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/virtual-list.ts
+function virtualList2(t) {
+  const { square, plate, band, label: label2, rule, caption } = surfacePaint(t);
+  return paintParts(buildNeutralVirtualListSkin(t), {
+    root: { ...plate, bg: t.colors.glass },
+    header: band,
+    row: { ...square, ...rule },
+    title: label2,
+    subtitle: caption,
+    meta: { ...label2, textColor: t.colors.accent }
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/skin.ts
 var SIMIAN_SPACE_SKIN = defineSkin({
   name: "simian-space",
@@ -18908,6 +21535,15 @@ var SIMIAN_SPACE_SKIN = defineSkin({
     checkbox,
     tabs,
     table,
+    popover,
+    "hover-card": hoverCard,
+    dialog,
+    drawer,
+    menu,
+    toast,
+    listbox,
+    calendar,
+    "virtual-list": virtualList2,
     separator: separator2,
     collapsible,
     radio,
@@ -18940,7 +21576,7 @@ var SIMIAN_SPACE_SKIN = defineSkin({
 });
 
 // src/mods/simian-space/views/components/index.ts
-import { v_flex as v_flex110 } from "gpui-base";
+import { v_flex as v_flex111 } from "gpui-base";
 import { div as div153 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/render-part.ts
@@ -19661,322 +22297,6 @@ function buildNeutralBreadcrumbSkin(t) {
         }
       }
     }
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-calendar.ts
-function buildNeutralCalendarSkin(t) {
-  const focusRing = standardFocusRing(t);
-  const navButtonRule = {
-    base: {
-      width: t.density.regular.hitH,
-      height: t.density.regular.hitH,
-      alignItems: "center",
-      justifyContent: "center",
-      bg: t.colors.plate,
-      borderWidth: t.stroke.hairline,
-      borderColor: t.colors.border,
-      radius: t.radius.sm,
-      textColor: t.colors.soft,
-      textSize: t.fontSize.md,
-      fontWeight: t.fontWeight.medium,
-      cursor: "pointer",
-      hover: {
-        bg: t.colors.hover,
-        borderColor: t.colors.borderStrong,
-        textColor: t.colors.foreground
-      },
-      active: {
-        bg: t.colors.press,
-        textColor: t.colors.foreground
-      }
-    },
-    densities: {
-      compact: {
-        width: t.density.compact.hitH,
-        height: t.density.compact.hitH,
-        textSize: t.fontSize.sm
-      },
-      regular: {
-        width: t.density.regular.hitH,
-        height: t.density.regular.hitH,
-        textSize: t.fontSize.md
-      }
-    },
-    states: {
-      focused: {
-        focusRing
-      },
-      disabled: {
-        textColor: t.colors.disabled,
-        opacity: t.opacity.disabled,
-        cursor: "not-allowed",
-        hover: null,
-        active: null
-      }
-    }
-  };
-  return {
-    root: {
-      base: {
-        padding: t.space.s12,
-        gap: t.space.s8,
-        alignItems: "stretch",
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.md
-      },
-      densities: {
-        compact: {
-          padding: t.space.s8,
-          gap: t.space.s6
-        },
-        regular: {
-          padding: t.space.s12,
-          gap: t.space.s8
-        }
-      },
-      states: {
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    header: {
-      base: {
-        width: "full",
-        gap: t.space.s8,
-        alignItems: "center",
-        justifyContent: "between"
-      }
-    },
-    prevButton: navButtonRule,
-    nextButton: navButtonRule,
-    monthLabel: {
-      base: {
-        flexGrow: t.space.s1,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        fontWeight: t.fontWeight.semibold
-      },
-      densities: {
-        compact: {
-          textSize: t.fontSize.sm
-        },
-        regular: {
-          textSize: t.fontSize.md
-        }
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    grid: {
-      base: {
-        gap: t.space.s2,
-        alignItems: "stretch"
-      }
-    },
-    weekdayRow: {
-      base: {
-        gap: t.space.s2,
-        alignItems: "center"
-      }
-    },
-    weekday: {
-      base: {
-        width: t.density.regular.hitH,
-        height: t.control.xsH,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        fontWeight: t.fontWeight.semibold,
-        fontFamily: READOUT_FONT
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.hitH,
-          height: t.space.s20
-        },
-        regular: {
-          width: t.density.regular.hitH,
-          height: t.control.xsH
-        }
-      }
-    },
-    weekRow: {
-      base: {
-        gap: t.space.s2,
-        alignItems: "center"
-      }
-    },
-    day: {
-      base: {
-        width: t.density.regular.hitH,
-        height: t.density.regular.hitH,
-        gap: t.space.s1,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.transparent,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        fontWeight: t.fontWeight.medium,
-        fontFamily: READOUT_FONT,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.border,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.hitH,
-          height: t.density.compact.hitH,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.hitH,
-          height: t.density.regular.hitH,
-          textSize: t.fontSize.sm
-        }
-      },
-      variants: {
-        "in-month": {},
-        outside: {
-          textColor: t.colors.muted,
-          opacity: t.opacity.muted
-        }
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          borderColor: t.colors.accent,
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold,
-          opacity: t.opacity.full,
-          edgeRules: {
-            bottom: { width: t.stroke.strong, color: t.colors.accent }
-          },
-          hover: {
-            bg: t.colors.selectedHover,
-            borderColor: t.colors.accent,
-            textColor: t.colors.foreground
-          },
-          active: {
-            bg: t.colors.press,
-            textColor: t.colors.foreground
-          }
-        },
-        highlighted: {
-          bg: t.colors.accentSubtle,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent,
-          fontWeight: t.fontWeight.semibold,
-          edgeRules: {
-            bottom: { width: t.stroke.hairline, color: t.colors.accent }
-          }
-        },
-        readonly: {
-          cursor: "default",
-          hover: null,
-          active: null
-        },
-        disabled: {
-          bg: t.colors.transparent,
-          borderColor: t.colors.transparent,
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        },
-        focused: {
-          focusRing
-        }
-      },
-      whenStates: [
-        {
-          all: ["selected", "highlighted"],
-          style: {
-            bg: t.colors.selected,
-            borderColor: t.colors.accent,
-            textColor: t.colors.foreground,
-            fontWeight: t.fontWeight.semibold,
-            opacity: t.opacity.full,
-            edgeRules: {
-              bottom: { width: t.stroke.strong, color: t.colors.accent }
-            }
-          }
-        },
-        {
-          all: ["selected", "focused"],
-          style: {
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong
-            }
-          }
-        },
-        {
-          all: ["highlighted", "disabled"],
-          style: {
-            bg: t.colors.transparent,
-            borderColor: t.colors.rule,
-            textColor: t.colors.disabled,
-            opacity: t.opacity.disabled,
-            edgeRules: null
-          }
-        }
-      ]
-    },
-    todayMarker: {
-      base: {
-        width: t.space.s4,
-        height: t.space.s4,
-        radius: t.radius.pill,
-        bg: t.colors.accent
-      },
-      states: {
-        selected: {
-          bg: t.colors.foreground
-        },
-        disabled: {
-          bg: t.colors.disabled
-        }
-      }
-    },
-    footer: {
-      base: {
-        width: "full",
-        padding: { top: t.space.s6 },
-        borderWidth: { top: t.stroke.hairline },
-        borderColor: t.colors.rule,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs
-      }
-    }
-  };
-}
-function standardFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
   };
 }
 
@@ -21091,570 +23411,6 @@ function standardFocusRing2(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-dialog.ts
-var DIALOG_MAX_WIDTH_XS = 320;
-var DIALOG_MAX_WIDTH_SM = 380;
-var DIALOG_MAX_WIDTH_MD = 480;
-var DIALOG_MAX_WIDTH_LG = 600;
-function buildNeutralDialogSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
-  return {
-    root: {
-      base: {
-        width: "full",
-        gap: t.space.s8
-      }
-    },
-    trigger: {
-      base: {
-        height: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.raised,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.borderStrong
-        },
-        active: {
-          bg: t.colors.press
-        }
-      },
-      densities: {
-        compact: {
-          height: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX }
-        },
-        regular: {
-          height: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX }
-        }
-      },
-      states: {
-        open: {
-          bg: t.colors.selected,
-          borderColor: t.colors.accent
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
-    veil: {
-      base: {
-        width: "full",
-        flexGrow: t.space.s1,
-        padding: t.space.s20,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.veil,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          padding: t.space.s12
-        },
-        regular: {
-          padding: t.space.s20
-        }
-      }
-    },
-    panel: {
-      base: {
-        width: "full",
-        maxWidth: DIALOG_MAX_WIDTH_MD,
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.sm,
-        overflowHidden: true,
-        shadow: "lg",
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body
-      },
-      sizes: {
-        xs: { maxWidth: DIALOG_MAX_WIDTH_XS },
-        sm: { maxWidth: DIALOG_MAX_WIDTH_SM },
-        md: { maxWidth: DIALOG_MAX_WIDTH_MD },
-        lg: { maxWidth: DIALOG_MAX_WIDTH_LG }
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger }
-      }
-    },
-    header: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
-        gap: t.space.s8,
-        alignItems: "center",
-        justifyContent: "between",
-        bg: t.colors.plate,
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.rule
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 }
-        }
-      }
-    },
-    title: {
-      base: {
-        flexGrow: t.space.s1,
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.lg,
-        lineHeight: t.lineHeight.lg,
-        fontWeight: t.fontWeight.semibold
-      }
-    },
-    description: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, top: t.space.s12, bottom: t.space.s0 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, top: t.space.s10, bottom: t.space.s0 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, top: t.space.s12, bottom: t.space.s0 }
-        }
-      }
-    },
-    body: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        gap: t.space.s12,
-        bg: t.colors.surface,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s10 },
-          gap: t.space.s10
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-          gap: t.space.s12
-        }
-      }
-    },
-    footer: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
-        gap: t.space.s8,
-        alignItems: "center",
-        justifyContent: "end",
-        bg: t.colors.plate,
-        borderWidth: { top: t.stroke.hairline },
-        borderColor: t.colors.rule,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
-          gap: t.space.s6
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
-          gap: t.space.s8
-        }
-      }
-    },
-    close: {
-      base: {
-        width: t.density.regular.hitH,
-        height: t.density.regular.hitH,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.transparent,
-        radius: t.radius.sm,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.lg,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.border,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press
-        }
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.hitH,
-          height: t.density.compact.hitH
-        },
-        regular: {
-          width: t.density.regular.hitH,
-          height: t.density.regular.hitH
-        }
-      },
-      states: {
-        focused: {
-          focusRing
-        }
-      }
-    }
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-drawer.ts
-var DRAWER_DEFAULT_WIDTH = 320;
-var DRAWER_DEFAULT_HEIGHT = 220;
-function buildNeutralDrawerSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
-  const rightDock = {
-    width: DRAWER_DEFAULT_WIDTH,
-    height: "full",
-    borderWidth: { left: t.stroke.hairline },
-    borderColor: t.colors.edge,
-    edgeRules: { left: { width: t.stroke.strong, color: t.colors.accent } }
-  };
-  const leftDock = {
-    width: DRAWER_DEFAULT_WIDTH,
-    height: "full",
-    borderWidth: { right: t.stroke.hairline },
-    borderColor: t.colors.edge,
-    edgeRules: { right: { width: t.stroke.strong, color: t.colors.accent } }
-  };
-  const bottomDock = {
-    width: "full",
-    height: DRAWER_DEFAULT_HEIGHT,
-    borderWidth: { top: t.stroke.hairline },
-    borderColor: t.colors.edge,
-    edgeRules: { top: { width: t.stroke.strong, color: t.colors.accent } }
-  };
-  return {
-    root: {
-      base: {
-        position: "relative",
-        width: "full",
-        height: "full",
-        alignItems: "stretch",
-        overflowHidden: true,
-        bg: t.colors.transparent
-      }
-    },
-    context: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        minHeight: t.space.s0,
-        width: "full",
-        height: "full",
-        gap: t.space.s10,
-        overflowHidden: true,
-        bg: t.colors.transparent
-      }
-    },
-    trigger: {
-      base: {
-        height: t.control.mdH,
-        padding: { x: t.space.s12 },
-        gap: t.space.s6,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.raised,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.borderStrong
-        },
-        active: {
-          bg: t.colors.selected
-        }
-      },
-      densities: {
-        compact: {
-          height: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX }
-        },
-        regular: {
-          height: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX }
-        }
-      },
-      states: {
-        open: {
-          bg: t.colors.selected,
-          borderColor: t.colors.accent,
-          textColor: t.colors.foreground
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
-    veil: {
-      base: {
-        position: "absolute",
-        inset: t.space.s0,
-        bg: t.colors.veil,
-        cursor: "pointer"
-      },
-      variants: {
-        dismissible: {
-          cursor: "pointer"
-        },
-        "non-dismissible": {
-          cursor: "default"
-        }
-      }
-    },
-    panel: {
-      base: {
-        flexShrink: t.space.s0,
-        bg: t.colors.surface,
-        borderColor: t.colors.edge,
-        overflowHidden: true,
-        shadow: "md",
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body
-      },
-      variants: {
-        right: {
-          ...rightDock,
-          shadow: "sm"
-        },
-        left: {
-          ...leftDock,
-          shadow: "sm"
-        },
-        bottom: {
-          ...bottomDock,
-          shadow: "sm"
-        },
-        "right-modal": {
-          ...rightDock,
-          bg: t.colors.popover,
-          shadow: "lg"
-        },
-        "left-modal": {
-          ...leftDock,
-          bg: t.colors.popover,
-          shadow: "lg"
-        },
-        "bottom-modal": {
-          ...bottomDock,
-          bg: t.colors.popover,
-          shadow: "lg"
-        }
-      }
-    },
-    header: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
-        gap: t.space.s8,
-        alignItems: "start",
-        justifyContent: "between",
-        bg: t.colors.plate,
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.rule,
-        flexShrink: t.space.s0
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
-          gap: t.space.s6
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
-          gap: t.space.s8
-        }
-      }
-    },
-    title: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.lg,
-        lineHeight: t.lineHeight.lg,
-        fontWeight: t.fontWeight.semibold
-      }
-    },
-    description: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      }
-    },
-    body: {
-      base: {
-        width: "full",
-        flexGrow: t.space.s1,
-        minHeight: t.space.s0,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        gap: t.space.s12,
-        bg: t.colors.transparent,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
-          gap: t.space.s8
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-          gap: t.space.s12
-        }
-      }
-    },
-    footer: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
-        gap: t.space.s8,
-        alignItems: "center",
-        justifyContent: "end",
-        bg: t.colors.plate,
-        borderWidth: { top: t.stroke.hairline },
-        borderColor: t.colors.rule,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        flexShrink: t.space.s0
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
-          gap: t.space.s6
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
-          gap: t.space.s8
-        }
-      }
-    },
-    close: {
-      base: {
-        width: t.density.regular.hitH,
-        height: t.density.regular.hitH,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.transparent,
-        radius: t.radius.sm,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.lg,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.border,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press
-        }
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.hitH,
-          height: t.density.compact.hitH
-        },
-        regular: {
-          width: t.density.regular.hitH,
-          height: t.density.regular.hitH
-        }
-      },
-      states: {
-        focused: {
-          focusRing
-        },
-        disabled: {
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    }
-  };
-}
-
 // src/lib/simian-herdr-ui/skins/neutral-empty-state.ts
 function buildNeutralEmptyStateSkin(t) {
   return {
@@ -22146,245 +23902,6 @@ function buildFileInputFocusRing(t) {
     separatorWidth: t.stroke.focusSeparator,
     inset: t.space.s0,
     radius: t.radius.none
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-hover-card.ts
-var HOVER_CARD_MIN_WIDTH_COMPACT = 248;
-var HOVER_CARD_MIN_WIDTH_REGULAR = 280;
-var HOVER_CARD_MAX_WIDTH_COMPACT = 320;
-var HOVER_CARD_MAX_WIDTH_REGULAR = 360;
-function buildNeutralHoverCardSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
-  return {
-    root: {
-      base: {
-        position: "relative",
-        alignItems: "center"
-      }
-    },
-    trigger: {
-      base: {
-        alignItems: "center",
-        gap: t.space.s6,
-        padding: { x: t.space.s8, y: t.space.s4 },
-        bg: t.colors.transparent,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.transparent,
-        radius: t.radius.none,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.rule
-        },
-        active: {
-          bg: t.colors.press
-        }
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s6, y: t.space.s3 }
-        },
-        regular: {
-          padding: { x: t.space.s8, y: t.space.s4 }
-        }
-      },
-      states: {
-        open: {
-          bg: t.colors.selected,
-          borderColor: t.colors.edge
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
-    surface: {
-      base: {
-        minWidth: HOVER_CARD_MIN_WIDTH_REGULAR,
-        maxWidth: HOVER_CARD_MAX_WIDTH_REGULAR,
-        bg: t.colors.plate,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.none,
-        shadow: "md",
-        overflowHidden: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        cursor: "default"
-      },
-      densities: {
-        compact: {
-          minWidth: HOVER_CARD_MIN_WIDTH_COMPACT,
-          maxWidth: HOVER_CARD_MAX_WIDTH_COMPACT
-        },
-        regular: {
-          minWidth: HOVER_CARD_MIN_WIDTH_REGULAR,
-          maxWidth: HOVER_CARD_MAX_WIDTH_REGULAR
-        }
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger }
-      }
-    },
-    header: {
-      base: {
-        width: "full",
-        alignItems: "center",
-        gap: t.space.s10,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
-        bg: t.colors.surface,
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.rule
-      },
-      densities: {
-        compact: {
-          gap: t.space.s8,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
-        },
-        regular: {
-          gap: t.space.s10,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 }
-        }
-      }
-    },
-    glyph: {
-      base: {
-        width: t.density.regular.discSize,
-        height: t.density.regular.discSize,
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-        bg: t.colors.raised,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.none,
-        textColor: t.colors.accent,
-        textSize: t.fontSize.sm,
-        fontWeight: t.fontWeight.semibold
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.discSize,
-          height: t.density.compact.discSize
-        },
-        regular: {
-          width: t.density.regular.discSize,
-          height: t.density.regular.discSize
-        }
-      },
-      tones: {
-        neutral: { textColor: t.colors.foreground },
-        accent: { textColor: t.colors.accent },
-        info: { textColor: t.colors.info },
-        success: { textColor: t.colors.success },
-        warning: { textColor: t.colors.warning },
-        danger: { textColor: t.colors.danger }
-      }
-    },
-    eyebrow: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.nano,
-        lineHeight: t.lineHeight.tight,
-        fontWeight: t.fontWeight.semibold
-      },
-      tones: {
-        neutral: {},
-        accent: { textColor: t.colors.accent },
-        info: { textColor: t.colors.info },
-        success: { textColor: t.colors.success },
-        warning: { textColor: t.colors.warning },
-        danger: { textColor: t.colors.danger }
-      }
-    },
-    title: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.title,
-        lineHeight: t.lineHeight.title,
-        fontWeight: t.fontWeight.semibold
-      }
-    },
-    subtitle: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      }
-    },
-    body: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
-        gap: t.space.s8,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
-          gap: t.space.s6
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
-          gap: t.space.s8
-        }
-      }
-    },
-    footer: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s8 },
-        gap: t.space.s8,
-        alignItems: "center",
-        justifyContent: "end",
-        borderWidth: { top: t.stroke.hairline },
-        borderColor: t.colors.rule
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s6 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s8 }
-        }
-      }
-    }
   };
 }
 
@@ -23329,563 +24846,6 @@ function buildListItemFocusRing(t) {
     separatorWidth: t.stroke.focusSeparator,
     inset: t.space.s0,
     radius: t.radius.none
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-listbox.ts
-function buildNeutralListboxSkin(t) {
-  const focusRing = buildListboxFocusRing(t);
-  const selectedEdge = {
-    left: { width: t.stroke.strong, color: t.colors.accent }
-  };
-  return {
-    root: {
-      base: {
-        width: "full",
-        padding: { y: t.space.s4 },
-        gap: t.space.s1,
-        bg: t.colors.plate,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm
-      },
-      states: {
-        readonly: {
-          bg: t.colors.surface
-        },
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    groupLabel: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.semibold
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
-        }
-      }
-    },
-    option: {
-      base: {
-        position: "relative",
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: "center",
-        bg: t.colors.plate,
-        textColor: t.colors.foreground,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8
-        }
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: selectedEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          },
-          active: {
-            bg: t.colors.press,
-            textColor: t.colors.foreground
-          }
-        },
-        active: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        readonly: {
-          cursor: "default"
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["selected", "active"],
-          style: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-            edgeRules: selectedEdge
-          }
-        },
-        {
-          all: ["selected", "focused"],
-          style: {
-            edgeRules: selectedEdge,
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong
-            }
-          }
-        },
-        {
-          all: ["selected", "active", "focused"],
-          style: {
-            bg: t.colors.selectedHover,
-            edgeRules: selectedEdge,
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong
-            }
-          }
-        },
-        {
-          all: ["selected", "disabled"],
-          style: {
-            edgeRules: selectedEdge
-          }
-        }
-      ]
-    },
-    indicator: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.indicator,
-        height: t.density.regular.indicator,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.accent,
-        textSize: t.fontSize.xs,
-        fontWeight: t.fontWeight.bold
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.indicator,
-          height: t.density.compact.indicator
-        },
-        regular: {
-          width: t.density.regular.indicator,
-          height: t.density.regular.indicator
-        }
-      },
-      variants: {
-        multiple: {
-          bg: t.colors.well,
-          borderWidth: t.stroke.hairline,
-          borderColor: t.colors.edge,
-          radius: t.radius.xs
-        }
-      },
-      states: {
-        selected: {
-          textColor: t.colors.accent
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      },
-      compoundStates: {
-        "multiple:selected": {
-          bg: t.colors.accentSubtle,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent
-        }
-      }
-    },
-    glyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    label: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    description: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    meta: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
-        }
-      }
-    }
-  };
-}
-function buildListboxFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-menu.ts
-var MENU_MIN_WIDTH_COMPACT = 200;
-var MENU_MIN_WIDTH_REGULAR = 240;
-function buildNeutralMenuSkin(t) {
-  const focusRing = buildMenuFocusRing(t);
-  const interactiveRow = buildMenuRowRule(t, focusRing);
-  return {
-    root: {
-      base: {
-        minWidth: MENU_MIN_WIDTH_REGULAR,
-        padding: t.space.s4,
-        gap: t.space.s2,
-        bg: t.colors.popover,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.md,
-        shadow: "md"
-      },
-      densities: {
-        compact: {
-          minWidth: MENU_MIN_WIDTH_COMPACT,
-          padding: t.space.s3,
-          gap: t.space.s1
-        },
-        regular: {
-          minWidth: MENU_MIN_WIDTH_REGULAR,
-          padding: t.space.s4,
-          gap: t.space.s2
-        }
-      },
-      states: {
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    groupLabel: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s4 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.semibold
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s2 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s4 }
-        }
-      }
-    },
-    separator: {
-      base: {
-        width: "full",
-        height: t.stroke.hairline,
-        margin: { y: t.space.s4 },
-        bg: t.colors.rule,
-        flexShrink: t.space.s0
-      },
-      densities: {
-        compact: {
-          margin: { y: t.space.s2 }
-        },
-        regular: {
-          margin: { y: t.space.s4 }
-        }
-      }
-    },
-    item: interactiveRow,
-    checkboxItem: interactiveRow,
-    radioItem: interactiveRow,
-    indicator: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.indicator,
-        height: t.density.regular.indicator,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.accent,
-        textSize: t.fontSize.xs,
-        fontWeight: t.fontWeight.bold
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.indicator,
-          height: t.density.compact.indicator
-        },
-        regular: {
-          width: t.density.regular.indicator,
-          height: t.density.regular.indicator
-        }
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    glyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      tones: {
-        neutral: { textColor: t.colors.soft },
-        danger: { textColor: t.colors.danger }
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    label: {
-      base: {
-        flexGrow: t.space.s1,
-        minWidth: t.space.s0,
-        truncate: "end"
-      },
-      tones: {
-        neutral: { textColor: t.colors.foreground },
-        danger: { textColor: t.colors.danger }
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    shortcut: {
-      base: {
-        flexShrink: t.space.s0,
-        margin: { left: t.space.s12 },
-        alignItems: "center",
-        justifyContent: "end"
-      }
-    }
-  };
-}
-function buildMenuFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
-}
-function buildMenuRowRule(t, focusRing) {
-  return {
-    base: {
-      width: "full",
-      minHeight: t.density.regular.hitH,
-      padding: { x: t.density.regular.rowInsetX, y: t.space.s4 },
-      gap: t.space.s8,
-      alignItems: "center",
-      bg: t.colors.transparent,
-      radius: t.radius.sm,
-      textColor: t.colors.foreground,
-      textSize: t.fontSize.sm,
-      lineHeight: t.lineHeight.md,
-      fontWeight: t.fontWeight.medium,
-      cursor: "pointer",
-      hover: {
-        bg: t.colors.hover,
-        textColor: t.colors.foreground
-      },
-      active: {
-        bg: t.colors.press,
-        textColor: t.colors.foreground
-      }
-    },
-    densities: {
-      compact: {
-        minHeight: t.density.compact.hitH,
-        padding: { x: t.density.compact.rowInsetX, y: t.space.s2 },
-        gap: t.space.s6
-      },
-      regular: {
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s4 },
-        gap: t.space.s8
-      }
-    },
-    tones: {
-      neutral: {},
-      danger: {
-        textColor: t.colors.danger,
-        hover: {
-          bg: t.colors.dangerSubtle,
-          textColor: t.colors.danger
-        },
-        active: {
-          bg: t.colors.dangerSubtle,
-          textColor: t.colors.danger
-        }
-      }
-    },
-    states: {
-      focused: {
-        bg: t.colors.plate,
-        focusRing
-      },
-      disabled: {
-        textColor: t.colors.disabled,
-        opacity: t.opacity.disabled,
-        cursor: "not-allowed",
-        hover: null,
-        active: null
-      }
-    },
-    whenStates: [
-      {
-        all: ["focused"],
-        tone: "danger",
-        style: {
-          bg: t.colors.dangerSubtle,
-          textColor: t.colors.danger,
-          focusRing
-        }
-      },
-      {
-        all: ["disabled"],
-        tone: "danger",
-        style: {
-          textColor: t.colors.disabled
-        }
-      }
-    ]
   };
 }
 
@@ -25048,258 +26008,6 @@ function buildPasswordFocusRing(t, inset) {
     separatorWidth: t.stroke.focusSeparator,
     inset,
     radius: t.radius.none
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-popover.ts
-var POPOVER_MAX_WIDTH_COMPACT = 260;
-var POPOVER_MAX_WIDTH_REGULAR = 300;
-function buildNeutralPopoverSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
-  return {
-    root: {
-      base: {
-        position: "relative",
-        alignItems: "center"
-      }
-    },
-    trigger: {
-      base: {
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.raised,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.borderStrong
-        },
-        active: {
-          bg: t.colors.selected
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6
-        }
-      },
-      variants: {
-        default: {},
-        custom: {
-          minHeight: t.space.s0,
-          padding: t.space.s0,
-          bg: t.colors.transparent,
-          borderWidth: t.stroke.none,
-          borderColor: t.colors.transparent,
-          radius: t.radius.none,
-          hover: null,
-          active: null
-        }
-      },
-      states: {
-        open: {
-          bg: t.colors.selected,
-          borderColor: t.colors.accent
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          opacity: t.opacity.disabled,
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      },
-      compoundStates: {
-        "custom:open": {
-          bg: t.colors.transparent,
-          borderColor: t.colors.transparent
-        }
-      }
-    },
-    surface: {
-      base: {
-        maxWidth: POPOVER_MAX_WIDTH_REGULAR,
-        padding: t.space.s10,
-        gap: t.space.s8,
-        bg: t.colors.popover,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.sm,
-        shadow: "md",
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.md,
-        cursor: "default"
-      },
-      densities: {
-        compact: {
-          maxWidth: POPOVER_MAX_WIDTH_COMPACT,
-          padding: t.space.s8,
-          gap: t.space.s6
-        },
-        regular: {
-          maxWidth: POPOVER_MAX_WIDTH_REGULAR,
-          padding: t.space.s10,
-          gap: t.space.s8
-        }
-      },
-      variants: {
-        bottom_left: { margin: { top: t.space.s4 } },
-        bottom_right: { margin: { top: t.space.s4 } },
-        bottom_center: { margin: { top: t.space.s4 } },
-        top_left: { margin: { bottom: t.space.s4 } },
-        top_right: { margin: { bottom: t.space.s4 } },
-        top_center: { margin: { bottom: t.space.s4 } },
-        left_center: { margin: { right: t.space.s4 } },
-        right_center: { margin: { left: t.space.s4 } }
-      }
-    },
-    header: {
-      base: {
-        width: "full",
-        alignItems: "center",
-        justifyContent: "between",
-        gap: t.space.s8,
-        padding: { bottom: t.space.s6 },
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.rule
-      },
-      densities: {
-        compact: {
-          gap: t.space.s6,
-          padding: { bottom: t.space.s4 }
-        },
-        regular: {
-          gap: t.space.s8,
-          padding: { bottom: t.space.s6 }
-        }
-      }
-    },
-    title: {
-      base: {
-        flexGrow: t.space.s1,
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.title,
-        lineHeight: t.lineHeight.title,
-        fontWeight: t.fontWeight.semibold
-      }
-    },
-    description: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.regular
-      }
-    },
-    body: {
-      base: {
-        width: "full",
-        gap: t.space.s6,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.md
-      },
-      densities: {
-        compact: {
-          gap: t.space.s4
-        },
-        regular: {
-          gap: t.space.s6
-        }
-      }
-    },
-    footer: {
-      base: {
-        width: "full",
-        alignItems: "center",
-        justifyContent: "end",
-        gap: t.space.s8,
-        padding: { top: t.space.s6 },
-        borderWidth: { top: t.stroke.hairline },
-        borderColor: t.colors.rule,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight
-      },
-      densities: {
-        compact: {
-          gap: t.space.s6,
-          padding: { top: t.space.s4 }
-        },
-        regular: {
-          gap: t.space.s8,
-          padding: { top: t.space.s6 }
-        }
-      }
-    },
-    close: {
-      base: {
-        width: t.control.xsH,
-        height: t.control.xsH,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.transparent,
-        radius: t.radius.xs,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.tight,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.border,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press
-        }
-      },
-      states: {
-        focused: {
-          focusRing
-        },
-        disabled: {
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    }
   };
 }
 
@@ -28389,265 +29097,6 @@ function timelineFocusRing(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-toast.ts
-var TOAST_MAX_WIDTH_COMPACT = 340;
-var TOAST_MAX_WIDTH_REGULAR = 380;
-function buildNeutralToastSkin(t) {
-  const dismissFocusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.xs
-  };
-  return {
-    region: {
-      base: {
-        width: "full",
-        maxWidth: TOAST_MAX_WIDTH_REGULAR,
-        gap: t.space.s8,
-        alignItems: "stretch"
-      },
-      densities: {
-        compact: {
-          maxWidth: TOAST_MAX_WIDTH_COMPACT,
-          gap: t.space.s6
-        },
-        regular: {
-          maxWidth: TOAST_MAX_WIDTH_REGULAR,
-          gap: t.space.s8
-        }
-      },
-      variants: {
-        inline: {},
-        "top-right": {
-          position: "absolute",
-          inset: { top: t.space.s16, right: t.space.s16 }
-        },
-        "top-left": {
-          position: "absolute",
-          inset: { top: t.space.s16, left: t.space.s16 }
-        },
-        "bottom-right": {
-          position: "absolute",
-          inset: { bottom: t.space.s16, right: t.space.s16 }
-        },
-        "bottom-left": {
-          position: "absolute",
-          inset: { bottom: t.space.s16, left: t.space.s16 }
-        }
-      }
-    },
-    root: {
-      base: {
-        width: "full",
-        padding: { x: t.space.s12, y: t.space.s10 },
-        gap: t.space.s10,
-        alignItems: "start",
-        bg: t.colors.popover,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.sm,
-        shadow: "md",
-        edgeRules: {
-          left: { width: t.stroke.strong, color: t.colors.soft }
-        }
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s10, y: t.space.s8 },
-          gap: t.space.s8
-        },
-        regular: {
-          padding: { x: t.space.s12, y: t.space.s10 },
-          gap: t.space.s10
-        }
-      },
-      tones: {
-        neutral: {
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.soft }
-          }
-        },
-        info: {
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.info }
-          }
-        },
-        accent: {
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.accent }
-          }
-        },
-        success: {
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.success }
-          }
-        },
-        warning: {
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.warning }
-          }
-        },
-        danger: {
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.danger }
-          }
-        }
-      }
-    },
-    symbol: {
-      base: {
-        width: t.control.iconMd,
-        height: t.control.iconMd,
-        margin: { top: t.space.s2 },
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.bold,
-        glyph: {
-          text: "●",
-          color: t.colors.soft,
-          size: t.control.iconMd
-        }
-      },
-      tones: {
-        neutral: {
-          textColor: t.colors.soft,
-          glyph: { text: "●", color: t.colors.soft, size: t.control.iconMd }
-        },
-        info: {
-          textColor: t.colors.info,
-          glyph: { text: "ℹ", color: t.colors.info, size: t.control.iconMd }
-        },
-        accent: {
-          textColor: t.colors.accent,
-          glyph: { text: "◆", color: t.colors.accent, size: t.control.iconMd }
-        },
-        success: {
-          textColor: t.colors.success,
-          glyph: { text: "✓", color: t.colors.success, size: t.control.iconMd }
-        },
-        warning: {
-          textColor: t.colors.warning,
-          glyph: { text: "!", color: t.colors.warning, size: t.control.iconMd }
-        },
-        danger: {
-          textColor: t.colors.danger,
-          glyph: { text: "×", color: t.colors.danger, size: t.control.iconMd }
-        }
-      }
-    },
-    content: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        gap: t.space.s4
-      },
-      densities: {
-        compact: {
-          gap: t.space.s2
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
-    title: {
-      base: {
-        flexGrow: t.space.s1,
-        minWidth: t.space.s0,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.title,
-        fontWeight: t.fontWeight.semibold
-      },
-      densities: {
-        compact: {
-          textSize: t.fontSize.sm,
-          lineHeight: t.lineHeight.md
-        },
-        regular: {
-          textSize: t.fontSize.md,
-          lineHeight: t.lineHeight.title
-        }
-      }
-    },
-    description: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.regular
-      }
-    },
-    timestamp: {
-      base: {
-        flexShrink: t.space.s0,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.regular
-      }
-    },
-    action: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        gap: t.space.s6
-      }
-    },
-    dismiss: {
-      base: {
-        position: "relative",
-        width: t.density.regular.hitH,
-        height: t.density.regular.hitH,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        radius: t.radius.xs,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.hitH,
-          height: t.density.compact.hitH
-        },
-        regular: {
-          width: t.density.regular.hitH,
-          height: t.density.regular.hitH
-        }
-      },
-      states: {
-        focused: {
-          focusRing: dismissFocusRing
-        }
-      }
-    }
-  };
-}
-
 // src/lib/simian-herdr-ui/skins/neutral-toggle.ts
 function buildNeutralToggleSkin(t) {
   const focusRing = {
@@ -29398,274 +29847,6 @@ function buildNeutralTooltipSkin(t) {
         }
       }
     }
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-virtual-list.ts
-function buildNeutralVirtualListSkin(t) {
-  const focusRing = buildVirtualListFocusRing(t);
-  const selectedEdge = {
-    left: { width: t.stroke.strong, color: t.colors.accent }
-  };
-  return {
-    root: {
-      base: {
-        width: "full",
-        bg: t.colors.glass,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.none,
-        overflowHidden: true
-      },
-      variants: {
-        default: {},
-        well: {
-          bg: t.colors.well
-        }
-      },
-      states: {
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    header: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: "center",
-        justifyContent: "between",
-        bg: t.colors.well,
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.rule,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontFamily: READOUT_FONT,
-        fontWeight: t.fontWeight.medium
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 }
-        }
-      }
-    },
-    viewport: {
-      base: {
-        position: "relative",
-        width: "full",
-        bg: t.colors.well,
-        radius: t.radius.none,
-        overflowHidden: true
-      },
-      states: {
-        focused: {
-          focusRing
-        },
-        disabled: {
-          cursor: "not-allowed"
-        }
-      }
-    },
-    row: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s4 },
-        gap: t.space.s8,
-        alignItems: "center",
-        bg: t.colors.transparent,
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.rule,
-        textColor: t.colors.foreground,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s2 },
-          gap: t.space.s6
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s4 },
-          gap: t.space.s8
-        }
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: selectedEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          }
-        },
-        highlighted: {
-          bg: t.colors.plate,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.plate,
-          textColor: t.colors.foreground
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["selected", "highlighted"],
-          style: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-            edgeRules: selectedEdge
-          }
-        },
-        {
-          all: ["selected", "disabled"],
-          style: {
-            edgeRules: selectedEdge
-          }
-        }
-      ]
-    },
-    glyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        fontFamily: READOUT_FONT
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph
-        }
-      },
-      tones: {
-        neutral: { textColor: t.colors.soft },
-        accent: { textColor: t.colors.accent },
-        info: { textColor: t.colors.info },
-        success: { textColor: t.colors.success },
-        warning: { textColor: t.colors.warning },
-        danger: { textColor: t.colors.danger }
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    title: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.md,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    subtitle: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.regular
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    meta: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontFamily: READOUT_FONT,
-        fontWeight: t.fontWeight.medium
-      },
-      tones: {
-        neutral: { textColor: t.colors.soft },
-        accent: { textColor: t.colors.accent },
-        info: { textColor: t.colors.info },
-        success: { textColor: t.colors.success },
-        warning: {
-          textColor: t.colors.warning,
-          fontWeight: t.fontWeight.semibold
-        },
-        danger: {
-          textColor: t.colors.danger,
-          fontWeight: t.fontWeight.semibold
-        }
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        height: "full",
-        padding: t.space.s16,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.muted,
-        textSize: t.fontSize.sm,
-        fontFamily: READOUT_FONT
-      }
-    }
-  };
-}
-function buildVirtualListFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
   };
 }
 
@@ -34846,7 +35027,7 @@ function capitalizeWord2(word) {
 }
 
 // src/lib/simian-herdr-ui/components/calendar/scene.ts
-import { h_flex as h_flex58 } from "gpui-base";
+import { v_flex as v_flex50 } from "gpui-base";
 import { div as div79 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/calendar/calendar.ts
@@ -35578,7 +35759,7 @@ var CALENDAR_CATALOGUE_ENTRY = {
       description: "Select an open launch day. Weekends and blackout dates are unavailable while today and the committed selection stay distinct.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        const legend = h_flex58().id("sink-cal-launch-legend").gap(tokens.space.s10).items_center().children([
+        const legend = v_flex50().id("sink-cal-launch-legend").gap(tokens.space.s4).children([
           div79().text_color(tokens.colors.accent).child("Today: 2026-12-30"),
           div79().text_color(tokens.colors.soft).child("Weekends and blackout days disabled")
         ]);
@@ -35624,10 +35805,10 @@ var CALENDAR_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/card/scene.ts
-import { h_flex as h_flex60, v_flex as v_flex50 } from "gpui-base";
+import { h_flex as h_flex59, v_flex as v_flex51 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/card/card.ts
-import { h_flex as h_flex59 } from "gpui-base";
+import { h_flex as h_flex58 } from "gpui-base";
 import { div as div80, image as image7 } from "gpui-kit";
 var cardPrimitive = definePrimitive({
   name: "card",
@@ -35821,7 +36002,7 @@ function toList(zone) {
 function buildCardRows(t, cardId, rows, bodyZone) {
   return [
     ...(rows ?? []).map(
-      (entry, i) => "label" in entry && "value" in entry && typeof entry.label === "string" ? h_flex59().id(`${cardId}-row-${entry.id ?? i}`).w_full().items_center().justify_between().gap(t.space.s8).children([
+      (entry, i) => "label" in entry && "value" in entry && typeof entry.label === "string" ? h_flex58().id(`${cardId}-row-${entry.id ?? i}`).w_full().items_center().justify_between().gap(t.space.s8).children([
         div80().text_size(t.fontSize.sm).text_color(t.colors.soft).child(entry.label),
         div80().text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(entry.value)
       ]) : entry
@@ -35844,7 +36025,7 @@ var CARD_CATALOGUE_ENTRY = {
       description: "Compare a card with an image and one with just a title.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex60().id("scene-card-art-vs-plain").w_full().gap(tokens.space.s12).items_start().children([
+        return h_flex59().id("scene-card-art-vs-plain").w_full().gap(tokens.space.s12).items_start().children([
           renderCard(ctx, {
             id: "sink-card-with-art",
             artSrc: "mods/simian-space/galaxy.webp",
@@ -35876,7 +36057,7 @@ var CARD_CATALOGUE_ENTRY = {
       description: "Click a heading or press Enter or Space to toggle selection.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex50().id("scene-card-interactive-selected").w_full().gap(tokens.space.s10).children([
+        return v_flex51().id("scene-card-interactive-selected").w_full().gap(tokens.space.s10).children([
           renderCard(ctx, {
             id: "sink-card-selectable-rest",
             title: "Standby cluster",
@@ -35960,7 +36141,7 @@ var CARD_CATALOGUE_ENTRY = {
       description: "Compare the margins around the title, rows, and footer.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex60().id("scene-card-density").w_full().gap(tokens.space.s12).items_start().children([
+        return h_flex59().id("scene-card-density").w_full().gap(tokens.space.s12).items_start().children([
           renderCard(ctx, {
             id: "sink-card-compact",
             title: "Compact view",
@@ -36000,7 +36181,7 @@ var CARD_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/carousel/scene.ts
-import { h_flex as h_flex61, v_flex as v_flex51 } from "gpui-base";
+import { h_flex as h_flex60, v_flex as v_flex52 } from "gpui-base";
 import { div as div83 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/tabs/tabs.ts
@@ -36606,7 +36787,7 @@ var CAROUSEL_CATALOGUE_ENTRY = {
           ["Lost contact", "Relay", "planet-0", "Failed"]
         ];
         const visibleSlides = (ctx.canvasWidth ?? 0) >= 800 ? 4 : 2;
-        return v_flex51().w_full().max_w(t.space.s32 * 21 + t.space.s8).child(
+        return v_flex52().w_full().max_w(t.space.s32 * 21 + t.space.s8).child(
           renderTabs(ctx, {
             id: "sink-mission-tabs",
             label: "Mission status",
@@ -36624,8 +36805,8 @@ var CAROUSEL_CATALOGUE_ENTRY = {
                   caption: name,
                   ariaLabel: `${name}, ${kind}, ${state}`,
                   src: `mods/simian-space/${src}.webp`,
-                  captionZone: h_flex61().items_center().w_full().justify_between().child(
-                    v_flex51().min_w(t.space.s0).child(div83().truncate().child(name)).child(
+                  captionZone: h_flex60().items_center().w_full().justify_between().child(
+                    v_flex52().min_w(t.space.s0).child(div83().truncate().child(name)).child(
                       div83().text_size(t.fontSize.xs).text_color(t.colors.soft).child(kind.toUpperCase())
                     )
                   ).child(
@@ -36646,7 +36827,7 @@ var CAROUSEL_CATALOGUE_ENTRY = {
       description: "Choose a slide. The cyan line stays under its title as you browse.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex51().id("scene-carousel-gallery").gap(tokens.space.s12).w_full().children([
+        return v_flex52().id("scene-carousel-gallery").gap(tokens.space.s12).w_full().children([
           renderCarousel(ctx, {
             id: "sink-carousel-regular",
             label: "Sector imagery",
@@ -36670,7 +36851,7 @@ var CAROUSEL_CATALOGUE_ENTRY = {
       description: "Compare the arrows for a single image and the last image in a set.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex51().id("scene-carousel-boundaries").gap(tokens.space.s12).w_full().children([
+        return v_flex52().id("scene-carousel-boundaries").gap(tokens.space.s12).w_full().children([
           renderCarousel(ctx, {
             id: "sink-carousel-single",
             label: "Single survey slide",
@@ -36732,10 +36913,10 @@ var CAROUSEL_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/checkbox/scene.ts
-import { h_flex as h_flex62, v_flex as v_flex53 } from "gpui-base";
+import { h_flex as h_flex61, v_flex as v_flex54 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/checkbox/checkbox.ts
-import { v_flex as v_flex52 } from "gpui-base";
+import { v_flex as v_flex53 } from "gpui-base";
 import { div as div84 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/toggle.ts
@@ -36949,7 +37130,7 @@ function renderCheckbox(context, options) {
     part: instance.part("spinner"),
     pendingIndicator: true
   });
-  const textColumn = labelEl !== null && descEl !== null ? v_flex52().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+  const textColumn = labelEl !== null && descEl !== null ? v_flex53().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
@@ -36999,7 +37180,7 @@ var CHECKBOX_CATALOGUE_ENTRY = {
         const initialParent = deriveParentCheckboxState(
           GROUP_CHILDREN.map((child) => child.defaultChecked)
         );
-        return v_flex53().id("scene-checkbox-parent-child").gap(tokens.space.s4).children([
+        return v_flex54().id("scene-checkbox-parent-child").gap(tokens.space.s4).children([
           renderCheckbox(ctx, {
             id: PARENT_GROUP_ID,
             label: "Telemetry Streams",
@@ -37013,7 +37194,7 @@ var CHECKBOX_CATALOGUE_ENTRY = {
               }
             }
           }),
-          v_flex53().id("scene-checkbox-parent-child-list").pl(tokens.space.s20).gap(tokens.space.s2).children(
+          v_flex54().id("scene-checkbox-parent-child-list").pl(tokens.space.s20).gap(tokens.space.s2).children(
             GROUP_CHILDREN.map(
               (child) => renderCheckbox(ctx, {
                 id: child.id,
@@ -37040,7 +37221,7 @@ var CHECKBOX_CATALOGUE_ENTRY = {
       description: "A dash means part of the group is selected.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex62().id("scene-checkbox-states").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex61().id("scene-checkbox-states").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderCheckbox(ctx, {
             id: "sink-cb-unchecked",
             label: "Unchecked",
@@ -37121,7 +37302,7 @@ var CHECKBOX_CATALOGUE_ENTRY = {
       description: "Compare the three states at both sizes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex62().id("scene-checkbox-density").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex61().id("scene-checkbox-density").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderCheckbox(ctx, {
             id: "sink-cb-compact-unchecked",
             label: "Compact Unchecked",
@@ -37178,10 +37359,10 @@ function readChildChecked(host, child) {
 }
 
 // src/lib/simian-herdr-ui/components/collapsible/scene.ts
-import { v_flex as v_flex54 } from "gpui-base";
+import { v_flex as v_flex55 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/collapsible/collapsible.ts
-import { h_flex as h_flex63 } from "gpui-base";
+import { h_flex as h_flex62 } from "gpui-base";
 import { div as div85 } from "gpui-kit";
 var collapsiblePrimitive = definePrimitive({
   name: "collapsible",
@@ -37309,7 +37490,7 @@ function renderCollapsible(context, options) {
     tooltip: options.tooltip,
     children: [
       titleEl,
-      h_flex63().gap(env.tokens.space.s6).items_center().flex_none().children(trail)
+      h_flex62().gap(env.tokens.space.s6).items_center().flex_none().children(trail)
     ]
   });
   const bodyNode = options.contentZone ?? (options.content !== void 0 ? div85().child(options.content) : null);
@@ -37364,7 +37545,7 @@ var COLLAPSIBLE_CATALOGUE_ENTRY = {
       description: "The count stays visible when the title shortens.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex54().id("scene-collapsible-long-card").gap(tokens.space.s8).w_full().children([
+        return v_flex55().id("scene-collapsible-long-card").gap(tokens.space.s8).w_full().children([
           renderCollapsible(ctx, {
             id: "sink-col-long-collapsed",
             title: "Regional Relay Telemetry And Historical Queue Latency Summary Requiring End Truncation",
@@ -37388,7 +37569,7 @@ var COLLAPSIBLE_CATALOGUE_ENTRY = {
       description: "Check the heading as the panel refreshes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex54().id("scene-collapsible-states").gap(tokens.space.s8).w_full().children([
+        return v_flex55().id("scene-collapsible-states").gap(tokens.space.s8).w_full().children([
           renderCollapsible(ctx, {
             id: "sink-col-focused",
             title: "Focused Trigger",
@@ -37430,7 +37611,7 @@ var COLLAPSIBLE_CATALOGUE_ENTRY = {
       description: "Compare heading height and panel spacing.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex54().id("scene-collapsible-density").gap(tokens.space.s8).w_full().children([
+        return v_flex55().id("scene-collapsible-density").gap(tokens.space.s8).w_full().children([
           renderCollapsible(ctx, {
             id: "sink-col-compact",
             title: "Compact Density Block",
@@ -37454,7 +37635,7 @@ var COLLAPSIBLE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/date-input/scene.ts
-import { h_flex as h_flex64, v_flex as v_flex55 } from "gpui-base";
+import { h_flex as h_flex63, v_flex as v_flex56 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/date-input/date-input.ts
 import { div as div86 } from "gpui-kit";
@@ -38092,7 +38273,7 @@ var DATE_INPUT_CATALOGUE_ENTRY = {
       description: "Live segmented date input with roving ArrowLeft/ArrowRight navigation, ArrowUp/ArrowDown stepping, and optional clear control.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex64().id("scene-date-input-interactive").gap(tokens.space.s16).items_start().flex_wrap().children([
+        return h_flex63().id("scene-date-input-interactive").gap(tokens.space.s16).items_start().flex_wrap().children([
           renderDateInput(ctx, {
             id: "sink-date-live",
             ariaLabel: "Release date",
@@ -38119,7 +38300,7 @@ var DATE_INPUT_CATALOGUE_ENTRY = {
       description: "2026-02-30 flags only the day segment invalid; 2026-14-10 flags only the month segment invalid.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex55().id("scene-date-input-invalid").gap(tokens.space.s10).children([
+        return v_flex56().id("scene-date-input-invalid").gap(tokens.space.s10).children([
           renderDateInput(ctx, {
             id: "sink-date-invalid-day",
             ariaLabel: "Invalid February day",
@@ -38139,7 +38320,7 @@ var DATE_INPUT_CATALOGUE_ENTRY = {
       description: "Shows min/max range violation, read-only and disabled states with value intact, and compact vs regular density.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex64().id("scene-date-input-states").gap(tokens.space.s16).items_start().flex_wrap().children([
+        return h_flex63().id("scene-date-input-states").gap(tokens.space.s16).items_start().flex_wrap().children([
           renderDateInput(ctx, {
             id: "sink-date-out-of-bounds",
             ariaLabel: "Bounded date",
@@ -38172,7 +38353,7 @@ var DATE_INPUT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/dialog/scene.ts
-import { h_flex as h_flex66, v_flex as v_flex57 } from "gpui-base";
+import { h_flex as h_flex65, v_flex as v_flex58 } from "gpui-base";
 import { div as div95 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/field/field.ts
@@ -38449,7 +38630,7 @@ import { div as div90, svg as svg17 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/adapter/text-host.ts
 import {
-  h_flex as h_flex65,
+  h_flex as h_flex64,
   Input as Input2,
   Textarea
 } from "gpui-base";
@@ -38463,7 +38644,7 @@ function renderHostedInputEditor(options) {
   const activeState = options.inputState ?? host?.getInputState(address);
   if (activeState !== void 0 && !disabled) {
     syncInputState(activeState, options);
-    return h_flex65().id(options.id).flex_1().min_w(tokens.space.s0).items_center().on_mouse_down("left", (_ev, cx) => {
+    return h_flex64().id(options.id).flex_1().min_w(tokens.space.s0).items_center().on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
     }).child(Input2.new(activeState).flex_1().min_w(tokens.space.s0));
   }
@@ -38636,7 +38817,7 @@ function renderPreviewLine(options, multilineWrap) {
   const placeholder = options.placeholder ?? "";
   const caretNode = () => div89().id(`${options.id}-caret`).w(tokens.stroke.strong).h(tokens.fontSize.md).bg(caretColor).flex_shrink(tokens.space.s0);
   if (shownValue.length === 0) {
-    const row = h_flex65().id(options.id).flex_1().min_w(tokens.space.s0).items_center().gap(tokens.space.s1);
+    const row = h_flex64().id(options.id).flex_1().min_w(tokens.space.s0).items_center().gap(tokens.space.s1);
     if (focused && !readOnly) {
       row.child(caretNode());
     }
@@ -38651,7 +38832,7 @@ function renderPreviewLine(options, multilineWrap) {
     const before = shownValue.slice(0, selStart);
     const mid = shownValue.slice(selStart, selEnd);
     const after = shownValue.slice(selEnd);
-    const row = h_flex65().id(options.id).flex_1().min_w(tokens.space.s0).items_center();
+    const row = h_flex64().id(options.id).flex_1().min_w(tokens.space.s0).items_center();
     if (multilineWrap) {
       row.flex_wrap();
     }
@@ -38669,7 +38850,7 @@ function renderPreviewLine(options, multilineWrap) {
   if (focused && !readOnly) {
     const before = shownValue.slice(0, selStart);
     const after = shownValue.slice(selStart);
-    const row = h_flex65().id(options.id).flex_1().min_w(tokens.space.s0).items_center();
+    const row = h_flex64().id(options.id).flex_1().min_w(tokens.space.s0).items_center();
     if (before.length > 0) {
       const beforeEl = div89().text_color(textColor).child(before);
       row.child(multilineWrap ? beforeEl.whitespace_normal() : beforeEl.truncate());
@@ -39522,7 +39703,7 @@ function finiteOr(candidate, fallback) {
 }
 
 // src/lib/simian-herdr-ui/components/switch/switch.ts
-import { v_flex as v_flex56 } from "gpui-base";
+import { v_flex as v_flex57 } from "gpui-base";
 import { div as div93 } from "gpui-kit";
 var switchPrimitive = definePrimitive({
   name: "switch",
@@ -39655,7 +39836,7 @@ function renderSwitch(context, options) {
     part: instance.part("spinner"),
     pendingIndicator: true
   });
-  const textColumn = labelEl !== null && descEl !== null ? v_flex56().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+  const textColumn = labelEl !== null && descEl !== null ? v_flex57().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
@@ -40110,7 +40291,7 @@ var DIALOG_CATALOGUE_ENTRY = {
         const { tokens } = resolveRenderEnvironment(ctx);
         const controller = createDialogController();
         return div95().id("scene-dialog-mission-config").relative().w_full().rounded(tokens.radius.sm).overflow_hidden().children([
-          v_flex57().id("sink-dialog-underlay").w_full().p(tokens.space.s16).gap(tokens.space.s12).bg(tokens.colors.well).children([
+          v_flex58().id("sink-dialog-underlay").absolute().inset_0().h_full().w_full().p(tokens.space.s16).gap(tokens.space.s12).bg(tokens.colors.well).children([
             renderPanel(ctx, {
               id: "sink-dialog-underlay-panel",
               title: "Active workspace",
@@ -40123,7 +40304,7 @@ var DIALOG_CATALOGUE_ENTRY = {
               footerZone: div95().id("sink-dialog-underlay-note").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Underlying view dimmed behind the modal veil")
             })
           ]),
-          v_flex57().id("sink-dialog-overlay-layer").absolute().inset_0().w_full().h_full().children([
+          v_flex58().id("sink-dialog-overlay-layer").w_full().min_h(tokens.density.regular.rowH * 8).children([
             renderDialog(ctx, {
               id: "sink-dialog-config",
               defaultOpen: true,
@@ -40178,7 +40359,7 @@ var DIALOG_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const controller = createDialogController();
-        return v_flex57().id("scene-dialog-trigger-flow").w_full().p(tokens.space.s16).gap(tokens.space.s10).bg(tokens.colors.well).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return v_flex58().id("scene-dialog-trigger-flow").w_full().p(tokens.space.s16).gap(tokens.space.s10).bg(tokens.colors.well).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           div95().id("sink-dialog-trigger-note").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child(
             "Activate the button to open the task dialog. Press Escape or Close to restore focus."
           ),
@@ -40223,7 +40404,7 @@ var DIALOG_CATALOGUE_ENTRY = {
       description: "Escape and backdrop clicks stay locked until the active operation completes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex57().id("scene-dialog-locked-busy").w_full().bg(tokens.colors.well).rounded(tokens.radius.sm).children([
+        return v_flex58().id("scene-dialog-locked-busy").w_full().bg(tokens.colors.well).rounded(tokens.radius.sm).children([
           renderDialog(ctx, {
             id: "sink-dialog-locked",
             defaultOpen: true,
@@ -40258,18 +40439,18 @@ var DIALOG_CATALOGUE_ENTRY = {
 };
 function buildContextRow(ctx, id, label2, value) {
   const { tokens } = resolveRenderEnvironment(ctx);
-  return h_flex66().id(id).w_full().items_center().justify_between().gap(tokens.space.s8).children([
+  return h_flex65().id(id).w_full().items_center().justify_between().gap(tokens.space.s8).children([
     div95().id(`${id}-label`).text_size(tokens.fontSize.sm).text_color(tokens.colors.soft).child(label2),
     div95().id(`${id}-value`).text_size(tokens.fontSize.sm).font_weight(tokens.fontWeight.medium).text_color(tokens.colors.foreground).child(value)
   ]);
 }
 
 // src/lib/simian-herdr-ui/components/drawer/scene.ts
-import { h_flex as h_flex68, v_flex as v_flex59 } from "gpui-base";
+import { h_flex as h_flex67, v_flex as v_flex60 } from "gpui-base";
 import { div as div97 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/drawer/drawer.ts
-import { h_flex as h_flex67, v_flex as v_flex58 } from "gpui-base";
+import { h_flex as h_flex66, v_flex as v_flex59 } from "gpui-base";
 import { div as div96 } from "gpui-kit";
 var drawerPrimitive = definePrimitive({
   name: "drawer",
@@ -40489,7 +40670,7 @@ function renderDrawer(context, options) {
     container: "column",
     children: [
       ...contextChildren,
-      triggerEl !== null ? h_flex67().flex_none().child(triggerEl) : null
+      triggerEl !== null ? h_flex66().flex_none().child(triggerEl) : null
     ]
   });
   const headingParts = [
@@ -40504,7 +40685,7 @@ function renderDrawer(context, options) {
       children: [descriptionZone ?? (s.description.length > 0 ? s.description : null)]
     })
   ].filter((n) => n !== null);
-  const headingBlock = headingParts.length > 0 ? v_flex58().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children(headingParts) : null;
+  const headingBlock = headingParts.length > 0 ? v_flex59().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children(headingParts) : null;
   const panelSizeOverride = s.size !== void 0 ? s.side === "bottom" ? { height: s.size } : { width: s.size } : void 0;
   const panelEl = renderPart({
     ...base,
@@ -40687,7 +40868,7 @@ var DRAWER_CATALOGUE_ENTRY = {
         const bottomFrameH = tokens.space.s32 * 8;
         const railW = tokens.space.s32 * 7;
         const trayH = tokens.space.s32 * 4;
-        return v_flex59().id("scene-drawer-left-and-bottom").w_full().gap(tokens.space.s12).children([
+        return v_flex60().id("scene-drawer-left-and-bottom").w_full().gap(tokens.space.s12).children([
           frameWorkspace(
             tokens,
             "sink-drawer-left-frame",
@@ -40808,15 +40989,15 @@ function frameWorkspace(t, id, height, content) {
   return div97().id(id).w_full().h(height).bg(t.colors.well).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).overflow_hidden().child(content);
 }
 function buildTelemetryCanvas(t, id, heading, rows) {
-  return v_flex59().id(id).w_full().flex_1().p(t.space.s12).gap(t.space.s8).children([
+  return v_flex60().id(id).w_full().flex_1().p(t.space.s12).gap(t.space.s8).children([
     div97().id(`${id}-heading`).font_family(HEADING_FONT2).text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(heading),
     buildMetricList(t, `${id}-rows`, rows)
   ]);
 }
 function buildMetricList(t, id, rows) {
-  return v_flex59().id(id).w_full().gap(t.space.s6).children(
+  return v_flex60().id(id).w_full().gap(t.space.s6).children(
     rows.map(
-      ([label2, value], index) => h_flex68().id(`${id}-row-${index}`).w_full().items_center().justify_between().gap(t.space.s8).children([
+      ([label2, value], index) => h_flex67().id(`${id}-row-${index}`).w_full().items_center().justify_between().gap(t.space.s8).children([
         div97().id(`${id}-label-${index}`).text_size(t.fontSize.xs).text_color(t.colors.soft).child(label2),
         div97().id(`${id}-value-${index}`).text_size(t.fontSize.xs).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(value)
       ])
@@ -40825,7 +41006,7 @@ function buildMetricList(t, id, rows) {
 }
 
 // src/lib/simian-herdr-ui/components/empty-state/scene.ts
-import { h_flex as h_flex69, v_flex as v_flex60 } from "gpui-base";
+import { h_flex as h_flex68, v_flex as v_flex61 } from "gpui-base";
 import { div as div99 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/empty-state/empty-state.ts
@@ -40959,11 +41140,11 @@ var EMPTY_STATE_CATALOGUE_ENTRY = {
       description: "Compare a new workspace list, a filtered search, and an offline feed.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        const frameBackdrop = (id, caption, content) => v_flex60().id(id).w_full().gap(tokens.space.s6).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        const frameBackdrop = (id, caption, content) => v_flex61().id(id).w_full().gap(tokens.space.s6).p(tokens.space.s12).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           div99().id(`${id}-caption`).text_size(tokens.fontSize.xs).text_color(tokens.colors.muted).child(caption),
           content
         ]);
-        return v_flex60().id("scene-empty-state-kinds").w_full().gap(tokens.space.s12).children([
+        return v_flex61().id("scene-empty-state-kinds").w_full().gap(tokens.space.s12).children([
           frameBackdrop(
             "sink-empty-state-card-empty",
             "Empty",
@@ -41009,11 +41190,11 @@ var EMPTY_STATE_CATALOGUE_ENTRY = {
       description: "Compare the space around the message and action at both densities.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        const densityCard = (id, label2, content) => v_flex60().id(id).flex_1().gap(tokens.space.s6).p(tokens.space.s10).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        const densityCard = (id, label2, content) => v_flex61().id(id).flex_1().gap(tokens.space.s6).p(tokens.space.s10).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           div99().id(`${id}-label`).text_size(tokens.fontSize.xs).text_color(tokens.colors.muted).child(label2),
           content
         ]);
-        return h_flex69().id("scene-empty-state-density").w_full().gap(tokens.space.s12).children([
+        return h_flex68().id("scene-empty-state-density").w_full().gap(tokens.space.s12).children([
           densityCard(
             "sink-empty-state-density-compact-card",
             "Compact density",
@@ -41049,7 +41230,7 @@ var EMPTY_STATE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/field/scene.ts
-import { h_flex as h_flex70, v_flex as v_flex61 } from "gpui-base";
+import { h_flex as h_flex69, v_flex as v_flex62 } from "gpui-base";
 import { div as div101 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/slider/slider.ts
@@ -41353,7 +41534,7 @@ var FIELD_CATALOGUE_ENTRY = {
           label: "Sample interval",
           help: "Controls how often background telemetry frames are recorded."
         });
-        return v_flex61().id("scene-field-valid-help").w_full().gap(tokens.space.s16).children([
+        return v_flex62().id("scene-field-valid-help").w_full().gap(tokens.space.s16).children([
           renderField(ctx, {
             id: "sink-field-endpoint",
             label: "Telemetry relay URL",
@@ -41399,8 +41580,8 @@ var FIELD_CATALOGUE_ENTRY = {
           label: "Release summary",
           help: "Shown beside the artifact checksum in build logs."
         });
-        return h_flex70().id("scene-field-validation-meta").w_full().gap(tokens.space.s16).items_start().children([
-          v_flex61().id("sink-field-validation-col").flex_1().children([
+        return h_flex69().id("scene-field-validation-meta").w_full().gap(tokens.space.s16).items_start().children([
+          v_flex62().id("sink-field-validation-col").flex_1().children([
             renderField(ctx, {
               id: "sink-field-token",
               label: "Signing key alias",
@@ -41410,7 +41591,7 @@ var FIELD_CATALOGUE_ENTRY = {
               controlZone: renderControlBox(tokens, tokenAria.id, "", false, tokenAria.invalid)
             })
           ]),
-          v_flex61().id("sink-field-optional-col").flex_1().children([
+          v_flex62().id("sink-field-optional-col").flex_1().children([
             renderField(ctx, {
               id: "sink-field-notes",
               label: "Release summary",
@@ -41449,7 +41630,7 @@ var FIELD_CATALOGUE_ENTRY = {
           label: "Background indexing",
           help: "Regular density preserves standard 4px vertical rhythm."
         });
-        return v_flex61().id("scene-field-disabled-density").w_full().gap(tokens.space.s16).children([
+        return v_flex62().id("scene-field-disabled-density").w_full().gap(tokens.space.s16).children([
           renderField(ctx, {
             id: "sink-field-locked",
             label: "Locked target platform",
@@ -41464,8 +41645,8 @@ var FIELD_CATALOGUE_ENTRY = {
               disabledAria.invalid
             )
           }),
-          h_flex70().id("sink-field-density-row").w_full().gap(tokens.space.s16).items_start().children([
-            v_flex61().id("sink-field-density-compact-col").flex_1().children([
+          h_flex69().id("sink-field-density-row").w_full().gap(tokens.space.s16).items_start().children([
+            v_flex62().id("sink-field-density-compact-col").flex_1().children([
               renderField(ctx, {
                 id: "sink-field-compact",
                 label: "Background indexing",
@@ -41479,7 +41660,7 @@ var FIELD_CATALOGUE_ENTRY = {
                 })
               })
             ]),
-            v_flex61().id("sink-field-density-regular-col").flex_1().children([
+            v_flex62().id("sink-field-density-regular-col").flex_1().children([
               renderField(ctx, {
                 id: "sink-field-regular",
                 label: "Background indexing",
@@ -41506,10 +41687,10 @@ function renderControlBox(tokens, id, value, disabled, invalid) {
 }
 
 // src/lib/simian-herdr-ui/components/file-input/scene.ts
-import { v_flex as v_flex63 } from "gpui-base";
+import { v_flex as v_flex64 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/file-input/file-input.ts
-import { v_flex as v_flex62 } from "gpui-base";
+import { v_flex as v_flex63 } from "gpui-base";
 import { div as div102 } from "gpui-kit";
 var HOST_UNAVAILABLE_NOTICE = "Host file dialog unavailable; drop path or inject picker";
 var fileInputPrimitive = definePrimitive({
@@ -41768,7 +41949,7 @@ function renderFileInput(context, options) {
       children: [filePath]
     });
     const nameEl = div102().w_full().min_w(t.space.s0).truncate().text_color(s.disabled ? t.colors.disabled : t.colors.foreground).text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).child(name);
-    const meta = v_flex62().flex_grow(t.space.s1).min_w(t.space.s0).gap(t.space.s2).overflow_hidden().children(pathEl !== null ? [nameEl, pathEl] : [nameEl]);
+    const meta = v_flex63().flex_grow(t.space.s1).min_w(t.space.s0).gap(t.space.s2).overflow_hidden().children(pathEl !== null ? [nameEl, pathEl] : [nameEl]);
     const removeEl = renderPart({
       ...base,
       part: instance.part("remove", props2),
@@ -41887,7 +42068,7 @@ var FILE_INPUT_CATALOGUE_ENTRY = {
       description: "Compare empty choose, single-file replacement with start-ellipsis path, and multi-file removal.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex63().id("scene-file-input-selection-and-replacement").w_full().gap(tokens.space.s12).children([
+        return v_flex64().id("scene-file-input-selection-and-replacement").w_full().gap(tokens.space.s12).children([
           renderFileInput(ctx, {
             id: "sink-file-empty",
             ariaLabel: "Configuration file",
@@ -41921,7 +42102,7 @@ var FILE_INPUT_CATALOGUE_ENTRY = {
       description: "Show a rejected file extension, a picker error, and a host-unavailable notice.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex63().id("scene-file-input-failure-states").w_full().gap(tokens.space.s12).children([
+        return v_flex64().id("scene-file-input-failure-states").w_full().gap(tokens.space.s12).children([
           renderFileInput(ctx, {
             id: "sink-file-invalid-ext",
             ariaLabel: "Validated config picker",
@@ -41950,7 +42131,7 @@ var FILE_INPUT_CATALOGUE_ENTRY = {
       description: "Compare compact and regular spacing with selected files.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex63().id("scene-file-input-density-comparison").w_full().gap(tokens.space.s12).children([
+        return v_flex64().id("scene-file-input-density-comparison").w_full().gap(tokens.space.s12).children([
           renderFileInput(ctx, {
             id: "sink-file-compact",
             ariaLabel: "Compact file input",
@@ -42012,7 +42193,7 @@ var GALACTIC_BACKDROP_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/hover-card/scene.ts
-import { h_flex as h_flex71, v_flex as v_flex65 } from "gpui-base";
+import { h_flex as h_flex70, v_flex as v_flex66 } from "gpui-base";
 import { div as div106 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/label-value/label-value.ts
@@ -42157,7 +42338,7 @@ function projectPartState2(s) {
 }
 
 // src/lib/simian-herdr-ui/components/hover-card/hover-card.ts
-import { v_flex as v_flex64 } from "gpui-base";
+import { v_flex as v_flex65 } from "gpui-base";
 import { div as div105, svg as svg19 } from "gpui-kit";
 var DEFAULT_OPEN_DELAY_MS = 180;
 var DEFAULT_CLOSE_DELAY_MS = 140;
@@ -42496,7 +42677,7 @@ function renderHoverCard(context, options) {
               container: "row",
               children: glyphChild !== void 0 && glyphChild !== null ? [glyphChild] : []
             }),
-            headings.length > 0 ? v_flex64().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children(headings) : null
+            headings.length > 0 ? v_flex65().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children(headings) : null
           ]
         }),
         put("body", {
@@ -42618,14 +42799,14 @@ var HOVER_CARD_CATALOGUE_ENTRY = {
       description: "Open preview anchored to a row trigger with identity, telemetry rows, and an Inspect subject route.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex65().id("scene-hover-card-subject-preview").w_full().p(tokens.space.s16).gap(tokens.space.s12).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return v_flex66().id("scene-hover-card-subject-preview").w_full().p(tokens.space.s16).gap(tokens.space.s12).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderHoverCard(ctx, {
             id: "sink-hover-card-subject",
             defaultOpen: true,
             anchor: "bottom_left",
             tone: "accent",
             triggerAriaLabel: "Preview Kepler-442b relay node",
-            triggerZone: h_flex71().id("sink-hover-card-subject-row").gap(tokens.space.s8).items_center().children([
+            triggerZone: h_flex70().id("sink-hover-card-subject-row").gap(tokens.space.s8).items_center().children([
               div106().text_size(tokens.fontSize.sm).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.accent).child("◉"),
               div106().text_size(tokens.fontSize.sm).font_weight(tokens.fontWeight.medium).text_color(tokens.colors.foreground).child("Kepler-442b"),
               div106().text_size(tokens.fontSize.xs).text_color(tokens.colors.muted).child("Sector 04 · Nominal")
@@ -42669,7 +42850,7 @@ var HOVER_CARD_CATALOGUE_ENTRY = {
       description: "Hover or focus compact glyph badge triggers to preview the subject across anchor placements.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex71().id("scene-hover-card-glyph-anchors").w_full().p(tokens.space.s16).gap(tokens.space.s12).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children(
+        return h_flex70().id("scene-hover-card-glyph-anchors").w_full().p(tokens.space.s16).gap(tokens.space.s12).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children(
           ANCHOR_PLACEMENTS.map(
             (item) => renderHoverCard(ctx, {
               id: `sink-hover-card-anchor-${item.id}`,
@@ -42699,7 +42880,7 @@ var HOVER_CARD_CATALOGUE_ENTRY = {
       description: "Disabled triggers stay closed, and pressing Escape closes an open preview while restoring trigger focus.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex71().id("scene-hover-card-disabled-escape").w_full().p(tokens.space.s16).gap(tokens.space.s20).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return h_flex70().id("scene-hover-card-disabled-escape").w_full().p(tokens.space.s16).gap(tokens.space.s20).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderHoverCard(ctx, {
             id: "sink-hover-card-disabled",
             disabled: true,
@@ -42730,7 +42911,7 @@ var HOVER_CARD_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/input/scene.ts
-import { v_flex as v_flex66 } from "gpui-base";
+import { v_flex as v_flex67 } from "gpui-base";
 var INPUT_CATALOGUE_ENTRY = {
   id: "input",
   title: "Input",
@@ -42744,7 +42925,7 @@ var INPUT_CATALOGUE_ENTRY = {
       description: "Single-line text fields showing a focused caret, an active selection range, and placeholder text.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex66().id("scene-input-editing").gap(tokens.space.s8).children([
+        return v_flex67().id("scene-input-editing").gap(tokens.space.s8).children([
           renderInput(ctx, {
             id: "sink-input-caret",
             ariaLabel: "Relay name",
@@ -42771,7 +42952,7 @@ var INPUT_CATALOGUE_ENTRY = {
       description: "Compare invalid alert feedback, required, read-only, and disabled inputs.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex66().id("scene-input-validation").gap(tokens.space.s8).children([
+        return v_flex67().id("scene-input-validation").gap(tokens.space.s8).children([
           renderInput(ctx, {
             id: "sink-input-invalid",
             ariaLabel: "Port address",
@@ -42808,7 +42989,7 @@ var INPUT_CATALOGUE_ENTRY = {
       description: "Leading and trailing adornments, clearable text, pending spinner, and compact vs regular density.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex66().id("scene-input-adornments").gap(tokens.space.s8).children([
+        return v_flex67().id("scene-input-adornments").gap(tokens.space.s8).children([
           renderInput(ctx, {
             id: "sink-input-clearable",
             ariaLabel: "Search hosts",
@@ -42847,7 +43028,7 @@ var INPUT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/keyboard-hint/scene.ts
-import { h_flex as h_flex72, v_flex as v_flex67 } from "gpui-base";
+import { h_flex as h_flex71, v_flex as v_flex68 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/keyboard-hint/keyboard-hint.ts
 import { div as div107 } from "gpui-kit";
@@ -42987,7 +43168,7 @@ var KEYBOARD_HINT_CATALOGUE_ENTRY = {
       description: "Compare key combinations, long key names, and an unavailable command.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex67().id("scene-keyboard-hint-chords").gap(tokens.space.s8).children([
+        return v_flex68().id("scene-keyboard-hint-chords").gap(tokens.space.s8).children([
           renderKeyboardHint(ctx, {
             id: "sink-kh-command-palette",
             keys: ["Ctrl", "Shift", "P"],
@@ -43020,7 +43201,7 @@ var KEYBOARD_HINT_CATALOGUE_ENTRY = {
       description: "Use a short caption when the command needs context.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex72().id("scene-keyboard-hint-densities").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex71().id("scene-keyboard-hint-densities").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderKeyboardHint(ctx, {
             id: "sink-kh-compact",
             keys: ["Escape"],
@@ -43044,7 +43225,7 @@ var KEYBOARD_HINT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/label/scene.ts
-import { h_flex as h_flex73, v_flex as v_flex68 } from "gpui-base";
+import { h_flex as h_flex72, v_flex as v_flex69 } from "gpui-base";
 import { div as div108 } from "gpui-kit";
 var LABEL_CATALOGUE_ENTRY = {
   id: "label",
@@ -43060,8 +43241,8 @@ var LABEL_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const narrowEditorW = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s20;
-        return h_flex73().id("scene-label-narrow-wrap").gap(tokens.space.s16).items_start().children([
-          v_flex68().id("sink-label-narrow-required-field").w(narrowEditorW).children([
+        return h_flex72().id("scene-label-narrow-wrap").gap(tokens.space.s16).items_start().children([
+          v_flex69().id("sink-label-narrow-required-field").w(narrowEditorW).children([
             renderLabel(ctx, {
               id: "sink-label-narrow-required",
               text: "Primary telemetry endpoint path for sync",
@@ -43075,7 +43256,7 @@ var LABEL_CATALOGUE_ENTRY = {
               false
             )
           ]),
-          v_flex68().id("sink-label-narrow-optional-field").w(narrowEditorW).children([
+          v_flex69().id("sink-label-narrow-optional-field").w(narrowEditorW).children([
             renderLabel(ctx, {
               id: "sink-label-narrow-optional",
               text: "Fallback archive target name",
@@ -43092,8 +43273,8 @@ var LABEL_CATALOGUE_ENTRY = {
       description: "Compare required marks, a locked field, and a pending check.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex68().id("scene-label-states").w_full().gap(tokens.space.s12).children([
-          v_flex68().id("sink-label-state-optional-row").w_full().children([
+        return v_flex69().id("scene-label-states").w_full().gap(tokens.space.s12).children([
+          v_flex69().id("sink-label-state-optional-row").w_full().children([
             renderLabel(ctx, {
               id: "sink-label-optional",
               text: "Workspace alias",
@@ -43101,7 +43282,7 @@ var LABEL_CATALOGUE_ENTRY = {
             }),
             renderEditorBox(tokens, "sink-label-optional-box", "primary-dev", false)
           ]),
-          v_flex68().id("sink-label-state-required-row").w_full().children([
+          v_flex69().id("sink-label-state-required-row").w_full().children([
             renderLabel(ctx, {
               id: "sink-label-required",
               text: "Deployment branch",
@@ -43110,7 +43291,7 @@ var LABEL_CATALOGUE_ENTRY = {
             }),
             renderEditorBox(tokens, "sink-label-required-box", "release/v2", false)
           ]),
-          v_flex68().id("sink-label-state-disabled-row").w_full().children([
+          v_flex69().id("sink-label-state-disabled-row").w_full().children([
             renderLabel(ctx, {
               id: "sink-label-disabled",
               text: "Locked build target",
@@ -43120,7 +43301,7 @@ var LABEL_CATALOGUE_ENTRY = {
             }),
             renderEditorBox(tokens, "sink-label-disabled-box", "linux-x86_64", true)
           ]),
-          v_flex68().id("sink-label-state-pending-row").w_full().children([
+          v_flex69().id("sink-label-state-pending-row").w_full().children([
             renderLabel(ctx, {
               id: "sink-label-pending",
               text: "Signing certificate",
@@ -43140,8 +43321,8 @@ var LABEL_CATALOGUE_ENTRY = {
       description: "The gap before the required mark stays the same at both sizes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex73().id("scene-label-density").w_full().gap(tokens.space.s16).items_start().children([
-          v_flex68().id("sink-label-density-compact-col").flex_1().children([
+        return h_flex72().id("scene-label-density").w_full().gap(tokens.space.s16).items_start().children([
+          v_flex69().id("sink-label-density-compact-col").flex_1().children([
             renderLabel(ctx, {
               id: "sink-label-compact",
               text: "Compact field caption",
@@ -43151,7 +43332,7 @@ var LABEL_CATALOGUE_ENTRY = {
             }),
             renderEditorBox(tokens, "sink-label-compact-box", "compact-value", false)
           ]),
-          v_flex68().id("sink-label-density-regular-col").flex_1().children([
+          v_flex69().id("sink-label-density-regular-col").flex_1().children([
             renderLabel(ctx, {
               id: "sink-label-regular",
               text: "Regular field caption",
@@ -43171,7 +43352,7 @@ function renderEditorBox(tokens, id, value, disabled) {
 }
 
 // src/lib/simian-herdr-ui/components/label-value/scene.ts
-import { h_flex as h_flex74, v_flex as v_flex69 } from "gpui-base";
+import { h_flex as h_flex73, v_flex as v_flex70 } from "gpui-base";
 import { div as div109 } from "gpui-kit";
 var LABEL_VALUE_CATALOGUE_ENTRY = {
   id: "label-value",
@@ -43187,7 +43368,7 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const panelWidth = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s24;
-        return v_flex69().id("scene-label-value-telemetry-stack").w(panelWidth).gap(tokens.space.s2).p(tokens.space.s12).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
+        return v_flex70().id("scene-label-value-telemetry-stack").w(panelWidth).gap(tokens.space.s2).p(tokens.space.s12).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
           renderLabelValue(ctx, {
             id: "sink-lv-positive",
             glyphText: "◆",
@@ -43244,7 +43425,7 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
         const { tokens } = resolveRenderEnvironment(ctx);
         const wideWidth = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s16;
         const narrowWidth = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s24;
-        const inlineColumn = v_flex69().id("scene-label-value-inline-col").w(wideWidth).gap(tokens.space.s2).p(tokens.space.s12).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
+        const inlineColumn = v_flex70().id("scene-label-value-inline-col").w(wideWidth).gap(tokens.space.s2).p(tokens.space.s12).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
           div109().id("sink-lv-inline-heading").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Inline"),
           renderLabelValue(ctx, {
             id: "sink-lv-inline-pos",
@@ -43270,7 +43451,7 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
             value: null
           })
         ]);
-        const stackedColumn = v_flex69().id("scene-label-value-stacked-col").w(narrowWidth).gap(tokens.space.s6).p(tokens.space.s10).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
+        const stackedColumn = v_flex70().id("scene-label-value-stacked-col").w(narrowWidth).gap(tokens.space.s6).p(tokens.space.s10).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
           div109().id("sink-lv-stacked-heading").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Narrow Stacked"),
           renderLabelValue(ctx, {
             id: "sink-lv-stacked-pos",
@@ -43296,7 +43477,7 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
             value: null
           })
         ]);
-        return h_flex74().id("scene-label-value-inline-vs-stacked").gap(tokens.space.s16).items_start().flex_wrap().children([inlineColumn, stackedColumn]);
+        return h_flex73().id("scene-label-value-inline-vs-stacked").gap(tokens.space.s16).items_start().flex_wrap().children([inlineColumn, stackedColumn]);
       }
     },
     {
@@ -43306,7 +43487,7 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const colWidth = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s24;
-        const compactCol = v_flex69().id("scene-label-value-compact-col").w(colWidth).gap(tokens.space.s2).p(tokens.space.s10).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
+        const compactCol = v_flex70().id("scene-label-value-compact-col").w(colWidth).gap(tokens.space.s2).p(tokens.space.s10).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
           div109().id("sink-lv-compact-heading").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Compact"),
           renderLabelValue(ctx, {
             id: "sink-lv-compact-1",
@@ -43325,7 +43506,7 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
             unit: "ms"
           })
         ]);
-        const regularCol = v_flex69().id("scene-label-value-regular-col").w(colWidth).gap(tokens.space.s4).p(tokens.space.s12).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
+        const regularCol = v_flex70().id("scene-label-value-regular-col").w(colWidth).gap(tokens.space.s4).p(tokens.space.s12).bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.rule).rounded(tokens.radius.sm).children([
           div109().id("sink-lv-regular-heading").text_size(tokens.fontSize.xs).text_color(tokens.colors.soft).child("Regular"),
           renderLabelValue(ctx, {
             id: "sink-lv-regular-1",
@@ -43344,18 +43525,18 @@ var LABEL_VALUE_CATALOGUE_ENTRY = {
             unit: "ms"
           })
         ]);
-        return h_flex74().id("scene-label-value-densities").gap(tokens.space.s16).items_start().flex_wrap().children([compactCol, regularCol]);
+        return h_flex73().id("scene-label-value-densities").gap(tokens.space.s16).items_start().flex_wrap().children([compactCol, regularCol]);
       }
     }
   ]
 };
 
 // src/lib/simian-herdr-ui/components/list-item/scene.ts
-import { h_flex as h_flex76, v_flex as v_flex71 } from "gpui-base";
+import { h_flex as h_flex75, v_flex as v_flex72 } from "gpui-base";
 import { div as div111 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/list-item/list-item.ts
-import { h_flex as h_flex75, v_flex as v_flex70 } from "gpui-base";
+import { h_flex as h_flex74, v_flex as v_flex71 } from "gpui-base";
 import { div as div110, image as image9, svg as svg20 } from "gpui-kit";
 var listItemPrimitive = definePrimitive({
   name: "list-item",
@@ -43483,7 +43664,7 @@ function renderListItem(context, o) {
     container: "column",
     children: [title, sub]
   });
-  const illustration = art ? v_flex70().w(density === "compact" ? space.s32 * 3 : space.s32 * 4).h(density === "compact" ? space.s32 * 2 : space.s32 * 2 + space.s16).flex_none().justify_center().overflow_hidden().bg(colors.well).opacity(s.disabled ? opacity.disabled : opacity.full).child(image9(art.src).w_full().flex_none().accessibility_label(art.alt)) : null;
+  const illustration = art ? v_flex71().w(density === "compact" ? space.s32 * 3 : space.s32 * 4).h(density === "compact" ? space.s32 * 2 : space.s32 * 2 + space.s16).flex_none().justify_center().overflow_hidden().bg(colors.well).opacity(s.disabled ? opacity.disabled : opacity.full).child(image9(art.src).w_full().flex_none().accessibility_label(art.alt)) : null;
   const mainEl = row("main", {
     variant: s.interactive ? rowVar : `passive-${rowVar}`,
     tone: o.tone,
@@ -43493,14 +43674,14 @@ function renderListItem(context, o) {
     styleOverride: art ? { padding: space.s0, gap: space.s0 } : void 0,
     container: art ? "column" : "row",
     children: art ? [
-      h_flex75().w_full().items_center().child(illustration ?? div110()).child(content ?? div110()).children(
+      h_flex74().w_full().items_center().child(illustration ?? div110()).child(content ?? div110()).children(
         [
           row("glyph", { tone: o.glyphTone ?? o.tone, children: [glyph] }),
           row("metadata", { tone: o.metadataTone ?? o.tone, children: [meta] }),
           row("spinner", { pendingIndicator: true })
         ].filter((node) => node !== null)
       ),
-      art.footer ? h_flex75().w_full().bg(colors.glass).px(space.s8).py(space.s4).border_t(stroke.hairline).border_color(colors.rule).text_size(fontSize.sm).opacity(s.disabled ? opacity.muted : opacity.full).child(art.footer) : null
+      art.footer ? h_flex74().w_full().bg(colors.glass).px(space.s8).py(space.s4).border_t(stroke.hairline).border_color(colors.rule).text_size(fontSize.sm).opacity(s.disabled ? opacity.muted : opacity.full).child(art.footer) : null
     ] : [
       row("glyph", { tone: o.glyphTone ?? o.tone, children: [glyph] }),
       content,
@@ -43567,7 +43748,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens: t } = resolveRenderEnvironment(ctx);
         const c = t.colors;
-        return v_flex71().w_full().max_w(t.space.s32 * 19).gap(t.space.s8).children(
+        return v_flex72().w_full().max_w(t.space.s32 * 19).gap(t.space.s8).children(
           [
             {
               id: "survey",
@@ -43609,12 +43790,12 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
               artwork: {
                 src: `mods/simian-space/${item.image}`,
                 alt: item.title,
-                footer: h_flex76().w_full().items_center().justify_between().text_color(c.soft).child(
-                  h_flex76().gap(t.space.s6).child(item.locked ? "Locked" : "Impact").child(
+                footer: h_flex75().w_full().items_center().justify_between().text_color(c.soft).child(
+                  h_flex75().gap(t.space.s6).child(item.locked ? "Locked" : "Impact").child(
                     div111().text_color(item.locked ? c.warning : c.success).child(`◇ ${item.impact}`)
                   )
                 ).child(
-                  h_flex76().gap(t.space.s6).child("Cost").child(div111().text_color(c.warning).child(`${item.cost} ◆`))
+                  h_flex75().gap(t.space.s6).child("Cost").child(div111().text_color(c.warning).child(`${item.cost} ◆`))
                 )
               }
             })
@@ -43628,7 +43809,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
       description: "Select the storage row or use Inspect. The first row also shows a warning.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex71().id("scene-list-item-selection-warning").w_full().gap(tokens.space.s2).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return v_flex72().id("scene-list-item-selection-warning").w_full().gap(tokens.space.s2).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderListItem(ctx, {
             id: "sink-li-selected-warning",
             title: "Telemetry relay",
@@ -43712,7 +43893,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
       description: "Compare one and two lines at both densities.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex71().id("scene-list-item-densities").w_full().gap(tokens.space.s4).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return v_flex72().id("scene-list-item-densities").w_full().gap(tokens.space.s4).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderListItem(ctx, {
             id: "sink-li-single-compact",
             title: "Compact",
@@ -43756,7 +43937,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
       description: "The summary is read-only. Disabled rows keep their values.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex71().id("scene-list-item-passive-disabled").w_full().gap(tokens.space.s2).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return v_flex72().id("scene-list-item-passive-disabled").w_full().gap(tokens.space.s2).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderListItem(ctx, {
             id: "sink-li-passive",
             title: "Version",
@@ -43790,10 +43971,10 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/listbox/scene.ts
-import { v_flex as v_flex73 } from "gpui-base";
+import { v_flex as v_flex74 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/listbox/listbox.ts
-import { v_flex as v_flex72 } from "gpui-base";
+import { v_flex as v_flex73 } from "gpui-base";
 import { div as div112, svg as svg21 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/selection.ts
@@ -44247,7 +44428,7 @@ function renderListbox(context, options) {
     const descEl = paint(instance.part("description", slotProps), {
       children: opt.description !== void 0 ? [opt.description] : []
     });
-    const textCol = labelEl && descEl ? v_flex72().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl?.flex_1().min_w(env.tokens.space.s0) ?? descEl;
+    const textCol = labelEl && descEl ? v_flex73().flex_1().min_w(env.tokens.space.s0).gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl?.flex_1().min_w(env.tokens.space.s0) ?? descEl;
     const optEl = paint(instance.part("option", slotProps), {
       container: "row",
       focused: opt.focused,
@@ -44411,7 +44592,7 @@ var LISTBOX_CATALOGUE_ENTRY = {
       description: "Multi-select options with descriptions, trailing counts, disabled rows, and compact density comparison.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex73().id("scene-listbox-multi").gap(tokens.space.s12).w_full().children([
+        return v_flex74().id("scene-listbox-multi").gap(tokens.space.s12).w_full().children([
           renderListbox(ctx, {
             id: "sink-listbox-checklist",
             ariaLabel: "Telemetry feeds",
@@ -44985,11 +45166,11 @@ var MENU_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/meter/scene.ts
-import { h_flex as h_flex78, v_flex as v_flex74 } from "gpui-base";
+import { h_flex as h_flex77, v_flex as v_flex75 } from "gpui-base";
 import { div as div115 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/meter/meter.ts
-import { h_flex as h_flex77 } from "gpui-base";
+import { h_flex as h_flex76 } from "gpui-base";
 import { div as div114, svg as svg22 } from "gpui-kit";
 var meterPrimitive = definePrimitive({
   name: "meter",
@@ -45178,11 +45359,11 @@ function renderMeter(context, options) {
     pendingIndicator: true
   });
   if (variant === "standalone") {
-    const header = h_flex77().w_full().items_center().justify_between().gap(t.space.s8).children([
-      h_flex77().items_center().gap(t.space.s6).children(nonNull(glyphEl, labelEl)),
-      h_flex77().items_center().gap(t.space.s6).children(nonNull(valueEl, statusEl, spinnerEl))
+    const header = h_flex76().w_full().items_center().justify_between().gap(t.space.s8).children([
+      h_flex76().items_center().gap(t.space.s6).children(nonNull(glyphEl, labelEl)),
+      h_flex76().items_center().gap(t.space.s6).children(nonNull(valueEl, statusEl, spinnerEl))
     ]);
-    const ends = options.minLabel !== void 0 || options.maxLabel !== void 0 ? h_flex77().w_full().items_center().justify_between().text_size(t.fontSize.xs).line_height(`${t.lineHeight.sm}px`).text_color(t.colors.muted).children([div114().child(options.minLabel ?? ""), div114().child(options.maxLabel ?? "")]) : null;
+    const ends = options.minLabel !== void 0 || options.maxLabel !== void 0 ? h_flex76().w_full().items_center().justify_between().text_size(t.fontSize.xs).line_height(`${t.lineHeight.sm}px`).text_color(t.colors.muted).children([div114().child(options.minLabel ?? ""), div114().child(options.maxLabel ?? "")]) : null;
     return renderPart({
       ...shared,
       part: instance.part("root"),
@@ -45333,7 +45514,7 @@ var METER_CATALOGUE_ENTRY = {
       description: "Follow each glyph across both groups.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        const inspectorStack = v_flex74().id("scene-meter-inspector-col").gap(tokens.space.s4).p(tokens.space.s12).bg(tokens.colors.plate).children([
+        const inspectorStack = v_flex75().id("scene-meter-inspector-col").gap(tokens.space.s4).p(tokens.space.s12).bg(tokens.colors.plate).children([
           renderMeter(ctx, {
             id: "sink-meter-stack-1",
             variant: "inspector",
@@ -45374,7 +45555,7 @@ var METER_CATALOGUE_ENTRY = {
             series: 4
           })
         ]);
-        const compactStack = v_flex74().id("scene-meter-compact-col").gap(tokens.space.s4).p(tokens.space.s12).bg(tokens.colors.plate).children([
+        const compactStack = v_flex75().id("scene-meter-compact-col").gap(tokens.space.s4).p(tokens.space.s12).bg(tokens.colors.plate).children([
           renderMeter(ctx, {
             id: "sink-meter-compact-1",
             variant: "compact",
@@ -45414,7 +45595,7 @@ var METER_CATALOGUE_ENTRY = {
             series: 4
           })
         ]);
-        return h_flex78().id("scene-meter-inspector-stack").gap(tokens.space.s16).items_start().flex_wrap().children([inspectorStack, compactStack]);
+        return h_flex77().id("scene-meter-inspector-stack").gap(tokens.space.s16).items_start().flex_wrap().children([inspectorStack, compactStack]);
       }
     },
     {
@@ -45423,7 +45604,7 @@ var METER_CATALOGUE_ENTRY = {
       description: "Compare a measured zero with a missing reading.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex74().id("scene-meter-boundaries").gap(tokens.space.s6).p(tokens.space.s12).bg(tokens.colors.plate).children([
+        return v_flex75().id("scene-meter-boundaries").gap(tokens.space.s6).p(tokens.space.s12).bg(tokens.colors.plate).children([
           renderMeter(ctx, {
             id: "sink-meter-zero",
             label: "Known Zero",
@@ -45479,7 +45660,7 @@ var METER_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const standaloneWidth = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32;
-        return v_flex74().id("scene-meter-states-standalone").gap(tokens.space.s10).p(tokens.space.s12).bg(tokens.colors.plate).children([
+        return v_flex75().id("scene-meter-states-standalone").gap(tokens.space.s10).p(tokens.space.s12).bg(tokens.colors.plate).children([
           renderMeter(ctx, {
             id: "sink-meter-threshold",
             label: "Thermal Headroom",
@@ -45535,7 +45716,7 @@ var METER_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/number-input/scene.ts
-import { v_flex as v_flex75 } from "gpui-base";
+import { v_flex as v_flex76 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/number-input/number-input.ts
 import { div as div116 } from "gpui-kit";
@@ -45892,7 +46073,7 @@ var NUMBER_INPUT_CATALOGUE_ENTRY = {
       description: "Numeric fields with units and step buttons, including disabled boundaries at minimum and maximum values.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex75().id("scene-number-input-bounded").gap(tokens.space.s8).children([
+        return v_flex76().id("scene-number-input-bounded").gap(tokens.space.s8).children([
           renderNumberInput(ctx, {
             id: "sink-number-timeout",
             ariaLabel: "Request timeout",
@@ -45930,7 +46111,7 @@ var NUMBER_INPUT_CATALOGUE_ENTRY = {
       description: "Controls hidden for keyboard stepping alongside invalid draft and nullable empty feedback.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex75().id("scene-number-input-keyboard-invalid").gap(tokens.space.s8).children([
+        return v_flex76().id("scene-number-input-keyboard-invalid").gap(tokens.space.s8).children([
           renderNumberInput(ctx, {
             id: "sink-number-keyboard-only",
             ariaLabel: "Memory quota",
@@ -45971,7 +46152,7 @@ var NUMBER_INPUT_CATALOGUE_ENTRY = {
       description: "Compare focused, disabled, read-only, compact, and regular layouts.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex75().id("scene-number-input-states-density").gap(tokens.space.s8).children([
+        return v_flex76().id("scene-number-input-states-density").gap(tokens.space.s8).children([
           renderNumberInput(ctx, {
             id: "sink-number-focused",
             ariaLabel: "Focused threshold",
@@ -46024,7 +46205,7 @@ var NUMBER_INPUT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/pagination/scene.ts
-import { h_flex as h_flex79, v_flex as v_flex76 } from "gpui-base";
+import { h_flex as h_flex78, v_flex as v_flex77 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/pagination/pagination.ts
 import { div as div117 } from "gpui-kit";
@@ -46361,7 +46542,7 @@ var PAGINATION_CATALOGUE_ENTRY = {
       description: "Compare pages 9 and 10. Both arrows stay in place at either end.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex76().id("scene-pagination-boundaries").gap(tokens.space.s8).children([
+        return v_flex77().id("scene-pagination-boundaries").gap(tokens.space.s8).children([
           renderPagination(ctx, {
             id: "sink-page-first",
             ariaLabel: "First page",
@@ -46395,7 +46576,7 @@ var PAGINATION_CATALOGUE_ENTRY = {
       description: "Choose a page in the first row. The underline follows your selection.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex76().id("scene-pagination-pages").gap(tokens.space.s10).children([
+        return v_flex77().id("scene-pagination-pages").gap(tokens.space.s10).children([
           renderPagination(ctx, {
             id: "sink-page-list-live",
             ariaLabel: "Selectable pages",
@@ -46421,7 +46602,7 @@ var PAGINATION_CATALOGUE_ENTRY = {
       description: "Try the first set of arrows. The others are disabled or waiting for an update.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex79().id("scene-pagination-states").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex78().id("scene-pagination-states").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderPagination(ctx, {
             id: "sink-page-live-compact",
             ariaLabel: "Interactive compact pagination",
@@ -46450,7 +46631,7 @@ var PAGINATION_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/panel/scene.ts
-import { h_flex as h_flex80, v_flex as v_flex77 } from "gpui-base";
+import { h_flex as h_flex79, v_flex as v_flex78 } from "gpui-base";
 import { div as div119 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/separator/separator.ts
@@ -46567,8 +46748,8 @@ var PANEL_CATALOGUE_ENTRY = {
       description: "Compare a solid overlay on a bright background with a translucent docked panel.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex77().id("scene-panel-overlay-vs-docked").w_full().gap(tokens.space.s12).children([
-          v_flex77().id("sink-panel-bright-backdrop").w_full().p(tokens.space.s12).gap(tokens.space.s8).bg(tokens.colors.warning).rounded(tokens.radius.sm).children([
+        return v_flex78().id("scene-panel-overlay-vs-docked").w_full().gap(tokens.space.s12).children([
+          v_flex78().id("sink-panel-bright-backdrop").w_full().p(tokens.space.s12).gap(tokens.space.s8).bg(tokens.colors.warning).rounded(tokens.radius.sm).children([
             div119().id("sink-panel-bright-label").text_size(tokens.fontSize.xs).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.accentForeground).child("Bright background"),
             renderPanel(ctx, {
               id: "sink-panel-overlay",
@@ -46610,7 +46791,7 @@ var PANEL_CATALOGUE_ENTRY = {
               ]
             })
           ]),
-          v_flex77().id("sink-panel-docked-backdrop").w_full().p(tokens.space.s12).gap(tokens.space.s8).bg(tokens.colors.well).rounded(tokens.radius.sm).children([
+          v_flex78().id("sink-panel-docked-backdrop").w_full().p(tokens.space.s12).gap(tokens.space.s8).bg(tokens.colors.well).rounded(tokens.radius.sm).children([
             div119().id("sink-panel-docked-label").text_size(tokens.fontSize.xs).font_weight(tokens.fontWeight.medium).text_color(tokens.colors.soft).child("Docked view"),
             renderPanel(ctx, {
               id: "sink-panel-docked",
@@ -46696,7 +46877,7 @@ var PANEL_CATALOGUE_ENTRY = {
       description: "The compact panel has a cyan edge to show selection.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex77().id("scene-panel-density-and-selection").w_full().gap(tokens.space.s10).children([
+        return v_flex78().id("scene-panel-density-and-selection").w_full().gap(tokens.space.s10).children([
           renderPanel(ctx, {
             id: "sink-panel-compact-selected",
             title: "Compact panel",
@@ -46723,9 +46904,9 @@ var PANEL_CATALOGUE_ENTRY = {
 };
 function buildMetricGroup(ctx, idPrefix, rows) {
   const { tokens } = resolveRenderEnvironment(ctx);
-  return v_flex77().id(idPrefix).w_full().gap(tokens.space.s6).children(
+  return v_flex78().id(idPrefix).w_full().gap(tokens.space.s6).children(
     rows.map(
-      ([label2, value], index) => h_flex80().id(`${idPrefix}-row-${index}`).w_full().items_center().justify_between().gap(tokens.space.s8).children([
+      ([label2, value], index) => h_flex79().id(`${idPrefix}-row-${index}`).w_full().items_center().justify_between().gap(tokens.space.s8).children([
         div119().id(`${idPrefix}-label-${index}`).text_size(tokens.fontSize.sm).text_color(tokens.colors.soft).child(label2),
         div119().id(`${idPrefix}-value-${index}`).text_size(tokens.fontSize.sm).font_weight(tokens.fontWeight.medium).text_color(tokens.colors.foreground).child(value)
       ])
@@ -46734,7 +46915,7 @@ function buildMetricGroup(ctx, idPrefix, rows) {
 }
 
 // src/lib/simian-herdr-ui/components/password-input/scene.ts
-import { v_flex as v_flex78 } from "gpui-base";
+import { v_flex as v_flex79 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/password-input/password-input.ts
 import { div as div120 } from "gpui-kit";
@@ -46956,7 +47137,7 @@ var PASSWORD_INPUT_CATALOGUE_ENTRY = {
       description: "Default bullet masking beside an active reveal toggle and a non-revealable field with the reveal control omitted.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex78().id("scene-password-input-masking").gap(tokens.space.s8).children([
+        return v_flex79().id("scene-password-input-masking").gap(tokens.space.s8).children([
           renderPasswordInput(ctx, {
             id: "sink-password-masked",
             ariaLabel: "Access passphrase",
@@ -46984,7 +47165,7 @@ var PASSWORD_INPUT_CATALOGUE_ENTRY = {
       description: "Invalid alert feedback, read-only secret inspection, and a disabled secret that stays masked.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex78().id("scene-password-input-validation").gap(tokens.space.s8).children([
+        return v_flex79().id("scene-password-input-validation").gap(tokens.space.s8).children([
           renderPasswordInput(ctx, {
             id: "sink-password-invalid",
             ariaLabel: "Signing key",
@@ -47015,7 +47196,7 @@ var PASSWORD_INPUT_CATALOGUE_ENTRY = {
       description: "Compare compact and regular password field geometry with reveal controls.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex78().id("scene-password-input-density").gap(tokens.space.s8).children([
+        return v_flex79().id("scene-password-input-density").gap(tokens.space.s8).children([
           renderPasswordInput(ctx, {
             id: "sink-password-compact",
             ariaLabel: "Compact passphrase",
@@ -47035,7 +47216,7 @@ var PASSWORD_INPUT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/popover/scene.ts
-import { h_flex as h_flex81, v_flex as v_flex79 } from "gpui-base";
+import { h_flex as h_flex80, v_flex as v_flex80 } from "gpui-base";
 import { div as div122 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/popover/popover.ts
@@ -47317,7 +47498,7 @@ var POPOVER_CATALOGUE_ENTRY = {
       description: "Open an anchored panel with numeric telemetry facts and a close control while keeping the trigger visible.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex81().id("scene-popover-system-summary").w_full().p(tokens.space.s16).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return h_flex80().id("scene-popover-system-summary").w_full().p(tokens.space.s16).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderPopover(ctx, {
             id: "sink-popover-summary",
             defaultOpen: true,
@@ -47326,7 +47507,7 @@ var POPOVER_CATALOGUE_ENTRY = {
             triggerLabel: "Node telemetry",
             title: "Cluster node 04",
             description: "Live status metrics for the active compute worker.",
-            contentZone: v_flex79().id("sink-popover-summary-facts").w_full().gap(tokens.space.s4).children([
+            contentZone: v_flex80().id("sink-popover-summary-facts").w_full().gap(tokens.space.s4).children([
               renderLabelValue(ctx, {
                 id: "sink-popover-fact-latency",
                 label: "Latency",
@@ -47356,7 +47537,7 @@ var POPOVER_CATALOGUE_ENTRY = {
       description: "Activate each trigger to compare bottom_left, bottom_right, top_center, and right_center anchors.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex81().id("scene-popover-placements").w_full().gap(tokens.space.s12).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children(
+        return h_flex80().id("scene-popover-placements").w_full().gap(tokens.space.s12).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children(
           PLACEMENT_ANCHORS.map(
             (item) => renderPopover(ctx, {
               id: `sink-popover-place-${item.anchor}`,
@@ -47376,7 +47557,7 @@ var POPOVER_CATALOGUE_ENTRY = {
       description: "Compare a disabled trigger with a custom-trigger popover that ignores outside presses.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex81().id("scene-popover-guards").w_full().gap(tokens.space.s16).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return h_flex80().id("scene-popover-guards").w_full().gap(tokens.space.s16).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderPopover(ctx, {
             id: "sink-popover-disabled",
             disabled: true,
@@ -47390,7 +47571,7 @@ var POPOVER_CATALOGUE_ENTRY = {
             anchor: "bottom_left",
             dismissOnOutsidePress: false,
             triggerAriaLabel: "Pinned inspection summary",
-            triggerZone: h_flex81().id("sink-popover-custom-trigger-badge").px(tokens.space.s10).py(tokens.space.s6).gap(tokens.space.s6).items_center().bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.edge).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child("Pinned summary"),
+            triggerZone: h_flex80().id("sink-popover-custom-trigger-badge").px(tokens.space.s10).py(tokens.space.s6).gap(tokens.space.s6).items_center().bg(tokens.colors.plate).border(tokens.stroke.hairline).border_color(tokens.colors.edge).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child("Pinned summary"),
             title: "Persistent popover",
             description: "Outside presses are ignored. Press Escape or use the close button.",
             contentZone: renderLabelValue(ctx, {
@@ -47406,7 +47587,7 @@ var POPOVER_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/progress/scene.ts
-import { v_flex as v_flex80 } from "gpui-base";
+import { v_flex as v_flex81 } from "gpui-base";
 var PROGRESS_TONES = [
   "accent",
   "success",
@@ -47428,7 +47609,7 @@ var PROGRESS_CATALOGUE_ENTRY = {
       description: "Compare queued, active, completed, and unavailable tasks.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex80().id("scene-progress-core-states").gap(tokens.space.s12).w_full().children([
+        return v_flex81().id("scene-progress-core-states").gap(tokens.space.s12).w_full().children([
           renderProgress(ctx, {
             id: "sink-progress-zero",
             label: "Queued transfer",
@@ -47464,7 +47645,7 @@ var PROGRESS_CATALOGUE_ENTRY = {
       description: "Check the value at the end of each track.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex80().id("scene-progress-density-and-tones").gap(tokens.space.s10).w_full().children([
+        return v_flex81().id("scene-progress-density-and-tones").gap(tokens.space.s10).w_full().children([
           renderProgress(ctx, {
             id: "sink-progress-compact",
             label: "Compact track (4px)",
@@ -47508,10 +47689,10 @@ function capitalizeWord3(word) {
 }
 
 // src/lib/simian-herdr-ui/components/radio/scene.ts
-import { h_flex as h_flex82, v_flex as v_flex82 } from "gpui-base";
+import { h_flex as h_flex81, v_flex as v_flex83 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/radio/radio.ts
-import { v_flex as v_flex81 } from "gpui-base";
+import { v_flex as v_flex82 } from "gpui-base";
 import { div as div123 } from "gpui-kit";
 var ITEM_PROPS2 = {
   value: "string",
@@ -47694,7 +47875,7 @@ function renderRadio(context, options) {
       part: instance.part("description", props2),
       children: item.description !== void 0 ? [item.description] : []
     });
-    const text = labelEl && descEl ? v_flex81().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
+    const text = labelEl && descEl ? v_flex82().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
     return renderPart({
       ...shared,
       part: instance.part("item", props2),
@@ -47768,7 +47949,7 @@ var RADIO_CATALOGUE_ENTRY = {
       description: "Use the arrow keys to change the selection in either group.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex82().id("scene-radio-interactive").gap(tokens.space.s16).children([
+        return v_flex83().id("scene-radio-interactive").gap(tokens.space.s16).children([
           renderRadio(ctx, {
             id: "sink-radio-vertical",
             ariaLabel: "Synchronization mode",
@@ -47791,7 +47972,7 @@ var RADIO_CATALOGUE_ENTRY = {
       description: "The frame shows focus. The dot shows the current choice, even when disabled.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex82().id("scene-radio-focus-and-disabled").gap(tokens.space.s24).items_start().flex_wrap().children([
+        return h_flex81().id("scene-radio-focus-and-disabled").gap(tokens.space.s24).items_start().flex_wrap().children([
           renderRadio(ctx, {
             id: "sink-radio-unselected-focus",
             ariaLabel: "Inspection focus comparison",
@@ -47842,7 +48023,7 @@ var RADIO_CATALOGUE_ENTRY = {
       description: "Compare the circle size and spacing in compact and regular groups.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex82().id("scene-radio-density").gap(tokens.space.s24).items_start().flex_wrap().children([
+        return h_flex81().id("scene-radio-density").gap(tokens.space.s24).items_start().flex_wrap().children([
           renderRadio(ctx, {
             id: "sink-radio-compact",
             ariaLabel: "Compact radio options",
@@ -47872,7 +48053,7 @@ var RADIO_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/rating/scene.ts
-import { h_flex as h_flex83, v_flex as v_flex83 } from "gpui-base";
+import { h_flex as h_flex82, v_flex as v_flex84 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/rating/rating.ts
 import { div as div124 } from "gpui-kit";
@@ -48266,7 +48447,7 @@ var RATING_CATALOGUE_ENTRY = {
       description: "The first row previews two stars while four remain saved. Compare an unrated item with a score of zero.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex83().id("scene-rating-comparison").gap(tokens.space.s8).children([
+        return v_flex84().id("scene-rating-comparison").gap(tokens.space.s8).children([
           renderRating(ctx, {
             id: "sink-rating-preview-below",
             ariaLabel: "Preview below committed score",
@@ -48299,7 +48480,7 @@ var RATING_CATALOGUE_ENTRY = {
       description: "Hover over a star to preview it. Click to save or choose Clear to reset.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex83().id("scene-rating-interactive").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex82().id("scene-rating-interactive").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderRating(ctx, {
             id: "sink-rating-live",
             ariaLabel: "Interactive rating",
@@ -48328,7 +48509,7 @@ var RATING_CATALOGUE_ENTRY = {
       description: "The score stays visible while a change is pending.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex83().id("scene-rating-states").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex82().id("scene-rating-states").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderRating(ctx, {
             id: "sink-rating-disabled",
             ariaLabel: "Disabled rating",
@@ -48348,7 +48529,7 @@ var RATING_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/resizable/scene.ts
-import { v_flex as v_flex84 } from "gpui-base";
+import { v_flex as v_flex85 } from "gpui-base";
 import { div as div126 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/resizable/resizable.ts
@@ -48572,7 +48753,7 @@ var RESIZABLE_CATALOGUE_ENTRY = {
         const { tokens } = resolveRenderEnvironment(ctx);
         const horizontalH = tokens.space.s32 * 4;
         const verticalH = tokens.space.s32 * 5;
-        return v_flex84().id("scene-resizable-orientations").w_full().gap(tokens.space.s12).children([
+        return v_flex85().id("scene-resizable-orientations").w_full().gap(tokens.space.s12).children([
           frameSplit(
             tokens,
             "sink-resizable-frame-h",
@@ -48609,7 +48790,7 @@ var RESIZABLE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const boxH = tokens.space.s32 * 3 + tokens.space.s16;
-        return v_flex84().id("scene-resizable-bounds").w_full().gap(tokens.space.s12).children([
+        return v_flex85().id("scene-resizable-bounds").w_full().gap(tokens.space.s12).children([
           frameSplit(
             tokens,
             "sink-resizable-frame-min",
@@ -48650,7 +48831,7 @@ var RESIZABLE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const boxH = tokens.space.s32 * 3;
-        return v_flex84().id("scene-resizable-states").w_full().gap(tokens.space.s12).children([
+        return v_flex85().id("scene-resizable-states").w_full().gap(tokens.space.s12).children([
           frameSplit(
             tokens,
             "sink-resizable-frame-focused",
@@ -48700,7 +48881,7 @@ var RESIZABLE_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const boxH = tokens.space.s32 * 3;
-        return v_flex84().id("scene-resizable-density").w_full().gap(tokens.space.s12).children([
+        return v_flex85().id("scene-resizable-density").w_full().gap(tokens.space.s12).children([
           frameSplit(
             tokens,
             "sink-resizable-frame-compact",
@@ -48736,14 +48917,14 @@ function frameSplit(t, id, height, content) {
   return div126().id(id).w_full().h(height).bg(t.colors.surface).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).overflow_hidden().child(content);
 }
 function paneBody(t, title, detail) {
-  return v_flex84().w_full().gap(t.space.s4).children([
+  return v_flex85().w_full().gap(t.space.s4).children([
     div126().truncate().font_family(HEADING_FONT2).text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(title),
     div126().text_size(t.fontSize.xs).text_color(t.colors.soft).child(detail)
   ]);
 }
 
 // src/lib/simian-herdr-ui/components/scroll-area/scene.ts
-import { h_flex as h_flex84, v_flex as v_flex85 } from "gpui-base";
+import { h_flex as h_flex83, v_flex as v_flex86 } from "gpui-base";
 import { div as div128 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/scroll-area/scroll-area.ts
@@ -49046,7 +49227,7 @@ var SCROLL_AREA_CATALOGUE_ENTRY = {
         const list = sampleList(ctx, SAMPLE_LINES);
         const viewportSize = 120;
         const end = list.contentSize - viewportSize;
-        return v_flex85().id("scene-scroll-area-comparison").gap(tokens.space.s10).w_full().children([
+        return v_flex86().id("scene-scroll-area-comparison").gap(tokens.space.s10).w_full().children([
           renderScrollArea(ctx, {
             id: "sink-scroll-rest",
             ariaLabel: "Resting scroll area",
@@ -49080,7 +49261,7 @@ var SCROLL_AREA_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const lines = SAMPLE_LINES.slice(0, 5);
-        return h_flex84().id("scene-scroll-area-states").gap(tokens.space.s12).w_full().children([
+        return h_flex83().id("scene-scroll-area-states").gap(tokens.space.s12).w_full().children([
           renderScrollArea(ctx, {
             id: "sink-scroll-active",
             ariaLabel: "Active dragging scroll area",
@@ -49119,7 +49300,7 @@ function sampleList(ctx, lines, density = ctx.density ?? "regular") {
 }
 
 // src/lib/simian-herdr-ui/components/search/scene.ts
-import { v_flex as v_flex86 } from "gpui-base";
+import { v_flex as v_flex87 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/search/search.ts
 import { div as div129 } from "gpui-kit";
@@ -49320,7 +49501,7 @@ var SEARCH_CATALOGUE_ENTRY = {
       description: "Compare an idle search bar with a keyboard hint against a focused query with a match count, caret, and clear action.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex86().id("scene-search-empty-and-active").gap(tokens.space.s8).children([
+        return v_flex87().id("scene-search-empty-and-active").gap(tokens.space.s8).children([
           renderSearch(ctx, {
             id: "sink-search-empty",
             placeholder: "Filter lanes, workers, or logs...",
@@ -49344,7 +49525,7 @@ var SEARCH_CATALOGUE_ENTRY = {
       description: "Inspect empty result feedback, async loading spinners, and disabled fields.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex86().id("scene-search-zero-pending-disabled").gap(tokens.space.s8).children([
+        return v_flex87().id("scene-search-zero-pending-disabled").gap(tokens.space.s8).children([
           renderSearch(ctx, {
             id: "sink-search-zero",
             defaultValue: "missing-route",
@@ -49373,7 +49554,7 @@ var SEARCH_CATALOGUE_ENTRY = {
       description: "Compare 28px compact and 32px regular bar heights with chord hints.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex86().id("scene-search-densities").gap(tokens.space.s8).children([
+        return v_flex87().id("scene-search-densities").gap(tokens.space.s8).children([
           renderSearch(ctx, {
             id: "sink-search-compact",
             placeholder: "Compact roster filter...",
@@ -49396,7 +49577,7 @@ var SEARCH_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/segmented-control/scene.ts
-import { h_flex as h_flex85, v_flex as v_flex87 } from "gpui-base";
+import { h_flex as h_flex84, v_flex as v_flex88 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/segmented-control/segmented-control.ts
 import { div as div130, svg as svg23 } from "gpui-kit";
@@ -49674,7 +49855,7 @@ var SEGMENTED_CONTROL_CATALOGUE_ENTRY = {
       description: "Compare the two rows. The focus frame leaves each segment the same width.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex87().id("scene-segmented-control-long-focus").gap(tokens.space.s8).items_start().children([
+        return v_flex88().id("scene-segmented-control-long-focus").gap(tokens.space.s8).items_start().children([
           renderSegmentedControl(ctx, {
             id: "sink-seg-long-focused",
             ariaLabel: "Diagnostic stream with focused middle segment",
@@ -49700,7 +49881,7 @@ var SEGMENTED_CONTROL_CATALOGUE_ENTRY = {
       description: "Arrow keys skip Maintenance. The disabled row keeps Locked selected.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex87().id("scene-segmented-control-disabled").gap(tokens.space.s8).items_start().children([
+        return v_flex88().id("scene-segmented-control-disabled").gap(tokens.space.s8).items_start().children([
           renderSegmentedControl(ctx, {
             id: "sink-seg-disabled-item",
             ariaLabel: "Channel with disabled choice",
@@ -49747,7 +49928,7 @@ var SEGMENTED_CONTROL_CATALOGUE_ENTRY = {
       description: "Compare the compact and regular date controls.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex85().id("scene-segmented-control-density").gap(tokens.space.s12).items_center().flex_wrap().children([
+        return h_flex84().id("scene-segmented-control-density").gap(tokens.space.s12).items_center().flex_wrap().children([
           renderSegmentedControl(ctx, {
             id: "sink-seg-density-compact",
             ariaLabel: "Compact range",
@@ -49769,7 +49950,7 @@ var SEGMENTED_CONTROL_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/separator/scene.ts
-import { h_flex as h_flex86, v_flex as v_flex88 } from "gpui-base";
+import { h_flex as h_flex85, v_flex as v_flex89 } from "gpui-base";
 import { div as div131 } from "gpui-kit";
 var SEPARATOR_CATALOGUE_ENTRY = {
   id: "separator",
@@ -49784,7 +49965,7 @@ var SEPARATOR_CATALOGUE_ENTRY = {
       description: "Compare full and inset dividers between commands.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex86().id("scene-separator-vertical-toolbar").h(tokens.density.regular.hitH).gap(tokens.space.s8).px(tokens.space.s10).items_center().bg(tokens.colors.plate).children([
+        return h_flex85().id("scene-separator-vertical-toolbar").h(tokens.density.regular.hitH).gap(tokens.space.s8).px(tokens.space.s10).items_center().bg(tokens.colors.plate).children([
           renderButton(ctx, {
             id: "sink-sep-tool-build",
             label: "Build",
@@ -49828,7 +50009,7 @@ var SEPARATOR_CATALOGUE_ENTRY = {
       description: "Compare full and inset rules.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex88().id("scene-separator-horizontal-sections").w_full().gap(tokens.space.s10).py(tokens.space.s10).bg(tokens.colors.plate).children([
+        return v_flex89().id("scene-separator-horizontal-sections").w_full().gap(tokens.space.s10).py(tokens.space.s10).bg(tokens.colors.plate).children([
           div131().id("sink-sep-panel-section-top").px(tokens.space.s12).text_size(tokens.fontSize.sm).text_color(tokens.colors.foreground).child("Active Sessions"),
           renderSeparator(ctx, {
             id: "sink-sep-horizontal-plain",
@@ -49858,7 +50039,7 @@ var SEPARATOR_CATALOGUE_ENTRY = {
       description: "A caption sits between the two lines.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex88().id("scene-separator-captioned").w_full().gap(tokens.space.s12).p(tokens.space.s12).bg(tokens.colors.plate).children([
+        return v_flex89().id("scene-separator-captioned").w_full().gap(tokens.space.s12).p(tokens.space.s12).bg(tokens.colors.plate).children([
           renderSeparator(ctx, {
             id: "sink-sep-captioned-plain",
             caption: "Secondary Controls"
@@ -49876,10 +50057,10 @@ var SEPARATOR_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/skeleton/scene.ts
-import { h_flex as h_flex87, v_flex as v_flex90 } from "gpui-base";
+import { h_flex as h_flex86, v_flex as v_flex91 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/skeleton/skeleton.ts
-import { v_flex as v_flex89 } from "gpui-base";
+import { v_flex as v_flex90 } from "gpui-base";
 import { div as div132 } from "gpui-kit";
 var skeletonPrimitive = definePrimitive({
   name: "skeleton",
@@ -49983,7 +50164,7 @@ function renderSkeleton(context, options) {
     part: instance.part("empty"),
     children: [emptyLabel ?? "No records"]
   });
-  const textStack = titleEl !== null || valueEl !== null ? v_flex89().gap(env.tokens.space.s4).flex_1().min_w(env.tokens.space.s0).children([titleEl, valueEl].filter((n) => n !== null)) : null;
+  const textStack = titleEl !== null || valueEl !== null ? v_flex90().gap(env.tokens.space.s4).flex_1().min_w(env.tokens.space.s0).children([titleEl, valueEl].filter((n) => n !== null)) : null;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
@@ -50029,8 +50210,8 @@ var SKELETON_CATALOGUE_ENTRY = {
       description: "Compare the position of Inspect before and after the data arrives.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex90().id("scene-skeleton-swap").gap(tokens.space.s8).w_full().children([
-          h_flex87().id("scene-skeleton-loading-row").gap(tokens.space.s8).items_center().w_full().children([
+        return v_flex91().id("scene-skeleton-swap").gap(tokens.space.s8).w_full().children([
+          h_flex86().id("scene-skeleton-loading-row").gap(tokens.space.s8).items_center().w_full().children([
             renderSkeleton(ctx, {
               id: "sink-skeleton-loading",
               status: "loading",
@@ -50043,7 +50224,7 @@ var SKELETON_CATALOGUE_ENTRY = {
               size: "sm"
             })
           ]),
-          h_flex87().id("scene-skeleton-loaded-row").gap(tokens.space.s8).items_center().w_full().children([
+          h_flex86().id("scene-skeleton-loaded-row").gap(tokens.space.s8).items_center().w_full().children([
             renderSkeleton(ctx, {
               id: "sink-skeleton-loaded",
               status: "loaded",
@@ -50067,7 +50248,7 @@ var SKELETON_CATALOGUE_ENTRY = {
       description: "Compare an empty result with a compact row and a card that are still loading.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex90().id("scene-skeleton-empty").gap(tokens.space.s8).w_full().children([
+        return v_flex91().id("scene-skeleton-empty").gap(tokens.space.s8).w_full().children([
           renderSkeleton(ctx, {
             id: "sink-skeleton-empty",
             status: "empty",
@@ -50092,7 +50273,7 @@ var SKELETON_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/slider/scene.ts
-import { v_flex as v_flex91 } from "gpui-base";
+import { v_flex as v_flex92 } from "gpui-base";
 var SLIDER_CATALOGUE_ENTRY = {
   id: "slider",
   title: "Slider",
@@ -50106,7 +50287,7 @@ var SLIDER_CATALOGUE_ENTRY = {
       description: "Compare the thumb at the start, middle, and end of the track.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex91().id("scene-slider-extremes").gap(tokens.space.s8).children([
+        return v_flex92().id("scene-slider-extremes").gap(tokens.space.s8).children([
           renderSlider(ctx, {
             id: "sink-slider-min",
             label: "Minimum",
@@ -50140,7 +50321,7 @@ var SLIDER_CATALOGUE_ENTRY = {
       description: "Click the track or use the arrow keys. Audio gain moves in steps of 5%.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex91().id("scene-slider-interactive").gap(tokens.space.s8).children([
+        return v_flex92().id("scene-slider-interactive").gap(tokens.space.s8).children([
           renderSlider(ctx, {
             id: "sink-slider-live-gain",
             label: "Audio gain",
@@ -50175,7 +50356,7 @@ var SLIDER_CATALOGUE_ENTRY = {
       description: "Compare the thumb and value across both sizes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex91().id("scene-slider-states-density").gap(tokens.space.s8).children([
+        return v_flex92().id("scene-slider-states-density").gap(tokens.space.s8).children([
           renderSlider(ctx, {
             id: "sink-slider-focused",
             label: "Focused",
@@ -50222,7 +50403,7 @@ function formatPercent2(value) {
 }
 
 // src/lib/simian-herdr-ui/components/spinner/scene.ts
-import { h_flex as h_flex88 } from "gpui-base";
+import { h_flex as h_flex87 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/spinner/spinner.ts
 import { div as div133 } from "gpui-kit";
@@ -50341,7 +50522,7 @@ var SPINNER_CATALOGUE_ENTRY = {
       description: "With reduced motion, the arc stays still beside the label.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex88().id("scene-spinner-verbs").gap(tokens.space.s12).items_center().flex_wrap().children([
+        return h_flex87().id("scene-spinner-verbs").gap(tokens.space.s12).items_center().flex_wrap().children([
           renderSpinner(ctx, {
             id: "sink-spinner-syncing",
             label: "Syncing board"
@@ -50369,7 +50550,7 @@ var SPINNER_CATALOGUE_ENTRY = {
       description: "Compare an inline spinner with a retry and a paused task.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex88().id("scene-spinner-variants").gap(tokens.space.s12).items_center().flex_wrap().children([
+        return h_flex87().id("scene-spinner-variants").gap(tokens.space.s12).items_center().flex_wrap().children([
           renderSpinner(ctx, {
             id: "sink-spinner-inline",
             label: "Connecting",
@@ -50392,10 +50573,10 @@ var SPINNER_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/stepper/scene.ts
-import { v_flex as v_flex93 } from "gpui-base";
+import { v_flex as v_flex94 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/stepper/stepper.ts
-import { v_flex as v_flex92 } from "gpui-base";
+import { v_flex as v_flex93 } from "gpui-base";
 import { div as div134 } from "gpui-kit";
 var STEP_SLOT_PROPS_SCHEMA = {
   id: "string",
@@ -50643,7 +50824,7 @@ function renderStepper(context, options) {
       part: instance.part("spinner", sp),
       pendingIndicator: true
     });
-    const textBlock = descEl !== null ? v_flex92().gap(env.tokens.space.s2).children([labelEl, descEl].filter(isPresentNode)) : labelEl;
+    const textBlock = descEl !== null ? v_flex93().gap(env.tokens.space.s2).children([labelEl, descEl].filter(isPresentNode)) : labelEl;
     const innerContent = s.interactive ? [
       renderPart({
         ...shared,
@@ -50729,7 +50910,7 @@ var STEPPER_CATALOGUE_ENTRY = {
       description: "Select an unlocked step in the second row. A check marks each completed step.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex93().id("scene-stepper-stages").gap(tokens.space.s12).w_full().children([
+        return v_flex94().id("scene-stepper-stages").gap(tokens.space.s12).w_full().children([
           renderStepper(ctx, {
             id: "sink-stepper-passive",
             ariaLabel: "Release pipeline stages",
@@ -50762,7 +50943,7 @@ var STEPPER_CATALOGUE_ENTRY = {
       description: "Compare a compact row with a vertical list that includes step details.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex93().id("scene-stepper-orientations").gap(tokens.space.s12).w_full().children([
+        return v_flex94().id("scene-stepper-orientations").gap(tokens.space.s12).w_full().children([
           renderStepper(ctx, {
             id: "sink-stepper-compact",
             ariaLabel: "Compact stage strip",
@@ -50808,7 +50989,7 @@ var STEPPER_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/switch/scene.ts
-import { h_flex as h_flex89 } from "gpui-base";
+import { h_flex as h_flex88 } from "gpui-base";
 var SWITCH_TONES = ["accent", "neutral", "success", "warning", "danger"];
 var SWITCH_CATALOGUE_ENTRY = {
   id: "switch",
@@ -50823,7 +51004,7 @@ var SWITCH_CATALOGUE_ENTRY = {
       description: "Try Live Alerts or Auto Refresh.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex89().id("scene-switch-interactive").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex88().id("scene-switch-interactive").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderSwitch(ctx, {
             id: "sink-switch-live-off",
             label: "Live Alerts",
@@ -50856,7 +51037,7 @@ var SWITCH_CATALOGUE_ENTRY = {
       description: "Read-only switches retain their value. Disabled switches show their last setting.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex89().id("scene-switch-constraints").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex88().id("scene-switch-constraints").gap(tokens.space.s16).items_center().flex_wrap().children([
           renderSwitch(ctx, {
             id: "sink-switch-focused",
             label: "Focused",
@@ -50896,7 +51077,7 @@ var SWITCH_CATALOGUE_ENTRY = {
       description: "The thumb marks the active end even without color.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex89().id("scene-switch-tones").gap(tokens.space.s16).items_center().flex_wrap().children([
+        return h_flex88().id("scene-switch-tones").gap(tokens.space.s16).items_center().flex_wrap().children([
           ...SWITCH_TONES.map(
             (tone) => renderSwitch(ctx, {
               id: `sink-switch-tone-${tone}`,
@@ -50927,7 +51108,7 @@ function capitalizeWord4(word) {
 }
 
 // src/lib/simian-herdr-ui/components/table/table.ts
-import { h_flex as h_flex90, v_flex as v_flex94 } from "gpui-base";
+import { h_flex as h_flex89, v_flex as v_flex95 } from "gpui-base";
 import { div as div135, image as image10 } from "gpui-kit";
 var GRID_KEYS2 = [
   "ArrowUp",
@@ -51533,7 +51714,7 @@ function buildCellNodes(context, tokens, shared, instance, rowId, col, cellKey, 
     part: instance.part("secondaryText", { value: cellKey, disabled: rowDisabled }),
     children: [cell.secondary]
   }) : null;
-  const textBlock = secondary ? v_flex94().min_w(tokens.space.s0).flex_grow(tokens.space.s1).overflow_hidden().gap(tokens.space.s2).children([primary, secondary].filter((n) => n !== null)) : primary;
+  const textBlock = secondary ? v_flex95().min_w(tokens.space.s0).flex_grow(tokens.space.s1).overflow_hidden().gap(tokens.space.s2).children([primary, secondary].filter((n) => n !== null)) : primary;
   const unit = cell.unit ?? col.unit;
   const unitEl = unit ? renderPart({
     ...shared,
@@ -51544,7 +51725,7 @@ function buildCellNodes(context, tokens, shared, instance, rowId, col, cellKey, 
   return [thumb, glyph, textBlock, unitEl];
 }
 function wrapCheckCell(id, width, child) {
-  return h_flex90().id(id).w(width).flex_none().items_center().justify_center().children(child ? [child] : []);
+  return h_flex89().id(id).w(width).flex_none().items_center().justify_center().children(child ? [child] : []);
 }
 function renderCheck(shared, part) {
   const mark = part.attrs["aria-checked"] === "true" ? "✓" : part.attrs["aria-checked"] === "mixed" ? "-" : "";
@@ -51934,7 +52115,7 @@ var TABLE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/tabs/scene.ts
-import { v_flex as v_flex95 } from "gpui-base";
+import { v_flex as v_flex96 } from "gpui-base";
 var STANDARD_ITEMS = [
   {
     value: "overview",
@@ -51966,7 +52147,7 @@ var TABS_CATALOGUE_ENTRY = {
       description: "Use the arrow keys to skip Archived.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex95().id("scene-tabs-edge-selection").gap(tokens.space.s12).w_full().children([
+        return v_flex96().id("scene-tabs-edge-selection").gap(tokens.space.s12).w_full().children([
           renderTabs(ctx, {
             id: "sink-tabs-first",
             label: "Selected first tab",
@@ -52006,7 +52187,7 @@ var TABS_CATALOGUE_ENTRY = {
       description: "In manual mode, press Enter or Space after moving focus.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex95().id("scene-tabs-activation").gap(tokens.space.s12).w_full().children([
+        return v_flex96().id("scene-tabs-activation").gap(tokens.space.s12).w_full().children([
           renderTabs(ctx, {
             id: "sink-tabs-auto",
             label: "Automatic activation tabs",
@@ -52091,7 +52272,7 @@ var TABS_CATALOGUE_ENTRY = {
       description: "Compare the space around each label.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex95().id("scene-tabs-density").gap(tokens.space.s12).w_full().children([
+        return v_flex96().id("scene-tabs-density").gap(tokens.space.s12).w_full().children([
           renderTabs(ctx, {
             id: "sink-tabs-compact",
             label: "Compact tabs",
@@ -52119,7 +52300,7 @@ var TABS_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/tag/scene.ts
-import { h_flex as h_flex91, v_flex as v_flex96 } from "gpui-base";
+import { h_flex as h_flex90, v_flex as v_flex97 } from "gpui-base";
 import { div as div137 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/tag/tag.ts
@@ -52318,7 +52499,7 @@ var TAG_CATALOGUE_ENTRY = {
       description: "Pair a short label with a symbol to show status.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex91().id("scene-tag-passive").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return h_flex90().id("scene-tag-passive").gap(tokens.space.s8).items_center().flex_wrap().children([
           renderTag(ctx, {
             id: "sink-tag-passive-plain",
             label: "Telemetry"
@@ -52356,7 +52537,7 @@ var TAG_CATALOGUE_ENTRY = {
       description: "Select Logs or Errors. The cyan edge marks each active filter.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex91().id("scene-tag-selectable").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return h_flex90().id("scene-tag-selectable").gap(tokens.space.s8).items_center().flex_wrap().children([
           renderTag(ctx, {
             id: "sink-tag-select-off",
             glyphText: "○",
@@ -52397,8 +52578,8 @@ var TAG_CATALOGUE_ENTRY = {
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const narrowWidth = tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32 + tokens.space.s32;
-        return v_flex96().id("scene-tag-removable").gap(tokens.space.s8).items_start().children([
-          h_flex91().id("scene-tag-removable-row").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return v_flex97().id("scene-tag-removable").gap(tokens.space.s8).items_start().children([
+          h_flex90().id("scene-tag-removable-row").gap(tokens.space.s8).items_center().flex_wrap().children([
             renderTag(ctx, {
               id: "sink-tag-remove-passive",
               glyphText: "◇",
@@ -52437,8 +52618,8 @@ var TAG_CATALOGUE_ENTRY = {
       description: "Compare locked and pending filters, then check the two tag sizes.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex96().id("scene-tag-states-density").gap(tokens.space.s8).items_start().children([
-          h_flex91().id("scene-tag-disabled-row").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return v_flex97().id("scene-tag-states-density").gap(tokens.space.s8).items_start().children([
+          h_flex90().id("scene-tag-disabled-row").gap(tokens.space.s8).items_center().flex_wrap().children([
             renderTag(ctx, {
               id: "sink-tag-disabled-passive",
               label: "Archived",
@@ -52467,7 +52648,7 @@ var TAG_CATALOGUE_ENTRY = {
               pending: true
             })
           ]),
-          h_flex91().id("scene-tag-density-row").gap(tokens.space.s8).items_center().flex_wrap().children([
+          h_flex90().id("scene-tag-density-row").gap(tokens.space.s8).items_center().flex_wrap().children([
             renderTag(ctx, {
               id: "sink-tag-compact-passive",
               glyphText: "◆",
@@ -52506,7 +52687,7 @@ var TAG_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/textarea/scene.ts
-import { h_flex as h_flex92, v_flex as v_flex97 } from "gpui-base";
+import { h_flex as h_flex91, v_flex as v_flex98 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/textarea/textarea.ts
 import { div as div138 } from "gpui-kit";
@@ -52752,7 +52933,7 @@ var TEXTAREA_CATALOGUE_ENTRY = {
       description: "Multiline soft-wrapping prose with an active selection range alongside a focused caret.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex97().id("scene-textarea-wrapping").gap(tokens.space.s10).w_full().children([
+        return v_flex98().id("scene-textarea-wrapping").gap(tokens.space.s10).w_full().children([
           renderTextarea(ctx, {
             id: "sink-textarea-selection",
             ariaLabel: "Release brief with selection",
@@ -52781,7 +52962,7 @@ var TEXTAREA_CATALOGUE_ENTRY = {
       description: "Nine lines inside a 4-row bounded viewport with vertical scroll and live count.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex97().id("scene-textarea-overflow").gap(tokens.space.s8).w_full().children([
+        return v_flex98().id("scene-textarea-overflow").gap(tokens.space.s8).w_full().children([
           renderTextarea(ctx, {
             id: "sink-textarea-overflow",
             ariaLabel: "Bounded multiline log",
@@ -52801,7 +52982,7 @@ var TEXTAREA_CATALOGUE_ENTRY = {
       description: "Compare invalid feedback, read-only, disabled, and compact versus regular density.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex97().id("scene-textarea-states").gap(tokens.space.s10).w_full().children([
+        return v_flex98().id("scene-textarea-states").gap(tokens.space.s10).w_full().children([
           renderTextarea(ctx, {
             id: "sink-textarea-invalid",
             ariaLabel: "Summary with validation error",
@@ -52814,7 +52995,7 @@ var TEXTAREA_CATALOGUE_ENTRY = {
             defaultValue: "Short draft",
             validationMessage: "Enter at least 24 characters before submitting."
           }),
-          h_flex92().id("scene-textarea-readonly-disabled").gap(tokens.space.s10).w_full().children([
+          h_flex91().id("scene-textarea-readonly-disabled").gap(tokens.space.s10).w_full().children([
             renderTextarea(ctx, {
               id: "sink-textarea-readonly",
               ariaLabel: "Read-only transcript",
@@ -52832,7 +53013,7 @@ var TEXTAREA_CATALOGUE_ENTRY = {
               hint: "Disabled"
             })
           ]),
-          h_flex92().id("scene-textarea-density").gap(tokens.space.s10).w_full().children([
+          h_flex91().id("scene-textarea-density").gap(tokens.space.s10).w_full().children([
             renderTextarea(ctx, {
               id: "sink-textarea-compact",
               ariaLabel: "Compact textarea",
@@ -52857,7 +53038,7 @@ var TEXTAREA_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/time-input/scene.ts
-import { h_flex as h_flex93, v_flex as v_flex98 } from "gpui-base";
+import { h_flex as h_flex92, v_flex as v_flex99 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/time-input/time-input.ts
 import { div as div139 } from "gpui-kit";
@@ -53262,7 +53443,7 @@ var TIME_INPUT_CATALOGUE_ENTRY = {
       description: 'Shows HH:MM and HH:MM:SS with explicit "24h UTC" units beside a 12-hour AM/PM input with interactive period toggle.',
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex93().id("scene-time-input-cycles").gap(tokens.space.s16).items_start().flex_wrap().children([
+        return h_flex92().id("scene-time-input-cycles").gap(tokens.space.s16).items_start().flex_wrap().children([
           renderTimeInput(ctx, {
             id: "sink-time-24h",
             ariaLabel: "Scheduled UTC time",
@@ -53293,7 +53474,7 @@ var TIME_INPUT_CATALOGUE_ENTRY = {
       description: "26:15 flags only the hour segment invalid; 14:75 flags only the minute segment invalid.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex98().id("scene-time-input-invalid").gap(tokens.space.s10).children([
+        return v_flex99().id("scene-time-input-invalid").gap(tokens.space.s10).children([
           renderTimeInput(ctx, {
             id: "sink-time-invalid-hour",
             ariaLabel: "Invalid hour input",
@@ -53315,7 +53496,7 @@ var TIME_INPUT_CATALOGUE_ENTRY = {
       description: "Compares read-only and disabled time inputs (preserving value and units) alongside compact density.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex93().id("scene-time-input-states").gap(tokens.space.s16).items_start().flex_wrap().children([
+        return h_flex92().id("scene-time-input-states").gap(tokens.space.s16).items_start().flex_wrap().children([
           renderTimeInput(ctx, {
             id: "sink-time-readonly",
             ariaLabel: "Read-only time",
@@ -53344,7 +53525,7 @@ var TIME_INPUT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/timeline/scene.ts
-import { v_flex as v_flex99 } from "gpui-base";
+import { v_flex as v_flex100 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/timeline/timeline.ts
 import { div as div140 } from "gpui-kit";
@@ -53701,7 +53882,7 @@ var TIMELINE_CATALOGUE_ENTRY = {
       description: "Compare the spacing of the same three events.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex99().id("scene-timeline-density").gap(tokens.space.s16).w_full().children([
+        return v_flex100().id("scene-timeline-density").gap(tokens.space.s16).w_full().children([
           renderTimeline(ctx, {
             id: "sink-timeline-compact",
             label: "Compact timeline",
@@ -53725,11 +53906,11 @@ var TIMELINE_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/toast/scene.ts
-import { h_flex as h_flex95, v_flex as v_flex101 } from "gpui-base";
+import { h_flex as h_flex94, v_flex as v_flex102 } from "gpui-base";
 import { div as div142 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/toast/toast.ts
-import { h_flex as h_flex94, v_flex as v_flex100 } from "gpui-base";
+import { h_flex as h_flex93, v_flex as v_flex101 } from "gpui-base";
 import { div as div141 } from "gpui-kit";
 var toastPrimitive = definePrimitive({
   name: "toast",
@@ -53928,7 +54109,7 @@ function renderToast(context, options) {
     children: s.hasTimestamp ? [s.timestamp] : []
   });
   const contentChildren = titleEl !== null && timestampEl !== null ? [
-    h_flex94().id(`${options.id}-header`).w_full().items_center().justify_between().gap(env.tokens.space.s8).children([titleEl, timestampEl]),
+    h_flex93().id(`${options.id}-header`).w_full().items_center().justify_between().gap(env.tokens.space.s8).children([titleEl, timestampEl]),
     descriptionEl
   ] : [titleEl, descriptionEl, timestampEl];
   const rootEl = renderPart({
@@ -53982,7 +54163,7 @@ function renderToastRegion(context, options) {
     { component: "toast", part: "region", variant, density },
     NEUTRAL_SKIN
   );
-  const container = v_flex100().id(options.id).role("region").accessibility_label(options.ariaLabel ?? "Notifications");
+  const container = v_flex101().id(options.id).role("region").accessibility_label(options.ariaLabel ?? "Notifications");
   applySkinStyle(container, regionStyle, options.id, {
     reducedMotion: options.reducedMotion ?? env.reducedMotion
   });
@@ -54073,8 +54254,8 @@ var TOAST_CATALOGUE_ENTRY = {
       description: "Success, warning with Undo, and failure outcomes announce beside an active task without taking focus.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex95().id("scene-toast-non-interrupting-stack").w_full().gap(tokens.space.s16).items_start().children([
-          v_flex101().id("sink-toast-active-task").flex_grow(tokens.space.s1).p(tokens.space.s12).gap(tokens.space.s8).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
+        return h_flex94().id("scene-toast-non-interrupting-stack").w_full().gap(tokens.space.s16).items_start().children([
+          v_flex102().id("sink-toast-active-task").flex_grow(tokens.space.s1).p(tokens.space.s12).gap(tokens.space.s8).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
             div142().id("sink-toast-task-heading").text_size(tokens.fontSize.title).font_weight(tokens.fontWeight.semibold).text_color(tokens.colors.foreground).child("Active workspace task"),
             div142().id("sink-toast-task-copy").text_size(tokens.fontSize.sm).text_color(tokens.colors.soft).whitespace_normal().child(
               "Focus stays on this task control while transient outcomes appear beside it."
@@ -54145,8 +54326,8 @@ var TOAST_CATALOGUE_ENTRY = {
         const dismissById = (targetId) => {
           state.items = state.items.filter((entry) => entry.id !== targetId);
         };
-        return v_flex101().id("scene-toast-interactive-queue").w_full().gap(tokens.space.s12).children([
-          h_flex95().id("sink-toast-queue-triggers").gap(tokens.space.s8).items_center().children([
+        return v_flex102().id("scene-toast-interactive-queue").w_full().gap(tokens.space.s12).children([
+          h_flex94().id("sink-toast-queue-triggers").gap(tokens.space.s8).items_center().children([
             renderButton(ctx, {
               id: "sink-toast-trigger-info",
               label: "Announce status",
@@ -54206,7 +54387,7 @@ var TOAST_CATALOGUE_ENTRY = {
       description: "Compare compact density with a persistent non-dismissible status toast.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex101().id("scene-toast-compact-and-persistent").w_full().gap(tokens.space.s10).children([
+        return v_flex102().id("scene-toast-compact-and-persistent").w_full().gap(tokens.space.s10).children([
           renderToast(ctx, {
             id: "sink-toast-compact",
             tone: "info",
@@ -54256,7 +54437,7 @@ function resolveQueueState(host) {
 }
 
 // src/lib/simian-herdr-ui/components/toggle/scene.ts
-import { h_flex as h_flex96 } from "gpui-base";
+import { h_flex as h_flex95 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/toggle/toggle.ts
 import { div as div143, svg as svg25 } from "gpui-kit";
@@ -54459,7 +54640,7 @@ var TOGGLE_CATALOGUE_ENTRY = {
       description: "Try Grid or Live Sync.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex96().id("scene-toggle-interactive").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return h_flex95().id("scene-toggle-interactive").gap(tokens.space.s8).items_center().flex_wrap().children([
           renderToggle(ctx, {
             id: "sink-toggle-icon-off",
             glyphText: "◎",
@@ -54504,7 +54685,7 @@ var TOGGLE_CATALOGUE_ENTRY = {
       description: "A selected toggle stays on after release.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex96().id("scene-toggle-states").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return h_flex95().id("scene-toggle-states").gap(tokens.space.s8).items_center().flex_wrap().children([
           renderToggle(ctx, {
             id: "sink-toggle-unlatched",
             glyphText: "○",
@@ -54577,7 +54758,7 @@ var TOGGLE_CATALOGUE_ENTRY = {
       description: "Compare icon buttons with labeled pairs.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex96().id("scene-toggle-density").gap(tokens.space.s8).items_center().flex_wrap().children([
+        return h_flex95().id("scene-toggle-density").gap(tokens.space.s8).items_center().flex_wrap().children([
           renderToggle(ctx, {
             id: "sink-toggle-compact-icon-off",
             glyphText: "◎",
@@ -54630,10 +54811,10 @@ function capitalizeWord5(word) {
 }
 
 // src/lib/simian-herdr-ui/components/token-input/scene.ts
-import { v_flex as v_flex102 } from "gpui-base";
+import { v_flex as v_flex103 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/token-input/token-input.ts
-import { h_flex as h_flex97 } from "gpui-base";
+import { h_flex as h_flex96 } from "gpui-base";
 import { div as div144 } from "gpui-kit";
 var DEFAULT_DELIMITERS = ["Enter", ","];
 var EDITOR_KEYS = ["Enter", "Backspace", "Delete", "Escape"];
@@ -54997,7 +55178,7 @@ function renderTokenInput(context, options) {
     part: instance.part("count"),
     children: [countText]
   });
-  const footer = messageEl !== null || countEl !== null ? h_flex97().w_full().gap(env.tokens.space.s8).justify_between().items_center().children([messageEl ?? div144(), countEl].filter((n) => n !== null)) : null;
+  const footer = messageEl !== null || countEl !== null ? h_flex96().w_full().gap(env.tokens.space.s8).justify_between().items_center().children([messageEl ?? div144(), countEl].filter((n) => n !== null)) : null;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
@@ -55063,7 +55244,7 @@ var TOKEN_INPUT_CATALOGUE_ENTRY = {
       description: "Committed tag chips with individual × remove buttons beside a focused trailing draft editor showing the active caret.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex102().id("scene-token-input-live").gap(tokens.space.s10).w_full().children([
+        return v_flex103().id("scene-token-input-live").gap(tokens.space.s10).w_full().children([
           renderTokenInput(ctx, {
             id: "sink-token-live",
             ariaLabel: "Filter tags",
@@ -55082,7 +55263,7 @@ var TOKEN_INPUT_CATALOGUE_ENTRY = {
       description: "Shows duplicate/limit validation alert beside a count indicator and an empty token input displaying its placeholder.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex102().id("scene-token-input-validation").gap(tokens.space.s10).w_full().children([
+        return v_flex103().id("scene-token-input-validation").gap(tokens.space.s10).w_full().children([
           renderTokenInput(ctx, {
             id: "sink-token-invalid",
             ariaLabel: "Limited tags",
@@ -55108,7 +55289,7 @@ var TOKEN_INPUT_CATALOGUE_ENTRY = {
       description: "Read-only hides chip removal buttons while keeping values intact; disabled preserves tokens in muted ink; compact tightens row spacing.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex102().id("scene-token-input-states").gap(tokens.space.s10).w_full().children([
+        return v_flex103().id("scene-token-input-states").gap(tokens.space.s10).w_full().children([
           renderTokenInput(ctx, {
             id: "sink-token-readonly",
             ariaLabel: "Read-only tags",
@@ -55135,7 +55316,7 @@ var TOKEN_INPUT_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/toolbar/scene.ts
-import { h_flex as h_flex98, v_flex as v_flex103 } from "gpui-base";
+import { h_flex as h_flex97, v_flex as v_flex104 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/toolbar/toolbar.ts
 import { div as div145, svg as svg26 } from "gpui-kit";
@@ -55516,8 +55697,8 @@ var TOOLBAR_CATALOGUE_ENTRY = {
       description: "Use left and right in the compact row, or up and down in the column.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex98().id("scene-toolbar-orientations").gap(tokens.space.s16).items_start().flex_wrap().children([
-          v_flex103().gap(tokens.space.s8).children([
+        return h_flex97().id("scene-toolbar-orientations").gap(tokens.space.s16).items_start().flex_wrap().children([
+          v_flex104().gap(tokens.space.s8).children([
             renderToolbar(ctx, {
               id: "sink-toolbar-compact",
               ariaLabel: "Compact icon actions",
@@ -55605,7 +55786,7 @@ var TOOLBAR_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/tooltip/scene.ts
-import { h_flex as h_flex99, v_flex as v_flex104 } from "gpui-base";
+import { h_flex as h_flex98, v_flex as v_flex105 } from "gpui-base";
 import { div as div147 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/tooltip/tooltip.ts
@@ -55788,7 +55969,7 @@ var TOOLTIP_CATALOGUE_ENTRY = {
       description: "Hover or press Tab to show help. Press Escape to dismiss it.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex99().id("scene-tooltip-interactive").w_full().gap(tokens.space.s16).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return h_flex98().id("scene-tooltip-interactive").w_full().gap(tokens.space.s16).p(tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderTooltip(ctx, {
             id: "sink-tooltip-hover-btn",
             text: "Sync files with the active workspace.",
@@ -55814,8 +55995,8 @@ var TOOLTIP_CATALOGUE_ENTRY = {
       description: "Compare the gap on each side of the control.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex104().id("scene-tooltip-placements").w_full().gap(tokens.space.s32).px(tokens.space.s16).py(tokens.space.s32 + tokens.space.s16).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
-          h_flex99().id("scene-tooltip-placements-row").w_full().px(tokens.space.s32 + tokens.space.s24).gap(tokens.space.s6).justify_around().items_center().children(
+        return v_flex105().id("scene-tooltip-placements").w_full().gap(tokens.space.s32).px(tokens.space.s16).py(tokens.space.s32 + tokens.space.s16).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+          h_flex98().id("scene-tooltip-placements-row").w_full().px(tokens.space.s32 + tokens.space.s24).gap(tokens.space.s6).justify_around().items_center().children(
             PLACEMENT_ORDER.map(
               (side) => renderTooltip(ctx, {
                 id: `sink-tooltip-side-${side}`,
@@ -55835,7 +56016,7 @@ var TOOLTIP_CATALOGUE_ENTRY = {
       description: "Element.tooltip(str) fits one line. The kit also wraps paths and preserves line breaks.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex104().id("scene-tooltip-multiline").w_full().gap(tokens.space.s32 * 3).px(tokens.space.s16).pt(tokens.space.s16).pb(tokens.space.s32 * 3).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return v_flex105().id("scene-tooltip-multiline").w_full().gap(tokens.space.s32 * 3).px(tokens.space.s16).pt(tokens.space.s16).pb(tokens.space.s32 * 3).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderTooltip(ctx, {
             id: "sink-tooltip-long-path",
             placement: "bottom",
@@ -55859,7 +56040,7 @@ var TOOLTIP_CATALOGUE_ENTRY = {
       description: "Explain how to enable the action.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex99().id("scene-tooltip-disabled-reason").w_full().gap(tokens.space.s24).px(tokens.space.s16).py(tokens.space.s32 + tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return h_flex98().id("scene-tooltip-disabled-reason").w_full().gap(tokens.space.s24).px(tokens.space.s16).py(tokens.space.s32 + tokens.space.s16).items_center().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderTooltip(ctx, {
             id: "sink-tooltip-disabled-action",
             placement: "right",
@@ -55881,7 +56062,7 @@ var TOOLTIP_CATALOGUE_ENTRY = {
       description: "Compare the padding and line length of the same hint.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return v_flex104().id("scene-tooltip-density").w_full().gap(tokens.space.s32 * 3).px(tokens.space.s16).pt(tokens.space.s16).pb(tokens.space.s32 * 3).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
+        return v_flex105().id("scene-tooltip-density").w_full().gap(tokens.space.s32 * 3).px(tokens.space.s16).pt(tokens.space.s16).pb(tokens.space.s32 * 3).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderTooltip(ctx, {
             id: "sink-tooltip-compact",
             density: "compact",
@@ -55905,7 +56086,7 @@ var TOOLTIP_CATALOGUE_ENTRY = {
 };
 
 // src/lib/simian-herdr-ui/components/virtual-list/virtual-list.ts
-import { Scrollbar as Scrollbar2, v_flex as v_flex105, v_virtual_list as v_virtual_list2 } from "gpui-base";
+import { Scrollbar as Scrollbar2, v_flex as v_flex106, v_virtual_list as v_virtual_list2 } from "gpui-base";
 import { div as div148 } from "gpui-kit";
 var VIRTUAL_LIST_KEYS = [
   "ArrowDown",
@@ -56276,7 +56457,7 @@ function renderVirtualList(context, options) {
       container: "div",
       children: [desc.meta]
     }) : null;
-    const textCol = v_flex105().flex_1().min_w(env.tokens.space.s0).overflow_hidden().children([titleEl, subtitleEl].filter((n) => n !== null));
+    const textCol = v_flex106().flex_1().min_w(env.tokens.space.s0).overflow_hidden().children([titleEl, subtitleEl].filter((n) => n !== null));
     return renderPart({
       ...shared,
       part: instance.part("row", { value: key, index, disabled: rowDisabled }),
@@ -56641,7 +56822,7 @@ var KIT_CATALOGUE_BY_ID = new Map(
 );
 
 // src/lib/simian-herdr-ui/kitchen-sink.ts
-import { h_flex as h_flex100, v_flex as v_flex106 } from "gpui-base";
+import { h_flex as h_flex99, v_flex as v_flex107 } from "gpui-base";
 import { div as div149 } from "gpui-kit";
 import { window as herdrWindow4 } from "herdr";
 
@@ -56721,7 +56902,7 @@ function sliceCataloguePage(entries, category, selectedId, requestedPage, pageSi
 }
 
 // src/mods/simian-space/views/components/layout.ts
-import { v_flex as v_flex107 } from "gpui-base";
+import { v_flex as v_flex108 } from "gpui-base";
 function componentsScreenLayout(zones) {
   const scrollItems = [
     zones.headerZone,
@@ -56730,7 +56911,7 @@ function componentsScreenLayout(zones) {
     zones.jumpBarZone,
     zones.entriesZone
   ].filter((zone) => zone !== null);
-  return v_flex107().id("components-screen-root").relative().size_full().child(
+  return v_flex108().id("components-screen-root").relative().size_full().child(
     scrollArea({
       id: "components-screen-scroll",
       fill: true,
@@ -56742,15 +56923,15 @@ function componentsScreenLayout(zones) {
 }
 
 // src/mods/simian-space/views/components/parts/entry-card.ts
-import { h_flex as h_flex101, v_flex as v_flex108 } from "gpui-base";
+import { h_flex as h_flex100, v_flex as v_flex109 } from "gpui-base";
 import { div as div150 } from "gpui-kit";
 function renderComponentsEntryCard(props2) {
   const { ctx, tokens: t, skin, entry } = props2;
   const skinStatus = resolveEntrySkinStatus(skin, entry.id);
-  return v_flex108().id(`components-entry-${entry.id}`).w_full().bg(t.colors.glass).border(t.stroke.hairline).border_color(t.colors.border).child(
-    v_flex108().gap(t.space.s4).bg(t.colors.plate).px(t.space.s16).py(t.space.s12).child(
-      h_flex101().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
-        h_flex101().gap(t.space.s8).items_center().child(displayTitle(entry.title, 12, t.colors.foreground)).child(
+  return v_flex109().id(`components-entry-${entry.id}`).w_full().bg(t.colors.glass).border(t.stroke.hairline).border_color(t.colors.border).child(
+    v_flex109().gap(t.space.s4).bg(t.colors.plate).px(t.space.s16).py(t.space.s12).child(
+      h_flex100().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
+        h_flex100().gap(t.space.s8).items_center().child(displayTitle(entry.title, 12, t.colors.foreground)).child(
           div150().id(`components-skin-badge-${entry.id}`).px(t.space.s6).py(t.space.s2).bg(skinStatus.skinned ? t.colors.accentSubtle : t.colors.raised).text_size(t.fontSize.xs).text_color(skinStatus.skinned ? t.colors.accent : t.colors.soft).child(skinStatus.label)
         )
       ).child(
@@ -56762,15 +56943,15 @@ function renderComponentsEntryCard(props2) {
   ).children(entry.scenes.map((scene) => renderEntryScene(ctx, t, scene)));
 }
 function renderEntryScene(ctx, t, scene) {
-  return v_flex108().id(`components-scene-${scene.id}`).w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s10).border_t(t.stroke.hairline).border_color(t.colors.border).child(
-    v_flex108().gap(t.space.s2).child(
+  return v_flex109().id(`components-scene-${scene.id}`).w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s10).border_t(t.stroke.hairline).border_color(t.colors.border).child(
+    v_flex109().gap(t.space.s2).child(
       div150().font_family(HEADING_FONT2).text_size(t.fontSize.title).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(scene.title)
     ).child(div150().text_size(t.fontSize.sm).text_color(t.colors.soft).child(scene.description))
   ).child(scene.render(ctx));
 }
 
 // src/mods/simian-space/views/components/parts/header.ts
-import { h_flex as h_flex102, v_flex as v_flex109 } from "gpui-base";
+import { h_flex as h_flex101, v_flex as v_flex110 } from "gpui-base";
 import { div as div151 } from "gpui-kit";
 function renderComponentsHeader(props2) {
   const { tokens: t, skin, host, density, reducedMotion, componentCount, sceneCount } = props2;
@@ -56782,8 +56963,8 @@ function renderComponentsHeader(props2) {
   const vectorStatus = vectorPaint ? "vector-paint: ok" : "vector-paint: unavailable";
   const motionStatus = reducedMotion ? "motion: reduced" : "motion: full";
   const interactionStatus = interactions !== void 0 ? `interactions: ${interactions.count}${interactions.lastTarget !== null ? ` (${interactions.lastTarget} via ${interactions.lastSource ?? "unknown"})` : ""}` : "interactions: stateless";
-  return v_flex109().id("components-screen-header").w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s4).bg(t.colors.glass).border_b(t.stroke.hairline).border_color(tokenAudit.ok ? t.colors.border : t.colors.danger).child(
-    h_flex102().justify_between().items_center().gap(t.space.s8).flex_wrap().child(displayTitle("Simian Herdr UI", 16, t.colors.foreground)).child(
+  return v_flex110().id("components-screen-header").w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s4).bg(t.colors.glass).border_b(t.stroke.hairline).border_color(tokenAudit.ok ? t.colors.border : t.colors.danger).child(
+    h_flex101().justify_between().items_center().gap(t.space.s8).flex_wrap().child(displayTitle("Simian Herdr UI", 16, t.colors.foreground)).child(
       div151().text_size(t.fontSize.sm).text_color(t.colors.soft).child(
         `${componentCount} components · ${sceneCount} scenes · ${skin.name} · density: ${density}`
       )
@@ -56796,15 +56977,15 @@ function renderComponentsHeader(props2) {
 }
 
 // src/mods/simian-space/views/components/parts/navigation.ts
-import { h_flex as h_flex103 } from "gpui-base";
+import { h_flex as h_flex102 } from "gpui-base";
 import { div as div152 } from "gpui-kit";
 function renderComponentsToolbar(props2) {
   const { ctx, tokens: t, entries, activeCategory, activeDensity } = props2;
   const populatedCategories = KIT_COMPONENT_CATEGORIES.filter(
     (cat) => entries.some((entry) => entry.category === cat)
   );
-  return h_flex103().id("components-toolbar").w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
-    populatedCategories.length === 1 && activeCategory === "all" ? div152().text_color(t.colors.soft).text_size(t.fontSize.sm).child("Jump to component") : h_flex103().gap(t.space.s6).items_center().flex_wrap().child(
+  return h_flex102().id("components-toolbar").w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
+    populatedCategories.length === 1 && activeCategory === "all" ? div152().text_color(t.colors.soft).text_size(t.fontSize.sm).child("Jump to component") : h_flex102().gap(t.space.s6).items_center().flex_wrap().child(
       renderButton(ctx, {
         id: "components-cat-all",
         label: `All kinds (${entries.length})`,
@@ -56827,7 +57008,7 @@ function renderComponentsToolbar(props2) {
       })
     )
   ).child(
-    h_flex103().gap(t.space.s4).items_center().children([
+    h_flex102().gap(t.space.s4).items_center().children([
       renderButton(ctx, {
         id: "components-density-regular",
         label: "Regular",
@@ -56849,7 +57030,7 @@ function renderComponentsToolbar(props2) {
 }
 function renderComponentsJumpBar(props2) {
   const { ctx, tokens: t, categoryEntries, selectedId, onSelectComponent } = props2;
-  return h_flex103().id("components-jump-bar").w_full().gap(t.space.s6).items_center().flex_wrap().child(
+  return h_flex102().id("components-jump-bar").w_full().gap(t.space.s6).items_center().flex_wrap().child(
     renderButton(ctx, {
       id: "components-jump-paged",
       label: `Paged view (${categoryEntries.length})`,
@@ -56882,7 +57063,7 @@ function renderComponentsPagination(props2) {
     onPageChange,
     pageTitles
   } = props2;
-  return h_flex103().id("components-pagination").w_full().justify_between().items_center().flex_wrap().gap(t.space.s8).child(
+  return h_flex102().id("components-pagination").w_full().justify_between().items_center().flex_wrap().gap(t.space.s8).child(
     renderPagination(ctx, {
       id: "components-page",
       ariaLabel: "Component pages",
@@ -56978,7 +57159,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     totalMatching,
     onPageChange
   }) : null;
-  const entriesZone = v_flex110().id("components-entries-list").w_full().gap(baseEnv.tokens.space.s12).children(
+  const entriesZone = v_flex111().id("components-entries-list").w_full().gap(baseEnv.tokens.space.s12).children(
     pageEntries.map(
       (entry) => renderComponentsEntryCard({
         ctx,
@@ -59308,11 +59489,11 @@ function shiftRgb(rgb, hueDeltaDeg, satMul, valMul) {
 }
 
 // src/mods/simian-space/views/debug/index.ts
-import { h_flex as h_flex111 } from "gpui-base";
+import { h_flex as h_flex110 } from "gpui-base";
 import { div as div164 } from "gpui-kit";
 
 // src/mods/simian-space/views/debug/layout.ts
-import { v_flex as v_flex111 } from "gpui-base";
+import { v_flex as v_flex112 } from "gpui-base";
 var FPS_HUD_CLEARANCE_PX = 185;
 function debugScreenLayout(zones) {
   const scrollItems = [
@@ -59321,7 +59502,7 @@ function debugScreenLayout(zones) {
     zones.controlsZone,
     zones.contentZone
   ].filter((zone) => zone !== null);
-  return v_flex111().id("debug-screen-root").relative().size_full().child(
+  return v_flex112().id("debug-screen-root").relative().size_full().child(
     scrollArea({
       id: "debug-screen-scroll",
       fill: true,
@@ -59336,11 +59517,11 @@ function debugScreenLayout(zones) {
 }
 
 // src/mods/simian-space/views/debug/parts/controls.ts
-import { h_flex as h_flex106 } from "gpui-base";
+import { h_flex as h_flex105 } from "gpui-base";
 import { div as div156 } from "gpui-kit";
 
 // src/mods/simian-space/ui/stepper.ts
-import { h_flex as h_flex104 } from "gpui-base";
+import { h_flex as h_flex103 } from "gpui-base";
 import { div as div154 } from "gpui-kit";
 var STEPPER_SIZE_TABLE = {
   sm: {
@@ -59413,7 +59594,7 @@ function numericStepper(t, options) {
     toneSpec,
     onClick: options.onIncrement
   });
-  const root = h_flex104().items_center().gap(sizeSpec.gap);
+  const root = h_flex103().items_center().gap(sizeSpec.gap);
   if (options.id !== void 0) {
     root.id(options.id);
   }
@@ -59426,7 +59607,7 @@ function renderStepButton(t, cfg) {
   const bg = cfg.enabled ? cfg.toneSpec.bg(t) : t.panelBg;
   const border = cfg.enabled ? cfg.toneSpec.border(t) : t.hairline;
   const text = cfg.enabled ? cfg.toneSpec.text(t) : t.textDim;
-  const btn = h_flex104().h(cfg.sizeSpec.height).px(cfg.sizeSpec.buttonPx).items_center().justify_center().bg(bg).border(RULE.hairline).border_color(border).text_size(cfg.sizeSpec.buttonTextSize).font_medium().text_color(text);
+  const btn = h_flex103().h(cfg.sizeSpec.height).px(cfg.sizeSpec.buttonPx).items_center().justify_center().bg(bg).border(RULE.hairline).border_color(border).text_size(cfg.sizeSpec.buttonTextSize).font_medium().text_color(text);
   if (cfg.id !== void 0) {
     btn.id(cfg.id);
   }
@@ -59448,7 +59629,7 @@ function renderStepButton(t, cfg) {
 }
 
 // src/mods/simian-space/ui/tabs.ts
-import { h_flex as h_flex105, v_flex as v_flex112 } from "gpui-base";
+import { h_flex as h_flex104, v_flex as v_flex113 } from "gpui-base";
 import { div as div155, svg as svg27 } from "gpui-kit";
 var HORIZONTAL_SIZE_TABLE = {
   sm: {
@@ -59503,7 +59684,7 @@ function tabs2(t, options) {
   const fullWidth = options.fullWidth !== false;
   const triggers = options.items.map((item) => renderTabItem(t, item));
   if (options.columns === 2) {
-    const grid = v_flex112();
+    const grid = v_flex113();
     if (options.role !== null) grid.role(options.role ?? "tab_list");
     if (options.id !== void 0) grid.id(options.id);
     if (fullWidth) grid.w_full();
@@ -59518,7 +59699,7 @@ function tabs2(t, options) {
         if (lone !== void 0) grid.child(lone);
         continue;
       }
-      const row2 = h_flex105();
+      const row2 = h_flex104();
       if (fullWidth) row2.w_full();
       row2.gap(gap);
       row2.children(slice);
@@ -59526,7 +59707,7 @@ function tabs2(t, options) {
     }
     return grid;
   }
-  const row = h_flex105();
+  const row = h_flex104();
   if (options.role !== null) row.role(options.role ?? "tab_list");
   if (options.id !== void 0) row.id(options.id);
   if (fullWidth) row.w_full();
@@ -59556,7 +59737,7 @@ function renderStackedTab(t, item) {
   const metrics = STACKED_SIZE_TABLE[size2];
   const iconColor = disabled ? t.textDim : item.selected ? toneSpec.selectedText(t) : toneSpec.stackedIdleIcon(t);
   const labelColor = disabled ? t.textDim : item.selected ? toneSpec.selectedText(t) : toneSpec.stackedIdleText(t);
-  const el = v_flex112().id(item.id).flex_1().min_w(SPACE.s0).py(metrics.py).px(metrics.px).items_center().gap(metrics.gap);
+  const el = v_flex113().id(item.id).flex_1().min_w(SPACE.s0).py(metrics.py).px(metrics.px).items_center().gap(metrics.gap);
   if (item.selected && !disabled) {
     el.bg(toneSpec.selectedBg(t)).border_b(RULE.hairline).border_color(toneSpec.selectedBorder(t));
   } else {
@@ -59597,7 +59778,7 @@ function renderHorizontalTab(t, item) {
   const bgColor = disabled ? t.panelBg : item.selected ? toneSpec.selectedBg(t) : toneSpec.idleBg(t);
   const borderColor = disabled ? t.hairline : item.selected ? toneSpec.selectedBorder(t) : toneSpec.idleBorder(t);
   const textColor = disabled ? t.textDim : item.selected ? toneSpec.selectedText(t) : toneSpec.idleText(t);
-  const el = h_flex105().id(item.id);
+  const el = h_flex104().id(item.id);
   metrics.applyBox(el);
   el.items_center().bg(bgColor).border(RULE.hairline).border_color(borderColor).font_medium().text_color(textColor);
   if (item.tooltip !== void 0 && item.tooltip.trim().length > 0) {
@@ -59652,7 +59833,7 @@ function renderDebugControls(props2) {
 }
 function renderSectionRow(props2, chip) {
   const { t, state, onDispatch } = props2;
-  return h_flex106().items_center().gap(SPACE.s6).flex_wrap().child(
+  return h_flex105().items_center().gap(SPACE.s6).flex_wrap().child(
     tabs2(t, {
       id: "debug-section-tabs",
       fullWidth: false,
@@ -59774,13 +59955,13 @@ function renderRateMoonsRow(t, state, chip) {
   ]);
 }
 function controlRow(t, title, items) {
-  return h_flex106().items_center().gap(SPACE.s6).flex_wrap().child(
+  return h_flex105().items_center().gap(SPACE.s6).flex_wrap().child(
     div156().w(CONTROL_LABEL_W).text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child(title)
   ).children(items);
 }
 
 // src/mods/simian-space/views/debug/parts/live-sphere-stage.ts
-import { h_flex as h_flex107, v_flex as v_flex113 } from "gpui-base";
+import { h_flex as h_flex106, v_flex as v_flex114 } from "gpui-base";
 import { div as div157, image as image11 } from "gpui-kit";
 var STAGE_SLOT_SIZE = 260;
 var STRESS_TILE_SIZE_PX = 32;
@@ -59796,8 +59977,8 @@ var STAT_MEM_W = 392;
 var SPIN_LABEL_W = 148;
 function renderDebugLiveSphere(props2) {
   const { t, state, reducedMotion } = props2;
-  const stageZone = state.liveSphereCount > 1 ? renderLiveStressGridCard(props2) : h_flex107().w_full().gap(SPACE.s12).items_start().flex_wrap().child(div157().w(PLANET_CARD_W).flex_shrink_0().child(renderPlanetStageCard(props2))).child(div157().flex_1().min_w(FLAT_MAP_CARD_MIN_W).child(renderFlatMapCard(props2)));
-  return v_flex113().w_full().gap(SPACE.s12).child(renderLiveSphereControls(props2)).child(renderTelemetryStrip(props2)).child(stageZone).when(
+  const stageZone = state.liveSphereCount > 1 ? renderLiveStressGridCard(props2) : h_flex106().w_full().gap(SPACE.s12).items_start().flex_wrap().child(div157().w(PLANET_CARD_W).flex_shrink_0().child(renderPlanetStageCard(props2))).child(div157().flex_1().min_w(FLAT_MAP_CARD_MIN_W).child(renderFlatMapCard(props2)));
+  return v_flex114().w_full().gap(SPACE.s12).child(renderLiveSphereControls(props2)).child(renderTelemetryStrip(props2)).child(stageZone).when(
     reducedMotion && state.liveSpherePlaying,
     (el) => el.child(
       div157().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child("Reduced motion is enabled on this system; continuous turning timer is paused.")
@@ -59887,7 +60068,7 @@ function renderTelemetryStrip(props2) {
   const active = state.liveSpherePlaying && !props2.reducedMotion;
   const writeRateLabel = active ? `${formatKb(telemetry.bytesPerSec)}/s` : `${formatKb(0)}/s`;
   const targetFpsLabel = formatFps(state.liveSphereFps);
-  return h_flex107().w_full().gap(SPACE.s8).items_center().flex_wrap().child(
+  return h_flex106().w_full().gap(SPACE.s8).items_center().flex_wrap().child(
     badge(t, {
       id: "live-stat-script",
       tone: telemetry.scriptMs <= 8 ? "success" : telemetry.scriptMs <= 16 ? "warning" : "danger",
@@ -59923,7 +60104,7 @@ function renderPlanetStageCard(props2) {
     padding: "md",
     gap: "compact",
     itemZones: [
-      h_flex107().justify_between().items_center().gap(SPACE.s8).child(
+      h_flex106().justify_between().items_center().gap(SPACE.s8).child(
         div157().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child("Live Textured Sphere")
       ).child(
         div157().w(SPIN_LABEL_W).flex_shrink_0().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
@@ -59958,7 +60139,7 @@ function renderFlatMapCard(props2) {
     padding: "md",
     gap: "compact",
     itemZones: [
-      h_flex107().justify_between().items_center().gap(SPACE.s8).child(
+      h_flex106().justify_between().items_center().gap(SPACE.s8).child(
         div157().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child("Flat Equirectangular Diffuse Map")
       ).child(
         div157().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(`${dims.width}x${dims.height} · v${telemetry.mapVersion}`)
@@ -60014,17 +60195,17 @@ function renderLiveStressGridCard(props2) {
       `Live turning stress grid (${count} distinct 32 px spheres)`,
       `${String(telemetry.framesRendered).padStart(5, " ")} ticks · ${formatKb(telemetry.frameBytes)}/tick · 5 biome diffuse maps`
     ),
-    contentZone: h_flex107().id("live-sphere-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(tiles)
+    contentZone: h_flex106().id("live-sphere-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(tiles)
   });
 }
 function controlRow2(t, title, items) {
-  return h_flex107().items_center().gap(SPACE.s6).flex_wrap().child(
+  return h_flex106().items_center().gap(SPACE.s6).flex_wrap().child(
     div157().w(CONTROL_LABEL_W2).text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child(title)
   ).children(items);
 }
 
 // src/mods/simian-space/views/debug/parts/orbit-stage.ts
-import { h_flex as h_flex108 } from "gpui-base";
+import { h_flex as h_flex107 } from "gpui-base";
 import { div as div160, svg as svg29 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/generated-body.ts
@@ -60247,8 +60428,8 @@ function renderDebugOrbitStage(props2) {
     padding: "md",
     gap: "md",
     headerZone: sectionEyebrow(t, "Orbital ring & generated moons", statusSummary),
-    contentZone: h_flex108().gap(SPACE.s12).items_start().flex_wrap().child(stage).child(legendRow),
-    footerZone: moonLabels.length > 0 ? h_flex108().gap(SPACE.s6).flex_wrap().children(moonLabels) : null
+    contentZone: h_flex107().gap(SPACE.s12).items_start().flex_wrap().child(stage).child(legendRow),
+    footerZone: moonLabels.length > 0 ? h_flex107().gap(SPACE.s6).flex_wrap().children(moonLabels) : null
   });
 }
 function buildOrbitMoonLayers(props2, cx, cy, rateNotReported, isIdle) {
@@ -60325,7 +60506,7 @@ function renderSpinOverlay(t, bundle, moonCount, cx, cy, periodMs, rateNotReport
   return null;
 }
 function renderRateLegendRow(t, orbitSpinSvg, reducedMotion) {
-  return h_flex108().gap(SPACE.s8).flex_wrap().child(
+  return h_flex107().gap(SPACE.s8).flex_wrap().child(
     renderRateLegendCard(t, {
       title: "Active (> 0 tok/s)",
       subtitle: "Solid cyan track · native spin",
@@ -60362,7 +60543,7 @@ function formatOrbitStatusSummary(tokenRate, rateNotReported, isIdle, periodMs) 
 }
 
 // src/mods/simian-space/views/debug/parts/stress.ts
-import { h_flex as h_flex109, v_flex as v_flex114 } from "gpui-base";
+import { h_flex as h_flex108, v_flex as v_flex115 } from "gpui-base";
 import { div as div162, image as image13 } from "gpui-kit";
 
 // src/mods/simian-space/ui/dot.ts
@@ -60420,7 +60601,7 @@ function renderDebugStress(props2) {
   const items = buildStressBodies(props2);
   const timingRows = renderTimingRows(t, bundle);
   const pulseActive = state.stressPulse && !reducedMotion;
-  return v_flex114().gap(SPACE.s12).child(
+  return v_flex115().gap(SPACE.s12).child(
     panel(t, {
       surface: "dense",
       tone: "neutral",
@@ -60436,7 +60617,7 @@ function renderDebugStress(props2) {
       padding: "md",
       gap: "md",
       headerZone: renderStressHeader(props2, pulseActive),
-      contentZone: h_flex109().id("debug-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(items)
+      contentZone: h_flex108().id("debug-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(items)
     })
   ).child(renderSvgLoadTestRow(props2));
 }
@@ -60446,7 +60627,7 @@ function renderSvgLoadTestRow(props2) {
   const mode = state.svgLoadMode;
   const matchesCurrent = svgLoadTest !== null && svgLoadTest.entries.length === count && svgLoadTest.mode === mode;
   const summary = matchesCurrent ? `gen ${formatMs(svgLoadTest.totalGenerateMs)} · write ${formatMs(svgLoadTest.totalWriteMs)} · ${svgLoadTest.fileCount} ${svgLoadTest.fileCount === 1 ? "file" : "files"} · ${formatKb(svgLoadTest.totalBytes)} · ${svgLoadTest.writtenCount > 0 ? "first draw" : "cached"} · FPS in HUD` : mode === "distinct" ? `Generating ${count} distinct 32 px seeded worlds...` : "Generating 32 px SVG planets...";
-  const contentZone = matchesCurrent && svgLoadTest.entries.length > 0 ? h_flex109().id("debug-stress-svg-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(
+  const contentZone = matchesCurrent && svgLoadTest.entries.length > 0 ? h_flex108().id("debug-stress-svg-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(
     svgLoadTest.entries.map(
       (entry) => image13(entry.path).w(SVG_LOAD_TEST_SIZE_PX).h(SVG_LOAD_TEST_SIZE_PX)
     )
@@ -60456,14 +60637,14 @@ function renderSvgLoadTestRow(props2) {
     tone: "neutral",
     padding: "md",
     gap: "compact",
-    headerZone: h_flex109().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
-      v_flex114().gap(SPACE.s2).child(
+    headerZone: h_flex108().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
+      v_flex115().gap(SPACE.s2).child(
         div162().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.text).child(
           `SVG PLANETS LOAD TEST (${count} ${count === 1 ? "BODY" : "BODIES"} @ ${SVG_LOAD_TEST_SIZE_PX} PX)`
         )
       ).child(div162().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(summary))
     ).child(
-      h_flex109().gap(SPACE.s6).child(
+      h_flex108().gap(SPACE.s6).child(
         toggleChip(t, {
           id: "debug-stress-svg-mode-presets",
           label: "4 worlds",
@@ -60521,7 +60702,7 @@ function renderTimingRows(t, bundle) {
     ];
   }
   return bundle.timings.map(
-    (row) => h_flex109().gap(SPACE.s14).py(SPACE.s4).border_b(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
+    (row) => h_flex108().gap(SPACE.s14).py(SPACE.s4).border_b(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
       div162().w(TIMING_SIZE_W).flex_shrink_0().whitespace_nowrap().font_semibold().text_color(t.text).child(`${row.size} px`)
     ).child(
       div162().w(TIMING_SURFACE_W).flex_shrink_0().whitespace_nowrap().child(`Surface: ${formatMs(row.surfaceMs)}`)
@@ -60545,12 +60726,12 @@ function renderStressHeader(props2, pulseActive) {
       easing: "ease-in-out"
     })
   );
-  return h_flex109().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
-    h_flex109().items_center().gap(SPACE.s8).child(indicator).child(
+  return h_flex108().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
+    h_flex108().items_center().gap(SPACE.s8).child(indicator).child(
       div162().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(`On-screen body benchmark (${state.stressCount} bodies)`)
     )
   ).child(
-    h_flex109().gap(SPACE.s6).children(
+    h_flex108().gap(SPACE.s6).children(
       DEBUG_STRESS_COUNTS.map(
         (count) => toggleChip(t, {
           id: `debug-stress-${count}`,
@@ -60573,7 +60754,7 @@ function renderStressHeader(props2, pulseActive) {
 }
 
 // src/mods/simian-space/views/debug/parts/svg-planet.ts
-import { h_flex as h_flex110, v_flex as v_flex115 } from "gpui-base";
+import { h_flex as h_flex109, v_flex as v_flex116 } from "gpui-base";
 import { div as div163, image as image14 } from "gpui-kit";
 var FRAME_PAD_PX = 12;
 var FRAME_MIN_W = 196;
@@ -60598,7 +60779,7 @@ var EMPTY_WEATHER_TELEMETRY = {
 function renderDebugSvgPlanet(props2) {
   const { t, state, bundle, error, reducedMotion } = props2;
   const worldDef = getSvgPlanetDefinition(state.svgWorld);
-  return v_flex115().w_full().gap(SPACE.s12).child(renderSvgPlanetControls(props2)).child(renderSvgReadoutStrip(props2)).child(
+  return v_flex116().w_full().gap(SPACE.s12).child(renderSvgPlanetControls(props2)).child(renderSvgReadoutStrip(props2)).child(
     panel(t, {
       surface: "dense",
       tone: "neutral",
@@ -60609,7 +60790,7 @@ function renderDebugSvgPlanet(props2) {
         `Generated SVG planet: ${worldDef.label} (256, 96, 32 px)`,
         state.svgWeatherMoving && !reducedMotion ? "Bounded study (0-60s ping-pong); continents slide (not true rotation) · steady glow behind disc" : "Runtime generated via renderPlanet(host) · steady glow cached once per (world, size)"
       ),
-      contentZone: h_flex110().gap(SPACE.s12).items_end().flex_wrap().children(SVG_PLANET_SIZES.map((size2) => renderSvgCard(props2, size2)))
+      contentZone: h_flex109().gap(SPACE.s12).items_end().flex_wrap().children(SVG_PLANET_SIZES.map((size2) => renderSvgCard(props2, size2)))
     })
   ).child(renderSeededWorldsPanel(props2)).child(
     panel(t, {
@@ -60622,7 +60803,7 @@ function renderDebugSvgPlanet(props2) {
         "Still computed body comparison (256, 96, 32 px)",
         "Script-rendered pixel body at the same sizes for direct visual comparison"
       ),
-      contentZone: h_flex110().gap(SPACE.s12).items_end().flex_wrap().children(
+      contentZone: h_flex109().gap(SPACE.s12).items_end().flex_wrap().children(
         SVG_PLANET_SIZES.map((size2) => renderComputedCard(t, state.spec, bundle, error, size2))
       )
     })
@@ -60732,7 +60913,7 @@ function renderSvgReadoutStrip(props2) {
   const waitLabel = moving ? `Raster wait 256: ${formatMs(r256.rasterWaitMs)} · 96: ${formatMs(r96.rasterWaitMs)} · 32: ${formatMs(r32.rasterWaitMs)}` : "Raster wait: idle (measured write -> on_size_change when moving)";
   const timeStr = `${telemetry.weatherTimeSec.toFixed(1).padStart(4, " ")}s`;
   const filesStr = `${String(telemetry.filesOnDisk).padStart(2, " ")} files`;
-  return h_flex110().w_full().gap(SPACE.s8).items_center().flex_wrap().child(
+  return h_flex109().w_full().gap(SPACE.s8).items_center().flex_wrap().child(
     badge(t, {
       id: "svg-stat-gen",
       tone: moving ? "success" : "neutral",
@@ -60781,7 +60962,7 @@ function renderSvgCard(props2, size2) {
     align: "center",
     padding: "compact",
     gap: "sm",
-    headerZone: h_flex110().w_full().justify_between().gap(SPACE.s8).child(div163().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size2} px`)).child(
+    headerZone: h_flex109().w_full().justify_between().gap(SPACE.s8).child(div163().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size2} px`)).child(
       div163().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(`stated ${stated}x${stated}`)
     ),
     contentZone: div163().flex().items_center().justify_center().w(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_W)).h(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
@@ -60803,7 +60984,7 @@ function renderSvgCard(props2, size2) {
         image14(displayedPath).id(`svg-planet-disc-${size2}`).absolute().top(SPACE.s0).left(SPACE.s0).w(size2).h(size2)
       ) : div163().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(error !== null ? "generation failed" : "generating...")
     ),
-    footerZone: v_flex115().w_full().gap(SPACE.s2).child(div163().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(statsLine)).child(div163().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(statusLine)).child(div163().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(motionLine))
+    footerZone: v_flex116().w_full().gap(SPACE.s2).child(div163().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(statsLine)).child(div163().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(statusLine)).child(div163().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(motionLine))
   });
 }
 function renderSeededWorldsPanel(props2) {
@@ -60819,8 +61000,8 @@ function renderSeededWorldsPanel(props2) {
     tone: "neutral",
     padding: "md",
     gap: "compact",
-    headerZone: h_flex110().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
-      v_flex115().gap(SPACE.s2).child(
+    headerZone: h_flex109().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
+      v_flex116().gap(SPACE.s2).child(
         div163().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.text).child(`SEEDED WORLDS (SEEDS #${start}..#${end} @ ${SVG_SEEDED_TILE_SIZE_PX} PX)`)
       ).child(div163().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(summary))
     ).child(
@@ -60838,11 +61019,11 @@ function renderSeededWorldsPanel(props2) {
         onIncrement: (cx) => onDispatch({ type: "step-svg-seed-page", delta: 12 }, cx)
       })
     ),
-    contentZone: h_flex110().id("debug-svg-seeded-grid").gap(SPACE.s8).flex_wrap().children(tiles)
+    contentZone: h_flex109().id("debug-svg-seeded-grid").gap(SPACE.s8).flex_wrap().children(tiles)
   });
 }
 function renderSeededTile(t, entry, glowEnabled) {
-  return v_flex115().id(`svg-seeded-tile-${entry.key}`).items_center().gap(SPACE.s4).p(SPACE.s6).bg(t.cardBg).border(RULE.hairline).border_color(t.hairline).child(
+  return v_flex116().id(`svg-seeded-tile-${entry.key}`).items_center().gap(SPACE.s4).p(SPACE.s6).bg(t.cardBg).border(RULE.hairline).border_color(t.hairline).child(
     div163().w(SEEDED_TILE_BOX).h(SEEDED_TILE_BOX).bg(t.canvasBg).flex().items_center().justify_center().child(
       div163().relative().w(SVG_SEEDED_TILE_SIZE_PX).h(SVG_SEEDED_TILE_SIZE_PX).when(
         glowEnabled && entry.glowPath.length > 0,
@@ -60868,7 +61049,7 @@ function renderComputedCard(t, spec, bundle, error, size2) {
     align: "center",
     padding: "compact",
     gap: "sm",
-    headerZone: h_flex110().w_full().justify_between().gap(SPACE.s8).child(div163().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size2} px`)).child(div163().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(costText)),
+    headerZone: h_flex109().w_full().justify_between().gap(SPACE.s8).child(div163().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size2} px`)).child(div163().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(costText)),
     contentZone: div163().flex().items_center().justify_center().w(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_W)).h(Math.max(size2 + FRAME_PAD_PX, FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
       generatedBody(
         t,
@@ -60882,7 +61063,7 @@ function renderComputedCard(t, spec, bundle, error, size2) {
   });
 }
 function controlRow3(t, title, items) {
-  return h_flex110().items_center().gap(SPACE.s6).flex_wrap().child(
+  return h_flex109().items_center().gap(SPACE.s6).flex_wrap().child(
     div163().w(CONTROL_LABEL_W3).text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child(title)
   ).children(items);
 }
@@ -60928,7 +61109,7 @@ function renderDebugTab(props2) {
 function renderDebugHeader(t, state, reserveFpsClearance) {
   const worldLabel = getSvgPlanetDefinition(state.svgWorld).label;
   const sectionNote = state.section === "svg-planet" ? `${worldLabel} · ${state.svgWeatherMoving ? "Weather moving (0-60s)" : "Still"} · ${state.svgGlowEnabled ? "Glow on" : "Glow off"}` : state.section === "live-sphere" ? state.liveSphereCount > 1 ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps` : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps` : state.section === "motion" ? `Host-stacked orbital layers · ${state.moonCount} moons` : `Load test · ${state.stressCount} bodies`;
-  return h_flex111().justify_between().items_center().gap(SPACE.s8).flex_wrap().when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX)).child(
+  return h_flex110().justify_between().items_center().gap(SPACE.s8).flex_wrap().when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX)).child(
     div164().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleSm).font_semibold().text_color(t.text).child("Planet Renderer Debug")
   ).child(div164().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(sectionNote));
 }
@@ -68288,7 +68469,7 @@ function syncTextInputValue(input, nextValue, setSyncing) {
 import { image as image15 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
-import { h_flex as h_flex112 } from "gpui-base";
+import { h_flex as h_flex111 } from "gpui-base";
 import { div as div165, svg as svg30 } from "gpui-kit";
 var MOTION_TOGGLE_W = 64;
 var EVENT_PIP_MAX_W = 140;
@@ -68321,12 +68502,12 @@ function renderBottomBar(props2) {
   const focusedId = props2.focusedMemberId ?? null;
   const replayEvent = replayEventId !== null ? index.eventById.get(replayEventId) ?? null : null;
   const isInspectingEvent = replayEventId !== null;
-  return h_flex112().w_full().h(BOTTOM_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
+  return h_flex111().w_full().h(BOTTOM_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
 }
 function renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId) {
   const { t, modePresentation, handlers } = props2;
   const badgeLabel = isInspectingEvent ? replayEvent !== null && replayEvent.atMs !== null ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : "INSPECTING EVENT" : modePresentation.modeBadgeLabel;
-  return h_flex112().items_center().gap(SPACE.s8).flex_none().child(
+  return h_flex111().items_center().gap(SPACE.s8).flex_none().child(
     badge(t, {
       tone: isInspectingEvent ? "indigo" : "success",
       variant: isInspectingEvent ? "solid" : "subtle",
@@ -68355,7 +68536,7 @@ function renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedI
 function renderTimelineStrip(props2, focusedId) {
   const { t, index, modePresentation } = props2;
   const footerEvents = recentEventsAsc(index.eventsDesc, FOOTER_EVENT_LIMIT);
-  return h_flex112().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6).overflow_hidden().children(
+  return h_flex111().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6).overflow_hidden().children(
     footerEvents.length > 0 ? footerEvents.map((ev) => renderTimelinePip(props2, ev, focusedId)) : [
       emptyState(t, {
         variant: "inline",
@@ -68389,7 +68570,7 @@ function renderFooterControls(props2, focusedId) {
   const { t, reducedMotion, aboutOpen, nowMs, handlers } = props2;
   const infoOpen = aboutOpen === true;
   const aboutBtn = applyKeyboardFocusMark(
-    h_flex112().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)).on_click((_e, cx) => {
+    h_flex111().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)).on_click((_e, cx) => {
       cx.stop_propagation();
       handlers.onOpenAbout(cx);
     }).child(svg30(ICONS.info).size(ICON_SIZE.sm).flex_none()),
@@ -68397,7 +68578,7 @@ function renderFooterControls(props2, focusedId) {
     focusedId === ABOUT_TRIGGER_ID,
     "button"
   );
-  return h_flex112().items_center().gap(SPACE.s6).flex_none().child(
+  return h_flex111().items_center().gap(SPACE.s6).flex_none().child(
     toggleChip(t, {
       id: "toggle-reduced-motion",
       label: reducedMotion ? "Static" : "Motion",
@@ -68415,17 +68596,17 @@ function renderFooterControls(props2, focusedId) {
 }
 
 // src/mods/simian-space/views/shell/parts/focus-hint-bar.ts
-import { h_flex as h_flex113 } from "gpui-base";
+import { h_flex as h_flex112 } from "gpui-base";
 import { div as div166 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
 function renderFocusHintBar(t, hint) {
-  return h_flex113().id(FOCUS_HINT_ID).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
+  return h_flex112().id(FOCUS_HINT_ID).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
     div166().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint)
   );
 }
 
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
-import { v_flex as v_flex116 } from "gpui-base";
+import { v_flex as v_flex117 } from "gpui-base";
 import { div as div167 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers) {
   return panel(t, {
@@ -68447,7 +68628,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers)
   });
 }
 function renderFactoryBoardList(t, factories, active, focusedId, handlers) {
-  return v_flex116().gap(SPACE.s4).children(
+  return v_flex117().gap(SPACE.s4).children(
     factories.map((f) => {
       const selected = f.id === active.id;
       return listItem(t, {
@@ -68479,7 +68660,7 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   if (!hasLineState) railAbsent.push("line state");
   if (!hasWorkforce) railAbsent.push("workforce");
   const railUnavailable = formatUnavailableLine(railAbsent);
-  return v_flex116().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
+  return v_flex117().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
     hasLineState,
     (el) => el.child(
       labelValue(t, {
@@ -68532,11 +68713,11 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   );
 }
 function renderFactoryGlyphKey(t) {
-  return v_flex116().gap(SPACE.s3).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent");
+  return v_flex117().gap(SPACE.s3).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent");
 }
 
 // src/mods/simian-space/views/shell/parts/fleet-summary-card.ts
-import { v_flex as v_flex117 } from "gpui-base";
+import { v_flex as v_flex118 } from "gpui-base";
 function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const { t, snapshot, narrowWindow } = props2;
   const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
@@ -68547,7 +68728,7 @@ function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : connectedMachines.length === 1 ? "online machine" : "online machines";
   const navGrid = railNavLayout(railWidth);
   const tabItems = navItems.map((item) => toNavTabItem(props2, item, focusedId));
-  const metricsStack = v_flex117().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
+  const metricsStack = v_flex118().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
     labelValue(t, {
       variant: "metric",
       alignMetric: true,
@@ -68609,7 +68790,7 @@ function toNavTabItem(props2, item, focusedId) {
 }
 
 // src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
-import { h_flex as h_flex114, v_flex as v_flex118 } from "gpui-base";
+import { h_flex as h_flex113, v_flex as v_flex119 } from "gpui-base";
 import { div as div168 } from "gpui-kit";
 function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
   return card(t, {
@@ -68657,13 +68838,13 @@ function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
     padding: "md",
     gap: "md",
     headerZone: sectionEyebrow(t, formatRoleHeading(activePlanet.role)),
-    contentZone: v_flex118().gap(SPACE.s3).child(
+    contentZone: v_flex119().gap(SPACE.s3).child(
       div168().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
     ).child(
       div168().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
     ),
     itemZones: [separator(t)],
-    footerZone: h_flex114().w_full().gap(SPACE.s6).child(
+    footerZone: h_flex113().w_full().gap(SPACE.s6).child(
       button(t, {
         id: "rail-peer-prev",
         label: "Prev",
@@ -68792,11 +68973,11 @@ function renderLeftRail(props2) {
 }
 
 // src/mods/simian-space/views/shell/top-bar.ts
-import { h_flex as h_flex116 } from "gpui-base";
+import { h_flex as h_flex115 } from "gpui-base";
 import { div as div170 } from "gpui-kit";
 
 // src/mods/simian-space/ui/breadcrumb.ts
-import { h_flex as h_flex115 } from "gpui-base";
+import { h_flex as h_flex114 } from "gpui-base";
 import { div as div169 } from "gpui-kit";
 var BREADCRUMB_SIZE_TABLE = {
   sm: { gap: SPACE.s4, textSize: TEXT_SIZE.compact },
@@ -68832,7 +69013,7 @@ function breadcrumb2(t, options) {
   const size2 = options.size ?? "md";
   const sizeSpec = BREADCRUMB_SIZE_TABLE[size2];
   const separator3 = options.separator ?? "/";
-  const container = h_flex115();
+  const container = h_flex114();
   if (options.role !== null) {
     container.role(options.role ?? "navigation");
   }
@@ -68907,7 +69088,7 @@ function renderTopBar(props2) {
   const machine = machineId !== null ? index.machineById.get(machineId) ?? null : null;
   const sys = systemId !== null ? index.systemById.get(systemId) ?? null : null;
   const planet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
-  return h_flex116().w_full().h(TOP_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(RULE.hairline).border_color(t.hairline).child(renderLeftCluster(props2, machine, sys, planet, focusedId)).when(tab === "universe", (el) => el.child(renderScanCluster(props2, focusedId))).child(renderUtilityCluster(props2, focusedId));
+  return h_flex115().w_full().h(TOP_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(RULE.hairline).border_color(t.hairline).child(renderLeftCluster(props2, machine, sys, planet, focusedId)).when(tab === "universe", (el) => el.child(renderScanCluster(props2, focusedId))).child(renderUtilityCluster(props2, focusedId));
 }
 function scanIconPath(scanId) {
   if (scanId === "activity") return ICONS.activity;
@@ -68918,7 +69099,7 @@ function renderLeftCluster(props2, machine, sys, planet, focusedId) {
   const { t, tab, scale } = props2;
   const viewTitle = viewTitleFor(tab, scale);
   const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet !== null ? formatNarrowPlanetContext(planet, sys) : null : null;
-  return h_flex116().flex_1().items_center().gap(SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId)).child(displayTitle(viewTitle, 11, t.text).id("view-title")).when(
+  return h_flex115().flex_1().items_center().gap(SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId)).child(displayTitle(viewTitle, 11, t.text).id("view-title")).when(
     narrowUniverseContext !== null,
     (el) => el.child(
       div170().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(narrowUniverseContext ?? "")
@@ -68984,7 +69165,7 @@ function renderScanCluster(props2, focusedId) {
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = props2.modePresentation.cycleScansOnNarrow && props2.narrowWindow;
   const nextScan = visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
-  return h_flex116().id("top-scan-cluster").flex_none().items_center().gap(SPACE.s4).tooltip(activeScan?.legend ?? "").children(
+  return h_flex115().id("top-scan-cluster").flex_none().items_center().gap(SPACE.s4).tooltip(activeScan?.legend ?? "").children(
     visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id).map(
       (s) => toggleChip(t, {
         id: `scan-${s.id}`,
@@ -69000,7 +69181,7 @@ function renderScanCluster(props2, focusedId) {
   );
 }
 function renderUtilityCluster(props2, focusedId) {
-  return h_flex116().items_center().gap(SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId)).child(renderDecisionsSlot(props2, focusedId)).child(renderModeToggle(props2, focusedId)).when(props2.isOverlay, (el) => el.child(renderCloseOverlayButton(props2, focusedId)));
+  return h_flex115().items_center().gap(SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId)).child(renderDecisionsSlot(props2, focusedId)).child(renderModeToggle(props2, focusedId)).when(props2.isOverlay, (el) => el.child(renderCloseOverlayButton(props2, focusedId)));
 }
 function renderNeedsYouButton(props2, focusedId) {
   const { t, snapshot, narrowWindow, handlers } = props2;
@@ -69097,30 +69278,30 @@ function renderWorkspaceShell(props2) {
 }
 
 // src/mods/simian-space/views/shell/parts/about-modal.ts
-import { h_flex as h_flex118, v_flex as v_flex120 } from "gpui-base";
+import { h_flex as h_flex117, v_flex as v_flex121 } from "gpui-base";
 import { div as div172, svg as svg32 } from "gpui-kit";
 
 // src/mods/simian-space/ui/dialog.ts
-import { h_flex as h_flex117, v_flex as v_flex119 } from "gpui-base";
+import { h_flex as h_flex116, v_flex as v_flex120 } from "gpui-base";
 import { div as div171, svg as svg31 } from "gpui-kit";
-function dialog(t, options) {
+function dialog2(t, options) {
   const closeButton = renderDialogCloseButton(t, options);
-  const titleStrip = h_flex117().w_full().h(CONTROL.dialogTitleH).flex_none().px(SPACE.s4).items_center().justify_between().border_b(RULE.hairline).border_color(t.hairline).child(div171().w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none()).child(
+  const titleStrip = h_flex116().w_full().h(CONTROL.dialogTitleH).flex_none().px(SPACE.s4).items_center().justify_between().border_b(RULE.hairline).border_color(t.hairline).child(div171().w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none()).child(
     div171().flex_1().min_w(SPACE.s0).flex().items_center().justify_center().font_family(HEADING_FONT).text_size(TEXT_SIZE.title).font_semibold().text_color(t.text).truncate().child(options.title)
   ).child(closeButton);
-  const bodyContainer = v_flex119().w_full().min_h(SPACE.s0);
+  const bodyContainer = v_flex120().w_full().min_h(SPACE.s0);
   if (options.maxBodyHeight !== void 0) {
     bodyContainer.max_h(options.maxBodyHeight).overflow_y_scrollbar();
   }
   bodyContainer.child(options.bodyZone);
-  const plate = v_flex119().id(options.id).role("dialog").w(options.width).bg(t.dialogPlate).border(RULE.hairline).border_color(t.hairline).overflow_hidden().on_mouse_down("left", stopPointer2).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("left", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_click(stopPointer2).on_scroll_wheel(stopPointer2).child(titleStrip).child(bodyContainer);
+  const plate = v_flex120().id(options.id).role("dialog").w(options.width).bg(t.dialogPlate).border(RULE.hairline).border_color(t.hairline).overflow_hidden().on_mouse_down("left", stopPointer2).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("left", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_click(stopPointer2).on_scroll_wheel(stopPointer2).child(titleStrip).child(bodyContainer);
   return div171().id(`${options.id}-backdrop`).absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("left", stopPointer2).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("left", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_scroll_wheel(stopPointer2).on_click((_event, cx) => {
     cx.stop_propagation();
     options.onClose(cx);
   }).child(plate);
 }
 function renderDialogCloseButton(t, options) {
-  const el = h_flex117().id(options.closeId).w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none().items_center().justify_center().text_color(t.textMuted).cursor_pointer().tooltip(options.closeLabel).hover((s) => s.bg(t.hoverBg).text_color(t.text)).active((s) => s.bg(t.pressBg)).on_mouse_down("left", stopPointer2).on_click((_event, cx) => {
+  const el = h_flex116().id(options.closeId).w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none().items_center().justify_center().text_color(t.textMuted).cursor_pointer().tooltip(options.closeLabel).hover((s) => s.bg(t.hoverBg).text_color(t.text)).active((s) => s.bg(t.pressBg)).on_mouse_down("left", stopPointer2).on_click((_event, cx) => {
     cx.stop_propagation();
     options.onClose(cx);
   }).child(svg31(options.closeIcon).size(ICON_SIZE.sm).flex_none());
@@ -69147,8 +69328,8 @@ function renderAboutModal(props2) {
   const signatureLink = ABOUT_LINKS[0];
   const secondaryLinks = ABOUT_LINKS.slice(1);
   const focusedLink = findAboutLinkByMemberId(focusedMemberId);
-  const bodyZone = v_flex120().w_full().p(SPACE.s12).gap(SPACE.s4).child(renderSignatureRow(props2, signatureLink, launchAvailable)).child(div172().w_full().py(SPACE.s4).child(separator(t))).child(
-    v_flex120().w_full().children(
+  const bodyZone = v_flex121().w_full().p(SPACE.s12).gap(SPACE.s4).child(renderSignatureRow(props2, signatureLink, launchAvailable)).child(div172().w_full().py(SPACE.s4).child(separator(t))).child(
+    v_flex121().w_full().children(
       secondaryLinks.map((link) => renderLinkRow(props2, link, launchAvailable, showRowDetail))
     )
   );
@@ -69164,7 +69345,7 @@ function renderAboutModal(props2) {
           id: "about-open-error",
           tone: "danger",
           variant: "strip",
-          contentZone: v_flex120().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(
+          contentZone: v_flex121().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(
             div172().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.error).child(openError.message)
           ).child(
             div172().whitespace_normal().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(openError.url)
@@ -69173,7 +69354,7 @@ function renderAboutModal(props2) {
       )
     );
   }
-  return dialog(t, {
+  return dialog2(t, {
     id: ABOUT_DIALOG_ID,
     title: ABOUT_TITLE,
     closeId: ABOUT_CLOSE_ID,
@@ -69189,24 +69370,24 @@ function renderAboutModal(props2) {
 function renderSignatureRow(props2, link, launchAvailable) {
   const { t, focusedMemberId } = props2;
   const siteText = launchAvailable ? link.detail ?? link.url : link.url;
-  const bylineZone = h_flex118().flex_wrap().items_baseline().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).child(div172().text_color(t.textMuted).child(ABOUT_BYLINE_PREFIX)).child(div172().text_color(t.text).font_medium().child(ABOUT_BYLINE_BRAND));
-  const siteLine = h_flex118().w_full().items_center().justify_between().gap(SPACE.s8).child(
+  const bylineZone = h_flex117().flex_wrap().items_baseline().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).child(div172().text_color(t.textMuted).child(ABOUT_BYLINE_PREFIX)).child(div172().text_color(t.text).font_medium().child(ABOUT_BYLINE_BRAND));
+  const siteLine = h_flex117().w_full().items_center().justify_between().gap(SPACE.s8).child(
     div172().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(siteText)
   );
   if (launchAvailable) {
     siteLine.child(div172().flex_none().text_size(TEXT_SIZE.body).child(EXTERNAL_ARROW));
   }
-  const row = h_flex118().id(link.id).w_full().min_h(CONTROL.dialogSignatureMinH).px(SPACE.s8).py(SPACE.s8).gap(SPACE.s10).items_center().text_color(t.textMuted).child(
-    h_flex118().w(CONTROL.dialogLogoSize).h(CONTROL.dialogLogoSize).flex_none().items_center().justify_center().child(svg32(link.icon).size(CONTROL.dialogLogoSize).flex_none().text_color(t.text))
-  ).child(v_flex120().flex_1().min_w(SPACE.s0).gap(SPACE.s4).child(bylineZone).child(siteLine));
+  const row = h_flex117().id(link.id).w_full().min_h(CONTROL.dialogSignatureMinH).px(SPACE.s8).py(SPACE.s8).gap(SPACE.s10).items_center().text_color(t.textMuted).child(
+    h_flex117().w(CONTROL.dialogLogoSize).h(CONTROL.dialogLogoSize).flex_none().items_center().justify_center().child(svg32(link.icon).size(CONTROL.dialogLogoSize).flex_none().text_color(t.text))
+  ).child(v_flex121().flex_1().min_w(SPACE.s0).gap(SPACE.s4).child(bylineZone).child(siteLine));
   attachLinkBehavior(row, t, link, launchAvailable, props2.onOpenLink);
   return applyKeyboardFocusMark(row, t, focusedMemberId === link.id, "link");
 }
 function renderLinkRow(props2, link, launchAvailable, showRowDetail) {
   const { t, focusedMemberId } = props2;
   const detailText = launchAvailable ? showRowDetail ? link.detail : null : link.url;
-  const row = h_flex118().id(link.id).w_full().h(CONTROL.dialogRowH).px(SPACE.s8).gap(SPACE.s10).items_center().text_color(t.textMuted).child(
-    h_flex118().w(CONTROL.dialogLogoSize).flex_none().items_center().justify_center().child(svg32(link.icon).size(ICON_SIZE.xl).flex_none().text_color(t.textMuted))
+  const row = h_flex117().id(link.id).w_full().h(CONTROL.dialogRowH).px(SPACE.s8).gap(SPACE.s10).items_center().text_color(t.textMuted).child(
+    h_flex117().w(CONTROL.dialogLogoSize).flex_none().items_center().justify_center().child(svg32(link.icon).size(ICON_SIZE.xl).flex_none().text_color(t.textMuted))
   ).child(
     div172().flex_none().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.text).child(link.label)
   );

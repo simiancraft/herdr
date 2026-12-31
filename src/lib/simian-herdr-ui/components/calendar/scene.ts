@@ -4,7 +4,7 @@
  * min/max bounded month-boundary browsing, and read-only compact inspection.
  */
 
-import { h_flex } from 'gpui-base';
+import { v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import { type KitRenderContext, resolveRenderEnvironment } from '../../adapter/render-part.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
@@ -37,10 +37,9 @@ export const CALENDAR_CATALOGUE_ENTRY: KitCatalogueEntry = {
         'Select an open launch day. Weekends and blackout dates are unavailable while today and the committed selection stay distinct.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        const legend = h_flex()
+        const legend = v_flex()
           .id('sink-cal-launch-legend')
-          .gap(tokens.space.s10)
-          .items_center()
+          .gap(tokens.space.s4)
           .children([
             div().text_color(tokens.colors.accent).child('Today: 2026-12-30'),
             div().text_color(tokens.colors.soft).child('Weekends and blackout days disabled'),
