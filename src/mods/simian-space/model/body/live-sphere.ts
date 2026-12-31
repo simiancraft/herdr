@@ -66,7 +66,7 @@ export interface SphereGeometryLut {
   readonly uFixed: Uint16Array;
   /** Normalized latitude in `[0, 65535]` (`0` = north pole top, `65535` = south pole bottom). */
   readonly vFixed: Uint16Array;
-  /** Smooth anti-aliased sphere disc coverage (`0..255`). */
+  /** Smooth anti-aliased sphere disc coverage (`255` opaque inside binary disc). */
   readonly discAlpha: Uint8Array;
 }
 
@@ -81,10 +81,6 @@ export interface SphereShadingLut {
   readonly specAdd: Uint8Array;
   /** Fresnel atmospheric rim blend weight (`0..255`). */
   readonly rimAmt: Uint8Array;
-  /** Byte offsets of outer atmospheric halo pixels outside the sphere disc. */
-  readonly haloOffset: Uint32Array;
-  /** Alpha (`0..255`) for each outer halo pixel. */
-  readonly haloAlpha: Uint8Array;
 }
 
 export interface LiveSurfaceRenderStats {
@@ -240,29 +236,57 @@ export function getSphereShadingLut(size: number): SphereShadingLut {
 }
 
 /**
- * Primes the static outer atmospheric halo pixels into `frameBuf` once per `(size, rimColor)`
- * change so per-frame rotation renders only the active sphere disc pixels.
+ * Generates ONE static atmospheric rim + outer halo RGBA overlay for `(size, rimColor)`.
+ * Mounted once above the double-buffered opaque sphere frames and never rewritten while turning,
+ * eliminating all translucent double-compositing strobe on the outer glow and silhouette edge.
  */
-export function primeLiveFrameHalo(
-  frameBuf: PamFrameBuffer,
+export function renderStaticGlowOverlayRgba(
   size: number,
   rimColor: readonly [number, number, number],
-): void {
-  const shading = getSphereShadingLut(size);
-  const pixels = frameBuf.pixels;
-  pixels.fill(0);
-  const r = rimColor[0];
-  const g = rimColor[1];
-  const b = rimColor[2];
-  const offsets = shading.haloOffset;
-  const alphas = shading.haloAlpha;
-  for (let i = 0; i < offsets.length; i += 1) {
-    const off = offsets[i] ?? 0;
-    pixels[off] = r;
-    pixels[off + 1] = g;
-    pixels[off + 2] = b;
-    pixels[off + 3] = alphas[i] ?? 0;
+): Uint8Array {
+  const rgba = new Uint8Array(size * size * 4);
+  const half = size * 0.5;
+  const radius = size * SPHERE_RADIUS_FRAC;
+  const invR = 1 / radius;
+  const haloMax = 1.15;
+  const haloMax2 = haloMax * haloMax;
+  const seamInner = Math.max(0.92, 1 - 1.6 * invR);
+  const rimR = rimColor[0];
+  const rimG = rimColor[1];
+  const rimB = rimColor[2];
+
+  for (let y = 0; y < size; y += 1) {
+    const ny = (y + 0.5 - half) * invR;
+    const ny2 = ny * ny;
+    for (let x = 0; x < size; x += 1) {
+      const nx = (x + 0.5 - half) * invR;
+      const d2 = nx * nx + ny2;
+      if (d2 >= haloMax2) continue;
+
+      const dist = Math.sqrt(d2);
+      if (dist < seamInner) continue;
+
+      const litSide = smoothstep(-0.35, 0.78, nx * LIGHT_X + ny * LIGHT_Y + 0.25);
+      let alpha = 0;
+      if (dist > 1.0) {
+        const falloff = smoothstep(haloMax, 1.0, dist);
+        alpha = falloff * falloff * (0.11 + 0.42 * litSide);
+      } else {
+        // Soft rim feather across the outermost ~1.6 px of the opaque binary sphere edge.
+        const edgeBand = smoothstep(seamInner, 1.0, dist);
+        alpha = edgeBand * (0.14 + 0.4 * litSide);
+      }
+
+      if (alpha > 0.004) {
+        const idx = (y * size + x) * 4;
+        rgba[idx] = rimR;
+        rgba[idx + 1] = rimG;
+        rgba[idx + 2] = rimB;
+        rgba[idx + 3] = clampByte(alpha * 255);
+      }
+    }
   }
+  return rgba;
 }
 
 /**
@@ -473,23 +497,21 @@ function buildSphereGeometryLut(
   const half = size * 0.5;
   const radius = size * SPHERE_RADIUS_FRAC;
   const invR = 1 / radius;
-  const aaWidth = Math.max(0.014, 1.35 * invR);
-  const maxDist = 1 + aaWidth;
-  const maxDist2 = maxDist * maxDist;
 
   // Orthonormal tilted sphere frame where `up` is the spin axis.
   const up = tiltedAxis(tiltXRad, tiltZRad);
   const right = normalizeVec3(crossVec3(up, { x: 0, y: 0, z: 1 }));
   const forward = normalizeVec3(crossVec3(right, up));
 
-  // Pass 1: count active disc pixels to allocate exact-size typed arrays.
+  // Pass 1: count strictly opaque disc pixels (d2 <= 1) so double-buffered frames never
+  // stack translucent edge or halo pixels.
   let count = 0;
   for (let y = 0; y < size; y += 1) {
     const ny = (y + 0.5 - half) * invR;
     const ny2 = ny * ny;
     for (let x = 0; x < size; x += 1) {
       const nx = (x + 0.5 - half) * invR;
-      if (nx * nx + ny2 < maxDist2) count += 1;
+      if (nx * nx + ny2 <= 1) count += 1;
     }
   }
 
@@ -505,18 +527,12 @@ function buildSphereGeometryLut(
     for (let x = 0; x < size; x += 1) {
       const nx = (x + 0.5 - half) * invR;
       const d2 = nx * nx + ny2;
-      if (d2 >= maxDist2) continue;
+      if (d2 > 1) continue;
 
-      const dist = Math.sqrt(d2);
-      const cov = smoothstep(1 + aaWidth, 1 - aaWidth, dist);
-      // Normalize (nx, ny, nz) onto the unit sphere for edge anti-aliasing pixels.
-      const sx = dist > 1 ? nx / dist : nx;
-      const sy = dist > 1 ? ny / dist : ny;
-      const sz = dist > 1 ? 0 : Math.sqrt(Math.max(0, 1 - d2));
-
-      const lx = sx * right.x + sy * right.y + sz * right.z;
-      const ly = sx * up.x + sy * up.y + sz * up.z;
-      const lz = sx * forward.x + sy * forward.y + sz * forward.z;
+      const sz = Math.sqrt(Math.max(0, 1 - d2));
+      const lx = nx * right.x + ny * right.y + sz * right.z;
+      const ly = nx * up.x + ny * up.y + sz * up.z;
+      const lz = nx * forward.x + ny * forward.y + sz * forward.z;
 
       const clampedLy = Math.max(-1, Math.min(1, ly));
       const lat = Math.asin(clampedLy);
@@ -527,7 +543,7 @@ function buildSphereGeometryLut(
       pixelOffset[k] = (y * size + x) * 4;
       uFixed[k] = Math.floor(uNorm * 65536) & 0xffff;
       vFixed[k] = Math.min(65535, Math.max(0, Math.floor(vNorm * 65536)));
-      discAlpha[k] = clampByte(cov * 255);
+      discAlpha[k] = 255;
       k += 1;
     }
   }
@@ -549,25 +565,14 @@ function buildSphereShadingLut(size: number): SphereShadingLut {
   const half = size * 0.5;
   const radius = size * SPHERE_RADIUS_FRAC;
   const invR = 1 / radius;
-  const aaWidth = Math.max(0.014, 1.35 * invR);
-  const maxDist = 1 + aaWidth;
-  const maxDist2 = maxDist * maxDist;
-  const haloMax = 1.15;
-  const haloMax2 = haloMax * haloMax;
 
   let discCount = 0;
-  let haloCount = 0;
   for (let y = 0; y < size; y += 1) {
     const ny = (y + 0.5 - half) * invR;
     const ny2 = ny * ny;
     for (let x = 0; x < size; x += 1) {
       const nx = (x + 0.5 - half) * invR;
-      const d2 = nx * nx + ny2;
-      if (d2 < maxDist2) {
-        discCount += 1;
-      } else if (d2 < haloMax2) {
-        haloCount += 1;
-      }
+      if (nx * nx + ny2 <= 1) discCount += 1;
     }
   }
 
@@ -575,42 +580,31 @@ function buildSphereShadingLut(size: number): SphereShadingLut {
   const twilightAmt = new Uint8Array(discCount);
   const specAdd = new Uint8Array(discCount);
   const rimAmt = new Uint8Array(discCount);
-  const haloOffset = new Uint32Array(haloCount);
-  const haloAlpha = new Uint8Array(haloCount);
 
   let k = 0;
-  let h = 0;
   for (let y = 0; y < size; y += 1) {
     const ny = (y + 0.5 - half) * invR;
     const ny2 = ny * ny;
     for (let x = 0; x < size; x += 1) {
       const nx = (x + 0.5 - half) * invR;
       const d2 = nx * nx + ny2;
-      if (d2 < maxDist2) {
-        const nz = d2 >= 1 ? 0 : Math.sqrt(1 - d2);
-        const ndotl = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z;
-        const litDiffuse = smoothstep(-0.24, 0.58, ndotl);
-        const limbDark = 0.62 + 0.38 * nz ** 0.52;
-        const shade = (0.065 + 1.02 * litDiffuse) * limbDark;
-        const twilight = Math.exp(-((ndotl + 0.02) * (ndotl + 0.02)) / 0.026);
-        const ndoth = Math.max(0, nx * HALF_X + ny * HALF_Y + nz * HALF_Z);
-        const spec = ndoth ** 18 * 0.42 * Math.max(0, ndotl);
-        const fresnel = (1 - nz) ** 2.7 * (0.14 + 0.86 * smoothstep(-0.2, 0.65, ndotl));
+      if (d2 > 1) continue;
 
-        shadeMul[k] = Math.min(340, Math.round(shade * 256));
-        twilightAmt[k] = clampByte(twilight * 255);
-        specAdd[k] = clampByte(spec * 255);
-        rimAmt[k] = clampByte(Math.min(0.84, fresnel * 0.84) * 255);
-        k += 1;
-      } else if (d2 < haloMax2) {
-        const dist = Math.sqrt(d2);
-        const falloff = smoothstep(haloMax, 1.0, dist);
-        const litSide = smoothstep(-0.35, 0.78, nx * LIGHT_X + ny * LIGHT_Y + 0.25);
-        const alpha = falloff * falloff * (0.11 + 0.42 * litSide);
-        haloOffset[h] = (y * size + x) * 4;
-        haloAlpha[h] = clampByte(alpha * 255);
-        h += 1;
-      }
+      const nz = Math.sqrt(Math.max(0, 1 - d2));
+      const ndotl = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z;
+      const litDiffuse = smoothstep(-0.24, 0.58, ndotl);
+      const limbDark = 0.62 + 0.38 * nz ** 0.52;
+      const shade = (0.065 + 1.02 * litDiffuse) * limbDark;
+      const twilight = Math.exp(-((ndotl + 0.02) * (ndotl + 0.02)) / 0.026);
+      const ndoth = Math.max(0, nx * HALF_X + ny * HALF_Y + nz * HALF_Z);
+      const spec = ndoth ** 18 * 0.42 * Math.max(0, ndotl);
+      const fresnel = (1 - nz) ** 2.7 * (0.14 + 0.86 * smoothstep(-0.2, 0.65, ndotl));
+
+      shadeMul[k] = Math.min(340, Math.round(shade * 256));
+      twilightAmt[k] = clampByte(twilight * 255);
+      specAdd[k] = clampByte(spec * 255);
+      rimAmt[k] = clampByte(Math.min(0.84, fresnel * 0.84) * 255);
+      k += 1;
     }
   }
 
@@ -621,7 +615,5 @@ function buildSphereShadingLut(size: number): SphereShadingLut {
     twilightAmt,
     specAdd,
     rimAmt,
-    haloOffset,
-    haloAlpha,
   };
 }
