@@ -8,7 +8,6 @@ import {
   type Register,
   type RegisterChange,
   type Registration,
-  readRegister,
 } from '../io/factory-register.ts';
 import { fetchBoardPages } from '../io/github.ts';
 import { isWindowVisible } from '../io/herdr.ts';
@@ -66,7 +65,7 @@ export class FactorySettings {
     if (active)
       host.spawn(async (task) => {
         try {
-          const register = await readRegister();
+          const register = await this.live.readLocal();
           if (serial === this.guideRequest) {
             this.guideCount = register.entries.length;
             task.notify();
@@ -100,7 +99,7 @@ export class FactorySettings {
     this.run(host, 'Reading registered factories…', async (current) => {
       let register: Register;
       try {
-        register = await readRegister();
+        register = await this.live.readLocal();
       } catch {
         if (current()) {
           this.register = null;

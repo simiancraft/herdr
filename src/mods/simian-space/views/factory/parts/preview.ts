@@ -103,21 +103,27 @@ export function previewPhase(
         .items_center()
         .justify_between()
         .child(div().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label))
-        .when(
-          decisions > 0 &&
-            stations.some((s) => s.role === 'decision' && s.presence !== 'blueprint-only'),
-          (row) =>
-            row.child(
-              div()
-                .text_size(TEXT_SIZE.body)
-                .text_color(t.decision)
-                .child(`${decisions} to decide ·`),
-            ),
-        )
         .child(
-          div()
-            .text_color(people ? t.text : t.link)
-            .child(people ? `${total} ${total === 1 ? 'card' : 'cards'}` : String(total)),
+          h_flex()
+            .items_center()
+            .gap(SPACE.s6)
+            .flex_none()
+            .when(
+              decisions > 0 &&
+                stations.some((s) => s.role === 'decision' && s.presence !== 'blueprint-only'),
+              (row) =>
+                row.child(
+                  div()
+                    .text_size(TEXT_SIZE.body)
+                    .text_color(t.decision)
+                    .child(`${decisions} to decide ·`),
+                ),
+            )
+            .child(
+              div()
+                .text_color(people ? t.text : t.link)
+                .child(people ? `${total} ${total === 1 ? 'card' : 'cards'}` : String(total)),
+            ),
         ),
     );
   if (collapsed) return panel;

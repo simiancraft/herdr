@@ -2,7 +2,7 @@
 
 import type { NativeElement } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
-import { factoryActivity } from '../../model/factory/activity.ts';
+import { factoryHome } from '../../model/factory/activity.ts';
 
 import { destinationHint, NAV_DESTINATIONS } from '../../model/nav/destinations.ts';
 import {
@@ -70,21 +70,21 @@ export function renderLeftRail(props: ShellProps): NativeElement {
           onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx),
         }),
       );
-    if (showLowerCards && (snapshot.registered || !props.factoryBoardConfigured))
+    if (showLowerCards && (snapshot.registered || !props.factoryBoardConfigured)) {
+      const home = factoryHome(snapshot, nowMs);
       items.push(
         button(t, {
           id: 'rail-board-setup',
-          label: snapshot.factories.length > 0 ? String(snapshot.factories.length) : '+',
-          tooltip: snapshot.factories.length > 0 ? 'Open Factories' : 'No factories yet, add one',
+          ...(home.label ? { label: home.label } : { icon: ICONS.factory }),
+          tooltip: home.hint,
           focused: focusedId === 'rail-board-setup',
           size: 'toolbar',
           layout: 'auto',
           onClick: (cx) =>
-            snapshot.factories.length
-              ? handlers.onSelectTab('factories', cx)
-              : handlers.onAddFactory(cx),
+            home.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab('factories', cx),
         }),
       );
+    }
     if (showLowerCards && scale === 'planet' && planetId !== null && index.bodyById.has(planetId)) {
       for (const prev of [true, false]) {
         const id = prev ? 'rail-peer-prev' : 'rail-peer-next';
@@ -121,18 +121,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
     showLowerCards
   ) {
     items.push(
-      renderBoardSetupCard(
-        t,
-        narrowWindow,
-        focusedId,
-        handlers,
-        snapshot.factories.length > 0
-          ? {
-              count: snapshot.factories.length,
-              moving: snapshot.factories.filter((f) => factoryActivity(f, nowMs).moving).length,
-            }
-          : undefined,
-      ),
+      renderBoardSetupCard(t, narrowWindow, focusedId, handlers, factoryHome(snapshot, nowMs)),
     );
   }
   if (showLowerCards && tab === 'universe') {

@@ -1,4 +1,5 @@
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import type { factoryHome } from '../../../model/factory/activity.ts';
 /** Contextual Universe left-rail cards: cold-start jump, board setup, planet peer stepper, and legend. */
 
 import { h_flex, v_flex } from 'gpui-base';
@@ -56,16 +57,18 @@ export function renderColdStartCard(
   });
 }
 
-/** Renders the clickable Factory board setup card shown when no board is configured yet. */
+/** Shows the local factory register and any saved activity on Universe. */
 export function renderBoardSetupCard(
   t: UiTokens,
   narrowWindow: boolean,
   focusedId: string | null,
   handlers: ShellHandlers,
-  stats?: { count: number; moving: number },
+  home: ReturnType<typeof factoryHome>,
 ): NativeElement {
   return card(t, {
     id: 'rail-board-setup',
+    fixedHeight: narrowWindow ? 78 : 90,
+    tooltip: home.hint,
     fullWidth: false,
     surface: 'panel',
     tone: 'neutral',
@@ -73,17 +76,14 @@ export function renderBoardSetupCard(
     gap: 'tiny',
     focused: focusedId === 'rail-board-setup',
     headerZone: sectionEyebrow(t, 'Factories'),
-    contentZone: div()
-      .text_size(TEXT_SIZE.bodyLg)
-      .font_medium()
-      .text_color(t.link)
-      .child(stats ? `${stats.count} registered  →` : 'No factories yet,'),
+    contentZone: div().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home.line),
     footerZone: div()
       .text_size(TEXT_SIZE.caption)
-      .text_color(stats ? t.textDim : t.link)
+      .text_color(home.settings ? t.link : t.textDim)
       .truncate()
-      .child(stats ? `${stats.moving} moving` : 'add one  →'),
-    onClick: (cx) => (stats ? handlers.onSelectTab('factories', cx) : handlers.onAddFactory(cx)),
+      .child(home.detail),
+    onClick: (cx) =>
+      home.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab('factories', cx),
   });
 }
 

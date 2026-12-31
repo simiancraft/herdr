@@ -232,6 +232,7 @@ export class FocusController {
     const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode);
     return buildFocusPath({
       agentsView: this.deps.agentsView,
+      nowMs: Date.now(),
       snapshot,
       index,
       tab: cam.tab,

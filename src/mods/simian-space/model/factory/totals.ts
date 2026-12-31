@@ -104,10 +104,19 @@ export function decisionTotal(
   return { count, unread };
 }
 
-/** Tooltip and focus hint for the decisions slot while no single factory is open. */
-export function allFactoriesDecisionHint(unread: number): string {
-  const suffix = unread > 0 ? ` · ${unread} not read yet` : '';
-  return `Cards awaiting decision in all factories${suffix}`;
+export function decisionBadge(factories: readonly Factory[], current: Factory | null) {
+  const { count, unread } = decisionTotal(factories, current);
+  if (current) {
+    if (current.summary === null && !current.cards.length) return null;
+    return {
+      count,
+      unread,
+      hint: 'Factory cards awaiting decision (kept separate from live agent alerts)',
+    };
+  }
+  if (unread === factories.length) return null;
+  const hint = `Cards awaiting decision in all factories · ${factories.length - unread} of ${factories.length} read`;
+  return { count, unread, hint };
 }
 
 /**

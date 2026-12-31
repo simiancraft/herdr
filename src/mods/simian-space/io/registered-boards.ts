@@ -142,6 +142,35 @@ export class RegisteredBoards {
     );
   }
 
+  /** Read only local summaries. Do not fetch or parse full boards on the home screen. */
+  async restoreSummaries() {
+    let changed = false;
+    for (const row of this.boards.values()) {
+      const { id, url, machine } = row.entry;
+      if (row.cached || id === this.selected) continue;
+      const saved = await loadSummary(url, machine, { ...this.options.cache, registrationId: id });
+      if (!saved || this.boards.get(id) !== row || row.cached || id === this.selected) continue;
+      row.cached = true;
+      this.applySummary(row, saved, false, this.now());
+      changed = true;
+    }
+    return changed;
+  }
+
+  private applySummary(
+    row: Board,
+    saved: NonNullable<Awaited<ReturnType<typeof loadSummary>>>,
+    selected: boolean,
+    now: number,
+  ) {
+    row.fromCache = true;
+    row.readAt = saved.time;
+    row.counts = saved.counts;
+    const due = Math.min(now, saved.time) + 300000;
+    row.nextRead = due <= now ? 0 : due;
+    if (!selected && row.nextRead > 0) row.initial = false;
+  }
+
   needsCache() {
     return this.selected === null
       ? Array.from(this.boards.values()).some((b) => !b.cached)
@@ -200,12 +229,7 @@ export class RegisteredBoards {
         row.cached = true;
         if (!(prior || saved)) return false;
         if (saved && (!prior || saved.time >= prior.fetchedAtMs)) {
-          row.fromCache = true;
-          row.readAt = saved.time;
-          row.counts = saved.counts;
-          const due = Math.min(now, saved.time) + 300000;
-          row.nextRead = due <= now ? 0 : due;
-          if (!selected && row.nextRead > 0) row.initial = false;
+          this.applySummary(row, saved, selected, now);
         }
         if (!prior) return true;
         if (selected) this.detail = { ...prior.factory, id, fromCache: true };

@@ -8,7 +8,8 @@ import { type GuideLink, guideLinks, guideTarget } from '../guide.ts';
  */
 
 import { ABOUT_LINKS, ABOUT_TITLE, ABOUT_TRIGGER_ID } from '../about.ts';
-import { allFactoriesDecisionHint, decisionTotal } from '../factory/totals.ts';
+import { factoryHome } from '../factory/activity.ts';
+import { decisionBadge } from '../factory/totals.ts';
 import { formatEventTitle } from '../format/event.ts';
 import { formatClock } from '../format/time.ts';
 import {
@@ -68,6 +69,7 @@ interface BuildFocusPathInput {
   readonly narrowWindow: boolean;
   readonly inspectorOpen: boolean;
   readonly factoryBoardConfigured: boolean;
+  readonly nowMs?: number;
   readonly replayEventId: string | null;
   readonly actionNotice: string | null;
   readonly modePresentation: ShellModePresentation;
@@ -197,21 +199,19 @@ function appendTopBarStops(stops: FocusStop[], input: BuildFocusPathInput): void
     !showsFactoryOverview(input.snapshot, input.tab, input.factoryId)
   ) {
     const current = activeFactory(input.snapshot, input.index, input.factoryId);
-    const { unread } = decisionTotal(input.snapshot.factories, current);
-    stops.push({
-      id: 'shell:decisions',
-      orientation: 'single',
-      members: [
-        {
-          id: 'top-factory-decisions',
-          target: { kind: 'decisions' },
-          hint:
-            current === null
-              ? allFactoriesDecisionHint(unread)
-              : 'Factory cards awaiting decision (kept separate from live agent alerts)',
-        },
-      ],
-    });
+    const badge = decisionBadge(input.snapshot.factories, current);
+    if (badge)
+      stops.push({
+        id: 'shell:decisions',
+        orientation: 'single',
+        members: [
+          {
+            id: 'top-factory-decisions',
+            target: { kind: 'decisions' },
+            hint: badge.hint,
+          },
+        ],
+      });
   }
 
   stops.push({
@@ -326,13 +326,18 @@ function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
       hint: `${coldStartSystem.heading} · ${coldStartSystem.system.name} (${coldStartSystem.machineName})`,
     });
   }
-  if (tab === 'universe' && (snapshot.registered || !factoryBoardConfigured) && showLowerCards) {
+  if (
+    (tab === 'universe' || (tab === 'tree' && input.compactMap)) &&
+    (snapshot.registered || !factoryBoardConfigured) &&
+    showLowerCards
+  ) {
+    const home = factoryHome(snapshot, input.nowMs ?? snapshot.capturedAtMs);
     railMembers.push({
       id: 'rail-board-setup',
-      target: snapshot.factories.length
-        ? { kind: 'tab', tab: 'factories' }
-        : { kind: 'settings-section', section: 'factories' },
-      hint: snapshot.factories.length ? 'Open Factories' : 'No factories yet, add one',
+      target: home.settings
+        ? { kind: 'settings-section', section: 'factories' }
+        : { kind: 'tab', tab: 'factories' },
+      hint: home.hint,
     });
   }
   if (showLowerCards && tab === 'universe' && scale === 'planet') {

@@ -1,6 +1,6 @@
 import { BURNDOWN_BLUEPRINT } from '../blueprint.data.ts';
-import { formatAge } from '../format/time.ts';
-import type { Factory } from '../types.ts';
+import { formatAge, formatShortAge } from '../format/time.ts';
+import type { Factory, SimianSpaceSnapshot } from '../types.ts';
 import { overviewCounts, overviewRoles } from './totals.ts';
 
 const DAY = 86400000;
@@ -111,6 +111,43 @@ export function bandRange(offset: number, column: number, columns: number, total
     Math.max(0, Math.round(offset / (column + 8))),
   );
   return { first, end: Math.min(total, first + columns) };
+}
+
+/** The rail, compact button, and keyboard hint share the same local evidence. */
+export function factoryHome(snapshot: SimianSpaceSnapshot, now: number) {
+  const status = snapshot.factoryRegister ?? snapshot.factories.length;
+  if (status === 'pending')
+    return { line: '', detail: '', label: '', hint: 'Factories', settings: false };
+  if (status === 'failed')
+    return {
+      line: 'The list cannot be read',
+      detail: 'Settings  →',
+      label: '!',
+      hint: 'The list cannot be read · Settings, Factories',
+      settings: true,
+    };
+  if (!status)
+    return {
+      line: 'No factories yet,',
+      detail: 'add one  →',
+      label: '+',
+      hint: 'No factories yet, add one',
+      settings: true,
+    };
+  const moving = snapshot.factories.filter(
+    (f) => f.summary !== null && factoryActivity(f, now).moving,
+  );
+  const oldest = moving.reduce((time, f) => Math.min(time, f.refreshedAtMs), now);
+  const age = now - oldest > 300000 ? formatShortAge(oldest, now) : null;
+  const detail = moving.length ? `${moving.length} moving${age ? ` · ${age} ago` : ''}` : '';
+  const line = `${status} registered`;
+  return {
+    line,
+    detail,
+    label: String(status),
+    hint: ['Factories', line, detail].filter(Boolean).join(' · '),
+    settings: false,
+  };
 }
 
 function overviewRows(counts: Factory['summary']) {

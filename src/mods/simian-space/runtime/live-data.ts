@@ -106,7 +106,10 @@ export class LiveData {
       this.agentUsage.maybePoll(input, tickHost);
       this.agentAway.maybePoll(input, tickHost);
     }
-    if (!this.factoryLoader.maybeAutoRefresh(tickHost, this.snapshots.nowMs)) {
+    if (
+      nav.camera.tab !== 'factories' ||
+      !this.factoryLoader.maybeAutoRefresh(tickHost, this.snapshots.nowMs)
+    ) {
       cx.notify();
     }
   }
@@ -130,14 +133,14 @@ export class LiveData {
     }
   }
 
-  leaveDemo(cx: Context): boolean {
+  leaveDemo(cx: Context, inFactories = false): boolean {
     const host = loaderHost(cx);
     if (!isChecking()) {
       const input = readHerdrInput();
       this.agentUsage.maybePoll(input, host);
       this.agentAway.maybePoll(input, host);
     }
-    return this.factoryLoader.maybeAutoRefresh(host, Date.now());
+    return inFactories && this.factoryLoader.maybeAutoRefresh(host, Date.now());
   }
 
   current(demoMode: boolean): { snapshot: SimianSpaceSnapshot; index: SnapshotIndex } {
@@ -146,6 +149,7 @@ export class LiveData {
       this.factoryLoader.snapshot().activeFactory,
       this.liveFactories.factories,
       this.agentUsage,
+      this.liveFactories.registerStatus,
     );
   }
 
@@ -179,6 +183,7 @@ export class LiveData {
   syncView(nav: NavState, cx: Context): void {
     const camera = nav.camera;
     const active = !nav.demoMode && camera.tab === 'factories' && !isChecking();
+    if (!(nav.demoMode || isChecking())) this.liveFactories.prime(loaderHost(cx));
     this.liveFactories.visit(active, active ? camera.factoryId : null, loaderHost(cx));
     this.factorySettings.visitGuide(
       !isChecking() && cameraFields(camera).settingsSection === 'guide',
