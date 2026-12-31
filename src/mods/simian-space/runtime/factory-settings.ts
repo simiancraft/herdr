@@ -266,10 +266,11 @@ export class FactorySettings {
   }
 
   addExistingRepositoryBoard(entry: RepositoryEntry, cx: Context) {
-    this.run(loaderHost(cx), 'Adding board…', async (current) => {
+    this.run(loaderHost(cx), 'Adding board…', async (current, task) => {
       const ok = await this.provisioning.addExistingBoard({
         entry,
         current,
+        notify: () => task.notify(),
         registerBoard: (board) => this.registerProvisionedBoard(board, current),
       });
       if (!current()) return;
@@ -278,8 +279,12 @@ export class FactorySettings {
   }
 
   checkRepositoryAfterTimeout(entry: RepositoryEntry, cx: Context) {
-    this.run(loaderHost(cx), 'Checking boards on GitHub…', async (current) => {
-      const status = await this.provisioning.checkBoardsAfterTimeout({ entry, current });
+    this.run(loaderHost(cx), 'Checking boards on GitHub…', async (current, task) => {
+      const status = await this.provisioning.checkBoardsAfterTimeout({
+        entry,
+        current,
+        notify: () => task.notify(),
+      });
       if (!current()) return;
       this.message =
         status === 'found'

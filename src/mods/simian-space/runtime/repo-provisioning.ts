@@ -8,13 +8,15 @@ import type { Context } from 'gpui-kit';
 import { createKitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
 import type { FactoryLoaderHost } from '../io/async-host.ts';
 import type { CacheDeps } from '../io/cache.ts';
-import { discoverBoards, type FoundBoard } from '../io/discover-boards.ts';
+import { discoverBoards } from '../io/discover-boards.ts';
 import type { ExecFn } from '../io/github.ts';
 import {
+  type BoardReadBack,
   findMatchingCheckouts,
+  findOwnerBoardsByTitle,
   findSkillDir,
   pickLocalFolder,
-  readBoardItemCount,
+  readBoard,
   runBoardCreate,
   runBoardDryRun,
   runLanesSetup,
@@ -63,6 +65,12 @@ export interface ProvisioningDeps {
   readonly pointerRetryDelaysMs?: readonly number[] | undefined;
 }
 
+/** A board found on GitHub: its cleaned title and its address. */
+interface LocatedBoard {
+  readonly name: string;
+  readonly url: string;
+}
+
 const ACTIVE_PROVISIONS = new Set<string>();
 /** Four 3 s pauses (five dry-run attempts over ~15 s) while waiting for GitHub project list lag. */
 const DEFAULT_POINTER_RETRY_DELAYS_MS: readonly number[] = [3_000, 3_000, 3_000, 3_000];
@@ -75,6 +83,8 @@ export class RepoProvisioning {
   copiedKey = '';
   lastWarning: ProvisionStopNotice | null = null;
   readonly stepByRepo = new Map<string, ProvisionActiveStep>();
+  /** Repositories whose card waits for a read of GitHub (Check boards or a board read-back). */
+  readonly checkingByRepo = new Set<string>();
   readonly stopByRepo = new Map<string, ProvisionStopNotice>();
   readonly checkoutChoicesByRepo = new Map<string, readonly CheckoutCandidate[]>();
   readonly skillChoicesByRepo = new Map<string, readonly string[]>();
@@ -93,6 +103,10 @@ export class RepoProvisioning {
 
   isRunningLocally(id: string): boolean {
     return ACTIVE_PROVISIONS.has(id);
+  }
+
+  isCheckingGitHub(id: string): boolean {
+    return this.checkingByRepo.has(id);
   }
 
   reset(): void {
@@ -482,12 +496,12 @@ export class RepoProvisioning {
       if (plan.dryRun.exists !== null) {
         this.stepByRepo.set(entry.id, 'added');
         params.host.notify();
-        const found = await this.verifyBoardViaDiscovery(
-          entry.machine,
+        const found = await this.readOpenBoard(
+          entry.id,
           plan.dryRun.exists.url,
-          plan.dryRun.title,
+          entry.machine,
           params.current,
-          plan.dryRun.owner,
+          () => params.host.notify(),
         );
         if (!found) {
           this.stopByRepo.set(
@@ -592,6 +606,7 @@ export class RepoProvisioning {
         hasConfigOnDefaultBranch: entry.hasConfigOnDefaultBranch === true,
         boardUrl,
         boardTitle,
+        expectedBoardTitle: plan.dryRun.title,
         expectedBoardOwner: plan.dryRun.owner,
         linkWarning,
         current: params.current,
@@ -671,21 +686,6 @@ export class RepoProvisioning {
         this.deps.cache,
       );
 
-      let boardUrl = fresh.boardUrl ?? null;
-      let boardTitle = fresh.boardTitle ?? fresh.expectedBoardTitle ?? null;
-      if (!boardUrl) {
-        const discovered = await this.findExactExpectedBoard(
-          fresh.machine,
-          fresh.expectedBoardTitle ?? fresh.boardTitle ?? null,
-          fresh.expectedBoardOwner ?? null,
-          params.current,
-        );
-        if (discovered) {
-          boardUrl = discovered.url;
-          boardTitle = discovered.name;
-        }
-      }
-
       return await this.runLanesAndRegister({
         entryId: fresh.id,
         repository: fresh.repository,
@@ -694,8 +694,9 @@ export class RepoProvisioning {
         folder: fresh.folder,
         skillDir: skillProbe.path,
         hasConfigOnDefaultBranch: fresh.hasConfigOnDefaultBranch === true,
-        boardUrl,
-        boardTitle,
+        boardUrl: fresh.boardUrl ?? null,
+        boardTitle: fresh.boardTitle ?? fresh.expectedBoardTitle ?? null,
+        expectedBoardTitle: fresh.expectedBoardTitle ?? fresh.boardTitle ?? null,
         expectedBoardOwner: fresh.expectedBoardOwner ?? null,
         linkWarning: fresh.linkWarning ?? null,
         current: params.current,
@@ -713,6 +714,7 @@ export class RepoProvisioning {
   async addExistingBoard(params: {
     readonly entry: RepositoryEntry;
     readonly current: () => boolean;
+    readonly notify?: (() => void) | undefined;
     readonly registerBoard: (board: {
       readonly name: string;
       readonly repository: string;
@@ -723,13 +725,21 @@ export class RepoProvisioning {
     }) => Promise<boolean>;
   }): Promise<boolean> {
     const { entry } = params;
-    const found = await this.verifyBoardViaDiscovery(
-      entry.machine,
-      entry.boardUrl ?? null,
-      entry.boardTitle ?? entry.expectedBoardTitle ?? null,
-      params.current,
-      entry.expectedBoardOwner ?? null,
-    );
+    const boardUrl = entry.boardUrl ?? null;
+    const found: LocatedBoard | null = boardUrl
+      ? await this.readOpenBoard(entry.id, boardUrl, entry.machine, params.current, params.notify)
+      : await this.whileChecking(entry.id, params.notify, async () => {
+          try {
+            return await this.findExactExpectedBoard(
+              entry.machine,
+              entry.expectedBoardTitle ?? entry.boardTitle ?? null,
+              entry.expectedBoardOwner ?? null,
+              params.current,
+            );
+          } catch {
+            return null;
+          }
+        });
     if (!found) {
       this.stopByRepo.set(
         entry.id,
@@ -774,20 +784,31 @@ export class RepoProvisioning {
    * Checks GitHub after a timeout, failed real run, or broken `creating` lock before allowing any retry.
    * Matches ONLY the exact board title and owner recorded from `--dry-run`.
    * While the lock is still valid, `found` counts immediately, while `absent` waits until expiry.
+   * A failed or incomplete read throws and leaves the entry and its lock as they were.
    */
-  async checkBoardsAfterTimeout(params: {
+  checkBoardsAfterTimeout(params: {
     readonly entry: RepositoryEntry;
     readonly current: () => boolean;
+    readonly notify?: (() => void) | undefined;
   }): Promise<'found' | 'absent' | 'waiting'> {
+    return this.whileChecking(params.entry.id, params.notify, () =>
+      this.checkBoardsNow(params.entry, params.current),
+    );
+  }
+
+  private async checkBoardsNow(
+    entry: RepositoryEntry,
+    current: () => boolean,
+  ): Promise<'found' | 'absent' | 'waiting'> {
     const latest = await this.loadLocal();
-    const fresh = latest.entries.find((e) => e.id === params.entry.id) ?? params.entry;
+    const fresh = latest.entries.find((e) => e.id === entry.id) ?? entry;
     const expectedTitle = fresh.expectedBoardTitle ?? fresh.boardTitle ?? null;
     const expectedOwner = fresh.expectedBoardOwner ?? null;
     const found = await this.findExactExpectedBoard(
       fresh.machine,
       expectedTitle,
       expectedOwner,
-      params.current,
+      current,
     );
     if (found) {
       this.register = await changeRepositoryRegister(
@@ -846,6 +867,7 @@ export class RepoProvisioning {
     readonly hasConfigOnDefaultBranch: boolean;
     readonly boardUrl: string | null;
     readonly boardTitle: string | null;
+    readonly expectedBoardTitle: string | null;
     readonly expectedBoardOwner: string | null;
     readonly linkWarning: string | null;
     readonly current: () => boolean;
@@ -861,52 +883,72 @@ export class RepoProvisioning {
   }): Promise<boolean> {
     this.stepByRepo.set(params.entryId, 'lanes');
     params.host.notify();
+    const notify = () => params.host.notify();
+
+    // Without a known address, look for the exact expected title at the expected owner only.
+    let knownUrl = params.boardUrl;
+    let knownTitle = params.boardTitle;
+    if (!knownUrl) {
+      const located = await this.whileChecking(params.entryId, notify, async () => {
+        try {
+          return await this.findExactExpectedBoard(
+            params.machine,
+            params.expectedBoardTitle ?? params.boardTitle,
+            params.expectedBoardOwner,
+            params.current,
+          );
+        } catch {
+          return null;
+        }
+      });
+      if (located) {
+        knownUrl = located.url;
+        knownTitle = located.name;
+      }
+    }
+    if (!knownUrl) {
+      await this.updateRegister({
+        kind: 'release-lock',
+        id: params.entryId,
+        phase: 'lanes-missing',
+      });
+      this.stopByRepo.set(params.entryId, describeProvisionStop('lanes-missing'));
+      return false;
+    }
 
     // Own read of the board before running lanes.ts: only items.totalCount === 0 allows it.
-    let targetBoard = await this.verifyBoardViaDiscovery(
+    const counted = await this.readOpenBoard(
+      params.entryId,
+      knownUrl,
       params.machine,
-      params.boardUrl,
-      params.boardTitle,
       params.current,
-      params.expectedBoardOwner,
+      notify,
     );
-    const urlForCount = targetBoard?.url ?? params.boardUrl;
-    if (!urlForCount) {
+    if (!counted) {
       await this.updateRegister({
         kind: 'release-lock',
         id: params.entryId,
         phase: 'lanes-missing',
+        boardUrl: knownUrl,
+        boardTitle: knownTitle,
       });
       this.stopByRepo.set(params.entryId, describeProvisionStop('lanes-missing'));
       return false;
     }
+    const urlForCount = counted.url;
+    const titleForCount = counted.name;
 
-    let itemCount: number;
-    try {
-      itemCount = await readBoardItemCount(urlForCount, params.machine, this.deps.exec);
-    } catch {
+    if (counted.itemCount > 0) {
       await this.updateRegister({
         kind: 'release-lock',
         id: params.entryId,
         phase: 'lanes-missing',
         boardUrl: urlForCount,
-        boardTitle: targetBoard?.name ?? params.boardTitle,
-      });
-      this.stopByRepo.set(params.entryId, describeProvisionStop('lanes-missing'));
-      return false;
-    }
-
-    if (itemCount > 0) {
-      await this.updateRegister({
-        kind: 'release-lock',
-        id: params.entryId,
-        phase: 'lanes-missing',
-        boardUrl: urlForCount,
-        boardTitle: targetBoard?.name ?? params.boardTitle,
+        boardTitle: titleForCount,
       });
       this.stopByRepo.set(
         params.entryId,
-        describeProvisionStop('board-has-cards', { cardCount: itemCount }),
+        describeProvisionStop('board-has-cards', { cardCount: counted.itemCount }),
       );
       return false;
     }
@@ -933,7 +975,7 @@ export class RepoProvisioning {
           id: params.entryId,
           phase: 'lanes-missing',
           boardUrl: urlForCount,
-          boardTitle: targetBoard?.name ?? params.boardTitle,
+          boardTitle: titleForCount,
         });
         this.stopByRepo.set(
           params.entryId,
@@ -952,7 +994,7 @@ export class RepoProvisioning {
             id: params.entryId,
             phase: 'lanes-missing',
             boardUrl: urlForCount,
-            boardTitle: targetBoard?.name ?? params.boardTitle,
+            boardTitle: titleForCount,
           });
           this.stopByRepo.set(
             params.entryId,
@@ -977,7 +1019,7 @@ export class RepoProvisioning {
         id: params.entryId,
         phase: 'lanes-missing',
         boardUrl: urlForCount,
-        boardTitle: targetBoard?.name ?? params.boardTitle,
+        boardTitle: titleForCount,
       });
       this.stopByRepo.set(params.entryId, describeProvisionStop('board-not-listed-yet'));
       return false;
@@ -1002,7 +1044,7 @@ export class RepoProvisioning {
         id: params.entryId,
         phase: 'lanes-missing',
         boardUrl: urlForCount,
-        boardTitle: targetBoard?.name ?? params.boardTitle,
+        boardTitle: titleForCount,
       });
       this.stopByRepo.set(
         params.entryId,
@@ -1028,7 +1070,7 @@ export class RepoProvisioning {
         id: params.entryId,
         phase: 'lanes-missing',
         boardUrl: urlForCount,
-        boardTitle: targetBoard?.name ?? params.boardTitle,
+        boardTitle: titleForCount,
       });
       this.stopByRepo.set(
         params.entryId,
@@ -1041,15 +1083,15 @@ export class RepoProvisioning {
       return false;
     }
 
-    // Step 3: read back via discovery (own read, not script text), register factory, remove repo.
+    // Step 3: read the board back by its address (own read, not script text), register, remove repo.
     this.stepByRepo.set(params.entryId, 'added');
     params.host.notify();
-    targetBoard = await this.verifyBoardViaDiscovery(
-      params.machine,
+    const targetBoard = await this.readOpenBoard(
+      params.entryId,
       urlForCount,
-      targetBoard?.name ?? params.boardTitle,
+      params.machine,
       params.current,
-      params.expectedBoardOwner,
+      notify,
     );
     if (!targetBoard) {
       await this.updateRegister({
@@ -1057,7 +1099,7 @@ export class RepoProvisioning {
         id: params.entryId,
         phase: 'lanes-missing',
         boardUrl: urlForCount,
-        boardTitle: params.boardTitle,
+        boardTitle: titleForCount,
       });
       this.stopByRepo.set(
         params.entryId,
@@ -1107,38 +1149,69 @@ export class RepoProvisioning {
     return true;
   }
 
-  private async verifyBoardViaDiscovery(
-    machine: string | null,
-    expectedUrl: string | null,
-    expectedTitle: string | null,
-    current: () => boolean,
-    expectedOwner: string | null = null,
-  ): Promise<FoundBoard | null> {
-    const { boards } = await discoverBoards(machine, current, this.deps.exec);
-    if (expectedUrl) {
-      const byUrl = boards.find((b) => b.url.toLowerCase() === expectedUrl.toLowerCase());
-      if (byUrl) return byUrl;
+  /** Marks the repository's card as waiting for GitHub while `work` runs. */
+  private async whileChecking<T>(
+    id: string,
+    notify: (() => void) | undefined,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    this.checkingByRepo.add(id);
+    notify?.();
+    try {
+      return await work();
+    } finally {
+      this.checkingByRepo.delete(id);
+      notify?.();
     }
-    if (expectedTitle && expectedOwner) {
-      const byExact = boards.find(
-        (b) => b.name === expectedTitle && b.owner.toLowerCase() === expectedOwner.toLowerCase(),
-      );
-      if (byExact) return byExact;
-    }
-    return null;
   }
 
+  /**
+   * Reads a board whose address is known in one query. Returns null when the read failed,
+   * was incomplete, `current()` turned false, or the board is closed.
+   */
+  private readOpenBoard(
+    id: string,
+    url: string,
+    machine: string | null,
+    current: () => boolean,
+    notify: (() => void) | undefined,
+  ): Promise<BoardReadBack | null> {
+    return this.whileChecking(id, notify, async () => {
+      try {
+        const board = await readBoard(url, machine, current, this.deps.exec);
+        return board.closed ? null : board;
+      } catch {
+        return null;
+      }
+    });
+  }
+
+  /**
+   * Looks for the open board with the exact expected title (case-insensitive) at the expected
+   * owner, reading only that owner's boards matching the title. Older entries without a
+   * recorded title or owner fall back to the full discovery. Returns null only after GitHub
+   * was read completely; a failed or incomplete read throws.
+   */
   private async findExactExpectedBoard(
     machine: string | null,
     expectedTitle: string | null,
     expectedOwner: string | null,
     current: () => boolean,
-  ): Promise<FoundBoard | null> {
-    if (!(expectedTitle && expectedOwner)) return null;
-    const { boards } = await discoverBoards(machine, current, this.deps.exec);
-    const ownerLower = expectedOwner.toLowerCase();
-    return (
-      boards.find((b) => b.name === expectedTitle && b.owner.toLowerCase() === ownerLower) ?? null
-    );
+  ): Promise<LocatedBoard | null> {
+    if (expectedTitle && expectedOwner) {
+      const matches = await findOwnerBoardsByTitle(
+        expectedOwner,
+        expectedTitle,
+        machine,
+        current,
+        this.deps.exec,
+      );
+      return matches[0] ?? null;
+    }
+    const { boards, warnings } = await discoverBoards(machine, current, this.deps.exec);
+    if (!current() || warnings.length > 0) throw new Error('Incomplete board list.');
+    if (!expectedTitle) return null;
+    const titleLower = expectedTitle.trim().toLowerCase();
+    return boards.find((b) => b.name.toLowerCase() === titleLower) ?? null;
   }
 }

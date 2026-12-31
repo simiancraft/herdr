@@ -63653,10 +63653,12 @@ function renderRepositoryCard(params) {
   const activeLock = isProvisionLockActive(entry, now);
   const brokenLock = isProvisionLockBroken(entry, now);
   const runningLocally = prov.isRunningLocally(entry.id);
+  const checkingGitHub = prov.isCheckingGitHub(entry.id);
   const activeStep = prov.stepByRepo.get(entry.id);
   const rawStop = prov.stopByRepo.get(entry.id);
   const effectiveStop = entry.folder && (rawStop?.kind === "no-checkout" || rawStop?.kind === "checkout-search-timeout" || rawStop?.kind === "multiple-checkouts") ? void 0 : rawStop;
-  const stop = runningLocally ? void 0 : effectiveStop ?? (entry.phase === "creating" ? brokenLock ? {
+  const quiet = runningLocally || checkingGitHub;
+  const stop = quiet ? void 0 : effectiveStop ?? (entry.phase === "creating" ? brokenLock ? {
     kind: "timeout",
     sentence: "It is unknown whether the board was created.",
     nextStep: "Press Check boards to read GitHub before trying again."
@@ -63672,7 +63674,8 @@ function renderRepositoryCard(params) {
   const choices = prov.checkoutChoicesByRepo.get(entry.id) ?? [];
   const skillChoices = prov.skillChoicesByRepo.get(entry.id) ?? [];
   const spaceFolders = collectSpaceFolders(snapshot, entry.machine);
-  const statusLine = runningLocally ? activeStep === "lanes" ? "Writing the lanes…" : activeStep === "added" ? "Reading the board back from GitHub…" : "Creating the board…" : entry.phase === "creating" ? "Board state unknown" : activeLock ? "Setting up board…" : entry.phase === "lanes-missing" ? "Board created, lanes not finished" : "Added, board not created yet";
+  const stepLine = runningLocally ? activeStep === "lanes" ? "Writing the lanes…" : activeStep === "added" ? "Reading the board back from GitHub…" : "Creating the board…" : entry.phase === "creating" ? "Board state unknown" : activeLock ? "Setting up board…" : entry.phase === "lanes-missing" ? "Board created, lanes not finished" : "Added, board not created yet";
+  const statusLine = checkingGitHub ? "Checking GitHub…" : stepLine;
   const card3 = card2(t, {
     id: `registration-repo-${entry.id}`,
     surface: "card",
@@ -63694,7 +63697,7 @@ function renderRepositoryCard(params) {
       })
     );
   }
-  if (runningLocally) {
+  if (quiet) {
     return card3;
   }
   if (choices.length > 1) {
@@ -110127,12 +110130,14 @@ async function runBoardDryRun(params) {
     return { ok: false, stopKind, detail: msg };
   }
 }
-async function readBoardItemCount(boardUrl, machine, run2 = exec4) {
+var BOARD_READ_TIMEOUT_MS = 2e4;
+var BOARD_SEARCH_MAX_PAGES = 20;
+async function readBoard(boardUrl, machine, current, run2 = exec4) {
   if (checking11()) throw new Error("Unavailable during check mode.");
   const target = parseBoardUrl(boardUrl);
   if (!target) throw new Error("Invalid board address.");
   const ownerField = target.ownerType === "org" ? "organization" : "user";
-  const query = `query($owner:String!,$number:Int!){${ownerField}(login:$owner){projectV2(number:$number){items{totalCount}}}}`;
+  const query = `query($owner:String!,$number:Int!){${ownerField}(login:$owner){projectV2(number:$number){title url closed items{totalCount} repositories(first:50){nodes{nameWithOwner}}}}}`;
   const res = await run2(
     "gh",
     [
@@ -110145,14 +110150,15 @@ async function readBoardItemCount(boardUrl, machine, run2 = exec4) {
       "-F",
       `number=${target.number}`
     ],
-    { on: machine, timeout: 2e4 }
+    { on: machine, timeout: BOARD_READ_TIMEOUT_MS }
   );
+  if (!current()) throw new Error("Could not read the board from GitHub.");
   if (res.code !== 0) {
     throw new Error(
       extractFailureDetail(res.stderr, res.stdout) || "Could not read board card count."
     );
   }
-  const raw = JSON.parse(res.stdout);
+  const raw = parseJson(res.stdout);
   const data = isRecord(raw) && !raw.errors && isRecord(raw.data) ? raw.data : null;
   const ownerNode = data?.[ownerField];
   const project4 = isRecord(ownerNode) ? ownerNode.projectV2 : null;
@@ -110161,7 +110167,78 @@ async function readBoardItemCount(boardUrl, machine, run2 = exec4) {
   if (typeof totalCount !== "number" || !Number.isInteger(totalCount) || totalCount < 0) {
     throw new Error("Could not read board card count.");
   }
-  return totalCount;
+  if (!isRecord(project4) || typeof project4.title !== "string" || typeof project4.closed !== "boolean")
+    throw new Error("Could not read the board from GitHub.");
+  const returned = typeof project4.url === "string" ? parseBoardUrl(project4.url) : null;
+  if (!returned || returned.number !== target.number)
+    throw new Error("Could not read the board from GitHub.");
+  const linked = [];
+  const repos = project4.repositories;
+  if (isRecord(repos) && Array.isArray(repos.nodes)) {
+    for (const repo of repos.nodes) {
+      if (!isRecord(repo) || typeof repo.nameWithOwner !== "string") continue;
+      const slug = repo.nameWithOwner.trim().toLowerCase();
+      if (slug) linked.push(slug);
+    }
+  }
+  return {
+    url: returned.url,
+    owner: returned.owner,
+    name: cleanBoardTitle(project4.title, returned.number),
+    closed: project4.closed,
+    itemCount: totalCount,
+    linkedRepositories: linked
+  };
+}
+async function findOwnerBoardsByTitle(owner, title2, machine, current, run2 = exec4) {
+  if (checking11()) throw new Error("Unavailable during check mode.");
+  const wanted = title2.trim();
+  const ownerLower = owner.trim().toLowerCase();
+  if (!(wanted && ownerLower)) throw new Error("Cannot read the board list.");
+  const wantedLower = wanted.toLowerCase();
+  const query = "query($owner:String!,$title:String!,$cursor:String){repositoryOwner(login:$owner){login ... on ProjectV2Owner{projectsV2(first:50,after:$cursor,query:$title){pageInfo{hasNextPage endCursor} nodes{title url closed}}}}}";
+  const matches = [];
+  const seen = /* @__PURE__ */ new Set();
+  let cursor = null;
+  for (let page = 0; page < BOARD_SEARCH_MAX_PAGES; page += 1) {
+    const args = [
+      "api",
+      "graphql",
+      "-f",
+      `query=${query}`,
+      "-f",
+      `owner=${owner.trim()}`,
+      "-f",
+      `title=${wanted}`
+    ];
+    if (cursor) args.push("-f", `cursor=${cursor}`);
+    const res = await run2("gh", args, { on: machine, timeout: BOARD_READ_TIMEOUT_MS });
+    if (!current()) throw new Error("Incomplete board list.");
+    if (res.code !== 0)
+      throw new Error("Check the GitHub login and project permissions on this machine.");
+    const raw = parseJson(res.stdout);
+    const data = isRecord(raw) && !raw.errors && isRecord(raw.data) ? raw.data : null;
+    const ownerNode = data?.repositoryOwner;
+    const projects = isRecord(ownerNode) ? ownerNode.projectsV2 : null;
+    if (!(isRecord(projects) && Array.isArray(projects.nodes) && isRecord(projects.pageInfo)))
+      throw new Error("Cannot read the board list.");
+    for (const item of projects.nodes) {
+      if (!isRecord(item) || item.closed !== false) continue;
+      if (typeof item.title !== "string" || typeof item.url !== "string") continue;
+      const target = parseBoardUrl(item.url);
+      if (!target || target.owner.toLowerCase() !== ownerLower) continue;
+      const name = cleanBoardTitle(item.title, target.number);
+      if (name.toLowerCase() !== wantedLower) continue;
+      matches.push({ name, url: target.url, owner: target.owner });
+    }
+    if (projects.pageInfo.hasNextPage !== true) return matches;
+    const next = projects.pageInfo.endCursor;
+    if (typeof next !== "string" || !next || seen.has(next))
+      throw new Error("Incomplete board list.");
+    seen.add(next);
+    cursor = next;
+  }
+  throw new Error("Incomplete board list.");
 }
 async function runBoardCreate(params) {
   const run2 = params.run ?? exec4;
@@ -110380,6 +110457,16 @@ async function checkoutHasConfigFile(folder, machine, run2 = exec4) {
     return stopKind === "machine-unavailable" ? "unavailable" : "missing";
   }
 }
+function cleanBoardTitle(title2, number) {
+  return title2.replace(/[\p{Cc}]/gu, " ").trim().slice(0, 128) || `Project ${number}`;
+}
+function parseJson(text2) {
+  try {
+    return JSON.parse(text2);
+  } catch {
+    return null;
+  }
+}
 
 // src/mods/simian-space/runtime/repo-provisioning.ts
 var ACTIVE_PROVISIONS = /* @__PURE__ */ new Set();
@@ -110391,6 +110478,8 @@ var RepoProvisioning = class {
   copiedKey = "";
   lastWarning = null;
   stepByRepo = /* @__PURE__ */ new Map();
+  /** Repositories whose card waits for a read of GitHub (Check boards or a board read-back). */
+  checkingByRepo = /* @__PURE__ */ new Set();
   stopByRepo = /* @__PURE__ */ new Map();
   checkoutChoicesByRepo = /* @__PURE__ */ new Map();
   skillChoicesByRepo = /* @__PURE__ */ new Map();
@@ -110406,6 +110495,9 @@ var RepoProvisioning = class {
   }
   isRunningLocally(id) {
     return ACTIVE_PROVISIONS.has(id);
+  }
+  isCheckingGitHub(id) {
+    return this.checkingByRepo.has(id);
   }
   reset() {
     this.register = null;
@@ -110731,12 +110823,12 @@ var RepoProvisioning = class {
       if (plan.dryRun.exists !== null) {
         this.stepByRepo.set(entry.id, "added");
         params.host.notify();
-        const found = await this.verifyBoardViaDiscovery(
-          entry.machine,
+        const found = await this.readOpenBoard(
+          entry.id,
           plan.dryRun.exists.url,
-          plan.dryRun.title,
+          entry.machine,
           params.current,
-          plan.dryRun.owner
+          () => params.host.notify()
         );
         if (!found) {
           this.stopByRepo.set(
@@ -110827,6 +110919,7 @@ var RepoProvisioning = class {
         hasConfigOnDefaultBranch: entry.hasConfigOnDefaultBranch === true,
         boardUrl,
         boardTitle,
+        expectedBoardTitle: plan.dryRun.title,
         expectedBoardOwner: plan.dryRun.owner,
         linkWarning,
         current: params.current,
@@ -110888,20 +110981,6 @@ var RepoProvisioning = class {
         { kind: "acquire-lock", id: fresh.id, phase: "lanes-missing", nowMs },
         this.deps.cache
       );
-      let boardUrl = fresh.boardUrl ?? null;
-      let boardTitle = fresh.boardTitle ?? fresh.expectedBoardTitle ?? null;
-      if (!boardUrl) {
-        const discovered = await this.findExactExpectedBoard(
-          fresh.machine,
-          fresh.expectedBoardTitle ?? fresh.boardTitle ?? null,
-          fresh.expectedBoardOwner ?? null,
-          params.current
-        );
-        if (discovered) {
-          boardUrl = discovered.url;
-          boardTitle = discovered.name;
-        }
-      }
       return await this.runLanesAndRegister({
         entryId: fresh.id,
         repository: fresh.repository,
@@ -110910,8 +110989,9 @@ var RepoProvisioning = class {
         folder: fresh.folder,
         skillDir: skillProbe.path,
         hasConfigOnDefaultBranch: fresh.hasConfigOnDefaultBranch === true,
-        boardUrl,
-        boardTitle,
+        boardUrl: fresh.boardUrl ?? null,
+        boardTitle: fresh.boardTitle ?? fresh.expectedBoardTitle ?? null,
+        expectedBoardTitle: fresh.expectedBoardTitle ?? fresh.boardTitle ?? null,
         expectedBoardOwner: fresh.expectedBoardOwner ?? null,
         linkWarning: fresh.linkWarning ?? null,
         current: params.current,
@@ -110927,13 +111007,19 @@ var RepoProvisioning = class {
   /** Registers an already-created board without running `lanes.ts` (for boards with cards). */
   async addExistingBoard(params) {
     const { entry } = params;
-    const found = await this.verifyBoardViaDiscovery(
-      entry.machine,
-      entry.boardUrl ?? null,
-      entry.boardTitle ?? entry.expectedBoardTitle ?? null,
-      params.current,
-      entry.expectedBoardOwner ?? null
-    );
+    const boardUrl = entry.boardUrl ?? null;
+    const found = boardUrl ? await this.readOpenBoard(entry.id, boardUrl, entry.machine, params.current, params.notify) : await this.whileChecking(entry.id, params.notify, async () => {
+      try {
+        return await this.findExactExpectedBoard(
+          entry.machine,
+          entry.expectedBoardTitle ?? entry.boardTitle ?? null,
+          entry.expectedBoardOwner ?? null,
+          params.current
+        );
+      } catch {
+        return null;
+      }
+    });
     if (!found) {
       this.stopByRepo.set(
         entry.id,
@@ -110976,17 +111062,25 @@ var RepoProvisioning = class {
    * Checks GitHub after a timeout, failed real run, or broken `creating` lock before allowing any retry.
    * Matches ONLY the exact board title and owner recorded from `--dry-run`.
    * While the lock is still valid, `found` counts immediately, while `absent` waits until expiry.
+   * A failed or incomplete read throws and leaves the entry and its lock as they were.
    */
-  async checkBoardsAfterTimeout(params) {
+  checkBoardsAfterTimeout(params) {
+    return this.whileChecking(
+      params.entry.id,
+      params.notify,
+      () => this.checkBoardsNow(params.entry, params.current)
+    );
+  }
+  async checkBoardsNow(entry, current) {
     const latest = await this.loadLocal();
-    const fresh = latest.entries.find((e) => e.id === params.entry.id) ?? params.entry;
+    const fresh = latest.entries.find((e) => e.id === entry.id) ?? entry;
     const expectedTitle = fresh.expectedBoardTitle ?? fresh.boardTitle ?? null;
     const expectedOwner = fresh.expectedBoardOwner ?? null;
     const found = await this.findExactExpectedBoard(
       fresh.machine,
       expectedTitle,
       expectedOwner,
-      params.current
+      current
     );
     if (found) {
       this.register = await changeRepositoryRegister(
@@ -111034,15 +111128,28 @@ var RepoProvisioning = class {
   async runLanesAndRegister(params) {
     this.stepByRepo.set(params.entryId, "lanes");
     params.host.notify();
-    let targetBoard = await this.verifyBoardViaDiscovery(
-      params.machine,
-      params.boardUrl,
-      params.boardTitle,
-      params.current,
-      params.expectedBoardOwner
-    );
-    const urlForCount = targetBoard?.url ?? params.boardUrl;
-    if (!urlForCount) {
+    const notify = () => params.host.notify();
+    let knownUrl = params.boardUrl;
+    let knownTitle = params.boardTitle;
+    if (!knownUrl) {
+      const located = await this.whileChecking(params.entryId, notify, async () => {
+        try {
+          return await this.findExactExpectedBoard(
+            params.machine,
+            params.expectedBoardTitle ?? params.boardTitle,
+            params.expectedBoardOwner,
+            params.current
+          );
+        } catch {
+          return null;
+        }
+      });
+      if (located) {
+        knownUrl = located.url;
+        knownTitle = located.name;
+      }
+    }
+    if (!knownUrl) {
       await this.updateRegister({
         kind: "release-lock",
         id: params.entryId,
@@ -111051,31 +111158,37 @@ var RepoProvisioning = class {
       this.stopByRepo.set(params.entryId, describeProvisionStop("lanes-missing"));
       return false;
     }
-    let itemCount;
-    try {
-      itemCount = await readBoardItemCount(urlForCount, params.machine, this.deps.exec);
-    } catch {
+    const counted = await this.readOpenBoard(
+      params.entryId,
+      knownUrl,
+      params.machine,
+      params.current,
+      notify
+    );
+    if (!counted) {
       await this.updateRegister({
         kind: "release-lock",
         id: params.entryId,
         phase: "lanes-missing",
-        boardUrl: urlForCount,
-        boardTitle: targetBoard?.name ?? params.boardTitle
+        boardUrl: knownUrl,
+        boardTitle: knownTitle
       });
       this.stopByRepo.set(params.entryId, describeProvisionStop("lanes-missing"));
       return false;
     }
-    if (itemCount > 0) {
+    const urlForCount = counted.url;
+    const titleForCount = counted.name;
+    if (counted.itemCount > 0) {
       await this.updateRegister({
         kind: "release-lock",
         id: params.entryId,
         phase: "lanes-missing",
         boardUrl: urlForCount,
-        boardTitle: targetBoard?.name ?? params.boardTitle
+        boardTitle: titleForCount
       });
       this.stopByRepo.set(
         params.entryId,
-        describeProvisionStop("board-has-cards", { cardCount: itemCount })
+        describeProvisionStop("board-has-cards", { cardCount: counted.itemCount })
       );
       return false;
     }
@@ -111098,7 +111211,7 @@ var RepoProvisioning = class {
           id: params.entryId,
           phase: "lanes-missing",
           boardUrl: urlForCount,
-          boardTitle: targetBoard?.name ?? params.boardTitle
+          boardTitle: titleForCount
         });
         this.stopByRepo.set(
           params.entryId,
@@ -111117,7 +111230,7 @@ var RepoProvisioning = class {
             id: params.entryId,
             phase: "lanes-missing",
             boardUrl: urlForCount,
-            boardTitle: targetBoard?.name ?? params.boardTitle
+            boardTitle: titleForCount
           });
           this.stopByRepo.set(
             params.entryId,
@@ -111141,7 +111254,7 @@ var RepoProvisioning = class {
         id: params.entryId,
         phase: "lanes-missing",
         boardUrl: urlForCount,
-        boardTitle: targetBoard?.name ?? params.boardTitle
+        boardTitle: titleForCount
       });
       this.stopByRepo.set(params.entryId, describeProvisionStop("board-not-listed-yet"));
       return false;
@@ -111161,7 +111274,7 @@ var RepoProvisioning = class {
         id: params.entryId,
         phase: "lanes-missing",
         boardUrl: urlForCount,
-        boardTitle: targetBoard?.name ?? params.boardTitle
+        boardTitle: titleForCount
       });
       this.stopByRepo.set(
         params.entryId,
@@ -111183,7 +111296,7 @@ var RepoProvisioning = class {
         id: params.entryId,
         phase: "lanes-missing",
         boardUrl: urlForCount,
-        boardTitle: targetBoard?.name ?? params.boardTitle
+        boardTitle: titleForCount
       });
       this.stopByRepo.set(
         params.entryId,
@@ -111197,12 +111310,12 @@ var RepoProvisioning = class {
     }
     this.stepByRepo.set(params.entryId, "added");
     params.host.notify();
-    targetBoard = await this.verifyBoardViaDiscovery(
-      params.machine,
+    const targetBoard = await this.readOpenBoard(
+      params.entryId,
       urlForCount,
-      targetBoard?.name ?? params.boardTitle,
+      params.machine,
       params.current,
-      params.expectedBoardOwner
+      notify
     );
     if (!targetBoard) {
       await this.updateRegister({
@@ -111210,7 +111323,7 @@ var RepoProvisioning = class {
         id: params.entryId,
         phase: "lanes-missing",
         boardUrl: urlForCount,
-        boardTitle: params.boardTitle
+        boardTitle: titleForCount
       });
       this.stopByRepo.set(
         params.entryId,
@@ -111256,25 +111369,53 @@ var RepoProvisioning = class {
     }
     return true;
   }
-  async verifyBoardViaDiscovery(machine, expectedUrl, expectedTitle, current, expectedOwner = null) {
-    const { boards } = await discoverBoards(machine, current, this.deps.exec);
-    if (expectedUrl) {
-      const byUrl = boards.find((b) => b.url.toLowerCase() === expectedUrl.toLowerCase());
-      if (byUrl) return byUrl;
+  /** Marks the repository's card as waiting for GitHub while `work` runs. */
+  async whileChecking(id, notify, work) {
+    this.checkingByRepo.add(id);
+    notify?.();
+    try {
+      return await work();
+    } finally {
+      this.checkingByRepo.delete(id);
+      notify?.();
     }
-    if (expectedTitle && expectedOwner) {
-      const byExact = boards.find(
-        (b) => b.name === expectedTitle && b.owner.toLowerCase() === expectedOwner.toLowerCase()
-      );
-      if (byExact) return byExact;
-    }
-    return null;
   }
+  /**
+   * Reads a board whose address is known in one query. Returns null when the read failed,
+   * was incomplete, `current()` turned false, or the board is closed.
+   */
+  readOpenBoard(id, url, machine, current, notify) {
+    return this.whileChecking(id, notify, async () => {
+      try {
+        const board = await readBoard(url, machine, current, this.deps.exec);
+        return board.closed ? null : board;
+      } catch {
+        return null;
+      }
+    });
+  }
+  /**
+   * Looks for the open board with the exact expected title (case-insensitive) at the expected
+   * owner, reading only that owner's boards matching the title. Older entries without a
+   * recorded title or owner fall back to the full discovery. Returns null only after GitHub
+   * was read completely; a failed or incomplete read throws.
+   */
   async findExactExpectedBoard(machine, expectedTitle, expectedOwner, current) {
-    if (!(expectedTitle && expectedOwner)) return null;
-    const { boards } = await discoverBoards(machine, current, this.deps.exec);
-    const ownerLower = expectedOwner.toLowerCase();
-    return boards.find((b) => b.name === expectedTitle && b.owner.toLowerCase() === ownerLower) ?? null;
+    if (expectedTitle && expectedOwner) {
+      const matches = await findOwnerBoardsByTitle(
+        expectedOwner,
+        expectedTitle,
+        machine,
+        current,
+        this.deps.exec
+      );
+      return matches[0] ?? null;
+    }
+    const { boards, warnings } = await discoverBoards(machine, current, this.deps.exec);
+    if (!current() || warnings.length > 0) throw new Error("Incomplete board list.");
+    if (!expectedTitle) return null;
+    const titleLower = expectedTitle.trim().toLowerCase();
+    return boards.find((b) => b.name.toLowerCase() === titleLower) ?? null;
   }
 };
 
@@ -111493,10 +111634,11 @@ var FactorySettings = class {
     });
   }
   addExistingRepositoryBoard(entry, cx) {
-    this.run(loaderHost(cx), "Adding board…", async (current) => {
+    this.run(loaderHost(cx), "Adding board…", async (current, task) => {
       const ok = await this.provisioning.addExistingBoard({
         entry,
         current,
+        notify: () => task.notify(),
         registerBoard: (board) => this.registerProvisionedBoard(board, current)
       });
       if (!current()) return;
@@ -111504,8 +111646,12 @@ var FactorySettings = class {
     });
   }
   checkRepositoryAfterTimeout(entry, cx) {
-    this.run(loaderHost(cx), "Checking boards on GitHub…", async (current) => {
-      const status = await this.provisioning.checkBoardsAfterTimeout({ entry, current });
+    this.run(loaderHost(cx), "Checking boards on GitHub…", async (current, task) => {
+      const status = await this.provisioning.checkBoardsAfterTimeout({
+        entry,
+        current,
+        notify: () => task.notify()
+      });
       if (!current()) return;
       this.message = status === "found" ? "Found the board on GitHub. Review the card to finish setup or add it." : status === "waiting" ? "" : "No open board found for this repository. You can run Set up board again.";
     });
