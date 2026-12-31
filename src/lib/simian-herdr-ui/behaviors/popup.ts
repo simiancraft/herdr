@@ -131,7 +131,8 @@ export function syncPopupState(
  * Creates a reusable headless popup/layer controller bound to a primitive context.
  */
 export function createPopup<Options extends PopupBehaviorOptions, State extends PopupStateSlice>(
-  context: Pick<PrimitiveContext<Options, State>, 'store' | 'options' | 'isControlled'>,
+  context: Pick<PrimitiveContext<Options, State>, 'store' | 'options' | 'isControlled'> &
+    Partial<Pick<PrimitiveContext<Options, State>, 'onOptions'>>,
   config?: PopupBehaviorConfig,
 ): PopupBehavior {
   const change = createChange(context);

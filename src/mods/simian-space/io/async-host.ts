@@ -7,4 +7,5 @@ interface CancellableTask {
 export interface FactoryLoaderHost {
   spawn: (run: (host: FactoryLoaderHost) => Promise<void>) => CancellableTask;
   notify: () => void;
+  sleep?: ((ms: number) => Promise<void>) | undefined;
 }

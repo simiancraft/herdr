@@ -327,7 +327,7 @@ describe('Registered Factory load states and registration form', () => {
       expect(findById(root, 'registration-pending')).toBeNull();
       expect(findById(root, 'registration-welcome')).not.toBeNull();
       expect(collectText(root)).toContain(
-        'A factory is a read-only view of a GitHub Projects board.',
+        'A factory reads a GitHub Projects board; Simian Space only writes when you press Create board in Settings.',
       );
       expect(collectText(root)).toContain('+ Add factory');
       findById(root, 'registration-open')?.onClick?.({ click_count: 1 }, cx);
@@ -342,7 +342,9 @@ describe('Registered Factory load states and registration form', () => {
       boardInput?.emit('submit', {}, cx);
       await new Promise((r) => setTimeout(r, 0));
       root = view.render();
-      expect(collectText(root).join(' ')).toContain('Enter a valid GitHub org or user project URL');
+      expect(collectText(root).join(' ')).toContain(
+        'Enter a GitHub project URL or repository (owner/repo)',
+      );
       expect(writes).toHaveLength(0);
       expect(execCalls).toHaveLength(0);
 

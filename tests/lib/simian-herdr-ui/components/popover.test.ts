@@ -457,4 +457,23 @@ describe('components/popover', () => {
       view.dispose();
     }
   });
+
+  test('a controlled popover that its owner removes while open works again when it is shown again', () => {
+    let closes = 0;
+    const options = () => ({
+      id: 'pop-reopen',
+      open: true,
+      title: 'Details',
+      onOpenChange: (next: boolean) => {
+        if (!next) closes += 1;
+      },
+    });
+    const pop = popoverPrimitive.create(options());
+    expect(pop.api.close('close-press', 'pointer')).toBe(true);
+    expect(closes).toBe(1);
+    pop.setOptions(options());
+    expect(pop.api.isOpen()).toBe(true);
+    expect(pop.api.close('close-press', 'pointer')).toBe(true);
+    expect(closes).toBe(2);
+  });
 });

@@ -39,7 +39,7 @@ herdr-app do layout.switch '{"name":"simian-space"}'
 
 | Piece | Kind | What it does |
 |---|---|---|
-| [`simian-space`](mods/simian-space/RECIPE.md) | mod + layout | Maps connected machines as galaxies, spaces as systems, agents as planets, and helpers as moons; adds a read-only GitHub Projects v2 workflow view, fleet lists, and a three-column layout beside your terminals. |
+| [`simian-space`](mods/simian-space/RECIPE.md) | mod + layout | Maps connected machines as galaxies, spaces as systems, agents as planets, and helpers as moons; adds a GitHub Projects v2 workflow view (reads only, except when you press the button in Settings that creates a board), fleet lists, and a three-column layout beside your terminals. |
 | [`simian-herdr-ui`](docs/simian-herdr-ui.md) | shared UI kit | Strict-TypeScript headless component kit for Herdr mods, with pure behaviors, a GPUI-kit adapter, tokens, motion, and typed skins. |
 | [`sheet-pane-address`](mods/sheet-pane-address/RECIPE.md) | mod | Shows each terminal's `hc` address at the right edge of its pane header; click it to copy a one-line reference for another agent. Used in the `simian-space` layout's pane headers and works standalone. |
 
@@ -49,7 +49,7 @@ Six views in one overlay or docked workspace column ([recipe](mods/simian-space/
 
 - **Universe:** one map to drag and zoom, with machines as galaxies, spaces as systems, agents as planets, and helpers as moons. With **Read session records** on, lines connect agents that exchanged messages. A persistent **Needs you** list leads to **Peek**, **Assist**, **Focus**, and **Pin**.
 - **Tree:** follow each machine’s branches from left to right through systems, agents, and helpers.
-- **Factories:** a band that shows which factories move and which stand still, with merged pull requests and closed issues per day. Below it, every registered GitHub Projects v2 board opens as a workflow with phases, stations, and issues to read in place. Access is read-only, through `gh api graphql` on your chosen machine.
+- **Factories:** a band that shows which factories move and which stand still, with merged pull requests and closed issues per day. Below it, every registered GitHub Projects v2 board opens as a workflow with phases, stations, and issues to read in place. Simian Space only reads GitHub through `gh api graphql` on your chosen machine, except when you press the button in **Settings** that creates a board via the burndown skill's own scripts.
 - **Agents:** planets in a row above a list with status, current task, finished turns, and waiting time. With **Read session records** on, also context used and tokens per minute.
 - **Events:** each agent's latest reported state and when it began.
 - **Settings:** the register of factories, backgrounds, a live gallery of `simian-herdr-ui`, session records (off by default), a guide, and About.

@@ -630,10 +630,12 @@ test('board discovery selects cards once and keeps secondary commands behind Mor
   expect(findById(wide, 'registration-field')).not.toBeNull();
   expect(findById(wide, 'registration-check-A')).not.toBeNull();
   expect(findById(wide, 'registration-remove-A')).toBeNull();
-  expect(collectText(wide)).toContain('Add selected (0)');
+  expect(findById(wide, 'registration-batch')).toBeNull();
+  expect(collectText(wide)).not.toContain('Add selected (0)');
   clickNode(wide, 'registration-pick-0');
   expect(found[0]?.checked).toBe(true);
   const picked = draw(440);
+  expect(findById(picked, 'registration-batch')).not.toBeNull();
   expect(collectText(picked)).toContain('Add selected (1)');
   clickNode(picked, 'registration-batch');
   expect(changes).toEqual([
@@ -645,6 +647,393 @@ test('board discovery selects cards once and keeps secondary commands behind Mor
   clickNode(menu, 'registration-pause-A');
   expect(changes.at(-1)).toEqual({ kind: 'pause', id: 'A', paused: true });
   expect(findById(draw(440), 'registration-menu-A')).toBeNull();
+});
+
+test('renders Board of <login>, discovered repos, repository cards with stepper/stops, and Confirm AlertDialog with focus on Cancel', async () => {
+  const { renderProvisionConfirmDialog, renderRegistration } = await importMod<{
+    renderProvisionConfirmDialog: (...args: unknown[]) => RecordedNode | null;
+    renderRegistration: (...args: unknown[]) => RecordedNode;
+  }>('runtime/registration-view.ts');
+  const { RepoProvisioning } = await importMod<{
+    RepoProvisioning: new () => {
+      dialogHost: { focusedPartAddress: () => string | null; focusPart: (addr: string) => void };
+      register: {
+        skillDirs: [];
+        entries: Array<{
+          id: string;
+          repository: string;
+          machine: string | null;
+          folder: string | null;
+          phase: 'added' | 'creating' | 'lanes-missing';
+          lockedAtMs: number | null;
+        }>;
+        revision: null;
+      };
+      confirm: unknown;
+      copiedKey: string;
+      lastWarning: { kind: string; sentence: string; nextStep: string } | null;
+      stepByRepo: Map<string, string>;
+      stopByRepo: Map<
+        string,
+        { kind: string; sentence: string; nextStep: string; command?: string }
+      >;
+      checkoutChoicesByRepo: Map<string, Array<{ folder: string; isMainWorktree: boolean }>>;
+      entries: unknown[];
+      isRunningLocally: (id: string) => boolean;
+      copyCommand: (key: string, cmd: string, cx: unknown) => void;
+    };
+  }>('runtime/repo-provisioning.ts');
+  const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
+
+  const prov = new RepoProvisioning();
+  prov.register = {
+    skillDirs: [],
+    revision: null,
+    entries: [
+      {
+        id: 'r-1',
+        repository: 'example/aurora',
+        machine: null,
+        folder: '/work/aurora',
+        phase: 'added',
+        lockedAtMs: null,
+      },
+      {
+        id: 'r-2',
+        repository: 'example/no-cfg',
+        machine: null,
+        folder: '/work/no-cfg',
+        phase: 'added',
+        lockedAtMs: null,
+      },
+      {
+        id: 'r-3',
+        repository: 'example/lanes-left',
+        machine: null,
+        folder: '/work/lanes-left',
+        phase: 'lanes-missing',
+        lockedAtMs: null,
+      },
+    ],
+  };
+  prov.stopByRepo.set('r-1', {
+    kind: 'missing-scope',
+    sentence: 'The GitHub token on This machine does not have the project scope.',
+    nextStep: 'Run this command, then try again.',
+    command: 'gh auth refresh -h github.com -s project',
+  });
+  prov.stopByRepo.set('r-2', {
+    kind: 'no-config',
+    sentence: 'This repository does not have burn-down-github-issues.config.ts yet.',
+    nextStep: 'Run skill adoption first.',
+  });
+  prov.confirm = {
+    entryId: 'r-1',
+    repository: 'example/aurora',
+    machine: null,
+    machineLabel: 'This machine',
+    folder: '/work/aurora',
+    skillDir: '/skills/bd',
+    dryRun: {
+      title: 'aurora_burndown_operator',
+      owner: 'example',
+      repo: 'example/aurora',
+      scopes: ['project', 'repo'],
+      canWriteProject: true,
+      operator: 'operator',
+      exists: null,
+      created: null,
+      notLinkedReason: null,
+    },
+  };
+  prov.dialogHost.focusPart('registration-provision-dialog-cancel:root');
+
+  const copied: string[] = [];
+  const state = {
+    machine: null,
+    register: { entries: [] },
+    lastRead: new Map(),
+    found: [
+      {
+        name: 'harbor_burndown_coworker',
+        owner: 'example',
+        checked: false,
+        url: 'https://github.com/orgs/example/projects/7',
+        otherOperator: 'coworker',
+      },
+    ],
+    pendingRepos: [
+      { repository: 'example/pending-repo', url: 'https://github.com/example/pending-repo' },
+    ],
+    provisioning: prov,
+    discoveryWarning: '',
+    draft: 'example/new-repo',
+    busy: false,
+    message: '',
+    save: () => {},
+    cancelRepositorySetup: () => {
+      prov.confirm = null;
+    },
+    queueConfirmedSetup: () => {},
+    confirmRepositorySetup: () => {},
+  };
+
+  const snapshot = { ...buildDemoSnapshot(1760000000000), mode: 'live', factories: [] };
+  const root = renderRegistration(
+    uiTokens(),
+    state,
+    snapshot,
+    makeFakeInputState(),
+    undefined,
+    () => {},
+    1760000000000,
+    undefined,
+    1100,
+  );
+  const text = collectText(root).join(' ');
+  expect(text).toContain('Add');
+  expect(findById(root, 'registration-batch')).toBeNull();
+  expect(text).toContain('Board of coworker');
+  expect(text).toContain('example/pending-repo');
+  expect(text).toContain('Added, board not created yet');
+  expect(text).toContain('gh auth refresh -h github.com -s project');
+  // r-2 (no-config) has NO Set up board button.
+  expect(findById(root, 'registration-setup-repo-r-2')).toBeNull();
+  // r-3 (lanes-missing) shows Stepper (Board, Lanes, Added) and Finish setup.
+  expect(findById(root, 'registration-stepper-r-3')).not.toBeNull();
+  expect(findById(root, 'registration-finish-repo-r-3')).not.toBeNull();
+  // Confirm AlertDialog renders in its full-viewport backdrop overlay (mounted in modalZone) with focus on Cancel.
+  const tokens = uiTokens();
+  const modalRoot = renderProvisionConfirmDialog(tokens, state);
+  expect(modalRoot).not.toBeNull();
+  expect(modalRoot?.idName).toBe('registration-provision-overlay');
+  expect(modalRoot?.isAbsolute).toBe(true);
+  expect(modalRoot?.calls.some((c) => c.method === 'inset_0')).toBe(true);
+  expect(modalRoot?.calls.some((c) => c.method === 'bg' && c.args[0] === tokens.dialogVeil)).toBe(
+    true,
+  );
+  const innerVeil = findById(modalRoot as RecordedNode, 'registration-provision-dialog-veil');
+  expect(innerVeil?.calls.some((c) => c.method === 'bg')).toBe(false);
+  const modalText = collectText(modalRoot as RecordedNode).join(' ');
+  expect(modalText).toContain('Create GitHub project board?');
+  expect(modalText).toContain('aurora_burndown_operator');
+  expect(modalText).toContain('GitHub login: operator');
+  expect(modalText).toContain('runs/board.json');
+  expect(modalText).toContain('EMPTY');
+  expect(modalText).toContain('no agent is started');
+  expect(prov.dialogHost.focusedPartAddress()).toBe('registration-provision-dialog-cancel:root');
+
+  // Clicking Copy on missing-scope command writes to clipboard.
+  findById(root, 'registration-copy-scope-r-1')?.onClick?.(
+    { click_count: 1 },
+    {
+      ...makeFakeContext(),
+      write_to_clipboard: (s: string) => copied.push(s),
+    },
+  );
+  expect(copied).toEqual(['gh auth refresh -h github.com -s project']);
+
+  // Remote machine cards render path text inputs (checkout + skill) instead of local OS pickers.
+  prov.confirm = null;
+  prov.register = {
+    skillDirs: [],
+    revision: null,
+    entries: [
+      {
+        id: 'r-remote',
+        repository: 'example/remote-repo',
+        machine: 'forge-east',
+        folder: null,
+        phase: 'added',
+        lockedAtMs: null,
+      },
+    ],
+  };
+  prov.stopByRepo.set('r-remote', {
+    kind: 'no-checkout',
+    sentence: 'No local checkout of example/remote-repo was found in Herdr spaces on forge-east.',
+    nextStep: 'Choose or enter the checkout folder to run the skill scripts in.',
+  });
+  const remoteRoot = renderRegistration(
+    uiTokens(),
+    state,
+    snapshot,
+    makeFakeInputState(),
+    undefined,
+    () => {},
+    1760000000000,
+    undefined,
+    1100,
+  );
+  expect(findById(remoteRoot, 'registration-remote-checkout-r-remote')).not.toBeNull();
+  expect(findById(remoteRoot, 'registration-save-remote-checkout-r-remote')).not.toBeNull();
+  expect(collectText(remoteRoot).join(' ')).toContain('Use folder');
+
+  // Windows (no-unix-shell) keeps the entry visible with clear guidance and omits folder pickers.
+  prov.stopByRepo.set('r-remote', {
+    kind: 'no-unix-shell',
+    sentence: 'Board setup needs a machine with a Unix shell.',
+    nextStep: 'Choose another machine under Read on.',
+  });
+  const winRoot = renderRegistration(
+    uiTokens(),
+    state,
+    snapshot,
+    makeFakeInputState(),
+    undefined,
+    () => {},
+    1760000000000,
+    undefined,
+    1100,
+  );
+  const winText = collectText(winRoot).join(' ');
+  expect(winText).toContain('Board setup needs a machine with a Unix shell.');
+  expect(winText).toContain('Choose another machine under Read on.');
+  expect(findById(winRoot, 'registration-folder-repo-r-remote')).toBeNull();
+  expect(findById(winRoot, 'registration-remote-checkout-r-remote')).toBeNull();
+  expect(findById(winRoot, 'registration-setup-repo-r-remote')).toBeNull();
+  expect(findById(winRoot, 'registration-remove-repo-r-remote')).not.toBeNull();
+
+  // After a stopped real run (phase 'creating' with active lock, not running locally), card heading says 'Board state unknown'.
+  prov.register = {
+    skillDirs: [],
+    revision: null,
+    entries: [
+      {
+        id: 'r-stopped',
+        repository: 'example/stopped-repo',
+        machine: null,
+        folder: '/work/stopped-repo',
+        phase: 'creating',
+        lockedAtMs: 1760000000000 - 5_000,
+      },
+    ],
+  };
+  prov.stopByRepo.set('r-stopped', {
+    kind: 'create-uncertain',
+    sentence:
+      'Board creation stopped (HTTP 403: blocked), so it is unknown whether the board was created.',
+    nextStep: 'Press Check boards to read GitHub before trying again.',
+  });
+  const stoppedRoot = renderRegistration(
+    uiTokens(),
+    state,
+    snapshot,
+    makeFakeInputState(),
+    undefined,
+    () => {},
+    1760000000000,
+    undefined,
+    1100,
+  );
+  const stoppedText = collectText(stoppedRoot).join(' ');
+  expect(stoppedText).toContain('Board state unknown');
+  expect(stoppedText).not.toContain('Setting up board…');
+
+  // While a confirmed setup is actively running in phase 'lanes-missing', hide stop notice and actions; show only stepper + step line.
+  prov.register = {
+    skillDirs: [],
+    revision: null,
+    entries: [
+      {
+        id: 'r-running',
+        repository: 'example/running-repo',
+        machine: null,
+        folder: '/work/running-repo',
+        phase: 'lanes-missing',
+        lockedAtMs: 1760000000000 - 2_000,
+      },
+    ],
+  };
+  prov.stopByRepo.clear();
+  prov.stepByRepo.set('r-running', 'lanes');
+  const origIsRunning = prov.isRunningLocally.bind(prov);
+  prov.isRunningLocally = (id: string) => id === 'r-running';
+  try {
+    const lanesRoot = renderRegistration(
+      uiTokens(),
+      state,
+      snapshot,
+      makeFakeInputState(),
+      undefined,
+      () => {},
+      1760000000000,
+      undefined,
+      1100,
+    );
+    const lanesText = collectText(lanesRoot).join(' ');
+    expect(lanesText).toContain('Writing the lanes…');
+    expect(lanesText).not.toContain('writing its lanes did not finish');
+    expect(lanesText).not.toContain('Press Finish setup');
+    expect(findById(lanesRoot, 'registration-stepper-r-running')).not.toBeNull();
+    expect(findById(lanesRoot, 'registration-repo-stop-r-running')).toBeNull();
+    expect(findById(lanesRoot, 'registration-finish-repo-r-running')).toBeNull();
+    expect(findById(lanesRoot, 'registration-folder-repo-r-running')).toBeNull();
+    expect(findById(lanesRoot, 'registration-remove-repo-r-running')).toBeNull();
+
+    prov.stepByRepo.set('r-running', 'added');
+    const addedRoot = renderRegistration(
+      uiTokens(),
+      state,
+      snapshot,
+      makeFakeInputState(),
+      undefined,
+      () => {},
+      1760000000000,
+      undefined,
+      1100,
+    );
+    expect(collectText(addedRoot).join(' ')).toContain('Reading the board back from GitHub…');
+    expect(findById(addedRoot, 'registration-finish-repo-r-running')).toBeNull();
+  } finally {
+    prov.isRunningLocally = origIsRunning;
+    prov.stepByRepo.clear();
+  }
+
+  // Set up board -> Cancel -> Set up board -> Create board starts exactly one setup (reopened dialog stays live).
+  const makeConfirm = () => ({
+    entryId: 'r-1',
+    repository: 'example/aurora',
+    machine: null,
+    machineLabel: 'This machine',
+    folder: '/work/aurora',
+    skillDir: '/skills/bd',
+    dryRun: {
+      title: 'aurora_burndown_operator',
+      owner: 'example',
+      repo: 'example/aurora',
+      scopes: ['project', 'repo'],
+      canWriteProject: true,
+      operator: 'operator',
+      exists: null,
+      created: null,
+      notLinkedReason: null,
+    },
+  });
+  let queuedCount = 0;
+  const reopenState = {
+    ...state,
+    cancelRepositorySetup: () => {
+      prov.confirm = null;
+    },
+    queueConfirmedSetup: () => {
+      queuedCount += 1;
+      prov.confirm = null;
+    },
+  };
+  prov.confirm = makeConfirm();
+  const firstModal = renderProvisionConfirmDialog(tokens, reopenState);
+  expect(firstModal).not.toBeNull();
+  clickNode(firstModal as RecordedNode, 'registration-provision-dialog-cancel');
+  expect(prov.confirm).toBeNull();
+  expect(queuedCount).toBe(0);
+
+  prov.confirm = makeConfirm();
+  const secondModal = renderProvisionConfirmDialog(tokens, reopenState);
+  expect(secondModal).not.toBeNull();
+  clickNode(secondModal as RecordedNode, 'registration-provision-dialog-confirm');
+  expect(prov.confirm).toBeNull();
+  expect(queuedCount).toBe(1);
 });
 
 test('plain Settings drops the backdrop and Motion uses the footer switch', () => {

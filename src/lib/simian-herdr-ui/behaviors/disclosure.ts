@@ -131,7 +131,8 @@ export function createDisclosure<
   Options extends SingleDisclosureOptions,
   State extends SingleDisclosureStateSlice,
 >(
-  context: Pick<PrimitiveContext<Options, State>, 'store' | 'options' | 'isControlled'>,
+  context: Pick<PrimitiveContext<Options, State>, 'store' | 'options' | 'isControlled'> &
+    Partial<Pick<PrimitiveContext<Options, State>, 'onOptions'>>,
 ): SingleDisclosureBehavior {
   const change = createChange(context);
 

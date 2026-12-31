@@ -60,6 +60,7 @@ export interface ChangeContext<Options extends object, State extends object> {
   readonly store: Store<State>;
   readonly options: () => Options;
   readonly isControlled: (key: keyof State & string) => boolean;
+  readonly onOptions?: ((listener: (next: Options) => void) => void) | undefined;
 }
 
 export interface ChangeHelper<State extends object> {
@@ -172,6 +173,14 @@ export function createChange<Options extends object, State extends object>(
   ctx.store.subscribe((_next, changedKeys) => {
     for (const k of changedKeys) {
       pendingValues.delete(String(k));
+    }
+  });
+
+  ctx.onOptions?.(() => {
+    for (const key of [...pendingValues.keys()]) {
+      if (ctx.isControlled(key as keyof State & string)) {
+        pendingValues.delete(key);
+      }
     }
   });
 

@@ -101,6 +101,7 @@ export class LiveData {
   }
 
   watch(nav: NavState, cx: Context): void {
+    this.factorySettings.flushPendingConfirm(cx);
     if (this.liveFactories.retryDue(Date.now())) {
       this.liveFactories.refresh(loaderHost(cx));
     }
@@ -140,6 +141,7 @@ export class LiveData {
   close(cx: AsyncContext): void {
     this.flow.reset();
     this.history.close(cx, Date.now());
+    this.factorySettings.close();
     this.factorySettings.visit(false, loaderHost(cx));
     this.factorySettings.visitGuide(false, loaderHost(cx));
     this.issueReader.clear();

@@ -2793,7 +2793,7 @@ describe('factory discovery and register edits', () => {
         calls.push(query);
         const org = args.includes('org=sample');
         const membership = query.includes('organizations(');
-        const page = org && !args.includes('cursor=next');
+        const page = org && !args.includes('projectCursor=next');
         const nodes = membership
           ? [{ login: 'sample' }]
           : org
@@ -2801,6 +2801,9 @@ describe('factory discovery and register edits', () => {
                 {
                   title: page ? 'Moon_burndown_another' : 'Day_burndown_reader',
                   url: `https://github.com/orgs/sample/projects/${page ? 8 : 9}`,
+                  repositories: {
+                    nodes: [{ nameWithOwner: page ? 'sample/moon' : 'sample/day' }],
+                  },
                 },
               ]
             : [
@@ -2829,10 +2832,10 @@ describe('factory discovery and register edits', () => {
       },
     );
     expect(calls).toHaveLength(4);
-    expect(boards.map((b) => [b.name, b.checked])).toEqual([
-      ['Day_burndown_reader', true],
-      ['Moon_burndown_another', false],
-      ['Atlas', false],
+    expect(boards.map((b) => [b.name, b.checked, b.otherOperator])).toEqual([
+      ['Day_burndown_reader', true, null],
+      ['Moon_burndown_another', false, 'another'],
+      ['Atlas', false, null],
     ]);
     expect(
       await discoverBoards(
@@ -2842,7 +2845,7 @@ describe('factory discovery and register edits', () => {
           return Promise.reject(new Error('Unexpected read'));
         },
       ),
-    ).toEqual({ boards: [], warnings: [] });
+    ).toEqual({ boards: [], pendingRepos: [], warnings: [] });
   });
   test('skip denied organizations and retain readable projects on either side', async () => {
     const result = await discoverBoards(

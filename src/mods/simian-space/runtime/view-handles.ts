@@ -104,7 +104,7 @@ export class ViewHandles {
     });
 
     this.boardUrlInput = InputState.new({
-      placeholder: 'https://github.com/orgs/<login>/projects/<n>',
+      placeholder: 'https://github.com/orgs/<login>/projects/<n> or owner/repo',
     });
     this.boardUrlInput.on('focus', () => callbacks.onInputFocus('board-url'));
     this.boardUrlInput.on('blur', () => callbacks.onInputBlur('board-url'));

@@ -17,6 +17,7 @@ declare module 'gpui-kit' {
 
   export interface Context {
     stop_propagation(): void;
+    write_to_clipboard(text: string): void;
   }
 
   export interface NativeElement {
