@@ -9,6 +9,7 @@ import type { AsyncContext, Context, Task } from 'gpui-kit';
 import { isChecking, isWindowVisible } from '../io/herdr.ts';
 import type { SvgPlanetAssetStore } from '../io/svg-planet-assets.ts';
 import type { DebugScreenState } from '../model/body/debug-state.ts';
+import { PlanetClock } from '../model/body/planet-clock.ts';
 import { nowPerfMs } from '../model/body/spec.ts';
 import {
   BAKED_TEXTURE_WIDTH,
@@ -22,6 +23,7 @@ import {
   SVG_LOAD_TEST_SIZE_PX,
   SVG_PLANET_SIZES,
   SVG_PLANET_WORLDS,
+  SVG_TURN_SECONDS,
   type SvgPlanetDefinition,
   type SvgPlanetSizePx,
   type SvgPlanetWorldId,
@@ -45,6 +47,7 @@ const LOAD_PERIOD_SEC = 12;
 interface PendingTurningFrame {
   readonly path: string;
   readonly requestedMs: number;
+  readonly phase: number;
   ready: boolean;
 }
 
@@ -166,8 +169,8 @@ export class TurningPlanetDriver {
     32: [],
   };
   private heroEmitInFlight: Record<SvgPlanetSizePx, boolean> = { 256: false, 96: false, 32: false };
-  private heroPhaseOriginMs = 0;
-  private heroLastPhaseTsMs = 0;
+  private readonly clock = new PlanetClock();
+  private readonly lastFrameMs: Record<SvgPlanetSizePx, number> = { 256: 0, 96: 0, 32: 0 };
   private heroCurrentPhase = 0;
   private heroLastReadoutMs = 0;
   private heroRateStartMs = 0;
@@ -181,7 +184,7 @@ export class TurningPlanetDriver {
     96: [],
     32: [],
   };
-  private readonly heroScriptSamples: ScriptSample[] = [];
+  private readonly heroScriptSamples: (ScriptSample & { readonly writeMs: number })[] = [];
   private heroTelemetry: TurningTelemetry = createEmptyTurningTelemetry();
 
   // Load test 4-world Turning state
@@ -229,12 +232,20 @@ export class TurningPlanetDriver {
     reducedMotion: boolean,
     cx: Context | AsyncContext,
   ): void {
+    if (state.section !== this.stateSnapshot?.section) this.resetHeroMotion(true);
     this.stateSnapshot = state;
+    this.clock.setPeriod(this.now(), period(state));
     this.activeOnScreen = activeOnScreen;
     this.reducedMotion = reducedMotion;
 
     const wantHero =
-      activeOnScreen && !isChecking() && state.section === 'turning' && !reducedMotion;
+      activeOnScreen &&
+      !isChecking() &&
+      (state.section === 'turning' ||
+        (state.section === 'svg-planet' &&
+          (state.svgWeatherMoving ||
+            (this.heroWorld === state.svgWorld && this.heroDisplayed[256] !== null)))) &&
+      !reducedMotion;
     const wantLoad =
       activeOnScreen &&
       !isChecking() &&
@@ -250,8 +261,10 @@ export class TurningPlanetDriver {
         this.heroWorld = state.svgWorld;
         this.heroDepth = state.turningPipelineDepth;
         this.beginHeroPrep(state.svgWorld, cx);
-      } else if (!state.turningPlaying) {
-        this.clearHeroInFlightFrames(true);
+      } else if (!playing(state)) {
+        if (state.section === 'svg-planet') {
+          this.holdHeroFrames();
+        } else this.clearHeroInFlightFrames(true);
       } else {
         if (this.heroDepth !== state.turningPipelineDepth) {
           this.heroDepth = state.turningPipelineDepth;
@@ -265,9 +278,8 @@ export class TurningPlanetDriver {
         ) {
           this.beginHeroPrep(state.svgWorld, cx);
         } else if (this.heroRateStartMs === 0 && this.heroFramePaths[256] !== undefined) {
-          this.heroPhaseOriginMs = this.now();
-          this.heroLastPhaseTsMs = this.heroPhaseOriginMs;
-          this.heroRateStartMs = this.heroPhaseOriginMs;
+          this.heroRateStartMs = this.now();
+          this.clock.reset(this.heroRateStartMs, period(state), this.heroCurrentPhase);
         }
       }
     }
@@ -342,9 +354,9 @@ export class TurningPlanetDriver {
     if (!this.activeOnScreen || this.reducedMotion || isChecking() || state === null) {
       return null;
     }
-    if (state.section === 'turning') {
+    if (state.section === 'turning' || state.section === 'svg-planet') {
       if (this.heroBakeJob !== null || this.heroSphereJob !== null) return BAKE_WAIT_MS;
-      if (state.turningPlaying && !this.heroBusyIo) return TICK_MS;
+      if (playing(state) && !this.heroBusyIo) return TICK_MS;
       return null;
     }
     if (state.section === 'stress' && state.turningLoadPlaying) {
@@ -391,14 +403,13 @@ export class TurningPlanetDriver {
       this.loadSphereJob.startMs += hiddenDelta;
     }
 
-    if (this.stateSnapshot?.section === 'turning') {
-      if (this.heroPhaseOriginMs > 0) {
-        const pausedAt =
-          this.heroLastPhaseTsMs > 0 ? this.heroLastPhaseTsMs : this.heroPhaseOriginMs;
-        this.heroPhaseOriginMs += Math.max(0, now - pausedAt);
-        this.heroLastPhaseTsMs = now;
-      }
+    const state = this.stateSnapshot;
+    if (state?.section === 'turning' || state?.section === 'svg-planet') {
       if (this.heroRateStartMs > 0) {
+        // Resume from the last displayed longitude. Frames decoded for the
+        // previous window must never overtake a fresh one on wake.
+        this.holdHeroFrames();
+        this.clock.reset(now, period(state), this.heroCurrentPhase);
         this.resetHeroRateWindow();
         this.publishHeroTelemetry(true);
       }
@@ -564,9 +575,8 @@ export class TurningPlanetDriver {
     this.heroFramePaths = this.heroPendingFramePaths;
     this.heroPendingFramePaths = {};
     this.heroBusyIo = false;
-    this.heroPhaseOriginMs = this.now();
-    this.heroLastPhaseTsMs = this.heroPhaseOriginMs;
-    this.heroRateStartMs = this.heroPhaseOriginMs;
+    this.heroRateStartMs = this.now();
+    if (this.stateSnapshot) this.clock.reset(this.heroRateStartMs, period(this.stateSnapshot));
     this.syncTimer(cx);
     this.publishHeroTelemetry(true);
     cx.notify();
@@ -713,7 +723,7 @@ export class TurningPlanetDriver {
       this.syncTimer(cx);
       return;
     }
-    if (state.section === 'turning') {
+    if (state.section === 'turning' || state.section === 'svg-planet') {
       this.tickHero(state, cx);
     } else if (state.section === 'stress' && state.turningLoadPlaying) {
       this.tickLoad(state, cx);
@@ -820,17 +830,13 @@ export class TurningPlanetDriver {
       return;
     }
 
-    if (!state.turningPlaying) {
+    if (!playing(state)) {
       this.syncTimer(cx);
       return;
     }
 
     // 3. Emit up to 1 pending frame per size per 16 ms tick, capped by turningPipelineDepth.
     const now = this.now();
-    const periodMs = Math.max(1000, state.turningPeriodSec * 1000);
-    const phase = ((((now - this.heroPhaseOriginMs) / periodMs) % 1) + 1) % 1;
-    this.heroCurrentPhase = phase;
-    this.heroLastPhaseTsMs = now;
     const def = getSvgPlanetDefinition(state.svgWorld);
     const depth = state.turningPipelineDepth;
 
@@ -843,7 +849,13 @@ export class TurningPlanetDriver {
         if (dropped !== undefined) this.store.unlinkTurningFrame(dropped.path);
       }
       if (this.heroEmitInFlight[size] || queue.length >= depth) continue;
-      this.emitHeroFrame(def, size, phase, framePaths, cx);
+      const sample =
+        state.section === 'svg-planet'
+          ? this.clock.sample(now, state.svgWeatherRates[size], this.lastFrameMs[size])
+          : now;
+      if (sample === null) continue;
+      this.lastFrameMs[size] = sample;
+      this.emitHeroFrame(def, size, this.clock.phase(sample), framePaths, cx);
     }
 
     if (now - this.heroLastReadoutMs >= READOUT_REFRESH_MS) {
@@ -870,9 +882,14 @@ export class TurningPlanetDriver {
         }
         if (written !== null) {
           const now = this.now();
-          this.heroScriptSamples.push({ tsMs: now, scriptMs: written.generateMs });
+          this.heroScriptSamples.push({
+            tsMs: now,
+            scriptMs: written.generateMs,
+            writeMs: written.writeMs,
+          });
           this.heroPending[size].push({
             path: written.path,
+            phase,
             requestedMs: now,
             ready: false,
           });
@@ -884,7 +901,7 @@ export class TurningPlanetDriver {
         this.onError(`Turning frame write failed: ${String(err)}`);
         asyncCx.notify();
       } finally {
-        this.heroEmitInFlight[size] = false;
+        if (seq === this.heroSeq) this.heroEmitInFlight[size] = false;
       }
     });
   }
@@ -918,6 +935,7 @@ export class TurningPlanetDriver {
     if (promoted !== null) {
       const prev = this.heroDisplayed[size];
       this.heroDisplayed[size] = promoted.path;
+      if (size === 256) this.heroCurrentPhase = promoted.phase;
       if (prev !== null && prev !== promoted.path) {
         this.store.unlinkTurningFrame(prev);
       }
@@ -1175,6 +1193,9 @@ export class TurningPlanetDriver {
       bakeProgress: this.heroBakeProgress,
       baking: this.heroBakeJob !== null,
       frameScriptMs: scriptAvg,
+      frameWriteMs:
+        this.heroScriptSamples.reduce((sum, s) => sum + s.writeMs, 0) /
+        Math.max(1, this.heroScriptSamples.length),
       filesOnDisk: this.store.diskFileCount(),
       phase: this.heroCurrentPhase,
       perSize,
@@ -1230,11 +1251,20 @@ export class TurningPlanetDriver {
     }
   }
 
-  private clearHeroInFlightFrames(cleanupFiles: boolean): void {
+  private holdHeroFrames(): void {
+    this.heroSeq++;
+    for (const size of SVG_PLANET_SIZES) {
+      for (const pending of this.heroPending[size]) this.store.unlinkTurningFrame(pending.path);
+    }
+    this.clearHeroInFlightFrames(false, true);
+  }
+
+  private clearHeroInFlightFrames(cleanupFiles: boolean, hold = false): void {
     this.heroRateStartMs = 0;
     this.heroScriptSamples.length = 0;
     for (const size of SVG_PLANET_SIZES) {
-      this.heroDisplayed[size] = null;
+      this.lastFrameMs[size] = -1;
+      if (!hold) this.heroDisplayed[size] = null;
       this.heroPending[size] = [];
       this.heroEmitInFlight[size] = false;
       this.heroLoadedSamples[size].length = 0;
@@ -1255,8 +1285,7 @@ export class TurningPlanetDriver {
     this.heroBakeDef = null;
     this.heroBusyIo = false;
     this.heroFramePaths = {};
-    this.heroPhaseOriginMs = 0;
-    this.heroLastPhaseTsMs = 0;
+
     this.heroCurrentPhase = 0;
     this.clearHeroInFlightFrames(cleanupFiles);
   }
@@ -1338,4 +1367,14 @@ function createEmptyTurningLoadTelemetry(): TurningLoadTelemetry {
     rasterWaitMs: 0,
     filesOnDisk: 0,
   };
+}
+
+function playing(state: DebugScreenState): boolean {
+  return state.section === 'svg-planet' ? state.svgWeatherMoving : state.turningPlaying;
+}
+
+function period(state: DebugScreenState): number {
+  return state.section === 'svg-planet'
+    ? SVG_TURN_SECONDS / state.svgWeatherSpeed
+    : state.turningPeriodSec;
 }

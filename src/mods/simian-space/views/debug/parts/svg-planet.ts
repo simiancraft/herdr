@@ -1,7 +1,7 @@
 /**
  * Debug screen tab "1. SVG planet": displays runtime-generated SVG filter-graph worlds
  * (Pelagos, Sirocco, Nacre, Vesper) with a separate steady outer glow layer, optional
- * bounded ping-pong weather motion (1-in-flight with no blanking), fixed-width averaged
+ * periodic surface and cloud rotation, fixed-width averaged
  * readouts, and the still computed-pixel body comparison row.
  */
 
@@ -23,6 +23,7 @@ import {
   SVG_PLANET_WORLDS,
   SVG_SEEDED_PAGE_SIZE,
   SVG_SEEDED_TILE_SIZE_PX,
+  SVG_TURN_SECONDS,
   SVG_WEATHER_RATE_OPTIONS,
   SVG_WEATHER_SPEED_OPTIONS,
   type SvgPlanetAssetEntry,
@@ -54,7 +55,7 @@ export interface DebugSvgPlanetProps {
   readonly svgPlanets: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> | null;
   readonly svgSeededPage?: SvgSeededPageResult | null;
   readonly svgDisplayedPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
-  readonly svgPendingPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
+  readonly svgPendingPaths?: Readonly<Record<SvgPlanetSizePx, readonly string[]>>;
   readonly svgTelemetry?: SvgWeatherTelemetry;
   readonly bundle: GeneratedBodyBundle | null;
   readonly error: string | null;
@@ -62,18 +63,6 @@ export interface DebugSvgPlanetProps {
   readonly onDispatch: (action: DebugAction, cx: Context) => void;
   readonly onPendingLoaded?: (size: SvgPlanetSizePx, path: string, cx: Context) => void;
 }
-
-const EMPTY_WEATHER_TELEMETRY: SvgWeatherTelemetry = {
-  genMs: 0,
-  writeMs: 0,
-  filesOnDisk: 0,
-  weatherTimeSec: 0,
-  perSize: {
-    256: { requestedHz: 1, achievedHz: 0, rasterWaitMs: 0 },
-    96: { requestedHz: 6, achievedHz: 0, rasterWaitMs: 0 },
-    32: { requestedHz: 8, achievedHz: 0, rasterWaitMs: 0 },
-  },
-};
 
 /** Renders the four generated worlds, steady glow layer, weather motion controls, and readouts. */
 export function renderDebugSvgPlanet(props: DebugSvgPlanetProps): NativeElement {
@@ -95,8 +84,14 @@ export function renderDebugSvgPlanet(props: DebugSvgPlanetProps): NativeElement 
           t,
           `Generated SVG planet: ${worldDef.label} (256, 96, 32 px)`,
           state.svgWeatherMoving && !reducedMotion
-            ? 'Bounded study (0-60s ping-pong); continents slide (not true rotation) · steady glow behind disc'
-            : 'Runtime generated via renderPlanet(host) · steady glow cached once per (world, size)',
+            ? props.svgDisplayedPaths?.[256] == null && props.svgTelemetry
+              ? `Preparing rotation · texture bake ${Math.round(props.svgTelemetry.progress * 100)}% · holding preview`
+              : `One turn every ${SVG_TURN_SECONDS / state.svgWeatherSpeed} s · low and high clouds turn twice and three times · steady light`
+            : props.svgDisplayedPaths?.[256]
+              ? 'Paused · last rotation frame held'
+              : props.svgPlanets?.[256].path.includes('/still-')
+                ? 'Cached rotating surface · phase zero'
+                : 'Runtime generated via renderPlanet(host) · steady glow cached once per (world, size)',
         ),
         contentZone: h_flex()
           .gap(SPACE.s12)
@@ -162,7 +157,7 @@ function renderSvgPlanetControls(props: DebugSvgPlanetProps): NativeElement {
           'Separate static outer atmosphere halo drawn once per (world, size) behind the planet disc',
         ),
         div().w(SPACE.s10),
-        div().text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child('Weather:'),
+        div().text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child('Rotation'),
         chip('svg-weather-still', 'Still', !state.svgWeatherMoving, {
           type: 'set-svg-weather-moving',
           moving: false,
@@ -172,7 +167,7 @@ function renderSvgPlanetControls(props: DebugSvgPlanetProps): NativeElement {
           'Moving',
           state.svgWeatherMoving,
           { type: 'set-svg-weather-moving', moving: true },
-          'Bounded 0-60s ping-pong study; one frame in flight per size, continents slide (not true rotation)',
+          'Turn the surface and clouds together under fixed lighting',
         ),
       ]),
       controlRow(
@@ -191,7 +186,7 @@ function renderSvgPlanetControls(props: DebugSvgPlanetProps): NativeElement {
               `${rateHz} Hz`,
               state.svgWeatherRates[size] === rateHz,
               { type: 'set-svg-weather-rate', size, rateHz },
-              `Target ${rateHz} weather steps/sec at ${size} px`,
+              `Target ${rateHz} frames/sec at ${size} px`,
             ),
           ),
         ]),
@@ -212,13 +207,15 @@ function renderSpeedRow(
   ) => NativeElement,
 ): NativeElement {
   const { t, state, reducedMotion } = props;
-  const telemetry = props.svgTelemetry ?? EMPTY_WEATHER_TELEMETRY;
+  const telemetry = props.svgTelemetry;
   const moving = state.svgWeatherMoving && !reducedMotion;
 
   const summaryParts = SVG_PLANET_SIZES.map((size) => {
-    const sizeStats = telemetry.perSize[size];
+    const sizeStats = telemetry?.perSize[size];
     const effectiveHz =
-      moving && sizeStats.achievedHz > 0 ? sizeStats.achievedHz : state.svgWeatherRates[size];
+      moving && (sizeStats?.displayedHz ?? 0) > 0
+        ? (sizeStats?.displayedHz ?? 0)
+        : state.svgWeatherRates[size];
     const kin = computeSvgMotionKinematics(size, state.svgWeatherSpeed, effectiveHz);
     return `${size}: ${formatPx(kin.pxPerSec)} px/s (${formatPx(kin.pxPerStep)} px/step)`;
   });
@@ -230,7 +227,7 @@ function renderSpeedRow(
         `x${speed}`,
         state.svgWeatherSpeed === speed,
         { type: 'set-svg-weather-speed', speed },
-        `Advance the 0-60s study at x${speed} wall-clock speed (high speed jumps more px per step)`,
+        `One revolution every ${SVG_TURN_SECONDS / speed} seconds`,
       ),
     ),
     div().w(SPACE.s8),
@@ -248,22 +245,22 @@ function formatPx(value: number): string {
 
 function renderSvgReadoutStrip(props: DebugSvgPlanetProps): NativeElement {
   const { t, state, reducedMotion } = props;
-  const telemetry = props.svgTelemetry ?? EMPTY_WEATHER_TELEMETRY;
+  const telemetry = props.svgTelemetry;
   const moving = state.svgWeatherMoving && !reducedMotion;
-  const r256 = telemetry.perSize[256];
-  const r96 = telemetry.perSize[96];
-  const r32 = telemetry.perSize[32];
+  const r256 = telemetry?.perSize[256];
+  const r96 = telemetry?.perSize[96];
+  const r32 = telemetry?.perSize[32];
 
   const ratesLabel = moving
-    ? `Achieved 256: ${formatFps(r256.achievedHz)}/${formatFps(r256.requestedHz)} · 96: ${formatFps(r96.achievedHz)}/${formatFps(r96.requestedHz)} · 32: ${formatFps(r32.achievedHz)}/${formatFps(r32.requestedHz)} Hz`
-    : `Still · defaults ${formatFps(state.svgWeatherRates[256])} / ${formatFps(state.svgWeatherRates[96])} / ${formatFps(state.svgWeatherRates[32])} Hz`;
+    ? `Actual / target Hz · ${SVG_PLANET_SIZES.map((size) => `${size}: ${formatFps(telemetry?.perSize[size].displayedHz ?? 0).trim()}/${state.svgWeatherRates[size]}`).join(' · ')}`
+    : `Still · targets ${formatFps(state.svgWeatherRates[256])} / ${formatFps(state.svgWeatherRates[96])} / ${formatFps(state.svgWeatherRates[32])} Hz`;
 
   const waitLabel = moving
-    ? `Raster wait 256: ${formatMs(r256.rasterWaitMs)} · 96: ${formatMs(r96.rasterWaitMs)} · 32: ${formatMs(r32.rasterWaitMs)}`
+    ? `Raster wait 256: ${formatMs(r256?.rasterWaitMs ?? 0)} · 96: ${formatMs(r96?.rasterWaitMs ?? 0)} · 32: ${formatMs(r32?.rasterWaitMs ?? 0)}`
     : 'Raster wait: idle (measured write -> on_size_change when moving)';
 
-  const timeStr = `${telemetry.weatherTimeSec.toFixed(1).padStart(4, ' ')}s`;
-  const filesStr = `${String(telemetry.filesOnDisk).padStart(2, ' ')} files`;
+  const phase = Math.floor((telemetry?.phase ?? 0) * 360);
+  const filesStr = `${String(telemetry?.filesOnDisk ?? 0).padStart(2, ' ')} files`;
 
   return h_flex()
     .w_full()
@@ -274,7 +271,7 @@ function renderSvgReadoutStrip(props: DebugSvgPlanetProps): NativeElement {
       badge(t, {
         id: 'svg-stat-gen',
         tone: moving ? 'success' : 'neutral',
-        label: `Gen ${formatMs(telemetry.genMs)} · Write ${formatMs(telemetry.writeMs)}`,
+        label: `Gen ${formatMs(telemetry?.genMs ?? 0)} · Write ${formatMs(telemetry?.writeMs ?? 0)}`,
       })
         .w(STAT_GEN_W)
         .flex_shrink_0(),
@@ -301,7 +298,7 @@ function renderSvgReadoutStrip(props: DebugSvgPlanetProps): NativeElement {
       badge(t, {
         id: 'svg-stat-disk',
         tone: 'neutral',
-        label: `Disk ${filesStr} · t=${timeStr} (x${state.svgWeatherSpeed})`,
+        label: `Disk ${filesStr} · ${phase}° (x${state.svgWeatherSpeed})`,
       })
         .w(STAT_DISK_W)
         .flex_shrink_0(),
@@ -313,29 +310,32 @@ function renderSvgCard(props: DebugSvgPlanetProps, size: SvgPlanetSizePx): Nativ
     props;
   const entry = svgPlanets?.[size] ?? null;
   const displayedPath = svgDisplayedPaths?.[size] ?? entry?.path ?? null;
-  const pendingPath = svgPendingPaths?.[size] ?? null;
+  const pending = svgPendingPaths?.[size] ?? [];
   const glowPath = entry?.glowPath ?? null;
   const stated = size / 2;
-  const telemetry = props.svgTelemetry ?? EMPTY_WEATHER_TELEMETRY;
-  const sizeRates = telemetry.perSize[size];
+  const telemetry = props.svgTelemetry;
+  const sizeRates = telemetry?.perSize[size];
 
   const moving = state.svgWeatherMoving && !props.reducedMotion;
   const effectiveHz =
-    moving && sizeRates.achievedHz > 0 ? sizeRates.achievedHz : state.svgWeatherRates[size];
+    moving && (sizeRates?.displayedHz ?? 0) > 0
+      ? (sizeRates?.displayedHz ?? 0)
+      : state.svgWeatherRates[size];
   const kin = computeSvgMotionKinematics(size, state.svgWeatherSpeed, effectiveHz);
 
-  const statsLine =
-    entry !== null
+  const statsLine = props.svgDisplayedPaths?.[size]
+    ? 'Periodic surface and cloud layers'
+    : entry !== null
       ? `gen ${formatMs(entry.generateMs)} · ${formatKb(entry.bytes)}`
       : error !== null
         ? 'failed'
         : 'generating...';
 
   const statusLine = moving
-    ? `${formatFps(sizeRates.achievedHz)}/${formatFps(sizeRates.requestedHz)} Hz · wait ${formatMs(sizeRates.rasterWaitMs)}`
+    ? `${formatFps(sizeRates?.displayedHz ?? 0).trim()} actual · ${state.svgWeatherRates[size]} target Hz`
     : 'raster to screen: not observable';
 
-  const motionLine = `${formatPx(kin.pxPerSec)} px/s · ${formatPx(kin.pxPerStep)} px/step`;
+  const motionLine = `Peak ${formatPx(kin.pxPerSec)} px/s · ${formatPx(kin.pxPerStep)} px/step`;
 
   return card(t, {
     id: `debug-svg-planet-${size}`,
@@ -380,20 +380,22 @@ function renderSvgCard(props: DebugSvgPlanetProps, size: SvgPlanetSizePx): Nativ
                     .h(size),
                 ),
               )
-              .when(pendingPath !== null && pendingPath !== displayedPath, (el) =>
-                el.child(
-                  div()
-                    .id(`svg-planet-preload-${size}-${pendingPath ?? ''}`)
-                    .absolute()
-                    .top(size / 4)
-                    .left(size / 4)
-                    .on_size_change((sz, cx) => {
-                      if (sz.width > 0 && pendingPath !== null) {
-                        onPendingLoaded?.(size, pendingPath, cx);
-                      }
-                    })
-                    .child(image(pendingPath ?? '')),
-                ),
+              .children(
+                pending
+                  .filter((path) => path !== displayedPath)
+                  .map((pendingPath) =>
+                    div()
+                      .id(`svg-planet-preload-${size}-${pendingPath}`)
+                      .absolute()
+                      .top(size / 4)
+                      .left(size / 4)
+                      .on_size_change((sz, cx) => {
+                        if (sz.width > 0) {
+                          onPendingLoaded?.(size, pendingPath, cx);
+                        }
+                      })
+                      .child(image(pendingPath)),
+                  ),
               )
               .child(
                 image(displayedPath)

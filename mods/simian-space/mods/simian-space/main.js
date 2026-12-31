@@ -5862,7 +5862,7 @@ function renderPlanet(options = {}) {
 // src/mods/simian-space/model/body/svg-planet-adapter.ts
 var SVG_PLANET_SIZES = [256, 96, 32];
 var SVG_LOAD_TEST_SIZE_PX = 32;
-var SVG_WEATHER_SPEED_OPTIONS = [1, 4, 16, 64];
+var SVG_WEATHER_SPEED_OPTIONS = [1, 2, 4, 8];
 var SVG_SEEDED_PAGE_SIZE = 12;
 var SVG_SEEDED_TILE_SIZE_PX = 96;
 var TURNING_PERIOD_OPTIONS = [60, 20, 6];
@@ -5873,16 +5873,16 @@ var BAKED_TEXTURE_WIDTH = 256;
 var BAKED_HASH_VERSION = PLANET_BAKE_VERSION.replace(/[^a-zA-Z0-9._-]+/g, "_");
 var SVG_WEATHER_DURATION_SEC = 60;
 var SVG_VIEWBOX_SIZE = 896;
-var SVG_STUDY_UNITS_PER_SEC = 1.5;
+var SVG_TURN_SECONDS = 60;
 var SVG_WEATHER_RATE_OPTIONS = {
-  256: [0.5, 1, 2],
-  96: [2, 4, 6, 8],
-  32: [4, 6, 8, 10]
+  256: [6, 12, 24],
+  96: [6, 12, 24],
+  32: [6, 12, 24]
 };
 var DEFAULT_SVG_WEATHER_RATES = {
-  256: 1,
-  96: 6,
-  32: 8
+  256: 24,
+  96: 24,
+  32: 24
 };
 var SVG_PLANET_WORLDS = [
   { world: "ocean", key: "ocean", label: planetPresets.ocean.name },
@@ -5909,14 +5909,9 @@ function buildSvgLoadTestDefinitions(count) {
   }
   return defs;
 }
-function pingPongWeatherTime(elapsedSec) {
-  if (!Number.isFinite(elapsedSec) || elapsedSec <= 0) return 0;
-  const cycle = SVG_WEATHER_DURATION_SEC * 2;
-  const pos = elapsedSec % cycle;
-  return pos <= SVG_WEATHER_DURATION_SEC ? pos : cycle - pos;
-}
 function computeSvgMotionKinematics(pixelSize, speed, stepRateHz) {
-  const pxPerSec = SVG_STUDY_UNITS_PER_SEC * speed * pixelSize / SVG_VIEWBOX_SIZE;
+  const radiusPx = planetPresets.ocean.geometry.radius * pixelSize / SVG_VIEWBOX_SIZE;
+  const pxPerSec = 2 * Math.PI * radiusPx * speed / SVG_TURN_SECONDS;
   const safeHz = Math.max(0.05, stepRateHz);
   return {
     pxPerSec,
@@ -6020,27 +6015,27 @@ function utf8ByteLength(text) {
 
 // src/mods/simian-space/io/svg-planet-assets.ts
 var PLANETS_REL_DIR = "data/simian-space/planets";
-var MAX_KEPT_MOTION_FILES_PER_SIZE = 4;
 var BAKED_INDEX_FILE = "baked-index.json";
 var SvgPlanetAssetStore = class {
   dirReady = false;
-  diskIndexLoaded = false;
+  diskIndex = null;
   knownBakedFiles = /* @__PURE__ */ new Set();
   writtenContent = /* @__PURE__ */ new Map();
   entries = /* @__PURE__ */ new Map();
-  motionRings = /* @__PURE__ */ new Map();
   activeTurningFiles = /* @__PURE__ */ new Set();
   activeTurningLoadFiles = /* @__PURE__ */ new Set();
-  motionSeq = 0;
   turningSeq = 0;
   turningLoadBatchSeq = 0;
   /** Generates and persists the 256, 96, and 32 px still planets and static glows for one world. */
   async prepareHeroPlanets(def, yieldFn = () => Promise.resolve()) {
     if (checking2()) return null;
     const out = {};
+    const textures = await this.probeBakedTextures(def);
     for (const size2 of SVG_PLANET_SIZES) {
       await yieldFn();
-      const entry = await this.ensurePlanetAsset(def, size2);
+      const sphere = textures ? await this.probeBakedSphere(def, size2) : null;
+      const paths = textures && sphere ? { ...textures, ...sphere } : void 0;
+      const entry = await this.ensurePlanetAsset(def, size2, true, paths);
       if (entry === null) return null;
       out[size2] = entry;
     }
@@ -6118,12 +6113,13 @@ var SvgPlanetAssetStore = class {
     };
   }
   /** Generates one still `(definition, size)` planet (and optional static glow) and writes only if changed. */
-  async ensurePlanetAsset(def, size2, includeGlow = true) {
+  async ensurePlanetAsset(def, size2, includeGlow = true, framePaths) {
     if (checking2()) return null;
-    const id = assetId(def.key, size2);
+    const baseId = assetId(def.key, size2);
+    const id = framePaths ? `still-${hashPlanetDefinition(def)}-${size2}` : baseId;
     const cached = this.entries.get(id);
     if (cached !== void 0 && (!includeGlow || cached.glowPath.length > 0)) return cached;
-    const generated = cached === void 0 ? generateHostPlanetSvg(def, size2, 0) : null;
+    const generated = cached !== void 0 ? null : framePaths ? generateHostTurningFrameSvg(def, 0, size2, framePaths) : generateHostPlanetSvg(def, size2, 0);
     const fileName = `${id}.svg`;
     const writtenPlanet = generated !== null ? await this.writeIfChanged(fileName, generated.svg) : false;
     let glowPath = cached?.glowPath ?? "";
@@ -6131,7 +6127,7 @@ var SvgPlanetAssetStore = class {
     let writtenGlow = false;
     if (includeGlow && glowPath.length === 0) {
       const glow = generateHostPlanetGlowSvg(def, size2);
-      const glowFileName = `glow-${id}.svg`;
+      const glowFileName = `glow-${baseId}.svg`;
       writtenGlow = await this.writeIfChanged(glowFileName, glow.svg);
       glowPath = `${PLANETS_REL_DIR}/${glowFileName}`;
       glowBytes = glow.bytes;
@@ -6151,62 +6147,9 @@ var SvgPlanetAssetStore = class {
     this.entries.set(id, entry);
     return entry;
   }
-  /**
-   * Generates and writes one unique moving weather SVG frame for `(def, size, timeSec)`,
-   * unlinking frames older than `MAX_KEPT_MOTION_FILES_PER_SIZE` for that size.
-   */
-  async writeWeatherMotionFrame(def, size2, timeSec) {
-    if (checking2()) return null;
-    const dir = await this.ensureDir();
-    const generated = generateHostPlanetSvg(def, size2, timeSec);
-    this.motionSeq += 1;
-    const fileName = `m-${assetId(def.key, size2)}-${this.motionSeq}.svg`;
-    const fullPath = join(dir, fileName);
-    const t0 = nowPerfMs();
-    await writeFile(fullPath, generated.svg);
-    const writeMs = nowPerfMs() - t0;
-    let ring = this.motionRings.get(size2);
-    if (ring === void 0) {
-      ring = [];
-      this.motionRings.set(size2, ring);
-    }
-    ring.push(fileName);
-    while (ring.length > MAX_KEPT_MOTION_FILES_PER_SIZE) {
-      const stale = ring.shift();
-      if (stale !== void 0) {
-        unlink(join(dir, stale)).catch(() => {
-        });
-      }
-    }
-    return {
-      path: `${PLANETS_REL_DIR}/${fileName}`,
-      generateMs: generated.generateMs,
-      writeMs,
-      bytes: generated.bytes
-    };
-  }
-  /** Unlinks all tracked moving weather SVG files cleanly. */
-  cleanupMotionFrames() {
-    if (checking2() || !this.dirReady) return;
-    const dir = join(appHome(), "data", "simian-space", "planets");
-    for (const [size2, ring] of [...this.motionRings.entries()]) {
-      while (ring.length > 0) {
-        const stale = ring.pop();
-        if (stale !== void 0) {
-          unlink(join(dir, stale)).catch(() => {
-          });
-        }
-      }
-      this.motionRings.delete(size2);
-    }
-  }
   /** Returns the exact number of tracked still, glow, and active motion SVG files on disk. */
   diskFileCount() {
-    let motionCount = 0;
-    for (const ring of this.motionRings.values()) {
-      motionCount += ring.length;
-    }
-    return this.writtenContent.size + motionCount + this.knownBakedFiles.size + this.activeTurningFiles.size + this.activeTurningLoadFiles.size;
+    return this.writtenContent.size + this.knownBakedFiles.size + this.activeTurningFiles.size + this.activeTurningLoadFiles.size;
   }
   /**
    * Checks whether all baked texture PNGs for `def` already exist on disk
@@ -6416,9 +6359,11 @@ var SvgPlanetAssetStore = class {
       });
     }
   }
-  async loadDiskIndex(dir) {
-    if (this.diskIndexLoaded) return;
-    this.diskIndexLoaded = true;
+  loadDiskIndex(dir) {
+    this.diskIndex ??= this.readDiskIndex(dir);
+    return this.diskIndex;
+  }
+  async readDiskIndex(dir) {
     try {
       const names = await readdir(dir);
       for (const name of names) {
@@ -29300,7 +29245,7 @@ function metric(t, glyph, value, color2, label2) {
 }
 function renderOrbit(p, planet, moons) {
   const rate = rateOf(planet);
-  const period = p.reducedMotion ? null : orbitalPeriodMs(rate);
+  const period2 = p.reducedMotion ? null : orbitalPeriodMs(rate);
   const size2 = planet.sizeBand === "large" ? 98 : planet.sizeBand === "small" ? 74 : 86;
   const path = p.worlds.length ? p.worlds[stableHash(planet.id) % p.worlds.length] : void 0;
   return h_flex11().relative().size(FRAME).flex_none().items_center().justify_center().child(
@@ -29310,7 +29255,7 @@ function renderOrbit(p, planet, moons) {
   ).children(
     moons.slice(0, MAX_ORBITS).map((moon, i) => {
       const marker = svg5(`mods/simian-space/satellite-${i}.svg`).id(`agent-orbit-${moon.id}`).size(FRAME).absolute().left(SPACE.s0).top(SPACE.s0).text_color(colorFor(p.t, moon));
-      return period === null ? marker : marker.spin(period);
+      return period2 === null ? marker : marker.spin(period2);
     })
   );
 }
@@ -50454,11 +50399,11 @@ function parseTimeToSegments(raw, config) {
   const core = periodMatch !== null ? trimmed.slice(0, periodMatch.index).trim() : trimmed;
   const parts = core.split(":");
   let rawHour = (parts[0] ?? "").replace(/\D/g, "").slice(0, 2);
-  let period = explicitPeriod ?? "AM";
+  let period2 = explicitPeriod ?? "AM";
   if (config?.hourCycle === 12 && explicitPeriod === null && rawHour.length > 0) {
     const h24 = Number.parseInt(rawHour, 10);
     if (!Number.isNaN(h24) && h24 >= 0 && h24 <= 23) {
-      period = h24 >= 12 ? "PM" : "AM";
+      period2 = h24 >= 12 ? "PM" : "AM";
       const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
       rawHour = String(h12).padStart(2, "0");
     }
@@ -50467,7 +50412,7 @@ function parseTimeToSegments(raw, config) {
     hour: rawHour,
     minute: (parts[1] ?? "").replace(/\D/g, "").slice(0, 2),
     second: config?.includeSeconds === true ? (parts[2] ?? "").replace(/\D/g, "").slice(0, 2) : (parts[2] ?? "00").replace(/\D/g, "").slice(0, 2) || "00",
-    period
+    period: period2
   };
 }
 function formatTimeSegments(draft, config) {
@@ -79307,7 +79252,7 @@ function needsLiveTimerSync(action) {
   return action.type === "set-section" || action.type === "set-live-fps" || action.type === "toggle-live-play";
 }
 function needsSvgWeatherTimerSync(action) {
-  return action.type === "set-section" || action.type === "set-svg-world" || action.type === "set-svg-weather-moving" || action.type === "set-svg-weather-rate";
+  return action.type === "set-section" || action.type === "set-svg-world" || action.type === "set-svg-weather-moving" || action.type === "set-svg-weather-speed" || action.type === "set-svg-weather-rate";
 }
 function needsTurningTimerSync(action) {
   return action.type === "set-section" || action.type === "set-svg-world" || action.type === "toggle-turning-playing" || action.type === "set-turning-period" || action.type === "set-turning-pipeline-depth" || action.type === "toggle-turning-load-playing" || action.type === "set-stress-count";
@@ -80845,12 +80790,12 @@ function renderTurningLoadTestRow(props2) {
     onTurningLoadPendingLoaded
   } = props2;
   const count = state.stressCount;
-  const playing = state.turningLoadPlaying && !reducedMotion;
+  const playing2 = state.turningLoadPlaying && !reducedMotion;
   const tl = turningLoadTelemetry;
-  const baking = playing && tl !== void 0 && tl.bakingWorldIndex < tl.totalWorlds;
+  const baking = playing2 && tl !== void 0 && tl.bakingWorldIndex < tl.totalWorlds;
   const displayPaths = turningLoadDisplayedPaths !== void 0 && turningLoadDisplayedPaths.length === count ? turningLoadDisplayedPaths : svgLoadTest?.entries.slice(0, count).map((e) => e.path) ?? [];
   const pendingPaths = turningLoadPendingPaths ?? [];
-  const summary = !playing ? reducedMotion ? "Reduced motion active · turning load test paused" : "Click Turn: On to bake 4 shared worlds (256x128) and turn all bodies at staggered phases" : baking && tl !== void 0 ? `Baking shared world ${tl.bakingWorldIndex + 1}/${tl.totalWorlds} (${tl.bakingWorldLabel}) · ${Math.round(tl.bakeProgress * 100)}% · max slice ${formatMs(tl.bakeLongestSliceMs)}` : tl !== void 0 ? `script ${formatMs(tl.scriptMs)}/batch · load/disp ${formatFps(tl.loadedHz)}/${formatFps(tl.displayedHz)} Hz · wait ${formatMs(tl.rasterWaitMs)} · sphere ${formatMs(tl.sphereMs)} · ${tl.filesOnDisk} files · FPS in HUD` : "Starting turning load test...";
+  const summary = !playing2 ? reducedMotion ? "Reduced motion active · turning load test paused" : "Click Turn: On to bake 4 shared worlds (256x128) and turn all bodies at staggered phases" : baking && tl !== void 0 ? `Baking shared world ${tl.bakingWorldIndex + 1}/${tl.totalWorlds} (${tl.bakingWorldLabel}) · ${Math.round(tl.bakeProgress * 100)}% · max slice ${formatMs(tl.bakeLongestSliceMs)}` : tl !== void 0 ? `script ${formatMs(tl.scriptMs)}/batch · load/disp ${formatFps(tl.loadedHz)}/${formatFps(tl.displayedHz)} Hz · wait ${formatMs(tl.rasterWaitMs)} · sphere ${formatMs(tl.sphereMs)} · ${tl.filesOnDisk} files · FPS in HUD` : "Starting turning load test...";
   const gridChildren = displayPaths.length > 0 ? displayPaths.map((path, idx) => {
     const pending2 = pendingPaths[idx];
     return div184().relative().w(SVG_LOAD_TEST_SIZE_PX).h(SVG_LOAD_TEST_SIZE_PX).when(
@@ -81053,17 +80998,6 @@ var STAT_GEN_W = 248;
 var STAT_RATES_W = 432;
 var STAT_WAIT_W = 412;
 var STAT_DISK_W2 = 244;
-var EMPTY_WEATHER_TELEMETRY = {
-  genMs: 0,
-  writeMs: 0,
-  filesOnDisk: 0,
-  weatherTimeSec: 0,
-  perSize: {
-    256: { requestedHz: 1, achievedHz: 0, rasterWaitMs: 0 },
-    96: { requestedHz: 6, achievedHz: 0, rasterWaitMs: 0 },
-    32: { requestedHz: 8, achievedHz: 0, rasterWaitMs: 0 }
-  }
-};
 function renderDebugSvgPlanet(props2) {
   const { t, state, bundle, error, reducedMotion } = props2;
   const worldDef = getSvgPlanetDefinition(state.svgWorld);
@@ -81076,7 +81010,7 @@ function renderDebugSvgPlanet(props2) {
       headerZone: sectionEyebrow(
         t,
         `Generated SVG planet: ${worldDef.label} (256, 96, 32 px)`,
-        state.svgWeatherMoving && !reducedMotion ? "Bounded study (0-60s ping-pong); continents slide (not true rotation) · steady glow behind disc" : "Runtime generated via renderPlanet(host) · steady glow cached once per (world, size)"
+        state.svgWeatherMoving && !reducedMotion ? props2.svgDisplayedPaths?.[256] == null && props2.svgTelemetry ? `Preparing rotation · texture bake ${Math.round(props2.svgTelemetry.progress * 100)}% · holding preview` : `One turn every ${SVG_TURN_SECONDS / state.svgWeatherSpeed} s · low and high clouds turn twice and three times · steady light` : props2.svgDisplayedPaths?.[256] ? "Paused · last rotation frame held" : props2.svgPlanets?.[256].path.includes("/still-") ? "Cached rotating surface · phase zero" : "Runtime generated via renderPlanet(host) · steady glow cached once per (world, size)"
       ),
       contentZone: h_flex123().gap(SPACE.s12).items_end().flex_wrap().children(SVG_PLANET_SIZES.map((size2) => renderSvgCard(props2, size2)))
     })
@@ -81129,7 +81063,7 @@ function renderSvgPlanetControls(props2) {
           "Separate static outer atmosphere halo drawn once per (world, size) behind the planet disc"
         ),
         div185().w(SPACE.s10),
-        div185().text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child("Weather:"),
+        div185().text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child("Rotation"),
         chip("svg-weather-still", "Still", !state.svgWeatherMoving, {
           type: "set-svg-weather-moving",
           moving: false
@@ -81139,7 +81073,7 @@ function renderSvgPlanetControls(props2) {
           "Moving",
           state.svgWeatherMoving,
           { type: "set-svg-weather-moving", moving: true },
-          "Bounded 0-60s ping-pong study; one frame in flight per size, continents slide (not true rotation)"
+          "Turn the surface and clouds together under fixed lighting"
         )
       ]),
       controlRow3(
@@ -81154,7 +81088,7 @@ function renderSvgPlanetControls(props2) {
               `${rateHz} Hz`,
               state.svgWeatherRates[size2] === rateHz,
               { type: "set-svg-weather-rate", size: size2, rateHz },
-              `Target ${rateHz} weather steps/sec at ${size2} px`
+              `Target ${rateHz} frames/sec at ${size2} px`
             )
           )
         ])
@@ -81165,11 +81099,11 @@ function renderSvgPlanetControls(props2) {
 }
 function renderSpeedRow(props2, chip) {
   const { t, state, reducedMotion } = props2;
-  const telemetry = props2.svgTelemetry ?? EMPTY_WEATHER_TELEMETRY;
+  const telemetry = props2.svgTelemetry;
   const moving = state.svgWeatherMoving && !reducedMotion;
   const summaryParts = SVG_PLANET_SIZES.map((size2) => {
-    const sizeStats = telemetry.perSize[size2];
-    const effectiveHz = moving && sizeStats.achievedHz > 0 ? sizeStats.achievedHz : state.svgWeatherRates[size2];
+    const sizeStats = telemetry?.perSize[size2];
+    const effectiveHz = moving && (sizeStats?.displayedHz ?? 0) > 0 ? sizeStats?.displayedHz ?? 0 : state.svgWeatherRates[size2];
     const kin = computeSvgMotionKinematics(size2, state.svgWeatherSpeed, effectiveHz);
     return `${size2}: ${formatPx(kin.pxPerSec)} px/s (${formatPx(kin.pxPerStep)} px/step)`;
   });
@@ -81180,7 +81114,7 @@ function renderSpeedRow(props2, chip) {
         `x${speed}`,
         state.svgWeatherSpeed === speed,
         { type: "set-svg-weather-speed", speed },
-        `Advance the 0-60s study at x${speed} wall-clock speed (high speed jumps more px per step)`
+        `One revolution every ${SVG_TURN_SECONDS / speed} seconds`
       )
     ),
     div185().w(SPACE.s8),
@@ -81192,20 +81126,20 @@ function formatPx(value) {
 }
 function renderSvgReadoutStrip(props2) {
   const { t, state, reducedMotion } = props2;
-  const telemetry = props2.svgTelemetry ?? EMPTY_WEATHER_TELEMETRY;
+  const telemetry = props2.svgTelemetry;
   const moving = state.svgWeatherMoving && !reducedMotion;
-  const r256 = telemetry.perSize[256];
-  const r96 = telemetry.perSize[96];
-  const r32 = telemetry.perSize[32];
-  const ratesLabel = moving ? `Achieved 256: ${formatFps(r256.achievedHz)}/${formatFps(r256.requestedHz)} · 96: ${formatFps(r96.achievedHz)}/${formatFps(r96.requestedHz)} · 32: ${formatFps(r32.achievedHz)}/${formatFps(r32.requestedHz)} Hz` : `Still · defaults ${formatFps(state.svgWeatherRates[256])} / ${formatFps(state.svgWeatherRates[96])} / ${formatFps(state.svgWeatherRates[32])} Hz`;
-  const waitLabel = moving ? `Raster wait 256: ${formatMs(r256.rasterWaitMs)} · 96: ${formatMs(r96.rasterWaitMs)} · 32: ${formatMs(r32.rasterWaitMs)}` : "Raster wait: idle (measured write -> on_size_change when moving)";
-  const timeStr = `${telemetry.weatherTimeSec.toFixed(1).padStart(4, " ")}s`;
-  const filesStr = `${String(telemetry.filesOnDisk).padStart(2, " ")} files`;
+  const r256 = telemetry?.perSize[256];
+  const r96 = telemetry?.perSize[96];
+  const r32 = telemetry?.perSize[32];
+  const ratesLabel = moving ? `Actual / target Hz · ${SVG_PLANET_SIZES.map((size2) => `${size2}: ${formatFps(telemetry?.perSize[size2].displayedHz ?? 0).trim()}/${state.svgWeatherRates[size2]}`).join(" · ")}` : `Still · targets ${formatFps(state.svgWeatherRates[256])} / ${formatFps(state.svgWeatherRates[96])} / ${formatFps(state.svgWeatherRates[32])} Hz`;
+  const waitLabel = moving ? `Raster wait 256: ${formatMs(r256?.rasterWaitMs ?? 0)} · 96: ${formatMs(r96?.rasterWaitMs ?? 0)} · 32: ${formatMs(r32?.rasterWaitMs ?? 0)}` : "Raster wait: idle (measured write -> on_size_change when moving)";
+  const phase = Math.floor((telemetry?.phase ?? 0) * 360);
+  const filesStr = `${String(telemetry?.filesOnDisk ?? 0).padStart(2, " ")} files`;
   return h_flex123().w_full().gap(SPACE.s8).items_center().flex_wrap().child(
     badge(t, {
       id: "svg-stat-gen",
       tone: moving ? "success" : "neutral",
-      label: `Gen ${formatMs(telemetry.genMs)} · Write ${formatMs(telemetry.writeMs)}`
+      label: `Gen ${formatMs(telemetry?.genMs ?? 0)} · Write ${formatMs(telemetry?.writeMs ?? 0)}`
     }).w(STAT_GEN_W).flex_shrink_0()
   ).child(
     badge(t, {
@@ -81223,7 +81157,7 @@ function renderSvgReadoutStrip(props2) {
     badge(t, {
       id: "svg-stat-disk",
       tone: "neutral",
-      label: `Disk ${filesStr} · t=${timeStr} (x${state.svgWeatherSpeed})`
+      label: `Disk ${filesStr} · ${phase}° (x${state.svgWeatherSpeed})`
     }).w(STAT_DISK_W2).flex_shrink_0()
   );
 }
@@ -81231,17 +81165,17 @@ function renderSvgCard(props2, size2) {
   const { t, state, svgPlanets, svgDisplayedPaths, svgPendingPaths, error, onPendingLoaded } = props2;
   const entry = svgPlanets?.[size2] ?? null;
   const displayedPath = svgDisplayedPaths?.[size2] ?? entry?.path ?? null;
-  const pendingPath = svgPendingPaths?.[size2] ?? null;
+  const pending2 = svgPendingPaths?.[size2] ?? [];
   const glowPath = entry?.glowPath ?? null;
   const stated = size2 / 2;
-  const telemetry = props2.svgTelemetry ?? EMPTY_WEATHER_TELEMETRY;
-  const sizeRates = telemetry.perSize[size2];
+  const telemetry = props2.svgTelemetry;
+  const sizeRates = telemetry?.perSize[size2];
   const moving = state.svgWeatherMoving && !props2.reducedMotion;
-  const effectiveHz = moving && sizeRates.achievedHz > 0 ? sizeRates.achievedHz : state.svgWeatherRates[size2];
+  const effectiveHz = moving && (sizeRates?.displayedHz ?? 0) > 0 ? sizeRates?.displayedHz ?? 0 : state.svgWeatherRates[size2];
   const kin = computeSvgMotionKinematics(size2, state.svgWeatherSpeed, effectiveHz);
-  const statsLine = entry !== null ? `gen ${formatMs(entry.generateMs)} · ${formatKb(entry.bytes)}` : error !== null ? "failed" : "generating...";
-  const statusLine = moving ? `${formatFps(sizeRates.achievedHz)}/${formatFps(sizeRates.requestedHz)} Hz · wait ${formatMs(sizeRates.rasterWaitMs)}` : "raster to screen: not observable";
-  const motionLine = `${formatPx(kin.pxPerSec)} px/s · ${formatPx(kin.pxPerStep)} px/step`;
+  const statsLine = props2.svgDisplayedPaths?.[size2] ? "Periodic surface and cloud layers" : entry !== null ? `gen ${formatMs(entry.generateMs)} · ${formatKb(entry.bytes)}` : error !== null ? "failed" : "generating...";
+  const statusLine = moving ? `${formatFps(sizeRates?.displayedHz ?? 0).trim()} actual · ${state.svgWeatherRates[size2]} target Hz` : "raster to screen: not observable";
+  const motionLine = `Peak ${formatPx(kin.pxPerSec)} px/s · ${formatPx(kin.pxPerStep)} px/step`;
   return card(t, {
     id: `debug-svg-planet-${size2}`,
     surface: "panel",
@@ -81259,14 +81193,13 @@ function renderSvgCard(props2, size2) {
         (el) => el.child(
           image16(glowPath ?? "").id(`svg-planet-glow-${size2}`).absolute().top(SPACE.s0).left(SPACE.s0).w(size2).h(size2)
         )
-      ).when(
-        pendingPath !== null && pendingPath !== displayedPath,
-        (el) => el.child(
-          div185().id(`svg-planet-preload-${size2}-${pendingPath ?? ""}`).absolute().top(size2 / 4).left(size2 / 4).on_size_change((sz, cx) => {
-            if (sz.width > 0 && pendingPath !== null) {
+      ).children(
+        pending2.filter((path) => path !== displayedPath).map(
+          (pendingPath) => div185().id(`svg-planet-preload-${size2}-${pendingPath}`).absolute().top(size2 / 4).left(size2 / 4).on_size_change((sz, cx) => {
+            if (sz.width > 0) {
               onPendingLoaded?.(size2, pendingPath, cx);
             }
-          }).child(image16(pendingPath ?? ""))
+          }).child(image16(pendingPath))
         )
       ).child(
         image16(displayedPath).id(`svg-planet-disc-${size2}`).absolute().top(SPACE.s0).left(SPACE.s0).w(size2).h(size2)
@@ -81634,7 +81567,7 @@ function renderDebugTab(props2) {
 }
 function renderDebugHeader(t, state, reserveFpsClearance) {
   const worldLabel = getSvgPlanetDefinition(state.svgWorld).label;
-  const sectionNote = state.section === "svg-planet" ? `${worldLabel} · ${state.svgWeatherMoving ? "Weather moving (0-60s)" : "Still"} · ${state.svgGlowEnabled ? "Glow on" : "Glow off"}` : state.section === "live-sphere" ? state.liveSphereCount > 1 ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps` : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps` : state.section === "motion" ? `Host-stacked orbital layers · ${state.moonCount} moons` : state.section === "turning" ? `${worldLabel} · ${state.turningPlaying ? `Turning (${state.turningPeriodSec}s, depth ${state.turningPipelineDepth})` : "Paused"} · ${state.svgGlowEnabled ? "Glow on" : "Glow off"}` : `Load test · ${state.stressCount} bodies`;
+  const sectionNote = state.section === "svg-planet" ? `${worldLabel} · ${state.svgWeatherMoving ? "Rotating" : "Still"} · ${state.svgGlowEnabled ? "Glow on" : "Glow off"}` : state.section === "live-sphere" ? state.liveSphereCount > 1 ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps` : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps` : state.section === "motion" ? `Host-stacked orbital layers · ${state.moonCount} moons` : state.section === "turning" ? `${worldLabel} · ${state.turningPlaying ? `Turning (${state.turningPeriodSec}s, depth ${state.turningPipelineDepth})` : "Paused"} · ${state.svgGlowEnabled ? "Glow on" : "Glow off"}` : `Load test · ${state.stressCount} bodies`;
   return h_flex125().justify_between().items_center().gap(SPACE.s8).flex_wrap().when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX)).child(
     div187().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleSm).font_semibold().text_color(t.text).child("Planet Renderer Debug")
   ).child(div187().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(sectionNote));
@@ -81712,6 +81645,35 @@ function renderDebugSection(props2) {
   });
 }
 
+// src/mods/simian-space/model/body/planet-clock.ts
+var PlanetClock = class {
+  originMs = 0;
+  originPhase = 0;
+  periodMs = 6e4;
+  reset(nowMs, periodSec, phase = 0) {
+    this.originMs = nowMs;
+    this.originPhase = phase;
+    this.periodMs = periodSec * 1e3;
+  }
+  setPeriod(nowMs, periodSec) {
+    if (this.periodMs === periodSec * 1e3) return;
+    this.originPhase = this.phase(nowMs);
+    this.originMs = nowMs;
+    this.periodMs = periodSec * 1e3;
+  }
+  /** Sample the latest due frame on the original time grid, skipping missed
+   * slots instead of replaying them or accumulating timer rounding errors. */
+  sample(nowMs, rateHz, previousMs) {
+    if (previousMs < 0) return this.originMs;
+    const tick = Math.floor(Math.max(0, nowMs - this.originMs) * rateHz / 1e3);
+    const timeMs = this.originMs + tick * 1e3 / rateHz;
+    return timeMs > previousMs ? timeMs : null;
+  }
+  phase(nowMs) {
+    return (this.originPhase + Math.max(0, nowMs - this.originMs) / this.periodMs) % 1;
+  }
+};
+
 // src/mods/simian-space/runtime/turning-driver.ts
 var TICK_MS = 16;
 var BAKE_WAIT_MS = 4;
@@ -81762,8 +81724,8 @@ var TurningPlanetDriver = class {
     32: []
   };
   heroEmitInFlight = { 256: false, 96: false, 32: false };
-  heroPhaseOriginMs = 0;
-  heroLastPhaseTsMs = 0;
+  clock = new PlanetClock();
+  lastFrameMs = { 256: 0, 96: 0, 32: 0 };
   heroCurrentPhase = 0;
   heroLastReadoutMs = 0;
   heroRateStartMs = 0;
@@ -81813,10 +81775,12 @@ var TurningPlanetDriver = class {
   }
   /** Synchronizes Turning tab and Turning load-test timers, baking, and cleanup with state. */
   sync(state, activeOnScreen, reducedMotion, cx) {
+    if (state.section !== this.stateSnapshot?.section) this.resetHeroMotion(true);
     this.stateSnapshot = state;
+    this.clock.setPeriod(this.now(), period(state));
     this.activeOnScreen = activeOnScreen;
     this.reducedMotion = reducedMotion;
-    const wantHero = activeOnScreen && !isChecking() && state.section === "turning" && !reducedMotion;
+    const wantHero = activeOnScreen && !isChecking() && (state.section === "turning" || state.section === "svg-planet" && (state.svgWeatherMoving || this.heroWorld === state.svgWorld && this.heroDisplayed[256] !== null)) && !reducedMotion;
     const wantLoad = activeOnScreen && !isChecking() && state.section === "stress" && state.turningLoadPlaying && !reducedMotion;
     if (!wantHero) {
       this.resetHeroMotion(true);
@@ -81826,8 +81790,10 @@ var TurningPlanetDriver = class {
         this.heroWorld = state.svgWorld;
         this.heroDepth = state.turningPipelineDepth;
         this.beginHeroPrep(state.svgWorld, cx);
-      } else if (!state.turningPlaying) {
-        this.clearHeroInFlightFrames(true);
+      } else if (!playing(state)) {
+        if (state.section === "svg-planet") {
+          this.holdHeroFrames();
+        } else this.clearHeroInFlightFrames(true);
       } else {
         if (this.heroDepth !== state.turningPipelineDepth) {
           this.heroDepth = state.turningPipelineDepth;
@@ -81836,9 +81802,8 @@ var TurningPlanetDriver = class {
         if (this.heroBakeJob === null && this.heroSphereJob === null && !this.heroBusyIo && this.heroFramePaths[256] === void 0) {
           this.beginHeroPrep(state.svgWorld, cx);
         } else if (this.heroRateStartMs === 0 && this.heroFramePaths[256] !== void 0) {
-          this.heroPhaseOriginMs = this.now();
-          this.heroLastPhaseTsMs = this.heroPhaseOriginMs;
-          this.heroRateStartMs = this.heroPhaseOriginMs;
+          this.heroRateStartMs = this.now();
+          this.clock.reset(this.heroRateStartMs, period(state), this.heroCurrentPhase);
         }
       }
     }
@@ -81901,9 +81866,9 @@ var TurningPlanetDriver = class {
     if (!this.activeOnScreen || this.reducedMotion || isChecking() || state === null) {
       return null;
     }
-    if (state.section === "turning") {
+    if (state.section === "turning" || state.section === "svg-planet") {
       if (this.heroBakeJob !== null || this.heroSphereJob !== null) return BAKE_WAIT_MS;
-      if (state.turningPlaying && !this.heroBusyIo) return TICK_MS;
+      if (playing(state) && !this.heroBusyIo) return TICK_MS;
       return null;
     }
     if (state.section === "stress" && state.turningLoadPlaying) {
@@ -81944,13 +81909,11 @@ var TurningPlanetDriver = class {
     if (this.loadSphereJob !== null) {
       this.loadSphereJob.startMs += hiddenDelta;
     }
-    if (this.stateSnapshot?.section === "turning") {
-      if (this.heroPhaseOriginMs > 0) {
-        const pausedAt = this.heroLastPhaseTsMs > 0 ? this.heroLastPhaseTsMs : this.heroPhaseOriginMs;
-        this.heroPhaseOriginMs += Math.max(0, now - pausedAt);
-        this.heroLastPhaseTsMs = now;
-      }
+    const state = this.stateSnapshot;
+    if (state?.section === "turning" || state?.section === "svg-planet") {
       if (this.heroRateStartMs > 0) {
+        this.holdHeroFrames();
+        this.clock.reset(now, period(state), this.heroCurrentPhase);
         this.resetHeroRateWindow();
         this.publishHeroTelemetry(true);
       }
@@ -82096,9 +82059,8 @@ var TurningPlanetDriver = class {
     this.heroFramePaths = this.heroPendingFramePaths;
     this.heroPendingFramePaths = {};
     this.heroBusyIo = false;
-    this.heroPhaseOriginMs = this.now();
-    this.heroLastPhaseTsMs = this.heroPhaseOriginMs;
-    this.heroRateStartMs = this.heroPhaseOriginMs;
+    this.heroRateStartMs = this.now();
+    if (this.stateSnapshot) this.clock.reset(this.heroRateStartMs, period(this.stateSnapshot));
     this.syncTimer(cx);
     this.publishHeroTelemetry(true);
     cx.notify();
@@ -82233,7 +82195,7 @@ var TurningPlanetDriver = class {
       this.syncTimer(cx);
       return;
     }
-    if (state.section === "turning") {
+    if (state.section === "turning" || state.section === "svg-planet") {
       this.tickHero(state, cx);
     } else if (state.section === "stress" && state.turningLoadPlaying) {
       this.tickLoad(state, cx);
@@ -82329,15 +82291,11 @@ var TurningPlanetDriver = class {
       }
       return;
     }
-    if (!state.turningPlaying) {
+    if (!playing(state)) {
       this.syncTimer(cx);
       return;
     }
     const now = this.now();
-    const periodMs = Math.max(1e3, state.turningPeriodSec * 1e3);
-    const phase = ((now - this.heroPhaseOriginMs) / periodMs % 1 + 1) % 1;
-    this.heroCurrentPhase = phase;
-    this.heroLastPhaseTsMs = now;
     const def = getSvgPlanetDefinition(state.svgWorld);
     const depth = state.turningPipelineDepth;
     for (const size2 of SVG_PLANET_SIZES) {
@@ -82349,7 +82307,10 @@ var TurningPlanetDriver = class {
         if (dropped !== void 0) this.store.unlinkTurningFrame(dropped.path);
       }
       if (this.heroEmitInFlight[size2] || queue.length >= depth) continue;
-      this.emitHeroFrame(def, size2, phase, framePaths, cx);
+      const sample2 = state.section === "svg-planet" ? this.clock.sample(now, state.svgWeatherRates[size2], this.lastFrameMs[size2]) : now;
+      if (sample2 === null) continue;
+      this.lastFrameMs[size2] = sample2;
+      this.emitHeroFrame(def, size2, this.clock.phase(sample2), framePaths, cx);
     }
     if (now - this.heroLastReadoutMs >= READOUT_REFRESH_MS) {
       this.publishHeroTelemetry(false);
@@ -82368,9 +82329,14 @@ var TurningPlanetDriver = class {
         }
         if (written !== null) {
           const now = this.now();
-          this.heroScriptSamples.push({ tsMs: now, scriptMs: written.generateMs });
+          this.heroScriptSamples.push({
+            tsMs: now,
+            scriptMs: written.generateMs,
+            writeMs: written.writeMs
+          });
           this.heroPending[size2].push({
             path: written.path,
+            phase,
             requestedMs: now,
             ready: false
           });
@@ -82382,7 +82348,7 @@ var TurningPlanetDriver = class {
         this.onError(`Turning frame write failed: ${String(err)}`);
         asyncCx.notify();
       } finally {
-        this.heroEmitInFlight[size2] = false;
+        if (seq === this.heroSeq) this.heroEmitInFlight[size2] = false;
       }
     });
   }
@@ -82411,6 +82377,7 @@ var TurningPlanetDriver = class {
     if (promoted !== null) {
       const prev = this.heroDisplayed[size2];
       this.heroDisplayed[size2] = promoted.path;
+      if (size2 === 256) this.heroCurrentPhase = promoted.phase;
       if (prev !== null && prev !== promoted.path) {
         this.store.unlinkTurningFrame(prev);
       }
@@ -82635,6 +82602,7 @@ var TurningPlanetDriver = class {
       bakeProgress: this.heroBakeProgress,
       baking: this.heroBakeJob !== null,
       frameScriptMs: scriptAvg,
+      frameWriteMs: this.heroScriptSamples.reduce((sum, s) => sum + s.writeMs, 0) / Math.max(1, this.heroScriptSamples.length),
       filesOnDisk: this.store.diskFileCount(),
       phase: this.heroCurrentPhase,
       perSize
@@ -82677,11 +82645,19 @@ var TurningPlanetDriver = class {
       this.heroDisplayedTs[size2].length = 0;
     }
   }
-  clearHeroInFlightFrames(cleanupFiles) {
+  holdHeroFrames() {
+    this.heroSeq++;
+    for (const size2 of SVG_PLANET_SIZES) {
+      for (const pending2 of this.heroPending[size2]) this.store.unlinkTurningFrame(pending2.path);
+    }
+    this.clearHeroInFlightFrames(false, true);
+  }
+  clearHeroInFlightFrames(cleanupFiles, hold = false) {
     this.heroRateStartMs = 0;
     this.heroScriptSamples.length = 0;
     for (const size2 of SVG_PLANET_SIZES) {
-      this.heroDisplayed[size2] = null;
+      this.lastFrameMs[size2] = -1;
+      if (!hold) this.heroDisplayed[size2] = null;
       this.heroPending[size2] = [];
       this.heroEmitInFlight[size2] = false;
       this.heroLoadedSamples[size2].length = 0;
@@ -82701,8 +82677,6 @@ var TurningPlanetDriver = class {
     this.heroBakeDef = null;
     this.heroBusyIo = false;
     this.heroFramePaths = {};
-    this.heroPhaseOriginMs = 0;
-    this.heroLastPhaseTsMs = 0;
     this.heroCurrentPhase = 0;
     this.clearHeroInFlightFrames(cleanupFiles);
   }
@@ -82778,6 +82752,12 @@ function createEmptyTurningLoadTelemetry() {
     filesOnDisk: 0
   };
 }
+function playing(state) {
+  return state.section === "svg-planet" ? state.svgWeatherMoving : state.turningPlaying;
+}
+function period(state) {
+  return state.section === "svg-planet" ? SVG_TURN_SECONDS / state.svgWeatherSpeed : state.turningPeriodSec;
+}
 
 // src/mods/simian-space/runtime/debug-controller.ts
 var STRESS_SURFACE_COUNT = 10;
@@ -82788,9 +82768,6 @@ var LIVE_STRESS_TILE_PX = 32;
 var LIVE_SPIN_RAD_PER_SEC = 0.52;
 var LIVE_STRESS_PHASE_STEP_RAD = 0.71;
 var ROLLING_WINDOW_MS = 500;
-var SVG_RATE_WINDOW_MS = 3e3;
-var SVG_SCHEDULER_TICK_MS = 50;
-var SVG_PENDING_TIMEOUT_MS = 3500;
 var READOUT_REFRESH_MS2 = 333;
 var EMPTY_LIVE_TELEMETRY = {
   scriptMs: 0,
@@ -82814,26 +82791,6 @@ var DebugController = class {
   });
   svgPlanets = null;
   svgLoadedWorld = null;
-  svgDisplayed = { 256: null, 96: null, 32: null };
-  svgPending = {
-    256: null,
-    96: null,
-    32: null
-  };
-  svgEmitInFlight = { 256: false, 96: false, 32: false };
-  svgLastEmitMs = { 256: 0, 96: 0, 32: 0 };
-  svgDeliveredSamples = {
-    256: [],
-    96: [],
-    32: []
-  };
-  svgGenSamples = [];
-  svgWeatherTask = null;
-  svgWeatherStartMs = 0;
-  svgWeatherLastTickMs = 0;
-  svgWeatherElapsedSec = 0;
-  svgLastReadoutMs = 0;
-  svgTelemetry = createEmptySvgTelemetry();
   svgSeededPage = null;
   svgSeededPageRequestedStart = null;
   svgSeededSeq = 0;
@@ -82891,9 +82848,6 @@ var DebugController = class {
     if (this.bundle === null && !this.loading) {
       this.triggerRegen(cx);
     }
-    if (this.state.section === "svg-planet") {
-      this.syncSvgWeatherTimer(cx);
-    }
     if (this.state.section === "live-sphere") {
       this.ensureLiveMapReady(cx);
       this.syncLiveTimer(cx);
@@ -82907,7 +82861,6 @@ var DebugController = class {
       this.ensureReady(cx);
     } else {
       this.stopLiveTimer();
-      this.stopSvgWeatherTimer(false);
       this.turningDriver.stop(true);
     }
   }
@@ -82919,7 +82872,6 @@ var DebugController = class {
     this.svgLoadSeq += 1;
     this.liveMapRequestSeq += 1;
     this.stopLiveTimer();
-    this.stopSvgWeatherTimer(true);
     this.turningDriver.close();
     this.bodyAssetStore.cleanupLiveFrames();
   }
@@ -82961,13 +82913,7 @@ var DebugController = class {
   handleAction(action, cx) {
     this.activeOnScreen = true;
     this.state = reduceDebugState(this.state, action);
-    if (action.type === "set-svg-world") {
-      this.stopSvgWeatherTimer(true);
-      this.ensureSvgHeroReady(cx);
-    } else if (action.type === "set-svg-weather-moving" && !action.moving) {
-      this.stopSvgWeatherTimer(true);
-      this.restoreStillSvgDisplayed();
-    } else if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
+    if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
       this.ensureSvgHeroReady(cx);
     }
     if (action.type === "step-svg-seed-page") {
@@ -82997,33 +82943,32 @@ var DebugController = class {
     if (needsLiveTimerSync(action)) {
       this.syncLiveTimer(cx);
     }
-    if (needsSvgWeatherTimerSync(action)) {
-      this.syncSvgWeatherTimer(cx);
-      this.publishSvgTelemetry(true);
-    }
-    if (needsTurningTimerSync(action)) {
+    if (needsTurningTimerSync(action) || needsSvgWeatherTimerSync(action)) {
       this.turningDriver.sync(this.state, this.activeOnScreen, this.reducedMotion, cx);
     }
     cx.notify();
   }
   renderCanvas(t, reducedMotion) {
     this.reducedMotion = reducedMotion;
-    const svgPendingPaths = {
-      256: this.svgPending[256]?.path ?? null,
-      96: this.svgPending[96]?.path ?? null,
-      32: this.svgPending[32]?.path ?? null
-    };
     const turningProps = this.turningDriver.viewProps();
     return renderDebugTab({
       t,
       state: this.state,
       svgPlanets: this.svgPlanets,
       svgSeededPage: this.svgSeededPage,
-      svgDisplayedPaths: this.svgDisplayed,
-      svgPendingPaths,
-      svgTelemetry: this.svgTelemetry,
       svgLoadTest: this.svgLoadTest,
       ...turningProps,
+      svgDisplayedPaths: turningProps.turningDisplayedPaths,
+      svgPendingPaths: turningProps.turningPendingPaths,
+      onSvgPendingLoaded: turningProps.onTurningPendingLoaded,
+      svgTelemetry: {
+        genMs: turningProps.turningTelemetry.frameScriptMs,
+        writeMs: turningProps.turningTelemetry.frameWriteMs ?? 0,
+        filesOnDisk: this.svgPlanetStore.diskFileCount(),
+        phase: turningProps.turningTelemetry.phase,
+        progress: turningProps.turningTelemetry.bakeProgress,
+        perSize: turningProps.turningTelemetry.perSize
+      },
       bundle: this.bundle,
       stressSurfacePaths: this.stressPaths,
       liveCurrFramePath: this.liveCurrFramePath,
@@ -83036,8 +82981,7 @@ var DebugController = class {
       error: this.error,
       reducedMotion,
       fpsMonitorZone: this.state.showFps ? fps_monitor() : null,
-      onDispatch: (action, actionCx) => this.handleAction(action, actionCx),
-      onSvgPendingLoaded: (size2, path, loadCx) => this.handleSvgPendingLoaded(size2, path, loadCx)
+      onDispatch: (action, actionCx) => this.handleAction(action, actionCx)
     });
   }
   ensureSvgHeroReady(cx) {
@@ -83051,14 +82995,6 @@ var DebugController = class {
         if (seq !== this.svgHeroSeq || result === null) return;
         this.svgPlanets = result;
         this.svgLoadedWorld = world;
-        for (const size2 of SVG_PLANET_SIZES) {
-          this.svgDisplayed[size2] = result[size2].path;
-          this.svgPending[size2] = null;
-        }
-        this.publishSvgTelemetry(true);
-        if (this.state.section === "svg-planet" && this.state.svgWeatherMoving) {
-          this.syncSvgWeatherTimer(asyncCx);
-        }
         asyncCx.notify();
       } catch (err) {
         if (seq !== this.svgHeroSeq) return;
@@ -83066,163 +83002,6 @@ var DebugController = class {
         asyncCx.notify();
       }
     });
-  }
-  restoreStillSvgDisplayed() {
-    if (this.svgPlanets === null) return;
-    for (const size2 of SVG_PLANET_SIZES) {
-      this.svgDisplayed[size2] = this.svgPlanets[size2].path;
-      this.svgPending[size2] = null;
-    }
-    this.publishSvgTelemetry(true);
-  }
-  handleSvgPendingLoaded(size2, path, cx) {
-    const pending2 = this.svgPending[size2];
-    if (pending2 === null || pending2.path !== path) return;
-    this.svgDisplayed[size2] = path;
-    this.svgPending[size2] = null;
-    const now = nowPerfMs();
-    const rasterWaitMs = Math.max(0, now - pending2.emittedAtMs);
-    const list = this.svgDeliveredSamples[size2];
-    list.push({ tsMs: now, rasterWaitMs });
-    while (list.length > 0 && now - (list[0]?.tsMs ?? now) > SVG_RATE_WINDOW_MS) {
-      list.shift();
-    }
-    this.publishSvgTelemetry(false);
-    cx.notify();
-  }
-  stopSvgWeatherTimer(cleanupFiles) {
-    this.svgWeatherTask?.cancel();
-    this.svgWeatherTask = null;
-    this.svgWeatherStartMs = 0;
-    this.svgWeatherLastTickMs = 0;
-    this.svgLastReadoutMs = 0;
-    for (const size2 of SVG_PLANET_SIZES) {
-      this.svgPending[size2] = null;
-      this.svgEmitInFlight[size2] = false;
-      this.svgLastEmitMs[size2] = 0;
-      this.svgDeliveredSamples[size2].length = 0;
-    }
-    this.svgGenSamples.length = 0;
-    if (cleanupFiles) {
-      this.svgWeatherElapsedSec = 0;
-      this.svgPlanetStore.cleanupMotionFrames();
-    }
-  }
-  syncSvgWeatherTimer(cx) {
-    this.stopSvgWeatherTimer(false);
-    const shouldRun = this.activeOnScreen && this.state.section === "svg-planet" && this.state.svgWeatherMoving && !this.reducedMotion && !isChecking();
-    if (!shouldRun) return;
-    this.svgWeatherStartMs = nowPerfMs();
-    this.svgWeatherLastTickMs = this.svgWeatherStartMs;
-    this.svgWeatherTask = cx.timer.every(SVG_SCHEDULER_TICK_MS, (tickCx) => {
-      if (!isWindowVisible()) return;
-      if (this.state.section !== "svg-planet" || !this.state.svgWeatherMoving) {
-        this.stopSvgWeatherTimer(false);
-        return;
-      }
-      if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) return;
-      const now = nowPerfMs();
-      const dtSec = Math.max(0.01, Math.min(0.25, (now - this.svgWeatherLastTickMs) / 1e3));
-      this.svgWeatherLastTickMs = now;
-      this.svgWeatherElapsedSec += dtSec * this.state.svgWeatherSpeed;
-      const weatherTimeSec = pingPongWeatherTime(this.svgWeatherElapsedSec);
-      const world = this.state.svgWorld;
-      const def = getSvgPlanetDefinition(world);
-      for (const size2 of SVG_PLANET_SIZES) {
-        const pending2 = this.svgPending[size2];
-        if (pending2 !== null && now - pending2.emittedAtMs > SVG_PENDING_TIMEOUT_MS) {
-          this.svgPending[size2] = null;
-        }
-        if (this.svgPending[size2] !== null || this.svgEmitInFlight[size2]) continue;
-        const rateHz = Math.max(0.25, this.state.svgWeatherRates[size2]);
-        const minIntervalMs = 1e3 / rateHz;
-        if (this.svgLastEmitMs[size2] !== 0 && now - this.svgLastEmitMs[size2] < minIntervalMs) {
-          continue;
-        }
-        this.svgLastEmitMs[size2] = now;
-        this.svgEmitInFlight[size2] = true;
-        tickCx.spawn(async (asyncCx) => {
-          try {
-            const written = await this.svgPlanetStore.writeWeatherMotionFrame(
-              def,
-              size2,
-              weatherTimeSec
-            );
-            if (written !== null && this.state.section === "svg-planet" && this.state.svgWeatherMoving && this.state.svgWorld === world) {
-              const doneAt = nowPerfMs();
-              this.svgPending[size2] = { path: written.path, emittedAtMs: doneAt };
-              this.svgGenSamples.push({
-                tsMs: doneAt,
-                genMs: written.generateMs,
-                writeMs: written.writeMs
-              });
-              while (this.svgGenSamples.length > 1 && doneAt - (this.svgGenSamples[0]?.tsMs ?? doneAt) > ROLLING_WINDOW_MS) {
-                this.svgGenSamples.shift();
-              }
-              this.publishSvgTelemetry(false);
-              asyncCx.notify();
-            }
-          } finally {
-            this.svgEmitInFlight[size2] = false;
-          }
-        });
-      }
-    });
-  }
-  publishSvgTelemetry(force) {
-    const now = nowPerfMs();
-    if (!force && this.svgLastReadoutMs !== 0 && now - this.svgLastReadoutMs < READOUT_REFRESH_MS2) {
-      return;
-    }
-    this.svgLastReadoutMs = now;
-    let genMs = 0;
-    let writeMs = 0;
-    if (this.svgGenSamples.length > 0) {
-      for (const s of this.svgGenSamples) {
-        genMs += s.genMs;
-        writeMs += s.writeMs;
-      }
-      genMs /= this.svgGenSamples.length;
-      writeMs /= this.svgGenSamples.length;
-    } else if (this.svgPlanets !== null) {
-      genMs = (this.svgPlanets[256].generateMs + this.svgPlanets[96].generateMs + this.svgPlanets[32].generateMs) / 3;
-    }
-    const activeWindowMs = this.svgWeatherStartMs > 0 ? Math.max(500, Math.min(SVG_RATE_WINDOW_MS, now - this.svgWeatherStartMs)) : SVG_RATE_WINDOW_MS;
-    const statsFor = (size2) => {
-      const list = this.svgDeliveredSamples[size2];
-      while (list.length > 0 && now - (list[0]?.tsMs ?? now) > SVG_RATE_WINDOW_MS) {
-        list.shift();
-      }
-      if (!this.state.svgWeatherMoving || list.length === 0) {
-        return { achievedHz: 0, rasterWaitMs: 0 };
-      }
-      let waitSum = 0;
-      for (const sample2 of list) {
-        waitSum += sample2.rasterWaitMs;
-      }
-      const rasterWaitMs = waitSum / list.length;
-      const achievedHz = list.length * 1e3 / activeWindowMs;
-      return { achievedHz, rasterWaitMs };
-    };
-    const s256 = statsFor(256);
-    const s96 = statsFor(96);
-    const s32 = statsFor(32);
-    const rates = this.state.svgWeatherRates;
-    this.svgTelemetry = {
-      genMs,
-      writeMs,
-      filesOnDisk: this.svgPlanetStore.diskFileCount(),
-      weatherTimeSec: this.state.svgWeatherMoving ? pingPongWeatherTime(this.svgWeatherElapsedSec) : 0,
-      perSize: {
-        256: {
-          requestedHz: rates[256],
-          achievedHz: s256.achievedHz,
-          rasterWaitMs: s256.rasterWaitMs
-        },
-        96: { requestedHz: rates[96], achievedHz: s96.achievedHz, rasterWaitMs: s96.rasterWaitMs },
-        32: { requestedHz: rates[32], achievedHz: s32.achievedHz, rasterWaitMs: s32.rasterWaitMs }
-      }
-    };
   }
   ensureSvgSeededPageReady(cx) {
     if (isChecking()) return;
@@ -83243,7 +83022,6 @@ var DebugController = class {
         );
         if (seq !== this.svgSeededSeq || result === null) return;
         this.svgSeededPage = result;
-        this.publishSvgTelemetry(true);
         asyncCx.notify();
       } catch (err) {
         if (seq !== this.svgSeededSeq) return;
@@ -83271,7 +83049,6 @@ var DebugController = class {
         );
         if (seq !== this.svgLoadSeq) return;
         this.svgLoadTest = result;
-        this.publishSvgTelemetry(true);
         asyncCx.notify();
       } catch (err) {
         if (seq !== this.svgLoadSeq) return;
@@ -83560,19 +83337,6 @@ var DebugController = class {
     });
   }
 };
-function createEmptySvgTelemetry(rates = DEFAULT_SVG_WEATHER_RATES) {
-  return {
-    genMs: 0,
-    writeMs: 0,
-    filesOnDisk: 0,
-    weatherTimeSec: 0,
-    perSize: {
-      256: { requestedHz: rates[256], achievedHz: 0, rasterWaitMs: 0 },
-      96: { requestedHz: rates[96], achievedHz: 0, rasterWaitMs: 0 },
-      32: { requestedHz: rates[32], achievedHz: 0, rasterWaitMs: 0 }
-    }
-  };
-}
 
 // src/mods/simian-space/model/focus/lists-path.ts
 var AGENTS_COMPACT_BREAKPOINT_W2 = 900;

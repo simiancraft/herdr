@@ -8,7 +8,6 @@ import {
   generateHostTurningFrameSvg,
   getSvgPlanetDefinition,
   hashPlanetDefinition,
-  pingPongWeatherTime,
   SVG_PLANET_SIZES,
   SVG_PLANET_WORLDS,
   SVG_WEATHER_SPEED_OPTIONS,
@@ -25,7 +24,7 @@ describe('svg-planet-adapter (single contact point with model/planet/)', () => {
       'Nacre',
       'Vesper',
     ]);
-    expect(DEFAULT_SVG_WEATHER_RATES).toEqual({ 256: 1, 96: 6, 32: 8 });
+    expect(DEFAULT_SVG_WEATHER_RATES).toEqual({ 256: 24, 96: 24, 32: 24 });
 
     const seenSvgs = new Set<string>();
     for (const def of SVG_PLANET_WORLDS) {
@@ -51,29 +50,12 @@ describe('svg-planet-adapter (single contact point with model/planet/)', () => {
     }
   });
 
-  test('pingPongWeatherTime maps elapsed seconds cleanly onto 0..60..0', () => {
-    expect(pingPongWeatherTime(-5)).toBe(0);
-    expect(pingPongWeatherTime(0)).toBe(0);
-    expect(pingPongWeatherTime(15)).toBe(15);
-    expect(pingPongWeatherTime(60)).toBe(60);
-    expect(pingPongWeatherTime(75)).toBe(45);
-    expect(pingPongWeatherTime(120)).toBe(0);
-    expect(pingPongWeatherTime(135)).toBe(15);
-  });
-
-  test('computeSvgMotionKinematics converts 1.5 viewBox units/s into screen px/s and px/step', () => {
-    expect(SVG_WEATHER_SPEED_OPTIONS).toEqual([1, 4, 16, 64]);
-    const x1_256 = computeSvgMotionKinematics(256, 1, 1);
-    expect(x1_256.pxPerSec).toBeCloseTo((1.5 * 256) / 896, 4);
-    expect(x1_256.pxPerStep).toBeCloseTo(x1_256.pxPerSec, 4);
-
-    const x64_256 = computeSvgMotionKinematics(256, 64, 1);
-    expect(x64_256.pxPerSec).toBeCloseTo((1.5 * 64 * 256) / 896, 4);
-    expect(x64_256.pxPerStep).toBeCloseTo(x64_256.pxPerSec, 4);
-
-    const x64_96 = computeSvgMotionKinematics(96, 64, 6);
-    expect(x64_96.pxPerSec).toBeCloseTo((1.5 * 64 * 96) / 896, 4);
-    expect(x64_96.pxPerStep).toBeCloseTo(x64_96.pxPerSec / 6, 4);
+  test('reports peak equatorial speed and the expected displacement per frame', () => {
+    expect(SVG_WEATHER_SPEED_OPTIONS).toEqual([1, 2, 4, 8]);
+    const normal = computeSvgMotionKinematics(256, 1, 24);
+    expect(normal.pxPerSec).toBeCloseTo(12.447, 2);
+    expect(normal.pxPerStep).toBeCloseTo(0.519, 2);
+    expect(computeSvgMotionKinematics(96, 8, 12).pxPerStep).toBeCloseTo(3.112, 2);
   });
 
   test('buildSvgLoadTestDefinitions rotates across all four preset worlds', () => {
@@ -146,5 +128,25 @@ describe('svg-planet-adapter (single contact point with model/planet/)', () => {
     expect(f0.svg).toContain('/tmp/s.png');
     expect(f0.svg).toContain('/tmp/hc.png');
     expect(fHalf.svg).not.toBe(f0.svg);
+    expect(generateHostTurningFrameSvg(ocean, 1, 256, paths).svg).toBe(f0.svg);
+
+    // The double-width images span two copies of one longitude period.
+    // Unwrap each offset to catch a reversal even at a tile boundary.
+    const pattern = /<image href="[^"]+" x="([^"]+)"/g;
+    let previous: number[] = [];
+    const fixed = f0.svg.replace(pattern, '');
+    for (let i = 0; i <= 120; i++) {
+      const svg = generateHostTurningFrameSvg(ocean, i / 120, 256, paths).svg;
+      expect(svg.replace(pattern, '') === fixed).toBe(true);
+      const x = Array.from(svg.matchAll(pattern), (match) => Number(match[1]));
+      expect(x.length).toBe(4);
+      if (i > 0) {
+        const advances = x.map((position, index) =>
+          Math.round((((position - (previous[index] ?? 0)) / 1664 + 1) % 1) * 120),
+        );
+        expect(advances).toEqual([1, 1, 2, 3]);
+      }
+      previous = x;
+    }
   });
 });
