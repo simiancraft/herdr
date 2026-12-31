@@ -14,15 +14,13 @@ export const SPINNER_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'spinner',
   title: 'Spinner',
   category: 'basics',
-  summary:
-    'Indeterminate open-arc pending cue beside an optional verb label with automatic static fallback under reduced motion and no percentage claim.',
+  summary: 'Show that work is underway when the duration is unknown.',
   parts: ['root', 'arc', 'label'],
   scenes: [
     {
       id: 'spinner-verbs-and-reduced-motion',
-      title: 'Pending Verbs & Reduced Motion',
-      description:
-        'Animated open arc beside a pending verb compared with the static arc and verb rendered when reduced motion is active.',
+      title: 'Motion and size',
+      description: 'With reduced motion, the arc stays still beside the label.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -54,9 +52,8 @@ export const SPINNER_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'spinner-variants-and-tones',
-      title: 'Inline Variant, Tones, and Disabled',
-      description:
-        'Inline spinner without plate chrome, semantic tones, and disabled state keeping its verb label legible.',
+      title: 'Placement and color',
+      description: 'Compare an inline spinner with a retry and a paused task.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()

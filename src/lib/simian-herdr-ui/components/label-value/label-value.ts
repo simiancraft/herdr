@@ -178,13 +178,13 @@ export function renderLabelValue(
         partEl('valueGroup', {
           container: 'row',
           children: [
+            partEl('spinner', { container: 'row', pendingIndicator: true }),
             partEl('value', {
               tooltip: options.tooltip ?? s.fullValueText,
               styleOverride: s.missing ? { textColor: env.tokens.colors.unknown } : undefined,
               children: [s.displayValue],
             }),
             partEl('unit', { children: s.unit ? [s.unit] : [] }),
-            partEl('spinner', { container: 'row', pendingIndicator: true }),
           ],
         }),
       ],

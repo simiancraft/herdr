@@ -11,21 +11,19 @@ import { renderButton } from '../button/button.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
 import { renderTooltip, type TooltipPlacement } from './tooltip.ts';
 
-const PLACEMENT_ORDER: readonly TooltipPlacement[] = ['top', 'bottom', 'left', 'right'];
+const PLACEMENT_ORDER: readonly TooltipPlacement[] = ['left', 'top', 'bottom', 'right'];
 
 export const TOOLTIP_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'tooltip',
   title: 'Tooltip',
   category: 'basics',
-  summary:
-    'Brief non-interactive explanation revealed on hover or focus without shifting the owner, pairing native host .tooltip(text) with a positioned multi-line kit surface.',
+  summary: 'Show a short hint on hover or focus.',
   parts: ['root', 'anchor', 'surface'],
   scenes: [
     {
       id: 'tooltip-interactive-triggers',
-      title: 'Interactive Hover & Focus Triggers',
-      description:
-        'Hover or Tab onto an anchor to reveal the tooltip without shifting layout, and press Escape to dismiss. Host limit: GPUI native Element.tooltip(str) is string-only with fixed host placement and cannot wrap multi-line help, so the kit pairs native .tooltip(text) with a positioned whitespace_normal surface.',
+      title: 'Hover and focus',
+      description: 'Hover or press Tab to show help. Press Escape to dismiss it.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -40,35 +38,35 @@ export const TOOLTIP_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .children([
             renderTooltip(ctx, {
               id: 'sink-tooltip-hover-btn',
-              text: 'Synchronize workspace artifacts with the active target.',
+              text: 'Sync files with the active workspace.',
               placement: 'top',
               anchorZone: renderButton(ctx, {
                 id: 'sink-tooltip-btn-sync',
-                label: 'Hover or Focus: Sync',
+                label: 'Sync',
                 variant: 'outline',
               }),
             }),
             renderTooltip(ctx, {
               id: 'sink-tooltip-focus-label',
-              text: 'Keyboard focus reveals this surface; press Escape to dismiss.',
+              text: 'Press Escape to close this hint.',
               placement: 'bottom',
-              anchorLabel: 'Focusable Info Anchor',
+              anchorLabel: 'Help',
             }),
           ]);
       },
     },
     {
       id: 'tooltip-placements',
-      title: 'All Four Placements (Top, Bottom, Left, Right)',
-      description:
-        'Positioned surfaces offset 6px from the anchor on every side without shifting the owner box.',
+      title: 'Placement',
+      description: 'Compare the gap on each side of the control.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
           .id('scene-tooltip-placements')
           .w_full()
           .gap(tokens.space.s32)
-          .p(tokens.space.s32)
+          .px(tokens.space.s16)
+          .py(tokens.space.s32 + tokens.space.s16)
           .bg(tokens.colors.surface)
           .border(tokens.stroke.hairline)
           .border_color(tokens.colors.border)
@@ -76,7 +74,8 @@ export const TOOLTIP_CATALOGUE_ENTRY: KitCatalogueEntry = {
             h_flex()
               .id('scene-tooltip-placements-row')
               .w_full()
-              .gap(tokens.space.s32)
+              .px(tokens.space.s32 + tokens.space.s24)
+              .gap(tokens.space.s6)
               .justify_around()
               .items_center()
               .children(
@@ -85,10 +84,10 @@ export const TOOLTIP_CATALOGUE_ENTRY: KitCatalogueEntry = {
                     id: `sink-tooltip-side-${side}`,
                     placement: side,
                     defaultOpen: true,
-                    text: `Placement: ${side} (6px gap)`,
+                    text: `6 px`,
                     anchorZone: div()
                       .id(`sink-tooltip-anchor-box-${side}`)
-                      .px(tokens.space.s10)
+                      .px(tokens.space.s6)
                       .py(tokens.space.s6)
                       .bg(tokens.colors.raised)
                       .border(tokens.stroke.hairline)
@@ -104,17 +103,19 @@ export const TOOLTIP_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'tooltip-long-wrap-and-multiline',
-      title: 'Long Path Wrap & Two-Line Help Text',
+      title: 'Paths and line breaks',
       description:
-        'Verifies wrapping within the 280/320 maximum width for long filesystem paths and explicit two-line help text with preserved line breaks.',
+        'Element.tooltip(str) fits one line. The kit also wraps paths and preserves line breaks.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex()
+        return v_flex()
           .id('scene-tooltip-multiline')
           .w_full()
-          .gap(tokens.space.s32)
-          .p(tokens.space.s32)
-          .items_center()
+          .gap(tokens.space.s32 * 3)
+          .px(tokens.space.s16)
+          .pt(tokens.space.s16)
+          .pb(tokens.space.s32 * 3)
+          .items_start()
           .bg(tokens.colors.surface)
           .border(tokens.stroke.hairline)
           .border_color(tokens.colors.border)
@@ -124,30 +125,30 @@ export const TOOLTIP_CATALOGUE_ENTRY: KitCatalogueEntry = {
               placement: 'bottom',
               defaultOpen: true,
               text: '/opt/workspaces/simian-herdr-ui/packages/kit/components/tooltip/surface.ts',
-              anchorLabel: 'Long Path Anchor',
+              anchorLabel: 'File path',
             }),
             renderTooltip(ctx, {
               id: 'sink-tooltip-two-line',
               placement: 'bottom',
               defaultOpen: true,
-              text: 'Press Enter to inspect the current build target.\nPress Escape to close the help readout.',
-              anchorLabel: 'Two-Line Help Anchor',
+              text: 'Press Enter to inspect the build.\nPress Escape to close help.',
+              anchorLabel: 'Keyboard shortcuts',
             }),
           ]);
       },
     },
     {
       id: 'tooltip-disabled-reason',
-      title: 'Disabled-Control Reason Tooltip',
-      description:
-        'Wraps a disabled control so hover and focus still report the reason the action is unavailable.',
+      title: 'Unavailable action',
+      description: 'Explain how to enable the action.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
           .id('scene-tooltip-disabled-reason')
           .w_full()
           .gap(tokens.space.s24)
-          .p(tokens.space.s32)
+          .px(tokens.space.s16)
+          .py(tokens.space.s32 + tokens.space.s16)
           .items_center()
           .bg(tokens.colors.surface)
           .border(tokens.stroke.hairline)
@@ -157,10 +158,10 @@ export const TOOLTIP_CATALOGUE_ENTRY: KitCatalogueEntry = {
               id: 'sink-tooltip-disabled-action',
               placement: 'right',
               defaultOpen: true,
-              text: 'Unavailable: connect an active workspace before deploying.',
+              text: 'Connect a workspace to deploy.',
               anchorZone: renderButton(ctx, {
                 id: 'sink-tooltip-disabled-btn',
-                label: 'Deploy Build',
+                label: 'Deploy',
                 disabled: true,
                 focusableWhenDisabled: true,
               }),
@@ -170,17 +171,18 @@ export const TOOLTIP_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'tooltip-density',
-      title: 'Compact vs Regular Density',
-      description:
-        'Compares compact (280px max width, 6px padding) and regular (320px max width, 8px padding) tooltip surfaces.',
+      title: 'Compact and regular',
+      description: 'Compare the padding and line length of the same hint.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        return h_flex()
+        return v_flex()
           .id('scene-tooltip-density')
           .w_full()
-          .gap(tokens.space.s32)
-          .p(tokens.space.s32)
-          .items_center()
+          .gap(tokens.space.s32 * 3)
+          .px(tokens.space.s16)
+          .pt(tokens.space.s16)
+          .pb(tokens.space.s32 * 3)
+          .items_start()
           .bg(tokens.colors.surface)
           .border(tokens.stroke.hairline)
           .border_color(tokens.colors.border)
@@ -190,16 +192,16 @@ export const TOOLTIP_CATALOGUE_ENTRY: KitCatalogueEntry = {
               density: 'compact',
               placement: 'bottom',
               defaultOpen: true,
-              text: 'Compact tooltip surface: 280px maximum width and 6px inset padding for dense toolbars.',
-              anchorLabel: 'Compact Density',
+              text: 'Select a workspace to see its active sessions.',
+              anchorLabel: 'Compact',
             }),
             renderTooltip(ctx, {
               id: 'sink-tooltip-regular',
               density: 'regular',
               placement: 'bottom',
               defaultOpen: true,
-              text: 'Regular tooltip surface: 320px maximum width and 8px inset padding for standard views.',
-              anchorLabel: 'Regular Density',
+              text: 'Select a workspace to see its active sessions.',
+              anchorLabel: 'Regular',
             }),
           ]);
       },
