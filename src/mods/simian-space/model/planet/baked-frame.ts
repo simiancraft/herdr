@@ -8,6 +8,7 @@ interface PlanetPaths {
   readonly surface: string;
   readonly water: string;
   readonly clouds: string;
+  readonly highClouds?: string;
   readonly map: string;
   readonly light: string;
   readonly air: string;
@@ -69,7 +70,15 @@ export function framePlanet(
     input('#surface', 'surface'),
     project('surface', 'globe'),
     input('#clouds', 'clouds'),
-    project('clouds', 'weather'),
+    project('clouds', 'lowWeather'),
+    input('#high-clouds', 'highClouds'),
+    project('highClouds', 'highWeather'),
+    element(
+      'feMerge',
+      { result: 'combinedWeather' },
+      ['lowWeather', 'highWeather'].map((name) => element('feMergeNode', { in: name })),
+    ),
+    element('feGaussianBlur', { in: 'combinedWeather', stdDeviation: '1.5', result: 'weather' }),
     element('feOffset', { in: 'weather', ...light.shadow, result: 'offset' }),
     element('feColorMatrix', {
       in: 'offset',
@@ -96,12 +105,25 @@ export function framePlanet(
     element('feBlend', { in: 'light', in2: 'reflective', mode: 'multiply', result: 'lit' }),
     input(paths.air, 'air'),
     element('feBlend', { in: 'lit', in2: 'air', mode: 'screen' }),
+    element(
+      'feComponentTransfer',
+      {},
+      ['R', 'G', 'B'].map((channel) =>
+        element(`feFunc${channel}`, {
+          type: 'gamma',
+          amplitude: '1',
+          exponent: '.72',
+          offset: '0',
+        }),
+      ),
+    ),
   ];
   const root = element('svg', { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 896 896' }, [
     element('defs', {}, [
       tile('surface', paths.surface, p),
       tile('water', paths.water, p),
       tile('clouds', paths.clouds, (2 * p) % 1),
+      tile('high-clouds', paths.highClouds ?? paths.clouds, (3 * p) % 1),
       element('clipPath', { id: 'disc' }, [
         element('circle', { cx: '448', cy: '448', r: String(radius) }),
       ]),
