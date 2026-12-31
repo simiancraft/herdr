@@ -35,12 +35,12 @@ const PRIVACY_FACTS: readonly { readonly heading: string; readonly detail: strin
   {
     heading: 'What is read',
     detail:
-      "Reads the last 256 KB of each running agent's own session record on its machine at most every 30 seconds while visible, and on return after more than 15 minutes away (at most every 15 minutes) scans up to 8 MB from the end of up to 40 own records from the last 24 hours (at most 200 MB total).",
+      "Reads backwards in 256 KB blocks from the end of each running agent's own session record until the five-minute window is covered (at most 8 MB per record and 64 MB per machine, at most every 30 seconds while visible), and on return after more than 15 minutes away (at most every 15 minutes) scans up to 8 MB from the end of up to 40 own records from the last 24 hours (at most 200 MB total).",
   },
   {
     heading: 'What is kept',
     detail:
-      'Keeps token counts and timestamps in memory for context used and five-minute output rate, and stores 24-hour finished-turn times, durations, question timestamps, and inter-agent message times and terminal addresses in the 14-day local history record.',
+      'Keeps context used plus five-minute read (new and cached input) and written (output) token rates in memory (marked "at least" when a record wrote more than 8 MB in five minutes), and stores 24-hour finished-turn times, durations, question timestamps, read-coverage start times, and inter-agent message times and terminal addresses in the 14-day local history record.',
   },
   {
     heading: 'Never read out',

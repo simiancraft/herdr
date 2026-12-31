@@ -85,6 +85,7 @@ export function createHerdrAgentAwayDeps(callbacks: {
   getKnownEnabled?: () => boolean | null;
   getKnownCreatedMs?: (address: string) => number | null;
   onSavedDays?: (savedDays: number) => void;
+  onRecoveredTalks?: AgentAwayPollerDeps['onRecoveredTalks'];
 }): AgentAwayPollerDeps {
   return {
     appHome: () => appHome(),
@@ -105,6 +106,9 @@ export function createHerdrAgentAwayDeps(callbacks: {
       ? { getKnownCreatedMs: callbacks.getKnownCreatedMs }
       : {}),
     ...(callbacks.onSavedDays !== undefined ? { onSavedDays: callbacks.onSavedDays } : {}),
+    ...(callbacks.onRecoveredTalks !== undefined
+      ? { onRecoveredTalks: callbacks.onRecoveredTalks }
+      : {}),
   };
 }
 

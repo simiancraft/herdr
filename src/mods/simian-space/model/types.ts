@@ -100,8 +100,34 @@ export interface TalkPairSummary {
   readonly lastToAddress: string;
 }
 
+export interface TalkReceiverCoverage {
+  /** Epoch ms from which this receiver's session record was read. */
+  readonly readFromMs: number;
+  /** True when reading reached byte 0 of the receiver's session record. */
+  readonly reachedBof: boolean;
+}
+
+export interface AgentTalkSenderCount {
+  /** Validated sender address (`t6` or `east/t6`), or `null` for `"sender unknown"`. */
+  readonly fromAddress: string | null;
+  readonly count: number;
+  readonly lastAtMs: number;
+}
+
+export interface AgentReceivedTalkSummary {
+  readonly receiverAddress: string;
+  readonly senders: readonly AgentTalkSenderCount[];
+  readonly totalMessages: number;
+  /**
+   * Epoch ms where reading began when the 24-hour window was not completely covered,
+   * or `null` when the full 24-hour window (or the whole session from byte 0) was covered.
+   */
+  readonly incompleteSinceMs: number | null;
+}
+
 export interface TalkWindowSummary {
   readonly pairs: readonly TalkPairSummary[];
+  readonly byReceiver: ReadonlyMap<string, AgentReceivedTalkSummary>;
   readonly totalMessages: number;
   readonly unknownSenderCount: number;
 }
@@ -474,6 +500,14 @@ export interface LiveBodyUsageOverlay {
   readonly createdMs: number | null;
   readonly contextUsed: number | null;
   readonly contextCapacity: number | null;
+  /** Input tokens per minute over the last five minutes, cache included. */
+  readonly readPerMin: number | null;
+  /** The part of readPerMin that came from the cache. */
+  readonly readCachedPerMin: number | null;
+  /** Output tokens per minute over the last five minutes. */
+  readonly writtenPerMin: number | null;
+  /** False when the read did not reach back five minutes: the rates are then a lower bound. */
+  readonly rateCovered: boolean;
   readonly rateLabel: string | null;
 }
 

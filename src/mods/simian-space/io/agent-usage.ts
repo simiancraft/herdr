@@ -16,6 +16,7 @@
  *   so conversation text never reaches the mod, any file, or any log.
  */
 
+import { formatTokens } from '../model/format/agent.ts';
 import type { AgentUsageStatusInput } from '../model/format/usage.ts';
 import { isNonNegativeSafeInt, isPositiveSafeInt, isRecord } from '../model/guards.ts';
 import { createEmptyDayRecord } from '../model/history/record.ts';
@@ -29,7 +30,7 @@ import {
 import { machineIdOf, machineKeyFromAddress } from '../model/live/draft.ts';
 import { isLiveTerminalState } from '../model/live/parse.ts';
 import { isValidEpochMs } from '../model/time.ts';
-import type { LiveBodyUsageOverlay, LiveInput } from '../model/types.ts';
+import type { LiveBodyUsageOverlay, LiveInput, TalkReceiverCoverage } from '../model/types.ts';
 import type { FactoryLoaderHost } from './factory-loader.ts';
 
 export const AGENT_USAGE_CONFIG_REL_PATH = 'data/simian-space/agent-usage.json';
@@ -37,12 +38,14 @@ export const AGENT_USAGE_CONFIG_VERSION = 1;
 export const AGENT_USAGE_POLL_INTERVAL_MS = 30_000;
 export const AGENT_USAGE_RATE_WINDOW_MS = 300_000;
 export const AGENT_USAGE_TAIL_BYTES = 262_144;
+export const AGENT_USAGE_MAX_RECORD_BYTES = 8 * 1024 * 1024;
+export const AGENT_USAGE_MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 export const AGENT_USAGE_FIRST_LINE_BYTES = 65_536;
 
 const AGENT_USAGE_TALK_WINDOW_MS = 24 * 60 * 60_000;
 const FUTURE_SKEW_TOLERANCE_MS = 60_000;
 const STRICT_USAGE_LINE_RE =
-  /^\d+ (?:-|\d+) (?:-|\d+) (?:-|\d+) (?:-|\d+:\d+(?:,\d+:\d+)*)(?: (?:-|\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8})(?:,\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8}))*))?$/;
+  /^\d+ (?:-|\d+) (?:-|\d+) (?:-|\d+) (?:-|\d+:\d+(?::(?:-|\d+):(?:-|\d+))?(?:,\d+:\d+(?::(?:-|\d+):(?:-|\d+))?)*)(?: (?:-|\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8})(?:,\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8}))*)(?: (?:0|1))?)?$/;
 
 export interface UsageExecResult {
   readonly code: number;
@@ -53,6 +56,8 @@ export interface UsageExecResult {
 export interface RecentAnswerTokens {
   readonly atMs: number;
   readonly outputTokens: number;
+  readonly newInputTokens: number | null;
+  readonly cachedInputTokens: number | null;
 }
 
 interface ParsedRawTalk {
@@ -68,6 +73,8 @@ export interface ParsedPidUsageRecord {
   readonly contextCapacity: number | null;
   readonly recentAnswers: readonly RecentAnswerTokens[];
   readonly recentTalks?: readonly ParsedRawTalk[];
+  /** False when the 5-minute window hit the 8 MB per-record or 64 MB per-machine cap before an older line. */
+  readonly windowCovered?: boolean;
 }
 
 export interface HcTerminalMeta {
@@ -121,7 +128,9 @@ if command -v python3 >/dev/null 2>&1; then
   python3 - "$@" 2>/dev/null <<'PY'
 import datetime, glob, hashlib, json, os, re, subprocess, sys, time
 
-TAIL_BYTES = 262144
+BLOCK_BYTES = 262144
+MAX_RECORD_BYTES = 8388608
+MAX_TOTAL_BYTES = 67108864
 FIRST_LINE_BYTES = 65536
 SAFE_SID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 ROLLOUT_RE = re.compile(r"^rollout-.*\.jsonl$")
@@ -129,6 +138,8 @@ TALK_ADDR_RE = re.compile(r"^(?:[A-Za-z0-9._-]{1,64}/)?t[0-9a-z]{1,8}$")
 TALK_WRAP_RE = re.compile(r"(?:\s+|<(?:/)?pasted_content\b[^>]*>|\[(?:Pasted[^\]]*|Image #\d+)\])+")
 TALK_HC_OPEN_RE = re.compile(r"<hc(\s+[^>]*?)?>")
 TALK_FROM_ATTR_RE = re.compile(r"""\bfrom=(?:"([^"]*)"|'([^']*)')""")
+FAST_TS_STR_RE = re.compile(rb'"timestamp"\s*:\s*"([^"]{10,40})"')
+FAST_TS_NUM_RE = re.compile(rb'"timestamp"\s*:\s*(\d{10,16})')
 PROC_ROOT = os.environ.get("SIMIAN_PROC_ROOT") or "/proc"
 HAS_PROC = os.path.isdir(PROC_ROOT)
 IS_DARWIN = sys.platform == "darwin" and not HAS_PROC
@@ -141,12 +152,19 @@ CUTOFF_MS = NOW_MS - 330000
 TALK_CUTOFF_MS = NOW_MS - 86400000
 MAX_TS_MS = NOW_MS + 60000
 TALK_ECHO_DEDUP_MS = 1800000
+total_bytes_read = 0
 
 def nonneg_int(v):
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         return 0
     n = int(v)
     return n if n >= 0 else 0
+
+def nonneg_int_or_none(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    n = int(v)
+    return n if n >= 0 else None
 
 def pos_int_or_none(v):
     if isinstance(v, bool) or not isinstance(v, (int, float)):
@@ -164,7 +182,11 @@ def has_num(d, keys):
 def parse_ts_ms(v):
     if not isinstance(v, bool) and isinstance(v, (int, float)):
         n = int(v)
-        return n if 946684800000 <= n <= 41024448000000 else None
+        if 946684800000 <= n <= 41024448000000:
+            return n
+        if 946684800 <= n <= 41024448000:
+            return int(v * 1000)
+        return None
     if not isinstance(v, str):
         return None
     s = v.strip()
@@ -180,6 +202,33 @@ def parse_ts_ms(v):
         return n if 946684800000 <= n <= 41024448000000 else None
     except Exception:
         return None
+
+def extract_block_first_ts(complete_part):
+    pos = 0
+    limit = len(complete_part)
+    checked = 0
+    while pos < limit and checked < 16:
+        nl = complete_part.find(b"\n", pos)
+        ln = complete_part[pos:nl] if nl >= 0 else complete_part[pos:]
+        pos = nl + 1 if nl >= 0 else limit
+        s_raw = ln.strip()
+        if not s_raw.startswith(b"{"):
+            continue
+        checked += 1
+        ms = FAST_TS_STR_RE.search(s_raw)
+        if ms is not None:
+            ts = parse_ts_ms(ms.group(1).decode("ascii", "replace"))
+            if ts is not None:
+                return ts
+        mn = FAST_TS_NUM_RE.search(s_raw)
+        if mn is not None:
+            try:
+                ts = parse_ts_ms(int(mn.group(1)))
+                if ts is not None:
+                    return ts
+            except Exception:
+                pass
+    return None
 
 def read_proc_start(pid):
     if HAS_PROC:
@@ -204,22 +253,63 @@ def read_proc_start(pid):
             return None
     return None
 
-def read_tail_lines(path):
+def read_backward_window(path):
+    global total_bytes_read
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
             sz = f.tell()
-            off = max(0, sz - TAIL_BYTES)
-            f.seek(off, 0)
-            buf = f.read(TAIL_BYTES)
-        if off > 0:
-            nl = buf.find(b"\n")
-            if nl < 0:
-                return []
-            buf = buf[nl + 1:]
-        return buf.decode("utf-8", "replace").splitlines()
+            if sz <= 0:
+                return [], True
+            end = sz
+            rec_read = 0
+            right_tail = b""
+            chunks_rev = []
+            covered = False
+            while end > 0:
+                allow = min(
+                    BLOCK_BYTES,
+                    MAX_RECORD_BYTES - rec_read,
+                    MAX_TOTAL_BYTES - total_bytes_read,
+                    end,
+                )
+                if allow <= 0:
+                    break
+                start = end - allow
+                f.seek(start, 0)
+                buf = f.read(allow)
+                got = len(buf)
+                if got <= 0:
+                    break
+                rec_read += got
+                total_bytes_read += got
+                end = start
+                combined = buf + right_tail
+                if start > 0:
+                    nl = combined.find(b"\n")
+                    if nl < 0:
+                        right_tail = combined
+                        continue
+                    right_tail = combined[:nl + 1]
+                    complete_part = combined[nl + 1:]
+                else:
+                    right_tail = b""
+                    complete_part = combined
+                if complete_part:
+                    chunks_rev.append(complete_part)
+                if start == 0:
+                    covered = True
+                    break
+                first_ts = extract_block_first_ts(complete_part)
+                if first_ts is not None and first_ts < CUTOFF_MS:
+                    covered = True
+                    break
+            if not chunks_rev:
+                return [], covered
+            chunks_rev.reverse()
+            return b"".join(chunks_rev).splitlines(), covered
     except Exception:
-        return []
+        return [], True
 
 def find_claude_record(pid, live_start):
     home = os.path.expanduser("~")
@@ -453,8 +543,13 @@ def finalize_talks(talk_buckets):
 def parse_claude_tail(path):
     entries = {}
     talk_buckets = {}
-    for idx, line in enumerate(read_tail_lines(path)):
-        s = line.strip()
+    raw_lines, covered = read_backward_window(path)
+    for idx, raw in enumerate(raw_lines):
+        has_usage = b'"usage"' in raw
+        has_hc = ((b"<hc" in raw) or (b"\\u003chc" in raw)) and ((b'"user"' in raw) or (b"queue-operation" in raw))
+        if not (has_usage or has_hc):
+            continue
+        s = raw.decode("utf-8", "replace").strip()
         if not s.startswith("{"):
             continue
         try:
@@ -464,7 +559,7 @@ def parse_claude_tail(path):
         if not isinstance(obj, dict):
             continue
         sidechain = bool(obj.get("isSidechain"))
-        if not sidechain:
+        if not sidechain and has_hc:
             otype = obj.get("type")
             if otype == "user":
                 umsg = obj.get("message")
@@ -479,6 +574,8 @@ def parse_claude_tail(path):
                     qts = parse_ts_ms(obj.get("timestamp"))
                     for sender, digest in extract_opening_hc_talks(cand):
                         add_deduped_talk(talk_buckets, qts, sender, digest, TALK_ECHO_DEDUP_MS)
+        if not has_usage:
+            continue
         msg = obj.get("message")
         usage = msg.get("usage") if isinstance(msg, dict) else obj.get("usage")
         if not isinstance(usage, dict):
@@ -488,18 +585,27 @@ def parse_claude_tail(path):
         ts_ms = parse_ts_ms(obj.get("timestamp"))
         if ts_ms is None:
             continue
-        ctx_tok = (
-            nonneg_int(usage.get("input_tokens"))
-            + nonneg_int(usage.get("cache_read_input_tokens"))
-            + nonneg_int(usage.get("cache_creation_input_tokens"))
-        )
+        in_v = nonneg_int_or_none(usage.get("input_tokens"))
+        cc_v = nonneg_int_or_none(usage.get("cache_creation_input_tokens"))
+        cr_v = nonneg_int_or_none(usage.get("cache_read_input_tokens"))
+        new_in = (in_v or 0) + (cc_v or 0) if (in_v is not None or cc_v is not None) else None
+        cached_in = cr_v
+        ctx_tok = (in_v or 0) + (cc_v or 0) + (cr_v or 0)
         out_tok = nonneg_int(usage.get("output_tokens"))
         win = pos_int_or_none(obj.get("model_context_window")) or pos_int_or_none(usage.get("model_context_window"))
         rid = obj.get("requestId")
         key = ("req", rid.strip()) if isinstance(rid, str) and rid.strip() else ("idx", idx)
         prev = entries.get(key)
         if prev is None:
-            entries[key] = {"ts_ms": ts_ms, "ctx_tok": ctx_tok, "out_tok": out_tok, "sidechain": sidechain, "win": win}
+            entries[key] = {
+                "ts_ms": ts_ms,
+                "ctx_tok": ctx_tok,
+                "out_tok": out_tok,
+                "new_in": new_in,
+                "cached_in": cached_in,
+                "sidechain": sidechain,
+                "win": win,
+            }
         else:
             if ts_ms > prev["ts_ms"]:
                 prev["ts_ms"] = ts_ms
@@ -507,21 +613,26 @@ def parse_claude_tail(path):
                 prev["ctx_tok"] = ctx_tok
             if out_tok > prev["out_tok"]:
                 prev["out_tok"] = out_tok
+            if new_in is not None and (prev["new_in"] is None or new_in >= prev["new_in"]):
+                prev["new_in"] = new_in
+            if cached_in is not None and (prev["cached_in"] is None or cached_in >= prev["cached_in"]):
+                prev["cached_in"] = cached_in
             prev["sidechain"] = prev["sidechain"] or sidechain
             if win is not None:
                 prev["win"] = win
-    return list(entries.values()), finalize_talks(talk_buckets)
+    return list(entries.values()), finalize_talks(talk_buckets), covered
 
 def parse_codex_tail(path, sidechain=False):
     entries = {}
     talk_buckets = {}
-    for idx, line in enumerate(read_tail_lines(path)):
-        s = line.strip()
-        if not s.startswith("{"):
-            continue
-        has_tok = "token_count" in s
-        has_hc = (not sidechain) and ("<hc" in s) and ("response_item" in s)
+    raw_lines, covered = read_backward_window(path)
+    for idx, raw in enumerate(raw_lines):
+        has_tok = b"token_count" in raw
+        has_hc = (not sidechain) and (b"response_item" in raw) and (b'"user"' in raw) and ((b"<hc" in raw) or (b"\\u003chc" in raw))
         if not (has_tok or has_hc):
+            continue
+        s = raw.decode("utf-8", "replace").strip()
+        if not s.startswith("{"):
             continue
         try:
             obj = json.loads(s)
@@ -539,18 +650,27 @@ def parse_codex_tail(path, sidechain=False):
                     mts = parse_ts_ms(obj.get("timestamp"))
                     for sender, digest in extract_opening_hc_talks(cand):
                         add_deduped_talk(talk_buckets, mts, sender, digest, 0)
-        if obj.get("type") != "event_msg" or payload.get("type") != "token_count":
+        if not has_tok or obj.get("type") != "event_msg" or payload.get("type") != "token_count":
             continue
         info = payload.get("info")
         if not isinstance(info, dict):
             continue
         last = info.get("last_token_usage")
-        if not isinstance(last, dict) or not has_num(last, ("input_tokens", "output_tokens", "total_tokens")):
+        if not isinstance(last, dict) or not has_num(last, ("input_tokens", "cached_input_tokens", "cache_read_input_tokens", "output_tokens", "total_tokens")):
             continue
         ts_ms = parse_ts_ms(obj.get("timestamp"))
         if ts_ms is None:
             continue
-        in_tok = nonneg_int(last.get("input_tokens"))
+        in_v = nonneg_int_or_none(last.get("input_tokens"))
+        cached_v = nonneg_int_or_none(last.get("cached_input_tokens"))
+        if cached_v is None:
+            cached_v = nonneg_int_or_none(last.get("cache_read_input_tokens"))
+        if in_v is not None:
+            new_in = max(0, in_v - cached_v) if cached_v is not None else in_v
+        else:
+            new_in = None
+        cached_in = cached_v
+        in_tok = in_v or 0
         out_tok = nonneg_int(last.get("output_tokens"))
         last_tot = nonneg_int(last.get("total_tokens"))
         if last_tot > in_tok + out_tok:
@@ -563,18 +683,33 @@ def parse_codex_tail(path, sidechain=False):
         key = ("cum", cum_tot) if cum_tot is not None else ("idx", idx)
         prev = entries.get(key)
         if prev is None:
-            entries[key] = {"ts_ms": ts_ms, "ctx_tok": ctx_tok, "out_tok": out_tok, "sidechain": sidechain, "win": win}
+            entries[key] = {
+                "ts_ms": ts_ms,
+                "ctx_tok": ctx_tok,
+                "out_tok": out_tok,
+                "new_in": new_in,
+                "cached_in": cached_in,
+                "sidechain": sidechain,
+                "win": win,
+            }
         else:
             if ts_ms >= prev["ts_ms"]:
                 prev["ts_ms"] = ts_ms
                 prev["ctx_tok"] = ctx_tok
                 prev["out_tok"] = max(prev["out_tok"], out_tok)
+                if new_in is not None:
+                    prev["new_in"] = max(prev["new_in"], new_in) if prev["new_in"] is not None else new_in
+                if cached_in is not None:
+                    prev["cached_in"] = max(prev["cached_in"], cached_in) if prev["cached_in"] is not None else cached_in
             if win is not None:
                 prev["win"] = win
-    return list(entries.values()), finalize_talks(talk_buckets)
+    return list(entries.values()), finalize_talks(talk_buckets), covered
 
-def emit(pid, items, talks):
-    if not items and not talks:
+def fmt_opt_int(v):
+    return str(v) if v is not None else "-"
+
+def emit(pid, items, talks, covered):
+    if not items and not talks and covered:
         return
     latest_s = str(max(it["ts_ms"] for it in items)) if items else "-"
     mains = [it for it in items if not it["sidechain"]]
@@ -588,10 +723,15 @@ def emit(pid, items, talks):
     else:
         ctx_s = "-"
         win_s = "-"
-    recent = [f"{it['ts_ms']}:{it['out_tok']}" for it in items if it["ts_ms"] >= CUTOFF_MS]
+    recent = [
+        f"{it['ts_ms']}:{it['out_tok']}:{fmt_opt_int(it['new_in'])}:{fmt_opt_int(it['cached_in'])}"
+        for it in items
+        if it["ts_ms"] >= CUTOFF_MS
+    ]
     rec_s = ",".join(recent) if recent else "-"
     talks_s = ",".join(f"{ts}:{snd}" for ts, snd in talks) if talks else "-"
-    sys.stdout.write(f"{pid} {latest_s} {ctx_s} {win_s} {rec_s} {talks_s}\n")
+    cov_s = "1" if covered else "0"
+    sys.stdout.write(f"{pid} {latest_s} {ctx_s} {win_s} {rec_s} {talks_s} {cov_s}\n")
 
 seen_pids = set()
 for raw_arg in sys.argv[1:]:
@@ -607,17 +747,18 @@ for raw_arg in sys.argv[1:]:
         continue
     claude_path = find_claude_record(pid, live_start)
     if claude_path is not None:
-        c_items, c_talks = parse_claude_tail(claude_path)
-        emit(pid, c_items, c_talks)
+        c_items, c_talks, c_cov = parse_claude_tail(claude_path)
+        emit(pid, c_items, c_talks, c_cov)
         continue
     codex_pair = find_codex_records(pid)
     if codex_pair is not None:
         own_path, sub_paths = codex_pair
-        items, talks = parse_codex_tail(own_path, False)
+        items, talks, cov = parse_codex_tail(own_path, False)
         for sp in sub_paths:
-            sub_items, _ = parse_codex_tail(sp, True)
+            sub_items, _, sub_cov = parse_codex_tail(sp, True)
             items.extend(sub_items)
-        emit(pid, items, talks)
+            cov = cov and sub_cov
+        emit(pid, items, talks, cov)
 PY
 fi
 exit 0
@@ -703,8 +844,8 @@ export function parseAgentUsageStdout(stdout: string): Map<number, ParsedPidUsag
       continue;
     }
     const parts = line.split(' ');
-    if (parts.length !== 5 && parts.length !== 6) continue;
-    const [pidRaw, timeRaw, ctxRaw, winRaw, answersRaw, talksRaw] = parts;
+    if (parts.length < 5 || parts.length > 7) continue;
+    const [pidRaw, timeRaw, ctxRaw, winRaw, answersRaw, talksRaw, covRaw] = parts;
     if (!(pidRaw && timeRaw && ctxRaw && winRaw && answersRaw)) continue;
 
     const pid = Number(pidRaw);
@@ -719,16 +860,39 @@ export function parseAgentUsageStdout(stdout: string): Map<number, ParsedPidUsag
     const contextCapacity = winRaw === '-' ? null : Number(winRaw);
     if (contextCapacity !== null && !isPositiveSafeInt(contextCapacity)) continue;
 
+    const windowCovered = covRaw === undefined ? true : covRaw === '1';
+
     const recentAnswers: RecentAnswerTokens[] = [];
     if (answersRaw !== '-') {
       for (const pair of answersRaw.split(',')) {
-        const [tsStr, outStr] = pair.split(':');
+        const fields = pair.split(':');
+        if (fields.length !== 2 && fields.length !== 4) continue;
+        const [tsStr, outStr, newInStr, cachedInStr] = fields;
         if (!(tsStr && outStr)) continue;
         const atMs = Number(tsStr);
         const outputTokens = Number(outStr);
-        if (isValidEpochMs(atMs) && isNonNegativeSafeInt(outputTokens)) {
-          recentAnswers.push({ atMs, outputTokens });
+        if (!(isValidEpochMs(atMs) && isNonNegativeSafeInt(outputTokens))) continue;
+
+        let newInputTokens: number | null = null;
+        if (newInStr !== undefined && newInStr !== '-') {
+          const parsedNew = Number(newInStr);
+          if (!isNonNegativeSafeInt(parsedNew)) continue;
+          newInputTokens = parsedNew;
         }
+
+        let cachedInputTokens: number | null = null;
+        if (cachedInStr !== undefined && cachedInStr !== '-') {
+          const parsedCached = Number(cachedInStr);
+          if (!isNonNegativeSafeInt(parsedCached)) continue;
+          cachedInputTokens = parsedCached;
+        }
+
+        recentAnswers.push({
+          atMs,
+          outputTokens,
+          newInputTokens,
+          cachedInputTokens,
+        });
       }
     }
 
@@ -746,7 +910,7 @@ export function parseAgentUsageStdout(stdout: string): Map<number, ParsedPidUsag
       }
     }
 
-    if (latestAtMs === null && recentTalks.length === 0) continue;
+    if (latestAtMs === null && recentTalks.length === 0 && windowCovered) continue;
 
     byPid.set(pid, {
       pid,
@@ -755,18 +919,37 @@ export function parseAgentUsageStdout(stdout: string): Map<number, ParsedPidUsag
       contextCapacity,
       recentAnswers,
       recentTalks,
+      windowCovered,
     });
   }
   return byPid;
 }
 
 /**
+ * Formats a 5-minute token sum as a compact per-minute rate (`'12k/min'`, `'450/min'`,
+ * `'0/min'`), prefixing `'at least '` when the 5-minute window was not completely covered.
+ */
+export function formatPerMinuteTokenRate(
+  tokensInWindow: number,
+  windowCovered = true,
+  windowMs = AGENT_USAGE_RATE_WINDOW_MS,
+): string {
+  const minutes = Math.max(1 / 60, windowMs / 60_000);
+  const clamped = Math.max(0, tokensInWindow);
+  const perMin = clamped <= 0 ? 0 : Math.max(1, Math.round(clamped / minutes));
+  const prefix = windowCovered ? '' : 'at least ';
+  return `${prefix}${formatTokens(perMin)}/min`;
+}
+
+/**
  * Formats the 5-minute output token rate (`'38 tok/s out (5m)'`, `'2.4 tok/s out (5m)'`,
- * or `'0 tok/s out (5m)'`) from deduplicated per-answer output token readings.
+ * `'0 tok/s out (5m)'`, or `'at least 38 tok/s out (5m)'` when uncovered) from deduplicated
+ * per-answer output token readings.
  */
 export function formatOutputRateLabel(
   recentAnswers: readonly RecentAnswerTokens[],
   nowMs: number,
+  windowCovered = true,
 ): string {
   const windowStart = nowMs - AGENT_USAGE_RATE_WINDOW_MS;
   const windowEnd = nowMs + FUTURE_SKEW_TOLERANCE_MS;
@@ -776,37 +959,53 @@ export function formatOutputRateLabel(
       totalOutputTokens += ans.outputTokens;
     }
   }
+  const prefix = windowCovered ? '' : 'at least ';
   if (totalOutputTokens <= 0) {
-    return '0 tok/s out (5m)';
+    return `${prefix}0 tok/s out (5m)`;
   }
   const perSec = totalOutputTokens / (AGENT_USAGE_RATE_WINDOW_MS / 1000);
   if (perSec >= 10) {
-    return `${Math.round(perSec)} tok/s out (5m)`;
+    return `${prefix}${Math.round(perSec)} tok/s out (5m)`;
   }
   const rounded = Math.max(0.1, Number(perSec.toFixed(1)));
-  return `${rounded} tok/s out (5m)`;
+  return `${prefix}${rounded} tok/s out (5m)`;
 }
 
-/** Projects one terminal's stored reading and `createdMs` onto `Body` fields at `nowMs`. */
+/** Projects one terminal's stored reading and `createdMs` onto `LiveBodyUsageOverlay` at `nowMs`. */
 export function projectBodyUsageOverlay(
   record: ParsedPidUsageRecord | undefined,
   createdMs: number | null,
   enabled: boolean,
   nowMs: number,
 ): LiveBodyUsageOverlay {
-  if (!enabled || record === undefined || record.latestAtMs === null) {
+  const covered = record?.windowCovered ?? true;
+  if (!enabled || record === undefined || (record.latestAtMs === null && covered)) {
     return {
       createdMs,
       contextUsed: null,
       contextCapacity: null,
+      readPerMin: null,
+      readCachedPerMin: null,
+      writtenPerMin: null,
+      rateCovered: true,
       rateLabel: null,
     };
   }
+  const rates = computeOverlayTokenRates(
+    record.recentAnswers,
+    nowMs,
+    covered,
+    record.latestAtMs !== null,
+  );
   return {
     createdMs,
     contextUsed: record.contextUsed,
     contextCapacity: record.contextUsed !== null ? record.contextCapacity : null,
-    rateLabel: formatOutputRateLabel(record.recentAnswers, nowMs),
+    readPerMin: rates.readPerMin,
+    readCachedPerMin: rates.readCachedPerMin,
+    writtenPerMin: rates.writtenPerMin,
+    rateCovered: rates.rateCovered,
+    rateLabel: formatOutputRateLabel(record.recentAnswers, nowMs, covered),
   };
 }
 
@@ -820,6 +1019,8 @@ export class AgentUsagePoller {
   private readonly createdMsByAddress = new Map<string, number>();
   private readonly recordByAddress = new Map<string, ParsedPidUsageRecord>();
   private readonly talksByKey = new Map<string, HistoryTalk>();
+  private readonly talkCoverageByAddress = new Map<string, TalkReceiverCoverage>();
+  private readonly liveCoveredUntilByAddress = new Map<string, number>();
   private readonly lastPollAtByMachineKey = new Map<string, number>();
   private readonly windowsMachineIds = new Set<string>();
   private enabled = false;
@@ -894,7 +1095,10 @@ export class AgentUsagePoller {
     const clearedFailure = this.saveFailed;
     const changed =
       this.enabled !== next ||
-      (!next && (this.recordByAddress.size > 0 || this.talksByKey.size > 0)) ||
+      (!next &&
+        (this.recordByAddress.size > 0 ||
+          this.talksByKey.size > 0 ||
+          this.talkCoverageByAddress.size > 0)) ||
       clearedFailure;
     this.enabled = next;
     this.sessionOverride = next;
@@ -904,6 +1108,8 @@ export class AgentUsagePoller {
     if (!next) {
       this.recordByAddress.clear();
       this.talksByKey.clear();
+      this.talkCoverageByAddress.clear();
+      this.liveCoveredUntilByAddress.clear();
       this.hasPolledWhenEnabled = false;
       this.historyTalksLoaded = false;
     }
@@ -1049,6 +1255,43 @@ export class AgentUsagePoller {
     return out;
   }
 
+  /**
+   * Merges 24-hour talks and per-receiver read coverage recovered by `AgentAwayPoller`
+   * directly into live memory and bumps `revision()` when anything changes.
+   */
+  ingestRecoveredTalks(
+    talks: readonly HistoryTalk[],
+    coverageByAddress: ReadonlyMap<string, TalkReceiverCoverage>,
+  ): void {
+    if (this.closed || !this.enabled) return;
+    let changed = false;
+    const minAt = this.deps.now() - AGENT_USAGE_TALK_WINDOW_MS - FUTURE_SKEW_TOLERANCE_MS;
+    for (const talk of talks) {
+      if (talk.atMs < minAt) continue;
+      const tKey = formatTalkMapKey(talk);
+      if (!this.talksByKey.has(tKey)) {
+        this.talksByKey.set(tKey, talk);
+        changed = true;
+      }
+    }
+    for (const [addr, cov] of coverageByAddress.entries()) {
+      if (this.mergeReceiverCoverage(addr, cov)) {
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.rev += 1;
+    }
+  }
+
+  /** Returns per-receiver 24-hour session read coverage for `buildLiveSnapshot`. */
+  talkCoverageAt(): ReadonlyMap<string, TalkReceiverCoverage> | undefined {
+    if (!this.enabled || this.talkCoverageByAddress.size === 0) {
+      return undefined;
+    }
+    return this.talkCoverageByAddress;
+  }
+
   /** Returns observed 24-hour inter-agent talks for `buildLiveSnapshot` at `nowMs`. */
   talksAt(nowMs: number): readonly HistoryTalk[] | undefined {
     if (!this.enabled || this.talksByKey.size === 0) {
@@ -1145,6 +1388,7 @@ export class AgentUsagePoller {
         this.enabled ||
         this.recordByAddress.size > 0 ||
         this.talksByKey.size > 0 ||
+        this.talkCoverageByAddress.size > 0 ||
         this.hasPolledWhenEnabled
       ) {
         this.enabled = false;
@@ -1152,6 +1396,8 @@ export class AgentUsagePoller {
         this.historyTalksLoaded = false;
         this.recordByAddress.clear();
         this.talksByKey.clear();
+        this.talkCoverageByAddress.clear();
+        this.liveCoveredUntilByAddress.clear();
         this.lastPollAtByMachineKey.clear();
         changed = true;
       }
@@ -1191,6 +1437,19 @@ export class AgentUsagePoller {
             const tKey = formatTalkMapKey(talk);
             if (!this.talksByKey.has(tKey)) {
               this.talksByKey.set(tKey, talk);
+              changed = true;
+            }
+          }
+          for (const ar of day.readAfterwards ?? []) {
+            if (ar.terminal === null) continue;
+            const addr = ar.machine !== null ? `${ar.machine}/${ar.terminal}` : ar.terminal;
+            if (!isValidTalkAddress(addr)) continue;
+            const rf = ar.readFromMs ?? ar.recordAtMs;
+            const cov: TalkReceiverCoverage = {
+              readFromMs: rf,
+              reachedBof: ar.readFromMs === undefined || ar.readFromMs <= ar.recordAtMs,
+            };
+            if (this.mergeReceiverCoverage(addr, cov)) {
               changed = true;
             }
           }
@@ -1316,6 +1575,9 @@ export class AgentUsagePoller {
             changed = true;
           }
           if (isValidTalkAddress(addr)) {
+            if (this.updateLivePollCoverage(addr, rec, pollStamp)) {
+              changed = true;
+            }
             for (const rawTalk of rec.recentTalks ?? []) {
               if (rawTalk.atMs < minTalkAt || rawTalk.atMs > maxTalkAt) continue;
               const from = resolveTalkSenderAddress(rawTalk.rawSender, addr);
@@ -1377,6 +1639,71 @@ export class AgentUsagePoller {
       if (host !== undefined) host.notify();
       else this.pendingNotify = true;
     }
+  }
+
+  private mergeReceiverCoverage(addr: string, incoming: TalkReceiverCoverage): boolean {
+    const prev = this.talkCoverageByAddress.get(addr);
+    if (prev === undefined) {
+      this.talkCoverageByAddress.set(addr, incoming);
+      return true;
+    }
+    const nextReachedBof = prev.reachedBof || incoming.reachedBof;
+    const nextReadFromMs = Math.min(prev.readFromMs, incoming.readFromMs);
+    if (prev.reachedBof === nextReachedBof && prev.readFromMs === nextReadFromMs) {
+      return false;
+    }
+    this.talkCoverageByAddress.set(addr, {
+      readFromMs: nextReadFromMs,
+      reachedBof: nextReachedBof,
+    });
+    return true;
+  }
+
+  private updateLivePollCoverage(
+    addr: string,
+    rec: ParsedPidUsageRecord,
+    pollStamp: number,
+  ): boolean {
+    const winCovered = rec.windowCovered ?? true;
+    const pollWindowStart = pollStamp - AGENT_USAGE_RATE_WINDOW_MS;
+    const createdMs = this.createdMsByAddress.get(addr) ?? null;
+    const prevUntil = this.liveCoveredUntilByAddress.get(addr);
+    this.liveCoveredUntilByAddress.set(addr, pollStamp);
+
+    if (!winCovered) {
+      const prev = this.talkCoverageByAddress.get(addr);
+      // If a single 5-minute burst exceeded 8 MB and broke continuity from an earlier read,
+      // only the current poll's tail is guaranteed continuous up to now.
+      if (prev === undefined || (prevUntil !== undefined && pollWindowStart > prevUntil)) {
+        const next: TalkReceiverCoverage = { readFromMs: pollWindowStart, reachedBof: false };
+        if (
+          prev === undefined ||
+          prev.readFromMs !== next.readFromMs ||
+          prev.reachedBof !== next.reachedBof
+        ) {
+          this.talkCoverageByAddress.set(addr, next);
+          return true;
+        }
+      }
+      return false;
+    }
+
+    const createdInsideWindow = createdMs !== null && createdMs >= pollWindowStart;
+    if (createdInsideWindow) {
+      return this.mergeReceiverCoverage(addr, { readFromMs: createdMs, reachedBof: true });
+    }
+
+    const prev = this.talkCoverageByAddress.get(addr);
+    if (prev === undefined) {
+      this.talkCoverageByAddress.set(addr, { readFromMs: pollWindowStart, reachedBof: false });
+      return true;
+    }
+    if (!prev.reachedBof && prevUntil !== undefined && pollWindowStart > prevUntil) {
+      // Window was closed or unpolled for >5 minutes without an away-pass bridge yet.
+      this.talkCoverageByAddress.set(addr, { readFromMs: pollWindowStart, reachedBof: false });
+      return prev.readFromMs !== pollWindowStart;
+    }
+    return false;
   }
 }
 
@@ -1449,6 +1776,7 @@ function sameParsedPidUsageRecord(
     a.latestAtMs !== b.latestAtMs ||
     a.contextUsed !== b.contextUsed ||
     a.contextCapacity !== b.contextCapacity ||
+    (a.windowCovered ?? true) !== (b.windowCovered ?? true) ||
     a.recentAnswers.length !== b.recentAnswers.length ||
     aTalks.length !== bTalks.length
   ) {
@@ -1461,7 +1789,9 @@ function sameParsedPidUsageRecord(
       x === undefined ||
       y === undefined ||
       x.atMs !== y.atMs ||
-      x.outputTokens !== y.outputTokens
+      x.outputTokens !== y.outputTokens ||
+      x.newInputTokens !== y.newInputTokens ||
+      x.cachedInputTokens !== y.cachedInputTokens
     ) {
       return false;
     }
@@ -1474,4 +1804,80 @@ function sameParsedPidUsageRecord(
     }
   }
   return true;
+}
+
+function computeOverlayTokenRates(
+  recentAnswers: readonly RecentAnswerTokens[],
+  nowMs: number,
+  rateCovered: boolean,
+  hasUsageRecord: boolean,
+): {
+  readonly readPerMin: number | null;
+  readonly readCachedPerMin: number | null;
+  readonly writtenPerMin: number | null;
+  readonly rateCovered: boolean;
+} {
+  if (!hasUsageRecord && rateCovered) {
+    return {
+      readPerMin: null,
+      readCachedPerMin: null,
+      writtenPerMin: null,
+      rateCovered: true,
+    };
+  }
+
+  const windowStart = nowMs - AGENT_USAGE_RATE_WINDOW_MS;
+  const windowEnd = nowMs + FUTURE_SKEW_TOLERANCE_MS;
+  const minutes = AGENT_USAGE_RATE_WINDOW_MS / 60_000;
+
+  let totalOut = 0;
+  let totalNewIn = 0;
+  let totalCachedIn = 0;
+  let hasNewIn = false;
+  let hasCachedIn = false;
+  let inWindowCount = 0;
+
+  for (const ans of recentAnswers) {
+    if (ans.atMs < windowStart || ans.atMs > windowEnd) continue;
+    inWindowCount += 1;
+    if (ans.outputTokens > 0) totalOut += ans.outputTokens;
+    if (ans.newInputTokens !== null) {
+      hasNewIn = true;
+      totalNewIn += ans.newInputTokens;
+    }
+    if (ans.cachedInputTokens !== null) {
+      hasCachedIn = true;
+      totalCachedIn += ans.cachedInputTokens;
+    }
+  }
+
+  if (inWindowCount === 0) {
+    if (!hasUsageRecord) {
+      return {
+        readPerMin: null,
+        readCachedPerMin: null,
+        writtenPerMin: null,
+        rateCovered,
+      };
+    }
+    return {
+      readPerMin: 0,
+      readCachedPerMin: 0,
+      writtenPerMin: 0,
+      rateCovered,
+    };
+  }
+
+  const writtenPerMin = totalOut / minutes;
+  const hasAnyRead = hasNewIn || hasCachedIn;
+  const totalRead = (hasNewIn ? totalNewIn : 0) + (hasCachedIn ? totalCachedIn : 0);
+  const readPerMin = hasAnyRead ? totalRead / minutes : null;
+  const readCachedPerMin = hasCachedIn ? totalCachedIn / minutes : null;
+
+  return {
+    readPerMin,
+    readCachedPerMin,
+    writtenPerMin,
+    rateCovered,
+  };
 }
