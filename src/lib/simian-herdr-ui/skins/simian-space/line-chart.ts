@@ -6,7 +6,7 @@ import { paintParts, surfacePaint } from './surfaces.ts';
 export function lineChart(t: KitTokens): ComponentSkinParts {
   const { square, plate, label, caption } = surfacePaint(t);
   return paintParts(buildNeutralLineChartSkin(t), {
-    root: { ...plate, bg: t.colors.glass, maxWidth: 500 },
+    root: { ...plate, bg: t.colors.glass },
     plotFrame: { ...square, bg: t.colors.veil },
     legendItem: label,
     tooltipSlot: label,

@@ -22193,7 +22193,7 @@ function buildNeutralLineChartSkin(t) {
 function lineChart(t) {
   const { square, plate, label: label2, caption } = surfacePaint(t);
   return paintParts(buildNeutralLineChartSkin(t), {
-    root: { ...plate, bg: t.colors.glass, maxWidth: 500 },
+    root: { ...plate, bg: t.colors.glass },
     plotFrame: { ...square, bg: t.colors.veil },
     legendItem: label2,
     tooltipSlot: label2,
