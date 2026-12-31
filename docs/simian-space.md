@@ -5,7 +5,7 @@ Design record · Live and Demo
 
 **Come back after twenty minutes away. Where is work moving, and who needs you?** The first screen should answer both questions at a glance. One selection should put the request within reach.
 
-Start with two primary views of the same work. **Universe** shows agents and their relationships. **Factories** follows cards through a production process. **Agents** and **Events** provide flat lists across the fleet, **Debug** previews procedurally generated celestial bodies and frame timings, and **Components** showcases the headless UI component kit and its live host diagnostics. Demo links assignments to agents. A live board can stand on its own, even when no agent is running.
+Start with two primary views of the same work. **Universe** shows agents and their relationships. **Factories** follows cards through a production process. **Tree** shows the same agents from top to bottom, with several branches open at once. **Agents** and **Events** provide flat lists across the fleet. **Settings** holds what is not daily work: the component kit, the guide, and About. Demo links assignments to agents. A live board can stand on its own, even when no agent is running.
 
 All workspace and issue examples are fictional. The factory view uses the public [Simiancraft burndown skill](https://github.com/simiancraft/simiancraft-skills/tree/HEAD/skills/burn-down-github-issues).
 
@@ -73,7 +73,7 @@ Keep the tab and pane for navigation within a system. A layout stack only arrang
 - **Top center.** A small view title and scan selector. A breadcrumb names the selected machine, system, and agent as space permits.
 - **Upper right.** A persistent count of distinct agents needing help. Opening it lists the actual requests, oldest first. A separate count covers factory decisions so a ticket never silently becomes an agent alert.
 - **Inspector.** A single click selects and opens the inspector. Choose **Zoom** or double-click to change scale. **Back** restores the previous view, selection, and filters. Outside text fields, **Backspace** does the same. On narrow windows, the inspector covers the right side of the map.
-- **Bottom.** Time controls stay in one place, followed by a quiet **About Simian Space** info button at the lower right. Opening About centers a modal over the viewport with the Simiancraft byline and external links (`simiancraft.com`, GitHub, X, and Ko-fi) that open web addresses in the person's browser only when clicked or activated, keeping focus contained and restoring selection, scroll, and camera on dismissal. When the selected task needs a dock, use separate columns of small cards above the timeline.
+- **Bottom.** Time controls stay in one place, followed by a quiet **About Simian Space** info button at the lower right. It opens the About section of Settings with the Simiancraft byline and external links (`simiancraft.com`, GitHub, X, and Ko-fi) that open web addresses in the person's browser only when clicked or activated. **Back** returns to the previous view with selection, scroll, and camera. When the selected task needs a dock, use separate columns of small cards above the timeline.
 
 ### Returning to a list
 
@@ -108,7 +108,7 @@ Use square corners and hairline rules. Reserve circles for controls, progress, a
 
 Use the status label to distinguish an error from a request. Switch motion off for a static view. At a fixed width, shorten the breadcrumb before moving the scan controls. Reserve the Decisions slot while the board loads. Without a board the slot stays empty and takes no clicks.
 
-With the map focused outside a text field, use **1 to 6** for Universe, Factories, Agents, Events, Debug, and Components, **M** for motion, and `[` and `]` to step between peers. Use the pointer to select cards and controls. Tab does not yet traverse the whole map.
+With the map focused outside a text field, use **1 to 6** for Universe, Tree, Factories, Agents, Events, and Settings, **M** for motion, and `[` and `]` to step between peers. Use the pointer to select cards and controls. Tab does not yet traverse the whole map.
 
 ### Color and shape
 
@@ -223,12 +223,14 @@ List planets and moons together across machines. Put pinned agents first. Within
 
 Show the counts beside **Agents**, for example **12 total · 2 need you · 3 unseen · 1 pinned**. Count only results Herdr reports as unseen, including pinned results. Keep **0 unseen** visible at zero. Explain the count on hover over that number and label alone.
 
-Hide the context column when no agent reports it. In that case, append **Context not reported** to the wide summary only. At narrow widths stack the name, location, and current task. Select a row to inspect the agent and double-click to zoom.
+Hide the context column when no agent reports it. In that case, append **Context not reported** to the wide summary only. **Flow** shows how many turns an agent finished and how long it waited for a person. It describes flow, not quality. Intervals nobody observed stay gaps, partly observed ones are marked, and nothing is extrapolated. At narrow widths stack the name, location, and current task. Select a row to inspect the agent and double-click to zoom.
 
 
 ## 7 · Factory | Follow the work
 
-**Entry.** Open **Factories** in Live. Paste a GitHub Projects v2 URL, choose the machine, and press Enter in the address box or select **Save & load**. A project view identifies the whole board, including filtered cards. **Board** reopens settings. If saving fails, a notice explains that the board is loaded for this session only.
+**Several factories.** The overview answers one question first: which factories are moving and which are standing still? The band at the top says so in words, names its evidence (**Line** or **Repository**), and shows merged pull requests and closed issues per day. All bars share one scale so that factories can be compared. The band stays in place when a factory is open. The two signals are never added up: a quiet board with a busy repository is a finding, not an error to be hidden.
+
+**Entry.** Without a registered factory, open **Factories** in Live. Paste a GitHub Projects v2 URL, choose the machine, and press Enter in the address box or select **Save & load**. A project view identifies the whole board, including filtered cards. **Board** reopens settings. If saving fails, a notice explains that the board is loaded for this session only.
 
 **Board access.** Run `gh api graphql` on the selected machine with its GitHub CLI sign-in. Read the project without writing to GitHub. Keep `board-config.json` and `factory-cache.json` private under `data/simian-space/` in the Herdr app home.
 
@@ -236,7 +238,7 @@ Hide the context column when no agent reports it. In that case, append **Context
 
 > Cache save failed. Remove data/simian-space/factory-cache.json from your Herdr home to let caching resume. Live refreshes still work.
 
-**Refresh.** Load a matching cached snapshot on open while requesting a fresh copy. Read on **Save & load**, on **Refresh**, and every five minutes while the window is visible in Live, including when another tab is selected. Demo uses fictional data and starts no reads. On returning to Live, refresh if due. Keep the selected station or card visible while refreshing. Ignore duplicate refresh requests during a read. Replace the board only after all pages arrive. If the first load fails, show **Retry** and **Board settings**. If a refresh fails, keep the previous snapshot and display its age and the error.
+**Refresh.** With registered factories, read only while **Factories** is open, one board at a time. The rest of this paragraph describes a single board. Load a matching cached snapshot on open while requesting a fresh copy. Read on **Save & load**, on **Refresh**, and every five minutes while the window is visible in Live, including when another tab is selected. Demo uses fictional data and starts no reads. On returning to Live, refresh if due. Keep the selected station or card visible while refreshing. Ignore duplicate refresh requests during a read. Replace the board only after all pages arrive. If the first load fails, show **Retry** and **Board settings**. If a refresh fails, keep the previous snapshot and display its age and the error.
 
 **Event inspection.** Disable terminal actions while inspecting an event. A valid GitHub link on a real card opens the current page, which may have changed since the event. Keep fictional Demo links disabled.
 
