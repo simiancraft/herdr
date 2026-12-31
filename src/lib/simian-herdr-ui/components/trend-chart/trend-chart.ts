@@ -163,6 +163,8 @@ export const trendChartPrimitive = definePrimitive({
     readingRanks: 'boolean',
     footnote: 'string',
     defaultActiveX: 'value',
+    raisedLine: 'value',
+    onLinePoint: 'callback',
     onLinePress: 'callback',
     onReadingChange: 'callback',
   },
@@ -203,13 +205,12 @@ export const trendChartPrimitive = definePrimitive({
       const { activeX, hasData } = context.store.get();
       return activeX === null || !hasData ? null : findNearestSorted(getPlot().stops, activeX);
     };
-    const read = (
-      next: number | null,
-      also?: Partial<Pick<TrendChartStoreState, 'held' | 'nearLine'>>,
-    ): boolean => {
+    const read = (next: number | null, nearLine: string | null = null): boolean => {
       const before = getActiveX();
-      const value = context.store.get().hasData ? next : null;
-      context.store.set({ activeX: value, held: false, nearLine: null, ...also });
+      const { hasData, nearLine: nearBefore } = context.store.get();
+      const value = hasData ? next : null;
+      context.store.set({ activeX: value, held: false, nearLine });
+      if (nearLine !== nearBefore) context.options().onLinePoint?.(nearLine);
       if (value === before) return false;
       context.options().onReadingChange?.(value);
       return true;
@@ -250,7 +251,7 @@ export const trendChartPrimitive = definePrimitive({
         const name = pressable ? findNameAt(plot.names, px, py) : null;
         if (name !== null) {
           // A panel here would cover the very name the pointer is on.
-          read(null, { nearLine: name });
+          read(null, name);
           return;
         }
         const flag = findFlagAt(plot.flags, px, py);
@@ -258,7 +259,7 @@ export const trendChartPrimitive = definePrimitive({
         // A flag stands on its line; pressing it holds its words instead of the line.
         const nearLine =
           pressable && flag === null ? findNearestLine(plot.lines, px, py, PRESS_DISTANCE) : null;
-        read(stop, { nearLine });
+        read(stop, nearLine);
       },
       pressPlot: (press) => {
         const { held, nearLine } = context.store.get();
@@ -406,18 +407,19 @@ export function renderTrendChart(
   const plot = instance.api.getPlot();
   const shapes = instance.api.getShapes(tokens);
   const activeX = instance.api.getActiveX();
-  const halo = nearLine === null ? undefined : shapes.halos.get(nearLine);
+  const raisedLine = nearLine ?? options.raisedLine ?? null;
+  const raised = raisedLine === null ? undefined : shapes.raised.get(raisedLine);
   const surface = renderVectorSurface({
     id: `${options.id}-surface`,
     width,
     height,
-    shapes: halo === undefined ? shapes.shapes : [...shapes.shapes, halo],
+    shapes: raised === undefined ? shapes.shapes : [...shapes.shapes, ...raised],
     reusePaths: true,
     overlayNodes: [
       ...renderAxisLabels(options, plot, tokens),
       ...renderGapLabels(shared, plot, tokens),
       ...renderFlagTargets(shared, plot),
-      ...renderNames(shared, options, plot),
+      ...renderNames(shared, options, plot, raisedLine),
       ...(activeX === null ? [] : renderReading(shared, options, plot, shapes, activeX, tokens)),
     ],
   });
@@ -548,6 +550,7 @@ function renderNames(
   shared: TrendRenderShared,
   options: TrendChartRenderOptions,
   plot: TrendPlot,
+  raisedLine: string | null,
 ): NativeElement[] {
   const indexOf = new Map(options.lines.map((line, index) => [line.id, index]));
   return plot.names.flatMap((at) => {
@@ -555,14 +558,17 @@ function renderNames(
     const line = options.lines[index];
     if (line === undefined) return [];
     const value = plot.lines[index]?.valueText ?? '';
-    const label = renderNameLabel(shared, line);
+    // In the same letters, so that the name keeps its place.
+    const lifted = line.id === raisedLine && line.emphasis === 'faint';
+    const variant = lifted ? 'normal' : line.emphasis;
+    const label = renderNameLabel(shared, line, variant);
     const aroundMark = 2 * markRoomOf(line);
     const node = renderName(shared, options, line, value, at.side, at.width, [
       label,
       at.side === 'around'
         ? div().id(`${options.id}-mark-room-${line.id}`).w(aroundMark).flex_none()
         : null,
-      renderEndValue(shared, line, value, line.emphasis),
+      renderEndValue(shared, line, value, variant),
     ]);
     return node === null
       ? []
@@ -594,7 +600,7 @@ function renderLegend(
           shapes: shapes.legendMarks.get(line.id) ?? [],
           reusePaths: true,
         }).flex_none(),
-        renderNameLabel(shared, line),
+        renderNameLabel(shared, line, line.emphasis),
         renderEndValue(shared, line, value, 'normal'),
       ]);
     }),
@@ -628,12 +634,16 @@ function renderName(
   });
 }
 
-function renderNameLabel(shared: TrendRenderShared, line: TrendLineInput): NativeElement | null {
+function renderNameLabel(
+  shared: TrendRenderShared,
+  line: TrendLineInput,
+  variant: TrendLineInput['emphasis'],
+): NativeElement | null {
   return renderPart({
     ...shared,
     part: shared.instance.part('nameLabel', { id: line.id }),
-    variant: line.emphasis,
-    styleOverride: line.emphasis === 'faint' ? undefined : { textColor: line.color },
+    variant,
+    styleOverride: variant === 'faint' ? undefined : { textColor: line.color },
     children: [line.label],
   });
 }

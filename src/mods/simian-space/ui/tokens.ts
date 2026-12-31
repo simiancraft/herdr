@@ -514,6 +514,19 @@ export function readableInk(ink: Color, surface: Color, minimum: number): Color 
   return '#ffffff';
 }
 
+/** Dims an ink toward a surface as far as the minimum contrast allows. */
+export function quietInk(ink: Color, surface: Color, minimum: number): Color {
+  const from = rgb(ink);
+  const to = rgb(surface);
+  let quiet = ink;
+  for (let step = 1; step <= 20; step += 1) {
+    const candidate = hexOf(from.map((value, at) => value + ((to[at] ?? 0) - value) * step * 0.05));
+    if (contrastRatio(candidate, surface) < minimum) break;
+    quiet = candidate;
+  }
+  return quiet;
+}
+
 function asHex(value: string | undefined, fallback: Color): Color {
   if (typeof value === 'string' && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value)) {
     return value as Color;

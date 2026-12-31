@@ -5,7 +5,7 @@
  */
 
 import { ScrollHandle } from 'gpui-base';
-import type { Context } from 'gpui-kit';
+import { type Context, div, type NativeElement } from 'gpui-kit';
 import { createKitHost, type KitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
 import type { KitRenderContext } from '../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import type { TrendPoint } from '../../../lib/simian-herdr-ui/behaviors/trend-geometry.ts';
@@ -21,7 +21,7 @@ import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import { needsPerson } from '../model/select/subtree.ts';
 import type { AgentTrail, AgentTrailState } from '../model/session/trail.ts';
 import { buildSystemDay, type SystemDay } from '../model/system/day.ts';
-import { assignLineStyles, type LineStyle, lineEmphasis } from '../model/system/styles.ts';
+import { assignLineStyles, type LineStyle, prominentLines } from '../model/system/styles.ts';
 import {
   contextLimitOf,
   contextPoints,
@@ -33,8 +33,14 @@ import {
 } from '../model/system/trail-series.ts';
 import { formatDuration, type Measure, planetFacts } from '../model/system/words.ts';
 import type { Body, SimianSpaceSnapshot } from '../model/types.ts';
-import { readableInk, SERIES_EXTRA_COLORS, uiTokens } from '../ui/tokens.ts';
+import { quietInk, readableInk, SERIES_EXTRA_COLORS, uiTokens } from '../ui/tokens.ts';
+import {
+  type BandProps,
+  renderSystemBand,
+  systemBandHeight,
+} from '../views/universe/band/system-band.ts';
 import type { BandLine, BandModel, SystemScene } from '../views/universe/band/types.ts';
+import { KeptView } from './kept-view.ts';
 
 /** Where a planet's past comes from. */
 interface TrailSource {
@@ -65,6 +71,8 @@ export interface SystemSceneInput {
 /** Below this much canvas the band folds by itself: a window about 760 px high. */
 const LOW_CANVAS_H = 620;
 const TRAIL_SLOT_MS = 10 * 60_000;
+const QUIET_CONTRAST = 3.2;
+const NO_HOURS: ReadonlySet<number> = new Set();
 /** One object for all renders: the chart keeps its shapes and paths only while it stays the same. */
 const KIT_TOKENS = simianSpaceTokens();
 
@@ -81,6 +89,10 @@ export class SystemDayView {
   private measure: Measure = 'working';
   private fold: boolean | null = null;
   private readingX: number | null = null;
+  private pointedId: string | null = null;
+  /** The lines that stand out in the shown tab, for this visit; none until all are read. */
+  private prominent: readonly string[] = [];
+  private readonly inks = new Map<string, Pick<BandLine, 'color' | 'faintColor'>>();
   private readingMoved = false;
   /** The reading moved since the last full render; one more is owed once it rests. */
   private owesRender = false;
@@ -116,6 +128,15 @@ export class SystemDayView {
     { toMs: number; byLimit: Map<number | null, readonly TrendPoint[]> }
   >();
   private tokens = new WeakMap<AgentTrail, { day: SystemDay; value: TokenHours }>();
+
+  /**
+   * The band has a view of its own while its lines stay the same: a pointer that reads the
+   * chart redraws the band and not the cards, and moving planets do not redraw the chart.
+   */
+  private readonly bandView = new KeptView(() => this.drawBand());
+  private bandProps: BandProps | null = null;
+  /** Redraws the whole screen, also when a press inside the band's own view asks for it. */
+  private owner: Context | null = null;
 
   private readonly options: SystemDayOptions;
 
@@ -193,8 +214,38 @@ export class SystemDayView {
     };
   }
 
+  /** The band and the height it takes. */
+  placeBand(props: BandProps): { readonly node: NativeElement; readonly height: number } {
+    this.bandProps = props;
+    const height = systemBandHeight(props);
+    const part = this.bandView.place(bandKey(props));
+    return { node: 'release' in part ? div().w_full().flex_none().child(part) : part, height };
+  }
+
+  // Runs in the band's own view too, long after the render that gave the props. That view stays
+  // while the lines do, so a press asks for the handlers of the newest render.
+  private drawBand(): NativeElement {
+    const drawn = this.bandProps;
+    if (drawn === null) return div();
+    const newest = (): BandProps => this.bandProps ?? drawn;
+    return renderSystemBand({
+      ...drawn,
+      band: {
+        ...drawn.band,
+        readingX: this.readingX,
+        pointedId: this.pointedId,
+        onMeasure: (next, cx) => newest().band.onMeasure(next, this.owner ?? cx),
+        onFold: (folded, cx) => newest().band.onFold(folded, this.owner ?? cx),
+      },
+      onSelect: (bodyId, cx) => newest().onSelect(bodyId, this.owner ?? cx),
+      onOpenData: (cx) => newest().onOpenData(this.owner ?? cx),
+    });
+  }
+
   /** Between renders: reads the record, names the shown agents, and follows the card row. */
   flush(cx: Context): void {
+    this.owner = cx;
+    this.bandView.flush(cx);
     this.askTrails(this.shown && !this.demo ? this.wanted : []);
     if (!this.shown) {
       this.leave();
@@ -231,9 +282,12 @@ export class SystemDayView {
     });
   }
 
-  /** The person looks away: the next visit orders the row anew. */
+  /** The person looks away: the next visit orders the row and picks the lines anew. */
   leave(): void {
     this.order = null;
+    this.prominent = [];
+    this.pointedId = null;
+    this.bandView.renew();
   }
 
   /** Names the planet whose own screen was left last; its card is in view on the way back. */
@@ -254,6 +308,7 @@ export class SystemDayView {
 
   close(): void {
     this.askTrails([]);
+    this.bandView.release();
     this.rowScroll?.release();
     this.rowScroll = null;
     this.host.dispose();
@@ -310,10 +365,6 @@ export class SystemDayView {
       without.set(reason, [...(without.get(reason) ?? []), body.label]);
     };
     let waiting = false;
-    const emphasis = lineEmphasis(
-      planets.map((body) => ({ id: body.id, activity: day.planets.get(body.id)?.workedMs ?? 0 })),
-      input.selectedId,
-    );
     let lines: BandLine[] = [];
     const trails = new Map<string, AgentTrail>();
     this.wanted = [];
@@ -323,10 +374,10 @@ export class SystemDayView {
       const base = {
         id: body.id,
         label: body.label,
-        color: readableInk(style.color, uiTokens().canvasBg, 4.5) as `#${string}`,
+        ...this.lineInk(style.color),
         mark: style.mark,
         dash: style.dash,
-        emphasis: emphasis.get(body.id) ?? 'normal',
+        emphasis: 'normal' as const,
       };
       if (measure === 'working' || measure === 'turns' || measure === 'waiting') {
         const planet = day.planets.get(body.id);
@@ -352,7 +403,7 @@ export class SystemDayView {
         if (points.length === 0) missing(body, whyNoContext(trail, day.toMs));
         else {
           if (limit === null) missing(body, 'no-limit');
-          lines.push({ ...base, points, partial: new Set(), limit });
+          lines.push({ ...base, points, partial: NO_HOURS, limit });
           trails.set(body.id, trail);
         }
       } else {
@@ -374,6 +425,13 @@ export class SystemDayView {
           : { ...line, points: this.contextSeries(trail, line.limit ?? null, day) };
       });
     }
+    const loaded = input.demo || this.loadedAtMs !== null;
+    const prominent = prominentLines(this.prominent, lines);
+    this.prominent = loaded && !waiting ? prominent : [];
+    lines = lines.map((line) => {
+      if (line.id === input.selectedId) return { ...line, emphasis: 'strong' };
+      return prominent.includes(line.id) ? line : { ...line, emphasis: 'faint' };
+    });
     // The count holds where a long list of names is cut off.
     const notes = [...without].map(([reason, names]) =>
       names.length === 1
@@ -385,7 +443,7 @@ export class SystemDayView {
       contextInTokens,
       folded: this.fold ?? input.canvasHeight < LOW_CANVAS_H,
       recording: !input.demo,
-      loaded: input.demo || this.loadedAtMs !== null,
+      loaded,
       usageOff: off,
       reading: waiting,
       day,
@@ -394,10 +452,13 @@ export class SystemDayView {
       notes,
       totals: totals(planets, day, input.index),
       readingX: this.readingX,
+      pointedId: this.pointedId,
       context: this.context(input.reducedMotion),
       onMeasure: (next, cx) => {
         this.measure = next;
         this.readingX = null;
+        this.pointedId = null;
+        this.prominent = [];
         cx.notify();
       },
       onFold: (folded, cx) => {
@@ -406,9 +467,31 @@ export class SystemDayView {
       },
       onReading: (x) => {
         this.readingX = x;
-        this.readingMoved = true;
+        this.readingMoved = !this.bandView.shown;
+      },
+      onPoint: (planetId) => {
+        this.pointedId = planetId;
+        this.readingMoved = !this.bandView.shown;
+      },
+      onPointEnd: (planetId) => {
+        if (this.pointedId === planetId) this.pointedId = null;
+        this.readingMoved = !this.bandView.shown;
       },
     };
+  }
+
+  // Every quiet line has the same contrast, whatever its color; three to one is the least for marks.
+  private lineInk(color: `#${string}`): Pick<BandLine, 'color' | 'faintColor'> {
+    let ink = this.inks.get(color);
+    if (ink === undefined) {
+      const { canvasBg } = uiTokens();
+      ink = {
+        color: readableInk(color, canvasBg, 4.5),
+        faintColor: quietInk(color, canvasBg, QUIET_CONTRAST),
+      };
+      this.inks.set(color, ink);
+    }
+    return ink;
   }
 
   private context(reducedMotion: boolean): KitRenderContext {
@@ -458,6 +541,45 @@ export class SystemDayView {
     }
     return held.value;
   }
+}
+
+// Everything the band is drawn from, but for the pointer.
+function bandKey({ t, band, width, canvasHeight }: BandProps): readonly unknown[] {
+  const { working, waiting, idle, turns, worked } = band.totals;
+  return [
+    t,
+    width,
+    canvasHeight,
+    band.measure,
+    band.contextInTokens,
+    band.folded,
+    band.recording,
+    band.loaded,
+    band.usageOff,
+    band.reading,
+    band.day,
+    band.planetCount,
+    band.context.reducedMotion,
+    working,
+    waiting,
+    idle,
+    turns,
+    worked,
+    ...band.notes,
+    ...band.lines.flatMap((line) => [
+      line.id,
+      line.label,
+      line.color,
+      line.mark,
+      line.dash,
+      line.emphasis,
+      line.points,
+      line.partial,
+      line.read,
+      line.helpers,
+      line.limit,
+    ]),
+  ];
 }
 
 type Missing = NoValue | 'waiting' | 'failed' | 'no-limit';

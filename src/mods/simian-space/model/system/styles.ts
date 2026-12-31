@@ -1,18 +1,16 @@
 /**
  * How each planet of one system is told apart: a color and a mark that stay while planets come
- * and go, and how strong each line is drawn. Imports ONLY from `model/`
+ * and go, and which lines stand out. Imports ONLY from `model/`
  * (and pure chart types).
  */
 
-import type { SeriesDash, SeriesMark } from './series.ts';
+import type { SeriesDash, SeriesMark, SeriesPoint } from './series.ts';
 
 export interface LineStyle {
   readonly color: `#${string}`;
   readonly mark: SeriesMark;
   readonly dash: SeriesDash;
 }
-
-export type LineEmphasis = 'strong' | 'normal' | 'faint';
 
 const MARKS: readonly SeriesMark[] = [
   'circle',
@@ -31,7 +29,9 @@ const MARKS: readonly SeriesMark[] = [
 const DASHES: readonly SeriesDash[] = ['solid', 'long-dash', 'dashed', 'dotted'];
 /** Colors closer than this in RGB look like one color on the dark sky. */
 const SAME_COLOR = 80;
-const PROMINENT = 8;
+/** This many lines can still be told apart when all of them stand out. */
+const ALL_STAND_OUT = 8;
+const STAND_OUT = 4;
 
 /**
  * Gives every planet present a style. A planet keeps the one it has; a new one takes its own
@@ -74,18 +74,29 @@ export function assignLineStyles(
   return next;
 }
 
-/** The selected line is strong; past eight planets only the most active are not faint. */
-export function lineEmphasis(
-  planets: readonly { readonly id: string; readonly activity: number }[],
-  selectedId: string | null,
-): ReadonlyMap<string, LineEmphasis> {
-  const ranked = [...planets].sort((a, b) => b.activity - a.activity);
-  return new Map(
-    ranked.map(({ id }, rank) => [
+/**
+ * The lines that stand out in one chart. Up to eight lines all do; of more, only the first few of
+ * the ranking: the highest newest value, then the most over the day. Those chosen `before` keep
+ * their place while they have a line, so the chart does not change under the eyes; a freed place
+ * goes to the first of the others.
+ */
+export function prominentLines(
+  before: readonly string[],
+  lines: readonly { readonly id: string; readonly points: readonly SeriesPoint[] }[],
+): readonly string[] {
+  if (lines.length <= ALL_STAND_OUT) return lines.map(({ id }) => id);
+  const kept = before.filter((id) => lines.some((line) => line.id === id)).slice(0, STAND_OUT);
+  if (kept.length === STAND_OUT) return kept;
+  const others = lines
+    .filter(({ id }) => !kept.includes(id))
+    .map(({ id, points }) => ({
       id,
-      id === selectedId ? 'strong' : rank < PROMINENT ? 'normal' : 'faint',
-    ]),
-  );
+      newest: points.at(-1)?.y ?? 0,
+      total: points.reduce((sum, { y }) => sum + (y ?? 0), 0),
+    }))
+    .filter(({ total }) => total > 0)
+    .sort((a, b) => b.newest - a.newest || b.total - a.total);
+  return [...kept, ...others.map(({ id }) => id)].slice(0, STAND_OUT);
 }
 
 function distance(a: `#${string}`, b: `#${string}`): number {

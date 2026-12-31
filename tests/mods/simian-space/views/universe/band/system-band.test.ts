@@ -21,7 +21,7 @@ const { SystemDayView } =
   await importMod<typeof import('../../../../../../src/mods/simian-space/runtime/system-day.ts')>(
     'runtime/system-day.ts',
   );
-const { renderSystemBand } = await importMod<
+const { renderSystemBand, systemBandHeight } = await importMod<
   typeof import('../../../../../../src/mods/simian-space/views/universe/band/system-band.ts')
 >('views/universe/band/system-band.ts');
 const { renderUniverseCanvas } = await importMod<{
@@ -52,14 +52,15 @@ function scene(usage: 'on' | 'off' = 'on', canvasHeight = 1040) {
 }
 
 function band(model: ReturnType<typeof scene>['band'], width: number) {
-  return renderSystemBand({
+  const props = {
     t,
     band: model,
     width,
     canvasHeight: 1040,
     onSelect: () => {},
     onOpenData: () => {},
-  });
+  };
+  return { node: renderSystemBand(props), height: systemBandHeight(props) };
 }
 
 function ids(node: RecordedNode): string[] {

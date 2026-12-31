@@ -55,6 +55,11 @@ export interface TrendLineInput {
   readonly valueAt?: ((x: number) => number | null) | undefined;
   /** `#rrggbb`. */
   readonly color: Color;
+  /**
+   * The color of a faint line and its marks, for a caller that knows how quiet they may be.
+   * Without it a faint line is translucent.
+   */
+  readonly faintColor?: Color | undefined;
   readonly mark: ChartMark;
   readonly dash: TrendDash;
   readonly emphasis: TrendEmphasis;
@@ -122,6 +127,10 @@ export interface TrendChartOptions extends PrimitiveBaseOptions {
   /** A sentence below the lines of the panel that holds wherever it stands. */
   readonly footnote?: string | undefined;
   readonly defaultActiveX?: number | null | undefined;
+  /** The line to draw strong for now, such as the one pointed at in a list beside the chart. */
+  readonly raisedLine?: string | null | undefined;
+  /** Tells which line the pointer is on, where lines can be pressed. */
+  readonly onLinePoint?: ((id: string | null) => void) | undefined;
   readonly onLinePress?: ((id: string, context?: unknown) => void) | undefined;
   readonly onReadingChange?: ((x: number | null) => void) | undefined;
 }

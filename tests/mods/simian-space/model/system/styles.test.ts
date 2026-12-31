@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   assignLineStyles,
-  lineEmphasis,
+  prominentLines,
 } from '../../../../../src/mods/simian-space/model/system/styles.ts';
 
 const PALETTE = ['#111111', '#999999', '#ee0000'] as const;
@@ -31,11 +31,26 @@ describe('model/system/styles', () => {
     expect(later.get('c')?.mark).not.toBe(later.get('b')?.mark);
   });
 
-  test('past eight planets the least active are faint, and the selected one is strong', () => {
-    const planets = Array.from({ length: 10 }, (_unused, at) => ({ id: `p${at}`, activity: at }));
-    const emphasis = lineEmphasis(planets, 'p0');
-    expect(emphasis.get('p0')).toBe('strong');
-    expect(emphasis.get('p1')).toBe('faint');
-    expect(emphasis.get('p9')).toBe('normal');
+  const line = (id: string, ...ys: (number | null)[]) => ({
+    id,
+    points: ys.map((y, x) => ({ x, y })),
+  });
+  const ten = Array.from({ length: 10 }, (_unused, at) => line(`l${at}`, 1, at));
+
+  test('up to eight lines all stand out; of more, the first four of the ranking', () => {
+    expect(prominentLines([], ten.slice(0, 8))).toHaveLength(8);
+    expect(prominentLines([], ten)).toEqual(['l9', 'l8', 'l7', 'l6']);
+    // A late start does not hide the one that is highest now; the day decides among equals.
+    const day = [line('late', null, 9), line('long', 50, 2), line('longer', 60, 2)];
+    const none = Array.from({ length: 7 }, (_unused, at) => line(`n${at}`, null, 0));
+    expect(prominentLines([], [...none, ...day])).toEqual(['late', 'longer', 'long']);
+  });
+
+  test('the lines that stand out stay while they have a line, and a freed place is filled', () => {
+    const before = prominentLines([], ten);
+    const later = ten.map(({ id }, at) => line(id, 1, 10 - at));
+    expect(prominentLines(before, later)).toEqual(before);
+    const without = later.filter(({ id }) => id !== 'l8');
+    expect(prominentLines(before, without)).toEqual(['l9', 'l7', 'l6', 'l0']);
   });
 });

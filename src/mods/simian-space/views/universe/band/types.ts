@@ -8,7 +8,10 @@ import type { Measure } from '../../../model/system/words.ts';
 import type { Body } from '../../../model/types.ts';
 
 export interface BandLine
-  extends Pick<TrendLineInput, 'id' | 'label' | 'color' | 'mark' | 'dash' | 'emphasis' | 'points'> {
+  extends Pick<
+    TrendLineInput,
+    'id' | 'label' | 'color' | 'faintColor' | 'mark' | 'dash' | 'emphasis' | 'points'
+  > {
   /** Places (`x`) whose value is a lower bound. */
   readonly partial: ReadonlySet<number>;
   /** Tokens read at each place, for the reading. */
@@ -45,10 +48,15 @@ export interface BandModel {
     readonly worked: string;
   };
   readonly readingX: number | null;
+  /** The planet whose line or name the pointer is on. */
+  readonly pointedId: string | null;
   readonly context: KitRenderContext;
   readonly onMeasure: (measure: Measure, cx: Context) => void;
   readonly onFold: (folded: boolean, cx: Context) => void;
   readonly onReading: (x: number | null) => void;
+  readonly onPoint: (planetId: string | null) => void;
+  /** The pointer left that name; it may already be on the next one. */
+  readonly onPointEnd: (planetId: string) => void;
 }
 
 /** What the solar system screen takes besides the snapshot. */

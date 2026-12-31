@@ -44,8 +44,8 @@ export interface TrendShapes {
   readonly rowMarks: ReadonlyMap<string, readonly VectorShapeSpec[]>;
   /** The same marks for the legend; empty while names stand at the lines. */
   readonly legendMarks: ReadonlyMap<string, readonly VectorShapeSpec[]>;
-  /** A wide translucent copy of each line, drawn under the pointer. */
-  readonly halos: ReadonlyMap<string, VectorShapeSpec>;
+  /** Each line as it looks while pointed at, drawn over the others: strong, with a halo. */
+  readonly raised: ReadonlyMap<string, readonly VectorShapeSpec[]>;
 }
 
 export type TrendShapesReader = (
@@ -69,7 +69,7 @@ type DrawnLines = readonly (readonly (readonly TrendPixel[])[])[];
 const DRAW_TOLERANCE = 0.15;
 const DRAW_ORDER: readonly TrendEmphasis[] = ['faint', 'normal', 'strong'];
 const LINE_WIDTH: Readonly<Record<TrendEmphasis, number>> = { faint: 1.25, normal: 1.5, strong: 3 };
-const LINE_OPACITY: Readonly<Record<TrendEmphasis, number>> = { faint: 0.6, normal: 1, strong: 1 };
+const FAINT_OPACITY = 0.6;
 const POINT_RADIUS = 3;
 const LONER_RADIUS: Readonly<Record<TrendEmphasis, number>> = { faint: 1.5, normal: 2, strong: 3 };
 const READING_RADIUS = 5;
@@ -100,6 +100,7 @@ export function createTrendShapesReader(): TrendShapesReader {
           ...options.ticks.flatMap((tick) => [tick.value, tick.label === '']),
           ...options.lines.flatMap((line) => [
             line.color,
+            line.faintColor,
             line.mark,
             line.dash,
             line.area,
@@ -143,22 +144,41 @@ function buildTrendShapes(
   pushFlags(shapes, id, lines, plot, tokens);
   for (const emphasis of DRAW_ORDER) pushEnds(shapes, id, emphasis, lines, plot, tokens);
 
-  const halos = new Map<string, VectorShapeSpec>();
+  const raised = new Map<string, readonly VectorShapeSpec[]>();
   lines.forEach((line, index) => {
-    const [first, ...rest] = drawn[index] ?? [];
+    const segments = drawn[index] ?? [];
+    const [first, ...rest] = segments;
     if (first === undefined) return;
-    halos.set(line.id, {
-      id: `${id}-halo-${line.id}`,
-      points: first,
-      moreLines: rest,
-      strokeColor: line.color,
-      strokeOpacity: tokens.opacity.glow,
-      strokeWidth: HALO_WIDTH,
-    });
+    const path = plot.lines[index]?.path;
+    const end = path === undefined ? null : endMarkAt(path);
+    raised.set(line.id, [
+      {
+        id: `${id}-halo-${line.id}`,
+        points: first,
+        moreLines: rest,
+        strokeColor: line.color,
+        strokeOpacity: tokens.opacity.glow,
+        strokeWidth: HALO_WIDTH,
+      },
+      ...polylineShapes(`${id}-raised-${line.id}`, segments, {
+        strokeColor: line.color,
+        strokeWidth: LINE_WIDTH.strong,
+        dashArray: TREND_DASH_PATTERNS[line.dash],
+      }),
+      ...markShapes(
+        `${id}-raised-end-${line.id}`,
+        line.mark,
+        end === null ? [] : [end],
+        END_RADIUS.strong,
+        line.color,
+        tokens,
+        true,
+      ),
+    ]);
   });
   return {
     shapes,
-    halos,
+    raised,
     rowMarks: smallMarks(`${id}-row-mark`, lines, tokens),
     legendMarks: plot.legend ? smallMarks(`${id}-legend-mark`, lines, tokens) : new Map(),
   };
@@ -279,8 +299,7 @@ function pushLines(
     if (line.emphasis !== emphasis || path === undefined) return;
     shapes.push(
       ...polylineShapes(`${id}-line-${line.id}`, drawn[index] ?? [], {
-        strokeColor: line.color,
-        strokeOpacity: LINE_OPACITY[emphasis],
+        ...restingStroke(line),
         strokeWidth: LINE_WIDTH[emphasis],
         dashArray: TREND_DASH_PATTERNS[line.dash],
       }),
@@ -291,7 +310,7 @@ function pushLines(
         'circle',
         path.loners,
         LONER_RADIUS[emphasis],
-        line.color,
+        restingColor(line),
         tokens,
       ),
     );
@@ -305,6 +324,17 @@ function pushLines(
       ...markShapes(`${id}-points-${line.id}`, mark, centres, POINT_RADIUS, line.color, tokens),
     );
   });
+}
+
+function restingColor(line: TrendLineInput): Color {
+  return line.emphasis === 'faint' ? (line.faintColor ?? line.color) : line.color;
+}
+
+function restingStroke(
+  line: TrendLineInput,
+): Pick<VectorShapeSpec, 'strokeColor' | 'strokeOpacity'> {
+  const translucent = line.emphasis === 'faint' && line.faintColor === undefined;
+  return { strokeColor: restingColor(line), strokeOpacity: translucent ? FAINT_OPACITY : 1 };
 }
 
 /** Thin guides from line ends to names that stand apart from them. */
@@ -399,8 +429,7 @@ function pushEnds(
           [x, y],
           [x - CHEVRON, y + CHEVRON],
         ],
-        strokeColor: line.color,
-        strokeOpacity: LINE_OPACITY[emphasis],
+        ...restingStroke(line),
         strokeWidth: tokens.stroke.strong,
       });
     }
@@ -422,7 +451,7 @@ function pushEnds(
         line.mark,
         [centre],
         radius,
-        line.color,
+        restingColor(line),
         tokens,
         emphasis === 'strong',
       ),
@@ -454,7 +483,7 @@ function buildReadingMarks(
           line.mark,
           [centre],
           radius,
-          line.color,
+          restingColor(line),
           tokens,
           !isFaint,
         ),

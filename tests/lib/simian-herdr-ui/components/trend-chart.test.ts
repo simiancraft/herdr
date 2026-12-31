@@ -22,6 +22,7 @@ const { renderTrendChart, trendChartPrimitive } = await import(
 const { xToColumn } = await import(
   '../../../../src/lib/simian-herdr-ui/components/trend-chart/trend-plot.ts'
 );
+const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
 const { TREND_CHART_CATALOGUE_ENTRY } = await import(
   '../../../../src/lib/simian-herdr-ui/components/trend-chart/scene.ts'
 );
@@ -439,6 +440,47 @@ describe('components/trend-chart: pressing a line', () => {
         'tc-walk-lineName-low',
         'tc-walk-lineName-middle',
       ]);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('the line pointed at is told and drawn strong, as is the one the caller raises', () => {
+    const pointed: (string | null)[] = [];
+    const { view, api, pointer, pixel } = mountChart('tc-raise', {
+      onLinePress: () => {},
+      onLinePoint: (id) => pointed.push(id),
+      raisedLine: 'b',
+    });
+    try {
+      const [x, y] = pixel('a', 8);
+      pointer.move(x, y + 4);
+      pointer.move(x + 1, y + 4);
+      pointer.move(x, 5);
+      expect(pointed).toEqual(['a', null]);
+      const raised = api.getShapes(resolveKitTokens({})).raised.get('b') ?? [];
+      expect(raised.some(({ strokeWidth }) => strokeWidth === 3)).toBe(true);
+      expect(findNodeById(view.root(), 'tc-raise-surface')).not.toBeNull();
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('a faint line and its end take the color the caller names for them', () => {
+    const { view, api } = mountChart('tc-faint', {
+      lines: [
+        line('named', [1, 2, 3], { emphasis: 'faint', faintColor: '#445566' }),
+        line('plain', [3, 2, 1], { emphasis: 'faint' }),
+      ],
+      domain: { min: 0, max: 2 },
+    });
+    try {
+      const { shapes, raised } = api.getShapes(resolveKitTokens({}));
+      const of = (id: string) => shapes.filter((shape) => shape.id?.startsWith(`tc-faint-${id}`));
+      expect(of('line-named')[0]).toMatchObject({ strokeColor: '#445566', strokeOpacity: 1 });
+      expect(of('end-named')[0]).toMatchObject({ fill: '#445566' });
+      expect(of('line-plain')[0]).toMatchObject({ strokeColor: RED, strokeOpacity: 0.6 });
+      expect(raised.get('named')?.[0]).toMatchObject({ strokeColor: RED });
     } finally {
       view.dispose();
     }
