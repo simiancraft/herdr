@@ -29,6 +29,8 @@ import { renderUniverseCanvas } from '../views/universe/index.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
 import type { ComponentsController } from './components-controller.ts';
 import type { Explorer } from './explorer.ts';
+import type { FactorySettings } from './factory-settings.ts';
+import { renderRegistration } from './registration-view.ts';
 import type { SnapshotStore } from './snapshot-store.ts';
 import type { ViewHandles } from './view-handles.ts';
 
@@ -142,6 +144,7 @@ export function buildShellProps(
 export function renderActiveCanvasZone(
   frame: FrameContext,
   deps: {
+    factorySettings?: FactorySettings;
     factorySkies?: ReadonlyMap<string, string> | undefined;
     focusedMemberId?: string | null;
     focusedAgentId: string | null;
@@ -199,12 +202,27 @@ export function renderActiveCanvasZone(
           deps.focusedMemberId ?? null,
           deps.handlers.shell.onSelectFactory,
           deps.handlers.factory.onRetryFactory,
+          (cx) => deps.handlers.settings.onSelectSection('factories', cx),
           deps.factorySkies,
           cam.factoryId,
           (canvasHeight) =>
             renderFactoryZone({ ...frame, budget: { ...budget, canvasHeight } }, deps),
         );
       }
+      if (
+        !(snapshot.factories.length || nav.demoMode || frame.loader.boardConfig) &&
+        deps.factorySettings
+      )
+        return renderRegistration(
+          t,
+          deps.factorySettings,
+          snapshot,
+          deps.handles.boardUrlInput,
+          deps.factorySkies,
+          deps.handlers.shell.onToggleDemo,
+          nowMs,
+          (cx) => deps.handlers.settings.onSelectSection('factories', cx),
+        );
       return renderFactoryZone(frame, deps);
 
     case 'agents': {
@@ -281,6 +299,18 @@ export function renderActiveCanvasZone(
         narrowWindow: budget.narrowWindow,
         focusedMemberId: deps.focusedMemberId ?? null,
         componentsZone,
+        factoriesZone:
+          section === 'factories' && deps.factorySettings
+            ? renderRegistration(
+                t,
+                deps.factorySettings,
+                snapshot,
+                deps.handles.boardUrlInput,
+                deps.factorySkies,
+                deps.handlers.shell.onToggleDemo,
+                nowMs,
+              )
+            : null,
         aboutOpenError: deps.aboutOpenError ?? null,
         onSelectSection: deps.handlers.settings.onSelectSection,
         onOpenAboutLink: deps.handlers.settings.onOpenAboutLink,

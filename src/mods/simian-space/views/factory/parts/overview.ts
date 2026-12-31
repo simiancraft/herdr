@@ -26,6 +26,7 @@ export function renderFactoryOverview(
   focus: string | null,
   open: Open,
   retry: Open | undefined,
+  add: (cx: Context) => void,
   skies: ReadonlyMap<string, string> | undefined,
   selected: string | null,
   detail: (height: number) => NativeElement,
@@ -100,6 +101,16 @@ export function renderFactoryOverview(
     .when(missing < rows.length, (el) =>
       el.child(text(`${decisions} board decisions`, SIZE.body, t.decision)),
     );
+  heading.child(
+    button(t, {
+      variant: 'compact',
+      tone: 'default',
+      size: 'md',
+      id: 'factory-add',
+      label: '+ Add factory',
+      onClick: add,
+    }),
+  );
   const items = [heading];
   for (let i = 0; i < rows.length; i += layout.columns) {
     const group = rows.slice(i, i + layout.columns);

@@ -14,6 +14,7 @@ import {
 
 export interface Registration extends BoardConfig {
   readonly id: string;
+  readonly paused?: boolean;
   readonly name: string;
 }
 export interface Register {
@@ -24,6 +25,10 @@ const file = 'factories.json';
 
 export type RegisterChange =
   | { kind: 'add'; name: string; config: BoardConfig }
+  | { kind: 'batch'; boards: readonly (BoardConfig & { name: string })[] }
+  | { kind: 'restore'; entry: Registration; index: number }
+  | { kind: 'pause'; id: string; paused: boolean }
+  | { kind: 'machine'; id: string; machine: string | null }
   | { kind: 'rename'; id: string; name: string }
   | { kind: 'remove'; id: string };
 
@@ -32,21 +37,35 @@ export function changeRegister(
   change: RegisterChange,
   deps?: CacheDeps,
 ): Promise<Register> {
-  if (change.kind !== 'add' && !prior.entries.some((e) => e.id === change.id))
-    throw new Error('Factory no longer registered.');
-  const entries =
-    change.kind === 'add'
-      ? [
-          ...prior.entries,
-          {
-            ...change.config,
-            name: change.name,
-            id: `f-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
-          },
-        ]
-      : change.kind === 'remove'
-        ? prior.entries.filter((e) => e.id !== change.id)
-        : prior.entries.map((e) => (e.id === change.id ? { ...e, name: change.name } : e));
+  const entries = [...prior.entries];
+  if (change.kind === 'restore') entries.splice(change.index, 0, change.entry);
+  else if (change.kind === 'add' || change.kind === 'batch') {
+    const boards =
+      change.kind === 'add' ? [{ ...change.config, name: change.name }] : change.boards;
+    for (const board of boards)
+      entries.push({
+        ...board,
+        id: `f-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+      });
+  } else {
+    const idx = entries.findIndex((e) => e.id === change.id);
+    const entry = entries[idx];
+    if (!entry) throw new Error('Factory no longer registered.');
+    switch (change.kind) {
+      case 'remove':
+        entries.splice(idx, 1);
+        break;
+      case 'pause':
+        entries[idx] = { ...entry, paused: change.paused };
+        break;
+      case 'machine':
+        entries[idx] = { ...entry, machine: change.machine };
+        break;
+      case 'rename':
+        entries[idx] = { ...entry, name: change.name };
+        break;
+    }
+  }
   return persist(entries, prior.revision, deps);
 }
 
@@ -114,6 +133,7 @@ function validate(raw: unknown): Registration[] {
     const target = config && parseBoardUrl(config.url);
     if (
       !(config && target && isRecord(item)) ||
+      (item.paused !== undefined && typeof item.paused !== 'boolean') ||
       typeof item.id !== 'string' ||
       !/^f-[a-z0-9-]{1,64}$/.test(item.id) ||
       ids.has(item.id)
@@ -130,6 +150,12 @@ function validate(raw: unknown): Registration[] {
     if (urls.has(key)) throw new Error('That board is already registered.');
     ids.add(item.id);
     urls.add(key);
-    return { id: item.id, name: item.name.trim(), url: target.url, machine: config.machine };
+    return {
+      ...(item.paused ? { paused: true } : {}),
+      id: item.id,
+      name: item.name.trim(),
+      url: target.url,
+      machine: config.machine,
+    };
   });
 }

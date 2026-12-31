@@ -110,12 +110,12 @@ export class PlaceSkies {
     };
   }
 
-  previews(snapshot: SimianSpaceSnapshot, overview: boolean) {
+  previews(snapshot: SimianSpaceSnapshot, overview: boolean, entries?: string[]) {
     if (this.closed || !overview) {
       this.visit = null;
       return undefined;
     }
-    const ids = snapshot.factories.map((f) => f.id);
+    const ids = entries ?? snapshot.factories.map((f) => f.id);
     const old = this.visit;
     if (
       old &&

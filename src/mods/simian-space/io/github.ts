@@ -136,6 +136,7 @@ const PROJECT_V2_SELECTION = `projectV2(number: $n) {
 }`;
 
 const SUMMARY_SELECTION = `projectV2(number: $n) {
+  title
   updatedAt
   fields(first: 40) {
     nodes { ... on ProjectV2SingleSelectField { name options { name } } }

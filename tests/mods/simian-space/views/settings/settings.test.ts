@@ -147,7 +147,7 @@ describe('NAV_DESTINATIONS single source of truth', () => {
 });
 
 describe('Settings screen and sections', () => {
-  test('declares planned sections in order and hides Factories and Backgrounds until available', () => {
+  test('declares planned sections in order and hides Backgrounds until available', () => {
     expect(SETTINGS_SECTIONS.map((s) => s.id)).toEqual([
       'factories',
       'backgrounds',
@@ -155,9 +155,14 @@ describe('Settings screen and sections', () => {
       'guide',
       'about',
     ]);
-    expect(visibleSettingsSections().map((s) => s.id)).toEqual(['components', 'guide', 'about']);
+    expect(visibleSettingsSections().map((s) => s.id)).toEqual([
+      'factories',
+      'components',
+      'guide',
+      'about',
+    ]);
     expect(DEFAULT_SETTINGS_SECTION).toBe('components');
-    expect(resolveSettingsSection('factories')).toBe('components');
+    expect(resolveSettingsSection('factories')).toBe('factories');
     expect(resolveSettingsSection('backgrounds')).toBe('components');
     expect(resolveSettingsSection('guide')).toBe('guide');
     expect(resolveSettingsSection('about')).toBe('about');
@@ -182,7 +187,7 @@ describe('Settings screen and sections', () => {
       root = view.render();
       expect(findById(root, 'settings-screen-root')).not.toBeNull();
       expect(findById(root, 'settings-about-section')).not.toBeNull();
-      expect(findById(root, 'settings-sec-factories')).toBeNull();
+      expect(findById(root, 'settings-sec-factories')).not.toBeNull();
       expect(findById(root, 'settings-sec-backgrounds')).toBeNull();
       expect(findById(root, 'view-title')?.srcPath).toBe('mods/simian-space/title-settings.svg');
       expect(

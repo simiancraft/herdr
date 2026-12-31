@@ -84,6 +84,28 @@ export class RegisteredBoards {
     this.boards = next;
   }
 
+  async checked(id: string, pages: readonly unknown[]) {
+    const row = this.boards.get(id);
+    if (!row) return;
+    const counts = boardCounts(pages, BURNDOWN_BLUEPRINT);
+    if (row.counts?.repositories?.join(',') !== counts.repositories?.join(',')) {
+      row.history = null;
+      row.nextActivity = 0;
+    }
+    row.counts = counts;
+    row.cached = true;
+    row.initial = false;
+    row.failure = null;
+    row.failures = 0;
+    row.fromCache = false;
+    row.readAt = this.now();
+    row.nextRead = row.readAt + 300000;
+    await saveSummary(row.entry.url, row.entry.machine, row.readAt, counts, {
+      ...this.options.cache,
+      registrationId: id,
+    });
+  }
+
   select(id: string | null) {
     if (id !== null && !this.boards.has(id)) return;
     if (this.selected === id) return;

@@ -2713,3 +2713,97 @@ describe('repository activity', () => {
     expect(row?.counts?.open).toBe(1);
   });
 });
+const { discoverBoards } = await import('../../../../src/mods/simian-space/io/discover-boards.ts');
+describe('factory discovery and register edits', () => {
+  test('list personal and organization projects with cursors, preselect only owned lines, and stop on exit', async () => {
+    const calls: string[] = [];
+    const boards = await discoverBoards(
+      'reader',
+      () => true,
+      (cmd, args = [], options) => {
+        expect(cmd).toBe('gh');
+        expect(options?.on).toBe('reader');
+        expect(args.slice(0, 2)).toEqual(['api', 'graphql']);
+        const query = args.join(' ');
+        expect(query).not.toContain('mutation');
+        expect(query.match(/{/g)?.length).toBe(query.match(/}/g)?.length);
+        calls.push(query);
+        const org = args.includes('org=sample');
+        const membership = query.includes('organizations(');
+        const page = org && !args.includes('cursor=next');
+        const nodes = membership
+          ? [{ login: 'sample' }]
+          : org
+            ? [
+                {
+                  title: page ? 'Moon_burndown_another' : 'Day_burndown_reader',
+                  url: `https://github.com/orgs/sample/projects/${page ? 8 : 9}`,
+                },
+              ]
+            : [
+                { title: 'Atlas', url: 'https://github.com/users/demo/projects/3' },
+                {
+                  title: 'Retired',
+                  url: 'https://github.com/users/demo/projects/4',
+                  closed: true,
+                },
+              ];
+        return Promise.resolve({
+          code: 0,
+          stderr: '',
+          stdout: JSON.stringify({
+            data: {
+              [org ? 'organization' : 'viewer']: {
+                login: org ? 'sample' : 'Reader',
+                [membership ? 'organizations' : 'projectsV2']: {
+                  nodes,
+                  pageInfo: { hasNextPage: page, endCursor: page ? 'next' : null },
+                },
+              },
+            },
+          }),
+        });
+      },
+    );
+    expect(calls).toHaveLength(4);
+    expect(boards.map((b) => [b.name, b.checked])).toEqual([
+      ['Day_burndown_reader', true],
+      ['Moon_burndown_another', false],
+      ['Atlas', false],
+    ]);
+    expect(
+      await discoverBoards(
+        null,
+        () => false,
+        () => {
+          return Promise.reject(new Error('Unexpected read'));
+        },
+      ),
+    ).toEqual([]);
+  });
+  test('batch once, pause, change reader, remove, and undo in place without changing identity', async () => {
+    const { deps } = makeMemoryCache();
+    const boards = ['Alpine', 'Ripple'].map((name, i) => ({
+      name,
+      url: `https://github.com/orgs/sample/projects/${i + 1}`,
+      machine: null,
+    }));
+    const initial = await readRegister(deps);
+    const saved = await changeRegister(initial, { kind: 'batch', boards }, deps);
+    const id = saved.entries[0]?.id ?? '';
+    const paused = await changeRegister(saved, { kind: 'pause', id, paused: true }, deps);
+    expect((await readRegister(deps)).entries[0]?.paused).toBe(true);
+    const moved = await changeRegister(paused, { kind: 'machine', id, machine: 'reader' }, deps);
+    const entry = moved.entries[0];
+    if (!entry) throw new Error('Missing registration');
+    const removed = await changeRegister(moved, { kind: 'remove', id }, deps);
+    expect(removed.entries).toHaveLength(1);
+    const restored = await changeRegister(removed, { kind: 'restore', index: 0, entry }, deps);
+    expect(restored.entries).toEqual(moved.entries);
+    expect(restored.entries[0]).toMatchObject({ id, machine: 'reader', paused: true });
+    await expect(changeRegister(restored, { kind: 'batch', boards }, deps)).rejects.toThrow(
+      'already registered',
+    );
+    expect(await readRegister(deps)).toEqual(restored);
+  });
+});

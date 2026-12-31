@@ -383,9 +383,9 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Settings About page (650x535)',
     scene: 'Settings screen on the About section at 650x535 narrow width with first link focused',
-    measuredElements: 47,
+    measuredElements: 49,
     ceilingElements: 52,
-    measuredHostCalls: 320,
+    measuredHostCalls: 340,
     ceilingHostCalls: 345,
     virtualViewport: null,
     render: () =>
@@ -404,10 +404,10 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Settings About page (1280x800)',
     scene: 'Settings screen on the About section at 1280x800 wide width with first link focused',
-    measuredElements: 50,
-    ceilingElements: 52,
-    measuredHostCalls: 327,
-    ceilingHostCalls: 345,
+    measuredElements: 53,
+    ceilingElements: 59,
+    measuredHostCalls: 349,
+    ceilingHostCalls: 384,
     virtualViewport: null,
     render: () =>
       renderSettingsScreen({
