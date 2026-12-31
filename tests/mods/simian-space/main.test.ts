@@ -1349,7 +1349,7 @@ test('reveal the selected chart once on selection or narrowing, after the pointe
   handles.bandScroll.release();
 });
 
-test('empty Universe factory card opens registration directly', () => {
+test('empty Universe factory card opens registration directly', async () => {
   herdrMock.props = () => ({ overlay: 'ov-empty' });
   const view = new SimianSpace();
   const cx = makeFakeContext();
@@ -1361,7 +1361,9 @@ test('empty Universe factory card opens registration directly', () => {
     card?.onClick?.({ click_count: 1 }, cx);
     const root = view.render();
     expect(findById(root, 'settings-screen-root')).not.toBeNull();
-    expect(collectText(root).join(' ')).toContain('Find boards');
+    expect(findById(root, 'registration-pending')).not.toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(collectText(view.render()).join(' ')).toContain('Find boards');
   } finally {
     view.close(cx);
   }

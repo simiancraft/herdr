@@ -216,6 +216,22 @@ export function renderActiveCanvasZone(
       });
     }
     case 'factories':
+      if (
+        !nav.demoMode &&
+        deps.factorySettings &&
+        (deps.factorySettings.registerState === 'failed' ||
+          !(snapshot.factories.length || frame.loader.boardConfig))
+      )
+        return renderRegistration(
+          t,
+          deps.factorySettings,
+          snapshot,
+          deps.handles.boardUrlInput,
+          deps.factorySkies,
+          deps.handlers.shell.onToggleDemo,
+          nowMs,
+          (cx) => deps.handlers.settings.onSelectSection('factories', cx),
+        );
       if (showsFactoryOverview(snapshot, cam.tab, null) && snapshot.factories.length > 0) {
         return renderFactoryOverview(
           t,
@@ -235,20 +251,6 @@ export function renderActiveCanvasZone(
             renderFactoryZone({ ...frame, budget: { ...budget, canvasHeight } }, deps),
         );
       }
-      if (
-        !(snapshot.factories.length || nav.demoMode || frame.loader.boardConfig) &&
-        deps.factorySettings
-      )
-        return renderRegistration(
-          t,
-          deps.factorySettings,
-          snapshot,
-          deps.handles.boardUrlInput,
-          deps.factorySkies,
-          deps.handlers.shell.onToggleDemo,
-          nowMs,
-          (cx) => deps.handlers.settings.onSelectSection('factories', cx),
-        );
       return renderFactoryZone(frame, deps);
 
     case 'agents': {

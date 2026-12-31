@@ -21,7 +21,13 @@ export class LiveFactories {
   private open = false;
   private selected: string | null = null;
   private serial = 0;
-  private initialized = false;
+  registerState: 'pending' | 'ready' | 'failed' = 'pending';
+
+  registerFailed() {
+    this.registerState = 'failed';
+    this.notice = 'Cannot read the factory register. Saved boards have been left in place.';
+    this.state = { kind: 'failed', failure: this.notice };
+  }
   private running = false;
   private queued = false;
   private readonly boards = new RegisteredBoards({ visible: () => this.open && isWindowVisible() });
@@ -49,7 +55,8 @@ export class LiveFactories {
   }
 
   update(entries: readonly Registration[]) {
-    this.initialized = true;
+    this.registerState = 'ready';
+    if (this.notice) this.state = { kind: 'never-loaded' };
     this.notice = null;
     this.allPaused = entries.length > 0 && entries.every((entry) => entry.paused);
     this.boards.update(entries.filter((e) => !e.paused));
@@ -67,7 +74,8 @@ export class LiveFactories {
 
   refresh(host: FactoryLoaderHost, manual = false, id?: string) {
     if (!(this.open && isWindowVisible())) return;
-    if (manual) this.boards.retry(id);
+    if (this.registerState === 'failed' && !manual) return;
+    if (manual && this.registerState === 'ready') this.boards.retry(id);
     if (this.running) {
       this.queued = true;
       return;
@@ -76,11 +84,14 @@ export class LiveFactories {
     const serial = this.serial;
     host.spawn(async (task) => {
       try {
-        if (!this.initialized) {
+        if (this.registerState !== 'ready') {
+          this.registerState = 'pending';
           const register = await readRegister();
           if (this.serial !== serial) return;
           if (!register.entries.length && register.revision === null) {
-            this.initialized = true;
+            this.update([]);
+            this.factories = null;
+            task.notify();
             return;
           }
           this.update(register.entries);
@@ -106,7 +117,12 @@ export class LiveFactories {
         } while (this.boards.moreInitial());
       } catch {
         if (this.serial !== serial) return;
-        this.notice = 'Cannot read the factory register. Saved boards have been left in place.';
+        if (this.registerState !== 'ready') {
+          this.registerFailed();
+          task.notify();
+          return;
+        }
+        this.notice = 'Could not refresh the boards. Saved boards have been left in place.';
         this.state = { kind: 'failed', failure: this.notice };
         task.notify();
       } finally {

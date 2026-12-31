@@ -38,6 +38,20 @@ export class FactorySettings {
     this.sync = sync;
   }
 
+  get registerState() {
+    return this.live.registerState;
+  }
+  get registerNotice() {
+    return this.live.notice;
+  }
+  readAgain(cx: Context) {
+    if (this.active) this.load(loaderHost(cx));
+    else {
+      this.live.refresh(loaderHost(cx), true);
+      cx.notify();
+    }
+  }
+
   get allPaused() {
     return this.live.allPaused;
   }
@@ -84,7 +98,17 @@ export class FactorySettings {
 
   load(host: FactoryLoaderHost) {
     this.run(host, 'Reading registered factories…', async (current) => {
-      const register = await readRegister();
+      let register: Register;
+      try {
+        register = await readRegister();
+      } catch {
+        if (current()) {
+          this.register = null;
+          this.live.registerFailed();
+          this.message = '';
+        }
+        return;
+      }
       if (!current()) return;
       if (!this.register) this.machine = preferredReader(register.entries);
       this.register = register;
