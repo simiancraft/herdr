@@ -81,9 +81,13 @@ export class MapCamera {
     this.pose = panViewport(this.pose, dx, dy);
     return { dx, dy };
   }
-  fit(x: number, y: number, width: number, height: number) {
+  fit(x: number, y: number, width: number, height: number, followBounds = false) {
+    // Live may report the machine before its systems. Preserve deliberate panning and zoom.
+    const old = this.box;
+    const changed = old.x !== x || old.y !== y || old.width !== width || old.height !== height;
     this.box = { x, y, width, height };
-    if (!this.initialized) this.reset();
+    if (!this.initialized || (followBounds && this.automatic && changed && !this.start))
+      this.reset();
   }
   private fitted() {
     return fitBoundsToViewport(this.box, this.size, { ...this.limits, padding: 54, maxZoom: 1.25 });

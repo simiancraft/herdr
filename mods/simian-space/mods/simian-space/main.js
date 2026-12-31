@@ -102908,7 +102908,7 @@ var AtlasView = class {
       return canvas.child(
         div205().text_color(t.textMuted).p(SPACE.s20).child("Waiting for Herdr to report a machine.")
       );
-    camera.fit(bounds.x, bounds.y, bounds.width, bounds.height);
+    camera.fit(bounds.x, bounds.y, bounds.width, bounds.height, true);
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
     if (reveal) focus(p, reveal);
     const selectedKey = keyFor(p.selection);
@@ -103911,9 +103911,12 @@ var MapCamera = class {
     this.pose = panViewport(this.pose, dx, dy);
     return { dx, dy };
   }
-  fit(x, y, width, height) {
+  fit(x, y, width, height, followBounds = false) {
+    const old = this.box;
+    const changed = old.x !== x || old.y !== y || old.width !== width || old.height !== height;
     this.box = { x, y, width, height };
-    if (!this.initialized) this.reset();
+    if (!this.initialized || followBounds && this.automatic && changed && !this.start)
+      this.reset();
   }
   fitted() {
     return fitBoundsToViewport(this.box, this.size, { ...this.limits, padding: 54, maxZoom: 1.25 });
