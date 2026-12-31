@@ -782,7 +782,7 @@ export function renderCombobox(
     inputState,
     tokens: env.tokens,
     value: s.inputValue,
-    placeholder: s.placeholder,
+    placeholder: showCommitted ? s.placeholder : '',
     disabled: s.disabled,
     readOnly: s.readOnly,
     focused: isFocused,
@@ -807,8 +807,30 @@ export function renderCombobox(
     },
     onPointerDown: () => {
       instance.api.preserveQueryOnTriggerPress();
+      if (!instance.api.isOpen()) instance.api.toggleOpen('pointer');
     },
   });
+  // Native placeholders are fixed when the editor is created. Keep the selected
+  // label separate from the query so typing starts a fresh search.
+  if (!(showCommitted || s.inputValue)) {
+    const selected = instance.api.getCommittedOption();
+    hostedInput
+      .min_h(env.tokens.fontSize.lg)
+      .relative()
+      .child(
+        div()
+          .absolute()
+          .inset_0()
+          .flex()
+          .items_center()
+          .text_color(selected ? env.tokens.colors.foreground : env.tokens.colors.dim)
+          .child(
+            div()
+              .truncate()
+              .child(selected?.label ?? s.placeholder),
+          ),
+      );
+  }
   const controlEl = paint(instance.part('control'), {
     container: 'row',
     focused: isFocused,

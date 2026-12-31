@@ -426,6 +426,12 @@ describe('components/combobox', () => {
       const cx = makeFakeContext();
       (inputSurface as unknown as MouseDownNode).mouseDown.get('left')?.({}, cx);
 
+      expect(liveCtrl.call((api) => api.isOpen())).toBe(true);
+      liveView.rerender();
+      (requireNode(liveView.root(), 'cb-live-input') as unknown as MouseDownNode).mouseDown.get(
+        'left',
+      )?.({}, cx);
+      expect(liveCtrl.call((api) => api.isOpen())).toBe(true);
       const addr = formatPartAddress('cb-live', 'editor', '');
       const created = liveView.host.getInputState(addr) as unknown as ReturnType<
         typeof makeFakeInputState
