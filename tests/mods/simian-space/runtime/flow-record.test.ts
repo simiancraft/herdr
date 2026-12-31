@@ -37,16 +37,20 @@ const change = (
 const input = (createdMs: number | null) => ({
   terminals: [{ address: 'blue/t1', state: 'live', createdMs }],
 });
+type Load = (
+  now: number,
+  fail: (reason: string, day: string) => void,
+) => Promise<HistoryDayRecord[]>;
 const { FlowRecord } = await importMod<{
   FlowRecord: new (
-    load: () => Promise<HistoryDayRecord[]>,
+    load: Load,
   ) => {
     tick(snapshot: ReturnType<typeof input>, bodies: Body[], now: number, cx: unknown): void;
     summary(body: Body, range: FlowRange, now: number): FlowSummary;
     reset(): void;
   };
 }>('runtime/flow-record.ts');
-function harness(load: () => Promise<HistoryDayRecord[]>) {
+function harness(load: Load) {
   const row = buildDemoSnapshot(now).bodies[0];
   if (!row) throw new Error('Missing test body');
   const body = { ...row, address: 'blue/t1' };
@@ -163,4 +167,43 @@ test('an empty record is distinct from a failed read and recovery clears the war
   h.tick(epoch, h.body, now + 10 * minute);
   await Promise.all(h.tasks);
   expect(h.view.summary(h.body, '30m', now + 10 * minute).readFailure).toBeUndefined();
+});
+
+test('only unreadable local days in the window flag observed totals, and recovery clears the flag', async () => {
+  const days = ['2026-12-14'];
+  const h = harness((_now, fail) => {
+    for (const day of days) fail('unreadable', day);
+    return Promise.resolve([
+      record([change(29, null, 'working', 1), change(25, 'working', 'done', 2)]),
+    ]);
+  });
+  const summary = (range: FlowRange, at = now) => h.view.summary(h.body, range, at);
+  h.tick();
+  await Promise.all(h.tasks);
+  expect(summary('30m').readFailure).toBeUndefined();
+  expect(summary('24h').readFailure).toBeUndefined();
+  expect(summary('14d').finishedTurns).toBe(1);
+  expect(summary('14d').readFailure).toContain('Dec 14');
+  days.push('2026-12-17', '2026-12-14');
+  h.tick(epoch, h.body, now + minute * 2);
+  await Promise.all(h.tasks);
+  expect(summary('14d').readFailure).toContain('2 daily records');
+  expect(summary('14d').readFailure).toContain('Dec 17');
+  days.length = 0;
+  h.tick(epoch, h.body, now + minute * 4);
+  await Promise.all(h.tasks);
+  expect(summary('14d').readFailure).toBeUndefined();
+  expect(summary('14d').finishedTurns).toBe(1);
+});
+
+test('a window ending at local midnight excludes the next record', async () => {
+  const midnight = new Date(2026, 11, 21).getTime();
+  const h = harness((_now, fail) => {
+    fail('bad', '2026-12-21');
+    return Promise.resolve([]);
+  });
+  h.tick(epoch, h.body, midnight);
+  await Promise.all(h.tasks);
+  expect(h.view.summary(h.body, '30m', midnight).readFailure).toBeUndefined();
+  expect(h.view.summary(h.body, '30m', midnight + 5 * minute).readFailure).toContain('Dec 21');
 });

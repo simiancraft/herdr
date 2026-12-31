@@ -77,3 +77,26 @@ describe('Turn history charts', () => {
     ).toBeCloseTo(0.4);
   });
 });
+
+test('read warnings keep observed turns, explain the mark, and distinguish no data', async () => {
+  const { readout } = await importMod<{
+    readout: (
+      t: unknown,
+      data: FlowSummary,
+      id: string,
+      style: string,
+      change: () => void,
+    ) => RecordedNode;
+  }>('views/flow/readouts.ts');
+  const readFailure = 'The record for Dec 14 cannot be read.';
+  for (const style of ['cell', 'card', 'detail']) {
+    const draw = (data: FlowSummary) => readout(uiTokens(), data, 'warn', style, () => {});
+    const shown = draw({ ...sample, readFailure });
+    expect(collectText(shown).join(' ')).toContain('6 ');
+    expect(findNodes(shown, (n) => n.texts.includes('*'))[0]?.tooltipText).toContain('Dec 14');
+    expect(collectText(draw({ ...sample, complete: true }))).not.toContain('*');
+    expect(collectText(draw({ ...flowSummary('30m', end, []), readFailure }))).toContain(
+      'History unavailable',
+    );
+  }
+});

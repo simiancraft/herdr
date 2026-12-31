@@ -2,6 +2,7 @@ import type { Context } from 'gpui-kit';
 import { loadRecentHistory } from '../io/history.ts';
 import { type FlowWindows, flowWindows, liveWindows } from '../model/flow/live.ts';
 import { type FlowRange, type FlowSummary, STEP_MS } from '../model/flow/summary.ts';
+import { formatLocalDateKey } from '../model/history/time.ts';
 import {
   formatHistoryAgentKey,
   HISTORY_FLUSH_INTERVAL_MS,
@@ -14,8 +15,10 @@ import type { Body, LiveInput } from '../model/types.ts';
 
 type Load = (
   nowMs: number,
-  onReadFailure: (reason: string) => void,
+  onReadFailure: (reason: string, dateKey: string) => void,
 ) => Promise<readonly HistoryDayRecord[]>;
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+
 type Input = {
   readonly terminals: readonly Pick<
     LiveInput['terminals'][number],
@@ -35,6 +38,8 @@ export class FlowRecord {
   private readAt = -Infinity;
   private readonly load: Load;
   private failure: string | undefined;
+  private failedDays: readonly string[] = [];
+  private warnings = new Map<FlowRange, string | undefined>();
   constructor(
     load: Load = (now, onReadFailure) => loadRecentHistory(now, undefined, { onReadFailure }),
   ) {
@@ -45,11 +50,16 @@ export class FlowRecord {
     const key = this.bindings.get(body);
     const data = key ? this.ready.get(key) : undefined;
     const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
-    if (this.empty[range].endMs !== at) this.empty = flowWindows(nowMs, []);
+    if (this.empty[range].endMs !== at) {
+      this.empty = flowWindows(nowMs, []);
+      this.warnings.clear();
+    }
     const summary = data?.[range].endMs === at ? data[range] : this.empty[range];
-    return this.failure && summary.finishedTurns === null
-      ? { ...summary, readFailure: this.failure }
-      : summary;
+    if (!(this.failure || this.failedDays.length)) return summary;
+    if (!this.warnings.has(range))
+      this.warnings.set(range, this.failure ?? warning(this.failedDays, summary));
+    const readFailure = this.warnings.get(range);
+    return readFailure ? { ...summary, readFailure } : summary;
   }
 
   reset(): void {
@@ -59,6 +69,8 @@ export class FlowRecord {
     this.agents.clear();
     this.ready.clear();
     this.failure = undefined;
+    this.failedDays = [];
+    this.warnings.clear();
     this.input = null;
     this.bodies = null;
     this.readAt = -Infinity;
@@ -93,9 +105,10 @@ export class FlowRecord {
     cx.spawn(async (task) => {
       let records: readonly HistoryDayRecord[];
       let failure: string | undefined;
+      const days = new Set<string>();
       try {
-        records = await this.load(nowMs, (reason) => {
-          failure = reason;
+        records = await this.load(nowMs, (_reason, day) => {
+          days.add(day);
         });
       } catch {
         failure = 'Local history could not be loaded.';
@@ -119,6 +132,8 @@ export class FlowRecord {
       }
       if (this.generation !== generation) return;
       this.failure = failure;
+      this.failedDays = [...days].sort();
+      this.warnings.clear();
       this.ready = next;
       task.notify();
     });
@@ -153,4 +168,17 @@ export class FlowRecord {
     for (const id of this.ready.keys()) if (!agents.has(id)) this.ready.delete(id);
     return changed;
   }
+}
+
+// Files follow local midnight. A range ending at midnight excludes the new day.
+function warning(days: readonly string[], window: FlowSummary) {
+  const first = formatLocalDateKey(window.startMs);
+  const last = formatLocalDateKey(window.endMs - 1);
+  const affected = days.filter((day) => day >= first && day <= last);
+  const latest = affected.at(-1);
+  if (!latest) return undefined;
+  const label = `${MONTHS[Number(latest.slice(5, 7)) - 1]} ${Number(latest.slice(8))}`;
+  return affected.length === 1
+    ? `The record for ${label} cannot be read.`
+    : `${affected.length} daily records cannot be read. The latest is ${label}.`;
 }

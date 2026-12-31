@@ -742,3 +742,17 @@ describe('runtime/history-recorder throttling, gaps, and zero-text guarantee', (
     ]);
   });
 });
+
+test('only invalid or unreadable records report their local date', async () => {
+  const dates: string[] = [];
+  const deps: HistoryIoDeps = {
+    ...createMemoryFs().deps,
+    onReadFailure: (_, date) => dates.push(date),
+    readTextFile: (path) =>
+      path.endsWith('12-15.json')
+        ? Promise.reject(new Error('read failed'))
+        : Promise.resolve(path.endsWith('12-14.json') ? 'bad' : null),
+  };
+  await loadRecentHistory(new Date(2026, 11, 16, 12).getTime(), 3, deps);
+  expect(dates).toEqual(['2026-12-14', '2026-12-15']);
+});

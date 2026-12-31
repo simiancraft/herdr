@@ -56,7 +56,7 @@ export function flowTrend(
     if (cache.size >= 4) cache.clear();
     cache.set(key, shapes);
   }
-  const note = `${formatFlowTurns(data.finishedTurns)} · ${formatFlowWaiting(data.waitingSeconds)}${data.complete ? '' : ' · Partial history'}`;
+  const note = `${formatFlowTurns(data.finishedTurns)} · ${formatFlowWaiting(data.waitingSeconds)}${data.readFailure ? ` · ${data.readFailure}` : data.complete ? '' : ' · Partial history'}`;
   return renderVectorSurface({ id, width: w, height, shapes, reusePaths: true })
     .flex_none()
     .tooltip(note)

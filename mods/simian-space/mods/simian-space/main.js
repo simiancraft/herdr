@@ -1954,12 +1954,12 @@ async function loadHistoryDay(dateKey, deps) {
   try {
     text2 = await read(path);
   } catch {
-    deps?.onReadFailure?.("The local history file could not be read.");
+    deps?.onReadFailure?.("The local history file could not be read.", dateKey);
     return null;
   }
   if (text2 === null) return null;
   const record = parseDayJson(text2, dateKey);
-  if (!record) deps?.onReadFailure?.("A local history record was invalid.");
+  if (!record) deps?.onReadFailure?.("A local history record was invalid.", dateKey);
   return record;
 }
 async function loadRecentHistory(nowMs, days = HISTORY_RETENTION_DAYS, deps) {
@@ -12781,7 +12781,7 @@ function resolveKitTokens(explicitTheme) {
   const solidForeground = normalizeHex(source.solid_foreground, isLight ? "#f8fafc" : "#0c1017");
   const info = normalizeHex(source.ansi4, isLight ? "#2563eb" : "#60a5fa");
   const success = normalizeHex(source.done ?? source.ansi2, isLight ? "#15803d" : "#4ade80");
-  const warning = normalizeHex(source.working ?? source.ansi3, isLight ? "#b45309" : "#fbbf24");
+  const warning2 = normalizeHex(source.working ?? source.ansi3, isLight ? "#b45309" : "#fbbf24");
   const danger = normalizeHex(source.blocked ?? source.ansi1, isLight ? "#b91c1c" : "#f87171");
   const subtleAlpha = isLight ? "1f" : "29";
   const glowAlpha = isLight ? "33" : "47";
@@ -12827,13 +12827,13 @@ function resolveKitTokens(explicitTheme) {
     infoSubtle: applyAlphaHex(info, subtleAlpha),
     success,
     successSubtle: applyAlphaHex(success, subtleAlpha),
-    warning,
-    warningSubtle: applyAlphaHex(warning, subtleAlpha),
+    warning: warning2,
+    warningSubtle: applyAlphaHex(warning2, subtleAlpha),
     danger,
     dangerSubtle: applyAlphaHex(danger, subtleAlpha),
     series1: info,
     series2: success,
-    series3: warning,
+    series3: warning2,
     series4: normalizeHex(source.ansi5, isLight ? "#7c3aed" : "#c084fc"),
     series5: normalizeHex(source.ansi6, isLight ? "#0e7490" : "#22d3ee"),
     series6: danger,
@@ -46210,7 +46210,7 @@ function flowTrend(t, data, id, width) {
     if (cache.size >= 4) cache.clear();
     cache.set(key, shapes);
   }
-  const note = `${formatFlowTurns(data.finishedTurns)} · ${formatFlowWaiting(data.waitingSeconds)}${data.complete ? "" : " · Partial history"}`;
+  const note = `${formatFlowTurns(data.finishedTurns)} · ${formatFlowWaiting(data.waitingSeconds)}${data.readFailure ? ` · ${data.readFailure}` : data.complete ? "" : " · Partial history"}`;
   return renderVectorSurface({ id, width: w, height, shapes, reusePaths: true }).flex_none().tooltip(note).accessibility_label(note);
 }
 function flowChart(t, data, id, width) {
@@ -46386,9 +46386,11 @@ function readout(t, data, id, style, change, note = "Recorded while Simian Space
       cell && wait.length + turns.length > 20 ? wait.replace(" min", "m").replace(" h ", "h").replace(" waiting", " wait") : wait
     )
   );
-  if (!data.complete)
+  if (!data.complete || data.readFailure)
     row2.child(
-      div46().text_color(t.textMuted).child("*").tooltip("Only observed intervals are counted")
+      div46().text_color(t.textMuted).child("*").tooltip(
+        data.readFailure ? `${data.readFailure} Only observed intervals are counted.` : "Only observed intervals are counted"
+      )
     );
   if (detail2) {
     return col.child(row2).child(flowChart(t, data, id, 302)).child(caption.whitespace_normal().child("Recorded while Simian Space was open."));
@@ -46396,7 +46398,7 @@ function readout(t, data, id, style, change, note = "Recorded while Simian Space
   if (cell) col.w(186);
   else col.px(SPACE.s10).pb(SPACE.s4);
   return col.child(row2).child(flowTrend(t, data, id, cell ? 180 : 210)).tooltip(
-    `${turns} · ${wait} in ${ranges[data.range]}${data.complete ? "" : " · Partial coverage"}`
+    `${turns} · ${wait} in ${ranges[data.range]}${data.readFailure ? ` · ${data.readFailure}` : data.complete ? "" : " · Partial coverage"}`
   );
 }
 
@@ -106608,6 +106610,7 @@ function* liveWindows(records, agent, nowMs) {
 }
 
 // src/mods/simian-space/runtime/flow-record.ts
+var MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 var FlowRecord = class {
   generation = 0;
   input = null;
@@ -106619,6 +106622,8 @@ var FlowRecord = class {
   readAt = -Infinity;
   load;
   failure;
+  failedDays = [];
+  warnings = /* @__PURE__ */ new Map();
   constructor(load = (now, onReadFailure) => loadRecentHistory(now, void 0, { onReadFailure })) {
     this.load = load;
   }
@@ -106626,9 +106631,16 @@ var FlowRecord = class {
     const key = this.bindings.get(body);
     const data = key ? this.ready.get(key) : void 0;
     const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
-    if (this.empty[range2].endMs !== at) this.empty = flowWindows(nowMs, []);
+    if (this.empty[range2].endMs !== at) {
+      this.empty = flowWindows(nowMs, []);
+      this.warnings.clear();
+    }
     const summary = data?.[range2].endMs === at ? data[range2] : this.empty[range2];
-    return this.failure && summary.finishedTurns === null ? { ...summary, readFailure: this.failure } : summary;
+    if (!(this.failure || this.failedDays.length)) return summary;
+    if (!this.warnings.has(range2))
+      this.warnings.set(range2, this.failure ?? warning(this.failedDays, summary));
+    const readFailure = this.warnings.get(range2);
+    return readFailure ? { ...summary, readFailure } : summary;
   }
   reset() {
     if (!this.input) return;
@@ -106637,6 +106649,8 @@ var FlowRecord = class {
     this.agents.clear();
     this.ready.clear();
     this.failure = void 0;
+    this.failedDays = [];
+    this.warnings.clear();
     this.input = null;
     this.bodies = null;
     this.readAt = -Infinity;
@@ -106660,9 +106674,10 @@ var FlowRecord = class {
     cx.spawn(async (task) => {
       let records;
       let failure;
+      const days = /* @__PURE__ */ new Set();
       try {
-        records = await this.load(nowMs, (reason) => {
-          failure = reason;
+        records = await this.load(nowMs, (_reason, day) => {
+          days.add(day);
         });
       } catch {
         failure = "Local history could not be loaded.";
@@ -106686,6 +106701,8 @@ var FlowRecord = class {
       }
       if (this.generation !== generation) return;
       this.failure = failure;
+      this.failedDays = [...days].sort();
+      this.warnings.clear();
       this.ready = next;
       task.notify();
     });
@@ -106715,6 +106732,15 @@ var FlowRecord = class {
     return changed;
   }
 };
+function warning(days, window) {
+  const first = formatLocalDateKey(window.startMs);
+  const last = formatLocalDateKey(window.endMs - 1);
+  const affected = days.filter((day) => day >= first && day <= last);
+  const latest = affected.at(-1);
+  if (!latest) return void 0;
+  const label3 = `${MONTHS[Number(latest.slice(5, 7)) - 1]} ${Number(latest.slice(8))}`;
+  return affected.length === 1 ? `The record for ${label3} cannot be read.` : `${affected.length} daily records cannot be read. The latest is ${label3}.`;
+}
 
 // src/mods/simian-space/runtime/history-recorder.ts
 var HistoryRecorder = class {

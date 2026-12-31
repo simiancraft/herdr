@@ -69,9 +69,16 @@ export function readout(
             : wait,
         ),
     );
-  if (!data.complete)
+  if (!data.complete || data.readFailure)
     row.child(
-      div().text_color(t.textMuted).child('*').tooltip('Only observed intervals are counted'),
+      div()
+        .text_color(t.textMuted)
+        .child('*')
+        .tooltip(
+          data.readFailure
+            ? `${data.readFailure} Only observed intervals are counted.`
+            : 'Only observed intervals are counted',
+        ),
     );
   if (detail) {
     return col
@@ -85,6 +92,6 @@ export function readout(
     .child(row)
     .child(flowTrend(t, data, id, cell ? 180 : 210))
     .tooltip(
-      `${turns} · ${wait} in ${ranges[data.range]}${data.complete ? '' : ' · Partial coverage'}`,
+      `${turns} · ${wait} in ${ranges[data.range]}${data.readFailure ? ` · ${data.readFailure}` : data.complete ? '' : ' · Partial coverage'}`,
     );
 }
