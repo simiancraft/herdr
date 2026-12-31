@@ -1,0 +1,63 @@
+import { expect, test } from 'bun:test';
+import {
+  bakePlanet,
+  createPlanetBake,
+} from '../../../../../src/mods/simian-space/model/planet/bake.ts';
+import { bakePlanetSphere } from '../../../../../src/mods/simian-space/model/planet/bake-sphere.ts';
+import { framePlanet } from '../../../../../src/mods/simian-space/model/planet/baked-frame.ts';
+import { planetPresets } from '../../../../../src/mods/simian-space/model/planet/presets.ts';
+import { renderPlanet } from '../../../../../src/mods/simian-space/model/planet/render.ts';
+
+const definition = planetPresets.ocean;
+const paths = {
+  surface: '/surface.png',
+  water: '/water.png',
+  clouds: '/clouds.png',
+  map: '/map.png',
+  light: '/light.png',
+  air: '/air.png',
+  glint: '/glint.png',
+};
+test('bakes are deterministic and seed-sensitive', () => {
+  const a = bakePlanet(definition, 32);
+  expect(a).toEqual(bakePlanet(definition, 32));
+  expect(a.surface).not.toEqual(
+    bakePlanet({ ...definition, geology: { ...definition.geology, seeds: {}, seed: 99 } }, 32)
+      .surface,
+  );
+  expect(bakePlanetSphere(definition, 32)).toEqual(bakePlanetSphere(definition, 32));
+});
+test('frame loops exactly and changes between phases', () => {
+  for (const renderer of ['plain', 'host'] as const) {
+    expect(framePlanet(definition, 0, 96, paths, renderer)).toBe(
+      framePlanet(definition, 1, 96, paths, renderer),
+    );
+    expect(framePlanet(definition, 0, 96, paths, renderer)).not.toBe(
+      framePlanet(definition, 0.25, 96, paths, renderer),
+    );
+  }
+});
+test('weather-only preserves time-zero identity and fixes the terrain slot', () => {
+  expect(renderPlanet({ holdSurface: true, time: 0 })).toBe(renderPlanet());
+  const moving = renderPlanet({ holdSurface: true, time: 20 });
+  expect(moving).not.toContain('heightBase');
+  expect(moving).toContain('vaporBase');
+});
+test('invalid dimensions and phases fail early', () => {
+  expect(() => bakePlanet(definition, 33)).toThrow();
+  expect(() => bakePlanetSphere(definition, 32.5)).toThrow();
+  expect(() => framePlanet(definition, Number.NaN, 32, paths)).toThrow();
+});
+
+test('resumable bake matches one-shot and checks its synthetic deadline', () => {
+  let time = 0;
+  const job = createPlanetBake(definition, 32, () => time++);
+  expect(() => job.result()).toThrow();
+  let done = false;
+  while (!done) {
+    const before = time;
+    done = job.step(3).done;
+    expect(time - before).toBeLessThanOrEqual(4);
+  }
+  expect(job.result()).toEqual(bakePlanet(definition, 32));
+});

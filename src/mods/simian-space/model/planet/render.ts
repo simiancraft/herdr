@@ -18,6 +18,8 @@ interface PlanetOptions {
   readonly definition?: PlanetDefinition;
   /** Finite weather study: 0..60 seconds. Omit for the exact static string. */
   readonly time?: number;
+  /** Keep continents fixed during the finite procedural weather study. */
+  readonly holdSurface?: boolean;
   readonly renderer?: Renderer;
   readonly pixelSize?: number;
   readonly idPrefix?: string;
@@ -33,7 +35,11 @@ export function renderPlanet(options: PlanetOptions = {}): string {
   const geometry = resolved?.geometry ?? pelagosGeometry;
   const motion = motionAt(options.time, resolved?.scale);
   const graph = new FilterGraph();
-  const { height, surface } = buildTerrain(graph, resolved, motion);
+  const { height, surface } = buildTerrain(
+    graph,
+    resolved,
+    options.holdSurface ? motionAt() : motion,
+  );
   const { clouds, flat } = buildWeather(graph, surface, resolved, motion);
   const { uv, globe } = buildProjection(graph, flat, resolved);
   const reflective = buildReflection(graph, height, clouds, uv, globe, resolved);
