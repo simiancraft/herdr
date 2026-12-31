@@ -34,6 +34,7 @@ export function title(node: Branch): string {
 }
 
 interface Actions {
+  moving: boolean;
   hovered: boolean;
   hover: (over: boolean, cx: Context) => void;
   view: (cx: Context) => void;
@@ -74,6 +75,10 @@ export function tile(
     .cursor_pointer()
     .hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted))
     .accessibility_label(`${action} ${name}`);
+  if (actions.moving)
+    root
+      .transition('left', { duration: 220, easing: 'ease-out' })
+      .transition('top', { duration: 220, easing: 'ease-out' });
   onPressClick(root, node.key, (e, cx) => {
     if (camera.dragged) return;
     if (node.kind === 'body') actions.agent(e.click_count, cx);
@@ -83,6 +88,41 @@ export function tile(
     }
   });
   if (node.kind !== 'machine') root.on_hover(actions.hover);
+  if (z < 0.47) {
+    const alert =
+      node.kind === 'body'
+        ? node.value.status === 'blocked' ||
+          p.index.helperSummaryByBody.get(node.value.id)?.blocked.length
+        : node.value.attentionCount;
+    const failed =
+      node.kind === 'body'
+        ? node.value.status === 'error' ||
+          p.index.attention.failed.some((b) => b.rootPlanetId === node.value.id)
+        : (node.kind === 'machine' ? p.index.attention.byMachine : p.index.attention.bySystem).get(
+            node.value.id,
+          );
+    if (node.kind === 'body' && z > 0.18) root.child(p.planet(node.value, Math.round(52 * z)));
+    const prefix = alert ? '! ' : failed ? '× ' : '';
+    const font = Math.min(12, Math.max(8, node.h * z * 0.68));
+    const chars = Math.max(
+      1,
+      Math.floor((node.w * z - (node.kind === 'body' ? 52 * z : 0) - 5) / (font * 0.64)),
+    );
+    const caption = prefix + name;
+    return root
+      .tooltip(name)
+      .flex()
+      .items_center()
+      .justify_center()
+      .text_size(font)
+      .text_color(alert ? t.attentionBeacon : failed ? t.error : t.text)
+      .child(
+        div()
+          .min_w(0)
+          .truncate()
+          .child(caption.length <= chars ? caption : `${caption.slice(0, chars - 1)}…`),
+      );
+  }
   if (node.kind === 'body') planet(root, p, node, z, name, actions);
   else parentCard(root, p, node, z, name, actions);
   return root;
@@ -370,7 +410,8 @@ function planet(
     header.child(
       button(t, {
         id: `tree-peek-${body.id}`,
-        ...(z >= 1 ? { label: 'Peek' } : { icon: ICONS.peek }),
+        icon: ICONS.terminal,
+        ...(z >= 1.15 ? { label: 'Terminal' } : {}),
         size: 'xs',
         tooltip: hint,
         disabled: !available,

@@ -10,10 +10,12 @@ import type {
 import type { UiTokens } from '../ui/tokens.ts';
 
 interface SpatialCamera {
+  reset?(): void;
   contain?(x: number, y: number, w: number, h: number): { dx: number; dy: number } | undefined;
   readonly x: number;
   readonly y: number;
   readonly zoom: number;
+  readonly fitInset?: number;
   readonly fitZoom: number;
   readonly autoFraming: boolean;
   readonly initialized: boolean;
@@ -25,6 +27,7 @@ interface SpatialCamera {
 export interface SpatialProps {
   machineSlots?: ReadonlyMap<string, number>;
   canvasWidth: number;
+  overlayWidth?: number;
   canvasHeight: number;
   expandedLists: ReadonlySet<string>;
   t: UiTokens;

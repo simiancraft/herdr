@@ -1,52 +1,22 @@
 import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
-import type { Body, Machine, SelectionTarget, System } from '../../model/types.ts';
+import type { Body, SelectionTarget } from '../../model/types.ts';
 
 export const TREE_MIN_ZOOM = 0.48;
-const MACHINE = { w: 200, h: 64 };
-const SYSTEM = { w: 214, h: 64 };
-const PLANET = { w: 258, h: 88 };
-const GAP = 36;
-const MACHINE_GAP = 44;
-const SYSTEM_GAP = 26;
-const PITCH = PLANET.h + 10;
-const SYSTEM_X = MACHINE.w + GAP;
-const PLANET_X = SYSTEM_X + SYSTEM.w + GAP;
-const SECOND_X = PLANET_X + PLANET.w + GAP;
-const DOUBLE_WIDTH = SECOND_X + PLANET.w;
 
-type Entity =
-  | { kind: 'machine'; value: Machine }
-  | { kind: 'system'; value: System }
-  | { kind: 'body'; value: Body };
+import {
+  type Branch,
+  DOUBLE_WIDTH,
+  type Forest,
+  type TreeLayout,
+  treeLayouts,
+} from '../../model/tree-layout.ts';
 
-export type Branch = Entity & {
-  key: string;
-  target: SelectionTarget;
-  /** Left edge and natural vertical center in unscaled canvas coordinates. */
-  x: number;
-  y: number;
-  /** Displayed center after sliding the parent along its rail. */
-  center: number;
-  w: number;
-  h: number;
-  span: number;
-  alertY?: number;
-  count: number;
-  children: Branch[];
-};
-
-export interface Forest {
-  roots: Branch[];
-  width: number;
-  /** Leave room for an unfolding system without moving its arrow sideways. */
-  expandedWidth: number;
-  height: number;
-}
-
+export type { Branch, Forest } from '../../model/tree-layout.ts';
 /** Expansion belongs to one Tree instance. Folding a machine preserves its systems' choices. */
 export class Branches {
-  private cache: { index: SnapshotIndex; stagger: boolean; forest: Forest } | null = null;
+  style: TreeLayout | undefined;
+  private cache: { index: SnapshotIndex; style: TreeLayout; forest: Forest } | null = null;
   private readonly machines = new Set<string>();
   private readonly systems = new Set<string>();
   private started = false;
@@ -102,64 +72,10 @@ export class Branches {
   }
 
   layout(index: SnapshotIndex, width: number): Forest {
-    const stagger = width >= DOUBLE_WIDTH;
-    if (this.cache?.index === index && this.cache.stagger === stagger) return this.cache.forest;
-    const failed = new Set(index.attention.failed.map((body) => body.rootPlanetId));
-    const roots: Branch[] = [];
-    let bottom = 0;
-    let right = MACHINE.w;
-    let expandedWidth = MACHINE.w;
-    for (const machine of index.machineById.values()) {
-      const systems = index.systemsByMachine.get(machine.id) ?? [];
-      const top = roots.length ? bottom + MACHINE_GAP : 0;
-      const root = branch({ kind: 'machine', value: machine }, MACHINE, systems.length, 0, top);
-      roots.push(root);
-      bottom = top + MACHINE.h;
-      if (!this.machines.has(machine.id)) continue;
-      for (const system of systems) {
-        const peers = index.peersBySystem.get(system.id) ?? [];
-        const start = root.children.length ? bottom + SYSTEM_GAP : top;
-        const family = branch(
-          { kind: 'system', value: system },
-          SYSTEM,
-          peers.length,
-          SYSTEM_X,
-          start,
-        );
-        root.children.push(family);
-        bottom = start + SYSTEM.h;
-        right = Math.max(right, SYSTEM_X + SYSTEM.w);
-        if (peers.length)
-          expandedWidth = Math.max(
-            expandedWidth,
-            stagger && peers.length > 1 ? DOUBLE_WIDTH : PLANET_X + PLANET.w,
-          );
-        if (!this.systems.has(system.id)) continue;
-        let failure: number | undefined;
-        for (const [i, body] of peers.entries()) {
-          // Half a pitch places each far connector in the gap between two near cards.
-          const x = stagger && i % 2 ? SECOND_X : PLANET_X;
-          const y = start + i * (stagger ? PITCH / 2 : PITCH);
-          const agent = branch({ kind: 'body', value: body }, PLANET, 0, x, y);
-          family.children.push(agent);
-          bottom = y + PLANET.h;
-          right = Math.max(right, x + PLANET.w);
-          if (body.status === 'blocked' || index.helperSummaryByBody.get(body.id)?.blocked.length)
-            family.alertY ??= agent.y;
-          if (failed.has(body.rootPlanetId)) failure ??= agent.y;
-        }
-        if (family.alertY === undefined && failure !== undefined) family.alertY = failure;
-        centerBranch(family, start, bottom);
-      }
-      centerBranch(root, top, bottom);
-    }
-    const forest = {
-      roots,
-      width: right,
-      expandedWidth: Math.max(right, expandedWidth),
-      height: bottom,
-    };
-    this.cache = { index, stagger, forest };
+    const style = this.style ?? (width >= DOUBLE_WIDTH ? 'staggered' : 'flat');
+    if (this.cache?.index === index && this.cache.style === style) return this.cache.forest;
+    const forest = treeLayouts[style]({ index, machines: this.machines, opened: this.systems });
+    this.cache = { index, style, forest };
     return forest;
   }
 }
@@ -172,6 +88,7 @@ export function slideParents(
   inset: number,
   pinned?: string,
 ) {
+  if (forest.polar) return;
   function slide(node: Branch) {
     const first = node.children[0];
     const last = node.children.at(-1);
@@ -222,38 +139,4 @@ export function frameFor(forest: Forest, node: Branch, width: number, height: nu
     y: center(height, forest.height, node.y),
     zoom,
   };
-}
-
-function branch(
-  entity: Entity,
-  size: { w: number; h: number },
-  count: number,
-  x: number,
-  top: number,
-): Branch {
-  const id = entity.value.id;
-  const target: SelectionTarget =
-    entity.kind === 'machine'
-      ? { kind: 'machine', machineId: id }
-      : entity.kind === 'system'
-        ? { kind: 'system', systemId: id }
-        : { kind: 'body', bodyId: id };
-  const y = top + size.h / 2;
-  return {
-    ...entity,
-    ...size,
-    key: `tree-${entity.kind}-${id}`,
-    target,
-    x,
-    y,
-    center: y,
-    span: size.h,
-    count,
-    children: [],
-  };
-}
-
-function centerBranch(node: Branch, top: number, bottom: number) {
-  node.span = bottom - top;
-  node.y = node.center = (top + bottom) / 2;
 }

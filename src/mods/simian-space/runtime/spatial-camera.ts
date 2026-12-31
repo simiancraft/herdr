@@ -89,8 +89,16 @@ export class MapCamera {
     if (!this.initialized || (followBounds && this.automatic && changed && !this.start))
       this.reset();
   }
+  fitInset = 0;
   private fitted() {
-    return fitBoundsToViewport(this.box, this.size, { ...this.limits, padding: 54, maxZoom: 1.25 });
+    return fitBoundsToViewport(
+      this.box,
+      {
+        ...this.size,
+        width: Math.max(1, this.size.width - (this.fitInset ? this.fitInset + this.covered : 0)),
+      },
+      { ...this.limits, padding: 54, maxZoom: 1.25 },
+    );
   }
   get fitZoom() {
     return this.fitted().zoom;
