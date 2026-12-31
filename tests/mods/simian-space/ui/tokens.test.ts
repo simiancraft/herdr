@@ -301,7 +301,6 @@ describe('RULE, RADIUS, CONTROL, ICON_SIZE, and OPACITY metrics', () => {
       dialogRowH: 36,
       dialogLogoSize: 36,
       bottomBarH: 40,
-      dialogTitleH: 40,
       topBarH: 46,
       headerH: 64,
       dialogSignatureMinH: 64,

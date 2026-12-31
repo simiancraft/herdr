@@ -103,7 +103,7 @@ export function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System)
               )
             : div(),
         )
-        .child(drillButton(t, `zoom-${sys.id}`, 'Open system', zoom)),
+        .child(drillButton(t, `zoom-${sys.id}`, 'System', 'Open system', zoom)),
     ],
   });
 }

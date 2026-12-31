@@ -81,6 +81,7 @@ export interface ActionButtonOptions extends BaseButtonOptions {
 export interface CompactButtonOptions extends BaseButtonOptions {
   variant: 'compact';
   label: string;
+  icon?: string | undefined;
   tone?: CompactButtonTone | undefined;
   size?: CompactButtonSize | undefined;
   layout?: 'auto' | 'intrinsic' | undefined;
@@ -239,7 +240,7 @@ function renderCompact(t: UiTokens, o: CompactButtonOptions): NativeElement {
   const dis = o.disabled === true;
   const bg = palBg === null ? null : dis ? t.panelBg : sel && selBg ? selBg : palBg;
 
-  const el = div().id(o.id);
+  const el = (o.icon === undefined ? div() : h_flex().items_center().gap(S.s4)).id(o.id);
   LAYOUTS[o.layout ?? 'auto'](el);
   el.px(px).py(py);
   if (bg !== null) el.bg(bg);
@@ -249,6 +250,10 @@ function renderCompact(t: UiTokens, o: CompactButtonOptions): NativeElement {
   if (medium) el.font_medium();
   el.text_color(dis ? t.textDim : sel ? (keepSel ? palText : t.cyan) : palText);
   attachInteraction(el, o, o.stopMouseDown === true, null, true, COMPACT_HOVERS[tone](t));
+  if (o.icon !== undefined) {
+    const color = dis ? t.textDim : sel ? (keepSel ? palText : t.cyan) : palText;
+    el.child(svg(o.icon).size(I.xs).flex_none().text_color(color));
+  }
   if (o.label) el.child(o.label);
   return applyKeyboardFocusMark(el, t, o.focused === true, 'button');
 }
@@ -350,7 +355,7 @@ const STANDARD_SIZES: Readonly<Record<StandardButtonSize, StdSize>> = {
   xs: [null, null, S.s5, S.s1, S.s4, T.tag, I.xs, false],
   pill: [null, null, S.s8, S.s2, S.s0, T.compact, I.sm, true],
   pip: [null, C.buttonSmH, S.s8, null, S.s6, T.compact, I.sm, false],
-  compact: [null, C.buttonSmH, S.s9, null, S.s0, T.body, I.sm, false],
+  compact: [null, C.buttonSmH, S.s9, null, S.s5, T.body, I.sm, false],
   sm: [null, C.buttonSmH, S.s8, null, S.s5, T.compact, I.sm, false],
   md: [null, C.actionButtonH, S.s8, null, S.s5, T.body, I.md, false],
   toolbar: [null, C.buttonH, S.s8, null, S.s5, T.body, I.md, false],

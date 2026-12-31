@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  attentionAssistAction,
+  attentionTerminalAction,
   bodyActions,
   externalUrlAction,
 } from '../../../../../src/mods/simian-space/model/actions.ts';
@@ -152,8 +152,7 @@ const NOOP_INSPECTOR_HANDLERS = {
   onBackToStation: () => {},
   onJumpToIssue: () => {},
   onShowFamily: () => {},
-  onPeekAgent: () => {},
-  onAssistAgent: () => {},
+  onOpenTerminal: () => {},
   onFocusAgent: () => {},
   onTogglePinAgent: () => {},
   onOpenExternalUrl: () => {},
@@ -291,7 +290,8 @@ function makeInspectorProps(snapshot: SimianSpaceSnapshot) {
     index: idx,
     selection: { kind: 'attention' as const },
     bodyActionsFor: (body: Body) => bodyActions(body, snapshot.mode, false),
-    attentionAssistFor: (present: boolean) => attentionAssistAction(present, snapshot.mode, false),
+    attentionTerminalFor: (body: Body | undefined) =>
+      attentionTerminalAction(body !== undefined, snapshot.mode, false),
     externalUrlActionFor: (url: string | null) => externalUrlAction(url, snapshot.mode, false),
     eventsPresentation: eventsModePresentation(snapshot.mode, { hasUnknownStatus: false }),
     isZoomed: false,
@@ -2847,7 +2847,8 @@ describe('Inspector and Factory views', () => {
         family: null,
         replayEventId: null,
         bodyActionsFor: (body: Body) => bodyActions(body, 'live', false),
-        attentionAssistFor: (hasBody: boolean) => attentionAssistAction(hasBody, 'live', false),
+        attentionTerminalFor: (body: Body | undefined) =>
+          attentionTerminalAction(body !== undefined, 'live', false),
         externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'live', false),
         eventsPresentation: eventsModePresentation('live'),
         canvasHeight: 874,
@@ -3008,7 +3009,8 @@ describe('Inspector and Factory views', () => {
       family: null,
       replayEventId: null,
       bodyActionsFor: (body: Body) => bodyActions(body, 'live', false),
-      attentionAssistFor: (hasBody: boolean) => attentionAssistAction(hasBody, 'live', false),
+      attentionTerminalFor: (body: Body | undefined) =>
+        attentionTerminalAction(body !== undefined, 'live', false),
       externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'live', false),
       eventsPresentation: eventsModePresentation('live'),
       nowMs: NOW,
@@ -3197,7 +3199,8 @@ describe('Inspector and Factory views', () => {
         family: null,
         replayEventId: null,
         bodyActionsFor: (body: Body) => bodyActions(body, 'live', false),
-        attentionAssistFor: (hasBody: boolean) => attentionAssistAction(hasBody, 'live', false),
+        attentionTerminalFor: (body: Body | undefined) =>
+          attentionTerminalAction(body !== undefined, 'live', false),
         externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'live', false),
         eventsPresentation: eventsModePresentation('live'),
         canvasHeight: 874,
@@ -3458,7 +3461,8 @@ describe('Inspector and Factory views', () => {
       family: null,
       replayEventId: null,
       bodyActionsFor: (body: Body) => bodyActions(body, 'live', false),
-      attentionAssistFor: (hasBody: boolean) => attentionAssistAction(hasBody, 'live', false),
+      attentionTerminalFor: (body: Body | undefined) =>
+        attentionTerminalAction(body !== undefined, 'live', false),
       externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'live', false),
       eventsPresentation: eventsModePresentation('live'),
       canvasHeight: 874,
@@ -3629,7 +3633,8 @@ describe('Inspector and Factory views', () => {
         family: null,
         replayEventId: null,
         bodyActionsFor: (body: Body) => bodyActions(body, 'live', false),
-        attentionAssistFor: (hasBody: boolean) => attentionAssistAction(hasBody, 'live', false),
+        attentionTerminalFor: (body: Body | undefined) =>
+          attentionTerminalAction(body !== undefined, 'live', false),
         externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'live', false),
         eventsPresentation: eventsModePresentation('live'),
         canvasHeight: 874,

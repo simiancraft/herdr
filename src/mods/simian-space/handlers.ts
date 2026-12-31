@@ -8,7 +8,7 @@ import { type GuideLink, guideTarget } from './model/guide.ts';
 
 import type { ScrollHandle } from 'gpui-base';
 import type { Context } from 'gpui-kit';
-import { assistTerminal, focusTerminal, openExternalUrl, pinTerminal } from './io/commands.ts';
+import { focusTerminal, openExternalUrl, openTerminalWindow, pinTerminal } from './io/commands.ts';
 import { ABOUT_TRIGGER_ID, type AboutTargetId } from './model/about.ts';
 import { bodyActions, externalUrlAction } from './model/actions.ts';
 import type { StationExitStepKind } from './model/factory/layout.ts';
@@ -20,6 +20,7 @@ import {
   captureAttentionScrollAnchor,
   MAX_ATTENTION_ITEMS,
 } from './model/nav/state.ts';
+import { isHostUnavailable } from './model/select/availability.ts';
 import { activeFactory } from './model/select/selection.ts';
 import type { SnapshotIndex } from './model/select/snapshot-index.ts';
 import type {
@@ -55,9 +56,7 @@ export interface SurfaceHandlerHost {
   readonly isReplaying: () => boolean;
   readonly getNav: () => NavState;
   readonly getOverlayId: () => string | null;
-  readonly getMeasuredViewport: () => { width: number; height: number } | null;
   readonly getInspectorScrollHandle: () => ScrollHandle | null;
-  readonly previewTerminal: (body: Body, cx: Context) => void;
   readonly recordCommandResult: (
     actionLabel: string,
     result: { error: string | null; standalone?: boolean },
@@ -359,17 +358,11 @@ function buildInspectorHandlers(
     onShowFamily: host.guardClick((familyKey: string, cx: Context) =>
       host.dispatch({ type: 'toggle-family', familyKey }, cx),
     ),
-    onPeekAgent: host.guardClick((body: Body, cx: Context) => {
-      if (!bodyActions(body, host.currentMode(), host.isReplaying()).peek.available) return;
-      host.previewTerminal(body, cx);
-    }),
-    onAssistAgent: host.guardClick((body: Body, cx: Context) => {
-      if (!bodyActions(body, host.currentMode(), host.isReplaying()).assist.available) return;
-      host.recordCommandResult(
-        'Assist',
-        assistTerminal(body, host.getOverlayId(), host.getMeasuredViewport()),
-        cx,
-      );
+    onOpenTerminal: host.guardClick((body: Body, cx: Context) => {
+      const unavailable = isHostUnavailable(body, host.currentData().index);
+      const { terminal } = bodyActions(body, host.currentMode(), host.isReplaying(), unavailable);
+      if (!terminal.available) return;
+      host.recordCommandResult('Terminal', openTerminalWindow(body, host.getOverlayId()), cx);
     }),
     onFocusAgent: host.guardClick((body: Body, cx: Context) => {
       if (!bodyActions(body, host.currentMode(), host.isReplaying()).focus.available) return;

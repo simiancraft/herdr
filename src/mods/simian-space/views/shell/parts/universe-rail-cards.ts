@@ -5,6 +5,7 @@ import type { factoryHome } from '../../../model/factory/activity.ts';
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { ICONS } from '../../../model/assets.ts';
 import { bodyLabel, formatRoleHeading, formatSoftwareLine } from '../../../model/format/agent.ts';
 import type { resolveColdStartSystem } from '../../../model/select/selection.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
@@ -145,9 +146,11 @@ function renderPlanetPeerCard(
       .child(
         button(t, {
           id: 'rail-peer-prev',
+          icon: ICONS.chevronLeft,
           label: 'Prev',
+          tooltip: 'Previous peer',
           tone: 'ghost',
-          size: 'toolbar-plain',
+          size: 'toolbar',
           layout: 'fill',
           focused: focusedId === 'rail-peer-prev',
           onClick: (cx) => handlers.onPeerPrev(cx),
@@ -156,9 +159,11 @@ function renderPlanetPeerCard(
       .child(
         button(t, {
           id: 'rail-peer-next',
+          icon: ICONS.chevronRight,
           label: 'Next',
+          tooltip: 'Next peer',
           tone: 'ghost',
-          size: 'toolbar-plain',
+          size: 'toolbar',
           layout: 'fill',
           focused: focusedId === 'rail-peer-next',
           onClick: (cx) => handlers.onPeerNext(cx),

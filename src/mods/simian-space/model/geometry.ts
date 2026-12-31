@@ -1,3 +1,4 @@
+import { isRecord } from './guards.ts';
 import type { FactoryColumn } from './types.ts';
 
 /** Input order sets vertical order within each column. Height includes the phase heading. */
@@ -42,50 +43,128 @@ const EXACT_VIEWPORT_WIDTH_MAX = 1080;
 const EXACT_VIEWPORT_HEIGHT_MAX = 560;
 const RAIL_NAV_MIN_SLOT_W = 60;
 
-export const ASSIST_MAX_WIDTH = 780;
-export const ASSIST_MAX_HEIGHT = 520;
-export const ASSIST_MARGIN_X = 48;
-export const ASSIST_MARGIN_Y = 48;
-export const ASSIST_MIN_WIDTH = 480;
-export const ASSIST_MIN_HEIGHT = 300;
-export const ASSIST_WINDOW_SHARE = 0.9;
+// Terminal window metrics, measured in an isolated Herdr window with the default font
+// (JetBrains Mono at 14px gives cells of 8 x 18px, at 16.8px cells of 10 x 22px).
+const CELL_WIDTH_PER_FONT_PX = 0.6;
+const LINE_HEIGHT_PER_FONT_PX = 1.32;
+/** The block above the terminal that holds Herdr's `peek` bar. */
+export const TERMINAL_BAR_H = 32;
+/** The window's own frame, on each side. */
+const TERMINAL_WINDOW_BORDER = 1;
+const TERMINAL_MIN_COLS = 80;
+const TERMINAL_MIN_ROWS = 24;
+const TERMINAL_WINDOW_SHARE = 0.9;
+const TERMINAL_CASCADE_STEP = 28;
+const TERMINAL_CASCADE_ORIGIN = 24;
+/** How many addresses keep their own place in the cascade before the list starts over. */
+const TERMINAL_SLOT_LIMIT = 64;
 
 export const INSPECTOR_W = 372;
 export const INSPECTOR_BORDER_L = 1;
 export const INSPECTOR_BODY_PAD = 16;
 
+export interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** What Herdr's `settings()` says about the terminal's cells. */
+export interface TerminalMetrics {
+  /** Already includes the zoom. */
+  readonly fontSize: number;
+  readonly zoom: number;
+  readonly cellWidth: number;
+  readonly lineHeight: number;
+  /** Unzoomed, on each side. */
+  readonly paddingX: number;
+  readonly paddingY: number;
+}
+
+/** Reads `settings()`, taking Herdr's defaults for whatever is missing or malformed. */
+export function parseTerminalMetrics(raw: unknown): TerminalMetrics {
+  const source = isRecord(raw) ? raw : {};
+  const zoom = positive(source.zoom) ?? 1;
+  const padding: readonly unknown[] = Array.isArray(source.terminal_padding)
+    ? source.terminal_padding
+    : [];
+  return {
+    fontSize: positive(source.font_size) ?? 14 * zoom,
+    zoom,
+    cellWidth: positive(source.terminal_cell_width) ?? 1,
+    lineHeight: positive(source.terminal_line_height) ?? 1,
+    paddingX: positive(padding[0]) ?? 6,
+    paddingY: positive(padding[1]) ?? 18,
+  };
+}
+
 /**
- * Sizes the Assist overlay window per dimension for Herdr's `OverlaySpec`:
- * - When the host OS window's drawable size (`windowSize`) is known, sizes directly from the
- *   window: `min(780, windowW - 48)` by `min(520, windowH - 48)` in pixels (falling back to
- *   `0.9` only if `window - margin <= 1` px so `OverlaySpec` never gets a `<= 1` value that
- *   Herdr would interpret as a window share). Never exceeds `780x520` and has no pane cliff.
- * - When `windowSize` is unknown, falls back to the mod pane's measured size (`paneSize`):
- *   `min(max, pane - margin)` pixels when at least the usable minimum (`480` wide, `300` high),
- *   else `0.9` (a 90% share of the host window).
+ * The `OverlaySpec` size that keeps a terminal's present columns and rows, bar and padding
+ * included: at least 80x24, at most 90% of the Herdr window. Herdr multiplies these numbers
+ * by the zoom; `viewport` is in window pixels. Without a viewport it is a 90% share.
  */
-export function computeAssistOverlaySize(
-  windowSize: { width: number; height: number } | null | undefined,
-  paneSize?: { width: number; height: number } | null,
-): { width: number; height: number } {
-  if (isValidViewportSize(windowSize)) {
-    const availW = Math.floor(windowSize.width) - ASSIST_MARGIN_X;
-    const availH = Math.floor(windowSize.height) - ASSIST_MARGIN_Y;
-    return {
-      width: availW > 1 ? Math.min(ASSIST_MAX_WIDTH, availW) : ASSIST_WINDOW_SHARE,
-      height: availH > 1 ? Math.min(ASSIST_MAX_HEIGHT, availH) : ASSIST_WINDOW_SHARE,
-    };
+export function terminalWindowSize(opts: {
+  cols: number | null;
+  rows: number | null;
+  metrics: TerminalMetrics;
+  viewport: Size | null;
+}): Size {
+  const { metrics, viewport } = opts;
+  if (!isValidViewportSize(viewport)) {
+    return { width: TERMINAL_WINDOW_SHARE, height: TERMINAL_WINDOW_SHARE };
   }
-  if (!isValidViewportSize(paneSize)) {
-    return { width: ASSIST_WINDOW_SHARE, height: ASSIST_WINDOW_SHARE };
+  const { zoom, fontSize } = metrics;
+  const cellW = Math.max(1, Math.floor(fontSize * CELL_WIDTH_PER_FONT_PX * metrics.cellWidth));
+  const cellH = Math.max(1, Math.floor(fontSize * LINE_HEIGHT_PER_FONT_PX * metrics.lineHeight));
+  const chromeW = 2 * (metrics.paddingX + TERMINAL_WINDOW_BORDER) * zoom;
+  const chromeH = (TERMINAL_BAR_H + 2 * (metrics.paddingY + TERMINAL_WINDOW_BORDER)) * zoom;
+  const fit = (cells: number | null, min: number, cell: number, chrome: number, room: number) => {
+    const wanted = Math.ceil((Math.max(min, cells ?? min) * cell + chrome) / zoom - 1e-6);
+    // Never 1 or less: Herdr would read that as a share of the window.
+    return Math.max(2, Math.min(wanted, Math.floor((room * TERMINAL_WINDOW_SHARE) / zoom)));
+  };
+  return {
+    width: fit(opts.cols, TERMINAL_MIN_COLS, cellW, chromeW, viewport.width),
+    height: fit(opts.rows, TERMINAL_MIN_ROWS, cellH, chromeH, viewport.height),
+  };
+}
+
+/**
+ * The top left of the `slot`th terminal window: each 28px right of and below the one before,
+ * starting over on either axis before the window would leave the Herdr window.
+ */
+export function terminalWindowSpot(
+  slot: number,
+  size: Size,
+  zoom: number,
+  viewport: Size,
+): { x: number; y: number } {
+  const along = (extent: number, room: number) => {
+    const slack = Math.max(0, Math.floor(room - extent * zoom));
+    const origin = Math.min(TERMINAL_CASCADE_ORIGIN, Math.max(0, slack - TERMINAL_CASCADE_STEP));
+    const places = Math.floor((slack - origin) / TERMINAL_CASCADE_STEP) + 1;
+    return origin + (slot % places) * TERMINAL_CASCADE_STEP;
+  };
+  return { x: along(size.width, viewport.width), y: along(size.height, viewport.height) };
+}
+
+/** Which place in the cascade `address` has. A new address takes the next one. */
+export function terminalWindowSlot(
+  stored: unknown,
+  address: string,
+): { slot: number; next: { count: number; slots: Record<string, number> } } {
+  const source = isRecord(stored) ? stored : {};
+  const count = typeof source.count === 'number' && source.count >= 0 ? source.count : 0;
+  const slots = new Map<string, number>();
+  for (const [key, value] of Object.entries(isRecord(source.slots) ? source.slots : {})) {
+    if (typeof value === 'number' && value >= 0) slots.set(key, value);
   }
-  const availW = Math.floor(paneSize.width) - ASSIST_MARGIN_X;
-  const availH = Math.floor(paneSize.height) - ASSIST_MARGIN_Y;
-  const width =
-    availW >= ASSIST_MIN_WIDTH ? Math.min(ASSIST_MAX_WIDTH, availW) : ASSIST_WINDOW_SHARE;
-  const height =
-    availH >= ASSIST_MIN_HEIGHT ? Math.min(ASSIST_MAX_HEIGHT, availH) : ASSIST_WINDOW_SHARE;
-  return { width, height };
+  const known = slots.get(address);
+  if (known !== undefined) {
+    return { slot: known, next: { count, slots: Object.fromEntries(slots) } };
+  }
+  if (slots.size >= TERMINAL_SLOT_LIMIT) slots.clear();
+  slots.set(address, count);
+  return { slot: count, next: { count: count + 1, slots: Object.fromEntries(slots) } };
 }
 
 /**
@@ -722,4 +801,8 @@ function computePlanetMoons(
   }
 
   return { diameter, pillRect, positions: [], mode: 'arc' };
+}
+
+function positive(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
 }

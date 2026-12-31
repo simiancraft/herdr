@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { ActionAvailability } from '../../../../../src/mods/simian-space/model/actions.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import { navigate } from '../../../../../src/mods/simian-space/model/nav/reduce.ts';
 import {
@@ -627,7 +628,7 @@ describe('Tree canvas', () => {
     expect(text).toContain('Architect');
     expect(text).toContain('CTX');
     expect(findById(draw(), machine)).not.toBeNull();
-    click('tree-peek-planet-arch');
+    click('tree-terminal-planet-arch');
     expect(peeked).toEqual(['planet-arch']);
     expect(props.selection).toEqual(navigation);
     click('tree-body-planet-arch');
@@ -648,15 +649,15 @@ describe('Tree canvas', () => {
     expect(props.selection).toEqual({ kind: 'body', bodyId: 'moon-schema' });
     const panel = draw();
     expect(collectText(panel)).toContain('☾ Schema Check');
-    expect(findById(panel, 'tree-peek-planet-arch')).toBeNull();
-    click('tree-peek-moon-schema');
+    expect(findById(panel, 'tree-terminal-planet-arch')).toBeNull();
+    click('tree-terminal-moon-schema');
     expect(peeked).toEqual(['moon-schema']);
     click('tree-in-universe');
     expect(shown).toEqual([props.selection]);
     click('tree-body-planet-arch-crumb');
     expect(props.selection).toEqual(architect);
-    props.canPeek = () => false;
-    expect(findById(draw(), 'tree-peek-planet-arch')?.onClick).toBeNull();
+    props.terminalAction = () => ({ available: false, reason: 'Machine unavailable' });
+    expect(findById(draw(), 'tree-terminal-planet-arch')?.onClick).toBeNull();
   });
 
   test('cross-view reveal frames the selected target once, and panning culls planet draws', () => {
@@ -703,8 +704,8 @@ function harness() {
     select: (target: SelectionTarget) => {
       props.selection = target;
     },
-    canPeek: () => true,
-    peek: (body: Body) => peeked.push(body.id),
+    terminalAction: (): ActionAvailability => ({ available: true, tooltip: 'Open terminal' }),
+    openTerminal: (body: Body) => peeked.push(body.id),
     showOther: (target: SelectionTarget) => shown.push(target),
     planet: (body: Body, size: number, helpers?: readonly Body[]): RecordedNode => {
       drawn.push(body.id);

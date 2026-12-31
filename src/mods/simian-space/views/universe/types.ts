@@ -24,8 +24,18 @@ export interface UniverseViewHandlers {
 
 export interface UniverseCanvasProps {
   pictures?: import('../../bodies/close-orbit.ts').SystemPictures | undefined;
-  peek?: ((body: import('../../model/types.ts').Body, cx: Context) => void) | undefined;
-  canPeek?: ((body: import('../../model/types.ts').Body) => boolean) | undefined;
+  openTerminal?: ((body: import('../../model/types.ts').Body, cx: Context) => void) | undefined;
+  terminalAction?:
+    | ((
+        body: import('../../model/types.ts').Body,
+      ) => import('../../model/actions.ts').ActionAvailability)
+    | undefined;
+  focusAgent?: ((body: import('../../model/types.ts').Body, cx: Context) => void) | undefined;
+  focusAction?:
+    | ((
+        body: import('../../model/types.ts').Body,
+      ) => import('../../model/actions.ts').ActionAvailability)
+    | undefined;
   machineSlots?: ReadonlyMap<string, number>;
   railWidth?: number;
   overlayWidth?: number;

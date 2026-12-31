@@ -3,6 +3,7 @@ import { div } from 'gpui-kit';
 import { renderSkeleton } from '../../../../../lib/simian-herdr-ui/components/skeleton/skeleton.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { ICONS } from '../../../model/assets.ts';
 import { PHASE_HEADER_H, STATION_ROW_H } from '../../../model/factory/layout.ts';
 import { formatFactoryRefreshAge } from '../../../model/format/time.ts';
 import type { DiagramBox } from '../../../model/geometry.ts';
@@ -50,7 +51,8 @@ export function previewHeader(props: FactoryViewProps, factory: Factory) {
           .child(loadState.failure),
         actionZone: button(t, {
           id: 'preview-retry',
-          label: 'Try again',
+          icon: ICONS.refresh,
+          label: 'Retry',
           variant: 'compact',
           onClick: (cx) => {
             if (handlers.onRetryFactory) handlers.onRetryFactory(factory.id, cx);

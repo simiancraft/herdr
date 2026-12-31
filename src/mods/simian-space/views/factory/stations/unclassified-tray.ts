@@ -7,6 +7,7 @@ import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { issueGlyphChip } from '../../../marks/issue-chip.ts';
+import { ICONS } from '../../../model/assets.ts';
 import { unmatchedReason } from '../../../model/format/card.ts';
 import { sampleWithPriority } from '../../../model/select/sample.ts';
 import type { Card, Factory } from '../../../model/types.ts';
@@ -80,7 +81,9 @@ function renderTrayHeader(
       button(t, {
         variant: 'compact',
         id: `inspect-unclassified-${factoryId}`,
-        label: 'Inspect tray',
+        icon: ICONS.info,
+        label: 'Inspect',
+        tooltip: 'Inspect tray',
         tone: 'ghost',
         size: 'xs',
         selected: opts.selected,

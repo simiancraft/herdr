@@ -245,7 +245,32 @@ function guideHistory(bodies, flow) {
 }
 
 // src/mods/simian-space/io/commands.ts
-import { agents as agents2, closeOverlay, openOverlay, run, terminals as terminals2 } from "herdr";
+import {
+  agents as agents2,
+  closeOverlay,
+  openOverlay,
+  run,
+  setShared,
+  settings,
+  shared,
+  terminals as terminals2
+} from "herdr";
+
+// src/mods/simian-space/model/guards.ts
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function readTrimmedNonEmpty(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function isNonNegativeSafeInt(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+function isPositiveSafeInt(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
 
 // src/mods/simian-space/model/geometry.ts
 var COLUMNS = ["carving", "delivery", "decisions"];
@@ -260,33 +285,74 @@ var VIEWPORT_BUCKET_PX = 32;
 var EXACT_VIEWPORT_WIDTH_MAX = 1080;
 var EXACT_VIEWPORT_HEIGHT_MAX = 560;
 var RAIL_NAV_MIN_SLOT_W = 60;
-var ASSIST_MAX_WIDTH = 780;
-var ASSIST_MAX_HEIGHT = 520;
-var ASSIST_MARGIN_X = 48;
-var ASSIST_MARGIN_Y = 48;
-var ASSIST_MIN_WIDTH = 480;
-var ASSIST_MIN_HEIGHT = 300;
-var ASSIST_WINDOW_SHARE = 0.9;
+var CELL_WIDTH_PER_FONT_PX = 0.6;
+var LINE_HEIGHT_PER_FONT_PX = 1.32;
+var TERMINAL_BAR_H = 32;
+var TERMINAL_WINDOW_BORDER = 1;
+var TERMINAL_MIN_COLS = 80;
+var TERMINAL_MIN_ROWS = 24;
+var TERMINAL_WINDOW_SHARE = 0.9;
+var TERMINAL_CASCADE_STEP = 28;
+var TERMINAL_CASCADE_ORIGIN = 24;
+var TERMINAL_SLOT_LIMIT = 64;
 var INSPECTOR_W = 372;
 var INSPECTOR_BORDER_L = 1;
 var INSPECTOR_BODY_PAD = 16;
-function computeAssistOverlaySize(windowSize, paneSize) {
-  if (isValidViewportSize(windowSize)) {
-    const availW2 = Math.floor(windowSize.width) - ASSIST_MARGIN_X;
-    const availH2 = Math.floor(windowSize.height) - ASSIST_MARGIN_Y;
-    return {
-      width: availW2 > 1 ? Math.min(ASSIST_MAX_WIDTH, availW2) : ASSIST_WINDOW_SHARE,
-      height: availH2 > 1 ? Math.min(ASSIST_MAX_HEIGHT, availH2) : ASSIST_WINDOW_SHARE
-    };
+function parseTerminalMetrics(raw) {
+  const source = isRecord(raw) ? raw : {};
+  const zoom = positive(source.zoom) ?? 1;
+  const padding = Array.isArray(source.terminal_padding) ? source.terminal_padding : [];
+  return {
+    fontSize: positive(source.font_size) ?? 14 * zoom,
+    zoom,
+    cellWidth: positive(source.terminal_cell_width) ?? 1,
+    lineHeight: positive(source.terminal_line_height) ?? 1,
+    paddingX: positive(padding[0]) ?? 6,
+    paddingY: positive(padding[1]) ?? 18
+  };
+}
+function terminalWindowSize(opts) {
+  const { metrics, viewport: viewport2 } = opts;
+  if (!isValidViewportSize(viewport2)) {
+    return { width: TERMINAL_WINDOW_SHARE, height: TERMINAL_WINDOW_SHARE };
   }
-  if (!isValidViewportSize(paneSize)) {
-    return { width: ASSIST_WINDOW_SHARE, height: ASSIST_WINDOW_SHARE };
+  const { zoom, fontSize } = metrics;
+  const cellW = Math.max(1, Math.floor(fontSize * CELL_WIDTH_PER_FONT_PX * metrics.cellWidth));
+  const cellH = Math.max(1, Math.floor(fontSize * LINE_HEIGHT_PER_FONT_PX * metrics.lineHeight));
+  const chromeW = 2 * (metrics.paddingX + TERMINAL_WINDOW_BORDER) * zoom;
+  const chromeH = (TERMINAL_BAR_H + 2 * (metrics.paddingY + TERMINAL_WINDOW_BORDER)) * zoom;
+  const fit = (cells2, min, cell, chrome, room) => {
+    const wanted = Math.ceil((Math.max(min, cells2 ?? min) * cell + chrome) / zoom - 1e-6);
+    return Math.max(2, Math.min(wanted, Math.floor(room * TERMINAL_WINDOW_SHARE / zoom)));
+  };
+  return {
+    width: fit(opts.cols, TERMINAL_MIN_COLS, cellW, chromeW, viewport2.width),
+    height: fit(opts.rows, TERMINAL_MIN_ROWS, cellH, chromeH, viewport2.height)
+  };
+}
+function terminalWindowSpot(slot, size2, zoom, viewport2) {
+  const along = (extent, room) => {
+    const slack = Math.max(0, Math.floor(room - extent * zoom));
+    const origin = Math.min(TERMINAL_CASCADE_ORIGIN, Math.max(0, slack - TERMINAL_CASCADE_STEP));
+    const places2 = Math.floor((slack - origin) / TERMINAL_CASCADE_STEP) + 1;
+    return origin + slot % places2 * TERMINAL_CASCADE_STEP;
+  };
+  return { x: along(size2.width, viewport2.width), y: along(size2.height, viewport2.height) };
+}
+function terminalWindowSlot(stored, address) {
+  const source = isRecord(stored) ? stored : {};
+  const count = typeof source.count === "number" && source.count >= 0 ? source.count : 0;
+  const slots = /* @__PURE__ */ new Map();
+  for (const [key, value] of Object.entries(isRecord(source.slots) ? source.slots : {})) {
+    if (typeof value === "number" && value >= 0) slots.set(key, value);
   }
-  const availW = Math.floor(paneSize.width) - ASSIST_MARGIN_X;
-  const availH = Math.floor(paneSize.height) - ASSIST_MARGIN_Y;
-  const width = availW >= ASSIST_MIN_WIDTH ? Math.min(ASSIST_MAX_WIDTH, availW) : ASSIST_WINDOW_SHARE;
-  const height = availH >= ASSIST_MIN_HEIGHT ? Math.min(ASSIST_MAX_HEIGHT, availH) : ASSIST_WINDOW_SHARE;
-  return { width, height };
+  const known = slots.get(address);
+  if (known !== void 0) {
+    return { slot: known, next: { count, slots: Object.fromEntries(slots) } };
+  }
+  if (slots.size >= TERMINAL_SLOT_LIMIT) slots.clear();
+  slots.set(address, count);
+  return { slot: count, next: { count: count + 1, slots: Object.fromEntries(slots) } };
 }
 function railNavLayout(railWidth) {
   const inner = Math.max(0, Math.floor(railWidth) - 48);
@@ -713,21 +779,8 @@ function computePlanetMoons(frameSize, diameter, count, hasPill) {
   }
   return { diameter, pillRect, positions: [], mode: "arc" };
 }
-
-// src/mods/simian-space/model/guards.ts
-function isRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function readTrimmedNonEmpty(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-function isNonNegativeSafeInt(value) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-function isPositiveSafeInt(value) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+function positive(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 }
 
 // src/mods/simian-space/model/time.ts
@@ -2443,6 +2496,7 @@ function readGlobalHostWindow() {
 }
 
 // src/mods/simian-space/io/commands.ts
+var TERMINAL_WINDOWS_KEY = "simian-space.terminal-windows";
 var HTTP_URL_PREFIX = /^https?:\/\//i;
 var ERROR_PIN_UNAVAILABLE = "Pinned state unavailable for this terminal";
 var ERROR_INVALID_URL = "URL must start with http:// or https://";
@@ -2469,38 +2523,42 @@ function closeModOverlay(overlayId, deps) {
     return { data: null, error: errorMessage(err) };
   }
 }
-function assistTerminal(body, overlayId, viewport2, deps) {
+function openTerminalWindow(body, overlayId, deps) {
   try {
-    const status = checkTerminalStatus(
-      body.address,
-      deps?.terminals ?? terminals2,
-      deps?.agents ?? agents2
-    );
+    const entries = (deps?.terminals ?? terminals2)();
+    const status = checkTerminalStatus(body.address, () => entries, deps?.agents ?? agents2);
     if (status !== "live") {
       return precheckFailureResult(status);
     }
-    const windowSize = (deps?.readWindowViewport ?? readWindowViewportSize)();
-    const { width, height } = computeAssistOverlaySize(windowSize, viewport2);
+    const metrics = parseTerminalMetrics((deps?.settings ?? settings)());
+    const viewport2 = (deps?.readWindowViewport ?? readWindowViewportSize)();
+    const size2 = terminalWindowSize({
+      ...readGrid(body.address, entries),
+      metrics,
+      viewport: viewport2
+    });
+    const { slot, next } = terminalWindowSlot(
+      (deps?.shared ?? shared)(TERMINAL_WINDOWS_KEY),
+      body.address
+    );
     (deps?.openOverlay ?? openOverlay)({
       kind: "window",
-      key: `simian-space-assist-${body.address}`,
-      width,
-      height,
+      key: `simian-space-terminal-${body.address}`,
+      ...size2,
+      ...viewport2 ? { at: terminalWindowSpot(slot, size2, metrics.zoom, viewport2) } : {},
       layout: {
         type: "column",
         children: [
           {
             type: "block",
-            size: { px: 32 },
+            size: { px: TERMINAL_BAR_H },
             content: { mod: "peek", props: { terminal: body.address } }
           },
-          {
-            type: "block",
-            content: { terminal: body.address }
-          }
+          { type: "block", content: { terminal: body.address } }
         ]
       }
     });
+    (deps?.setShared ?? setShared)(TERMINAL_WINDOWS_KEY, next);
     closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
     return { data: true, error: null };
   } catch (err) {
@@ -2593,6 +2651,11 @@ function checkTerminalStatus(address, readTerminals, readAgents) {
   }
   return classifyTerminalInInput(address, parsedTerminals, parsedAgents);
 }
+function readGrid(address, entries) {
+  const entry = entries.find((item) => isRecord(item) && item.address === address);
+  const count = (value) => typeof value === "number" && value > 0 ? value : null;
+  return isRecord(entry) ? { cols: count(entry.cols), rows: count(entry.rows) } : { cols: null, rows: null };
+}
 function precheckFailureResult(reason) {
   return {
     data: null,
@@ -2641,9 +2704,11 @@ var ICONS = {
   chevronRight: "mods/simian-space/chevron-right.svg",
   close: "mods/simian-space/close.svg",
   pin: "mods/simian-space/pin.svg",
-  peek: "mods/simian-space/peek.svg",
   focus: "mods/simian-space/focus.svg",
-  assist: "mods/simian-space/assist.svg",
+  center: "mods/simian-space/center.svg",
+  zoom: "mods/simian-space/zoom.svg",
+  refresh: "mods/simian-space/refresh.svg",
+  plus: "mods/simian-space/plus.svg",
   replay: "mods/simian-space/replay.svg",
   live: "mods/simian-space/live.svg",
   info: "mods/simian-space/info.svg",
@@ -2731,18 +2796,16 @@ var DEMO_UNAVAILABLE_REASON = "Unavailable in synthetic demo mode";
 function actionTooltip(state) {
   return state.available ? state.tooltip : state.reason;
 }
-function bodyActions(body, mode, isReplay) {
+function bodyActions(body, mode, isReplay, hostUnavailable = false) {
   const isDemo = mode === "demo";
-  const peek = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before peeking at a terminal" } : { available: true, tooltip: "Temporarily peek at this live terminal" };
-  const assist = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before assisting a terminal" } : { available: true, tooltip: "Open live terminal window over scene to respond" };
+  const terminal = terminalAction(mode, isReplay, hostUnavailable);
   const focus2 = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before focusing an agent" } : body.paneId === null ? {
     available: false,
-    reason: body.role === "moon" ? "Moon has no pane; use Peek or Assist" : "Agent has no pane; use Peek or Assist"
+    reason: body.role === "moon" ? "Moon has no pane; use Terminal" : "Agent has no pane; use Terminal"
   } : { available: true, tooltip: "Focus this agent in its workspace" };
   const pinAvailability = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before pinning an agent" } : body.pinned === null ? { available: false, reason: "Pin state not reported by Herdr." } : { available: true, tooltip: "Pin agent to top of agent lists" };
   return {
-    peek,
-    assist,
+    terminal,
     focus: focus2,
     pin: {
       label: body.pinned === true ? "Unpin" : "Pin",
@@ -2770,17 +2833,18 @@ function externalUrlAction(url, mode, isReplay) {
   }
   return { available: true, tooltip: url };
 }
-function attentionAssistAction(bodyPresent, mode, isReplay) {
-  if (mode === "demo") {
-    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
+function attentionTerminalAction(bodyPresent, mode, isReplay, hostUnavailable = false) {
+  const state = terminalAction(mode, isReplay, hostUnavailable);
+  if (state.available && !bodyPresent) {
+    return { available: false, reason: "This agent is no longer listed" };
   }
-  if (isReplay) {
-    return { available: false, reason: "Return to Live first" };
-  }
-  if (!bodyPresent) {
-    return { available: false, reason: "Open live terminal to answer" };
-  }
-  return { available: true, tooltip: "Open live terminal to answer" };
+  return state;
+}
+function terminalAction(mode, isReplay, hostUnavailable) {
+  if (mode === "demo") return { available: false, reason: DEMO_UNAVAILABLE_REASON };
+  if (isReplay) return { available: false, reason: "Return to Live before opening a terminal" };
+  if (hostUnavailable) return { available: false, reason: "Machine unavailable" };
+  return { available: true, tooltip: "Open terminal" };
 }
 function isValidGithubHttpsUrl(raw) {
   return GITHUB_HTTPS_URL.test(raw);
@@ -3466,6 +3530,59 @@ function universeCameraFields(camera) {
   }
 }
 
+// src/mods/simian-space/model/select/availability.ts
+function isHostUnavailable(item, index) {
+  return index.machineById.get(item.machineId)?.connection === "unavailable";
+}
+function areAllHostsUnavailable(items, index) {
+  if (items.length === 0) return false;
+  for (const item of items) {
+    if (!isHostUnavailable(item, index)) return false;
+  }
+  return true;
+}
+function summarizeMachineAttentionUnavailable(machine, attentionQueue, index) {
+  if (machine.attentionCount <= 0) {
+    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
+  }
+  let counted = 0;
+  let unavailableHostCount = 0;
+  for (const item of attentionQueue) {
+    if (item.placedMachineId !== machine.id) continue;
+    counted += 1;
+    if (isHostUnavailable(item, index)) {
+      unavailableHostCount += 1;
+    }
+  }
+  if (counted === 0) {
+    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
+  }
+  return {
+    counted,
+    unavailableHostCount,
+    allUnavailable: unavailableHostCount === counted,
+    mixed: unavailableHostCount > 0 && unavailableHostCount < counted
+  };
+}
+function summarizeSystemAttentionUnavailable(system) {
+  if (system.attentionCount <= 0) {
+    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
+  }
+  const unavailableHostCount = Math.max(
+    0,
+    Math.min(system.attentionCount, system.unavailableAttentionCount)
+  );
+  return {
+    counted: system.attentionCount,
+    unavailableHostCount,
+    allUnavailable: unavailableHostCount === system.attentionCount,
+    mixed: unavailableHostCount > 0 && unavailableHostCount < system.attentionCount
+  };
+}
+function isSystemAttentionLastKnown(system) {
+  return summarizeSystemAttentionUnavailable(system).allUnavailable;
+}
+
 // src/mods/simian-space/model/family.ts
 function cardRefKey(repository, number) {
   if (number === null) return null;
@@ -3986,54 +4103,54 @@ function resolveSelection(selection, snapshot, index) {
 }
 
 // src/mods/simian-space/handlers.ts
-function createSurfaceHandlers(host2) {
-  const universe = buildUniverseHandlers(host2);
-  const factory = buildFactoryHandlers(host2);
+function createSurfaceHandlers(host) {
+  const universe = buildUniverseHandlers(host);
+  const factory = buildFactoryHandlers(host);
   return {
     universe,
     factory,
-    shell: buildShellHandlers(host2),
-    settings: buildSettingsHandlers(host2),
-    inspector: buildInspectorHandlers(host2, universe, factory),
-    secondary: buildSecondaryHandlers(host2)
+    shell: buildShellHandlers(host),
+    settings: buildSettingsHandlers(host),
+    inspector: buildInspectorHandlers(host, universe, factory),
+    secondary: buildSecondaryHandlers(host)
   };
 }
-function buildUniverseHandlers(host2) {
+function buildUniverseHandlers(host) {
   return {
-    onClickMachine: (machineId, clickCount, cx) => host2.handleEntityClick("machine", machineId, clickCount, cx),
-    onZoomMachine: host2.guardClick(
-      (machineId, cx) => host2.dispatch({ type: "zoom-machine", machineId }, cx)
+    onClickMachine: (machineId, clickCount, cx) => host.handleEntityClick("machine", machineId, clickCount, cx),
+    onZoomMachine: host.guardClick(
+      (machineId, cx) => host.dispatch({ type: "zoom-machine", machineId }, cx)
     ),
-    onClickSystem: (systemId, clickCount, cx) => host2.handleEntityClick("system", systemId, clickCount, cx),
-    onZoomSystem: host2.guardClick(
-      (systemId, cx, bodyId) => host2.dispatch({ type: "zoom-system", systemId, bodyId }, cx)
+    onClickSystem: (systemId, clickCount, cx) => host.handleEntityClick("system", systemId, clickCount, cx),
+    onZoomSystem: host.guardClick(
+      (systemId, cx, bodyId) => host.dispatch({ type: "zoom-system", systemId, bodyId }, cx)
     ),
-    onClickPlanet: (bodyId, clickCount, cx) => host2.handleEntityClick("body", bodyId, clickCount, cx),
-    onSelectPlanet: host2.guardClick(
-      (bodyId, cx) => host2.dispatch({ type: "select-body", bodyId }, cx)
+    onClickPlanet: (bodyId, clickCount, cx) => host.handleEntityClick("body", bodyId, clickCount, cx),
+    onSelectPlanet: host.guardClick(
+      (bodyId, cx) => host.dispatch({ type: "select-body", bodyId }, cx)
     ),
-    onZoomPlanet: host2.guardClick(
-      (bodyId, cx) => host2.dispatch({ type: "zoom-body", bodyId }, cx)
+    onZoomPlanet: host.guardClick(
+      (bodyId, cx) => host.dispatch({ type: "zoom-body", bodyId }, cx)
     ),
-    onSelectExchange: host2.guardClick(
-      (exchangeId, cx) => host2.dispatch({ type: "select-exchange", exchangeId }, cx)
+    onSelectExchange: host.guardClick(
+      (exchangeId, cx) => host.dispatch({ type: "select-exchange", exchangeId }, cx)
     ),
-    onSelectWorkstation: host2.guardClick(
-      (workstationId, cx) => host2.dispatch({ type: "select-workstation", workstationId }, cx)
+    onSelectWorkstation: host.guardClick(
+      (workstationId, cx) => host.dispatch({ type: "select-workstation", workstationId }, cx)
     ),
-    onJumpToIssue: host2.guardClick(
-      (factoryId, cardKey, cx) => host2.dispatch({ type: "jump-to-card", factoryId, cardKey }, cx)
+    onJumpToIssue: host.guardClick(
+      (factoryId, cardKey, cx) => host.dispatch({ type: "jump-to-card", factoryId, cardKey }, cx)
     ),
-    onToggleExpandedList: host2.guardClick(
-      (key, cx) => host2.dispatch({ type: "toggle-expanded-list", key }, cx)
+    onToggleExpandedList: host.guardClick(
+      (key, cx) => host.dispatch({ type: "toggle-expanded-list", key }, cx)
     )
   };
 }
-function buildFactoryHandlers(host2) {
+function buildFactoryHandlers(host) {
   return {
-    onSelectStation: (factoryId, stationId, cx) => host2.dispatch({ type: "select-station", factoryId, stationId }, cx),
-    onSelectUnclassified: (factoryId, cx) => host2.dispatch({ type: "select-unclassified", factoryId }, cx),
-    onSelectIssue: (factoryId, cardId, fromStationId, cx, sourceScrollIndex) => host2.dispatch(
+    onSelectStation: (factoryId, stationId, cx) => host.dispatch({ type: "select-station", factoryId, stationId }, cx),
+    onSelectUnclassified: (factoryId, cx) => host.dispatch({ type: "select-unclassified", factoryId }, cx),
+    onSelectIssue: (factoryId, cardId, fromStationId, cx, sourceScrollIndex) => host.dispatch(
       {
         type: "select-card",
         factoryId,
@@ -4044,140 +4161,140 @@ function buildFactoryHandlers(host2) {
       cx
     ),
     onTogglePhase: (phaseId, cx) => {
-      const { snapshot, index } = host2.currentData();
-      const fac = activeFactory(snapshot, index, cameraFields(host2.getNav().camera).factoryId);
+      const { snapshot, index } = host.currentData();
+      const fac = activeFactory(snapshot, index, cameraFields(host.getNav().camera).factoryId);
       if (fac === null) return;
-      host2.dispatch({ type: "toggle-phase", factoryId: fac.id, phaseId }, cx);
+      host.dispatch({ type: "toggle-phase", factoryId: fac.id, phaseId }, cx);
     },
     onFocusPhase: (phaseId, cx) => {
-      const { snapshot, index } = host2.currentData();
-      const fac = activeFactory(snapshot, index, cameraFields(host2.getNav().camera).factoryId);
+      const { snapshot, index } = host.currentData();
+      const fac = activeFactory(snapshot, index, cameraFields(host.getNav().camera).factoryId);
       if (fac === null) return;
-      host2.dispatch({ type: "focus-phase", factoryId: fac.id, phaseId }, cx);
+      host.dispatch({ type: "focus-phase", factoryId: fac.id, phaseId }, cx);
     },
-    onSelectBranch: (branch2, cx) => host2.dispatch({ type: "select-factory-branch", branch: branch2 }, cx),
-    onClearFamily: (cx) => host2.dispatch({ type: "clear-family" }, cx),
+    onSelectBranch: (branch2, cx) => host.dispatch({ type: "select-factory-branch", branch: branch2 }, cx),
+    onClearFamily: (cx) => host.dispatch({ type: "clear-family" }, cx),
     onRetryFactory: (id, cx) => {
-      host2.refreshRegistered?.(cx, id);
+      host.refreshRegistered?.(cx, id);
     },
     onRefreshBoard: (cx) => {
-      host2.refreshRegistered?.(cx);
+      host.refreshRegistered?.(cx);
     }
   };
 }
-function buildShellHandlers(host2) {
+function buildShellHandlers(host) {
   return {
-    onAddFactory: (cx) => host2.activateFocusTarget({ kind: "settings-section", section: "factories" }, "pointer", cx, {
+    onAddFactory: (cx) => host.activateFocusTarget({ kind: "settings-section", section: "factories" }, "pointer", cx, {
       stopId: "shell:rail-actions",
       memberId: "rail-board-setup"
     }),
-    onSelectTab: (tab, cx) => host2.activateFocusTarget({ kind: "tab", tab }, "pointer", cx, {
+    onSelectTab: (tab, cx) => host.activateFocusTarget({ kind: "tab", tab }, "pointer", cx, {
       stopId: "shell:tabs",
       memberId: `nav-${tab}`
     }),
-    onSelectScan: (scan, cx) => host2.activateFocusTarget({ kind: "scan", scan }, "pointer", cx, {
+    onSelectScan: (scan, cx) => host.activateFocusTarget({ kind: "scan", scan }, "pointer", cx, {
       stopId: "shell:scans",
       memberId: `scan-${scan}`
     }),
-    onBack: (cx) => host2.activateFocusTarget({ kind: "back" }, "pointer", cx, {
+    onBack: (cx) => host.activateFocusTarget({ kind: "back" }, "pointer", cx, {
       stopId: "shell:back-crumbs",
       memberId: "top-back"
     }),
-    onCrumbUniverse: (cx) => host2.activateFocusTarget({ kind: "crumb-all" }, "pointer", cx, {
+    onCrumbUniverse: (cx) => host.activateFocusTarget({ kind: "crumb-all" }, "pointer", cx, {
       stopId: "shell:back-crumbs",
       memberId: "crumb-universe"
     }),
-    onCrumbMachine: (machineId, cx) => host2.activateFocusTarget({ kind: "crumb-machine", machineId }, "pointer", cx, {
+    onCrumbMachine: (machineId, cx) => host.activateFocusTarget({ kind: "crumb-machine", machineId }, "pointer", cx, {
       stopId: "shell:back-crumbs",
       memberId: "crumb-machine"
     }),
-    onCrumbSystem: (systemId, cx) => host2.activateFocusTarget({ kind: "crumb-system", systemId }, "pointer", cx, {
+    onCrumbSystem: (systemId, cx) => host.activateFocusTarget({ kind: "crumb-system", systemId }, "pointer", cx, {
       stopId: "shell:back-crumbs",
       memberId: "crumb-system"
     }),
-    onOpenNeedsYou: (cx) => host2.activateFocusTarget({ kind: "needs-you" }, "pointer", cx, {
+    onOpenNeedsYou: (cx) => host.activateFocusTarget({ kind: "needs-you" }, "pointer", cx, {
       stopId: "shell:needs-you",
       memberId: "top-needs-you"
     }),
-    onOpenFactoryDecisions: (cx) => host2.activateFocusTarget({ kind: "decisions" }, "pointer", cx, {
+    onOpenFactoryDecisions: (cx) => host.activateFocusTarget({ kind: "decisions" }, "pointer", cx, {
       stopId: "shell:decisions",
       memberId: "top-factory-decisions"
     }),
-    onToggleDemo: (cx) => host2.activateFocusTarget({ kind: "toggle-demo" }, "pointer", cx, {
+    onToggleDemo: (cx) => host.activateFocusTarget({ kind: "toggle-demo" }, "pointer", cx, {
       stopId: "shell:mode",
       memberId: "top-demo-toggle"
     }),
-    onCloseOverlay: (cx) => host2.activateFocusTarget({ kind: "close-overlay" }, "pointer", cx, {
+    onCloseOverlay: (cx) => host.activateFocusTarget({ kind: "close-overlay" }, "pointer", cx, {
       stopId: "shell:close-overlay",
       memberId: "top-close-overlay"
     }),
-    onPeerPrev: (cx) => host2.activateFocusTarget({ kind: "peer-step", delta: -1 }, "pointer", cx, {
+    onPeerPrev: (cx) => host.activateFocusTarget({ kind: "peer-step", delta: -1 }, "pointer", cx, {
       stopId: "shell:rail-actions",
       memberId: "rail-peer-prev"
     }),
-    onPeerNext: (cx) => host2.activateFocusTarget({ kind: "peer-step", delta: 1 }, "pointer", cx, {
+    onPeerNext: (cx) => host.activateFocusTarget({ kind: "peer-step", delta: 1 }, "pointer", cx, {
       stopId: "shell:rail-actions",
       memberId: "rail-peer-next"
     }),
-    onSelectFactory: (factoryId, cx) => host2.activateFocusTarget(
+    onSelectFactory: (factoryId, cx) => host.activateFocusTarget(
       { kind: "select-factory", factoryId },
       "pointer",
       cx,
-      host2.getNav().demoMode ? {
+      host.getNav().demoMode ? {
         stopId: "factory:overview",
         memberId: `factory-open-${factoryId}`
       } : { stopId: "shell:rail-actions", memberId: `rail-fac-${factoryId}` }
     ),
-    onSelectReplayEvent: (eventId, cx) => host2.activateFocusTarget({ kind: "replay-event", eventId }, "pointer", cx, {
+    onSelectReplayEvent: (eventId, cx) => host.activateFocusTarget({ kind: "replay-event", eventId }, "pointer", cx, {
       stopId: "shell:footer-events",
       memberId: `tl-pip-${eventId}`
     }),
-    onReturnToLive: (cx) => host2.activateFocusTarget({ kind: "return-to-live" }, "pointer", cx, {
+    onReturnToLive: (cx) => host.activateFocusTarget({ kind: "return-to-live" }, "pointer", cx, {
       stopId: "shell:return-to-live",
       memberId: "return-to-live"
     }),
-    onToggleReducedMotion: (cx) => host2.activateFocusTarget({ kind: "motion" }, "pointer", cx, {
+    onToggleReducedMotion: (cx) => host.activateFocusTarget({ kind: "motion" }, "pointer", cx, {
       stopId: "shell:motion",
       memberId: "toggle-reduced-motion"
     }),
-    onOpenAbout: (cx) => host2.activateFocusTarget({ kind: "open-about" }, "pointer", cx, {
+    onOpenAbout: (cx) => host.activateFocusTarget({ kind: "open-about" }, "pointer", cx, {
       stopId: "shell:about",
       memberId: ABOUT_TRIGGER_ID
     })
   };
 }
-function buildSettingsHandlers(host2) {
+function buildSettingsHandlers(host) {
   return {
-    onGuide: (link, enabled, cx) => host2.activateFocusTarget(guideTarget(link, enabled), "pointer", cx, {
+    onGuide: (link, enabled, cx) => host.activateFocusTarget(guideTarget(link, enabled), "pointer", cx, {
       stopId: "settings:guide",
       memberId: `guide-${link}`
     }),
-    onSelectSection: (section, cx) => host2.activateFocusTarget({ kind: "settings-section", section }, "pointer", cx, {
+    onSelectSection: (section, cx) => host.activateFocusTarget({ kind: "settings-section", section }, "pointer", cx, {
       stopId: "settings:sections",
       memberId: `settings-sec-${section}`
     }),
-    onOpenAboutLink: (targetId, cx) => host2.activateFocusTarget({ kind: "about-open-link", targetId }, "pointer", cx, {
+    onOpenAboutLink: (targetId, cx) => host.activateFocusTarget({ kind: "about-open-link", targetId }, "pointer", cx, {
       stopId: "settings:about-links",
       memberId: targetId
     })
   };
 }
-function buildInspectorHandlers(host2, universe, factory) {
+function buildInspectorHandlers(host, universe, factory) {
   return {
-    onCloseInspector: host2.guardClick(
-      (cx) => host2.dispatch({ type: "close-inspector" }, cx)
+    onCloseInspector: host.guardClick(
+      (cx) => host.dispatch({ type: "close-inspector" }, cx)
     ),
     onZoomMachine: universe.onZoomMachine,
     onZoomSystem: universe.onZoomSystem,
-    onZoomPlanet: host2.guardClick((bodyId, cx) => {
-      const nav = host2.getNav();
+    onZoomPlanet: host.guardClick((bodyId, cx) => {
+      const nav = host.getNav();
       if (nav.selection.kind === "attention") {
-        const { snapshot } = host2.currentData();
+        const { snapshot } = host.currentData();
         const addresses = snapshot.attentionQueue.map((item) => item.address);
         const clickedAddress = snapshot.attentionQueue.find((item) => item.bodyId === bodyId)?.address ?? null;
         const expanded = nav.expandedLists.includes("attention");
         const visibleCount = expanded ? addresses.length : Math.min(addresses.length, MAX_ATTENTION_ITEMS);
-        const handle = host2.getInspectorScrollHandle();
+        const handle = host.getInspectorScrollHandle();
         const scroll = handle !== null ? {
           offsetY: handle.offset().y,
           contentHeight: handle.content_size().height,
@@ -4190,86 +4307,80 @@ function buildInspectorHandlers(host2, universe, factory) {
           visibleCount,
           expanded
         );
-        host2.dispatch({ type: "zoom-body", bodyId, attentionScrollAnchor }, cx);
+        host.dispatch({ type: "zoom-body", bodyId, attentionScrollAnchor }, cx);
         return;
       }
-      host2.dispatch({ type: "zoom-body", bodyId }, cx);
+      host.dispatch({ type: "zoom-body", bodyId }, cx);
     }),
     onSelectPlanet: universe.onSelectPlanet,
     onSelectExchange: universe.onSelectExchange,
     onSelectWorkstation: universe.onSelectWorkstation,
-    onSelectIssue: host2.guardClick(
+    onSelectIssue: host.guardClick(
       (factoryId, cardId, fromStationId, cx, sourceScrollIndex) => factory.onSelectIssue(factoryId, cardId, fromStationId, cx, sourceScrollIndex)
     ),
-    onFollowStationExit: host2.guardClick(
-      (factoryId, stationId, cx) => host2.dispatch({ type: "follow-station-exit", factoryId, stationId }, cx)
+    onFollowStationExit: host.guardClick(
+      (factoryId, stationId, cx) => host.dispatch({ type: "follow-station-exit", factoryId, stationId }, cx)
     ),
     onStepStationExits: (direction, step, visibleCount, totalExits, cx) => {
-      host2.dispatch({ type: "step-station-exits", direction, step, visibleCount, totalExits }, cx);
+      host.dispatch({ type: "step-station-exits", direction, step, visibleCount, totalExits }, cx);
     },
-    onBackToStation: host2.guardClick(
-      (factoryId, stationId, anchorCardId, cx) => host2.dispatch({ type: "back-to-station", factoryId, stationId, anchorCardId }, cx)
+    onBackToStation: host.guardClick(
+      (factoryId, stationId, anchorCardId, cx) => host.dispatch({ type: "back-to-station", factoryId, stationId, anchorCardId }, cx)
     ),
     onJumpToIssue: universe.onJumpToIssue,
-    onShowFamily: host2.guardClick(
-      (familyKey, cx) => host2.dispatch({ type: "toggle-family", familyKey }, cx)
+    onShowFamily: host.guardClick(
+      (familyKey, cx) => host.dispatch({ type: "toggle-family", familyKey }, cx)
     ),
-    onPeekAgent: host2.guardClick((body, cx) => {
-      if (!bodyActions(body, host2.currentMode(), host2.isReplaying()).peek.available) return;
-      host2.previewTerminal(body, cx);
+    onOpenTerminal: host.guardClick((body, cx) => {
+      const unavailable = isHostUnavailable(body, host.currentData().index);
+      const { terminal } = bodyActions(body, host.currentMode(), host.isReplaying(), unavailable);
+      if (!terminal.available) return;
+      host.recordCommandResult("Terminal", openTerminalWindow(body, host.getOverlayId()), cx);
     }),
-    onAssistAgent: host2.guardClick((body, cx) => {
-      if (!bodyActions(body, host2.currentMode(), host2.isReplaying()).assist.available) return;
-      host2.recordCommandResult(
-        "Assist",
-        assistTerminal(body, host2.getOverlayId(), host2.getMeasuredViewport()),
-        cx
-      );
+    onFocusAgent: host.guardClick((body, cx) => {
+      if (!bodyActions(body, host.currentMode(), host.isReplaying()).focus.available) return;
+      host.recordCommandResult("Focus", focusTerminal(body, host.getOverlayId()), cx);
     }),
-    onFocusAgent: host2.guardClick((body, cx) => {
-      if (!bodyActions(body, host2.currentMode(), host2.isReplaying()).focus.available) return;
-      host2.recordCommandResult("Focus", focusTerminal(body, host2.getOverlayId()), cx);
-    }),
-    onTogglePinAgent: host2.guardClick((body, cx) => {
-      if (!bodyActions(body, host2.currentMode(), host2.isReplaying()).pin.availability.available) {
+    onTogglePinAgent: host.guardClick((body, cx) => {
+      if (!bodyActions(body, host.currentMode(), host.isReplaying()).pin.availability.available) {
         return;
       }
       const result = pinTerminal(body);
       if (result.error !== null) {
-        host2.recordCommandResult("Pin", result, cx);
+        host.recordCommandResult("Pin", result, cx);
       } else {
-        host2.clearActionNotice(cx);
+        host.clearActionNotice(cx);
       }
     }),
-    onOpenExternalUrl: host2.guardClick((url, cx) => {
-      if (!externalUrlAction(url, host2.currentMode(), host2.isReplaying()).available) return;
-      host2.recordCommandResult("Open link", openExternalUrl(url, cx), cx);
+    onOpenExternalUrl: host.guardClick((url, cx) => {
+      if (!externalUrlAction(url, host.currentMode(), host.isReplaying()).available) return;
+      host.recordCommandResult("Open link", openExternalUrl(url, cx), cx);
     }),
-    onToggleExpandedList: host2.guardClick(
-      (key, cx) => host2.dispatch({ type: "toggle-expanded-list", key }, cx)
+    onToggleExpandedList: host.guardClick(
+      (key, cx) => host.dispatch({ type: "toggle-expanded-list", key }, cx)
     ),
-    onOpenUsageSettings: host2.guardClick(
-      (cx) => host2.activateFocusTarget({ kind: "settings-section", section: "data" }, "pointer", cx, {
+    onOpenUsageSettings: host.guardClick(
+      (cx) => host.activateFocusTarget({ kind: "settings-section", section: "data" }, "pointer", cx, {
         stopId: "settings:sections",
         memberId: "settings-sec-data"
       })
     )
   };
 }
-function buildSecondaryHandlers(host2) {
+function buildSecondaryHandlers(host) {
   return {
     onClickAgentRow: (bodyId, cx) => {
-      host2.adoptPointerFocus("canvas:agents-roster", bodyId);
-      host2.handleEntityClick("body", bodyId, 1, cx);
+      host.adoptPointerFocus("canvas:agents-roster", bodyId);
+      host.handleEntityClick("body", bodyId, 1, cx);
     },
-    onOpenUsageSettings: host2.guardClick(
-      (cx) => host2.activateFocusTarget({ kind: "settings-section", section: "data" }, "pointer", cx, {
+    onOpenUsageSettings: host.guardClick(
+      (cx) => host.activateFocusTarget({ kind: "settings-section", section: "data" }, "pointer", cx, {
         stopId: "settings:sections",
         memberId: "settings-sec-data"
       })
     ),
-    onSelectEvent: (eventId, cx) => host2.dispatch({ type: "select-event", eventId }, cx),
-    onFilterEventKind: (kind, cx) => host2.dispatch({ type: "filter-event-kind", kind }, cx)
+    onSelectEvent: (eventId, cx) => host.dispatch({ type: "select-event", eventId }, cx),
+    onFilterEventKind: (kind, cx) => host.dispatch({ type: "filter-event-kind", kind }, cx)
   };
 }
 
@@ -5299,59 +5410,6 @@ function reduceReplayAndModeAction(state, action) {
     case "toggle-reduced-motion":
       return { ...state, reducedMotion: !state.reducedMotion };
   }
-}
-
-// src/mods/simian-space/model/select/availability.ts
-function isHostUnavailable(item, index) {
-  return index.machineById.get(item.machineId)?.connection === "unavailable";
-}
-function areAllHostsUnavailable(items, index) {
-  if (items.length === 0) return false;
-  for (const item of items) {
-    if (!isHostUnavailable(item, index)) return false;
-  }
-  return true;
-}
-function summarizeMachineAttentionUnavailable(machine, attentionQueue, index) {
-  if (machine.attentionCount <= 0) {
-    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
-  }
-  let counted = 0;
-  let unavailableHostCount = 0;
-  for (const item of attentionQueue) {
-    if (item.placedMachineId !== machine.id) continue;
-    counted += 1;
-    if (isHostUnavailable(item, index)) {
-      unavailableHostCount += 1;
-    }
-  }
-  if (counted === 0) {
-    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
-  }
-  return {
-    counted,
-    unavailableHostCount,
-    allUnavailable: unavailableHostCount === counted,
-    mixed: unavailableHostCount > 0 && unavailableHostCount < counted
-  };
-}
-function summarizeSystemAttentionUnavailable(system) {
-  if (system.attentionCount <= 0) {
-    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
-  }
-  const unavailableHostCount = Math.max(
-    0,
-    Math.min(system.attentionCount, system.unavailableAttentionCount)
-  );
-  return {
-    counted: system.attentionCount,
-    unavailableHostCount,
-    allUnavailable: unavailableHostCount === system.attentionCount,
-    mixed: unavailableHostCount > 0 && unavailableHostCount < system.attentionCount
-  };
-}
-function isSystemAttentionLastKnown(system) {
-  return summarizeSystemAttentionUnavailable(system).allUnavailable;
 }
 
 // src/mods/simian-space/io/agent-roster.ts
@@ -7839,7 +7897,7 @@ function generateHostPlanetSvg(def, pixelSize, timeSec = 0) {
   const definition = def.planet ?? planetPresets[def.world];
   const clampedTime = Math.max(0, Math.min(SVG_WEATHER_DURATION_SEC, timeSec));
   const t0 = nowPerfMs();
-  const svg41 = renderPlanet({
+  const svg40 = renderPlanet({
     definition,
     renderer: "host",
     pixelSize,
@@ -7847,20 +7905,20 @@ function generateHostPlanetSvg(def, pixelSize, timeSec = 0) {
   });
   const generateMs = nowPerfMs() - t0;
   return {
-    svg: svg41,
+    svg: svg40,
     generateMs,
-    bytes: utf8ByteLength2(svg41)
+    bytes: utf8ByteLength2(svg40)
   };
 }
 function generateHostPlanetGlowSvg(def, pixelSize) {
   const definition = def.planet ?? planetPresets[def.world];
   const t0 = nowPerfMs();
-  const svg41 = renderPlanetGlow(definition, pixelSize, "host");
+  const svg40 = renderPlanetGlow(definition, pixelSize, "host");
   const generateMs = nowPerfMs() - t0;
   return {
-    svg: svg41,
+    svg: svg40,
     generateMs,
-    bytes: utf8ByteLength2(svg41)
+    bytes: utf8ByteLength2(svg40)
   };
 }
 function hashPlanetDefinition(def) {
@@ -7915,12 +7973,12 @@ function generateHostTurningFrameSvg(def, phase, size2, paths) {
   const definition = def.planet ?? planetPresets[def.world];
   const wrapped = Number.isFinite(phase) ? (phase % 1 + 1) % 1 : 0;
   const t0 = nowPerfMs();
-  const svg41 = framePlanet(definition, wrapped, size2, paths, "host");
+  const svg40 = framePlanet(definition, wrapped, size2, paths, "host");
   const generateMs = nowPerfMs() - t0;
   return {
-    svg: svg41,
+    svg: svg40,
     generateMs,
-    bytes: utf8ByteLength2(svg41)
+    bytes: utf8ByteLength2(svg40)
   };
 }
 function utf8ByteLength2(text2) {
@@ -8702,11 +8760,11 @@ var SvgPlanetAssetStore = class {
     }
     return dir;
   }
-  async writeIfChanged(fileName, svg41) {
-    if (this.writtenContent.get(fileName) === svg41) return false;
+  async writeIfChanged(fileName, svg40) {
+    if (this.writtenContent.get(fileName) === svg40) return false;
     const dir = await this.ensureDir();
-    await writeFile(join3(dir, fileName), svg41);
-    this.writtenContent.set(fileName, svg41);
+    await writeFile(join3(dir, fileName), svg40);
+    this.writtenContent.set(fileName, svg40);
     return true;
   }
 };
@@ -9602,7 +9660,6 @@ var CONTROL = {
   /** 40 px: bottom status and timeline bar height. */
   bottomBarH: 40,
   /** 40 px: dialog title strip height. */
-  dialogTitleH: 40,
   /** 46 px: top navigation bar height. */
   topBarH: 46,
   /** 64 px: panel header bar height. */
@@ -10819,7 +10876,7 @@ function renderCompact(t, o) {
   const sel = o.selected === true;
   const dis = o.disabled === true;
   const bg = palBg === null ? null : dis ? t.panelBg : sel && selBg ? selBg : palBg;
-  const el = div2().id(o.id);
+  const el = (o.icon === void 0 ? div2() : h_flex().items_center().gap(S.s4)).id(o.id);
   LAYOUTS[o.layout ?? "auto"](el);
   el.px(px).py(py);
   if (bg !== null) el.bg(bg);
@@ -10827,6 +10884,10 @@ function renderCompact(t, o) {
   if (medium) el.font_medium();
   el.text_color(dis ? t.textDim : sel ? keepSel ? palText : t.cyan : palText);
   attachInteraction(el, o, o.stopMouseDown === true, null, true, COMPACT_HOVERS[tone](t));
+  if (o.icon !== void 0) {
+    const color2 = dis ? t.textDim : sel ? keepSel ? palText : t.cyan : palText;
+    el.child(svg(o.icon).size(I.xs).flex_none().text_color(color2));
+  }
   if (o.label) el.child(o.label);
   return applyKeyboardFocusMark(el, t, o.focused === true, "button");
 }
@@ -10909,7 +10970,7 @@ var STANDARD_SIZES = {
   xs: [null, null, S.s5, S.s1, S.s4, T.tag, I.xs, false],
   pill: [null, null, S.s8, S.s2, S.s0, T.compact, I.sm, true],
   pip: [null, C.buttonSmH, S.s8, null, S.s6, T.compact, I.sm, false],
-  compact: [null, C.buttonSmH, S.s9, null, S.s0, T.body, I.sm, false],
+  compact: [null, C.buttonSmH, S.s9, null, S.s5, T.body, I.sm, false],
   sm: [null, C.buttonSmH, S.s8, null, S.s5, T.compact, I.sm, false],
   md: [null, C.actionButtonH, S.s8, null, S.s5, T.body, I.md, false],
   toolbar: [null, C.buttonH, S.s8, null, S.s5, T.body, I.md, false],
@@ -12057,24 +12118,24 @@ function enterOverlay({ owner, env }, id, surface2, kind) {
 function renderAnchoredPopup(options) {
   const anchor = options.anchor ?? "bottom_left";
   const popup = Popup.new(options.id, options.trigger).anchor(anchor);
-  const host2 = options.motion?.env.host;
+  const host = options.motion?.env.host;
   const escapeLayerId = `popup:${options.id}`;
   const anchorVisible = options.anchorVisible !== false && options.motion?.env.anchorVisible !== false;
   if (options.motion && (!options.open || anchorVisible)) {
     enterOverlay(options.motion, options.id, options.open ? options.surface : null, "popup");
   }
   if (!options.open || options.surface === null || !anchorVisible) {
-    if (!anchorVisible && options.open && options.surface !== null && host2 !== void 0) {
-      host2.unregisterTabStops(collectZoneTabStops(options.surface));
+    if (!anchorVisible && options.open && options.surface !== null && host !== void 0) {
+      host.unregisterTabStops(collectZoneTabStops(options.surface));
     }
-    host2?.releaseEscapeLayer(escapeLayerId);
+    host?.releaseEscapeLayer(escapeLayerId);
     return popup;
   }
   const surface2 = options.surface;
-  if (host2 !== void 0) {
+  if (host !== void 0) {
     const handlers = collectZoneEscapeHandlers([surface2, options.trigger]);
     if (handlers.length > 0) {
-      host2.registerEscapeLayer({
+      host.registerEscapeLayer({
         id: escapeLayerId,
         onEscape: () => {
           for (const fn of handlers) {
@@ -12095,11 +12156,11 @@ function renderAnchoredPopup(options) {
   }
   return popup.content(surface2);
 }
-function restoreTriggerFocus(host2, partAddress, cx) {
-  if (host2 === void 0 || partAddress === null || partAddress.length === 0) {
+function restoreTriggerFocus(host, partAddress, cx) {
+  if (host === void 0 || partAddress === null || partAddress.length === 0) {
     return;
   }
-  host2.focusPart(partAddress, cx);
+  host.focusPart(partAddress, cx);
   cx?.notify();
 }
 
@@ -30819,18 +30880,18 @@ function clearSuppressedKeyboardClicks(partAddress) {
   HELD_KEYBOARD_ACTIVATIONS.clear();
   SUPPRESSED_KEYBOARD_CLICKS.clear();
 }
-function markHostFocusActivity(host2) {
-  if (host2 !== void 0) {
-    HOSTS_WITH_FOCUS_ACTIVITY.add(host2);
+function markHostFocusActivity(host) {
+  if (host !== void 0) {
+    HOSTS_WITH_FOCUS_ACTIVITY.add(host);
   }
 }
-function hasHostFocusActivity(host2) {
-  if (host2 === void 0) return false;
-  if (host2.hasFocusedPart()) {
-    HOSTS_WITH_FOCUS_ACTIVITY.add(host2);
+function hasHostFocusActivity(host) {
+  if (host === void 0) return false;
+  if (host.hasFocusedPart()) {
+    HOSTS_WITH_FOCUS_ACTIVITY.add(host);
     return true;
   }
-  return HOSTS_WITH_FOCUS_ACTIVITY.has(host2);
+  return HOSTS_WITH_FOCUS_ACTIVITY.has(host);
 }
 function armKeyboardActivationGuard(partAddress, keyEv) {
   const canonical = canonicalKeyboardActivationKey(keyEv);
@@ -31202,7 +31263,7 @@ function deriveSkinStates(part, stateRecord, isFocused, extraStates) {
   }
   return states ?? EMPTY_SKIN_STATES;
 }
-function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivation = false, windowDrag = false) {
+function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivation = false, windowDrag = false) {
   const stateRecord = part.state;
   const isNativeDisabled = stateRecord.disabled === true && part.attrs["aria-disabled"] !== "true";
   const canTakeKeyboard = !isNativeDisabled && (part.focusMode === "tab-stop" || part.focusMode === "roving" || part.focusMode === "native");
@@ -31216,11 +31277,11 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
       partAddress,
       (clickEv, cx) => {
         if (part.focusMode !== void 0) {
-          markHostFocusActivity(host2);
-          host2?.focusPart(partAddress, cx);
+          markHostFocusActivity(host);
+          host?.focusPart(partAddress, cx);
           part.onFocus?.();
         }
-        host2?.recordInteraction(partAddress, "pointer");
+        host?.recordInteraction(partAddress, "pointer");
         const revBefore = instance.store.version();
         part.press({
           source: "pointer",
@@ -31228,7 +31289,7 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
           modifiers: toKitModifiers(clickEv.modifiers),
           stopPropagation: () => cx.stop_propagation()
         });
-        notifyIfChangedOrPending(instance, revBefore, cx, notifyOnActivation, host2);
+        notifyIfChangedOrPending(instance, revBefore, cx, notifyOnActivation, host);
       },
       {
         suppressNativeClick: () => consumeSuppressedKeyboardClick(partAddress),
@@ -31237,13 +31298,13 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
           if (ptrDownFn !== void 0) {
             const revBefore = instance.store.version();
             ptrDownFn(toKitPointerButtonEvent(ev, cx));
-            notifyIfChangedOrPending(instance, revBefore, cx, false, host2);
+            notifyIfChangedOrPending(instance, revBefore, cx, false, host);
           }
         } : void 0,
         onMouseUp: ptrUpFn !== void 0 && !windowDrag ? (ev, cx) => {
           const revBefore = instance.store.version();
           ptrUpFn(toKitPointerButtonEvent(ev, cx));
-          notifyIfChangedOrPending(instance, revBefore, cx, false, host2);
+          notifyIfChangedOrPending(instance, revBefore, cx, false, host);
         } : void 0
       }
     );
@@ -31266,9 +31327,9 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
       if (!kitEv.isPropagationStopped() && canKeyboardActivate && shouldPressOnKey(part.role, keyEv)) {
         cx.stop_propagation();
         if (keyEv.is_held !== true) {
-          markHostFocusActivity(host2);
-          host2?.focusPart(partAddress, cx);
-          host2?.recordInteraction(partAddress, "keyboard");
+          markHostFocusActivity(host);
+          host?.focusPart(partAddress, cx);
+          host?.recordInteraction(partAddress, "keyboard");
           activated = true;
           part.press({
             source: "keyboard",
@@ -31281,16 +31342,16 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
       const nextFocusedKey = readInstanceFocusedKey(instance);
       if (nextFocusedKey !== null && nextFocusedKey !== prevFocusedKey) {
         const movedAddress = formatPartAddress(part.instanceId, part.slot, nextFocusedKey);
-        markHostFocusActivity(host2);
-        host2?.focusPart(movedAddress, cx);
-        host2?.recordInteraction(movedAddress, "keyboard");
+        markHostFocusActivity(host);
+        host?.focusPart(movedAddress, cx);
+        host?.recordInteraction(movedAddress, "keyboard");
       }
       notifyIfChangedOrPending(
         instance,
         revBefore,
         cx,
         notifyOnActivation && (activated || kitEv.isPropagationStopped()),
-        host2
+        host
       );
     });
   }
@@ -31301,7 +31362,7 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
       if (keyUpFn !== void 0) {
         const revBefore = instance.store.version();
         keyUpFn(toKitKeyEvent(keyEv, cx));
-        notifyIfChangedOrPending(instance, revBefore, cx, false, host2);
+        notifyIfChangedOrPending(instance, revBefore, cx, false, host);
       }
     });
   }
@@ -31312,7 +31373,7 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
       if (ptrDownFn !== void 0) {
         const revBefore = instance.store.version();
         ptrDownFn(toKitPointerButtonEvent(ev, cx));
-        notifyIfChangedOrPending(instance, revBefore, cx, false, host2);
+        notifyIfChangedOrPending(instance, revBefore, cx, false, host);
       }
     });
   }
@@ -31322,7 +31383,7 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
       if (windowDrag) clearClickGesture();
       const revBefore = instance.store.version();
       ptrUpFn(toKitPointerButtonEvent(ev, cx));
-      notifyIfChangedOrPending(instance, revBefore, cx, false, host2);
+      notifyIfChangedOrPending(instance, revBefore, cx, false, host);
     };
     if (windowDrag) el.on_window_mouse_up("left", up);
     else el.on_mouse_up("left", up);
@@ -31401,7 +31462,7 @@ function readInstanceFocusedKey(instance) {
   if (typeof state.focusedValue === "string") return state.focusedValue;
   return null;
 }
-function notifyIfChangedOrPending(instance, revBefore, cx, activated = false, host2) {
+function notifyIfChangedOrPending(instance, revBefore, cx, activated = false, host) {
   const changedNow = instance.store.version() !== revBefore;
   const stateNow = instance.getState();
   if (stateNow.pending === true && typeof cx.spawn === "function") {
@@ -31418,7 +31479,7 @@ function notifyIfChangedOrPending(instance, revBefore, cx, activated = false, ho
     });
   }
   if ((changedNow || activated) && typeof cx.notify === "function") {
-    host2?.scheduleFocusSync(cx);
+    host?.scheduleFocusSync(cx);
     cx.notify();
   }
 }
@@ -32651,7 +32712,7 @@ function renderKeyboardHint(context, options) {
   const { density, tooltip: tooltip3, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(keyboardHintPrimitive, primOpts, env, explicitInstance);
   const s = instance.getState();
-  const shared = { instance, context, density };
+  const shared2 = { instance, context, density };
   const keyNodes = [];
   for (let i = 0; i < s.keys.length; i += 1) {
     const keyLabel = s.keys[i];
@@ -32659,7 +32720,7 @@ function renderKeyboardHint(context, options) {
     if (i > 0 && s.joiner.length > 0) {
       keyNodes.push(
         renderPart({
-          ...shared,
+          ...shared2,
           part: instance.part("joiner", { id: `join-${i}` }),
           children: [s.joiner]
         })
@@ -32667,7 +32728,7 @@ function renderKeyboardHint(context, options) {
     }
     keyNodes.push(
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("keycap", { id: `k-${i}`, keyLabel }),
         container: "row",
         children: [keyLabel]
@@ -32675,18 +32736,18 @@ function renderKeyboardHint(context, options) {
     );
   }
   const keysEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("keys"),
     container: "row",
     children: keyNodes
   });
   const actionEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("action"),
     children: s.action.length > 0 ? [s.action] : []
   });
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     tooltip: tooltip3,
@@ -32991,15 +33052,15 @@ function renderMenu(context, options) {
   const instance = mountPrimitive(menuPrimitive, primOpts, env, explicitInstance);
   focusSyncCleanup.get(instance)?.();
   if (env.host !== void 0) {
-    const host2 = env.host;
+    const host = env.host;
     focusSyncCleanup.set(
       instance,
       instance.api.roving.onFocusRequest((targetKey) => {
         const slot = instance.api.slotOf(targetKey);
         if (slot !== void 0) {
           const addr = formatPartAddress(instance.id, slot, targetKey);
-          host2.focusPart(addr);
-          host2.recordInteraction(addr, "keyboard");
+          host.focusPart(addr);
+          host.recordInteraction(addr, "keyboard");
         }
       })
     );
@@ -33009,15 +33070,15 @@ function renderMenu(context, options) {
     if (item !== null) instance.part(item.slot, item.props);
   }
   const s = instance.getState();
-  const shared = { instance, context, density };
+  const shared2 = { instance, context, density };
   const rowNodes = options.items.map((entry) => {
     const kind = entry.kind ?? "action";
     if (kind === "separator") {
-      return renderPart({ ...shared, part: instance.part("separator", { id: entry.id }) });
+      return renderPart({ ...shared2, part: instance.part("separator", { id: entry.id }) });
     }
     if (kind === "label") {
       return renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("groupLabel", { id: entry.id }),
         children: entry.label !== void 0 ? [entry.label] : []
       });
@@ -33034,7 +33095,7 @@ function renderMenu(context, options) {
       density
     }) : null;
     return renderPart({
-      ...shared,
+      ...shared2,
       tone: props2.tone,
       part: instance.part(slot, props2),
       container: "row",
@@ -33043,27 +33104,27 @@ function renderMenu(context, options) {
       notifyOnActivation: true,
       children: [
         renderPart({
-          ...shared,
+          ...shared2,
           tone: props2.tone,
           part: instance.part("indicator", props2),
           container: "row",
           children: mark.length > 0 ? [mark] : []
         }),
         renderPart({
-          ...shared,
+          ...shared2,
           tone: props2.tone,
           part: instance.part("glyph", props2),
           container: "row",
           children: entry.glyph !== void 0 ? [entry.glyph] : []
         }),
         renderPart({
-          ...shared,
+          ...shared2,
           tone: props2.tone,
           part: instance.part("label", props2),
           children: [props2.label]
         }),
         renderPart({
-          ...shared,
+          ...shared2,
           tone: props2.tone,
           part: instance.part("shortcut", props2),
           container: "row",
@@ -33073,7 +33134,7 @@ function renderMenu(context, options) {
     });
   });
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     notifyOnActivation: true,
@@ -38898,7 +38959,9 @@ function renderEmptyRosterCard(t, onDemo) {
         description: "Running agents appear here when connected.",
         actionZone: onDemo ? button(t, {
           id: "agents-demo",
-          label: "View Demo",
+          icon: ICONS.replay,
+          label: "Demo",
+          tooltip: "View Demo",
           tone: "accent",
           onClick: onDemo
         }) : void 0
@@ -43307,7 +43370,9 @@ function renderTrayHeader(t, factoryId, cards, opts) {
     button(t, {
       variant: "compact",
       id: `inspect-unclassified-${factoryId}`,
-      label: "Inspect tray",
+      icon: ICONS.info,
+      label: "Inspect",
+      tooltip: "Inspect tray",
       tone: "ghost",
       size: "xs",
       selected: opts.selected,
@@ -43576,36 +43641,36 @@ function renderSkeleton(context, options) {
   } = options;
   const instance = mountPrimitive(skeletonPrimitive, primOpts, env, explicitInstance);
   const s = instance.getState();
-  const shared = {
+  const shared2 = {
     instance,
     context,
     variant: variant ?? "row",
     density
   };
   const imageEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("image"),
     container: "row",
     children: s.status === "loaded" && loadedImage !== void 0 ? [loadedImage] : []
   });
   const titleEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("title"),
     children: s.status === "loaded" && loadedTitle !== void 0 ? [loadedTitle] : []
   });
   const valueEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("value"),
     children: s.status === "loaded" && loadedValue !== void 0 ? [loadedValue] : []
   });
   const emptyEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("empty"),
     children: [emptyLabel ?? "No records"]
   });
   const textStack = titleEl !== null || valueEl !== null ? v_flex20().gap(env.tokens.space.s4).flex_1().min_w(env.tokens.space.s0).children([titleEl, valueEl].filter((n) => n !== null)) : null;
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     tooltip: tooltip3,
@@ -43654,7 +43719,8 @@ function previewHeader(props2, factory) {
         titleZone: div34().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.body).whitespace_normal().text_color(t.text).child(loadState.failure),
         actionZone: button(t, {
           id: "preview-retry",
-          label: "Try again",
+          icon: ICONS.refresh,
+          label: "Retry",
           variant: "compact",
           onClick: (cx) => {
             if (handlers.onRetryFactory) handlers.onRetryFactory(factory.id, cx);
@@ -43919,6 +43985,7 @@ function renderHeaderToolbar(props2, focusStation, activeFocusedPhase) {
       button(t, {
         variant: "compact",
         id: "factory-header-refresh",
+        icon: ICONS.refresh,
         label: "Refresh",
         tone: "quiet",
         size: "sm",
@@ -43945,7 +44012,9 @@ function renderFamilyBanner(props2, factory, fIdx) {
     actionZone: button(t, {
       variant: "compact",
       id: "clear-family-filter",
-      label: "Clear family",
+      icon: ICONS.close,
+      label: "Clear",
+      tooltip: "Clear family filter",
       tone: "gold",
       size: "md",
       onClick: (cx) => handlers.onClearFamily(cx)
@@ -43978,7 +44047,9 @@ function flowHeader(props2, factory, header, missing) {
         titleZone: div35().text_color(t.text).text_size(TEXT_SIZE.body).whitespace_normal().flex_1().min_w(SPACE.s0).child(unmatchedReason(missing)),
         actionZone: button(t, {
           id: "top-unclassified-jump",
+          icon: ICONS.info,
           label: "Inspect",
+          tooltip: "Inspect unclassified cards",
           variant: "compact",
           onClick: (cx) => handlers.onSelectUnclassified(factory.id, cx)
         })
@@ -44636,18 +44707,18 @@ function computeBarChartGeometry(categories, series, plotBox, options) {
   return { domain, ticks, categoryAnchors, bars };
 }
 function computePieChartGeometry(slices, options) {
-  const positive = slices.map((s) => ({
+  const positive2 = slices.map((s) => ({
     ...s,
     value: Number.isFinite(s.value) && s.value > 0 ? s.value : 0
   }));
-  const total = positive.reduce((sum, item) => sum + item.value, 0);
+  const total = positive2.reduce((sum, item) => sum + item.value, 0);
   const outerR = Math.max(1, options.outerRadius);
   const innerR = Math.max(0, Math.min(outerR - 1, options.innerRadius ?? 0));
-  const nonZeroCount = positive.filter((s) => s.value > 0).length;
+  const nonZeroCount = positive2.filter((s) => s.value > 0).length;
   const padAngle = nonZeroCount > 1 ? Math.max(0, options.padAngleRad ?? 0.02) : 0;
   const steps = Math.max(8, Math.round(options.stepsPerSlice ?? 24));
   let cursor = -Math.PI / 2;
-  const built = positive.map((item, idx) => {
+  const built = positive2.map((item, idx) => {
     const fraction = total > 0 ? item.value / total : 0;
     const sweep = fraction * Math.PI * 2;
     const startAngleRad = cursor + (sweep > padAngle ? padAngle / 2 : 0);
@@ -45356,7 +45427,7 @@ function renderBarChart(context, options) {
   const instance = mountPrimitive(barChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens4 = env.tokens;
-  const shared = {
+  const shared2 = {
     instance,
     context,
     density
@@ -45364,13 +45435,13 @@ function renderBarChart(context, options) {
   const headerNode = buildChartHeaderNode(options.id, options.title, options.subtitle, tokens4);
   if (!state.hasData) {
     const emptyNode = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("empty"),
       container: "column",
       children: [state.emptyLabel]
     });
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("root"),
       container: "column",
       children: [headerNode, emptyNode]
@@ -45465,7 +45536,7 @@ function renderBarChart(context, options) {
     );
   }
   const plotFrameNode = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("plotFrame"),
     container: "div",
     focused,
@@ -45478,7 +45549,7 @@ function renderBarChart(context, options) {
   const legendNode = state.showLegend ? buildLegendNode(options.id, seriesMeta, instance, context, density, tokens4) : null;
   const tooltipSubtitle = state.mode === "stacked" && activeIndex !== null ? buildStackedTooltipSubtitle(options.series, activeIndex, options.unit, options.formatValue) : void 0;
   const tooltipNode = state.showTooltip && activeIndex !== null ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("tooltipSlot"),
     container: "column",
     children: [
@@ -45498,7 +45569,7 @@ function renderBarChart(context, options) {
     ]
   }) : null;
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [headerNode, legendNode, plotFrameNode, tooltipNode]
@@ -46772,7 +46843,9 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
       tone: "default",
       size: "md",
       id: "factory-add",
-      label: "+ Add factory",
+      icon: ICONS.plus,
+      label: "Factory",
+      tooltip: "Add factory",
       onClick: add
     })
   );
@@ -46906,7 +46979,9 @@ function factoryCard(t, row2, w, sky, now, focus2, open, retry, look) {
       button(t, {
         variant: "compact",
         id: `factory-retry-${f.id}`,
-        label: "Try now",
+        icon: ICONS.refresh,
+        label: "Retry",
+        tooltip: "Read this board again now",
         tone: "quiet",
         size: "sm",
         onClick: (cx) => {
@@ -47403,7 +47478,7 @@ function renderAttentionInspector(props2, items) {
     );
     for (const agent of failed) {
       const age = formatAgeLabel(agent.sinceMs, props2.nowMs, agent.sinceSource);
-      const host2 = isHostUnavailable(agent, props2.index) ? `${agent.machineName} · Last known` : agent.machineName;
+      const host = isHostUnavailable(agent, props2.index) ? `${agent.machineName} · Last known` : agent.machineName;
       body.push(
         card2(t, {
           id: `failed-item-${agent.id}`,
@@ -47414,7 +47489,7 @@ function renderAttentionInspector(props2, items) {
           itemZones: [
             div49().text_color(t.text).child(bodyLabel(agent)),
             div49().text_color(t.textMuted).text_size(TEXT_SIZE.compact).child(
-              `${host2} · ${agent.address} · ${agent.sinceMs === null ? "Time unknown" : age}`
+              `${host} · ${agent.address} · ${agent.sinceMs === null ? "Time unknown" : age}`
             ),
             ...agent.currentTask ? [
               div49().text_color(t.textMuted).text_size(TEXT_SIZE.compact).truncate().child(agent.currentTask)
@@ -47422,7 +47497,9 @@ function renderAttentionInspector(props2, items) {
             button(t, {
               variant: "action",
               id: `failed-inspect-${agent.id}`,
+              icon: ICONS.info,
               label: "Inspect",
+              tooltip: "Inspect agent",
               onClick: (cx) => props2.handlers.onZoomPlanet(agent.id, cx)
             })
           ]
@@ -47500,25 +47577,27 @@ function renderAttentionCardHeader(props2, item) {
 function renderAttentionCardActions(props2, item) {
   const { t, index, handlers } = props2;
   const planet2 = index.bodyById.get(item.bodyId);
-  const assist = props2.attentionAssistFor(planet2 !== void 0);
+  const terminal = props2.attentionTerminalFor(planet2);
   return h_flex34().gap(SPACE.s6).pt(SPACE.s2).child(
     button(t, {
       variant: "action",
       id: `needs-inspect-${item.id}`,
+      icon: ICONS.info,
       label: "Inspect",
+      tooltip: "Inspect agent",
       onClick: (cx) => handlers.onZoomPlanet(item.bodyId, cx)
     })
   ).child(
     button(t, {
       variant: "action",
-      id: `needs-assist-${item.id}`,
-      icon: ICONS.assist,
-      label: "Assist",
+      id: `needs-terminal-${item.id}`,
+      icon: ICONS.terminal,
+      label: "Terminal",
       danger: true,
-      disabled: !assist.available,
-      tooltip: actionTooltip(assist),
+      disabled: !terminal.available,
+      tooltip: actionTooltip(terminal),
       onClick: (cx) => {
-        if (planet2) handlers.onAssistAgent(planet2, cx);
+        if (planet2) handlers.onOpenTerminal(planet2, cx);
       }
     })
   );
@@ -48065,7 +48144,8 @@ function bodySystem(props2, planet2, parent, moons, pictures) {
     stage.child(
       button(t, {
         id: `orbit-up-${planet2.id}`,
-        label: `↑ Back to ${parent.label}`,
+        icon: ICONS.back,
+        label: "Parent",
         tooltip: `Inspect parent · ${parent.label}`,
         onClick: (cx) => handlers.onSelectPlanet(parent.id, cx)
       })
@@ -48104,8 +48184,9 @@ function renderBodyInspector(props2, planet2) {
     ...props2.fromTree && index.systemById.has(planet2.systemId) ? [
       button(t, {
         id: "insp-open-system",
-        label: "Open system",
-        icon: ICONS.focus,
+        label: "System",
+        tooltip: "Open system",
+        icon: ICONS.zoom,
         size: "sm",
         onClick: (cx) => props2.handlers.onZoomSystem(planet2.systemId, cx)
       })
@@ -48163,7 +48244,9 @@ function renderStatusSection(props2, planet2) {
       (el) => el.child(
         button(t, {
           id: "insp-zoom-planet",
+          icon: ICONS.zoom,
           label: "Zoom",
+          tooltip: "Zoom to this planet",
           tone: "ghost",
           size: "compact",
           layout: "none",
@@ -48335,27 +48418,17 @@ function renderHistorySection(t, planet2) {
 }
 function renderBodyActionFooter(props2, planet2) {
   const { t, handlers } = props2;
-  const actions = props2.bodyActionsFor(planet2);
+  const actions2 = props2.bodyActionsFor(planet2);
   return h_flex37().w_full().gap(SPACE.s6).child(
     button(t, {
       variant: "action",
-      id: "act-peek",
-      icon: ICONS.peek,
-      label: "Peek",
-      disabled: !actions.peek.available,
-      tooltip: actionTooltip(actions.peek),
-      onClick: (cx) => handlers.onPeekAgent(planet2, cx)
-    })
-  ).child(
-    button(t, {
-      variant: "action",
-      id: "act-assist",
-      icon: ICONS.assist,
-      label: "Assist",
+      id: "act-terminal",
+      icon: ICONS.terminal,
+      label: "Terminal",
       danger: planet2.status === "blocked",
-      disabled: !actions.assist.available,
-      tooltip: actionTooltip(actions.assist),
-      onClick: (cx) => handlers.onAssistAgent(planet2, cx)
+      disabled: !actions2.terminal.available,
+      tooltip: actionTooltip(actions2.terminal),
+      onClick: (cx) => handlers.onOpenTerminal(planet2, cx)
     })
   ).child(
     button(t, {
@@ -48363,8 +48436,8 @@ function renderBodyActionFooter(props2, planet2) {
       id: "act-focus",
       icon: ICONS.focus,
       label: "Focus",
-      disabled: !actions.focus.available,
-      tooltip: actionTooltip(actions.focus),
+      disabled: !actions2.focus.available,
+      tooltip: actionTooltip(actions2.focus),
       onClick: (cx) => handlers.onFocusAgent(planet2, cx)
     })
   ).child(
@@ -48372,10 +48445,10 @@ function renderBodyActionFooter(props2, planet2) {
       variant: "action",
       id: "act-pin",
       icon: ICONS.pin,
-      label: actions.pin.label,
-      active: actions.pin.active,
-      disabled: !actions.pin.availability.available,
-      tooltip: actionTooltip(actions.pin.availability),
+      label: actions2.pin.label,
+      active: actions2.pin.active,
+      disabled: !actions2.pin.availability.available,
+      tooltip: actionTooltip(actions2.pin.availability),
       onClick: (cx) => handlers.onTogglePinAgent(planet2, cx)
     })
   );
@@ -48578,10 +48651,10 @@ function renderCheckbox(context, options) {
     ...primOpts
   } = options;
   const instance = mountPrimitive(checkboxPrimitive, primOpts, env, explicitInstance);
-  const shared = { instance, context, tone, density, size: size2 };
+  const shared2 = { instance, context, tone, density, size: size2 };
   const currentChecked = instance.getState().checked;
   const indicatorEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("indicator"),
     styleOverride: {
       opacity: currentChecked === false ? env.tokens.opacity.transparent : env.tokens.opacity.full,
@@ -48593,29 +48666,29 @@ function renderCheckbox(context, options) {
     children: [currentChecked === "indeterminate" ? "−" : "✓"]
   });
   const boxEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("box"),
     container: "row",
     children: [indicatorEl]
   });
   const labelEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("label"),
     children: options.label !== void 0 ? [options.label] : []
   });
   const descEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("description"),
     children: options.description !== void 0 ? [options.description] : []
   });
   const spinnerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("spinner"),
     pendingIndicator: true
   });
   const textColumn = labelEl !== null && descEl !== null ? v_flex35().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     focused,
@@ -48959,7 +49032,8 @@ function renderIssueReading(props2, reading) {
       button(t, {
         id: "issue-retry",
         variant: "compact",
-        label: "Try again",
+        icon: ICONS.refresh,
+        label: "Retry",
         onClick: (cx) => props2.handlers.onSelectIssue(
           reading.factoryId,
           reading.cardId,
@@ -49058,7 +49132,8 @@ function renderCardBackButton(props2, factory, card3, fromStation) {
   return button(t, {
     id: "issue-back-lane",
     icon: ICONS.back,
-    label: `Back to ${fromStation.label} station`,
+    label: "Back",
+    tooltip: `Back to ${fromStation.label} station`,
     tone: "subtle",
     size: "banner",
     layout: "none",
@@ -49228,7 +49303,8 @@ function renderCardActions(props2, factoryIndex, card3, familyTargetKey) {
     button(t, {
       variant: "action",
       id: "iss-show-family",
-      label: "Show family",
+      icon: ICONS.tree,
+      label: "Family",
       active: familyTargetKey !== null && props2.familyKey === familyTargetKey,
       disabled: familyTargetKey === null,
       tooltip: familyTargetKey === null ? "Card has no parent or child family on this board" : `Highlight parent ${formatCardRefLabel(familyTargetKey, card3.repository, factoryIndex.ambiguousNumbers)} and its children across stations`,
@@ -49240,9 +49316,10 @@ function renderCardActions(props2, factoryIndex, card3, familyTargetKey) {
     button(t, {
       variant: "action",
       id: "iss-locate-agent",
-      label: "Locate agent",
+      icon: ICONS.zoom,
+      label: "Agent",
       disabled: card3.bodyId === null,
-      tooltip: card3.bodyId === null ? CARD_AGENT_UNAVAILABLE_TOOLTIP : "Visit agent planet",
+      tooltip: card3.bodyId === null ? CARD_AGENT_UNAVAILABLE_TOOLTIP : "Locate agent planet",
       onClick: (cx) => {
         if (card3.bodyId) handlers.onZoomPlanet(card3.bodyId, cx);
       }
@@ -49251,7 +49328,8 @@ function renderCardActions(props2, factoryIndex, card3, familyTargetKey) {
     button(t, {
       variant: "action",
       id: "iss-open-gh",
-      label: props2.issue ? "Open on GitHub" : "GitHub",
+      icon: ICONS.brandGithub,
+      label: "GitHub",
       disabled: !ghAction.available,
       tooltip: actionTooltip(ghAction),
       onClick: (cx) => {
@@ -49376,7 +49454,9 @@ function renderEventInspector(props2, ev) {
   const footer = ev.bodyId !== null ? button(t, {
     variant: "action",
     id: "ev-goto-agent",
-    label: "Inspect agent",
+    icon: ICONS.info,
+    label: "Inspect",
+    tooltip: "Inspect agent",
     onClick: (cx) => {
       if (ev.bodyId) handlers.onSelectPlanet(ev.bodyId, cx);
     }
@@ -49408,7 +49488,9 @@ function renderExchangeInspector(props2, ex) {
     button(t, {
       variant: "action",
       id: "ex-goto-from",
+      icon: ICONS.info,
       label: "Sender",
+      tooltip: "Inspect sender",
       disabled: !fromAvailable,
       onClick: (cx) => handlers.onSelectPlanet(ex.fromId, cx)
     })
@@ -49416,7 +49498,9 @@ function renderExchangeInspector(props2, ex) {
     button(t, {
       variant: "action",
       id: "ex-goto-to",
+      icon: ICONS.info,
       label: "Recipient",
+      tooltip: "Inspect recipient",
       disabled: !toAvailable,
       onClick: (cx) => handlers.onSelectPlanet(ex.toId, cx)
     })
@@ -49448,7 +49532,9 @@ function renderMachineInspector(props2, machine) {
   const footer = button(t, {
     variant: "action",
     id: "insp-zoom-machine",
-    label: "View machine",
+    icon: ICONS.zoom,
+    label: "Machine",
+    tooltip: "View machine",
     onClick: (cx) => handlers.onZoomMachine(machine.id, cx)
   });
   return inspectorFrame(
@@ -49815,6 +49901,7 @@ function renderExitPageButton(t, options) {
   const { id, label: label3, tooltip: tooltip3, enabled, direction, exitWindow, handlers } = options;
   return button(t, {
     id,
+    icon: direction < 0 ? ICONS.chevronLeft : ICONS.chevronRight,
     label: label3,
     tone: "muted",
     size: "xs",
@@ -50134,7 +50221,9 @@ function renderSystemInspector(props2, sys) {
   const footer = button(t, {
     variant: "action",
     id: "insp-zoom-sys",
-    label: "Open system",
+    icon: ICONS.zoom,
+    label: "System",
+    tooltip: "Open system",
     onClick: (cx) => handlers.onZoomSystem(sys.id, cx)
   });
   return inspectorFrame(props2, sys.name, `System · ${sys.machineName}`, body, footer);
@@ -51098,9 +51187,13 @@ function renderBackgrounds(t, width, controls, reduced, toggleMotion, scroll) {
   const column = v_flex52().w_full().max_w(680).gap(SPACE.s12);
   if (controls.failed)
     column.child(
+      div76().text_color(t.textMuted).text_size(TEXT_SIZE.body).child("Could not sync backgrounds.")
+    ).child(
       button(t, {
         id: "background-retry",
-        label: "Could not sync backgrounds. Retry",
+        icon: ICONS.refresh,
+        label: "Retry",
+        tooltip: "Sync backgrounds again",
         onClick: (cx) => controls.update({}, cx)
       })
     );
@@ -51295,33 +51388,33 @@ function renderSwitch(context, options) {
     env,
     options.instance
   );
-  const shared = {
+  const shared2 = {
     instance,
     context,
     tone: options.tone,
     density: options.density,
     size: options.size
   };
-  const thumbEl = renderPart({ ...shared, part: instance.part("thumb") });
-  const trackEl = renderPart({ ...shared, part: instance.part("track"), children: [thumbEl] });
+  const thumbEl = renderPart({ ...shared2, part: instance.part("thumb") });
+  const trackEl = renderPart({ ...shared2, part: instance.part("track"), children: [thumbEl] });
   const labelEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("label"),
     children: options.label !== void 0 ? [options.label] : []
   });
   const descEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("description"),
     children: options.description !== void 0 ? [options.description] : []
   });
   const spinnerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("spinner"),
     pendingIndicator: true
   });
   const textColumn = labelEl !== null && descEl !== null ? v_flex53().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     focused: options.focused,
@@ -51390,7 +51483,8 @@ function renderSettingsDataSection(props2) {
         contentZone: div78().flex_1().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.text).child(AGENT_USAGE_SAVE_ERROR_MESSAGE),
         actionZone: button(t, {
           id: AGENT_USAGE_RETRY_SAVE_ID,
-          label: "Try again",
+          icon: ICONS.refresh,
+          label: "Retry",
           size: "sm",
           tone: "accent",
           focused: focusedMemberId === AGENT_USAGE_RETRY_SAVE_ID,
@@ -51603,14 +51697,15 @@ function requestMark(t, count, unavailable = false, options) {
     ...options?.tooltip !== null && options?.tooltip !== void 0 ? { tooltip: options.tooltip } : {}
   });
 }
-function drillButton(t, id, what, action) {
+function drillButton(t, id, what, tooltip3, action) {
   return button(t, {
     variant: "inline",
     id,
-    icon: ICONS.focus,
+    icon: ICONS.zoom,
     label: what,
+    tooltip: tooltip3,
     onClick: action
-  });
+  }).accessibility_label(tooltip3);
 }
 
 // src/mods/simian-space/views/universe/parts/machine-card.ts
@@ -51797,7 +51892,7 @@ function renderMachineFooter(t, machine, systemCount, zoom) {
       tone: "link",
       onToggle: zoom
     }) : div81().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(machine.gpuUtilization ?? "")
-  ).child(drillButton(t, `zoom-${machine.id}`, "View machine", zoom));
+  ).child(drillButton(t, `zoom-${machine.id}`, "Machine", "View machine", zoom));
 }
 
 // src/mods/simian-space/views/universe/parts/system-card.ts
@@ -51964,7 +52059,7 @@ function renderSystemSummaryCard(props2, sys) {
           sysAttentionSummary.allUnavailable,
           sysAttentionTooltip !== null ? { id: `sys-req-${sys.id}`, tooltip: sysAttentionTooltip } : void 0
         ) : div83()
-      ).child(drillButton(t, `zoom-${sys.id}`, "Open system", zoom))
+      ).child(drillButton(t, `zoom-${sys.id}`, "System", "Open system", zoom))
     ]
   });
 }
@@ -52396,19 +52491,7 @@ function renderPeerColumn(t, planet2, opts) {
         )
       ] : [],
       renderPeerTaskPreview(t, planet2),
-      ...opts.peek ? [
-        button(t, {
-          id: `system-peek-${planet2.id}`,
-          label: "Look at terminal",
-          size: "xs",
-          disabled: !opts.canPeek?.(planet2),
-          tooltip: opts.canPeek?.(planet2) ? "Read-only terminal preview" : "Live terminal unavailable",
-          onClick: (cx) => {
-            cx.stop_propagation();
-            opts.peek?.(planet2, cx);
-          }
-        })
-      ] : [],
+      ...opts.openTerminal ? [renderTerminalActions(t, planet2, opts)] : [],
       renderPeerFooter(t, planet2, blockedSuffix, opts.hostUnavailable, opts.handlers)
     ]
   });
@@ -52457,6 +52540,38 @@ function renderPeerMetricsPlate(t, planet2, modelLine, opts) {
     planet2.contextUsed === null ? h_flex59().w_full().justify_between().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("CTX").h(26).child(opts.usage === "off" ? "Off" : "Not reported") : contextMeter(t, planet2.contextUsed, planet2.contextCapacity, true, opts.usage)
   );
 }
+function renderTerminalActions(t, planet2, opts) {
+  const unknown = { available: false, reason: "Live terminal unavailable" };
+  const terminal = opts.terminalAction?.(planet2) ?? unknown;
+  const focus2 = opts.focusAction?.(planet2) ?? unknown;
+  return h_flex59().justify_center().flex_wrap().gap(SPACE.s4).child(
+    button(t, {
+      id: `system-terminal-${planet2.id}`,
+      icon: ICONS.terminal,
+      label: "Terminal",
+      size: "xs",
+      disabled: !terminal.available,
+      tooltip: actionTooltip(terminal),
+      onClick: (cx) => {
+        cx.stop_propagation();
+        opts.openTerminal?.(planet2, cx);
+      }
+    }).accessibility_label("Open terminal")
+  ).child(
+    button(t, {
+      id: `system-focus-${planet2.id}`,
+      icon: ICONS.focus,
+      label: "Focus",
+      size: "xs",
+      disabled: !focus2.available,
+      tooltip: focus2.available ? "Show this terminal in the terminal area" : focus2.reason,
+      onClick: (cx) => {
+        cx.stop_propagation();
+        opts.focusAgent?.(planet2, cx);
+      }
+    }).accessibility_label("Show this terminal in the terminal area")
+  );
+}
 function renderPeerHeading(t, planet2, heading, subtitle, compactCard) {
   return v_flex58().w_full().items_center().gap(SPACE.s2).child(
     h_flex59().max_w_full().items_center().gap(SPACE.s5).child(
@@ -52482,13 +52597,14 @@ function renderPeerFooter(t, planet2, blockedSuffix, hostUnavailable, handlers) 
     })
   ).child(
     button(t, {
-      variant: "chip",
       id: `zoom-planet-${planet2.id}`,
+      icon: ICONS.zoom,
       label: "Zoom",
       tone: "ghost",
       size: "xs",
+      tooltip: "Zoom to this planet",
       onClick: (cx) => handlers.onZoomPlanet(planet2.id, cx)
-    })
+    }).accessibility_label("Zoom to this planet")
   );
 }
 
@@ -52497,9 +52613,10 @@ import { h_flex as h_flex60, v_flex as v_flex59 } from "gpui-base";
 import { div as div87 } from "gpui-kit";
 function renderParentJumpLink(t, parent, onZoomPlanet) {
   return button(t, {
-    variant: "chip",
     id: "jump-parent-planet",
-    label: `Parent planet: ${parent.label} (${parent.address}) ->`,
+    icon: ICONS.back,
+    label: parent.label,
+    tooltip: `Parent planet: ${parent.label} (${parent.address})`,
     tone: "quiet",
     size: "md",
     onClick: (cx) => onZoomPlanet(parent.id, cx)
@@ -52588,9 +52705,10 @@ function renderPlanetScale(props2) {
     ),
     ...props2.selection.kind === "none" ? [
       button(t, {
-        variant: "chip",
         id: "planet-details",
-        label: "Inspect agent",
+        icon: ICONS.info,
+        label: "Inspect",
+        tooltip: "Inspect agent",
         tone: "ghost",
         size: "xs",
         onClick: (cx) => handlers.onSelectPlanet(planet2.id, cx)
@@ -53171,8 +53289,10 @@ function buildPeerGridItems(props2, visiblePeers, hiddenPeers, showAllPeers, tot
     const shuttleBetween = shuttleByPeerIdx.get(idx);
     const card3 = renderPeerColumn(t, peer, {
       pictures: props2.pictures,
-      peek: props2.peek,
-      canPeek: props2.canPeek,
+      openTerminal: props2.openTerminal,
+      terminalAction: props2.terminalAction,
+      focusAgent: props2.focusAgent,
+      focusAction: props2.focusAction,
       frameSize: gridLayout.frameSize,
       cardWidth: gridLayout.cardWidth,
       compactCard: gridLayout.compactCard,
@@ -53280,10 +53400,10 @@ import {
 import { div as div95 } from "gpui-kit";
 var WIRED_INPUT_STATES = /* @__PURE__ */ new WeakMap();
 var ACTIVE_HOST_TEXT_BINDING = /* @__PURE__ */ new WeakMap();
-function isHostedEditorFocused(host2, address, disabled, stateFocused, showcaseFocused) {
+function isHostedEditorFocused(host, address, disabled, stateFocused, showcaseFocused) {
   if (disabled) return false;
-  if (host2 !== void 0 && hasHostFocusActivity(host2)) {
-    return host2.isPartFocused(address);
+  if (host !== void 0 && hasHostFocusActivity(host)) {
+    return host.isPartFocused(address);
   }
   return showcaseFocused === true || stateFocused;
 }
@@ -53300,29 +53420,29 @@ function createHostedSelectionSource(instance, readValue) {
   };
 }
 function renderHostedInputEditor(options) {
-  const { tokens: tokens4, host: host2, address } = options;
+  const { tokens: tokens4, host, address } = options;
   const disabled = options.disabled === true;
   const readOnly = options.readOnly === true;
   const placeholder = options.placeholder ?? "";
-  const activeState = options.inputState ?? host2?.getInputState(address);
-  if (!disabled && host2 !== void 0) {
-    host2.registerTabStop({
+  const activeState = options.inputState ?? host?.getInputState(address);
+  if (!disabled && host !== void 0) {
+    host.registerTabStop({
       address,
       isTextEditor: true,
       onFocus: () => {
-        const state = options.inputState ?? host2.ensureInputState(address, {
+        const state = options.inputState ?? host.ensureInputState(address, {
           placeholder,
           value: options.value
         });
         const binding = syncInputStateInEvent(state, options);
-        claimHostTextFocus(host2, address, binding);
-        host2.focusEditorPart(address);
+        claimHostTextFocus(host, address, binding);
+        host.focusEditorPart(address);
         state.focus();
         options.onFocusChange?.(true);
       },
       onBlur: () => {
-        const current = options.inputState ?? host2.getInputState(address);
-        releaseHostTextFocus(host2, address);
+        const current = options.inputState ?? host.getInputState(address);
+        releaseHostTextFocus(host, address);
         current?.blur();
         options.onFocusChange?.(false);
       }
@@ -53333,10 +53453,10 @@ function renderHostedInputEditor(options) {
     const liveEl = h_flex67().id(options.id).flex_1().min_w(tokens4.space.s0).items_center().on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
       options.onPointerDown?.();
-      if (host2 !== void 0) {
-        claimHostTextFocus(host2, address, binding);
-        host2.focusEditorPart(address);
-        host2.recordInteraction(address, "pointer");
+      if (host !== void 0) {
+        claimHostTextFocus(host, address, binding);
+        host.focusEditorPart(address);
+        host.recordInteraction(address, "pointer");
       }
       options.onFocusChange?.(true);
       cx.notify();
@@ -53345,18 +53465,18 @@ function renderHostedInputEditor(options) {
     return liveEl;
   }
   const display = renderPreviewLine(options, false);
-  if (!disabled && host2 !== void 0) {
+  if (!disabled && host !== void 0) {
     display.on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
       options.onPointerDown?.();
-      const created = host2.ensureInputState(address, {
+      const created = host.ensureInputState(address, {
         placeholder,
         value: options.value
       });
       const binding = syncInputStateInEvent(created, options);
-      claimHostTextFocus(host2, address, binding);
-      host2.focusEditorPart(address);
-      host2.recordInteraction(address, "pointer");
+      claimHostTextFocus(host, address, binding);
+      host.focusEditorPart(address);
+      host.recordInteraction(address, "pointer");
       created.focus();
       options.onFocusChange?.(true);
       cx.notify();
@@ -53369,30 +53489,30 @@ function renderHostedInputEditor(options) {
   return display;
 }
 function renderHostedTextareaEditor(options) {
-  const { tokens: tokens4, host: host2, address } = options;
+  const { tokens: tokens4, host, address } = options;
   const disabled = options.disabled === true;
   const readOnly = options.readOnly === true;
   const placeholder = options.placeholder ?? "";
-  const activeState = options.textareaState ?? host2?.getTextareaState(address);
-  if (!disabled && host2 !== void 0) {
-    host2.registerTabStop({
+  const activeState = options.textareaState ?? host?.getTextareaState(address);
+  if (!disabled && host !== void 0) {
+    host.registerTabStop({
       address,
       isTextEditor: true,
       onFocus: () => {
-        const state = options.textareaState ?? host2.ensureTextareaState(address, {
+        const state = options.textareaState ?? host.ensureTextareaState(address, {
           placeholder,
           value: options.value,
           rows: options.rows
         });
         const binding = syncTextareaStateInEvent(state, options);
-        claimHostTextFocus(host2, address, binding);
-        host2.focusEditorPart(address);
+        claimHostTextFocus(host, address, binding);
+        host.focusEditorPart(address);
         state.focus();
         options.onFocusChange?.(true);
       },
       onBlur: () => {
-        const current = options.textareaState ?? host2.getTextareaState(address);
-        releaseHostTextFocus(host2, address);
+        const current = options.textareaState ?? host.getTextareaState(address);
+        releaseHostTextFocus(host, address);
         current?.blur();
         options.onFocusChange?.(false);
       }
@@ -53403,10 +53523,10 @@ function renderHostedTextareaEditor(options) {
     const liveEl = div95().id(options.id).w_full().min_w(tokens4.space.s0).on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
       options.onPointerDown?.();
-      if (host2 !== void 0) {
-        claimHostTextFocus(host2, address, binding);
-        host2.focusEditorPart(address);
-        host2.recordInteraction(address, "pointer");
+      if (host !== void 0) {
+        claimHostTextFocus(host, address, binding);
+        host.focusEditorPart(address);
+        host.recordInteraction(address, "pointer");
       }
       options.onFocusChange?.(true);
       cx.notify();
@@ -53415,19 +53535,19 @@ function renderHostedTextareaEditor(options) {
     return liveEl;
   }
   const display = renderPreviewLine(options, options.softWrap !== false);
-  if (!disabled && host2 !== void 0) {
+  if (!disabled && host !== void 0) {
     display.on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
       options.onPointerDown?.();
-      const created = host2.ensureTextareaState(address, {
+      const created = host.ensureTextareaState(address, {
         placeholder,
         value: options.value,
         rows: options.rows
       });
       const binding = syncTextareaStateInEvent(created, options);
-      claimHostTextFocus(host2, address, binding);
-      host2.focusEditorPart(address);
-      host2.recordInteraction(address, "pointer");
+      claimHostTextFocus(host, address, binding);
+      host.focusEditorPart(address);
+      host.recordInteraction(address, "pointer");
       created.focus();
       options.onFocusChange?.(true);
       cx.notify();
@@ -53439,22 +53559,22 @@ function renderHostedTextareaEditor(options) {
   recordElementTabStops(display, disabled ? null : address);
   return display;
 }
-function claimHostTextFocus(host2, address, binding) {
-  if (host2 === void 0) return;
-  markHostFocusActivity(host2);
-  const prev = ACTIVE_HOST_TEXT_BINDING.get(host2);
+function claimHostTextFocus(host, address, binding) {
+  if (host === void 0) return;
+  markHostFocusActivity(host);
+  const prev = ACTIVE_HOST_TEXT_BINDING.get(host);
   if (prev !== void 0 && prev.address !== address) {
     prev.binding.onFocusChange?.(false);
   }
-  ACTIVE_HOST_TEXT_BINDING.set(host2, { address, binding });
+  ACTIVE_HOST_TEXT_BINDING.set(host, { address, binding });
 }
-function releaseHostTextFocus(host2, address) {
-  if (host2 === void 0) return;
-  if (ACTIVE_HOST_TEXT_BINDING.get(host2)?.address === address) {
-    ACTIVE_HOST_TEXT_BINDING.delete(host2);
+function releaseHostTextFocus(host, address) {
+  if (host === void 0) return;
+  if (ACTIVE_HOST_TEXT_BINDING.get(host)?.address === address) {
+    ACTIVE_HOST_TEXT_BINDING.delete(host);
   }
 }
-function ensureWiredState(state, host2, address, options) {
+function ensureWiredState(state, host, address, options) {
   const existing = WIRED_INPUT_STATES.get(state);
   if (existing !== void 0) {
     existing.readOnly = options.readOnly === true;
@@ -53498,7 +53618,7 @@ function ensureWiredState(state, host2, address, options) {
     const next = state.value();
     const sel = state.selected_range();
     binding.committedValue = next;
-    host2?.recordInteraction(address, "keyboard");
+    host?.recordInteraction(address, "keyboard");
     binding.onValueChange(next);
     binding.onSelectionChange?.([sel.start, sel.end]);
     cx.notify();
@@ -53506,13 +53626,13 @@ function ensureWiredState(state, host2, address, options) {
   state.on("submit", (ev, cx) => {
     const sel = state.selected_range();
     binding.onSelectionChange?.([sel.start, sel.end]);
-    host2?.recordInteraction(address, "keyboard");
+    host?.recordInteraction(address, "keyboard");
     binding.onSubmit?.({ shift: ev.shift === true });
     cx.notify();
   });
   state.on("focus", (_ev, cx) => {
-    claimHostTextFocus(host2, address, binding);
-    host2?.focusEditorPart(address);
+    claimHostTextFocus(host, address, binding);
+    host?.focusEditorPart(address);
     applyPendingSelectionInEvent(state, binding, binding.pendingSelectionRequest);
     const sel = state.selected_range();
     binding.onSelectionChange?.([sel.start, sel.end]);
@@ -53522,8 +53642,8 @@ function ensureWiredState(state, host2, address, options) {
   state.on("blur", (_ev, cx) => {
     const sel = state.selected_range();
     binding.onSelectionChange?.([sel.start, sel.end]);
-    releaseHostTextFocus(host2, address);
-    host2?.blurPart(address);
+    releaseHostTextFocus(host, address);
+    host?.blurPart(address);
     binding.onFocusChange?.(false);
     cx.notify();
   });
@@ -54174,7 +54294,7 @@ function renderInput(context, opts) {
   );
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, addr, s.disabled, s.focused, opts.focused);
-  const shared = { instance, context, tone: opts.tone, density: opts.density };
+  const shared2 = { instance, context, tone: opts.tone, density: opts.density };
   const surface2 = renderHostedInputEditor({
     id: `${opts.id}-surface`,
     address: addr,
@@ -54206,28 +54326,28 @@ function renderInput(context, opts) {
     states: ["busy"]
   }) : null;
   const fieldEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("field"),
     container: "row",
     focused: isFocused,
     tooltip: opts.tooltip,
     children: [
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("leading"),
         container: "row",
         children: [leading]
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("editor"),
         container: "row",
         focused: isFocused,
         children: [surface2]
       }),
-      renderPart({ ...shared, part: instance.part("clear"), container: "row", children: ["×"] }),
+      renderPart({ ...shared2, part: instance.part("clear"), container: "row", children: ["×"] }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("trailing"),
         container: "row",
         children: [pendingMark, trailing]
@@ -54236,12 +54356,12 @@ function renderInput(context, opts) {
   });
   const msgPart = instance.part("message");
   const messageEl = renderPart({
-    ...shared,
+    ...shared2,
     part: s.invalid ? { ...msgPart, role: "alert" } : msgPart,
     children: s.validationMessage.length > 0 ? [s.validationMessage] : []
   });
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [fieldEl, messageEl]
@@ -54495,26 +54615,26 @@ function renderSlider(context, options) {
   const thumbTop = -Math.round((thumbSize - env.tokens.control.sliderTrackH) / 2);
   const fillWidth = ratio <= 0 ? 0 : Math.round(thumbLeft + thumbSize / 2);
   const dragging = instance.getState().dragOffset !== null;
-  const shared = { instance, context, tone, density, reducedMotion: dragging || env.reducedMotion };
+  const shared2 = { instance, context, tone, density, reducedMotion: dragging || env.reducedMotion };
   const trackEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("track"),
     container: "column",
     windowDrag: dragging,
     styleOverride: { width: trackWidth },
     children: [
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("rail"),
         styleOverride: { width: trackWidth },
         children: [
           renderPart({
-            ...shared,
+            ...shared2,
             part: instance.part("fill"),
             styleOverride: { width: fillWidth }
           }),
           renderPart({
-            ...shared,
+            ...shared2,
             part: instance.part("thumb"),
             focused,
             tooltip: tooltip3,
@@ -54525,23 +54645,23 @@ function renderSlider(context, options) {
     ]
   });
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     children: [
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("label"),
         children: options.label ? [options.label] : []
       }),
       trackEl,
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("value"),
         container: "row",
         children: [instance.api.formatValue()]
       }),
-      renderPart({ ...shared, part: instance.part("spinner"), pendingIndicator: true })
+      renderPart({ ...shared2, part: instance.part("spinner"), pendingIndicator: true })
     ]
   });
   return rootEl ?? div97().id(options.id);
@@ -55696,7 +55816,7 @@ function renderButton(context, options) {
   const effectiveDensity = options.density ?? env.density;
   const iconSize = resolveIconDimension(env.tokens, options.size, effectiveDensity);
   const isPending = instance.getState().pending;
-  const shared = {
+  const shared2 = {
     instance,
     context,
     variant: options.variant,
@@ -55715,33 +55835,33 @@ function renderButton(context, options) {
   }) : null;
   const showSpinner = isPending && !hasLeading || !hasLeading && options.reservePendingSpace === true;
   const spinnerEl = showSpinner ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("spinner"),
     container: "row",
     children: pendingMark !== null ? [pendingMark] : []
   }) : null;
   const leadingContent = isPending && hasLeading && pendingMark !== null ? pendingMark : options.leadingZone ?? (options.leadingIcon !== void 0 ? svg20(options.leadingIcon).size(iconSize) : options.leadingText);
   const leadingEl = hasLeading ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("leading"),
     container: "row",
     children: leadingContent !== void 0 ? [leadingContent] : []
   }) : null;
   const hasLabel = options.label !== void 0 && options.label.length > 0;
   const labelEl = hasLabel ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("label"),
     children: options.label !== void 0 ? [options.label] : []
   }) : null;
   const trailingContent = options.trailingZone ?? (options.trailingIcon !== void 0 ? svg20(options.trailingIcon).size(iconSize) : options.trailingText);
   const trailingEl = hasTrailing ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("trailing"),
     container: "row",
     children: trailingContent !== void 0 ? [trailingContent] : []
   }) : null;
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     focused: options.focused,
@@ -56360,10 +56480,10 @@ function renderAlertDialog(context, options) {
   const s = instance.getState();
   const busy = isBusy(s);
   const density = options.density ?? env.density;
-  const shared = { instance, context, tone: s.tone, density, size: options.size };
+  const shared2 = { instance, context, tone: s.tone, density, size: options.size };
   const customSymbol = symbolZone ?? (symbolIcon !== void 0 ? svg21(symbolIcon).size(env.tokens.control.iconSm) : symbolText || void 0);
   const symbolEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("symbol"),
     container: "row",
     ...customSymbol !== void 0 ? { children: [customSymbol] } : { glyphOrientation: "right" }
@@ -56382,7 +56502,7 @@ function renderAlertDialog(context, options) {
     states: ["busy"]
   }) : null;
   const cancelEl = s.open ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("cancelAction"),
     container: "row",
     children: [
@@ -56401,7 +56521,7 @@ function renderAlertDialog(context, options) {
     ]
   }) : null;
   const confirmEl = s.open ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("confirmAction"),
     container: "row",
     children: [
@@ -56443,7 +56563,7 @@ function renderAlertDialog(context, options) {
     }
   });
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [dialogEl]
@@ -56924,7 +57044,7 @@ function renderStepper(context, options) {
     }
   }
   const container = s.orientation === "vertical" ? "column" : "row";
-  const shared = {
+  const shared2 = {
     instance,
     context,
     variant: s.orientation,
@@ -56939,30 +57059,30 @@ function renderStepper(context, options) {
     if (step === void 0 || sp === void 0) continue;
     const markText = sp.status === "complete" ? "✓" : String(i + 1);
     const markEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("mark", sp),
       container: "row",
       children: [markText]
     });
     const labelEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("label", sp),
       children: [step.label]
     });
     const descEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("description", sp),
       children: step.description !== void 0 ? [step.description] : []
     });
     const spinnerEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("spinner", sp),
       pendingIndicator: true
     });
     const textBlock = descEl !== null ? v_flex66().gap(env.tokens.space.s2).children([labelEl, descEl].filter(isPresentNode)) : labelEl;
     const innerContent = s.interactive ? [
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("trigger", sp),
         container: "row",
         focused: step.focused,
@@ -56972,7 +57092,7 @@ function renderStepper(context, options) {
     ] : [markEl, textBlock, spinnerEl];
     rootChildren.push(
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("step", sp),
         container: "row",
         tooltip: s.interactive ? void 0 : step.tooltip,
@@ -56982,14 +57102,14 @@ function renderStepper(context, options) {
     if (i < steps.length - 1) {
       rootChildren.push(
         renderPart({
-          ...shared,
+          ...shared2,
           part: instance.part("connector", { id: `conn-${i}`, complete: sp.status === "complete" })
         })
       );
     }
   }
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container,
     children: rootChildren
@@ -59481,13 +59601,13 @@ var AgentAwayPoller = class {
     this.lastVisibleAtMs = nowMs;
   }
   /** Arms a single retroactive read (subject to the 15-minute cap) when switched on. */
-  onUsageSwitchedOn(input, host2) {
+  onUsageSwitchedOn(input, host) {
     if (this.closed) return;
     this.lastObservedEnabled = true;
     this.hasCheckedInitialConfig = true;
     this.dueFromSwitchOn = true;
-    if (host2 !== void 0) {
-      this.maybePoll(input, host2);
+    if (host !== void 0) {
+      this.maybePoll(input, host);
     }
   }
   /** Resets observed-enabled tracking when the user switches token and session reading off. */
@@ -59503,7 +59623,7 @@ var AgentAwayPoller = class {
    * Checks whether a retroactive 24-hour read is due on return from >15 minutes away
    * (or initial open / switch-on) and spawns it at most once every 15 minutes.
    */
-  maybePoll(input, host2) {
+  maybePoll(input, host) {
     if (this.closed || this.inFlight || this.deps.isChecking() || this.deps.isDemoMode() || !this.deps.isVisible()) {
       return false;
     }
@@ -59533,7 +59653,7 @@ var AgentAwayPoller = class {
     }
     const passGen = this.gen;
     this.inFlight = true;
-    host2.spawn(async (asyncHost) => {
+    host.spawn(async (asyncHost) => {
       const work = this.executePass(input, passGen, asyncHost).finally(() => {
         if (this.gen === passGen) {
           this.inFlight = false;
@@ -59551,7 +59671,7 @@ var AgentAwayPoller = class {
     this.closed = true;
     this.gen += 1;
   }
-  async executePass(input, passGen, host2) {
+  async executePass(input, passGen, host) {
     const knownEnabled = this.deps.getKnownEnabled?.() ?? null;
     const enabled = knownEnabled !== null ? knownEnabled : await loadAgentUsageEnabled(this.deps);
     if (this.closed || this.gen !== passGen) return;
@@ -59584,7 +59704,7 @@ var AgentAwayPoller = class {
     if (this.closed || this.gen !== passGen) return;
     if (savedDays > 0) {
       this.deps.onSavedDays?.(savedDays);
-      host2.notify();
+      host.notify();
     }
   }
   async resolveMachinesAndPids(input, passGen) {
@@ -60726,7 +60846,7 @@ var AgentUsagePoller = class {
     return this.activeWork ?? Promise.resolve();
   }
   /** Flips the switch in memory, saves `agent-usage.json`, and polls immediately when turned on. */
-  setEnabled(next, input, host2) {
+  setEnabled(next, input, host) {
     if (this.closed) return;
     this.toggleGen += 1;
     const gen = this.toggleGen;
@@ -60770,9 +60890,9 @@ var AgentUsagePoller = class {
       }
       await this.pollDueTargets(collectLiveAgentTargets(input), gen, asyncHost);
     };
-    if (host2 !== void 0) {
+    if (host !== void 0) {
       this.inFlight = true;
-      host2.spawn(async (asyncHost) => {
+      host.spawn(async (asyncHost) => {
         const work2 = execute(asyncHost).finally(() => {
           if (this.toggleGen === gen) {
             this.inFlight = false;
@@ -60802,7 +60922,7 @@ var AgentUsagePoller = class {
     this.activeWork = work;
   }
   /** Retries persisting the active in-window switch choice after an earlier write failure. */
-  retrySave(host2) {
+  retrySave(host) {
     if (this.closed || !this.saveFailed) return;
     const targetChoice = this.sessionOverride ?? this.enabled;
     const gen = this.toggleGen;
@@ -60819,8 +60939,8 @@ var AgentUsagePoller = class {
         }
       }
     };
-    if (host2 !== void 0) {
-      host2.spawn(async (asyncHost) => {
+    if (host !== void 0) {
+      host.spawn(async (asyncHost) => {
         const work2 = attempt(asyncHost).finally(() => {
           if (this.activeWork === work2) {
             this.activeWork = null;
@@ -60867,7 +60987,7 @@ var AgentUsagePoller = class {
     return this.talkWindow.talksAt(this.enabled, nowMs);
   }
   /** Starts a poll when visible, live, not checking, and at least 30 seconds have elapsed. */
-  maybePoll(input, host2) {
+  maybePoll(input, host) {
     if (this.closed || this.inFlight || this.deps.isChecking() || this.deps.isDemoMode() || !this.deps.isVisible()) {
       return false;
     }
@@ -60879,7 +60999,7 @@ var AgentUsagePoller = class {
     }
     const gen = this.toggleGen;
     this.inFlight = true;
-    host2.spawn(async (asyncHost) => {
+    host.spawn(async (asyncHost) => {
       const work = this.runPollPass(targets, gen, asyncHost).finally(() => {
         if (this.toggleGen === gen) {
           this.inFlight = false;
@@ -60904,7 +61024,7 @@ var AgentUsagePoller = class {
     const last = this.lastPollAtByMachineKey.get(key);
     return last === void 0 || nowMs - last >= this.pollIntervalMs;
   }
-  async runPollPass(targets, gen, host2) {
+  async runPollPass(targets, gen, host) {
     const checkAt = this.deps.now();
     this.lastConfigCheckMs = checkAt;
     const diskEnabled = this.sessionOverride !== null ? this.sessionOverride : await loadAgentUsageEnabled(this.deps);
@@ -60922,7 +61042,7 @@ var AgentUsagePoller = class {
       }
       if (changed) {
         this.rev += 1;
-        host2.notify();
+        host.notify();
       }
       return;
     }
@@ -60931,9 +61051,9 @@ var AgentUsagePoller = class {
       changed = true;
     }
     const dueTargets = targets.filter((t) => this.isMachineDue(t.machineKey, checkAt));
-    await this.pollDueTargets(dueTargets, gen, host2, changed);
+    await this.pollDueTargets(dueTargets, gen, host, changed);
   }
-  async pollDueTargets(dueTargets, gen, host2, initialChanged = false) {
+  async pollDueTargets(dueTargets, gen, host, initialChanged = false) {
     let changed = initialChanged;
     if (this.talkWindow.needsHistoryLoad() && this.deps.loadRecentHistory !== void 0) {
       this.talkWindow.markHistoryLoaded();
@@ -60956,7 +61076,7 @@ var AgentUsagePoller = class {
       }
       if (!this.closed && this.toggleGen === gen && changed) {
         this.rev += 1;
-        if (host2 !== void 0) host2.notify();
+        if (host !== void 0) host.notify();
         else this.pendingNotify = true;
       }
       return;
@@ -61025,7 +61145,7 @@ var AgentUsagePoller = class {
     }
     if (!this.closed && this.toggleGen === gen && changed) {
       this.rev += 1;
-      if (host2 !== void 0) host2.notify();
+      if (host !== void 0) host.notify();
       else this.pendingNotify = true;
     }
   }
@@ -63817,10 +63937,10 @@ function renderRepositoryCard(params) {
       );
     }
   }
-  const actions = row2();
+  const actions2 = row2();
   const needsBoardCheck = entry.phase === "creating" || stop?.kind === "timeout" || stop?.kind === "create-uncertain" || stop?.kind === "lock-active";
   if (needsBoardCheck) {
-    actions.child(
+    actions2.child(
       action(
         `check-repo-${entry.id}`,
         "Check boards",
@@ -63829,7 +63949,7 @@ function renderRepositoryCard(params) {
       )
     );
   } else if (entry.phase === "lanes-missing" && stop?.kind === "board-has-cards") {
-    actions.child(
+    actions2.child(
       action(
         `add-existing-${entry.id}`,
         "Add board",
@@ -63838,7 +63958,7 @@ function renderRepositoryCard(params) {
       )
     );
   } else if (entry.phase === "lanes-missing") {
-    actions.child(
+    actions2.child(
       action(
         `finish-repo-${entry.id}`,
         "Finish setup",
@@ -63847,7 +63967,7 @@ function renderRepositoryCard(params) {
       )
     );
   } else if (stop?.kind !== "no-config" && !noUnixShell) {
-    actions.child(
+    actions2.child(
       action(
         `setup-repo-${entry.id}`,
         "Set up board",
@@ -63858,7 +63978,7 @@ function renderRepositoryCard(params) {
   }
   if (!noUnixShell) {
     if (entry.machine === null) {
-      actions.child(
+      actions2.child(
         action(
           `folder-repo-${entry.id}`,
           entry.folder ? "Change folder" : "Choose folder",
@@ -63867,7 +63987,7 @@ function renderRepositoryCard(params) {
         )
       );
       if (stop?.kind === "no-skill" || stop?.kind === "multiple-skills") {
-        actions.child(
+        actions2.child(
           action(
             `skill-repo-${entry.id}`,
             "Choose skill",
@@ -63877,7 +63997,7 @@ function renderRepositoryCard(params) {
         );
       }
     } else {
-      actions.child(
+      actions2.child(
         action(
           `folder-repo-${entry.id}`,
           entry.folder ? "Change folder" : "Enter folder",
@@ -63885,7 +64005,7 @@ function renderRepositoryCard(params) {
           activeLock
         )
       );
-      actions.child(
+      actions2.child(
         action(
           `skill-repo-${entry.id}`,
           "Skill path",
@@ -63900,7 +64020,7 @@ function renderRepositoryCard(params) {
       );
     }
   }
-  actions.child(
+  actions2.child(
     action(
       `remove-repo-${entry.id}`,
       "Remove",
@@ -63908,7 +64028,7 @@ function renderRepositoryCard(params) {
       activeLock
     )
   );
-  card3.child(actions);
+  card3.child(actions2);
   return card3;
 }
 
@@ -63985,8 +64105,10 @@ function renderActiveCanvasZone(frame3, deps) {
     case "universe": {
       const show = deps.explorer ? deps.explorer.render.bind(deps.explorer) : renderUniverseCanvas;
       return show({
-        canPeek: (b) => b.paneId !== null && !isHostUnavailable(b, index) && bodyActions(b, snapshot.mode, nav.replayEventId !== null).peek.available,
-        peek: deps.handlers.inspector.onPeekAgent,
+        terminalAction: (b) => bodyActions(b, snapshot.mode, nav.replayEventId !== null, isHostUnavailable(b, index)).terminal,
+        openTerminal: deps.handlers.inspector.onOpenTerminal,
+        focusAction: (b) => bodyActions(b, snapshot.mode, nav.replayEventId !== null).focus,
+        focusAgent: deps.handlers.inspector.onFocusAgent,
         miniFocus: deps.focusedMemberId ?? null,
         railWidth: budget.railWidth,
         layoutWidth: budget.canvasWidth + budget.inspectorWidth,
@@ -64231,17 +64353,13 @@ function renderActiveInspectorZone(frame3, deps) {
     snapshot,
     index,
     selection: nav.selection,
-    bodyActionsFor: (body) => {
-      const actions = bodyActions(body, snapshot.mode, isReplay);
-      return actions.peek.available && (!body.paneId || isHostUnavailable(body, index)) ? {
-        ...actions,
-        peek: {
-          available: false,
-          reason: !body.paneId ? "No attached terminal" : "Machine unavailable"
-        }
-      } : actions;
-    },
-    attentionAssistFor: (bodyPresent) => attentionAssistAction(bodyPresent, snapshot.mode, isReplay),
+    bodyActionsFor: (body) => bodyActions(body, snapshot.mode, isReplay, isHostUnavailable(body, index)),
+    attentionTerminalFor: (body) => attentionTerminalAction(
+      body !== void 0,
+      snapshot.mode,
+      isReplay,
+      body !== void 0 && isHostUnavailable(body, index)
+    ),
     externalUrlActionFor: (url) => externalUrlAction(url, snapshot.mode, isReplay),
     eventsPresentation,
     isZoomed: isZoomedPlanet,
@@ -64744,7 +64862,7 @@ function renderAccordion(context, options) {
   }
   const effectiveDensity = options.density ?? env.density;
   const identitySize = effectiveDensity === "compact" ? env.tokens.density.compact.glyph : env.tokens.density.regular.glyph;
-  const shared = {
+  const shared2 = {
     instance,
     context,
     variant: options.variant,
@@ -64760,7 +64878,7 @@ function renderAccordion(context, options) {
     (item) => renderSingleAccordionItem(
       item,
       instance,
-      shared,
+      shared2,
       identitySize,
       env.tokens.space,
       reserveStatus,
@@ -64768,47 +64886,47 @@ function renderAccordion(context, options) {
     )
   );
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: renderedItems
   });
   return rootEl ?? div107().id(options.id);
 }
-function renderSingleAccordionItem(item, instance, shared, identitySize, space, reserveStatus, renderPanel2) {
+function renderSingleAccordionItem(item, instance, shared2, identitySize, space, reserveStatus, renderPanel2) {
   const subProps = buildSubSlotProps(item);
   const indicatorPart = instance.part("indicator", subProps);
   const indicatorEl = renderPart({
-    ...shared,
+    ...shared2,
     part: indicatorPart,
     glyphOrientation: indicatorPart.state.open ? "down" : "right"
   });
   const identityNode = item.identityIcon !== void 0 ? svg22(item.identityIcon).size(identitySize) : item.identityText;
   const identityEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("identity", subProps),
     container: "row",
     children: identityNode !== void 0 ? [identityNode] : []
   });
   const titleContent = item.titleZone ?? item.title;
   const titleEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("title", subProps),
     children: titleContent !== void 0 ? [titleContent] : []
   });
   const spinnerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("spinner", subProps),
     pendingIndicator: true
   });
   const countEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("count", subProps),
     container: "row",
     children: item.count !== void 0 ? [String(item.count)] : []
   });
   const statusEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("status", { ...subProps, hasStatus: reserveStatus }),
     container: "row",
     tone: item.statusTone,
@@ -64823,7 +64941,7 @@ function renderSingleAccordionItem(item, instance, shared, identitySize, space, 
   );
   const trailGroup = trailChildren.length > 0 ? h_flex72().gap(space.s6).items_center().flex_none().children(trailChildren) : null;
   const triggerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("trigger", subProps),
     container: "row",
     focused: item.focused,
@@ -64831,7 +64949,7 @@ function renderSingleAccordionItem(item, instance, shared, identitySize, space, 
     children: [leadGroup, trailGroup]
   });
   const headerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("header", subProps),
     container: "column",
     children: [triggerEl]
@@ -64839,13 +64957,13 @@ function renderSingleAccordionItem(item, instance, shared, identitySize, space, 
   const panel3 = instance.part("panel", subProps);
   const bodyNode = item.contentZone ?? (item.content !== void 0 ? div107().child(item.content) : null);
   const panelEl = renderPanel2({
-    ...shared,
+    ...shared2,
     part: panel3,
     container: "column",
     children: [item.contentZone && panel3.attrs["data-state"] !== "open" ? null : bodyNode]
   });
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("item", toItemSlotProps(item)),
     container: "column",
     children: [headerEl, panelEl]
@@ -65112,45 +65230,45 @@ function renderAlert(context, options) {
     options.instance
   );
   const s = instance.getState();
-  const shared = { instance, context, tone: s.tone, density, reducedMotion: options.reducedMotion };
+  const shared2 = { instance, context, tone: s.tone, density, reducedMotion: options.reducedMotion };
   const customMark = options.toneMarkZone ?? (options.toneMarkIcon !== void 0 ? svg23(options.toneMarkIcon).size(env.tokens.control.iconMd) : options.toneMarkText || void 0);
   const headingEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("heading"),
     children: s.hasHeading ? [s.heading] : []
   });
   const messageEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("message"),
     children: s.hasMessage ? [s.message] : []
   });
   messageEl?.whitespace_normal();
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: { ...instance.part("root"), role: s.role },
     container: "row",
     tooltip: options.tooltip,
     children: [
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("toneMark"),
         container: "row",
         ...customMark !== void 0 ? { children: [customMark] } : { glyphOrientation: "right" }
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("content"),
         container: "column",
         children: [headingEl, messageEl]
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("spinner"),
         container: "row",
         pendingIndicator: true
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("actions"),
         container: "row",
         children: actionNodes
@@ -65844,7 +65962,7 @@ function renderAreaChart(context, options) {
   const state = instance.getState();
   const tokens4 = env.tokens;
   const effectiveDensity = density ?? env.density;
-  const shared = {
+  const shared2 = {
     instance,
     context,
     density
@@ -65852,13 +65970,13 @@ function renderAreaChart(context, options) {
   const headerNode = buildChartHeaderNode2(options.id, options.title, options.subtitle, tokens4);
   if (!state.hasData) {
     const emptyNode = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("empty"),
       container: "column",
       children: [state.emptyLabel]
     });
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("root"),
       container: "column",
       children: [headerNode, emptyNode]
@@ -65888,7 +66006,7 @@ function renderAreaChart(context, options) {
     overlayNodes
   });
   const plotFrameNode = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("plotFrame"),
     container: "div",
     focused,
@@ -65900,7 +66018,7 @@ function renderAreaChart(context, options) {
   });
   const legendNode = state.showLegend ? buildLegendNode2(options.id, geom.series, instance, context, effectiveDensity, tokens4) : null;
   const tooltipNode = state.showTooltip && activeIndex !== null ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("tooltipSlot"),
     container: "column",
     children: [
@@ -65925,7 +66043,7 @@ function renderAreaChart(context, options) {
     ]
   }) : null;
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [headerNode, legendNode, plotFrameNode, tooltipNode]
@@ -67128,7 +67246,7 @@ function renderAvatar(context, options) {
   const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(avatarPrimitive, options, env, options.instance);
   const s = instance.getState();
-  const shared = {
+  const shared2 = {
     instance,
     context,
     container: "row",
@@ -67144,22 +67262,22 @@ function renderAvatar(context, options) {
     resolveIconSize(env.tokens, options.size, options.density ?? env.density)
   ) : resolveFallbackText(s) : void 0;
   return renderPart({
-    ...shared,
+    ...shared2,
     part: rawRoot.attrs["aria-label"] !== void 0 ? rawRoot : { ...rawRoot, role: void 0 },
     tooltip: options.tooltip,
     children: [
       renderPart({
-        ...shared,
+        ...shared2,
         part: imagePart,
         children: imagePart.present && s.src !== null ? [image17(s.src).size_full()] : []
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: fallbackPart,
         children: fallbackChild !== void 0 ? [fallbackChild] : []
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         tone: s.statusTone,
         part: instance.part("mark"),
         children: s.statusMark ? [s.statusMark] : []
@@ -67468,7 +67586,7 @@ function renderBadge(context, options) {
     options.instance
   );
   const s = instance.getState();
-  const shared = {
+  const shared2 = {
     instance,
     context,
     container: "row",
@@ -67478,24 +67596,24 @@ function renderBadge(context, options) {
   const symbolChild = options.symbolIcon ? svg26(options.symbolIcon).size(env.tokens.control.iconXs) : options.symbolText;
   const rootPart = instance.part("root");
   return renderPart({
-    ...shared,
+    ...shared2,
     part: s.live ? { ...rootPart, role: "status" } : rootPart,
     tooltip: options.tooltip,
     children: [
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("symbol"),
         variant: s.unknown ? "unknown" : "default",
         tone: options.tone,
         children: symbolChild !== void 0 ? [symbolChild] : []
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("count"),
         variant: `${s.unknown ? "unknown-" : ""}${s.reserveCountWidth ? "reserved" : "unreserved"}`,
         children: s.hasCount ? [s.displayCount] : []
       }),
-      renderPart({ ...shared, part: instance.part("spinner"), pendingIndicator: true })
+      renderPart({ ...shared2, part: instance.part("spinner"), pendingIndicator: true })
     ]
   }) ?? div115().id(options.id);
 }
@@ -67948,23 +68066,23 @@ function renderBreadcrumb(context, options) {
     (e) => e.kind === "item" && !e.item.current && !e.item.disabled && e.item.focused
   );
   const focusedId = focusedEntry?.kind === "item" ? focusedEntry.item.id : null;
-  const shared = { instance, context, density: options.density, container: "row" };
+  const shared2 = { instance, context, density: options.density, container: "row" };
   const items = entries.map((entry, index) => {
     const isLast = index === entries.length - 1;
     const isEllipsis = entry.kind === "ellipsis";
     const entryId = isEllipsis ? entry.id : entry.item.id;
     const dividerEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("divider", { id: entryId, isLast }),
       children: [DIVIDER_CHEVRON]
     });
     const contentEl = isEllipsis ? renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("ellipsis"),
       tooltip: entry.tooltip,
       children: [ELLIPSIS_GLYPH]
     }) : renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part(entry.item.current ? "current" : "link", {
         id: entry.item.id,
         disabled: entry.item.disabled
@@ -67974,7 +68092,7 @@ function renderBreadcrumb(context, options) {
       children: [entry.item.label]
     });
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part(
         "item",
         isEllipsis ? { id: entryId, collapsed: true } : { id: entry.item.id, current: entry.item.current, disabled: entry.item.disabled }
@@ -67983,8 +68101,8 @@ function renderBreadcrumb(context, options) {
       children: [contentEl, dividerEl]
     });
   });
-  const listEl = renderPart({ ...shared, part: instance.part("list"), children: items });
-  return renderPart({ ...shared, part: instance.part("root"), children: [listEl] }) ?? div117().id(options.id);
+  const listEl = renderPart({ ...shared2, part: instance.part("list"), children: items });
+  return renderPart({ ...shared2, part: instance.part("root"), children: [listEl] }) ?? div117().id(options.id);
 }
 function syncTrailState(options) {
   const trail2 = resolveTrail(options.items, options.maxItems);
@@ -68069,8 +68187,8 @@ var BREADCRUMB_CATALOGUE_ENTRY = {
       title: "Current location",
       description: "The last item shows where you are.",
       render: (ctx) => {
-        const { tokens: tokens4, host: host2 } = resolveRenderEnvironment(ctx);
-        const liveInst = host2?.getInstance("breadcrumb", "sink-bc-normal");
+        const { tokens: tokens4, host } = resolveRenderEnvironment(ctx);
+        const liveInst = host?.getInstance("breadcrumb", "sink-bc-normal");
         const lastActivated = liveInst?.getState()?.lastActivatedId ?? null;
         return v_flex75().id("scene-breadcrumb-normal").w_full().gap(tokens4.space.s8).p(tokens4.space.s12).bg(tokens4.colors.surface).border(tokens4.stroke.hairline).border_color(tokens4.colors.border).rounded(tokens4.radius.sm).children([
           renderBreadcrumb(ctx, {
@@ -68267,8 +68385,8 @@ var BUTTON_CATALOGUE_ENTRY = {
       title: "Interaction states",
       description: "Try Press me. Each activation adds one to the count.",
       render: (ctx) => {
-        const { tokens: tokens4, host: host2 } = resolveRenderEnvironment(ctx);
-        const liveInst = host2?.getInstance("button", "sink-btn-live");
+        const { tokens: tokens4, host } = resolveRenderEnvironment(ctx);
+        const liveInst = host?.getInstance("button", "sink-btn-live");
         const liveCount = liveInst?.getState()?.pressCount ?? 0;
         return h_flex79().id("scene-button-states").gap(tokens4.space.s8).items_center().flex_wrap().children([
           renderButton(ctx, {
@@ -68801,26 +68919,26 @@ function renderCalendar(context, options) {
   const instance = mountPrimitive(calendarPrimitive, primOpts, env, exp);
   const s = instance.getState();
   const notifyOnActivation = options.value !== void 0 || options.viewYear !== void 0 || options.viewMonth !== void 0;
-  const shared = { instance, context, tone, density, size: size2, notifyOnActivation };
+  const shared2 = { instance, context, tone, density, size: size2, notifyOnActivation };
   const headerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("header"),
     container: "row",
     children: [
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("prevButton"),
         container: "row",
         children: [prevLabel ?? "‹"]
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("monthLabel"),
         container: "row",
         children: [formatHeading(s.viewYear, s.viewMonth)]
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("nextButton"),
         container: "row",
         children: [nextLabel ?? "›"]
@@ -68828,12 +68946,12 @@ function renderCalendar(context, options) {
     ]
   });
   const weekdayRowEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("weekdayRow"),
     container: "row",
     children: CALENDAR_WEEKDAY_SHORT.map(
       (lbl, idx) => renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("weekday", { id: String(idx) }),
         container: "row",
         children: [lbl]
@@ -68842,12 +68960,12 @@ function renderCalendar(context, options) {
   });
   const weekRowEls = buildCalendarMonthGrid(s.viewYear, s.viewMonth).map(
     (week, wIdx) => renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("weekRow", { id: String(wIdx) }),
       container: "row",
       children: week.map(
         (cell) => renderPart({
-          ...shared,
+          ...shared2,
           part: instance.part("day", { value: cell.iso, inCurrentMonth: cell.inCurrentMonth }),
           container: "column",
           variant: cell.inCurrentMonth ? "in-month" : "outside",
@@ -68855,7 +68973,7 @@ function renderCalendar(context, options) {
           children: s.today !== null && s.today === cell.iso ? [
             String(cell.day),
             renderPart({
-              ...shared,
+              ...shared2,
               part: instance.part("todayMarker", { value: cell.iso })
             })
           ] : [String(cell.day)]
@@ -68865,7 +68983,7 @@ function renderCalendar(context, options) {
   );
   const gridPart = instance.part("grid");
   const gridEl = renderPart({
-    ...shared,
+    ...shared2,
     part: gridPart,
     container: "column",
     children: [weekdayRowEl, ...weekRowEls]
@@ -68888,13 +69006,13 @@ function renderCalendar(context, options) {
     });
   }
   const footerEl = footerZone !== void 0 ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("footer"),
     container: "row",
     children: [footerZone]
   }) : null;
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [headerEl, gridEl, footerEl]
@@ -69465,11 +69583,11 @@ function renderTabs(context, options) {
     instance.part("trigger", toTriggerSlotProps(item));
   }
   const orientation = instance.getState().orientation;
-  const shared = { instance, context, variant: orientation, density: options.density };
+  const shared2 = { instance, context, variant: orientation, density: options.density };
   const triggers = options.items.map((item) => {
     const triggerProps = toTriggerSlotProps(item);
     const indicatorEl = renderPart({
-      ...shared,
+      ...shared2,
       container: "row",
       part: instance.part("indicator", triggerProps),
       styleOverride: {
@@ -69477,7 +69595,7 @@ function renderTabs(context, options) {
       }
     });
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("trigger", triggerProps),
       container: "row",
       focused: item.focused,
@@ -69486,7 +69604,7 @@ function renderTabs(context, options) {
     });
   });
   const listEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("list"),
     container: orientation === "vertical" ? "column" : "row",
     children: triggers
@@ -69494,14 +69612,14 @@ function renderTabs(context, options) {
   const panels = options.items.map((item) => {
     const bodyNode = item.contentZone ?? (item.content !== void 0 ? div121().child(item.content) : null);
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("panel", { value: item.value, keepMounted: item.keepMounted }),
       container: "column",
       children: [bodyNode]
     });
   });
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: orientation === "vertical" ? "row" : "column",
     children: [listEl, ...panels]
@@ -69840,7 +69958,7 @@ var CHECKBOX_CATALOGUE_ENTRY = {
       title: "Telemetry channels",
       description: "Choose one channel, then select the whole group.",
       render: (ctx) => {
-        const { tokens: tokens4, host: host2 } = resolveRenderEnvironment(ctx);
+        const { tokens: tokens4, host } = resolveRenderEnvironment(ctx);
         const initialParent = deriveParentCheckboxState(
           GROUP_CHILDREN.map((child) => child.defaultChecked)
         );
@@ -69854,7 +69972,7 @@ var CHECKBOX_CATALOGUE_ENTRY = {
               if (details.reason !== "press") return;
               const target = nextChecked === true;
               for (const child of GROUP_CHILDREN) {
-                readCheckboxApi(host2, child.id)?.setChecked(target);
+                readCheckboxApi(host, child.id)?.setChecked(target);
               }
             }
           }),
@@ -69867,9 +69985,9 @@ var CHECKBOX_CATALOGUE_ENTRY = {
                 onCheckedChange: (nextChecked, details) => {
                   if (details.reason !== "press") return;
                   const values = GROUP_CHILDREN.map(
-                    (peer) => peer.id === child.id ? nextChecked === true : readChildChecked(host2, peer)
+                    (peer) => peer.id === child.id ? nextChecked === true : readChildChecked(host, peer)
                   );
-                  readCheckboxApi(host2, PARENT_GROUP_ID)?.setChecked(
+                  readCheckboxApi(host, PARENT_GROUP_ID)?.setChecked(
                     deriveParentCheckboxState(values)
                   );
                 }
@@ -70014,11 +70132,11 @@ var CHECKBOX_CATALOGUE_ENTRY = {
     }
   ]
 };
-function readCheckboxApi(host2, id) {
-  return host2?.getInstance("checkbox", id)?.api;
+function readCheckboxApi(host, id) {
+  return host?.getInstance("checkbox", id)?.api;
 }
-function readChildChecked(host2, child) {
-  const api = readCheckboxApi(host2, child.id);
+function readChildChecked(host, child) {
+  const api = readCheckboxApi(host, child.id);
   return api !== void 0 ? api.isChecked() : child.defaultChecked;
 }
 
@@ -70125,29 +70243,29 @@ function renderCollapsible(context, options) {
     env,
     options.instance
   );
-  const shared = { instance, context, density: options.density };
+  const shared2 = { instance, context, density: options.density };
   const titleNode = options.titleZone ?? options.title;
   const titleEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("title"),
     children: titleNode !== void 0 ? [titleNode] : []
   });
   const chevronPart = instance.part("chevron");
   const trail2 = [
-    renderPart({ ...shared, part: instance.part("spinner"), pendingIndicator: true }),
+    renderPart({ ...shared2, part: instance.part("spinner"), pendingIndicator: true }),
     renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("count"),
       children: options.count !== void 0 ? [String(options.count)] : []
     }),
     renderPart({
-      ...shared,
+      ...shared2,
       part: chevronPart,
       glyphOrientation: chevronPart.state.open ? "down" : "right"
     })
   ].filter((child) => child !== null);
   const triggerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("trigger"),
     container: "row",
     focused: options.focused,
@@ -70164,13 +70282,13 @@ function renderCollapsible(context, options) {
     env
   );
   const bodyEl = renderPanel2({
-    ...shared,
+    ...shared2,
     part: panel3,
     container: "column",
     children: [options.contentZone && panel3.attrs["data-state"] !== "open" ? null : bodyNode]
   });
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [triggerEl, bodyEl]
@@ -72683,7 +72801,7 @@ function renderDateInput(context, options) {
   }
   const s = instance.getState();
   const validation = validationOfState(s);
-  const shared = { instance, context, tone, density, size: size2 };
+  const shared2 = { instance, context, tone, density, size: size2 };
   const fieldChildren = [];
   for (let i = 0; i < DATE_SEGMENT_ORDER.length; i += 1) {
     const seg = DATE_SEGMENT_ORDER[i];
@@ -72691,7 +72809,7 @@ function renderDateInput(context, options) {
     if (i > 0) {
       fieldChildren.push(
         renderPart({
-          ...shared,
+          ...shared2,
           part: instance.part("literal", { id: `sep-${i}` }),
           children: ["-"]
         })
@@ -72701,7 +72819,7 @@ function renderDateInput(context, options) {
     const display = raw.length > 0 ? raw : DATE_SEGMENT_PLACEHOLDERS[seg];
     fieldChildren.push(
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("segment", { id: seg }),
         container: "row",
         focused: focusedSegment === seg,
@@ -72711,25 +72829,25 @@ function renderDateInput(context, options) {
   }
   fieldChildren.push(
     renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("clear"),
       container: "row",
       children: [clearLabel ?? "×"]
     })
   );
   const fieldEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("field"),
     container: "row",
     children: fieldChildren
   });
   const statusEl = showStatus !== false ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("status"),
     children: validation.message !== null ? [validation.message] : []
   }) : null;
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     tooltip: tooltip3,
@@ -73135,7 +73253,7 @@ function renderDatePicker(context, options) {
     explicitInstance
   );
   const s = instance.getState();
-  const shared = { instance, context, tone, density, size: size2 };
+  const shared2 = { instance, context, tone, density, size: size2 };
   const dateInputOpts = {
     id: `${instance.id}-input`,
     defaultValue: s.inputDraft,
@@ -73167,7 +73285,7 @@ function renderDatePicker(context, options) {
     instance: dateInputInstance
   });
   const triggerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("trigger"),
     container: "row",
     focused: focusedTrigger,
@@ -73199,7 +73317,7 @@ function renderDatePicker(context, options) {
     onMonthChange: (nextView) => instance.api.setMonth(nextView.year, nextView.month)
   }) : null;
   const surfaceEl = renderSurface ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("surface"),
     container: "column",
     variant: s.anchor,
@@ -73217,18 +73335,18 @@ function renderDatePicker(context, options) {
     onOutsidePress: () => instance.api.handleOutsidePress()
   });
   const fieldRowEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("fieldRow"),
     container: "row",
     children: [dateInputEl, anchoredPopupEl]
   });
   const statusEl = showStatus !== false ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("status"),
     children: s.unavailableMessage !== null ? [s.unavailableMessage] : []
   }) : null;
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     tooltip: tooltip3,
@@ -73464,9 +73582,9 @@ function renderLabel(context, options) {
   const { density, size: size2, tooltip: tooltip3, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(labelPrimitive, primOpts, env, explicitInstance);
   const snapshot = instance.getState();
-  const shared = { instance, context, density, size: size2 };
+  const shared2 = { instance, context, density, size: size2 };
   const captionEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("caption"),
     children: snapshot.text.length > 0 ? [snapshot.text] : []
   });
@@ -73478,17 +73596,17 @@ function renderLabel(context, options) {
     }
   }
   const requiredEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("required"),
     children: [snapshot.requiredMark]
   });
   const spinnerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("spinner"),
     pendingIndicator: true
   });
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     tooltip: tooltip3,
@@ -73778,19 +73896,19 @@ function renderProgress(context, options) {
   } = options;
   const instance = mountPrimitive(progressPrimitive, primOpts, env, explicitInstance);
   const snapshot = instance.getState();
-  const shared = { instance, context, variant: snapshot.mode, tone, density, reducedMotion };
+  const shared2 = { instance, context, variant: snapshot.mode, tone, density, reducedMotion };
   const headerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("header"),
     container: "row",
     children: [
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("label"),
         children: snapshot.label.length > 0 ? [snapshot.label] : []
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("value"),
         children: snapshot.valueText.length > 0 ? [snapshot.valueText] : []
       })
@@ -73800,7 +73918,7 @@ function renderProgress(context, options) {
     if (snapshot.mode === "determinate" && snapshot.fraction === 0 && width === void 0)
       return [];
     const fill = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("fill"),
       styleOverride: width === void 0 ? resolveFillStyleOverride(snapshot) : { width: width * snapshot.fraction }
     });
@@ -73811,13 +73929,13 @@ function renderProgress(context, options) {
   };
   const measure = snapshot.mode === "determinate" && !env.reducedMotion && reducedMotion !== true && (env.host !== void 0 || explicitInstance !== void 0);
   const trackEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("track"),
     container: "row",
     children: measure ? [measuredTrack(instance, options.id, buildFill)] : buildFill()
   });
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     tooltip: tooltip3,
@@ -74703,28 +74821,28 @@ function renderEmptyState(context, options) {
     options.instance
   );
   const snapshot = instance.getState();
-  const shared = { instance, context, variant: snapshot.kind, tone: options.tone, density };
+  const shared2 = { instance, context, variant: snapshot.kind, tone: options.tone, density };
   const headingEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("heading"),
     container: "row",
     children: snapshot.heading ? [snapshot.heading] : []
   });
   const reasonEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("reason"),
     container: "row",
     children: snapshot.reason ? [snapshot.reason] : []
   });
   const actionContent = resolveActionContent(context, options, trimmedActionLabel, density);
   const actionEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("action"),
     container: "row",
     children: actionContent !== null ? [actionContent] : []
   });
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [headingEl, reasonEl, actionEl]
@@ -76266,7 +76384,7 @@ function renderFlowGraph(context, options) {
   const state = instance.getState();
   const tokens4 = env.tokens;
   const effDensity = density ?? env.density ?? "regular";
-  const shared = { instance, context, density: effDensity };
+  const shared2 = { instance, context, density: effDensity };
   const toolbarReadout = div139().id(`${options.id}-toolbar-readout`).font_family(READOUT_FONT).text_size(tokens4.fontSize.xs).text_color(tokens4.colors.soft).child(formatToolbarSummary(state));
   const toolbarControls = h_flex94().id(`${options.id}-toolbar-actions`).items_center().gap(tokens4.space.s4).children([
     renderButton(context, {
@@ -76319,14 +76437,14 @@ function renderFlowGraph(context, options) {
     })
   ]);
   const toolbarEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("toolbar"),
     container: "row",
     children: [toolbarReadout, toolbarControls]
   });
   const statusText = state.statusMessage ?? (state.pendingOutputPort !== null ? PENDING_PORT_PROMPT : "");
   const statusBannerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("statusBanner"),
     container: "row",
     styleOverride: {
@@ -76351,7 +76469,7 @@ function renderFlowGraph(context, options) {
   const stageChildren = [];
   if (state.nodes.length === 0) {
     const emptyEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("empty"),
       container: "column",
       children: [emptyMessage ?? "No workflow nodes configured."]
@@ -76374,7 +76492,7 @@ function renderFlowGraph(context, options) {
     stageChildren.push(statusBannerEl);
   }
   const stageEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("stage"),
     windowDrag: true,
     styleOverride: {
@@ -76384,7 +76502,7 @@ function renderFlowGraph(context, options) {
     children: stageChildren
   });
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     styleOverride: {
@@ -80362,8 +80480,8 @@ function renderLabelValue(context, options) {
   );
   const s = instance.getState();
   const density = options.density ?? env.density ?? "regular";
-  const shared = { instance, context, variant: s.layout, tone: options.tone, density };
-  const partEl = (name, extra) => renderPart({ ...shared, part: instance.part(name), ...extra });
+  const shared2 = { instance, context, variant: s.layout, tone: options.tone, density };
+  const partEl = (name, extra) => renderPart({ ...shared2, part: instance.part(name), ...extra });
   const glyphSize = env.tokens.density[density].glyph;
   const glyphNode = options.glyphIcon !== void 0 ? svg27(options.glyphIcon).size(glyphSize) : options.glyphText;
   return partEl("root", {
@@ -81155,7 +81273,7 @@ function renderSegmentedControl(context, options) {
   );
   for (const sp of slotPropsList) instance.part("segment", sp);
   const glyphSize = resolveGlyphSize(env.tokens, size2, density ?? env.density);
-  const shared = { instance, context, density, size: size2 };
+  const shared2 = { instance, context, density, size: size2 };
   const children = [];
   for (let i = 0; i < total; i += 1) {
     const item = items[i];
@@ -81163,7 +81281,7 @@ function renderSegmentedControl(context, options) {
     if (item === void 0 || sp === void 0) continue;
     if (i > 0)
       children.push(
-        renderPart({ ...shared, part: instance.part("divider", { value: item.value }) })
+        renderPart({ ...shared2, part: instance.part("divider", { value: item.value }) })
       );
     const glyphNode = item.glyphIcon !== void 0 ? svg29(item.glyphIcon).size(glyphSize) : item.glyphText;
     const lift = {
@@ -81174,20 +81292,20 @@ function renderSegmentedControl(context, options) {
     };
     const glyphEl = renderPart({
       styleOverride: lift,
-      ...shared,
+      ...shared2,
       part: instance.part("glyph", sp),
       container: "row",
       children: glyphNode !== void 0 ? [glyphNode] : []
     });
     const labelEl = renderPart({
       styleOverride: lift,
-      ...shared,
+      ...shared2,
       part: instance.part("label", sp),
       children: [item.label]
     });
     children.push(
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("segment", sp),
         container: "row",
         focused: item.focused,
@@ -81198,7 +81316,7 @@ function renderSegmentedControl(context, options) {
     );
   }
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     styleOverride: fullWidth === true ? { width: "full" } : void 0,
@@ -81526,22 +81644,22 @@ function renderImageCropper(context, options) {
   const s = instance.getState();
   const t = env.tokens;
   const accepted = isCropAccepted(s);
-  const shared = { instance, context, density };
+  const shared2 = { instance, context, density };
   const toolbarEl = s.showAspectControls ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("toolbar"),
     container: "row",
     children: [buildAspectControl(context, env, options.id, s, instance.api, density)]
   }) : null;
   const stageEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("stage"),
     styleOverride: { width: s.sourceWidth, height: s.sourceHeight },
     children: [
       image19(s.src).id(`${options.id}-source-image`).w(s.sourceWidth).h(s.sourceHeight).accessibility_label(s.alt),
       ...buildMaskBands(options.id, s.crop, s.sourceWidth, s.sourceHeight, t),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("cropFrame"),
         focused,
         tooltip: tooltip3,
@@ -81555,7 +81673,7 @@ function renderImageCropper(context, options) {
         children: [
           ...buildRuleOfThirdsGrid(options.id, s.crop, t),
           renderPart({
-            ...shared,
+            ...shared2,
             part: instance.part("resizeHandle"),
             windowDrag: true
           })
@@ -81569,7 +81687,7 @@ function renderImageCropper(context, options) {
     s.previewWidth
   );
   const previewViewportEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("previewViewport"),
     styleOverride: { width: preview2.width, height: preview2.height },
     children: [
@@ -81579,31 +81697,31 @@ function renderImageCropper(context, options) {
   const readoutText = `${s.crop.x}, ${s.crop.y} · ${s.crop.width} × ${s.crop.height}`;
   const acceptedBadgeEl = accepted ? buildAcceptedBadge(options.id, t) : null;
   const readoutEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("readout"),
     container: "row",
     children: [readoutText, acceptedBadgeEl]
   });
   const hostNoteEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("hostNote"),
     children: s.hostNote.length > 0 ? [s.hostNote] : []
   });
   const previewPaneEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("previewPane"),
     container: "column",
     children: [previewViewportEl, readoutEl, hostNoteEl]
   });
   const workspaceEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("workspace"),
     container: "row",
     children: [stageEl, previewPaneEl]
   });
   const actionsDisabled = s.disabled || s.readOnly;
   const footerEl = s.showActions ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("footer"),
     container: "row",
     children: [
@@ -81631,7 +81749,7 @@ function renderImageCropper(context, options) {
     ]
   }) : null;
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [toolbarEl, workspaceEl, footerEl]
@@ -82769,7 +82887,7 @@ function renderLineChart(context, options) {
   const instance = mountPrimitive(lineChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens4 = env.tokens;
-  const shared = {
+  const shared2 = {
     instance,
     context,
     density
@@ -82777,13 +82895,13 @@ function renderLineChart(context, options) {
   const headerNode = buildChartHeaderNode3(options.id, options.title, options.subtitle, tokens4);
   if (!state.hasData) {
     const emptyNode = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("empty"),
       container: "column",
       children: [state.emptyLabel]
     });
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("root"),
       container: "column",
       children: [headerNode, emptyNode]
@@ -82813,7 +82931,7 @@ function renderLineChart(context, options) {
     overlayNodes
   });
   const plotFrameNode = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("plotFrame"),
     container: "div",
     focused,
@@ -82825,7 +82943,7 @@ function renderLineChart(context, options) {
   });
   const legendNode = state.showLegend ? buildLegendNode3(options.id, geom.series, instance, context, density, tokens4) : null;
   const tooltipNode = state.showTooltip && activeIndex !== null ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("tooltipSlot"),
     container: "column",
     children: [
@@ -82844,7 +82962,7 @@ function renderLineChart(context, options) {
     ]
   }) : null;
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [headerNode, legendNode, plotFrameNode, tooltipNode]
@@ -83368,8 +83486,8 @@ function renderListItem(context, o) {
   );
   const s = instance.getState();
   const rowVar = s.twoLine ? `two-line-${density}` : "single";
-  const shared = { instance, context, density, container: "row" };
-  const row2 = (slot, extra) => renderPart({ ...shared, part: instance.part(slot), ...extra });
+  const shared2 = { instance, context, density, container: "row" };
+  const row2 = (slot, extra) => renderPart({ ...shared2, part: instance.part(slot), ...extra });
   const art = o.artwork;
   const { space, colors, fontSize, opacity, stroke } = env.tokens;
   const sub = row2("subtitle", {
@@ -83961,8 +84079,8 @@ function renderListbox(context, options) {
   });
   for (const entry of prepared) instance.part("option", entry.slotProps);
   const s = instance.getState();
-  const shared = { instance, context, variant: s.mode, tone, density };
-  const paint = (part, extra) => renderPart({ ...shared, part, ...extra });
+  const shared2 = { instance, context, variant: s.mode, tone, density };
+  const paint = (part, extra) => renderPart({ ...shared2, part, ...extra });
   const rows2 = [];
   let lastGroup;
   let groupSeq = 0;
@@ -84528,13 +84646,13 @@ function renderMenubar(context, options) {
   const instance = mountPrimitive(menubarPrimitive, primOpts, env, explicitInstance);
   focusSyncCleanup2.get(instance)?.();
   if (env.host !== void 0) {
-    const host2 = env.host;
+    const host = env.host;
     focusSyncCleanup2.set(
       instance,
       instance.api.roving.onFocusRequest((targetKey) => {
         const addr = formatPartAddress(instance.id, "trigger", targetKey);
-        restoreTriggerFocus(host2, addr);
-        host2.recordInteraction(addr, "keyboard");
+        restoreTriggerFocus(host, addr);
+        host.recordInteraction(addr, "keyboard");
       })
     );
   }
@@ -84553,7 +84671,7 @@ function renderMenubar(context, options) {
   };
   instance.api.bindMenuFocus(focusSubmenuEdge);
   const s = instance.getState();
-  const shared = { instance, context, density };
+  const shared2 = { instance, context, density };
   const wrapperNodes = options.headings.map((heading) => {
     const slotProps = toHeadingSlotProps(heading);
     const isOpen = isHeadingOpen(s, heading.id, slotProps);
@@ -84564,7 +84682,7 @@ function renderMenubar(context, options) {
       activeControllers.set(heading.id, menuCtrl);
     }
     const triggerEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("trigger", slotProps),
       container: "row",
       focused: heading.focused,
@@ -84572,12 +84690,12 @@ function renderMenubar(context, options) {
       notifyOnActivation: true,
       children: [
         renderPart({
-          ...shared,
+          ...shared2,
           part: instance.part("triggerLabel", slotProps),
           children: [heading.label]
         }),
         renderPart({
-          ...shared,
+          ...shared2,
           part: instance.part("indicator", slotProps),
           container: "row",
           children: [isOpen ? "▴" : "▾"]
@@ -84615,7 +84733,7 @@ function renderMenubar(context, options) {
       const pendingEdge = instance.api.consumePendingMenuFocus(heading.id);
       if (pendingEdge !== null) focusSubmenuEdge(heading.id, pendingEdge);
       surfaceEl = renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("popupSurface", slotProps),
         container: "column",
         notifyOnActivation: true,
@@ -84633,14 +84751,14 @@ function renderMenubar(context, options) {
       onOutsidePress: () => instance.api.close("outside-press", "pointer")
     });
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("itemWrapper", slotProps),
       container: "row",
       children: [popupEl]
     });
   });
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     notifyOnActivation: true,
@@ -85001,46 +85119,46 @@ function renderMeter(context, options) {
   );
   const s = instance.getState();
   const seriesColor = resolveSeriesColor2(t, options.series);
-  const shared = { instance, context, variant, tone: options.tone, density: options.density };
+  const shared2 = { instance, context, variant, tone: options.tone, density: options.density };
   const glyphSize = variant === "compact" || (options.density ?? env.density) === "compact" ? t.density.compact.glyph : t.density.regular.glyph;
   const glyphNode = options.glyphIcon !== void 0 ? svg32(options.glyphIcon).size(glyphSize) : options.glyphText;
   const glyphEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("glyph"),
     container: "row",
     styleOverride: seriesColor ? { textColor: seriesColor } : void 0,
     children: glyphNode !== void 0 ? [glyphNode] : []
   });
   const labelEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("label"),
     children: s.label ? [s.label] : []
   });
   const trackChildren = buildTrackFill(
     instance,
-    shared,
+    shared2,
     s,
     t,
     seriesColor,
     options.tone,
     !env.reducedMotion && (env.host !== void 0 || options.instance !== void 0)
   );
-  const thresholdEl = renderPart({ ...shared, part: instance.part("threshold") });
+  const thresholdEl = renderPart({ ...shared2, part: instance.part("threshold") });
   if (thresholdEl !== null && s.thresholdRatio !== null) {
     if (s.thresholdRatio >= 1) thresholdEl.right(t.space.s0);
     else thresholdEl.left(formatPercent(s.thresholdRatio));
     trackChildren.push(thresholdEl);
   }
   const trackEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("track"),
     container: "row",
     styleOverride: s.scale === "segmented" ? { bg: t.colors.transparent, borderWidth: t.stroke.none, gap: t.space.s2 } : void 0,
     children: trackChildren
   });
-  const missingEl = renderPart({ ...shared, part: instance.part("missing") });
+  const missingEl = renderPart({ ...shared2, part: instance.part("missing") });
   const valueEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("value"),
     container: "row",
     styleOverride: s.missing ? { textColor: t.colors.unknown } : void 0,
@@ -85048,13 +85166,13 @@ function renderMeter(context, options) {
   });
   const statusText = [s.urgencyMark, s.staleLabel].filter(Boolean).join(" ");
   const statusEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("status"),
     container: "row",
     children: statusText ? [statusText] : []
   });
   const spinnerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("spinner"),
     pendingIndicator: true
   });
@@ -85065,7 +85183,7 @@ function renderMeter(context, options) {
     ]);
     const ends = options.minLabel !== void 0 || options.maxLabel !== void 0 ? h_flex104().w_full().items_center().justify_between().text_size(t.fontSize.xs).line_height(`${t.lineHeight.sm}px`).text_color(t.colors.muted).children([div154().child(options.minLabel ?? ""), div154().child(options.maxLabel ?? "")]) : null;
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("root"),
       container: "column",
       tooltip: options.tooltip,
@@ -85073,14 +85191,14 @@ function renderMeter(context, options) {
     }) ?? div154().id(options.id);
   }
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     tooltip: options.tooltip,
     children: [glyphEl, labelEl, trackEl ?? missingEl, valueEl, statusEl, spinnerEl]
   }) ?? div154().id(options.id);
 }
-function buildTrackFill(instance, shared, s, t, seriesColor, tone, measure) {
+function buildTrackFill(instance, shared2, s, t, seriesColor, tone, measure) {
   if (s.scale === "segmented") {
     const partialColor = seriesColor ?? resolveToneColor(t, tone);
     return Array.from({ length: s.segmentCount }, (_u, index) => {
@@ -85091,7 +85209,7 @@ function buildTrackFill(instance, shared, s, t, seriesColor, tone, measure) {
         ...fillFraction >= 1 && seriesColor ? { bg: seriesColor } : {}
       };
       return renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("segment", { value: index, fillFraction }),
         styleOverride: segOverride,
         children: partial !== null ? [partial] : []
@@ -85099,7 +85217,7 @@ function buildTrackFill(instance, shared, s, t, seriesColor, tone, measure) {
     });
   }
   const fillEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("fill"),
     styleOverride: seriesColor ? { bg: seriesColor } : void 0
   });
@@ -85857,19 +85975,19 @@ function renderNavigationMenu(context, options) {
   );
   focusSyncCleanup3.get(instance)?.();
   if (env.host !== void 0) {
-    const host2 = env.host;
+    const host = env.host;
     const unsubRoving = instance.api.roving.onFocusRequest((targetKey) => {
       const slot = instance.api.slotOf(targetKey);
       if (slot !== void 0) {
         const addr = formatPartAddress(instance.id, slot, targetKey);
-        host2.focusPart(addr);
-        host2.recordInteraction(addr, "keyboard");
+        host.focusPart(addr);
+        host.recordInteraction(addr, "keyboard");
       }
     });
     const unsubSub = instance.api.onSubFocusRequest((subId) => {
       const addr = formatPartAddress(instance.id, "subLink", subId);
-      host2.focusPart(addr);
-      host2.recordInteraction(addr, "keyboard");
+      host.focusPart(addr);
+      host.recordInteraction(addr, "keyboard");
     });
     focusSyncCleanup3.set(instance, () => {
       unsubRoving();
@@ -85887,16 +86005,16 @@ function renderNavigationMenu(context, options) {
   }
   const s = instance.getState();
   const hasLiveFocus = env.host !== void 0 && env.host.focusedPartAddress() !== null;
-  const shared = { instance, context, variant: s.orientation, density };
+  const shared2 = { instance, context, variant: s.orientation, density };
   const itemNodes = options.items.map((item) => {
     const expandable = hasSubItems(item);
     const selected = instance.api.isSectionSelected(item.id);
     const open = s.openId === item.id;
     const staticFocused = !hasLiveFocus && item.focused === true ? true : void 0;
-    const headChildren = renderItemDecorations(shared, instance, item, selected);
+    const headChildren = renderItemDecorations(shared2, instance, item, selected);
     if (!expandable) {
       const linkEl = renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("link", {
           id: item.id,
           isExpandable: false,
@@ -85910,19 +86028,19 @@ function renderNavigationMenu(context, options) {
         children: headChildren
       });
       return renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("item", { id: item.id, hasChildren: false, disabled: item.disabled }),
         container: s.orientation === "vertical" ? "column" : "row",
         children: [linkEl]
       });
     }
     const indicatorEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("indicator", { id: item.id, open, selected, disabled: item.disabled }),
       container: "row"
     });
     const triggerEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("trigger", {
         id: item.id,
         isExpandable: true,
@@ -85937,12 +86055,12 @@ function renderNavigationMenu(context, options) {
     });
     const subItemNodes = (item.items ?? []).map((sub) => {
       const subRow = h_flex106().w_full().items_center().gap(env.tokens.space.s6).children(
-        renderItemDecorations(shared, instance, sub, s.value === sub.id).filter(
+        renderItemDecorations(shared2, instance, sub, s.value === sub.id).filter(
           (n) => n !== null
         )
       );
       const descEl = renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("subDescription", {
           id: sub.id,
           parentId: item.id,
@@ -85953,7 +86071,7 @@ function renderNavigationMenu(context, options) {
       });
       descEl?.whitespace_normal();
       const subLinkEl = renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("subLink", {
           id: sub.id,
           parentId: item.id,
@@ -85967,20 +86085,20 @@ function renderNavigationMenu(context, options) {
         children: [subRow, descEl]
       });
       return renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("subItem", { id: sub.id, parentId: item.id, disabled: sub.disabled }),
         container: "column",
         children: [subLinkEl]
       });
     });
     const subListEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("subList", { id: item.id }),
       container: "column",
       children: subItemNodes
     });
     const viewportEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("viewport", { id: item.id }),
       container: "column",
       notifyOnActivation: true,
@@ -85999,30 +86117,30 @@ function renderNavigationMenu(context, options) {
       })
     ] : [triggerEl, viewportEl];
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("item", { id: item.id, hasChildren: true, disabled: item.disabled }),
       container: s.orientation === "vertical" ? "column" : "row",
       children: groupChildren
     });
   });
   const listEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("list"),
     container: s.orientation === "vertical" ? "column" : "row",
     children: itemNodes
   });
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: s.orientation === "vertical" ? "column" : "row",
     children: [listEl]
   }) ?? div156().id(options.id);
 }
-function renderItemDecorations(shared, instance, entry, selected) {
+function renderItemDecorations(shared2, instance, entry, selected) {
   const badgeText = entry.badge !== void 0 && String(entry.badge).trim().length > 0 ? String(entry.badge).trim() : void 0;
   return [
     renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("glyph", {
         id: entry.id,
         present: Boolean(entry.glyph),
@@ -86033,12 +86151,12 @@ function renderItemDecorations(shared, instance, entry, selected) {
       children: entry.glyph ? [entry.glyph] : []
     }),
     renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("label", { id: entry.id, selected, disabled: entry.disabled }),
       children: [entry.labelZone ?? entry.label]
     }),
     renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("badge", {
         id: entry.id,
         present: entry.badgeZone !== void 0 || badgeText !== void 0,
@@ -86453,7 +86571,7 @@ function renderNumberInput(context, options) {
   const { inputState, focused, tooltip: tooltip3, tone, density, instance: explicit, ...primOpts } = options;
   const instance = mountPrimitive(numberInputPrimitive, primOpts, env, explicit);
   const s = instance.getState();
-  const shared = { instance, context, tone, density };
+  const shared2 = { instance, context, tone, density };
   const spinAddr = formatPartAddress(instance.id, "spinbutton", "");
   const isSpinFocused = isHostedEditorFocused(env.host, spinAddr, s.disabled, s.focused, focused);
   const editorEl = renderHostedInputEditor({
@@ -86477,19 +86595,19 @@ function renderNumberInput(context, options) {
       if (!next) instance.api.commitDraft();
     }
   });
-  const row2 = (slot, children, extra) => renderPart({ ...shared, part: instance.part(slot), container: "row", ...extra, children });
+  const row2 = (slot, children, extra) => renderPart({ ...shared2, part: instance.part(slot), container: "row", ...extra, children });
   const fieldEl = row2("field", [
     row2("spinbutton", [editorEl], { focused: isSpinFocused, tooltip: tooltip3 }),
     row2("unit", [s.unit]),
     row2("controls", [row2("decrement", ["−"]), row2("increment", ["+"])])
   ]);
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [
       fieldEl,
-      renderPart({ ...shared, part: instance.part("message"), children: [resolveMessage(s)] })
+      renderPart({ ...shared2, part: instance.part("message"), children: [resolveMessage(s)] })
     ]
   });
   return rootEl ?? div157().id(options.id);
@@ -86921,7 +87039,7 @@ function renderPagination(context, options) {
   const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(paginationPrimitive, options, env, options.instance);
   const s = instance.getState();
-  const shared = {
+  const shared2 = {
     instance,
     context,
     variant: s.mode,
@@ -86931,37 +87049,37 @@ function renderPagination(context, options) {
     size: options.size
   };
   const prevEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("previous"),
     container: "row",
     focused: options.focusedPart === "previous",
     children: [options.previousLabel ?? "‹"]
   });
   const currentEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("current"),
     container: "row",
     children: [String(s.page)]
   });
   const totalEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("total"),
     children: [String(s.totalPages)]
   });
   const captionEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("caption"),
     container: "row",
     children: [currentEl, div158().child(options.captionSeparator ?? " of "), totalEl]
   });
   const pageEls = s.mode === "pages" ? computePaginationItems(s.page, s.totalPages, s.siblingCount, s.boundaryCount).map(
     (item) => item.kind === "ellipsis" ? renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("ellipsis", { id: item.id }),
       container: "row",
       children: ["…"]
     }) : renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("page", { value: item.page }),
       container: "row",
       focused: options.focusedPart === item.page,
@@ -86970,14 +87088,14 @@ function renderPagination(context, options) {
     })
   ) : [];
   const listEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("list"),
     container: "row",
     children: pageEls
   });
   if (options.wrapPages) listEl?.min_w(env.tokens.space.s0).flex_wrap();
   const nextEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("next"),
     container: "row",
     focused: options.focusedPart === "next",
@@ -86991,13 +87109,13 @@ function renderPagination(context, options) {
     states: ["busy"]
   }) : null;
   const spinnerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("spinner"),
     container: "row",
     children: pendingMark !== null ? [pendingMark] : []
   });
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     children: [prevEl, listEl, captionEl, nextEl, spinnerEl]
@@ -87208,24 +87326,24 @@ function renderSeparator(context, options) {
   const snapshot = instance.getState();
   const effectiveDensity = options.density ?? env.density ?? "regular";
   const rootVariant = snapshot.inset ? `${snapshot.orientation}-inset-${effectiveDensity}` : snapshot.orientation;
-  const shared = { instance, context, density: effectiveDensity };
+  const shared2 = { instance, context, density: effectiveDensity };
   const leadingRuleEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("leadingRule"),
     variant: snapshot.orientation
   });
   const captionEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("caption"),
     children: snapshot.caption.length > 0 ? [snapshot.caption] : []
   });
   const trailingRuleEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("trailingRule"),
     variant: snapshot.orientation
   });
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: snapshot.orientation === "vertical" ? "column" : "row",
     variant: rootVariant,
@@ -87991,7 +88109,7 @@ function renderPieChart(context, options) {
   const instance = mountPrimitive(pieChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens4 = env.tokens;
-  const shared = {
+  const shared2 = {
     instance,
     context,
     density
@@ -87999,13 +88117,13 @@ function renderPieChart(context, options) {
   const headerNode = buildChartHeaderNode4(options.id, options.title, options.subtitle, tokens4);
   if (!state.hasData) {
     const emptyNode = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("empty"),
       container: "column",
       children: [state.emptyLabel]
     });
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("root"),
       container: "column",
       children: [headerNode, emptyNode]
@@ -88048,7 +88166,7 @@ function renderPieChart(context, options) {
     overlayNodes
   });
   const plotFrameNode = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("plotFrame"),
     container: "div",
     focused,
@@ -88075,7 +88193,7 @@ function renderPieChart(context, options) {
   const bodyNode = legendNode !== null ? h_flex109().id(`${options.id}-body`).gap(tokens4.space.s12).items_center().flex_wrap().children(bodyChildren) : plotFrameNode;
   const activeSlice = activeIndex !== null ? geom.slices[activeIndex] : void 0;
   const tooltipNode = state.showTooltip && activeSlice !== void 0 ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("tooltipSlot"),
     container: "column",
     children: [
@@ -88094,7 +88212,7 @@ function renderPieChart(context, options) {
     ]
   }) : null;
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [headerNode, bodyNode, tooltipNode]
@@ -89207,7 +89325,7 @@ function renderSelect(context, options) {
     ]
   }) ?? div165().id(options.id);
 }
-function renderOpenSurface(context, host2, instance, s, options, density, tone, emptyLabel, emptyZone, emit) {
+function renderOpenSurface(context, host, instance, s, options, density, tone, emptyLabel, emptyZone, emit) {
   const bridge = getListboxBridge(instance);
   const listboxId = `${instance.id}-listbox`;
   if (s.highlightedKey !== bridge.lastSyncedHighlight) {
@@ -89243,7 +89361,7 @@ function renderOpenSurface(context, host2, instance, s, options, density, tone, 
       }
     }
   });
-  const lbInst = host2?.getInstance("listbox", listboxId);
+  const lbInst = host?.getInstance("listbox", listboxId);
   if (lbInst !== void 0 && bridge.unsubListbox === null) {
     bridge.unsubListbox = lbInst.subscribe((lbState) => {
       const key = lbState.highlightedKey ?? null;
@@ -89559,7 +89677,7 @@ function renderPreferences(context, options) {
   if (tabsInst.getState().value !== s.activeGroupId) {
     tabsInst.store.set({ value: s.activeGroupId });
   }
-  const shared = { instance, context, density };
+  const shared2 = { instance, context, density };
   const tabItems = groups.map((group2, idx) => {
     const gDirty = groupDirtyCounts[idx] ?? 0;
     const isActive = group2.id === s.activeGroupId;
@@ -89612,7 +89730,7 @@ function renderPreferences(context, options) {
     footerZone: [footerSummaryEl, footerActionsEl]
   });
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [panelEl]
@@ -89620,7 +89738,7 @@ function renderPreferences(context, options) {
 }
 function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
   const safeGroup = sanitizeKey11(group2.id);
-  const shared = { instance, context, density };
+  const shared2 = { instance, context, density };
   const bodyChildren = [];
   if (group2.description !== void 0 && group2.description.trim().length > 0) {
     bodyChildren.push(
@@ -89658,7 +89776,7 @@ function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
     let metaZone;
     if (dirty) {
       const dirtyIndicatorEl = renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("dirtyIndicator", { id: setting.id, dirty: true }),
         container: "row",
         children: [`Pending · was ${formatSettingValue(setting, committed)}`]
@@ -89699,7 +89817,7 @@ function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
     }) : null;
     bodyChildren.push(
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("settingRow", {
           id: setting.id,
           dirty,
@@ -89711,7 +89829,7 @@ function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
     );
   }
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("groupBody"),
     container: "column",
     children: bodyChildren
@@ -90571,7 +90689,7 @@ function renderRadarChart(context, options) {
   const instance = mountPrimitive(radarChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens4 = env.tokens;
-  const shared = {
+  const shared2 = {
     instance,
     context,
     density
@@ -90579,13 +90697,13 @@ function renderRadarChart(context, options) {
   const headerNode = buildChartHeaderNode5(options.id, options.title, options.subtitle, tokens4);
   if (!state.hasData) {
     const emptyNode = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("empty"),
       container: "column",
       children: [state.emptyLabel]
     });
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("root"),
       container: "column",
       children: [headerNode, emptyNode]
@@ -90629,7 +90747,7 @@ function renderRadarChart(context, options) {
     overlayNodes
   });
   const plotFrameNode = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("plotFrame"),
     container: "div",
     focused,
@@ -90641,7 +90759,7 @@ function renderRadarChart(context, options) {
   });
   const legendNode = state.showLegend ? buildLegendNode5(options.id, geom.series, instance, context, density, tokens4) : null;
   const tooltipNode = state.showTooltip && activeIndex !== null ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("tooltipSlot"),
     container: "column",
     children: [
@@ -90654,7 +90772,7 @@ function renderRadarChart(context, options) {
     ]
   }) : null;
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [headerNode, legendNode, plotFrameNode, tooltipNode]
@@ -91267,7 +91385,7 @@ function renderRadialChart(context, options) {
   const instance = mountPrimitive(radialChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens4 = env.tokens;
-  const shared = {
+  const shared2 = {
     instance,
     context,
     density
@@ -91275,13 +91393,13 @@ function renderRadialChart(context, options) {
   const headerNode = buildChartHeaderNode6(options.id, options.title, options.subtitle, tokens4);
   if (!state.hasData) {
     const emptyNode = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("empty"),
       container: "column",
       children: [state.emptyLabel]
     });
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("root"),
       container: "column",
       children: [headerNode, emptyNode]
@@ -91315,7 +91433,7 @@ function renderRadialChart(context, options) {
     overlayNodes
   });
   const plotFrameNode = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("plotFrame"),
     container: "div",
     focused,
@@ -91341,7 +91459,7 @@ function renderRadialChart(context, options) {
   if (legendNode !== null) bodyChildren.push(legendNode);
   const bodyNode = h_flex115().id(`${options.id}-body`).gap(tokens4.space.s12).items_center().flex_wrap().children(bodyChildren);
   const tooltipNode = state.showTooltip && activeRing !== void 0 ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("tooltipSlot"),
     container: "column",
     children: [
@@ -91355,7 +91473,7 @@ function renderRadialChart(context, options) {
     ]
   }) : null;
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [headerNode, bodyNode, tooltipNode]
@@ -91884,11 +92002,11 @@ function renderRadio(context, options) {
     hasDescription: item.description !== void 0 && item.description.length > 0
   }));
   for (const props2 of itemProps) instance.part("item", props2);
-  const shared = { instance, context, variant: orientation, tone, density };
+  const shared2 = { instance, context, variant: orientation, tone, density };
   const children = items.map((item, idx) => {
     const props2 = itemProps[idx];
     const dotEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("dot", props2),
       styleOverride: {
         opacity: instance.getState().value === item.value ? env.tokens.opacity.full : env.tokens.opacity.transparent,
@@ -91898,24 +92016,24 @@ function renderRadio(context, options) {
       }
     });
     const circleEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("circle", props2),
       container: "row",
       children: [dotEl]
     });
     const labelEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("label", props2),
       children: [item.label]
     });
     const descEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("description", props2),
       children: item.description !== void 0 ? [item.description] : []
     });
     const text2 = labelEl && descEl ? v_flex117().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("item", props2),
       container: "row",
       focused: item.focused,
@@ -91924,7 +92042,7 @@ function renderRadio(context, options) {
     });
   });
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: orientation === "horizontal" ? "row" : "column",
     children
@@ -92340,7 +92458,7 @@ function renderRating(context, options) {
   const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(ratingPrimitive, options, env, options.instance);
   const snapshot = instance.getState();
-  const shared = {
+  const shared2 = {
     instance,
     context,
     tone: options.tone,
@@ -92351,7 +92469,7 @@ function renderRating(context, options) {
   for (let i = 1; i <= snapshot.max; i += 1) {
     const glyphPart = instance.part("glyph", { value: i });
     const glyphEl = renderPart({
-      ...shared,
+      ...shared2,
       part: glyphPart,
       styleOverride: {
         opacity: glyphPart.state.abovePreview ? env.tokens.opacity.muted : glyphPart.state.previewed || glyphPart.state.committed ? env.tokens.opacity.full : env.tokens.opacity.hover,
@@ -92364,7 +92482,7 @@ function renderRating(context, options) {
     });
     markEls.push(
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("mark", { value: i }),
         container: "row",
         focused: options.focusedIndex === i,
@@ -92373,7 +92491,7 @@ function renderRating(context, options) {
     );
   }
   const marksEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("marks"),
     container: "row",
     children: markEls
@@ -92383,20 +92501,20 @@ function renderRating(context, options) {
     previewValue: snapshot.previewValue,
     max: snapshot.max
   });
-  const captionEl = options.showCaption !== false ? renderPart({ ...shared, part: instance.part("caption"), children: [captionText] }) : null;
+  const captionEl = options.showCaption !== false ? renderPart({ ...shared2, part: instance.part("caption"), children: [captionText] }) : null;
   const clearEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("clear"),
     container: "row",
     children: [options.clearLabel ?? (snapshot.clearable ? "Clear" : "0")]
   });
   const spinnerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("spinner"),
     pendingIndicator: true
   });
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     tooltip: options.tooltip,
@@ -92683,24 +92801,24 @@ function renderResizable(context, options) {
   const inst = mountPrimitive(resizablePrimitive, opts, env, instance);
   const s = inst.getState();
   const effDensity = density ?? env.density ?? "regular";
-  const shared = { instance: inst, context, variant: s.orientation, density: effDensity };
+  const shared2 = { instance: inst, context, variant: s.orientation, density: effDensity };
   const extra = !s.disabled && pressed ? ["active", "pressed"] : void 0;
   const axis = s.orientation === "horizontal" ? "row" : "column";
   const pane = (slot, grow, child) => renderPart({
-    ...shared,
+    ...shared2,
     part: inst.part(slot),
     container: "column",
     styleOverride: { flexGrow: grow },
     children: [child]
   });
   return renderPart({
-    ...shared,
+    ...shared2,
     part: inst.part("root"),
     container: axis,
     children: [
       pane("firstPane", s.ratio, firstPane),
       renderPart({
-        ...shared,
+        ...shared2,
         part: inst.part("handle"),
         variant: `${s.orientation}-${effDensity}`,
         container: axis,
@@ -92708,8 +92826,8 @@ function renderResizable(context, options) {
         extraStates: extra,
         tooltip: tooltip3,
         children: [
-          renderPart({ ...shared, part: inst.part("line") }),
-          renderPart({ ...shared, part: inst.part("grip"), extraStates: extra })
+          renderPart({ ...shared2, part: inst.part("line") }),
+          renderPart({ ...shared2, part: inst.part("grip"), extraStates: extra })
         ]
       }),
       pane("secondPane", clamp4(1 - s.ratio, 0.5, 0, 1), secondPane)
@@ -93158,10 +93276,10 @@ function renderScrollArea(context, options) {
   );
   const s = instance.getState();
   const metrics = metricsOfState(s);
-  const shared = { instance, context, variant: s.orientation, density };
+  const shared2 = { instance, context, variant: s.orientation, density };
   const contentOverride = metrics.scrollOffset > 0 ? s.orientation === "horizontal" ? { margin: { left: -metrics.scrollOffset } } : { margin: { top: -metrics.scrollOffset } } : void 0;
   const contentEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("content"),
     container: s.orientation === "horizontal" ? "row" : "column",
     styleOverride: contentOverride,
@@ -93169,7 +93287,7 @@ function renderScrollArea(context, options) {
   });
   const viewportSizeOverride = s.orientation === "horizontal" ? { width: s.viewportSize } : { height: s.viewportSize };
   const viewportEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("viewport"),
     container: s.orientation === "horizontal" ? "row" : "column",
     focused,
@@ -93178,22 +93296,22 @@ function renderScrollArea(context, options) {
   });
   const thumbOverride = s.orientation === "horizontal" ? { width: metrics.thumbLength, inset: { left: metrics.thumbOffset } } : { height: metrics.thumbLength, inset: { top: metrics.thumbOffset } };
   const thumbEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("thumb"),
     styleOverride: thumbOverride
   });
   const railEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("rail"),
     children: [thumbEl]
   });
   const spinnerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("spinner"),
     pendingIndicator: true
   });
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     tooltip: tooltip3,
@@ -94374,13 +94492,13 @@ function renderSparkline(context, options) {
   );
   const seriesColor = resolveSeriesColor3(env.tokens, s.colorKey);
   const strokeWidth = effectiveDensity === "compact" ? env.tokens.stroke.medium : env.tokens.stroke.strong;
-  const shared = {
+  const shared2 = {
     instance,
     context,
     density: effectiveDensity
   };
   const labelNode = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("label"),
     children: s.label.length > 0 ? [s.label] : []
   });
@@ -94427,41 +94545,41 @@ function renderSparkline(context, options) {
       overlayNodes
     });
     plotFrameNode = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("plotFrame"),
       children: [surface2]
     });
   }
   const readoutNode = !s.empty && s.showValue ? renderPart({
-    ...shared,
+    ...shared2,
     container: "row",
     part: instance.part("readoutGroup"),
     children: [
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("trendGlyph"),
         variant: s.trend,
         children: [s.trendGlyph]
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("value"),
         children: [s.formattedLast]
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("unit"),
         children: s.hasUnit ? [s.unit] : []
       })
     ]
   }) : null;
   const emptyNode = s.empty ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("empty"),
     children: [s.emptyLabel]
   }) : null;
   return renderPart({
-    ...shared,
+    ...shared2,
     container: "row",
     part: instance.part("root"),
     children: [labelNode, plotFrameNode, readoutNode, emptyNode]
@@ -94851,7 +94969,7 @@ function renderSpinner(context, options) {
   } = options;
   const instance = mountPrimitive(spinnerPrimitive, primOpts, env, explicitInstance);
   const s = instance.getState();
-  const shared = {
+  const shared2 = {
     instance,
     context,
     variant: variant ?? "plate",
@@ -94861,18 +94979,18 @@ function renderSpinner(context, options) {
     reducedMotion
   };
   const arcEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("arc"),
     container: "row",
     pendingIndicator: true
   });
   const labelEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("label"),
     children: s.label.length > 0 ? [s.label] : []
   });
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     tooltip: tooltip3,
@@ -95613,13 +95731,13 @@ function renderTable(context, options) {
   const rowVariant = `${hasRichRows(sortedRows, s.columns) ? "rich" : "single"}-${effectiveDensity}`;
   const colOffset = s.showSelectionCheckbox ? 1 : 0;
   const cbWidth = env.tokens.space.s32 + env.tokens.space.s4;
-  const shared = { instance, context, density: effectiveDensity };
-  const put = (part, extra) => renderPart({ ...shared, part, ...extra });
+  const shared2 = { instance, context, density: effectiveDensity };
+  const put = (part, extra) => renderPart({ ...shared2, part, ...extra });
   const headerCbCell = s.showSelectionCheckbox ? wrapCheckCell(
     `${instance.id}-hdr-select-col`,
     cbWidth,
     s.selectionMode === "multiple" ? renderCheck(
-      shared,
+      shared2,
       instance.part("selectCheckbox", {
         value: "header",
         isHeader: true,
@@ -95687,7 +95805,7 @@ function renderTable(context, options) {
       `${instance.id}-row-select-col-${safeKey(row2.id)}`,
       cbWidth,
       renderCheck(
-        shared,
+        shared2,
         instance.part("selectCheckbox", {
           value: row2.id,
           isHeader: false,
@@ -95717,7 +95835,7 @@ function renderTable(context, options) {
             children: buildCellNodes(
               context,
               env.tokens,
-              shared,
+              shared2,
               instance,
               row2.id,
               col,
@@ -95773,7 +95891,7 @@ function renderTable(context, options) {
     children: [viewportEl]
   }) ?? div179().id(options.id);
 }
-function buildCellNodes(context, tokens4, shared, instance, rowId, col, cellKey, cell, rowDisabled) {
+function buildCellNodes(context, tokens4, shared2, instance, rowId, col, cellKey, cell, rowDisabled) {
   if (cell.customZone) return [cell.customZone];
   if (cell.action) {
     const act = cell.action;
@@ -95793,7 +95911,7 @@ function buildCellNodes(context, tokens4, shared, instance, rowId, col, cellKey,
   }
   const numeric = col.numeric === true || colAlign(col) === "right";
   const thumb = cell.imageSrc ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("thumbnail", { value: cellKey, disabled: rowDisabled }),
     container: "row",
     children: [
@@ -95801,14 +95919,14 @@ function buildCellNodes(context, tokens4, shared, instance, rowId, col, cellKey,
     ]
   }) : null;
   const glyph = cell.glyph ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("glyph", { value: cellKey, disabled: rowDisabled }),
     container: "row",
     tone: cell.tone,
     children: [cell.glyph]
   }) : null;
   const primary = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("cellText", {
       value: cellKey,
       missing: cell.missing,
@@ -95819,14 +95937,14 @@ function buildCellNodes(context, tokens4, shared, instance, rowId, col, cellKey,
     children: [cell.primary]
   });
   const secondary = cell.secondary ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("secondaryText", { value: cellKey, disabled: rowDisabled }),
     children: [cell.secondary]
   }) : null;
   const textBlock = secondary ? v_flex130().min_w(tokens4.space.s0).flex_grow(tokens4.space.s1).overflow_hidden().gap(tokens4.space.s2).children([primary, secondary].filter((n) => n !== null)) : primary;
   const unit = cell.unit ?? col.unit;
   const unitEl = unit ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("unit", { value: cellKey, disabled: rowDisabled }),
     container: "row",
     children: cell.missing ? [] : [unit]
@@ -95836,9 +95954,9 @@ function buildCellNodes(context, tokens4, shared, instance, rowId, col, cellKey,
 function wrapCheckCell(id, width, child) {
   return h_flex126().id(id).w(width).flex_none().items_center().justify_center().children(child ? [child] : []);
 }
-function renderCheck(shared, part) {
+function renderCheck(shared2, part) {
   const mark = part.attrs["aria-checked"] === "true" ? "✓" : part.attrs["aria-checked"] === "mixed" ? "-" : "";
-  return renderPart({ ...shared, part, container: "row", children: mark ? [mark] : [] });
+  return renderPart({ ...shared2, part, container: "row", children: mark ? [mark] : [] });
 }
 function extractTableFields(o, prev) {
   const selectionMode = o.selectionMode ?? "none";
@@ -96965,7 +97083,7 @@ function renderTextarea(context, options) {
   );
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, address, s.disabled, s.focused, focused);
-  const shared = { instance, context, density, size: size2 };
+  const shared2 = { instance, context, density, size: size2 };
   const hosted = renderHostedTextareaEditor({
     id: `${instance.id}-hosted`,
     address,
@@ -96995,14 +97113,14 @@ function renderTextarea(context, options) {
     onFocusChange: (next) => instance.api.setFocused(next)
   });
   const editorEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("editor"),
     container: "column",
     children: [hosted]
   });
   const heightStyle = computeFieldHeightStyle(env.tokens, density ?? env.density ?? "regular", s);
   const fieldEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("field"),
     container: "column",
     focused: isFocused,
@@ -97011,18 +97129,18 @@ function renderTextarea(context, options) {
   });
   if (fieldEl !== null && heightStyle.maxHeight !== void 0) fieldEl.overflow_y_scroll();
   const footerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("footer"),
     container: "row",
     children: buildFooterChildren(instance.id, s)
   });
   const messageEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("message"),
     children: s.validationMessage ? [s.validationMessage] : []
   });
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     tooltip: tooltip3,
@@ -97491,7 +97609,7 @@ function renderTimeInput(context, options) {
     instance.part("segment", { id: seg });
   }
   const validation = validationOfState2(s);
-  const shared = { instance, context, tone, density, size: size2 };
+  const shared2 = { instance, context, tone, density, size: size2 };
   const fieldChildren = [];
   for (let i = 0; i < order.length; i += 1) {
     const seg = order[i];
@@ -97499,7 +97617,7 @@ function renderTimeInput(context, options) {
     if (i > 0 && seg !== "period") {
       fieldChildren.push(
         renderPart({
-          ...shared,
+          ...shared2,
           part: instance.part("literal", { id: `colon-${i}` }),
           children: [":"]
         })
@@ -97509,7 +97627,7 @@ function renderTimeInput(context, options) {
     const display = raw.length > 0 ? raw : TIME_SEGMENT_PLACEHOLDERS[seg];
     fieldChildren.push(
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("segment", { id: seg }),
         container: "row",
         focused: focusedSegment === seg,
@@ -97519,25 +97637,25 @@ function renderTimeInput(context, options) {
   }
   fieldChildren.push(
     renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("unit"),
       container: "row",
       children: s.unitLabel.length > 0 ? [s.unitLabel] : []
     })
   );
   const fieldEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("field"),
     container: "row",
     children: fieldChildren
   });
   const errorEl = showError !== false ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("error"),
     children: validation.message !== null ? [validation.message] : []
   }) : null;
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     tooltip: tooltip3,
@@ -98145,13 +98263,13 @@ var toastPrimitive = definePrimitive({
       if (value) cancelDismiss();
       context.store.set({ hovered, focusWithin, paused: hovered || focusWithin });
     };
-    const scheduleDismiss = (host2, cx) => {
+    const scheduleDismiss = (host, cx) => {
       const snap = context.store.get();
       if (!change.latest("open") || snap.paused || snap.durationMs === null) return false;
       if (activeTask !== null && !activeTask.is_done()) return true;
       const gen = scheduleGen + 1;
       scheduleGen = gen;
-      activeTask = host2.schedule(cx, snap.durationMs, () => {
+      activeTask = host.schedule(cx, snap.durationMs, () => {
         if (gen !== scheduleGen) return;
         activeTask = null;
         const latest = context.store.get();
@@ -98253,21 +98371,21 @@ function renderToast(context, options) {
   if (s.open && !s.paused && s.durationMs !== null && env.host !== void 0 && options.cx) {
     instance.api.scheduleDismiss(env.host, options.cx);
   }
-  const shared = { instance, context, tone: s.tone, density, reducedMotion: options.reducedMotion };
+  const shared2 = { instance, context, tone: s.tone, density, reducedMotion: options.reducedMotion };
   const customSymbol = options.symbolZone ?? (options.symbolText || void 0);
   const titleEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("title"),
     children: s.hasTitle ? [s.title] : []
   });
   const descriptionEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("description"),
     children: s.hasDescription ? [s.description] : []
   });
   descriptionEl?.whitespace_normal();
   const timestampEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("timestamp"),
     children: s.hasTimestamp ? [s.timestamp] : []
   });
@@ -98276,29 +98394,29 @@ function renderToast(context, options) {
     descriptionEl
   ] : [titleEl, descriptionEl, timestampEl];
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: { ...instance.part("root"), role: s.role },
     container: "row",
     children: [
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("symbol"),
         container: "row",
         ...customSymbol !== void 0 ? { children: [customSymbol] } : {}
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("content"),
         container: "column",
         children: contentChildren
       }),
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("action"),
         container: "row",
         children: actionChild !== null ? [actionChild] : []
       }),
-      renderPart({ ...shared, part: instance.part("dismiss"), container: "row", children: ["×"] })
+      renderPart({ ...shared2, part: instance.part("dismiss"), container: "row", children: ["×"] })
     ]
   });
   enterOverlay(
@@ -98399,9 +98517,9 @@ function buildActionChild(context, options, tone, density) {
     onPress: options.onAction
   });
 }
-function isToastItemOpen(item, host2) {
+function isToastItemOpen(item, host) {
   if (item.open !== void 0) return item.open;
-  const existing = host2?.getInstance("toast", item.id);
+  const existing = host?.getInstance("toast", item.id);
   if (existing !== void 0) {
     return existing.getState().open === true;
   }
@@ -98475,8 +98593,8 @@ var TOAST_CATALOGUE_ENTRY = {
       title: "Interactive queue",
       description: "Spawn and dismiss bounded transient outcomes from trigger buttons.",
       render: (ctx) => {
-        const { tokens: tokens4, host: host2 } = resolveRenderEnvironment(ctx);
-        const state = resolveQueueState(host2);
+        const { tokens: tokens4, host } = resolveRenderEnvironment(ctx);
+        const state = resolveQueueState(host);
         const enqueue = (tone, title2, description) => {
           const seq = state.nextSeq;
           state.nextSeq += 1;
@@ -98592,16 +98710,16 @@ function createInitialQueueState() {
     ]
   };
 }
-function resolveQueueState(host2) {
-  if (host2 === void 0) {
+function resolveQueueState(host) {
+  if (host === void 0) {
     return createInitialQueueState();
   }
-  const existing = queueByHost.get(host2);
+  const existing = queueByHost.get(host);
   if (existing !== void 0) {
     return existing;
   }
   const created = createInitialQueueState();
-  queueByHost.set(host2, created);
+  queueByHost.set(host, created);
   return created;
 }
 
@@ -98739,7 +98857,7 @@ function renderToggle(context, options) {
     options.instance
   );
   const iconSize = resolveIconDimension2(env.tokens, options.size, options.density ?? env.density);
-  const shared = {
+  const shared2 = {
     instance,
     context,
     variant: options.variant ?? "quiet",
@@ -98756,24 +98874,24 @@ function renderToggle(context, options) {
   };
   const glyphEl = renderPart({
     styleOverride: lift,
-    ...shared,
+    ...shared2,
     part: instance.part("glyph"),
     container: "row",
     children: glyphContent !== void 0 ? [glyphContent] : []
   });
   const labelEl = renderPart({
     styleOverride: lift,
-    ...shared,
+    ...shared2,
     part: instance.part("label"),
     children: options.label !== void 0 ? [options.label] : []
   });
   const spinnerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("spinner"),
     pendingIndicator: true
   });
   const markEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("mark"),
     styleOverride: {
       opacity: pressed ? env.tokens.opacity.full : env.tokens.opacity.transparent,
@@ -98783,7 +98901,7 @@ function renderToggle(context, options) {
     }
   });
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     focused: options.focused,
@@ -99285,10 +99403,10 @@ function renderTokenInput(context, options) {
   );
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, editorAddr, s.disabled, s.focused, focused);
-  const shared = { instance, context, tone, density };
+  const shared2 = { instance, context, tone, density };
   const itemEls = s.tokens.map(
     (tok, index) => renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("item", { id: `tok-${index}`, index, value: tok }),
       container: "row",
       children: [
@@ -99309,7 +99427,7 @@ function renderTokenInput(context, options) {
     })
   );
   const listEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("list"),
     container: "row",
     children: itemEls
@@ -99334,20 +99452,20 @@ function renderTokenInput(context, options) {
     }
   });
   const editorEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("editor"),
     container: "row",
     focused: isFocused,
     children: [surface2]
   });
   const clearEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("clear"),
     container: "row",
     children: [clearLabel ?? "Clear"]
   });
   const fieldEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("field"),
     container: "row",
     focused: isFocused,
@@ -99357,19 +99475,19 @@ function renderTokenInput(context, options) {
   fieldEl?.flex_wrap();
   const msgText = effectiveMessage(s);
   const messageEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("message"),
     children: msgText.length > 0 ? [msgText] : []
   });
   const countText = s.maxTokens !== void 0 ? `${s.tokens.length} / ${s.maxTokens}` : `${s.tokens.length}`;
   const countEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("count"),
     children: [countText]
   });
   const footer = messageEl !== null || countEl !== null ? h_flex133().w_full().gap(env.tokens.space.s8).justify_between().items_center().children([messageEl ?? div188(), countEl].filter((n) => n !== null)) : null;
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     children: [fieldEl, footer]
@@ -99681,7 +99799,7 @@ function renderToolbar(context, options) {
   const s = instance.getState();
   const iconSize = (options.density ?? env.density) === "compact" ? env.tokens.density.compact.glyph : env.tokens.density.regular.glyph;
   const container = s.orientation === "vertical" ? "column" : "row";
-  const shared = {
+  const shared2 = {
     instance,
     context,
     variant: s.orientation,
@@ -99694,14 +99812,14 @@ function renderToolbar(context, options) {
     if (group2 === void 0) continue;
     if (i > 0) {
       rootChildren.push(
-        renderPart({ ...shared, part: instance.part("separator", { id: `sep-${i}` }) })
+        renderPart({ ...shared2, part: instance.part("separator", { id: `sep-${i}` }) })
       );
     }
     const itemEls = group2.items.map((item) => {
       const slotProps = toItemSlotProps2(item);
       const iconNode = item.icon !== void 0 ? svg36(item.icon).size(iconSize) : item.iconText;
       return renderPart({
-        ...shared,
+        ...shared2,
         tone: item.tone,
         part: instance.part("item", slotProps),
         container: "row",
@@ -99709,20 +99827,20 @@ function renderToolbar(context, options) {
         tooltip: item.tooltip,
         children: [
           renderPart({
-            ...shared,
+            ...shared2,
             tone: item.tone,
             part: instance.part("spinner", slotProps),
             pendingIndicator: true
           }),
           renderPart({
-            ...shared,
+            ...shared2,
             tone: item.tone,
             part: instance.part("icon", slotProps),
             container: "row",
             children: iconNode !== void 0 ? [iconNode] : []
           }),
           renderPart({
-            ...shared,
+            ...shared2,
             tone: item.tone,
             part: instance.part("label", slotProps),
             children: item.label !== void 0 ? [item.label] : []
@@ -99732,7 +99850,7 @@ function renderToolbar(context, options) {
     });
     rootChildren.push(
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("group", { id: group2.id, label: group2.label }),
         container,
         children: itemEls
@@ -99740,7 +99858,7 @@ function renderToolbar(context, options) {
     );
   }
   const rootEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container,
     children: rootChildren
@@ -100086,11 +100204,11 @@ function renderTooltip(context, options) {
   const hostFocused = options.focused === true || (env.host?.isPartFocused(formatPartAddress(instance.id, "anchor", "")) ?? false);
   instance.api.syncFocus(hostFocused);
   const s = instance.getState();
-  const shared = { instance, context, density: options.density };
+  const shared2 = { instance, context, density: options.density };
   const anchorChild = options.anchorZone ?? options.anchorLabel;
   const nativeTip = options.nativeTooltip !== false && !s.disabled && s.text.length > 0 ? s.text : void 0;
   const anchorEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("anchor"),
     container: "row",
     focused: hostFocused,
@@ -100098,7 +100216,7 @@ function renderTooltip(context, options) {
     children: anchorChild !== void 0 ? [anchorChild] : []
   });
   const surfaceEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("surface"),
     container: "column",
     variant: s.placement,
@@ -100119,7 +100237,7 @@ function renderTooltip(context, options) {
     env.host?.releaseEscapeLayer(`tooltip:${instance.id}`);
   }
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "row",
     children: [anchorEl, surfaceEl]
@@ -100752,21 +100870,21 @@ function renderTree(context, options) {
   const instance = mountPrimitive(treePrimitive, primOpts, env, ext);
   focusSyncCleanup4.get(instance)?.();
   if (env.host !== void 0) {
-    const host2 = env.host;
+    const host = env.host;
     focusSyncCleanup4.set(
       instance,
       instance.api.onFocusRequest((targetKey) => {
         const addr = formatPartAddress(instance.id, "item", targetKey);
-        host2.focusPart(addr);
-        host2.recordInteraction(addr, "keyboard");
+        host.focusPart(addr);
+        host.recordInteraction(addr, "keyboard");
       })
     );
   }
   const s = instance.getState();
   const visible2 = instance.api.getVisibleNodes();
   const nodeLookup = indexTreeNodes(s.nodes);
-  const shared = { instance, context, variant, tone, density };
-  const paint = (part, extra) => renderPart({ ...shared, part, ...extra });
+  const shared2 = { instance, context, variant, tone, density };
+  const paint = (part, extra) => renderPart({ ...shared2, part, ...extra });
   const baseInset = env.tokens.density[density].rowInsetX;
   const indentStep = density === "compact" ? env.tokens.space.s12 : env.tokens.space.s16;
   const rowEls = visible2.map((flat) => {
@@ -101603,15 +101721,15 @@ function renderViewport(context, options) {
   const state = instance.getState();
   const transform = state.transform;
   const items = options.items ?? [];
-  const shared = { instance, context, density };
+  const shared2 = { instance, context, density };
   const hudEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("hud"),
     container: "row",
     children: [formatViewportHud(transform)]
   });
   const toolbarEl = state.showToolbar ? renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("toolbar"),
     container: "row",
     children: [
@@ -101713,7 +101831,7 @@ function renderViewport(context, options) {
       ] : [item.label];
       stageChildren.push(
         renderPart({
-          ...shared,
+          ...shared2,
           part: instance.part("item", {
             id: item.id,
             label: item.label,
@@ -101727,7 +101845,7 @@ function renderViewport(context, options) {
     }
   }
   const stageEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("stage"),
     focused,
     windowDrag: true,
@@ -101739,7 +101857,7 @@ function renderViewport(context, options) {
   });
   const standaloneHud = !state.showToolbar ? hudEl : null;
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     styleOverride: { width: state.width },
@@ -102253,7 +102371,7 @@ function renderVirtualList(context, options) {
     options.instance
   );
   const s = instance.getState();
-  const shared = {
+  const shared2 = {
     instance,
     context,
     variant: options.variant,
@@ -102275,7 +102393,7 @@ function renderVirtualList(context, options) {
         disabled: rowDisabled
       });
       return renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("row", { value: key, index, disabled: rowDisabled }),
         container: "row",
         styleOverride: { height: h },
@@ -102285,28 +102403,28 @@ function renderVirtualList(context, options) {
     const desc = item;
     const extraStates = collectRowStates(selected, highlighted, rowDisabled);
     const glyphEl = desc.glyph ? renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("glyph", { id: key }),
       tone: desc.tone,
       extraStates,
       children: [desc.glyph]
     }) : null;
     const titleEl = renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("title", { id: key }),
       container: "div",
       extraStates,
       children: [desc.title]
     });
     const subtitleEl = desc.subtitle ? renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("subtitle", { id: key }),
       container: "div",
       extraStates,
       children: [desc.subtitle]
     }) : null;
     const metaEl = desc.meta ? renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("meta", { id: key }),
       tone: desc.tone,
       extraStates,
@@ -102315,7 +102433,7 @@ function renderVirtualList(context, options) {
     }) : null;
     const textCol = v_flex143().flex_1().min_w(env.tokens.space.s0).overflow_hidden().children([titleEl, subtitleEl].filter((n) => n !== null));
     return renderPart({
-      ...shared,
+      ...shared2,
       part: instance.part("row", { value: key, index, disabled: rowDisabled }),
       container: "row",
       tone: desc.tone,
@@ -102327,7 +102445,7 @@ function renderVirtualList(context, options) {
   if (items.length === 0) {
     vpChildren.push(
       renderPart({
-        ...shared,
+        ...shared2,
         part: instance.part("empty"),
         container: "row",
         children: [options.emptyMessage ?? "No items"]
@@ -102369,7 +102487,7 @@ function renderVirtualList(context, options) {
     }
   }
   const headerEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("header"),
     container: "row",
     children: [
@@ -102378,7 +102496,7 @@ function renderVirtualList(context, options) {
     ]
   });
   const viewportEl = renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("viewport"),
     container: "column",
     focused: options.focused,
@@ -102386,7 +102504,7 @@ function renderVirtualList(context, options) {
     children: vpChildren
   });
   return renderPart({
-    ...shared,
+    ...shared2,
     part: instance.part("root"),
     container: "column",
     tooltip: options.tooltip,
@@ -103640,10 +103758,10 @@ function renderEntryScene(ctx, t, scene, scrollTracker, scrollHandle) {
 import { h_flex as h_flex142, v_flex as v_flex148 } from "gpui-base";
 import { div as div199 } from "gpui-kit";
 function renderComponentsHeader(props2) {
-  const { tokens: t, skin, host: host2, density, reducedMotion, componentCount, sceneCount } = props2;
+  const { tokens: t, skin, host, density, reducedMotion, componentCount, sceneCount } = props2;
   const tokenAudit = auditKitTokens(t);
   const vectorPaint = hasVectorPaintSupport();
-  const interactions = host2?.interactions();
+  const interactions = host?.interactions();
   const platform3 = props2.platformLabel ?? detectKitchenSinkPlatform();
   const tokenStatus = tokenAudit.ok ? `tokens: ${tokenAudit.colorCount}/${tokenAudit.colorCount} hex ok` : `tokens: INVALID [${tokenAudit.invalidKeys.join(", ")}]`;
   const vectorStatus = vectorPaint ? "vector-paint: ok" : "vector-paint: unavailable";
@@ -103818,13 +103936,13 @@ function renderComponentsTab(props2) {
   }
   return renderHydratedComponentsCatalogue(entries, baseEnv, props2);
 }
-function renderEmptyComponentsCatalogue(tokens4, skin, host2, props2) {
+function renderEmptyComponentsCatalogue(tokens4, skin, host, props2) {
   const activeDensity = props2?.density ?? "regular";
   return componentsScreenLayout({
     headerZone: renderComponentsHeader({
       tokens: tokens4,
       skin,
-      host: host2,
+      host,
       density: activeDensity,
       reducedMotion: props2?.reducedMotion === true,
       componentCount: 0,
@@ -104010,7 +104128,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
 }
 function renderNoMatchesState(params) {
   const { ctx, tokens: t, trimmedQuery, otherKindsMatchCount, onClear, onShowAllKinds } = params;
-  const actions = h_flex144().gap(t.space.s8).items_center().flex_wrap().child(
+  const actions2 = h_flex144().gap(t.space.s8).items_center().flex_wrap().child(
     renderButton(ctx, {
       id: "components-search-empty-clear",
       label: "Clear",
@@ -104020,7 +104138,7 @@ function renderNoMatchesState(params) {
     })
   );
   if (otherKindsMatchCount > 0) {
-    actions.child(
+    actions2.child(
       renderButton(ctx, {
         id: "components-search-show-all",
         label: `Show all kinds (${otherKindsMatchCount})`,
@@ -104032,7 +104150,7 @@ function renderNoMatchesState(params) {
   }
   return v_flex150().id("components-search-empty").w_full().p(t.space.s16).gap(t.space.s10).bg(t.colors.surface).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).child(
     div201().id("components-search-empty-message").text_size(t.fontSize.sm).text_color(t.colors.muted).child(`No component matches "${trimmedQuery}".`)
-  ).child(actions);
+  ).child(actions2);
 }
 
 // src/mods/simian-space/runtime/components-controller.ts
@@ -104344,10 +104462,10 @@ function border(machine, padding = 0) {
 function settle(hosts, padding) {
   const placed = [];
   let right = -Infinity;
-  for (const host2 of hosts) {
-    const hull = border(host2, padding);
+  for (const host of hosts) {
+    const hull = border(host, padding);
     const move = (dx, dy) => {
-      for (const point of [host2, ...host2.children, ...hull]) {
+      for (const point of [host, ...host.children, ...hull]) {
         point.x += dx;
         point.y += dy;
       }
@@ -104369,10 +104487,10 @@ function settle(hosts, padding) {
   }
 }
 function relax(hosts, padding) {
-  const groups = hosts.map((host2) => ({
-    host: host2,
-    hull: border(host2, padding),
-    mass: Math.sqrt(1 + host2.children.length)
+  const groups = hosts.map((host) => ({
+    host,
+    hull: border(host, padding),
+    mass: Math.sqrt(1 + host.children.length)
   }));
   function move(group2, delta, weight) {
     for (const p of [group2.host, ...group2.host.children, ...group2.hull]) {
@@ -104448,7 +104566,6 @@ import { div as div203 } from "gpui-kit";
 function inspect(p, site, rate, focus2, children, upperLeft) {
   const { t, camera } = p;
   const w = Math.min(280, Math.max(1, p.canvasWidth - 20));
-  const source = site.source;
   const panel3 = v_flex152().absolute().left(SPACE.s10).when(upperLeft, (el) => el.top(SPACE.s12)).when(!upperLeft, (el) => el.bottom(SPACE.s12)).w(w).max_h(Math.max(1, p.canvasHeight - 64)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
     h_flex145().items_center().justify_between().child(
       div203().flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.titleXs).text_color(t.text).child(site.name)
@@ -104472,7 +104589,9 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
       button(t, {
         id: "atlas-parent",
         size: "sm",
-        label: `↑ ${ancestor.name}`,
+        icon: ICONS.back,
+        label: ancestor.name,
+        tooltip: `Inspect ${ancestor.name}`,
         tone: "quiet",
         onClick: (cx) => p.select(ancestor.target, cx)
       })
@@ -104500,37 +104619,7 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
     }
     panel3.child(list);
   }
-  return panel3.child(
-    h_flex145().items_center().gap(SPACE.s6).child(
-      button(t, {
-        id: "atlas-focus",
-        size: "sm",
-        label: "Focus",
-        onClick: (cx) => focus2(site, cx)
-      })
-    ).child(
-      button(t, {
-        id: "atlas-tree",
-        size: "sm",
-        label: "Show in Tree",
-        icon: ICONS.peek,
-        tone: "accent",
-        onClick: (cx) => p.showOther(site.target, cx)
-      })
-    ).when(
-      "role" in source && p.canPeek(source),
-      (el) => el.child(
-        button(t, {
-          id: "atlas-peek",
-          size: "sm",
-          label: "Peek",
-          onClick: (cx) => {
-            if ("role" in source) p.peek(source, cx);
-          }
-        })
-      )
-    )
-  );
+  return panel3.child(actions(p, site, focus2));
 }
 function detail(p, site, rate) {
   const { source } = site;
@@ -104546,7 +104635,7 @@ function detail(p, site, rate) {
       source.machineName,
       `${formatCountNoun(source.planetIds.length, "planet", "planets")} · ${formatCountNoun(source.moonCount, "moon", "moons")}`
     ];
-  const host2 = p.index.machineById.get(source.machineId);
+  const host = p.index.machineById.get(source.machineId);
   const off = p.snapshot.usage === "off";
   const context = source.contextUsed !== null && source.contextUsed >= 0 && source.contextCapacity !== null && source.contextCapacity > 0 ? source.contextUsed / source.contextCapacity : null;
   const contextText = context !== null ? formatContextShare(context) : source.contextUsed !== null && Number.isFinite(source.contextUsed) && source.contextUsed >= 0 && source.contextCapacity === null ? formatTokens(source.contextUsed) : off ? "Off" : "Not reported";
@@ -104554,10 +104643,61 @@ function detail(p, site, rate) {
   const age = formatAgeLabel(source.sinceMs, p.nowMs, source.sinceSource);
   return [
     formatSoftwareLine(source),
-    `${host2?.connection === "unavailable" ? "Last known · " : ""}${STATUS_PRESENTATION[source.status].label} · ${age}`,
+    `${host?.connection === "unavailable" ? "Last known · " : ""}${STATUS_PRESENTATION[source.status].label} · ${age}`,
     source.rates && !off ? usageText(source).tip : `Context · ${contextText} · ${rateText2}`,
     formatPlanetCardTask(source).text
   ];
+}
+function actions(p, site, center2) {
+  const { t } = p;
+  const { source } = site;
+  const body = "role" in source ? source : null;
+  const row2 = h_flex145().items_center().gap(SPACE.s6);
+  if (body) {
+    const terminal = p.terminalAction(body);
+    const focus2 = p.focusAction(body);
+    row2.child(
+      button(t, {
+        id: "atlas-terminal",
+        size: "sm",
+        icon: ICONS.terminal,
+        label: "Terminal",
+        disabled: !terminal.available,
+        tooltip: actionTooltip(terminal),
+        onClick: (cx) => p.openTerminal(body, cx)
+      }).accessibility_label("Open terminal")
+    ).child(
+      button(t, {
+        id: "atlas-focus",
+        size: "sm",
+        icon: ICONS.focus,
+        label: "Focus",
+        disabled: !focus2.available,
+        tooltip: focus2.available ? "Show this terminal in the terminal area" : focus2.reason,
+        onClick: (cx) => p.focusAgent(body, cx)
+      }).accessibility_label("Show this terminal in the terminal area")
+    );
+  }
+  return row2.child(
+    button(t, {
+      id: "atlas-center",
+      size: "sm",
+      icon: ICONS.center,
+      label: body ? void 0 : "Center",
+      tooltip: "Center the map here",
+      onClick: (cx) => center2(site, cx)
+    }).accessibility_label("Center the map here")
+  ).child(
+    button(t, {
+      id: "atlas-tree",
+      size: "sm",
+      icon: ICONS.tree,
+      label: body ? void 0 : "Tree",
+      tooltip: "Show in Tree",
+      tone: "accent",
+      onClick: (cx) => p.showOther(site.target, cx)
+    }).accessibility_label("Show in Tree")
+  );
 }
 
 // src/mods/simian-space/views/atlas/positions.ts
@@ -104657,18 +104797,18 @@ var AtlasPositions = class _AtlasPositions {
     const anchors = hosts.filter(retained);
     const continuing = anchors.length > 0;
     let cursor = 0;
-    for (const host2 of hosts) if (!retained(host2)) cursor = place(host2, cursor, anchors);
-    for (const host2 of hosts) {
-      const local = [host2];
-      const ordered = [...host2.children].sort(
+    for (const host of hosts) if (!retained(host)) cursor = place(host, cursor, anchors);
+    for (const host of hosts) {
+      const local = [host];
+      const ordered = [...host.children].sort(
         (a, b) => Number(!retained(a)) - Number(!retained(b)) || Number(a.extent > (retained(a)?.extent ?? 0)) - Number(b.extent > (retained(b)?.extent ?? 0))
       );
       for (const system of ordered) {
-        if (!retained(system)) placeSystem(system, host2, local);
+        if (!retained(system)) placeSystem(system, host, local);
         local.push(system);
       }
-      if (retained(host2)) clearNeighbors(host2, local);
-      anchors.push(...host2.children);
+      if (retained(host)) clearNeighbors(host, local);
+      anchors.push(...host.children);
     }
     this.maxPadding = hosts.length > 1 ? 32 : Infinity;
     if (continuing)
@@ -104750,7 +104890,7 @@ function describe(source, parent) {
   };
 }
 var TAU = Math.PI * 2;
-function clearNeighbors(host2, local) {
+function clearNeighbors(host, local) {
   for (let pass = 0; pass < 32; pass++) {
     let changed = false;
     for (const [i, other] of local.entries())
@@ -104759,7 +104899,7 @@ function clearNeighbors(host2, local) {
         const gap = Math.hypot(dx, dy);
         const overlap = site.extent + other.extent + 24 - gap;
         if (overlap <= 0) continue;
-        const fraction = other === host2 ? 1 : other.extent / (site.extent + other.extent);
+        const fraction = other === host ? 1 : other.extent / (site.extent + other.extent);
         const x = dx * (overlap + 2) / gap, y = dy * (overlap + 2) / gap;
         site.x += x * fraction;
         site.y += y * fraction;
@@ -104769,33 +104909,33 @@ function clearNeighbors(host2, local) {
       }
     if (!changed) return;
   }
-  const placed = [host2];
+  const placed = [host];
   for (const site of local.slice(1)) {
     if (placed.some(
       (peer) => Math.hypot(site.x - peer.x, site.y - peer.y) < site.extent + peer.extent + 24
     ))
-      placeSystem(site, host2, placed);
+      placeSystem(site, host, placed);
     placed.push(site);
   }
 }
-function placeSystem(site, host2, local) {
-  const phase = TAU * seedOf(host2.key);
+function placeSystem(site, host, local) {
+  const phase = TAU * seedOf(host.key);
   let best = Infinity;
   for (let i = 0; i < 24; i++) {
     const angle = phase + Math.floor(i / 2) * TAU / 24 + i % 2 * Math.PI;
     const dx = Math.cos(angle), dy = Math.sin(angle);
-    let distance = site.extent + host2.extent + 30;
+    let distance = site.extent + host.extent + 30;
     for (const peer of local) {
-      if (peer === host2) continue;
-      const x = peer.x - host2.x, y = peer.y - host2.y;
+      if (peer === host) continue;
+      const x = peer.x - host.x, y = peer.y - host.y;
       const clearance = site.extent + peer.extent + 26;
       const chord = clearance ** 2 - (x * dy - y * dx) ** 2;
       if (chord > 0) distance = Math.max(distance, x * dx + y * dy + Math.sqrt(chord));
     }
     if (distance < best) {
       best = distance;
-      site.x = host2.x + distance * dx;
-      site.y = host2.y + distance * dy;
+      site.x = host.x + distance * dx;
+      site.y = host.y + distance * dy;
     }
   }
 }
@@ -105963,24 +106103,24 @@ function title(node) {
   if (node.kind === "system") return node.value.name;
   return planetCardPresentation(node.value).heading;
 }
-function tile(p, node, selected, actions) {
+function tile(p, node, selected, actions2) {
   const { camera, t } = p;
   const z = camera.zoom;
   const name = title(node);
   const action = node.kind === "machine" ? node.children.length ? "Collapse" : "Expand" : node.kind === "body" ? "Inspect" : "Open system";
   const root = div208().id(node.key).absolute().left(Math.round(camera.x + z * node.x)).top(Math.round(camera.y + z * (node.center - node.h / 2))).w(Math.round(node.w * z)).h(Math.round(node.h * z)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(selected ? RULE.medium : RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`);
-  if (actions.moving)
+  if (actions2.moving)
     root.transition("left", { duration: 220, easing: "ease-out" }).transition("top", { duration: 220, easing: "ease-out" });
   onPressClick(root, node.key, (e, cx) => {
     if (camera.dragged) return;
-    if (node.kind === "body") actions.agent(e.click_count, cx);
+    if (node.kind === "body") actions2.agent(e.click_count, cx);
     else if (e.click_count <= 1) {
-      if (node.kind === "system") actions.view(cx);
-      else actions.fold(cx);
+      if (node.kind === "system") actions2.view(cx);
+      else actions2.fold(cx);
     }
   });
-  if (node.kind !== "machine") root.on_hover(actions.hover);
-  if (z < 0.47 || actions.radial && z < 0.7) {
+  if (node.kind !== "machine") root.on_hover(actions2.hover);
+  if (z < 0.47 || actions2.radial && z < 0.7) {
     const alert3 = node.kind === "body" ? node.value.status === "blocked" || p.index.helperSummaryByBody.get(node.value.id)?.blocked.length : node.value.attentionCount;
     const failed = node.kind === "body" ? node.value.status === "error" || p.index.attention.failed.some((b) => b.rootPlanetId === node.value.id) : (node.kind === "machine" ? p.index.attention.byMachine : p.index.attention.bySystem).get(
       node.value.id
@@ -105997,27 +106137,27 @@ function tile(p, node, selected, actions) {
       div208().min_w(0).truncate().child(caption.length <= chars ? caption : `${caption.slice(0, chars - 1)}…`)
     );
   }
-  if (node.kind === "body") planet(root, p, node, z, name, actions);
-  else parentCard(root, p, node, z, name, actions);
+  if (node.kind === "body") planet(root, p, node, z, name, actions2);
+  else parentCard(root, p, node, z, name, actions2);
   return root;
 }
-function viewSlot(p, node, actions) {
+function viewSlot(p, node, actions2) {
   const labeled = p.camera.zoom >= 1;
   const vertical = labeled && node.kind === "system";
   const width = vertical ? 32 : labeled ? 46 : 24;
   const height = vertical ? 30 : 24;
-  if (!actions.hovered) return div208().w(width).h(height).flex_none();
+  if (!actions2.hovered) return div208().w(width).h(height).flex_none();
   const view = button(p.t, {
     id: `${node.key}-view`,
-    icon: ICONS.focus,
+    icon: ICONS.zoom,
     ...labeled ? { label: "View" } : {},
     tooltip: "View system",
     size: "xs",
-    onClick: actions.view
+    onClick: actions2.view
   }).px(SPACE.s1).gap(SPACE.s2).w(width).h(height).flex_none().accessibility_label("View system");
   return vertical ? view.flex_col().gap(SPACE.s0).line_height("11px") : view;
 }
-function parentCard(root, p, node, z, name, actions) {
+function parentCard(root, p, node, z, name, actions2) {
   const { t, index } = p;
   const machine = node.kind === "machine";
   const count = node.value.attentionCount;
@@ -106058,11 +106198,11 @@ function parentCard(root, p, node, z, name, actions) {
     div208().w(size2).flex_none().flex().items_center().justify_center().child(image22(source).size(folded ? Math.min(size2, (compact ? 21 : 30) * z) : size2))
   ).child(text2);
   const sideView = folded && compact;
-  if (!(machine || sideView)) header.child(viewSlot(p, node, actions));
+  if (!(machine || sideView)) header.child(viewSlot(p, node, actions2));
   stack2.child(header);
   if (folded) stack2.child(preview(p, node, z, sideView ? 24 : 0));
   label3.child(stack2);
-  if (sideView) label3.child(viewSlot(p, node, actions));
+  if (sideView) label3.child(viewSlot(p, node, actions2));
   if (node.count)
     label3.child(
       button(t, {
@@ -106071,7 +106211,7 @@ function parentCard(root, p, node, z, name, actions) {
         size: "xs",
         tone: "ghost",
         tooltip: `${node.children.length ? "Collapse" : "Expand"} ${name}`,
-        onClick: actions.fold
+        onClick: actions2.fold
       }).w(Math.max(24, 26 * z)).h(Math.max(24, 32 * z)).text_size(TEXT_SIZE.subhead)
     );
   root.child(label3);
@@ -106100,7 +106240,7 @@ function preview(p, node, z, reserved) {
     );
   return row2;
 }
-function planet(root, p, node, z, name, actions) {
+function planet(root, p, node, z, name, actions2) {
   const parent = node.value;
   const { t, index } = p;
   const selected = p.selection.kind === "body" ? index.bodyById.get(p.selection.bodyId) : null;
@@ -106151,21 +106291,22 @@ function planet(root, p, node, z, name, actions) {
     div208().flex_1().min_w(SPACE.s0).truncate().text_color(ownRequest ? t.attentionBeacon : t.text).text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.bodyLg * z)).line_height(`${line}px`).child(heading)
   );
   if (z >= 0.8) {
-    header.child(viewSlot(p, node, actions));
-    const available = p.canPeek(body) && !lastKnown;
-    const hint = available ? "Look at terminal (read only)" : lastKnown ? "Machine unavailable" : body.paneId === null ? "No attached terminal pane" : "Available for connected Live terminals";
+    header.child(viewSlot(p, node, actions2));
+    const opening = p.terminalAction(body);
+    const available = opening.available && !lastKnown;
+    const hint = lastKnown ? "Machine unavailable" : actionTooltip(opening);
     header.child(
       button(t, {
-        id: `tree-peek-${body.id}`,
+        id: `tree-terminal-${body.id}`,
         icon: ICONS.terminal,
         ...z >= 1.15 ? { label: "Terminal" } : {},
         size: "xs",
         tooltip: hint,
         disabled: !available,
         onClick: (cx) => {
-          if (!p.camera.dragged) p.peek(body, cx);
+          if (!p.camera.dragged) p.openTerminal(body, cx);
         }
-      }).px(SPACE.s2).h(24).flex_none().accessibility_label("Peek")
+      }).px(SPACE.s2).h(24).flex_none().accessibility_label("Open terminal")
     );
   }
   info.child(header).child(
@@ -106211,7 +106352,7 @@ function planet(root, p, node, z, name, actions) {
     }
   }
   content.child(info);
-  if (z < 0.8) content.child(viewSlot(p, node, actions));
+  if (z < 0.8) content.child(viewSlot(p, node, actions2));
   if (helpers.length) {
     const side = Math.floor(Math.min(25 * z, (node.h * z - 8) / helpers.length));
     const moons = v_flex153().w(25 * z).ml(SPACE.s6 * z).flex_none().items_center();
@@ -106529,7 +106670,9 @@ function spatialStage(p, controls, mode, change, scene, layout) {
       toolbar2.child(
         button(t, {
           id: tree2 ? "system-tree" : "system-universe",
+          icon: tree2 ? ICONS.tree : ICONS.universe,
           label: tree2 ? "Tree" : "Universe",
+          tooltip: tree2 ? "Show in Tree" : "Show in Universe",
           size: "sm",
           onClick: (cx) => change(dest, cx)
         })
@@ -106633,9 +106776,9 @@ function drawMinimap({
   toggle: toggle2
 }) {
   const plot = div211().relative().w(width).h(height);
-  for (const { host: host2, path } of regions)
+  for (const { host, path } of regions)
     plot.child(
-      globalThis.window.paint_path(path, alpha2(ink(host2), "52")).absolute().inset_0()
+      globalThis.window.paint_path(path, alpha2(ink(host), "52")).absolute().inset_0()
     );
   plot.child(
     div211().absolute().left(box.x).top(box.y).w(box.width).h(box.height).border(RULE.hairline).border_color(alpha2(t.cyan, "bf")).bg(alpha2(t.cyan, "0d")).rounded(RADIUS.dot)
@@ -106645,19 +106788,19 @@ function drawMinimap({
   const hits = [];
   for (const dot2 of dots) {
     if (open) options.push(dot2);
-    const { x, y, site, host: host2 } = dot2;
+    const { x, y, site, host } = dot2;
     const kind = site.target.kind;
     if (focus2 === `mini-${site.key}`) focused = dot2;
     const size2 = kind === "machine" ? 9 : kind === "system" ? 6 : 3;
     plot.child(
-      div211().absolute().left(x - size2 / 2).top(y - size2 / 2).size(size2).rounded(kind === "machine" ? 2 : size2).bg(kind === "body" ? t.text : ink(host2))
+      div211().absolute().left(x - size2 / 2).top(y - size2 / 2).size(size2).rounded(kind === "machine" ? 2 : size2).bg(kind === "body" ? t.text : ink(host))
     );
     const id = `mini-${site.key}`;
     const hit = site.target.kind === "body" ? 7 : 24;
     const label3 = site.name + (site.parent ? ` · ${site.parent.name}` : "");
     hits.push(
       onPressClick(
-        div211().id(id).absolute().left(x - hit / 2).top(y - hit / 2).size(hit).rounded(hit).cursor_pointer().accessibility_label(label3).opacity(HIDDEN).hover((s) => s.opacity(OPACITY.full).bg(alpha2(ink(host2), "60"))).child(
+        div211().id(id).absolute().left(x - hit / 2).top(y - hit / 2).size(hit).rounded(hit).cursor_pointer().accessibility_label(label3).opacity(HIDDEN).hover((s) => s.opacity(OPACITY.full).bg(alpha2(ink(host), "60"))).child(
           div211().absolute().top(hit / 2 - y - 28).left(hit / 2 - x - 5).w(width + 10).bg(t.panelDenseBg).rounded(RADIUS.swatch).p(SPACE.s4).text_color(t.text).text_size(TEXT_SIZE.caption).truncate().child(label3)
         ),
         id,
@@ -106808,7 +106951,7 @@ var Minimap = class {
       regions,
       pin,
       focus: focus2,
-      ink: (host2) => machineColor(host2, p.machineSlots?.get(host2)),
+      ink: (host) => machineColor(host, p.machineSlots?.get(host)),
       alpha,
       fit: (tab, cx) => this.activate(tab, cx),
       open: this.open,
@@ -106826,9 +106969,9 @@ function chart(atlas, width, height) {
   const regions = [];
   for (const site of atlas.sites.values()) {
     const parent = site.parent ? dots.get(site.parent.key) : void 0;
-    const host2 = site.target.kind === "machine" ? site.target.machineId : parent?.host ?? "";
+    const host = site.target.kind === "machine" ? site.target.machineId : parent?.host ?? "";
     const pos = site.target.kind === "body" && parent ? { x: parent.x + site.x * map.scale, y: parent.y + site.y * map.scale } : map.point(site);
-    dots.set(site.key, { ...pos, site, host: host2 });
+    dots.set(site.key, { ...pos, site, host });
     if (site.target.kind !== "machine") continue;
     const shape = PathBuilder10.fill();
     for (const [i, pt] of border(site).entries()) {
@@ -106837,7 +106980,7 @@ function chart(atlas, width, height) {
       else shape.line_to(x, y);
     }
     shape.close();
-    regions.push({ host: host2, path: shape.build() });
+    regions.push({ host, path: shape.build() });
   }
   return { map, dots, regions, sites: atlas.sites };
 }
@@ -107246,8 +107389,11 @@ var Explorer = class {
         else cx.notify();
       },
       showOther: (target, cx) => change(mode === "tree" ? "atlas" : "tree", cx, target),
-      canPeek: props2.canPeek ?? (() => false),
-      peek: props2.peek ?? (() => {
+      terminalAction: props2.terminalAction ?? (() => ({ available: false, reason: "Live terminal unavailable" })),
+      openTerminal: props2.openTerminal ?? (() => {
+      }),
+      focusAction: props2.focusAction ?? (() => ({ available: false, reason: "Live terminal unavailable" })),
+      focusAgent: props2.focusAgent ?? (() => {
       })
     };
     if (mode === "tree" && this.fitTree) {
@@ -109286,10 +109432,10 @@ var FactoryLooksController = class {
   noticeFor(factoryId) {
     return this.notices.get(factoryId) ?? null;
   }
-  prime(host2) {
+  prime(host) {
     if (this.primed || this.closed || isChecking()) return;
     this.primed = true;
-    host2.spawn(async (task) => {
+    host.spawn(async (task) => {
       try {
         const loaded = await this.io.load();
         if (this.closed) return;
@@ -109323,7 +109469,7 @@ var FactoryLooksController = class {
    * Ensures every registered factory has a stored assigned color and sky in registration order,
    * and prunes entries only once they are neither registered nor restorable via Undo.
    */
-  observeLiveFactories(orderedIds, undoId, canPrune, host2) {
+  observeLiveFactories(orderedIds, undoId, canPrune, host) {
     if (this.closed) return;
     const nextObserved = {
       orderedIds: [...orderedIds],
@@ -109332,15 +109478,15 @@ var FactoryLooksController = class {
     };
     this.pendingObserved = nextObserved;
     this.liveDoc = applyObservedState(this.liveDoc, nextObserved).doc;
-    if (isChecking() || host2 === void 0) return;
+    if (isChecking() || host === void 0) return;
     if (!this.primed) {
-      this.prime(host2);
+      this.prime(host);
       return;
     }
     if (!this.loaded || this.syncInFlight) return;
     if (serializeFactoryLooks(this.liveDoc) === this.savedJson) return;
     this.syncInFlight = true;
-    host2.spawn(async (task) => {
+    host.spawn(async (task) => {
       try {
         await this.flushObservedInTask(task);
       } finally {
@@ -109412,8 +109558,8 @@ var FactoryLooksController = class {
     if (mode === "demo" || this.busyFactoryId !== null || this.closed) return;
     this.busyFactoryId = factoryId;
     this.notices.delete(factoryId);
-    const host2 = loaderHost(cx);
-    host2.spawn(async (task) => {
+    const host = loaderHost(cx);
+    host.spawn(async (task) => {
       try {
         const result = await this.io.pickPicture(factoryId);
         if (this.closed) return;
@@ -110128,19 +110274,19 @@ function formatHostLabel(machine) {
   return trimmed.length > 0 ? `machine "${trimmed}"` : "this machine";
 }
 function classifyCliFailure(text2, machine, exitCode) {
-  const host2 = formatHostLabel(machine);
+  const host = formatHostLabel(machine);
   if (/read:project|INSUFFICIENT_SCOPES/i.test(text2)) {
     return new Error(
-      `GitHub CLI (gh) on ${host2} needs the read:project scope. Run "gh auth refresh -s read:project" on ${host2}.`
+      `GitHub CLI (gh) on ${host} needs the read:project scope. Run "gh auth refresh -s read:project" on ${host}.`
     );
   }
   if (/not logged into|\b401\b|authentication|bad credentials|gh auth login/i.test(text2)) {
     return new Error(
-      `GitHub CLI (gh) is not signed in on ${host2}. Run "gh auth login" on ${host2}.`
+      `GitHub CLI (gh) is not signed in on ${host}. Run "gh auth login" on ${host}.`
     );
   }
   if (exitCode === 127 || /enoent|command not found/i.test(text2) || /\bnot found\b/i.test(text2) && !/\b404\b|projectv2|could not resolve/i.test(text2)) {
-    return new Error(`GitHub CLI (gh) is not installed on ${host2}.`);
+    return new Error(`GitHub CLI (gh) is not installed on ${host}.`);
   }
   return null;
 }
@@ -111990,13 +112136,13 @@ var FactorySettings = class {
   guideCount = null;
   guideRequest = 0;
   showingGuide = false;
-  visitGuide(active, host2) {
+  visitGuide(active, host) {
     if (active === this.showingGuide) return;
     this.showingGuide = active;
     this.guideCount = null;
     const serial = ++this.guideRequest;
     if (active)
-      host2.spawn(async (task) => {
+      host.spawn(async (task) => {
         try {
           const register = await this.live.readLocal();
           if (serial === this.guideRequest) {
@@ -112010,7 +112156,7 @@ var FactorySettings = class {
   close() {
     this.alive = false;
   }
-  visit(active, host2) {
+  visit(active, host) {
     if (active === this.active) return;
     this.active = active;
     this.serial++;
@@ -112029,10 +112175,10 @@ var FactorySettings = class {
     this.editing = null;
     this.draft = "";
     this.sync("");
-    if (active) this.load(host2);
+    if (active) this.load(host);
   }
-  load(host2) {
-    this.run(host2, "Reading registered factories…", async (current) => {
+  load(host) {
+    this.run(host, "Reading registered factories…", async (current) => {
       let register;
       try {
         register = await this.live.readLocal();
@@ -112129,8 +112275,8 @@ var FactorySettings = class {
   confirmRepositorySetup(cx, explicitPlan) {
     const plan = explicitPlan ?? this.provisioning.takePendingConfirm();
     if (!plan) return;
-    const host2 = loaderHost(cx);
-    this.runPersistent(host2, "Setting up board…", async (alive, task) => {
+    const host = loaderHost(cx);
+    this.runPersistent(host, "Setting up board…", async (alive, task) => {
       const ok = await this.provisioning.runConfirmed({
         plan,
         current: alive,
@@ -112146,8 +112292,8 @@ var FactorySettings = class {
     cx?.notify();
   }
   finishRepositorySetup(entry, machineLabel, spaceFolders, cx) {
-    const host2 = loaderHost(cx);
-    this.runPersistent(host2, "Finishing board setup…", async (alive, task) => {
+    const host = loaderHost(cx);
+    this.runPersistent(host, "Finishing board setup…", async (alive, task) => {
       const ok = await this.provisioning.finishSetup({
         entry,
         machineLabel,
@@ -112380,7 +112526,7 @@ var FactorySettings = class {
    * Runs a confirmed setup action to completion as long as this mod instance still lives,
    * independent of window visibility or leaving Settings.
    */
-  runPersistent(host2, label3, action) {
+  runPersistent(host, label3, action) {
     if (!this.alive || this.busy) return;
     this.busy = true;
     this.menu = null;
@@ -112388,7 +112534,7 @@ var FactorySettings = class {
     this.message = label3;
     const serial = this.serial;
     const alive = () => this.alive;
-    host2.spawn(async (task) => {
+    host.spawn(async (task) => {
       try {
         await action(alive, task);
       } catch (error) {
@@ -112401,9 +112547,9 @@ var FactorySettings = class {
         if (this.alive) task.notify();
       }
     });
-    host2.notify();
+    host.notify();
   }
-  run(host2, label3, action) {
+  run(host, label3, action) {
     if (!this.active || this.busy) return;
     this.busy = true;
     this.menu = null;
@@ -112411,7 +112557,7 @@ var FactorySettings = class {
     this.message = label3;
     const serial = this.serial;
     const current = () => serial === this.serial && this.active && isWindowVisible();
-    host2.spawn(async (task) => {
+    host.spawn(async (task) => {
       try {
         await action(current, task);
       } catch (error) {
@@ -112426,7 +112572,7 @@ var FactorySettings = class {
         }
       }
     });
-    host2.notify();
+    host.notify();
   }
 };
 
@@ -113233,14 +113379,14 @@ var IssueReader = class {
   clear() {
     this.reading = null;
   }
-  open(factoryId, card3, machine, host2) {
+  open(factoryId, card3, machine, host) {
     this.clear();
     const { id: cardId, repository, number } = card3;
     if (card3.itemType !== "issue" || !repository || number === null || isChecking() || !isWindowVisible())
       return;
     const pending2 = { factoryId, cardId, repository, number, kind: "loading" };
     this.reading = pending2;
-    host2.spawn(async (task) => {
+    host.spawn(async (task) => {
       if (this.reading !== pending2) return;
       try {
         const detail2 = await this.fetch(repository, number, machine);
@@ -113718,10 +113864,10 @@ var LiveFactories = class {
     return this.reading;
   }
   /** Local startup outlives a tab change. Only an open visit can start polling. */
-  prime(host2) {
+  prime(host) {
     if (this.closed || this.loading || this.registerState !== "pending") return;
     this.loading = true;
-    host2.spawn(async (task) => {
+    host.spawn(async (task) => {
       try {
         const register = await this.readLocal();
         if (this.closed || this.registerState !== "pending") return;
@@ -113755,7 +113901,7 @@ var LiveFactories = class {
   reader(id) {
     return this.boards.reader(id);
   }
-  visit(open, id, host2) {
+  visit(open, id, host) {
     if (open === this.open && id === this.selected) return;
     this.open = open;
     this.selected = id;
@@ -113763,7 +113909,7 @@ var LiveFactories = class {
     this.boards.select(id);
     if (open) {
       this.state = id ? { kind: "loading", previous: null } : { kind: "never-loaded" };
-      this.refresh(host2);
+      this.refresh(host);
     }
   }
   close() {
@@ -113789,12 +113935,12 @@ var LiveFactories = class {
   retryDue(now) {
     return this.open && !this.running && this.boards.retryDue(now);
   }
-  refresh(host2, manual = false, id) {
+  refresh(host, manual = false, id) {
     if (!(this.open && isWindowVisible())) return;
     if (this.loading) return;
     if (this.registerState !== "ready") {
       if (manual) this.registerState = "pending";
-      this.prime(host2);
+      this.prime(host);
       return;
     }
     if (manual && this.registerState === "ready") this.boards.retry(id);
@@ -113804,7 +113950,7 @@ var LiveFactories = class {
     }
     this.running = true;
     const serial = this.serial;
-    host2.spawn(async (task) => {
+    host.spawn(async (task) => {
       try {
         if (!this.factories) return;
         while (this.boards.needsCache()) {
@@ -113920,10 +114066,10 @@ var LiveData = class {
   start(nav, cx) {
     this.syncView(nav, cx);
     if (!nav.demoMode) {
-      const host2 = loaderHost(cx);
+      const host = loaderHost(cx);
       const input = readHerdrInput();
-      this.agentUsage.maybePoll(input, host2);
-      this.agentAway.maybePoll(input, host2);
+      this.agentUsage.maybePoll(input, host);
+      this.agentAway.maybePoll(input, host);
     }
   }
   tick(nav, cx, onLiveInputObserved) {
@@ -113970,11 +114116,11 @@ var LiveData = class {
     }
   }
   leaveDemo(cx) {
-    const host2 = loaderHost(cx);
+    const host = loaderHost(cx);
     if (!isChecking()) {
       const input = readHerdrInput();
-      this.agentUsage.maybePoll(input, host2);
-      this.agentAway.maybePoll(input, host2);
+      this.agentUsage.maybePoll(input, host);
+      this.agentAway.maybePoll(input, host);
     }
   }
   current(demoMode) {
@@ -114013,21 +114159,21 @@ var LiveData = class {
   }
   syncView(nav, cx) {
     const camera = nav.camera;
-    const host2 = loaderHost(cx);
+    const host = loaderHost(cx);
     const active = !nav.demoMode && camera.tab === "factories" && !isChecking();
     if (!(nav.demoMode || isChecking())) {
-      this.liveFactories.prime(host2);
-      this.factoryLooks.prime(host2);
-      this.syncLiveFactoryLooks(host2);
+      this.liveFactories.prime(host);
+      this.factoryLooks.prime(host);
+      this.syncLiveFactoryLooks(host);
     }
-    this.liveFactories.visit(active, active ? camera.factoryId : null, host2);
+    this.liveFactories.visit(active, active ? camera.factoryId : null, host);
     this.factorySettings.visitGuide(
       !isChecking() && cameraFields(camera).settingsSection === "guide",
-      host2
+      host
     );
     this.factorySettings.visit(
       !(nav.demoMode || isChecking()) && cameraFields(camera).settingsSection === "factories",
-      host2
+      host
     );
   }
   resolveFactoryLooks(demoMode, snapshot) {
@@ -114040,7 +114186,7 @@ var LiveData = class {
     const orderedIds = this.registeredFactoryIds ?? snapshot.factories.map((factory) => factory.id);
     return this.factoryLooks.resolveMap("live", orderedIds);
   }
-  syncLiveFactoryLooks(host2) {
+  syncLiveFactoryLooks(host) {
     const register = this.factorySettings.register;
     const allIds = register !== null ? register.entries.map((entry) => entry.id) : this.liveFactories.registeredIds;
     const orderedIds = allIds ?? this.liveFactories.factories?.map((factory) => factory.id) ?? [];
@@ -114049,7 +114195,7 @@ var LiveData = class {
       orderedIds,
       this.factorySettings.undo?.entry.id ?? null,
       allIds !== null,
-      host2
+      host
     );
   }
   syncIssueSelection(prev, next, action, snapshot, index, cx) {
@@ -114090,9 +114236,9 @@ var LiveData = class {
   }
   setUsageEnabled(next, cx) {
     const input = readHerdrInput();
-    const host2 = cx !== void 0 ? loaderHost(cx) : void 0;
-    this.agentUsage.setEnabled(next, input, host2);
-    if (next) this.agentAway.onUsageSwitchedOn(input, host2);
+    const host = cx !== void 0 ? loaderHost(cx) : void 0;
+    this.agentUsage.setEnabled(next, input, host);
+    if (next) this.agentAway.onUsageSwitchedOn(input, host);
     else this.agentAway.onUsageSwitchedOff();
     cx?.notify();
   }
@@ -114254,9 +114400,9 @@ var PlaceSkyStore = class {
     const prior = await readTextFile10(path);
     if (!current()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
-      const svg41 = makePlaceGas(factorySkySlotRecipe(normalized));
+      const svg40 = makePlaceGas(factorySkySlotRecipe(normalized));
       if (!current()) return null;
-      await writeTextFile8(path, svg41, prior);
+      await writeTextFile8(path, svg40, prior);
     }
     const relPath = `${LOOKS_ROOT}/${name}`;
     this.palettes.set(relPath, normalized % 4);
@@ -114274,9 +114420,9 @@ var PlaceSkyStore = class {
     if (!current()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
       const recipe = factorySkySlotRecipe(normalized);
-      const svg41 = makeFactoryPreviewSvg(makePlaceGas(recipe));
+      const svg40 = makeFactoryPreviewSvg(makePlaceGas(recipe));
       if (!current()) return null;
-      await writeTextFile8(path, svg41, prior);
+      await writeTextFile8(path, svg40, prior);
     }
     const relPath = `${LOOKS_ROOT}/${name}`;
     this.palettes.set(relPath, normalized % 4);
@@ -114297,9 +114443,9 @@ var PlaceSkyStore = class {
     const prior = await readTextFile10(path);
     if (!current()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
-      const svg41 = makePlaceGas(recipe);
+      const svg40 = makePlaceGas(recipe);
       if (!current()) return null;
-      await writeTextFile8(path, svg41, prior);
+      await writeTextFile8(path, svg40, prior);
     }
     this.files.delete(name);
     this.files.add(name);
@@ -114930,150 +115076,6 @@ function resolveEntityZoomAction(kind, targetId, index, tree2) {
   return kind === "system" ? { type: "zoom-system", systemId: targetId } : { type: "zoom-body", bodyId: targetId };
 }
 
-// src/mods/simian-space/runtime/terminal-preview.ts
-import { h_flex as h_flex152, v_flex as v_flex157 } from "gpui-base";
-import { div as div214 } from "gpui-kit";
-
-// src/mods/simian-space/io/terminal-preview.ts
-import * as host from "herdr";
-var TAIL_ROWS = 64;
-function terminalTail(address, read = host.terminalRows) {
-  try {
-    const total = read(address, 0, 0)?.total;
-    if (total === void 0 || !Number.isSafeInteger(total) || total < 0) return null;
-    const tail = read(address, Math.max(0, total - TAIL_ROWS), TAIL_ROWS);
-    if (!tail) return null;
-    const rows2 = tail.rows.map(
-      (row2) => row2.cells.map((cell) => cell.text || " ").join("").trimEnd()
-    );
-    return rows2.join("\n").trimEnd();
-  } catch {
-    return null;
-  }
-}
-
-// src/mods/simian-space/ui/dialog.ts
-import { h_flex as h_flex151, v_flex as v_flex156 } from "gpui-base";
-import { div as div213, svg as svg39 } from "gpui-kit";
-var DIALOG_TITLE_HEIGHT = 12;
-var DIALOG_TITLE_MIN_HEIGHT = 9;
-var DIALOG_TITLE_MAX_RATIO = 19;
-function dialog2(t, options) {
-  const closeButton = renderDialogCloseButton(t, options);
-  const titleLaneW = Math.max(SPACE.s0, options.width - CONTROL.dialogCloseSize * 2 - SPACE.s16);
-  const titleHeight = Math.min(
-    DIALOG_TITLE_HEIGHT,
-    Math.max(DIALOG_TITLE_MIN_HEIGHT, Math.floor(titleLaneW / DIALOG_TITLE_MAX_RATIO))
-  );
-  const titleStrip = h_flex151().w_full().h(CONTROL.dialogTitleH).flex_none().px(SPACE.s4).items_center().justify_between().border_b(RULE.hairline).border_color(t.hairline).child(div213().w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none()).child(
-    div213().flex_1().min_w(SPACE.s0).flex().items_center().justify_center().overflow_hidden().child(displayTitle(options.title, titleHeight, t.text))
-  ).child(closeButton);
-  const bodyContainer = v_flex156().w_full().min_h(SPACE.s0);
-  if (options.maxBodyHeight !== void 0) {
-    bodyContainer.max_h(options.maxBodyHeight).overflow_y_scrollbar();
-  }
-  bodyContainer.child(options.bodyZone);
-  const plate = v_flex156().id(options.id).role("dialog").w(options.width).bg(t.dialogPlate).border(RULE.hairline).border_color(t.hairline).overflow_hidden().on_mouse_down("left", stopPointer2).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("left", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_click(stopPointer2).on_scroll_wheel(stopPointer2).child(titleStrip).child(bodyContainer);
-  const backdrop = div213().id(`${options.id}-backdrop`).absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_scroll_wheel(stopPointer2);
-  return onPressClick(backdrop, `${options.id}-backdrop`, (_event, cx) => options.onClose(cx), {
-    stopMouseDown: true,
-    onMouseUp: stopPointer2
-  }).child(plate);
-}
-function renderDialogCloseButton(t, options) {
-  const el = h_flex151().id(options.closeId).w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none().items_center().justify_center().text_color(t.textMuted).cursor_pointer().tooltip(options.closeLabel).hover((s) => s.bg(t.hoverBg).text_color(t.text)).active((s) => s.bg(t.pressBg));
-  onPressClick(el, options.closeId, (_event, cx) => options.onClose(cx), {
-    stopMouseDown: true
-  }).child(svg39(options.closeIcon).size(ICON_SIZE.sm).flex_none());
-  return applyKeyboardFocusMark(el, t, options.closeFocused === true, "button");
-}
-function stopPointer2(_event, cx) {
-  cx.stop_propagation();
-}
-
-// src/mods/simian-space/runtime/terminal-preview.ts
-var LINE = 18;
-var HEADER = 48;
-var POLL_MS = 650;
-var TerminalPreview = class {
-  preview = null;
-  poll = null;
-  read;
-  constructor(read = terminalTail) {
-    this.read = read;
-  }
-  isOpen() {
-    return this.preview !== null;
-  }
-  open(body, cx) {
-    this.close();
-    const preview2 = { address: body.address, label: body.label, text: this.read(body.address) };
-    this.preview = preview2;
-    if (preview2.text !== null) {
-      this.poll = cx.timer.every(POLL_MS, (tick) => {
-        if (this.preview !== preview2 || !isWindowVisible()) return;
-        const next = this.read(preview2.address);
-        if (next === preview2.text) return;
-        preview2.text = next;
-        if (next === null) {
-          this.poll?.cancel();
-          this.poll = null;
-        }
-        tick.notify();
-      });
-    }
-    cx.notify();
-  }
-  close() {
-    this.preview = null;
-    this.poll?.cancel();
-    this.poll = null;
-  }
-  handleEscape(cx) {
-    if (!this.preview) return false;
-    this.close();
-    cx.stop_propagation();
-    cx.notify();
-    return true;
-  }
-  render(t, width, height) {
-    const preview2 = this.preview;
-    if (!preview2) return null;
-    const panelWidth = Math.max(1, Math.min(1120, width - 2 * SPACE.s16));
-    const maxBodyHeight = Math.max(LINE, height - CONTROL.dialogTitleH - SPACE.s16 * 3);
-    const rows2 = Math.max(1, Math.min(42, Math.floor((maxBodyHeight - HEADER - SPACE.s24) / LINE)));
-    const unavailable = preview2.text === null;
-    const text2 = unavailable ? "Terminal view unavailable. Open its tab and try again." : preview2.text || "No output yet";
-    const lines = text2.split("\n").slice(-rows2);
-    const header = h_flex152().w_full().items_center().gap(SPACE.s8).h(HEADER).px(SPACE.s12).text_size(TEXT_SIZE.body).text_color(t.textMuted).child(
-      div214().min_w(SPACE.s0).flex_1().truncate().child(
-        preview2.label === preview2.address ? preview2.address : `${preview2.label} · ${preview2.address}`
-      )
-    ).child(div214().flex_none().text_color(t.cyanMuted).child("Read only"));
-    const output = div214().id("preview-output").w_full().overflow_x_scrollbar().bg(t.canvasBg).font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).text_color(unavailable ? t.textMuted : t.text).px(SPACE.s12).py(SPACE.s10).h(lines.length * LINE + SPACE.s24).child(
-      v_flex157().items_start().flex_none().children(
-        lines.map(
-          (line) => div214().h(LINE).whitespace_nowrap().child(line || " ")
-        )
-      )
-    );
-    return dialog2(t, {
-      id: "terminal-preview",
-      title: "Terminal preview",
-      closeId: "terminal-preview-close",
-      closeIcon: ICONS.close,
-      closeLabel: "Close preview (Esc)",
-      width: panelWidth,
-      maxBodyHeight,
-      bodyZone: v_flex157().w_full().child(header).child(output),
-      onClose: (cx) => {
-        this.close();
-        cx.notify();
-      }
-    });
-  }
-};
-
 // src/mods/simian-space/runtime/view-handles.ts
 import { InputState as InputState2, ScrollHandle as ScrollHandle2, VirtualListScrollHandle } from "gpui-base";
 var ViewHandles = class {
@@ -115256,15 +115258,15 @@ function syncTextInputValue(input, nextValue, setSyncing) {
 }
 
 // src/mods/simian-space/views/shell/index.ts
-import { v_flex as v_flex161 } from "gpui-base";
-import { div as div221, image as image23 } from "gpui-kit";
+import { v_flex as v_flex159 } from "gpui-base";
+import { div as div219, image as image23 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
-import { h_flex as h_flex153 } from "gpui-base";
-import { div as div216, svg as svg40 } from "gpui-kit";
+import { h_flex as h_flex151 } from "gpui-base";
+import { div as div214, svg as svg39 } from "gpui-kit";
 
 // src/mods/simian-space/ui/dot.ts
-import { div as div215 } from "gpui-kit";
+import { div as div213 } from "gpui-kit";
 var DOT_TONE_COLOR = {
   neutral: (t) => t.text,
   muted: (t) => t.textMuted,
@@ -115291,7 +115293,7 @@ function dot(t, options) {
   const sizeSpec = DOT_SIZE_SPEC[options.size ?? "sm"];
   const color2 = DOT_TONE_COLOR[options.tone](t);
   const hollow = options.hollow === true;
-  let el = div215().w(sizeSpec.diameter).h(sizeSpec.diameter).rounded(sizeSpec.radius).flex_none();
+  let el = div213().w(sizeSpec.diameter).h(sizeSpec.diameter).rounded(sizeSpec.radius).flex_none();
   if (hollow) {
     el = el.border(sizeSpec.borderWidth).border_color(color2);
   } else {
@@ -115320,9 +115322,10 @@ function renderActionNoticeBar(t, message, onDismiss, focused = false) {
     id: "action-notice-bar",
     tone: "danger",
     variant: "strip",
-    contentZone: div216().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
+    contentZone: div214().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
     actionZone: button(t, {
       id: "action-notice-dismiss",
+      icon: ICONS.close,
       label: "Dismiss",
       tone: "surface",
       size: "pill",
@@ -115336,12 +115339,12 @@ function renderBottomBar(props2) {
   const focusedId = props2.focusedMemberId ?? null;
   const replayEvent = replayEventId !== null ? index.eventById.get(replayEventId) ?? null : null;
   const isInspectingEvent = replayEventId !== null;
-  return h_flex153().w_full().h(BOTTOM_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
+  return h_flex151().w_full().h(BOTTOM_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
 }
 function renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId) {
   const { t, modePresentation, handlers } = props2;
   const badgeLabel = isInspectingEvent ? replayEvent !== null && replayEvent.atMs !== null ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : "INSPECTING EVENT" : modePresentation.modeBadgeLabel;
-  return h_flex153().items_center().gap(SPACE.s8).flex_none().child(
+  return h_flex151().items_center().gap(SPACE.s8).flex_none().child(
     badge2(t, {
       tone: isInspectingEvent ? "indigo" : "success",
       variant: isInspectingEvent ? "solid" : "subtle",
@@ -115370,7 +115373,7 @@ function renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedI
 function renderTimelineStrip(props2, focusedId) {
   const { t, index, modePresentation } = props2;
   const footerEvents = recentEventsAsc(index.eventsDesc, FOOTER_EVENT_LIMIT);
-  return h_flex153().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6).overflow_hidden().children(
+  return h_flex151().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6).overflow_hidden().children(
     footerEvents.length > 0 ? footerEvents.map((ev) => renderTimelinePip(props2, ev, focusedId)) : [
       emptyState(t, {
         variant: "inline",
@@ -115396,7 +115399,7 @@ function renderTimelinePip(props2, ev, focusedId) {
     focused: focusedId === id,
     tooltip: ev.atMs !== null ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}` : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
     leadingZone: dot(t, { tone: EVENT_PIP_DOT_TONE[ev.kind] }),
-    trailingZone: div216().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
+    trailingZone: div214().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
     onClick: (cx) => handlers.onSelectReplayEvent(ev.id, cx)
   });
 }
@@ -115405,15 +115408,15 @@ function renderFooterControls(props2, focusedId) {
   const infoOpen = tab === "settings" && settingsSection === "about";
   const aboutBtn = applyKeyboardFocusMark(
     onPressClick(
-      h_flex153().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)),
+      h_flex151().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)),
       ABOUT_TRIGGER_ID,
       (_e, cx) => handlers.onOpenAbout(cx)
-    ).child(svg40(ICONS.info).size(ICON_SIZE.sm).flex_none()),
+    ).child(svg39(ICONS.info).size(ICON_SIZE.sm).flex_none()),
     t,
     focusedId === ABOUT_TRIGGER_ID,
     "button"
   );
-  return h_flex153().items_center().gap(SPACE.s6).flex_none().child(
+  return h_flex151().items_center().gap(SPACE.s6).flex_none().child(
     toggleChip(t, {
       id: "toggle-reduced-motion",
       label: reducedMotion ? "Static" : "Motion",
@@ -115426,23 +115429,23 @@ function renderFooterControls(props2, focusedId) {
       onClick: (cx) => handlers.onToggleReducedMotion(cx)
     })
   ).child(
-    div216().pl(SPACE.s4).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
+    div214().pl(SPACE.s4).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
   ).child(aboutBtn);
 }
 
 // src/mods/simian-space/views/shell/parts/focus-hint-bar.ts
-import { h_flex as h_flex154 } from "gpui-base";
-import { div as div217 } from "gpui-kit";
+import { h_flex as h_flex152 } from "gpui-base";
+import { div as div215 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
 function renderFocusHintBar(t, hint) {
-  return h_flex154().id(FOCUS_HINT_ID).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
-    div217().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint)
+  return h_flex152().id(FOCUS_HINT_ID).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
+    div215().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint)
   );
 }
 
 // src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
-import { h_flex as h_flex155, v_flex as v_flex158 } from "gpui-base";
-import { div as div218 } from "gpui-kit";
+import { h_flex as h_flex153, v_flex as v_flex156 } from "gpui-base";
+import { div as div216 } from "gpui-kit";
 function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
   return card2(t, {
     id: "current-system",
@@ -115453,11 +115456,11 @@ function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handle
     gap: "tiny",
     focused: focusedId === "current-system",
     headerZone: sectionEyebrow(t, coldStartSystem.heading),
-    contentZone: div218().font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
+    contentZone: div216().font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
     itemZones: [
-      div218().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
+      div216().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
     ],
-    footerZone: div218().pt(SPACE.s1).text_size(TEXT_SIZE.body).text_color(t.link).child("Open system  →"),
+    footerZone: div216().pt(SPACE.s1).text_size(TEXT_SIZE.body).text_color(t.link).child("Open system  →"),
     onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
   });
 }
@@ -115473,8 +115476,8 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home2) {
     gap: "tiny",
     focused: focusedId === "rail-board-setup",
     headerZone: sectionEyebrow(t, "Factories"),
-    contentZone: div218().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home2.line),
-    footerZone: div218().text_size(TEXT_SIZE.caption).text_color(home2.settings ? t.link : t.textDim).truncate().child(home2.detail),
+    contentZone: div216().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home2.line),
+    footerZone: div216().text_size(TEXT_SIZE.caption).text_color(home2.settings ? t.link : t.textDim).truncate().child(home2.detail),
     onClick: (cx) => home2.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
   });
 }
@@ -115486,7 +115489,7 @@ function renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, foc
   return renderUniverseLegendCard(t, hasUnknownStatus);
 }
 function renderLegendSummary(t, unknown) {
-  return v_flex158().gap(SPACE.s4).children(legendRows(t, unknown));
+  return v_flex156().gap(SPACE.s4).children(legendRows(t, unknown));
 }
 function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
   return panel(t, {
@@ -115494,18 +115497,20 @@ function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
     padding: "md",
     gap: "md",
     headerZone: sectionEyebrow(t, formatRoleHeading(activePlanet.role)),
-    contentZone: v_flex158().gap(SPACE.s3).child(
-      div218().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
+    contentZone: v_flex156().gap(SPACE.s3).child(
+      div216().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
     ).child(
-      div218().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
+      div216().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
     ),
     itemZones: [separator(t)],
-    footerZone: h_flex155().w_full().gap(SPACE.s6).child(
+    footerZone: h_flex153().w_full().gap(SPACE.s6).child(
       button(t, {
         id: "rail-peer-prev",
+        icon: ICONS.chevronLeft,
         label: "Prev",
+        tooltip: "Previous peer",
         tone: "ghost",
-        size: "toolbar-plain",
+        size: "toolbar",
         layout: "fill",
         focused: focusedId === "rail-peer-prev",
         onClick: (cx) => handlers.onPeerPrev(cx)
@@ -115513,9 +115518,11 @@ function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
     ).child(
       button(t, {
         id: "rail-peer-next",
+        icon: ICONS.chevronRight,
         label: "Next",
+        tooltip: "Next peer",
         tone: "ghost",
-        size: "toolbar-plain",
+        size: "toolbar",
         layout: "fill",
         focused: focusedId === "rail-peer-next",
         onClick: (cx) => handlers.onPeerNext(cx)
@@ -115530,29 +115537,29 @@ function renderUniverseLegendCard(t, hasUnknownStatus) {
     gap: "snug",
     headerZone: sectionEyebrow(t, "Legend & Signals"),
     itemZones: [...legendRows(t, hasUnknownStatus), separator(t)],
-    footerZone: div218().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Click to inspect or double-click to zoom.")
+    footerZone: div216().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Click to inspect or double-click to zoom.")
   });
 }
 function legendRows(t, hasUnknownStatus) {
   const legendItems = [
-    div218().text_size(TEXT_SIZE.body).text_color(t.working).child("◈ Working"),
-    div218().text_size(TEXT_SIZE.body).text_color(t.blocked).child("! Waiting for you"),
-    div218().text_size(TEXT_SIZE.body).text_color(t.done).child("● Finished · unseen result")
+    div216().text_size(TEXT_SIZE.body).text_color(t.working).child("◈ Working"),
+    div216().text_size(TEXT_SIZE.body).text_color(t.blocked).child("! Waiting for you"),
+    div216().text_size(TEXT_SIZE.body).text_color(t.done).child("● Finished · unseen result")
   ];
   if (hasUnknownStatus) {
     legendItems.push(
-      div218().text_size(TEXT_SIZE.body).text_color(t.textDim).child("? Unknown status")
+      div216().text_size(TEXT_SIZE.body).text_color(t.textDim).child("? Unknown status")
     );
   }
   legendItems.push(
-    div218().text_size(TEXT_SIZE.body).text_color(t.textDim).child("☾ Moon · child agent\nColor · provider / model\nClouds · context used")
+    div216().text_size(TEXT_SIZE.body).text_color(t.textDim).child("☾ Moon · child agent\nColor · provider / model\nClouds · context used")
   );
   return legendItems;
 }
 
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
-import { v_flex as v_flex159 } from "gpui-base";
-import { div as div219 } from "gpui-kit";
+import { v_flex as v_flex157 } from "gpui-base";
+import { div as div217 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview, narrow = false, look) {
   const history = hasOverview ? factoryActivity(active, nowMs).history : null;
   const baseTokens = simianSpaceTokens();
@@ -115564,7 +115571,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers,
       series2: baseTokens.colors.unknown
     }
   };
-  const chart2 = history ? v_flex159().w_full().gap(SPACE.s5).child(sectionEyebrow(t, "Last 14 days", "own scale")).child(
+  const chart2 = history ? v_flex157().w_full().gap(SPACE.s5).child(sectionEyebrow(t, "Last 14 days", "own scale")).child(
     railChart(
       narrow,
       renderBarChart(
@@ -115593,7 +115600,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers,
   });
 }
 function renderCurrentBoard(t, f, focusedId, handlers, hasOverview, look) {
-  return v_flex159().gap(SPACE.s4).child(
+  return v_flex157().gap(SPACE.s4).child(
     listItem2(t, {
       id: `rail-fac-${f.id}`,
       kind: "compact-stacked",
@@ -115604,7 +115611,7 @@ function renderCurrentBoard(t, f, focusedId, handlers, hasOverview, look) {
       focused: focusedId === `rail-fac-${f.id}`,
       ariaRole: "button",
       tooltip: hasOverview ? `All factories · ${f.name} · ${f.sourceLabel}` : `${f.name} · ${f.sourceLabel}`,
-      titleZone: div219().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(look ? t.text : t.cyan).truncate().when(
+      titleZone: div217().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(look ? t.text : t.cyan).truncate().when(
         look !== void 0,
         (el) => el.border_b(RULE.accent).border_color(look?.hex ?? t.cyan).pb(SPACE.s1)
       ).child(f.name),
@@ -115625,7 +115632,7 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   if (!hasLineState) railAbsent.push("line state");
   if (!hasWorkforce) railAbsent.push("workforce");
   const railUnavailable = formatUnavailableLine(railAbsent);
-  return v_flex159().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
+  return v_flex157().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
     hasLineState,
     (el) => el.child(
       labelValue2(t, {
@@ -115673,19 +115680,19 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   ).when(
     railUnavailable !== null,
     (el) => el.child(
-      div219().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
+      div217().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
     )
   );
 }
 function renderFactoryGlyphKey(t) {
-  return v_flex159().gap(SPACE.s3).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent");
+  return v_flex157().gap(SPACE.s3).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent");
 }
 function railChart(narrow, chart2) {
   return narrow ? chart2.px(SPACE.s0) : chart2;
 }
 
 // src/mods/simian-space/views/shell/parts/fleet-summary-card.ts
-import { v_flex as v_flex160 } from "gpui-base";
+import { v_flex as v_flex158 } from "gpui-base";
 function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const { t, snapshot, narrowWindow } = props2;
   const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
@@ -115696,7 +115703,7 @@ function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : connectedMachines.length === 1 ? "online machine" : "online machines";
   const navGrid = railNavLayout(railWidth);
   const tabItems = navItems.map((item) => toNavTabItem(props2, item, focusedId));
-  const metricsStack = v_flex160().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
+  const metricsStack = v_flex158().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
     labelValue2(t, {
       variant: "metric",
       alignMetric: true,
@@ -115790,7 +115797,7 @@ function renderLeftRail(props2) {
       items2.push(
         button(t, {
           id: "current-system",
-          icon: ICONS.focus,
+          icon: ICONS.zoom,
           tooltip: `${coldStartSystem.heading} · ${coldStartSystem.system.name}`,
           focused: focusedId === "current-system",
           size: "toolbar",
@@ -115886,8 +115893,8 @@ function renderLeftRail(props2) {
 }
 
 // src/mods/simian-space/views/shell/top-bar.ts
-import { h_flex as h_flex156 } from "gpui-base";
-import { div as div220 } from "gpui-kit";
+import { h_flex as h_flex154 } from "gpui-base";
+import { div as div218 } from "gpui-kit";
 var NEEDS_YOU_WIDE_W = 122;
 var NEEDS_YOU_NARROW_W = 59;
 var DECISIONS_WIDE_W = 118;
@@ -115901,7 +115908,7 @@ function renderTopBar(props2) {
   const planet2 = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
   const openedFactory = tab === "factories" && props2.factoryId !== null && !showsFactoryOverview(props2.snapshot, tab, props2.factoryId) ? props2.index.factoryById.get(props2.factoryId) : void 0;
   const openedLook = openedFactory ? props2.factoryLooks?.get(openedFactory.id) : void 0;
-  return h_flex156().w_full().h(TOP_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(openedLook ? RULE.accent : RULE.hairline).border_color(openedLook ? openedLook.hex : t.hairline).child(renderLeftCluster(props2, machine, sys, planet2, focusedId)).when(tab === "universe", (el) => el.child(renderScanCluster(props2, focusedId))).child(renderUtilityCluster(props2, focusedId));
+  return h_flex154().w_full().h(TOP_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(openedLook ? RULE.accent : RULE.hairline).border_color(openedLook ? openedLook.hex : t.hairline).child(renderLeftCluster(props2, machine, sys, planet2, focusedId)).when(tab === "universe", (el) => el.child(renderScanCluster(props2, focusedId))).child(renderUtilityCluster(props2, focusedId));
 }
 function scanIconPath(scanId) {
   if (scanId === "activity") return ICONS.activity;
@@ -115919,13 +115926,13 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   const nextFactory = factory && factories.length > 1 && factoryIndex >= 0 ? factories[(factoryIndex + 1) % factories.length] : void 0;
   const viewTitle = tab === "factories" && (showsFactoryOverview(props2.snapshot, tab, props2.factoryId) || props2.snapshot.factories.length === 0) ? "FACTORIES" : viewTitleFor(tab, scale);
   const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet2 !== null ? formatNarrowPlanetContext(planet2, sys) : null : null;
-  const cluster = h_flex156().flex_1().items_center().gap(factory ? SPACE.s8 : SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId));
+  const cluster = h_flex154().flex_1().items_center().gap(factory ? SPACE.s8 : SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId));
   cluster.child(
-    (factory ? div220().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title")
+    (factory ? div218().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.text).border_b(RULE.accent).border_color(accentColor).pb(SPACE.s1).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title")
   );
   if (prevFactory && nextFactory) {
     cluster.child(
-      h_flex156().flex_none().items_center().gap(SPACE.s4).child(
+      h_flex154().flex_none().items_center().gap(SPACE.s4).child(
         button(t, {
           id: "factory-prev",
           icon: ICONS.chevronLeft,
@@ -115950,12 +115957,12 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   }
   if (factory && !props2.narrowWindow)
     cluster.child(
-      div220().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
+      div218().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
     );
   return cluster.when(
     narrowUniverseContext !== null,
     (el) => el.child(
-      div220().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(narrowUniverseContext ?? "")
+      div218().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(narrowUniverseContext ?? "")
     )
   ).when(
     tab === "universe" && !props2.narrowWindow,
@@ -116018,7 +116025,7 @@ function renderScanCluster(props2, focusedId) {
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = props2.modePresentation.cycleScansOnNarrow && props2.narrowWindow;
   const nextScan = visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
-  return h_flex156().id("top-scan-cluster").flex_none().items_center().gap(SPACE.s4).tooltip(activeScan?.legend ?? "").children(
+  return h_flex154().id("top-scan-cluster").flex_none().items_center().gap(SPACE.s4).tooltip(activeScan?.legend ?? "").children(
     visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id).map(
       (s) => toggleChip(t, {
         id: `scan-${s.id}`,
@@ -116034,7 +116041,7 @@ function renderScanCluster(props2, focusedId) {
   );
 }
 function renderUtilityCluster(props2, focusedId) {
-  const cluster = h_flex156().items_center().gap(SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId));
+  const cluster = h_flex154().items_center().gap(SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId));
   if (!showsFactoryOverview(props2.snapshot, props2.tab, props2.factoryId))
     cluster.child(renderDecisionsSlot(props2, focusedId));
   return cluster.child(renderModeToggle(props2, focusedId)).when(props2.isOverlay, (el) => el.child(renderCloseOverlayButton(props2, focusedId)));
@@ -116066,7 +116073,7 @@ function renderDecisionsSlot(props2, focusedId) {
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
   const current = props2.factoryId === null ? null : props2.index.factoryById.get(props2.factoryId) ?? null;
   const badge3 = decisionBadge(snapshot.factories, current);
-  if (!badge3) return div220().w(slotWidth).h(CONTROL.buttonH).flex_none();
+  if (!badge3) return div218().w(slotWidth).h(CONTROL.buttonH).flex_none();
   const { count, unread, hint } = badge3;
   const plus = unread > 0 ? "+" : "";
   return toggleChip(t, {
@@ -116115,7 +116122,7 @@ function renderWorkspaceShell(props2) {
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
   const placeSky = props2.placeSky?.path;
-  const skyZone = div221().id("simian-space-sky").absolute().inset_0().overflow_hidden();
+  const skyZone = div219().id("simian-space-sky").absolute().inset_0().overflow_hidden();
   const scene = props2.placeSky?.scene ?? "cinder";
   const customPicture = props2.placeSky?.customPicture === true || props2.placeSky?.topCustomPicture === true;
   if (scene !== "plain") {
@@ -116128,7 +116135,7 @@ function renderWorkspaceShell(props2) {
       if (!shellProps.reducedMotion) {
         for (const overlay of props2.placeSky?.overlays ?? []) {
           const overlaySrc = overlay.path ?? `mods/simian-space/sky-${scene}-base.svg`;
-          const layer = div221().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
+          const layer = div219().id(`simian-space-own-blend-${overlay.id}`).absolute().inset_0().overflow_hidden().opacity(overlay.active ? OPACITY.full : SPACE.s0).transition("opacity", {
             duration: overlay.duration,
             ...overlay.delay !== void 0 ? { delay: overlay.delay } : {},
             easing: overlay.easing ?? "ease-out"
@@ -116143,7 +116150,7 @@ function renderWorkspaceShell(props2) {
           skyZone.child(layer);
         }
       }
-      skyZone.child(div221().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
+      skyZone.child(div219().id("simian-space-sky-scrim").absolute().inset_0().bg(t.panelDenseBg));
     } else {
       skyZone.child(
         renderGalacticBackdrop(
@@ -116173,7 +116180,7 @@ function renderWorkspaceShell(props2) {
   if (pending2) {
     const hidden = 0;
     skyZone.child(
-      div221().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
+      div219().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
         if (size2.width > 0) props2.placeSky?.loaded(cx);
       }).child(image23(pending2)).opacity(hidden)
     );
@@ -116216,8 +116223,8 @@ function renderWorkspaceShell(props2) {
       anchor: "bottom_right",
       contentZone: renderLegendSummary(t, shellProps.index.hasUnknownStatus)
     });
-    canvasZone = v_flex161().size_full().relative().child(canvasZone).child(
-      div221().absolute().right(SPACE.s12).bottom(SPACE.s24 * 2).child(legend)
+    canvasZone = v_flex159().size_full().relative().child(canvasZone).child(
+      div219().absolute().right(SPACE.s12).bottom(SPACE.s24 * 2).child(legend)
     );
   }
   return workspaceLayout({
@@ -116271,7 +116278,6 @@ var SimianSpace = class extends View2 {
     (body, range2, now) => this.live.flowSummary(body, range2, now)
   );
   worlds = new AgentWorlds();
-  preview = new TerminalPreview();
   explorer = new Explorer(
     this.worlds,
     (t, cx) => this.dispatch(explorerTargetAction(t), cx),
@@ -116284,7 +116290,6 @@ var SimianSpace = class extends View2 {
   actionNotice = null;
   viewportWidth = 1600;
   viewportHeight = 960;
-  measuredViewport = null;
   get snapshots() {
     return this.live.snapshots;
   }
@@ -116342,13 +116347,7 @@ var SimianSpace = class extends View2 {
     isReplaying: () => this.nav.replayEventId !== null,
     getNav: () => this.nav,
     getOverlayId: () => this.modProps.overlay,
-    getMeasuredViewport: () => this.measuredViewport,
     getInspectorScrollHandle: () => this.handles.inspectorScroll,
-    previewTerminal: (body, cx) => {
-      if (!body.paneId || isHostUnavailable(body, this.currentData().index)) return;
-      this.focus.focusRoot();
-      this.preview.open(body, cx);
-    },
     recordCommandResult: (label3, result, cx) => this.recordCommandResult(label3, result, cx),
     clearActionNotice: (cx) => {
       this.actionNotice = null;
@@ -116400,7 +116399,6 @@ var SimianSpace = class extends View2 {
     this.live.close(cx);
     this.backgrounds.close();
     this.skies.close();
-    this.preview.close();
     this.explorer.close();
     this.worlds.close();
     this.components.close();
@@ -116432,7 +116430,6 @@ var SimianSpace = class extends View2 {
       this.backgrounds.update({ reducedMotion: next.reducedMotion }, cx);
     this.live.syncIssueSelection(prev, next, action, snapshot, index, cx);
     if (prev.demoMode !== next.demoMode) {
-      this.preview.close();
       this.explorer.resetData();
     }
     const restoredMap = this.explorer.restoreMap(prev, next, action);
@@ -116482,7 +116479,6 @@ var SimianSpace = class extends View2 {
   handleResize(rawW, rawH, cx) {
     if (!(Number.isFinite(rawW) && Number.isFinite(rawH)) || rawW <= 0 || rawH <= 0) return;
     const { width: nextW, height: nextH } = quantizeViewport(rawW, rawH);
-    this.measuredViewport = { width: nextW, height: nextH };
     if (nextW !== this.viewportWidth || nextH !== this.viewportHeight) {
       this.viewportWidth = nextW;
       this.viewportHeight = nextH;
@@ -116514,8 +116510,7 @@ var SimianSpace = class extends View2 {
     this.focus.syncForRender(focusPath, activeTab);
     const rootHandle = this.focus.getRootHandle();
     const focusedMemberId = this.focus.focusedMemberId();
-    const preview2 = this.preview;
-    const modalZone = preview2.render(frame3.t, this.viewportWidth, this.viewportHeight) ?? renderProvisionConfirmDialog(frame3.t, this.live.factorySettings);
+    const modalZone = renderProvisionConfirmDialog(frame3.t, this.live.factorySettings);
     const factoryLooks = this.live.resolveFactoryLooks(this.nav.demoMode, snapshot);
     const camFields = cameraFields(this.nav.camera);
     const inFactoriesSettings = activeTab === "settings" && camFields.settingsSection === "factories";
@@ -116595,12 +116590,11 @@ var SimianSpace = class extends View2 {
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx)
     }).id("simian-space-root").key_context(FOCUS_KEY_CONTEXT).tab_index(0).when(rootHandle !== null, (el) => rootHandle ? el.track_focus(rootHandle) : el).on_action(
       ACTION_FOCUS_NEXT,
-      (_e, cx) => preview2.isOpen() || this.live.factorySettings.provisioning.confirm !== null ? cx.stop_propagation() : this.focus.handleTabAction("next", cx)
+      (_e, cx) => this.live.factorySettings.provisioning.confirm !== null ? cx.stop_propagation() : this.focus.handleTabAction("next", cx)
     ).on_action(
       ACTION_FOCUS_PREV,
-      (_e, cx) => preview2.isOpen() || this.live.factorySettings.provisioning.confirm !== null ? cx.stop_propagation() : this.focus.handleTabAction("prev", cx)
+      (_e, cx) => this.live.factorySettings.provisioning.confirm !== null ? cx.stop_propagation() : this.focus.handleTabAction("prev", cx)
     ).on_action(ACTION_ESCAPE, (_e, cx) => {
-      if (preview2.handleEscape(cx)) return;
       if (this.live.factorySettings.provisioning.confirm !== null) {
         this.live.factorySettings.cancelRepositorySetup(cx);
         return;
@@ -116613,11 +116607,6 @@ var SimianSpace = class extends View2 {
       (el) => this.pointer.trackTreeRelease(el, (action, cx) => this.dispatch(action, cx))
     ).on_key_down((e, cx) => {
       clearClickGesture();
-      if (preview2.isOpen()) {
-        if (e.keystroke === ESCAPE_KEY) preview2.handleEscape(cx);
-        else cx.stop_propagation();
-        return;
-      }
       if (this.live.factorySettings.provisioning.confirm !== null) {
         if (e.keystroke === ESCAPE_KEY) this.live.factorySettings.cancelRepositorySetup(cx);
         else cx.stop_propagation();

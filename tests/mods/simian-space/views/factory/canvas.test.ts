@@ -11,7 +11,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import {
-  attentionAssistAction,
+  attentionTerminalAction,
   bodyActions,
   externalUrlAction,
 } from '../../../../../src/mods/simian-space/model/actions.ts';
@@ -514,7 +514,8 @@ describe('Factory canvas behavioral tests', () => {
       family: null,
       replayEventId: null,
       bodyActionsFor: (body: Body) => bodyActions(body, 'live', false),
-      attentionAssistFor: (hasBody: boolean) => attentionAssistAction(hasBody, 'live', false),
+      attentionTerminalFor: (body: Body | undefined) =>
+        attentionTerminalAction(body !== undefined, 'live', false),
       externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'live', false),
       eventsPresentation: eventsModePresentation('live'),
       canvasHeight: 874,

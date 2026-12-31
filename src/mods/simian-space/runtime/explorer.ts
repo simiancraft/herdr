@@ -284,8 +284,12 @@ export class Explorer {
       },
       showOther: (target: SelectionTarget, cx: Context) =>
         change(mode === 'tree' ? 'atlas' : 'tree', cx, target),
-      canPeek: props.canPeek ?? (() => false),
-      peek: props.peek ?? (() => {}),
+      terminalAction:
+        props.terminalAction ?? (() => ({ available: false, reason: 'Live terminal unavailable' })),
+      openTerminal: props.openTerminal ?? (() => {}),
+      focusAction:
+        props.focusAction ?? (() => ({ available: false, reason: 'Live terminal unavailable' })),
+      focusAgent: props.focusAgent ?? (() => {}),
     };
     if (mode === 'tree' && this.fitTree) {
       // Consume Tree's first-visit framing so the explicit fit wins.

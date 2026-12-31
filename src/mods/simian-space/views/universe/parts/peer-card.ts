@@ -6,6 +6,8 @@ import { closeOrbit } from '../../../bodies/close-orbit.ts';
 import { planetVisual } from '../../../bodies/planet-visual.ts';
 import { contextMeter } from '../../../marks/context-meter.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
+import { actionTooltip } from '../../../model/actions.ts';
+import { ICONS } from '../../../model/assets.ts';
 import {
   formatPlanetCardTask,
   planetCardPresentation,
@@ -32,7 +34,10 @@ const SCAN_EMPHASIS_OPACITY: Record<ScanEmphasisLevel, number> = {
 };
 
 export interface PeerColumnOptions
-  extends Pick<import('../types.ts').UniverseCanvasProps, 'pictures' | 'peek' | 'canPeek'> {
+  extends Pick<
+    import('../types.ts').UniverseCanvasProps,
+    'pictures' | 'openTerminal' | 'terminalAction' | 'focusAgent' | 'focusAction'
+  > {
   selected: boolean;
   selectedMoonId: string | null;
   scan: ScanMode;
@@ -133,23 +138,7 @@ export function renderPeerColumn(
           ]
         : []),
       renderPeerTaskPreview(t, planet),
-      ...(opts.peek
-        ? [
-            button(t, {
-              id: `system-peek-${planet.id}`,
-              label: 'Look at terminal',
-              size: 'xs',
-              disabled: !opts.canPeek?.(planet),
-              tooltip: opts.canPeek?.(planet)
-                ? 'Read-only terminal preview'
-                : 'Live terminal unavailable',
-              onClick: (cx) => {
-                cx.stop_propagation();
-                opts.peek?.(planet, cx);
-              },
-            }),
-          ]
-        : []),
+      ...(opts.openTerminal ? [renderTerminalActions(t, planet, opts)] : []),
       renderPeerFooter(t, planet, blockedSuffix, opts.hostUnavailable, opts.handlers),
     ],
   });
@@ -266,6 +255,49 @@ export function renderPeerMetricsPlate(
     );
 }
 
+/** Terminal opens a window; Focus shows the same terminal in the terminal area. */
+function renderTerminalActions(
+  t: UiTokens,
+  planet: Body,
+  opts: Pick<PeerColumnOptions, 'openTerminal' | 'terminalAction' | 'focusAgent' | 'focusAction'>,
+): NativeElement {
+  const unknown = { available: false, reason: 'Live terminal unavailable' } as const;
+  const terminal = opts.terminalAction?.(planet) ?? unknown;
+  const focus = opts.focusAction?.(planet) ?? unknown;
+  return h_flex()
+    .justify_center()
+    .flex_wrap()
+    .gap(SPACE.s4)
+    .child(
+      button(t, {
+        id: `system-terminal-${planet.id}`,
+        icon: ICONS.terminal,
+        label: 'Terminal',
+        size: 'xs',
+        disabled: !terminal.available,
+        tooltip: actionTooltip(terminal),
+        onClick: (cx) => {
+          cx.stop_propagation();
+          opts.openTerminal?.(planet, cx);
+        },
+      }).accessibility_label('Open terminal'),
+    )
+    .child(
+      button(t, {
+        id: `system-focus-${planet.id}`,
+        icon: ICONS.focus,
+        label: 'Focus',
+        size: 'xs',
+        disabled: !focus.available,
+        tooltip: focus.available ? 'Show this terminal in the terminal area' : focus.reason,
+        onClick: (cx) => {
+          cx.stop_propagation();
+          opts.focusAgent?.(planet, cx);
+        },
+      }).accessibility_label('Show this terminal in the terminal area'),
+    );
+}
+
 function renderPeerHeading(
   t: UiTokens,
   planet: Body,
@@ -339,12 +371,13 @@ function renderPeerFooter(
     )
     .child(
       button(t, {
-        variant: 'chip',
         id: `zoom-planet-${planet.id}`,
+        icon: ICONS.zoom,
         label: 'Zoom',
         tone: 'ghost',
         size: 'xs',
+        tooltip: 'Zoom to this planet',
         onClick: (cx) => handlers.onZoomPlanet(planet.id, cx),
-      }),
+      }).accessibility_label('Zoom to this planet'),
     );
 }

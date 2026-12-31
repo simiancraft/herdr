@@ -30,13 +30,15 @@ export function drillButton(
   t: UiTokens,
   id: string,
   what: string,
+  tooltip: string,
   action: (cx: Context) => void,
 ): NativeElement {
   return button(t, {
     variant: 'inline',
     id,
-    icon: ICONS.focus,
+    icon: ICONS.zoom,
     label: what,
+    tooltip,
     onClick: action,
-  });
+  }).accessibility_label(tooltip);
 }

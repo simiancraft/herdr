@@ -3,6 +3,7 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
+import { ICONS } from '../../../model/assets.ts';
 import { formatMachineNeedsYouRow } from '../../../model/format/fleet.ts';
 import { formatUnavailableLine } from '../../../model/format/grammar.ts';
 import {
@@ -37,7 +38,9 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
   const footer = button(t, {
     variant: 'action',
     id: 'insp-zoom-sys',
-    label: 'Open system',
+    icon: ICONS.zoom,
+    label: 'System',
+    tooltip: 'Open system',
     onClick: (cx) => handlers.onZoomSystem(sys.id, cx),
   });
 

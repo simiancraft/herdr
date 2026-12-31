@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { ActionAvailability } from '../../../../../src/mods/simian-space/model/actions.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type {
@@ -187,7 +188,7 @@ describe('Universe atlas', () => {
     h.click('atlas-child-world/planet-arch');
     expect(h.props.selection).toEqual(architect);
     expect(collectText(h.draw()).join(' ')).toContain('Context');
-    h.click('atlas-peek');
+    h.click('atlas-terminal');
     expect(h.peeked).toEqual(['planet-arch']);
     h.click('atlas-tree');
     expect(h.shown).toEqual([architect]);
@@ -198,6 +199,35 @@ describe('Universe atlas', () => {
     h.click('atlas-close');
     expect(h.props.selection).toEqual({ kind: 'none' });
   });
+  test('Terminal and Focus sit side by side, Focus keeps the selection, and Center and Tree are icons', () => {
+    const h = harness();
+    const body = h.props.index.bodyById.get('planet-arch');
+    if (!body) throw new Error('Missing planet');
+    body.paneId = 'pane-arch';
+    h.props.selection = architect;
+    const root = h.draw();
+    const button = (id: string) => {
+      const node = findById(root, id);
+      if (!node) throw new Error(id);
+      return node;
+    };
+    expect(collectText(button('atlas-terminal'))).toContain('Terminal');
+    expect(collectText(button('atlas-focus'))).toContain('Focus');
+    expect(button('atlas-focus').tooltipText).toBe('Show this terminal in the terminal area');
+    expect(collectText(button('atlas-center'))).not.toContain('Center');
+    expect(button('atlas-center').tooltipText).toBe('Center the map here');
+    expect(collectText(button('atlas-tree'))).not.toContain('Tree');
+    h.click('atlas-focus');
+    expect(h.focused).toEqual(['planet-arch']);
+    expect(h.props.selection).toEqual(architect);
+    h.click('atlas-terminal');
+    expect(h.peeked).toEqual(['planet-arch']);
+
+    body.paneId = null;
+    const paneless = findById(h.draw(), 'atlas-focus');
+    expect(paneless?.tooltipText).toBe('Agent has no pane; use Terminal');
+  });
+
   test('message edges follow both participants, preserve status ink, and expire with the line', () => {
     const h = harness();
     const { snapshot, index, t } = h.props;
@@ -320,6 +350,7 @@ function harness() {
   view.prepare(snapshot);
   const shown: SelectionTarget[] = [];
   const peeked: string[] = [];
+  const focused: string[] = [];
   const drawn: string[] = [];
   const sizes: number[] = [];
   let phase = 0;
@@ -349,8 +380,13 @@ function harness() {
     select: (target: SelectionTarget) => {
       props.selection = target;
     },
-    canPeek: () => true,
-    peek: (body: Body) => peeked.push(body.id),
+    terminalAction: (): ActionAvailability => ({ available: true, tooltip: 'Open terminal' }),
+    openTerminal: (body: Body) => peeked.push(body.id),
+    focusAction: (body: Body): ActionAvailability =>
+      body.paneId === null
+        ? { available: false, reason: 'Agent has no pane; use Terminal' }
+        : { available: true, tooltip: 'Focus this agent in its workspace' },
+    focusAgent: (body: Body) => focused.push(body.id),
     showOther: (target: SelectionTarget) => shown.push(target),
     planet: (body: Body, size: number) => {
       sizes.push(size);
@@ -373,6 +409,7 @@ function harness() {
     sizes,
     shown,
     peeked,
+    focused,
     setPhase: (n: number) => {
       phase = n;
     },

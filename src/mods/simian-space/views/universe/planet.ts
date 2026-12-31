@@ -4,6 +4,7 @@ import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { closeOrbit } from '../../bodies/close-orbit.ts';
 import { planetVisual } from '../../bodies/planet-visual.ts';
+import { ICONS } from '../../model/assets.ts';
 import {
   bodyLabel,
   formatLocation,
@@ -93,9 +94,10 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
     ...(props.selection.kind === 'none'
       ? [
           button(t, {
-            variant: 'chip',
             id: 'planet-details',
-            label: 'Inspect agent',
+            icon: ICONS.info,
+            label: 'Inspect',
+            tooltip: 'Inspect agent',
             tone: 'ghost',
             size: 'xs',
             onClick: (cx) => handlers.onSelectPlanet(planet.id, cx),

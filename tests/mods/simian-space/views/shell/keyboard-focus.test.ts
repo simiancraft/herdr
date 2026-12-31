@@ -210,12 +210,12 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       tabPrev?.({ action: 'simian-space:focus-prev' }, cx); // canvas:agents-roster
       root = view.render();
       // Moving into roster must NOT open the inspector (selection unchanged while moving!)
-      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'act-terminal')).toBeNull();
 
       // Activate via Enter -> opens body inspector for firstAgentId
       root.onKeyDown?.({ key: 'enter' }, cx);
       root = view.render();
-      expect(findById(root, 'act-peek')).not.toBeNull();
+      expect(findById(root, 'act-terminal')).not.toBeNull();
       const keyboardTitle = collectText(root).join(' ');
       expect(keyboardTitle).toContain(index.orderedBodies[0]?.label ?? '');
     } finally {
@@ -325,7 +325,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       root = view.render();
       expect(position()).toEqual(['2 / 5']);
       expect(findById(root, 'agent-tile-planet:t2')).not.toBeNull();
-      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'act-terminal')).toBeNull();
       expect(scrollMock.laneScrollToCalls.at(-1)?.index).toBe(1);
       seedLiveFleet(['t3', 't4', 't1', 't5', 't2']);
       root = view.render();
@@ -342,7 +342,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       findById(root, 'agent-strip-next')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(position()).toEqual(['2 / 5']);
-      expect(findById(root, 'act-peek')).not.toBeNull();
+      expect(findById(root, 'act-terminal')).not.toBeNull();
       seedLiveFleet(['t1']);
       root = view.render();
       expect(findById(root, 'agent-strip-next')).toBeNull();
@@ -429,11 +429,11 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       root = view.render();
       expect(scrollMock.laneScrollToCalls.at(-1)?.index).toBe(1);
       expect(findById(root, 'agent-tile-planet-arch')).not.toBeNull();
-      expect(findById(root, 'act-peek')).not.toBeNull();
+      expect(findById(root, 'act-terminal')).not.toBeNull();
       findById(root, 'agent-tile-planet-arch')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(scrollMock.laneScrollToCalls.at(-1)?.index).toBe(0);
-      expect(findById(root, 'act-peek')).not.toBeNull();
+      expect(findById(root, 'act-terminal')).not.toBeNull();
     } finally {
       view.close(cx);
     }
@@ -469,7 +469,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       scrollMock.laneScrollToCalls.length = 0;
       root.onKeyDown?.({ key: 'down' }, cx);
       root = view.render();
-      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'act-terminal')).toBeNull();
       expect(scrollMock.laneScrollToCalls.some((c) => c.index === 1)).toBe(true);
       expect(findNodes(root, (n) => n.idName === 'keyboard-focus-mark')).toHaveLength(1);
       expect(
@@ -479,7 +479,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       // Held Enter never activates
       root.onKeyDown?.({ key: 'enter', is_held: true }, cx);
       root = view.render();
-      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'act-terminal')).toBeNull();
 
       // While a text input owns focus, keys (1-4, M, arrows, Enter, Space) never reach the map
       const searchInput = inputMock.created.findLast((i) => i.placeholder.includes('Filter'));
@@ -489,7 +489,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       root.onKeyDown?.({ key: '1' }, cx);
       root = view.render();
       expect(findById(root, 'agents-list')).not.toBeNull();
-      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'act-terminal')).toBeNull();
 
       // Escape leaves the text input back to root
       root.onKeyDown?.({ key: 'escape' }, cx);
@@ -501,7 +501,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       root.onKeyDown?.({ key: 'enter' }, cx);
       root.onKeyUp?.({ key: 'enter' }, cx);
       root = view.render();
-      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'act-terminal')).toBeNull();
       expect(
         collectText(findById(root, 'keyboard-focus-hint') as RecordedNode).join(' '),
       ).toContain('Agent t3');
@@ -509,7 +509,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       // Now deliberate Enter on surviving 't3' opens its inspector
       root.onKeyDown?.({ key: 'enter' }, cx);
       root = view.render();
-      expect(findById(root, 'act-peek')).not.toBeNull();
+      expect(findById(root, 'act-terminal')).not.toBeNull();
       expect(collectText(root).join(' ')).toContain('Agent t3');
     } finally {
       view.close(cx);

@@ -256,7 +256,6 @@ export const CONTROL = {
   /** 40 px: bottom status and timeline bar height. */
   bottomBarH: 40,
   /** 40 px: dialog title strip height. */
-  dialogTitleH: 40,
   /** 46 px: top navigation bar height. */
   topBarH: 46,
   /** 64 px: panel header bar height. */

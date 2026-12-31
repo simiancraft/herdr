@@ -313,5 +313,5 @@ function renderMachineFooter(
             .text_color(t.textMuted)
             .child(machine.gpuUtilization ?? ''),
     )
-    .child(drillButton(t, `zoom-${machine.id}`, 'View machine', zoom));
+    .child(drillButton(t, `zoom-${machine.id}`, 'Machine', 'View machine', zoom));
 }

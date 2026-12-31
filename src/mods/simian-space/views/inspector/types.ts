@@ -43,8 +43,7 @@ interface InspectorHandlers {
   ) => void;
   onJumpToIssue: (factoryId: string, cardKey: string, cx: Context) => void;
   onShowFamily: (familyKey: string, cx: Context) => void;
-  onPeekAgent: (body: Body, cx: Context) => void;
-  onAssistAgent: (body: Body, cx: Context) => void;
+  onOpenTerminal: (body: Body, cx: Context) => void;
   onFocusAgent: (body: Body, cx: Context) => void;
   onTogglePinAgent: (body: Body, cx: Context) => void;
   onOpenExternalUrl: (url: string, cx: Context) => void;
@@ -61,7 +60,7 @@ export interface InspectorProps {
   index: SnapshotIndex;
   selection: SelectionTarget;
   bodyActionsFor: (body: Body) => BodyActionSet;
-  attentionAssistFor: (bodyPresent: boolean) => ActionAvailability;
+  attentionTerminalFor: (body: Body | undefined) => ActionAvailability;
   externalUrlActionFor: (url: string | null) => ActionAvailability;
   eventsPresentation: EventsModePresentation;
   /** When true on a planet inspector, hides the redundant Zoom button. */

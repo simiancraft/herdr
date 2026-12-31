@@ -1,26 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 import {
   actionTooltip,
-  attentionAssistAction,
+  attentionTerminalAction,
   bodyActions,
   externalUrlAction,
 } from '../../../../src/mods/simian-space/model/actions.ts';
 
 describe('model/actions bodyActions', () => {
-  test('live mode with pane enables Peek, Assist, Focus, and Pin/Unpin', () => {
+  test('live mode with pane enables Terminal, Focus, and Pin/Unpin', () => {
     const unpinned = bodyActions(
       { paneId: 'pane-1', pinned: false, role: 'planet' },
       'live',
       false,
     );
-    expect(unpinned.peek).toEqual({
-      available: true,
-      tooltip: 'Temporarily peek at this live terminal',
-    });
-    expect(unpinned.assist).toEqual({
-      available: true,
-      tooltip: 'Open live terminal window over scene to respond',
-    });
+    expect(unpinned.terminal).toEqual({ available: true, tooltip: 'Open terminal' });
     expect(unpinned.focus).toEqual({
       available: true,
       tooltip: 'Focus this agent in its workspace',
@@ -37,13 +30,12 @@ describe('model/actions bodyActions', () => {
     expect(pinned.pin.availability.available).toBe(true);
   });
 
-  test('live mode paneless bodies keep Peek/Assist available and distinguish moon vs planet in Focus reason', () => {
+  test('live mode paneless bodies keep Terminal available and distinguish moon vs planet in Focus reason', () => {
     const moonActions = bodyActions({ paneId: null, pinned: null, role: 'moon' }, 'live', false);
-    expect(moonActions.peek.available).toBe(true);
-    expect(moonActions.assist.available).toBe(true);
+    expect(moonActions.terminal.available).toBe(true);
     expect(moonActions.focus).toEqual({
       available: false,
-      reason: 'Moon has no pane; use Peek or Assist',
+      reason: 'Moon has no pane; use Terminal',
     });
     expect(moonActions.pin).toEqual({
       label: 'Pin',
@@ -75,26 +67,22 @@ describe('model/actions bodyActions', () => {
     );
     expect(planetActions.focus).toEqual({
       available: false,
-      reason: 'Agent has no pane; use Peek or Assist',
+      reason: 'Agent has no pane; use Terminal',
     });
     expect(
       planetActions.focus.available ? '' : planetActions.focus.reason.toLowerCase(),
     ).not.toContain('moon');
   });
 
-  test('live mode during event inspection (replay) disables all four actions with return-to-live reasons', () => {
+  test('live mode during event inspection (replay) disables all three actions with return-to-live reasons', () => {
     const paneBacked = bodyActions(
       { paneId: 'pane-1', pinned: false, role: 'planet' },
       'live',
       true,
     );
-    expect(paneBacked.peek).toEqual({
+    expect(paneBacked.terminal).toEqual({
       available: false,
-      reason: 'Return to Live before peeking at a terminal',
-    });
-    expect(paneBacked.assist).toEqual({
-      available: false,
-      reason: 'Return to Live before assisting a terminal',
+      reason: 'Return to Live before opening a terminal',
     });
     expect(paneBacked.focus).toEqual({
       available: false,
@@ -106,13 +94,9 @@ describe('model/actions bodyActions', () => {
     });
 
     const paneless = bodyActions({ paneId: null, pinned: null, role: 'moon' }, 'live', true);
-    expect(paneless.peek).toEqual({
+    expect(paneless.terminal).toEqual({
       available: false,
-      reason: 'Return to Live before peeking at a terminal',
-    });
-    expect(paneless.assist).toEqual({
-      available: false,
-      reason: 'Return to Live before assisting a terminal',
+      reason: 'Return to Live before opening a terminal',
     });
     expect(paneless.focus).toEqual({
       available: false,
@@ -124,7 +108,7 @@ describe('model/actions bodyActions', () => {
     });
   });
 
-  test('demo mode and demo replay disable all four actions with demo reason taking precedence over replay', () => {
+  test('demo mode and demo replay disable all three actions with demo reason taking precedence over replay', () => {
     const demoReason = 'Unavailable in synthetic demo mode';
     for (const isReplay of [false, true]) {
       const actions = bodyActions(
@@ -132,8 +116,7 @@ describe('model/actions bodyActions', () => {
         'demo',
         isReplay,
       );
-      expect(actions.peek).toEqual({ available: false, reason: demoReason });
-      expect(actions.assist).toEqual({ available: false, reason: demoReason });
+      expect(actions.terminal).toEqual({ available: false, reason: demoReason });
       expect(actions.focus).toEqual({ available: false, reason: demoReason });
       expect(actions.pin).toEqual({
         label: 'Unpin',
@@ -141,6 +124,17 @@ describe('model/actions bodyActions', () => {
         availability: { available: false, reason: demoReason },
       });
     }
+  });
+
+  test('an unreachable machine disables Terminal with the reason, for a body and for a waiting card', () => {
+    const unreachable = { available: false, reason: 'Machine unavailable' } as const;
+    const body = { paneId: 'pane-1', pinned: false, role: 'planet' } as const;
+    expect(bodyActions(body, 'live', false, true).terminal).toEqual(unreachable);
+    expect(attentionTerminalAction(true, 'live', false, true)).toEqual(unreachable);
+    expect(attentionTerminalAction(false, 'live', false)).toEqual({
+      available: false,
+      reason: 'This agent is no longer listed',
+    });
   });
 
   test('actionTooltip returns tooltip when available and reason when unavailable', () => {
@@ -204,27 +198,27 @@ describe('model/actions externalUrlAction', () => {
   });
 });
 
-describe('model/actions attentionAssistAction', () => {
+describe('model/actions attentionTerminalAction', () => {
   test('resolves demo, replay, missing body, and live ready states', () => {
-    expect(attentionAssistAction(true, 'demo', false)).toEqual({
+    expect(attentionTerminalAction(true, 'demo', false)).toEqual({
       available: false,
       reason: 'Unavailable in synthetic demo mode',
     });
-    expect(attentionAssistAction(true, 'demo', true)).toEqual({
+    expect(attentionTerminalAction(true, 'demo', true)).toEqual({
       available: false,
       reason: 'Unavailable in synthetic demo mode',
     });
-    expect(attentionAssistAction(true, 'live', true)).toEqual({
+    expect(attentionTerminalAction(true, 'live', true)).toEqual({
       available: false,
-      reason: 'Return to Live first',
+      reason: 'Return to Live before opening a terminal',
     });
-    expect(attentionAssistAction(false, 'live', false)).toEqual({
+    expect(attentionTerminalAction(false, 'live', false)).toEqual({
       available: false,
-      reason: 'Open live terminal to answer',
+      reason: 'This agent is no longer listed',
     });
-    expect(attentionAssistAction(true, 'live', false)).toEqual({
+    expect(attentionTerminalAction(true, 'live', false)).toEqual({
       available: true,
-      tooltip: 'Open live terminal to answer',
+      tooltip: 'Open terminal',
     });
   });
 });

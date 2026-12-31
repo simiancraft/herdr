@@ -8,6 +8,7 @@ import { unmatchedReason } from '../../../model/format/card.ts';
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { type Color, div } from 'gpui-kit';
+import { ICONS } from '../../../model/assets.ts';
 import { estimatePhaseBlockHeight } from '../../../model/factory/layout.ts';
 import type { DiagramEdge } from '../../../model/factory/routes.ts';
 import { orderedDiagramPhases, selectDiagramEdges } from '../../../model/factory/routes.ts';
@@ -381,6 +382,7 @@ function renderHeaderToolbar(
         button(t, {
           variant: 'compact',
           id: 'factory-header-refresh',
+          icon: ICONS.refresh,
           label: 'Refresh',
           tone: 'quiet',
           size: 'sm',
@@ -423,7 +425,9 @@ function renderFamilyBanner(
     actionZone: button(t, {
       variant: 'compact',
       id: 'clear-family-filter',
-      label: 'Clear family',
+      icon: ICONS.close,
+      label: 'Clear',
+      tooltip: 'Clear family filter',
       tone: 'gold',
       size: 'md',
       onClick: (cx) => handlers.onClearFamily(cx),
@@ -484,7 +488,9 @@ function flowHeader(
         actionZone: button(t, {
           id: 'top-unclassified-jump',
 
+          icon: ICONS.info,
           label: 'Inspect',
+          tooltip: 'Inspect unclassified cards',
           variant: 'compact',
           onClick: (cx) => handlers.onSelectUnclassified(factory.id, cx),
         }),

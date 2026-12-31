@@ -7,7 +7,7 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 ## What you see
 
 - **Universe** is one map you can drag and zoom, over a twinkling starfield. Each machine is a galaxy, each system a group inside it, each agent a planet, and each helper a moon with its own status. Marks show who needs you at every zoom. **Map** and **Cards** switch between the map and the older card view. **Fit** shows everything again.
-- **Tree** shows machines, systems, agents, and helpers from left to right. Use the arrow to fold a system, click its name to open it, or double-click an agent to open the system with that agent selected. A selection carries over: **Show in Tree** and **Show in Universe** in the inspector lead from one to the other.
+- **Tree** shows machines, systems, agents, and helpers from left to right. Use the arrow to fold a system, click its name to open it, or double-click an agent to open the system with that agent selected. A selection carries over: **Tree** in the map popover and **Universe** in Tree lead from one to the other.
 - The lower-right **minimap** keeps the same geography in Universe, Tree, and the detail views. Its ring marks your place. The frame shows the visible area on the map and the level of detail elsewhere. Use either icon to fit that view. Choose a spot to zoom in from fit, then choose another to pan. For crowded moons, open the name below the map or Tab to the minimap and use Left, Right, and Enter.
 - In **Cards**, open a machine to see its systems and a system to see its agents. Selecting a moon adds a cyan rim outside its status ring. **×** marks a failure. Larger error orbits are dashed. A separate **!** count includes requests below a failed moon. Hover over the moon or read its chip for the number waiting. Other child processes appear in the inspector.
 - A helper appears in its parent agent’s system. If it has a different space, the inspector shows **Own space**.
@@ -47,13 +47,15 @@ Use **Back** or **Backspace** outside a text field. In **Agents** and **Events**
 
 Open the **Unclassified** count above the diagram or the tray below it to find cards without a matching station. Recognized stations use blueprint names. Other statuses keep their board names. Look for ⑂ beside a card’s kind to identify a parent. Selecting a card keeps its flag color visible. The card shows its current placement, without a move history.
 
-On a narrow map, **Delivery** shows active cards first and lists completed cards separately as **Done**. Choose **Show family** on a card to see gold badges on the branches containing the family’s parent or children. **0 family matches** means none of the cards shown belong to that family. You can still open them.
+On a narrow map, **Delivery** shows active cards first and lists completed cards separately as **Done**. Choose **Family** on a card to see gold badges on the branches containing the family’s parent or children. **0 family matches** means none of the cards shown belong to that family. You can still open them.
 
 Read the oldest known placement beside the station’s card count or hover over the station. Hover over the inspector subtitle for the board name. **Recovery** holds dead letters. Choose **Exits** on Review to see possible returns to Work as dashed cyan arrows. In a station, **Legal exits** lists possible next steps and marks returns to Work as **Rework**. Hover over a condition for the full wording and the exact blueprint expression. Select a linked destination to inspect that station. When only some exits fit, use **Prev** and **Next** to page through them or roll the wheel over an exit to move one row. The card queue scrolls separately. Opening exits keeps your place in the diagram. Switching branches starts at the top. In a short window, scroll the summary to reach the exits.
 
-**Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. When Herdr doesn’t report the pin state, **Pin** is disabled and **Focus** may still be available. These four terminal actions are disabled while inspecting an event and in **Demo**.
+Selecting a planet or moon on the **Universe** map shows **Terminal** and **Focus** side by side, then two icons: center the map here, and show in Tree. **System** cards carry the same pair.
 
-**Assist** opens over the Herdr window and can span neighboring panes. Its width and height are each 48 px smaller than the window, up to 780 × 520 px. Simian Space uses the pane size as a fallback only when it can’t read the window size.
+**Terminal** opens the agent’s terminal in a window you can type in, and leaves the answer to you. **Focus** shows that terminal in the terminal area, when the agent has a pane. With Simian Space in a layout block beside the terminals, the map, selection, and popover stay while you step from planet to planet; in a split pane, switching to the agent’s tab leaves the map behind in its own tab. **Pin** changes its pinned state. When Herdr doesn’t report the pin state, **Pin** is disabled and **Focus** may still be available. These three terminal actions are disabled while inspecting an event and in **Demo**. **Terminal** is also disabled for an agent on an unreachable machine.
+
+Each terminal gets one window, so several can be open at once. Drag a window by its bar; **Terminal** again brings it forward where it is. A new window sits 28 px right of and below the one before. It is sized to keep the terminal’s columns and rows, at least 80 × 24 and at most 90% of the Herdr window; a program in a terminal that doesn’t fit is rewrapped. When Simian Space itself is open as a dialog, it closes so the terminal isn’t hidden behind it.
 
 Before acting, Simian Space checks whether Herdr still lists the terminal as running. If the check fails, no command runs. Your selection stays open. Choose **Dismiss** to clear the notice.
 
@@ -81,7 +83,7 @@ herdr-app do layout.switch '{"name":"simian-space"}'
 
 ### Connect a board
 
-1. In Live, open **Settings**, then **Factories**, or choose **+ Add factory** on the overview.
+1. In Live, open **Settings**, then **Factories**, or choose **Factory** (the plus) on the overview.
 2. Select a machine signed in to GitHub CLI with access to your boards. **Find boards** lists open projects owned by that login and its organizations. Boards whose names end in `_burndown_<login>` start selected. Review the selection and choose **Add** to register them.
 3. You can also paste an HTTPS GitHub Projects v2 address and choose **Add board**. A project view address works too. The mod reads the whole board, including cards hidden by view filters.
 4. Choose **Check now** to read a board, **Rename** to change its local name, or select another machine and use it for that board. **Pause** hides the factory and stops reads until you resume it. **Remove** changes the local list only. **Undo removal** restores the most recent removal during this visit.
@@ -122,7 +124,7 @@ The layout’s pane headers use `sheet-pane-address`, another piece in this repo
 
 ## Done when
 
-Open a known system and compare its addresses, statuses, and elapsed times with Herdr. Start a helper, have it report a blocked state, and check that it appears as a moon and raises the attention count by one. Select the moon, open Assist, and return to the map. When the helper exits, its moon and alert should clear. Resize the split and check that the inspector actions remain reachable.
+Open a known system and compare its addresses, statuses, and elapsed times with Herdr. Start a helper, have it report a blocked state, and check that it appears as a moon and raises the attention count by one. Select the moon, open its **Terminal**, and close it. When the helper exits, its moon and alert should clear. Resize the split and check that the inspector actions remain reachable.
 
 Open **Agents** and check that selecting a row moves the identity carousel to that agent’s card, and toggle **Motion** / **Static** (or press **M**) to confirm the twinkling sky, carousel sliding, and turning planets pause and resume cleanly. Open **Settings** and its sections to confirm each renders without errors.
 

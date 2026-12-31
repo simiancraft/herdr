@@ -2,6 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import { type Context, div } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
+import { actionTooltip } from '../../model/actions.ts';
 import { ICONS } from '../../model/assets.ts';
 import { formatContextShare } from '../../model/body/spec.ts';
 import {
@@ -29,7 +30,6 @@ export function inspect(
 ) {
   const { t, camera } = p;
   const w = Math.min(280, Math.max(1, p.canvasWidth - 20));
-  const source = site.source;
   const panel = v_flex()
     .absolute()
     .left(SPACE.s10)
@@ -76,7 +76,9 @@ export function inspect(
       button(t, {
         id: 'atlas-parent',
         size: 'sm',
-        label: `↑ ${ancestor.name}`,
+        icon: ICONS.back,
+        label: ancestor.name,
+        tooltip: `Inspect ${ancestor.name}`,
         tone: 'quiet',
         onClick: (cx) => p.select(ancestor.target, cx),
       }),
@@ -127,41 +129,7 @@ export function inspect(
     }
     panel.child(list);
   }
-  return panel.child(
-    h_flex()
-      .items_center()
-      .gap(SPACE.s6)
-      .child(
-        button(t, {
-          id: 'atlas-focus',
-          size: 'sm',
-          label: 'Focus',
-          onClick: (cx) => focus(site, cx),
-        }),
-      )
-      .child(
-        button(t, {
-          id: 'atlas-tree',
-          size: 'sm',
-          label: 'Show in Tree',
-          icon: ICONS.peek,
-          tone: 'accent',
-          onClick: (cx) => p.showOther(site.target, cx),
-        }),
-      )
-      .when('role' in source && p.canPeek(source), (el) =>
-        el.child(
-          button(t, {
-            id: 'atlas-peek',
-            size: 'sm',
-            label: 'Peek',
-            onClick: (cx) => {
-              if ('role' in source) p.peek(source, cx);
-            },
-          }),
-        ),
-      ),
-  );
+  return panel.child(actions(p, site, focus));
 }
 
 export function detail(p: SpatialProps, site: Site, rate: Activity | undefined) {
@@ -208,4 +176,61 @@ export function detail(p: SpatialProps, site: Site, rate: Activity | undefined) 
     source.rates && !off ? usageText(source).tip : `Context · ${contextText} · ${rateText}`,
     formatPlanetCardTask(source).text,
   ];
+}
+
+/** Terminal and Focus keep their words; beside them Center and Tree shrink to icons. */
+function actions(p: SpatialProps, site: Site, center: (site: Site, cx: Context) => void) {
+  const { t } = p;
+  const { source } = site;
+  const body = 'role' in source ? source : null;
+  const row = h_flex().items_center().gap(SPACE.s6);
+  if (body) {
+    const terminal = p.terminalAction(body);
+    const focus = p.focusAction(body);
+    row
+      .child(
+        button(t, {
+          id: 'atlas-terminal',
+          size: 'sm',
+          icon: ICONS.terminal,
+          label: 'Terminal',
+          disabled: !terminal.available,
+          tooltip: actionTooltip(terminal),
+          onClick: (cx) => p.openTerminal(body, cx),
+        }).accessibility_label('Open terminal'),
+      )
+      .child(
+        button(t, {
+          id: 'atlas-focus',
+          size: 'sm',
+          icon: ICONS.focus,
+          label: 'Focus',
+          disabled: !focus.available,
+          tooltip: focus.available ? 'Show this terminal in the terminal area' : focus.reason,
+          onClick: (cx) => p.focusAgent(body, cx),
+        }).accessibility_label('Show this terminal in the terminal area'),
+      );
+  }
+  return row
+    .child(
+      button(t, {
+        id: 'atlas-center',
+        size: 'sm',
+        icon: ICONS.center,
+        label: body ? undefined : 'Center',
+        tooltip: 'Center the map here',
+        onClick: (cx) => center(site, cx),
+      }).accessibility_label('Center the map here'),
+    )
+    .child(
+      button(t, {
+        id: 'atlas-tree',
+        size: 'sm',
+        icon: ICONS.tree,
+        label: body ? undefined : 'Tree',
+        tooltip: 'Show in Tree',
+        tone: 'accent',
+        onClick: (cx) => p.showOther(site.target, cx),
+      }).accessibility_label('Show in Tree'),
+    );
 }

@@ -76,8 +76,9 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
       ? [
           button(t, {
             id: 'insp-open-system',
-            label: 'Open system',
-            icon: ICONS.focus,
+            label: 'System',
+            tooltip: 'Open system',
+            icon: ICONS.zoom,
             size: 'sm',
             onClick: (cx) => props.handlers.onZoomSystem(planet.systemId, cx),
           }),
@@ -153,7 +154,9 @@ function renderStatusSection(props: InspectorProps, planet: Body): NativeElement
           el.child(
             button(t, {
               id: 'insp-zoom-planet',
+              icon: ICONS.zoom,
               label: 'Zoom',
+              tooltip: 'Zoom to this planet',
               tone: 'ghost',
               size: 'compact',
               layout: 'none',
@@ -403,24 +406,13 @@ function renderBodyActionFooter(props: InspectorProps, planet: Body): NativeElem
     .child(
       button(t, {
         variant: 'action',
-        id: 'act-peek',
-        icon: ICONS.peek,
-        label: 'Peek',
-        disabled: !actions.peek.available,
-        tooltip: actionTooltip(actions.peek),
-        onClick: (cx) => handlers.onPeekAgent(planet, cx),
-      }),
-    )
-    .child(
-      button(t, {
-        variant: 'action',
-        id: 'act-assist',
-        icon: ICONS.assist,
-        label: 'Assist',
+        id: 'act-terminal',
+        icon: ICONS.terminal,
+        label: 'Terminal',
         danger: planet.status === 'blocked',
-        disabled: !actions.assist.available,
-        tooltip: actionTooltip(actions.assist),
-        onClick: (cx) => handlers.onAssistAgent(planet, cx),
+        disabled: !actions.terminal.available,
+        tooltip: actionTooltip(actions.terminal),
+        onClick: (cx) => handlers.onOpenTerminal(planet, cx),
       }),
     )
     .child(

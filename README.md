@@ -47,7 +47,7 @@ herdr-app do layout.switch '{"name":"simian-space"}'
 
 Six views in one overlay or docked workspace column ([recipe](mods/simian-space/RECIPE.md), [design record](docs/simian-space.md)):
 
-- **Universe:** one map to drag and zoom, with machines as galaxies, spaces as systems, agents as planets, and helpers as moons. With **Read session records** on, lines connect agents that exchanged messages. A persistent **Needs you** list leads to **Peek**, **Assist**, **Focus**, and **Pin**.
+- **Universe:** one map to drag and zoom, with machines as galaxies, spaces as systems, agents as planets, and helpers as moons. With **Read session records** on, lines connect agents that exchanged messages. A persistent **Needs you** list leads to **Terminal**, **Focus**, and **Pin**.
 - **Tree:** follow each machine’s branches from left to right through systems, agents, and helpers.
 - **Factories:** a band that shows which factories move and which stand still, with merged pull requests and closed issues per day. Below it, every registered GitHub Projects v2 board opens as a workflow with phases, stations, and issues to read in place. Simian Space only reads GitHub through `gh api graphql` on your chosen machine, except when you press the button in **Settings** that creates a board via the burndown skill's own scripts.
 - **Agents:** planets in a row above a list with status, current task, finished turns, and waiting time. With **Read session records** on, also context used and tokens per minute.

@@ -126,7 +126,8 @@ function renderCardBackButton(
   return button(t, {
     id: 'issue-back-lane',
     icon: ICONS.back,
-    label: `Back to ${fromStation.label} station`,
+    label: 'Back',
+    tooltip: `Back to ${fromStation.label} station`,
     tone: 'subtle',
     size: 'banner',
     layout: 'none',
@@ -406,7 +407,8 @@ function renderCardActions(
       button(t, {
         variant: 'action',
         id: 'iss-show-family',
-        label: 'Show family',
+        icon: ICONS.tree,
+        label: 'Family',
         active: familyTargetKey !== null && props.familyKey === familyTargetKey,
         disabled: familyTargetKey === null,
         tooltip:
@@ -422,9 +424,10 @@ function renderCardActions(
       button(t, {
         variant: 'action',
         id: 'iss-locate-agent',
-        label: 'Locate agent',
+        icon: ICONS.zoom,
+        label: 'Agent',
         disabled: card.bodyId === null,
-        tooltip: card.bodyId === null ? CARD_AGENT_UNAVAILABLE_TOOLTIP : 'Visit agent planet',
+        tooltip: card.bodyId === null ? CARD_AGENT_UNAVAILABLE_TOOLTIP : 'Locate agent planet',
         onClick: (cx) => {
           if (card.bodyId) handlers.onZoomPlanet(card.bodyId, cx);
         },
@@ -434,7 +437,8 @@ function renderCardActions(
       button(t, {
         variant: 'action',
         id: 'iss-open-gh',
-        label: props.issue ? 'Open on GitHub' : 'GitHub',
+        icon: ICONS.brandGithub,
+        label: 'GitHub',
         disabled: !ghAction.available,
         tooltip: actionTooltip(ghAction),
         onClick: (cx) => {

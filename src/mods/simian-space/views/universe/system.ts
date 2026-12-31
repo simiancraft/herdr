@@ -185,8 +185,10 @@ function buildPeerGridItems(
     const shuttleBetween = shuttleByPeerIdx.get(idx);
     const card = renderPeerColumn(t, peer, {
       pictures: props.pictures,
-      peek: props.peek,
-      canPeek: props.canPeek,
+      openTerminal: props.openTerminal,
+      terminalAction: props.terminalAction,
+      focusAgent: props.focusAgent,
+      focusAction: props.focusAction,
       frameSize: gridLayout.frameSize,
       cardWidth: gridLayout.cardWidth,
       compactCard: gridLayout.compactCard,

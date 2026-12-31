@@ -1,4 +1,5 @@
 import type { Context, NativeElement } from 'gpui-kit';
+import type { ActionAvailability } from '../model/actions.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type {
   Body,
@@ -53,8 +54,10 @@ export interface SpatialProps {
   reveal: SelectionTarget | null;
   showOther: (target: SelectionTarget, cx: Context) => void;
   select: (target: SelectionTarget, cx: Context) => void;
-  canPeek: (body: Body) => boolean;
-  peek: (body: Body, cx: Context) => void;
+  terminalAction: (body: Body) => ActionAvailability;
+  openTerminal: (body: Body, cx: Context) => void;
+  focusAction: (body: Body) => ActionAvailability;
+  focusAgent: (body: Body, cx: Context) => void;
 }
 
 import { div, image, svg } from 'gpui-kit';

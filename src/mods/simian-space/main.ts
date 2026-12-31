@@ -17,9 +17,7 @@ import { quantizeViewport } from './model/geometry.ts';
 import { navigate } from './model/nav/reduce.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
 import { cameraFields, createInitialNavState } from './model/nav/state.ts';
-import { isHostUnavailable } from './model/select/availability.ts';
 import { showsFactoryOverview } from './model/select/selection.ts';
-import type { Body } from './model/types.ts';
 import { AgentWorlds } from './runtime/agent-worlds.ts';
 import { BackgroundSettings } from './runtime/backgrounds.ts';
 import {
@@ -36,7 +34,6 @@ import { LiveData } from './runtime/live-data.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
 import { renderProvisionConfirmDialog } from './runtime/registration-view.ts';
-import { TerminalPreview } from './runtime/terminal-preview.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
 import { AgentRosterView } from './views/agents/roster-view.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
@@ -83,7 +80,6 @@ export default class SimianSpace extends View {
     this.live.flowSummary(body, range, now),
   );
   private readonly worlds = new AgentWorlds();
-  private readonly preview = new TerminalPreview();
   private readonly explorer = new Explorer(
     this.worlds,
     (t, cx) => this.dispatch(explorerTargetAction(t), cx),
@@ -96,7 +92,6 @@ export default class SimianSpace extends View {
   private actionNotice: string | null = null;
   private viewportWidth = 1600;
   private viewportHeight = 960;
-  private measuredViewport: { width: number; height: number } | null = null;
 
   private get snapshots() {
     return this.live.snapshots;
@@ -160,13 +155,7 @@ export default class SimianSpace extends View {
     isReplaying: () => this.nav.replayEventId !== null,
     getNav: () => this.nav,
     getOverlayId: () => this.modProps.overlay,
-    getMeasuredViewport: () => this.measuredViewport,
     getInspectorScrollHandle: () => this.handles.inspectorScroll,
-    previewTerminal: (body: Body, cx: Context) => {
-      if (!body.paneId || isHostUnavailable(body, this.currentData().index)) return;
-      this.focus.focusRoot();
-      this.preview.open(body, cx);
-    },
     recordCommandResult: (label, result, cx) => this.recordCommandResult(label, result, cx),
     clearActionNotice: (cx) => {
       this.actionNotice = null;
@@ -226,7 +215,6 @@ export default class SimianSpace extends View {
     this.live.close(cx);
     this.backgrounds.close();
     this.skies.close();
-    this.preview.close();
     this.explorer.close();
     this.worlds.close();
     this.components.close();
@@ -273,7 +261,6 @@ export default class SimianSpace extends View {
       this.backgrounds.update({ reducedMotion: next.reducedMotion }, cx);
     this.live.syncIssueSelection(prev, next, action, snapshot, index, cx);
     if (prev.demoMode !== next.demoMode) {
-      this.preview.close();
       this.explorer.resetData();
     }
     const restoredMap = this.explorer.restoreMap(prev, next, action);
@@ -341,7 +328,6 @@ export default class SimianSpace extends View {
   private handleResize(rawW: number, rawH: number, cx: Context): void {
     if (!(Number.isFinite(rawW) && Number.isFinite(rawH)) || rawW <= 0 || rawH <= 0) return;
     const { width: nextW, height: nextH } = quantizeViewport(rawW, rawH);
-    this.measuredViewport = { width: nextW, height: nextH };
     if (nextW !== this.viewportWidth || nextH !== this.viewportHeight) {
       this.viewportWidth = nextW;
       this.viewportHeight = nextH;
@@ -378,10 +364,7 @@ export default class SimianSpace extends View {
     const rootHandle = this.focus.getRootHandle();
 
     const focusedMemberId = this.focus.focusedMemberId();
-    const preview = this.preview;
-    const modalZone =
-      preview.render(frame.t, this.viewportWidth, this.viewportHeight) ??
-      renderProvisionConfirmDialog(frame.t, this.live.factorySettings);
+    const modalZone = renderProvisionConfirmDialog(frame.t, this.live.factorySettings);
     const factoryLooks = this.live.resolveFactoryLooks(this.nav.demoMode, snapshot);
     const camFields = cameraFields(this.nav.camera);
     const inFactoriesSettings =
@@ -472,17 +455,16 @@ export default class SimianSpace extends View {
       .tab_index(0)
       .when(rootHandle !== null, (el) => (rootHandle ? el.track_focus(rootHandle) : el))
       .on_action(ACTION_FOCUS_NEXT, (_e, cx) =>
-        preview.isOpen() || this.live.factorySettings.provisioning.confirm !== null
+        this.live.factorySettings.provisioning.confirm !== null
           ? cx.stop_propagation()
           : this.focus.handleTabAction('next', cx),
       )
       .on_action(ACTION_FOCUS_PREV, (_e, cx) =>
-        preview.isOpen() || this.live.factorySettings.provisioning.confirm !== null
+        this.live.factorySettings.provisioning.confirm !== null
           ? cx.stop_propagation()
           : this.focus.handleTabAction('prev', cx),
       )
       .on_action(ACTION_ESCAPE, (_e, cx) => {
-        if (preview.handleEscape(cx)) return;
         if (this.live.factorySettings.provisioning.confirm !== null) {
           this.live.factorySettings.cancelRepositorySetup(cx);
           return;
@@ -501,11 +483,6 @@ export default class SimianSpace extends View {
       )
       .on_key_down((e, cx) => {
         clearClickGesture();
-        if (preview.isOpen()) {
-          if (e.keystroke === ESCAPE_KEY) preview.handleEscape(cx);
-          else cx.stop_propagation();
-          return;
-        }
         if (this.live.factorySettings.provisioning.confirm !== null) {
           if (e.keystroke === ESCAPE_KEY) this.live.factorySettings.cancelRepositorySetup(cx);
           else cx.stop_propagation();
