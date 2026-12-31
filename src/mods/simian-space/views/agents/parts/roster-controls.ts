@@ -12,8 +12,14 @@ import {
 } from '../../../model/focus/roster-controls.ts';
 import type { AgentStatus } from '../../../model/types.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
-import { SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { SPACE, TEXT_SIZE, textWidth, type UiTokens } from '../../../ui/tokens.ts';
+import { agentsMargin } from '../layout.ts';
 import type { AgentRosterView } from '../roster-view.ts';
+
+/** FLOW and its three intervals in one row. */
+const RANGES_W = 206;
+const PENDING_TURN = 'Priority until a turn finishes';
+const PENDING_DATA = 'Priority until data arrives';
 
 export function rosterControls(
   t: UiTokens,
@@ -98,21 +104,30 @@ export function rosterControls(
     .gap(SPACE.s6)
     .child(mode)
     .child(sort);
-  if (pending)
-    ranges.child(
-      div()
-        .whitespace_normal()
-        .text_size(TEXT_SIZE.caption)
-        .text_color(t.textMuted)
-        .child(
-          view.order === 'turns' || view.order === 'waiting'
-            ? 'Priority until the first finished turn'
-            : 'Priority until data arrives',
-        ),
-    );
-  if (width >= 620 || !view.showHistory)
-    ranges.child(
-      div().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(view.recordingNote),
-    );
-  return v_flex().flex_none().gap(SPACE.s4).child(controls).child(ranges);
+  return v_flex()
+    .flex_none()
+    .gap(SPACE.s4)
+    .child(controls)
+    .child(flowRow(t, view, width - 2 * agentsMargin(width), ranges));
+}
+
+/** The flow intervals and their notes. Notes come and go, so the width alone sets the rows. */
+function flowRow(
+  t: UiTokens,
+  view: AgentRosterView,
+  width: number,
+  ranges: NativeElement,
+): NativeElement {
+  const recording = view.recordingNote;
+  const pending = view.order === 'turns' || view.order === 'waiting' ? PENDING_TURN : PENDING_DATA;
+  const noteWidth = (text: string) => SPACE.s4 + textWidth(text, TEXT_SIZE.caption);
+  const beside = width >= RANGES_W + Math.max(noteWidth(PENDING_TURN), noteWidth(recording));
+  const both = width >= RANGES_W + noteWidth(PENDING_TURN) + noteWidth(recording);
+  const note = (text: string) =>
+    div().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.caption).child(text);
+  const row = (beside ? h_flex().items_center() : v_flex()).gap(SPACE.s4).child(ranges);
+  if (view.pendingOrder) row.child(note(pending).text_color(t.textMuted));
+  if (view.pendingOrder ? both : !beside || width >= 572 || !view.showHistory)
+    row.child(note(recording).text_color(t.textDim));
+  return row;
 }

@@ -25,6 +25,11 @@ const { renderAgentsTab } = await importMod<{
 const { renderAgentStrip } = await importMod<{
   renderAgentStrip: (props: Record<string, unknown>) => RecordedNode;
 }>('views/agents/parts/agent-strip.ts');
+const { renderAgentTiles } = await importMod<{
+  renderAgentTiles: (props: Record<string, unknown>) => RecordedNode;
+}>('views/agents/parts/agent-tiles.ts');
+const { TileScroll } = await importMod<{ TileScroll: new () => object }>('runtime/tile-scroll.ts');
+const { StillParts } = await importMod<{ StillParts: new () => object }>('runtime/still-parts.ts');
 const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
 const demo = buildDemoSnapshot(120000);
 const base = indexSnapshot(demo);
@@ -91,13 +96,17 @@ test('tiles and list switch independently of sorting, retain provider marks, and
     handlers: { onClickAgentRow() {} },
     navigate() {},
   };
+  const scroll = new TileScroll();
+  const parts = new StillParts();
   const render = () =>
     renderAgentsTab({
       ...props,
       stripZone:
         state.layout === 'list'
           ? null
-          : renderAgentStrip({ ...props, tiles: state.layout === 'tiles' }),
+          : state.layout === 'tiles'
+            ? renderAgentTiles({ ...props, parts, scroll, revision: state.revision })
+            : renderAgentStrip(props),
     });
   const compact = () => renderAgentsTab({ ...props, canvasWidth: 420 });
   findById(compact(), 'agents-sort-next-trigger')?.onClick?.({ click_count: 1 }, cx);
@@ -293,6 +302,25 @@ test('explicit sorts reveal the leader without re-centering on live updates', ()
   expect(state.stripAnchor(selected)).toBe(reversed.orderedBodies[0]?.id ?? null);
   state.followSelection();
   expect(state.stripAnchor(selected)).toBeNull();
+});
+test('only an explicit sort or other data counts as a new order', () => {
+  const state = new AgentRosterView();
+  state.observe(false, 0);
+  state.project(index);
+  state.activate('24h', null);
+  state.activate('tiles', null);
+  expect(state.revision).toBe(0);
+  state.activate('waiting', null);
+  expect(state.revision).toBe(1);
+  state.activate('30m', null);
+  expect(state.revision).toBe(2);
+  state.activate('reverse', null);
+  expect(state.revision).toBe(3);
+  state.observe(false, STEP_MS);
+  state.project(index);
+  expect(state.revision).toBe(3);
+  state.observe(true, STEP_MS);
+  expect(state.revision).toBe(4);
 });
 test('pending flow sort preserves priority and observed zero enables ranking without column flicker', () => {
   const end = 1800000000000;

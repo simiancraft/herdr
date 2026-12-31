@@ -142,6 +142,15 @@ export const { renderFactoryCanvas } = await importMod<{
 export const { renderAgentStrip } = await importMod<{
   renderAgentStrip: (props: Record<string, unknown>) => RecordedNode;
 }>('views/agents/parts/agent-strip.ts');
+export const { renderAgentTiles } = await importMod<{
+  renderAgentTiles: (props: Record<string, unknown>) => RecordedNode;
+}>('views/agents/parts/agent-tiles.ts');
+export const { StillParts } = await importMod<{ StillParts: new () => object }>(
+  'runtime/still-parts.ts',
+);
+export const { TileScroll } = await importMod<{ TileScroll: new () => object }>(
+  'runtime/tile-scroll.ts',
+);
 
 export const { renderAgentsTab } = await importMod<{
   renderAgentsTab: (props: {

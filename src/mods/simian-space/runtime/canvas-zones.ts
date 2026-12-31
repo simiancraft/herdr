@@ -22,6 +22,7 @@ import type { Body, Factory, SimianSpaceSnapshot } from '../model/types.ts';
 import { SPACE, type UiTokens, uiTokens } from '../ui/tokens.ts';
 import { renderAgentsTab } from '../views/agents/index.ts';
 import { renderAgentStrip } from '../views/agents/parts/agent-strip.ts';
+import { renderAgentTiles } from '../views/agents/parts/agent-tiles.ts';
 import type { AgentRosterView } from '../views/agents/roster-view.ts';
 import { renderEventsTab } from '../views/events/index.ts';
 import { renderFactoryCanvas } from '../views/factory/index.ts';
@@ -283,6 +284,58 @@ export function renderActiveCanvasZone(
             );
           }
         : undefined;
+      const strip = {
+        flow: renderFlow,
+        anchorId:
+          view?.layout === 'list'
+            ? null
+            : view?.stripAnchor(
+                deps.focusedAgentId ??
+                  (nav.selection.kind === 'body' ? nav.selection.bodyId : deps.rememberedAgentId),
+              ),
+        warningFor: view ? (body: Body) => view.flow(body).readFailure : undefined,
+        motionOwner: deps.handles,
+        worlds: deps.agentWorlds,
+        t,
+        index,
+        selection: nav.selection,
+        focusedBodyId: deps.focusedAgentId ?? null,
+        nowMs,
+        canvasWidth: budget.canvasWidth,
+        canvasHeight: budget.canvasHeight,
+        reducedMotion: nav.reducedMotion,
+        rememberedBodyId: deps.rememberedAgentId,
+        navigate: (id: string, inspect: boolean, cx: import('gpui-kit').Context) => {
+          view?.followSelection();
+          const row = index.orderedBodies.findIndex((body) => body.id === id);
+          if (row < 0) return;
+          deps.handles.agentsScroll?.scroll_to_item(row);
+          if (inspect || nav.selection.kind === 'body') {
+            deps.handlers.secondary.onClickAgentRow(id, cx);
+          } else {
+            deps.browseAgent(id);
+            cx.notify();
+          }
+        },
+      };
+      const { tileParts, tileScroll: tiles } = deps.handles;
+      const stripZone =
+        view?.layout === 'list'
+          ? null
+          : view?.layout === 'tiles' && tiles && renderFlow
+            ? renderAgentTiles({
+                ...strip,
+                flow: (body, style) =>
+                  tileParts.part(
+                    `tile-flow-${body.id}`,
+                    [t, view.flow(body), view.recordingNote],
+                    () => renderFlow(body, style),
+                  ),
+                parts: tileParts,
+                scroll: tiles,
+                revision: view.revision,
+              })
+            : renderAgentStrip(strip);
       return renderAgentsTab({
         onDemo:
           snapshot.mode === 'live'
@@ -296,41 +349,7 @@ export function renderActiveCanvasZone(
         focusedMemberId: deps.focusedMemberId ?? null,
         reducedMotion: nav.reducedMotion,
         worlds: deps.agentWorlds,
-        stripZone:
-          deps.agentsView?.layout === 'list'
-            ? null
-            : renderAgentStrip({
-                flow: renderFlow,
-                anchorId: view?.stripAnchor(
-                  deps.focusedAgentId ??
-                    (nav.selection.kind === 'body' ? nav.selection.bodyId : deps.rememberedAgentId),
-                ),
-                warningFor: view ? (body) => view.flow(body).readFailure : undefined,
-                tiles: deps.agentsView?.layout === 'tiles',
-                motionOwner: deps.handles,
-                worlds: deps.agentWorlds,
-                t,
-                index,
-                selection: nav.selection,
-                focusedBodyId: deps.focusedAgentId ?? null,
-                nowMs,
-                canvasWidth: budget.canvasWidth,
-                canvasHeight: budget.canvasHeight,
-                reducedMotion: nav.reducedMotion,
-                rememberedBodyId: deps.rememberedAgentId,
-                navigate: (id, inspect, cx) => {
-                  view?.followSelection();
-                  const row = index.orderedBodies.findIndex((body) => body.id === id);
-                  if (row < 0) return;
-                  deps.handles.agentsScroll?.scroll_to_item(row);
-                  if (inspect || nav.selection.kind === 'body') {
-                    deps.handlers.secondary.onClickAgentRow(id, cx);
-                  } else {
-                    deps.browseAgent(id);
-                    cx.notify();
-                  }
-                },
-              }),
+        stripZone,
         t,
         index,
         selection: nav.selection,

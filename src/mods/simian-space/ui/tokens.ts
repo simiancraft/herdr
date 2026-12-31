@@ -62,6 +62,8 @@ export interface UiTokens {
   text: Color;
   textMuted: Color;
   textDim: Color;
+  /** Behind a host scroll bar: light where the host's theme paints a dark thumb. */
+  barTrack: Color;
   /** Semantic status accents (always paired with shape and text labels). */
   working: Color;
   workingFill: Color;
@@ -147,6 +149,11 @@ export const TEXT_SIZE = {
   /** 22 px: large display and hero titles. */
   displayLg: 22,
 } as const;
+
+/** Room for one line of the readout font, whose characters all have one width: 0.56 of its size. */
+export function textWidth(text: string, size: number): number {
+  return Math.ceil(text.length * size * 0.57);
+}
 
 /**
  * Exact spacing scale (in px) for gap, padding, and margin calls.
@@ -325,7 +332,7 @@ let cachedTokens: UiTokens | null = null;
 
 export function uiTokens(): UiTokens {
   const raw = theme();
-  const key = `${raw.working ?? ''}|${raw.blocked ?? ''}|${raw.done ?? ''}|${raw.ansi1 ?? ''}`;
+  const key = `${raw.working ?? ''}|${raw.blocked ?? ''}|${raw.done ?? ''}|${raw.ansi1 ?? ''}|${raw.background ?? ''}`;
   if (cachedTokens !== null && key === cachedThemeKey) {
     return cachedTokens;
   }
@@ -374,6 +381,7 @@ export function uiTokens(): UiTokens {
     text: '#efe8d8',
     textMuted: '#d2c9ba',
     textDim: '#a5b1bf',
+    barTrack: luminance(asHex(raw.background, RESTING_SURFACE)) > 0.4 ? '#a5b1bf' : '#7191a64a',
     working,
     workingFill: withAlpha(working, '24'),
     blocked,

@@ -36,6 +36,8 @@ export class AgentRosterView {
   private shownRange: FlowRange | null = null;
   showHistory = true;
   pendingOrder = false;
+  /** Counts explicit sorts and data changes, so the tiles know when to start at the top. */
+  revision = 0;
   private revealFirst = false;
   private anchor: string | null = null;
   private lastTarget: string | null = null;
@@ -82,6 +84,7 @@ export class AgentRosterView {
   observe(demo: boolean, now: number) {
     if (this.demo !== demo) {
       this.shownRange = null;
+      this.revision++;
       this.followSelection();
     }
     const timestamp = Math.floor(now / STEP_MS) * STEP_MS;
@@ -144,6 +147,7 @@ export class AgentRosterView {
     if (control === '30m' || control === '24h' || control === '14d') {
       if (this.range !== control && (this.order === 'turns' || this.order === 'waiting')) {
         this.revealFirst = true;
+        this.revision++;
         handle?.scroll_to_item(0, 'top');
       }
       this.range = control;
@@ -164,6 +168,7 @@ export class AgentRosterView {
   }
   sort(key: Order): void {
     this.revealFirst = true;
+    this.revision++;
     this.descending =
       this.order === key
         ? key !== 'priority' && !this.descending

@@ -1,14 +1,27 @@
-import { h_flex, v_flex } from 'gpui-base';
-import { type Color, type Context, div, image, type NativeElement, svg } from 'gpui-kit';
+import { h_flex, type ScrollHandle, v_flex } from 'gpui-base';
+import {
+  type Color,
+  type Context,
+  div,
+  type Entity,
+  image,
+  type NativeElement,
+  svg,
+} from 'gpui-kit';
 import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { carouselPrimitive } from '../../../../../lib/simian-herdr-ui/components/carousel/carousel.ts';
 import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { moonBody } from '../../../bodies/moon.ts';
 import { agentStripSpace } from '../../../model/agent-strip-space.ts';
+import {
+  TILE_MIN_WIDTH,
+  TILE_SLOT,
+  tileHeight,
+  tileInfoHeight,
+} from '../../../model/agent-tiles.ts';
 import { ART } from '../../../model/assets.ts';
 import { agentIdentity } from '../../../model/body/agent-worlds.ts';
 import { modelScale } from '../../../model/body/orbit-rate.ts';
-import { agentGrid } from '../../../model/focus/roster-controls.ts';
 import {
   bodyLabel,
   formatSoftwareLine,
@@ -28,11 +41,16 @@ import { agentUsage } from './agent-usage.ts';
 import { moonPeriod, providerMark } from './portrait.ts';
 
 export interface StripProps {
-  flow?: ((body: Body, style: 'cell' | 'card') => NativeElement) | undefined;
-  tiles?: boolean;
+  flow?: ((body: Body, style: 'cell' | 'card') => NativeElement | Entity) | undefined;
+  /** Draws a part again only when something in `key` changed; without it, always. */
+  still?:
+    | ((id: string, key: readonly unknown[], draw: () => NativeElement) => NativeElement | Entity)
+    | undefined;
   anchorId?: string | null | undefined;
   warningFor?: ((body: Body) => string | undefined) | undefined;
   motionOwner?: object;
+  /** Where a moon stack stands, for tiles that lie in a scrolling page themselves. */
+  stackHandle?: ((id: string) => ScrollHandle | undefined) | undefined;
   worlds:
     | {
         lookup: (
@@ -61,14 +79,11 @@ export interface StripProps {
   navigate: (id: string, inspect: boolean, cx: Context) => void;
 }
 const PRELOAD_OPACITY = 0;
-const TILE_WIDTH = 258;
 const FRAME = 104;
 const SIDE = 60;
 const MOON_SIZE = 30;
 const MAX_ORBITS = 4;
 const SLIDE_MS = simianSpaceTokens().motion.normalMs;
-/** One height with and without the request button. */
-const FOOTER_HEIGHT = 28;
 const tracks = new WeakMap<
   object,
   {
@@ -83,7 +98,6 @@ const tracks = new WeakMap<
 /** Follow the roster selection without reordering or replacing the keyboard-accessible list. */
 export function renderAgentStrip(p: StripProps): NativeElement | null {
   const peak = p.index.usage === 'off' ? undefined : usageSummary(p.index.orderedBodies);
-  if (p.tiles) return renderGrid(p, peak);
   if (!agentStripSpace(p.canvasWidth, p.canvasHeight)) return null;
   const planets = p.index.orderedBodies.filter((b) => b.role === 'planet' || b.id === p.anchorId);
   if (!planets.length) return null;
@@ -105,7 +119,7 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
   const gap = SPACE.s8;
   const inset = p.canvasWidth < 306 ? SPACE.s8 : SPACE.s24;
   const available = p.canvasWidth - 2 * inset - 2 * RULE.hairline;
-  const count = Math.max(1, Math.min(5, Math.floor((available + gap) / (TILE_WIDTH + gap))));
+  const count = Math.max(1, Math.min(5, Math.floor((available + gap) / (TILE_MIN_WIDTH + gap))));
   const first = Math.max(
     0,
     Math.min(api.index() - Math.floor((count - 1) / 2), planets.length - count),
@@ -165,7 +179,7 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
     );
   }
 
-  const width = Math.min(TILE_WIDTH + SIDE * 3, Math.floor((available + gap) / count) - gap);
+  const width = Math.min(TILE_MIN_WIDTH + SIDE * 3, Math.floor((available + gap) / count) - gap);
   const stride = width + gap;
   const start = Math.max(0, first - 1);
   const cards = planets.slice(start, first + count + 1);
@@ -203,96 +217,8 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
   );
 }
 
-/** A bounded gallery keeps moving pictures off invisible pages. Selecting an
- * agent by keyboard reveals its page, including helpers without a visible parent. */
-function renderGrid(
-  p: StripProps,
-  peak: ReturnType<typeof usageSummary> | undefined,
-): NativeElement | null {
-  const bodies = p.index.orderedBodies;
-  if (!bodies.length) return null;
-  const available = p.canvasWidth - (p.canvasWidth < 306 ? SPACE.s8 : SPACE.s24) * 2;
-  const gap = SPACE.s8;
-  const { columns, count } = agentGrid(p.canvasWidth, p.canvasHeight);
-  const current =
-    p.focusedBodyId ?? (p.selection.kind === 'body' ? p.selection.bodyId : p.rememberedBodyId);
-  const first =
-    Math.floor(
-      Math.max(
-        0,
-        bodies.findIndex((b) => b.id === (p.anchorId ?? current)),
-      ) / count,
-    ) * count;
-  const last = Math.min(first + count, bodies.length);
-  const move = (step: number) =>
-    button(p.t, {
-      id: step < 0 ? 'agents-tiles-prev' : 'agents-tiles-next',
-      label: step < 0 ? '←' : '→',
-      size: 'icon',
-      tooltip: step < 0 ? 'Previous page' : 'Next page',
-      disabled: step < 0 ? first === 0 : last === bodies.length,
-      onClick(cx) {
-        const next = bodies[first + step * count];
-        if (next) p.navigate(next.id, false, cx);
-      },
-    });
-  const grid = v_flex().id('agents-tiles').flex_1().min_h(SPACE.s0).gap(gap);
-  if (count < bodies.length)
-    grid.child(
-      h_flex()
-        .flex_none()
-        .items_center()
-        .gap(gap)
-        .child(move(-1))
-        .child(
-          div()
-            .text_size(TEXT_SIZE.body)
-            .text_color(p.t.textMuted)
-            .child(`${first + 1}–${last} / ${bodies.length}`),
-        )
-        .child(move(1)),
-    );
-  const lines: NativeElement[] = [];
-  const width = Math.floor((available + gap) / columns) - gap;
-  for (let i = first; i < last; i += columns) {
-    lines.push(
-      h_flex()
-        .flex_none()
-        .w_full()
-        .gap(gap)
-        .children(
-          bodies.slice(i, i + columns).map((body) =>
-            renderTile(p, peak, body, body.id === current)
-              .flex_none()
-              .w(width),
-          ),
-        ),
-    );
-  }
-  return grid.child(scrollArea({ id: 'agents-tile-rows', fill: true, gap, itemZones: lines }));
-}
-
-// Preserve the native track for adjacent steps and reversals. A distant jump,
-// resize, or second rapid step can outrun the one-card buffer, so start a fresh
-// track already at its destination instead of sliding through empty space.
-function trackId(owner: object, first: number, stride: number): string {
-  const prior = tracks.get(owner);
-  const now = Date.now();
-  const delta = first - (prior?.first ?? first);
-  const direction = Math.sign(delta);
-  const reset =
-    prior &&
-    (prior.stride !== stride ||
-      Math.abs(delta) > 1 ||
-      (delta !== 0 && direction === prior.direction && now - prior.started < SLIDE_MS));
-  const revision = (prior?.revision ?? 0) + (reset ? 1 : 0);
-  if (!prior || reset || delta !== 0) {
-    tracks.set(owner, { first, stride, revision, direction: reset ? 0 : direction, started: now });
-  }
-  return `agent-strip-track-${revision}`;
-}
-
-function renderTile(
+/** One agent. Every part keeps its place, so all tiles of a roster have one height. */
+export function renderTile(
   p: StripProps,
   peak: ReturnType<typeof usageSummary> | undefined,
   planet: Body,
@@ -300,6 +226,8 @@ function renderTile(
   visible = true,
 ): NativeElement {
   const { t } = p;
+  const still = (part: string, key: readonly unknown[], draw: () => NativeElement) =>
+    p.still && visible ? p.still(`${part}-${planet.id}`, [t, ...key], draw) : draw();
   const moons = p.index.moonsByParent.get(planet.id) ?? [];
   const waiting = visible
     ? p.index.helperSummaryByBody
@@ -345,11 +273,14 @@ function renderTile(
       metric(t, visible, '◷', age, t.text, ageTip),
       metric(t, visible, '◌', String(moons.length), t.textMuted, 'Direct helpers'),
     ]);
-  const satellites = (visible ? moons : moons.slice(0, MAX_ORBITS)).map((moon) =>
-    moonBody(t, {
+  let stackHeight = -SPACE.s2;
+  const satellites = (visible ? moons : moons.slice(0, MAX_ORBITS)).map((moon) => {
+    const diameter = Math.round(MOON_SIZE * modelScale(moon));
+    stackHeight += diameter + SPACE.s2;
+    return moonBody(t, {
       id: visible ? `agent-satellite-${moon.id}` : undefined,
       thumbSrc: p.worlds?.lookup(moon, false, 32).path ?? agentIdentity(moon).icon,
-      diameter: Math.round(MOON_SIZE * modelScale(moon)),
+      diameter,
       tone: moon.status === 'unknown' ? 'muted' : moon.status,
       alertKind:
         moon.status === 'blocked' ? 'attention' : moon.status === 'error' ? 'error' : 'none',
@@ -358,19 +289,12 @@ function renderTile(
         ? `${bodyLabel(moon)} · ${STATUS_PRESENTATION[moon.status].label}\n${formatSoftwareLine(moon)}${off ? '' : `\n${usageText(moon).tip}`}`
         : undefined,
       onClick: visible ? (cx) => p.navigate(moon.id, true, cx) : undefined,
-    }),
-  );
+    });
+  });
   const stack = !moons.length
     ? div().w(SIDE)
-    : visible
-      ? scrollArea({
-          id: `agent-stack-${planet.id}`,
-          width: SIDE,
-          height: FRAME,
-          align: 'center',
-          gap: SPACE.s2,
-          itemZones: satellites,
-        })
+    : visible && stackHeight > FRAME
+      ? moonStack(p, planet.id, satellites, stackHeight)
       : v_flex()
           .w(SIDE)
           .h(FRAME)
@@ -378,6 +302,33 @@ function renderTile(
           .items_center()
           .gap(SPACE.s2)
           .children(satellites);
+  const footer = () =>
+    h_flex()
+      .px(SPACE.s10)
+      .flex_none()
+      .h(TILE_SLOT.footer)
+      .line_height(`${SPACE.s16}px`)
+      .bg(t.scrimPlate)
+      .items_center()
+      .gap(SPACE.s8)
+      .text_size(TEXT_SIZE.caption)
+      .text_color(status)
+      .child(div().flex_none().child(`${state.glyph} ${state.label}`))
+      .child(
+        waiting
+          ? button(t, {
+              id:
+                waiting.parentId === planet.id
+                  ? `agent-request-${waiting.id}`
+                  : `agent-request-via-${planet.id}-${waiting.id}`,
+              label: `! ${bodyLabel(waiting).slice(0, 14)}${waitAge ? ` · ${waitAge}` : ''}`,
+              tooltip: `${bodyLabel(waiting)} needs you`,
+              size: 'xs',
+              tone: 'attention',
+              onClick: (cx) => p.navigate(waiting.id, true, cx),
+            })
+          : div().text_color(t.textMuted).truncate().child(planet.systemName),
+      );
   const warning = visible ? p.warningFor?.(planet) : undefined;
   const tile = v_flex();
   if (warning) tile.tooltip(warning);
@@ -385,7 +336,8 @@ function renderTile(
     .id(visible ? `agent-tile-${planet.id}` : `agent-buffer-${planet.id}`)
     .flex_1()
     .min_w(SPACE.s0)
-    .max_w(TILE_WIDTH + SIDE * 3)
+    .max_w(TILE_MIN_WIDTH + SIDE * 3)
+    .h(tileHeight({ width: p.canvasWidth, usageOff: off, flow: p.flow ? FLOW_SLOT.card : 0 }))
     .overflow_hidden()
     .bg(t.panelBg)
     .border(RULE.hairline)
@@ -399,82 +351,141 @@ function renderTile(
       ),
     )
     .child(
-      v_flex()
-        .px(SPACE.s12)
-        .pt(SPACE.s8)
-        .gap(SPACE.s3)
-        .child(
-          div()
-            .text_size(TEXT_SIZE.titleSm)
-            .text_color(active ? t.cyan : t.text)
-            .truncate()
-            .child(name),
-        )
-        .child(
-          h_flex()
-            .items_center()
-            .gap(SPACE.s6)
-            .text_size(TEXT_SIZE.caption)
-            .text_color(t.textMuted)
-            .child(providerMark(planet, brand))
-            .when(!narrow && brand.provider !== 'unknown', (el) =>
-              el.child(
-                image(brand.icon).size(SPACE.s18).flex_none().accessibility_label(brand.label),
-              ),
+      still(
+        'tile-name',
+        [
+          name,
+          software,
+          planet.software,
+          brand.icon,
+          brand.label,
+          brand.providerIcon,
+          active,
+          narrow,
+        ],
+        () =>
+          v_flex()
+            .flex_none()
+            .h(TILE_SLOT.header)
+            .px(SPACE.s12)
+            .pt(SPACE.s8)
+            .gap(SPACE.s3)
+            .child(
+              div()
+                .h(TILE_SLOT.name)
+                .line_height(`${TILE_SLOT.name}px`)
+                .text_size(TEXT_SIZE.titleSm)
+                .text_color(active ? t.cyan : t.text)
+                .truncate()
+                .child(name),
             )
-            .child(div().min_w(SPACE.s0).truncate().child(software)),
-        )
-        .when(visible, (el) => el.tooltip(`${name}\n${software}`)),
+            .child(
+              h_flex()
+                .h(TILE_SLOT.software)
+                .items_center()
+                .gap(SPACE.s6)
+                .text_size(TEXT_SIZE.caption)
+                .text_color(t.textMuted)
+                .child(providerMark(planet, brand))
+                .when(!narrow && brand.provider !== 'unknown', (el) =>
+                  el.child(
+                    image(brand.icon).size(SPACE.s18).flex_none().accessibility_label(brand.label),
+                  ),
+                )
+                .child(div().min_w(SPACE.s0).truncate().child(software)),
+            )
+            .when(visible, (el) => el.tooltip(`${name}\n${software}`)),
+      ),
     )
     .child(
       h_flex()
+        .flex_none()
+        .h(TILE_SLOT.orbit)
         .items_center()
         .justify_between()
         .px(SPACE.s8)
-        .py(SPACE.s4)
         .when(!narrow, (el) => el.child(info))
         .child(renderOrbit(p, planet, moons, visible, world?.path, world?.motion))
         .child(stack),
     )
     .when(!off, (el) =>
       el.child(
-        div()
-          .px(SPACE.s10)
-          .pb(SPACE.s4)
-          .child(agentUsage(t, planet, peak)),
+        still('tile-usage', [usageKey(planet), peak?.peak, peak?.highest?.label], () =>
+          div()
+            .flex_none()
+            .h(TILE_SLOT.usage)
+            .line_height(`${TILE_SLOT.usageLine}px`)
+            .px(SPACE.s10)
+            .child(agentUsage(t, planet, peak)),
+        ),
       ),
     )
     .when(!!p.flow && !narrow, (el) =>
       el.child(visible && p.flow ? p.flow(planet, 'card') : div().h(FLOW_SLOT.card).flex_none()),
     )
-    .when(narrow, (el) => el.child(h_flex().w_full().justify_center().pb(SPACE.s4).child(info)))
-    .child(
-      h_flex()
-        .px(SPACE.s10)
-        .h(FOOTER_HEIGHT)
-        .line_height(`${SPACE.s16}px`)
-        .bg(t.scrimPlate)
-        .items_center()
-        .gap(SPACE.s8)
-        .text_size(TEXT_SIZE.caption)
-        .text_color(status)
-        .child(div().flex_none().child(`${state.glyph} ${state.label}`))
-        .child(
-          waiting
-            ? button(t, {
-                id:
-                  waiting.parentId === planet.id
-                    ? `agent-request-${waiting.id}`
-                    : `agent-request-via-${planet.id}-${waiting.id}`,
-                label: `! ${bodyLabel(waiting).slice(0, 14)}${waitAge ? ` · ${waitAge}` : ''}`,
-                tooltip: `${bodyLabel(waiting)} needs you`,
-                size: 'xs',
-                tone: 'attention',
-                onClick: (cx) => p.navigate(waiting.id, true, cx),
-              })
-            : div().text_color(t.textMuted).truncate().child(planet.systemName),
-        ),
-    );
+    .when(narrow, (el) =>
+      el.child(
+        h_flex()
+          .flex_none()
+          .h(tileInfoHeight(off))
+          .w_full()
+          .items_start()
+          .justify_center()
+          .child(info),
+      ),
+    )
+    .child(waiting ? footer() : still('tile-state', [status, state, planet.systemName], footer));
+}
+
+/** More moons than fit. Inside a scrolling page the stack takes the wheel until its own end. */
+function moonStack(
+  p: StripProps,
+  id: string,
+  itemZones: NativeElement[],
+  height: number,
+): NativeElement {
+  const handle = p.stackHandle?.(id);
+  const area = scrollArea({
+    id: `agent-stack-${id}`,
+    width: SIDE,
+    height: FRAME,
+    align: 'center',
+    gap: SPACE.s2,
+    handle,
+    itemZones,
+  });
+  if (!handle) return area;
+  return div()
+    .on_scroll_wheel((event, cx) => {
+      const { y } = handle.offset();
+      if (event.delta.y < 0 ? y < height - FRAME : y > 0) cx.stop_propagation();
+    })
+    .child(area);
+}
+
+// Preserve the native track for adjacent steps and reversals. A distant jump,
+// resize, or second rapid step can outrun the one-card buffer, so start a fresh
+// track already at its destination instead of sliding through empty space.
+function trackId(owner: object, first: number, stride: number): string {
+  const prior = tracks.get(owner);
+  const now = Date.now();
+  const delta = first - (prior?.first ?? first);
+  const direction = Math.sign(delta);
+  const reset =
+    prior &&
+    (prior.stride !== stride ||
+      Math.abs(delta) > 1 ||
+      (delta !== 0 && direction === prior.direction && now - prior.started < SLIDE_MS));
+  const revision = (prior?.revision ?? 0) + (reset ? 1 : 0);
+  if (!prior || reset || delta !== 0) {
+    tracks.set(owner, { first, stride, revision, direction: reset ? 0 : direction, started: now });
+  }
+  return `agent-strip-track-${revision}`;
+}
+
+/** The readings of one agent as text; a new snapshot brings new objects with equal numbers. */
+function usageKey(body: Body): string {
+  return JSON.stringify([body.contextUsed, body.contextCapacity, body.rates]);
 }
 
 function metric(

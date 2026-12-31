@@ -1,5 +1,6 @@
 import { agentStripSpace } from '../agent-strip-space.ts';
-import { type AgentLayout, agentGrid } from './roster-controls.ts';
+import { tileGrid } from '../agent-tiles.ts';
+import type { AgentLayout } from './roster-controls.ts';
 /**
  * Pure focus stop builders for list surfaces (Agents priority roster).
  * Imports ONLY from `model/` (zero `io/` or `ui/` imports).
@@ -28,7 +29,7 @@ export function buildAgentsRosterStop(
   const sorted = index.orderedBodies;
   if (sorted.length === 0) return null;
 
-  const grid = layout === 'tiles' ? agentGrid(canvasWidth, canvasHeight) : null;
+  const grid = layout === 'tiles' ? tileGrid(canvasWidth, canvasHeight) : null;
   const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
   const rowHeight = compact ? AGENT_ROW_H_CARD : AGENT_ROW_H_WIDE;
   // Reserve headroom for the focus hint strip so PageUp / PageDown never skip past visible rows.
@@ -63,6 +64,6 @@ export function buildAgentsRosterStop(
     id: 'canvas:agents-roster',
     orientation: grid ? 'grid' : 'vertical',
     members,
-    pageSize: grid?.count ?? pageSize,
+    pageSize: grid?.page ?? pageSize,
   };
 }

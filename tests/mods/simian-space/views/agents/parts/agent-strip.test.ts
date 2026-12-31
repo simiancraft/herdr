@@ -84,9 +84,8 @@ function slots(root: RecordedNode, id: string) {
 }
 
 test('line, chart, and footer keep one height whatever a tile holds', () => {
-  const tiles = renderAgentStrip({
+  const strip = renderAgentStrip({
     t,
-    tiles: true,
     index: indexSnapshot({ ...demo, bodies }),
     selection: { kind: 'none' },
     focusedBodyId: null,
@@ -98,10 +97,10 @@ test('line, chart, and footer keep one height whatever a tile holds', () => {
     navigate() {},
     flow: (body: Body) => readout(t, data[body.id] ?? none, `flow-${body.id}`, 'card', () => {}),
   });
-  expect(findById(tiles, 'agent-request-helper')).not.toBeNull();
-  const expected = slots(tiles, 'recorded');
+  expect(findById(strip, 'agent-request-helper')).not.toBeNull();
+  const expected = slots(strip, 'recorded');
   expect(expected.slice(-2)).toEqual([FLOW_SLOT.card, 28]);
-  for (const id of ['silent', 'failed', 'parent']) expect(slots(tiles, id)).toEqual(expected);
+  for (const id of ['silent', 'failed', 'parent']) expect(slots(strip, id)).toEqual(expected);
 });
 
 test('the list column and the tile say that there is no data at the height of a chart', () => {
