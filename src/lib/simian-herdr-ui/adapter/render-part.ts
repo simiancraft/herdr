@@ -176,13 +176,26 @@ export const KIT_ROLE_TO_GPUI_ROLE: Readonly<Record<KitRole, GpuiRole | null>> =
   treeitem: 'tree_item',
 };
 
-const SPACE_ONLY_PRESS_ROLES: ReadonlySet<string> = new Set(['switch', 'checkbox', 'radio']);
-const SUPPRESSED_KEYBOARD_CLICKS = new Set<string>();
-const KEYBOARD_CLICK_SUPPRESS_MS = 150;
-const HOSTS_WITH_FOCUS_ACTIVITY = new WeakSet<KitHost>();
+type CanonicalActivationKey = 'space' | 'enter';
 
-/** Clears pending keyboard-activation click guards before synthetic unit-test clicks. */
-export function clearSuppressedKeyboardClicks(): void {
+const SPACE_ONLY_PRESS_ROLES: ReadonlySet<string> = new Set(['switch', 'checkbox', 'radio']);
+const HOSTS_WITH_FOCUS_ACTIVITY = new WeakSet<KitHost>();
+const HELD_KEYBOARD_ACTIVATIONS = new Map<string, CanonicalActivationKey>();
+const SUPPRESSED_KEYBOARD_CLICKS = new Map<string, number>();
+const CROSS_FOCUS_HOLD_MAX_GAP_MS = 1100;
+let nextKeyboardActivationSeq = 1;
+let activeHeldKey: CanonicalActivationKey | null = null;
+let lastHeldKeyDownMs = 0;
+
+/** Clears pending keyboard-activation click and hold guards before pointer or synthetic clicks. */
+export function clearSuppressedKeyboardClicks(partAddress?: string): void {
+  activeHeldKey = null;
+  if (partAddress !== undefined) {
+    HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
+    SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress);
+    return;
+  }
+  HELD_KEYBOARD_ACTIVATIONS.clear();
   SUPPRESSED_KEYBOARD_CLICKS.clear();
 }
 
@@ -201,6 +214,71 @@ export function hasHostFocusActivity(host: KitHost | undefined): boolean {
     return true;
   }
   return HOSTS_WITH_FOCUS_ACTIVITY.has(host);
+}
+
+/**
+ * Arms the keyboard-activation guard for `partAddress` on `KeyDown`, returning `true`
+ * when this `KeyDown` is a held repeat of an un-released activation key.
+ */
+export function armKeyboardActivationGuard(partAddress: string, keyEv: KeyEvent): boolean | null {
+  const canonical = canonicalKeyboardActivationKey(keyEv);
+  if (canonical === null) {
+    return null;
+  }
+  const now = Date.now();
+  const samePartHeld = HELD_KEYBOARD_ACTIVATIONS.get(partAddress) === canonical;
+  const crossFocusHeld =
+    activeHeldKey === canonical && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
+  const alreadyHeld = keyEv.is_held === true || samePartHeld || crossFocusHeld;
+  HELD_KEYBOARD_ACTIVATIONS.set(partAddress, canonical);
+  activeHeldKey = canonical;
+  lastHeldKeyDownMs = now;
+  if (!(alreadyHeld && SUPPRESSED_KEYBOARD_CLICKS.has(partAddress))) {
+    SUPPRESSED_KEYBOARD_CLICKS.set(partAddress, nextKeyboardActivationSeq);
+    nextKeyboardActivationSeq += 1;
+  }
+  return alreadyHeld;
+}
+
+/** Releases held-key repeat suppression on `KeyUp` and clears unconsumed click guards after the `KeyUp` turn. */
+export function releaseHeldKeyboardActivation(key?: string, partAddress?: string): void {
+  if (key === undefined) {
+    activeHeldKey = null;
+    HELD_KEYBOARD_ACTIVATIONS.clear();
+  } else {
+    const normalized = key.toLowerCase();
+    const canonical: CanonicalActivationKey | null =
+      normalized === 'space' || normalized === ' '
+        ? 'space'
+        : normalized === 'enter' || normalized === 'return'
+          ? 'enter'
+          : null;
+    if (canonical !== null) {
+      if (activeHeldKey === canonical) {
+        activeHeldKey = null;
+      }
+      for (const [addr, heldKey] of HELD_KEYBOARD_ACTIVATIONS) {
+        if (heldKey === canonical) {
+          HELD_KEYBOARD_ACTIVATIONS.delete(addr);
+        }
+      }
+    }
+  }
+  scheduleClickGuardCleanup(partAddress);
+}
+
+/**
+ * Consumes and returns `true` when `on_click` is the synthetic release half of a keyboard
+ * activation (GPUI converts `KeyUp('space' | 'enter')` on a focused clickable element into `on_click`).
+ */
+export function consumeSuppressedKeyboardClick(partAddress: string): boolean {
+  HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
+  activeHeldKey = null;
+  if (SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress)) {
+    return true;
+  }
+  clearSuppressedKeyboardClicks();
+  return false;
 }
 
 /**
@@ -337,7 +415,11 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
         env.host.registerTabStop({
           address: partAddress,
           onFocus: part.onFocus !== undefined ? () => part.onFocus?.() : undefined,
-          onBlur: part.onBlur !== undefined ? () => part.onBlur?.() : undefined,
+          onBlur: () => {
+            HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
+            scheduleClickGuardCleanup(partAddress);
+            part.onBlur?.();
+          },
         });
       }
     }
@@ -665,16 +747,20 @@ function wirePartEvents(
   notifyOnActivation = false,
   windowDrag = false,
 ): void {
-  const needsKeyHandler =
-    part.onKeyDown !== undefined || (part.hasPress && part.focusMode !== undefined);
+  const stateRecord = part.state as Readonly<Record<string, unknown>>;
+  const isNativeDisabled = stateRecord.disabled === true && part.attrs['aria-disabled'] !== 'true';
+  const canTakeKeyboard =
+    !isNativeDisabled &&
+    (part.focusMode === 'tab-stop' || part.focusMode === 'roving' || part.focusMode === 'native');
+  const canKeyboardActivate = part.hasPress && canTakeKeyboard;
+  const needsKeyHandler = part.onKeyDown !== undefined || canKeyboardActivate;
 
   if (part.hasPress) {
     el.on_click((clickEv: ClickEvent, cx: Context) => {
-      if (SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress)) {
+      if (consumeSuppressedKeyboardClick(partAddress)) {
         cx.stop_propagation();
         return;
       }
-      SUPPRESSED_KEYBOARD_CLICKS.clear();
       cx.stop_propagation();
       if (part.focusMode !== undefined) {
         markHostFocusActivity(host);
@@ -695,24 +781,26 @@ function wirePartEvents(
 
   if (needsKeyHandler) {
     el.on_key_down((keyEv: KeyEvent, cx: Context) => {
+      if (canKeyboardActivate) {
+        const alreadyHeld = armKeyboardActivationGuard(partAddress, keyEv);
+        if (alreadyHeld === true) {
+          cx.stop_propagation();
+          return;
+        }
+      }
+
       const kitEv = toKitKeyEvent(keyEv, cx);
       const revBefore = instance.store.version();
       const prevFocusedKey = readInstanceFocusedKey(instance);
       let activated = false;
 
-      if (part.hasPress && part.focusMode !== undefined && isKeyboardActivationKey(keyEv)) {
-        SUPPRESSED_KEYBOARD_CLICKS.add(partAddress);
-        if (typeof cx.spawn === 'function') {
-          cx.spawn(async (asyncCx) => {
-            await asyncCx.sleep(KEYBOARD_CLICK_SUPPRESS_MS);
-            SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress);
-          });
-        }
-      }
-
       part.onKeyDown?.(kitEv);
 
-      if (!kitEv.isPropagationStopped() && part.hasPress && shouldPressOnKey(part.role, keyEv)) {
+      if (
+        !kitEv.isPropagationStopped() &&
+        canKeyboardActivate &&
+        shouldPressOnKey(part.role, keyEv)
+      ) {
         cx.stop_propagation();
         if (keyEv.is_held !== true) {
           markHostFocusActivity(host);
@@ -746,19 +834,22 @@ function wirePartEvents(
     });
   }
 
-  if (part.onKeyUp !== undefined) {
+  if (part.onKeyUp !== undefined || canKeyboardActivate) {
     const keyUpFn = part.onKeyUp;
     el.on_key_up((keyEv: KeyEvent, cx: Context) => {
-      const revBefore = instance.store.version();
-      keyUpFn(toKitKeyEvent(keyEv, cx));
-      notifyIfChangedOrPending(instance, revBefore, cx, false, host);
+      releaseHeldKeyboardActivation(keyEv.key, partAddress);
+      if (keyUpFn !== undefined) {
+        const revBefore = instance.store.version();
+        keyUpFn(toKitKeyEvent(keyEv, cx));
+        notifyIfChangedOrPending(instance, revBefore, cx, false, host);
+      }
     });
   }
 
-  if (part.onPointerDown !== undefined || (part.hasPress && part.focusMode !== undefined)) {
+  if (part.onPointerDown !== undefined || canKeyboardActivate) {
     const ptrDownFn = part.onPointerDown;
     el.on_mouse_down('left', (ev: MouseButtonEvent, cx: Context) => {
-      SUPPRESSED_KEYBOARD_CLICKS.clear();
+      clearSuppressedKeyboardClicks(partAddress);
       if (ptrDownFn !== undefined) {
         const revBefore = instance.store.version();
         ptrDownFn(toKitPointerButtonEvent(ev, cx));
@@ -808,14 +899,40 @@ function wirePartEvents(
   }
 }
 
-function isKeyboardActivationKey(keyEv: KeyEvent): boolean {
+function canonicalKeyboardActivationKey(keyEv: KeyEvent): CanonicalActivationKey | null {
   const normalized = keyEv.key.toLowerCase();
-  return (
-    normalized === 'space' ||
-    normalized === ' ' ||
-    normalized === 'enter' ||
-    normalized === 'return'
-  );
+  if (normalized === 'space' || normalized === ' ') {
+    return 'space';
+  }
+  if (normalized === 'enter' || normalized === 'return') {
+    return 'enter';
+  }
+  return null;
+}
+
+function scheduleClickGuardCleanup(partAddress?: string): void {
+  if (partAddress !== undefined) {
+    const seq = SUPPRESSED_KEYBOARD_CLICKS.get(partAddress);
+    if (seq === undefined) return;
+    Promise.resolve()
+      .then(() => {
+        if (SUPPRESSED_KEYBOARD_CLICKS.get(partAddress) === seq) {
+          SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress);
+        }
+      })
+      .catch(() => {});
+    return;
+  }
+  const snapshot = new Map(SUPPRESSED_KEYBOARD_CLICKS);
+  Promise.resolve()
+    .then(() => {
+      for (const [addr, seq] of snapshot) {
+        if (SUPPRESSED_KEYBOARD_CLICKS.get(addr) === seq) {
+          SUPPRESSED_KEYBOARD_CLICKS.delete(addr);
+        }
+      }
+    })
+    .catch(() => {});
 }
 
 function shouldPressOnKey(role: KitRole | undefined, keyEv: KeyEvent): boolean {

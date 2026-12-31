@@ -29822,9 +29822,23 @@ var KIT_ROLE_TO_GPUI_ROLE = {
   treeitem: "tree_item"
 };
 var SPACE_ONLY_PRESS_ROLES = /* @__PURE__ */ new Set(["switch", "checkbox", "radio"]);
-var SUPPRESSED_KEYBOARD_CLICKS = /* @__PURE__ */ new Set();
-var KEYBOARD_CLICK_SUPPRESS_MS = 150;
 var HOSTS_WITH_FOCUS_ACTIVITY = /* @__PURE__ */ new WeakSet();
+var HELD_KEYBOARD_ACTIVATIONS = /* @__PURE__ */ new Map();
+var SUPPRESSED_KEYBOARD_CLICKS = /* @__PURE__ */ new Map();
+var CROSS_FOCUS_HOLD_MAX_GAP_MS = 1100;
+var nextKeyboardActivationSeq = 1;
+var activeHeldKey = null;
+var lastHeldKeyDownMs = 0;
+function clearSuppressedKeyboardClicks(partAddress) {
+  activeHeldKey = null;
+  if (partAddress !== void 0) {
+    HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
+    SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress);
+    return;
+  }
+  HELD_KEYBOARD_ACTIVATIONS.clear();
+  SUPPRESSED_KEYBOARD_CLICKS.clear();
+}
 function markHostFocusActivity(host2) {
   if (host2 !== void 0) {
     HOSTS_WITH_FOCUS_ACTIVITY.add(host2);
@@ -29837,6 +29851,53 @@ function hasHostFocusActivity(host2) {
     return true;
   }
   return HOSTS_WITH_FOCUS_ACTIVITY.has(host2);
+}
+function armKeyboardActivationGuard(partAddress, keyEv) {
+  const canonical = canonicalKeyboardActivationKey(keyEv);
+  if (canonical === null) {
+    return null;
+  }
+  const now = Date.now();
+  const samePartHeld = HELD_KEYBOARD_ACTIVATIONS.get(partAddress) === canonical;
+  const crossFocusHeld = activeHeldKey === canonical && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
+  const alreadyHeld = keyEv.is_held === true || samePartHeld || crossFocusHeld;
+  HELD_KEYBOARD_ACTIVATIONS.set(partAddress, canonical);
+  activeHeldKey = canonical;
+  lastHeldKeyDownMs = now;
+  if (!(alreadyHeld && SUPPRESSED_KEYBOARD_CLICKS.has(partAddress))) {
+    SUPPRESSED_KEYBOARD_CLICKS.set(partAddress, nextKeyboardActivationSeq);
+    nextKeyboardActivationSeq += 1;
+  }
+  return alreadyHeld;
+}
+function releaseHeldKeyboardActivation(key, partAddress) {
+  if (key === void 0) {
+    activeHeldKey = null;
+    HELD_KEYBOARD_ACTIVATIONS.clear();
+  } else {
+    const normalized = key.toLowerCase();
+    const canonical = normalized === "space" || normalized === " " ? "space" : normalized === "enter" || normalized === "return" ? "enter" : null;
+    if (canonical !== null) {
+      if (activeHeldKey === canonical) {
+        activeHeldKey = null;
+      }
+      for (const [addr, heldKey] of HELD_KEYBOARD_ACTIVATIONS) {
+        if (heldKey === canonical) {
+          HELD_KEYBOARD_ACTIVATIONS.delete(addr);
+        }
+      }
+    }
+  }
+  scheduleClickGuardCleanup(partAddress);
+}
+function consumeSuppressedKeyboardClick(partAddress) {
+  HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
+  activeHeldKey = null;
+  if (SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress)) {
+    return true;
+  }
+  clearSuppressedKeyboardClicks();
+  return false;
 }
 function resolveRenderEnvironment(ctx) {
   return {
@@ -29897,7 +29958,11 @@ function renderPart(options) {
         env.host.registerTabStop({
           address: partAddress,
           onFocus: part.onFocus !== void 0 ? () => part.onFocus?.() : void 0,
-          onBlur: part.onBlur !== void 0 ? () => part.onBlur?.() : void 0
+          onBlur: () => {
+            HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
+            scheduleClickGuardCleanup(partAddress);
+            part.onBlur?.();
+          }
         });
       }
     }
@@ -30157,14 +30222,17 @@ function deriveSkinStates(part, stateRecord, isFocused, extraStates) {
   return states ?? EMPTY_SKIN_STATES;
 }
 function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivation = false, windowDrag = false) {
-  const needsKeyHandler = part.onKeyDown !== void 0 || part.hasPress && part.focusMode !== void 0;
+  const stateRecord = part.state;
+  const isNativeDisabled = stateRecord.disabled === true && part.attrs["aria-disabled"] !== "true";
+  const canTakeKeyboard = !isNativeDisabled && (part.focusMode === "tab-stop" || part.focusMode === "roving" || part.focusMode === "native");
+  const canKeyboardActivate = part.hasPress && canTakeKeyboard;
+  const needsKeyHandler = part.onKeyDown !== void 0 || canKeyboardActivate;
   if (part.hasPress) {
     el.on_click((clickEv, cx) => {
-      if (SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress)) {
+      if (consumeSuppressedKeyboardClick(partAddress)) {
         cx.stop_propagation();
         return;
       }
-      SUPPRESSED_KEYBOARD_CLICKS.clear();
       cx.stop_propagation();
       if (part.focusMode !== void 0) {
         markHostFocusActivity(host2);
@@ -30184,21 +30252,19 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
   }
   if (needsKeyHandler) {
     el.on_key_down((keyEv, cx) => {
+      if (canKeyboardActivate) {
+        const alreadyHeld = armKeyboardActivationGuard(partAddress, keyEv);
+        if (alreadyHeld === true) {
+          cx.stop_propagation();
+          return;
+        }
+      }
       const kitEv = toKitKeyEvent(keyEv, cx);
       const revBefore = instance.store.version();
       const prevFocusedKey = readInstanceFocusedKey(instance);
       let activated = false;
-      if (part.hasPress && part.focusMode !== void 0 && isKeyboardActivationKey(keyEv)) {
-        SUPPRESSED_KEYBOARD_CLICKS.add(partAddress);
-        if (typeof cx.spawn === "function") {
-          cx.spawn(async (asyncCx) => {
-            await asyncCx.sleep(KEYBOARD_CLICK_SUPPRESS_MS);
-            SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress);
-          });
-        }
-      }
       part.onKeyDown?.(kitEv);
-      if (!kitEv.isPropagationStopped() && part.hasPress && shouldPressOnKey(part.role, keyEv)) {
+      if (!kitEv.isPropagationStopped() && canKeyboardActivate && shouldPressOnKey(part.role, keyEv)) {
         cx.stop_propagation();
         if (keyEv.is_held !== true) {
           markHostFocusActivity(host2);
@@ -30229,18 +30295,21 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
       );
     });
   }
-  if (part.onKeyUp !== void 0) {
+  if (part.onKeyUp !== void 0 || canKeyboardActivate) {
     const keyUpFn = part.onKeyUp;
     el.on_key_up((keyEv, cx) => {
-      const revBefore = instance.store.version();
-      keyUpFn(toKitKeyEvent(keyEv, cx));
-      notifyIfChangedOrPending(instance, revBefore, cx, false, host2);
+      releaseHeldKeyboardActivation(keyEv.key, partAddress);
+      if (keyUpFn !== void 0) {
+        const revBefore = instance.store.version();
+        keyUpFn(toKitKeyEvent(keyEv, cx));
+        notifyIfChangedOrPending(instance, revBefore, cx, false, host2);
+      }
     });
   }
-  if (part.onPointerDown !== void 0 || part.hasPress && part.focusMode !== void 0) {
+  if (part.onPointerDown !== void 0 || canKeyboardActivate) {
     const ptrDownFn = part.onPointerDown;
     el.on_mouse_down("left", (ev, cx) => {
-      SUPPRESSED_KEYBOARD_CLICKS.clear();
+      clearSuppressedKeyboardClicks(partAddress);
       if (ptrDownFn !== void 0) {
         const revBefore = instance.store.version();
         ptrDownFn(toKitPointerButtonEvent(ev, cx));
@@ -30285,9 +30354,37 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
     });
   }
 }
-function isKeyboardActivationKey(keyEv) {
+function canonicalKeyboardActivationKey(keyEv) {
   const normalized = keyEv.key.toLowerCase();
-  return normalized === "space" || normalized === " " || normalized === "enter" || normalized === "return";
+  if (normalized === "space" || normalized === " ") {
+    return "space";
+  }
+  if (normalized === "enter" || normalized === "return") {
+    return "enter";
+  }
+  return null;
+}
+function scheduleClickGuardCleanup(partAddress) {
+  if (partAddress !== void 0) {
+    const seq = SUPPRESSED_KEYBOARD_CLICKS.get(partAddress);
+    if (seq === void 0) return;
+    Promise.resolve().then(() => {
+      if (SUPPRESSED_KEYBOARD_CLICKS.get(partAddress) === seq) {
+        SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress);
+      }
+    }).catch(() => {
+    });
+    return;
+  }
+  const snapshot = new Map(SUPPRESSED_KEYBOARD_CLICKS);
+  Promise.resolve().then(() => {
+    for (const [addr, seq] of snapshot) {
+      if (SUPPRESSED_KEYBOARD_CLICKS.get(addr) === seq) {
+        SUPPRESSED_KEYBOARD_CLICKS.delete(addr);
+      }
+    }
+  }).catch(() => {
+  });
 }
 function shouldPressOnKey(role, keyEv) {
   const normalized = keyEv.key.toLowerCase();
@@ -88064,10 +88161,20 @@ function renderCatalogueJumpPill(options) {
   }
   applySkinStyle(pill, style, options.id, { reducedMotion: options.styles.reducedMotion });
   pill.child(options.label);
+  const canTakeKeyboard = isTabStop || isFocused;
   const onPress = options.onPress;
   const onMoveFocus = options.onMoveFocus;
   if (onPress !== void 0) {
+    if (canTakeKeyboard) {
+      pill.on_mouse_down("left", () => {
+        clearSuppressedKeyboardClicks(options.id);
+      });
+    }
     pill.on_click((_ev, cx) => {
+      if (consumeSuppressedKeyboardClick(options.id)) {
+        cx.stop_propagation();
+        return;
+      }
       cx.stop_propagation();
       options.host?.focusPart(options.id, cx);
       options.host?.recordInteraction(options.id, "pointer");
@@ -88076,13 +88183,19 @@ function renderCatalogueJumpPill(options) {
         cx.notify();
       }
     });
+    if (canTakeKeyboard) {
+      pill.on_key_up((keyEv) => {
+        releaseHeldKeyboardActivation(keyEv.key, options.id);
+      });
+    }
   }
   if (onPress !== void 0 || onMoveFocus !== void 0) {
     pill.on_key_down((keyEv, cx) => {
       const lower = keyEv.key.toLowerCase();
       if (onPress !== void 0 && (lower === "enter" || lower === "return" || lower === "space" || lower === " ")) {
+        const alreadyHeld = armKeyboardActivationGuard(options.id, keyEv);
         cx.stop_propagation();
-        if (keyEv.is_held !== true) {
+        if (alreadyHeld !== true) {
           options.host?.focusPart(options.id, cx);
           options.host?.recordInteraction(options.id, "keyboard");
           onPress();

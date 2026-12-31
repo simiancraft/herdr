@@ -792,12 +792,21 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
         });
         const target = focusedNodes.find((n) => n.onKeyDown !== null);
         if (!target?.onKeyDown) return false;
+        const modifiers = { shift: false, control: false, alt: false, platform: false };
         target.onKeyDown(
           {
             key: 'Enter',
             keystroke: 'enter',
             is_held: false,
-            modifiers: { shift: false, control: false, alt: false, platform: false },
+            modifiers,
+          },
+          cx,
+        );
+        target.onKeyUp?.(
+          {
+            key: 'Enter',
+            keystroke: 'enter',
+            modifiers,
           },
           cx,
         );
