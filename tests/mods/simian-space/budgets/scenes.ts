@@ -795,7 +795,7 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
       'Debug screen load test with 20 computed-pixel bodies, timings table, and reserved SVG slot',
     measuredElements: 130,
     ceilingElements: 145,
-    measuredHostCalls: 762,
+    measuredHostCalls: 802,
     ceilingHostCalls: 860,
     virtualViewport: null,
     render: () =>
@@ -819,9 +819,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Live sphere (256 px, 1280px)',
     scene:
       'Debug screen Live sphere section with turning LUT-projected 256 px planet, flat equirectangular diffuse map, telemetry, and controls',
-    measuredElements: 78,
+    measuredElements: 83,
     ceilingElements: 86,
-    measuredHostCalls: 744,
+    measuredHostCalls: 802,
     ceilingHostCalls: 820,
     virtualViewport: null,
     render: () =>

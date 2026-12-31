@@ -13,7 +13,11 @@ import { alert } from '../../ui/alert.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { debugScreenLayout, FPS_HUD_CLEARANCE_PX } from './layout.ts';
 import { renderDebugControls } from './parts/controls.ts';
-import { type LiveSphereTelemetry, renderDebugLiveSphere } from './parts/live-sphere-stage.ts';
+import {
+  type LiveSphereGridSlot,
+  type LiveSphereTelemetry,
+  renderDebugLiveSphere,
+} from './parts/live-sphere-stage.ts';
 import { renderDebugOrbitStage } from './parts/orbit-stage.ts';
 import { renderDebugStress } from './parts/stress.ts';
 import { renderDebugSvgPlanet } from './parts/svg-planet.ts';
@@ -41,6 +45,7 @@ export interface DebugTabProps {
   readonly livePrevFramePath?: string | null;
   readonly liveGlowOverlayPath?: string | null;
   readonly liveFlatMapPath?: string | null;
+  readonly liveStressSlots?: readonly LiveSphereGridSlot[];
   readonly liveTelemetry?: LiveSphereTelemetry;
   readonly liveMapBuilding?: boolean;
   readonly error: string | null;
@@ -97,7 +102,9 @@ function renderDebugHeader(
     state.section === 'svg-planet'
       ? 'SVG filter-graph reference (256, 96, 32 px)'
       : state.section === 'live-sphere'
-        ? `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps`
+        ? state.liveSphereCount > 1
+          ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps`
+          : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps`
         : state.section === 'motion'
           ? `Host-stacked orbital layers · ${state.moonCount} moons`
           : `Load test · ${state.stressCount} bodies`;
@@ -133,6 +140,7 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
       prevFramePath: props.livePrevFramePath ?? null,
       glowOverlayPath: props.liveGlowOverlayPath ?? null,
       flatMapPath: props.liveFlatMapPath ?? null,
+      ...(props.liveStressSlots !== undefined ? { stressSlots: props.liveStressSlots } : {}),
       telemetry: props.liveTelemetry ?? DEFAULT_LIVE_TELEMETRY,
       mapBuilding: props.liveMapBuilding ?? false,
       reducedMotion,

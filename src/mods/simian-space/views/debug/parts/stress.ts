@@ -28,11 +28,11 @@ import { sectionEyebrow } from '../../../ui/section.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
-const TIMING_SIZE_W = 54;
-const TIMING_SURFACE_W = 148;
-const TIMING_CLOUD_W = 140;
-const TIMING_IO_W = 152;
-const TIMING_BYTES_W = 128;
+const TIMING_SIZE_W = 60;
+const TIMING_SURFACE_W = 164;
+const TIMING_CLOUD_W = 156;
+const TIMING_IO_W = 164;
+const TIMING_BYTES_W = 144;
 const PULSE_PERIOD_MS = 1200;
 const PULSE_MIN_OPACITY = 0.25;
 const PULSE_MAX_OPACITY = 1;
@@ -170,25 +170,41 @@ function renderTimingRows(t: UiTokens, bundle: GeneratedBodyBundle | null): Nati
       .border_color(t.hairline)
       .text_size(TEXT_SIZE.compact)
       .text_color(t.textMuted)
-      .child(div().w(TIMING_SIZE_W).font_semibold().text_color(t.text).child(`${row.size} px`))
+      .child(
+        div()
+          .w(TIMING_SIZE_W)
+          .flex_shrink_0()
+          .whitespace_nowrap()
+          .font_semibold()
+          .text_color(t.text)
+          .child(`${row.size} px`),
+      )
       .child(
         div()
           .w(TIMING_SURFACE_W)
+          .flex_shrink_0()
+          .whitespace_nowrap()
           .child(`Surface: ${formatMs(row.surfaceMs)}`),
       )
       .child(
         div()
           .w(TIMING_CLOUD_W)
+          .flex_shrink_0()
+          .whitespace_nowrap()
           .child(`Clouds: ${formatMs(row.cloudMs)}`),
       )
       .child(
         div()
           .w(TIMING_IO_W)
+          .flex_shrink_0()
+          .whitespace_nowrap()
           .child(`Disk I/O: ${formatMs(row.writeMs)}`),
       )
       .child(
         div()
           .w(TIMING_BYTES_W)
+          .flex_shrink_0()
+          .whitespace_nowrap()
           .child(`Size: ${formatKb(row.totalBytes)}`),
       ),
   );
