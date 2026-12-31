@@ -14,6 +14,7 @@ await installKitStandin();
 const { SnapshotStore, loaderHost } = await importMod<{
   SnapshotStore: new () => {
     nowMs: number;
+    frame<T>(moving: boolean, draw: () => T): T;
     cachedLiveSnapshot: unknown;
     cachedLiveIndex: unknown;
     cachedDemoSnapshot: unknown;
@@ -29,6 +30,7 @@ const { SnapshotStore, loaderHost } = await importMod<{
     ) => {
       snapshot: {
         mode: string;
+        bodies: { status: string }[];
         registered?: boolean;
         factories: Factory[];
         capturedAtMs: number;
@@ -53,6 +55,53 @@ afterEach(() => {
 });
 
 describe('SnapshotStore and loaderHost', () => {
+  test('reads once per frame, bounds moving input age, and refreshes on stopping and at rest', () => {
+    const store = new SnapshotStore();
+    const clock = Date.now;
+    let now = NOW;
+    let reads = 0;
+    let status = 'working';
+    Date.now = () => now;
+    herdrMock.terminals = () => {
+      reads++;
+      return [
+        {
+          address: 't1',
+          state: 'live',
+          status,
+          name: 'Worker',
+          title: 'Worker',
+          cwd: '/work/app',
+          labels: {},
+          status_ms: NOW,
+        },
+      ];
+    };
+    const draw = (moving: boolean) =>
+      store.frame(moving, () => {
+        const first = store.currentData(false);
+        expect(store.currentData(false).snapshot).toBe(first.snapshot);
+        return first.snapshot.bodies[0]?.status;
+      });
+    try {
+      for (let i = 0; i < 60; i++) {
+        now = NOW + i * 16;
+        if (i === 1) status = 'blocked';
+        expect(draw(true)).toBe(i < 10 ? 'working' : 'blocked');
+      }
+      expect(reads).toBe(6);
+      status = 'error';
+      now += 1;
+      expect(draw(true)).toBe('blocked');
+      expect(draw(false)).toBe('error');
+      status = 'idle';
+      expect(draw(false)).toBe('idle');
+      expect(reads).toBe(8);
+    } finally {
+      Date.now = clock;
+    }
+  });
+
   test('memoizes demo snapshots and live snapshots across unchanged inputs, invalidating when registered factories or live input change', () => {
     const store = new SnapshotStore();
     store.nowMs = NOW;

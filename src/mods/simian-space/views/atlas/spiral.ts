@@ -1,4 +1,13 @@
-import { type Color, div, type Path, PathBuilder } from 'gpui-kit';
+import {
+  type Color,
+  type Context,
+  div,
+  type Entity,
+  type Path,
+  PathBuilder,
+  View,
+  type ViewClass,
+} from 'gpui-kit';
 import { MACHINE_HUES } from '../../ui/tokens.ts';
 import { type Activity, seedOf } from './positions.ts';
 
@@ -21,6 +30,8 @@ export function alpha(tone: Color, level: string): Color {
 
 interface Spiral {
   density: number;
+  layer?: { color: Color; foreground: Color; entity: Entity };
+  pending?: { color: Color; foreground: Color };
   haze: Path;
   filaments: Path;
   stars: Path;
@@ -37,19 +48,43 @@ export class Galaxies {
       const old = this.shapes.get(id);
       next.set(id, old?.density === density ? old : spiral(id, density));
     }
+    for (const [id, shape] of this.shapes) {
+      if (next.get(id) !== shape) shape.layer?.entity.release();
+    }
     this.shapes = next;
+  }
+  close() {
+    for (const shape of this.shapes.values()) shape.layer?.entity.release();
+    this.shapes.clear();
+  }
+  /** Mount only immutable percentage paths. A size change needs no new view. */
+  flush(cx: Context) {
+    if (!supportsNestedViews(cx)) return;
+    for (const shape of this.shapes.values()) {
+      if (!shape.pending) continue;
+      const { color, foreground } = shape.pending;
+      delete shape.pending;
+      shape.layer?.entity.release();
+      const entity = cx.new(
+        class extends View {
+          override render() {
+            return spiralLayer(shape, color, foreground);
+          }
+        },
+      );
+      shape.layer = { color, foreground, entity };
+    }
   }
   draw(id: string, color: Color, size: number, foreground: Color) {
     const shape = this.shapes.get(id);
     const result = div().relative().size(size).flex_none();
     if (shape && size > 18) {
-      for (const [path, tint] of [
-        [shape.haze, alpha(color, '26')],
-        [shape.filaments, alpha(color, '78')],
-        [shape.dust, alpha(color, 'b4')],
-        [shape.stars, foreground],
-      ] as const) {
-        result.child(globalThis.window.paint_path(path, tint).absolute().inset_0());
+      const layer = shape.layer;
+      if (layer && layer.color === color && layer.foreground === foreground) {
+        result.child(layer.entity);
+      } else {
+        shape.pending = { color, foreground };
+        result.child(spiralLayer(shape, color, foreground));
       }
     }
     for (const [ratio, tint] of [
@@ -68,6 +103,24 @@ export class Galaxies {
     }
     return result;
   }
+}
+
+// The host declares new(Class) as a construct signature, but exposes a method.
+function supportsNestedViews(cx: Context): cx is Context & { new: (view: ViewClass) => Entity } {
+  return 'new' in cx && typeof cx.new === 'function';
+}
+
+function spiralLayer(shape: Spiral, color: Color, foreground: Color) {
+  const result = div().absolute().inset_0();
+  for (const [path, tint] of [
+    [shape.haze, alpha(color, '26')],
+    [shape.filaments, alpha(color, '78')],
+    [shape.dust, alpha(color, 'b4')],
+    [shape.stars, foreground],
+  ] as const) {
+    result.child(globalThis.window.paint_path(path, tint).absolute().inset_0());
+  }
+  return result;
 }
 
 function pct(value: number): `${number}%` {

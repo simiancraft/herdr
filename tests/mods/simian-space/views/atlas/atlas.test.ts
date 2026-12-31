@@ -56,6 +56,54 @@ describe('Universe atlas', () => {
       expect(line.includes(failures ? '! 1' : '1 waiting')).toBe(Boolean(questions));
     });
   }
+  test('keeps the spiral layer through zoom and releases it on theme, density, removal, and close', async () => {
+    const { Galaxies } = await importMod<{
+      Galaxies: new () => {
+        prepare(
+          ids: string[],
+          activity: Map<string, { sum: number; reported: number; total: number }>,
+        ): void;
+        draw(id: string, color: string, size: number, foreground: string): unknown;
+        flush(cx: unknown): void;
+        close(): void;
+      };
+    }>('views/atlas/spiral.ts');
+    const galaxies = new Galaxies();
+    let made = 0;
+    let released = 0;
+    const cx = {
+      new(ViewClass: new () => { render(): unknown }) {
+        made++;
+        new ViewClass().render();
+        return {
+          release() {
+            released++;
+            return true;
+          },
+        };
+      },
+    };
+    const draw = (size: number, color = '#992200') => {
+      galaxies.draw('star', color, size, '#ffffff');
+      galaxies.flush(cx);
+    };
+    galaxies.prepare(['star'], new Map());
+    draw(40);
+    draw(80);
+    expect(made).toBe(1);
+    draw(80, '#123456');
+    expect(released).toBe(1);
+    galaxies.prepare(['star'], new Map([['star', { sum: 140, reported: 1, total: 1 }]]));
+    expect(released).toBe(2);
+    draw(80);
+    galaxies.prepare([], new Map());
+    expect(released).toBe(3);
+    galaxies.prepare(['star'], new Map());
+    draw(40);
+    galaxies.close();
+    expect(made).toBe(4);
+    expect(released).toBe(made);
+  });
   test('small crews show actual planet pictures at fit', () => {
     const h = harness();
     h.props.camera.zoom = h.props.camera.fitZoom;
