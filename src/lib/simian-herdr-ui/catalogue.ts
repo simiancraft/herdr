@@ -21,6 +21,7 @@ import { DATE_INPUT_CATALOGUE_ENTRY } from './components/date-input/scene.ts';
 import { EMPTY_STATE_CATALOGUE_ENTRY } from './components/empty-state/scene.ts';
 import { FIELD_CATALOGUE_ENTRY } from './components/field/scene.ts';
 import { FILE_INPUT_CATALOGUE_ENTRY } from './components/file-input/scene.ts';
+import { GALACTIC_BACKDROP_CATALOGUE_ENTRY } from './components/galactic-backdrop/scene.ts';
 import { INPUT_CATALOGUE_ENTRY } from './components/input/scene.ts';
 import { KEYBOARD_HINT_CATALOGUE_ENTRY } from './components/keyboard-hint/scene.ts';
 import { LABEL_CATALOGUE_ENTRY } from './components/label/scene.ts';
@@ -98,6 +99,7 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   DATE_INPUT_CATALOGUE_ENTRY,
   TIME_INPUT_CATALOGUE_ENTRY,
   FILE_INPUT_CATALOGUE_ENTRY,
+  GALACTIC_BACKDROP_CATALOGUE_ENTRY,
 ];
 
 export const KIT_CATALOGUE_BY_ID: ReadonlyMap<string, KitCatalogueEntry> = new Map(

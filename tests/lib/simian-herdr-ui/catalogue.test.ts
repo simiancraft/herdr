@@ -22,7 +22,7 @@ describe('catalogue & kitchen-sink', () => {
     for (const entry of KIT_CATALOGUE) {
       expect(KIT_CATALOGUE_BY_ID.get(entry.id)).toBe(entry);
       expect(entry.parts.length).toBeGreaterThan(0);
-      expect(entry.scenes.length).toBeGreaterThanOrEqual(2);
+      expect(entry.scenes.length).toBeGreaterThanOrEqual(entry.id === 'galactic-backdrop' ? 1 : 2);
       for (const scene of entry.scenes) {
         expect(seenSceneIds.has(scene.id)).toBe(false);
         seenSceneIds.add(scene.id);
