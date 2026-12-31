@@ -265,7 +265,7 @@ describe('views/universe/dock layout, dock columns, and shuttle links', () => {
     expect(stopped()).toBe(3);
   });
 
-  test('renderShuttleLink renders strip, forward inline, and reverse inline variants with stop-propagation', () => {
+  test('renderShuttleLink renders forward and reverse with stop-propagation', () => {
     const snapshot = buildDemoSnapshot(NOW);
     const t = uiTokens();
     const ex = snapshot.exchanges[0];
@@ -273,19 +273,6 @@ describe('views/universe/dock layout, dock columns, and shuttle links', () => {
     if (!ex) return;
 
     const { handlers, calls } = makeDockHandlers();
-    const strip = renderShuttleLink({
-      t,
-      exchange: ex,
-      selected: true,
-      emphasized: false,
-      nowMs: NOW,
-      handlers,
-      variant: 'strip',
-    });
-    expect(collectText(strip)).toContain(`${ex.fromLabel} -> ${ex.toLabel}`);
-    expect(lastCallArg(strip, 'bg')).toBe(t.cyanFill);
-    expect(lastCallArg(strip, 'border_color')).toBe(t.cyan);
-
     const inlineForward = renderShuttleLink({
       t,
       exchange: ex,
@@ -293,7 +280,6 @@ describe('views/universe/dock layout, dock columns, and shuttle links', () => {
       emphasized: false,
       nowMs: NOW,
       handlers,
-      variant: 'inline',
       direction: 'forward',
     });
     expect(collectText(inlineForward)).toContain('· · ▷');
@@ -306,7 +292,6 @@ describe('views/universe/dock layout, dock columns, and shuttle links', () => {
       emphasized: true,
       nowMs: NOW,
       handlers,
-      variant: 'inline',
       direction: 'reverse',
     });
     expect(collectText(inlineReverse)).toContain('◁ · ·');
@@ -314,10 +299,9 @@ describe('views/universe/dock layout, dock columns, and shuttle links', () => {
     expect(inlineReverse.tooltipText).toBe(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`);
 
     const { cx, stopped } = makeTrackingCx();
-    strip.onClick?.({}, cx);
     inlineForward.onClick?.({}, cx);
     inlineReverse.onClick?.({}, cx);
-    expect(calls.exchanges).toEqual([ex.id, ex.id, ex.id]);
-    expect(stopped()).toBe(3);
+    expect(calls.exchanges).toEqual([ex.id, ex.id]);
+    expect(stopped()).toBe(2);
   });
 });

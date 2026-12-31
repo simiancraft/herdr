@@ -276,6 +276,23 @@ function appendBackAndScanStops(stops: FocusStop[], input: BuildFocusPathInput):
       });
     }
   }
+  if (tab === 'universe' && scale === 'system' && systemId !== null) {
+    const ids = machineId !== null ? (index.machineById.get(machineId)?.systemIds ?? []) : [];
+    const at = ids.indexOf(systemId);
+    const sides = [
+      ['system-prev', -1, 'Previous'],
+      ['system-next', 1, 'Next'],
+    ] as const;
+    for (const [id, delta, word] of ids.length > 1 && at >= 0 ? sides : []) {
+      const other = index.systemById.get(ids[(at + delta + ids.length) % ids.length] ?? '');
+      if (other === undefined) continue;
+      backCrumbMembers.push({
+        id,
+        target: { kind: 'crumb-system', systemId: other.id },
+        hint: `${word}: ${other.name}`,
+      });
+    }
+  }
   if (
     tab === 'factories' &&
     !showsFactoryOverview(input.snapshot, tab, input.factoryId) &&

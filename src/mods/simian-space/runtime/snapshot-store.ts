@@ -94,7 +94,7 @@ export class SnapshotStore {
   private frameInput: LiveInput | null | undefined;
   private readAt = -Infinity;
 
-  /** Only moving maps reuse input across frames. Reserve time for the next tick. */
+  /** Only moving maps and chart readings reuse input across frames. Reserve time for the next tick. */
   frame<T>(moving: boolean, draw: () => T): T {
     const age = Date.now() - this.readAt;
     this.frameInput = moving && age >= 0 && age < 150 ? this.cachedLiveInput : null;

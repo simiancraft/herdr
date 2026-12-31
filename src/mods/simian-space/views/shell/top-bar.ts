@@ -112,8 +112,10 @@ function renderLeftCluster(
     .min_w(SPACE.s0)
     .overflow_hidden()
     .child(renderBackButton(props, focusedId));
-  cluster.child(
-    (factory
+  // A system's header with every scan beside it keeps the room for the name and the machine.
+  const crowded = scale === 'system' && tab === 'universe' && isCrowded(props);
+  const title = (
+    factory
       ? div()
           .min_w(SPACE.s0)
           .truncate()
@@ -126,8 +128,8 @@ function renderLeftCluster(
           .child(factory.name)
           .tooltip(factory.name)
       : displayTitle(viewTitle, 11, t.text)
-    ).id('view-title'),
-  );
+  ).id('view-title');
+  if (!crowded) cluster.child(title);
   if (prevFactory && nextFactory) {
     cluster.child(
       h_flex()
@@ -158,6 +160,9 @@ function renderLeftCluster(
         ),
     );
   }
+  if (tab === 'universe' && scale === 'system' && sys !== null && machine !== null) {
+    cluster.child(renderSystemSteps(props, machine, sys, focusedId));
+  }
   if (factory && !props.narrowWindow)
     cluster.child(
       div()
@@ -168,18 +173,66 @@ function renderLeftCluster(
     );
   return cluster
     .when(narrowUniverseContext !== null, (el) =>
-      el.child(
-        div()
-          .min_w(SPACE.s0)
-          .text_size(TEXT_SIZE.body)
-          .text_color(t.textMuted)
-          .truncate()
-          .child(narrowUniverseContext ?? ''),
-      ),
+      el.child(renderNarrowContext(t, narrowUniverseContext ?? '', crowded ? sys : null)),
     )
     .when(tab === 'universe' && !props.narrowWindow, (el) =>
       el.child(renderBreadcrumbTrail(props, machine, sys, planet, focusedId)),
     );
+}
+
+// In a crowded header the system's own name is what must be read.
+function renderNarrowContext(
+  t: ShellProps['t'],
+  context: string,
+  crowdedSystem: System | null,
+): NativeElement {
+  const node = div().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate();
+  return crowdedSystem === null
+    ? node.child(context)
+    : node.id('top-context').tooltip(context).child(crowdedSystem.name);
+}
+
+function isCrowded(props: ShellProps): boolean {
+  const chips = props.modePresentation.allowedScanIds.size;
+  if (!props.narrowWindow) return chips > 2;
+  return !props.modePresentation.cycleScansOnNarrow && chips > 1;
+}
+
+// Previous and next system of the same machine.
+function renderSystemSteps(
+  props: ShellProps,
+  machine: Machine,
+  sys: System,
+  focusedId: string | null,
+): NativeElement {
+  const { t, index, handlers } = props;
+  const ids = machine.systemIds;
+  const at = ids.indexOf(sys.id);
+  const step = (id: string, delta: -1 | 1, icon: string, word: string): NativeElement | null => {
+    const other =
+      ids.length > 1
+        ? index.systemById.get(ids[(at + delta + ids.length) % ids.length] ?? '')
+        : undefined;
+    return other === undefined
+      ? null
+      : button(t, {
+          id,
+          icon,
+          tone: 'quiet',
+          size: 'icon',
+          focused: focusedId === id,
+          tooltip: `${word}: ${other.name}`,
+          onClick: (cx) => handlers.onCrumbSystem(other.id, cx),
+        }).accessibility_label(`${word} system`);
+  };
+  const row = h_flex().flex_none().items_center().gap(SPACE.s4);
+  for (const stepButton of [
+    step('system-prev', -1, ICONS.chevronLeft, 'Previous'),
+    step('system-next', 1, ICONS.chevronRight, 'Next'),
+  ]) {
+    if (stepButton !== null) row.child(stepButton);
+  }
+  return row;
 }
 
 function renderBackButton(props: ShellProps, focusedId: string | null): NativeElement {

@@ -10,52 +10,18 @@ import type { UniverseViewHandlers } from '../types.ts';
 
 type ShuttleLinkDirection = 'forward' | 'reverse';
 
-interface ShuttleLinkBaseProps {
+interface ShuttleLinkProps {
   t: UiTokens;
   exchange: ExchangeItem;
   selected: boolean;
   emphasized: boolean;
   nowMs: number;
   handlers: UniverseViewHandlers;
+  direction: ShuttleLinkDirection;
 }
 
-type ShuttleLinkProps =
-  | (ShuttleLinkBaseProps & { variant: 'strip' })
-  | (ShuttleLinkBaseProps & { variant: 'inline'; direction: ShuttleLinkDirection });
-
-/** Renders an interactive exchange shuttle chip in either strip or inline peer-gap form. */
+/** Renders an interactive exchange shuttle chip that stands between two planets. */
 export function renderShuttleLink(props: ShuttleLinkProps): NativeElement {
-  if (props.variant === 'strip') {
-    return renderStripShuttleLink(props);
-  }
-  return renderInlineShuttleLink(props);
-}
-
-function renderStripShuttleLink(props: ShuttleLinkBaseProps): NativeElement {
-  const { t, exchange: ex, selected, emphasized, nowMs, handlers } = props;
-  return card(t, {
-    id: `shuttle-${ex.id}`,
-    layout: 'inline',
-    surface: 'outline',
-    padding: 'chip',
-    gap: 'sm',
-    align: 'center',
-    selected: selected || emphasized,
-    tooltip: `${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`,
-    onClick: (cx) => handlers.onSelectExchange(ex.id, cx),
-    itemZones: [
-      div()
-        .text_size(TEXT_SIZE.caption)
-        .text_color(t.cyanMuted)
-        .child(`${ex.fromLabel} -> ${ex.toLabel}`),
-      div().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)),
-    ],
-  });
-}
-
-function renderInlineShuttleLink(
-  props: ShuttleLinkBaseProps & { direction: ShuttleLinkDirection },
-): NativeElement {
   const { t, exchange: ex, selected, emphasized, nowMs, handlers } = props;
   const reverse = props.direction === 'reverse';
   return card(t, {

@@ -67,7 +67,7 @@ export interface ChartTooltipRenderOptions extends ChartTooltipOptions {
   /** Rows without space between them, for a long list in a low chart. */
   readonly dense?: boolean | undefined;
   /** Makes every row pressable. Offer the same action to the keyboard elsewhere. */
-  readonly onRowPress?: ((id: string) => void) | undefined;
+  readonly onRowPress?: ((id: string, context?: unknown) => void) | undefined;
   readonly instance?: ChartTooltipPrimitiveInstance | undefined;
 }
 
@@ -346,7 +346,7 @@ export function renderChartTooltip(
     const { onRowPress } = options;
     if (rowNode === null || onRowPress === undefined) return rowNode;
     return onPressClick(rowNode, `${options.id}-row-${row.id}`, (_event, cx) => {
-      onRowPress(row.id);
+      onRowPress(row.id, cx);
       cx.notify();
     });
   });

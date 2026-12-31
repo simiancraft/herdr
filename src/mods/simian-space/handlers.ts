@@ -111,6 +111,12 @@ function buildUniverseHandlers(host: SurfaceHandlerHost) {
     onToggleExpandedList: host.guardClick((key: string, cx: Context) =>
       host.dispatch({ type: 'toggle-expanded-list', key }, cx),
     ),
+    onOpenDataSettings: host.guardClick((cx: Context) =>
+      host.activateFocusTarget({ kind: 'settings-section', section: 'data' }, 'pointer', cx, {
+        stopId: 'settings:sections',
+        memberId: 'settings-sec-data',
+      }),
+    ),
   };
 }
 

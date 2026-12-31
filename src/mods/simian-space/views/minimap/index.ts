@@ -190,7 +190,7 @@ export function drawMinimap({
     .w(width + 14)
     .p(SPACE.s6)
     .gap(SPACE.s4)
-    .bg(t.panelDenseBg)
+    .bg(open ? alpha(t.panelDenseBg, 'ff') : t.panelDenseBg)
     .rounded(RADIUS.indicatorSm)
     .border(RULE.hairline)
     .border_color(t.borderStrong)

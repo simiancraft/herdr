@@ -7,6 +7,7 @@ import type { FactoryLoadState } from '../model/factory/load.ts';
 import type { ResolvedFactoryLook } from '../model/factory/looks.ts';
 import type { FactoryRecordState } from '../model/factory/record-progress.ts';
 import type { FlowRange, FlowSummary } from '../model/flow/summary.ts';
+import type { HistoryDayRecord } from '../model/history/types.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
 import { cameraFields } from '../model/nav/state.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
@@ -204,6 +205,11 @@ export class LiveData {
     this.agentAway.close();
     this.agentTrails.close();
     this.agentUsage.close();
+  }
+
+  /** Observed days the recorder has not stored yet. */
+  unsavedHistory(): readonly HistoryDayRecord[] {
+    return this.history.pendingRecords();
   }
 
   flowSummary(body: Body, range: FlowRange, nowMs: number): FlowSummary {

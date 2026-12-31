@@ -9,7 +9,7 @@ import {
   areMoonsClearOfEachOther,
   computeDiagramWidth,
   computeHelperPillRect,
-  computeSystemPeerLayout,
+  computeSystemRowLayout,
   FACTORY_DIAGRAM_PAD_X,
   HELPER_PILL_HEIGHT_PX,
   HELPER_PILL_RESERVED_WIDTH_PX,
@@ -28,7 +28,6 @@ import {
   planetMoonLayoutCacheSize,
   quantizeViewport,
   railNavLayout,
-  SYSTEM_ROW_SAFETY_MARGIN_W,
   SYSTEM_SHUTTLE_SLOT_W,
   selectOrbitalMoons,
   stationGlyphLimit,
@@ -218,7 +217,7 @@ describe('model/geometry layoutFactoryDiagram', () => {
     }
   });
 
-  test('Audit 6: quantizeViewport is path-independent and computeSystemPeerLayout agrees with real flex rows at every width', () => {
+  test('Audit 6: quantizeViewport is path-independent and never overestimates the window', () => {
     // Same final size reached from 1600x960 down, 650x535 up, or fresh gives the exact same quantized viewport
     const fromAbove = quantizeViewport(870, 535);
     const fromBelow = quantizeViewport(870, 535);
@@ -232,90 +231,40 @@ describe('model/geometry layoutFactoryDiagram', () => {
         expect(q.height).toBeLessThanOrEqual(rawH);
       }
     }
+  });
 
-    // 870x535 narrow live (canvas 674x449): all 3 planets fit side-by-side on row 1 with safety margin
-    const narrow870 = computeSystemPeerLayout({
-      canvasWidth: 674,
-      canvasHeight: 449,
-      peerCount: 3,
-      shuttleCount: 0,
-    });
-    expect(narrow870.columnsPerRow).toBe(3);
-    expect(narrow870.wrappedCount).toBe(0);
-    expect(3 * narrow870.cardWidth + 2 * narrow870.gap + 2 * narrow870.padX).toBeLessThanOrEqual(
-      674 - SYSTEM_ROW_SAFETY_MARGIN_W,
-    );
+  test('the system row uses narrow margins below 740 px', () => {
+    const at = (canvasWidth: number) =>
+      computeSystemRowLayout({ canvasWidth, canvasHeight: 600, peerCount: 3 });
+    expect([at(739).padX, at(739).gap, at(740).padX, at(740).gap]).toEqual([16, 10, 20, 14]);
+  });
 
-    // 870x535 narrow demo with 2 shuttles: shuttles move to compact strip so all 3 planets ALSO fit on row 1
-    const narrow870Demo = computeSystemPeerLayout({
-      canvasWidth: 674,
-      canvasHeight: 449,
-      peerCount: 3,
-      shuttleCount: 2,
-    });
-    expect(narrow870Demo.inlineShuttles).toBe(false);
-    expect(narrow870Demo.columnsPerRow).toBe(3);
-    expect(narrow870Demo.wrappedCount).toBe(0);
-    expect(narrow870Demo.cardWidth).toBe(narrow870.cardWidth);
-
-    // 650x535 compact narrow (canvas 454x449): 2 fit on row 1, wrappedCount = 1 in BOTH live and demo
-    for (const shuttleCount of [0, 2]) {
-      const narrow650 = computeSystemPeerLayout({
-        canvasWidth: 454,
-        canvasHeight: 449,
-        peerCount: 3,
-        shuttleCount,
-      });
-      expect(narrow650.inlineShuttles).toBe(false);
-      expect(narrow650.columnsPerRow).toBe(2);
-      expect(narrow650.wrappedCount).toBe(1);
-      expect(2 * narrow650.cardWidth + narrow650.gap + 2 * narrow650.padX).toBeLessThanOrEqual(
-        454 - SYSTEM_ROW_SAFETY_MARGIN_W,
-      );
-    }
-
-    // 1600x960 wide (canvas 1368x874): inline shuttles kept and all 3 planets fit with safety margin
-    const wide1600 = computeSystemPeerLayout({
-      canvasWidth: 1368,
-      canvasHeight: 874,
-      peerCount: 3,
-      shuttleCount: 2,
-    });
-    expect(wide1600.inlineShuttles).toBe(true);
-    expect(wide1600.columnsPerRow).toBe(3);
-    expect(wide1600.wrappedCount).toBe(0);
-    expect(
-      3 * wide1600.cardWidth + 2 * wide1600.gap + 2 * SYSTEM_SHUTTLE_SLOT_W + 2 * wide1600.padX,
-    ).toBeLessThanOrEqual(1368 - SYSTEM_ROW_SAFETY_MARGIN_W);
-
-    // Safety-margin sweep across widths 400..1700 so predicted rows never exceed actual flex room
-    for (let canvasWidth = 400; canvasWidth <= 1700; canvasWidth += 13) {
-      for (const peerCount of [1, 2, 3, 4, 6]) {
-        for (const shuttleCount of [0, 2]) {
-          const layout = computeSystemPeerLayout({
-            canvasWidth,
-            canvasHeight: 500,
-            peerCount,
-            shuttleCount,
-          });
-          const rowShuttles = layout.inlineShuttles
-            ? Math.min(shuttleCount, Math.max(0, layout.columnsPerRow - 1))
-            : 0;
-          const used =
-            layout.columnsPerRow * layout.cardWidth +
-            Math.max(0, layout.columnsPerRow - 1) * layout.gap +
-            rowShuttles * SYSTEM_SHUTTLE_SLOT_W +
-            2 * layout.padX;
-          expect(used).toBeLessThanOrEqual(canvasWidth - SYSTEM_ROW_SAFETY_MARGIN_W);
-          expect(layout.wrappedCount).toBe(Math.max(0, peerCount - layout.columnsPerRow));
+  test('the system row shares the width among up to three planets and never drops below its frame', () => {
+    for (let canvasWidth = 560; canvasWidth <= 1700; canvasWidth += 13) {
+      for (const peerCount of [1, 2, 3, 12]) {
+        const layout = computeSystemRowLayout({
+          canvasWidth,
+          canvasHeight: 900,
+          peerCount,
+          shuttleCount: 2,
+        });
+        expect(layout.frameSize).toBeGreaterThanOrEqual(150);
+        expect(layout.frameSize).toBeLessThanOrEqual(360);
+        const columns = Math.min(3, peerCount);
+        if (layout.frameSize > 150) {
+          expect(
+            columns * layout.cardWidth +
+              (columns - 1) * (layout.gap + SYSTEM_SHUTTLE_SLOT_W) +
+              2 * layout.padX,
+          ).toBeLessThanOrEqual(canvasWidth);
         }
       }
     }
-
-    // Empty system returns safe defaults
-    const empty = computeSystemPeerLayout({ canvasWidth: 454, canvasHeight: 449, peerCount: 0 });
-    expect(empty.wrappedCount).toBe(0);
-    expect(empty.frameSize).toBeGreaterThanOrEqual(120);
+    const tall = computeSystemRowLayout({ canvasWidth: 1600, canvasHeight: 900, peerCount: 1 });
+    const low = computeSystemRowLayout({ canvasWidth: 1600, canvasHeight: 400, peerCount: 1 });
+    expect(tall.frameSize).toBe(360);
+    expect(low.frameSize).toBe(230);
+    expect(low.compactCard).toBe(false);
   });
 
   test('Audit 8b: railNavLayout guarantees >= 60px per tab slot at both compact (196px) and wide (232px) rails so labels never truncate', () => {
@@ -332,72 +281,7 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(extraWide.slotWidth).toBeGreaterThanOrEqual(60);
   });
 
-  test('enforces system grid cap, layout thresholds, height quantization, middle-column top offset, decision connector side, and frame height budget', () => {
-    // System grid caps columnsPerRow at 4 even on a 2000px wide canvas with 6 peers
-    const wideSix = computeSystemPeerLayout({
-      canvasWidth: 2000,
-      canvasHeight: 900,
-      peerCount: 6,
-      shuttleCount: 0,
-    });
-    expect(wideSix.columnsPerRow).toBe(4);
-    expect(wideSix.wrappedCount).toBe(2);
-
-    // Exact 740px narrow padX/gap threshold, 900px inlineShuttles threshold, and 150px compactCard threshold
-    const at739 = computeSystemPeerLayout({ canvasWidth: 739, canvasHeight: 600, peerCount: 3 });
-    const at740 = computeSystemPeerLayout({ canvasWidth: 740, canvasHeight: 600, peerCount: 3 });
-    expect(at739.padX).toBe(16);
-    expect(at739.gap).toBe(10);
-    expect(at740.padX).toBe(20);
-    expect(at740.gap).toBe(14);
-
-    const at899 = computeSystemPeerLayout({
-      canvasWidth: 899,
-      canvasHeight: 600,
-      peerCount: 3,
-      shuttleCount: 2,
-    });
-    const at900 = computeSystemPeerLayout({
-      canvasWidth: 900,
-      canvasHeight: 600,
-      peerCount: 3,
-      shuttleCount: 2,
-    });
-    expect(at899.inlineShuttles).toBe(false);
-    expect(at900.inlineShuttles).toBe(true);
-
-    // compactCard flips at the exact frameSize < 150 boundary (145, 149 -> true; 150 -> false)
-    const frame145 = computeSystemPeerLayout({
-      canvasWidth: 1600,
-      canvasHeight: 425,
-      peerCount: 2,
-    });
-    expect(frame145.frameSize).toBe(145);
-    expect(frame145.compactCard).toBe(true);
-    const frame149 = computeSystemPeerLayout({
-      canvasWidth: 1600,
-      canvasHeight: 429,
-      peerCount: 2,
-    });
-    expect(frame149.frameSize).toBe(149);
-    expect(frame149.compactCard).toBe(true);
-    const frame150 = computeSystemPeerLayout({
-      canvasWidth: 1600,
-      canvasHeight: 430,
-      peerCount: 2,
-    });
-    expect(frame150.frameSize).toBe(150);
-    expect(frame150.compactCard).toBe(false);
-
-    // Planet frame height budget constrains frameSize to canvasHeight - 280 on short wide windows
-    const shortWide = computeSystemPeerLayout({
-      canvasWidth: 1600,
-      canvasHeight: 440,
-      peerCount: 2,
-    });
-    expect(shortWide.frameSize).toBe(160);
-    expect(shortWide.cardWidth).toBe(214);
-
+  test('enforces layout thresholds, height quantization, middle-column top offset, decision connector side, and frame height budget', () => {
     // QuantizeViewport keeps exact height below 560px and quantizes to 32px multiples at/above 560px
     expect(quantizeViewport(1000, 559)).toEqual({ width: 1000, height: 559 });
     expect(quantizeViewport(1000, 560)).toEqual({ width: 1000, height: 544 });

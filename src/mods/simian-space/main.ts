@@ -37,6 +37,7 @@ import { LiveData } from './runtime/live-data.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
 import { renderProvisionConfirmDialog } from './runtime/registration-view.ts';
+import { SystemDayView } from './runtime/system-day.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
 import { AgentRosterView } from './views/agents/roster-view.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
@@ -80,6 +81,10 @@ export default class SimianSpace extends View {
       if (submitted) this.blurBoardUrl();
     },
     prepareActivity: (view) => this.activity.prepare(view),
+  });
+  private readonly systemDay = new SystemDayView({
+    unsaved: () => this.live.unsavedHistory(),
+    trails: this.live,
   });
   private readonly agentsView = new AgentRosterView((body, range, now) =>
     this.live.flowSummary(body, range, now),
@@ -194,6 +199,7 @@ export default class SimianSpace extends View {
     if (initialTab === 'tree') this.explorer.enter('tree');
     this.components.init();
     this.activity.init(cx, () => this.focus.focusRoot());
+    this.systemDay.init();
     this.handles.init({
       onInputFocus: (kind) => this.focus.onInputFocus(kind),
       onInputBlur: (kind) => this.focus.onInputBlur(kind),
@@ -217,7 +223,10 @@ export default class SimianSpace extends View {
         this.live.tick(this.nav, tickCx, (nowMs) => this.agentsView.recordingStarted(nowMs));
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
-        if (!isWindowVisible()) return;
+        if (!isWindowVisible()) {
+          this.systemDay.leave();
+          return;
+        }
         this.live.watch(this.nav, tickCx);
         this.focus.syncOwnership(tickCx);
         this.skies.flush(tickCx);
@@ -229,6 +238,7 @@ export default class SimianSpace extends View {
         );
         if (this.showsWorlds()) this.worlds.flush(tickCx);
         this.explorer.flush(tickCx);
+        this.systemDay.flush(tickCx);
         if (cameraFields(this.nav.camera).settingsSection === 'components')
           this.components.syncScroll(tickCx);
         if (this.nav.camera.tab === 'events') this.activity.syncScroll(tickCx);
@@ -246,6 +256,7 @@ export default class SimianSpace extends View {
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
     this.live.close(cx);
+    this.systemDay.close();
     this.backgrounds.close();
     this.skies.close();
     this.explorer.close();
@@ -297,6 +308,7 @@ export default class SimianSpace extends View {
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
+    if (prev.camera !== next.camera) this.systemDay.comeFrom(cameraFields(prev.camera).planetId);
     if (prev.reducedMotion !== next.reducedMotion && !isChecking())
       this.backgrounds.update({ reducedMotion: next.reducedMotion }, cx);
     this.live.syncIssueSelection(prev, next, action, snapshot, index, cx);
@@ -381,7 +393,8 @@ export default class SimianSpace extends View {
     if (this.keyboardHold) return this.keyboardHold.render();
     const moving =
       this.nav.camera.tab === 'universe' && !this.nav.reducedMotion && this.explorer.movingMap;
-    return this.live.snapshots.frame(moving, () => this.drawFrame());
+    const reading = this.systemDay.takeReadingMove();
+    return this.live.snapshots.frame(moving || reading, () => this.drawFrame());
   }
 
   private drawFrame(): NativeElement {
@@ -400,6 +413,7 @@ export default class SimianSpace extends View {
     });
     const activeTab = cameraFields(this.nav.camera).tab;
     this.explorer.begin(this.nav.reducedMotion);
+    this.systemDay.begin();
     this.worlds.sync(index.bodyById);
     this.worlds.turning.begin(this.showsWorlds() && !this.nav.reducedMotion, this.showsWorlds());
     const focusPath = this.focus.buildPath(frame);
@@ -446,6 +460,7 @@ export default class SimianSpace extends View {
       activity: this.activity,
       readActivity: (range) => this.live.activity(snapshot, range),
       components: this.components,
+      systemDay: this.systemDay,
       handlers: this.handlers,
     });
     const canvasMs = hudEnabled ? Date.now() - canvasT0 : 0;

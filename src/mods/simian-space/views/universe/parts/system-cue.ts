@@ -1,159 +1,141 @@
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
-import { formatCountNoun } from '../../../model/format/grammar.ts';
+import { ICONS } from '../../../model/assets.ts';
+import { firstOnes } from '../../../model/held-order.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
-import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
-import type { Body, ExchangeItem, ScanMode, SelectionTarget } from '../../../model/types.ts';
+import { hasWaitingInSubtree, needsPerson } from '../../../model/select/subtree.ts';
+import type { Body, SelectionTarget } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
-import { card } from '../../../ui/card.ts';
-import { disclosureToggle } from '../../../ui/disclosure.ts';
-import { panel } from '../../../ui/panel.ts';
-import { SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
-import { renderShuttleLink } from '../dock/shuttle.ts';
-import type { UniverseViewHandlers } from '../types.ts';
+import { SPACE, TEXT_SIZE, textWidth, type UiTokens } from '../../../ui/tokens.ts';
+import type { UniverseCanvasProps, UniverseViewHandlers } from '../types.ts';
 
-const BELOW_FOLD_JUMP_CAP = 3;
+const JUMP_CAP = 3;
+const ROW_H = 32;
+/** The width of the small map's button with the gap after it. */
+const PLACES_W = 90;
+/** The arrow before the names and the count after them. */
+const SIDE_REST_W = 40;
+/** A name's button besides its text, with the gap after it. */
+const NAME_REST_W = 22;
 
-/** Explicit cue strip whenever narrow canvas width wraps planets onto lower rows. */
-export function renderBelowFoldCue(opts: {
+/** A planet of the row with the pixels its card takes. */
+export interface RowPlanet {
+  readonly body: Body;
+  readonly width: number;
+}
+
+/**
+ * The buttons above the cards: the small map's, and at either side the planets whose cards lie
+ * outside the view. Its height is the same with none of them.
+ */
+export function renderSystemButtons(opts: {
   t: UiTokens;
-  totalPeers: number;
-  columnsPerRow: number;
-  wrappedPeers: readonly Body[];
+  padX: number;
+  places: UniverseCanvasProps['places'];
+  planets: readonly RowPlanet[];
+  gap: number;
+  offset: number;
+  viewWidth: number;
   selection: SelectionTarget;
   index: SnapshotIndex;
   handlers: UniverseViewHandlers;
+  onReveal: (at: number) => void;
 }): NativeElement {
-  const { t, totalPeers, columnsPerRow, wrappedPeers, selection, index, handlers } = opts;
-  return panel(t, {
-    id: 'system-below-fold-cue',
-    direction: 'row',
-    surface: 'dense',
-    flexNone: true,
-    wrap: true,
-    align: 'center',
-    justify: 'between',
-    padding: 'bar',
-    gap: 'compact',
-    itemZones: [
-      div()
-        .text_size(TEXT_SIZE.body)
-        .text_color(t.textMuted)
-        .child(
-          `${formatCountNoun(totalPeers, 'planet', 'planets')} · ${columnsPerRow} in first row · ↓ ${wrappedPeers.length} more below (scroll)`,
-        ),
-      h_flex()
-        .flex_wrap()
-        .items_center()
-        .gap(SPACE.s6)
-        .children(
-          wrappedPeers.slice(0, BELOW_FOLD_JUMP_CAP).map((peer) => {
-            const isSel = selection.kind === 'body' && selection.bodyId === peer.id;
-            return button(t, {
-              variant: 'chip',
-              id: `system-below-jump-${peer.id}`,
-              label: peer.label,
-              tone: hasWaitingInSubtree(peer, index) ? 'attention' : 'default',
-              size: 'sm',
-              selected: isSel,
-              onClick: (cx) => handlers.onSelectPlanet(peer.id, cx),
-            });
-          }),
-        )
-        .when(wrappedPeers.length > BELOW_FOLD_JUMP_CAP, (more) =>
-          more.child(
-            div()
-              .text_size(TEXT_SIZE.caption)
-              .text_color(t.textDim)
-              .child(`+${wrappedPeers.length - BELOW_FOLD_JUMP_CAP}`),
-          ),
-        ),
-    ],
-  });
-}
-
-/** Expand or collapse trigger card appended when a system holds more than the visible peer cap. */
-export function renderPeerExpansionCards(opts: {
-  t: UiTokens;
-  hiddenPeers: number;
-  showAllPeers: boolean;
-  totalPeers: number;
-  maxVisiblePeers: number;
-  cardWidth: number;
-  handlers: UniverseViewHandlers;
-}): NativeElement[] {
-  const { t, hiddenPeers, showAllPeers, totalPeers, maxVisiblePeers, cardWidth, handlers } = opts;
-  if (hiddenPeers > 0) {
-    return [
-      card(t, {
-        id: 'system-peers-more',
-        surface: 'panel',
-        fullWidth: false,
-        width: cardWidth,
-        padding: 'tall',
-        gap: 'sm',
-        align: 'center',
-        justify: 'center',
-        onClick: (cx) => handlers.onToggleExpandedList('system-peers', cx),
-        headerZone: div()
-          .font_family(HEADING_FONT)
-          .text_size(TEXT_SIZE.displayLg)
-          .font_semibold()
-          .text_color(t.link)
-          .child(`+${hiddenPeers}`),
-        contentZone: div()
-          .text_size(TEXT_SIZE.bodyLg)
-          .text_color(t.textMuted)
-          .child(`Show all ${totalPeers} agents`),
-      }),
-    ];
+  const before: number[] = [];
+  const after: number[] = [];
+  let start = 0;
+  for (const [at, planet] of opts.planets.entries()) {
+    const middle = start + planet.width / 2;
+    if (middle < opts.offset) before.push(at);
+    else if (middle > opts.offset + opts.viewWidth) after.push(at);
+    start += planet.width + opts.gap;
   }
-  if (showAllPeers && totalPeers > maxVisiblePeers) {
-    return [
-      disclosureToggle(t, {
-        id: 'system-peers-fewer',
-        label: `Show top ${maxVisiblePeers}`,
-        expanded: true,
-        variant: 'button',
-        tone: 'neutral',
-        onToggle: (cx) => handlers.onToggleExpandedList('system-peers', cx),
-      }),
-    ];
-  }
-  return [];
-}
-
-/** Compact shuttle strip rendered on narrow widths so shuttles never crowd planets off row 1. */
-export function renderShuttleStrip(opts: {
-  t: UiTokens;
-  exchanges: readonly ExchangeItem[];
-  selection: SelectionTarget;
-  scan: ScanMode;
-  nowMs: number;
-  handlers: UniverseViewHandlers;
-}): NativeElement {
-  const { t, exchanges, selection, scan, nowMs, handlers } = opts;
-  return h_flex()
-    .id('system-shuttle-strip')
+  const row = h_flex()
+    .id('system-buttons')
     .w_full()
+    .h(ROW_H)
     .flex_none()
-    .flex_wrap()
     .items_center()
-    .justify_center()
-    .gap(SPACE.s8)
-    .children(
-      exchanges.map((ex) =>
-        renderShuttleLink({
-          t,
-          exchange: ex,
-          selected: selection.kind === 'exchange' && selection.exchangeId === ex.id,
-          emphasized: scan === 'communication',
-          nowMs,
-          handlers,
-          variant: 'strip',
-        }),
-      ),
+    .gap(SPACE.s10)
+    .px(opts.padX);
+  if (opts.places !== undefined) {
+    row.child(
+      button(opts.t, {
+        id: 'system-places',
+        icon: ICONS.universe,
+        label: 'Places',
+        tooltip: 'Show the small map and its places',
+        size: 'sm',
+        disabled: opts.places.open,
+        onClick: opts.places.show,
+      }).flex_none(),
     );
+  }
+  const sides = before.length > 0 && after.length > 0 ? 2 : 1;
+  const room = (opts.viewWidth - (opts.places === undefined ? 0 : PLACES_W)) / sides - SIDE_REST_W;
+  // The left side also keeps the right one at the edge.
+  if (before.length + after.length > 0)
+    row.child(renderSide(opts, 'left', before.reverse(), room).flex_1());
+  if (after.length > 0) row.child(renderSide(opts, 'right', after, room));
+  return row;
+}
+
+// Waiting and failed ones first, then the nearest, as many as fit; the rest are counted.
+function renderSide(
+  opts: Parameters<typeof renderSystemButtons>[0],
+  side: 'left' | 'right',
+  nearest: readonly number[],
+  room: number,
+): NativeElement {
+  const { t, selection, index, handlers } = opts;
+  const row = h_flex()
+    .id(`system-outside-${side}`)
+    .min_w(SPACE.s0)
+    .overflow_hidden()
+    .items_center()
+    .gap(SPACE.s4);
+  if (nearest.length === 0) return row;
+  const hidden = firstOnes(nearest, (at) => {
+    const planet = opts.planets[at]?.body;
+    return planet !== undefined && needsPerson(planet, index);
+  });
+  row.child(
+    div()
+      .text_size(TEXT_SIZE.body)
+      .text_color(t.textMuted)
+      .child(side === 'left' ? '‹' : '›'),
+  );
+  let named = 0;
+  let used = 0;
+  for (const at of hidden.slice(0, JUMP_CAP)) {
+    const planet = opts.planets[at]?.body;
+    if (planet === undefined) continue;
+    used += textWidth(planet.label, TEXT_SIZE.caption) + NAME_REST_W;
+    if (named > 0 && used > room) break;
+    named += 1;
+    row.child(
+      button(t, {
+        variant: 'chip',
+        id: `system-jump-${planet.id}`,
+        label: planet.label,
+        tone: hasWaitingInSubtree(planet, index) ? 'attention' : 'default',
+        size: 'sm',
+        selected: selection.kind === 'body' && selection.bodyId === planet.id,
+        onClick: (cx) => {
+          opts.onReveal(at);
+          handlers.onSelectPlanet(planet.id, cx);
+        },
+      }),
+    );
+  }
+  if (hidden.length > named) {
+    row.child(
+      div()
+        .text_size(TEXT_SIZE.caption)
+        .text_color(t.textDim)
+        .child(`+${hidden.length - named}`),
+    );
+  }
+  return row;
 }

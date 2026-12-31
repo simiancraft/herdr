@@ -173,6 +173,12 @@ Keep each planet in place when its state changes. In Live, select a working dire
 
 **Hot, full, and stuck are independent.** Test a busy small local model, a quiet frontier model with nearly full context, and an idle-looking agent explicitly waiting for input. All three should be distinguishable with animation disabled. A long wait alone cannot establish a stall.
 
+#### The last 24 hours of a system
+
+A band above the planets draws one line per planet, with tabs for **Working** (minutes per hour), **Turns**, **Waiting**, **Context**, and **Tokens** (written per hour, the agent's helpers included; their part is in the reading, or in a narrow window in the tooltip of the name, which also has the tokens read). Color and mark match the planet's name on its card. Unobserved time is a hatched gap, never zero, and a partly observed hour carries **≥**. Point at the chart, or use the arrow keys, to rank every planet at that hour in the lines under it. Past eight planets only the most active lines stay prominent. A press on a line or a name selects that planet and brings its card into view. The open band has one height for all tabs, set by the window and the number of planets. The chevron folds the band; a window below about 760 px folds it by itself. **Context** is in percent, or in tokens for all planets when one of them does not say how many fit. **Context** and **Tokens** need **Read session records**.
+
+The planets stand in one row that scrolls sideways. The order is set when the system is opened, waiting and failed ones first, and again on each return to the screen. A return shows the card of the planet you came from or have selected, otherwise the start of the row. In between every planet keeps its place, and a new one goes to the end. The planets outside the view are named above the row, at each side waiting and failed ones first. Each card adds hours worked and turns of the last 24 hours, the start time, and the repository and branch when known. Previous and next in the header step through the systems of one machine. Where the minimap would cut off the cards, it folds into the **Places** button, in the same row as those names.
+
 ### Scans | Ask a different question in the same place
 
 Live starts with **Activity**. **Attention** dims other work. Demo also offers Communication, Consumption, Context, and Ownership. Keep the camera still when switching scans.

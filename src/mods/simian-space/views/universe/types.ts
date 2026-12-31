@@ -20,9 +20,14 @@ export interface UniverseViewHandlers {
   onSelectWorkstation: (workstationId: string, cx: Context) => void;
   onJumpToIssue: (factoryId: string, cardKey: string, cx: Context) => void;
   onToggleExpandedList: (key: string, cx: Context) => void;
+  onOpenDataSettings: (cx: Context) => void;
 }
 
 export interface UniverseCanvasProps {
+  /** The solar system screen's styles, card words, and row position. */
+  systemScene?: import('./band/types.ts').SystemScene | undefined;
+  /** Opens the small map where its panel has no room of its own on the solar system screen. */
+  places?: { readonly open: boolean; readonly show: (cx: Context) => void } | undefined;
   pictures?: import('../../bodies/close-orbit.ts').SystemPictures | undefined;
   openTerminal?: ((body: import('../../model/types.ts').Body, cx: Context) => void) | undefined;
   terminalAction?:

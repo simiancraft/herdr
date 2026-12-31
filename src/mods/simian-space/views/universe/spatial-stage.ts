@@ -44,6 +44,8 @@ export function spatialStage(
   layout?: { current: TreeLayout; choose: (choice: TreeLayout, cx: Context) => void },
 ) {
   const { t, camera } = p;
+  // One system is always shown as cards and has a row of buttons of its own.
+  if (mode === 'cards' && p.scale === 'system') return scene.relative().overflow_hidden();
   const room = p.canvasWidth - (p.overlayWidth ?? 0);
   const tiny = mode === 'tree' && room < 340;
   const toolbar = h_flex()
@@ -54,22 +56,7 @@ export function spatialStage(
     .px(tiny ? 1 : SPACE.s6)
     .h(40)
     .bg(t.scrimSoft);
-  // At System scale the cards are already open. Offer both maps in its header.
-  if (mode === 'cards' && p.scale === 'system') {
-    for (const dest of ['tree', 'atlas'] as const) {
-      const tree = dest === 'tree';
-      toolbar.child(
-        button(t, {
-          id: tree ? 'system-tree' : 'system-universe',
-          icon: tree ? ICONS.tree : ICONS.universe,
-          label: tree ? 'Tree' : 'Universe',
-          tooltip: tree ? 'Show in Tree' : 'Show in Universe',
-          size: 'sm',
-          onClick: (cx) => change(dest, cx),
-        }),
-      );
-    }
-  } else if (mode !== 'tree')
+  if (mode !== 'tree')
     for (const k of ['atlas', 'cards'] as const)
       toolbar.child(
         toggleChip(t, {

@@ -330,6 +330,9 @@ export const OPACITY = {
 let cachedThemeKey = '';
 let cachedTokens: UiTokens | null = null;
 
+/** Colors for chart lines past the kit's palette. */
+export const SERIES_EXTRA_COLORS = ['#ff9ec4', '#e6e27a', '#9fb4ff', '#c9d4dc'] as const;
+
 export function uiTokens(): UiTokens {
   const raw = theme();
   const key = `${raw.working ?? ''}|${raw.blocked ?? ''}|${raw.done ?? ''}|${raw.ansi1 ?? ''}|${raw.background ?? ''}`;

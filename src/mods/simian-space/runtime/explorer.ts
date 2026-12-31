@@ -1,4 +1,5 @@
-import { type Context, div, type Task } from 'gpui-kit';
+import { v_flex } from 'gpui-base';
+import { type Context, div, type NativeElement, type Task } from 'gpui-kit';
 import { isWindowVisible } from '../io/herdr.ts';
 import { MoonRings } from '../model/body/moon-rings.ts';
 import { OrbitPhases } from '../model/body/orbit-rate.ts';
@@ -34,6 +35,10 @@ export function explorerTargetAction(target: ExplorerTarget): NavAction {
       return { type: 'close-inspector' };
   }
 }
+
+/** The height a whole planet card takes. */
+const CARD_ROOM_H = 640;
+const TOOLBAR_H = 40;
 
 export class Explorer {
   private readonly machineSlots = new Map<string, number>();
@@ -223,7 +228,13 @@ export class Explorer {
     this.mode = 'cards';
     this.frozen = null;
   }
-  render(props: UniverseCanvasProps & { miniFocus?: string | null }) {
+  render(
+    props: UniverseCanvasProps & {
+      miniFocus?: string | null;
+      /** A band that stands above the switch and takes its height from the scene. */
+      band?: { readonly node: NativeElement; readonly height: number } | undefined;
+    },
+  ) {
     const mode = this.mode;
     for (const machine of props.snapshot.machines) {
       if (!this.machineSlots.has(machine.id))
@@ -234,11 +245,16 @@ export class Explorer {
     this.rings.prune(props.index.bodyById);
     const camera = this.cameras[mode === 'tree' ? 'tree' : 'atlas'];
     const available = props.canvasWidth - (props.overlayWidth ?? 0);
-    const footer =
+    const reserve =
       mode === 'cards' && available >= 160 && this.atlas.geography.sites.size
         ? miniSize(available, mode).height + 64
         : 0;
-    const canvasHeight = Math.max(1, props.canvasHeight - 40 - footer);
+    const body = props.canvasHeight - (props.band?.height ?? 0);
+    // Under a band the minimap folds into a button where it would cut off the cards.
+    const folded = props.band !== undefined && reserve > 0 && body - reserve < CARD_ROOM_H;
+    const footer = folded ? 0 : reserve;
+    const toolbar = mode === 'cards' && props.scale === 'system' ? 0 : TOOLBAR_H;
+    const canvasHeight = Math.max(1, body - toolbar - footer);
     camera.resize(
       props.canvasWidth,
       canvasHeight,
@@ -252,10 +268,6 @@ export class Explorer {
     this.requested = props.snapshot;
     const change = (next: Projection, cx: Context, target?: SelectionTarget) => {
       if (next === mode) return;
-      if (mode === 'cards' && props.scale === 'system') {
-        this.switchTab(next === 'tree' ? 'tree' : 'universe', cx);
-        return;
-      }
       if (next === 'tree' || mode === 'tree') {
         const tab = next === 'tree' ? 'tree' : 'universe';
         this.enter(tab, target ?? selection);
@@ -332,13 +344,16 @@ export class Explorer {
             canvasHeight,
             pictures,
             machineSlots: this.machineSlots,
+            places: folded
+              ? { open: this.minimap.opened, show: (cx: Context) => this.minimap.show(cx) }
+              : undefined,
           })
         : mode === 'tree'
           ? this.tree.render(p, props.handlers)
           : this.atlas.render(p);
     if (mode !== 'atlas' || this.prepared === props.snapshot) this.reveal = null;
     if (!frozenVisible) this.frozen = null;
-    const stage = spatialStage(
+    const toolbarStage = spatialStage(
       p,
       camera,
       mode,
@@ -346,6 +361,9 @@ export class Explorer {
       scene,
       mode === 'tree' ? this.tree.controls(p) : undefined,
     );
+    const stage = props.band
+      ? v_flex().size_full().child(props.band.node).child(toolbarStage.flex_1().min_h(0).w_full())
+      : toolbarStage;
     const mini = this.minimap.render(
       p,
       mode,
@@ -368,6 +386,7 @@ export class Explorer {
         }
         cx.notify();
       },
+      folded,
     );
     return mini
       ? div()

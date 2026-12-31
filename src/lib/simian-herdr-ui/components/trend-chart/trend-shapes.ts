@@ -112,11 +112,15 @@ export function createTrendShapesReader(): TrendShapesReader {
     );
 }
 
-/** Creates a reader that keeps the marks at the place being read until it moves. */
+/** Creates a reader that keeps the marks of every place that was read, while the lines stay the same. */
 export function createTrendReadingMarksReader(): TrendReadingMarksReader {
-  const keep = createChartMemo<readonly VectorShapeSpec[]>();
-  return (options, plot, shapes, x, tokens) =>
-    keep([shapes, x], () => buildReadingMarks(options, plot, x, tokens));
+  const keep = createChartMemo<Map<number, readonly VectorShapeSpec[]>>();
+  return (options, plot, shapes, x, tokens) => {
+    const places = keep([shapes], () => new Map());
+    const marks = places.get(x) ?? buildReadingMarks(options, plot, x, tokens);
+    places.set(x, marks);
+    return marks;
+  };
 }
 
 function buildTrendShapes(

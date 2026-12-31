@@ -779,6 +779,7 @@ function wirePartEvents(
           clickCount: clickEv.click_count,
           modifiers: toKitModifiers(clickEv.modifiers),
           stopPropagation: () => cx.stop_propagation(),
+          context: cx,
         });
         notifyIfChangedOrPending(instance, revBefore, cx, notifyOnActivation, host);
       },
@@ -841,6 +842,7 @@ function wirePartEvents(
             clickCount: 1,
             modifiers: kitEv.modifiers,
             stopPropagation: () => cx.stop_propagation(),
+            context: cx,
           });
         }
       }
