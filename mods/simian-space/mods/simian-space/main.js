@@ -2604,10 +2604,7 @@ function selectDiagramEdges(factory, options) {
     if (station === void 0) return [];
     const buckets2 = collectInterPhaseStationPairs([station], stationById);
     return [...buckets2.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable,
+      ...b,
       ...isReviewReworkExit(b.from, b.to) ? { rework: true } : {}
     }));
   }
@@ -2616,10 +2613,7 @@ function selectDiagramEdges(factory, options) {
     const phaseStations = factory.stations.filter((s) => s.phaseId === focusPhaseId);
     const buckets2 = collectInterPhaseStationPairs(phaseStations, stationById);
     return [...buckets2.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable,
+      ...b,
       ...isReviewReworkExit(b.from, b.to) ? { rework: true } : {}
     }));
   }
@@ -2634,12 +2628,7 @@ function selectDiagramEdges(factory, options) {
     if (current === void 0 || next === void 0) continue;
     const agg = buckets.get(`${current.id}->${next.id}`);
     if (agg !== void 0) {
-      edges.push({
-        from: agg.from,
-        to: agg.to,
-        stationPairs: agg.stationPairs,
-        subdued: agg.allUnavailable
-      });
+      edges.push(agg);
     }
   }
   for (const side of sidePhases) {
@@ -2656,20 +2645,10 @@ function selectDiagramEdges(factory, options) {
       }
     }
     if (bestIn !== null) {
-      edges.push({
-        from: bestIn.from,
-        to: bestIn.to,
-        stationPairs: bestIn.stationPairs,
-        subdued: bestIn.allUnavailable
-      });
+      edges.push(bestIn);
     }
     if (bestOut !== null) {
-      edges.push({
-        from: bestOut.from,
-        to: bestOut.to,
-        stationPairs: bestOut.stationPairs,
-        subdued: bestOut.allUnavailable
-      });
+      edges.push(bestOut);
     }
   }
   return edges;
@@ -2714,6 +2693,7 @@ function collectInterPhaseStationPairs(stations, stationById) {
       if (seenPairs.has(pairKey)) continue;
       seenPairs.add(pairKey);
       const unavailable = source.presence === "blueprint-only" || target.presence === "blueprint-only";
+      const decision = !unavailable && (source.role === "decision" || target.role === "decision");
       const phaseKey = `${source.phaseId}->${target.phaseId}`;
       const existing = buckets.get(phaseKey);
       if (existing === void 0) {
@@ -2721,11 +2701,13 @@ function collectInterPhaseStationPairs(stations, stationById) {
           from: source.phaseId,
           to: target.phaseId,
           stationPairs: 1,
-          allUnavailable: unavailable
+          ...decision ? { decision: true } : {},
+          subdued: unavailable
         });
       } else {
         existing.stationPairs += 1;
-        existing.allUnavailable = existing.allUnavailable && unavailable;
+        if (decision) existing.decision = true;
+        existing.subdued = existing.subdued && unavailable;
       }
     }
   }
@@ -42818,7 +42800,9 @@ function renderStationMetrics(props2, isUnavailable) {
         div31().text_size(TEXT_SIZE.tag).font_semibold().text_color(t.discrepancy).child(`◆${discrepancies}`)
       )
     ).child(
-      div31().text_size(TEXT_SIZE.body).font_semibold().text_color(stationCountColor(t, station)).child(split ? decisionLabel(station, cards) : String(cards.length))
+      div31().text_size(TEXT_SIZE.body).font_semibold().text_color(
+        station.role === "decision" && !cards.some((c) => c.trackerState === "open") ? t.text : stationCountColor(t, station)
+      ).child(split ? decisionLabel(station, cards) : String(cards.length))
     )
   );
 }
@@ -42867,7 +42851,6 @@ function renderPhaseBlock(props2) {
     t,
     summary,
     deadLetter,
-    phase.id === "phase-waits" || summary.openDecisions > 0,
     allUnavailable,
     focusedPhase,
     family2 !== null
@@ -42877,7 +42860,7 @@ function renderPhaseBlock(props2) {
   const trailingZones = buildPhaseTrailingZones(
     props2,
     colors,
-    summary.phaseTotal,
+    summary,
     familyBadgeText,
     allUnavailable
   );
@@ -42965,14 +42948,14 @@ function summarizePhaseStations(props2, selectedCardId) {
     viewByStationId
   };
 }
-function resolvePhaseColors(t, summary, deadLetter, decisionOrWait, allUnavailable, focusedPhase, familyActive) {
+function resolvePhaseColors(t, summary, deadLetter, allUnavailable, focusedPhase, familyActive) {
   const hasFamilyInPhase = familyActive && (summary.phaseFamilyTotal > 0 || summary.phaseHasParent);
-  const tone = summary.selectedInPhase || focusedPhase ? "cyan" : hasFamilyInPhase ? "gold" : allUnavailable ? "muted" : deadLetter ? "violet" : decisionOrWait ? "amber" : "neutral";
-  const title2 = allUnavailable ? t.textDim : summary.selectedInPhase || focusedPhase ? t.cyan : deadLetter ? t.discrepancy : decisionOrWait ? t.decision : t.textMuted;
-  const total = summary.phaseTotal === 0 ? t.textDim : deadLetter ? t.discrepancy : decisionOrWait ? t.decision : t.text;
+  const tone = summary.selectedInPhase || focusedPhase ? "cyan" : hasFamilyInPhase ? "gold" : allUnavailable ? "muted" : deadLetter ? "violet" : "neutral";
+  const title2 = allUnavailable ? t.textDim : summary.selectedInPhase || focusedPhase ? t.cyan : deadLetter ? t.discrepancy : t.textMuted;
+  const total = summary.phaseTotal === 0 ? t.textDim : deadLetter ? t.discrepancy : t.text;
   return { tone, title: title2, total };
 }
-function buildPhaseTrailingZones(props2, colors, phaseTotal, familyBadgeText, allUnavailable) {
+function buildPhaseTrailingZones(props2, colors, { phaseTotal, openDecisions: openDecisions2 }, familyBadgeText, allUnavailable) {
   const { t, phase, focusedPhase, handlers } = props2;
   const zones = [];
   if (familyBadgeText !== null) {
@@ -42988,6 +42971,10 @@ function buildPhaseTrailingZones(props2, colors, phaseTotal, familyBadgeText, al
   if (!allUnavailable) {
     zones.push(renderPhaseFocusButton(t, phase, focusedPhase, handlers.onFocusPhase));
   }
+  if (openDecisions2 > 0)
+    zones.push(
+      div32().text_size(TEXT_SIZE.body).text_color(t.decision).child(`${openDecisions2} to decide ·`)
+    );
   const difference = overviewDifference(props2.factory, phase.id, phaseTotal);
   const people = props2.stations.some((s) => s.role === "decision" || s.role === "parked");
   const total = people ? `${phaseTotal} ${phaseTotal === 1 ? "card" : "cards"}` : String(phaseTotal);
@@ -43178,12 +43165,12 @@ var CONNECTOR_STROKE_W = 1.5;
 var ARROW_LEN = 6;
 var ARROW_HALF_W = 4;
 var REWORK_DASH_PATTERN = [6, 4];
-function renderDiagramConnectors(t, routes, edgeByKey, phaseById, focused) {
+function renderDiagramConnectors(t, routes, edgeByKey, focused) {
   const solidByColor = /* @__PURE__ */ new Map();
   const dashedByColor = /* @__PURE__ */ new Map();
   for (const route of routes) {
     const edge = edgeByKey.get(`${route.from}->${route.to}`);
-    const color2 = routeColor(t, route, edge, phaseById, focused);
+    const color2 = routeColor(t, route, edge, focused);
     const targetMap = edge?.rework === true ? dashedByColor : solidByColor;
     const bucket2 = targetMap.get(color2);
     if (bucket2 !== void 0) {
@@ -43194,24 +43181,18 @@ function renderDiagramConnectors(t, routes, edgeByKey, phaseById, focused) {
   }
   return [...paintSolidGroups(solidByColor), ...paintDashedGroups(dashedByColor)];
 }
-function routeColor(t, route, edge, phaseById, focused) {
+function routeColor(t, route, edge, focused) {
   if (edge?.subdued === true) {
     return t.textDim;
   }
   if (focused) {
     return t.cyan;
   }
-  const fromPhase = phaseById.get(route.from);
-  const toPhase = phaseById.get(route.to);
   const involvesDeadLetters = route.from === "phase-dead-letters" || route.to === "phase-dead-letters" || route.from === "phase-dlq" || route.to === "phase-dlq";
   if (involvesDeadLetters) {
     return t.discrepancy;
   }
-  const involvesHoldOrDecision = route.from === "phase-human" || route.to === "phase-human" || route.from === "phase-waits" || route.to === "phase-waits" || route.from === "phase-parked" || route.to === "phase-parked" || fromPhase?.column === "decisions" || toPhase?.column === "decisions";
-  if (involvesHoldOrDecision) {
-    return t.decision;
-  }
-  return t.cyanMuted;
+  return edge?.decision ? t.decision : t.cyanMuted;
 }
 function paintSolidGroups(solidByColor) {
   const layers = [];
@@ -43474,7 +43455,7 @@ function previewHeader(props2, factory) {
     }
   return head;
 }
-function previewPhase(t, phase, stations, box, collapsed) {
+function previewPhase(t, phase, stations, box, collapsed, decisions) {
   const people = stations.some((s) => s.role === "decision" || s.role === "parked");
   const total = stations.reduce((n, s) => n + (s.previewCount ?? 0), 0);
   const panel3 = card2(t, {
@@ -43483,7 +43464,12 @@ function previewPhase(t, phase, stations, box, collapsed) {
     tone: "muted",
     overflowHidden: true
   }).p(SPACE.s0).gap(SPACE.s0).absolute().left(box.left).top(box.top).w(box.width).h(box.height).child(
-    h_flex28().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div36().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).child(
+    h_flex28().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div36().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).when(
+      decisions > 0 && stations.some((s) => s.role === "decision" && s.presence !== "blueprint-only"),
+      (row2) => row2.child(
+        div36().text_size(TEXT_SIZE.body).text_color(t.decision).child(`${decisions} to decide ·`)
+      )
+    ).child(
       div36().text_color(people ? t.text : t.link).child(people ? `${total} ${total === 1 ? "card" : "cards"}` : String(total))
     )
   );
@@ -43537,7 +43523,6 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone, prev
     factory,
     fIdx,
     phases: phases.filter((p) => (stationsByPhaseId.get(p.id)?.length ?? 0) > 0),
-    phaseById,
     stationsByPhaseId,
     focusStationId,
     activeFocusedPhase,
@@ -43592,7 +43577,6 @@ function buildDiagramZone(input) {
     factory,
     fIdx,
     phases,
-    phaseById,
     stationsByPhaseId,
     focusStationId,
     activeFocusedPhase,
@@ -43627,7 +43611,6 @@ function buildDiagramZone(input) {
     t,
     diagram.routes,
     edgeByKey,
-    phaseById,
     focusStationId !== null || activeFocusedPhase !== null
   );
   const familyCardIds = family2 !== null ? family2.memberIssueIdSet : null;
@@ -43637,7 +43620,14 @@ function buildDiagramZone(input) {
     if (box === void 0) continue;
     const stations = stationsByPhaseId.get(phase.id) ?? [];
     visiblePhaseBlocks.push(
-      input.preview ? previewPhase(t, phase, stations, box, collapsedPhases.has(phase.id)) : renderPhaseBlock({
+      input.preview ? previewPhase(
+        t,
+        phase,
+        stations,
+        box,
+        collapsedPhases.has(phase.id),
+        factory.summary?.review ?? 0
+      ) : renderPhaseBlock({
         t,
         factory,
         fIdx,
@@ -46016,7 +46006,7 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
   for (let i = 0; i < rows.length; i += layout.columns) {
     const group2 = rows.slice(i, i + layout.columns);
     items.push(
-      h_flex33().w_full().items_start().flex_none().gap(SPACE.s8).children(
+      h_flex33().w_full().items_stretch().flex_none().gap(SPACE.s8).children(
         group2.map(
           (row2) => factoryCard(t, row2, layout.column, skies?.get(row2.factory.id), now, focus2, open, retry)
         )
@@ -46102,23 +46092,12 @@ function factoryCard(t, row2, w, sky, now, focus2, open, retry) {
     }
   }
   const age = counts ? formatAgeAgo(f.refreshedAtMs, now) : null;
-  const banner = v_flex29().p(SPACE.s12).gap(SPACE.s5).child(text(f.name, TEXT_SIZE.titleMd, t.text).truncate()).child(
-    text(
-      age ? f.staleError ? `Cached · ${age}` : `Read ${age}` : f.staleError ? row2.status : "Waiting",
-      TEXT_SIZE.caption,
-      t.textMuted
-    )
+  const freshness = age ? f.staleError ? `Cached · ${age}` : `Read ${age}` : f.staleError ? row2.status : "Waiting";
+  const strip = h_flex33().h(CONTROL.actionButtonIconH).w_full().items_center().gap(SPACE.s5).child(
+    text(freshness, TEXT_SIZE.caption, t.textMuted).flex_1().min_w(SPACE.s0).truncate().tooltip(freshness)
   );
-  const card3 = surface(
-    t,
-    id,
-    w,
-    focus2 === id ? t.focusRing : t.borderStrong,
-    (cx) => open(f.id, cx)
-  ).tooltip(f.staleError ?? `Open ${f.name}`).child(art.child(banner));
-  const body = v_flex29().w_full().p(SPACE.s12).gap(SPACE.s8);
   if (f.staleError)
-    body.child(text(row2.reason, TEXT_SIZE.body, t.textMuted)).child(
+    strip.child(
       button(t, {
         variant: "compact",
         id: `factory-retry-${f.id}`,
@@ -46131,6 +46110,15 @@ function factoryCard(t, row2, w, sky, now, focus2, open, retry) {
         }
       })
     );
+  const banner = v_flex29().p(SPACE.s12).gap(SPACE.s5).child(text(f.name, TEXT_SIZE.titleMd, t.text).truncate()).child(strip);
+  const card3 = surface(
+    t,
+    id,
+    w,
+    focus2 === id ? t.focusRing : t.borderStrong,
+    (cx) => open(f.id, cx)
+  ).tooltip(f.staleError ?? `Open ${f.name}`).child(art.child(banner));
+  const body = v_flex29().w_full().flex_grow(1).p(SPACE.s12).gap(SPACE.s8);
   if (!(counts || f.staleError)) body.child(text("Reading board…", TEXT_SIZE.body, t.textMuted));
   if (counts) {
     const max = Math.max(1, ...phases.map(([, n]) => n));
@@ -46164,7 +46152,7 @@ function factoryCard(t, row2, w, sky, now, focus2, open, retry) {
     if (updated) body.child(text(`Board updated ${updated}`, TEXT_SIZE.caption, t.textMuted).truncate());
   }
   return card3.child(
-    body.child(
+    body.child(div44().flex_1()).child(
       h_flex33().w_full().justify_between().child(text("Open factory", TEXT_SIZE.body, t.cyan)).child(text("→", TEXT_SIZE.titleSm, t.cyan))
     )
   );

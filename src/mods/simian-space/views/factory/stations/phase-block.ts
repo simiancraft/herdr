@@ -89,7 +89,6 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
     t,
     summary,
     deadLetter,
-    phase.id === 'phase-waits' || summary.openDecisions > 0,
     allUnavailable,
     focusedPhase,
     family !== null,
@@ -103,7 +102,7 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
   const trailingZones = buildPhaseTrailingZones(
     props,
     colors,
-    summary.phaseTotal,
+    summary,
     familyBadgeText,
     allUnavailable,
   );
@@ -217,7 +216,6 @@ function resolvePhaseColors(
   t: UiTokens,
   summary: PhaseSummary,
   deadLetter: boolean,
-  decisionOrWait: boolean,
   allUnavailable: boolean,
   focusedPhase: boolean,
   familyActive: boolean,
@@ -232,9 +230,7 @@ function resolvePhaseColors(
           ? 'muted'
           : deadLetter
             ? 'violet'
-            : decisionOrWait
-              ? 'amber'
-              : 'neutral';
+            : 'neutral';
 
   const title: Color = allUnavailable
     ? t.textDim
@@ -242,18 +238,9 @@ function resolvePhaseColors(
       ? t.cyan
       : deadLetter
         ? t.discrepancy
-        : decisionOrWait
-          ? t.decision
-          : t.textMuted;
+        : t.textMuted;
 
-  const total: Color =
-    summary.phaseTotal === 0
-      ? t.textDim
-      : deadLetter
-        ? t.discrepancy
-        : decisionOrWait
-          ? t.decision
-          : t.text;
+  const total: Color = summary.phaseTotal === 0 ? t.textDim : deadLetter ? t.discrepancy : t.text;
 
   return { tone, title, total };
 }
@@ -261,7 +248,7 @@ function resolvePhaseColors(
 function buildPhaseTrailingZones(
   props: PhaseBlockProps,
   colors: PhaseColors,
-  phaseTotal: number,
+  { phaseTotal, openDecisions }: PhaseSummary,
   familyBadgeText: string | null,
   allUnavailable: boolean,
 ): NativeElement[] {
@@ -283,6 +270,10 @@ function buildPhaseTrailingZones(
     zones.push(renderPhaseFocusButton(t, phase, focusedPhase, handlers.onFocusPhase));
   }
 
+  if (openDecisions > 0)
+    zones.push(
+      div().text_size(TEXT_SIZE.body).text_color(t.decision).child(`${openDecisions} to decide ·`),
+    );
   const difference = overviewDifference(props.factory, phase.id, phaseTotal);
   const people = props.stations.some((s) => s.role === 'decision' || s.role === 'parked');
   const total = people

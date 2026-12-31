@@ -1592,12 +1592,26 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       { from: 'phase-carving', to: 'phase-ready', stationPairs: 3, subdued: false },
       { from: 'phase-ready', to: 'phase-waits', stationPairs: 2, subdued: false },
       // Right side: Human (in + out), Panel (blueprint-only -> subdued), Dead letters (in + out)
-      { from: 'phase-work', to: 'phase-human', stationPairs: 4, subdued: false },
-      { from: 'phase-human', to: 'phase-appraisal', stationPairs: 1, subdued: false },
+      { from: 'phase-work', to: 'phase-human', stationPairs: 4, subdued: false, decision: true },
+      {
+        from: 'phase-human',
+        to: 'phase-appraisal',
+        stationPairs: 1,
+        subdued: false,
+        decision: true,
+      },
       { from: 'phase-work', to: 'phase-panel', stationPairs: 2, subdued: true },
       { from: 'phase-landing', to: 'phase-dead-letters', stationPairs: 5, subdued: false },
       { from: 'phase-dead-letters', to: 'phase-work', stationPairs: 6, subdued: false },
     ]);
+
+    const parked = {
+      ...snapshot,
+      stations: snapshot.stations.map((station) =>
+        station.role === 'decision' ? { ...station, role: 'parked' as const } : station,
+      ),
+    };
+    expect(selectDiagramEdges(parked).some((edge) => edge.decision)).toBe(false);
 
     // When a board actually includes Panel review (not blueprint-only), Panel routes are not subdued
     const allPresentPages = [

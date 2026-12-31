@@ -177,7 +177,7 @@ export function renderFactoryOverview(
     items.push(
       h_flex()
         .w_full()
-        .items_start()
+        .items_stretch()
         .flex_none()
         .gap(SPACE.s8)
         .children(
@@ -331,31 +331,27 @@ function factoryCard(
     }
   }
   const age = counts ? formatAgeAgo(f.refreshedAtMs, now) : null;
-  const banner = v_flex()
-    .p(SPACE.s12)
+  const freshness = age
+    ? f.staleError
+      ? `Cached · ${age}`
+      : `Read ${age}`
+    : f.staleError
+      ? row.status
+      : 'Waiting';
+  const strip = h_flex()
+    .h(CONTROL.actionButtonIconH)
+    .w_full()
+    .items_center()
     .gap(SPACE.s5)
-    .child(text(f.name, SIZE.titleMd, t.text).truncate())
     .child(
-      text(
-        age
-          ? f.staleError
-            ? `Cached · ${age}`
-            : `Read ${age}`
-          : f.staleError
-            ? row.status
-            : 'Waiting',
-        SIZE.caption,
-        t.textMuted,
-      ),
+      text(freshness, SIZE.caption, t.textMuted)
+        .flex_1()
+        .min_w(SPACE.s0)
+        .truncate()
+        .tooltip(freshness),
     );
-  const card = surface(t, id, w, focus === id ? t.focusRing : t.borderStrong, (cx) =>
-    open(f.id, cx),
-  )
-    .tooltip(f.staleError ?? `Open ${f.name}`)
-    .child(art.child(banner));
-  const body = v_flex().w_full().p(SPACE.s12).gap(SPACE.s8);
   if (f.staleError)
-    body.child(text(row.reason, SIZE.body, t.textMuted)).child(
+    strip.child(
       button(t, {
         variant: 'compact',
         id: `factory-retry-${f.id}`,
@@ -368,6 +364,17 @@ function factoryCard(
         },
       }),
     );
+  const banner = v_flex()
+    .p(SPACE.s12)
+    .gap(SPACE.s5)
+    .child(text(f.name, SIZE.titleMd, t.text).truncate())
+    .child(strip);
+  const card = surface(t, id, w, focus === id ? t.focusRing : t.borderStrong, (cx) =>
+    open(f.id, cx),
+  )
+    .tooltip(f.staleError ?? `Open ${f.name}`)
+    .child(art.child(banner));
+  const body = v_flex().w_full().flex_grow(1).p(SPACE.s12).gap(SPACE.s8);
   if (!(counts || f.staleError)) body.child(text('Reading board…', SIZE.body, t.textMuted));
   if (counts) {
     const max = Math.max(1, ...phases.map(([, n]) => n));
@@ -426,7 +433,7 @@ function factoryCard(
     if (updated) body.child(text(`Board updated ${updated}`, SIZE.caption, t.textMuted).truncate());
   }
   return card.child(
-    body.child(
+    body.child(div().flex_1()).child(
       h_flex()
         .w_full()
         .justify_between()

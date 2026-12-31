@@ -191,6 +191,7 @@ export interface DiagramEdge {
   from: string;
   to: string;
   stationPairs: number;
+  decision?: true;
   subdued: boolean;
   rework?: boolean;
 }
@@ -239,13 +240,6 @@ export function orderedDiagramPhases(factory: Factory): Phase[] {
   return [...carving, ...delivery, ...decisions];
 }
 
-interface PhasePairAggregate {
-  from: string;
-  to: string;
-  stationPairs: number;
-  allUnavailable: boolean;
-}
-
 /**
  * Deterministic diagram arrow selector per `docs/simian-space.md` ("Which arrows appear"):
  * - Station focus: every distinct outgoing inter-phase destination from that station alone.
@@ -269,10 +263,7 @@ export function selectDiagramEdges(
     if (station === undefined) return [];
     const buckets = collectInterPhaseStationPairs([station], stationById);
     return [...buckets.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable,
+      ...b,
       ...(isReviewReworkExit(b.from, b.to) ? { rework: true } : {}),
     }));
   }
@@ -282,10 +273,7 @@ export function selectDiagramEdges(
     const phaseStations = factory.stations.filter((s) => s.phaseId === focusPhaseId);
     const buckets = collectInterPhaseStationPairs(phaseStations, stationById);
     return [...buckets.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable,
+      ...b,
       ...(isReviewReworkExit(b.from, b.to) ? { rework: true } : {}),
     }));
   }
@@ -304,19 +292,14 @@ export function selectDiagramEdges(
     if (current === undefined || next === undefined) continue;
     const agg = buckets.get(`${current.id}->${next.id}`);
     if (agg !== undefined) {
-      edges.push({
-        from: agg.from,
-        to: agg.to,
-        stationPairs: agg.stationPairs,
-        subdued: agg.allUnavailable,
-      });
+      edges.push(agg);
     }
   }
 
   // For each side phase, pick at most one entry from delivery and one return to delivery.
   for (const side of sidePhases) {
-    let bestIn: PhasePairAggregate | null = null;
-    let bestOut: PhasePairAggregate | null = null;
+    let bestIn: DiagramEdge | null = null;
+    let bestOut: DiagramEdge | null = null;
 
     for (const del of deliveryPhases) {
       const incoming = buckets.get(`${del.id}->${side.id}`);
@@ -337,20 +320,10 @@ export function selectDiagramEdges(
     }
 
     if (bestIn !== null) {
-      edges.push({
-        from: bestIn.from,
-        to: bestIn.to,
-        stationPairs: bestIn.stationPairs,
-        subdued: bestIn.allUnavailable,
-      });
+      edges.push(bestIn);
     }
     if (bestOut !== null) {
-      edges.push({
-        from: bestOut.from,
-        to: bestOut.to,
-        stationPairs: bestOut.stationPairs,
-        subdued: bestOut.allUnavailable,
-      });
+      edges.push(bestOut);
     }
   }
 
@@ -406,9 +379,9 @@ function sanitizeBlueprintEdges(
 function collectInterPhaseStationPairs(
   stations: readonly Station[],
   stationById: ReadonlyMap<string, Station>,
-): Map<string, PhasePairAggregate> {
+): Map<string, DiagramEdge> {
   const seenPairs = new Set<string>();
-  const buckets = new Map<string, PhasePairAggregate>();
+  const buckets = new Map<string, DiagramEdge>();
 
   for (const source of stations) {
     for (const exit of source.exits) {
@@ -423,6 +396,7 @@ function collectInterPhaseStationPairs(
 
       const unavailable =
         source.presence === 'blueprint-only' || target.presence === 'blueprint-only';
+      const decision = !unavailable && (source.role === 'decision' || target.role === 'decision');
       const phaseKey = `${source.phaseId}->${target.phaseId}`;
       const existing = buckets.get(phaseKey);
       if (existing === undefined) {
@@ -430,11 +404,13 @@ function collectInterPhaseStationPairs(
           from: source.phaseId,
           to: target.phaseId,
           stationPairs: 1,
-          allUnavailable: unavailable,
+          ...(decision ? { decision: true } : {}),
+          subdued: unavailable,
         });
       } else {
         existing.stationPairs += 1;
-        existing.allUnavailable = existing.allUnavailable && unavailable;
+        if (decision) existing.decision = true;
+        existing.subdued = existing.subdued && unavailable;
       }
     }
   }

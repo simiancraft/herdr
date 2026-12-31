@@ -537,6 +537,28 @@ describe('SimianSpace main.ts integration behavior', () => {
       view.close(cx);
     }
   });
+  test('retry shares the fixed art strip and each card pushes its action to the row bottom', () => {
+    herdrMock.props = () => ({ demo: true, tab: 'factories' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const root = view.render();
+      for (const id of ['fac-nebula', 'ember-kiln', 'tidal-archive']) {
+        const card = findById(root, `factory-open-${id}`) as RecordedNode;
+        const [art, body] = card.childNodes;
+        if (!(art && body)) throw new Error(id);
+        expect(lastCallArg(art, 'h')).toBe(116);
+        expect(!!findById(art, `factory-retry-${id}`)).toBe(id === 'tidal-archive');
+        expect(lastCallArg(body, 'flex_grow')).toBe(1);
+        expect(body.childNodes.at(-2)?.calls.some((c) => c.method === 'flex_1')).toBe(true);
+        expect(collectText(body.childNodes.at(-1) as RecordedNode)).toContain('Open factory');
+      }
+    } finally {
+      view.close(cx);
+    }
+  });
+
   test('Factories opens the overview, selects each board independently, and returns with Back', () => {
     herdrMock.props = () => ({ demo: true, tab: 'factories' });
     const cx = makeFakeContext();

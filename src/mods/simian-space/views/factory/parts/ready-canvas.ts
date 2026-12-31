@@ -76,7 +76,6 @@ export function renderReadyFactory(
     factory,
     fIdx,
     phases: phases.filter((p) => (stationsByPhaseId.get(p.id)?.length ?? 0) > 0),
-    phaseById,
     stationsByPhaseId,
     focusStationId,
     activeFocusedPhase,
@@ -162,7 +161,6 @@ interface DiagramBuildInput {
   factory: Factory;
   fIdx: FactoryIndex | undefined;
   phases: readonly Phase[];
-  phaseById: ReadonlyMap<string, Phase>;
   stationsByPhaseId: ReadonlyMap<string, readonly Station[]>;
   focusStationId: string | null;
   activeFocusedPhase: Phase | null;
@@ -176,7 +174,6 @@ function buildDiagramZone(input: DiagramBuildInput) {
     factory,
     fIdx,
     phases,
-    phaseById,
     stationsByPhaseId,
     focusStationId,
     activeFocusedPhase,
@@ -217,7 +214,6 @@ function buildDiagramZone(input: DiagramBuildInput) {
     t,
     diagram.routes,
     edgeByKey,
-    phaseById,
     focusStationId !== null || activeFocusedPhase !== null,
   );
   const familyCardIds: ReadonlySet<string> | null =
@@ -230,7 +226,14 @@ function buildDiagramZone(input: DiagramBuildInput) {
     const stations = stationsByPhaseId.get(phase.id) ?? [];
     visiblePhaseBlocks.push(
       input.preview
-        ? previewPhase(t, phase, stations, box, collapsedPhases.has(phase.id))
+        ? previewPhase(
+            t,
+            phase,
+            stations,
+            box,
+            collapsedPhases.has(phase.id),
+            factory.summary?.review ?? 0,
+          )
         : renderPhaseBlock({
             t,
             factory,

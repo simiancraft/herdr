@@ -23,6 +23,7 @@ import {
   importMod,
   inputMock,
   installKitStandin,
+  lastCallArg,
   makeFakeContext,
   makeFakeInputState,
   type RecordedNode,
@@ -112,6 +113,37 @@ describe('Factory load states and board settings form', () => {
     };
   }
 
+  test('neutral phase frames separate open decisions from the total and omit zero', () => {
+    const t = uiTokens();
+    const render = (factory: Factory) =>
+      renderFactoryCanvas(
+        makeCanvasProps(
+          { kind: 'ready', current: { factory, fetchedAtMs: NOW } },
+          { index: indexSnapshot({ ...demoSnap, factories: [factory] }), t },
+        ),
+      );
+    const root = render(demoFac);
+    function frame(node: RecordedNode, id: string): RecordedNode | undefined {
+      if (node.childNodes.some((c) => c.idName === id)) return node;
+      for (const child of node.childNodes) {
+        const found = frame(child, id);
+        if (found) return found;
+      }
+    }
+    for (const phase of ['human', 'waits', 'parked']) {
+      const box = frame(root, `phase-header-phase-${phase}`);
+      if (!box) throw new Error(phase);
+      expect(lastCallArg(box, 'border_color')).toBe(t.borderStrong);
+    }
+    const header = findById(root, 'phase-header-phase-human') as RecordedNode;
+    expect(collectText(header).join(' ')).toContain('5 to decide · 5 cards');
+    const closed = render({
+      ...demoFac,
+      cards: demoFac.cards.map((c) => ({ ...c, trackerState: 'closed' as const })),
+    });
+    expect(collectText(closed).join(' ')).not.toContain('to decide');
+  });
+
   test('keep overview counts during the first read and failure, then leave without stale cards', () => {
     const { calls, handlers } = makeHandlers();
     const summaryFactory = {
@@ -134,6 +166,23 @@ describe('Factory load states and board settings form', () => {
     expect(collectText(slow)).toContain('7');
     expect(collectText(slow).join(' ')).toContain('reading cards');
     expect(findById(slow, 'preview-status-B1')).not.toBeNull();
+    const mixed = renderFactoryCanvas(
+      makeCanvasProps(loading, {
+        ...props,
+        summaryFactory: {
+          ...summaryFactory,
+          summary: {
+            open: 7,
+            review: 2,
+            unknown: 0,
+            phases: { Human: 7 },
+            statuses: { 'Needs decision': 3, Parked: 6 },
+          },
+        },
+      }),
+    );
+    const header = findById(mixed, 'preview-phase-human') as RecordedNode;
+    expect(collectText(header).join(' ')).toContain('2 to decide · 9 cards');
     const failed = renderFactoryCanvas(
       makeCanvasProps({ kind: 'failed', failure: 'Read timed out' }, props),
     );
