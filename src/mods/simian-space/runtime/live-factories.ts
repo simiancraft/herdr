@@ -1,5 +1,5 @@
 import type { FactoryLoaderHost } from '../io/factory-loader.ts';
-import { readRegister } from '../io/factory-register.ts';
+import { type Registration, readRegister } from '../io/factory-register.ts';
 import { isWindowVisible } from '../io/herdr.ts';
 import { RegisteredBoards } from '../io/registered-boards.ts';
 import {
@@ -43,6 +43,18 @@ export class LiveFactories {
     this.boards.update([]);
   }
 
+  update(entries: readonly Registration[]) {
+    this.initialized = true;
+    this.notice = null;
+    this.boards.update(entries.filter((e) => !e.paused));
+    this.publish();
+  }
+
+  async checked(id: string, pages: readonly unknown[]) {
+    await this.boards.checked(id, pages);
+    this.publish();
+  }
+
   retryDue(now: number) {
     return this.open && !this.running && this.boards.retryDue(now);
   }
@@ -61,10 +73,11 @@ export class LiveFactories {
         if (!this.initialized) {
           const register = await readRegister();
           if (this.serial !== serial) return;
-          this.initialized = true;
-          this.notice = null;
-          if (!register.entries.length) return;
-          this.boards.update(register.entries);
+          if (!register.entries.length && register.revision === null) {
+            this.initialized = true;
+            return;
+          }
+          this.update(register.entries);
           this.boards.select(this.selected);
           this.publish();
           task.notify();

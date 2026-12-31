@@ -76,14 +76,14 @@ herdr-app do layout.switch '{"name":"simian-space"}'
 
 ### Connect a board
 
-1. Open **Factories** in **Live**. Paste the HTTPS URL of a GitHub Projects v2 project owned by an organization or user. A project view URL works too. The mod reads the entire project, including cards hidden by the view’s filters.
-2. Choose **This machine** or another connected machine where GitHub CLI (`gh`) is installed and signed in with permission to read the project. Choose **Save & load** or press **Enter** in the address box.
-3. Use **Board** to change the URL or machine later. To cancel edits from the address box, press **Escape** twice. The first press leaves the field and the second discards your changes.
-4. Hover over the board name to see the source. Select **Refresh** for a new read. **Refreshed** shows when the last complete read finished. **Board updated** shows when GitHub recorded a project change.
+1. In Live, open **Settings**, then **Factories**, or choose **+ Add factory** on the overview.
+2. Select a machine signed in to GitHub CLI with access to your boards. **Find boards** lists open projects owned by that login and its organizations. Boards whose names end in `_burndown_<login>` start selected. Review the selection and choose **Add** to register them.
+3. You can also paste an HTTPS GitHub Projects v2 address and choose **Add board**. A project view address works too. The mod reads the whole board, including cards hidden by view filters.
+4. Choose **Check now** to read a board, **Rename** to change its local name, or select another machine and use it for that board. **Pause** hides the factory and stops reads until you resume it. **Remove** changes the local list only. **Undo removal** restores the most recent removal during this visit.
 
-A saved board becomes the first registered factory. More factories are entries in `data/simian-space/factories.json` in the Herdr app home, each with `id`, `name`, `url`, and `machine` (`null` for this machine); a form in Settings is planned.
+A saved board becomes the first registered factory. Each Herdr home stores its own list in `data/simian-space/factories.json`, including the reading machine and pause state.
 
-**What it runs.** In Live, Simian Space runs `gh api graphql` through Herdr on each factory’s machine, with that machine’s GitHub sign-in, and so contacts GitHub over the network. **It only reads GitHub. It never writes to a project or its issues.** While **Factories** is open, it reads one board at a time, each at most every five minutes, and searches the repositories of a board’s cards for merged pull requests and closed issues, each factory at most every 15 minutes. Without registered factories, a single configured board is read every five minutes while the window is visible, even on other tabs. A read that fails or is incomplete is shown as **Not read**, never as zero. Demo starts no requests.
+**What it runs.** In Live, Simian Space runs `gh api graphql` through Herdr on each factory’s machine, with that machine’s GitHub sign-in, and so contacts GitHub over the network. **It only reads GitHub. It never writes to a project or its issues.** In Settings, discovery reads the login, organization memberships, and project names and addresses. Adding a pasted address and checking a board read the project directly. While the **Factories** overview or a board is open, it reads one board at a time, normally every five minutes, with retries after 20 seconds and one minute, and searches the repositories of a board’s cards for merged pull requests and closed issues, each factory at most every 15 minutes. Without registered factories, a single configured board is read every five minutes while the window is visible, even on other tabs. A read that fails or is incomplete is shown as **Not read**, never as zero. Demo starts no requests.
 
 The lower-right info button opens **Settings**, **About**, with links to Simiancraft (`https://simiancraft.com`), GitHub (`https://github.com/simiancraft/herdr`), X (`https://x.com/5imian`), and Ko-fi (`https://ko-fi.com/the_simian0604`). Those links open their web addresses in your default browser only when you click or activate them; they never make background network requests.
 
@@ -93,7 +93,7 @@ The lower-right info button opens **Settings**, **About**, with links to Simianc
 
 An optional `data/simian-space/agent-worlds.json` is read as a local supplement to the public identity catalogue. Simian Space never enumerates installed models or reads tool configuration.
 
-If the first read fails, use **Retry** or **Board settings**. If a later refresh fails, the previous complete board stays visible with a warning and its age. Check the selected machine’s GitHub access before retrying.
+If the first read fails, use **Try now** or **Settings**, **Factories**. If a later refresh fails, the previous complete board stays visible with a warning and its age. Check the selected machine’s GitHub access before retrying.
 
 ## Built from
 

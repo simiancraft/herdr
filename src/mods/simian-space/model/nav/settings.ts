@@ -1,7 +1,7 @@
 /**
  * Closed section registry for the Settings screen.
  * Declares every planned section in design order; sections without content yet
- * (`factories`, `backgrounds`) stay hidden until their feature sets `available: true`.
+ * (`backgrounds`) stay hidden until their feature sets `available: true`.
  *
  * Imports ONLY from `model/` (zero `io/`, `ui/`, `herdr`, or `gpui-kit` imports).
  */
@@ -20,7 +20,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionSpec[] = [
     id: 'factories',
     label: 'Factories',
     summary: 'Registered boards and GitHub repositories',
-    available: false,
+    available: true,
   },
   {
     id: 'backgrounds',
@@ -57,7 +57,7 @@ const AVAILABLE_SECTION_SET: ReadonlySet<SettingsSection> = new Set(
 );
 
 /** Default section opened when navigating to Settings without an explicit section. */
-export const DEFAULT_SETTINGS_SECTION: SettingsSection = VISIBLE_SECTIONS[0]?.id ?? 'components';
+export const DEFAULT_SETTINGS_SECTION: SettingsSection = 'components';
 
 /** Returns the ordered sections that currently have content to display. */
 export function visibleSettingsSections(): readonly SettingsSectionSpec[] {

@@ -326,6 +326,9 @@ describe('Factory load states and board settings form', () => {
       findById(root, 'nav-factories')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
 
+      findById(root, 'registration-open')?.onClick?.({ click_count: 1 }, cx);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(findById(view.render(), 'registration-field')).not.toBeNull();
       const boardInput = inputMock.created.find((i) => i.placeholder.includes('github.com'));
       expect(boardInput).toBeDefined();
 
@@ -339,7 +342,7 @@ describe('Factory load states and board settings form', () => {
       expect(writes).toHaveLength(0);
       expect(execCalls).toHaveLength(0);
 
-      // Valid URL + Enter submit: writes board-config.json, blurs input, refocuses root, and fetches board
+      // Valid URL + Enter submit: writes factories.json, blurs input, refocuses root, and fetches board
       focusMock.focused = false;
       boardInput?.set_value('https://github.com/orgs/example/projects/9');
       boardInput?.emit('change', {}, cx);
@@ -347,7 +350,7 @@ describe('Factory load states and board settings form', () => {
       await new Promise((r) => setTimeout(r, 0));
 
       expect(
-        writes.some((w) => w.path.endsWith('board-config.json') && w.text.includes('projects/9')),
+        writes.some((w) => w.path.endsWith('factories.json') && w.text.includes('projects/9')),
       ).toBe(true);
       expect(boardInput?.blurCalls).toBeGreaterThan(0);
       expect(focusMock.focused).toBe(true);

@@ -30,6 +30,7 @@ import {
 import { ComponentsController } from './runtime/components-controller.ts';
 import { DebugController } from './runtime/debug-controller.ts';
 import { Explorer } from './runtime/explorer.ts';
+import { FactorySettings } from './runtime/factory-settings.ts';
 import { FlowRecord } from './runtime/flow-record.ts';
 import { FocusController } from './runtime/focus-controller.ts';
 import { HistoryRecorder } from './runtime/history-recorder.ts';
@@ -116,6 +117,13 @@ export default class SimianSpace extends View {
   private measuredViewport: { width: number; height: number } | null = null;
 
   private readonly liveFactories = new LiveFactories();
+  private readonly factorySettings = new FactorySettings(this.liveFactories, (s, submitted) => {
+    this.handles.syncBoardUrl(s);
+    if (submitted && this.handles.boardUrlInput) {
+      this.handles.boardUrlInput.blur();
+      this.focus.focusRoot();
+    }
+  });
   private readonly factoryLoader = createSimianFactoryLoader({
     isDemoMode: () => this.nav.demoMode,
     onSyncUrlDraft: (url) => this.handles.syncBoardUrl(url),
@@ -221,9 +229,17 @@ export default class SimianSpace extends View {
       onLaneFilterChange: (value, innerCx) =>
         this.dispatch({ type: 'set-lane-filter', value }, innerCx),
       onBoardUrlChange: (value, innerCx) => {
+        if (cameraFields(this.nav.camera).settingsSection === 'factories') {
+          this.factorySettings.draft = value;
+          innerCx.notify();
+          return;
+        }
         if (this.factoryLoader.setUrlDraft(value)) innerCx.notify();
       },
-      onBoardUrlSubmit: (innerCx) => this.saveBoardConfiguration(innerCx),
+      onBoardUrlSubmit: (innerCx) =>
+        cameraFields(this.nav.camera).settingsSection === 'factories'
+          ? this.factorySettings.submit(innerCx)
+          : this.saveBoardConfiguration(innerCx),
     });
 
     if (!isChecking()) {
@@ -291,6 +307,7 @@ export default class SimianSpace extends View {
     this.worlds.close();
     this.debug.close();
     this.components.close();
+    this.factorySettings.visit(false, loaderHost(cx));
     this.liveFactories.close();
     this.factoryLoader.close();
     this.agentUsage.close();
@@ -311,6 +328,10 @@ export default class SimianSpace extends View {
     const camera = this.nav.camera;
     const active = !this.nav.demoMode && camera.tab === 'factories' && !isChecking();
     this.liveFactories.visit(active, active ? camera.factoryId : null, loaderHost(cx));
+    this.factorySettings.visit(
+      !(this.nav.demoMode || isChecking()) && cameraFields(camera).settingsSection === 'factories',
+      loaderHost(cx),
+    );
   }
 
   private currentData() {
@@ -461,9 +482,12 @@ export default class SimianSpace extends View {
 
     const canvasT0 = hudEnabled ? Date.now() : 0;
     const canvasZone = renderActiveCanvasZone(frame, {
+      factorySettings: this.factorySettings,
       factorySkies: this.skies.previews(
         snapshot,
-        showsFactoryOverview(snapshot, activeTab, cameraFields(this.nav.camera).factoryId),
+        showsFactoryOverview(snapshot, activeTab, cameraFields(this.nav.camera).factoryId) ||
+          cameraFields(this.nav.camera).settingsSection === 'factories',
+        this.factorySettings.register?.entries.map((e) => e.id),
       ),
       focusedMemberId,
       focusedAgentId: this.focus.focusedAgentId(),

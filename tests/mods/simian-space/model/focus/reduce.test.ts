@@ -423,6 +423,7 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
     expect(aboutPath.scope).toBe('shell');
     const secStop = aboutPath.stops.find((s) => s.id === 'settings:sections');
     expect(secStop?.members.map((m) => m.id)).toEqual([
+      'settings-sec-factories',
       'settings-sec-components',
       'settings-sec-guide',
       'settings-sec-about',
