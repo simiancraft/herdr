@@ -62,7 +62,9 @@ export function createPlanetBake(
       true,
     );
     while (!terrainJob.step(1).done) yield;
+    yield;
     surface.set(terrainJob.result());
+    yield;
     water.set(terrainJob.water());
     yield;
     const encodedSurface = yield* encodePngRows(

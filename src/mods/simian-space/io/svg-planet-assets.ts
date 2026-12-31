@@ -345,6 +345,59 @@ export class SvgPlanetAssetStore {
   }
 
   /**
+   * Checks whether all four static sphere PNGs (`map`, `light`, `air`, `glint`) for
+   * `(def, size)` already exist on disk so repeated visits reuse them without rebaking.
+   */
+  async probeBakedSphere(
+    def: SvgPlanetDefinition,
+    size: SvgPlanetSizePx,
+  ): Promise<BakedSpherePaths | null> {
+    if (checking()) return null;
+    const dir = await this.ensureDir();
+    await this.loadDiskIndex(dir);
+    const hash = hashPlanetDefinition(def);
+    const names = bakedSphereFileNames(hash, size);
+    if (
+      this.knownBakedFiles.has(names.map) &&
+      this.knownBakedFiles.has(names.light) &&
+      this.knownBakedFiles.has(names.air) &&
+      this.knownBakedFiles.has(names.glint)
+    ) {
+      return {
+        map: join(dir, names.map),
+        light: join(dir, names.light),
+        air: join(dir, names.air),
+        glint: join(dir, names.glint),
+      };
+    }
+    return null;
+  }
+
+  /** Persists the four static sphere PNGs (`map`, `light`, `air`, `glint`) for `(def, size)`. */
+  async saveBakedSphere(
+    def: SvgPlanetDefinition,
+    size: SvgPlanetSizePx,
+    sphere: BakedSphereResult,
+  ): Promise<BakedSpherePaths | null> {
+    if (checking()) return null;
+    const dir = await this.ensureDir();
+    const hash = hashPlanetDefinition(def);
+    const names = bakedSphereFileNames(hash, size);
+    const paths: BakedSpherePaths = {
+      map: join(dir, names.map),
+      light: join(dir, names.light),
+      air: join(dir, names.air),
+      glint: join(dir, names.glint),
+    };
+    await writeFile(paths.map, sphere.map);
+    await writeFile(paths.light, sphere.light);
+    await writeFile(paths.air, sphere.air);
+    await writeFile(paths.glint, sphere.glint);
+    this.recordBakedFiles([names.map, names.light, names.air, names.glint]);
+    return paths;
+  }
+
+  /**
    * Ensures the four static sphere PNGs (`map`, `light`, `air`, `glint`) exist on disk for
    * `(def, size)`. Reuses existing disk files across visits; otherwise bakes cooperatively in
    * `sliceBudgetMs` slices via `createPlanetSphereBake`, yielding between slices.
@@ -356,23 +409,9 @@ export class SvgPlanetAssetStore {
     sliceBudgetMs = 5,
   ): Promise<EnsuredBakedSphere | null> {
     if (checking()) return null;
-    const dir = await this.ensureDir();
-    await this.loadDiskIndex(dir);
-    const hash = hashPlanetDefinition(def);
-    const names = bakedSphereFileNames(hash, size);
-    const paths: BakedSpherePaths = {
-      map: join(dir, names.map),
-      light: join(dir, names.light),
-      air: join(dir, names.air),
-      glint: join(dir, names.glint),
-    };
-    if (
-      this.knownBakedFiles.has(names.map) &&
-      this.knownBakedFiles.has(names.light) &&
-      this.knownBakedFiles.has(names.air) &&
-      this.knownBakedFiles.has(names.glint)
-    ) {
-      return { paths, sphereMs: 0, longestSliceMs: 0, cached: true };
+    const cachedPaths = await this.probeBakedSphere(def, size);
+    if (cachedPaths !== null) {
+      return { paths: cachedPaths, sphereMs: 0, longestSliceMs: 0, cached: true };
     }
     const job = startPlanetSphereBake(def, size);
     const tStart = nowPerfMs();
@@ -386,11 +425,8 @@ export class SvgPlanetAssetStore {
     }
     const sphere: BakedSphereResult = job.result();
     const sphereMs = nowPerfMs() - tStart;
-    await writeFile(paths.map, sphere.map);
-    await writeFile(paths.light, sphere.light);
-    await writeFile(paths.air, sphere.air);
-    await writeFile(paths.glint, sphere.glint);
-    this.recordBakedFiles([names.map, names.light, names.air, names.glint]);
+    const paths = await this.saveBakedSphere(def, size, sphere);
+    if (paths === null) return null;
     return { paths, sphereMs, longestSliceMs, cached: false };
   }
 

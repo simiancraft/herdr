@@ -26,6 +26,8 @@ export function createFlatTerrainBake(
   buildTerrain(graph, resolvePlanet(definition));
   const outputs = new Map<string, Float64Array>();
   let previous = new Float64Array(width * height * 4);
+  const surfaceBytes = new Uint8Array(width * height * 4);
+  const waterBytes = new Uint8Array(width * height * 4);
   let done = false;
   let completed = 0;
   function* work() {
@@ -150,6 +152,7 @@ export function createFlatTerrainBake(
         (arithmetic && grey(source) && grey(other)) ||
         (node.kind === 'feColorMatrix' && equalRows) ||
         (node.kind === 'feComponentTransfer' && equalTables && grey(source));
+      yield;
       const quantize = noise ? Math.round : Math.floor;
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
@@ -170,6 +173,28 @@ export function createFlatTerrainBake(
       if (a.result) outputs.set(a.result, out);
       if (a.result === (throughSurface ? 'surface' : 'terrain')) break;
     }
+    const rowLen = width * 4;
+    for (let y = 0; y < height; y++) {
+      const start = y * rowLen;
+      const end = start + rowLen;
+      for (let i = start; i < end; i++) {
+        surfaceBytes[i] = Math.round((previous[i] ?? 0) * 255);
+      }
+      if (y % 16 === 15) yield;
+    }
+    yield;
+    const heights = outputs.get('height');
+    waterBytes.fill(255);
+    for (let y = 0; y < height; y++) {
+      const start = y * rowLen;
+      const end = start + rowLen;
+      for (let i = start + 3; i < end; i += 4) {
+        waterBytes[i] = Math.floor(
+          255 * Math.max(0, Math.min(1, 21 - 48 * (heights?.[i - 3] ?? 0))),
+        );
+      }
+      if (y % 16 === 15) yield;
+    }
     done = true;
   }
   const iterator = work();
@@ -182,16 +207,11 @@ export function createFlatTerrainBake(
     },
     water() {
       if (!done) throw new Error('Terrain not complete');
-      const heights = outputs.get('height');
-      return Uint8Array.from(previous, (_, i) =>
-        i % 4 === 3
-          ? Math.floor(255 * Math.max(0, Math.min(1, 21 - 48 * (heights?.[i - 3] ?? 0))))
-          : 255,
-      );
+      return new Uint8Array(waterBytes);
     },
     result() {
       if (!done) throw new Error('Terrain not complete');
-      return Uint8Array.from(previous, (v) => Math.round(v * 255));
+      return new Uint8Array(surfaceBytes);
     },
   };
 }
