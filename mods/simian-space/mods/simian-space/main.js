@@ -9977,6 +9977,8 @@ function resolvePartStyle(skin, tokens, query, fallbackSkin) {
       };
     }
   }
+  const selectionEdges = rule.states?.selected?.edgeRules;
+  if (selectionEdges) acc = { ...acc, selectionEdges };
   queryCache.set(cacheKey, acc);
   return acc;
 }
@@ -27549,7 +27551,12 @@ function applySkinStyle(element2, style, partDomId, options) {
     element2.active(getInteractivePatchCallback(style.active));
   }
   applyMotion(element2, style, options?.reducedMotion === true);
-  applyVisualOverlays(element2, style, partDomId);
+  applyVisualOverlays(
+    element2,
+    style,
+    partDomId,
+    options?.reducedMotion ? void 0 : options?.selectionTokens
+  );
   return element2;
 }
 var DEFAULT_SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -27827,11 +27834,12 @@ function applyMotion(el, style, reducedMotion) {
     }
   }
 }
-function applyVisualOverlays(el, style, partDomId) {
+function applyVisualOverlays(el, style, partDomId, selectionTokens) {
+  const selection = selectionTokens === void 0 ? void 0 : style.selectionEdges;
   const hasEdgeRules = style.edgeRules !== void 0 && style.edgeRules !== null && Boolean(
     style.edgeRules.top || style.edgeRules.right || style.edgeRules.bottom || style.edgeRules.left
   );
-  const needsRelative = style.gradient !== void 0 || style.gradientStroke !== void 0 || hasEdgeRules || style.notch !== void 0 || style.glow !== void 0 || style.focusRing !== void 0 && style.focusRing !== null || style.decorations !== void 0 && style.decorations.length > 0;
+  const needsRelative = style.gradient !== void 0 || style.gradientStroke !== void 0 || hasEdgeRules || selection !== void 0 || style.notch !== void 0 || style.glow !== void 0 || style.focusRing !== void 0 && style.focusRing !== null || style.decorations !== void 0 && style.decorations.length > 0;
   if (!needsRelative) return;
   el.relative();
   if (style.gradient !== void 0) {
@@ -27846,8 +27854,8 @@ function applyVisualOverlays(el, style, partDomId) {
       el.child(div10().id(`${partDomId}-gradient-stroke`).absolute().inset_0().child(strokeNode));
     }
   }
-  if (hasEdgeRules && style.edgeRules !== void 0 && style.edgeRules !== null) {
-    appendEdgeRuleOverlays(el, style.edgeRules, partDomId);
+  if (hasEdgeRules || selection) {
+    appendEdgeRuleOverlays(el, style.edgeRules, partDomId, selection, selectionTokens);
   }
   if (style.notch !== void 0) {
     const notchLayer = buildNotchOverlay(style.notch, `${partDomId}-notch`);
@@ -27872,18 +27880,17 @@ function applyVisualOverlays(el, style, partDomId) {
     el.child(buildFocusRingOverlay(style.focusRing, `${partDomId}-focus-ring`));
   }
 }
-function appendEdgeRuleOverlays(el, edges, partDomId) {
-  if (edges.top !== void 0 && edges.top !== null) {
-    el.child(buildSingleEdgeOverlay(edges.top, "top", `${partDomId}-edge-top`));
-  }
-  if (edges.right !== void 0 && edges.right !== null) {
-    el.child(buildSingleEdgeOverlay(edges.right, "right", `${partDomId}-edge-right`));
-  }
-  if (edges.bottom !== void 0 && edges.bottom !== null) {
-    el.child(buildSingleEdgeOverlay(edges.bottom, "bottom", `${partDomId}-edge-bottom`));
-  }
-  if (edges.left !== void 0 && edges.left !== null) {
-    el.child(buildSingleEdgeOverlay(edges.left, "left", `${partDomId}-edge-left`));
+var EDGE_SIDES = ["top", "right", "bottom", "left"];
+function appendEdgeRuleOverlays(el, edges, partDomId, selection, tokens) {
+  for (const side of EDGE_SIDES) {
+    const active = edges?.[side];
+    const rule = active ?? selection?.[side];
+    if (!rule) continue;
+    const bar = buildSingleEdgeOverlay(rule, side, `${partDomId}-edge-${side}`);
+    if (selection?.[side] && tokens) {
+      bar.opacity(active ? tokens.opacity.full : tokens.opacity.transparent).transition("opacity", { duration: tokens.motion.fastMs, easing: "ease-out" });
+    }
+    el.child(bar);
   }
 }
 function buildSingleEdgeOverlay(rule, side, overlayId) {
@@ -28397,7 +28404,11 @@ function renderPart(options) {
     },
     NEUTRAL_SKIN
   );
-  applySkinStyle(el, resolvedStyle, domId, { reducedMotion: effectiveReducedMotion });
+  const selectable = resolvedStyle.selectionEdges && part.role !== "gridcell" && part.attrs["aria-checked"] === void 0 && (part.attrs["aria-selected"] !== void 0 || part.attrs["aria-pressed"] !== void 0 || part.key.length > 0 && typeof stateRecord.selected === "boolean");
+  applySkinStyle(el, resolvedStyle, domId, {
+    reducedMotion: effectiveReducedMotion,
+    selectionTokens: selectable ? env.tokens : void 0
+  });
   if (options.styleOverride !== void 0) {
     applySkinStyle(el, options.styleOverride, `${domId}-override`, {
       reducedMotion: effectiveReducedMotion

@@ -207,6 +207,8 @@ export interface SkinPartStyle {
   readonly borderStyle?: 'solid' | 'dashed' | undefined;
   /** Independent per-side colored stroke overlays without shifting layout. */
   readonly edgeRules?: SkinEdgeRules | null | undefined;
+  /** Selection-only strokes, kept available for native fades in both directions. */
+  readonly selectionEdges?: SkinEdgeRules | undefined;
   readonly gradientStroke?: SkinGradientStroke | undefined;
   readonly radius?: number | SkinCornerRadii | undefined;
   readonly notch?: SkinNotchSpec | undefined;
@@ -445,6 +447,8 @@ export function resolvePartStyle(
     }
   }
 
+  const selectionEdges = rule.states?.selected?.edgeRules;
+  if (selectionEdges) acc = { ...acc, selectionEdges };
   queryCache.set(cacheKey, acc);
   return acc;
 }

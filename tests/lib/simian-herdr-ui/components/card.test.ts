@@ -145,7 +145,11 @@ describe('components/card', () => {
       expect(roleOfNode(triggerBefore)).toBe('button');
       expect(tabStopInfoOf(triggerBefore)).toEqual({ tabIndex: 0, tabStop: true });
       expect(attrOfNode(triggerBefore, 'aria-pressed')).toBe('false');
-      expect(findNodeById(view.root(), 'card-select-select-trigger-edge-left')).toBeNull();
+      expect(
+        findNodeById(view.root(), 'card-select-select-trigger-edge-left')?.calls.find(
+          (c) => c.method === 'opacity',
+        )?.args[0],
+      ).toBe(0);
 
       view.click('card-select-select-trigger');
       const triggerSelected = findNodeById(view.root(), 'card-select-select-trigger');
@@ -153,7 +157,16 @@ describe('components/card', () => {
       if (triggerSelected === null) return;
       expect(attrOfNode(triggerSelected, 'aria-pressed')).toBe('true');
       expect(attrOfNode(triggerSelected, 'data-selected')).toBe('');
-      expect(findNodeById(view.root(), 'card-select-select-trigger-edge-left')).not.toBeNull();
+      expect(
+        findNodeById(view.root(), 'card-select-select-trigger-edge-left')?.calls.find(
+          (c) => c.method === 'opacity',
+        )?.args[0],
+      ).toBe(1);
+      expect(
+        findNodeById(view.root(), 'card-select-select-trigger-edge-left')?.calls.find(
+          (c) => c.method === 'transition',
+        )?.args[0],
+      ).toBe('opacity');
 
       view.focus('card-select-select-trigger');
       view.pressKey('Enter');
