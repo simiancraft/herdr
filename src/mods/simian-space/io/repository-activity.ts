@@ -1,6 +1,7 @@
 import { checking, exec } from 'herdr';
+import { keepNewestMoments, readRepositoryMoment } from '../model/factory/repository-moments.ts';
 import { isNonNegativeSafeInt, isRecord } from '../model/guards.ts';
-import type { RepositoryActivity } from '../model/types.ts';
+import type { RepositoryActivity, RepositoryMoment } from '../model/types.ts';
 import type { ExecFn } from './github.ts';
 
 interface Source {
@@ -13,11 +14,18 @@ interface Source {
 const SEARCH = `query($queryText:String!,$after:String){
  search(query:$queryText,type:ISSUE,first:100,after:$after){
  issueCount pageInfo{hasNextPage endCursor}
- nodes{... on PullRequest{id mergedAt} ... on Issue{id closedAt}}
+ nodes{
+ ... on PullRequest{id mergedAt number title url repository{nameWithOwner}}
+ ... on Issue{id closedAt number title url repository{nameWithOwner}}
+ }
  }
 }`;
 
-/** Count only complete results. Never store raw records or combine a partial page with a previous read. */
+/**
+ * Count only complete results. Never store raw records or combine a partial page with a previous
+ * read. Keep the newest moments (time, repository, number, cleaned title, GitHub address) from
+ * the same pages; a node whose details cannot be read drops the list, never the counts.
+ */
 export async function readRepositoryActivity(
   repositories: readonly string[],
   source: Source,
@@ -38,6 +46,8 @@ export async function readRepositoryActivity(
     readAt: source.now,
     latest: null,
   };
+  const moments: RepositoryMoment[] = [];
+  let momentsDamaged = false;
   const deadline = Date.now() + 30000;
   const scopes: string[] = [];
   for (const repo of new Set(repositories.map((r) => r.toLowerCase()))) {
@@ -88,6 +98,13 @@ export async function readRepositoryActivity(
           while (index > 0 && (days[index] ?? 0) > at) index--;
           result[kind][index] = (result[kind][index] ?? 0) + 1;
           result.latest = Math.max(result.latest ?? 0, at);
+          const moment = readRepositoryMoment(
+            kind === 'merged' ? 'merged-pull-request' : 'closed-issue',
+            item,
+            at,
+          );
+          if (moment === null) momentsDamaged = true;
+          else moments.push(moment);
         }
         if (pageInfo.hasNextPage === false && seen.size - initial === expected) break;
         if (
@@ -102,5 +119,5 @@ export async function readRepositoryActivity(
       }
     }
   }
-  return result;
+  return momentsDamaged ? result : { ...result, moments: keepNewestMoments(moments) };
 }

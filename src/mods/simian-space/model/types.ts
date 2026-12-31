@@ -323,11 +323,38 @@ interface LineActivity {
   total: number;
 }
 
+export type RepositoryMomentKind = 'merged-pull-request' | 'closed-issue';
+
+/** One merged pull request or closed issue, at the time GitHub reported for it. */
+export interface RepositoryMoment {
+  readonly kind: RepositoryMomentKind;
+  readonly atMs: number;
+  /** `owner/name` as GitHub reported it. */
+  readonly repository: string;
+  readonly number: number;
+  /** Control characters removed, at most 160 characters. */
+  readonly title: string;
+  /** Only an `https://github.com/` address; null when GitHub gave anything else. */
+  readonly url: string | null;
+}
+
+/** The newest moments of one complete read, newest first. */
+export interface RepositoryMoments {
+  readonly items: readonly RepositoryMoment[];
+  /** True when older moments of the same read were left out to keep only the newest. */
+  readonly olderLeftOut: boolean;
+}
+
 export interface RepositoryActivity {
   merged: number[];
   closed: number[];
   readAt: number;
   latest: number | null;
+  /**
+   * Absent when the times were not kept (a read from before they were, or a damaged list):
+   * the times are unknown, which never means that nothing merged or closed.
+   */
+  moments?: RepositoryMoments;
 }
 export interface Factory {
   repositoryActivity?: RepositoryActivity | null;
