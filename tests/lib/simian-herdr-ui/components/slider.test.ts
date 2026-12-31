@@ -140,6 +140,52 @@ describe('components/slider', () => {
     }
   });
 
+  test('drags from a thumb edge across repaints, clamps outside, and stops on release', () => {
+    const changes: [number, string][] = [];
+    const view = mountKit((ctx) =>
+      renderSlider(ctx, {
+        id: 'drag',
+        ariaLabel: 'Output',
+        defaultValue: 50,
+        trackWidthPx: 114,
+        step: 10,
+        onValueChange: (value, details) => changes.push([value, details.reason]),
+      }),
+    );
+    const track = () => findNodeById(view.root(), 'drag-track') as unknown as RecordedNode;
+    const cx = makeFakeContext();
+    const point = (x: number) => ({ position: { x, y: 0 }, local_position: { x, y: -22 } });
+    try {
+      track().mouseDown.get('left')?.({ ...point(62), button: 'left' }, cx);
+      view.rerender();
+      expect(changes).toEqual([]);
+      const move = (x: number) => {
+        const fn = track().calls.find((c) => c.method === 'on_window_mouse_move')?.args[0];
+        if (typeof fn !== 'function') throw new Error('Expected active drag observer');
+        fn({ ...point(x), pressed_button: 'left' }, cx);
+        view.rerender();
+      };
+      move(84);
+      move(150);
+      move(-10);
+      expect(changes).toEqual([
+        [70, 'drag'],
+        [100, 'drag'],
+        [0, 'drag'],
+      ]);
+      const up = track().calls.find((c) => c.method === 'on_window_mouse_up')?.args[1];
+      if (typeof up !== 'function') throw new Error('Expected window release observer');
+      up({ ...point(-10), button: 'left' }, cx);
+      view.rerender();
+      expect(track().calls.some((c) => c.method === 'on_window_mouse_move')).toBe(false);
+      const hover = track().calls.find((c) => c.method === 'on_mouse_move')?.args[0];
+      if (typeof hover === 'function') hover({ ...point(60), pressed_button: 'left' }, cx);
+      expect(changes).toHaveLength(3);
+    } finally {
+      view.dispose();
+    }
+  });
+
   test('snaps track pointer clicks to nearest step and positions whole thumb at min, mid, and max', () => {
     const tokens = resolveKitTokens();
     const defaultTrackW = tokens.space.s32 * 5;

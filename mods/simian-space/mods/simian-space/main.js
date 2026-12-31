@@ -23849,6 +23849,16 @@ function slider(t) {
       states: { disabled: { textColor: c.disabled } }
     },
     track: {
+      base: {
+        height: t.density.regular.hitH,
+        justifyContent: "center",
+        flexShrink: 0,
+        cursor: "pointer"
+      },
+      densities: { compact: { height: t.density.compact.hitH } },
+      states: { readonly: { cursor: "default" }, disabled: { cursor: "not-allowed" } }
+    },
+    rail: {
       base: { ...rail, position: "relative", flexShrink: 0, bg: c.well, cursor: "pointer" },
       states: { readonly: { cursor: "default" }, disabled: { bg: c.rule, cursor: "not-allowed" } }
     },
@@ -32419,6 +32429,16 @@ function buildNeutralSliderSkin(t) {
     },
     track: {
       base: {
+        height: t.density.regular.hitH,
+        justifyContent: "center",
+        flexShrink: 0,
+        cursor: "pointer"
+      },
+      densities: { compact: { height: t.density.compact.hitH } },
+      states: { readonly: { cursor: "default" }, disabled: { cursor: "not-allowed" } }
+    },
+    rail: {
+      base: {
         position: "relative",
         height: t.control.sliderTrackH,
         bg: t.colors.well,
@@ -36374,7 +36394,15 @@ function renderPart(options) {
       reducedMotion: effectiveReducedMotion
     });
   }
-  wirePartEvents(el, instance, part, partAddress, env.host, options.notifyOnActivation);
+  wirePartEvents(
+    el,
+    instance,
+    part,
+    partAddress,
+    env.host,
+    options.notifyOnActivation,
+    options.windowDrag
+  );
   if ((options.glyphOrientation !== void 0 || resolvedStyle.glyph?.text !== void 0) && options.children === void 0) {
     el.child(renderSkinGlyph(resolvedStyle, options.glyphOrientation));
   }
@@ -36525,7 +36553,7 @@ function deriveSkinStates(part, stateRecord, isFocused, extraStates) {
   }
   return [...states];
 }
-function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivation = false) {
+function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivation = false, windowDrag = false) {
   const needsKeyHandler = part.onKeyDown !== void 0 || part.hasPress && part.focusMode !== void 0;
   if (part.hasPress) {
     el.on_click((clickEv, cx) => {
@@ -36598,19 +36626,23 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
   }
   if (part.onPointerUp !== void 0) {
     const ptrUpFn = part.onPointerUp;
-    el.on_mouse_up("left", (ev, cx) => {
+    const up = (ev, cx) => {
       const revBefore = instance.store.version();
       ptrUpFn(toKitPointerButtonEvent(ev, cx));
       notifyIfChangedOrPending(instance, revBefore, cx);
-    });
+    };
+    if (windowDrag) el.on_window_mouse_up("left", up);
+    else el.on_mouse_up("left", up);
   }
   if (part.onPointerMove !== void 0) {
     const ptrMoveFn = part.onPointerMove;
-    el.on_mouse_move((ev, cx) => {
+    const move = (ev, cx) => {
       const revBefore = instance.store.version();
       ptrMoveFn(toKitPointerMoveEvent(ev, cx));
       notifyIfChangedOrPending(instance, revBefore, cx);
-    });
+    };
+    if (windowDrag) el.on_window_mouse_move(move);
+    else el.on_mouse_move(move);
   }
   if (part.onHoverChange !== void 0) {
     const hoverFn = part.onHoverChange;
@@ -45133,6 +45165,7 @@ var sliderPrimitive = definePrimitive({
     return {
       ...base,
       value,
+      dragOffset: null,
       initialValue: clampNumber(options.defaultValue ?? value, base.min, base.max)
     };
   },
@@ -45141,6 +45174,7 @@ var sliderPrimitive = definePrimitive({
     const base = buildSliderSlice(options);
     return {
       ...base,
+      dragOffset: base.disabled || base.readOnly ? null : current.dragOffset,
       value: clampNumber(options.value ?? current.value, base.min, base.max),
       ...options.defaultValue !== void 0 ? { initialValue: clampNumber(options.defaultValue, base.min, base.max) } : {}
     };
@@ -45172,7 +45206,7 @@ var sliderPrimitive = definePrimitive({
       stepBy: (delta, details) => commit(change.latest("value") + delta, true, details, "step-key"),
       setToMin: (details) => commit(context.store.get().min, false, details, "step-key"),
       setToMax: (details) => commit(context.store.get().max, false, details, "step-key"),
-      setFromPointer: (localX) => {
+      setFromPointer: (localX, reason = "track-press") => {
         const { min, max, trackWidthPx, thumbSizePx } = context.store.get();
         const ratio = clampNumber(
           (localX - thumbSizePx / 2) / Math.max(1, trackWidthPx - thumbSizePx),
@@ -45180,7 +45214,7 @@ var sliderPrimitive = definePrimitive({
           1
         );
         const raw = ratio <= 0 ? min : ratio >= 1 ? max : min + ratio * (max - min);
-        return commit(raw, ratio > 0 && ratio < 1, { reason: "track-press", source: "pointer" });
+        return commit(raw, ratio > 0 && ratio < 1, { reason, source: "pointer" });
       },
       reset: () => {
         if (context.isControlled("value")) return false;
@@ -45209,12 +45243,33 @@ var sliderPrimitive = definePrimitive({
       role: "presentation",
       state: projectSliderPartState,
       on: {
-        pointerDown: (event, { api }) => {
-          if (event.localX === void 0) return;
+        pointerDown: (event, { api, state, store }) => {
+          if (event.localX === void 0 || state.disabled || state.readOnly) return;
           event.stopPropagation();
-          api.setFromPointer(event.localX);
+          const radius2 = state.thumbSizePx / 2;
+          const center2 = radius2 + Math.round(api.getRatio() * (state.trackWidthPx - state.thumbSizePx));
+          const offset = event.localX - center2;
+          const onThumb = Math.abs(offset) <= radius2;
+          store.set({ dragOffset: onThumb ? offset : 0 });
+          if (!onThumb) api.setFromPointer(event.localX);
+        },
+        pointerMove: (event, { api, state, store }) => {
+          if (state.dragOffset === null) return;
+          if (event.button !== "left") {
+            store.set({ dragOffset: null });
+            return;
+          }
+          if (event.localX !== void 0)
+            api.setFromPointer(event.localX - state.dragOffset, "drag");
+        },
+        pointerUp: (_event, { store, state }) => {
+          if (state.dragOffset !== null) store.set({ dragOffset: null });
         }
       }
+    }),
+    rail: slot({
+      role: "presentation",
+      state: projectSliderPartState
     }),
     fill: slot({
       role: "presentation",
@@ -45279,15 +45334,28 @@ function renderSlider(context, options) {
   const trackEl = renderPart({
     ...shared,
     part: instance.part("track"),
+    container: "column",
+    windowDrag: instance.getState().dragOffset !== null,
     styleOverride: { width: trackWidth },
     children: [
-      renderPart({ ...shared, part: instance.part("fill"), styleOverride: { width: fillWidth } }),
       renderPart({
         ...shared,
-        part: instance.part("thumb"),
-        focused,
-        tooltip: tooltip2,
-        styleOverride: { position: "absolute", inset: { left: thumbLeft, top: thumbTop } }
+        part: instance.part("rail"),
+        styleOverride: { width: trackWidth },
+        children: [
+          renderPart({
+            ...shared,
+            part: instance.part("fill"),
+            styleOverride: { width: fillWidth }
+          }),
+          renderPart({
+            ...shared,
+            part: instance.part("thumb"),
+            focused,
+            tooltip: tooltip2,
+            styleOverride: { position: "absolute", inset: { left: thumbLeft, top: thumbTop } }
+          })
+        ]
       })
     ]
   });
@@ -61295,7 +61363,7 @@ var SLIDER_CATALOGUE_ENTRY = {
   title: "Slider",
   category: "basics",
   summary: "Set a value within a range.",
-  parts: ["root", "label", "track", "fill", "thumb", "value", "spinner"],
+  parts: ["root", "label", "track", "rail", "fill", "thumb", "value", "spinner"],
   scenes: [
     {
       id: "slider-extremes",
@@ -61307,7 +61375,7 @@ var SLIDER_CATALOGUE_ENTRY = {
           renderSlider(ctx, {
             id: "sink-slider-min",
             label: "Minimum",
-            value: 0,
+            defaultValue: 0,
             min: 0,
             max: 100,
             formatValue: formatPercent2
@@ -61315,7 +61383,7 @@ var SLIDER_CATALOGUE_ENTRY = {
           renderSlider(ctx, {
             id: "sink-slider-mid",
             label: "Midpoint",
-            value: 50,
+            defaultValue: 50,
             min: 0,
             max: 100,
             formatValue: formatPercent2
@@ -61323,7 +61391,7 @@ var SLIDER_CATALOGUE_ENTRY = {
           renderSlider(ctx, {
             id: "sink-slider-max",
             label: "Maximum",
-            value: 100,
+            defaultValue: 100,
             min: 0,
             max: 100,
             formatValue: formatPercent2
@@ -61334,7 +61402,7 @@ var SLIDER_CATALOGUE_ENTRY = {
     {
       id: "slider-interactive",
       title: "Step size",
-      description: "Click the track or use the arrow keys. Audio gain moves in steps of 5%.",
+      description: "Drag the thumb, click the track, or use the arrow keys. Audio gain moves in steps of 5%.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex99().id("scene-slider-interactive").gap(tokens.space.s8).children([

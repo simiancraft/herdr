@@ -77,6 +77,8 @@ export interface RenderPartOptions {
   readonly focused?: boolean | undefined;
   readonly extraStates?: readonly SkinStateKey[] | undefined;
   readonly styleOverride?: SkinPartStyle | undefined;
+  /** Observe movement and release outside the part during an active drag. */
+  readonly windowDrag?: boolean | undefined;
   readonly notifyOnActivation?: boolean | undefined;
   readonly tooltip?: string | undefined;
   readonly glyphOrientation?: SkinGlyphOrientation | undefined;
@@ -306,7 +308,15 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
     });
   }
 
-  wirePartEvents(el, instance, part, partAddress, env.host, options.notifyOnActivation);
+  wirePartEvents(
+    el,
+    instance,
+    part,
+    partAddress,
+    env.host,
+    options.notifyOnActivation,
+    options.windowDrag,
+  );
 
   if (
     (options.glyphOrientation !== undefined || resolvedStyle.glyph?.text !== undefined) &&
@@ -505,6 +515,7 @@ function wirePartEvents(
   partAddress: string,
   host: KitHost | undefined,
   notifyOnActivation = false,
+  windowDrag = false,
 ): void {
   const needsKeyHandler =
     part.onKeyDown !== undefined || (part.hasPress && part.focusMode !== undefined);
@@ -588,20 +599,24 @@ function wirePartEvents(
 
   if (part.onPointerUp !== undefined) {
     const ptrUpFn = part.onPointerUp;
-    el.on_mouse_up('left', (ev: MouseButtonEvent, cx: Context) => {
+    const up = (ev: MouseButtonEvent, cx: Context) => {
       const revBefore = instance.store.version();
       ptrUpFn(toKitPointerButtonEvent(ev, cx));
       notifyIfChangedOrPending(instance, revBefore, cx);
-    });
+    };
+    if (windowDrag) el.on_window_mouse_up('left', up);
+    else el.on_mouse_up('left', up);
   }
 
   if (part.onPointerMove !== undefined) {
     const ptrMoveFn = part.onPointerMove;
-    el.on_mouse_move((ev: MouseMoveEvent, cx: Context) => {
+    const move = (ev: MouseMoveEvent, cx: Context) => {
       const revBefore = instance.store.version();
       ptrMoveFn(toKitPointerMoveEvent(ev, cx));
       notifyIfChangedOrPending(instance, revBefore, cx);
-    });
+    };
+    if (windowDrag) el.on_window_mouse_move(move);
+    else el.on_mouse_move(move);
   }
 
   if (part.onHoverChange !== undefined) {

@@ -61,6 +61,16 @@ export function buildNeutralSliderSkin(t: KitTokens): ComponentSkinParts {
     },
     track: {
       base: {
+        height: t.density.regular.hitH,
+        justifyContent: 'center',
+        flexShrink: 0,
+        cursor: 'pointer',
+      },
+      densities: { compact: { height: t.density.compact.hitH } },
+      states: { readonly: { cursor: 'default' }, disabled: { cursor: 'not-allowed' } },
+    },
+    rail: {
+      base: {
         position: 'relative',
         height: t.control.sliderTrackH,
         bg: t.colors.well,
