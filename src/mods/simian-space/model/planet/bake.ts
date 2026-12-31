@@ -7,7 +7,7 @@ import { encodePngRows } from './png-rows.ts';
 /** Include in disk cache keys. Bump when texture or sphere bytes can change.
  * The matching versioned digest fixture covers both bake outputs.
  */
-export const PLANET_BAKE_VERSION = 'relief-1';
+export const PLANET_BAKE_VERSION = 'relief-2';
 
 /** Periodic terrain and weather from the shared flat graph. */
 export function createPlanetBake(

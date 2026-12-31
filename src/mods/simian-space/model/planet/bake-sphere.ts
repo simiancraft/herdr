@@ -1,5 +1,6 @@
 import { encodeRgbaPng } from '../body/png.ts';
 import { type PlanetDefinition, range } from './definition.ts';
+import { encodePngRows } from './png-rows.ts';
 import { resolvePlanet } from './resolve.ts';
 
 /** Cache by definition and raster size. All lengths remain in the 896-unit viewBox. */
@@ -38,7 +39,7 @@ export function createPlanetSphereBake(
       }
     }
     yield;
-    const mapPng = encodeRgbaPng(size, size, map);
+    const mapPng = yield* encodePngRows(size, size, map);
     // Legacy adapter still writes these fields; framePlanet no longer reads them.
     const placeholder = encodeRgbaPng(1, 1, new Uint8Array(4));
     output = { size, map: mapPng, light: placeholder, air: placeholder, glint: placeholder };
