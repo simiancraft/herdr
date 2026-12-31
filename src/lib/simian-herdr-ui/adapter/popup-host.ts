@@ -12,7 +12,7 @@ import type { Context, NativeElement } from 'gpui-kit';
 import type { PopupAnchor } from '../behaviors/popup.ts';
 import type { KitHost } from './host.ts';
 import { enterOverlay, type OverlayMotion } from './overlay-motion.ts';
-import { collectZoneEscapeHandlers } from './tab-order.ts';
+import { collectZoneEscapeHandlers, collectZoneTabStops } from './tab-order.ts';
 
 export interface AnchoredPopupRenderOptions {
   readonly id: string;
@@ -21,24 +21,31 @@ export interface AnchoredPopupRenderOptions {
   readonly open: boolean;
   readonly surface: NativeElement | null;
   readonly anchor?: PopupAnchor | undefined;
+  readonly anchorVisible?: boolean | undefined;
   readonly dismissOnOutsidePress?: boolean | undefined;
   readonly onOutsidePress?: (() => boolean) | undefined;
 }
 
 /**
  * Mounts an anchored floating `Popup` around `trigger`, attaching `surface` via
- * `.content(surface)` only while `open` is `true` and wiring outside-press dismissal.
+ * `.content(surface)` only while `open` is `true` and its anchor is inside any
+ * enclosing scroll viewport, and wiring outside-press dismissal.
  */
 export function renderAnchoredPopup(options: AnchoredPopupRenderOptions): NativeElement {
   const anchor: PopupAnchor = options.anchor ?? 'bottom_left';
   const popup = Popup.new(options.id, options.trigger).anchor(anchor);
   const host = options.motion?.env.host;
   const escapeLayerId = `popup:${options.id}`;
+  const anchorVisible =
+    options.anchorVisible !== false && options.motion?.env.anchorVisible !== false;
 
-  if (options.motion) {
+  if (options.motion && (!options.open || anchorVisible)) {
     enterOverlay(options.motion, options.id, options.open ? options.surface : null, 'popup');
   }
-  if (!options.open || options.surface === null) {
+  if (!options.open || options.surface === null || !anchorVisible) {
+    if (!anchorVisible && options.open && options.surface !== null && host !== undefined) {
+      host.unregisterTabStops(collectZoneTabStops(options.surface));
+    }
     host?.releaseEscapeLayer(escapeLayerId);
     return popup;
   }

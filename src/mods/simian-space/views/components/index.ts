@@ -7,12 +7,13 @@
  */
 
 import { h_flex, type ScrollHandle, v_flex } from 'gpui-base';
-import { div, type NativeElement } from 'gpui-kit';
+import { type Context, div, type NativeElement } from 'gpui-kit';
 import type { KitHost } from '../../../../lib/simian-herdr-ui/adapter/host.ts';
 import {
   type KitRenderContext,
   resolveRenderEnvironment,
 } from '../../../../lib/simian-herdr-ui/adapter/render-part.ts';
+import type { ScrollAnchorTracker } from '../../../../lib/simian-herdr-ui/adapter/scroll-culling.ts';
 import { KIT_CATALOGUE } from '../../../../lib/simian-herdr-ui/catalogue.ts';
 import { renderButton } from '../../../../lib/simian-herdr-ui/components/button/button.ts';
 import type {
@@ -28,6 +29,7 @@ import {
 } from '../../../../lib/simian-herdr-ui/kitchen-sink.ts';
 import type { KitDensity, KitSkin } from '../../../../lib/simian-herdr-ui/skins/contract.ts';
 import type { KitTokens } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { SPACE } from '../../ui/tokens.ts';
 import { componentsScreenLayout } from './layout.ts';
 import { renderComponentsEntryCard } from './parts/entry-card.ts';
 import { renderComponentsHeader } from './parts/header.ts';
@@ -48,6 +50,8 @@ export interface ComponentsTabProps {
   readonly pageSize?: number | undefined;
   readonly platformLabel?: string | undefined;
   readonly entries?: readonly KitCatalogueEntry[] | undefined;
+  readonly scrollTracker?: ScrollAnchorTracker | undefined;
+  readonly onScrollActivity?: ((cx: Context) => void) | undefined;
 }
 
 /** Chassis entry point for the sixth rail tab (`Components`, key `6`). */
@@ -186,28 +190,43 @@ function renderHydratedComponentsCatalogue(
         : 0;
   const totalScenes = catalogueIndex.totalScenes;
 
+  const scrollHandle = props?.scrollHandle;
+  const scrollTracker = props?.scrollTracker;
   const entriesZoneIndex = totalPages > 1 ? 4 : 3;
   const captureScrollItemIndex = (): number | null => {
-    const handle = props?.scrollHandle;
-    if (handle === null || handle === undefined) return null;
-    return handle.offset().y > 0 ? entriesZoneIndex : 0;
+    if (scrollHandle === null || scrollHandle === undefined) return null;
+    return scrollHandle.offset().y > 0 ? entriesZoneIndex : 0;
   };
   const restoreScrollItemIndex = (index: number): void => {
-    const handle = props?.scrollHandle;
-    if (handle === null || handle === undefined || index <= 0) return;
-    handle.scroll_to_item(index);
+    if (scrollHandle === null || scrollHandle === undefined || index <= 0) return;
+    scrollHandle.scroll_to_item(index);
+  };
+  const resetPageScroll = (): void => {
+    scrollHandle?.scroll_to_item(0);
+    scrollTracker?.resetScrollOffset();
   };
 
   const onSelectCategory =
     browserInstance !== null
-      ? (cat: KitComponentCategory | 'all') => browserInstance.api.setCategory(cat)
+      ? (cat: KitComponentCategory | 'all') => {
+          resetPageScroll();
+          browserInstance.api.setCategory(cat);
+        }
       : undefined;
   const onSelectComponent =
     browserInstance !== null
-      ? (id: string | null) => browserInstance.api.setSelectedId(id)
+      ? (id: string | null) => {
+          resetPageScroll();
+          browserInstance.api.setSelectedId(id);
+        }
       : undefined;
   const onPageChange =
-    browserInstance !== null ? (page: number) => browserInstance.api.setPage(page) : undefined;
+    browserInstance !== null
+      ? (page: number) => {
+          resetPageScroll();
+          browserInstance.api.setPage(page);
+        }
+      : undefined;
   const onDensityChange =
     browserInstance !== null
       ? (density: KitDensity) => browserInstance.api.setDensity(density)
@@ -222,6 +241,8 @@ function renderHydratedComponentsCatalogue(
       ? () => browserInstance.api.clearQuery(restoreScrollItemIndex)
       : undefined;
 
+  scrollTracker?.beginPass(SPACE.s14);
+
   const headerZone = renderComponentsHeader({
     tokens: baseEnv.tokens,
     skin: baseEnv.skin,
@@ -232,6 +253,7 @@ function renderHydratedComponentsCatalogue(
     sceneCount: totalScenes,
     platformLabel: props?.platformLabel,
   });
+  scrollTracker?.observeChromeBand('chrome:header', headerZone, SPACE.s12, scrollHandle);
 
   const controlsZone = renderComponentsToolbar({
     ctx,
@@ -249,6 +271,7 @@ function renderHydratedComponentsCatalogue(
     onSelectCategory,
     onDensityChange,
   });
+  scrollTracker?.observeChromeBand('chrome:controls', controlsZone, SPACE.s12, scrollHandle);
 
   const paginationZone =
     totalPages > 1
@@ -263,6 +286,9 @@ function renderHydratedComponentsCatalogue(
           onPageChange,
         })
       : null;
+  if (paginationZone !== null) {
+    scrollTracker?.observeChromeBand('chrome:pagination', paginationZone, SPACE.s12, scrollHandle);
+  }
 
   const jumpBarZone =
     isFiltering && categoryEntries.length === 0
@@ -278,6 +304,9 @@ function renderHydratedComponentsCatalogue(
           selectedId,
           onSelectComponent,
         });
+  if (jumpBarZone !== null) {
+    scrollTracker?.observeChromeBand('chrome:jumpBar', jumpBarZone, SPACE.s12, scrollHandle);
+  }
 
   const entriesZone =
     isFiltering && pageEntries.length === 0
@@ -296,12 +325,17 @@ function renderHydratedComponentsCatalogue(
           .w_full()
           .gap(baseEnv.tokens.space.s12)
           .children(
-            pageEntries.map((entry) =>
-              renderComponentsEntryCard({
+            pageEntries.map((entry, idx) => {
+              if (idx > 0) {
+                scrollTracker?.advance(baseEnv.tokens.space.s12);
+              }
+              return renderComponentsEntryCard({
                 ctx,
                 tokens: baseEnv.tokens,
                 skin: baseEnv.skin,
                 entry,
+                scrollTracker,
+                scrollHandle,
                 // Keep multi-card canvas and filtered-search pages light (< 16 ms per keypress).
                 // A single match or a direct jump still mounts every example.
                 onShowAll:
@@ -311,8 +345,8 @@ function renderHydratedComponentsCatalogue(
                   onSelectComponent
                     ? () => onSelectComponent(entry.id)
                     : undefined,
-              }),
-            ),
+              });
+            }),
           );
 
   return componentsScreenLayout({
@@ -321,7 +355,14 @@ function renderHydratedComponentsCatalogue(
     jumpBarZone,
     paginationZone,
     entriesZone,
-    scrollHandle: props?.scrollHandle,
+    scrollHandle,
+    onViewportSizeChange:
+      scrollTracker !== undefined
+        ? (size, sizeCx) => {
+            scrollTracker.recordViewportWindowHeight(size.height, scrollHandle, sizeCx);
+          }
+        : undefined,
+    onScrollActivity: props?.onScrollActivity,
   });
 }
 

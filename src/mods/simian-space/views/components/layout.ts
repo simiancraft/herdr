@@ -4,7 +4,7 @@
  */
 
 import { type ScrollHandle, v_flex } from 'gpui-base';
-import type { NativeElement } from 'gpui-kit';
+import type { Context, NativeElement } from 'gpui-kit';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import { SPACE } from '../../ui/tokens.ts';
 
@@ -15,6 +15,10 @@ export interface ComponentsScreenLayoutZones {
   readonly paginationZone: NativeElement | null;
   readonly entriesZone: NativeElement;
   readonly scrollHandle?: ScrollHandle | null | undefined;
+  readonly onViewportSizeChange?:
+    | ((size: { width: number; height: number }, cx: Context) => void)
+    | undefined;
+  readonly onScrollActivity?: ((cx: Context) => void) | undefined;
 }
 
 /** Arranges the Components screen zones inside a scrollable column. */
@@ -27,7 +31,7 @@ export function componentsScreenLayout(zones: ComponentsScreenLayoutZones): Nati
     zones.entriesZone,
   ].filter((zone): zone is NativeElement => zone !== null);
 
-  return v_flex()
+  const root = v_flex()
     .id('components-screen-root')
     .relative()
     .size_full()
@@ -41,4 +45,28 @@ export function componentsScreenLayout(zones: ComponentsScreenLayoutZones): Nati
         itemZones: scrollItems,
       }),
     );
+
+  if (zones.onViewportSizeChange !== undefined) {
+    const onViewportSizeChange = zones.onViewportSizeChange;
+    root.on_size_change((size, cx) => {
+      onViewportSizeChange(size, cx);
+    });
+  }
+  if (zones.onScrollActivity !== undefined) {
+    const onScrollActivity = zones.onScrollActivity;
+    root
+      .on_scroll_wheel((_ev, cx) => {
+        onScrollActivity(cx);
+      })
+      .on_window_mouse_move((ev, cx) => {
+        if (ev.pressed_button === 'left') {
+          onScrollActivity(cx);
+        }
+      })
+      .on_window_mouse_up('left', (_ev, cx) => {
+        onScrollActivity(cx);
+      });
+  }
+
+  return root;
 }

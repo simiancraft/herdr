@@ -422,4 +422,39 @@ describe('components/popover', () => {
       }
     }
   });
+
+  test('omits floating surface while anchorVisible is false and restores it when scrolled into view', () => {
+    let anchorVisible = false;
+    const controller = createPopoverController();
+    const view = mountKit((ctx) =>
+      renderPopover(
+        { ...ctx, anchorVisible },
+        {
+          id: 'pop-scroll',
+          defaultOpen: true,
+          controller,
+          triggerLabel: 'Node telemetry',
+          title: 'Cluster node 04',
+          content: 'Live worker telemetry',
+        },
+      ),
+    );
+
+    try {
+      expect(controller.call((api) => api.isOpen())).toBe(true);
+      expect(findNodeById(view.root(), 'pop-scroll-trigger')).not.toBeNull();
+      expect(findNodeById(view.root(), 'pop-scroll-surface')).toBeNull();
+
+      anchorVisible = true;
+      view.rerender();
+      expect(findNodeById(view.root(), 'pop-scroll-surface')).not.toBeNull();
+
+      anchorVisible = false;
+      view.rerender();
+      expect(controller.call((api) => api.isOpen())).toBe(true);
+      expect(findNodeById(view.root(), 'pop-scroll-surface')).toBeNull();
+    } finally {
+      view.dispose();
+    }
+  });
 });

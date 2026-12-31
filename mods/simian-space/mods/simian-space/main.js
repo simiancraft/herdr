@@ -29931,7 +29931,8 @@ function resolveRenderEnvironment(ctx) {
     skin: ctx?.skin ?? NEUTRAL_SKIN,
     host: ctx?.host,
     density: ctx?.density,
-    reducedMotion: ctx?.reducedMotion === true
+    reducedMotion: ctx?.reducedMotion === true,
+    anchorVisible: ctx?.anchorVisible !== false
   };
 }
 function mountPrimitive(primitive, options, env, explicitInstance) {
@@ -39423,6 +39424,244 @@ function renderFactoryZone(frame3, deps) {
 // src/mods/simian-space/runtime/components-controller.ts
 import { ScrollHandle } from "gpui-base";
 
+// src/lib/simian-herdr-ui/adapter/scroll-culling.ts
+var SIZE_EPSILON_PX = 0.5;
+var DEFAULT_MAX_INSET_PX = 12;
+var INSET_RATIO = 0.25;
+var MAX_EDGE_MARGIN_PX = 8;
+var EDGE_MARGIN_RATIO = 0.05;
+function createScrollAnchorTracker() {
+  const rawHeights = /* @__PURE__ */ new Map();
+  const passSteps = [];
+  let viewportWindowHeight = 0;
+  let scrollOffsetY = 0;
+  let scrollViewportHeight = 0;
+  let passCursorY = 0;
+  let passCursorKnown = true;
+  const resolveScale = () => {
+    if (scrollViewportHeight > 0 && viewportWindowHeight > 0) {
+      const ratio = viewportWindowHeight / scrollViewportHeight;
+      return Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+    }
+    return 1;
+  };
+  const resolveViewportHeight = () => scrollViewportHeight > 0 ? scrollViewportHeight : viewportWindowHeight;
+  const readLogicalHeight = (key, scale) => {
+    const raw = rawHeights.get(key);
+    if (raw === void 0) {
+      return void 0;
+    }
+    return raw / scale;
+  };
+  const evaluateAnchorAt = (geometry, bandTop, cursorKnown, scale, viewportHeight) => {
+    const bandHeight = readLogicalHeight(geometry.bandKey, scale);
+    if (viewportHeight <= 0) {
+      return {
+        visible: true,
+        nextCursorY: bandTop + (bandHeight ?? 0),
+        nextCursorKnown: cursorKnown && bandHeight !== void 0
+      };
+    }
+    const viewTop = scrollOffsetY;
+    const viewBottom = scrollOffsetY + viewportHeight;
+    const edgeMargin = Math.min(MAX_EDGE_MARGIN_PX, viewportHeight * EDGE_MARGIN_RATIO);
+    if (!cursorKnown) {
+      return {
+        visible: true,
+        nextCursorY: bandTop + (bandHeight ?? 0),
+        nextCursorKnown: false
+      };
+    }
+    if (bandTop >= viewBottom - edgeMargin) {
+      return {
+        visible: false,
+        nextCursorY: bandTop + (bandHeight ?? 0),
+        nextCursorKnown: bandHeight !== void 0
+      };
+    }
+    if (bandHeight === void 0) {
+      return {
+        visible: true,
+        nextCursorY: bandTop,
+        nextCursorKnown: false
+      };
+    }
+    const bandBottom = bandTop + bandHeight;
+    if (bandBottom <= viewTop + edgeMargin) {
+      return {
+        visible: false,
+        nextCursorY: bandBottom,
+        nextCursorKnown: true
+      };
+    }
+    const headHeight = geometry.headerKey !== void 0 ? readLogicalHeight(geometry.headerKey, scale) ?? 0 : 0;
+    const bodyTop = bandTop + (geometry.topChromePx ?? 0) + headHeight;
+    const bodyBottom = Math.max(bodyTop, bandBottom - (geometry.bottomChromePx ?? 0));
+    const bodySpan = bodyBottom - bodyTop;
+    const maxInset = geometry.innerInsetPx ?? DEFAULT_MAX_INSET_PX;
+    const inset = Math.min(maxInset, bodySpan * INSET_RATIO);
+    const triggerTop = bodyTop + inset;
+    const triggerBottom = bodyBottom - inset;
+    const visible2 = triggerBottom > viewTop + edgeMargin && triggerTop < viewBottom - edgeMargin;
+    return {
+      visible: visible2,
+      nextCursorY: bandBottom,
+      nextCursorKnown: true
+    };
+  };
+  const hasVisibilityDrift = () => {
+    const viewportHeight = resolveViewportHeight();
+    if (viewportHeight <= 0) {
+      return false;
+    }
+    const scale = resolveScale();
+    let cursorY = 0;
+    let cursorKnown = true;
+    for (const step of passSteps) {
+      if (step.kind === "advance") {
+        cursorY += step.deltaPx;
+      } else if (step.kind === "chrome") {
+        const h = readLogicalHeight(step.key, scale);
+        if (h === void 0) {
+          cursorKnown = false;
+        } else {
+          cursorY += h + step.gapAfterPx;
+        }
+      } else {
+        const evaluated = evaluateAnchorAt(
+          step.geometry,
+          cursorY,
+          cursorKnown,
+          scale,
+          viewportHeight
+        );
+        if (evaluated.visible !== step.renderedVisible) {
+          return true;
+        }
+        cursorY = evaluated.nextCursorY;
+        cursorKnown = evaluated.nextCursorKnown;
+      }
+    }
+    return false;
+  };
+  const pullHandleMetrics = (handle) => {
+    if (handle === void 0 || handle === null) {
+      return false;
+    }
+    const rawOffset = handle.offset().y;
+    const vpHeight = handle.viewport_size().height;
+    const contentHeight = handle.content_size().height;
+    const maxOffset = vpHeight > 0 && contentHeight > vpHeight ? contentHeight - vpHeight : rawOffset;
+    const clampedOffset = Math.max(0, Math.min(rawOffset, maxOffset));
+    const changed = Math.abs(clampedOffset - scrollOffsetY) >= SIZE_EPSILON_PX || vpHeight > 0 && Math.abs(vpHeight - scrollViewportHeight) >= SIZE_EPSILON_PX;
+    scrollOffsetY = clampedOffset;
+    if (vpHeight > 0) {
+      scrollViewportHeight = vpHeight;
+    }
+    return changed;
+  };
+  const recordBandSize = (key, rawHeightPx, handle, cx) => {
+    if (!Number.isFinite(rawHeightPx) || rawHeightPx < 0) {
+      return;
+    }
+    const prev = rawHeights.get(key);
+    const heightChanged = prev === void 0 || Math.abs(prev - rawHeightPx) >= SIZE_EPSILON_PX;
+    if (heightChanged) {
+      rawHeights.set(key, rawHeightPx);
+    }
+    const scrollChanged = pullHandleMetrics(handle);
+    if ((heightChanged || scrollChanged) && hasVisibilityDrift()) {
+      cx?.notify();
+    }
+  };
+  return {
+    beginPass: (paddingTopPx) => {
+      passSteps.length = 0;
+      passCursorY = paddingTopPx;
+      passCursorKnown = true;
+      if (paddingTopPx !== 0) {
+        passSteps.push({ kind: "advance", deltaPx: paddingTopPx });
+      }
+    },
+    advance: (deltaPx) => {
+      if (deltaPx === 0) {
+        return;
+      }
+      passCursorY += deltaPx;
+      passSteps.push({ kind: "advance", deltaPx });
+    },
+    observeChromeBand: (key, element2, gapAfterPx, handle) => {
+      element2.on_size_change((size2, cx) => {
+        recordBandSize(key, size2.height, handle, cx);
+      });
+      passSteps.push({ kind: "chrome", key, gapAfterPx });
+      const scale = resolveScale();
+      const h = readLogicalHeight(key, scale);
+      if (h === void 0) {
+        passCursorKnown = false;
+      } else {
+        passCursorY += h + gapAfterPx;
+      }
+    },
+    resolveAnchorBandVisible: (geometry) => {
+      const scale = resolveScale();
+      const viewportHeight = resolveViewportHeight();
+      const evaluated = evaluateAnchorAt(
+        geometry,
+        passCursorY,
+        passCursorKnown,
+        scale,
+        viewportHeight
+      );
+      passSteps.push({
+        kind: "anchor",
+        geometry,
+        renderedVisible: evaluated.visible
+      });
+      passCursorY = evaluated.nextCursorY;
+      passCursorKnown = evaluated.nextCursorKnown;
+      return evaluated.visible;
+    },
+    attachAnchorHeaderObserver: (geometry, headerElement, handle) => {
+      if (geometry.headerKey !== void 0) {
+        const headerKey = geometry.headerKey;
+        headerElement.on_size_change((size2, cx) => {
+          recordBandSize(headerKey, size2.height, handle, cx);
+        });
+      }
+    },
+    attachAnchorBandObserver: (geometry, bandElement, handle) => {
+      bandElement.on_size_change((size2, cx) => {
+        recordBandSize(geometry.bandKey, size2.height, handle, cx);
+      });
+    },
+    recordViewportWindowHeight: (windowHeightPx, handle, cx) => {
+      if (!Number.isFinite(windowHeightPx) || windowHeightPx <= 0) {
+        return false;
+      }
+      const viewportChanged = Math.abs(windowHeightPx - viewportWindowHeight) >= SIZE_EPSILON_PX;
+      viewportWindowHeight = windowHeightPx;
+      const scrollChanged = pullHandleMetrics(handle);
+      if ((viewportChanged || scrollChanged) && hasVisibilityDrift()) {
+        cx?.notify();
+        return true;
+      }
+      return false;
+    },
+    syncScroll: (handle, cx) => {
+      pullHandleMetrics(handle);
+      if (hasVisibilityDrift()) {
+        cx?.notify();
+        return true;
+      }
+      return false;
+    },
+    resetScrollOffset: () => {
+      scrollOffsetY = 0;
+    }
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/shared.ts
 function frame(t) {
   return {
@@ -44536,10 +44775,14 @@ function renderAnchoredPopup(options) {
   const popup = Popup.new(options.id, options.trigger).anchor(anchor);
   const host2 = options.motion?.env.host;
   const escapeLayerId = `popup:${options.id}`;
-  if (options.motion) {
+  const anchorVisible = options.anchorVisible !== false && options.motion?.env.anchorVisible !== false;
+  if (options.motion && (!options.open || anchorVisible)) {
     enterOverlay(options.motion, options.id, options.open ? options.surface : null, "popup");
   }
-  if (!options.open || options.surface === null) {
+  if (!options.open || options.surface === null || !anchorVisible) {
+    if (!anchorVisible && options.open && options.surface !== null && host2 !== void 0) {
+      host2.unregisterTabStops(collectZoneTabStops(options.surface));
+    }
     host2?.releaseEscapeLayer(escapeLayerId);
     return popup;
   }
@@ -88379,7 +88622,7 @@ function componentsScreenLayout(zones) {
     zones.jumpBarZone,
     zones.entriesZone
   ].filter((zone) => zone !== null);
-  return v_flex133().id("components-screen-root").relative().size_full().child(
+  const root = v_flex133().id("components-screen-root").relative().size_full().child(
     scrollArea({
       id: "components-screen-scroll",
       handle: zones.scrollHandle,
@@ -88389,49 +88632,86 @@ function componentsScreenLayout(zones) {
       itemZones: scrollItems
     })
   );
+  if (zones.onViewportSizeChange !== void 0) {
+    const onViewportSizeChange = zones.onViewportSizeChange;
+    root.on_size_change((size2, cx) => {
+      onViewportSizeChange(size2, cx);
+    });
+  }
+  if (zones.onScrollActivity !== void 0) {
+    const onScrollActivity = zones.onScrollActivity;
+    root.on_scroll_wheel((_ev, cx) => {
+      onScrollActivity(cx);
+    }).on_window_mouse_move((ev, cx) => {
+      if (ev.pressed_button === "left") {
+        onScrollActivity(cx);
+      }
+    }).on_window_mouse_up("left", (_ev, cx) => {
+      onScrollActivity(cx);
+    });
+  }
+  return root;
 }
 
 // src/mods/simian-space/views/components/parts/entry-card.ts
 import { h_flex as h_flex129, v_flex as v_flex134 } from "gpui-base";
 import { div as div181 } from "gpui-kit";
 function renderComponentsEntryCard(props2) {
-  const { ctx, tokens: t, skin, entry } = props2;
+  const { ctx, tokens: t, skin, entry, scrollTracker, scrollHandle } = props2;
   const skinStatus = resolveEntrySkinStatus(skin, entry.id);
-  return v_flex134().id(`components-entry-${entry.id}`).w_full().bg(t.colors.glass).border(t.stroke.hairline).border_color(t.colors.border).child(
-    v_flex134().gap(t.space.s4).bg(t.colors.plate).px(t.space.s16).py(t.space.s12).child(
-      h_flex129().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
-        h_flex129().flex_wrap().gap(t.space.s8).items_center().child(displayTitle(entry.title, 12, t.colors.foreground)).when(
-          Boolean(props2.onShowAll),
-          (el) => el.child(
-            renderButton(ctx, {
-              id: `components-examples-${entry.id}`,
-              label: `All examples (${entry.scenes.length})`,
-              size: "xs",
-              variant: "subtle",
-              onPress: props2.onShowAll
-            })
-          )
-        ).child(
-          div181().id(`components-skin-badge-${entry.id}`).px(t.space.s6).py(t.space.s2).bg(skinStatus.skinned ? t.colors.accentSubtle : t.colors.raised).text_size(t.fontSize.xs).text_color(skinStatus.skinned ? t.colors.accent : t.colors.soft).child(skinStatus.label)
+  scrollTracker?.advance(t.stroke.hairline);
+  const cardHeaderEl = v_flex134().id(`components-entry-header-${entry.id}`).gap(t.space.s4).bg(t.colors.plate).px(t.space.s16).py(t.space.s12).child(
+    h_flex129().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
+      h_flex129().flex_wrap().gap(t.space.s8).items_center().child(displayTitle(entry.title, 12, t.colors.foreground)).when(
+        Boolean(props2.onShowAll),
+        (el) => el.child(
+          renderButton(ctx, {
+            id: `components-examples-${entry.id}`,
+            label: `All examples (${entry.scenes.length})`,
+            size: "xs",
+            variant: "subtle",
+            onPress: props2.onShowAll
+          })
         )
       ).child(
-        div181().text_size(t.fontSize.xs).text_color(t.colors.dim).id(`components-parts-${entry.id}`).tooltip(entry.parts.join(" · ")).child(`${KIT_CATEGORY_LABELS[entry.category]} · ${entry.parts.length} parts`)
+        div181().id(`components-skin-badge-${entry.id}`).px(t.space.s6).py(t.space.s2).bg(skinStatus.skinned ? t.colors.accentSubtle : t.colors.raised).text_size(t.fontSize.xs).text_color(skinStatus.skinned ? t.colors.accent : t.colors.soft).child(skinStatus.label)
       )
     ).child(
-      div181().font_family(HEADING_FONT2).text_size(t.fontSize.md).text_color(t.colors.soft).child(entry.summary)
+      div181().text_size(t.fontSize.xs).text_color(t.colors.dim).id(`components-parts-${entry.id}`).tooltip(entry.parts.join(" · ")).child(`${KIT_CATEGORY_LABELS[entry.category]} · ${entry.parts.length} parts`)
     )
-  ).children(
-    (props2.onShowAll ? entry.scenes.slice(0, 1) : entry.scenes).map(
-      (scene) => renderEntryScene(ctx, t, scene)
-    )
+  ).child(
+    div181().font_family(HEADING_FONT2).text_size(t.fontSize.md).text_color(t.colors.soft).child(entry.summary)
   );
+  scrollTracker?.observeChromeBand(
+    `entry-head:${entry.id}`,
+    cardHeaderEl,
+    t.space.s0,
+    scrollHandle
+  );
+  const visibleScenes = props2.onShowAll ? entry.scenes.slice(0, 1) : entry.scenes;
+  const sceneElements = visibleScenes.map(
+    (scene) => renderEntryScene(ctx, t, scene, scrollTracker, scrollHandle)
+  );
+  scrollTracker?.advance(t.stroke.hairline);
+  return v_flex134().id(`components-entry-${entry.id}`).w_full().bg(t.colors.glass).border(t.stroke.hairline).border_color(t.colors.border).child(cardHeaderEl).children(sceneElements);
 }
-function renderEntryScene(ctx, t, scene) {
-  return v_flex134().id(`components-scene-${scene.id}`).w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s10).border_t(t.stroke.hairline).border_color(t.colors.border).child(
-    v_flex134().gap(t.space.s2).child(
-      div181().font_family(HEADING_FONT2).text_size(t.fontSize.title).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(scene.title)
-    ).child(div181().text_size(t.fontSize.sm).text_color(t.colors.soft).child(scene.description))
-  ).child(scene.render(ctx));
+function renderEntryScene(ctx, t, scene, scrollTracker, scrollHandle) {
+  const bandGeometry = {
+    bandKey: `scene:${scene.id}`,
+    headerKey: `scene-head:${scene.id}`,
+    topChromePx: t.stroke.hairline + t.space.s12 + t.space.s10,
+    bottomChromePx: t.space.s12,
+    innerInsetPx: t.space.s12
+  };
+  const anchorVisible = scrollTracker !== void 0 ? scrollTracker.resolveAnchorBandVisible(bandGeometry) : true;
+  const sceneCtx = anchorVisible ? ctx : { ...ctx, anchorVisible: false };
+  const sceneHeadEl = v_flex134().id(`components-scene-head-${scene.id}`).gap(t.space.s2).child(
+    div181().font_family(HEADING_FONT2).text_size(t.fontSize.title).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(scene.title)
+  ).child(div181().text_size(t.fontSize.sm).text_color(t.colors.soft).child(scene.description));
+  scrollTracker?.attachAnchorHeaderObserver(bandGeometry, sceneHeadEl, scrollHandle);
+  const sceneEl = v_flex134().id(`components-scene-${scene.id}`).w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s10).border_t(t.stroke.hairline).border_color(t.colors.border).child(sceneHeadEl).child(scene.render(sceneCtx));
+  scrollTracker?.attachAnchorBandObserver(bandGeometry, sceneEl, scrollHandle);
+  return sceneEl;
 }
 
 // src/mods/simian-space/views/components/parts/header.ts
@@ -88713,23 +88993,37 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
   const selectedEntry = selectedId !== null ? catalogueIndex.entryById.get(selectedId) : void 0;
   const totalMatching = isFiltering ? selectedId !== null && categoryEntries.some((entry) => entry.id === selectedId) ? 1 : categoryEntries.length : selectedId === null ? categoryEntries.length : selectedEntry !== void 0 && (activeCategory === "all" || selectedEntry.category === activeCategory) ? 1 : 0;
   const totalScenes = catalogueIndex.totalScenes;
+  const scrollHandle = props2?.scrollHandle;
+  const scrollTracker = props2?.scrollTracker;
   const entriesZoneIndex = totalPages > 1 ? 4 : 3;
   const captureScrollItemIndex = () => {
-    const handle = props2?.scrollHandle;
-    if (handle === null || handle === void 0) return null;
-    return handle.offset().y > 0 ? entriesZoneIndex : 0;
+    if (scrollHandle === null || scrollHandle === void 0) return null;
+    return scrollHandle.offset().y > 0 ? entriesZoneIndex : 0;
   };
   const restoreScrollItemIndex = (index) => {
-    const handle = props2?.scrollHandle;
-    if (handle === null || handle === void 0 || index <= 0) return;
-    handle.scroll_to_item(index);
+    if (scrollHandle === null || scrollHandle === void 0 || index <= 0) return;
+    scrollHandle.scroll_to_item(index);
   };
-  const onSelectCategory = browserInstance !== null ? (cat) => browserInstance.api.setCategory(cat) : void 0;
-  const onSelectComponent = browserInstance !== null ? (id) => browserInstance.api.setSelectedId(id) : void 0;
-  const onPageChange = browserInstance !== null ? (page) => browserInstance.api.setPage(page) : void 0;
+  const resetPageScroll = () => {
+    scrollHandle?.scroll_to_item(0);
+    scrollTracker?.resetScrollOffset();
+  };
+  const onSelectCategory = browserInstance !== null ? (cat) => {
+    resetPageScroll();
+    browserInstance.api.setCategory(cat);
+  } : void 0;
+  const onSelectComponent = browserInstance !== null ? (id) => {
+    resetPageScroll();
+    browserInstance.api.setSelectedId(id);
+  } : void 0;
+  const onPageChange = browserInstance !== null ? (page) => {
+    resetPageScroll();
+    browserInstance.api.setPage(page);
+  } : void 0;
   const onDensityChange = browserInstance !== null ? (density) => browserInstance.api.setDensity(density) : void 0;
   const onQueryChange = browserInstance !== null ? (next) => browserInstance.api.setQuery(next, captureScrollItemIndex, restoreScrollItemIndex) : void 0;
   const onClearSearch = browserInstance !== null ? () => browserInstance.api.clearQuery(restoreScrollItemIndex) : void 0;
+  scrollTracker?.beginPass(SPACE.s14);
   const headerZone = renderComponentsHeader({
     tokens: baseEnv.tokens,
     skin: baseEnv.skin,
@@ -88740,6 +89034,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     sceneCount: totalScenes,
     platformLabel: props2?.platformLabel
   });
+  scrollTracker?.observeChromeBand("chrome:header", headerZone, SPACE.s12, scrollHandle);
   const controlsZone = renderComponentsToolbar({
     ctx,
     tokens: baseEnv.tokens,
@@ -88756,6 +89051,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     onSelectCategory,
     onDensityChange
   });
+  scrollTracker?.observeChromeBand("chrome:controls", controlsZone, SPACE.s12, scrollHandle);
   const paginationZone = totalPages > 1 ? renderComponentsPagination({
     ctx,
     tokens: baseEnv.tokens,
@@ -88766,6 +89062,9 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     totalMatching,
     onPageChange
   }) : null;
+  if (paginationZone !== null) {
+    scrollTracker?.observeChromeBand("chrome:pagination", paginationZone, SPACE.s12, scrollHandle);
+  }
   const jumpBarZone = isFiltering && categoryEntries.length === 0 ? null : renderComponentsJumpBar({
     ctx,
     tokens: baseEnv.tokens,
@@ -88775,6 +89074,9 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     selectedId,
     onSelectComponent
   });
+  if (jumpBarZone !== null) {
+    scrollTracker?.observeChromeBand("chrome:jumpBar", jumpBarZone, SPACE.s12, scrollHandle);
+  }
   const entriesZone = isFiltering && pageEntries.length === 0 ? renderNoMatchesState({
     ctx,
     tokens: baseEnv.tokens,
@@ -88784,17 +89086,22 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     onClear: onClearSearch,
     onShowAllKinds: onSelectCategory !== void 0 ? () => onSelectCategory("all") : void 0
   }) : v_flex137().id("components-entries-list").w_full().gap(baseEnv.tokens.space.s12).children(
-    pageEntries.map(
-      (entry) => renderComponentsEntryCard({
+    pageEntries.map((entry, idx) => {
+      if (idx > 0) {
+        scrollTracker?.advance(baseEnv.tokens.space.s12);
+      }
+      return renderComponentsEntryCard({
         ctx,
         tokens: baseEnv.tokens,
         skin: baseEnv.skin,
         entry,
+        scrollTracker,
+        scrollHandle,
         // Keep multi-card canvas and filtered-search pages light (< 16 ms per keypress).
         // A single match or a direct jump still mounts every example.
         onShowAll: pageEntries.length > 1 && (isFiltering || entry.category === "canvas-and-charts") && entry.scenes.length > 1 && onSelectComponent ? () => onSelectComponent(entry.id) : void 0
-      })
-    )
+      });
+    })
   );
   return componentsScreenLayout({
     headerZone,
@@ -88802,7 +89109,11 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     jumpBarZone,
     paginationZone,
     entriesZone,
-    scrollHandle: props2?.scrollHandle
+    scrollHandle,
+    onViewportSizeChange: scrollTracker !== void 0 ? (size2, sizeCx) => {
+      scrollTracker.recordViewportWindowHeight(size2.height, scrollHandle, sizeCx);
+    } : void 0,
+    onScrollActivity: props2?.onScrollActivity
   });
 }
 function renderNoMatchesState(params) {
@@ -88833,10 +89144,13 @@ function renderNoMatchesState(params) {
 }
 
 // src/mods/simian-space/runtime/components-controller.ts
+var SCROLL_SYNC_DELAY_MS = 16;
 var ComponentsController = class {
   host = createKitHost();
   tokens = simianSpaceTokens();
+  scrollTracker = createScrollAnchorTracker();
   scrollHandle = null;
+  scrollFollowUpTask = null;
   init() {
     if (this.scrollHandle === null) {
       this.scrollHandle = ScrollHandle.new();
@@ -88854,8 +89168,28 @@ var ComponentsController = class {
   renderCanvas(reducedMotion, canvasWidth) {
     return renderComponentsTab({
       ...this.renderContext(reducedMotion, canvasWidth),
-      scrollHandle: this.scrollHandle
+      scrollHandle: this.scrollHandle,
+      scrollTracker: this.scrollTracker,
+      onScrollActivity: (cx) => this.handleScrollActivity(cx)
     });
+  }
+  syncScroll(cx) {
+    return this.scrollTracker.syncScroll(this.scrollHandle, cx);
+  }
+  handleScrollActivity(cx) {
+    this.syncScroll(cx);
+    if (typeof cx.spawn !== "function") {
+      return;
+    }
+    this.scrollFollowUpTask?.cancel();
+    const task = cx.spawn(async (asyncCx) => {
+      await asyncCx.sleep(SCROLL_SYNC_DELAY_MS);
+      if (this.scrollFollowUpTask === task) {
+        this.scrollFollowUpTask = null;
+        this.syncScroll(asyncCx);
+      }
+    });
+    this.scrollFollowUpTask = task;
   }
   hasFocus() {
     return this.host.hasFocusedPart();
@@ -88873,9 +89207,13 @@ var ComponentsController = class {
     return this.host.focusBoundary(edge, cx);
   }
   moveFocus(direction, cx) {
-    return this.host.moveFocus(direction, cx);
+    const res = this.host.moveFocus(direction, cx);
+    this.handleScrollActivity(cx);
+    return res;
   }
   close() {
+    this.scrollFollowUpTask?.cancel();
+    this.scrollFollowUpTask = null;
     this.scrollHandle?.release();
     this.scrollHandle = null;
     this.host.dispose();
@@ -104668,6 +105006,7 @@ var SimianSpace = class extends View {
         this.skies.flush(tickCx);
         if (this.showsWorlds()) this.worlds.flush(tickCx);
         this.explorer.flush(tickCx);
+        if (cameraFields(this.nav.camera).tab === "components") this.components.syncScroll(tickCx);
       });
     }
   }

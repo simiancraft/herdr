@@ -67,6 +67,8 @@ export interface KitRenderContext {
   readonly host?: KitHost | undefined;
   readonly density?: KitDensity | undefined;
   readonly reducedMotion?: boolean | undefined;
+  /** False when an enclosing scroll container knows the anchor lies outside its viewport. */
+  readonly anchorVisible?: boolean | undefined;
 }
 
 export interface RenderPartOptions {
@@ -290,6 +292,7 @@ export function resolveRenderEnvironment(ctx?: KitRenderContext): {
   readonly host: KitHost | undefined;
   readonly density: KitDensity | undefined;
   readonly reducedMotion: boolean;
+  readonly anchorVisible: boolean;
 } {
   return {
     tokens: ctx?.tokens ?? resolveKitTokens(),
@@ -297,6 +300,7 @@ export function resolveRenderEnvironment(ctx?: KitRenderContext): {
     host: ctx?.host,
     density: ctx?.density,
     reducedMotion: ctx?.reducedMotion === true,
+    anchorVisible: ctx?.anchorVisible !== false,
   };
 }
 

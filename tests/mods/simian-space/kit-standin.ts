@@ -43,6 +43,13 @@ export interface RecordedNode {
   scrollWheel: Handler | null;
 }
 
+const parentedPassByNode = new WeakMap<object, number>();
+let currentHostRenderPassId = 0;
+
+function isParentedInCurrentHostPass(obj: object): boolean {
+  return hostRenderDepth > 0 && parentedPassByNode.get(obj) === currentHostRenderPassId;
+}
+
 function appendChild(node: RecordedNode, value: unknown): void {
   if (value === null || value === undefined || typeof value === 'boolean') return;
   if (typeof value === 'string' || typeof value === 'number') {
@@ -54,7 +61,18 @@ function appendChild(node: RecordedNode, value: unknown): void {
     for (const item of value) appendChild(node, item);
     return;
   }
-  if (typeof value === 'object') node.childNodes.push(value as RecordedNode);
+  if (typeof value === 'object') {
+    const childObj = value as RecordedNode;
+    if (hostRenderDepth > 0 && typeof childObj.kind === 'string') {
+      if (isParentedInCurrentHostPass(childObj)) {
+        throw new Error(
+          `element '${childObj.kind}' was already added to a parent; elements are single-use values`,
+        );
+      }
+      parentedPassByNode.set(childObj, currentHostRenderPassId);
+    }
+    node.childNodes.push(childObj);
+  }
 }
 
 export interface VirtualListViewport {
@@ -229,12 +247,22 @@ export function createNode(
       if (prop in handlers) {
         const fn = handlers[prop];
         return (...args: unknown[]) => {
+          if (isParentedInCurrentHostPass(proxy)) {
+            throw new Error(
+              `element '${node.kind}' was already added to a parent; elements are single-use values`,
+            );
+          }
           renderCounters.hostCalls += 1;
           return fn?.(...args);
         };
       }
       if (prop in target) return target[prop];
       return (...args: unknown[]) => {
+        if (isParentedInCurrentHostPass(proxy)) {
+          throw new Error(
+            `element '${node.kind}' was already added to a parent; elements are single-use values`,
+          );
+        }
         renderCounters.hostCalls += 1;
         node.calls.push({ method: prop, args });
         return proxy;
@@ -364,6 +392,9 @@ let hostRenderDepth = 0;
 
 /** Runs `fn` inside a simulated host render pass where host-forbidden mutations throw. */
 export function runInHostRender<T>(fn: () => T): T {
+  if (hostRenderDepth === 0) {
+    currentHostRenderPassId += 1;
+  }
   hostRenderDepth += 1;
   try {
     return fn();

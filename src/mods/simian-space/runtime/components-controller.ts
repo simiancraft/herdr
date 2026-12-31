@@ -5,18 +5,26 @@
  */
 
 import { ScrollHandle } from 'gpui-base';
-import type { Context, NativeElement } from 'gpui-kit';
+import type { Context, NativeElement, Task } from 'gpui-kit';
 import { createKitHost, type KitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
 import type { KitRenderContext } from '../../../lib/simian-herdr-ui/adapter/render-part.ts';
+import {
+  createScrollAnchorTracker,
+  type ScrollAnchorTracker,
+} from '../../../lib/simian-herdr-ui/adapter/scroll-culling.ts';
 import type { KitTabMoveResult } from '../../../lib/simian-herdr-ui/adapter/tab-order.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { renderComponentsTab } from '../views/components/index.ts';
 
+const SCROLL_SYNC_DELAY_MS = 16;
+
 export class ComponentsController {
   private readonly host: KitHost = createKitHost();
   private readonly tokens = simianSpaceTokens();
+  private readonly scrollTracker: ScrollAnchorTracker = createScrollAnchorTracker();
   private scrollHandle: ScrollHandle | null = null;
+  private scrollFollowUpTask: Task | null = null;
 
   init(): void {
     if (this.scrollHandle === null) {
@@ -38,7 +46,29 @@ export class ComponentsController {
     return renderComponentsTab({
       ...this.renderContext(reducedMotion, canvasWidth),
       scrollHandle: this.scrollHandle,
+      scrollTracker: this.scrollTracker,
+      onScrollActivity: (cx) => this.handleScrollActivity(cx),
     });
+  }
+
+  syncScroll(cx?: Context): boolean {
+    return this.scrollTracker.syncScroll(this.scrollHandle, cx);
+  }
+
+  private handleScrollActivity(cx: Context): void {
+    this.syncScroll(cx);
+    if (typeof cx.spawn !== 'function') {
+      return;
+    }
+    this.scrollFollowUpTask?.cancel();
+    const task = cx.spawn(async (asyncCx) => {
+      await asyncCx.sleep(SCROLL_SYNC_DELAY_MS);
+      if (this.scrollFollowUpTask === task) {
+        this.scrollFollowUpTask = null;
+        this.syncScroll(asyncCx);
+      }
+    });
+    this.scrollFollowUpTask = task;
   }
 
   hasFocus(): boolean {
@@ -62,10 +92,14 @@ export class ComponentsController {
   }
 
   moveFocus(direction: 'next' | 'prev', cx: Context): KitTabMoveResult {
-    return this.host.moveFocus(direction, cx);
+    const res = this.host.moveFocus(direction, cx);
+    this.handleScrollActivity(cx);
+    return res;
   }
 
   close(): void {
+    this.scrollFollowUpTask?.cancel();
+    this.scrollFollowUpTask = null;
     this.scrollHandle?.release();
     this.scrollHandle = null;
     this.host.dispose();

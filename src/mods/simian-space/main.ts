@@ -237,6 +237,7 @@ export default class SimianSpace extends View {
         this.skies.flush(tickCx);
         if (this.showsWorlds()) this.worlds.flush(tickCx);
         this.explorer.flush(tickCx);
+        if (cameraFields(this.nav.camera).tab === 'components') this.components.syncScroll(tickCx);
       });
     }
   }
