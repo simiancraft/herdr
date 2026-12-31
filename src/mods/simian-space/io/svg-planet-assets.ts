@@ -1,10 +1,9 @@
 /**
  * Disk persistence for runtime-generated SVG filter-graph planets, static outer glow layers,
- * and bounded-ring moving weather frames under `${appHome()}/data/simian-space/planets/`.
+ * and pipelined rotation frames under `${appHome()}/data/simian-space/planets/`.
  *
  * Still planets and glow layers are written once per `(world, size)` and never rewritten
- * while weather moves. Moving weather frames use unique filenames and unlink stale frames
- * older than a few steps. No-op during `herdr-app check`.
+ * while weather moves. Each rotation frame has its own path until superseded. No-op during `herdr-app check`.
  */
 
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr provides bare 'fs/promises' rather than 'node:fs/promises'.
@@ -35,7 +34,7 @@ import {
 } from '../model/body/svg-planet-adapter.ts';
 
 const PLANETS_REL_DIR = 'data/simian-space/planets';
-const MAX_KEPT_MOTION_FILES_PER_SIZE = 4;
+
 const BAKED_INDEX_FILE = 'baked-index.json';
 
 export interface WrittenWeatherFrame {
@@ -61,14 +60,14 @@ export interface WrittenTurningLoadBatch {
 
 export class SvgPlanetAssetStore {
   private dirReady = false;
-  private diskIndexLoaded = false;
+  private diskIndex: Promise<void> | null = null;
   private readonly knownBakedFiles = new Set<string>();
   private readonly writtenContent = new Map<string, string>();
   private readonly entries = new Map<string, SvgPlanetAssetEntry>();
-  private readonly motionRings = new Map<SvgPlanetSizePx, string[]>();
+
   private readonly activeTurningFiles = new Set<string>();
   private readonly activeTurningLoadFiles = new Set<string>();
-  private motionSeq = 0;
+
   private turningSeq = 0;
   private turningLoadBatchSeq = 0;
 
@@ -79,9 +78,14 @@ export class SvgPlanetAssetStore {
   ): Promise<Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> | null> {
     if (checking()) return null;
     const out = {} as Record<SvgPlanetSizePx, SvgPlanetAssetEntry>;
+    // Reuse a complete bake at longitude zero. Previewing a world must never
+    // initiate a texture or sphere bake just to show a still.
+    const textures = await this.probeBakedTextures(def);
     for (const size of SVG_PLANET_SIZES) {
       await yieldFn();
-      const entry = await this.ensurePlanetAsset(def, size);
+      const sphere = textures ? await this.probeBakedSphere(def, size) : null;
+      const paths = textures && sphere ? { ...textures, ...sphere } : undefined;
+      const entry = await this.ensurePlanetAsset(def, size, true, paths);
       if (entry === null) return null;
       out[size] = entry;
     }
@@ -178,13 +182,20 @@ export class SvgPlanetAssetStore {
     def: SvgPlanetDefinition,
     size: SvgPlanetSizePx,
     includeGlow = true,
+    framePaths?: BakedPlanetFramePaths,
   ): Promise<SvgPlanetAssetEntry | null> {
     if (checking()) return null;
-    const id = assetId(def.key, size);
+    const baseId = assetId(def.key, size);
+    const id = framePaths ? `still-${hashPlanetDefinition(def)}-${size}` : baseId;
     const cached = this.entries.get(id);
     if (cached !== undefined && (!includeGlow || cached.glowPath.length > 0)) return cached;
 
-    const generated = cached === undefined ? generateHostPlanetSvg(def, size, 0) : null;
+    const generated =
+      cached !== undefined
+        ? null
+        : framePaths
+          ? generateHostTurningFrameSvg(def, 0, size, framePaths)
+          : generateHostPlanetSvg(def, size, 0);
     const fileName = `${id}.svg`;
     const writtenPlanet =
       generated !== null ? await this.writeIfChanged(fileName, generated.svg) : false;
@@ -194,7 +205,7 @@ export class SvgPlanetAssetStore {
     let writtenGlow = false;
     if (includeGlow && glowPath.length === 0) {
       const glow = generateHostPlanetGlowSvg(def, size);
-      const glowFileName = `glow-${id}.svg`;
+      const glowFileName = `glow-${baseId}.svg`;
       writtenGlow = await this.writeIfChanged(glowFileName, glow.svg);
       glowPath = `${PLANETS_REL_DIR}/${glowFileName}`;
       glowBytes = glow.bytes;
@@ -216,71 +227,10 @@ export class SvgPlanetAssetStore {
     return entry;
   }
 
-  /**
-   * Generates and writes one unique moving weather SVG frame for `(def, size, timeSec)`,
-   * unlinking frames older than `MAX_KEPT_MOTION_FILES_PER_SIZE` for that size.
-   */
-  async writeWeatherMotionFrame(
-    def: SvgPlanetDefinition,
-    size: SvgPlanetSizePx,
-    timeSec: number,
-  ): Promise<WrittenWeatherFrame | null> {
-    if (checking()) return null;
-    const dir = await this.ensureDir();
-    const generated = generateHostPlanetSvg(def, size, timeSec);
-    this.motionSeq += 1;
-    const fileName = `m-${assetId(def.key, size)}-${this.motionSeq}.svg`;
-    const fullPath = join(dir, fileName);
-
-    const t0 = nowPerfMs();
-    await writeFile(fullPath, generated.svg);
-    const writeMs = nowPerfMs() - t0;
-
-    let ring = this.motionRings.get(size);
-    if (ring === undefined) {
-      ring = [];
-      this.motionRings.set(size, ring);
-    }
-    ring.push(fileName);
-    while (ring.length > MAX_KEPT_MOTION_FILES_PER_SIZE) {
-      const stale = ring.shift();
-      if (stale !== undefined) {
-        unlink(join(dir, stale)).catch(() => {});
-      }
-    }
-
-    return {
-      path: `${PLANETS_REL_DIR}/${fileName}`,
-      generateMs: generated.generateMs,
-      writeMs,
-      bytes: generated.bytes,
-    };
-  }
-
-  /** Unlinks all tracked moving weather SVG files cleanly. */
-  cleanupMotionFrames(): void {
-    if (checking() || !this.dirReady) return;
-    const dir = join(appHome(), 'data', 'simian-space', 'planets');
-    for (const [size, ring] of [...this.motionRings.entries()]) {
-      while (ring.length > 0) {
-        const stale = ring.pop();
-        if (stale !== undefined) {
-          unlink(join(dir, stale)).catch(() => {});
-        }
-      }
-      this.motionRings.delete(size);
-    }
-  }
-
   /** Returns the exact number of tracked still, glow, and active motion SVG files on disk. */
   diskFileCount(): number {
-    let motionCount = 0;
-    for (const ring of this.motionRings.values()) {
-      motionCount += ring.length;
-    }
     return (
       this.writtenContent.size +
-      motionCount +
       this.knownBakedFiles.size +
       this.activeTurningFiles.size +
       this.activeTurningLoadFiles.size
@@ -541,9 +491,13 @@ export class SvgPlanetAssetStore {
     }
   }
 
-  private async loadDiskIndex(dir: string): Promise<void> {
-    if (this.diskIndexLoaded) return;
-    this.diskIndexLoaded = true;
+  private loadDiskIndex(dir: string): Promise<void> {
+    // Still and motion can request the same world in the same event turn.
+    this.diskIndex ??= this.readDiskIndex(dir);
+    return this.diskIndex;
+  }
+
+  private async readDiskIndex(dir: string): Promise<void> {
     try {
       const names = await readdir(dir);
       for (const name of names) {

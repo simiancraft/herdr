@@ -53,7 +53,7 @@ export interface DebugTabProps {
   readonly svgPlanets?: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> | null;
   readonly svgSeededPage?: SvgSeededPageResult | null;
   readonly svgDisplayedPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
-  readonly svgPendingPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
+  readonly svgPendingPaths?: Readonly<Record<SvgPlanetSizePx, readonly string[]>>;
   readonly svgTelemetry?: SvgWeatherTelemetry;
   readonly svgLoadTest?: SvgPlanetLoadTestResult | null;
   readonly turningDisplayedPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
@@ -127,7 +127,7 @@ function renderDebugHeader(
   const worldLabel = getSvgPlanetDefinition(state.svgWorld).label;
   const sectionNote =
     state.section === 'svg-planet'
-      ? `${worldLabel} · ${state.svgWeatherMoving ? 'Weather moving (0-60s)' : 'Still'} · ${state.svgGlowEnabled ? 'Glow on' : 'Glow off'}`
+      ? `${worldLabel} · ${state.svgWeatherMoving ? 'Rotating' : 'Still'} · ${state.svgGlowEnabled ? 'Glow on' : 'Glow off'}`
       : state.section === 'live-sphere'
         ? state.liveSphereCount > 1
           ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps`

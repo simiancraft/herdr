@@ -18,14 +18,14 @@ export type { PlanetDefinition, RGB, SeedRole };
 
 export type SvgPlanetSizePx = 256 | 96 | 32;
 export type SvgPlanetWorldId = 'ocean' | 'arid' | 'ice' | 'vesper';
-export type SvgWeatherSpeed = 1 | 4 | 16 | 64;
+export type SvgWeatherSpeed = 1 | 2 | 4 | 8;
 export type SvgLoadTestMode = 'presets' | 'distinct';
 export type TurningPeriodSec = 60 | 20 | 6;
 export type TurningPipelineDepth = 1 | 2 | 3;
 
 export const SVG_PLANET_SIZES: readonly SvgPlanetSizePx[] = [256, 96, 32];
 export const SVG_LOAD_TEST_SIZE_PX: SvgPlanetSizePx = 32;
-export const SVG_WEATHER_SPEED_OPTIONS: readonly SvgWeatherSpeed[] = [1, 4, 16, 64];
+export const SVG_WEATHER_SPEED_OPTIONS: readonly SvgWeatherSpeed[] = [1, 2, 4, 8];
 export const SVG_SEEDED_PAGE_SIZE = 12;
 export const SVG_SEEDED_TILE_SIZE_PX: SvgPlanetSizePx = 96;
 export const TURNING_PERIOD_OPTIONS: readonly TurningPeriodSec[] = [60, 20, 6];
@@ -36,18 +36,18 @@ export const BAKED_TEXTURE_WIDTH = 256;
 const BAKED_HASH_VERSION = PLANET_BAKE_VERSION.replace(/[^a-zA-Z0-9._-]+/g, '_');
 const SVG_WEATHER_DURATION_SEC = 60;
 const SVG_VIEWBOX_SIZE = 896;
-const SVG_STUDY_UNITS_PER_SEC = 1.5;
+export const SVG_TURN_SECONDS = 60;
 
 export const SVG_WEATHER_RATE_OPTIONS: Readonly<Record<SvgPlanetSizePx, readonly number[]>> = {
-  256: [0.5, 1, 2],
-  96: [2, 4, 6, 8],
-  32: [4, 6, 8, 10],
+  256: [6, 12, 24],
+  96: [6, 12, 24],
+  32: [6, 12, 24],
 };
 
 export const DEFAULT_SVG_WEATHER_RATES: Readonly<Record<SvgPlanetSizePx, number>> = {
-  256: 1,
-  96: 6,
-  32: 8,
+  256: 24,
+  96: 24,
+  32: 24,
 };
 
 export interface SvgPlanetDefinition {
@@ -87,12 +87,6 @@ export interface SvgPlanetAssetEntry {
   readonly written: boolean;
 }
 
-interface SvgPlanetSizeTelemetry {
-  readonly requestedHz: number;
-  readonly achievedHz: number;
-  readonly rasterWaitMs: number;
-}
-
 export interface SvgMotionKinematics {
   readonly pxPerSec: number;
   readonly pxPerStep: number;
@@ -102,8 +96,9 @@ export interface SvgWeatherTelemetry {
   readonly genMs: number;
   readonly writeMs: number;
   readonly filesOnDisk: number;
-  readonly weatherTimeSec: number;
-  readonly perSize: Readonly<Record<SvgPlanetSizePx, SvgPlanetSizeTelemetry>>;
+  readonly phase: number;
+  readonly progress: number;
+  readonly perSize: TurningTelemetry['perSize'];
 }
 
 export interface SvgPlanetLoadTestResult {
@@ -182,6 +177,7 @@ export interface TurningTelemetry {
   readonly bakeProgress: number;
   readonly baking: boolean;
   readonly frameScriptMs: number;
+  readonly frameWriteMs?: number;
   readonly filesOnDisk: number;
   readonly phase: number;
   readonly perSize: Readonly<Record<SvgPlanetSizePx, TurningSizeTelemetry>>;
@@ -227,24 +223,14 @@ export function buildSvgLoadTestDefinitions(count: number): readonly SvgPlanetDe
   return defs;
 }
 
-/** Maps monotonically increasing elapsed seconds onto a 0..60 s ping-pong weather study. */
-export function pingPongWeatherTime(elapsedSec: number): number {
-  if (!Number.isFinite(elapsedSec) || elapsedSec <= 0) return 0;
-  const cycle = SVG_WEATHER_DURATION_SEC * 2;
-  const pos = elapsedSec % cycle;
-  return pos <= SVG_WEATHER_DURATION_SEC ? pos : cycle - pos;
-}
-
-/**
- * Computes honest screen-pixel motion speed and per-step jump size from the generator's
- * 1.5 viewBox-units/s study rate in an 896-unit viewBox.
- */
+/** Peak projected surface speed at the centre of the equator. */
 export function computeSvgMotionKinematics(
   pixelSize: SvgPlanetSizePx,
   speed: SvgWeatherSpeed,
   stepRateHz: number,
 ): SvgMotionKinematics {
-  const pxPerSec = (SVG_STUDY_UNITS_PER_SEC * speed * pixelSize) / SVG_VIEWBOX_SIZE;
+  const radiusPx = (planetPresets.ocean.geometry.radius * pixelSize) / SVG_VIEWBOX_SIZE;
+  const pxPerSec = (2 * Math.PI * radiusPx * speed) / SVG_TURN_SECONDS;
   const safeHz = Math.max(0.05, stepRateHz);
   return {
     pxPerSec,

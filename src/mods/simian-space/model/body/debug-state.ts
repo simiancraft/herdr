@@ -160,6 +160,7 @@ export function needsSvgWeatherTimerSync(action: DebugAction): boolean {
     action.type === 'set-section' ||
     action.type === 'set-svg-world' ||
     action.type === 'set-svg-weather-moving' ||
+    action.type === 'set-svg-weather-speed' ||
     action.type === 'set-svg-weather-rate'
   );
 }

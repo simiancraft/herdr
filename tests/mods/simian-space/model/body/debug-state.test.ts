@@ -83,7 +83,7 @@ describe('debug screen state reducer', () => {
   test('SVG planet controls update world, glow, moving weather (enabling FPS HUD), and per-size step rates', () => {
     expect(needsSvgWeatherTimerSync({ type: 'set-svg-world', world: 'arid' })).toBe(true);
     expect(needsSvgWeatherTimerSync({ type: 'set-svg-weather-moving', moving: true })).toBe(true);
-    expect(needsSvgWeatherTimerSync({ type: 'set-svg-weather-rate', size: 256, rateHz: 2 })).toBe(
+    expect(needsSvgWeatherTimerSync({ type: 'set-svg-weather-rate', size: 256, rateHz: 12 })).toBe(
       true,
     );
     expect(needsSvgWeatherTimerSync({ type: 'toggle-svg-glow' })).toBe(false);
@@ -92,12 +92,12 @@ describe('debug screen state reducer', () => {
     expect(state.svgWorld).toBe('ocean');
     expect(state.svgGlowEnabled).toBe(true);
     expect(state.svgWeatherMoving).toBe(false);
-    expect(state.svgWeatherRates).toEqual({ 256: 1, 96: 6, 32: 8 });
+    expect(state.svgWeatherRates).toEqual({ 256: 24, 96: 24, 32: 24 });
 
     state = reduceDebugState(state, { type: 'set-svg-world', world: 'vesper' });
     state = reduceDebugState(state, { type: 'toggle-svg-glow' });
     state = reduceDebugState(state, { type: 'set-svg-weather-moving', moving: true });
-    state = reduceDebugState(state, { type: 'set-svg-weather-speed', speed: 16 });
+    state = reduceDebugState(state, { type: 'set-svg-weather-speed', speed: 8 });
     state = reduceDebugState(state, { type: 'set-svg-weather-rate', size: 96, rateHz: 4 });
     state = reduceDebugState(state, { type: 'step-svg-seed-page', delta: 12 });
     state = reduceDebugState(state, { type: 'set-svg-load-mode', mode: 'distinct' });
@@ -105,7 +105,7 @@ describe('debug screen state reducer', () => {
     expect(state.svgWorld).toBe('vesper');
     expect(state.svgGlowEnabled).toBe(false);
     expect(state.svgWeatherMoving).toBe(true);
-    expect(state.svgWeatherSpeed).toBe(16);
+    expect(state.svgWeatherSpeed).toBe(8);
     expect(state.showFps).toBe(true);
     expect(state.svgWeatherRates[96]).toBe(4);
     expect(state.svgSeedPageStart).toBe(13);

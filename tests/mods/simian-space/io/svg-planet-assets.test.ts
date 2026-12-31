@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -7,6 +7,7 @@ import {
   type BakedSpherePaths,
   type BakedTexturePaths,
   buildSvgLoadTestDefinitions,
+  generateHostTurningFrameSvg,
   getSvgPlanetDefinition,
   type PlanetTextureBakeResult,
   type SvgLoadTestMode,
@@ -58,17 +59,6 @@ const { SvgPlanetAssetStore } = await importMod<{
       readonly totalWriteMs: number;
       readonly writtenCount: number;
     } | null>;
-    writeWeatherMotionFrame: (
-      def: SvgPlanetDefinition,
-      size: SvgPlanetSizePx,
-      timeSec: number,
-    ) => Promise<{
-      readonly path: string;
-      readonly generateMs: number;
-      readonly writeMs: number;
-      readonly bytes: number;
-    } | null>;
-    cleanupMotionFrames: () => void;
     diskFileCount: () => number;
     probeBakedTextures: (def: SvgPlanetDefinition) => Promise<BakedTexturePaths | null>;
     saveBakedTextures: (
@@ -124,7 +114,7 @@ afterEach(() => {
 });
 
 describe('SvgPlanetAssetStore', () => {
-  test('writes still + static glow once per (world, size), rotates 4 load-test worlds, and rings motion frames', async () => {
+  test('writes still and glow once per world and size, then rotates four load-test worlds', async () => {
     const home = mkdtempSync(join(tmpdir(), 'simian-svg-planets-'));
     tempDirs.push(home);
     herdrMock.checking = () => false;
@@ -181,25 +171,7 @@ describe('SvgPlanetAssetStore', () => {
     expect(page1?.entries.length).toBe(12);
     expect(new Set(page1?.entries.map((e) => e.path)).size).toBe(12);
 
-    // Emit 7 weather motion frames at 256 px; ring caps to 4 kept files and never rewrites static glow.
-    const emitted: string[] = [];
-    for (let i = 1; i <= 7; i += 1) {
-      const f = await store.writeWeatherMotionFrame(ocean, 256, i * 2);
-      expect(f).not.toBeNull();
-      if (f !== null) emitted.push(f.path);
-    }
-    expect(new Set(emitted).size).toBe(7);
-    await new Promise((r) => setTimeout(r, 25));
-
-    const planetsDir = join(home, 'data', 'simian-space', 'planets');
-    const motionFiles = readdirSync(planetsDir).filter((name) => name.startsWith('m-'));
-    expect(motionFiles.length).toBeLessThanOrEqual(4);
     expect(statSync(join(home, first[256].glowPath)).mtimeMs).toBe(glowMtimes.get(256) ?? -1);
-
-    // Cleanup removes all motion files cleanly.
-    store.cleanupMotionFrames();
-    await new Promise((r) => setTimeout(r, 25));
-    expect(readdirSync(planetsDir).filter((name) => name.startsWith('m-')).length).toBe(0);
   });
 
   test('persists baked textures and sphere maps by definition hash, reuses them across visits, and cleans up turning frames', async () => {
@@ -231,7 +203,13 @@ describe('SvgPlanetAssetStore', () => {
 
     // Fresh store instance (simulating next visit / reload) reuses baked PNGs from disk without rebaking.
     const store2 = new SvgPlanetAssetStore();
-    const probed = await store2.probeBakedTextures(ocean);
+    const [preview, probed] = await Promise.all([
+      store2.prepareHeroPlanets(ocean),
+      store2.probeBakedTextures(ocean),
+    ]);
+    expect(preview?.[256].path).toBe('data/simian-space/planets/ocean-256.svg');
+    expect(preview?.[32].path).toContain('still-');
+    expect(preview?.[32].glowPath).toBe('data/simian-space/planets/glow-ocean-32.svg');
     expect(probed).toEqual(savedTex);
     const sphere2 = await store2.ensureBakedSphere(ocean, 32);
     expect(sphere2?.cached).toBe(true);
@@ -240,6 +218,9 @@ describe('SvgPlanetAssetStore', () => {
     // Turning frames write unique files, unlink cleanly on cleanup, and leave baked PNGs intact.
     if (sphere2 === null || probed === null) return;
     const framePaths: BakedPlanetFramePaths = { ...probed, ...sphere2.paths };
+    expect(readFileSync(join(home, preview?.[32].path ?? ''), 'utf8')).toBe(
+      generateHostTurningFrameSvg(ocean, 0, 32, framePaths).svg,
+    );
     const f1 = await store2.writeTurningFrame(ocean, 0.1, 32, framePaths);
     const f2 = await store2.writeTurningFrame(ocean, 0.2, 32, framePaths);
     expect(f1?.path).not.toBe(f2?.path);

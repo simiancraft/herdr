@@ -37,6 +37,7 @@ interface TurningDriverLike {
   stop: (cleanupFiles: boolean) => void;
   close: () => void;
   viewProps: () => {
+    readonly turningDisplayedPaths: Readonly<Record<SvgPlanetSizePx, string | null>>;
     readonly turningPendingPaths: Readonly<Record<SvgPlanetSizePx, readonly string[]>>;
     readonly turningLoadPendingPaths: readonly string[];
     readonly onTurningPendingLoaded: (size: SvgPlanetSizePx, path: string, cx: unknown) => void;
@@ -596,6 +597,63 @@ describe('TurningPlanetDriver', () => {
 
     driver.close();
     expect(h.activeTimers()).toHaveLength(0);
+  });
+
+  test('SVG rotation shares the bake timer, holds its displayed phase when hidden, and pauses cleanly', async () => {
+    const h = makeFakeHarness();
+    const store = makeFakeStore();
+    const driver = new TurningPlanetDriver(store, () => {}, {
+      clock: h.clock,
+      startTextureBake: () => makeFakeTextureHandle(1, 5, h.advanceClock, []),
+      startSphereBake: (_def, size) => makeFakeSphereHandle(size, 1, 5, h.advanceClock, []),
+    });
+    const moving = { ...createInitialDebugState(), svgWeatherMoving: true };
+    driver.sync(moving, true, false, h.cx);
+    await h.flushMicrotasks();
+    for (let i = 0; i < 4; i++) {
+      expect(h.fireNextTimer()?.intervalMs).toBe(4);
+      await h.flushMicrotasks();
+    }
+    const advance = async () => {
+      expect(h.fireNextTimer()?.intervalMs).toBe(16);
+      await h.flushMicrotasks();
+      const props = driver.viewProps();
+      for (const size of [256, 96, 32] as const) {
+        for (const path of props.turningPendingPaths[size])
+          props.onTurningPendingLoaded(size, path, h.cx);
+      }
+    };
+    await advance();
+    expect(store.turningWrites.map((w) => w.phase)).toEqual([0, 0, 0]);
+    h.advanceClock(2500);
+    await advance();
+    const phase = store.turningWrites.at(-1)?.phase;
+    expect(phase).toBeCloseTo(2.5 / 60, 9);
+    const held = driver.viewProps().turningDisplayedPaths[256];
+    expect(held).toBeString();
+    herdrMock.window = () => ({ visible: false });
+    h.fireNextTimer();
+    const notifications = h.notifyTimestamps.length;
+    for (let i = 0; i < 24; i++) expect(h.fireNextTimer()?.intervalMs).toBe(250);
+    expect(h.notifyTimestamps).toHaveLength(notifications);
+    expect(store.turningWrites).toHaveLength(6);
+    herdrMock.window = () => ({ visible: true });
+    expect(h.fireNextTimer()?.intervalMs).toBe(250);
+    expect(driver.viewProps().turningDisplayedPaths[256]).toBe(held);
+    await advance();
+    expect(store.turningWrites).toHaveLength(9);
+    expect(store.turningWrites.at(-1)?.phase).toBe(phase);
+    const last = driver.viewProps().turningDisplayedPaths[256];
+    driver.sync({ ...moving, svgWeatherMoving: false }, true, false, h.cx);
+    expect(h.activeTimers()).toHaveLength(0);
+    expect(driver.viewProps().turningDisplayedPaths[256]).toBe(last);
+    driver.sync(moving, true, false, h.cx);
+    await advance();
+    expect(store.turningWrites.at(-1)?.phase).toBe(phase);
+    driver.sync(moving, true, true, h.cx);
+    expect(h.activeTimers()).toHaveLength(0);
+    expect(h.maxConcurrentTimers()).toBe(1);
+    driver.close();
   });
 
   test('hides during turning with one 250 ms poll, resumes at 16 ms without sync(), preserves phase, and restarts the displayed-rate window', async () => {

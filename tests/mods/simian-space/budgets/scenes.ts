@@ -826,9 +826,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: SVG planet (256/96/32 px, 1280px)',
     scene:
       'Debug screen SVG planet tab with four-world selector, steady glow, weather motion controls, speed and raster-wait readouts, 12-world Seeded worlds row, and computed-pixel comparison',
-    measuredElements: 217,
+    measuredElements: 215,
     ceilingElements: 240,
-    measuredHostCalls: 1544,
+    measuredHostCalls: 1512,
     ceilingHostCalls: 1680,
     virtualViewport: null,
     render: () =>

@@ -375,16 +375,16 @@ describe('views/debug screen', () => {
     findById(stillRoot, 'svg-world-vesper')?.onClick?.({}, FAKE_CX);
     findById(stillRoot, 'svg-toggle-glow')?.onClick?.({}, FAKE_CX);
     findById(stillRoot, 'svg-weather-moving')?.onClick?.({}, FAKE_CX);
-    findById(stillRoot, 'svg-speed-16')?.onClick?.({}, FAKE_CX);
-    findById(stillRoot, 'svg-rate-256-2')?.onClick?.({}, FAKE_CX);
+    findById(stillRoot, 'svg-speed-8')?.onClick?.({}, FAKE_CX);
+    findById(stillRoot, 'svg-rate-256-12')?.onClick?.({}, FAKE_CX);
     findById(stillRoot, 'svg-seeded-next')?.onClick?.({}, FAKE_CX);
     findById(stillRoot, 'svg-seeded-prev')?.onClick?.({}, FAKE_CX);
     expect(actions).toEqual([
       { type: 'set-svg-world', world: 'vesper' },
       { type: 'toggle-svg-glow' },
       { type: 'set-svg-weather-moving', moving: true },
-      { type: 'set-svg-weather-speed', speed: 16 },
-      { type: 'set-svg-weather-rate', size: 256, rateHz: 2 },
+      { type: 'set-svg-weather-speed', speed: 8 },
+      { type: 'set-svg-weather-rate', size: 256, rateHz: 12 },
       { type: 'step-svg-seed-page', delta: 12 },
       { type: 'step-svg-seed-page', delta: -12 },
     ]);
@@ -403,9 +403,9 @@ describe('views/debug screen', () => {
           32: svgPlanets[32].path,
         },
         svgPendingPaths: {
-          256: 'data/simian-space/planets/m-ocean-256-2.svg',
-          96: null,
-          32: null,
+          256: ['data/simian-space/planets/m-ocean-256-2.svg', 'next.svg'],
+          96: [],
+          32: [],
         },
         bundle,
         error: null,
@@ -416,7 +416,10 @@ describe('views/debug screen', () => {
     ).result;
 
     expect(findById(movingRoot, 'svg-planet-glow-256')).toBeNull();
-    expect(collectText(movingRoot).join(' ')).toContain('continents slide (not true rotation)');
+    expect(collectText(movingRoot).join(' ')).toContain('One turn every 60 s');
+    expect(collectText(movingRoot).join(' ')).toContain('Actual / target Hz');
+    expect(collectText(movingRoot).join(' ')).toContain('0.0 actual · 24 target Hz');
+    expect(findById(movingRoot, 'svg-planet-preload-256-next.svg')).not.toBeNull();
     const preload = findById(
       movingRoot,
       'svg-planet-preload-256-data/simian-space/planets/m-ocean-256-2.svg',
