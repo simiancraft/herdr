@@ -38,6 +38,21 @@ export interface LineNamePlacement {
   readonly centre: number;
 }
 
+export interface PlacementBox {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+type PlacementPoint = readonly [x: number, y: number];
+
+/** What a name inside the plot must not cover. */
+export interface NameObstacles {
+  readonly boxes: readonly PlacementBox[];
+  readonly lines: readonly (readonly PlacementPoint[])[];
+}
+
 export interface LineNameArea {
   /** `column` sends a name that does not fit after its line to a column at the right. */
   readonly overflow: 'column' | 'inside';
@@ -66,6 +81,11 @@ export interface ReadingPanelPlacement {
   readonly side: 'left' | 'right';
 }
 
+const NO_OBSTACLES: NameObstacles = { boxes: [], lines: [] };
+/** A name beside its mark may stand this share of a row higher or lower. */
+const BESIDE_SHIFT = 0.75;
+/** Distance between a leader and the words at either end. */
+const LEADER_GAP = 3;
 /** The share of a name nearest to its mark that may touch a line coming from below. */
 const NEAR_MARK_SHARE = 0.35;
 
@@ -131,42 +151,74 @@ export function placeLabelsVertically(
 }
 
 /**
- * Places every name so that no two overlap. A name stands beside the end of its
- * line where it covers neither another name nor another end mark; requests come
- * in order of importance, so an earlier one keeps the better place. The others
- * move to the column, in the order of their line ends, or above their lines.
+ * Places every name so that no two overlap. A name stands beside, above, or
+ * below the end of its line, in the first place where it covers no other name,
+ * end mark, obstacle, or leader, and none of that changes with the order of the
+ * obstacles. Requests come in order of importance: an earlier one keeps the better place. The others move to the column, in the
+ * order of their line ends, or above their lines.
  */
 export function placeLineNames(
   requests: readonly LineNameRequest[],
   area: LineNameArea,
+  obstacles: NameObstacles = NO_OBSTACLES,
 ): LineNamePlacement[] {
-  const moved = new Set<string>();
+  const places = requests.map((request) =>
+    besideCandidates(request, area).filter(
+      (place) =>
+        !(
+          requests.some((other) => other !== request && coversMark(place, other, area.rowHeight)) ||
+          coversObstacle(boxOf(place, area.rowHeight), obstacles)
+        ),
+    ),
+  );
+  const refused = new Set<LineNamePlacement>();
   for (;;) {
     const beside: LineNamePlacement[] = [];
     const rest: LineNameRequest[] = [];
-    for (const request of requests) {
-      const free = moved.has(request.id)
-        ? undefined
-        : besideCandidates(request, area).find(
-            (box) =>
-              !(
-                beside.some((other) => boxesOverlap(box, other, area.rowHeight)) ||
-                requests.some(
-                  (other) => other !== request && coversMark(box, other, area.rowHeight),
-                )
-              ),
-          );
+    requests.forEach((request, index) => {
+      const free = places[index]?.find(
+        (place) =>
+          !(
+            refused.has(place) || beside.some((other) => boxesOverlap(place, other, area.rowHeight))
+          ),
+      );
       if (free === undefined) rest.push(request);
       else beside.push(free);
-    }
+    });
 
     const away = area.overflow === 'column' ? toColumn(rest, area) : aboveLines(rest, area);
-    const hit = beside.find((box) =>
-      away.some((other) => boxesOverlap(box, other, area.rowHeight)),
+    const leaders =
+      area.overflow === 'column'
+        ? away.flatMap((place, index) => {
+            const request = rest[index];
+            return request === undefined ? [] : [nameLeader(request, place)];
+          })
+        : [];
+    const hit = beside.find(
+      (place) =>
+        away.some((other) => boxesOverlap(place, other, area.rowHeight)) ||
+        coversObstacle(boxOf(place, area.rowHeight), { boxes: [], lines: leaders }),
     );
     if (hit === undefined) return [...beside, ...away];
-    moved.add(hit.id);
+    refused.add(hit);
   }
+}
+
+/** Returns the guide from the end of a line to its name in the column. */
+export function nameLeader(
+  { endX, endY, markRoom }: Pick<LineNameRequest, 'endX' | 'endY' | 'markRoom'>,
+  { left, centre }: Pick<LineNamePlacement, 'left' | 'centre'>,
+): readonly [PlacementPoint, PlacementPoint] {
+  const to = left - LEADER_GAP;
+  return [
+    [Math.min(endX + markRoom - LEADER_GAP, to), endY],
+    [to, centre],
+  ];
+}
+
+/** Says whether two boxes share any area. */
+export function boxesTouch(a: PlacementBox, b: PlacementBox): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
 /** Returns the parts of `[from, to]` that no name standing on the pixel row `y` covers. */
@@ -222,12 +274,22 @@ export function chooseReadingRows(
 function besideCandidates(request: LineNameRequest, area: LineNameArea): LineNamePlacement[] {
   const { id, endX, endY, nameWidth, valueWidth, markRoom } = request;
   if (request.clipped) return [];
+  // Near the right edge the column is as close as any other place, and calmer.
+  const right = endX + markRoom + nameWidth + valueWidth;
+  if (area.overflow === 'column' && right > area.right) return [];
   const candidates: LineNamePlacement[] = [];
   const width = nameWidth + valueWidth;
   const after = endX + markRoom;
-  if (after + width <= area.right) {
-    candidates.push({ id, side: 'after', left: after, width, centre: endY });
-  }
+  const fits = (side: LineNameSide, left: number, centre: number): void => {
+    const half = area.rowHeight / 2;
+    if (left < 0 || left + width > area.right) return;
+    // Right at its end a name may stand anywhere; moved away, it stays inside.
+    if (centre !== endY && (centre - half < area.top || centre + half > area.bottom)) return;
+    candidates.push({ id, side, left, width, centre });
+  };
+  const shift = area.rowHeight * BESIDE_SHIFT;
+  const apart = area.rowHeight / 2 + markRoom;
+  fits('after', after, endY);
   if (area.overflow === 'inside' && valueWidth > 0 && after + valueWidth <= area.right) {
     const nameRight = endX - markRoom;
     const left = nameRight - nameWidth;
@@ -242,7 +304,58 @@ function besideCandidates(request: LineNameRequest, area: LineNameArea): LineNam
       });
     }
   }
+  fits('after', after, endY - shift);
+  fits('after', after, endY + shift);
+  fits('after', endX - width / 2, endY - apart);
+  fits('after', endX - width / 2, endY + apart);
+  const before = endX - markRoom - width;
+  fits('before', before, endY - shift);
+  fits('before', before, endY + shift);
+  fits('before', before, endY);
   return candidates;
+}
+
+function boxOf({ left, width, centre }: LineNamePlacement, rowHeight: number): PlacementBox {
+  return {
+    left,
+    right: left + width,
+    top: centre - rowHeight / 2,
+    bottom: centre + rowHeight / 2,
+  };
+}
+
+function coversObstacle(box: PlacementBox, { boxes, lines }: NameObstacles): boolean {
+  return (
+    boxes.some((other) => boxesTouch(box, other)) ||
+    lines.some((points) =>
+      points.some((point, index) => {
+        const next = points[index + 1];
+        return next !== undefined && lineCrossesBox(point, next, box);
+      }),
+    )
+  );
+}
+
+/** Clips the piece from `a` to `b` to the box and says whether any of it is left. */
+function lineCrossesBox(
+  [ax, ay]: PlacementPoint,
+  [bx, by]: PlacementPoint,
+  { left, right, top, bottom }: PlacementBox,
+): boolean {
+  // Almost every piece of a long line ends here.
+  if ((ax <= left && bx <= left) || (ax >= right && bx >= right)) return false;
+  if ((ay <= top && by <= top) || (ay >= bottom && by >= bottom)) return false;
+  const [fromX, toX] = shareInside(ax, bx, left, right);
+  const [fromY, toY] = shareInside(ay, by, top, bottom);
+  return Math.max(fromX, fromY) < Math.min(toX, toY);
+}
+
+/** The part of the way from `a` to `b` that lies between `low` and `high`, as shares of it. */
+function shareInside(a: number, b: number, low: number, high: number): readonly [number, number] {
+  if (a === b) return [0, 1];
+  const one = (low - a) / (b - a);
+  const other = (high - a) / (b - a);
+  return [Math.max(0, Math.min(one, other)), Math.min(1, Math.max(one, other))];
 }
 
 function toColumn(rest: readonly LineNameRequest[], area: LineNameArea): LineNamePlacement[] {

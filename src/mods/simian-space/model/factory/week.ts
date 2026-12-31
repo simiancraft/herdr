@@ -91,19 +91,24 @@ export function weekReport(
 
 /** Lists merged items between local midnight `days - 1` days ago and `nowMs`, ascending. */
 export function heartbeat(
-  items: readonly { readonly number: number; readonly mergedMs: number | null }[],
+  items: readonly {
+    readonly number: number;
+    readonly mergedMs: number | null;
+    readonly repository?: string;
+  }[],
   nowMs: number,
   days = 30,
-): readonly { readonly number: number; readonly atMs: number }[] {
+): readonly { readonly number: number; readonly atMs: number; readonly repository?: string }[] {
   const d = new Date(nowMs);
   const span = Math.max(0, Math.floor(days) - 1);
   const fromMs = new Date(d.getFullYear(), d.getMonth(), d.getDate() - span, 0, 0, 0, 0).getTime();
-  const out: { readonly number: number; readonly atMs: number }[] = [];
+  const out: { number: number; atMs: number; repository?: string }[] = [];
   for (const item of items) {
     const atMs = item.mergedMs;
     if (atMs === null) continue;
     if (atMs < fromMs || atMs > nowMs) continue;
-    out.push({ number: item.number, atMs });
+    const { number, repository } = item;
+    out.push(repository === undefined ? { number, atMs } : { number, atMs, repository });
   }
   out.sort((a, b) => a.atMs - b.atMs || a.number - b.number);
   return out;

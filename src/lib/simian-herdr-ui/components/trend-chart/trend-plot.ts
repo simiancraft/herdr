@@ -12,8 +12,10 @@ import type { Color } from 'gpui-kit';
 import type { ChartPlotBox, LinearDomainResult } from '../../behaviors/chart-geometry.ts';
 import { createLinearScale } from '../../behaviors/chart-geometry.ts';
 import {
+  boxesTouch,
   type LineNamePlacement,
   type LineNameRequest,
+  type PlacementBox,
   placeLineNames,
 } from '../../behaviors/label-placement.ts';
 import type { ChartMark } from '../../behaviors/mark-geometry.ts';
@@ -23,13 +25,17 @@ import {
   computeTrendLinePath,
   computeTrendYDomain,
   findNearestSorted,
+  findVertexAt,
+  heightOfPathAt,
   lastTrendValue,
   type TrendDash,
   type TrendGap,
   type TrendGapBand,
   type TrendLinePath,
+  type TrendPixel,
   type TrendPoint,
   type TrendRange,
+  type TrendVertex,
   topOfPathBetween,
 } from '../../behaviors/trend-geometry.ts';
 import type { PrimitiveBaseOptions } from '../../define-primitive.ts';
@@ -42,6 +48,11 @@ export interface TrendLineInput {
   readonly label: string;
   /** Ascending in `x`. A `null` interrupts the line. */
   readonly points: readonly TrendPoint[];
+  /**
+   * The value at an `x` between the points, or `null` where the line has none. A reading shows
+   * lines without it only at their own points.
+   */
+  readonly valueAt?: ((x: number) => number | null) | undefined;
   /** `#rrggbb`. */
   readonly color: Color;
   readonly mark: ChartMark;
@@ -97,6 +108,8 @@ export interface TrendChartOptions extends PrimitiveBaseOptions {
   readonly readingNote?: ((x: number) => string) | undefined;
   /** Numbers the lines of the panel by their place. Always on when not all of them fit. */
   readonly readingRanks?: boolean | undefined;
+  /** A sentence below the lines of the panel that holds wherever it stands. */
+  readonly footnote?: string | undefined;
   readonly defaultActiveX?: number | null | undefined;
   readonly onLinePress?: ((id: string) => void) | undefined;
   readonly onReadingChange?: ((x: number | null) => void) | undefined;
@@ -145,6 +158,14 @@ export type TrendPlotReader = (
 
 export const NAME_ROW_HEIGHT = 16;
 export const FLAG_LENGTH = 14;
+export const CLOTH_HEIGHT = 9;
+export const END_RADIUS: Readonly<Record<TrendEmphasis, number>> = {
+  faint: 3.5,
+  normal: 5,
+  strong: 6,
+};
+export const END_GLOW = 5;
+export const CHEVRON = 5;
 export const COLUMN_GAP = 14;
 /** Upper bounds of a monospace character at the sizes the names and values use. */
 export const SMALL_CHAR = 6.7;
@@ -165,7 +186,11 @@ const MAX_AXIS = 84;
 const EDGE = 2;
 /** Keeps the end values off the frame that shows the focus. */
 const FRAME_ROOM = 6;
-const POLE = 32;
+/** Lengths of a flag's pole, the usual one first. */
+const POLES = [32, 24, 14, 46] as const;
+const FOOT = 6;
+/** A cut line shows its mark this far before the edge, and the chevron at the edge. */
+const CLIP_BACK = 14;
 const NO_GAPS: readonly TrendGap[] = [];
 const NO_EVENTS: readonly TrendEvent[] = [];
 const IMPORTANCE: readonly TrendEmphasis[] = ['strong', 'normal', 'faint'];
@@ -230,24 +255,31 @@ export function createTrendPlotReader(): TrendPlotReader {
         ...lines.flatMap((line) => [line.id, line.label, line.emphasis]),
         ...events.flatMap((event) => [event.x, event.y, event.lineId, event.label, event.detail]),
       ],
-      () => ({
-        ...paths,
-        width,
-        height,
-        domain: { min: domain.min, max: domain.max },
-        yDomain: ranges.yDomain,
-        yLabels,
-        legend,
-        lines: lines.map((line, index) => ({
-          id: line.id,
-          path: paths.paths[index] ?? NO_PATH,
-          valueText: values[index] ?? '',
-        })),
-        names: legend
-          ? []
-          : placeNames(lines, values, paths, { width, height, column, names: options.names }),
-        flags: placeFlags(events, lines, paths, ranges.yDomain, domain, width),
-      }),
+      () => {
+        const marks = endMarkBoxes(lines, paths.paths);
+        const flags = placeFlags(events, lines, paths, ranges.yDomain, domain, width, marks);
+        return {
+          ...paths,
+          width,
+          height,
+          domain: { min: domain.min, max: domain.max },
+          yDomain: ranges.yDomain,
+          yLabels,
+          legend,
+          lines: lines.map((line, index) => ({
+            id: line.id,
+            path: paths.paths[index] ?? NO_PATH,
+            valueText: values[index] ?? '',
+          })),
+          names: legend
+            ? []
+            : placeNames(lines, values, paths, { width, height, column, names: options.names }, [
+                ...marks,
+                ...flags.flatMap(flagBoxes),
+              ]),
+          flags,
+        };
+      },
     );
     known = { options, plot };
     return plot;
@@ -271,6 +303,14 @@ export function markRoomOf(line: TrendLineInput): number {
   return MARK_ROOM[line.emphasis];
 }
 
+/** Returns where the end mark of a line stands, or `null` without a point inside the domain. */
+export function endMarkAt(path: TrendLinePath): TrendPixel | null {
+  const { end, clipped } = path;
+  if (end === null || !clipped) return end;
+  const y = heightOfPathAt(path, end[0] - CLIP_BACK);
+  return y === null ? null : [end[0] - CLIP_BACK, y];
+}
+
 /** Finds the flag whose pole or cloth is at a pixel. */
 export function findFlagAt(flags: readonly TrendFlag[], px: number, py: number): TrendFlag | null {
   const reach = FLAG_LENGTH + EDGE;
@@ -280,6 +320,24 @@ export function findFlagAt(flags: readonly TrendFlag[], px: number, py: number):
       return along >= -2 * EDGE && along <= reach && py >= flag.tip - EDGE && py <= flag.y + EDGE;
     }) ?? null
   );
+}
+
+/** Finds what line `index` says at `x`: its own point there, or what the caller knows between. */
+export function readLineAt(
+  line: TrendLineInput,
+  { lines, plot, domain, yDomain }: TrendPlot,
+  index: number,
+  x: number,
+): TrendVertex | null {
+  const vertex = findVertexAt(lines[index]?.path.vertices ?? [], x);
+  if (vertex !== null || line.valueAt === undefined || x < domain.min || x > domain.max) {
+    return vertex;
+  }
+  const value = line.valueAt(x);
+  if (value === null) return null;
+  const xScale = createLinearScale(domain.min, domain.max, plot.x, plot.x + plot.width);
+  const yScale = createLinearScale(yDomain.min, yDomain.max, plot.y + plot.height, plot.y);
+  return { x, value, px: xScale(x), py: yScale(value) };
 }
 
 interface TrendRanges {
@@ -327,9 +385,19 @@ function readPaths(
   return {
     plot,
     paths,
-    stops: collectTrendStops(paths.map((path) => path.vertices)),
+    stops: withEventStops(options, collectTrendStops(paths.map((path) => path.vertices))),
     gapBands: computeGapBands(gaps, options.domain, plot),
   };
+}
+
+/** Adds the place of each event whose line can be read there, so that both agree exactly. */
+function withEventStops(options: TrendChartOptions, stops: number[]): readonly number[] {
+  const { domain, events = NO_EVENTS, lines } = options;
+  const readable = new Set(lines.filter((line) => line.valueAt).map((line) => line.id));
+  const places = events
+    .filter(({ x, lineId }) => readable.has(lineId) && x >= domain.min && x <= domain.max)
+    .map(({ x }) => x);
+  return places.length === 0 ? stops : [...new Set([...stops, ...places])].sort((a, b) => a - b);
 }
 
 function axisWidth(labels: readonly string[]): number {
@@ -370,6 +438,7 @@ function placeNames(
     readonly column: number;
     readonly names: TrendChartOptions['names'];
   },
+  taken: readonly PlacementBox[],
 ): LineNamePlacement[] {
   const requests: LineNameRequest[] = [];
   for (const emphasis of IMPORTANCE) {
@@ -391,15 +460,58 @@ function placeNames(
   }
   const plotRight = plot.x + plot.width;
   const inside = room.names === 'inside';
-  return placeLineNames(requests, {
-    overflow: inside ? 'inside' : 'column',
-    right: inside ? room.width - EDGE : plotRight,
-    columnLeft: plotRight + COLUMN_GAP,
-    columnWidth: room.column,
-    top: 0,
-    bottom: inside ? plot.y + plot.height : room.height,
-    rowHeight: NAME_ROW_HEIGHT,
-  }).sort((a, b) => a.centre - b.centre);
+  const floor = plot.y + plot.height;
+  return placeLineNames(
+    requests,
+    {
+      overflow: inside ? 'inside' : 'column',
+      right: inside ? room.width - EDGE : plotRight,
+      columnLeft: plotRight + COLUMN_GAP,
+      columnWidth: room.column,
+      top: 0,
+      bottom: inside ? floor : room.height,
+      rowHeight: NAME_ROW_HEIGHT,
+    },
+    {
+      boxes: [
+        ...taken,
+        // The numbers of both axes.
+        { left: 0, right: plot.x, top: 0, bottom: room.height },
+        { left: 0, right: room.width, top: floor, bottom: room.height },
+      ],
+      lines: paths.flatMap((path) => path.segments),
+    },
+  ).sort((a, b) => a.centre - b.centre);
+}
+
+/** The room each end mark takes, with the chevron of a line that goes on. */
+function endMarkBoxes(
+  lines: readonly TrendLineInput[],
+  paths: readonly TrendLinePath[],
+): PlacementBox[] {
+  return lines.flatMap(({ emphasis }, index) => {
+    const path = paths[index];
+    const centre = path === undefined ? null : endMarkAt(path);
+    if (path === undefined || centre === null) return [];
+    const radius = END_RADIUS[emphasis] + (emphasis === 'strong' ? END_GLOW : 0);
+    const mark = boxAround(centre, radius);
+    return path.clipped && path.end !== null ? [mark, boxAround(path.end, CHEVRON)] : [mark];
+  });
+}
+
+function boxAround([x, y]: TrendPixel, reach: number): PlacementBox {
+  return { left: x - reach, right: x + reach, top: y - reach, bottom: y + reach };
+}
+
+/** The room a flag takes: its cloth, its pole, and its foot. */
+function flagBoxes(flag: Pick<TrendFlag, 'x' | 'y' | 'tip' | 'direction'>): PlacementBox[] {
+  const { x, y, tip } = flag;
+  const cloth = x + FLAG_LENGTH * flag.direction;
+  return [
+    { left: Math.min(x, cloth), right: Math.max(x, cloth), top: tip, bottom: tip + CLOTH_HEIGHT },
+    { left: x - 1, right: x + 1, top: tip, bottom: y },
+    boxAround([x, y], FOOT),
+  ];
 }
 
 function placeFlags(
@@ -409,10 +521,12 @@ function placeFlags(
   yDomain: LinearDomainResult,
   domain: TrendRange,
   width: number,
+  marks: readonly PlacementBox[],
 ): TrendFlag[] {
   const xScale = createLinearScale(domain.min, domain.max, plot.x, plot.x + plot.width);
   const yScale = createLinearScale(yDomain.min, yDomain.max, plot.y + plot.height, plot.y);
   const known = new Set(lines.map((line) => line.id));
+  const taken = [...marks];
   return events
     .filter(
       ({ x, y, lineId }) =>
@@ -425,13 +539,38 @@ function placeFlags(
     .map((event) => {
       const x = xScale(event.x);
       const y = yScale(event.y);
-      return {
-        event,
-        x,
-        y,
-        tip: Math.max(EDGE, y - POLE),
-        direction: x + FLAG_LENGTH + EDGE > width ? -1 : 1,
-        stop: findNearestSorted(stops, event.x),
-      };
+      const shape = placeFlag(x, y, { left: plot.x, right: width }, taken);
+      taken.push(...flagBoxes(shape));
+      return { event, ...shape, stop: findNearestSorted(stops, event.x) };
     });
+}
+
+/**
+ * Hangs a flag where neither its cloth nor its pole covers an end mark or an earlier flag: to
+ * the other side while it stays in the plot, or on a shorter or longer pole. Where nothing is free, only the cloth keeps
+ * clear.
+ */
+function placeFlag(
+  x: number,
+  y: number,
+  room: Pick<PlacementBox, 'left' | 'right'>,
+  taken: readonly PlacementBox[],
+) {
+  const right = x + FLAG_LENGTH + EDGE <= room.right;
+  const left = x - FLAG_LENGTH >= room.left;
+  const directions = right ? (left ? ([1, -1] as const) : ([1] as const)) : ([-1] as const);
+  const shapes = POLES.flatMap((pole) =>
+    directions.map((direction) => ({ x, y, tip: Math.max(EDGE, y - pole), direction })),
+  );
+  const isFree = (box: PlacementBox | undefined): boolean =>
+    box === undefined || !taken.some((other) => boxesTouch(box, other));
+  return (
+    shapes.find((shape) => flagBoxes(shape).slice(0, 2).every(isFree)) ??
+    shapes.find((shape) => isFree(flagBoxes(shape)[0])) ?? {
+      x,
+      y,
+      tip: Math.max(EDGE, y - POLES[0]),
+      direction: directions[0],
+    }
+  );
 }

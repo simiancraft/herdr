@@ -445,3 +445,39 @@ describe('components/carousel', () => {
     }
   });
 });
+
+describe('components/carousel tiles', () => {
+  const tiles = {
+    items: SAMPLE_ITEMS,
+    slideSize: { width: 180, mediaWidth: 56, mediaHeight: 40 },
+    captionPlacement: 'beside',
+    showPosition: false,
+    previousLabel: 'Previous item',
+    nextLabel: 'Next item',
+  } as const;
+
+  test('sized tiles keep their size, lose the position, and name their arrows', () => {
+    const view = mountKit((ctx) => renderCarousel(ctx, { ...tiles, id: 'tiles' }));
+    try {
+      const slide = requireNode(view.root(), 'tiles-slide-galaxy');
+      expect(slide.calls.filter((c) => c.method === 'w').at(-1)?.args[0]).toBe(180);
+      expect(findNodeById(view.root(), 'tiles-position')).toBeNull();
+      expect(requireNode(view.root(), 'tiles-next').tooltipText).toBe('Next item');
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('a press on an arrow reports the next index', () => {
+    const seen: number[] = [];
+    const view = mountKit((ctx) =>
+      renderCarousel(ctx, { ...tiles, id: 'tiles-move', onIndexChange: (i) => seen.push(i) }),
+    );
+    try {
+      view.click('tiles-move-next');
+      expect(seen).toEqual([1]);
+    } finally {
+      view.dispose();
+    }
+  });
+});

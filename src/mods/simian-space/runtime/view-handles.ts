@@ -51,36 +51,13 @@ export class ViewHandles {
   }
   factoryScroll: ScrollHandle | null = null;
   bandScroll: ScrollHandle | null = null;
-  private bandIndex = -1;
-  private bandWidth = 0;
-  private bandVisible = false;
   private bandOffset = 0;
-  private bandHovered = false;
-  private bandPending = false;
-  readonly hoverBand = (hovered: boolean) => {
-    this.bandHovered = hovered;
-  };
-
-  observeBand(index: number, width: number, visible: boolean) {
-    this.bandVisible = visible;
-    if (index < 0) {
-      if (!visible) this.bandHovered = false;
-      this.bandPending = false;
-    } else if (index !== this.bandIndex || width < this.bandWidth) this.bandPending = true;
-    this.bandIndex = index;
-    this.bandWidth = width;
-  }
-  revealBand(cx?: Context) {
-    if (!this.bandVisible) return;
+  /** Redraws the range beside the arrows after the overview's band has been scrolled. */
+  noteBandScroll(cx: Context) {
     const offset = this.bandScroll?.offset().x ?? 0;
-    if (offset !== this.bandOffset) {
-      this.bandOffset = offset;
-      cx?.notify();
-    }
-
-    if (!this.bandPending || this.bandHovered || this.bandIndex < 0 || !this.bandScroll) return;
-    this.bandPending = false;
-    this.bandScroll.scroll_to_item(this.bandIndex);
+    if (offset === this.bandOffset) return;
+    this.bandOffset = offset;
+    cx.notify();
   }
   agentsScroll: VirtualListScrollHandle | null = null;
   laneScroll: VirtualListScrollHandle | null = null;

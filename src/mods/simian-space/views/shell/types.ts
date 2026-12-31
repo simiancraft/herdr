@@ -46,6 +46,8 @@ export interface ShellProps {
   systemId: string | null;
   planetId: string | null;
   factoryId: string | null;
+  /** True while one factory is open, as opposed to the list of all of them. */
+  factoryOpen?: boolean;
   factoryLooks?: ReadonlyMap<string, ResolvedFactoryLook> | undefined;
   settingsSection?: SettingsSection | null;
   canGoBack: boolean;

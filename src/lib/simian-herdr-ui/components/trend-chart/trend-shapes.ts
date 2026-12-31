@@ -9,11 +9,10 @@
 import type { Color } from 'gpui-kit';
 import type { VectorShapeSpec } from '../../adapter/vector-canvas.ts';
 import { createLinearScale } from '../../behaviors/chart-geometry.ts';
-import { spansBesideNames } from '../../behaviors/label-placement.ts';
+import { nameLeader, spansBesideNames } from '../../behaviors/label-placement.ts';
 import { type ChartMark, type MarkPoint, markOutlines } from '../../behaviors/mark-geometry.ts';
 import {
   findVertexAt,
-  heightOfPathAt,
   simplifyPolyline,
   TREND_DASH_PATTERNS,
   type TrendPixel,
@@ -22,10 +21,16 @@ import type { KitTokens } from '../../skins/tokens.ts';
 import { createChartMemo, gapShapes, polylineShapes } from '../chart-parts.ts';
 import { CHART_TOOLTIP_MARK_SIZE } from '../chart-tooltip/chart-tooltip.ts';
 import {
+  CHEVRON,
+  CLOTH_HEIGHT,
   COLUMN_GAP,
+  END_GLOW,
+  END_RADIUS,
+  endMarkAt,
   FLAG_LENGTH,
   markRoomOf,
   NAME_ROW_HEIGHT,
+  readLineAt,
   type TrendChartOptions,
   type TrendEmphasis,
   type TrendLineInput,
@@ -65,23 +70,18 @@ const DRAW_TOLERANCE = 0.15;
 const DRAW_ORDER: readonly TrendEmphasis[] = ['faint', 'normal', 'strong'];
 const LINE_WIDTH: Readonly<Record<TrendEmphasis, number>> = { faint: 1.25, normal: 1.5, strong: 3 };
 const LINE_OPACITY: Readonly<Record<TrendEmphasis, number>> = { faint: 0.6, normal: 1, strong: 1 };
-const END_RADIUS: Readonly<Record<TrendEmphasis, number>> = { faint: 3.5, normal: 5, strong: 6 };
 const POINT_RADIUS = 3;
 const LONER_RADIUS: Readonly<Record<TrendEmphasis, number>> = { faint: 1.5, normal: 2, strong: 3 };
 const READING_RADIUS = 5;
 const ROW_RADIUS = 4;
 const MARK_BORDER = 2;
-const END_GLOW = 5;
 const HALO_WIDTH = 9;
 const AREA_TOP = 0.26;
 const AREA_BOTTOM = 0.02;
 const TICK_LENGTH = 4;
 const RULE_DASH: readonly number[] = [2, 3];
-const CHEVRON = 5;
-/** A cut line shows its mark this far before the edge, and the chevron at the edge. */
-const CLIP_BACK = 14;
-const LEADER_FROM = 3;
-const CLOTH_HEIGHT = 9;
+/** A short leader that rises less than this is left out. */
+const LEADER_LEVEL = 3;
 const CLOTH_NOTCH = 4;
 
 /** Creates a reader that keeps the shapes of one chart between renders. */
@@ -316,15 +316,11 @@ function pushLeaders(
     const name = names.get(line.id);
     const end = plot.lines[index]?.path.end;
     if (name?.side !== 'column' || end === undefined || end === null) return [];
-    const to = name.left - LEADER_FROM;
-    const from = end[0] + markRoomOf(line) - LEADER_FROM;
-    if (Math.abs(name.centre - end[1]) <= LEADER_FROM && to - from <= COLUMN_GAP) return [];
-    return [
-      [
-        [Math.min(from, to), end[1]],
-        [to, name.centre],
-      ],
-    ];
+    const [endX, endY] = end;
+    const leader = nameLeader({ endX, endY, markRoom: markRoomOf(line) }, name);
+    const [[from], [to]] = leader;
+    if (Math.abs(name.centre - endY) <= LEADER_LEVEL && to - from <= COLUMN_GAP) return [];
+    return [leader];
   });
   shapes.push(
     ...polylineShapes(`${id}-leaders`, leaders, {
@@ -404,7 +400,7 @@ function pushEnds(
         strokeWidth: tokens.stroke.strong,
       });
     }
-    const centre = endMarkAt(placed);
+    const centre = endMarkAt(placed.path);
     if (centre === null) return;
     const radius = END_RADIUS[emphasis];
     if (emphasis === 'strong') {
@@ -442,7 +438,7 @@ function buildReadingMarks(
   for (const emphasis of DRAW_ORDER) {
     options.lines.forEach((line, index) => {
       if (line.emphasis !== emphasis) return;
-      const vertex = findVertexAt(plot.lines[index]?.path.vertices ?? [], x);
+      const vertex = readLineAt(line, plot, index, x);
       if (vertex === null) return;
       const centre: TrendPixel = [vertex.px, vertex.py];
       const isFaint = emphasis === 'faint';
@@ -536,12 +532,4 @@ function groundShapes(
 
 function circleAround([x, y]: TrendPixel, radius: number): readonly MarkPoint[] {
   return markOutlines('circle', x, y, radius)[0]?.points ?? [];
-}
-
-/** Returns where the end mark of a line stands, or `null` without a point inside the domain. */
-function endMarkAt(line: TrendPlot['lines'][number]): TrendPixel | null {
-  const { end, clipped } = line.path;
-  if (end === null || !clipped) return end;
-  const y = heightOfPathAt(line.path, end[0] - CLIP_BACK);
-  return y === null ? null : [end[0] - CLIP_BACK, y];
 }

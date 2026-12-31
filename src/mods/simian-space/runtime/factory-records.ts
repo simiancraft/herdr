@@ -3,8 +3,9 @@
  * GitHub page by page, and writes after every page. Only orchestrates; what a page means is
  * decided in `model/factory/record-progress.ts`.
  *
- * Rules kept here: nothing runs unless `visible()` (Factories open and the window shown); at
- * most two factories at once; every page checks `current()` before it writes; a low rate limit
+ * Rules kept here: nothing runs unless `visible()` (Factories open and the window shown); every
+ * file on disk is read before GitHub is asked for the first page; at most two factories at
+ * once, and the next one starts when one ends; every page checks `current()` before it writes; a low rate limit
  * pauses until GitHub's reset; a paused factory's file is read and GitHub is not asked; a file
  * of a later version is left alone; a failure waits at least five minutes and is never retried in a
  * loop; and the file is read again before every run so two windows take the newer state, while
@@ -134,8 +135,15 @@ export class FactoryRecords {
   state(id: string): FactoryRecordState {
     const slot = this.slots.get(id);
     if (slot === undefined) return { kind: 'not-started' };
-    if (slot.factory.paused) return pausedFactoryState(slot.stored, slot.notes);
     const machinePause = this.machinePauses.get(machineKey(slot.factory.machine)) ?? null;
+    // An unopened file may hold a record: "not started" would be a claim.
+    if (!slot.loaded && slot.stored === null && slot.notes === NO_NOTES) {
+      if (!slot.factory.paused && slot.factory.repositories.length === 0) {
+        return { kind: 'waiting', on: 'board' };
+      }
+      if ((machinePause ?? 0) <= this.now()) return { kind: 'waiting', on: 'file' };
+    }
+    if (slot.factory.paused) return pausedFactoryState(slot.stored, slot.notes);
     const notes =
       machinePause === null
         ? slot.notes
@@ -143,22 +151,59 @@ export class FactoryRecords {
     return recordState(slot.stored, slot.factory.repositories, notes, this.now());
   }
 
-  /** True when a turn would start at least one run. */
+  /** The repositories a factory's record joins. */
+  repositories(id: string): readonly string[] {
+    return this.slots.get(id)?.factory.repositories ?? [];
+  }
+
+  /** Asks again now for a factory whose reading failed. */
+  retry(id: string): void {
+    const slot = this.slots.get(id);
+    if (slot === undefined || slot.newer) return;
+    slot.generation += 1;
+    slot.notes = NO_NOTES;
+    slot.loaded = false;
+    slot.nextMs = 0;
+  }
+
+  /** True when a turn would read at least one file or start at least one run. */
   due(): boolean {
-    if (this.closed || !this.options.visible() || this.options.io.checking()) return false;
-    return this.running.size < MAX_RECORD_RUNS && this.dueSlots(this.now()).length > 0;
+    return this.nextUnread() !== undefined || this.nextRun() !== undefined;
   }
 
   /**
-   * Starts the due factories, up to two running at once, and waits for them. `notify` is
-   * called after every page that changed what `state` says. Returns whether anything changed.
+   * Reads the files not read yet, so that every record on disk is shown at once, then runs the
+   * factories that still need GitHub, two at a time, until none is due. `notify` is called
+   * whenever `state` says something new. Returns whether anything changed.
    */
   async turn(notify: () => void): Promise<boolean> {
     if (!this.due()) return false;
-    const free = MAX_RECORD_RUNS - this.running.size;
-    const chosen = this.dueSlots(this.now()).slice(0, free);
-    const results = await Promise.all(chosen.map((slot) => this.run(slot, notify)));
-    return results.some((changed) => changed);
+    let changed = false;
+    // Each is taken once per turn; whatever becomes due again waits for the next one.
+    const opened = new Set<Slot>();
+    const ran = new Set<Slot>();
+    const each = async (
+      next: () => Slot | undefined,
+      act: (slot: Slot, current: () => boolean) => Promise<boolean>,
+    ) => {
+      for (let slot = next(); slot !== undefined; slot = next()) {
+        const chosen = slot;
+        if (!(await this.run(chosen, (current) => act(chosen, current)))) continue;
+        changed = true;
+        notify();
+      }
+    };
+    await each(
+      () => this.nextUnread(opened),
+      (slot, current) => this.open(slot, current),
+    );
+    const work = () =>
+      each(
+        () => this.nextRun(ran),
+        (slot, current) => this.runSlot(slot, current, notify),
+      );
+    await Promise.all(Array.from({ length: MAX_RECORD_RUNS }, work));
+    return changed;
   }
 
   /** Stops every run at its next page and starts no more. */
@@ -166,7 +211,25 @@ export class FactoryRecords {
     this.closed = true;
   }
 
+  /** The next factory whose file has not been read; that needs no place among the runs. */
+  private nextUnread(taken?: Set<Slot>): Slot | undefined {
+    return this.take((slot) => !slot.loaded, taken);
+  }
+
+  /** The next factory to run, while there is a place for it. */
+  private nextRun(taken?: Set<Slot>): Slot | undefined {
+    return this.running.size < MAX_RECORD_RUNS ? this.take(() => true, taken) : undefined;
+  }
+
+  /** Finds the first due factory that fits and is not in `taken`, and adds it there. */
+  private take(fits: (slot: Slot) => boolean, taken?: Set<Slot>): Slot | undefined {
+    const found = this.dueSlots(this.now()).find((slot) => fits(slot) && !taken?.has(slot));
+    if (found !== undefined) taken?.add(found);
+    return found;
+  }
+
   private dueSlots(nowMs: number): Slot[] {
+    if (this.closed || !this.options.visible() || this.options.io.checking()) return [];
     const due: Slot[] = [];
     for (const slot of this.slots.values()) {
       if (this.running.has(slot.factory.id) || slot.newer || slot.nextMs > nowMs) continue;
@@ -184,7 +247,10 @@ export class FactoryRecords {
     return due;
   }
 
-  private async run(slot: Slot, notify: () => void): Promise<boolean> {
+  private async run(
+    slot: Slot,
+    act: (current: () => boolean) => Promise<boolean>,
+  ): Promise<boolean> {
     const generation = slot.generation;
     const id = slot.factory.id;
     const current = () =>
@@ -195,7 +261,7 @@ export class FactoryRecords {
       slot.generation === generation;
     this.running.add(id);
     try {
-      return await this.runSlot(slot, current, notify);
+      return await act(current);
     } catch {
       if (!current()) return false;
       slot.notes = { ...slot.notes, failure: 'read-failed' };
@@ -206,7 +272,8 @@ export class FactoryRecords {
     }
   }
 
-  private async runSlot(slot: Slot, current: () => boolean, notify: () => void): Promise<boolean> {
+  /** Takes the file on disk into the slot. Returns false when the run ended meanwhile. */
+  private async open(slot: Slot, current: () => boolean): Promise<boolean> {
     const loaded = await this.options.io.load(slot.factory.id);
     if (!current()) return false;
     if (loaded.kind === 'newer') return leaveNewer(slot);
@@ -216,7 +283,21 @@ export class FactoryRecords {
       return true;
     }
     slot.loaded = true;
-    if (slot.factory.paused) return true;
+    // Another window finished the work: what this one failed at no longer holds.
+    if (
+      loaded.kind === 'ok' &&
+      slot.stored === loaded.record &&
+      !hasWork(slot.stored, slot.factory.repositories, this.now())
+    ) {
+      slot.notes = NO_NOTES;
+    }
+    return true;
+  }
+
+  private async runSlot(slot: Slot, current: () => boolean, notify: () => void): Promise<boolean> {
+    // The file may have been read a while ago; another window may have written it since.
+    if (!(await this.open(slot, current))) return false;
+    if (slot.newer || slot.nextMs > this.now() || slot.factory.paused) return true;
     const nowMs = this.now();
     const lease = slot.stored?.lease ?? null;
     if (lease !== null && lease.owner !== this.owner && lease.untilMs > nowMs) {
@@ -227,11 +308,7 @@ export class FactoryRecords {
     const pausedUntilMs = slot.stored?.pausedUntilMs ?? null;
     if (pausedUntilMs !== null && pausedUntilMs > nowMs) return true;
     const names = slot.factory.repositories;
-    if (!hasWork(slot.stored, names, nowMs)) {
-      // Another window finished the work: what this one failed at no longer holds.
-      if (loaded.kind === 'ok' && slot.stored === loaded.record) slot.notes = NO_NOTES;
-      return true;
-    }
+    if (!hasWork(slot.stored, names, nowMs)) return true;
     // A repository that was not read stays so until it is read again.
     slot.notes = { ...NO_NOTES, notRead: slot.notes.notRead };
     const known = withRepositories(slot.stored ?? emptyStoredRecord(slot.factory.id), names);

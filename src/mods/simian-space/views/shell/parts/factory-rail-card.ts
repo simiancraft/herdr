@@ -34,8 +34,10 @@ export function renderFactoryRailCard(
   hasOverview: boolean,
   narrow = false,
   look?: ResolvedFactoryLook,
+  /** A factory is open: its score shows its history, so the 14-day bars go. */
+  opened = false,
 ): NativeElement {
-  const history = hasOverview ? factoryActivity(active, nowMs).history : null;
+  const history = hasOverview && !opened ? factoryActivity(active, nowMs).history : null;
   const baseTokens = simianSpaceTokens();
   const chartTokens = {
     ...baseTokens,

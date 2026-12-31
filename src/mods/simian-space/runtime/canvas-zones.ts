@@ -1,4 +1,5 @@
-import type { NativeElement } from 'gpui-kit';
+import { v_flex } from 'gpui-base';
+import { div, type NativeElement } from 'gpui-kit';
 import type { AboutOpenError } from '../model/about.ts';
 import { attentionTerminalAction, bodyActions, externalUrlAction } from '../model/actions.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
@@ -18,7 +19,7 @@ import { isHostUnavailable } from '../model/select/availability.ts';
 import { activeFactory, showsFactoryOverview } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { Body, Factory, SimianSpaceSnapshot } from '../model/types.ts';
-import { type UiTokens, uiTokens } from '../ui/tokens.ts';
+import { SPACE, type UiTokens, uiTokens } from '../ui/tokens.ts';
 import { renderAgentsTab } from '../views/agents/index.ts';
 import { renderAgentStrip } from '../views/agents/parts/agent-strip.ts';
 import type { AgentRosterView } from '../views/agents/roster-view.ts';
@@ -37,6 +38,7 @@ import type { AgentWorlds } from './agent-worlds.ts';
 import type { BackgroundSettings } from './backgrounds.ts';
 import type { ComponentsController } from './components-controller.ts';
 import type { Explorer } from './explorer.ts';
+import type { FactoryLife } from './factory-life.ts';
 import type { FactoryLooksController } from './factory-looks.ts';
 import { createFactoryLooksRegistrationAdapter } from './factory-looks-view.ts';
 import type { FactorySettings } from './factory-settings.ts';
@@ -148,6 +150,7 @@ export function buildShellProps(
     systemId: cam.systemId,
     planetId: cam.planetId,
     factoryId: frame.currentFactory?.id ?? null,
+    factoryOpen: cam.factoryId !== null,
     ...(options.factoryLooks !== undefined ? { factoryLooks: options.factoryLooks } : {}),
     settingsSection: cam.settingsSection,
     canGoBack: canNavigateBack(frame.nav),
@@ -185,6 +188,7 @@ export function renderActiveCanvasZone(
     handles: ViewHandles;
     snapshots: SnapshotStore;
     explorer?: Explorer;
+    life: FactoryLife;
     agentWorlds?: AgentWorlds;
     agentsView?: AgentRosterView;
     components: ComponentsController;
@@ -194,13 +198,6 @@ export function renderActiveCanvasZone(
   const { t, nav, snapshot, index, budget, nowMs } = frame;
   const cam = cameraFields(nav.camera);
 
-  deps.handles.observeBand(
-    cam.tab === 'factories' && cam.factoryId
-      ? snapshot.factories.findIndex((f) => f.id === cam.factoryId)
-      : -1,
-    budget.canvasWidth,
-    cam.tab === 'factories',
-  );
   switch (cam.tab) {
     case 'tree':
     case 'universe': {
@@ -251,6 +248,7 @@ export function renderActiveCanvasZone(
           (cx) => deps.handlers.settings.onSelectSection('factories', cx),
         );
       if (showsFactoryOverview(snapshot, cam.tab, null) && snapshot.factories.length > 0) {
+        if (cam.factoryId !== null) return renderOpenedFactory(frame, deps, cam.factoryId);
         return renderFactoryOverview(
           t,
           snapshot.factories,
@@ -262,11 +260,7 @@ export function renderActiveCanvasZone(
           deps.handlers.factory.onRetryFactory,
           (cx) => deps.handlers.settings.onSelectSection('factories', cx),
           deps.factorySkies,
-          cam.factoryId,
           deps.handles.bandScroll,
-          deps.handles.hoverBand,
-          (canvasHeight) =>
-            renderFactoryZone({ ...frame, budget: { ...budget, canvasHeight } }, deps),
           deps.factoryLooks,
         );
       }
@@ -539,9 +533,50 @@ export function renderActiveInspectorZone(
   });
 }
 
+/** The row of factories, and below it the opened one with its score above the stations. */
+function renderOpenedFactory(
+  frame: FrameContext,
+  deps: Parameters<typeof renderActiveCanvasZone>[1],
+  openedId: string,
+): NativeElement {
+  const { t, nav, snapshot, budget, nowMs } = frame;
+  const life = deps.life;
+  const zones = life.render({
+    t,
+    kit: deps.components.renderContext(nav.reducedMotion, budget.canvasWidth),
+    snapshot,
+    openedId,
+    looks: deps.factoryLooks ?? new Map(),
+    pictures: deps.factorySkies,
+    rowWidth: budget.canvasWidth,
+    // The station canvas keeps this much on either side.
+    blockWidth: Math.max(0, budget.canvasWidth - 2 * SPACE.s20),
+    nowMs,
+    openFactory: deps.handlers.shell.onSelectFactory,
+    openUrl: deps.handlers.inspector.onOpenExternalUrl,
+  });
+  const canvasHeight = Math.max(1, budget.canvasHeight - zones.rowHeight);
+  return v_flex()
+    .size_full()
+    .min_w(SPACE.s0)
+    .child(zones.rowZone)
+    .child(
+      div()
+        .flex_1()
+        .min_h(SPACE.s0)
+        .child(
+          renderFactoryZone(
+            { ...frame, budget: { ...budget, canvasHeight } },
+            { ...deps, lifeZone: zones.blockZone },
+          ),
+        ),
+    );
+}
+
 function renderFactoryZone(
   frame: FrameContext,
   deps: {
+    lifeZone?: NativeElement | null;
     factoryLooks?: ReadonlyMap<string, ResolvedFactoryLook> | undefined;
     handles: ViewHandles;
     snapshots: SnapshotStore;
@@ -573,6 +608,7 @@ function renderFactoryZone(
   const boardFamily = deps.snapshots.resolveFamily(boardFactory, nav.familyKey);
 
   return renderFactoryCanvas({
+    lifeZone: deps.lifeZone ?? null,
     unavailableFor: deps.handles.unavailableFor,
     toggleUnavailable: (id, cx) => {
       deps.handles.unavailableFor = deps.handles.unavailableFor === id ? null : id;

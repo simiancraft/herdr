@@ -11,6 +11,7 @@ import { BURNDOWN_BLUEPRINT } from '../../model/blueprint.data.ts';
 import { estimateConfigNoticeHeight } from '../../model/factory/layout.ts';
 import { previewFactory } from '../../model/factory/snapshot.ts';
 import { alert } from '../../ui/alert.ts';
+import { scrollArea } from '../../ui/scroll-area.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import { renderReadyFactory } from './parts/ready-canvas.ts';
@@ -24,12 +25,14 @@ import {
 } from './parts/state-view.ts';
 import type { FactoryViewProps } from './types.ts';
 
+const STATE_H = 400;
+
 /** Entry point for the Factory screen canvas. */
 export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
   const configNotice = props.configNotice ?? null;
   const noticeHeight = estimateConfigNoticeHeight(configNotice, props.canvasWidth);
   const effectiveCanvasHeight = Math.max(0, props.canvasHeight - noticeHeight);
-  const stateBody = dispatchFactoryState(props, effectiveCanvasHeight);
+  const stateBody = withLife(props, dispatchFactoryState(props, effectiveCanvasHeight));
 
   if (configNotice === null || configNotice.trim().length === 0) {
     return stateBody;
@@ -40,6 +43,29 @@ export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
     .min_h(SPACE.s0)
     .child(renderConfigNoticeBanner(props.t, configNotice))
     .child(v_flex().w_full().flex_1().min_h(SPACE.s0).child(stateBody));
+}
+
+/** A board state without a station canvas still has the factory's score above it. */
+function withLife(props: FactoryViewProps, body: NativeElement): NativeElement {
+  const { lifeZone, loadState } = props;
+  const row = props.summaryFactory;
+  const empty =
+    loadState.kind === 'ready' &&
+    loadState.current.factory.stations.length === 0 &&
+    loadState.current.factory.cards.length === 0;
+  const bare =
+    empty ||
+    loadState.kind === 'never-loaded' ||
+    (!row?.summary &&
+      (loadState.kind === 'failed' || (loadState.kind === 'loading' && !loadState.previous)));
+  if (lifeZone == null || !bare) return body;
+  return scrollArea({
+    id: 'factory-life-over-state',
+    fill: true,
+    padding: { x: SPACE.s20, y: SPACE.s16 },
+    gap: SPACE.s12,
+    itemZones: [lifeZone, v_flex().w_full().h(STATE_H).flex_none().child(body)],
+  });
 }
 
 function dispatchFactoryState(props: FactoryViewProps, canvasHeight: number): NativeElement {

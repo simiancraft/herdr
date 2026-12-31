@@ -17,6 +17,7 @@ const STATE_CARD_CENTER_H = 400;
 
 export interface FactoryWorkspaceZones {
   scrollHandle?: ScrollHandle | null | undefined;
+  lifeZone?: NativeElement | null | undefined;
   pauseBannerZone: NativeElement | null;
   statusBannerZone: NativeElement | null;
   cacheNoticeZone: NativeElement | null;
@@ -37,6 +38,7 @@ export interface FactoryStateCardZones {
 /** Named-zone layout for the routed factory production flow view. */
 export function factoryWorkspaceLayout(zones: FactoryWorkspaceZones): NativeElement {
   const itemZones = [
+    zones.lifeZone ?? null,
     zones.pauseBannerZone,
     zones.statusBannerZone,
     zones.cacheNoticeZone,

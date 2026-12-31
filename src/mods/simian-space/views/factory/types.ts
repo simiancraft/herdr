@@ -1,7 +1,7 @@
 /** Shared domain view contracts for the Factory screen and its sub-components. */
 
 import type { ScrollHandle } from 'gpui-base';
-import type { Context } from 'gpui-kit';
+import type { Context, NativeElement } from 'gpui-kit';
 import type { FactoryLoadState } from '../../model/factory/load.ts';
 import type { ResolvedFactoryLook } from '../../model/factory/looks.ts';
 import type { FamilySummary } from '../../model/family.ts';
@@ -28,6 +28,8 @@ export interface FactoryViewHandlers {
 
 export interface FactoryViewProps {
   registered?: boolean;
+  /** The score of the opened factory, above the stations. */
+  lifeZone?: NativeElement | null;
   summaryFactory?: import('../../model/types.ts').Factory | null;
   factoryLook?: ResolvedFactoryLook | undefined;
   unavailableFor?: string | null;

@@ -740,7 +740,16 @@ describe('SimianSpace main.ts integration behavior', () => {
 
   test('Factories opens the overview, selects each board independently, and returns with Back', () => {
     herdrMock.props = () => ({ demo: true, tab: 'factories' });
-    const cx = makeFakeContext();
+    const ticks: ((tick: unknown) => void)[] = [];
+    const cx = {
+      ...makeFakeContext(),
+      timer: {
+        every: (ms: number, tick: (tickCx: unknown) => void) => {
+          if (ms === 100) ticks.push(tick);
+          return { cancel: () => {} };
+        },
+      },
+    };
     const view = new SimianSpace();
     view.init({}, cx);
     try {
@@ -761,21 +770,20 @@ describe('SimianSpace main.ts integration behavior', () => {
         root = view.render();
         expect(findById(root, 'factory-overview')).toBeNull();
         expect(findById(root, `rail-fac-${id}`)).not.toBeNull();
-        expect(findById(root, 'factory-activity')).not.toBeNull();
-        if (id !== 'tidal-archive') {
-          expect(findById(root, `local-bars-${id}-hint-2`)?.tooltipText).toContain('merged PRs');
-          if (id === 'fac-nebula' || id === 'ember-kiln') {
-            expect(findById(root, `factory-bars-${id}-hint-2`)?.tooltipText).toContain(
-              'closed issues',
-            );
-          }
+        // The row of factories stands instead of the band, and the rail's bars are gone.
+        expect(findById(root, 'factory-activity')).toBeNull();
+        expect(findById(root, `local-bars-${id}-hint-2`)).toBeNull();
+        expect(findById(root, 'factory-life-row-band')).not.toBeNull();
+        // The records are counted outside the render, a few milliseconds per turn.
+        for (let turn = 0; turn < 50 && !findById(root, 'factory-life-score'); turn += 1) {
+          for (const tick of ticks) tick(cx);
+          root = view.render();
         }
-        expect(collectText(root)).toContain('▸');
-        expect(collectText(root).join(' ')).toContain(name);
+        expect(findById(root, 'factory-life-score')).not.toBeNull();
+        expect(collectText(findById(root, 'factory-life-row-band') as RecordedNode)).toContain(
+          name,
+        );
         expect(collectText(findById(root, 'view-title') as RecordedNode).join(' ')).toContain(name);
-        findById(root, 'factory-bars-ember-kiln-hint-2')?.onClick?.({ click_count: 1 }, cx);
-        expect(collectText(view.render()).join(' ')).toContain('Ember Kiln');
-        expect(collectText(root).join(' ')).toContain(name);
         if (id !== 'solstice-array') {
           expect(findById(root, 'station-A1')).not.toBeNull();
         }
@@ -1471,35 +1479,6 @@ describe('SimianSpace main.ts integration behavior', () => {
       view.close(cx);
     }
   });
-});
-
-test('reveal the selected chart once on selection or narrowing, after the pointer leaves', async () => {
-  const { ViewHandles } = await importMod<{
-    ViewHandles: new () => {
-      bandScroll: import('gpui-base').ScrollHandle;
-      hoverBand(hovered: boolean): void;
-      observeBand(index: number, width: number, visible: boolean): void;
-      revealBand(): void;
-    };
-  }>('runtime/view-handles.ts');
-  const { ScrollHandle } = await import('gpui-base');
-  const handles = new ViewHandles();
-  handles.bandScroll = ScrollHandle.new();
-  const start = scrollMock.inspectorScrollToCalls.length;
-  handles.hoverBand(true);
-  handles.observeBand(-1, 1100, true);
-  handles.observeBand(4, 1100, true);
-  handles.revealBand();
-  expect(scrollMock.inspectorScrollToCalls.length).toBe(start);
-  handles.hoverBand(false);
-  handles.revealBand();
-  handles.revealBand();
-  handles.observeBand(4, 760, true);
-  handles.revealBand();
-  handles.observeBand(4, 1100, true);
-  handles.revealBand();
-  expect(scrollMock.inspectorScrollToCalls.slice(start)).toEqual([4, 4]);
-  handles.bandScroll.release();
 });
 
 describe('Factory startup', () => {

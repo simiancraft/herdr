@@ -12,8 +12,8 @@
  * The pointer, the arrow keys, Home, and End move a guide to the nearest place
  * where a line has a point, and a panel lists the lines there, highest first.
  * With `onLinePress`, a press on a line, its name, or its row in the panel
- * reports the line. Rows follow the pointer, so a press beside all lines first
- * holds the panel in place; the next one, Escape, or leaving lets it go.
+ * reports the line. Rows follow the pointer, so a press on a flag or beside all
+ * lines first holds the panel in place; the next one, Escape, or leaving lets it go.
  *
  * There is no plate behind the chart; the caller puts one there if it needs
  * one. Line colors come from the caller, who answers for their contrast.
@@ -158,6 +158,7 @@ export const trendChartPrimitive = definePrimitive({
     formatAxis: 'callback',
     readingNote: 'callback',
     readingRanks: 'boolean',
+    footnote: 'string',
     defaultActiveX: 'value',
     onLinePress: 'callback',
     onReadingChange: 'callback',
@@ -249,10 +250,11 @@ export const trendChartPrimitive = definePrimitive({
           read(null, { nearLine: name });
           return;
         }
-        const stop =
-          findFlagAt(plot.flags, px, py)?.stop ??
-          findNearestSorted(plot.stops, columnToX(plot, px));
-        const nearLine = pressable ? findNearestLine(plot.lines, px, py, PRESS_DISTANCE) : null;
+        const flag = findFlagAt(plot.flags, px, py);
+        const stop = flag?.stop ?? findNearestSorted(plot.stops, columnToX(plot, px));
+        // A flag stands on its line; pressing it holds its words instead of the line.
+        const nearLine =
+          pressable && flag === null ? findNearestLine(plot.lines, px, py, PRESS_DISTANCE) : null;
         read(stop, { nearLine });
       },
       pressPlot: () => {
