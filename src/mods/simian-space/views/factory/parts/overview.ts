@@ -382,12 +382,15 @@ function factoryCard(
         valueLabel: line ? `${line.done} / ${total}` : 'Unknown',
       }),
     );
-    for (const [name, n] of phases) {
-      const { label, key, icon } = phaseDisplay(name);
+    for (const [name, n, role] of phases) {
+      const { label, key, icon } =
+        role === 'decision'
+          ? { label: name, key: null, icon: 'mods/simian-space/phase-human.svg' }
+          : phaseDisplay(name);
       const accent =
         n > 0 && key === 'dead-letters'
           ? t.error
-          : n > 0 && key === 'human'
+          : n > 0 && role === 'decision'
             ? t.decision
             : t.textMuted;
       const mark = h_flex()
@@ -400,14 +403,22 @@ function factoryCard(
           .w_full()
           .gap(SPACE.s6)
           .child(mark)
-          .child(text(label, SIZE.body, accent).flex_1().min_w(SPACE.s0).truncate().tooltip(name))
+          .child(
+            text(label, SIZE.body, accent)
+              .flex_1()
+              .min_w(SPACE.s0)
+              .truncate()
+              .tooltip(role ? `Open cards · ${name}` : name),
+          )
           .child(
             div()
               .h(4)
               .w(Math.ceil((n * (w < 230 ? 16 : 30)) / max))
               .bg(accent),
           )
-          .child(text(String(n), SIZE.body, t.text).w(23)),
+          .child(
+            text(String(n), SIZE.body, role === 'decision' && n > 0 ? t.decision : t.text).w(23),
+          ),
       );
     }
     if (counts.unknown) body.child(text(`${counts.unknown} unknown`, SIZE.caption, t.textMuted));

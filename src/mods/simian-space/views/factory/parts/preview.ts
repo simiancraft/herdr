@@ -79,6 +79,7 @@ export function previewPhase(
   box: DiagramBox,
   collapsed: boolean,
 ) {
+  const people = stations.some((s) => s.role === 'decision' || s.role === 'parked');
   const total = stations.reduce((n, s) => n + (s.previewCount ?? 0), 0);
   const panel = card(t, {
     id: `preview-${phase.id}`,
@@ -101,7 +102,11 @@ export function previewPhase(
         .items_center()
         .justify_between()
         .child(div().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label))
-        .child(div().text_color(t.link).child(String(total))),
+        .child(
+          div()
+            .text_color(people ? t.text : t.link)
+            .child(people ? `${total} ${total === 1 ? 'card' : 'cards'}` : String(total)),
+        ),
     );
   if (collapsed) return panel;
   const empty: Station[] = [];

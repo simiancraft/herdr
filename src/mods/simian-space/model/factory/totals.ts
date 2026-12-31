@@ -35,6 +35,14 @@ export function decisionLabel(station: Station, cards: readonly Card[]) {
   return `${count} ${count === 1 ? 'card' : 'cards'}${count !== open ? ` · ${open} open` : ''}`;
 }
 
+export function overviewRoles(stations: readonly Station[]) {
+  const present = stations.filter((s) => s.presence !== 'blueprint-only');
+  return {
+    ...(present.some((s) => s.role === 'decision') ? { hasDecision: true } : {}),
+    ...(present.some((s) => s.role === 'parked') ? { openParked: 0 } : {}),
+  };
+}
+
 /** Count open work once, including open cards awaiting a person. */
 export function overviewCounts(factory: Factory) {
   let open = 0;

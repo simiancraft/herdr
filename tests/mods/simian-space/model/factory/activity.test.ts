@@ -163,3 +163,47 @@ test('only explain count differences when a matching overview label exists', () 
   expect(overviewDifference(factory, 'phase-human', 3)).toBeNull();
   expect(overviewDifference(factory, 'phase-custom', 1)).toBeNull();
 });
+
+test('orange rows sum to board decisions across renamed, parked-only, and decision-only boards', () => {
+  const blueprint = {
+    ...BURNDOWN_BLUEPRINT,
+    lanes: BURNDOWN_BLUEPRINT.lanes.map((lane) => {
+      const name = lane.key === 'H1' ? 'Approval' : lane.key === 'H3' ? 'Shelf' : null;
+      return name ? { ...lane, name, label: name } : lane;
+    }),
+  };
+  function board(options: string[]) {
+    const nodes = options.flatMap((name) =>
+      ['OPEN', 'CLOSED', null].map((state, i) => ({
+        id: name + i,
+        status: { name },
+        phase: { name: 'Human' },
+        content: { __typename: 'Issue', state },
+      })),
+    );
+    const projectV2 = {
+      fields: { nodes: [{ name: 'Status', options: options.map((name) => ({ name })) }] },
+      items: { nodes, totalCount: nodes.length },
+    };
+    const pages = [{ data: { organization: { projectV2 } } }];
+    const summary = boardCounts(pages, blueprint);
+    const full = buildFactorySnapshot(pages, blueprint, now);
+    const row = factoryActivity({ ...full, stations: [], cards: [], summary }, now);
+    expect(row.phases).toEqual(factoryActivity(full, now).phases.filter((p) => p[2]));
+    return row;
+  }
+  const rows = [board(['Approval', 'Shelf']), board(['Shelf']), board(['Approval'])];
+  expect(rows.map((row) => row.phases.filter((p) => p[2]).map((p) => [p[0], p[1]]))).toEqual([
+    [
+      ['Decisions', 1],
+      ['Parked', 1],
+    ],
+    [['Parked', 1]],
+    [['Decisions', 1]],
+  ]);
+  const orange = rows
+    .flatMap((row) => row.phases)
+    .filter((p) => p[2] === 'decision')
+    .reduce((n, p) => n + p[1], 0);
+  expect(orange).toBe(rows.reduce((n, row) => n + (row.counts?.review ?? 0), 0));
+});

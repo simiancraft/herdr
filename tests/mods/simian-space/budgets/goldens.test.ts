@@ -159,7 +159,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',
-    '2ead18f1cbd27b39c4c2c9dc8cdfd88763375ebe8e27c308ba6899ad053d19fb',
+    '4f3ff40496ecf698f96215ad47059636f4144d6007ddc5a4cf1d04e7eb707535',
   ],
   [
     'Narrow stacked Factory canvas (415 cards, 674px)',

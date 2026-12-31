@@ -258,6 +258,10 @@ export async function loadSummary(url: string, machine: string | null, deps: Cac
     review,
     unknown,
     phases: values,
+    ...(typeof raw.counts.hasDecision === 'boolean' ? { hasDecision: raw.counts.hasDecision } : {}),
+    ...(isNonNegativeSafeInt(raw.counts.openParked) && raw.counts.openParked <= open - review
+      ? { openParked: raw.counts.openParked }
+      : {}),
     ...(statuses ? { statuses } : {}),
     ...(Array.isArray(repositories) && repositories.every((r) => typeof r === 'string')
       ? { repositories: repositories.map(String) }

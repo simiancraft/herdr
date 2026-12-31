@@ -1,4 +1,4 @@
-import { needsDecision, openDecisions } from './totals.ts';
+import { needsDecision, openDecisions, overviewRoles } from './totals.ts';
 /**
  * Pure GitHub Projects v2 -> Factory blueprint lane matching and snapshot assembly.
  * Imports ONLY `./parse.ts`, `../types.ts`, `../family.ts`, `../kind.ts`, and types from
@@ -62,7 +62,7 @@ export function boardCounts(
   rawBlueprint: Blueprint,
 ): NonNullable<Factory['summary']> {
   const { boardStatusOptions, rawItems, boardUpdatedAtMs, boardPhases } = parseBoardPages(pages);
-  const { boardStationByExactStatus, stationById } = buildStationsFromBlueprint(
+  const { stations, boardStationByExactStatus, stationById } = buildStationsFromBlueprint(
     sanitizeBlueprint(rawBlueprint),
     boardStatusOptions,
   );
@@ -71,7 +71,7 @@ export function boardCounts(
   let stationAt: number | null = null;
   let done = 0;
   const repositories = new Set<string>();
-  const counts = { open: 0, review: 0, unknown: 0 };
+  const counts = { open: 0, review: 0, unknown: 0, ...overviewRoles(stations) };
   for (const [index, item] of rawItems.entries()) {
     const { statusName, trackerState, placedAtMs, repository } = parseBoardItem(item, index);
     if (statusName !== null && statuses.has(statusName))
@@ -92,7 +92,9 @@ export function boardCounts(
       isRecord(item.phase) && typeof item.phase.name === 'string' ? item.phase.name : 'Unassigned';
     phases.set(phase, (phases.get(phase) ?? 0) + 1);
     const id = statusName === null ? undefined : boardStationByExactStatus.get(statusName);
-    if (id !== undefined && needsDecision(stationById.get(id)?.role, trackerState)) counts.review++;
+    const role = id === undefined ? undefined : stationById.get(id)?.role;
+    if (needsDecision(role, trackerState)) counts.review++;
+    if (role === 'parked' && counts.openParked !== undefined) counts.openParked++;
   }
   return {
     ...counts,

@@ -46,6 +46,7 @@ export interface PhaseBlockProps {
 interface PhaseSummary {
   selectedInPhase: boolean;
   phaseTotal: number;
+  openDecisions: number;
   phaseFamilyTotal: number;
   phaseHasParent: boolean;
   viewByStationId: ReadonlyMap<string, StationViewResult>;
@@ -88,7 +89,7 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
     t,
     summary,
     deadLetter,
-    isDecisionOrWaitPhase(phase.id),
+    phase.id === 'phase-waits' || summary.openDecisions > 0,
     allUnavailable,
     focusedPhase,
     family !== null,
@@ -166,10 +167,6 @@ function isDeadLetterPhase(phaseId: string): boolean {
   return phaseId === 'phase-dead-letters' || phaseId === 'phase-dlq';
 }
 
-function isDecisionOrWaitPhase(phaseId: string): boolean {
-  return phaseId === 'phase-human' || phaseId === 'phase-waits' || phaseId === 'phase-parked';
-}
-
 function summarizePhaseStations(
   props: PhaseBlockProps,
   selectedCardId: string | null,
@@ -178,6 +175,7 @@ function summarizePhaseStations(
   const glyphLimit = stationGlyphLimit(box.width);
   let selectedInPhase = false;
   let phaseTotal = 0;
+  let openDecisions = 0;
   let phaseFamilyTotal = 0;
   let phaseHasParent = false;
   const viewByStationId = new Map<string, StationViewResult>();
@@ -191,6 +189,8 @@ function summarizePhaseStations(
     });
     viewByStationId.set(st.id, view);
     phaseTotal += view.cards.length;
+    if (st.role === 'decision')
+      openDecisions += view.cards.filter((c) => c.trackerState === 'open').length;
     phaseFamilyTotal += view.familyCount;
     if (view.hasParent) {
       phaseHasParent = true;
@@ -203,7 +203,14 @@ function summarizePhaseStations(
     }
   }
 
-  return { selectedInPhase, phaseTotal, phaseFamilyTotal, phaseHasParent, viewByStationId };
+  return {
+    selectedInPhase,
+    openDecisions,
+    phaseTotal,
+    phaseFamilyTotal,
+    phaseHasParent,
+    viewByStationId,
+  };
 }
 
 function resolvePhaseColors(
@@ -277,16 +284,20 @@ function buildPhaseTrailingZones(
   }
 
   const difference = overviewDifference(props.factory, phase.id, phaseTotal);
+  const people = props.stations.some((s) => s.role === 'decision' || s.role === 'parked');
+  const total = people
+    ? `${phaseTotal} ${phaseTotal === 1 ? 'card' : 'cards'}`
+    : String(phaseTotal);
   const count = div()
     .font_family(HEADING_FONT)
     .text_size(TEXT_SIZE.lead)
     .font_semibold()
-    .text_color(colors.total);
+    .text_color(people ? t.text : colors.total);
   if (difference) count.tooltip(difference);
   zones.push(
     allUnavailable
       ? emptyState(t, { variant: 'inline', size: 'sm', tone: 'dim', title: 'Unavailable' })
-      : count.child(difference ? `${phaseTotal} ⓘ` : String(phaseTotal)),
+      : count.child(difference ? `${total} ⓘ` : total),
   );
 
   return zones;
