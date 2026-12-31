@@ -11,6 +11,7 @@ import {
   measureRender,
   type RecordedNode,
   resetHerdrMock,
+  scrollMock,
 } from '../../kit-standin.ts';
 
 await installKitStandin();
@@ -607,4 +608,105 @@ describe('views/components search filter', () => {
       resetHerdrMock();
     }
   });
+});
+
+test('does not draw open anchored popups whose triggers are scrolled out of view on Layers & collections page 1', async () => {
+  const { ComponentsController } = await import(
+    '../../../../../src/mods/simian-space/runtime/components-controller.ts'
+  );
+  resetHerdrMock();
+  const controller = new ComponentsController();
+  controller.init();
+
+  const simulateLayout = (root: RecordedNode, cx: ReturnType<typeof makeFakeContext>): void => {
+    findById(root, 'components-screen-root')?.onSizeChange?.({ width: 1120, height: 860 }, cx);
+    findById(root, 'components-screen-header')?.onSizeChange?.({ width: 1090, height: 68 }, cx);
+    findById(root, 'components-toolbar')?.onSizeChange?.({ width: 1090, height: 32 }, cx);
+    findById(root, 'components-pagination')?.onSizeChange?.({ width: 1090, height: 32 }, cx);
+    findById(root, 'components-jump-bar')?.onSizeChange?.({ width: 1090, height: 64 }, cx);
+
+    const cardSpecs: ReadonlyArray<{
+      readonly id: string;
+      readonly headH: number;
+      readonly sceneH: number;
+    }> = [
+      { id: 'table', headH: 64, sceneH: 260 },
+      { id: 'popover', headH: 64, sceneH: 150 },
+      { id: 'hover-card', headH: 64, sceneH: 160 },
+      { id: 'dialog', headH: 64, sceneH: 240 },
+    ];
+    for (const card of cardSpecs) {
+      findById(root, `components-entry-header-${card.id}`)?.onSizeChange?.(
+        { width: 1090, height: card.headH },
+        cx,
+      );
+      const entry = KIT_CATALOGUE.find((item) => item.id === card.id);
+      for (const scene of entry?.scenes ?? []) {
+        findById(root, `components-scene-head-${scene.id}`)?.onSizeChange?.(
+          { width: 1058, height: 42 },
+          cx,
+        );
+        findById(root, `components-scene-${scene.id}`)?.onSizeChange?.(
+          { width: 1090, height: card.sceneH },
+          cx,
+        );
+      }
+    }
+  };
+
+  try {
+    scrollMock.offsetY = 0;
+    scrollMock.viewportHeight = 860;
+    scrollMock.contentHeight = 2950;
+
+    // Switch to Layers & collections (page 1: Table, Popover, Hover Card, Dialog).
+    const initialTree = controller.renderCanvas(false, 1280) as unknown as RecordedNode;
+    clickNode(initialTree, 'components-cat-layers-and-collections');
+
+    let notified = 0;
+    const cx = {
+      ...makeFakeContext(),
+      notify: () => {
+        notified += 1;
+      },
+    };
+    const frame0 = controller.renderCanvas(false, 1280) as unknown as RecordedNode;
+    simulateLayout(frame0, cx);
+    expect(notified).toBeGreaterThan(0);
+
+    // At scroll top (offsetY = 0), Table fills the viewport; Popover and Hover Card anchors are below 860px.
+    const atTop = controller.renderCanvas(false, 1280) as unknown as RecordedNode;
+    expect(findById(atTop, 'sink-popover-summary-trigger')).not.toBeNull();
+    expect(findById(atTop, 'sink-popover-guarded-trigger')).not.toBeNull();
+    expect(findById(atTop, 'sink-hover-card-subject-trigger')).not.toBeNull();
+    expect(findById(atTop, 'sink-popover-summary-surface')).toBeNull();
+    expect(findById(atTop, 'sink-popover-guarded-surface')).toBeNull();
+    expect(findById(atTop, 'sink-hover-card-subject-surface')).toBeNull();
+
+    // Scroll down so Popover and Hover Card enter the viewport -> notify fires and surfaces draw.
+    notified = 0;
+    scrollMock.offsetY = 1040;
+    expect(controller.syncScroll(cx as never)).toBe(true);
+    expect(notified).toBe(1);
+
+    const inMiddle = controller.renderCanvas(false, 1280) as unknown as RecordedNode;
+    simulateLayout(inMiddle, cx);
+    expect(findById(inMiddle, 'sink-popover-summary-surface')).not.toBeNull();
+    expect(findById(inMiddle, 'sink-popover-guarded-surface')).not.toBeNull();
+    expect(findById(inMiddle, 'sink-hover-card-subject-surface')).not.toBeNull();
+
+    // Scroll past Popover and Hover Card to Dialog at the bottom -> surfaces hide again.
+    notified = 0;
+    scrollMock.offsetY = 2050;
+    expect(controller.syncScroll(cx as never)).toBe(true);
+    expect(notified).toBe(1);
+
+    const atBottom = controller.renderCanvas(false, 1280) as unknown as RecordedNode;
+    expect(findById(atBottom, 'sink-popover-summary-surface')).toBeNull();
+    expect(findById(atBottom, 'sink-popover-guarded-surface')).toBeNull();
+    expect(findById(atBottom, 'sink-hover-card-subject-surface')).toBeNull();
+  } finally {
+    controller.close();
+    resetHerdrMock();
+  }
 });
