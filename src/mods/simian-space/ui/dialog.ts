@@ -7,6 +7,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { displayTitle } from './display-title.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
@@ -88,7 +89,7 @@ export function dialog(t: UiTokens, options: DialogOptions): NativeElement {
     .child(titleStrip)
     .child(bodyContainer);
 
-  return div()
+  const backdrop = div()
     .id(`${options.id}-backdrop`)
     .absolute()
     .inset_0()
@@ -97,18 +98,16 @@ export function dialog(t: UiTokens, options: DialogOptions): NativeElement {
     .items_center()
     .justify_center()
     .p(SPACE.s16)
-    .on_mouse_down('left', stopPointer)
     .on_mouse_down('right', stopPointer)
     .on_mouse_down('middle', stopPointer)
-    .on_mouse_up('left', stopPointer)
     .on_mouse_up('right', stopPointer)
     .on_mouse_up('middle', stopPointer)
-    .on_scroll_wheel(stopPointer)
-    .on_click((_event, cx) => {
-      cx.stop_propagation();
-      options.onClose(cx);
-    })
-    .child(plate);
+    .on_scroll_wheel(stopPointer);
+
+  return onPressClick(backdrop, `${options.id}-backdrop`, (_event, cx) => options.onClose(cx), {
+    stopMouseDown: true,
+    onMouseUp: stopPointer,
+  }).child(plate);
 }
 
 function renderDialogCloseButton(t: UiTokens, options: DialogOptions): NativeElement {
@@ -123,13 +122,11 @@ function renderDialogCloseButton(t: UiTokens, options: DialogOptions): NativeEle
     .cursor_pointer()
     .tooltip(options.closeLabel)
     .hover((s) => s.bg(t.hoverBg).text_color(t.text))
-    .active((s) => s.bg(t.pressBg))
-    .on_mouse_down('left', stopPointer)
-    .on_click((_event, cx) => {
-      cx.stop_propagation();
-      options.onClose(cx);
-    })
-    .child(svg(options.closeIcon).size(ICON_SIZE.sm).flex_none());
+    .active((s) => s.bg(t.pressBg));
+
+  onPressClick(el, options.closeId, (_event, cx) => options.onClose(cx), {
+    stopMouseDown: true,
+  }).child(svg(options.closeIcon).size(ICON_SIZE.sm).flex_none());
 
   return applyKeyboardFocusMark(el, t, options.closeFocused === true, 'button');
 }

@@ -6,6 +6,7 @@
 import { h_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -195,11 +196,8 @@ function renderStepButton(t: UiTokens, cfg: StepButtonConfig): NativeElement {
           .bg(cfg.toneSpec.hoverBg(t))
           .border_color(cfg.toneSpec.hoverBorder(t))
           .text_color(cfg.toneSpec.hoverText(t)),
-      )
-      .on_click((_event, cx) => {
-        cx.stop_propagation();
-        cfg.onClick(cx);
-      });
+      );
+    onPressClick(btn, cfg.id ?? `stepper:${cfg.label}`, (_event, cx) => cfg.onClick(cx));
   } else {
     btn.opacity(OPACITY.disabled);
   }

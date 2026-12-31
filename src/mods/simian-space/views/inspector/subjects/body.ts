@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { contextMeter } from '../../../marks/context-meter.ts';
 import { requestKindBadge } from '../../../marks/request-kind-badge.ts';
@@ -304,17 +305,16 @@ function renderResourcesSection(
       section.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false, usage));
     } else if (showUsageOff) {
       section.child(
-        div()
-          .id('insp-open-usage-settings')
-          .w_full()
-          .cursor_pointer()
-          .tooltip(AGENT_USAGE_OFF_TOOLTIP)
-          .hover((s) => s.bg(t.hoverBg))
-          .on_click((_e, cx) => {
-            cx.stop_propagation();
-            onOpenUsageSettings?.(cx);
-          })
-          .child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false, 'off')),
+        onPressClick(
+          div()
+            .id('insp-open-usage-settings')
+            .w_full()
+            .cursor_pointer()
+            .tooltip(AGENT_USAGE_OFF_TOOLTIP)
+            .hover((s) => s.bg(t.hoverBg)),
+          'insp-open-usage-settings',
+          (_e, cx) => onOpenUsageSettings?.(cx),
+        ).child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false, 'off')),
       );
     }
     return [

@@ -21,6 +21,7 @@ import {
   type Path,
   PathBuilder,
 } from 'gpui-kit';
+import { onPressClick } from '../../adapter/click-gesture.ts';
 import {
   type KitRenderContext,
   mountPrimitive,
@@ -58,6 +59,8 @@ import {
   createController,
 } from '../../store.ts';
 import { type ChartTooltipSeriesRow, renderChartTooltip } from '../chart-tooltip/chart-tooltip.ts';
+
+const PRESSED_BAR_BY_SURFACE = new Map<string, BarRectGeometry>();
 
 export type BarChartMode = 'grouped' | 'stacked';
 
@@ -540,8 +543,9 @@ export function renderBarChart(
     tokens,
   );
 
+  const surfaceId = `${options.id}-surface`;
   const surfaceNode = renderVectorSurface({
-    id: `${options.id}-surface`,
+    id: surfaceId,
     width: state.width,
     height: state.height,
     shapes: guideShapes,
@@ -562,39 +566,49 @@ export function renderBarChart(
         .h(vertical ? plotBox.height : step);
       if (categoryTooltip) region.tooltip(categoryTooltip(index));
       if (onCategoryClick)
-        region.cursor_pointer().on_click((_, cx) => {
-          cx.stop_propagation();
-          onCategoryClick(index, cx);
-        });
+        onPressClick(region.cursor_pointer(), `${options.id}-hint-${index}`, (_, cx) =>
+          onCategoryClick(index, cx),
+        );
       surfaceNode.child(region);
     }
   }
 
   if (onBarClick && !onCategoryClick) {
-    // Native clicks have no coordinates. Capture the hit on press, then let GPUI decide
-    // whether the gesture becomes a click. One surface suffices for the entire chart.
-    let pressed: BarRectGeometry | undefined;
-    surfaceNode.on_mouse_down('left', (event: MouseButtonEvent, cx: Context) => {
-      const point = event.local_position;
-      pressed =
-        point &&
-        geom.bars.find(
-          (b) =>
-            b.value > 0 &&
-            point.x >= b.x &&
-            point.x < b.x + b.width &&
-            point.y >= b.y &&
-            point.y < b.y + b.height,
-        );
-      if (pressed) cx.stop_propagation();
-    });
-    surfaceNode.on_click((_event, cx) => {
-      const hit = pressed;
-      pressed = undefined;
-      if (!hit) return;
-      cx.stop_propagation();
-      onBarClick(hit, cx);
-    });
+    // Native clicks have no coordinates. Capture the hit on press in module state
+    // so it survives a redraw between press and release. One surface suffices for the chart.
+    onPressClick(
+      surfaceNode,
+      surfaceId,
+      (_event, cx) => {
+        const hit = PRESSED_BAR_BY_SURFACE.get(surfaceId);
+        PRESSED_BAR_BY_SURFACE.delete(surfaceId);
+        if (!hit) return;
+        cx.stop_propagation();
+        onBarClick(hit, cx);
+      },
+      {
+        stopPropagation: false,
+        onMouseDown: (event: MouseButtonEvent, cx: Context) => {
+          const point = event.local_position;
+          const hit =
+            point &&
+            geom.bars.find(
+              (b) =>
+                b.value > 0 &&
+                point.x >= b.x &&
+                point.x < b.x + b.width &&
+                point.y >= b.y &&
+                point.y < b.y + b.height,
+            );
+          if (hit) {
+            PRESSED_BAR_BY_SURFACE.set(surfaceId, hit);
+            cx.stop_propagation();
+          } else {
+            PRESSED_BAR_BY_SURFACE.delete(surfaceId);
+          }
+        },
+      },
+    );
   }
 
   const plotFrameNode = renderPart({

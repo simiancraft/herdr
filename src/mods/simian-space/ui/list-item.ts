@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement, Role } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { HEADING_FONT, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -111,10 +112,11 @@ export function listItem(t: UiTokens, options: ListItemOptions): NativeElement {
 
   if (hasClick && options.onClick !== undefined) {
     const onRowClick = options.onClick;
-    root = root.on_click((_event, cx) => {
-      cx.stop_propagation();
-      onRowClick(cx);
-    });
+    root = onPressClick(
+      root,
+      options.id ?? `list-item:${options.kind}:${options.tooltip ?? ''}`,
+      (_event, cx) => onRowClick(cx),
+    );
   }
 
   root = spec.mount(root, options, hasClick);

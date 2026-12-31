@@ -1,6 +1,7 @@
 import { h_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { button } from './button.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
@@ -61,13 +62,11 @@ export function disclosureToggle(t: UiTokens, options: DisclosureToggleOptions):
   if (disabled) {
     el = el.disabled(true).opacity(OPACITY.disabledIcon);
   } else {
-    el = el
-      .cursor_pointer()
-      .hover((s) => variantStyle.applyHover(s, t))
-      .on_click((_event, cx) => {
-        cx.stop_propagation();
-        options.onToggle(cx);
-      });
+    el = onPressClick(
+      el.cursor_pointer().hover((s) => variantStyle.applyHover(s, t)),
+      options.id,
+      (_event, cx) => options.onToggle(cx),
+    );
   }
 
   if (chevron !== null) {

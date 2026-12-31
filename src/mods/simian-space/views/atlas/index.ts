@@ -1,4 +1,5 @@
 import { type Color, type Context, div, type NativeElement, PathBuilder } from 'gpui-kit';
+import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { reportedTokenRate } from '../../model/body/orbit-rate.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
@@ -292,24 +293,24 @@ function focus(p: SpatialProps, site: Site, cx?: Context) {
 }
 
 function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string) {
-  return div()
+  const elId = id + mark.site.key;
+  const el = div()
     .absolute()
     .left(mark.x - side / 2)
     .top(mark.y - side / 2)
     .size(side)
-    .id(id + mark.site.key)
+    .id(elId)
     .cursor_pointer()
     .tooltip(
       'role' in mark.site.source
         ? [mark.site.name, ...detail(p, mark.site, undefined)].join('\n')
         : mark.site.name,
-    )
-    .on_click((e, cx) => {
-      cx.stop_propagation();
-      if (p.camera.dragged) return;
-      p.select(mark.site.target, cx);
-      if (e.click_count > 1) focus(p, mark.site, cx);
-    });
+    );
+  return onPressClick(el, elId, (e, cx) => {
+    if (p.camera.dragged) return;
+    p.select(mark.site.target, cx);
+    if (e.click_count > 1) focus(p, mark.site, cx);
+  });
 }
 
 function star({ radius, color }: Mark, light: Color) {

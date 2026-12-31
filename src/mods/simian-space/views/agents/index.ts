@@ -1,5 +1,6 @@
 import { h_flex, type VirtualListScrollHandle, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
+import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { hasReportedContext } from '../../model/format/agent.ts';
 import { AGENT_USAGE_OFF_TOOLTIP, AGENTS_USAGE_OFF_BANNER } from '../../model/format/usage.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
@@ -178,7 +179,7 @@ function renderAgentsUsageOffBanner(
   t: UiTokens,
   onOpenUsageSettings: ((cx: Context) => void) | undefined,
 ): NativeElement {
-  return h_flex()
+  const banner = h_flex()
     .id('agents-usage-off-link')
     .w_full()
     .px(SPACE.s10)
@@ -192,9 +193,6 @@ function renderAgentsUsageOffBanner(
     .cursor_pointer()
     .tooltip(AGENT_USAGE_OFF_TOOLTIP)
     .hover((s) => s.bg(t.hoverBg).border_color(t.cyanMuted))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      onOpenUsageSettings?.(cx);
-    })
     .child(AGENTS_USAGE_OFF_BANNER);
+  return onPressClick(banner, 'agents-usage-off-link', (_e, cx) => onOpenUsageSettings?.(cx));
 }

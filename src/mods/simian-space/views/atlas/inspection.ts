@@ -1,5 +1,6 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { type Context, div } from 'gpui-kit';
+import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { ICONS } from '../../model/assets.ts';
 import { formatContextShare } from '../../model/body/spec.ts';
@@ -87,21 +88,23 @@ export function inspect(
       .overflow_y_scroll();
     for (const item of children) {
       list.child(
-        h_flex()
-          .id(`atlas-child-${item.key}`)
-          .h(28)
-          .flex_none()
-          .items_center()
-          .gap(SPACE.s6)
-          .cursor_pointer()
-          .px(SPACE.s6)
-          .bg(t.cardBg)
-          .hover((s) => s.bg(t.hoverBg))
-          .on_click((_, cx) => {
-            cx.stop_propagation();
+        onPressClick(
+          h_flex()
+            .id(`atlas-child-${item.key}`)
+            .h(28)
+            .flex_none()
+            .items_center()
+            .gap(SPACE.s6)
+            .cursor_pointer()
+            .px(SPACE.s6)
+            .bg(t.cardBg)
+            .hover((s) => s.bg(t.hoverBg)),
+          `atlas-child-${item.key}`,
+          (_, cx) => {
             if (camera.dragged) return;
             p.select(item.target, cx);
-          })
+          },
+        )
           .child(
             div()
               .text_size(TEXT_SIZE.body)

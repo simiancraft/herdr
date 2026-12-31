@@ -12,6 +12,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import { type Context, div, type KeyEvent, type NativeElement } from 'gpui-kit';
 import { window as herdrWindow } from 'herdr';
 import { applySkinStyle, hasVectorPaintSupport } from './adapter/apply-skin.ts';
+import { clearClickGesture, onPressClick } from './adapter/click-gesture.ts';
 import type { KitHost } from './adapter/host.ts';
 import {
   armKeyboardActivationGuard,
@@ -435,24 +436,26 @@ export function renderCatalogueJumpPill(options: {
   const onPress = options.onPress;
   const onMoveFocus = options.onMoveFocus;
   if (onPress !== undefined) {
-    if (canTakeKeyboard) {
-      pill.on_mouse_down('left', () => {
-        clearSuppressedKeyboardClicks(options.id);
-      });
-    }
-    pill.on_click((_ev, cx: Context) => {
-      if (consumeSuppressedKeyboardClick(options.id)) {
-        cx.stop_propagation();
-        return;
-      }
-      cx.stop_propagation();
-      options.host?.focusPart(options.id, cx);
-      options.host?.recordInteraction(options.id, 'pointer');
-      onPress();
-      if (typeof cx.notify === 'function') {
-        cx.notify();
-      }
-    });
+    onPressClick(
+      pill,
+      options.id,
+      (_ev, cx: Context) => {
+        options.host?.focusPart(options.id, cx);
+        options.host?.recordInteraction(options.id, 'pointer');
+        onPress();
+        if (typeof cx.notify === 'function') {
+          cx.notify();
+        }
+      },
+      {
+        suppressNativeClick: () => consumeSuppressedKeyboardClick(options.id),
+        onMouseDown: canTakeKeyboard
+          ? () => {
+              clearSuppressedKeyboardClicks(options.id);
+            }
+          : undefined,
+      },
+    );
     if (canTakeKeyboard) {
       pill.on_key_up((keyEv: KeyEvent) => {
         releaseHeldKeyboardActivation(keyEv.key, options.id);
@@ -461,6 +464,7 @@ export function renderCatalogueJumpPill(options: {
   }
   if (onPress !== undefined || onMoveFocus !== undefined) {
     pill.on_key_down((keyEv: KeyEvent, cx: Context) => {
+      clearClickGesture();
       const lower = keyEv.key.toLowerCase();
       if (
         onPress !== undefined &&

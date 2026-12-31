@@ -1,5 +1,6 @@
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, image, svg } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from '../ui/focus.ts';
 import { OPACITY, type UiTokens } from '../ui/tokens.ts';
 
@@ -78,13 +79,10 @@ export function galaxyBody(t: UiTokens, props: GalaxyBodyProps): NativeElement {
     disc.opacity(OPACITY.disabledIcon);
   }
   if (interactive) {
-    disc
-      .cursor_pointer()
-      .hover((s) => s.bg(t.scrimHover))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        onClick(cx);
-      });
+    disc.cursor_pointer().hover((s) => s.bg(t.scrimHover));
+    onPressClick(disc, props.id ?? `galaxy:${props.tooltip ?? props.diameter}`, (_e, cx) =>
+      onClick(cx),
+    );
   }
   if (props.tooltip !== undefined && props.tooltip.length > 0) {
     disc.tooltip(props.tooltip);

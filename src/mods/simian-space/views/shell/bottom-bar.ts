@@ -3,6 +3,7 @@
 import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { ABOUT_TITLE, ABOUT_TRIGGER_ID } from '../../model/about.ts';
 import { ICONS } from '../../model/assets.ts';
 import { formatEventTitle } from '../../model/format/event.ts';
@@ -187,23 +188,22 @@ function renderFooterControls(props: ShellProps, focusedId: string | null): Nati
   const infoOpen = tab === 'settings' && settingsSection === 'about';
 
   const aboutBtn = applyKeyboardFocusMark(
-    h_flex()
-      .id(ABOUT_TRIGGER_ID)
-      .w(CONTROL.iconButtonSize)
-      .h(CONTROL.iconButtonSize)
-      .flex_none()
-      .items_center()
-      .justify_center()
-      .text_color(infoOpen ? t.cyan : t.textDim)
-      .cursor_pointer()
-      .tooltip(ABOUT_TITLE)
-      .hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text))
-      .active((s) => s.bg(t.pressBg))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        handlers.onOpenAbout(cx);
-      })
-      .child(svg(ICONS.info).size(ICON_SIZE.sm).flex_none()),
+    onPressClick(
+      h_flex()
+        .id(ABOUT_TRIGGER_ID)
+        .w(CONTROL.iconButtonSize)
+        .h(CONTROL.iconButtonSize)
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .text_color(infoOpen ? t.cyan : t.textDim)
+        .cursor_pointer()
+        .tooltip(ABOUT_TITLE)
+        .hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text))
+        .active((s) => s.bg(t.pressBg)),
+      ABOUT_TRIGGER_ID,
+      (_e, cx) => handlers.onOpenAbout(cx),
+    ).child(svg(ICONS.info).size(ICON_SIZE.sm).flex_none()),
     t,
     focusedId === ABOUT_TRIGGER_ID,
     'button',

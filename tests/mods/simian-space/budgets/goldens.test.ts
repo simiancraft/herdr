@@ -131,160 +131,160 @@ function hashRecordedTree(root: unknown): string {
 const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   [
     'Debug screen: Identities (10 pairs, 1280px)',
-    'd578875996888a0474a694020218d12175b1399829fcd587071c6c9add67ef0f',
+    '3cdf5633d116be922e47c7aea00ea6fc0e91a0de177fd8c1bd16ca93d82d178e',
   ],
   [
     'Live narrow Universe workspace (870x535)',
-    '08d8b5ce17b705934dbbda620f27b011c786ff0a79800f50003488cafbe685a4',
+    '9bfe0b41d998d55444ee37ba40d6628a7e3d9afb01787135d43b4e36882869ff',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    'd270def933268573479f9e105a44df55cc9af39eec442aa24214c0a42b0f4aec',
+    'b01156ae47a253af3b1a29907204893796a3064c2e1226c85233bef166dd1fe4',
   ],
   [
     'Live narrow System workspace (870x535)',
-    'dab47703e109b929e067d457b4dc73e3cc109a8f7ebc2e5b64e6d052395f1f4b',
+    '77071b1ebd978c50b9b57102ad3e9bbcb709568e0e1891d5e1a2d2119f9da1a6',
   ],
   [
     'System workspace under Context scan (870x535)',
-    'bc7e1f0fe2ff3309b2aa502bb322ff72301971f496d247f203f5928bb4f9b199',
+    '379c5cc041fdfb4ecec4fdff4c23c07581e117b5da2e7c9637f7b5e1e69093e5',
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    'f96d7cc5d0975b5511a5ceb7fce4b90412ea1ea78da736bc2b7578cd3fe75abf',
+    '0b610a41cd7444d2717b0c78de55feb1519d5e43aa35d4566fb8668a5b956a52',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    '90ed99bf796d44f4c42ac4a96bf9f4e1aa49e2c99ce5fce521e6bc35c028ea8e',
+    '6dd29c966672c0774af57c7228f84cfd6e268a24a86fe365d82cf2cd34e3656f',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
-    '86f362dde193d231be9b7f592533d17a2df4516cff99833c71dadcc6bd8226a9',
+    '4bcca3d6200e2d3814549521a834510c4587de11d066493a57f10d98a5be2178',
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',
-    'd5b58439066fd61181aa7745d352eede75f813fa1fc5b040fe909dcaf3ea6ca2',
+    '4e7ffa25fae6f06f39f155cd06c11023adba28f89a8b2d569198611178fcb811',
   ],
   [
     'Narrow stacked Factory canvas (415 cards, 674px)',
-    '60417f36014fb469712befd946438ce1c1f61c8519c44c46157b14c6efa8d240',
+    '05b18b6e2b6fa6b0c576cb8429763f94ceb95a1597471aee160422b205c2be2d',
   ],
   [
     'Factory board settings form (870x535)',
-    '7b53cddc3b301e0b8c54b7c2b6e674bc022f9c299cb1453bed301cd427e0a699',
+    '386c8c99899cd874938df4b85d0955456249522e615acf25a6dd9dd5fbe3deca',
   ],
-  ['Shell action notice bar', 'fca32579f2d1c788e652d005a8347ba8e58af841faebc1b3e01c9077b35395c1'],
+  ['Shell action notice bar', 'fb292ac9b04a1f050d6f66d8b5b00d55841468afecca5a076fcec2362bd4f475'],
   [
     'Shell bottom bar while viewing history (return to live)',
-    '7b1d48ad6062c6361e3c69e94d69fc1f19009a66d6609d173745141b0c4ca7e9',
+    'd0f0e6dd72da9919075dcf2a51dbe5bbe759d62a21fa07a6dff7ac234bc71239',
   ],
   [
     'Shell bottom bar with About button (live)',
-    'a476989989a78b98f1b531c14c43145d52f61f999fe3b0a4cc0d322eb45b0b8a',
+    'b411dd2ce66d46a00d8e5dd32455bfb9b9515339ab842c91fbde75ee988961ff',
   ],
   [
     'Settings About page (650x535)',
-    '0e4597c603e4adf0a6b00506f48c7b5d8397cb3ed6156ef4e66d017e2eceb3f8',
+    '0e918a20a5579bc53c6506b4ac16e04a6d0333c5a3b65ab37aa7f51fb706068d',
   ],
   [
     'Settings About page (1280x800)',
-    'f7c1bf8219a1e00ee1cfb6547a56c09583c8605e373bdd555ade186874cf3136',
+    '4389cb9c0d0b736f1052fe1e4aa597538fcff73f098b3475b6cc613386c8e51a',
   ],
   [
     'Left rail Factory card (wide)',
-    '9f6fba3345d016bb7b3ad228afee2cf70d52e56bae6132eeaae2578bddbcb559',
+    'e154e38b50627a68afcab615d57a44ec463a1d212ea06237ce50fbfb9acb9e71',
   ],
   [
     'Station inspector lane (172 cards)',
-    'f22db850de9a51dc9bab09b9c8f5c096cf5ae99aac48cb3db9ce7f60ab67db3b',
+    '020915ac054e8a69e457f0f2d75bde79e733e113e28411d18fc52ae335e05bff',
   ],
   [
     'Station inspector lane with missing metrics (172 cards)',
-    '96e8baaef81580b71f08f2fc5aeecc2310a21b443dcbe5faefe6df1938ef6974',
+    '99046050fb756ab035bc74a7c6a9d898dfe36f133602e94bc71e8127b8b3dfec',
   ],
   [
     'Needs you inspector (30 queued requests)',
-    '1f06ce271d30d8114d2f74504f46181193caaaec98e1cd6dbb4f44dbe2050ed6',
+    'ff2248a7f5c786348725a4fc765f1f6db90e428429d81ff341e560b6c4c04ba1',
   ],
   [
     'Agent inspector (blocked planet with 3 moons)',
-    'bb5015e1150a765baa5f28b8b7cdb937883aca04e7512c942da97071e361e947',
+    '077478e089c9afd3bb60ec01cef9267ac6b73f1fb4277941ee62916fb3c68a6a',
   ],
   [
     'Agent inspector (moon with parent link)',
-    'dc8975afa2063757c465676d8fac02f804cf43732dd545a71a3cae6835916b18',
+    '0cff833e5995fdbc07e3becc03f678e2b714a2cb5d2aeb15a5eb6006097a8fe0',
   ],
   [
     'Machine inspector (local machine with 3 systems)',
-    'c9ad4c334cef216d4ee483fbda180cd3de3057cb972b8a506c294cf69cb8ada0',
+    '6e500d0cb4667947d4690fd3a49caf4456a2b202b7a6ee52a47afe8ffd621d23',
   ],
   [
     'Machine inspector (remote host with hosted-elsewhere helper row)',
-    'a5182e3d88fc838963ca241e9c6c7dabc9e644d20455a4d5ea338894131cd3f4',
+    '123e8ff065c0f0dc44ad15972fac9a5bde8d85f8c7f5682d774cfef0b58233e7',
   ],
   [
     'System inspector (Space 0 with 3 planets + moons)',
-    '64cd967cfacac3416f1e78c8758f99c4c9bb4281ffc75974dbc983581b832b56',
+    'e11d7121e1c025ce19aeb05c855c868c1dae5f2d467c035110b09654812e4e26',
   ],
   [
     'Card inspector (Demo issue card)',
-    'a84a553c4971191982dca81e6ae3022e182bf2cb14336cf08f8dce32ccf90bf0',
+    '585be30b279af3a0cf96b0c95a2a6c3a9affdf98ebc02ac347f34a3dc34fd571',
   ],
   [
     'Card inspector (card with parent link and blocker row)',
-    '6d6b30ec56235f5184028c78861e3d7205bf39c733e0b8dca61b7646ac8058e7',
+    'd75cf03ff001eef6aa1c0d3169ded8c3463f73a03c84c2e42d581d459d0724fa',
   ],
   [
     'Decisions inspector (Demo factory decisions)',
-    '6edc818df6cbda8c7988f095aaa2a82c8b69eb7c4ce6fa861372b79b5792cfcb',
+    '5f0792a9ba9d74a61250a5664c63622c706fe2ff8e9b24894958a38315295dc4',
   ],
   [
     'Event inspector (reported event)',
-    '66b659af64ba1eb5ed3bebf8af84fa80ceede77f510bc6e2be87af10047066ee',
+    'cb4660c84b3f4f7668e721b14c9664422842c170daf870d3ee3826f592dd739a',
   ],
   [
     'Agents tab wide (1280px, 48 rows)',
-    'ba5ad2815aed6ede9f3cf0209852ed88e5e6218fdc8d975bf996eda4b2e65bf9',
+    'cace92c39db8af5517dcc076c106dcac615b82b6f6133f6cf9ed16e1e895c8e0',
   ],
   [
     'Agents tab compact (760px, 48 rows)',
-    'ef0b1ed25d686eff1f9354f2941ff292993a4e3fc276a944156719bee152685c',
+    '092e02f55346474883312e05a29a4881929aff96855763a7ce3b8755cba14f12',
   ],
   [
     'Agents tab tiles (1280px, 48 rows)',
-    '04f39556bffc9dedb18b0def8eeb6bdaacc8b57a01983b8dc0fdd46390a5197b',
+    'edf534586fec5aed0450ed635af413a93d24db9be5b58b42480f04f2e643dcad',
   ],
   [
     'Agents tab combined (1280px, 48 rows)',
-    '556a7fdb398f881e8d8481deabdb98f4b6c6f667d71a0e2f757c717983de6cd1',
+    'cf842c0be74fd985657fcfb8d5b4993b6d14dbfc9d90127891fd2f6b253ada15',
   ],
   [
     'Events tab wide (1280px, 50 rows)',
-    '9e9c5a1a9badcf4d07e2089cc2288b8379a5ffda26bd4aeba1b5a57c23c0d4f2',
+    '1f915e8a5c192abeed2311c6fbbb4e48f0a783f5d5d1d9036185d22fb9365968',
   ],
   [
     'Events tab compact (650px, 50 rows)',
-    '1f5f0a482f94aa4988fa374b0f3b73d56dde9a183fffe2a56271f8245e6c0445',
+    'ba77bf488fb490a7ca60a18cc72c6c8898cbb81694ce6e519bab43b9f32477db',
   ],
   [
     'Debug screen: SVG planet (256/96/32 px, 1280px)',
-    'b264ea450b9263abd75fd641e74a579e4e46241ed5788b7517cd520edbd1362f',
+    '82d6a5fa7b2dcbe767b523e8e4e6abc333e9abfbf90505d0bebfd6ecbe9fe03b',
   ],
   [
     'Debug screen: Motion & Orbits (6 moons, 1280px)',
-    '6e2c8b0ab12ebaf182609fd46e47833881297fe94573cde604ffb64dcdf9bec8',
+    'ccb829450f5a2774b39aa38854cd4a0774c3f03c39e3c89729161039092db106',
   ],
   [
     'Debug screen: Stress 20 bodies (1280px)',
-    '7f29d3b8a69539a0525c42719d2115b3a5964b35c5f5661a44e664f477d48fb3',
+    'df6df4bca3ca7f30d08cfa48f873db5c4aef77b7edfc94096a114bc0da17afee',
   ],
   [
     'Debug screen: Live sphere (256 px, 1280px)',
-    'c9eca58a99b61531cba4a505655f3a8881930a99ff7b26939ed3cae9705d9bbc',
+    'a51d74bf78e9ac8cf0a6ca61a2440d7f6628a257f146d1d61d2973811befbf31',
   ],
   [
     'Debug screen: Turning (256/96/32 px, 1280px)',
-    'f6aae4b08ebaeb2aa753c877b13a6bc710164ecfd58d8929bbc7d9f1e9770efb',
+    'db7b596ad5e1f4512e0de6df6215f4d85c3c46bac21f25aca4337a8ab98a70a9',
   ],
   [
     'Gallery: generatedBody variants',

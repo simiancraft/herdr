@@ -8,6 +8,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image, svg } from 'gpui-kit';
+import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import {
   ABOUT_BYLINE_BRAND,
   ABOUT_BYLINE_PREFIX,
@@ -254,14 +255,6 @@ function attachLinkBehavior(
   row
     .cursor_pointer()
     .hover((s) => s.bg(t.hoverBg).text_color(t.cyan).underline())
-    .active((s) => s.bg(t.pressBg))
-    .on_mouse_down('left', stopPointer)
-    .on_click((_event, cx) => {
-      cx.stop_propagation();
-      onOpenLink(link.id, cx);
-    });
-}
-
-function stopPointer(_event: unknown, cx: Context): void {
-  cx.stop_propagation();
+    .active((s) => s.bg(t.pressBg));
+  onPressClick(row, link.id, (_event, cx) => onOpenLink(link.id, cx), { stopMouseDown: true });
 }

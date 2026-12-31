@@ -8,6 +8,36 @@ const REPO_ROOT = join(import.meta.dir, '../../..');
 const MOD_ROOT = join(REPO_ROOT, 'src/mods/simian-space');
 const PROSE_SCAN_EXTS = new Set(['.ts', '.tsx', '.js', '.mjs', '.md', '.json']);
 const UI_EXTERNAL_ALLOWED = new Set(['gpui-kit', 'gpui-base']);
+const CLICK_GESTURE_HELPER_REL = '../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+const BARE_ON_CLICK_ALLOWLIST: Readonly<
+  Record<string, { readonly maxCount: number; readonly reason: string }>
+> = {
+  'ui/accordion.ts': {
+    maxCount: 1,
+    reason: 'Action-zone wrapper only stops click propagation to the accordion header.',
+  },
+  'ui/alert.ts': {
+    maxCount: 1,
+    reason: 'Actions wrapper only stops click propagation to the clickable alert surface.',
+  },
+  'ui/card.ts': {
+    maxCount: 1,
+    reason: 'Action-zone wrapper only stops click propagation to the clickable card surface.',
+  },
+  'ui/dialog.ts': {
+    maxCount: 1,
+    reason: 'Dialog plate only stops click propagation to the dismissive backdrop.',
+  },
+  'ui/list-item.ts': {
+    maxCount: 2,
+    reason: 'Isolated trailing and action wrappers only stop click propagation to the row.',
+  },
+  'views/shell/layout.ts': {
+    maxCount: 1,
+    reason:
+      'Narrow inspector overlay container only stops click propagation to the canvas behind it.',
+  },
+};
 
 function listTextFiles(dir: string): string[] {
   const results: string[] = [];
@@ -98,7 +128,7 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('ui/ primitives import only gpui-kit, gpui-base, herdr (ui/tokens.ts only), and files inside ui/', () => {
+  test('ui/ primitives import only gpui-kit, gpui-base, herdr (ui/tokens.ts only), click-gesture helper, and files inside ui/', () => {
     const offenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
@@ -106,8 +136,8 @@ describe('Simian Space architecture boundaries', () => {
       const specs = importSpecifiers(readFileSync(file, 'utf8'));
       for (const spec of specs) {
         if (spec.startsWith('.')) {
-          const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
-          if (!resolvedRel.startsWith('ui/')) {
+          const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec)).replace(/\\/g, '/');
+          if (!resolvedRel.startsWith('ui/') && resolvedRel !== CLICK_GESTURE_HELPER_REL) {
             offenders.push(`${rel} -> ${resolvedRel}`);
           }
         } else if (spec === 'herdr') {
@@ -120,7 +150,7 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('marks/ import only gpui-kit, gpui-base, and files inside marks/, model/, or ui/', () => {
+  test('marks/ import only gpui-kit, gpui-base, click-gesture helper, and files inside marks/, model/, or ui/', () => {
     const offenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
@@ -128,11 +158,12 @@ describe('Simian Space architecture boundaries', () => {
       const specs = importSpecifiers(readFileSync(file, 'utf8'));
       for (const spec of specs) {
         if (spec.startsWith('.')) {
-          const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
+          const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec)).replace(/\\/g, '/');
           const allowed =
             resolvedRel.startsWith('marks/') ||
             resolvedRel.startsWith('model/') ||
-            resolvedRel.startsWith('ui/');
+            resolvedRel.startsWith('ui/') ||
+            resolvedRel === CLICK_GESTURE_HELPER_REL;
           if (!allowed) offenders.push(`${rel} -> ${resolvedRel}`);
         } else if (!UI_EXTERNAL_ALLOWED.has(spec)) {
           offenders.push(`${rel} -> ${spec}`);
@@ -142,7 +173,7 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('bodies/ import only gpui-kit, gpui-base, and files inside bodies/, ui/, or model/', () => {
+  test('bodies/ import only gpui-kit, gpui-base, click-gesture helper, and files inside bodies/, ui/, or model/', () => {
     const offenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
@@ -150,11 +181,12 @@ describe('Simian Space architecture boundaries', () => {
       const specs = importSpecifiers(readFileSync(file, 'utf8'));
       for (const spec of specs) {
         if (spec.startsWith('.')) {
-          const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
+          const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec)).replace(/\\/g, '/');
           const allowed =
             resolvedRel.startsWith('bodies/') ||
             resolvedRel.startsWith('ui/') ||
-            resolvedRel.startsWith('model/');
+            resolvedRel.startsWith('model/') ||
+            resolvedRel === CLICK_GESTURE_HELPER_REL;
           if (!allowed) offenders.push(`${rel} -> ${resolvedRel}`);
         } else if (!UI_EXTERNAL_ALLOWED.has(spec)) {
           offenders.push(`${rel} -> ${spec}`);
@@ -851,5 +883,34 @@ describe('Simian Space architecture boundaries', () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  test('no bare .on_click( calls outside documented stop-propagation surfaces', () => {
+    const offenders: string[] = [];
+    const seenCounts = new Map<string, number>();
+
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file).replace(/\\/g, '/');
+      const lines = readFileSync(file, 'utf8').split('\n');
+      let fileCount = 0;
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i] ?? '';
+        if (/^\s*\/\//.test(line)) continue;
+        if (!/\.on_click\s*\(/.test(line)) continue;
+        fileCount += 1;
+        const allowed = BARE_ON_CLICK_ALLOWLIST[rel];
+        if (allowed === undefined || fileCount > allowed.maxCount) {
+          offenders.push(`${rel}:${i + 1}`);
+        }
+      }
+      if (fileCount > 0) seenCounts.set(rel, fileCount);
+    }
+
+    const staleAllowlist = Object.entries(BARE_ON_CLICK_ALLOWLIST)
+      .filter(([rel, entry]) => entry.reason.trim().length === 0 || !seenCounts.has(rel))
+      .map(([rel]) => rel);
+
+    expect(offenders).toEqual([]);
+    expect(staleAllowlist).toEqual([]);
   });
 });

@@ -6,6 +6,7 @@
 import { h_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { svg } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { type BadgeTone, badge } from './badge.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
@@ -69,12 +70,8 @@ export function toggleChip(t: UiTokens, options: ToggleChipOptions): NativeEleme
   }
 
   if (!disabled) {
-    pill
-      .hover((st) => stateColors.applyHover(st, t))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        options.onClick(cx);
-      });
+    pill.hover((st) => stateColors.applyHover(st, t));
+    onPressClick(pill, options.id, (_e, cx) => options.onClick(cx));
   } else {
     pill.opacity(OPACITY.disabled);
   }

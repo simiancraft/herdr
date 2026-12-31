@@ -15,6 +15,7 @@
 
 import { mock } from 'bun:test';
 import { join } from 'node:path';
+import { clearClickGesture } from '../../../src/lib/simian-herdr-ui/adapter/click-gesture.ts';
 
 type Handler = (...args: unknown[]) => unknown;
 
@@ -416,6 +417,7 @@ function assertNotInHostRender(method: string, message: string): void {
 
 export const resetHerdrMock = (): void => {
   hostRenderDepth = 0;
+  clearClickGesture();
   Object.assign(herdrMock, defaultHerdrMock());
   scrollMock.offsetY = 0;
   scrollMock.contentHeight = 0;

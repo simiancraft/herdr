@@ -1,4 +1,5 @@
 import { type Context, div, type NativeElement, svg } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { ART } from '../model/assets.ts';
 import { modelScale } from '../model/body/orbit-rate.ts';
 import { bodyLabel } from '../model/format/agent.ts';
@@ -47,20 +48,19 @@ export function closeOrbit(
     const radius = frame * (magnified ? 0.41 : 0.34);
     const size = Math.round((magnified ? frame * 0.12 : base) * modelScale(moon));
     display.child(
-      div()
-        .id(`${zone}-moon-${moon.id}`)
-        .absolute()
-        .left(center + Math.cos(angle) * radius - size / 2)
-        .top(center + Math.sin(angle) * radius - size / 2)
-        .size(size)
-        .rounded_full()
-        .cursor_pointer()
-        .tooltip(`${bodyLabel(moon)} · ${moon.rateLabel ?? 'Rate not reported'}`)
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          select(moon.id, cx);
-        })
-        .child(worlds.planet(moon, size)),
+      onPressClick(
+        div()
+          .id(`${zone}-moon-${moon.id}`)
+          .absolute()
+          .left(center + Math.cos(angle) * radius - size / 2)
+          .top(center + Math.sin(angle) * radius - size / 2)
+          .size(size)
+          .rounded_full()
+          .cursor_pointer()
+          .tooltip(`${bodyLabel(moon)} · ${moon.rateLabel ?? 'Rate not reported'}`),
+        `${zone}-moon-${moon.id}`,
+        (_e, cx) => select(moon.id, cx),
+      ).child(worlds.planet(moon, size)),
     );
   }
   return display;

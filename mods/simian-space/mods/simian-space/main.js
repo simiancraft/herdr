@@ -4,6 +4,195 @@
 // src/mods/simian-space/main.ts
 import { View } from "gpui-kit";
 
+// src/lib/simian-herdr-ui/behaviors/click-gesture.ts
+var CLICK_DRAG_THRESHOLD_PX = 4;
+var DOWN_BUBBLE_WINDOW_MS = 250;
+var LATE_CLICK_WINDOW_MS = 1e3;
+var NO_ACTIVATION = {
+  shouldActivate: false,
+  clickCount: 0
+};
+function createClickGestureTracker() {
+  let active = null;
+  const onMouseDown = (input) => {
+    const now = input.nowMs ?? Date.now();
+    const count = normalizeClickCount(input.clickCount);
+    if (active !== null && !active.released && !active.activated && active.id !== input.id && active.button === input.button && active.downX === input.position.x && active.downY === input.position.y && active.clickCount === count && now - active.downAtMs <= DOWN_BUBBLE_WINDOW_MS) {
+      return;
+    }
+    active = {
+      id: input.id,
+      button: input.button,
+      downX: input.position.x,
+      downY: input.position.y,
+      downAtMs: now,
+      clickCount: count,
+      activated: false,
+      released: false,
+      activatedAtMs: null,
+      releasedAtMs: null
+    };
+  };
+  const onMouseUp = (input) => {
+    const now = input.nowMs ?? Date.now();
+    if (active === null || active.button !== input.button) {
+      return NO_ACTIVATION;
+    }
+    if (active.activated) {
+      if (active.id === input.id && !active.released) {
+        active.released = true;
+        active.releasedAtMs = now;
+      }
+      return NO_ACTIVATION;
+    }
+    if (active.released) {
+      return NO_ACTIVATION;
+    }
+    if (active.id !== input.id) {
+      active.released = true;
+      active.releasedAtMs = now;
+      return NO_ACTIVATION;
+    }
+    const movedPx = Math.hypot(input.position.x - active.downX, input.position.y - active.downY);
+    if (!(movedPx < CLICK_DRAG_THRESHOLD_PX)) {
+      active.released = true;
+      active.releasedAtMs = now;
+      return NO_ACTIVATION;
+    }
+    const resolvedCount = Math.max(active.clickCount, normalizeClickCount(input.clickCount));
+    active.activated = true;
+    active.released = true;
+    active.activatedAtMs = now;
+    active.releasedAtMs = now;
+    return { shouldActivate: true, clickCount: resolvedCount };
+  };
+  const onClick = (input) => {
+    const now = input.nowMs ?? Date.now();
+    const count = normalizeClickCount(input.clickCount);
+    if (active === null) {
+      return { shouldActivate: true, clickCount: count };
+    }
+    if (active.activated) {
+      const refMs = active.activatedAtMs ?? active.downAtMs;
+      if (now - refMs <= LATE_CLICK_WINDOW_MS) {
+        return NO_ACTIVATION;
+      }
+      active = null;
+      return { shouldActivate: true, clickCount: count };
+    }
+    if (active.released) {
+      const refMs = active.releasedAtMs ?? active.downAtMs;
+      if (now - refMs <= LATE_CLICK_WINDOW_MS) {
+        return NO_ACTIVATION;
+      }
+      active = null;
+      return { shouldActivate: true, clickCount: count };
+    }
+    if (active.id !== input.id) {
+      return NO_ACTIVATION;
+    }
+    const resolvedCount = Math.max(active.clickCount, count);
+    active.activated = true;
+    active.activatedAtMs = now;
+    return { shouldActivate: true, clickCount: resolvedCount };
+  };
+  const clear = () => {
+    active = null;
+  };
+  return {
+    onMouseDown,
+    onMouseUp,
+    onClick,
+    clear
+  };
+}
+function normalizeClickCount(raw) {
+  return Number.isFinite(raw) && raw > 0 ? raw : 1;
+}
+
+// src/lib/simian-herdr-ui/adapter/click-gesture.ts
+var DEFAULT_TRACKER = createClickGestureTracker();
+function clearClickGesture() {
+  DEFAULT_TRACKER.clear();
+}
+function onPressClick(el, id, onActivate, options) {
+  const button3 = options?.button ?? "left";
+  const stopPropagation3 = options?.stopPropagation !== false;
+  const stopMouseDown = options?.stopMouseDown === true;
+  const tracker = options?.tracker ?? DEFAULT_TRACKER;
+  el.on_mouse_down(button3, (downEv, cx) => {
+    tracker.onMouseDown({
+      id,
+      button: downEv.button ?? button3,
+      position: downEv.position ?? ZERO_POINT,
+      clickCount: downEv.click_count ?? 1
+    });
+    if (stopMouseDown) {
+      cx.stop_propagation();
+    }
+    options?.onMouseDown?.(downEv, cx);
+  });
+  el.on_mouse_up(button3, (upEv, cx) => {
+    options?.onMouseUp?.(upEv, cx);
+    const decision = tracker.onMouseUp({
+      id,
+      button: upEv.button ?? button3,
+      position: upEv.position ?? ZERO_POINT,
+      clickCount: upEv.click_count ?? 1
+    });
+    if (!decision.shouldActivate) {
+      return;
+    }
+    if (stopPropagation3) {
+      cx.stop_propagation();
+    }
+    onActivate(
+      {
+        click_count: decision.clickCount,
+        modifiers: upEv.modifiers
+      },
+      cx
+    );
+  });
+  el.on_click((clickEv, cx) => {
+    if (options?.suppressNativeClick?.(clickEv, cx) === true) {
+      if (stopPropagation3) {
+        cx.stop_propagation();
+      }
+      return;
+    }
+    const decision = tracker.onClick({
+      id,
+      clickCount: clickEv?.click_count ?? 1
+    });
+    if (!decision.shouldActivate) {
+      if (stopPropagation3) {
+        cx.stop_propagation();
+      }
+      return;
+    }
+    if (stopPropagation3) {
+      cx.stop_propagation();
+    }
+    onActivate(
+      {
+        click_count: decision.clickCount,
+        modifiers: clickEv?.modifiers ?? EMPTY_MODIFIERS
+      },
+      cx
+    );
+  });
+  return el;
+}
+var ZERO_POINT = { x: 0, y: 0 };
+var EMPTY_MODIFIERS = {
+  shift: false,
+  control: false,
+  alt: false,
+  platform: false,
+  function: false
+};
+
 // src/mods/simian-space/io/commands.ts
 import { agents as agents2, closeOverlay, openOverlay, run, terminals as terminals2 } from "herdr";
 
@@ -9176,12 +9365,13 @@ function badge(t, options) {
     if (dimmed) el = el.opacity(OPACITY.dimmedChip);
     if (options.onClick !== void 0) {
       const handleClick = options.onClick;
-      el = el.cursor_pointer().hover(
-        (s) => selected ? s.border_color(t.cyan).bg(t.cyanFill) : s.border_color(t.cyan).bg(t.hoverBg)
-      ).on_click((_e, cx) => {
-        cx.stop_propagation();
-        handleClick(cx);
-      });
+      el = onPressClick(
+        el.cursor_pointer().hover(
+          (s) => selected ? s.border_color(t.cyan).bg(t.cyanFill) : s.border_color(t.cyan).bg(t.hoverBg)
+        ),
+        options.id ?? `badge:${options.label ?? options.tooltip ?? ""}`,
+        (_e, cx) => handleClick(cx)
+      );
     }
   }
   el = appendBadgeContent(el, t, options, resolved.text, tone, true);
@@ -9273,10 +9463,11 @@ function renderChipBadge(t, tonePalette, options) {
     if (handleClick !== void 0) el = el.hover((s) => s.border_color(t.cyan).bg(t.hoverBg));
     if (tip !== null) el = el.tooltip(tip);
     if (handleClick !== void 0) {
-      el = el.on_click((_e, cx) => {
-        cx.stop_propagation();
-        handleClick(cx);
-      });
+      el = onPressClick(
+        el,
+        options.id ?? `badge-chip:${options.label ?? options.tooltip ?? ""}`,
+        (_e, cx) => handleClick(cx)
+      );
     }
   }
   el = appendBadgeContent(el, t, options, color2, options.tone ?? "neutral", false);
@@ -9348,10 +9539,8 @@ function toggleChip(t, options) {
     pill.tooltip(options.tooltip);
   }
   if (!disabled) {
-    pill.hover((st) => stateColors.applyHover(st, t)).on_click((_e, cx) => {
-      cx.stop_propagation();
-      options.onClick(cx);
-    });
+    pill.hover((st) => stateColors.applyHover(st, t));
+    onPressClick(pill, options.id, (_e, cx) => options.onClick(cx));
   } else {
     pill.opacity(OPACITY.disabled);
   }
@@ -10523,10 +10712,11 @@ function listItem(t, options) {
   }
   if (hasClick && options.onClick !== void 0) {
     const onRowClick = options.onClick;
-    root = root.on_click((_event, cx) => {
-      cx.stop_propagation();
-      onRowClick(cx);
-    });
+    root = onPressClick(
+      root,
+      options.id ?? `list-item:${options.kind}:${options.tooltip ?? ""}`,
+      (_event, cx) => onRowClick(cx)
+    );
   }
   root = spec.mount(root, options, hasClick);
   return applyKeyboardFocusMark(root, t, options.focused === true, options.ariaRole ?? "list_item");
@@ -11280,10 +11470,8 @@ function renderPopulatedRosterCard(t, compact, showContextCol, listZone, flow) {
   });
 }
 function renderAgentsUsageOffBanner(t, onOpenUsageSettings) {
-  return h_flex11().id("agents-usage-off-link").w_full().px(SPACE.s10).py(SPACE.s5).items_center().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.cyan).cursor_pointer().tooltip(AGENT_USAGE_OFF_TOOLTIP).hover((s) => s.bg(t.hoverBg).border_color(t.cyanMuted)).on_click((_e, cx) => {
-    cx.stop_propagation();
-    onOpenUsageSettings?.(cx);
-  }).child(AGENTS_USAGE_OFF_BANNER);
+  const banner = h_flex11().id("agents-usage-off-link").w_full().px(SPACE.s10).py(SPACE.s5).items_center().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.cyan).cursor_pointer().tooltip(AGENT_USAGE_OFF_TOOLTIP).hover((s) => s.bg(t.hoverBg).border_color(t.cyanMuted)).child(AGENTS_USAGE_OFF_BANNER);
+  return onPressClick(banner, "agents-usage-off-link", (_e, cx) => onOpenUsageSettings?.(cx));
 }
 
 // src/mods/simian-space/views/agents/parts/agent-strip.ts
@@ -30793,30 +30981,48 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
   const canKeyboardActivate = part.hasPress && canTakeKeyboard;
   const needsKeyHandler = part.onKeyDown !== void 0 || canKeyboardActivate;
   if (part.hasPress) {
-    el.on_click((clickEv, cx) => {
-      if (consumeSuppressedKeyboardClick(partAddress)) {
-        cx.stop_propagation();
-        return;
+    const ptrDownFn = part.onPointerDown;
+    const ptrUpFn = part.onPointerUp;
+    onPressClick(
+      el,
+      partAddress,
+      (clickEv, cx) => {
+        if (part.focusMode !== void 0) {
+          markHostFocusActivity(host2);
+          host2?.focusPart(partAddress, cx);
+          part.onFocus?.();
+        }
+        host2?.recordInteraction(partAddress, "pointer");
+        const revBefore = instance.store.version();
+        part.press({
+          source: "pointer",
+          clickCount: clickEv.click_count,
+          modifiers: toKitModifiers(clickEv.modifiers),
+          stopPropagation: () => cx.stop_propagation()
+        });
+        notifyIfChangedOrPending(instance, revBefore, cx, notifyOnActivation, host2);
+      },
+      {
+        suppressNativeClick: () => consumeSuppressedKeyboardClick(partAddress),
+        onMouseDown: ptrDownFn !== void 0 || canKeyboardActivate ? (ev, cx) => {
+          if (canKeyboardActivate) clearSuppressedKeyboardClicks(partAddress);
+          if (ptrDownFn !== void 0) {
+            const revBefore = instance.store.version();
+            ptrDownFn(toKitPointerButtonEvent(ev, cx));
+            notifyIfChangedOrPending(instance, revBefore, cx, false, host2);
+          }
+        } : void 0,
+        onMouseUp: ptrUpFn !== void 0 && !windowDrag ? (ev, cx) => {
+          const revBefore = instance.store.version();
+          ptrUpFn(toKitPointerButtonEvent(ev, cx));
+          notifyIfChangedOrPending(instance, revBefore, cx, false, host2);
+        } : void 0
       }
-      cx.stop_propagation();
-      if (part.focusMode !== void 0) {
-        markHostFocusActivity(host2);
-        host2?.focusPart(partAddress, cx);
-        part.onFocus?.();
-      }
-      host2?.recordInteraction(partAddress, "pointer");
-      const revBefore = instance.store.version();
-      part.press({
-        source: "pointer",
-        clickCount: clickEv.click_count,
-        modifiers: toKitModifiers(clickEv.modifiers),
-        stopPropagation: () => cx.stop_propagation()
-      });
-      notifyIfChangedOrPending(instance, revBefore, cx, notifyOnActivation, host2);
-    });
+    );
   }
   if (needsKeyHandler) {
     el.on_key_down((keyEv, cx) => {
+      clearClickGesture();
       if (canKeyboardActivate) {
         const alreadyHeld = armKeyboardActivationGuard(partAddress, keyEv);
         if (alreadyHeld === true) {
@@ -30871,7 +31077,7 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
       }
     });
   }
-  if (part.onPointerDown !== void 0 || canKeyboardActivate) {
+  if (!part.hasPress && (part.onPointerDown !== void 0 || canKeyboardActivate)) {
     const ptrDownFn = part.onPointerDown;
     el.on_mouse_down("left", (ev, cx) => {
       clearSuppressedKeyboardClicks(partAddress);
@@ -30882,9 +31088,10 @@ function wirePartEvents(el, instance, part, partAddress, host2, notifyOnActivati
       }
     });
   }
-  if (part.onPointerUp !== void 0) {
+  if (part.onPointerUp !== void 0 && (!part.hasPress || windowDrag)) {
     const ptrUpFn = part.onPointerUp;
     const up = (ev, cx) => {
+      if (windowDrag) clearClickGesture();
       const revBefore = instance.store.version();
       ptrUpFn(toKitPointerButtonEvent(ev, cx));
       notifyIfChangedOrPending(instance, revBefore, cx, false, host2);
@@ -32354,10 +32561,12 @@ function moonBody(t, props2) {
     root.opacity(OPACITY.disabledIcon);
   }
   if (interactive) {
-    root.cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => {
-      cx.stop_propagation();
-      onClick(cx);
-    });
+    root.cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg));
+    onPressClick(
+      root,
+      props2.id ?? `moon:${props2.tooltip ?? props2.diameter}`,
+      (_e, cx) => onClick(cx)
+    );
   }
   if (props2.tooltip !== void 0 && props2.tooltip.length > 0) {
     root.tooltip(props2.tooltip);
@@ -32557,11 +32766,7 @@ function attachInteraction(el, o, stopMouseDown, disabledOpacity, pointer, hover
     const onClick = o.onClick;
     if (pointer) el.cursor_pointer();
     el.hover(hover);
-    if (stopMouseDown) el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
-    el.on_click((_e, cx) => {
-      cx.stop_propagation();
-      onClick(cx);
-    });
+    onPressClick(el, o.id, (_e, cx) => onClick(cx), { stopMouseDown });
   } else if (o.disabled === true && disabledOpacity !== null) {
     el.opacity(disabledOpacity);
   }
@@ -32983,7 +33188,12 @@ ${formatSoftwareLine(moon)}` : void 0,
   }) : v_flex13().w(SIDE).h(FRAME).overflow_hidden().items_center().gap(SPACE.s2).children(satellites);
   return v_flex13().id(visible2 ? `agent-tile-${planet2.id}` : `agent-buffer-${planet2.id}`).flex_1().min_w(SPACE.s0).max_w(TILE_WIDTH + SIDE * 3).overflow_hidden().bg(t.panelBg).border(RULE.hairline).border_color(active ? t.cyan : t.hairline).when(
     visible2,
-    (el) => el.cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_ev, cx) => p.navigate(planet2.id, true, cx))
+    (el) => onPressClick(
+      el.cursor_pointer().hover((s) => s.bg(t.hoverBg)),
+      `agent-tile-${planet2.id}`,
+      (_ev, cx) => p.navigate(planet2.id, true, cx),
+      { stopPropagation: false }
+    )
   ).child(
     v_flex13().px(SPACE.s12).pt(SPACE.s8).gap(SPACE.s3).child(
       div16().text_size(TEXT_SIZE.titleSm).text_color(active ? t.cyan : t.text).truncate().child(name)
@@ -33270,10 +33480,11 @@ function alert(t, options) {
   }
   if (interactive && options.onClick !== void 0) {
     const onClick = options.onClick;
-    el = el.cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_event, cx) => {
-      cx.stop_propagation();
-      onClick(cx);
-    });
+    el = onPressClick(
+      el.cursor_pointer().hover((s) => s.bg(t.hoverBg)),
+      options.id ?? `alert:${options.variant ?? "banner"}`,
+      (_event, cx) => onClick(cx)
+    );
   }
   const leadingMark = renderLeadingMark(options.icon, options.glyph, accentColor);
   const textBody = buildAlertBody(titleZone, contentZone);
@@ -34172,10 +34383,11 @@ function accordion(t, options) {
     if (showContent) {
       header = header.border_b(RULE.hairline).border_color(t.hairline);
     }
-    header = header.hover((s) => s.bg(t.hoverBg)).on_click((_event, cx) => {
-      cx.stop_propagation();
-      options.onToggle(cx);
-    });
+    header = onPressClick(
+      header.hover((s) => s.bg(t.hoverBg)),
+      options.headerId,
+      (_event, cx) => options.onToggle(cx)
+    );
   }
   const leading = h_flex22().items_center().gap(SPACE.s6).min_w(SPACE.s0);
   if (indicator === "chevron") {
@@ -34393,10 +34605,11 @@ function applyOpacity(el, c) {
 function bindHoverClick(el, c, applyHover) {
   const onClick = c.onClick;
   if (onClick === null) return el;
-  return el.hover((s) => applyHover(s, c)).on_click((e, cx) => {
-    cx.stop_propagation();
-    onClick(cx, e);
-  });
+  return onPressClick(
+    el.hover((s) => applyHover(s, c)),
+    c.options.id ?? `card:${c.options.surface ?? "default"}:${c.layout}`,
+    (e, cx) => onClick(cx, e)
+  );
 }
 function interactFirst(applyHover) {
   return (el, c) => {
@@ -34607,10 +34820,11 @@ function resolveIssuePresentation(issue, options) {
 function renderInlineGlyph(t, issue, presentation, options) {
   const baseTip = formatCardRowTooltip(issue, presentation.refLabel);
   const tip = `${baseTip}${presentation.flagTag !== null ? ` (${presentation.flagTag})` : ""}`;
-  const glyph = div25().id(`fg-${issue.id}`).w(issue.isParent ? CONTROL.buttonSmH : CONTROL.glyphSlotW).h(CONTROL.glyphSlotH).flex().items_center().justify_center().text_size(TEXT_SIZE.compact).text_color(toneColor(t, presentation.cardTone)).cursor_pointer().tooltip(tip).when(options.highlighted, (el) => el.bg(t.familyFill)).when(options.selected && !options.highlighted, (el) => el.bg(t.cyanFill)).when(options.selected, (el) => el.border(RULE.hairline).border_color(t.cyan)).when(options.dimmed, (el) => el.opacity(OPACITY.dimmed)).hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
-    cx.stop_propagation();
-    options.onClick(cx);
-  }).child(presentation.glyph);
+  const glyph = onPressClick(
+    div25().id(`fg-${issue.id}`).w(issue.isParent ? CONTROL.buttonSmH : CONTROL.glyphSlotW).h(CONTROL.glyphSlotH).flex().items_center().justify_center().text_size(TEXT_SIZE.compact).text_color(toneColor(t, presentation.cardTone)).cursor_pointer().tooltip(tip).when(options.highlighted, (el) => el.bg(t.familyFill)).when(options.selected && !options.highlighted, (el) => el.bg(t.cyanFill)).when(options.selected, (el) => el.border(RULE.hairline).border_color(t.cyan)).when(options.dimmed, (el) => el.opacity(OPACITY.dimmed)).hover((s) => s.bg(t.hoverBg)),
+    `fg-${issue.id}`,
+    (_e, cx) => options.onClick(cx)
+  ).child(presentation.glyph);
   if (issue.isParent) {
     glyph.gap(SPACE.s1).child(div25().text_size(TEXT_SIZE.micro).text_color(t.link).child("⑂"));
   }
@@ -36575,6 +36789,7 @@ function resolveSeriesColor(tokens2, key) {
 }
 
 // src/lib/simian-herdr-ui/components/bar-chart/bar-chart.ts
+var PRESSED_BAR_BY_SURFACE = /* @__PURE__ */ new Map();
 var DEFAULT_CHART_WIDTH = 500;
 var DEFAULT_CHART_HEIGHT = 220;
 var MIN_CHART_WIDTH = 160;
@@ -36894,8 +37109,9 @@ function renderBarChart(context, options) {
     options.formatValue,
     tokens2
   );
+  const surfaceId = `${options.id}-surface`;
   const surfaceNode = renderVectorSurface({
-    id: `${options.id}-surface`,
+    id: surfaceId,
     width: state.width,
     height: state.height,
     shapes: guideShapes,
@@ -36908,29 +37124,41 @@ function renderBarChart(context, options) {
       const region = div36().id(`${options.id}-hint-${index}`).absolute().left(plotBox.x + (vertical ? step * index : 0)).top(plotBox.y + (vertical ? 0 : step * index)).w(vertical ? step : plotBox.width).h(vertical ? plotBox.height : step);
       if (categoryTooltip) region.tooltip(categoryTooltip(index));
       if (onCategoryClick)
-        region.cursor_pointer().on_click((_, cx) => {
-          cx.stop_propagation();
-          onCategoryClick(index, cx);
-        });
+        onPressClick(
+          region.cursor_pointer(),
+          `${options.id}-hint-${index}`,
+          (_, cx) => onCategoryClick(index, cx)
+        );
       surfaceNode.child(region);
     }
   }
   if (onBarClick && !onCategoryClick) {
-    let pressed;
-    surfaceNode.on_mouse_down("left", (event, cx) => {
-      const point = event.local_position;
-      pressed = point && geom.bars.find(
-        (b) => b.value > 0 && point.x >= b.x && point.x < b.x + b.width && point.y >= b.y && point.y < b.y + b.height
-      );
-      if (pressed) cx.stop_propagation();
-    });
-    surfaceNode.on_click((_event, cx) => {
-      const hit = pressed;
-      pressed = void 0;
-      if (!hit) return;
-      cx.stop_propagation();
-      onBarClick(hit, cx);
-    });
+    onPressClick(
+      surfaceNode,
+      surfaceId,
+      (_event, cx) => {
+        const hit = PRESSED_BAR_BY_SURFACE.get(surfaceId);
+        PRESSED_BAR_BY_SURFACE.delete(surfaceId);
+        if (!hit) return;
+        cx.stop_propagation();
+        onBarClick(hit, cx);
+      },
+      {
+        stopPropagation: false,
+        onMouseDown: (event, cx) => {
+          const point = event.local_position;
+          const hit = point && geom.bars.find(
+            (b) => b.value > 0 && point.x >= b.x && point.x < b.x + b.width && point.y >= b.y && point.y < b.y + b.height
+          );
+          if (hit) {
+            PRESSED_BAR_BY_SURFACE.set(surfaceId, hit);
+            cx.stop_propagation();
+          } else {
+            PRESSED_BAR_BY_SURFACE.delete(surfaceId);
+          }
+        }
+      }
+    );
   }
   const plotFrameNode = renderPart({
     ...shared,
@@ -42010,10 +42238,11 @@ function text(s, size2, color2) {
   return div37().text_size(size2).text_color(color2).child(s);
 }
 function surface(t, id, w, accent, open) {
-  return v_flex25().id(id).w(w).min_w(SPACE.s0).flex_none().overflow_hidden().border(RULE.hairline).border_color(accent).bg(t.panelDenseBg).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).active((s) => s.bg(t.pressBg)).on_click((_, cx) => {
-    cx.stop_propagation();
-    open(cx);
-  });
+  return onPressClick(
+    v_flex25().id(id).w(w).min_w(SPACE.s0).flex_none().overflow_hidden().border(RULE.hairline).border_color(accent).bg(t.panelDenseBg).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).active((s) => s.bg(t.pressBg)),
+    id,
+    (_, cx) => open(cx)
+  );
 }
 function activityChart(t, row, layout, maximum2, now, selected, open) {
   const { factory: f, history } = row;
@@ -42493,10 +42722,11 @@ function disclosureToggle(t, options) {
   if (disabled) {
     el = el.disabled(true).opacity(OPACITY.disabledIcon);
   } else {
-    el = el.cursor_pointer().hover((s) => variantStyle.applyHover(s, t)).on_click((_event, cx) => {
-      cx.stop_propagation();
-      options.onToggle(cx);
-    });
+    el = onPressClick(
+      el.cursor_pointer().hover((s) => variantStyle.applyHover(s, t)),
+      options.id,
+      (_event, cx) => options.onToggle(cx)
+    );
   }
   if (chevron !== null) {
     el = el.child(chevron);
@@ -42733,10 +42963,8 @@ function renderCompactMetadataRow(t, options, density, valueColor) {
   if (options.tooltip !== void 0 && options.tooltip.length > 0) row.tooltip(options.tooltip);
   if (options.onClick !== void 0) {
     const onClick = options.onClick;
-    row.cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
-      cx.stop_propagation();
-      onClick(cx);
-    });
+    row.cursor_pointer().hover((s) => s.bg(t.hoverBg));
+    onPressClick(row, options.id ?? `label-value:${options.label}`, (_e, cx) => onClick(cx));
   }
   const labelEl = density === "compact" ? div45().flex_none().text_color(t.textDim).child(options.label) : div45().text_color(t.textDim).child(options.label);
   let valueEl;
@@ -42960,10 +43188,11 @@ function closeOrbit(t, body, moons, frame3, worlds, select2, zone) {
     const radius2 = frame3 * (magnified ? 0.41 : 0.34);
     const size2 = Math.round((magnified ? frame3 * 0.12 : base) * modelScale(moon));
     display.child(
-      div47().id(`${zone}-moon-${moon.id}`).absolute().left(center2 + Math.cos(angle) * radius2 - size2 / 2).top(center2 + Math.sin(angle) * radius2 - size2 / 2).size(size2).rounded_full().cursor_pointer().tooltip(`${bodyLabel(moon)} · ${moon.rateLabel ?? "Rate not reported"}`).on_click((_e, cx) => {
-        cx.stop_propagation();
-        select2(moon.id, cx);
-      }).child(worlds.planet(moon, size2))
+      onPressClick(
+        div47().id(`${zone}-moon-${moon.id}`).absolute().left(center2 + Math.cos(angle) * radius2 - size2 / 2).top(center2 + Math.sin(angle) * radius2 - size2 / 2).size(size2).rounded_full().cursor_pointer().tooltip(`${bodyLabel(moon)} · ${moon.rateLabel ?? "Rate not reported"}`),
+        `${zone}-moon-${moon.id}`,
+        (_e, cx) => select2(moon.id, cx)
+      ).child(worlds.planet(moon, size2))
     );
   }
   return display;
@@ -43182,10 +43411,11 @@ function renderResourcesSection(t, planet2, measurements, usage, onOpenUsageSett
       section.child(contextMeter(t, planet2.contextUsed, planet2.contextCapacity, false, usage));
     } else if (showUsageOff) {
       section.child(
-        div49().id("insp-open-usage-settings").w_full().cursor_pointer().tooltip(AGENT_USAGE_OFF_TOOLTIP).hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
-          cx.stop_propagation();
-          onOpenUsageSettings?.(cx);
-        }).child(contextMeter(t, planet2.contextUsed, planet2.contextCapacity, false, "off"))
+        onPressClick(
+          div49().id("insp-open-usage-settings").w_full().cursor_pointer().tooltip(AGENT_USAGE_OFF_TOOLTIP).hover((s) => s.bg(t.hoverBg)),
+          "insp-open-usage-settings",
+          (_e, cx) => onOpenUsageSettings?.(cx)
+        ).child(contextMeter(t, planet2.contextUsed, planet2.contextCapacity, false, "off"))
       );
     }
     return [
@@ -43430,12 +43660,14 @@ function renderIssueReading(props2, reading) {
     );
     let i = 0;
     for (const [url, label3] of links) {
-      const link = div50().id(`issue-link-${key}-${i++}`).w_full().whitespace_normal().text_color(t.link).text_size(TEXT_SIZE.lead).tooltip(url);
+      const linkId = `issue-link-${key}-${i++}`;
+      const link = div50().id(linkId).w_full().whitespace_normal().text_color(t.link).text_size(TEXT_SIZE.lead).tooltip(url);
       if (props2.externalUrlActionFor(url).available)
-        link.cursor_pointer().on_click((_, cx) => {
-          cx.stop_propagation();
-          props2.handlers.onOpenExternalUrl(url, cx);
-        }).child(`↗ ${label3}`);
+        onPressClick(
+          link.cursor_pointer(),
+          linkId,
+          (_, cx) => props2.handlers.onOpenExternalUrl(url, cx)
+        ).child(`↗ ${label3}`);
       else link.child(url);
       block.child(link);
     }
@@ -44837,12 +45069,8 @@ function renderStackedTab(t, item) {
     el.tooltip(item.tooltip);
   }
   if (!disabled) {
-    el.hover((s) => item.selected ? s.bg(toneSpec.selectedBg(t)) : s.bg(t.hoverBg)).on_click(
-      (_e, cx) => {
-        cx.stop_propagation();
-        item.onSelect(cx);
-      }
-    );
+    el.hover((s) => item.selected ? s.bg(toneSpec.selectedBg(t)) : s.bg(t.hoverBg));
+    onPressClick(el, item.id, (_e, cx) => item.onSelect(cx));
   } else {
     el.opacity(OPACITY.disabled);
   }
@@ -44876,10 +45104,8 @@ function renderHorizontalTab(t, item) {
   if (!disabled) {
     el.cursor_pointer().hover(
       (s) => item.selected ? s.bg(toneSpec.selectedBg(t)) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text)
-    ).on_click((_e, cx) => {
-      cx.stop_propagation();
-      item.onSelect(cx);
-    });
+    );
+    onPressClick(el, item.id, (_e, cx) => item.onSelect(cx));
   } else {
     el.opacity(OPACITY.disabled);
   }
@@ -45106,13 +45332,8 @@ function renderLinkRow(props2, link, launchAvailable, showRowDetail) {
 function attachLinkBehavior(row, t, link, launchAvailable, onOpenLink) {
   row.tooltip(link.url);
   if (!launchAvailable) return;
-  row.cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.cyan).underline()).active((s) => s.bg(t.pressBg)).on_mouse_down("left", stopPointer).on_click((_event, cx) => {
-    cx.stop_propagation();
-    onOpenLink(link.id, cx);
-  });
-}
-function stopPointer(_event, cx) {
-  cx.stop_propagation();
+  row.cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.cyan).underline()).active((s) => s.bg(t.pressBg));
+  onPressClick(row, link.id, (_event, cx) => onOpenLink(link.id, cx), { stopMouseDown: true });
 }
 
 // src/mods/simian-space/views/settings/sections/guide.ts
@@ -45626,7 +45847,7 @@ function workspaceLayout(zones) {
         narrowWindow ? div69().id("narrow-inspector-overlay").absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0).w(inspectorWidth).bg(t.panelDenseBg).on_mouse_down("left", (e, cx) => {
           zones.onInspectorMouseDown?.(e, cx);
           cx.stop_propagation();
-        }).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("left", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_click(stopPointer2).on_scroll_wheel(stopPointer2).child(inspectorZone) : inspectorZone
+        }).on_mouse_down("right", stopPointer).on_mouse_down("middle", stopPointer).on_mouse_up("left", stopPointer).on_mouse_up("right", stopPointer).on_mouse_up("middle", stopPointer).on_click(stopPointer).on_scroll_wheel(stopPointer).child(inspectorZone) : inspectorZone
       ) : el
     )
   ).when(
@@ -45646,7 +45867,7 @@ function workspaceLayout(zones) {
   }
   return root;
 }
-function stopPointer2(_event, cx) {
+function stopPointer(_event, cx) {
   cx.stop_propagation();
 }
 
@@ -45706,10 +45927,12 @@ function galaxyBody(t, props2) {
     disc.opacity(OPACITY.disabledIcon);
   }
   if (interactive) {
-    disc.cursor_pointer().hover((s) => s.bg(t.scrimHover)).on_click((_e, cx) => {
-      cx.stop_propagation();
-      onClick(cx);
-    });
+    disc.cursor_pointer().hover((s) => s.bg(t.scrimHover));
+    onPressClick(
+      disc,
+      props2.id ?? `galaxy:${props2.tooltip ?? props2.diameter}`,
+      (_e, cx) => onClick(cx)
+    );
   }
   if (props2.tooltip !== void 0 && props2.tooltip.length > 0) {
     disc.tooltip(props2.tooltip);
@@ -46029,10 +46252,8 @@ function renderOverflowPill(t, props2) {
     pill.opacity(OPACITY.disabledIcon);
   }
   if (interactive) {
-    pill.cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
-      cx.stop_propagation();
-      onClick(cx);
-    });
+    pill.cursor_pointer().hover((s) => s.bg(t.hoverBg));
+    onPressClick(pill, props2.id ?? `orbital:${props2.label}`, (_e, cx) => onClick(cx));
   }
   const marked = applyKeyboardFocusMark(
     pill,
@@ -46277,10 +46498,12 @@ function planetBody(t, props2) {
     frame3.opacity(OPACITY.disabledIcon);
   }
   if (interactive) {
-    frame3.cursor_pointer().hover((s) => s.bg(t.scrimHover)).on_click((_e, cx) => {
-      cx.stop_propagation();
-      onClick(cx);
-    });
+    frame3.cursor_pointer().hover((s) => s.bg(t.scrimHover));
+    onPressClick(
+      frame3,
+      props2.id ?? `planet:${props2.tooltip ?? props2.diameter}`,
+      (_e, cx) => onClick(cx)
+    );
   }
   if (props2.tooltip !== void 0 && props2.tooltip.length > 0) {
     frame3.tooltip(props2.tooltip);
@@ -46491,7 +46714,12 @@ function renderDirectMoonChip(t, moon, selection, index, nowMs, onZoomPlanet) {
   const waitingBelow = summarizeHelpersBelow(moon.id, index).blocked.length;
   const statusTone = moon.status === "error" ? "danger" : hasWaitingInSubtree(moon, index) ? "warning" : moon.status === "working" ? "success" : "muted";
   const badgeSuffix = moon.status === "blocked" && moon.sinceMs !== null ? formatAgeLabel(moon.sinceMs, nowMs, moon.sinceSource) : moon.status === "error" ? formatMoonWaitingDescendants(waitingBelow) ?? void 0 : void 0;
-  return div76().id(`orbit-moon-${moon.id}`).p(SPACE.s2).border(RULE.strong).border_color(moonSelected ? t.cyan : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => onZoomPlanet(moon.id, cx)).child(
+  return onPressClick(
+    div76().id(`orbit-moon-${moon.id}`).p(SPACE.s2).border(RULE.strong).border_color(moonSelected ? t.cyan : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan)),
+    `orbit-moon-${moon.id}`,
+    (_e, cx) => onZoomPlanet(moon.id, cx),
+    { stopPropagation: false }
+  ).child(
     card(t, {
       layout: "inline",
       surface: "dense",
@@ -68570,7 +68798,7 @@ var MIN_NODE_SCREEN_HEIGHT = 48;
 var DRAFT_EDGE_STUB_DX = 44;
 var WIRE_DRAG_THRESHOLD_PX = 4;
 var NODE_SELECT_DRAG_THRESHOLD_PX = 2;
-var ZERO_POINT = { x: 0, y: 0 };
+var ZERO_POINT2 = { x: 0, y: 0 };
 var PENDING_PORT_PROMPT = "Select an input port to connect · Esc to cancel";
 var EMPTY_NODES = [];
 var EMPTY_EDGES = [];
@@ -69182,7 +69410,7 @@ function resolveInitialState(opts) {
     pendingOutputPort: null,
     statusMessage: null,
     statusTone: null,
-    stageOrigin: ZERO_POINT,
+    stageOrigin: ZERO_POINT2,
     activeDrag: null
   };
 }
@@ -96643,24 +96871,24 @@ function renderCatalogueJumpPill(options) {
   const onPress = options.onPress;
   const onMoveFocus = options.onMoveFocus;
   if (onPress !== void 0) {
-    if (canTakeKeyboard) {
-      pill.on_mouse_down("left", () => {
-        clearSuppressedKeyboardClicks(options.id);
-      });
-    }
-    pill.on_click((_ev, cx) => {
-      if (consumeSuppressedKeyboardClick(options.id)) {
-        cx.stop_propagation();
-        return;
+    onPressClick(
+      pill,
+      options.id,
+      (_ev, cx) => {
+        options.host?.focusPart(options.id, cx);
+        options.host?.recordInteraction(options.id, "pointer");
+        onPress();
+        if (typeof cx.notify === "function") {
+          cx.notify();
+        }
+      },
+      {
+        suppressNativeClick: () => consumeSuppressedKeyboardClick(options.id),
+        onMouseDown: canTakeKeyboard ? () => {
+          clearSuppressedKeyboardClicks(options.id);
+        } : void 0
       }
-      cx.stop_propagation();
-      options.host?.focusPart(options.id, cx);
-      options.host?.recordInteraction(options.id, "pointer");
-      onPress();
-      if (typeof cx.notify === "function") {
-        cx.notify();
-      }
-    });
+    );
     if (canTakeKeyboard) {
       pill.on_key_up((keyEv) => {
         releaseHeldKeyboardActivation(keyEv.key, options.id);
@@ -96669,6 +96897,7 @@ function renderCatalogueJumpPill(options) {
   }
   if (onPress !== void 0 || onMoveFocus !== void 0) {
     pill.on_key_down((keyEv, cx) => {
+      clearClickGesture();
       const lower = keyEv.key.toLowerCase();
       if (onPress !== void 0 && (lower === "enter" || lower === "return" || lower === "space" || lower === " ")) {
         const alreadyHeld = armKeyboardActivationGuard(options.id, keyEv);
@@ -99159,10 +99388,8 @@ function renderStepButton(t, cfg) {
   if (cfg.enabled) {
     btn.cursor_pointer().hover(
       (st) => st.bg(cfg.toneSpec.hoverBg(t)).border_color(cfg.toneSpec.hoverBorder(t)).text_color(cfg.toneSpec.hoverText(t))
-    ).on_click((_event, cx) => {
-      cx.stop_propagation();
-      cfg.onClick(cx);
-    });
+    );
+    onPressClick(btn, cfg.id ?? `stepper:${cfg.label}`, (_event, cx) => cfg.onClick(cx));
   } else {
     btn.opacity(OPACITY.disabled);
   }
@@ -102741,11 +102968,14 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
     const list = v_flex152().id(`atlas-children-${site.key}`).h(Math.min(112, children.length * 28)).overflow_y_scroll();
     for (const item of children) {
       list.child(
-        h_flex150().id(`atlas-child-${item.key}`).h(28).flex_none().items_center().gap(SPACE.s6).cursor_pointer().px(SPACE.s6).bg(t.cardBg).hover((s) => s.bg(t.hoverBg)).on_click((_, cx) => {
-          cx.stop_propagation();
-          if (camera.dragged) return;
-          p.select(item.target, cx);
-        }).child(
+        onPressClick(
+          h_flex150().id(`atlas-child-${item.key}`).h(28).flex_none().items_center().gap(SPACE.s6).cursor_pointer().px(SPACE.s6).bg(t.cardBg).hover((s) => s.bg(t.hoverBg)),
+          `atlas-child-${item.key}`,
+          (_, cx) => {
+            if (camera.dragged) return;
+            p.select(item.target, cx);
+          }
+        ).child(
           div206().text_size(TEXT_SIZE.body).flex_1().min_w(SPACE.s0).truncate().text_color(t.text).child(item.name)
         ).child(
           div206().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
@@ -103214,10 +103444,13 @@ function traffic(p, marks) {
       if (x < 0 || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
       p.visibleMessage?.(msg.id);
       layer.child(
-        div208().absolute().id(`traffic-${msg.id}`).left(x - 12).top(y - 12).size(24).cursor_pointer().flex().items_center().justify_center().on_hover((over) => p.freeze(msg.id, over)).on_click((_ev, cx) => {
-          cx.stop_propagation();
-          if (!p.camera.dragged) p.select({ kind: "exchange", exchangeId: msg.id }, cx);
-        }).tooltip(
+        onPressClick(
+          div208().absolute().id(`traffic-${msg.id}`).left(x - 12).top(y - 12).size(24).cursor_pointer().flex().items_center().justify_center().on_hover((over) => p.freeze(msg.id, over)),
+          `traffic-${msg.id}`,
+          (_ev, cx) => {
+            if (!p.camera.dragged) p.select({ kind: "exchange", exchangeId: msg.id }, cx);
+          }
+        ).tooltip(
           [`${msg.fromLabel} → ${msg.toLabel}`, msg.summary, msg.body].filter(Boolean).join("\n")
         ).child(div208().rounded_full().size(7).bg(p.t.cyan).opacity(opacity))
       );
@@ -103434,10 +103667,11 @@ function focus(p, site, cx) {
   p.camera.set((w + inset) / 2 - anchor.x * z, h / 2 + 22 - anchor.y * z, z, cx);
 }
 function buttonAt(p, mark, side, id) {
-  return div209().absolute().left(mark.x - side / 2).top(mark.y - side / 2).size(side).id(id + mark.site.key).cursor_pointer().tooltip(
+  const elId = id + mark.site.key;
+  const el = div209().absolute().left(mark.x - side / 2).top(mark.y - side / 2).size(side).id(elId).cursor_pointer().tooltip(
     "role" in mark.site.source ? [mark.site.name, ...detail(p, mark.site, void 0)].join("\n") : mark.site.name
-  ).on_click((e, cx) => {
-    cx.stop_propagation();
+  );
+  return onPressClick(el, elId, (e, cx) => {
     if (p.camera.dragged) return;
     p.select(mark.site.target, cx);
     if (e.click_count > 1) focus(p, mark.site, cx);
@@ -103608,10 +103842,8 @@ function renderCrumbItem(t, item, index) {
   }
   if (spec.interactive) {
     const onClick = item.onClick;
-    el.cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
-      cx.stop_propagation();
-      onClick?.(cx);
-    });
+    el.cursor_pointer().hover((s) => s.text_color(t.text));
+    onPressClick(el, item.id ?? `breadcrumb:${item.label}`, (_e, cx) => onClick?.(cx));
   }
   el.child(item.label);
   return applyKeyboardFocusMark(el, t, item.focused === true, "link");
@@ -103738,8 +103970,8 @@ function tile2(p, node, selected, activate) {
   const zoom = camera.zoom;
   const name = title(node);
   const action = node.count ? node.children.length ? "Collapse" : "Expand" : "Inspect";
-  const root = div211().id(node.key).absolute().left(Math.round(camera.x + zoom * (node.x - node.w / 2))).top(Math.round(camera.y + zoom * node.y)).w(Math.round(node.w * zoom)).h(Math.round(node.h * zoom)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`).tooltip(`${action} ${name}`).on_click((e, cx) => {
-    cx.stop_propagation();
+  const root = div211().id(node.key).absolute().left(Math.round(camera.x + zoom * (node.x - node.w / 2))).top(Math.round(camera.y + zoom * node.y)).w(Math.round(node.w * zoom)).h(Math.round(node.h * zoom)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`).tooltip(`${action} ${name}`);
+  onPressClick(root, node.key, (e, cx) => {
     if (!camera.dragged && e.click_count <= 1) activate(cx);
   });
   if (node.kind === "body") return root.child(planet(p, node.value, zoom, name));
@@ -103847,10 +104079,13 @@ function family(p, parent, selected, z) {
     const info = STATUS_PRESENTATION[moon.status];
     const label3 = `${moon.label} · ${info.label}`;
     frame3.child(
-      h_flex152().absolute().right(SPACE.s0).top((slot - count * side) / 2 + i * side).size(side).justify_center().items_center().id(`tree-moon-${moon.id}`).accessibility_label(label3).tooltip(label3).border(RULE.hairline).border_color(selected === moon ? p.t.cyan : p.t.hairline).cursor_pointer().hover((el) => el.bg(p.t.hoverBg).border_color(p.t.cyanMuted)).on_click((_, cx) => {
-        cx.stop_propagation();
-        if (!p.camera.dragged) p.select({ kind: "body", bodyId: moon.id }, cx);
-      }).child(p.planet(moon, Math.round(17 * modelScale(moon) * z)))
+      onPressClick(
+        h_flex152().absolute().right(SPACE.s0).top((slot - count * side) / 2 + i * side).size(side).justify_center().items_center().id(`tree-moon-${moon.id}`).accessibility_label(label3).tooltip(label3).border(RULE.hairline).border_color(selected === moon ? p.t.cyan : p.t.hairline).cursor_pointer().hover((el) => el.bg(p.t.hoverBg).border_color(p.t.cyanMuted)),
+        `tree-moon-${moon.id}`,
+        (_, cx) => {
+          if (!p.camera.dragged) p.select({ kind: "body", bodyId: moon.id }, cx);
+        }
+      ).child(p.planet(moon, Math.round(17 * modelScale(moon) * z)))
     );
   }
   return frame3;
@@ -108473,20 +108708,21 @@ function dialog2(t, options) {
     bodyContainer.max_h(options.maxBodyHeight).overflow_y_scrollbar();
   }
   bodyContainer.child(options.bodyZone);
-  const plate = v_flex155().id(options.id).role("dialog").w(options.width).bg(t.dialogPlate).border(RULE.hairline).border_color(t.hairline).overflow_hidden().on_mouse_down("left", stopPointer3).on_mouse_down("right", stopPointer3).on_mouse_down("middle", stopPointer3).on_mouse_up("left", stopPointer3).on_mouse_up("right", stopPointer3).on_mouse_up("middle", stopPointer3).on_click(stopPointer3).on_scroll_wheel(stopPointer3).child(titleStrip).child(bodyContainer);
-  return div215().id(`${options.id}-backdrop`).absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("left", stopPointer3).on_mouse_down("right", stopPointer3).on_mouse_down("middle", stopPointer3).on_mouse_up("left", stopPointer3).on_mouse_up("right", stopPointer3).on_mouse_up("middle", stopPointer3).on_scroll_wheel(stopPointer3).on_click((_event, cx) => {
-    cx.stop_propagation();
-    options.onClose(cx);
+  const plate = v_flex155().id(options.id).role("dialog").w(options.width).bg(t.dialogPlate).border(RULE.hairline).border_color(t.hairline).overflow_hidden().on_mouse_down("left", stopPointer2).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("left", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_click(stopPointer2).on_scroll_wheel(stopPointer2).child(titleStrip).child(bodyContainer);
+  const backdrop = div215().id(`${options.id}-backdrop`).absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_scroll_wheel(stopPointer2);
+  return onPressClick(backdrop, `${options.id}-backdrop`, (_event, cx) => options.onClose(cx), {
+    stopMouseDown: true,
+    onMouseUp: stopPointer2
   }).child(plate);
 }
 function renderDialogCloseButton(t, options) {
-  const el = h_flex155().id(options.closeId).w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none().items_center().justify_center().text_color(t.textMuted).cursor_pointer().tooltip(options.closeLabel).hover((s) => s.bg(t.hoverBg).text_color(t.text)).active((s) => s.bg(t.pressBg)).on_mouse_down("left", stopPointer3).on_click((_event, cx) => {
-    cx.stop_propagation();
-    options.onClose(cx);
+  const el = h_flex155().id(options.closeId).w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none().items_center().justify_center().text_color(t.textMuted).cursor_pointer().tooltip(options.closeLabel).hover((s) => s.bg(t.hoverBg).text_color(t.text)).active((s) => s.bg(t.pressBg));
+  onPressClick(el, options.closeId, (_event, cx) => options.onClose(cx), {
+    stopMouseDown: true
   }).child(svg40(options.closeIcon).size(ICON_SIZE.sm).flex_none());
   return applyKeyboardFocusMark(el, t, options.closeFocused === true, "button");
 }
-function stopPointer3(_event, cx) {
+function stopPointer2(_event, cx) {
   cx.stop_propagation();
 }
 
@@ -108815,10 +109051,11 @@ function renderFooterControls(props2, focusedId) {
   const { t, tab, settingsSection, reducedMotion, nowMs, handlers } = props2;
   const infoOpen = tab === "settings" && settingsSection === "about";
   const aboutBtn = applyKeyboardFocusMark(
-    h_flex157().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)).on_click((_e, cx) => {
-      cx.stop_propagation();
-      handlers.onOpenAbout(cx);
-    }).child(svg41(ICONS.info).size(ICON_SIZE.sm).flex_none()),
+    onPressClick(
+      h_flex157().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)),
+      ABOUT_TRIGGER_ID,
+      (_e, cx) => handlers.onOpenAbout(cx)
+    ).child(svg41(ICONS.info).size(ICON_SIZE.sm).flex_none()),
     t,
     focusedId === ABOUT_TRIGGER_ID,
     "button"
@@ -109989,6 +110226,7 @@ var SimianSpace = class extends View {
         return;
       this.focus.handleEscapeAction(cx);
     }).on_mouse_down("left", (e, cx) => this.onRootMouseDown(e, cx)).on_key_down((e, cx) => {
+      clearClickGesture();
       if (preview.isOpen()) {
         if (e.keystroke === ESCAPE_KEY) preview.handleEscape(cx);
         else cx.stop_propagation();

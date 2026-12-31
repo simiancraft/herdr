@@ -1,5 +1,6 @@
 import { h_flex, type ScrollHandle, v_flex } from 'gpui-base';
 import { type Color, type Context, div, image, type NativeElement, svg } from 'gpui-kit';
+import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { renderBarChart } from '../../../../../lib/simian-herdr-ui/components/bar-chart/bar-chart.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
@@ -147,22 +148,22 @@ function text(s: string, size: number, color: Color) {
 }
 
 function surface(t: UiTokens, id: string, w: number, accent: Color, open: (cx: Context) => void) {
-  return v_flex()
-    .id(id)
-    .w(w)
-    .min_w(SPACE.s0)
-    .flex_none()
-    .overflow_hidden()
-    .border(RULE.hairline)
-    .border_color(accent)
-    .bg(t.panelDenseBg)
-    .cursor_pointer()
-    .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
-    .active((s) => s.bg(t.pressBg))
-    .on_click((_, cx) => {
-      cx.stop_propagation();
-      open(cx);
-    });
+  return onPressClick(
+    v_flex()
+      .id(id)
+      .w(w)
+      .min_w(SPACE.s0)
+      .flex_none()
+      .overflow_hidden()
+      .border(RULE.hairline)
+      .border_color(accent)
+      .bg(t.panelDenseBg)
+      .cursor_pointer()
+      .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
+      .active((s) => s.bg(t.pressBg)),
+    id,
+    (_, cx) => open(cx),
+  );
 }
 
 function activityChart(

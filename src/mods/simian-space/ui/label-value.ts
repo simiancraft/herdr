@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 
 import { applyKeyboardFocusMark } from './focus.ts';
 import { tailLine } from './text.ts';
@@ -117,13 +118,8 @@ function renderCompactMetadataRow(
 
   if (options.onClick !== undefined) {
     const onClick = options.onClick;
-    row
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hoverBg))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        onClick(cx);
-      });
+    row.cursor_pointer().hover((s) => s.bg(t.hoverBg));
+    onPressClick(row, options.id ?? `label-value:${options.label}`, (_e, cx) => onClick(cx));
   }
 
   const labelEl =

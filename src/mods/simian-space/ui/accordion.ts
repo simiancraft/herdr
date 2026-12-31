@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -98,12 +99,11 @@ export function accordion(t: UiTokens, options: AccordionOptions): NativeElement
     if (showContent) {
       header = header.border_b(RULE.hairline).border_color(t.hairline);
     }
-    header = header
-      .hover((s) => s.bg(t.hoverBg))
-      .on_click((_event, cx) => {
-        cx.stop_propagation();
-        options.onToggle(cx);
-      });
+    header = onPressClick(
+      header.hover((s) => s.bg(t.hoverBg)),
+      options.headerId,
+      (_event, cx) => options.onToggle(cx),
+    );
   }
 
   const leading = h_flex().items_center().gap(SPACE.s6).min_w(SPACE.s0);

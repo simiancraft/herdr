@@ -1,6 +1,7 @@
 import { h_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from '../ui/focus.ts';
 import { OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../ui/tokens.ts';
 
@@ -219,13 +220,8 @@ function renderOverflowPill(t: UiTokens, props: OrbitalOverflowProps): NativeEle
     pill.opacity(OPACITY.disabledIcon);
   }
   if (interactive) {
-    pill
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hoverBg))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        onClick(cx);
-      });
+    pill.cursor_pointer().hover((s) => s.bg(t.hoverBg));
+    onPressClick(pill, props.id ?? `orbital:${props.label}`, (_e, cx) => onClick(cx));
   }
 
   const marked = applyKeyboardFocusMark(
