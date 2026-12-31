@@ -9923,6 +9923,16 @@ var NO_TASK_REPORTED = "No task reported";
 function isWaitingOnPerson(body) {
   return body.status === "blocked";
 }
+function formatBlockedKindLabel(kind) {
+  switch (kind) {
+    case "permission":
+      return "Asks for permission";
+    case "question":
+      return "Asks a question";
+    case "auth":
+      return "Asks for a sign-in";
+  }
+}
 function formatReportedRequest(request, fallback = NO_MESSAGE_REPORTED) {
   if (request !== null) {
     const trimmed = request.trim();
@@ -37336,6 +37346,12 @@ function indexSnapshot(snapshot) {
   for (const workstation of snapshot.workstations) {
     workstationById.set(workstation.id, workstation);
   }
+  const attentionByBodyId = /* @__PURE__ */ new Map();
+  for (const item of snapshot.attentionQueue) {
+    if (!attentionByBodyId.has(item.bodyId)) {
+      attentionByBodyId.set(item.bodyId, item);
+    }
+  }
   const eventById = /* @__PURE__ */ new Map();
   for (const event of snapshot.events) {
     eventById.set(event.id, event);
@@ -37354,6 +37370,7 @@ function indexSnapshot(snapshot) {
     systemById,
     systemsByMachine,
     bodyById,
+    attentionByBodyId,
     moonsByParent,
     helperSummaryByBody,
     hasUnknownStatus,
@@ -39372,6 +39389,37 @@ function formatEventDisplay(ev, body, placedSystem) {
   const detail2 = ev.detail !== null ? ev.detail : body !== null ? formatLocation(body, placedSystem ?? null) : "";
   return { title: formatEventTitle(ev), detail: detail2 };
 }
+var NO_EVENT_REQUEST = { text: null, isReportedText: false };
+function formatEventRequest(ev, body, attentionItem) {
+  if (ev.kind !== "attention" || ev.bodyId === null) {
+    return NO_EVENT_REQUEST;
+  }
+  if (body !== null && !isWaitingOnPerson(body)) {
+    return NO_EVENT_REQUEST;
+  }
+  const source = attentionItem ?? (body !== null && isWaitingOnPerson(body) ? {
+    waitingSinceMs: body.sinceMs,
+    blockedKind: body.blockedKind,
+    requestSummary: body.blockedRequest
+  } : null);
+  if (source === null || ev.atMs !== source.waitingSinceMs) {
+    return NO_EVENT_REQUEST;
+  }
+  const req = formatReportedRequest(source.requestSummary);
+  if (req.known) {
+    return { text: req.text, isReportedText: true };
+  }
+  if (source.blockedKind !== null) {
+    return { text: formatBlockedKindLabel(source.blockedKind), isReportedText: false };
+  }
+  return NO_EVENT_REQUEST;
+}
+function formatEventRowSubtitle(eventDetail, request) {
+  if (request.text === null) {
+    return eventDetail;
+  }
+  return eventDetail.length > 0 ? `${request.text} · ${eventDetail}` : request.text;
+}
 var EVENTS_COMPACT_BREAKPOINT_W = 900;
 function formatShortTerminalId(address) {
   if (address === null || address === void 0) return null;
@@ -39415,10 +39463,13 @@ function renderEventRow(props2) {
   const compact = layout === "card";
   const selected = selection.kind === "event" && selection.eventId === ev.id;
   const body = ev.bodyId !== null ? index.bodyById.get(ev.bodyId) ?? null : null;
+  const attentionItem = ev.bodyId !== null ? index.attentionByBodyId.get(ev.bodyId) ?? null : null;
   const placedSystem = ev.systemId !== null ? index.systemById.get(ev.systemId) ?? null : null;
   const badgeInfo = eventBadgePresentation(ev, body?.status ?? null, presentation);
   const timeText = formatEventRowTime(ev.atMs, nowMs, presentation.timePrefix);
   const eventText = formatEventDisplay(ev, body, placedSystem);
+  const request = formatEventRequest(ev, body, attentionItem);
+  const subtitle = formatEventRowSubtitle(eventText.detail, request);
   const header = formatEventRowHeader(ev, body?.address ?? null, compact);
   const headerRow = h_flex15().w_full().items_center().justify_between().gap(compact ? SPACE.s8 : SPACE.s12).child(
     h_flex15().items_center().gap(compact ? SPACE.s6 : SPACE.s8).min_w(SPACE.s0).child(
@@ -39439,7 +39490,10 @@ function renderEventRow(props2) {
       div21().text_size(compact ? TEXT_SIZE.leadLg : TEXT_SIZE.subhead).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(header.title)
     )
   ).child(div21().flex_none().text_size(TEXT_SIZE.body).text_color(t.textDim).child(timeText));
-  const detailLine = div21().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.textMuted).truncate().child(eventText.detail);
+  const detailLine = div21().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(request.isReportedText ? t.text : t.textMuted).truncate().child(subtitle);
+  if (request.text !== null) {
+    detailLine.tooltip(subtitle);
+  }
   return listItem2(t, {
     id: `ev-row-${ev.id}`,
     kind: "stacked",
@@ -48300,10 +48354,20 @@ function renderEventInspector(props2, ev) {
     eventsPresentation.inspectorSubtitleKind
   );
   const linkedBody = ev.bodyId !== null ? index.bodyById.get(ev.bodyId) ?? null : null;
+  const attentionItem = ev.bodyId !== null ? index.attentionByBodyId.get(ev.bodyId) ?? null : null;
   const placedSystem = ev.systemId !== null ? index.systemById.get(ev.systemId) ?? null : null;
   const bodyStatus = linkedBody?.status ?? null;
   const badge3 = eventBadgePresentation(ev, bodyStatus, eventsPresentation);
   const eventText = formatEventDisplay(ev, linkedBody, placedSystem);
+  const request = formatEventRequest(ev, linkedBody, attentionItem);
+  const detailNodes = request.text !== null ? [
+    div60().id("ev-inspector-request").whitespace_normal().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).text_color(request.isReportedText ? t.text : t.textMuted).child(request.text),
+    ...eventText.detail.length > 0 ? [
+      div60().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(eventText.detail)
+    ] : []
+  ] : [
+    div60().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).text_color(t.text).child(eventText.detail)
+  ];
   const body = [
     v_flex39().gap(SPACE.s6).child(
       labelValue2(t, {
@@ -48319,7 +48383,7 @@ function renderEventInspector(props2, ev) {
       })
     ),
     separator(t),
-    div60().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).text_color(t.text).child(eventText.detail)
+    ...detailNodes
   ];
   const footer = ev.bodyId !== null ? button(t, {
     variant: "action",

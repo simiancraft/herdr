@@ -2,7 +2,7 @@ import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
-import { formatEventDisplay } from '../../../model/format/event.ts';
+import { formatEventDisplay, formatEventRequest } from '../../../model/format/event.ts';
 import { formatEventInspectorTime } from '../../../model/format/time.ts';
 import { eventBadgePresentation } from '../../../model/mode.ts';
 import type { TimelineEvent } from '../../../model/types.ts';
@@ -21,10 +21,41 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
     eventsPresentation.inspectorSubtitleKind,
   );
   const linkedBody = ev.bodyId !== null ? (index.bodyById.get(ev.bodyId) ?? null) : null;
+  const attentionItem =
+    ev.bodyId !== null ? (index.attentionByBodyId.get(ev.bodyId) ?? null) : null;
   const placedSystem = ev.systemId !== null ? (index.systemById.get(ev.systemId) ?? null) : null;
   const bodyStatus = linkedBody?.status ?? null;
   const badge = eventBadgePresentation(ev, bodyStatus, eventsPresentation);
   const eventText = formatEventDisplay(ev, linkedBody, placedSystem);
+  const request = formatEventRequest(ev, linkedBody, attentionItem);
+
+  const detailNodes: NativeElement[] =
+    request.text !== null
+      ? [
+          div()
+            .id('ev-inspector-request')
+            .whitespace_normal()
+            .font_family(HEADING_FONT)
+            .text_size(TEXT_SIZE.subhead)
+            .text_color(request.isReportedText ? t.text : t.textMuted)
+            .child(request.text),
+          ...(eventText.detail.length > 0
+            ? [
+                div()
+                  .whitespace_normal()
+                  .text_size(TEXT_SIZE.body)
+                  .text_color(t.textMuted)
+                  .child(eventText.detail),
+              ]
+            : []),
+        ]
+      : [
+          div()
+            .font_family(HEADING_FONT)
+            .text_size(TEXT_SIZE.subhead)
+            .text_color(t.text)
+            .child(eventText.detail),
+        ];
 
   const body: NativeElement[] = [
     v_flex()
@@ -44,11 +75,7 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
         }),
       ),
     separator(t),
-    div()
-      .font_family(HEADING_FONT)
-      .text_size(TEXT_SIZE.subhead)
-      .text_color(t.text)
-      .child(eventText.detail),
+    ...detailNodes,
   ];
 
   const footer =

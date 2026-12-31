@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import {
   EVENTS_COMPACT_BREAKPOINT_W,
   formatEventDisplay,
+  formatEventRequest,
   formatEventRowHeader,
+  formatEventRowSubtitle,
   formatEventTitle,
   formatShortTerminalId,
 } from '../../../../../src/mods/simian-space/model/format/event.ts';
@@ -106,5 +108,86 @@ describe('formatShortTerminalId and formatEventRowHeader', () => {
       title: 'Orphan',
       detail: '',
     });
+  });
+
+  test('formatEventRequest resolves current waiting question verbatim, falls back to kind label, and rejects old or non-waiting events', () => {
+    const tCurrent = 1_760_000_000_000;
+    const tOld = tCurrent - 120_000;
+    const blockedBody = {
+      status: 'blocked' as const,
+      sinceMs: tCurrent,
+      blockedKind: 'permission' as const,
+      blockedRequest: '**Approve** running `scripts/*.sh`?',
+    };
+    const attention = {
+      waitingSinceMs: tCurrent,
+      blockedKind: 'permission' as const,
+      requestSummary: '**Approve** running `scripts/*.sh`?',
+    };
+
+    // Current waiting event keeps reported request text verbatim.
+    const current = formatEventRequest(
+      { kind: 'attention', atMs: tCurrent, bodyId: 'planet:t1' },
+      blockedBody,
+      attention,
+    );
+    expect(current).toEqual({
+      text: '**Approve** running `scripts/*.sh`?',
+      isReportedText: true,
+    });
+    expect(formatEventRowSubtitle('This computer / Alpha / t1', current)).toBe(
+      '**Approve** running `scripts/*.sh`? · This computer / Alpha / t1',
+    );
+
+    // Without text: a known blockedKind says what is asked for.
+    for (const [kind, label] of [
+      ['permission', 'Asks for permission'],
+      ['question', 'Asks a question'],
+      ['auth', 'Asks for a sign-in'],
+    ] as const) {
+      const fallback = formatEventRequest(
+        { kind: 'attention', atMs: tCurrent, bodyId: 'planet:t1' },
+        { ...blockedBody, blockedKind: kind, blockedRequest: '   ' },
+        { waitingSinceMs: tCurrent, blockedKind: kind, requestSummary: '   ' },
+      );
+      expect(fallback).toEqual({ text: label, isReportedText: false });
+      expect(formatEventRowSubtitle('Alpha / t1', fallback)).toBe(`${label} · Alpha / t1`);
+    }
+
+    // Without text and without kind: returns null so caller keeps today's detail.
+    const none = formatEventRequest(
+      { kind: 'attention', atMs: tCurrent, bodyId: 'planet:t1' },
+      { ...blockedBody, blockedKind: null, blockedRequest: null },
+      { waitingSinceMs: tCurrent, blockedKind: null, requestSummary: null },
+    );
+    expect(none).toEqual({ text: null, isReportedText: false });
+    expect(formatEventRowSubtitle('Alpha / t1', none)).toBe('Alpha / t1');
+
+    // Old attention event never receives a newer question's text.
+    expect(
+      formatEventRequest(
+        { kind: 'attention', atMs: tOld, bodyId: 'planet:t1' },
+        blockedBody,
+        attention,
+      ),
+    ).toEqual({ text: null, isReportedText: false });
+
+    // Non-attention event at the same timestamp never receives a question.
+    expect(
+      formatEventRequest(
+        { kind: 'transition', atMs: tCurrent, bodyId: 'planet:t1' },
+        blockedBody,
+        attention,
+      ),
+    ).toEqual({ text: null, isReportedText: false });
+
+    // Agent no longer blocked never receives stale request text.
+    expect(
+      formatEventRequest(
+        { kind: 'attention', atMs: tCurrent, bodyId: 'planet:t1' },
+        { ...blockedBody, status: 'working' },
+        attention,
+      ),
+    ).toEqual({ text: null, isReportedText: false });
   });
 });

@@ -392,5 +392,120 @@ describe('views/events', () => {
     const expectedAttentionCount = index.eventsDesc.filter((ev) => ev.kind === 'attention').length;
     expect(rows.length).toBe(expectedAttentionCount);
     expect(collectText(root)).toContain('NEEDS YOU');
+    expect(collectText(root).join(' ')).toContain(
+      'Confirm whether to preserve legacy 36-lane fixture for mismatch tests.',
+    );
+  });
+
+  test('shows current waiting question, kind fallback, and location fallback at 1440 px and 700 px without leaking onto older events', () => {
+    const t = uiTokens();
+    const longQuestion =
+      'Approve applying the workspace migration script across all four test fixtures before continuing?';
+    const liveSnap = buildLiveSnapshot(
+      {
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'node-b', layout: 'ready' },
+        ],
+        spaces: [
+          makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true }),
+          makeSpace({ id: 'node-b/sp-2', name: 'Beta', machine: 'node-b' }),
+        ],
+        agents: [],
+        panes: [],
+        terminals: [
+          makeTerminal({
+            address: 'node-b/t22',
+            name: 'Builder',
+            status: 'blocked',
+            blockedKind: 'permission',
+            statusMessage: longQuestion,
+            statusMs: NOW - 10_000,
+            spaceLabel: 'sp-2',
+          }),
+          makeTerminal({
+            address: 't11',
+            name: 'Signer',
+            status: 'blocked',
+            blockedKind: 'auth',
+            statusMessage: null,
+            statusMs: NOW - 20_000,
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't12',
+            name: 'SilentWait',
+            status: 'blocked',
+            blockedKind: null,
+            statusMessage: null,
+            statusMs: NOW - 30_000,
+            spaceLabel: 'sp-1',
+          }),
+        ],
+      },
+      NOW,
+    );
+    const snapWithOldEvent: SimianSpaceSnapshot = {
+      ...liveSnap,
+      events: [
+        ...liveSnap.events,
+        {
+          id: 'old-ev-builder',
+          atMs: NOW - 180_000,
+          kind: 'attention',
+          title: 'Builder',
+          detail: null,
+          bodyId: 'planet:node-b/t22',
+          cardNumber: null,
+          systemId: 'sys:node-b:sp-2',
+        },
+      ],
+    };
+    const index = indexSnapshot(snapWithOldEvent);
+    const presentation = eventsModePresentation('live', { hasUnknownStatus: false });
+    const handlers = { onSelectEvent: () => {}, onFilterEventKind: () => {} };
+
+    for (const canvasWidth of [1440, 700]) {
+      const root = renderEventsTab({
+        t,
+        index,
+        selection: { kind: 'none' },
+        filterKind: 'all',
+        presentation,
+        nowMs: NOW,
+        handlers,
+        canvasWidth,
+        canvasHeight: 760,
+      });
+
+      const currentRow = findById(root, 'ev-row-live-ev-planet:node-b/t22') as RecordedNode;
+      expect(currentRow).not.toBeNull();
+      expect(lastCallArg(currentRow, 'h')).toBe(74);
+      expect(collectText(currentRow).join(' ')).toContain(longQuestion);
+      expect(collectText(currentRow).join(' ')).toContain('node-b / Beta / node-b/t22');
+      const detailTooltips = findNodes(currentRow, (n) => Boolean(n.tooltipText)).map(
+        (n) => n.tooltipText ?? '',
+      );
+      expect(detailTooltips.some((tip) => tip.includes(longQuestion))).toBe(true);
+      expect(detailTooltips.some((tip) => tip.includes('node-b / Beta / node-b/t22'))).toBe(true);
+
+      const authRow = findById(root, 'ev-row-live-ev-planet:t11') as RecordedNode;
+      expect(authRow).not.toBeNull();
+      expect(lastCallArg(authRow, 'h')).toBe(74);
+      expect(collectText(authRow).join(' ')).toContain(
+        'Asks for a sign-in · This computer / Alpha / t11',
+      );
+
+      const silentRow = findById(root, 'ev-row-live-ev-planet:t12') as RecordedNode;
+      expect(silentRow).not.toBeNull();
+      expect(lastCallArg(silentRow, 'h')).toBe(74);
+      expect(collectText(silentRow).join(' ')).toContain('This computer / Alpha / t12');
+
+      // Older attention event for Builder must NOT show Builder's newer question.
+      const oldRow = findById(root, 'ev-row-old-ev-builder') as RecordedNode;
+      expect(oldRow).not.toBeNull();
+      expect(collectText(oldRow).join(' ')).not.toContain(longQuestion);
+      expect(collectText(oldRow).join(' ')).toContain('node-b / Beta / node-b/t22');
+    }
   });
 });
