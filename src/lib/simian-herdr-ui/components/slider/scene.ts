@@ -16,7 +16,7 @@ export const SLIDER_CATALOGUE_ENTRY: KitCatalogueEntry = {
   title: 'Slider',
   category: 'basics',
   summary: 'Set a value within a range.',
-  parts: ['root', 'label', 'track', 'fill', 'thumb', 'value', 'spinner'],
+  parts: ['root', 'label', 'track', 'rail', 'fill', 'thumb', 'value', 'spinner'],
   scenes: [
     {
       id: 'slider-extremes',
@@ -31,7 +31,7 @@ export const SLIDER_CATALOGUE_ENTRY: KitCatalogueEntry = {
             renderSlider(ctx, {
               id: 'sink-slider-min',
               label: 'Minimum',
-              value: 0,
+              defaultValue: 0,
               min: 0,
               max: 100,
               formatValue: formatPercent,
@@ -39,7 +39,7 @@ export const SLIDER_CATALOGUE_ENTRY: KitCatalogueEntry = {
             renderSlider(ctx, {
               id: 'sink-slider-mid',
               label: 'Midpoint',
-              value: 50,
+              defaultValue: 50,
               min: 0,
               max: 100,
               formatValue: formatPercent,
@@ -47,7 +47,7 @@ export const SLIDER_CATALOGUE_ENTRY: KitCatalogueEntry = {
             renderSlider(ctx, {
               id: 'sink-slider-max',
               label: 'Maximum',
-              value: 100,
+              defaultValue: 100,
               min: 0,
               max: 100,
               formatValue: formatPercent,
@@ -58,7 +58,8 @@ export const SLIDER_CATALOGUE_ENTRY: KitCatalogueEntry = {
     {
       id: 'slider-interactive',
       title: 'Step size',
-      description: 'Click the track or use the arrow keys. Audio gain moves in steps of 5%.',
+      description:
+        'Drag the thumb, click the track, or use the arrow keys. Audio gain moves in steps of 5%.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()

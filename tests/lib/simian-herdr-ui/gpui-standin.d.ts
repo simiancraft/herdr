@@ -217,6 +217,11 @@ declare module 'gpui-kit' {
     anchor(value: Anchor): this;
     content(element: NativeElement): this;
     keep_mounted(value?: boolean): this;
+    on_window_mouse_move(fn: (event: MouseMoveEvent, cx: Context) => void): this;
+    on_window_mouse_up(
+      button: MouseButton,
+      fn: (event: MouseButtonEvent, cx: Context) => void,
+    ): this;
     on_mouse_move(fn: (event: MouseMoveEvent, cx: Context) => void): this;
     on_hover(fn: (hovered: boolean, cx: Context) => void): this;
     on_scroll_wheel(fn: (event: ScrollWheelEvent, cx: Context) => void): this;

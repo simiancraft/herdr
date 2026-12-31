@@ -38,7 +38,7 @@ export interface SliderApi {
   readonly stepBy: (delta: number, details?: ChangeDispatchOptions<SliderChangeReason>) => boolean;
   readonly setToMin: (details?: ChangeDispatchOptions<SliderChangeReason>) => boolean;
   readonly setToMax: (details?: ChangeDispatchOptions<SliderChangeReason>) => boolean;
-  readonly setFromPointer: (localX: number) => boolean;
+  readonly setFromPointer: (localX: number, reason?: 'track-press' | 'drag') => boolean;
   readonly reset: () => boolean;
 }
 
@@ -75,6 +75,7 @@ export interface SliderPartState {
 }
 
 interface SliderStoreState extends SliderPartState {
+  readonly dragOffset: number | null;
   readonly initialValue: number;
   readonly step: number;
   readonly largeStep: number;
@@ -124,6 +125,7 @@ export const sliderPrimitive = definePrimitive({
     return {
       ...base,
       value,
+      dragOffset: null,
       initialValue: clampNumber(options.defaultValue ?? value, base.min, base.max),
     };
   },
@@ -132,6 +134,7 @@ export const sliderPrimitive = definePrimitive({
     const base = buildSliderSlice(options);
     return {
       ...base,
+      dragOffset: base.disabled || base.readOnly ? null : current.dragOffset,
       value: clampNumber(options.value ?? current.value, base.min, base.max),
       ...(options.defaultValue !== undefined
         ? { initialValue: clampNumber(options.defaultValue, base.min, base.max) }
@@ -174,7 +177,7 @@ export const sliderPrimitive = definePrimitive({
       stepBy: (delta, details) => commit(change.latest('value') + delta, true, details, 'step-key'),
       setToMin: (details) => commit(context.store.get().min, false, details, 'step-key'),
       setToMax: (details) => commit(context.store.get().max, false, details, 'step-key'),
-      setFromPointer: (localX: number) => {
+      setFromPointer: (localX, reason = 'track-press') => {
         const { min, max, trackWidthPx, thumbSizePx } = context.store.get();
         const ratio = clampNumber(
           (localX - thumbSizePx / 2) / Math.max(1, trackWidthPx - thumbSizePx),
@@ -182,7 +185,7 @@ export const sliderPrimitive = definePrimitive({
           1,
         );
         const raw = ratio <= 0 ? min : ratio >= 1 ? max : min + ratio * (max - min);
-        return commit(raw, ratio > 0 && ratio < 1, { reason: 'track-press', source: 'pointer' });
+        return commit(raw, ratio > 0 && ratio < 1, { reason, source: 'pointer' });
       },
       reset: () => {
         if (context.isControlled('value')) return false;
@@ -211,12 +214,35 @@ export const sliderPrimitive = definePrimitive({
       role: 'presentation',
       state: projectSliderPartState,
       on: {
-        pointerDown: (event, { api }) => {
-          if (event.localX === undefined) return;
+        pointerDown: (event, { api, state, store }) => {
+          if (event.localX === undefined || state.disabled || state.readOnly) return;
           event.stopPropagation();
-          api.setFromPointer(event.localX);
+          // Hold the point grabbed on the thumb so pressing its edge never jumps.
+          const radius = state.thumbSizePx / 2;
+          const center =
+            radius + Math.round(api.getRatio() * (state.trackWidthPx - state.thumbSizePx));
+          const offset = event.localX - center;
+          const onThumb = Math.abs(offset) <= radius;
+          store.set({ dragOffset: onThumb ? offset : 0 });
+          if (!onThumb) api.setFromPointer(event.localX);
+        },
+        pointerMove: (event, { api, state, store }) => {
+          if (state.dragOffset === null) return;
+          if (event.button !== 'left') {
+            store.set({ dragOffset: null });
+            return;
+          }
+          if (event.localX !== undefined)
+            api.setFromPointer(event.localX - state.dragOffset, 'drag');
+        },
+        pointerUp: (_event, { store, state }) => {
+          if (state.dragOffset !== null) store.set({ dragOffset: null });
         },
       },
+    }),
+    rail: slot<BaseSlotProps, SliderPartState>({
+      role: 'presentation',
+      state: projectSliderPartState,
     }),
     fill: slot<BaseSlotProps, SliderPartState>({
       role: 'presentation',
@@ -298,15 +324,28 @@ export function renderSlider(
   const trackEl = renderPart({
     ...shared,
     part: instance.part('track'),
+    container: 'column',
+    windowDrag: instance.getState().dragOffset !== null,
     styleOverride: { width: trackWidth },
     children: [
-      renderPart({ ...shared, part: instance.part('fill'), styleOverride: { width: fillWidth } }),
       renderPart({
         ...shared,
-        part: instance.part('thumb'),
-        focused,
-        tooltip,
-        styleOverride: { position: 'absolute', inset: { left: thumbLeft, top: thumbTop } },
+        part: instance.part('rail'),
+        styleOverride: { width: trackWidth },
+        children: [
+          renderPart({
+            ...shared,
+            part: instance.part('fill'),
+            styleOverride: { width: fillWidth },
+          }),
+          renderPart({
+            ...shared,
+            part: instance.part('thumb'),
+            focused,
+            tooltip,
+            styleOverride: { position: 'absolute', inset: { left: thumbLeft, top: thumbTop } },
+          }),
+        ],
       }),
     ],
   });

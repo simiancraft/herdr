@@ -33,6 +33,16 @@ export function slider(t: KitTokens): ComponentSkinParts {
       states: { disabled: { textColor: c.disabled } },
     },
     track: {
+      base: {
+        height: t.density.regular.hitH,
+        justifyContent: 'center',
+        flexShrink: 0,
+        cursor: 'pointer',
+      },
+      densities: { compact: { height: t.density.compact.hitH } },
+      states: { readonly: { cursor: 'default' }, disabled: { cursor: 'not-allowed' } },
+    },
+    rail: {
       base: { ...rail, position: 'relative', flexShrink: 0, bg: c.well, cursor: 'pointer' },
       states: { readonly: { cursor: 'default' }, disabled: { bg: c.rule, cursor: 'not-allowed' } },
     },

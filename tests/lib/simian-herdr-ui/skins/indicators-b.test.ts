@@ -21,7 +21,8 @@ for (const density of ['compact', 'regular'] as const) {
     expect(thumb.width).toBe(m.indicator);
     expect(thumb.height).toBe(m.indicator);
     expect(thumb.focusRing?.frameColor).toBe(t.colors.focusRing);
-    expect(style({ ...q, part: 'track' }).height).toBe(t.control.sliderTrackH);
+    expect(style({ ...q, part: 'track' }).height).toBe(m.hitH);
+    expect(style({ ...q, part: 'rail' }).height).toBe(t.control.sliderTrackH);
     expect(style({ ...q, part: 'fill' }).minWidth).toBeUndefined();
     const value = style({ ...q, part: 'value', states: ['busy'] });
     expect(value.justifyContent).toBe('end');
