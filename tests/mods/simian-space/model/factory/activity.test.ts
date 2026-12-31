@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { BURNDOWN_BLUEPRINT } from '../../../../../src/mods/simian-space/model/blueprint.data.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import {
+  bandRange,
   factoryActivity,
   factoryLayout,
   phaseDisplay,
@@ -96,4 +97,11 @@ test('only known phase names replace their leading emoji with the matching bluep
   }
   expect(phaseDisplay('🌱 New phase')).toEqual({ label: '🌱 New phase', key: null, icon: null });
   expect(phaseDisplay('Pre Review').icon).toBeNull();
+});
+
+test('band ranges follow the scrolled cards and clamp after resizing', () => {
+  expect(bandRange(0, 210, 2, 5)).toEqual({ first: 0, end: 2 });
+  expect(bandRange(217, 210, 2, 5)).toEqual({ first: 1, end: 3 });
+  expect(bandRange(654, 210, 2, 5)).toEqual({ first: 3, end: 5 });
+  expect(bandRange(654, 210, 4, 5)).toEqual({ first: 1, end: 5 });
 });

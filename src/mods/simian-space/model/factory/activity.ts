@@ -80,7 +80,22 @@ export function factoryLayout(width: number, height: number, count: number) {
   const short = height < 650;
   const plot = height >= 800 ? 104 : 100;
   const cardHeight = short ? 84 : height >= 800 ? 258 : 211;
-  return { columns, column, short, plot, cardHeight, bandHeight: cardHeight + 42 };
+  return {
+    columns,
+    column,
+    short,
+    plot,
+    cardHeight,
+    bandHeight: cardHeight + (columns < count ? 54 : 42),
+  };
+}
+
+export function bandRange(offset: number, column: number, columns: number, total: number) {
+  const first = Math.min(
+    Math.max(0, total - columns),
+    Math.max(0, Math.round(offset / (column + 8))),
+  );
+  return { first, end: Math.min(total, first + columns) };
 }
 
 function fromCards(factory: Factory): NonNullable<Factory['summary']> {
