@@ -108,6 +108,16 @@ describe('Universe atlas', () => {
     h.click('atlas-close');
     expect(h.props.selection).toEqual({ kind: 'none' });
   });
+  test('a failed moon stays distinct from a question at overview scale', () => {
+    const h = harness();
+    const moon = h.props.index.bodyById.get('moon-schema');
+    if (!moon) throw new Error('Missing helper');
+    moon.status = 'error';
+    h.props.camera.zoom = 0.1;
+    const label = findById(h.draw(), 'atlas-label-world/moon-schema');
+    if (!label) throw new Error('Missing error');
+    expect(collectText(label).join(' ')).toContain('×');
+  });
   test('waiting helpers take label priority over quiet bodies even at overview scale', () => {
     const h = harness();
     h.props.camera.zoom = 0.1;

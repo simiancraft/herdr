@@ -104112,6 +104112,7 @@ var AtlasView = class {
     if (marks.has(selectedKey))
       occupied.push({ x: 150, y: upperLeft ? 0 : p.canvasHeight - 300, w: 290, h: 300 });
     const attention = /* @__PURE__ */ new Set();
+    const failures = /* @__PURE__ */ new Set();
     const candidates = [];
     for (const m of marks.values()) {
       const source = m.site.source;
@@ -104120,6 +104121,8 @@ var AtlasView = class {
           if (node === m.site || node.target.kind !== "body") attention.add(node.key);
         }
       }
+      if ("role" in source && source.status === "error" && !isHostUnavailable(source, p.index))
+        failures.add(m.site.key);
       if (!visible(p, m, m.radius)) continue;
       const r = Math.max(8, m.radius);
       occupied.push({ x: m.x, y: m.y - r, w: r * 2, h: 2 * r });
@@ -104145,40 +104148,42 @@ var AtlasView = class {
           div212().absolute().inset_0().rounded_full().border(RULE.medium).border_color(t.cyan)
         );
       const urgent = attention.has(site.key);
-      if (urgent || "role" in source && size2 >= 14) {
+      const failed = failures.has(site.key);
+      if (urgent || failed || "role" in source && size2 >= 14) {
         const status = "role" in source ? STATUS_PRESENTATION[isHostUnavailable(source, p.index) ? "unknown" : source.status] : STATUS_PRESENTATION.blocked;
         const side = urgent ? 19 : 15;
         const offset = Math.round(hit * 0.15 - side / 2);
         box.child(
-          div212().absolute().right(offset).top(offset).size(side).rounded_full().flex().items_center().justify_center().bg(urgent ? t.attentionBeacon : t.scrimPlate).text_color(urgent ? t.onAccent : toneColor(t, status.tone)).text_size(urgent ? TEXT_SIZE.subhead : TEXT_SIZE.body).font_semibold().accessibility_label(status.label).child(status.glyph)
+          div212().absolute().right(offset).top(offset).size(side).rounded_full().flex().items_center().justify_center().bg(urgent ? t.attentionBeacon : failed ? t.cardFlag : t.scrimPlate).text_color(urgent || failed ? t.onAccent : toneColor(t, status.tone)).text_size(urgent ? TEXT_SIZE.subhead : TEXT_SIZE.body).font_semibold().accessibility_label(status.label).child(status.glyph)
         );
       }
       canvas.child(box);
       candidates.push(mark);
     }
-    const priority = (m) => attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === selectedKey ? 2 : m.site.target.kind === "machine" ? 3 : m.site.target.kind === "system" ? 4 : 5;
+    const priority = (m) => attention.has(m.site.key) ? m.site.target.kind === "body" ? 0 : 1 : m.site.key === selectedKey ? 2 : failures.has(m.site.key) ? 2.5 : m.site.target.kind === "machine" ? 3 : m.site.target.kind === "system" ? 4 : 5;
     candidates.sort((a, b) => priority(a) - priority(b));
     for (const mark of candidates) {
       const { site, radius: radius2, x, y } = mark;
       const urgent = attention.has(site.key);
       const machine = site.target.kind === "machine";
       const selected = site.key === selectedKey;
-      if (!(urgent || selected) && site.target.kind === "body" && radius2 < 5 && candidates.length > 40)
+      const failed = failures.has(site.key);
+      if (!(urgent || selected || failed) && site.target.kind === "body" && radius2 < 5 && candidates.length > 40)
         continue;
       const w = Math.min(
         p.canvasWidth - 8,
-        machine ? 164 : Math.min(210, Math.max(64, site.name.length * 8 + (urgent ? 34 : 18)))
+        machine ? 164 : Math.min(210, Math.max(64, site.name.length * 8 + (urgent || failed ? 34 : 18)))
       );
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
-      const gap = Math.max(radius2, 8) + (urgent ? 11 : 6);
+      const gap = Math.max(radius2, 8) + (urgent || failed ? 11 : 6);
       const slots = [
         [x, y + gap],
         [x, y - gap - h],
         [x + gap + w / 2, y - h / 2],
         [x - gap - w / 2, y - h / 2]
       ];
-      if (urgent)
+      if (urgent || failed)
         for (let i = 1; i <= 5; i++)
           slots.push([x, y + gap + i * (h + 4)], [x, y - gap - h - i * (h + 4)]);
       for (const [cx = 0, top = 0] of slots) {
@@ -104188,7 +104193,7 @@ var AtlasView = class {
         ))
           continue;
         occupied.push({ x: center2, y: top, w, h });
-        labels2.push(label2(p, mark, selected, w, top, center2 - w / 2, urgent));
+        labels2.push(label2(p, mark, selected, w, top, center2 - w / 2, urgent, failed));
         break;
       }
     }
@@ -104272,12 +104277,14 @@ function star({ radius: radius2, color: color2 }, light) {
     div212().absolute().left(radius2 - core / 2 - RULE.hairline).top(radius2 - core / 2 - RULE.hairline).size(core).rounded_full().bg(light)
   );
 }
-function label2(p, mark, selected, w, top, left, urgent) {
+function label2(p, mark, selected, w, top, left, urgent, failed) {
   const { site, color: color2 } = mark;
   const isMachine = site.target.kind === "machine";
   const t = p.t;
-  const target = buttonAt(p, mark, w, "atlas-label-").left(left).flex().flex_col().justify_center().top(top).h(isMachine ? 43 : 22).bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate).hover((s) => s.bg(t.hoverBg)).border_t(urgent ? RULE.medium : RULE.hairline).border_color(urgent ? t.attentionBeacon : selected ? t.cyan : alpha(color2, "88")).px(SPACE.s6).text_center().child(
-    div212().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).text_color(urgent ? t.attentionBeacon : selected ? t.cyan : t.text).child(urgent ? `! ${site.name}` : site.name)
+  const target = buttonAt(p, mark, w, "atlas-label-").left(left).flex().flex_col().justify_center().top(top).h(isMachine ? 43 : 22).bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate).hover((s) => s.bg(t.hoverBg)).border_t(urgent ? RULE.medium : RULE.hairline).border_color(
+    urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : alpha(color2, "88")
+  ).px(SPACE.s6).text_center().child(
+    div212().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).text_color(urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : t.text).child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name)
   );
   const m = site.source;
   if ("displayName" in m)
