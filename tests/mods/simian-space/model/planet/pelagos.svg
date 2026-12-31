@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="896" height="896" viewBox="0 0 896 896"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Pelagos, a procedural ocean planet</title>
+  <desc id="desc">Clouds over continents and deep blue water, illuminated from the upper left. All textures, projection and lighting are SVG filters.</desc>
+
+  <defs>
+    <clipPath id="disc"><circle cx="448" cy="448" r="416"/></clipPath>
+
+    <!-- The input to the filter is a normal map. With x,y measured in radii
+         from the center, R = (1-x)/2, G = (1-y)/2, B = sqrt(1-x*x-y*y).
+         The blue gradient samples that last function more densely at the limb. -->
+    <linearGradient id="nx" gradientUnits="userSpaceOnUse" x1="32" x2="864">
+      <stop stop-color="#f00"/><stop offset="1" stop-color="#000"/>
+    </linearGradient>
+    <linearGradient id="ny" gradientUnits="userSpaceOnUse" x2="0" y1="32" y2="864">
+      <stop stop-color="#0f0"/><stop offset="1" stop-color="#000"/>
+    </linearGradient>
+    <radialGradient id="nz" gradientUnits="userSpaceOnUse" cx="448" cy="448" r="416">
+      <stop offset="0" stop-color="#0000ff"/>
+      <stop offset=".15" stop-color="#0000fc"/>
+      <stop offset=".3" stop-color="#0000f3"/>
+      <stop offset=".4" stop-color="#0000ea"/>
+      <stop offset=".5" stop-color="#0000dd"/>
+      <stop offset=".6" stop-color="#0000cc"/>
+      <stop offset=".7" stop-color="#0000b6"/>
+      <stop offset=".75" stop-color="#0000a9"/>
+      <stop offset=".8" stop-color="#000099"/>
+      <stop offset=".85" stop-color="#000086"/>
+      <stop offset=".9" stop-color="#00006f"/>
+      <stop offset=".93" stop-color="#00005e"/>
+      <stop offset=".95" stop-color="#000050"/>
+      <stop offset=".97" stop-color="#00003e"/>
+      <stop offset=".98" stop-color="#000033"/>
+      <stop offset=".99" stop-color="#000024"/>
+      <stop offset=".995" stop-color="#000019"/>
+      <stop offset=".998" stop-color="#000010"/>
+      <stop offset=".9995" stop-color="#000008"/>
+      <stop offset="1" stop-color="#000000"/>
+    </radialGradient>
+
+    <filter id="planet" filterUnits="userSpaceOnUse" x="0" y="0" width="896" height="896"
+            color-interpolation-filters="sRGB">
+
+      <!-- 1. Terrain. Change the first seed for a different coastline.
+           The color tables map elevation to deep water, shallows, land and ice. -->
+      <feTurbulence type="fractalNoise" baseFrequency=".0055" numOctaves="8" seed="17" result="noise"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".056" numOctaves="5" seed="149" result="rock"/>
+      <feComposite in="noise" in2="rock" operator="arithmetic" k2=".876" k3=".124"/>
+      <feColorMatrix values="0 0 0 2.45 -.875
+                             0 0 0 2.45 -.875
+                             0 0 0 2.45 -.875
+                             0 0 0 0     1" result="height"/>
+      <feComponentTransfer in="height" result="terrain">
+        <feFuncR type="table" tableValues="
+          0.008 0.012 0.012 0.012 0.016 0.02 0.024 0.027 0.027 0.027
+          0.031 0.035 0.035 0.039 0.043 0.043 0.063 0.078 0.439 0.251
+          0.176 0.184 0.243 0.314 0.365 0.451 0.514 0.596 0.671 0.718
+          0.741 0.675 0.62 0.573 0.592 0.612 0.616 0.639 0.71 0.835 0.965"/>
+        <feFuncG type="table" tableValues="
+          0.067 0.075 0.082 0.094 0.098 0.106 0.118 0.129 0.137 0.145
+          0.157 0.165 0.173 0.18 0.196 0.212 0.278 0.408 0.467 0.306
+          0.259 0.267 0.314 0.349 0.376 0.404 0.459 0.506 0.573 0.612
+          0.663 0.592 0.545 0.51 0.537 0.561 0.576 0.612 0.706 0.855 0.984"/>
+        <feFuncB type="table" tableValues="
+          0.153 0.165 0.184 0.2 0.216 0.243 0.267 0.282 0.298 0.314
+          0.329 0.349 0.369 0.38 0.388 0.404 0.439 0.506 0.318 0.2
+          0.157 0.176 0.2 0.208 0.231 0.251 0.286 0.345 0.416 0.463
+          0.514 0.498 0.463 0.408 0.439 0.475 0.522 0.569 0.686 0.851 1"/>
+      </feComponentTransfer>
+
+      <!-- Local relief via a small offset along the sun direction.
+           Flatten low elevations to keep the open ocean smooth. -->
+      <feComponentTransfer in="height" result="hills">
+        <feFuncR type="table" tableValues="0 0 0 0 0 .08 .24 .41 .58 .74 .9"/>
+        <feFuncG type="table" tableValues="0 0 0 0 0 .08 .24 .41 .58 .74 .9"/>
+        <feFuncB type="table" tableValues="0 0 0 0 0 .08 .24 .41 .58 .74 .9"/>
+      </feComponentTransfer>
+      <feOffset in="hills" dx="1.2" dy=".75" result="nearby"/>
+      <feComposite in="hills" in2="nearby" operator="arithmetic" k2="1.8" k3="-1.8" k4=".5"/>
+      <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1" result="relief"/>
+      <feComposite in="terrain" in2="relief" operator="arithmetic" k1="1.5" k2=".25" result="surface"/>
+
+      <!-- 2. Two scales of clouds, bent by wind. Use a more negative
+           bias in the alpha row of the clouds matrix for clearer skies. -->
+      <feTurbulence type="fractalNoise" baseFrequency=".005 .007" numOctaves="5" seed="73" result="wind"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".039 .095" numOctaves="5" seed="44" result="vapor"/>
+      <feDisplacementMap in="vapor" in2="wind" xChannelSelector="R" yChannelSelector="G" scale="178" result="wisps"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".006 .013" numOctaves="6" seed="5" result="pressure"/>
+      <feDisplacementMap in="pressure" in2="wind" scale="190" xChannelSelector="B" yChannelSelector="R" result="fronts"/>
+      <feComposite in="fronts" in2="wisps" operator="arithmetic" k2=".56" k3=".44"/>
+      <feColorMatrix values="0 0 0 0 .99
+                             0 0 0 0 1
+                             0 0 0 0 1
+                             0 0 0 7.4 -3.738" result="clouds"/>
+      <feOffset in="clouds" dx="1.6" dy="1.1"/>
+      <feColorMatrix values="0 0 0 0 .01
+                             0 0 0 0 .05
+                             0 0 0 0 .1
+                             0 0 0 .55 0" result="shadows"/>
+      <feMerge result="flat">
+        <feMergeNode in="surface"/>
+        <feMergeNode in="shadows"/>
+        <feMergeNode in="clouds"/>
+      </feMerge>
+
+      <!-- 3. Radial projection. Sample the texture at radius asin(r)/(pi/2).
+           This table samples [1 - 2 acos(z)/(pi sqrt(1-z*z))] / .365.
+           Displacement = 2 * radius * .365 * (RG - .5) * table(B). -->
+      <feComponentTransfer in="SourceGraphic">
+        <feFuncB type="table" tableValues="0 .1039 .1987 .2855 .3653 .4391 .5076 .5712 .6307 .6863 .7385 .7876 .8339 .8777 .919 .9583 .9956"/>
+      </feComponentTransfer>
+      <feColorMatrix values="0 0 1 0 0
+                             0 0 1 0 0
+                             0 0 1 0 0
+                             0 0 0 0 1" result="warp"/>
+      <feComposite in="SourceGraphic" in2="warp" operator="arithmetic"
+                   k1="1" k2="0" k3="-.5" k4=".5" result="uv"/>
+      <feDisplacementMap in="flat" in2="uv" scale="303.68"
+                         xChannelSelector="R" yChannelSelector="G" result="projected"/>
+      <feGaussianBlur in="projected" stdDeviation=".62" result="globe"/>
+
+      <!-- Ocean glint. Raise dot(normal, halfway vector) to a high power.
+           Surface elevation and clouds reduce the reflection. -->
+      <feColorMatrix in="height" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  -48 0 0 0 21" result="ocean"/>
+      <feComposite in="ocean" in2="clouds" operator="out"/>
+      <feDisplacementMap in2="uv" scale="303.68" xChannelSelector="R" yChannelSelector="G" result="water"/>
+      <feColorMatrix in="SourceGraphic" values="0 0 0 0 .95
+                                                0 0 0 0 .94
+                                                0 0 0 0 .88
+                                                .89 .538 .855 0 -.714"/>
+      <feComponentTransfer>
+        <feFuncA type="gamma" amplitude=".52" exponent="51" offset="0"/>
+      </feComponentTransfer>
+      <feGaussianBlur stdDeviation="3.25"/>
+      <feComposite in2="water" operator="in"/>
+      <feBlend in2="globe" mode="screen" result="reflective"/>
+
+      <!-- 4. Approximate diffuse light = max(0, dot(normal, sun)). The last column
+           decodes the signed coordinates. The tone curve lifts twilight. -->
+      <feColorMatrix in="SourceGraphic" values="1.52 .92 .46 0 -1.22
+                                                1.52 .92 .46 0 -1.22
+                                                1.52 .92 .46 0 -1.22
+                                                0 0 0 0 1" result="sun"/>
+      <feComponentTransfer in="sun" result="light">
+        <feFuncR type="gamma" amplitude=".99" exponent=".56" offset=".01"/>
+        <feFuncG type="gamma" amplitude=".98" exponent=".53" offset=".02"/>
+        <feFuncB type="gamma" amplitude=".96" exponent=".50" offset=".04"/>
+      </feComponentTransfer>
+      <feGaussianBlur in="light" stdDeviation="3.4" result="softLight"/>
+      <feBlend in="softLight" in2="reflective" mode="multiply" result="lit"/>
+
+      <!-- 5. Grazing viewing angles increase the apparent depth of the atmosphere. -->
+      <feColorMatrix in="SourceGraphic" values="0 0 -1 0 1
+                                                0 0 -1 0 1
+                                                0 0 -1 0 1
+                                                0 0  0 0 1"/>
+      <feComponentTransfer>
+        <feFuncR type="gamma" amplitude=".63" exponent="5.5" offset=".018"/>
+        <feFuncG type="gamma" amplitude=".98" exponent="3.8" offset=".05"/>
+        <feFuncB type="gamma" amplitude="1.2" exponent="2.2" offset=".135"/>
+      </feComponentTransfer>
+      <feBlend in2="softLight" mode="multiply" result="air"/>
+      <feBlend in="lit" in2="air" mode="screen"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#disc)">
+    <g filter="url(#planet)" style="isolation:isolate">
+      <rect width="896" height="896" fill="url(#nx)"/>
+      <rect width="896" height="896" fill="url(#ny)" style="mix-blend-mode:screen"/>
+      <rect width="896" height="896" fill="url(#nz)" style="mix-blend-mode:screen"/>
+    </g>
+  </g>
+</svg>
