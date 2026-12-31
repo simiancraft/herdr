@@ -323,11 +323,16 @@ export function renderActiveCanvasZone(
       const section = cam.settingsSection ?? DEFAULT_SETTINGS_SECTION;
       const componentsZone =
         section === 'components'
-          ? deps.components.renderCanvas(nav.reducedMotion, budget.canvasWidth)
+          ? deps.components.renderCanvas(
+              nav.reducedMotion,
+              budget.canvasWidth,
+              deps.handles.settingsScroll,
+            )
           : null;
       const dataZone =
         section === 'data'
           ? renderSettingsDataSection({
+              scroll: deps.handles.settingsScroll,
               t,
               narrowWindow: budget.narrowWindow,
               focusedMemberId: deps.focusedMemberId ?? null,
@@ -347,6 +352,7 @@ export function renderActiveCanvasZone(
             })
           : null;
       return renderSettingsScreen({
+        scroll: deps.handles.settingsScroll,
         t,
         guide:
           section === 'guide'
@@ -356,7 +362,7 @@ export function renderActiveCanvasZone(
                 worlds: deps.agentWorlds,
                 width: budget.canvasWidth,
                 focus: deps.focusedMemberId,
-                scroll: deps.handles.guideScroll,
+                scroll: deps.handles.settingsScroll,
                 reveal: (focus, row) => deps.handles.revealGuide(focus, row),
                 registered: deps.factorySettings?.guideCount,
                 sky: deps.backgrounds?.value.universe,
@@ -374,6 +380,7 @@ export function renderActiveCanvasZone(
                 deps.backgrounds,
                 nav.reducedMotion,
                 deps.handlers.shell.onToggleReducedMotion,
+                deps.handles.settingsScroll,
               )
             : null,
         canvasWidth: budget.canvasWidth,
@@ -392,6 +399,7 @@ export function renderActiveCanvasZone(
                 nowMs,
                 undefined,
                 budget.canvasWidth,
+                deps.handles.settingsScroll,
               )
             : null,
         dataZone,

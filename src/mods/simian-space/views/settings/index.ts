@@ -20,6 +20,7 @@ import { renderSettingsAboutSection } from './sections/about.ts';
 import { renderSettingsGuideSection, type SettingsGuideSectionProps } from './sections/guide.ts';
 
 export interface SettingsScreenProps {
+  readonly scroll?: import('gpui-base').ScrollHandle | null | undefined;
   readonly t: UiTokens;
   readonly activeSection: SettingsSection;
   readonly canvasWidth: number;
@@ -122,6 +123,7 @@ function resolveSectionContentZone(
       });
     case 'about':
       return renderSettingsAboutSection({
+        scroll: props.scroll,
         t: props.t,
         canvasWidth: props.canvasWidth,
         narrowWindow: props.narrowWindow,

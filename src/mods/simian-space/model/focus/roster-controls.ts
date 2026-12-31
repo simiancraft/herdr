@@ -1,5 +1,5 @@
 const layouts = { combined: 'Combined', list: 'List', tiles: 'Tiles' } as const;
-const orders = {
+export const orders = {
   priority: 'Priority',
   status: 'Status',
   type: 'Type',
@@ -50,7 +50,7 @@ export function rosterToolbar(width: number, order: AgentOrder, enabled = true) 
       };
     const hint =
       control === 'next'
-        ? 'Cycle through sort fields'
+        ? 'Choose sort field'
         : control === 'reverse'
           ? 'Reverse sort direction'
           : control === 'priority'

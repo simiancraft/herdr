@@ -26,6 +26,7 @@ export function renderRegistration(
   now: number,
   add?: (cx: Context) => void,
   width = 0,
+  scroll?: import('gpui-base').ScrollHandle | null,
 ) {
   const label = (s: string, strong = false) =>
     div()
@@ -292,6 +293,7 @@ export function renderRegistration(
       group.child(div().flex_1().p(SPACE.s12).border(RULE.hairline).border_color(t.transparent));
   }
   return scrollArea({
+    handle: scroll,
     id: 'registered-factories',
     fill: true,
     padding: SPACE.s12,

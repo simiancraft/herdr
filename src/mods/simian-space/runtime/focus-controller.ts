@@ -357,6 +357,10 @@ export class FocusController {
   }
 
   handleTabAction(direction: 'next' | 'prev', cx: Context): void {
+    if (this.deps.agentsView?.sortCursor) {
+      this.deps.agentsView.sortCursor = null;
+      cx.notify();
+    }
     const canvasFocus = this.deps.canvasFocus;
     const canvasActive = canvasFocus?.isActiveTab() === true;
 
@@ -453,6 +457,11 @@ export class FocusController {
   }
 
   handleEscapeAction(cx: Context): void {
+    if (this.deps.agentsView?.sortCursor) {
+      this.deps.agentsView.sortCursor = null;
+      cx.notify();
+      return;
+    }
     const canvasFocus = this.deps.canvasFocus;
     if (canvasFocus?.isActiveTab() === true) {
       if (canvasFocus.handleEscape?.(cx) === true) {
@@ -482,6 +491,15 @@ export class FocusController {
       this.pointerFocused = false;
     }
     const nav = this.deps.getNav();
+    if (
+      nav.camera.tab === 'agents' &&
+      !textFieldFocused &&
+      this.deps.agentsView?.sortKey(event.key, this.deps.getAgentsScrollHandle())
+    ) {
+      cx.stop_propagation();
+      cx.notify();
+      return;
+    }
     const intent = keyToIntent(event.key, event.is_held === true, {
       textFieldFocused,
       canGoBack: canNavigateBack(nav),

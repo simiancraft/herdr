@@ -52,18 +52,28 @@ export class ComponentsController {
     };
   }
 
-  renderCanvas(reducedMotion: boolean, canvasWidth?: number): NativeElement {
+  private visitScroll: ScrollHandle | null = null;
+  renderCanvas(
+    reducedMotion: boolean,
+    canvasWidth?: number,
+    scroll: ScrollHandle | null = null,
+  ): NativeElement {
+    if (this.visitScroll !== scroll) {
+      this.visitScroll = scroll;
+      this.scrollTracker.resetScrollOffset();
+      this.syncScroll();
+    }
     return renderComponentsTab({
       entries: this.entries,
       ...this.renderContext(reducedMotion, canvasWidth),
-      scrollHandle: this.scrollHandle,
+      scrollHandle: this.visitScroll ?? this.scrollHandle,
       scrollTracker: this.scrollTracker,
       onScrollActivity: (cx) => this.handleScrollActivity(cx),
     });
   }
 
   syncScroll(cx?: Context): boolean {
-    return this.scrollTracker.syncScroll(this.scrollHandle, cx);
+    return this.scrollTracker.syncScroll(this.visitScroll ?? this.scrollHandle, cx);
   }
 
   private handleScrollActivity(cx: Context): void {
@@ -95,6 +105,7 @@ export class ComponentsController {
   }
 
   clearFocus(): void {
+    this.visitScroll = null;
     this.host.clearFocus();
   }
 

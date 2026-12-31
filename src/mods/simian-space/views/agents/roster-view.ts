@@ -70,10 +70,48 @@ export class AgentRosterView {
     this.cache.set(key, data);
     return data;
   }
+  sortCursor: Order | null = null;
+  sortKey(key: string, handle: Parameters<AgentRosterView['activate']>[1]) {
+    if (!this.sortCursor) return false;
+    const keys = orderKeys(this.enabled);
+    const index = keys.indexOf(this.sortCursor);
+    switch (key.toLowerCase()) {
+      case 'escape':
+        this.sortCursor = null;
+        break;
+      case 'enter':
+      case 'space':
+      case ' ':
+        this.activate(this.sortCursor, handle);
+        break;
+      case 'down':
+      case 'arrowdown':
+        this.sortCursor = keys[(index + 1) % keys.length] ?? 'priority';
+        break;
+      case 'up':
+      case 'arrowup':
+        this.sortCursor = keys[(index + keys.length - 1) % keys.length] ?? 'priority';
+        break;
+      case 'home':
+        this.sortCursor = 'priority';
+        break;
+      case 'end':
+        this.sortCursor = keys.at(-1) ?? 'priority';
+        break;
+      default:
+        return false;
+    }
+    return true;
+  }
   activate(
     control: AgentControl,
     handle: { scroll_to_item: (idx: number, strategy: 'top') => void } | null,
   ) {
+    if (control === 'next') {
+      this.sortCursor = this.sortCursor ? null : this.order;
+      return;
+    }
+    this.sortCursor = null;
     if (control === '30m' || control === '24h' || control === '14d') {
       this.range = control;
       return;
@@ -88,14 +126,7 @@ export class AgentRosterView {
       handle?.scroll_to_item(0, 'top');
       return;
     }
-    const keys = orderKeys(this.enabled);
-    this.sort(
-      control === 'next'
-        ? (keys[(keys.indexOf(this.order) + 1) % keys.length] ?? 'priority')
-        : control === 'reverse'
-          ? this.order
-          : control,
-    );
+    this.sort(control === 'reverse' ? this.order : control);
     handle?.scroll_to_item(0, 'top');
   }
   sort(key: Order): void {

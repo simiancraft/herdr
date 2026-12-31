@@ -34,6 +34,7 @@ const SHOW_DETAIL_MIN_W = 360;
 const EXTERNAL_ARROW = '↗';
 
 export interface SettingsAboutSectionProps {
+  readonly scroll?: import('gpui-base').ScrollHandle | null | undefined;
   readonly t: UiTokens;
   readonly canvasWidth: number;
   readonly narrowWindow: boolean;
@@ -130,6 +131,7 @@ export function renderSettingsAboutSection(props: SettingsAboutSectionProps): Na
   });
 
   return scrollArea({
+    handle: props.scroll,
     id: 'settings-about-scroll',
     fullHeight: true,
     padding: narrowWindow ? SPACE.s12 : SPACE.s20,

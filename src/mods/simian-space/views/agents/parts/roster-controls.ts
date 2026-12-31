@@ -26,7 +26,10 @@ export function rosterControls(
   for (const item of rosterToolbar(width, view.order, enabled)) {
     const interval = item.id.startsWith('flow-range-');
     const active =
-      item.control === view.range || item.control === view.order || item.control === view.layout;
+      (item.control === 'next' && view.sortCursor !== null) ||
+      item.control === view.range ||
+      item.control === view.order ||
+      item.control === view.layout;
     const label =
       item.control === 'reverse'
         ? view.order === 'priority'

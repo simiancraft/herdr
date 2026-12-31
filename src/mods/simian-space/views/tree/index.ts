@@ -84,7 +84,8 @@ export class TreeView {
           : [...systems].reverse().find((n) => camera.x + (n.x - n.w / 2) * camera.zoom < 0);
 
         if (!next) continue;
-        const text = title(next).slice(0, 14);
+        const count = next.kind === 'system' ? next.value.attentionCount : 0;
+        const text = title(next).slice(0, 14) + (count ? ` ! ${count}` : '');
         const jump = div().absolute().top(SPACE.s8);
         if (right) jump.right(SPACE.s8);
         else jump.left(SPACE.s8);

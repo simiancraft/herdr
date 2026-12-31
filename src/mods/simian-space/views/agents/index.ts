@@ -2,7 +2,11 @@ import { h_flex, type VirtualListScrollHandle, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { renderMenu } from '../../../../lib/simian-herdr-ui/components/menu/menu.ts';
+import { SIMIAN_SPACE_SKIN } from '../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
+import { simianSpaceTokens } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { planetArtPath } from '../../model/assets.ts';
+import { compactSortWidth, orderKeys, orders } from '../../model/focus/roster-controls.ts';
 import { bodyLabel, hasReportedContext } from '../../model/format/agent.ts';
 import {
   AGENT_USAGE_OFF_TOOLTIP,
@@ -14,6 +18,7 @@ import type { Body, SelectionTarget } from '../../model/types.ts';
 import { button } from '../../ui/button.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { panel } from '../../ui/panel.ts';
+import { scrollArea } from '../../ui/scroll-area.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { separator } from '../../ui/separator.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
@@ -89,6 +94,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
   }
 
   const view = props.agentsView ?? new AgentRosterView();
+  if (canvasWidth >= (showContextCol ? 760 : compactSortWidth)) view.sortCursor = null;
   const header = v_flex()
     .w_full()
     .flex_none()
@@ -151,6 +157,28 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
       }),
     );
     header.child(line);
+  }
+  if (view.sortCursor) {
+    const menu = renderMenu(
+      { skin: SIMIAN_SPACE_SKIN, tokens: simianSpaceTokens(), reducedMotion: props.reducedMotion },
+      {
+        id: 'agents-order-menu',
+        ariaLabel: 'Sort agents by',
+        density: 'compact',
+        items: orderKeys(showContextCol).map((key) => ({
+          id: key,
+          label: orders[key],
+          glyph: view.order === key ? '●' : '○',
+          focused: view.sortCursor === key,
+          onAction: () => view.activate(key, props.scrollHandle ?? null),
+        })),
+      },
+    );
+    return agentsTabLayout({
+      headerZone: header,
+      narrow: canvasWidth < 306,
+      bodyZone: scrollArea({ id: 'agents-order-scroll', fill: true, contentZone: menu }),
+    });
   }
   if (view.layout === 'tiles' && props.stripZone)
     return agentsTabLayout({

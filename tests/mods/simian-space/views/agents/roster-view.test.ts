@@ -95,6 +95,20 @@ test('tiles and list switch independently of sorting, retain provider marks, and
           ? null
           : renderAgentStrip({ ...props, tiles: state.layout === 'tiles' }),
     });
+  const compact = () => renderAgentsTab({ ...props, canvasWidth: 420 });
+  findById(compact(), 'agents-sort-next')?.onClick?.({ click_count: 1 }, cx);
+  expect(state.sortCursor).toBe('priority');
+  expect(state.order).toBe('priority');
+  findById(compact(), 'agents-order-menu-item-provider')?.onClick?.({ click_count: 1 }, cx);
+  expect(state.order as string).toBe('provider');
+  expect(state.sortCursor).toBeNull();
+  state.sort('priority');
+  state.activate('next', null);
+  state.sortKey('down', null);
+  state.sortKey('enter', null);
+  expect(state.order as string).toBe('status');
+  expect(state.sortCursor).toBeNull();
+  state.sort('priority');
   const root = render();
   const child = bodies[1];
   if (!child) throw new Error('Missing helper');
