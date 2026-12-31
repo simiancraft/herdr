@@ -11,6 +11,11 @@ import type { UniverseCanvasProps } from '../views/universe/types.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
 import { MapCamera } from './spatial-camera.ts';
 
+type ExplorerTarget = Extract<
+  SelectionTarget,
+  { kind: 'body' | 'machine' | 'system' | 'exchange' | 'none' }
+>;
+
 export class Explorer {
   private readonly machineSlots = new Map<string, number>();
   private tree = new TreeView();
@@ -30,11 +35,11 @@ export class Explorer {
   private motion = false;
   private animated = false;
   private readonly worlds: AgentWorlds;
-  private readonly select: (target: SelectionTarget, cx: Context) => void;
+  private readonly select: (target: ExplorerTarget, cx: Context) => void;
   private readonly switchTab: (tab: 'tree' | 'universe', cx: Context) => void;
   constructor(
     worlds: AgentWorlds,
-    select: (target: SelectionTarget, cx: Context) => void,
+    select: (target: ExplorerTarget, cx: Context) => void,
     switchTab: (tab: 'tree' | 'universe', cx: Context) => void,
   ) {
     this.switchTab = switchTab;

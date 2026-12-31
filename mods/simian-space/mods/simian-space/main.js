@@ -107946,20 +107946,6 @@ var SimianSpace = class extends View {
         case "none":
           this.dispatch({ type: "close-inspector" }, cx);
           break;
-        case "workstation":
-          throw new Error("TODO: Not implemented yet");
-        case "station":
-          throw new Error("TODO: Not implemented yet");
-        case "unclassified":
-          throw new Error("TODO: Not implemented yet");
-        case "decisions":
-          throw new Error("TODO: Not implemented yet");
-        case "card":
-          throw new Error("TODO: Not implemented yet");
-        case "attention":
-          throw new Error("TODO: Not implemented yet");
-        case "event":
-          throw new Error("TODO: Not implemented yet");
       }
     },
     (tab, cx) => this.dispatch({ type: "switch-tab", tab }, cx)
