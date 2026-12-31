@@ -101,6 +101,20 @@ describe('Tree canvas', () => {
     expect(props.camera).toMatchObject({ x: -18, y: 20, zoom: 0.75 });
   });
 
+  test('a waiting grandchild is selectable on the root planet', () => {
+    const { props, draw, click } = harness();
+    const bodies = snapshot.bodies.map((b) =>
+      b.id === 'moon-schema' ? { ...b, status: 'working' as const } : b,
+    );
+    const helper = index.bodyById.get('moon-schema');
+    if (!helper) throw new Error('Missing helper');
+    bodies.push({ ...helper, id: 'nested', parentId: helper.id });
+    props.index = indexSnapshot({ ...snapshot, bodies });
+    expect(findById(draw(), 'tree-request-nested')).not.toBeNull();
+    click('tree-request-nested');
+    expect(props.selection).toEqual({ kind: 'body', bodyId: 'nested' });
+  });
+
   test('drag suppresses clicks, and selecting tiles preserves ancestors and offers a return to Universe', () => {
     const { props, draw, click, peeked, shown } = harness();
     const machine = 'tree-machine-mach-orbital';

@@ -104640,7 +104640,9 @@ function planet(p, parent, z, name) {
   const elapsed = formatShortAge(body.sinceMs, p.nowMs, body.sinceSource);
   const status = STATUS_PRESENTATION[body.status];
   const lastKnown = isHostUnavailable(body, p.index);
-  const moons = p.index.helperSummaryByBody.get(parent.id)?.direct ?? 0;
+  const summary = p.index.helperSummaryByBody.get(parent.id);
+  const moons = summary?.total ?? 0;
+  const waiting = summary?.blocked.find((m) => m.id !== body.id && !isHostUnavailable(m, p.index));
   const task = formatPlanetCardTask(body);
   const content = v_flex157().size_full().items_center().justify_between().px(Math.round(SPACE.s10 * z)).py(Math.round(SPACE.s8 * z));
   if (z >= 0.32) {
@@ -104667,7 +104669,16 @@ function planet(p, parent, z, name) {
       div214().w_full().text_size(TEXT_SIZE.compact * Math.max(z, 0.9)).truncate().text_color(task.quiet ? t.textMuted : t.text).id(`tree-task-${body.id}`).tooltip(task.text).child(task.text)
     );
     const footer = h_flex155().w_full().items_center().justify_between().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
-      div214().truncate().child(
+      waiting ? button(t, {
+        id: `tree-request-${waiting.id}`,
+        label: `! ${waiting.label.slice(0, 10)}`,
+        tooltip: `${waiting.label} needs you`,
+        size: "xs",
+        tone: "attention",
+        onClick: (cx) => {
+          if (!p.camera.dragged) p.select({ kind: "body", bodyId: waiting.id }, cx);
+        }
+      }) : div214().truncate().child(
         [body.rateLabel, moons ? formatCountNoun(moons, "moon", "moons") : null].filter(Boolean).join(" · ")
       )
     );

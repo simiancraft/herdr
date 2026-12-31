@@ -137,7 +137,9 @@ function planet(p: SpatialProps, parent: Body, z: number, name: string) {
   const elapsed = formatShortAge(body.sinceMs, p.nowMs, body.sinceSource);
   const status = STATUS_PRESENTATION[body.status];
   const lastKnown = isHostUnavailable(body, p.index);
-  const moons = p.index.helperSummaryByBody.get(parent.id)?.direct ?? 0;
+  const summary = p.index.helperSummaryByBody.get(parent.id);
+  const moons = summary?.total ?? 0;
+  const waiting = summary?.blocked.find((m) => m.id !== body.id && !isHostUnavailable(m, p.index));
   const task = formatPlanetCardTask(body);
   const content = v_flex()
     .size_full()
@@ -202,13 +204,24 @@ function planet(p: SpatialProps, parent: Body, z: number, name: string) {
       .text_size(TEXT_SIZE.caption)
       .text_color(t.textMuted)
       .child(
-        div()
-          .truncate()
-          .child(
-            [body.rateLabel, moons ? formatCountNoun(moons, 'moon', 'moons') : null]
-              .filter(Boolean)
-              .join(' · '),
-          ),
+        waiting
+          ? button(t, {
+              id: `tree-request-${waiting.id}`,
+              label: `! ${waiting.label.slice(0, 10)}`,
+              tooltip: `${waiting.label} needs you`,
+              size: 'xs',
+              tone: 'attention',
+              onClick: (cx) => {
+                if (!p.camera.dragged) p.select({ kind: 'body', bodyId: waiting.id }, cx);
+              },
+            })
+          : div()
+              .truncate()
+              .child(
+                [body.rateLabel, moons ? formatCountNoun(moons, 'moon', 'moons') : null]
+                  .filter(Boolean)
+                  .join(' · '),
+              ),
       );
     const available = p.canPeek(body) && !lastKnown;
     const hint = available
