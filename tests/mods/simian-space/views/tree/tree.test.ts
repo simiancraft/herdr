@@ -52,6 +52,20 @@ describe('Tree canvas', () => {
           width < 500
             ? Math.min(436 / graph.width, 630 / graph.height)
             : Math.min(802 / graph.width, 770 / graph.height);
+        if (width === 460) {
+          for (const root of graph.roots) {
+            for (const system of root.children) {
+              const side = Math.sign(system.x - root.x);
+              for (const body of system.children) expect(Math.sign(body.x - root.x)).toBe(side);
+              const ys = system.children.map((b) => b.y);
+              for (const other of root.children) {
+                if (other === system || Math.sign(other.x - root.x) !== side) continue;
+                for (const b of other.children)
+                  expect(b.y < Math.min(...ys) || b.y > Math.max(...ys)).toBe(true);
+              }
+            }
+          }
+        }
         const cards = graph.roots.flatMap((root) => [
           root,
           ...root.children.flatMap((n) => [n, ...n.children]),
