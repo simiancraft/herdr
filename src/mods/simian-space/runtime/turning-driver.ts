@@ -27,11 +27,14 @@ import {
   type SvgPlanetDefinition,
   type SvgPlanetSizePx,
   type SvgPlanetWorldId,
-  startPlanetSphereBake,
-  startPlanetTextureBake,
   type TurningLoadTelemetry,
   type TurningTelemetry,
 } from '../model/body/svg-planet-adapter.ts';
+
+import {
+  type PendingPlanetPicture as PendingTurningFrame,
+  PlanetPicturePipeline,
+} from './planet-picture-pipeline.ts';
 
 const TICK_MS = 16;
 const BAKE_WAIT_MS = 4;
@@ -43,13 +46,6 @@ const READOUT_REFRESH_MS = 250;
 const PENDING_TIMEOUT_MS = 5000;
 const LOAD_BATCH_TIMEOUT_MS = 8000;
 const LOAD_PERIOD_SEC = 12;
-
-interface PendingTurningFrame {
-  readonly path: string;
-  readonly requestedMs: number;
-  readonly phase: number;
-  ready: boolean;
-}
 
 interface TurningLoadSample {
   readonly tsMs: number;
@@ -123,6 +119,7 @@ export interface TurningViewProps {
  */
 export class TurningPlanetDriver {
   private readonly store: SvgPlanetAssetStore;
+  private readonly pipeline: PlanetPicturePipeline;
   private readonly onError: (message: string) => void;
   private readonly now: () => number;
   private readonly createTextureBake: (
@@ -221,8 +218,9 @@ export class TurningPlanetDriver {
     this.store = store;
     this.onError = onError;
     this.now = deps?.clock ?? nowPerfMs;
-    this.createTextureBake = deps?.startTextureBake ?? startPlanetTextureBake;
-    this.createSphereBake = deps?.startSphereBake ?? startPlanetSphereBake;
+    this.pipeline = new PlanetPicturePipeline(store, deps);
+    this.createTextureBake = (def, width) => this.pipeline.texture(def, width);
+    this.createSphereBake = (def, size) => this.pipeline.sphere(def, size);
   }
 
   /** Synchronizes Turning tab and Turning load-test timers, baking, and cleanup with state. */
@@ -844,10 +842,7 @@ export class TurningPlanetDriver {
       const framePaths = this.heroFramePaths[size];
       if (framePaths === undefined) continue;
       const queue = this.heroPending[size];
-      while (queue.length > 0 && now - (queue[0]?.requestedMs ?? now) > PENDING_TIMEOUT_MS) {
-        const dropped = queue.shift();
-        if (dropped !== undefined) this.store.unlinkTurningFrame(dropped.path);
-      }
+      this.pipeline.expire(queue, PENDING_TIMEOUT_MS);
       if (this.heroEmitInFlight[size] || queue.length >= depth) continue;
       const sample =
         state.section === 'svg-planet'
@@ -873,25 +868,24 @@ export class TurningPlanetDriver {
   ): void {
     const seq = this.heroSeq;
     this.heroEmitInFlight[size] = true;
+    const requestedMs = this.now();
     cx.spawn(async (asyncCx) => {
       try {
-        const written = await this.store.writeTurningFrame(def, phase, size, paths);
-        if (seq !== this.heroSeq || !this.activeOnScreen) {
-          if (written !== null) this.store.unlinkTurningFrame(written.path);
-          return;
-        }
+        const written = await this.pipeline.emit(
+          def,
+          size,
+          phase,
+          paths,
+          this.heroPending[size],
+          () => seq === this.heroSeq && this.activeOnScreen,
+          requestedMs,
+        );
         if (written !== null) {
           const now = this.now();
           this.heroScriptSamples.push({
             tsMs: now,
             scriptMs: written.generateMs,
             writeMs: written.writeMs,
-          });
-          this.heroPending[size].push({
-            path: written.path,
-            phase,
-            requestedMs: now,
-            ready: false,
           });
           this.publishHeroTelemetry(false);
           asyncCx.notify();
@@ -908,29 +902,11 @@ export class TurningPlanetDriver {
 
   private handleHeroPendingLoaded(size: SvgPlanetSizePx, path: string, cx: Context): void {
     const queue = this.heroPending[size];
-    const idx = queue.findIndex((entry) => entry.path === path);
-    if (idx === -1) return;
-    const item = queue[idx];
-    if (item === undefined || item.ready) return;
-
+    const waitMs = this.pipeline.loaded(queue, path);
+    if (waitMs === null) return;
     const now = this.now();
-    item.ready = true;
-    this.heroLoadedSamples[size].push({
-      tsMs: now,
-      waitMs: Math.max(0, now - item.requestedMs),
-    });
-
-    // Promote in strict FIFO order; coalesce consecutive already-ready items into one display update.
-    let promoted: PendingTurningFrame | null = null;
-    while (queue.length > 0 && queue[0]?.ready) {
-      const next = queue.shift();
-      if (next !== undefined) {
-        if (promoted !== null) {
-          this.store.unlinkTurningFrame(promoted.path);
-        }
-        promoted = next;
-      }
-    }
+    this.heroLoadedSamples[size].push({ tsMs: now, waitMs });
+    const promoted = this.pipeline.promote(queue);
 
     if (promoted !== null) {
       const prev = this.heroDisplayed[size];
@@ -1254,7 +1230,7 @@ export class TurningPlanetDriver {
   private holdHeroFrames(): void {
     this.heroSeq++;
     for (const size of SVG_PLANET_SIZES) {
-      for (const pending of this.heroPending[size]) this.store.unlinkTurningFrame(pending.path);
+      this.pipeline.discard(this.heroPending[size]);
     }
     this.clearHeroInFlightFrames(false, true);
   }

@@ -6989,15 +6989,292 @@ function bakedSphereFileNames(hash, size2) {
   };
 }
 
+// src/mods/simian-space/model/body/planet-clock.ts
+var PlanetClock = class {
+  originMs = 0;
+  originPhase = 0;
+  periodMs = 6e4;
+  reset(nowMs, periodSec, phase = 0) {
+    this.originMs = nowMs;
+    this.originPhase = phase;
+    this.periodMs = periodSec * 1e3;
+  }
+  setPeriod(nowMs, periodSec) {
+    if (this.periodMs === periodSec * 1e3) return;
+    this.originPhase = this.phase(nowMs);
+    this.originMs = nowMs;
+    this.periodMs = periodSec * 1e3;
+  }
+  /** Sample the latest due frame on the original time grid, skipping missed
+   * slots instead of replaying them or accumulating timer rounding errors. */
+  sample(nowMs, rateHz, previousMs) {
+    if (previousMs < 0) return this.originMs;
+    const tick = Math.floor(Math.max(0, nowMs - this.originMs) * rateHz / 1e3);
+    const timeMs = this.originMs + tick * 1e3 / rateHz;
+    return timeMs > previousMs ? timeMs : null;
+  }
+  phase(nowMs) {
+    return (this.originPhase + Math.max(0, nowMs - this.originMs) / this.periodMs) % 1;
+  }
+};
+
+// src/mods/simian-space/model/body/planet-update-rate.ts
+var MIN_SIZE = 32;
+var MAX_SIZE = 256;
+var MIN_RATE = 8;
+var MAX_RATE = 24;
+function planetUpdateRate(drawnSize) {
+  const size2 = Number.isFinite(drawnSize) ? Math.max(MIN_SIZE, Math.min(MAX_SIZE, drawnSize)) : MIN_SIZE;
+  return MIN_RATE + (size2 - MIN_SIZE) * (MAX_RATE - MIN_RATE) / (MAX_SIZE - MIN_SIZE);
+}
+
+// src/mods/simian-space/runtime/planet-picture-pipeline.ts
+var PlanetPicturePipeline = class {
+  now;
+  store;
+  deps;
+  constructor(store, deps = {}) {
+    this.store = store;
+    this.deps = deps;
+    this.now = deps.clock ?? nowPerfMs;
+  }
+  texture(def, width = BAKED_TEXTURE_WIDTH) {
+    return (this.deps.startTextureBake ?? startPlanetTextureBake)(def, width);
+  }
+  sphere(def, size2) {
+    return (this.deps.startSphereBake ?? startPlanetSphereBake)(def, size2);
+  }
+  async prepare(def, size2, active, yieldSlice) {
+    if (!active()) return null;
+    let textures = await this.store.probeBakedTextures(def);
+    if (!textures) {
+      const job = this.texture(def);
+      while (active() && !job.step(5).done) await yieldSlice();
+      if (!active()) return null;
+      textures = await this.store.saveBakedTextures(def, job.result());
+    }
+    if (!(textures && active())) return null;
+    let sphere = await this.store.probeBakedSphere(def, size2);
+    if (!sphere) {
+      const job = this.sphere(def, size2);
+      while (active() && !job.step(5).done) await yieldSlice();
+      if (!active()) return null;
+      sphere = await this.store.saveBakedSphere(def, size2, job.result());
+    }
+    return sphere ? { ...textures, ...sphere } : null;
+  }
+  async emit(def, size2, phase, paths, queue, accept, requestedMs) {
+    if (!accept()) return null;
+    const written = await this.store.writeTurningFrame(def, phase, size2, paths);
+    if (!written) return null;
+    if (!accept()) {
+      this.store.unlinkTurningFrame(written.path);
+      return null;
+    }
+    queue.push({ path: written.path, phase, requestedMs, ready: false });
+    return written;
+  }
+  loaded(queue, path) {
+    const item = queue.find((entry) => entry.path === path);
+    if (!item || item.ready) return null;
+    item.ready = true;
+    return Math.max(0, this.now() - item.requestedMs);
+  }
+  /** Coalesce ready FIFO entries, never showing a newer frame before an older load. */
+  promote(queue) {
+    let promoted = null;
+    while (queue[0]?.ready) {
+      const next = queue.shift();
+      if (next) {
+        if (promoted) this.store.unlinkTurningFrame(promoted.path);
+        promoted = next;
+      }
+    }
+    return promoted;
+  }
+  expire(queue, timeoutMs) {
+    while (queue.length && this.now() - (queue[0]?.requestedMs ?? this.now()) > timeoutMs) {
+      const dropped = queue.shift();
+      if (dropped) this.store.unlinkTurningFrame(dropped.path);
+    }
+  }
+  discard(queue) {
+    for (const item of queue.splice(0)) this.store.unlinkTurningFrame(item.path);
+  }
+};
+
+// src/mods/simian-space/runtime/agent-turning.ts
+var AgentTurning = class {
+  pipeline;
+  streams = /* @__PURE__ */ new Map();
+  task = null;
+  interval = 0;
+  bodies = /* @__PURE__ */ new Map();
+  retired = /* @__PURE__ */ new Set();
+  enabled = false;
+  screenOpen = false;
+  closed = false;
+  baking = false;
+  dirty = false;
+  repaintMs = 0;
+  constructor(store, clock) {
+    this.pipeline = new PlanetPicturePipeline(store, clock ? { clock } : {});
+  }
+  begin(enabled, screenOpen = enabled) {
+    if (screenOpen && !this.screenOpen)
+      for (const stream of this.streams.values()) stream.failed = false;
+    this.screenOpen = screenOpen;
+    this.enabled = enabled;
+    for (const stream of this.streams.values()) stream.wanted = false;
+  }
+  demand(def, drawn, working, bodyId = def.key) {
+    const size2 = drawn <= 32 ? 32 : 96;
+    const key = `${def.key}:${drawn}`;
+    let stream = this.streams.get(key);
+    if (!stream) {
+      stream = {
+        def,
+        size: size2,
+        drawn,
+        wanted: false,
+        running: false,
+        clock: new PlanetClock(),
+        phase: 0,
+        last: -1,
+        pending: [],
+        writing: false,
+        failed: false
+      };
+      this.streams.set(key, stream);
+    }
+    stream.wanted ||= working;
+    if (working && stream.displayed) this.bodies.set(bodyId, stream.displayed);
+    return {
+      path: this.bodies.get(bodyId),
+      pending: working ? stream.pending.map((p) => p.path) : [],
+      loaded: (path) => {
+        if (stream) this.pipeline.loaded(stream.pending, path);
+      }
+    };
+  }
+  start(cx) {
+    if (!("timer" in cx)) return;
+    const timer = cx.timer;
+    const interval = [...this.streams.values()].some((s) => this.allowed(s) && !s.failed) ? 16 : 250;
+    if (this.task && this.interval === interval) return;
+    this.task?.cancel();
+    this.interval = interval;
+    this.task = timer.every(interval, (tick) => this.tick(tick));
+  }
+  allowed(s) {
+    return !this.closed && this.enabled && s.wanted && isWindowVisible();
+  }
+  tick(cx) {
+    this.start(cx);
+    const now = this.pipeline.now();
+    for (const s of this.streams.values()) {
+      if (!this.allowed(s) || s.failed) {
+        if (s.running) {
+          s.running = false;
+          this.pipeline.discard(s.pending);
+        }
+        continue;
+      }
+      if (!s.paths) {
+        if (!(this.baking || s.failed)) this.prepare(s, cx);
+        continue;
+      }
+      if (!s.running) {
+        s.running = true;
+        s.clock.reset(now, 60, s.phase);
+        s.last = -1;
+      }
+      this.pipeline.expire(s.pending, 5e3);
+      const promoted = this.pipeline.promote(s.pending);
+      if (promoted) {
+        if (s.displayed) this.retired.add(s.displayed);
+        s.displayed = promoted.path;
+        s.phase = promoted.phase;
+        this.dirty = true;
+      }
+      const sample2 = s.clock.sample(now, planetUpdateRate(s.drawn), s.last);
+      if (sample2 === null || s.writing || s.pending.length >= 3) continue;
+      s.last = sample2;
+      s.writing = true;
+      const paths = s.paths;
+      cx.spawn(async () => {
+        try {
+          const result = await this.pipeline.emit(
+            s.def,
+            s.size,
+            s.clock.phase(sample2),
+            paths,
+            s.pending,
+            () => this.allowed(s),
+            now
+          );
+          if (result) this.dirty = true;
+        } catch {
+          s.failed = true;
+        } finally {
+          s.writing = false;
+        }
+      });
+    }
+    const retained = new Set(this.bodies.values());
+    for (const path of this.retired)
+      if (!retained.has(path)) {
+        this.pipeline.store.unlinkTurningFrame(path);
+        this.retired.delete(path);
+      }
+    if (this.dirty && now - this.repaintMs >= 1e3 / 24) {
+      this.dirty = false;
+      this.repaintMs = now;
+      cx.notify();
+    }
+  }
+  prepare(s, cx) {
+    this.baking = true;
+    cx.spawn(async (task) => {
+      try {
+        s.paths = await this.pipeline.prepare(
+          s.def,
+          s.size,
+          () => this.allowed(s),
+          () => task.sleep(4)
+        ) ?? void 0;
+        if (!s.paths && this.allowed(s)) s.failed = true;
+      } catch {
+        if (this.allowed(s)) s.failed = true;
+      } finally {
+        this.baking = false;
+      }
+    });
+  }
+  close() {
+    this.closed = true;
+    this.task?.cancel();
+    for (const s of this.streams.values()) {
+      this.pipeline.discard(s.pending);
+      if (s.displayed) this.retired.add(s.displayed);
+    }
+    for (const path of this.retired) this.pipeline.store.unlinkTurningFrame(path);
+    this.retired.clear();
+    this.bodies.clear();
+    this.streams.clear();
+  }
+};
+
 // src/mods/simian-space/runtime/agent-worlds.ts
 var AgentWorlds = class {
   store = new SvgPlanetAssetStore();
+  turning = new AgentTurning(this.store);
   pending = /* @__PURE__ */ new Map();
   paths = /* @__PURE__ */ new Map();
   roster = null;
   loading = false;
   closed = false;
-  lookup(body) {
+  lookup(body, visible = false, drawn = 96) {
     const identity2 = agentIdentity(body, this.roster ?? []);
     const used = body.contextUsed;
     const capacity = body.contextCapacity;
@@ -7011,10 +7288,17 @@ var AgentWorlds = class {
     ]);
     const path = this.paths.get(key);
     if (!path && this.roster && !this.closed) this.pending.set(key, { identity: identity2, share, size: size2 });
-    return { identity: identity2, path };
+    const motion = visible ? this.turning.demand(
+      agentWorldFor(identity2, share),
+      drawn,
+      body.status === "working",
+      body.id
+    ) : void 0;
+    return { identity: identity2, path, motion };
   }
   prepare(cx) {
     if (this.loading || this.closed || this.roster && this.pending.size === 0) return;
+    this.turning.start(cx);
     this.failed = false;
     this.loading = true;
     cx.spawn(async (task) => {
@@ -7052,6 +7336,7 @@ var AgentWorlds = class {
   }
   close() {
     this.closed = true;
+    this.turning.close();
     this.pending.clear();
   }
 };
@@ -31259,6 +31544,7 @@ function applyPadding(container, padding) {
 }
 
 // src/mods/simian-space/views/agents/parts/agent-strip.ts
+var PRELOAD_OPACITY = 0;
 var TILE_WIDTH = 258;
 var FRAME = 104;
 var SIDE = 60;
@@ -31350,7 +31636,11 @@ function renderTile(p, planet, active, visible = true) {
   const moons = p.index.moonsByParent.get(planet.id) ?? [];
   const name = bodyLabel(planet);
   const software = formatSoftwareLine(planet);
-  const world = p.worlds?.lookup(planet);
+  const world = p.worlds?.lookup(
+    planet,
+    visible,
+    planet.sizeBand === "large" ? 98 : planet.sizeBand === "small" ? 74 : 86
+  );
   const brand = world?.identity ?? agentIdentity(planet);
   const mark = brand.provider === "unknown" ? agentIdentity({ software: planet.software, modelName: null }) : brand;
   const state = STATUS_PRESENTATION[planet.status];
@@ -31415,7 +31705,7 @@ ${formatSoftwareLine(moon)}` : void 0,
     ).when(visible, (el) => el.tooltip(`${name}
 ${software}`))
   ).child(
-    h_flex11().items_center().justify_between().px(SPACE.s8).py(SPACE.s4).when(!narrow, (el) => el.child(info)).child(renderOrbit(p, planet, moons, visible, world?.path)).child(stack)
+    h_flex11().items_center().justify_between().px(SPACE.s8).py(SPACE.s4).when(!narrow, (el) => el.child(info)).child(renderOrbit(p, planet, moons, visible, world?.path, world?.motion)).child(stack)
   ).when(narrow, (el) => el.child(h_flex11().w_full().justify_center().pb(SPACE.s4).child(info))).child(
     h_flex11().px(SPACE.s10).py(SPACE.s5).bg(t.scrimPlate).items_center().gap(SPACE.s8).text_size(TEXT_SIZE.caption).text_color(status).child(div15().flex_none().child(`${state.glyph} ${state.label}`)).child(div15().text_color(t.textMuted).truncate().child(planet.systemName))
   );
@@ -31423,7 +31713,7 @@ ${software}`))
 function metric(t, visible, glyph, value, color2, label2) {
   return h_flex11().w(SIDE).justify_end().gap(SPACE.s4).text_size(TEXT_SIZE.caption).when(visible, (el) => el.tooltip(`${label2}: ${value ?? "Not reported"}`)).text_color(value === null ? t.textDim : color2).child(value ?? "–").child(div15().w(SPACE.s14).text_center().child(glyph));
 }
-function renderOrbit(p, planet, moons, visible, path) {
+function renderOrbit(p, planet, moons, visible, path, motion) {
   const rate = rateOf(planet);
   const period2 = !visible || p.reducedMotion ? null : orbitalPeriodMs(rate);
   const size2 = planet.sizeBand === "large" ? 98 : planet.sizeBand === "small" ? 74 : 86;
@@ -31431,6 +31721,17 @@ function renderOrbit(p, planet, moons, visible, path) {
     svg5(ART.orbit).size(FRAME).absolute().left(SPACE.s0).top(SPACE.s0).text_color(p.t.cyanMuted)
   ).child(
     path ? image3(path).size(size2).when(visible, (el) => el.accessibility_label(bodyLabel(planet))) : svg5(ART.orbit).size(size2).text_color(p.t.textDim).when(visible, (el) => el.accessibility_label("Planet unavailable"))
+  ).when(
+    path !== void 0,
+    (el) => el.child(
+      image3(motion?.path ?? path ?? "").id(`agent-turning-disc-${planet.id}`).absolute().top((FRAME - size2) / 2).left((FRAME - size2) / 2).size(size2).opacity(motion?.path ? 1 : 0).transition("opacity", { duration: 180, easing: "ease-out" })
+    )
+  ).children(
+    (motion?.pending ?? []).map(
+      (pending2) => div15().id(`agent-preload-${planet.id}-${pending2}`).absolute().top(30).left(30).on_size_change((sz) => {
+        if (sz.width > 0) motion?.loaded(pending2);
+      }).child(image3(pending2)).opacity(PRELOAD_OPACITY)
+    )
   ).children(
     moons.slice(0, MAX_ORBITS).map((moon, i) => {
       const marker = svg5(`mods/simian-space/satellite-${i}.svg`).id(`agent-orbit-${moon.id}`).size(FRAME).absolute().left(SPACE.s0).top(SPACE.s0).text_color(colorFor(p.t, moon));
@@ -59783,15 +60084,15 @@ function handleNodePointerDown(ev, nodeId, c) {
     c.store.set({ activeDrag: null });
     return;
   }
+  ev.stopPropagation();
   const curNode = c.api.getNodes().find((n) => n.id === nodeId);
   if (curNode === void 0) return;
+  const transform = c.api.getTransform();
   if (snap.pendingOutputPort !== null && snap.pendingOutputPort.nodeId !== nodeId) {
-    const pinHit = hitTestFlowGraphInputPort(
-      [curNode],
-      c.api.getTransform(),
-      ev.x - snap.stageOrigin.x,
-      ev.y - snap.stageOrigin.y
-    );
+    const nodeScreen = worldToScreen({ x: curNode.x, y: curNode.y }, transform);
+    const stageLocalX = ev.localX !== void 0 ? nodeScreen.x + ev.localX : ev.x - snap.stageOrigin.x;
+    const stageLocalY = ev.localY !== void 0 ? nodeScreen.y + ev.localY : ev.y - snap.stageOrigin.y;
+    const pinHit = hitTestFlowGraphInputPort([curNode], transform, stageLocalX, stageLocalY);
     if (pinHit !== null) {
       c.store.set({ activeDrag: null });
       c.api.completeConnection(pinHit.nodeId, pinHit.portId, {
@@ -59809,7 +60110,7 @@ function handleNodePointerDown(ev, nodeId, c) {
       startY: ev.y,
       originNodeX: curNode.x,
       originNodeY: curNode.y,
-      zoom: c.api.getTransform().zoom
+      zoom: transform.zoom
     }
   });
 }
@@ -59821,19 +60122,26 @@ function handlePortPointerDown(ev, props2, c) {
     return;
   }
   if (props2.side === "output") {
-    const origin = snap.stageOrigin;
+    const sourceNode = c.api.getNodes().find((n) => n.id === props2.nodeId);
+    const anchor = sourceNode !== void 0 ? resolveFlowPortAnchor(sourceNode, props2.portId) : null;
+    const anchorScreen = anchor !== null ? worldToScreen(anchor, c.api.getTransform()) : snap.stageOrigin;
+    const stageOriginX = anchor !== null ? ev.x - anchorScreen.x : snap.stageOrigin.x;
+    const stageOriginY = anchor !== null ? ev.y - anchorScreen.y : snap.stageOrigin.y;
+    const pointerLocalX = anchor !== null ? anchorScreen.x : ev.x - stageOriginX;
+    const pointerLocalY = anchor !== null ? anchorScreen.y : ev.y - stageOriginY;
     c.api.startConnection(props2.nodeId, props2.portId);
     c.store.set({
+      stageOrigin: { x: stageOriginX, y: stageOriginY },
       activeDrag: {
         kind: "wire",
         fromNodeId: props2.nodeId,
         fromPortId: props2.portId,
         startX: ev.x,
         startY: ev.y,
-        stageOriginX: origin.x,
-        stageOriginY: origin.y,
-        pointerLocalX: ev.x - origin.x,
-        pointerLocalY: ev.y - origin.y,
+        stageOriginX,
+        stageOriginY,
+        pointerLocalX,
+        pointerLocalY,
         moved: false
       }
     });
@@ -91073,35 +91381,6 @@ var IdentityGallery = class {
   }
 };
 
-// src/mods/simian-space/model/body/planet-clock.ts
-var PlanetClock = class {
-  originMs = 0;
-  originPhase = 0;
-  periodMs = 6e4;
-  reset(nowMs, periodSec, phase = 0) {
-    this.originMs = nowMs;
-    this.originPhase = phase;
-    this.periodMs = periodSec * 1e3;
-  }
-  setPeriod(nowMs, periodSec) {
-    if (this.periodMs === periodSec * 1e3) return;
-    this.originPhase = this.phase(nowMs);
-    this.originMs = nowMs;
-    this.periodMs = periodSec * 1e3;
-  }
-  /** Sample the latest due frame on the original time grid, skipping missed
-   * slots instead of replaying them or accumulating timer rounding errors. */
-  sample(nowMs, rateHz, previousMs) {
-    if (previousMs < 0) return this.originMs;
-    const tick = Math.floor(Math.max(0, nowMs - this.originMs) * rateHz / 1e3);
-    const timeMs = this.originMs + tick * 1e3 / rateHz;
-    return timeMs > previousMs ? timeMs : null;
-  }
-  phase(nowMs) {
-    return (this.originPhase + Math.max(0, nowMs - this.originMs) / this.periodMs) % 1;
-  }
-};
-
 // src/mods/simian-space/runtime/turning-driver.ts
 var TICK_MS = 16;
 var BAKE_WAIT_MS = 4;
@@ -91115,6 +91394,7 @@ var LOAD_BATCH_TIMEOUT_MS = 8e3;
 var LOAD_PERIOD_SEC = 12;
 var TurningPlanetDriver = class {
   store;
+  pipeline;
   onError;
   now;
   createTextureBake;
@@ -91198,8 +91478,9 @@ var TurningPlanetDriver = class {
     this.store = store;
     this.onError = onError;
     this.now = deps?.clock ?? nowPerfMs;
-    this.createTextureBake = deps?.startTextureBake ?? startPlanetTextureBake;
-    this.createSphereBake = deps?.startSphereBake ?? startPlanetSphereBake;
+    this.pipeline = new PlanetPicturePipeline(store, deps);
+    this.createTextureBake = (def, width) => this.pipeline.texture(def, width);
+    this.createSphereBake = (def, size2) => this.pipeline.sphere(def, size2);
   }
   /** Synchronizes Turning tab and Turning load-test timers, baking, and cleanup with state. */
   sync(state, activeOnScreen, reducedMotion, cx) {
@@ -91730,10 +92011,7 @@ var TurningPlanetDriver = class {
       const framePaths = this.heroFramePaths[size2];
       if (framePaths === void 0) continue;
       const queue = this.heroPending[size2];
-      while (queue.length > 0 && now - (queue[0]?.requestedMs ?? now) > PENDING_TIMEOUT_MS) {
-        const dropped = queue.shift();
-        if (dropped !== void 0) this.store.unlinkTurningFrame(dropped.path);
-      }
+      this.pipeline.expire(queue, PENDING_TIMEOUT_MS);
       if (this.heroEmitInFlight[size2] || queue.length >= depth) continue;
       const sample2 = state.section === "svg-planet" ? this.clock.sample(now, state.svgWeatherRates[size2], this.lastFrameMs[size2]) : now;
       if (sample2 === null) continue;
@@ -91748,25 +92026,24 @@ var TurningPlanetDriver = class {
   emitHeroFrame(def, size2, phase, paths, cx) {
     const seq = this.heroSeq;
     this.heroEmitInFlight[size2] = true;
+    const requestedMs = this.now();
     cx.spawn(async (asyncCx) => {
       try {
-        const written = await this.store.writeTurningFrame(def, phase, size2, paths);
-        if (seq !== this.heroSeq || !this.activeOnScreen) {
-          if (written !== null) this.store.unlinkTurningFrame(written.path);
-          return;
-        }
+        const written = await this.pipeline.emit(
+          def,
+          size2,
+          phase,
+          paths,
+          this.heroPending[size2],
+          () => seq === this.heroSeq && this.activeOnScreen,
+          requestedMs
+        );
         if (written !== null) {
           const now = this.now();
           this.heroScriptSamples.push({
             tsMs: now,
             scriptMs: written.generateMs,
             writeMs: written.writeMs
-          });
-          this.heroPending[size2].push({
-            path: written.path,
-            phase,
-            requestedMs: now,
-            ready: false
           });
           this.publishHeroTelemetry(false);
           asyncCx.notify();
@@ -91782,26 +92059,11 @@ var TurningPlanetDriver = class {
   }
   handleHeroPendingLoaded(size2, path, cx) {
     const queue = this.heroPending[size2];
-    const idx = queue.findIndex((entry) => entry.path === path);
-    if (idx === -1) return;
-    const item = queue[idx];
-    if (item === void 0 || item.ready) return;
+    const waitMs = this.pipeline.loaded(queue, path);
+    if (waitMs === null) return;
     const now = this.now();
-    item.ready = true;
-    this.heroLoadedSamples[size2].push({
-      tsMs: now,
-      waitMs: Math.max(0, now - item.requestedMs)
-    });
-    let promoted = null;
-    while (queue.length > 0 && queue[0]?.ready) {
-      const next = queue.shift();
-      if (next !== void 0) {
-        if (promoted !== null) {
-          this.store.unlinkTurningFrame(promoted.path);
-        }
-        promoted = next;
-      }
-    }
+    this.heroLoadedSamples[size2].push({ tsMs: now, waitMs });
+    const promoted = this.pipeline.promote(queue);
     if (promoted !== null) {
       const prev = this.heroDisplayed[size2];
       this.heroDisplayed[size2] = promoted.path;
@@ -92076,7 +92338,7 @@ var TurningPlanetDriver = class {
   holdHeroFrames() {
     this.heroSeq++;
     for (const size2 of SVG_PLANET_SIZES) {
-      for (const pending2 of this.heroPending[size2]) this.store.unlinkTurningFrame(pending2.path);
+      this.pipeline.discard(this.heroPending[size2]);
     }
     this.clearHeroInFlightFrames(false, true);
   }
@@ -100659,6 +100921,10 @@ var SimianSpace = class extends View {
       nowMs: this.snapshots.nowMs
     });
     const activeTab = cameraFields(this.nav.camera).tab;
+    this.worlds.turning.begin(
+      activeTab === "agents" && !this.nav.reducedMotion,
+      activeTab === "agents"
+    );
     const focusPath = this.focus.buildPath(frame2);
     this.focus.syncForRender(focusPath, activeTab);
     const rootHandle = this.focus.getRootHandle();

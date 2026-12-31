@@ -4,6 +4,8 @@ import { SvgPlanetAssetStore } from '../io/svg-planet-assets.ts';
 import { type AgentIdentity, agentIdentity, agentWorldFor } from '../model/body/agent-worlds.ts';
 import type { Body } from '../model/types.ts';
 
+import { AgentTurning } from './agent-turning.ts';
+
 interface Request {
   identity: AgentIdentity;
   share: number | null;
@@ -13,13 +15,14 @@ interface Request {
 /** Queue only visible cards and their helpers. Generate outside the render callback. */
 export class AgentWorlds {
   private readonly store = new SvgPlanetAssetStore();
+  readonly turning = new AgentTurning(this.store);
   private readonly pending = new Map<string, Request>();
   private readonly paths = new Map<string, string>();
   private roster: readonly AgentIdentity[] | null = null;
   private loading = false;
   private closed = false;
 
-  lookup(body: Body) {
+  lookup(body: Body, visible = false, drawn = 96) {
     const identity = agentIdentity(body, this.roster ?? []);
     const used = body.contextUsed;
     const capacity = body.contextCapacity;
@@ -36,11 +39,20 @@ export class AgentWorlds {
     ]);
     const path = this.paths.get(key);
     if (!path && this.roster && !this.closed) this.pending.set(key, { identity, share, size });
-    return { identity, path };
+    const motion = visible
+      ? this.turning.demand(
+          agentWorldFor(identity, share),
+          drawn,
+          body.status === 'working',
+          body.id,
+        )
+      : undefined;
+    return { identity, path, motion };
   }
 
   prepare(cx: Context | AsyncContext): void {
     if (this.loading || this.closed || (this.roster && this.pending.size === 0)) return;
+    this.turning.start(cx);
     this.failed = false;
     this.loading = true;
     cx.spawn(async (task) => {
@@ -79,6 +91,7 @@ export class AgentWorlds {
   }
   close(): void {
     this.closed = true;
+    this.turning.close();
     this.pending.clear();
   }
 }

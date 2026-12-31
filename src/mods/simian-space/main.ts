@@ -293,6 +293,10 @@ export default class SimianSpace extends View {
       nowMs: this.snapshots.nowMs,
     });
     const activeTab = cameraFields(this.nav.camera).tab;
+    this.worlds.turning.begin(
+      activeTab === 'agents' && !this.nav.reducedMotion,
+      activeTab === 'agents',
+    );
     const focusPath = this.focus.buildPath(frame);
     this.focus.syncForRender(focusPath, activeTab);
     const rootHandle = this.focus.getRootHandle();
