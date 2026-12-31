@@ -33,11 +33,7 @@ import { SPACE } from '../../ui/tokens.ts';
 import { componentsScreenLayout } from './layout.ts';
 import { renderComponentsEntryCard } from './parts/entry-card.ts';
 import { renderComponentsHeader } from './parts/header.ts';
-import {
-  renderComponentsJumpBar,
-  renderComponentsPagination,
-  renderComponentsToolbar,
-} from './parts/navigation.ts';
+import { renderComponentsPagination, renderComponentsToolbar } from './parts/navigation.ts';
 
 export interface ComponentsTabProps {
   readonly canvasWidth?: number | undefined;
@@ -92,7 +88,7 @@ function renderEmptyComponentsCatalogue(
       platformLabel: props?.platformLabel,
     }),
     controlsZone: null,
-    jumpBarZone: null,
+
     paginationZone: null,
     entriesZone: div()
       .id('components-empty-state')
@@ -193,7 +189,7 @@ function renderHydratedComponentsCatalogue(
 
   const scrollHandle = props?.scrollHandle;
   const scrollTracker = props?.scrollTracker;
-  const entriesZoneIndex = totalPages > 1 ? 4 : 3;
+  const entriesZoneIndex = totalPages > 1 ? 3 : 2;
   const captureScrollItemIndex = (): number | null => {
     if (scrollHandle === null || scrollHandle === undefined) return null;
     return scrollHandle.offset().y > 0 ? entriesZoneIndex : 0;
@@ -270,6 +266,9 @@ function renderHydratedComponentsCatalogue(
     isFiltering,
     totalMatchesCount: searchResult.allMatches.length,
     matchCountsByCategory: searchResult.categoryCounts,
+    categoryEntries,
+    selectedId,
+    onSelectComponent,
     onQueryChange,
     onSelectCategory,
     onDensityChange,
@@ -291,24 +290,6 @@ function renderHydratedComponentsCatalogue(
       : null;
   if (paginationZone !== null) {
     scrollTracker?.observeChromeBand('chrome:pagination', paginationZone, SPACE.s12, scrollHandle);
-  }
-
-  const jumpBarZone =
-    isFiltering && categoryEntries.length === 0
-      ? null
-      : renderComponentsJumpBar({
-          ctx,
-          tokens: baseEnv.tokens,
-          categoryEntries: isFiltering
-            ? categoryEntries
-            : catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
-          jumpLabelById: catalogueIndex.jumpLabelById,
-          preserveOrder: isFiltering,
-          selectedId,
-          onSelectComponent,
-        });
-  if (jumpBarZone !== null) {
-    scrollTracker?.observeChromeBand('chrome:jumpBar', jumpBarZone, SPACE.s12, scrollHandle);
   }
 
   const entriesZone =
@@ -340,7 +321,7 @@ function renderHydratedComponentsCatalogue(
                 scrollTracker,
                 scrollHandle,
                 // Multi-card browse pages preview the first example per card to keep every
-                // page under 16 ms; jump pills, search results, single views, and expanded
+                // page under 16 ms; direct selections, search results, single views, and expanded
                 // cards render every example.
                 onShowAll:
                   !isFiltering &&
@@ -357,7 +338,7 @@ function renderHydratedComponentsCatalogue(
   return componentsScreenLayout({
     headerZone,
     controlsZone,
-    jumpBarZone,
+
     paginationZone,
     entriesZone,
     scrollHandle,

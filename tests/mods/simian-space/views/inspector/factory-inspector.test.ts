@@ -2133,6 +2133,7 @@ describe('Inspector and Factory views', () => {
       nowMs: NOW,
       handlers: {
         onSelectTab: () => {},
+        onAddFactory: () => {},
         onSelectScan: () => {},
         onBack: () => {},
         onCrumbUniverse: () => {},

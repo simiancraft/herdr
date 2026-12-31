@@ -645,13 +645,19 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       expect(hasTrackedFocus('components-cat-all')).toBe(true);
 
       // 8. Jump to Input component and verify Tab enters and leaves hosted InputState editors without trapping
-      const jumpInput = findById(root, 'components-jump-input') as RecordedNode;
+      findById(root, 'components-jump-toggleButton')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      const jumpInput = findById(root, 'components-jump-option-input') as RecordedNode;
       expect(jumpInput).not.toBeNull();
       jumpInput.onClick?.({ click_count: 1 }, cx);
       root = view.render();
-      expect(hasTrackedFocus('components-jump-input')).toBe(true);
+      expect(findById(root, 'components-entry-input')).not.toBeNull();
 
       const inputsBefore = inputMock.created.length;
+      // The picker returns focus to its editor. Tab passes the toggle before the example.
+      tabNext?.({ action: 'simian-space:focus-next' }, cx);
+      root = view.render();
+      expect(hasTrackedFocus('components-jump-toggleButton')).toBe(true);
       tabNext?.({ action: 'simian-space:focus-next' }, cx);
       root = view.render();
       expect(inputMock.created.length).toBeGreaterThan(inputsBefore);
@@ -757,7 +763,9 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
 
       // 2. Every component in KIT_CATALOGUE
       for (const entry of KIT_CATALOGUE) {
-        const jumpPill = findById(root, `components-jump-${entry.id}`) as RecordedNode;
+        findById(root, 'components-jump-toggleButton')?.onClick?.({ click_count: 1 }, cx);
+        root = view.render();
+        const jumpPill = findById(root, `components-jump-option-${entry.id}`) as RecordedNode;
         expect(jumpPill).not.toBeNull();
         jumpPill.onClick?.({ click_count: 1 }, cx);
         root = view.render();
@@ -824,7 +832,9 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       };
 
       // 1. Jump to Dialog and click "Edit mission defaults"
-      const jumpDialog = findById(root, 'components-jump-dialog') as RecordedNode;
+      findById(root, 'components-jump-toggleButton')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      const jumpDialog = findById(root, 'components-jump-option-dialog') as RecordedNode;
       expect(jumpDialog).not.toBeNull();
       jumpDialog.onClick?.({ click_count: 1 }, cx);
       await settleFrames();
@@ -865,7 +875,9 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       expect(findById(root, 'keyboard-focus-mark')).toBeNull();
 
       // 3. Non-modal kit popups (Popover) also receive Escape in topmost-first order through Simian Space's Escape binding.
-      const jumpPopover = findById(root, 'components-jump-popover') as RecordedNode;
+      findById(root, 'components-jump-toggleButton')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      const jumpPopover = findById(root, 'components-jump-option-popover') as RecordedNode;
       expect(jumpPopover).not.toBeNull();
       jumpPopover.onClick?.({ click_count: 1 }, cx);
       await settleFrames();

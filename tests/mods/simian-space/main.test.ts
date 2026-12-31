@@ -1326,3 +1326,21 @@ test('reveal the selected chart once on selection or narrowing, after the pointe
   expect(scrollMock.inspectorScrollToCalls.slice(start)).toEqual([4, 4]);
   handles.bandScroll.release();
 });
+
+test('empty Universe factory card opens registration directly', () => {
+  herdrMock.props = () => ({ overlay: 'ov-empty' });
+  const view = new SimianSpace();
+  const cx = makeFakeContext();
+  view.init({}, cx);
+  try {
+    const card = findById(view.render(), 'rail-board-setup');
+    expect(card).not.toBeNull();
+    expect(card ? collectText(card).join(' ') : '').toContain('No factories yet');
+    card?.onClick?.({ click_count: 1 }, cx);
+    const root = view.render();
+    expect(findById(root, 'settings-screen-root')).not.toBeNull();
+    expect(collectText(root).join(' ')).toContain('Find boards');
+  } finally {
+    view.close(cx);
+  }
+});

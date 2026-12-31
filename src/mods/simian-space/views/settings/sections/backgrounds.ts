@@ -80,7 +80,11 @@ export function renderBackgrounds(
     if (sky !== 'plain')
       for (const layer of ['base', 'stars'])
         art.child(
-          image(`mods/simian-space/sky-${sky}-${layer}.svg`).absolute().inset_0().size_full(),
+          image(`mods/simian-space/sky-${sky}-${layer}.svg`)
+            .absolute()
+            .w_full()
+            .h(narrow ? 120 : 156)
+            .top(-36),
         );
     previews.child(swatch.child(art).child(label(title(sky))));
   }

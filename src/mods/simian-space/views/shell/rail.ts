@@ -74,12 +74,15 @@ export function renderLeftRail(props: ShellProps): NativeElement {
       items.push(
         button(t, {
           id: 'rail-board-setup',
-          label: snapshot.registered ? String(snapshot.factories.length) : '+',
-          tooltip: snapshot.registered ? 'Open Factories' : 'Set up Factory board',
+          label: snapshot.factories.length > 0 ? String(snapshot.factories.length) : '+',
+          tooltip: snapshot.factories.length > 0 ? 'Open Factories' : 'No factories yet, add one',
           focused: focusedId === 'rail-board-setup',
           size: 'toolbar',
           layout: 'auto',
-          onClick: (cx) => handlers.onSelectTab('factories', cx),
+          onClick: (cx) =>
+            snapshot.factories.length
+              ? handlers.onSelectTab('factories', cx)
+              : handlers.onAddFactory(cx),
         }),
       );
     if (showLowerCards && scale === 'planet' && planetId !== null && index.bodyById.has(planetId)) {
@@ -123,7 +126,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
         narrowWindow,
         focusedId,
         handlers,
-        snapshot.registered
+        snapshot.factories.length > 0
           ? {
               count: snapshot.factories.length,
               moving: snapshot.factories.filter((f) => factoryActivity(f, nowMs).moving).length,

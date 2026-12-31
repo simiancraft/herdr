@@ -71,6 +71,7 @@ function makeTrackingHandlers() {
     onToggleDemo: () => calls.push('toggle-demo'),
     onCloseOverlay: () => calls.push('close-overlay'),
     onSelectTab: () => {},
+    onAddFactory: () => {},
     onSelectFactory: () => {},
     onStepPeer: () => {},
     onOpenSystem: () => {},

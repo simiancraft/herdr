@@ -2150,6 +2150,7 @@ var ART = {
   rings: ["mods/simian-space/rings-9.png", "mods/simian-space/rings-10.png"]
 };
 var ICONS = {
+  backgrounds: "mods/simian-space/backgrounds.svg",
   tree: "mods/simian-space/tree.svg",
   universe: "mods/simian-space/universe.svg",
   agents: "mods/simian-space/agents.svg",
@@ -3594,6 +3595,10 @@ function buildFactoryHandlers(host2) {
 }
 function buildShellHandlers(host2) {
   return {
+    onAddFactory: (cx) => host2.activateFocusTarget({ kind: "settings-section", section: "factories" }, "pointer", cx, {
+      stopId: "shell:rail-actions",
+      memberId: "rail-board-setup"
+    }),
     onSelectTab: (tab, cx) => host2.activateFocusTarget({ kind: "tab", tab }, "pointer", cx, {
       stopId: "shell:tabs",
       memberId: `nav-${tab}`
@@ -48312,7 +48317,7 @@ function renderSettingsScreen(props2) {
       data: ICONS.activity,
       guide: ICONS.universe,
       about: ICONS.brandSimiancraft,
-      backgrounds: ICONS.settings,
+      backgrounds: ICONS.backgrounds,
       factories: ICONS.factory
     }[sec.id],
     orientation: props2.canvasWidth >= 520 ? "stacked" : "horizontal",
@@ -48429,7 +48434,7 @@ function renderBackgrounds(t, width, controls, reduced, toggleMotion) {
     if (sky !== "plain")
       for (const layer of ["base", "stars"])
         art.child(
-          image9(`mods/simian-space/sky-${sky}-${layer}.svg`).absolute().inset_0().size_full()
+          image9(`mods/simian-space/sky-${sky}-${layer}.svg`).absolute().w_full().h(narrow ? 120 : 156).top(-36)
         );
     previews.child(swatch.child(art).child(label3(title2(sky))));
   }
@@ -66827,6 +66832,8 @@ function renderCombobox(context, options) {
     tooltip: tooltip3,
     tone,
     density,
+    listMaxHeight,
+    showCommitted = true,
     emptyZone,
     onFocusChange,
     instance: ext,
@@ -66849,7 +66856,7 @@ function renderCombobox(context, options) {
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, editorAddr, s.disabled, s.focused, focused);
   const paint = (part, extra) => renderPart({ instance, context, tone, density, part, ...extra });
-  const committedEl = paint(instance.part("committedReadout"), {
+  const committedEl = !showCommitted ? null : paint(instance.part("committedReadout"), {
     container: "row",
     children: [
       `${s.committedPrefix} ${instance.api.getCommittedOption()?.label ?? s.unselectedLabel}`
@@ -66975,6 +66982,8 @@ function renderCombobox(context, options) {
     notifyOnActivation: true,
     children: rows
   });
+  if (listMaxHeight !== void 0 && listMaxHeight > 0)
+    listEl?.max_h(listMaxHeight).overflow_y_scroll();
   const surfaceEl = paint(instance.part("surface"), { container: "column", children: [listEl] });
   const anchoredEl = renderAnchoredPopup({
     motion: { owner: instance, env },
@@ -99722,143 +99731,6 @@ function searchCatalogueIndex(index, rawQuery, activeCategory) {
   CATALOGUE_SEARCH_CACHE.set(index, { query: spacedQuery, category: activeCategory, result });
   return result;
 }
-function resolveCatalogueJumpPillStyles(ctx) {
-  const env = resolveRenderEnvironment(ctx);
-  return {
-    rest: resolvePartStyle(
-      env.skin,
-      env.tokens,
-      {
-        component: "button",
-        part: "root",
-        variant: "subtle",
-        size: "sm",
-        density: env.density
-      },
-      NEUTRAL_SKIN
-    ),
-    selected: resolvePartStyle(
-      env.skin,
-      env.tokens,
-      {
-        component: "button",
-        part: "root",
-        variant: "subtle",
-        size: "sm",
-        density: env.density,
-        states: ["selected"]
-      },
-      NEUTRAL_SKIN
-    ),
-    focused: resolvePartStyle(
-      env.skin,
-      env.tokens,
-      {
-        component: "button",
-        part: "root",
-        variant: "subtle",
-        size: "sm",
-        density: env.density,
-        states: ["focused"]
-      },
-      NEUTRAL_SKIN
-    ),
-    selectedFocused: resolvePartStyle(
-      env.skin,
-      env.tokens,
-      {
-        component: "button",
-        part: "root",
-        variant: "subtle",
-        size: "sm",
-        density: env.density,
-        states: ["selected", "focused"]
-      },
-      NEUTRAL_SKIN
-    ),
-    reducedMotion: env.reducedMotion
-  };
-}
-function renderCatalogueJumpPill(options) {
-  const isFocused = options.host?.isPartFocused(options.id) === true;
-  const isTabStop = options.isTabStop ?? true;
-  const style = options.selected ? isFocused ? options.styles.selectedFocused : options.styles.selected : isFocused ? options.styles.focused : options.styles.rest;
-  const pill = h_flex140().id(options.id).role("button").tab_index(isTabStop ? 0 : -1).tab_stop(isTabStop).pressed(options.selected);
-  if (options.host !== void 0) {
-    if (isTabStop) {
-      options.host.registerTabStop({ address: options.id });
-    }
-    const existingHandle = options.host.getFocusHandle(options.id);
-    if (existingHandle !== void 0) {
-      pill.track_focus(existingHandle);
-    }
-  }
-  applySkinStyle(pill, style, options.id, { reducedMotion: options.styles.reducedMotion });
-  pill.child(options.label);
-  const canTakeKeyboard = isTabStop || isFocused;
-  const onPress = options.onPress;
-  const onMoveFocus = options.onMoveFocus;
-  if (onPress !== void 0) {
-    onPressClick(
-      pill,
-      options.id,
-      (_ev, cx) => {
-        options.host?.focusPart(options.id, cx);
-        options.host?.recordInteraction(options.id, "pointer");
-        onPress();
-        if (typeof cx.notify === "function") {
-          cx.notify();
-        }
-      },
-      {
-        suppressNativeClick: () => consumeSuppressedKeyboardClick(options.id),
-        onMouseDown: canTakeKeyboard ? () => {
-          clearSuppressedKeyboardClicks(options.id);
-        } : void 0
-      }
-    );
-    if (canTakeKeyboard) {
-      pill.on_key_up((keyEv) => {
-        releaseHeldKeyboardActivation(keyEv.key, options.id);
-      });
-    }
-  }
-  if (onPress !== void 0 || onMoveFocus !== void 0) {
-    pill.on_key_down((keyEv, cx) => {
-      clearClickGesture();
-      const lower = keyEv.key.toLowerCase();
-      if (onPress !== void 0 && (lower === "enter" || lower === "return" || lower === "space" || lower === " ")) {
-        const alreadyHeld = armKeyboardActivationGuard(options.id, keyEv);
-        cx.stop_propagation();
-        if (alreadyHeld !== true) {
-          options.host?.focusPart(options.id, cx);
-          options.host?.recordInteraction(options.id, "keyboard");
-          onPress();
-          if (typeof cx.notify === "function") {
-            cx.notify();
-          }
-        }
-        return;
-      }
-      if (onMoveFocus !== void 0) {
-        if (lower === "left" || lower === "arrowleft" || lower === "up" || lower === "arrowup") {
-          cx.stop_propagation();
-          onMoveFocus("prev", cx);
-        } else if (lower === "right" || lower === "arrowright" || lower === "down" || lower === "arrowdown") {
-          cx.stop_propagation();
-          onMoveFocus("next", cx);
-        } else if (lower === "home") {
-          cx.stop_propagation();
-          onMoveFocus("first", cx);
-        } else if (lower === "end") {
-          cx.stop_propagation();
-          onMoveFocus("last", cx);
-        }
-      }
-    });
-  }
-  return pill;
-}
 function sliceCataloguePage(entries, category, selectedId, requestedPage, pageSize) {
   const index = getCatalogueIndex(entries);
   const categoryEntries = index.entriesByCategory[category];
@@ -99985,7 +99857,6 @@ function componentsScreenLayout(zones) {
     zones.headerZone,
     zones.controlsZone,
     zones.paginationZone,
-    zones.jumpBarZone,
     zones.entriesZone
   ].filter((zone) => zone !== null);
   const root = v_flex145().id("components-screen-root").relative().size_full().child(
@@ -100028,18 +99899,7 @@ function renderComponentsEntryCard(props2) {
   scrollTracker?.advance(t.stroke.hairline);
   const cardHeaderEl = v_flex146().id(`components-entry-header-${entry.id}`).gap(t.space.s4).bg(t.colors.plate).px(t.space.s16).py(t.space.s12).child(
     h_flex141().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
-      h_flex141().flex_wrap().gap(t.space.s8).items_center().child(displayTitle(entry.title, 12, t.colors.foreground)).when(
-        Boolean(props2.onShowAll),
-        (el) => el.child(
-          renderButton(ctx, {
-            id: `components-examples-${entry.id}`,
-            label: `All examples (${entry.scenes.length})`,
-            size: "xs",
-            variant: "subtle",
-            onPress: props2.onShowAll
-          })
-        )
-      ).child(
+      h_flex141().flex_wrap().gap(t.space.s8).items_center().child(displayTitle(entry.title, 12, t.colors.foreground)).child(
         div193().id(`components-skin-badge-${entry.id}`).px(t.space.s6).py(t.space.s2).bg(skinStatus.skinned ? t.colors.accentSubtle : t.colors.raised).text_size(t.fontSize.xs).text_color(skinStatus.skinned ? t.colors.accent : t.colors.soft).child(skinStatus.label)
       )
     ).child(
@@ -100058,6 +99918,20 @@ function renderComponentsEntryCard(props2) {
   const sceneElements = visibleScenes.map(
     (scene) => renderEntryScene(ctx, t, scene, scrollTracker, scrollHandle)
   );
+  if (props2.onShowAll) {
+    const n = entry.scenes.length - 1;
+    const footer = h_flex141().id(`components-footer-${entry.id}`).px(t.space.s16).py(t.space.s12).child(
+      renderButton(ctx, {
+        id: `components-examples-${entry.id}`,
+        label: `Show ${n} more ${n === 1 ? "example" : "examples"}`,
+        variant: "outline",
+        size: "sm",
+        onPress: props2.onShowAll
+      })
+    );
+    scrollTracker?.observeChromeBand(`entry-foot:${entry.id}`, footer, t.space.s0, scrollHandle);
+    sceneElements.push(footer);
+  }
   scrollTracker?.advance(t.stroke.hairline);
   return v_flex146().id(`components-entry-${entry.id}`).w_full().bg(t.colors.glass).border(t.stroke.hairline).border_color(t.colors.border).child(cardHeaderEl).children(sceneElements);
 }
@@ -100098,10 +99972,10 @@ function renderComponentsHeader(props2) {
       div194().text_size(t.fontSize.sm).text_color(t.colors.soft).child(
         `${componentCount} components · ${sceneCount} scenes · ${skin.name} · density: ${density}`
       )
-    )
-  ).child(
-    div194().id("components-screen-host-status").w_full().whitespace_normal().tooltip(interactionStatus).text_size(t.fontSize.xs).text_color(tokenAudit.ok ? t.colors.muted : t.colors.danger).child(
-      `host: ${platform3} · ${t.appearance} · ${tokenStatus} · ${vectorStatus} · ${motionStatus} · ${interactions ? `interactions: ${interactions.count}` : interactionStatus}`
+    ).child(
+      div194().id("components-screen-host-status").text_size(t.fontSize.xs).text_color(tokenAudit.ok ? t.colors.muted : t.colors.danger).tooltip(
+        `host: ${platform3} · ${t.appearance} · ${tokenStatus} · ${vectorStatus} · ${motionStatus} · ${interactionStatus}`
+      ).child("Diagnostics")
     )
   );
 }
@@ -100109,15 +99983,12 @@ function renderComponentsHeader(props2) {
 // src/mods/simian-space/views/components/parts/navigation.ts
 import { h_flex as h_flex143, v_flex as v_flex148 } from "gpui-base";
 import { div as div195 } from "gpui-kit";
-var SEARCH_FIELD_WIDTH_PX = 240;
-var NARROW_TOOLBAR_WIDTH_PX = 880;
 function renderComponentsToolbar(props2) {
   const { ctx, tokens: t, entries, activeCategory, activeDensity, isFiltering } = props2;
   const catalogueIndex = props2.catalogueIndex ?? getCatalogueIndex(entries);
   const populatedCategories = catalogueIndex.populatedCategories;
   const allCount = props2.totalMatchesCount ?? entries.length;
   const countsByCategory = props2.matchCountsByCategory ?? catalogueIndex.categoryCounts;
-  const narrow = props2.canvasWidth !== void 0 && props2.canvasWidth < NARROW_TOOLBAR_WIDTH_PX;
   const kindsRow = populatedCategories.length === 1 && activeCategory === "all" ? div195().text_color(t.colors.soft).text_size(t.fontSize.sm).child("Jump to component") : h_flex143().gap(t.space.s6).items_center().flex_wrap().child(
     div195().when(isFiltering && allCount === 0, (el) => el.opacity(t.opacity.disabled)).child(
       renderButton(ctx, {
@@ -100145,17 +100016,6 @@ function renderComponentsToolbar(props2) {
       );
     })
   );
-  const searchWrap = div195().id("components-search-wrap").min_w(t.space.s0).when(narrow, (el) => el.w_full()).when(!narrow, (el) => el.w(SEARCH_FIELD_WIDTH_PX).flex_shrink(t.space.s0)).child(
-    renderSearch(ctx, {
-      id: "components-search",
-      ariaLabel: "Find a component",
-      placeholder: "Find a component",
-      clearLabel: "Clear component filter",
-      density: "compact",
-      value: props2.query,
-      onValueChange: props2.onQueryChange !== void 0 ? (next) => props2.onQueryChange?.(next) : void 0
-    })
-  );
   const densityControls = h_flex143().gap(t.space.s4).items_center().flex_shrink(t.space.s0).children([
     renderButton(ctx, {
       id: "components-density-regular",
@@ -100174,68 +100034,47 @@ function renderComponentsToolbar(props2) {
       onPress: props2.onDensityChange !== void 0 ? () => props2.onDensityChange?.("compact") : void 0
     })
   ]);
-  if (narrow) {
-    return v_flex148().id("components-toolbar").w_full().gap(t.space.s8).child(
-      h_flex143().w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(kindsRow).child(densityControls)
-    ).child(searchWrap);
-  }
-  return h_flex143().id("components-toolbar").w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(kindsRow).child(
-    h_flex143().items_center().gap(t.space.s8).flex_shrink(t.space.s0).child(searchWrap).child(densityControls)
+  const matches = new Set(props2.categoryEntries.map((e) => e.id));
+  const options = populatedCategories.flatMap(
+    (kind) => catalogueIndex.alphabeticalEntriesByCategory[kind].filter((e) => matches.has(e.id)).map((e) => ({
+      value: e.id,
+      label: e.title,
+      group: KIT_CATEGORY_LABELS[kind],
+      textValue: e.id
+    }))
   );
-}
-function renderComponentsJumpBar(props2) {
-  const { ctx, tokens: t, categoryEntries, selectedId, onSelectComponent } = props2;
-  const pillStyles = resolveCatalogueJumpPillStyles(ctx);
-  const labelMap = props2.jumpLabelById;
-  const sortedEntries = props2.preserveOrder === true || labelMap !== void 0 ? categoryEntries : [...categoryEntries].sort(
-    (a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" })
+  const stacked = (props2.canvasWidth ?? 880) < 510;
+  const searchWrap = (stacked ? v_flex148() : h_flex143().items_center()).id("components-search-wrap").gap(t.space.s8).w_full().child(
+    div195().flex_1().min_w(t.space.s0).when(stacked, (el) => el.w_full().flex_none()).child(
+      renderSearch(ctx, {
+        id: "components-search",
+        ariaLabel: "Find a component",
+        placeholder: "Find a component",
+        clearLabel: "Clear component filter",
+        density: "compact",
+        value: props2.query,
+        onValueChange: props2.onQueryChange !== void 0 ? (next) => props2.onQueryChange?.(next) : void 0
+      })
+    )
+  ).child(
+    div195().flex_1().min_w(t.space.s0).when(stacked, (el) => el.w_full().flex_none()).child(
+      renderCombobox(ctx, {
+        id: "components-jump",
+        anchor: "top_left",
+        ariaLabel: "Jump to a component",
+        placeholder: options.find((o) => o.value === props2.selectedId)?.label ?? "Jump to a component",
+        density: "compact",
+        showCommitted: false,
+        listMaxHeight: 264,
+        options: [{ value: "paged", label: `Paged view (${options.length})` }, ...options],
+        value: props2.selectedId,
+        onValueChange: (value) => props2.onSelectComponent?.(value === "paged" ? null : value)
+      })
+    )
   );
-  const pillIds = [
-    "components-jump-paged",
-    ...sortedEntries.map((entry) => `components-jump-${entry.id}`)
-  ];
-  const focusedAddr = ctx.host?.focusedPartAddress() ?? null;
-  const selectedPillId = selectedId !== null && pillIds.includes(`components-jump-${selectedId}`) ? `components-jump-${selectedId}` : "components-jump-paged";
-  const activeTabStopId = focusedAddr !== null && pillIds.includes(focusedAddr) ? focusedAddr : selectedPillId;
-  const moveJumpFocus = (fromIdx, step, cx) => {
-    if (pillIds.length === 0) return;
-    let nextIdx = fromIdx;
-    if (step === "first") nextIdx = 0;
-    else if (step === "last") nextIdx = pillIds.length - 1;
-    else if (step === "prev") nextIdx = (fromIdx - 1 + pillIds.length) % pillIds.length;
-    else nextIdx = (fromIdx + 1) % pillIds.length;
-    const nextId = pillIds[nextIdx];
-    if (nextId !== void 0) {
-      ctx.host?.focusPart(nextId, cx);
-      if (typeof cx.notify === "function") cx.notify();
-    }
-  };
-  return h_flex143().id("components-jump-bar").w_full().gap(t.space.s6).items_center().flex_wrap().child(
-    renderCatalogueJumpPill({
-      id: "components-jump-paged",
-      label: `Paged view (${sortedEntries.length})`,
-      selected: selectedId === null,
-      isTabStop: activeTabStopId === "components-jump-paged",
-      styles: pillStyles,
-      host: ctx.host,
-      onPress: onSelectComponent !== void 0 ? () => onSelectComponent(null) : void 0,
-      onMoveFocus: (step, cx) => moveJumpFocus(0, step, cx)
-    })
-  ).children(
-    sortedEntries.map((entry, idx) => {
-      const pillId = `components-jump-${entry.id}`;
-      return renderCatalogueJumpPill({
-        id: pillId,
-        label: labelMap?.get(entry.id) ?? `${entry.title} (${entry.scenes.length})`,
-        selected: selectedId === entry.id,
-        isTabStop: activeTabStopId === pillId,
-        styles: pillStyles,
-        host: ctx.host,
-        onPress: onSelectComponent !== void 0 ? () => onSelectComponent(entry.id) : void 0,
-        onMoveFocus: (step, cx) => moveJumpFocus(idx + 1, step, cx)
-      });
-    })
-  );
+  return v_flex148().id("components-toolbar").w_full().gap(t.space.s8).child(
+    h_flex143().w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(kindsRow).child(densityControls)
+  ).child(searchWrap);
 }
 function renderComponentsPagination(props2) {
   const {
@@ -100298,7 +100137,6 @@ function renderEmptyComponentsCatalogue(tokens4, skin, host2, props2) {
       platformLabel: props2?.platformLabel
     }),
     controlsZone: null,
-    jumpBarZone: null,
     paginationZone: null,
     entriesZone: div196().id("components-empty-state").w_full().p(tokens4.space.s16).bg(tokens4.colors.surface).border(tokens4.stroke.hairline).border_color(tokens4.colors.border).rounded(tokens4.radius.sm).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.muted).child("No components registered in the catalogue.")
   });
@@ -100362,7 +100200,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
   const totalScenes = catalogueIndex.totalScenes;
   const scrollHandle = props2?.scrollHandle;
   const scrollTracker = props2?.scrollTracker;
-  const entriesZoneIndex = totalPages > 1 ? 4 : 3;
+  const entriesZoneIndex = totalPages > 1 ? 3 : 2;
   const captureScrollItemIndex = () => {
     if (scrollHandle === null || scrollHandle === void 0) return null;
     return scrollHandle.offset().y > 0 ? entriesZoneIndex : 0;
@@ -100415,6 +100253,9 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     isFiltering,
     totalMatchesCount: searchResult.allMatches.length,
     matchCountsByCategory: searchResult.categoryCounts,
+    categoryEntries,
+    selectedId,
+    onSelectComponent,
     onQueryChange,
     onSelectCategory,
     onDensityChange
@@ -100432,18 +100273,6 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
   }) : null;
   if (paginationZone !== null) {
     scrollTracker?.observeChromeBand("chrome:pagination", paginationZone, SPACE.s12, scrollHandle);
-  }
-  const jumpBarZone = isFiltering && categoryEntries.length === 0 ? null : renderComponentsJumpBar({
-    ctx,
-    tokens: baseEnv.tokens,
-    categoryEntries: isFiltering ? categoryEntries : catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
-    jumpLabelById: catalogueIndex.jumpLabelById,
-    preserveOrder: isFiltering,
-    selectedId,
-    onSelectComponent
-  });
-  if (jumpBarZone !== null) {
-    scrollTracker?.observeChromeBand("chrome:jumpBar", jumpBarZone, SPACE.s12, scrollHandle);
   }
   const entriesZone = isFiltering && pageEntries.length === 0 ? renderNoMatchesState({
     ctx,
@@ -100466,7 +100295,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
         scrollTracker,
         scrollHandle,
         // Multi-card browse pages preview the first example per card to keep every
-        // page under 16 ms; jump pills, search results, single views, and expanded
+        // page under 16 ms; direct selections, search results, single views, and expanded
         // cards render every example.
         onShowAll: !isFiltering && pageEntries.length > 1 && entry.scenes.length > 1 && !expandedEntryIds.includes(entry.id) && onExpandEntry !== void 0 ? () => onExpandEntry(entry.id) : void 0
       });
@@ -100475,7 +100304,6 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
   return componentsScreenLayout({
     headerZone,
     controlsZone,
-    jumpBarZone,
     paginationZone,
     entriesZone,
     scrollHandle,
@@ -108055,8 +107883,8 @@ function appendRailStops(stops, input) {
   if (tab === "universe" && (snapshot.registered || !factoryBoardConfigured) && showLowerCards) {
     railMembers.push({
       id: "rail-board-setup",
-      target: { kind: "tab", tab: "factories" },
-      hint: snapshot.registered ? "Open Factories" : "Set up Factory board · Connect GitHub Projects"
+      target: snapshot.factories.length ? { kind: "tab", tab: "factories" } : { kind: "settings-section", section: "factories" },
+      hint: snapshot.factories.length ? "Open Factories" : "No factories yet, add one"
     });
   }
   if (showLowerCards && tab === "universe" && scale === "planet") {
@@ -112089,10 +111917,10 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, stats) {
     padding: narrowWindow ? "compact" : "md",
     gap: "tiny",
     focused: focusedId === "rail-board-setup",
-    headerZone: sectionEyebrow(t, stats ? "Factories" : "Factory board"),
-    contentZone: div223().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.link).child(stats ? `${stats.count} registered  →` : "Set up board  →"),
-    footerZone: div223().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child(stats ? `${stats.moving} moving` : "Connect GitHub Projects"),
-    onClick: (cx) => handlers.onSelectTab("factories", cx)
+    headerZone: sectionEyebrow(t, "Factories"),
+    contentZone: div223().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.link).child(stats ? `${stats.count} registered  →` : "No factories yet,"),
+    footerZone: div223().text_size(TEXT_SIZE.caption).text_color(stats ? t.textDim : t.link).truncate().child(stats ? `${stats.moving} moving` : "add one  →"),
+    onClick: (cx) => stats ? handlers.onSelectTab("factories", cx) : handlers.onAddFactory(cx)
   });
 }
 function renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, focusedId, handlers) {
@@ -112406,12 +112234,12 @@ function renderLeftRail(props2) {
       items2.push(
         button(t, {
           id: "rail-board-setup",
-          label: snapshot.registered ? String(snapshot.factories.length) : "+",
-          tooltip: snapshot.registered ? "Open Factories" : "Set up Factory board",
+          label: snapshot.factories.length > 0 ? String(snapshot.factories.length) : "+",
+          tooltip: snapshot.factories.length > 0 ? "Open Factories" : "No factories yet, add one",
           focused: focusedId === "rail-board-setup",
           size: "toolbar",
           layout: "auto",
-          onClick: (cx) => handlers.onSelectTab("factories", cx)
+          onClick: (cx) => snapshot.factories.length ? handlers.onSelectTab("factories", cx) : handlers.onAddFactory(cx)
         })
       );
     if (showLowerCards && scale === "planet" && planetId !== null && index.bodyById.has(planetId)) {
@@ -112450,7 +112278,7 @@ function renderLeftRail(props2) {
         narrowWindow,
         focusedId,
         handlers,
-        snapshot.registered ? {
+        snapshot.factories.length > 0 ? {
           count: snapshot.factories.length,
           moving: snapshot.factories.filter((f) => factoryActivity(f, nowMs).moving).length
         } : void 0

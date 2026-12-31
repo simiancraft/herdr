@@ -681,6 +681,7 @@ export const evPres = eventsModePresentation('demo', { hasUnknownStatus: false }
 
 export const SHELL_HANDLERS = {
   onSelectTab: noop,
+  onAddFactory: noop,
   onSelectScan: noop,
   onBack: noop,
   onCrumbUniverse: noop,

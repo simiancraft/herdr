@@ -70,6 +70,7 @@ const NOOP_AGENT_HANDLERS = {
 
 const NOOP_SHELL_HANDLERS = {
   onSelectTab: () => {},
+  onAddFactory: () => {},
   onSelectScan: () => {},
   onBack: () => {},
   onCrumbUniverse: () => {},
