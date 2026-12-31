@@ -24,14 +24,14 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
   title: 'Galactic Backdrop',
   category: 'canvas-and-charts',
   summary:
-    'Stationary procedural SVG skies with independent star glints, preset crossfades, and telemetry.',
-  parts: ['root', 'stage', 'outgoing', 'layer', 'veil', 'hud'],
+    'Procedural SVG skies with staggered fog-to-star transitions, independent star glints, and palette-matched shooting stars.',
+  parts: ['root', 'stage', 'outgoing', 'layer', 'shootingStars', 'veil', 'hud'],
   scenes: [
     {
       id: 'galactic-backdrop-interactive',
-      title: 'Interactive transitions & twinkle',
+      title: 'Staggered transitions, twinkle & shooting stars',
       description:
-        'Crossfade between Cinder Veil and Cygnus Drift or pause star scintillation while watching live telemetry.',
+        'Switch between Cinder Veil and Cygnus Drift to watch nebula fog emerge before distant and foreground stars, or launch a palette-matched shooting star.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens: t } = resolveRenderEnvironment(ctx);
         const stageW = t.space.s32 * 20;
@@ -104,6 +104,16 @@ export const GALACTIC_BACKDROP_CATALOGUE_ENTRY: KitCatalogueEntry = {
                     } else {
                       api.play();
                     }
+                  },
+                }),
+                renderButton(ctx, {
+                  id: 'sink-gb-shooting-star',
+                  label: 'Send shooting star',
+                  variant: 'outline',
+                  density: 'compact',
+                  disabled: ctx.reducedMotion === true || telemetry.motion !== 'twinkle',
+                  onPress: () => {
+                    api.triggerShootingStar();
                   },
                 }),
               ]),

@@ -1,6 +1,10 @@
 import { KIT_CATALOGUE } from '../../../lib/simian-herdr-ui/catalogue.ts';
 import { getCatalogueIndex } from '../../../lib/simian-herdr-ui/kitchen-sink.ts';
-import { type DrawingTimes, spaceEntries } from '../views/components/space.ts';
+import {
+  type DrawingTimes,
+  type spaceEntries,
+  withSpaceCatalogue,
+} from '../views/components/space.ts';
 /**
  * Retained lifecycle controller for the Components catalogue screen.
  * Owns one `KitHost` instance so interactive component state, focus handles,
@@ -32,7 +36,7 @@ export class ComponentsController {
   private readonly entries: typeof KIT_CATALOGUE;
   constructor(worlds?: Parameters<typeof spaceEntries>[0], meter?: DrawingTimes) {
     this.entries =
-      worlds && meter ? [...KIT_CATALOGUE, ...spaceEntries(worlds, meter)] : KIT_CATALOGUE;
+      worlds && meter ? withSpaceCatalogue(KIT_CATALOGUE, worlds, meter) : KIT_CATALOGUE;
   }
 
   init(): void {

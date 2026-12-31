@@ -12,6 +12,7 @@ const {
   renderGalacticBackdrop,
   resolveGalacticGlintAsset,
   resolveGalacticLayerAsset,
+  resolveGalacticShootingStarAsset,
 } = await import(
   '../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts'
 );
@@ -20,8 +21,12 @@ const {
   DEFAULT_GLINT_COUNT,
   MAX_COLORED_GLINTS,
   MAX_GLINT_COUNT,
+  nextShootingStarDelayMs,
+  planShootingStar,
   projectGlintBox,
   resolveGalacticPlanes,
+  resolveLayerTransitionPolicy,
+  resolveShootingStarPalette,
   selectBrightStarsForGlints,
   selectSkyGlints,
 } = await import('../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/motion.ts');
@@ -34,9 +39,12 @@ const {
   getStarCatalogCallCount,
   makeColoredGlintSpriteSvg,
   makeGlintSpriteSvg,
+  makeShootingStarSpriteSvg,
   makeSkies,
   prepareSky,
   makeSky,
+  SHOOTING_STAR_PALETTES,
+  SHOOTING_STAR_TRAJECTORIES,
   SKY_REFERENCE_HASHES,
   SKY_SEED_839_HASHES,
   SKY_SPECTRUM_COUNT,
@@ -103,11 +111,11 @@ describe('components/galactic-backdrop procedural SVG generator', () => {
     expect(glintSprite).not.toContain('feTurbulence');
   });
 
-  test('static sky SVGs and shared glint sprite exist on disk', () => {
+  test('static sky SVGs, glint sprites, and color-matched shooting-star sprites exist on disk', () => {
     for (const scene of ['cygnus', 'cinder'] as const) {
       const planes = resolveGalacticPlanes(scene);
       expect(planes.length).toBe(describeSkyPreset(scene).layerCount);
-      expect(planes.length).toBe(2);
+      expect(planes.length).toBe(3);
       for (const plane of planes) {
         const assetPath = resolveGalacticLayerAsset(scene, plane, null);
         const fileName = assetPath.replace(/^mods\/simian-space\//, '');
@@ -132,6 +140,21 @@ describe('components/galactic-backdrop procedural SVG generator', () => {
       const xml = makeColoredGlintSpriteSvg(s);
       expect(xml).toContain('viewBox="0 0 32 32"');
       expect(xml).not.toContain('feTurbulence');
+    }
+
+    for (const palette of SHOOTING_STAR_PALETTES) {
+      for (const traj of SHOOTING_STAR_TRAJECTORIES) {
+        const meteorFile = resolveGalacticShootingStarAsset(palette, traj.suffix).replace(
+          /^mods\/simian-space\//,
+          '',
+        );
+        const meteorFull = resolve(ASSETS_ART_DIR, meteorFile);
+        expect(existsSync(meteorFull), `missing shooting-star sprite ${meteorFile}`).toBe(true);
+        expect(statSync(meteorFull).size).toBeGreaterThan(0);
+        const xml = makeShootingStarSpriteSvg(palette, traj.index);
+        expect(xml).toContain(`viewBox="0 0 ${traj.width} ${traj.height}"`);
+        expect(xml).not.toContain('<filter');
+      }
     }
   });
 });
@@ -269,7 +292,7 @@ describe('components/galactic-backdrop cover geometry and independent star glint
 });
 
 describe('components/galactic-backdrop primitive, transitions, and telemetry', () => {
-  test('renders 2 static full-bleed layers plus independent glint loops and stops under reducedMotion or paused', () => {
+  test('renders 3 static full-bleed layers plus independent glint loops and stops under reducedMotion or paused', () => {
     const twinkleView = mountKit((ctx) =>
       renderGalacticBackdrop(ctx, {
         id: 'gb-twinkle',
@@ -285,11 +308,16 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
       const layers = findAllNodes(twinkleView.root()).filter(
         (n) => attrOfNode(n, 'data-slot') === 'galactic-backdrop-layer',
       );
-      // 2 static full-bleed planes (base + stars) + 1 glints container layer
-      expect(layers.length).toBe(3);
+      // 3 static full-bleed planes (base + distant-stars + foreground-stars) + 1 glints container layer
+      expect(layers.length).toBe(4);
+      expect(
+        findAllNodes(twinkleView.root()).filter(
+          (n) => attrOfNode(n, 'data-slot') === 'galactic-backdrop-shootingStars',
+        ).length,
+      ).toBe(1);
 
       // Full-bleed sky plane images carry zero animations.
-      for (const planeId of ['base', 'stars']) {
+      for (const planeId of ['base', 'distant-stars', 'foreground-stars']) {
         const imgNode = findNodeById(twinkleView.root(), `gb-twinkle-v1-${planeId}-img`);
         expect(imgNode).not.toBeNull();
         expect(imgNode?.calls.some((c) => c.method === 'loop')).toBe(false);
@@ -340,7 +368,7 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
         const layers = findAllNodes(staticView.root()).filter(
           (n) => attrOfNode(n, 'data-slot') === 'galactic-backdrop-layer',
         );
-        expect(layers.length).toBe(2);
+        expect(layers.length).toBe(3);
         const loops = findAllNodes(staticView.root()).flatMap((n) =>
           n.calls.filter((c) => c.method === 'loop'),
         );
@@ -351,7 +379,7 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
     }
   });
 
-  test('crossfades version-to-version using a stable outgoing stage ID, completes cleanly, and snaps under reducedMotion', () => {
+  test('staggers fog then star layers on transitions, recedes outgoing stages in reverse order, and snaps under reducedMotion', () => {
     const controller = createGalacticBackdropController();
     const reasons: string[] = [];
     let allowChange = true;
@@ -360,7 +388,7 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
       renderGalacticBackdrop(ctx, {
         id: 'gb-xfade',
         defaultScene: 'cinder',
-        transitionMs: 750,
+        transitionMs: 1080,
         showInstrumentation: true,
         controller,
         viewportWidth: 640,
@@ -390,30 +418,83 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
       expect(controller.call((api) => api.setScene('cygnus'))).toBe(true);
       view.rerender();
 
-      const incoming = findNodeById(view.root(), 'gb-xfade-stage-v2');
-      const outgoing = findNodeById(view.root(), 'gb-xfade-stage-v1');
-      if (incoming === null || outgoing === null) {
+      // Armed frame: incoming layers mount at opacity 0 before the staggered transition begins.
+      const incomingArmed = findNodeById(view.root(), 'gb-xfade-stage-v2');
+      const outgoingArmed = findNodeById(view.root(), 'gb-xfade-stage-v1');
+      if (incomingArmed === null || outgoingArmed === null) {
         throw new Error('expected incoming v2 and outgoing v1 stages');
       }
-      expect(attrOfNode(incoming, 'data-scene')).toBe('cygnus');
-      expect(attrOfNode(outgoing, 'data-scene')).toBe('cinder');
-      expect(attrOfNode(outgoing, 'data-outgoing')).toBe('true');
-      expect(outgoing.calls.some((c) => c.method === 'transition' && c.args[0] === 'opacity')).toBe(
-        true,
-      );
+      expect(attrOfNode(incomingArmed, 'data-scene')).toBe('cygnus');
+      expect(attrOfNode(incomingArmed, 'data-armed')).toBe('false');
+      expect(attrOfNode(outgoingArmed, 'data-scene')).toBe('cinder');
+      expect(attrOfNode(outgoingArmed, 'data-outgoing')).toBe('true');
+
+      // Flip armed -> active (as GPUI on_size_change does) and verify depth-ordered stagger delays.
+      controller.call((api) => api.armTransition());
+      view.rerender();
+
+      const delayOf = (id: string): number | undefined => {
+        const node = findNodeById(view.root(), id);
+        const call = node?.calls.find((c) => c.method === 'transition' && c.args[0] === 'opacity');
+        const policy = call?.args[1] as { delay?: number } | undefined;
+        return policy?.delay;
+      };
+      const inBase = delayOf('gb-xfade-stage-v2-base');
+      const inDistant = delayOf('gb-xfade-stage-v2-distant-stars');
+      const inForeground = delayOf('gb-xfade-stage-v2-foreground-stars');
+      const inGlints = delayOf('gb-xfade-stage-v2-glints');
+      expect(inBase).toBe(0);
+      expect(inDistant).toBeGreaterThan(inBase ?? 0);
+      expect(inForeground).toBeGreaterThan(inDistant ?? 0);
+      expect(inGlints).toBeGreaterThan(inForeground ?? 0);
+
+      const outGlints = delayOf('gb-xfade-stage-v1-glints');
+      const outForeground = delayOf('gb-xfade-stage-v1-foreground-stars');
+      const outDistant = delayOf('gb-xfade-stage-v1-distant-stars');
+      const outBase = delayOf('gb-xfade-stage-v1-base');
+      expect(outGlints).toBe(0);
+      expect(outForeground).toBeGreaterThan(outGlints ?? 0);
+      expect(outDistant).toBeGreaterThan(outForeground ?? 0);
+      expect(outBase).toBeGreaterThan(outDistant ?? 0);
+
+      // Outgoing glints fade out statically (no continuous .loop() calls on receding stars).
+      const outgoingGlintsNode = findNodeById(view.root(), 'gb-xfade-stage-v1-glints');
+      expect(
+        outgoingGlintsNode !== null &&
+          findAllNodes(outgoingGlintsNode).some((n) => n.calls.some((c) => c.method === 'loop')),
+      ).toBe(false);
       expect(findDuplicateIds(view.root())).toEqual([]);
+
+      // Pure timing table scales cleanly and stays within total duration.
+      for (const plane of ['base', 'distant-stars', 'foreground-stars', 'glints'] as const) {
+        for (const dir of ['in', 'out'] as const) {
+          const p = resolveLayerTransitionPolicy(plane, dir, 900);
+          expect(p.delay + p.duration).toBeLessThanOrEqual(900);
+        }
+      }
 
       const telemetry = controller.call((api) => api.getTelemetry());
       expect(telemetry?.transitioning).toBe(true);
       expect(telemetry?.outgoingScene).toBe('cinder');
-      expect(telemetry?.layerCount).toBe(2);
+      expect(telemetry?.layerCount).toBe(3);
       expect(telemetry?.glintCount).toBe(DEFAULT_GLINT_COUNT);
       expect(collectNodeText(view.root()).join(' ')).toContain('xfade cinder->cygnus');
+
+      // Rapid interruption keeps up to 2 outgoing stages without duplicate IDs.
+      expect(controller.call((api) => api.setScene('cinder'))).toBe(true);
+      view.rerender();
+      expect(
+        findAllNodes(view.root()).filter(
+          (n) => attrOfNode(n, 'data-slot') === 'galactic-backdrop-outgoing',
+        ).length,
+      ).toBe(2);
+      expect(findDuplicateIds(view.root())).toEqual([]);
 
       controller.call((api) => api.completeTransition());
       view.rerender();
       expect(findNodeById(view.root(), 'gb-xfade-stage-v1')).toBeNull();
-      expect(findNodeById(view.root(), 'gb-xfade-stage-v2')).not.toBeNull();
+      expect(findNodeById(view.root(), 'gb-xfade-stage-v2')).toBeNull();
+      expect(findNodeById(view.root(), 'gb-xfade-stage-v3')).not.toBeNull();
       expect(controller.call((api) => api.getTelemetry())?.transitioning).toBe(false);
 
       controller.call((api) => api.pause());
@@ -421,8 +502,8 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
       expect(controller.call((api) => api.getTelemetry())?.motion).toBe('paused');
       expect(controller.call((api) => api.getTelemetry())?.glintCount).toBe(0);
       const generated = controller.call((api) => api.generateSvg());
-      expect(generated).toContain('<title id="cygnus-title">Cygnus Drift</title>');
-      expect(reasons).toEqual(['scene-change', 'scene-change']);
+      expect(generated).toContain('<title id="cinder-title">Cinder Veil</title>');
+      expect(reasons).toEqual(['scene-change', 'scene-change', 'scene-change']);
     } finally {
       view.dispose();
     }
@@ -444,6 +525,81 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
       expect(reducedCtrl.call((api) => api.getTelemetry())?.transitioning).toBe(false);
     } finally {
       reducedView.dispose();
+    }
+  });
+
+  test('renders dedicated color-matched shooting-star layer aligned to trajectory and suppresses it under pause or reducedMotion', () => {
+    expect(resolveShootingStarPalette('cinder', null)).toBe('cinder');
+    expect(resolveShootingStarPalette('cygnus', undefined)).toBe('cygnus');
+    expect(resolveShootingStarPalette('cinder', 2)).toBe('place-2');
+    expect(nextShootingStarDelayMs(0, true)).toBeGreaterThanOrEqual(10_000);
+    expect(nextShootingStarDelayMs(1, false)).toBeGreaterThanOrEqual(22_000);
+
+    const samplePlan = planShootingStar(3, 1280, 720, 'place-2', 1);
+    const traj = SHOOTING_STAR_TRAJECTORIES[1];
+    if (!traj) throw new Error('missing trajectory 1');
+    const dx = samplePlan.endLeft - samplePlan.startLeft;
+    const dy = samplePlan.endTop - samplePlan.startTop;
+    const len = Math.hypot(dx, dy);
+    expect(Math.abs(dx / len - traj.dxUnit)).toBeLessThan(0.02);
+    expect(Math.abs(dy / len - traj.dyUnit)).toBeLessThan(0.02);
+
+    const controller = createGalacticBackdropController();
+    const view = mountKit((ctx) =>
+      renderGalacticBackdrop(ctx, {
+        id: 'gb-meteor',
+        defaultScene: 'cygnus',
+        showInstrumentation: true,
+        controller,
+        viewportWidth: 1280,
+        viewportHeight: 720,
+      }),
+    );
+    try {
+      const plan = controller.call((api) => api.triggerShootingStar());
+      expect(plan).not.toBeNull();
+      expect(plan?.palette).toBe('cygnus');
+      view.rerender();
+
+      const armedCarrier = findNodeById(view.root(), `gb-meteor-meteor-${plan?.sequence}`);
+      expect(armedCarrier).not.toBeNull();
+      // Transition must already be registered on the armed frame so GPUI interpolates on launch.
+      expect(
+        armedCarrier?.calls.some((c) => c.method === 'transition' && c.args[0] === 'left'),
+      ).toBe(true);
+      expect(
+        armedCarrier?.calls.some((c) => c.method === 'left' && c.args[0] === plan?.startLeft),
+      ).toBe(true);
+
+      controller.call((api) => api.launchShootingStar(plan?.sequence ?? 0));
+      view.rerender();
+      const flyingCarrier = findNodeById(view.root(), `gb-meteor-meteor-${plan?.sequence}`);
+      const flyingSprite = findNodeById(view.root(), `gb-meteor-meteor-${plan?.sequence}-sprite`);
+      expect(
+        flyingCarrier?.calls.some((c) => c.method === 'left' && c.args[0] === plan?.endLeft),
+      ).toBe(true);
+      expect(
+        flyingCarrier?.calls.some((c) => c.method === 'transition' && c.args[0] === 'left'),
+      ).toBe(true);
+      expect(
+        flyingCarrier?.calls.some((c) => c.method === 'transition' && c.args[0] === 'top'),
+      ).toBe(true);
+      expect(
+        flyingCarrier?.calls.some((c) => c.method === 'transition' && c.args[0] === 'opacity'),
+      ).toBe(true);
+      expect(
+        flyingSprite?.calls.some((c) => c.method === 'transition' && c.args[0] === 'opacity'),
+      ).toBe(true);
+      expect(collectNodeText(view.root()).join(' ')).toContain('meteor cygnus');
+
+      controller.call((api) => api.clearShootingStar(plan?.sequence));
+      view.rerender();
+      expect(findNodeById(view.root(), `gb-meteor-meteor-${plan?.sequence}`)).toBeNull();
+
+      controller.call((api) => api.pause());
+      expect(controller.call((api) => api.triggerShootingStar())).toBeNull();
+    } finally {
+      view.dispose();
     }
   });
 
@@ -478,6 +634,13 @@ describe('components/galactic-backdrop primitive, transitions, and telemetry', (
       if (backdropAfter === null) throw new Error('missing live backdrop after click');
       expect(attrOfNode(backdropAfter, 'data-scene')).toBe('cygnus');
       expect(attrOfNode(backdropAfter, 'data-transitioning')).toBe('true');
+
+      const meteorBtn = findNodeById(liveView.root(), 'sink-gb-shooting-star');
+      if (meteorBtn === null) throw new Error('missing shooting-star button');
+      liveView.click(meteorBtn);
+      const backdropWithMeteor = findNodeById(liveView.root(), 'sink-galactic-backdrop-live');
+      if (backdropWithMeteor === null) throw new Error('missing live backdrop after meteor click');
+      expect(attrOfNode(backdropWithMeteor, 'data-meteor-active')).toBe('true');
       expect(findDuplicateIds(liveView.root())).toEqual([]);
     } finally {
       liveView.dispose();

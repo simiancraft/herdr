@@ -19,7 +19,13 @@ const OWNED = /^sky-\d+-[0-9a-f]{1,8}-[0-9a-f]{1,8}\.svg$/;
 
 export class PlaceSkyStore {
   private files = new Set<string>();
+  private palettes = new Map<string, number>();
   private ready = false;
+
+  paletteOf(path: string | null): number | null {
+    if (path === null) return null;
+    return this.palettes.get(path) ?? null;
+  }
 
   async forPlace(
     place: SkyPlace,
@@ -77,7 +83,9 @@ export class PlaceSkyStore {
       await unlink(join(dir, file));
       this.files.delete(file);
     }
-    return `${ROOT}/${name}`;
+    const relPath = `${ROOT}/${name}`;
+    this.palettes.set(relPath, recipe.palette);
+    return relPath;
   }
 }
 

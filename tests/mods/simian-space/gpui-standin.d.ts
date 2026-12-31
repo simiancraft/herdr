@@ -106,7 +106,7 @@ declare module 'gpui-kit' {
     ): this;
     transition(
       property: string,
-      options: { readonly duration: number; readonly easing?: string },
+      options: { readonly duration: number; readonly delay?: number; readonly easing?: string },
     ): this;
     spin(periodMs: number): this;
     track_scroll(handle: unknown): this;

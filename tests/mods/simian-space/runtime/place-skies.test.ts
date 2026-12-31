@@ -24,6 +24,7 @@ type PlaceStore = {
     mode: 'demo' | 'live',
     current: () => boolean,
   ) => Promise<string | null>;
+  paletteOf?: (path: string | null) => number | null;
 };
 type Store = PlaceStore & {
   prepare: (recipe: PlaceSkyRecipe, current: () => boolean) => Promise<string | null>;
@@ -42,11 +43,27 @@ const { PlaceSkies } = await importMod<{
       reduced: boolean,
       snapshot: SimianSpaceSnapshot,
       camera: Camera,
+      prefs?: unknown,
+      viewportWidth?: number,
+      viewportHeight?: number,
     ) => {
+      palette: string;
       path: string | null;
       overlays: readonly { id: number; active: boolean; mounted: (cx: unknown) => void }[];
+      starReveal: {
+        id: number;
+        active: boolean;
+        distantDelay: number;
+        foregroundDelay: number;
+      } | null;
+      shootingStar: {
+        plan: { sequence: number; palette: string };
+        phase: 'armed' | 'flying';
+        onMounted?: (cx: unknown) => void;
+      } | null;
       loaded: (cx: unknown) => void;
     };
+    triggerShootingStar: (cx?: unknown) => { sequence: number; palette: string } | null;
     lookup: (
       snapshot: SimianSpaceSnapshot,
       camera: Camera,
@@ -345,4 +362,62 @@ test('preview only the visible overview, one factory at a time, ignoring stale c
   expect(calls).toEqual([...ids.slice(0, 1), ...ids]);
   expect(Array.from(second?.values() ?? [])).toEqual(ids);
   expect(notices).toBe(ids.length);
+});
+
+test('place transitions stagger star emergence and shooting stars match the active place palette', async () => {
+  let visible = true;
+  let task: Promise<void> | undefined;
+  let notices = 0;
+  const cx = {
+    spawn: (run: (ctx: unknown) => Promise<void>) => {
+      task = run(cx);
+    },
+    notify: () => {
+      notices++;
+    },
+  };
+  const skies = new PlaceSkies(
+    {
+      forPlace: () => Promise.resolve('data/simian-space/skies/place-emerald.svg'),
+      paletteOf: (p) => (p === 'data/simian-space/skies/place-emerald.svg' ? 2 : null),
+    },
+    () => visible,
+  );
+  const snapshot = buildDemoSnapshot(1);
+  const machineCamera: Camera = { tab: 'universe', scale: 'galaxy', machineId: 'north' };
+  skies.present(false, snapshot, machineCamera, undefined, 1280, 720);
+  skies.flush(cx);
+  await task;
+  skies.present(false, snapshot, machineCamera, undefined, 1280, 720).loaded(cx);
+
+  const arrived = skies.present(false, snapshot, machineCamera, undefined, 1280, 720);
+  expect(arrived.palette).toBe('place-2');
+  expect(arrived.starReveal?.active).toBe(false);
+  expect((arrived.starReveal?.foregroundDelay ?? 0) > (arrived.starReveal?.distantDelay ?? 0)).toBe(
+    true,
+  );
+  arrived.overlays[0]?.mounted(cx);
+  expect(
+    skies.present(false, snapshot, machineCamera, undefined, 1280, 720).starReveal?.active,
+  ).toBe(true);
+
+  // Trigger a shooting star: it inherits place-2 palette, arms, then launches on mount.
+  const launched = skies.triggerShootingStar(cx);
+  expect(launched?.palette).toBe('place-2');
+  const armed = skies.present(false, snapshot, machineCamera, undefined, 1280, 720);
+  expect(armed.shootingStar?.phase).toBe('armed');
+  armed.shootingStar?.onMounted?.(cx);
+  const flying = skies.present(false, snapshot, machineCamera, undefined, 1280, 720);
+  expect(flying.shootingStar?.phase).toBe('flying');
+  expect(flying.shootingStar?.plan.palette).toBe('place-2');
+
+  // Hiding the window or enabling reduced motion clears the meteor immediately.
+  visible = false;
+  skies.flush(cx);
+  expect(skies.present(false, snapshot, machineCamera).shootingStar).toBeNull();
+  visible = true;
+  expect(skies.present(true, snapshot, machineCamera).shootingStar).toBeNull();
+  expect(skies.triggerShootingStar(cx)).toBeNull();
+  expect(notices).toBeGreaterThan(0);
+  skies.close();
 });
