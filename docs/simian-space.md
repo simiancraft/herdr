@@ -106,7 +106,7 @@ From [Endless Space 2](https://interfaceingame.com/games/endless-space-2/), carr
 
 Use square corners and hairline rules. Reserve circles for controls, progress, and relationships. Let the scene show through quiet areas. Increase opacity behind dense text and terminal output. Use warm light text on dark surfaces, cyan for selection, and small semantic accents. The map uses a dark palette with status accents from Herdr’s theme. Start at 14 px for reading text, 12 px for compact values, and 20 px for section headings at normal zoom.
 
-Use the status label to distinguish an error from a request. Switch motion off for a static view. At a fixed width, shorten the breadcrumb before moving the scan controls. Reserve the Decisions slot while the board loads. Without a board the slot stays empty and takes no clicks.
+Use the status label to distinguish an error from a request. Switch motion off for a static view. At a fixed width, shorten the breadcrumb before moving the scan controls. Keep the Decisions slot empty until a board has been read, and let it take no clicks until then. Its tooltip says how many boards have been read.
 
 With the map focused outside a text field, use **1 to 6** for Universe, Tree, Factories, Agents, Events, and Settings, **M** for motion, and `[` and `]` to step between peers. Use the pointer to select cards and controls. Tab does not yet traverse the whole map.
 
@@ -230,7 +230,7 @@ Hide the context column when no agent reports it. In that case, append **Context
 
 **Several factories.** The overview answers one question first: which factories are moving and which are standing still? The band at the top says so in words, names its evidence (**Line** or **Repository**), and shows merged pull requests and closed issues per day. All bars share one scale so that factories can be compared. The band stays in place when a factory is open. The two signals are never added up: a quiet board with a busy repository is a finding, not an error to be hidden.
 
-**Entry.** Without a registered factory, open **Factories** in Live. Paste a GitHub Projects v2 URL, choose the machine, and press Enter in the address box or select **Save & load**. A project view identifies the whole board, including filtered cards. **Board** reopens settings. If saving fails, a notice explains that the board is loaded for this session only.
+**Entry.** Without a registered factory, **Factories** shows one card that leads to **Settings**, **Factories**. Choose the machine there, then find boards or paste a GitHub Projects v2 address. A project view identifies the whole board, including filtered cards. A board saved by an earlier version becomes the first registered factory.
 
 **Board access.** Run `gh api graphql` on the selected machine with its GitHub CLI sign-in. Read the project without writing to GitHub. Keep `board-config.json` and `factory-cache.json` private under `data/simian-space/` in the Herdr app home.
 
@@ -238,7 +238,7 @@ Hide the context column when no agent reports it. In that case, append **Context
 
 > Cache save failed. Remove data/simian-space/factory-cache.json from your Herdr home to let caching resume. Live refreshes still work.
 
-**Refresh.** With registered factories, read only while **Factories** is open, one board at a time. The rest of this paragraph describes a single board. Load a matching cached snapshot on open while requesting a fresh copy. Read on **Save & load**, on **Refresh**, and every five minutes while the window is visible in Live, including when another tab is selected. Demo uses fictional data and starts no reads. On returning to Live, refresh if due. Keep the selected station or card visible while refreshing. Ignore duplicate refresh requests during a read. Replace the board only after all pages arrive. If the first load fails, show **Retry** and **Board settings**. If a refresh fails, keep the previous snapshot and display its age and the error.
+**Refresh.** Read only while **Factories** is open, one board at a time. Load a matching cached snapshot on open while requesting a fresh copy. Read on opening **Factories** if due, on **Refresh**, and every five minutes while it stays open in Live. On the other screens, use the saved list and readings. Demo uses fictional data and starts no reads. On returning to Live, refresh if due. Keep the selected station or card visible while refreshing. Ignore duplicate refresh requests during a read. Replace the board only after all pages arrive. If the first load fails, show **Retry** and **Board settings**. If a refresh fails, keep the previous snapshot and display its age and the error.
 
 **Event inspection.** Disable terminal actions while inspecting an event. A valid GitHub link on a real card opens the current page, which may have changed since the event. Keep fictional Demo links disabled.
 
