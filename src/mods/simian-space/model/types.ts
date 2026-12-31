@@ -191,6 +191,7 @@ export interface Body {
   blockedKind: BlockedKind | null;
   /** Agent's own reported blocked message, or null when none was reported. */
   blockedRequest: string | null;
+  rates?: TokenRates;
   /** Recent output rate label, or null when unknown. */
   rateLabel: string | null;
   /** 0..1 normalized recent intensity, or null when unmeasured (always null in live mode). */
@@ -496,7 +497,13 @@ export interface RawTerminal {
   foregroundPid?: number | null;
 }
 
-export interface LiveBodyUsageOverlay {
+interface TokenRates {
+  readonly readPerMin: number | null;
+  readonly readCachedPerMin: number | null;
+  readonly writtenPerMin: number | null;
+  readonly rateCovered: boolean;
+}
+export interface LiveBodyUsageOverlay extends Partial<TokenRates> {
   readonly createdMs: number | null;
   readonly contextUsed: number | null;
   readonly contextCapacity: number | null;

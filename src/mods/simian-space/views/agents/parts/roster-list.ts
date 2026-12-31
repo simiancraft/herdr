@@ -3,6 +3,7 @@ import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { AGENTS_UNSEEN_TOOLTIP, formatAgentsSummary } from '../../../model/format/fleet.ts';
+import { usageSummary } from '../../../model/format/usage.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import { countAgentsSummary } from '../../../model/select/snapshot-index.ts';
@@ -48,6 +49,7 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
     showContextCol,
     onClickAgentRow,
   } = props;
+  const peak = index.usage === 'off' ? undefined : usageSummary(sorted);
   const rowHeight = AGENT_ROW_HEIGHT[layout];
 
   return virtualList({
@@ -61,6 +63,7 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
     onItemClick: onClickAgentRow,
     renderItem: (body) =>
       renderAgentRow({
+        peak,
         usage: index.usage,
         flow: props.flow,
         t,
@@ -99,7 +102,9 @@ export function renderAgentsColumnHeader(
     .child(div().w(AGENT_COL_WIDTH.provider).child('PROVIDER / MODEL'))
     .when(!flow, (el) => el.child(div().w(AGENT_COL_WIDTH.location).child('LOCATION')))
     .child(div().w(AGENT_COL_WIDTH.status).child('STATUS'))
-    .when(showContextCol, (hdr) => hdr.child(div().w(AGENT_COL_WIDTH.context).child('CONTEXT')))
+    .when(showContextCol, (hdr) =>
+      hdr.child(div().w(AGENT_COL_WIDTH.context).child('CONTEXT · TOKENS/MIN VS TOP')),
+    )
     .when(flow, (el) => el.child(div().w(186).child('FLOW')))
     .child(div().flex_1().child('NOW'));
 }

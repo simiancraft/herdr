@@ -11,10 +11,11 @@ export function rosterControls(
   width: number,
   handle: VirtualListScrollHandle | null,
   focused: string | null,
+  enabled: boolean,
 ): NativeElement {
   const mode = h_flex().gap(SPACE.s2).items_center();
   const sort = h_flex().items_center().gap(SPACE.s3);
-  if (width >= compactSortWidth)
+  if (width >= (enabled ? 760 : compactSortWidth))
     sort.child(div().text_size(TEXT_SIZE.caption).text_color(t.textDim).child('SORT'));
   const ranges = h_flex()
     .items_center()
@@ -22,7 +23,7 @@ export function rosterControls(
     .gap(SPACE.s4)
     .child(div().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child('FLOW'));
   const indicator = view.order === 'priority' ? '' : view.descending ? ' ↓' : ' ↑';
-  for (const item of rosterToolbar(width, view.order)) {
+  for (const item of rosterToolbar(width, view.order, enabled)) {
     const interval = item.id.startsWith('flow-range-');
     const active =
       item.control === view.range || item.control === view.order || item.control === view.layout;
@@ -51,7 +52,9 @@ export function rosterControls(
       }),
     );
   }
-  const controls = (width < 870 ? v_flex() : h_flex().items_center().justify_between())
+  const controls = (
+    width < (enabled ? 1030 : 870) ? v_flex() : h_flex().items_center().justify_between()
+  )
     .w_full()
     .flex_none()
     .gap(SPACE.s6)

@@ -1,10 +1,14 @@
 import { h_flex, type VirtualListScrollHandle, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
-import { image } from 'gpui-kit';
+import { div, image } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { planetArtPath } from '../../model/assets.ts';
-import { hasReportedContext } from '../../model/format/agent.ts';
-import { AGENT_USAGE_OFF_TOOLTIP, AGENTS_USAGE_OFF_BANNER } from '../../model/format/usage.ts';
+import { bodyLabel, hasReportedContext } from '../../model/format/agent.ts';
+import {
+  AGENT_USAGE_OFF_TOOLTIP,
+  AGENTS_USAGE_OFF_BANNER,
+  usageSummary,
+} from '../../model/format/usage.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget } from '../../model/types.ts';
 import { button } from '../../ui/button.ts';
@@ -60,7 +64,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
   const showFlow = canvasWidth >= 580;
   const compact = layout === 'card';
   const sorted = index.orderedBodies;
-  const showContextCol = hasReportedContext(sorted);
+  const showContextCol = index.usage === 'on';
   const failures = index.attention.failed.length;
   const headerZone = sectionEyebrow(
     t,
@@ -69,7 +73,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
       ? failures
         ? `! ${index.attention.questions} · × ${failures}`
         : `${sorted.length} total`
-      : renderAgentsSummary(t, sorted, showContextCol, compact, failures),
+      : renderAgentsSummary(t, sorted, hasReportedContext(sorted), compact, failures),
   );
   const usageOffBanner =
     index.usage === 'off' ? renderAgentsUsageOffBanner(t, handlers.onOpenUsageSettings) : null;
@@ -97,10 +101,56 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
         canvasWidth,
         props.scrollHandle ?? null,
         props.focusedMemberId ?? null,
+        showContextCol,
       ),
     );
   if (usageOffBanner !== null) {
     header.child(usageOffBanner);
+  } else {
+    const totals = usageSummary(sorted);
+    const top = totals.highest;
+    const line = h_flex()
+      .items_center()
+      .flex_wrap()
+      .gap(SPACE.s6)
+      .text_color(t.text)
+      .text_size(TEXT_SIZE.body)
+      .tooltip(
+        `Tokens per minute over five minutes, including helpers. ${totals.reported} of ${sorted.length} agents reported. Read includes cached input.`,
+      )
+      .child(
+        div()
+          .whitespace_normal()
+          .child(
+            totals.reported
+              ? `Read ${totals.read} · Written ${totals.written} / min`
+              : 'Tokens/min · Not reported',
+          ),
+      );
+    if (top)
+      line.child(
+        button(t, {
+          id: 'agents-most-tokens',
+          focused: props.focusedMemberId === 'agents-most-tokens',
+          size: 'xs',
+          label: `Most tokens · ${bodyLabel(top)}`,
+          onClick: (cx) => handlers.onClickAgentRow(top.id, cx),
+        }),
+      );
+    line.child(
+      button(t, {
+        id: 'agents-full',
+        focused: props.focusedMemberId === 'agents-full',
+        size: 'xs',
+        label: `${totals.full} nearly full`,
+        tooltip: 'At least 90% context used. Show highest first.',
+        onClick: (cx) => {
+          view.activate('full', props.scrollHandle ?? null);
+          cx.notify();
+        },
+      }),
+    );
+    header.child(line);
   }
   if (view.layout === 'tiles' && props.stripZone)
     return agentsTabLayout({

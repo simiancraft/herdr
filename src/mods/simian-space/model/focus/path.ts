@@ -1,3 +1,4 @@
+import { usageSummary } from '../format/usage.ts';
 /**
  * Pure FocusPath builder for the shell cycle and keyboard-navigable list surfaces (Agents roster),
  * plus the single canonical `focusTargetToNavAction` mapping shared by pointer and keyboard.
@@ -451,18 +452,32 @@ function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void
     input.agentsView?.layout,
   );
   if (agentsStop !== null) {
-    stops.push({
-      id: 'canvas:agents-controls',
-      orientation: 'horizontal',
-      members: rosterToolbar(input.canvasWidth, input.agentsView?.order ?? 'priority').map(
-        ({ control, id, hint, disabled }) => ({
-          id,
-          hint,
-          disabled,
-          target: { kind: 'agents-control', control },
-        }),
-      ),
-    });
+    const enabled = input.index.usage === 'on';
+    const members: FocusMember[] = rosterToolbar(
+      input.canvasWidth,
+      input.agentsView?.order ?? 'priority',
+      enabled,
+    ).map(({ control, id, hint, disabled }) => ({
+      id,
+      hint,
+      disabled,
+      target: { kind: 'agents-control', control },
+    }));
+    if (enabled) {
+      const top = usageSummary(input.index.orderedBodies).highest;
+      if (top)
+        members.push({
+          id: 'agents-most-tokens',
+          hint: 'Open the busiest agent',
+          target: { kind: 'body', bodyId: top.id },
+        });
+      members.push({
+        id: 'agents-full',
+        hint: 'Show highest context first',
+        target: { kind: 'agents-control', control: 'full' },
+      });
+    }
+    stops.push({ id: 'canvas:agents-controls', orientation: 'horizontal', members });
     stops.push(agentsStop);
   }
 }

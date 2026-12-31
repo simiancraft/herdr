@@ -6,20 +6,27 @@ const orders = {
   provider: 'Provider',
   model: 'Model',
   turns: 'Turns',
+  tokens: 'Tokens',
+  context: 'Context',
   waiting: 'Waiting',
 } as const;
 export type AgentLayout = keyof typeof layouts;
 export type AgentOrder = keyof typeof orders;
-export type AgentControl = AgentLayout | AgentOrder | '30m' | '24h' | '14d' | 'next' | 'reverse';
+export type AgentControl =
+  'full' | AgentLayout | AgentOrder | '30m' | '24h' | '14d' | 'next' | 'reverse';
 
-export const orderKeys = Object.keys(orders) as AgentOrder[];
+const allKeys = Object.keys(orders) as AgentOrder[];
+const basicKeys = allKeys.filter((key) => key !== 'tokens' && key !== 'context');
+export function orderKeys(enabled: boolean) {
+  return enabled ? allKeys : basicKeys;
+}
 const layoutKeys = Object.keys(layouts) as AgentLayout[];
 export const compactSortWidth = 594;
 
-export function rosterToolbar(width: number, order: AgentOrder) {
-  const controls: AgentControl[] = [...layoutKeys];
-  if (width < compactSortWidth) controls.push('next', 'reverse');
-  else controls.push(...orderKeys);
+export function rosterToolbar(width: number, order: AgentOrder, enabled = true) {
+  const controls: Exclude<AgentControl, 'full'>[] = [...layoutKeys];
+  if (width < (enabled ? 760 : compactSortWidth)) controls.push('next', 'reverse');
+  else controls.push(...orderKeys(enabled));
   controls.push('30m', '24h', '14d');
   return controls.map((control) => {
     if (control === '30m' || control === '24h' || control === '14d')
@@ -68,6 +75,6 @@ export function rosterToolbar(width: number, order: AgentOrder) {
 export function agentGrid(width: number, height: number) {
   const available = width - (width < 306 ? 16 : 48);
   const columns = Math.max(1, Math.min(5, Math.floor((available + 8) / 266)));
-  const rows = Math.max(1, Math.min(3, Math.floor((height - 176) / (width < 306 ? 248 : 204))));
+  const rows = Math.max(1, Math.min(3, Math.floor((height - 220) / (width < 306 ? 320 : 290))));
   return { columns, count: columns * rows };
 }

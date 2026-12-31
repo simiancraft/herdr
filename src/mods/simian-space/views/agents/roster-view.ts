@@ -13,6 +13,7 @@ import {
   orderKeys,
 } from '../../model/focus/roster-controls.ts';
 import { formatClock } from '../../model/format/time.ts';
+import { contextShare, totalRate } from '../../model/format/usage.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { AgentStatus, Body } from '../../model/types.ts';
 
@@ -32,6 +33,7 @@ export class AgentRosterView {
   order: Order = 'priority';
   descending = false;
   range: FlowRange = '30m';
+  private enabled = true;
   private demo = false;
   private timestamp = 0;
   private cache = new Map<string, FlowSummary>();
@@ -81,9 +83,16 @@ export class AgentRosterView {
       this.layout = control;
       return;
     }
+    if (control === 'full') {
+      this.sort('context');
+      this.descending = true;
+      handle?.scroll_to_item(0, 'top');
+      return;
+    }
+    const keys = orderKeys(this.enabled);
     this.sort(
       control === 'next'
-        ? (orderKeys[(orderKeys.indexOf(this.order) + 1) % orderKeys.length] ?? 'priority')
+        ? (keys[(keys.indexOf(this.order) + 1) % keys.length] ?? 'priority')
         : control === 'reverse'
           ? this.order
           : control,
@@ -94,13 +103,16 @@ export class AgentRosterView {
     this.descending =
       this.order === key
         ? key !== 'priority' && !this.descending
-        : key === 'turns' || key === 'waiting';
+        : key === 'turns' || key === 'waiting' || key === 'tokens' || key === 'context';
     this.order = key;
   }
   project(
     index: SnapshotIndex,
     identity: (body: Body) => AgentIdentity = agentIdentity,
   ): SnapshotIndex {
+    this.enabled = index.usage === 'on';
+    if (!this.enabled && (this.order === 'tokens' || this.order === 'context'))
+      this.sort('priority');
     if (this.order === 'priority') return index;
     const sign = this.descending ? -1 : 1;
     const rows = index.orderedBodies.map((body) => ({
@@ -126,8 +138,12 @@ function sortValue(
   body: Body,
   key: Exclude<Order, 'turns' | 'waiting'>,
   identity: (body: Body) => AgentIdentity,
-): string | null {
+): string | number | null {
   switch (key) {
+    case 'tokens':
+      return totalRate(body);
+    case 'context':
+      return contextShare(body);
     case 'priority':
       return null;
     case 'status':

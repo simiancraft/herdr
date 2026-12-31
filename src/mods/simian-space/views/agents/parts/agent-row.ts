@@ -2,7 +2,6 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
-import { contextMeter } from '../../../marks/context-meter.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
 import { ICONS } from '../../../model/assets.ts';
 import { agentIdentity } from '../../../model/body/agent-worlds.ts';
@@ -15,10 +14,12 @@ import {
   formatSoftwareLine,
 } from '../../../model/format/agent.ts';
 import { formatAgeLabel, formatShortAge } from '../../../model/format/time.ts';
+import type { usageSummary } from '../../../model/format/usage.ts';
 import type { Body, SelectionTarget, System } from '../../../model/types.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { agentUsage } from './agent-usage.ts';
 import { type PortraitSource, portrait, providerMark } from './portrait.ts';
 
 type BodyLocationSummary = ReturnType<typeof describeBodyLocation>;
@@ -31,15 +32,16 @@ export const AGENT_COL_WIDTH = {
   provider: 144,
   location: 124,
   status: 130,
-  context: 126,
+  context: 198,
 } as const;
 
 export const AGENT_ROW_HEIGHT: Record<AgentRowLayout, number> = {
-  card: 92,
+  card: 128,
   row: 66,
 };
 
 export interface AgentRowProps {
+  peak?: ReturnType<typeof usageSummary> | undefined;
   usage?: 'off' | 'on';
   flow?: ((body: Body, style: 'cell' | 'card') => NativeElement) | undefined;
   readonly t: UiTokens;
@@ -118,7 +120,7 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
           .child(now),
       );
     }
-    info.child(compactContext(t, body, props.usage));
+    if (props.usage !== 'off') info.child(agentUsage(t, body, props.peak));
     return listItem(t, {
       ...rowOptions,
       gap: SPACE.s8,
@@ -168,7 +170,7 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
     cellZones.push(
       div()
         .w(AGENT_COL_WIDTH.context)
-        .child(contextMeter(t, body.contextUsed, body.contextCapacity, true)),
+        .child(agentUsage(t, body, props.peak)),
     );
   }
   if (props.flow) cellZones.push(props.flow(body, 'cell'));
@@ -181,43 +183,6 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
   });
 }
 
-function compactContext(t: UiTokens, body: Body, usage: AgentRowProps['usage']) {
-  const used = body.contextUsed,
-    capacity = body.contextCapacity;
-  const ratio =
-    usage !== 'off' &&
-    used !== null &&
-    Number.isFinite(used) &&
-    used >= 0 &&
-    capacity !== null &&
-    Number.isFinite(capacity) &&
-    capacity > 0
-      ? used / capacity
-      : null;
-  const label = usage === 'off' ? 'Off' : ratio === null ? '–' : `${Math.round(ratio * 100)}%`;
-  return h_flex()
-    .items_center()
-    .gap(SPACE.s6)
-    .text_size(TEXT_SIZE.caption)
-    .text_color(t.textMuted)
-    .child('CTX')
-    .child(
-      div()
-        .w(64)
-        .h(SPACE.s5)
-        .bg(t.borderStrong)
-        .when(ratio !== null, (el) =>
-          el.child(
-            div()
-              .h_full()
-              .w(64 * Math.min(1, ratio ?? 0))
-              .bg((ratio ?? 0) >= 0.9 ? t.contextFull : t.cyan),
-          ),
-        ),
-    )
-    .child(label.padStart(5, '\u00a0'))
-    .tooltip(label === '–' ? 'Context not reported' : `Context used · ${label}`);
-}
 function renderAgentNameCell(
   t: UiTokens,
   body: Body,

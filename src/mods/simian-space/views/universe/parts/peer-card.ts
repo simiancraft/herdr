@@ -13,6 +13,7 @@ import {
   TERMINAL_AGE_TOOLTIP,
 } from '../../../model/format/agent.ts';
 import { formatAgeLabel, formatShortAge } from '../../../model/format/time.ts';
+import { usageText } from '../../../model/format/usage.ts';
 import type { ScanEmphasisLevel } from '../../../model/select/scan.ts';
 import { scanEmphasis } from '../../../model/select/scan.ts';
 import type { Body, ScanMode } from '../../../model/types.ts';
@@ -197,12 +198,14 @@ function renderPeerMetricsPlate(
         .text_color(opts.scan === 'consumption' ? t.cyan : t.textDim)
         .truncate()
         .child(
-          planet.rateLabel ??
-            (showingTerminalAge
-              ? 'Terminal age'
-              : planet.sinceSource === 'terminal'
-                ? 'Terminal status'
-                : 'In this state'),
+          planet.rates && opts.usage !== 'off'
+            ? usageText(planet).summary
+            : (planet.rateLabel ??
+                (showingTerminalAge
+                  ? 'Terminal age'
+                  : planet.sinceSource === 'terminal'
+                    ? 'Terminal status'
+                    : 'In this state')),
         ),
     )
     .child(
