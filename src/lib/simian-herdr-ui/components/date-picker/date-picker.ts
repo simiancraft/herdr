@@ -478,7 +478,8 @@ export function renderDatePicker(
     notifyOnActivation: true,
     children: [triggerLabel ?? DEFAULT_TRIGGER_GLYPH],
   });
-  const calendarEl = s.open
+  const renderSurface = s.open && env.anchorVisible;
+  const calendarEl = renderSurface
     ? renderCalendar(context, {
         id: `${instance.id}-calendar`,
         ariaLabel: `${s.ariaLabel} calendar`,
@@ -503,14 +504,16 @@ export function renderDatePicker(
         onMonthChange: (nextView) => instance.api.setMonth(nextView.year, nextView.month),
       })
     : null;
-  const surfaceEl = renderPart({
-    ...shared,
-    part: instance.part('surface'),
-    container: 'column',
-    variant: s.anchor,
-    notifyOnActivation: true,
-    children: calendarEl !== null ? [calendarEl] : [],
-  });
+  const surfaceEl = renderSurface
+    ? renderPart({
+        ...shared,
+        part: instance.part('surface'),
+        container: 'column',
+        variant: s.anchor,
+        notifyOnActivation: true,
+        children: calendarEl !== null ? [calendarEl] : [],
+      })
+    : null;
   const anchoredPopupEl = renderAnchoredPopup({
     motion: { owner: instance, env },
     id: `${instance.id}-popup`,

@@ -562,6 +562,12 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
         return handle?.is_focused?.() === true;
       };
 
+      // 0. Expand Button's examples in place on Page 1 so its Interaction states scene is mounted.
+      const expandButton = findById(root, 'components-examples-button') as RecordedNode;
+      expect(expandButton).not.toBeNull();
+      expandButton.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+
       // 1. Click "Press me (0)" on Page 1 -> focuses sink-btn-live
       const liveBtn = findById(root, 'sink-btn-live') as RecordedNode;
       expect(liveBtn).not.toBeNull();

@@ -202,10 +202,12 @@ describe('views/components screen', () => {
     const viewport = { height: 240, overscan: 2 };
 
     // Whole-tab budgets per page across the full live catalogue (including jump bar, pager, and 4 entry cards).
-    const WHOLE_TAB_ELEMENT_CEILING = 950;
-    // Peak page (page 13: toast, listbox, calendar, virtual-list) measured 11,737 -> ceil(11737 * 1.1).
-    const WHOLE_TAB_HOST_CALL_CEILING = 12_911;
-    const WHOLE_TAB_SKIN_PART_CEILING = 520;
+    // Peak elements (page 19: image-cropper, line-chart, area-chart, bar-chart) measured 565 -> ceil(565 * 1.1).
+    const WHOLE_TAB_ELEMENT_CEILING = 622;
+    // Peak host calls (page 20: pie-chart, radar-chart, radial-chart, preferences) measured 7,595 -> ceil(7595 * 1.1).
+    const WHOLE_TAB_HOST_CALL_CEILING = 8_355;
+    // Peak skin parts (page 15: trigger-menu, menubar, date-picker, tree) measured 272 -> ceil(272 * 1.1).
+    const WHOLE_TAB_SKIN_PART_CEILING = 300;
     const WHOLE_TAB_PAGE_WALL_CLOCK_CEILING_MS = 45;
     const WHOLE_TAB_MEAN_WALL_CLOCK_CEILING_MS = 16;
     const MAX_WALL_CLOCK_RETRIES = 2;
@@ -385,22 +387,97 @@ describe('views/components screen', () => {
   });
 });
 
-test('paged canvas previews open every example through the selected component', () => {
+test('multi-card pages preview the first example, expand in place until page change, and show all examples on jump or search', () => {
   const host = createKitHost();
+  const cx = makeFakeContext();
   try {
-    const entries = KIT_CATALOGUE.filter(
-      (item) => item.category === 'canvas-and-charts' && item.scenes.length > 1,
-    );
-    const render = () => renderComponentsTab({ host, entries }) as unknown as RecordedNode;
-    const tree = render();
-    const entry = entries[0];
-    if (!entry) throw new Error('Missing canvas examples');
-    const ids = entry.scenes.map((scene) => `components-scene-${scene.id}`);
-    for (const [index, id] of ids.entries()) expect(Boolean(findById(tree, id))).toBe(index === 0);
-    clickNode(tree, `components-examples-${entry.id}`);
-    const detail = render();
-    for (const id of ids) expect(findById(detail, id)).not.toBeNull();
-    expect(findById(detail, `components-examples-${entry.id}`)).toBeNull();
+    const render = () =>
+      renderComponentsTab({
+        host,
+        skin: SIMIAN_SPACE_SKIN,
+        tokens: simianSpaceTokens(),
+      }) as unknown as RecordedNode;
+    const browser = host.use(kitchenSinkBrowserPrimitive, { id: 'components-screen-browser' });
+
+    // Page 1 (button, switch, accordion, meter): every multi-example card shows only scene 0 + All examples (n).
+    const page1 = render();
+    const page1Entries = KIT_CATALOGUE.slice(0, DEFAULT_KITCHEN_SINK_PAGE_SIZE);
+    for (const entry of page1Entries) {
+      expect(entry.scenes.length).toBeGreaterThan(1);
+      for (const [index, scene] of entry.scenes.entries()) {
+        expect(Boolean(findById(page1, `components-scene-${scene.id}`))).toBe(index === 0);
+      }
+      const expandBtn = findById(page1, `components-examples-${entry.id}`);
+      expect(expandBtn).not.toBeNull();
+      expect(collectText(expandBtn as RecordedNode).join(' ')).toContain(
+        `All examples (${entry.scenes.length})`,
+      );
+      expect(expandBtn?.onKeyDown).toBeDefined();
+    }
+
+    // Clicking All examples (n) expands that card in place while keeping siblings collapsed.
+    const firstEntry = page1Entries[0];
+    const secondEntry = page1Entries[1];
+    if (!(firstEntry && secondEntry)) throw new Error('Missing page 1 entries');
+    clickNode(page1, `components-examples-${firstEntry.id}`);
+    const afterClick = render();
+    expect(browser.api.getState().selectedId).toBeNull();
+    for (const scene of firstEntry.scenes) {
+      expect(findById(afterClick, `components-scene-${scene.id}`)).not.toBeNull();
+    }
+    expect(findById(afterClick, `components-examples-${firstEntry.id}`)).toBeNull();
+    expect(findById(afterClick, `components-scene-${secondEntry.scenes[0]?.id}`)).not.toBeNull();
+    expect(findById(afterClick, `components-scene-${secondEntry.scenes[1]?.id}`)).toBeNull();
+
+    // Keyboard Enter on All examples (n) expands the second card in place too, and both stay open on density change.
+    const secondExpand = findById(afterClick, `components-examples-${secondEntry.id}`);
+    secondExpand?.onKeyDown?.({ key: 'Enter', is_held: false }, cx);
+    const afterKey = render();
+    for (const scene of secondEntry.scenes) {
+      expect(findById(afterKey, `components-scene-${scene.id}`)).not.toBeNull();
+    }
+    clickNode(afterKey, 'components-density-compact');
+    const afterDensity = render();
+    for (const scene of firstEntry.scenes) {
+      expect(findById(afterDensity, `components-scene-${scene.id}`)).not.toBeNull();
+    }
+    for (const scene of secondEntry.scenes) {
+      expect(findById(afterDensity, `components-scene-${scene.id}`)).not.toBeNull();
+    }
+
+    // Changing page resets expanded cards so returning to page 1 previews scene 0 again.
+    clickNode(afterDensity, 'components-page-next');
+    const page2 = render();
+    expect(browser.api.getState().expandedEntryIds).toEqual([]);
+    clickNode(page2, 'components-page-previous');
+    const backOnPage1 = render();
+    expect(findById(backOnPage1, `components-scene-${firstEntry.scenes[1]?.id}`)).toBeNull();
+    expect(findById(backOnPage1, `components-examples-${firstEntry.id}`)).not.toBeNull();
+
+    // A jump pill shows every example of the opened component without an All examples button.
+    clickNode(backOnPage1, `components-jump-${firstEntry.id}`);
+    const jumped = render();
+    for (const scene of firstEntry.scenes) {
+      expect(findById(jumped, `components-scene-${scene.id}`)).not.toBeNull();
+    }
+    expect(findById(jumped, `components-examples-${firstEntry.id}`)).toBeNull();
+
+    // Search results (even multi-card results) show every example of every matching card.
+    browser.api.setQuery('input');
+    const searched = render();
+    const matchedInput = KIT_CATALOGUE.find((e) => e.id === 'input');
+    const matchedNumberInput = KIT_CATALOGUE.find((e) => e.id === 'number-input');
+    if (!(matchedInput && matchedNumberInput)) throw new Error('Missing input entries');
+    expect(findById(searched, 'components-entry-input')).not.toBeNull();
+    expect(findById(searched, 'components-entry-number-input')).not.toBeNull();
+    for (const scene of matchedInput.scenes) {
+      expect(findById(searched, `components-scene-${scene.id}`)).not.toBeNull();
+    }
+    for (const scene of matchedNumberInput.scenes) {
+      expect(findById(searched, `components-scene-${scene.id}`)).not.toBeNull();
+    }
+    expect(findById(searched, 'components-examples-input')).toBeNull();
+    expect(findById(searched, 'components-examples-number-input')).toBeNull();
   } finally {
     host.dispose();
   }
@@ -634,7 +711,7 @@ test('does not draw open anchored popups whose triggers are scrolled out of view
       readonly headH: number;
       readonly sceneH: number;
     }> = [
-      { id: 'table', headH: 64, sceneH: 260 },
+      { id: 'table', headH: 64, sceneH: 720 },
       { id: 'popover', headH: 64, sceneH: 150 },
       { id: 'hover-card', headH: 64, sceneH: 160 },
       { id: 'dialog', headH: 64, sceneH: 240 },
@@ -661,11 +738,13 @@ test('does not draw open anchored popups whose triggers are scrolled out of view
   try {
     scrollMock.offsetY = 0;
     scrollMock.viewportHeight = 860;
-    scrollMock.contentHeight = 2950;
+    scrollMock.contentHeight = 3100;
 
-    // Switch to Layers & collections (page 1: Table, Popover, Hover Card, Dialog).
+    // Switch to Layers & collections (page 1: Table, Popover, Hover Card, Dialog) and expand Popover in place.
     const initialTree = controller.renderCanvas(false, 1280) as unknown as RecordedNode;
     clickNode(initialTree, 'components-cat-layers-and-collections');
+    const afterCategory = controller.renderCanvas(false, 1280) as unknown as RecordedNode;
+    clickNode(afterCategory, 'components-examples-popover');
 
     let notified = 0;
     const cx = {
@@ -701,7 +780,7 @@ test('does not draw open anchored popups whose triggers are scrolled out of view
 
     // Scroll past Popover and Hover Card to Dialog at the bottom -> surfaces hide again.
     notified = 0;
-    scrollMock.offsetY = 2050;
+    scrollMock.offsetY = 2300;
     expect(controller.syncScroll(cx as never)).toBe(true);
     expect(notified).toBe(1);
 

@@ -357,7 +357,7 @@ export function renderTriggerMenu(
   });
 
   let surfaceEl: NativeElement | null = null;
-  if (visible) {
+  if (visible && env.anchorVisible) {
     const menuId = `${instance.id}-menu`;
     const focusEdge = instance.api.consumePendingFocus();
     const targetItem =
