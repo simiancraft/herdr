@@ -50,8 +50,14 @@ export class MapCamera {
     this.box = { x, y, width, height };
     if (!this.initialized) this.reset();
   }
+  private fitted() {
+    return fitBoundsToViewport(this.box, this.size, { ...limits, padding: 54, maxZoom: 1.25 });
+  }
+  get fitZoom() {
+    return this.fitted().zoom;
+  }
   reset(cx?: Context) {
-    const t = fitBoundsToViewport(this.box, this.size, { ...limits, padding: 54, maxZoom: 1.25 });
+    const t = this.fitted();
     this.set(t.panX, t.panY, t.zoom, cx);
     this.automatic = true;
   }

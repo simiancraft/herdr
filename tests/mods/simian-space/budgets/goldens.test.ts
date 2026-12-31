@@ -135,19 +135,19 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Live narrow Universe workspace (870x535)',
-    '8a97f41aca1b20cc6d5d9987eb4a5a477420969257860034b992fb1018b28bfb',
+    '08dadcf5f778c1d2a5b30a9ddd08069900b06d8a3a34b65b2ca54477442f07d9',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    'a07cab24f3420979cf0621c268d9248a76e3523941512da8789a9e7963eb66a7',
+    '8c32be5c6c65e95c75109b257797985ee85a57c6234ba88e01a9ef21578b8070',
   ],
   [
     'Live narrow System workspace (870x535)',
-    '32f660591ef962224eb63f22ea312a465fbaee9dd17bb38a5b1c7480a821a180',
+    'a6859f9f94c39e6cb765e0fff52085c800f96bc82bba2cb4e3cabb92ecca599e',
   ],
   [
     'System workspace under Context scan (870x535)',
-    '5642aaacf0fffe9e773aeb72f99044508bee510426fc1bb46d1d1d5b7295d7b3',
+    '49edd8326a03aa4030d2381c1daa9096a0443f66642cc42f865c85b0ee5608a7',
   ],
   [
     'Zoomed Planet workspace (870x535)',

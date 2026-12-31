@@ -14,6 +14,7 @@ import { border, domains } from './territory.ts';
 import { traffic } from './traffic.ts';
 
 export interface Mark extends Point {
+  tooltip?: string;
   site: Site;
   radius: number;
   color: Color;
@@ -22,11 +23,13 @@ export interface Mark extends Point {
 /** Stable geometry and host-owned paths are prepared once per data change. */
 export class AtlasView {
   private readonly lanes = new Map<string, string>();
+  private padding = -1;
   private readonly borders = new Map<string, Point[]>();
   private readonly positions = new AtlasPositions();
   private readonly galaxies = new Galaxies();
   prepare(snapshot: SimianSpaceSnapshot) {
     this.positions.prepare(snapshot);
+    this.padding = -1;
     this.borders.clear();
     this.lanes.clear();
     // Add hosts to their nearest established neighbor without rerouting old lanes.
@@ -38,7 +41,6 @@ export class AtlasView {
       );
     const placed: Site[] = [];
     for (const site of hosts) {
-      this.borders.set(site.key, border(site));
       let nearest = Infinity;
       for (const other of placed) {
         const d = (site.x - other.x) ** 2 + (site.y - other.y) ** 2;
@@ -66,10 +68,20 @@ export class AtlasView {
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
     if (reveal) focus(p, reveal);
     const selectedKey = keyFor(p.selection);
+    // Keep small crews recognizable at Fit. Below Fit, shrink with the camera.
+    const scale = p.snapshot.bodies.length <= 20 ? Math.min(1, camera.zoom / camera.fitZoom) : 0;
+    // The camera reserves 54 px on every edge. Allow for two enlarged
+    // orbital offsets without making the domain move with its occupants.
+    const padding = scale ? Math.max(0, 46 / camera.fitZoom - 42) : 0;
+    if (this.padding !== padding) {
+      this.padding = padding;
+      for (const s of sites.values())
+        if (s.target.kind === 'machine') this.borders.set(s.key, border(s, padding));
+    }
     const marks = new Map<string, Mark>();
     for (const site of sites.values()) {
       const parent = site.parent ? marks.get(site.parent.key) : undefined;
-      const mark = project(site, p, parent);
+      const mark = project(site, p, scale, parent);
       marks.set(site.key, mark);
     }
     canvas.children(domains(marks, p, this.borders));
@@ -246,7 +258,7 @@ export class AtlasView {
   }
 }
 
-function project(site: Site, p: SpatialProps, anchor?: Point): Mark {
+function project(site: Site, p: SpatialProps, scale: number, anchor?: Mark): Mark {
   const { zoom, x, y } = p.camera;
   const source = site.source;
   const hostId =
@@ -256,18 +268,28 @@ function project(site: Site, p: SpatialProps, anchor?: Point): Mark {
         ? source.placedMachineId
         : source.machineId;
   const color = machineColor(hostId, p.machineSlots?.get(hostId));
-  const radius = Math.max(3, Math.round(site.radius * zoom));
+  const radius = Math.max(
+    3,
+    Math.round(site.radius * zoom),
+    'role' in source ? Math.round(11 * scale) : 0,
+  );
   const { parent } = site;
   if (parent && anchor && 'role' in source) {
     const dx = site.x;
     const dy = site.y;
     const angle = p.orbitPhase(source);
+    const distance = Math.max(
+      site.lane * zoom,
+      anchor.radius + radius + 6 * scale,
+      Math.min(site.lane * 0.68 * scale, site.lane * zoom + 22 * scale),
+    );
+    const localZoom = distance / site.lane;
     return {
       site,
       color,
       radius,
-      x: anchor.x + zoom * (dx * Math.cos(angle) - dy * Math.sin(angle)),
-      y: anchor.y + zoom * (dx * Math.sin(angle) + dy * Math.cos(angle)),
+      x: anchor.x + localZoom * (dx * Math.cos(angle) - dy * Math.sin(angle)),
+      y: anchor.y + localZoom * (dx * Math.sin(angle) + dy * Math.cos(angle)),
     };
   }
   return { site, x: x + site.x * zoom, y: y + site.y * zoom, radius, color };
@@ -303,6 +325,10 @@ function focus(p: SpatialProps, site: Site, cx?: Context) {
 
 function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string) {
   const elId = id + mark.site.key;
+  mark.tooltip ??=
+    'role' in mark.site.source
+      ? [mark.site.name, ...detail(p, mark.site, undefined)].join('\n')
+      : mark.site.name;
   const el = div()
     .absolute()
     .left(mark.x - side / 2)
@@ -310,11 +336,7 @@ function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string) {
     .size(side)
     .id(elId)
     .cursor_pointer()
-    .tooltip(
-      'role' in mark.site.source
-        ? [mark.site.name, ...detail(p, mark.site, undefined)].join('\n')
-        : mark.site.name,
-    );
+    .tooltip(mark.tooltip);
   return onPressClick(el, elId, (e, cx) => {
     if (p.camera.dragged) return;
     p.select(mark.site.target, cx);
@@ -418,7 +440,7 @@ function tracks(p: SpatialProps, marks: Map<string, Mark>, lanes: Map<string, st
       links.move_to(parent.x, parent.y).line_to(x, y);
       linked = true;
     } else if ('role' in site.source && p.camera.zoom > 0.48) {
-      const radius = site.lane * p.camera.zoom;
+      const radius = Math.hypot(x - parent.x, y - parent.y);
       if (!visible(p, parent, radius)) continue;
       const missing = reportedTokenRate(site.source) === null;
       const path = missing ? unreported : orbits;

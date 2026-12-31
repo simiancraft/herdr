@@ -106278,17 +106278,14 @@ function allocateOrbits(sites) {
   for (let i = sites.length - 1; i >= 0; i--) {
     const node = sites[i];
     if (!node || node.target.kind === "machine") continue;
+    let angle = TAU * seedOf(`${node.key}/orbit`);
     for (const child of node.children) {
       child.lane = node.extent + child.extent + 12;
+      child.x = child.lane * Math.cos(angle);
+      child.y = child.lane * Math.sin(angle);
+      angle += 2.39996;
       node.extent = child.lane + child.extent;
     }
-  }
-  for (const node of sites) {
-    const parent = node.parent;
-    if (!parent || node.target.kind !== "body") continue;
-    const angle = TAU * seedOf(node.key);
-    node.x = node.lane * Math.cos(angle);
-    node.y = node.lane * Math.sin(angle);
   }
 }
 
@@ -106401,10 +106398,10 @@ function spiral(id, density) {
 
 // src/mods/simian-space/views/atlas/territory.ts
 import { PathBuilder as PathBuilder8 } from "gpui-kit";
-function border(machine) {
+function border(machine, padding = 0) {
   const points = [];
   for (const center2 of [machine, ...machine.children]) {
-    const radius2 = center2.extent + 18;
+    const radius2 = center2.extent + 18 + padding;
     for (let i = 0; i < 24; i++) {
       const angle = i * Math.PI / 12;
       points.push({
@@ -106533,11 +106530,13 @@ function traffic(p, marks) {
 // src/mods/simian-space/views/atlas/index.ts
 var AtlasView = class {
   lanes = /* @__PURE__ */ new Map();
+  padding = -1;
   borders = /* @__PURE__ */ new Map();
   positions = new AtlasPositions();
   galaxies = new Galaxies();
   prepare(snapshot) {
     this.positions.prepare(snapshot);
+    this.padding = -1;
     this.borders.clear();
     this.lanes.clear();
     const hosts = Array.from(this.positions.sites.values()).filter((s) => s.target.kind === "machine").sort(
@@ -106545,7 +106544,6 @@ var AtlasView = class {
     );
     const placed = [];
     for (const site of hosts) {
-      this.borders.set(site.key, border(site));
       let nearest = Infinity;
       for (const other of placed) {
         const d = (site.x - other.x) ** 2 + (site.y - other.y) ** 2;
@@ -106573,10 +106571,17 @@ var AtlasView = class {
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
     if (reveal) focus(p, reveal);
     const selectedKey = keyFor(p.selection);
+    const scale = p.snapshot.bodies.length <= 20 ? Math.min(1, camera.zoom / camera.fitZoom) : 0;
+    const padding = scale ? Math.max(0, 46 / camera.fitZoom - 42) : 0;
+    if (this.padding !== padding) {
+      this.padding = padding;
+      for (const s of sites.values())
+        if (s.target.kind === "machine") this.borders.set(s.key, border(s, padding));
+    }
     const marks = /* @__PURE__ */ new Map();
     for (const site of sites.values()) {
       const parent = site.parent ? marks.get(site.parent.key) : void 0;
-      const mark = project3(site, p, parent);
+      const mark = project3(site, p, scale, parent);
       marks.set(site.key, mark);
     }
     canvas.children(domains(marks, p, this.borders));
@@ -106694,23 +106699,33 @@ var AtlasView = class {
     return canvas;
   }
 };
-function project3(site, p, anchor) {
+function project3(site, p, scale, anchor) {
   const { zoom, x, y } = p.camera;
   const source = site.source;
   const hostId = "displayName" in source ? source.id : "placedMachineId" in source ? source.placedMachineId : source.machineId;
   const color2 = machineColor(hostId, p.machineSlots?.get(hostId));
-  const radius2 = Math.max(3, Math.round(site.radius * zoom));
+  const radius2 = Math.max(
+    3,
+    Math.round(site.radius * zoom),
+    "role" in source ? Math.round(11 * scale) : 0
+  );
   const { parent } = site;
   if (parent && anchor && "role" in source) {
     const dx = site.x;
     const dy = site.y;
     const angle = p.orbitPhase(source);
+    const distance = Math.max(
+      site.lane * zoom,
+      anchor.radius + radius2 + 6 * scale,
+      Math.min(site.lane * 0.68 * scale, site.lane * zoom + 22 * scale)
+    );
+    const localZoom = distance / site.lane;
     return {
       site,
       color: color2,
       radius: radius2,
-      x: anchor.x + zoom * (dx * Math.cos(angle) - dy * Math.sin(angle)),
-      y: anchor.y + zoom * (dx * Math.sin(angle) + dy * Math.cos(angle))
+      x: anchor.x + localZoom * (dx * Math.cos(angle) - dy * Math.sin(angle)),
+      y: anchor.y + localZoom * (dx * Math.sin(angle) + dy * Math.cos(angle))
     };
   }
   return { site, x: x + site.x * zoom, y: y + site.y * zoom, radius: radius2, color: color2 };
@@ -106740,9 +106755,8 @@ function focus(p, site, cx) {
 }
 function buttonAt(p, mark, side, id) {
   const elId = id + mark.site.key;
-  const el = div213().absolute().left(mark.x - side / 2).top(mark.y - side / 2).size(side).id(elId).cursor_pointer().tooltip(
-    "role" in mark.site.source ? [mark.site.name, ...detail(p, mark.site, void 0)].join("\n") : mark.site.name
-  );
+  mark.tooltip ??= "role" in mark.site.source ? [mark.site.name, ...detail(p, mark.site, void 0)].join("\n") : mark.site.name;
+  const el = div213().absolute().left(mark.x - side / 2).top(mark.y - side / 2).size(side).id(elId).cursor_pointer().tooltip(mark.tooltip);
   return onPressClick(el, elId, (e, cx) => {
     if (p.camera.dragged) return;
     p.select(mark.site.target, cx);
@@ -106793,7 +106807,7 @@ function tracks2(p, marks, lanes) {
       links.move_to(parent.x, parent.y).line_to(x, y);
       linked = true;
     } else if ("role" in site.source && p.camera.zoom > 0.48) {
-      const radius2 = site.lane * p.camera.zoom;
+      const radius2 = Math.hypot(x - parent.x, y - parent.y);
       if (!visible(p, parent, radius2)) continue;
       const missing = reportedTokenRate(site.source) === null;
       const path = missing ? unreported : orbits;
@@ -107518,8 +107532,14 @@ var MapCamera = class {
     this.box = { x, y, width, height };
     if (!this.initialized) this.reset();
   }
+  fitted() {
+    return fitBoundsToViewport(this.box, this.size, { ...limits, padding: 54, maxZoom: 1.25 });
+  }
+  get fitZoom() {
+    return this.fitted().zoom;
+  }
   reset(cx) {
-    const t = fitBoundsToViewport(this.box, this.size, { ...limits, padding: 54, maxZoom: 1.25 });
+    const t = this.fitted();
     this.set(t.panX, t.panY, t.zoom, cx);
     this.automatic = true;
   }
@@ -112127,7 +112147,7 @@ function renderUniverseLegendCard(t, hasUnknownStatus) {
     gap: "snug",
     headerZone: sectionEyebrow(t, "Legend & Signals"),
     itemZones: [...legendRows(t, hasUnknownStatus), separator(t)],
-    footerZone: div223().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Planet surfaces identify agents. Click to inspect or double-click to zoom.")
+    footerZone: div223().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Click to inspect or double-click to zoom.")
   });
 }
 function legendRows(t, hasUnknownStatus) {
@@ -112142,7 +112162,7 @@ function legendRows(t, hasUnknownStatus) {
     );
   }
   legendItems.push(
-    div223().text_size(TEXT_SIZE.body).text_color(t.textDim).child("☾ Moon · child agent")
+    div223().text_size(TEXT_SIZE.body).text_color(t.textDim).child("☾ Moon · child agent\nColor · provider / model\nClouds · context used")
   );
   return legendItems;
 }
