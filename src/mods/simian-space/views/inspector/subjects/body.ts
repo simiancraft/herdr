@@ -1,5 +1,5 @@
 import { h_flex, v_flex } from 'gpui-base';
-import type { NativeElement } from 'gpui-kit';
+import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { contextMeter } from '../../../marks/context-meter.ts';
@@ -23,6 +23,7 @@ import {
   formatAgeLabel,
   formatClock,
 } from '../../../model/format/time.ts';
+import { AGENT_USAGE_OFF_TOOLTIP } from '../../../model/format/usage.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { Body } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
@@ -54,7 +55,8 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
   const recentExchanges = snapshot.exchanges.filter(
     (ex) => ex.fromId === planet.id || ex.toId === planet.id,
   );
-  const measurements = summarizeBodyMeasurements(planet);
+  const usage = snapshot.usage ?? 'on';
+  const measurements = summarizeBodyMeasurements(planet, usage);
   const hasRelatedWork =
     parent !== null ||
     moons.length > 0 ||
@@ -71,7 +73,13 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
     renderIdentitySection(props, planet, measurements),
   ];
 
-  const resourcesSection = renderResourcesSection(t, planet, measurements);
+  const resourcesSection = renderResourcesSection(
+    t,
+    planet,
+    measurements,
+    usage,
+    props.handlers.onOpenUsageSettings,
+  );
   if (resourcesSection !== null) {
     body.push(...resourcesSection);
   }
@@ -286,16 +294,32 @@ function renderResourcesSection(
   t: UiTokens,
   planet: Body,
   measurements: BodyMeasurements,
+  usage: 'off' | 'on',
+  onOpenUsageSettings: ((cx: Context) => void) | undefined,
 ): NativeElement[] | null {
-  if (measurements.hasAnyResource) {
+  const showUsageOff = usage === 'off' && !measurements.hasContext;
+  if (measurements.hasAnyResource || showUsageOff) {
+    const section = v_flex().gap(SPACE.s8).child(sectionEyebrow(t, 'Resources'));
+    if (measurements.hasContext) {
+      section.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false, usage));
+    } else if (showUsageOff) {
+      section.child(
+        div()
+          .id('insp-open-usage-settings')
+          .w_full()
+          .cursor_pointer()
+          .tooltip(AGENT_USAGE_OFF_TOOLTIP)
+          .hover((s) => s.bg(t.hoverBg))
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            onOpenUsageSettings?.(cx);
+          })
+          .child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false, 'off')),
+      );
+    }
     return [
       separator(t),
-      v_flex()
-        .gap(SPACE.s8)
-        .child(sectionEyebrow(t, 'Resources'))
-        .when(measurements.hasContext, (el) =>
-          el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false)),
-        )
+      section
         .when(measurements.hasRate, (el) =>
           el.child(labelValue(t, { label: 'Token rate', value: planet.rateLabel ?? '' })),
         )

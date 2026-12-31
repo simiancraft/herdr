@@ -1,13 +1,14 @@
-import { type VirtualListScrollHandle, v_flex } from 'gpui-base';
+import { h_flex, type VirtualListScrollHandle, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { hasReportedContext } from '../../model/format/agent.ts';
+import { AGENT_USAGE_OFF_TOOLTIP, AGENTS_USAGE_OFF_BANNER } from '../../model/format/usage.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget } from '../../model/types.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { panel } from '../../ui/panel.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { separator } from '../../ui/separator.ts';
-import { SPACE, type UiTokens } from '../../ui/tokens.ts';
+import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { agentsTabLayout } from './layout.ts';
 import type { AgentRowLayout } from './parts/agent-row.ts';
 import type { PortraitSource } from './parts/portrait.ts';
@@ -22,6 +23,7 @@ import { AgentRosterView } from './roster-view.ts';
 
 interface AgentsTabHandlers {
   readonly onClickAgentRow: (bodyId: string, cx: Context) => void;
+  readonly onOpenUsageSettings?: (cx: Context) => void;
 }
 
 interface AgentsTabProps {
@@ -61,10 +63,15 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
       ? `${sorted.length} total`
       : renderAgentsSummary(t, sorted, showContextCol, compact),
   );
+  const usageOffBanner =
+    index.usage === 'off' ? renderAgentsUsageOffBanner(t, handlers.onOpenUsageSettings) : null;
 
   if (sorted.length === 0) {
     return agentsTabLayout({
-      headerZone,
+      headerZone:
+        usageOffBanner !== null
+          ? v_flex().w_full().flex_none().gap(SPACE.s6).child(headerZone).child(usageOffBanner)
+          : headerZone,
       bodyZone: renderEmptyRosterCard(t, compact, showContextCol),
     });
   }
@@ -84,6 +91,9 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
         props.focusedMemberId ?? null,
       ),
     );
+  if (usageOffBanner !== null) {
+    header.child(usageOffBanner);
+  }
   if (view.layout === 'tiles' && props.stripZone)
     return agentsTabLayout({
       headerZone: header,
@@ -162,4 +172,29 @@ function renderPopulatedRosterCard(
     gap: 'none',
     itemZones: [...headerZones, listZone],
   });
+}
+
+function renderAgentsUsageOffBanner(
+  t: UiTokens,
+  onOpenUsageSettings: ((cx: Context) => void) | undefined,
+): NativeElement {
+  return h_flex()
+    .id('agents-usage-off-link')
+    .w_full()
+    .px(SPACE.s10)
+    .py(SPACE.s5)
+    .items_center()
+    .bg(t.panelBg)
+    .border(RULE.hairline)
+    .border_color(t.hairline)
+    .text_size(TEXT_SIZE.compact)
+    .text_color(t.cyan)
+    .cursor_pointer()
+    .tooltip(AGENT_USAGE_OFF_TOOLTIP)
+    .hover((s) => s.bg(t.hoverBg).border_color(t.cyanMuted))
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      onOpenUsageSettings?.(cx);
+    })
+    .child(AGENTS_USAGE_OFF_BANNER);
 }

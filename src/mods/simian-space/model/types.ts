@@ -6,7 +6,8 @@
 
 export type TopTab = 'universe' | 'tree' | 'factories' | 'agents' | 'events' | 'settings';
 
-export type SettingsSection = 'factories' | 'backgrounds' | 'components' | 'guide' | 'about';
+export type SettingsSection =
+  'factories' | 'backgrounds' | 'components' | 'data' | 'guide' | 'about';
 
 export type UniverseScale = 'all' | 'galaxy' | 'system' | 'planet';
 
@@ -334,6 +335,8 @@ export type EventFilter = TimelineEvent['kind'] | AgentStatus | 'all';
 
 export interface SimianSpaceSnapshot {
   mode: 'demo' | 'live';
+  /** Whether live token and context reading is switched on (`'on'` in Demo; `'off'` or `'on'` in Live). */
+  usage?: 'off' | 'on';
   /** Epoch ms when this snapshot was captured (used for snapshot timestamp and rebuild-clock checks). */
   capturedAtMs: number;
   machines: Machine[];

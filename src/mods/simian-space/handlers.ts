@@ -398,6 +398,12 @@ function buildInspectorHandlers(
     onToggleExpandedList: host.guardClick((key: string, cx: Context) =>
       host.dispatch({ type: 'toggle-expanded-list', key }, cx),
     ),
+    onOpenUsageSettings: host.guardClick((cx: Context) =>
+      host.activateFocusTarget({ kind: 'settings-section', section: 'data' }, 'pointer', cx, {
+        stopId: 'settings:sections',
+        memberId: 'settings-sec-data',
+      }),
+    ),
   };
 }
 
@@ -407,6 +413,12 @@ function buildSecondaryHandlers(host: SurfaceHandlerHost) {
       host.adoptPointerFocus('canvas:agents-roster', bodyId);
       host.handleEntityClick('body', bodyId, 1, cx);
     },
+    onOpenUsageSettings: host.guardClick((cx: Context) =>
+      host.activateFocusTarget({ kind: 'settings-section', section: 'data' }, 'pointer', cx, {
+        stopId: 'settings:sections',
+        memberId: 'settings-sec-data',
+      }),
+    ),
     onSelectEvent: (eventId: string, cx: Context) =>
       host.dispatch({ type: 'select-event', eventId }, cx),
     onFilterEventKind: (kind: EventFilter, cx: Context) =>

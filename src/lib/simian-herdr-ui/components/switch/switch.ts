@@ -237,6 +237,7 @@ export function renderSwitch(
     part: instance.part('root'),
     container: 'row',
     focused: options.focused,
+    notifyOnActivation: true,
     tooltip: options.tooltip,
     children: [trackEl, textColumn, spinnerEl],
   });

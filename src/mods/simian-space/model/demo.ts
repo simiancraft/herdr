@@ -65,6 +65,7 @@ export function buildDemoSnapshot(nowMs: number): SimianSpaceSnapshot {
 
   return {
     mode: 'demo',
+    usage: 'on',
     capturedAtMs: nowMs,
     machines,
     systems,

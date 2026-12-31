@@ -35,6 +35,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionSpec[] = [
     available: true,
   },
   {
+    id: 'data',
+    label: 'Data',
+    summary: 'Token and context numbers from agent session records',
+    available: true,
+  },
+  {
     id: 'guide',
     label: 'Guide',
     summary: 'How to use Simian Space',
@@ -80,6 +86,7 @@ export function parseSettingsSection(raw: unknown): SettingsSection | null {
     raw === 'factories' ||
     raw === 'backgrounds' ||
     raw === 'components' ||
+    raw === 'data' ||
     raw === 'guide' ||
     raw === 'about'
   ) {

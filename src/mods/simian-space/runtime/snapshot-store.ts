@@ -88,6 +88,7 @@ export class SnapshotStore {
   private registered: Factory[] | null = null;
   cachedLiveFactory: Factory | null = null;
   cachedUsageRevision = -1;
+  cachedUsageMode: 'off' | 'on' = 'on';
   cachedRateBucket = -1;
   cachedLiveSnapshot: SimianSpaceSnapshot | null = null;
   cachedLiveIndex: SnapshotIndex | null = null;
@@ -114,7 +115,9 @@ export class SnapshotStore {
 
     const input = readHerdrInput();
     const usageRev = agentUsage?.revision() ?? 0;
-    const rateBucket = agentUsage?.isEnabled() === true ? Math.floor(this.nowMs / 15_000) : 0;
+    const usageMode: 'off' | 'on' =
+      agentUsage !== undefined ? (agentUsage.isEnabled() ? 'on' : 'off') : 'on';
+    const rateBucket = usageMode === 'on' ? Math.floor(this.nowMs / 15_000) : 0;
     if (
       this.cachedLiveInput !== null &&
       this.cachedLiveSnapshot !== null &&
@@ -122,6 +125,7 @@ export class SnapshotStore {
       this.cachedLiveFactory === liveFactory &&
       this.registered === registered &&
       this.cachedUsageRevision === usageRev &&
+      this.cachedUsageMode === usageMode &&
       this.cachedRateBucket === rateBucket &&
       sameLiveInput(this.cachedLiveInput, input)
     ) {
@@ -130,7 +134,7 @@ export class SnapshotStore {
 
     this.nowMs = Date.now();
     const overlays = agentUsage?.overlaysAt(this.nowMs);
-    const baseLive = buildLiveSnapshot(input, this.nowMs, overlays);
+    const baseLive = buildLiveSnapshot(input, this.nowMs, overlays, usageMode);
     const nextLive: SimianSpaceSnapshot = registered
       ? { ...baseLive, registered: true, factories: registered }
       : liveFactory !== null
@@ -141,7 +145,8 @@ export class SnapshotStore {
     this.cachedLiveFactory = liveFactory;
     this.registered = registered;
     this.cachedUsageRevision = usageRev;
-    this.cachedRateBucket = agentUsage?.isEnabled() === true ? Math.floor(this.nowMs / 15_000) : 0;
+    this.cachedUsageMode = usageMode;
+    this.cachedRateBucket = usageMode === 'on' ? Math.floor(this.nowMs / 15_000) : 0;
     this.cachedLiveSnapshot = nextLive;
     this.cachedLiveIndex = nextIndex;
     return { snapshot: nextLive, index: nextIndex };

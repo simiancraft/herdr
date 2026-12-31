@@ -8,6 +8,11 @@
 import { ABOUT_LINKS, ABOUT_TITLE, ABOUT_TRIGGER_ID } from '../about.ts';
 import { formatEventTitle } from '../format/event.ts';
 import { formatClock } from '../format/time.ts';
+import {
+  AGENT_USAGE_RETRY_SAVE_ID,
+  AGENT_USAGE_SWITCH_ID,
+  AGENT_USAGE_SWITCH_LABEL,
+} from '../format/usage.ts';
 import { railNavLayout } from '../geometry.ts';
 import type { ShellModePresentation } from '../mode.ts';
 import { destinationGridCell, destinationHint, NAV_DESTINATIONS } from '../nav/destinations.ts';
@@ -68,6 +73,7 @@ interface BuildFocusPathInput {
   readonly canvasHeight: number;
   readonly agentsView?: { readonly layout: AgentLayout; readonly order: AgentOrder } | undefined;
   readonly aboutLaunchAvailable?: boolean;
+  readonly agentUsageSaveFailed?: boolean;
 }
 
 /**
@@ -116,6 +122,8 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
     case 'notice-dismiss':
     case 'about-close':
     case 'about-open-link':
+    case 'toggle-agent-usage':
+    case 'retry-save-agent-usage':
       return null;
   }
 }
@@ -371,6 +379,27 @@ function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void
           target: { kind: 'settings-section', section: sec.id },
           hint: sec.summary,
         })),
+      });
+    }
+    if (input.settingsSection === 'data') {
+      const dataMembers: FocusMember[] = [
+        {
+          id: AGENT_USAGE_SWITCH_ID,
+          target: { kind: 'toggle-agent-usage' },
+          hint: `${AGENT_USAGE_SWITCH_LABEL} · Read token counts and context windows from agent session records`,
+        },
+      ];
+      if (input.agentUsageSaveFailed === true) {
+        dataMembers.push({
+          id: AGENT_USAGE_RETRY_SAVE_ID,
+          target: { kind: 'retry-save-agent-usage' },
+          hint: 'Try saving token and context choice again',
+        });
+      }
+      stops.push({
+        id: 'settings:data-usage',
+        orientation: dataMembers.length > 1 ? 'horizontal' : 'single',
+        members: dataMembers,
       });
     }
     if (input.settingsSection === 'about') {

@@ -80,6 +80,7 @@ export function buildLiveSnapshot(
   input: LiveInput,
   nowMs: number,
   usageByAddress?: ReadonlyMap<string, LiveBodyUsageOverlay>,
+  usage: 'off' | 'on' = 'on',
 ): SimianSpaceSnapshot {
   const indexes = indexLiveInputs(input);
   const { bodyMap, statuslessLiveTerminals } = buildBodyDrafts(input, indexes);
@@ -117,6 +118,7 @@ export function buildLiveSnapshot(
 
   return {
     mode: 'live',
+    usage,
     capturedAtMs: nowMs,
     machines,
     systems,

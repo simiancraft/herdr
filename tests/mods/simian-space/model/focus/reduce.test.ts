@@ -425,6 +425,7 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
     expect(secStop?.members.map((m) => m.id)).toEqual([
       'settings-sec-factories',
       'settings-sec-components',
+      'settings-sec-data',
       'settings-sec-guide',
       'settings-sec-about',
     ]);
@@ -435,5 +436,9 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
       'about-x',
       'about-kofi',
     ]);
+
+    const dataPath = buildFocusPath({ ...base, tab: 'settings', settingsSection: 'data' });
+    const dataStop = dataPath.stops.find((s) => s.id === 'settings:data-usage');
+    expect(dataStop?.members.map((m) => m.id)).toEqual(['settings-agent-usage-switch']);
   });
 });

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   AGENT_USAGE_CONFIG_REL_PATH,
   AGENT_USAGE_CONFIG_VERSION,
+  AGENT_USAGE_FIRST_LINE_BYTES,
   AGENT_USAGE_POLL_INTERVAL_MS,
   AGENT_USAGE_RATE_WINDOW_MS,
   AGENT_USAGE_SH_SCRIPT,
@@ -31,6 +32,7 @@ import {
   summarizeBodyMeasurements,
   TERMINAL_AGE_TOOLTIP,
 } from '../../../../src/mods/simian-space/model/format/agent.ts';
+import { summarizeAgentUsageCoverage } from '../../../../src/mods/simian-space/model/format/usage.ts';
 import { buildLiveSnapshot } from '../../../../src/mods/simian-space/model/live/snapshot.ts';
 import { indexSnapshot } from '../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type { LiveInput, RawTerminal } from '../../../../src/mods/simian-space/model/types.ts';
@@ -132,8 +134,9 @@ function makeImmediateHost(onNotify: () => void): {
 }
 
 describe('io/agent-usage sh filter and record isolation', () => {
-  test('filters Claude and Codex 256 KB tails, deduplicates requestId, excludes isSidechain from context, checks procStart, and leaks zero conversation markers', () => {
+  test('filters Claude and Codex 256 KB tails, resolves Codex own rollout vs sub-agent rollouts from 64 KB first line, checks procStart, and leaks zero conversation markers', () => {
     expect(AGENT_USAGE_TAIL_BYTES).toBe(262_144);
+    expect(AGENT_USAGE_FIRST_LINE_BYTES).toBe(65_536);
     expect(AGENT_USAGE_POLL_INTERVAL_MS).toBe(30_000);
     expect(AGENT_USAGE_RATE_WINDOW_MS).toBe(300_000);
 
@@ -291,13 +294,19 @@ describe('io/agent-usage sh filter and record isolation', () => {
       'utf8',
     );
 
-    // 3. Codex PID 5101 -> child PID 5102 holding one rollout-*.jsonl open via fd symlink.
+    // 3. Codex PID 5101 -> child 5102 + grandchild 5103 holding 1 own rollout + 2 sub-agent rollouts open.
     writeProcStat(procRoot, 5101, { comm: 'node', ppid: 1, startTicks: '55501' });
     writeProcStat(procRoot, 5102, { comm: 'codex', ppid: 5101, startTicks: '55502' });
+    writeProcStat(procRoot, 5103, { comm: 'codex-sub', ppid: 5102, startTicks: '55503' });
     const codexDir = join(homeDir, '.codex', 'sessions', '2026', '12', '31');
     mkdirSync(codexDir, { recursive: true });
     const rolloutPath = join(codexDir, 'rollout-2026-12-31T05-55-00-synth.jsonl');
     const codexLines = [
+      JSON.stringify({
+        timestamp: isoAt(-200),
+        type: 'session_meta',
+        payload: { id: 'thr-own-1', source: 'cli', prompt: markers[4] },
+      }),
       JSON.stringify({
         timestamp: isoAt(-180),
         type: 'response_item',
@@ -342,14 +351,135 @@ describe('io/agent-usage sh filter and record isolation', () => {
       }),
     ];
     writeFileSync(rolloutPath, `${codexLines.join('\n')}\n`, 'utf8');
-    symlinkSync(rolloutPath, join(procRoot, '5102', 'fd', '9'));
 
-    // 4. Unmatched Antigravity PID 6101 (alive, no Claude session, no Codex rollout fd) -> not reported.
+    // Two sub-agent rollouts held open simultaneously (with newer timestamps and different context/window):
+    // must count ONLY toward 5m output rate (+600 and +900), never overriding root context (110,500 / 258,400).
+    const subRollout1 = join(codexDir, 'rollout-2026-12-31T05-57-00-sub1.jsonl');
+    writeFileSync(
+      subRollout1,
+      `${[
+        JSON.stringify({
+          timestamp: isoAt(-120),
+          type: 'session_meta',
+          payload: {
+            id: 'thr-sub-1',
+            parent_thread_id: 'thr-own-1',
+            source: { subagent: { other: 'worker-1' } },
+          },
+        }),
+        JSON.stringify({
+          timestamp: isoAt(-20),
+          type: 'event_msg',
+          payload: {
+            type: 'token_count',
+            info: {
+              total_token_usage: { total_tokens: 200_000, output_tokens: 600 },
+              last_token_usage: {
+                input_tokens: 220_000,
+                output_tokens: 600,
+                total_tokens: 220_600,
+              },
+              model_context_window: 128_000,
+            },
+          },
+        }),
+      ].join('\n')}\n`,
+      'utf8',
+    );
+    const subRollout2 = join(codexDir, 'rollout-2026-12-31T05-58-00-sub2.jsonl');
+    writeFileSync(
+      subRollout2,
+      `${[
+        JSON.stringify({
+          timestamp: isoAt(-110),
+          type: 'session_meta',
+          payload: {
+            id: 'thr-sub-2',
+            parent_thread_id: 'thr-own-1',
+            source: { subagent: 'review' },
+          },
+        }),
+        JSON.stringify({
+          timestamp: isoAt(-10),
+          type: 'event_msg',
+          payload: {
+            type: 'token_count',
+            info: {
+              total_token_usage: { total_tokens: 95_000, output_tokens: 900 },
+              last_token_usage: {
+                input_tokens: 190_000,
+                output_tokens: 900,
+                total_tokens: 190_900,
+              },
+              model_context_window: 128_000,
+            },
+          },
+        }),
+      ].join('\n')}\n`,
+      'utf8',
+    );
+    symlinkSync(rolloutPath, join(procRoot, '5102', 'fd', '9'));
+    symlinkSync(subRollout1, join(procRoot, '5102', 'fd', '10'));
+    symlinkSync(subRollout2, join(procRoot, '5103', 'fd', '4'));
+
+    // 4. Codex PID 5201 holding ONLY sub-agent rollouts (0 own records) -> not reported.
+    writeProcStat(procRoot, 5201, { comm: 'codex-only-subs', ppid: 1, startTicks: '55601' });
+    symlinkSync(subRollout1, join(procRoot, '5201', 'fd', '5'));
+    symlinkSync(subRollout2, join(procRoot, '5201', 'fd', '6'));
+
+    // 5. Codex PID 5301 holding TWO own rollouts (>1 own records) -> not reported.
+    const ownRollout2 = join(codexDir, 'rollout-2026-12-31T05-59-00-own2.jsonl');
+    writeFileSync(
+      ownRollout2,
+      `${[
+        JSON.stringify({
+          timestamp: isoAt(-90),
+          type: 'session_meta',
+          payload: { id: 'thr-own-2', source: 'cli' },
+        }),
+        codexLines[2],
+      ].join('\n')}\n`,
+      'utf8',
+    );
+    writeProcStat(procRoot, 5301, { comm: 'codex-two-own', ppid: 1, startTicks: '55701' });
+    symlinkSync(rolloutPath, join(procRoot, '5301', 'fd', '5'));
+    symlinkSync(ownRollout2, join(procRoot, '5301', 'fd', '6'));
+
+    // 6. Codex PID 5401 whose rollout line 1 exceeds 64 KB -> bounded 64 KB read rejects it cleanly.
+    const oversizeRollout = join(codexDir, 'rollout-2026-12-31T05-59-30-oversize.jsonl');
+    writeFileSync(
+      oversizeRollout,
+      `${[
+        JSON.stringify({
+          timestamp: isoAt(-80),
+          type: 'session_meta',
+          payload: { id: 'thr-over', source: 'cli', blob: 'z'.repeat(70_000) },
+        }),
+        codexLines[2],
+      ].join('\n')}\n`,
+      'utf8',
+    );
+    writeProcStat(procRoot, 5401, { comm: 'codex-oversize', ppid: 1, startTicks: '55801' });
+    symlinkSync(oversizeRollout, join(procRoot, '5401', 'fd', '5'));
+
+    // 7. Unmatched Antigravity PID 6101 (alive, no Claude session, no Codex rollout fd) -> not reported.
     writeProcStat(procRoot, 6101, { comm: 'agy', startTicks: '66601' });
 
     // Execute the real POSIX `sh -c` script passing PIDs directly after script (so $0 is PID 4101!).
     const proc = Bun.spawnSync(
-      ['sh', '-c', AGENT_USAGE_SH_SCRIPT, '4101', '4102', '5101', '6101', '9999'],
+      [
+        'sh',
+        '-c',
+        AGENT_USAGE_SH_SCRIPT,
+        '4101',
+        '4102',
+        '5101',
+        '5201',
+        '5301',
+        '5401',
+        '6101',
+        '9999',
+      ],
       {
         env: {
           ...process.env,
@@ -383,11 +513,12 @@ describe('io/agent-usage sh filter and record isolation', () => {
     const claudeAnswers: readonly RecentAnswerTokens[] = claudeRec?.recentAnswers ?? [];
     expect(formatOutputRateLabel(claudeAnswers, nowMs)).toBe('3 tok/s out (5m)');
 
-    // Codex 5101: context = 110,500, capacity = 258,400, 5m output tokens = 1,500 (deduped) -> 5 tok/s.
+    // Codex 5101: context = 110,500, capacity = 258,400 (from own rollout only!),
+    // 5m output tokens = 1,500 (own deduped) + 600 (sub1) + 900 (sub2) = 3,000 -> 10 tok/s.
     const codexRec = parsed.get(5101);
     expect(codexRec?.contextUsed).toBe(110_500);
     expect(codexRec?.contextCapacity).toBe(258_400);
-    expect(formatOutputRateLabel(codexRec?.recentAnswers ?? [], nowMs)).toBe('5 tok/s out (5m)');
+    expect(formatOutputRateLabel(codexRec?.recentAnswers ?? [], nowMs)).toBe('10 tok/s out (5m)');
   });
 });
 
@@ -674,6 +805,134 @@ describe('io/agent-usage poller, switch, Windows fallback, and view projection',
     expect(stripText).toContain('50%');
     expect(stripText).toContain('38');
     expect(stripText).toContain('18');
+
+    // Coverage breakdown categorizes reporting vs Windows vs unavailable host vs Codex background service.
+    const coverage = summarizeAgentUsageCoverage(snap, idx, poller.statusSnapshot());
+    expect(coverage.reportingCount).toBe(2);
+    expect(coverage.notReportingCount).toBe(2);
+    expect(coverage.rows.map((r) => r.key)).toEqual(['reporting', 'windows', 'unavailable']);
+
+    // Flipping off via setEnabled clears records immediately and persists enabled: false.
+    poller.setEnabled(false, input, host);
+    await flush();
+    expect(poller.isEnabled()).toBe(false);
+    expect(await loadAgentUsageEnabled(deps)).toBe(false);
+    expect(poller.overlaysAt(nowMs)?.get('t1')?.contextUsed).toBeNull();
+
+    poller.close();
+  });
+
+  test('keeps Off in force across two periodic config checks when saving Off fails over an enabled file, starts zero scripts, and clears failure on retrySave', async () => {
+    const appHomeDir = '/virtual-herdr-home';
+    const configPath = resolveAgentUsageConfigPath(appHomeDir);
+    const files = new Map<string, string>([
+      [configPath, `{"version":${AGENT_USAGE_CONFIG_VERSION},"enabled":true}\n`],
+    ]);
+    let nowMs = 1_798_800_000_000;
+    let failWrites = false;
+    const hcCalls: string[][] = [];
+    const execCalls: string[] = [];
+
+    const deps: AgentUsagePollerDeps = {
+      appHome: () => appHomeDir,
+      isChecking: () => false,
+      isVisible: () => true,
+      isDemoMode: () => false,
+      localPlatform: () => 'linux',
+      readTextFile: (path) => Promise.resolve(files.get(path) ?? null),
+      writeTextFile: (path, text) => {
+        if (failWrites) {
+          return Promise.reject(new Error('EROFS: read-only file system'));
+        }
+        files.set(path, text);
+        return Promise.resolve(null);
+      },
+      hc: (args) => {
+        hcCalls.push(args);
+        return Promise.resolve({
+          code: 0,
+          stdout: JSON.stringify({ created_ms: nowMs - 60_000, foreground: { pid: 4101 } }),
+          stderr: '',
+        });
+      },
+      exec: (cmd) => {
+        execCalls.push(cmd);
+        return Promise.resolve({
+          code: 0,
+          stdout: `4101 ${nowMs - 5_000} 142000 - ${nowMs - 10_000}:9000\n`,
+          stderr: '',
+        });
+      },
+      now: () => nowMs,
+    };
+
+    const input: LiveInput = {
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [
+        {
+          id: 'sp-1',
+          name: 'Core',
+          named: true,
+          folder: '/work',
+          machine: null,
+          branch: 'main',
+          active: true,
+        },
+      ],
+      agents: [],
+      panes: [],
+      terminals: [makeTerminal({ address: 't1', app: 'claude-code', spaceLabel: 'sp-1' })],
+    };
+
+    const poller = new AgentUsagePoller(deps);
+    const { host, flush } = makeImmediateHost(() => {});
+
+    // Initial poll reads enabled: true from disk and polls once.
+    expect(poller.maybePoll(input, host)).toBe(true);
+    await flush();
+    expect(poller.isEnabled()).toBe(true);
+    expect(execCalls).toHaveLength(1);
+
+    // Switch Off while writes fail -> disk file stays enabled: true, but in-window choice is locked Off!
+    failWrites = true;
+    poller.setEnabled(false, input, host);
+    await flush();
+    expect(poller.isEnabled()).toBe(false);
+    expect(poller.hasSaveFailure()).toBe(true);
+    expect(poller.statusSnapshot().saveFailed).toBe(true);
+    expect(files.get(configPath)).toContain('"enabled":true');
+
+    const hcAfterOff = hcCalls.length;
+    const execAfterOff = execCalls.length;
+
+    // Config check #1 (+30s) with enabled file still on disk: stays Off and runs ZERO hc or sh calls.
+    nowMs += 30_000;
+    expect(poller.maybePoll(input, host)).toBe(true);
+    await flush();
+    expect(poller.isEnabled()).toBe(false);
+    expect(hcCalls).toHaveLength(hcAfterOff);
+    expect(execCalls).toHaveLength(execAfterOff);
+
+    // Config check #2 (+60s) with enabled file still on disk: stays Off and runs ZERO hc or sh calls.
+    nowMs += 30_000;
+    expect(poller.maybePoll(input, host)).toBe(true);
+    await flush();
+    expect(poller.isEnabled()).toBe(false);
+    expect(hcCalls).toHaveLength(hcAfterOff);
+    expect(execCalls).toHaveLength(execAfterOff);
+
+    // Failed retry keeps saveFailed true; succeeding retry clears saveFailed and writes enabled: false.
+    poller.retrySave(host);
+    await flush();
+    expect(poller.hasSaveFailure()).toBe(true);
+
+    failWrites = false;
+    poller.retrySave(host);
+    await flush();
+    expect(poller.hasSaveFailure()).toBe(false);
+    expect(poller.statusSnapshot().saveFailed).toBe(false);
+    expect(poller.isEnabled()).toBe(false);
+    expect(files.get(configPath)).toContain('"enabled":false');
 
     poller.close();
   });

@@ -184,11 +184,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Settings About page (650x535)',
-    '2eaddd00331ab15cbb254e0cfb3d767724118230d793ffa1fb258ec69fea5b2f',
+    '0e4597c603e4adf0a6b00506f48c7b5d8397cb3ed6156ef4e66d017e2eceb3f8',
   ],
   [
     'Settings About page (1280x800)',
-    'ceb17ef8752eda24d62baf5ec48ae270e246cb3e9117126f731840feca5f0cef',
+    'f7c1bf8219a1e00ee1cfb6547a56c09583c8605e373bdd555ade186874cf3136',
   ],
   [
     'Left rail Factory card (wide)',

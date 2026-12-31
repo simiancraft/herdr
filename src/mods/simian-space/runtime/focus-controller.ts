@@ -80,6 +80,9 @@ export interface FocusControllerDeps {
   dispatch: (action: NavAction, cx: Context) => void;
   onResetClickSuppression: () => void;
   openUrl?: (url: string, cx: Context) => { readonly error: string | null };
+  onToggleAgentUsage?: (cx: Context) => void;
+  onRetrySaveAgentUsage?: (cx: Context) => void;
+  hasAgentUsageSaveFailure?: () => boolean;
   canvasFocus?: CanvasTabFocusBridge;
 }
 
@@ -250,6 +253,7 @@ export class FocusController {
       railWidth: budget.railWidth,
       canvasWidth: budget.canvasWidth,
       canvasHeight: budget.canvasHeight,
+      agentUsageSaveFailed: this.deps.hasAgentUsageSaveFailure?.() === true,
     });
   }
 
@@ -311,6 +315,14 @@ export class FocusController {
     }
     if (target.kind === 'about-open-link') {
       this.openAboutLink(target.targetId, source, cx);
+      return;
+    }
+    if (target.kind === 'toggle-agent-usage') {
+      this.deps.onToggleAgentUsage?.(cx);
+      return;
+    }
+    if (target.kind === 'retry-save-agent-usage') {
+      this.deps.onRetrySaveAgentUsage?.(cx);
       return;
     }
     const navAction = focusTargetToNavAction(target);

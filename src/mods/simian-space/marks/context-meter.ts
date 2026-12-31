@@ -10,6 +10,7 @@ export function contextMeter(
   used: number | null,
   capacity: number | null,
   compact = false,
+  usage: 'off' | 'on' = 'on',
 ): NativeElement {
   const band = contextBand(used, capacity);
   const ratioKnown = band !== 'unknown' && used !== null && capacity !== null;
@@ -25,7 +26,9 @@ export function contextMeter(
     ? `${formatTokens(used)} / ${formatTokens(capacity)}`
     : absoluteOnly
       ? formatTokens(used)
-      : 'Unknown';
+      : usage === 'off'
+        ? 'Off'
+        : 'Unknown';
 
   return segmentedProgress(t, {
     segments,
