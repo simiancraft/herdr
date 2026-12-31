@@ -5040,7 +5040,7 @@ function chunk(type, data) {
 }
 
 // src/mods/simian-space/model/planet/bake.ts
-var PLANET_BAKE_VERSION = "relief-1";
+var PLANET_BAKE_VERSION = "relief-2";
 function createPlanetBake(definition, width = 256, clock = Date.now, options = {}) {
   range(width, 32, 2048, "Texture width");
   if (width % 2 !== 0) throw new RangeError("Texture width must be an even integer");
@@ -5297,7 +5297,7 @@ function createPlanetSphereBake(definition, size2, clock = Date.now) {
       }
     }
     yield;
-    const mapPng = encodeRgbaPng(size2, size2, map);
+    const mapPng = yield* encodePngRows(size2, size2, map);
     const placeholder = encodeRgbaPng(1, 1, new Uint8Array(4));
     output = { size: size2, map: mapPng, light: placeholder, air: placeholder, glint: placeholder };
   }

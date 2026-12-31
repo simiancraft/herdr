@@ -12,6 +12,7 @@ import { planetPresets } from '../../../../../src/mods/simian-space/model/planet
 // Keep old pixel fixtures. New pixels require a new version and a new digest entry.
 // periodic-1 migrated from compressed bytes without changing its pixel contract.
 const fixtures: Readonly<Record<string, string>> = {
+  'relief-2': 'ea4a156a91a2055dce3e3cf492fd779fc2d3b3a5001e92c5cdb7bbf910082cb6',
   'relief-1': 'ea4a156a91a2055dce3e3cf492fd779fc2d3b3a5001e92c5cdb7bbf910082cb6',
   'border-1': '8f930169d7a4ee1964a2da62e8c8059adcd92a22b9a0ffce2f5eef490c260005',
   'weather-1': 'b61088404d71aab6ace5859e20074444962e1f8dabafef37380af43bbd9ce781',
