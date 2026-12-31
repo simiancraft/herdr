@@ -35112,7 +35112,13 @@ var titles = /* @__PURE__ */ new Map([
   ["Viewport", ["viewport", 8.2265]],
   ["Flow Graph", ["flow-graph", 10.1979]],
   ["Image Cropper", ["image-cropper", 13.4702]],
-  ["Line Chart", ["line-chart", 9.8423]]
+  ["Line Chart", ["line-chart", 9.8423]],
+  ["Area Chart", ["area-chart", 10.122]],
+  ["Bar Chart", ["bar-chart", 9.0387]],
+  ["Pie Chart", ["pie-chart", 8.8333]],
+  ["Radar Chart", ["radar-chart", 11.2634]],
+  ["Radial Chart", ["radial-chart", 12.1935]],
+  ["Preferences", ["preferences", 11.4751]]
 ]);
 function displayTitle(label2, height, color2) {
   const asset = titles.get(label2);
@@ -37262,6 +37268,17 @@ function alertDialog(t) {
   });
 }
 
+// src/lib/simian-herdr-ui/skins/simian-space/area-chart.ts
+function areaChart(t) {
+  const { square, plate, label: label2, caption } = surfacePaint(t);
+  return paintParts(buildNeutralAreaChartSkin(t), {
+    root: { ...plate, bg: t.colors.glass },
+    plotFrame: { ...square, bg: t.colors.veil },
+    tooltipSlot: label2,
+    empty: caption
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/autocomplete.ts
 function autocomplete(t) {
   const { square, label: label2, caption, panel: panel3 } = surfacePaint(t);
@@ -37403,6 +37420,18 @@ function badge2(t) {
       }
     }
   };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/bar-chart.ts
+function barChart(t) {
+  const { square, plate, label: label2, caption } = surfacePaint(t);
+  return paintParts(buildNeutralBarChartSkin(t), {
+    root: { ...plate, bg: t.colors.glass },
+    plotFrame: { ...square, bg: t.colors.veil },
+    legendItem: label2,
+    tooltipSlot: label2,
+    empty: caption
+  });
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/breadcrumb.ts
@@ -38835,6 +38864,19 @@ function panel2(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/simian-space/pie-chart.ts
+function pieChart(t) {
+  const { square, plate, label: label2, caption } = surfacePaint(t);
+  return paintParts(buildNeutralPieChartSkin(t), {
+    root: { ...plate, bg: t.colors.glass },
+    plotFrame: { ...square, bg: t.colors.veil },
+    legend: { maxWidth: 390 },
+    legendItem: label2,
+    tooltipSlot: label2,
+    empty: caption
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/popover.ts
 function popover(t) {
   const { square, title, label: label2, rule, caption, panel: panel3 } = surfacePaint(t);
@@ -38847,6 +38889,17 @@ function popover(t) {
     footer: label2,
     trigger: square,
     close: square
+  });
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/preferences.ts
+function preferences(t) {
+  const { square, plate, label: label2, rule } = surfacePaint(t);
+  return paintParts(buildNeutralPreferencesSkin(t), {
+    root: { ...plate, bg: t.colors.glass, maxWidth: 740 },
+    groupBody: label2,
+    settingRow: { ...square, ...rule },
+    dirtyIndicator: label2
   });
 }
 
@@ -38919,6 +38972,31 @@ function progress(t) {
       }
     }
   };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/radar-chart.ts
+function radarChart(t) {
+  const { square, plate, label: label2, caption } = surfacePaint(t);
+  return paintParts(buildNeutralRadarChartSkin(t), {
+    root: { ...plate, bg: t.colors.glass },
+    plotFrame: { ...square, bg: t.colors.veil },
+    legendItem: label2,
+    tooltipSlot: label2,
+    empty: caption
+  });
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/radial-chart.ts
+function radialChart(t) {
+  const { square, plate, label: label2, caption } = surfacePaint(t);
+  return paintParts(buildNeutralRadialChartSkin(t), {
+    root: { ...plate, bg: t.colors.glass },
+    plotFrame: { ...square, bg: t.colors.veil },
+    legend: { maxWidth: 390 },
+    legendItem: label2,
+    tooltipSlot: label2,
+    empty: caption
+  });
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/radio.ts
@@ -40373,6 +40451,12 @@ var SIMIAN_SPACE_SKIN = defineSkin({
     checkbox,
     tabs,
     table,
+    "area-chart": areaChart,
+    "bar-chart": barChart,
+    "pie-chart": pieChart,
+    "radar-chart": radarChart,
+    "radial-chart": radialChart,
+    preferences,
     "chart-tooltip": chartTooltip,
     sparkline,
     viewport,
