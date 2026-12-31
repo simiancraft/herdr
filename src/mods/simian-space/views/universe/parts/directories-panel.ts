@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import type { Body } from '../../../model/types.ts';
 import { card } from '../../../ui/card.ts';
 import { emptyState } from '../../../ui/empty.ts';
@@ -67,6 +68,7 @@ function renderDirectoryTile(
       trimmedPath.length > 0
         ? tailLine(t, trimmedPath, { size: TEXT_SIZE.lead, color: t.text })
         : div()
+            .font_family(HEADING_FONT)
             .text_size(TEXT_SIZE.lead)
             .text_color(t.text)
             .truncate()

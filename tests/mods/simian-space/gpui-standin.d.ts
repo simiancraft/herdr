@@ -53,6 +53,8 @@ declare module 'gpui-kit' {
     items_stretch(): this;
     justify_between(): this;
     justify_center(): this;
+    text_center(): this;
+    text_right(): this;
     gap(px: number): this;
     mt(px: number): this;
     p(px: number): this;

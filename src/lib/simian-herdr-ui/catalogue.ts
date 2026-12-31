@@ -8,16 +8,23 @@
  */
 
 import { ACCORDION_CATALOGUE_ENTRY } from './components/accordion/scene.ts';
+import { AVATAR_CATALOGUE_ENTRY } from './components/avatar/scene.ts';
 import { BUTTON_CATALOGUE_ENTRY } from './components/button/scene.ts';
 import { CHECKBOX_CATALOGUE_ENTRY } from './components/checkbox/scene.ts';
 import { COLLAPSIBLE_CATALOGUE_ENTRY } from './components/collapsible/scene.ts';
 import { METER_CATALOGUE_ENTRY } from './components/meter/scene.ts';
+import { PAGINATION_CATALOGUE_ENTRY } from './components/pagination/scene.ts';
 import { PROGRESS_CATALOGUE_ENTRY } from './components/progress/scene.ts';
+import { RADIO_CATALOGUE_ENTRY } from './components/radio/scene.ts';
+import { RATING_CATALOGUE_ENTRY } from './components/rating/scene.ts';
 import type { KitCatalogueEntry } from './components/scene-types.ts';
+import { SEGMENTED_CONTROL_CATALOGUE_ENTRY } from './components/segmented-control/scene.ts';
 import { SEPARATOR_CATALOGUE_ENTRY } from './components/separator/scene.ts';
+import { SLIDER_CATALOGUE_ENTRY } from './components/slider/scene.ts';
 import { SWITCH_CATALOGUE_ENTRY } from './components/switch/scene.ts';
 import { TABS_CATALOGUE_ENTRY } from './components/tabs/scene.ts';
 import { TOGGLE_CATALOGUE_ENTRY } from './components/toggle/scene.ts';
+import { TOOLBAR_CATALOGUE_ENTRY } from './components/toolbar/scene.ts';
 
 export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   BUTTON_CATALOGUE_ENTRY,
@@ -27,9 +34,16 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   PROGRESS_CATALOGUE_ENTRY,
   TOGGLE_CATALOGUE_ENTRY,
   CHECKBOX_CATALOGUE_ENTRY,
+  RADIO_CATALOGUE_ENTRY,
+  SEGMENTED_CONTROL_CATALOGUE_ENTRY,
   TABS_CATALOGUE_ENTRY,
   SEPARATOR_CATALOGUE_ENTRY,
   COLLAPSIBLE_CATALOGUE_ENTRY,
+  SLIDER_CATALOGUE_ENTRY,
+  AVATAR_CATALOGUE_ENTRY,
+  RATING_CATALOGUE_ENTRY,
+  PAGINATION_CATALOGUE_ENTRY,
+  TOOLBAR_CATALOGUE_ENTRY,
 ];
 
 export const KIT_CATALOGUE_BY_ID: ReadonlyMap<string, KitCatalogueEntry> = new Map(

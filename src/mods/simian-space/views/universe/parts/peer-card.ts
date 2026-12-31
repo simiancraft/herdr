@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { planetVisual } from '../../../bodies/planet-visual.ts';
 import { contextMeter } from '../../../marks/context-meter.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
@@ -208,6 +209,7 @@ function renderPeerTaskPreview(t: UiTokens, planet: Body): NativeElement {
     .w_full()
     .h(TASK_PREVIEW_H_PX)
     .overflow_hidden()
+    .font_family(HEADING_FONT)
     .text_size(TEXT_SIZE.lead)
     .text_color(taskPreview.quiet ? t.textDim : t.text)
     .child(taskPreview.text);

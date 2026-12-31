@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { contextMeter } from '../../../marks/context-meter.ts';
 import { requestKindBadge } from '../../../marks/request-kind-badge.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
@@ -172,6 +173,7 @@ function renderBlockedRequestCallout(t: UiTokens, planet: Body): NativeElement {
           : badgeEl,
       ),
     div()
+      .font_family(HEADING_FONT)
       .text_size(TEXT_SIZE.subhead)
       .text_color(req.known ? t.text : t.textMuted)
       .child(req.text),

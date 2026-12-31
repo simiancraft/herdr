@@ -1,5 +1,5 @@
 import type { ComponentSkinParts } from '../contract.ts';
-import type { KitTokens } from '../tokens.ts';
+import { HEADING_FONT, type KitTokens, READOUT_FONT } from '../tokens.ts';
 import { frame, pending } from './shared.ts';
 
 export function accordion(t: KitTokens): ComponentSkinParts {
@@ -82,11 +82,17 @@ export function accordion(t: KitTokens): ComponentSkinParts {
       densities: { compact: { width: compact.indicator } },
       states: { open: { glyph: { text: '▾' }, textColor: c.foreground }, disabled },
     },
-    identity: { base: { ...fixed, textColor: c.soft }, states: { disabled } },
-    title: { base: { minWidth: 0, flexGrow: 1, truncate: true } },
+    identity: {
+      base: { ...fixed, width: t.control.iconMd, justifyContent: 'center', textColor: c.soft },
+      states: { disabled },
+    },
+    title: { base: { fontFamily: HEADING_FONT, minWidth: 0, flexGrow: 1, truncate: true } },
     count: {
       base: {
         ...fixed,
+        minWidth: s.s32 + s.s4,
+        justifyContent: 'end',
+        fontFamily: READOUT_FONT,
         textColor: c.soft,
         textSize: t.fontSize.sm,
         lineHeight: t.lineHeight.sm,
@@ -97,7 +103,13 @@ export function accordion(t: KitTokens): ComponentSkinParts {
       states: { selected: { textColor: c.foreground }, disabled },
     },
     status: {
-      base: { ...fixed, textSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold },
+      base: {
+        ...fixed,
+        width: t.control.iconSm,
+        justifyContent: 'center',
+        textSize: t.fontSize.sm,
+        fontWeight: t.fontWeight.semibold,
+      },
       tones: {
         neutral: { textColor: c.soft },
         info: { textColor: c.info },

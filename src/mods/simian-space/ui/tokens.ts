@@ -1,5 +1,9 @@
 import type { Color } from 'gpui-kit';
-import { theme } from 'herdr';
+import { window as herdrWindow, theme } from 'herdr';
+
+const platform = typeof herdrWindow === 'function' ? herdrWindow()?.platform : undefined;
+export const HEADING_FONT =
+  platform === 'windows' ? 'Segoe UI' : platform === 'macos' ? 'Helvetica Neue' : 'Ubuntu Sans';
 
 /**
  * Visual design tokens grounded on a dark stellar canvas.

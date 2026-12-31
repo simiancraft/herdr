@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { READOUT_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import { CONTROL, RULE, SPACE } from '../../ui/tokens.ts';
 
@@ -124,6 +125,7 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
     .size_full()
     .overflow_hidden()
     .bg(t.canvasBg)
+    .font_family(READOUT_FONT)
     .border(RULE.hairline)
     .border_color(t.borderStrong)
     .child(zones.skyZone)

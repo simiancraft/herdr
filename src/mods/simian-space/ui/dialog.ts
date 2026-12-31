@@ -1,3 +1,4 @@
+import { HEADING_FONT } from './tokens.ts';
 /**
  * Domain-free modal dialog chrome primitive: full-viewport translucent veil,
  * centered square plate, balanced title strip with dedicated close button,
@@ -48,6 +49,7 @@ export function dialog(t: UiTokens, options: DialogOptions): NativeElement {
         .flex()
         .items_center()
         .justify_center()
+        .font_family(HEADING_FONT)
         .text_size(TEXT_SIZE.title)
         .font_semibold()
         .text_color(t.text)
