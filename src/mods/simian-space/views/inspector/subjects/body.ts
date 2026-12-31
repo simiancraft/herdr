@@ -56,6 +56,8 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
   const recentExchanges = snapshot.exchanges.filter(
     (ex) => ex.fromId === planet.id || ex.toId === planet.id,
   );
+  const receivedTalks24h = snapshot.talks24h?.byReceiver.get(planet.address);
+  const hasTalks24h = receivedTalks24h !== undefined && receivedTalks24h.totalMessages > 0;
   const usage = snapshot.usage ?? 'on';
   const measurements = summarizeBodyMeasurements(planet, usage);
   const hasRelatedWork =
@@ -64,6 +66,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
     planet.processes.length > 0 ||
     (planet.cardNumber !== null && planet.factoryId !== null) ||
     workstation !== null ||
+    hasTalks24h ||
     recentExchanges.length > 0;
 
   const body: NativeElement[] = [
@@ -93,6 +96,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
         moons,
         workstation,
         recentExchanges,
+        ...(hasTalks24h && receivedTalks24h !== undefined ? { receivedTalks24h } : {}),
       }),
     );
   }

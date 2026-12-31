@@ -20,6 +20,7 @@ import type {
   RawTerminal,
   SimianSpaceSnapshot,
   System,
+  TalkReceiverCoverage,
   TimelineEvent,
 } from '../types.ts';
 import type { BodyDraft } from './draft.ts';
@@ -85,6 +86,7 @@ export function buildLiveSnapshot(
   usageByAddress?: ReadonlyMap<string, LiveBodyUsageOverlay>,
   usage: 'off' | 'on' = 'on',
   talks?: readonly HistoryTalk[],
+  talkCoverageByAddress?: ReadonlyMap<string, TalkReceiverCoverage>,
 ): SimianSpaceSnapshot {
   const indexes = indexLiveInputs(input);
   const { bodyMap, statuslessLiveTerminals } = buildBodyDrafts(input, indexes);
@@ -124,7 +126,9 @@ export function buildLiveSnapshot(
   const exchanges =
     activeTalks !== undefined ? buildLiveExchanges(activeTalks, allBodies, nowMs) : [];
   const talks24h =
-    activeTalks !== undefined ? summarizeTalkWindow(activeTalks, allBodies, nowMs) : undefined;
+    activeTalks !== undefined
+      ? summarizeTalkWindow(activeTalks, allBodies, nowMs, undefined, talkCoverageByAddress)
+      : undefined;
 
   return {
     mode: 'live',

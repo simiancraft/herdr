@@ -717,4 +717,247 @@ describe('io/agent-away poller visibility trigger, 15-minute throttle, and obser
 
     poller.close();
   });
+
+  test('collects 24h <hc from=...> talks in the same 8 MB away pass, marks >8 MB readFromMs gaps without merging across unread intervals, and leaks zero text or message length', () => {
+    const root = makeTempDir('simian-away-feed3-');
+    const procRoot = join(root, 'proc');
+    mkdirSync(procRoot, { recursive: true });
+
+    const nowMs = Date.parse('2026-12-31T18:00:00.000Z');
+    const isoAt = (offsetMin: number) => new Date(nowMs + offsetMin * 60_000).toISOString();
+    const markers = [
+      'AWAY_TALK_SECRET_BODY_SHORT_111',
+      'AWAY_TALK_SECRET_BODY_LONG_222',
+      'AWAY_UNREAD_EARLY_PREFIX_333',
+    ];
+
+    const runVariant = (payloadBody: string): string => {
+      const variantHome = makeTempDir('simian-away-feed3-home-');
+      mkdirSync(join(variantHome, '.claude', 'sessions'), { recursive: true });
+      mkdirSync(join(variantHome, '.claude', 'projects', 'proj-away'), { recursive: true });
+      mkdirSync(join(variantHome, '.codex', 'sessions', '2026', '12', '31'), { recursive: true });
+
+      writeFileSync(join(procRoot, '7201_check'), '', 'utf8');
+      mkdirSync(join(procRoot, '7201', 'fd'), { recursive: true });
+      const afterComm = ['S', '1', ...Array.from({ length: 17 }, () => '0'), '720100', '0', '0'];
+      writeFileSync(
+        join(procRoot, '7201', 'stat'),
+        `7201 (claude) ${afterComm.join(' ')}\n`,
+        'utf8',
+      );
+      writeFileSync(
+        join(variantHome, '.claude', 'sessions', '7201.json'),
+        JSON.stringify({ pid: 7201, procStart: '720100', sessionId: 'sess-away-9mb' }),
+        'utf8',
+      );
+
+      // >8 MB Claude record (~9.1 MB): started 22h ago (-1320m), unread early turn + talk at -1200m,
+      // then ~8.3 MB of tail starting at -360m (12:00 UTC) with queue-operation + user echo from t6
+      // and a second talk from t20, plus 1 finished turn at -120m.
+      const pad128k = `${markers[2]}_${'Z'.repeat(131_072)}`;
+      const claudeLines: string[] = [
+        JSON.stringify({
+          timestamp: isoAt(-1320),
+          type: 'user',
+          message: { role: 'user', content: 'initial prompt' },
+        }),
+        JSON.stringify({
+          timestamp: isoAt(-1200),
+          type: 'user',
+          message: { role: 'user', content: `<hc from="t99">${markers[2]}</hc>` },
+        }),
+      ];
+      // ~1.3 MB early padding pushed out of the 8 MB tail.
+      for (let i = 0; i < 10; i += 1) {
+        claudeLines.push(
+          JSON.stringify({ timestamp: isoAt(-1100 + i), type: 'progress', blob: pad128k }),
+        );
+      }
+      // ~8.65 MB (> 8 MiB) tail starting at -360m so first complete line inside the 8 MB tail is -360m!
+      for (let i = 0; i < 66; i += 1) {
+        claudeLines.push(
+          JSON.stringify({ timestamp: isoAt(-360), type: 'progress', blob: pad128k }),
+        );
+      }
+      claudeLines.push(
+        // Queued talk from named sender "t6 architect" + echoed user delivery -> counted ONCE!
+        JSON.stringify({
+          timestamp: isoAt(-180),
+          type: 'queue-operation',
+          operation: 'enqueue',
+          content: `<hc from="t6 architect">${payloadBody}</hc>`,
+        }),
+        JSON.stringify({
+          timestamp: isoAt(-179),
+          type: 'user',
+          message: {
+            role: 'user',
+            content: `<hc from="t6 architect">${payloadBody}</hc>`,
+          },
+        }),
+        // Pasted talk from t20 + mid-prose quoted <hc from="t88"> inside body (t88 must NOT count!).
+        JSON.stringify({
+          timestamp: isoAt(-90),
+          type: 'user',
+          message: {
+            role: 'user',
+            content: `<pasted_content id="1">\n<hc from="t20">${payloadBody} quoted <hc from="t88">nope</hc></hc>\n</pasted_content>`,
+          },
+        }),
+        JSON.stringify({
+          timestamp: isoAt(-60),
+          requestId: 'req-away-tail-1',
+          message: { role: 'assistant', stop_reason: 'end_turn', content: [] },
+        }),
+      );
+      const claudeFile = join(
+        variantHome,
+        '.claude',
+        'projects',
+        'proj-away',
+        'sess-away-9mb.jsonl',
+      );
+      writeFileSync(claudeFile, `${claudeLines.join('\n')}\n`, 'utf8');
+      utimesSync(claudeFile, new Date(nowMs - 60_000), new Date(nowMs - 60_000));
+
+      // Codex live record (PID 7202, <8 MB -> truncated = false, reachedBof = true):
+      mkdirSync(join(procRoot, '7202', 'fd'), { recursive: true });
+      writeFileSync(
+        join(procRoot, '7202', 'stat'),
+        `7202 (codex) ${afterComm.join(' ')}\n`,
+        'utf8',
+      );
+      const codexFile = join(
+        variantHome,
+        '.codex',
+        'sessions',
+        '2026',
+        '12',
+        '31',
+        'rollout-away-talks.jsonl',
+      );
+      writeFileSync(
+        codexFile,
+        `${[
+          JSON.stringify({
+            timestamp: isoAt(-500),
+            type: 'session_meta',
+            payload: { id: 'thr-7202', source: 'cli', parent_thread_id: null },
+          }),
+          JSON.stringify({
+            timestamp: isoAt(-200),
+            type: 'response_item',
+            payload: {
+              type: 'message',
+              role: 'user',
+              content: [{ type: 'input_text', text: `<hc from="t4">${payloadBody}</hc>` }],
+            },
+          }),
+        ].join('\n')}\n`,
+        'utf8',
+      );
+      utimesSync(codexFile, new Date(nowMs - 120_000), new Date(nowMs - 120_000));
+      try {
+        rmSync(join(procRoot, '7202', 'fd', '4'), { force: true });
+      } catch {
+        // ignore
+      }
+      symlinkSync(codexFile, join(procRoot, '7202', 'fd', '4'));
+
+      const proc = Bun.spawnSync(['sh', '-c', AGENT_AWAY_SH_SCRIPT, 'sh', '7201', '7202'], {
+        env: {
+          ...process.env,
+          HOME: variantHome,
+          SIMIAN_PROC_ROOT: procRoot,
+          SIMIAN_NOW_MS: String(nowMs),
+        },
+      });
+      expect(proc.exitCode).toBe(0);
+      expect(proc.stderr.toString('utf8')).toBe('');
+      return proc.stdout.toString('utf8');
+    };
+
+    const shortOut = runVariant(markers[0] ?? '');
+    const longOut = runVariant(`${markers[1] ?? ''}_${'M'.repeat(40_000)}`);
+
+    // Equal output for a short and a 40 KB message text, and zero markers leaked!
+    expect(shortOut).toBe(longOut);
+    for (const marker of markers) {
+      expect(shortOut).not.toContain(marker);
+    }
+
+    const parsed = parseAgentAwayStdout(shortOut);
+    const claudeRec = parsed.find((r) => r.matchedPid === 7201);
+    const codexRec = parsed.find((r) => r.matchedPid === 7202);
+    expect(claudeRec).toBeDefined();
+    expect(codexRec).toBeDefined();
+
+    // >8 MB Claude record: truncated = true, readFromMs === -360m (> recordAtMs === -1320m),
+    // early -1200m talk outside 8 MB was not read, and queued t6 + pasted t20 counted once each!
+    expect(claudeRec?.truncated).toBe(true);
+    expect(claudeRec?.recordAtMs).toBe(nowMs - 1320 * 60_000);
+    expect(claudeRec?.readFromMs).toBe(nowMs - 360 * 60_000);
+    expect(claudeRec?.talks).toEqual([
+      { atMs: nowMs - 180 * 60_000, rawSender: 't6' },
+      { atMs: nowMs - 90 * 60_000, rawSender: 't20' },
+    ]);
+
+    // <8 MB Codex record: truncated = false, readFromMs === recordAtMs, talk from t4 recovered!
+    expect(codexRec?.truncated).toBe(false);
+    expect(codexRec?.readFromMs).toBe(codexRec?.recordAtMs);
+    expect(codexRec?.talks).toEqual([{ atMs: nowMs - 200 * 60_000, rawSender: 't4' }]);
+
+    // Build history deltas on remote machine "east": bare "t4" inherits "east/t4", readFromMs is persisted,
+    // and non-overlapping read stretches stay separate in mergeDayRecords so unread middle stays a gap!
+    const deltas = buildAwayHistoryDayDeltas(
+      'east',
+      parsed,
+      new Map([
+        [7201, { address: 'east/t1', createdMs: nowMs - 1320 * 60_000 }],
+        [7202, { address: 'east/t2', createdMs: nowMs - 500 * 60_000 }],
+      ]),
+    );
+    const allTalks = deltas.flatMap((d) => d.talks ?? []);
+    expect(allTalks).toContainEqual({
+      atMs: nowMs - 200 * 60_000,
+      from: 'east/t4',
+      to: 'east/t2',
+    });
+    expect(allTalks).toContainEqual({
+      atMs: nowMs - 180 * 60_000,
+      from: 'east/t6',
+      to: 'east/t1',
+    });
+
+    const dateKey = deltas[0]?.date ?? '2026-12-31';
+    const earlierStretch: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date: dateKey,
+      spans: [],
+      changes: [],
+      boardHours: [],
+      readAfterwards: [
+        {
+          machine: 'east',
+          software: 'claude-code',
+          state: 'live',
+          terminal: 't1',
+          startMs: nowMs - 1320 * 60_000,
+          recordAtMs: nowMs - 1320 * 60_000,
+          readFromMs: nowMs - 1320 * 60_000,
+          lastAtMs: nowMs - 800 * 60_000,
+          turns: [{ atMs: nowMs - 900 * 60_000, durationMs: 4_000 }],
+          questions: [],
+        },
+      ],
+    };
+    const mergedWithGap = mergeDayRecords(earlierStretch, deltas[0] as HistoryDayRecord);
+    const t1Stretches = (mergedWithGap.readAfterwards ?? []).filter((r) => r.terminal === 't1');
+    // [-1320m, -800m] and [-360m, -60m] have an unread gap (-800m .. -360m), so they remain 2 distinct stretches!
+    expect(t1Stretches).toHaveLength(2);
+    const roundTripped = parseDayRecord(JSON.parse(serializeDayRecordBounded(mergedWithGap).text));
+    expect(
+      (roundTripped?.readAfterwards ?? []).find((r) => r.readFromMs === nowMs - 360 * 60_000),
+    ).toBeDefined();
+  });
 });

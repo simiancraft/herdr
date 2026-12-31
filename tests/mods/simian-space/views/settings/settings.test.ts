@@ -403,7 +403,7 @@ describe('Settings screen and sections', () => {
         ' ',
       );
       expect(dataText).toContain('Token and context numbers');
-      expect(dataText).toContain('last 256 KB');
+      expect(dataText).toContain('256 KB blocks');
       expect(dataText).toContain('never leave the filter script');
       expect(dataText).toContain('shared background service');
       expect(dataText).toContain('Off · 0 of 2 agents reporting');

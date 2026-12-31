@@ -81,6 +81,11 @@ export interface HistoryAfterwardsRecord {
   readonly terminal: string | null;
   readonly startMs: number | null;
   readonly recordAtMs: number;
+  /**
+   * Epoch ms from which this record was actually read (`> recordAtMs` when truncated at the
+   * 8 MB per-record tail cap). Before `readFromMs`, the record was not read and is a gap.
+   */
+  readonly readFromMs?: number;
   readonly lastAtMs: number;
   readonly turns: readonly HistoryAfterwardsTurn[];
   readonly questions: readonly number[];

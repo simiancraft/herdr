@@ -6,6 +6,8 @@ import {
   AGENT_USAGE_CONFIG_REL_PATH,
   AGENT_USAGE_CONFIG_VERSION,
   AGENT_USAGE_FIRST_LINE_BYTES,
+  AGENT_USAGE_MAX_RECORD_BYTES,
+  AGENT_USAGE_MAX_TOTAL_BYTES,
   AGENT_USAGE_POLL_INTERVAL_MS,
   AGENT_USAGE_RATE_WINDOW_MS,
   AGENT_USAGE_SH_SCRIPT,
@@ -13,6 +15,7 @@ import {
   AgentUsagePoller,
   type AgentUsagePollerDeps,
   formatOutputRateLabel,
+  formatPerMinuteTokenRate,
   type HcTerminalMeta,
   loadAgentUsageEnabled,
   type ParsedPidUsageRecord,
@@ -27,11 +30,13 @@ import {
 } from '../../../../src/mods/simian-space/io/agent-usage.ts';
 import type { FactoryLoaderHost } from '../../../../src/mods/simian-space/io/factory-loader.ts';
 import { bodyActions } from '../../../../src/mods/simian-space/model/actions.ts';
+import { reportedTokenRate } from '../../../../src/mods/simian-space/model/body/orbit-rate.ts';
 import {
   hasReportedContext,
   summarizeBodyMeasurements,
   TERMINAL_AGE_TOOLTIP,
 } from '../../../../src/mods/simian-space/model/format/agent.ts';
+import { formatClock } from '../../../../src/mods/simian-space/model/format/time.ts';
 import { summarizeAgentUsageCoverage } from '../../../../src/mods/simian-space/model/format/usage.ts';
 import {
   mergeDayRecords,
@@ -183,10 +188,11 @@ describe('io/agent-usage sh filter and record isolation', () => {
       'utf8',
     );
 
-    // Build an ancient >280 KB head before the final 256 KB window: a usage entry followed by
-    // 275 KB of non-usage conversation lines so any reader scanning >256 KB would wrongly see 999,999.
+    // Build an ancient >280 KB head older than the 5-minute window (-900s and -500s) so the
+    // backward 256 KB block reader sees -500s (< -330s cutoff) in Block 0's first complete line
+    // and stops after one 256 KB block without scanning the ancient head.
     const ancientUsageLine = JSON.stringify({
-      timestamp: isoAt(-10),
+      timestamp: isoAt(-900),
       requestId: 'req-beyond-256kb',
       isSidechain: false,
       message: {
@@ -201,7 +207,7 @@ describe('io/agent-usage sh filter and record isolation', () => {
       },
     });
     const fillerUserLine = JSON.stringify({
-      timestamp: isoAt(-100),
+      timestamp: isoAt(-500),
       type: 'user',
       text: `${markers[5]} ${'x'.repeat(8000)}`,
     });
@@ -528,7 +534,300 @@ describe('io/agent-usage sh filter and record isolation', () => {
     const codexRec = parsed.get(5101);
     expect(codexRec?.contextUsed).toBe(110_500);
     expect(codexRec?.contextCapacity).toBe(258_400);
+    expect(codexRec?.windowCovered).toBe(true);
     expect(formatOutputRateLabel(codexRec?.recentAnswers ?? [], nowMs)).toBe('10 tok/s out (5m)');
+  });
+
+  test('reads 3 MB within 5m for the full sum, flags 20 MB within 5m as at least, extracts new/cached input with null for missing fields, and leaks zero markers or lengths', () => {
+    expect(AGENT_USAGE_MAX_RECORD_BYTES).toBe(8 * 1024 * 1024);
+    expect(AGENT_USAGE_MAX_TOTAL_BYTES).toBe(64 * 1024 * 1024);
+
+    const root = makeTempDir('simian-usage-feed3-');
+    const homeDir = join(root, 'home');
+    const procRoot = join(root, 'proc');
+    mkdirSync(join(homeDir, '.claude', 'sessions'), { recursive: true });
+    mkdirSync(join(homeDir, '.claude', 'projects', 'proj-busy'), { recursive: true });
+    mkdirSync(join(homeDir, '.codex', 'sessions', '2026', '12', '31'), { recursive: true });
+    mkdirSync(procRoot, { recursive: true });
+
+    const nowMs = Date.parse('2026-12-31T16:00:00.000Z');
+    const isoAt = (offsetSec: number) => new Date(nowMs + offsetSec * 1000).toISOString();
+    const secretMarkers = [
+      'SECRET_3MB_TOOL_DUMP_ALPHA_711',
+      'SECRET_20MB_IMAGE_PAYLOAD_BETA_822',
+      'SECRET_CODEX_MISSING_CACHE_GAMMA_933',
+    ];
+
+    // 1. PID 6101 (Claude): ~3.1 MB written within the last 5 minutes, preceded by an older line at -600s.
+    //    Contains 10 answers spread across the 3.1 MB: each has newInput = 1000 (400 + 600), cachedInput = 5000, output = 1000.
+    //    Full 5m sum MUST be: Read = 60,000 tokens (12k/min), Written = 10,000 tokens (2k/min), windowCovered = true!
+    writeProcStat(procRoot, 6101, { comm: 'claude', startTicks: '610100' });
+    writeFileSync(
+      join(homeDir, '.claude', 'sessions', '6101.json'),
+      JSON.stringify({ pid: 6101, procStart: '610100', sessionId: 'sess-3mb' }),
+      'utf8',
+    );
+    const pad32k = `${secretMarkers[0]}_${'A'.repeat(32_000)}`;
+    const lines3mb: string[] = [
+      JSON.stringify({
+        timestamp: isoAt(-600),
+        type: 'user',
+        message: { role: 'user', content: pad32k },
+      }),
+      // Early talk 2.9 MB from the end of the file (missed under a 256 KB fixed tail, caught now!).
+      JSON.stringify({
+        timestamp: isoAt(-280),
+        type: 'user',
+        message: {
+          role: 'user',
+          content: `<hc from="t6">${secretMarkers[0]} early order</hc>`,
+        },
+      }),
+    ];
+    for (let i = 0; i < 10; i += 1) {
+      lines3mb.push(
+        JSON.stringify({
+          timestamp: isoAt(-270 + i * 25),
+          requestId: `req-3mb-${i}`,
+          isSidechain: false,
+          message: {
+            role: 'assistant',
+            content: secretMarkers[0],
+            usage: {
+              input_tokens: 400,
+              cache_creation_input_tokens: 600,
+              cache_read_input_tokens: 5_000,
+              output_tokens: 1_000,
+            },
+          },
+        }),
+      );
+      // 10 * ~315 KB = ~3.15 MB inside the 5-minute window.
+      for (let j = 0; j < 10; j += 1) {
+        lines3mb.push(
+          JSON.stringify({
+            timestamp: isoAt(-269 + i * 25),
+            type: 'progress',
+            blob: pad32k,
+          }),
+        );
+      }
+    }
+    const path3mb = join(homeDir, '.claude', 'projects', 'proj-busy', 'sess-3mb.jsonl');
+    writeFileSync(path3mb, `${lines3mb.join('\n')}\n`, 'utf8');
+
+    // 2. PID 6102 (Claude): ~20.5 MB written entirely within the last 5 minutes (-240s .. -5s).
+    //    Put 10 answers in the early 12 MB (unreachable beyond the 8 MB per-record cap) and
+    //    5 answers in the final 7 MB (each Read = 12,000 -> 60,000 total in tail = 12k/min; Written = 18,000 -> 60 tok/s).
+    //    Must emit windowCovered = false (0) -> "at least 12k/min" and "at least 60 tok/s out (5m)"!
+    writeProcStat(procRoot, 6102, { comm: 'claude', startTicks: '610200' });
+    writeFileSync(
+      join(homeDir, '.claude', 'sessions', '6102.json'),
+      JSON.stringify({ pid: 6102, procStart: '610200', sessionId: 'sess-20mb' }),
+      'utf8',
+    );
+    const pad128k = `${secretMarkers[1]}_${'B'.repeat(131_072)}`;
+    const lines20mb: string[] = [];
+    for (let i = 0; i < 10; i += 1) {
+      lines20mb.push(
+        JSON.stringify({
+          timestamp: isoAt(-240 + i * 5),
+          requestId: `req-20mb-early-${i}`,
+          isSidechain: false,
+          message: {
+            usage: {
+              input_tokens: 50_000,
+              cache_creation_input_tokens: 0,
+              cache_read_input_tokens: 50_000,
+              output_tokens: 9_000,
+            },
+          },
+        }),
+      );
+      // 10 * 10 * 131 KB = ~13.1 MB in early section.
+      for (let j = 0; j < 10; j += 1) {
+        lines20mb.push(
+          JSON.stringify({ timestamp: isoAt(-239 + i * 5), type: 'progress', blob: pad128k }),
+        );
+      }
+    }
+    for (let i = 0; i < 5; i += 1) {
+      // 5 * 11 * 131 KB = ~7.2 MB in tail section (total ~20.3 MB > 20 MB).
+      for (let j = 0; j < 11; j += 1) {
+        lines20mb.push(
+          JSON.stringify({ timestamp: isoAt(-120 + i * 20), type: 'progress', blob: pad128k }),
+        );
+      }
+      lines20mb.push(
+        JSON.stringify({
+          timestamp: isoAt(-115 + i * 20),
+          requestId: `req-20mb-tail-${i}`,
+          isSidechain: false,
+          message: {
+            usage: {
+              input_tokens: 2_000,
+              cache_creation_input_tokens: 0,
+              cache_read_input_tokens: 10_000,
+              output_tokens: 3_600,
+            },
+          },
+        }),
+      );
+    }
+    const path20mb = join(homeDir, '.claude', 'projects', 'proj-busy', 'sess-20mb.jsonl');
+    writeFileSync(path20mb, `${lines20mb.join('\n')}\n`, 'utf8');
+
+    // 3. PID 6103 (Codex): input minus cached, cached, and missing fields preserved as "-" -> null (never 0).
+    writeProcStat(procRoot, 6103, { comm: 'codex', startTicks: '610300' });
+    const rollout6103 = join(
+      homeDir,
+      '.codex',
+      'sessions',
+      '2026',
+      '12',
+      '31',
+      'rollout-feed3-codex.jsonl',
+    );
+    writeFileSync(
+      rollout6103,
+      `${[
+        JSON.stringify({
+          timestamp: isoAt(-500),
+          type: 'session_meta',
+          payload: { id: 'thr-6103', source: 'cli', parent_thread_id: null },
+        }),
+        // Answer 1: input_tokens = 25,000, cached_input_tokens = 20,000 -> newInput = 5,000, cached = 20,000.
+        JSON.stringify({
+          timestamp: isoAt(-120),
+          type: 'event_msg',
+          payload: {
+            type: 'token_count',
+            info: {
+              model_context_window: 258_400,
+              total_token_usage: { total_tokens: 26_000 },
+              last_token_usage: {
+                input_tokens: 25_000,
+                cached_input_tokens: 20_000,
+                output_tokens: 1_000,
+                total_tokens: 26_000,
+              },
+              note: secretMarkers[2],
+            },
+          },
+        }),
+        // Answer 2: output_tokens + total_tokens only (input_tokens and cached_input_tokens absent -> both null!).
+        JSON.stringify({
+          timestamp: isoAt(-60),
+          type: 'event_msg',
+          payload: {
+            type: 'token_count',
+            info: {
+              model_context_window: 258_400,
+              total_token_usage: { total_tokens: 26_500 },
+              last_token_usage: {
+                output_tokens: 500,
+                total_tokens: 500,
+              },
+            },
+          },
+        }),
+      ].join('\n')}\n`,
+      'utf8',
+    );
+    symlinkSync(rollout6103, join(procRoot, '6103', 'fd', '5'));
+
+    const runScript = () =>
+      Bun.spawnSync(['sh', '-c', AGENT_USAGE_SH_SCRIPT, 'sh', '6101', '6102', '6103'], {
+        env: {
+          ...process.env,
+          HOME: homeDir,
+          SIMIAN_PROC_ROOT: procRoot,
+          SIMIAN_NOW_MS: String(nowMs),
+        },
+      });
+
+    const proc = runScript();
+    const stdout = proc.stdout.toString('utf8');
+    const stderr = proc.stderr.toString('utf8');
+    expect(proc.exitCode).toBe(0);
+    expect(stderr).toBe('');
+    for (const marker of secretMarkers) {
+      expect(stdout).not.toContain(marker);
+      expect(stderr).not.toContain(marker);
+    }
+
+    const parsed = parseAgentUsageStdout(stdout);
+
+    // Verify 3 MB record (PID 6101): full 10 answers summed, windowCovered = true, early talk at -280s recovered!
+    const rec3mb = parsed.get(6101);
+    expect(rec3mb?.windowCovered).toBe(true);
+    expect(rec3mb?.recentAnswers).toHaveLength(10);
+    expect(rec3mb?.recentTalks).toEqual([{ atMs: nowMs - 280_000, rawSender: 't6' }]);
+    const overlay3mb = projectBodyUsageOverlay(rec3mb, nowMs - 600_000, true, nowMs);
+    expect(overlay3mb.rateCovered).toBe(true);
+    expect(overlay3mb.readPerMin).toBe(12_000);
+    expect(overlay3mb.readCachedPerMin).toBe(10_000);
+    expect(overlay3mb.writtenPerMin).toBe(2_000);
+    expect(formatPerMinuteTokenRate(60_000, overlay3mb.rateCovered)).toBe('12k/min');
+
+    // Verify 20 MB record (PID 6102): windowCovered = false (0), rateCovered = false, screen says "at least 12k/min", orbit rate stays numeric!
+    const rec20mb = parsed.get(6102);
+    expect(rec20mb?.windowCovered).toBe(false);
+    expect(rec20mb?.recentAnswers).toHaveLength(5);
+    const overlay20mb = projectBodyUsageOverlay(rec20mb, nowMs - 600_000, true, nowMs);
+    expect(overlay20mb.rateCovered).toBe(false);
+    expect(overlay20mb.readPerMin).toBe(12_000);
+    expect(overlay20mb.readCachedPerMin).toBe(10_000);
+    expect(overlay20mb.writtenPerMin).toBe(3_600);
+    expect(overlay20mb.rateLabel).toBe('at least 60 tok/s out (5m)');
+    expect(reportedTokenRate({ rateLabel: overlay20mb.rateLabel })).toBe(60);
+    expect(formatPerMinuteTokenRate(60_000, overlay20mb.rateCovered)).toBe('at least 12k/min');
+
+    // Verify 0 answers in 5m on a covered record reports 0 (not null), while missing record reports null!
+    const idleOverlay = projectBodyUsageOverlay(
+      {
+        pid: 6199,
+        latestAtMs: nowMs - 600_000,
+        contextUsed: 15_000,
+        contextCapacity: 200_000,
+        recentAnswers: [],
+        windowCovered: true,
+      },
+      nowMs - 900_000,
+      true,
+      nowMs,
+    );
+    expect(idleOverlay).toMatchObject({
+      readPerMin: 0,
+      readCachedPerMin: 0,
+      writtenPerMin: 0,
+      rateCovered: true,
+    });
+    const unreportedOverlay = projectBodyUsageOverlay(undefined, nowMs - 900_000, true, nowMs);
+    expect(unreportedOverlay).toMatchObject({
+      readPerMin: null,
+      readCachedPerMin: null,
+      writtenPerMin: null,
+      rateCovered: true,
+    });
+
+    // Verify Codex input - cached, cached, and missing fields -> null (never 0!).
+    const recCodex = parsed.get(6103);
+    expect(recCodex?.windowCovered).toBe(true);
+    expect(recCodex?.recentAnswers).toEqual([
+      {
+        atMs: nowMs - 120_000,
+        outputTokens: 1_000,
+        newInputTokens: 5_000,
+        cachedInputTokens: 20_000,
+      },
+      {
+        atMs: nowMs - 60_000,
+        outputTokens: 500,
+        newInputTokens: null,
+        cachedInputTokens: null,
+      },
+    ]);
   });
 });
 
@@ -1391,6 +1690,75 @@ describe('io/agent-usage poller, switch, Windows fallback, and view projection',
     expect(savedDays).toHaveLength(1);
     expect(savedDays[0]?.version).toBe(1);
     expect(savedDays[0]?.talks).toHaveLength(5);
+
+    // 4. Ingesting 24h away-pass talks with partial coverage (`readFromMs` > now - 24h, `reachedBof: false`)
+    //    renders `"Messages, 24 h: 12 from t6, 4 from t20 · since HH:MM"` in the agent's inspector,
+    //    and omits `"since"` once byte 0 (`reachedBof: true`) is covered.
+    const partialSinceMs = nowMs - 6 * 3_600_000;
+    const bulkTalks = [
+      ...Array.from({ length: 12 }, (_, idx) => ({
+        atMs: partialSinceMs + (idx + 1) * 60_000,
+        from: 't6',
+        to: 't1',
+      })),
+      ...Array.from({ length: 4 }, (_, idx) => ({
+        atMs: partialSinceMs + (idx + 20) * 60_000,
+        from: 't20',
+        to: 't1',
+      })),
+    ];
+    poller.ingestRecoveredTalks(
+      bulkTalks,
+      new Map([['t1', { readFromMs: partialSinceMs, reachedBof: false }]]),
+    );
+
+    const partialSnap = buildLiveSnapshot(
+      input,
+      nowMs,
+      poller.overlaysAt(nowMs),
+      'on',
+      poller.talksAt(nowMs),
+      poller.talkCoverageAt(),
+    );
+    const partialIdx = indexSnapshot(partialSnap);
+    const t1Body = partialSnap.bodies.find((b) => b.address === 't1');
+    expect(t1Body).toBeDefined();
+    if (t1Body) {
+      const inspNode = renderBodyInspector(
+        {
+          t: uiTokens(),
+          snapshot: partialSnap,
+          index: partialIdx,
+          selection: { kind: 'body', bodyId: t1Body.id },
+          nowMs,
+          expandedLists: new Set(),
+          stationQueueFilter: '',
+          bodyActionsFor: (b: unknown) =>
+            bodyActions(b as Parameters<typeof bodyActions>[0], 'live', false),
+          handlers: {},
+        },
+        t1Body,
+      );
+      const text = collectText(inspNode);
+      expect(text).toContain(
+        `Messages, 24 h: 12 from t6, 4 from t20, 1 from east/t2, 1 from t99, 1 from sender unknown · since ${formatClock(partialSinceMs)}`,
+      );
+    }
+
+    // Once byte 0 of t1's record is covered (`reachedBof: true`), `"since ..."` disappears!
+    poller.ingestRecoveredTalks(
+      [],
+      new Map([['t1', { readFromMs: partialSinceMs - 3_600_000, reachedBof: true }]]),
+    );
+    const fullSnap = buildLiveSnapshot(
+      input,
+      nowMs,
+      poller.overlaysAt(nowMs),
+      'on',
+      poller.talksAt(nowMs),
+      poller.talkCoverageAt(),
+    );
+    expect(fullSnap.talks24h?.byReceiver.get('t1')?.incompleteSinceMs).toBeNull();
 
     poller.close();
   });

@@ -28,12 +28,15 @@ import {
   type HistoryAgentChange,
   type HistoryCoverageSpan,
   type HistoryDayRecord,
+  type HistoryTalk,
+  isValidTalkAddress,
   parseHistoryAgentAddress,
+  resolveTalkSenderAddress,
 } from '../model/history/types.ts';
 import { machineIdOf, machineKeyFromAddress } from '../model/live/draft.ts';
 import { isLiveTerminalState } from '../model/live/parse.ts';
 import { isValidEpochMs } from '../model/time.ts';
-import type { LiveInput } from '../model/types.ts';
+import type { LiveInput, TalkReceiverCoverage } from '../model/types.ts';
 import {
   type HcTerminalMeta,
   loadAgentUsageEnabled,
@@ -49,12 +52,19 @@ export const AGENT_AWAY_MAX_RECORDS = 40;
 export const AGENT_AWAY_MAX_TOTAL_BYTES = 200 * 1024 * 1024;
 export const AGENT_AWAY_DEADLINE_MS = 5_000;
 
-const STRICT_AWAY_LINE_RE =
+const STRICT_AWAY_LEGACY_LINE_RE =
   /^\d+ (?:1|2) \d+ \d+ \d+ (?:-|\d+:(?:-|\d+)(?:,\d+:(?:-|\d+))*) (?:-|\d+(?:,\d+)*)$/;
+const STRICT_AWAY_LINE_RE =
+  /^\d+ (?:1|2) \d+ \d+ \d+ \d+ (?:0|1) (?:-|\d+:(?:-|\d+)(?:,\d+:(?:-|\d+))*) (?:-|\d+(?:,\d+)*) (?:-|\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8})(?:,\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8}))*)$/;
 
 export interface AwayLivePidBinding {
   readonly address: string;
   readonly createdMs: number | null;
+}
+
+interface ParsedAwayRawTalk {
+  readonly atMs: number;
+  readonly rawSender: string | null;
 }
 
 export interface ParsedAwayScriptRecord {
@@ -62,9 +72,12 @@ export interface ParsedAwayScriptRecord {
   readonly software: HistoryAfterwardsSoftware;
   readonly matchedPid: number | null;
   readonly recordAtMs: number;
+  readonly readFromMs: number;
   readonly lastAtMs: number;
+  readonly truncated: boolean;
   readonly turns: readonly HistoryAfterwardsTurn[];
   readonly questions: readonly number[];
+  readonly talks: readonly ParsedAwayRawTalk[];
 }
 
 interface AwayMachineExecInput {
@@ -84,6 +97,10 @@ interface RunAgentAwayDeps {
   readonly mergeAndSaveHistoryDay: (
     delta: HistoryDayRecord,
   ) => Promise<{ readonly saved: boolean }>;
+  readonly onRecoveredTalks?: (
+    talks: readonly HistoryTalk[],
+    coverageByAddress: ReadonlyMap<string, TalkReceiverCoverage>,
+  ) => void;
 }
 
 export interface AgentAwayPollerDeps extends RunAgentAwayDeps {
@@ -119,7 +136,7 @@ esac
 
 if command -v python3 >/dev/null 2>&1; then
   python3 - "$@" 2>/dev/null <<'PY'
-import datetime, glob, json, os, re, subprocess, sys, time
+import datetime, glob, hashlib, json, os, re, subprocess, sys, time
 
 MAX_RECORD_BYTES = 8388608
 FIRST_LINE_BYTES = 65536
@@ -129,6 +146,12 @@ DEADLINE_MONO = time.monotonic() + 4.5
 
 SAFE_SID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 ROLLOUT_RE = re.compile(r"^rollout-.*\.jsonl$")
+TALK_ADDR_RE = re.compile(r"^(?:[A-Za-z0-9._-]{1,64}/)?t[0-9a-z]{1,8}$")
+TALK_WRAP_RE = re.compile(r"(?:\s+|<(?:/)?pasted_content\b[^>]*>|\[(?:Pasted[^\]]*|Image #\d+)\])+")
+TALK_HC_OPEN_RE = re.compile(r"<hc(\s+[^>]*?)?>")
+TALK_FROM_ATTR_RE = re.compile(r"""\bfrom=(?:"([^"]*)"|'([^']*)')""")
+FAST_TS_STR_RE = re.compile(rb'"timestamp"\s*:\s*"([^"]{10,40})"')
+FAST_TS_NUM_RE = re.compile(rb'"timestamp"\s*:\s*(\d{10,16})')
 PROC_ROOT = os.environ.get("SIMIAN_PROC_ROOT") or "/proc"
 HAS_PROC = os.path.isdir(PROC_ROOT)
 IS_DARWIN = sys.platform == "darwin" and not HAS_PROC
@@ -140,6 +163,7 @@ except Exception:
 
 CUTOFF_MS = NOW_MS - 86400000
 MAX_TS_MS = NOW_MS + 60000
+TALK_ECHO_DEDUP_MS = 1800000
 MTIME_CUTOFF_S = (NOW_MS / 1000.0) - 86460.0
 
 def nonneg_int_or_none(v):
@@ -348,6 +372,35 @@ def find_codex_own_record(pid):
             continue
     return own_paths[0] if len(own_paths) == 1 else None
 
+def extract_first_ts_ms(raw_lines):
+    for raw in raw_lines[:32]:
+        s_raw = raw.strip()
+        if not s_raw.startswith(b"{"):
+            continue
+        ms = FAST_TS_STR_RE.search(s_raw)
+        if ms is not None:
+            ts = parse_ts_ms(ms.group(1).decode("ascii", "replace"))
+            if ts is not None:
+                return ts
+        mn = FAST_TS_NUM_RE.search(s_raw)
+        if mn is not None:
+            try:
+                ts = parse_ts_ms(int(mn.group(1)))
+                if ts is not None:
+                    return ts
+            except Exception:
+                pass
+        if len(s_raw) <= FIRST_LINE_BYTES:
+            try:
+                obj = json.loads(s_raw.decode("utf-8", "replace"))
+                if isinstance(obj, dict):
+                    ts = parse_ts_ms(obj.get("timestamp"))
+                    if ts is not None:
+                        return ts
+            except Exception:
+                pass
+    return None
+
 def extract_last_ts_ms(raw_lines):
     for raw in reversed(raw_lines[-10:]):
         s = raw.decode("utf-8", "replace").strip()
@@ -363,11 +416,88 @@ def extract_last_ts_ms(raw_lines):
                 return ts
     return None
 
+def extract_opening_hc_talks(text):
+    if not isinstance(text, str) or "<hc" not in text:
+        return []
+    found = []
+    pos = 0
+    n = len(text)
+    while pos < n:
+        mw = TALK_WRAP_RE.match(text, pos)
+        if mw is not None:
+            pos = mw.end()
+        mt = TALK_HC_OPEN_RE.match(text, pos)
+        if mt is None:
+            break
+        close_idx = text.find("</hc>", mt.end())
+        block_end = close_idx + 5 if close_idx >= 0 else n
+        attrs = mt.group(1) or ""
+        mf = TALK_FROM_ATTR_RE.search(attrs)
+        if mf is not None:
+            raw_val = (mf.group(1) if mf.group(1) is not None else (mf.group(2) or "")).strip()
+            tok0 = raw_val.split()[0] if raw_val else ""
+            sender = tok0 if TALK_ADDR_RE.match(tok0) else "?"
+            digest = hashlib.sha256(text[pos:block_end].encode("utf-8", "replace")).hexdigest()
+            found.append((sender, digest))
+        pos = block_end
+    return found
+
+def extract_claude_opening_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        for blk in content:
+            if not isinstance(blk, dict):
+                continue
+            bt = blk.get("type")
+            if bt == "image":
+                continue
+            if bt == "text" and isinstance(blk.get("text"), str):
+                return blk["text"]
+            return None
+    return None
+
+def extract_codex_opening_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        for blk in content:
+            if not isinstance(blk, dict):
+                continue
+            bt = blk.get("type")
+            if bt in ("input_image", "image"):
+                continue
+            if bt in ("input_text", "text") and isinstance(blk.get("text"), str):
+                return blk["text"]
+            return None
+    return None
+
+def add_deduped_talk(talk_buckets, ts_ms, sender, digest, merge_window_ms):
+    if ts_ms is None or not (CUTOFF_MS <= ts_ms <= MAX_TS_MS):
+        return
+    key = (sender, digest)
+    slots = talk_buckets.setdefault(key, [])
+    for idx, prev_ts in enumerate(slots):
+        if abs(ts_ms - prev_ts) <= merge_window_ms:
+            if ts_ms < prev_ts:
+                slots[idx] = ts_ms
+            return
+    slots.append(ts_ms)
+
+def finalize_talks(talk_buckets):
+    out = []
+    for (sender, _digest), slots in talk_buckets.items():
+        for ts_ms in slots:
+            out.append((ts_ms, sender))
+    out.sort(key=lambda item: (item[0], item[1]))
+    return out
+
 def parse_claude_lines(raw_lines):
     turns = {}
     turn_key_by_uuid = {}
     parent_of_uuid = {}
     questions = {}
+    talk_buckets = {}
     last_turn_key = None
     chain_budget = 0
 
@@ -375,7 +505,13 @@ def parse_claude_lines(raw_lines):
         has_end = b"end_turn" in raw
         has_dur = b"turn_duration" in raw
         has_ask = b"AskUserQuestion" in raw
-        if not (has_end or has_dur or has_ask or chain_budget > 0):
+        has_hc = ((b"<hc" in raw) or (b"\\u003chc" in raw)) and ((b'"user"' in raw) or (b"queue-operation" in raw))
+        if not (has_end or has_dur or has_ask or has_hc or (chain_budget > 0 and len(raw) <= 16384)):
+            if chain_budget > 0:
+                chain_budget -= 1
+                if b'"type":"user"' in raw or b'"type": "user"' in raw:
+                    chain_budget = 0
+                    last_turn_key = None
             continue
         s = raw.decode("utf-8", "replace").strip()
         if not s.startswith("{"):
@@ -387,6 +523,22 @@ def parse_claude_lines(raw_lines):
         if not isinstance(obj, dict) or bool(obj.get("isSidechain")):
             continue
 
+        otype = obj.get("type")
+        if has_hc:
+            if otype == "user":
+                umsg = obj.get("message")
+                cand = extract_claude_opening_text(umsg.get("content")) if isinstance(umsg, dict) else None
+                if cand and "<hc" in cand:
+                    uts = parse_ts_ms(obj.get("timestamp"))
+                    for sender, digest in extract_opening_hc_talks(cand):
+                        add_deduped_talk(talk_buckets, uts, sender, digest, TALK_ECHO_DEDUP_MS)
+            elif otype == "queue-operation" and obj.get("operation") in (None, "enqueue"):
+                cand = extract_claude_opening_text(obj.get("content"))
+                if cand and "<hc" in cand:
+                    qts = parse_ts_ms(obj.get("timestamp"))
+                    for sender, digest in extract_opening_hc_talks(cand):
+                        add_deduped_talk(talk_buckets, qts, sender, digest, TALK_ECHO_DEDUP_MS)
+
         u = obj.get("uuid")
         pu = obj.get("parentUuid")
         if isinstance(u, str) and u and isinstance(pu, str) and pu:
@@ -394,7 +546,7 @@ def parse_claude_lines(raw_lines):
 
         if chain_budget > 0:
             chain_budget -= 1
-            if obj.get("type") == "user":
+            if otype == "user":
                 chain_budget = 0
                 last_turn_key = None
 
@@ -434,7 +586,7 @@ def parse_claude_lines(raw_lines):
                     last_turn_key = tk
                     chain_budget = 12
 
-        if has_dur and obj.get("type") == "system" and obj.get("subtype") == "turn_duration":
+        if has_dur and otype == "system" and obj.get("subtype") == "turn_duration":
             dur = nonneg_int_or_none(obj.get("durationMs"))
             if dur is not None:
                 matched = None
@@ -455,16 +607,18 @@ def parse_claude_lines(raw_lines):
     kept_turns = [t for t in turns.values() if CUTOFF_MS <= t["at_ms"] <= MAX_TS_MS]
     kept_turns.sort(key=lambda x: x["at_ms"])
     kept_questions = sorted(set(questions.values()))
-    return kept_turns, kept_questions
+    return kept_turns, kept_questions, finalize_talks(talk_buckets)
 
 def parse_codex_lines(raw_lines):
     turns = {}
     questions = {}
+    talk_buckets = {}
 
     for idx, raw in enumerate(raw_lines):
         has_tc = b"task_complete" in raw
         has_qu = (b"request_user" in raw) or (b"elicitation" in raw) or (b"approval_request" in raw)
-        if not (has_tc or has_qu):
+        has_hc = (b"response_item" in raw) and (b'"user"' in raw) and ((b"<hc" in raw) or (b"\\u003chc" in raw))
+        if not (has_tc or has_qu or has_hc):
             continue
         s = raw.decode("utf-8", "replace").strip()
         if not s.startswith("{"):
@@ -479,6 +633,14 @@ def parse_codex_lines(raw_lines):
         pl = obj.get("payload")
         if not isinstance(pl, dict):
             continue
+
+        if has_hc and t == "response_item":
+            if pl.get("type") == "message" and pl.get("role") == "user":
+                cand = extract_codex_opening_text(pl.get("content"))
+                if cand and "<hc" in cand:
+                    mts = parse_ts_ms(obj.get("timestamp"))
+                    for sender, digest in extract_opening_hc_talks(cand):
+                        add_deduped_talk(talk_buckets, mts, sender, digest, 0)
 
         if t == "event_msg":
             et = pl.get("type")
@@ -514,7 +676,7 @@ def parse_codex_lines(raw_lines):
 
     kept_turns = sorted(turns.values(), key=lambda x: x["at_ms"])
     kept_questions = sorted(set(questions.values()))
-    return kept_turns, kept_questions
+    return kept_turns, kept_questions, finalize_talks(talk_buckets)
 
 pid_by_realpath = {}
 codex_live_paths = set()
@@ -646,24 +808,41 @@ for mtime, fsize, sw, rp in ordered:
 
     raw_lines = tail_buf.splitlines()
     if sw == 1:
-        turns, questions = parse_claude_lines(raw_lines)
+        turns, questions, talks = parse_claude_lines(raw_lines)
     else:
-        turns, questions = parse_codex_lines(raw_lines)
+        turns, questions, talks = parse_codex_lines(raw_lines)
 
-    if not turns and not questions:
+    matched_pid = pid_by_realpath.get(rp, 0)
+    if not turns and not questions and not talks and matched_pid <= 0:
         continue
 
-    event_times = [t["at_ms"] for t in turns] + list(questions)
-    mtime_ms = max(946684800000, int(mtime * 1000))
-    rec_start = head_ts if head_ts is not None else (min(event_times) if event_times else mtime_ms)
+    event_times = [t["at_ms"] for t in turns] + list(questions) + [ts for ts, _ in talks]
+    tail_first = extract_first_ts_ms(raw_lines)
     tail_last = extract_last_ts_ms(raw_lines)
+    mtime_ms = max(946684800000, int(mtime * 1000))
+    rec_start = (
+        head_ts
+        if head_ts is not None
+        else (tail_first if tail_first is not None else (min(event_times) if event_times else mtime_ms))
+    )
     rec_last = max(
         rec_start,
         tail_last if tail_last is not None else 0,
+        tail_first if tail_first is not None else 0,
         max(event_times) if event_times else 0,
     )
+    if not cut_partial:
+        read_from = rec_start
+        cut_flag = "0"
+    else:
+        raw_rf = (
+            tail_first
+            if tail_first is not None
+            else (min(event_times) if event_times else rec_last)
+        )
+        read_from = min(rec_last, max(rec_start, raw_rf))
+        cut_flag = "1"
 
-    matched_pid = pid_by_realpath.get(rp, 0)
     turns_s = (
         ",".join(
             f"{t['at_ms']}:{t['dur_ms'] if t['dur_ms'] is not None else '-'}"
@@ -673,7 +852,10 @@ for mtime, fsize, sw, rp in ordered:
         else "-"
     )
     quest_s = ",".join(str(q) for q in questions) if questions else "-"
-    sys.stdout.write(f"{opaque_num} {sw} {matched_pid} {rec_start} {rec_last} {turns_s} {quest_s}\n")
+    talks_s = ",".join(f"{ts}:{snd}" for ts, snd in talks) if talks else "-"
+    sys.stdout.write(
+        f"{opaque_num} {sw} {matched_pid} {rec_start} {read_from} {rec_last} {cut_flag} {turns_s} {quest_s} {talks_s}\n"
+    )
 PY
 fi
 exit 0
@@ -687,23 +869,73 @@ export function parseAgentAwayStdout(stdout: string): readonly ParsedAwayScriptR
   const out: ParsedAwayScriptRecord[] = [];
   for (const rawLine of stdout.split(/\r?\n/)) {
     const line = rawLine.trim();
-    if (line.length === 0 || !STRICT_AWAY_LINE_RE.test(line)) {
+    if (line.length === 0) continue;
+    const isNew = STRICT_AWAY_LINE_RE.test(line);
+    const isLegacy = !isNew && STRICT_AWAY_LEGACY_LINE_RE.test(line);
+    if (!(isNew || isLegacy)) continue;
+
+    const parts = line.split(' ');
+    let ordRaw: string | undefined;
+    let swRaw: string | undefined;
+    let pidRaw: string | undefined;
+    let startRaw: string | undefined;
+    let readFromRaw: string | undefined;
+    let lastRaw: string | undefined;
+    let cutFlagRaw: string | undefined;
+    let turnsRaw: string | undefined;
+    let questRaw: string | undefined;
+    let talksRaw: string | undefined;
+
+    if (isNew && parts.length === 10) {
+      [
+        ordRaw,
+        swRaw,
+        pidRaw,
+        startRaw,
+        readFromRaw,
+        lastRaw,
+        cutFlagRaw,
+        turnsRaw,
+        questRaw,
+        talksRaw,
+      ] = parts;
+    } else if (isLegacy && parts.length === 7) {
+      [ordRaw, swRaw, pidRaw, startRaw, lastRaw, turnsRaw, questRaw] = parts;
+      readFromRaw = startRaw;
+      cutFlagRaw = '0';
+      talksRaw = '-';
+    } else {
       continue;
     }
-    const parts = line.split(' ');
-    if (parts.length !== 7) continue;
-    const [ordRaw, swRaw, pidRaw, startRaw, lastRaw, turnsRaw, questRaw] = parts;
-    if (!(ordRaw && swRaw && pidRaw && startRaw && lastRaw && turnsRaw && questRaw)) continue;
+
+    if (
+      !(
+        ordRaw &&
+        swRaw &&
+        pidRaw &&
+        startRaw &&
+        readFromRaw &&
+        lastRaw &&
+        cutFlagRaw &&
+        turnsRaw &&
+        questRaw &&
+        talksRaw
+      )
+    ) {
+      continue;
+    }
 
     const opaqueOrdinal = Number(ordRaw);
     const matchedPidNum = Number(pidRaw);
     const recordAtMs = Number(startRaw);
+    const readFromMs = Number(readFromRaw);
     const lastAtMs = Number(lastRaw);
     if (
       !(
         isPositiveSafeInt(opaqueOrdinal) &&
         isNonNegativeSafeInt(matchedPidNum) &&
         isValidEpochMs(recordAtMs) &&
+        isValidEpochMs(readFromMs) &&
         isValidEpochMs(lastAtMs)
       )
     ) {
@@ -737,16 +969,38 @@ export function parseAgentAwayStdout(stdout: string): readonly ParsedAwayScriptR
       }
     }
 
-    if (turns.length === 0 && questions.length === 0) continue;
+    const talks: ParsedAwayRawTalk[] = [];
+    if (talksRaw !== '-') {
+      for (const pair of talksRaw.split(',')) {
+        const colonIdx = pair.indexOf(':');
+        if (colonIdx <= 0) continue;
+        const tsStr = pair.slice(0, colonIdx);
+        const senderStr = pair.slice(colonIdx + 1);
+        const atMs = Number(tsStr);
+        if (!isValidEpochMs(atMs)) continue;
+        const rawSender = isValidTalkAddress(senderStr) ? senderStr : null;
+        talks.push({ atMs, rawSender });
+      }
+    }
+
+    if (turns.length === 0 && questions.length === 0 && talks.length === 0 && matchedPidNum <= 0) {
+      continue;
+    }
+
+    const clampedLast = Math.max(recordAtMs, lastAtMs);
+    const clampedReadFrom = Math.min(clampedLast, Math.max(recordAtMs, readFromMs));
 
     out.push({
       opaqueOrdinal,
       software,
       matchedPid: matchedPidNum > 0 ? matchedPidNum : null,
       recordAtMs,
-      lastAtMs: Math.max(recordAtMs, lastAtMs),
+      readFromMs: clampedReadFrom,
+      lastAtMs: clampedLast,
+      truncated: cutFlagRaw === '1',
       turns,
       questions,
+      talks,
     });
   }
   return out;
@@ -754,73 +1008,15 @@ export function parseAgentAwayStdout(stdout: string): readonly ParsedAwayScriptR
 
 /**
  * Splits parsed 24-hour script records for one machine across local calendar days,
- * attaching live Herdr terminal addresses where matched and marking non-running
- * records as `'ended'` without inventing any name.
+ * attaching live Herdr terminal addresses where matched, recovering inter-agent talks
+ * for live terminals, and marking non-running records as `'ended'` without inventing names.
  */
 export function buildAwayHistoryDayDeltas(
   machineKey: string | null,
   parsedRecords: readonly ParsedAwayScriptRecord[],
   liveByPid: ReadonlyMap<number, AwayLivePidBinding>,
 ): readonly HistoryDayRecord[] {
-  const byDate = new Map<string, HistoryAfterwardsRecord[]>();
-
-  for (const rec of parsedRecords) {
-    const binding = rec.matchedPid !== null ? liveByPid.get(rec.matchedPid) : undefined;
-    const parsedAddr =
-      binding !== undefined ? parseHistoryAgentAddress(binding.address, binding.createdMs) : null;
-    const machine = parsedAddr !== null ? parsedAddr.machine : machineKey;
-    const terminal = parsedAddr !== null ? parsedAddr.terminal : null;
-    const startMs = parsedAddr !== null ? parsedAddr.startMs : null;
-    const state = terminal !== null ? 'live' : 'ended';
-
-    const turnsByDate = new Map<string, HistoryAfterwardsTurn[]>();
-    for (const turn of rec.turns) {
-      const dateKey = formatLocalDateKey(turn.atMs);
-      const list = turnsByDate.get(dateKey);
-      if (list !== undefined) list.push(turn);
-      else turnsByDate.set(dateKey, [turn]);
-    }
-
-    const questionsByDate = new Map<string, number[]>();
-    for (const qAt of rec.questions) {
-      const dateKey = formatLocalDateKey(qAt);
-      const list = questionsByDate.get(dateKey);
-      if (list !== undefined) list.push(qAt);
-      else questionsByDate.set(dateKey, [qAt]);
-    }
-
-    const dates = new Set<string>([...turnsByDate.keys(), ...questionsByDate.keys()]);
-    for (const dateKey of dates) {
-      const dayTurns = turnsByDate.get(dateKey) ?? [];
-      const dayQuestions = questionsByDate.get(dateKey) ?? [];
-      if (dayTurns.length === 0 && dayQuestions.length === 0) continue;
-      const entry: HistoryAfterwardsRecord = {
-        machine,
-        software: rec.software,
-        state,
-        terminal,
-        startMs,
-        recordAtMs: rec.recordAtMs,
-        lastAtMs: rec.lastAtMs,
-        turns: dayTurns,
-        questions: dayQuestions,
-      };
-      const list = byDate.get(dateKey);
-      if (list !== undefined) list.push(entry);
-      else byDate.set(dateKey, [entry]);
-    }
-  }
-
-  const deltas: HistoryDayRecord[] = [];
-  for (const [date, readAfterwards] of [...byDate.entries()].sort((a, b) =>
-    a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0,
-  )) {
-    deltas.push({
-      ...createEmptyDayRecord(date),
-      readAfterwards,
-    });
-  }
-  return deltas;
+  return buildAwayMachineProjection(machineKey, parsedRecords, liveByPid).deltas;
 }
 
 /**
@@ -1132,6 +1328,8 @@ async function runAgentAwayPass(
   isCancelled?: () => boolean,
 ): Promise<number> {
   const allDeltas: HistoryDayRecord[] = [];
+  const recoveredTalks: HistoryTalk[] = [];
+  const coverageByAddress = new Map<string, TalkReceiverCoverage>();
 
   for (const target of machines) {
     if (isCancelled?.()) return 0;
@@ -1157,10 +1355,21 @@ async function runAgentAwayPass(
 
     const parsed = parseAgentAwayStdout(stdout);
     if (parsed.length === 0) continue;
-    allDeltas.push(...buildAwayHistoryDayDeltas(target.machineKey, parsed, target.liveByPid));
+    const projected = buildAwayMachineProjection(target.machineKey, parsed, target.liveByPid);
+    allDeltas.push(...projected.deltas);
+    recoveredTalks.push(...projected.talks);
+    for (const [addr, cov] of projected.coverageByAddress.entries()) {
+      coverageByAddress.set(addr, cov);
+    }
   }
 
-  if (allDeltas.length === 0 || isCancelled?.()) return 0;
+  if (isCancelled?.()) return 0;
+  if (recoveredTalks.length > 0 || coverageByAddress.size > 0) {
+    deps.onRecoveredTalks?.(recoveredTalks, coverageByAddress);
+  }
+  if (allDeltas.length === 0) {
+    return coverageByAddress.size > 0 ? 1 : 0;
+  }
 
   const nowMs = deps.now();
   const recentObserved = await deps.loadRecentHistory(nowMs, 3);
@@ -1173,31 +1382,146 @@ async function runAgentAwayPass(
     crossDayChanges.push(...rec.changes);
   }
 
-  const combinedByDate = new Map<string, HistoryAfterwardsRecord[]>();
+  const combinedAfterwardsByDate = new Map<string, HistoryAfterwardsRecord[]>();
+  const combinedTalksByDate = new Map<string, HistoryTalk[]>();
   for (const delta of allDeltas) {
     const filtered = filterAfterwardsAgainstObserved(
       delta.readAfterwards ?? [],
       crossDaySpans,
       crossDayChanges,
     );
-    if (filtered.length === 0) continue;
-    const list = combinedByDate.get(delta.date);
-    if (list !== undefined) list.push(...filtered);
-    else combinedByDate.set(delta.date, [...filtered]);
+    if (filtered.length > 0) {
+      const list = combinedAfterwardsByDate.get(delta.date);
+      if (list !== undefined) list.push(...filtered);
+      else combinedAfterwardsByDate.set(delta.date, [...filtered]);
+    }
+    const dayTalks = delta.talks ?? [];
+    if (dayTalks.length > 0) {
+      const tList = combinedTalksByDate.get(delta.date);
+      if (tList !== undefined) tList.push(...dayTalks);
+      else combinedTalksByDate.set(delta.date, [...dayTalks]);
+    }
   }
 
+  const datesToSave = [
+    ...new Set<string>([...combinedAfterwardsByDate.keys(), ...combinedTalksByDate.keys()]),
+  ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
   let savedDays = 0;
-  for (const [date, readAfterwards] of [...combinedByDate.entries()].sort((a, b) =>
-    a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0,
-  )) {
+  for (const date of datesToSave) {
     if (isCancelled?.()) break;
+    const readAfterwards = combinedAfterwardsByDate.get(date);
+    const talks = combinedTalksByDate.get(date);
+    if (
+      (readAfterwards === undefined || readAfterwards.length === 0) &&
+      (talks === undefined || talks.length === 0)
+    ) {
+      continue;
+    }
     const res = await deps.mergeAndSaveHistoryDay({
       ...createEmptyDayRecord(date),
-      readAfterwards,
+      ...(readAfterwards !== undefined && readAfterwards.length > 0 ? { readAfterwards } : {}),
+      ...(talks !== undefined && talks.length > 0 ? { talks } : {}),
     });
     if (res.saved) {
       savedDays += 1;
     }
   }
-  return savedDays;
+  return savedDays > 0 ? savedDays : coverageByAddress.size > 0 ? 1 : 0;
+}
+
+function buildAwayMachineProjection(
+  machineKey: string | null,
+  parsedRecords: readonly ParsedAwayScriptRecord[],
+  liveByPid: ReadonlyMap<number, AwayLivePidBinding>,
+): {
+  readonly deltas: readonly HistoryDayRecord[];
+  readonly talks: readonly HistoryTalk[];
+  readonly coverageByAddress: ReadonlyMap<string, TalkReceiverCoverage>;
+} {
+  const afterwardsByDate = new Map<string, HistoryAfterwardsRecord[]>();
+  const talksByDate = new Map<string, HistoryTalk[]>();
+  const allTalks: HistoryTalk[] = [];
+  const coverageByAddress = new Map<string, TalkReceiverCoverage>();
+
+  for (const rec of parsedRecords) {
+    const binding = rec.matchedPid !== null ? liveByPid.get(rec.matchedPid) : undefined;
+    const parsedAddr =
+      binding !== undefined ? parseHistoryAgentAddress(binding.address, binding.createdMs) : null;
+    const machine = parsedAddr !== null ? parsedAddr.machine : machineKey;
+    const terminal = parsedAddr !== null ? parsedAddr.terminal : null;
+    const startMs = parsedAddr !== null ? parsedAddr.startMs : null;
+    const state = terminal !== null ? 'live' : 'ended';
+
+    if (binding !== undefined && isValidTalkAddress(binding.address)) {
+      coverageByAddress.set(binding.address, {
+        readFromMs: rec.readFromMs,
+        reachedBof: !rec.truncated,
+      });
+      for (const rawTalk of rec.talks) {
+        const from = resolveTalkSenderAddress(rawTalk.rawSender, binding.address);
+        const talk: HistoryTalk = { atMs: rawTalk.atMs, from, to: binding.address };
+        allTalks.push(talk);
+        const dateKey = formatLocalDateKey(talk.atMs);
+        const tList = talksByDate.get(dateKey);
+        if (tList !== undefined) tList.push(talk);
+        else talksByDate.set(dateKey, [talk]);
+      }
+    }
+
+    const turnsByDate = new Map<string, HistoryAfterwardsTurn[]>();
+    for (const turn of rec.turns) {
+      const dateKey = formatLocalDateKey(turn.atMs);
+      const list = turnsByDate.get(dateKey);
+      if (list !== undefined) list.push(turn);
+      else turnsByDate.set(dateKey, [turn]);
+    }
+
+    const questionsByDate = new Map<string, number[]>();
+    for (const qAt of rec.questions) {
+      const dateKey = formatLocalDateKey(qAt);
+      const list = questionsByDate.get(dateKey);
+      if (list !== undefined) list.push(qAt);
+      else questionsByDate.set(dateKey, [qAt]);
+    }
+
+    const dates = new Set<string>([...turnsByDate.keys(), ...questionsByDate.keys()]);
+    for (const dateKey of dates) {
+      const dayTurns = turnsByDate.get(dateKey) ?? [];
+      const dayQuestions = questionsByDate.get(dateKey) ?? [];
+      if (dayTurns.length === 0 && dayQuestions.length === 0) continue;
+      const entry: HistoryAfterwardsRecord = {
+        machine,
+        software: rec.software,
+        state,
+        terminal,
+        startMs,
+        recordAtMs: rec.recordAtMs,
+        ...(rec.readFromMs > rec.recordAtMs ? { readFromMs: rec.readFromMs } : {}),
+        lastAtMs: rec.lastAtMs,
+        turns: dayTurns,
+        questions: dayQuestions,
+      };
+      const list = afterwardsByDate.get(dateKey);
+      if (list !== undefined) list.push(entry);
+      else afterwardsByDate.set(dateKey, [entry]);
+    }
+  }
+
+  const allDates = [...new Set<string>([...afterwardsByDate.keys(), ...talksByDate.keys()])].sort(
+    (a, b) => (a < b ? -1 : a > b ? 1 : 0),
+  );
+
+  const deltas: HistoryDayRecord[] = [];
+  for (const date of allDates) {
+    const readAfterwards = afterwardsByDate.get(date);
+    const talks = talksByDate.get(date);
+    deltas.push({
+      ...createEmptyDayRecord(date),
+      ...(readAfterwards !== undefined && readAfterwards.length > 0 ? { readAfterwards } : {}),
+      ...(talks !== undefined && talks.length > 0 ? { talks } : {}),
+    });
+  }
+
+  return { deltas, talks: allTalks, coverageByAddress };
 }

@@ -4,11 +4,17 @@ import { div } from 'gpui-kit';
 import { statusBadge } from '../../../marks/status-badge.ts';
 import { bodyLabel } from '../../../model/format/agent.ts';
 import { formatCardNumber } from '../../../model/format/card.ts';
-import { formatAgeAgo } from '../../../model/format/time.ts';
+import { formatAgeAgo, formatClock } from '../../../model/format/time.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import { sampleBodiesWithCap } from '../../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
-import type { Body, ExchangeItem, WorkstationItem } from '../../../model/types.ts';
+import { formatAgentReceivedTalks24h } from '../../../model/traffic.ts';
+import type {
+  AgentReceivedTalkSummary,
+  Body,
+  ExchangeItem,
+  WorkstationItem,
+} from '../../../model/types.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
@@ -24,6 +30,7 @@ export interface BodyRelatedContext {
   moons: readonly Body[];
   workstation: WorkstationItem | null;
   recentExchanges: readonly ExchangeItem[];
+  receivedTalks24h?: AgentReceivedTalkSummary;
 }
 
 /** Renders the Related Work section for a body inspector (parent, moons, processes, links, exchanges). */
@@ -33,9 +40,9 @@ export function renderBodyRelatedSection(
   related: BodyRelatedContext,
 ): NativeElement {
   const { t } = props;
-  const { parent, moons, workstation, recentExchanges } = related;
+  const { parent, moons, workstation, recentExchanges, receivedTalks24h } = related;
 
-  return v_flex()
+  const stack = v_flex()
     .gap(SPACE.s8)
     .child(sectionEyebrow(t, 'Related Work'))
     .when(parent !== null, (el) =>
@@ -48,12 +55,13 @@ export function renderBodyRelatedSection(
     )
     .when(workstation !== null, (el) =>
       workstation !== null ? el.child(renderWorkstationLink(props, workstation)) : el,
-    )
-    .children(
-      recentExchanges
-        .slice(0, MAX_RECENT_EXCHANGES)
-        .map((ex) => renderRecentExchangeCard(props, ex)),
     );
+  if (receivedTalks24h !== undefined && receivedTalks24h.totalMessages > 0) {
+    stack.child(renderReceivedTalks24hRow(props, receivedTalks24h));
+  }
+  return stack.children(
+    recentExchanges.slice(0, MAX_RECENT_EXCHANGES).map((ex) => renderRecentExchangeCard(props, ex)),
+  );
 }
 
 function renderParentLink(props: InspectorProps, parent: Body): NativeElement {
@@ -258,6 +266,22 @@ function renderWorkstationLink(props: InspectorProps, workstation: WorkstationIt
       .text_color(t.textMuted)
       .child('Details'),
   });
+}
+
+function renderReceivedTalks24hRow(
+  props: InspectorProps,
+  summary: AgentReceivedTalkSummary,
+): NativeElement {
+  const { t } = props;
+  const formatted = formatAgentReceivedTalks24h(summary, formatClock);
+  return div()
+    .id('insp-talks-24h')
+    .w_full()
+    .whitespace_normal()
+    .text_size(TEXT_SIZE.body)
+    .text_color(t.textMuted)
+    .tooltip(formatted.fullTooltip)
+    .child(formatted.text);
 }
 
 function renderRecentExchangeCard(props: InspectorProps, ex: ExchangeItem): NativeElement {

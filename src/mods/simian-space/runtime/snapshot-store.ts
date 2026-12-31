@@ -85,6 +85,8 @@ export function createSimianAgentAwayPoller(callbacks: {
       isDemoMode: callbacks.isDemoMode,
       getKnownEnabled: () => callbacks.agentUsage.knownEnabled(),
       getKnownCreatedMs: (address) => callbacks.agentUsage.knownCreatedMs(address),
+      onRecoveredTalks: (talks, coverageByAddress) =>
+        callbacks.agentUsage.ingestRecoveredTalks(talks, coverageByAddress),
       ...(callbacks.onSavedDays !== undefined ? { onSavedDays: callbacks.onSavedDays } : {}),
     }),
   );
@@ -153,7 +155,8 @@ export class SnapshotStore {
     this.nowMs = Date.now();
     const overlays = agentUsage?.overlaysAt(this.nowMs);
     const talks = agentUsage?.talksAt(this.nowMs);
-    const baseLive = buildLiveSnapshot(input, this.nowMs, overlays, usageMode, talks);
+    const talkCoverage = agentUsage?.talkCoverageAt();
+    const baseLive = buildLiveSnapshot(input, this.nowMs, overlays, usageMode, talks, talkCoverage);
     const nextLive: SimianSpaceSnapshot = registered
       ? { ...baseLive, registered: true, factories: registered }
       : liveFactory !== null

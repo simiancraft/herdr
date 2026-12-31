@@ -437,6 +437,9 @@ function stringifyWireRecord(record: HistoryDayRecord): string {
             t: r.terminal,
             s: r.startMs,
             ra: r.recordAtMs,
+            ...(r.readFromMs !== undefined && r.readFromMs > r.recordAtMs
+              ? { rf: r.readFromMs }
+              : {}),
             la: r.lastAtMs,
             turns: r.turns.map((turn) =>
               turn.durationMs === null ? [turn.atMs] : [turn.atMs, turn.durationMs],
@@ -628,21 +631,35 @@ function mergeAfterwardsRecords(
   for (const item of raw) {
     const normalized = normalizeSingleAfterwardsRecord(item);
     if (normalized === null) continue;
-    const matchIdx = buckets.findIndex(
-      (existing) =>
-        existing.machine === normalized.machine &&
-        existing.software === normalized.software &&
-        existing.recordAtMs === normalized.recordAtMs &&
-        (existing.terminal === null ||
-          normalized.terminal === null ||
-          existing.terminal === normalized.terminal),
-    );
+    const normReadFrom = normalized.readFromMs ?? normalized.recordAtMs;
+    const matchIdx = buckets.findIndex((existing) => {
+      if (
+        !(
+          existing.machine === normalized.machine &&
+          existing.software === normalized.software &&
+          existing.recordAtMs === normalized.recordAtMs &&
+          (existing.terminal === null ||
+            normalized.terminal === null ||
+            existing.terminal === normalized.terminal)
+        )
+      ) {
+        return false;
+      }
+      const exReadFrom = existing.readFromMs ?? existing.recordAtMs;
+      // Only merge when the two read stretches overlap or touch; keep an unread middle as a gap.
+      return (
+        Math.min(existing.lastAtMs, normalized.lastAtMs) + SPAN_MERGE_EPSILON_MS >=
+        Math.max(exReadFrom, normReadFrom)
+      );
+    });
     if (matchIdx < 0) {
       buckets.push(normalized);
       continue;
     }
     const prev = buckets[matchIdx];
     if (prev === undefined) continue;
+    const prevReadFrom = prev.readFromMs ?? prev.recordAtMs;
+    const mergedReadFrom = Math.min(prevReadFrom, normReadFrom);
     const newerIsNext = normalized.lastAtMs >= prev.lastAtMs;
     const state: HistoryAfterwardsState = newerIsNext ? normalized.state : prev.state;
     const terminal = normalized.terminal ?? prev.terminal;
@@ -654,6 +671,7 @@ function mergeAfterwardsRecords(
       terminal,
       startMs,
       recordAtMs: prev.recordAtMs,
+      ...(mergedReadFrom > prev.recordAtMs ? { readFromMs: mergedReadFrom } : {}),
       lastAtMs: Math.max(prev.lastAtMs, normalized.lastAtMs),
       turns: mergeAfterwardsTurns([...prev.turns, ...normalized.turns]),
       questions: mergeAfterwardsQuestions([...prev.questions, ...normalized.questions]),
@@ -661,6 +679,9 @@ function mergeAfterwardsRecords(
   }
   return buckets.sort((a, b) => {
     if (a.recordAtMs !== b.recordAtMs) return a.recordAtMs - b.recordAtMs;
+    const af = a.readFromMs ?? a.recordAtMs;
+    const bf = b.readFromMs ?? b.recordAtMs;
+    if (af !== bf) return af - bf;
     const ma = a.machine ?? '';
     const mb = b.machine ?? '';
     if (ma !== mb) return ma < mb ? -1 : 1;
@@ -675,6 +696,7 @@ function normalizeSingleAfterwardsRecord(
   item: HistoryAfterwardsRecord,
 ): HistoryAfterwardsRecord | null {
   if (!(isValidEpochMs(item.recordAtMs) && isValidEpochMs(item.lastAtMs))) return null;
+  if (item.readFromMs !== undefined && !isValidEpochMs(item.readFromMs)) return null;
   const turns = mergeAfterwardsTurns(item.turns);
   const questions = mergeAfterwardsQuestions(item.questions);
   if (turns.length === 0 && questions.length === 0) return null;
@@ -683,6 +705,11 @@ function normalizeSingleAfterwardsRecord(
   if (item.machine !== null && machine === null) return null;
   if (item.terminal !== null && terminal === null) return null;
   const startMs = item.startMs !== null && isValidEpochMs(item.startMs) ? item.startMs : null;
+  const lastAtMs = Math.max(item.recordAtMs, item.lastAtMs);
+  const clampedReadFrom =
+    item.readFromMs !== undefined
+      ? Math.min(lastAtMs, Math.max(item.recordAtMs, item.readFromMs))
+      : item.recordAtMs;
   return {
     machine,
     software: item.software,
@@ -690,7 +717,8 @@ function normalizeSingleAfterwardsRecord(
     terminal,
     startMs,
     recordAtMs: item.recordAtMs,
-    lastAtMs: Math.max(item.recordAtMs, item.lastAtMs),
+    ...(clampedReadFrom > item.recordAtMs ? { readFromMs: clampedReadFrom } : {}),
+    lastAtMs,
     turns,
     questions,
   };
@@ -792,6 +820,12 @@ function parseAfterwardsRecord(raw: unknown): HistoryAfterwardsRecord | null {
     if (isValidEpochMs(item)) questions.push(item);
   }
 
+  let readFromMs: number | undefined;
+  if (raw.rf !== null && raw.rf !== undefined) {
+    if (!isValidEpochMs(raw.rf)) return null;
+    readFromMs = raw.rf;
+  }
+
   return normalizeSingleAfterwardsRecord({
     machine,
     software,
@@ -799,6 +833,7 @@ function parseAfterwardsRecord(raw: unknown): HistoryAfterwardsRecord | null {
     terminal,
     startMs,
     recordAtMs: raw.ra,
+    ...(readFromMs !== undefined ? { readFromMs } : {}),
     lastAtMs: raw.la,
     turns,
     questions,
