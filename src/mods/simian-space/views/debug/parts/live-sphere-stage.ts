@@ -1,13 +1,18 @@
 /**
- * Debug screen section "5. Live sphere": renders a live LUT-projected textured sphere side by side
+ * Debug screen section "2. Live sphere": renders a live LUT-projected textured sphere side by side
  * with its mutable equirectangular diffuse map, plus target FPS, drawn size, map resolution,
- * steady static glow toggle, playback controls, and fixed-width jitter-free telemetry.
+ * 1 / 20 / 200 live turning stress grid, steady static glow toggle, playback controls,
+ * and fixed-width jitter-free telemetry.
  */
 
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image } from 'gpui-kit';
-import type { DebugAction, DebugScreenState } from '../../../model/body/debug-state.ts';
+import {
+  DEBUG_STRESS_COUNTS,
+  type DebugAction,
+  type DebugScreenState,
+} from '../../../model/body/debug-state.ts';
 import { liveMapDimensions } from '../../../model/body/live-sphere.ts';
 import { GENERATED_BIOME_PALETTES } from '../../../model/body/palettes.ts';
 import {
@@ -21,20 +26,28 @@ import {
 } from '../../../model/body/spec.ts';
 import { badge } from '../../../ui/badge.ts';
 import { panel } from '../../../ui/panel.ts';
+import { sectionEyebrow } from '../../../ui/section.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
 import { RADIUS, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
 const STAGE_SLOT_SIZE = 260;
+const STRESS_TILE_SIZE_PX = 32;
 const PLANET_CARD_W = 296;
 const FLAT_MAP_W = 384;
 const FLAT_MAP_H = 192;
 const FLAT_MAP_CARD_MIN_W = 416;
 const CONTROL_LABEL_W = 88;
-const STAT_SCRIPT_W = 228;
-const STAT_FPS_W = 190;
-const STAT_DISK_W = 368;
-const STAT_MEM_W = 324;
-const SPIN_LABEL_W = 132;
+const STAT_SCRIPT_W = 256;
+const STAT_FPS_W = 212;
+const STAT_DISK_W = 424;
+const STAT_MEM_W = 392;
+const SPIN_LABEL_W = 148;
+
+export interface LiveSphereGridSlot {
+  readonly currPath: string | null;
+  readonly prevPath: string | null;
+  readonly glowPath: string | null;
+}
 
 export interface LiveSphereTelemetry {
   readonly scriptMs: number;
@@ -57,30 +70,33 @@ export interface LiveSphereStageProps {
   readonly prevFramePath: string | null;
   readonly glowOverlayPath: string | null;
   readonly flatMapPath: string | null;
+  readonly stressSlots?: readonly LiveSphereGridSlot[];
   readonly telemetry: LiveSphereTelemetry;
   readonly mapBuilding: boolean;
   readonly reducedMotion: boolean;
   readonly onDispatch: (action: DebugAction, cx: Context) => void;
 }
 
-/** Renders the Live sphere Debug section: controls, fixed-width telemetry, turning planet, and flat map. */
+/** Renders the Live sphere Debug section: controls, fixed-width telemetry, and single or stress view. */
 export function renderDebugLiveSphere(props: LiveSphereStageProps): NativeElement {
   const { t, state, reducedMotion } = props;
+  const stageZone =
+    state.liveSphereCount > 1
+      ? renderLiveStressGridCard(props)
+      : h_flex()
+          .w_full()
+          .gap(SPACE.s12)
+          .items_start()
+          .flex_wrap()
+          .child(div().w(PLANET_CARD_W).flex_shrink_0().child(renderPlanetStageCard(props)))
+          .child(div().flex_1().min_w(FLAT_MAP_CARD_MIN_W).child(renderFlatMapCard(props)));
 
   return v_flex()
     .w_full()
     .gap(SPACE.s12)
     .child(renderLiveSphereControls(props))
     .child(renderTelemetryStrip(props))
-    .child(
-      h_flex()
-        .w_full()
-        .gap(SPACE.s12)
-        .items_start()
-        .flex_wrap()
-        .child(div().w(PLANET_CARD_W).flex_shrink_0().child(renderPlanetStageCard(props)))
-        .child(div().flex_1().min_w(FLAT_MAP_CARD_MIN_W).child(renderFlatMapCard(props))),
-    )
+    .child(stageZone)
     .when(reducedMotion && state.liveSpherePlaying, (el) =>
       el.child(
         div()
@@ -158,6 +174,19 @@ function renderLiveSphereControls(props: LiveSphereStageProps): NativeElement {
             state.liveMapResolution === res,
             { type: 'set-live-map-res', resolution: res },
             `Equirectangular diffuse bitmap resolution (${res})`,
+          ),
+        ),
+      ]),
+      controlRow(t, 'Stress grid', [
+        ...DEBUG_STRESS_COUNTS.map((count) =>
+          chip(
+            `live-count-${count}`,
+            `${count} ${count === 1 ? 'body' : 'bodies'}`,
+            state.liveSphereCount === count,
+            { type: 'set-live-count', count },
+            count === 1
+              ? 'Single hero sphere at Drawn size beside its flat diffuse map'
+              : `Render ${count} distinct turning 32 px spheres each tick`,
           ),
         ),
       ]),
@@ -363,6 +392,77 @@ function renderFlatMapCard(props: LiveSphereStageProps): NativeElement {
           'Per-frame sphere pixels are 100% opaque inside the disc; outer glow is a static still layer drawn once per size.',
         ),
     ],
+  });
+}
+
+function renderLiveStressGridCard(props: LiveSphereStageProps): NativeElement {
+  const { t, state, stressSlots, telemetry } = props;
+  const count = state.liveSphereCount;
+  const slots = stressSlots ?? [];
+  const tiles: NativeElement[] = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const slot = slots[i];
+    const curr = slot?.currPath ?? null;
+    const prev = slot?.prevPath ?? null;
+    const glow = slot?.glowPath ?? null;
+    tiles.push(
+      div()
+        .relative()
+        .w(STRESS_TILE_SIZE_PX)
+        .h(STRESS_TILE_SIZE_PX)
+        .when(curr !== null && prev !== null && prev !== curr, (el) =>
+          el.child(
+            image(prev ?? '')
+              .absolute()
+              .top(SPACE.s0)
+              .left(SPACE.s0)
+              .w(STRESS_TILE_SIZE_PX)
+              .h(STRESS_TILE_SIZE_PX),
+          ),
+        )
+        .when(curr !== null, (el) =>
+          el.child(
+            image(curr ?? '')
+              .absolute()
+              .top(SPACE.s0)
+              .left(SPACE.s0)
+              .w(STRESS_TILE_SIZE_PX)
+              .h(STRESS_TILE_SIZE_PX),
+          ),
+        )
+        .when(state.liveGlowEnabled && glow !== null, (el) =>
+          el.child(
+            image(glow ?? '')
+              .absolute()
+              .top(SPACE.s0)
+              .left(SPACE.s0)
+              .w(STRESS_TILE_SIZE_PX)
+              .h(STRESS_TILE_SIZE_PX),
+          ),
+        ),
+    );
+  }
+
+  return panel(t, {
+    surface: 'card',
+    tone: 'neutral',
+    padding: 'md',
+    gap: 'compact',
+    headerZone: sectionEyebrow(
+      t,
+      `Live turning stress grid (${count} distinct 32 px spheres)`,
+      `${String(telemetry.framesRendered).padStart(5, ' ')} ticks · ${formatKb(telemetry.frameBytes)}/tick · 5 biome diffuse maps`,
+    ),
+    contentZone: h_flex()
+      .id('live-sphere-stress-grid')
+      .gap(SPACE.s6)
+      .flex_wrap()
+      .p(SPACE.s8)
+      .bg(t.canvasBg)
+      .border(RULE.hairline)
+      .border_color(t.hairline)
+      .children(tiles),
   });
 }
 

@@ -23,13 +23,6 @@ export const ART = {
   rings: ['mods/simian-space/rings-9.png', 'mods/simian-space/rings-10.png'] as const,
 } as const;
 
-/** Shipped host-corrected SVG filter-graph planet assets (1:1 raster at 2x host scale). */
-export const SVG_PLANET_ASSETS = {
-  256: 'mods/simian-space/assets/planets/pelagos-256.svg',
-  96: 'mods/simian-space/assets/planets/pelagos-96.svg',
-  32: 'mods/simian-space/assets/planets/pelagos-32.svg',
-} as const;
-
 /** 24px monochrome stroke SVG mask icons rendered via `svg(ICONS.<name>)`. */
 export const ICONS = {
   universe: 'mods/simian-space/universe.svg',
