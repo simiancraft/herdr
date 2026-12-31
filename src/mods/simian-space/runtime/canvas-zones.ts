@@ -62,6 +62,11 @@ interface ActiveZoneHandlers {
   inspector: Parameters<typeof renderInspector>[0]['handlers'];
   shell: ShellProps['handlers'];
   settings: {
+    readonly onGuide?: (
+      link: import('../model/guide.ts').GuideLink,
+      enabled: boolean,
+      cx: import('gpui-kit').Context,
+    ) => void;
     readonly onSelectSection: Parameters<typeof renderSettingsScreen>[0]['onSelectSection'];
     readonly onOpenAboutLink: Parameters<typeof renderSettingsScreen>[0]['onOpenAboutLink'];
   };
@@ -343,6 +348,23 @@ export function renderActiveCanvasZone(
           : null;
       return renderSettingsScreen({
         t,
+        guide:
+          section === 'guide'
+            ? {
+                snapshot,
+                nowMs,
+                worlds: deps.agentWorlds,
+                width: budget.canvasWidth,
+                focus: deps.focusedMemberId,
+                scroll: deps.handles.guideScroll,
+                reveal: (focus, row) => deps.handles.revealGuide(focus, row),
+                registered: deps.factorySettings?.guideCount,
+                sky: deps.backgrounds?.value.universe,
+                enabled: deps.agentUsageStatus?.enabled ?? snapshot.usage === 'on',
+                flow: deps.agentsView ? (body) => deps.agentsView?.flow(body, '24h') : undefined,
+                open: deps.handlers.settings.onGuide,
+              }
+            : undefined,
         activeSection: section,
         backgroundsZone:
           section === 'backgrounds' && deps.backgrounds

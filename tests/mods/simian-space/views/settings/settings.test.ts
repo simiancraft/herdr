@@ -179,7 +179,7 @@ describe('Settings screen and sections', () => {
     expect(resolveSettingsSection('about')).toBe('about');
   });
 
-  test('switches sections with Back history, preserves Components search, renders calm Guide, and opens About via footer i', () => {
+  test('switches sections with Back history, preserves Components search, renders the interactive Guide, and opens About via footer i', () => {
     const openedUrls: string[] = [];
     let nextOpenError: string | null = null;
     herdrMock.props = () => ({ demo: true, overlay: 'ov-nav1' });
@@ -221,13 +221,13 @@ describe('Settings screen and sections', () => {
         'No default browser configured',
       );
 
-      // Switch to Guide -> map controls, zero clickable links inside Guide card.
+      // Switch to Guide with three setup steps and seven links to screens.
       clickNode(root, 'settings-sec-guide', cx);
       root = view.render();
       const guideSection = findById(root, 'settings-guide-section') as RecordedNode;
       expect(guideSection).not.toBeNull();
       expect(collectText(guideSection).join(' ')).toContain('Drag to pan.');
-      expect(findNodes(guideSection, (n) => n.onClick !== null)).toHaveLength(0);
+      expect(findNodes(guideSection, (n) => n.onClick !== null)).toHaveLength(10);
 
       // Switch to Components -> Components screen + search live inside Settings.
       clickNode(root, 'settings-sec-components', cx);
@@ -667,5 +667,52 @@ test('plain Settings drops the backdrop and Motion uses the footer switch', () =
     expect(findById(view.render(), 'background-on')).not.toBeNull();
   } finally {
     view.close(cx);
+  }
+});
+
+test('Guide opens all setup steps and question destinations in Demo', () => {
+  const cx = makeFakeContext();
+  for (const [link, target] of Object.entries({
+    register: 'registered-factories',
+    records: 'settings-data-section',
+    sky: 'background-scroll',
+    work: 'agents-table-card',
+    factories: 'factory-overview',
+    turns: 'flow-range-24h',
+    context: 'agents-list',
+    messages: 'spatial-atlas',
+    away: 'flow-range-24h',
+    needs: 'needs-item-',
+  })) {
+    herdrMock.props = () => ({ demo: true, tab: 'settings', section: 'guide' });
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const guide = view.render();
+      clickNode(guide, `guide-${link}`, cx);
+      const result = view.render();
+      if (link === 'needs') expect(collectText(result).join(' ')).toContain('Needs you (');
+      else expect(findById(result, target), link).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  }
+});
+
+test('Guide sends disabled session features to Data, without enabling collection', () => {
+  for (const link of ['messages', 'context']) {
+    herdrMock.props = () => ({ tab: 'settings', section: 'guide' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const root = view.render();
+      clickNode(root, `guide-${link}`, cx);
+      const next = view.render();
+      expect(findById(next, 'settings-data-section')).not.toBeNull();
+      expect(collectText(next)).toContain('Off');
+    } finally {
+      view.close(cx);
+    }
   }
 });

@@ -298,6 +298,16 @@ export class FocusController {
         this.adoptPointer(pointerAdopt.stopId, pointerAdopt.memberId);
       }
     }
+    if (target.kind === 'guide-agents' && this.deps.agentsView) {
+      const view = this.deps.agentsView;
+      view.layout = 'list';
+      if (target.view === 'turns' || target.view === 'away') view.range = '24h';
+      view.activate(
+        target.view === 'context' ? 'full' : target.view === 'turns' ? 'turns' : 'priority',
+        this.deps.getAgentsScrollHandle(),
+      );
+      if (target.view === 'turns') view.descending = true;
+    }
     if (target.kind === 'agents-control') {
       this.deps.agentsView?.activate(target.control, this.deps.getAgentsScrollHandle());
       cx.notify();

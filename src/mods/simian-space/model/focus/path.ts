@@ -1,4 +1,5 @@
 import { usageSummary } from '../format/usage.ts';
+import { type GuideLink, guideLinks, guideTarget } from '../guide.ts';
 /**
  * Pure FocusPath builder for the shell cycle and keyboard-navigable list surfaces (Agents roster),
  * plus the single canonical `focusTargetToNavAction` mapping shared by pointer and keyboard.
@@ -88,6 +89,8 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
   switch (target.kind) {
     case 'tab':
       return { type: 'switch-tab', tab: target.tab };
+    case 'guide-agents':
+      return { type: 'switch-tab', tab: 'agents' };
     case 'settings-section':
       return { type: 'select-settings-section', section: target.section };
     case 'open-about':
@@ -393,6 +396,16 @@ function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void
         })),
       });
     }
+    if (input.settingsSection === 'guide')
+      stops.push({
+        id: 'settings:guide',
+        orientation: 'vertical',
+        members: (Object.keys(guideLinks) as GuideLink[]).map((link) => ({
+          id: `guide-${link}`,
+          hint: guideLinks[link],
+          target: guideTarget(link, input.index.usage === 'on'),
+        })),
+      });
     if (input.settingsSection === 'data') {
       const dataMembers: FocusMember[] = [
         {

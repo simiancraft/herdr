@@ -17,7 +17,7 @@ import { type TabItem, tabs } from '../../ui/tabs.ts';
 import { SPACE, type UiTokens } from '../../ui/tokens.ts';
 import { settingsScreenLayout } from './layout.ts';
 import { renderSettingsAboutSection } from './sections/about.ts';
-import { renderSettingsGuideSection } from './sections/guide.ts';
+import { renderSettingsGuideSection, type SettingsGuideSectionProps } from './sections/guide.ts';
 
 export interface SettingsScreenProps {
   readonly t: UiTokens;
@@ -25,6 +25,7 @@ export interface SettingsScreenProps {
   readonly canvasWidth: number;
   readonly narrowWindow: boolean;
   readonly focusedMemberId: string | null;
+  readonly guide?: Omit<SettingsGuideSectionProps, 't' | 'narrowWindow'> | undefined;
   readonly componentsZone: NativeElement | null;
   readonly dataZone?: NativeElement | null;
   readonly factoriesZone?: NativeElement | null;
@@ -114,7 +115,11 @@ function resolveSectionContentZone(
         renderSettingsGuideSection({ t: props.t, narrowWindow: props.narrowWindow })
       );
     case 'guide':
-      return renderSettingsGuideSection({ t: props.t, narrowWindow: props.narrowWindow });
+      return renderSettingsGuideSection({
+        ...props.guide,
+        t: props.t,
+        narrowWindow: props.narrowWindow,
+      });
     case 'about':
       return renderSettingsAboutSection({
         t: props.t,

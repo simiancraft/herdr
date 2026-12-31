@@ -60,14 +60,13 @@ export class AgentRosterView {
     this.timestamp = timestamp;
     this.demo = demo;
   }
-  flow(body: Body) {
+  flow(body: Body, range = this.range) {
     if (!this.demo)
       return (
-        this.liveSummary?.(body, this.range, this.timestamp) ??
-        flowSummary(this.range, this.timestamp, [])
+        this.liveSummary?.(body, range, this.timestamp) ?? flowSummary(range, this.timestamp, [])
       );
-    const key = this.range + body.id;
-    const data = this.cache.get(key) ?? demoFlow(body.id, this.range, this.timestamp);
+    const key = range + body.id;
+    const data = this.cache.get(key) ?? demoFlow(body.id, range, this.timestamp);
     this.cache.set(key, data);
     return data;
   }
