@@ -98,6 +98,8 @@ describe('debug screen state reducer', () => {
     state = reduceDebugState(state, { type: 'set-svg-weather-moving', moving: true });
     state = reduceDebugState(state, { type: 'set-svg-weather-speed', speed: 16 });
     state = reduceDebugState(state, { type: 'set-svg-weather-rate', size: 96, rateHz: 4 });
+    state = reduceDebugState(state, { type: 'step-svg-seed-page', delta: 12 });
+    state = reduceDebugState(state, { type: 'set-svg-load-mode', mode: 'distinct' });
 
     expect(state.svgWorld).toBe('vesper');
     expect(state.svgGlowEnabled).toBe(false);
@@ -105,5 +107,10 @@ describe('debug screen state reducer', () => {
     expect(state.svgWeatherSpeed).toBe(16);
     expect(state.showFps).toBe(true);
     expect(state.svgWeatherRates[96]).toBe(4);
+    expect(state.svgSeedPageStart).toBe(13);
+    expect(state.svgLoadMode).toBe('distinct');
+
+    state = reduceDebugState(state, { type: 'step-svg-seed-page', delta: -100 });
+    expect(state.svgSeedPageStart).toBe(1);
   });
 });

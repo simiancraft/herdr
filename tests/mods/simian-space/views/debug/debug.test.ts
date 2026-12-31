@@ -21,6 +21,7 @@ import type {
   SvgPlanetAssetEntry,
   SvgPlanetLoadTestResult,
   SvgPlanetSizePx,
+  SvgSeededPageResult,
 } from '../../../../../src/mods/simian-space/model/body/svg-planet-adapter.ts';
 import {
   collectText,
@@ -133,11 +134,31 @@ function makeSvgPlanets(): Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>
 function makeSvgLoadTest(count: number): SvgPlanetLoadTestResult {
   const entry = makeSvgPlanets()[32];
   return {
+    mode: 'presets',
     size: 32,
     entries: Array.from({ length: count }, () => entry),
     fileCount: 4,
     totalBytes: entry.bytes * 4,
     totalGenerateMs: entry.generateMs * 4,
+    totalWriteMs: 1.2,
+    writtenCount: 4,
+  };
+}
+
+function makeSeededPage(startSeed: number): SvgSeededPageResult {
+  const base = makeSvgPlanets()[96];
+  return {
+    startSeed,
+    entries: Array.from({ length: 12 }, (_, i) => ({
+      ...base,
+      key: `seed-${startSeed + i}`,
+      label: `#${startSeed + i} · Pelagos`,
+      seed: startSeed + i,
+      path: `data/simian-space/planets/seed-${startSeed + i}-96.svg`,
+      glowPath: `data/simian-space/planets/glow-seed-${startSeed + i}-96.svg`,
+    })),
+    totalGenerateMs: 28.8,
+    totalBytes: base.bytes * 12,
   };
 }
 
@@ -287,9 +308,11 @@ describe('views/debug screen', () => {
 
     findById(stressRoot, 'debug-stress-200')?.onClick?.({}, FAKE_CX);
     findById(stressRoot, 'debug-stress-pulse')?.onClick?.({}, FAKE_CX);
+    findById(stressRoot, 'debug-stress-svg-mode-distinct')?.onClick?.({}, FAKE_CX);
     expect(stressActions).toEqual([
       { type: 'set-stress-count', count: 200 },
       { type: 'toggle-stress-pulse' },
+      { type: 'set-svg-load-mode', mode: 'distinct' },
     ]);
 
     const pendingStressRoot = measureRender(() =>
@@ -320,12 +343,17 @@ describe('views/debug screen', () => {
         t,
         state: { ...baseState, svgGlowEnabled: true, svgWeatherMoving: false },
         svgPlanets,
+        svgSeededPage: makeSeededPage(1),
         bundle,
         error: null,
         reducedMotion: false,
         onDispatch: (action: DebugAction) => actions.push(action),
       }),
     ).result;
+
+    const seededGrid = findById(stillRoot, 'debug-svg-seeded-grid') as RecordedNode;
+    expect(seededGrid).not.toBeNull();
+    expect(seededGrid.childNodes.length).toBe(12);
 
     for (const size of [256, 96, 32] as const) {
       const svgCard = findById(stillRoot, `debug-svg-planet-${size}`) as RecordedNode;
@@ -349,12 +377,16 @@ describe('views/debug screen', () => {
     findById(stillRoot, 'svg-weather-moving')?.onClick?.({}, FAKE_CX);
     findById(stillRoot, 'svg-speed-16')?.onClick?.({}, FAKE_CX);
     findById(stillRoot, 'svg-rate-256-2')?.onClick?.({}, FAKE_CX);
+    findById(stillRoot, 'svg-seeded-next')?.onClick?.({}, FAKE_CX);
+    findById(stillRoot, 'svg-seeded-prev')?.onClick?.({}, FAKE_CX);
     expect(actions).toEqual([
       { type: 'set-svg-world', world: 'vesper' },
       { type: 'toggle-svg-glow' },
       { type: 'set-svg-weather-moving', moving: true },
       { type: 'set-svg-weather-speed', speed: 16 },
       { type: 'set-svg-weather-rate', size: 256, rateHz: 2 },
+      { type: 'step-svg-seed-page', delta: 12 },
+      { type: 'step-svg-seed-page', delta: -12 },
     ]);
     expect(findById(stillRoot, 'svg-speed-kinematics')).not.toBeNull();
     expect(findById(stillRoot, 'svg-stat-wait')).not.toBeNull();

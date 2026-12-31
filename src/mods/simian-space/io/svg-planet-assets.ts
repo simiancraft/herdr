@@ -17,10 +17,13 @@ import {
   generateHostPlanetGlowSvg,
   generateHostPlanetSvg,
   SVG_PLANET_SIZES,
+  SVG_SEEDED_TILE_SIZE_PX,
+  type SvgLoadTestMode,
   type SvgPlanetAssetEntry,
   type SvgPlanetDefinition,
   type SvgPlanetLoadTestResult,
   type SvgPlanetSizePx,
+  type SvgSeededPageResult,
 } from '../model/body/svg-planet-adapter.ts';
 
 const PLANETS_REL_DIR = 'data/simian-space/planets';
@@ -58,25 +61,38 @@ export class SvgPlanetAssetStore {
 
   /**
    * Prepares still generated SVG planets for an ordered list of definitions at `size`.
-   * Deduplicates writes by `(definition, size)` and reports exact generate time, file count,
-   * and bytes on disk.
+   * Deduplicates writes by `(definition, size)` and reports exact generate time, write time,
+   * file count, newly written count, and bytes on disk.
    */
   async prepareLoadTestPlanets(
     defs: readonly SvgPlanetDefinition[],
     size: SvgPlanetSizePx,
     yieldFn: () => Promise<void> = () => Promise.resolve(),
+    mode: SvgLoadTestMode = 'presets',
   ): Promise<SvgPlanetLoadTestResult | null> {
     if (checking()) return null;
     const uniqueEntries = new Map<string, SvgPlanetAssetEntry>();
     const resolved: SvgPlanetAssetEntry[] = [];
+    let totalWriteMs = 0;
+    let writtenCount = 0;
 
-    for (const def of defs) {
+    for (let i = 0; i < defs.length; i += 1) {
+      const def = defs[i];
+      if (def === undefined) continue;
       const id = assetId(def.key, size);
       let entry = uniqueEntries.get(id);
       if (entry === undefined) {
-        await yieldFn();
-        const ensured = await this.ensurePlanetAsset(def, size);
+        if (uniqueEntries.size > 0 && uniqueEntries.size % 8 === 0) {
+          await yieldFn();
+        }
+        const tW0 = nowPerfMs();
+        const wasCached = this.entries.has(id);
+        const ensured = await this.ensurePlanetAsset(def, size, false);
         if (ensured === null) return null;
+        if (!wasCached && ensured.written) {
+          totalWriteMs += Math.max(0, nowPerfMs() - tW0 - ensured.generateMs);
+          writtenCount += 1;
+        }
         entry = ensured;
         uniqueEntries.set(id, entry);
       }
@@ -91,40 +107,80 @@ export class SvgPlanetAssetStore {
     }
 
     return {
+      mode,
       size,
       entries: resolved,
       fileCount: uniqueEntries.size,
       totalBytes,
       totalGenerateMs,
+      totalWriteMs,
+      writtenCount,
     };
   }
 
-  /** Generates one still `(definition, size)` planet + its static glow layer and writes only if changed. */
+  /** Prepares a page of 12 still 96 px seeded worlds (plus static glow layers) without rewriting cached files. */
+  async prepareSeededWorldPage(
+    startSeed: number,
+    defs: readonly SvgPlanetDefinition[],
+    yieldFn: () => Promise<void> = () => Promise.resolve(),
+  ): Promise<SvgSeededPageResult | null> {
+    if (checking()) return null;
+    const entries: SvgPlanetAssetEntry[] = [];
+    let totalGenerateMs = 0;
+    let totalBytes = 0;
+    for (const def of defs) {
+      await yieldFn();
+      const entry = await this.ensurePlanetAsset(def, SVG_SEEDED_TILE_SIZE_PX);
+      if (entry === null) return null;
+      entries.push(entry);
+      totalGenerateMs += entry.generateMs;
+      totalBytes += entry.bytes;
+    }
+    return {
+      startSeed,
+      entries,
+      totalGenerateMs,
+      totalBytes,
+    };
+  }
+
+  /** Generates one still `(definition, size)` planet (and optional static glow) and writes only if changed. */
   async ensurePlanetAsset(
     def: SvgPlanetDefinition,
     size: SvgPlanetSizePx,
+    includeGlow = true,
   ): Promise<SvgPlanetAssetEntry | null> {
     if (checking()) return null;
     const id = assetId(def.key, size);
     const cached = this.entries.get(id);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined && (!includeGlow || cached.glowPath.length > 0)) return cached;
 
-    const generated = generateHostPlanetSvg(def, size, 0);
-    const glow = generateHostPlanetGlowSvg(def, size);
+    const generated = cached === undefined ? generateHostPlanetSvg(def, size, 0) : null;
     const fileName = `${id}.svg`;
-    const glowFileName = `glow-${id}.svg`;
-    const writtenPlanet = await this.writeIfChanged(fileName, generated.svg);
-    const writtenGlow = await this.writeIfChanged(glowFileName, glow.svg);
+    const writtenPlanet =
+      generated !== null ? await this.writeIfChanged(fileName, generated.svg) : false;
+
+    let glowPath = cached?.glowPath ?? '';
+    let glowBytes = cached?.glowBytes ?? 0;
+    let writtenGlow = false;
+    if (includeGlow && glowPath.length === 0) {
+      const glow = generateHostPlanetGlowSvg(def, size);
+      const glowFileName = `glow-${id}.svg`;
+      writtenGlow = await this.writeIfChanged(glowFileName, glow.svg);
+      glowPath = `${PLANETS_REL_DIR}/${glowFileName}`;
+      glowBytes = glow.bytes;
+    }
 
     const entry: SvgPlanetAssetEntry = {
       key: def.key,
       label: def.label,
+      ...(def.seed !== undefined ? { seed: def.seed } : {}),
       size,
       path: `${PLANETS_REL_DIR}/${fileName}`,
-      glowPath: `${PLANETS_REL_DIR}/${glowFileName}`,
-      generateMs: generated.generateMs,
-      bytes: generated.bytes,
-      glowBytes: glow.bytes,
+      glowPath,
+      generateMs: generated?.generateMs ?? cached?.generateMs ?? 0,
+      bytes: generated?.bytes ?? cached?.bytes ?? 0,
+      glowBytes,
       written: writtenPlanet || writtenGlow,
     };
     this.entries.set(id, entry);

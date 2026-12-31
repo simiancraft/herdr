@@ -17,6 +17,7 @@ import type {
   SvgPlanetAssetEntry,
   SvgPlanetLoadTestResult,
   SvgPlanetSizePx,
+  SvgSeededPageResult,
 } from '../../../../src/mods/simian-space/model/body/svg-planet-adapter.ts';
 import { defaultCollapsedPhases } from '../../../../src/mods/simian-space/model/factory/routes.ts';
 import { shellModePresentation } from '../../../../src/mods/simian-space/model/mode.ts';
@@ -777,6 +778,7 @@ const debugSvgPlanetsFixture: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEnt
 };
 
 const debugSvgLoadTestFixture: SvgPlanetLoadTestResult = {
+  mode: 'presets',
   size: 32,
   entries: Array.from({ length: 20 }, (_, i) => {
     const keys = ['ocean', 'arid', 'ice', 'vesper'] as const;
@@ -794,6 +796,27 @@ const debugSvgLoadTestFixture: SvgPlanetLoadTestResult = {
   fileCount: 4,
   totalBytes: debugSvgPlanetsFixture[32].bytes * 4,
   totalGenerateMs: debugSvgPlanetsFixture[32].generateMs * 4,
+  totalWriteMs: 1.4,
+  writtenCount: 4,
+};
+
+const debugSvgSeededPageFixture: SvgSeededPageResult = {
+  startSeed: 1,
+  entries: Array.from({ length: 12 }, (_, i) => {
+    const labels = ['Pelagos', 'Sirocco', 'Nacre', 'Vesper'] as const;
+    const seed = i + 1;
+    const familyLabel = labels[i % 4] ?? 'Pelagos';
+    return {
+      ...debugSvgPlanetsFixture[96],
+      key: `seed-${seed}`,
+      label: `#${seed} · ${familyLabel}`,
+      seed,
+      path: `data/simian-space/planets/seed-${seed}-96.svg`,
+      glowPath: `data/simian-space/planets/glow-seed-${seed}-96.svg`,
+    };
+  }),
+  totalGenerateMs: 28.8,
+  totalBytes: debugSvgPlanetsFixture[96].bytes * 12,
 };
 
 const debugBaseState = createInitialDebugState();
@@ -802,11 +825,11 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Debug screen: SVG planet (256/96/32 px, 1280px)',
     scene:
-      'Debug screen SVG planet tab with four-world selector, steady glow, weather motion controls, readouts, and computed-pixel comparison',
-    measuredElements: 134,
-    ceilingElements: 148,
-    measuredHostCalls: 1024,
-    ceilingHostCalls: 1130,
+      'Debug screen SVG planet tab with four-world selector, steady glow, weather motion controls, speed and raster-wait readouts, 12-world Seeded worlds row, and computed-pixel comparison',
+    measuredElements: 216,
+    ceilingElements: 240,
+    measuredHostCalls: 1528,
+    ceilingHostCalls: 1680,
     virtualViewport: null,
     render: () =>
       renderDebugTab({
@@ -817,6 +840,7 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
           section: 'svg-planet',
         },
         svgPlanets: debugSvgPlanetsFixture,
+        svgSeededPage: debugSvgSeededPageFixture,
         bundle: debugBundleFixture,
         stressSurfacePaths: [],
         error: null,
@@ -855,9 +879,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Stress 20 bodies (1280px)',
     scene:
       'Debug screen load test with 20 computed-pixel bodies, timings table, and 20 generated 32 px SVG planets',
-    measuredElements: 148,
+    measuredElements: 152,
     ceilingElements: 160,
-    measuredHostCalls: 836,
+    measuredHostCalls: 874,
     ceilingHostCalls: 920,
     virtualViewport: null,
     render: () =>

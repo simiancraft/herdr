@@ -256,7 +256,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Debug screen: SVG planet (256/96/32 px, 1280px)',
-    'a5b408432570db965dabc1421335dc534dcc6b6738df59b9c4c939ce29ab2ab8',
+    '3b88eb91f2d5d28bceceb77a39fde6308069361332c7311a87bfc7e91f63f7ec',
   ],
   [
     'Debug screen: Motion & Orbits (6 moons, 1280px)',
@@ -264,7 +264,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Debug screen: Stress 20 bodies (1280px)',
-    'f3fa51a2a312e140e16bfcc4a4c7cdad24eb650eb4b8d76ef5218d7bb5b3810e',
+    'b81cbc40425fc71c2bb51867894c7486d27b2ae85307d556b11a3b114a8888f6',
   ],
   [
     'Debug screen: Live sphere (256 px, 1280px)',

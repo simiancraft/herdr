@@ -4546,6 +4546,8 @@ function renderPlanet(options = {}) {
 var SVG_PLANET_SIZES = [256, 96, 32];
 var SVG_LOAD_TEST_SIZE_PX = 32;
 var SVG_WEATHER_SPEED_OPTIONS = [1, 4, 16, 64];
+var SVG_SEEDED_PAGE_SIZE = 12;
+var SVG_SEEDED_TILE_SIZE_PX = 96;
 var SVG_WEATHER_DURATION_SEC = 60;
 var SVG_VIEWBOX_SIZE = 896;
 var SVG_STUDY_UNITS_PER_SEC = 1.5;
@@ -4566,6 +4568,9 @@ var SVG_PLANET_WORLDS = [
   { world: "vesper", key: "vesper", label: planetPresets.vesper.name }
 ];
 var DEFAULT_SVG_PLANET_WORLD = "ocean";
+function getPresetPlanetDefinition(world) {
+  return planetPresets[world];
+}
 function getSvgPlanetDefinition(world) {
   for (const def of SVG_PLANET_WORLDS) {
     if (def.world === world) return def;
@@ -4596,11 +4601,11 @@ function computeSvgMotionKinematics(pixelSize, speed, stepRateHz) {
   };
 }
 function generateHostPlanetSvg(def, pixelSize, timeSec = 0) {
-  const preset = planetPresets[def.world];
+  const definition = def.planet ?? planetPresets[def.world];
   const clampedTime = Math.max(0, Math.min(SVG_WEATHER_DURATION_SEC, timeSec));
   const t0 = nowPerfMs();
   const svg33 = renderPlanet({
-    definition: preset,
+    definition,
     renderer: "host",
     pixelSize,
     ...clampedTime > 0 ? { time: clampedTime } : {}
@@ -4613,9 +4618,9 @@ function generateHostPlanetSvg(def, pixelSize, timeSec = 0) {
   };
 }
 function generateHostPlanetGlowSvg(def, pixelSize) {
-  const preset = planetPresets[def.world];
+  const definition = def.planet ?? planetPresets[def.world];
   const t0 = nowPerfMs();
-  const svg33 = renderPlanetGlow(preset, pixelSize, "host");
+  const svg33 = renderPlanetGlow(definition, pixelSize, "host");
   const generateMs = nowPerfMs() - t0;
   return {
     svg: svg33,
@@ -4660,20 +4665,32 @@ var SvgPlanetAssetStore = class {
   }
   /**
    * Prepares still generated SVG planets for an ordered list of definitions at `size`.
-   * Deduplicates writes by `(definition, size)` and reports exact generate time, file count,
-   * and bytes on disk.
+   * Deduplicates writes by `(definition, size)` and reports exact generate time, write time,
+   * file count, newly written count, and bytes on disk.
    */
-  async prepareLoadTestPlanets(defs, size2, yieldFn = () => Promise.resolve()) {
+  async prepareLoadTestPlanets(defs, size2, yieldFn = () => Promise.resolve(), mode = "presets") {
     if (checking2()) return null;
     const uniqueEntries = /* @__PURE__ */ new Map();
     const resolved = [];
-    for (const def of defs) {
+    let totalWriteMs = 0;
+    let writtenCount = 0;
+    for (let i = 0; i < defs.length; i += 1) {
+      const def = defs[i];
+      if (def === void 0) continue;
       const id = assetId(def.key, size2);
       let entry = uniqueEntries.get(id);
       if (entry === void 0) {
-        await yieldFn();
-        const ensured = await this.ensurePlanetAsset(def, size2);
+        if (uniqueEntries.size > 0 && uniqueEntries.size % 8 === 0) {
+          await yieldFn();
+        }
+        const tW0 = nowPerfMs();
+        const wasCached = this.entries.has(id);
+        const ensured = await this.ensurePlanetAsset(def, size2, false);
         if (ensured === null) return null;
+        if (!wasCached && ensured.written) {
+          totalWriteMs += Math.max(0, nowPerfMs() - tW0 - ensured.generateMs);
+          writtenCount += 1;
+        }
         entry = ensured;
         uniqueEntries.set(id, entry);
       }
@@ -4686,34 +4703,66 @@ var SvgPlanetAssetStore = class {
       totalBytes += entry.bytes;
     }
     return {
+      mode,
       size: size2,
       entries: resolved,
       fileCount: uniqueEntries.size,
       totalBytes,
-      totalGenerateMs
+      totalGenerateMs,
+      totalWriteMs,
+      writtenCount
     };
   }
-  /** Generates one still `(definition, size)` planet + its static glow layer and writes only if changed. */
-  async ensurePlanetAsset(def, size2) {
+  /** Prepares a page of 12 still 96 px seeded worlds (plus static glow layers) without rewriting cached files. */
+  async prepareSeededWorldPage(startSeed, defs, yieldFn = () => Promise.resolve()) {
+    if (checking2()) return null;
+    const entries = [];
+    let totalGenerateMs = 0;
+    let totalBytes = 0;
+    for (const def of defs) {
+      await yieldFn();
+      const entry = await this.ensurePlanetAsset(def, SVG_SEEDED_TILE_SIZE_PX);
+      if (entry === null) return null;
+      entries.push(entry);
+      totalGenerateMs += entry.generateMs;
+      totalBytes += entry.bytes;
+    }
+    return {
+      startSeed,
+      entries,
+      totalGenerateMs,
+      totalBytes
+    };
+  }
+  /** Generates one still `(definition, size)` planet (and optional static glow) and writes only if changed. */
+  async ensurePlanetAsset(def, size2, includeGlow = true) {
     if (checking2()) return null;
     const id = assetId(def.key, size2);
     const cached = this.entries.get(id);
-    if (cached !== void 0) return cached;
-    const generated = generateHostPlanetSvg(def, size2, 0);
-    const glow = generateHostPlanetGlowSvg(def, size2);
+    if (cached !== void 0 && (!includeGlow || cached.glowPath.length > 0)) return cached;
+    const generated = cached === void 0 ? generateHostPlanetSvg(def, size2, 0) : null;
     const fileName = `${id}.svg`;
-    const glowFileName = `glow-${id}.svg`;
-    const writtenPlanet = await this.writeIfChanged(fileName, generated.svg);
-    const writtenGlow = await this.writeIfChanged(glowFileName, glow.svg);
+    const writtenPlanet = generated !== null ? await this.writeIfChanged(fileName, generated.svg) : false;
+    let glowPath = cached?.glowPath ?? "";
+    let glowBytes = cached?.glowBytes ?? 0;
+    let writtenGlow = false;
+    if (includeGlow && glowPath.length === 0) {
+      const glow = generateHostPlanetGlowSvg(def, size2);
+      const glowFileName = `glow-${id}.svg`;
+      writtenGlow = await this.writeIfChanged(glowFileName, glow.svg);
+      glowPath = `${PLANETS_REL_DIR}/${glowFileName}`;
+      glowBytes = glow.bytes;
+    }
     const entry = {
       key: def.key,
       label: def.label,
+      ...def.seed !== void 0 ? { seed: def.seed } : {},
       size: size2,
       path: `${PLANETS_REL_DIR}/${fileName}`,
-      glowPath: `${PLANETS_REL_DIR}/${glowFileName}`,
-      generateMs: generated.generateMs,
-      bytes: generated.bytes,
-      glowBytes: glow.bytes,
+      glowPath,
+      generateMs: generated?.generateMs ?? cached?.generateMs ?? 0,
+      bytes: generated?.bytes ?? cached?.bytes ?? 0,
+      glowBytes,
       written: writtenPlanet || writtenGlow
     };
     this.entries.set(id, entry);
@@ -58874,6 +58923,8 @@ function createInitialDebugState() {
     svgWeatherMoving: false,
     svgWeatherSpeed: 1,
     svgWeatherRates: { ...DEFAULT_SVG_WEATHER_RATES },
+    svgSeedPageStart: 1,
+    svgLoadMode: "presets",
     moonCount: 3,
     stressCount: 20,
     stressPulse: true,
@@ -58935,6 +58986,16 @@ function reduceDebugState(state, action) {
           ...state.svgWeatherRates,
           [action.size]: Math.max(0.25, action.rateHz)
         }
+      };
+    case "step-svg-seed-page":
+      return {
+        ...state,
+        svgSeedPageStart: Math.max(1, state.svgSeedPageStart + Math.trunc(action.delta))
+      };
+    case "set-svg-load-mode":
+      return {
+        ...state,
+        svgLoadMode: action.mode
       };
     case "set-seed":
       return {
@@ -59030,6 +59091,220 @@ function reduceDebugState(state, action) {
       };
     }
   }
+}
+
+// src/mods/simian-space/model/body/world-for.ts
+var WORLD_FAMILIES = ["ocean", "arid", "ice", "vesper"];
+var MAX_GENERATOR_SEED = 2147483645;
+var DISTINCT_LOAD_BASE_SEED = 1001;
+var FAMILY_RANGES = {
+  ocean: {
+    continentSize: [0.55, 1.85],
+    seaLevel: [0.34, 0.64],
+    ruggedness: [0.22, 0.78],
+    cloudCover: [0.16, 0.47],
+    softness: [0.09, 0.2],
+    atmoStrength: [0.36, 0.72],
+    waterHueDeg: 22,
+    landHueDeg: 26
+  },
+  arid: {
+    continentSize: [0.85, 2.35],
+    seaLevel: [0.06, 0.26],
+    ruggedness: [0.42, 0.92],
+    cloudCover: [0.05, 0.26],
+    softness: [0.11, 0.24],
+    atmoStrength: [0.18, 0.46],
+    waterHueDeg: 18,
+    landHueDeg: 20
+  },
+  ice: {
+    continentSize: [0.45, 1.55],
+    seaLevel: [0.2, 0.52],
+    ruggedness: [0.48, 0.92],
+    cloudCover: [0.12, 0.38],
+    softness: [0.09, 0.2],
+    atmoStrength: [0.28, 0.6],
+    waterHueDeg: 22,
+    landHueDeg: 18
+  },
+  vesper: {
+    continentSize: [0.5, 1.65],
+    seaLevel: [0.42, 0.72],
+    ruggedness: [0.34, 0.86],
+    cloudCover: [0.18, 0.47],
+    softness: [0.08, 0.18],
+    atmoStrength: [0.38, 0.74],
+    waterHueDeg: 24,
+    landHueDeg: 22
+  }
+};
+function seededSvgPlanetDefinition(seed2) {
+  const { family, normalizedSeed, definition } = buildWorldForSeed(seed2);
+  const key = typeof seed2 === "string" ? `id-${normalizedSeed.toString(16)}` : `seed-${normalizedSeed}`;
+  const label2 = typeof seed2 === "string" ? `${definition.name}` : `#${normalizedSeed} · ${getPresetPlanetDefinition(family).name}`;
+  return {
+    world: family,
+    key,
+    label: label2,
+    seed: normalizedSeed,
+    planet: definition
+  };
+}
+function buildSeededWorldPage(startSeed, count = SVG_SEEDED_PAGE_SIZE) {
+  const base = Math.max(1, Math.trunc(Number.isFinite(startSeed) ? startSeed : 1));
+  const safeCount = Math.max(0, Math.trunc(count));
+  const out = [];
+  for (let i = 0; i < safeCount; i += 1) {
+    out.push(seededSvgPlanetDefinition(base + i));
+  }
+  return out;
+}
+function buildDistinctLoadTestDefinitions(count, baseSeed = DISTINCT_LOAD_BASE_SEED) {
+  return buildSeededWorldPage(baseSeed, count);
+}
+function buildWorldForSeed(seed2) {
+  const normalizedSeed = normalizeSeed(seed2);
+  const rng = createSplitMix(normalizedSeed ^ 2654435769);
+  const familyIndex = Math.abs(normalizedSeed - 1) % WORLD_FAMILIES.length;
+  const family = WORLD_FAMILIES[familyIndex] ?? "ocean";
+  const base = getPresetPlanetDefinition(family);
+  const ranges = FAMILY_RANGES[family];
+  const masterSeed = nextIntSeed(rng);
+  const roles = ["continents", "rock", "wind", "vapor", "pressure"];
+  const roleSeeds = {};
+  for (const role of roles) {
+    roleSeeds[role] = nextIntSeed(rng);
+  }
+  const continentSize = round4(lerpRange(ranges.continentSize, rng()));
+  const seaLevel = round4(lerpRange(ranges.seaLevel, rng()));
+  const ruggedness = round4(lerpRange(ranges.ruggedness, rng()));
+  const cloudCover = round4(lerpRange(ranges.cloudCover, rng()));
+  const softness = round4(lerpRange(ranges.softness, rng()));
+  const atmoStrength = round4(lerpRange(ranges.atmoStrength, rng()));
+  const sharedHueBias = rng() * 2 - 1;
+  const waterHueShift = (sharedHueBias * 0.6 + (rng() * 2 - 1) * 0.4) * ranges.waterHueDeg;
+  const landHueShift = (sharedHueBias * 0.6 + (rng() * 2 - 1) * 0.4) * ranges.landHueDeg;
+  const satScale = 0.86 + rng() * 0.22;
+  const valScale = 0.9 + rng() * 0.16;
+  const palette = base.geology.palette.map((rgb, idx) => {
+    const isWater = idx <= 17;
+    const summitFade = idx >= 37 ? 1 - (idx - 36) * 0.2 : 1;
+    const hueDeg = (isWater ? waterHueShift : landHueShift) * summitFade;
+    const sat = 1 + (satScale - 1) * summitFade;
+    const val = 1 + (valScale - 1) * summitFade;
+    return shiftRgb(rgb, hueDeg, sat, val);
+  });
+  const atmoHueShift = (waterHueShift * 0.6 + landHueShift * 0.4) * 0.85;
+  const atmoColor = shiftRgb(base.atmosphere.color, atmoHueShift, 1, 1);
+  const definition = {
+    name: `${base.name} #${normalizedSeed}`,
+    geometry: { radius: base.geometry.radius },
+    geology: {
+      seed: masterSeed,
+      seeds: roleSeeds,
+      continentSize,
+      seaLevel,
+      ruggedness,
+      palette
+    },
+    atmosphere: {
+      color: atmoColor,
+      strength: atmoStrength
+    },
+    weather: {
+      cloudCover,
+      softness
+    },
+    lighting: {
+      direction: base.lighting.direction
+    }
+  };
+  return { family, normalizedSeed, definition };
+}
+function normalizeSeed(seed2) {
+  if (typeof seed2 === "string") {
+    let hash = 2166136261;
+    for (let i = 0; i < seed2.length; i += 1) {
+      hash ^= seed2.charCodeAt(i);
+      hash = Math.imul(hash, 16777619) >>> 0;
+    }
+    return hash % MAX_GENERATOR_SEED + 1;
+  }
+  if (!Number.isFinite(seed2)) return 1;
+  const n = Math.abs(Math.trunc(seed2));
+  return n % MAX_GENERATOR_SEED;
+}
+function createSplitMix(initial) {
+  let state = initial >>> 0;
+  return () => {
+    state = state + 2654435769 >>> 0;
+    let z = state;
+    z = Math.imul(z ^ z >>> 16, 2246822507) >>> 0;
+    z = Math.imul(z ^ z >>> 13, 3266489909) >>> 0;
+    z = (z ^ z >>> 16) >>> 0;
+    return z / 4294967296;
+  };
+}
+function nextIntSeed(rng) {
+  return Math.max(1, Math.min(MAX_GENERATOR_SEED, Math.floor(rng() * MAX_GENERATOR_SEED) + 1));
+}
+function lerpRange(pair, t) {
+  return pair[0] + (pair[1] - pair[0]) * clamp01(t);
+}
+function clamp01(value) {
+  if (value <= 0) return 0;
+  if (value >= 1) return 1;
+  return value;
+}
+function round4(value) {
+  return Math.round(value * 1e4) / 1e4;
+}
+function shiftRgb(rgb, hueDeltaDeg, satMul, valMul) {
+  const r = clamp01(rgb[0]);
+  const g = clamp01(rgb[1]);
+  const b = clamp01(rgb[2]);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  let h = 0;
+  if (delta > 1e-6) {
+    if (max === r) h = (g - b) / delta % 6 * 60;
+    else if (max === g) h = ((b - r) / delta + 2) * 60;
+    else h = ((r - g) / delta + 4) * 60;
+  }
+  if (h < 0) h += 360;
+  const s = max > 1e-6 ? delta / max : 0;
+  const v = max;
+  const nh = ((h + hueDeltaDeg) % 360 + 360) % 360;
+  const ns = clamp01(s * satMul);
+  const nv = clamp01(v * valMul);
+  const c = nv * ns;
+  const x = c * (1 - Math.abs(nh / 60 % 2 - 1));
+  const m = nv - c;
+  let rr = 0;
+  let gg = 0;
+  let bb = 0;
+  if (nh < 60) {
+    rr = c;
+    gg = x;
+  } else if (nh < 120) {
+    rr = x;
+    gg = c;
+  } else if (nh < 180) {
+    gg = c;
+    bb = x;
+  } else if (nh < 240) {
+    gg = x;
+    bb = c;
+  } else if (nh < 300) {
+    rr = x;
+    bb = c;
+  } else {
+    rr = c;
+    bb = x;
+  }
+  return [round4(clamp01(rr + m)), round4(clamp01(gg + m)), round4(clamp01(bb + m))];
 }
 
 // src/mods/simian-space/views/debug/index.ts
@@ -60163,24 +60438,50 @@ function renderDebugStress(props2) {
       headerZone: renderStressHeader(props2, pulseActive),
       contentZone: h_flex109().id("debug-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(items)
     })
-  ).child(renderSvgLoadTestRow(t, state.stressCount, props2.svgLoadTest));
+  ).child(renderSvgLoadTestRow(props2));
 }
-function renderSvgLoadTestRow(t, count, svgLoadTest) {
-  const summary = svgLoadTest !== null ? `gen ${formatMs(svgLoadTest.totalGenerateMs)} · ${svgLoadTest.fileCount} ${svgLoadTest.fileCount === 1 ? "file" : "files"} · ${formatKb(svgLoadTest.totalBytes)} · FPS in HUD` : "Generating 32 px SVG planets...";
-  const contentZone = svgLoadTest !== null && svgLoadTest.entries.length > 0 ? h_flex109().id("debug-stress-svg-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(
+function renderSvgLoadTestRow(props2) {
+  const { t, state, svgLoadTest, onDispatch } = props2;
+  const count = state.stressCount;
+  const mode = state.svgLoadMode;
+  const matchesCurrent = svgLoadTest !== null && svgLoadTest.entries.length === count && svgLoadTest.mode === mode;
+  const summary = matchesCurrent ? `gen ${formatMs(svgLoadTest.totalGenerateMs)} · write ${formatMs(svgLoadTest.totalWriteMs)} · ${svgLoadTest.fileCount} ${svgLoadTest.fileCount === 1 ? "file" : "files"} · ${formatKb(svgLoadTest.totalBytes)} · ${svgLoadTest.writtenCount > 0 ? "first draw" : "cached"} · FPS in HUD` : mode === "distinct" ? `Generating ${count} distinct 32 px seeded worlds...` : "Generating 32 px SVG planets...";
+  const contentZone = matchesCurrent && svgLoadTest.entries.length > 0 ? h_flex109().id("debug-stress-svg-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(
     svgLoadTest.entries.map(
       (entry) => image13(entry.path).w(SVG_LOAD_TEST_SIZE_PX).h(SVG_LOAD_TEST_SIZE_PX)
     )
-  ) : div162().id("debug-stress-svg-grid").p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Generating 32 px SVG planets...");
+  ) : div162().id("debug-stress-svg-grid").p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(summary);
   return panel(t, {
     surface: "dense",
     tone: "neutral",
     padding: "md",
     gap: "compact",
-    headerZone: sectionEyebrow(
-      t,
-      `SVG planets load test (${count} ${count === 1 ? "body" : "bodies"} @ ${SVG_LOAD_TEST_SIZE_PX} px)`,
-      summary
+    headerZone: h_flex109().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
+      v_flex114().gap(SPACE.s2).child(
+        div162().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.text).child(
+          `SVG PLANETS LOAD TEST (${count} ${count === 1 ? "BODY" : "BODIES"} @ ${SVG_LOAD_TEST_SIZE_PX} PX)`
+        )
+      ).child(div162().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(summary))
+    ).child(
+      h_flex109().gap(SPACE.s6).child(
+        toggleChip(t, {
+          id: "debug-stress-svg-mode-presets",
+          label: "4 worlds",
+          active: mode === "presets",
+          compact: true,
+          tooltip: "Rotate across the four preset worlds (4 distinct rasters)",
+          onClick: (cx) => onDispatch({ type: "set-svg-load-mode", mode: "presets" }, cx)
+        })
+      ).child(
+        toggleChip(t, {
+          id: "debug-stress-svg-mode-distinct",
+          label: "Distinct",
+          active: mode === "distinct",
+          compact: true,
+          tooltip: "Generate one distinct seeded world per body via worldFor(seed)",
+          onClick: (cx) => onDispatch({ type: "set-svg-load-mode", mode: "distinct" }, cx)
+        })
+      )
     ),
     contentZone
   });
@@ -60277,6 +60578,7 @@ import { div as div163, image as image14 } from "gpui-kit";
 var FRAME_PAD_PX = 12;
 var FRAME_MIN_W = 196;
 var FRAME_MIN_H = 72;
+var SEEDED_TILE_BOX = 104;
 var CONTROL_LABEL_W3 = 84;
 var STAT_GEN_W = 248;
 var STAT_RATES_W = 432;
@@ -60309,7 +60611,7 @@ function renderDebugSvgPlanet(props2) {
       ),
       contentZone: h_flex110().gap(SPACE.s12).items_end().flex_wrap().children(SVG_PLANET_SIZES.map((size2) => renderSvgCard(props2, size2)))
     })
-  ).child(
+  ).child(renderSeededWorldsPanel(props2)).child(
     panel(t, {
       surface: "dense",
       tone: "neutral",
@@ -60504,6 +60806,57 @@ function renderSvgCard(props2, size2) {
     footerZone: v_flex115().w_full().gap(SPACE.s2).child(div163().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(statsLine)).child(div163().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(statusLine)).child(div163().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(motionLine))
   });
 }
+function renderSeededWorldsPanel(props2) {
+  const { t, state, svgSeededPage, onDispatch } = props2;
+  const start = state.svgSeedPageStart;
+  const end = start + SVG_SEEDED_PAGE_SIZE - 1;
+  const summary = svgSeededPage !== null && svgSeededPage !== void 0 && svgSeededPage.startSeed === start ? `gen ${formatMs(svgSeededPage.totalGenerateMs)} · ${formatKb(svgSeededPage.totalBytes)} · still pictures via worldFor(seed)` : "Generating 12 seeded worlds at 96 px...";
+  const tiles = svgSeededPage !== null && svgSeededPage !== void 0 && svgSeededPage.startSeed === start ? svgSeededPage.entries.map((entry) => renderSeededTile(t, entry, state.svgGlowEnabled)) : [
+    div163().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Generating 12 seeded worlds at 96 px...")
+  ];
+  return panel(t, {
+    surface: "dense",
+    tone: "neutral",
+    padding: "md",
+    gap: "compact",
+    headerZone: h_flex110().w_full().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
+      v_flex115().gap(SPACE.s2).child(
+        div163().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.text).child(`SEEDED WORLDS (SEEDS #${start}..#${end} @ ${SVG_SEEDED_TILE_SIZE_PX} PX)`)
+      ).child(div163().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(summary))
+    ).child(
+      numericStepper(t, {
+        id: "svg-seeded-stepper",
+        decId: "svg-seeded-prev",
+        incId: "svg-seeded-next",
+        valueId: "svg-seeded-range",
+        valueLabel: `#${start}..#${end}`,
+        decrementLabel: "-12",
+        incrementLabel: "+12",
+        size: "sm",
+        tone: "neutral",
+        onDecrement: (cx) => onDispatch({ type: "step-svg-seed-page", delta: -12 }, cx),
+        onIncrement: (cx) => onDispatch({ type: "step-svg-seed-page", delta: 12 }, cx)
+      })
+    ),
+    contentZone: h_flex110().id("debug-svg-seeded-grid").gap(SPACE.s8).flex_wrap().children(tiles)
+  });
+}
+function renderSeededTile(t, entry, glowEnabled) {
+  return v_flex115().id(`svg-seeded-tile-${entry.key}`).items_center().gap(SPACE.s4).p(SPACE.s6).bg(t.cardBg).border(RULE.hairline).border_color(t.hairline).child(
+    div163().w(SEEDED_TILE_BOX).h(SEEDED_TILE_BOX).bg(t.canvasBg).flex().items_center().justify_center().child(
+      div163().relative().w(SVG_SEEDED_TILE_SIZE_PX).h(SVG_SEEDED_TILE_SIZE_PX).when(
+        glowEnabled && entry.glowPath.length > 0,
+        (el) => el.child(
+          image14(entry.glowPath).absolute().top(SPACE.s0).left(SPACE.s0).w(SVG_SEEDED_TILE_SIZE_PX).h(SVG_SEEDED_TILE_SIZE_PX)
+        )
+      ).child(
+        image14(entry.path).absolute().top(SPACE.s0).left(SPACE.s0).w(SVG_SEEDED_TILE_SIZE_PX).h(SVG_SEEDED_TILE_SIZE_PX)
+      )
+    )
+  ).child(
+    div163().text_size(TEXT_SIZE.mini).text_color(t.textMuted).whitespace_nowrap().child(entry.label)
+  );
+}
 function renderComputedCard(t, spec, bundle, error, size2) {
   const timing = bundle?.timings.find((entry) => entry.size === size2) ?? null;
   const costText = error !== null ? "failed" : timing !== null ? `surf ${formatMs(timing.surfaceMs)} · cld ${formatMs(timing.cloudMs)} · ${formatKb(timing.totalBytes)}` : "generating...";
@@ -60586,6 +60939,7 @@ function renderDebugSection(props2) {
       t,
       state,
       svgPlanets: props2.svgPlanets ?? null,
+      ...props2.svgSeededPage !== void 0 ? { svgSeededPage: props2.svgSeededPage } : {},
       ...props2.svgDisplayedPaths !== void 0 ? { svgDisplayedPaths: props2.svgDisplayedPaths } : {},
       ...props2.svgPendingPaths !== void 0 ? { svgPendingPaths: props2.svgPendingPaths } : {},
       ...props2.svgTelemetry !== void 0 ? { svgTelemetry: props2.svgTelemetry } : {},
@@ -60685,6 +61039,9 @@ var DebugController = class {
   svgWeatherElapsedSec = 0;
   svgLastReadoutMs = 0;
   svgTelemetry = createEmptySvgTelemetry();
+  svgSeededPage = null;
+  svgSeededPageRequestedStart = null;
+  svgSeededSeq = 0;
   svgLoadTest = null;
   svgHeroSeq = 0;
   svgLoadSeq = 0;
@@ -60722,7 +61079,10 @@ var DebugController = class {
     if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
       this.ensureSvgHeroReady(cx);
     }
-    if (this.svgLoadTest === null || this.svgLoadTest.entries.length !== this.state.stressCount) {
+    if (this.svgSeededPageRequestedStart !== this.state.svgSeedPageStart) {
+      this.ensureSvgSeededPageReady(cx);
+    }
+    if (this.svgLoadTest === null || this.svgLoadTest.entries.length !== this.state.stressCount || this.svgLoadTest.mode !== this.state.svgLoadMode) {
       this.ensureSvgLoadTestReady(cx);
     }
     if (this.bundle === null && !this.loading) {
@@ -60750,6 +61110,7 @@ var DebugController = class {
     this.activeOnScreen = false;
     this.requestSeq += 1;
     this.svgHeroSeq += 1;
+    this.svgSeededSeq += 1;
     this.svgLoadSeq += 1;
     this.liveMapRequestSeq += 1;
     this.stopLiveTimer();
@@ -60803,7 +61164,10 @@ var DebugController = class {
     } else if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
       this.ensureSvgHeroReady(cx);
     }
-    if (action.type === "set-stress-count" || action.type === "set-section" && action.section === "stress") {
+    if (action.type === "step-svg-seed-page") {
+      this.ensureSvgSeededPageReady(cx);
+    }
+    if (action.type === "set-stress-count" || action.type === "set-svg-load-mode" || action.type === "set-section" && action.section === "stress") {
       this.ensureSvgLoadTestReady(cx);
     }
     if (needsSurfaceRegen(action) || this.bundle === null && !this.loading) {
@@ -60844,6 +61208,7 @@ var DebugController = class {
       t,
       state: this.state,
       svgPlanets: this.svgPlanets,
+      svgSeededPage: this.svgSeededPage,
       svgDisplayedPaths: this.svgDisplayed,
       svgPendingPaths,
       svgTelemetry: this.svgTelemetry,
@@ -61048,21 +61413,54 @@ var DebugController = class {
       }
     };
   }
+  ensureSvgSeededPageReady(cx) {
+    if (isChecking()) return;
+    const startSeed = this.state.svgSeedPageStart;
+    if (this.svgSeededPage !== null && this.svgSeededPage.startSeed === startSeed) {
+      this.svgSeededPageRequestedStart = startSeed;
+      return;
+    }
+    this.svgSeededPageRequestedStart = startSeed;
+    const seq = ++this.svgSeededSeq;
+    const defs = buildSeededWorldPage(startSeed);
+    cx.spawn(async (asyncCx) => {
+      try {
+        const result = await this.svgPlanetStore.prepareSeededWorldPage(
+          startSeed,
+          defs,
+          () => asyncCx.sleep(1)
+        );
+        if (seq !== this.svgSeededSeq || result === null) return;
+        this.svgSeededPage = result;
+        this.publishSvgTelemetry(true);
+        asyncCx.notify();
+      } catch (err) {
+        if (seq !== this.svgSeededSeq) return;
+        this.error = `Seeded worlds generation failed: ${String(err)}`;
+        asyncCx.notify();
+      }
+    });
+  }
   ensureSvgLoadTestReady(cx) {
     if (isChecking()) return;
     const count = this.state.stressCount;
-    if (this.svgLoadTest !== null && this.svgLoadTest.entries.length === count) return;
+    const mode = this.state.svgLoadMode;
+    if (this.svgLoadTest !== null && this.svgLoadTest.entries.length === count && this.svgLoadTest.mode === mode) {
+      return;
+    }
     const seq = ++this.svgLoadSeq;
-    const defs = buildSvgLoadTestDefinitions(count);
+    const defs = mode === "distinct" ? buildDistinctLoadTestDefinitions(count) : buildSvgLoadTestDefinitions(count);
     cx.spawn(async (asyncCx) => {
       try {
         const result = await this.svgPlanetStore.prepareLoadTestPlanets(
           defs,
           SVG_LOAD_TEST_SIZE_PX,
-          () => asyncCx.sleep(1)
+          () => asyncCx.sleep(1),
+          mode
         );
         if (seq !== this.svgLoadSeq) return;
         this.svgLoadTest = result;
+        this.publishSvgTelemetry(true);
         asyncCx.notify();
       } catch (err) {
         if (seq !== this.svgLoadSeq) return;

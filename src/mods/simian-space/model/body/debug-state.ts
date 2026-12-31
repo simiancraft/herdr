@@ -16,6 +16,7 @@ import {
 import {
   DEFAULT_SVG_PLANET_WORLD,
   DEFAULT_SVG_WEATHER_RATES,
+  type SvgLoadTestMode,
   type SvgPlanetSizePx,
   type SvgPlanetWorldId,
   type SvgWeatherSpeed,
@@ -35,6 +36,8 @@ export interface DebugScreenState {
   readonly svgWeatherMoving: boolean;
   readonly svgWeatherSpeed: SvgWeatherSpeed;
   readonly svgWeatherRates: Readonly<Record<SvgPlanetSizePx, number>>;
+  readonly svgSeedPageStart: number;
+  readonly svgLoadMode: SvgLoadTestMode;
   readonly moonCount: number;
   readonly stressCount: DebugStressCount;
   readonly stressPulse: boolean;
@@ -59,6 +62,8 @@ export type DebugAction =
       readonly size: SvgPlanetSizePx;
       readonly rateHz: number;
     }
+  | { readonly type: 'step-svg-seed-page'; readonly delta: number }
+  | { readonly type: 'set-svg-load-mode'; readonly mode: SvgLoadTestMode }
   | { readonly type: 'set-seed'; readonly seed: number }
   | { readonly type: 'step-seed'; readonly delta: number }
   | { readonly type: 'set-biome'; readonly biome: GeneratedBodyBiome }
@@ -87,6 +92,8 @@ export function createInitialDebugState(): DebugScreenState {
     svgWeatherMoving: false,
     svgWeatherSpeed: 1,
     svgWeatherRates: { ...DEFAULT_SVG_WEATHER_RATES },
+    svgSeedPageStart: 1,
+    svgLoadMode: 'presets',
     moonCount: 3,
     stressCount: 20,
     stressPulse: true,
@@ -179,6 +186,16 @@ export function reduceDebugState(state: DebugScreenState, action: DebugAction): 
           ...state.svgWeatherRates,
           [action.size]: Math.max(0.25, action.rateHz),
         },
+      };
+    case 'step-svg-seed-page':
+      return {
+        ...state,
+        svgSeedPageStart: Math.max(1, state.svgSeedPageStart + Math.trunc(action.delta)),
+      };
+    case 'set-svg-load-mode':
+      return {
+        ...state,
+        svgLoadMode: action.mode,
       };
     case 'set-seed':
       return {

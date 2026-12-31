@@ -21,22 +21,27 @@ import {
   getSvgPlanetDefinition,
   SVG_PLANET_SIZES,
   SVG_PLANET_WORLDS,
+  SVG_SEEDED_PAGE_SIZE,
+  SVG_SEEDED_TILE_SIZE_PX,
   SVG_WEATHER_RATE_OPTIONS,
   SVG_WEATHER_SPEED_OPTIONS,
   type SvgPlanetAssetEntry,
   type SvgPlanetSizePx,
+  type SvgSeededPageResult,
   type SvgWeatherTelemetry,
 } from '../../../model/body/svg-planet-adapter.ts';
 import { badge } from '../../../ui/badge.ts';
 import { card } from '../../../ui/card.ts';
 import { panel } from '../../../ui/panel.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
+import { numericStepper } from '../../../ui/stepper.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
 const FRAME_PAD_PX = 12;
 const FRAME_MIN_W = 196;
 const FRAME_MIN_H = 72;
+const SEEDED_TILE_BOX = 104;
 const CONTROL_LABEL_W = 84;
 const STAT_GEN_W = 248;
 const STAT_RATES_W = 432;
@@ -47,6 +52,7 @@ export interface DebugSvgPlanetProps {
   readonly t: UiTokens;
   readonly state: DebugScreenState;
   readonly svgPlanets: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> | null;
+  readonly svgSeededPage?: SvgSeededPageResult | null;
   readonly svgDisplayedPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
   readonly svgPendingPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
   readonly svgTelemetry?: SvgWeatherTelemetry;
@@ -99,6 +105,7 @@ export function renderDebugSvgPlanet(props: DebugSvgPlanetProps): NativeElement 
           .children(SVG_PLANET_SIZES.map((size) => renderSvgCard(props, size))),
       }),
     )
+    .child(renderSeededWorldsPanel(props))
     .child(
       panel(t, {
         surface: 'dense',
@@ -409,6 +416,122 @@ function renderSvgCard(props: DebugSvgPlanetProps, size: SvgPlanetSizePx): Nativ
       .child(div().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(statusLine))
       .child(div().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(motionLine)),
   });
+}
+
+function renderSeededWorldsPanel(props: DebugSvgPlanetProps): NativeElement {
+  const { t, state, svgSeededPage, onDispatch } = props;
+  const start = state.svgSeedPageStart;
+  const end = start + SVG_SEEDED_PAGE_SIZE - 1;
+  const summary =
+    svgSeededPage !== null && svgSeededPage !== undefined && svgSeededPage.startSeed === start
+      ? `gen ${formatMs(svgSeededPage.totalGenerateMs)} · ${formatKb(svgSeededPage.totalBytes)} · still pictures via worldFor(seed)`
+      : 'Generating 12 seeded worlds at 96 px...';
+
+  const tiles =
+    svgSeededPage !== null && svgSeededPage !== undefined && svgSeededPage.startSeed === start
+      ? svgSeededPage.entries.map((entry) => renderSeededTile(t, entry, state.svgGlowEnabled))
+      : [
+          div()
+            .text_size(TEXT_SIZE.compact)
+            .text_color(t.textDim)
+            .child('Generating 12 seeded worlds at 96 px...'),
+        ];
+
+  return panel(t, {
+    surface: 'dense',
+    tone: 'neutral',
+    padding: 'md',
+    gap: 'compact',
+    headerZone: h_flex()
+      .w_full()
+      .justify_between()
+      .items_center()
+      .gap(SPACE.s8)
+      .flex_wrap()
+      .child(
+        v_flex()
+          .gap(SPACE.s2)
+          .child(
+            div()
+              .text_size(TEXT_SIZE.caption)
+              .font_semibold()
+              .text_color(t.text)
+              .child(`SEEDED WORLDS (SEEDS #${start}..#${end} @ ${SVG_SEEDED_TILE_SIZE_PX} PX)`),
+          )
+          .child(div().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(summary)),
+      )
+      .child(
+        numericStepper(t, {
+          id: 'svg-seeded-stepper',
+          decId: 'svg-seeded-prev',
+          incId: 'svg-seeded-next',
+          valueId: 'svg-seeded-range',
+          valueLabel: `#${start}..#${end}`,
+          decrementLabel: '-12',
+          incrementLabel: '+12',
+          size: 'sm',
+          tone: 'neutral',
+          onDecrement: (cx) => onDispatch({ type: 'step-svg-seed-page', delta: -12 }, cx),
+          onIncrement: (cx) => onDispatch({ type: 'step-svg-seed-page', delta: 12 }, cx),
+        }),
+      ),
+    contentZone: h_flex().id('debug-svg-seeded-grid').gap(SPACE.s8).flex_wrap().children(tiles),
+  });
+}
+
+function renderSeededTile(
+  t: UiTokens,
+  entry: SvgPlanetAssetEntry,
+  glowEnabled: boolean,
+): NativeElement {
+  return v_flex()
+    .id(`svg-seeded-tile-${entry.key}`)
+    .items_center()
+    .gap(SPACE.s4)
+    .p(SPACE.s6)
+    .bg(t.cardBg)
+    .border(RULE.hairline)
+    .border_color(t.hairline)
+    .child(
+      div()
+        .w(SEEDED_TILE_BOX)
+        .h(SEEDED_TILE_BOX)
+        .bg(t.canvasBg)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+          div()
+            .relative()
+            .w(SVG_SEEDED_TILE_SIZE_PX)
+            .h(SVG_SEEDED_TILE_SIZE_PX)
+            .when(glowEnabled && entry.glowPath.length > 0, (el) =>
+              el.child(
+                image(entry.glowPath)
+                  .absolute()
+                  .top(SPACE.s0)
+                  .left(SPACE.s0)
+                  .w(SVG_SEEDED_TILE_SIZE_PX)
+                  .h(SVG_SEEDED_TILE_SIZE_PX),
+              ),
+            )
+            .child(
+              image(entry.path)
+                .absolute()
+                .top(SPACE.s0)
+                .left(SPACE.s0)
+                .w(SVG_SEEDED_TILE_SIZE_PX)
+                .h(SVG_SEEDED_TILE_SIZE_PX),
+            ),
+        ),
+    )
+    .child(
+      div()
+        .text_size(TEXT_SIZE.mini)
+        .text_color(t.textMuted)
+        .whitespace_nowrap()
+        .child(entry.label),
+    );
 }
 
 function renderComputedCard(

@@ -5,9 +5,14 @@ import { join } from 'node:path';
 import {
   buildSvgLoadTestDefinitions,
   getSvgPlanetDefinition,
+  type SvgLoadTestMode,
   type SvgPlanetDefinition,
   type SvgPlanetSizePx,
 } from '../../../../src/mods/simian-space/model/body/svg-planet-adapter.ts';
+import {
+  buildDistinctLoadTestDefinitions,
+  buildSeededWorldPage,
+} from '../../../../src/mods/simian-space/model/body/world-for.ts';
 import { herdrMock, importMod, installKitStandin, resetHerdrMock } from '../kit-standin.ts';
 
 await installKitStandin();
@@ -25,14 +30,28 @@ const { SvgPlanetAssetStore } = await importMod<{
         readonly written: boolean;
       }
     > | null>;
+    prepareSeededWorldPage: (
+      startSeed: number,
+      defs: readonly SvgPlanetDefinition[],
+    ) => Promise<{
+      readonly startSeed: number;
+      readonly entries: readonly { readonly path: string; readonly glowPath: string }[];
+      readonly totalGenerateMs: number;
+      readonly totalBytes: number;
+    } | null>;
     prepareLoadTestPlanets: (
       defs: readonly SvgPlanetDefinition[],
       size: SvgPlanetSizePx,
+      yieldFn?: () => Promise<void>,
+      mode?: SvgLoadTestMode,
     ) => Promise<{
+      readonly mode: SvgLoadTestMode;
       readonly entries: readonly { readonly path: string; readonly key: string }[];
       readonly fileCount: number;
       readonly totalBytes: number;
       readonly totalGenerateMs: number;
+      readonly totalWriteMs: number;
+      readonly writtenCount: number;
     } | null>;
     writeWeatherMotionFrame: (
       def: SvgPlanetDefinition,
@@ -83,11 +102,39 @@ describe('SvgPlanetAssetStore', () => {
     }
 
     // Load test across 200 bodies rotates across all 4 preset worlds -> 4 distinct backing files.
-    const load200 = await store.prepareLoadTestPlanets(buildSvgLoadTestDefinitions(200), 32);
+    const load200 = await store.prepareLoadTestPlanets(
+      buildSvgLoadTestDefinitions(200),
+      32,
+      undefined,
+      'presets',
+    );
     expect(load200).not.toBeNull();
     expect(load200?.entries.length).toBe(200);
     expect(load200?.fileCount).toBe(4);
     expect(new Set(load200?.entries.map((e) => e.path)).size).toBe(4);
+
+    // Distinct load test writes 20 distinct files on first draw and 0 on cached repeat.
+    const distinct20First = await store.prepareLoadTestPlanets(
+      buildDistinctLoadTestDefinitions(20),
+      32,
+      undefined,
+      'distinct',
+    );
+    expect(distinct20First?.fileCount).toBe(20);
+    expect(distinct20First?.writtenCount).toBe(20);
+    const distinct20Cached = await store.prepareLoadTestPlanets(
+      buildDistinctLoadTestDefinitions(20),
+      32,
+      undefined,
+      'distinct',
+    );
+    expect(distinct20Cached?.fileCount).toBe(20);
+    expect(distinct20Cached?.writtenCount).toBe(0);
+
+    // Seeded worlds page generates 12 distinct 96 px worlds with static glow layers.
+    const page1 = await store.prepareSeededWorldPage(1, buildSeededWorldPage(1));
+    expect(page1?.entries.length).toBe(12);
+    expect(new Set(page1?.entries.map((e) => e.path)).size).toBe(12);
 
     // Emit 7 weather motion frames at 256 px; ring caps to 4 kept files and never rewrites static glow.
     const emitted: string[] = [];
