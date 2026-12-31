@@ -42,12 +42,13 @@ export function readout(
       );
     col.child(controls);
   }
-  if (missing)
-    return col.child(
-      caption
-        .whitespace_normal()
-        .child(detail ? `History unavailable. ${note}` : 'History unavailable'),
-    );
+  if (missing) {
+    if (style === 'card') col.px(SPACE.s10).pb(SPACE.s4);
+    if (data.readFailure)
+      return col.child(caption.tooltip(data.readFailure).child('History unavailable'));
+    const text = note.startsWith('Recorded while') ? 'No observations' : note;
+    return col.child(caption.whitespace_normal().child(text));
+  }
   const row = h_flex()
     .items_center()
     .gap(SPACE.s6)

@@ -27,6 +27,7 @@ export interface FlowBucket {
 }
 
 export interface FlowSummary extends FlowBucket {
+  readonly readFailure?: string;
   readonly range: FlowRange;
   readonly buckets: readonly FlowBucket[];
 }

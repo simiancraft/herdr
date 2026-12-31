@@ -410,9 +410,16 @@ export function renderActiveInspectorZone(
     flow:
       view && !isReplay
         ? (body) =>
-            readout(t, view.flow(body), `flow-detail-${body.id}`, 'detail', (range) => {
-              view.range = range;
-            })
+            readout(
+              t,
+              view.flow(body),
+              `flow-detail-${body.id}`,
+              'detail',
+              (range) => {
+                view.range = range;
+              },
+              view.recordingNote,
+            )
         : undefined,
     pictures: deps.explorer?.pictures(t, 'detail', nav.selection),
     t,
