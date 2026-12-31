@@ -9,8 +9,9 @@ import type { SimianSpaceSnapshot } from '../../model/types.ts';
 import { HEADING_FONT, RULE, SPACE, TEXT_SIZE, toneColor } from '../../ui/tokens.ts';
 import { detail, inspect } from './inspection.ts';
 import { AtlasPositions, keyFor, type Point, type Site } from './positions.ts';
-import { alpha, Galaxies, machineColor } from './spiral.ts';
-import { border, domains } from './territory.ts';
+import { fitProfile, placeAtFit, project } from './projection.ts';
+import { alpha, Galaxies } from './spiral.ts';
+import { border, domains, TerritoryPaths } from './territory.ts';
 import { traffic } from './traffic.ts';
 
 export interface Mark extends Point {
@@ -22,13 +23,19 @@ export interface Mark extends Point {
 
 /** Stable geometry and host-owned paths are prepared once per data change. */
 export class AtlasView {
+  private readonly hints = new Map<string, string>();
+  private hintSecond = -1;
   private readonly lanes = new Map<string, string>();
+  private angles = new Map<string, number>();
   private padding = -1;
+  private fitBase = 0;
+  private readonly paths = new TerritoryPaths();
   private readonly borders = new Map<string, Point[]>();
   private readonly positions = new AtlasPositions();
   private readonly galaxies = new Galaxies();
   prepare(snapshot: SimianSpaceSnapshot) {
     this.positions.prepare(snapshot);
+    this.hints.clear();
     this.padding = -1;
     this.borders.clear();
     this.lanes.clear();
@@ -69,20 +76,30 @@ export class AtlasView {
     if (reveal) focus(p, reveal);
     const selectedKey = keyFor(p.selection);
     // Keep small crews recognizable at Fit. Below Fit, shrink with the camera.
-    const scale = p.snapshot.bodies.length <= 20 ? Math.min(1, camera.zoom / camera.fitZoom) : 0;
+    const profile = fitProfile(p);
     // The camera reserves 54 px on every edge. Allow for two enlarged
     // orbital offsets without making the domain move with its occupants.
-    const padding = scale ? Math.max(0, 46 / camera.fitZoom - 42) : 0;
-    if (this.padding !== padding) {
+    const padding = profile.padding;
+    if (this.padding !== padding || this.fitBase !== profile.base) {
+      this.fitBase = profile.base;
       this.padding = padding;
+      this.angles = placeAtFit(sites, p, profile, {
+        x: bounds.x + bounds.width / 2,
+        y: bounds.y + bounds.height / 2,
+      });
       for (const s of sites.values())
         if (s.target.kind === 'machine') this.borders.set(s.key, border(s, padding));
     }
     const marks = new Map<string, Mark>();
     for (const site of sites.values()) {
       const parent = site.parent ? marks.get(site.parent.key) : undefined;
-      const mark = project(site, p, scale, parent);
+      const mark = project(site, p, profile, parent, this.angles.get(site.key));
       marks.set(site.key, mark);
+    }
+    const second = Math.floor(p.nowMs / 1000);
+    if (second !== this.hintSecond) {
+      this.hintSecond = second;
+      this.hints.clear();
     }
     const picked = marks.get(selectedKey);
     if (picked && !reveal) {
@@ -94,7 +111,7 @@ export class AtlasView {
           mark.y += move.dy;
         }
     }
-    canvas.children(domains(marks, p, this.borders));
+    canvas.children(domains(marks, p, this.borders, this.paths));
     canvas.children(tracks(p, marks, this.lanes));
     canvas.child(traffic(p, marks));
     const labels: NativeElement[] = [];
@@ -133,6 +150,10 @@ export class AtlasView {
       const selected = site.key === selectedKey;
       const size = radius * 2;
       const hit = Math.max(16, size);
+      mark.tooltip =
+        this.hints.get(site.key) ??
+        ('role' in source ? [site.name, ...detail(p, site, undefined)].join('\n') : site.name);
+      this.hints.set(site.key, mark.tooltip);
       const box = buttonAt(p, mark, hit, 'atlas-point-')
         .flex()
         .items_center()
@@ -161,8 +182,8 @@ export class AtlasView {
           'role' in source
             ? STATUS_PRESENTATION[isHostUnavailable(source, p.index) ? 'unknown' : source.status]
             : STATUS_PRESENTATION.blocked;
-        const side = urgent ? 19 : 15;
-        const offset = Math.round(hit * 0.15 - side / 2);
+        const side = Math.min(urgent ? 18 : 14, Math.max(5, Math.floor(size / 3)));
+        const offset = Math.round((hit - size) / 2 + size * 0.146 - side * 0.9);
         box.child(
           div()
             .absolute()
@@ -175,7 +196,7 @@ export class AtlasView {
             .justify_center()
             .bg(urgent ? t.attentionBeacon : failed ? t.cardFlag : t.scrimPlate)
             .text_color(urgent || failed ? t.onAccent : toneColor(t, status.tone))
-            .text_size(urgent ? TEXT_SIZE.subhead : TEXT_SIZE.body)
+            .text_size(Math.min(TEXT_SIZE.body, side))
             .font_semibold()
             .accessibility_label(status.label)
             .child(status.glyph),
@@ -185,16 +206,16 @@ export class AtlasView {
       candidates.push(mark);
     }
     const priority = (m: Mark) =>
-      attention.has(m.site.key)
-        ? m.site.target.kind === 'body'
-          ? 0
-          : 1
-        : m.site.key === selectedKey
-          ? 2
-          : failures.has(m.site.key)
-            ? 2.5
-            : m.site.target.kind === 'machine'
-              ? 3
+      m.site.target.kind === 'machine'
+        ? -1
+        : attention.has(m.site.key)
+          ? m.site.target.kind === 'body'
+            ? 0
+            : 1
+          : m.site.key === selectedKey
+            ? 2
+            : failures.has(m.site.key)
+              ? 2.5
               : m.site.target.kind === 'system'
                 ? 4
                 : 5;
@@ -220,14 +241,14 @@ export class AtlasView {
       );
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
-      const gap = Math.max(radius, 8) + (urgent || failed ? 11 : 6);
+      const gap = Math.max(radius, 8) + (machine ? 3 : 6);
       const slots = [
         [x, y + gap],
         [x, y - gap - h],
         [x + gap + w / 2, y - h / 2],
         [x - gap - w / 2, y - h / 2],
       ];
-      if (urgent || failed)
+      if (urgent || failed || site.target.kind === 'body')
         for (let i = 1; i <= 5; i++)
           slots.push([x, y + gap + i * (h + 4)], [x, y - gap - h - i * (h + 4)]);
       for (const [cx = 0, top = 0] of slots) {
@@ -268,43 +289,6 @@ export class AtlasView {
   }
 }
 
-function project(site: Site, p: SpatialProps, scale: number, anchor?: Mark): Mark {
-  const { zoom, x, y } = p.camera;
-  const source = site.source;
-  const hostId =
-    'displayName' in source
-      ? source.id
-      : 'placedMachineId' in source
-        ? source.placedMachineId
-        : source.machineId;
-  const color = machineColor(hostId, p.machineSlots?.get(hostId));
-  const radius = Math.max(
-    3,
-    Math.round(site.radius * zoom),
-    'role' in source ? Math.round(11 * scale) : 0,
-  );
-  const { parent } = site;
-  if (parent && anchor && 'role' in source) {
-    const dx = site.x;
-    const dy = site.y;
-    const angle = p.orbitPhase(source);
-    const distance = Math.max(
-      site.lane * zoom,
-      anchor.radius + radius + 6 * scale,
-      Math.min(site.lane * 0.68 * scale, site.lane * zoom + 22 * scale),
-    );
-    const localZoom = distance / site.lane;
-    return {
-      site,
-      color,
-      radius,
-      x: anchor.x + localZoom * (dx * Math.cos(angle) - dy * Math.sin(angle)),
-      y: anchor.y + localZoom * (dx * Math.sin(angle) + dy * Math.cos(angle)),
-    };
-  }
-  return { site, x: x + site.x * zoom, y: y + site.y * zoom, radius, color };
-}
-
 function visible(p: SpatialProps, { x, y }: Point, r: number) {
   return x + r >= 0 && x - r <= p.canvasWidth && y + r >= 0 && y - r <= p.canvasHeight;
 }
@@ -333,20 +317,25 @@ function focus(p: SpatialProps, site: Site, cx?: Context) {
   p.camera.set((w + inset) / 2 - anchor.x * z, h / 2 + 22 - anchor.y * z, z, cx);
 }
 
-function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string) {
+function buttonAt(
+  p: SpatialProps,
+  mark: Mark,
+  side: number,
+  id: string,
+  left = mark.x - side / 2,
+  top = mark.y - side / 2,
+  height = side,
+) {
   const elId = id + mark.site.key;
-  mark.tooltip ??=
-    'role' in mark.site.source
-      ? [mark.site.name, ...detail(p, mark.site, undefined)].join('\n')
-      : mark.site.name;
   const el = div()
     .absolute()
-    .left(mark.x - side / 2)
-    .top(mark.y - side / 2)
-    .size(side)
+    .left(left)
+    .top(top)
+    .w(side)
+    .h(height)
     .id(elId)
     .cursor_pointer()
-    .tooltip(mark.tooltip);
+    .tooltip(mark.tooltip ?? mark.site.name);
   return onPressClick(el, elId, (e, cx) => {
     if (p.camera.dragged) return;
     p.select(mark.site.target, cx);
@@ -387,13 +376,10 @@ function label(
   const { site, color } = mark;
   const isMachine = site.target.kind === 'machine';
   const t = p.t;
-  const target = buttonAt(p, mark, w, 'atlas-label-')
-    .left(left)
+  const target = buttonAt(p, mark, w, 'atlas-label-', left, top, isMachine ? 43 : 22)
     .flex()
     .flex_col()
     .justify_center()
-    .top(top)
-    .h(isMachine ? 43 : 22)
     .bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate)
     .hover((s) => s.bg(t.hoverBg))
     .border_t(urgent ? RULE.medium : RULE.hairline)
@@ -402,13 +388,10 @@ function label(
     )
     .px(SPACE.s6)
     .text_center()
-    .child(
-      div()
-        .truncate()
-        .text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body)
-        .text_color(urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : t.text)
-        .child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name),
-    );
+    .truncate()
+    .text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body)
+    .text_color(urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : t.text)
+    .child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name);
   const m = site.source;
   const failedHere = p.index.attention.byMachine.get(m.id) ?? 0;
   if ('displayName' in m)

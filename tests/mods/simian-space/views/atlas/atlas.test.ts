@@ -40,6 +40,15 @@ describe('Universe atlas', () => {
     expect(h.sizes.length).toBeGreaterThan(0);
     expect(Math.min(...h.sizes)).toBeGreaterThanOrEqual(22);
   });
+  test('a fitted overview gives planets more space than helpers and retains readable sizes', () => {
+    const h = harness();
+    h.props.camera.zoom = h.props.camera.fitZoom;
+    h.draw();
+    const size = (id: string) => h.sizes[h.drawn.indexOf(id)] ?? 0;
+    expect(size('planet-arch')).toBeGreaterThanOrEqual(44);
+    expect(size('moon-schema')).toBeGreaterThanOrEqual(26);
+    expect(size('planet-arch')).toBeGreaterThan(size('moon-schema'));
+  });
   test('adding a host and reordering peers keeps settled anchors and orbit slots', () => {
     const s = buildDemoSnapshot(nowMs);
     const atlas = new AtlasPositions();
