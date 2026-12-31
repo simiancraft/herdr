@@ -8,6 +8,8 @@ const { AgentTurning } = await importMod<{
     clock?: () => number,
   ) => {
     begin: (enabled: boolean) => void;
+    still(id: string, drawn: number): string | undefined;
+    prune(keep: (id: string) => boolean): void;
     demand: (
       def: unknown,
       size: number,
@@ -95,6 +97,24 @@ test('one timer shares matching streams and stops requests when disabled', async
     expect(writes).toBe(before);
     expect(driver.demand(def, 96, false).path).toBe('frame-1');
     expect(periods.at(-1)).toBe(250);
+    // A different screen requests no bodies. Both twins keep their own longitude.
+    driver.begin(false);
+    now += 1000;
+    tick?.();
+    await Promise.all(tasks);
+    expect(driver.still(def.key, 128)).toBe('frame-1');
+    expect(driver.still(def.key, 129)).toBeUndefined();
+    expect(driver.still('working-twin', 32)).toBe('frame-2');
+    driver.begin(true);
+    expect(driver.demand(def, 96, false).path).toBe('frame-1');
+    expect(driver.demand(def, 96, true, 'working-twin').path).toBe('frame-2');
+    expect(driver.demand({ ...def, key: 'cloud-change' }, 96, false, def.key).path).toBeUndefined();
+    driver.prune(() => false);
+    now += 100;
+    tick?.();
+    expect(driver.still('working-twin', 32)).toBeUndefined();
+    expect(deleted).toContain('frame-1');
+    expect(deleted).toContain('frame-2');
   } finally {
     driver.close();
   }
@@ -264,6 +284,13 @@ test('a fixed clock carries phase and the shown frame across size classes and ba
     prior = driver.demand(def, size, true, 'body').path;
     expect(prior).toStartWith(`p-${size}-`);
   }
+  // The largest picture also fills a page in a tall window, as it does while turning.
+  expect(driver.still('body', 400)).toBe(prior);
+  // Many agents sharing a texture still have distinct retention slots.
+  for (let i = 0; i < 65; i++) driver.demand(def, 256, true, `agent-${i}`);
+  expect(driver.still('agent-0', 32)).toBeUndefined();
+  expect(driver.still('agent-1', 32)).toBe(prior);
+  expect(driver.still('agent-64', 32)).toBe(prior);
   expect(phases.at(-1)).toBeGreaterThan(0.02);
   // Overlapping streams sample different rate grids, at most one 8 Hz frame apart.
   for (let i = 1; i < phases.length; i++)

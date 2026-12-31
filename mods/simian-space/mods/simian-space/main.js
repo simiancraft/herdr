@@ -8570,6 +8570,7 @@ var PlanetPicturePipeline = class {
 
 // src/mods/simian-space/runtime/agent-turning.ts
 var MAX_STREAMS = 32;
+var MAX_FRAMES = 64;
 var AgentTurning = class {
   pipeline;
   streams = /* @__PURE__ */ new Map();
@@ -8577,8 +8578,6 @@ var AgentTurning = class {
   interval = 0;
   bodies = /* @__PURE__ */ new Map();
   retired = /* @__PURE__ */ new Set();
-  bodyStreams = /* @__PURE__ */ new Map();
-  seenBodies = /* @__PURE__ */ new Set();
   enabled = false;
   screenOpen = false;
   closed = false;
@@ -8593,7 +8592,6 @@ var AgentTurning = class {
       for (const stream of this.streams.values()) stream.failed = false;
     this.screenOpen = screenOpen;
     this.enabled = enabled;
-    this.seenBodies.clear();
     for (const stream of this.streams.values()) {
       stream.wanted = false;
       stream.seen = false;
@@ -8601,12 +8599,21 @@ var AgentTurning = class {
       stream.selected = false;
     }
   }
-  demand(input, drawn, working, id = input.key, selected = false) {
+  // Only the last picture actually shown is pinned, never a queue or a timer.
+  still(id, drawn) {
+    const frame3 = this.bodies.get(id);
+    return frame3 && (frame3.size === 256 || drawn <= frame3.size * 4 / 3) ? frame3.path : void 0;
+  }
+  prune(keep) {
+    for (const id of this.bodies.keys()) if (!keep(id)) this.bodies.delete(id);
+  }
+  demand(input, drawn, working, id = input.key, selected = false, diameter = drawn) {
     const size2 = drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
     const def = { ...input, bakeWidth: size2 === 256 ? 256 : 128 };
     const bodyId = id;
-    this.seenBodies.add(bodyId);
-    const previous = this.bodyStreams.get(bodyId);
+    const held = this.bodies.get(bodyId);
+    if (held && held.key !== def.key) this.bodies.delete(bodyId);
+    const previous = held && held.key === def.key ? this.streams.get(`${held.key}:${held.size}`) : void 0;
     const key = `${def.key}:${size2}`;
     let stream = this.streams.get(key);
     if (!stream) {
@@ -8621,7 +8628,7 @@ var AgentTurning = class {
         wanted: false,
         running: false,
         clock: new PlanetClock(),
-        phase: 0,
+        phase: held?.phase ?? 0,
         last: -1,
         pending: [],
         writing: false,
@@ -8640,10 +8647,22 @@ var AgentTurning = class {
       previous.seen = true;
     }
     const shown = stream.displayed ? stream : previous ?? stream;
-    if (working && stream.displayed) this.bodyStreams.set(bodyId, stream);
-    if (working && shown.displayed) this.bodies.set(bodyId, shown.displayed);
+    if (working && this.enabled && stream.displayed && held?.path !== stream.displayed) {
+      this.bodies.delete(bodyId);
+      this.bodies.set(bodyId, {
+        key: def.key,
+        size: size2,
+        path: stream.displayed,
+        phase: stream.phase,
+        paths: stream.paths
+      });
+      if (this.bodies.size > MAX_FRAMES) {
+        const first = this.bodies.keys().next();
+        if (!first.done) this.bodies.delete(first.value);
+      }
+    }
     return {
-      path: this.bodies.get(bodyId),
+      path: working && this.enabled ? this.bodies.get(bodyId)?.path : this.still(bodyId, diameter),
       pending: working ? [...new Set([...stream.pending, ...shown.pending].map((p) => p.path))] : [],
       loaded: (path) => {
         if (stream) this.pipeline.loaded(stream.pending, path);
@@ -8664,11 +8683,6 @@ var AgentTurning = class {
     return !this.closed && this.enabled && s.wanted && s.admitted && isWindowVisible();
   }
   tick(cx) {
-    for (const id of this.bodies.keys())
-      if (!this.seenBodies.has(id)) {
-        this.bodies.delete(id);
-        this.bodyStreams.delete(id);
-      }
     for (const [key, stream] of this.streams)
       if (!stream.seen) {
         stream.wanted = false;
@@ -8736,7 +8750,7 @@ var AgentTurning = class {
         }
       });
     }
-    const retained = new Set(this.bodies.values());
+    const retained = new Set(Array.from(this.bodies.values(), (frame3) => frame3.path));
     for (const path of this.retired)
       if (!retained.has(path)) {
         this.pipeline.store.unlinkTurningFrame(path);
@@ -8759,7 +8773,7 @@ var AgentTurning = class {
           () => task.sleep(0)
         ) ?? void 0;
         if (!s.paths && this.allowed(s)) s.failed = true;
-        const protectedPaths = [...this.streams.values(), ...this.bodyStreams.values()].flatMap(
+        const protectedPaths = [...this.streams.values(), ...this.bodies.values()].flatMap(
           (stream) => stream.paths ? Object.values(stream.paths) : []
         );
         await this.pipeline.store.trimBakes?.(protectedPaths);
@@ -8780,7 +8794,6 @@ var AgentTurning = class {
     for (const path of this.retired) this.pipeline.store.unlinkTurningFrame(path);
     this.retired.clear();
     this.bodies.clear();
-    this.bodyStreams.clear();
     this.streams.clear();
   }
 };
@@ -8797,7 +8810,27 @@ var AgentWorlds = class {
   identity(body) {
     return agentIdentity(body, this.roster ?? []);
   }
-  lookup(body, visible2 = false, drawn = 96, selected = false) {
+  lastBodies = /* @__PURE__ */ new Map();
+  sync(bodies) {
+    if (this.lastBodies === bodies) return;
+    const old = this.lastBodies;
+    this.lastBodies = bodies;
+    this.turning.prune((id) => {
+      const body = bodies.get(id);
+      const before = old.get(id);
+      return !!body && !!before && body.createdMs === before.createdMs && this.stamp(body) === this.stamp(before);
+    });
+  }
+  stamp(body) {
+    const identity2 = this.identity(body);
+    const { contextUsed: u, contextCapacity: c } = body;
+    return JSON.stringify([
+      identity2.provider,
+      identity2.model,
+      u !== null && u >= 0 && c !== null && c > 0 ? Math.round(8 * Math.min(1, u / c)) : null
+    ]);
+  }
+  lookup(body, visible2 = false, drawn = 96, selected = false, diameter = drawn) {
     const identity2 = this.identity(body);
     const used = body.contextUsed;
     const capacity = body.contextCapacity;
@@ -8823,9 +8856,10 @@ var AgentWorlds = class {
       body.role === "moon" && !selected ? 32 : drawn,
       body.status === "working",
       body.id,
-      selected
+      selected,
+      diameter
     ) : void 0;
-    return { identity: identity2, path, motion };
+    return { identity: identity2, path: this.turning.still(body.id, diameter) ?? path, motion };
   }
   prepare(cx) {
     if (this.loading || this.closed || this.roster && this.pending.size === 0) return;
@@ -12558,7 +12592,7 @@ function renderAgentsRosterList(props2) {
       t,
       body,
       reducedMotion: props2.reducedMotion,
-      world: props2.worlds?.lookup(body),
+      world: props2.worlds?.lookup(body, false, 32),
       moons: index.moonsByParent.get(body.id) ?? [],
       placedSystem: index.systemById.get(body.systemId) ?? null,
       hostUnavailable: isHostUnavailable(body, index),
@@ -34329,7 +34363,7 @@ function renderTile(p, peak, planet2, active, visible2 = true) {
   const satellites = (visible2 ? moons : moons.slice(0, MAX_ORBITS)).map(
     (moon) => moonBody(t, {
       id: visible2 ? `agent-satellite-${moon.id}` : void 0,
-      thumbSrc: p.worlds?.lookup(moon).path ?? agentIdentity(moon).icon,
+      thumbSrc: p.worlds?.lookup(moon, false, 32).path ?? agentIdentity(moon).icon,
       diameter: Math.round(MOON_SIZE * modelScale(moon)),
       tone: moon.status === "unknown" ? "muted" : moon.status,
       alertKind: moon.status === "blocked" ? "attention" : moon.status === "error" ? "error" : "none",
@@ -48553,7 +48587,7 @@ import { div as div73, image as image9, svg as svg16 } from "gpui-kit";
 import { div as div72, image as image8, svg as svg15 } from "gpui-kit";
 function drawWorld(worlds, body, diameter, t, zone, animated, selected = false) {
   const size2 = Math.max(4, Math.round(diameter));
-  const picture = worlds.lookup(body, animated, pictureTier(size2), selected);
+  const picture = worlds.lookup(body, animated, pictureTier(size2), selected, size2);
   const motion = picture.motion;
   const path = motion?.path ?? picture.path;
   const disk = div72().relative().size(size2).flex_none().accessibility_label(bodyLabel(body));
@@ -109541,6 +109575,7 @@ var SimianSpace = class extends View {
     });
     const activeTab = cameraFields(this.nav.camera).tab;
     this.explorer.begin(this.nav.reducedMotion);
+    this.worlds.sync(index.bodyById);
     this.worlds.turning.begin(this.showsWorlds() && !this.nav.reducedMotion, this.showsWorlds());
     const focusPath = this.focus.buildPath(frame3);
     this.focus.syncForRender(focusPath, activeTab);

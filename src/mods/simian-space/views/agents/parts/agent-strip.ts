@@ -324,7 +324,7 @@ function renderTile(
   const satellites = (visible ? moons : moons.slice(0, MAX_ORBITS)).map((moon) =>
     moonBody(t, {
       id: visible ? `agent-satellite-${moon.id}` : undefined,
-      thumbSrc: p.worlds?.lookup(moon).path ?? agentIdentity(moon).icon,
+      thumbSrc: p.worlds?.lookup(moon, false, 32).path ?? agentIdentity(moon).icon,
       diameter: Math.round(MOON_SIZE * modelScale(moon)),
       tone: moon.status === 'unknown' ? 'muted' : moon.status,
       alertKind:

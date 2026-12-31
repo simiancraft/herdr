@@ -10,6 +10,15 @@ import type {
 import { type PendingPlanetPicture, PlanetPicturePipeline } from './planet-picture-pipeline.ts';
 
 const MAX_STREAMS = 32;
+const MAX_FRAMES = 64;
+
+interface HeldFrame {
+  key: string;
+  size: number;
+  path: string;
+  phase: number;
+  paths: BakedPlanetFramePaths | undefined;
+}
 
 interface Stream {
   def: SvgPlanetDefinition;
@@ -37,10 +46,8 @@ export class AgentTurning {
   private readonly streams = new Map<string, Stream>();
   private task: Task | null = null;
   private interval = 0;
-  private readonly bodies = new Map<string, string | undefined>();
+  private readonly bodies = new Map<string, HeldFrame>();
   private readonly retired = new Set<string>();
-  private readonly bodyStreams = new Map<string, Stream>();
-  private readonly seenBodies = new Set<string>();
   private enabled = false;
   private screenOpen = false;
   private closed = false;
@@ -55,7 +62,7 @@ export class AgentTurning {
       for (const stream of this.streams.values()) stream.failed = false;
     this.screenOpen = screenOpen;
     this.enabled = enabled;
-    this.seenBodies.clear();
+
     for (const stream of this.streams.values()) {
       stream.wanted = false;
       stream.seen = false;
@@ -63,18 +70,30 @@ export class AgentTurning {
       stream.selected = false;
     }
   }
+  // Only the last picture actually shown is pinned, never a queue or a timer.
+  still(id: string, drawn: number) {
+    const frame = this.bodies.get(id);
+    // The turning planet shows the largest picture at any size, so its still twin may, too.
+    return frame && (frame.size === 256 || drawn <= (frame.size * 4) / 3) ? frame.path : undefined;
+  }
+  prune(keep: (id: string) => boolean) {
+    for (const id of this.bodies.keys()) if (!keep(id)) this.bodies.delete(id);
+  }
   demand(
     input: SvgPlanetDefinition,
     drawn: number,
     working: boolean,
     id = input.key,
     selected = false,
+    diameter = drawn,
   ) {
     const size = drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
     const def = { ...input, bakeWidth: size === 256 ? 256 : 128 };
     const bodyId = id;
-    this.seenBodies.add(bodyId);
-    const previous = this.bodyStreams.get(bodyId);
+    const held = this.bodies.get(bodyId);
+    if (held && held.key !== def.key) this.bodies.delete(bodyId);
+    const previous =
+      held && held.key === def.key ? this.streams.get(`${held.key}:${held.size}`) : undefined;
     const key = `${def.key}:${size}`;
     let stream = this.streams.get(key);
     if (!stream) {
@@ -89,7 +108,7 @@ export class AgentTurning {
         wanted: false,
         running: false,
         clock: new PlanetClock(),
-        phase: 0,
+        phase: held?.phase ?? 0,
         last: -1,
         pending: [],
         writing: false,
@@ -110,10 +129,22 @@ export class AgentTurning {
       previous.seen = true;
     }
     const shown = stream.displayed ? stream : (previous ?? stream);
-    if (working && stream.displayed) this.bodyStreams.set(bodyId, stream);
-    if (working && shown.displayed) this.bodies.set(bodyId, shown.displayed);
+    if (working && this.enabled && stream.displayed && held?.path !== stream.displayed) {
+      this.bodies.delete(bodyId);
+      this.bodies.set(bodyId, {
+        key: def.key,
+        size,
+        path: stream.displayed,
+        phase: stream.phase,
+        paths: stream.paths,
+      });
+      if (this.bodies.size > MAX_FRAMES) {
+        const first = this.bodies.keys().next();
+        if (!first.done) this.bodies.delete(first.value);
+      }
+    }
     return {
-      path: this.bodies.get(bodyId),
+      path: working && this.enabled ? this.bodies.get(bodyId)?.path : this.still(bodyId, diameter),
       pending: working
         ? [...new Set([...stream.pending, ...shown.pending].map((p) => p.path))]
         : [],
@@ -138,11 +169,6 @@ export class AgentTurning {
     return !this.closed && this.enabled && s.wanted && s.admitted && isWindowVisible();
   }
   private tick(cx: Context): void {
-    for (const id of this.bodies.keys())
-      if (!this.seenBodies.has(id)) {
-        this.bodies.delete(id);
-        this.bodyStreams.delete(id);
-      }
     for (const [key, stream] of this.streams)
       if (!stream.seen) {
         stream.wanted = false;
@@ -215,7 +241,7 @@ export class AgentTurning {
         }
       });
     }
-    const retained = new Set(this.bodies.values());
+    const retained = new Set(Array.from(this.bodies.values(), (frame) => frame.path));
     for (const path of this.retired)
       if (!retained.has(path)) {
         this.pipeline.store.unlinkTurningFrame(path);
@@ -239,7 +265,7 @@ export class AgentTurning {
             () => task.sleep(0),
           )) ?? undefined;
         if (!s.paths && this.allowed(s)) s.failed = true;
-        const protectedPaths = [...this.streams.values(), ...this.bodyStreams.values()].flatMap(
+        const protectedPaths = [...this.streams.values(), ...this.bodies.values()].flatMap(
           (stream) => (stream.paths ? Object.values(stream.paths) : []),
         );
         await this.pipeline.store.trimBakes?.(protectedPaths);
@@ -260,7 +286,6 @@ export class AgentTurning {
     for (const path of this.retired) this.pipeline.store.unlinkTurningFrame(path);
     this.retired.clear();
     this.bodies.clear();
-    this.bodyStreams.clear();
     this.streams.clear();
   }
 }

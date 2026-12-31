@@ -69,7 +69,7 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
         t,
         body,
         reducedMotion: props.reducedMotion,
-        world: props.worlds?.lookup(body),
+        world: props.worlds?.lookup(body, false, 32),
         moons: index.moonsByParent.get(body.id) ?? [],
         placedSystem: index.systemById.get(body.systemId) ?? null,
         hostUnavailable: isHostUnavailable(body, index),

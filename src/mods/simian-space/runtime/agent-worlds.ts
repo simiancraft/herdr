@@ -26,7 +26,33 @@ export class AgentWorlds {
     return agentIdentity(body, this.roster ?? []);
   }
 
-  lookup(body: Body, visible = false, drawn = 96, selected = false) {
+  private lastBodies: ReadonlyMap<string, Body> = new Map();
+  sync(bodies: ReadonlyMap<string, Body>) {
+    if (this.lastBodies === bodies) return;
+    const old = this.lastBodies;
+    this.lastBodies = bodies;
+    this.turning.prune((id) => {
+      const body = bodies.get(id);
+      const before = old.get(id);
+      return (
+        !!body &&
+        !!before &&
+        body.createdMs === before.createdMs &&
+        this.stamp(body) === this.stamp(before)
+      );
+    });
+  }
+  private stamp(body: Body) {
+    const identity = this.identity(body);
+    const { contextUsed: u, contextCapacity: c } = body;
+    return JSON.stringify([
+      identity.provider,
+      identity.model,
+      u !== null && u >= 0 && c !== null && c > 0 ? Math.round(8 * Math.min(1, u / c)) : null,
+    ]);
+  }
+
+  lookup(body: Body, visible = false, drawn = 96, selected = false, diameter = drawn) {
     const identity = this.identity(body);
     const used = body.contextUsed;
     const capacity = body.contextCapacity;
@@ -57,9 +83,10 @@ export class AgentWorlds {
           body.status === 'working',
           body.id,
           selected,
+          diameter,
         )
       : undefined;
-    return { identity, path, motion };
+    return { identity, path: this.turning.still(body.id, diameter) ?? path, motion };
   }
 
   prepare(cx: Context | AsyncContext): void {
