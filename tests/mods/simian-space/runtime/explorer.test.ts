@@ -30,6 +30,46 @@ test('orbit rate follows reported throughput independently of model tier', () =>
   );
   for (let i = 1; i < sizes.length; i++) expect(sizes[i]).toBeGreaterThan(sizes[i - 1] ?? 0);
 });
+test('map orbits scale linearly with fresh tokens and cap at one lap per 15 seconds', () => {
+  const degreesPerSecond = (
+    readPerMin: number | null,
+    readCachedPerMin: number | null,
+    writtenPerMin: number | null,
+  ) => {
+    const phases = new OrbitPhases();
+    const body = {
+      id: 'pilot',
+      status: 'working' as const,
+      rates: { readPerMin, readCachedPerMin, writtenPerMin, rateCovered: true },
+    };
+    phases.phase(body, 0, true);
+    return (phases.phase(body, 250, true) * 4 * 180) / Math.PI;
+  };
+  expect(degreesPerSecond(0, 0, 0)).toBe(0);
+  expect(degreesPerSecond(220000, 220000, 0)).toBe(0);
+  expect(degreesPerSecond(219000, 200000, 1000)).toBeCloseTo(6);
+  expect(degreesPerSecond(null, null, 20000)).toBeCloseTo(6);
+  expect(degreesPerSecond(100000, null, null)).toBeCloseTo(14);
+  expect(degreesPerSecond(200000, 0, 0)).toBeCloseTo(24);
+  expect(degreesPerSecond(1000000, 0, 5000)).toBeCloseTo(24);
+});
+
+test('changing throughput and pausing preserve the current orbital position', () => {
+  const phases = new OrbitPhases();
+  const agent = (writtenPerMin: number) => ({
+    id: 'pilot',
+    status: 'working' as const,
+    rates: { writtenPerMin, readPerMin: null, readCachedPerMin: null, rateCovered: true },
+  });
+  phases.phase(agent(20000), 0, true);
+  const changed = phases.phase(agent(200000), 250, true);
+  expect(changed).toBeCloseTo(Math.PI / 120, 6);
+  expect(phases.phase(agent(200000), 250, true)).toBe(changed);
+  const paused = phases.phase(agent(200000), 500, false);
+  expect(paused - changed).toBeCloseTo(Math.PI / 30, 6);
+  expect(phases.phase(agent(20000), 750, true)).toBe(paused);
+});
+
 test('traffic combines both directions, caps, fades, and expires', () => {
   const m = {
     id: '1',

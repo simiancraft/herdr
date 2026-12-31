@@ -1,9 +1,15 @@
 import type { Body } from '../types.ts';
-import { orbitalPeriodMs } from './spec.ts';
 
 export function reportedTokenRate(body: Pick<Body, 'rates'>): number | null {
   const written = body.rates?.writtenPerMin;
   return written == null ? null : written / 60;
+}
+
+// Repeated context can dominate reads without any new document being processed.
+export function mapTokensPerMinute({ rates }: Pick<Body, 'rates'>): number | null {
+  if (rates?.readPerMin == null && rates?.writtenPerMin == null) return null;
+  const fresh = Math.max(0, (rates?.readPerMin ?? 0) - (rates?.readCachedPerMin ?? 0));
+  return fresh + (rates?.writtenPerMin ?? 0);
 }
 
 /** Relative cost tiers share a scale for hosts and helpers. They are not prices. */
@@ -31,7 +37,7 @@ export class OrbitPhases {
   }
   phase(body: Pick<Body, 'id' | 'status' | 'rates'>, now: number, enabled: boolean) {
     const period =
-      enabled && body.status === 'working' ? orbitalPeriodMs(reportedTokenRate(body)) : null;
+      enabled && body.status === 'working' ? mapPeriodMs(mapTokensPerMinute(body)) : null;
     const prev = this.phases.get(body.id);
     const dt = prev ? Math.max(0, now - prev.time) : 0;
     const angle =
@@ -44,4 +50,13 @@ export class OrbitPhases {
   prune(live: ReadonlyMap<string, Body>) {
     for (const key of this.phases.keys()) if (!live.has(key)) this.phases.delete(key);
   }
+}
+
+// Linear angular speed gives a one-minute lap at 20k fresh tokens per minute.
+function mapPeriodMs(tokensPerMinute: number | null): number | null {
+  if (tokensPerMinute === null || !Number.isFinite(tokensPerMinute) || tokensPerMinute <= 0)
+    return null;
+  const activity = Math.min(1, tokensPerMinute / 200_000);
+  const degreesPerSecond = 4 + 20 * activity;
+  return 360_000 / degreesPerSecond;
 }

@@ -1,7 +1,7 @@
 import { type Color, type Context, div, type NativeElement, PathBuilder } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
-import { reportedTokenRate } from '../../model/body/orbit-rate.ts';
+import { mapTokensPerMinute } from '../../model/body/orbit-rate.ts';
 import { formatAttentionBadge } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { STATUS_PRESENTATION } from '../../model/presentation.ts';
@@ -437,7 +437,7 @@ function tracks(p: SpatialProps, marks: Map<string, Mark>, lanes: Map<string, st
     } else if ('role' in site.source && p.camera.zoom > 0.48) {
       const radius = Math.hypot(x - parent.x, y - parent.y);
       if (!visible(p, parent, radius)) continue;
-      const missing = reportedTokenRate(site.source) === null;
+      const missing = mapTokensPerMinute(site.source) === null;
       const path = missing ? unreported : orbits;
       path
         .move_to(parent.x - radius, parent.y)
