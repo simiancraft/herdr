@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
+import type { Color } from 'gpui-kit';
 import { herdrMock, installKitStandin, resetHerdrMock } from '../kit-standin.ts';
 
 await installKitStandin();
@@ -28,6 +29,8 @@ const {
   toneFillColor,
   uiTokens,
 } = (await import('../../../../src/mods/simian-space/ui/tokens.ts')) as unknown as TokensModule;
+
+const { contrastRatio } = await import('../../../../src/mods/simian-space/ui/tokens.ts');
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 
@@ -116,6 +119,20 @@ describe('uiTokens color tokens, caching, and fallbacks', () => {
     resetHerdrMock();
   });
 
+  test('lifts dark status inks of a light host theme', () => {
+    herdrMock.theme = () => ({
+      working: '#15803d',
+      blocked: '#92400e',
+      done: '#1d4ed8',
+      ansi1: '#b91c1c',
+    });
+    const tokens = uiTokens();
+    for (const role of ['working', 'blocked', 'done', 'error'] as const) {
+      expect(contrastRatio((tokens[role] ?? '') as Color, '#121b2e')).toBeGreaterThanOrEqual(4.5);
+      expect(tokens[`${role}Fill`]?.slice(0, 7)).toBe(tokens[role]);
+    }
+  });
+
   test('preserves all 53 default color tokens bit-for-bit', () => {
     herdrMock.theme = () => ({});
     expect(uiTokens()).toEqual(EXPECTED_DEFAULT_COLORS);
@@ -136,8 +153,8 @@ describe('uiTokens color tokens, caching, and fallbacks', () => {
     herdrMock.theme = () => ({
       working: '#11aa55',
       blocked: '#ee9922',
-      done: '#3377ee',
-      ansi1: '#dd3344',
+      done: '#5599ff',
+      ansi1: '#ff6677',
     });
     const first = uiTokens();
     const second = uiTokens();
@@ -146,16 +163,16 @@ describe('uiTokens color tokens, caching, and fallbacks', () => {
     expect(first.workingFill).toBe('#11aa5524');
     expect(first.blocked).toBe('#ee9922');
     expect(first.blockedFill).toBe('#ee992228');
-    expect(first.done).toBe('#3377ee');
-    expect(first.doneFill).toBe('#3377ee24');
-    expect(first.error).toBe('#dd3344');
-    expect(first.errorFill).toBe('#dd334428');
+    expect(first.done).toBe('#5599ff');
+    expect(first.doneFill).toBe('#5599ff24');
+    expect(first.error).toBe('#ff6677');
+    expect(first.errorFill).toBe('#ff667728');
 
     herdrMock.theme = () => ({
       working: '#22bb66',
       blocked: '#ee9922',
-      done: '#3377ee',
-      ansi1: '#dd3344',
+      done: '#5599ff',
+      ansi1: '#ff6677',
     });
     const updated = uiTokens();
     expect(updated).not.toBe(first);

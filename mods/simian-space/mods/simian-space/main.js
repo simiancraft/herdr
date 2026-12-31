@@ -6150,10 +6150,10 @@ function renderPlanetGlow(definition, pixelSize, renderer = "plain", idPrefix = 
   const { geometry, atmosphere } = resolvePlanet(definition);
   const outer = Math.min(448, geometry.radius * 448 / 416);
   const edge = geometry.radius / outer;
-  const rgb = `rgb(${atmosphere.color.map((v) => Math.round(v * 255)).join(",")})`;
+  const rgb2 = `rgb(${atmosphere.color.map((v) => Math.round(v * 255)).join(",")})`;
   const stop = (offset, opacity) => element("stop", {
     offset: String(offset),
-    "stop-color": rgb,
+    "stop-color": rgb2,
     "stop-opacity": String(opacity * atmosphere.strength)
   });
   const root = element("svg", { xmlns: "http://www.w3.org/2000/svg", viewBox: "0 0 896 896" }, [
@@ -6715,13 +6715,13 @@ function buildWorldForSeed(seed2) {
   const landHueShift = (sharedHueBias * 0.6 + (rng() * 2 - 1) * 0.4) * ranges2.landHueDeg;
   const satScale = 0.86 + rng() * 0.22;
   const valScale = 0.9 + rng() * 0.16;
-  const palette = base.geology.palette.map((rgb, idx) => {
+  const palette = base.geology.palette.map((rgb2, idx) => {
     const isWater = idx <= 17;
     const summitFade = idx >= 37 ? 1 - (idx - 36) * 0.2 : 1;
     const hueDeg = (isWater ? waterHueShift : landHueShift) * summitFade;
     const sat = 1 + (satScale - 1) * summitFade;
     const val = 1 + (valScale - 1) * summitFade;
-    return shiftRgb(rgb, hueDeg, sat, val);
+    return shiftRgb(rgb2, hueDeg, sat, val);
   });
   const atmoHueShift = (waterHueShift * 0.6 + landHueShift * 0.4) * 0.85;
   const atmoColor = shiftRgb(base.atmosphere.color, atmoHueShift, 1, 1);
@@ -6788,10 +6788,10 @@ function clamp01(value) {
 function round4(value) {
   return Math.round(value * 1e4) / 1e4;
 }
-function shiftRgb(rgb, hueDeltaDeg, satMul, valMul) {
-  const r = clamp01(rgb[0]);
-  const g = clamp01(rgb[1]);
-  const b = clamp01(rgb[2]);
+function shiftRgb(rgb2, hueDeltaDeg, satMul, valMul) {
+  const r = clamp01(rgb2[0]);
+  const g = clamp01(rgb2[1]);
+  const b = clamp01(rgb2[2]);
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
   const delta = max - min;
@@ -7985,6 +7985,8 @@ function shellModePresentation(mode) {
 
 // src/mods/simian-space/ui/tokens.ts
 import { window as herdrWindow2, theme } from "herdr";
+var RESTING_SURFACE = "#121b2e";
+var STATUS_INK_MINIMUM = 4.5;
 var platform = typeof herdrWindow2 === "function" ? herdrWindow2()?.platform : void 0;
 var HEADING_FONT = platform === "windows" ? "Consolas" : platform === "macos" ? "Menlo" : "Ubuntu Sans Mono";
 var TEXT_SIZE = {
@@ -8192,10 +8194,10 @@ function uiTokens() {
   if (cachedTokens !== null && key === cachedThemeKey) {
     return cachedTokens;
   }
-  const working = asHex(raw.working, "#4cd49b");
-  const blocked = asHex(raw.blocked, "#f2a93b");
-  const done = asHex(raw.done, "#69a7ff");
-  const error = asHex(raw.ansi1, "#e85c68");
+  const working = readableInk(asHex(raw.working, "#4cd49b"), RESTING_SURFACE, STATUS_INK_MINIMUM);
+  const blocked = readableInk(asHex(raw.blocked, "#f2a93b"), RESTING_SURFACE, STATUS_INK_MINIMUM);
+  const done = readableInk(asHex(raw.done, "#69a7ff"), RESTING_SURFACE, STATUS_INK_MINIMUM);
+  const error = readableInk(asHex(raw.ansi1, "#e85c68"), RESTING_SURFACE, STATUS_INK_MINIMUM);
   const cyan = "#38d9f5";
   const link = "#88e6f7";
   const decision = "#ffc072";
@@ -8302,6 +8304,24 @@ function toneColor(t, tone) {
       return t.contextFull;
   }
 }
+function contrastRatio(a, b) {
+  const lighter = Math.max(luminance(a), luminance(b));
+  const darker = Math.min(luminance(a), luminance(b));
+  return (lighter + 0.05) / (darker + 0.05);
+}
+function readableInk(ink, surface2, minimum) {
+  if (contrastRatio(ink, surface2) >= minimum) {
+    return ink;
+  }
+  const from = rgb(ink);
+  for (let step = 1; step <= 20; step += 1) {
+    const candidate = hexOf(from.map((value) => value + (255 - value) * step * 0.05));
+    if (contrastRatio(candidate, surface2) >= minimum) {
+      return candidate;
+    }
+  }
+  return "#ffffff";
+}
 function asHex(value, fallback) {
   if (typeof value === "string" && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value)) {
     return value;
@@ -8311,6 +8331,26 @@ function asHex(value, fallback) {
 function withAlpha(hex, alphaHex) {
   const base = hex.length >= 7 ? hex.slice(0, 7) : hex;
   return `${base}${alphaHex}`;
+}
+function rgb(color2) {
+  const digits = color2.slice(1, 7);
+  return [
+    Number.parseInt(digits.slice(0, 2), 16),
+    Number.parseInt(digits.slice(2, 4), 16),
+    Number.parseInt(digits.slice(4, 6), 16)
+  ];
+}
+function hexOf(values) {
+  const digits = values.map((value) => Math.round(value).toString(16).padStart(2, "0")).join("");
+  return `#${digits}`;
+}
+function linear(value) {
+  const channel = value / 255;
+  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+}
+function luminance(color2) {
+  const [r, g, b] = rgb(color2);
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 }
 var MACHINE_HUES = ["#7cb5e7", "#ea9e63", "#6be9c7", "#d589e3"];
 
@@ -10669,8 +10709,8 @@ function isLightHex(hex) {
   const g = Number.parseInt(clean.slice(2, 4), 16);
   const b = Number.parseInt(clean.slice(4, 6), 16);
   if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.55;
+  const luminance2 = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance2 > 0.55;
 }
 
 // src/mods/simian-space/model/select/scan.ts
@@ -63194,8 +63234,8 @@ var colorPickerPrimitive = definePrimitive({
       getDraft: () => ctx.store.get().draft,
       getRgb: () => parseHexColor(change.latest("value")) ?? { r: 0, g: 0, b: 0 },
       getHsl: () => {
-        const rgb = parseHexColor(change.latest("value")) ?? { r: 0, g: 0, b: 0 };
-        return rgbToHsl(rgb.r, rgb.g, rgb.b);
+        const rgb2 = parseHexColor(change.latest("value")) ?? { r: 0, g: 0, b: 0 };
+        return rgbToHsl(rgb2.r, rgb2.g, rgb2.b);
       },
       isInvalid: () => ctx.store.get().draftInvalid,
       isPresetDisabled,
@@ -63239,9 +63279,9 @@ var colorPickerPrimitive = definePrimitive({
       setChannel: (channel, next, details) => {
         const s = ctx.store.get();
         if (s.disabled || s.readOnly || !Number.isFinite(next)) return false;
-        const rgb = parseHexColor(change.latest("value")) ?? { r: 0, g: 0, b: 0 };
+        const rgb2 = parseHexColor(change.latest("value")) ?? { r: 0, g: 0, b: 0 };
         return commitColor(
-          applyChannelUpdate(rgb, channel, next),
+          applyChannelUpdate(rgb2, channel, next),
           details ?? { reason: "channel-slider", source: "pointer" }
         );
       },
@@ -63448,8 +63488,8 @@ function renderColorPicker(context, options) {
   }));
   for (const props2 of presetProps) instance.part("presetSwatch", props2);
   const s = instance.getState();
-  const rgb = instance.api.getRgb();
-  const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+  const rgb2 = instance.api.getRgb();
+  const hsl = rgbToHsl(rgb2.r, rgb2.g, rgb2.b);
   const partEl = (part, extra) => renderPart({ instance, context, tone, density, part, ...extra });
   const hexOpts = {
     id: `${options.id}-hex`,
@@ -63499,7 +63539,7 @@ function renderColorPicker(context, options) {
             children: [renderInput(context, { ...hexOpts, instance: hexInst })]
           }),
           partEl(instance.part("metaReadout"), {
-            children: [`RGB(${rgb.r}, ${rgb.g}, ${rgb.b}) · HSL(${hsl.h}°, ${hsl.s}%, ${hsl.l}%)`]
+            children: [`RGB(${rgb2.r}, ${rgb2.g}, ${rgb2.b}) · HSL(${hsl.h}°, ${hsl.s}%, ${hsl.l}%)`]
           })
         ]
       })
@@ -63508,7 +63548,7 @@ function renderColorPicker(context, options) {
   const trackW = trackWidthPx ?? env.tokens.space.s32 * 4;
   const channelsEl = showChannels !== false ? partEl(instance.part("channels"), {
     container: "column",
-    children: buildChannelSpecs(s.channelMode, rgb, hsl).map((ch) => {
+    children: buildChannelSpecs(s.channelMode, rgb2, hsl).map((ch) => {
       const sliderOpts = {
         id: `${options.id}-channel-${ch.key}`,
         label: ch.label,
@@ -63613,7 +63653,7 @@ function normalizePresets(raw) {
   }
   return out;
 }
-function buildChannelSpecs(mode, rgb, hsl) {
+function buildChannelSpecs(mode, rgb2, hsl) {
   if (mode === "hsl") {
     return [
       {
@@ -63653,7 +63693,7 @@ function buildChannelSpecs(mode, rgb, hsl) {
       key: "r",
       label: "R",
       ariaLabel: "Red channel",
-      value: rgb.r,
+      value: rgb2.r,
       max: 255,
       largeStep: 16,
       tone: "danger",
@@ -63663,7 +63703,7 @@ function buildChannelSpecs(mode, rgb, hsl) {
       key: "g",
       label: "G",
       ariaLabel: "Green channel",
-      value: rgb.g,
+      value: rgb2.g,
       max: 255,
       largeStep: 16,
       tone: "success",
@@ -63673,7 +63713,7 @@ function buildChannelSpecs(mode, rgb, hsl) {
       key: "b",
       label: "B",
       ariaLabel: "Blue channel",
-      value: rgb.b,
+      value: rgb2.b,
       max: 255,
       largeStep: 16,
       tone: "info",
@@ -63681,11 +63721,11 @@ function buildChannelSpecs(mode, rgb, hsl) {
     }
   ];
 }
-function applyChannelUpdate(rgb, ch, next) {
-  if (ch === "r") return formatHexRgb(next, rgb.g, rgb.b);
-  if (ch === "g") return formatHexRgb(rgb.r, next, rgb.b);
-  if (ch === "b") return formatHexRgb(rgb.r, rgb.g, next);
-  const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+function applyChannelUpdate(rgb2, ch, next) {
+  if (ch === "r") return formatHexRgb(next, rgb2.g, rgb2.b);
+  if (ch === "g") return formatHexRgb(rgb2.r, next, rgb2.b);
+  if (ch === "b") return formatHexRgb(rgb2.r, rgb2.g, next);
+  const hsl = rgbToHsl(rgb2.r, rgb2.g, rgb2.b);
   const conv = hslToRgb(
     ch === "h" ? clamp2(next, 0, 359) : hsl.h,
     ch === "s" ? clamp2(next, 0, 100) : hsl.s,
@@ -71971,8 +72011,8 @@ function clouds(id, name, ellipses) {
     ` fill="url(#${name})"` + (name === "shock" || name === "embers" ? ' style="mix-blend-mode:screen"' : "")
   );
 }
-function matrix(input, name, rgb) {
-  return `<feColorMatrix in="${input}" result="${name}" values="${rgb.join("  ")}  0 0 0 0 1"/>`;
+function matrix(input, name, rgb2) {
+  return `<feColorMatrix in="${input}" result="${name}" values="${rgb2.join("  ")}  0 0 0 0 1"/>`;
 }
 function gray(input, name, row) {
   return matrix(input, name, [row, row, row]);
