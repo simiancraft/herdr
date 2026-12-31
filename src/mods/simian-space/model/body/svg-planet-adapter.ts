@@ -5,18 +5,24 @@
  * require editing only this module.
  */
 
+import type { PlanetDefinition, RGB, SeedRole } from '../planet/definition.ts';
 import { renderPlanetGlow } from '../planet/glow.ts';
 import { planetPresets } from '../planet/presets.ts';
 import { renderPlanet } from '../planet/render.ts';
 import { nowPerfMs } from './spec.ts';
 
+export type { PlanetDefinition, RGB, SeedRole };
+
 export type SvgPlanetSizePx = 256 | 96 | 32;
 export type SvgPlanetWorldId = 'ocean' | 'arid' | 'ice' | 'vesper';
 export type SvgWeatherSpeed = 1 | 4 | 16 | 64;
+export type SvgLoadTestMode = 'presets' | 'distinct';
 
 export const SVG_PLANET_SIZES: readonly SvgPlanetSizePx[] = [256, 96, 32];
 export const SVG_LOAD_TEST_SIZE_PX: SvgPlanetSizePx = 32;
 export const SVG_WEATHER_SPEED_OPTIONS: readonly SvgWeatherSpeed[] = [1, 4, 16, 64];
+export const SVG_SEEDED_PAGE_SIZE = 12;
+export const SVG_SEEDED_TILE_SIZE_PX: SvgPlanetSizePx = 96;
 const SVG_WEATHER_DURATION_SEC = 60;
 const SVG_VIEWBOX_SIZE = 896;
 const SVG_STUDY_UNITS_PER_SEC = 1.5;
@@ -37,6 +43,9 @@ export interface SvgPlanetDefinition {
   readonly world: SvgPlanetWorldId;
   readonly key: string;
   readonly label: string;
+  readonly seed?: number;
+  /** Optional custom `PlanetDefinition` (e.g. from `worldFor(seed)`); falls back to `planetPresets[world]`. */
+  readonly planet?: PlanetDefinition;
 }
 
 export const SVG_PLANET_WORLDS: readonly SvgPlanetDefinition[] = [
@@ -57,6 +66,7 @@ export interface GeneratedSvgPlanetOutput {
 export interface SvgPlanetAssetEntry {
   readonly key: string;
   readonly label: string;
+  readonly seed?: number;
   readonly size: SvgPlanetSizePx;
   readonly path: string;
   readonly glowPath: string;
@@ -86,11 +96,26 @@ export interface SvgWeatherTelemetry {
 }
 
 export interface SvgPlanetLoadTestResult {
+  readonly mode: SvgLoadTestMode;
   readonly size: SvgPlanetSizePx;
   readonly entries: readonly SvgPlanetAssetEntry[];
   readonly fileCount: number;
   readonly totalBytes: number;
   readonly totalGenerateMs: number;
+  readonly totalWriteMs: number;
+  readonly writtenCount: number;
+}
+
+export interface SvgSeededPageResult {
+  readonly startSeed: number;
+  readonly entries: readonly SvgPlanetAssetEntry[];
+  readonly totalGenerateMs: number;
+  readonly totalBytes: number;
+}
+
+/** Returns the raw `PlanetDefinition` preset for one of the four named world families. */
+export function getPresetPlanetDefinition(world: SvgPlanetWorldId): PlanetDefinition {
+  return planetPresets[world];
 }
 
 /** Returns the definition metadata for a named preset world. */
@@ -143,11 +168,11 @@ export function generateHostPlanetSvg(
   pixelSize: SvgPlanetSizePx,
   timeSec = 0,
 ): GeneratedSvgPlanetOutput {
-  const preset = planetPresets[def.world];
+  const definition = def.planet ?? planetPresets[def.world];
   const clampedTime = Math.max(0, Math.min(SVG_WEATHER_DURATION_SEC, timeSec));
   const t0 = nowPerfMs();
   const svg = renderPlanet({
-    definition: preset,
+    definition,
     renderer: 'host',
     pixelSize,
     ...(clampedTime > 0 ? { time: clampedTime } : {}),
@@ -165,9 +190,9 @@ export function generateHostPlanetGlowSvg(
   def: SvgPlanetDefinition,
   pixelSize: SvgPlanetSizePx,
 ): GeneratedSvgPlanetOutput {
-  const preset = planetPresets[def.world];
+  const definition = def.planet ?? planetPresets[def.world];
   const t0 = nowPerfMs();
-  const svg = renderPlanetGlow(preset, pixelSize, 'host');
+  const svg = renderPlanetGlow(definition, pixelSize, 'host');
   const generateMs = nowPerfMs() - t0;
   return {
     svg,

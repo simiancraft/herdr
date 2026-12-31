@@ -14,6 +14,7 @@ import {
   type SvgPlanetAssetEntry,
   type SvgPlanetLoadTestResult,
   type SvgPlanetSizePx,
+  type SvgSeededPageResult,
   type SvgWeatherTelemetry,
 } from '../../model/body/svg-planet-adapter.ts';
 import { alert } from '../../ui/alert.ts';
@@ -47,6 +48,7 @@ export interface DebugTabProps {
   readonly t: UiTokens;
   readonly state: DebugScreenState;
   readonly svgPlanets?: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> | null;
+  readonly svgSeededPage?: SvgSeededPageResult | null;
   readonly svgDisplayedPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
   readonly svgPendingPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
   readonly svgTelemetry?: SvgWeatherTelemetry;
@@ -148,6 +150,7 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
       t,
       state,
       svgPlanets: props.svgPlanets ?? null,
+      ...(props.svgSeededPage !== undefined ? { svgSeededPage: props.svgSeededPage } : {}),
       ...(props.svgDisplayedPaths !== undefined
         ? { svgDisplayedPaths: props.svgDisplayedPaths }
         : {}),

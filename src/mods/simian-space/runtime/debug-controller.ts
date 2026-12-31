@@ -41,8 +41,10 @@ import {
   type SvgPlanetLoadTestResult,
   type SvgPlanetSizePx,
   type SvgPlanetWorldId,
+  type SvgSeededPageResult,
   type SvgWeatherTelemetry,
 } from '../model/body/svg-planet-adapter.ts';
+import { buildDistinctLoadTestDefinitions, buildSeededWorldPage } from '../model/body/world-for.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import { renderDebugTab } from '../views/debug/index.ts';
 import type {
@@ -130,6 +132,9 @@ export class DebugController {
   private svgWeatherElapsedSec = 0;
   private svgLastReadoutMs = 0;
   private svgTelemetry: SvgWeatherTelemetry = createEmptySvgTelemetry();
+  private svgSeededPage: SvgSeededPageResult | null = null;
+  private svgSeededPageRequestedStart: number | null = null;
+  private svgSeededSeq = 0;
   private svgLoadTest: SvgPlanetLoadTestResult | null = null;
   private svgHeroSeq = 0;
   private svgLoadSeq = 0;
@@ -170,7 +175,14 @@ export class DebugController {
     if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
       this.ensureSvgHeroReady(cx);
     }
-    if (this.svgLoadTest === null || this.svgLoadTest.entries.length !== this.state.stressCount) {
+    if (this.svgSeededPageRequestedStart !== this.state.svgSeedPageStart) {
+      this.ensureSvgSeededPageReady(cx);
+    }
+    if (
+      this.svgLoadTest === null ||
+      this.svgLoadTest.entries.length !== this.state.stressCount ||
+      this.svgLoadTest.mode !== this.state.svgLoadMode
+    ) {
       this.ensureSvgLoadTestReady(cx);
     }
     if (this.bundle === null && !this.loading) {
@@ -200,6 +212,7 @@ export class DebugController {
     this.activeOnScreen = false;
     this.requestSeq += 1;
     this.svgHeroSeq += 1;
+    this.svgSeededSeq += 1;
     this.svgLoadSeq += 1;
     this.liveMapRequestSeq += 1;
     this.stopLiveTimer();
@@ -256,8 +269,12 @@ export class DebugController {
     } else if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
       this.ensureSvgHeroReady(cx);
     }
+    if (action.type === 'step-svg-seed-page') {
+      this.ensureSvgSeededPageReady(cx);
+    }
     if (
       action.type === 'set-stress-count' ||
+      action.type === 'set-svg-load-mode' ||
       (action.type === 'set-section' && action.section === 'stress')
     ) {
       this.ensureSvgLoadTestReady(cx);
@@ -301,6 +318,7 @@ export class DebugController {
       t,
       state: this.state,
       svgPlanets: this.svgPlanets,
+      svgSeededPage: this.svgSeededPage,
       svgDisplayedPaths: this.svgDisplayed,
       svgPendingPaths,
       svgTelemetry: this.svgTelemetry,
@@ -545,21 +563,60 @@ export class DebugController {
     };
   }
 
+  private ensureSvgSeededPageReady(cx: Context | AsyncContext): void {
+    if (isChecking()) return;
+    const startSeed = this.state.svgSeedPageStart;
+    if (this.svgSeededPage !== null && this.svgSeededPage.startSeed === startSeed) {
+      this.svgSeededPageRequestedStart = startSeed;
+      return;
+    }
+    this.svgSeededPageRequestedStart = startSeed;
+    const seq = ++this.svgSeededSeq;
+    const defs = buildSeededWorldPage(startSeed);
+    cx.spawn(async (asyncCx) => {
+      try {
+        const result = await this.svgPlanetStore.prepareSeededWorldPage(startSeed, defs, () =>
+          asyncCx.sleep(1),
+        );
+        if (seq !== this.svgSeededSeq || result === null) return;
+        this.svgSeededPage = result;
+        this.publishSvgTelemetry(true);
+        asyncCx.notify();
+      } catch (err) {
+        if (seq !== this.svgSeededSeq) return;
+        this.error = `Seeded worlds generation failed: ${String(err)}`;
+        asyncCx.notify();
+      }
+    });
+  }
+
   private ensureSvgLoadTestReady(cx: Context | AsyncContext): void {
     if (isChecking()) return;
     const count = this.state.stressCount;
-    if (this.svgLoadTest !== null && this.svgLoadTest.entries.length === count) return;
+    const mode = this.state.svgLoadMode;
+    if (
+      this.svgLoadTest !== null &&
+      this.svgLoadTest.entries.length === count &&
+      this.svgLoadTest.mode === mode
+    ) {
+      return;
+    }
     const seq = ++this.svgLoadSeq;
-    const defs = buildSvgLoadTestDefinitions(count);
+    const defs =
+      mode === 'distinct'
+        ? buildDistinctLoadTestDefinitions(count)
+        : buildSvgLoadTestDefinitions(count);
     cx.spawn(async (asyncCx) => {
       try {
         const result = await this.svgPlanetStore.prepareLoadTestPlanets(
           defs,
           SVG_LOAD_TEST_SIZE_PX,
           () => asyncCx.sleep(1),
+          mode,
         );
         if (seq !== this.svgLoadSeq) return;
         this.svgLoadTest = result;
+        this.publishSvgTelemetry(true);
         asyncCx.notify();
       } catch (err) {
         if (seq !== this.svgLoadSeq) return;

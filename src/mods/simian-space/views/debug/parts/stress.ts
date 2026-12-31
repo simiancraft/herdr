@@ -88,21 +88,24 @@ export function renderDebugStress(props: DebugStressProps): NativeElement {
           .children(items),
       }),
     )
-    .child(renderSvgLoadTestRow(t, state.stressCount, props.svgLoadTest));
+    .child(renderSvgLoadTestRow(props));
 }
 
-function renderSvgLoadTestRow(
-  t: UiTokens,
-  count: number,
-  svgLoadTest: SvgPlanetLoadTestResult | null,
-): NativeElement {
-  const summary =
-    svgLoadTest !== null
-      ? `gen ${formatMs(svgLoadTest.totalGenerateMs)} · ${svgLoadTest.fileCount} ${svgLoadTest.fileCount === 1 ? 'file' : 'files'} · ${formatKb(svgLoadTest.totalBytes)} · FPS in HUD`
+function renderSvgLoadTestRow(props: DebugStressProps): NativeElement {
+  const { t, state, svgLoadTest, onDispatch } = props;
+  const count = state.stressCount;
+  const mode = state.svgLoadMode;
+  const matchesCurrent =
+    svgLoadTest !== null && svgLoadTest.entries.length === count && svgLoadTest.mode === mode;
+
+  const summary = matchesCurrent
+    ? `gen ${formatMs(svgLoadTest.totalGenerateMs)} · write ${formatMs(svgLoadTest.totalWriteMs)} · ${svgLoadTest.fileCount} ${svgLoadTest.fileCount === 1 ? 'file' : 'files'} · ${formatKb(svgLoadTest.totalBytes)} · ${svgLoadTest.writtenCount > 0 ? 'first draw' : 'cached'} · FPS in HUD`
+    : mode === 'distinct'
+      ? `Generating ${count} distinct 32 px seeded worlds...`
       : 'Generating 32 px SVG planets...';
 
   const contentZone =
-    svgLoadTest !== null && svgLoadTest.entries.length > 0
+    matchesCurrent && svgLoadTest.entries.length > 0
       ? h_flex()
           .id('debug-stress-svg-grid')
           .gap(SPACE.s6)
@@ -124,18 +127,57 @@ function renderSvgLoadTestRow(
           .border_color(t.hairline)
           .text_size(TEXT_SIZE.compact)
           .text_color(t.textDim)
-          .child('Generating 32 px SVG planets...');
+          .child(summary);
 
   return panel(t, {
     surface: 'dense',
     tone: 'neutral',
     padding: 'md',
     gap: 'compact',
-    headerZone: sectionEyebrow(
-      t,
-      `SVG planets load test (${count} ${count === 1 ? 'body' : 'bodies'} @ ${SVG_LOAD_TEST_SIZE_PX} px)`,
-      summary,
-    ),
+    headerZone: h_flex()
+      .w_full()
+      .justify_between()
+      .items_center()
+      .gap(SPACE.s8)
+      .flex_wrap()
+      .child(
+        v_flex()
+          .gap(SPACE.s2)
+          .child(
+            div()
+              .text_size(TEXT_SIZE.caption)
+              .font_semibold()
+              .text_color(t.text)
+              .child(
+                `SVG PLANETS LOAD TEST (${count} ${count === 1 ? 'BODY' : 'BODIES'} @ ${SVG_LOAD_TEST_SIZE_PX} PX)`,
+              ),
+          )
+          .child(div().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(summary)),
+      )
+      .child(
+        h_flex()
+          .gap(SPACE.s6)
+          .child(
+            toggleChip(t, {
+              id: 'debug-stress-svg-mode-presets',
+              label: '4 worlds',
+              active: mode === 'presets',
+              compact: true,
+              tooltip: 'Rotate across the four preset worlds (4 distinct rasters)',
+              onClick: (cx) => onDispatch({ type: 'set-svg-load-mode', mode: 'presets' }, cx),
+            }),
+          )
+          .child(
+            toggleChip(t, {
+              id: 'debug-stress-svg-mode-distinct',
+              label: 'Distinct',
+              active: mode === 'distinct',
+              compact: true,
+              tooltip: 'Generate one distinct seeded world per body via worldFor(seed)',
+              onClick: (cx) => onDispatch({ type: 'set-svg-load-mode', mode: 'distinct' }, cx),
+            }),
+          ),
+      ),
     contentZone,
   });
 }
