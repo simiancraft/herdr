@@ -16,7 +16,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { renderHostedInputEditor } from '../../adapter/text-host.ts';
+import { isHostedEditorFocused, renderHostedInputEditor } from '../../adapter/text-host.ts';
 import {
   clampNumericValue,
   formatNumericValue,
@@ -367,8 +367,7 @@ export function renderNumberInput(
   const s = instance.getState();
   const shared = { instance, context, tone, density };
   const spinAddr = formatPartAddress(instance.id, 'spinbutton', '');
-  const isSpinFocused =
-    focused === true || s.focused || (env.host?.isPartFocused(spinAddr) ?? false);
+  const isSpinFocused = isHostedEditorFocused(env.host, spinAddr, s.disabled, s.focused, focused);
 
   const editorEl = renderHostedInputEditor({
     id: `${options.id}-editor`,

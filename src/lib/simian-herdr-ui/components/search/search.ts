@@ -18,7 +18,11 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { createHostedSelectionSource, renderHostedInputEditor } from '../../adapter/text-host.ts';
+import {
+  createHostedSelectionSource,
+  isHostedEditorFocused,
+  renderHostedInputEditor,
+} from '../../adapter/text-host.ts';
 import {
   createTextEntry,
   initialTextEntryState,
@@ -155,7 +159,7 @@ export const searchPrimitive = definePrimitive({
       role: 'button',
       focus: 'tab-stop',
       present: (s) => s.value.length > 0 && !s.disabled && !s.readOnly,
-      state: projectPartState,
+      state: (s) => ({ ...projectPartState(s), focused: false }),
       attrs: (s) => ({ 'aria-label': s.clearLabel }),
       press: ({ api }, event) => {
         api.clear(event?.source ?? 'pointer');
@@ -188,11 +192,7 @@ export function renderSearch(
   const instance = mountPrimitive(searchPrimitive, { ...primOpts, hasNativeEditor }, env, explicit);
   const s = instance.getState();
   const effectiveDensity = density ?? env.density;
-  const isFocused =
-    !s.disabled &&
-    (focused === true ||
-      (env.host?.isPartFocused(inputAddr) ?? false) ||
-      ((env.host?.focusedPartAddress() ?? null) === null && s.focused));
+  const isFocused = isHostedEditorFocused(env.host, inputAddr, s.disabled, s.focused, focused);
   const row = (part: RenderPartOptions['part'], extra?: PartExtra) =>
     renderPart({ instance, context, density: effectiveDensity, container: 'row', part, ...extra });
 

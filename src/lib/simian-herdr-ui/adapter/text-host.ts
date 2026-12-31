@@ -18,10 +18,12 @@ import {
   type InputState,
   Textarea,
   type TextareaState,
+  v_flex,
 } from 'gpui-base';
 import { type Color, type Context, div, type NativeElement } from 'gpui-kit';
 import type { KitTokens } from '../skins/tokens.ts';
 import type { KitHost } from './host.ts';
+import { hasHostFocusActivity, markHostFocusActivity } from './render-part.ts';
 import { recordElementTabStops } from './tab-order.ts';
 
 interface HostedSelectionRequest {
@@ -42,6 +44,7 @@ interface HostedEditorCallbacks {
   readonly onSelectionChange?: ((range: readonly [number, number]) => void) | undefined;
   readonly onSubmit?: ((modifiers: { readonly shift: boolean }) => void) | undefined;
   readonly onFocusChange?: ((focused: boolean) => void) | undefined;
+  readonly onPointerDown?: (() => void) | undefined;
 }
 
 interface HostedEditorVisuals {
@@ -112,6 +115,29 @@ interface WiredBinding {
 }
 
 const WIRED_INPUT_STATES = new WeakMap<object, WiredBinding>();
+const ACTIVE_HOST_TEXT_BINDING = new WeakMap<
+  KitHost,
+  { readonly address: string; readonly binding: WiredBinding }
+>();
+
+/**
+ * Resolves whether a hosted text editor's visual container should show focus.
+ * Once any control on `host` receives focus, only the currently focused editor
+ * keeps the focus outline; static showcase `focused: true` props yield immediately.
+ */
+export function isHostedEditorFocused(
+  host: KitHost | undefined,
+  address: string,
+  disabled: boolean,
+  stateFocused: boolean,
+  showcaseFocused: boolean | undefined,
+): boolean {
+  if (disabled) return false;
+  if (host !== undefined && hasHostFocusActivity(host)) {
+    return host.isPartFocused(address);
+  }
+  return showcaseFocused === true || stateFocused;
+}
 
 /**
  * Builds a `HostedSelectionSource` that observes a `TextEntryStateSlice` store so
@@ -168,13 +194,15 @@ export function renderHostedInputEditor(options: HostedInputEditorOptions): Nati
             placeholder,
             value: options.value,
           });
-        syncInputStateInEvent(state, options);
+        const binding = syncInputStateInEvent(state, options);
+        claimHostTextFocus(host, address, binding);
         host.focusEditorPart(address);
         state.focus();
         options.onFocusChange?.(true);
       },
       onBlur: () => {
         const current = options.inputState ?? host.getInputState(address);
+        releaseHostTextFocus(host, address);
         current?.blur();
         options.onFocusChange?.(false);
       },
@@ -182,7 +210,7 @@ export function renderHostedInputEditor(options: HostedInputEditorOptions): Nati
   }
 
   if (activeState !== undefined && !disabled) {
-    syncInputStateForRender(activeState, options);
+    const binding = syncInputStateForRender(activeState, options);
     const liveEl = h_flex()
       .id(options.id)
       .flex_1()
@@ -190,6 +218,14 @@ export function renderHostedInputEditor(options: HostedInputEditorOptions): Nati
       .items_center()
       .on_mouse_down('left', (_ev, cx) => {
         cx.stop_propagation();
+        options.onPointerDown?.();
+        if (host !== undefined) {
+          claimHostTextFocus(host, address, binding);
+          host.focusEditorPart(address);
+          host.recordInteraction(address, 'pointer');
+        }
+        options.onFocusChange?.(true);
+        cx.notify();
       })
       .child(Input.new(activeState).flex_1().min_w(tokens.space.s0));
     recordElementTabStops(liveEl, address);
@@ -200,11 +236,13 @@ export function renderHostedInputEditor(options: HostedInputEditorOptions): Nati
   if (!disabled && host !== undefined) {
     display.on_mouse_down('left', (_ev, cx) => {
       cx.stop_propagation();
+      options.onPointerDown?.();
       const created = host.ensureInputState(address, {
         placeholder,
         value: options.value,
       });
-      syncInputStateInEvent(created, options);
+      const binding = syncInputStateInEvent(created, options);
+      claimHostTextFocus(host, address, binding);
       host.focusEditorPart(address);
       host.recordInteraction(address, 'pointer');
       created.focus();
@@ -242,13 +280,15 @@ export function renderHostedTextareaEditor(options: HostedTextareaEditorOptions)
             value: options.value,
             rows: options.rows,
           });
-        syncTextareaStateInEvent(state, options);
+        const binding = syncTextareaStateInEvent(state, options);
+        claimHostTextFocus(host, address, binding);
         host.focusEditorPart(address);
         state.focus();
         options.onFocusChange?.(true);
       },
       onBlur: () => {
         const current = options.textareaState ?? host.getTextareaState(address);
+        releaseHostTextFocus(host, address);
         current?.blur();
         options.onFocusChange?.(false);
       },
@@ -256,13 +296,21 @@ export function renderHostedTextareaEditor(options: HostedTextareaEditorOptions)
   }
 
   if (activeState !== undefined && !disabled) {
-    syncTextareaStateForRender(activeState, options);
+    const binding = syncTextareaStateForRender(activeState, options);
     const liveEl = div()
       .id(options.id)
       .w_full()
       .min_w(tokens.space.s0)
       .on_mouse_down('left', (_ev, cx) => {
         cx.stop_propagation();
+        options.onPointerDown?.();
+        if (host !== undefined) {
+          claimHostTextFocus(host, address, binding);
+          host.focusEditorPart(address);
+          host.recordInteraction(address, 'pointer');
+        }
+        options.onFocusChange?.(true);
+        cx.notify();
       })
       .child(Textarea.new(activeState).w_full());
     recordElementTabStops(liveEl, address);
@@ -273,12 +321,14 @@ export function renderHostedTextareaEditor(options: HostedTextareaEditorOptions)
   if (!disabled && host !== undefined) {
     display.on_mouse_down('left', (_ev, cx) => {
       cx.stop_propagation();
+      options.onPointerDown?.();
       const created = host.ensureTextareaState(address, {
         placeholder,
         value: options.value,
         rows: options.rows,
       });
-      syncTextareaStateInEvent(created, options);
+      const binding = syncTextareaStateInEvent(created, options);
+      claimHostTextFocus(host, address, binding);
       host.focusEditorPart(address);
       host.recordInteraction(address, 'pointer');
       created.focus();
@@ -291,6 +341,27 @@ export function renderHostedTextareaEditor(options: HostedTextareaEditorOptions)
   }
   recordElementTabStops(display, disabled ? null : address);
   return display;
+}
+
+function claimHostTextFocus(
+  host: KitHost | undefined,
+  address: string,
+  binding: WiredBinding,
+): void {
+  if (host === undefined) return;
+  markHostFocusActivity(host);
+  const prev = ACTIVE_HOST_TEXT_BINDING.get(host);
+  if (prev !== undefined && prev.address !== address) {
+    prev.binding.onFocusChange?.(false);
+  }
+  ACTIVE_HOST_TEXT_BINDING.set(host, { address, binding });
+}
+
+function releaseHostTextFocus(host: KitHost | undefined, address: string): void {
+  if (host === undefined) return;
+  if (ACTIVE_HOST_TEXT_BINDING.get(host)?.address === address) {
+    ACTIVE_HOST_TEXT_BINDING.delete(host);
+  }
 }
 
 function ensureWiredState(
@@ -364,6 +435,7 @@ function ensureWiredState(
   });
 
   state.on('focus', (_ev: InputEvent, cx: Context) => {
+    claimHostTextFocus(host, address, binding);
     host?.focusEditorPart(address);
     applyPendingSelectionInEvent(state, binding, binding.pendingSelectionRequest);
     const sel = state.selected_range();
@@ -375,6 +447,7 @@ function ensureWiredState(
   state.on('blur', (_ev: InputEvent, cx: Context) => {
     const sel = state.selected_range();
     binding.onSelectionChange?.([sel.start, sel.end]);
+    releaseHostTextFocus(host, address);
     host?.blurPart(address);
     binding.onFocusChange?.(false);
     cx.notify();
@@ -449,11 +522,12 @@ function syncInputStateForRender(
   return binding;
 }
 
-function syncInputStateInEvent(state: InputState, options: HostedInputEditorOptions): void {
+function syncInputStateInEvent(state: InputState, options: HostedInputEditorOptions): WiredBinding {
   const binding = syncInputStateForRender(state, options);
   applyPendingSelectionInEvent(state, binding, options.selectionRequest ?? null);
   const sel = state.selected_range();
   options.onSelectionChange?.([sel.start, sel.end]);
+  return binding;
 }
 
 function syncTextareaStateForRender(
@@ -481,11 +555,12 @@ function syncTextareaStateForRender(
 function syncTextareaStateInEvent(
   state: TextareaState,
   options: HostedTextareaEditorOptions,
-): void {
+): WiredBinding {
   const binding = syncTextareaStateForRender(state, options);
   applyPendingSelectionInEvent(state, binding, options.selectionRequest ?? null);
   const sel = state.selected_range();
   options.onSelectionChange?.([sel.start, sel.end]);
+  return binding;
 }
 
 function renderPreviewLine(
@@ -544,6 +619,20 @@ function renderPreviewLine(
       ? clampSelection(shownValue.length, options.selectionRange)
       : [shownValue.length, shownValue.length];
 
+  if (multilineWrap && shownValue.includes('\n')) {
+    return renderMultilinePreview({
+      id: options.id,
+      tokens,
+      shownValue,
+      selStart,
+      selEnd,
+      focused: focused && !readOnly,
+      textColor,
+      selectionBg,
+      caretNode,
+    });
+  }
+
   if (selEnd > selStart) {
     const before = shownValue.slice(0, selStart);
     const mid = shownValue.slice(selStart, selEnd);
@@ -592,6 +681,81 @@ function renderPreviewLine(
     plain.truncate();
   }
   return plain.child(shownValue);
+}
+
+function renderMultilinePreview(params: {
+  readonly id: string;
+  readonly tokens: KitTokens;
+  readonly shownValue: string;
+  readonly selStart: number;
+  readonly selEnd: number;
+  readonly focused: boolean;
+  readonly textColor: Color;
+  readonly selectionBg: Color;
+  readonly caretNode: () => NativeElement;
+}): NativeElement {
+  const { id, tokens, shownValue, selStart, selEnd, focused, textColor, selectionBg, caretNode } =
+    params;
+  const lines = shownValue.split('\n');
+  const col = v_flex().id(id).w_full().min_w(tokens.space.s0);
+  let offset = 0;
+  let selectionIdUsed = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? '';
+    const lineStart = offset;
+    const lineEnd = lineStart + line.length;
+    offset = lineEnd + 1;
+
+    if (selEnd > selStart && selStart < lineEnd && selEnd > lineStart) {
+      const localStart = Math.max(0, selStart - lineStart);
+      const localEnd = Math.min(line.length, selEnd - lineStart);
+      const before = line.slice(0, localStart);
+      const mid = line.slice(localStart, localEnd);
+      const after = line.slice(localEnd);
+      const row = h_flex().w_full().min_w(tokens.space.s0).items_center().flex_wrap();
+      if (before.length > 0) row.child(div().text_color(textColor).child(before));
+      const selEl = div()
+        .bg(selectionBg)
+        .text_color(tokens.colors.foreground)
+        .px(tokens.space.s1)
+        .child(mid);
+      if (!selectionIdUsed) {
+        selEl.id(`${id}-selection`);
+        selectionIdUsed = true;
+      }
+      row.child(selEl);
+      if (after.length > 0) row.child(div().text_color(textColor).child(after));
+      col.child(row);
+      continue;
+    }
+
+    if (focused && selEnd === selStart && selStart >= lineStart && selStart <= lineEnd) {
+      const localCaret = selStart - lineStart;
+      const before = line.slice(0, localCaret);
+      const after = line.slice(localCaret);
+      const row = h_flex().w_full().min_w(tokens.space.s0).items_center().flex_wrap();
+      if (before.length > 0) {
+        row.child(div().text_color(textColor).whitespace_normal().child(before));
+      }
+      row.child(caretNode());
+      if (after.length > 0) {
+        row.child(div().text_color(textColor).whitespace_normal().child(after));
+      }
+      col.child(row);
+      continue;
+    }
+
+    col.child(
+      div()
+        .w_full()
+        .min_w(tokens.space.s0)
+        .text_color(textColor)
+        .whitespace_normal()
+        .child(line.length > 0 ? line : ' '),
+    );
+  }
+  return col;
 }
 
 function clampSelection(
