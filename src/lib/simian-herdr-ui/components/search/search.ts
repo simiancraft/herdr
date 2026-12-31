@@ -18,7 +18,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { renderHostedInputEditor } from '../../adapter/text-host.ts';
+import { createHostedSelectionSource, renderHostedInputEditor } from '../../adapter/text-host.ts';
 import {
   createTextEntry,
   initialTextEntryState,
@@ -41,6 +41,7 @@ interface SearchOptions extends PrimitiveBaseOptions, TextEntryOptions {
   readonly resultCount?: number | undefined;
   readonly shortcutKeys?: readonly string[] | undefined;
   readonly shortcutJoiner?: string | undefined;
+  readonly hasNativeEditor?: boolean | undefined;
 }
 
 type SearchPartState = Pick<
@@ -55,9 +56,10 @@ interface SearchStoreState extends TextEntryStateSlice {
   readonly resultCount: number | undefined;
   readonly shortcutKeys: readonly string[];
   readonly shortcutJoiner: string;
+  readonly hasNativeEditor: boolean;
 }
 
-interface SearchRenderOptions extends Omit<SearchOptions, 'id'> {
+interface SearchRenderOptions extends Omit<SearchOptions, 'id' | 'hasNativeEditor'> {
   readonly id: string;
   readonly density?: KitDensity | undefined;
   readonly focused?: boolean | undefined;
@@ -88,6 +90,7 @@ export const searchPrimitive = definePrimitive({
     resultCount: 'number',
     shortcutKeys: 'list',
     shortcutJoiner: 'string',
+    hasNativeEditor: 'boolean',
   },
   state: (options: SearchOptions): SearchStoreState => ({
     ...initialTextEntryState(options),
@@ -108,7 +111,7 @@ export const searchPrimitive = definePrimitive({
     icon: slot<BaseSlotProps, SearchPartState>({ role: 'presentation', state: projectPartState }),
     input: slot<BaseSlotProps, SearchPartState>({
       role: 'searchbox',
-      focus: 'tab-stop',
+      focus: (s) => (s.hasNativeEditor ? 'native' : 'tab-stop'),
       keys: ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Backspace', 'Delete', 'Enter', 'Escape'],
       state: projectPartState,
       attrs: (s) => ({
@@ -120,7 +123,14 @@ export const searchPrimitive = definePrimitive({
         ...stateAttrs(s),
       }),
       on: {
-        keyDown: (event, { api }) => {
+        keyDown: (event, { state, api }) => {
+          if (state.hasNativeEditor) {
+            if (event.key === 'Escape' && !state.readOnly && state.value.length > 0) {
+              api.clear('keyboard');
+              event.stopPropagation();
+            }
+            return;
+          }
           api.handleKeyDown(event);
         },
         focus: ({ api }) => api.setFocused(true),
@@ -171,10 +181,13 @@ export function renderSearch(
 ): NativeElement {
   const env = resolveRenderEnvironment(context);
   const { density, focused, tooltip, inputState, instance: explicit, ...primOpts } = options;
-  const instance = mountPrimitive(searchPrimitive, primOpts, env, explicit);
+  const inputAddr = formatPartAddress(options.id, 'input', '');
+  const hasNativeEditor =
+    options.disabled !== true &&
+    (inputState !== undefined || env.host?.getInputState(inputAddr) !== undefined);
+  const instance = mountPrimitive(searchPrimitive, { ...primOpts, hasNativeEditor }, env, explicit);
   const s = instance.getState();
   const effectiveDensity = density ?? env.density;
-  const inputAddr = formatPartAddress(instance.id, 'input', '');
   const isFocused =
     !s.disabled &&
     (focused === true ||
@@ -196,7 +209,13 @@ export function renderSearch(
     focused: isFocused,
     loading: s.pending,
     selectionRange: [s.selectionStart, s.selectionEnd],
+    selectionRequest:
+      s.selectionRequestId > 0
+        ? { id: s.selectionRequestId, range: [s.selectionStart, s.selectionEnd] }
+        : undefined,
+    selectionSource: createHostedSelectionSource(instance, (cur) => cur.value),
     onValueChange: (next) => instance.api.setValue(next, { reason: 'input', source: 'keyboard' }),
+    onSelectionChange: ([start, end]) => instance.api.syncNativeSelection(start, end),
     onSubmit: () => instance.api.submit(),
     onFocusChange: (next) => instance.api.setFocused(next),
   });
@@ -245,6 +264,7 @@ function buildMeta(options: SearchOptions): Omit<SearchStoreState, keyof TextEnt
         : undefined,
     shortcutKeys: (options.shortcutKeys ?? []).map((k) => k.trim()).filter((k) => k.length > 0),
     shortcutJoiner: options.shortcutJoiner ?? '',
+    hasNativeEditor: options.hasNativeEditor === true,
   };
 }
 

@@ -45829,6 +45829,18 @@ import {
 } from "gpui-base";
 import { div as div80 } from "gpui-kit";
 var WIRED_INPUT_STATES = /* @__PURE__ */ new WeakMap();
+function createHostedSelectionSource(instance, readValue) {
+  return {
+    subscribe: instance.subscribe,
+    read: () => {
+      const cur = instance.getState();
+      return {
+        value: readValue(cur),
+        request: cur.selectionRequestId > 0 ? { id: cur.selectionRequestId, range: [cur.selectionStart, cur.selectionEnd] } : null
+      };
+    }
+  };
+}
 function renderHostedInputEditor(options) {
   const { tokens, host, address } = options;
   const disabled = options.disabled === true;
@@ -45844,7 +45856,7 @@ function renderHostedInputEditor(options) {
           placeholder,
           value: options.value
         });
-        syncInputState(state, options);
+        syncInputStateInEvent(state, options);
         host.focusEditorPart(address);
         state.focus();
         options.onFocusChange?.(true);
@@ -45857,7 +45869,7 @@ function renderHostedInputEditor(options) {
     });
   }
   if (activeState !== void 0 && !disabled) {
-    syncInputState(activeState, options);
+    syncInputStateForRender(activeState, options);
     const liveEl = h_flex59().id(options.id).flex_1().min_w(tokens.space.s0).items_center().on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
     }).child(Input2.new(activeState).flex_1().min_w(tokens.space.s0));
@@ -45872,7 +45884,7 @@ function renderHostedInputEditor(options) {
         placeholder,
         value: options.value
       });
-      syncInputState(created, options);
+      syncInputStateInEvent(created, options);
       host.focusEditorPart(address);
       host.recordInteraction(address, "pointer");
       created.focus();
@@ -45902,7 +45914,7 @@ function renderHostedTextareaEditor(options) {
           value: options.value,
           rows: options.rows
         });
-        syncTextareaState(state, options);
+        syncTextareaStateInEvent(state, options);
         host.focusEditorPart(address);
         state.focus();
         options.onFocusChange?.(true);
@@ -45915,7 +45927,7 @@ function renderHostedTextareaEditor(options) {
     });
   }
   if (activeState !== void 0 && !disabled) {
-    syncTextareaState(activeState, options);
+    syncTextareaStateForRender(activeState, options);
     const liveEl = div80().id(options.id).w_full().min_w(tokens.space.s0).on_mouse_down("left", (_ev, cx) => {
       cx.stop_propagation();
     }).child(Textarea.new(activeState).w_full());
@@ -45931,7 +45943,7 @@ function renderHostedTextareaEditor(options) {
         value: options.value,
         rows: options.rows
       });
-      syncTextareaState(created, options);
+      syncTextareaStateInEvent(created, options);
       host.focusEditorPart(address);
       host.recordInteraction(address, "pointer");
       created.focus();
@@ -45950,20 +45962,30 @@ function ensureWiredState(state, host, address, options) {
   if (existing !== void 0) {
     existing.readOnly = options.readOnly === true;
     existing.committedValue = options.value;
+    existing.pendingSelectionRequest = options.selectionRequest ?? null;
     existing.onValueChange = options.onValueChange;
+    existing.onSelectionChange = options.onSelectionChange;
     existing.onSubmit = options.onSubmit;
     existing.onFocusChange = options.onFocusChange;
+    wireSelectionSource(state, existing, options.selectionSource);
     return existing;
   }
   const binding = {
     syncing: false,
     readOnly: options.readOnly === true,
     committedValue: options.value,
+    appliedSelectionRequestId: 0,
+    pendingSelectionRequest: options.selectionRequest ?? null,
+    selectionSourceSub: null,
+    unsubscribeSelectionSource: null,
+    selectionSourceRead: void 0,
     onValueChange: options.onValueChange,
+    onSelectionChange: options.onSelectionChange,
     onSubmit: options.onSubmit,
     onFocusChange: options.onFocusChange
   };
   WIRED_INPUT_STATES.set(state, binding);
+  wireSelectionSource(state, binding, options.selectionSource);
   state.on("change", (_ev, cx) => {
     if (binding.syncing) return;
     if (binding.readOnly) {
@@ -45977,29 +45999,67 @@ function ensureWiredState(state, host, address, options) {
       return;
     }
     const next = state.value();
+    const sel = state.selected_range();
     binding.committedValue = next;
     host?.recordInteraction(address, "keyboard");
     binding.onValueChange(next);
+    binding.onSelectionChange?.([sel.start, sel.end]);
     cx.notify();
   });
   state.on("submit", (ev, cx) => {
+    const sel = state.selected_range();
+    binding.onSelectionChange?.([sel.start, sel.end]);
     host?.recordInteraction(address, "keyboard");
     binding.onSubmit?.({ shift: ev.shift === true });
     cx.notify();
   });
   state.on("focus", (_ev, cx) => {
     host?.focusEditorPart(address);
+    applyPendingSelectionInEvent(state, binding, binding.pendingSelectionRequest);
+    const sel = state.selected_range();
+    binding.onSelectionChange?.([sel.start, sel.end]);
     binding.onFocusChange?.(true);
     cx.notify();
   });
   state.on("blur", (_ev, cx) => {
+    const sel = state.selected_range();
+    binding.onSelectionChange?.([sel.start, sel.end]);
     host?.blurPart(address);
     binding.onFocusChange?.(false);
     cx.notify();
   });
   return binding;
 }
-function syncInputState(state, options) {
+function wireSelectionSource(state, binding, source) {
+  binding.selectionSourceRead = source?.read;
+  const nextSub = source?.subscribe ?? null;
+  if (binding.selectionSourceSub === nextSub) return;
+  binding.unsubscribeSelectionSource?.();
+  binding.unsubscribeSelectionSource = null;
+  binding.selectionSourceSub = nextSub;
+  if (nextSub === null) return;
+  binding.unsubscribeSelectionSource = nextSub(() => {
+    const snap = binding.selectionSourceRead?.();
+    if (snap === void 0 || snap.request === null) return;
+    if (snap.request.id <= binding.appliedSelectionRequestId) return;
+    if (state.value() !== snap.value) {
+      binding.syncing = true;
+      try {
+        state.set_value(snap.value);
+      } finally {
+        binding.syncing = false;
+      }
+    }
+    applyPendingSelectionInEvent(state, binding, snap.request);
+  });
+}
+function applyPendingSelectionInEvent(state, binding, request) {
+  if (request === null || request.id <= binding.appliedSelectionRequestId) return;
+  const [start, end] = clampSelection(state.value().length, request.range);
+  state.set_selected_range({ start, end });
+  binding.appliedSelectionRequestId = request.id;
+}
+function syncInputStateForRender(state, options) {
   const binding = ensureWiredState(state, options.host, options.address, options);
   if (state.value() !== options.value) {
     binding.syncing = true;
@@ -46020,12 +46080,15 @@ function syncInputState(state, options) {
   if (options.max !== void 0) {
     state.set_max(options.max);
   }
-  if (options.selectionRange !== void 0) {
-    const [start, end] = clampSelection(options.value.length, options.selectionRange);
-    state.set_selected_range({ start, end });
-  }
+  return binding;
 }
-function syncTextareaState(state, options) {
+function syncInputStateInEvent(state, options) {
+  const binding = syncInputStateForRender(state, options);
+  applyPendingSelectionInEvent(state, binding, options.selectionRequest ?? null);
+  const sel = state.selected_range();
+  options.onSelectionChange?.([sel.start, sel.end]);
+}
+function syncTextareaStateForRender(state, options) {
   const binding = ensureWiredState(state, options.host, options.address, options);
   if (state.value() !== options.value) {
     binding.syncing = true;
@@ -46041,10 +46104,13 @@ function syncTextareaState(state, options) {
     state.set_rows(options.rows);
   }
   state.set_soft_wrap(options.softWrap !== false);
-  if (options.selectionRange !== void 0) {
-    const [start, end] = clampSelection(options.value.length, options.selectionRange);
-    state.set_selected_range({ start, end });
-  }
+  return binding;
+}
+function syncTextareaStateInEvent(state, options) {
+  const binding = syncTextareaStateForRender(state, options);
+  applyPendingSelectionInEvent(state, binding, options.selectionRequest ?? null);
+  const sel = state.selected_range();
+  options.onSelectionChange?.([sel.start, sel.end]);
 }
 function renderPreviewLine(options, multilineWrap) {
   const { tokens } = options;
@@ -46138,6 +46204,7 @@ function initialTextEntryState(options) {
     maxLength: normalizeMaxLength(options.maxLength),
     selectionStart,
     selectionEnd,
+    selectionRequestId: options.defaultSelection !== void 0 ? 1 : 0,
     focused: false
   };
 }
@@ -46178,6 +46245,16 @@ function createTextEntry(context, config) {
   };
   const setSelection = (start, end = start) => {
     const [s, e] = clampTextSelection(getValue().length, [start, end]);
+    const nextRequestId = context.store.get().selectionRequestId + 1;
+    context.store.set({
+      selectionStart: s,
+      selectionEnd: e,
+      selectionRequestId: nextRequestId
+    });
+    return [s, e];
+  };
+  const syncNativeSelection = (start, end = start) => {
+    const [s, e] = clampTextSelection(getValue().length, [start, end]);
     context.store.set({ selectionStart: s, selectionEnd: e });
     return [s, e];
   };
@@ -46186,14 +46263,20 @@ function createTextEntry(context, config) {
     const maxLen = context.store.get().maxLength;
     const singleOrMulti = multiline ? rawNext : rawNext.replace(/[\r\n]+/g, " ");
     const clipped = clipToMaxLength(singleOrMulti, maxLen ?? void 0);
+    const reason = details?.reason ?? "input";
     const committed = change("value", clipped, {
-      reason: details?.reason ?? "input",
+      reason,
       source: details?.source
     });
     if (committed) {
       const nextVal = change.latest("value");
       const [s, e] = clampTextSelection(nextVal.length, [nextVal.length, nextVal.length]);
-      context.store.set({ selectionStart: s, selectionEnd: e });
+      const requestNativeCaret = details?.source !== "keyboard" || reason === "reset" || reason === "clear";
+      context.store.set({
+        selectionStart: s,
+        selectionEnd: e,
+        ...requestNativeCaret ? { selectionRequestId: context.store.get().selectionRequestId + 1 } : {}
+      });
     }
     return committed;
   };
@@ -46211,7 +46294,8 @@ function createTextEntry(context, config) {
       const caret = Math.min(change.latest("value").length, selStart + inserted.length);
       context.store.set({
         selectionStart: caret,
-        selectionEnd: caret
+        selectionEnd: caret,
+        ...source !== "keyboard" ? { selectionRequestId: context.store.get().selectionRequestId + 1 } : {}
       });
     }
     return committed;
@@ -46321,6 +46405,7 @@ function createTextEntry(context, config) {
     isUnavailable,
     setValue,
     setSelection,
+    syncNativeSelection,
     selectAll: () => setSelection(0, getValue().length),
     insertText: (text, source = "programmatic") => replaceSelection(text, "input", source),
     clear,
@@ -46524,7 +46609,17 @@ var autocompletePrimitive = definePrimitive({
       setHighlightedId(nextId);
       return nextId;
     };
-    const applySuggestionValue = (item, source) => textEntry.getValue() === item.value || textEntry.setValue(item.value, { reason: "input", source });
+    const applySuggestionValue = (item, source) => {
+      if (textEntry.getValue() === item.value) {
+        textEntry.setSelection(item.value.length, item.value.length);
+        return true;
+      }
+      const ok = textEntry.setValue(item.value, { reason: "input", source });
+      if (ok && source === "keyboard") {
+        textEntry.setSelection(item.value.length, item.value.length);
+      }
+      return ok;
+    };
     const selectSuggestion = (id, source = "pointer") => {
       if (textEntry.isUnavailable()) return false;
       const found = getMatches().find(
@@ -46594,9 +46689,11 @@ var autocompletePrimitive = definePrimitive({
         return true;
       }
       if (event.key === "Enter") {
+        if (s.hasNativeEditor) return false;
         event.stopPropagation();
         return submit("keyboard");
       }
+      if (s.hasNativeEditor) return false;
       const prev = textEntry.getValue();
       const handled = textEntry.handleKeyDown(event);
       if (handled && textEntry.getValue() !== prev) syncPopupAfterEdit("keyboard");
@@ -46785,7 +46882,10 @@ function renderAutocomplete(context, opts) {
     focused: isFocused,
     loading: s.pending,
     selectionRange: [s.selectionStart, s.selectionEnd],
+    selectionRequest: s.selectionRequestId > 0 ? { id: s.selectionRequestId, range: [s.selectionStart, s.selectionEnd] } : void 0,
+    selectionSource: createHostedSelectionSource(instance, (cur) => cur.value),
     onValueChange: (next) => instance.api.handleInputText(next, "keyboard"),
+    onSelectionChange: ([start, end]) => instance.api.syncNativeSelection(start, end),
     onSubmit: () => instance.api.submit("keyboard"),
     onFocusChange: (next) => {
       instance.api.setFocused(next);
@@ -51667,7 +51767,13 @@ var inputPrimitive = definePrimitive({
       state: projectPartState2,
       attrs: (s, ctx) => buildEditorAttrs2(s, ctx.id),
       on: {
-        keyDown: (ev, { api }) => api.handleKeyDown(ev),
+        keyDown: (ev, { state, api }) => {
+          if (state.hasNativeEditor) {
+            if (ev.key === "Escape") api.handleKeyDown(ev);
+            return;
+          }
+          api.handleKeyDown(ev);
+        },
         focus: ({ api }) => api.setFocused(true),
         blur: ({ api }) => api.setFocused(false)
       }
@@ -51738,7 +51844,10 @@ function renderInput(context, opts) {
     focused: isFocused,
     loading: s.pending,
     selectionRange: [s.selectionStart, s.selectionEnd],
+    selectionRequest: s.selectionRequestId > 0 ? { id: s.selectionRequestId, range: [s.selectionStart, s.selectionEnd] } : void 0,
+    selectionSource: createHostedSelectionSource(instance, (cur) => cur.value),
     onValueChange: (next) => instance.api.setValue(next, { reason: "input", source: "keyboard" }),
+    onSelectionChange: ([start, end]) => instance.api.syncNativeSelection(start, end),
     onSubmit: () => instance.api.submit(),
     onFocusChange: (next) => {
       instance.api.setFocused(next);
@@ -53184,14 +53293,16 @@ var comboboxPrimitive = definePrimitive({
         }
         return moveHighlight(event.key === "ArrowDown" ? "next" : "prev");
       }
-      if ((event.key === "Home" || event.key === "End") && popup.isOpen()) {
+      if ((event.key === "Home" || event.key === "End") && popup.isOpen() && !s.hasNativeEditor) {
         event.stopPropagation();
         return moveHighlight(event.key === "Home" ? "first" : "last");
       }
       if (event.key === "Enter") {
+        if (s.hasNativeEditor) return false;
         event.stopPropagation();
         return !s.readOnly && commitHighlighted("keyboard");
       }
+      if (s.hasNativeEditor) return false;
       const before = textEntry.getValue();
       const handled = textEntry.handleKeyDown(event);
       if (handled && textEntry.getValue() !== before) {
@@ -53221,7 +53332,8 @@ var comboboxPrimitive = definePrimitive({
       toggleOpen,
       handleKeyDown,
       handleOutsidePress: () => dismissAndRevert(popup.handleOutsidePress(), "pointer"),
-      setFocused: textEntry.setFocused
+      setFocused: textEntry.setFocused,
+      syncNativeSelection: textEntry.syncNativeSelection
     };
   },
   slots: (slot) => {
@@ -53453,8 +53565,13 @@ function renderCombobox(context, options) {
     readOnly: s.readOnly,
     focused: isFocused,
     selectionRange: [s.selectionStart, s.selectionEnd],
+    selectionRequest: s.selectionRequestId > 0 ? { id: s.selectionRequestId, range: [s.selectionStart, s.selectionEnd] } : void 0,
+    selectionSource: createHostedSelectionSource(instance, (cur) => cur.inputValue),
     onValueChange: (next) => {
       instance.api.setInputValue(next, "keyboard");
+    },
+    onSelectionChange: ([start, end]) => {
+      instance.api.syncNativeSelection(start, end);
     },
     onSubmit: () => {
       instance.api.commitHighlighted("keyboard");
@@ -54107,14 +54224,16 @@ var commandPrimitive = definePrimitive({
       if (s.disabled) return false;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         stepActive(event.key === "ArrowDown" ? 1 : -1);
-      } else if (event.key === "Home" || event.key === "End") {
+      } else if ((event.key === "Home" || event.key === "End") && !s.hasNativeEditor) {
         stepActive(event.key === "Home" ? "first" : "last");
       } else if (event.key === "Enter") {
+        if (s.hasNativeEditor) return false;
         executeCommand(void 0, "keyboard");
       } else if (event.key === "Escape") {
         if (textEntry.getValue().length > 0 && !s.readOnly) clear("keyboard");
         else dismiss();
       } else {
+        if (s.hasNativeEditor) return false;
         const before = textEntry.getValue();
         const handled = textEntry.handleKeyDown(event);
         if (textEntry.getValue() !== before) syncFiltered();
@@ -54325,7 +54444,10 @@ function renderCommand(context, options) {
     readOnly: s.readOnly,
     focused: isFocused,
     selectionRange: [s.selectionStart, s.selectionEnd],
+    selectionRequest: s.selectionRequestId > 0 ? { id: s.selectionRequestId, range: [s.selectionStart, s.selectionEnd] } : void 0,
+    selectionSource: createHostedSelectionSource(instance, (cur) => cur.value),
     onValueChange: (next) => instance.api.setValue(next, { reason: "input", source: "keyboard" }),
+    onSelectionChange: ([start, end]) => instance.api.syncNativeSelection(start, end),
     onSubmit: () => {
       instance.api.executeCommand(void 0, "keyboard");
     },
@@ -69612,7 +69734,10 @@ var passwordInputPrimitive = definePrimitive({
       state: partState3,
       attrs: (s, ctx) => editorAttrs(s, ctx.id),
       on: {
-        keyDown: (ev, { api }) => api.handleKeyDown(ev),
+        keyDown: (ev, { state, api }) => {
+          if (state.hasNativeEditor) return;
+          api.handleKeyDown(ev);
+        },
         focus: ({ api }) => api.setFocused(true),
         blur: ({ api }) => api.setFocused(false)
       }
@@ -69681,7 +69806,10 @@ function renderPasswordInput(context, opts) {
     masked: !revealed,
     loading: s.pending,
     selectionRange: [s.selectionStart, s.selectionEnd],
+    selectionRequest: s.selectionRequestId > 0 ? { id: s.selectionRequestId, range: [s.selectionStart, s.selectionEnd] } : void 0,
+    selectionSource: createHostedSelectionSource(instance, (cur) => cur.value),
     onValueChange: (next) => instance.api.setValue(next, { reason: "input", source: "keyboard" }),
+    onSelectionChange: ([start, end]) => instance.api.syncNativeSelection(start, end),
     onSubmit: () => instance.api.submit(),
     onFocusChange: (next) => {
       instance.api.setFocused(next);
@@ -75380,7 +75508,8 @@ var searchPrimitive = definePrimitive({
     clearLabel: "string",
     resultCount: "number",
     shortcutKeys: "list",
-    shortcutJoiner: "string"
+    shortcutJoiner: "string",
+    hasNativeEditor: "boolean"
   },
   state: (options) => ({
     ...initialTextEntryState(options),
@@ -75400,7 +75529,7 @@ var searchPrimitive = definePrimitive({
     icon: slot({ role: "presentation", state: projectPartState7 }),
     input: slot({
       role: "searchbox",
-      focus: "tab-stop",
+      focus: (s) => s.hasNativeEditor ? "native" : "tab-stop",
       keys: ["ArrowLeft", "ArrowRight", "Home", "End", "Backspace", "Delete", "Enter", "Escape"],
       state: projectPartState7,
       attrs: (s) => ({
@@ -75412,7 +75541,14 @@ var searchPrimitive = definePrimitive({
         ...stateAttrs(s)
       }),
       on: {
-        keyDown: (event, { api }) => {
+        keyDown: (event, { state, api }) => {
+          if (state.hasNativeEditor) {
+            if (event.key === "Escape" && !state.readOnly && state.value.length > 0) {
+              api.clear("keyboard");
+              event.stopPropagation();
+            }
+            return;
+          }
           api.handleKeyDown(event);
         },
         focus: ({ api }) => api.setFocused(true),
@@ -75454,10 +75590,11 @@ var searchPrimitive = definePrimitive({
 function renderSearch(context, options) {
   const env = resolveRenderEnvironment(context);
   const { density, focused, tooltip: tooltip2, inputState, instance: explicit, ...primOpts } = options;
-  const instance = mountPrimitive(searchPrimitive, primOpts, env, explicit);
+  const inputAddr = formatPartAddress(options.id, "input", "");
+  const hasNativeEditor = options.disabled !== true && (inputState !== void 0 || env.host?.getInputState(inputAddr) !== void 0);
+  const instance = mountPrimitive(searchPrimitive, { ...primOpts, hasNativeEditor }, env, explicit);
   const s = instance.getState();
   const effectiveDensity = density ?? env.density;
-  const inputAddr = formatPartAddress(instance.id, "input", "");
   const isFocused = !s.disabled && (focused === true || (env.host?.isPartFocused(inputAddr) ?? false) || (env.host?.focusedPartAddress() ?? null) === null && s.focused);
   const row = (part, extra) => renderPart({ instance, context, density: effectiveDensity, container: "row", part, ...extra });
   const editor = renderHostedInputEditor({
@@ -75473,7 +75610,10 @@ function renderSearch(context, options) {
     focused: isFocused,
     loading: s.pending,
     selectionRange: [s.selectionStart, s.selectionEnd],
+    selectionRequest: s.selectionRequestId > 0 ? { id: s.selectionRequestId, range: [s.selectionStart, s.selectionEnd] } : void 0,
+    selectionSource: createHostedSelectionSource(instance, (cur) => cur.value),
     onValueChange: (next) => instance.api.setValue(next, { reason: "input", source: "keyboard" }),
+    onSelectionChange: ([start, end]) => instance.api.syncNativeSelection(start, end),
     onSubmit: () => instance.api.submit(),
     onFocusChange: (next) => instance.api.setFocused(next)
   });
@@ -75512,7 +75652,8 @@ function buildMeta3(options) {
     clearLabel: options.clearLabel ?? "Clear search",
     resultCount: rawCount !== void 0 && Number.isFinite(rawCount) ? Math.max(0, Math.trunc(rawCount)) : void 0,
     shortcutKeys: (options.shortcutKeys ?? []).map((k) => k.trim()).filter((k) => k.length > 0),
-    shortcutJoiner: options.shortcutJoiner ?? ""
+    shortcutJoiner: options.shortcutJoiner ?? "",
+    hasNativeEditor: options.hasNativeEditor === true
   };
 }
 function stateAttrs(s) {
@@ -79334,6 +79475,7 @@ var textareaPrimitive = definePrimitive({
     hint: "string",
     showCount: "boolean",
     validationMessage: "string",
+    hasNativeEditor: "boolean",
     controller: "value"
   },
   state: (options) => ({
@@ -79360,7 +79502,7 @@ var textareaPrimitive = definePrimitive({
     }),
     field: slot({
       role: "textbox",
-      focus: "tab-stop",
+      focus: (s) => s.hasNativeEditor ? "native" : "tab-stop",
       keys: KEYS,
       state: (s) => s,
       attrs: (s, { id }) => ({
@@ -79378,7 +79520,8 @@ var textareaPrimitive = definePrimitive({
         ...s.maxLength !== null ? { "data-max-length": String(s.maxLength) } : {}
       }),
       on: {
-        keyDown: (event, { api }) => {
+        keyDown: (event, { state, api }) => {
+          if (state.hasNativeEditor) return;
           api.handleKeyDown(event);
         },
         focus: ({ api }) => api.setFocused(true),
@@ -79413,9 +79556,15 @@ function renderTextarea(context, options) {
     instance: explicit,
     ...primOpts
   } = options;
-  const instance = mountPrimitive(textareaPrimitive, primOpts, env, explicit);
+  const address = formatPartAddress(options.id, "field", "");
+  const hasNativeEditor = options.disabled !== true && (textareaState !== void 0 || env.host?.getTextareaState(address) !== void 0);
+  const instance = mountPrimitive(
+    textareaPrimitive,
+    { ...primOpts, hasNativeEditor },
+    env,
+    explicit
+  );
   const s = instance.getState();
-  const address = formatPartAddress(instance.id, "field", "");
   const isFocused = !s.disabled && (focused === true || s.focused || (env.host?.isPartFocused(address) ?? false));
   const shared = { instance, context, density, size: size2 };
   const hosted = renderHostedTextareaEditor({
@@ -79433,8 +79582,13 @@ function renderTextarea(context, options) {
     autoGrow: s.autoGrow ?? void 0,
     softWrap: s.softWrap,
     selectionRange: [s.selectionStart, s.selectionEnd],
+    selectionRequest: s.selectionRequestId > 0 ? { id: s.selectionRequestId, range: [s.selectionStart, s.selectionEnd] } : void 0,
+    selectionSource: createHostedSelectionSource(instance, (cur) => cur.value),
     onValueChange: (next) => {
       instance.api.setValue(next, { reason: "input", source: "keyboard" });
+    },
+    onSelectionChange: ([start, end]) => {
+      instance.api.syncNativeSelection(start, end);
     },
     onSubmit: () => {
       instance.api.submit();
@@ -79492,7 +79646,8 @@ function buildTextareaFields(options) {
     ariaLabel: options.ariaLabel ?? (options.placeholder || "Multiline text input"),
     hint: options.hint ?? "",
     showCount: options.showCount === true,
-    validationMessage
+    validationMessage,
+    hasNativeEditor: options.hasNativeEditor === true
   };
 }
 function computeFieldHeightStyle(tokens, density, s) {
@@ -81601,28 +81756,32 @@ var tokenInputPrimitive = definePrimitive({
         const s = context.store.get();
         const ch = event.keyChar ?? event.key;
         if (event.key === "Enter" && s.delimiters.includes("Enter")) {
+          if (s.hasNativeEditor) return;
           event.stopPropagation();
           commitDraft("keyboard");
           return;
         }
         if (ch.length === 1 && charDelimitersOf(s.delimiters).includes(ch)) {
+          if (s.hasNativeEditor) return;
           event.stopPropagation();
           commitDraft("keyboard");
           return;
         }
         if (event.key === "Backspace") {
-          event.stopPropagation();
           const curDraft = change.latest("inputValue");
           if (curDraft.length === 0) {
+            event.stopPropagation();
             const curTokens = change.latest("tokens");
             if (curTokens.length > 0) {
               removeAt(curTokens.length - 1, { reason: "backspace", source: "keyboard" });
             }
-          } else {
+          } else if (!s.hasNativeEditor) {
+            event.stopPropagation();
             setInputValue(curDraft.slice(0, -1), "keyboard");
           }
           return;
         }
+        if (s.hasNativeEditor) return;
         if (ch.length === 1 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.platform) {
           event.stopPropagation();
           setInputValue(`${change.latest("inputValue")}${ch}`, "keyboard");

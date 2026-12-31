@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mountKit, setupKitTestEnv } from './standin.ts';
+import { makeFakeContext, mountKit, setupKitTestEnv } from './standin.ts';
 
 await setupKitTestEnv();
 
@@ -147,6 +147,91 @@ describe('catalogue & kitchen-sink', () => {
       expect(findNodeById(filtered, 'mounted-scene-1')).toBeNull();
     } finally {
       view.dispose();
+    }
+  });
+
+  test('every hosted text field across KIT_CATALOGUE survives focus, render, mid-text typing, render, and blur under strict host render checks', () => {
+    const cx = makeFakeContext();
+    const exercisedComponents = new Set<string>();
+    let totalFieldsExercised = 0;
+
+    for (const entry of KIT_CATALOGUE) {
+      for (const scene of entry.scenes) {
+        const view = mountKit((ctx) => {
+          ctx.host?.beginTabOrderPass();
+          return scene.render(ctx);
+        });
+        try {
+          let moved = view.host.focusBoundary('first', cx as never);
+          let guard = 0;
+          const seenStates = new Set<object>();
+
+          while (moved && guard < 120) {
+            guard += 1;
+            const addr = view.host.focusedPartAddress();
+            const activeState =
+              addr !== null
+                ? ((view.host.getInputState(addr) ?? view.host.getTextareaState(addr)) as
+                    | {
+                        value: () => string;
+                        selected_range: () => { start: number; end: number };
+                        set_selected_range: (range: { start: number; end: number }) => void;
+                        replace: (text: string) => void;
+                        blur: () => void;
+                        emit: (event: string, payload?: unknown, cx?: unknown) => void;
+                      }
+                    | undefined)
+                : undefined;
+
+            if (activeState !== undefined && !seenStates.has(activeState)) {
+              seenStates.add(activeState);
+              exercisedComponents.add(entry.id);
+              totalFieldsExercised += 1;
+
+              // 1. Render while focused (strict stand-in throws on any render-forbidden host call).
+              view.rerender();
+
+              // 2. Move caret to middle, type a character, and emit native change.
+              const prevValue = activeState.value();
+              const mid = Math.floor(prevValue.length / 2);
+              activeState.set_selected_range({ start: mid, end: mid });
+              activeState.replace('z');
+              const valueAfterType = activeState.value();
+              const caretAfterType = activeState.selected_range();
+              activeState.emit('change', {}, cx);
+
+              // 3. Render after typing; if the edit was accepted (not readOnly), caret stays intact.
+              view.rerender();
+              if (activeState.value() === valueAfterType) {
+                expect(activeState.selected_range()).toEqual(caretAfterType);
+              }
+
+              // 4. Leave the field (blur) and render again.
+              activeState.blur();
+              activeState.emit('blur', {}, cx);
+              view.rerender();
+            }
+
+            const step = view.host.moveFocus('next', cx as never);
+            moved = step === 'moved';
+          }
+        } finally {
+          view.dispose();
+        }
+      }
+    }
+
+    expect(totalFieldsExercised).toBeGreaterThanOrEqual(20);
+    for (const required of [
+      'input',
+      'textarea',
+      'search',
+      'password-input',
+      'combobox',
+      'command',
+      'autocomplete',
+    ]) {
+      expect(exercisedComponents.has(required)).toBe(true);
     }
   });
 });

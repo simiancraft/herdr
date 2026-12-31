@@ -18,7 +18,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { renderHostedInputEditor } from '../../adapter/text-host.ts';
+import { createHostedSelectionSource, renderHostedInputEditor } from '../../adapter/text-host.ts';
 import {
   createTextEntry,
   initialTextEntryState,
@@ -165,7 +165,10 @@ export const passwordInputPrimitive = definePrimitive({
       state: partState,
       attrs: (s, ctx) => editorAttrs(s, ctx.id),
       on: {
-        keyDown: (ev, { api }) => api.handleKeyDown(ev),
+        keyDown: (ev, { state, api }) => {
+          if (state.hasNativeEditor) return;
+          api.handleKeyDown(ev);
+        },
         focus: ({ api }) => api.setFocused(true),
         blur: ({ api }) => api.setFocused(false),
       },
@@ -251,7 +254,13 @@ export function renderPasswordInput(
     masked: !revealed,
     loading: s.pending,
     selectionRange: [s.selectionStart, s.selectionEnd],
+    selectionRequest:
+      s.selectionRequestId > 0
+        ? { id: s.selectionRequestId, range: [s.selectionStart, s.selectionEnd] }
+        : undefined,
+    selectionSource: createHostedSelectionSource(instance, (cur) => cur.value),
     onValueChange: (next) => instance.api.setValue(next, { reason: 'input', source: 'keyboard' }),
+    onSelectionChange: ([start, end]) => instance.api.syncNativeSelection(start, end),
     onSubmit: () => instance.api.submit(),
     onFocusChange: (next) => {
       instance.api.setFocused(next);

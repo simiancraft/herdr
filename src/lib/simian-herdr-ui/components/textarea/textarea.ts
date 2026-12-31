@@ -16,7 +16,10 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { renderHostedTextareaEditor } from '../../adapter/text-host.ts';
+import {
+  createHostedSelectionSource,
+  renderHostedTextareaEditor,
+} from '../../adapter/text-host.ts';
 import {
   createTextEntry,
   initialTextEntryState,
@@ -46,10 +49,11 @@ interface TextareaOptions extends PrimitiveBaseOptions, TextEntryOptions {
   readonly hint?: string | undefined;
   readonly showCount?: boolean | undefined;
   readonly validationMessage?: string | undefined;
+  readonly hasNativeEditor?: boolean | undefined;
   readonly controller?: TextareaController | undefined;
 }
 
-interface TextareaRenderOptions extends Omit<TextareaOptions, 'id'> {
+interface TextareaRenderOptions extends Omit<TextareaOptions, 'id' | 'hasNativeEditor'> {
   readonly id: string;
   readonly density?: KitDensity | undefined;
   readonly size?: KitSize | undefined;
@@ -94,6 +98,7 @@ export const textareaPrimitive = definePrimitive({
     hint: 'string',
     showCount: 'boolean',
     validationMessage: 'string',
+    hasNativeEditor: 'boolean',
     controller: 'value',
   },
   state: (options: TextareaOptions): TextareaStoreState => ({
@@ -120,7 +125,7 @@ export const textareaPrimitive = definePrimitive({
     }),
     field: slot<BaseSlotProps, TextareaStoreState>({
       role: 'textbox',
-      focus: 'tab-stop',
+      focus: (s) => (s.hasNativeEditor ? 'native' : 'tab-stop'),
       keys: KEYS,
       state: (s) => s,
       attrs: (s, { id }) => ({
@@ -138,7 +143,8 @@ export const textareaPrimitive = definePrimitive({
         ...(s.maxLength !== null ? { 'data-max-length': String(s.maxLength) } : {}),
       }),
       on: {
-        keyDown: (event, { api }) => {
+        keyDown: (event, { state, api }) => {
+          if (state.hasNativeEditor) return;
           api.handleKeyDown(event);
         },
         focus: ({ api }) => api.setFocused(true),
@@ -183,9 +189,17 @@ export function renderTextarea(
     instance: explicit,
     ...primOpts
   } = options;
-  const instance = mountPrimitive(textareaPrimitive, primOpts, env, explicit);
+  const address = formatPartAddress(options.id, 'field', '');
+  const hasNativeEditor =
+    options.disabled !== true &&
+    (textareaState !== undefined || env.host?.getTextareaState(address) !== undefined);
+  const instance = mountPrimitive(
+    textareaPrimitive,
+    { ...primOpts, hasNativeEditor },
+    env,
+    explicit,
+  );
   const s = instance.getState();
-  const address = formatPartAddress(instance.id, 'field', '');
   const isFocused =
     !s.disabled && (focused === true || s.focused || (env.host?.isPartFocused(address) ?? false));
   const shared = { instance, context, density, size };
@@ -205,8 +219,16 @@ export function renderTextarea(
     autoGrow: s.autoGrow ?? undefined,
     softWrap: s.softWrap,
     selectionRange: [s.selectionStart, s.selectionEnd],
+    selectionRequest:
+      s.selectionRequestId > 0
+        ? { id: s.selectionRequestId, range: [s.selectionStart, s.selectionEnd] }
+        : undefined,
+    selectionSource: createHostedSelectionSource(instance, (cur) => cur.value),
     onValueChange: (next) => {
       instance.api.setValue(next, { reason: 'input', source: 'keyboard' });
+    },
+    onSelectionChange: ([start, end]) => {
+      instance.api.syncNativeSelection(start, end);
     },
     onSubmit: () => {
       instance.api.submit();
@@ -279,6 +301,7 @@ function buildTextareaFields(options: TextareaOptions) {
     hint: options.hint ?? '',
     showCount: options.showCount === true,
     validationMessage,
+    hasNativeEditor: options.hasNativeEditor === true,
   };
 }
 

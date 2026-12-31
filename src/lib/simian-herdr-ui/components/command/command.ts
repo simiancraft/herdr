@@ -19,7 +19,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { renderHostedInputEditor } from '../../adapter/text-host.ts';
+import { createHostedSelectionSource, renderHostedInputEditor } from '../../adapter/text-host.ts';
 import {
   createTextEntry,
   initialTextEntryState,
@@ -289,14 +289,16 @@ export const commandPrimitive = definePrimitive({
       if (s.disabled) return false;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         stepActive(event.key === 'ArrowDown' ? 1 : -1);
-      } else if (event.key === 'Home' || event.key === 'End') {
+      } else if ((event.key === 'Home' || event.key === 'End') && !s.hasNativeEditor) {
         stepActive(event.key === 'Home' ? 'first' : 'last');
       } else if (event.key === 'Enter') {
+        if (s.hasNativeEditor) return false;
         executeCommand(undefined, 'keyboard');
       } else if (event.key === 'Escape') {
         if (textEntry.getValue().length > 0 && !s.readOnly) clear('keyboard');
         else dismiss();
       } else {
+        if (s.hasNativeEditor) return false;
         const before = textEntry.getValue();
         const handled = textEntry.handleKeyDown(event);
         if (textEntry.getValue() !== before) syncFiltered();
@@ -535,7 +537,13 @@ export function renderCommand(
     readOnly: s.readOnly,
     focused: isFocused,
     selectionRange: [s.selectionStart, s.selectionEnd],
+    selectionRequest:
+      s.selectionRequestId > 0
+        ? { id: s.selectionRequestId, range: [s.selectionStart, s.selectionEnd] }
+        : undefined,
+    selectionSource: createHostedSelectionSource(instance, (cur) => cur.value),
     onValueChange: (next) => instance.api.setValue(next, { reason: 'input', source: 'keyboard' }),
+    onSelectionChange: ([start, end]) => instance.api.syncNativeSelection(start, end),
     onSubmit: () => {
       instance.api.executeCommand(undefined, 'keyboard');
     },

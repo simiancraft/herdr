@@ -19,6 +19,7 @@ import {
   makeFakeInputState,
   makeFakeTextareaState,
   resetHerdrMock,
+  runInHostRender,
   textareaMock,
 } from '../../mods/simian-space/kit-standin.ts';
 
@@ -50,7 +51,14 @@ export function mountKit(
   if (loadedCreateTreeDriver === null) {
     throw new Error('Call `await setupKitTestEnv()` before `mountKit(...)`.');
   }
-  return loadedCreateTreeDriver(renderFn, options);
+  return loadedCreateTreeDriver((ctx) => runInHostRender(() => renderFn(ctx)), options);
 }
 
-export { inputMock, makeFakeContext, makeFakeInputState, makeFakeTextareaState, textareaMock };
+export {
+  inputMock,
+  makeFakeContext,
+  makeFakeInputState,
+  makeFakeTextareaState,
+  runInHostRender,
+  textareaMock,
+};

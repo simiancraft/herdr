@@ -359,7 +359,27 @@ export const inputMock = {
 export const textareaMock = {
   created: [] as FakeTextareaState[],
 };
+
+let hostRenderDepth = 0;
+
+/** Runs `fn` inside a simulated host render pass where host-forbidden mutations throw. */
+export function runInHostRender<T>(fn: () => T): T {
+  hostRenderDepth += 1;
+  try {
+    return fn();
+  } finally {
+    hostRenderDepth -= 1;
+  }
+}
+
+function assertNotInHostRender(method: string, message: string): void {
+  if (hostRenderDepth > 0) {
+    throw new Error(message || `${method} cannot run during render or layout`);
+  }
+}
+
 export const resetHerdrMock = (): void => {
+  hostRenderDepth = 0;
   Object.assign(herdrMock, defaultHerdrMock());
   scrollMock.offsetY = 0;
   scrollMock.contentHeight = 0;
@@ -382,6 +402,10 @@ export function makeFakeInputState(options?: {
   placeholder?: string;
   value?: string;
 }): FakeInputState {
+  assertNotInHostRender(
+    'InputState.new',
+    'InputState.new(...) cannot run during render; create state in init() or in an event handler and keep it on the view',
+  );
   let current = options?.value ?? '';
   let selRange = { start: current.length, end: current.length };
   let tokenSpans: FakeInlineTokenSpan[] = [];
@@ -411,9 +435,17 @@ export function makeFakeInputState(options?: {
     content: () => ({ text: current, tokens: [...tokenSpans] }),
     tokens: () => [...tokenSpans],
     replace_with_token: (token) => {
+      assertNotInHostRender(
+        'replace_with_token',
+        'replace_with_token cannot run during render or layout; mutate state from an event handler or task',
+      );
       state.replace_range_with_token(selRange, token);
     },
     replace_range_with_token: (range, token) => {
+      assertNotInHostRender(
+        'replace_range_with_token',
+        'replace_range_with_token cannot run during render or layout; mutate state from an event handler or task',
+      );
       const s = clampOffset(Math.min(range.start, range.end));
       const e = clampOffset(Math.max(range.start, range.end));
       current = `${current.slice(0, s)}${token.text}${current.slice(e)}`;
@@ -423,11 +455,19 @@ export function makeFakeInputState(options?: {
     },
     selected_range: () => ({ ...selRange }),
     set_selected_range: (range) => {
+      assertNotInHostRender(
+        'set_selected_range',
+        'set_selected_range cannot run during render or layout; mutate state from an event handler or task',
+      );
       const s = clampOffset(Math.min(range.start, range.end));
       const e = clampOffset(Math.max(range.start, range.end));
       selRange = { start: s, end: e };
     },
     replace: (text) => {
+      assertNotInHostRender(
+        'replace',
+        'replace cannot run during render or layout; mutate state from an event handler or task',
+      );
       const s = clampOffset(Math.min(selRange.start, selRange.end));
       const e = clampOffset(Math.max(selRange.start, selRange.end));
       current = `${current.slice(0, s)}${text}${current.slice(e)}`;
@@ -493,6 +533,10 @@ export function makeFakeTextareaState(options?: {
   value?: string;
   rows?: number;
 }): FakeTextareaState {
+  assertNotInHostRender(
+    'TextareaState.new',
+    'TextareaState.new(...) cannot run during render; create state in init() or in an event handler and keep it on the view',
+  );
   const base = makeFakeInputState(options);
   inputMock.created.pop();
   let rows = options?.rows ?? 3;
@@ -669,6 +713,11 @@ export async function installKitStandin(): Promise<void> {
       PathBuilder: MockPathBuilder,
       Background: MockBackground,
       View: class {
+        constructor() {
+          const origRender = this.render;
+          this.render = (...args: unknown[]): unknown =>
+            runInHostRender(() => (origRender as (...a: unknown[]) => unknown).apply(this, args));
+        }
         init(_p: unknown, _cx: unknown) {}
         close(_cx: unknown) {}
         render(): unknown {

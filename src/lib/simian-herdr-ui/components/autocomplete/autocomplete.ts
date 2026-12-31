@@ -19,7 +19,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { renderHostedInputEditor } from '../../adapter/text-host.ts';
+import { createHostedSelectionSource, renderHostedInputEditor } from '../../adapter/text-host.ts';
 import {
   createPopup,
   initialPopupState,
@@ -260,9 +260,17 @@ export const autocompletePrimitive = definePrimitive({
       setHighlightedId(nextId);
       return nextId;
     };
-    const applySuggestionValue = (item: AutocompleteSuggestion, source: ChangeSource): boolean =>
-      textEntry.getValue() === item.value ||
-      textEntry.setValue(item.value, { reason: 'input', source });
+    const applySuggestionValue = (item: AutocompleteSuggestion, source: ChangeSource): boolean => {
+      if (textEntry.getValue() === item.value) {
+        textEntry.setSelection(item.value.length, item.value.length);
+        return true;
+      }
+      const ok = textEntry.setValue(item.value, { reason: 'input', source });
+      if (ok && source === 'keyboard') {
+        textEntry.setSelection(item.value.length, item.value.length);
+      }
+      return ok;
+    };
     const selectSuggestion = (id: string, source: ChangeSource = 'pointer'): boolean => {
       if (textEntry.isUnavailable()) return false;
       const found = getMatches().find(
@@ -336,9 +344,11 @@ export const autocompletePrimitive = definePrimitive({
         return true;
       }
       if (event.key === 'Enter') {
+        if (s.hasNativeEditor) return false;
         event.stopPropagation();
         return submit('keyboard');
       }
+      if (s.hasNativeEditor) return false;
       const prev = textEntry.getValue();
       const handled = textEntry.handleKeyDown(event);
       if (handled && textEntry.getValue() !== prev) syncPopupAfterEdit('keyboard');
@@ -553,7 +563,13 @@ export function renderAutocomplete(
     focused: isFocused,
     loading: s.pending,
     selectionRange: [s.selectionStart, s.selectionEnd],
+    selectionRequest:
+      s.selectionRequestId > 0
+        ? { id: s.selectionRequestId, range: [s.selectionStart, s.selectionEnd] }
+        : undefined,
+    selectionSource: createHostedSelectionSource(instance, (cur) => cur.value),
     onValueChange: (next) => instance.api.handleInputText(next, 'keyboard'),
+    onSelectionChange: ([start, end]) => instance.api.syncNativeSelection(start, end),
     onSubmit: () => instance.api.submit('keyboard'),
     onFocusChange: (next) => {
       instance.api.setFocused(next);
