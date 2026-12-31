@@ -15,7 +15,7 @@ export const HEADING_FONT =
  * can adopt tokens with zero visual or element-tree drift.
  */
 export interface UiTokens {
-  /** Deep space canvas fallback beneath sky.jpg. */
+  /** Deep space canvas fallback beneath sky.svg. */
   canvasBg: Color;
   /** Translucent panel over the stellar scene (quiet chrome). */
   panelBg: Color;

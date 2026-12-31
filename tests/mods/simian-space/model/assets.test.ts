@@ -14,9 +14,10 @@ const ASSETS_DIR = resolve(import.meta.dir, '../../../../src/mods/simian-space/a
 function assertAssetExists(assetPath: string): void {
   expect(assetPath.startsWith(MOD_PREFIX)).toBe(true);
   const rel = assetPath.slice(MOD_PREFIX.length);
-  const subdir = rel.endsWith('.svg') ? 'icons' : 'art';
-  const fullPath = resolve(ASSETS_DIR, subdir, rel);
-  expect(existsSync(fullPath), `missing asset ${subdir}/${rel}`).toBe(true);
+  const artPath = resolve(ASSETS_DIR, 'art', rel);
+  const iconsPath = resolve(ASSETS_DIR, 'icons', rel);
+  const fullPath = existsSync(artPath) ? artPath : iconsPath;
+  expect(existsSync(fullPath), `missing asset art/${rel} or icons/${rel}`).toBe(true);
   expect(statSync(fullPath).size).toBeGreaterThan(0);
 }
 
