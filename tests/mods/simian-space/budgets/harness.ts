@@ -16,7 +16,7 @@ import {
   bodyActions,
   externalUrlAction,
 } from '../../../../src/mods/simian-space/model/actions.ts';
-import { ART } from '../../../../src/mods/simian-space/model/assets.ts';
+import { ART, planetArtPath } from '../../../../src/mods/simian-space/model/assets.ts';
 import { BURNDOWN_BLUEPRINT } from '../../../../src/mods/simian-space/model/blueprint.data.ts';
 import { buildDemoSnapshot } from '../../../../src/mods/simian-space/model/demo.ts';
 import { buildFactorySnapshot } from '../../../../src/mods/simian-space/model/factory/snapshot.ts';
@@ -178,6 +178,14 @@ export const { renderEventsTab } = await importMod<{
     canvasHeight: number;
   }) => RecordedNode;
 }>('views/events/index.ts');
+const { makePlanet } = await importMod<{
+  makePlanet: (
+    worlds: { lookup: (body: Body) => { path: string } },
+    tokens: Record<string, string>,
+    zone: string,
+    animated: boolean,
+  ) => (body: Body, size: number) => RecordedNode;
+}>('views/universe/spatial-stage.ts');
 const { renderInspector } = await importMod<{
   renderInspector: (props: Record<string, unknown>) => RecordedNode | null;
 }>('views/inspector/index.ts');
@@ -832,6 +840,16 @@ export function renderInspectorScene(
   const nowMs = opts?.nowMs ?? LIST_NOW_MS;
   return renderInspector({
     t,
+    // Measure the populated orbit at a fixed instant, using the production picture renderer.
+    pictures: {
+      planet: makePlanet(
+        { lookup: (body) => ({ path: planetArtPath(body.id) }) },
+        t,
+        'detail',
+        true,
+      ),
+      phase: () => 0,
+    },
     snapshot: fixture.snapshot,
     index: fixture.index,
     selection,

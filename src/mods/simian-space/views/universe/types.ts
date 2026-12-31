@@ -23,6 +23,10 @@ export interface UniverseViewHandlers {
 }
 
 export interface UniverseCanvasProps {
+  pictures?: import('../../bodies/close-orbit.ts').SystemPictures | undefined;
+  peek?: ((body: import('../../model/types.ts').Body, cx: Context) => void) | undefined;
+  canPeek?: ((body: import('../../model/types.ts').Body) => boolean) | undefined;
+  machineSlots?: ReadonlyMap<string, number>;
   canvasWidth: number;
   canvasHeight: number;
   expandedLists: ReadonlySet<string>;

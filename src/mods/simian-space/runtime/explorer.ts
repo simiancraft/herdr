@@ -1,5 +1,9 @@
-import type { Context } from 'gpui-kit';
-import type { SelectionTarget } from '../model/types.ts';
+import type { Context, Task } from 'gpui-kit';
+import { isWindowVisible } from '../io/herdr.ts';
+import { OrbitPhases } from '../model/body/orbit-rate.ts';
+import type { Body, SelectionTarget, SimianSpaceSnapshot } from '../model/types.ts';
+import type { UiTokens } from '../ui/tokens.ts';
+import { AtlasView } from '../views/atlas/index.ts';
 import { TreeView } from '../views/tree/index.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import { makePlanet, type Projection, spatialStage } from '../views/universe/spatial-stage.ts';
@@ -8,11 +12,23 @@ import type { AgentWorlds } from './agent-worlds.ts';
 import { MapCamera } from './spatial-camera.ts';
 
 export class Explorer {
+  private readonly machineSlots = new Map<string, number>();
   private tree = new TreeView();
-  private readonly camera = new MapCamera();
+  private atlas = new AtlasView();
+  private readonly cameras = { tree: new MapCamera(), atlas: new MapCamera() };
+  private readonly orbits = new OrbitPhases();
   private chosen: SelectionTarget = { kind: 'none' };
-  private mode: Projection = 'cards';
+  private mode: Projection = 'atlas';
+  private requested: SimianSpaceSnapshot | null = null;
+  private prepared: SimianSpaceSnapshot | null = null;
   private reveal: SelectionTarget | null = null;
+  private tick: Task | null = null;
+  private now = 0;
+  private time = 0;
+  private previous = 0;
+  private frozen: string | null = null;
+  private motion = false;
+  private animated = false;
   private readonly worlds: AgentWorlds;
   private readonly select: (target: SelectionTarget, cx: Context) => void;
   constructor(worlds: AgentWorlds, select: (target: SelectionTarget, cx: Context) => void) {
@@ -20,81 +36,140 @@ export class Explorer {
     this.select = select;
   }
   resetData() {
+    this.machineSlots.clear();
+    this.atlas = new AtlasView();
+    this.tree = new TreeView();
+    this.orbits.prune(new Map());
+    this.requested = null;
+    this.prepared = null;
     this.chosen = { kind: 'none' };
     this.reveal = null;
-    this.tree = new TreeView();
-    this.camera.stop();
-    this.camera.initialized = false;
+    this.frozen = null;
+    for (const camera of Object.values(this.cameras)) {
+      camera.stop();
+      camera.initialized = false;
+    }
+  }
+  dismiss(cx: Context) {
+    if (this.mode === 'cards' || this.chosen.kind === 'none') return false;
+    this.chosen = { kind: 'none' };
+    cx.stop_propagation();
+    cx.notify();
+    return true;
+  }
+  begin(reduced: boolean) {
+    this.motion = false;
+    this.orbits.begin();
+    this.now = Date.now();
+    this.animated = !reduced;
+    if (!this.frozen && this.animated && this.now - this.previous < 500)
+      this.time += this.now - this.previous;
+    this.previous = this.now;
+  }
+  pictures(t: UiTokens, zone: string) {
+    return {
+      planet: makePlanet(this.worlds, t, zone, this.animated),
+      phase: (body: Body) => this.orbits.phase(body, this.time, this.animated),
+    };
+  }
+  flush(cx: Context) {
+    if (this.requested && this.requested !== this.prepared) {
+      this.atlas.prepare(this.requested);
+      this.prepared = this.requested;
+      cx.notify();
+    }
+    const running = this.animated && (this.motion || this.orbits.moving) && !this.frozen;
+    if (!running) {
+      this.tick?.cancel();
+      this.tick = null;
+    } else if (!this.tick)
+      this.tick = cx.timer.every(33, (tick) => {
+        if (isWindowVisible() && !this.frozen) tick.notify();
+      });
   }
   close() {
-    this.camera.stop();
-  }
-  isTree() {
-    return this.mode === 'tree';
+    this.tick?.cancel();
+    this.cameras.atlas.stop();
+    this.cameras.tree.stop();
   }
   cards() {
     this.mode = 'cards';
-    this.camera.stop();
+    this.frozen = null;
   }
   render(props: UniverseCanvasProps) {
-    const { camera, mode } = this;
+    const mode = this.mode;
+    for (const machine of props.snapshot.machines) {
+      if (!this.machineSlots.has(machine.id))
+        this.machineSlots.set(machine.id, this.machineSlots.size);
+    }
+    const selection = props.selection.kind === 'none' ? this.chosen : props.selection;
+    this.orbits.prune(props.index.bodyById);
+    const camera = this.cameras[mode === 'tree' ? 'tree' : 'atlas'];
     const canvasHeight = Math.max(1, props.canvasHeight - 40);
     camera.resize(props.canvasWidth, canvasHeight);
     camera.reduced = props.reducedMotion;
-    const change = (next: Projection, cx: Context) => {
+    if (mode === 'atlas') {
+      this.requested = props.snapshot;
+    }
+    const change = (next: Projection, cx: Context, target?: SelectionTarget) => {
       if (next === mode) return;
       camera.stop();
       this.mode = next;
-      if (next === 'tree') {
-        this.worlds.prepare(cx);
-        this.reveal =
-          props.selection.kind !== 'none'
-            ? props.selection
-            : props.planetId
-              ? { kind: 'body', bodyId: props.planetId }
-              : props.systemId
-                ? { kind: 'system', systemId: props.systemId }
-                : props.machineId
-                  ? { kind: 'machine', machineId: props.machineId }
-                  : null;
-        if (this.reveal) this.chosen = this.reveal;
-      }
+      this.frozen = null;
+      const dest = target ?? selection;
+      this.reveal =
+        next === 'cards' || dest.kind === 'none' || dest.kind === 'exchange' ? null : dest;
+      this.chosen = this.reveal ?? { kind: 'none' };
       if (props.selection.kind !== 'none') this.select({ kind: 'none' }, cx);
       cx.notify();
     };
+    const pictures = this.pictures(props.t, mode);
+    let frozenVisible = false;
     const p = {
       ...props,
       canvasHeight,
       camera,
-      planet: makePlanet(this.worlds, props.t, mode, !props.reducedMotion),
-      orbitPhase: () => 0,
-      motionTime: 0,
-      animate: () => {},
-      freeze: () => {},
+      planet: pictures.planet,
+      orbitPhase: pictures.phase,
+      motionTime: this.time,
+      animate: () => {
+        this.motion = true;
+      },
+      visibleMessage: (id: string) => {
+        if (id === this.frozen) frozenVisible = true;
+      },
+      freeze: (id: string, over: boolean) => {
+        if (over) this.frozen = id;
+        else if (this.frozen === id) this.frozen = null;
+      },
       reveal: this.reveal,
-      selection: props.selection.kind === 'none' ? this.chosen : props.selection,
+      selection,
+      machineSlots: this.machineSlots,
       select: (target: SelectionTarget, cx: Context) => {
         this.chosen = target;
-        if (target.kind === 'body') this.select(target, cx);
+        if (target.kind === 'exchange' || (mode === 'tree' && target.kind === 'body'))
+          this.select(target, cx);
         else if (props.selection.kind !== 'none') this.select({ kind: 'none' }, cx);
         else cx.notify();
       },
-      showOther: (target: SelectionTarget, cx: Context) => {
-        change('cards', cx);
-        if (target.kind === 'body')
-          props.handlers.onZoomPlanet(
-            props.index.bodyById.get(target.bodyId)?.rootPlanetId ?? target.bodyId,
-            cx,
-          );
-        if (target.kind === 'system') props.handlers.onZoomSystem(target.systemId, cx);
-        if (target.kind === 'machine') props.handlers.onZoomMachine(target.machineId, cx);
-      },
-      canPeek: () => false,
-      peek: () => {},
+      showOther: (target: SelectionTarget, cx: Context) =>
+        change(mode === 'tree' ? 'atlas' : 'tree', cx, target),
+      canPeek: props.canPeek ?? (() => false),
+      peek: props.peek ?? (() => {}),
     };
     const scene =
-      mode === 'cards' ? renderUniverseCanvas({ ...props, canvasHeight }) : this.tree.render(p);
-    this.reveal = null;
+      mode === 'cards'
+        ? renderUniverseCanvas({
+            ...props,
+            canvasHeight,
+            pictures,
+            machineSlots: this.machineSlots,
+          })
+        : mode === 'tree'
+          ? this.tree.render(p)
+          : this.atlas.render(p);
+    if (mode !== 'atlas' || this.prepared === props.snapshot) this.reveal = null;
+    if (!frozenVisible) this.frozen = null;
     return spatialStage(p, camera, mode, change, scene);
   }
 }

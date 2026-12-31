@@ -152,36 +152,36 @@ describe('SimianSpace main.ts integration behavior', () => {
     seedLiveLead('live');
     const { view, cx, root } = mountAndSelectLead();
     try {
-      const peekBtn = findById(root, 'act-peek');
-      expect(peekBtn?.onClick).not.toBeNull();
+      const focusBtn = findById(root, 'act-focus');
+      expect(focusBtn?.onClick).not.toBeNull();
 
-      // Terminal finishes right before clicking Peek -> standalone sentence, NO "Peek failed:" prefix
+      // Terminal finishes right before clicking Focus -> standalone sentence, NO "Focus failed:" prefix
       herdrMock.terminals = () => [
         { address: 't1', state: 'finished', status: 'working', name: 'Lead' },
       ];
-      peekBtn?.onClick?.({ click_count: 1 }, cx);
+      focusBtn?.onClick?.({ click_count: 1 }, cx);
 
       const afterPrecheck = view.render();
       const precheckBar = findById(afterPrecheck, 'action-notice-bar');
       expect(precheckBar).not.toBeNull();
       const precheckTexts = collectText(precheckBar as RecordedNode);
       expect(precheckTexts).toContain(ERROR_TERMINAL_NOT_RUNNING);
-      expect(precheckTexts.join(' ')).not.toContain('Peek failed:');
+      expect(precheckTexts.join(' ')).not.toContain('Focus failed:');
 
-      // Ordinary host throw on a live terminal keeps the "Peek failed:" prefix
+      // Ordinary host throw on a live terminal keeps the "Focus failed:" prefix
       seedLiveLead('live');
       herdrMock.run = () => {
         throw new Error('host boom');
       };
       const liveRoot = view.render();
-      const peekBtnLive = findById(liveRoot, 'act-peek');
-      expect(peekBtnLive?.onClick).not.toBeNull();
-      peekBtnLive?.onClick?.({ click_count: 1 }, cx);
+      const focusBtnLive = findById(liveRoot, 'act-focus');
+      expect(focusBtnLive?.onClick).not.toBeNull();
+      focusBtnLive?.onClick?.({ click_count: 1 }, cx);
 
       const afterHostErr = view.render();
       const errBar = findById(afterHostErr, 'action-notice-bar');
       expect(errBar).not.toBeNull();
-      expect(collectText(errBar as RecordedNode)).toContain('Peek failed: host boom');
+      expect(collectText(errBar as RecordedNode)).toContain('Focus failed: host boom');
     } finally {
       view.close(cx);
     }
@@ -230,7 +230,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(findById(root, 'agents-list')).toBeNull();
-      expect(findById(root, 'machine-card-local:')).not.toBeNull();
+      expect(findById(root, 'spatial-atlas')).not.toBeNull();
 
       // 2. Events tab: Universe -> Events -> select event row -> #top-back closes event inspector keeping #events-list -> #top-back returns to Universe
       findById(root, 'nav-events')?.onClick?.({ click_count: 1 }, cx);
@@ -255,7 +255,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(findById(root, 'events-list')).toBeNull();
-      expect(findById(root, 'machine-card-local:')).not.toBeNull();
+      expect(findById(root, 'spatial-atlas')).not.toBeNull();
     } finally {
       view.close(cx);
     }
@@ -416,7 +416,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(findById(root, 'agents-list')).toBeNull();
-      expect(findById(root, 'machine-card-local:')).not.toBeNull();
+      expect(findById(root, 'spatial-atlas')).not.toBeNull();
     } finally {
       view.close(cx);
     }
@@ -691,6 +691,8 @@ describe('SimianSpace main.ts integration behavior', () => {
 
       // Zoom into active system sp-1 where Lead planet's age ('5s') is drawn
       let root = view.render();
+      findById(root, 'spatial-cards')?.onClick?.({ click_count: 1 }, baseCx);
+      root = view.render();
       findById(root, 'm-sys-sys:sp-1')?.onClick?.({ click_count: 2 }, baseCx);
       root = view.render();
       const leadCol = findById(root, 'peer-col-planet:t1');
@@ -800,6 +802,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       await flush();
 
       // 1. Live snapshot cache hit: two consecutive renders with identical inputs reuse the exact same snapshot & index objects
+      findById(view.render(), 'spatial-cards')?.onClick?.({ click_count: 1 }, baseCx);
       const firstRoot = view.render();
       const snap1 = internal.snapshots.cachedLiveSnapshot;
       const idx1 = internal.snapshots.cachedLiveIndex;
@@ -872,10 +875,10 @@ describe('SimianSpace main.ts integration behavior', () => {
       expect(internal.snapshots.cachedDemoSnapshot).toBe(demoSnap1);
       expect(internal.snapshots.cachedDemoIndex).toBe(demoIdx1);
     } finally {
-      // 5. close() cancels both the 15s clockTask and the 100ms focusWatchTask so no timers outlive the view
+      // 5. close() cancels the clock, focus watcher, and shared turning task so no timers outlive the view
       view.close(initCx);
     }
-    expect(clockCancelCount).toBe(2);
+    expect(clockCancelCount).toBe(3);
   });
 
   test('store-driven live rebuild between 15s ticks refreshes nowMs so new states show their real non-zero age immediately', () => {
@@ -896,6 +899,8 @@ describe('SimianSpace main.ts integration behavior', () => {
       view.init({}, cx);
       // Zoom into active system sp-1 where Lead planet's age ('5s') is drawn
       let root = view.render();
+      findById(root, 'spatial-cards')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
       findById(root, 'm-sys-sys:sp-1')?.onClick?.({ click_count: 2 }, cx);
       root = view.render();
       expect(collectText(findById(root, 'peer-col-planet:t1') as RecordedNode)).toContain('5s');

@@ -6,6 +6,7 @@ import { INSPECTOR_W } from '../model/geometry.ts';
 import { eventsModePresentation, shellModePresentation } from '../model/mode.ts';
 import type { NavState } from '../model/nav/state.ts';
 import { cameraFields, canNavigateBack, collapsedPhasesFor } from '../model/nav/state.ts';
+import { isHostUnavailable } from '../model/select/availability.ts';
 import { activeFactory, showsFactoryOverview } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { Body, Factory, SimianSpaceSnapshot } from '../model/types.ts';
@@ -157,6 +158,11 @@ export function renderActiveCanvasZone(
     case 'universe': {
       const show = deps.explorer ? deps.explorer.render.bind(deps.explorer) : renderUniverseCanvas;
       return show({
+        canPeek: (b: Body) =>
+          b.paneId !== null &&
+          !isHostUnavailable(b, index) &&
+          bodyActions(b, snapshot.mode, nav.replayEventId !== null).peek.available,
+        peek: deps.handlers.inspector.onPeekAgent,
         canvasWidth: budget.canvasWidth,
         canvasHeight: budget.canvasHeight,
         expandedLists: frame.expandedSet,
@@ -261,6 +267,7 @@ export function renderActiveInspectorZone(
   deps: {
     handles: ViewHandles;
     snapshots: SnapshotStore;
+    explorer?: Explorer;
     inspectorHandlers: ActiveZoneHandlers['inspector'];
   },
 ): NativeElement | null {
@@ -278,11 +285,23 @@ export function renderActiveInspectorZone(
       : null;
 
   return renderInspector({
+    pictures: deps.explorer?.pictures(t, 'detail'),
     t,
     snapshot,
     index,
     selection: nav.selection,
-    bodyActionsFor: (body: Body) => bodyActions(body, snapshot.mode, isReplay),
+    bodyActionsFor: (body: Body) => {
+      const actions = bodyActions(body, snapshot.mode, isReplay);
+      return actions.peek.available && (!body.paneId || isHostUnavailable(body, index))
+        ? {
+            ...actions,
+            peek: {
+              available: false,
+              reason: !body.paneId ? 'No attached terminal' : 'Machine unavailable',
+            },
+          }
+        : actions;
+    },
     attentionAssistFor: (bodyPresent: boolean) =>
       attentionAssistAction(bodyPresent, snapshot.mode, isReplay),
     externalUrlActionFor: (url: string | null) => externalUrlAction(url, snapshot.mode, isReplay),

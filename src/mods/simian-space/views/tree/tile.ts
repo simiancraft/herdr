@@ -56,7 +56,8 @@ export function tile(
   const machine = node.kind === 'machine';
   const source = machine
     ? (ART.galaxyVariants[
-        p.snapshot.machines.findIndex((m) => m.id === node.value.id) % ART.galaxyVariants.length
+        (p.machineSlots?.get(node.value.id) ??
+          p.snapshot.machines.findIndex((m) => m.id === node.value.id)) % ART.galaxyVariants.length
       ] ?? ART.galaxy)
     : ART.system;
   const size = Math.round((machine ? 86 : 60) * zoom);
@@ -212,20 +213,19 @@ function planet(p: SpatialProps, parent: Body, z: number, name: string) {
         : body.paneId === null
           ? 'No attached terminal pane'
           : 'Available for connected Live terminals';
-    if (p.canPeek(body))
-      footer.child(
-        button(t, {
-          id: `tree-peek-${body.id}`,
-          label: 'Peek',
-          size: 'xs',
-          icon: ICONS.peek,
-          tooltip: hint,
-          disabled: !available,
-          onClick: (cx) => {
-            if (!p.camera.dragged) p.peek(body, cx);
-          },
-        }),
-      );
+    footer.child(
+      button(t, {
+        id: `tree-peek-${body.id}`,
+        label: 'Peek',
+        size: 'xs',
+        icon: ICONS.peek,
+        tooltip: hint,
+        disabled: !available,
+        onClick: (cx) => {
+          if (!p.camera.dragged) p.peek(body, cx);
+        },
+      }),
+    );
     content.child(footer);
   }
   return content;

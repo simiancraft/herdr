@@ -7,7 +7,7 @@ import { toggleChip } from '../../ui/toggle.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 
-export type Projection = 'tree' | 'cards';
+export type Projection = 'atlas' | 'tree' | 'cards';
 interface Controls {
   step: (factor: number, anchor?: { x: number; y: number }) => void;
   reset: (cx: Context) => void;
@@ -35,11 +35,11 @@ export function spatialStage(
     .px(SPACE.s6)
     .h(40)
     .bg(t.scrimSoft);
-  for (const k of ['cards', 'tree'] as const)
+  for (const k of ['atlas', 'tree', 'cards'] as const)
     toolbar.child(
       toggleChip(t, {
         id: `spatial-${k}`,
-        label: { tree: 'Tree', cards: 'Universe' }[k],
+        label: { atlas: 'Universe', tree: 'Tree', cards: 'Cards' }[k],
         active: k === mode,
         size: 'sm',
         onClick: (cx) => change(k, cx),

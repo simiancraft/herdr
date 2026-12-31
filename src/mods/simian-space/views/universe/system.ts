@@ -179,6 +179,9 @@ function buildPeerGridItems(
     const selectedMoonId = selection.kind === 'body' ? selection.bodyId : null;
     const shuttleBetween = shuttleByPeerIdx.get(idx);
     const card = renderPeerColumn(t, peer, {
+      pictures: props.pictures,
+      peek: props.peek,
+      canPeek: props.canPeek,
       frameSize: gridLayout.frameSize,
       cardWidth: gridLayout.cardWidth,
       compactCard: gridLayout.compactCard,

@@ -7,13 +7,7 @@
 
 import type { ScrollHandle } from 'gpui-base';
 import type { Context } from 'gpui-kit';
-import {
-  assistTerminal,
-  focusTerminal,
-  openExternalUrl,
-  peekTerminal,
-  pinTerminal,
-} from './io/commands.ts';
+import { assistTerminal, focusTerminal, openExternalUrl, pinTerminal } from './io/commands.ts';
 import type { FactoryLoader, FactoryLoaderHost } from './io/factory-loader.ts';
 import { ABOUT_TRIGGER_ID } from './model/about.ts';
 import { bodyActions, externalUrlAction } from './model/actions.ts';
@@ -62,6 +56,7 @@ export interface SurfaceHandlerHost {
   readonly getOverlayId: () => string | null;
   readonly getMeasuredViewport: () => { width: number; height: number } | null;
   readonly getInspectorScrollHandle: () => ScrollHandle | null;
+  readonly previewTerminal: (body: Body, cx: Context) => void;
   readonly recordCommandResult: (
     actionLabel: string,
     result: { error: string | null; standalone?: boolean },
@@ -353,7 +348,7 @@ function buildInspectorHandlers(
     ),
     onPeekAgent: host.guardClick((body: Body, cx: Context) => {
       if (!bodyActions(body, host.currentMode(), host.isReplaying()).peek.available) return;
-      host.recordCommandResult('Peek', peekTerminal(body, host.getOverlayId()), cx);
+      host.previewTerminal(body, cx);
     }),
     onAssistAgent: host.guardClick((body: Body, cx: Context) => {
       if (!bodyActions(body, host.currentMode(), host.isReplaying()).assist.available) return;

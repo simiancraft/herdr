@@ -2,6 +2,7 @@ import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { closeOrbit } from '../../bodies/close-orbit.ts';
 import { planetVisual } from '../../bodies/planet-visual.ts';
 import { bodyLabel, formatLocation, formatSoftwareLine } from '../../model/format/agent.ts';
 import { areAllHostsUnavailable } from '../../model/select/availability.ts';
@@ -63,28 +64,38 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
           .text_color(t.textDim)
           .child(formatLocation(planet, placedSystem)),
       ),
-    planetVisual(t, planet, {
-      scale: 'zoom',
-      frameSize: Math.max(
-        ZOOM_FRAME_MIN_PX,
-        Math.min(
-          ZOOM_FRAME_MAX_PX,
-          props.canvasWidth * ZOOM_FRAME_WIDTH_SHARE,
-          props.canvasHeight - ZOOM_FRAME_CHROME_H_PX,
-        ),
-      ),
-      selected: true,
-      reducedMotion,
-      moons,
-      blockedMoons: helperSubtree.blocked,
-      blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
-      isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
-      moonWaitingCount: (moon) => summarizeHelpersBelow(moon.id, index).blocked.length,
-      totalMoons: helperSubtree.total,
-      directMoons: helperSubtree.direct,
-      selectedMoonId: props.selection.kind === 'body' ? props.selection.bodyId : null,
-      onSelectMoon: (moonId, cx) => handlers.onZoomPlanet(moonId, cx),
-    }),
+    props.pictures
+      ? closeOrbit(
+          t,
+          planet,
+          moons,
+          Math.max(120, Math.min(600, props.canvasWidth - 70, props.canvasHeight - 220)),
+          props.pictures,
+          handlers.onZoomPlanet,
+          'zoom',
+        )
+      : planetVisual(t, planet, {
+          scale: 'zoom',
+          frameSize: Math.max(
+            ZOOM_FRAME_MIN_PX,
+            Math.min(
+              ZOOM_FRAME_MAX_PX,
+              props.canvasWidth * ZOOM_FRAME_WIDTH_SHARE,
+              props.canvasHeight - ZOOM_FRAME_CHROME_H_PX,
+            ),
+          ),
+          selected: true,
+          reducedMotion,
+          moons,
+          blockedMoons: helperSubtree.blocked,
+          blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
+          isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
+          moonWaitingCount: (moon) => summarizeHelpersBelow(moon.id, index).blocked.length,
+          totalMoons: helperSubtree.total,
+          directMoons: helperSubtree.direct,
+          selectedMoonId: props.selection.kind === 'body' ? props.selection.bodyId : null,
+          onSelectMoon: (moonId, cx) => handlers.onZoomPlanet(moonId, cx),
+        }),
   ];
 
   if (parent !== null) {

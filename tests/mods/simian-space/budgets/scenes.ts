@@ -496,11 +496,11 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   },
   {
     name: 'Agent inspector (blocked planet with 3 moons)',
-    scene: 'Live fleet Space 0 root planet with 3 helper moons, request, cwd, and actions',
-    measuredElements: 65,
-    ceilingElements: 72,
-    measuredHostCalls: 456,
-    ceilingHostCalls: 520,
+    scene: 'Live fleet Space 0 root planet with 3 pictured helper moons, request, cwd, and actions',
+    measuredElements: 84,
+    ceilingElements: 93,
+    measuredHostCalls: 553,
+    ceilingHostCalls: 609,
     virtualViewport: null,
     render: () =>
       renderInspectorScene(
@@ -511,11 +511,11 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   },
   {
     name: 'Agent inspector (moon with parent link)',
-    scene: 'Live fleet Space 0 helper moon drawing the parent planet link (insp-parent-link)',
-    measuredElements: 50,
-    ceilingElements: 55,
-    measuredHostCalls: 338,
-    ceilingHostCalls: 390,
+    scene: 'Live fleet Space 0 pictured helper moon with a parent planet link',
+    measuredElements: 59,
+    ceilingElements: 65,
+    measuredHostCalls: 391,
+    ceilingHostCalls: 431,
     virtualViewport: null,
     render: () =>
       renderInspectorScene(

@@ -229,13 +229,13 @@ describe('keyboard focus layout, repeat-key gating, focus transitions, and scope
       root.onKeyDown?.({ key: 'space', is_held: false }, cx); // STILL held!
       root = view.render();
       // Still on Universe, did NOT switch to Factories!
-      expect(findById(root, 'machine-card-local:')).not.toBeNull();
+      expect(findById(root, 'spatial-atlas')).not.toBeNull();
 
       // Releasing Space re-enables activation on next deliberate press
       root.onKeyUp?.({ key: 'space' }, cx);
       root.onKeyDown?.({ key: 'space', is_held: false }, cx);
       root = view.render();
-      expect(findById(root, 'machine-card-local:')).toBeNull(); // switched to Factories!
+      expect(findById(root, 'spatial-atlas')).toBeNull(); // switched to Factories!
 
       // Same real repeat shape for Return ('enter'): 14 downs with is_held: false -> toggles Motion ONCE
       root.onKeyUp?.({ key: 'space' }, cx);

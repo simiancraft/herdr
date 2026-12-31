@@ -9,6 +9,7 @@ import {
   ACTION_ESCAPE,
   ACTION_FOCUS_NEXT,
   ACTION_FOCUS_PREV,
+  ESCAPE_KEY,
   FOCUS_KEY_CONTEXT,
 } from './model/focus/keys.ts';
 import { quantizeViewport } from './model/geometry.ts';
@@ -16,7 +17,9 @@ import { navigate } from './model/nav/reduce.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
 import { cameraFields, createInitialNavState } from './model/nav/state.ts';
 import { RenderMeter } from './model/render-meter.ts';
+import { isHostUnavailable } from './model/select/availability.ts';
 import { showsFactoryOverview } from './model/select/selection.ts';
+import type { Body } from './model/types.ts';
 import { AgentWorlds } from './runtime/agent-worlds.ts';
 import {
   buildFrameContext,
@@ -32,6 +35,7 @@ import { LiveFactories } from './runtime/live-factories.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
 import { createSimianFactoryLoader, loaderHost, SnapshotStore } from './runtime/snapshot-store.ts';
+import { TerminalPreview } from './runtime/terminal-preview.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
 import { AgentRosterView } from './views/agents/roster-view.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
@@ -66,9 +70,39 @@ export default class SimianSpace extends View {
   private readonly handles = new ViewHandles();
   private readonly agentsView = new AgentRosterView();
   private readonly worlds = new AgentWorlds();
+  private readonly preview = new TerminalPreview();
   private readonly explorer = new Explorer(this.worlds, (target, cx) => {
-    if (target.kind === 'body') this.dispatch({ type: 'select-body', bodyId: target.bodyId }, cx);
-    if (target.kind === 'none') this.dispatch({ type: 'close-inspector' }, cx);
+    switch (target.kind) {
+      case 'body':
+        this.dispatch({ type: 'select-body', bodyId: target.bodyId }, cx);
+        break;
+      case 'machine':
+        this.dispatch({ type: 'select-machine', machineId: target.machineId }, cx);
+        break;
+      case 'system':
+        this.dispatch({ type: 'select-system', systemId: target.systemId }, cx);
+        break;
+      case 'exchange':
+        this.dispatch({ type: 'select-exchange', exchangeId: target.exchangeId }, cx);
+        break;
+      case 'none':
+        this.dispatch({ type: 'close-inspector' }, cx);
+        break;
+      case 'workstation':
+        throw new Error('TODO: Not implemented yet');
+      case 'station':
+        throw new Error('TODO: Not implemented yet');
+      case 'unclassified':
+        throw new Error('TODO: Not implemented yet');
+      case 'decisions':
+        throw new Error('TODO: Not implemented yet');
+      case 'card':
+        throw new Error('TODO: Not implemented yet');
+      case 'attention':
+        throw new Error('TODO: Not implemented yet');
+      case 'event':
+        throw new Error('TODO: Not implemented yet');
+    }
   });
   private readonly debug = new DebugController();
   private readonly components = new ComponentsController();
@@ -145,6 +179,11 @@ export default class SimianSpace extends View {
     getOverlayId: () => this.modProps.overlay,
     getMeasuredViewport: () => this.measuredViewport,
     getInspectorScrollHandle: () => this.handles.inspectorScroll,
+    previewTerminal: (body: Body, cx: Context) => {
+      if (!body.paneId || isHostUnavailable(body, this.currentData().index)) return;
+      this.focus.focusRoot();
+      this.preview.open(body, cx);
+    },
     recordCommandResult: (label, result, cx) => this.recordCommandResult(label, result, cx),
     clearActionNotice: (cx) => {
       this.actionNotice = null;
@@ -182,6 +221,7 @@ export default class SimianSpace extends View {
     if (!isChecking()) {
       this.syncFactories(cx);
       if (this.showsWorlds()) this.worlds.prepare(cx);
+      if (this.modProps.initialScale && this.modProps.initialScale !== 'all') this.explorer.cards();
       if (initialTab === 'debug') this.debug.triggerRegen(cx);
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
         this.snapshots.nowMs = Date.now();
@@ -196,6 +236,7 @@ export default class SimianSpace extends View {
         this.focus.syncOwnership(tickCx);
         this.skies.flush(tickCx);
         if (this.showsWorlds()) this.worlds.flush(tickCx);
+        this.explorer.flush(tickCx);
       });
     }
   }
@@ -206,6 +247,7 @@ export default class SimianSpace extends View {
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
     this.skies.close();
+    this.preview.close();
     this.explorer.close();
     this.worlds.close();
     this.debug.close();
@@ -217,7 +259,9 @@ export default class SimianSpace extends View {
   }
 
   private showsWorlds(nav: NavState = this.nav) {
-    return nav.camera.tab === 'agents' || (nav.camera.tab === 'universe' && this.explorer.isTree());
+    return (
+      nav.camera.tab === 'agents' || nav.camera.tab === 'universe' || nav.selection.kind === 'body'
+    );
   }
 
   private syncFactories(cx: Context) {
@@ -248,7 +292,10 @@ export default class SimianSpace extends View {
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
-    if (prev.demoMode !== next.demoMode) this.explorer.resetData();
+    if (prev.demoMode !== next.demoMode) {
+      this.preview.close();
+      this.explorer.resetData();
+    }
     if (
       next.camera.tab === 'universe' &&
       prev.camera !== next.camera &&
@@ -345,6 +392,7 @@ export default class SimianSpace extends View {
       nowMs: this.snapshots.nowMs,
     });
     const activeTab = cameraFields(this.nav.camera).tab;
+    this.explorer.begin(this.nav.reducedMotion);
     this.worlds.turning.begin(this.showsWorlds() && !this.nav.reducedMotion, this.showsWorlds());
     const focusPath = this.focus.buildPath(frame);
     this.focus.syncForRender(focusPath, activeTab);
@@ -352,17 +400,20 @@ export default class SimianSpace extends View {
 
     const aboutOpen = this.focus.isAboutOpen();
     const focusedMemberId = this.focus.focusedMemberId();
-    const modalZone = aboutOpen
-      ? renderAboutModal({
-          t: frame.t,
-          viewportWidth: this.viewportWidth,
-          viewportHeight: this.viewportHeight,
-          focusedMemberId,
-          openError: this.focus.getAboutError(),
-          onClose: (cx) => this.focus.closeAbout('pointer', cx),
-          onOpenLink: (targetId, cx) => this.focus.openAboutLink(targetId, 'pointer', cx),
-        })
-      : null;
+    const preview = this.preview;
+    const modalZone =
+      preview.render(frame.t, this.viewportWidth, this.viewportHeight) ??
+      (aboutOpen
+        ? renderAboutModal({
+            t: frame.t,
+            viewportWidth: this.viewportWidth,
+            viewportHeight: this.viewportHeight,
+            focusedMemberId,
+            openError: this.focus.getAboutError(),
+            onClose: (cx) => this.focus.closeAbout('pointer', cx),
+            onOpenLink: (targetId, cx) => this.focus.openAboutLink(targetId, 'pointer', cx),
+          })
+        : null);
 
     const canvasT0 = hudEnabled ? Date.now() : 0;
     const canvasZone = renderActiveCanvasZone(frame, {
@@ -389,6 +440,7 @@ export default class SimianSpace extends View {
     const inspectorZone = renderActiveInspectorZone(frame, {
       handles: this.handles,
       snapshots: this.snapshots,
+      explorer: this.explorer,
       inspectorHandlers: this.handlers.inspector,
     });
     const inspectorMs = hudEnabled ? Date.now() - inspT0 : 0;
@@ -455,11 +507,32 @@ export default class SimianSpace extends View {
       .key_context(FOCUS_KEY_CONTEXT)
       .tab_index(0)
       .when(rootHandle !== null, (el) => (rootHandle ? el.track_focus(rootHandle) : el))
-      .on_action(ACTION_FOCUS_NEXT, (_e, cx) => this.focus.handleTabAction('next', cx))
-      .on_action(ACTION_FOCUS_PREV, (_e, cx) => this.focus.handleTabAction('prev', cx))
-      .on_action(ACTION_ESCAPE, (_e, cx) => this.focus.handleEscapeAction(cx))
+      .on_action(ACTION_FOCUS_NEXT, (_e, cx) =>
+        preview.isOpen() ? cx.stop_propagation() : this.focus.handleTabAction('next', cx),
+      )
+      .on_action(ACTION_FOCUS_PREV, (_e, cx) =>
+        preview.isOpen() ? cx.stop_propagation() : this.focus.handleTabAction('prev', cx),
+      )
+      .on_action(ACTION_ESCAPE, (_e, cx) => {
+        if (preview.handleEscape(cx)) return;
+        if (
+          !aboutOpen &&
+          activeTab === 'universe' &&
+          this.nav.selection.kind === 'none' &&
+          this.explorer.dismiss(cx)
+        )
+          return;
+        this.focus.handleEscapeAction(cx);
+      })
       .on_mouse_down('left', (e, cx) => this.onRootMouseDown(e, cx))
-      .on_key_down((e, cx) => this.focus.handleKeyDown(e, cx))
+      .on_key_down((e, cx) => {
+        if (preview.isOpen()) {
+          if (e.keystroke === ESCAPE_KEY) preview.handleEscape(cx);
+          else cx.stop_propagation();
+          return;
+        }
+        this.focus.handleKeyDown(e, cx);
+      })
       .on_key_up((e) => this.focus.handleKeyUp(e))
       .on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
   }

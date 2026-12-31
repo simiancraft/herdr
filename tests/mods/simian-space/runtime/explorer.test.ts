@@ -1,0 +1,86 @@
+import { expect, test } from 'bun:test';
+import {
+  modelScale,
+  OrbitPhases,
+} from '../../../../src/mods/simian-space/model/body/orbit-rate.ts';
+import { recentRoutes } from '../../../../src/mods/simian-space/model/traffic.ts';
+
+test('orbit rate follows reported throughput independently of model tier', () => {
+  const phases = new OrbitPhases();
+  const angle = (
+    rateLabel: string | null,
+    status: 'working' | 'idle' = 'working',
+    enabled = true,
+  ) => {
+    const body = { id: String(rateLabel) + status + enabled, status, rateLabel };
+    phases.phase(body, 0, enabled);
+    return phases.phase(body, 200, enabled);
+  };
+  expect(angle('90 tok/s')).toBeGreaterThan(angle('10 tok/s'));
+  expect(angle(null)).toBe(0);
+  expect(angle('0 tok/s')).toBe(0);
+  expect(angle('90 tok/s', 'idle')).toBe(0);
+  expect(angle('90 tok/s', 'working', false)).toBe(0);
+  const sizes = ['Haiku', 'Sonnet', 'Opus', 'Fable'].map((modelName) =>
+    modelScale({ modelName, sizeBand: 'unknown' }),
+  );
+  for (let i = 1; i < sizes.length; i++) expect(sizes[i]).toBeGreaterThan(sizes[i - 1] ?? 0);
+});
+test('traffic combines both directions, caps, fades, and expires', () => {
+  const m = {
+    id: '1',
+    fromId: 'a',
+    toId: 'b',
+    atMs: 0,
+    fromLabel: 'A',
+    toLabel: 'B',
+    body: null,
+    summary: '',
+    systemId: 's',
+  };
+  const pair = [m, { ...m, id: '2', fromId: 'b', toId: 'a' }];
+  expect(recentRoutes(pair, 0)).toHaveLength(1);
+  expect(recentRoutes(pair, 0)[0]?.strength).toBe(0.5);
+  expect(recentRoutes(pair, 300000)[0]?.strength).toBe(0.25);
+  expect(recentRoutes(pair, 600000)).toHaveLength(0);
+  expect(recentRoutes([...pair, ...pair, ...pair], 0)[0]?.strength).toBe(1);
+});
+
+import { importMod, installKitStandin } from '../kit-standin.ts';
+
+await installKitStandin();
+const { MapCamera } = await importMod<{
+  MapCamera: new () => {
+    resize(w: number, h: number): void;
+    fit(x: number, y: number, w: number, h: number): void;
+    zoom: number;
+    x: number;
+    y: number;
+    wheel(d: number, p: { x: number; y: number }): void;
+    down(x: number, y: number): void;
+    move(x: number, y: number): boolean;
+    up(): void;
+    dragged: boolean;
+  };
+}>('runtime/spatial-camera.ts');
+
+test('zoom anchors a world point and a drag keeps its click from activating a body', () => {
+  const c = new MapCamera();
+  c.resize(960, 500);
+  c.fit(0, 0, 1100, 700);
+  const pointer = { x: 225, y: 123 };
+  const wx = (pointer.x - c.x) / c.zoom,
+    wy = (pointer.y - c.y) / c.zoom;
+  const before = c.zoom;
+  c.wheel(-120, pointer);
+  expect(c.zoom).not.toBe(before);
+  expect((pointer.x - c.x) / c.zoom).toBeCloseTo(wx);
+  expect((pointer.y - c.y) / c.zoom).toBeCloseTo(wy);
+  c.down(0, 0);
+  expect(c.move(1, 2)).toBe(false);
+  expect(c.move(30, 10)).toBe(true);
+  c.up();
+  expect(c.dragged).toBe(true);
+  c.down(30, 10);
+  expect(c.dragged).toBe(false);
+});

@@ -1,0 +1,207 @@
+import { describe, expect, test } from 'bun:test';
+import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
+import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
+import type {
+  Body,
+  SelectionTarget,
+  SimianSpaceSnapshot,
+} from '../../../../../src/mods/simian-space/model/types.ts';
+import {
+  AtlasPositions,
+  keyFor,
+} from '../../../../../src/mods/simian-space/views/atlas/positions.ts';
+import {
+  collectText,
+  createNode,
+  findById,
+  importMod,
+  installKitStandin,
+  makeFakeContext,
+  type RecordedNode,
+} from '../../kit-standin.ts';
+
+await installKitStandin();
+const { uiTokens } = await importMod<{ uiTokens: () => unknown }>('ui/tokens.ts');
+const { AtlasView } = await importMod<{
+  AtlasView: new () => {
+    prepare(s: SimianSpaceSnapshot): void;
+    render(p: Record<string, unknown>): RecordedNode;
+  };
+}>('views/atlas/index.ts');
+const nowMs = 1_760_000_000_000;
+const system: SelectionTarget = { kind: 'system', systemId: 'sys-nav' };
+const architect: SelectionTarget = { kind: 'body', bodyId: 'planet-arch' };
+
+describe('Universe atlas', () => {
+  test('adding a host and reordering peers keeps settled anchors and orbit slots', () => {
+    const s = buildDemoSnapshot(nowMs);
+    const atlas = new AtlasPositions();
+    atlas.prepare(s);
+    const sites = atlas.sites;
+    const first = s.machines[0];
+    if (!first) throw new Error('expected machine');
+    s.machines.unshift({ ...first, id: 'additional', systemIds: [] });
+    s.bodies.reverse();
+    atlas.prepare(s);
+    expect(atlas.sites.size).toEqual(sites.size + 1);
+    for (const [key, point] of sites) {
+      const next = atlas.sites.get(key);
+      expect(next?.x).toEqual(point.x);
+      expect(next?.y).toEqual(point.y);
+    }
+  });
+  test('helpers use the parent size scale, with clearance for a full revolution', () => {
+    const s = buildDemoSnapshot(nowMs);
+    const host = s.bodies.find((b) => b.id === 'planet-arch');
+    const helper = s.bodies.find((b) => b.id === 'moon-schema');
+    if (!(host && helper)) throw new Error('expected helper');
+    host.modelName = 'Haiku';
+    helper.modelName = 'Fable';
+    const atlas = new AtlasPositions();
+    atlas.prepare(s);
+    const parent = atlas.sites.get(keyFor(architect));
+    const moon = atlas.sites.get('world/moon-schema');
+    if (!(moon && parent)) throw new Error('missing pair');
+    expect(moon.radius).toBeGreaterThan(parent.radius);
+    expect(moon.lane).toBeGreaterThan(moon.radius + parent.radius);
+    for (const node of atlas.sites.values()) {
+      if (node.target.kind === 'machine') continue;
+      let distance = node.radius;
+      for (const child of node.children) {
+        expect(child.lane - child.extent).toBeGreaterThan(distance);
+        distance = child.lane + child.extent;
+      }
+    }
+  });
+  test('absent rates and measured zero stay distinct', () => {
+    const s = buildDemoSnapshot(nowMs);
+    const atlas = new AtlasPositions();
+    for (const b of s.bodies) b.rateLabel = null;
+    atlas.prepare(s);
+    expect(atlas.activity.get('mach-orbital')?.reported).toBe(0);
+    for (const b of s.bodies) b.rateLabel = '0 tok/s';
+    atlas.prepare(s);
+    expect(atlas.activity.get('mach-orbital')?.reported).toBeGreaterThan(0);
+    expect(atlas.activity.get('mach-orbital')?.sum).toBe(0);
+  });
+  test('selection, stationary child list, preview, jump, and dismissal work without a drill route', () => {
+    const h = harness();
+    h.props.reveal = system;
+    h.draw();
+    h.props.reveal = null;
+    h.props.camera.dragged = true;
+    h.click('atlas-point-star/sys-nav');
+    expect(h.props.selection).toEqual({ kind: 'none' });
+    h.props.camera.dragged = false;
+    h.click('atlas-point-star/sys-nav');
+    h.click('atlas-child-world/planet-arch');
+    expect(h.props.selection).toEqual(architect);
+    expect(collectText(h.draw()).join(' ')).toContain('Context');
+    h.click('atlas-peek');
+    expect(h.peeked).toEqual(['planet-arch']);
+    h.click('atlas-tree');
+    expect(h.shown).toEqual([architect]);
+    h.click('atlas-child-world/moon-schema');
+    expect(h.props.selection).toEqual({ kind: 'body', bodyId: 'moon-schema' });
+    h.click('atlas-parent');
+    expect(h.props.selection).toEqual(architect);
+    h.click('atlas-close');
+    expect(h.props.selection).toEqual({ kind: 'none' });
+  });
+  test('machine labels near the left edge remain on screen and clear of the inspector', () => {
+    const h = harness();
+    h.props.canvasWidth = 580;
+    h.props.camera.x = 34;
+    h.props.camera.y = 470;
+    h.props.selection = architect;
+    const tag = findById(h.draw(), 'atlas-label-galaxy/mach-orbital');
+    if (!tag) throw new Error('Missing machine label');
+    const edge = (method: string) =>
+      Number(tag.calls.filter((call) => call.method === method).at(-1)?.args[0]);
+    expect(edge('left')).toBeGreaterThan(0);
+    const panel = findById(h.draw(), 'atlas-inspect');
+    if (!panel) throw new Error('Missing inspector');
+    const upper = panel.calls.some((c) => c.method === 'top');
+    expect(upper).toBe(true);
+    expect(edge('top')).toBeGreaterThan(300);
+    expect(edge('top') + 43).toBeLessThan(h.props.canvasHeight);
+  });
+  test('a moon travels along with its moving parent and a distant view culls raster demand', () => {
+    const h = harness();
+    h.props.reveal = architect;
+    const point = (id: string) =>
+      findById(h.draw(), `atlas-point-world/${id}`)?.calls.find((c) => c.method === 'left')
+        ?.args[0];
+    const before = [point('planet-arch'), point('moon-schema')].map(Number);
+    h.props.reveal = null;
+    h.setPhase(Math.PI);
+    const delta = Number(point('planet-arch')) - Number(before[0]);
+    expect(Math.abs(delta)).toBeGreaterThan(4);
+    expect(Number(point('moon-schema')) - Number(before[1])).toBeCloseTo(delta, 2);
+    h.drawn.length = 0;
+    h.props.camera.x = -1e6;
+    h.draw();
+    expect(h.drawn).toEqual([]);
+  });
+});
+
+function harness() {
+  const snapshot = buildDemoSnapshot(nowMs);
+  const view = new AtlasView();
+  view.prepare(snapshot);
+  const shown: SelectionTarget[] = [];
+  const peeked: string[] = [];
+  const drawn: string[] = [];
+  let phase = 0;
+  const props = {
+    canvasWidth: 1200,
+    canvasHeight: 780,
+    t: uiTokens(),
+    index: indexSnapshot(snapshot),
+    snapshot,
+    nowMs,
+    motionTime: 0,
+    freeze: () => {},
+    animate: () => {},
+    camera: {
+      x: 600,
+      y: 350,
+      zoom: 0.65,
+      dragged: false,
+      fit() {},
+      set(x: number, y: number, zoom: number) {
+        Object.assign(this, { x, y, zoom });
+      },
+    },
+    reveal: null as SelectionTarget | null,
+    selection: { kind: 'none' } as SelectionTarget,
+    select: (target: SelectionTarget) => {
+      props.selection = target;
+    },
+    canPeek: () => true,
+    peek: (body: Body) => peeked.push(body.id),
+    showOther: (target: SelectionTarget) => shown.push(target),
+    planet: (body: Body) => {
+      drawn.push(body.id);
+      return createNode('div');
+    },
+    orbitPhase: (body: Body) => (body.id === 'planet-arch' ? phase : 0),
+  };
+  const draw = () => view.render(props);
+  const click = (id: string) => {
+    const element = findById(draw(), id);
+    if (!element?.onClick) throw new Error(`Missing click ${id}`);
+    element.onClick({ click_count: 1 }, makeFakeContext());
+  };
+  return {
+    draw,
+    click,
+    props,
+    drawn,
+    shown,
+    peeked,
+    setPhase: (n: number) => {
+      phase = n;
+    },
+  };
+}

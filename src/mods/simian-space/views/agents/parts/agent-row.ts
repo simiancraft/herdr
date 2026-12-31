@@ -127,7 +127,11 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
             .text_size(TEXT_SIZE.bodyLg)
             .text_color(t.textMuted)
             .truncate()
-            .child(brand.providerLabel),
+            .child(
+              brand.provider === 'unknown'
+                ? (body.software ?? 'Provider not known')
+                : brand.providerLabel,
+            ),
         )
         .child(
           div()

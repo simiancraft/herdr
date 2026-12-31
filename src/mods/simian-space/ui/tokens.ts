@@ -488,3 +488,6 @@ function withAlpha(hex: Color, alphaHex: string): Color {
   const base = hex.length >= 7 ? hex.slice(0, 7) : hex;
   return `${base}${alphaHex}` as Color;
 }
+
+/** Spiral hues sampled from the four galaxy illustrations, in asset order. */
+export const MACHINE_HUES = ['#7cb5e7', '#ea9e63', '#6be9c7', '#d589e3'] as const;
