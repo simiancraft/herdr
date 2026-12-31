@@ -3382,6 +3382,102 @@ function reduceReplayAndModeAction(state, action) {
   }
 }
 
+// src/mods/simian-space/model/render-meter.ts
+var RENDER_METER_WINDOW_MS = 5e3;
+var RENDER_METER_AMBER_MS = 16;
+var RENDER_METER_RED_MS = 35;
+var ZONE_ORDER = [
+  "canvas",
+  "inspector",
+  "rail",
+  "topBar",
+  "bottomBar"
+];
+var ZONE_LABELS = {
+  canvas: "canvas",
+  inspector: "inspector",
+  rail: "rail",
+  topBar: "top bar",
+  bottomBar: "bottom bar"
+};
+function renderMeterToneFor(ms) {
+  if (ms > RENDER_METER_RED_MS) return "red";
+  if (ms > RENDER_METER_AMBER_MS) return "amber";
+  return "ok";
+}
+function formatRenderMeterLabel(snap) {
+  const last = formatFixedMs(snap.lastMs);
+  const worst = formatFixedMs(snap.worst5sMs);
+  const zone = ZONE_LABELS[snap.worstZone].padEnd(10);
+  return `JS ${last} · 5s ${worst} · ${zone}`;
+}
+var RenderMeter = class {
+  samples = [];
+  lastSample = {
+    tsMs: 0,
+    totalMs: 0,
+    worstZone: "canvas",
+    worstZoneMs: 0
+  };
+  /** Records one timed render and returns the updated 5-second rolling snapshot. */
+  record(timings, nowMs = Date.now()) {
+    const safeTotal = sanitizeMs(timings.totalMs);
+    let worstZone = "canvas";
+    let worstZoneMs = -1;
+    for (const zone of ZONE_ORDER) {
+      const zMs = sanitizeMs(timings.zones[zone]);
+      if (zMs > worstZoneMs) {
+        worstZone = zone;
+        worstZoneMs = zMs;
+      }
+    }
+    const sample = {
+      tsMs: nowMs,
+      totalMs: safeTotal,
+      worstZone,
+      worstZoneMs: Math.max(0, worstZoneMs)
+    };
+    this.lastSample = sample;
+    this.samples.push(sample);
+    this.prune(nowMs);
+    return this.buildSnapshot();
+  }
+  /** Returns the current rolling 5-second snapshot without adding a new sample. */
+  snapshot(nowMs = Date.now()) {
+    this.prune(nowMs);
+    return this.buildSnapshot();
+  }
+  prune(nowMs) {
+    const cutoff = nowMs - RENDER_METER_WINDOW_MS;
+    while (this.samples.length > 1 && (this.samples[0]?.tsMs ?? nowMs) < cutoff) {
+      this.samples.shift();
+    }
+  }
+  buildSnapshot() {
+    let worst = this.lastSample;
+    for (const s of this.samples) {
+      if (s.totalMs >= worst.totalMs) {
+        worst = s;
+      }
+    }
+    const worst5sMs = Math.max(this.lastSample.totalMs, worst.totalMs);
+    return {
+      lastMs: this.lastSample.totalMs,
+      worst5sMs,
+      worstZone: worst.worstZone,
+      worstZoneMs: worst.worstZoneMs,
+      tone: renderMeterToneFor(worst5sMs)
+    };
+  }
+};
+function sanitizeMs(value) {
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+function formatFixedMs(ms) {
+  const clamped = Math.min(999.9, sanitizeMs(ms));
+  return `${clamped.toFixed(1).padStart(5)} ms`;
+}
+
 // src/mods/simian-space/io/svg-planet-assets.ts
 import { mkdir, readdir, unlink, writeFile } from "fs/promises";
 import { appHome, checking as checking2, readTextFile } from "herdr";
@@ -4699,6 +4795,7 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
 }
 
 // src/mods/simian-space/model/planet/bake.ts
+var PLANET_BAKE_VERSION = "periodic-1";
 var clamp = (v) => Math.max(0, Math.min(1, v));
 function createPlanetBake(definition, width = 256, clock = Date.now) {
   const resolved = resolvePlanet(definition);
@@ -5647,7 +5744,7 @@ var DEFAULT_TURNING_PERIOD_SEC = 20;
 var TURNING_PIPELINE_DEPTHS = [1, 2, 3];
 var DEFAULT_TURNING_PIPELINE_DEPTH = 3;
 var BAKED_TEXTURE_WIDTH = 256;
-var BAKED_HASH_VERSION = "b2";
+var BAKED_HASH_VERSION = PLANET_BAKE_VERSION.replace(/[^a-zA-Z0-9._-]+/g, "_");
 var SVG_WEATHER_DURATION_SEC = 60;
 var SVG_VIEWBOX_SIZE = 896;
 var SVG_STUDY_UNITS_PER_SEC = 1.5;
@@ -14624,6 +14721,9 @@ function workspaceLayout(zones) {
   }
   outerStack.child(zones.bottomBarZone);
   const root = div50().relative().size_full().overflow_hidden().bg(t.canvasBg).font_family(READOUT_FONT).border(RULE.hairline).border_color(t.borderStrong).child(zones.skyZone).child(div50().absolute().inset_0().bg(t.skyVignette)).child(outerStack);
+  if (zones.hudOverlayZone) {
+    root.child(zones.hudOverlayZone);
+  }
   if (zones.modalZone) {
     root.child(zones.modalZone);
   }
@@ -74271,6 +74371,14 @@ var DebugController = class {
   liveTelemetry = EMPTY_LIVE_TELEMETRY;
   activeOnScreen = false;
   reducedMotion = false;
+  /** True when the native FPS HUD (and shell render-time meter) is enabled across screens. */
+  isFpsHudEnabled() {
+    return this.state.showFps;
+  }
+  /** Builds the native host FPS monitor element (kept in runtime/ to satisfy view import rules). */
+  renderFpsMonitor() {
+    return fps_monitor();
+  }
   ensureReady(cx) {
     this.activeOnScreen = true;
     if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
@@ -82272,7 +82380,7 @@ function renderCloseOverlayButton(props2, focusedId) {
 
 // src/mods/simian-space/views/shell/index.ts
 function renderWorkspaceShell(props2) {
-  const { shellProps, viewportWidth, viewportHeight } = props2;
+  const { shellProps, viewportWidth, viewportHeight, buildHudOverlay } = props2;
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
   const sky = computeSkyCover(viewportWidth, viewportHeight);
@@ -82284,18 +82392,41 @@ function renderWorkspaceShell(props2) {
     focusedMemberId === "action-notice-dismiss"
   ) : null;
   const focusHintZone = props2.focusHintText !== null ? renderFocusHintBar(t, props2.focusHintText) : null;
+  let topBarZone;
+  let railZone;
+  let bottomBarZone;
+  let hudOverlayZone = null;
+  if (buildHudOverlay !== void 0) {
+    const tTop0 = Date.now();
+    topBarZone = renderTopBar(shellProps);
+    const tTop1 = Date.now();
+    railZone = renderLeftRail(shellProps);
+    const tRail1 = Date.now();
+    bottomBarZone = renderBottomBar(shellProps);
+    const tBot1 = Date.now();
+    hudOverlayZone = buildHudOverlay({
+      topBarMs: tTop1 - tTop0,
+      railMs: tRail1 - tTop1,
+      bottomBarMs: tBot1 - tRail1
+    });
+  } else {
+    topBarZone = renderTopBar(shellProps);
+    railZone = renderLeftRail(shellProps);
+    bottomBarZone = renderBottomBar(shellProps);
+  }
   return workspaceLayout({
     t,
     narrowWindow,
     inspectorWidth: INSPECTOR_W,
     skyZone,
-    topBarZone: renderTopBar(shellProps),
-    railZone: renderLeftRail(shellProps),
+    topBarZone,
+    railZone,
     canvasZone: props2.canvasZone,
     inspectorZone: props2.inspectorZone,
     actionNoticeZone,
     focusHintZone,
-    bottomBarZone: renderBottomBar(shellProps),
+    bottomBarZone,
+    ...hudOverlayZone !== null ? { hudOverlayZone } : {},
     modalZone: props2.modalZone ?? null,
     onInspectorMouseDown: props2.onInspectorMouseDown
   });
@@ -82440,6 +82571,28 @@ function stopPointer3(_event, cx) {
   cx.stop_propagation();
 }
 
+// src/mods/simian-space/views/shell/parts/render-meter.ts
+import { v_flex as v_flex131 } from "gpui-base";
+import { div as div187 } from "gpui-kit";
+var METER_WIDTH_PX = 296;
+var FPS_HUD_TOP_PX = TOP_BAR_H + 8;
+var METER_TOP_BELOW_FPS_PX = TOP_BAR_H + 148;
+function renderHudMeterOverlay(props2) {
+  const { t, snapshot, fpsMonitor } = props2;
+  const pill = div187().absolute().top(METER_TOP_BELOW_FPS_PX).right(SPACE.s12).child(renderMeterPill(t, snapshot));
+  if (fpsMonitor === void 0) {
+    return div187().id("shell-render-hud").absolute().inset_0().child(pill);
+  }
+  return v_flex131().id("shell-render-hud").absolute().inset_0().child(div187().absolute().top(FPS_HUD_TOP_PX).right(SPACE.s12).child(fpsMonitor)).child(pill);
+}
+function renderMeterPill(t, snapshot) {
+  const borderColor = snapshot.tone === "red" ? t.error : snapshot.tone === "amber" ? t.blocked : t.hairline;
+  const textColor = snapshot.tone === "red" ? t.error : snapshot.tone === "amber" ? t.blocked : t.textMuted;
+  return div187().id("shell-render-meter").w(METER_WIDTH_PX).px(SPACE.s8).py(SPACE.s4).bg(t.panelDenseBg).border(RULE.hairline).border_color(borderColor).text_size(TEXT_SIZE.tag).text_color(textColor).whitespace_nowrap().tooltip(
+    "Script render time: last render, worst in last 5 s, and slowest zone (amber >16 ms, red >35 ms; host limit 50 ms)"
+  ).child(formatRenderMeterLabel(snapshot));
+}
+
 // src/mods/simian-space/main.ts
 var FOCUS_WATCH_INTERVAL_MS = 100;
 var SimianSpace = class extends View {
@@ -82461,6 +82614,7 @@ var SimianSpace = class extends View {
   worlds = new AgentWorlds();
   debug = new DebugController();
   components = new ComponentsController();
+  renderMeter = new RenderMeter();
   clockTask = null;
   focusWatchTask = null;
   actionNotice = null;
@@ -82632,6 +82786,8 @@ var SimianSpace = class extends View {
     }
   }
   render() {
+    const hudEnabled = this.debug.isFpsHudEnabled();
+    const renderT0 = hudEnabled ? Date.now() : 0;
     const { snapshot, index } = this.currentData();
     const frame2 = buildFrameContext({
       nav: this.nav,
@@ -82642,8 +82798,9 @@ var SimianSpace = class extends View {
       viewportHeight: this.viewportHeight,
       nowMs: this.snapshots.nowMs
     });
+    const activeTab = cameraFields(this.nav.camera).tab;
     const focusPath = this.focus.buildPath(frame2);
-    this.focus.syncForRender(focusPath, cameraFields(this.nav.camera).tab);
+    this.focus.syncForRender(focusPath, activeTab);
     const rootHandle = this.focus.getRootHandle();
     const aboutOpen = this.focus.isAboutOpen();
     const focusedMemberId = this.focus.focusedMemberId();
@@ -82656,6 +82813,45 @@ var SimianSpace = class extends View {
       onClose: (cx) => this.focus.closeAbout("pointer", cx),
       onOpenLink: (targetId, cx) => this.focus.openAboutLink(targetId, "pointer", cx)
     }) : null;
+    const canvasT0 = hudEnabled ? Date.now() : 0;
+    const canvasZone = renderActiveCanvasZone(frame2, {
+      focusedAgentId: this.focus.focusedAgentId(),
+      handles: this.handles,
+      snapshots: this.snapshots,
+      worldPaths: this.worlds.paths,
+      debug: this.debug,
+      components: this.components,
+      handlers: this.handlers
+    });
+    const canvasMs = hudEnabled ? Date.now() - canvasT0 : 0;
+    const inspT0 = hudEnabled ? Date.now() : 0;
+    const inspectorZone = renderActiveInspectorZone(frame2, {
+      handles: this.handles,
+      snapshots: this.snapshots,
+      inspectorHandlers: this.handlers.inspector
+    });
+    const inspectorMs = hudEnabled ? Date.now() - inspT0 : 0;
+    const buildHudOverlay = hudEnabled ? (chrome) => {
+      const now = Date.now();
+      const meterSnap = this.renderMeter.record(
+        {
+          totalMs: now - renderT0,
+          zones: {
+            canvas: canvasMs,
+            inspector: inspectorMs,
+            topBar: chrome.topBarMs,
+            rail: chrome.railMs,
+            bottomBar: chrome.bottomBarMs
+          }
+        },
+        now
+      );
+      return renderHudMeterOverlay({
+        t: frame2.t,
+        snapshot: meterSnap,
+        ...activeTab !== "debug" ? { fpsMonitor: this.debug.renderFpsMonitor() } : {}
+      });
+    } : void 0;
     return renderWorkspaceShell({
       shellProps: buildShellProps(frame2, {
         isOverlay: this.modProps.overlay !== null,
@@ -82665,20 +82861,8 @@ var SimianSpace = class extends View {
       }),
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
-      canvasZone: renderActiveCanvasZone(frame2, {
-        focusedAgentId: this.focus.focusedAgentId(),
-        handles: this.handles,
-        snapshots: this.snapshots,
-        worldPaths: this.worlds.paths,
-        debug: this.debug,
-        components: this.components,
-        handlers: this.handlers
-      }),
-      inspectorZone: renderActiveInspectorZone(frame2, {
-        handles: this.handles,
-        snapshots: this.snapshots,
-        inspectorHandlers: this.handlers.inspector
-      }),
+      canvasZone,
+      inspectorZone,
       actionNotice: this.actionNotice,
       onDismissActionNotice: (cx) => this.focus.activateTarget({ kind: "notice-dismiss" }, "pointer", cx, {
         stopId: "shell:notice",
@@ -82686,6 +82870,7 @@ var SimianSpace = class extends View {
       }),
       focusHintText: this.focus.resolveHint(focusPath),
       modalZone,
+      ...buildHudOverlay !== void 0 ? { buildHudOverlay } : {},
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx)
     }).id("simian-space-root").key_context(FOCUS_KEY_CONTEXT).tab_index(0).when(rootHandle !== null, (el) => rootHandle ? el.track_focus(rootHandle) : el).on_action(ACTION_FOCUS_NEXT, (_e, cx) => this.focus.handleTabAction("next", cx)).on_action(ACTION_FOCUS_PREV, (_e, cx) => this.focus.handleTabAction("prev", cx)).on_action(ACTION_ESCAPE, (_e, cx) => this.focus.handleEscapeAction(cx)).on_mouse_down("left", (e, cx) => this.onRootMouseDown(e, cx)).on_key_down((e, cx) => this.focus.handleKeyDown(e, cx)).on_key_up((e) => this.focus.handleKeyUp(e)).on_size_change((size2, cx) => this.handleResize(size2.width, size2.height, cx));
   }

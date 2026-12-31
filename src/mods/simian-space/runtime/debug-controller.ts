@@ -175,6 +175,16 @@ export class DebugController {
   private activeOnScreen = false;
   private reducedMotion = false;
 
+  /** True when the native FPS HUD (and shell render-time meter) is enabled across screens. */
+  isFpsHudEnabled(): boolean {
+    return this.state.showFps;
+  }
+
+  /** Builds the native host FPS monitor element (kept in runtime/ to satisfy view import rules). */
+  renderFpsMonitor(): NativeElement {
+    return fps_monitor();
+  }
+
   ensureReady(cx: Context | AsyncContext): void {
     this.activeOnScreen = true;
     if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
