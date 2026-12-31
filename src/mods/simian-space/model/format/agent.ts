@@ -18,6 +18,14 @@ import {
 
 export const TERMINAL_AGE_TOOLTIP = 'Age of the terminal, not of the conversation';
 
+export function hasTokenRate({ rates }: Pick<Body, 'rates'>): boolean {
+  return (
+    !!rates &&
+    (rates.readPerMin !== null || rates.writtenPerMin !== null) &&
+    !!(rates.rateCovered || rates.readPerMin || rates.writtenPerMin)
+  );
+}
+
 /**
  * Formats a token count compactly (`1.2M`, `168k`, `512`), clamping negatives
  * to `'0'`.
@@ -300,7 +308,7 @@ export function hasReportedContext(
 
 /** Separates reported body resource/account fields from wholly absent measurements. */
 export function summarizeBodyMeasurements(
-  body: Pick<Body, 'account' | 'contextUsed' | 'contextCapacity' | 'rateLabel' | 'modelSizeLabel'>,
+  body: Pick<Body, 'account' | 'contextUsed' | 'contextCapacity' | 'rates' | 'modelSizeLabel'>,
   usage: 'off' | 'on' = 'on',
 ): {
   hasAccount: boolean;
@@ -312,7 +320,7 @@ export function summarizeBodyMeasurements(
 } {
   const hasAccount = body.account !== null && body.account.trim().length > 0;
   const hasContext = isReportedContext(body.contextUsed, body.contextCapacity);
-  const hasRate = body.rateLabel !== null && body.rateLabel.trim().length > 0;
+  const hasRate = hasTokenRate(body);
   const hasModelSize = body.modelSizeLabel !== null && body.modelSizeLabel.trim().length > 0;
   const absent: string[] = [];
   if (!hasAccount) absent.push('account');

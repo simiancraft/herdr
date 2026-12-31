@@ -6,11 +6,11 @@
 import { isHostUnavailable } from '../select/availability.ts';
 import type { SnapshotIndex } from '../select/snapshot-index.ts';
 import type { Body, SimianSpaceSnapshot } from '../types.ts';
-import { formatTokens, hasReportedContext } from './agent.ts';
+import { formatTokens, hasReportedContext, hasTokenRate } from './agent.ts';
 import { formatCountNoun } from './grammar.ts';
 
 export const AGENT_USAGE_SWITCH_ID = 'settings-agent-usage-switch';
-export const AGENT_USAGE_SWITCH_LABEL = 'Token and context numbers';
+export const AGENT_USAGE_SWITCH_LABEL = 'Read session records';
 export const AGENT_USAGE_OFF_TOOLTIP = 'Token numbers are off · Click to open Settings > Data';
 export const AGENTS_USAGE_OFF_BANNER = 'Token numbers are off. Switch on in Settings';
 export const AGENT_USAGE_SAVE_ERROR_MESSAGE =
@@ -218,12 +218,7 @@ export function contextShare(body: Body) {
 
 export function totalRate(body: Body) {
   const r = body.rates;
-  if (
-    !r ||
-    (r.readPerMin === null && r.writtenPerMin === null) ||
-    !(r.rateCovered || r.readPerMin || r.writtenPerMin)
-  )
-    return null;
+  if (!(r && hasTokenRate(body))) return null;
   return (r.readPerMin ?? 0) + (r.writtenPerMin ?? 0);
 }
 
@@ -243,19 +238,26 @@ export function usageText(body: Body) {
       ? Math.max(0, r.readPerMin - r.readCachedPerMin)
       : null;
   const split = `New ${rateText(fresh, r?.rateCovered)} · From cache ${rateText(r?.readCachedPerMin ?? null, r?.rateCovered)}`;
-  const summary =
-    r && !r.rateCovered && r.readPerMin !== null && r.writtenPerMin !== null
-      ? `At least ${rateText(r.readPerMin)} read · ${rateText(r.writtenPerMin)} written`
-      : r
-        ? `Read ${read} · Written ${written}`
-        : (body.rateLabel ?? 'Not reported');
+  const missing = 'Read · Written not reported';
+  if (!hasTokenRate(body))
+    return { context, summary: missing, compact: missing, tip: `${context}\n${missing}` };
+  const lower =
+    r &&
+    !r.rateCovered &&
+    r.readPerMin !== null &&
+    r.writtenPerMin !== null &&
+    r.readPerMin > 0 &&
+    r.writtenPerMin > 0;
+  const summary = lower
+    ? `At least ${rateText(r.readPerMin)} read · ${rateText(r.writtenPerMin)} written / min`
+    : `Read ${read} · Written ${written} / min`;
+  const compact = lower
+    ? `Read ≥${rateText(r.readPerMin)} · Written ≥${rateText(r.writtenPerMin)} / min`
+    : summary;
   return {
     context,
     summary,
-    compact:
-      r && !r.rateCovered && r.readPerMin !== null && r.writtenPerMin !== null
-        ? `Read ≥${rateText(r.readPerMin)} · Written ≥${rateText(r.writtenPerMin)}`
-        : summary,
+    compact,
     tip: `${context}\n${summary}\n${split}\nTokens per minute over the last five minutes`,
   };
 }
@@ -311,12 +313,8 @@ function rateText(rate: number | null, covered = true): string {
   );
 }
 
-function bodyReportsUsage(
-  body: Pick<Body, 'contextUsed' | 'contextCapacity' | 'rateLabel'>,
-): boolean {
-  return (
-    hasReportedContext([body]) || (body.rateLabel !== null && body.rateLabel.trim().length > 0)
-  );
+function bodyReportsUsage(body: Pick<Body, 'contextUsed' | 'contextCapacity' | 'rates'>): boolean {
+  return hasReportedContext([body]) || hasTokenRate(body);
 }
 
 function classifyAgentRecordFamily(

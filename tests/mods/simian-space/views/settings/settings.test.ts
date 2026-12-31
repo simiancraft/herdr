@@ -402,7 +402,8 @@ describe('Settings screen and sections', () => {
       const dataText = collectText(findById(root, 'settings-data-scroll') as RecordedNode).join(
         ' ',
       );
-      expect(dataText).toContain('Token and context numbers');
+      expect(dataText).toContain('Read session records');
+      expect(dataText).toContain('finished turns, and when agents messaged each other');
       expect(dataText).toContain('256 KB blocks');
       expect(dataText).toContain('never leave the filter script');
       expect(dataText).toContain('shared background service');
@@ -454,7 +455,7 @@ describe('Settings screen and sections', () => {
       for (let i = 0; i < 16; i += 1) {
         tabNext?.({ action: 'simian-space:focus-next' }, cx);
         root = view.render();
-        if (collectText(root).some((s) => s.includes('Token and context numbers ·'))) {
+        if (collectText(root).some((s) => s.includes('Read session records ·'))) {
           landedOnSwitch = true;
           break;
         }

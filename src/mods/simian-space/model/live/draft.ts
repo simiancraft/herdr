@@ -477,7 +477,6 @@ function makeBody(base: LiveBodyBase): Body {
     lastActionAtMs: null,
     blockedKind: base.blockedKind,
     blockedRequest: base.blockedRequest,
-    rateLabel: null,
     intensity: null,
     contextUsed: null,
     contextCapacity: null,

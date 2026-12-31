@@ -53,7 +53,7 @@ export interface UsageExecResult {
   readonly stderr: string;
 }
 
-export interface RecentAnswerTokens {
+interface RecentAnswerTokens {
   readonly atMs: number;
   readonly outputTokens: number;
   readonly newInputTokens: number | null;
@@ -941,36 +941,6 @@ export function formatPerMinuteTokenRate(
   return `${prefix}${formatTokens(perMin)}/min`;
 }
 
-/**
- * Formats the 5-minute output token rate (`'38 tok/s out (5m)'`, `'2.4 tok/s out (5m)'`,
- * `'0 tok/s out (5m)'`, or `'at least 38 tok/s out (5m)'` when uncovered) from deduplicated
- * per-answer output token readings.
- */
-export function formatOutputRateLabel(
-  recentAnswers: readonly RecentAnswerTokens[],
-  nowMs: number,
-  windowCovered = true,
-): string {
-  const windowStart = nowMs - AGENT_USAGE_RATE_WINDOW_MS;
-  const windowEnd = nowMs + FUTURE_SKEW_TOLERANCE_MS;
-  let totalOutputTokens = 0;
-  for (const ans of recentAnswers) {
-    if (ans.atMs >= windowStart && ans.atMs <= windowEnd && ans.outputTokens > 0) {
-      totalOutputTokens += ans.outputTokens;
-    }
-  }
-  const prefix = windowCovered ? '' : 'at least ';
-  if (totalOutputTokens <= 0) {
-    return `${prefix}0 tok/s out (5m)`;
-  }
-  const perSec = totalOutputTokens / (AGENT_USAGE_RATE_WINDOW_MS / 1000);
-  if (perSec >= 10) {
-    return `${prefix}${Math.round(perSec)} tok/s out (5m)`;
-  }
-  const rounded = Math.max(0.1, Number(perSec.toFixed(1)));
-  return `${prefix}${rounded} tok/s out (5m)`;
-}
-
 /** Projects one terminal's stored reading and `createdMs` onto `LiveBodyUsageOverlay` at `nowMs`. */
 export function projectBodyUsageOverlay(
   record: ParsedPidUsageRecord | undefined,
@@ -988,7 +958,6 @@ export function projectBodyUsageOverlay(
       readCachedPerMin: null,
       writtenPerMin: null,
       rateCovered: true,
-      rateLabel: null,
     };
   }
   const rates = computeOverlayTokenRates(
@@ -1005,7 +974,6 @@ export function projectBodyUsageOverlay(
     readCachedPerMin: rates.readCachedPerMin,
     writtenPerMin: rates.writtenPerMin,
     rateCovered: rates.rateCovered,
-    rateLabel: formatOutputRateLabel(record.recentAnswers, nowMs, covered),
   };
 }
 

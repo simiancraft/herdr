@@ -36,7 +36,6 @@ const bodies = [
     software: 'Claude',
     modelName: 'claude',
     status: 'working' as const,
-    rateLabel: '30 tok/s',
     rates: { readPerMin: 1000, readCachedPerMin: 900, writtenPerMin: 1800, rateCovered: true },
   },
   { ...original, id: 'other', software: null, modelName: null, status: 'unknown' as const },
@@ -177,7 +176,6 @@ test('Tokens sums Read and Written. Context sorts by share and missing values st
     id: 'none',
     contextUsed: null,
     contextCapacity: null,
-    rateLabel: null,
     rates: { readPerMin: null, readCachedPerMin: null, writtenPerMin: null, rateCovered: false },
   };
   const sample = indexSnapshot({ ...demo, bodies: [unreported, full, high] });
@@ -199,6 +197,9 @@ test('Tokens sums Read and Written. Context sorts by share and missing values st
   expect(usageText(high).context).not.toContain('nearly full');
   expect(usageText(high).tip).toContain('New 4k · From cache 32k');
   expect(usageText(full).summary.toLowerCase()).toContain('at least');
+  expect(usageText(unreported).summary).toBe('Read · Written not reported');
+  expect(usageText(high).compact).toBe('Read 36k · Written 2k / min');
+  expect(usageText(full).compact).toContain('/ min');
   expect(usageSummary([unreported]).written).toBe('Not reported');
   expect(usageSummary([{ ...high, rates: { ...high.rates, writtenPerMin: 0 } }]).written).toBe('0');
   const off = { ...sample, usage: 'off' as const };

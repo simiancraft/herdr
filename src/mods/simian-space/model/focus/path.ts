@@ -398,7 +398,7 @@ function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void
         {
           id: AGENT_USAGE_SWITCH_ID,
           target: { kind: 'toggle-agent-usage' },
-          hint: `${AGENT_USAGE_SWITCH_LABEL} · Read token counts and context windows from agent session records`,
+          hint: `${AGENT_USAGE_SWITCH_LABEL} · Tokens, context, finished turns, and messages between agents`,
         },
       ];
       if (input.agentUsageSaveFailed === true) {

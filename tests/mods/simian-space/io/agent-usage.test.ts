@@ -14,7 +14,6 @@ import {
   AGENT_USAGE_TAIL_BYTES,
   AgentUsagePoller,
   type AgentUsagePollerDeps,
-  formatOutputRateLabel,
   formatPerMinuteTokenRate,
   type HcTerminalMeta,
   loadAgentUsageEnabled,
@@ -23,7 +22,6 @@ import {
   parseAgentUsageStdout,
   parseHcGetTerminalMeta,
   projectBodyUsageOverlay,
-  type RecentAnswerTokens,
   resolveAgentUsageConfigPath,
   saveAgentUsageEnabled,
   type UsageExecResult,
@@ -522,20 +520,19 @@ describe('io/agent-usage sh filter and record isolation', () => {
     expect([...parsed.keys()].sort((a, b) => a - b)).toEqual([4101, 5101]);
 
     // Claude 4101: context comes from req-main-2 (45,000, NOT sidechain 8,080 and NOT ancient 999,999),
-    // contextCapacity is null (no guessed window), and 5m output tokens = 300 (deduped) + 600 (sidechain) = 900 -> 3 tok/s.
+    // contextCapacity is null (no guessed window), and 5m output tokens = 300 (deduped) + 600 (sidechain) = 900, or 180 per minute.
     const claudeRec = parsed.get(4101);
     expect(claudeRec?.contextUsed).toBe(45_000);
     expect(claudeRec?.contextCapacity).toBeNull();
-    const claudeAnswers: readonly RecentAnswerTokens[] = claudeRec?.recentAnswers ?? [];
-    expect(formatOutputRateLabel(claudeAnswers, nowMs)).toBe('3 tok/s out (5m)');
+    expect(projectBodyUsageOverlay(claudeRec, null, true, nowMs).writtenPerMin).toBe(180);
 
     // Codex 5101: context = 110,500, capacity = 258,400 (from own rollout only!),
-    // 5m output tokens = 1,500 (own deduped) + 600 (sub1) + 900 (sub2) = 3,000 -> 10 tok/s.
+    // 5m output tokens = 1,500 (own deduped) + 600 (sub1) + 900 (sub2) = 3,000, or 600 per minute.
     const codexRec = parsed.get(5101);
     expect(codexRec?.contextUsed).toBe(110_500);
     expect(codexRec?.contextCapacity).toBe(258_400);
     expect(codexRec?.windowCovered).toBe(true);
-    expect(formatOutputRateLabel(codexRec?.recentAnswers ?? [], nowMs)).toBe('10 tok/s out (5m)');
+    expect(projectBodyUsageOverlay(codexRec, null, true, nowMs).writtenPerMin).toBe(600);
   });
 
   test('reads 3 MB within 5m for the full sum, flags 20 MB within 5m as at least, extracts new/cached input with null for missing fields, and leaks zero markers or lengths', () => {
@@ -618,8 +615,8 @@ describe('io/agent-usage sh filter and record isolation', () => {
 
     // 2. PID 6102 (Claude): ~20.5 MB written entirely within the last 5 minutes (-240s .. -5s).
     //    Put 10 answers in the early 12 MB (unreachable beyond the 8 MB per-record cap) and
-    //    5 answers in the final 7 MB (each Read = 12,000 -> 60,000 total in tail = 12k/min; Written = 18,000 -> 60 tok/s).
-    //    Must emit windowCovered = false (0) -> "at least 12k/min" and "at least 60 tok/s out (5m)"!
+    //    5 answers in the final 7 MB (each Read = 12,000 -> 60,000 total in tail = 12k/min; Written = 18,000 or 3,600 per minute).
+    //    Must emit windowCovered = false (0) -> "at least 12k/min" and "at least 3.6k/min".
     writeProcStat(procRoot, 6102, { comm: 'claude', startTicks: '610200' });
     writeFileSync(
       join(homeDir, '.claude', 'sessions', '6102.json'),
@@ -779,8 +776,8 @@ describe('io/agent-usage sh filter and record isolation', () => {
     expect(overlay20mb.readPerMin).toBe(12_000);
     expect(overlay20mb.readCachedPerMin).toBe(10_000);
     expect(overlay20mb.writtenPerMin).toBe(3_600);
-    expect(overlay20mb.rateLabel).toBe('at least 60 tok/s out (5m)');
-    expect(reportedTokenRate({ rateLabel: overlay20mb.rateLabel })).toBe(60);
+    expect(overlay20mb.rateCovered).toBe(false);
+    expect(reportedTokenRate({ rates: overlay20mb })).toBe(60);
     expect(formatPerMinuteTokenRate(60_000, overlay20mb.rateCovered)).toBe('at least 12k/min');
 
     // Verify 0 answers in 5m on a covered record reports 0 (not null), while missing record reports null!
@@ -1020,25 +1017,25 @@ describe('io/agent-usage poller, switch, Windows fallback, and view projection',
     const codexBody = snap.bodies.find((b) => b.address === 'east/t2');
     const winBody = snap.bodies.find((b) => b.address === 'win-box/t3');
 
-    // Claude: contextUsed = 142,000, contextCapacity = null (no guessed window), rate = 38 tok/s out (5m), createdMs set.
+    // Claude: contextUsed = 142,000, contextCapacity = null (no guessed window), rate = 2,280 per minute.
     expect(claudeBody?.contextUsed).toBe(142_000);
     expect(claudeBody?.contextCapacity).toBeNull();
-    expect(claudeBody?.rateLabel).toBe('38 tok/s out (5m)');
+    expect(claudeBody?.rates?.writtenPerMin).toBe(2280);
     expect(claudeBody?.createdMs).toBe(nowMs - 7_200_000 - 10_000);
     expect(hasReportedContext([claudeBody as NonNullable<typeof claudeBody>])).toBe(true);
     expect(summarizeBodyMeasurements(claudeBody as NonNullable<typeof claudeBody>).hasContext).toBe(
       true,
     );
 
-    // Codex: contextUsed = 129,200, contextCapacity = 258,400 (50%), rate = 18 tok/s out (5m).
+    // Codex: contextUsed = 129,200, contextCapacity = 258,400 (50%), rate = 1,080 per minute.
     expect(codexBody?.contextUsed).toBe(129_200);
     expect(codexBody?.contextCapacity).toBe(258_400);
-    expect(codexBody?.rateLabel).toBe('18 tok/s out (5m)');
+    expect(codexBody?.rates?.writtenPerMin).toBe(1080);
 
     // Windows machine: cleanly Not reported.
     expect(winBody?.contextUsed).toBeNull();
     expect(winBody?.contextCapacity).toBeNull();
-    expect(winBody?.rateLabel).toBeNull();
+    expect(winBody?.rates?.writtenPerMin).toBeNull();
 
     // Local Windows platform also skips sh exec cleanly.
     platform = 'windows';
@@ -1531,10 +1528,10 @@ describe('io/agent-usage poller, switch, Windows fallback, and view projection',
       { atMs: nowMs - 1_200_000, rawSender: null },
     ]);
 
-    // Codex 8101 had zero token_count lines, so latestAtMs is null (no fake 0 tok/s!) while own talk is reported.
+    // Codex 8101 had zero token_count lines, so latestAtMs is null (missing output is unknown).
     const codexRec = parsed.get(8101);
     expect(codexRec?.latestAtMs).toBeNull();
-    expect(projectBodyUsageOverlay(codexRec, null, true, nowMs).rateLabel).toBeNull();
+    expect(projectBodyUsageOverlay(codexRec, null, true, nowMs).writtenPerMin).toBeNull();
     expect(codexRec?.recentTalks).toEqual([{ atMs: nowMs - 4_000_000, rawSender: 't5' }]);
   });
 

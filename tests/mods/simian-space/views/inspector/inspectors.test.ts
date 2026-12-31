@@ -201,7 +201,6 @@ function makeCrossHostSnapshot(): {
     accountInferred: false,
     contextUsed: 42_000,
     contextCapacity: 200_000,
-    rateLabel: null,
     intensity: null,
     pinned: false,
     focused: true,

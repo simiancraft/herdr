@@ -3,6 +3,7 @@ import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture
 import { ART } from '../model/assets.ts';
 import { modelScale } from '../model/body/orbit-rate.ts';
 import { bodyLabel } from '../model/format/agent.ts';
+import { usageText } from '../model/format/usage.ts';
 import type { Body } from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 
@@ -57,7 +58,7 @@ export function closeOrbit(
           .size(size)
           .rounded_full()
           .cursor_pointer()
-          .tooltip(`${bodyLabel(moon)} · ${moon.rateLabel ?? 'Rate not reported'}`),
+          .tooltip(`${bodyLabel(moon)} · ${usageText(moon).compact}`),
         `${zone}-moon-${moon.id}`,
         (_e, cx) => select(moon.id, cx),
       ).child(worlds.planet(moon, size)),

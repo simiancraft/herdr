@@ -1,10 +1,9 @@
 import type { Body } from '../types.ts';
 import { orbitalPeriodMs } from './spec.ts';
 
-export function reportedTokenRate(body: Pick<Body, 'rateLabel' | 'rates'>): number | null {
-  if (body.rates) return body.rates.writtenPerMin === null ? null : body.rates.writtenPerMin / 60;
-  const value = body.rateLabel?.match(/^(?:at least\s+)?(\d+(?:\.\d+)?)\s+tok\/s(?:\s|$)/i)?.[1];
-  return value && Number.isFinite(Number(value)) ? Number(value) : null;
+export function reportedTokenRate(body: Pick<Body, 'rates'>): number | null {
+  const written = body.rates?.writtenPerMin;
+  return written == null ? null : written / 60;
 }
 
 /** Relative cost tiers share a scale for hosts and helpers. They are not prices. */
@@ -30,7 +29,7 @@ export class OrbitPhases {
   begin() {
     this.moving = false;
   }
-  phase(body: Pick<Body, 'id' | 'status' | 'rateLabel'>, now: number, enabled: boolean) {
+  phase(body: Pick<Body, 'id' | 'status' | 'rates'>, now: number, enabled: boolean) {
     const period =
       enabled && body.status === 'working' ? orbitalPeriodMs(reportedTokenRate(body)) : null;
     const prev = this.phases.get(body.id);

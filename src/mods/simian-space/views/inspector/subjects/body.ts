@@ -333,9 +333,6 @@ function renderResourcesSection(
               .child(usageText(planet).tip),
           ),
         )
-        .when(!planet.rates && measurements.hasRate, (el) =>
-          el.child(labelValue(t, { label: 'Token rate', value: planet.rateLabel ?? '' })),
-        )
         .when(measurements.hasModelSize, (el) =>
           el.child(labelValue(t, { label: 'Model size', value: planet.modelSizeLabel ?? '' })),
         )

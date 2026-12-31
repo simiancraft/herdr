@@ -93,7 +93,16 @@ export function renderSettingsDataSection(props: SettingsDataSectionProps): Nati
         .child(usageStatus.enabled ? 'On' : 'Off'),
     );
 
-  const switchCardZones: NativeElement[] = [switchRow];
+  const switchCardZones: NativeElement[] = [
+    switchRow,
+    div()
+      .text_size(TEXT_SIZE.body)
+      .text_color(t.textMuted)
+      .whitespace_normal()
+      .child(
+        'Shows token rates, context usage, finished turns, and when agents messaged each other.',
+      ),
+  ];
   if (usageStatus.saveFailed === true) {
     switchCardZones.push(
       alert(t, {

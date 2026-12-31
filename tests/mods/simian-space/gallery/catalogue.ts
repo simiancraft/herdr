@@ -297,7 +297,6 @@ function makeGalleryBody(overrides: Partial<Body> & { id: string; label: string 
     lastActionAtMs: null,
     blockedKind: null,
     blockedRequest: null,
-    rateLabel: null,
     intensity: null,
     contextUsed: 96_000,
     contextCapacity: 200_000,
