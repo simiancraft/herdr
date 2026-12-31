@@ -152,16 +152,17 @@ describe('components/viewport', () => {
     );
 
     try {
-      const anchor = { x: 185, y: 92 };
-      const worldBefore = screenToWorld(anchor, initial);
+      const localAnchor = { x: 185, y: 92 };
+      const windowPos = { x: 540, y: 560 };
+      const worldBefore = screenToWorld(localAnchor, initial);
       const stageNode = findNodeById(view.root(), 'vp-wheel-stage') as unknown as RecordedNode;
       expect(stageNode.scrollWheel).not.toBeNull();
 
       stageNode.scrollWheel?.(
         {
           delta: { x: 0, y: 120 },
-          position: anchor,
-          local_position: anchor,
+          position: windowPos,
+          local_position: localAnchor,
           modifiers: {},
         },
         makeFakeContext(),
@@ -174,15 +175,15 @@ describe('components/viewport', () => {
       expect(afterZoomIn.zoom).toBeCloseTo(1.25, 6);
 
       const projectedAfterIn = worldToScreen(worldBefore, afterZoomIn);
-      expect(projectedAfterIn.x).toBeCloseTo(anchor.x, 6);
-      expect(projectedAfterIn.y).toBeCloseTo(anchor.y, 6);
+      expect(projectedAfterIn.x).toBeCloseTo(localAnchor.x, 6);
+      expect(projectedAfterIn.y).toBeCloseTo(localAnchor.y, 6);
 
       const stageAfterIn = findNodeById(view.root(), 'vp-wheel-stage') as unknown as RecordedNode;
       stageAfterIn.scrollWheel?.(
         {
           delta: { x: 0, y: -120 },
-          position: anchor,
-          local_position: anchor,
+          position: windowPos,
+          local_position: localAnchor,
           modifiers: {},
         },
         makeFakeContext(),
@@ -194,8 +195,8 @@ describe('components/viewport', () => {
       if (afterZoomOut === undefined) return;
       expect(afterZoomOut.zoom).toBeCloseTo(1, 6);
       const projectedAfterOut = worldToScreen(worldBefore, afterZoomOut);
-      expect(projectedAfterOut.x).toBeCloseTo(anchor.x, 6);
-      expect(projectedAfterOut.y).toBeCloseTo(anchor.y, 6);
+      expect(projectedAfterOut.x).toBeCloseTo(localAnchor.x, 6);
+      expect(projectedAfterOut.y).toBeCloseTo(localAnchor.y, 6);
     } finally {
       view.dispose();
     }

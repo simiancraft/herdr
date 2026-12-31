@@ -29007,6 +29007,8 @@ function toKitWheelEvent(ev, cx) {
     deltaY: ev.delta.y,
     x: ev.position.x,
     y: ev.position.y,
+    localX: ev.local_position?.x,
+    localY: ev.local_position?.y,
     modifiers: toKitModifiers(ev.modifiers),
     stopPropagation: () => cx.stop_propagation()
   };
@@ -57995,6 +57997,18 @@ function stepViewportZoom(transform, factor, anchorScreen, limits) {
   const safeFactor = Number.isFinite(factor) && factor > 0 ? factor : 1;
   return zoomViewportAtPoint(transform, transform.zoom * safeFactor, anchorScreen, limits);
 }
+function applyWheelZoom(transform, event, stageSize, zoomInFactor, limits) {
+  if (!Number.isFinite(event.deltaY) || event.deltaY === 0) {
+    return null;
+  }
+  const baseFactor = Number.isFinite(zoomInFactor) && zoomInFactor > 1 ? zoomInFactor : 1.25;
+  const factor = event.deltaY > 0 ? baseFactor : 1 / baseFactor;
+  const anchor = {
+    x: event.localX !== void 0 && Number.isFinite(event.localX) ? event.localX : stageSize.width / 2,
+    y: event.localY !== void 0 && Number.isFinite(event.localY) ? event.localY : stageSize.height / 2
+  };
+  return stepViewportZoom(transform, factor, anchor, limits);
+}
 function fitBoundsToViewport(contentBounds, viewportSize, options) {
   const padding = Math.max(0, options?.padding ?? DEFAULT_FIT_PADDING);
   const availableW = Math.max(1, viewportSize.width - padding * 2);
@@ -58068,7 +58082,6 @@ var EDGE_CURVE_SAMPLES = 16;
 var ZOOM_STEP_IN = 1.25;
 var ZOOM_STEP_OUT = 1 / ZOOM_STEP_IN;
 var WHEEL_ZOOM_IN = 1.15;
-var WHEEL_ZOOM_OUT = 1 / WHEEL_ZOOM_IN;
 var MIN_NODE_SCREEN_WIDTH = 96;
 var MIN_NODE_SCREEN_HEIGHT = 48;
 var DRAFT_EDGE_STUB_DX = 44;
@@ -58890,15 +58903,16 @@ function handleStagePan(phase, ev, c) {
   c.api.setTransform(next, { reason: "pan", source: "pointer" });
 }
 function handleStageWheel(ev, state, api) {
-  if (state.disabled || ev.deltaY === 0) return;
-  const factor = ev.deltaY < 0 ? WHEEL_ZOOM_IN : WHEEL_ZOOM_OUT;
-  const anchor = {
-    x: Number.isFinite(ev.x) ? ev.x : state.width / 2,
-    y: Number.isFinite(ev.y) ? ev.y : state.height / 2
-  };
-  const current = api.getTransform();
-  api.zoomAt(current.zoom * factor, anchor, { reason: "zoom", source: "pointer" });
+  if (state.disabled) return;
+  const next = applyWheelZoom(
+    api.getTransform(),
+    ev,
+    { width: state.width, height: state.height },
+    WHEEL_ZOOM_IN
+  );
+  if (next === null) return;
   ev.stopPropagation();
+  api.setTransform(next, { reason: "zoom", source: "pointer" });
 }
 function handleStageKeyDown(ev, state, api) {
   if (ev.key === "Escape") {
@@ -83048,14 +83062,17 @@ var viewportPrimitive = definePrimitive({
           }
         },
         wheel: (event, { state, api }) => {
-          if (state.disabled || !Number.isFinite(event.deltaY) || event.deltaY === 0) return;
+          if (state.disabled) return;
+          const next = applyWheelZoom(
+            api.getTransform(),
+            event,
+            { width: state.width, height: state.height },
+            ZOOM_IN_FACTOR,
+            { minZoom: state.minZoom, maxZoom: state.maxZoom }
+          );
+          if (next === null) return;
           event.stopPropagation();
-          const factor = event.deltaY > 0 ? ZOOM_IN_FACTOR : ZOOM_OUT_FACTOR;
-          const anchor = {
-            x: Number.isFinite(event.x) ? event.x : state.width / 2,
-            y: Number.isFinite(event.y) ? event.y : state.height / 2
-          };
-          api.stepZoom(factor, anchor, { reason: "wheel", source: "pointer" });
+          api.setTransform(next, { reason: "wheel", source: "pointer" });
         }
       }
     }),

@@ -478,22 +478,42 @@ describe('components/flow-graph', () => {
       upFn?.({ button: 'left', click_count: 1, position: { x: 140, y: 105 } }, cx);
       view.rerender();
 
-      // Wheel zoom-toward-pointer keeps the world point under cursor pinned.
-      const anchor = { x: 220, y: 140 };
+      // Wheel up (delta.y > 0) zooms IN toward stage-local pointer (not window position), keeping world point pinned.
+      const localAnchor = { x: 220, y: 140 };
+      const windowPos = { x: 500, y: 600 };
       const beforeZoom = controller.call((api) => api.getTransform()) as ViewportTransform;
-      const worldUnderAnchor = screenToWorld(anchor, beforeZoom);
+      const worldUnderAnchor = screenToWorld(localAnchor, beforeZoom);
       const stageNow = findNodeById(
         view.root(),
         'fg-vp-stage',
       ) as unknown as RecordedStageNode | null;
-      stageNow?.scrollWheel?.({ delta: { x: 0, y: -120 }, position: anchor }, cx);
+      stageNow?.scrollWheel?.(
+        { delta: { x: 0, y: 120 }, position: windowPos, local_position: localAnchor },
+        cx,
+      );
       view.rerender();
 
       const afterWheel = controller.call((api) => api.getTransform()) as ViewportTransform;
       expect(afterWheel.zoom).toBeGreaterThan(1);
       const screenAfter = worldToScreen(worldUnderAnchor, afterWheel);
-      expect(screenAfter.x).toBeCloseTo(anchor.x, 5);
-      expect(screenAfter.y).toBeCloseTo(anchor.y, 5);
+      expect(screenAfter.x).toBeCloseTo(localAnchor.x, 5);
+      expect(screenAfter.y).toBeCloseTo(localAnchor.y, 5);
+
+      // Wheel down (delta.y < 0) zooms back out around the same local anchor.
+      const stageZoomed = findNodeById(
+        view.root(),
+        'fg-vp-stage',
+      ) as unknown as RecordedStageNode | null;
+      stageZoomed?.scrollWheel?.(
+        { delta: { x: 0, y: -120 }, position: windowPos, local_position: localAnchor },
+        cx,
+      );
+      view.rerender();
+      const afterWheelOut = controller.call((api) => api.getTransform()) as ViewportTransform;
+      expect(afterWheelOut.zoom).toBeCloseTo(1, 5);
+      const screenAfterOut = worldToScreen(worldUnderAnchor, afterWheelOut);
+      expect(screenAfterOut.x).toBeCloseTo(localAnchor.x, 5);
+      expect(screenAfterOut.y).toBeCloseTo(localAnchor.y, 5);
 
       // Toolbar '+', '-', '100%', and 'Fit' buttons.
       const zoomBeforePlus = afterWheel.zoom;

@@ -37,6 +37,12 @@ export interface FitBoundsOptions extends ViewportLimits {
   readonly padding?: number | undefined;
 }
 
+interface WheelZoomEventInput {
+  readonly deltaY: number;
+  readonly localX?: number | undefined;
+  readonly localY?: number | undefined;
+}
+
 export interface CropRect {
   readonly x: number;
   readonly y: number;
@@ -130,6 +136,36 @@ export function stepViewportZoom(
 ): ViewportTransform {
   const safeFactor = Number.isFinite(factor) && factor > 0 ? factor : 1;
   return zoomViewportAtPoint(transform, transform.zoom * safeFactor, anchorScreen, limits);
+}
+
+/**
+ * Shared scroll-wheel zoom step for spatial stages (`viewport` and `flow-graph`):
+ * - Wheel up (`deltaY > 0` in GPUI) zooms in (`zoomInFactor`); wheel down (`deltaY < 0`) zooms out (`1 / zoomInFactor`).
+ * - Anchors strictly on stage-local coordinates (`localX`, `localY`), falling back to stage center when local coordinates are absent so window offsets never throw content off screen.
+ */
+export function applyWheelZoom(
+  transform: ViewportTransform,
+  event: WheelZoomEventInput,
+  stageSize: ViewportSize,
+  zoomInFactor: number,
+  limits?: ViewportLimits,
+): ViewportTransform | null {
+  if (!Number.isFinite(event.deltaY) || event.deltaY === 0) {
+    return null;
+  }
+  const baseFactor = Number.isFinite(zoomInFactor) && zoomInFactor > 1 ? zoomInFactor : 1.25;
+  const factor = event.deltaY > 0 ? baseFactor : 1 / baseFactor;
+  const anchor: ViewportPoint = {
+    x:
+      event.localX !== undefined && Number.isFinite(event.localX)
+        ? event.localX
+        : stageSize.width / 2,
+    y:
+      event.localY !== undefined && Number.isFinite(event.localY)
+        ? event.localY
+        : stageSize.height / 2,
+  };
+  return stepViewportZoom(transform, factor, anchor, limits);
 }
 
 /**
