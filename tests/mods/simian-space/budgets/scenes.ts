@@ -1,5 +1,5 @@
 /**
- * Canonical definitions of all 37 render-budget scenes, shared between the per-domain
+ * Canonical definitions of all 38 render-budget scenes, shared between the per-domain
  * budget ledger tests and the golden tree-hash suite (`goldens.test.ts`) so both
  * always measure the exact same scenes.
  */
@@ -826,9 +826,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: SVG planet (256/96/32 px, 1280px)',
     scene:
       'Debug screen SVG planet tab with four-world selector, steady glow, weather motion controls, speed and raster-wait readouts, 12-world Seeded worlds row, and computed-pixel comparison',
-    measuredElements: 216,
+    measuredElements: 217,
     ceilingElements: 240,
-    measuredHostCalls: 1528,
+    measuredHostCalls: 1544,
     ceilingHostCalls: 1680,
     virtualViewport: null,
     render: () =>
@@ -853,9 +853,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Motion & Orbits (6 moons, 1280px)',
     scene:
       'Debug screen with occluded orbital ring, 6 distinct generated moons, and 3-way token-rate legend',
-    measuredElements: 129,
+    measuredElements: 130,
     ceilingElements: 142,
-    measuredHostCalls: 1121,
+    measuredHostCalls: 1137,
     ceilingHostCalls: 1250,
     virtualViewport: null,
     render: () =>
@@ -878,11 +878,11 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Debug screen: Stress 20 bodies (1280px)',
     scene:
-      'Debug screen load test with 20 computed-pixel bodies, timings table, and 20 generated 32 px SVG planets',
-    measuredElements: 152,
-    ceilingElements: 160,
-    measuredHostCalls: 874,
-    ceilingHostCalls: 920,
+      'Debug screen load test with 20 computed-pixel bodies, timings table, 20 generated 32 px SVG planets, and Turning load test row',
+    measuredElements: 201,
+    ceilingElements: 220,
+    measuredHostCalls: 1143,
+    ceilingHostCalls: 1260,
     virtualViewport: null,
     render: () =>
       renderDebugTab({
@@ -906,9 +906,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Live sphere (256 px, 1280px)',
     scene:
       'Debug screen Live sphere section with turning LUT-projected 256 px planet, flat equirectangular diffuse map, telemetry, and controls',
-    measuredElements: 83,
+    measuredElements: 84,
     ceilingElements: 86,
-    measuredHostCalls: 802,
+    measuredHostCalls: 818,
     ceilingHostCalls: 820,
     virtualViewport: null,
     render: () =>
@@ -944,6 +944,78 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
           displayAngleDeg: 43,
         },
         liveMapBuilding: false,
+        error: null,
+        reducedMotion: false,
+        fpsMonitorZone: null,
+        onDispatch: noop,
+      }),
+  },
+  {
+    name: 'Debug screen: Turning (256/96/32 px, 1280px)',
+    scene:
+      'Debug screen Turning tab with world/period/depth controls, bake progress bar, readouts, steady glow, and 256/96/32 px turning discs',
+    measuredElements: 109,
+    ceilingElements: 125,
+    measuredHostCalls: 827,
+    ceilingHostCalls: 920,
+    virtualViewport: null,
+    render: () =>
+      renderDebugTab({
+        t,
+        state: {
+          ...debugBaseState,
+          section: 'turning',
+          turningPlaying: true,
+          turningPeriodSec: 20,
+          turningPipelineDepth: 3,
+          showFps: false,
+        },
+        svgPlanets: debugSvgPlanetsFixture,
+        turningDisplayedPaths: {
+          256: 'data/simian-space/planets/turn-b1-256-1.svg',
+          96: 'data/simian-space/planets/turn-b1-96-1.svg',
+          32: 'data/simian-space/planets/turn-b1-32-1.svg',
+        },
+        turningPendingPaths: {
+          256: ['data/simian-space/planets/turn-b1-256-2.svg'],
+          96: [],
+          32: [],
+        },
+        turningTelemetry: {
+          bakeWallMs: 4100,
+          bakeLongestSliceMs: 28.5,
+          bakeCached: false,
+          bakeProgress: 1,
+          baking: false,
+          frameScriptMs: 1.4,
+          filesOnDisk: 22,
+          phase: 0.25,
+          perSize: {
+            256: {
+              loadedHz: 29.8,
+              displayedHz: 20.1,
+              rasterWaitMs: 88.2,
+              sphereMs: 320.4,
+              sphereCached: false,
+            },
+            96: {
+              loadedHz: 30.1,
+              displayedHz: 20.5,
+              rasterWaitMs: 84.1,
+              sphereMs: 41.2,
+              sphereCached: false,
+            },
+            32: {
+              loadedHz: 30.4,
+              displayedHz: 20.8,
+              rasterWaitMs: 82.0,
+              sphereMs: 6.5,
+              sphereCached: false,
+            },
+          },
+        },
+        bundle: debugBundleFixture,
+        stressSurfacePaths: [],
         error: null,
         reducedMotion: false,
         fpsMonitorZone: null,

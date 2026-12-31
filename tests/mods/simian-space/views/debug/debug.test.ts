@@ -618,4 +618,131 @@ describe('views/debug screen', () => {
     expect(findById(stoppedRoot, 'live-sphere-glow-overlay')).toBeNull();
     expect(collectText(stoppedRoot).join(' ')).toContain('Idle  0.0 fps (no timer)');
   });
+
+  test('renderDebugTab Turning section renders bake progress, period/depth controls, multi-depth preloaders, steady glow, and Turning load row', () => {
+    const t = uiTokens();
+    const bundle = makeBundle();
+    const baseState = createInitialDebugState();
+    const svgPlanets = makeSvgPlanets();
+    const actions: DebugAction[] = [];
+    const loadedEvents: Array<{ size: number; path: string }> = [];
+
+    const turningRoot = measureRender(() =>
+      renderDebugTab({
+        t,
+        state: {
+          ...baseState,
+          section: 'turning',
+          svgGlowEnabled: true,
+          turningPlaying: true,
+          turningPeriodSec: 20,
+          turningPipelineDepth: 3,
+        },
+        svgPlanets,
+        turningDisplayedPaths: {
+          256: 'data/simian-space/planets/turn-b1-256-1.svg',
+          96: 'data/simian-space/planets/turn-b1-96-1.svg',
+          32: 'data/simian-space/planets/turn-b1-32-1.svg',
+        },
+        turningPendingPaths: {
+          256: [
+            'data/simian-space/planets/turn-b1-256-2.svg',
+            'data/simian-space/planets/turn-b1-256-3.svg',
+          ],
+          96: [],
+          32: [],
+        },
+        turningTelemetry: {
+          bakeWallMs: 3910,
+          bakeLongestSliceMs: 24.5,
+          bakeCached: false,
+          bakeProgress: 1,
+          baking: false,
+          frameScriptMs: 1.4,
+          filesOnDisk: 22,
+          phase: 0.25,
+          perSize: {
+            256: {
+              loadedHz: 28.4,
+              displayedHz: 19.2,
+              rasterWaitMs: 88.2,
+              sphereMs: 325.4,
+              sphereCached: false,
+            },
+            96: {
+              loadedHz: 29.1,
+              displayedHz: 20.1,
+              rasterWaitMs: 84.5,
+              sphereMs: 42.1,
+              sphereCached: false,
+            },
+            32: {
+              loadedHz: 30.0,
+              displayedHz: 20.8,
+              rasterWaitMs: 81.0,
+              sphereMs: 8.4,
+              sphereCached: false,
+            },
+          },
+        },
+        bundle,
+        stressSurfacePaths: [],
+        error: null,
+        reducedMotion: false,
+        fpsMonitorZone: null,
+        onDispatch: (action: DebugAction) => actions.push(action),
+        onTurningPendingLoaded: (size: number, path: string) => loadedEvents.push({ size, path }),
+      }),
+    ).result;
+
+    expect(findById(turningRoot, 'turning-bake-progress')).not.toBeNull();
+    expect(findById(turningRoot, 'turning-stat-bake')).not.toBeNull();
+    expect(findById(turningRoot, 'turning-stat-sphere')).not.toBeNull();
+    expect(findById(turningRoot, 'turning-stat-rates')).not.toBeNull();
+    expect(findById(turningRoot, 'turning-stat-wait')).not.toBeNull();
+
+    const stack256 = findById(turningRoot, 'turning-planet-stack-256') as RecordedNode;
+    expect(stack256.childNodes.map((n) => n.idName)).toEqual([
+      'turning-planet-glow-256',
+      'turning-planet-preload-256-data/simian-space/planets/turn-b1-256-2.svg',
+      'turning-planet-preload-256-data/simian-space/planets/turn-b1-256-3.svg',
+      'turning-planet-disc-256',
+    ]);
+
+    findById(
+      turningRoot,
+      'turning-planet-preload-256-data/simian-space/planets/turn-b1-256-2.svg',
+    )?.onSizeChange?.({ width: 128, height: 128 }, FAKE_CX);
+    expect(loadedEvents).toEqual([
+      { size: 256, path: 'data/simian-space/planets/turn-b1-256-2.svg' },
+    ]);
+
+    findById(turningRoot, 'turning-world-arid')?.onClick?.({}, FAKE_CX);
+    findById(turningRoot, 'turning-period-6')?.onClick?.({}, FAKE_CX);
+    findById(turningRoot, 'turning-depth-1')?.onClick?.({}, FAKE_CX);
+    findById(turningRoot, 'turning-play-toggle')?.onClick?.({}, FAKE_CX);
+    expect(actions).toEqual([
+      { type: 'set-svg-world', world: 'arid' },
+      { type: 'set-turning-period', periodSec: 6 },
+      { type: 'set-turning-pipeline-depth', depth: 1 },
+      { type: 'toggle-turning-playing' },
+    ]);
+
+    const loadActions: DebugAction[] = [];
+    const stressRoot = measureRender(() =>
+      renderDebugTab({
+        t,
+        state: { ...baseState, section: 'stress', stressCount: 20, turningLoadPlaying: false },
+        bundle,
+        stressSurfacePaths: [],
+        error: null,
+        reducedMotion: false,
+        fpsMonitorZone: null,
+        onDispatch: (action: DebugAction) => loadActions.push(action),
+      }),
+    ).result;
+    expect(findById(stressRoot, 'debug-stress-turning-grid')).not.toBeNull();
+    findById(stressRoot, 'debug-stress-turning-toggle')?.onClick?.({}, FAKE_CX);
+    expect(loadActions).toEqual([{ type: 'toggle-turning-load-playing' }]);
+  });
 });

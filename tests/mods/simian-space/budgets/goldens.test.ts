@@ -256,19 +256,23 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Debug screen: SVG planet (256/96/32 px, 1280px)',
-    '3b88eb91f2d5d28bceceb77a39fde6308069361332c7311a87bfc7e91f63f7ec',
+    '30974ef30731d5156473176d508018dbc077b8d22fda032750732dec45326166',
   ],
   [
     'Debug screen: Motion & Orbits (6 moons, 1280px)',
-    'ac16739fcac03c55451bb56ecf774ad711d6a7122e9204662882679878a555f7',
+    '76990e9206fc1cac1a8ec8881906be27aa89cf4eed18bacda50853cd6a6dd578',
   ],
   [
     'Debug screen: Stress 20 bodies (1280px)',
-    'b81cbc40425fc71c2bb51867894c7486d27b2ae85307d556b11a3b114a8888f6',
+    'c08203b50d177e699674f5a8291e99e4f68ead4c6a07859f795f0e6f5dc6bd97',
   ],
   [
     'Debug screen: Live sphere (256 px, 1280px)',
-    '4deb448b6295001ec5e98bf5835f50c02279911315f565005913dcf959b69ea9',
+    '030aec33239bd27cb15997a93e3ef936befb4ea6eeaaa897b3130874e33f2364',
+  ],
+  [
+    'Debug screen: Turning (256/96/32 px, 1280px)',
+    'c7ecd71c7202528c41a4aa06333a8cb50711c241d2515272ecc7a53e21b33fd9',
   ],
   [
     'Gallery: generatedBody variants',
@@ -276,7 +280,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
 ]);
 
-describe('golden element-tree hashes (all 37 budget scenes)', () => {
+describe('golden element-tree hashes (all 38 budget scenes)', () => {
   test('every budget scene has a recorded golden hash', () => {
     expect(GOLDEN_HASHES.size).toBe(ALL_BUDGET_SCENES.length);
   });

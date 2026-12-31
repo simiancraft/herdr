@@ -8,14 +8,21 @@
  */
 
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr provides bare 'fs/promises' rather than 'node:fs/promises'.
-import { mkdir, unlink, writeFile } from 'fs/promises';
-import { appHome, checking } from 'herdr';
+import { mkdir, readdir, unlink, writeFile } from 'fs/promises';
+import { appHome, checking, readTextFile } from 'herdr';
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr provides bare 'path' rather than 'node:path'.
 import { join } from 'path';
 import { nowPerfMs } from '../model/body/spec.ts';
 import {
+  type BakedPlanetFramePaths,
+  type BakedSpherePaths,
+  type BakedSphereResult,
+  type BakedTexturePaths,
   generateHostPlanetGlowSvg,
   generateHostPlanetSvg,
+  generateHostTurningFrameSvg,
+  hashPlanetDefinition,
+  type PlanetTextureBakeResult,
   SVG_PLANET_SIZES,
   SVG_SEEDED_TILE_SIZE_PX,
   type SvgLoadTestMode,
@@ -24,10 +31,12 @@ import {
   type SvgPlanetLoadTestResult,
   type SvgPlanetSizePx,
   type SvgSeededPageResult,
+  startPlanetSphereBake,
 } from '../model/body/svg-planet-adapter.ts';
 
 const PLANETS_REL_DIR = 'data/simian-space/planets';
 const MAX_KEPT_MOTION_FILES_PER_SIZE = 4;
+const BAKED_INDEX_FILE = 'baked-index.json';
 
 export interface WrittenWeatherFrame {
   readonly path: string;
@@ -36,12 +45,32 @@ export interface WrittenWeatherFrame {
   readonly bytes: number;
 }
 
+export interface EnsuredBakedSphere {
+  readonly paths: BakedSpherePaths;
+  readonly sphereMs: number;
+  readonly longestSliceMs: number;
+  readonly cached: boolean;
+}
+
+export interface WrittenTurningLoadBatch {
+  readonly batchId: number;
+  readonly paths: readonly string[];
+  readonly generateMs: number;
+  readonly writeMs: number;
+}
+
 export class SvgPlanetAssetStore {
   private dirReady = false;
+  private diskIndexLoaded = false;
+  private readonly knownBakedFiles = new Set<string>();
   private readonly writtenContent = new Map<string, string>();
   private readonly entries = new Map<string, SvgPlanetAssetEntry>();
   private readonly motionRings = new Map<SvgPlanetSizePx, string[]>();
+  private readonly activeTurningFiles = new Set<string>();
+  private readonly activeTurningLoadFiles = new Set<string>();
   private motionSeq = 0;
+  private turningSeq = 0;
+  private turningLoadBatchSeq = 0;
 
   /** Generates and persists the 256, 96, and 32 px still planets and static glows for one world. */
   async prepareHeroPlanets(
@@ -249,7 +278,273 @@ export class SvgPlanetAssetStore {
     for (const ring of this.motionRings.values()) {
       motionCount += ring.length;
     }
-    return this.writtenContent.size + motionCount;
+    return (
+      this.writtenContent.size +
+      motionCount +
+      this.knownBakedFiles.size +
+      this.activeTurningFiles.size +
+      this.activeTurningLoadFiles.size
+    );
+  }
+
+  /**
+   * Checks whether all baked texture PNGs for `def` already exist on disk
+   * (keyed by definition hash) so repeated visits reuse them without rebaking.
+   */
+  async probeBakedTextures(def: SvgPlanetDefinition): Promise<BakedTexturePaths | null> {
+    if (checking()) return null;
+    const dir = await this.ensureDir();
+    await this.loadDiskIndex(dir);
+    const hash = hashPlanetDefinition(def);
+    const names = bakedTextureFileNames(hash);
+    if (
+      this.knownBakedFiles.has(names.surface) &&
+      this.knownBakedFiles.has(names.water) &&
+      this.knownBakedFiles.has(names.clouds)
+    ) {
+      const hasHigh = this.knownBakedFiles.has(names.highClouds);
+      return {
+        surface: join(dir, names.surface),
+        water: join(dir, names.water),
+        clouds: join(dir, names.clouds),
+        ...(hasHigh ? { highClouds: join(dir, names.highClouds) } : {}),
+      };
+    }
+    return null;
+  }
+
+  /** Persists the baked texture PNGs (`surface`, `water`, `clouds`, optional `highClouds`) keyed by definition hash. */
+  async saveBakedTextures(
+    def: SvgPlanetDefinition,
+    textures: PlanetTextureBakeResult,
+  ): Promise<BakedTexturePaths | null> {
+    if (checking()) return null;
+    const dir = await this.ensureDir();
+    const hash = hashPlanetDefinition(def);
+    const names = bakedTextureFileNames(hash);
+    const surfacePath = join(dir, names.surface);
+    const waterPath = join(dir, names.water);
+    const cloudsPath = join(dir, names.clouds);
+    await writeFile(surfacePath, textures.surface);
+    await writeFile(waterPath, textures.water);
+    await writeFile(cloudsPath, textures.clouds);
+    const writtenNames = [names.surface, names.water, names.clouds];
+    let highCloudsPath: string | undefined;
+    if (textures.highClouds !== undefined) {
+      highCloudsPath = join(dir, names.highClouds);
+      await writeFile(highCloudsPath, textures.highClouds);
+      writtenNames.push(names.highClouds);
+    }
+    this.recordBakedFiles(writtenNames);
+    return {
+      surface: surfacePath,
+      water: waterPath,
+      clouds: cloudsPath,
+      ...(highCloudsPath !== undefined ? { highClouds: highCloudsPath } : {}),
+    };
+  }
+
+  /**
+   * Ensures the four static sphere PNGs (`map`, `light`, `air`, `glint`) exist on disk for
+   * `(def, size)`. Reuses existing disk files across visits; otherwise bakes cooperatively in
+   * `sliceBudgetMs` slices via `createPlanetSphereBake`, yielding between slices.
+   */
+  async ensureBakedSphere(
+    def: SvgPlanetDefinition,
+    size: SvgPlanetSizePx,
+    yieldFn: () => Promise<void> = () => Promise.resolve(),
+    sliceBudgetMs = 5,
+  ): Promise<EnsuredBakedSphere | null> {
+    if (checking()) return null;
+    const dir = await this.ensureDir();
+    await this.loadDiskIndex(dir);
+    const hash = hashPlanetDefinition(def);
+    const names = bakedSphereFileNames(hash, size);
+    const paths: BakedSpherePaths = {
+      map: join(dir, names.map),
+      light: join(dir, names.light),
+      air: join(dir, names.air),
+      glint: join(dir, names.glint),
+    };
+    if (
+      this.knownBakedFiles.has(names.map) &&
+      this.knownBakedFiles.has(names.light) &&
+      this.knownBakedFiles.has(names.air) &&
+      this.knownBakedFiles.has(names.glint)
+    ) {
+      return { paths, sphereMs: 0, longestSliceMs: 0, cached: true };
+    }
+    const job = startPlanetSphereBake(def, size);
+    const tStart = nowPerfMs();
+    let longestSliceMs = 0;
+    let done = false;
+    while (!done) {
+      const tSlice = nowPerfMs();
+      done = job.step(sliceBudgetMs).done;
+      longestSliceMs = Math.max(longestSliceMs, nowPerfMs() - tSlice);
+      if (!done) await yieldFn();
+    }
+    const sphere: BakedSphereResult = job.result();
+    const sphereMs = nowPerfMs() - tStart;
+    await writeFile(paths.map, sphere.map);
+    await writeFile(paths.light, sphere.light);
+    await writeFile(paths.air, sphere.air);
+    await writeFile(paths.glint, sphere.glint);
+    this.recordBakedFiles([names.map, names.light, names.air, names.glint]);
+    return { paths, sphereMs, longestSliceMs, cached: false };
+  }
+
+  /** Generates and writes one unique turning frame SVG referencing the baked PNG files on disk. */
+  async writeTurningFrame(
+    def: SvgPlanetDefinition,
+    phase: number,
+    size: SvgPlanetSizePx,
+    paths: BakedPlanetFramePaths,
+  ): Promise<WrittenWeatherFrame | null> {
+    if (checking()) return null;
+    const dir = await this.ensureDir();
+    const hash = hashPlanetDefinition(def);
+    const generated = generateHostTurningFrameSvg(def, phase, size, paths);
+    this.turningSeq += 1;
+    const fileName = `turn-${hash}-${size}-${this.turningSeq}.svg`;
+    const fullPath = join(dir, fileName);
+    const t0 = nowPerfMs();
+    await writeFile(fullPath, generated.svg);
+    const writeMs = nowPerfMs() - t0;
+    const relPath = `${PLANETS_REL_DIR}/${fileName}`;
+    this.activeTurningFiles.add(fileName);
+    return {
+      path: relPath,
+      generateMs: generated.generateMs,
+      writeMs,
+      bytes: generated.bytes,
+    };
+  }
+
+  /** Unlinks one superseded turning frame SVG cleanly (baked PNGs are always kept). */
+  unlinkTurningFrame(relPath: string): void {
+    if (checking() || !this.dirReady) return;
+    const prefix = `${PLANETS_REL_DIR}/`;
+    const fileName = relPath.startsWith(prefix) ? relPath.slice(prefix.length) : relPath;
+    if (!this.activeTurningFiles.has(fileName)) return;
+    this.activeTurningFiles.delete(fileName);
+    const dir = join(appHome(), 'data', 'simian-space', 'planets');
+    unlink(join(dir, fileName)).catch(() => {});
+  }
+
+  /** Unlinks all active Turning-tab motion frame SVGs; baked texture and sphere PNGs stay on disk. */
+  cleanupTurningFrames(): void {
+    if (checking() || !this.dirReady) return;
+    const dir = join(appHome(), 'data', 'simian-space', 'planets');
+    for (const fileName of [...this.activeTurningFiles]) {
+      this.activeTurningFiles.delete(fileName);
+      unlink(join(dir, fileName)).catch(() => {});
+    }
+  }
+
+  /**
+   * Writes a batch of unique 32 px turning frame SVGs for the Turning load test
+   * (1, 20, or 200 planets sharing the 4 baked worlds, each at its own phase).
+   */
+  async writeTurningLoadBatch(
+    items: readonly {
+      readonly def: SvgPlanetDefinition;
+      readonly phase: number;
+      readonly paths: BakedPlanetFramePaths;
+    }[],
+    size: SvgPlanetSizePx,
+    yieldFn: () => Promise<void> = () => Promise.resolve(),
+  ): Promise<WrittenTurningLoadBatch | null> {
+    if (checking()) return null;
+    const dir = await this.ensureDir();
+    this.turningLoadBatchSeq += 1;
+    const batchId = this.turningLoadBatchSeq;
+    const relPaths: string[] = [];
+    let generateMs = 0;
+    let writeMs = 0;
+
+    for (let i = 0; i < items.length; i += 1) {
+      if (i > 0 && i % 16 === 0) {
+        await yieldFn();
+      }
+      const item = items[i];
+      if (item === undefined) continue;
+      const generated = generateHostTurningFrameSvg(item.def, item.phase, size, item.paths);
+      generateMs += generated.generateMs;
+      const fileName = `tload-${size}-${batchId}-${i}.svg`;
+      const t0 = nowPerfMs();
+      await writeFile(join(dir, fileName), generated.svg);
+      writeMs += nowPerfMs() - t0;
+      this.activeTurningLoadFiles.add(fileName);
+      relPaths.push(`${PLANETS_REL_DIR}/${fileName}`);
+    }
+
+    return { batchId, paths: relPaths, generateMs, writeMs };
+  }
+
+  /** Unlinks a completed/superseded batch of load-test turning frame SVGs. */
+  unlinkTurningLoadPaths(relPaths: readonly string[]): void {
+    if (checking() || !this.dirReady) return;
+    const dir = join(appHome(), 'data', 'simian-space', 'planets');
+    const prefix = `${PLANETS_REL_DIR}/`;
+    for (const relPath of relPaths) {
+      const fileName = relPath.startsWith(prefix) ? relPath.slice(prefix.length) : relPath;
+      if (!this.activeTurningLoadFiles.has(fileName)) continue;
+      this.activeTurningLoadFiles.delete(fileName);
+      unlink(join(dir, fileName)).catch(() => {});
+    }
+  }
+
+  /** Unlinks all tracked load-test turning frame SVGs while keeping baked PNGs on disk. */
+  cleanupTurningLoadFrames(): void {
+    if (checking() || !this.dirReady) return;
+    const dir = join(appHome(), 'data', 'simian-space', 'planets');
+    for (const fileName of [...this.activeTurningLoadFiles]) {
+      this.activeTurningLoadFiles.delete(fileName);
+      unlink(join(dir, fileName)).catch(() => {});
+    }
+  }
+
+  private async loadDiskIndex(dir: string): Promise<void> {
+    if (this.diskIndexLoaded) return;
+    this.diskIndexLoaded = true;
+    try {
+      const names = await readdir(dir);
+      for (const name of names) {
+        if (name.startsWith('bake-') || name.startsWith('sphere-')) {
+          this.knownBakedFiles.add(name);
+        }
+      }
+      return;
+    } catch {
+      // Fall back to the manifest file via Herdr's appHome text reader when readdir is outside read_roots.
+    }
+    try {
+      const raw = await readTextFile(join(dir, BAKED_INDEX_FILE));
+      if (typeof raw === 'string' && raw.length > 0) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            if (typeof item === 'string') this.knownBakedFiles.add(item);
+          }
+        }
+      }
+    } catch {
+      // Ignore missing or unreadable manifest; baking will recreate it cleanly.
+    }
+  }
+
+  private recordBakedFiles(fileNames: readonly string[]): void {
+    let changed = false;
+    for (const name of fileNames) {
+      if (!this.knownBakedFiles.has(name)) {
+        this.knownBakedFiles.add(name);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    const indexPath = join(appHome(), 'data', 'simian-space', 'planets', BAKED_INDEX_FILE);
+    writeFile(indexPath, JSON.stringify([...this.knownBakedFiles])).catch(() => {});
   }
 
   private async ensureDir(): Promise<string> {
@@ -273,4 +568,35 @@ export class SvgPlanetAssetStore {
 function assetId(key: string, size: SvgPlanetSizePx): string {
   const safeKey = key.replace(/[^a-zA-Z0-9_-]/g, '_');
   return `${safeKey}-${size}`;
+}
+
+function bakedTextureFileNames(hash: string): {
+  readonly surface: string;
+  readonly water: string;
+  readonly clouds: string;
+  readonly highClouds: string;
+} {
+  return {
+    surface: `bake-${hash}-surface.png`,
+    water: `bake-${hash}-water.png`,
+    clouds: `bake-${hash}-clouds.png`,
+    highClouds: `bake-${hash}-highClouds.png`,
+  };
+}
+
+function bakedSphereFileNames(
+  hash: string,
+  size: SvgPlanetSizePx,
+): {
+  readonly map: string;
+  readonly light: string;
+  readonly air: string;
+  readonly glint: string;
+} {
+  return {
+    map: `sphere-${hash}-${size}-map.png`,
+    light: `sphere-${hash}-${size}-light.png`,
+    air: `sphere-${hash}-${size}-air.png`,
+    glint: `sphere-${hash}-${size}-glint.png`,
+  };
 }

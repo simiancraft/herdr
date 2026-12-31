@@ -16,6 +16,8 @@ import {
   type SvgPlanetSizePx,
   type SvgSeededPageResult,
   type SvgWeatherTelemetry,
+  type TurningLoadTelemetry,
+  type TurningTelemetry,
 } from '../../model/body/svg-planet-adapter.ts';
 import { alert } from '../../ui/alert.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
@@ -29,6 +31,7 @@ import {
 import { renderDebugOrbitStage } from './parts/orbit-stage.ts';
 import { renderDebugStress } from './parts/stress.ts';
 import { renderDebugSvgPlanet } from './parts/svg-planet.ts';
+import { renderDebugTurning } from './parts/turning.ts';
 
 const DEFAULT_LIVE_TELEMETRY: LiveSphereTelemetry = {
   scriptMs: 0,
@@ -53,6 +56,12 @@ export interface DebugTabProps {
   readonly svgPendingPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
   readonly svgTelemetry?: SvgWeatherTelemetry;
   readonly svgLoadTest?: SvgPlanetLoadTestResult | null;
+  readonly turningDisplayedPaths?: Readonly<Record<SvgPlanetSizePx, string | null>>;
+  readonly turningPendingPaths?: Readonly<Record<SvgPlanetSizePx, readonly string[]>>;
+  readonly turningTelemetry?: TurningTelemetry;
+  readonly turningLoadDisplayedPaths?: readonly string[];
+  readonly turningLoadPendingPaths?: readonly string[];
+  readonly turningLoadTelemetry?: TurningLoadTelemetry;
   readonly bundle: GeneratedBodyBundle | null;
   readonly stressSurfacePaths: readonly string[];
   readonly liveCurrFramePath?: string | null;
@@ -67,6 +76,8 @@ export interface DebugTabProps {
   readonly fpsMonitorZone: NativeElement | null;
   readonly onDispatch: (action: DebugAction, cx: Context) => void;
   readonly onSvgPendingLoaded?: (size: SvgPlanetSizePx, path: string, cx: Context) => void;
+  readonly onTurningPendingLoaded?: (size: SvgPlanetSizePx, path: string, cx: Context) => void;
+  readonly onTurningLoadPendingLoaded?: (path: string, cx: Context) => void;
 }
 
 /** Renders the pared-down Debug screen: SVG planet, Live sphere, Moons & Orbits, and Load test. */
@@ -123,7 +134,9 @@ function renderDebugHeader(
           : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps`
         : state.section === 'motion'
           ? `Host-stacked orbital layers · ${state.moonCount} moons`
-          : `Load test · ${state.stressCount} bodies`;
+          : state.section === 'turning'
+            ? `${worldLabel} · ${state.turningPlaying ? `Turning (${state.turningPeriodSec}s, depth ${state.turningPipelineDepth})` : 'Paused'} · ${state.svgGlowEnabled ? 'Glow on' : 'Glow off'}`
+            : `Load test · ${state.stressCount} bodies`;
 
   return h_flex()
     .justify_between()
@@ -190,11 +203,43 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
       reducedMotion,
     });
   }
+  if (state.section === 'turning') {
+    return renderDebugTurning({
+      t,
+      state,
+      svgPlanets: props.svgPlanets ?? null,
+      ...(props.turningDisplayedPaths !== undefined
+        ? { turningDisplayedPaths: props.turningDisplayedPaths }
+        : {}),
+      ...(props.turningPendingPaths !== undefined
+        ? { turningPendingPaths: props.turningPendingPaths }
+        : {}),
+      ...(props.turningTelemetry !== undefined ? { turningTelemetry: props.turningTelemetry } : {}),
+      error,
+      reducedMotion,
+      onDispatch,
+      ...(props.onTurningPendingLoaded !== undefined
+        ? { onPendingLoaded: props.onTurningPendingLoaded }
+        : {}),
+    });
+  }
   return renderDebugStress({
     t,
     state,
     bundle,
     svgLoadTest: props.svgLoadTest ?? null,
+    ...(props.turningLoadDisplayedPaths !== undefined
+      ? { turningLoadDisplayedPaths: props.turningLoadDisplayedPaths }
+      : {}),
+    ...(props.turningLoadPendingPaths !== undefined
+      ? { turningLoadPendingPaths: props.turningLoadPendingPaths }
+      : {}),
+    ...(props.turningLoadTelemetry !== undefined
+      ? { turningLoadTelemetry: props.turningLoadTelemetry }
+      : {}),
+    ...(props.onTurningLoadPendingLoaded !== undefined
+      ? { onTurningLoadPendingLoaded: props.onTurningLoadPendingLoaded }
+      : {}),
     error,
     stressSurfacePaths,
     reducedMotion,

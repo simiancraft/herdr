@@ -5,6 +5,7 @@ import {
   needsLiveTimerSync,
   needsSurfaceRegen,
   needsSvgWeatherTimerSync,
+  needsTurningTimerSync,
   reduceDebugState,
 } from '../../../../../src/mods/simian-space/model/body/debug-state.ts';
 
@@ -112,5 +113,33 @@ describe('debug screen state reducer', () => {
 
     state = reduceDebugState(state, { type: 'step-svg-seed-page', delta: -100 });
     expect(state.svgSeedPageStart).toBe(1);
+  });
+
+  test('Turning tab and Turning load test controls update playback, period, pipeline depth, and FPS HUD', () => {
+    expect(needsTurningTimerSync({ type: 'set-section', section: 'turning' })).toBe(true);
+    expect(needsTurningTimerSync({ type: 'toggle-turning-playing' })).toBe(true);
+    expect(needsTurningTimerSync({ type: 'set-turning-period', periodSec: 6 })).toBe(true);
+    expect(needsTurningTimerSync({ type: 'set-turning-pipeline-depth', depth: 2 })).toBe(true);
+    expect(needsTurningTimerSync({ type: 'toggle-turning-load-playing' })).toBe(true);
+    expect(needsTurningTimerSync({ type: 'toggle-svg-glow' })).toBe(false);
+
+    let state = createInitialDebugState();
+    expect(state.turningPlaying).toBe(true);
+    expect(state.turningPeriodSec).toBe(20);
+    expect(state.turningPipelineDepth).toBe(3);
+    expect(state.turningLoadPlaying).toBe(false);
+
+    state = reduceDebugState(state, { type: 'set-section', section: 'turning' });
+    expect(state.section).toBe('turning');
+    expect(state.showFps).toBe(true);
+
+    state = reduceDebugState(state, { type: 'set-turning-period', periodSec: 6 });
+    state = reduceDebugState(state, { type: 'set-turning-pipeline-depth', depth: 1 });
+    state = reduceDebugState(state, { type: 'toggle-turning-playing' });
+    state = reduceDebugState(state, { type: 'toggle-turning-load-playing' });
+    expect(state.turningPeriodSec).toBe(6);
+    expect(state.turningPipelineDepth).toBe(1);
+    expect(state.turningPlaying).toBe(false);
+    expect(state.turningLoadPlaying).toBe(true);
   });
 });

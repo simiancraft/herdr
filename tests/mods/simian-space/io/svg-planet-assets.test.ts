@@ -3,11 +3,16 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  type BakedPlanetFramePaths,
+  type BakedSpherePaths,
+  type BakedTexturePaths,
   buildSvgLoadTestDefinitions,
   getSvgPlanetDefinition,
+  type PlanetTextureBakeResult,
   type SvgLoadTestMode,
   type SvgPlanetDefinition,
   type SvgPlanetSizePx,
+  startPlanetTextureBake,
 } from '../../../../src/mods/simian-space/model/body/svg-planet-adapter.ts';
 import {
   buildDistinctLoadTestDefinitions,
@@ -65,6 +70,46 @@ const { SvgPlanetAssetStore } = await importMod<{
     } | null>;
     cleanupMotionFrames: () => void;
     diskFileCount: () => number;
+    probeBakedTextures: (def: SvgPlanetDefinition) => Promise<BakedTexturePaths | null>;
+    saveBakedTextures: (
+      def: SvgPlanetDefinition,
+      textures: PlanetTextureBakeResult,
+    ) => Promise<BakedTexturePaths | null>;
+    ensureBakedSphere: (
+      def: SvgPlanetDefinition,
+      size: SvgPlanetSizePx,
+    ) => Promise<{
+      readonly paths: BakedSpherePaths;
+      readonly sphereMs: number;
+      readonly cached: boolean;
+    } | null>;
+    writeTurningFrame: (
+      def: SvgPlanetDefinition,
+      phase: number,
+      size: SvgPlanetSizePx,
+      paths: BakedPlanetFramePaths,
+    ) => Promise<{
+      readonly path: string;
+      readonly generateMs: number;
+      readonly writeMs: number;
+      readonly bytes: number;
+    } | null>;
+    unlinkTurningFrame: (relPath: string) => void;
+    cleanupTurningFrames: () => void;
+    writeTurningLoadBatch: (
+      items: readonly {
+        readonly def: SvgPlanetDefinition;
+        readonly phase: number;
+        readonly paths: BakedPlanetFramePaths;
+      }[],
+      size: SvgPlanetSizePx,
+    ) => Promise<{
+      readonly batchId: number;
+      readonly paths: readonly string[];
+      readonly generateMs: number;
+      readonly writeMs: number;
+    } | null>;
+    cleanupTurningLoadFrames: () => void;
   };
 }>('io/svg-planet-assets.ts');
 
@@ -155,5 +200,70 @@ describe('SvgPlanetAssetStore', () => {
     store.cleanupMotionFrames();
     await new Promise((r) => setTimeout(r, 25));
     expect(readdirSync(planetsDir).filter((name) => name.startsWith('m-')).length).toBe(0);
+  });
+
+  test('persists baked textures and sphere maps by definition hash, reuses them across visits, and cleans up turning frames', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'simian-turning-planets-'));
+    tempDirs.push(home);
+    herdrMock.checking = () => false;
+    herdrMock.appHome = () => home;
+
+    const ocean = getSvgPlanetDefinition('ocean');
+    const store1 = new SvgPlanetAssetStore();
+    expect(await store1.probeBakedTextures(ocean)).toBeNull();
+
+    // Bake small 32 px textures cooperatively and persist them.
+    const handle = startPlanetTextureBake(ocean, 32);
+    while (!handle.step(100).done) {
+      /* advance bake */
+    }
+    const savedTex = await store1.saveBakedTextures(ocean, handle.result());
+    expect(savedTex).not.toBeNull();
+    if (savedTex === null) return;
+    expect(existsSync(savedTex.surface)).toBe(true);
+    expect(existsSync(savedTex.water)).toBe(true);
+    expect(existsSync(savedTex.clouds)).toBe(true);
+    expect(existsSync(savedTex.highClouds ?? '')).toBe(true);
+
+    const sphere1 = await store1.ensureBakedSphere(ocean, 32);
+    expect(sphere1?.cached).toBe(false);
+    expect(existsSync(sphere1?.paths.map ?? '')).toBe(true);
+
+    // Fresh store instance (simulating next visit / reload) reuses baked PNGs from disk without rebaking.
+    const store2 = new SvgPlanetAssetStore();
+    const probed = await store2.probeBakedTextures(ocean);
+    expect(probed).toEqual(savedTex);
+    const sphere2 = await store2.ensureBakedSphere(ocean, 32);
+    expect(sphere2?.cached).toBe(true);
+    expect(sphere2?.sphereMs).toBe(0);
+
+    // Turning frames write unique files, unlink cleanly on cleanup, and leave baked PNGs intact.
+    if (sphere2 === null || probed === null) return;
+    const framePaths: BakedPlanetFramePaths = { ...probed, ...sphere2.paths };
+    const f1 = await store2.writeTurningFrame(ocean, 0.1, 32, framePaths);
+    const f2 = await store2.writeTurningFrame(ocean, 0.2, 32, framePaths);
+    expect(f1?.path).not.toBe(f2?.path);
+    store2.unlinkTurningFrame(f1?.path ?? '');
+
+    const batch = await store2.writeTurningLoadBatch(
+      [
+        { def: ocean, phase: 0.1, paths: framePaths },
+        { def: ocean, phase: 0.6, paths: framePaths },
+      ],
+      32,
+    );
+    expect(batch?.paths.length).toBe(2);
+
+    store2.cleanupTurningFrames();
+    store2.cleanupTurningLoadFrames();
+    await new Promise((r) => setTimeout(r, 25));
+
+    const planetsDir = join(home, 'data', 'simian-space', 'planets');
+    const remaining = readdirSync(planetsDir);
+    expect(remaining.filter((n) => n.startsWith('turn-') || n.startsWith('tload-'))).toHaveLength(
+      0,
+    );
+    expect(remaining.filter((n) => n.startsWith('bake-'))).toHaveLength(4);
+    expect(remaining.filter((n) => n.startsWith('sphere-'))).toHaveLength(4);
   });
 });

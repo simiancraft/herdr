@@ -16,13 +16,17 @@ import {
 import {
   DEFAULT_SVG_PLANET_WORLD,
   DEFAULT_SVG_WEATHER_RATES,
+  DEFAULT_TURNING_PERIOD_SEC,
+  DEFAULT_TURNING_PIPELINE_DEPTH,
   type SvgLoadTestMode,
   type SvgPlanetSizePx,
   type SvgPlanetWorldId,
   type SvgWeatherSpeed,
+  type TurningPeriodSec,
+  type TurningPipelineDepth,
 } from './svg-planet-adapter.ts';
 
-type DebugSection = 'svg-planet' | 'live-sphere' | 'motion' | 'stress';
+type DebugSection = 'svg-planet' | 'live-sphere' | 'motion' | 'stress' | 'turning';
 
 export type DebugStressCount = 1 | 20 | 200;
 
@@ -38,6 +42,10 @@ export interface DebugScreenState {
   readonly svgWeatherRates: Readonly<Record<SvgPlanetSizePx, number>>;
   readonly svgSeedPageStart: number;
   readonly svgLoadMode: SvgLoadTestMode;
+  readonly turningPlaying: boolean;
+  readonly turningPeriodSec: TurningPeriodSec;
+  readonly turningPipelineDepth: TurningPipelineDepth;
+  readonly turningLoadPlaying: boolean;
   readonly moonCount: number;
   readonly stressCount: DebugStressCount;
   readonly stressPulse: boolean;
@@ -64,6 +72,10 @@ export type DebugAction =
     }
   | { readonly type: 'step-svg-seed-page'; readonly delta: number }
   | { readonly type: 'set-svg-load-mode'; readonly mode: SvgLoadTestMode }
+  | { readonly type: 'toggle-turning-playing' }
+  | { readonly type: 'set-turning-period'; readonly periodSec: TurningPeriodSec }
+  | { readonly type: 'set-turning-pipeline-depth'; readonly depth: TurningPipelineDepth }
+  | { readonly type: 'toggle-turning-load-playing' }
   | { readonly type: 'set-seed'; readonly seed: number }
   | { readonly type: 'step-seed'; readonly delta: number }
   | { readonly type: 'set-biome'; readonly biome: GeneratedBodyBiome }
@@ -94,6 +106,10 @@ export function createInitialDebugState(): DebugScreenState {
     svgWeatherRates: { ...DEFAULT_SVG_WEATHER_RATES },
     svgSeedPageStart: 1,
     svgLoadMode: 'presets',
+    turningPlaying: true,
+    turningPeriodSec: DEFAULT_TURNING_PERIOD_SEC,
+    turningPipelineDepth: DEFAULT_TURNING_PIPELINE_DEPTH,
+    turningLoadPlaying: false,
     moonCount: 3,
     stressCount: 20,
     stressPulse: true,
@@ -148,6 +164,19 @@ export function needsSvgWeatherTimerSync(action: DebugAction): boolean {
   );
 }
 
+/** True when `action` changes the Turning tab or Turning load-test timer/pipeline schedule. */
+export function needsTurningTimerSync(action: DebugAction): boolean {
+  return (
+    action.type === 'set-section' ||
+    action.type === 'set-svg-world' ||
+    action.type === 'toggle-turning-playing' ||
+    action.type === 'set-turning-period' ||
+    action.type === 'set-turning-pipeline-depth' ||
+    action.type === 'toggle-turning-load-playing' ||
+    action.type === 'set-stress-count'
+  );
+}
+
 /** Pure state transition for the Debug screen. */
 export function reduceDebugState(state: DebugScreenState, action: DebugAction): DebugScreenState {
   switch (action.type) {
@@ -156,7 +185,11 @@ export function reduceDebugState(state: DebugScreenState, action: DebugAction): 
         ...state,
         section: action.section,
         showFps:
-          action.section === 'stress' || action.section === 'live-sphere' ? true : state.showFps,
+          action.section === 'stress' ||
+          action.section === 'live-sphere' ||
+          action.section === 'turning'
+            ? true
+            : state.showFps,
       };
     case 'set-svg-world':
       return {
@@ -196,6 +229,28 @@ export function reduceDebugState(state: DebugScreenState, action: DebugAction): 
       return {
         ...state,
         svgLoadMode: action.mode,
+      };
+    case 'toggle-turning-playing':
+      return {
+        ...state,
+        turningPlaying: !state.turningPlaying,
+        showFps: !state.turningPlaying ? true : state.showFps,
+      };
+    case 'set-turning-period':
+      return {
+        ...state,
+        turningPeriodSec: action.periodSec,
+      };
+    case 'set-turning-pipeline-depth':
+      return {
+        ...state,
+        turningPipelineDepth: action.depth,
+      };
+    case 'toggle-turning-load-playing':
+      return {
+        ...state,
+        turningLoadPlaying: !state.turningLoadPlaying,
+        showFps: !state.turningLoadPlaying ? true : state.showFps,
       };
     case 'set-seed':
       return {
