@@ -41,10 +41,17 @@ export function buildNeutralGalacticBackdropSkin(t: KitTokens): ComponentSkinPar
         position: 'absolute',
         inset: t.space.s0,
         overflowHidden: true,
-        opacity: t.opacity.transparent,
+        opacity: t.opacity.full,
       },
     },
     layer: {
+      base: {
+        position: 'absolute',
+        inset: t.space.s0,
+        overflowHidden: true,
+      },
+    },
+    shootingStars: {
       base: {
         position: 'absolute',
         inset: t.space.s0,

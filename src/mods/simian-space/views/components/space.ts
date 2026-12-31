@@ -20,6 +20,18 @@ const row = () => h_flex().flex_wrap().items_center().gap(SPACE.s12);
 const stack = () => v_flex().gap(SPACE.s8);
 const moving = (ctx: KitRenderContext) => ctx.anchorVisible !== false && !ctx.reducedMotion;
 
+/** Moves Simian Space's backdrop entry into the Space section and appends the domain entries. */
+export function withSpaceCatalogue(
+  kitEntries: readonly KitCatalogueEntry[],
+  worlds: WorldPictures,
+  meter: DrawingTimes,
+): readonly KitCatalogueEntry[] {
+  const rehomed = kitEntries.map((entry) =>
+    entry.id === 'galactic-backdrop' ? { ...entry, category: 'custom:Space' as const } : entry,
+  );
+  return [...rehomed, ...spaceEntries(worlds, meter)];
+}
+
 /** Each window has its own controls. Pictures and animation use the Agents cache. */
 export function spaceEntries(
   worlds: WorldPictures,

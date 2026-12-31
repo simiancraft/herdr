@@ -423,6 +423,8 @@ export default class SimianSpace extends View {
           ? { tab: 'factories', factoryId: frame.currentFactory?.id ?? null }
           : this.nav.camera,
         this.backgrounds.value,
+        this.viewportWidth,
+        this.viewportHeight,
       ),
       shellProps: buildShellProps(frame, {
         isOverlay: this.modProps.overlay !== null,

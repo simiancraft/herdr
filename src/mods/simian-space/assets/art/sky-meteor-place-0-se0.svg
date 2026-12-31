@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 104" width="180" height="104" role="img" aria-label="Shooting star">
+<defs>
+<linearGradient id="sky-meteor-place-0-se0-wake" gradientUnits="userSpaceOnUse" x1="162" y1="88" x2="12" y2="8">
+<stop stop-color="#a0caff" offset="0" stop-opacity="0.46"/>
+<stop stop-color="#408dff" offset="0.28" stop-opacity="0.22"/>
+<stop stop-color="#408dff" offset="0.72" stop-opacity="0.05"/>
+<stop stop-color="#408dff" offset="1" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="sky-meteor-place-0-se0-core" gradientUnits="userSpaceOnUse" x1="162" y1="88" x2="12" y2="8">
+<stop stop-color="#f4f9ff" offset="0" stop-opacity="0.98"/>
+<stop stop-color="#a0caff" offset="0.18" stop-opacity="0.78"/>
+<stop stop-color="#408dff" offset="0.58" stop-opacity="0.22"/>
+<stop stop-color="#408dff" offset="1" stop-opacity="0"/>
+</linearGradient>
+<radialGradient id="sky-meteor-place-0-se0-coma" cx="50%" cy="50%" r="50%">
+<stop stop-color="#f4f9ff" offset="0" stop-opacity="1"/>
+<stop stop-color="#a0caff" offset="0.24" stop-opacity="0.72"/>
+<stop stop-color="#408dff" offset="0.58" stop-opacity="0.22"/>
+<stop stop-color="#408dff" offset="1" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<polygon points="160.5,90.8 11.9,8.2 12.1,7.8 163.5,85.2" fill="url(#sky-meteor-place-0-se0-wake)"/>
+<polygon points="161.4,89.1 11.9,8.1 12.1,7.9 162.6,86.9" fill="url(#sky-meteor-place-0-se0-core)"/>
+<circle cx="162" cy="88" r="10.5" fill="url(#sky-meteor-place-0-se0-coma)"/>
+<ellipse cx="162" cy="88" rx="6.5" ry="0.65" fill="#f4f9ff" opacity="0.44"/>
+<ellipse cx="162" cy="88" rx="0.65" ry="6.5" fill="#f4f9ff" opacity="0.44"/>
+<circle cx="162" cy="88" r="1.8" fill="#f4f9ff"/>
+</svg>

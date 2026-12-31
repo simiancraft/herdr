@@ -3,8 +3,9 @@
  *
  * Renders stationary procedural SVG skies (`Cinder Veil` and `Cygnus Drift`)
  * with independent localized star glints (zero pixel translation, zero
- * full-window animated layers, zero script per frame), smooth opacity
- * crossfade transitions between presets or seeds, full `reducedMotion`
+ * full-window animated layers, zero script per frame), staggered depth-ordered
+ * transitions (nebula fog -> distant stars -> foreground beacons -> glints), a
+ * dedicated palette-matched periodic shooting-star layer, full `reducedMotion`
  * compliance, and an instrumentable telemetry API.
  */
 
@@ -20,7 +21,7 @@ import {
   definePrimitive,
   type PrimitiveBaseOptions,
 } from '../../define-primitive.ts';
-import type { KitDensity, SkinPartStyle } from '../../skins/contract.ts';
+import type { KitDensity } from '../../skins/contract.ts';
 import {
   type ChangeDetails,
   type ControllerHandle,
@@ -30,15 +31,22 @@ import {
 import {
   computeSkyCoverBox,
   DEFAULT_GLINT_COUNT,
+  DEFAULT_TRANSITION_MS,
   type GalacticGlintSpec,
   type GalacticPlaneSpec,
+  type GalacticTransitionStagePlane,
+  planShootingStar,
   projectGlintBox,
   resolveGalacticPlanes,
+  resolveLayerTransitionPolicy,
+  resolveShootingStarPalette,
+  type ShootingStarPlan,
   selectSkyGlints,
 } from './motion.ts';
 import {
   describeSkyPreset,
   makeSky,
+  type ShootingStarPalette,
   SKY_HEIGHT,
   SKY_WIDTH,
   type SkyName,
@@ -54,6 +62,21 @@ interface GalacticBackdropOutgoing {
   readonly scene: SkyName;
   readonly seed: number | null;
   readonly version: number;
+}
+
+export interface ActiveShootingStar {
+  readonly plan: ShootingStarPlan;
+  readonly phase: 'armed' | 'flying';
+  readonly onMounted?: ((cx: Context) => void) | undefined;
+}
+
+export interface StarRevealBreath {
+  readonly id: number;
+  readonly active: boolean;
+  readonly distantDuration: number;
+  readonly distantDelay: number;
+  readonly foregroundDuration: number;
+  readonly foregroundDelay: number;
 }
 
 export interface GalacticBackdropTelemetry {
@@ -72,6 +95,9 @@ export interface GalacticBackdropTelemetry {
   readonly layerCount: number;
   readonly glintCount: number;
   readonly coloredGlintCount: number;
+  readonly meteorActive: boolean;
+  readonly meteorCount: number;
+  readonly meteorPalette: ShootingStarPalette | null;
   readonly layerPaths: readonly string[];
   readonly glintAssetPath: string;
 }
@@ -96,6 +122,13 @@ export interface GalacticBackdropApi {
   readonly play: () => void;
   readonly pause: () => void;
   readonly completeTransition: () => void;
+  readonly armTransition: () => void;
+  readonly triggerShootingStar: (options?: {
+    readonly palette?: ShootingStarPalette | undefined;
+    readonly trajectoryIndex?: number | undefined;
+  }) => ShootingStarPlan | null;
+  readonly launchShootingStar: (sequence: number) => void;
+  readonly clearShootingStar: (sequence?: number) => void;
   readonly setViewport: (width: number, height: number) => void;
   readonly getTelemetry: () => GalacticBackdropTelemetry;
   readonly generateSvg: (overrides?: SkyOptions) => string;
@@ -126,13 +159,17 @@ export interface GalacticBackdropOptions extends PrimitiveBaseOptions {
   readonly defaultMotion?: GalacticBackdropMotion | undefined;
   /** Number of independent localized star glints when active (defaults to `60`). */
   readonly glintCount?: number | undefined;
-  /** Crossfade duration in milliseconds when switching versions (defaults to `900`). */
+  /** Staggered transition duration in milliseconds when switching skies (defaults to `1080`). */
   readonly transitionMs?: number | undefined;
+  /** Enables the dedicated periodic shooting-star layer when motion is active (defaults to `true`). */
+  readonly shootingStars?: boolean | undefined;
+  /** Optional palette override matching the active place backdrop (`'cinder'`, `'cygnus'`, `'place-0'..'place-3'`). */
+  readonly shootingStarPalette?: ShootingStarPalette | undefined;
   /** Visual framing variant (`'ambient'` edge-to-edge or `'framed'` bordered stage). */
   readonly variant?: GalacticBackdropVariant | undefined;
   /** Density applied to the optional instrumentation HUD. */
   readonly density?: KitDensity | undefined;
-  /** Respects host reduced-motion settings, disabling glint loops and crossfade timers. */
+  /** Respects host reduced-motion settings, disabling glint loops, transitions, and shooting stars. */
   readonly reducedMotion?: boolean | undefined;
   /** Renders an optional skinnable contrast scrim over the starfield. */
   readonly showVeil?: boolean | undefined;
@@ -157,11 +194,15 @@ export interface SkyBlendLayer {
   readonly path: string | null;
   readonly active: boolean;
   readonly duration: number;
+  readonly delay?: number | undefined;
+  readonly easing?: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' | undefined;
   readonly mounted: (cx: Context) => void;
 }
 
 interface GalacticBackdropRenderOptions extends GalacticBackdropOptions {
   readonly baseOverlays?: readonly SkyBlendLayer[] | undefined;
+  readonly starReveal?: StarRevealBreath | null | undefined;
+  readonly activeShootingStar?: ActiveShootingStar | null | undefined;
   readonly id: string;
   readonly instance?: ReturnType<typeof galacticBackdropPrimitive.create> | undefined;
 }
@@ -170,8 +211,11 @@ interface GalacticBackdropState {
   readonly scene: SkyName;
   readonly seed: number | null;
   readonly version: number;
-  readonly outgoing: GalacticBackdropOutgoing | null;
+  readonly outgoing: readonly GalacticBackdropOutgoing[];
+  readonly stageArmed: boolean;
   readonly motion: GalacticBackdropMotion;
+  readonly meteor: { readonly plan: ShootingStarPlan; readonly phase: 'armed' | 'flying' } | null;
+  readonly meteorSequence: number;
   readonly viewportWidth: number | null;
   readonly viewportHeight: number | null;
 }
@@ -189,10 +233,16 @@ interface GalacticBackdropLayerSlotProps extends BaseSlotProps {
 }
 
 const DEFAULT_ASSET_PREFIX = 'mods/simian-space/sky';
-const DEFAULT_TRANSITION_MS = 900;
 const DEFAULT_VIEWPORT_WIDTH = 960;
 const DEFAULT_VIEWPORT_HEIGHT = 540;
 const VIEWPORT_QUANTIZE_STEP = 64;
+const MAX_OUTGOING_STAGES = 2;
+const OPACITY_HIDDEN = 0;
+const OPACITY_VISIBLE = 1;
+const OPACITY_DISTANT_BREATH = 0.56;
+const OPACITY_FOREGROUND_BREATH = 0.42;
+const TRANSITION_CLEANUP_BUFFER_MS = 40;
+const METEOR_CLEANUP_BUFFER_MS = 60;
 
 /** Creates an external imperative controller handle for `galactic-backdrop`. */
 export function createGalacticBackdropController(): GalacticBackdropController {
@@ -224,6 +274,15 @@ export function resolveGalacticGlintAsset(
   return `${assetPrefix}-glint.svg`;
 }
 
+/** Resolves the color-matched diagonal shooting-star sprite asset path. */
+export function resolveGalacticShootingStarAsset(
+  palette: ShootingStarPalette,
+  trajectorySuffix: string,
+  assetPrefix = DEFAULT_ASSET_PREFIX,
+): string {
+  return `${assetPrefix}-meteor-${palette}-${trajectorySuffix}.svg`;
+}
+
 export const galacticBackdropPrimitive = definePrimitive({
   name: 'galactic-backdrop',
   controlled: ['scene', 'seed', 'motion'],
@@ -238,6 +297,8 @@ export const galacticBackdropPrimitive = definePrimitive({
     defaultMotion: 'string',
     glintCount: 'number',
     transitionMs: 'number',
+    shootingStars: 'boolean',
+    shootingStarPalette: 'string',
     variant: 'string',
     reducedMotion: 'boolean',
     showVeil: 'boolean',
@@ -253,30 +314,44 @@ export const galacticBackdropPrimitive = definePrimitive({
     scene: opts.scene ?? opts.defaultScene ?? 'cinder',
     seed: normalizeSeed(opts.seed ?? opts.defaultSeed),
     version: 1,
-    outgoing: null,
+    outgoing: [],
+    stageArmed: true,
     motion: opts.motion ?? opts.defaultMotion ?? 'twinkle',
+    meteor: null,
+    meteorSequence: 0,
     viewportWidth: opts.viewportWidth ?? null,
     viewportHeight: opts.viewportHeight ?? null,
   }),
   sync: (opts: GalacticBackdropOptions, prev: GalacticBackdropState): GalacticBackdropState => {
     const nextScene = opts.scene !== undefined ? opts.scene : prev.scene;
     const nextSeed = opts.seed !== undefined ? normalizeSeed(opts.seed) : prev.seed;
+    const nextMotion = opts.motion !== undefined ? opts.motion : prev.motion;
     const versionChanged = nextScene !== prev.scene || nextSeed !== prev.seed;
-    const canTransition =
-      versionChanged && opts.reducedMotion !== true && resolveTransitionMs(opts.transitionMs) > 0;
+    const reduced = opts.reducedMotion === true;
+    const canTransition = versionChanged && !reduced && resolveTransitionMs(opts.transitionMs) > 0;
+    const allowMeteor = !reduced && nextMotion === 'twinkle' && opts.shootingStars !== false;
+
+    const outgoing = versionChanged
+      ? canTransition
+        ? appendOutgoingStage(prev.outgoing, {
+            scene: prev.scene,
+            seed: prev.seed,
+            version: prev.version,
+          })
+        : []
+      : reduced
+        ? []
+        : prev.outgoing;
 
     return {
       scene: nextScene,
       seed: nextSeed,
       version: versionChanged ? prev.version + 1 : prev.version,
-      outgoing: versionChanged
-        ? canTransition
-          ? { scene: prev.scene, seed: prev.seed, version: prev.version }
-          : null
-        : opts.reducedMotion === true
-          ? null
-          : prev.outgoing,
-      motion: opts.motion !== undefined ? opts.motion : prev.motion,
+      outgoing,
+      stageArmed: versionChanged ? !canTransition : reduced ? true : prev.stageArmed,
+      motion: nextMotion,
+      meteor: allowMeteor ? prev.meteor : null,
+      meteorSequence: prev.meteorSequence,
       viewportWidth: opts.viewportWidth !== undefined ? opts.viewportWidth : prev.viewportWidth,
       viewportHeight: opts.viewportHeight !== undefined ? opts.viewportHeight : prev.viewportHeight,
     };
@@ -295,9 +370,17 @@ export const galacticBackdropPrimitive = definePrimitive({
       const opts = ctx.options();
       const canTransition =
         opts.reducedMotion !== true && resolveTransitionMs(opts.transitionMs) > 0;
+      const prev = ctx.store.get();
       ctx.store.set({
         version: prevVersion + 1,
-        outgoing: canTransition ? { scene: prevScene, seed: prevSeed, version: prevVersion } : null,
+        outgoing: canTransition
+          ? appendOutgoingStage(prev.outgoing, {
+              scene: prevScene,
+              seed: prevSeed,
+              version: prevVersion,
+            })
+          : [],
+        stageArmed: !canTransition,
       });
     };
 
@@ -357,17 +440,69 @@ export const galacticBackdropPrimitive = definePrimitive({
         return true;
       },
       setMotion: (nextMotion) => {
-        ctx.store.set({ motion: nextMotion });
+        ctx.store.set({
+          motion: nextMotion,
+          ...(nextMotion === 'paused' ? { meteor: null } : {}),
+        });
       },
       play: () => {
         ctx.store.set({ motion: 'twinkle' });
       },
       pause: () => {
-        ctx.store.set({ motion: 'paused' });
+        ctx.store.set({ motion: 'paused', meteor: null });
       },
       completeTransition: () => {
-        if (ctx.store.get().outgoing !== null) {
-          ctx.store.set({ outgoing: null });
+        const curr = ctx.store.get();
+        if (curr.outgoing.length > 0 || !curr.stageArmed) {
+          ctx.store.set({ outgoing: [], stageArmed: true });
+        }
+      },
+      armTransition: () => {
+        const curr = ctx.store.get();
+        if (!curr.stageArmed) {
+          ctx.store.set({ stageArmed: true });
+        }
+      },
+      triggerShootingStar: (triggerOpts) => {
+        const opts = ctx.options();
+        const curr = ctx.store.get();
+        if (
+          opts.reducedMotion === true ||
+          curr.motion !== 'twinkle' ||
+          opts.shootingStars === false
+        )
+          return null;
+        const nextSeq = curr.meteorSequence + 1;
+        const palette =
+          triggerOpts?.palette ??
+          opts.shootingStarPalette ??
+          resolveShootingStarPalette(curr.scene);
+        const vw = opts.viewportWidth ?? curr.viewportWidth ?? DEFAULT_VIEWPORT_WIDTH;
+        const vh = opts.viewportHeight ?? curr.viewportHeight ?? DEFAULT_VIEWPORT_HEIGHT;
+        const plan = planShootingStar(nextSeq, vw, vh, palette, triggerOpts?.trajectoryIndex);
+        ctx.store.set({
+          meteor: { plan, phase: 'armed' },
+          meteorSequence: nextSeq,
+        });
+        return plan;
+      },
+      launchShootingStar: (sequence) => {
+        const curr = ctx.store.get();
+        if (
+          curr.meteor !== null &&
+          curr.meteor.plan.sequence === sequence &&
+          curr.meteor.phase === 'armed'
+        ) {
+          ctx.store.set({
+            meteor: { plan: curr.meteor.plan, phase: 'flying' },
+          });
+        }
+      },
+      clearShootingStar: (sequence) => {
+        const curr = ctx.store.get();
+        if (curr.meteor === null) return;
+        if (sequence === undefined || curr.meteor.plan.sequence === sequence) {
+          ctx.store.set({ meteor: null });
         }
       },
       setViewport: (width, height) => {
@@ -395,7 +530,8 @@ export const galacticBackdropPrimitive = definePrimitive({
         'data-seed': String(state.seed ?? describeSkyPreset(state.scene).defaultCatalogSeed),
         'data-version': String(state.version),
         'data-motion': state.motion,
-        'data-transitioning': state.outgoing !== null ? 'true' : 'false',
+        'data-transitioning': state.outgoing.length > 0 ? 'true' : 'false',
+        'data-meteor-active': state.meteor !== null ? 'true' : 'false',
       }),
     }),
     stage: slot<GalacticBackdropStageSlotProps>({
@@ -405,13 +541,14 @@ export const galacticBackdropPrimitive = definePrimitive({
         stageSeed: 'value',
         stageVersion: 'number',
       },
-      attrs: (_state, { id, props }) => ({
+      attrs: (state, { id, props }) => ({
         id: `${id}-stage-v${props.stageVersion}`,
         'data-scene': props.stageScene,
         'data-seed': String(
           props.stageSeed ?? describeSkyPreset(props.stageScene).defaultCatalogSeed,
         ),
         'data-version': String(props.stageVersion),
+        'data-armed': state.stageArmed ? 'true' : 'false',
       }),
     }),
     outgoing: slot<GalacticBackdropStageSlotProps>({
@@ -421,7 +558,7 @@ export const galacticBackdropPrimitive = definePrimitive({
         stageSeed: 'value',
         stageVersion: 'number',
       },
-      present: (state) => state.outgoing !== null,
+      present: (state) => state.outgoing.length > 0,
       attrs: (_state, { id, props }) => ({
         id: `${id}-stage-v${props.stageVersion}`,
         'data-scene': props.stageScene,
@@ -445,25 +582,36 @@ export const galacticBackdropPrimitive = definePrimitive({
         'data-asset': props.assetPath,
       }),
     }),
+    shootingStars: slot<BaseSlotProps>({
+      role: 'presentation',
+      attrs: (state) => ({
+        'data-meteor-active': state.meteor !== null ? 'true' : 'false',
+        'data-meteor-palette': state.meteor !== null ? state.meteor.plan.palette : 'idle',
+      }),
+    }),
     veil: slot<BaseSlotProps>({
       role: 'presentation',
     }),
     hud: slot<BaseSlotProps, { readonly busy: boolean }>({
       role: 'status',
       state: (state) => ({
-        busy: state.outgoing !== null,
+        busy: state.outgoing.length > 0,
       }),
       attrs: (state) => ({
         'aria-label': 'Galactic backdrop telemetry',
         'aria-live': 'polite',
         'data-scene': state.scene,
-        'data-transitioning': state.outgoing !== null ? 'true' : 'false',
+        'data-transitioning': state.outgoing.length > 0 ? 'true' : 'false',
       }),
     }),
   }),
 });
 
-/** Renders the procedural `galactic-backdrop` primitive with independent star glints. */
+/**
+ * Renders the procedural `galactic-backdrop` primitive with staggered
+ * depth-ordered layer transitions, independent star glints, and a dedicated
+ * color-matched periodic shooting-star layer.
+ */
 export function renderGalacticBackdrop(
   context: KitRenderContext | undefined,
   options: GalacticBackdropRenderOptions,
@@ -486,6 +634,7 @@ export function renderGalacticBackdrop(
   const assetPrefix = options.assetPrefix ?? DEFAULT_ASSET_PREFIX;
   const glintAssetPath = resolveGalacticGlintAsset(assetPrefix);
   const requestedGlints = options.glintCount ?? DEFAULT_GLINT_COUNT;
+  const isTransitioning = !effectiveReducedMotion && state.outgoing.length > 0 && transitionMs > 0;
 
   const viewportW =
     options.viewportWidth ?? state.viewportWidth ?? context?.canvasWidth ?? DEFAULT_VIEWPORT_WIDTH;
@@ -495,25 +644,57 @@ export function renderGalacticBackdrop(
     (Math.max(1, Math.round((viewportW * SKY_HEIGHT) / SKY_WIDTH)) || DEFAULT_VIEWPORT_HEIGHT);
   const cover = computeSkyCoverBox(viewportW, viewportH);
 
-  const stageTransitionStyle: SkinPartStyle | undefined =
-    !effectiveReducedMotion && transitionMs > 0
-      ? {
-          transitions: [
-            {
-              property: 'opacity',
-              duration: transitionMs,
-              easing: 'ease-in-out',
-            },
-          ],
-        }
-      : undefined;
+  const applyLayerStagger = (
+    layerEl: NativeElement,
+    planeId: GalacticTransitionStagePlane,
+    direction: 'in' | 'out',
+  ): void => {
+    if (!isTransitioning) return;
+    const policy = resolveLayerTransitionPolicy(planeId, direction, transitionMs);
+    const targetOpacity =
+      direction === 'in'
+        ? state.stageArmed
+          ? OPACITY_VISIBLE
+          : OPACITY_HIDDEN
+        : state.stageArmed
+          ? OPACITY_HIDDEN
+          : OPACITY_VISIBLE;
+    layerEl.opacity(targetOpacity).transition('opacity', {
+      duration: policy.duration,
+      delay: policy.delay,
+      easing: policy.easing,
+    });
+  };
+
+  const applyStarBreath = (layerEl: NativeElement, planeId: GalacticPlaneSpec['id']): void => {
+    const breath = options.starReveal;
+    if (effectiveReducedMotion || isTransitioning || !breath) return;
+    if (planeId === 'distant-stars') {
+      layerEl
+        .opacity(breath.active ? OPACITY_VISIBLE : OPACITY_DISTANT_BREATH)
+        .transition('opacity', {
+          duration: breath.distantDuration,
+          delay: breath.distantDelay,
+          easing: 'ease-out',
+        });
+    } else if (planeId === 'foreground-stars') {
+      layerEl
+        .opacity(breath.active ? OPACITY_VISIBLE : OPACITY_FOREGROUND_BREATH)
+        .transition('opacity', {
+          duration: breath.foregroundDuration,
+          delay: breath.foregroundDelay,
+          easing: 'ease-out',
+        });
+    }
+  };
 
   const buildStageLayers = (
     stageScene: SkyName,
     stageSeed: number | null,
     stageVersion: number,
-    includeGlints: boolean,
+    direction: 'in' | 'out',
   ): NativeElement[] => {
+    const isIncoming = direction === 'in';
     const planes = resolveGalacticPlanes(stageScene);
     const nodes: NativeElement[] = [];
     for (const plane of planes) {
@@ -531,7 +712,7 @@ export function renderGalacticBackdrop(
         cover,
       });
       const contents = [planeContent];
-      if (plane.id === 'base' && includeGlints && !effectiveReducedMotion) {
+      if (plane.id === 'base' && isIncoming && !effectiveReducedMotion) {
         for (const overlay of options.baseOverlays ?? []) {
           const layer = buildStaticPlaneElement({
             domPrefix: `${options.id}-blend-${overlay.id}`,
@@ -539,12 +720,17 @@ export function renderGalacticBackdrop(
               overlay.path ?? resolveGalacticLayerAsset(stageScene, plane, stageSeed, assetPrefix),
             cover,
           })
-            .opacity(overlay.active ? 1 : 0)
-            .transition('opacity', { duration: overlay.duration, easing: 'ease-in-out' });
-          if (!overlay.active)
+            .opacity(overlay.active ? OPACITY_VISIBLE : OPACITY_HIDDEN)
+            .transition('opacity', {
+              duration: overlay.duration,
+              ...(overlay.delay !== undefined ? { delay: overlay.delay } : {}),
+              easing: overlay.easing ?? 'ease-out',
+            });
+          if (!overlay.active) {
             attachSizeObserver(layer, (size, cx) => {
               if (size.width > 0) overlay.mounted(cx);
             });
+          }
           contents.push(layer);
         }
       }
@@ -562,11 +748,15 @@ export function renderGalacticBackdrop(
         children: contents,
       });
       if (layerNode !== null) {
+        applyLayerStagger(layerNode, plane.id, direction);
+        if (isIncoming) {
+          applyStarBreath(layerNode, plane.id);
+        }
         nodes.push(layerNode);
       }
     }
 
-    if (includeGlints && state.motion === 'twinkle' && !effectiveReducedMotion) {
+    if (state.motion === 'twinkle' && !effectiveReducedMotion) {
       const glints = selectSkyGlints(stageScene, stageSeed, requestedGlints);
       if (glints.length > 0) {
         const glintElements: NativeElement[] = [];
@@ -585,6 +775,7 @@ export function renderGalacticBackdrop(
               glintAssetPath: resolveGalacticGlintAsset(assetPrefix, glint.tintSpectrum),
               glint,
               box,
+              animate: isIncoming,
             }),
           );
         }
@@ -602,6 +793,7 @@ export function renderGalacticBackdrop(
           children: glintElements,
         });
         if (glintLayer !== null) {
+          applyLayerStagger(glintLayer, 'glints', direction);
           nodes.push(glintLayer);
         }
       }
@@ -611,6 +803,27 @@ export function renderGalacticBackdrop(
   };
 
   const children: NativeElement[] = [];
+
+  if (!effectiveReducedMotion) {
+    for (const prevStage of state.outgoing) {
+      const outgoingStage = renderPart({
+        instance,
+        context,
+        part: instance.part('outgoing', {
+          id: `v${prevStage.version}`,
+          stageScene: prevStage.scene,
+          stageSeed: prevStage.seed,
+          stageVersion: prevStage.version,
+        }),
+        variant,
+        reducedMotion: effectiveReducedMotion,
+        children: buildStageLayers(prevStage.scene, prevStage.seed, prevStage.version, 'out'),
+      });
+      if (outgoingStage !== null) {
+        children.push(outgoingStage);
+      }
+    }
+  }
 
   const activeStage = renderPart({
     instance,
@@ -623,36 +836,82 @@ export function renderGalacticBackdrop(
     }),
     variant,
     reducedMotion: effectiveReducedMotion,
-    styleOverride: stageTransitionStyle,
-    children: buildStageLayers(state.scene, state.seed, state.version, true),
+    children: buildStageLayers(state.scene, state.seed, state.version, 'in'),
   });
   if (activeStage !== null) {
+    if (isTransitioning && !state.stageArmed) {
+      const targetVersion = state.version;
+      attachSizeObserver(activeStage, (size, cx) => {
+        if (size.width <= 0) return;
+        const curr = instance.getState();
+        if (curr.version !== targetVersion || curr.stageArmed) return;
+        instance.api.armTransition();
+        if (typeof cx.notify === 'function') cx.notify();
+        if (typeof cx.spawn === 'function') {
+          cx.spawn(async (task) => {
+            await task.sleep(transitionMs + TRANSITION_CLEANUP_BUFFER_MS);
+            if (instance.getState().version === targetVersion) {
+              instance.api.completeTransition();
+              if (typeof task.notify === 'function') task.notify();
+            }
+          });
+        }
+      });
+    }
     children.push(activeStage);
   }
 
-  if (state.outgoing !== null && !effectiveReducedMotion) {
-    const outgoingStage = renderPart({
-      instance,
-      context,
-      part: instance.part('outgoing', {
-        id: `v${state.outgoing.version}`,
-        stageScene: state.outgoing.scene,
-        stageSeed: state.outgoing.seed,
-        stageVersion: state.outgoing.version,
+  // Dedicated shooting-star layer (above stars and glints, below contrast veil).
+  const allowShootingStars =
+    !effectiveReducedMotion && state.motion === 'twinkle' && options.shootingStars !== false;
+  const activeMeteor: ActiveShootingStar | null = allowShootingStars
+    ? (options.activeShootingStar ??
+      (state.meteor !== null
+        ? {
+            plan: state.meteor.plan,
+            phase: state.meteor.phase,
+            onMounted: (cx) => {
+              const seq = state.meteor?.plan.sequence;
+              const flightMs = state.meteor?.plan.flightMs ?? 560;
+              if (seq === undefined) return;
+              instance.api.launchShootingStar(seq);
+              if (typeof cx.notify === 'function') cx.notify();
+              if (typeof cx.spawn === 'function') {
+                cx.spawn(async (task) => {
+                  await task.sleep(flightMs + METEOR_CLEANUP_BUFFER_MS);
+                  instance.api.clearShootingStar(seq);
+                  if (typeof task.notify === 'function') task.notify();
+                });
+              }
+            },
+          }
+        : null))
+    : null;
+
+  const shootingStarChildren: NativeElement[] = [];
+  if (activeMeteor !== null) {
+    shootingStarChildren.push(
+      buildShootingStarElement({
+        domPrefix: `${options.id}-meteor-${activeMeteor.plan.sequence}`,
+        assetPath: resolveGalacticShootingStarAsset(
+          activeMeteor.plan.palette,
+          activeMeteor.plan.trajectorySuffix,
+          assetPrefix,
+        ),
+        meteor: activeMeteor,
       }),
-      variant,
-      reducedMotion: effectiveReducedMotion,
-      styleOverride: stageTransitionStyle,
-      children: buildStageLayers(
-        state.outgoing.scene,
-        state.outgoing.seed,
-        state.outgoing.version,
-        false,
-      ),
-    });
-    if (outgoingStage !== null) {
-      children.push(outgoingStage);
-    }
+    );
+  }
+  const shootingStarLayer = renderPart({
+    instance,
+    context,
+    part: instance.part('shootingStars'),
+    variant,
+    reducedMotion: effectiveReducedMotion,
+    children: shootingStarChildren,
+  });
+  if (shootingStarLayer !== null) {
+    children.push(shootingStarLayer);
   }
 
   if (options.showVeil === true) {
@@ -735,22 +994,72 @@ function buildGlintElement(input: {
   readonly glintAssetPath: string;
   readonly glint: GalacticGlintSpec;
   readonly box: ReturnType<typeof projectGlintBox>;
+  readonly animate: boolean;
 }): NativeElement {
   const { box } = input;
-  return image(input.glintAssetPath)
+  const el = image(input.glintAssetPath)
     .id(input.domId)
     .absolute()
     .left(box.left)
     .top(box.top)
     .w(box.size)
     .h(box.size)
-    .opacity(input.glint.fromOpacity)
-    .loop('opacity', {
+    .opacity(input.glint.fromOpacity);
+  if (input.animate) {
+    el.loop('opacity', {
       from: input.glint.fromOpacity,
       to: input.glint.toOpacity,
       period: input.glint.periodMs,
       easing: input.glint.easing,
     });
+  }
+  return el;
+}
+
+function buildShootingStarElement(input: {
+  readonly domPrefix: string;
+  readonly assetPath: string;
+  readonly meteor: ActiveShootingStar;
+}): NativeElement {
+  const { plan, phase, onMounted } = input.meteor;
+  const flying = phase === 'flying';
+
+  // Attach `.transition()` on both the armed and flying frames so GPUI
+  // registers the starting coordinates/opacity before the target flips.
+  const sprite = image(input.assetPath)
+    .id(`${input.domPrefix}-sprite`)
+    .w(plan.width)
+    .h(plan.height)
+    .opacity(flying ? OPACITY_VISIBLE : OPACITY_HIDDEN)
+    .transition('opacity', {
+      duration: plan.fadeInMs,
+      easing: 'ease-out',
+    });
+
+  const carrier = div()
+    .id(input.domPrefix)
+    .absolute()
+    .left(flying ? plan.endLeft : plan.startLeft)
+    .top(flying ? plan.endTop : plan.startTop)
+    .w(plan.width)
+    .h(plan.height)
+    .opacity(flying ? OPACITY_HIDDEN : OPACITY_VISIBLE)
+    .transition('left', { duration: plan.flightMs, easing: 'ease-out' })
+    .transition('top', { duration: plan.flightMs, easing: 'ease-out' })
+    .transition('opacity', {
+      duration: plan.fadeOutMs,
+      delay: plan.fadeOutDelayMs,
+      easing: 'ease-in',
+    })
+    .child(sprite);
+
+  if (!flying && onMounted !== undefined) {
+    attachSizeObserver(carrier, (size, cx) => {
+      if (size.width > 0) onMounted(cx);
+    });
+  }
+
+  return carrier;
 }
 
 function buildTelemetry(
@@ -768,15 +1077,17 @@ function buildTelemetry(
       : [];
   const activeGlints = activeGlintSpecs.length;
   const coloredGlints = activeGlintSpecs.filter((g) => g.tintSpectrum !== null).length;
+  const latestOutgoing = state.outgoing.at(-1) ?? null;
+  const meteorActive = !reducedMotion && state.motion === 'twinkle' && state.meteor !== null;
   return {
     scene: state.scene,
     title: preset.title,
     seed: state.seed ?? preset.defaultCatalogSeed,
     customSeed: state.seed !== null,
     version: state.version,
-    transitioning: state.outgoing !== null && !reducedMotion,
-    outgoingScene: state.outgoing !== null && !reducedMotion ? state.outgoing.scene : null,
-    outgoingVersion: state.outgoing !== null && !reducedMotion ? state.outgoing.version : null,
+    transitioning: latestOutgoing !== null && !reducedMotion,
+    outgoingScene: latestOutgoing !== null && !reducedMotion ? latestOutgoing.scene : null,
+    outgoingVersion: latestOutgoing !== null && !reducedMotion ? latestOutgoing.version : null,
     motion: state.motion,
     effectiveMotion: reducedMotion ? 'static' : state.motion,
     transitionMs,
@@ -784,6 +1095,9 @@ function buildTelemetry(
     layerCount: planes.length,
     glintCount: activeGlints,
     coloredGlintCount: coloredGlints,
+    meteorActive,
+    meteorCount: state.meteorSequence,
+    meteorPalette: meteorActive && state.meteor !== null ? state.meteor.plan.palette : null,
     layerPaths: planes.map((plane) =>
       resolveGalacticLayerAsset(state.scene, plane, state.seed, prefix, opts.resolveLayerSrc),
     ),
@@ -796,7 +1110,17 @@ function formatTelemetryReadout(t: GalacticBackdropTelemetry): string {
     t.effectiveMotion === 'twinkle' ? `${t.glintCount} glints` : t.effectiveMotion;
   const transitionLabel =
     t.transitioning && t.outgoingScene !== null ? ` | xfade ${t.outgoingScene}->${t.scene}` : '';
-  return `${t.title} · seed ${t.seed} · v${t.version} · ${t.layerCount} layers · ${motionLabel}${transitionLabel}`;
+  const meteorLabel =
+    t.meteorActive && t.meteorPalette !== null ? ` | meteor ${t.meteorPalette}` : '';
+  return `${t.title} · seed ${t.seed} · v${t.version} · ${t.layerCount} layers · ${motionLabel}${transitionLabel}${meteorLabel}`;
+}
+
+function appendOutgoingStage(
+  existing: readonly GalacticBackdropOutgoing[],
+  entry: GalacticBackdropOutgoing,
+): readonly GalacticBackdropOutgoing[] {
+  const filtered = existing.filter((stage) => stage.version !== entry.version);
+  return [...filtered, entry].slice(-MAX_OUTGOING_STAGES);
 }
 
 function normalizeSeed(raw: number | null | undefined): number | null {

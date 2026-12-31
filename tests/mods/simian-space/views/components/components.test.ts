@@ -842,25 +842,33 @@ test('does not draw open anchored popups whose triggers are scrolled out of view
   }
 });
 
-test('Space extends only this catalogue and honors motion and visibility', async () => {
-  const { spaceEntries } = await import(
+test('Space extends only this catalogue, re-homes galactic-backdrop into Space, and honors motion and visibility', async () => {
+  const { spaceEntries, withSpaceCatalogue } = await import(
     '../../../../../src/mods/simian-space/views/components/space.ts'
   );
   let meter = false;
   const turns: number[] = [];
-  const entries = spaceEntries(
-    {
-      lookup: (_, visible, size) => {
-        if (visible) turns.push(size);
-        return { path: 'test.svg' };
-      },
+  const worlds = {
+    lookup: (_body: unknown, visible: boolean, size: number) => {
+      if (visible) turns.push(size);
+      return { path: 'test.svg' };
     },
-    {
-      isFpsHudEnabled: () => meter,
-      setFpsHudEnabled: (value) => {
-        meter = value;
-      },
+  };
+  const meterApi = {
+    isFpsHudEnabled: () => meter,
+    setFpsHudEnabled: (value: boolean) => {
+      meter = value;
     },
+  };
+  const entries = spaceEntries(worlds, meterApi);
+  const fullSpaceCatalogue = withSpaceCatalogue(KIT_CATALOGUE, worlds, meterApi);
+  const spaceIndex = getCatalogueIndex(fullSpaceCatalogue);
+  expect(spaceIndex.categoryCounts['custom:Space']).toBe(4);
+  expect(spaceIndex.entriesByCategory['custom:Space']?.map((e) => e.id)).toContain(
+    'galactic-backdrop',
+  );
+  expect(spaceIndex.entriesByCategory['canvas-and-charts'].map((e) => e.id)).not.toContain(
+    'galactic-backdrop',
   );
   const index = getCatalogueIndex([...KIT_CATALOGUE, ...entries]);
   expect(index.categoryCounts['custom:Space']).toBe(3);

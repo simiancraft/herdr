@@ -6,7 +6,9 @@
  */
 
 export type SkyName = 'cygnus' | 'cinder';
-type SkyLayer = 'backdrop-base' | 'stars-all';
+export type ShootingStarPalette =
+  'cinder' | 'cygnus' | 'place-0' | 'place-1' | 'place-2' | 'place-3';
+type SkyLayer = 'backdrop-base' | 'stars-all' | 'distant-stars' | 'foreground-stars';
 
 export interface SkyBrightStar {
   readonly x: number;
@@ -130,6 +132,54 @@ const SVG_BLACK = svgColor('000');
 const SVG_WHITE = svgColor('fff');
 const SVG_GREEN = svgColor('0f0');
 
+export interface ShootingStarTrajectory {
+  readonly index: number;
+  readonly suffix: string;
+  readonly width: number;
+  readonly height: number;
+  readonly tailX: number;
+  readonly tailY: number;
+  readonly headX: number;
+  readonly headY: number;
+  readonly dxUnit: number;
+  readonly dyUnit: number;
+}
+
+interface ShootingStarColorSpec {
+  readonly core: string;
+  readonly inner: string;
+  readonly wake: string;
+}
+
+const SHOOTING_STAR_COLORS: Readonly<Record<ShootingStarPalette, ShootingStarColorSpec>> = {
+  cinder: { core: svgColor('fff4ec'), inner: svgColor('ffc9b9'), wake: svgColor('ff7b67') },
+  cygnus: { core: svgColor('f6fbff'), inner: svgColor('cae2ff'), wake: svgColor('61aaff') },
+  'place-0': { core: svgColor('f4f9ff'), inner: svgColor('a0caff'), wake: svgColor('408dff') },
+  'place-1': { core: svgColor('fff5ee'), inner: svgColor('ffbf9b'), wake: svgColor('e9a784') },
+  'place-2': { core: svgColor('f2fffb'), inner: svgColor('96f0dc'), wake: svgColor('46bda5') },
+  'place-3': { core: svgColor('fbf5ff'), inner: svgColor('d8b8ff'), wake: svgColor('9a70e8') },
+};
+
+/** All color palettes available for shooting-star sprites. */
+export const SHOOTING_STAR_PALETTES: readonly ShootingStarPalette[] = [
+  'cinder',
+  'cygnus',
+  'place-0',
+  'place-1',
+  'place-2',
+  'place-3',
+];
+
+/**
+ * Three pre-baked diagonal entry angles so each shooting-star sprite slides
+ * along its exact tail vector without needing CSS rotation or runtime transforms.
+ */
+export const SHOOTING_STAR_TRAJECTORIES: readonly ShootingStarTrajectory[] = [
+  buildTrajectory(0, 'sw0', 180, 96, 172, 11, 18, 80),
+  buildTrajectory(1, 'sw1', 168, 124, 156, 8, 18, 108),
+  buildTrajectory(2, 'se0', 180, 104, 12, 8, 162, 88),
+];
+
 /**
  * Generates a complete standalone procedural SVG XML string for `name`
  * (`'cygnus'` or `'cinder'`) or one of its isolated depth layers.
@@ -207,6 +257,77 @@ export function makeColoredGlintSpriteSvg(spectrum: number): string {
 `;
 }
 
+/**
+ * Generates a filter-free diagonal shooting-star sprite SVG matched to `palette`
+ * and aligned strictly with `SHOOTING_STAR_TRAJECTORIES[trajectoryIndex]`.
+ */
+export function makeShootingStarSpriteSvg(
+  palette: ShootingStarPalette,
+  trajectoryIndex: number,
+): string {
+  const colors = SHOOTING_STAR_COLORS[palette];
+  const traj =
+    SHOOTING_STAR_TRAJECTORIES[
+      ((Math.trunc(trajectoryIndex) % SHOOTING_STAR_TRAJECTORIES.length) +
+        SHOOTING_STAR_TRAJECTORIES.length) %
+        SHOOTING_STAR_TRAJECTORIES.length
+    ] ?? SHOOTING_STAR_TRAJECTORIES[0];
+  if (!traj) throw new Error('Missing shooting-star trajectory');
+
+  // Unit perpendicular vector for tapering polygons around the trajectory axis.
+  const px = -traj.dyUnit;
+  const py = traj.dxUnit;
+  const pt = (x: number, y: number): string => `${+x.toFixed(1)},${+y.toFixed(1)}`;
+  const wakeHalfHead = 3.2;
+  const wakeHalfTail = 0.25;
+  const coreHalfHead = 1.25;
+  const coreHalfTail = 0.15;
+
+  const wakePoly = [
+    pt(traj.headX + px * wakeHalfHead, traj.headY + py * wakeHalfHead),
+    pt(traj.tailX + px * wakeHalfTail, traj.tailY + py * wakeHalfTail),
+    pt(traj.tailX - px * wakeHalfTail, traj.tailY - py * wakeHalfTail),
+    pt(traj.headX - px * wakeHalfHead, traj.headY - py * wakeHalfHead),
+  ].join(' ');
+  const corePoly = [
+    pt(traj.headX + px * coreHalfHead, traj.headY + py * coreHalfHead),
+    pt(traj.tailX + px * coreHalfTail, traj.tailY + py * coreHalfTail),
+    pt(traj.tailX - px * coreHalfTail, traj.tailY - py * coreHalfTail),
+    pt(traj.headX - px * coreHalfHead, traj.headY - py * coreHalfHead),
+  ].join(' ');
+
+  const prefix = `sky-meteor-${palette}-${traj.suffix}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${traj.width} ${traj.height}" width="${traj.width}" height="${traj.height}" role="img" aria-label="Shooting star">
+<defs>
+<linearGradient id="${prefix}-wake" gradientUnits="userSpaceOnUse" x1="${traj.headX}" y1="${traj.headY}" x2="${traj.tailX}" y2="${traj.tailY}">
+<stop stop-color="${colors.inner}" offset="0" stop-opacity="0.46"/>
+<stop stop-color="${colors.wake}" offset="0.28" stop-opacity="0.22"/>
+<stop stop-color="${colors.wake}" offset="0.72" stop-opacity="0.05"/>
+<stop stop-color="${colors.wake}" offset="1" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="${prefix}-core" gradientUnits="userSpaceOnUse" x1="${traj.headX}" y1="${traj.headY}" x2="${traj.tailX}" y2="${traj.tailY}">
+<stop stop-color="${colors.core}" offset="0" stop-opacity="0.98"/>
+<stop stop-color="${colors.inner}" offset="0.18" stop-opacity="0.78"/>
+<stop stop-color="${colors.wake}" offset="0.58" stop-opacity="0.22"/>
+<stop stop-color="${colors.wake}" offset="1" stop-opacity="0"/>
+</linearGradient>
+<radialGradient id="${prefix}-coma" cx="50%" cy="50%" r="50%">
+<stop stop-color="${colors.core}" offset="0" stop-opacity="1"/>
+<stop stop-color="${colors.inner}" offset="0.24" stop-opacity="0.72"/>
+<stop stop-color="${colors.wake}" offset="0.58" stop-opacity="0.22"/>
+<stop stop-color="${colors.wake}" offset="1" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<polygon points="${wakePoly}" fill="url(#${prefix}-wake)"/>
+<polygon points="${corePoly}" fill="url(#${prefix}-core)"/>
+<circle cx="${traj.headX}" cy="${traj.headY}" r="10.5" fill="url(#${prefix}-coma)"/>
+<ellipse cx="${traj.headX}" cy="${traj.headY}" rx="6.5" ry="0.65" fill="${colors.core}" opacity="0.44"/>
+<ellipse cx="${traj.headX}" cy="${traj.headY}" rx="0.65" ry="6.5" fill="${colors.core}" opacity="0.44"/>
+<circle cx="${traj.headX}" cy="${traj.headY}" r="1.8" fill="${colors.core}"/>
+</svg>
+`;
+}
+
 let starCatalogCallCount = 0;
 
 /** Returns how many times the procedural star catalog generator has run in this process. */
@@ -248,7 +369,7 @@ export function describeSkyPreset(name: SkyName): {
     desc: cfg.desc,
     defaultCatalogSeed: cfg.catalog,
     hasShockFronts: name === 'cinder',
-    layerCount: 2,
+    layerCount: 3,
   };
 }
 
@@ -309,6 +430,33 @@ export function makePlaceGas(recipe: PlaceSkyRecipe): string {
  </svg>`;
 }
 
+function buildTrajectory(
+  index: number,
+  suffix: string,
+  width: number,
+  height: number,
+  tailX: number,
+  tailY: number,
+  headX: number,
+  headY: number,
+): ShootingStarTrajectory {
+  const dx = headX - tailX;
+  const dy = headY - tailY;
+  const len = Math.hypot(dx, dy) || 1;
+  return {
+    index,
+    suffix,
+    width,
+    height,
+    tailX,
+    tailY,
+    headX,
+    headY,
+    dxUnit: +(dx / len).toFixed(4),
+    dyUnit: +(dy / len).toFixed(4),
+  };
+}
+
 function renderSky(
   cfg: Scene,
   catalog: ReturnType<typeof starCatalog>,
@@ -338,6 +486,8 @@ ${veins(cfg)}
   const layers: Record<SkyLayer, string> = {
     'backdrop-base': dim ? `${gasLayer}\n${shockLayer}` : gasLayer,
     'stars-all': catalog['stars-all'],
+    'distant-stars': catalog['distant-stars'],
+    'foreground-stars': catalog['foreground-stars'],
   };
 
   const layer = options.layer;
@@ -351,11 +501,15 @@ ${veins(cfg)}
       : layers[layer];
   const outW = options.renderWidth ?? SKY_WIDTH;
   const outH = options.renderHeight ?? SKY_HEIGHT;
-  const isStarBandOnly = layer === 'stars-all';
+  const isDistantOnly = layer === 'distant-stars';
+  const isStarBandOnly =
+    layer === 'stars-all' || layer === 'distant-stars' || layer === 'foreground-stars';
 
-  const defsBlock = isStarBandOnly
-    ? STAR_BLOOM.map((col, i) => gradient(`flare${i}`, col, HOT_STOPS)).join('\n')
-    : `${defs}
+  const defsBlock = isDistantOnly
+    ? ''
+    : isStarBandOnly
+      ? STAR_BLOOM.map((col, i) => gradient(`flare${i}`, col, HOT_STOPS)).join('\n')
+      : `${defs}
 ${STAR_BLOOM.map((col, i) => gradient(`flare${i}`, col, HOT_STOPS)).join('\n')}
 ${gasFilter(cfg)}
 ${dim ? strandsFilter() : ''}`;

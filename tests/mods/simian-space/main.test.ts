@@ -1315,7 +1315,8 @@ describe('SimianSpace main.ts integration behavior', () => {
       const images = collectImages(backdrop as RecordedNode);
       const uniqueImages = [...new Set(images)];
       expect(uniqueImages).toContain('mods/simian-space/sky-cinder-base.svg');
-      expect(uniqueImages).toContain('mods/simian-space/sky-cinder-stars.svg');
+      expect(uniqueImages).toContain('mods/simian-space/sky-cinder-distant-stars.svg');
+      expect(uniqueImages).toContain('mods/simian-space/sky-cinder-foreground-stars.svg');
       expect(uniqueImages).toContain('mods/simian-space/sky-glint.svg');
       const coloredImages = images.filter((src) =>
         /^mods\/simian-space\/sky-glint-s[0-4]\.svg$/.test(src),
@@ -1327,7 +1328,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       expect(loops.every((l) => l.prop === 'opacity')).toBe(true);
       expect(new Set(loops.map((l) => l.period)).size).toBe(loops.length);
 
-      // Toggling reduced motion removes all glint loops immediately and keeps only the 2 static layers
+      // Toggling reduced motion removes all glint loops immediately and keeps only the 3 static layers
       findById(root, 'toggle-reduced-motion')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       const staticBackdrop = findById(root, 'simian-space-galactic-backdrop');
@@ -1335,7 +1336,8 @@ describe('SimianSpace main.ts integration behavior', () => {
       expect(collectLoops(staticBackdrop as RecordedNode)).toEqual([]);
       expect(collectImages(staticBackdrop as RecordedNode)).toEqual([
         'mods/simian-space/sky-cinder-base.svg',
-        'mods/simian-space/sky-cinder-stars.svg',
+        'mods/simian-space/sky-cinder-distant-stars.svg',
+        'mods/simian-space/sky-cinder-foreground-stars.svg',
       ]);
     } finally {
       view.close(cx);

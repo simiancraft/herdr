@@ -5,9 +5,12 @@ import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
 import { div, image } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import {
+  type ActiveShootingStar,
   renderGalacticBackdrop,
   type SkyBlendLayer,
+  type StarRevealBreath,
 } from '../../../../lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts';
+import type { ShootingStarPalette } from '../../../../lib/simian-herdr-ui/components/galactic-backdrop/skies.ts';
 import { renderPopover } from '../../../../lib/simian-herdr-ui/components/popover/popover.ts';
 import { INSPECTOR_W } from '../../model/geometry.ts';
 import { SPACE } from '../../ui/tokens.ts';
@@ -25,7 +28,10 @@ interface WorkspaceShellProps {
   viewportHeight: number;
   placeSky?: {
     scene?: 'cinder' | 'cygnus' | 'plain';
+    palette?: ShootingStarPalette;
     overlays: readonly SkyBlendLayer[];
+    starReveal?: StarRevealBreath | null;
+    shootingStar?: ActiveShootingStar | null;
     path: string | null;
     preload: string | null;
     loaded: (cx: Context) => void;
@@ -66,9 +72,14 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
           id: 'simian-space-galactic-backdrop',
           scene,
           baseOverlays: props.placeSky?.overlays,
+          starReveal: props.placeSky?.starReveal,
+          shootingStarPalette: props.placeSky?.palette,
+          activeShootingStar: props.placeSky?.shootingStar,
           resolveLayerSrc: placeSky
             ? (_scene, plane) =>
-                plane.id === 'base' ? placeSky : `mods/simian-space/sky-${scene}-stars.svg`
+                plane.id === 'base'
+                  ? placeSky
+                  : `mods/simian-space/sky-${scene}-${plane.assetSuffix}.svg`
             : undefined,
           motion: 'twinkle',
           variant: 'ambient',

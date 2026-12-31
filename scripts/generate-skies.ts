@@ -19,8 +19,11 @@ import {
 import {
   makeColoredGlintSpriteSvg,
   makeGlintSpriteSvg,
+  makeShootingStarSpriteSvg,
   makeSky,
   prepareSky,
+  SHOOTING_STAR_PALETTES,
+  SHOOTING_STAR_TRAJECTORIES,
   SKY_HEIGHT,
   SKY_REFERENCE_HASHES,
   SKY_SEED_839_HASHES,
@@ -63,6 +66,16 @@ const LAYER_EXPORTS: readonly LayerExportSpec[] = [
     options: { layer: 'stars-all', prefix: 'cygnus-stars' },
   },
   {
+    file: 'sky-cygnus-distant-stars.svg',
+    scene: 'cygnus',
+    options: { layer: 'distant-stars', prefix: 'cygnus-distant-stars' },
+  },
+  {
+    file: 'sky-cygnus-foreground-stars.svg',
+    scene: 'cygnus',
+    options: { layer: 'foreground-stars', prefix: 'cygnus-foreground-stars' },
+  },
+  {
     file: 'sky-cinder-base.svg',
     scene: 'cinder',
     options: {
@@ -76,6 +89,16 @@ const LAYER_EXPORTS: readonly LayerExportSpec[] = [
     file: 'sky-cinder-stars.svg',
     scene: 'cinder',
     options: { layer: 'stars-all', prefix: 'cinder-stars' },
+  },
+  {
+    file: 'sky-cinder-distant-stars.svg',
+    scene: 'cinder',
+    options: { layer: 'distant-stars', prefix: 'cinder-distant-stars' },
+  },
+  {
+    file: 'sky-cinder-foreground-stars.svg',
+    scene: 'cinder',
+    options: { layer: 'foreground-stars', prefix: 'cinder-foreground-stars' },
   },
 ];
 
@@ -181,6 +204,16 @@ if (process.argv.includes('--check')) {
     console.log(
       `wrote  ${file.padEnd(28)} ${String(Buffer.byteLength(coloredXml, 'utf8')).padStart(7)} B`,
     );
+  }
+  for (const palette of SHOOTING_STAR_PALETTES) {
+    for (const traj of SHOOTING_STAR_TRAJECTORIES) {
+      const file = `sky-meteor-${palette}-${traj.suffix}.svg`;
+      const meteorXml = makeShootingStarSpriteSvg(palette, traj.index);
+      writeFileSync(resolve(ART_DIR, file), meteorXml, 'utf8');
+      console.log(
+        `wrote  ${file.padEnd(28)} ${String(Buffer.byteLength(meteorXml, 'utf8')).padStart(7)} B`,
+      );
+    }
   }
   writeFileSync(GLINT_TABLE_PATH, tableSource, 'utf8');
   console.log(
