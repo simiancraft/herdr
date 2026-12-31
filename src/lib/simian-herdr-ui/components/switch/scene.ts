@@ -17,14 +17,13 @@ export const SWITCH_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'switch',
   title: 'Switch',
   category: 'basics',
-  summary:
-    'Accessible two-state switch with sliding thumb transition, Space keyboard activation, read-only and disabled states, and semantic tones.',
+  summary: 'Change a setting and see its value immediately.',
   parts: ['root', 'track', 'thumb', 'label', 'description', 'spinner'],
   scenes: [
     {
       id: 'switch-interactive',
-      title: 'Interactive & Core States',
-      description: 'Live toggleable switches alongside checked, unchecked, and bare controls.',
+      title: 'On and off',
+      description: 'Try Live Alerts or Auto Refresh.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -61,8 +60,9 @@ export const SWITCH_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'switch-constraints',
-      title: 'Focus, Read-Only & Disabled',
-      description: 'Keyboard focus frame, read-only invariance, and disabled off/on states.',
+      title: 'Focus and availability',
+      description:
+        'Read-only switches retain their value. Disabled switches show their last setting.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -106,8 +106,8 @@ export const SWITCH_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'switch-tones',
-      title: 'Checked Tones & Label Sizes',
-      description: 'Checked track accents across tones and small through large label typography.',
+      title: 'Color and size',
+      description: 'The thumb marks the active end even without color.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()

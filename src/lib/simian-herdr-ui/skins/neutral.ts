@@ -11,6 +11,13 @@ import {
   type KitSkin,
   type SkinFocusRingSpec,
 } from './contract.ts';
+import { buildNeutralCheckboxSkin } from './neutral-checkbox.ts';
+import { buildNeutralCollapsibleSkin } from './neutral-collapsible.ts';
+import { buildNeutralMeterSkin } from './neutral-meter.ts';
+import { buildNeutralProgressSkin } from './neutral-progress.ts';
+import { buildNeutralSeparatorSkin } from './neutral-separator.ts';
+import { buildNeutralTabsSkin } from './neutral-tabs.ts';
+import { buildNeutralToggleSkin } from './neutral-toggle.ts';
 import type { KitTokens } from './tokens.ts';
 
 export const NEUTRAL_SKIN: KitSkin = defineSkin({
@@ -19,6 +26,13 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     button: buildNeutralButtonSkin,
     switch: buildNeutralSwitchSkin,
     accordion: buildNeutralAccordionSkin,
+    meter: buildNeutralMeterSkin,
+    progress: buildNeutralProgressSkin,
+    toggle: buildNeutralToggleSkin,
+    checkbox: buildNeutralCheckboxSkin,
+    tabs: buildNeutralTabsSkin,
+    separator: buildNeutralSeparatorSkin,
+    collapsible: buildNeutralCollapsibleSkin,
   },
   fallback: buildNeutralFallbackSkin,
 });

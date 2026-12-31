@@ -9,13 +9,27 @@
 
 import { ACCORDION_CATALOGUE_ENTRY } from './components/accordion/scene.ts';
 import { BUTTON_CATALOGUE_ENTRY } from './components/button/scene.ts';
+import { CHECKBOX_CATALOGUE_ENTRY } from './components/checkbox/scene.ts';
+import { COLLAPSIBLE_CATALOGUE_ENTRY } from './components/collapsible/scene.ts';
+import { METER_CATALOGUE_ENTRY } from './components/meter/scene.ts';
+import { PROGRESS_CATALOGUE_ENTRY } from './components/progress/scene.ts';
 import type { KitCatalogueEntry } from './components/scene-types.ts';
+import { SEPARATOR_CATALOGUE_ENTRY } from './components/separator/scene.ts';
 import { SWITCH_CATALOGUE_ENTRY } from './components/switch/scene.ts';
+import { TABS_CATALOGUE_ENTRY } from './components/tabs/scene.ts';
+import { TOGGLE_CATALOGUE_ENTRY } from './components/toggle/scene.ts';
 
 export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   BUTTON_CATALOGUE_ENTRY,
   SWITCH_CATALOGUE_ENTRY,
   ACCORDION_CATALOGUE_ENTRY,
+  METER_CATALOGUE_ENTRY,
+  PROGRESS_CATALOGUE_ENTRY,
+  TOGGLE_CATALOGUE_ENTRY,
+  CHECKBOX_CATALOGUE_ENTRY,
+  TABS_CATALOGUE_ENTRY,
+  SEPARATOR_CATALOGUE_ENTRY,
+  COLLAPSIBLE_CATALOGUE_ENTRY,
 ];
 
 export const KIT_CATALOGUE_BY_ID: ReadonlyMap<string, KitCatalogueEntry> = new Map(

@@ -223,7 +223,7 @@ export interface SkinPartStyle {
   readonly lineHeight?: number | `${number}px` | undefined;
   readonly fontWeight?: number | undefined;
   readonly fontFamily?: string | undefined;
-  readonly truncate?: boolean | undefined;
+  readonly truncate?: boolean | 'end' | 'start' | undefined;
   readonly opacity?: number | undefined;
   readonly cursor?: SkinCursor | undefined;
 

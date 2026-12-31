@@ -115,31 +115,6 @@ const DIRECTIONAL_CHEVRON_TEXT: Readonly<Record<SkinGlyphOrientation, string>> =
   up: '▴',
 };
 
-const DIRECTIONAL_CHEVRON_POINTS: Readonly<
-  Record<SkinGlyphOrientation, ReadonlyArray<readonly [SkinCoordinate, SkinCoordinate]>>
-> = {
-  right: [
-    ['32%', '20%'],
-    ['68%', '50%'],
-    ['32%', '80%'],
-  ],
-  down: [
-    ['20%', '32%'],
-    ['50%', '68%'],
-    ['80%', '32%'],
-  ],
-  left: [
-    ['68%', '20%'],
-    ['32%', '50%'],
-    ['68%', '80%'],
-  ],
-  up: [
-    ['20%', '68%'],
-    ['50%', '32%'],
-    ['80%', '68%'],
-  ],
-};
-
 /**
  * Renders a skin-controlled directional glyph (chevron or custom SVG/text)
  * respecting the resolved `glyph` tint, size, and state-driven orientation.
@@ -161,20 +136,11 @@ export function renderSkinGlyph(
     return icon;
   }
 
-  if (spec?.text !== undefined) {
-    return spec.text;
+  const glyphText = spec?.text ?? DIRECTIONAL_CHEVRON_TEXT[orientation];
+  if (tint !== undefined) {
+    return div().text_color(tint).child(glyphText);
   }
-
-  if (hasVectorPaintSupport() && tint !== undefined && spec?.size !== undefined) {
-    const builder = PathBuilder.stroke(spec.strokeWidth ?? 1.5);
-    tracePoints(builder, DIRECTIONAL_CHEVRON_POINTS[orientation], false);
-    const painted = paintPathWithHost(builder.build(), tint);
-    if (painted !== null) {
-      return div().size(spec.size).relative().child(painted);
-    }
-  }
-
-  return DIRECTIONAL_CHEVRON_TEXT[orientation];
+  return glyphText;
 }
 
 /**
@@ -397,7 +363,11 @@ function applyTypography(el: NativeElement, style: SkinPartStyle): void {
   }
   if (style.fontWeight !== undefined) el.font_weight(style.fontWeight);
   if (style.fontFamily !== undefined) el.font_family(style.fontFamily);
-  if (style.truncate === true) el.truncate();
+  if (style.truncate === 'start') {
+    el.text_ellipsis_start();
+  } else if (style.truncate === true || style.truncate === 'end') {
+    el.truncate();
+  }
   if (style.opacity !== undefined) el.opacity(style.opacity);
 }
 
