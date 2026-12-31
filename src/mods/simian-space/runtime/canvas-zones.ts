@@ -1,4 +1,4 @@
-import type { NativeElement } from 'gpui-kit';
+import { div, type NativeElement } from 'gpui-kit';
 import type { FactoryLoader } from '../io/factory-loader.ts';
 import type { AboutOpenError } from '../model/about.ts';
 import { attentionAssistAction, bodyActions, externalUrlAction } from '../model/actions.ts';
@@ -256,17 +256,21 @@ export function renderActiveCanvasZone(
     case 'agents': {
       const view = deps.agentsView;
       const renderFlow = view
-        ? (body: Body, style: 'cell' | 'card') =>
-            readout(
+        ? (body: Body, style: 'cell' | 'card') => {
+            const data = view.flow(body);
+            if (!nav.demoMode && data.finishedTurns === null && !data.readFailure)
+              return style === 'cell' ? div().w(186) : div();
+            return readout(
               t,
-              view.flow(body),
+              data,
               `flow-${style}${body.id}`,
               style,
               (range) => {
                 view.range = range;
               },
               view.recordingNote,
-            )
+            );
+          }
         : undefined;
       return renderAgentsTab({
         onDemo:
@@ -286,6 +290,11 @@ export function renderActiveCanvasZone(
             ? null
             : renderAgentStrip({
                 flow: renderFlow,
+                anchorId: view?.stripAnchor(
+                  deps.focusedAgentId ??
+                    (nav.selection.kind === 'body' ? nav.selection.bodyId : deps.rememberedAgentId),
+                ),
+                warningFor: view ? (body) => view.flow(body).readFailure : undefined,
                 tiles: deps.agentsView?.layout === 'tiles',
                 motionOwner: deps.handles,
                 worlds: deps.agentWorlds,
@@ -299,6 +308,7 @@ export function renderActiveCanvasZone(
                 reducedMotion: nav.reducedMotion,
                 rememberedBodyId: deps.rememberedAgentId,
                 navigate: (id, inspect, cx) => {
+                  view?.followSelection();
                   const row = index.orderedBodies.findIndex((body) => body.id === id);
                   if (row < 0) return;
                   deps.handles.agentsScroll?.scroll_to_item(row);

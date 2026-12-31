@@ -30,6 +30,8 @@ import { moonPeriod, providerMark } from './portrait.ts';
 export interface StripProps {
   flow?: ((body: Body, style: 'cell' | 'card') => NativeElement) | undefined;
   tiles?: boolean;
+  anchorId?: string | null | undefined;
+  warningFor?: ((body: Body) => string | undefined) | undefined;
   motionOwner?: object;
   worlds:
     | {
@@ -81,17 +83,22 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
   const peak = p.index.usage === 'off' ? undefined : usageSummary(p.index.orderedBodies);
   if (p.tiles) return renderGrid(p, peak);
   if (!agentStripSpace(p.canvasWidth, p.canvasHeight)) return null;
-  const planets = p.index.orderedBodies.filter((b) => b.role === 'planet');
+  const planets = p.index.orderedBodies.filter((b) => b.role === 'planet' || b.id === p.anchorId);
   if (!planets.length) return null;
   const target =
     p.focusedBodyId ?? (p.selection.kind === 'body' ? p.selection.bodyId : p.rememberedBodyId);
-  const active = target ? p.index.bodyById.get(target)?.rootPlanetId : null;
+  const active = target
+    ? target === p.anchorId
+      ? target
+      : p.index.bodyById.get(target)?.rootPlanetId
+    : null;
+  const position = p.anchorId ?? active;
   // Use the kit's headless carousel so slides can contain interactive moon stacks.
   // Reconstruct the index from roster identity on each render, including live reorders.
   const { api } = carouselPrimitive.create({
     id: 'agent-strip',
     count: planets.length,
-    defaultIndex: planets.findIndex((b) => b.id === active),
+    defaultIndex: planets.findIndex((b) => b.id === position),
   });
   const gap = SPACE.s8;
   const inset = p.canvasWidth < 306 ? SPACE.s8 : SPACE.s24;
@@ -144,7 +151,14 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
         .children(
           planets
             .slice(first, first + count)
-            .map((planet, i) => renderTile(p, peak, planet, api.isSelected(first + i))),
+            .map((planet, i) =>
+              renderTile(
+                p,
+                peak,
+                planet,
+                p.anchorId ? planet.id === active : api.isSelected(first + i),
+              ),
+            ),
         ),
     );
   }
@@ -166,7 +180,15 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
       cards.map((planet, offset) => {
         const index = start + offset;
         const visible = index >= first && index < first + count;
-        return renderTile(p, peak, planet, api.isSelected(index), visible).flex_none().w(width);
+        return renderTile(
+          p,
+          peak,
+          planet,
+          p.anchorId ? planet.id === active : api.isSelected(index),
+          visible,
+        )
+          .flex_none()
+          .w(width);
       }),
     );
   return strip.child(
@@ -196,7 +218,7 @@ function renderGrid(
     Math.floor(
       Math.max(
         0,
-        bodies.findIndex((b) => b.id === current),
+        bodies.findIndex((b) => b.id === (p.anchorId ?? current)),
       ) / count,
     ) * count;
   const last = Math.min(first + count, bodies.length);
@@ -354,7 +376,10 @@ function renderTile(
           .items_center()
           .gap(SPACE.s2)
           .children(satellites);
-  return v_flex()
+  const warning = visible ? p.warningFor?.(planet) : undefined;
+  const tile = v_flex();
+  if (warning) tile.tooltip(warning);
+  return tile
     .id(visible ? `agent-tile-${planet.id}` : `agent-buffer-${planet.id}`)
     .flex_1()
     .min_w(SPACE.s0)

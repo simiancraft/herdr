@@ -43,6 +43,7 @@ export const AGENT_ROW_HEIGHT: Record<AgentRowLayout, number> = {
 export interface AgentRowProps {
   peak?: ReturnType<typeof usageSummary> | undefined;
   usage?: 'off' | 'on';
+  hideFlow?: boolean | undefined;
   flow?: ((body: Body, style: 'cell' | 'card') => NativeElement) | undefined;
   readonly t: UiTokens;
   readonly body: Body;
@@ -127,7 +128,8 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
       ...rowOptions,
       gap: SPACE.s8,
       titleZone: thumb,
-      cellZones: props.flow && !props.stacked ? [info, props.flow(body, 'cell')] : [info],
+      cellZones:
+        props.flow && !props.hideFlow && !props.stacked ? [info, props.flow(body, 'cell')] : [info],
     });
   }
 
@@ -175,7 +177,7 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
         .child(agentUsage(t, body, props.peak)),
     );
   }
-  if (props.flow) cellZones.push(props.flow(body, 'cell'));
+  if (props.flow && !props.hideFlow) cellZones.push(props.flow(body, 'cell'));
   cellZones.push(now);
 
   return listItem(t, {
