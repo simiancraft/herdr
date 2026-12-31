@@ -11,7 +11,16 @@
  */
 
 import { h_flex, v_flex } from 'gpui-base';
-import { Background, type Color, div, type NativeElement, type Path, PathBuilder } from 'gpui-kit';
+import {
+  Background,
+  type Color,
+  type Context,
+  div,
+  type MouseButtonEvent,
+  type NativeElement,
+  type Path,
+  PathBuilder,
+} from 'gpui-kit';
 import {
   type KitRenderContext,
   mountPrimitive,
@@ -100,6 +109,7 @@ export interface BarChartOptions extends PrimitiveBaseOptions {
   readonly unit?: string | undefined;
   readonly width?: number | undefined;
   readonly height?: number | undefined;
+  readonly inspectOnHover?: boolean | undefined;
   readonly showValues?: boolean | undefined;
   readonly showLegend?: boolean | undefined;
   readonly showTooltip?: boolean | undefined;
@@ -114,6 +124,10 @@ export interface BarChartOptions extends PrimitiveBaseOptions {
 }
 
 export interface BarChartRenderOptions extends BarChartOptions {
+  /** Commit a primary click on a drawn bar, including a repeat click on the same category. */
+  readonly onBarClick?: ((hit: BarRectGeometry, cx: Context) => void) | undefined;
+  /** Include this value when scaling sibling plots together. Larger observations still fit. */
+  readonly domainMax?: number | undefined;
   readonly id: string;
   readonly density?: KitDensity | undefined;
   readonly focused?: boolean | undefined;
@@ -206,6 +220,7 @@ export const barChartPrimitive = definePrimitive({
     unit: 'string',
     width: 'number',
     height: 'number',
+    inspectOnHover: 'boolean',
     showValues: 'boolean',
     showLegend: 'boolean',
     showTooltip: 'boolean',
@@ -319,6 +334,7 @@ export const barChartPrimitive = definePrimitive({
       },
       clearActiveCategory: (details) => commitActiveIndex(null, details, 'escape-key'),
       selectCategoryFromPointer: (localCoord, reason = 'pointer-move') => {
+        if (reason === 'pointer-move' && context.options().inspectOnHover === false) return false;
         const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0 || !Number.isFinite(localCoord)) return false;
         const plotBox = computeBarChartPlotBox(s.width, s.height, s.orientation);
@@ -438,7 +454,15 @@ export function renderBarChart(
   options: BarChartRenderOptions,
 ): NativeElement {
   const env = resolveRenderEnvironment(context);
-  const { density, focused, instance: explicitInstance, ...primOpts } = options;
+  const {
+    density,
+    focused,
+    instance: explicitInstance,
+    onBarClick,
+    domainMax,
+    ...primOpts
+  } = options;
+  if (onBarClick && primOpts.inspectOnHover === undefined) primOpts.inspectOnHover = false;
   const instance = mountPrimitive(barChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens = env.tokens;
@@ -472,6 +496,7 @@ export function renderBarChart(
   const geom = computeBarChartGeometry(options.categories, options.series, plotBox, {
     mode: state.mode,
     orientation: state.orientation,
+    domainMax,
   });
   const seriesMeta = buildSeriesMeta(options.series);
   const activeIndex = state.activeCategoryIndex;
@@ -511,6 +536,33 @@ export function renderBarChart(
     shapes: guideShapes,
     overlayNodes: [...barVectorLayers, ...textOverlays],
   });
+
+  if (onBarClick) {
+    // Native clicks have no coordinates. Capture the hit on press, then let GPUI decide
+    // whether the gesture becomes a click. One surface suffices for the entire chart.
+    let pressed: BarRectGeometry | undefined;
+    surfaceNode.on_mouse_down('left', (event: MouseButtonEvent, cx: Context) => {
+      const point = event.local_position;
+      pressed =
+        point &&
+        geom.bars.find(
+          (b) =>
+            b.value > 0 &&
+            point.x >= b.x &&
+            point.x < b.x + b.width &&
+            point.y >= b.y &&
+            point.y < b.y + b.height,
+        );
+      if (pressed) cx.stop_propagation();
+    });
+    surfaceNode.on_click((_event, cx) => {
+      const hit = pressed;
+      pressed = undefined;
+      if (!hit) return;
+      cx.stop_propagation();
+      onBarClick(hit, cx);
+    });
+  }
 
   const plotFrameNode = renderPart({
     ...shared,
@@ -1062,7 +1114,8 @@ function appendVerticalCategoryOverlays(
   tickLineHeight: `${number}px`,
   tokens: KitTokens,
 ): void {
-  const selected = selectDecimatedCategoryAnchors(anchors, MAX_CATEGORY_LABELS);
+  const capacity = Math.floor((surfaceWidth - plotBox.x) / X_CAT_LABEL_WIDTH);
+  const selected = selectDecimatedCategoryAnchors(anchors, Math.min(MAX_CATEGORY_LABELS, capacity));
   const labelTop = Math.round(plotBox.y + plotBox.height + AXIS_LABEL_GAP);
   const maxLabelLeft = Math.max(plotBox.x, surfaceWidth - X_CAT_LABEL_WIDTH);
 

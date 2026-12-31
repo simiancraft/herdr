@@ -46641,6 +46641,8 @@ function computeBarChartGeometry(categories, series, plotBox, options) {
   const orientation = options?.orientation ?? "vertical";
   const totals = new Array(categories.length).fill(0);
   const domainValues = [0];
+  const bound = options?.domainMax;
+  if (bound !== void 0 && Number.isFinite(bound) && bound > 0) domainValues.push(bound);
   for (const s of series) {
     for (let i = 0; i < categories.length; i += 1) {
       const v = Math.max(0, Number.isFinite(s.values[i] ?? NaN) ? s.values[i] ?? 0 : 0);
@@ -50035,7 +50037,11 @@ import { h_flex as h_flex69 } from "gpui-base";
 
 // src/lib/simian-herdr-ui/components/bar-chart/bar-chart.ts
 import { h_flex as h_flex68, v_flex as v_flex62 } from "gpui-base";
-import { Background as Background3, div as div93, PathBuilder as PathBuilder4 } from "gpui-kit";
+import {
+  Background as Background3,
+  div as div93,
+  PathBuilder as PathBuilder4
+} from "gpui-kit";
 var DEFAULT_CHART_WIDTH2 = 500;
 var DEFAULT_CHART_HEIGHT2 = 220;
 var MIN_CHART_WIDTH2 = 160;
@@ -50081,6 +50087,7 @@ var barChartPrimitive = definePrimitive({
     unit: "string",
     width: "number",
     height: "number",
+    inspectOnHover: "boolean",
     showValues: "boolean",
     showLegend: "boolean",
     showTooltip: "boolean",
@@ -50176,6 +50183,7 @@ var barChartPrimitive = definePrimitive({
       },
       clearActiveCategory: (details) => commitActiveIndex(null, details, "escape-key"),
       selectCategoryFromPointer: (localCoord, reason = "pointer-move") => {
+        if (reason === "pointer-move" && context.options().inspectOnHover === false) return false;
         const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0 || !Number.isFinite(localCoord)) return false;
         const plotBox = computeBarChartPlotBox(s.width, s.height, s.orientation);
@@ -50281,7 +50289,15 @@ var barChartPrimitive = definePrimitive({
 });
 function renderBarChart(context, options) {
   const env = resolveRenderEnvironment(context);
-  const { density, focused, instance: explicitInstance, ...primOpts } = options;
+  const {
+    density,
+    focused,
+    instance: explicitInstance,
+    onBarClick,
+    domainMax,
+    ...primOpts
+  } = options;
+  if (onBarClick && primOpts.inspectOnHover === void 0) primOpts.inspectOnHover = false;
   const instance = mountPrimitive(barChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens = env.tokens;
@@ -50308,7 +50324,8 @@ function renderBarChart(context, options) {
   const plotBox = computeBarChartPlotBox(state.width, state.height, state.orientation);
   const geom = computeBarChartGeometry(options.categories, options.series, plotBox, {
     mode: state.mode,
-    orientation: state.orientation
+    orientation: state.orientation,
+    domainMax
   });
   const seriesMeta = buildSeriesMeta(options.series);
   const activeIndex = state.activeCategoryIndex;
@@ -50346,6 +50363,23 @@ function renderBarChart(context, options) {
     shapes: guideShapes,
     overlayNodes: [...barVectorLayers, ...textOverlays]
   });
+  if (onBarClick) {
+    let pressed;
+    surfaceNode.on_mouse_down("left", (event, cx) => {
+      const point = event.local_position;
+      pressed = point && geom.bars.find(
+        (b) => b.value > 0 && point.x >= b.x && point.x < b.x + b.width && point.y >= b.y && point.y < b.y + b.height
+      );
+      if (pressed) cx.stop_propagation();
+    });
+    surfaceNode.on_click((_event, cx) => {
+      const hit = pressed;
+      pressed = void 0;
+      if (!hit) return;
+      cx.stop_propagation();
+      onBarClick(hit, cx);
+    });
+  }
   const plotFrameNode = renderPart({
     ...shared,
     part: instance.part("plotFrame"),
@@ -50713,7 +50747,8 @@ function appendHorizontalTickOverlays(overlays, id, geom, plotBox, surfaceWidth,
   }
 }
 function appendVerticalCategoryOverlays(overlays, id, anchors, plotBox, surfaceWidth, activeCategoryIndex, tickLineHeight, tokens) {
-  const selected = selectDecimatedCategoryAnchors(anchors, MAX_CATEGORY_LABELS);
+  const capacity = Math.floor((surfaceWidth - plotBox.x) / X_CAT_LABEL_WIDTH);
+  const selected = selectDecimatedCategoryAnchors(anchors, Math.min(MAX_CATEGORY_LABELS, capacity));
   const labelTop = Math.round(plotBox.y + plotBox.height + AXIS_LABEL_GAP);
   const maxLabelLeft = Math.max(plotBox.x, surfaceWidth - X_CAT_LABEL_WIDTH);
   for (const anchor of selected) {
