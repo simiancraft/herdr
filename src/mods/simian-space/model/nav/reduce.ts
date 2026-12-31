@@ -382,10 +382,16 @@ function reduceSelectionAction(
       return { ...state, selection: { kind: 'attention' } };
     }
     case 'open-factory-decisions': {
-      const fac =
-        activeFactory(snapshot, index, currentFactoryId(state.camera)) ??
-        snapshot.factories[0] ??
-        null;
+      const active = activeFactory(snapshot, index, currentFactoryId(state.camera));
+      if (active === null && snapshot.factories.length > 1) {
+        return {
+          ...state,
+          camera: { tab: 'factories', factoryId: null },
+          selection: { kind: 'none' },
+          history: pushHistory(state),
+        };
+      }
+      const fac = active ?? snapshot.factories[0] ?? null;
       if (fac === null) return state;
       if (
         state.camera.tab === 'factories' &&

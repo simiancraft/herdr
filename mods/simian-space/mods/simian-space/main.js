@@ -2230,6 +2230,20 @@ function factoryTotals(factory) {
     discrepancyCount
   };
 }
+function decisionTotal(factories, current) {
+  if (current !== null) return { count: current.decisionCount, unread: 0 };
+  let count = 0;
+  let unread = 0;
+  for (const factory of factories) {
+    count += factory.decisionCount;
+    if (factory.summary === null && factory.cards.length === 0) unread += 1;
+  }
+  return { count, unread };
+}
+function allFactoriesDecisionHint(unread) {
+  const suffix = unread > 0 ? ` · ${unread} not read yet` : "";
+  return `Cards awaiting decision in all factories${suffix}`;
+}
 function decisionStations(factory) {
   return factory.stations.filter((station) => station.role === "decision");
 }
@@ -3551,7 +3565,16 @@ function reduceSelectionAction(state, action, snapshot, index) {
       return { ...state, selection: { kind: "attention" } };
     }
     case "open-factory-decisions": {
-      const fac = activeFactory(snapshot, index, currentFactoryId(state.camera)) ?? snapshot.factories[0] ?? null;
+      const active = activeFactory(snapshot, index, currentFactoryId(state.camera));
+      if (active === null && snapshot.factories.length > 1) {
+        return {
+          ...state,
+          camera: { tab: "factories", factoryId: null },
+          selection: { kind: "none" },
+          history: pushHistory(state)
+        };
+      }
+      const fac = active ?? snapshot.factories[0] ?? null;
       if (fac === null) return state;
       if (state.camera.tab === "factories" && state.selection.kind === "decisions" && state.selection.factoryId === fac.id) {
         return { ...state, selection: { kind: "none" } };
@@ -36078,7 +36101,8 @@ function computeNiceLinearDomain(values, options) {
     }
   }
   const span3 = rawMax - rawMin;
-  const step = computeNiceStep(span3 / Math.max(1, targetTicks - 1));
+  const rawStep = span3 / Math.max(1, targetTicks - 1);
+  const step = computeNiceStep(options?.integer === true ? Math.max(1, rawStep) : rawStep);
   const min = Math.floor(rawMin / step) * step;
   const max = Math.ceil(rawMax / step) * step;
   const ticks = [];
@@ -36282,7 +36306,8 @@ function computeBarChartGeometry(categories, series, plotBox, options) {
   }
   const domain = computeNiceLinearDomain(domainValues, {
     includeZero: true,
-    ...options?.tickCount !== void 0 ? { tickCount: options.tickCount } : {}
+    ...options?.tickCount !== void 0 ? { tickCount: options.tickCount } : {},
+    ...options?.integer !== void 0 ? { integer: options.integer } : {}
   });
   const isVertical = orientation === "vertical";
   const valueScale = isVertical ? createLinearScale(domain.min, domain.max, plotBox.y + plotBox.height, plotBox.y) : createLinearScale(domain.min, domain.max, plotBox.x, plotBox.x + plotBox.width);
@@ -37070,6 +37095,7 @@ function renderBarChart(context, options) {
     onBarClick,
     domainMax,
     markSubpixel,
+    integer,
     categoryTooltip,
     onCategoryClick,
     ...primOpts
@@ -37104,7 +37130,8 @@ function renderBarChart(context, options) {
     mode: state.mode,
     orientation: state.orientation,
     domainMax,
-    markSubpixel
+    markSubpixel,
+    integer
   });
   const seriesMeta = buildSeriesMeta(options.series);
   const activeIndex = state.activeCategoryIndex;
@@ -42169,6 +42196,7 @@ function activityChartOptions(id, now, history, width, height, maximum2) {
     height,
     domainMax: maximum2,
     markSubpixel: true,
+    integer: true,
     categories: dates.map((d) => String(d.getDate())),
     series: [
       { id: "merged", label: "Merged PRs", values: history.merged },
@@ -106286,6 +106314,8 @@ function appendTopBarStops(stops, input) {
     ]
   });
   if (input.snapshot.factories.length > 0 && !showsFactoryOverview(input.snapshot, input.tab, input.factoryId)) {
+    const current = activeFactory(input.snapshot, input.index, input.factoryId);
+    const { unread } = decisionTotal(input.snapshot.factories, current);
     stops.push({
       id: "shell:decisions",
       orientation: "single",
@@ -106293,7 +106323,7 @@ function appendTopBarStops(stops, input) {
         {
           id: "top-factory-decisions",
           target: { kind: "decisions" },
-          hint: "Factory cards awaiting decision (kept separate from live agent alerts)"
+          hint: current === null ? allFactoriesDecisionHint(unread) : "Factory cards awaiting decision (kept separate from live agent alerts)"
         }
       ]
     });
@@ -109863,17 +109893,19 @@ function renderDecisionsSlot(props2, focusedId) {
   if (snapshot.factories.length === 0) {
     return div222().w(slotWidth).h(CONTROL.buttonH).flex_none();
   }
-  const decisionCount = (props2.factoryId === null ? snapshot.factories[0] : props2.index.factoryById.get(props2.factoryId))?.decisionCount ?? 0;
+  const current = props2.factoryId === null ? null : props2.index.factoryById.get(props2.factoryId) ?? null;
+  const { count, unread } = decisionTotal(snapshot.factories, current);
+  const plus = unread > 0 ? "+" : "";
   return toggleChip(t, {
     id: "top-factory-decisions",
-    label: narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`,
-    active: decisionCount > 0,
+    label: narrowWindow ? `${count}${plus}` : `Decisions ${count}${plus}`,
+    active: count > 0,
     size: "toolbar-compact",
     tone: "amber",
     width: slotWidth,
     icon: ICONS.factory,
     focused: focusedId === "top-factory-decisions",
-    tooltip: "Factory cards awaiting decision (kept separate from live agent alerts)",
+    tooltip: current === null ? allFactoriesDecisionHint(unread) : "Factory cards awaiting decision (kept separate from live agent alerts)",
     onClick: (cx) => handlers.onOpenFactoryDecisions(cx)
   });
 }

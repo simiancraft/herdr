@@ -18,6 +18,7 @@ export function activityChartOptions(
     height,
     domainMax: maximum,
     markSubpixel: true,
+    integer: true,
     categories: dates.map((d) => String(d.getDate())),
     series: [
       { id: 'merged', label: 'Merged PRs', values: history.merged },
