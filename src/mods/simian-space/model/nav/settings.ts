@@ -1,7 +1,6 @@
 /**
  * Closed section registry for the Settings screen.
- * Declares every planned section in design order; sections without content yet
- * (`backgrounds`) stay hidden until their feature sets `available: true`.
+ * Declares every planned section in design order.
  *
  * Imports ONLY from `model/` (zero `io/`, `ui/`, `herdr`, or `gpui-kit` imports).
  */
@@ -26,7 +25,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionSpec[] = [
     id: 'backgrounds',
     label: 'Backgrounds',
     summary: 'Screen skies and motion',
-    available: false,
+    available: true,
   },
   {
     id: 'components',

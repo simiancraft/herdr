@@ -424,6 +424,7 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
     const secStop = aboutPath.stops.find((s) => s.id === 'settings:sections');
     expect(secStop?.members.map((m) => m.id)).toEqual([
       'settings-sec-factories',
+      'settings-sec-backgrounds',
       'settings-sec-components',
       'settings-sec-data',
       'settings-sec-guide',

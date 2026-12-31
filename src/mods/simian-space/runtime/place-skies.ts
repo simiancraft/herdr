@@ -5,9 +5,11 @@ import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts'
 
 import { isWindowVisible } from '../io/herdr.ts';
 import { PlaceSkyStore } from '../io/place-skies.ts';
+import { type Backgrounds, ownSky, readBackgrounds } from '../model/backgrounds.ts';
 import type { Camera } from '../model/nav/state.ts';
 import type { SimianSpaceSnapshot } from '../model/types.ts';
 
+const defaults = readBackgrounds(null);
 const DURATION = simianSpaceTokens().motion.skyMs;
 
 interface Request {
@@ -44,10 +46,18 @@ export class PlaceSkies {
   }
 
   /** Retain the actual native blend on interruption. A fourth target waits for a free layer. */
-  present(reduced: boolean, snapshot: SimianSpaceSnapshot, camera: Camera) {
-    const image = this.lookup(snapshot, camera);
-    const target = image?.path ?? null;
-    if (reduced || this.closed) {
+  present(
+    reduced: boolean,
+    snapshot: SimianSpaceSnapshot,
+    camera: Camera,
+    prefs: Backgrounds = defaults,
+  ) {
+    const own = ownSky(camera, prefs);
+    const scene = own ? 'cinder' : prefs[camera.tab];
+    const image = this.lookup(snapshot, camera, own);
+    const target =
+      image?.path ?? (scene === 'cygnus' ? 'mods/simian-space/sky-cygnus-base.svg' : null);
+    if (reduced || this.closed || scene === 'plain') {
       this.base = target;
       this.overlays = [];
       this.cleanupAt = 0;
@@ -67,7 +77,8 @@ export class PlaceSkies {
       }
     }
     return {
-      path: this.base,
+      scene,
+      path: this.base ?? (scene === 'cygnus' ? 'mods/simian-space/sky-cinder-base.svg' : null),
       overlays: this.overlays,
       preload: image?.preload ?? null,
       loaded: (cx: Context) => image?.loaded(cx),
@@ -83,8 +94,8 @@ export class PlaceSkies {
   }
 
   /** Render only queues the most recent destination. */
-  lookup(snapshot: SimianSpaceSnapshot, camera: Camera) {
-    const key = destination(snapshot, camera);
+  lookup(snapshot: SimianSpaceSnapshot, camera: Camera, enabled = true) {
+    const key = enabled ? destination(snapshot, camera) : null;
     if (this.closed || key === null) {
       this.key = null;
       this.loadingImage = null;
@@ -110,12 +121,22 @@ export class PlaceSkies {
     };
   }
 
-  previews(snapshot: SimianSpaceSnapshot, overview: boolean, entries?: string[]) {
+  previews(
+    snapshot: SimianSpaceSnapshot,
+    overview: boolean,
+    entries?: string[],
+    prefs: Backgrounds = defaults,
+  ) {
     if (this.closed || !overview) {
       this.visit = null;
       return undefined;
     }
     const ids = entries ?? snapshot.factories.map((f) => f.id);
+    if (!prefs.factory) {
+      this.visit = null;
+      if (prefs.factories === 'plain') return undefined;
+      return new Map(ids.map((id) => [id, `mods/simian-space/sky-${prefs.factories}-base.svg`]));
+    }
     const old = this.visit;
     if (
       old &&
