@@ -364,7 +364,7 @@ describe('Tree canvas', () => {
       ...snapshot,
       bodies: [
         ...snapshot.bodies
-          .filter((b) => b !== helper)
+          .filter((b) => b.role !== 'moon')
           .map((b) => (b.id === 'planet-arch' ? { ...b, moonIds: moons.map((m) => m.id) } : b)),
         ...moons,
       ],
@@ -379,12 +379,12 @@ describe('Tree canvas', () => {
     expect(markers(moving).map((n) => lastCallArg(n, 'spin'))).toEqual([
       15000,
       60000,
-      undefined,
+      90000,
       undefined,
     ]);
     expect(findById(moving, 'tree-moon-pearl-4')).toBeNull();
-    click('tree-moon-pearl-2');
-    expect(props.selection).toEqual({ kind: 'body', bodyId: 'pearl-2' });
+    click('tree-moon-pearl-1');
+    expect(props.selection).toEqual({ kind: 'body', bodyId: 'pearl-1' });
     props.camera.y = -10000;
     expect(markers(draw())).toHaveLength(0);
   });

@@ -43,12 +43,13 @@ export function project(
   if (parent && anchor && 'role' in source) {
     const dx = site.x;
     const dy = site.y;
-    const angle = p.orbitPhase(source) + offset;
+
     const distance = Math.max(
       site.lane * zoom,
       anchor.radius + radius + Math.min(14, base * 0.55) * scale,
       Math.min(site.lane * 0.78 * scale, site.lane * zoom + 28 * scale),
     );
+    const angle = p.orbitPhase(source, distance) + offset;
     const localZoom = distance / site.lane;
     return {
       site,

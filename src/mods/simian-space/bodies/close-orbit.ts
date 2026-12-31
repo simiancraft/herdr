@@ -1,15 +1,21 @@
-import { type Context, div, type NativeElement, svg } from 'gpui-kit';
+import { h_flex } from 'gpui-base';
+import { type Context, div, type NativeElement, PathBuilder, svg } from 'gpui-kit';
 import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { ART } from '../model/assets.ts';
-import { modelScale } from '../model/body/orbit-rate.ts';
+import type { MoonRings } from '../model/body/moon-rings.ts';
+import { mapTokensPerMinute, modelScale } from '../model/body/orbit-rate.ts';
 import { bodyLabel } from '../model/format/agent.ts';
 import { usageText } from '../model/format/usage.ts';
 import type { Body } from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
+import { moonLine } from './moon-line.ts';
 
 export interface SystemPictures {
+  rings: MoonRings;
+  still: (body: Body, size: number) => NativeElement;
   planet: (body: Body, size: number) => NativeElement;
-  phase: (body: Body) => number;
+  glideMs?: number;
+  phase: (body: Body, radius: number) => number;
 }
 export function closeOrbit(
   t: UiTokens,
@@ -19,35 +25,51 @@ export function closeOrbit(
   worlds: SystemPictures,
   select: (id: string, cx: Context) => void,
   zone: string,
+  zoom: (id: string, cx: Context) => void,
+  selected: string | null = null,
 ) {
-  const center = frame / 2;
-  const satellites = moons.slice(0, 6);
-  const base = frame * (satellites.length ? 0.228 : 0.55);
-  const magnified = zone === 'inspector' || zone === 'zoom';
-  const diameter = Math.round(
-    magnified ? frame * (satellites.length ? 0.6 : 0.82) : base * modelScale(body),
-  );
-  const display = div().relative().flex_none().size(frame);
-  if (satellites.length)
+  const width = frame - 28;
+  const center = width / 2;
+  const { diameter, rings } = worlds.rings.layout(body, moons, width);
+  const display = div().relative().flex_none().size(width);
+  let unknown: PathBuilder | undefined;
+  for (const ring of rings) {
+    if (mapTokensPerMinute(ring.moon) === null) {
+      const r = ring.radius;
+      unknown ??= PathBuilder.stroke(1).dash_array([3, 6]);
+      unknown
+        .move_to(center - r, center)
+        .arc_to(r, r, 0, false, true, center + r, center)
+        .arc_to(r, r, 0, false, true, center - r, center);
+      continue;
+    }
+    const side = (ring.radius * 256) / 113;
     display.child(
       svg(ART.orbit)
         .absolute()
-        .left(frame * (magnified ? 0.09 : 0.16))
-        .top(frame * (magnified ? 0.09 : 0.16))
-        .size(frame * (magnified ? 0.82 : 0.68))
-        .text_color(t.borderStrong),
+        .left(center - side / 2)
+        .top(center - side / 2)
+        .size(side)
+        .text_color(t.textMuted),
     );
+  }
+  if (unknown)
+    display.child(
+      globalThis.window.paint_path(unknown.build(), t.textMuted).absolute().inset_0().opacity(0.38),
+    );
+  const planetSize = rings.length
+    ? diameter
+    : Math.round(width * (zone === 'system' ? 0.55 * modelScale(body) : 0.82));
   display.child(
     div()
       .absolute()
-      .top(center - diameter / 2)
-      .left(center - diameter / 2)
-      .child(worlds.planet(body, diameter)),
+      .top(center - planetSize / 2)
+      .left(center - planetSize / 2)
+      .child(worlds.planet(body, planetSize)),
   );
-  for (const [i, moon] of satellites.entries()) {
-    const angle = (i / satellites.length) * 2 * Math.PI - Math.PI / 4 + worlds.phase(moon);
-    const radius = frame * (magnified ? 0.41 : 0.34);
-    const size = Math.round((magnified ? frame * 0.12 : base) * modelScale(moon));
+  for (const ring of rings) {
+    const { moon, radius, size } = ring;
+    const angle = ring.angle + worlds.phase(moon, radius);
     display.child(
       onPressClick(
         div()
@@ -55,14 +77,22 @@ export function closeOrbit(
           .absolute()
           .left(center + Math.cos(angle) * radius - size / 2)
           .top(center + Math.sin(angle) * radius - size / 2)
+          .when(Boolean(worlds.glideMs) && moon.status === 'working', (el) =>
+            el
+              .transition('left', { duration: worlds.glideMs ?? 0, easing: 'linear' })
+              .transition('top', { duration: worlds.glideMs ?? 0, easing: 'linear' }),
+          )
           .size(size)
           .rounded_full()
           .cursor_pointer()
           .tooltip(`${bodyLabel(moon)} · ${usageText(moon).compact}`),
         `${zone}-moon-${moon.id}`,
-        (_e, cx) => select(moon.id, cx),
+        (e, cx) => ((e.click_count ?? 1) >= 2 ? zoom(moon.id, cx) : select(moon.id, cx)),
       ).child(worlds.planet(moon, size)),
     );
   }
-  return display;
+  const row = h_flex().h(frame).w(frame).items_center().flex_none().child(display);
+  if (moons.length)
+    row.child(moonLine(t, body, moons, frame, zone, selected, worlds.still, select, zoom));
+  return row;
 }

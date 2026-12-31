@@ -107,8 +107,10 @@ export function renderPeerColumn(
             opts.moons,
             opts.frameSize,
             opts.pictures,
-            opts.handlers.onSelectPlanet,
+            (id, cx) => opts.handlers.onClickPlanet(id, 1, cx),
             'system',
+            opts.handlers.onZoomPlanet,
+            opts.selectedMoonId,
           )
         : planetVisual(t, planet, {
             scale: 'card',

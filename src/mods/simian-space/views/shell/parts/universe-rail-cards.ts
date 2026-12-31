@@ -201,7 +201,9 @@ function legendRows(t: UiTokens, hasUnknownStatus: boolean) {
     div()
       .text_size(TEXT_SIZE.body)
       .text_color(t.textDim)
-      .child('☾ Moon · child agent\nColor · provider / model\nClouds · context used'),
+      .child(
+        '☾ Moon · child agent\nColor · provider / model\nClouds · context used\nPlanet and moon speed · token use\nDashed orbit · rate unknown',
+      ),
   );
   return legendItems;
 }

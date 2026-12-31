@@ -27,6 +27,15 @@ export function bodySystem(
     );
   const size = Math.round(Math.min(256, Math.max(160, props.canvasHeight * 0.32)));
   return stage.child(
-    closeOrbit(t, planet, moons, size, pictures, handlers.onSelectPlanet, 'inspector'),
+    closeOrbit(
+      t,
+      planet,
+      moons,
+      size,
+      pictures,
+      handlers.onSelectPlanet,
+      'inspector',
+      handlers.onZoomPlanet,
+    ),
   );
 }

@@ -57,6 +57,7 @@ export class TreeView {
     p: SpatialProps & { layoutWidth?: number },
     handlers: {
       onZoomSystem: (systemId: string, cx: Context, bodyId?: string) => void;
+      onZoomPlanet: (bodyId: string, cx: Context) => void;
       onClickPlanet: (bodyId: string, count: number, cx: Context) => void;
     },
   ): NativeElement {
@@ -130,6 +131,7 @@ export class TreeView {
               if (node.kind === 'body')
                 handlers.onZoomSystem(node.value.systemId, cx, node.value.id);
             },
+            zoom: handlers.onZoomPlanet,
             agent: (count, cx) => {
               if (node.kind === 'body') handlers.onClickPlanet(node.value.id, count, cx);
             },

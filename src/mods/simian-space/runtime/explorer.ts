@@ -1,5 +1,6 @@
 import { type Context, div, type Task } from 'gpui-kit';
 import { isWindowVisible } from '../io/herdr.ts';
+import { MoonRings } from '../model/body/moon-rings.ts';
 import { OrbitPhases } from '../model/body/orbit-rate.ts';
 import { miniSize } from '../model/nav/minimap.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
@@ -40,12 +41,16 @@ export class Explorer {
   private tree = new TreeView();
   private atlas = new AtlasView();
   private readonly cameras = { tree: new MapCamera(), atlas: new MapCamera() };
+  private readonly rings = new MoonRings();
   private readonly orbits = new OrbitPhases();
   private chosen: SelectionTarget = { kind: 'none' };
   private mode: Projection = 'atlas';
   private requested: SimianSpaceSnapshot | null = null;
   private prepared: SimianSpaceSnapshot | null = null;
   private reveal: SelectionTarget | null = null;
+  private interval = 0;
+  private lastScene = '';
+  private scene = '';
   private tick: Task | null = null;
   private now = 0;
   private time = 0;
@@ -75,6 +80,7 @@ export class Explorer {
     this.atlas = new AtlasView();
     this.tree = new TreeView();
     this.orbits.prune(new Map());
+    this.rings.prune(new Map());
     this.requested = null;
     this.prepared = null;
     this.chosen = { kind: 'none' };
@@ -93,11 +99,13 @@ export class Explorer {
     return true;
   }
   begin(reduced: boolean) {
+    this.lastScene = this.scene;
+    this.scene = '';
     this.motion = false;
     this.orbits.begin();
     this.now = Date.now();
     this.animated = !reduced;
-    if (!this.frozen && this.animated && this.now - this.previous < 500)
+    if (!this.frozen && this.animated && this.now - this.previous < 1500)
       this.time += this.now - this.previous;
     this.previous = this.now;
   }
@@ -110,7 +118,11 @@ export class Explorer {
         this.animated,
         selection.kind === 'body' ? selection.bodyId : undefined,
       ),
-      phase: (body: Body) => this.orbits.phase(body, this.time, this.animated),
+      rings: this.rings,
+      still: makePlanet(this.worlds, t, `${zone}-line`, false),
+      phase: (body: Body, radius: number) =>
+        this.orbits.phase(body, this.time, this.animated, radius),
+      glideMs: this.tick && this.animated && this.scene === this.lastScene ? this.interval : 0,
     };
   }
   flush(cx: Context) {
@@ -121,6 +133,12 @@ export class Explorer {
     }
     if (this.mode === 'atlas') this.atlas.galaxies.flush(cx);
     const running = this.animated && (this.motion || this.orbits.moving) && !this.frozen;
+    const interval = this.motion ? 33 : this.orbits.stepMs;
+    if (this.tick && running && this.interval !== interval) {
+      this.tick.cancel();
+      this.tick = null;
+    }
+    this.interval = interval;
     if (!running) {
       if (this.tick) {
         this.tick.cancel();
@@ -129,7 +147,7 @@ export class Explorer {
         if (this.mode === 'atlas') cx.notify();
       }
     } else if (!this.tick)
-      this.tick = cx.timer.every(33, (tick) => {
+      this.tick = cx.timer.every(interval, (tick) => {
         if (isWindowVisible() && !this.frozen) tick.notify();
       });
   }
@@ -155,6 +173,7 @@ export class Explorer {
   private readonly mapOrigins = new WeakMap<object, SelectionTarget>();
   // Navigation records the scale. Remember whether that scale was drawn as a map.
   restoreMap(prev: NavState, next: NavState, action: NavAction) {
+    this.rings.visit(next.camera);
     const entry = next.history.at(-1);
     if (prev.camera.tab === 'tree' && next.camera.tab !== 'tree') {
       this.tree.leave();
@@ -212,6 +231,7 @@ export class Explorer {
     }
     const selection = props.selection.kind === 'none' ? this.chosen : props.selection;
     this.orbits.prune(props.index.bodyById);
+    this.rings.prune(props.index.bodyById);
     const camera = this.cameras[mode === 'tree' ? 'tree' : 'atlas'];
     const available = props.canvasWidth - (props.overlayWidth ?? 0);
     const footer =
@@ -252,6 +272,14 @@ export class Explorer {
       if (props.selection.kind !== 'none') this.select({ kind: 'none' }, cx);
       cx.notify();
     };
+    this.scene = [
+      mode,
+      props.scale,
+      props.planetId,
+      props.systemId,
+      props.canvasWidth,
+      props.canvasHeight,
+    ].join('/');
     const pictures = this.pictures(props.t, mode, selection);
     let frozenVisible = false;
     const p = {
@@ -260,6 +288,7 @@ export class Explorer {
       camera,
       planet: pictures.planet,
       orbitPhase: pictures.phase,
+      glideMs: pictures.glideMs,
       motionTime: this.time,
       animate: () => {
         this.motion = true;

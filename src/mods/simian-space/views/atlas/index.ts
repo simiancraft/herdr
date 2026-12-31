@@ -29,6 +29,7 @@ export interface Mark extends Point {
 /** Stable geometry and host-owned paths are prepared once per data change. */
 export class AtlasView {
   private readonly hints = new Map<string, string>();
+  private lastCamera = '';
   private hintSecond = -1;
   private readonly lanes = new Map<string, string>();
   private angles = new Map<string, number>();
@@ -48,6 +49,7 @@ export class AtlasView {
     const changed = updated || compact !== null;
     this.hints.clear();
     if (changed) {
+      this.lastCamera = '';
       this.padding = -1;
       this.borders.clear();
       this.lanes.clear();
@@ -128,11 +130,19 @@ export class AtlasView {
     canvas.children(domains(marks, p, this.borders, this.paths));
     canvas.children(tracks(p, marks, this.lanes));
     canvas.child(traffic(p, marks));
+    const pose = [camera.x, camera.y, camera.zoom].join('/');
+    const duration = pose === this.lastCamera && !p.reducedMotion ? p.glideMs : 0;
+    this.lastCamera = pose;
     const glide = (el: NativeElement) => {
       if (!p.reducedMotion && this.positions.movedUntil > Date.now())
         el.transition('left', { duration: 240, easing: 'ease-out' }).transition('top', {
           duration: 240,
           easing: 'ease-out',
+        });
+      else if (duration)
+        el.transition('left', { duration, easing: 'linear' }).transition('top', {
+          duration,
+          easing: 'linear',
         });
       return el;
     };

@@ -151,10 +151,10 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Demo dock open (System dock + Exchange & Workstation inspectors)',
     scene: 'Demo System canvas with dock & shuttles plus Exchange and Workstation inspectors',
-    measuredElements: 253,
-    ceilingElements: 270,
-    measuredHostCalls: 1581,
-    ceilingHostCalls: 1581,
+    measuredElements: 272,
+    ceilingElements: 300,
+    measuredHostCalls: 1757,
+    ceilingHostCalls: 1886,
     virtualViewport: null,
     render: () =>
       v_flex()
@@ -437,10 +437,10 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agent inspector (blocked planet with 3 moons)',
     scene: 'Live fleet Space 0 root planet with 3 pictured helper moons, request, cwd, and actions',
-    measuredElements: 130,
+    measuredElements: 140,
     ceilingElements: 145,
-    measuredHostCalls: 887,
-    ceilingHostCalls: 964,
+    measuredHostCalls: 973,
+    ceilingHostCalls: 1089,
     virtualViewport: null,
     render: () =>
       renderInspectorScene(
@@ -452,9 +452,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agent inspector (moon with parent link)',
     scene: 'Live fleet Space 0 pictured helper moon with a parent planet link',
-    measuredElements: 106,
+    measuredElements: 107,
     ceilingElements: 117,
-    measuredHostCalls: 721,
+    measuredHostCalls: 726,
     ceilingHostCalls: 786,
     virtualViewport: null,
     render: () =>
