@@ -7,7 +7,9 @@
 import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { BURNDOWN_BLUEPRINT } from '../../model/blueprint.data.ts';
 import { estimateConfigNoticeHeight } from '../../model/factory/layout.ts';
+import { previewFactory } from '../../model/factory/snapshot.ts';
 import { alert } from '../../ui/alert.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
@@ -52,6 +54,15 @@ function dispatchFactoryState(props: FactoryViewProps, canvasHeight: number): Na
     return boardConfigControls !== null
       ? renderBoardConfigForm(t, boardConfigControls, handlers, canvasHeight)
       : renderNeverLoadedState(t, canvasHeight);
+  }
+
+  const row = props.summaryFactory;
+  if (
+    row?.summary &&
+    ((loadState.kind === 'loading' && !loadState.previous) || loadState.kind === 'failed')
+  ) {
+    const preview = previewFactory(row, BURNDOWN_BLUEPRINT);
+    return renderReadyFactory(props, preview, row.refreshedAtMs, null, true);
   }
 
   if (loadState.kind === 'loading') {

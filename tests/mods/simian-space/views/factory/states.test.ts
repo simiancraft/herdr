@@ -112,6 +112,42 @@ describe('Factory load states and board settings form', () => {
     };
   }
 
+  test('keep overview counts during the first read and failure, then leave without stale cards', () => {
+    const { calls, handlers } = makeHandlers();
+    const summaryFactory = {
+      ...demoFac,
+      refreshedAtMs: NOW - 12000,
+      stations: [],
+      phases: [],
+      cards: [],
+      summary: {
+        open: 7,
+        review: 0,
+        unknown: 0,
+        phases: { Ready: 7 },
+        statuses: { '🟢 Ready': 7 },
+      },
+    };
+    const loading = { kind: 'loading', previous: null } as const;
+    const props = { summaryFactory, handlers, boardConfigControls: null };
+    const slow = renderFactoryCanvas(makeCanvasProps(loading, props));
+    expect(collectText(slow).join(' ')).toContain('Ready 7');
+    expect(collectText(slow).join(' ')).toContain('reading cards');
+    expect(findById(slow, 'preview-status-B1')).not.toBeNull();
+    const failed = renderFactoryCanvas(
+      makeCanvasProps({ kind: 'failed', failure: 'Read timed out' }, props),
+    );
+    expect(collectText(failed).join(' ')).toContain('Ready 7');
+    expect(collectText(failed).join(' ')).toContain('Read timed out');
+    findById(failed, 'preview-retry')?.onClick?.({}, FAKE_CX);
+    expect(calls).toEqual(['refresh']);
+    expect(
+      findById(
+        renderFactoryCanvas(makeCanvasProps(loading, { summaryFactory: null })),
+        'factory-preview',
+      ),
+    ).toBeNull();
+  });
   test('failed first load shows failure text, Retry, and Board settings buttons wired to handlers', () => {
     const { calls, handlers } = makeHandlers();
     const root = renderFactoryCanvas(

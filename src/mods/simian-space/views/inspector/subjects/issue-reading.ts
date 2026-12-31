@@ -62,11 +62,11 @@ export function renderIssueReading(props: InspectorProps, reading: IssueReading)
     for (const check of pr.checks) {
       const [glyph, color] =
         check.outcome === 'failed'
-          ? (['✕', t.error] as const)
+          ? (['✕', t.attentionBeacon] as const)
           : check.outcome === 'passed'
-            ? (['✓', t.done] as const)
+            ? (['✓', t.link] as const)
             : check.outcome === 'pending'
-              ? (['◷', t.blocked] as const)
+              ? (['◷', t.textMuted] as const)
               : (['?', t.textMuted] as const);
       panel.child(
         listItem(t, {

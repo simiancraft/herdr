@@ -171,7 +171,7 @@ export function summarizeNarrowBranches(
     for (const stationId of phase.stationIds) {
       const station = stationById.get(stationId);
       if (station === undefined) continue;
-      const count = station.cardIds.length;
+      const count = station.previewCount ?? station.cardIds.length;
       if (phase.column === 'delivery') {
         if (station.role === 'done') {
           deliveryDone += count;

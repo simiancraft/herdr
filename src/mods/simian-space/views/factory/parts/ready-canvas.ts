@@ -35,6 +35,7 @@ import type { FactoryViewProps } from '../types.ts';
 import { renderBranchTabs } from './branch-tabs.ts';
 import { renderDiagramConnectors } from './connectors.ts';
 import { renderFactoryLegendBar } from './legend.ts';
+import { previewHeader, previewPhase } from './preview.ts';
 
 /** Renders the complete ready factory workspace across wide routed and narrow stacked widths. */
 export function renderReadyFactory(
@@ -42,10 +43,11 @@ export function renderReadyFactory(
   factory: Factory,
   fetchedAtMs: number,
   statusBannerZone: NativeElement | null,
+  preview = false,
 ): NativeElement {
   const { t, index, selection, focusedPhaseId, narrowBranch, family, canvasWidth, handlers } =
     props;
-  const fIdx = index.factoryIndexById.get(factory.id);
+  const fIdx = preview ? undefined : index.factoryIndexById.get(factory.id);
   const unavailable = factory.stations.filter((s) => s.presence === 'blueprint-only');
   const phases = orderedDiagramPhases(factory);
   const phaseById = new Map<string, Phase>(phases.map((phase) => [phase.id, phase]));
@@ -68,6 +70,7 @@ export function renderReadyFactory(
   const diagramWidth = computeDiagramWidth(canvasWidth);
   const isNarrow = isNarrowDiagram(diagramWidth);
   const diagramZone = buildDiagramZone({
+    preview,
     props,
     factory,
     fIdx,
@@ -98,20 +101,31 @@ export function renderReadyFactory(
     headerZone: flowHeader(
       props,
       factory,
-      renderReadyHeader(props, factory, fetchedAtMs, focusStation, activeFocusedPhase),
-      unclassifiedCards.length,
+      preview
+        ? previewHeader(props, factory)
+        : renderReadyHeader(props, factory, fetchedAtMs, focusStation, activeFocusedPhase),
+      preview
+        ? Math.max(
+            0,
+            (factory.summary?.line?.total ?? 0) -
+              factory.stations.reduce((n, s) => n + (s.previewCount ?? 0), 0),
+          )
+        : unclassifiedCards.length,
+      preview,
     ),
     familyBannerZone: renderFamilyBanner(props, factory, fIdx),
-    branchTabsZone: isNarrow
-      ? renderBranchTabs(t, factory, family, narrowBranch, handlers.onSelectBranch)
-      : null,
-    diagramZone: unavailable.length
-      ? v_flex()
-          .w_full()
-          .gap(SPACE.s8)
-          .child(diagramZone)
-          .child(unavailableStations(props, factory, unavailable))
-      : diagramZone,
+    branchTabsZone:
+      isNarrow && (!preview || factory.stations.length > 0)
+        ? renderBranchTabs(t, factory, family, narrowBranch, handlers.onSelectBranch)
+        : null,
+    diagramZone:
+      !preview && unavailable.length
+        ? v_flex()
+            .w_full()
+            .gap(SPACE.s8)
+            .child(diagramZone)
+            .child(unavailableStations(props, factory, unavailable))
+        : diagramZone,
     unclassifiedZone:
       unclassifiedCards.length > 0
         ? renderUnclassifiedTray(t, factory, unclassifiedCards, {
@@ -122,7 +136,7 @@ export function renderReadyFactory(
             handlers,
           })
         : null,
-    legendZone: renderFactoryLegendBar(t, factory),
+    legendZone: preview ? div() : renderFactoryLegendBar(t, factory),
   });
 }
 
@@ -145,6 +159,7 @@ function groupStationsByPhase(
 }
 
 interface DiagramBuildInput {
+  preview: boolean;
   props: FactoryViewProps;
   factory: Factory;
   fIdx: FactoryIndex | undefined;
@@ -216,21 +231,23 @@ function buildDiagramZone(input: DiagramBuildInput): NativeElement {
     if (box === undefined) continue;
     const stations = stationsByPhaseId.get(phase.id) ?? [];
     visiblePhaseBlocks.push(
-      renderPhaseBlock({
-        t,
-        factory,
-        fIdx,
-        phase,
-        stations,
-        box,
-        collapsed: collapsedPhases.has(phase.id),
-        focusedPhase: activeFocusedPhase?.id === phase.id,
-        selection,
-        family,
-        familyCardIds,
-        nowMs,
-        handlers,
-      }),
+      input.preview
+        ? previewPhase(t, phase, stations, box, collapsedPhases.has(phase.id))
+        : renderPhaseBlock({
+            t,
+            factory,
+            fIdx,
+            phase,
+            stations,
+            box,
+            collapsed: collapsedPhases.has(phase.id),
+            focusedPhase: activeFocusedPhase?.id === phase.id,
+            selection,
+            family,
+            familyCardIds,
+            nowMs,
+            handlers,
+          }),
     );
   }
 
@@ -448,19 +465,29 @@ function flowHeader(
   factory: Factory,
   header: NativeElement,
   missing: number,
+  preview: boolean,
 ) {
   const { t, handlers } = props;
-  const group = v_flex()
-    .w_full()
-    .gap(SPACE.s5)
-    .child(header)
-    .child(
+  // Keep the same header and unmatched-card space when the read finishes.
+  const phases = Object.entries(factory.summary?.phases ?? {});
+  if (factory.summary)
+    header.min_h(props.canvasWidth >= 940 ? 32 : props.canvasWidth >= 620 ? 62 : 96);
+  const group = v_flex().w_full().gap(SPACE.s5).child(header);
+  if (phases.length > 0)
+    group.child(
       div()
         .text_size(TEXT_SIZE.body)
         .text_color(t.textMuted)
         .whitespace_normal()
-        .child('Overview counts open cards by phase. Stations group cards by board status.'),
+        .child(`Open by phase · ${phases.map(([name, n]) => `${name} ${n}`).join(' · ')}`),
     );
+  group.child(
+    div()
+      .text_size(TEXT_SIZE.body)
+      .text_color(t.textMuted)
+      .whitespace_normal()
+      .child('Overview uses phase. Stations use board status.'),
+  );
   if (missing)
     group.child(
       alert(t, {
@@ -477,6 +504,7 @@ function flowHeader(
           ),
         actionZone: button(t, {
           id: 'top-unclassified-jump',
+          disabled: preview,
           label: 'Inspect',
           variant: 'compact',
           onClick: (cx) => handlers.onSelectUnclassified(factory.id, cx),

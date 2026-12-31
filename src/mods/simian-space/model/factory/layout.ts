@@ -453,7 +453,7 @@ export function partitionPhaseStations(
 
   for (const s of stations) {
     const cards = cardsByStation !== undefined ? (cardsByStation.get(s.id) ?? []) : null;
-    const cardCount = cards !== null ? cards.length : s.cardIds.length;
+    const cardCount = s.previewCount ?? (cards !== null ? cards.length : s.cardIds.length);
     const selected = selection.kind === 'station' && selection.stationId === s.id;
     const containsSelectedCard =
       selectedCardId !== null &&
