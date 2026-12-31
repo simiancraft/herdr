@@ -1,4 +1,5 @@
 import type { AsyncContext, Context } from 'gpui-kit';
+import { AgentUsagePoller } from '../io/agent-usage.ts';
 import {
   formatCacheNotice,
   formatConfigSaveNotice,
@@ -12,7 +13,12 @@ import {
 import type { FactoryLoaderHost } from '../io/factory-loader.ts';
 import { FactoryLoader } from '../io/factory-loader.ts';
 import { fetchBoardPages } from '../io/github.ts';
-import { isChecking, isWindowVisible, readHerdrInput } from '../io/herdr.ts';
+import {
+  createHerdrAgentUsageDeps,
+  isChecking,
+  isWindowVisible,
+  readHerdrInput,
+} from '../io/herdr.ts';
 import { BURNDOWN_BLUEPRINT } from '../model/blueprint.data.ts';
 import { buildDemoSnapshot } from '../model/demo.ts';
 import { buildFactorySnapshot } from '../model/factory/snapshot.ts';
@@ -59,6 +65,13 @@ export function createSimianFactoryLoader(callbacks: {
   });
 }
 
+/** Constructs the opt-in live agent usage poller wired to Herdr I/O. */
+export function createSimianAgentUsagePoller(callbacks: {
+  isDemoMode: () => boolean;
+}): AgentUsagePoller {
+  return new AgentUsagePoller(createHerdrAgentUsageDeps(callbacks));
+}
+
 interface CachedFamilyEntry {
   factory: Factory;
   familyKey: string;
@@ -74,6 +87,8 @@ export class SnapshotStore {
   cachedLiveInput: LiveInput | null = null;
   private registered: Factory[] | null = null;
   cachedLiveFactory: Factory | null = null;
+  cachedUsageRevision = -1;
+  cachedRateBucket = -1;
   cachedLiveSnapshot: SimianSpaceSnapshot | null = null;
   cachedLiveIndex: SnapshotIndex | null = null;
   cachedDemoSnapshot: SimianSpaceSnapshot | null = null;
@@ -84,6 +99,7 @@ export class SnapshotStore {
     demoMode: boolean,
     liveFactory: Factory | null,
     registered: Factory[] | null = null,
+    agentUsage?: AgentUsagePoller,
   ): { snapshot: SimianSpaceSnapshot; index: SnapshotIndex } {
     if (demoMode) {
       if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
@@ -97,19 +113,24 @@ export class SnapshotStore {
     }
 
     const input = readHerdrInput();
+    const usageRev = agentUsage?.revision() ?? 0;
+    const rateBucket = agentUsage?.isEnabled() === true ? Math.floor(this.nowMs / 15_000) : 0;
     if (
       this.cachedLiveInput !== null &&
       this.cachedLiveSnapshot !== null &&
       this.cachedLiveIndex !== null &&
       this.cachedLiveFactory === liveFactory &&
       this.registered === registered &&
+      this.cachedUsageRevision === usageRev &&
+      this.cachedRateBucket === rateBucket &&
       sameLiveInput(this.cachedLiveInput, input)
     ) {
       return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
     }
 
     this.nowMs = Date.now();
-    const baseLive = buildLiveSnapshot(input, this.nowMs);
+    const overlays = agentUsage?.overlaysAt(this.nowMs);
+    const baseLive = buildLiveSnapshot(input, this.nowMs, overlays);
     const nextLive: SimianSpaceSnapshot = registered
       ? { ...baseLive, registered: true, factories: registered }
       : liveFactory !== null
@@ -119,6 +140,8 @@ export class SnapshotStore {
     this.cachedLiveInput = input;
     this.cachedLiveFactory = liveFactory;
     this.registered = registered;
+    this.cachedUsageRevision = usageRev;
+    this.cachedRateBucket = agentUsage?.isEnabled() === true ? Math.floor(this.nowMs / 15_000) : 0;
     this.cachedLiveSnapshot = nextLive;
     this.cachedLiveIndex = nextIndex;
     return { snapshot: nextLive, index: nextIndex };

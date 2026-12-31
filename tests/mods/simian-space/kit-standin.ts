@@ -278,6 +278,11 @@ const defaultHerdrMock = () => ({
   checking: (): boolean => false,
   closeOverlay: (_id: string): unknown => null,
   exec: async (..._args: unknown[]) => ({ code: 1, stdout: '', stderr: 'unexpected default exec' }),
+  hc: async (_args: readonly string[]) => ({
+    code: 1,
+    stdout: '',
+    stderr: 'unexpected default hc',
+  }),
   machines: (): readonly unknown[] => [],
   openOverlay: (_spec: unknown): string => 'overlay-id',
   panes: (): readonly unknown[] => [],

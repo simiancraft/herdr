@@ -31,6 +31,7 @@ await mock.module('herdr', () => ({
   checking: () => false,
   closeOverlay: () => null,
   exec: async () => ({ code: 1, stdout: '', stderr: 'unexpected default exec call' }),
+  hc: async () => ({ code: 1, stdout: '', stderr: 'unexpected default hc call' }),
   machines: () => [],
   openOverlay: () => 'overlay-default',
   panes: () => [],

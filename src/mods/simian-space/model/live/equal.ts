@@ -114,6 +114,8 @@ function sameTerminal(a: RawTerminal, b: RawTerminal): boolean {
     (a.createdMs ?? null) === (b.createdMs ?? null) &&
     a.programName === b.programName &&
     a.spaceLabel === b.spaceLabel &&
+    (a.pid ?? null) === (b.pid ?? null) &&
+    (a.foregroundPid ?? null) === (b.foregroundPid ?? null) &&
     sameStringArray(a.argv, b.argv) &&
     sameStringArray(a.foregroundArgv, b.foregroundArgv)
   );

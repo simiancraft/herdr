@@ -5,7 +5,20 @@
  * `LiveInput` for `buildLiveSnapshot`.
  */
 
-import { agents, checking, window as herdrWindow, machines, panes, spaces, terminals } from 'herdr';
+import {
+  agents,
+  appHome,
+  checking,
+  exec,
+  hc,
+  window as herdrWindow,
+  machines,
+  panes,
+  readTextFile,
+  spaces,
+  terminals,
+  writeTextFile,
+} from 'herdr';
 import { isRecord } from '../model/guards.ts';
 import {
   parseRawAgent,
@@ -22,6 +35,7 @@ import type {
   RawSpace,
   RawTerminal,
 } from '../model/types.ts';
+import type { AgentUsagePollerDeps } from './agent-usage.ts';
 
 export interface HerdrReaderDeps {
   agents?: typeof agents;
@@ -41,6 +55,24 @@ export function isChecking(deps?: Pick<HerdrReaderDeps, 'checking'>): boolean {
 /** Returns false only when Herdr reports the host window is hidden. */
 export function isWindowVisible(deps?: Pick<HerdrReaderDeps, 'window'>): boolean {
   return (deps?.window ?? herdrWindow)()?.visible !== false;
+}
+
+/** Wires Herdr host I/O functions for `AgentUsagePoller` inside `io/`. */
+export function createHerdrAgentUsageDeps(callbacks: {
+  isDemoMode: () => boolean;
+}): AgentUsagePollerDeps {
+  return {
+    appHome: () => appHome(),
+    isChecking: () => isChecking(),
+    isVisible: () => isWindowVisible(),
+    isDemoMode: callbacks.isDemoMode,
+    localPlatform: () => herdrWindow()?.platform ?? null,
+    readTextFile: (path) => readTextFile(path),
+    writeTextFile: (path, text, expected) => writeTextFile(path, text, expected),
+    hc: (args) => hc(args),
+    exec: (cmd, args, options) => exec(cmd, args, options),
+    now: () => Date.now(),
+  };
 }
 
 /**

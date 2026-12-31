@@ -219,6 +219,7 @@ interface LiveBodyBase {
   status: AgentStatus;
   sinceMs: number | null;
   sinceSource: Body['sinceSource'];
+  createdMs?: number | null;
   pinned: boolean | null;
   focused: boolean | null;
   unreadCompletion: boolean | null;
@@ -307,6 +308,7 @@ export function createDraftFromTerminal(
     status,
     sinceMs,
     sinceSource,
+    createdMs: term.createdMs ?? null,
     pinned: agent !== undefined ? agent.pinned : null,
     focused: agent?.focused ?? pane?.focused ?? null,
     unreadCompletion,
@@ -464,6 +466,9 @@ function makeBody(base: LiveBodyBase): Body {
     status: base.status,
     sinceMs: base.sinceMs,
     sinceSource: base.sinceSource,
+    ...(base.createdMs !== undefined && base.createdMs !== null
+      ? { createdMs: base.createdMs }
+      : {}),
     pinned: base.pinned,
     focused: base.focused,
     unreadCompletion: base.unreadCompletion,

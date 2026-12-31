@@ -2,7 +2,7 @@ import type { AsyncContext, Context, MouseButtonEvent, NativeElement, Task } fro
 import { View } from 'gpui-kit';
 import { createSurfaceHandlers } from './handlers.ts';
 import { formatCommandErrorNotice, openExternalUrl } from './io/commands.ts';
-import { isChecking, isWindowVisible } from './io/herdr.ts';
+import { isChecking, isWindowVisible, readHerdrInput } from './io/herdr.ts';
 import type { ParsedModProps } from './io/props.ts';
 import { readModProps } from './io/props.ts';
 import {
@@ -35,7 +35,12 @@ import { HistoryRecorder } from './runtime/history-recorder.ts';
 import { LiveFactories } from './runtime/live-factories.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
-import { createSimianFactoryLoader, loaderHost, SnapshotStore } from './runtime/snapshot-store.ts';
+import {
+  createSimianAgentUsagePoller,
+  createSimianFactoryLoader,
+  loaderHost,
+  SnapshotStore,
+} from './runtime/snapshot-store.ts';
 import { TerminalPreview } from './runtime/terminal-preview.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
 import { AgentRosterView } from './views/agents/roster-view.ts';
@@ -127,6 +132,10 @@ export default class SimianSpace extends View {
     onSnapshotFetchedAt: (fetchedAtMs) => {
       this.snapshots.nowMs = fetchedAtMs;
     },
+  });
+
+  private readonly agentUsage = createSimianAgentUsagePoller({
+    isDemoMode: () => this.nav.demoMode,
   });
 
   private readonly focus = new FocusController({
@@ -229,6 +238,7 @@ export default class SimianSpace extends View {
 
     if (!isChecking()) {
       this.syncFactories(cx);
+      if (!this.nav.demoMode) this.agentUsage.maybePoll(readHerdrInput(), loaderHost(cx));
       if (this.showsWorlds()) this.worlds.prepare(cx);
       if (
         initialTab === 'universe' &&
@@ -239,7 +249,8 @@ export default class SimianSpace extends View {
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
         this.snapshots.nowMs = Date.now();
         if (!isWindowVisible()) return;
-        this.liveFactories.refresh(loaderHost(tickCx));
+        const tickHost = loaderHost(tickCx);
+        this.liveFactories.refresh(tickHost);
         if (!this.nav.demoMode) {
           const activeFactory = this.factoryLoader.snapshot().activeFactory;
           this.history.tick(
@@ -248,8 +259,9 @@ export default class SimianSpace extends View {
             this.snapshots.nowMs,
             tickCx,
           );
+          this.agentUsage.maybePoll(readHerdrInput(), tickHost);
         }
-        if (!this.factoryLoader.maybeAutoRefresh(loaderHost(tickCx), this.snapshots.nowMs)) {
+        if (!this.factoryLoader.maybeAutoRefresh(tickHost, this.snapshots.nowMs)) {
           tickCx.notify();
         }
       });
@@ -279,6 +291,7 @@ export default class SimianSpace extends View {
     this.components.close();
     this.liveFactories.close();
     this.factoryLoader.close();
+    this.agentUsage.close();
     this.focus.close();
     this.handles.close();
   }
@@ -303,6 +316,7 @@ export default class SimianSpace extends View {
       this.nav.demoMode,
       this.factoryLoader.snapshot().activeFactory,
       this.liveFactories.factories,
+      this.agentUsage,
     );
     return this.nav.camera.tab === 'agents'
       ? {
@@ -355,12 +369,10 @@ export default class SimianSpace extends View {
     if (wasAbout && !isAbout) {
       this.focus.clearAboutError();
     }
-    if (
-      action.type === 'toggle-demo' &&
-      !next.demoMode &&
-      this.factoryLoader.maybeAutoRefresh(loaderHost(cx), Date.now())
-    ) {
-      return;
+    if (action.type === 'toggle-demo' && !next.demoMode) {
+      const host = loaderHost(cx);
+      if (!isChecking()) this.agentUsage.maybePoll(readHerdrInput(), host);
+      if (this.factoryLoader.maybeAutoRefresh(host, Date.now())) return;
     }
     cx.notify();
   }
