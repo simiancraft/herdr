@@ -6,6 +6,9 @@ import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
+const { renderButton } = await import(
+  '../../../../src/lib/simian-herdr-ui/components/button/button.ts'
+);
 const { carouselPrimitive, createCarouselController, renderCarousel } = await import(
   '../../../../src/lib/simian-herdr-ui/components/carousel/carousel.ts'
 );
@@ -43,6 +46,40 @@ function requireNode(root: InspectableNode, id: string): InspectableNode {
 }
 
 describe('components/carousel', () => {
+  test('clipped slides retain artwork but no press handlers or caption controls', () => {
+    const view = mountKit((ctx) =>
+      renderCarousel(ctx, {
+        id: 'strip',
+        visibleSlides: 1,
+        items: SAMPLE_ITEMS.map((item) => ({
+          ...item,
+          captionZone: renderButton(ctx, { id: `action-${item.id}`, label: item.caption }),
+        })),
+      }),
+    );
+    try {
+      const hidden = (key: string) => {
+        const slide = requireNode(view.root(), `strip-slide-${key}`);
+        expect(slide.onClick).toBeNull();
+        expect(slide.onKeyDown).toBeNull();
+        expect(attrOfNode(slide, 'aria-hidden')).toBe('true');
+        expect(findNodeById(slide, `action-${key}`)).toBeNull();
+        expect(view.tabStops()).not.toContain(slide);
+      };
+      hidden('planet-0');
+      view.focus('strip-slide-galaxy');
+      view.pressKey('ArrowRight');
+      hidden('galaxy');
+      expect(view.focusedId()).toBe('strip-slide-planet-0');
+      expect(findNodeById(view.root(), 'action-planet-0')).not.toBeNull();
+      view.click('strip-next');
+      hidden('planet-0');
+      expect(tabStopInfoOf(requireNode(view.root(), 'strip-slide-planet-1')).tabStop).toBe(true);
+    } finally {
+      view.dispose();
+    }
+  });
+
   test('keeps the selected tile visible across a two-tile window', () => {
     const view = mountKit((ctx) =>
       renderCarousel(ctx, { id: 'window', items: SAMPLE_ITEMS, visibleSlides: 2 }),

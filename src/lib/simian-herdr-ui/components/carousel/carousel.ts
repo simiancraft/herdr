@@ -312,7 +312,10 @@ export function createCarouselController(): ControllerHandle<CarouselApi> {
   return createController<CarouselApi>();
 }
 
-/** Renders a `carousel` component into a GPUI `NativeElement` using the active skin. */
+/**
+ * Renders a bounded gallery on one retained track. Long lists should window
+ * their items with the headless primitive, as the Agents strip does.
+ */
 export function renderCarousel(
   context: KitRenderContext | undefined,
   options: CarouselRenderOptions,
@@ -364,6 +367,18 @@ export function renderCarousel(
     stride > 0 ? Math.max(1, Math.floor((viewportWidth + gap) / stride)) : items.length;
   const first = Math.max(0, s.index - Math.floor((capacity - 1) / 2));
   const offset = Math.min(first * stride, Math.max(0, trackWidth - viewportWidth));
+  // Register the full collection for arrow navigation, but only expose controls
+  // on fully visible slides. A slide wider than the viewport keeps its own stop.
+  const inView = (i: number) =>
+    i === s.index || (i * stride >= offset && (i + 1) * stride - gap <= offset + viewportWidth);
+  const available = (i: number) => inView(i) && items[i]?.disabled !== true;
+  const remembered = items.findIndex((item) => item.id === s.focusedKey);
+  const stop =
+    remembered >= 0 && available(remembered)
+      ? remembered
+      : available(s.index)
+        ? s.index
+        : items.findIndex((_, i) => available(i));
   const slides = items.map((item, i) => {
     const props = toSlideProps(item, i);
     const unavailable = props.unavailable === true;
@@ -371,17 +386,32 @@ export function renderCarousel(
       !unavailable && typeof item.src === 'string'
         ? image(item.src).size_full()
         : (item.unavailableLabel ?? 'Media unavailable');
+    const slide = instance.part('slide', props);
+    const visible = inView(i);
+    const tabindex = i === stop && !s.disabled ? '0' : '-1';
     return renderPart({
       ...base,
-      part: instance.part('slide', props),
+      part: visible
+        ? { ...slide, attrs: { ...slide.attrs, tabindex } }
+        : {
+            ...slide,
+            role: 'presentation',
+            attrs: { id: slide.attrs.id, 'aria-hidden': 'true' },
+            focusMode: undefined,
+            hasPress: false,
+            onKeyDown: undefined,
+            onFocus: undefined,
+          },
       container: 'column',
-      focused: item.focused,
-      tooltip: item.tooltip,
+      focused: visible && item.focused,
+      tooltip: visible ? item.tooltip : undefined,
       children: [
         row(instance.part('media', props), [mediaChild], {
           variant: unavailable ? 'unavailable' : 'ready',
         }),
-        row(instance.part('caption', props), [item.captionZone ?? item.caption]),
+        row(instance.part('caption', props), [
+          visible && !slide.state.disabled ? (item.captionZone ?? item.caption) : item.caption,
+        ]),
       ],
     });
   });

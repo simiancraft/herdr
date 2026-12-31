@@ -29941,21 +29941,38 @@ function renderCarousel(context, options) {
   const capacity = stride > 0 ? Math.max(1, Math.floor((viewportWidth + gap) / stride)) : items.length;
   const first = Math.max(0, s.index - Math.floor((capacity - 1) / 2));
   const offset = Math.min(first * stride, Math.max(0, trackWidth - viewportWidth));
+  const inView = (i) => i === s.index || i * stride >= offset && (i + 1) * stride - gap <= offset + viewportWidth;
+  const available = (i) => inView(i) && items[i]?.disabled !== true;
+  const remembered = items.findIndex((item) => item.id === s.focusedKey);
+  const stop = remembered >= 0 && available(remembered) ? remembered : available(s.index) ? s.index : items.findIndex((_, i) => available(i));
   const slides = items.map((item, i) => {
     const props2 = toSlideProps(item, i);
     const unavailable = props2.unavailable === true;
     const mediaChild = !unavailable && typeof item.src === "string" ? image(item.src).size_full() : item.unavailableLabel ?? "Media unavailable";
+    const slide = instance.part("slide", props2);
+    const visible = inView(i);
+    const tabindex = i === stop && !s.disabled ? "0" : "-1";
     return renderPart({
       ...base,
-      part: instance.part("slide", props2),
+      part: visible ? { ...slide, attrs: { ...slide.attrs, tabindex } } : {
+        ...slide,
+        role: "presentation",
+        attrs: { id: slide.attrs.id, "aria-hidden": "true" },
+        focusMode: void 0,
+        hasPress: false,
+        onKeyDown: void 0,
+        onFocus: void 0
+      },
       container: "column",
-      focused: item.focused,
-      tooltip: item.tooltip,
+      focused: visible && item.focused,
+      tooltip: visible ? item.tooltip : void 0,
       children: [
         row(instance.part("media", props2), [mediaChild], {
           variant: unavailable ? "unavailable" : "ready"
         }),
-        row(instance.part("caption", props2), [item.captionZone ?? item.caption])
+        row(instance.part("caption", props2), [
+          visible && !slide.state.disabled ? item.captionZone ?? item.caption : item.caption
+        ])
       ]
     });
   });
