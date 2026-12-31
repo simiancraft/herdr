@@ -19,12 +19,17 @@ import { buildNeutralCardSkin } from './neutral-card.ts';
 import { buildNeutralCarouselSkin } from './neutral-carousel.ts';
 import { buildNeutralCheckboxSkin } from './neutral-checkbox.ts';
 import { buildNeutralCollapsibleSkin } from './neutral-collapsible.ts';
+import { buildNeutralDateInputSkin } from './neutral-date-input.ts';
 import { buildNeutralEmptyStateSkin } from './neutral-empty-state.ts';
+import { buildNeutralFieldSkin } from './neutral-field.ts';
+import { buildNeutralFileInputSkin } from './neutral-file-input.ts';
+import { buildNeutralInputSkin } from './neutral-input.ts';
 import { buildNeutralKeyboardHintSkin } from './neutral-keyboard-hint.ts';
 import { buildNeutralLabelSkin } from './neutral-label.ts';
 import { buildNeutralLabelValueSkin } from './neutral-label-value.ts';
 import { buildNeutralListItemSkin } from './neutral-list-item.ts';
 import { buildNeutralMeterSkin } from './neutral-meter.ts';
+import { buildNeutralNumberInputSkin } from './neutral-number-input.ts';
 import { buildNeutralPaginationSkin } from './neutral-pagination.ts';
 import { buildNeutralPanelSkin } from './neutral-panel.ts';
 import { buildNeutralProgressSkin } from './neutral-progress.ts';
@@ -32,6 +37,7 @@ import { buildNeutralRadioSkin } from './neutral-radio.ts';
 import { buildNeutralRatingSkin } from './neutral-rating.ts';
 import { buildNeutralResizableSkin } from './neutral-resizable.ts';
 import { buildNeutralScrollAreaSkin } from './neutral-scroll-area.ts';
+import { buildNeutralSearchSkin } from './neutral-search.ts';
 import { buildNeutralSegmentedControlSkin } from './neutral-segmented-control.ts';
 import { buildNeutralSeparatorSkin } from './neutral-separator.ts';
 import { buildNeutralSkeletonSkin } from './neutral-skeleton.ts';
@@ -40,6 +46,8 @@ import { buildNeutralSpinnerSkin } from './neutral-spinner.ts';
 import { buildNeutralStepperSkin } from './neutral-stepper.ts';
 import { buildNeutralTabsSkin } from './neutral-tabs.ts';
 import { buildNeutralTagSkin } from './neutral-tag.ts';
+import { buildNeutralTextareaSkin } from './neutral-textarea.ts';
+import { buildNeutralTimeInputSkin } from './neutral-time-input.ts';
 import { buildNeutralTimelineSkin } from './neutral-timeline.ts';
 import { buildNeutralToggleSkin } from './neutral-toggle.ts';
 import { buildNeutralToolbarSkin } from './neutral-toolbar.ts';
@@ -85,6 +93,14 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     carousel: buildNeutralCarouselSkin,
     timeline: buildNeutralTimelineSkin,
     stepper: buildNeutralStepperSkin,
+    input: buildNeutralInputSkin,
+    textarea: buildNeutralTextareaSkin,
+    'number-input': buildNeutralNumberInputSkin,
+    field: buildNeutralFieldSkin,
+    search: buildNeutralSearchSkin,
+    'date-input': buildNeutralDateInputSkin,
+    'time-input': buildNeutralTimeInputSkin,
+    'file-input': buildNeutralFileInputSkin,
   },
   fallback: buildNeutralFallbackSkin,
 });

@@ -3,11 +3,13 @@
  *
  * - Retains `PrimitiveInstance` stores keyed by `component:id` across GPUI render passes
  *   so uncontrolled defaults, async pending actions, and roving focus memory survive redraws.
- * - Allocates and tracks native `FocusHandle`s lazily from event/init contexts (never during
- *   `render`, where GPUI forbids `cx.focus_handle()`), releasing all handles on `dispose()`.
+ * - Allocates and tracks native `FocusHandle`s, `InputState`s, and `TextareaState`s lazily
+ *   from event/init contexts (never during `render`, where GPUI forbids live state allocation),
+ *   releasing all retained handles on `dispose()`.
  * - Schedules delayed work exclusively through `cx.spawn` and `asyncCx.sleep(ms)` (zero JS timers).
  */
 
+import { InputState, TextareaState } from 'gpui-base';
 import type { AsyncContext, Context, FocusHandle, Task } from 'gpui-kit';
 import type {
   DefinedPrimitive,
@@ -21,6 +23,17 @@ interface KitInteractionRecord {
   readonly count: number;
   readonly lastTarget: string | null;
   readonly lastSource: ChangeSource | null;
+}
+
+interface KitInputStateInit {
+  readonly placeholder?: string | undefined;
+  readonly value?: string | undefined;
+}
+
+interface KitTextareaStateInit {
+  readonly placeholder?: string | undefined;
+  readonly value?: string | undefined;
+  readonly rows?: number | undefined;
 }
 
 export interface KitHost {
@@ -37,6 +50,10 @@ export interface KitHost {
   readonly instanceCount: () => number;
   readonly getFocusHandle: (partAddress: string) => FocusHandle | undefined;
   readonly ensureFocusHandle: (partAddress: string, cx: Context | AsyncContext) => FocusHandle;
+  readonly getInputState: (partAddress: string) => InputState | undefined;
+  readonly ensureInputState: (partAddress: string, init?: KitInputStateInit) => InputState;
+  readonly getTextareaState: (partAddress: string) => TextareaState | undefined;
+  readonly ensureTextareaState: (partAddress: string, init?: KitTextareaStateInit) => TextareaState;
   readonly focusPart: (partAddress: string, cx?: Context | AsyncContext) => void;
   readonly blurPart: (partAddress: string) => void;
   readonly isPartFocused: (partAddress: string) => boolean;
@@ -60,6 +77,8 @@ export function formatPartAddress(instanceId: string, slot: string, key: string)
 export function createKitHost(): KitHost {
   const instances = new Map<string, PrimitiveInstance>();
   const focusHandles = new Map<string, FocusHandle>();
+  const inputStates = new Map<string, InputState>();
+  const textareaStates = new Map<string, TextareaState>();
   const tasks = new Set<Task>();
   let activeFocusAddress: string | null = null;
   let interactionCount = 0;
@@ -104,6 +123,33 @@ export function createKitHost(): KitHost {
     instanceCount: () => instances.size,
     getFocusHandle: (partAddress: string) => focusHandles.get(partAddress),
     ensureFocusHandle,
+    getInputState: (partAddress: string) => inputStates.get(partAddress),
+    ensureInputState: (partAddress: string, init?: KitInputStateInit): InputState => {
+      const existing = inputStates.get(partAddress);
+      if (existing !== undefined) {
+        return existing;
+      }
+      const created = InputState.new({
+        ...(init?.placeholder !== undefined ? { placeholder: init.placeholder } : {}),
+        ...(init?.value !== undefined ? { value: init.value } : {}),
+      });
+      inputStates.set(partAddress, created);
+      return created;
+    },
+    getTextareaState: (partAddress: string) => textareaStates.get(partAddress),
+    ensureTextareaState: (partAddress: string, init?: KitTextareaStateInit): TextareaState => {
+      const existing = textareaStates.get(partAddress);
+      if (existing !== undefined) {
+        return existing;
+      }
+      const created = TextareaState.new({
+        ...(init?.placeholder !== undefined ? { placeholder: init.placeholder } : {}),
+        ...(init?.value !== undefined ? { value: init.value } : {}),
+        ...(init?.rows !== undefined ? { rows: init.rows } : {}),
+      });
+      textareaStates.set(partAddress, created);
+      return created;
+    },
     focusPart: (partAddress: string, cx?: Context | AsyncContext) => {
       activeFocusAddress = partAddress;
       if (cx !== undefined) {
@@ -160,6 +206,14 @@ export function createKitHost(): KitHost {
         handle.release();
       }
       focusHandles.clear();
+      for (const inputState of inputStates.values()) {
+        inputState.release();
+      }
+      inputStates.clear();
+      for (const textareaState of textareaStates.values()) {
+        textareaState.release();
+      }
+      textareaStates.clear();
       activeFocusAddress = null;
     },
   };
