@@ -151,8 +151,8 @@ const SUMMARY_SELECTION = `projectV2(number: $n) {
       }
       content {
         __typename
-        ... on Issue { state }
-        ... on PullRequest { state }
+        ... on Issue { state repository { nameWithOwner } }
+        ... on PullRequest { state repository { nameWithOwner } }
       }
     }
   }

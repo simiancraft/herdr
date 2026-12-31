@@ -272,7 +272,14 @@ interface LineActivity {
   total: number;
 }
 
+export interface RepositoryActivity {
+  merged: number[];
+  closed: number[];
+  readAt: number;
+  latest: number | null;
+}
 export interface Factory {
+  repositoryActivity?: RepositoryActivity | null;
   demoHistory?: { merged: number[]; closed: number[] };
   /** Present for registered factories, including the selected board. Null until the first successful read. */
   summary?: {
@@ -281,6 +288,7 @@ export interface Factory {
     unknown: number;
     phases: Record<string, number>;
     line?: LineActivity;
+    repositories?: string[];
   } | null;
   id: string;
   name: string;

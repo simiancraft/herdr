@@ -68,9 +68,11 @@ export function boardCounts(
   const phases = new Map<string, number>(boardPhases.map((name) => [name, 0]));
   let stationAt: number | null = null;
   let done = 0;
+  const repositories = new Set<string>();
   const counts = { open: 0, review: 0, unknown: 0 };
   for (const [index, item] of rawItems.entries()) {
-    const { statusName, trackerState, placedAtMs } = parseBoardItem(item, index);
+    const { statusName, trackerState, placedAtMs, repository } = parseBoardItem(item, index);
+    if (repository) repositories.add(repository.toLowerCase());
     if (placedAtMs !== null && (stationAt === null || placedAtMs > stationAt))
       stationAt = placedAtMs;
     if (
@@ -90,6 +92,7 @@ export function boardCounts(
   }
   return {
     ...counts,
+    ...(repositories.size ? { repositories: Array.from(repositories).sort() } : {}),
     phases: Object.fromEntries(phases),
     line: { stationAt, boardAt: boardUpdatedAtMs, done, total: rawItems.length },
   };

@@ -2561,3 +2561,129 @@ describe('registered board reads', () => {
     expect(calls).toBe(1);
   });
 });
+
+const { readRepositoryActivity } = await import(
+  '../../../../src/mods/simian-space/io/repository-activity.ts'
+);
+
+describe('repository activity', () => {
+  const now = new Date(2026, 10, 2, 10).getTime();
+  const scope = 'example-org/demo';
+  const source = { now, machine: 'desk', current: () => true };
+  function page(nodes: unknown[], issueCount = nodes.length, cursor: string | null = null) {
+    return {
+      code: 0,
+      stderr: '',
+      stdout: JSON.stringify({
+        data: {
+          search: {
+            nodes,
+            issueCount,
+            pageInfo: { hasNextPage: cursor !== null, endCursor: cursor },
+          },
+        },
+      }),
+    };
+  }
+  test('use local dates, paginate stable IDs, and keep merged PRs and closed issues separate', async () => {
+    let calls = 0;
+    const history = await readRepositoryActivity([scope, scope.toUpperCase()], {
+      ...source,
+      run: (_cmd, args = [], opts) => {
+        expect(opts?.on).toBe('desk');
+        const query = args.find((arg) => arg.startsWith('queryText=')) ?? '';
+        expect(query.split('repo:')).toHaveLength(2);
+        expect(query).toContain(new Date(2026, 9, 20).toISOString().slice(0, 19));
+        calls++;
+        if (query.includes('is:issue'))
+          return Promise.resolve(
+            page([{ id: 'a', closedAt: new Date(2026, 10, 2, 0, 0).toISOString() }]),
+          );
+        if (args.includes('after=next'))
+          return Promise.resolve(
+            page([{ id: 'c', mergedAt: new Date(2026, 10, 1, 23, 59).toISOString() }], 2),
+          );
+        return Promise.resolve(
+          page([{ id: 'b', mergedAt: new Date(2026, 9, 20).toISOString() }], 2, 'next'),
+        );
+      },
+    });
+    expect(calls).toBe(3);
+    expect(history.merged).toHaveLength(14);
+    expect(history.merged[0]).toBe(1);
+    expect(history.merged.slice(-2)).toEqual([1, 0]);
+    expect(history.closed.slice(-2)).toEqual([0, 1]);
+    expect(history.latest).toBe(new Date(2026, 10, 2).getTime());
+  });
+  test('reject unscoped or partial searches, truncated counts, duplicates, and missing timestamps', async () => {
+    const item = { id: 'a', mergedAt: new Date(now).toISOString() };
+    for (const response of [
+      page([], 1001),
+      page([item], 2),
+      page([item, item]),
+      page([null]),
+      page([{ id: 'b' }]),
+      { code: 0, stderr: '', stdout: '{"errors":[{}]}' },
+    ]) {
+      await expect(
+        readRepositoryActivity([scope], { ...source, run: () => Promise.resolve(response) }),
+      ).rejects.toThrow();
+    }
+    for (const names of [[], ['owner/demo is:issue']])
+      await expect(
+        readRepositoryActivity(names, { ...source, run: () => Promise.resolve(page([])) }),
+      ).rejects.toThrow();
+  });
+  test('finish board reads first, serialize searches, retry only after fifteen minutes, and never replace board counts with a search error', async () => {
+    let time = now;
+    const reads: string[] = [];
+    const boards = new RegisteredBoards({
+      visible: () => true,
+      now: () => time,
+      cache: makeMemoryCache().deps,
+      exec: (_cmd, args = []) => {
+        const query = args.find((s) => s.startsWith('queryText='));
+        if (query) {
+          reads.push('search');
+          return Promise.resolve(time === now ? page([]) : page([], 1001));
+        }
+        reads.push('board');
+        const payload = makePageResponse('org', {
+          hasNextPage: false,
+          endCursor: null,
+          itemIds: ['one'],
+        });
+        const data = JSON.stringify(payload).replace(
+          '"__typename":"DraftIssue"',
+          '"__typename":"Issue","state":"OPEN","repository":{"nameWithOwner":"example-org/demo"}',
+        );
+        return Promise.resolve({ code: 0, stderr: '', stdout: data });
+      },
+    });
+    boards.update(
+      [1, 2].map((n) => ({
+        id: `f-${n}`,
+        name: `Board ${n}`,
+        url: `https://github.com/orgs/example-org/projects/${n}`,
+        machine: null,
+      })),
+    );
+    for (let i = 0; i < 4; i++) await boards.tick();
+    expect(reads).toEqual(['board', 'board']);
+    const pending = boards.tick();
+    expect(await boards.tick()).toBe(false);
+    await pending;
+    await boards.tick();
+    expect(reads).toEqual(['board', 'board', 'search', 'search', 'search', 'search']);
+    expect(boards.snapshot().rows[0]?.history?.merged).toHaveLength(14);
+    time += 899999;
+    await boards.tick();
+    expect(await boards.tick()).toBe(false);
+    time++;
+    await boards.tick();
+    const row = boards.snapshot().rows[0];
+    expect(row?.history).toBeNull();
+    expect(row?.failure).toBeNull();
+    expect(row?.counts?.open).toBe(1);
+  });
+});
