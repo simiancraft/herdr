@@ -16,7 +16,12 @@ export type { Branch, Forest } from '../../model/tree-layout.ts';
 /** Expansion belongs to one Tree instance. Folding a machine preserves its systems' choices. */
 export class Branches {
   style: TreeLayout | undefined;
-  private cache: { index: SnapshotIndex; style: TreeLayout; forest: Forest } | null = null;
+  private cache: {
+    portrait: boolean;
+    index: SnapshotIndex;
+    style: TreeLayout;
+    forest: Forest;
+  } | null = null;
   private readonly machines = new Set<string>();
   private readonly systems = new Set<string>();
   private started = false;
@@ -73,9 +78,20 @@ export class Branches {
 
   layout(index: SnapshotIndex, width: number): Forest {
     const style = this.style ?? (width >= DOUBLE_WIDTH ? 'staggered' : 'flat');
-    if (this.cache?.index === index && this.cache.style === style) return this.cache.forest;
-    const forest = treeLayouts[style]({ index, machines: this.machines, opened: this.systems });
-    this.cache = { index, style, forest };
+    const portrait = style === 'radial' && width < 860;
+    if (
+      this.cache?.index === index &&
+      this.cache.style === style &&
+      this.cache.portrait === portrait
+    )
+      return this.cache.forest;
+    const forest = treeLayouts[style]({
+      portrait,
+      index,
+      machines: this.machines,
+      opened: this.systems,
+    });
+    this.cache = { portrait, index, style, forest };
     return forest;
   }
 }

@@ -40,6 +40,33 @@ const navigation: SelectionTarget = { kind: 'system', systemId: 'sys-nav' };
 const architect: SelectionTarget = { kind: 'body', bodyId: 'planet-arch' };
 
 describe('Tree canvas', () => {
+  test('Radial keeps the 45-agent overview legible on a shared plane across machines', () => {
+    for (const groups of [[[12, 11, 11, 11]], [[9, 7, 4, 3, 1], [8, 6, 3, 2], [2]]]) {
+      const data = fleet(groups);
+      const tree = new Branches();
+      tree.initialFocus(data, 4000, 20000);
+      tree.style = 'radial';
+      for (const width of [1110, 460, 1110]) {
+        const graph = tree.layout(data, width);
+        const zoom =
+          width < 500
+            ? Math.min(436 / graph.width, 630 / graph.height)
+            : Math.min(802 / graph.width, 770 / graph.height);
+        const cards = graph.roots.flatMap((root) => [
+          root,
+          ...root.children.flatMap((n) => [n, ...n.children]),
+        ]);
+        for (const [i, n] of cards.entries()) {
+          expect(n.w * zoom).toBeGreaterThan(91);
+          for (const other of cards.slice(i + 1)) {
+            if (n.x < other.x + other.w && other.x < n.x + n.w)
+              expect(Math.abs(n.y - other.y)).toBeGreaterThanOrEqual((other.h + n.h) / 2);
+          }
+        }
+      }
+    }
+  });
+
   for (const [total, groups] of [
     [1, [[1]]],
     [14, [[2, 2, 3, 4, 3]]],

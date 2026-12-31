@@ -105540,7 +105540,7 @@ var treeLayouts = {
   flat: (data) => rows(data, false, false),
   staggered: (data) => rows(data, true, false),
   compact: (data) => rows(data, true, true),
-  radial: (data) => polar(rows(data, false, false), Math.PI * 2),
+  radial: (data) => polar(rows(data, false, false), Math.PI * 2, data.portrait),
   fan: (data) => fan(rows(data, false, false))
 };
 function rows({ index, machines: machines2, opened }, stagger, dense) {
@@ -105621,57 +105621,90 @@ function centerBranch(node, top, bottom) {
   node.span = bottom - top;
   node.y = node.center = (top + bottom) / 2;
 }
-function polar(forest, sweep) {
-  let width = 0, height = 0;
+function polar(forest, sweep, portrait2) {
+  const weight = (n) => Math.max(1, n.children.length);
+  const slotsFor = (root) => Math.max(
+    1,
+    root.children.reduce((sum, n) => sum + weight(n), 0)
+  );
+  const total = forest.roots.reduce((sum, r) => sum + slotsFor(r), 0);
+  const angle = (slot) => sweep * (slot / Math.max(total, 1) - 0.5);
+  const nodes2 = [];
+  function put(n, slot, r) {
+    n.w = n.kind === "body" ? 258 : 288;
+    n.x = Math.cos(angle(slot)) * r - n.w / 2;
+    n.y = Math.sin(angle(slot)) * r * 0.86;
+    n.span = n.h;
+    delete n.alertY;
+    nodes2.push(n);
+  }
+  let cursor = 0;
+  const bands = Math.max(1, Math.ceil(Math.sqrt(total / 9)));
+  const radius2 = Math.max(540, Math.sqrt(total) * 121);
   for (const root of forest.roots) {
-    let put2 = function(n, a, r) {
-      n.x = Math.cos(a) * r * 276 - n.w / 2;
-      n.y = Math.sin(a) * r * 156;
-      n.span = n.h;
-      delete n.alertY;
-      nodes2.push(n);
-    };
-    var put = put2;
-    const nodes2 = [root];
-    const weights = root.children.map((n) => Math.max(1, n.children.length));
-    const slots = weights.reduce((a, b) => a + b, 0);
-    const step = sweep / Math.max(1, slots);
-    const angle = (i) => (i - slots / 2) * step;
-    const radius2 = (gap) => 0.72 / Math.sin(Math.min(Math.PI, gap) / 2);
-    let inner = 1.26;
-    if (weights.length > 1)
-      for (const [i, w] of weights.entries()) {
-        const next = weights[(i + 1) % weights.length] ?? 1;
-        inner = Math.max(inner, radius2(step * (w + next) / 2) * 0.84);
-      }
-    const bands = Math.max(1, Math.ceil(Math.sqrt(slots / 9)));
-    const outer = Math.max(inner + 1.3, radius2(sweep / Math.ceil(slots / bands)));
-    root.x = -root.w / 2;
-    root.y = 0;
-    root.span = root.h;
-    let cursor = 0;
+    const span2 = slotsFor(root);
+    put(root, cursor + span2 / 2, forest.roots.length === 1 ? 0 : radius2 * 0.2);
     for (const system of root.children) {
-      const weight = Math.max(1, system.children.length);
-      put2(system, angle(cursor + weight / 2), inner);
+      const size2 = weight(system);
+      put(system, cursor + size2 / 2, radius2 * (forest.roots.length === 1 ? 0.36 : 0.42));
       for (const [i, body] of system.children.entries()) {
-        const slot = cursor + i;
-        const band = slot % bands;
-        const count = Math.ceil((slots - band) / bands);
-        const a = angle((Math.floor(slot / bands) + 0.5) * slots / count) + band * step / 2;
-        put2(body, a, outer + band * 1.3);
+        const band = (cursor + i) % bands;
+        put(body, cursor + i + 0.5, radius2 * (1 - 0.2 * band));
       }
-      cursor += weight;
+      cursor += size2;
     }
-    const left = Math.min(...nodes2.map((n) => n.x));
-    const top = Math.min(...nodes2.map((n) => n.y - n.h / 2));
-    const start = height + (height ? MACHINE_GAP : 0);
-    for (const n of nodes2) {
-      n.x -= left;
-      n.y += start - top;
-      n.center = n.y;
-      width = Math.max(width, n.x + n.w);
-      height = Math.max(height, n.y + n.h / 2);
+    if (!root.children.length) cursor++;
+  }
+  if (portrait2) {
+    const slots = /* @__PURE__ */ new Set();
+    const order = nodes2.slice().sort((a, b) => Math.hypot(a.x + a.w / 2, a.y) - Math.hypot(b.x + b.w / 2, b.y));
+    for (const n of order) {
+      const ideal = (n.x + n.w / 2) / radius2;
+      n.w = 304;
+      let best = Infinity;
+      const targetY = n.y;
+      for (let col = -1; col <= 1; col++) {
+        const row2 = Math.round(targetY / 98);
+        for (let delta = 0; delta <= nodes2.length; delta++) {
+          const distance = (ideal - col) ** 2 * 5 + delta ** 2;
+          if (distance >= best) break;
+          const free = [row2 + delta, row2 - delta].find((i) => !slots.has(i * 3 + col));
+          if (free === void 0) continue;
+          best = distance;
+          n.x = col * (320 + 100 * Math.max(0, 1 - (free / 9) ** 2)) - n.w / 2;
+          n.y = free * 98;
+          break;
+        }
+      }
+      slots.add(Math.round(n.y / 98) * 3 + Math.round((n.x + n.w / 2) / 400));
     }
+  }
+  const placed = [];
+  for (const n of nodes2.sort(
+    (a, b) => Number(a.kind === "body") - Number(b.kind === "body") || Math.abs(a.y) - Math.abs(b.y)
+  )) {
+    const near = placed.filter((other) => n.x < other.x + other.w + 12 && other.x < n.x + n.w + 12);
+    const above = near.slice().sort((a, b) => b.y - a.y);
+    let up = n.y, down = n.y;
+    for (const peer of above) {
+      const gap = (n.h + peer.h) / 2 + 12;
+      if (Math.abs(peer.y - up) < gap) up = peer.y - gap;
+    }
+    for (const peer of above.reverse()) {
+      const gap = (n.h + peer.h) / 2 + 12;
+      if (Math.abs(peer.y - down) < gap) down = peer.y + gap;
+    }
+    n.y = n.y - up < down - n.y ? up : down;
+    placed.push(n);
+  }
+  const left = Math.min(...nodes2.map((n) => n.x)), top = Math.min(...nodes2.map((n) => n.y - n.h / 2));
+  let width = 0, height = 0;
+  for (const node of nodes2) {
+    node.x -= left;
+    node.y -= top;
+    node.center = node.y;
+    width = Math.max(width, node.x + node.w);
+    height = Math.max(height, node.y + node.h / 2);
   }
   return { roots: forest.roots, width, height, expandedWidth: width, polar: true };
 }
@@ -105842,9 +105875,16 @@ var Branches = class {
   }
   layout(index, width) {
     const style = this.style ?? (width >= DOUBLE_WIDTH ? "staggered" : "flat");
-    if (this.cache?.index === index && this.cache.style === style) return this.cache.forest;
-    const forest = treeLayouts[style]({ index, machines: this.machines, opened: this.systems });
-    this.cache = { index, style, forest };
+    const portrait2 = style === "radial" && width < 860;
+    if (this.cache?.index === index && this.cache.style === style && this.cache.portrait === portrait2)
+      return this.cache.forest;
+    const forest = treeLayouts[style]({
+      portrait: portrait2,
+      index,
+      machines: this.machines,
+      opened: this.systems
+    });
+    this.cache = { portrait: portrait2, index, style, forest };
     return forest;
   }
 };
@@ -105916,17 +105956,17 @@ function tile(p, node, selected, actions) {
     }
   });
   if (node.kind !== "machine") root.on_hover(actions.hover);
-  if (z < 0.47) {
+  if (z < 0.47 || actions.radial && z < 0.7) {
     const alert3 = node.kind === "body" ? node.value.status === "blocked" || p.index.helperSummaryByBody.get(node.value.id)?.blocked.length : node.value.attentionCount;
     const failed = node.kind === "body" ? node.value.status === "error" || p.index.attention.failed.some((b) => b.rootPlanetId === node.value.id) : (node.kind === "machine" ? p.index.attention.byMachine : p.index.attention.bySystem).get(
       node.value.id
     );
-    if (node.kind === "body" && z > 0.18) root.child(p.planet(node.value, Math.round(52 * z)));
+    if (node.kind === "body" && z > 0.18) root.child(p.planet(node.value, Math.round(42 * z)));
     const prefix = alert3 ? "! " : failed ? "× " : "";
-    const font = Math.min(12, Math.max(8, node.h * z * 0.68));
+    const font = Math.min(12, Math.max(9, node.w * z / (node.kind === "body" ? 12.6 : 12.2)));
     const chars = Math.max(
       1,
-      Math.floor((node.w * z - (node.kind === "body" ? 52 * z : 0) - 5) / (font * 0.64))
+      Math.floor((node.w * z - (node.kind === "body" ? 42 * z : 0) - 5) / (font * 0.64))
     );
     const caption = prefix + name;
     return root.tooltip(name).flex().items_center().justify_center().text_size(font).text_color(alert3 ? t.attentionBeacon : failed ? t.error : t.text).child(
@@ -106252,6 +106292,7 @@ var TreeView = class {
         canvas.child(
           tile(p, node, node === selected, {
             moving: moving2,
+            radial: this.branches.style === "radial",
             hovered: this.hovered === node.key,
             hover: (over, cx) => {
               if (over) this.hovered = node.key;
@@ -106855,13 +106896,17 @@ var MapCamera = class {
   }
   fitInset = 0;
   fitted() {
+    const portrait2 = this.fitInset > 0 && this.size.width < 860 && this.box.height > this.box.width;
     return fitBoundsToViewport(
       this.box,
       {
-        ...this.size,
-        width: Math.max(1, this.size.width - (this.fitInset ? this.fitInset + this.covered : 0))
+        height: Math.max(1, this.size.height - (portrait2 ? 182 : 0)),
+        width: Math.max(
+          1,
+          this.size.width - (this.fitInset ? (portrait2 ? 0 : this.fitInset) + this.covered : 0)
+        )
       },
-      { ...this.limits, padding: 54, maxZoom: 1.25 }
+      { ...this.limits, padding: portrait2 ? 12 : 54, maxZoom: 1.25 }
     );
   }
   get fitZoom() {
