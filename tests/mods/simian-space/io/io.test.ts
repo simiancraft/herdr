@@ -2866,3 +2866,128 @@ describe('factory discovery and register edits', () => {
     expect(await readRegister(deps)).toEqual(restored);
   });
 });
+
+const { readIssue } = await import('../../../../src/mods/simian-space/io/issue.ts');
+const { IssueReader } = await import('../../../../src/mods/simian-space/runtime/issue-reader.ts');
+describe('issue inspector', () => {
+  const issue = {
+    title: 'Inspect the airlock',
+    body: '**Readout**',
+    state: 'OPEN',
+    labels: { nodes: [{ name: 'Assembly' }] },
+    comments: { nodes: [{ body: 'Ready', author: null }] },
+    closedByPullRequestsReferences: {
+      nodes: [
+        {
+          number: 7,
+          title: 'Test the gasket',
+          state: 'OPEN',
+          commits: {
+            nodes: [
+              {
+                commit: {
+                  statusCheckRollup: {
+                    state: 'SUCCESS',
+                    contexts: {
+                      nodes: [
+                        { name: 'Unit', conclusion: 'SUCCESS' },
+                        { context: 'Integration', state: 'PENDING' },
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  };
+  test('read only the selected issue through the registered machine, retaining accessible fields on partial errors', async () => {
+    const run: ExecFn = (cmd, args = [], options) => {
+      expect(cmd).toBe('gh');
+      expect(options?.on).toBe('reader');
+      expect(args).toContain('number=17');
+      expect(args).toContain('repo=demo');
+      expect(args).toContain('owner=sample');
+      expect(args.join(' ')).not.toContain('mutation');
+      const query = args[3] ?? '';
+      expect(query.match(/{/g)?.length).toBe(query.match(/}/g)?.length);
+      return Promise.resolve({
+        code: 1,
+        stderr: 'restricted',
+        stdout: JSON.stringify({ errors: [{}], data: { repository: { issue } } }),
+      });
+    };
+    const result = await readIssue('sample/demo', 17, 'reader', run);
+    expect(result.partial).toBe(true);
+    expect(result.labels).toEqual(['Assembly']);
+    expect(result.comments[0]?.body).toBe('Ready');
+    expect(result.pulls[0]?.checks).toEqual([
+      'Checks · SUCCESS',
+      'Unit · SUCCESS',
+      'Integration · PENDING',
+    ]);
+    await expect(readIssue('../invalid/address', 17, null, run)).rejects.toThrow();
+    await expect(readIssue('sample/demo', 0, null, run)).rejects.toThrow();
+  });
+  test('drop stale reads and never request a draft or append a body to a cached card', async () => {
+    const tasks: Promise<void>[] = [];
+    const host: FactoryLoaderHost = {
+      spawn: (run) => {
+        tasks.push(run(host));
+        return { cancel: () => {} };
+      },
+      notify: () => {},
+    };
+    const factory = buildFactorySnapshot(
+      [
+        {
+          projectV2: {
+            items: {
+              nodes: [
+                {
+                  id: 'sample',
+                  content: {
+                    __typename: 'Issue',
+                    state: 'OPEN',
+                    number: 17,
+                    title: 'Airlock',
+                    repository: { nameWithOwner: 'sample/demo' },
+                  },
+                },
+              ],
+              totalCount: 1,
+            },
+          },
+        },
+      ],
+      BURNDOWN_BLUEPRINT,
+      Date.now(),
+    );
+    const card = factory.cards[0];
+    if (!card) throw new Error('Missing card');
+    const before = JSON.stringify(factory);
+    let calls = 0;
+    const reader = new IssueReader((repository, number, machine) => {
+      calls++;
+      return readIssue(repository, number, machine, () =>
+        Promise.resolve({
+          code: 0,
+          stderr: '',
+          stdout: JSON.stringify({ data: { repository: { issue } } }),
+        }),
+      );
+    });
+    reader.open('factory', { ...card, itemType: 'draft' }, null, host);
+    expect(calls).toBe(0);
+    reader.open('factory', card, null, host);
+    reader.clear();
+    await Promise.all(tasks);
+    expect(reader.reading).toBeNull();
+    reader.open('factory', card, null, host);
+    await Promise.all(tasks);
+    expect(reader.reading?.kind).toBe('ready');
+    expect(JSON.stringify(factory)).toBe(before);
+  });
+});

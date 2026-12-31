@@ -25,6 +25,10 @@ export class LiveFactories {
   private queued = false;
   private readonly boards = new RegisteredBoards({ visible: () => this.open && isWindowVisible() });
 
+  reader(id: string) {
+    return this.boards.reader(id);
+  }
+
   visit(open: boolean, id: string | null, host: FactoryLoaderHost) {
     if (open === this.open && id === this.selected) return;
     this.open = open;

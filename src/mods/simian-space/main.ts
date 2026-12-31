@@ -34,6 +34,7 @@ import { FactorySettings } from './runtime/factory-settings.ts';
 import { FlowRecord } from './runtime/flow-record.ts';
 import { FocusController } from './runtime/focus-controller.ts';
 import { HistoryRecorder } from './runtime/history-recorder.ts';
+import { IssueReader } from './runtime/issue-reader.ts';
 import { LiveFactories } from './runtime/live-factories.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
@@ -116,6 +117,7 @@ export default class SimianSpace extends View {
   private viewportHeight = 960;
   private measuredViewport: { width: number; height: number } | null = null;
 
+  private readonly issueReader = new IssueReader();
   private readonly liveFactories = new LiveFactories();
   private readonly factorySettings = new FactorySettings(this.liveFactories, (s, submitted) => {
     this.handles.syncBoardUrl(s);
@@ -308,6 +310,7 @@ export default class SimianSpace extends View {
     this.debug.close();
     this.components.close();
     this.factorySettings.visit(false, loaderHost(cx));
+    this.issueReader.clear();
     this.liveFactories.close();
     this.factoryLoader.close();
     this.agentUsage.close();
@@ -358,6 +361,23 @@ export default class SimianSpace extends View {
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
+    const selection = next.selection;
+    if (next.demoMode || selection.kind !== 'card' || prev.selection !== selection)
+      this.issueReader.clear();
+    if (
+      !next.demoMode &&
+      next.replayEventId === null &&
+      selection.kind === 'card' &&
+      (action.type === 'select-card' || action.type === 'jump-to-card')
+    ) {
+      const { factoryId, cardId } = selection;
+      const card = index.factoryIndexById.get(factoryId)?.cardById.get(cardId);
+      const machine = snapshot.registered
+        ? this.liveFactories.reader(factoryId)
+        : this.factoryLoader.snapshot().boardConfig?.machine;
+      if (card && machine !== undefined)
+        this.issueReader.open(factoryId, card, machine, loaderHost(cx));
+    }
     if (prev.demoMode !== next.demoMode) {
       this.preview.close();
       this.explorer.resetData();
@@ -510,6 +530,7 @@ export default class SimianSpace extends View {
       snapshots: this.snapshots,
       explorer: this.explorer,
       agentsView: this.agentsView,
+      issue: this.issueReader.reading,
       inspectorHandlers: this.handlers.inspector,
     });
     const inspectorMs = hudEnabled ? Date.now() - inspT0 : 0;

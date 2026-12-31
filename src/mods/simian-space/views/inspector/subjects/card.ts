@@ -37,6 +37,7 @@ import { tailLine } from '../../../ui/text.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { inspectorFrame } from '../parts/inspector-header.ts';
 import type { InspectorProps } from '../types.ts';
+import { renderIssueReading } from './issue-reading.ts';
 
 const SUBTITLE_STATION_MAX_W = 160;
 
@@ -61,11 +62,31 @@ export function renderCardInspector(
   if (fromStation !== null) {
     pushSection(renderCardBackButton(props, factory, card, fromStation));
   }
-  if (card.discrepancy !== null) {
+  const reading = props.issue;
+  const issue =
+    reading &&
+    reading.factoryId === factory.id &&
+    reading.cardId === card.id &&
+    reading.number === card.number &&
+    reading.repository === card.repository
+      ? reading
+      : null;
+  if (
+    card.discrepancy !== null &&
+    (issue?.kind !== 'ready' || issue.detail.state.toLowerCase() === card.trackerState)
+  ) {
     pushSection(renderCardDiscrepancyBanner(props, card.discrepancy));
   }
 
-  pushSection(renderCardStatusSection(props, card, station));
+  pushSection(
+    renderCardStatusSection(
+      props,
+      card,
+      station,
+      issue?.kind === 'ready' ? issue.detail : undefined,
+    ),
+  );
+  if (issue) pushSection(renderIssueReading(props, issue));
   appendCardRelationsSections(props, factory, factoryIndex, card, parentCard, body, pushSection);
   appendCardBlockersSection(props, factory, factoryIndex, card, body, pushSection);
 
@@ -138,6 +159,7 @@ function renderCardStatusSection(
   props: InspectorProps,
   card: Card,
   station: Station | null,
+  detail?: import('../../../model/factory/issue.ts').IssueDetail,
 ): NativeElement {
   const { t, nowMs } = props;
   const meta = ISSUE_KIND_PRESENTATION[card.kind];
@@ -158,15 +180,28 @@ function renderCardStatusSection(
         .text_size(TEXT_SIZE.titleXs)
         .font_semibold()
         .text_color(t.text)
-        .child(card.title),
+        .child(detail?.title ?? card.title),
     )
     .child(labelValue(t, { label: 'Station', value: stationLabel, muted: card.stationId === null }))
-    .child(labelValue(t, { label: 'Tracker state', value: TRACKER_STATE_LABEL[card.trackerState] }))
+    .child(
+      labelValue(t, {
+        label: 'Tracker state',
+        value: detail?.state ?? TRACKER_STATE_LABEL[card.trackerState],
+      }),
+    )
     .child(labelValue(t, { label: 'Kind', value: kindValue, muted: card.kind === 'unknown' }))
     .child(
       labelValue(t, { label: 'Placed', value: placedAgo ?? 'Unknown', muted: placedAgo === null }),
     )
-    .child(labelValue(t, { label: 'Pull request', value: prField.text, muted: prField.muted }))
+    .child(
+      labelValue(t, {
+        label: 'Pull request',
+        value: detail?.pulls.length
+          ? detail.pulls.map((p) => `#${p.number}`).join(', ')
+          : prField.text,
+        muted: detail?.pulls.length ? false : prField.muted,
+      }),
+    )
     .when(execFields.seat !== null, (el) =>
       el.child(labelValue(t, { label: 'Seat', value: execFields.seat ?? '' })),
     )
@@ -181,7 +216,7 @@ function renderCardStatusSection(
         }),
       ),
     )
-    .when(execFields.unavailableLine !== null, (el) =>
+    .when(!detail && execFields.unavailableLine !== null, (el) =>
       el.child(
         emptyState(t, {
           variant: 'inline',
@@ -396,7 +431,7 @@ function renderCardActions(
       button(t, {
         variant: 'action',
         id: 'iss-open-gh',
-        label: 'GitHub',
+        label: props.issue ? 'Open on GitHub' : 'GitHub',
         disabled: !ghAction.available,
         tooltip: actionTooltip(ghAction),
         onClick: (cx) => {

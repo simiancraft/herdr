@@ -4,6 +4,7 @@ import {
   bodyActions,
   externalUrlAction,
 } from '../../../../../src/mods/simian-space/model/actions.ts';
+import { issueMarkdown } from '../../../../../src/mods/simian-space/model/factory/issue.ts';
 import {
   STATION_EXIT_ROW_GAP_H,
   STATION_EXIT_ROW_H,
@@ -3717,4 +3718,58 @@ describe('Inspector and Factory views', () => {
     expect(tabWithoutPanel).not.toBeNull();
     expect(collectText(tabWithoutPanel)).toEqual(['Decisions, parked + recovery (3)']);
   });
+});
+
+test('issue text suppresses linked and reference images and hides template notes outside code', () => {
+  for (const prefix of ['!', '!!', '!!!']) expect(issueMarkdown(`${prefix}[x](b)`)).toBe('[x](b)');
+  expect(issueMarkdown('![a][b]')).toBe('[a][b]');
+  expect(issueMarkdown('[![a](b)](c)')).toBe('[[a](b)](c)');
+  expect(issueMarkdown('!<!-- hidden -->![x](b)')).toBe('[x](b)');
+  expect(issueMarkdown('<!-- start\n\nend -->\nBody')).toBe('Body');
+  expect(issueMarkdown('Body<!--unfinished\nline\n\nMore')).toBe('Body\n\nMore');
+  for (const block of [
+    '~~~\n<!-- note -->\n~~~',
+    '```html\n<!-- example -->\n```',
+    '    <!-- example -->',
+  ])
+    expect(issueMarkdown(block)).toBe(block);
+});
+
+test('render issue Markdown through the host with raw HTML disabled', () => {
+  const card = makeCard({ id: 'selected', title: 'Demo issue' });
+  const factory = makeFactory([card]);
+  const props = makeInspectorProps({
+    ...buildLiveSnapshot({ machines: [], spaces: [], panes: [], terminals: [], agents: [] }, NOW),
+    factories: [factory],
+  });
+  const index = props.index.factoryIndexById.get(factory.id);
+  if (!index) throw new Error('Missing fixture');
+  const root = renderCardInspector(
+    {
+      ...props,
+      issue: {
+        factoryId: factory.id,
+        cardId: card.id,
+        number: 101,
+        repository: 'example-org/example-repo',
+        kind: 'ready',
+        detail: {
+          title: card.title,
+          state: 'OPEN',
+          body: '<!-- hidden -->\n!![Image](b)',
+          labels: [],
+          comments: [],
+          pulls: [],
+          partial: false,
+        },
+      },
+    },
+    factory,
+    index,
+    card,
+    null,
+  );
+  const body = findById(root, 'issue-selected-description') as RecordedNode;
+  expect(collectText(body)).toContain('[Image](b)');
+  expect(lastCallArg(body, 'raw_html')).toBe(false);
 });

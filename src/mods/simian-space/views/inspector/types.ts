@@ -52,6 +52,7 @@ interface InspectorHandlers {
 }
 
 export interface InspectorProps {
+  issue?: import('../../model/factory/issue.ts').IssueReading | null;
   flow?: ((body: Body) => NativeElement) | undefined;
   pictures?: import('../../bodies/close-orbit.ts').SystemPictures | undefined;
   t: UiTokens;
