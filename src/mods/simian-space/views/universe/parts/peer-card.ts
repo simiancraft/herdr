@@ -6,7 +6,12 @@ import { closeOrbit } from '../../../bodies/close-orbit.ts';
 import { planetVisual } from '../../../bodies/planet-visual.ts';
 import { contextMeter } from '../../../marks/context-meter.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
-import { formatPlanetCardTask, planetCardPresentation } from '../../../model/format/agent.ts';
+import {
+  formatPlanetCardTask,
+  hasReportedContext,
+  planetCardPresentation,
+  TERMINAL_AGE_TOOLTIP,
+} from '../../../model/format/agent.ts';
 import { formatAgeLabel, formatShortAge } from '../../../model/format/time.ts';
 import type { ScanEmphasisLevel } from '../../../model/select/scan.ts';
 import { scanEmphasis } from '../../../model/select/scan.ts';
@@ -181,6 +186,7 @@ function renderPeerMetricsPlate(
 ): NativeElement {
   const topPlateLine =
     opts.scan === 'ownership' ? (planet.account ?? 'account unknown') : modelLine;
+  const showingTerminalAge = planet.sinceMs === null && (planet.createdMs ?? null) !== null;
   const ageRow = h_flex()
     .w_full()
     .justify_between()
@@ -191,14 +197,25 @@ function renderPeerMetricsPlate(
         .truncate()
         .child(
           planet.rateLabel ??
-            (planet.sinceSource === 'terminal' ? 'Terminal status' : 'In this state'),
+            (showingTerminalAge
+              ? 'Terminal age'
+              : planet.sinceSource === 'terminal'
+                ? 'Terminal status'
+                : 'In this state'),
         ),
     )
     .child(
       div()
         .text_color(t.textDim)
-        .child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource)),
+        .child(
+          showingTerminalAge
+            ? formatAgeLabel(planet.createdMs ?? null, opts.nowMs)
+            : formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource),
+        ),
     );
+  if (showingTerminalAge) {
+    ageRow.tooltip(TERMINAL_AGE_TOOLTIP);
+  }
   const modelRow =
     topPlateLine !== null
       ? div()
@@ -226,7 +243,7 @@ function renderPeerMetricsPlate(
     .py(SPACE.s6)
     .bg(t.scrimPlate)
     .child(headerBlock)
-    .when(planet.contextCapacity !== null || opts.scan === 'context', (el) =>
+    .when(hasReportedContext([planet]) || opts.scan === 'context', (el) =>
       el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true)),
     );
 }

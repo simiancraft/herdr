@@ -16,6 +16,8 @@ import {
   NO_TASK_REPORTED,
 } from './request.ts';
 
+export const TERMINAL_AGE_TOOLTIP = 'Age of the terminal, not of the conversation';
+
 /**
  * Formats a token count compactly (`1.2M`, `168k`, `512`), clamping negatives
  * to `'0'`.
@@ -409,12 +411,11 @@ export function formatMoonSatelliteTooltip(
 }
 
 function isReportedContext(used: number | null, capacity: number | null): boolean {
-  return (
-    used !== null &&
-    capacity !== null &&
-    Number.isFinite(used) &&
-    Number.isFinite(capacity) &&
-    capacity > 0 &&
-    used >= 0
-  );
+  if (used === null || !Number.isFinite(used) || used < 0) {
+    return false;
+  }
+  if (capacity === null) {
+    return true;
+  }
+  return Number.isFinite(capacity) && capacity > 0;
 }

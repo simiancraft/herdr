@@ -7,6 +7,7 @@ import type {
   AttentionItem,
   Body,
   ConnectionState,
+  LiveBodyUsageOverlay,
   LiveInput,
   Machine,
   RawAgent,
@@ -75,7 +76,11 @@ interface SystemBase {
  * Builds a live `SimianSpaceSnapshot` purely from `LiveInput` and `nowMs`.
  * Never invents unobserved values; every unknown field stays `null`, `'unknown'`, or `[]`.
  */
-export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceSnapshot {
+export function buildLiveSnapshot(
+  input: LiveInput,
+  nowMs: number,
+  usageByAddress?: ReadonlyMap<string, LiveBodyUsageOverlay>,
+): SimianSpaceSnapshot {
   const indexes = indexLiveInputs(input);
   const { bodyMap, statuslessLiveTerminals } = buildBodyDrafts(input, indexes);
   linkParentsAndProcesses(bodyMap, statuslessLiveTerminals, indexes.paneByTerminal);
@@ -85,6 +90,9 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
     statuslessLiveTerminals,
     indexes.spaceById,
   );
+  if (usageByAddress !== undefined && usageByAddress.size > 0) {
+    applyLiveBodyUsageOverlays(allBodies, usageByAddress);
+  }
 
   const { orderedMachineKeys, connectionByMachineId } = resolveMachinesAndConnections(
     input,
@@ -119,6 +127,26 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
     factories: [],
     events: buildLiveEvents(allBodies),
   };
+}
+
+function applyLiveBodyUsageOverlays(
+  bodies: readonly Body[],
+  usageByAddress: ReadonlyMap<string, LiveBodyUsageOverlay>,
+): void {
+  for (const body of bodies) {
+    const overlay = usageByAddress.get(body.address);
+    if (overlay === undefined) continue;
+    if ((body.createdMs === undefined || body.createdMs === null) && overlay.createdMs !== null) {
+      body.createdMs = overlay.createdMs;
+    }
+    if (overlay.contextUsed !== null) {
+      body.contextUsed = overlay.contextUsed;
+      body.contextCapacity = overlay.contextCapacity;
+    }
+    if (overlay.rateLabel !== null) {
+      body.rateLabel = overlay.rateLabel;
+    }
+  }
 }
 
 function indexLiveInputs(input: LiveInput): LiveInputIndexes {

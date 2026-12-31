@@ -13,10 +13,16 @@ import {
   formatModel,
   formatRoleHeading,
   summarizeBodyMeasurements,
+  TERMINAL_AGE_TOOLTIP,
 } from '../../../model/format/agent.ts';
 import { formatRequestDirectory } from '../../../model/format/path.ts';
 import { formatReportedRequest } from '../../../model/format/request.ts';
-import { formatAgeAgo, formatAgeLabel, formatClock } from '../../../model/format/time.ts';
+import {
+  formatAge,
+  formatAgeAgo,
+  formatAgeLabel,
+  formatClock,
+} from '../../../model/format/time.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { Body } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
@@ -208,10 +214,11 @@ function renderIdentitySection(
   planet: Body,
   measurements: BodyMeasurements,
 ): NativeElement {
-  const { t, index } = props;
+  const { t, index, nowMs } = props;
   const fullDir = planet.cwd !== null && planet.cwd.trim().length > 0 ? planet.cwd.trim() : null;
+  const terminalAge = formatAge(planet.createdMs ?? null, nowMs);
 
-  return v_flex()
+  const stack = v_flex()
     .gap(SPACE.s6)
     .child(
       labelValue(t, {
@@ -240,7 +247,19 @@ function renderIdentitySection(
           value: `${planet.account ?? ''}${planet.accountInferred ? ' (inferred)' : ''}`,
         }),
       ),
-    )
+    );
+
+  if (terminalAge !== null) {
+    stack.child(
+      labelValue(t, {
+        label: 'Terminal age',
+        value: terminalAge,
+        tooltip: TERMINAL_AGE_TOOLTIP,
+      }),
+    );
+  }
+
+  return stack
     .children(
       formatBodyLocationRows(planet, index.systemById.get(planet.systemId) ?? null).map((row) =>
         labelValue(t, { label: row.label, value: row.value }),

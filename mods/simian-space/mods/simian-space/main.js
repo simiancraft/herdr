@@ -610,6 +610,8 @@ function parseRawTerminal(entry) {
   const foregroundArgv = foregroundObj !== null ? parseStringArray(foregroundObj.argv) : [];
   const cwd = readNonBlankString(entry, "cwd");
   const foregroundCwd = foregroundObj !== null ? readNonBlankString(foregroundObj, "cwd") : null;
+  const pid = isPositiveSafeInt(entry.pid) ? entry.pid : null;
+  const foregroundPid = foregroundObj !== null && isPositiveSafeInt(foregroundObj.pid) ? foregroundObj.pid : null;
   return {
     address,
     state: parseTerminalState(entry.state),
@@ -629,7 +631,9 @@ function parseRawTerminal(entry) {
     programName: extractProgramName(entry.program),
     spaceLabel: extractLabel(entry.labels, "herdr.space"),
     argv,
-    foregroundArgv
+    foregroundArgv,
+    ...pid !== null ? { pid } : {},
+    ...foregroundPid !== null ? { foregroundPid } : {}
   };
 }
 function readNonBlankString(record, key) {
@@ -701,12 +705,39 @@ function extractProgramName(program) {
 }
 
 // src/mods/simian-space/io/herdr.ts
-import { agents, checking, window as herdrWindow, machines, panes, spaces, terminals } from "herdr";
+import {
+  agents,
+  appHome,
+  checking,
+  exec,
+  hc,
+  window as herdrWindow,
+  machines,
+  panes,
+  readTextFile,
+  spaces,
+  terminals,
+  writeTextFile
+} from "herdr";
 function isChecking(deps) {
   return (deps?.checking ?? checking)();
 }
 function isWindowVisible(deps) {
   return (deps?.window ?? herdrWindow)()?.visible !== false;
+}
+function createHerdrAgentUsageDeps(callbacks) {
+  return {
+    appHome: () => appHome(),
+    isChecking: () => isChecking(),
+    isVisible: () => isWindowVisible(),
+    isDemoMode: callbacks.isDemoMode,
+    localPlatform: () => herdrWindow()?.platform ?? null,
+    readTextFile: (path) => readTextFile(path),
+    writeTextFile: (path, text2, expected) => writeTextFile(path, text2, expected),
+    hc: (args) => hc(args),
+    exec: (cmd, args, options) => exec(cmd, args, options),
+    now: () => Date.now()
+  };
 }
 function readWindowViewportSize(hostWindow = readGlobalHostWindow()) {
   if (!isRecord(hostWindow)) return null;
@@ -3716,7 +3747,7 @@ function isSystemAttentionLastKnown(system) {
 }
 
 // src/mods/simian-space/io/agent-roster.ts
-import { appHome, checking as checking2, readTextFile } from "herdr";
+import { appHome as appHome2, checking as checking2, readTextFile as readTextFile2 } from "herdr";
 import { join } from "path";
 
 // src/mods/simian-space/model/body/agent-palettes.ts
@@ -6799,13 +6830,13 @@ function blend(a, b, t) {
 // src/mods/simian-space/io/agent-roster.ts
 async function readAgentRoster() {
   if (checking2()) return [];
-  const raw = await readTextFile(join(appHome(), "data", "simian-space", "agent-worlds.json"));
+  const raw = await readTextFile2(join(appHome2(), "data", "simian-space", "agent-worlds.json"));
   return raw ? parseAgentRoster(JSON.parse(raw)) : [];
 }
 
 // src/mods/simian-space/io/svg-planet-assets.ts
 import { mkdir, readdir, unlink, writeFile } from "fs/promises";
-import { appHome as appHome2, checking as checking3, readTextFile as readTextFile2 } from "herdr";
+import { appHome as appHome3, checking as checking3, readTextFile as readTextFile3 } from "herdr";
 import { join as join2 } from "path";
 var PLANETS_REL_DIR = "data/simian-space/planets";
 var BAKED_INDEX_FILE = "baked-index.json";
@@ -7095,14 +7126,14 @@ var SvgPlanetAssetStore = class {
     const fileName = relPath2.startsWith(prefix) ? relPath2.slice(prefix.length) : relPath2;
     if (!this.activeTurningFiles.has(fileName)) return;
     this.activeTurningFiles.delete(fileName);
-    const dir = join2(appHome2(), "data", "simian-space", "planets");
+    const dir = join2(appHome3(), "data", "simian-space", "planets");
     unlink(join2(dir, fileName)).catch(() => {
     });
   }
   /** Unlinks all active Turning-tab motion frame SVGs; baked texture and sphere PNGs stay on disk. */
   cleanupTurningFrames() {
     if (checking3() || !this.dirReady) return;
-    const dir = join2(appHome2(), "data", "simian-space", "planets");
+    const dir = join2(appHome3(), "data", "simian-space", "planets");
     for (const fileName of [...this.activeTurningFiles]) {
       this.activeTurningFiles.delete(fileName);
       unlink(join2(dir, fileName)).catch(() => {
@@ -7141,7 +7172,7 @@ var SvgPlanetAssetStore = class {
   /** Unlinks a completed/superseded batch of load-test turning frame SVGs. */
   unlinkTurningLoadPaths(relPaths) {
     if (checking3() || !this.dirReady) return;
-    const dir = join2(appHome2(), "data", "simian-space", "planets");
+    const dir = join2(appHome3(), "data", "simian-space", "planets");
     const prefix = `${PLANETS_REL_DIR}/`;
     for (const relPath2 of relPaths) {
       const fileName = relPath2.startsWith(prefix) ? relPath2.slice(prefix.length) : relPath2;
@@ -7154,7 +7185,7 @@ var SvgPlanetAssetStore = class {
   /** Unlinks all tracked load-test turning frame SVGs while keeping baked PNGs on disk. */
   cleanupTurningLoadFrames() {
     if (checking3() || !this.dirReady) return;
-    const dir = join2(appHome2(), "data", "simian-space", "planets");
+    const dir = join2(appHome3(), "data", "simian-space", "planets");
     for (const fileName of [...this.activeTurningLoadFiles]) {
       this.activeTurningLoadFiles.delete(fileName);
       unlink(join2(dir, fileName)).catch(() => {
@@ -7195,7 +7226,7 @@ var SvgPlanetAssetStore = class {
     } catch {
     }
     try {
-      const raw = await readTextFile2(join2(dir, BAKED_INDEX_FILE));
+      const raw = await readTextFile3(join2(dir, BAKED_INDEX_FILE));
       if (typeof raw === "string" && raw.length > 0) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
@@ -7219,12 +7250,12 @@ var SvgPlanetAssetStore = class {
       }
     }
     if (!changed) return;
-    const indexPath = join2(appHome2(), "data", "simian-space", "planets", BAKED_INDEX_FILE);
+    const indexPath = join2(appHome3(), "data", "simian-space", "planets", BAKED_INDEX_FILE);
     writeFile(indexPath, JSON.stringify([...this.knownBakedFiles])).catch(() => {
     });
   }
   async ensureDir() {
-    const dir = join2(appHome2(), "data", "simian-space", "planets");
+    const dir = join2(appHome3(), "data", "simian-space", "planets");
     if (!this.dirReady) {
       await mkdir(dir, { recursive: true });
       this.dirReady = true;
@@ -8399,6 +8430,7 @@ function isValidBoldCloserFollow(ch) {
 }
 
 // src/mods/simian-space/model/format/agent.ts
+var TERMINAL_AGE_TOOLTIP = "Age of the terminal, not of the conversation";
 function formatTokens(count) {
   const clamped = Math.max(0, count);
   if (clamped >= 1e6) return `${(clamped / 1e6).toFixed(1)}M`;
@@ -8599,7 +8631,13 @@ function formatMoonSatelliteTooltip(label3, statusLabel, waitingDescendants) {
   return waiting !== null ? `${label3} · ${statusLabel} · ${waiting}` : `${label3} · ${statusLabel}`;
 }
 function isReportedContext(used, capacity) {
-  return used !== null && capacity !== null && Number.isFinite(used) && Number.isFinite(capacity) && capacity > 0 && used >= 0;
+  if (used === null || !Number.isFinite(used) || used < 0) {
+    return false;
+  }
+  if (capacity === null) {
+    return true;
+  }
+  return Number.isFinite(capacity) && capacity > 0;
 }
 
 // src/mods/simian-space/ui/empty.ts
@@ -10128,12 +10166,14 @@ function segmentedProgress(t, options) {
 // src/mods/simian-space/marks/context-meter.ts
 function contextMeter(t, used, capacity, compact = false) {
   const band = contextBand(used, capacity);
-  const known = band !== "unknown" && used !== null && capacity !== null;
-  const ratio = known ? Math.min(1, Math.max(0, used / capacity)) : 0;
+  const ratioKnown = band !== "unknown" && used !== null && capacity !== null;
+  const absoluteOnly = !ratioKnown && used !== null && Number.isFinite(used) && used >= 0 && capacity === null;
+  const known = ratioKnown || absoluteOnly;
+  const ratio = ratioKnown ? Math.min(1, Math.max(0, used / capacity)) : 0;
   const segments = compact ? 6 : 10;
-  const filled = known ? Math.round(ratio * segments) : 0;
+  const filled = ratioKnown ? Math.round(ratio * segments) : 0;
   const tone = band === "unknown" ? "muted" : band === "full" ? "full" : band === "warm" ? "cyan" : "success";
-  const label3 = known ? `${formatTokens(used)} / ${formatTokens(capacity)}` : "Unknown";
+  const label3 = ratioKnown ? `${formatTokens(used)} / ${formatTokens(capacity)}` : absoluteOnly ? formatTokens(used) : "Unknown";
   return segmentedProgress(t, {
     segments,
     filled,
@@ -32546,11 +32586,16 @@ function renderTile(p, planet2, active, visible2 = true) {
   const rate = reportedTokenRate(planet2);
   const used = planet2.contextUsed;
   const capacity = planet2.contextCapacity;
-  const share = used !== null && capacity !== null && capacity > 0 ? Math.round(100 * used / capacity) : null;
-  const age = formatShortAge(planet2.sinceMs, p.nowMs, planet2.sinceSource);
+  const share = used !== null && used >= 0 && capacity !== null && capacity > 0 ? Math.round(100 * used / capacity) : null;
+  const contextText = share !== null ? `${share}%` : used !== null && Number.isFinite(used) && used >= 0 && capacity === null ? formatTokens(used) : null;
+  const stateAge = formatShortAge(planet2.sinceMs, p.nowMs, planet2.sinceSource);
+  const terminalFullAge = formatAge(planet2.createdMs ?? null, p.nowMs);
+  const terminalShortAge = formatShortAge(planet2.createdMs ?? null, p.nowMs);
+  const age = stateAge ?? terminalShortAge;
+  const ageTip = stateAge !== null ? terminalFullAge !== null ? `Time in state · Terminal age: ${terminalFullAge} (${TERMINAL_AGE_TOOLTIP.toLowerCase()})` : "Time in state" : terminalShortAge !== null ? `Terminal age (${TERMINAL_AGE_TOOLTIP.toLowerCase()})` : "Time in state";
   const narrow = p.canvasWidth < 306;
   const info = (narrow ? h_flex14().flex_wrap().w(SIDE * 2 + SPACE.s5) : v_flex13().w(SIDE)).gap(SPACE.s5).children([
-    metric(t, visible2, "◔", share === null ? null : `${share}%`, t.cyan, "Context used"),
+    metric(t, visible2, "◔", contextText, t.cyan, "Context used"),
     metric(
       t,
       visible2,
@@ -32559,7 +32604,7 @@ function renderTile(p, planet2, active, visible2 = true) {
       t.link,
       "Output tokens per second"
     ),
-    metric(t, visible2, "◷", age, t.text, "Time in state"),
+    metric(t, visible2, "◷", age, t.text, ageTip),
     metric(t, visible2, "◌", String(moons.length), t.textMuted, "Direct helpers")
   ]);
   const satellites = (visible2 ? moons : moons.slice(0, MAX_ORBITS)).map(
@@ -41627,9 +41672,10 @@ function renderBlockedRequestCallout(t, planet2) {
   });
 }
 function renderIdentitySection(props2, planet2, measurements) {
-  const { t, index } = props2;
+  const { t, index, nowMs } = props2;
   const fullDir = planet2.cwd !== null && planet2.cwd.trim().length > 0 ? planet2.cwd.trim() : null;
-  return v_flex31().gap(SPACE.s6).child(
+  const terminalAge = formatAge(planet2.createdMs ?? null, nowMs);
+  const stack = v_flex31().gap(SPACE.s6).child(
     labelValue2(t, {
       label: "Software",
       value: planet2.software ?? "Unknown",
@@ -41652,7 +41698,17 @@ function renderIdentitySection(props2, planet2, measurements) {
         value: `${planet2.account ?? ""}${planet2.accountInferred ? " (inferred)" : ""}`
       })
     )
-  ).children(
+  );
+  if (terminalAge !== null) {
+    stack.child(
+      labelValue2(t, {
+        label: "Terminal age",
+        value: terminalAge,
+        tooltip: TERMINAL_AGE_TOOLTIP
+      })
+    );
+  }
+  return stack.children(
     formatBodyLocationRows(planet2, index.systemById.get(planet2.systemId) ?? null).map(
       (row) => labelValue2(t, { label: row.label, value: row.value })
     )
@@ -44920,17 +44976,23 @@ function renderPeerHeading(t, planet2, heading, subtitle, compactCard) {
 }
 function renderPeerMetricsPlate(t, planet2, modelLine, opts) {
   const topPlateLine = opts.scan === "ownership" ? planet2.account ?? "account unknown" : modelLine;
+  const showingTerminalAge = planet2.sinceMs === null && (planet2.createdMs ?? null) !== null;
   const ageRow = h_flex59().w_full().justify_between().text_size(TEXT_SIZE.caption).child(
     div78().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
-      planet2.rateLabel ?? (planet2.sinceSource === "terminal" ? "Terminal status" : "In this state")
+      planet2.rateLabel ?? (showingTerminalAge ? "Terminal age" : planet2.sinceSource === "terminal" ? "Terminal status" : "In this state")
     )
   ).child(
-    div78().text_color(t.textDim).child(formatAgeLabel(planet2.sinceMs, opts.nowMs, planet2.sinceSource))
+    div78().text_color(t.textDim).child(
+      showingTerminalAge ? formatAgeLabel(planet2.createdMs ?? null, opts.nowMs) : formatAgeLabel(planet2.sinceMs, opts.nowMs, planet2.sinceSource)
+    )
   );
+  if (showingTerminalAge) {
+    ageRow.tooltip(TERMINAL_AGE_TOOLTIP);
+  }
   const modelRow = topPlateLine !== null ? div78().id(`planet-model-${planet2.id}`).text_size(opts.compactCard ? TEXT_SIZE.body : TEXT_SIZE.lead).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(topPlateLine) : null;
   const headerBlock = opts.reserveModelSlot ? v_flex53().id(`planet-plate-header-${planet2.id}`).w_full().h(opts.compactCard ? PLATE_HEADER_COMPACT_H : PLATE_HEADER_WIDE_H).justify_center().gap(SPACE.s5).when(modelRow !== null, (el) => modelRow !== null ? el.child(modelRow) : el).child(ageRow) : ageRow;
   return v_flex53().w_full().gap(SPACE.s5).px(SPACE.s10).py(SPACE.s6).bg(t.scrimPlate).child(headerBlock).when(
-    planet2.contextCapacity !== null || opts.scan === "context",
+    hasReportedContext([planet2]) || opts.scan === "context",
     (el) => el.child(contextMeter(t, planet2.contextUsed, planet2.contextCapacity, true))
   );
 }
@@ -90017,7 +90079,7 @@ import { fps_monitor } from "gpui-fps";
 
 // src/mods/simian-space/io/body-assets.ts
 import { mkdir as mkdir2, unlink as unlink2, writeFile as writeFile2 } from "fs/promises";
-import { appHome as appHome3, checking as checking4 } from "herdr";
+import { appHome as appHome4, checking as checking4 } from "herdr";
 import { join as join3 } from "path";
 
 // src/mods/simian-space/model/body/noise.ts
@@ -91394,10 +91456,10 @@ var GeneratedBodyAssetStore = class {
   }
 };
 function absDataDir() {
-  return join3(appHome3(), "data", "simian-space", "bodies");
+  return join3(appHome4(), "data", "simian-space", "bodies");
 }
 function absLiveDir() {
-  return join3(appHome3(), "data", "simian-space", "live");
+  return join3(appHome4(), "data", "simian-space", "live");
 }
 function relPath(fileName) {
   return `${DATA_REL_DIR}/${fileName}`;
@@ -98346,7 +98408,7 @@ function ensureScopedKeyBindings(cx) {
 
 // src/mods/simian-space/io/history.ts
 import { mkdir as mkdir3, readdir as readdir2, unlink as unlink3 } from "fs/promises";
-import { appHome as appHome4, checking as checking5, readTextFile as readTextFile3, writeTextFile } from "herdr";
+import { appHome as appHome5, checking as checking5, readTextFile as readTextFile4, writeTextFile as writeTextFile2 } from "herdr";
 import { join as join4 } from "path";
 
 // src/mods/simian-space/model/history/types.ts
@@ -98812,7 +98874,7 @@ function parseBoardHour(raw) {
 var HISTORY_SUBDIR = "data/simian-space/history";
 var MAX_CAS_ATTEMPTS = 4;
 function resolveHistoryDir(deps) {
-  const homeDir = (deps?.appHome ?? appHome4)().replace(/[\\/]+$/, "");
+  const homeDir = (deps?.appHome ?? appHome5)().replace(/[\\/]+$/, "");
   return join4(homeDir, HISTORY_SUBDIR);
 }
 function resolveHistoryFilePath(dateKey, deps) {
@@ -98826,8 +98888,8 @@ async function mergeAndSaveHistoryDay(delta, deps) {
   if (path === null) return { saved: false, reason: "invalid-date" };
   const dir = resolveHistoryDir(deps);
   const ensureDir = deps?.mkdir ?? mkdir3;
-  const read = deps?.readTextFile ?? readTextFile3;
-  const write = deps?.writeTextFile ?? writeTextFile;
+  const read = deps?.readTextFile ?? readTextFile4;
+  const write = deps?.writeTextFile ?? writeTextFile2;
   const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
   try {
     await ensureDir(dir, { recursive: true });
@@ -99176,10 +99238,10 @@ function formatPhaseCountsSignature(phases) {
 }
 
 // src/mods/simian-space/io/factory-register.ts
-import { checking as checking7, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
+import { checking as checking7, readTextFile as readTextFile6, writeTextFile as writeTextFile4 } from "herdr";
 
 // src/mods/simian-space/io/cache.ts
-import { appHome as appHome5, checking as checking6, readTextFile as readTextFile4, writeTextFile as writeTextFile2 } from "herdr";
+import { appHome as appHome6, checking as checking6, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
 
 // src/mods/simian-space/model/blueprint.data.ts
 var BURNDOWN_BLUEPRINT = {
@@ -100945,7 +101007,7 @@ function parseBoardConfig(raw) {
   };
 }
 function resolveDataFile(fileName, deps) {
-  const homeDir = (deps?.appHome ?? appHome5)();
+  const homeDir = (deps?.appHome ?? appHome6)();
   const normalizedHome = homeDir.replace(/[\\/]+$/, "");
   return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
 }
@@ -101248,7 +101310,7 @@ function cacheName(deps) {
   return `factory-cache-${id}.json`;
 }
 async function readJsonFileDetailed(path, deps) {
-  const read = deps?.readTextFile ?? readTextFile4;
+  const read = deps?.readTextFile ?? readTextFile5;
   let text2;
   try {
     text2 = await read(path);
@@ -101274,8 +101336,8 @@ async function writeCompactJsonFile(path, payload, deps) {
   if (bytes > maxBytes) {
     return { saved: false, reason: "too-large", bytes, maxBytes };
   }
-  const read = deps?.readTextFile ?? readTextFile4;
-  const write = deps?.writeTextFile ?? writeTextFile2;
+  const read = deps?.readTextFile ?? readTextFile5;
+  const write = deps?.writeTextFile ?? writeTextFile3;
   let expected = null;
   let priorUnreadable = false;
   try {
@@ -101301,7 +101363,7 @@ var file = "factories.json";
 async function readRegister(deps) {
   const empty = { entries: [], revision: null };
   if ((deps?.checking ?? checking7)()) return empty;
-  const read = deps?.readTextFile ?? readTextFile5;
+  const read = deps?.readTextFile ?? readTextFile6;
   const path = resolveDataFile(file, deps);
   const revision = await read(path);
   if (revision !== null) return { entries: validate(JSON.parse(revision)), revision };
@@ -101338,7 +101400,7 @@ async function persist(entries, expected, deps) {
   if (utf8ByteLength3(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES))
     throw new Error("Factory register exceeds the local file limit.");
   if ((deps?.checking ?? checking7)()) throw new Error("Cannot edit factories during checks.");
-  await (deps?.writeTextFile ?? writeTextFile3)(resolveDataFile(file, deps), revision, expected);
+  await (deps?.writeTextFile ?? writeTextFile4)(resolveDataFile(file, deps), revision, expected);
   return { entries: normalized, revision };
 }
 function validate(raw) {
@@ -101362,7 +101424,7 @@ function validate(raw) {
 }
 
 // src/mods/simian-space/io/github.ts
-import { checking as checking8, exec } from "herdr";
+import { checking as checking8, exec as exec2 } from "herdr";
 var DEFAULT_MAX_PAGES = 25;
 var DEFAULT_TIMEOUT_MS = 6e4;
 var ERROR_CHECKING = "Skipped GitHub board fetch during herdr-app check";
@@ -101498,7 +101560,7 @@ async function fetchBoardPages(target, options) {
   if (!Number.isInteger(maxPages) || maxPages < 1) {
     throw new Error("maxPages must be a positive integer.");
   }
-  const execFn = options?.execFn ?? exec;
+  const execFn = options?.execFn ?? exec2;
   const machine = options?.machine ?? null;
   const timeout = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const scope = target.ownerType === "org" ? "organization" : "user";
@@ -101694,7 +101756,7 @@ function validateBoardPage(payload, target, machine) {
 }
 
 // src/mods/simian-space/io/repository-activity.ts
-import { checking as checking9, exec as exec2 } from "herdr";
+import { checking as checking9, exec as exec3 } from "herdr";
 var SEARCH = `query($queryText:String!,$after:String){
  search(query:$queryText,type:ISSUE,first:100,after:$after){
  issueCount pageInfo{hasNextPage endCursor}
@@ -101742,7 +101804,7 @@ async function readRepositoryActivity(repositories, source) {
         if (!source.current() || timeout <= 0) throw new Error("Activity read interrupted.");
         const args = ["api", "graphql", "-f", `query=${SEARCH}`, "-f", `queryText=${query}`];
         if (cursor !== null) args.push("-f", `after=${cursor}`);
-        const response = await (source.run ?? exec2)("gh", args, { on: source.machine, timeout });
+        const response = await (source.run ?? exec3)("gh", args, { on: source.machine, timeout });
         if (response.code !== 0 || !source.current() || Date.now() >= deadline)
           throw new Error("Activity unavailable.");
         const raw = JSON.parse(response.stdout);
@@ -102165,7 +102227,7 @@ function summaryFactory({ entry, counts, readAt, failure, history }) {
 
 // src/mods/simian-space/io/place-skies.ts
 import { mkdir as mkdir4, readdir as readdir3, unlink as unlink4 } from "fs/promises";
-import { appHome as appHome6, checking as checking10, readTextFile as readTextFile6, writeTextFile as writeTextFile4 } from "herdr";
+import { appHome as appHome7, checking as checking10, readTextFile as readTextFile7, writeTextFile as writeTextFile5 } from "herdr";
 import { join as join5 } from "path";
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/place.ts
@@ -102270,20 +102332,20 @@ var PlaceSkyStore = class {
   ready = false;
   async forPlace(place2, mode, current) {
     if (checking10() || !current()) return null;
-    const dir = join5(appHome6(), ROOT);
+    const dir = join5(appHome7(), ROOT);
     await mkdir4(dir, { recursive: true });
     const file2 = join5(dir, `slots-${mode}.json`);
     for (let attempt = 0; attempt < 2 && current(); attempt++) {
-      const raw = await readTextFile6(file2);
+      const raw = await readTextFile7(file2);
       if (!current()) return null;
       const choices = readSlots(raw);
       const recipe = placeRecipe(place2, choices);
       const updated = JSON.stringify(Object.fromEntries(choices));
       if (raw !== updated) {
         try {
-          await writeTextFile4(file2, updated, raw);
+          await writeTextFile5(file2, updated, raw);
         } catch (error) {
-          if (attempt > 0 || !current() || await readTextFile6(file2) === raw) throw error;
+          if (attempt > 0 || !current() || await readTextFile7(file2) === raw) throw error;
           continue;
         }
       }
@@ -102293,7 +102355,7 @@ var PlaceSkyStore = class {
   }
   async prepare(recipe, current) {
     if (checking10() || !current()) return null;
-    const dir = join5(appHome6(), ROOT);
+    const dir = join5(appHome7(), ROOT);
     const name = skyFileName(recipe);
     if (!this.ready) {
       await mkdir4(dir, { recursive: true });
@@ -102303,12 +102365,12 @@ var PlaceSkyStore = class {
     }
     if (!current()) return null;
     const path = join5(dir, name);
-    const prior = await readTextFile6(path);
+    const prior = await readTextFile7(path);
     if (!current()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
       const svg41 = makePlaceGas(recipe);
       if (!current()) return null;
-      await writeTextFile4(path, svg41, prior);
+      await writeTextFile5(path, svg41, prior);
     }
     this.files.delete(name);
     this.files.add(name);
@@ -102666,6 +102728,1038 @@ function resolveEntityZoomAction(kind, targetId, index) {
     return machine?.connection === "connected" ? { type: "zoom-machine", machineId: targetId } : { type: "select-machine", machineId: targetId };
   }
   return kind === "system" ? { type: "zoom-system", systemId: targetId } : { type: "zoom-body", bodyId: targetId };
+}
+
+// src/mods/simian-space/model/live/draft.ts
+var BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
+var LOCAL_MACHINE_ID = "local:";
+var REMOTE_MACHINE_ID_PREFIX = "machine:";
+var SPACE_SYSTEM_ID_PREFIX = "sys:";
+var UNASSIGNED_SYSTEM_ID_PREFIX = "unassigned:";
+function machineKeyFromAddress(address) {
+  const slash = address.indexOf("/");
+  return slash > 0 ? address.slice(0, slash) : null;
+}
+function machineIdOf(machineKey) {
+  return machineKey === null ? LOCAL_MACHINE_ID : `${REMOTE_MACHINE_ID_PREFIX}${machineKey}`;
+}
+function machineLabelOf(machineKey) {
+  return machineKey === null ? "This computer" : machineKey;
+}
+function spaceSystemIdOf(spaceId) {
+  return `${SPACE_SYSTEM_ID_PREFIX}${spaceId}`;
+}
+function unassignedSystemIdOf(machineId) {
+  return `${UNASSIGNED_SYSTEM_ID_PREFIX}${machineId}`;
+}
+function extractModelFromArgv(argv) {
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === void 0) continue;
+    if (arg === "--model") {
+      const next = argv[i + 1];
+      if (typeof next === "string") {
+        const trimmed = next.trim();
+        if (trimmed.length > 0 && !trimmed.startsWith("-")) {
+          return trimmed;
+        }
+      }
+    } else if (arg.startsWith("--model=")) {
+      const val = arg.slice("--model=".length).trim();
+      if (val.length > 0 && !val.startsWith("-")) {
+        return val;
+      }
+    }
+  }
+  return null;
+}
+function resolveParentAddress(childAddress, rawParent, candidates) {
+  if (rawParent === null || rawParent.length === 0) return null;
+  if (rawParent === childAddress) return null;
+  if (candidates.has(rawParent)) {
+    return rawParent;
+  }
+  if (!rawParent.includes("/")) {
+    const childMachine = machineKeyFromAddress(childAddress);
+    if (childMachine !== null) {
+      const qualified = `${childMachine}/${rawParent}`;
+      if (qualified !== childAddress && candidates.has(qualified)) {
+        return qualified;
+      }
+    }
+  }
+  return null;
+}
+function createsCycle(childAddress, candidateParent, bodyMap) {
+  const visited = /* @__PURE__ */ new Set([childAddress]);
+  let current = candidateParent;
+  while (current !== null) {
+    if (visited.has(current)) return true;
+    visited.add(current);
+    const node = bodyMap.get(current);
+    current = node?.parentAddress ?? null;
+  }
+  return false;
+}
+function resolveDirectSpaceFields(machineKey, agentSpace, spaceLabel, spaceById) {
+  return resolveSpaceRef(machineKey, agentSpace, spaceById) ?? resolveSpaceRef(machineKey, spaceLabel, spaceById);
+}
+function resolveInheritedSpace(address, spaceParentByAddress, directSpaceByAddress) {
+  const direct = directSpaceByAddress.get(address) ?? null;
+  if (direct !== null) return direct;
+  const visited = /* @__PURE__ */ new Set([address]);
+  let parentAddr = spaceParentByAddress.get(address) ?? null;
+  while (parentAddr !== null) {
+    if (visited.has(parentAddr)) break;
+    visited.add(parentAddr);
+    const ancestorSpace = directSpaceByAddress.get(parentAddr) ?? null;
+    if (ancestorSpace !== null) return ancestorSpace;
+    parentAddr = spaceParentByAddress.get(parentAddr) ?? null;
+  }
+  return null;
+}
+function resolvePlacedMachineId(systemId, rootPlanetMachineId, systemMachineIdBySystemId) {
+  return systemMachineIdBySystemId.get(systemId) ?? rootPlanetMachineId;
+}
+function connectionStateOf(rawMachine) {
+  if (rawMachine === void 0) return "unknown";
+  switch (rawMachine.layout) {
+    case "ready":
+      return "connected";
+    case "loading":
+      return "loading";
+    case "unavailable":
+      return "unavailable";
+    case "unknown":
+      return "unknown";
+  }
+}
+function createDraftFromTerminal(term, agent, pane) {
+  const termStatus = term.status;
+  if (termStatus === null) {
+    throw new Error("Expected terminal with non-null agent status");
+  }
+  const status = termStatus === "idle" && agent?.status === "done" ? "done" : termStatus;
+  const agentMatchesDisplayedStatus = agent === void 0 || agent.status === status || status === "done" && agent.status === "idle";
+  const machineKey = machineKeyFromAddress(term.address);
+  const title2 = cleanTerminalTitle(term.title ?? agent?.title ?? pane?.title ?? null, term.address);
+  const { label: label3, labelKind } = chooseLabel(
+    agent?.paneName ?? pane?.name ?? null,
+    term.name,
+    term.template,
+    title2,
+    term.address
+  );
+  const software = term.app ?? agent?.app ?? term.programName ?? agent?.programName ?? null;
+  const launchModel = extractModelFromArgv(term.argv);
+  const foregroundModel = launchModel === null ? extractModelFromArgv(term.foregroundArgv) : null;
+  const modelName = launchModel ?? foregroundModel;
+  const modelSource = launchModel !== null ? "launch-command" : foregroundModel !== null ? "foreground-command" : null;
+  const agentSince = agentMatchesDisplayedStatus ? agent?.sinceMs ?? null : null;
+  const termSince = agentMatchesDisplayedStatus ? term.statusMs : null;
+  const sinceMs = agentSince ?? termSince;
+  const sinceSource = agentSince !== null ? "agent" : termSince !== null ? "terminal" : null;
+  const isBlocked = status === "blocked";
+  const statusMsg = term.statusMessage !== null && term.statusMessage.trim().length > 0 ? term.statusMessage.trim() : null;
+  const unreadCompletion = status !== "done" ? false : agent === void 0 ? null : agent.status === "done" ? true : agent.status === "idle" ? false : null;
+  const body = makeBody({
+    address: term.address,
+    machineKey,
+    paneId: agent?.pane ?? pane?.pane ?? null,
+    label: label3,
+    labelKind,
+    title: title2,
+    software,
+    modelName,
+    modelSource,
+    status,
+    sinceMs,
+    sinceSource,
+    createdMs: term.createdMs ?? null,
+    pinned: agent !== void 0 ? agent.pinned : null,
+    focused: agent?.focused ?? pane?.focused ?? null,
+    unreadCompletion,
+    currentTask: !isBlocked ? statusMsg : null,
+    blockedKind: isBlocked ? term.blockedKind : null,
+    blockedRequest: isBlocked ? statusMsg : null,
+    cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null,
+    branch: pane?.branch ?? null
+  });
+  return {
+    body,
+    parentAddress: null,
+    machineKey,
+    rawParent: term.parent,
+    agentSpace: agent?.space ?? null,
+    spaceLabel: term.spaceLabel
+  };
+}
+function createDraftFromAgentFallback(agent, pane) {
+  const machineKey = machineKeyFromAddress(agent.address);
+  const title2 = cleanTerminalTitle(agent.title ?? pane?.title ?? null, agent.address);
+  const { label: label3, labelKind } = chooseLabel(
+    agent.paneName ?? pane?.name ?? null,
+    null,
+    null,
+    title2,
+    agent.address
+  );
+  const software = agent.app ?? agent.programName ?? null;
+  const body = makeBody({
+    address: agent.address,
+    machineKey,
+    paneId: agent.pane ?? pane?.pane ?? null,
+    label: label3,
+    labelKind,
+    title: title2,
+    software,
+    modelName: null,
+    modelSource: null,
+    status: agent.status,
+    sinceMs: agent.sinceMs,
+    sinceSource: agent.sinceMs !== null ? "agent" : null,
+    pinned: agent.pinned,
+    focused: agent.focused,
+    unreadCompletion: agent.status === "done",
+    currentTask: null,
+    blockedKind: null,
+    blockedRequest: null,
+    cwd: pane?.cwd ?? null,
+    branch: pane?.branch ?? null
+  });
+  return {
+    body,
+    parentAddress: null,
+    machineKey,
+    rawParent: null,
+    agentSpace: agent.space,
+    spaceLabel: null
+  };
+}
+function cleanTerminalTitle(title2, address) {
+  if (title2 === null) return null;
+  const trimmed = title2.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed === address) return null;
+  const slash = address.indexOf("/");
+  const localPart = slash > 0 ? address.slice(slash + 1) : address;
+  if (trimmed === localPart) return null;
+  if (BARE_TERMINAL_ID_RE.test(trimmed)) return null;
+  return trimmed;
+}
+function chooseLabel(paneName, hcName, template, title2, address) {
+  const explicitName = paneName ?? hcName;
+  if (explicitName !== null && explicitName.length > 0) {
+    return { label: explicitName, labelKind: "name" };
+  }
+  if (template !== null && template.length > 0) {
+    return { label: template, labelKind: "role" };
+  }
+  if (title2 !== null && title2.length > 0) {
+    return { label: title2, labelKind: "title" };
+  }
+  return { label: address, labelKind: "address" };
+}
+function resolveSpaceRef(machineKey, ref, spaceById) {
+  if (ref === null || ref.length === 0) return null;
+  if (ref.includes("/")) {
+    return spaceById.get(ref) ?? null;
+  }
+  if (machineKey !== null) {
+    const prefixed = spaceById.get(`${machineKey}/${ref}`);
+    return prefixed !== void 0 && prefixed.machine === machineKey ? prefixed : null;
+  }
+  const localSpace = spaceById.get(ref);
+  return localSpace !== void 0 && localSpace.machine === null ? localSpace : null;
+}
+function makeBody(base) {
+  const id = `planet:${base.address}`;
+  const machineId = machineIdOf(base.machineKey);
+  const machineName = machineLabelOf(base.machineKey);
+  return {
+    id,
+    address: base.address,
+    machineId,
+    machineName,
+    placedMachineId: machineId,
+    systemId: unassignedSystemIdOf(machineId),
+    systemName: "Unassigned",
+    ownSpaceName: null,
+    paneId: base.paneId,
+    role: "planet",
+    parentId: null,
+    rootPlanetId: id,
+    label: base.label,
+    labelKind: base.labelKind,
+    title: base.title,
+    software: base.software,
+    modelName: base.modelName,
+    modelSource: base.modelSource,
+    modelSizeLabel: null,
+    sizeBand: "unknown",
+    account: null,
+    accountInferred: false,
+    status: base.status,
+    sinceMs: base.sinceMs,
+    sinceSource: base.sinceSource,
+    ...base.createdMs !== void 0 && base.createdMs !== null ? { createdMs: base.createdMs } : {},
+    pinned: base.pinned,
+    focused: base.focused,
+    unreadCompletion: base.unreadCompletion,
+    currentTask: base.currentTask,
+    lastAction: null,
+    lastActionAtMs: null,
+    blockedKind: base.blockedKind,
+    blockedRequest: base.blockedRequest,
+    rateLabel: null,
+    intensity: null,
+    contextUsed: null,
+    contextCapacity: null,
+    cwd: base.cwd,
+    branch: base.branch,
+    workstationId: null,
+    cardKey: null,
+    cardNumber: null,
+    cardTitle: null,
+    factoryId: null,
+    moonIds: [],
+    processes: [],
+    history: []
+  };
+}
+
+// src/mods/simian-space/io/agent-usage.ts
+var AGENT_USAGE_CONFIG_REL_PATH = "data/simian-space/agent-usage.json";
+var AGENT_USAGE_POLL_INTERVAL_MS = 3e4;
+var AGENT_USAGE_RATE_WINDOW_MS = 3e5;
+var FUTURE_SKEW_TOLERANCE_MS = 6e4;
+var STRICT_NUMERIC_LINE_RE = /^\d+ \d+ (?:-|\d+) (?:-|\d+) (?:-|\d+:\d+(?:,\d+:\d+)*)$/;
+var AGENT_USAGE_SH_SCRIPT = String.raw`
+[ "$OS" = "Windows_NT" ] && exit 0
+case "$(uname -s 2>/dev/null)" in
+  Linux|Darwin) ;;
+  *) exit 0 ;;
+esac
+case "$0" in
+  ''|*[!0-9]*) ;;
+  *) set -- "$0" "$@" ;;
+esac
+[ "$#" -eq 0 ] && exit 0
+
+if command -v python3 >/dev/null 2>&1; then
+  python3 - "$@" 2>/dev/null <<'PY'
+import datetime, glob, json, os, re, subprocess, sys, time
+
+TAIL_BYTES = 262144
+SAFE_SID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+ROLLOUT_RE = re.compile(r"^rollout-.*\.jsonl$")
+PROC_ROOT = os.environ.get("SIMIAN_PROC_ROOT") or "/proc"
+HAS_PROC = os.path.isdir(PROC_ROOT)
+IS_DARWIN = sys.platform == "darwin" and not HAS_PROC
+
+try:
+    NOW_MS = int(os.environ["SIMIAN_NOW_MS"]) if os.environ.get("SIMIAN_NOW_MS") else int(time.time() * 1000)
+except Exception:
+    NOW_MS = int(time.time() * 1000)
+CUTOFF_MS = NOW_MS - 330000
+
+def nonneg_int(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return 0
+    n = int(v)
+    return n if n >= 0 else 0
+
+def pos_int_or_none(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    n = int(v)
+    return n if n > 0 else None
+
+def has_num(d, keys):
+    for k in keys:
+        v = d.get(k)
+        if not isinstance(v, bool) and isinstance(v, (int, float)):
+            return True
+    return False
+
+def parse_ts_ms(v):
+    if not isinstance(v, bool) and isinstance(v, (int, float)):
+        n = int(v)
+        return n if 946684800000 <= n <= 41024448000000 else None
+    if not isinstance(v, str):
+        return None
+    s = v.strip()
+    if not s:
+        return None
+    if s.endswith("Z") or s.endswith("z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=datetime.timezone.utc)
+        n = int(dt.timestamp() * 1000)
+        return n if 946684800000 <= n <= 41024448000000 else None
+    except Exception:
+        return None
+
+def read_proc_start(pid):
+    if HAS_PROC:
+        try:
+            with open(os.path.join(PROC_ROOT, str(pid), "stat"), "r", encoding="utf-8", errors="replace") as f:
+                st = f.read()
+            rp = st.rfind(")")
+            if rp < 0:
+                return None
+            fields = st[rp + 2:].split()
+            if len(fields) <= 19:
+                return None
+            tok = fields[19].strip()
+            return tok if tok.isdigit() else None
+        except Exception:
+            return None
+    if IS_DARWIN:
+        try:
+            out = subprocess.check_output(["ps", "-o", "lstart=", "-p", str(pid)], stderr=subprocess.DEVNULL, text=True).strip()
+            return out if out else None
+        except Exception:
+            return None
+    return None
+
+def read_tail_lines(path):
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            sz = f.tell()
+            off = max(0, sz - TAIL_BYTES)
+            f.seek(off, 0)
+            buf = f.read(TAIL_BYTES)
+        if off > 0:
+            nl = buf.find(b"\n")
+            if nl < 0:
+                return []
+            buf = buf[nl + 1:]
+        return buf.decode("utf-8", "replace").splitlines()
+    except Exception:
+        return []
+
+def find_claude_record(pid, live_start):
+    home = os.path.expanduser("~")
+    for sess_path in sorted(glob.glob(os.path.join(home, ".claude*", "sessions", f"{pid}.json"))):
+        try:
+            with open(sess_path, "r", encoding="utf-8", errors="replace") as f:
+                sess = json.load(f)
+            if not isinstance(sess, dict):
+                continue
+            if int(sess.get("pid")) != pid:
+                continue
+            rec_start = str(sess.get("procStart") or "").strip()
+            if not rec_start or rec_start != live_start:
+                continue
+            sid = str(sess.get("sessionId") or "").strip()
+            if not sid or not SAFE_SID_RE.match(sid):
+                continue
+            claude_dir = os.path.dirname(os.path.dirname(sess_path))
+            candidates = glob.glob(os.path.join(claude_dir, "projects", "*", f"{sid}.jsonl"))
+            candidates = [c for c in candidates if os.path.isfile(c)]
+            if not candidates:
+                continue
+            candidates.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+            return candidates[0]
+        except Exception:
+            continue
+    return None
+
+def build_ppid_map():
+    by_ppid = {}
+    if not HAS_PROC:
+        return by_ppid
+    try:
+        for name in os.listdir(PROC_ROOT):
+            if not name.isdigit():
+                continue
+            try:
+                with open(os.path.join(PROC_ROOT, name, "stat"), "r", encoding="utf-8", errors="replace") as f:
+                    st = f.read()
+                rp = st.rfind(")")
+                if rp < 0:
+                    continue
+                fields = st[rp + 2:].split()
+                if len(fields) > 1 and fields[1].isdigit():
+                    by_ppid.setdefault(int(fields[1]), []).append(int(name))
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return by_ppid
+
+PPID_CACHE = None
+
+def collect_descendants(root_pid):
+    global PPID_CACHE
+    visited = [root_pid]
+    seen = {root_pid}
+    idx = 0
+    while idx < len(visited) and len(visited) < 64:
+        cur = visited[idx]
+        idx += 1
+        children = []
+        if HAS_PROC:
+            for cp_file in glob.glob(os.path.join(PROC_ROOT, str(cur), "task", "*", "children")):
+                try:
+                    with open(cp_file, "r", encoding="utf-8", errors="replace") as f:
+                        for tok in f.read().split():
+                            if tok.isdigit():
+                                children.append(int(tok))
+                except Exception:
+                    pass
+            if not children:
+                if PPID_CACHE is None:
+                    PPID_CACHE = build_ppid_map()
+                children.extend(PPID_CACHE.get(cur, []))
+        elif IS_DARWIN:
+            try:
+                out = subprocess.check_output(["pgrep", "-P", str(cur)], stderr=subprocess.DEVNULL, text=True)
+                for tok in out.split():
+                    if tok.isdigit():
+                        children.append(int(tok))
+            except Exception:
+                pass
+        for ch in children:
+            if ch not in seen and len(visited) < 64:
+                seen.add(ch)
+                visited.append(ch)
+    return visited
+
+def find_codex_record(pid):
+    pids = collect_descendants(pid)
+    found = set()
+    if HAS_PROC:
+        for p in pids:
+            fd_dir = os.path.join(PROC_ROOT, str(p), "fd")
+            try:
+                names = os.listdir(fd_dir)
+            except Exception:
+                continue
+            for n in names:
+                try:
+                    target = os.readlink(os.path.join(fd_dir, n))
+                except Exception:
+                    continue
+                if target.endswith(" (deleted)"):
+                    continue
+                if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
+                    found.add(os.path.realpath(target))
+    elif IS_DARWIN:
+        try:
+            csv = ",".join(str(p) for p in pids)
+            out = subprocess.check_output(["lsof", "-Fn", "-p", csv], stderr=subprocess.DEVNULL, text=True)
+            for ln in out.splitlines():
+                if ln.startswith("n"):
+                    target = ln[1:]
+                    if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
+                        found.add(os.path.realpath(target))
+        except Exception:
+            pass
+    return next(iter(found)) if len(found) == 1 else None
+
+def parse_claude_tail(path):
+    entries = {}
+    for idx, line in enumerate(read_tail_lines(path)):
+        s = line.strip()
+        if not s.startswith("{"):
+            continue
+        try:
+            obj = json.loads(s)
+        except Exception:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        msg = obj.get("message")
+        usage = msg.get("usage") if isinstance(msg, dict) else obj.get("usage")
+        if not isinstance(usage, dict):
+            continue
+        if not has_num(usage, ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")):
+            continue
+        ts_ms = parse_ts_ms(obj.get("timestamp"))
+        if ts_ms is None:
+            continue
+        ctx_tok = (
+            nonneg_int(usage.get("input_tokens"))
+            + nonneg_int(usage.get("cache_read_input_tokens"))
+            + nonneg_int(usage.get("cache_creation_input_tokens"))
+        )
+        out_tok = nonneg_int(usage.get("output_tokens"))
+        sidechain = bool(obj.get("isSidechain"))
+        win = pos_int_or_none(obj.get("model_context_window")) or pos_int_or_none(usage.get("model_context_window"))
+        rid = obj.get("requestId")
+        key = ("req", rid.strip()) if isinstance(rid, str) and rid.strip() else ("idx", idx)
+        prev = entries.get(key)
+        if prev is None:
+            entries[key] = {"ts_ms": ts_ms, "ctx_tok": ctx_tok, "out_tok": out_tok, "sidechain": sidechain, "win": win}
+        else:
+            if ts_ms > prev["ts_ms"]:
+                prev["ts_ms"] = ts_ms
+            if ctx_tok >= prev["ctx_tok"]:
+                prev["ctx_tok"] = ctx_tok
+            if out_tok > prev["out_tok"]:
+                prev["out_tok"] = out_tok
+            prev["sidechain"] = prev["sidechain"] or sidechain
+            if win is not None:
+                prev["win"] = win
+    return list(entries.values())
+
+def parse_codex_tail(path):
+    entries = {}
+    for idx, line in enumerate(read_tail_lines(path)):
+        s = line.strip()
+        if not s.startswith("{") or "token_count" not in s:
+            continue
+        try:
+            obj = json.loads(s)
+        except Exception:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        payload = obj.get("payload")
+        if not isinstance(payload, dict) or payload.get("type") != "token_count":
+            continue
+        info = payload.get("info")
+        if not isinstance(info, dict):
+            continue
+        last = info.get("last_token_usage")
+        if not isinstance(last, dict) or not has_num(last, ("input_tokens", "output_tokens", "total_tokens")):
+            continue
+        ts_ms = parse_ts_ms(obj.get("timestamp"))
+        if ts_ms is None:
+            continue
+        in_tok = nonneg_int(last.get("input_tokens"))
+        out_tok = nonneg_int(last.get("output_tokens"))
+        last_tot = nonneg_int(last.get("total_tokens"))
+        if last_tot > in_tok + out_tok:
+            ctx_tok = last_tot - out_tok
+        else:
+            ctx_tok = in_tok + nonneg_int(last.get("cache_read_input_tokens")) + nonneg_int(last.get("cache_creation_input_tokens"))
+        win = pos_int_or_none(info.get("model_context_window"))
+        tot_obj = info.get("total_token_usage")
+        cum_tot = pos_int_or_none(tot_obj.get("total_tokens")) if isinstance(tot_obj, dict) else None
+        key = ("cum", cum_tot) if cum_tot is not None else ("idx", idx)
+        prev = entries.get(key)
+        if prev is None:
+            entries[key] = {"ts_ms": ts_ms, "ctx_tok": ctx_tok, "out_tok": out_tok, "sidechain": False, "win": win}
+        else:
+            if ts_ms >= prev["ts_ms"]:
+                prev["ts_ms"] = ts_ms
+                prev["ctx_tok"] = ctx_tok
+                prev["out_tok"] = max(prev["out_tok"], out_tok)
+            if win is not None:
+                prev["win"] = win
+    return list(entries.values())
+
+def emit(pid, items):
+    if not items:
+        return
+    latest_ts = max(it["ts_ms"] for it in items)
+    mains = [it for it in items if not it["sidechain"]]
+    if mains:
+        newest = mains[-1]
+        for it in mains:
+            if it["ts_ms"] >= newest["ts_ms"]:
+                newest = it
+        ctx_s = str(newest["ctx_tok"])
+        win_s = str(newest["win"]) if newest["win"] is not None else "-"
+    else:
+        ctx_s = "-"
+        win_s = "-"
+    recent = [f"{it['ts_ms']}:{it['out_tok']}" for it in items if it["ts_ms"] >= CUTOFF_MS]
+    rec_s = ",".join(recent) if recent else "-"
+    sys.stdout.write(f"{pid} {latest_ts} {ctx_s} {win_s} {rec_s}\n")
+
+seen_pids = set()
+for raw_arg in sys.argv[1:]:
+    tok = raw_arg.strip()
+    if not tok.isdigit():
+        continue
+    pid = int(tok)
+    if pid <= 0 or pid in seen_pids:
+        continue
+    seen_pids.add(pid)
+    live_start = read_proc_start(pid)
+    if live_start is None:
+        continue
+    claude_path = find_claude_record(pid, live_start)
+    if claude_path is not None:
+        emit(pid, parse_claude_tail(claude_path))
+        continue
+    codex_path = find_codex_record(pid)
+    if codex_path is not None:
+        emit(pid, parse_codex_tail(codex_path))
+PY
+fi
+exit 0
+`.trim();
+function resolveAgentUsageConfigPath(appHomePath) {
+  const clean = appHomePath.endsWith("/") ? appHomePath.slice(0, -1) : appHomePath;
+  return `${clean}/${AGENT_USAGE_CONFIG_REL_PATH}`;
+}
+function parseAgentUsageConfig(raw) {
+  if (raw === null || raw.trim().length === 0) return false;
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return false;
+  }
+  return isRecord(parsed) && parsed.enabled === true;
+}
+async function loadAgentUsageEnabled(deps) {
+  try {
+    const raw = await deps.readTextFile(resolveAgentUsageConfigPath(deps.appHome()));
+    return parseAgentUsageConfig(raw);
+  } catch {
+    return false;
+  }
+}
+function parseHcGetTerminalMeta(rawStdout) {
+  let parsed;
+  try {
+    parsed = JSON.parse(rawStdout);
+  } catch {
+    return { createdMs: null, foregroundPid: null };
+  }
+  if (!isRecord(parsed)) {
+    return { createdMs: null, foregroundPid: null };
+  }
+  const createdMs = isValidEpochMs(parsed.created_ms) ? parsed.created_ms : null;
+  const fg = isRecord(parsed.foreground) ? parsed.foreground : null;
+  const fgPid = fg !== null && isPositiveSafeInt(fg.pid) ? fg.pid : null;
+  const rootPid = isPositiveSafeInt(parsed.pid) ? parsed.pid : null;
+  return {
+    createdMs,
+    foregroundPid: fgPid ?? rootPid
+  };
+}
+function parseAgentUsageStdout(stdout) {
+  const byPid = /* @__PURE__ */ new Map();
+  for (const rawLine of stdout.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.length === 0 || !STRICT_NUMERIC_LINE_RE.test(line)) {
+      continue;
+    }
+    const parts = line.split(" ");
+    if (parts.length !== 5) continue;
+    const [pidRaw, timeRaw, ctxRaw, winRaw, answersRaw] = parts;
+    if (!(pidRaw && timeRaw && ctxRaw && winRaw && answersRaw)) continue;
+    const pid = Number(pidRaw);
+    const latestAtMs = Number(timeRaw);
+    if (!(isPositiveSafeInt(pid) && isValidEpochMs(latestAtMs))) continue;
+    const contextUsed = ctxRaw === "-" ? null : Number(ctxRaw);
+    if (contextUsed !== null && !isNonNegativeSafeInt(contextUsed)) continue;
+    const contextCapacity = winRaw === "-" ? null : Number(winRaw);
+    if (contextCapacity !== null && !isPositiveSafeInt(contextCapacity)) continue;
+    const recentAnswers = [];
+    if (answersRaw !== "-") {
+      for (const pair of answersRaw.split(",")) {
+        const [tsStr, outStr] = pair.split(":");
+        if (!(tsStr && outStr)) continue;
+        const atMs = Number(tsStr);
+        const outputTokens = Number(outStr);
+        if (isValidEpochMs(atMs) && isNonNegativeSafeInt(outputTokens)) {
+          recentAnswers.push({ atMs, outputTokens });
+        }
+      }
+    }
+    byPid.set(pid, {
+      pid,
+      latestAtMs,
+      contextUsed,
+      contextCapacity,
+      recentAnswers
+    });
+  }
+  return byPid;
+}
+function formatOutputRateLabel(recentAnswers, nowMs) {
+  const windowStart = nowMs - AGENT_USAGE_RATE_WINDOW_MS;
+  const windowEnd = nowMs + FUTURE_SKEW_TOLERANCE_MS;
+  let totalOutputTokens = 0;
+  for (const ans of recentAnswers) {
+    if (ans.atMs >= windowStart && ans.atMs <= windowEnd && ans.outputTokens > 0) {
+      totalOutputTokens += ans.outputTokens;
+    }
+  }
+  if (totalOutputTokens <= 0) {
+    return "0 tok/s out (5m)";
+  }
+  const perSec = totalOutputTokens / (AGENT_USAGE_RATE_WINDOW_MS / 1e3);
+  if (perSec >= 10) {
+    return `${Math.round(perSec)} tok/s out (5m)`;
+  }
+  const rounded = Math.max(0.1, Number(perSec.toFixed(1)));
+  return `${rounded} tok/s out (5m)`;
+}
+function projectBodyUsageOverlay(record, createdMs, enabled, nowMs) {
+  if (!enabled || record === void 0) {
+    return {
+      createdMs,
+      contextUsed: null,
+      contextCapacity: null,
+      rateLabel: null
+    };
+  }
+  return {
+    createdMs,
+    contextUsed: record.contextUsed,
+    contextCapacity: record.contextUsed !== null ? record.contextCapacity : null,
+    rateLabel: formatOutputRateLabel(record.recentAnswers, nowMs)
+  };
+}
+var AgentUsagePoller = class {
+  deps;
+  pollIntervalMs;
+  createdMsByAddress = /* @__PURE__ */ new Map();
+  recordByAddress = /* @__PURE__ */ new Map();
+  lastPollAtByMachineKey = /* @__PURE__ */ new Map();
+  enabled = false;
+  inFlight = false;
+  closed = false;
+  rev = 0;
+  constructor(deps) {
+    this.deps = deps;
+    this.pollIntervalMs = deps.pollIntervalMs ?? AGENT_USAGE_POLL_INTERVAL_MS;
+  }
+  revision() {
+    return this.rev;
+  }
+  isEnabled() {
+    return this.enabled;
+  }
+  /** Builds the current per-address overlay map for `buildLiveSnapshot` at `nowMs`. */
+  overlaysAt(nowMs) {
+    if (this.createdMsByAddress.size === 0 && (!this.enabled || this.recordByAddress.size === 0)) {
+      return void 0;
+    }
+    const out = /* @__PURE__ */ new Map();
+    const addresses = /* @__PURE__ */ new Set([
+      ...this.createdMsByAddress.keys(),
+      ...this.enabled ? this.recordByAddress.keys() : []
+    ]);
+    for (const addr of addresses) {
+      out.set(
+        addr,
+        projectBodyUsageOverlay(
+          this.recordByAddress.get(addr),
+          this.createdMsByAddress.get(addr) ?? null,
+          this.enabled,
+          nowMs
+        )
+      );
+    }
+    return out;
+  }
+  /** Starts a poll when visible, live, not checking, and at least 30 seconds have elapsed. */
+  maybePoll(input, host2) {
+    if (this.closed || this.inFlight || this.deps.isChecking() || this.deps.isDemoMode() || !this.deps.isVisible()) {
+      return false;
+    }
+    const targets = collectLiveAgentTargets(input);
+    const nowMs = this.deps.now();
+    const hasDueMachine = targets.length === 0 ? !this.hasPolledConfigRecently(nowMs) : targets.some((t) => this.isMachineDue(t.machineKey, nowMs));
+    if (!hasDueMachine) {
+      return false;
+    }
+    this.inFlight = true;
+    host2.spawn(async (asyncHost) => {
+      try {
+        await this.runPollPass(targets, asyncHost);
+      } finally {
+        this.inFlight = false;
+      }
+    });
+    return true;
+  }
+  close() {
+    this.closed = true;
+  }
+  lastConfigCheckMs = 0;
+  hasPolledConfigRecently(nowMs) {
+    return this.lastConfigCheckMs > 0 && nowMs - this.lastConfigCheckMs < this.pollIntervalMs;
+  }
+  isMachineDue(machineKey, nowMs) {
+    const key = machineIdOf(machineKey);
+    const last = this.lastPollAtByMachineKey.get(key);
+    return last === void 0 || nowMs - last >= this.pollIntervalMs;
+  }
+  async runPollPass(targets, host2) {
+    const checkAt = this.deps.now();
+    this.lastConfigCheckMs = checkAt;
+    const nextEnabled = await loadAgentUsageEnabled(this.deps);
+    if (this.closed) return;
+    let changed = false;
+    if (!nextEnabled) {
+      if (this.enabled || this.recordByAddress.size > 0) {
+        this.enabled = false;
+        this.recordByAddress.clear();
+        this.lastPollAtByMachineKey.clear();
+        changed = true;
+      }
+      if (changed) {
+        this.rev += 1;
+        host2.notify();
+      }
+      return;
+    }
+    if (!this.enabled) {
+      this.enabled = true;
+      changed = true;
+    }
+    const dueTargets = targets.filter((t) => this.isMachineDue(t.machineKey, checkAt));
+    if (dueTargets.length === 0) {
+      if (changed) {
+        this.rev += 1;
+        host2.notify();
+      }
+      return;
+    }
+    const pidsByMachine = /* @__PURE__ */ new Map();
+    for (const target of dueTargets) {
+      if (this.closed) return;
+      let createdMs = target.createdMs ?? this.createdMsByAddress.get(target.address) ?? null;
+      let fgPid = target.foregroundPid;
+      if (createdMs === null || fgPid === null) {
+        try {
+          const res = await this.deps.hc(["get", target.address, "--json"]);
+          if (res.code === 0 && res.stdout.trim().length > 0) {
+            const meta = parseHcGetTerminalMeta(res.stdout);
+            if (createdMs === null && meta.createdMs !== null) {
+              createdMs = meta.createdMs;
+            }
+            if (fgPid === null && meta.foregroundPid !== null) {
+              fgPid = meta.foregroundPid;
+            }
+          }
+        } catch {
+        }
+      }
+      if (createdMs !== null && this.createdMsByAddress.get(target.address) !== createdMs) {
+        this.createdMsByAddress.set(target.address, createdMs);
+        changed = true;
+      }
+      const bKey = machineIdOf(target.machineKey);
+      let bucket = pidsByMachine.get(bKey);
+      if (bucket === void 0) {
+        bucket = { machineKey: target.machineKey, addressesByPid: /* @__PURE__ */ new Map() };
+        pidsByMachine.set(bKey, bucket);
+      }
+      if (fgPid !== null) {
+        const list = bucket.addressesByPid.get(fgPid);
+        if (list !== void 0) {
+          list.push(target.address);
+        } else {
+          bucket.addressesByPid.set(fgPid, [target.address]);
+        }
+      }
+    }
+    const pollStamp = this.deps.now();
+    for (const [bKey, bucket] of pidsByMachine) {
+      if (this.closed) return;
+      this.lastPollAtByMachineKey.set(bKey, pollStamp);
+      const polledAddresses = dueTargets.filter((t) => machineIdOf(t.machineKey) === bKey).map((t) => t.address);
+      if (bucket.machineKey === null && this.deps.localPlatform() === "windows" || bucket.addressesByPid.size === 0) {
+        for (const addr of polledAddresses) {
+          if (this.recordByAddress.delete(addr)) {
+            changed = true;
+          }
+        }
+        continue;
+      }
+      const pidArgs = [...bucket.addressesByPid.keys()].map((pid) => String(pid));
+      let parsedByPid = /* @__PURE__ */ new Map();
+      try {
+        const res = await this.deps.exec("sh", ["-c", AGENT_USAGE_SH_SCRIPT, ...pidArgs], {
+          on: bucket.machineKey
+        });
+        if (res.code === 0 && res.stdout.length > 0) {
+          parsedByPid = parseAgentUsageStdout(res.stdout);
+        }
+      } catch {
+      }
+      const matchedAddresses = /* @__PURE__ */ new Set();
+      for (const [pid, addrs] of bucket.addressesByPid) {
+        const rec = parsedByPid.get(pid);
+        if (rec === void 0) continue;
+        for (const addr of addrs) {
+          matchedAddresses.add(addr);
+          const prev = this.recordByAddress.get(addr);
+          if (!sameParsedPidUsageRecord(prev, rec)) {
+            this.recordByAddress.set(addr, rec);
+            changed = true;
+          }
+        }
+      }
+      for (const addr of polledAddresses) {
+        if (!matchedAddresses.has(addr) && this.recordByAddress.delete(addr)) {
+          changed = true;
+        }
+      }
+    }
+    if (!this.closed && changed) {
+      this.rev += 1;
+      host2.notify();
+    }
+  }
+};
+function collectLiveAgentTargets(input) {
+  const unavailableMachines = /* @__PURE__ */ new Set();
+  for (const m of input.machines) {
+    if (m.layout === "unavailable" || m.layout === "loading") {
+      unavailableMachines.add(m.name);
+    }
+  }
+  const agentAddresses = new Set(input.agents.map((a) => a.address));
+  const seen = /* @__PURE__ */ new Set();
+  const targets = [];
+  for (const term of input.terminals) {
+    if (seen.has(term.address)) continue;
+    seen.add(term.address);
+    if (term.state === "finished") continue;
+    const isAgent = isLiveTerminalState(term.state) ? term.status !== null : agentAddresses.has(term.address);
+    if (!isAgent) continue;
+    const machineKey = machineKeyFromAddress(term.address);
+    if (unavailableMachines.has(machineKey)) continue;
+    targets.push({
+      address: term.address,
+      machineKey,
+      createdMs: term.createdMs ?? null,
+      foregroundPid: term.foregroundPid ?? term.pid ?? null
+    });
+  }
+  for (const agent of input.agents) {
+    if (seen.has(agent.address)) continue;
+    seen.add(agent.address);
+    const machineKey = machineKeyFromAddress(agent.address);
+    if (unavailableMachines.has(machineKey)) continue;
+    targets.push({
+      address: agent.address,
+      machineKey,
+      createdMs: null,
+      foregroundPid: null
+    });
+  }
+  return targets;
+}
+function sameParsedPidUsageRecord(a, b) {
+  if (a === void 0) return false;
+  if (a.pid !== b.pid || a.latestAtMs !== b.latestAtMs || a.contextUsed !== b.contextUsed || a.contextCapacity !== b.contextCapacity || a.recentAnswers.length !== b.recentAnswers.length) {
+    return false;
+  }
+  for (let i = 0; i < a.recentAnswers.length; i += 1) {
+    const x = a.recentAnswers[i];
+    const y = b.recentAnswers[i];
+    if (x === void 0 || y === void 0 || x.atMs !== y.atMs || x.outputTokens !== y.outputTokens) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // src/mods/simian-space/io/factory-loader.ts
@@ -104269,302 +105363,6 @@ function buildForgeBody(mins, landingCard) {
   });
 }
 
-// src/mods/simian-space/model/live/draft.ts
-var BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
-var LOCAL_MACHINE_ID = "local:";
-var REMOTE_MACHINE_ID_PREFIX = "machine:";
-var SPACE_SYSTEM_ID_PREFIX = "sys:";
-var UNASSIGNED_SYSTEM_ID_PREFIX = "unassigned:";
-function machineKeyFromAddress(address) {
-  const slash = address.indexOf("/");
-  return slash > 0 ? address.slice(0, slash) : null;
-}
-function machineIdOf(machineKey) {
-  return machineKey === null ? LOCAL_MACHINE_ID : `${REMOTE_MACHINE_ID_PREFIX}${machineKey}`;
-}
-function machineLabelOf(machineKey) {
-  return machineKey === null ? "This computer" : machineKey;
-}
-function spaceSystemIdOf(spaceId) {
-  return `${SPACE_SYSTEM_ID_PREFIX}${spaceId}`;
-}
-function unassignedSystemIdOf(machineId) {
-  return `${UNASSIGNED_SYSTEM_ID_PREFIX}${machineId}`;
-}
-function extractModelFromArgv(argv) {
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === void 0) continue;
-    if (arg === "--model") {
-      const next = argv[i + 1];
-      if (typeof next === "string") {
-        const trimmed = next.trim();
-        if (trimmed.length > 0 && !trimmed.startsWith("-")) {
-          return trimmed;
-        }
-      }
-    } else if (arg.startsWith("--model=")) {
-      const val = arg.slice("--model=".length).trim();
-      if (val.length > 0 && !val.startsWith("-")) {
-        return val;
-      }
-    }
-  }
-  return null;
-}
-function resolveParentAddress(childAddress, rawParent, candidates) {
-  if (rawParent === null || rawParent.length === 0) return null;
-  if (rawParent === childAddress) return null;
-  if (candidates.has(rawParent)) {
-    return rawParent;
-  }
-  if (!rawParent.includes("/")) {
-    const childMachine = machineKeyFromAddress(childAddress);
-    if (childMachine !== null) {
-      const qualified = `${childMachine}/${rawParent}`;
-      if (qualified !== childAddress && candidates.has(qualified)) {
-        return qualified;
-      }
-    }
-  }
-  return null;
-}
-function createsCycle(childAddress, candidateParent, bodyMap) {
-  const visited = /* @__PURE__ */ new Set([childAddress]);
-  let current = candidateParent;
-  while (current !== null) {
-    if (visited.has(current)) return true;
-    visited.add(current);
-    const node = bodyMap.get(current);
-    current = node?.parentAddress ?? null;
-  }
-  return false;
-}
-function resolveDirectSpaceFields(machineKey, agentSpace, spaceLabel, spaceById) {
-  return resolveSpaceRef(machineKey, agentSpace, spaceById) ?? resolveSpaceRef(machineKey, spaceLabel, spaceById);
-}
-function resolveInheritedSpace(address, spaceParentByAddress, directSpaceByAddress) {
-  const direct = directSpaceByAddress.get(address) ?? null;
-  if (direct !== null) return direct;
-  const visited = /* @__PURE__ */ new Set([address]);
-  let parentAddr = spaceParentByAddress.get(address) ?? null;
-  while (parentAddr !== null) {
-    if (visited.has(parentAddr)) break;
-    visited.add(parentAddr);
-    const ancestorSpace = directSpaceByAddress.get(parentAddr) ?? null;
-    if (ancestorSpace !== null) return ancestorSpace;
-    parentAddr = spaceParentByAddress.get(parentAddr) ?? null;
-  }
-  return null;
-}
-function resolvePlacedMachineId(systemId, rootPlanetMachineId, systemMachineIdBySystemId) {
-  return systemMachineIdBySystemId.get(systemId) ?? rootPlanetMachineId;
-}
-function connectionStateOf(rawMachine) {
-  if (rawMachine === void 0) return "unknown";
-  switch (rawMachine.layout) {
-    case "ready":
-      return "connected";
-    case "loading":
-      return "loading";
-    case "unavailable":
-      return "unavailable";
-    case "unknown":
-      return "unknown";
-  }
-}
-function createDraftFromTerminal(term, agent, pane) {
-  const termStatus = term.status;
-  if (termStatus === null) {
-    throw new Error("Expected terminal with non-null agent status");
-  }
-  const status = termStatus === "idle" && agent?.status === "done" ? "done" : termStatus;
-  const agentMatchesDisplayedStatus = agent === void 0 || agent.status === status || status === "done" && agent.status === "idle";
-  const machineKey = machineKeyFromAddress(term.address);
-  const title2 = cleanTerminalTitle(term.title ?? agent?.title ?? pane?.title ?? null, term.address);
-  const { label: label3, labelKind } = chooseLabel(
-    agent?.paneName ?? pane?.name ?? null,
-    term.name,
-    term.template,
-    title2,
-    term.address
-  );
-  const software = term.app ?? agent?.app ?? term.programName ?? agent?.programName ?? null;
-  const launchModel = extractModelFromArgv(term.argv);
-  const foregroundModel = launchModel === null ? extractModelFromArgv(term.foregroundArgv) : null;
-  const modelName = launchModel ?? foregroundModel;
-  const modelSource = launchModel !== null ? "launch-command" : foregroundModel !== null ? "foreground-command" : null;
-  const agentSince = agentMatchesDisplayedStatus ? agent?.sinceMs ?? null : null;
-  const termSince = agentMatchesDisplayedStatus ? term.statusMs : null;
-  const sinceMs = agentSince ?? termSince;
-  const sinceSource = agentSince !== null ? "agent" : termSince !== null ? "terminal" : null;
-  const isBlocked = status === "blocked";
-  const statusMsg = term.statusMessage !== null && term.statusMessage.trim().length > 0 ? term.statusMessage.trim() : null;
-  const unreadCompletion = status !== "done" ? false : agent === void 0 ? null : agent.status === "done" ? true : agent.status === "idle" ? false : null;
-  const body = makeBody({
-    address: term.address,
-    machineKey,
-    paneId: agent?.pane ?? pane?.pane ?? null,
-    label: label3,
-    labelKind,
-    title: title2,
-    software,
-    modelName,
-    modelSource,
-    status,
-    sinceMs,
-    sinceSource,
-    pinned: agent !== void 0 ? agent.pinned : null,
-    focused: agent?.focused ?? pane?.focused ?? null,
-    unreadCompletion,
-    currentTask: !isBlocked ? statusMsg : null,
-    blockedKind: isBlocked ? term.blockedKind : null,
-    blockedRequest: isBlocked ? statusMsg : null,
-    cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null,
-    branch: pane?.branch ?? null
-  });
-  return {
-    body,
-    parentAddress: null,
-    machineKey,
-    rawParent: term.parent,
-    agentSpace: agent?.space ?? null,
-    spaceLabel: term.spaceLabel
-  };
-}
-function createDraftFromAgentFallback(agent, pane) {
-  const machineKey = machineKeyFromAddress(agent.address);
-  const title2 = cleanTerminalTitle(agent.title ?? pane?.title ?? null, agent.address);
-  const { label: label3, labelKind } = chooseLabel(
-    agent.paneName ?? pane?.name ?? null,
-    null,
-    null,
-    title2,
-    agent.address
-  );
-  const software = agent.app ?? agent.programName ?? null;
-  const body = makeBody({
-    address: agent.address,
-    machineKey,
-    paneId: agent.pane ?? pane?.pane ?? null,
-    label: label3,
-    labelKind,
-    title: title2,
-    software,
-    modelName: null,
-    modelSource: null,
-    status: agent.status,
-    sinceMs: agent.sinceMs,
-    sinceSource: agent.sinceMs !== null ? "agent" : null,
-    pinned: agent.pinned,
-    focused: agent.focused,
-    unreadCompletion: agent.status === "done",
-    currentTask: null,
-    blockedKind: null,
-    blockedRequest: null,
-    cwd: pane?.cwd ?? null,
-    branch: pane?.branch ?? null
-  });
-  return {
-    body,
-    parentAddress: null,
-    machineKey,
-    rawParent: null,
-    agentSpace: agent.space,
-    spaceLabel: null
-  };
-}
-function cleanTerminalTitle(title2, address) {
-  if (title2 === null) return null;
-  const trimmed = title2.trim();
-  if (trimmed.length === 0) return null;
-  if (trimmed === address) return null;
-  const slash = address.indexOf("/");
-  const localPart = slash > 0 ? address.slice(slash + 1) : address;
-  if (trimmed === localPart) return null;
-  if (BARE_TERMINAL_ID_RE.test(trimmed)) return null;
-  return trimmed;
-}
-function chooseLabel(paneName, hcName, template, title2, address) {
-  const explicitName = paneName ?? hcName;
-  if (explicitName !== null && explicitName.length > 0) {
-    return { label: explicitName, labelKind: "name" };
-  }
-  if (template !== null && template.length > 0) {
-    return { label: template, labelKind: "role" };
-  }
-  if (title2 !== null && title2.length > 0) {
-    return { label: title2, labelKind: "title" };
-  }
-  return { label: address, labelKind: "address" };
-}
-function resolveSpaceRef(machineKey, ref, spaceById) {
-  if (ref === null || ref.length === 0) return null;
-  if (ref.includes("/")) {
-    return spaceById.get(ref) ?? null;
-  }
-  if (machineKey !== null) {
-    const prefixed = spaceById.get(`${machineKey}/${ref}`);
-    return prefixed !== void 0 && prefixed.machine === machineKey ? prefixed : null;
-  }
-  const localSpace = spaceById.get(ref);
-  return localSpace !== void 0 && localSpace.machine === null ? localSpace : null;
-}
-function makeBody(base) {
-  const id = `planet:${base.address}`;
-  const machineId = machineIdOf(base.machineKey);
-  const machineName = machineLabelOf(base.machineKey);
-  return {
-    id,
-    address: base.address,
-    machineId,
-    machineName,
-    placedMachineId: machineId,
-    systemId: unassignedSystemIdOf(machineId),
-    systemName: "Unassigned",
-    ownSpaceName: null,
-    paneId: base.paneId,
-    role: "planet",
-    parentId: null,
-    rootPlanetId: id,
-    label: base.label,
-    labelKind: base.labelKind,
-    title: base.title,
-    software: base.software,
-    modelName: base.modelName,
-    modelSource: base.modelSource,
-    modelSizeLabel: null,
-    sizeBand: "unknown",
-    account: null,
-    accountInferred: false,
-    status: base.status,
-    sinceMs: base.sinceMs,
-    sinceSource: base.sinceSource,
-    pinned: base.pinned,
-    focused: base.focused,
-    unreadCompletion: base.unreadCompletion,
-    currentTask: base.currentTask,
-    lastAction: null,
-    lastActionAtMs: null,
-    blockedKind: base.blockedKind,
-    blockedRequest: base.blockedRequest,
-    rateLabel: null,
-    intensity: null,
-    contextUsed: null,
-    contextCapacity: null,
-    cwd: base.cwd,
-    branch: base.branch,
-    workstationId: null,
-    cardKey: null,
-    cardNumber: null,
-    cardTitle: null,
-    factoryId: null,
-    moonIds: [],
-    processes: [],
-    history: []
-  };
-}
-
 // src/mods/simian-space/model/demo.ts
 function summarizeBodies(bodies) {
   let working = 0;
@@ -104757,11 +105555,11 @@ function samePane(a, b) {
 }
 function sameTerminal(a, b) {
   if (a === b) return true;
-  return a.address === b.address && a.state === b.state && a.name === b.name && a.template === b.template && a.title === b.title && a.parent === b.parent && a.cwd === b.cwd && a.foregroundCwd === b.foregroundCwd && a.status === b.status && a.app === b.app && a.statusMessage === b.statusMessage && a.blockedKind === b.blockedKind && a.statusMs === b.statusMs && (a.turn ?? null) === (b.turn ?? null) && (a.createdMs ?? null) === (b.createdMs ?? null) && a.programName === b.programName && a.spaceLabel === b.spaceLabel && sameStringArray(a.argv, b.argv) && sameStringArray(a.foregroundArgv, b.foregroundArgv);
+  return a.address === b.address && a.state === b.state && a.name === b.name && a.template === b.template && a.title === b.title && a.parent === b.parent && a.cwd === b.cwd && a.foregroundCwd === b.foregroundCwd && a.status === b.status && a.app === b.app && a.statusMessage === b.statusMessage && a.blockedKind === b.blockedKind && a.statusMs === b.statusMs && (a.turn ?? null) === (b.turn ?? null) && (a.createdMs ?? null) === (b.createdMs ?? null) && a.programName === b.programName && a.spaceLabel === b.spaceLabel && (a.pid ?? null) === (b.pid ?? null) && (a.foregroundPid ?? null) === (b.foregroundPid ?? null) && sameStringArray(a.argv, b.argv) && sameStringArray(a.foregroundArgv, b.foregroundArgv);
 }
 
 // src/mods/simian-space/model/live/snapshot.ts
-function buildLiveSnapshot(input, nowMs) {
+function buildLiveSnapshot(input, nowMs, usageByAddress) {
   const indexes = indexLiveInputs(input);
   const { bodyMap, statuslessLiveTerminals } = buildBodyDrafts(input, indexes);
   linkParentsAndProcesses(bodyMap, statuslessLiveTerminals, indexes.paneByTerminal);
@@ -104770,6 +105568,9 @@ function buildLiveSnapshot(input, nowMs) {
     statuslessLiveTerminals,
     indexes.spaceById
   );
+  if (usageByAddress !== void 0 && usageByAddress.size > 0) {
+    applyLiveBodyUsageOverlays(allBodies, usageByAddress);
+  }
   const { orderedMachineKeys, connectionByMachineId } = resolveMachinesAndConnections(
     input,
     indexes.spaceById,
@@ -104801,6 +105602,22 @@ function buildLiveSnapshot(input, nowMs) {
     factories: [],
     events: buildLiveEvents(allBodies)
   };
+}
+function applyLiveBodyUsageOverlays(bodies, usageByAddress) {
+  for (const body of bodies) {
+    const overlay = usageByAddress.get(body.address);
+    if (overlay === void 0) continue;
+    if ((body.createdMs === void 0 || body.createdMs === null) && overlay.createdMs !== null) {
+      body.createdMs = overlay.createdMs;
+    }
+    if (overlay.contextUsed !== null) {
+      body.contextUsed = overlay.contextUsed;
+      body.contextCapacity = overlay.contextCapacity;
+    }
+    if (overlay.rateLabel !== null) {
+      body.rateLabel = overlay.rateLabel;
+    }
+  }
 }
 function indexLiveInputs(input) {
   const paneByTerminal = /* @__PURE__ */ new Map();
@@ -105224,17 +106041,22 @@ function createSimianFactoryLoader(callbacks) {
     onSnapshotFetchedAt: callbacks.onSnapshotFetchedAt
   });
 }
+function createSimianAgentUsagePoller(callbacks) {
+  return new AgentUsagePoller(createHerdrAgentUsageDeps(callbacks));
+}
 var SnapshotStore = class {
   nowMs = Date.now();
   cachedLiveInput = null;
   registered = null;
   cachedLiveFactory = null;
+  cachedUsageRevision = -1;
+  cachedRateBucket = -1;
   cachedLiveSnapshot = null;
   cachedLiveIndex = null;
   cachedDemoSnapshot = null;
   cachedDemoIndex = null;
   cachedFamily = null;
-  currentData(demoMode, liveFactory, registered = null) {
+  currentData(demoMode, liveFactory, registered = null, agentUsage) {
     if (demoMode) {
       if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
         return { snapshot: this.cachedDemoSnapshot, index: this.cachedDemoIndex };
@@ -105246,16 +106068,21 @@ var SnapshotStore = class {
       return { snapshot: nextDemo, index: nextIndex2 };
     }
     const input = readHerdrInput();
-    if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.cachedLiveFactory === liveFactory && this.registered === registered && sameLiveInput(this.cachedLiveInput, input)) {
+    const usageRev = agentUsage?.revision() ?? 0;
+    const rateBucket = agentUsage?.isEnabled() === true ? Math.floor(this.nowMs / 15e3) : 0;
+    if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.cachedLiveFactory === liveFactory && this.registered === registered && this.cachedUsageRevision === usageRev && this.cachedRateBucket === rateBucket && sameLiveInput(this.cachedLiveInput, input)) {
       return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
     }
     this.nowMs = Date.now();
-    const baseLive = buildLiveSnapshot(input, this.nowMs);
+    const overlays = agentUsage?.overlaysAt(this.nowMs);
+    const baseLive = buildLiveSnapshot(input, this.nowMs, overlays);
     const nextLive = registered ? { ...baseLive, registered: true, factories: registered } : liveFactory !== null ? { ...baseLive, factories: [liveFactory] } : baseLive;
     const nextIndex = indexSnapshot(nextLive);
     this.cachedLiveInput = input;
     this.cachedLiveFactory = liveFactory;
     this.registered = registered;
+    this.cachedUsageRevision = usageRev;
+    this.cachedRateBucket = agentUsage?.isEnabled() === true ? Math.floor(this.nowMs / 15e3) : 0;
     this.cachedLiveSnapshot = nextLive;
     this.cachedLiveIndex = nextIndex;
     return { snapshot: nextLive, index: nextIndex };
@@ -106367,6 +107194,9 @@ var SimianSpace = class extends View {
       this.snapshots.nowMs = fetchedAtMs;
     }
   });
+  agentUsage = createSimianAgentUsagePoller({
+    isDemoMode: () => this.nav.demoMode
+  });
   focus = new FocusController({
     agentsView: this.agentsView,
     getNav: () => this.nav,
@@ -106460,13 +107290,15 @@ var SimianSpace = class extends View {
     });
     if (!isChecking()) {
       this.syncFactories(cx);
+      if (!this.nav.demoMode) this.agentUsage.maybePoll(readHerdrInput(), loaderHost(cx));
       if (this.showsWorlds()) this.worlds.prepare(cx);
       if (initialTab === "universe" && this.modProps.initialScale && this.modProps.initialScale !== "all")
         this.explorer.cards();
       this.clockTask = cx.timer.every(15e3, (tickCx) => {
         this.snapshots.nowMs = Date.now();
         if (!isWindowVisible()) return;
-        this.liveFactories.refresh(loaderHost(tickCx));
+        const tickHost = loaderHost(tickCx);
+        this.liveFactories.refresh(tickHost);
         if (!this.nav.demoMode) {
           const activeFactory2 = this.factoryLoader.snapshot().activeFactory;
           this.history.tick(
@@ -106475,8 +107307,9 @@ var SimianSpace = class extends View {
             this.snapshots.nowMs,
             tickCx
           );
+          this.agentUsage.maybePoll(readHerdrInput(), tickHost);
         }
-        if (!this.factoryLoader.maybeAutoRefresh(loaderHost(tickCx), this.snapshots.nowMs)) {
+        if (!this.factoryLoader.maybeAutoRefresh(tickHost, this.snapshots.nowMs)) {
           tickCx.notify();
         }
       });
@@ -106505,6 +107338,7 @@ var SimianSpace = class extends View {
     this.components.close();
     this.liveFactories.close();
     this.factoryLoader.close();
+    this.agentUsage.close();
     this.focus.close();
     this.handles.close();
   }
@@ -106520,7 +107354,8 @@ var SimianSpace = class extends View {
     const data = this.snapshots.currentData(
       this.nav.demoMode,
       this.factoryLoader.snapshot().activeFactory,
-      this.liveFactories.factories
+      this.liveFactories.factories,
+      this.agentUsage
     );
     return this.nav.camera.tab === "agents" ? {
       ...data,
@@ -106563,8 +107398,10 @@ var SimianSpace = class extends View {
     if (wasAbout && !isAbout) {
       this.focus.clearAboutError();
     }
-    if (action.type === "toggle-demo" && !next.demoMode && this.factoryLoader.maybeAutoRefresh(loaderHost(cx), Date.now())) {
-      return;
+    if (action.type === "toggle-demo" && !next.demoMode) {
+      const host2 = loaderHost(cx);
+      if (!isChecking()) this.agentUsage.maybePoll(readHerdrInput(), host2);
+      if (this.factoryLoader.maybeAutoRefresh(host2, Date.now())) return;
     }
     cx.notify();
   }

@@ -131,6 +131,8 @@ export interface Body {
   sinceMs: number | null;
   /** Which Herdr store supplied `sinceMs`: `'agent'` (`agents().since`, authoritative) or `'terminal'` (`terminals().status_ms`, fallback for paneless helpers). */
   sinceSource: 'agent' | 'terminal' | null;
+  /** Epoch milliseconds when Herdr created the terminal (`created_ms`), or null when unreported. */
+  createdMs?: number | null;
   pinned: boolean | null;
   focused: boolean | null;
   unreadCompletion: boolean | null;
@@ -433,6 +435,17 @@ export interface RawTerminal {
   argv: string[];
   /** Raw foreground process argv inspected ONLY for literal `--model <x>`, never displayed. */
   foregroundArgv: string[];
+  /** Root PTY process id (`pid`), when reported. */
+  pid?: number | null;
+  /** Foreground process id (`foreground.pid`), when reported. */
+  foregroundPid?: number | null;
+}
+
+export interface LiveBodyUsageOverlay {
+  readonly createdMs: number | null;
+  readonly contextUsed: number | null;
+  readonly contextCapacity: number | null;
+  readonly rateLabel: string | null;
 }
 
 export interface LiveInput {

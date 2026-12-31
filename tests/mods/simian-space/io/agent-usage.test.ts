@@ -1,0 +1,680 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  AGENT_USAGE_CONFIG_REL_PATH,
+  AGENT_USAGE_CONFIG_VERSION,
+  AGENT_USAGE_POLL_INTERVAL_MS,
+  AGENT_USAGE_RATE_WINDOW_MS,
+  AGENT_USAGE_SH_SCRIPT,
+  AGENT_USAGE_TAIL_BYTES,
+  AgentUsagePoller,
+  type AgentUsagePollerDeps,
+  formatOutputRateLabel,
+  type HcTerminalMeta,
+  loadAgentUsageEnabled,
+  type ParsedPidUsageRecord,
+  parseAgentUsageConfig,
+  parseAgentUsageStdout,
+  parseHcGetTerminalMeta,
+  projectBodyUsageOverlay,
+  type RecentAnswerTokens,
+  resolveAgentUsageConfigPath,
+  saveAgentUsageEnabled,
+  type UsageExecResult,
+} from '../../../../src/mods/simian-space/io/agent-usage.ts';
+import type { FactoryLoaderHost } from '../../../../src/mods/simian-space/io/factory-loader.ts';
+import { bodyActions } from '../../../../src/mods/simian-space/model/actions.ts';
+import {
+  hasReportedContext,
+  summarizeBodyMeasurements,
+  TERMINAL_AGE_TOOLTIP,
+} from '../../../../src/mods/simian-space/model/format/agent.ts';
+import { buildLiveSnapshot } from '../../../../src/mods/simian-space/model/live/snapshot.ts';
+import { indexSnapshot } from '../../../../src/mods/simian-space/model/select/snapshot-index.ts';
+import type { LiveInput, RawTerminal } from '../../../../src/mods/simian-space/model/types.ts';
+import { collectText, importMod, installKitStandin, type RecordedNode } from '../kit-standin.ts';
+
+await installKitStandin();
+
+const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
+const { renderBodyInspector } = await importMod<{
+  renderBodyInspector: (props: Record<string, unknown>, body: unknown) => RecordedNode;
+}>('views/inspector/subjects/body.ts');
+const { renderAgentStrip } = await importMod<{
+  renderAgentStrip: (props: Record<string, unknown>) => RecordedNode | null;
+}>('views/agents/parts/agent-strip.ts');
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir !== undefined) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+/** Writes a synthetic `/proc/<pid>/stat` line with `comm`, `ppid`, and field-22 `starttime`. */
+function writeProcStat(
+  procRoot: string,
+  pid: number,
+  options: { comm?: string; ppid?: number; startTicks: string },
+): void {
+  const pidDir = join(procRoot, String(pid));
+  mkdirSync(join(pidDir, 'fd'), { recursive: true });
+  const comm = options.comm ?? 'agent (worker)';
+  const ppid = options.ppid ?? 1;
+  // Fields after `(comm) `: index 0=state, 1=ppid, 2..18=zeros, 19=starttime (field 22 in proc(5)).
+  const afterComm = [
+    'S',
+    String(ppid),
+    ...Array.from({ length: 17 }, () => '0'),
+    options.startTicks,
+    '0',
+    '0',
+  ];
+  writeFileSync(join(pidDir, 'stat'), `${pid} (${comm}) ${afterComm.join(' ')}\n`, 'utf8');
+}
+
+function makeTerminal(overrides: Partial<RawTerminal> & { address: string }): RawTerminal {
+  return {
+    state: 'live',
+    name: 'Synthetic Agent',
+    template: null,
+    title: 'Synthetic task',
+    parent: null,
+    cwd: '/work/synthetic',
+    foregroundCwd: '/work/synthetic',
+    status: 'working',
+    app: 'claude-code',
+    statusMessage: 'Running checks',
+    blockedKind: null,
+    statusMs: 1_798_700_000_000,
+    programName: 'claude',
+    spaceLabel: 'sp-1',
+    argv: ['claude'],
+    foregroundArgv: ['claude'],
+    ...overrides,
+  };
+}
+
+function makeImmediateHost(onNotify: () => void): {
+  host: FactoryLoaderHost;
+  flush: () => Promise<void>;
+} {
+  const pending: Promise<void>[] = [];
+  const host: FactoryLoaderHost = {
+    spawn: (run) => {
+      const p = run(host);
+      pending.push(p);
+      return { cancel: () => {} };
+    },
+    notify: onNotify,
+  };
+  return {
+    host,
+    flush: async () => {
+      while (pending.length > 0) {
+        const batch = pending.splice(0, pending.length);
+        await Promise.all(batch);
+      }
+    },
+  };
+}
+
+describe('io/agent-usage sh filter and record isolation', () => {
+  test('filters Claude and Codex 256 KB tails, deduplicates requestId, excludes isSidechain from context, checks procStart, and leaks zero conversation markers', () => {
+    expect(AGENT_USAGE_TAIL_BYTES).toBe(262_144);
+    expect(AGENT_USAGE_POLL_INTERVAL_MS).toBe(30_000);
+    expect(AGENT_USAGE_RATE_WINDOW_MS).toBe(300_000);
+
+    const root = makeTempDir('simian-usage-sh-');
+    const homeDir = join(root, 'home');
+    const procRoot = join(root, 'proc');
+    mkdirSync(homeDir, { recursive: true });
+    mkdirSync(procRoot, { recursive: true });
+
+    const nowMs = Date.parse('2026-12-31T06:00:00.000Z');
+    const isoAt = (offsetSec: number) => new Date(nowMs + offsetSec * 1000).toISOString();
+
+    const markers = [
+      'MARKER_CONVERSATION_PROMPT_9911',
+      'MARKER_ASSISTANT_REPLY_8822',
+      'MARKER_SIDECHAIN_THOUGHT_7733',
+      'MARKER_BROKEN_JSON_SNIPPET_6644',
+      'MARKER_CODEX_SECRET_TEXT_5555',
+      'MARKER_ANCIENT_HEAD_4466',
+    ];
+
+    // 1. Claude PID 4101: matching procStart, >256 KB ancient head, duplicate requestId, and isSidechain line.
+    writeProcStat(procRoot, 4101, { comm: 'claude', startTicks: '98765432' });
+    mkdirSync(join(homeDir, '.claude', 'sessions'), { recursive: true });
+    mkdirSync(join(homeDir, '.claude', 'projects', 'proj-alpha'), { recursive: true });
+    writeFileSync(
+      join(homeDir, '.claude', 'sessions', '4101.json'),
+      JSON.stringify({
+        pid: 4101,
+        procStart: '98765432',
+        sessionId: 'sess-alpha-01',
+        name: markers[0],
+      }),
+      'utf8',
+    );
+
+    // Build an ancient >280 KB head before the final 256 KB window: a usage entry followed by
+    // 275 KB of non-usage conversation lines so any reader scanning >256 KB would wrongly see 999,999.
+    const ancientUsageLine = JSON.stringify({
+      timestamp: isoAt(-10),
+      requestId: 'req-beyond-256kb',
+      isSidechain: false,
+      message: {
+        role: 'assistant',
+        content: markers[5],
+        usage: {
+          input_tokens: 999_999,
+          cache_read_input_tokens: 0,
+          cache_creation_input_tokens: 0,
+          output_tokens: 50_000,
+        },
+      },
+    });
+    const fillerUserLine = JSON.stringify({
+      timestamp: isoAt(-100),
+      type: 'user',
+      text: `${markers[5]} ${'x'.repeat(8000)}`,
+    });
+    const headLines = [ancientUsageLine, ...Array.from({ length: 35 }, () => fillerUserLine)];
+
+    const tailLines = [
+      // Malformed JSON line with marker to ensure neither stdout nor stderr echoes broken lines.
+      `{"broken_json": "${markers[3]}", `,
+      // Older main answer (outside 5m rate window: -400s).
+      JSON.stringify({
+        timestamp: isoAt(-400),
+        requestId: 'req-old-1',
+        isSidechain: false,
+        message: {
+          content: markers[0],
+          usage: {
+            input_tokens: 50,
+            cache_read_input_tokens: 10_000,
+            cache_creation_input_tokens: 2_000,
+            output_tokens: 900,
+          },
+        },
+      }),
+      // Duplicate requestId written 3 times within last 5m (-90s): output_tokens must count ONCE (300, not 720).
+      // Context = 120 + 40,000 + 4,880 = 45,000.
+      JSON.stringify({
+        timestamp: isoAt(-92),
+        requestId: 'req-main-2',
+        isSidechain: false,
+        message: {
+          content: markers[1],
+          usage: {
+            input_tokens: 120,
+            cache_read_input_tokens: 40_000,
+            cache_creation_input_tokens: 4_880,
+            output_tokens: 120,
+          },
+        },
+      }),
+      JSON.stringify({
+        timestamp: isoAt(-91),
+        requestId: 'req-main-2',
+        isSidechain: false,
+        message: {
+          content: markers[1],
+          usage: {
+            input_tokens: 120,
+            cache_read_input_tokens: 40_000,
+            cache_creation_input_tokens: 4_880,
+            output_tokens: 300,
+          },
+        },
+      }),
+      JSON.stringify({
+        timestamp: isoAt(-90),
+        requestId: 'req-main-2',
+        isSidechain: false,
+        message: {
+          content: markers[1],
+          usage: {
+            input_tokens: 120,
+            cache_read_input_tokens: 40_000,
+            cache_creation_input_tokens: 4_880,
+            output_tokens: 300,
+          },
+        },
+      }),
+      // Newer subagent (isSidechain: true) line (-30s): counts for 5m output rate (+600), NOT for context!
+      JSON.stringify({
+        timestamp: isoAt(-30),
+        requestId: 'req-side-3',
+        isSidechain: true,
+        message: {
+          content: markers[2],
+          usage: {
+            input_tokens: 80,
+            cache_read_input_tokens: 8_000,
+            cache_creation_input_tokens: 0,
+            output_tokens: 600,
+          },
+        },
+      }),
+    ];
+
+    writeFileSync(
+      join(homeDir, '.claude', 'projects', 'proj-alpha', 'sess-alpha-01.jsonl'),
+      `${[...headLines, ...tailLines].join('\n')}\n`,
+      'utf8',
+    );
+
+    // 2. Reused PID 4102: session file says procStart 11111, running process has 22222 -> MUST NOT REPORT.
+    writeProcStat(procRoot, 4102, { comm: 'reused-proc', startTicks: '22222' });
+    writeFileSync(
+      join(homeDir, '.claude', 'sessions', '4102.json'),
+      JSON.stringify({
+        pid: 4102,
+        procStart: '11111',
+        sessionId: 'sess-alpha-01',
+      }),
+      'utf8',
+    );
+
+    // 3. Codex PID 5101 -> child PID 5102 holding one rollout-*.jsonl open via fd symlink.
+    writeProcStat(procRoot, 5101, { comm: 'node', ppid: 1, startTicks: '55501' });
+    writeProcStat(procRoot, 5102, { comm: 'codex', ppid: 5101, startTicks: '55502' });
+    const codexDir = join(homeDir, '.codex', 'sessions', '2026', '12', '31');
+    mkdirSync(codexDir, { recursive: true });
+    const rolloutPath = join(codexDir, 'rollout-2026-12-31T05-55-00-synth.jsonl');
+    const codexLines = [
+      JSON.stringify({
+        timestamp: isoAt(-180),
+        type: 'response_item',
+        payload: { type: 'message', text: markers[4] },
+      }),
+      JSON.stringify({
+        timestamp: isoAt(-60),
+        type: 'event_msg',
+        payload: {
+          type: 'token_count',
+          info: {
+            total_token_usage: { total_tokens: 200_000, output_tokens: 4_000 },
+            last_token_usage: {
+              input_tokens: 110_500,
+              cached_input_tokens: 108_000,
+              cache_write_input_tokens: 0,
+              output_tokens: 1_500,
+              total_tokens: 112_000,
+            },
+            model_context_window: 258_400,
+          },
+        },
+      }),
+      // Duplicate cumulative total_tokens row must count once.
+      JSON.stringify({
+        timestamp: isoAt(-60),
+        type: 'event_msg',
+        payload: {
+          type: 'token_count',
+          info: {
+            total_token_usage: { total_tokens: 200_000, output_tokens: 4_000 },
+            last_token_usage: {
+              input_tokens: 110_500,
+              cached_input_tokens: 108_000,
+              cache_write_input_tokens: 0,
+              output_tokens: 1_500,
+              total_tokens: 112_000,
+            },
+            model_context_window: 258_400,
+          },
+        },
+      }),
+    ];
+    writeFileSync(rolloutPath, `${codexLines.join('\n')}\n`, 'utf8');
+    symlinkSync(rolloutPath, join(procRoot, '5102', 'fd', '9'));
+
+    // 4. Unmatched Antigravity PID 6101 (alive, no Claude session, no Codex rollout fd) -> not reported.
+    writeProcStat(procRoot, 6101, { comm: 'agy', startTicks: '66601' });
+
+    // Execute the real POSIX `sh -c` script passing PIDs directly after script (so $0 is PID 4101!).
+    const proc = Bun.spawnSync(
+      ['sh', '-c', AGENT_USAGE_SH_SCRIPT, '4101', '4102', '5101', '6101', '9999'],
+      {
+        env: {
+          ...process.env,
+          HOME: homeDir,
+          SIMIAN_PROC_ROOT: procRoot,
+          SIMIAN_NOW_MS: String(nowMs),
+        },
+      },
+    );
+
+    const stdout = proc.stdout.toString('utf8');
+    const stderr = proc.stderr.toString('utf8');
+    expect(proc.exitCode).toBe(0);
+    expect(stderr).toBe('');
+
+    for (const marker of markers) {
+      expect(stdout).not.toContain(marker);
+      expect(stderr).not.toContain(marker);
+    }
+    // Every character emitted by the script is strictly digits, spaces, colons, commas, hyphens, and newlines.
+    expect(/^[0-9 :,\-\n]*$/.test(stdout)).toBe(true);
+
+    const parsed: Map<number, ParsedPidUsageRecord> = parseAgentUsageStdout(stdout);
+    expect([...parsed.keys()].sort((a, b) => a - b)).toEqual([4101, 5101]);
+
+    // Claude 4101: context comes from req-main-2 (45,000, NOT sidechain 8,080 and NOT ancient 999,999),
+    // contextCapacity is null (no guessed window), and 5m output tokens = 300 (deduped) + 600 (sidechain) = 900 -> 3 tok/s.
+    const claudeRec = parsed.get(4101);
+    expect(claudeRec?.contextUsed).toBe(45_000);
+    expect(claudeRec?.contextCapacity).toBeNull();
+    const claudeAnswers: readonly RecentAnswerTokens[] = claudeRec?.recentAnswers ?? [];
+    expect(formatOutputRateLabel(claudeAnswers, nowMs)).toBe('3 tok/s out (5m)');
+
+    // Codex 5101: context = 110,500, capacity = 258,400, 5m output tokens = 1,500 (deduped) -> 5 tok/s.
+    const codexRec = parsed.get(5101);
+    expect(codexRec?.contextUsed).toBe(110_500);
+    expect(codexRec?.contextCapacity).toBe(258_400);
+    expect(formatOutputRateLabel(codexRec?.recentAnswers ?? [], nowMs)).toBe('5 tok/s out (5m)');
+  });
+});
+
+describe('io/agent-usage poller, switch, Windows fallback, and view projection', () => {
+  test('stays off by default, polls once per machine every 30s when switched on, skips Windows, and projects into live views', async () => {
+    const appHomeDir = '/virtual-herdr-home';
+    const configPath = resolveAgentUsageConfigPath(appHomeDir);
+    expect(configPath).toBe(`/virtual-herdr-home/${AGENT_USAGE_CONFIG_REL_PATH}`);
+    expect(parseAgentUsageConfig(null)).toBe(false);
+    expect(parseAgentUsageConfig('{"enabled":false}')).toBe(false);
+    expect(parseAgentUsageConfig(`{"version":${AGENT_USAGE_CONFIG_VERSION},"enabled":true}`)).toBe(
+      true,
+    );
+
+    const files = new Map<string, string>();
+    let nowMs = 1_798_700_000_000;
+    let visible = true;
+    let demoMode = false;
+    let checking = false;
+    let platform: 'linux' | 'macos' | 'windows' | null = 'linux';
+    const hcCalls: string[][] = [];
+    const execCalls: Array<{
+      cmd: string;
+      args: string[] | undefined;
+      on: string | null | undefined;
+    }> = [];
+    let notifyCount = 0;
+
+    const deps: AgentUsagePollerDeps = {
+      appHome: () => appHomeDir,
+      isChecking: () => checking,
+      isVisible: () => visible,
+      isDemoMode: () => demoMode,
+      localPlatform: () => platform,
+      readTextFile: (path) => Promise.resolve(files.get(path) ?? null),
+      writeTextFile: (path, text) => {
+        files.set(path, text);
+        return Promise.resolve(null);
+      },
+      hc: (args): Promise<UsageExecResult> => {
+        hcCalls.push(args);
+        const addr = args[1];
+        if (addr === 't1') {
+          return Promise.resolve({
+            code: 0,
+            stdout: JSON.stringify({
+              created_ms: nowMs - 7_200_000,
+              pid: 100,
+              foreground: { pid: 4101 },
+            }),
+            stderr: '',
+          });
+        }
+        if (addr === 'east/t2') {
+          return Promise.resolve({
+            code: 0,
+            stdout: JSON.stringify({
+              created_ms: nowMs - 1_800_000,
+              foreground: { pid: 5101 },
+            }),
+            stderr: '',
+          });
+        }
+        return Promise.resolve({
+          code: 0,
+          stdout: JSON.stringify({ created_ms: nowMs - 900_000, foreground: { pid: 8101 } }),
+          stderr: '',
+        });
+      },
+      exec: (cmd, args, options): Promise<UsageExecResult> => {
+        execCalls.push({ cmd, args, on: options?.on });
+        if (options?.on === 'win-box') {
+          return Promise.reject(new Error('sh not found on Windows'));
+        }
+        if (options?.on === null) {
+          return Promise.resolve({
+            code: 0,
+            stdout: `4101 ${nowMs - 10_000} 142000 - ${nowMs - 20_000}:11400\n`,
+            stderr: '',
+          });
+        }
+        return Promise.resolve({
+          code: 0,
+          stdout: `5101 ${nowMs - 5_000} 129200 258400 ${nowMs - 15_000}:5400\n`,
+          stderr: '',
+        });
+      },
+      now: () => nowMs,
+    };
+
+    const meta: HcTerminalMeta = parseHcGetTerminalMeta(
+      JSON.stringify({ created_ms: nowMs - 60_000, pid: 10, foreground: { pid: 22 } }),
+    );
+    expect(meta).toEqual({ createdMs: nowMs - 60_000, foregroundPid: 22 });
+
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'east', layout: 'ready' },
+        { name: 'win-box', layout: 'ready' },
+        { name: 'down-box', layout: 'unavailable' },
+      ],
+      spaces: [
+        {
+          id: 'sp-1',
+          name: 'Core',
+          named: true,
+          folder: '/work',
+          machine: null,
+          branch: 'main',
+          active: true,
+        },
+        {
+          id: 'east/sp-2',
+          name: 'Remote',
+          named: true,
+          folder: '/srv',
+          machine: 'east',
+          branch: 'main',
+          active: false,
+        },
+        {
+          id: 'win-box/sp-3',
+          name: 'Win',
+          named: true,
+          folder: 'C:/work',
+          machine: 'win-box',
+          branch: null,
+          active: false,
+        },
+      ],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({ address: 't1', app: 'claude-code', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 'east/t2', app: 'codex', spaceLabel: 'sp-2' }),
+        makeTerminal({ address: 'win-box/t3', app: 'codex', spaceLabel: 'sp-3' }),
+        makeTerminal({ address: 'down-box/t4', app: 'claude-code', spaceLabel: 'sp-4' }),
+      ],
+    };
+
+    const poller = new AgentUsagePoller(deps);
+    const { host, flush } = makeImmediateHost(() => {
+      notifyCount += 1;
+    });
+
+    // 1. Default off: reads config file, makes ZERO hc or sh exec calls.
+    expect(await loadAgentUsageEnabled(deps)).toBe(false);
+    expect(poller.maybePoll(input, host)).toBe(true);
+    await flush();
+    expect(poller.isEnabled()).toBe(false);
+    expect(hcCalls).toHaveLength(0);
+    expect(execCalls).toHaveLength(0);
+    expect(poller.overlaysAt(nowMs)).toBeUndefined();
+
+    // 2. Switch on in data/simian-space/agent-usage.json; advance 30s so next check runs.
+    expect(await saveAgentUsageEnabled(true, deps)).toBe(true);
+    expect(await loadAgentUsageEnabled(deps)).toBe(true);
+    nowMs += 30_000;
+
+    // Hidden / Demo / Checking guards prevent polling.
+    visible = false;
+    expect(poller.maybePoll(input, host)).toBe(false);
+    visible = true;
+    demoMode = true;
+    expect(poller.maybePoll(input, host)).toBe(false);
+    demoMode = false;
+    checking = true;
+    expect(poller.maybePoll(input, host)).toBe(false);
+    checking = false;
+
+    // Visible in Live: runs ONE sh exec per connected machine (local, east, win-box; skips unavailable down-box).
+    expect(poller.maybePoll(input, host)).toBe(true);
+    await flush();
+    expect(poller.isEnabled()).toBe(true);
+    expect(notifyCount).toBe(1);
+    expect(execCalls.map((c) => c.on)).toEqual([null, 'east', 'win-box']);
+
+    // Rate-limit guard: calling again 10s later makes ZERO new exec calls.
+    nowMs += 10_000;
+    expect(poller.maybePoll(input, host)).toBe(false);
+    expect(execCalls).toHaveLength(3);
+
+    // Project overlays into buildLiveSnapshot and verify all views fill automatically.
+    const overlays = poller.overlaysAt(nowMs);
+    const snap = buildLiveSnapshot(input, nowMs, overlays);
+    const idx = indexSnapshot(snap);
+
+    const claudeBody = snap.bodies.find((b) => b.address === 't1');
+    const codexBody = snap.bodies.find((b) => b.address === 'east/t2');
+    const winBody = snap.bodies.find((b) => b.address === 'win-box/t3');
+
+    // Claude: contextUsed = 142,000, contextCapacity = null (no guessed window), rate = 38 tok/s out (5m), createdMs set.
+    expect(claudeBody?.contextUsed).toBe(142_000);
+    expect(claudeBody?.contextCapacity).toBeNull();
+    expect(claudeBody?.rateLabel).toBe('38 tok/s out (5m)');
+    expect(claudeBody?.createdMs).toBe(nowMs - 7_200_000 - 10_000);
+    expect(hasReportedContext([claudeBody as NonNullable<typeof claudeBody>])).toBe(true);
+    expect(summarizeBodyMeasurements(claudeBody as NonNullable<typeof claudeBody>).hasContext).toBe(
+      true,
+    );
+
+    // Codex: contextUsed = 129,200, contextCapacity = 258,400 (50%), rate = 18 tok/s out (5m).
+    expect(codexBody?.contextUsed).toBe(129_200);
+    expect(codexBody?.contextCapacity).toBe(258_400);
+    expect(codexBody?.rateLabel).toBe('18 tok/s out (5m)');
+
+    // Windows machine: cleanly Not reported.
+    expect(winBody?.contextUsed).toBeNull();
+    expect(winBody?.contextCapacity).toBeNull();
+    expect(winBody?.rateLabel).toBeNull();
+
+    // Local Windows platform also skips sh exec cleanly.
+    platform = 'windows';
+    nowMs += 30_000;
+    expect(poller.maybePoll(input, host)).toBe(true);
+    await flush();
+    expect(
+      projectBodyUsageOverlay(undefined, claudeBody?.createdMs ?? null, true, nowMs).contextUsed,
+    ).toBeNull();
+
+    // Detail column (Body inspector) renders Terminal age with its explicit tooltip, absolute context without %, and Token rate.
+    const t = uiTokens();
+    const noop = () => {};
+    const inspNode = renderBodyInspector(
+      {
+        t,
+        snapshot: snap,
+        index: idx,
+        nowMs,
+        isDemoMode: false,
+        isReplaying: false,
+        isZoomed: false,
+        exitPage: 0,
+        familyRootKey: null,
+        familySummary: null,
+        bodyActionsFor: (b: NonNullable<typeof claudeBody>) => bodyActions(b, 'live', false),
+        handlers: {
+          onCloseInspector: noop,
+          onZoomPlanet: noop,
+          onSelectBody: noop,
+          onSelectStation: noop,
+          onSelectCard: noop,
+          onSelectWorkstation: noop,
+          onSelectExchange: noop,
+          onToggleFamily: noop,
+          onStepExits: noop,
+          onPeekBody: noop,
+          onAssistBody: noop,
+          onFocusBody: noop,
+          onPinBody: noop,
+          onOpenCardUrl: noop,
+        },
+      },
+      claudeBody,
+    );
+    const inspText = collectText(inspNode).join(' ');
+    expect(inspText).toContain('Terminal age');
+    expect(inspText).toContain('2h 0m');
+    expect(inspText).toContain('142k');
+    expect(inspText).not.toContain('142k /');
+    expect(inspText).toContain('38 tok/s out (5m)');
+    expect(TERMINAL_AGE_TOOLTIP).toBe('Age of the terminal, not of the conversation');
+
+    // Agents carousel strip renders absolute '142k' (no '%') for Claude and '50%' for Codex.
+    const stripNode = renderAgentStrip({
+      t,
+      worlds: undefined,
+      planets: [claudeBody, codexBody],
+      index: idx,
+      selection: { kind: 'none' },
+      focusedId: null,
+      nowMs,
+      canvasWidth: 1200,
+      canvasHeight: 800,
+      first: 0,
+      reducedMotion: true,
+      step: noop,
+      navigate: noop,
+    });
+    expect(stripNode).not.toBeNull();
+    const stripText = stripNode !== null ? collectText(stripNode).join(' ') : '';
+    expect(stripText).toContain('142k');
+    expect(stripText).toContain('50%');
+    expect(stripText).toContain('38');
+    expect(stripText).toContain('18');
+
+    poller.close();
+  });
+});

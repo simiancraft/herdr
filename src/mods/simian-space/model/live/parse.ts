@@ -3,7 +3,7 @@
  * Imports ONLY canonical types from `../types.ts` (zero `herdr` or `gpui-kit` dependencies).
  */
 
-import { isRecord, readTrimmedNonEmpty } from '../guards.ts';
+import { isPositiveSafeInt, isRecord, readTrimmedNonEmpty } from '../guards.ts';
 import { isValidEpochMs } from '../time.ts';
 import type {
   AgentStatus,
@@ -186,6 +186,9 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
 
   const cwd = readNonBlankString(entry, 'cwd');
   const foregroundCwd = foregroundObj !== null ? readNonBlankString(foregroundObj, 'cwd') : null;
+  const pid = isPositiveSafeInt(entry.pid) ? entry.pid : null;
+  const foregroundPid =
+    foregroundObj !== null && isPositiveSafeInt(foregroundObj.pid) ? foregroundObj.pid : null;
 
   return {
     address,
@@ -207,6 +210,8 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
     spaceLabel: extractLabel(entry.labels, 'herdr.space'),
     argv,
     foregroundArgv,
+    ...(pid !== null ? { pid } : {}),
+    ...(foregroundPid !== null ? { foregroundPid } : {}),
   };
 }
 

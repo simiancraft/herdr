@@ -8,9 +8,13 @@ import { ART } from '../../../model/assets.ts';
 import { agentIdentity } from '../../../model/body/agent-worlds.ts';
 import { modelScale, reportedTokenRate } from '../../../model/body/orbit-rate.ts';
 import { agentGrid } from '../../../model/focus/roster-controls.ts';
-
-import { bodyLabel, formatSoftwareLine } from '../../../model/format/agent.ts';
-import { formatShortAge } from '../../../model/format/time.ts';
+import {
+  bodyLabel,
+  formatSoftwareLine,
+  formatTokens,
+  TERMINAL_AGE_TOOLTIP,
+} from '../../../model/format/agent.ts';
+import { formatAge, formatShortAge } from '../../../model/format/time.ts';
 import { STATUS_PRESENTATION } from '../../../model/presentation.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget } from '../../../model/types.ts';
@@ -274,8 +278,27 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
   const used = planet.contextUsed;
   const capacity = planet.contextCapacity;
   const share =
-    used !== null && capacity !== null && capacity > 0 ? Math.round((100 * used) / capacity) : null;
-  const age = formatShortAge(planet.sinceMs, p.nowMs, planet.sinceSource);
+    used !== null && used >= 0 && capacity !== null && capacity > 0
+      ? Math.round((100 * used) / capacity)
+      : null;
+  const contextText =
+    share !== null
+      ? `${share}%`
+      : used !== null && Number.isFinite(used) && used >= 0 && capacity === null
+        ? formatTokens(used)
+        : null;
+  const stateAge = formatShortAge(planet.sinceMs, p.nowMs, planet.sinceSource);
+  const terminalFullAge = formatAge(planet.createdMs ?? null, p.nowMs);
+  const terminalShortAge = formatShortAge(planet.createdMs ?? null, p.nowMs);
+  const age = stateAge ?? terminalShortAge;
+  const ageTip =
+    stateAge !== null
+      ? terminalFullAge !== null
+        ? `Time in state · Terminal age: ${terminalFullAge} (${TERMINAL_AGE_TOOLTIP.toLowerCase()})`
+        : 'Time in state'
+      : terminalShortAge !== null
+        ? `Terminal age (${TERMINAL_AGE_TOOLTIP.toLowerCase()})`
+        : 'Time in state';
   const narrow = p.canvasWidth < 306;
   const info = (
     narrow
@@ -286,7 +309,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
   )
     .gap(SPACE.s5)
     .children([
-      metric(t, visible, '◔', share === null ? null : `${share}%`, t.cyan, 'Context used'),
+      metric(t, visible, '◔', contextText, t.cyan, 'Context used'),
       metric(
         t,
         visible,
@@ -295,7 +318,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
         t.link,
         'Output tokens per second',
       ),
-      metric(t, visible, '◷', age, t.text, 'Time in state'),
+      metric(t, visible, '◷', age, t.text, ageTip),
       metric(t, visible, '◌', String(moons.length), t.textMuted, 'Direct helpers'),
     ]);
   const satellites = (visible ? moons : moons.slice(0, MAX_ORBITS)).map((moon) =>

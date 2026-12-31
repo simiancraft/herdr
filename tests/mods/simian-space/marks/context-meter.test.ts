@@ -25,12 +25,11 @@ function segmentNodes(meter: RecordedNode): RecordedNode[] {
 }
 
 describe('marks/context-meter', () => {
-  test('renders Unknown with zero filled segments when usage or capacity is missing or non-positive', () => {
+  test('renders Unknown when usage is missing or capacity is non-positive, and shows absolute tokens without filled segments when capacity is unreported', () => {
     const t = uiTokens();
     for (const [used, cap] of [
       [null, null],
       [null, 200_000],
-      [12_000, null],
       [12_000, 0],
     ] as const) {
       const node = contextMeter(t, used, cap);
@@ -40,6 +39,12 @@ describe('marks/context-meter', () => {
       expect(segments.every((seg) => lastCallArg(seg, 'bg') === undefined)).toBe(true);
       expect(segments.every((seg) => lastCallArg(seg, 'border_color') === t.hairline)).toBe(true);
     }
+
+    const absoluteOnly = contextMeter(t, 12_000, null);
+    expect(collectText(absoluteOnly)).toEqual(['CTX', '12k']);
+    const absSegments = segmentNodes(absoluteOnly);
+    expect(absSegments).toHaveLength(10);
+    expect(absSegments.every((seg) => lastCallArg(seg, 'bg') === undefined)).toBe(true);
   });
 
   test('selects normal, warm, and full band colors and fills segments proportionally', () => {
