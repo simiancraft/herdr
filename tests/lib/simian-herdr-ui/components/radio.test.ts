@@ -17,6 +17,7 @@ const {
   findNodesByRole,
   findNodesBySlot,
   gpuiRoleOfNode,
+  readLastCallArg,
   tabStopInfoOf,
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
@@ -29,6 +30,31 @@ function requireNode(root: InspectableNode, id: string): InspectableNode {
 }
 
 describe('components/radio', () => {
+  test('retains a native fade on radio-dot and disables it with reduced motion', () => {
+    for (const reducedMotion of [true, false]) {
+      const view = mountKit(
+        (ctx) =>
+          renderRadio(ctx, {
+            id: 'fade-test',
+            items: [
+              { value: 'a', label: 'A' },
+              { value: 'b', label: 'B' },
+            ],
+          }),
+        { reducedMotion },
+      );
+      try {
+        const marks = findNodesBySlot(view.root(), 'radio-dot');
+        expect(marks.length).toBeGreaterThan(0);
+        for (const mark of marks) {
+          expect(readLastCallArg(mark, 'transition')).toBe(reducedMotion ? undefined : 'opacity');
+        }
+      } finally {
+        view.dispose();
+      }
+    }
+  });
+
   test('selects via click and Space, ignores Enter, and maintains a single roving tab stop', () => {
     const changes: Array<{ value: string; reason: string; source: string }> = [];
     const view = mountKit((ctx) =>
@@ -57,7 +83,9 @@ describe('components/radio', () => {
 
       const radios = findNodesByRole(root, ['radio']);
       expect(radios.length).toBe(3);
-      expect(findNodesBySlot(root, 'radio-dot').length).toBe(1);
+      expect(
+        findNodesBySlot(root, 'radio-dot').map((node) => readLastCallArg(node, 'opacity')),
+      ).toEqual([0, 1, 0]);
 
       const fast = requireNode(root, 'rg-basic-item-fast');
       const balanced = requireNode(root, 'rg-basic-item-balanced');
@@ -101,7 +129,9 @@ describe('components/radio', () => {
       expect(attrOfNode(requireNode(view.root(), 'rg-basic-item-thorough'), 'aria-checked')).toBe(
         'true',
       );
-      expect(findNodesBySlot(view.root(), 'radio-dot').length).toBe(1);
+      expect(
+        findNodesBySlot(view.root(), 'radio-dot').map((node) => readLastCallArg(node, 'opacity')),
+      ).toEqual([0, 0, 1]);
 
       // Pressing Space again on an already checked radio keeps it selected without extra events.
       view.pressKey('Space');
@@ -229,7 +259,11 @@ describe('components/radio', () => {
     try {
       expect(attrOfNode(disabledView.root(), 'aria-disabled')).toBe('true');
       expect(disabledView.tabStops().length).toBe(0);
-      expect(findNodesBySlot(disabledView.root(), 'radio-dot').length).toBe(1);
+      expect(
+        findNodesBySlot(disabledView.root(), 'radio-dot').map((node) =>
+          readLastCallArg(node, 'opacity'),
+        ),
+      ).toEqual([1, 0]);
 
       disabledView.click('rg-disabled-item-other');
       disabledController.call((api) => api.select('other'));
@@ -238,7 +272,11 @@ describe('components/radio', () => {
       expect(
         attrOfNode(requireNode(disabledView.root(), 'rg-disabled-item-locked'), 'aria-checked'),
       ).toBe('true');
-      expect(findNodesBySlot(disabledView.root(), 'radio-dot').length).toBe(1);
+      expect(
+        findNodesBySlot(disabledView.root(), 'radio-dot').map((node) =>
+          readLastCallArg(node, 'opacity'),
+        ),
+      ).toEqual([1, 0]);
     } finally {
       disabledView.dispose();
     }

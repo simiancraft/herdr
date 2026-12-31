@@ -47,6 +47,7 @@ export function tabs(t: KitTokens): ComponentSkinParts {
     },
     indicator: {
       base: {
+        transitions: [{ property: 'opacity', duration: t.motion.fastMs, easing: 'ease-out' }],
         position: 'absolute',
         inset: { left: 0, right: 0, bottom: 0 },
         height: s.s8,

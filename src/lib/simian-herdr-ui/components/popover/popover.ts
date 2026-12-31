@@ -318,6 +318,7 @@ export function renderPopover(
   });
 
   const anchoredEl = renderAnchoredPopup({
+    motion: { owner: instance, env },
     id: `${instance.id}-popup`,
     trigger: triggerEl ?? div().id(`${instance.id}-trigger-fallback`),
     open: s.open,

@@ -137,6 +137,7 @@ export function buildNeutralSegmentedControlSkin(t: KitTokens): ComponentSkinPar
     },
     glyph: {
       base: {
+        transitions: [{ property: 'top', duration: t.motion.fastMs, easing: 'ease-out' }],
         flexShrink: t.space.s0,
         alignItems: 'center',
         justifyContent: 'center',
@@ -144,6 +145,7 @@ export function buildNeutralSegmentedControlSkin(t: KitTokens): ComponentSkinPar
     },
     label: {
       base: {
+        transitions: [{ property: 'top', duration: t.motion.fastMs, easing: 'ease-out' }],
         truncate: true,
       },
     },

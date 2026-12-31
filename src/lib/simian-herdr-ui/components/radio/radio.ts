@@ -244,8 +244,7 @@ export const radioPrimitive = definePrimitive({
       dot: slot<RadioItemSlotProps, RadioItemPartState>({
         role: 'presentation',
         ...sub,
-        present: (s, { key }) => s.value === key,
-        attrs: () => ({ 'data-state': 'checked' }),
+        attrs: (s, { key }) => ({ 'data-state': s.value === key ? 'checked' : 'unchecked' }),
       }),
       label: slot<RadioItemSlotProps, RadioItemPartState>(sub),
       description: slot<RadioItemSlotProps, RadioItemPartState>({
@@ -288,7 +287,19 @@ export function renderRadio(
   const shared = { instance, context, variant: orientation, tone, density };
   const children = items.map((item, idx) => {
     const props = itemProps[idx];
-    const dotEl = renderPart({ ...shared, part: instance.part('dot', props) });
+    const dotEl = renderPart({
+      ...shared,
+      part: instance.part('dot', props),
+      styleOverride: {
+        opacity:
+          instance.getState().value === item.value
+            ? env.tokens.opacity.full
+            : env.tokens.opacity.transparent,
+        transitions: [
+          { property: 'opacity', duration: env.tokens.motion.tintMs, easing: 'ease-out' },
+        ],
+      },
+    });
     const circleEl = renderPart({
       ...shared,
       part: instance.part('circle', props),

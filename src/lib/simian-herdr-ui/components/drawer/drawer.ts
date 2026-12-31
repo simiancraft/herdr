@@ -12,6 +12,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import { formatPartAddress } from '../../adapter/host.ts';
+import { enterOverlay } from '../../adapter/overlay-motion.ts';
 import { restoreTriggerFocus } from '../../adapter/popup-host.ts';
 import {
   type KitRenderContext,
@@ -417,6 +418,7 @@ export function renderDrawer(
       }),
     ],
   });
+  enterOverlay({ owner: instance, env }, instance.id, panelEl, s.side);
   const veilEl = renderPart({
     ...base,
     part: instance.part('veil'),

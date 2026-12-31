@@ -543,7 +543,7 @@ function buildNeutralSwitchSkin(t: KitTokens): ComponentSkinParts {
         transitions: [
           {
             property: 'left',
-            duration: t.motion.tintMs,
+            duration: t.motion.fastMs,
             easing: 'ease-out',
           },
         ],

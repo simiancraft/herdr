@@ -319,13 +319,15 @@ export function renderSlider(
   const thumbLeft = Math.round(ratio * (trackWidth - thumbSize));
   const thumbTop = -Math.round((thumbSize - env.tokens.control.sliderTrackH) / 2);
   const fillWidth = ratio <= 0 ? 0 : Math.round(thumbLeft + thumbSize / 2);
-  const shared = { instance, context, tone, density };
+  // Keep the thumb and fill locked to the pointer throughout a drag.
+  const dragging = instance.getState().dragOffset !== null;
+  const shared = { instance, context, tone, density, reducedMotion: dragging || env.reducedMotion };
 
   const trackEl = renderPart({
     ...shared,
     part: instance.part('track'),
     container: 'column',
-    windowDrag: instance.getState().dragOffset !== null,
+    windowDrag: dragging,
     styleOverride: { width: trackWidth },
     children: [
       renderPart({

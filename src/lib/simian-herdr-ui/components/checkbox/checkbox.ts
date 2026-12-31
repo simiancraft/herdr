@@ -120,7 +120,7 @@ export const checkboxPrimitive = definePrimitive({
       state: projectCheckboxPartState,
       attrs: (s) => ({
         'aria-checked': formatAriaChecked(s.checked),
-        ...(s.ariaLabel !== undefined ? { 'aria-label': s.ariaLabel } : {}),
+        ...(s.ariaLabel !== undefined || s.label ? { 'aria-label': s.ariaLabel ?? s.label } : {}),
         ...(s.disabled ? { 'aria-disabled': 'true', 'data-disabled': '' } : {}),
         ...(s.readOnly ? { 'aria-readonly': 'true', 'data-readonly': '' } : {}),
         ...(s.required ? { 'aria-required': 'true', 'data-required': '' } : {}),
@@ -142,7 +142,6 @@ export const checkboxPrimitive = definePrimitive({
     }),
     indicator: slot<BaseSlotProps, CheckboxPartState>({
       role: 'presentation',
-      present: (s) => s.checked === true || s.checked === 'indeterminate',
       state: projectCheckboxPartState,
       attrs: (s) => ({ 'data-state': formatCheckboxDataState(s.checked) }),
     }),
@@ -205,6 +204,12 @@ export function renderCheckbox(
   const indicatorEl = renderPart({
     ...shared,
     part: instance.part('indicator'),
+    styleOverride: {
+      opacity: currentChecked === false ? env.tokens.opacity.transparent : env.tokens.opacity.full,
+      transitions: [
+        { property: 'opacity', duration: env.tokens.motion.tintMs, easing: 'ease-out' },
+      ],
+    },
     container: 'row',
     children: [currentChecked === 'indeterminate' ? '−' : '✓'],
   });

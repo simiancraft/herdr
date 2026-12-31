@@ -295,13 +295,22 @@ export function renderSegmentedControl(
       );
     const glyphNode =
       item.glyphIcon !== undefined ? svg(item.glyphIcon).size(glyphSize) : item.glyphText;
+    // Lift the selected content without moving its hit target or focus ring.
+    const lift = {
+      position: 'relative',
+      inset: {
+        top: instance.getState().value === item.value ? -env.tokens.space.s2 : env.tokens.space.s0,
+      },
+    } as const;
     const glyphEl = renderPart({
+      styleOverride: lift,
       ...shared,
       part: instance.part('glyph', sp),
       container: 'row',
       children: glyphNode !== undefined ? [glyphNode] : [],
     });
     const labelEl = renderPart({
+      styleOverride: lift,
       ...shared,
       part: instance.part('label', sp),
       children: [item.label],

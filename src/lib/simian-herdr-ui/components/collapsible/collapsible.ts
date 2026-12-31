@@ -29,6 +29,7 @@ import {
 } from '../../define-primitive.ts';
 import type { KitDensity } from '../../skins/contract.ts';
 import { type ControllerHandle, createController } from '../../store.ts';
+import { createDisclosureRenderer } from '../disclosure-panel.ts';
 
 export type CollapsibleApi = Omit<SingleDisclosureBehavior, 'handleKeyDown'>;
 export type CollapsibleController = ControllerHandle<CollapsibleApi>;
@@ -211,13 +212,19 @@ export function renderCollapsible(
       h_flex().gap(env.tokens.space.s6).items_center().flex_none().children(trail),
     ],
   });
+  const panel = instance.part('body');
+  // Interactive children leave the tab order as soon as the trigger closes.
   const bodyNode =
     options.contentZone ?? (options.content !== undefined ? div().child(options.content) : null);
-  const bodyEl = renderPart({
+  const renderPanel = createDisclosureRenderer(
+    env.host === undefined ? options.instance : instance,
+    env,
+  );
+  const bodyEl = renderPanel({
     ...shared,
-    part: instance.part('body'),
+    part: panel,
     container: 'column',
-    children: [bodyNode],
+    children: [options.contentZone && panel.attrs['data-state'] !== 'open' ? null : bodyNode],
   });
   const rootEl = renderPart({
     ...shared,

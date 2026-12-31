@@ -231,6 +231,7 @@ declare module 'gpui-kit' {
       fn: (event: MouseButtonEvent, cx: Context) => void,
     ): this;
     on_mouse_move(fn: (event: MouseMoveEvent, cx: Context) => void): this;
+    on_size_change(handler: (size: { width: number; height: number }, cx: Context) => void): this;
     on_hover(fn: (hovered: boolean, cx: Context) => void): this;
     on_scroll_wheel(fn: (event: ScrollWheelEvent, cx: Context) => void): this;
     on_drop(fn: (event: { readonly paths: string[] }, cx: Context) => void): this;

@@ -32,6 +32,7 @@ import {
 } from '../../define-primitive.ts';
 import type { KitDensity, KitSize, KitTone } from '../../skins/contract.ts';
 import { type ChangeDetails, type ControllerHandle, createController } from '../../store.ts';
+import { createDisclosureRenderer } from '../disclosure-panel.ts';
 
 type AccordionVariant = 'default' | 'ghost' | 'separated';
 type AccordionHeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
@@ -374,6 +375,10 @@ export function renderAccordion(
     size: options.size,
   };
 
+  const renderPanel = createDisclosureRenderer(
+    env.host === undefined ? options.instance : instance,
+    env,
+  );
   const reserveStatus = options.items.some((item) => item.statusMark !== undefined);
   const renderedItems = options.items.map((item) =>
     renderSingleAccordionItem(
@@ -383,6 +388,7 @@ export function renderAccordion(
       identitySize,
       env.tokens.space,
       reserveStatus,
+      renderPanel,
     ),
   );
 
@@ -409,6 +415,7 @@ function renderSingleAccordionItem(
   identitySize: number,
   space: ReturnType<typeof resolveRenderEnvironment>['tokens']['space'],
   reserveStatus: boolean,
+  renderPanel: ReturnType<typeof createDisclosureRenderer>,
 ): NativeElement | null {
   const subProps = buildSubSlotProps(item);
   const indicatorPart = instance.part('indicator', subProps);
@@ -487,13 +494,15 @@ function renderSingleAccordionItem(
     children: [triggerEl],
   });
 
+  const panel = instance.part('panel', subProps);
+  // Interactive children leave the tab order as soon as the trigger closes.
   const bodyNode =
     item.contentZone ?? (item.content !== undefined ? div().child(item.content) : null);
-  const panelEl = renderPart({
+  const panelEl = renderPanel({
     ...shared,
-    part: instance.part('panel', subProps),
+    part: panel,
     container: 'column',
-    children: [bodyNode],
+    children: [item.contentZone && panel.attrs['data-state'] !== 'open' ? null : bodyNode],
   });
 
   return renderPart({

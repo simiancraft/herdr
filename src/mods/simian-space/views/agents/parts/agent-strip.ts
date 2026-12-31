@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { type Color, type Context, div, image, type NativeElement, svg } from 'gpui-kit';
 import { carouselPrimitive } from '../../../../../lib/simian-herdr-ui/components/carousel/carousel.ts';
+import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { moonBody } from '../../../bodies/moon.ts';
 import { agentStripSpace } from '../../../model/agent-strip-space.ts';
 import { ART } from '../../../model/assets.ts';
@@ -16,6 +17,7 @@ import { scrollArea } from '../../../ui/scroll-area.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
 interface StripProps {
+  motionOwner?: object;
   worlds:
     | {
         lookup: (body: Body) => {
@@ -40,6 +42,17 @@ const FRAME = 104;
 const SIDE = 60;
 const MOON_SIZE = 30;
 const MAX_ORBITS = 4;
+const SLIDE_MS = simianSpaceTokens().motion.normalMs;
+const tracks = new WeakMap<
+  object,
+  {
+    first: number;
+    stride: number;
+    revision: number;
+    direction: number;
+    started: number;
+  }
+>();
 
 /** Follow the roster selection without reordering or replacing the keyboard-accessible list. */
 export function renderAgentStrip(p: StripProps): NativeElement | null {
@@ -57,7 +70,8 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
     defaultIndex: planets.findIndex((b) => b.id === active),
   });
   const gap = SPACE.s8;
-  const available = p.canvasWidth - 2 * SPACE.s24 - 2 * RULE.hairline;
+  const inset = p.canvasWidth < 306 ? SPACE.s8 : SPACE.s24;
+  const available = p.canvasWidth - 2 * inset - 2 * RULE.hairline;
   const count = Math.max(1, Math.min(5, Math.floor((available + gap) / (TILE_WIDTH + gap))));
   const first = Math.max(
     0,
@@ -96,19 +110,72 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
         .child(arrow('next')),
     );
   }
+  const owner = p.motionOwner;
+  if (!owner || p.reducedMotion || planets.length <= count) {
+    if (owner) tracks.delete(owner);
+    return strip.child(
+      h_flex()
+        .w_full()
+        .gap(gap)
+        .children(
+          planets
+            .slice(first, first + count)
+            .map((planet, i) => renderTile(p, planet, api.isSelected(first + i))),
+        ),
+    );
+  }
+
+  const width = Math.min(TILE_WIDTH + SIDE * 3, Math.floor((available + gap) / count) - gap);
+  const stride = width + gap;
+  const start = Math.max(0, first - 1);
+  const cards = planets.slice(start, first + count + 1);
+  const track = h_flex()
+    .id(trackId(owner, first, stride))
+    .relative()
+    .left(0 - first * stride)
+    .transition('left', { duration: SLIDE_MS, easing: 'ease-out' })
+    .flex_none()
+    .w((start + cards.length) * stride - gap)
+    .pl(start * stride)
+    .gap(gap)
+    .children(
+      cards.map((planet, offset) => {
+        const index = start + offset;
+        const visible = index >= first && index < first + count;
+        return renderTile(p, planet, api.isSelected(index), visible).flex_none().w(width);
+      }),
+    );
   return strip.child(
     h_flex()
+      .id('agent-strip-viewport')
       .w_full()
-      .gap(gap)
-      .children(
-        planets
-          .slice(first, first + count)
-          .map((planet, i) => renderTile(p, planet, api.isSelected(first + i))),
-      ),
+      .max_w(count * stride - gap)
+      .overflow_hidden()
+      .child(track),
   );
 }
 
-function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement {
+// Preserve the native track for adjacent steps and reversals. A distant jump,
+// resize, or second rapid step can outrun the one-card buffer, so start a fresh
+// track already at its destination instead of sliding through empty space.
+function trackId(owner: object, first: number, stride: number): string {
+  const prior = tracks.get(owner);
+  const now = Date.now();
+  const delta = first - (prior?.first ?? first);
+  const direction = Math.sign(delta);
+  const reset =
+    prior &&
+    (prior.stride !== stride ||
+      Math.abs(delta) > 1 ||
+      (delta !== 0 && direction === prior.direction && now - prior.started < SLIDE_MS));
+  const revision = (prior?.revision ?? 0) + (reset ? 1 : 0);
+  if (!prior || reset || delta !== 0) {
+    tracks.set(owner, { first, stride, revision, direction: reset ? 0 : direction, started: now });
+  }
+  return `agent-strip-track-${revision}`;
+}
+
+function renderTile(p: StripProps, planet: Body, active: boolean, visible = true): NativeElement {
   const { t } = p;
   const moons = p.index.moonsByParent.get(planet.id) ?? [];
   const name = bodyLabel(planet);
@@ -137,33 +204,45 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
   )
     .gap(SPACE.s5)
     .children([
-      metric(t, '◔', share === null ? null : `${share}%`, t.cyan, 'Context used'),
-      metric(t, '↗', rate === null ? null : String(rate), t.link, 'Output tokens per second'),
-      metric(t, '◷', age, t.text, 'Time in state'),
-      metric(t, '◌', String(moons.length), t.textMuted, 'Direct helpers'),
+      metric(t, visible, '◔', share === null ? null : `${share}%`, t.cyan, 'Context used'),
+      metric(
+        t,
+        visible,
+        '↗',
+        rate === null ? null : String(rate),
+        t.link,
+        'Output tokens per second',
+      ),
+      metric(t, visible, '◷', age, t.text, 'Time in state'),
+      metric(t, visible, '◌', String(moons.length), t.textMuted, 'Direct helpers'),
     ]);
-  const stack = scrollArea({
-    id: `agent-stack-${planet.id}`,
-    width: SIDE,
-    height: FRAME,
-    align: 'center',
-    gap: SPACE.s2,
-    itemZones: moons.map((moon) =>
-      moonBody(t, {
-        id: `agent-satellite-${moon.id}`,
-        thumbSrc: p.worlds?.lookup(moon).path ?? agentIdentity(moon).icon,
-        diameter: MOON_SIZE,
-        tone: moon.status === 'unknown' ? 'muted' : moon.status,
-        alertKind:
-          moon.status === 'blocked' ? 'attention' : moon.status === 'error' ? 'error' : 'none',
-        selected: p.selection.kind === 'body' && p.selection.bodyId === moon.id,
-        tooltip: `${bodyLabel(moon)} · ${STATUS_PRESENTATION[moon.status].label}\n${formatSoftwareLine(moon)}`,
-        onClick: (cx) => p.navigate(moon.id, true, cx),
-      }),
-    ),
-  });
+  const satellites = (visible ? moons : moons.slice(0, MAX_ORBITS)).map((moon) =>
+    moonBody(t, {
+      id: visible ? `agent-satellite-${moon.id}` : undefined,
+      thumbSrc: p.worlds?.lookup(moon).path ?? agentIdentity(moon).icon,
+      diameter: MOON_SIZE,
+      tone: moon.status === 'unknown' ? 'muted' : moon.status,
+      alertKind:
+        moon.status === 'blocked' ? 'attention' : moon.status === 'error' ? 'error' : 'none',
+      selected: p.selection.kind === 'body' && p.selection.bodyId === moon.id,
+      tooltip: visible
+        ? `${bodyLabel(moon)} · ${STATUS_PRESENTATION[moon.status].label}\n${formatSoftwareLine(moon)}`
+        : undefined,
+      onClick: visible ? (cx) => p.navigate(moon.id, true, cx) : undefined,
+    }),
+  );
+  const stack = visible
+    ? scrollArea({
+        id: `agent-stack-${planet.id}`,
+        width: SIDE,
+        height: FRAME,
+        align: 'center',
+        gap: SPACE.s2,
+        itemZones: satellites,
+      })
+    : v_flex().w(SIDE).h(FRAME).overflow_hidden().items_center().gap(SPACE.s2).children(satellites);
   return v_flex()
-    .id(`agent-tile-${planet.id}`)
+    .id(visible ? `agent-tile-${planet.id}` : `agent-buffer-${planet.id}`)
     .flex_1()
     .min_w(SPACE.s0)
     .max_w(TILE_WIDTH + SIDE * 3)
@@ -171,9 +250,12 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
     .bg(t.panelBg)
     .border(RULE.hairline)
     .border_color(active ? t.cyan : t.hairline)
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hoverBg))
-    .on_click((_ev, cx) => p.navigate(planet.id, true, cx))
+    .when(visible, (el) =>
+      el
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hoverBg))
+        .on_click((_ev, cx) => p.navigate(planet.id, true, cx)),
+    )
     .child(
       v_flex()
         .px(SPACE.s12)
@@ -207,7 +289,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
             )
             .child(div().min_w(SPACE.s0).truncate().child(software)),
         )
-        .tooltip(`${name}\n${software}`),
+        .when(visible, (el) => el.tooltip(`${name}\n${software}`)),
     )
     .child(
       h_flex()
@@ -216,7 +298,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
         .px(SPACE.s8)
         .py(SPACE.s4)
         .when(!narrow, (el) => el.child(info))
-        .child(renderOrbit(p, planet, moons, world?.path))
+        .child(renderOrbit(p, planet, moons, visible, world?.path))
         .child(stack),
     )
     .when(narrow, (el) => el.child(h_flex().w_full().justify_center().pb(SPACE.s4).child(info)))
@@ -236,6 +318,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
 
 function metric(
   t: UiTokens,
+  visible: boolean,
   glyph: string,
   value: string | null,
   color: Color,
@@ -246,7 +329,7 @@ function metric(
     .justify_end()
     .gap(SPACE.s4)
     .text_size(TEXT_SIZE.caption)
-    .tooltip(`${label}: ${value ?? 'Not reported'}`)
+    .when(visible, (el) => el.tooltip(`${label}: ${value ?? 'Not reported'}`))
     .text_color(value === null ? t.textDim : color)
     .child(value ?? '–')
     .child(div().w(SPACE.s14).text_center().child(glyph));
@@ -256,10 +339,11 @@ function renderOrbit(
   p: StripProps,
   planet: Body,
   moons: readonly Body[],
+  visible: boolean,
   path: string | undefined,
 ): NativeElement {
   const rate = rateOf(planet);
-  const period = p.reducedMotion ? null : orbitalPeriodMs(rate);
+  const period = !visible || p.reducedMotion ? null : orbitalPeriodMs(rate);
   const size = planet.sizeBand === 'large' ? 98 : planet.sizeBand === 'small' ? 74 : 86;
 
   return h_flex()
@@ -273,11 +357,13 @@ function renderOrbit(
     )
     .child(
       path
-        ? image(path).size(size).accessibility_label(bodyLabel(planet))
+        ? image(path)
+            .size(size)
+            .when(visible, (el) => el.accessibility_label(bodyLabel(planet)))
         : svg(ART.orbit)
             .size(size)
             .text_color(p.t.textDim)
-            .accessibility_label('Planet unavailable'),
+            .when(visible, (el) => el.accessibility_label('Planet unavailable')),
     )
     .children(
       moons.slice(0, MAX_ORBITS).map((moon, i) => {

@@ -181,6 +181,7 @@ export function buildNeutralMeterSkin(t: KitTokens): ComponentSkinParts {
     },
     fill: {
       base: {
+        transitions: [{ property: 'width', duration: t.motion.normalMs, easing: 'ease-out' }],
         height: 'full',
         bg: t.colors.accent,
         radius: t.radius.none,
@@ -201,6 +202,7 @@ export function buildNeutralMeterSkin(t: KitTokens): ComponentSkinParts {
     },
     segment: {
       base: {
+        transitions: [{ property: 'opacity', duration: t.motion.fastMs, easing: 'ease-out' }],
         position: 'relative',
         flexGrow: t.space.s1,
         height: 'full',

@@ -80,7 +80,12 @@ export function meter(t: KitTokens): ComponentSkinParts {
     },
     track: { base: { ...rail, ...well, position: 'relative', alignItems: 'center' }, variants },
     fill: {
-      base: { height: 'full', bg: c.accent, radius: t.radius.none },
+      base: {
+        transitions: [{ property: 'width', duration: t.motion.normalMs, easing: 'ease-out' }],
+        height: 'full',
+        bg: c.accent,
+        radius: t.radius.none,
+      },
       tones: {
         neutral: { bg: c.soft },
         info: { bg: c.info },
@@ -90,7 +95,13 @@ export function meter(t: KitTokens): ComponentSkinParts {
       },
     },
     segment: {
-      base: { ...well, flexGrow: 1, height: 'full', overflowHidden: true },
+      base: {
+        transitions: [{ property: 'opacity', duration: t.motion.fastMs, easing: 'ease-out' }],
+        ...well,
+        flexGrow: 1,
+        height: 'full',
+        overflowHidden: true,
+      },
       states: { active: { bg: c.accent, borderWidth: t.stroke.none } },
       compoundStates: {
         'neutral:active': { bg: c.solid },

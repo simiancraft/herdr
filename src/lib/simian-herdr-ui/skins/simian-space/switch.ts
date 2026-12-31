@@ -69,7 +69,7 @@ export function switchSkin(t: KitTokens): ComponentSkinParts {
         position: 'absolute',
         bg: c.foreground,
         radius: t.radius.pill,
-        transitions: [{ property: 'left', duration: t.motion.tintMs, easing: 'ease-out' }],
+        transitions: [{ property: 'left', duration: t.motion.fastMs, easing: 'ease-out' }],
       },
       densities: { compact: thumb(compact) },
       states: {

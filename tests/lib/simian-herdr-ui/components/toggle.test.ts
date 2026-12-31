@@ -18,10 +18,28 @@ const {
   findNodeById,
   findNodesBySlot,
   gpuiRoleOfNode,
+  readLastCallArg,
   tabStopInfoOf,
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 describe('components/toggle', () => {
+  test('retains a native fade on toggle-mark and disables it with reduced motion', () => {
+    for (const reducedMotion of [true, false]) {
+      const view = mountKit((ctx) => renderToggle(ctx, { id: 'fade-test', label: 'Example' }), {
+        reducedMotion,
+      });
+      try {
+        const marks = findNodesBySlot(view.root(), 'toggle-mark');
+        expect(marks.length).toBeGreaterThan(0);
+        for (const mark of marks) {
+          expect(readLastCallArg(mark, 'transition')).toBe(reducedMotion ? undefined : 'opacity');
+        }
+      } finally {
+        view.dispose();
+      }
+    }
+  });
+
   test('toggles aria-pressed and data-state via pointer click, Space, and Enter while keeping glyph in place', () => {
     const changes: Array<{ pressed: boolean; reason: string; source: string }> = [];
 
@@ -46,26 +64,34 @@ describe('components/toggle', () => {
       expect(attrOfNode(root, 'data-state')).toBe('off');
       expect(findNodesBySlot(root, 'toggle-glyph').length).toBe(1);
       expect(findNodesBySlot(root, 'toggle-label').length).toBe(1);
-      expect(findNodesBySlot(root, 'toggle-mark').length).toBe(0);
+      expect(
+        findNodesBySlot(root, 'toggle-mark').map((node) => readLastCallArg(node, 'opacity')),
+      ).toEqual([0]);
 
       view.click('tg-main');
       expect(attrOfNode(view.root(), 'aria-pressed')).toBe('true');
       expect(attrOfNode(view.root(), 'data-state')).toBe('on');
       expect(findNodesBySlot(view.root(), 'toggle-glyph').length).toBe(1);
-      expect(findNodesBySlot(view.root(), 'toggle-mark').length).toBe(1);
+      expect(
+        findNodesBySlot(view.root(), 'toggle-mark').map((node) => readLastCallArg(node, 'opacity')),
+      ).toEqual([1]);
       expect(findNodeById(view.root(), 'tg-main-edge-bottom')).not.toBeNull();
 
       view.focus('tg-main');
       view.pressKey('Space');
       expect(attrOfNode(view.root(), 'aria-pressed')).toBe('false');
       expect(attrOfNode(view.root(), 'data-state')).toBe('off');
-      expect(findNodesBySlot(view.root(), 'toggle-mark').length).toBe(0);
+      expect(
+        findNodesBySlot(view.root(), 'toggle-mark').map((node) => readLastCallArg(node, 'opacity')),
+      ).toEqual([0]);
 
       view.pressKey('Enter');
       expect(attrOfNode(view.root(), 'aria-pressed')).toBe('true');
       expect(attrOfNode(view.root(), 'data-state')).toBe('on');
       expect(findNodesBySlot(view.root(), 'toggle-glyph').length).toBe(1);
-      expect(findNodesBySlot(view.root(), 'toggle-mark').length).toBe(1);
+      expect(
+        findNodesBySlot(view.root(), 'toggle-mark').map((node) => readLastCallArg(node, 'opacity')),
+      ).toEqual([1]);
 
       expect(changes).toEqual([
         { pressed: true, reason: 'press', source: 'pointer' },

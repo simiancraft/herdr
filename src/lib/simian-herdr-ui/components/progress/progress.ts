@@ -13,6 +13,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
+import { measuredTrack } from '../../adapter/track-width.ts';
 import {
   type BaseSlotProps,
   definePrimitive,
@@ -128,7 +129,7 @@ export const progressPrimitive = definePrimitive({
     }),
     fill: slot<BaseSlotProps, ProgressPartState>({
       role: 'presentation',
-      present: (s) => s.mode === 'indeterminate' || (s.mode === 'determinate' && s.fraction > 0),
+      present: (s) => s.mode !== 'unavailable',
       state: projectProgressPartState,
       attrs: (s) => ({ 'data-state': s.mode }),
     }),
@@ -176,23 +177,37 @@ export function renderProgress(
     ],
   });
 
-  const fillEl = renderPart({
-    ...shared,
-    part: instance.part('fill'),
-    styleOverride: resolveFillStyleOverride(snapshot),
-  });
-  const remainderEl =
-    snapshot.mode === 'determinate' && snapshot.fraction > 0 && snapshot.fraction < 1
-      ? div()
-          .h_full()
-          .flex_grow(1 - snapshot.fraction)
-      : null;
-
+  const buildFill = (width?: number) => {
+    // A measured zero-width fill can animate from and back to zero without a sliver.
+    if (snapshot.mode === 'determinate' && snapshot.fraction === 0 && width === undefined)
+      return [];
+    const fill = renderPart({
+      ...shared,
+      part: instance.part('fill'),
+      styleOverride:
+        width === undefined
+          ? resolveFillStyleOverride(snapshot)
+          : { width: width * snapshot.fraction },
+    });
+    return width === undefined && snapshot.mode === 'determinate' && snapshot.fraction < 1
+      ? [
+          fill,
+          div()
+            .h_full()
+            .flex_grow(1 - snapshot.fraction),
+        ]
+      : [fill];
+  };
+  const measure =
+    snapshot.mode === 'determinate' &&
+    !env.reducedMotion &&
+    reducedMotion !== true &&
+    (env.host !== undefined || explicitInstance !== undefined);
   const trackEl = renderPart({
     ...shared,
     part: instance.part('track'),
     container: 'row',
-    children: [fillEl, remainderEl],
+    children: measure ? [measuredTrack(instance, options.id, buildFill)] : buildFill(),
   });
 
   return (

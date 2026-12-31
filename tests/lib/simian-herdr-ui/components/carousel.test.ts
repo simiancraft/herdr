@@ -6,6 +6,9 @@ import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
+const { renderButton } = await import(
+  '../../../../src/lib/simian-herdr-ui/components/button/button.ts'
+);
 const { carouselPrimitive, createCarouselController, renderCarousel } = await import(
   '../../../../src/lib/simian-herdr-ui/components/carousel/carousel.ts'
 );
@@ -43,20 +46,73 @@ function requireNode(root: InspectableNode, id: string): InspectableNode {
 }
 
 describe('components/carousel', () => {
+  test('clipped slides retain artwork but no press handlers or caption controls', () => {
+    const view = mountKit((ctx) =>
+      renderCarousel(ctx, {
+        id: 'strip',
+        visibleSlides: 1,
+        items: SAMPLE_ITEMS.map((item) => ({
+          ...item,
+          captionZone: renderButton(ctx, { id: `action-${item.id}`, label: item.caption }),
+        })),
+      }),
+    );
+    try {
+      const hidden = (key: string) => {
+        const slide = requireNode(view.root(), `strip-slide-${key}`);
+        expect(slide.onClick).toBeNull();
+        expect(slide.onKeyDown).toBeNull();
+        expect(attrOfNode(slide, 'aria-hidden')).toBe('true');
+        expect(findNodeById(slide, `action-${key}`)).toBeNull();
+        expect(view.tabStops()).not.toContain(slide);
+      };
+      hidden('planet-0');
+      view.focus('strip-slide-galaxy');
+      view.pressKey('ArrowRight');
+      hidden('galaxy');
+      expect(view.focusedId()).toBe('strip-slide-planet-0');
+      expect(findNodeById(view.root(), 'action-planet-0')).not.toBeNull();
+      view.click('strip-next');
+      hidden('planet-0');
+      expect(tabStopInfoOf(requireNode(view.root(), 'strip-slide-planet-1')).tabStop).toBe(true);
+    } finally {
+      view.dispose();
+    }
+  });
+
   test('keeps the selected tile visible across a two-tile window', () => {
     const view = mountKit((ctx) =>
       renderCarousel(ctx, { id: 'window', items: SAMPLE_ITEMS, visibleSlides: 2 }),
     );
     try {
-      expect(findNodeById(view.root(), 'window-slide-planet-1')).toBeNull();
+      const track = () => requireNode(view.root(), 'window-track');
+      const offset = () => track().calls.find((c) => c.method === 'left')?.args[0];
+      expect(findNodesBySlot(track(), 'carousel-slide')).toHaveLength(4);
+      expect(offset()).toBe(0);
+      expect(
+        track().calls.find((c) => c.method === 'transition' && c.args[0] === 'left')?.args[1],
+      ).toMatchObject({
+        duration: simianSpaceTokens().motion.normalMs,
+        easing: 'ease-out',
+      });
+      expect(
+        requireNode(view.root(), 'window-viewport').calls.some(
+          (c) => c.method === 'overflow_hidden',
+        ),
+      ).toBe(true);
+      view.click('window-next');
+      expect(offset()).toBe(-152);
       view.click('window-next');
       view.click('window-next');
-      expect(findNodeById(view.root(), 'window-slide-galaxy')).toBeNull();
+      expect(offset()).toBe(-304);
+      view.click('window-previous');
+      expect(offset()).toBe(-304);
       expect(attrOfNode(requireNode(view.root(), 'window-slide-planet-1'), 'aria-current')).toBe(
         'true',
       );
       expect(collectNodeText(requireNode(view.root(), 'window-position'))).toEqual(['3 / 4']);
       view.click('window-previous');
+      expect(offset()).toBe(-152);
       expect(attrOfNode(requireNode(view.root(), 'window-slide-planet-0'), 'aria-current')).toBe(
         'true',
       );
@@ -64,6 +120,44 @@ describe('components/carousel', () => {
       view.dispose();
     }
   });
+  test('uses compact geometry and immediate positioning when motion is reduced', () => {
+    const view = mountKit((ctx) =>
+      renderCarousel(
+        { ...ctx, reducedMotion: true, density: 'compact' },
+        { id: 'quiet', items: SAMPLE_ITEMS, visibleSlides: 1, loop: true },
+      ),
+    );
+    try {
+      view.click('quiet-previous');
+      const track = requireNode(view.root(), 'quiet-track');
+      expect(track.calls.find((c) => c.method === 'left')?.args[0]).toBe(-360);
+      expect(track.calls.some((c) => c.method === 'transition')).toBe(false);
+      view.click('quiet-next');
+      expect(
+        requireNode(view.root(), 'quiet-track').calls.find((c) => c.method === 'left')?.args[0],
+      ).toBe(0);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('keeps the final slide in view after the viewport narrows', () => {
+    const view = mountKit((ctx) =>
+      renderCarousel(ctx, { id: 'resize', items: SAMPLE_ITEMS, defaultIndex: 3 }),
+    );
+    try {
+      const viewport = requireNode(view.root(), 'resize-viewport');
+      const measure = 'onSizeChange' in viewport ? viewport.onSizeChange : undefined;
+      if (typeof measure !== 'function') throw new Error('Missing viewport observer');
+      measure({ width: 200, height: 100 }, { notify: () => view.rerender() });
+      expect(
+        requireNode(view.root(), 'resize-track').calls.find((c) => c.method === 'left')?.args[0],
+      ).toBe(-400);
+    } finally {
+      view.dispose();
+    }
+  });
+
   test('renders semantic region, outside disc controls, slides, media, captions, and position readout', () => {
     const view = mountKit((ctx) =>
       renderCarousel(ctx, {
