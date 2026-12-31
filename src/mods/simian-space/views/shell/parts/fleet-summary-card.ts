@@ -32,7 +32,7 @@ export function renderFleetSummaryCard(
   const loadingMachines = snapshot.machines.filter((m) => m.connection === 'loading');
   // Sum live working counts across machines (unavailable machines report liveWorkingCount === 0)
   const workingTotal = snapshot.machines.reduce((sum, m) => sum + m.liveWorkingCount, 0);
-  const attentionTotal = snapshot.attentionQueue.length;
+  const { questions: attentionTotal, failed, hint } = props.index.attention;
   const machineCountLabel =
     unknownMachines.length > 0
       ? `online · ${unknownMachines.length} unknown`
@@ -75,7 +75,12 @@ export function renderFleetSummaryCard(
         alignMetric: true,
         glyph: '!',
         value: String(attentionTotal),
-        label: attentionTotal === 1 ? 'needs you' : 'need you',
+        label: failed.length
+          ? `waiting · ${failed.length} failed`
+          : attentionTotal === 1
+            ? 'needs you'
+            : 'need you',
+        ...(failed.length ? { id: 'rail-attention', tooltip: hint } : {}),
         accent: attentionTotal > 0 ? t.blocked : t.textDim,
       }),
     );

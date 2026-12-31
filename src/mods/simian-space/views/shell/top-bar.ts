@@ -231,19 +231,29 @@ function renderUtilityCluster(props: ShellProps, focusedId: string | null): Nati
 }
 
 function renderNeedsYouButton(props: ShellProps, focusedId: string | null): NativeElement {
-  const { t, snapshot, narrowWindow, handlers } = props;
-  const needsCount = snapshot.attentionQueue.length;
+  const { t, index, narrowWindow, handlers } = props;
+  const { questions: needsCount, failed, hint } = index.attention;
+  const n = failed.length;
+  const failureOnly = n > 0 && !needsCount;
+  const plain = narrowWindow ? String(needsCount) : `Needs you ${needsCount}`;
+  const failures = narrowWindow ? `×${n}` : `${n} failed`;
+  const label = !n
+    ? plain
+    : failureOnly
+      ? failures
+      : `${plain}${narrowWindow ? ' ' : ' · '}${failures}`;
+  const width = narrowWindow ? NEEDS_YOU_NARROW_W : NEEDS_YOU_WIDE_W;
 
   return toggleChip(t, {
     id: 'top-needs-you',
-    label: narrowWindow ? String(needsCount) : `Needs you ${needsCount}`,
-    active: needsCount > 0,
+    label,
+    active: needsCount + n > 0,
     size: 'toolbar-wide',
-    tone: 'warning',
-    width: narrowWindow ? NEEDS_YOU_NARROW_W : NEEDS_YOU_WIDE_W,
+    tone: failureOnly ? 'error' : 'warning',
+    width: n && needsCount ? Math.max(width, (narrowWindow ? 40 : 46) + label.length * 8) : width,
     icon: ICONS.attention,
     focused: focusedId === 'top-needs-you',
-    tooltip: 'Distinct agents waiting on your input (oldest first)',
+    tooltip: n ? hint : 'Distinct agents waiting on your input (oldest first)',
     onClick: (cx) => handlers.onOpenNeedsYou(cx),
   });
 }

@@ -80,6 +80,8 @@ export function tile(
         el.child(div().text_color(t.attentionBeacon).text_size(TEXT_SIZE.subhead).child('!')),
       );
   const count = node.value.attentionCount;
+  const failed =
+    (machine ? p.index.attention.byMachine : p.index.attention.bySystem).get(node.value.id) ?? 0;
   const activity = machine
     ? count > 0 && node.value.connection === 'connected'
       ? `! ${formatCountNoun(count, 'request', 'requests')}`
@@ -109,13 +111,13 @@ export function tile(
         .text_color(t.textMuted)
         .child(machine ? counts : `${counts} · ${detail}`),
     );
-  if (zoom >= 0.44 || count > 0)
+  if (zoom >= 0.44 || count > 0 || failed)
     info.child(
       div()
         .truncate()
         .text_size(Math.max(TEXT_SIZE.body, TEXT_SIZE.caption * zoom))
-        .text_color(count > 0 ? t.blocked : t.textMuted)
-        .child(activity),
+        .text_color(count > 0 ? t.blocked : failed ? t.error : t.textMuted)
+        .child(failed ? `${count ? `! ${count} · ` : ''}${failed} failed` : activity),
     );
   label.child(info);
   if (node.count)

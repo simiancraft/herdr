@@ -378,6 +378,7 @@ function label(
         .child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name),
     );
   const m = site.source;
+  const failedHere = p.index.attention.byMachine.get(m.id) ?? 0;
   if ('displayName' in m)
     target.child(
       div()
@@ -386,7 +387,9 @@ function label(
         .text_color(m.attentionCount ? t.text : t.textMuted)
         .child(
           m.connection === 'connected'
-            ? `${formatCountNoun(m.systemIds.length, 'system', 'systems')} · ${m.attentionCount ? `${m.attentionCount} waiting` : formatCountNoun(m.totalAgents, 'agent', 'agents')}`
+            ? failedHere
+              ? `! ${m.attentionCount} · ${failedHere} failed`
+              : `${formatCountNoun(m.systemIds.length, 'system', 'systems')} · ${m.attentionCount ? `${m.attentionCount} waiting` : formatCountNoun(m.totalAgents, 'agent', 'agents')}`
             : m.connection,
         ),
     );

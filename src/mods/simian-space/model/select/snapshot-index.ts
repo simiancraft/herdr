@@ -156,6 +156,7 @@ export function recentEventsAsc(eventsDesc: readonly TimelineEvent[], limit = 6)
 }
 
 export interface SnapshotIndex {
+  attention: ReturnType<typeof attentionSummary>;
   usage: 'off' | 'on';
   machineById: ReadonlyMap<string, Machine>;
   systemById: ReadonlyMap<string, System>;
@@ -270,6 +271,7 @@ export function indexSnapshot(snapshot: SimianSpaceSnapshot): SnapshotIndex {
   });
 
   return {
+    attention: attentionSummary(snapshot),
     usage: snapshot.usage ?? 'on',
     machineById,
     systemById,
@@ -415,4 +417,19 @@ function indexFactory(factory: Factory): FactoryIndex {
     cardSearchText,
     ambiguousNumbers,
   };
+}
+
+// A completion read flag is not an acknowledgement of a failure.
+// Keep the failure until the host changes its state. Count helpers where they appear.
+function attentionSummary(snapshot: SimianSpaceSnapshot) {
+  const questions = snapshot.attentionQueue.length;
+  const failed = snapshot.bodies.filter((body) => body.status === 'error');
+  const bySystem = new Map<string, number>();
+  const byMachine = new Map<string, number>();
+  for (const b of failed) {
+    bySystem.set(b.systemId, 1 + (bySystem.get(b.systemId) ?? 0));
+    byMachine.set(b.placedMachineId, 1 + (byMachine.get(b.placedMachineId) ?? 0));
+  }
+  const hint = `${questions} ${questions === 1 ? 'question' : 'questions'}, ${failed.length} failed`;
+  return { questions, failed, bySystem, byMachine, hint };
 }

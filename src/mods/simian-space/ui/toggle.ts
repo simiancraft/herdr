@@ -13,7 +13,7 @@ import type { UiTokens } from './tokens.ts';
 import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
 type ToggleSize = 'sm' | 'md' | 'sm-plain' | 'toolbar-wide' | 'toolbar-compact' | 'toolbar-plain';
-type ToggleTone = 'cyan' | 'cyan-dim' | 'attention' | 'warning' | 'amber' | 'neutral';
+type ToggleTone = 'cyan' | 'cyan-dim' | 'attention' | 'warning' | 'error' | 'amber' | 'neutral';
 
 interface ToggleChipBadge {
   id?: string;
@@ -208,6 +208,20 @@ const TOGGLE_TONE_TABLE: Readonly<Record<ToggleTone, ToggleToneSpec>> = {
       border: (t) => t.blocked,
       text: (t) => t.blocked,
       applyHover: (st, t) => st.bg(t.blockedFill),
+    },
+  },
+  error: {
+    idle: {
+      bg: (t) => t.panelBg,
+      border: (t) => t.hairline,
+      text: (t) => t.textMuted,
+      applyHover: (st, t) => st.bg(t.hoverBg).border_color(t.error),
+    },
+    pressed: {
+      bg: (t) => t.errorFill,
+      border: (t) => t.error,
+      text: (t) => t.error,
+      applyHover: (st, t) => st.bg(t.hoverBg).border_color(t.error),
     },
   },
   warning: {

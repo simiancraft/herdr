@@ -181,7 +181,9 @@ function appendTopBarStops(stops: FocusStop[], input: BuildFocusPathInput): void
       {
         id: 'top-needs-you',
         target: { kind: 'needs-you' },
-        hint: 'Distinct agents waiting on your input (oldest first)',
+        hint: input.index.attention.failed.length
+          ? input.index.attention.hint
+          : 'Distinct agents waiting on your input (oldest first)',
       },
     ],
   });

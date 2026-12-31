@@ -110,6 +110,7 @@ export function renderAgentsSummary(
   sorted: readonly Body[],
   showContextCol: boolean,
   compact: boolean,
+  failures = 0,
 ): NativeElement {
   const summaryParts = formatAgentsSummary({
     ...countAgentsSummary(sorted),
@@ -123,7 +124,9 @@ export function renderAgentsSummary(
     .gap(SPACE.s4)
     .text_size(TEXT_SIZE.caption)
     .text_color(t.textDim)
-    .child(div().child(summaryParts.leading))
+    .child(
+      div().child(failures ? `${summaryParts.leading} · ${failures} failed` : summaryParts.leading),
+    )
     .child(div().child('·'))
     .child(
       div().id('agents-summary-unseen').tooltip(AGENTS_UNSEEN_TOOLTIP).child(summaryParts.unseen),
