@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
-    "build": "tsc -p src && bun scripts/build.ts",
+    "build": "tsc -p src && bun scripts/build.ts && bun scripts/kit-docs.ts",
     "sync": "bun run build && bun scripts/homes.ts",
     "types": "bun scripts/types.ts",
     "check": "tsc -p . && tsc -p src",
@@ -12,7 +12,7 @@
     "lint:fix": "biome check --write .",
     "private": "bun scripts/private.ts",
     "ci:biome": "biome ci --error-on-warnings . && bun run private",
-    "ci:build": "tsc -p src && bun scripts/build.ts --check",
+    "ci:build": "tsc -p src && bun scripts/build.ts --check && bun scripts/kit-docs.ts --check",
     "ci:test": "tsc -p . && knip && bun test && bun scripts/test-order.ts",
     "gate": "bun run ci:biome && bun run ci:build && bun run ci:test"
   },
