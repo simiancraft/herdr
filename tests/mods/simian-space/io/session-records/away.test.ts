@@ -2,39 +2,43 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { FactoryLoaderHost } from '../../../../../src/mods/simian-space/io/async-host.ts';
+import {
+  buildAwayHistoryDayDeltas,
+  parseAgentAwayStdout,
+} from '../../../../../src/mods/simian-space/io/session-records/away-parse.ts';
+import {
+  AGENT_AWAY_IDLE_THRESHOLD_MS,
+  AGENT_AWAY_MIN_INTERVAL_MS,
+  AgentAwayPoller,
+} from '../../../../../src/mods/simian-space/io/session-records/away-poller.ts';
 import {
   AGENT_AWAY_DEADLINE_MS,
-  AGENT_AWAY_IDLE_THRESHOLD_MS,
   AGENT_AWAY_MAX_RECORD_BYTES,
   AGENT_AWAY_MAX_RECORDS,
   AGENT_AWAY_MAX_TOTAL_BYTES,
-  AGENT_AWAY_MIN_INTERVAL_MS,
   AGENT_AWAY_SH_SCRIPT,
-  AgentAwayPoller,
-  buildAwayHistoryDayDeltas,
-  parseAgentAwayStdout,
-} from '../../../../src/mods/simian-space/io/agent-away.ts';
+} from '../../../../../src/mods/simian-space/io/session-records/away-script.ts';
 import {
   AGENT_USAGE_CONFIG_VERSION,
   resolveAgentUsageConfigPath,
-} from '../../../../src/mods/simian-space/io/agent-usage.ts';
-import type { FactoryLoaderHost } from '../../../../src/mods/simian-space/io/async-host.ts';
-import { summarizeCombinedDayActivity } from '../../../../src/mods/simian-space/model/history/aggregate.ts';
+} from '../../../../../src/mods/simian-space/io/session-records/config.ts';
+import { summarizeCombinedDayActivity } from '../../../../../src/mods/simian-space/model/history/aggregate.ts';
 import {
   mergeDayRecords,
   parseDayRecord,
   serializeDayRecordBounded,
-} from '../../../../src/mods/simian-space/model/history/record.ts';
+} from '../../../../../src/mods/simian-space/model/history/record.ts';
 import {
   formatLocalDateKey,
   recentLocalDateKeys,
-} from '../../../../src/mods/simian-space/model/history/time.ts';
+} from '../../../../../src/mods/simian-space/model/history/time.ts';
 import {
   HISTORY_SCHEMA_VERSION,
   type HistoryAgentKey,
   type HistoryDayRecord,
-} from '../../../../src/mods/simian-space/model/history/types.ts';
-import type { LiveInput, RawTerminal } from '../../../../src/mods/simian-space/model/types.ts';
+} from '../../../../../src/mods/simian-space/model/history/types.ts';
+import type { LiveInput, RawTerminal } from '../../../../../src/mods/simian-space/model/types.ts';
 
 const tempDirs: string[] = [];
 
@@ -152,7 +156,7 @@ function makeTerminal(overrides: Partial<RawTerminal> & { address: string }): Ra
   };
 }
 
-describe('io/agent-away 24-hour sh script, caps, ended records, and zero-text guarantee', () => {
+describe('io/session-records/away-script and away-parse 24-hour sh script, caps, ended records, and zero-text guarantee', () => {
   test('extracts Claude and Codex 24h turns, durations, and questions across live and ended records while leaking zero markers or session IDs', () => {
     expect(AGENT_AWAY_IDLE_THRESHOLD_MS).toBe(900_000);
     expect(AGENT_AWAY_MIN_INTERVAL_MS).toBe(900_000);
@@ -561,7 +565,7 @@ describe('io/agent-away 24-hour sh script, caps, ended records, and zero-text gu
   });
 });
 
-describe('io/agent-away poller visibility trigger, 15-minute throttle, and observed-wins persistence', () => {
+describe('io/session-records/away-poller visibility trigger, 15-minute throttle, and observed-wins persistence', () => {
   test('runs once on initial visible open when enabled, never during 30s continuous use, runs once after >15m hidden, and lets observed win', async () => {
     const appHome = '/virtual-away-home';
     const historyStore = makeMemoryHistoryStore();

@@ -1,12 +1,12 @@
 import type { AsyncContext, Context } from 'gpui-kit';
-import { AgentAwayPoller } from '../io/agent-away.ts';
-import { AgentUsagePoller } from '../io/agent-usage.ts';
 import type { FactoryLoaderHost } from '../io/async-host.ts';
 import {
   createHerdrAgentAwayDeps,
   createHerdrAgentUsageDeps,
   readHerdrInput,
 } from '../io/herdr.ts';
+import { AgentAwayPoller } from '../io/session-records/away-poller.ts';
+import { AgentUsagePoller } from '../io/session-records/usage-poller.ts';
 import { buildDemoSnapshot } from '../model/demo.ts';
 import type { FamilySummary } from '../model/family.ts';
 import { computeFamily } from '../model/family.ts';

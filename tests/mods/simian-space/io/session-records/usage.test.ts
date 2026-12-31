@@ -2,54 +2,60 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { FactoryLoaderHost } from '../../../../../src/mods/simian-space/io/async-host.ts';
 import {
   AGENT_USAGE_CONFIG_REL_PATH,
   AGENT_USAGE_CONFIG_VERSION,
-  AGENT_USAGE_FIRST_LINE_BYTES,
-  AGENT_USAGE_MAX_RECORD_BYTES,
-  AGENT_USAGE_MAX_TOTAL_BYTES,
-  AGENT_USAGE_POLL_INTERVAL_MS,
-  AGENT_USAGE_RATE_WINDOW_MS,
-  AGENT_USAGE_SH_SCRIPT,
-  AGENT_USAGE_TAIL_BYTES,
-  AgentUsagePoller,
-  type AgentUsagePollerDeps,
-  formatPerMinuteTokenRate,
   type HcTerminalMeta,
   loadAgentUsageEnabled,
-  type ParsedPidUsageRecord,
   parseAgentUsageConfig,
-  parseAgentUsageStdout,
   parseHcGetTerminalMeta,
-  projectBodyUsageOverlay,
   resolveAgentUsageConfigPath,
   saveAgentUsageEnabled,
   type UsageExecResult,
-} from '../../../../src/mods/simian-space/io/agent-usage.ts';
-import type { FactoryLoaderHost } from '../../../../src/mods/simian-space/io/async-host.ts';
-import { bodyActions } from '../../../../src/mods/simian-space/model/actions.ts';
-import { reportedTokenRate } from '../../../../src/mods/simian-space/model/body/orbit-rate.ts';
+} from '../../../../../src/mods/simian-space/io/session-records/config.ts';
+import {
+  AGENT_USAGE_RATE_WINDOW_MS,
+  formatPerMinuteTokenRate,
+  type ParsedPidUsageRecord,
+  parseAgentUsageStdout,
+  projectBodyUsageOverlay,
+} from '../../../../../src/mods/simian-space/io/session-records/usage-parse.ts';
+import {
+  AGENT_USAGE_POLL_INTERVAL_MS,
+  AgentUsagePoller,
+  type AgentUsagePollerDeps,
+} from '../../../../../src/mods/simian-space/io/session-records/usage-poller.ts';
+import {
+  AGENT_USAGE_FIRST_LINE_BYTES,
+  AGENT_USAGE_MAX_RECORD_BYTES,
+  AGENT_USAGE_MAX_TOTAL_BYTES,
+  AGENT_USAGE_SH_SCRIPT,
+  AGENT_USAGE_TAIL_BYTES,
+} from '../../../../../src/mods/simian-space/io/session-records/usage-script.ts';
+import { bodyActions } from '../../../../../src/mods/simian-space/model/actions.ts';
+import { reportedTokenRate } from '../../../../../src/mods/simian-space/model/body/orbit-rate.ts';
 import {
   hasReportedContext,
   summarizeBodyMeasurements,
   TERMINAL_AGE_TOOLTIP,
-} from '../../../../src/mods/simian-space/model/format/agent.ts';
-import { formatClock } from '../../../../src/mods/simian-space/model/format/time.ts';
-import { summarizeAgentUsageCoverage } from '../../../../src/mods/simian-space/model/format/usage.ts';
+} from '../../../../../src/mods/simian-space/model/format/agent.ts';
+import { formatClock } from '../../../../../src/mods/simian-space/model/format/time.ts';
+import { summarizeAgentUsageCoverage } from '../../../../../src/mods/simian-space/model/format/usage.ts';
 import {
   mergeDayRecords,
   parseDayRecord,
   serializeDayRecordBounded,
-} from '../../../../src/mods/simian-space/model/history/record.ts';
+} from '../../../../../src/mods/simian-space/model/history/record.ts';
 import {
   type HistoryDayRecord,
   isValidTalkAddress,
   resolveTalkSenderAddress,
-} from '../../../../src/mods/simian-space/model/history/types.ts';
-import { buildLiveSnapshot } from '../../../../src/mods/simian-space/model/live/snapshot.ts';
-import { indexSnapshot } from '../../../../src/mods/simian-space/model/select/snapshot-index.ts';
-import type { LiveInput, RawTerminal } from '../../../../src/mods/simian-space/model/types.ts';
-import { collectText, importMod, installKitStandin, type RecordedNode } from '../kit-standin.ts';
+} from '../../../../../src/mods/simian-space/model/history/types.ts';
+import { buildLiveSnapshot } from '../../../../../src/mods/simian-space/model/live/snapshot.ts';
+import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
+import type { LiveInput, RawTerminal } from '../../../../../src/mods/simian-space/model/types.ts';
+import { collectText, importMod, installKitStandin, type RecordedNode } from '../../kit-standin.ts';
 
 await installKitStandin();
 
@@ -146,7 +152,7 @@ function makeImmediateHost(onNotify: () => void): {
   };
 }
 
-describe('io/agent-usage sh filter and record isolation', () => {
+describe('io/session-records/usage-script and usage-parse sh filter and record isolation', () => {
   test('filters Claude and Codex 256 KB tails, resolves Codex own rollout vs sub-agent rollouts from 64 KB first line, checks procStart, and leaks zero conversation markers', () => {
     expect(AGENT_USAGE_TAIL_BYTES).toBe(262_144);
     expect(AGENT_USAGE_FIRST_LINE_BYTES).toBe(65_536);
@@ -828,7 +834,7 @@ describe('io/agent-usage sh filter and record isolation', () => {
   });
 });
 
-describe('io/agent-usage poller, switch, Windows fallback, and view projection', () => {
+describe('io/session-records/usage-poller, config, and talk-window switch, Windows fallback, and view projection', () => {
   test('stays off by default, polls once per machine every 30s when switched on, skips Windows, and projects into live views', async () => {
     const appHomeDir = '/virtual-herdr-home';
     const configPath = resolveAgentUsageConfigPath(appHomeDir);
@@ -1758,5 +1764,219 @@ describe('io/agent-usage poller, switch, Windows fallback, and view projection',
     expect(fullSnap.talks24h?.byReceiver.get('t1')?.incompleteSinceMs).toBeNull();
 
     poller.close();
+  });
+
+  test('stops without touching state when switched off during the first daily talk save', async () => {
+    const mid = new Date(2026, 0, 15, 0, 0, 0).getTime();
+    const nowMs = mid + 60_000;
+    const input: LiveInput = {
+      machines: [],
+      spaces: [],
+      panes: [],
+      agents: [],
+      terminals: [
+        makeTerminal({
+          address: 't1',
+          createdMs: mid - 9_000_000,
+          foregroundPid: 101,
+        }),
+        makeTerminal({
+          address: 't2',
+          createdMs: mid - 9_000_000,
+          foregroundPid: 102,
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, nowMs);
+    const idx = indexSnapshot(snap);
+
+    let saves = 0;
+    let revAfterOff = -1;
+    let holdReenableWrite: () => void = () => {};
+    let writeCalls = 0;
+    let poller!: AgentUsagePoller;
+    const deps: AgentUsagePollerDeps = {
+      appHome: () => '/virtual-cancel-1',
+      now: () => nowMs,
+      isChecking: () => false,
+      isDemoMode: () => false,
+      isVisible: () => true,
+      localPlatform: () => 'linux',
+      readTextFile: () => Promise.resolve('{"version":1,"enabled":true}'),
+      writeTextFile: () => {
+        writeCalls += 1;
+        if (writeCalls === 3) {
+          return new Promise<null>((resolve) => {
+            holdReenableWrite = () => resolve(null);
+          });
+        }
+        return Promise.resolve(null);
+      },
+      hc: () => Promise.resolve({ code: 1, stdout: '', stderr: '' }),
+      exec: () =>
+        Promise.resolve({
+          code: 0,
+          stderr: '',
+          stdout:
+            saves === 0
+              ? `101 ${nowMs} 10 100 ${nowMs}:1:1:1 ${mid - 30_000}:t9,${mid + 30_000}:t9 1\n`
+              : `101 ${nowMs} 10 100 ${nowMs}:1:1:1 - 1\n102 ${nowMs} 20 100 ${nowMs}:2:2:2 - 1\n`,
+        }),
+      mergeAndSaveHistoryDay: () => {
+        saves += 1;
+        if (saves === 1) {
+          poller.setEnabled(false, input);
+          revAfterOff = poller.revision();
+        }
+        return Promise.resolve({ saved: true });
+      },
+    };
+
+    poller = new AgentUsagePoller(deps);
+    poller.setEnabled(true, input);
+    await poller.waitForIdle();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(saves).toBe(1);
+    expect(poller.statusSnapshot()).toMatchObject({
+      enabled: false,
+      hasPolledWhenEnabled: false,
+    });
+    expect(poller.revision()).toBe(revAfterOff);
+
+    // Switching back on starts fresh in "Checking 2 live agents..." before the new poll finishes.
+    poller.setEnabled(true, input);
+    expect(poller.statusSnapshot()).toMatchObject({
+      enabled: true,
+      hasPolledWhenEnabled: false,
+      polling: true,
+    });
+    expect(summarizeAgentUsageCoverage(snap, idx, poller.statusSnapshot()).headline).toBe(
+      'Checking 2 live agents...',
+    );
+    await Promise.resolve();
+    holdReenableWrite();
+    await poller.waitForIdle();
+    expect(poller.overlaysAt(nowMs)?.get('t2')?.contextUsed).toBe(20);
+    poller.close();
+  });
+
+  test('stops without touching state when switched off during the last daily talk save', async () => {
+    const mid = new Date(2026, 0, 15, 0, 0, 0).getTime();
+    const nowMs = mid + 60_000;
+    const input: LiveInput = {
+      machines: [],
+      spaces: [],
+      panes: [],
+      agents: [],
+      terminals: [
+        makeTerminal({
+          address: 't1',
+          createdMs: mid - 9_000_000,
+          foregroundPid: 101,
+        }),
+        makeTerminal({
+          address: 't2',
+          createdMs: mid - 9_000_000,
+          foregroundPid: 102,
+        }),
+      ],
+    };
+
+    let saves = 0;
+    let revAfterOff = -1;
+    let releaseSave2: () => void = () => {};
+    let execCalls = 0;
+    let poller!: AgentUsagePoller;
+    const deps: AgentUsagePollerDeps = {
+      appHome: () => '/virtual-cancel-2',
+      now: () => nowMs,
+      isChecking: () => false,
+      isDemoMode: () => false,
+      isVisible: () => true,
+      localPlatform: () => 'linux',
+      readTextFile: () => Promise.resolve('{"version":1,"enabled":true}'),
+      writeTextFile: () => Promise.resolve(null),
+      hc: () => Promise.resolve({ code: 1, stdout: '', stderr: '' }),
+      exec: () => {
+        execCalls += 1;
+        return Promise.resolve({
+          code: 0,
+          stderr: '',
+          stdout:
+            execCalls === 1
+              ? `101 ${nowMs} 10 100 ${nowMs}:1:1:1 ${mid - 30_000}:t9,${mid + 30_000}:t9 1\n`
+              : `101 ${nowMs} 10 100 ${nowMs}:1:1:1 - 1\n102 ${nowMs} 25 100 ${nowMs}:2:2:2 - 1\n`,
+        });
+      },
+      mergeAndSaveHistoryDay: async () => {
+        saves += 1;
+        if (saves === 2) {
+          poller.setEnabled(false, input);
+          revAfterOff = poller.revision();
+          await new Promise<void>((resolve) => {
+            releaseSave2 = resolve;
+          });
+        }
+        return { saved: true };
+      },
+    };
+
+    poller = new AgentUsagePoller(deps);
+    poller.setEnabled(true, input);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(saves).toBe(2);
+
+    // Let the last save settle while switched off: must not mark hasPolledWhenEnabled or bump rev.
+    releaseSave2();
+    await poller.waitForIdle();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(poller.statusSnapshot()).toMatchObject({
+      enabled: false,
+      hasPolledWhenEnabled: false,
+    });
+    expect(poller.revision()).toBe(revAfterOff);
+
+    // Also verify that if a new poll finished while an older save was still unwinding, the stale
+    // pass never deletes t2 from recordByAddress when its pending save resolves afterwards.
+    let releaseStaleSave: () => void = () => {};
+    let savesRound2 = 0;
+    let execRound2 = 0;
+    const poller2 = new AgentUsagePoller({
+      ...deps,
+      exec: () => {
+        execRound2 += 1;
+        return Promise.resolve({
+          code: 0,
+          stderr: '',
+          stdout:
+            execRound2 === 1
+              ? `101 ${nowMs} 10 100 ${nowMs}:1:1:1 ${mid - 30_000}:t9,${mid + 30_000}:t9 1\n`
+              : `101 ${nowMs} 10 100 ${nowMs}:1:1:1 - 1\n102 ${nowMs} 30 100 ${nowMs}:2:2:2 - 1\n`,
+        });
+      },
+      mergeAndSaveHistoryDay: async () => {
+        savesRound2 += 1;
+        if (savesRound2 === 1) {
+          poller2.setEnabled(false, input);
+          poller2.setEnabled(true, input);
+          await poller2.waitForIdle();
+          await new Promise<void>((resolve) => {
+            releaseStaleSave = resolve;
+          });
+        }
+        return { saved: true };
+      },
+    });
+    poller2.setEnabled(true, input);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(poller2.overlaysAt(nowMs)?.get('t2')?.contextUsed).toBe(30);
+    releaseStaleSave();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(poller2.overlaysAt(nowMs)?.get('t2')?.contextUsed).toBe(30);
+
+    poller.close();
+    poller2.close();
   });
 });
