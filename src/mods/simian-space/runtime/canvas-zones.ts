@@ -61,6 +61,16 @@ export function buildFrameContext(params: {
 }): FrameContext {
   const { nav, snapshot, index, loader, viewportWidth, viewportHeight, nowMs } = params;
   const cam = cameraFields(nav.camera);
+  const budget = computeCanvasBudget(
+    viewportWidth,
+    viewportHeight,
+    nav.selection.kind !== 'none',
+    INSPECTOR_W,
+  );
+  // The shell's 320 px planning minimum can exceed the physical space beside the rail.
+  if (cam.tab === 'agents') {
+    budget.canvasWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
+  }
   return {
     t: uiTokens(),
     nav,
@@ -73,12 +83,7 @@ export function buildFrameContext(params: {
     eventsPresentation: eventsModePresentation(snapshot.mode, {
       hasUnknownStatus: index.hasUnknownStatus,
     }),
-    budget: computeCanvasBudget(
-      viewportWidth,
-      viewportHeight,
-      nav.selection.kind !== 'none',
-      INSPECTOR_W,
-    ),
+    budget,
     nowMs,
   };
 }
@@ -127,6 +132,8 @@ export function renderActiveCanvasZone(
   frame: FrameContext,
   deps: {
     focusedAgentId: string | null;
+    rememberedAgentId: string | null;
+    browseAgent: (id: string) => void;
     handles: ViewHandles;
     snapshots: SnapshotStore;
     worldPaths?: readonly string[];
@@ -174,7 +181,18 @@ export function renderActiveCanvasZone(
           canvasWidth: budget.canvasWidth,
           canvasHeight: budget.canvasHeight,
           reducedMotion: nav.reducedMotion,
-          select: deps.handlers.secondary.onClickAgentRow,
+          rememberedBodyId: deps.rememberedAgentId,
+          navigate: (id, inspect, cx) => {
+            const row = index.orderedBodies.findIndex((body) => body.id === id);
+            if (row < 0) return;
+            deps.handles.agentsScroll?.scroll_to_item(row);
+            if (inspect || nav.selection.kind === 'body') {
+              deps.handlers.secondary.onClickAgentRow(id, cx);
+            } else {
+              deps.browseAgent(id);
+              cx.notify();
+            }
+          },
         }),
         t,
         index,

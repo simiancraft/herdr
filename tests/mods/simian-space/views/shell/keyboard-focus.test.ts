@@ -54,7 +54,7 @@ function findNodes(root: RecordedNode, pred: (n: RecordedNode) => boolean): Reco
   return out;
 }
 
-function seedLiveFleet(addresses: readonly string[]): void {
+function seedLiveFleet(addresses: readonly string[], name?: string): void {
   herdrMock.machines = () => [{ name: null, layout: 'ready' }];
   herdrMock.spaces = () => [
     {
@@ -74,7 +74,7 @@ function seedLiveFleet(addresses: readonly string[]): void {
       address,
       state: 'live',
       status: i === 0 ? 'blocked' : 'working',
-      name: `Agent ${address}`,
+      name: name ?? `Agent ${address}`,
       title: `Agent ${address}`,
       cwd: '/work/alpha',
       labels: { 'herdr.space': 'sp-1' },
@@ -149,6 +149,8 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
 
       // 2. Every clickable id in the rendered tree is in the path (or explicit exclusion list with reason)
       const EXCLUSIONS: ReadonlyMap<string, string> = new Map([
+        ['agent-strip-previous', 'Previous planet is reachable through the keyboard roster'],
+        ['agent-strip-next', 'Next planet is reachable through the keyboard roster'],
         [
           'agents-list',
           'virtual list container; individual rows are in canvas:agents-roster by body id',
@@ -298,6 +300,90 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       expect(findNodes(root, (n) => n.idName === 'keyboard-focus-mark')).toHaveLength(0);
     } finally {
       overlay.close(cx);
+    }
+  });
+
+  test('carousel follows roster identity across navigation, live reordering, and removal', () => {
+    seedLiveFleet(['t1', 't2', 't3', 't4', 't5']);
+    herdrMock.props = () => ({ tab: 'agents' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      root.onSizeChange?.({ width: 400, height: 760 }, cx);
+      root = view.render();
+      const position = () => collectText(findById(root, 'agent-strip-position') as RecordedNode);
+      expect(position()).toEqual(['1 / 5']);
+      expect(findById(root, 'agent-strip-previous')?.onClick).toBeNull();
+      expect(findById(root, 'agent-tile-planet:t2')).toBeNull();
+      findById(root, 'agent-strip-next')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(position()).toEqual(['2 / 5']);
+      expect(findById(root, 'agent-tile-planet:t2')).not.toBeNull();
+      expect(findById(root, 'act-peek')).toBeNull();
+      expect(scrollMock.laneScrollToCalls.at(-1)?.index).toBe(1);
+      seedLiveFleet(['t3', 't4', 't1', 't5', 't2']);
+      root = view.render();
+      expect(position()).toEqual(['5 / 5']);
+      expect(findById(root, 'agent-strip-next')?.onClick).toBeNull();
+      expect(findById(root, 'agent-tile-planet:t2')).not.toBeNull();
+      findById(root, 'agent-strip-previous')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(position()).toEqual(['4 / 5']);
+      findById(root, 'agents-list')?.onItemClick?.('planet:t3', cx);
+      root = view.render();
+      expect(position()).toEqual(['1 / 5']);
+      expect(findById(root, 'agent-tile-planet:t3')).not.toBeNull();
+      findById(root, 'agent-strip-next')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(position()).toEqual(['2 / 5']);
+      expect(findById(root, 'act-peek')).not.toBeNull();
+      seedLiveFleet(['t1']);
+      root = view.render();
+      expect(findById(root, 'agent-strip-next')).toBeNull();
+      expect(findById(root, 'agent-tile-planet:t1')).not.toBeNull();
+      seedLiveFleet([]);
+      expect(findById(view.render(), 'agent-strip')).toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('narrow cards retain the full long agent label in a tooltip', () => {
+    const label = 'Long agent name '.repeat(10).trim();
+    seedLiveFleet(['t123'], label);
+    herdrMock.props = () => ({ tab: 'agents' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      view.render().onSizeChange?.({ width: 400, height: 760 }, cx);
+      const tile = findById(view.render(), 'agent-tile-planet:t123') as RecordedNode;
+      expect(findNodes(tile, (node) => node.tooltipText?.includes(label) === true)).toHaveLength(1);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('agent card and moon clicks reveal their own roster rows and open the inspector', () => {
+    herdrMock.props = () => ({ tab: 'agents', demo: true });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      findById(root, 'agent-satellite-moon-schema')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(scrollMock.laneScrollToCalls.at(-1)?.index).toBe(1);
+      expect(findById(root, 'agent-tile-planet-arch')).not.toBeNull();
+      expect(findById(root, 'act-peek')).not.toBeNull();
+      findById(root, 'agent-tile-planet-arch')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(scrollMock.laneScrollToCalls.at(-1)?.index).toBe(0);
+      expect(findById(root, 'act-peek')).not.toBeNull();
+    } finally {
+      view.close(cx);
     }
   });
 

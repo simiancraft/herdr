@@ -25,6 +25,7 @@ export interface AgentsRosterListProps {
   readonly nowMs: number;
   readonly layout: AgentRowLayout;
   readonly showContextCol: boolean;
+  readonly stacked?: boolean;
   readonly onClickAgentRow: (bodyId: string, cx: Context) => void;
 }
 
@@ -64,6 +65,7 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
         nowMs,
         layout,
         showContextCol,
+        stacked: props.stacked === true,
       }),
   });
 }

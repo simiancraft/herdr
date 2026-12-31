@@ -44,6 +44,7 @@ export interface AgentRowProps {
   readonly nowMs: number;
   readonly layout: AgentRowLayout;
   readonly showContextCol: boolean;
+  readonly stacked?: boolean;
 }
 
 /** Renders one row in the Agents priority roster in either compact card or wide table layout. */
@@ -70,6 +71,13 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
     ariaRole: 'row' as const,
     interactive: true,
   };
+
+  if (isCard && props.stacked) {
+    return listItem(t, {
+      ...rowOptions,
+      titleZone: v_flex().w_full().gap(SPACE.s2).child(name.flex_none()).child(badge).child(now),
+    });
+  }
 
   if (isCard) {
     return listItem(t, {
