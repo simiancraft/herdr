@@ -106,6 +106,10 @@ export class RegisteredBoards {
     });
   }
 
+  reader(id: string) {
+    return this.boards.get(id)?.entry.machine;
+  }
+
   select(id: string | null) {
     if (id !== null && !this.boards.has(id)) return;
     if (this.selected === id) return;

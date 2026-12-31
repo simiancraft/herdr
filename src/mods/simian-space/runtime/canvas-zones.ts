@@ -340,6 +340,7 @@ export function renderActiveInspectorZone(
     snapshots: SnapshotStore;
     explorer?: Explorer;
     agentsView?: AgentRosterView;
+    issue?: import('../model/factory/issue.ts').IssueReading | null;
     inspectorHandlers: ActiveZoneHandlers['inspector'];
   },
 ): NativeElement | null {
@@ -358,6 +359,7 @@ export function renderActiveInspectorZone(
 
   const view = deps.agentsView;
   return renderInspector({
+    issue: deps.issue ?? null,
     flow:
       view && !isReplay
         ? (body) =>

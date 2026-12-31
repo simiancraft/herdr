@@ -770,6 +770,14 @@ export async function installKitStandin(): Promise<void> {
   await mock.module('gpui-base', () => ({
     h_flex: mk('h_flex'),
     v_flex: mk('v_flex'),
+    TextView: {
+      markdown: (id: string, markdown: string) => {
+        const node = createNode('TextView');
+        node.idName = id;
+        appendChild(node, markdown);
+        return node;
+      },
+    },
     Input: { new: mk('Input') },
     NumberInput: { new: mk('NumberInput') },
     Textarea: { new: mk('Textarea') },
