@@ -1,18 +1,14 @@
 /**
  * Host GPUI text-entry adapter bridge (`renderHostedInputEditor`, `renderHostedTextareaEditor`).
  *
- * Enforces GPUI's live-host rule (`InputState.new` and `TextareaState.new` are NEVER
- * called during `render`):
- * - Uses an explicit pre-allocated `InputState` / `TextareaState` from `View.init()` when
- *   supplied, or looks up an already-retained handle from `KitHost` (`getInputState` /
- *   `getTextareaState`).
- * - Before activation (or when disabled / rendered without a live handle), renders a
- *   token-styled text preview showing placeholder ink, masked bullets, active selection
- *   highlight, and a visible caret bar when focused.
- * - On pointer activation (`on_mouse_down`, an event context where GPUI permits `.new()`),
- *   lazily allocates and retains the native state on `KitHost`, wires `change`, `submit`,
- *   `focus`, and `blur` listeners once via WeakMap guards, focuses the native editor, and
- *   triggers `cx.notify()` so subsequent frames mount `Input.new(state)` / `Textarea.new(state)`.
+ * Enforces GPUI's live-host render rules:
+ * - `InputState.new`, `TextareaState.new`, `set_selected_range`, `replace`,
+ *   `replace_with_token`, and `replace_range_with_token` are NEVER called during `render`.
+ * - While a native editor is active and focused, it owns the caret and selection; the kit
+ *   reads `state.selected_range()` on native `change`, `focus`, `blur`, and `submit` events.
+ * - Explicit kit selection requests (such as `selectAll`, `setSelection`, `defaultSelection`,
+ *   or a combobox/autocomplete completion) carry a monotonic request id and are applied once
+ *   from an event handler or task, never repeated by subsequent renders.
  */
 
 import {
@@ -28,8 +24,22 @@ import type { KitTokens } from '../skins/tokens.ts';
 import type { KitHost } from './host.ts';
 import { recordElementTabStops } from './tab-order.ts';
 
+interface HostedSelectionRequest {
+  readonly id: number;
+  readonly range: readonly [number, number];
+}
+
+interface HostedSelectionSource {
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly read: () => {
+    readonly value: string;
+    readonly request: HostedSelectionRequest | null;
+  };
+}
+
 interface HostedEditorCallbacks {
   readonly onValueChange: (next: string) => void;
+  readonly onSelectionChange?: ((range: readonly [number, number]) => void) | undefined;
   readonly onSubmit?: ((modifiers: { readonly shift: boolean }) => void) | undefined;
   readonly onFocusChange?: ((focused: boolean) => void) | undefined;
 }
@@ -57,7 +67,12 @@ export interface HostedInputEditorOptions extends HostedEditorCallbacks, HostedE
   readonly step?: number | null | undefined;
   readonly min?: number | null | undefined;
   readonly max?: number | null | undefined;
+  /** Visual selection range for the pre-activation preview line only. */
   readonly selectionRange?: readonly [number, number] | undefined;
+  /** One-shot kit selection request applied only in event handlers or tasks. */
+  readonly selectionRequest?: HostedSelectionRequest | undefined;
+  /** Reactive store bridge so imperative event-handler selection requests apply immediately. */
+  readonly selectionSource?: HostedSelectionSource | undefined;
 }
 
 export interface HostedTextareaEditorOptions extends HostedEditorCallbacks, HostedEditorVisuals {
@@ -73,19 +88,63 @@ export interface HostedTextareaEditorOptions extends HostedEditorCallbacks, Host
   readonly rows?: number | undefined;
   readonly autoGrow?: readonly [number, number] | undefined;
   readonly softWrap?: boolean | undefined;
+  /** Visual selection range for the pre-activation preview line only. */
   readonly selectionRange?: readonly [number, number] | undefined;
+  /** One-shot kit selection request applied only in event handlers or tasks. */
+  readonly selectionRequest?: HostedSelectionRequest | undefined;
+  /** Reactive store bridge so imperative event-handler selection requests apply immediately. */
+  readonly selectionSource?: HostedSelectionSource | undefined;
 }
 
 interface WiredBinding {
   syncing: boolean;
   readOnly: boolean;
   committedValue: string;
+  appliedSelectionRequestId: number;
+  pendingSelectionRequest: HostedSelectionRequest | null;
+  selectionSourceSub: ((listener: () => void) => () => void) | null;
+  unsubscribeSelectionSource: (() => void) | null;
+  selectionSourceRead: HostedSelectionSource['read'] | undefined;
   onValueChange: (next: string) => void;
+  onSelectionChange: ((range: readonly [number, number]) => void) | undefined;
   onSubmit: ((modifiers: { readonly shift: boolean }) => void) | undefined;
   onFocusChange: ((focused: boolean) => void) | undefined;
 }
 
 const WIRED_INPUT_STATES = new WeakMap<object, WiredBinding>();
+
+/**
+ * Builds a `HostedSelectionSource` that observes a `TextEntryStateSlice` store so
+ * imperative selection requests (`selectAll`, `setSelection`, completions) apply
+ * immediately inside the originating event handler or task.
+ */
+export function createHostedSelectionSource<
+  State extends {
+    readonly selectionStart: number;
+    readonly selectionEnd: number;
+    readonly selectionRequestId: number;
+  },
+>(
+  instance: {
+    readonly subscribe: (listener: () => void) => () => void;
+    readonly getState: () => State;
+  },
+  readValue: (state: State) => string,
+): HostedSelectionSource {
+  return {
+    subscribe: instance.subscribe,
+    read: () => {
+      const cur = instance.getState();
+      return {
+        value: readValue(cur),
+        request:
+          cur.selectionRequestId > 0
+            ? { id: cur.selectionRequestId, range: [cur.selectionStart, cur.selectionEnd] }
+            : null,
+      };
+    },
+  };
+}
 
 /**
  * Renders a single-line hosted editor (`Input.new(state)`) or a pre-activation
@@ -109,7 +168,7 @@ export function renderHostedInputEditor(options: HostedInputEditorOptions): Nati
             placeholder,
             value: options.value,
           });
-        syncInputState(state, options);
+        syncInputStateInEvent(state, options);
         host.focusEditorPart(address);
         state.focus();
         options.onFocusChange?.(true);
@@ -123,7 +182,7 @@ export function renderHostedInputEditor(options: HostedInputEditorOptions): Nati
   }
 
   if (activeState !== undefined && !disabled) {
-    syncInputState(activeState, options);
+    syncInputStateForRender(activeState, options);
     const liveEl = h_flex()
       .id(options.id)
       .flex_1()
@@ -145,7 +204,7 @@ export function renderHostedInputEditor(options: HostedInputEditorOptions): Nati
         placeholder,
         value: options.value,
       });
-      syncInputState(created, options);
+      syncInputStateInEvent(created, options);
       host.focusEditorPart(address);
       host.recordInteraction(address, 'pointer');
       created.focus();
@@ -183,7 +242,7 @@ export function renderHostedTextareaEditor(options: HostedTextareaEditorOptions)
             value: options.value,
             rows: options.rows,
           });
-        syncTextareaState(state, options);
+        syncTextareaStateInEvent(state, options);
         host.focusEditorPart(address);
         state.focus();
         options.onFocusChange?.(true);
@@ -197,7 +256,7 @@ export function renderHostedTextareaEditor(options: HostedTextareaEditorOptions)
   }
 
   if (activeState !== undefined && !disabled) {
-    syncTextareaState(activeState, options);
+    syncTextareaStateForRender(activeState, options);
     const liveEl = div()
       .id(options.id)
       .w_full()
@@ -219,7 +278,7 @@ export function renderHostedTextareaEditor(options: HostedTextareaEditorOptions)
         value: options.value,
         rows: options.rows,
       });
-      syncTextareaState(created, options);
+      syncTextareaStateInEvent(created, options);
       host.focusEditorPart(address);
       host.recordInteraction(address, 'pointer');
       created.focus();
@@ -241,15 +300,20 @@ function ensureWiredState(
   options: HostedEditorCallbacks & {
     readonly value: string;
     readonly readOnly?: boolean | undefined;
+    readonly selectionRequest?: HostedSelectionRequest | undefined;
+    readonly selectionSource?: HostedSelectionSource | undefined;
   },
 ): WiredBinding {
   const existing = WIRED_INPUT_STATES.get(state);
   if (existing !== undefined) {
     existing.readOnly = options.readOnly === true;
     existing.committedValue = options.value;
+    existing.pendingSelectionRequest = options.selectionRequest ?? null;
     existing.onValueChange = options.onValueChange;
+    existing.onSelectionChange = options.onSelectionChange;
     existing.onSubmit = options.onSubmit;
     existing.onFocusChange = options.onFocusChange;
+    wireSelectionSource(state, existing, options.selectionSource);
     return existing;
   }
 
@@ -257,11 +321,18 @@ function ensureWiredState(
     syncing: false,
     readOnly: options.readOnly === true,
     committedValue: options.value,
+    appliedSelectionRequestId: 0,
+    pendingSelectionRequest: options.selectionRequest ?? null,
+    selectionSourceSub: null,
+    unsubscribeSelectionSource: null,
+    selectionSourceRead: undefined,
     onValueChange: options.onValueChange,
+    onSelectionChange: options.onSelectionChange,
     onSubmit: options.onSubmit,
     onFocusChange: options.onFocusChange,
   };
   WIRED_INPUT_STATES.set(state, binding);
+  wireSelectionSource(state, binding, options.selectionSource);
 
   state.on('change', (_ev: InputEvent, cx: Context) => {
     if (binding.syncing) return;
@@ -276,13 +347,17 @@ function ensureWiredState(
       return;
     }
     const next = state.value();
+    const sel = state.selected_range();
     binding.committedValue = next;
     host?.recordInteraction(address, 'keyboard');
     binding.onValueChange(next);
+    binding.onSelectionChange?.([sel.start, sel.end]);
     cx.notify();
   });
 
   state.on('submit', (ev: InputEvent, cx: Context) => {
+    const sel = state.selected_range();
+    binding.onSelectionChange?.([sel.start, sel.end]);
     host?.recordInteraction(address, 'keyboard');
     binding.onSubmit?.({ shift: ev.shift === true });
     cx.notify();
@@ -290,11 +365,16 @@ function ensureWiredState(
 
   state.on('focus', (_ev: InputEvent, cx: Context) => {
     host?.focusEditorPart(address);
+    applyPendingSelectionInEvent(state, binding, binding.pendingSelectionRequest);
+    const sel = state.selected_range();
+    binding.onSelectionChange?.([sel.start, sel.end]);
     binding.onFocusChange?.(true);
     cx.notify();
   });
 
   state.on('blur', (_ev: InputEvent, cx: Context) => {
+    const sel = state.selected_range();
+    binding.onSelectionChange?.([sel.start, sel.end]);
     host?.blurPart(address);
     binding.onFocusChange?.(false);
     cx.notify();
@@ -303,7 +383,49 @@ function ensureWiredState(
   return binding;
 }
 
-function syncInputState(state: InputState, options: HostedInputEditorOptions): void {
+function wireSelectionSource(
+  state: InputState | TextareaState,
+  binding: WiredBinding,
+  source: HostedSelectionSource | undefined,
+): void {
+  binding.selectionSourceRead = source?.read;
+  const nextSub = source?.subscribe ?? null;
+  if (binding.selectionSourceSub === nextSub) return;
+  binding.unsubscribeSelectionSource?.();
+  binding.unsubscribeSelectionSource = null;
+  binding.selectionSourceSub = nextSub;
+  if (nextSub === null) return;
+  binding.unsubscribeSelectionSource = nextSub(() => {
+    const snap = binding.selectionSourceRead?.();
+    if (snap === undefined || snap.request === null) return;
+    if (snap.request.id <= binding.appliedSelectionRequestId) return;
+    if (state.value() !== snap.value) {
+      binding.syncing = true;
+      try {
+        state.set_value(snap.value);
+      } finally {
+        binding.syncing = false;
+      }
+    }
+    applyPendingSelectionInEvent(state, binding, snap.request);
+  });
+}
+
+function applyPendingSelectionInEvent(
+  state: InputState | TextareaState,
+  binding: WiredBinding,
+  request: HostedSelectionRequest | null,
+): void {
+  if (request === null || request.id <= binding.appliedSelectionRequestId) return;
+  const [start, end] = clampSelection(state.value().length, request.range);
+  state.set_selected_range({ start, end });
+  binding.appliedSelectionRequestId = request.id;
+}
+
+function syncInputStateForRender(
+  state: InputState,
+  options: HostedInputEditorOptions,
+): WiredBinding {
   const binding = ensureWiredState(state, options.host, options.address, options);
   if (state.value() !== options.value) {
     binding.syncing = true;
@@ -324,13 +446,20 @@ function syncInputState(state: InputState, options: HostedInputEditorOptions): v
   if (options.max !== undefined) {
     state.set_max(options.max);
   }
-  if (options.selectionRange !== undefined) {
-    const [start, end] = clampSelection(options.value.length, options.selectionRange);
-    state.set_selected_range({ start, end });
-  }
+  return binding;
 }
 
-function syncTextareaState(state: TextareaState, options: HostedTextareaEditorOptions): void {
+function syncInputStateInEvent(state: InputState, options: HostedInputEditorOptions): void {
+  const binding = syncInputStateForRender(state, options);
+  applyPendingSelectionInEvent(state, binding, options.selectionRequest ?? null);
+  const sel = state.selected_range();
+  options.onSelectionChange?.([sel.start, sel.end]);
+}
+
+function syncTextareaStateForRender(
+  state: TextareaState,
+  options: HostedTextareaEditorOptions,
+): WiredBinding {
   const binding = ensureWiredState(state, options.host, options.address, options);
   if (state.value() !== options.value) {
     binding.syncing = true;
@@ -346,10 +475,17 @@ function syncTextareaState(state: TextareaState, options: HostedTextareaEditorOp
     state.set_rows(options.rows);
   }
   state.set_soft_wrap(options.softWrap !== false);
-  if (options.selectionRange !== undefined) {
-    const [start, end] = clampSelection(options.value.length, options.selectionRange);
-    state.set_selected_range({ start, end });
-  }
+  return binding;
+}
+
+function syncTextareaStateInEvent(
+  state: TextareaState,
+  options: HostedTextareaEditorOptions,
+): void {
+  const binding = syncTextareaStateForRender(state, options);
+  applyPendingSelectionInEvent(state, binding, options.selectionRequest ?? null);
+  const sel = state.selected_range();
+  options.onSelectionChange?.([sel.start, sel.end]);
 }
 
 function renderPreviewLine(

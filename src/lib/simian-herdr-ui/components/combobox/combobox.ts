@@ -22,7 +22,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { renderHostedInputEditor } from '../../adapter/text-host.ts';
+import { createHostedSelectionSource, renderHostedInputEditor } from '../../adapter/text-host.ts';
 import {
   createPopup,
   initialPopupState,
@@ -150,6 +150,7 @@ interface ComboboxApi
   readonly handleKeyDown: (event: KitKeyEvent) => boolean;
   readonly handleOutsidePress: () => boolean;
   readonly setFocused: (focused: boolean) => void;
+  readonly syncNativeSelection: (start: number, end?: number) => readonly [number, number];
 }
 
 export type ComboboxController = ControllerHandle<ComboboxApi>;
@@ -433,14 +434,16 @@ export const comboboxPrimitive = definePrimitive({
         }
         return moveHighlight(event.key === 'ArrowDown' ? 'next' : 'prev');
       }
-      if ((event.key === 'Home' || event.key === 'End') && popup.isOpen()) {
+      if ((event.key === 'Home' || event.key === 'End') && popup.isOpen() && !s.hasNativeEditor) {
         event.stopPropagation();
         return moveHighlight(event.key === 'Home' ? 'first' : 'last');
       }
       if (event.key === 'Enter') {
+        if (s.hasNativeEditor) return false;
         event.stopPropagation();
         return !s.readOnly && commitHighlighted('keyboard');
       }
+      if (s.hasNativeEditor) return false;
       const before = textEntry.getValue();
       const handled = textEntry.handleKeyDown(event);
       if (handled && textEntry.getValue() !== before) {
@@ -474,6 +477,7 @@ export const comboboxPrimitive = definePrimitive({
       handleKeyDown,
       handleOutsidePress: () => dismissAndRevert(popup.handleOutsidePress(), 'pointer'),
       setFocused: textEntry.setFocused,
+      syncNativeSelection: textEntry.syncNativeSelection,
     };
   },
   slots: (slot) => {
@@ -732,8 +736,16 @@ export function renderCombobox(
     readOnly: s.readOnly,
     focused: isFocused,
     selectionRange: [s.selectionStart, s.selectionEnd],
+    selectionRequest:
+      s.selectionRequestId > 0
+        ? { id: s.selectionRequestId, range: [s.selectionStart, s.selectionEnd] }
+        : undefined,
+    selectionSource: createHostedSelectionSource(instance, (cur) => cur.inputValue),
     onValueChange: (next) => {
       instance.api.setInputValue(next, 'keyboard');
+    },
+    onSelectionChange: ([start, end]) => {
+      instance.api.syncNativeSelection(start, end);
     },
     onSubmit: () => {
       instance.api.commitHighlighted('keyboard');

@@ -313,28 +313,32 @@ export const tokenInputPrimitive = definePrimitive({
         const s = context.store.get();
         const ch = event.keyChar ?? event.key;
         if (event.key === 'Enter' && s.delimiters.includes('Enter')) {
+          if (s.hasNativeEditor) return;
           event.stopPropagation();
           commitDraft('keyboard');
           return;
         }
         if (ch.length === 1 && charDelimitersOf(s.delimiters).includes(ch)) {
+          if (s.hasNativeEditor) return;
           event.stopPropagation();
           commitDraft('keyboard');
           return;
         }
         if (event.key === 'Backspace') {
-          event.stopPropagation();
           const curDraft = change.latest('inputValue');
           if (curDraft.length === 0) {
+            event.stopPropagation();
             const curTokens = change.latest('tokens');
             if (curTokens.length > 0) {
               removeAt(curTokens.length - 1, { reason: 'backspace', source: 'keyboard' });
             }
-          } else {
+          } else if (!s.hasNativeEditor) {
+            event.stopPropagation();
             setInputValue(curDraft.slice(0, -1), 'keyboard');
           }
           return;
         }
+        if (s.hasNativeEditor) return;
         if (
           ch.length === 1 &&
           !event.modifiers.control &&

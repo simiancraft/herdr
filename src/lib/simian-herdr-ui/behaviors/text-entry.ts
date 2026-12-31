@@ -48,6 +48,8 @@ export interface TextEntryStateSlice {
   readonly maxLength: number | null;
   readonly selectionStart: number;
   readonly selectionEnd: number;
+  /** Monotonic counter incremented only when the kit explicitly requests a selection change. */
+  readonly selectionRequestId: number;
   readonly focused: boolean;
 }
 
@@ -65,6 +67,8 @@ export interface TextEntryBehavior {
     details?: ChangeDispatchOptions<TextEntryChangeReason>,
   ) => boolean;
   readonly setSelection: (start: number, end?: number) => readonly [number, number];
+  /** Mirrors the native editor's caret/selection into store state without requesting a native mutation. */
+  readonly syncNativeSelection: (start: number, end?: number) => readonly [number, number];
   readonly selectAll: () => readonly [number, number];
   readonly insertText: (text: string, source?: ChangeSource) => boolean;
   readonly clear: (source?: ChangeSource) => boolean;
@@ -104,6 +108,7 @@ export function initialTextEntryState(options: TextEntryOptions): TextEntryState
     maxLength: normalizeMaxLength(options.maxLength),
     selectionStart,
     selectionEnd,
+    selectionRequestId: options.defaultSelection !== undefined ? 1 : 0,
     focused: false,
   };
 }
@@ -171,6 +176,17 @@ export function createTextEntry<
 
   const setSelection = (start: number, end = start): readonly [number, number] => {
     const [s, e] = clampTextSelection(getValue().length, [start, end]);
+    const nextRequestId = context.store.get().selectionRequestId + 1;
+    context.store.set({
+      selectionStart: s,
+      selectionEnd: e,
+      selectionRequestId: nextRequestId,
+    } as unknown as Partial<State>);
+    return [s, e];
+  };
+
+  const syncNativeSelection = (start: number, end = start): readonly [number, number] => {
+    const [s, e] = clampTextSelection(getValue().length, [start, end]);
     context.store.set({ selectionStart: s, selectionEnd: e } as unknown as Partial<State>);
     return [s, e];
   };
@@ -183,14 +199,23 @@ export function createTextEntry<
     const maxLen = context.store.get().maxLength;
     const singleOrMulti = multiline ? rawNext : rawNext.replace(/[\r\n]+/g, ' ');
     const clipped = clipToMaxLength(singleOrMulti, maxLen ?? undefined);
+    const reason = details?.reason ?? 'input';
     const committed = change('value', clipped as State['value'], {
-      reason: details?.reason ?? 'input',
+      reason,
       source: details?.source,
     });
     if (committed) {
       const nextVal = change.latest('value');
       const [s, e] = clampTextSelection(nextVal.length, [nextVal.length, nextVal.length]);
-      context.store.set({ selectionStart: s, selectionEnd: e } as unknown as Partial<State>);
+      const requestNativeCaret =
+        details?.source !== 'keyboard' || reason === 'reset' || reason === 'clear';
+      context.store.set({
+        selectionStart: s,
+        selectionEnd: e,
+        ...(requestNativeCaret
+          ? { selectionRequestId: context.store.get().selectionRequestId + 1 }
+          : {}),
+      } as unknown as Partial<State>);
     }
     return committed;
   };
@@ -214,6 +239,9 @@ export function createTextEntry<
       context.store.set({
         selectionStart: caret,
         selectionEnd: caret,
+        ...(source !== 'keyboard'
+          ? { selectionRequestId: context.store.get().selectionRequestId + 1 }
+          : {}),
       } as unknown as Partial<State>);
     }
     return committed;
@@ -333,6 +361,7 @@ export function createTextEntry<
     isUnavailable,
     setValue,
     setSelection,
+    syncNativeSelection,
     selectAll: () => setSelection(0, getValue().length),
     insertText: (text: string, source: ChangeSource = 'programmatic') =>
       replaceSelection(text, 'input', source),
