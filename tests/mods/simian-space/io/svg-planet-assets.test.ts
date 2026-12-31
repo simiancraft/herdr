@@ -20,6 +20,7 @@ import {
   buildSeededWorldPage,
 } from '../../../../src/mods/simian-space/model/body/world-for.ts';
 import { herdrMock, importMod, installKitStandin, resetHerdrMock } from '../kit-standin.ts';
+import { until } from '../settle.ts';
 
 await installKitStandin();
 
@@ -238,9 +239,12 @@ describe('SvgPlanetAssetStore', () => {
 
     store2.cleanupTurningFrames();
     store2.cleanupTurningLoadFrames();
-    await new Promise((r) => setTimeout(r, 25));
-
     const planetsDir = join(home, 'data', 'simian-space', 'planets');
+    // The cleanup unlinks are not awaited by the store, so wait for the files to go.
+    await until(
+      () => !readdirSync(planetsDir).some((n) => n.startsWith('turn-') || n.startsWith('tload-')),
+      'turning frames unlinked',
+    );
     const remaining = readdirSync(planetsDir);
     expect(remaining.filter((n) => n.startsWith('turn-') || n.startsWith('tload-'))).toHaveLength(
       0,
