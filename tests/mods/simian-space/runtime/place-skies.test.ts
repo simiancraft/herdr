@@ -34,6 +34,15 @@ const { PlaceSkies } = await importMod<{
     store: PlaceStore,
     visible: () => boolean,
   ) => {
+    present: (
+      reduced: boolean,
+      snapshot: SimianSpaceSnapshot,
+      camera: Camera,
+    ) => {
+      path: string | null;
+      overlays: readonly { id: number; active: boolean; mounted: (cx: unknown) => void }[];
+      loaded: (cx: unknown) => void;
+    };
     lookup: (
       snapshot: SimianSpaceSnapshot,
       camera: Camera,
@@ -161,6 +170,39 @@ test('render queues only, hidden or stale work is ignored, and failures retry on
   expect(n).toBe(3);
 });
 
+test('a second destination retains the native blend while reduced motion clears it immediately', async () => {
+  const snapshot = buildDemoSnapshot(1);
+  const home: Camera = { tab: 'universe', scale: 'all' };
+  const machineCamera: Camera = { tab: 'universe', scale: 'galaxy', machineId: 'north' };
+  let task: Promise<void> | undefined;
+  let notices = 0;
+  const cx = {
+    notify: () => {
+      notices++;
+    },
+    spawn: (run: (cx: unknown) => Promise<void>) => {
+      task = run(cx);
+    },
+  };
+  const skies = new PlaceSkies({ forPlace: () => Promise.resolve('north.svg') }, () => true);
+  skies.present(false, snapshot, machineCamera);
+  skies.flush(cx);
+  await task;
+  skies.present(false, snapshot, machineCamera).loaded(cx);
+  const arrival = skies.present(false, snapshot, machineCamera);
+  expect(arrival.overlays[0]?.active).toBe(false);
+  arrival.overlays[0]?.mounted(cx);
+  const reverse = skies.present(false, snapshot, home);
+  expect(reverse.overlays.length).toBe(2);
+  expect(reverse.overlays[0]?.id).toBe(arrival.overlays[0]?.id);
+  expect(reverse.overlays[0]?.active).toBe(true);
+  expect(reverse.overlays[1]?.active).toBe(false);
+  expect(skies.present(true, snapshot, home).overlays).toEqual([]);
+  const prior = notices;
+  reverse.overlays[1]?.mounted(cx);
+  expect(notices).toBe(prior);
+  skies.close();
+});
 test('new neighbors never change saved colors, quadrants, or overflow numbers after restart', () => {
   for (const kind of ['machine', 'factory', 'system'] as const) {
     const ids = ['red', 'blue', 'gold', 'green', 'silver', 'amber'];

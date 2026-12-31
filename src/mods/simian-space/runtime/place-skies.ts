@@ -1,10 +1,14 @@
 import type { Context } from 'gpui-kit';
+import type { SkyBlendLayer } from '../../../lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts';
 import type { SkyPlace } from '../../../lib/simian-herdr-ui/components/galactic-backdrop/place.ts';
+import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts';
 
 import { isWindowVisible } from '../io/herdr.ts';
 import { PlaceSkyStore } from '../io/place-skies.ts';
 import type { Camera } from '../model/nav/state.ts';
 import type { SimianSpaceSnapshot } from '../model/types.ts';
+
+const DURATION = simianSpaceTokens().motion.skyMs;
 
 interface Request {
   readonly snapshot: SimianSpaceSnapshot;
@@ -12,6 +16,10 @@ interface Request {
 }
 
 export class PlaceSkies {
+  private base: string | null = null;
+  private overlays: SkyBlendLayer[] = [];
+  private sequence = 0;
+  private cleanupAt = 0;
   private pending: Request | null = null;
   private key: string | null = null;
   private path: string | null = null;
@@ -27,6 +35,45 @@ export class PlaceSkies {
   ) {
     this.store = store;
     this.visible = visible;
+  }
+
+  /** Retain the actual native blend on interruption. A fourth target waits for a free layer. */
+  present(reduced: boolean, snapshot: SimianSpaceSnapshot, camera: Camera) {
+    const image = this.lookup(snapshot, camera);
+    const target = image?.path ?? null;
+    if (reduced || this.closed) {
+      this.base = target;
+      this.overlays = [];
+      this.cleanupAt = 0;
+    } else {
+      const last = this.overlays.at(-1);
+      const current = last ? last.path : this.base;
+      if (target !== current && this.overlays.length < 2) {
+        if (last && !last.active) this.overlays.pop();
+        const id = ++this.sequence;
+        this.overlays.push({
+          id,
+          path: target,
+          active: false,
+          duration: DURATION,
+          mounted: (cx) => this.start(id, cx),
+        });
+      }
+    }
+    return {
+      path: this.base,
+      overlays: this.overlays,
+      preload: image?.preload ?? null,
+      loaded: (cx: Context) => image?.loaded(cx),
+    };
+  }
+
+  private start(id: number, cx: Context) {
+    const top = this.overlays.at(-1);
+    if (this.closed || !top || id !== top.id || top.active || !this.visible()) return;
+    this.overlays = [...this.overlays.slice(0, -1), { ...top, active: true }];
+    this.cleanupAt = Date.now() + DURATION + 32;
+    cx.notify();
   }
 
   /** Render only queues the most recent destination. */
@@ -58,6 +105,15 @@ export class PlaceSkies {
   }
 
   flush(cx: Context): void {
+    const layer = this.overlays.at(-1);
+    if (layer && !this.closed && this.visible()) {
+      if (!layer.active) this.start(layer.id, cx);
+      else if (Date.now() >= this.cleanupAt) {
+        this.base = layer.path;
+        this.overlays = [];
+        cx.notify();
+      }
+    }
     const request = this.pending;
     if (!request || this.closed || this.loading || !this.visible()) return;
     this.loading = true;
@@ -94,6 +150,7 @@ export class PlaceSkies {
 
   close(): void {
     this.closed = true;
+    this.overlays = [];
     this.pending = null;
     this.path = null;
   }
