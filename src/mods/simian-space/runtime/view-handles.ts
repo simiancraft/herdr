@@ -21,6 +21,28 @@ export class ViewHandles {
   boardUrlInput: InputState | null = null;
   inspectorScroll: ScrollHandle | null = null;
   factoryScroll: ScrollHandle | null = null;
+  bandScroll: ScrollHandle | null = null;
+  private bandIndex = -1;
+  private bandWidth = 0;
+  private bandHovered = false;
+  private bandPending = false;
+  readonly hoverBand = (hovered: boolean) => {
+    this.bandHovered = hovered;
+  };
+
+  observeBand(index: number, width: number, visible: boolean) {
+    if (index < 0) {
+      if (!visible) this.bandHovered = false;
+      this.bandPending = false;
+    } else if (index !== this.bandIndex || width < this.bandWidth) this.bandPending = true;
+    this.bandIndex = index;
+    this.bandWidth = width;
+  }
+  revealBand() {
+    if (!this.bandPending || this.bandHovered || this.bandIndex < 0 || !this.bandScroll) return;
+    this.bandPending = false;
+    this.bandScroll.scroll_to_item(this.bandIndex);
+  }
   agentsScroll: VirtualListScrollHandle | null = null;
   laneScroll: VirtualListScrollHandle | null = null;
   private syncingFilter = false;
@@ -28,6 +50,7 @@ export class ViewHandles {
 
   init(callbacks: ViewHandleCallbacks): void {
     this.inspectorScroll = ScrollHandle.new();
+    this.bandScroll = ScrollHandle.new();
     this.factoryScroll = ScrollHandle.new();
     this.agentsScroll = VirtualListScrollHandle.new();
     this.laneScroll = VirtualListScrollHandle.new();
@@ -55,6 +78,8 @@ export class ViewHandles {
   close(): void {
     this.inspectorScroll?.release();
     this.inspectorScroll = null;
+    this.bandScroll?.release();
+    this.bandScroll = null;
     this.factoryScroll?.release();
     this.factoryScroll = null;
     this.agentsScroll?.release();

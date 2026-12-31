@@ -63,7 +63,7 @@ const AVAILABLE_SECTION_SET: ReadonlySet<SettingsSection> = new Set(
 );
 
 /** Default section opened when navigating to Settings without an explicit section. */
-export const DEFAULT_SETTINGS_SECTION: SettingsSection = 'components';
+export const DEFAULT_SETTINGS_SECTION: SettingsSection = 'factories';
 
 /** Returns the ordered sections that currently have content to display. */
 export function visibleSettingsSections(): readonly SettingsSectionSpec[] {

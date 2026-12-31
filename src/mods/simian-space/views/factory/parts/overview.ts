@@ -1,9 +1,10 @@
-import { h_flex, v_flex } from 'gpui-base';
+import { h_flex, type ScrollHandle, v_flex } from 'gpui-base';
 import { type Color, type Context, div, image, type NativeElement, svg } from 'gpui-kit';
 import { renderBarChart } from '../../../../../lib/simian-herdr-ui/components/bar-chart/bar-chart.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { factoryActivity, factoryLayout, phaseDisplay } from '../../../model/factory/activity.ts';
+import { activityChartOptions } from '../../../model/factory/activity-chart.ts';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
@@ -15,7 +16,6 @@ type Activity = ReturnType<typeof factoryActivity>;
 type Layout = ReturnType<typeof factoryLayout>;
 type Open = (id: string, cx: Context) => void;
 const tokens = simianSpaceTokens();
-const context = { tokens, skin: SIMIAN_SPACE_SKIN, density: 'compact' as const };
 
 export function renderFactoryOverview(
   t: UiTokens,
@@ -29,6 +29,8 @@ export function renderFactoryOverview(
   add: (cx: Context) => void,
   skies: ReadonlyMap<string, string> | undefined,
   selected: string | null,
+  handle: ScrollHandle | null,
+  hover: (inside: boolean) => void,
   detail: (height: number) => NativeElement,
 ) {
   const rows = factories.map((f) => factoryActivity(f, now));
@@ -55,6 +57,7 @@ export function renderFactoryOverview(
   }
   const band = v_flex()
     .id('factory-activity')
+    .on_hover(hover)
     .w_full()
     .flex_none()
     .h(layout.bandHeight)
@@ -66,6 +69,7 @@ export function renderFactoryOverview(
       scrollArea({
         axis: 'x',
         id: 'factory-activity-scroll',
+        handle,
         height: layout.cardHeight,
         gap: SPACE.s8,
         itemZones: charts,
@@ -214,27 +218,21 @@ function activityChart(
     .child(div().flex_1())
     .child(text(sum(history.closed), tight ? SIZE.body : SIZE.titleMd, tokens.colors.series2))
     .child(text('issues', SIZE.caption, t.textMuted));
-  const categories = Array.from({ length: 14 }, (_, i) => {
-    const date = new Date(now);
-    date.setDate(date.getDate() - 13 + i);
-    return String(date.getDate());
-  });
   return box.child(totals).child(
-    renderBarChart(context, {
-      id: `factory-bars-${f.id}`,
-      domainMax: maximum,
-      onBarClick: (_, cx) => choose(cx),
-      categories,
-      series: [
-        { id: 'merged', label: 'Merged PRs', values: history.merged },
-        { id: 'closed', label: 'Closed issues', values: history.closed },
-      ],
-      width: layout.column - 38,
-      height: layout.plot,
-      showValues: false,
-      showTooltip: false,
-      showLegend: false,
-    }),
+    renderBarChart(
+      { tokens, skin: SIMIAN_SPACE_SKIN, density: 'compact' },
+      {
+        ...activityChartOptions(
+          `factory-bars-${f.id}`,
+          now,
+          history,
+          layout.column - 38,
+          layout.plot,
+          maximum,
+        ),
+        onCategoryClick: (_, cx) => choose(cx),
+      },
+    ),
   );
 }
 

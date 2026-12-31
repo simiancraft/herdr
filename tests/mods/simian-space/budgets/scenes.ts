@@ -425,10 +425,10 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Left rail Factory card (wide)',
     scene: 'Left navigation rail on Factories tab showing multi-board Factory Scope card',
-    measuredElements: 65,
-    ceilingElements: 68,
-    measuredHostCalls: 359,
-    ceilingHostCalls: 362,
+    measuredElements: 106,
+    ceilingElements: 117,
+    measuredHostCalls: 948,
+    ceilingHostCalls: 1043,
     virtualViewport: null,
     render: () =>
       renderLeftRail({

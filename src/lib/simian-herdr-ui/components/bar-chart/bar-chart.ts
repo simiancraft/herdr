@@ -128,6 +128,12 @@ export interface BarChartRenderOptions extends BarChartOptions {
   readonly onBarClick?: ((hit: BarRectGeometry, cx: Context) => void) | undefined;
   /** Include this value when scaling sibling plots together. Larger observations still fit. */
   readonly domainMax?: number | undefined;
+  /** A baseline diamond distinguishes subpixel positive values from zero on grouped vertical plots. */
+  readonly markSubpixel?: boolean | undefined;
+  /** Commit anywhere within a category, taking precedence over onBarClick. */
+  readonly onCategoryClick?: ((index: number, cx: Context) => void) | undefined;
+  /** Native tooltips require one hit region per category and no script on pointer movement. */
+  readonly categoryTooltip?: ((index: number) => string) | undefined;
   readonly id: string;
   readonly density?: KitDensity | undefined;
   readonly focused?: boolean | undefined;
@@ -460,9 +466,13 @@ export function renderBarChart(
     instance: explicitInstance,
     onBarClick,
     domainMax,
+    markSubpixel,
+    categoryTooltip,
+    onCategoryClick,
     ...primOpts
   } = options;
-  if (onBarClick && primOpts.inspectOnHover === undefined) primOpts.inspectOnHover = false;
+  if ((onBarClick || categoryTooltip || onCategoryClick) && primOpts.inspectOnHover === undefined)
+    primOpts.inspectOnHover = false;
   const instance = mountPrimitive(barChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens = env.tokens;
@@ -497,6 +507,7 @@ export function renderBarChart(
     mode: state.mode,
     orientation: state.orientation,
     domainMax,
+    markSubpixel,
   });
   const seriesMeta = buildSeriesMeta(options.series);
   const activeIndex = state.activeCategoryIndex;
@@ -537,7 +548,29 @@ export function renderBarChart(
     overlayNodes: [...barVectorLayers, ...textOverlays],
   });
 
-  if (onBarClick) {
+  if (categoryTooltip || onCategoryClick) {
+    const vertical = state.orientation === 'vertical';
+    const step =
+      (vertical ? plotBox.width : plotBox.height) / Math.max(1, geom.categoryAnchors.length);
+    for (const { index } of geom.categoryAnchors) {
+      const region = div()
+        .id(`${options.id}-hint-${index}`)
+        .absolute()
+        .left(plotBox.x + (vertical ? step * index : 0))
+        .top(plotBox.y + (vertical ? 0 : step * index))
+        .w(vertical ? step : plotBox.width)
+        .h(vertical ? plotBox.height : step);
+      if (categoryTooltip) region.tooltip(categoryTooltip(index));
+      if (onCategoryClick)
+        region.cursor_pointer().on_click((_, cx) => {
+          cx.stop_propagation();
+          onCategoryClick(index, cx);
+        });
+      surfaceNode.child(region);
+    }
+  }
+
+  if (onBarClick && !onCategoryClick) {
     // Native clicks have no coordinates. Capture the hit on press, then let GPUI decide
     // whether the gesture becomes a click. One surface suffices for the entire chart.
     let pressed: BarRectGeometry | undefined;
@@ -932,6 +965,18 @@ function paintBarBatchLayer(
 function traceBarRect(builder: PathBuilder, bar: BarRectGeometry): void {
   const right = bar.x + bar.width;
   const bottom = bar.y + bar.height;
+  if (bar.diamond) {
+    const x = bar.x + bar.width / 2;
+    const y = bar.y + bar.height / 2;
+    const r = Math.min(2, bar.width / 2);
+    builder
+      .move_to(x, bar.y)
+      .line_to(x + r, y)
+      .line_to(x, bottom)
+      .line_to(x - r, y)
+      .close();
+    return;
+  }
   builder
     .move_to(bar.x, bar.y)
     .line_to(right, bar.y)
@@ -1117,30 +1162,33 @@ function appendVerticalCategoryOverlays(
   const capacity = Math.floor((surfaceWidth - plotBox.x) / X_CAT_LABEL_WIDTH);
   const selected = selectDecimatedCategoryAnchors(anchors, Math.min(MAX_CATEGORY_LABELS, capacity));
   const labelTop = Math.round(plotBox.y + plotBox.height + AXIS_LABEL_GAP);
-  const maxLabelLeft = Math.max(plotBox.x, surfaceWidth - X_CAT_LABEL_WIDTH);
-
+  const right = plotBox.x + plotBox.width;
+  const edges = anchors.length > 1;
   for (const anchor of selected) {
     const isActive = anchor.index === activeCategoryIndex;
-    const leftPos = Math.max(
-      plotBox.x,
-      Math.min(maxLabelLeft, Math.round(anchor.center - X_CAT_LABEL_WIDTH / 2)),
-    );
-    overlays.push(
-      h_flex()
-        .id(`${id}-catlabel-${anchor.index}`)
-        .absolute()
-        .left(leftPos)
-        .top(labelTop)
-        .w(X_CAT_LABEL_WIDTH)
-        .h(CAT_LABEL_HEIGHT)
-        .items_center()
-        .justify_center()
-        .font_family(READOUT_FONT)
-        .text_size(tokens.fontSize.xs)
-        .line_height(tickLineHeight)
-        .text_color(isActive ? tokens.colors.accent : tokens.colors.muted)
-        .child(anchor.label),
-    );
+    const first = edges && anchor.index === 0;
+    const last = edges && anchor.index === anchors.length - 1;
+    const left = first
+      ? plotBox.x
+      : last
+        ? right - X_CAT_LABEL_WIDTH
+        : anchor.center - X_CAT_LABEL_WIDTH / 2;
+    const label = h_flex()
+      .id(`${id}-catlabel-${anchor.index}`)
+      .absolute()
+      .left(Math.round(left))
+      .top(labelTop)
+      .w(X_CAT_LABEL_WIDTH)
+      .h(CAT_LABEL_HEIGHT)
+      .items_center()
+      .font_family(READOUT_FONT)
+      .text_size(tokens.fontSize.xs)
+      .line_height(tickLineHeight)
+      .text_color(isActive ? tokens.colors.accent : tokens.colors.muted);
+    if (first) label.justify_start();
+    else if (last) label.justify_end();
+    else label.justify_center();
+    overlays.push(label.child(anchor.label));
   }
 }
 

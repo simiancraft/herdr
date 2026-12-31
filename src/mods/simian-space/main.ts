@@ -292,6 +292,7 @@ export default class SimianSpace extends View {
         this.focus.syncOwnership(tickCx);
         if (this.agentUsage.consumePendingNotify()) tickCx.notify();
         this.skies.flush(tickCx);
+        this.handles.revealBand();
         if (this.showsWorlds()) this.worlds.flush(tickCx);
         this.explorer.flush(tickCx);
         if (cameraFields(this.nav.camera).settingsSection === 'components')

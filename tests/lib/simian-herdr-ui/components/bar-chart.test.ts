@@ -46,9 +46,42 @@ describe('components/bar-chart', () => {
     );
     try {
       expect(findNodeById(view.root(), 'daily-catlabel-0')).not.toBeNull();
-      expect(findNodeById(view.root(), 'daily-catlabel-13')).not.toBeNull();
+      const first = findNodeById(view.root(), 'daily-catlabel-0') as unknown as RecordedNode;
+      const last = findNodeById(view.root(), 'daily-catlabel-13') as unknown as RecordedNode;
+      expect(first.calls.find((c) => c.method === 'left')?.args[0]).toBe(44);
+      expect(first.calls.some((c) => c.method === 'justify_start')).toBe(true);
+      expect(last.calls.find((c) => c.method === 'left')?.args[0]).toBe(92);
+      expect(last.calls.some((c) => c.method === 'justify_end')).toBe(true);
       for (let i = 1; i < 13; i++)
         expect(findNodeById(view.root(), `daily-catlabel-${i}`)).toBeNull();
+    } finally {
+      view.dispose();
+    }
+  });
+  test('mark only positive bars shorter than one pixel and inspect counts natively', () => {
+    const categories = ['Zero', 'Tiny', 'Whole'];
+    const series = [{ id: 'a', label: 'A', values: [0, 1, 10] }];
+    const geom = computeBarChartGeometry(
+      categories,
+      series,
+      { x: 0, y: 0, width: 180, height: 100 },
+      { domainMax: 1000, markSubpixel: true },
+    );
+    expect(geom.bars.map((b) => !!b.diamond)).toEqual([false, true, false]);
+    expect(geom.bars[1]).toMatchObject({ value: 1, y: 96, height: 4 });
+    const view = mountKit((ctx) =>
+      renderBarChart(ctx, {
+        id: 'exact',
+        categories,
+        series,
+        domainMax: 1000,
+        markSubpixel: true,
+        categoryTooltip: (i) => String(series[0]?.values[i]),
+      }),
+    );
+    try {
+      const hint = findNodeById(view.root(), 'exact-hint-1') as unknown as RecordedNode;
+      expect(hint.tooltipText).toBe('1');
     } finally {
       view.dispose();
     }

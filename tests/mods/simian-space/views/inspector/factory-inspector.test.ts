@@ -3773,3 +3773,24 @@ test('render issue Markdown through the host with raw HTML disabled', () => {
   expect(collectText(body)).toContain('[Image](b)');
   expect(lastCallArg(body, 'raw_html')).toBe(false);
 });
+
+test('keep negation visible in inline, indented, and fenced code, without enabling images', () => {
+  for (const source of [
+    '`![a, b].includes(x)`',
+    '    ![a, b].includes(x)',
+    '~~~js\n![a, b].includes(x)\n~~~',
+    '```js\n![a, b].includes(x)\n```',
+  ]) {
+    expect(issueMarkdown(source)).toBe(source.replace('![', '!\u2060['));
+  }
+  expect(issueMarkdown('![x](a) and `!![b]`')).toBe('[x](a) and `!!\u2060[b]`');
+});
+
+test('extract cyan link actions without modifying URLs inside code', () => {
+  const links = new Map<string, string>();
+  const url = 'https://github.com/example/demo';
+  expect(issueMarkdown(`See [the notes](${url}) and \`https://example.org\``, links)).toBe(
+    'See the notes and `https://example.org`',
+  );
+  expect([...links]).toEqual([[url, 'the notes']]);
+});

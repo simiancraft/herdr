@@ -496,9 +496,7 @@ function pickSurvivor(
 
 function resolveMemberForStop(state: FocusState, stop: FocusStop): FocusMember | null {
   if (stop.members.length === 0) return null;
-  const rememberedId =
-    state.rememberedByStop.get(stop.id) ??
-    (stop.id === 'settings:sections' ? 'settings-sec-components' : null);
+  const rememberedId = state.rememberedByStop.get(stop.id) ?? stop.initialMemberId ?? null;
   if (rememberedId !== null) {
     const exact = findMember(stop, rememberedId);
     if (exact !== null) return exact;

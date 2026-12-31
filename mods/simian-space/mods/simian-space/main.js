@@ -1410,7 +1410,7 @@ var VISIBLE_SECTIONS = SETTINGS_SECTIONS.filter(
 var AVAILABLE_SECTION_SET = new Set(
   VISIBLE_SECTIONS.map((section) => section.id)
 );
-var DEFAULT_SETTINGS_SECTION = "components";
+var DEFAULT_SETTINGS_SECTION = "factories";
 function visibleSettingsSections() {
   return VISIBLE_SECTIONS;
 }
@@ -2736,17 +2736,17 @@ function activationKeyToken(key) {
   if (entry === void 0 || entry.kind !== "activate") return null;
   return key === "enter" ? "enter" : "space";
 }
-function keyToIntent(key, isHeld, context2) {
+function keyToIntent(key, isHeld, context) {
   const entry = KEY_INTENT_TABLE.get(key);
   if (entry === void 0) return { kind: "none" };
-  if (context2.textFieldFocused) {
+  if (context.textFieldFocused) {
     return entry.kind === "escape" ? { kind: "escape-ladder" } : { kind: "none" };
   }
-  if (context2.modalOpen === true) {
+  if (context.modalOpen === true) {
     if (entry.kind === "escape") return { kind: "escape-ladder" };
     if (entry.kind === "activate") {
       const token = key === "enter" ? "enter" : "space";
-      if (isHeld || context2.heldActivationKeys?.has(token) === true) {
+      if (isHeld || context.heldActivationKeys?.has(token) === true) {
         return { kind: "consume" };
       }
       return {
@@ -2761,10 +2761,10 @@ function keyToIntent(key, isHeld, context2) {
     case "escape":
       return { kind: "escape-ladder" };
     case "back":
-      return context2.canGoBack ? { kind: "back" } : { kind: "none" };
+      return context.canGoBack ? { kind: "back" } : { kind: "none" };
     case "activate": {
       const token = key === "enter" ? "enter" : "space";
-      if (isHeld || context2.heldActivationKeys?.has(token) === true) {
+      if (isHeld || context.heldActivationKeys?.has(token) === true) {
         return { kind: "consume" };
       }
       return {
@@ -2776,22 +2776,22 @@ function keyToIntent(key, isHeld, context2) {
     case "arrow":
       return {
         kind: "focus-action",
-        action: { type: "arrow", direction: entry.direction, defaultTab: context2.activeTab }
+        action: { type: "arrow", direction: entry.direction, defaultTab: context.activeTab }
       };
     case "home":
       return {
         kind: "focus-action",
-        action: { type: "home", defaultTab: context2.activeTab }
+        action: { type: "home", defaultTab: context.activeTab }
       };
     case "end":
       return {
         kind: "focus-action",
-        action: { type: "end", defaultTab: context2.activeTab }
+        action: { type: "end", defaultTab: context.activeTab }
       };
     case "page":
       return {
         kind: "focus-action",
-        action: { type: "page", direction: entry.direction, defaultTab: context2.activeTab }
+        action: { type: "page", direction: entry.direction, defaultTab: context.activeTab }
       };
     case "shortcut":
       return { kind: "shortcut", target: entry.target };
@@ -31125,17 +31125,17 @@ function resolveRovingStopKey(candidates, rememberedKey) {
   if (firstEnabled !== void 0) return firstEnabled.key;
   return focusables[0]?.key ?? null;
 }
-function createRovingFocus(context2, options) {
+function createRovingFocus(context, options) {
   const remember = options.remember ?? true;
   const tabStopMode = options.tabStopMode ?? "roving";
   let rememberedKey = null;
   const focusListeners = /* @__PURE__ */ new Set();
-  context2.onDestroy(() => {
+  context.onDestroy(() => {
     focusListeners.clear();
   });
   const orientation = () => options.orientation?.() ?? "vertical";
   const shouldLoop = () => options.loop?.() ?? true;
-  const readCandidates = () => context2.partsOf(options.slot).map((rec) => {
+  const readCandidates = () => context.partsOf(options.slot).map((rec) => {
     const typedProps = rec.props;
     const entry = { key: rec.key, props: typedProps };
     const isDisabled = options.disabled ? options.disabled(entry) : false;
@@ -31150,14 +31150,14 @@ function createRovingFocus(context2, options) {
     };
   });
   const setStopInStore = (nextKey) => {
-    context2.store.set({ [options.stateKey]: nextKey });
+    context.store.set({ [options.stateKey]: nextKey });
   };
   const emitFocusRequest = (targetKey) => {
     for (const listener of focusListeners) {
       listener(targetKey);
     }
   };
-  const resolveActiveStop = (snapshot = context2.store.get()) => {
+  const resolveActiveStop = (snapshot = context.store.get()) => {
     const stored = snapshot[options.stateKey] ?? null;
     const candidates = readCandidates();
     if (candidates.length === 0) return stored;
@@ -31166,7 +31166,7 @@ function createRovingFocus(context2, options) {
   };
   const reconcile = () => {
     const next = resolveActiveStop();
-    const current = context2.store.get()[options.stateKey] ?? null;
+    const current = context.store.get()[options.stateKey] ?? null;
     if (next !== current) {
       if (remember) rememberedKey = next;
       setStopInStore(next);
@@ -31739,7 +31739,7 @@ function definePrimitive(definition) {
     let renderOrderSeq = 0;
     let destroyed = false;
     let controllerCleanup = null;
-    const context2 = {
+    const context = {
       id: instanceId,
       name: definition.name,
       store,
@@ -31765,7 +31765,7 @@ function definePrimitive(definition) {
         return found?.props;
       }
     };
-    const api = definition.api(context2);
+    const api = definition.api(context);
     if (definition.agent?.actions !== void 0) {
       for (const actionName of definition.agent.actions) {
         if (typeof api[actionName] !== "function") {
@@ -32163,8 +32163,8 @@ var carouselPrimitive = definePrimitive({
   }),
   agent: { actions: ["goTo", "previous", "next", "first", "last", "focus"] }
 });
-function renderCarousel(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderCarousel(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { items, density, instance: explicit, index, defaultIndex, ...rest } = options;
   const instance = mountPrimitive(
     carouselPrimitive,
@@ -32181,7 +32181,7 @@ function renderCarousel(context2, options) {
     if (item !== void 0) instance.part("slide", toSlideProps(item, i));
   }
   const s = instance.getState();
-  const base = { instance, context: context2, density };
+  const base = { instance, context, density };
   const row = (part, children, extra) => renderPart({ ...base, part, container: "row", children, ...extra });
   const partStyle = (part) => resolvePartStyle(
     env.skin,
@@ -36079,9 +36079,11 @@ function computeBarChartGeometry(categories, series, plotBox, options) {
       const p0 = valueScale(startVal);
       const p1 = valueScale(endVal);
       if (isVertical) {
-        const top = Math.min(p0, p1);
-        const height = Math.max(raw > 0 ? 1 : 0, Math.abs(p0 - p1));
+        const diamond = options?.markSubpixel && mode === "grouped" && raw > 0 && Math.abs(p0 - p1) < 1;
+        const height = diamond ? 4 : Math.max(raw > 0 ? 1 : 0, Math.abs(p0 - p1));
+        const top = diamond ? p0 - height : Math.min(p0, p1);
         bars.push({
+          ...diamond ? { diamond: true } : {},
           seriesId: s.id,
           seriesLabel: s.label,
           seriesIndex: sIdx,
@@ -36382,10 +36384,10 @@ var chartTooltipPrimitive = definePrimitive({
   },
   state: buildChartTooltipState,
   sync: buildChartTooltipState,
-  api: (context2) => ({
-    isOpen: () => context2.store.get().open,
-    getTitle: () => context2.store.get().title,
-    getRowCount: () => context2.store.get().rowCount
+  api: (context) => ({
+    isOpen: () => context.store.get().open,
+    getTitle: () => context.store.get().title,
+    getRowCount: () => context.store.get().rowCount
   }),
   slots: (slot) => ({
     root: slot({
@@ -36451,8 +36453,8 @@ var chartTooltipPrimitive = definePrimitive({
     })
   })
 });
-function renderChartTooltip(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderChartTooltip(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(chartTooltipPrimitive, options, env, options.instance);
   const s = instance.getState();
   if (!s.open) {
@@ -36460,13 +36462,13 @@ function renderChartTooltip(context2, options) {
   }
   const colShared = {
     instance,
-    context: context2,
+    context,
     container: "column",
     density: options.density
   };
   const rowShared = {
     instance,
-    context: context2,
+    context,
     container: "row",
     density: options.density
   };
@@ -36654,43 +36656,43 @@ var barChartPrimitive = definePrimitive({
       } : {}
     };
   },
-  api: (context2) => {
+  api: (context) => {
     const commitActiveIndex = (rawNext, dispatchOpts, fallbackReason = "imperative") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       const clamped = s.hasData ? normalizeCategoryIndex(rawNext, s.categoryCount) : null;
       if (clamped === s.activeCategoryIndex) {
         return false;
       }
       const reason = dispatchOpts?.reason ?? fallbackReason;
       const details = createChangeDetails(reason, dispatchOpts?.source);
-      context2.options().onActiveCategoryChange?.(clamped, details);
+      context.options().onActiveCategoryChange?.(clamped, details);
       if (details.canceled) {
         return false;
       }
-      if (!context2.isControlled("activeCategoryIndex")) {
-        context2.store.set({ activeCategoryIndex: clamped });
+      if (!context.isControlled("activeCategoryIndex")) {
+        context.store.set({ activeCategoryIndex: clamped });
       }
       return true;
     };
     return {
-      getActiveCategoryIndex: () => context2.store.get().activeCategoryIndex,
-      getCategoryCount: () => context2.store.get().categoryCount,
-      getMode: () => context2.store.get().mode,
-      getOrientation: () => context2.store.get().orientation,
+      getActiveCategoryIndex: () => context.store.get().activeCategoryIndex,
+      getCategoryCount: () => context.store.get().categoryCount,
+      getMode: () => context.store.get().mode,
+      getOrientation: () => context.store.get().orientation,
       getPlotAriaLabel: () => {
-        const s = context2.store.get();
+        const s = context.store.get();
         return buildPlotFrameAriaLabel(
           s.title,
           s.mode,
           s.orientation,
           s.seriesCount,
-          context2.options().categories,
+          context.options().categories,
           s.activeCategoryIndex
         );
       },
       setActiveCategoryIndex: (next, details) => commitActiveIndex(next, details, "imperative"),
       stepActiveCategory: (delta, details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0) return false;
         const step = Math.trunc(delta);
         if (step === 0) return false;
@@ -36703,22 +36705,22 @@ var barChartPrimitive = definePrimitive({
         return commitActiveIndex(next, details, "arrow-key");
       },
       selectFirstCategory: (details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0) return false;
         return commitActiveIndex(0, details, "home-key");
       },
       selectLastCategory: (details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0) return false;
         return commitActiveIndex(s.categoryCount - 1, details, "end-key");
       },
       clearActiveCategory: (details) => commitActiveIndex(null, details, "escape-key"),
       selectCategoryFromPointer: (localCoord, reason = "pointer-move") => {
-        if (reason === "pointer-move" && context2.options().inspectOnHover === false) return false;
-        const s = context2.store.get();
+        if (reason === "pointer-move" && context.options().inspectOnHover === false) return false;
+        const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0 || !Number.isFinite(localCoord)) return false;
         const plotBox = computeBarChartPlotBox(s.width, s.height, s.orientation);
-        const geom = computeBarChartGeometry(context2.options().categories, [], plotBox, {
+        const geom = computeBarChartGeometry(context.options().categories, [], plotBox, {
           mode: s.mode,
           orientation: s.orientation
         });
@@ -36728,8 +36730,8 @@ var barChartPrimitive = definePrimitive({
         return commitActiveIndex(nearest, { reason, source: "pointer" }, reason);
       },
       reset: () => {
-        if (context2.isControlled("activeCategoryIndex")) return false;
-        const s = context2.store.get();
+        if (context.isControlled("activeCategoryIndex")) return false;
+        const s = context.store.get();
         return commitActiveIndex(
           s.initialActiveCategoryIndex,
           { reason: "reset", source: "programmatic" },
@@ -36818,23 +36820,27 @@ var barChartPrimitive = definePrimitive({
     ]
   }
 });
-function renderBarChart(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderBarChart(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     density,
     focused,
     instance: explicitInstance,
     onBarClick,
     domainMax,
+    markSubpixel,
+    categoryTooltip,
+    onCategoryClick,
     ...primOpts
   } = options;
-  if (onBarClick && primOpts.inspectOnHover === void 0) primOpts.inspectOnHover = false;
+  if ((onBarClick || categoryTooltip || onCategoryClick) && primOpts.inspectOnHover === void 0)
+    primOpts.inspectOnHover = false;
   const instance = mountPrimitive(barChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens2 = env.tokens;
   const shared = {
     instance,
-    context: context2,
+    context,
     density
   };
   const headerNode = buildChartHeaderNode(options.id, options.title, options.subtitle, tokens2);
@@ -36856,7 +36862,8 @@ function renderBarChart(context2, options) {
   const geom = computeBarChartGeometry(options.categories, options.series, plotBox, {
     mode: state.mode,
     orientation: state.orientation,
-    domainMax
+    domainMax,
+    markSubpixel
   });
   const seriesMeta = buildSeriesMeta(options.series);
   const activeIndex = state.activeCategoryIndex;
@@ -36894,7 +36901,21 @@ function renderBarChart(context2, options) {
     shapes: guideShapes,
     overlayNodes: [...barVectorLayers, ...textOverlays]
   });
-  if (onBarClick) {
+  if (categoryTooltip || onCategoryClick) {
+    const vertical = state.orientation === "vertical";
+    const step = (vertical ? plotBox.width : plotBox.height) / Math.max(1, geom.categoryAnchors.length);
+    for (const { index } of geom.categoryAnchors) {
+      const region = div36().id(`${options.id}-hint-${index}`).absolute().left(plotBox.x + (vertical ? step * index : 0)).top(plotBox.y + (vertical ? 0 : step * index)).w(vertical ? step : plotBox.width).h(vertical ? plotBox.height : step);
+      if (categoryTooltip) region.tooltip(categoryTooltip(index));
+      if (onCategoryClick)
+        region.cursor_pointer().on_click((_, cx) => {
+          cx.stop_propagation();
+          onCategoryClick(index, cx);
+        });
+      surfaceNode.child(region);
+    }
+  }
+  if (onBarClick && !onCategoryClick) {
     let pressed;
     surfaceNode.on_mouse_down("left", (event, cx) => {
       const point = event.local_position;
@@ -36922,14 +36943,14 @@ function renderBarChart(context2, options) {
     },
     children: [surfaceNode]
   });
-  const legendNode = state.showLegend ? buildLegendNode(options.id, seriesMeta, instance, context2, density, tokens2) : null;
+  const legendNode = state.showLegend ? buildLegendNode(options.id, seriesMeta, instance, context, density, tokens2) : null;
   const tooltipSubtitle = state.mode === "stacked" && activeIndex !== null ? buildStackedTooltipSubtitle(options.series, activeIndex, options.unit, options.formatValue) : void 0;
   const tooltipNode = state.showTooltip && activeIndex !== null ? renderPart({
     ...shared,
     part: instance.part("tooltipSlot"),
     container: "column",
     children: [
-      renderChartTooltip(context2, {
+      renderChartTooltip(context, {
         id: `${options.id}-tooltip`,
         density,
         title: options.categories[activeIndex] ?? "",
@@ -37178,6 +37199,13 @@ function paintBarBatchLayer(layerId, bars, fillColor, fillOpacity, strokeColor, 
 function traceBarRect(builder, bar) {
   const right = bar.x + bar.width;
   const bottom = bar.y + bar.height;
+  if (bar.diamond) {
+    const x = bar.x + bar.width / 2;
+    const y = bar.y + bar.height / 2;
+    const r = Math.min(2, bar.width / 2);
+    builder.move_to(x, bar.y).line_to(x + r, y).line_to(x, bottom).line_to(x - r, y).close();
+    return;
+  }
   builder.move_to(bar.x, bar.y).line_to(right, bar.y).line_to(right, bottom).line_to(bar.x, bottom).close();
 }
 function resolveFillBackground2(color2, opacity) {
@@ -37281,16 +37309,18 @@ function appendVerticalCategoryOverlays(overlays, id, anchors, plotBox, surfaceW
   const capacity = Math.floor((surfaceWidth - plotBox.x) / X_CAT_LABEL_WIDTH);
   const selected = selectDecimatedCategoryAnchors(anchors, Math.min(MAX_CATEGORY_LABELS, capacity));
   const labelTop = Math.round(plotBox.y + plotBox.height + AXIS_LABEL_GAP);
-  const maxLabelLeft = Math.max(plotBox.x, surfaceWidth - X_CAT_LABEL_WIDTH);
+  const right = plotBox.x + plotBox.width;
+  const edges = anchors.length > 1;
   for (const anchor of selected) {
     const isActive = anchor.index === activeCategoryIndex;
-    const leftPos = Math.max(
-      plotBox.x,
-      Math.min(maxLabelLeft, Math.round(anchor.center - X_CAT_LABEL_WIDTH / 2))
-    );
-    overlays.push(
-      h_flex31().id(`${id}-catlabel-${anchor.index}`).absolute().left(leftPos).top(labelTop).w(X_CAT_LABEL_WIDTH).h(CAT_LABEL_HEIGHT).items_center().justify_center().font_family(READOUT_FONT).text_size(tokens2.fontSize.xs).line_height(tickLineHeight).text_color(isActive ? tokens2.colors.accent : tokens2.colors.muted).child(anchor.label)
-    );
+    const first = edges && anchor.index === 0;
+    const last = edges && anchor.index === anchors.length - 1;
+    const left = first ? plotBox.x : last ? right - X_CAT_LABEL_WIDTH : anchor.center - X_CAT_LABEL_WIDTH / 2;
+    const label3 = h_flex31().id(`${id}-catlabel-${anchor.index}`).absolute().left(Math.round(left)).top(labelTop).w(X_CAT_LABEL_WIDTH).h(CAT_LABEL_HEIGHT).items_center().font_family(READOUT_FONT).text_size(tokens2.fontSize.xs).line_height(tickLineHeight).text_color(isActive ? tokens2.colors.accent : tokens2.colors.muted);
+    if (first) label3.justify_start();
+    else if (last) label3.justify_end();
+    else label3.justify_center();
+    overlays.push(label3.child(anchor.label));
   }
 }
 function appendHorizontalCategoryOverlays(overlays, id, anchors, activeCategoryIndex, tickLineHeight, tokens2) {
@@ -37374,7 +37404,7 @@ function selectDecimatedCategoryAnchors(anchors, maxCount) {
   }
   return selected;
 }
-function buildLegendNode(id, seriesList, instance, context2, density, tokens2) {
+function buildLegendNode(id, seriesList, instance, context, density, tokens2) {
   const tightHeight = `${tokens2.lineHeight.tight}px`;
   const items = seriesList.map((series) => {
     const seriesColor = tokens2.colors[series.colorKey];
@@ -37382,7 +37412,7 @@ function buildLegendNode(id, seriesList, instance, context2, density, tokens2) {
     const swatchNode = div36().id(`${id}-legend-swatch-${series.id}`).w(LEGEND_SWATCH_WIDTH).h(LEGEND_SWATCH_HEIGHT).rounded(tokens2.radius.xs).bg(seriesColor);
     return renderPart({
       instance,
-      context: context2,
+      context,
       density,
       container: "row",
       part: instance.part("legendItem", {
@@ -37394,7 +37424,7 @@ function buildLegendNode(id, seriesList, instance, context2, density, tokens2) {
   });
   const legend = renderPart({
     instance,
-    context: context2,
+    context,
     density,
     container: "row",
     part: instance.part("legend"),
@@ -41872,10 +41902,34 @@ function fromCards(factory) {
   };
 }
 
+// src/mods/simian-space/model/factory/activity-chart.ts
+function activityChartOptions(id, now, history, width, height, maximum2) {
+  const dates = Array.from({ length: 14 }, (_, i) => {
+    const date = new Date(now);
+    date.setDate(date.getDate() - 13 + i);
+    return date;
+  });
+  return {
+    id,
+    width,
+    height,
+    domainMax: maximum2,
+    markSubpixel: true,
+    categories: dates.map((d) => String(d.getDate())),
+    series: [
+      { id: "merged", label: "Merged PRs", values: history.merged },
+      { id: "closed", label: "Closed issues", values: history.closed }
+    ],
+    categoryTooltip: (i) => `${dates[i]?.toDateString()} · ${history.merged[i] ?? 0} merged PRs · ${history.closed[i] ?? 0} closed issues`,
+    showValues: false,
+    showLegend: false,
+    showTooltip: false
+  };
+}
+
 // src/mods/simian-space/views/factory/parts/overview.ts
 var tokens = simianSpaceTokens();
-var context = { tokens, skin: SIMIAN_SPACE_SKIN, density: "compact" };
-function renderFactoryOverview(t, factories, now, width, height, focus2, open, retry, add, skies, selected, detail2) {
+function renderFactoryOverview(t, factories, now, width, height, focus2, open, retry, add, skies, selected, handle, hover, detail2) {
   const rows = factories.map((f) => factoryActivity(f, now));
   const hasHistory = rows.some((row) => row.history);
   const layout = factoryLayout(width, hasHistory ? height : 0, factories.length);
@@ -41891,10 +41945,11 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
   if (gridWidth > 520 && !layout.short && hasHistory) {
     title2.child(text("Repositories · 14 days", TEXT_SIZE.body, t.textMuted)).child(text("■ Merged PRs", TEXT_SIZE.body, tokens.colors.series1)).child(text("■ Closed issues", TEXT_SIZE.body, tokens.colors.series2));
   }
-  const band = v_flex25().id("factory-activity").w_full().flex_none().h(layout.bandHeight).px(SPACE.s12).pt(SPACE.s8).gap(SPACE.s6).child(title2).child(
+  const band = v_flex25().id("factory-activity").on_hover(hover).w_full().flex_none().h(layout.bandHeight).px(SPACE.s12).pt(SPACE.s8).gap(SPACE.s6).child(title2).child(
     scrollArea({
       axis: "x",
       id: "factory-activity-scroll",
+      handle,
       height: layout.cardHeight,
       gap: SPACE.s8,
       itemZones: charts
@@ -41986,27 +42041,21 @@ function activityChart(t, row, layout, maximum2, now, selected, open) {
     );
   const sum = (list) => String(list.reduce((a, b) => a + b, 0));
   const totals = h_flex32().w_full().gap(SPACE.s5).child(text(sum(history.merged), tight ? TEXT_SIZE.body : TEXT_SIZE.titleMd, tokens.colors.series1)).child(text("PRs", TEXT_SIZE.caption, t.textMuted)).child(div37().flex_1()).child(text(sum(history.closed), tight ? TEXT_SIZE.body : TEXT_SIZE.titleMd, tokens.colors.series2)).child(text("issues", TEXT_SIZE.caption, t.textMuted));
-  const categories = Array.from({ length: 14 }, (_, i) => {
-    const date = new Date(now);
-    date.setDate(date.getDate() - 13 + i);
-    return String(date.getDate());
-  });
   return box.child(totals).child(
-    renderBarChart(context, {
-      id: `factory-bars-${f.id}`,
-      domainMax: maximum2,
-      onBarClick: (_, cx) => choose(cx),
-      categories,
-      series: [
-        { id: "merged", label: "Merged PRs", values: history.merged },
-        { id: "closed", label: "Closed issues", values: history.closed }
-      ],
-      width: layout.column - 38,
-      height: layout.plot,
-      showValues: false,
-      showTooltip: false,
-      showLegend: false
-    })
+    renderBarChart(
+      { tokens, skin: SIMIAN_SPACE_SKIN, density: "compact" },
+      {
+        ...activityChartOptions(
+          `factory-bars-${f.id}`,
+          now,
+          history,
+          layout.column - 38,
+          layout.plot,
+          maximum2
+        ),
+        onCategoryClick: (_, cx) => choose(cx)
+      }
+    )
   );
 }
 function factoryCard(t, row, w, sky, now, focus2, open, retry) {
@@ -43277,7 +43326,7 @@ function parseIssue(raw) {
     partial: isRecord(raw) && Array.isArray(raw.errors) && raw.errors.length > 0
   };
 }
-function issueMarkdown(raw) {
+function issueMarkdown(raw, links) {
   const source = raw.replace(/\r\n?/g, "\n");
   let fence = "";
   let i = 0;
@@ -43290,20 +43339,37 @@ function issueMarkdown(raw) {
     if (fence || marker || /^(?: {4}|\t)/.test(line)) {
       if (!fence && marker) fence = marker;
       else if (marker?.startsWith(fence) && line.trim() === marker) fence = "";
-      result.push(line);
+      result.push(protectCode(line));
       i = next;
       continue;
     }
     let pos = i;
     while (pos < next) {
       const at = line.indexOf("<!--", pos - i);
+      const tick = line.indexOf("`", pos - i);
+      if (tick >= 0 && (at < 0 || tick < at)) {
+        const delimiter = /^`+/.exec(line.slice(tick))?.[0] ?? "`";
+        const from = tick + delimiter.length;
+        const endTick = line.indexOf(delimiter, from);
+        if (endTick >= 0) {
+          result.push(
+            prose(line.slice(pos - i, tick), links),
+            protectCode(line.slice(tick, endTick + delimiter.length))
+          );
+          pos = i + endTick + delimiter.length;
+          continue;
+        }
+        result.push(line.slice(pos - i, from));
+        pos = i + from;
+        continue;
+      }
       const start = at < 0 ? -1 : i + at;
       if (start < 0 || start >= next) {
-        result.push(source.slice(pos, next));
+        result.push(prose(source.slice(pos, next), links));
         pos = next;
         break;
       }
-      result.push(source.slice(pos, start));
+      result.push(prose(source.slice(pos, start), links));
       const close = source.indexOf("-->", start + 4);
       if (close >= 0) pos = close + 3;
       else {
@@ -43315,6 +43381,21 @@ function issueMarkdown(raw) {
     i = pos;
   }
   return result.join("").replace(/!+\[/g, "[").replace(/^\n+|\n+$/g, "");
+}
+function prose(value, links) {
+  if (!links) return value;
+  return value.replace(
+    /!*(?:\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|<?(https?:\/\/[^\s<>)]+)>?)/gi,
+    (_all, title2, href, bare) => {
+      const url = href ?? bare ?? "";
+      const label3 = title2 ?? url;
+      links.set(url, label3);
+      return label3.replace(/:\/\//g, ":⁠//");
+    }
+  );
+}
+function protectCode(text2) {
+  return text2.replace(/!(?=\[)/g, "!⁠");
 }
 function nodes(connection) {
   return isRecord(connection) && Array.isArray(connection.nodes) ? connection.nodes.filter(isRecord) : [];
@@ -43341,7 +43422,25 @@ function renderIssueReading(props2, reading) {
       })
     );
   const { detail: detail2 } = reading;
-  const markdown = (key, body) => TextView.markdown(`issue-${reading.cardId}-${key}`, issueMarkdown(body)).raw_html(false).scrollable(false).selectable(true).on_link_click((url, cx) => props2.handlers.onOpenExternalUrl(url, cx)).text_color(t.text).text_size(TEXT_SIZE.lead).w_full();
+  const markdown = (key, body) => {
+    const links = /* @__PURE__ */ new Map();
+    const content = issueMarkdown(body, links);
+    const block = v_flex33().w_full().gap(SPACE.s5).child(
+      TextView.markdown(`issue-${reading.cardId}-${key}`, content).raw_html(false).scrollable(false).selectable(true).on_link_click((url, cx) => props2.handlers.onOpenExternalUrl(url, cx)).text_color(t.text).text_size(TEXT_SIZE.lead).w_full()
+    );
+    let i = 0;
+    for (const [url, label3] of links) {
+      const link = div50().id(`issue-link-${key}-${i++}`).w_full().whitespace_normal().text_color(t.link).text_size(TEXT_SIZE.lead).tooltip(url);
+      if (props2.externalUrlActionFor(url).available)
+        link.cursor_pointer().on_click((_, cx) => {
+          cx.stop_propagation();
+          props2.handlers.onOpenExternalUrl(url, cx);
+        }).child(`↗ ${label3}`);
+      else link.child(url);
+      block.child(link);
+    }
+    return block;
+  };
   if (detail2.labels.length) box.child(text2(detail2.labels.join(" · ")));
   box.child(sectionEyebrow(t, "Description")).child(detail2.body.trim() ? markdown("description", detail2.body) : text2("No description."));
   if (detail2.partial) box.child(text2("GitHub returned partial information."));
@@ -45128,17 +45227,17 @@ function resolveSectionContentZone(props2, section) {
       if (props2.backgroundsZone !== null && props2.backgroundsZone !== void 0) {
         return props2.backgroundsZone;
       }
-      return renderSettingsGuideSection({ t: props2.t, narrowWindow: props2.narrowWindow });
+      return props2.factoriesZone ?? renderSettingsGuideSection({ t: props2.t, narrowWindow: props2.narrowWindow });
     case "components":
       if (props2.componentsZone !== null) {
         return props2.componentsZone;
       }
-      return renderSettingsGuideSection({ t: props2.t, narrowWindow: props2.narrowWindow });
+      return props2.factoriesZone ?? renderSettingsGuideSection({ t: props2.t, narrowWindow: props2.narrowWindow });
     case "data":
       if (props2.dataZone !== null && props2.dataZone !== void 0) {
         return props2.dataZone;
       }
-      return renderSettingsGuideSection({ t: props2.t, narrowWindow: props2.narrowWindow });
+      return props2.factoriesZone ?? renderSettingsGuideSection({ t: props2.t, narrowWindow: props2.narrowWindow });
     case "guide":
       return renderSettingsGuideSection({ t: props2.t, narrowWindow: props2.narrowWindow });
     case "about":
@@ -45188,10 +45287,10 @@ function formatAriaChecked(value) {
   if (value === "indeterminate") return "mixed";
   return value ? "true" : "false";
 }
-function createToggle(context2) {
-  const change = createChange(context2);
+function createToggle(context) {
+  const change = createChange(context);
   const canMutate = () => {
-    const snap = context2.store.get();
+    const snap = context.store.get();
     return !(snap.disabled || snap.readOnly);
   };
   const setChecked = (next, details) => {
@@ -45211,8 +45310,8 @@ function createToggle(context2) {
     });
   };
   const reset = () => {
-    if (context2.isControlled("checked")) return false;
-    const initial = context2.store.get().initialChecked;
+    if (context.isControlled("checked")) return false;
+    const initial = context.store.get().initialChecked;
     return change("checked", initial, {
       reason: "reset",
       source: "programmatic"
@@ -45227,9 +45326,9 @@ function createToggle(context2) {
     return toggle2({ reason: "press", source: "keyboard" });
   };
   return {
-    getChecked: () => context2.store.get().checked,
-    isChecked: () => context2.store.get().checked === true,
-    isIndeterminate: () => context2.store.get().checked === "indeterminate",
+    getChecked: () => context.store.get().checked,
+    isChecked: () => context.store.get().checked === true,
+    isIndeterminate: () => context.store.get().checked === "indeterminate",
     setChecked,
     toggle: toggle2,
     reset,
@@ -45268,8 +45367,8 @@ var switchPrimitive = definePrimitive({
     ariaLabel: options.ariaLabel,
     pending: options.pending === true
   }),
-  api: (context2) => {
-    const toggle2 = createToggle(context2);
+  api: (context) => {
+    const toggle2 = createToggle(context);
     return {
       getChecked: toggle2.getChecked,
       isChecked: toggle2.isChecked,
@@ -45324,8 +45423,8 @@ var switchPrimitive = definePrimitive({
     actions: ["toggle", "setChecked", "reset"]
   }
 });
-function renderSwitch(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderSwitch(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(
     switchPrimitive,
     {
@@ -45347,7 +45446,7 @@ function renderSwitch(context2, options) {
   );
   const shared = {
     instance,
-    context: context2,
+    context,
     tone: options.tone,
     density: options.density,
     size: options.size
@@ -47244,15 +47343,15 @@ function syncPressState(options) {
     focusableWhenDisabled: options.focusableWhenDisabled === true
   };
 }
-function createPress(context2) {
+function createPress(context) {
   let alive = true;
   let activeRunId = 0;
-  context2.onDestroy(() => {
+  context.onDestroy(() => {
     alive = false;
     activeRunId += 1;
   });
   const isUnavailable = () => {
-    const snap = context2.store.get();
+    const snap = context.store.get();
     return snap.disabled || snap.pending;
   };
   const executePress = (event) => {
@@ -47262,9 +47361,9 @@ function createPress(context2) {
     }
     const source = event?.source ?? "pointer";
     const clickCount = event?.clickCount ?? 1;
-    const prevCount = context2.store.get().pressCount;
-    context2.store.set({ error: null, pressCount: prevCount + 1 });
-    const handler = context2.options().onPress;
+    const prevCount = context.store.get().pressCount;
+    context.store.set({ error: null, pressCount: prevCount + 1 });
+    const handler = context.options().onPress;
     if (handler === void 0) {
       return true;
     }
@@ -47272,21 +47371,21 @@ function createPress(context2) {
     try {
       result = handler({ source, clickCount });
     } catch (err) {
-      context2.store.set({ pending: false, error: err });
+      context.store.set({ pending: false, error: err });
       return false;
     }
     if (isPromiseLike(result)) {
       activeRunId += 1;
       const runId = activeRunId;
-      context2.store.set({ pending: true });
+      context.store.set({ pending: true });
       result.then(
         () => {
           if (!alive || runId !== activeRunId) return;
-          context2.store.set({ pending: false });
+          context.store.set({ pending: false });
         },
         (err) => {
           if (!alive || runId !== activeRunId) return;
-          context2.store.set({ pending: false, error: err });
+          context.store.set({ pending: false, error: err });
         }
       );
     }
@@ -47308,12 +47407,12 @@ function createPress(context2) {
   };
   return {
     isUnavailable,
-    isPending: () => context2.store.get().pending,
-    getError: () => context2.store.get().error,
+    isPending: () => context.store.get().pending,
+    getError: () => context.store.get().error,
     press: executePress,
     handleKeyDown,
     clearError: () => {
-      context2.store.set({ error: null });
+      context.store.set({ error: null });
     }
   };
 }
@@ -47427,8 +47526,8 @@ var cardPrimitive = definePrimitive({
   },
   agent: { actions: ["press", "toggleSelected", "clearError"] }
 });
-function renderCard(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderCard(context, options) {
+  const env = resolveRenderEnvironment(context);
   const title2 = options.title?.trim() ?? "";
   const subtitle = options.subtitle?.trim() ?? "";
   const artSrc = options.artSrc?.trim() ?? "";
@@ -47458,7 +47557,7 @@ function renderCard(context2, options) {
   const instance = mountPrimitive(cardPrimitive, { ...primOpts, presence }, env, explicit);
   const put = (name, children, container, extra) => renderPart({
     instance,
-    context: context2,
+    context,
     density,
     part: instance.part(name),
     children,
@@ -52959,7 +53058,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add)
         )
       );
       const cards = row();
-      const context2 = {
+      const context = {
         tokens: simianSpaceTokens(),
         skin: SIMIAN_SPACE_SKIN,
         density: "compact"
@@ -52967,7 +53066,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add)
       for (const [idx, b] of state.found.entries()) {
         cards.child(
           div86().w(230).flex_none().child(
-            renderCard(context2, {
+            renderCard(context, {
               id: `registration-pick-${idx}`,
               title: b.name,
               subtitle: b.owner,
@@ -53099,6 +53198,11 @@ function buildShellProps(frame3, options) {
 function renderActiveCanvasZone(frame3, deps) {
   const { t, nav, snapshot, index, budget, nowMs } = frame3;
   const cam = cameraFields(nav.camera);
+  deps.handles.observeBand(
+    cam.tab === "factories" && cam.factoryId ? snapshot.factories.findIndex((f) => f.id === cam.factoryId) : -1,
+    budget.canvasWidth,
+    cam.tab === "factories"
+  );
   switch (cam.tab) {
     case "tree":
     case "universe": {
@@ -53138,6 +53242,8 @@ function renderActiveCanvasZone(frame3, deps) {
           (cx) => deps.handlers.settings.onSelectSection("factories", cx),
           deps.factorySkies,
           cam.factoryId,
+          deps.handles.bandScroll,
+          deps.handles.hoverBand,
           (canvasHeight) => renderFactoryZone({ ...frame3, budget: { ...budget, canvasHeight } }, deps)
         );
       }
@@ -53619,10 +53725,10 @@ function syncDisclosureState(options) {
     ...options.open !== void 0 ? { open: options.open } : {}
   };
 }
-function createDisclosure(context2) {
-  const change = createChange(context2);
+function createDisclosure(context) {
+  const change = createChange(context);
   const setOpen = (nextOpen, details) => {
-    if (context2.store.get().disabled) return false;
+    if (context.store.get().disabled) return false;
     return change("open", nextOpen, {
       reason: details?.reason ?? "imperative",
       source: details?.source
@@ -53636,7 +53742,7 @@ function createDisclosure(context2) {
     });
   };
   return {
-    isOpen: () => context2.store.get().open,
+    isOpen: () => context.store.get().open,
     setOpen,
     open: (details) => setOpen(true, details),
     close: (details) => setOpen(false, details),
@@ -53669,20 +53775,20 @@ function syncAccordionDisclosureState(options) {
     ...options.value !== void 0 ? { value: normalizeOpenList(options.value, multiple) } : {}
   };
 }
-function createAccordionDisclosure(context2, itemSlotName = "item") {
-  const change = createChange(context2);
-  const readItemConfig = (itemKey) => context2.partProps(itemSlotName, itemKey);
+function createAccordionDisclosure(context, itemSlotName = "item") {
+  const change = createChange(context);
+  const readItemConfig = (itemKey) => context.partProps(itemSlotName, itemKey);
   const isItemDisabled = (itemKey, ownDisabled) => {
-    if (ownDisabled === true || context2.store.get().disabled) return true;
+    if (ownDisabled === true || context.store.get().disabled) return true;
     return readItemConfig(itemKey)?.disabled === true;
   };
   const isLockedOpen = (itemKey) => {
-    const snap = context2.store.get();
+    const snap = context.store.get();
     const active = change.latest("value");
     return !(snap.multiple || snap.collapsible) && active.includes(itemKey);
   };
   const commitValue = (requested, details) => {
-    const snap = context2.store.get();
+    const snap = context.store.get();
     if (snap.disabled) return false;
     const currentList = change.latest("value");
     const normalized = normalizeOpenList(requested, snap.multiple);
@@ -53712,13 +53818,13 @@ function createAccordionDisclosure(context2, itemSlotName = "item") {
     const currentlyOpen = currentList.includes(itemKey);
     if (currentlyOpen === targetOpen) return false;
     if (!targetOpen && isLockedOpen(itemKey)) return false;
-    const multiple = context2.store.get().multiple;
+    const multiple = context.store.get().multiple;
     const nextList = targetOpen ? multiple ? [...currentList, itemKey] : [itemKey] : currentList.filter((entry) => entry !== itemKey);
     return commitValue(nextList, details);
   };
   return {
-    getValue: () => context2.store.get().value,
-    isOpen: (itemKey) => context2.store.get().value.includes(itemKey),
+    getValue: () => context.store.get().value,
+    isOpen: (itemKey) => context.store.get().value.includes(itemKey),
     isLockedOpen,
     isItemDisabled,
     setValue: commitValue,
@@ -53733,15 +53839,15 @@ function createAccordionDisclosure(context2, itemSlotName = "item") {
       });
     },
     openAll: (itemKeys, details) => {
-      const snap = context2.store.get();
+      const snap = context.store.get();
       if (!snap.multiple || snap.disabled) return false;
-      const candidates = itemKeys.length > 0 ? itemKeys : context2.partsOf(itemSlotName).map((record) => record.key);
+      const candidates = itemKeys.length > 0 ? itemKeys : context.partsOf(itemSlotName).map((record) => record.key);
       const enabled = candidates.filter((k) => k.length > 0 && !isItemDisabled(k));
       const currentList = change.latest("value");
       return commitValue([...currentList, ...enabled], details);
     },
     closeAll: (details) => {
-      const snap = context2.store.get();
+      const snap = context.store.get();
       if (snap.disabled) return false;
       const currentList = change.latest("value");
       const retained = currentList.filter((k) => isLockedOpen(k) || isItemDisabled(k));
@@ -53875,16 +53981,16 @@ var accordionPrimitive = definePrimitive({
     headingLevel: options.headingLevel ?? 3,
     showIndicator: options.showIndicator ?? true
   }),
-  api: (context2) => {
-    const disclosure = createAccordionDisclosure(context2, "item");
+  api: (context) => {
+    const disclosure = createAccordionDisclosure(context, "item");
     const roving = createRovingFocus(
-      context2,
+      context,
       {
         slot: "trigger",
         stateKey: "focusedKey",
         tabStopMode: "all",
         orientation: () => "vertical",
-        loop: () => context2.store.get().loop,
+        loop: () => context.store.get().loop,
         disabled: ({ key, props: props2 }) => disclosure.isItemDisabled(key, props2.disabled),
         preferred: ({ key }) => disclosure.isOpen(key)
       }
@@ -54016,8 +54122,8 @@ var accordionPrimitive = definePrimitive({
     actions: ["setValue", "open", "close", "toggle", "openAll", "closeAll"]
   }
 });
-function renderAccordion(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderAccordion(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(
     accordionPrimitive,
     {
@@ -54045,7 +54151,7 @@ function renderAccordion(context2, options) {
   const identitySize = effectiveDensity === "compact" ? env.tokens.density.compact.glyph : env.tokens.density.regular.glyph;
   const shared = {
     instance,
-    context: context2,
+    context,
     variant: options.variant,
     density: options.density,
     size: options.size
@@ -54372,8 +54478,8 @@ var buttonPrimitive = definePrimitive({
     hasTrailing: options.hasTrailing === true,
     reservePendingSpace: options.reservePendingSpace === true
   }),
-  api: (context2) => {
-    const pressBehavior = createPress(context2);
+  api: (context) => {
+    const pressBehavior = createPress(context);
     return {
       isUnavailable: pressBehavior.isUnavailable,
       isPending: pressBehavior.isPending,
@@ -54424,8 +54530,8 @@ var buttonPrimitive = definePrimitive({
     actions: ["press", "clearError"]
   }
 });
-function renderButton(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderButton(context, options) {
+  const env = resolveRenderEnvironment(context);
   const hasLeading = options.leadingZone !== void 0 && options.leadingZone !== null || options.leadingIcon !== void 0 || options.leadingText !== void 0;
   const hasTrailing = options.trailingZone !== void 0 && options.trailingZone !== null || options.trailingIcon !== void 0 || options.trailingText !== void 0;
   const instance = mountPrimitive(
@@ -54451,7 +54557,7 @@ function renderButton(context2, options) {
   const isPending = instance.getState().pending;
   const shared = {
     instance,
-    context: context2,
+    context,
     variant: options.variant,
     tone: options.tone,
     density: options.density,
@@ -54545,11 +54651,11 @@ var alertPrimitive = definePrimitive({
   },
   state: buildAlertState,
   sync: buildAlertState,
-  api: (context2) => ({
-    getRole: () => context2.store.get().role,
-    getTone: () => context2.store.get().tone,
-    isUrgent: () => context2.store.get().urgent,
-    isPending: () => context2.store.get().pending
+  api: (context) => ({
+    getRole: () => context.store.get().role,
+    getTone: () => context.store.get().tone,
+    isUrgent: () => context.store.get().urgent,
+    isPending: () => context.store.get().pending
   }),
   slots: (slot) => ({
     root: slot({
@@ -54593,11 +54699,11 @@ var alertPrimitive = definePrimitive({
     })
   })
 });
-function renderAlert(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderAlert(context, options) {
+  const env = resolveRenderEnvironment(context);
   const tone = options.tone ?? "info";
   const density = options.density ?? env.density ?? "regular";
-  const actionNodes = buildActionNodes(context2, options, tone, density);
+  const actionNodes = buildActionNodes(context, options, tone, density);
   const instance = mountPrimitive(
     alertPrimitive,
     { ...options, tone, hasActions: actionNodes.length > 0 },
@@ -54605,7 +54711,7 @@ function renderAlert(context2, options) {
     options.instance
   );
   const s = instance.getState();
-  const shared = { instance, context: context2, tone: s.tone, density, reducedMotion: options.reducedMotion };
+  const shared = { instance, context, tone: s.tone, density, reducedMotion: options.reducedMotion };
   const customMark = options.toneMarkZone ?? (options.toneMarkIcon !== void 0 ? svg20(options.toneMarkIcon).size(env.tokens.control.iconMd) : options.toneMarkText || void 0);
   const headingEl = renderPart({
     ...shared,
@@ -54675,12 +54781,12 @@ function projectAlertPartState(s) {
   const { heading: _h, message: _m, ariaLabel: _a, ...partState5 } = s;
   return partState5;
 }
-function buildActionNodes(context2, options, tone, density) {
+function buildActionNodes(context, options, tone, density) {
   const zone = options.actionsZone;
   const nodes2 = Array.isArray(zone) ? zone.filter((item) => item !== null && item !== void 0) : zone !== void 0 && zone !== null ? [zone] : [];
   if (options.onRetry !== void 0) {
     nodes2.push(
-      renderButton(context2, {
+      renderButton(context, {
         id: `${options.id}-retry`,
         label: options.retryLabel ?? "Retry",
         variant: "outline",
@@ -54693,7 +54799,7 @@ function buildActionNodes(context2, options, tone, density) {
   }
   if (options.onDismiss !== void 0) {
     nodes2.push(
-      renderButton(context2, {
+      renderButton(context, {
         id: `${options.id}-dismiss`,
         label: options.dismissLabel ?? "Dismiss",
         variant: "ghost",
@@ -54891,7 +54997,7 @@ var panelPrimitive = definePrimitive({
     })
   })
 });
-function renderPanel(context2, options) {
+function renderPanel(context, options) {
   const utilitiesChildren = normalizeZone(options.utilitiesZone);
   const bodyChildren = normalizeZone(options.bodyZone);
   const footerChildren = normalizeZone(options.footerZone);
@@ -54909,13 +55015,13 @@ function renderPanel(context2, options) {
       hasUtilities: utilitiesChildren.length > 0,
       hasFooter: footerChildren.length > 0
     },
-    resolveRenderEnvironment(context2),
+    resolveRenderEnvironment(context),
     options.instance
   );
   const s = instance.getState();
   const base = {
     instance,
-    context: context2,
+    context,
     variant: s.variant,
     tone: options.tone,
     density: options.density
@@ -55090,28 +55196,28 @@ function syncPopupState(options, defaultAnchor = "bottom_left") {
     anchor: options.anchor ?? defaultAnchor
   };
 }
-function createPopup(context2, config) {
-  const change = createChange(context2);
+function createPopup(context, config) {
+  const change = createChange(context);
   const openOnArrows = config?.openOnArrowKeys === true;
   const isOpen = () => change.latest("open");
   const setOpen = (next, details, invokerTargetId) => {
-    const snap = context2.store.get();
+    const snap = context.store.get();
     if (next && snap.disabled) {
       return false;
     }
     const reason = details?.reason ?? "imperative";
     if (next) {
-      context2.store.set({
+      context.store.set({
         returnFocusTarget: invokerTargetId ?? null
       });
     }
-    const prevTarget = context2.store.get().returnFocusTarget;
+    const prevTarget = context.store.get().returnFocusTarget;
     const committed = change("open", next, {
       reason,
       source: details?.source
     });
     if (committed) {
-      context2.store.set({
+      context.store.set({
         lastCloseReason: next ? null : reason
       });
     }
@@ -55124,7 +55230,7 @@ function createPopup(context2, config) {
   const closePopup = (reason = "imperative", source = "programmatic") => setOpen(false, { reason, source });
   const togglePopup = (reason = "trigger-press", source = "pointer", invokerTargetId) => isOpen() ? closePopup(reason, source) : openPopup(reason, source, invokerTargetId);
   const handleTriggerKeyDown = (event, invokerTargetId) => {
-    const snap = context2.store.get();
+    const snap = context.store.get();
     if (snap.disabled) return false;
     if (event.key === "Escape" && isOpen() && snap.dismissOnEscape) {
       event.stopPropagation();
@@ -55137,7 +55243,7 @@ function createPopup(context2, config) {
     return false;
   };
   const handleSurfaceKeyDown = (event) => {
-    const snap = context2.store.get();
+    const snap = context.store.get();
     if (event.key === "Escape" && isOpen() && snap.dismissOnEscape) {
       event.stopPropagation();
       return closePopup("escape-key", "keyboard");
@@ -55145,7 +55251,7 @@ function createPopup(context2, config) {
     return false;
   };
   const handleOutsidePress = () => {
-    const snap = context2.store.get();
+    const snap = context.store.get();
     if (!(isOpen() && snap.dismissOnOutsidePress)) {
       return false;
     }
@@ -55204,9 +55310,9 @@ var dialogPrimitive = definePrimitive({
     ...options.returnFocusTarget !== void 0 ? { returnFocusTarget: options.returnFocusTarget } : {},
     ...extractDialogFlags(options)
   }),
-  api: (context2) => {
-    const p = createPopup(context2, {
-      onReturnFocus: (targetId) => context2.options().onReturnFocus?.(targetId)
+  api: (context) => {
+    const p = createPopup(context, {
+      onReturnFocus: (targetId) => context.options().onReturnFocus?.(targetId)
     });
     return {
       isOpen: p.isOpen,
@@ -55325,8 +55431,8 @@ var dialogPrimitive = definePrimitive({
 function createDialogController() {
   return createController();
 }
-function renderDialog(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderDialog(context, options) {
+  const env = resolveRenderEnvironment(context);
   const bodyChildren = normalizeZone2(options.bodyZone);
   const footerChildren = normalizeZone2(options.footerZone);
   const hasTrigger = options.triggerLabel !== void 0 || options.triggerZone !== void 0 && options.triggerZone !== null;
@@ -55350,7 +55456,7 @@ function renderDialog(context2, options) {
   const s = instance.getState();
   const base = {
     instance,
-    context: context2,
+    context,
     size: options.size,
     tone: options.tone,
     density: options.density
@@ -55523,19 +55629,19 @@ var alertDialogPrimitive = definePrimitive({
     ...o.returnFocusTarget !== void 0 ? { returnFocusTarget: o.returnFocusTarget } : {},
     ...extractFlags(o)
   }),
-  api: (context2) => {
+  api: (context) => {
     let alive = true;
     let activeRun = 0;
-    context2.onDestroy(() => {
+    context.onDestroy(() => {
       alive = false;
       activeRun += 1;
     });
-    const popup = createPopup(context2, {
-      onReturnFocus: (targetId) => context2.options().onReturnFocus?.(targetId)
+    const popup = createPopup(context, {
+      onReturnFocus: (targetId) => context.options().onReturnFocus?.(targetId)
     });
-    const isPending = () => isBusy(context2.store.get());
+    const isPending = () => isBusy(context.store.get());
     const runDecision = (kind, source = "pointer") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       const blocked = kind === "cancel" ? s.cancelDisabled : s.confirmDisabled;
       if (!popup.isOpen() || s.disabled || blocked || isBusy(s)) return false;
       let prevented = false;
@@ -55545,21 +55651,21 @@ var alertDialogPrimitive = definePrimitive({
           prevented = true;
         }
       };
-      const opts = context2.options();
+      const opts = context.options();
       const result = kind === "cancel" ? opts.onCancel?.(details) : opts.onConfirm?.(details);
       if (kind === "confirm" && isPromiseLike2(result)) {
         activeRun += 1;
         const runId = activeRun;
-        context2.store.set({ confirmPending: true });
+        context.store.set({ confirmPending: true });
         return Promise.resolve(result).then(
           () => {
             if (!alive || runId !== activeRun) return false;
-            context2.store.set({ confirmPending: false });
-            if (prevented || context2.options().closeOnConfirm === false) return false;
+            context.store.set({ confirmPending: false });
+            if (prevented || context.options().closeOnConfirm === false) return false;
             return popup.closePopup("close-press", source);
           },
           (err) => {
-            if (alive && runId === activeRun) context2.store.set({ confirmPending: false });
+            if (alive && runId === activeRun) context.store.set({ confirmPending: false });
             throw err;
           }
         );
@@ -55700,8 +55806,8 @@ var alertDialogPrimitive = definePrimitive({
 function createAlertDialogController() {
   return createController();
 }
-function renderAlertDialog(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderAlertDialog(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     symbolIcon,
     symbolText,
@@ -55746,7 +55852,7 @@ function renderAlertDialog(context2, options) {
   const s = instance.getState();
   const busy = isBusy(s);
   const density = options.density ?? env.density;
-  const shared = { instance, context: context2, tone: s.tone, density, size: options.size };
+  const shared = { instance, context, tone: s.tone, density, size: options.size };
   const customSymbol = symbolZone ?? (symbolIcon !== void 0 ? svg21(symbolIcon).size(env.tokens.control.iconSm) : symbolText || void 0);
   const symbolEl = renderPart({
     ...shared,
@@ -55772,7 +55878,7 @@ function renderAlertDialog(context2, options) {
     part: instance.part("cancelAction"),
     container: "row",
     children: [
-      renderButton(context2, {
+      renderButton(context, {
         id: `${options.id}-cancel`,
         label: s.cancelLabel,
         variant: "outline",
@@ -55791,7 +55897,7 @@ function renderAlertDialog(context2, options) {
     part: instance.part("confirmAction"),
     container: "row",
     children: [
-      renderButton(context2, {
+      renderButton(context, {
         id: `${options.id}-confirm`,
         label: s.confirmLabel,
         variant: "solid",
@@ -55805,7 +55911,7 @@ function renderAlertDialog(context2, options) {
     ]
   }) : null;
   const triggerAddr = formatPartAddress(options.id, "trigger", "");
-  const dialogEl = renderDialog(context2, {
+  const dialogEl = renderDialog(context, {
     ...dialogProps,
     role: "alertdialog",
     open: s.open,
@@ -56106,41 +56212,41 @@ var areaChartPrimitive = definePrimitive({
       } : {}
     };
   },
-  api: (context2) => {
+  api: (context) => {
     const commitActiveIndex = (rawNext, dispatchOpts, fallbackReason = "imperative") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       const clamped = s.hasData ? normalizeCategoryIndex2(rawNext, s.categoryCount) : null;
       if (clamped === s.activeCategoryIndex) {
         return false;
       }
       const reason = dispatchOpts?.reason ?? fallbackReason;
       const details = createChangeDetails(reason, dispatchOpts?.source);
-      context2.options().onActiveCategoryChange?.(clamped, details);
+      context.options().onActiveCategoryChange?.(clamped, details);
       if (details.canceled) {
         return false;
       }
-      if (!context2.isControlled("activeCategoryIndex")) {
-        context2.store.set({ activeCategoryIndex: clamped });
+      if (!context.isControlled("activeCategoryIndex")) {
+        context.store.set({ activeCategoryIndex: clamped });
       }
       return true;
     };
     return {
-      getActiveCategoryIndex: () => context2.store.get().activeCategoryIndex,
-      getCategoryCount: () => context2.store.get().categoryCount,
-      getMode: () => context2.store.get().mode,
+      getActiveCategoryIndex: () => context.store.get().activeCategoryIndex,
+      getCategoryCount: () => context.store.get().categoryCount,
+      getMode: () => context.store.get().mode,
       getPlotAriaLabel: () => {
-        const s = context2.store.get();
+        const s = context.store.get();
         return buildPlotFrameAriaLabel2(
           s.title,
           s.mode,
           s.seriesCount,
-          context2.options().categories,
+          context.options().categories,
           s.activeCategoryIndex
         );
       },
       setActiveCategoryIndex: (next, details) => commitActiveIndex(next, details, "imperative"),
       stepActiveCategory: (delta, details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0) return false;
         const step = Math.trunc(delta);
         if (step === 0) return false;
@@ -56153,21 +56259,21 @@ var areaChartPrimitive = definePrimitive({
         return commitActiveIndex(next, details, "arrow-key");
       },
       selectFirstCategory: (details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0) return false;
         return commitActiveIndex(0, details, "home-key");
       },
       selectLastCategory: (details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0) return false;
         return commitActiveIndex(s.categoryCount - 1, details, "end-key");
       },
       clearActiveCategory: (details) => commitActiveIndex(null, details, "escape-key"),
       selectCategoryFromPointer: (localX, reason = "pointer-move") => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0 || !Number.isFinite(localX)) return false;
         const plotBox = computeAreaChartPlotBox(s.width, s.height);
-        const geom = computeCartesianAreaGeometry(context2.options().categories, [], plotBox, {
+        const geom = computeCartesianAreaGeometry(context.options().categories, [], plotBox, {
           stacked: s.mode !== "layered"
         });
         const nearest = findNearestCategoryIndex(geom.xAnchors, localX);
@@ -56175,8 +56281,8 @@ var areaChartPrimitive = definePrimitive({
         return commitActiveIndex(nearest, { reason, source: "pointer" }, reason);
       },
       reset: () => {
-        if (context2.isControlled("activeCategoryIndex")) return false;
-        const s = context2.store.get();
+        if (context.isControlled("activeCategoryIndex")) return false;
+        const s = context.store.get();
         return commitActiveIndex(
           s.initialActiveCategoryIndex,
           { reason: "reset", source: "programmatic" },
@@ -56251,8 +56357,8 @@ var areaChartPrimitive = definePrimitive({
     ]
   }
 });
-function renderAreaChart(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderAreaChart(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, focused, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(areaChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
@@ -56260,7 +56366,7 @@ function renderAreaChart(context2, options) {
   const effectiveDensity = density ?? env.density;
   const shared = {
     instance,
-    context: context2,
+    context,
     density
   };
   const headerNode = buildChartHeaderNode2(options.id, options.title, options.subtitle, tokens2);
@@ -56312,13 +56418,13 @@ function renderAreaChart(context2, options) {
     },
     children: [surfaceNode]
   });
-  const legendNode = state.showLegend ? buildLegendNode2(options.id, geom.series, instance, context2, effectiveDensity, tokens2) : null;
+  const legendNode = state.showLegend ? buildLegendNode2(options.id, geom.series, instance, context, effectiveDensity, tokens2) : null;
   const tooltipNode = state.showTooltip && activeIndex !== null ? renderPart({
     ...shared,
     part: instance.part("tooltipSlot"),
     container: "column",
     children: [
-      renderChartTooltip(context2, {
+      renderChartTooltip(context, {
         id: `${options.id}-tooltip`,
         density,
         title: options.categories[activeIndex] ?? "",
@@ -56581,7 +56687,7 @@ function selectVisibleMarkers(points, showAll, activeCategoryIndex) {
   add(points[points.length - 1]);
   return picked;
 }
-function buildLegendNode2(id, seriesList, instance, context2, density, tokens2) {
+function buildLegendNode2(id, seriesList, instance, context, density, tokens2) {
   const tightHeight = `${tokens2.lineHeight.tight}px`;
   const labelHeight = `${tokens2.lineHeight.sm}px`;
   const itemGap = density === "compact" ? tokens2.space.s3 : tokens2.space.s4;
@@ -56593,7 +56699,7 @@ function buildLegendNode2(id, seriesList, instance, context2, density, tokens2) 
   });
   const legend = renderPart({
     instance,
-    context: context2,
+    context,
     density,
     container: "row",
     part: instance.part("legend"),
@@ -57304,19 +57410,19 @@ function clampTextSelection(textLength, range2) {
   const b = Math.max(0, Math.min(safeLen, Math.trunc(range2[1])));
   return a <= b ? [a, b] : [b, a];
 }
-function createTextEntry(context2, config) {
-  const change = createChange(context2);
+function createTextEntry(context, config) {
+  const change = createChange(context);
   const multiline = config?.multiline === true;
   const clearOnEscape = config?.clearOnEscape === true;
   const getValue = () => change.latest("value");
   const isUnavailable = () => {
-    const s = context2.store.get();
+    const s = context.store.get();
     return s.disabled || s.readOnly;
   };
   const setSelection = (start, end = start) => {
     const [s, e] = clampTextSelection(getValue().length, [start, end]);
-    const nextRequestId = context2.store.get().selectionRequestId + 1;
-    context2.store.set({
+    const nextRequestId = context.store.get().selectionRequestId + 1;
+    context.store.set({
       selectionStart: s,
       selectionEnd: e,
       selectionRequestId: nextRequestId
@@ -57325,12 +57431,12 @@ function createTextEntry(context2, config) {
   };
   const syncNativeSelection = (start, end = start) => {
     const [s, e] = clampTextSelection(getValue().length, [start, end]);
-    context2.store.set({ selectionStart: s, selectionEnd: e });
+    context.store.set({ selectionStart: s, selectionEnd: e });
     return [s, e];
   };
   const setValue = (rawNext, details) => {
     if (isUnavailable()) return false;
-    const maxLen = context2.store.get().maxLength;
+    const maxLen = context.store.get().maxLength;
     const singleOrMulti = multiline ? rawNext : rawNext.replace(/[\r\n]+/g, " ");
     const clipped = clipToMaxLength(singleOrMulti, maxLen ?? void 0);
     const reason = details?.reason ?? "input";
@@ -57342,17 +57448,17 @@ function createTextEntry(context2, config) {
       const nextVal = change.latest("value");
       const [s, e] = clampTextSelection(nextVal.length, [nextVal.length, nextVal.length]);
       const requestNativeCaret = details?.source !== "keyboard" || reason === "reset" || reason === "clear";
-      context2.store.set({
+      context.store.set({
         selectionStart: s,
         selectionEnd: e,
-        ...requestNativeCaret ? { selectionRequestId: context2.store.get().selectionRequestId + 1 } : {}
+        ...requestNativeCaret ? { selectionRequestId: context.store.get().selectionRequestId + 1 } : {}
       });
     }
     return committed;
   };
   const replaceSelection = (inserted, reason, source) => {
     if (isUnavailable()) return false;
-    const s = context2.store.get();
+    const s = context.store.get();
     const cur = getValue();
     const [selStart, selEnd] = clampTextSelection(cur.length, [s.selectionStart, s.selectionEnd]);
     const rawNext = `${cur.slice(0, selStart)}${inserted}${cur.slice(selEnd)}`;
@@ -57362,10 +57468,10 @@ function createTextEntry(context2, config) {
     const committed = change("value", clipped, { reason, source });
     if (committed) {
       const caret = Math.min(change.latest("value").length, selStart + inserted.length);
-      context2.store.set({
+      context.store.set({
         selectionStart: caret,
         selectionEnd: caret,
-        ...source !== "keyboard" ? { selectionRequestId: context2.store.get().selectionRequestId + 1 } : {}
+        ...source !== "keyboard" ? { selectionRequestId: context.store.get().selectionRequestId + 1 } : {}
       });
     }
     return committed;
@@ -57376,15 +57482,15 @@ function createTextEntry(context2, config) {
   };
   const reset = (source = "programmatic") => {
     if (isUnavailable()) return false;
-    return setValue(context2.store.get().initialValue, { reason: "reset", source });
+    return setValue(context.store.get().initialValue, { reason: "reset", source });
   };
   const submit = () => {
-    if (context2.store.get().disabled) return false;
-    context2.options().onSubmit?.(getValue());
+    if (context.store.get().disabled) return false;
+    context.options().onSubmit?.(getValue());
     return true;
   };
   const handleKeyDown = (event) => {
-    const s = context2.store.get();
+    const s = context.store.get();
     if (s.disabled) return false;
     const cur = getValue();
     const [selStart, selEnd] = clampTextSelection(cur.length, [s.selectionStart, s.selectionEnd]);
@@ -57436,7 +57542,7 @@ function createTextEntry(context2, config) {
       if (selEnd > selStart) {
         replaceSelection("", "delete", "keyboard");
       } else if (selStart > 0) {
-        context2.store.set({
+        context.store.set({
           selectionStart: selStart - 1,
           selectionEnd: selStart
         });
@@ -57449,7 +57555,7 @@ function createTextEntry(context2, config) {
       if (selEnd > selStart) {
         replaceSelection("", "delete", "keyboard");
       } else if (selStart < cur.length) {
-        context2.store.set({
+        context.store.set({
           selectionStart: selStart,
           selectionEnd: selStart + 1
         });
@@ -57469,7 +57575,7 @@ function createTextEntry(context2, config) {
   return {
     getValue,
     getSelection: () => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return clampTextSelection(getValue().length, [s.selectionStart, s.selectionEnd]);
     },
     isUnavailable,
@@ -57482,8 +57588,8 @@ function createTextEntry(context2, config) {
     reset,
     submit,
     setFocused: (focused) => {
-      if (!(context2.store.get().disabled && focused)) {
-        context2.store.set({ focused });
+      if (!(context.store.get().disabled && focused)) {
+        context.store.set({ focused });
       }
     },
     handleKeyDown
@@ -57640,21 +57746,21 @@ var autocompletePrimitive = definePrimitive({
     ...opts.highlightedId !== void 0 ? { highlightedId: opts.highlightedId } : {},
     ...buildMeta(opts)
   }),
-  api: (context2) => {
-    const editorAddr = formatPartAddress(context2.id, "editor", "");
+  api: (context) => {
+    const editorAddr = formatPartAddress(context.id, "editor", "");
     const textEntry = createTextEntry(
       {
-        store: context2.store,
-        isControlled: context2.isControlled,
-        options: () => toTextEntryOpts(context2.options())
+        store: context.store,
+        isControlled: context.isControlled,
+        options: () => toTextEntryOpts(context.options())
       },
       { clearOnEscape: false }
     );
-    const popup = createPopup(context2, {
-      onReturnFocus: (targetId) => context2.options().onReturnFocus?.(targetId)
+    const popup = createPopup(context, {
+      onReturnFocus: (targetId) => context.options().onReturnFocus?.(targetId)
     });
     const getMatches = () => {
-      const o = context2.options();
+      const o = context.options();
       return filterAndRank(
         o.suggestions,
         textEntry.getValue(),
@@ -57663,7 +57769,7 @@ var autocompletePrimitive = definePrimitive({
       );
     };
     const setHighlightedId = (id) => {
-      context2.store.set({ highlightedId: id });
+      context.store.set({ highlightedId: id });
     };
     const moveHighlight = (delta) => {
       const enabled = getMatches().filter((item) => item.disabled !== true);
@@ -57671,7 +57777,7 @@ var autocompletePrimitive = definePrimitive({
         setHighlightedId(null);
         return null;
       }
-      const curId = context2.store.get().highlightedId;
+      const curId = context.store.get().highlightedId;
       const curIdx = curId !== null ? enabled.findIndex((item) => suggestionId(item) === curId) : -1;
       const nextIdx = curIdx === -1 ? delta === 1 ? 0 : enabled.length - 1 : (curIdx + delta + enabled.length) % enabled.length;
       const next = enabled[nextIdx];
@@ -57698,11 +57804,11 @@ var autocompletePrimitive = definePrimitive({
       if (found === void 0 || !applySuggestionValue(found, source)) return false;
       setHighlightedId(null);
       popup.closePopup("item-select", source);
-      context2.options().onSuggestionSelect?.(found);
+      context.options().onSuggestionSelect?.(found);
       return true;
     };
     const submit = (source = "keyboard") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled) return false;
       const matches = getMatches();
       const activeId = shouldShowPopup(s, matches.length) && !s.readOnly ? activeHighlightId(s, matches) : null;
@@ -57711,13 +57817,13 @@ var autocompletePrimitive = definePrimitive({
         if (!applySuggestionValue(picked, source)) return false;
         setHighlightedId(null);
         popup.closePopup("item-select", source);
-        context2.options().onSubmit?.(picked.value, { source: "suggestion", suggestion: picked });
+        context.options().onSubmit?.(picked.value, { source: "suggestion", suggestion: picked });
         return true;
       }
       const current = textEntry.getValue();
       setHighlightedId(null);
       if (popup.isOpen()) popup.closePopup("close-press", source);
-      context2.options().onSubmit?.(current, { source: "free-text" });
+      context.options().onSubmit?.(current, { source: "free-text" });
       return true;
     };
     const syncPopupAfterEdit = (source) => {
@@ -57739,7 +57845,7 @@ var autocompletePrimitive = definePrimitive({
       return true;
     };
     const handleKeyDown = (event) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled) return false;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         if (s.readOnly) return false;
@@ -57777,7 +57883,7 @@ var autocompletePrimitive = definePrimitive({
       openPopup: popup.openPopup,
       closePopup: popup.closePopup,
       handleOutsidePress: () => {
-        const prevHighlight = context2.store.get().highlightedId;
+        const prevHighlight = context.store.get().highlightedId;
         const wasOpen = popup.isOpen();
         const closed = popup.handleOutsidePress();
         if (closed) setHighlightedId(null);
@@ -57788,13 +57894,13 @@ var autocompletePrimitive = definePrimitive({
         if (pendingOutsideRestore === null) return;
         const saved = pendingOutsideRestore;
         pendingOutsideRestore = null;
-        context2.store.set({ open: true, highlightedId: saved.highlightedId });
+        context.store.set({ open: true, highlightedId: saved.highlightedId });
       },
       clearPendingOutsidePress: () => {
         pendingOutsideRestore = null;
       },
       getMatches,
-      getHighlightedId: () => context2.store.get().highlightedId,
+      getHighlightedId: () => context.store.get().highlightedId,
       setHighlightedId,
       moveHighlight,
       selectSuggestion,
@@ -57926,8 +58032,8 @@ var autocompletePrimitive = definePrimitive({
     ]
   }
 });
-function renderAutocomplete(context2, opts) {
-  const env = resolveRenderEnvironment(context2);
+function renderAutocomplete(context, opts) {
+  const env = resolveRenderEnvironment(context);
   const editorAddr = formatPartAddress(opts.id, "editor", "");
   const density = opts.density ?? env.density ?? "regular";
   const iconSize = env.tokens.density[density === "compact" ? "compact" : "regular"].glyph;
@@ -57958,7 +58064,7 @@ function renderAutocomplete(context2, opts) {
     s.focused,
     opts.focused
   );
-  const paint = (part, extra) => renderPart({ instance, context: context2, tone: opts.tone, density, part, ...extra });
+  const paint = (part, extra) => renderPart({ instance, context, tone: opts.tone, density, part, ...extra });
   const hostedEditor = renderHostedInputEditor({
     id: `${opts.id}-hosted-editor`,
     address: editorAddr,
@@ -58287,12 +58393,12 @@ var avatarPrimitive = definePrimitive({
   },
   state: (options) => buildStoreState(options),
   sync: buildStoreState,
-  api: (context2) => ({
-    hasImage: () => hasValidImage(context2.store.get()),
-    isImageFailed: () => context2.store.get().imageFailed,
-    markImageFailed: () => context2.store.set({ imageFailed: true }),
-    resetImage: () => context2.store.set({ imageFailed: false }),
-    getFallbackText: () => resolveFallbackText(context2.store.get())
+  api: (context) => ({
+    hasImage: () => hasValidImage(context.store.get()),
+    isImageFailed: () => context.store.get().imageFailed,
+    markImageFailed: () => context.store.set({ imageFailed: true }),
+    resetImage: () => context.store.set({ imageFailed: false }),
+    getFallbackText: () => resolveFallbackText(context.store.get())
   }),
   slots: (slot) => ({
     root: slot({
@@ -58328,13 +58434,13 @@ var avatarPrimitive = definePrimitive({
   }),
   agent: { actions: ["markImageFailed", "resetImage"] }
 });
-function renderAvatar(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderAvatar(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(avatarPrimitive, options, env, options.instance);
   const s = instance.getState();
   const shared = {
     instance,
-    context: context2,
+    context,
     container: "row",
     variant: s.shape,
     density: options.density,
@@ -58619,15 +58725,15 @@ var badgePrimitive = definePrimitive({
   },
   state: buildBadgeState,
   sync: buildBadgeState,
-  api: (context2) => ({
-    getCount: () => context2.store.get().count,
-    getDisplayCount: () => context2.store.get().displayCount,
-    isUnknown: () => context2.store.get().unknown,
-    isLive: () => context2.store.get().live,
-    isPending: () => context2.store.get().pending,
-    isDisabled: () => context2.store.get().disabled,
-    setCount: (next) => context2.store.set(
-      buildBadgeState({ ...context2.options(), count: next, unavailable: next === null })
+  api: (context) => ({
+    getCount: () => context.store.get().count,
+    getDisplayCount: () => context.store.get().displayCount,
+    isUnknown: () => context.store.get().unknown,
+    isLive: () => context.store.get().live,
+    isPending: () => context.store.get().pending,
+    isDisabled: () => context.store.get().disabled,
+    setCount: (next) => context.store.set(
+      buildBadgeState({ ...context.options(), count: next, unavailable: next === null })
     )
   }),
   slots: (slot) => ({
@@ -58663,8 +58769,8 @@ var badgePrimitive = definePrimitive({
     })
   })
 });
-function renderBadge(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderBadge(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(
     badgePrimitive,
     { ...options, hasSymbol: Boolean(options.symbolIcon || options.symbolText) },
@@ -58674,7 +58780,7 @@ function renderBadge(context2, options) {
   const s = instance.getState();
   const shared = {
     instance,
-    context: context2,
+    context,
     container: "row",
     density: options.density,
     reducedMotion: options.reducedMotion
@@ -59051,20 +59157,20 @@ var breadcrumbPrimitive = definePrimitive({
     activationCount: 0
   }),
   sync: (options) => syncTrailState(options),
-  api: (context2) => {
-    const readTrail = () => resolveTrail(context2.options().items, context2.options().maxItems);
+  api: (context) => {
+    const readTrail = () => resolveTrail(context.options().items, context.options().maxItems);
     return {
       getItems: () => readTrail().resolvedItems,
       getVisibleEntries: () => readTrail().entries,
       getCollapsedItems: () => readTrail().collapsedItems,
-      getLastActivatedId: () => context2.store.get().lastActivatedId,
+      getLastActivatedId: () => context.store.get().lastActivatedId,
       activate: (itemId) => {
-        const opts = context2.options();
+        const opts = context.options();
         const resolved = readTrail().resolvedItems.find((entry) => entry.id === itemId);
         const rawItem = opts.items.find((entry) => entry.id === itemId);
         if (!(resolved && rawItem) || resolved.disabled || resolved.current) return false;
-        const prev = context2.store.get();
-        context2.store.set({
+        const prev = context.store.get();
+        context.store.set({
           lastActivatedId: rawItem.id,
           activationCount: prev.activationCount + 1
         });
@@ -59144,15 +59250,15 @@ var breadcrumbPrimitive = definePrimitive({
   }),
   agent: { actions: ["activate"] }
 });
-function renderBreadcrumb(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderBreadcrumb(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(breadcrumbPrimitive, options, env, options.instance);
   const entries = instance.api.getVisibleEntries();
   const focusedEntry = entries.find(
     (e) => e.kind === "item" && !e.item.current && !e.item.disabled && e.item.focused
   );
   const focusedId = focusedEntry?.kind === "item" ? focusedEntry.item.id : null;
-  const shared = { instance, context: context2, density: options.density, container: "row" };
+  const shared = { instance, context, density: options.density, container: "row" };
   const items = entries.map((entry, index) => {
     const isLast = index === entries.length - 1;
     const isEllipsis = entry.kind === "ellipsis";
@@ -59760,14 +59866,14 @@ var calendarPrimitive = definePrimitive({
       ...moved ? { focusedDate: clampIsoToMonth(prev.focusedDate, viewYear, viewMonth) } : {}
     };
   },
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     const isDateDisabled = (iso) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return s.disabled || isCalendarDateDisabled(iso, s);
     };
     const canStep = (delta) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled) return false;
       if (delta < 0 && s.viewYear <= 1 && s.viewMonth <= 1 || delta > 0 && s.viewYear >= 9999 && s.viewMonth >= 12) {
         return false;
@@ -59776,16 +59882,16 @@ var calendarPrimitive = definePrimitive({
       return !isMonthOutOfBounds(next.year, next.month, s.min, s.max);
     };
     const commitMonth = (year, month, nextFocused, keepKey, details) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       const target = stepCalendarMonth(year, month, 0);
       if (s.disabled || isMonthOutOfBounds(target.year, target.month, s.min, s.max)) return false;
       if (target.year === s.viewYear && target.month === s.viewMonth) return false;
       const ev = createChangeDetails(details?.reason ?? "imperative", details?.source);
-      context2.options().onMonthChange?.(target, ev);
+      context.options().onMonthChange?.(target, ev);
       if (ev.canceled) return false;
-      context2.store.set({
-        ...!context2.isControlled("viewYear") ? { viewYear: target.year } : {},
-        ...!context2.isControlled("viewMonth") ? { viewMonth: target.month } : {},
+      context.store.set({
+        ...!context.isControlled("viewYear") ? { viewYear: target.year } : {},
+        ...!context.isControlled("viewMonth") ? { viewMonth: target.month } : {},
         focusedDate: nextFocused,
         focusedKey: keepKey ? nextFocused : null
       });
@@ -59796,13 +59902,13 @@ var calendarPrimitive = definePrimitive({
       return commitMonth(
         target.year,
         target.month,
-        clampIsoToMonth(context2.store.get().focusedDate, target.year, target.month),
+        clampIsoToMonth(context.store.get().focusedDate, target.year, target.month),
         false,
         details
       );
     };
     const moveFocus = (nextIso, source = "keyboard") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled) return false;
       const target = parseIso(nextIso);
       if (isMonthOutOfBounds(target.year, target.month, s.min, s.max)) return false;
@@ -59812,11 +59918,11 @@ var calendarPrimitive = definePrimitive({
           source
         });
       }
-      context2.store.set({ focusedDate: nextIso, focusedKey: nextIso });
+      context.store.set({ focusedDate: nextIso, focusedKey: nextIso });
       return true;
     };
     const selectDate = (iso, details) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled || s.readOnly || iso !== null && isDateDisabled(iso)) return false;
       const changed = change("value", iso, details ?? { reason: "imperative" });
       if (iso !== null) {
@@ -59827,13 +59933,13 @@ var calendarPrimitive = definePrimitive({
             source: details?.source
           });
         } else {
-          context2.store.set({ focusedDate: iso, focusedKey: iso });
+          context.store.set({ focusedDate: iso, focusedKey: iso });
         }
       }
       return changed;
     };
     const handleDayKeyDown = (fromIso, event) => {
-      if (context2.store.get().disabled) return;
+      if (context.store.get().disabled) return;
       if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) return;
       const target = resolveNavTarget(fromIso, event.key, event.modifiers.shift);
       if (target !== null) {
@@ -59848,14 +59954,14 @@ var calendarPrimitive = definePrimitive({
     };
     const stepMonth = (delta, reason, source) => {
       if (!canStep(delta)) return false;
-      const s = context2.store.get();
+      const s = context.store.get();
       const target = stepCalendarMonth(s.viewYear, s.viewMonth, delta);
       return setMonth(target.year, target.month, { reason, source });
     };
     return {
       getValue: () => change.latest("value"),
-      getView: () => ({ year: context2.store.get().viewYear, month: context2.store.get().viewMonth }),
-      getFocusedDate: () => context2.store.get().focusedDate,
+      getView: () => ({ year: context.store.get().viewYear, month: context.store.get().viewMonth }),
+      getFocusedDate: () => context.store.get().focusedDate,
       isDateDisabled,
       canPreviousMonth: () => canStep(-1),
       canNextMonth: () => canStep(1),
@@ -59864,11 +59970,11 @@ var calendarPrimitive = definePrimitive({
       previousMonth: (source = "pointer") => stepMonth(-1, "prev-press", source),
       nextMonth: (source = "pointer") => stepMonth(1, "next-press", source),
       focusDate: (iso) => {
-        context2.store.set({ focusedDate: iso, focusedKey: iso });
+        context.store.set({ focusedDate: iso, focusedKey: iso });
         return iso;
       },
       handleDayKeyDown,
-      handleGridKeyDown: (event) => handleDayKeyDown(context2.store.get().focusedDate, event)
+      handleGridKeyDown: (event) => handleDayKeyDown(context.store.get().focusedDate, event)
     };
   },
   slots: (slot) => ({
@@ -59989,8 +60095,8 @@ var calendarPrimitive = definePrimitive({
   }),
   agent: { actions: ["selectDate", "setMonth", "previousMonth", "nextMonth", "focusDate"] }
 });
-function renderCalendar(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderCalendar(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     focusedDay,
     prevLabel,
@@ -60005,7 +60111,7 @@ function renderCalendar(context2, options) {
   const instance = mountPrimitive(calendarPrimitive, primOpts, env, exp);
   const s = instance.getState();
   const notifyOnActivation = options.value !== void 0 || options.viewYear !== void 0 || options.viewMonth !== void 0;
-  const shared = { instance, context: context2, tone, density, size: size2, notifyOnActivation };
+  const shared = { instance, context, tone, density, size: size2, notifyOnActivation };
   const headerEl = renderPart({
     ...shared,
     part: instance.part("header"),
@@ -60521,21 +60627,21 @@ var tabsPrimitive = definePrimitive({
     disabled: options.disabled === true,
     label: options.label
   }),
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     const isTabDisabled = (tabValue, ownDisabled) => {
-      if (context2.store.get().disabled) return true;
+      if (context.store.get().disabled) return true;
       if (ownDisabled !== void 0) return ownDisabled;
-      return context2.partProps("trigger", tabValue)?.disabled === true;
+      return context.partProps("trigger", tabValue)?.disabled === true;
     };
-    const roving = createRovingFocus(context2, {
+    const roving = createRovingFocus(context, {
       slot: "trigger",
       stateKey: "focusedKey",
       tabStopMode: "roving",
-      orientation: () => context2.store.get().orientation,
-      loop: () => context2.store.get().loop,
+      orientation: () => context.store.get().orientation,
+      loop: () => context.store.get().loop,
       disabled: ({ key, props: props2 }) => isTabDisabled(key, props2.disabled),
-      preferred: ({ key }) => context2.store.get().value === key
+      preferred: ({ key }) => context.store.get().value === key
     });
     const select2 = (tabValue, details) => {
       if (isTabDisabled(tabValue)) return false;
@@ -60646,8 +60752,8 @@ var tabsPrimitive = definePrimitive({
     actions: ["select", "focus"]
   }
 });
-function renderTabs(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderTabs(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(
     tabsPrimitive,
     {
@@ -60669,7 +60775,7 @@ function renderTabs(context2, options) {
     instance.part("trigger", toTriggerSlotProps(item));
   }
   const orientation = instance.getState().orientation;
-  const shared = { instance, context: context2, variant: orientation, density: options.density };
+  const shared = { instance, context, variant: orientation, density: options.density };
   const triggers = options.items.map((item) => {
     const triggerProps = toTriggerSlotProps(item);
     const indicatorEl = renderPart({
@@ -61063,8 +61169,8 @@ var checkboxPrimitive = definePrimitive({
     invalid: options.invalid === true,
     pending: options.pending === true
   }),
-  api: (context2) => {
-    const { handleKeyDown: _ignored, ...api } = createToggle(context2);
+  api: (context) => {
+    const { handleKeyDown: _ignored, ...api } = createToggle(context);
     return api;
   },
   slots: (slot) => ({
@@ -61123,8 +61229,8 @@ function deriveParentCheckboxState(values) {
   if (checkedCount === 0) return false;
   return checkedCount === values.length ? true : "indeterminate";
 }
-function renderCheckbox(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderCheckbox(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     tooltip: tooltip3,
     focused,
@@ -61135,7 +61241,7 @@ function renderCheckbox(context2, options) {
     ...primOpts
   } = options;
   const instance = mountPrimitive(checkboxPrimitive, primOpts, env, explicitInstance);
-  const shared = { instance, context: context2, tone, density, size: size2 };
+  const shared = { instance, context, tone, density, size: size2 };
   const currentChecked = instance.getState().checked;
   const indicatorEl = renderPart({
     ...shared,
@@ -61425,8 +61531,8 @@ var collapsiblePrimitive = definePrimitive({
     ...syncDisclosureState(options),
     ...extractCollapsibleFlags(options)
   }),
-  api: (context2) => {
-    const { isOpen, setOpen, open, close, toggle: toggle2 } = createDisclosure(context2);
+  api: (context) => {
+    const { isOpen, setOpen, open, close, toggle: toggle2 } = createDisclosure(context);
     return { isOpen, setOpen, open, close, toggle: toggle2 };
   },
   slots: (slot) => ({
@@ -61483,8 +61589,8 @@ var collapsiblePrimitive = definePrimitive({
   }),
   agent: { actions: ["setOpen", "open", "close", "toggle"] }
 });
-function renderCollapsible(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderCollapsible(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(
     collapsiblePrimitive,
     {
@@ -61501,7 +61607,7 @@ function renderCollapsible(context2, options) {
     env,
     options.instance
   );
-  const shared = { instance, context: context2, density: options.density };
+  const shared = { instance, context, density: options.density };
   const titleNode = options.titleZone ?? options.title;
   const titleEl = renderPart({
     ...shared,
@@ -61776,8 +61882,8 @@ var inputPrimitive = definePrimitive({
     actions: ["setValue", "setSelection", "selectAll", "insertText", "clear", "reset", "submit"]
   }
 });
-function renderInput(context2, opts) {
-  const env = resolveRenderEnvironment(context2);
+function renderInput(context, opts) {
+  const env = resolveRenderEnvironment(context);
   const addr = formatPartAddress(opts.id, "editor", "");
   const density = opts.density ?? env.density;
   const iconSize = env.tokens.density[density === "compact" ? "compact" : "regular"].glyph;
@@ -61802,7 +61908,7 @@ function renderInput(context2, opts) {
   );
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, addr, s.disabled, s.focused, opts.focused);
-  const shared = { instance, context: context2, tone: opts.tone, density: opts.density };
+  const shared = { instance, context, tone: opts.tone, density: opts.density };
   const surface2 = renderHostedInputEditor({
     id: `${opts.id}-surface`,
     address: addr,
@@ -61971,10 +62077,10 @@ var sliderPrimitive = definePrimitive({
       ...options.defaultValue !== void 0 ? { initialValue: clampNumber(options.defaultValue, base.min, base.max) } : {}
     };
   },
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     const commit = (raw, snap, details, fallbackReason = "imperative") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled || s.readOnly) return false;
       const clamped = clampNumber(raw, s.min, s.max);
       const next = !snap || clamped === s.min || clamped === s.max ? clamped : clampNumber(snapToStep(clamped, s.min, s.step), s.min, s.max);
@@ -61984,22 +62090,22 @@ var sliderPrimitive = definePrimitive({
       });
     };
     return {
-      getValue: () => context2.store.get().value,
+      getValue: () => context.store.get().value,
       getRatio: () => {
-        const { value, min, max } = context2.store.get();
+        const { value, min, max } = context.store.get();
         return max <= min ? 0 : clampNumber((value - min) / (max - min), 0, 1);
       },
       formatValue: (explicit) => {
-        const v = explicit ?? context2.store.get().value;
-        const fmt = context2.options().formatValue;
+        const v = explicit ?? context.store.get().value;
+        const fmt = context.options().formatValue;
         return typeof fmt === "function" ? fmt(v) : String(v);
       },
       setValue: (next, details) => commit(next, true, details, "imperative"),
       stepBy: (delta, details) => commit(change.latest("value") + delta, true, details, "step-key"),
-      setToMin: (details) => commit(context2.store.get().min, false, details, "step-key"),
-      setToMax: (details) => commit(context2.store.get().max, false, details, "step-key"),
+      setToMin: (details) => commit(context.store.get().min, false, details, "step-key"),
+      setToMax: (details) => commit(context.store.get().max, false, details, "step-key"),
       setFromPointer: (localX, reason = "track-press") => {
-        const { min, max, trackWidthPx, thumbSizePx } = context2.store.get();
+        const { min, max, trackWidthPx, thumbSizePx } = context.store.get();
         const ratio = clampNumber(
           (localX - thumbSizePx / 2) / Math.max(1, trackWidthPx - thumbSizePx),
           0,
@@ -62009,8 +62115,8 @@ var sliderPrimitive = definePrimitive({
         return commit(raw, ratio > 0 && ratio < 1, { reason, source: "pointer" });
       },
       reset: () => {
-        if (context2.isControlled("value")) return false;
-        const { initialValue, min, max } = context2.store.get();
+        if (context.isControlled("value")) return false;
+        const { initialValue, min, max } = context.store.get();
         return change("value", clampNumber(initialValue, min, max), {
           reason: "reset",
           source: "programmatic"
@@ -62106,8 +62212,8 @@ var sliderPrimitive = definePrimitive({
   }),
   agent: { actions: ["setValue", "stepBy", "setToMin", "setToMax", "reset"] }
 });
-function renderSlider(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderSlider(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { focused, tooltip: tooltip3, tone, density, instance: explicitInstance, ...primOpts } = options;
   const effectiveDensity = density ?? env.density ?? "regular";
   const thumbSize = effectiveDensity === "compact" ? env.tokens.density.compact.indicator : env.tokens.density.regular.indicator;
@@ -62123,7 +62229,7 @@ function renderSlider(context2, options) {
   const thumbTop = -Math.round((thumbSize - env.tokens.control.sliderTrackH) / 2);
   const fillWidth = ratio <= 0 ? 0 : Math.round(thumbLeft + thumbSize / 2);
   const dragging = instance.getState().dragOffset !== null;
-  const shared = { instance, context: context2, tone, density, reducedMotion: dragging || env.reducedMotion };
+  const shared = { instance, context, tone, density, reducedMotion: dragging || env.reducedMotion };
   const trackEl = renderPart({
     ...shared,
     part: instance.part("track"),
@@ -62557,8 +62663,8 @@ function hslToRgb(h, s, l) {
     b: Math.round((b1 + m) * 255)
   };
 }
-function renderColorPicker(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderColorPicker(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     presets: explicitPresets,
     showChannels,
@@ -62597,7 +62703,7 @@ function renderColorPicker(context2, options) {
   const s = instance.getState();
   const rgb = instance.api.getRgb();
   const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
-  const partEl = (part, extra) => renderPart({ instance, context: context2, tone, density, part, ...extra });
+  const partEl = (part, extra) => renderPart({ instance, context, tone, density, part, ...extra });
   const hexOpts = {
     id: `${options.id}-hex`,
     ariaLabel: `${s.ariaLabel} hex value`,
@@ -62643,7 +62749,7 @@ function renderColorPicker(context2, options) {
         children: [
           partEl(instance.part("hexField"), {
             container: "column",
-            children: [renderInput(context2, { ...hexOpts, instance: hexInst })]
+            children: [renderInput(context, { ...hexOpts, instance: hexInst })]
           }),
           partEl(instance.part("metaReadout"), {
             children: [`RGB(${rgb.r}, ${rgb.g}, ${rgb.b}) · HSL(${hsl.h}°, ${hsl.s}%, ${hsl.l}%)`]
@@ -62682,7 +62788,7 @@ function renderColorPicker(context2, options) {
       };
       const sliderInst = env.host ? env.host.use(sliderPrimitive, sliderOpts) : sliderPrimitive.create(sliderOpts);
       if (sliderInst.getState().value !== ch.value) sliderInst.store.set({ value: ch.value });
-      return renderSlider(context2, { ...sliderOpts, instance: sliderInst });
+      return renderSlider(context, { ...sliderOpts, instance: sliderInst });
     })
   }) : null;
   const presetsEl = partEl(instance.part("presets"), {
@@ -62962,16 +63068,16 @@ function syncSelectionState(options) {
     readOnly: options.readOnly === true
   };
 }
-function createSelection(context2) {
-  const change = createChange(context2);
+function createSelection(context) {
+  const change = createChange(context);
   const getSelectedKeys = () => change.latest("selectedKeys");
   const canMutate = () => {
-    const s = context2.store.get();
+    const s = context.store.get();
     return !(s.disabled || s.readOnly);
   };
   const commitKeys = (next, details) => {
     if (!canMutate()) return false;
-    const s = context2.store.get();
+    const s = context.store.get();
     const clean = normalizeSelectedKeys(next, s.mode, s.maxSelected ?? void 0);
     return change("selectedKeys", clean, {
       reason: details?.reason ?? "imperative",
@@ -62980,7 +63086,7 @@ function createSelection(context2) {
   };
   const selectKey = (key, details) => {
     if (!canMutate()) return false;
-    const s = context2.store.get();
+    const s = context.store.get();
     if (s.mode === "single") {
       return commitKeys([key], details);
     }
@@ -62991,7 +63097,7 @@ function createSelection(context2) {
   };
   const toggleKey = (key, details) => {
     if (!canMutate()) return false;
-    const s = context2.store.get();
+    const s = context.store.get();
     const cur = getSelectedKeys();
     const exists = cur.includes(key);
     if (s.mode === "single") {
@@ -63014,18 +63120,18 @@ function createSelection(context2) {
   return {
     getSelectedKeys,
     getPrimaryValue: () => getSelectedKeys()[0] ?? null,
-    getHighlightedKey: () => context2.store.get().highlightedKey,
+    getHighlightedKey: () => context.store.get().highlightedKey,
     isSelected: (key) => getSelectedKeys().includes(key),
-    isHighlighted: (key) => context2.store.get().highlightedKey === key,
+    isHighlighted: (key) => context.store.get().highlightedKey === key,
     setHighlightedKey: (key) => {
-      if (!context2.store.get().disabled || key === null) {
-        context2.store.set({ highlightedKey: key });
+      if (!context.store.get().disabled || key === null) {
+        context.store.set({ highlightedKey: key });
       }
     },
     selectKey,
     toggleKey,
     selectAll: (keys, details) => {
-      if (context2.store.get().mode !== "multiple") return false;
+      if (context.store.get().mode !== "multiple") return false;
       return commitKeys(keys, { reason: details?.reason ?? "select-all", source: details?.source });
     },
     clearSelection: (details) => commitKeys([], { reason: details?.reason ?? "clear", source: details?.source })
@@ -63150,17 +63256,17 @@ var comboboxPrimitive = definePrimitive({
       ...extractMeta(o)
     };
   },
-  api: (context2) => {
-    const editorAddr = formatPartAddress(context2.id, "editor", "");
-    const popup = createPopup(context2, {
-      onReturnFocus: (targetId) => context2.options().onReturnFocus?.(targetId)
+  api: (context) => {
+    const editorAddr = formatPartAddress(context.id, "editor", "");
+    const popup = createPopup(context, {
+      onReturnFocus: (targetId) => context.options().onReturnFocus?.(targetId)
     });
-    const selection = createSelection(adaptSelection(context2));
-    const textEntry = createTextEntry(adaptTextEntry(context2), { clearOnEscape: false });
+    const selection = createSelection(adaptSelection(context));
+    const textEntry = createTextEntry(adaptTextEntry(context), { clearOnEscape: false });
     const getFilteredOptions = () => filterOptions(
-      context2.store.get().options,
+      context.store.get().options,
       textEntry.getValue(),
-      context2.options().filterOption
+      context.options().filterOption
     );
     const getActiveHighlightedKey = () => resolveHighlight(
       getFilteredOptions(),
@@ -63170,7 +63276,7 @@ var comboboxPrimitive = definePrimitive({
     const syncHighlight = () => selection.setHighlightedKey(getActiveHighlightedKey());
     const revertQuery = (source = "programmatic") => textEntry.getValue().length > 0 && textEntry.setValue("", { reason: "reset", source });
     const setInputValue = (next, source = "keyboard") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled || s.readOnly || !textEntry.setValue(next, { reason: "input", source })) {
         return false;
       }
@@ -63179,7 +63285,7 @@ var comboboxPrimitive = definePrimitive({
       return true;
     };
     const commitOption = (key, source = "pointer") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       const opt = getFilteredOptions().find((item) => item.value === key);
       if (s.disabled || s.readOnly || opt === void 0 || opt.disabled === true) return false;
       const ok = selection.getPrimaryValue() === key || selection.selectKey(key, {
@@ -63197,7 +63303,7 @@ var comboboxPrimitive = definePrimitive({
       return activeKey !== null && commitOption(activeKey, source);
     };
     const clear = (source = "pointer") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled || s.readOnly) return false;
       const clearedQuery = textEntry.clear(source);
       const clearedSel = selection.getPrimaryValue() !== null && selection.clearSelection({ reason: "clear", source });
@@ -63212,7 +63318,7 @@ var comboboxPrimitive = definePrimitive({
       return closed;
     };
     const toggleOpen = (source = "pointer") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled || s.readOnly) return false;
       const reason = source === "keyboard" ? "trigger-key" : "trigger-press";
       if (popup.isOpen()) return dismissAndRevert(popup.closePopup(reason, source), source);
@@ -63229,7 +63335,7 @@ var comboboxPrimitive = definePrimitive({
       const cur = selection.getHighlightedKey();
       const idx = cur !== null ? enabled.findIndex((opt) => opt.value === cur) : -1;
       const last = enabled.length - 1;
-      const loop = context2.store.get().loop;
+      const loop = context.store.get().loop;
       const nextIdx = dir === "first" ? 0 : dir === "last" ? last : idx === -1 ? dir === "next" ? 0 : last : dir === "next" ? idx < last ? idx + 1 : loop ? 0 : last : idx > 0 ? idx - 1 : loop ? last : 0;
       const target = enabled[nextIdx];
       if (target === void 0) return false;
@@ -63237,7 +63343,7 @@ var comboboxPrimitive = definePrimitive({
       return true;
     };
     const handleKeyDown = (event) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled) return false;
       if (event.key === "Escape") {
         if (popup.isOpen() && s.dismissOnEscape) {
@@ -63285,7 +63391,7 @@ var comboboxPrimitive = definePrimitive({
     };
     let pendingOutsideRestore = null;
     const handleOutsidePress = () => {
-      const s = context2.store.get();
+      const s = context.store.get();
       const snapshot = popup.isOpen() ? {
         inputValue: textEntry.getValue(),
         highlightedKey: selection.getHighlightedKey(),
@@ -63300,13 +63406,13 @@ var comboboxPrimitive = definePrimitive({
       if (pendingOutsideRestore === null) return;
       const saved = pendingOutsideRestore;
       pendingOutsideRestore = null;
-      context2.store.set({
+      context.store.set({
         open: true,
         inputValue: saved.inputValue,
         highlightedKey: saved.highlightedKey,
         selectionStart: saved.selectionStart,
         selectionEnd: saved.selectionEnd,
-        selectionRequestId: context2.store.get().selectionRequestId + 1
+        selectionRequestId: context.store.get().selectionRequestId + 1
       });
     };
     return {
@@ -63318,7 +63424,7 @@ var comboboxPrimitive = definePrimitive({
       getInputValue: textEntry.getValue,
       getHighlightedKey: selection.getHighlightedKey,
       getActiveHighlightedKey,
-      getCommittedOption: () => context2.store.get().options.find((opt) => opt.value === selection.getPrimaryValue()) ?? null,
+      getCommittedOption: () => context.store.get().options.find((opt) => opt.value === selection.getPrimaryValue()) ?? null,
       getFilteredOptions,
       isSelected: selection.isSelected,
       setInputValue,
@@ -63518,8 +63624,8 @@ var comboboxPrimitive = definePrimitive({
     ]
   }
 });
-function renderCombobox(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderCombobox(context, options) {
+  const env = resolveRenderEnvironment(context);
   const editorAddr = formatPartAddress(options.id, "editor", "");
   const hasNativeEditor = options.disabled !== true && (options.inputState !== void 0 || env.host?.getInputState(editorAddr) !== void 0);
   const {
@@ -63549,7 +63655,7 @@ function renderCombobox(context2, options) {
   instance.api.clearPendingOutsidePress();
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, editorAddr, s.disabled, s.focused, focused);
-  const paint = (part, extra) => renderPart({ instance, context: context2, tone, density, part, ...extra });
+  const paint = (part, extra) => renderPart({ instance, context, tone, density, part, ...extra });
   const committedEl = paint(instance.part("committedReadout"), {
     container: "row",
     children: [
@@ -63975,10 +64081,10 @@ var keyboardHintPrimitive = definePrimitive({
   },
   state: (options) => buildKeyboardHintState(options),
   sync: (options) => buildKeyboardHintState(options),
-  api: (context2) => ({
-    getKeys: () => context2.store.get().keys,
-    getAction: () => context2.store.get().action,
-    isDisabled: () => context2.store.get().disabled
+  api: (context) => ({
+    getKeys: () => context.store.get().keys,
+    getAction: () => context.store.get().action,
+    isDisabled: () => context.store.get().disabled
   }),
   slots: (slot) => ({
     root: slot({
@@ -64014,12 +64120,12 @@ var keyboardHintPrimitive = definePrimitive({
     })
   })
 });
-function renderKeyboardHint(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderKeyboardHint(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, tooltip: tooltip3, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(keyboardHintPrimitive, primOpts, env, explicitInstance);
   const s = instance.getState();
-  const shared = { instance, context: context2, density };
+  const shared = { instance, context, density };
   const keyNodes = [];
   for (let i = 0; i < s.keys.length; i += 1) {
     const keyLabel = s.keys[i];
@@ -64410,8 +64516,8 @@ var commandPrimitive = definePrimitive({
     ]
   }
 });
-function renderCommand(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderCommand(context, options) {
+  const env = resolveRenderEnvironment(context);
   const density = options.density ?? env.density ?? "regular";
   const inputAddr = formatPartAddress(options.id, "input", "");
   const liveState = options.disabled !== true && (options.inputState !== void 0 || env.host?.getInputState(inputAddr) !== void 0);
@@ -64437,7 +64543,7 @@ function renderCommand(context2, options) {
   );
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, inputAddr, s.disabled, s.focused, focused);
-  const paint = (part, extra) => renderPart({ instance, context: context2, density, part, ...extra });
+  const paint = (part, extra) => renderPart({ instance, context, density, part, ...extra });
   const editor = renderHostedInputEditor({
     id: `${options.id}-editor`,
     address: inputAddr,
@@ -64524,7 +64630,7 @@ function renderCommand(context2, options) {
           paint(scPart, {
             container: "row",
             children: scPart.present ? [
-              renderKeyboardHint(context2, {
+              renderKeyboardHint(context, {
                 id: `${options.id}-shortcut-${sanitizeKey5(item.id)}`,
                 keys,
                 joiner: item.shortcutJoiner,
@@ -65131,18 +65237,18 @@ var dateInputPrimitive = definePrimitive({
     ...syncDateFlags(options),
     ...options.value !== void 0 && options.value !== prev.value ? { value: options.value, draft: parseDateToSegments(options.value) } : {}
   }),
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     let freshEntry = true;
     const roving = createRovingFocus(
-      context2,
+      context,
       {
         slot: "segment",
         stateKey: "focusedKey",
         tabStopMode: "roving",
         orientation: () => "horizontal",
         loop: () => false,
-        disabled: () => context2.store.get().disabled,
+        disabled: () => context.store.get().disabled,
         onFocusMove: () => {
           freshEntry = true;
         }
@@ -65152,30 +65258,30 @@ var dateInputPrimitive = definePrimitive({
       const prevValue = change.latest("value");
       const formatted = formatDateSegments(nextDraft);
       if (formatted === prevValue) {
-        if (!(context2.isControlled("value") || sameDraft(context2.store.get().draft, nextDraft))) {
-          context2.store.set({ draft: nextDraft });
+        if (!(context.isControlled("value") || sameDraft(context.store.get().draft, nextDraft))) {
+          context.store.set({ draft: nextDraft });
         }
         return false;
       }
       const changed = change("value", formatted, details);
-      if (changed && !context2.isControlled("value")) {
-        context2.store.set({ draft: nextDraft });
+      if (changed && !context.isControlled("value")) {
+        context.store.set({ draft: nextDraft });
       }
       return changed;
     };
     const setValue = (next, details) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled || s.readOnly) return false;
       const nextDraft = parseDateToSegments(next);
       const changed = change("value", next, details ?? { reason: "imperative" });
-      if (!context2.isControlled("value") && (changed || next === "")) {
-        context2.store.set({ draft: nextDraft, value: next });
+      if (!context.isControlled("value") && (changed || next === "")) {
+        context.store.set({ draft: nextDraft, value: next });
       }
       freshEntry = true;
       return changed;
     };
     const stepSegment = (segment, delta) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled || s.readOnly) return false;
       freshEntry = true;
       return commitDraft(stepDateSegment(s.draft, segment, delta), {
@@ -65184,7 +65290,7 @@ var dateInputPrimitive = definePrimitive({
       });
     };
     const clear = (details) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled || s.readOnly) return false;
       freshEntry = true;
       return commitDraft(
@@ -65195,8 +65301,8 @@ var dateInputPrimitive = definePrimitive({
     return {
       roving,
       getValue: () => change.latest("value"),
-      getDraft: () => context2.store.get().draft,
-      getValidation: () => validationOfState(context2.store.get()),
+      getDraft: () => context.store.get().draft,
+      getValidation: () => validationOfState(context.store.get()),
       setValue,
       stepSegment,
       clear,
@@ -65208,7 +65314,7 @@ var dateInputPrimitive = definePrimitive({
         freshEntry = true;
       },
       handleSegmentKeyDown: (segment, event) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (s.disabled) return;
         if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Home" || event.key === "End") {
           roving.handleKeyDown(segment, event);
@@ -65328,8 +65434,8 @@ var dateInputPrimitive = definePrimitive({
   }),
   agent: { actions: ["setValue", "stepSegment", "clear", "focusSegment"] }
 });
-function renderDateInput(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderDateInput(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     focusedSegment,
     showStatus,
@@ -65347,7 +65453,7 @@ function renderDateInput(context2, options) {
   }
   const s = instance.getState();
   const validation = validationOfState(s);
-  const shared = { instance, context: context2, tone, density, size: size2 };
+  const shared = { instance, context, tone, density, size: size2 };
   const fieldChildren = [];
   for (let i = 0; i < DATE_SEGMENT_ORDER.length; i += 1) {
     const seg = DATE_SEGMENT_ORDER[i];
@@ -65612,20 +65718,20 @@ var datePickerPrimitive = definePrimitive({
       } : {}
     };
   },
-  api: (context2) => {
-    const change = createChange(context2);
-    const popup = createPopup(context2, {
+  api: (context) => {
+    const change = createChange(context);
+    const popup = createPopup(context, {
       openOnArrowKeys: true,
-      onReturnFocus: (targetId) => context2.options().onReturnFocus?.(targetId)
+      onReturnFocus: (targetId) => context.options().onReturnFocus?.(targetId)
     });
     const setOpen = (next, details, invokerTargetId) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return next && (s.disabled || s.readOnly) ? false : popup.setOpen(next, details, invokerTargetId);
     };
     const open = (reason = "imperative", source = "programmatic", inv) => setOpen(true, { reason, source }, inv);
     const toggle2 = (reason = "trigger-press", source = "pointer", inv) => popup.isOpen() ? popup.closePopup(reason, source) : open(reason, source, inv);
     const commitValue = (candidate, details) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled || s.readOnly) return false;
       let resolved = null;
       if (candidate !== null) {
@@ -65638,25 +65744,25 @@ var datePickerPrimitive = definePrimitive({
       const nextDraft = resolved ?? "";
       const viewPatch = resolved !== null ? toViewSlice(resolveViewParts(resolved)) : {};
       if (change.latest("value") !== resolved && !change("value", resolved, details)) return false;
-      context2.store.set({ inputDraft: nextDraft, unavailableMessage: null, ...viewPatch });
+      context.store.set({ inputDraft: nextDraft, unavailableMessage: null, ...viewPatch });
       return true;
     };
     return {
       getValue: () => change.latest("value"),
-      getInputDraft: () => context2.store.get().inputDraft,
-      getView: () => ({ year: context2.store.get().viewYear, month: context2.store.get().viewMonth }),
+      getInputDraft: () => context.store.get().inputDraft,
+      getView: () => ({ year: context.store.get().viewYear, month: context.store.get().viewMonth }),
       isOpen: popup.isOpen,
       isDateDisabled: (iso) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         return s.disabled || isCalendarDateDisabled(iso, s);
       },
       setValue: (next, details) => commitValue(next, details ?? { reason: "imperative" }),
       setMonth: (year, month) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (s.disabled) return false;
         const target = stepCalendarMonth(year, month, 0);
         if (target.year === s.viewYear && target.month === s.viewMonth) return false;
-        context2.store.set(toViewSlice(target));
+        context.store.set(toViewSlice(target));
         return true;
       },
       setOpen,
@@ -65665,18 +65771,18 @@ var datePickerPrimitive = definePrimitive({
       toggle: toggle2,
       clear: (details) => commitValue(null, details ?? { reason: "clear-press", source: "pointer" }),
       handleInputDraft: (raw, details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (s.disabled || s.readOnly) return false;
         const reason = mapInputReason(details?.reason);
         const source = details?.source ?? "keyboard";
         if (raw.trim().length === 0) return commitValue(null, { reason, source });
         const v = validateDateSegments(parseDateToSegments(raw), { min: s.min, max: s.max });
         if (!(v.valid && v.complete && v.isoValue !== null)) {
-          context2.store.set({ inputDraft: raw, unavailableMessage: null });
+          context.store.set({ inputDraft: raw, unavailableMessage: null });
           return true;
         }
         if (isCalendarDateDisabled(v.isoValue, s)) {
-          context2.store.set({
+          context.store.set({
             inputDraft: raw,
             unavailableMessage: `${v.isoValue} is unavailable`
           });
@@ -65685,7 +65791,7 @@ var datePickerPrimitive = definePrimitive({
         return commitValue(v.isoValue, { reason, source });
       },
       handleCalendarSelect: (iso, details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (s.disabled || s.readOnly) return false;
         const source = details?.source ?? "pointer";
         if (!commitValue(iso, { reason: "calendar-select", source })) return false;
@@ -65693,7 +65799,7 @@ var datePickerPrimitive = definePrimitive({
         return true;
       },
       handleTriggerKeyDown: (event, invokerTargetId) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         return s.disabled || !popup.isOpen() && s.readOnly ? false : popup.handleTriggerKeyDown(event, invokerTargetId);
       },
       handleSurfaceKeyDown: popup.handleSurfaceKeyDown,
@@ -65770,8 +65876,8 @@ var datePickerPrimitive = definePrimitive({
   }),
   agent: { actions: ["setValue", "setMonth", "open", "close", "toggle", "clear"] }
 });
-function renderDatePicker(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderDatePicker(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     triggerLabel,
     focusedSegment,
@@ -65799,7 +65905,7 @@ function renderDatePicker(context2, options) {
     explicitInstance
   );
   const s = instance.getState();
-  const shared = { instance, context: context2, tone, density, size: size2 };
+  const shared = { instance, context, tone, density, size: size2 };
   const dateInputOpts = {
     id: `${instance.id}-input`,
     defaultValue: s.inputDraft,
@@ -65821,7 +65927,7 @@ function renderDatePicker(context2, options) {
   if (dateInputInstance.getState().value !== s.inputDraft) {
     dateInputInstance.store.set({ value: s.inputDraft, draft: parseDateToSegments(s.inputDraft) });
   }
-  const dateInputEl = renderDateInput(context2, {
+  const dateInputEl = renderDateInput(context, {
     ...dateInputOpts,
     focusedSegment,
     showStatus,
@@ -65838,7 +65944,7 @@ function renderDatePicker(context2, options) {
     notifyOnActivation: true,
     children: [triggerLabel ?? DEFAULT_TRIGGER_GLYPH]
   });
-  const calendarEl = s.open ? renderCalendar(context2, {
+  const calendarEl = s.open ? renderCalendar(context, {
     id: `${instance.id}-calendar`,
     ariaLabel: `${s.ariaLabel} calendar`,
     value: s.value,
@@ -66085,13 +66191,13 @@ var labelPrimitive = definePrimitive({
   },
   state: (options) => buildLabelState(options),
   sync: (options) => buildLabelState(options),
-  api: (context2) => ({
-    getText: () => context2.store.get().text,
-    getForId: () => context2.store.get().forId,
-    isRequired: () => context2.store.get().required,
-    getRequiredMark: () => context2.store.get().requiredMark,
-    isDisabled: () => context2.store.get().disabled,
-    isPending: () => context2.store.get().pending
+  api: (context) => ({
+    getText: () => context.store.get().text,
+    getForId: () => context.store.get().forId,
+    isRequired: () => context.store.get().required,
+    getRequiredMark: () => context.store.get().requiredMark,
+    isDisabled: () => context.store.get().disabled,
+    isPending: () => context.store.get().pending
   }),
   slots: (slot) => ({
     root: slot({
@@ -66122,12 +66228,12 @@ var labelPrimitive = definePrimitive({
     })
   })
 });
-function renderLabel(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderLabel(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, size: size2, tooltip: tooltip3, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(labelPrimitive, primOpts, env, explicitInstance);
   const snapshot = instance.getState();
-  const shared = { instance, context: context2, density, size: size2 };
+  const shared = { instance, context, density, size: size2 };
   const captionEl = renderPart({
     ...shared,
     part: instance.part("caption"),
@@ -66248,8 +66354,8 @@ var fieldPrimitive = definePrimitive({
 function resolveFieldAriaProps(id, options = {}) {
   return buildFieldAria(id, buildFieldState({ ...options, id }));
 }
-function renderField(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderField(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(
     fieldPrimitive,
     { ...options, hasMeta: options.metaZone != null },
@@ -66259,9 +66365,9 @@ function renderField(context2, options) {
   const s = instance.getState();
   const ids = instance.api.getIds();
   const { id, density, size: size2, controlZone, metaZone, tooltip: tooltip3 } = options;
-  const base = { instance, context: context2, density, size: size2 };
+  const base = { instance, context, density, size: size2 };
   const put = (name, children, container, tone, tip) => renderPart({ ...base, part: instance.part(name), container, tone, tooltip: tip, children });
-  const labelEl = s.hasLabel ? renderLabel(context2, {
+  const labelEl = s.hasLabel ? renderLabel(context, {
     id: ids.labelId,
     text: s.label,
     forId: ids.controlId,
@@ -66374,13 +66480,13 @@ var progressPrimitive = definePrimitive({
   state: (options) => resolveProgressState(options, options.defaultValue),
   controlled: ["value"],
   sync: (options, prev) => resolveProgressState(options, options.value !== void 0 ? options.value : prev.value),
-  api: (context2) => ({
-    getValue: () => context2.store.get().value,
-    getFraction: () => context2.store.get().fraction,
-    getMode: () => context2.store.get().mode,
+  api: (context) => ({
+    getValue: () => context.store.get().value,
+    getFraction: () => context.store.get().fraction,
+    getMode: () => context.store.get().mode,
     setValue: (nextValue) => {
-      if (context2.isControlled("value")) return;
-      context2.store.set(resolveProgressState(context2.options(), nextValue));
+      if (context.isControlled("value")) return;
+      context.store.set(resolveProgressState(context.options(), nextValue));
     }
   }),
   slots: (slot) => ({
@@ -66429,8 +66535,8 @@ var progressPrimitive = definePrimitive({
     actions: ["setValue"]
   }
 });
-function renderProgress(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderProgress(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     tooltip: tooltip3,
     tone,
@@ -66441,7 +66547,7 @@ function renderProgress(context2, options) {
   } = options;
   const instance = mountPrimitive(progressPrimitive, primOpts, env, explicitInstance);
   const snapshot = instance.getState();
-  const shared = { instance, context: context2, variant: snapshot.mode, tone, density, reducedMotion };
+  const shared = { instance, context, variant: snapshot.mode, tone, density, reducedMotion };
   const headerEl = renderPart({
     ...shared,
     part: instance.part("header"),
@@ -66877,8 +66983,8 @@ var drawerPrimitive = definePrimitive({
   },
   agent: { actions: ["setOpen", "open", "close", "toggle"] }
 });
-function renderDrawer(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderDrawer(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     contextZone,
     triggerLabel,
@@ -66915,7 +67021,7 @@ function renderDrawer(context2, options) {
     explicitInstance
   );
   const s = instance.getState();
-  const base = { instance, context: context2, density, tone };
+  const base = { instance, context, density, tone };
   const variant = s.modal ? `${s.side}-modal` : s.side;
   const triggerNode = triggerZone ?? triggerLabel;
   const triggerEl = renderPart({
@@ -67320,11 +67426,11 @@ var emptyStatePrimitive = definePrimitive({
   },
   state: buildEmptyState,
   sync: buildEmptyState,
-  api: (context2) => ({
-    getKind: () => context2.store.get().kind,
-    getHeading: () => context2.store.get().heading,
-    getReason: () => context2.store.get().reason,
-    hasAction: () => context2.store.get().hasAction
+  api: (context) => ({
+    getKind: () => context.store.get().kind,
+    getHeading: () => context.store.get().heading,
+    getReason: () => context.store.get().reason,
+    hasAction: () => context.store.get().hasAction
   }),
   slots: (slot) => ({
     root: slot({
@@ -67354,8 +67460,8 @@ var emptyStatePrimitive = definePrimitive({
     })
   })
 });
-function renderEmptyState(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderEmptyState(context, options) {
+  const env = resolveRenderEnvironment(context);
   const trimmedActionLabel = options.actionLabel?.trim() ?? "";
   const hasActionZone = options.actionZone !== void 0 && options.actionZone !== null;
   const density = options.density ?? env.density ?? "regular";
@@ -67366,7 +67472,7 @@ function renderEmptyState(context2, options) {
     options.instance
   );
   const snapshot = instance.getState();
-  const shared = { instance, context: context2, variant: snapshot.kind, tone: options.tone, density };
+  const shared = { instance, context, variant: snapshot.kind, tone: options.tone, density };
   const headingEl = renderPart({
     ...shared,
     part: instance.part("heading"),
@@ -67379,7 +67485,7 @@ function renderEmptyState(context2, options) {
     container: "row",
     children: snapshot.reason ? [snapshot.reason] : []
   });
-  const actionContent = resolveActionContent(context2, options, trimmedActionLabel, density);
+  const actionContent = resolveActionContent(context, options, trimmedActionLabel, density);
   const actionEl = renderPart({
     ...shared,
     part: instance.part("action"),
@@ -67406,12 +67512,12 @@ function buildEmptyState(options) {
 function projectEmptyStatePartState(s) {
   return { kind: s.kind, hasReason: s.reason.length > 0, hasAction: s.hasAction };
 }
-function resolveActionContent(context2, options, trimmedActionLabel, density) {
+function resolveActionContent(context, options, trimmedActionLabel, density) {
   if (options.actionZone !== void 0 && options.actionZone !== null) {
     return options.actionZone;
   }
   if (trimmedActionLabel.length === 0) return null;
-  return renderButton(context2, {
+  return renderButton(context, {
     id: `${options.id}-action-button`,
     label: trimmedActionLabel,
     ariaLabel: options.actionAriaLabel,
@@ -67917,14 +68023,14 @@ var fileInputPrimitive = definePrimitive({
   }),
   agent: { actions: ["pick", "drop", "remove", "clear", "setFiles", "clearError"] }
 });
-function renderFileInput(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderFileInput(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(fileInputPrimitive, options, env, options.instance);
   const s = instance.getState();
   const t = env.tokens;
   const base = {
     instance,
-    context: context2,
+    context,
     density: options.density ?? env.density ?? "regular",
     tone: options.tone,
     reducedMotion: options.reducedMotion
@@ -68922,17 +69028,17 @@ var flowGraphPrimitive = definePrimitive({
     ]
   }
 });
-function renderFlowGraph(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderFlowGraph(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, emptyMessage, instance: explicitInstance, ...primitiveOptions } = options;
   const instance = mountPrimitive(flowGraphPrimitive, primitiveOptions, env, explicitInstance);
   const state = instance.getState();
   const tokens2 = env.tokens;
   const effDensity = density ?? env.density ?? "regular";
-  const shared = { instance, context: context2, density: effDensity };
+  const shared = { instance, context, density: effDensity };
   const toolbarReadout = div128().id(`${options.id}-toolbar-readout`).font_family(READOUT_FONT).text_size(tokens2.fontSize.xs).text_color(tokens2.colors.soft).child(formatToolbarSummary(state));
   const toolbarControls = h_flex91().id(`${options.id}-toolbar-actions`).items_center().gap(tokens2.space.s4).children([
-    renderButton(context2, {
+    renderButton(context, {
       id: `${options.id}-zoom-out`,
       label: "-",
       ariaLabel: "Zoom out",
@@ -68944,7 +69050,7 @@ function renderFlowGraph(context2, options) {
         instance.api.zoomOut(void 0, { reason: "zoom", source: "pointer" });
       }
     }),
-    renderButton(context2, {
+    renderButton(context, {
       id: `${options.id}-zoom-in`,
       label: "+",
       ariaLabel: "Zoom in",
@@ -68956,7 +69062,7 @@ function renderFlowGraph(context2, options) {
         instance.api.zoomIn(void 0, { reason: "zoom", source: "pointer" });
       }
     }),
-    renderButton(context2, {
+    renderButton(context, {
       id: `${options.id}-zoom-reset`,
       label: "100%",
       ariaLabel: "Reset zoom to 100%",
@@ -68968,7 +69074,7 @@ function renderFlowGraph(context2, options) {
         instance.api.resetTransform({ reason: "reset", source: "pointer" });
       }
     }),
-    renderButton(context2, {
+    renderButton(context, {
       id: `${options.id}-zoom-fit`,
       label: "Fit",
       ariaLabel: "Fit graph to viewport",
@@ -69010,7 +69116,7 @@ function renderFlowGraph(context2, options) {
     }
   }
   const edgeShapes = buildEdgeVectorShapes(options.id, state, nodeMap, tokens2);
-  const nodeOverlays = buildNodeElements(options.id, state, instance, context2, effDensity, tokens2);
+  const nodeOverlays = buildNodeElements(options.id, state, instance, context, effDensity, tokens2);
   const stageChildren = [];
   if (state.nodes.length === 0) {
     const emptyEl = renderPart({
@@ -69174,7 +69280,7 @@ function buildEdgeVectorShapes(graphId, state, nodeMap, tokens2) {
   }
   return shapes;
 }
-function buildNodeElements(graphId, state, instance, context2, density, tokens2) {
+function buildNodeElements(graphId, state, instance, context, density, tokens2) {
   const overlays = [];
   const zoom = state.transform.zoom;
   for (let i = 0; i < state.nodes.length; i += 1) {
@@ -69200,12 +69306,12 @@ function buildNodeElements(graphId, state, instance, context2, density, tokens2)
       const portColumns = [];
       if (inputs.length > 0) {
         portColumns.push(
-          v_flex87().id(`${graphId}-node-${node.id}-inputs`).gap(tokens2.space.s2).items_start().children(renderNodePortButtons(node.id, inputs, state, instance, context2, density))
+          v_flex87().id(`${graphId}-node-${node.id}-inputs`).gap(tokens2.space.s2).items_start().children(renderNodePortButtons(node.id, inputs, state, instance, context, density))
         );
       }
       if (outputs.length > 0) {
         portColumns.push(
-          v_flex87().id(`${graphId}-node-${node.id}-outputs`).gap(tokens2.space.s2).items_end().children(renderNodePortButtons(node.id, outputs, state, instance, context2, density))
+          v_flex87().id(`${graphId}-node-${node.id}-outputs`).gap(tokens2.space.s2).items_end().children(renderNodePortButtons(node.id, outputs, state, instance, context, density))
         );
       }
       const portsRow = h_flex91().id(`${graphId}-node-${node.id}-ports`).w_full().items_start().gap(tokens2.space.s6);
@@ -69221,7 +69327,7 @@ function buildNodeElements(graphId, state, instance, context2, density, tokens2)
     }
     const nodePart = renderPart({
       instance,
-      context: context2,
+      context,
       density,
       container: "column",
       tone: STATUS_TONE[status],
@@ -69249,7 +69355,7 @@ function buildNodeElements(graphId, state, instance, context2, density, tokens2)
   }
   return overlays;
 }
-function renderNodePortButtons(nodeId, ports, state, instance, context2, density) {
+function renderNodePortButtons(nodeId, ports, state, instance, context, density) {
   const buttons = [];
   for (let i = 0; i < ports.length; i += 1) {
     const port = ports[i];
@@ -69261,7 +69367,7 @@ function renderNodePortButtons(nodeId, ports, state, instance, context2, density
     const tooltip3 = port.dataType !== void 0 ? `${port.label} (${port.dataType})` : port.label;
     const portEl = renderPart({
       instance,
-      context: context2,
+      context,
       density,
       container: "row",
       variant: port.side,
@@ -72195,8 +72301,8 @@ var galacticBackdropPrimitive = definePrimitive({
     })
   })
 });
-function renderGalacticBackdrop(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderGalacticBackdrop(context, options) {
+  const env = resolveRenderEnvironment(context);
   const effectiveReducedMotion = env.reducedMotion || options.reducedMotion === true;
   const resolvedOptions = {
     ...options,
@@ -72214,7 +72320,7 @@ function renderGalacticBackdrop(context2, options) {
   const assetPrefix = options.assetPrefix ?? DEFAULT_ASSET_PREFIX;
   const glintAssetPath = resolveGalacticGlintAsset(assetPrefix);
   const requestedGlints = options.glintCount ?? DEFAULT_GLINT_COUNT;
-  const viewportW = options.viewportWidth ?? state.viewportWidth ?? context2?.canvasWidth ?? DEFAULT_VIEWPORT_WIDTH;
+  const viewportW = options.viewportWidth ?? state.viewportWidth ?? context?.canvasWidth ?? DEFAULT_VIEWPORT_WIDTH;
   const viewportH = options.viewportHeight ?? state.viewportHeight ?? (Math.max(1, Math.round(viewportW * SKY_HEIGHT / SKY_WIDTH)) || DEFAULT_VIEWPORT_HEIGHT);
   const cover = computeSkyCoverBox(viewportW, viewportH);
   const stageTransitionStyle = !effectiveReducedMotion && transitionMs > 0 ? {
@@ -72260,7 +72366,7 @@ function renderGalacticBackdrop(context2, options) {
       }
       const layerNode = renderPart({
         instance,
-        context: context2,
+        context,
         part: instance.part("layer", {
           id: planeKey,
           planeId: plane.id,
@@ -72294,7 +72400,7 @@ function renderGalacticBackdrop(context2, options) {
         }
         const glintLayer = renderPart({
           instance,
-          context: context2,
+          context,
           part: instance.part("layer", {
             id: `v${stageVersion}-glints`,
             planeId: "glints",
@@ -72315,7 +72421,7 @@ function renderGalacticBackdrop(context2, options) {
   const children = [];
   const activeStage = renderPart({
     instance,
-    context: context2,
+    context,
     part: instance.part("stage", {
       id: `v${state.version}`,
       stageScene: state.scene,
@@ -72333,7 +72439,7 @@ function renderGalacticBackdrop(context2, options) {
   if (state.outgoing !== null && !effectiveReducedMotion) {
     const outgoingStage = renderPart({
       instance,
-      context: context2,
+      context,
       part: instance.part("outgoing", {
         id: `v${state.outgoing.version}`,
         stageScene: state.outgoing.scene,
@@ -72357,7 +72463,7 @@ function renderGalacticBackdrop(context2, options) {
   if (options.showVeil === true) {
     const veilNode = renderPart({
       instance,
-      context: context2,
+      context,
       part: instance.part("veil"),
       variant,
       reducedMotion: effectiveReducedMotion
@@ -72371,7 +72477,7 @@ function renderGalacticBackdrop(context2, options) {
     const hudSummary = formatTelemetryReadout(telemetry);
     const hudNode = renderPart({
       instance,
-      context: context2,
+      context,
       container: "row",
       part: instance.part("hud"),
       variant,
@@ -72385,7 +72491,7 @@ function renderGalacticBackdrop(context2, options) {
   }
   const root = renderPart({
     instance,
-    context: context2,
+    context,
     part: instance.part("root"),
     variant,
     density: options.density,
@@ -72700,8 +72806,8 @@ var labelValuePrimitive = definePrimitive({
     };
   }
 });
-function renderLabelValue(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderLabelValue(context, options) {
+  const env = resolveRenderEnvironment(context);
   const hasGlyph = options.glyphIcon !== void 0 || options.glyphText !== void 0;
   const instance = mountPrimitive(
     labelValuePrimitive,
@@ -72711,7 +72817,7 @@ function renderLabelValue(context2, options) {
   );
   const s = instance.getState();
   const density = options.density ?? env.density ?? "regular";
-  const shared = { instance, context: context2, variant: s.layout, tone: options.tone, density };
+  const shared = { instance, context, variant: s.layout, tone: options.tone, density };
   const partEl = (name, extra) => renderPart({ ...shared, part: instance.part(name), ...extra });
   const glyphSize = env.tokens.density[density].glyph;
   const glyphNode = options.glyphIcon !== void 0 ? svg26(options.glyphIcon).size(glyphSize) : options.glyphText;
@@ -72818,8 +72924,8 @@ var hoverCardPrimitive = definePrimitive({
     ...syncPopupState(o, "bottom_left"),
     ...extractConfig(o)
   }),
-  api: (context2) => {
-    const triggerAddr = formatPartAddress(context2.id, "trigger", "");
+  api: (context) => {
+    const triggerAddr = formatPartAddress(context.id, "trigger", "");
     let returnFocus = null;
     let pending2 = null;
     const cancel = (kind) => {
@@ -72828,18 +72934,18 @@ var hoverCardPrimitive = definePrimitive({
       pending2 = null;
       active.cancel();
     };
-    const popup = createPopup(context2, {
+    const popup = createPopup(context, {
       onReturnFocus: (target) => {
-        context2.store.set({ triggerFocused: true, surfaceFocused: false });
+        context.store.set({ triggerFocused: true, surfaceFocused: false });
         returnFocus?.(target);
       }
     });
-    context2.onDestroy(() => {
+    context.onDestroy(() => {
       cancel();
       returnFocus = null;
     });
     const engaged = () => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return s.triggerHovered || s.surfaceHovered || s.triggerFocused || s.surfaceFocused;
     };
     const schedule = (kind, ms, sched, commit) => {
@@ -72874,9 +72980,9 @@ var hoverCardPrimitive = definePrimitive({
       return popup.closePopup(reason, source);
     };
     const syncFocus = (triggerFocused, surfaceFocused) => {
-      const prev = context2.store.get();
+      const prev = context.store.get();
       if (prev.triggerFocused === triggerFocused && prev.surfaceFocused === surfaceFocused) return;
-      context2.store.set({ triggerFocused, surfaceFocused });
+      context.store.set({ triggerFocused, surfaceFocused });
       if (prev.disabled) return;
       if (triggerFocused || surfaceFocused) {
         cancel("close");
@@ -72893,8 +72999,8 @@ var hoverCardPrimitive = definePrimitive({
       open,
       close,
       handleHover: (slot, hovered, sched) => {
-        const snap = context2.store.get();
-        context2.store.set(
+        const snap = context.store.get();
+        context.store.set(
           slot === "trigger" ? { triggerHovered: hovered } : { surfaceHovered: hovered }
         );
         if (snap.disabled) return false;
@@ -72905,7 +73011,7 @@ var hoverCardPrimitive = definePrimitive({
             "open",
             snap.openDelayMs,
             sched,
-            () => engaged() && !context2.store.get().disabled && !popup.isOpen() ? popup.openPopup("hover-open", "pointer", triggerAddr) : false
+            () => engaged() && !context.store.get().disabled && !popup.isOpen() ? popup.openPopup("hover-open", "pointer", triggerAddr) : false
           );
         }
         if (engaged()) return false;
@@ -72918,10 +73024,10 @@ var hoverCardPrimitive = definePrimitive({
         ) : false;
       },
       handleTriggerPress: (event) => {
-        if (context2.store.get().disabled) return false;
+        if (context.store.get().disabled) return false;
         const source = event?.source ?? "pointer";
         const opened = popup.isOpen() ? false : open(source === "keyboard" ? "trigger-key" : "trigger-press", source);
-        context2.options().onTriggerPress?.();
+        context.options().onTriggerPress?.();
         return opened;
       },
       handleKeyDown: (slot, event) => {
@@ -72930,7 +73036,7 @@ var hoverCardPrimitive = definePrimitive({
       },
       handleOutsidePress: () => {
         cancel();
-        context2.store.set({ triggerHovered: false, surfaceHovered: false, surfaceFocused: false });
+        context.store.set({ triggerHovered: false, surfaceHovered: false, surfaceFocused: false });
         return popup.handleOutsidePress();
       },
       syncFocus,
@@ -73019,8 +73125,8 @@ var hoverCardPrimitive = definePrimitive({
   },
   agent: { actions: ["open", "close"] }
 });
-function renderHoverCard(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderHoverCard(context, options) {
+  const env = resolveRenderEnvironment(context);
   const eyebrow = options.eyebrow?.trim() ?? "";
   const title2 = options.title?.trim() ?? "";
   const subtitle = options.subtitle?.trim() ?? "";
@@ -73053,7 +73159,7 @@ function renderHoverCard(context2, options) {
   const density = options.density ?? env.density ?? "regular";
   const put = (name, extra) => renderPart({
     instance,
-    context: context2,
+    context,
     tone: options.tone,
     density,
     part: instance.part(name),
@@ -73069,7 +73175,7 @@ function renderHoverCard(context2, options) {
   const triggerChild = options.triggerZone ?? options.triggerLabel;
   const triggerEl = renderPart({
     instance,
-    context: context2,
+    context,
     tone: options.tone,
     density,
     part: s.triggerRole === "link" ? { ...triggerPart, role: "link" } : triggerPart,
@@ -73087,7 +73193,7 @@ function renderHoverCard(context2, options) {
       put("title", { children: [title2] }),
       put("subtitle", { children: [subtitle] })
     ].filter((el) => el !== null);
-    const footerNode = hasActionZone ? options.actionZone : hasInspect ? renderButton(context2, {
+    const footerNode = hasActionZone ? options.actionZone : hasInspect ? renderButton(context, {
       id: `${options.id}-inspect`,
       label: inspectLabel || "Inspect",
       variant: "outline",
@@ -73478,8 +73584,8 @@ var segmentedControlPrimitive = definePrimitive({
   }),
   agent: { actions: ["select", "focus"] }
 });
-function renderSegmentedControl(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderSegmentedControl(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { items, density, size: size2, instance: explicitInstance, ...primitiveOpts } = options;
   const fullWidth = options.fullWidth;
   const resolvedDefault = options.value === void 0 ? options.defaultValue ?? items.find((i) => i.disabled !== true)?.value ?? items[0]?.value : void 0;
@@ -73504,7 +73610,7 @@ function renderSegmentedControl(context2, options) {
   );
   for (const sp of slotPropsList) instance.part("segment", sp);
   const glyphSize = resolveGlyphSize(env.tokens, size2, density ?? env.density);
-  const shared = { instance, context: context2, density, size: size2 };
+  const shared = { instance, context, density, size: size2 };
   const children = [];
   for (let i = 0; i < total; i += 1) {
     const item = items[i];
@@ -73868,19 +73974,19 @@ var imageCropperPrimitive = definePrimitive({
     actions: ["setCrop", "nudge", "resizeBy", "setAspectPreset", "accept", "reset"]
   }
 });
-function renderImageCropper(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderImageCropper(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, focused, tooltip: tooltip3, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(imageCropperPrimitive, primOpts, env, explicitInstance);
   const s = instance.getState();
   const t = env.tokens;
   const accepted = isCropAccepted(s);
-  const shared = { instance, context: context2, density };
+  const shared = { instance, context, density };
   const toolbarEl = s.showAspectControls ? renderPart({
     ...shared,
     part: instance.part("toolbar"),
     container: "row",
-    children: [buildAspectControl(context2, env, options.id, s, instance.api, density)]
+    children: [buildAspectControl(context, env, options.id, s, instance.api, density)]
   }) : null;
   const stageEl = renderPart({
     ...shared,
@@ -73956,7 +74062,7 @@ function renderImageCropper(context2, options) {
     part: instance.part("footer"),
     container: "row",
     children: [
-      renderButton(context2, {
+      renderButton(context, {
         id: `${options.id}-reset`,
         label: "Reset",
         variant: "outline",
@@ -73966,7 +74072,7 @@ function renderImageCropper(context2, options) {
           instance.api.reset();
         }
       }),
-      renderButton(context2, {
+      renderButton(context, {
         id: `${options.id}-accept`,
         label: "Accept crop",
         variant: "solid",
@@ -73986,7 +74092,7 @@ function renderImageCropper(context2, options) {
     children: [toolbarEl, workspaceEl, footerEl]
   }) ?? div135().id(options.id);
 }
-function buildAspectControl(context2, env, cropperId, state, api, density) {
+function buildAspectControl(context, env, cropperId, state, api, density) {
   const segOpts = {
     id: `${cropperId}-aspect`,
     ariaLabel: "Aspect ratio preset",
@@ -74007,7 +74113,7 @@ function buildAspectControl(context2, env, cropperId, state, api, density) {
   if (segInst.getState().value !== state.aspectPreset) {
     segInst.store.set({ value: state.aspectPreset });
   }
-  return renderSegmentedControl(context2, {
+  return renderSegmentedControl(context, {
     ...segOpts,
     items: ASPECT_PRESET_ITEMS,
     density,
@@ -74963,39 +75069,39 @@ var lineChartPrimitive = definePrimitive({
       } : {}
     };
   },
-  api: (context2) => {
+  api: (context) => {
     const commitActiveIndex = (rawNext, dispatchOpts, fallbackReason = "imperative") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       const clamped = s.hasData ? normalizeCategoryIndex3(rawNext, s.categoryCount) : null;
       if (clamped === s.activeCategoryIndex) {
         return false;
       }
       const reason = dispatchOpts?.reason ?? fallbackReason;
       const details = createChangeDetails(reason, dispatchOpts?.source);
-      context2.options().onActiveCategoryChange?.(clamped, details);
+      context.options().onActiveCategoryChange?.(clamped, details);
       if (details.canceled) {
         return false;
       }
-      if (!context2.isControlled("activeCategoryIndex")) {
-        context2.store.set({ activeCategoryIndex: clamped });
+      if (!context.isControlled("activeCategoryIndex")) {
+        context.store.set({ activeCategoryIndex: clamped });
       }
       return true;
     };
     return {
-      getActiveCategoryIndex: () => context2.store.get().activeCategoryIndex,
-      getCategoryCount: () => context2.store.get().categoryCount,
+      getActiveCategoryIndex: () => context.store.get().activeCategoryIndex,
+      getCategoryCount: () => context.store.get().categoryCount,
       getPlotAriaLabel: () => {
-        const s = context2.store.get();
+        const s = context.store.get();
         return buildPlotFrameAriaLabel3(
           s.title,
           s.seriesCount,
-          context2.options().categories,
+          context.options().categories,
           s.activeCategoryIndex
         );
       },
       setActiveCategoryIndex: (next, details) => commitActiveIndex(next, details, "imperative"),
       stepActiveCategory: (delta, details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0) return false;
         const step = Math.trunc(delta);
         if (step === 0) return false;
@@ -75008,28 +75114,28 @@ var lineChartPrimitive = definePrimitive({
         return commitActiveIndex(next, details, "arrow-key");
       },
       selectFirstCategory: (details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0) return false;
         return commitActiveIndex(0, details, "home-key");
       },
       selectLastCategory: (details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0) return false;
         return commitActiveIndex(s.categoryCount - 1, details, "end-key");
       },
       clearActiveCategory: (details) => commitActiveIndex(null, details, "escape-key"),
       selectCategoryFromPointer: (localX, reason = "pointer-move") => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.categoryCount <= 0 || !Number.isFinite(localX)) return false;
         const plotBox = computeLineChartPlotBox(s.width, s.height);
-        const geom = computeCartesianLineGeometry(context2.options().categories, [], plotBox);
+        const geom = computeCartesianLineGeometry(context.options().categories, [], plotBox);
         const nearest = findNearestCategoryIndex(geom.xAnchors, localX);
         if (nearest < 0) return false;
         return commitActiveIndex(nearest, { reason, source: "pointer" }, reason);
       },
       reset: () => {
-        if (context2.isControlled("activeCategoryIndex")) return false;
-        const s = context2.store.get();
+        if (context.isControlled("activeCategoryIndex")) return false;
+        const s = context.store.get();
         return commitActiveIndex(
           s.initialActiveCategoryIndex,
           { reason: "reset", source: "programmatic" },
@@ -75112,15 +75218,15 @@ var lineChartPrimitive = definePrimitive({
     ]
   }
 });
-function renderLineChart(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderLineChart(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, focused, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(lineChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens2 = env.tokens;
   const shared = {
     instance,
-    context: context2,
+    context,
     density
   };
   const headerNode = buildChartHeaderNode3(options.id, options.title, options.subtitle, tokens2);
@@ -75172,13 +75278,13 @@ function renderLineChart(context2, options) {
     },
     children: [surfaceNode]
   });
-  const legendNode = state.showLegend ? buildLegendNode3(options.id, geom.series, instance, context2, density, tokens2) : null;
+  const legendNode = state.showLegend ? buildLegendNode3(options.id, geom.series, instance, context, density, tokens2) : null;
   const tooltipNode = state.showTooltip && activeIndex !== null ? renderPart({
     ...shared,
     part: instance.part("tooltipSlot"),
     container: "column",
     children: [
-      renderChartTooltip(context2, {
+      renderChartTooltip(context, {
         id: `${options.id}-tooltip`,
         density,
         title: options.categories[activeIndex] ?? "",
@@ -75425,7 +75531,7 @@ function selectVisibleMarkers2(points, showAll, activeCategoryIndex) {
   add(points[points.length - 1]);
   return picked;
 }
-function buildLegendNode3(id, seriesList, instance, context2, density, tokens2) {
+function buildLegendNode3(id, seriesList, instance, context, density, tokens2) {
   const tightHeight = `${tokens2.lineHeight.tight}px`;
   const items = seriesList.map((series) => {
     const seriesColor = tokens2.colors[series.colorKey];
@@ -75433,7 +75539,7 @@ function buildLegendNode3(id, seriesList, instance, context2, density, tokens2) 
     const swatchNode = div138().id(`${id}-legend-swatch-${series.id}`).w(LEGEND_SWATCH_WIDTH3).h(LEGEND_SWATCH_HEIGHT3).rounded(tokens2.radius.xs).bg(seriesColor);
     return renderPart({
       instance,
-      context: context2,
+      context,
       density,
       container: "row",
       part: instance.part("legendItem", {
@@ -75445,7 +75551,7 @@ function buildLegendNode3(id, seriesList, instance, context2, density, tokens2) 
   });
   const legend = renderPart({
     instance,
-    context: context2,
+    context,
     density,
     container: "row",
     part: instance.part("legend"),
@@ -75699,8 +75805,8 @@ var listItemPrimitive = definePrimitive({
   }),
   agent: { actions: ["press", "setSelected", "toggleSelected", "clearError"] }
 });
-function renderListItem(context2, o) {
-  const env = resolveRenderEnvironment(context2);
+function renderListItem(context, o) {
+  const env = resolveRenderEnvironment(context);
   const density = o.density ?? env.density ?? "regular";
   const glyph = o.glyphZone ?? (o.glyphIcon ? svg29(o.glyphIcon).size(env.tokens.density[density].glyph) : o.glyphText);
   const meta = o.metadataZone ?? (o.metadata !== void 0 ? String(o.metadata) : void 0);
@@ -75717,7 +75823,7 @@ function renderListItem(context2, o) {
   );
   const s = instance.getState();
   const rowVar = s.twoLine ? `two-line-${density}` : "single";
-  const shared = { instance, context: context2, density, container: "row" };
+  const shared = { instance, context, density, container: "row" };
   const row = (slot, extra) => renderPart({ ...shared, part: instance.part(slot), ...extra });
   const art = o.artwork;
   const { space, colors, fontSize, opacity, stroke } = env.tokens;
@@ -76167,28 +76273,28 @@ var listboxPrimitive = definePrimitive({
     ...o.highlightedKey !== void 0 ? { highlightedKey: o.highlightedKey } : {},
     ...syncListboxFields(o)
   }),
-  api: (context2) => {
-    const selection = createSelection(context2);
-    const typeahead = createTypeahead({ timeoutMs: context2.options().typeaheadTimeoutMs });
-    const isOptionDisabled = (key, own) => own === true || context2.store.get().disabled || context2.partProps("option", key)?.disabled === true;
+  api: (context) => {
+    const selection = createSelection(context);
+    const typeahead = createTypeahead({ timeoutMs: context.options().typeaheadTimeoutMs });
+    const isOptionDisabled = (key, own) => own === true || context.store.get().disabled || context.partProps("option", key)?.disabled === true;
     const roving = createRovingFocus(
-      context2,
+      context,
       {
         slot: "option",
         stateKey: "focusedKey",
         tabStopMode: "roving",
-        orientation: () => context2.store.get().orientation,
-        loop: () => context2.store.get().loop,
+        orientation: () => context.store.get().orientation,
+        loop: () => context.store.get().loop,
         disabled: ({ key, props: props2 }) => isOptionDisabled(key, props2.disabled),
         preferred: ({ key }) => {
-          const s = context2.store.get();
+          const s = context.store.get();
           return (s.highlightedKey ?? s.selectedKeys[0] ?? null) === key;
         },
         onFocusMove: (nextKey) => selection.setHighlightedKey(nextKey)
       }
     );
     const handleKeyDown = (event, fromKey, nowMs) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled) return false;
       const origin = fromKey ?? selection.getHighlightedKey() ?? roving.activeStop();
       if (s.mode === "multiple" && !s.readOnly && (event.modifiers.control || event.modifiers.platform) && event.key.toLowerCase() === "a") {
@@ -76340,8 +76446,8 @@ var listboxPrimitive = definePrimitive({
   }
 });
 var createListboxController = () => createController();
-function renderListbox(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderListbox(context, options) {
+  const env = resolveRenderEnvironment(context);
   const density = options.density ?? env.density ?? "regular";
   const {
     options: items,
@@ -76372,7 +76478,7 @@ function renderListbox(context2, options) {
   });
   for (const entry of prepared) instance.part("option", entry.slotProps);
   const s = instance.getState();
-  const shared = { instance, context: context2, variant: s.mode, tone, density };
+  const shared = { instance, context, variant: s.mode, tone, density };
   const paint = (part, extra) => renderPart({ ...shared, part, ...extra });
   const rows = [];
   let lastGroup;
@@ -76646,34 +76752,34 @@ var menuPrimitive = definePrimitive({
     checkedIds: options.checkedIds !== void 0 ? [...options.checkedIds] : prev.checkedIds,
     radioValues: options.radioValues !== void 0 ? sameRecord(prev.radioValues, options.radioValues) ? prev.radioValues : { ...options.radioValues } : prev.radioValues
   }),
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     const typeahead = createTypeahead();
-    const readInteractive = () => INTERACTIVE_SLOTS.flatMap((slot) => [...context2.partsOf(slot)]).sort(
+    const readInteractive = () => INTERACTIVE_SLOTS.flatMap((slot) => [...context.partsOf(slot)]).sort(
       (a, b) => a.order - b.order
     );
     const findItem = (itemId) => {
       for (const slot of INTERACTIVE_SLOTS) {
-        const props2 = context2.partProps(slot, itemId);
+        const props2 = context.partProps(slot, itemId);
         if (props2 !== void 0) return { slot, props: props2 };
       }
       return void 0;
     };
     const roving = createRovingFocus(
-      { store: context2.store, partsOf: readInteractive, onDestroy: context2.onDestroy },
+      { store: context.store, partsOf: readInteractive, onDestroy: context.onDestroy },
       {
         slot: "item",
         stateKey: "activeItemKey",
         tabStopMode: "roving",
         orientation: () => "vertical",
-        loop: () => context2.store.get().loop,
-        disabled: ({ props: props2 }) => context2.store.get().disabled || props2.disabled === true,
-        focusable: ({ props: props2 }) => !(context2.store.get().disabled || props2.disabled === true)
+        loop: () => context.store.get().loop,
+        disabled: ({ props: props2 }) => context.store.get().disabled || props2.disabled === true,
+        focusable: ({ props: props2 }) => !(context.store.get().disabled || props2.disabled === true)
       }
     );
     const activate = (itemId, source = "programmatic") => {
       const found = findItem(itemId);
-      if (found === void 0 || context2.store.get().disabled || found.props.disabled === true) {
+      if (found === void 0 || context.store.get().disabled || found.props.disabled === true) {
         return false;
       }
       typeahead.reset();
@@ -76688,7 +76794,7 @@ var menuPrimitive = definePrimitive({
         const list = next ? [...cur, itemId] : cur.filter((id) => id !== itemId);
         if (change("checkedIds", list, details)) {
           props2.onCheckedChange?.(next);
-          context2.options().onCheckedChange?.(itemId, next);
+          context.options().onCheckedChange?.(itemId, next);
         }
         return true;
       }
@@ -76700,19 +76806,19 @@ var menuPrimitive = definePrimitive({
         if (change("radioValues", { ...cur, [groupKey]: itemId }, details)) {
           if (prevId !== void 0) findItem(prevId)?.props.onCheckedChange?.(false);
           props2.onCheckedChange?.(true);
-          context2.options().onCheckedChange?.(itemId, true);
+          context.options().onCheckedChange?.(itemId, true);
         }
         return true;
       }
       props2.onAction?.(itemId);
-      context2.options().onAction?.(itemId);
+      context.options().onAction?.(itemId);
       return true;
     };
     const handleKeyDown = (fromKey, event, fromRoot = false) => {
       if (event.key === "Escape") {
         typeahead.reset();
         event.stopPropagation();
-        context2.options().onDismiss?.("escape-key");
+        context.options().onDismiss?.("escape-key");
         return;
       }
       if (event.key === "Enter" || event.key === "Space") {
@@ -76749,7 +76855,7 @@ var menuPrimitive = definePrimitive({
       typeahead,
       isChecked: (id) => {
         const found = findItem(id);
-        return found !== void 0 && isItemChecked(context2.store.get(), id, found.props);
+        return found !== void 0 && isItemChecked(context.store.get(), id, found.props);
       },
       getRadioValue: (groupKey) => change.latest("radioValues")[groupKey],
       slotOf: (id) => findItem(id)?.slot,
@@ -76855,8 +76961,8 @@ var menuPrimitive = definePrimitive({
 function createMenuController() {
   return createController();
 }
-function renderMenu(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderMenu(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(menuPrimitive, primOpts, env, explicitInstance);
   focusSyncCleanup.get(instance)?.();
@@ -76879,7 +76985,7 @@ function renderMenu(context2, options) {
     if (item !== null) instance.part(item.slot, item.props);
   }
   const s = instance.getState();
-  const shared = { instance, context: context2, density };
+  const shared = { instance, context, density };
   const rowNodes = options.items.map((entry) => {
     const kind = entry.kind ?? "action";
     if (kind === "separator") {
@@ -76897,7 +77003,7 @@ function renderMenu(context2, options) {
     const { slot, props: props2 } = item;
     const checked = isItemChecked(s, props2.id, props2);
     const mark = props2.kind === "checkbox" && checked ? "✓" : props2.kind === "radio" && checked ? "●" : "";
-    const shortcutNode = entry.shortcutKeys !== void 0 && entry.shortcutKeys.length > 0 ? renderKeyboardHint(context2, {
+    const shortcutNode = entry.shortcutKeys !== void 0 && entry.shortcutKeys.length > 0 ? renderKeyboardHint(context, {
       id: `${options.id}-hint-${sanitizeKey7(entry.id)}`,
       keys: entry.shortcutKeys,
       disabled: s.disabled || props2.disabled === true,
@@ -77178,28 +77284,28 @@ var menubarPrimitive = definePrimitive({
     ...syncFlags4(options),
     openMenuId: options.openMenuId !== void 0 ? options.openMenuId : prev.openMenuId
   }),
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     let pendingFocus = null;
     let menuFocusFn = null;
-    context2.onDestroy(() => {
+    context.onDestroy(() => {
       pendingFocus = null;
       menuFocusFn = null;
     });
     const isDisabled = (headingId) => {
-      if (context2.store.get().disabled) return true;
-      const props2 = context2.partProps("trigger", headingId);
+      if (context.store.get().disabled) return true;
+      const props2 = context.partProps("trigger", headingId);
       return props2 === void 0 || props2.disabled === true;
     };
-    const roving = createRovingFocus(context2, {
+    const roving = createRovingFocus(context, {
       slot: "trigger",
       stateKey: "activeHeadingKey",
       tabStopMode: "roving",
       orientation: () => "horizontal",
-      loop: () => context2.store.get().loop,
-      disabled: ({ props: props2 }) => context2.store.get().disabled || props2.disabled === true,
-      focusable: ({ props: props2 }) => !(context2.store.get().disabled || props2.disabled === true),
-      preferred: ({ key }) => context2.store.get().openMenuId === key,
+      loop: () => context.store.get().loop,
+      disabled: ({ props: props2 }) => context.store.get().disabled || props2.disabled === true,
+      focusable: ({ props: props2 }) => !(context.store.get().disabled || props2.disabled === true),
+      preferred: ({ key }) => context.store.get().openMenuId === key,
       onFocusMove: (nextKey) => {
         if (change.latest("openMenuId") !== null) {
           pendingFocus = null;
@@ -77251,7 +77357,7 @@ var menubarPrimitive = definePrimitive({
       return change("openMenuId", headingId, { reason: "hover-switch", source: "pointer" });
     };
     const handleKeyDown = (scope, headingId, event) => {
-      if (context2.store.get().disabled) return;
+      if (context.store.get().disabled) return;
       if (event.key === "Escape") {
         if (change.latest("openMenuId") !== null) {
           event.stopPropagation();
@@ -77374,8 +77480,8 @@ var menubarPrimitive = definePrimitive({
   }),
   agent: { actions: ["open", "close", "focus"] }
 });
-function renderMenubar(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderMenubar(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(menubarPrimitive, primOpts, env, explicitInstance);
   focusSyncCleanup2.get(instance)?.();
@@ -77405,7 +77511,7 @@ function renderMenubar(context2, options) {
   };
   instance.api.bindMenuFocus(focusSubmenuEdge);
   const s = instance.getState();
-  const shared = { instance, context: context2, density };
+  const shared = { instance, context, density };
   const wrapperNodes = options.headings.map((heading) => {
     const slotProps = toHeadingSlotProps(heading);
     const isOpen = isHeadingOpen(s, heading.id, slotProps);
@@ -77438,7 +77544,7 @@ function renderMenubar(context2, options) {
     }) ?? div143().id(triggerDomId);
     let surfaceEl = null;
     if (isOpen) {
-      const menuEl = renderMenu(context2, {
+      const menuEl = renderMenu(context, {
         id: formatSubmenuId(instance.id, heading.id),
         ariaLabel: heading.menuAriaLabel ?? heading.label,
         ariaLabelledBy: heading.menuAriaLabel === void 0 ? triggerDomId : void 0,
@@ -77739,11 +77845,11 @@ var meterPrimitive = definePrimitive({
   state: buildMeterState,
   controlled: ["value"],
   sync: buildMeterState,
-  api: (context2) => ({
-    getValue: () => context2.store.get().clamped,
-    getRatio: () => context2.store.get().ratio,
-    isMissing: () => context2.store.get().missing,
-    setValue: (next) => context2.store.set(buildMeterState({ ...context2.options(), value: next }))
+  api: (context) => ({
+    getValue: () => context.store.get().clamped,
+    getRatio: () => context.store.get().ratio,
+    isMissing: () => context.store.get().missing,
+    setValue: (next) => context.store.set(buildMeterState({ ...context.options(), value: next }))
   }),
   slots: (slot) => ({
     root: slot({
@@ -77837,8 +77943,8 @@ var meterPrimitive = definePrimitive({
     })
   })
 });
-function renderMeter(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderMeter(context, options) {
+  const env = resolveRenderEnvironment(context);
   const t = env.tokens;
   const variant = options.variant ?? "inspector";
   const instance = mountPrimitive(
@@ -77853,7 +77959,7 @@ function renderMeter(context2, options) {
   );
   const s = instance.getState();
   const seriesColor = resolveSeriesColor2(t, options.series);
-  const shared = { instance, context: context2, variant, tone: options.tone, density: options.density };
+  const shared = { instance, context, variant, tone: options.tone, density: options.density };
   const glyphSize = variant === "compact" || (options.density ?? env.density) === "compact" ? t.density.compact.glyph : t.density.regular.glyph;
   const glyphNode = options.glyphIcon !== void 0 ? svg31(options.glyphIcon).size(glyphSize) : options.glyphText;
   const glyphEl = renderPart({
@@ -78352,34 +78458,34 @@ var navigationMenuPrimitive = definePrimitive({
     ...options.value !== void 0 ? { value: options.value } : {},
     ...options.openId !== void 0 ? { openId: options.openId } : {}
   }),
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     const subListeners = /* @__PURE__ */ new Set();
-    context2.onDestroy(() => subListeners.clear());
-    const readTop = () => TOP_SLOTS.flatMap((slot) => [...context2.partsOf(slot)]).sort((a, b) => a.order - b.order);
+    context.onDestroy(() => subListeners.clear());
+    const readTop = () => TOP_SLOTS.flatMap((slot) => [...context.partsOf(slot)]).sort((a, b) => a.order - b.order);
     const findTop = (itemId) => {
       for (const slot of TOP_SLOTS) {
-        const props2 = context2.partProps(slot, itemId);
+        const props2 = context.partProps(slot, itemId);
         if (props2 !== void 0) return { slot, props: props2 };
       }
       return void 0;
     };
-    const isSectionSelected = (itemId) => matchesSection(context2.options().items, change.latest("value"), itemId);
+    const isSectionSelected = (itemId) => matchesSection(context.options().items, change.latest("value"), itemId);
     const roving = createRovingFocus(
-      { store: context2.store, partsOf: readTop, onDestroy: context2.onDestroy },
+      { store: context.store, partsOf: readTop, onDestroy: context.onDestroy },
       {
         slot: "link",
         stateKey: "activeKey",
         tabStopMode: "roving",
-        orientation: () => context2.store.get().orientation,
-        loop: () => context2.store.get().loop,
-        disabled: ({ props: props2 }) => context2.store.get().disabled || props2.disabled === true,
-        focusable: ({ props: props2 }) => !(context2.store.get().disabled || props2.disabled === true),
+        orientation: () => context.store.get().orientation,
+        loop: () => context.store.get().loop,
+        disabled: ({ props: props2 }) => context.store.get().disabled || props2.disabled === true,
+        focusable: ({ props: props2 }) => !(context.store.get().disabled || props2.disabled === true),
         preferred: ({ key }) => isSectionSelected(key)
       }
     );
     const emitSubFocus = (subId) => {
-      context2.store.set({ activeSubKey: subId });
+      context.store.set({ activeSubKey: subId });
       for (const listener of subListeners) listener(subId);
     };
     const closePanel = (reason = "imperative", source, restoreFocus = false) => {
@@ -78387,33 +78493,33 @@ var navigationMenuPrimitive = definePrimitive({
       if (currentOpen === null) return false;
       const changed = change("openId", null, { reason, source });
       if (changed) {
-        context2.store.set({ activeSubKey: null });
+        context.store.set({ activeSubKey: null });
         if (restoreFocus) {
           roving.handleItemFocus(currentOpen);
-          context2.options().onReturnFocus?.(formatPartAddress(context2.id, "trigger", currentOpen));
+          context.options().onReturnFocus?.(formatPartAddress(context.id, "trigger", currentOpen));
         }
       }
       return changed;
     };
     const openPanel = (itemId, reason = "imperative", source) => {
-      if (context2.store.get().disabled) return false;
-      const entry = context2.options().items.find((i) => i.id === itemId);
+      if (context.store.get().disabled) return false;
+      const entry = context.options().items.find((i) => i.id === itemId);
       if (entry === void 0 || entry.disabled === true || !hasSubItems(entry)) return false;
       const changed = change("openId", itemId, { reason, source });
-      if (changed) context2.store.set({ activeSubKey: null });
+      if (changed) context.store.set({ activeSubKey: null });
       return changed;
     };
     const togglePanel = (itemId, reason = "trigger-press", source) => change.latest("openId") === itemId ? closePanel(reason, source, false) : openPanel(itemId, reason, source);
     const select2 = (itemId, details) => {
-      if (context2.store.get().disabled) return false;
-      const target = findDestination(context2.options().items, itemId);
+      if (context.store.get().disabled) return false;
+      const target = findDestination(context.options().items, itemId);
       if (target === null || target.disabled) return false;
       const reason = details?.reason ?? (target.parentId !== null ? "sub-item-press" : "item-press");
       const source = details?.source ?? "programmatic";
       const changed = change("value", itemId, { reason, source });
       target.onPress?.();
-      context2.options().onSelect?.(itemId);
-      if (target.parentId !== null && context2.store.get().panelMode === "anchored") {
+      context.options().onSelect?.(itemId);
+      if (target.parentId !== null && context.store.get().panelMode === "anchored") {
         closePanel("navigation-select", source, source === "keyboard");
       } else if (target.parentId === null && change.latest("openId") !== null) {
         closePanel("navigation-select", source, false);
@@ -78421,7 +78527,7 @@ var navigationMenuPrimitive = definePrimitive({
       return changed;
     };
     const handleTopLevelKeyDown = (fromKey, event) => {
-      const state = context2.store.get();
+      const state = context.store.get();
       const found = findTop(fromKey);
       if (state.disabled || found?.props.disabled === true) return;
       if (event.key === "Escape" && change.latest("openId") !== null) {
@@ -78432,7 +78538,7 @@ var navigationMenuPrimitive = definePrimitive({
       if (state.orientation === "horizontal" && event.key === "ArrowDown" && found?.props.isExpandable === true) {
         event.stopPropagation();
         if (change.latest("openId") !== fromKey) openPanel(fromKey, "trigger-key", "keyboard");
-        const firstSub = enabledSubIds(context2.options().items, fromKey)[0];
+        const firstSub = enabledSubIds(context.options().items, fromKey)[0];
         if (firstSub !== void 0) emitSubFocus(firstSub);
         return;
       }
@@ -78442,16 +78548,16 @@ var navigationMenuPrimitive = definePrimitive({
       }
     };
     const handleSubLinkKeyDown = (parentId, fromSubId, event) => {
-      if (context2.store.get().disabled) return;
+      if (context.store.get().disabled) return;
       if (event.key === "Escape") {
         event.stopPropagation();
         closePanel("escape-key", "keyboard", true);
         return;
       }
-      const enabled = enabledSubIds(context2.options().items, parentId);
+      const enabled = enabledSubIds(context.options().items, parentId);
       if (enabled.length === 0) return;
       const idx = Math.max(0, enabled.indexOf(fromSubId));
-      const loop = context2.store.get().loop;
+      const loop = context.store.get().loop;
       const nextIdx = event.key === "ArrowDown" ? idx + 1 < enabled.length ? idx + 1 : loop ? 0 : idx : event.key === "ArrowUp" ? idx - 1 >= 0 ? idx - 1 : loop ? enabled.length - 1 : idx : event.key === "Home" ? 0 : event.key === "End" ? enabled.length - 1 : null;
       if (nextIdx !== null) {
         event.stopPropagation();
@@ -78692,8 +78798,8 @@ var navigationMenuPrimitive = definePrimitive({
   },
   agent: { actions: ["select", "openPanel", "closePanel", "togglePanel", "focus"] }
 });
-function renderNavigationMenu(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderNavigationMenu(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(
     navigationMenuPrimitive,
@@ -78739,7 +78845,7 @@ function renderNavigationMenu(context2, options) {
   }
   const s = instance.getState();
   const hasLiveFocus = env.host !== void 0 && env.host.focusedPartAddress() !== null;
-  const shared = { instance, context: context2, variant: s.orientation, density };
+  const shared = { instance, context, variant: s.orientation, density };
   const itemNodes = options.items.map((item) => {
     const expandable = hasSubItems(item);
     const selected = instance.api.isSectionSelected(item.id);
@@ -79139,16 +79245,16 @@ var numberInputPrimitive = definePrimitive({
       ...cfg.disabled ? { focused: false } : {}
     };
   },
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     const commit = (next, details, fallback = "imperative") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled || s.readOnly) return false;
       const prev = change.latest("value");
       if (sameStateValue(prev, next)) {
         const fmt = formatNumericValue(prev, s.precision);
         if (s.draftInvalid || s.draft !== fmt) {
-          context2.store.set({ draft: fmt, draftInvalid: false });
+          context.store.set({ draft: fmt, draftInvalid: false });
         }
         return false;
       }
@@ -79157,35 +79263,35 @@ var numberInputPrimitive = definePrimitive({
         source: details?.source
       });
       if (ok) {
-        context2.store.set({ draft: formatNumericValue(next, s.precision), draftInvalid: false });
+        context.store.set({ draft: formatNumericValue(next, s.precision), draftInvalid: false });
       }
       return ok;
     };
     const stepBy = (delta, details) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return s.disabled || s.readOnly ? false : commit(stepNumericValue(change.latest("value"), delta, toBounds(s)), details, "step-key");
     };
     const applyDraft = (raw, submitNow, source) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled || s.readOnly) return false;
       const parsed = parseNumericDraft(raw);
       if (parsed.kind === "invalid" || parsed.kind === "empty" && !s.allowEmpty) {
-        context2.store.set(submitNow ? { draftInvalid: true } : { draft: raw, draftInvalid: true });
+        context.store.set(submitNow ? { draftInvalid: true } : { draft: raw, draftInvalid: true });
         return false;
       }
       const next = parsed.kind === "empty" ? null : clampNumericValue(parsed.value, toBounds(s));
       if (submitNow) {
         commit(next, { reason: "input-commit", source });
-        context2.options().onSubmit?.(change.latest("value"));
+        context.options().onSubmit?.(change.latest("value"));
         return true;
       }
       const prev = change.latest("value");
       if (sameStateValue(prev, next)) {
-        context2.store.set({ draft: raw, draftInvalid: false });
+        context.store.set({ draft: raw, draftInvalid: false });
         return false;
       }
       const ok = change("value", next, { reason: "input-change", source });
-      context2.store.set({
+      context.store.set({
         draft: ok ? raw : formatNumericValue(prev, s.precision),
         draftInvalid: false
       });
@@ -79193,30 +79299,30 @@ var numberInputPrimitive = definePrimitive({
     };
     return {
       getValue: () => change.latest("value"),
-      getDraft: () => context2.store.get().draft,
-      isInvalid: () => context2.store.get().invalid || context2.store.get().draftInvalid,
+      getDraft: () => context.store.get().draft,
+      isInvalid: () => context.store.get().invalid || context.store.get().draftInvalid,
       setValue: (next, d) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (next === null) return s.allowEmpty ? commit(null, d) : false;
         return Number.isFinite(next) ? commit(clampNumericValue(next, toBounds(s)), d) : false;
       },
       setDraft: (raw, src = "keyboard") => applyDraft(raw, false, src),
-      commitDraft: () => applyDraft(context2.store.get().draft, true, "keyboard"),
+      commitDraft: () => applyDraft(context.store.get().draft, true, "keyboard"),
       stepBy,
       increment: (d) => stepBy(1, { reason: d?.reason ?? "increment-press", source: d?.source ?? "pointer" }),
       decrement: (d) => stepBy(-1, { reason: d?.reason ?? "decrement-press", source: d?.source ?? "pointer" }),
       setToMin: (d) => {
-        const min = context2.store.get().min;
+        const min = context.store.get().min;
         return min === null ? false : commit(min, d, "step-key");
       },
       setToMax: (d) => {
-        const max = context2.store.get().max;
+        const max = context.store.get().max;
         return max === null ? false : commit(max, d, "step-key");
       },
       setFocused: (focused) => {
-        if (!(context2.store.get().disabled && focused)) context2.store.set({ focused });
+        if (!(context.store.get().disabled && focused)) context.store.set({ focused });
       },
-      reset: () => context2.isControlled("value") ? false : commit(context2.store.get().initialValue, { reason: "reset", source: "programmatic" })
+      reset: () => context.isControlled("value") ? false : commit(context.store.get().initialValue, { reason: "reset", source: "programmatic" })
     };
   },
   slots: (slot) => ({
@@ -79300,12 +79406,12 @@ var numberInputPrimitive = definePrimitive({
     actions: ["setValue", "stepBy", "increment", "decrement", "setToMin", "setToMax", "reset"]
   }
 });
-function renderNumberInput(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderNumberInput(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { inputState, focused, tooltip: tooltip3, tone, density, instance: explicit, ...primOpts } = options;
   const instance = mountPrimitive(numberInputPrimitive, primOpts, env, explicit);
   const s = instance.getState();
-  const shared = { instance, context: context2, tone, density };
+  const shared = { instance, context, tone, density };
   const spinAddr = formatPartAddress(instance.id, "spinbutton", "");
   const isSpinFocused = isHostedEditorFocused(env.host, spinAddr, s.disabled, s.focused, focused);
   const editorEl = renderHostedInputEditor({
@@ -79633,25 +79739,25 @@ var paginationPrimitive = definePrimitive({
     const base = syncPaginationFlags(options);
     return { ...base, page: clampPage(options.page ?? prev.page, base.totalPages) };
   },
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     const isBlocked = () => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return s.disabled || s.pending;
     };
     const setPage = (raw, details) => {
       if (isBlocked()) return false;
-      return change("page", clampPage(raw, context2.store.get().totalPages), details);
+      return change("page", clampPage(raw, context.store.get().totalPages), details);
     };
     const previous = (source = "pointer") => setPage(change.latest("page") - 1, { reason: "previous-press", source });
     const next = (source = "pointer") => setPage(change.latest("page") + 1, { reason: "next-press", source });
     const first = (source = "keyboard") => setPage(1, { reason: "step-key", source });
-    const last = (source = "keyboard") => setPage(context2.store.get().totalPages, { reason: "step-key", source });
+    const last = (source = "keyboard") => setPage(context.store.get().totalPages, { reason: "step-key", source });
     return {
       getPage: () => change.latest("page"),
-      getTotalPages: () => context2.store.get().totalPages,
+      getTotalPages: () => context.store.get().totalPages,
       canPrevious: () => !isBlocked() && change.latest("page") > 1,
-      canNext: () => !isBlocked() && change.latest("page") < context2.store.get().totalPages,
+      canNext: () => !isBlocked() && change.latest("page") < context.store.get().totalPages,
       setPage,
       previous,
       next,
@@ -79769,13 +79875,13 @@ var paginationPrimitive = definePrimitive({
   }),
   agent: { actions: ["setPage", "previous", "next", "first", "last"] }
 });
-function renderPagination(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderPagination(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(paginationPrimitive, options, env, options.instance);
   const s = instance.getState();
   const shared = {
     instance,
-    context: context2,
+    context,
     variant: s.mode,
     notifyOnActivation: options.page !== void 0 && options.onPageChange !== void 0,
     tone: options.tone,
@@ -80016,11 +80122,11 @@ var separatorPrimitive = definePrimitive({
   },
   state: (options) => buildSeparatorState(options),
   sync: (options) => buildSeparatorState(options),
-  api: (context2) => ({
-    getOrientation: () => context2.store.get().orientation,
-    isDecorative: () => context2.store.get().decorative,
-    isInset: () => context2.store.get().inset,
-    getCaption: () => context2.store.get().caption
+  api: (context) => ({
+    getOrientation: () => context.store.get().orientation,
+    isDecorative: () => context.store.get().decorative,
+    isInset: () => context.store.get().inset,
+    getCaption: () => context.store.get().caption
   }),
   slots: (slot) => ({
     root: slot({
@@ -80054,13 +80160,13 @@ var separatorPrimitive = definePrimitive({
     })
   })
 });
-function renderSeparator(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderSeparator(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(separatorPrimitive, options, env, options.instance);
   const snapshot = instance.getState();
   const effectiveDensity = options.density ?? env.density ?? "regular";
   const rootVariant = snapshot.inset ? `${snapshot.orientation}-inset-${effectiveDensity}` : snapshot.orientation;
-  const shared = { instance, context: context2, density: effectiveDensity };
+  const shared = { instance, context, density: effectiveDensity };
   const leadingRuleEl = renderPart({
     ...shared,
     part: instance.part("leadingRule"),
@@ -80399,8 +80505,8 @@ var passwordInputPrimitive = definePrimitive({
     ]
   }
 });
-function renderPasswordInput(context2, opts) {
-  const env = resolveRenderEnvironment(context2);
+function renderPasswordInput(context, opts) {
+  const env = resolveRenderEnvironment(context);
   const addr = formatPartAddress(opts.id, "editor", "");
   const hasNativeEditor = opts.disabled !== true && (opts.inputState !== void 0 || env.host?.getInputState(addr) !== void 0);
   const instance = mountPrimitive(
@@ -80412,7 +80518,7 @@ function renderPasswordInput(context2, opts) {
   const s = instance.getState();
   const revealed = isRevealedState(s);
   const isFocused = isHostedEditorFocused(env.host, addr, s.disabled, s.focused, opts.focused);
-  const partEl = (part, extra) => renderPart({ instance, context: context2, tone: opts.tone, density: opts.density, part, ...extra });
+  const partEl = (part, extra) => renderPart({ instance, context, tone: opts.tone, density: opts.density, part, ...extra });
   const surface2 = renderHostedInputEditor({
     id: `${opts.id}-surface`,
     address: addr,
@@ -80660,40 +80766,40 @@ var pieChartPrimitive = definePrimitive({
       } : {}
     };
   },
-  api: (context2) => {
+  api: (context) => {
     const commitActiveIndex = (rawNext, dispatchOpts, fallbackReason = "imperative") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       const clamped = s.hasData ? normalizeSliceIndex(rawNext, s.sliceCount) : null;
       if (clamped === s.activeSliceIndex) {
         return false;
       }
       const reason = dispatchOpts?.reason ?? fallbackReason;
       const details = createChangeDetails(reason, dispatchOpts?.source);
-      context2.options().onActiveSliceChange?.(clamped, details);
+      context.options().onActiveSliceChange?.(clamped, details);
       if (details.canceled) {
         return false;
       }
-      if (!context2.isControlled("activeSliceIndex")) {
-        context2.store.set({ activeSliceIndex: clamped });
+      if (!context.isControlled("activeSliceIndex")) {
+        context.store.set({ activeSliceIndex: clamped });
       }
       return true;
     };
     return {
-      getActiveSliceIndex: () => context2.store.get().activeSliceIndex,
-      getSliceCount: () => context2.store.get().sliceCount,
-      getTotal: () => context2.store.get().total,
+      getActiveSliceIndex: () => context.store.get().activeSliceIndex,
+      getSliceCount: () => context.store.get().sliceCount,
+      getTotal: () => context.store.get().total,
       getPlotAriaLabel: () => {
-        const s = context2.store.get();
+        const s = context.store.get();
         return buildPlotFrameAriaLabel4(
           s.title,
           s.variant,
-          context2.options().slices,
+          context.options().slices,
           s.activeSliceIndex
         );
       },
       setActiveSliceIndex: (next, details) => commitActiveIndex(next, details, "imperative"),
       stepActiveSlice: (delta, details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.sliceCount <= 0) return false;
         const step = Math.trunc(delta);
         if (step === 0) return false;
@@ -80706,23 +80812,23 @@ var pieChartPrimitive = definePrimitive({
         return commitActiveIndex(next, details, "arrow-key");
       },
       selectFirstSlice: (details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.sliceCount <= 0) return false;
         return commitActiveIndex(0, details, "home-key");
       },
       selectLastSlice: (details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.sliceCount <= 0) return false;
         return commitActiveIndex(s.sliceCount - 1, details, "end-key");
       },
       clearActiveSlice: (details) => commitActiveIndex(null, details, "escape-key"),
       selectSliceFromPointer: (localX, localY, reason = "pointer-move") => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.sliceCount <= 0 || !Number.isFinite(localX) || !Number.isFinite(localY)) {
           return false;
         }
         const { cx, cy, outerRadius, innerRadius } = computePieRadii(s.size, s.variant);
-        const geom = computePieChartGeometry(context2.options().slices, {
+        const geom = computePieChartGeometry(context.options().slices, {
           cx,
           cy,
           outerRadius,
@@ -80741,8 +80847,8 @@ var pieChartPrimitive = definePrimitive({
         return commitActiveIndex(hitIndex, { reason, source: "pointer" }, reason);
       },
       reset: () => {
-        if (context2.isControlled("activeSliceIndex")) return false;
-        const s = context2.store.get();
+        if (context.isControlled("activeSliceIndex")) return false;
+        const s = context.store.get();
         return commitActiveIndex(
           s.initialActiveSliceIndex,
           { reason: "reset", source: "programmatic" },
@@ -80837,15 +80943,15 @@ var pieChartPrimitive = definePrimitive({
     ]
   }
 });
-function renderPieChart(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderPieChart(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, focused, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(pieChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens2 = env.tokens;
   const shared = {
     instance,
-    context: context2,
+    context,
     density
   };
   const headerNode = buildChartHeaderNode4(options.id, options.title, options.subtitle, tokens2);
@@ -80910,7 +81016,7 @@ function renderPieChart(context2, options) {
     options.unit,
     options.formatValue,
     instance,
-    context2,
+    context,
     density,
     tokens2
   ) : null;
@@ -80924,7 +81030,7 @@ function renderPieChart(context2, options) {
     part: instance.part("tooltipSlot"),
     container: "column",
     children: [
-      renderChartTooltip(context2, {
+      renderChartTooltip(context, {
         id: `${options.id}-tooltip`,
         density,
         title: activeSlice.label,
@@ -81135,7 +81241,7 @@ function buildPieOverlayNodes(id, geom, variant, cx, cy, innerRadius, centerLabe
   }
   return overlays;
 }
-function buildLegendNode4(id, slices, activeSliceIndex, unit, formatValue2, instance, context2, density, tokens2) {
+function buildLegendNode4(id, slices, activeSliceIndex, unit, formatValue2, instance, context, density, tokens2) {
   const tightHeight = `${tokens2.lineHeight.tight}px`;
   const items = slices.map((slice) => {
     const sliceColor = tokens2.colors[slice.colorKey];
@@ -81147,7 +81253,7 @@ function buildLegendNode4(id, slices, activeSliceIndex, unit, formatValue2, inst
     const percentNode = div152().id(`${id}-legend-percent-${slice.id}`).font_family(READOUT_FONT).text_size(tokens2.fontSize.xs).line_height(tightHeight).min_w(LEGEND_PERCENT_MIN_WIDTH).text_color(isActive ? tokens2.colors.accent : tokens2.colors.muted).child(formatPercent2(slice.percent));
     return renderPart({
       instance,
-      context: context2,
+      context,
       density,
       container: "row",
       part: instance.part("legendItem", {
@@ -81160,7 +81266,7 @@ function buildLegendNode4(id, slices, activeSliceIndex, unit, formatValue2, inst
   });
   return renderPart({
     instance,
-    context: context2,
+    context,
     density,
     container: "column",
     part: instance.part("legend"),
@@ -81321,13 +81427,13 @@ var popoverPrimitive = definePrimitive({
     ...syncPopupState(options, "bottom_left"),
     ...extractContentFlags(options)
   }),
-  api: (context2) => {
-    const popup = createPopup(context2, {
-      onReturnFocus: (targetId) => context2.options().onReturnFocus?.(targetId)
+  api: (context) => {
+    const popup = createPopup(context, {
+      onReturnFocus: (targetId) => context.options().onReturnFocus?.(targetId)
     });
     return {
       isOpen: popup.isOpen,
-      getAnchor: () => context2.store.get().anchor,
+      getAnchor: () => context.store.get().anchor,
       setOpen: popup.setOpen,
       open: popup.openPopup,
       close: popup.closePopup,
@@ -81425,8 +81531,8 @@ var popoverPrimitive = definePrimitive({
   },
   agent: { actions: ["setOpen", "open", "close", "toggle"] }
 });
-function renderPopover(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderPopover(context, options) {
+  const env = resolveRenderEnvironment(context);
   const bodyChildren = normalizeZone4(options.contentZone);
   if (bodyChildren.length === 0 && options.content) {
     bodyChildren.push(div153().whitespace_normal().child(options.content));
@@ -81451,7 +81557,7 @@ function renderPopover(context2, options) {
   const s = instance.getState();
   const emit = (name, extra) => renderPart({
     instance,
-    context: context2,
+    context,
     density: options.density,
     part: instance.part(name),
     ...extra
@@ -81720,19 +81826,19 @@ var selectPrimitive = definePrimitive({
     ...o.highlightedKey !== void 0 ? { highlightedKey: o.highlightedKey } : {},
     ...syncSelectFields(o)
   }),
-  api: (context2) => {
-    const popup = createPopup(context2, {
+  api: (context) => {
+    const popup = createPopup(context, {
       openOnArrowKeys: true,
-      onReturnFocus: (targetId) => context2.options().onReturnFocus?.(targetId)
+      onReturnFocus: (targetId) => context.options().onReturnFocus?.(targetId)
     });
     const selection = createSelection({
-      store: context2.store,
-      isControlled: (key) => key === "selectedKeys" ? context2.isControlled("value") : context2.isControlled(key),
-      options: () => toSelectionOptions(context2.options())
+      store: context.store,
+      isControlled: (key) => key === "selectedKeys" ? context.isControlled("value") : context.isControlled(key),
+      options: () => toSelectionOptions(context.options())
     });
-    const typeahead = createTypeahead({ timeoutMs: context2.options().typeaheadTimeoutMs });
-    const opts = () => context2.options().options;
-    const canEdit = () => !(context2.store.get().disabled || context2.store.get().readOnly);
+    const typeahead = createTypeahead({ timeoutMs: context.options().typeaheadTimeoutMs });
+    const opts = () => context.options().options;
+    const canEdit = () => !(context.store.get().disabled || context.store.get().readOnly);
     const match = (ev, cur, nowMs) => typeahead.matchFromEvent(
       ev,
       opts().map((o) => ({ key: o.value, text: o.textValue ?? o.label, disabled: o.disabled })),
@@ -81766,7 +81872,7 @@ var selectPrimitive = definePrimitive({
       if (!selection.clearSelection({ reason: d?.reason ?? "clear", source })) return false;
       selection.setHighlightedKey(null);
       if (popup.isOpen()) popup.closePopup("close-press", source);
-      else if (focusId !== void 0) context2.options().onReturnFocus?.(focusId);
+      else if (focusId !== void 0) context.options().onReturnFocus?.(focusId);
       return true;
     };
     const handleTriggerPress = (invokerId, source) => {
@@ -81779,7 +81885,7 @@ var selectPrimitive = definePrimitive({
       return openWith(reason, source, invokerId, "first");
     };
     const handleTriggerKeyDown = (ev, invokerId, nowMs) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled) return false;
       if (popup.isOpen()) {
         if (ev.key === "Escape") {
@@ -81841,7 +81947,7 @@ var selectPrimitive = definePrimitive({
       handleOutsidePress: popup.handleOutsidePress,
       getValue: selection.getPrimaryValue,
       getHighlightedKey: selection.getHighlightedKey,
-      getAnchor: () => context2.store.get().anchor,
+      getAnchor: () => context.store.get().anchor,
       selectValue,
       commitOption,
       clear,
@@ -81945,8 +82051,8 @@ var selectPrimitive = definePrimitive({
   },
   agent: { actions: ["open", "close", "toggle", "selectValue", "clear", "setHighlightedKey"] }
 });
-function renderSelect(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderSelect(context, options) {
+  const env = resolveRenderEnvironment(context);
   const density = options.density ?? env.density ?? "regular";
   const {
     emptyLabel,
@@ -81979,7 +82085,7 @@ function renderSelect(context2, options) {
   }
   const committed = findOption(options.options, s.selectedKeys[0] ?? null);
   const glyphNode = committed?.glyphZone ?? (committed?.glyphIcon ? svg32(committed.glyphIcon).size(env.tokens.density[density].glyph) : committed?.glyphText);
-  const emit = (name, extra) => renderPart({ instance, context: context2, density, tone, part: instance.part(name), ...extra });
+  const emit = (name, extra) => renderPart({ instance, context, density, tone, part: instance.part(name), ...extra });
   const triggerEl = emit("trigger", {
     container: "row",
     focused,
@@ -82003,7 +82109,7 @@ function renderSelect(context2, options) {
     ]
   });
   const surfaceEl = s.open ? renderOpenSurface(
-    context2,
+    context,
     env.host,
     instance,
     s,
@@ -82032,14 +82138,14 @@ function renderSelect(context2, options) {
     ]
   }) ?? div155().id(options.id);
 }
-function renderOpenSurface(context2, host2, instance, s, options, density, tone, emptyLabel, emptyZone, emit) {
+function renderOpenSurface(context, host2, instance, s, options, density, tone, emptyLabel, emptyZone, emit) {
   const bridge = getListboxBridge(instance);
   const listboxId = `${instance.id}-listbox`;
   if (s.highlightedKey !== bridge.lastSyncedHighlight) {
     bridge.controller.call((lb) => lb.setHighlightedKey(s.highlightedKey));
     bridge.lastSyncedHighlight = s.highlightedKey;
   }
-  const listboxEl = renderListbox(context2, {
+  const listboxEl = renderListbox(context, {
     id: listboxId,
     options: options.options,
     mode: "single",
@@ -82192,53 +82298,53 @@ var preferencesPrimitive = definePrimitive({
   state: buildInitialState2,
   controlled: ["values", "activeGroupId"],
   sync: syncPreferencesState,
-  api: (context2) => {
-    const getGroups = () => context2.options().groups;
+  api: (context) => {
+    const getGroups = () => context.options().groups;
     const isDirty = (settingId) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return !Object.is(s.draftValues[settingId], s.values[settingId]);
     };
     const getDirtyIds = () => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return collectDirtyIds(getGroups(), s.values, s.draftValues);
     };
     const getValidationError = (settingId) => {
       const spec = findSettingSpec(getGroups(), settingId);
       if (spec === void 0) return null;
-      return evaluateSettingError(spec, context2.store.get().draftValues[settingId]);
+      return evaluateSettingError(spec, context.store.get().draftValues[settingId]);
     };
     const hasValidationErrors = () => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return hasAnyValidationError(getGroups(), s.draftValues);
     };
     return {
-      getActiveGroupId: () => context2.store.get().activeGroupId,
+      getActiveGroupId: () => context.store.get().activeGroupId,
       setActiveGroup: (groupId) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (s.disabled) return false;
         const groups = getGroups();
         if (!groups.some((g) => g.id === groupId) || s.activeGroupId === groupId) return false;
-        if (!context2.isControlled("activeGroupId")) {
-          context2.store.set({ activeGroupId: groupId });
+        if (!context.isControlled("activeGroupId")) {
+          context.store.set({ activeGroupId: groupId });
         }
-        context2.options().onActiveGroupChange?.(groupId);
+        context.options().onActiveGroupChange?.(groupId);
         return true;
       },
-      getCommittedValues: () => ({ ...context2.store.get().values }),
-      getDraftValues: () => ({ ...context2.store.get().draftValues }),
+      getCommittedValues: () => ({ ...context.store.get().values }),
+      getDraftValues: () => ({ ...context.store.get().draftValues }),
       getDirtyIds,
       getDirtyCount: () => getDirtyIds().length,
       getGroupDirtyCount: (groupId) => {
         const group2 = getGroups().find((g) => g.id === groupId);
         if (group2 === void 0) return 0;
-        const s = context2.store.get();
+        const s = context.store.get();
         return countGroupDirty(group2, s.values, s.draftValues);
       },
       isDirty,
       getValidationError,
       hasValidationErrors,
       setDraftValue: (settingId, next) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (s.disabled || s.readOnly) return false;
         const spec = findSettingSpec(getGroups(), settingId);
         if (spec === void 0) return false;
@@ -82247,13 +82353,13 @@ var preferencesPrimitive = definePrimitive({
           ...s.draftValues,
           [settingId]: next
         };
-        context2.store.set({ draftValues: nextDraft });
+        context.store.set({ draftValues: nextDraft });
         const dirtyIds = collectDirtyIds(getGroups(), s.values, nextDraft);
-        context2.options().onDraftChange?.(settingId, next, dirtyIds);
+        context.options().onDraftChange?.(settingId, next, dirtyIds);
         return true;
       },
       revertSetting: (settingId) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (s.disabled || s.readOnly) return false;
         const spec = findSettingSpec(getGroups(), settingId);
         if (spec === void 0) return false;
@@ -82263,33 +82369,33 @@ var preferencesPrimitive = definePrimitive({
           ...s.draftValues,
           [settingId]: baseline
         };
-        context2.store.set({ draftValues: nextDraft });
+        context.store.set({ draftValues: nextDraft });
         const dirtyIds = collectDirtyIds(getGroups(), s.values, nextDraft);
-        context2.options().onDraftChange?.(settingId, baseline, dirtyIds);
+        context.options().onDraftChange?.(settingId, baseline, dirtyIds);
         return true;
       },
       discardAll: () => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (s.disabled || s.readOnly) return false;
         const dirtyIds = collectDirtyIds(getGroups(), s.values, s.draftValues);
         if (dirtyIds.length === 0) return false;
         const restored = { ...s.values };
-        context2.store.set({ draftValues: restored });
-        context2.options().onDiscard?.(restored);
+        context.store.set({ draftValues: restored });
+        context.options().onDiscard?.(restored);
         return true;
       },
       applyChanges: () => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (s.disabled || s.readOnly) return false;
         const groups = getGroups();
         const dirtyIds = collectDirtyIds(groups, s.values, s.draftValues);
         if (dirtyIds.length === 0) return false;
         if (hasAnyValidationError(groups, s.draftValues)) return false;
         const committed = { ...s.draftValues };
-        if (!context2.isControlled("values")) {
-          context2.store.set({ values: committed, draftValues: { ...committed } });
+        if (!context.isControlled("values")) {
+          context.store.set({ values: committed, draftValues: { ...committed } });
         }
-        context2.options().onApply?.(committed, dirtyIds);
+        context.options().onApply?.(committed, dirtyIds);
         return true;
       }
     };
@@ -82337,8 +82443,8 @@ var preferencesPrimitive = definePrimitive({
     actions: ["setActiveGroup", "setDraftValue", "revertSetting", "discardAll", "applyChanges"]
   }
 });
-function renderPreferences(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderPreferences(context, options) {
+  const env = resolveRenderEnvironment(context);
   const density = options.density ?? env.density ?? "regular";
   const { density: _d, variant, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(preferencesPrimitive, primOpts, env, explicitInstance);
@@ -82361,7 +82467,7 @@ function renderPreferences(context2, options) {
     groupDirtyCounts.push(gDirty);
     dirtyCount += gDirty;
   }
-  const headerBadge = renderBadge(context2, {
+  const headerBadge = renderBadge(context, {
     id: `${id}-status-badge`,
     count: dirtyCount === 0 ? "Saved" : dirtyCount === 1 ? "1 pending change" : `${dirtyCount} pending changes`,
     symbolText: dirtyCount > 0 ? "●" : "✓",
@@ -82384,7 +82490,7 @@ function renderPreferences(context2, options) {
   if (tabsInst.getState().value !== s.activeGroupId) {
     tabsInst.store.set({ value: s.activeGroupId });
   }
-  const shared = { instance, context: context2, density };
+  const shared = { instance, context, density };
   const tabItems = groups.map((group2, idx) => {
     const gDirty = groupDirtyCounts[idx] ?? 0;
     const isActive = group2.id === s.activeGroupId;
@@ -82392,10 +82498,10 @@ function renderPreferences(context2, options) {
     return {
       value: group2.id,
       label: gDirty > 0 ? `${group2.title} (${gDirty})` : group2.title,
-      contentZone: isActive ? buildActiveGroupBody(context2, env, instance, s, group2, id, density) : div156().id(`${id}-tab-placeholder-${safeGroup}`)
+      contentZone: isActive ? buildActiveGroupBody(context, env, instance, s, group2, id, density) : div156().id(`${id}-tab-placeholder-${safeGroup}`)
     };
   });
-  const tabsEl = renderTabs(context2, {
+  const tabsEl = renderTabs(context, {
     ...tabsOpts,
     items: tabItems,
     density,
@@ -82405,7 +82511,7 @@ function renderPreferences(context2, options) {
   const footerSummaryEl = div156().id(`${id}-footer-status`).text_size(env.tokens.fontSize.xs).text_color(hasErrors ? env.tokens.colors.danger : env.tokens.colors.soft).child(footerSummaryText);
   const actionsDisabled = dirtyCount === 0 || s.disabled || s.readOnly;
   const footerActionsEl = h_flex109().id(`${id}-footer-actions`).items_center().gap(env.tokens.space.s8).children([
-    renderButton(context2, {
+    renderButton(context, {
       id: `${id}-discard`,
       label: "Discard changes",
       variant: "outline",
@@ -82415,7 +82521,7 @@ function renderPreferences(context2, options) {
         instance.api.discardAll();
       }
     }),
-    renderButton(context2, {
+    renderButton(context, {
       id: `${id}-apply`,
       label: "Apply changes",
       variant: "solid",
@@ -82427,7 +82533,7 @@ function renderPreferences(context2, options) {
       }
     })
   ]);
-  const panelEl = renderPanel(context2, {
+  const panelEl = renderPanel(context, {
     id: `${id}-panel`,
     title: s.title,
     variant: variant ?? "docked",
@@ -82443,9 +82549,9 @@ function renderPreferences(context2, options) {
     children: [panelEl]
   }) ?? div156().id(id);
 }
-function buildActiveGroupBody(context2, env, instance, s, group2, id, density) {
+function buildActiveGroupBody(context, env, instance, s, group2, id, density) {
   const safeGroup = sanitizeKey11(group2.id);
-  const shared = { instance, context: context2, density };
+  const shared = { instance, context, density };
   const bodyChildren = [];
   if (group2.description !== void 0 && group2.description.trim().length > 0) {
     bodyChildren.push(
@@ -82457,7 +82563,7 @@ function buildActiveGroupBody(context2, env, instance, s, group2, id, density) {
     if (setting === void 0) continue;
     if (i > 0) {
       bodyChildren.push(
-        renderSeparator(context2, {
+        renderSeparator(context, {
           id: `${id}-sep-${safeGroup}-${i}`,
           density
         })
@@ -82470,7 +82576,7 @@ function buildActiveGroupBody(context2, env, instance, s, group2, id, density) {
     const validationError = evaluateSettingError(setting, draft);
     const controlId = `${id}-ctrl-${safeSetting}`;
     const controlEl = renderSettingControl(
-      context2,
+      context,
       env,
       instance,
       s,
@@ -82488,7 +82594,7 @@ function buildActiveGroupBody(context2, env, instance, s, group2, id, density) {
         container: "row",
         children: [`Pending · was ${formatSettingValue(setting, committed)}`]
       });
-      const revertBtn = renderButton(context2, {
+      const revertBtn = renderButton(context, {
         id: `${id}-revert-${safeSetting}`,
         label: "Revert",
         size: "xs",
@@ -82504,7 +82610,7 @@ function buildActiveGroupBody(context2, env, instance, s, group2, id, density) {
       metaItems.push(revertBtn);
       metaZone = h_flex109().id(`${id}-meta-${safeSetting}`).items_center().gap(env.tokens.space.s6).children(metaItems);
     }
-    const fieldEl = renderField(context2, {
+    const fieldEl = renderField(context, {
       id: `${id}-field-${safeSetting}`,
       controlId,
       label: setting.label,
@@ -82516,7 +82622,7 @@ function buildActiveGroupBody(context2, env, instance, s, group2, id, density) {
       metaZone,
       controlZone: controlEl
     });
-    const restartAlertEl = setting.restartRequired === true && dirty ? renderAlert(context2, {
+    const restartAlertEl = setting.restartRequired === true && dirty ? renderAlert(context, {
       id: `${id}-restart-${safeSetting}`,
       tone: "warning",
       message: "Restart required after applying pending changes.",
@@ -82542,7 +82648,7 @@ function buildActiveGroupBody(context2, env, instance, s, group2, id, density) {
     children: bodyChildren
   }) ?? div156().id(`${id}-group-${safeGroup}`);
 }
-function renderSettingControl(context2, env, instance, s, setting, controlId, draft, invalid, density) {
+function renderSettingControl(context, env, instance, s, setting, controlId, draft, invalid, density) {
   switch (setting.kind) {
     case "boolean": {
       const checked = Boolean(draft);
@@ -82561,7 +82667,7 @@ function renderSettingControl(context2, env, instance, s, setting, controlId, dr
       if (swInst.getState().checked !== checked) {
         swInst.store.set({ checked });
       }
-      return renderSwitch(context2, {
+      return renderSwitch(context, {
         ...switchOpts,
         density,
         instance: swInst
@@ -82571,7 +82677,7 @@ function renderSettingControl(context2, env, instance, s, setting, controlId, dr
       const current = String(draft);
       const presentation = setting.presentation ?? (setting.options.length <= 4 ? "segmented" : "select");
       if (presentation === "select") {
-        return renderSelect(context2, {
+        return renderSelect(context, {
           id: controlId,
           options: setting.options.map((opt) => ({ value: opt.value, label: opt.label })),
           value: current,
@@ -82600,7 +82706,7 @@ function renderSettingControl(context2, env, instance, s, setting, controlId, dr
       if (segInst.getState().value !== current) {
         segInst.store.set({ value: current });
       }
-      return renderSegmentedControl(context2, {
+      return renderSegmentedControl(context, {
         ...segOpts,
         items: setting.options.map((opt) => ({ value: opt.value, label: opt.label })),
         density,
@@ -82633,7 +82739,7 @@ function renderSettingControl(context2, env, instance, s, setting, controlId, dr
           draftInvalid: false
         });
       }
-      return renderNumberInput(context2, {
+      return renderNumberInput(context, {
         ...numOpts,
         density,
         instance: numInst
@@ -82661,7 +82767,7 @@ function renderSettingControl(context2, env, instance, s, setting, controlId, dr
           selectionEnd: textVal.length
         });
       }
-      return renderInput(context2, {
+      return renderInput(context, {
         ...inputOpts,
         density,
         instance: inputInst
@@ -83240,39 +83346,39 @@ var radarChartPrimitive = definePrimitive({
       } : {}
     };
   },
-  api: (context2) => {
+  api: (context) => {
     const commitActiveIndex = (rawNext, dispatchOpts, fallbackReason = "imperative") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       const clamped = s.hasData ? normalizeAxisIndex(rawNext, s.axisCount) : null;
       if (clamped === s.activeAxisIndex) {
         return false;
       }
       const reason = dispatchOpts?.reason ?? fallbackReason;
       const details = createChangeDetails(reason, dispatchOpts?.source);
-      context2.options().onActiveAxisChange?.(clamped, details);
+      context.options().onActiveAxisChange?.(clamped, details);
       if (details.canceled) {
         return false;
       }
-      if (!context2.isControlled("activeAxisIndex")) {
-        context2.store.set({ activeAxisIndex: clamped });
+      if (!context.isControlled("activeAxisIndex")) {
+        context.store.set({ activeAxisIndex: clamped });
       }
       return true;
     };
     return {
-      getActiveAxisIndex: () => context2.store.get().activeAxisIndex,
-      getAxisCount: () => context2.store.get().axisCount,
+      getActiveAxisIndex: () => context.store.get().activeAxisIndex,
+      getAxisCount: () => context.store.get().axisCount,
       getPlotAriaLabel: () => {
-        const s = context2.store.get();
+        const s = context.store.get();
         return buildPlotFrameAriaLabel5(
           s.title,
           s.seriesCount,
-          context2.options().axes,
+          context.options().axes,
           s.activeAxisIndex
         );
       },
       setActiveAxisIndex: (next, details) => commitActiveIndex(next, details, "imperative"),
       stepActiveAxis: (delta, details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.axisCount <= 0) return false;
         const step = Math.trunc(delta);
         if (step === 0) return false;
@@ -83285,18 +83391,18 @@ var radarChartPrimitive = definePrimitive({
         return commitActiveIndex(next, details, "arrow-key");
       },
       selectFirstAxis: (details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.axisCount <= 0) return false;
         return commitActiveIndex(0, details, "home-key");
       },
       selectLastAxis: (details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.axisCount <= 0) return false;
         return commitActiveIndex(s.axisCount - 1, details, "end-key");
       },
       clearActiveAxis: (details) => commitActiveIndex(null, details, "escape-key"),
       selectAxisFromPointer: (localX, localY, reason = "pointer-move") => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.axisCount < MIN_RADAR_AXES || !Number.isFinite(localX) || !Number.isFinite(localY)) {
           return false;
         }
@@ -83306,8 +83412,8 @@ var radarChartPrimitive = definePrimitive({
         return commitActiveIndex(nearest, { reason, source: "pointer" }, reason);
       },
       reset: () => {
-        if (context2.isControlled("activeAxisIndex")) return false;
-        const s = context2.store.get();
+        if (context.isControlled("activeAxisIndex")) return false;
+        const s = context.store.get();
         return commitActiveIndex(
           s.initialActiveAxisIndex,
           { reason: "reset", source: "programmatic" },
@@ -83390,15 +83496,15 @@ var radarChartPrimitive = definePrimitive({
     ]
   }
 });
-function renderRadarChart(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderRadarChart(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, focused, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(radarChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens2 = env.tokens;
   const shared = {
     instance,
-    context: context2,
+    context,
     density
   };
   const headerNode = buildChartHeaderNode5(options.id, options.title, options.subtitle, tokens2);
@@ -83457,13 +83563,13 @@ function renderRadarChart(context2, options) {
     },
     children: [surfaceNode]
   });
-  const legendNode = state.showLegend ? buildLegendNode5(options.id, geom.series, instance, context2, density, tokens2) : null;
+  const legendNode = state.showLegend ? buildLegendNode5(options.id, geom.series, instance, context, density, tokens2) : null;
   const tooltipNode = state.showTooltip && activeIndex !== null ? renderPart({
     ...shared,
     part: instance.part("tooltipSlot"),
     container: "column",
     children: [
-      renderChartTooltip(context2, {
+      renderChartTooltip(context, {
         id: `${options.id}-tooltip`,
         density,
         title: options.axes[activeIndex] ?? "",
@@ -83650,7 +83756,7 @@ function buildRadarOverlayNodes(id, geom, cx, radius2, surfaceSize, activeAxisIn
   }
   return overlays;
 }
-function buildLegendNode5(id, seriesList, instance, context2, density, tokens2) {
+function buildLegendNode5(id, seriesList, instance, context, density, tokens2) {
   const tightHeight = `${tokens2.lineHeight.tight}px`;
   const items = seriesList.map((series) => {
     const seriesColor = tokens2.colors[series.colorKey];
@@ -83658,7 +83764,7 @@ function buildLegendNode5(id, seriesList, instance, context2, density, tokens2) 
     const swatchNode = div157().id(`${id}-legend-swatch-${series.id}`).w(LEGEND_SWATCH_WIDTH4).h(LEGEND_SWATCH_HEIGHT4).rounded(tokens2.radius.xs).bg(seriesColor);
     return renderPart({
       instance,
-      context: context2,
+      context,
       density,
       container: "row",
       part: instance.part("legendItem", {
@@ -83670,7 +83776,7 @@ function buildLegendNode5(id, seriesList, instance, context2, density, tokens2) 
   });
   const legend = renderPart({
     instance,
-    context: context2,
+    context,
     density,
     container: "row",
     part: instance.part("legend"),
@@ -83888,39 +83994,39 @@ var radialChartPrimitive = definePrimitive({
       } : {}
     };
   },
-  api: (context2) => {
+  api: (context) => {
     const commitActiveIndex = (rawNext, dispatchOpts, fallbackReason = "imperative") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       const clamped = s.hasData ? normalizeRingIndex(rawNext, s.ringCount) : null;
       if (clamped === s.activeRingIndex) {
         return false;
       }
       const reason = dispatchOpts?.reason ?? fallbackReason;
       const details = createChangeDetails(reason, dispatchOpts?.source);
-      context2.options().onActiveRingChange?.(clamped, details);
+      context.options().onActiveRingChange?.(clamped, details);
       if (details.canceled) {
         return false;
       }
-      if (!context2.isControlled("activeRingIndex")) {
-        context2.store.set({ activeRingIndex: clamped });
+      if (!context.isControlled("activeRingIndex")) {
+        context.store.set({ activeRingIndex: clamped });
       }
       return true;
     };
     return {
-      getActiveRingIndex: () => context2.store.get().activeRingIndex,
-      getRingCount: () => context2.store.get().ringCount,
+      getActiveRingIndex: () => context.store.get().activeRingIndex,
+      getRingCount: () => context.store.get().ringCount,
       getPlotAriaLabel: () => {
-        const s = context2.store.get();
+        const s = context.store.get();
         return buildPlotFrameAriaLabel6(
           s.title,
           s.sweep,
-          context2.options().rings,
+          context.options().rings,
           s.activeRingIndex
         );
       },
       setActiveRingIndex: (next, details) => commitActiveIndex(next, details, "imperative"),
       stepActiveRing: (delta, details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.ringCount <= 0) return false;
         const step = Math.trunc(delta);
         if (step === 0) return false;
@@ -83933,20 +84039,20 @@ var radialChartPrimitive = definePrimitive({
         return commitActiveIndex(next, details, "arrow-key");
       },
       selectFirstRing: (details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.ringCount <= 0) return false;
         return commitActiveIndex(0, details, "home-key");
       },
       selectLastRing: (details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.ringCount <= 0) return false;
         return commitActiveIndex(s.ringCount - 1, details, "end-key");
       },
       clearActiveRing: (details) => commitActiveIndex(null, details, "escape-key"),
       selectRingFromPointer: (localX, localY, reason = "pointer-move") => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (!s.hasData || s.ringCount <= 0) return false;
-        const geom = computeRadialRings(context2.options().rings, s);
+        const geom = computeRadialRings(context.options().rings, s);
         const cx = s.size / 2;
         const cy = s.size / 2;
         const hitIndex = findRingIndexAtPoint(geom, cx, cy, localX, localY);
@@ -83954,8 +84060,8 @@ var radialChartPrimitive = definePrimitive({
         return commitActiveIndex(hitIndex, { reason, source: "pointer" }, reason);
       },
       reset: () => {
-        if (context2.isControlled("activeRingIndex")) return false;
-        const s = context2.store.get();
+        if (context.isControlled("activeRingIndex")) return false;
+        const s = context.store.get();
         return commitActiveIndex(
           s.initialActiveRingIndex,
           { reason: "reset", source: "programmatic" },
@@ -84050,15 +84156,15 @@ var radialChartPrimitive = definePrimitive({
     ]
   }
 });
-function renderRadialChart(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderRadialChart(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, focused, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(radialChartPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const tokens2 = env.tokens;
   const shared = {
     instance,
-    context: context2,
+    context,
     density
   };
   const headerNode = buildChartHeaderNode6(options.id, options.title, options.subtitle, tokens2);
@@ -84114,7 +84220,7 @@ function renderRadialChart(context2, options) {
     options.unit,
     options.formatValue,
     instance,
-    context2,
+    context,
     density,
     tokens2
   ) : null;
@@ -84127,7 +84233,7 @@ function renderRadialChart(context2, options) {
     part: instance.part("tooltipSlot"),
     container: "column",
     children: [
-      renderChartTooltip(context2, {
+      renderChartTooltip(context, {
         id: `${options.id}-tooltip`,
         density,
         title: activeRing.label,
@@ -84324,7 +84430,7 @@ function buildCenterOverlayNodes(id, rings, activeRing, centerLabel, unit, forma
   ]);
   return [centerNode];
 }
-function buildLegendNode6(id, rings, activeRingIndex, unit, formatValue2, instance, context2, density, tokens2) {
+function buildLegendNode6(id, rings, activeRingIndex, unit, formatValue2, instance, context, density, tokens2) {
   const tightHeight = `${tokens2.lineHeight.tight}px`;
   const smHeight = `${tokens2.lineHeight.sm}px`;
   const unitSuffix = unit !== void 0 && unit.length > 0 ? ` ${unit}` : "";
@@ -84341,7 +84447,7 @@ function buildLegendNode6(id, rings, activeRingIndex, unit, formatValue2, instan
     const readoutNode = div158().id(`${id}-legend-value-${ring.id}`).font_family(READOUT_FONT).text_size(tokens2.fontSize.xs).line_height(smHeight).text_color(isActive ? tokens2.colors.foreground : tokens2.colors.muted).child(readoutText);
     return renderPart({
       instance,
-      context: context2,
+      context,
       density,
       container: "row",
       part: instance.part("legendItem", {
@@ -84354,7 +84460,7 @@ function buildLegendNode6(id, rings, activeRingIndex, unit, formatValue2, instan
   });
   return renderPart({
     instance,
-    context: context2,
+    context,
     density,
     container: "column",
     part: instance.part("legend"),
@@ -84516,35 +84622,35 @@ var radioPrimitive = definePrimitive({
     ...o.value !== void 0 ? { value: o.value } : {},
     ...syncFields(o)
   }),
-  api: (context2) => {
-    const change = createChange(context2);
-    const isItemDisabled = (v, own) => own === true || context2.store.get().disabled || context2.partProps("item", v)?.disabled === true;
+  api: (context) => {
+    const change = createChange(context);
+    const isItemDisabled = (v, own) => own === true || context.store.get().disabled || context.partProps("item", v)?.disabled === true;
     const select2 = (v, details) => {
-      const snap = context2.store.get();
+      const snap = context.store.get();
       if (snap.disabled || snap.readOnly || isItemDisabled(v)) return false;
       const changed = change("value", v, {
         reason: details?.reason ?? "imperative",
         source: details?.source
       });
-      if (changed && context2.store.get().value === v) roving.handleItemFocus(v);
+      if (changed && context.store.get().value === v) roving.handleItemFocus(v);
       return changed;
     };
-    const roving = createRovingFocus(context2, {
+    const roving = createRovingFocus(context, {
       slot: "item",
       stateKey: "focusedKey",
       tabStopMode: "roving",
       orientation: () => "both",
-      loop: () => context2.store.get().loop,
+      loop: () => context.store.get().loop,
       disabled: ({ key, props: props2 }) => isItemDisabled(key, props2.disabled),
-      preferred: ({ key }) => context2.store.get().value === key,
+      preferred: ({ key }) => context.store.get().value === key,
       onFocusMove: (nextKey) => {
-        if (!context2.store.get().readOnly)
+        if (!context.store.get().readOnly)
           select2(nextKey, { reason: "list-navigation", source: "keyboard" });
       }
     });
     return {
-      getValue: () => context2.store.get().value,
-      isSelected: (v) => context2.store.get().value === v,
+      getValue: () => context.store.get().value,
+      isSelected: (v) => context.store.get().value === v,
       isItemDisabled,
       select: select2,
       focus: (v) => roving.focus(v),
@@ -84626,8 +84732,8 @@ var radioPrimitive = definePrimitive({
   },
   agent: { actions: ["select", "focus"] }
 });
-function renderRadio(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderRadio(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { items, density, tone, instance: explicitInstance, ...primitiveOpts } = options;
   const orientation = primitiveOpts.orientation ?? "vertical";
   const instance = mountPrimitive(
@@ -84644,7 +84750,7 @@ function renderRadio(context2, options) {
     hasDescription: item.description !== void 0 && item.description.length > 0
   }));
   for (const props2 of itemProps) instance.part("item", props2);
-  const shared = { instance, context: context2, variant: orientation, tone, density };
+  const shared = { instance, context, variant: orientation, tone, density };
   const children = items.map((item, idx) => {
     const props2 = itemProps[idx];
     const dotEl = renderPart({
@@ -84901,38 +85007,38 @@ var ratingPrimitive = definePrimitive({
     const nextPreview = options.previewValue !== void 0 ? normalizeScore(options.previewValue, base.max, false) : base.disabled || base.readOnly ? null : prev.previewValue !== null ? normalizeScore(prev.previewValue, base.max, false) : null;
     return { ...base, value: nextValue, previewValue: nextPreview };
   },
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     const isBlocked = () => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return s.disabled || s.readOnly || s.pending;
     };
     const setPreview = (raw) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if ((s.disabled || s.readOnly) && raw !== null) return;
       const next = raw === null ? null : normalizeScore(raw, s.max, false);
       if (s.previewValue === next) return;
-      context2.store.set({ previewValue: next });
-      context2.options().onPreviewChange?.(next);
+      context.store.set({ previewValue: next });
+      context.options().onPreviewChange?.(next);
     };
     const setValue = (raw, details) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (isBlocked()) return false;
       return change("value", normalizeScore(raw, s.max, s.allowZero), details);
     };
     const focusMark = (index) => {
-      const clamped = Math.max(1, Math.min(context2.store.get().max, Math.round(index)));
-      context2.store.set({ focusedKey: String(clamped) });
+      const clamped = Math.max(1, Math.min(context.store.get().max, Math.round(index)));
+      context.store.set({ focusedKey: String(clamped) });
     };
     const clear = (details) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (isBlocked()) return false;
       if (s.clearable) return change("value", null, details ?? { reason: "clear-press" });
       if (s.allowZero) return change("value", 0, details ?? { reason: "clear-press" });
       return false;
     };
     const stepBy = (delta, source = "keyboard") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (isBlocked()) return false;
       const next = computeSteppedScore(change.latest("value"), delta, s);
       if (next === void 0) return false;
@@ -84941,17 +85047,17 @@ var ratingPrimitive = definePrimitive({
     };
     return {
       getValue: () => change.latest("value"),
-      getPreviewValue: () => context2.store.get().previewValue,
+      getPreviewValue: () => context.store.get().previewValue,
       setValue,
       clear,
       setPreview,
       clearPreviewFor: (index) => {
-        if (context2.store.get().previewValue === index) setPreview(null);
+        if (context.store.get().previewValue === index) setPreview(null);
       },
       stepBy,
       focusMark,
       handleMarkKeyDown: (index, event) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (s.disabled) return;
         switch (event.key) {
           case "ArrowRight":
@@ -85096,13 +85202,13 @@ var ratingPrimitive = definePrimitive({
   }),
   agent: { actions: ["setValue", "clear", "setPreview", "stepBy"] }
 });
-function renderRating(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderRating(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(ratingPrimitive, options, env, options.instance);
   const snapshot = instance.getState();
   const shared = {
     instance,
-    context: context2,
+    context,
     tone: options.tone,
     density: options.density,
     size: options.size
@@ -85437,13 +85543,13 @@ var resizablePrimitive = definePrimitive({
   },
   agent: { actions: ["setRatio", "stepBy", "nudge", "reset"] }
 });
-function renderResizable(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderResizable(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { firstPane, secondPane, density, focused, pressed, tooltip: tooltip3, instance, ...opts } = options;
   const inst = mountPrimitive(resizablePrimitive, opts, env, instance);
   const s = inst.getState();
   const effDensity = density ?? env.density ?? "regular";
-  const shared = { instance: inst, context: context2, variant: s.orientation, density: effDensity };
+  const shared = { instance: inst, context, variant: s.orientation, density: effDensity };
   const extra = !s.disabled && pressed ? ["active", "pressed"] : void 0;
   const axis = s.orientation === "horizontal" ? "row" : "column";
   const pane = (slot, grow, child) => renderPart({
@@ -85771,10 +85877,10 @@ var scrollAreaPrimitive = definePrimitive({
   state: (options) => buildScrollAreaState(options, options.scrollOffset ?? options.defaultScrollOffset ?? 0, false),
   controlled: ["scrollOffset"],
   sync: (options, prev) => buildScrollAreaState(options, options.scrollOffset ?? prev.scrollOffset, prev.hovered),
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     const getMetrics = () => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return computeScrollThumbMetrics({
         viewportSize: s.viewportSize,
         contentSize: s.contentSize,
@@ -85783,7 +85889,7 @@ var scrollAreaPrimitive = definePrimitive({
       });
     };
     const scrollTo = (raw, details) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled) return false;
       const maxScroll = Math.max(0, s.contentSize - s.viewportSize);
       const clamped = Math.max(0, Math.min(maxScroll, Math.round(finiteOr3(raw, 0))));
@@ -85798,11 +85904,11 @@ var scrollAreaPrimitive = definePrimitive({
       scrollToStart: (source = "keyboard") => scrollTo(0, { reason: "step-key", source }),
       scrollToEnd: (source = "keyboard") => scrollTo(getMetrics().maxScroll, { reason: "step-key", source }),
       setHovered: (hovered) => {
-        if (context2.options().hovered !== void 0) return;
-        context2.store.set({ hovered });
+        if (context.options().hovered !== void 0) return;
+        context.store.set({ hovered });
       },
       handleKeyDown: (event) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (s.disabled) return;
         const pageJump = Math.max(s.step, s.viewportSize - s.step);
         const decKey = s.orientation === "horizontal" ? "ArrowLeft" : "ArrowUp";
@@ -85828,7 +85934,7 @@ var scrollAreaPrimitive = definePrimitive({
         }
       },
       handleWheel: (event) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (s.disabled) return;
         const rawDelta = s.orientation === "horizontal" ? event.deltaX : event.deltaY;
         if (rawDelta === 0) return;
@@ -85905,8 +86011,8 @@ var scrollAreaPrimitive = definePrimitive({
   }),
   agent: { actions: ["scrollTo", "scrollBy", "scrollToStart", "scrollToEnd"] }
 });
-function renderScrollArea(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderScrollArea(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, focused, tooltip: tooltip3, children, instance: explicitInstance, ...primOpts } = options;
   const effectiveDensity = density ?? env.density ?? "regular";
   const minThumbLength = options.minThumbLength ?? (effectiveDensity === "compact" ? env.tokens.density.compact.discSize : env.tokens.density.regular.discSize);
@@ -85918,7 +86024,7 @@ function renderScrollArea(context2, options) {
   );
   const s = instance.getState();
   const metrics = metricsOfState(s);
-  const shared = { instance, context: context2, variant: s.orientation, density };
+  const shared = { instance, context, variant: s.orientation, density };
   const contentOverride = metrics.scrollOffset > 0 ? s.orientation === "horizontal" ? { margin: { left: -metrics.scrollOffset } } : { margin: { top: -metrics.scrollOffset } } : void 0;
   const contentEl = renderPart({
     ...shared,
@@ -86140,7 +86246,7 @@ var searchPrimitive = definePrimitive({
     ...syncTextEntryState(options, prev),
     ...buildMeta3(options)
   }),
-  api: (context2) => createTextEntry(context2, { clearOnEscape: true }),
+  api: (context) => createTextEntry(context, { clearOnEscape: true }),
   slots: (slot) => ({
     root: slot({
       role: "search",
@@ -86208,8 +86314,8 @@ var searchPrimitive = definePrimitive({
   }),
   agent: { actions: ["setValue", "clear", "reset", "submit"] }
 });
-function renderSearch(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderSearch(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, focused, tooltip: tooltip3, inputState, instance: explicit, ...primOpts } = options;
   const inputAddr = formatPartAddress(options.id, "input", "");
   const hasNativeEditor = options.disabled !== true && (inputState !== void 0 || env.host?.getInputState(inputAddr) !== void 0);
@@ -86217,7 +86323,7 @@ function renderSearch(context2, options) {
   const s = instance.getState();
   const effectiveDensity = density ?? env.density;
   const isFocused = isHostedEditorFocused(env.host, inputAddr, s.disabled, s.focused, focused);
-  const row = (part, extra) => renderPart({ instance, context: context2, density: effectiveDensity, container: "row", part, ...extra });
+  const row = (part, extra) => renderPart({ instance, context, density: effectiveDensity, container: "row", part, ...extra });
   const editor = renderHostedInputEditor({
     id: `${options.id}-editor`,
     address: inputAddr,
@@ -86241,7 +86347,7 @@ function renderSearch(context2, options) {
   const count = s.resultCount;
   const shortcutPart = instance.part("shortcut");
   const hint = shortcutPart.present ? [
-    renderKeyboardHint(context2, {
+    renderKeyboardHint(context, {
       id: `${options.id}-shortcut-hint`,
       keys: s.shortcutKeys,
       joiner: s.shortcutJoiner,
@@ -86828,12 +86934,12 @@ var skeletonPrimitive = definePrimitive({
   state: (options) => buildSkeletonState(options, options.status ?? options.defaultStatus ?? "loading"),
   controlled: ["status"],
   sync: (options, prev) => buildSkeletonState(options, options.status ?? prev.status),
-  api: (context2) => ({
-    getStatus: () => context2.store.get().status,
-    isLoading: () => context2.store.get().status === "loading",
+  api: (context) => ({
+    getStatus: () => context.store.get().status,
+    isLoading: () => context.store.get().status === "loading",
     setStatus: (next) => {
-      if (context2.isControlled("status")) return;
-      context2.store.set({ status: next, busy: next === "loading" });
+      if (context.isControlled("status")) return;
+      context.store.set({ status: next, busy: next === "loading" });
     }
   }),
   slots: (slot) => ({
@@ -86873,8 +86979,8 @@ var skeletonPrimitive = definePrimitive({
     actions: ["setStatus"]
   }
 });
-function renderSkeleton(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderSkeleton(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     variant,
     density,
@@ -86890,7 +86996,7 @@ function renderSkeleton(context2, options) {
   const s = instance.getState();
   const shared = {
     instance,
-    context: context2,
+    context,
     variant: variant ?? "row",
     density
   };
@@ -87193,14 +87299,14 @@ var sparklinePrimitive = definePrimitive({
   },
   state: buildSparklineState,
   sync: syncSparklineState,
-  api: (context2) => ({
-    getValues: () => context2.store.get().values,
+  api: (context) => ({
+    getValues: () => context.store.get().values,
     setValues: (next) => {
-      const prev = context2.store.get();
-      context2.store.set(computeSparklineState(context2.options(), prev.sourceValues, next));
+      const prev = context.store.get();
+      context.store.set(computeSparklineState(context.options(), prev.sourceValues, next));
     },
     getSummary: () => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return {
         count: s.count,
         first: s.firstValue,
@@ -87211,9 +87317,9 @@ var sparklinePrimitive = definePrimitive({
         trendGlyph: s.trendGlyph
       };
     },
-    getTrend: () => context2.store.get().trend,
-    getTrendGlyph: () => context2.store.get().trendGlyph,
-    isEmpty: () => context2.store.get().empty
+    getTrend: () => context.store.get().trend,
+    getTrendGlyph: () => context.store.get().trendGlyph,
+    isEmpty: () => context.store.get().empty
   }),
   slots: (slot) => ({
     root: slot({
@@ -87258,8 +87364,8 @@ var sparklinePrimitive = definePrimitive({
     })
   })
 });
-function renderSparkline(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderSparkline(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(sparklinePrimitive, options, env, options.instance);
   const s = instance.getState();
   const effectiveDensity = options.density ?? env.density ?? "regular";
@@ -87275,7 +87381,7 @@ function renderSparkline(context2, options) {
   const strokeWidth = effectiveDensity === "compact" ? env.tokens.stroke.medium : env.tokens.stroke.strong;
   const shared = {
     instance,
-    context: context2,
+    context,
     density: effectiveDensity
   };
   const labelNode = renderPart({
@@ -87709,9 +87815,9 @@ var spinnerPrimitive = definePrimitive({
   },
   state: (options) => buildSpinnerState(options),
   sync: (options) => buildSpinnerState(options),
-  api: (context2) => ({
-    isActive: () => context2.store.get().active,
-    getLabel: () => context2.store.get().label
+  api: (context) => ({
+    isActive: () => context.store.get().active,
+    getLabel: () => context.store.get().label
   }),
   slots: (slot) => ({
     root: slot({
@@ -87736,8 +87842,8 @@ var spinnerPrimitive = definePrimitive({
     })
   })
 });
-function renderSpinner(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderSpinner(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     variant,
     tone,
@@ -87752,7 +87858,7 @@ function renderSpinner(context2, options) {
   const s = instance.getState();
   const shared = {
     instance,
-    context: context2,
+    context,
     variant: variant ?? "plate",
     tone,
     density,
@@ -87911,34 +88017,34 @@ var stepperPrimitive = definePrimitive({
     ...syncStepperFlags(options),
     value: options.value !== void 0 ? options.value : prev.value
   }),
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     const roving = createRovingFocus(
-      context2,
+      context,
       {
         slot: "trigger",
         stateKey: "focusedKey",
         tabStopMode: "roving",
-        orientation: () => context2.store.get().orientation,
-        loop: () => context2.store.get().loop,
-        disabled: ({ props: props2 }) => isStepUnavailable(context2.store.get(), props2),
+        orientation: () => context.store.get().orientation,
+        loop: () => context.store.get().loop,
+        disabled: ({ props: props2 }) => isStepUnavailable(context.store.get(), props2),
         preferred: ({ key }) => change.latest("value") === key
       }
     );
     const selectStep = (stepId, details) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled) return false;
-      const stepProps = context2.partProps("trigger", stepId) ?? context2.partProps("step", stepId);
+      const stepProps = context.partProps("trigger", stepId) ?? context.partProps("step", stepId);
       if (stepProps !== void 0 && isStepUnavailable(s, stepProps)) {
         return false;
       }
       return change("value", stepId, details);
     };
     const stepRelative = (delta, source = "programmatic") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled) return false;
       const slotName = s.interactive ? "trigger" : "step";
-      const records = context2.partsOf(slotName);
+      const records = context.partsOf(slotName);
       const selectable = records.filter(
         (rec) => !isStepUnavailable(s, rec.props)
       );
@@ -88045,8 +88151,8 @@ var stepperPrimitive = definePrimitive({
   }),
   agent: { actions: ["selectStep", "next", "previous", "focus"] }
 });
-function renderStepper(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderStepper(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { steps, tone, density, size: size2, instance: explicitInstance, ...primOpts } = options;
   const fallbackValue = primOpts.value === void 0 && primOpts.defaultValue === void 0 ? steps.find((st) => st.status === "current")?.id ?? steps[0]?.id : primOpts.defaultValue;
   const instance = mountPrimitive(
@@ -88083,7 +88189,7 @@ function renderStepper(context2, options) {
   const container = s.orientation === "vertical" ? "column" : "row";
   const shared = {
     instance,
-    context: context2,
+    context,
     variant: s.orientation,
     tone,
     density,
@@ -88816,8 +88922,8 @@ var tablePrimitive = definePrimitive({
     ]
   }
 });
-function renderTable(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderTable(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     density,
     width,
@@ -88835,7 +88941,7 @@ function renderTable(context2, options) {
   const rowVariant = `${hasRichRows(sortedRows, s.columns) ? "rich" : "single"}-${effectiveDensity}`;
   const colOffset = s.showSelectionCheckbox ? 1 : 0;
   const cbWidth = env.tokens.space.s32 + env.tokens.space.s4;
-  const shared = { instance, context: context2, density: effectiveDensity };
+  const shared = { instance, context, density: effectiveDensity };
   const put = (part, extra) => renderPart({ ...shared, part, ...extra });
   const headerCbCell = s.showSelectionCheckbox ? wrapCheckCell(
     `${instance.id}-hdr-select-col`,
@@ -88937,7 +89043,7 @@ function renderTable(context2, options) {
             variant: norm.action ? "action" : col.numeric || align === "right" ? "numeric" : align,
             tooltip: norm.tooltip,
             children: buildCellNodes(
-              context2,
+              context,
               env.tokens,
               shared,
               instance,
@@ -88995,12 +89101,12 @@ function renderTable(context2, options) {
     children: [viewportEl]
   }) ?? div171().id(options.id);
 }
-function buildCellNodes(context2, tokens2, shared, instance, rowId, col, cellKey, cell, rowDisabled) {
+function buildCellNodes(context, tokens2, shared, instance, rowId, col, cellKey, cell, rowDisabled) {
   if (cell.customZone) return [cell.customZone];
   if (cell.action) {
     const act = cell.action;
     return [
-      renderButton(context2, {
+      renderButton(context, {
         id: act.id ?? `${instance.id}-action-${safeKey(rowId)}-${safeKey(col.key)}`,
         label: act.label,
         ariaLabel: act.ariaLabel ?? `${act.label} ${rowId}`,
@@ -89796,14 +89902,14 @@ var tagPrimitive = definePrimitive({
   }),
   agent: { actions: ["toggleSelected", "setSelected", "press", "remove", "reset"] }
 });
-function renderTag(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderTag(context, options) {
+  const env = resolveRenderEnvironment(context);
   const hasGlyph = Boolean(options.glyphZone || options.glyphIcon || options.glyphText);
   const instance = mountPrimitive(tagPrimitive, { ...options, hasGlyph }, env, options.instance);
   const s = instance.getState();
   const density = options.density ?? env.density ?? "regular";
   const iconSize = env.tokens.density[density].glyph;
-  const base = { instance, context: context2, tone: options.tone, density };
+  const base = { instance, context, tone: options.tone, density };
   const row = (slot, children, extra) => renderPart({ ...base, part: instance.part(slot), container: "row", children, ...extra });
   const glyph = options.glyphZone ?? iconOrText(options.glyphIcon, options.glyphText, iconSize);
   const glyphEl = row("glyph", glyph ? [glyph] : []);
@@ -90108,7 +90214,7 @@ var textareaPrimitive = definePrimitive({
     ...syncTextEntryState(options, prev),
     ...buildTextareaFields(options)
   }),
-  api: (context2) => createTextEntry(context2, { multiline: true }),
+  api: (context) => createTextEntry(context, { multiline: true }),
   slots: (slot) => ({
     root: slot({
       state: (s) => s,
@@ -90166,8 +90272,8 @@ var textareaPrimitive = definePrimitive({
   }),
   agent: { actions: ["setValue", "insertText", "clear", "reset", "submit", "selectAll"] }
 });
-function renderTextarea(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderTextarea(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     density,
     size: size2,
@@ -90187,7 +90293,7 @@ function renderTextarea(context2, options) {
   );
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, address, s.disabled, s.focused, focused);
-  const shared = { instance, context: context2, density, size: size2 };
+  const shared = { instance, context, density, size: size2 };
   const hosted = renderHostedTextareaEditor({
     id: `${instance.id}-hosted`,
     address,
@@ -90491,52 +90597,52 @@ var timeInputPrimitive = definePrimitive({
       } : {}
     };
   },
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     let freshEntry = true;
     const roving = createRovingFocus(
-      context2,
+      context,
       {
         slot: "segment",
         stateKey: "focusedKey",
         tabStopMode: "roving",
         orientation: () => "horizontal",
         loop: () => false,
-        disabled: () => context2.store.get().disabled,
+        disabled: () => context.store.get().disabled,
         onFocusMove: () => {
           freshEntry = true;
         }
       }
     );
     const commitDraft = (nextDraft, details) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       const prevValue = change.latest("value");
       const formatted = formatTimeSegments(nextDraft, configOfState(s));
       if (formatted === prevValue) {
-        if (!(context2.isControlled("value") || sameTimeDraft(s.draft, nextDraft))) {
-          context2.store.set({ draft: nextDraft });
+        if (!(context.isControlled("value") || sameTimeDraft(s.draft, nextDraft))) {
+          context.store.set({ draft: nextDraft });
         }
         return false;
       }
       const changed = change("value", formatted, details);
-      if (changed && !context2.isControlled("value")) {
-        context2.store.set({ draft: nextDraft });
+      if (changed && !context.isControlled("value")) {
+        context.store.set({ draft: nextDraft });
       }
       return changed;
     };
     const setValue = (next, details) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled || s.readOnly) return false;
       const nextDraft = parseTimeToSegments(next, configOfState(s));
       const changed = change("value", next, details ?? { reason: "imperative" });
-      if (!context2.isControlled("value") && (changed || next === "")) {
-        context2.store.set({ draft: nextDraft, value: next });
+      if (!context.isControlled("value") && (changed || next === "")) {
+        context.store.set({ draft: nextDraft, value: next });
       }
       freshEntry = true;
       return changed;
     };
     const stepSegment = (segment, delta) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled || s.readOnly) return false;
       freshEntry = true;
       return commitDraft(stepTimeSegment(s.draft, segment, delta, configOfState(s)), {
@@ -90547,8 +90653,8 @@ var timeInputPrimitive = definePrimitive({
     return {
       roving,
       getValue: () => change.latest("value"),
-      getDraft: () => context2.store.get().draft,
-      getValidation: () => validationOfState2(context2.store.get()),
+      getDraft: () => context.store.get().draft,
+      getValidation: () => validationOfState2(context.store.get()),
       setValue,
       stepSegment,
       focusSegment: (segment) => {
@@ -90559,7 +90665,7 @@ var timeInputPrimitive = definePrimitive({
         freshEntry = true;
       },
       handleSegmentKeyDown: (segment, event) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         if (s.disabled) return;
         if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Home" || event.key === "End") {
           roving.handleKeyDown(segment, event);
@@ -90694,8 +90800,8 @@ var timeInputPrimitive = definePrimitive({
   }),
   agent: { actions: ["setValue", "stepSegment", "focusSegment"] }
 });
-function renderTimeInput(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderTimeInput(context, options) {
+  const env = resolveRenderEnvironment(context);
   const {
     focusedSegment,
     showError,
@@ -90713,7 +90819,7 @@ function renderTimeInput(context2, options) {
     instance.part("segment", { id: seg });
   }
   const validation = validationOfState2(s);
-  const shared = { instance, context: context2, tone, density, size: size2 };
+  const shared = { instance, context, tone, density, size: size2 };
   const fieldChildren = [];
   for (let i = 0; i < order.length; i += 1) {
     const seg = order[i];
@@ -91068,15 +91174,15 @@ var timelinePrimitive = definePrimitive({
   }),
   agent: { actions: ["select", "focus"] }
 });
-function renderTimeline(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderTimeline(context, options) {
+  const env = resolveRenderEnvironment(context);
   const inst = mountPrimitive(timelinePrimitive, options, env, options.instance);
   const prepared = options.items.map((item, i) => buildRowMeta(item, i, options.items.length));
   for (const row of prepared) inst.part("entry", row.props);
   const entryVariant = inst.getState().selectable ? "interactive" : "passive";
   const p = (slot, props2, extra) => renderPart({
     instance: inst,
-    context: context2,
+    context,
     density: options.density,
     part: inst.part(slot, props2),
     ...extra
@@ -91114,7 +91220,7 @@ function renderTimeline(context2, options) {
   });
   return renderPart({
     instance: inst,
-    context: context2,
+    context,
     density: options.density,
     part: inst.part("root"),
     container: "column",
@@ -91328,8 +91434,8 @@ var toastPrimitive = definePrimitive({
     ...o.open !== void 0 ? { open: o.open } : {},
     ...extractToastConfig(o)
   }),
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     let activeTask = null;
     let scheduleGen = 0;
     const cancelDismiss = () => {
@@ -91339,17 +91445,17 @@ var toastPrimitive = definePrimitive({
         activeTask = null;
       }
     };
-    context2.onDestroy(cancelDismiss);
-    context2.onOptions((next) => {
+    context.onDestroy(cancelDismiss);
+    context.onOptions((next) => {
       if (next.open === false || normalizeDuration(next.durationMs) === null) cancelDismiss();
     });
     const setOpen = (nextOpen, details) => {
       const reason = details?.reason ?? "imperative";
       const source = details?.source;
-      if (!nextOpen && reason === "close-press" && !context2.store.get().dismissible) return false;
+      if (!nextOpen && reason === "close-press" && !context.store.get().dismissible) return false;
       if (change.latest("open") === nextOpen) return false;
       if (!nextOpen) {
-        const dismissCb = context2.options().onDismiss;
+        const dismissCb = context.options().onDismiss;
         if (dismissCb !== void 0) {
           const d = createChangeDetails(reason, source);
           dismissCb(d);
@@ -91361,14 +91467,14 @@ var toastPrimitive = definePrimitive({
       return changed;
     };
     const setPauseFlag = (key, value) => {
-      const snap = context2.store.get();
+      const snap = context.store.get();
       const hovered = key === "hovered" ? value : snap.hovered;
       const focusWithin = key === "focusWithin" ? value : snap.focusWithin;
       if (value) cancelDismiss();
-      context2.store.set({ hovered, focusWithin, paused: hovered || focusWithin });
+      context.store.set({ hovered, focusWithin, paused: hovered || focusWithin });
     };
     const scheduleDismiss = (host2, cx) => {
-      const snap = context2.store.get();
+      const snap = context.store.get();
       if (!change.latest("open") || snap.paused || snap.durationMs === null) return false;
       if (activeTask !== null && !activeTask.is_done()) return true;
       const gen = scheduleGen + 1;
@@ -91376,7 +91482,7 @@ var toastPrimitive = definePrimitive({
       activeTask = host2.schedule(cx, snap.durationMs, () => {
         if (gen !== scheduleGen) return;
         activeTask = null;
-        const latest = context2.store.get();
+        const latest = context.store.get();
         if (!latest.open || latest.paused) return;
         setOpen(false, { reason: "timeout", source: "programmatic" });
       });
@@ -91384,11 +91490,11 @@ var toastPrimitive = definePrimitive({
     };
     return {
       isOpen: () => change.latest("open"),
-      isPaused: () => context2.store.get().paused,
-      isHovered: () => context2.store.get().hovered,
-      isFocusWithin: () => context2.store.get().focusWithin,
-      getRole: () => context2.store.get().role,
-      getTone: () => context2.store.get().tone,
+      isPaused: () => context.store.get().paused,
+      isHovered: () => context.store.get().hovered,
+      isFocusWithin: () => context.store.get().focusWithin,
+      getRole: () => context.store.get().role,
+      getTone: () => context.store.get().tone,
       setOpen,
       open: (d) => setOpen(true, d),
       close: (d) => setOpen(false, d),
@@ -91457,11 +91563,11 @@ var toastPrimitive = definePrimitive({
   }),
   agent: { actions: ["setOpen", "open", "close", "dismiss"] }
 });
-function renderToast(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderToast(context, options) {
+  const env = resolveRenderEnvironment(context);
   const tone = options.tone ?? "neutral";
   const density = options.density ?? env.density ?? "regular";
-  const actionChild = buildActionChild(context2, options, tone, density);
+  const actionChild = buildActionChild(context, options, tone, density);
   const instance = mountPrimitive(
     toastPrimitive,
     { ...options, tone, hasAction: actionChild !== null },
@@ -91475,7 +91581,7 @@ function renderToast(context2, options) {
   if (s.open && !s.paused && s.durationMs !== null && env.host !== void 0 && options.cx) {
     instance.api.scheduleDismiss(env.host, options.cx);
   }
-  const shared = { instance, context: context2, tone: s.tone, density, reducedMotion: options.reducedMotion };
+  const shared = { instance, context, tone: s.tone, density, reducedMotion: options.reducedMotion };
   const customSymbol = options.symbolZone ?? (options.symbolText || void 0);
   const titleEl = renderPart({
     ...shared,
@@ -91538,8 +91644,8 @@ function renderToast(context2, options) {
   });
   return rootEl;
 }
-function renderToastRegion(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderToastRegion(context, options) {
+  const env = resolveRenderEnvironment(context);
   const density = options.density ?? env.density ?? "regular";
   const maxVisible = Math.max(1, Math.floor(options.maxVisible ?? 3));
   const variant = options.floating === true ? options.placement ?? "bottom-right" : "inline";
@@ -91560,7 +91666,7 @@ function renderToastRegion(context2, options) {
   });
   return container.children(
     visibleItems.map(
-      (item) => renderToast(context2, {
+      (item) => renderToast(context, {
         ...item,
         density: item.density ?? density,
         reducedMotion: item.reducedMotion ?? options.reducedMotion,
@@ -91606,11 +91712,11 @@ function projectToastPartState(s) {
   } = s;
   return partState5;
 }
-function buildActionChild(context2, options, tone, density) {
+function buildActionChild(context, options, tone, density) {
   if (options.actionZone !== void 0 && options.actionZone !== null) return options.actionZone;
   const label3 = options.actionLabel?.trim() ?? "";
   if (label3.length === 0) return null;
-  return renderButton(context2, {
+  return renderButton(context, {
     id: `${options.id}-action-btn`,
     label: label3,
     variant: "outline",
@@ -91939,8 +92045,8 @@ var togglePrimitive = definePrimitive({
   }),
   agent: { actions: ["toggle", "setPressed", "reset"] }
 });
-function renderToggle(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderToggle(context, options) {
+  const env = resolveRenderEnvironment(context);
   const hasGlyph = options.glyphZone !== void 0 && options.glyphZone !== null || options.glyphIcon !== void 0 || options.glyphText !== void 0;
   const instance = mountPrimitive(
     togglePrimitive,
@@ -91963,7 +92069,7 @@ function renderToggle(context2, options) {
   const iconSize = resolveIconDimension2(env.tokens, options.size, options.density ?? env.density);
   const shared = {
     instance,
-    context: context2,
+    context,
     variant: options.variant ?? "quiet",
     tone: options.tone,
     density: options.density,
@@ -92261,21 +92367,21 @@ var tokenInputPrimitive = definePrimitive({
     tokens: o.tokens !== void 0 ? [...o.tokens] : prev.tokens,
     inputValue: o.inputValue !== void 0 ? o.inputValue : prev.inputValue
   }),
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     const canEdit = () => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return !(s.disabled || s.readOnly);
     };
     const setInputValue = (next, source = "keyboard") => {
       if (!canEdit()) return;
-      context2.store.set({ feedback: "" });
+      context.store.set({ feedback: "" });
       change("inputValue", next, { reason: "input-change", source });
     };
     const commitCandidates = (rawList, reason, source) => {
       if (!canEdit()) return { committed: false, rejected: null };
-      const s = context2.store.get();
-      const validator = context2.options().validateToken;
+      const s = context.store.get();
+      const validator = context.options().validateToken;
       const next = [...change.latest("tokens")];
       let added = 0;
       let rejectedReason = null;
@@ -92304,13 +92410,13 @@ var tokenInputPrimitive = definePrimitive({
       }
       if (added === 0) {
         if (rejectedReason !== null) {
-          context2.store.set({ feedback: rejectedReason });
+          context.store.set({ feedback: rejectedReason });
         }
         return { committed: false, rejected: rejectedDraft };
       }
       const accepted = change("tokens", next, { reason, source });
       if (accepted) {
-        context2.store.set({ feedback: rejectedReason ?? "" });
+        context.store.set({ feedback: rejectedReason ?? "" });
       }
       return { committed: accepted, rejected: rejectedDraft };
     };
@@ -92324,7 +92430,7 @@ var tokenInputPrimitive = definePrimitive({
       return res.committed;
     };
     const paste = (rawText, source = "pointer") => {
-      const charDelims = charDelimitersOf(context2.store.get().delimiters);
+      const charDelims = charDelimitersOf(context.store.get().delimiters);
       const pieces = splitByDelimiters(rawText, charDelims);
       const res = commitCandidates(pieces, pieces.length > 1 ? "paste" : "add", source);
       if (res.committed) {
@@ -92338,7 +92444,7 @@ var tokenInputPrimitive = definePrimitive({
       if (index < 0 || index >= cur.length) return false;
       const next = cur.filter((_tok, idx) => idx !== index);
       const removed = change("tokens", next, details ?? { reason: "remove", source: "pointer" });
-      if (removed) context2.store.set({ feedback: "" });
+      if (removed) context.store.set({ feedback: "" });
       return removed;
     };
     const clear = (details) => {
@@ -92346,13 +92452,13 @@ var tokenInputPrimitive = definePrimitive({
       const cur = change.latest("tokens");
       if (cur.length === 0) return false;
       const cleared = change("tokens", [], details ?? { reason: "clear", source: "pointer" });
-      if (cleared) context2.store.set({ feedback: "" });
+      if (cleared) context.store.set({ feedback: "" });
       return cleared;
     };
     return {
       getTokens: () => change.latest("tokens"),
       getInputValue: () => change.latest("inputValue"),
-      getMessage: () => effectiveMessage(context2.store.get()),
+      getMessage: () => effectiveMessage(context.store.get()),
       setInputValue,
       addToken: (raw, details) => commitCandidates([raw], details?.reason ?? "imperative", details?.source ?? "programmatic").committed,
       paste,
@@ -92361,11 +92467,11 @@ var tokenInputPrimitive = definePrimitive({
       removeToken: (tok, details) => removeAt(change.latest("tokens").indexOf(tok), details),
       clear,
       setFocused: (focused) => {
-        context2.store.set({ focused: !context2.store.get().disabled && focused });
+        context.store.set({ focused: !context.store.get().disabled && focused });
       },
       handleEditorChange: (next) => {
         if (!canEdit()) return;
-        const charDelims = charDelimitersOf(context2.store.get().delimiters);
+        const charDelims = charDelimitersOf(context.store.get().delimiters);
         if (charDelims.some((d) => next.includes(d))) {
           paste(next, "keyboard");
           return;
@@ -92374,7 +92480,7 @@ var tokenInputPrimitive = definePrimitive({
       },
       handleEditorKeyDown: (event) => {
         if (!canEdit()) return;
-        const s = context2.store.get();
+        const s = context.store.get();
         const ch = event.keyChar ?? event.key;
         if (event.key === "Enter" && s.delimiters.includes("Enter")) {
           if (s.hasNativeEditor) return;
@@ -92484,8 +92590,8 @@ var tokenInputPrimitive = definePrimitive({
   }),
   agent: { actions: ["addToken", "paste", "commitDraft", "removeAt", "removeToken", "clear"] }
 });
-function renderTokenInput(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderTokenInput(context, options) {
+  const env = resolveRenderEnvironment(context);
   const editorAddr = formatPartAddress(options.id, "editor", "");
   const hasNativeEditor = options.disabled !== true && (options.inputState !== void 0 || env.host?.getInputState(editorAddr) !== void 0);
   const {
@@ -92507,14 +92613,14 @@ function renderTokenInput(context2, options) {
   );
   const s = instance.getState();
   const isFocused = isHostedEditorFocused(env.host, editorAddr, s.disabled, s.focused, focused);
-  const shared = { instance, context: context2, tone, density };
+  const shared = { instance, context, tone, density };
   const itemEls = s.tokens.map(
     (tok, index) => renderPart({
       ...shared,
       part: instance.part("item", { id: `tok-${index}`, index, value: tok }),
       container: "row",
       children: [
-        renderTag(context2, {
+        renderTag(context, {
           id: `${options.id}-tag-${index}`,
           label: tok,
           removable: !(s.disabled || s.readOnly),
@@ -92766,19 +92872,19 @@ var toolbarPrimitive = definePrimitive({
     ...syncToolbarFlags(options),
     pressedIds: options.pressedIds !== void 0 ? [...options.pressedIds] : prev.pressedIds
   }),
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     const roving = createRovingFocus(
-      context2,
+      context,
       {
         slot: "item",
         stateKey: "focusedKey",
         tabStopMode: "roving",
-        orientation: () => context2.store.get().orientation,
-        loop: () => context2.store.get().loop,
-        disabled: ({ props: props2 }) => isRovingSkipped(context2.store.get(), props2),
-        focusable: ({ props: props2 }) => !isRovingSkipped(context2.store.get(), props2),
-        preferred: ({ key, props: props2 }) => isItemPressed(context2.store.get(), key, props2)
+        orientation: () => context.store.get().orientation,
+        loop: () => context.store.get().loop,
+        disabled: ({ props: props2 }) => isRovingSkipped(context.store.get(), props2),
+        focusable: ({ props: props2 }) => !isRovingSkipped(context.store.get(), props2),
+        preferred: ({ key, props: props2 }) => isItemPressed(context.store.get(), key, props2)
       }
     );
     const setPressed = (itemId, next, details) => {
@@ -92789,15 +92895,15 @@ var toolbarPrimitive = definePrimitive({
     };
     const togglePressed = (itemId, details) => setPressed(itemId, !change.latest("pressedIds").includes(itemId), details);
     const activate = (itemId, details) => {
-      const props2 = context2.partProps("item", itemId);
-      const s = context2.store.get();
+      const props2 = context.partProps("item", itemId);
+      const s = context.store.get();
       if (s.disabled || props2?.disabled === true || props2?.pending === true) return false;
       const pressDetails = details ?? { source: "programmatic", clickCount: 1 };
       if (props2?.kind === "toggle" && props2.pressed === void 0) {
         togglePressed(itemId, { reason: "item-press", source: pressDetails.source });
       }
       props2?.onPress?.(pressDetails);
-      context2.options().onItemPress?.(itemId, pressDetails);
+      context.options().onItemPress?.(itemId, pressDetails);
       return true;
     };
     return {
@@ -92891,8 +92997,8 @@ var toolbarPrimitive = definePrimitive({
   }),
   agent: { actions: ["activate", "setPressed", "togglePressed", "focus"] }
 });
-function renderToolbar(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderToolbar(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(toolbarPrimitive, options, env, options.instance);
   const nonEmptyGroups = options.groups.filter((g) => g.items.length > 0);
   for (const group2 of nonEmptyGroups) {
@@ -92905,7 +93011,7 @@ function renderToolbar(context2, options) {
   const container = s.orientation === "vertical" ? "column" : "row";
   const shared = {
     instance,
-    context: context2,
+    context,
     variant: s.orientation,
     density: options.density,
     size: options.size
@@ -93227,10 +93333,10 @@ var tooltipPrimitive = definePrimitive({
     ...o.open !== void 0 ? { open: o.open } : {},
     ...extractConfig2(o)
   }),
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     const setOpen = (nextOpen, details) => {
-      const snap = context2.store.get();
+      const snap = context.store.get();
       if (nextOpen && (snap.disabled || snap.text.length === 0)) return false;
       return change("open", nextOpen, {
         reason: details?.reason ?? "imperative",
@@ -93238,10 +93344,10 @@ var tooltipPrimitive = definePrimitive({
       });
     };
     const syncFocus = (nextFocused) => {
-      if (context2.store.get().focused === nextFocused) return;
-      context2.store.set({ focused: nextFocused });
+      if (context.store.get().focused === nextFocused) return;
+      context.store.set({ focused: nextFocused });
       if (nextFocused) setOpen(true, { reason: "trigger-focus", source: "keyboard" });
-      else if (!context2.store.get().hovered)
+      else if (!context.store.get().hovered)
         setOpen(false, { reason: "focus-out", source: "keyboard" });
     };
     return {
@@ -93302,13 +93408,13 @@ var tooltipPrimitive = definePrimitive({
   }),
   agent: { actions: ["setOpen", "open", "close", "dismiss"] }
 });
-function renderTooltip(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderTooltip(context, options) {
+  const env = resolveRenderEnvironment(context);
   const instance = mountPrimitive(tooltipPrimitive, options, env, options.instance);
   const hostFocused = options.focused === true || (env.host?.isPartFocused(formatPartAddress(instance.id, "anchor", "")) ?? false);
   instance.api.syncFocus(hostFocused);
   const s = instance.getState();
-  const shared = { instance, context: context2, density: options.density };
+  const shared = { instance, context, density: options.density };
   const anchorChild = options.anchorZone ?? options.anchorLabel;
   const nativeTip = options.nativeTooltip !== false && !s.disabled && s.text.length > 0 ? s.text : void 0;
   const anchorEl = renderPart({
@@ -93958,8 +94064,8 @@ var treePrimitive = definePrimitive({
     ]
   }
 });
-function renderTree(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderTree(context, options) {
+  const env = resolveRenderEnvironment(context);
   const density = options.density ?? env.density ?? "regular";
   const {
     ancestryEmptyLabel,
@@ -93987,7 +94093,7 @@ function renderTree(context2, options) {
   const s = instance.getState();
   const visible2 = instance.api.getVisibleNodes();
   const nodeLookup = indexTreeNodes(s.nodes);
-  const shared = { instance, context: context2, variant, tone, density };
+  const shared = { instance, context, variant, tone, density };
   const paint = (part, extra) => renderPart({ ...shared, part, ...extra });
   const baseInset = env.tokens.density[density].rowInsetX;
   const indentStep = density === "compact" ? env.tokens.space.s12 : env.tokens.space.s16;
@@ -94462,12 +94568,12 @@ var triggerMenuPrimitive = definePrimitive({
     ...syncPopupState(options, "bottom_left"),
     ...extractConfig3(options)
   }),
-  api: (context2) => {
-    const triggerAddress = formatPartAddress(context2.id, "trigger", "");
+  api: (context) => {
+    const triggerAddress = formatPartAddress(context.id, "trigger", "");
     let pendingFocus = null;
-    const popup = createPopup(context2, {
+    const popup = createPopup(context, {
       openOnArrowKeys: true,
-      onReturnFocus: (targetAddress) => context2.options().onReturnFocus?.(targetAddress)
+      onReturnFocus: (targetAddress) => context.options().onReturnFocus?.(targetAddress)
     });
     const open = (reason = "imperative", source = "programmatic", focusEdge = null) => {
       const opened = popup.openPopup(reason, source, triggerAddress);
@@ -94480,7 +94586,7 @@ var triggerMenuPrimitive = definePrimitive({
     };
     const toggle2 = (reason = "trigger-press", source = "pointer") => popup.isOpen() ? close(reason, source) : open(reason, source, source === "keyboard" ? "first" : null);
     const handleTriggerKeyDown = (event) => {
-      const snap = context2.store.get();
+      const snap = context.store.get();
       if (snap.disabled) return false;
       if (event.key === "Escape" && popup.isOpen() && snap.dismissOnEscape) {
         pendingFocus = null;
@@ -94500,8 +94606,8 @@ var triggerMenuPrimitive = definePrimitive({
       return false;
     };
     return {
-      isOpen: () => isVisible3(context2.store.get()),
-      getAnchor: () => context2.store.get().anchor,
+      isOpen: () => isVisible3(context.store.get()),
+      getAnchor: () => context.store.get().anchor,
       setOpen: popup.setOpen,
       open,
       close,
@@ -94588,8 +94694,8 @@ var triggerMenuPrimitive = definePrimitive({
   },
   agent: { actions: ["setOpen", "open", "close", "toggle"] }
 });
-function renderTriggerMenu(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderTriggerMenu(context, options) {
+  const env = resolveRenderEnvironment(context);
   const triggerLabel = options.triggerLabel?.trim() ?? "";
   const triggerGlyph = options.triggerGlyph?.trim() ?? "";
   const instance = mountPrimitive(
@@ -94616,7 +94722,7 @@ function renderTriggerMenu(context2, options) {
   const visible2 = isVisible3(s);
   const emit = (name, extra) => renderPart({
     instance,
-    context: context2,
+    context,
     density: options.density,
     part: instance.part(name),
     ...extra
@@ -94649,7 +94755,7 @@ function renderTriggerMenu(context2, options) {
       );
       menuController.call((api) => api.focus(targetItem.id));
     }
-    const menuEl = renderMenu(context2, {
+    const menuEl = renderMenu(context, {
       id: menuId,
       items: options.items,
       ariaLabel: s.menuAriaLabel ?? (triggerLabel.length > 0 ? void 0 : s.triggerAriaLabel ?? "Menu"),
@@ -94937,21 +95043,21 @@ var viewportPrimitive = definePrimitive({
       drag: base.disabled ? null : current.drag
     };
   },
-  api: (context2) => {
-    const change = createChange(context2);
+  api: (context) => {
+    const change = createChange(context);
     let pendingSelectedItemId;
-    context2.store.subscribe((_next, changedKeys) => {
+    context.store.subscribe((_next, changedKeys) => {
       if (changedKeys.has("selectedItemId")) {
         pendingSelectedItemId = void 0;
       }
     });
     const getLimits = () => {
-      const s = context2.store.get();
+      const s = context.store.get();
       return { minZoom: s.minZoom, maxZoom: s.maxZoom };
     };
     const currentTransform = () => change.latest("transform");
     const commitTransform = (candidate, details, fallbackReason = "imperative") => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled) return false;
       const sanitized = sanitizeTransform(candidate, getLimits());
       if (transformsEqual(currentTransform(), sanitized)) {
@@ -94963,17 +95069,17 @@ var viewportPrimitive = definePrimitive({
       });
     };
     const commitSelection = (nextId, details) => {
-      const s = context2.store.get();
+      const s = context.store.get();
       if (s.disabled) return false;
       const currentId = pendingSelectedItemId !== void 0 ? pendingSelectedItemId : s.selectedItemId;
       if (Object.is(currentId, nextId)) return false;
       const reason = details?.reason ?? (nextId === null ? "clear" : "imperative");
       const envelope = createChangeDetails(reason, details?.source);
-      context2.options().onSelectedItemChange?.(nextId, envelope);
+      context.options().onSelectedItemChange?.(nextId, envelope);
       if (envelope.canceled) return false;
-      if (!context2.isControlled("selectedItemId")) {
+      if (!context.isControlled("selectedItemId")) {
         pendingSelectedItemId = nextId;
-        context2.store.set({ selectedItemId: nextId });
+        context.store.set({ selectedItemId: nextId });
         pendingSelectedItemId = void 0;
       } else {
         pendingSelectedItemId = nextId;
@@ -94982,7 +95088,7 @@ var viewportPrimitive = definePrimitive({
     };
     return {
       getTransform: currentTransform,
-      getSelectedItemId: () => pendingSelectedItemId !== void 0 ? pendingSelectedItemId : context2.store.get().selectedItemId,
+      getSelectedItemId: () => pendingSelectedItemId !== void 0 ? pendingSelectedItemId : context.store.get().selectedItemId,
       setTransform: (next, details) => commitTransform(next, details, "imperative"),
       panBy: (deltaX, deltaY, details) => commitTransform(panViewport(currentTransform(), deltaX, deltaY), details, "imperative"),
       zoomAt: (nextZoom, anchor, details) => commitTransform(
@@ -94991,7 +95097,7 @@ var viewportPrimitive = definePrimitive({
         "imperative"
       ),
       stepZoom: (factor, anchor, details) => {
-        const s = context2.store.get();
+        const s = context.store.get();
         const pivot = anchor ?? { x: s.width / 2, y: s.height / 2 };
         return commitTransform(
           stepViewportZoom(currentTransform(), factor, pivot, getLimits()),
@@ -95001,8 +95107,8 @@ var viewportPrimitive = definePrimitive({
       },
       reset: (details) => commitTransform(DEFAULT_VIEWPORT_TRANSFORM, details, "reset"),
       fit: (details) => {
-        const s = context2.store.get();
-        const bounds = resolveContentBounds(context2.options());
+        const s = context.store.get();
+        const bounds = resolveContentBounds(context.options());
         const target = bounds !== null ? fitBoundsToViewport(bounds, { width: s.width, height: s.height }, getLimits()) : DEFAULT_VIEWPORT_TRANSFORM;
         return commitTransform(target, details, "fit");
       },
@@ -95132,14 +95238,14 @@ var viewportPrimitive = definePrimitive({
     actions: ["setTransform", "panBy", "zoomAt", "stepZoom", "reset", "fit", "selectItem"]
   }
 });
-function renderViewport(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderViewport(context, options) {
+  const env = resolveRenderEnvironment(context);
   const { density, focused, instance: explicitInstance, ...primOpts } = options;
   const instance = mountPrimitive(viewportPrimitive, primOpts, env, explicitInstance);
   const state = instance.getState();
   const transform = state.transform;
   const items = options.items ?? [];
-  const shared = { instance, context: context2, density };
+  const shared = { instance, context, density };
   const hudEl = renderPart({
     ...shared,
     part: instance.part("hud"),
@@ -95152,7 +95258,7 @@ function renderViewport(context2, options) {
     container: "row",
     children: [
       h_flex134().id(`${options.id}-toolbar-actions`).gap(env.tokens.space.s4).items_center().children([
-        renderButton(context2, {
+        renderButton(context, {
           id: `${options.id}-zoom-out`,
           label: "-",
           ariaLabel: "Zoom out",
@@ -95165,7 +95271,7 @@ function renderViewport(context2, options) {
             source: "pointer"
           })
         }),
-        renderButton(context2, {
+        renderButton(context, {
           id: `${options.id}-zoom-in`,
           label: "+",
           ariaLabel: "Zoom in",
@@ -95178,7 +95284,7 @@ function renderViewport(context2, options) {
             source: "pointer"
           })
         }),
-        renderButton(context2, {
+        renderButton(context, {
           id: `${options.id}-reset`,
           label: "100%",
           ariaLabel: "Reset viewport",
@@ -95191,7 +95297,7 @@ function renderViewport(context2, options) {
             source: "pointer"
           })
         }),
-        renderButton(context2, {
+        renderButton(context, {
           id: `${options.id}-fit`,
           label: "Fit",
           ariaLabel: "Fit content to viewport",
@@ -95769,8 +95875,8 @@ var virtualListPrimitive = definePrimitive({
     actions: ["selectKey", "toggleKey", "clearSelection", "scrollToIndex", "scrollToOffset"]
   }
 });
-function renderVirtualList(context2, options) {
-  const env = resolveRenderEnvironment(context2);
+function renderVirtualList(context, options) {
+  const env = resolveRenderEnvironment(context);
   const density = options.density ?? env.density ?? "regular";
   const defaultExtent = env.tokens.density[density].rowH;
   const { items } = options;
@@ -95791,7 +95897,7 @@ function renderVirtualList(context2, options) {
   const s = instance.getState();
   const shared = {
     instance,
-    context: context2,
+    context,
     variant: options.variant,
     density
   };
@@ -96327,13 +96433,13 @@ var kitchenSinkBrowserPrimitive = definePrimitive({
     query: "",
     preSearch: null
   }),
-  api: (context2) => {
+  api: (context) => {
     const setQuery = (nextQuery, captureScrollItemIndex, onRestoreScroll) => {
-      const prev = context2.store.get();
+      const prev = context.store.get();
       const hadQuery = prev.query.trim().length > 0;
       const hasQuery = nextQuery.trim().length > 0;
       if (!hadQuery && hasQuery) {
-        context2.store.set({
+        context.store.set({
           query: nextQuery,
           selectedId: null,
           page: 0,
@@ -96347,12 +96453,12 @@ var kitchenSinkBrowserPrimitive = definePrimitive({
         return;
       }
       if (hadQuery && hasQuery) {
-        context2.store.set({ query: nextQuery, selectedId: null, page: 0 });
+        context.store.set({ query: nextQuery, selectedId: null, page: 0 });
         return;
       }
       if (hadQuery && !hasQuery) {
         const saved = prev.preSearch;
-        context2.store.set({
+        context.store.set({
           query: "",
           category: saved?.category ?? prev.category,
           selectedId: saved?.selectedId ?? null,
@@ -96365,22 +96471,22 @@ var kitchenSinkBrowserPrimitive = definePrimitive({
         return;
       }
       if (prev.query !== nextQuery) {
-        context2.store.set({ query: nextQuery });
+        context.store.set({ query: nextQuery });
       }
     };
     return {
-      getState: () => context2.store.get(),
+      getState: () => context.store.get(),
       setCategory: (category) => {
-        context2.store.set({ category, selectedId: null, page: 0 });
+        context.store.set({ category, selectedId: null, page: 0 });
       },
       setSelectedId: (selectedId) => {
-        context2.store.set({ selectedId, page: 0 });
+        context.store.set({ selectedId, page: 0 });
       },
       setPage: (page) => {
-        context2.store.set({ page: Math.max(0, page) });
+        context.store.set({ page: Math.max(0, page) });
       },
       setDensity: (density) => {
-        context2.store.set({ density });
+        context.store.set({ density });
       },
       setQuery,
       clearQuery: (onRestoreScroll) => {
@@ -102698,8 +102804,8 @@ function detail(p, site, rate) {
     ];
   const host2 = p.index.machineById.get(source.machineId);
   const off = p.snapshot.usage === "off";
-  const context2 = source.contextUsed !== null && source.contextUsed >= 0 && source.contextCapacity !== null && source.contextCapacity > 0 ? source.contextUsed / source.contextCapacity : null;
-  const contextText = context2 !== null ? formatContextShare(context2) : source.contextUsed !== null && Number.isFinite(source.contextUsed) && source.contextUsed >= 0 && source.contextCapacity === null ? formatTokens(source.contextUsed) : off ? "Off" : "Not reported";
+  const context = source.contextUsed !== null && source.contextUsed >= 0 && source.contextCapacity !== null && source.contextCapacity > 0 ? source.contextUsed / source.contextCapacity : null;
+  const contextText = context !== null ? formatContextShare(context) : source.contextUsed !== null && Number.isFinite(source.contextUsed) && source.contextUsed >= 0 && source.contextCapacity === null ? formatTokens(source.contextUsed) : off ? "Off" : "Not reported";
   const rateText = source.rateLabel || (off ? "Off" : "Rate not reported");
   const age = formatAgeLabel(source.sinceMs, p.nowMs, source.sinceSource);
   return [
@@ -105840,6 +105946,7 @@ function appendCanvasStops(stops, input) {
     if (sections.length > 0) {
       stops.push({
         id: "settings:sections",
+        initialMemberId: `settings-sec-${input.settingsSection ?? "factories"}`,
         orientation: sections.length > 1 ? "horizontal" : "single",
         members: sections.map((sec) => ({
           id: `settings-sec-${sec.id}`,
@@ -106341,7 +106448,7 @@ function pickSurvivor(members, missingId, previousOrder) {
 }
 function resolveMemberForStop(state, stop) {
   if (stop.members.length === 0) return null;
-  const rememberedId = state.rememberedByStop.get(stop.id) ?? (stop.id === "settings:sections" ? "settings-sec-components" : null);
+  const rememberedId = state.rememberedByStop.get(stop.id) ?? stop.initialMemberId ?? null;
   if (rememberedId !== null) {
     const exact = findMember(stop, rememberedId);
     if (exact !== null) return exact;
@@ -108473,12 +108580,34 @@ var ViewHandles = class {
   boardUrlInput = null;
   inspectorScroll = null;
   factoryScroll = null;
+  bandScroll = null;
+  bandIndex = -1;
+  bandWidth = 0;
+  bandHovered = false;
+  bandPending = false;
+  hoverBand = (hovered) => {
+    this.bandHovered = hovered;
+  };
+  observeBand(index, width, visible2) {
+    if (index < 0) {
+      if (!visible2) this.bandHovered = false;
+      this.bandPending = false;
+    } else if (index !== this.bandIndex || width < this.bandWidth) this.bandPending = true;
+    this.bandIndex = index;
+    this.bandWidth = width;
+  }
+  revealBand() {
+    if (!this.bandPending || this.bandHovered || this.bandIndex < 0 || !this.bandScroll) return;
+    this.bandPending = false;
+    this.bandScroll.scroll_to_item(this.bandIndex);
+  }
   agentsScroll = null;
   laneScroll = null;
   syncingFilter = false;
   syncingBoardUrl = false;
   init(callbacks) {
     this.inspectorScroll = ScrollHandle2.new();
+    this.bandScroll = ScrollHandle2.new();
     this.factoryScroll = ScrollHandle2.new();
     this.agentsScroll = VirtualListScrollHandle.new();
     this.laneScroll = VirtualListScrollHandle.new();
@@ -108503,6 +108632,8 @@ var ViewHandles = class {
   close() {
     this.inspectorScroll?.release();
     this.inspectorScroll = null;
+    this.bandScroll?.release();
+    this.bandScroll = null;
     this.factoryScroll?.release();
     this.factoryScroll = null;
     this.agentsScroll?.release();
@@ -108723,6 +108854,13 @@ function renderFocusHintBar(t, hint) {
 import { v_flex as v_flex157 } from "gpui-base";
 import { div as div219 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview) {
+  const history = hasOverview ? factoryActivity(active, nowMs).history : null;
+  const chart = history ? v_flex157().w_full().gap(SPACE.s5).child(sectionEyebrow(t, "Last 14 days", "own scale")).child(
+    renderBarChart(
+      { tokens: simianSpaceTokens(), skin: SIMIAN_SPACE_SKIN, density: "compact" },
+      activityChartOptions(`local-bars-${active.id}`, nowMs, history, 160, 118)
+    )
+  ) : null;
   return panel(t, {
     surface: "panel",
     padding: "md",
@@ -108734,6 +108872,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers,
     ),
     contentZone: renderCurrentBoard(t, active, focusedId, handlers, hasOverview),
     itemZones: [
+      ...chart ? [chart] : [],
       separator(t),
       renderFactoryMetricsList(t, active, nowMs, focusedId, handlers),
       separator(t)
@@ -109574,6 +109713,7 @@ var SimianSpace = class extends View {
         this.focus.syncOwnership(tickCx);
         if (this.agentUsage.consumePendingNotify()) tickCx.notify();
         this.skies.flush(tickCx);
+        this.handles.revealBand();
         if (this.showsWorlds()) this.worlds.flush(tickCx);
         this.explorer.flush(tickCx);
         if (cameraFields(this.nav.camera).settingsSection === "components")

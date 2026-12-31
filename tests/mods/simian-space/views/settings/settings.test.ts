@@ -169,9 +169,9 @@ describe('Settings screen and sections', () => {
       'guide',
       'about',
     ]);
-    expect(DEFAULT_SETTINGS_SECTION).toBe('components');
+    expect(DEFAULT_SETTINGS_SECTION).toBe('factories');
     expect(resolveSettingsSection('factories')).toBe('factories');
-    expect(resolveSettingsSection('backgrounds')).toBe('components');
+    expect(resolveSettingsSection('backgrounds')).toBe('factories');
     expect(resolveSettingsSection('data')).toBe('data');
     expect(resolveSettingsSection('guide')).toBe('guide');
     expect(resolveSettingsSection('about')).toBe('about');
@@ -255,10 +255,13 @@ describe('Settings screen and sections', () => {
       root = view.render();
       expect(findById(root, 'settings-screen-root')).toBeNull();
 
-      // Number key '6' opens Settings at Components (with the retained search still present!).
+      // Settings opens on Factories. Returning to Components retains its search.
       root.onKeyDown?.({ key: '6', is_held: false }, cx);
       root = view.render();
       expect(findById(root, 'settings-screen-root')).not.toBeNull();
+      expect(findById(root, 'registered-factories')).not.toBeNull();
+      clickNode(root, 'settings-sec-components', cx);
+      root = view.render();
       expect(findById(root, 'components-entry-flow-graph')).not.toBeNull();
     } finally {
       view.close(cx);
