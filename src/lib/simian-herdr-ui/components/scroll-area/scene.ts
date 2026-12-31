@@ -7,6 +7,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import { type KitRenderContext, resolveRenderEnvironment } from '../../adapter/render-part.ts';
+import { resolvePartStyle } from '../../skins/contract.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
 import { renderScrollArea } from './scroll-area.ts';
 
@@ -25,18 +26,18 @@ export const SCROLL_AREA_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'scroll-area',
   title: 'Scroll Area',
   category: 'basics',
-  summary:
-    'Bounded scroll viewport with reserved edge rail, proportional thumb math, wheel and keyboard scrolling, and zero width shift on pointer enter.',
+  summary: 'Browse a long list in a fixed space.',
   parts: ['root', 'viewport', 'content', 'rail', 'thumb', 'spinner'],
   scenes: [
     {
       id: 'scroll-area-rest-hover-and-end',
-      title: 'Resting vs Hovered Rail & Scroll End Visibility',
-      description:
-        'Resting transparent rail beside hovered well rail + ink thumb inside identical reserved padding, plus scroll-end view keeping the long path and last line visible.',
+      title: 'Scroll position',
+      description: 'Compare the start, middle, and end of the file list. Hover to reveal the rail.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        const rows = SAMPLE_LINES.map((line) => div().child(line));
+        const list = sampleList(ctx, SAMPLE_LINES);
+        const viewportSize = 120;
+        const end = list.contentSize - viewportSize;
         return v_flex()
           .id('scene-scroll-area-comparison')
           .gap(tokens.space.s10)
@@ -45,40 +46,36 @@ export const SCROLL_AREA_CATALOGUE_ENTRY: KitCatalogueEntry = {
             renderScrollArea(ctx, {
               id: 'sink-scroll-rest',
               ariaLabel: 'Resting scroll area',
-              viewportSize: 120,
-              contentSize: 280,
+              ...list,
+              viewportSize,
               defaultScrollOffset: 0,
-              children: rows,
             }),
             renderScrollArea(ctx, {
               id: 'sink-scroll-hovered',
               ariaLabel: 'Hovered scroll area',
-              viewportSize: 120,
-              contentSize: 280,
-              scrollOffset: 80,
+              ...sampleList(ctx, SAMPLE_LINES),
+              viewportSize,
+              scrollOffset: Math.round(end / 2),
               hovered: true,
-              children: rows,
             }),
             renderScrollArea(ctx, {
               id: 'sink-scroll-end',
               ariaLabel: 'Scroll area at end',
-              viewportSize: 120,
-              contentSize: 280,
-              scrollOffset: 160,
+              ...sampleList(ctx, SAMPLE_LINES),
+              viewportSize,
+              scrollOffset: end,
               hovered: true,
-              children: rows,
             }),
           ]);
       },
     },
     {
       id: 'scroll-area-states',
-      title: 'Active Grip, Focus Frame, Compact, Disabled, and Pending',
-      description:
-        'Shows cyan active grip, warm keyboard focus frame, compact 10px reserved rail, disabled muted handle, and pending cue.',
+      title: 'Focus and availability',
+      description: 'Compare the active grip with a disabled list awaiting an update.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
-        const rows = SAMPLE_LINES.slice(0, 5).map((line) => div().child(line));
+        const lines = SAMPLE_LINES.slice(0, 5);
         return h_flex()
           .id('scene-scroll-area-states')
           .gap(tokens.space.s12)
@@ -88,25 +85,43 @@ export const SCROLL_AREA_CATALOGUE_ENTRY: KitCatalogueEntry = {
               id: 'sink-scroll-active',
               ariaLabel: 'Active dragging scroll area',
               viewportSize: 100,
-              contentSize: 240,
-              scrollOffset: 60,
+              ...sampleList(ctx, lines, 'compact'),
+              scrollOffset: 32,
               dragging: true,
               focused: true,
-              density: 'compact',
-              children: rows,
             }),
             renderScrollArea(ctx, {
               id: 'sink-scroll-disabled',
               ariaLabel: 'Disabled scroll area',
               viewportSize: 100,
-              contentSize: 240,
+              ...sampleList(ctx, lines),
               scrollOffset: 40,
               disabled: true,
               pending: true,
-              children: rows,
             }),
           ]);
       },
     },
   ],
 };
+
+function sampleList(
+  ctx: KitRenderContext,
+  lines: readonly string[],
+  density = ctx.density ?? 'regular',
+) {
+  const { skin, tokens } = resolveRenderEnvironment(ctx);
+  const query = { component: 'scroll-area', variant: 'vertical', density };
+  const { padding } = resolvePartStyle(skin, tokens, { ...query, part: 'viewport' });
+  const { gap = 0 } = resolvePartStyle(skin, tokens, { ...query, part: 'content' });
+  const inset =
+    typeof padding === 'number'
+      ? 2 * padding
+      : (padding?.top ?? padding?.y ?? 0) + (padding?.bottom ?? padding?.y ?? 0);
+  const height = tokens.space.s24;
+  const children = lines.map((line) =>
+    div().h(height).flex_shrink(0).truncate().text_ellipsis_start().child(line),
+  );
+  const contentSize = children.length * height + (children.length - 1) * gap + inset;
+  return { children, contentSize, density };
+}

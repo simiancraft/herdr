@@ -14,15 +14,13 @@ export const KEYBOARD_HINT_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'keyboard-hint',
   title: 'Keyboard Hint',
   category: 'basics',
-  summary:
-    'Passive keycap group and optional action caption for single keys, long key names, modifier chords, and disabled commands with zero button hover.',
+  summary: 'Show the keys for a command.',
   parts: ['root', 'keys', 'keycap', 'joiner', 'action'],
   scenes: [
     {
       id: 'keyboard-hint-chords-and-long-names',
-      title: 'Modifiers, Long Key Names, and Disabled Command',
-      description:
-        'Modifier chords (Ctrl + Shift + P), long key labels (Backspace, Escape, PageDown), and a disabled command keeping all labels readable.',
+      title: 'Shortcuts',
+      description: 'Compare key combinations, long key names, and an unavailable command.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -57,9 +55,8 @@ export const KEYBOARD_HINT_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'keyboard-hint-densities',
-      title: 'Compact vs Regular Density & Bare Keycaps',
-      description:
-        'Compares 20px compact and 24px regular minimum keycap heights alongside bare captionless hints.',
+      title: 'Density and captions',
+      description: 'Use a short caption when the command needs context.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()

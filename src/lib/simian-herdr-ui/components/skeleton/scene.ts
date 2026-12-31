@@ -15,15 +15,13 @@ export const SKELETON_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'skeleton',
   title: 'Skeleton',
   category: 'basics',
-  summary:
-    'Static rule-filled geometry placeholder reserving image, title, and value bands on plate with zero shimmer and stable swap height.',
+  summary: 'Reserve space while a row loads.',
   parts: ['root', 'image', 'title', 'value', 'empty'],
   scenes: [
     {
       id: 'skeleton-swap-alignment',
-      title: 'Loading vs Loaded Geometry & Stable Neighbor',
-      description:
-        'Pending skeleton row matches the exact reserved height of the loaded row beside a neighboring action button so swapping never shifts layout.',
+      title: 'Loading and loaded rows',
+      description: 'Compare the position of Inspect before and after the data arrives.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -74,9 +72,8 @@ export const SKELETON_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'skeleton-empty-and-density',
-      title: 'Empty Never Shows Skeleton & Compact Density',
-      description:
-        'Empty state renders explicit copy with zero placeholder bands; compact density scales reserved height proportionally.',
+      title: 'Empty and loading states',
+      description: 'Compare an empty result with a compact row and a card that are still loading.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()

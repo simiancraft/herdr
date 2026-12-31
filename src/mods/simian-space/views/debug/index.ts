@@ -8,21 +8,15 @@ import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { DebugAction, DebugScreenState } from '../../model/body/debug-state.ts';
-import { GENERATED_BIOME_PALETTES } from '../../model/body/palettes.ts';
-import {
-  formatContextShare,
-  formatModelSize,
-  formatTokenRate,
-  type GeneratedBodyBundle,
-} from '../../model/body/spec.ts';
+import type { GeneratedBodyBundle } from '../../model/body/spec.ts';
 import { alert } from '../../ui/alert.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { debugScreenLayout, FPS_HUD_CLEARANCE_PX } from './layout.ts';
 import { renderDebugControls } from './parts/controls.ts';
 import { type LiveSphereTelemetry, renderDebugLiveSphere } from './parts/live-sphere-stage.ts';
 import { renderDebugOrbitStage } from './parts/orbit-stage.ts';
-import { renderDebugShowcase } from './parts/showcase.ts';
 import { renderDebugStress } from './parts/stress.ts';
+import { renderDebugSvgPlanet } from './parts/svg-planet.ts';
 
 const DEFAULT_LIVE_TELEMETRY: LiveSphereTelemetry = {
   scriptMs: 0,
@@ -49,19 +43,15 @@ export interface DebugTabProps {
   readonly liveFlatMapPath?: string | null;
   readonly liveTelemetry?: LiveSphereTelemetry;
   readonly liveMapBuilding?: boolean;
-  readonly loading: boolean;
   readonly error: string | null;
-  readonly encoderSummary: string;
-  readonly surfaceGenCount: number;
   readonly reducedMotion: boolean;
   readonly fpsMonitorZone: NativeElement | null;
   readonly onDispatch: (action: DebugAction, cx: Context) => void;
 }
 
-/** Renders the Debug screen: computed-pixel bodies, moons on orbit, stress, and live sphere. */
+/** Renders the pared-down Debug screen: SVG planet, Live sphere, Moons & Orbits, and Load test. */
 export function renderDebugTab(props: DebugTabProps): NativeElement {
-  const { t, state, loading, error, encoderSummary, surfaceGenCount, fpsMonitorZone, onDispatch } =
-    props;
+  const { t, state, error, fpsMonitorZone, onDispatch } = props;
 
   const headerZone = renderDebugHeader(t, state, fpsMonitorZone !== null);
   const errorZone =
@@ -83,9 +73,6 @@ export function renderDebugTab(props: DebugTabProps): NativeElement {
   const controlsZone = renderDebugControls({
     t,
     state,
-    loading,
-    encoderSummary,
-    surfaceGenCount,
     onDispatch,
   });
 
@@ -106,7 +93,15 @@ function renderDebugHeader(
   state: DebugScreenState,
   reserveFpsClearance: boolean,
 ): NativeElement {
-  const { spec } = state;
+  const sectionNote =
+    state.section === 'svg-planet'
+      ? 'SVG filter-graph reference (256, 96, 32 px)'
+      : state.section === 'live-sphere'
+        ? `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps`
+        : state.section === 'motion'
+          ? `Host-stacked orbital layers · ${state.moonCount} moons`
+          : `Load test · ${state.stressCount} bodies`;
+
   return h_flex()
     .justify_between()
     .items_center()
@@ -119,33 +114,16 @@ function renderDebugHeader(
         .text_size(TEXT_SIZE.titleSm)
         .font_semibold()
         .text_color(t.text)
-        .child('Body Renderer Debug'),
+        .child('Planet Renderer Debug'),
     )
-    .child(
-      div()
-        .text_size(TEXT_SIZE.compact)
-        .text_color(t.textMuted)
-        .child(
-          `seed #${spec.seed} · ${GENERATED_BIOME_PALETTES[spec.biome].label} · ctx ${formatContextShare(spec.contextShare)} · model ${formatModelSize(spec.modelSize)} · rate ${formatTokenRate(spec.tokenRate)} · rings ${spec.rings ? 'on' : 'off'}`,
-        ),
-    );
+    .child(div().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(sectionNote));
 }
 
 function renderDebugSection(props: DebugTabProps): NativeElement {
   const { t, state, bundle, error, stressSurfacePaths, reducedMotion, onDispatch } = props;
 
-  if (state.section === 'bodies') {
-    return renderDebugShowcase({ t, spec: state.spec, bundle, error });
-  }
-  if (state.section === 'motion') {
-    return renderDebugOrbitStage({
-      t,
-      spec: state.spec,
-      moonCount: state.moonCount,
-      bundle,
-      error,
-      reducedMotion,
-    });
+  if (state.section === 'svg-planet') {
+    return renderDebugSvgPlanet({ t, spec: state.spec, bundle, error });
   }
   if (state.section === 'live-sphere') {
     return renderDebugLiveSphere({
@@ -159,6 +137,16 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
       mapBuilding: props.liveMapBuilding ?? false,
       reducedMotion,
       onDispatch,
+    });
+  }
+  if (state.section === 'motion') {
+    return renderDebugOrbitStage({
+      t,
+      spec: state.spec,
+      moonCount: state.moonCount,
+      bundle,
+      error,
+      reducedMotion,
     });
   }
   return renderDebugStress({

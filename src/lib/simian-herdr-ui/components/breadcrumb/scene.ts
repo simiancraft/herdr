@@ -43,14 +43,13 @@ export const BREADCRUMB_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'breadcrumb',
   title: 'Breadcrumb',
   category: 'basics',
-  summary:
-    'Ancestor trail with soft interactive links, 12px muted chevrons, middle-ancestor collapsing, and a legible current subject.',
+  summary: 'Show the current location and links back to earlier levels.',
   parts: ['root', 'list', 'item', 'link', 'ellipsis', 'divider', 'current'],
   scenes: [
     {
       id: 'breadcrumb-normal',
-      title: 'Normal Trail',
-      description: 'Standard ancestor trail with soft links, muted chevrons, and current subject.',
+      title: 'Current location',
+      description: 'The last item shows where you are.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens, host } = resolveRenderEnvironment(ctx);
         const liveInst = host?.getInstance('breadcrumb', 'sink-bc-normal');
@@ -78,17 +77,16 @@ export const BREADCRUMB_CATALOGUE_ENTRY: KitCatalogueEntry = {
               .text_color(tokens.colors.muted)
               .child(
                 lastActivated !== null
-                  ? `Last activated ancestor: ${lastActivated}`
-                  : 'Click an ancestor or press Enter on a focused link',
+                  ? `You chose ${lastActivated}.`
+                  : 'Click a link or focus it and press Enter.',
               ),
           ]);
       },
     },
     {
       id: 'breadcrumb-collapsed-pressure',
-      title: 'Collapsed Deep Trail Under Pressure',
-      description:
-        'Middle ancestors collapse into an ellipsis with a full-path tooltip while the root and current subject remain legible.',
+      title: 'Long paths',
+      description: 'Hover over the ellipsis to see the full path.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -118,9 +116,8 @@ export const BREADCRUMB_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'breadcrumb-states',
-      title: 'Focused Link and Disabled Ancestor',
-      description:
-        'Warm inset keyboard focus frame belongs to one link while disabled ancestors keep their label in disabled ink.',
+      title: 'Focus and availability',
+      description: 'Projects has keyboard focus. Archived Branch is unavailable.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -142,8 +139,8 @@ export const BREADCRUMB_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'breadcrumb-density',
-      title: 'Compact and Regular Density',
-      description: 'Compare 28px compact and 32px regular hit heights on the same ancestor trail.',
+      title: 'Link spacing',
+      description: 'Compare the same path at both densities.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()

@@ -14,15 +14,13 @@ export const ALERT_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'alert',
   title: 'Alert',
   category: 'basics',
-  summary:
-    'Inline status and alert notice with a 2px tone edge rule, matching 16px leading mark, wrapping body copy, and separate recovery actions.',
+  summary: 'Show a status update or explain how to resolve a problem.',
   parts: ['root', 'toneMark', 'content', 'heading', 'message', 'actions', 'spinner'],
   scenes: [
     {
       id: 'alert-tones-and-urgency',
-      title: 'Routine Info vs Urgent Warning and Danger',
-      description:
-        'Routine info, accent, success, and neutral notices expose role="status"; warning, danger, and urgent notices expose role="alert".',
+      title: 'Status and urgency',
+      description: 'Compare routine updates with warnings and errors.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -33,46 +31,45 @@ export const ALERT_CATALOGUE_ENTRY: KitCatalogueEntry = {
             renderAlert(ctx, {
               id: 'sink-alert-info',
               tone: 'info',
-              heading: 'Telemetry Synchronized',
-              message: 'Routine status update from the local worker pool. No action is required.',
+              heading: 'Telemetry updated',
+              message: 'All workers have reported in.',
             }),
             renderAlert(ctx, {
               id: 'sink-alert-success',
               tone: 'success',
-              heading: 'Deployment Verified',
-              message: 'All build checks and smoke probes completed cleanly across three targets.',
+              heading: 'Deployment verified',
+              message: 'All three targets passed the checks.',
             }),
             renderAlert(ctx, {
               id: 'sink-alert-accent',
               tone: 'accent',
-              heading: 'New Build Ready',
-              message: 'An updated kit revision is staged and ready to inspect.',
+              heading: 'Build ready',
+              message: 'A new build is ready for review.',
             }),
             renderAlert(ctx, {
               id: 'sink-alert-neutral',
               tone: 'neutral',
-              message: 'Background indexing paused while battery saver mode is active.',
+              message: 'Indexing paused to save battery.',
             }),
             renderAlert(ctx, {
               id: 'sink-alert-warning',
               tone: 'warning',
-              heading: 'Queue Latency Elevated',
-              message: 'Two relay nodes exceeded the 400ms heartbeat threshold.',
+              heading: 'Slow responses',
+              message: 'Two servers took more than 400 ms to respond.',
             }),
             renderAlert(ctx, {
               id: 'sink-alert-danger',
               tone: 'danger',
-              heading: 'Replication Halted',
-              message: 'Primary storage quota reached 100%; incoming writes are paused.',
+              heading: 'Replication paused',
+              message: 'Storage is full. Free up space to resume writes.',
             }),
           ]);
       },
     },
     {
       id: 'alert-wrapping-and-actions',
-      title: 'Long Wrapping Message with Recovery Actions',
-      description:
-        'Multi-line wrapping body text paired with separate focusable Retry and Dismiss buttons, plus an active pending state.',
+      title: 'Recovery actions',
+      description: 'A long message wraps beside Retry and Dismiss.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -83,17 +80,17 @@ export const ALERT_CATALOGUE_ENTRY: KitCatalogueEntry = {
             renderAlert(ctx, {
               id: 'sink-alert-long-actions',
               tone: 'danger',
-              heading: 'Connection to Remote Host Lost',
+              heading: 'Connection lost',
               message:
-                'The workspace stream dropped after three consecutive keepalive timeouts while transferring diagnostic logs. Retry to re-establish the session from the last acknowledged checkpoint, or dismiss this notice to continue inspecting cached snapshots locally.',
+                'The connection timed out three times while copying logs. Retry to resume the transfer where it stopped, or dismiss this message to keep reviewing saved logs offline.',
               onRetry: () => {},
               onDismiss: () => {},
             }),
             renderAlert(ctx, {
               id: 'sink-alert-pending-retry',
               tone: 'warning',
-              heading: 'Reconnecting Workspace Stream',
-              message: 'Attempting to restore the remote channel while preserving pending edits.',
+              heading: 'Reconnecting',
+              message: 'Your pending edits are safe.',
               pending: true,
               retryDisabled: true,
               onRetry: () => {},
@@ -104,9 +101,8 @@ export const ALERT_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'alert-density-comparison',
-      title: 'Compact vs Regular Density',
-      description:
-        'Compares 10px compact padding and tighter gaps against 12px regular padding with recovery actions.',
+      title: 'Alert spacing',
+      description: 'Compare compact and regular alerts with an action.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -118,16 +114,16 @@ export const ALERT_CATALOGUE_ENTRY: KitCatalogueEntry = {
               id: 'sink-alert-density-compact',
               tone: 'info',
               density: 'compact',
-              heading: 'Compact Density (10px Padding)',
-              message: 'Dense inline notice for narrow sidebars and telemetry strips.',
+              heading: 'Compact',
+              message: 'The last sync finished a minute ago.',
               onDismiss: () => {},
             }),
             renderAlert(ctx, {
               id: 'sink-alert-density-regular',
               tone: 'warning',
               density: 'regular',
-              heading: 'Regular Density (12px Padding)',
-              message: 'Standard inline notice for primary panels and review workflows.',
+              heading: 'Regular',
+              message: 'The last sync failed. Try again.',
               onRetry: () => {},
               onDismiss: () => {},
             }),

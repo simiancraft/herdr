@@ -1,0 +1,53 @@
+import { element, type Field, type FilterGraph } from './graph.ts';
+import { project } from './projection.ts';
+
+export function buildReflection(
+  graph: FilterGraph,
+  height: Field<'flat', 'scalar'>,
+  clouds: Field<'flat', 'opacity'>,
+  uv: Field<'screen', 'offset'>,
+  globe: Field<'screen', 'color'>,
+) {
+  const ocean = graph.add(
+    'feColorMatrix',
+    { values: '0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 -48 0 0 0 21', result: 'ocean' },
+    'flat',
+    'opacity',
+    { in: height },
+  );
+  const exposedWater = graph.add('feComposite', { operator: 'out' }, 'flat', 'opacity', {
+    in: ocean,
+    in2: clouds,
+  });
+  const water = project(graph, exposedWater, uv, 'water');
+  const halfwayCosine = graph.add(
+    'feColorMatrix',
+    { values: '0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .88 .89 .538 .855 0 -.714' },
+    'screen',
+    'color',
+    { in: graph.source },
+  );
+  const specularLobe = graph.add(
+    'feComponentTransfer',
+    {},
+    'screen',
+    'color',
+    { in: halfwayCosine },
+    [element('feFuncA', { type: 'gamma', amplitude: '.52', exponent: '51', offset: '0' })],
+  );
+  const softLobe = graph.add('feGaussianBlur', { stdDeviation: '3.25' }, 'screen', 'color', {
+    in: specularLobe,
+  });
+  const maskedGlint = graph.add('feComposite', { operator: 'in' }, 'screen', 'color', {
+    in2: water,
+    in: softLobe,
+  });
+  const reflective = graph.add(
+    'feBlend',
+    { mode: 'screen', result: 'reflective' },
+    'screen',
+    'color',
+    { in2: globe, in: maskedGlint },
+  );
+  return reflective;
+}

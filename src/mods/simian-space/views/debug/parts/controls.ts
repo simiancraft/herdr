@@ -1,6 +1,6 @@
 /**
- * Interactive controls panel for the Debug screen, composed from `panel`,
- * `tabs`, `numericStepper`, `toggleChip`, and `ui/tokens.ts`.
+ * Pared-down navigation and context-relevant controls panel for the Debug screen.
+ * Shows only the four active tabs (1..4) plus controls that actually drive the selected tab.
  */
 
 import { h_flex } from 'gpui-base';
@@ -10,11 +10,9 @@ import type { DebugAction, DebugScreenState } from '../../../model/body/debug-st
 import { GENERATED_BIOME_PALETTES } from '../../../model/body/palettes.ts';
 import {
   formatContextShare,
-  formatModelSize,
   formatTokenRate,
   GENERATED_BIOMES,
   GENERATED_CONTEXT_PRESETS,
-  GENERATED_MODEL_SIZES,
   GENERATED_MOON_COUNTS,
   GENERATED_SEED_PRESETS,
   GENERATED_TOKEN_RATES,
@@ -31,9 +29,6 @@ const CONTROL_LABEL_W = 78;
 export interface DebugControlsProps {
   readonly t: UiTokens;
   readonly state: DebugScreenState;
-  readonly loading: boolean;
-  readonly encoderSummary: string;
-  readonly surfaceGenCount: number;
   readonly onDispatch: (action: DebugAction, cx: Context) => void;
 }
 
@@ -45,9 +40,9 @@ type ChipBuilder = (
   tip?: string,
 ) => NativeElement;
 
-/** Renders the Debug screen section switcher and live body specification controls. */
+/** Renders the Debug screen tab switcher and only the controls relevant to the active tab. */
 export function renderDebugControls(props: DebugControlsProps): NativeElement {
-  const { t, state, encoderSummary, onDispatch } = props;
+  const { t, state, onDispatch } = props;
   const chip: ChipBuilder = (id, label, active, action, tip) =>
     toggleChip(t, {
       id,
@@ -58,28 +53,28 @@ export function renderDebugControls(props: DebugControlsProps): NativeElement {
       onClick: (cx) => onDispatch(action, cx),
     });
 
+  const itemZones: NativeElement[] = [renderSectionRow(props, chip)];
+
+  if (state.section === 'live-sphere') {
+    itemZones.push(renderSeedBiomeRow(props, chip, false));
+  } else if (state.section === 'motion') {
+    itemZones.push(renderSeedBiomeRow(props, chip, true));
+    itemZones.push(renderContextRow(t, state, chip));
+    itemZones.push(renderRateMoonsRow(t, state, chip));
+  }
+
   return panel(t, {
     surface: 'dense',
     tone: 'neutral',
     padding: 'md',
     gap: 'compact',
     ...(state.showFps ? { paddingRight: FPS_HUD_CLEARANCE_PX } : {}),
-    itemZones: [
-      renderSectionRow(props, chip),
-      div()
-        .id('debug-encoder-status')
-        .text_size(TEXT_SIZE.tag)
-        .text_color(t.textMuted)
-        .child(encoderSummary),
-      renderSeedBiomeRow(props, chip),
-      renderContextModelRow(t, state, chip),
-      renderRateMoonsRow(t, state, chip),
-    ],
+    itemZones,
   });
 }
 
 function renderSectionRow(props: DebugControlsProps, chip: ChipBuilder): NativeElement {
-  const { t, state, loading, surfaceGenCount, onDispatch } = props;
+  const { t, state, onDispatch } = props;
   return h_flex()
     .items_center()
     .gap(SPACE.s6)
@@ -91,40 +86,40 @@ function renderSectionRow(props: DebugControlsProps, chip: ChipBuilder): NativeE
         wrap: true,
         items: [
           {
-            id: 'debug-sec-bodies',
-            label: '1. Bodies & Not Reported',
+            id: 'debug-sec-svg-planet',
+            label: '1. SVG planet',
             size: 'sm',
-            selected: state.section === 'bodies',
-            tooltip: 'Computed-pixel bodies at 16, 32, 96, and 256 px plus missing-data states',
-            onSelect: (cx) => onDispatch({ type: 'set-section', section: 'bodies' }, cx),
+            selected: state.section === 'svg-planet',
+            tooltip: 'Shipped SVG filter-graph planet at 256, 96, and 32 px beside computed bodies',
+            onSelect: (cx) => onDispatch({ type: 'set-section', section: 'svg-planet' }, cx),
+          },
+          {
+            id: 'debug-sec-live-sphere',
+            label: '2. Live sphere',
+            size: 'sm',
+            selected: state.section === 'live-sphere',
+            tooltip:
+              'Live LUT-projected textured sphere comparison technique with flat diffuse map',
+            onSelect: (cx) => onDispatch({ type: 'set-section', section: 'live-sphere' }, cx),
           },
           {
             id: 'debug-sec-motion',
-            label: '2. Motion & Orbits',
+            label: '3. Moons & Orbits',
             size: 'sm',
             selected: state.section === 'motion',
-            tooltip: 'Planet with generated moons on an occluded orbital ring and token-rate looks',
+            tooltip: 'Host-stacked orbital ring layers, generated moons, and token-rate looks',
             onSelect: (cx) => onDispatch({ type: 'set-section', section: 'motion' }, cx),
           },
           {
             id: 'debug-sec-stress',
-            label: '3. Stress (1 / 20 / 200)',
+            label: '4. Load test',
             size: 'sm',
             selected: state.section === 'stress',
-            tooltip: 'Frame-rate benchmark and real-host generation timings',
+            tooltip: '1 / 20 / 200 body load test with frame monitor and SVG planet benchmark slot',
             onSelect: (cx) => onDispatch({ type: 'set-section', section: 'stress' }, cx),
           },
         ],
       }),
-    )
-    .child(
-      chip(
-        'debug-sec-live-sphere',
-        '5. Live sphere',
-        state.section === 'live-sphere',
-        { type: 'set-section', section: 'live-sphere' },
-        'Live textured sphere drawn each frame from a mutable equirectangular diffuse map',
-      ),
     )
     .child(
       chip(
@@ -134,24 +129,18 @@ function renderSectionRow(props: DebugControlsProps, chip: ChipBuilder): NativeE
         { type: 'toggle-fps' },
         'Toggle native frame-rate monitor',
       ),
-    )
-    .child(
-      div()
-        .text_size(TEXT_SIZE.caption)
-        .text_color(loading ? t.blocked : t.textDim)
-        .child(
-          loading
-            ? 'Generating PNGs...'
-            : `Ready · surface builds: ${surfaceGenCount} · live cloud/rate edits (0 regen): ${state.liveUpdatesWithoutRegen}`,
-        ),
     );
 }
 
-function renderSeedBiomeRow(props: DebugControlsProps, chip: ChipBuilder): NativeElement {
+function renderSeedBiomeRow(
+  props: DebugControlsProps,
+  chip: ChipBuilder,
+  includeRings: boolean,
+): NativeElement {
   const { t, state, onDispatch } = props;
   const { spec } = state;
 
-  return controlRow(t, 'Seed', [
+  const items: NativeElement[] = [
     numericStepper(t, {
       id: 'debug-seed-stepper',
       decId: 'debug-seed-dec',
@@ -176,35 +165,32 @@ function renderSeedBiomeRow(props: DebugControlsProps, chip: ChipBuilder): Nativ
         biome: b,
       }),
     ),
-    div().w(SPACE.s10),
-    chip('debug-toggle-rings', spec.rings ? 'Rings: On' : 'Rings: Off', spec.rings, {
-      type: 'toggle-rings',
-    }),
-  ]);
+  ];
+
+  if (includeRings) {
+    items.push(
+      div().w(SPACE.s10),
+      chip('debug-toggle-rings', spec.rings ? 'Rings: On' : 'Rings: Off', spec.rings, {
+        type: 'toggle-rings',
+      }),
+    );
+  }
+
+  return controlRow(t, 'Seed', items);
 }
 
-function renderContextModelRow(
-  t: UiTokens,
-  state: DebugScreenState,
-  chip: ChipBuilder,
-): NativeElement {
+function renderContextRow(t: UiTokens, state: DebugScreenState, chip: ChipBuilder): NativeElement {
   const { spec } = state;
-  return controlRow(t, 'Context', [
-    ...GENERATED_CONTEXT_PRESETS.map((c, idx) =>
+  return controlRow(
+    t,
+    'Context',
+    GENERATED_CONTEXT_PRESETS.map((c, idx) =>
       chip(`debug-ctx-${idx}`, formatContextShare(c), spec.contextShare === c, {
         type: 'set-context-share',
         contextShare: c,
       }),
     ),
-    div().w(SPACE.s10),
-    div().text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child('Model:'),
-    ...GENERATED_MODEL_SIZES.map((m, idx) =>
-      chip(`debug-model-${idx}`, formatModelSize(m), spec.modelSize === m, {
-        type: 'set-model-size',
-        modelSize: m,
-      }),
-    ),
-  ]);
+  );
 }
 
 function renderRateMoonsRow(

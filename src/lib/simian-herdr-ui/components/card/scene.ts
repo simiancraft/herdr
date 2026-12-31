@@ -16,15 +16,13 @@ export const CARD_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'card',
   title: 'Card',
   category: 'basics',
-  summary:
-    'Square glass surface with optional flush artwork, plate identity header, selectable cyan edge trigger, label-value rows, and ruled action footer.',
+  summary: 'Group a title, details, and actions in one card.',
   parts: ['root', 'art', 'identity', 'selectTrigger', 'title', 'subtitle', 'rows', 'footer'],
   scenes: [
     {
       id: 'card-art-vs-plain',
-      title: 'With Art vs Without Art',
-      description:
-        'Edge-flush artwork above a plate title band paired beside a plain glass card without artwork.',
+      title: 'Artwork',
+      description: 'Compare a card with an image and one with just a title.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -42,15 +40,15 @@ export const CARD_CATALOGUE_ENTRY: KitCatalogueEntry = {
               rows: [
                 { id: 'status', label: 'Status', value: 'Nominal' },
                 { id: 'throughput', label: 'Throughput', value: '1.8 GB/s' },
-                { id: 'queue', label: 'Queue Depth', value: '2' },
+                { id: 'queue', label: 'Queue depth', value: '2' },
               ],
             }),
             renderCard(ctx, {
               id: 'sink-card-without-art',
-              title: 'Local Build Cache',
-              subtitle: 'No artwork · glass surface',
+              title: 'Local build cache',
+              subtitle: 'Last cleared yesterday',
               rows: [
-                { id: 'hit-rate', label: 'Hit Rate', value: '94%' },
+                { id: 'hit-rate', label: 'Hit rate', value: '94%' },
                 { id: 'storage', label: 'Storage', value: '412 MB' },
                 { id: 'workers', label: 'Workers', value: '6' },
               ],
@@ -60,9 +58,8 @@ export const CARD_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'card-interactive-selected',
-      title: 'Selected & Interactive Header',
-      description:
-        'Selectable card headers expose a tab-stop button with a 2px cyan edge when selected, keeping focus framed inside the edge.',
+      title: 'Header selection',
+      description: 'Click a heading or press Enter or Space to toggle selection.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -72,8 +69,8 @@ export const CARD_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .children([
             renderCard(ctx, {
               id: 'sink-card-selectable-rest',
-              title: 'Standby Cluster',
-              subtitle: 'Click, Enter, or Space to select',
+              title: 'Standby cluster',
+              subtitle: 'North region',
               selectable: true,
               defaultSelected: false,
               rows: [
@@ -83,8 +80,8 @@ export const CARD_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderCard(ctx, {
               id: 'sink-card-selectable-active',
-              title: 'Primary Cluster',
-              subtitle: 'Selected header with cyan edge',
+              title: 'Primary cluster',
+              subtitle: 'Central region',
               selectable: true,
               defaultSelected: true,
               rows: [
@@ -94,8 +91,8 @@ export const CARD_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderCard(ctx, {
               id: 'sink-card-selectable-focused',
-              title: 'Focused Selected Cluster',
-              subtitle: 'Warm focus frame inset inside cyan edge',
+              title: 'Backup cluster',
+              subtitle: 'South region',
               selectable: true,
               defaultSelected: true,
               focused: true,
@@ -109,20 +106,19 @@ export const CARD_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'card-embedded-actions',
-      title: 'Embedded Footer Actions',
-      description:
-        'Interactive card with flush art and embedded footer buttons that own independent focus, hover, and press handlers without nested buttons.',
+      title: 'Footer actions',
+      description: 'The footer buttons work independently of the header.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderCard(ctx, {
           id: 'sink-card-embedded-actions',
           artSrc: 'mods/simian-space/galaxy.webp',
           artAlt: 'Deep field backdrop',
-          title: 'Orbital Watchdog',
-          subtitle: 'Interactive header + independent footer actions',
+          title: 'Relay monitor',
+          subtitle: 'Live status',
           selectable: true,
           defaultSelected: true,
           rows: [
-            { id: 'agents', label: 'Active Agents', value: '5' },
+            { id: 'agents', label: 'Active agents', value: '5' },
             { id: 'uptime', label: 'Uptime', value: '14h 22m' },
             { id: 'alerts', label: 'Alerts', value: '0' },
           ],
@@ -151,9 +147,8 @@ export const CARD_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'card-density',
-      title: 'Compact vs Regular Density',
-      description:
-        'Independent compact (10px inset) and regular (12px inset) spacing across header, body rows, and ruled footer.',
+      title: 'Card spacing',
+      description: 'Compare the margins around the title, rows, and footer.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -164,11 +159,11 @@ export const CARD_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .children([
             renderCard(ctx, {
               id: 'sink-card-compact',
-              title: 'Compact Telemetry',
-              subtitle: '10px inset',
+              title: 'Compact view',
+              subtitle: '10 px inset',
               density: 'compact',
               rows: [
-                { id: 'frames', label: 'Frame Time', value: '4.1 ms' },
+                { id: 'frames', label: 'Frame time', value: '4.1 ms' },
                 { id: 'memory', label: 'Heap', value: '62 MB' },
               ],
               footerZone: renderButton(ctx, {
@@ -180,11 +175,11 @@ export const CARD_CATALOGUE_ENTRY: KitCatalogueEntry = {
             }),
             renderCard(ctx, {
               id: 'sink-card-regular',
-              title: 'Regular Telemetry',
-              subtitle: '12px inset',
+              title: 'Regular view',
+              subtitle: '12 px inset',
               density: 'regular',
               rows: [
-                { id: 'frames', label: 'Frame Time', value: '4.1 ms' },
+                { id: 'frames', label: 'Frame time', value: '4.1 ms' },
                 { id: 'memory', label: 'Heap', value: '62 MB' },
               ],
               footerZone: renderButton(ctx, {

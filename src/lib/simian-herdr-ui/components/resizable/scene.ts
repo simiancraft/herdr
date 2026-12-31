@@ -7,7 +7,7 @@
 import { v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
 import { type KitRenderContext, resolveRenderEnvironment } from '../../adapter/render-part.ts';
-import type { KitTokens } from '../../skins/tokens.ts';
+import { HEADING_FONT, type KitTokens } from '../../skins/tokens.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
 import { renderResizable } from './resizable.ts';
 
@@ -15,15 +15,13 @@ export const RESIZABLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'resizable',
   title: 'Resizable',
   category: 'basics',
-  summary:
-    'Adjustable horizontal or vertical split panes with a 1px divider centered in a 10px or 12px hit strip, centered grip states, keyboard stepping, and pointer drag.',
+  summary: 'Adjust how much space each pane uses.',
   parts: ['root', 'firstPane', 'handle', 'line', 'grip', 'secondPane'],
   scenes: [
     {
       id: 'resizable-orientations',
-      title: 'Horizontal & Vertical Split Panes',
-      description:
-        'Interactive horizontal (ArrowLeft, ArrowRight, Home, End, and Enter) and vertical (ArrowUp, ArrowDown, Home, End, and Enter) split panes with drag handles.',
+      title: 'Split direction',
+      description: 'Drag the divider or use the arrow keys. Press Enter to reset.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const horizontalH = tokens.space.s32 * 4;
@@ -42,16 +40,8 @@ export const RESIZABLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 orientation: 'horizontal',
                 defaultRatio: 0.45,
                 ariaLabel: 'Resize inspector and detail panes',
-                firstPane: paneBody(
-                  tokens,
-                  'Navigation',
-                  'Use ArrowLeft, ArrowRight, Home, End, Enter, or drag the 2x20 grip.',
-                ),
-                secondPane: paneBody(
-                  tokens,
-                  'Workspace Detail',
-                  'Adjacent pane grows and shrinks cleanly while the divider stays legible.',
-                ),
+                firstPane: paneBody(tokens, 'Navigation', 'Use Left and Right.'),
+                secondPane: paneBody(tokens, 'Workspace', 'Double-click to reset.'),
               }),
             ),
             frameSplit(
@@ -63,16 +53,8 @@ export const RESIZABLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 orientation: 'vertical',
                 defaultRatio: 0.5,
                 ariaLabel: 'Resize editor and output panes',
-                firstPane: paneBody(
-                  tokens,
-                  'Primary Output',
-                  'Vertical split uses a 20x2 grip with ArrowUp, ArrowDown, Home, End, and Enter.',
-                ),
-                secondPane: paneBody(
-                  tokens,
-                  'Diagnostics Stream',
-                  'Bottom pane retains padding and clipping across all split positions.',
-                ),
+                firstPane: paneBody(tokens, 'Output', 'Use Up and Down.'),
+                secondPane: paneBody(tokens, 'Diagnostics', 'No warnings.'),
               }),
             ),
           ]);
@@ -80,9 +62,8 @@ export const RESIZABLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'resizable-bounds',
-      title: 'Min & Max Bounds Legibility',
-      description:
-        'Minimum (20%) and maximum (80%) ratio bounds keep the divider visible and prevent the centered grip from covering pane text.',
+      title: 'Limits',
+      description: 'Compare the same panes at each end of the range.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const boxH = tokens.space.s32 * 3 + tokens.space.s16;
@@ -102,16 +83,8 @@ export const RESIZABLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 minRatio: 0.2,
                 maxRatio: 0.8,
                 ariaLabel: 'Minimum bound split',
-                firstPane: paneBody(
-                  tokens,
-                  'Min 20% Pane',
-                  'Inset text stays clear of the divider hit strip.',
-                ),
-                secondPane: paneBody(
-                  tokens,
-                  'Expanded 80% Pane',
-                  'Grip remains centered inside its own 12px hit strip without covering text.',
-                ),
+                firstPane: paneBody(tokens, 'Files', '20%'),
+                secondPane: paneBody(tokens, 'Editor', '80%'),
               }),
             ),
             frameSplit(
@@ -125,16 +98,8 @@ export const RESIZABLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 minRatio: 0.2,
                 maxRatio: 0.8,
                 ariaLabel: 'Maximum bound split',
-                firstPane: paneBody(
-                  tokens,
-                  'Expanded 80% Pane',
-                  'Longer content clips cleanly inside the pane bounds before the divider.',
-                ),
-                secondPane: paneBody(
-                  tokens,
-                  'Max 20% Trailing Pane',
-                  'Divider stays crisp and clear of trailing copy.',
-                ),
+                firstPane: paneBody(tokens, 'Files', '80%'),
+                secondPane: paneBody(tokens, 'Editor', '20%'),
               }),
             ),
           ]);
@@ -142,9 +107,8 @@ export const RESIZABLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'resizable-states',
-      title: 'Focused, Active & Disabled Handles',
-      description:
-        'Warm focus frame outlines the handle only, active drag tints the grip cyan, and disabled state mutes the divider and handle.',
+      title: 'Handle states',
+      description: 'Compare keyboard focus, dragging, and a locked split.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const boxH = tokens.space.s32 * 3;
@@ -162,16 +126,8 @@ export const RESIZABLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 defaultRatio: 0.5,
                 focused: true,
                 ariaLabel: 'Focused divider handle',
-                firstPane: paneBody(
-                  tokens,
-                  'Focused Handle',
-                  'Warm focus frame wraps handle only.',
-                ),
-                secondPane: paneBody(
-                  tokens,
-                  'Adjacent Pane',
-                  'Panes remain unframed during focus.',
-                ),
+                firstPane: paneBody(tokens, 'Focused', 'Try the arrow keys.'),
+                secondPane: paneBody(tokens, 'Preview', 'Ready'),
               }),
             ),
             frameSplit(
@@ -183,12 +139,8 @@ export const RESIZABLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 defaultRatio: 0.5,
                 pressed: true,
                 ariaLabel: 'Active dragging divider handle',
-                firstPane: paneBody(
-                  tokens,
-                  'Active Press',
-                  'Grip shifts to accent cyan during drag.',
-                ),
-                secondPane: paneBody(tokens, 'Live Target', 'Ratio tracks pointer movement.'),
+                firstPane: paneBody(tokens, 'Dragging', 'Move the divider.'),
+                secondPane: paneBody(tokens, 'Preview', 'Updating'),
               }),
             ),
             frameSplit(
@@ -200,12 +152,8 @@ export const RESIZABLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 defaultRatio: 0.5,
                 disabled: true,
                 ariaLabel: 'Disabled divider handle',
-                firstPane: paneBody(
-                  tokens,
-                  'Disabled Split',
-                  'Muted divider and non-interactive grip.',
-                ),
-                secondPane: paneBody(tokens, 'Locked Layout', 'Preserves current pane ratio.'),
+                firstPane: paneBody(tokens, 'Locked', 'Resizing is off.'),
+                secondPane: paneBody(tokens, 'Preview', 'Paused'),
               }),
             ),
           ]);
@@ -213,9 +161,8 @@ export const RESIZABLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'resizable-density',
-      title: 'Compact vs Regular Density',
-      description:
-        'Compares the 10px compact hit strip and insets against the 12px regular hit strip and insets.',
+      title: 'Compact and regular',
+      description: 'Compare the space around each divider.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const boxH = tokens.space.s32 * 3;
@@ -233,16 +180,8 @@ export const RESIZABLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 density: 'compact',
                 defaultRatio: 0.5,
                 ariaLabel: 'Compact split panes',
-                firstPane: paneBody(
-                  tokens,
-                  'Compact (10px hit strip)',
-                  'Compact 10px pane insets.',
-                ),
-                secondPane: paneBody(
-                  tokens,
-                  'Compact Trailing',
-                  'Centered 1px rule and 2x20 grip.',
-                ),
+                firstPane: paneBody(tokens, 'Compact', '10 px handle'),
+                secondPane: paneBody(tokens, 'Preview', '10 px inset'),
               }),
             ),
             frameSplit(
@@ -254,16 +193,8 @@ export const RESIZABLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 density: 'regular',
                 defaultRatio: 0.5,
                 ariaLabel: 'Regular split panes',
-                firstPane: paneBody(
-                  tokens,
-                  'Regular (12px hit strip)',
-                  'Regular 12px pane insets.',
-                ),
-                secondPane: paneBody(
-                  tokens,
-                  'Regular Trailing',
-                  'Centered 1px rule and 2x20 grip.',
-                ),
+                firstPane: paneBody(tokens, 'Regular', '12 px handle'),
+                secondPane: paneBody(tokens, 'Preview', '12 px inset'),
               }),
             ),
           ]);
@@ -297,6 +228,7 @@ function paneBody(t: KitTokens, title: string, detail: string): NativeElement {
     .children([
       div()
         .truncate()
+        .font_family(HEADING_FONT)
         .text_size(t.fontSize.title)
         .font_weight(t.fontWeight.semibold)
         .text_color(t.colors.foreground)

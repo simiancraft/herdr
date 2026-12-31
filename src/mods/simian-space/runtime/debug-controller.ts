@@ -27,7 +27,6 @@ import {
   type LiveSphereSizePx,
   nowPerfMs,
 } from '../model/body/spec.ts';
-import { formatPngEncoderSummary, getPngEncoderDiagnostics } from '../model/body/zlib-codec.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import { renderDebugTab } from '../views/debug/index.ts';
 import type { LiveSphereTelemetry } from '../views/debug/parts/live-sphere-stage.ts';
@@ -72,7 +71,6 @@ export class DebugController {
   private stressPaths: readonly string[] = [];
   private loading = false;
   private error: string | null = null;
-  private surfaceGenCount = 0;
   private requestSeq = 0;
 
   private liveMap: EquirectangularDiffuseMap | null = null;
@@ -137,7 +135,6 @@ export class DebugController {
         const bundle = await this.bodyAssetStore.prepareForSpec({ seed, biome, rings }, yieldTurn);
         if (seq !== this.requestSeq) return;
         this.bundle = bundle;
-        this.surfaceGenCount += 1;
         this.loading = false;
 
         if (this.stressPaths.length === 0) {
@@ -197,10 +194,7 @@ export class DebugController {
       liveFlatMapPath: this.liveFlatMapPath,
       liveTelemetry: this.liveTelemetry,
       liveMapBuilding: this.liveMapBuilding,
-      loading: this.loading,
       error: this.error,
-      encoderSummary: formatPngEncoderSummary(getPngEncoderDiagnostics()),
-      surfaceGenCount: this.surfaceGenCount,
       reducedMotion,
       fpsMonitorZone: this.state.showFps ? fps_monitor() : null,
       onDispatch: (action, actionCx) => this.handleAction(action, actionCx),

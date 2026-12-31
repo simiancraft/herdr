@@ -1,9 +1,10 @@
 /**
  * Behavioral unit tests for the Debug screen (`views/debug/index.ts`, `layout.ts`,
- * `parts/controls.ts`, `parts/showcase.ts`, `parts/orbit-stage.ts`, `parts/stress.ts`).
+ * `parts/controls.ts`, `parts/svg-planet.ts`, `parts/orbit-stage.ts`, `parts/stress.ts`).
  */
 
 import { describe, expect, test } from 'bun:test';
+import { SVG_PLANET_ASSETS } from '../../../../../src/mods/simian-space/model/assets.ts';
 import {
   createInitialDebugState,
   type DebugAction,
@@ -41,9 +42,9 @@ const { debugScreenLayout } = await importMod<{
 const { renderDebugTab } = await importMod<{
   renderDebugTab: (props: Record<string, unknown>) => RecordedNode;
 }>('views/debug/index.ts');
-const { renderDebugShowcase } = await importMod<{
-  renderDebugShowcase: (props: Record<string, unknown>) => RecordedNode;
-}>('views/debug/parts/showcase.ts');
+const { renderDebugSvgPlanet } = await importMod<{
+  renderDebugSvgPlanet: (props: Record<string, unknown>) => RecordedNode;
+}>('views/debug/parts/svg-planet.ts');
 const { renderDebugOrbitStage } = await importMod<{
   renderDebugOrbitStage: (props: Record<string, unknown>) => RecordedNode;
 }>('views/debug/parts/orbit-stage.ts');
@@ -137,45 +138,64 @@ describe('views/debug screen', () => {
     expect(findById(withOptional, 'z-fps')).not.toBeNull();
   });
 
-  test('renderDebugTab switches sections, displays error alert, and dispatches controls including numericStepper', () => {
+  test('renderDebugTab switches sections, shows only context-relevant controls, and removes encoder banner', () => {
     const t = uiTokens();
     const bundle = makeBundle();
-    const actions: DebugAction[] = [];
     const baseState: DebugScreenState = createInitialDebugState();
 
-    const bodiesRoot = measureRender(() =>
+    const svgRoot = measureRender(() =>
       renderDebugTab({
         t,
-        state: { ...baseState, section: 'bodies' },
+        state: { ...baseState, section: 'svg-planet' },
         bundle,
         stressSurfacePaths: [],
-        loading: false,
         error: 'PNG generation failed',
-        encoderSummary: 'PNG encoder: stored',
-        surfaceGenCount: 2,
+        reducedMotion: false,
+        fpsMonitorZone: null,
+        onDispatch: () => {},
+      }),
+    ).result;
+
+    const errorAlert = findById(svgRoot, 'debug-error-alert');
+    expect(errorAlert).not.toBeNull();
+    expect(collectText(errorAlert as RecordedNode)).toContain('PNG generation failed');
+    expect(findById(svgRoot, 'debug-encoder-status')).toBeNull();
+    expect(findById(svgRoot, 'debug-svg-planet-256')).not.toBeNull();
+    expect(findById(svgRoot, 'debug-section-tabs')).not.toBeNull();
+    expect(findById(svgRoot, 'debug-seed-stepper')).toBeNull();
+
+    const tabText = collectText(findById(svgRoot, 'debug-section-tabs') as RecordedNode).join(' ');
+    expect(tabText).toContain('1. SVG planet');
+    expect(tabText).toContain('2. Live sphere');
+    expect(tabText).toContain('3. Moons & Orbits');
+    expect(tabText).toContain('4. Load test');
+
+    const actions: DebugAction[] = [];
+    const motionRoot = measureRender(() =>
+      renderDebugTab({
+        t,
+        state: { ...baseState, section: 'motion', moonCount: 3 },
+        bundle,
+        stressSurfacePaths: [],
+        error: null,
         reducedMotion: false,
         fpsMonitorZone: null,
         onDispatch: (action: DebugAction) => actions.push(action),
       }),
     ).result;
+    expect(findById(motionRoot, 'debug-error-alert')).toBeNull();
+    expect(findById(motionRoot, 'debug-orbit-stage')).not.toBeNull();
+    expect(findById(motionRoot, 'debug-seed-stepper')).not.toBeNull();
 
-    const errorAlert = findById(bodiesRoot, 'debug-error-alert');
-    expect(errorAlert).not.toBeNull();
-    expect(collectText(errorAlert as RecordedNode)).toContain('PNG generation failed');
-    expect(findById(bodiesRoot, 'debug-size-256')).not.toBeNull();
-    expect(findById(bodiesRoot, 'debug-section-tabs')).not.toBeNull();
-    expect(findById(bodiesRoot, 'debug-seed-stepper')).not.toBeNull();
-
-    findById(bodiesRoot, 'debug-seed-dec')?.onClick?.({}, FAKE_CX);
-    findById(bodiesRoot, 'debug-seed-inc')?.onClick?.({}, FAKE_CX);
-    findById(bodiesRoot, 'debug-sec-motion')?.onClick?.({}, FAKE_CX);
-    findById(bodiesRoot, 'debug-biome-ocean')?.onClick?.({}, FAKE_CX);
-    findById(bodiesRoot, 'debug-ctx-0')?.onClick?.({}, FAKE_CX);
-    findById(bodiesRoot, 'debug-model-0')?.onClick?.({}, FAKE_CX);
-    findById(bodiesRoot, 'debug-rate-0')?.onClick?.({}, FAKE_CX);
-    findById(bodiesRoot, 'debug-moons-3')?.onClick?.({}, FAKE_CX);
-    findById(bodiesRoot, 'debug-toggle-rings')?.onClick?.({}, FAKE_CX);
-    findById(bodiesRoot, 'debug-toggle-fps')?.onClick?.({}, FAKE_CX);
+    findById(motionRoot, 'debug-seed-dec')?.onClick?.({}, FAKE_CX);
+    findById(motionRoot, 'debug-seed-inc')?.onClick?.({}, FAKE_CX);
+    findById(motionRoot, 'debug-sec-svg-planet')?.onClick?.({}, FAKE_CX);
+    findById(motionRoot, 'debug-biome-ocean')?.onClick?.({}, FAKE_CX);
+    findById(motionRoot, 'debug-ctx-0')?.onClick?.({}, FAKE_CX);
+    findById(motionRoot, 'debug-rate-0')?.onClick?.({}, FAKE_CX);
+    findById(motionRoot, 'debug-moons-3')?.onClick?.({}, FAKE_CX);
+    findById(motionRoot, 'debug-toggle-rings')?.onClick?.({}, FAKE_CX);
+    findById(motionRoot, 'debug-toggle-fps')?.onClick?.({}, FAKE_CX);
 
     expect(actions.map((a) => a.type)).toEqual([
       'step-seed',
@@ -183,7 +203,6 @@ describe('views/debug screen', () => {
       'set-section',
       'set-biome',
       'set-context-share',
-      'set-model-size',
       'set-token-rate',
       'set-moon-count',
       'toggle-rings',
@@ -192,24 +211,6 @@ describe('views/debug screen', () => {
     expect(actions[0]).toEqual({ type: 'step-seed', delta: -1 });
     expect(actions[1]).toEqual({ type: 'step-seed', delta: 1 });
 
-    const motionRoot = measureRender(() =>
-      renderDebugTab({
-        t,
-        state: { ...baseState, section: 'motion', moonCount: 3 },
-        bundle,
-        stressSurfacePaths: [],
-        loading: false,
-        error: null,
-        encoderSummary: 'PNG encoder: stored',
-        surfaceGenCount: 1,
-        reducedMotion: false,
-        fpsMonitorZone: null,
-        onDispatch: () => {},
-      }),
-    ).result;
-    expect(findById(motionRoot, 'debug-error-alert')).toBeNull();
-    expect(findById(motionRoot, 'debug-orbit-stage')).not.toBeNull();
-
     const stressActions: DebugAction[] = [];
     const stressRoot = measureRender(() =>
       renderDebugTab({
@@ -217,10 +218,7 @@ describe('views/debug screen', () => {
         state: { ...baseState, section: 'stress', stressCount: 20, stressPulse: true },
         bundle,
         stressSurfacePaths: [bundle.pixels[32].surface],
-        loading: false,
         error: null,
-        encoderSummary: 'PNG encoder: stored',
-        surfaceGenCount: 1,
         reducedMotion: false,
         fpsMonitorZone: null,
         onDispatch: (action: DebugAction) => stressActions.push(action),
@@ -229,6 +227,7 @@ describe('views/debug screen', () => {
     const grid = findById(stressRoot, 'debug-stress-grid') as RecordedNode;
     expect(grid).not.toBeNull();
     expect(grid.childNodes.length).toBe(20);
+    expect(findById(stressRoot, 'debug-stress-svg-slot')).not.toBeNull();
 
     findById(stressRoot, 'debug-stress-200')?.onClick?.({}, FAKE_CX);
     findById(stressRoot, 'debug-stress-pulse')?.onClick?.({}, FAKE_CX);
@@ -243,10 +242,7 @@ describe('views/debug screen', () => {
         state: { ...baseState, section: 'stress', stressCount: 1, stressPulse: false },
         bundle: null,
         stressSurfacePaths: [],
-        loading: true,
         error: null,
-        encoderSummary: 'PNG encoder: stored',
-        surfaceGenCount: 0,
         reducedMotion: false,
         fpsMonitorZone: null,
         onDispatch: () => {},
@@ -255,11 +251,11 @@ describe('views/debug screen', () => {
     expect(collectText(pendingStressRoot)).toContain('Measuring real-host timings...');
   });
 
-  test('renderDebugShowcase renders all four size cards and all five not-reported cards', () => {
+  test('renderDebugSvgPlanet renders 256, 96, and 32 px SVG reference cards beside computed bodies', () => {
     const t = uiTokens();
     const bundle = makeBundle();
     const root = measureRender(() =>
-      renderDebugShowcase({
+      renderDebugSvgPlanet({
         t,
         spec: { ...DEFAULT_GENERATED_BODY_SPEC, rings: true },
         bundle,
@@ -267,20 +263,16 @@ describe('views/debug screen', () => {
       }),
     ).result;
 
-    for (const size of GENERATED_BODY_SIZES) {
-      const cardEl = findById(root, `debug-size-${size}`);
-      expect(cardEl).not.toBeNull();
-      expect(collectText(cardEl as RecordedNode).join(' ')).toContain(`${size} px`);
-    }
+    for (const size of [256, 96, 32] as const) {
+      const svgCard = findById(root, `debug-svg-planet-${size}`) as RecordedNode;
+      expect(svgCard).not.toBeNull();
+      expect(collectText(svgCard).join(' ')).toContain(`${size} px`);
+      const images = findNodes(svgCard, (n) => n.kind === 'image');
+      expect(images.map((n) => n.srcPath)).toContain(SVG_PLANET_ASSETS[size]);
 
-    for (const id of [
-      'debug-nr-baseline',
-      'debug-nr-clear',
-      'debug-nr-context',
-      'debug-nr-model',
-      'debug-nr-both',
-    ]) {
-      expect(findById(root, id)).not.toBeNull();
+      const compCard = findById(root, `debug-computed-compare-${size}`) as RecordedNode;
+      expect(compCard).not.toBeNull();
+      expect(collectText(compCard).join(' ')).toContain(`${size} px`);
     }
   });
 
@@ -391,10 +383,7 @@ describe('views/debug screen', () => {
           displayAngleDeg: 57,
         },
         liveMapBuilding: false,
-        loading: false,
         error: null,
-        encoderSummary: 'PNG encoder: host deflate',
-        surfaceGenCount: 1,
         reducedMotion: false,
         fpsMonitorZone: null,
         onDispatch: (action: DebugAction) => actions.push(action),
@@ -439,10 +428,7 @@ describe('views/debug screen', () => {
         liveGlowOverlayPath: 'data/simian-space/bodies/glow-verdant-256.pam',
         liveFlatMapPath: 'data/simian-space/live/map-verdant_s42_256x128-v1.pam',
         liveMapBuilding: false,
-        loading: false,
         error: null,
-        encoderSummary: 'PNG encoder: host deflate',
-        surfaceGenCount: 1,
         reducedMotion: false,
         fpsMonitorZone: null,
         onDispatch: () => {},

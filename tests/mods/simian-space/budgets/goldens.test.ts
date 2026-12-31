@@ -255,20 +255,20 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
     'a4255bf8f70f4eefb153eb57b69551969b15fd3b7550ca83ab8a4b74ac9d1d1f',
   ],
   [
-    'Debug screen: Bodies & Not Reported (1280px)',
-    '6957f6b68f344882338189d22f9f9c5e543f9d1cc088408bf2aac0f21e8ec9d1',
+    'Debug screen: SVG planet (256/96/32 px, 1280px)',
+    'f8d4b3bd73711007bad7ec05f425e40813b7aa4e7eb1243f5b55fba7e05ce8e3',
   ],
   [
     'Debug screen: Motion & Orbits (6 moons, 1280px)',
-    '81e3584253f6a2e449d38cb7cf535ef5046638bf86e6aafea641bdfc038cc862',
+    '0b0911b646441222afb354451222f11507b73ea27f3e7d3871e2cc45b683eab6',
   ],
   [
     'Debug screen: Stress 20 bodies (1280px)',
-    'ead258f1cfb211351c747e9e860bdbb27986d6a2fababd325a5d601ad3803a8f',
+    'cb2ab64ce2421c8df5f1afde8eb3261680d8fa7485216ce02e9a5b103f000fe9',
   ],
   [
     'Debug screen: Live sphere (256 px, 1280px)',
-    '8b83506d15f458ed9f897a998b55acaccc3eb45c50b2ad37594f18684a150f26',
+    '2a3a6cec9673ce4db0baab9a2d6a1c5e7fcf19e7d8b907ef0f182ba4f383309b',
   ],
   [
     'Gallery: generatedBody variants',
