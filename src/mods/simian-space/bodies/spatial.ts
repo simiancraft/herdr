@@ -46,7 +46,7 @@ export interface SpatialProps {
   hoveredMessage?: string | null;
   visibleMessage?: (id: string) => void;
   orbitPhase: (body: Body) => number;
-  planet: (body: Body, size: number) => NativeElement;
+  planet: (body: Body, size: number, helpers?: readonly Body[]) => NativeElement;
   reveal: SelectionTarget | null;
   showOther: (target: SelectionTarget, cx: Context) => void;
   select: (target: SelectionTarget, cx: Context) => void;
@@ -56,8 +56,10 @@ export interface SpatialProps {
 
 import { div, image, svg } from 'gpui-kit';
 import { ART } from '../model/assets.ts';
+import { mapOrbitPeriod } from '../model/body/orbit-rate.ts';
 import { bodyLabel } from '../model/format/agent.ts';
-import { RULE } from '../ui/tokens.ts';
+import { STATUS_PRESENTATION } from '../model/presentation.ts';
+import { RULE, toneColor } from '../ui/tokens.ts';
 
 export interface WorldPictures {
   lookup: (
@@ -82,26 +84,35 @@ export function drawWorld(
   zone: string,
   animated: boolean,
   selected = false,
+  helpers?: readonly Body[],
 ) {
   const size = Math.max(4, Math.round(diameter));
-  const picture = worlds.lookup(body, animated, pictureTier(size), selected, size);
+  // Keep the planet texture budget stable across Tree zoom levels.
+  const tier =
+    zone === 'tree' && body.role === 'planet'
+      ? 96
+      : zone === 'detail' && size >= 96
+        ? 256
+        : pictureTier(size);
+  const picture = worlds.lookup(body, animated, tier, selected, size);
   const motion = picture.motion;
   const path = motion?.path ?? picture.path;
   const disk = div().relative().size(size).flex_none().accessibility_label(bodyLabel(body));
-  if (body.moonIds.length > 0)
-    disk.child(
-      svg(ART.orbit)
-        .absolute()
-        .left(-size * 0.12)
-        .top(-size * 0.12)
-        .size(size * 1.24)
-        .text_color(t.cyanMuted),
-    );
+  if (body.moonIds.length > 0) disk.child(orbitLayer(ART.orbit, size).text_color(t.cyanMuted));
   if (path) disk.child(image(path).size(size));
   else
     disk.child(
       div().size(size).rounded_full().border(RULE.hairline).border_color(t.textMuted).bg(t.cardBg),
     );
+  if (helpers) {
+    for (const [i, moon] of helpers.entries()) {
+      const marker = orbitLayer(`mods/simian-space/satellite-${i}.svg`, size).text_color(
+        toneColor(t, STATUS_PRESENTATION[moon.status].tone),
+      );
+      const period = animated ? mapOrbitPeriod(moon) : null;
+      disk.child(period === null ? marker : marker.spin(Math.round(period)));
+    }
+  }
   if (motion)
     for (const frame of motion.pending) {
       disk.child(
@@ -119,6 +130,16 @@ export function drawWorld(
     }
   return disk;
 }
+
+/** Ring and satellite masks share a center and the same radius in their SVG viewboxes. */
+function orbitLayer(source: string, diameter: number) {
+  return svg(source)
+    .absolute()
+    .left(-diameter * 0.12)
+    .top(-diameter * 0.12)
+    .size(diameter * 1.24);
+}
+
 function pictureTier(diameter: number): 32 | 96 | 256 {
   return diameter <= 32 ? 32 : diameter <= 100 ? 96 : 256;
 }

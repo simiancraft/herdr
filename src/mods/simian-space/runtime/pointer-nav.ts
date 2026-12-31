@@ -1,4 +1,5 @@
-import type { Context, MouseButtonEvent } from 'gpui-kit';
+import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
+import { CLICK_DRAG_THRESHOLD_PX } from '../../../lib/simian-herdr-ui/behaviors/click-gesture.ts';
 import type { PointerPoint, RepeatClickKind, RepeatClickState } from '../model/nav/click.ts';
 import {
   matchSamePositionDoubleClick,
@@ -27,6 +28,29 @@ export class PointerClickTracker {
   private lastEntityClick: RepeatClickState | null = null;
   private lastPointerDown: PointerPoint | null = null;
   private suppressNextClick = false;
+  private pendingTreeClick: NavAction | null = null;
+
+  // Opening the inspector can move the card between clicks. Track the second
+  // press across the window, but cancel it if the pointer starts a pan.
+  trackTreeRelease(el: NativeElement, dispatch: (action: NavAction, cx: Context) => void) {
+    const cancelDrag = (point: PointerPoint) => {
+      const down = this.lastPointerDown;
+      if (
+        this.pendingTreeClick &&
+        down &&
+        Math.hypot(point.x - down.x, point.y - down.y) >= CLICK_DRAG_THRESHOLD_PX
+      )
+        this.pendingTreeClick = null;
+    };
+    return el
+      .on_window_mouse_move((e) => cancelDrag(e.position))
+      .on_window_mouse_up('left', (e, cx) => {
+        cancelDrag(e.position);
+        const pending = this.pendingTreeClick;
+        this.pendingTreeClick = null;
+        if (pending) dispatch(pending, cx);
+      });
+  }
 
   resetSuppression(): void {
     this.suppressNextClick = false;
@@ -34,6 +58,7 @@ export class PointerClickTracker {
 
   clearOnNavAction(actionType: NavAction['type']): void {
     if (CLICK_RESET_ACTIONS.has(actionType)) {
+      this.pendingTreeClick = null;
       this.lastEntityClick = null;
     }
   }
@@ -51,9 +76,11 @@ export class PointerClickTracker {
     onPointerDown: () => boolean,
     getIndex: () => SnapshotIndex,
     dispatch: (action: NavAction, cx: Context) => void,
+    tree = false,
   ): void {
     const pos: PointerPoint = { x: event.position.x, y: event.position.y };
     this.lastPointerDown = pos;
+    this.pendingTreeClick = null;
     this.suppressNextClick = false;
     const hidMark = onPointerDown();
 
@@ -68,7 +95,9 @@ export class PointerClickTracker {
       this.lastEntityClick = null;
       this.suppressNextClick = true;
       cx.stop_propagation();
-      dispatch(resolveEntityZoomAction(matched.kind, matched.targetId, getIndex()), cx);
+      const action = resolveEntityZoomAction(matched.kind, matched.targetId, getIndex(), tree);
+      if (tree && matched.kind === 'body') this.pendingTreeClick = action;
+      else dispatch(action, cx);
       return;
     }
     if (hidMark) {
@@ -83,6 +112,7 @@ export class PointerClickTracker {
     cx: Context,
     getIndex: () => SnapshotIndex,
     dispatch: (action: NavAction, cx: Context) => void,
+    tree = false,
   ): void {
     if (this.suppressNextClick) return;
     const outcome = resolveRepeatClick(
@@ -97,7 +127,7 @@ export class PointerClickTracker {
     this.lastEntityClick = outcome.nextState;
 
     if (outcome.shouldZoom) {
-      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex()), cx);
+      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex(), tree), cx);
       return;
     }
     if (kind === 'machine') {
@@ -117,7 +147,14 @@ function resolveEntityZoomAction(
   kind: RepeatClickKind,
   targetId: string,
   index: SnapshotIndex,
+  tree: boolean,
 ): NavAction {
+  if (tree && kind === 'body') {
+    const body = index.bodyById.get(targetId);
+    return body
+      ? { type: 'zoom-system', systemId: body.systemId, bodyId: body.id }
+      : { type: 'close-inspector' };
+  }
   if (kind === 'machine') {
     const machine = index.machineById.get(targetId);
     return machine?.connection === 'connected'

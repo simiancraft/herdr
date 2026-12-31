@@ -1124,9 +1124,9 @@ function stringifyWireRecord(record) {
   const spanStates = [];
   const seenAtSpanStart = [];
   for (let i = 0; i < record.spans.length; i += 1) {
-    const span3 = record.spans[i];
-    if (span3 !== void 0 && !spanIndexByStart.has(span3.startMs)) {
-      spanIndexByStart.set(span3.startMs, i);
+    const span2 = record.spans[i];
+    if (span2 !== void 0 && !spanIndexByStart.has(span2.startMs)) {
+      spanIndexByStart.set(span2.startMs, i);
     }
     spanStates.push([]);
     seenAtSpanStart.push(/* @__PURE__ */ new Set());
@@ -1768,13 +1768,13 @@ function sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep) {
   const cutMs = firstKept.atMs;
   const cutSpans = [];
   let splitSpan = null;
-  for (const span3 of coalescedSpans) {
-    if (span3.endMs < cutMs) continue;
-    if (span3.startMs <= cutMs) {
-      splitSpan = span3;
-      cutSpans.push({ startMs: cutMs, endMs: span3.endMs });
+  for (const span2 of coalescedSpans) {
+    if (span2.endMs < cutMs) continue;
+    if (span2.startMs <= cutMs) {
+      splitSpan = span2;
+      cutSpans.push({ startMs: cutMs, endMs: span2.endMs });
     } else {
-      cutSpans.push(span3);
+      cutSpans.push(span2);
     }
   }
   if (splitSpan === null) {
@@ -1825,15 +1825,15 @@ function sliceChangesAndSpans(coalescedSpans, dedupedChanges, keep) {
 function coalesceSpans(raw) {
   const valid = raw.filter((s) => isValidEpochMs(s.startMs) && isValidEpochMs(s.endMs) && s.endMs >= s.startMs).sort((x, y) => x.startMs - y.startMs || x.endMs - y.endMs);
   const out = [];
-  for (const span3 of valid) {
+  for (const span2 of valid) {
     const prev = out[out.length - 1];
-    if (prev !== void 0 && span3.startMs <= prev.endMs + SPAN_MERGE_EPSILON_MS) {
+    if (prev !== void 0 && span2.startMs <= prev.endMs + SPAN_MERGE_EPSILON_MS) {
       out[out.length - 1] = {
         startMs: prev.startMs,
-        endMs: Math.max(prev.endMs, span3.endMs)
+        endMs: Math.max(prev.endMs, span2.endMs)
       };
     } else {
-      out.push({ startMs: span3.startMs, endMs: span3.endMs });
+      out.push({ startMs: span2.startMs, endMs: span2.endMs });
     }
   }
   return out;
@@ -2099,12 +2099,12 @@ function collectObservedSpansByMachine(spans, changes) {
   }
   for (const machine of remoteMachines) {
     const activeSpans = [];
-    for (const span3 of spans) {
+    for (const span2 of spans) {
       const hasSighting = changes.some(
-        (c) => c.agent.machine === machine && c.atMs >= span3.startMs && c.atMs <= span3.endMs
+        (c) => c.agent.machine === machine && c.atMs >= span2.startMs && c.atMs <= span2.endMs
       );
       if (hasSighting) {
-        activeSpans.push(span3);
+        activeSpans.push(span2);
       }
     }
     byMachine.set(machine, activeSpans);
@@ -2129,11 +2129,11 @@ function collectObservedTurnTimesByTerminal(spans, changes) {
       termTimes = [];
       out.set(termKey, termTimes);
     }
-    for (const span3 of spans) {
+    for (const span2 of spans) {
       let prevState = null;
       let prevTurn = null;
       for (const change of agentChanges) {
-        if (change.atMs < span3.startMs || change.atMs > span3.endMs) continue;
+        if (change.atMs < span2.startMs || change.atMs > span2.endMs) continue;
         if (didCompleteTurnOnObservedChange(prevState, prevTurn, change)) {
           termTimes.push(change.atMs);
         }
@@ -2155,8 +2155,8 @@ function didCompleteTurnOnObservedChange(prevState, prevTurn, change) {
   return prevState === "working" && change.to === "working" && prevTurn !== null && change.turn !== null && change.turn > prevTurn;
 }
 function isTimestampInsideSpans(atMs, spans) {
-  for (const span3 of spans) {
-    if (atMs >= span3.startMs && atMs <= span3.endMs) {
+  for (const span2 of spans) {
+    if (atMs >= span2.startMs && atMs <= span2.endMs) {
       return true;
     }
   }
@@ -3208,6 +3208,9 @@ function isListInspectorOpen(state) {
 function canNavigateBack(state) {
   return isListInspectorOpen(state) || state.history.length > 0;
 }
+function systemFromTree(state) {
+  return state.camera.tab === "universe" && state.camera.scale === "system" && state.history.at(-1)?.camera.tab === "tree";
+}
 function defaultCameraForTab(tab) {
   switch (tab) {
     case "universe":
@@ -3480,10 +3483,10 @@ var COMPACT_FAMILY_BANNER_MAX_W = 600;
 function isCompactFamilyBanner(canvasWidth) {
   return canvasWidth < COMPACT_FAMILY_BANNER_MAX_W;
 }
-function formatFamilyBannerText(family2, currentRepository, ambiguousNumbers, compact = false) {
-  const count = family2.childIssueIds.length;
+function formatFamilyBannerText(family, currentRepository, ambiguousNumbers, compact = false) {
+  const count = family.childIssueIds.length;
   const childWord = count === 1 ? "child" : "children";
-  const ref = formatCardRefLabel(family2.familyKey, currentRepository, ambiguousNumbers);
+  const ref = formatCardRefLabel(family.familyKey, currentRepository, ambiguousNumbers);
   if (compact) {
     return `⑂ Parent ${ref} · ${count} ${childWord}`;
   }
@@ -3540,18 +3543,18 @@ function resolveCardBlockers(card3, cardByKey, ambiguousNumbers) {
 function computeFamily(factory, familyKey) {
   const normalizedKey = familyKey.trim().toLowerCase();
   const parsedRef = parseCardRefKey(normalizedKey);
-  const parentCard = factory.cards.find((card3) => cardIdentityKey(card3) === normalizedKey) ?? null;
-  const parentIssueId = parentCard ? parentCard.id : null;
-  const parentStationId = parentCard ? parentCard.stationId : null;
+  const parentCard2 = factory.cards.find((card3) => cardIdentityKey(card3) === normalizedKey) ?? null;
+  const parentIssueId = parentCard2 ? parentCard2.id : null;
+  const parentStationId = parentCard2 ? parentCard2.stationId : null;
   const parentChildKeys = new Set(
-    parentCard ? parentCard.childKeys.map((k) => k.trim().toLowerCase()) : []
+    parentCard2 ? parentCard2.childKeys.map((k) => k.trim().toLowerCase()) : []
   );
   const childIssueIds = [];
   const childIssueIdSet = /* @__PURE__ */ new Set();
   const childCards = [];
   for (const card3 of factory.cards) {
     const key = cardIdentityKey(card3);
-    if (parentCard !== null && card3.id === parentCard.id) continue;
+    if (parentCard2 !== null && card3.id === parentCard2.id) continue;
     if (key !== null && key === normalizedKey) continue;
     const matchesByParentField = cardParentKey(card3) === normalizedKey;
     const matchesByParentList = key !== null && parentChildKeys.has(key);
@@ -3562,8 +3565,8 @@ function computeFamily(factory, familyKey) {
     }
   }
   const blockingSet = /* @__PURE__ */ new Set();
-  if (parentCard !== null) {
-    for (const blocker of parentCard.blockedByKeys) {
+  if (parentCard2 !== null) {
+    for (const blocker of parentCard2.blockedByKeys) {
       blockingSet.add(blocker);
     }
   }
@@ -3581,7 +3584,7 @@ function computeFamily(factory, familyKey) {
         highlighted += 1;
       }
     }
-    const containsParent = parentCard !== null && parentStationId === station.id;
+    const containsParent = parentCard2 !== null && parentStationId === station.id;
     if (highlighted > 0 || containsParent) {
       byStation.push({
         stationId: station.id,
@@ -3598,7 +3601,7 @@ function computeFamily(factory, familyKey) {
       unclassifiedHighlighted += 1;
     }
   }
-  const unclassifiedContainsParent = parentCard !== null && parentStationId === null && factory.unclassifiedCardIds.includes(parentCard.id);
+  const unclassifiedContainsParent = parentCard2 !== null && parentStationId === null && factory.unclassifiedCardIds.includes(parentCard2.id);
   if (unclassifiedHighlighted > 0 || unclassifiedContainsParent) {
     byStation.push({
       stationId: null,
@@ -3614,8 +3617,8 @@ function computeFamily(factory, familyKey) {
   }
   return {
     familyKey: normalizedKey,
-    epicNumber: parentCard?.number ?? parsedRef.number,
-    epicRepository: parentCard?.repository ?? parsedRef.repository,
+    epicNumber: parentCard2?.number ?? parsedRef.number,
+    epicRepository: parentCard2?.repository ?? parsedRef.repository,
     parentIssueId,
     parentStationId,
     childIssueIds,
@@ -3724,7 +3727,7 @@ function decisionBadge(factories, current) {
 function decisionStations(factory) {
   return factory.stations.filter((station) => station.role === "decision");
 }
-function summarizeNarrowBranches(factory, family2 = null) {
+function summarizeNarrowBranches(factory, family = null) {
   const stationById = new Map(factory.stations.map((s) => [s.id, s]));
   const phases = orderedDiagramPhases(factory);
   let deliveryActive = 0;
@@ -3750,10 +3753,10 @@ function summarizeNarrowBranches(factory, family2 = null) {
         } else {
           deliveryActive += count;
         }
-        accumulateBranchFamily(deliveryFamily, station.cardIds, family2);
+        accumulateBranchFamily(deliveryFamily, station.cardIds, family);
       } else if (phase.column === "carving") {
         carvingCount += count;
-        accumulateBranchFamily(carvingFamily, station.cardIds, family2);
+        accumulateBranchFamily(carvingFamily, station.cardIds, family);
       } else {
         if (station.role === "decision") {
           atDecisionStations += count;
@@ -3766,7 +3769,7 @@ function summarizeNarrowBranches(factory, family2 = null) {
         } else {
           other += count;
         }
-        accumulateBranchFamily(decisionsFamily, station.cardIds, family2);
+        accumulateBranchFamily(decisionsFamily, station.cardIds, family);
       }
     }
   }
@@ -3814,13 +3817,13 @@ function summarizeNarrowBranches(factory, family2 = null) {
     }
   };
 }
-function accumulateBranchFamily(counter, cardIds, family2) {
-  if (family2 === null) return;
-  const parentIssueId = family2.parentIssueId;
+function accumulateBranchFamily(counter, cardIds, family) {
+  if (family === null) return;
+  const parentIssueId = family.parentIssueId;
   for (const cardId of cardIds) {
     if (parentIssueId !== null && cardId === parentIssueId) {
       counter.hasParent = true;
-    } else if (family2.childIssueIdSet.has(cardId)) {
+    } else if (family.childIssueIdSet.has(cardId)) {
       counter.childCount += 1;
     }
   }
@@ -3995,7 +3998,7 @@ function buildUniverseHandlers(host2) {
     ),
     onClickSystem: (systemId, clickCount, cx) => host2.handleEntityClick("system", systemId, clickCount, cx),
     onZoomSystem: host2.guardClick(
-      (systemId, cx) => host2.dispatch({ type: "zoom-system", systemId }, cx)
+      (systemId, cx, bodyId) => host2.dispatch({ type: "zoom-system", systemId, bodyId }, cx)
     ),
     onClickPlanet: (bodyId, clickCount, cx) => host2.handleEntityClick("body", bodyId, clickCount, cx),
     onSelectPlanet: host2.guardClick(
@@ -4705,15 +4708,15 @@ var PHASE_HEADER_H = 34;
 var STATION_ROW_H = 32;
 var EMPTY_STRIP_H = 26;
 var PHASE_BODY_PAD_Y = 8;
-function partitionPhaseStations(stations, cardsByStation, selection, family2) {
+function partitionPhaseStations(stations, cardsByStation, selection, family) {
   const allUnavailable = stations.length > 0 && stations.every((s) => s.presence === "blueprint-only");
   if (allUnavailable) {
     return { allUnavailable: true, fullStations: [], emptyStations: [] };
   }
   const selectedCardId = selection.kind === "card" ? selection.cardId : null;
-  const familyChildIds = family2 !== null ? family2.childIssueIdSet : null;
-  const parentIssueId = family2?.parentIssueId ?? null;
-  const parentStationId = family2?.parentStationId ?? null;
+  const familyChildIds = family !== null ? family.childIssueIdSet : null;
+  const parentIssueId = family?.parentIssueId ?? null;
+  const parentStationId = family?.parentStationId ?? null;
   const fullStations = [];
   const emptyStations = [];
   for (const s of stations) {
@@ -4721,7 +4724,7 @@ function partitionPhaseStations(stations, cardsByStation, selection, family2) {
     const cardCount = s.previewCount ?? (cards !== null ? cards.length : s.cardIds.length);
     const selected = selection.kind === "station" && selection.stationId === s.id;
     const containsSelectedCard = selectedCardId !== null && (cards !== null ? cards.some((c) => c.id === selectedCardId) : s.cardIds.includes(selectedCardId));
-    const hasFamilyMatch = family2 !== null && (parentStationId !== null && parentStationId === s.id || parentIssueId !== null && s.cardIds.includes(parentIssueId) || familyChildIds !== null && s.cardIds.some((id) => familyChildIds.has(id)));
+    const hasFamilyMatch = family !== null && (parentStationId !== null && parentStationId === s.id || parentIssueId !== null && s.cardIds.includes(parentIssueId) || familyChildIds !== null && s.cardIds.some((id) => familyChildIds.has(id)));
     if (cardCount > 0 || selected || containsSelectedCard || hasFamilyMatch || s.presence === "board-only" || s.presence === "blueprint-only") {
       fullStations.push(s);
     } else {
@@ -4764,6 +4767,9 @@ function navigate(state, action, snapshot, index) {
 function reduceNav(state, action, snapshot, index) {
   switch (action.type) {
     case "switch-tab":
+      if (action.tab === "tree" && systemFromTree(state))
+        return reduceBack({ ...state, selection: { kind: "none" } }, snapshot, index);
+      return reduceCameraAction(state, action, index);
     case "select-settings-section":
     case "select-scan":
     case "crumb-universe":
@@ -4777,7 +4783,7 @@ function reduceNav(state, action, snapshot, index) {
     case "step-peer":
       return reduceStepPeer(state, action, index);
     case "back":
-      return reduceBack(state, snapshot);
+      return reduceBack(state, snapshot, index);
     case "select-machine":
     case "select-system":
     case "select-body":
@@ -4816,7 +4822,7 @@ function reduceNav(state, action, snapshot, index) {
 function reduceCameraAction(state, action, index) {
   switch (action.type) {
     case "switch-tab": {
-      if (state.camera.tab === action.tab) {
+      if (state.camera.tab === action.tab && !(state.camera.tab === "universe" && state.camera.scale === "system")) {
         if (state.camera.tab !== "factories" || state.camera.factoryId === null) return state;
         return {
           ...state,
@@ -4887,6 +4893,8 @@ function reduceCameraAction(state, action, index) {
         history: pushHistory(state)
       };
     case "zoom-system": {
+      const id = action.bodyId ?? (state.camera.tab === "tree" && state.selection.kind === "body" ? state.selection.bodyId : void 0);
+      const agent = id ? index.bodyById.get(id) : void 0;
       const machineId = index.systemById.get(action.systemId)?.machineId ?? currentMachineId(state.camera);
       return {
         ...state,
@@ -4896,7 +4904,7 @@ function reduceCameraAction(state, action, index) {
           machineId,
           systemId: action.systemId
         },
-        selection: { kind: "none" },
+        selection: agent?.systemId === action.systemId ? { kind: "body", bodyId: agent.id } : { kind: "none" },
         expandedLists: [],
         history: pushHistory(state)
       };
@@ -4952,7 +4960,7 @@ function reduceStepPeer(state, action, index) {
     selection: { kind: "body", bodyId: next.id }
   };
 }
-function reduceBack(state, snapshot) {
+function reduceBack(state, snapshot, index) {
   if (isListInspectorOpen(state)) {
     const expandedLists2 = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
     const clearingEventInspection = state.selection.kind === "event" && state.replayEventId !== null;
@@ -4966,6 +4974,8 @@ function reduceBack(state, snapshot) {
   }
   const prev = state.history[state.history.length - 1];
   if (prev === void 0) return state;
+  const restored = prev.selection;
+  const body = restored.kind === "body" ? index.bodyById.get(restored.bodyId) : void 0;
   let inspectorScrollIndex = prev.inspectorScrollIndex;
   let expandedLists = [];
   if (prev.selection.kind === "attention" && prev.attentionScrollAnchor !== null) {
@@ -4982,7 +4992,7 @@ function reduceBack(state, snapshot) {
     ...state,
     camera: prev.camera,
     scan: prev.scan,
-    selection: prev.selection,
+    selection: prev.camera.tab === "tree" && restored.kind === "body" && !(body && index.systemById.has(body.systemId)) ? { kind: "none" } : prev.selection,
     familyKey: prev.familyKey,
     laneFilter: prev.laneFilter,
     laneScrollAnchorId: prev.laneScrollAnchorId,
@@ -7965,11 +7975,11 @@ var FAMILY_RANGES = {
   }
 };
 function seededSvgPlanetDefinition(seed2) {
-  const { family: family2, normalizedSeed, definition } = buildWorldForSeed(seed2);
+  const { family, normalizedSeed, definition } = buildWorldForSeed(seed2);
   const key = typeof seed2 === "string" ? `id-${normalizedSeed.toString(16)}` : `seed-${normalizedSeed}`;
-  const label3 = typeof seed2 === "string" ? `${definition.name}` : `#${normalizedSeed} · ${getPresetPlanetDefinition(family2).name}`;
+  const label3 = typeof seed2 === "string" ? `${definition.name}` : `#${normalizedSeed} · ${getPresetPlanetDefinition(family).name}`;
   return {
-    world: family2,
+    world: family,
     key,
     label: label3,
     seed: normalizedSeed,
@@ -7980,9 +7990,9 @@ function buildWorldForSeed(seed2) {
   const normalizedSeed = normalizeSeed(seed2);
   const rng = createSplitMix(normalizedSeed ^ 2654435769);
   const familyIndex = Math.abs(normalizedSeed - 1) % WORLD_FAMILIES.length;
-  const family2 = WORLD_FAMILIES[familyIndex] ?? "ocean";
-  const base = getPresetPlanetDefinition(family2);
-  const ranges2 = FAMILY_RANGES[family2];
+  const family = WORLD_FAMILIES[familyIndex] ?? "ocean";
+  const base = getPresetPlanetDefinition(family);
+  const ranges2 = FAMILY_RANGES[family];
   const masterSeed = nextIntSeed(rng);
   const roles = ["continents", "rock", "wind", "vapor", "pressure"];
   const roleSeeds = {};
@@ -8033,7 +8043,7 @@ function buildWorldForSeed(seed2) {
       direction: base.lighting.direction
     }
   };
-  return { family: family2, normalizedSeed, definition };
+  return { family, normalizedSeed, definition };
 }
 function normalizeSeed(seed2) {
   if (typeof seed2 === "string") {
@@ -8139,14 +8149,14 @@ function agentIdentity(body, extras = []) {
   if (model) {
     const match = extras.find((row2) => row2.model === model && row2.app === app) ?? extras.find((row2) => row2.model === model && !row2.app);
     if (match) return match;
-    const family2 = familyFor(model);
-    return identity(family2, family2 === "unknown" ? "unknown" : model, app);
+    const family = familyFor(model);
+    return identity(family, family === "unknown" ? "unknown" : model, app);
   }
   const program = programs.get(app) ?? "unknown";
   return identity(program, program, app);
 }
 var AGENT_CATALOG = Object.keys(FAMILIES).map(
-  (family2) => identity(family2, family2, "")
+  (family) => identity(family, family, "")
 );
 function parseAgentRoster(raw) {
   if (!Array.isArray(raw)) return [];
@@ -8156,10 +8166,10 @@ function parseAgentRoster(raw) {
     if (typeof item !== "object" || !item || !validText(item.model)) continue;
     const model = item.model.trim().toLowerCase();
     const app = validText(item.app) ? item.app.trim().toLowerCase() : "";
-    const family2 = validText(item.family) && isFamily(item.family) ? item.family : familyFor(model);
-    const provider = validText(item.provider) && Object.hasOwn(PROVIDERS, item.provider) ? item.provider : FAMILIES[family2].provider;
+    const family = validText(item.family) && isFamily(item.family) ? item.family : familyFor(model);
+    const provider = validText(item.provider) && Object.hasOwn(PROVIDERS, item.provider) ? item.provider : FAMILIES[family].provider;
     const label3 = validText(item.label) ? item.label.trim() : item.model.trim();
-    result.set(JSON.stringify([model, app]), identity(family2, model, app, provider, label3));
+    result.set(JSON.stringify([model, app]), identity(family, model, app, provider, label3));
   }
   return [...result.values()];
 }
@@ -8229,15 +8239,15 @@ function familyFor(model) {
 function isFamily(id) {
   return Object.hasOwn(FAMILIES, id);
 }
-function identity(family2, model, app, provider = FAMILIES[family2].provider, label3 = FAMILIES[family2].label) {
+function identity(family, model, app, provider = FAMILIES[family].provider, label3 = FAMILIES[family].label) {
   return {
-    family: family2,
+    family,
     provider,
     label: label3,
     model,
     app,
     providerLabel: PROVIDERS[provider].label,
-    icon: `mods/simian-space/identity-${family2}.svg`,
+    icon: `mods/simian-space/identity-${family}.svg`,
     providerIcon: `mods/simian-space/identity-provider-${provider}.svg`
   };
 }
@@ -38209,7 +38219,7 @@ var OrbitPhases = class {
     this.moving = false;
   }
   phase(body, now, enabled) {
-    const period = enabled && body.status === "working" ? mapPeriodMs(mapTokensPerMinute(body)) : null;
+    const period = enabled ? mapOrbitPeriod(body) : null;
     const prev = this.phases.get(body.id);
     const dt = prev ? Math.max(0, now - prev.time) : 0;
     const angle = ((prev?.angle ?? 0) + (prev?.period && dt < 500 ? dt * 2 * Math.PI / prev.period : 0)) % (2 * Math.PI);
@@ -38221,6 +38231,9 @@ var OrbitPhases = class {
     for (const key of this.phases.keys()) if (!live.has(key)) this.phases.delete(key);
   }
 };
+function mapOrbitPeriod(body) {
+  return body.status === "working" ? mapPeriodMs(mapTokensPerMinute(body)) : null;
+}
 function mapPeriodMs(tokensPerMinute) {
   if (tokensPerMinute === null || !Number.isFinite(tokensPerMinute) || tokensPerMinute <= 0)
     return null;
@@ -38462,8 +38475,8 @@ var WINDOWS = {
 function flowSummary(range2, nowMs, steps) {
   const { count, steps: perBucket } = WINDOWS[range2];
   const endMs = isValidEpochMs(nowMs) ? Math.floor(nowMs / STEP_MS) * STEP_MS : 0;
-  const span3 = perBucket * STEP_MS;
-  const startMs = endMs - count * span3;
+  const span2 = perBucket * STEP_MS;
+  const startMs = endMs - count * span2;
   const slots = /* @__PURE__ */ new Map();
   for (const step of steps) {
     const { startMs: at, finishedTurns, coveredSeconds, waitingSeconds } = step;
@@ -38474,7 +38487,7 @@ function flowSummary(range2, nowMs, steps) {
   const totals = Array.from({ length: count }, () => ({ turns: 0, waiting: 0, covered: 0 }));
   let turns = 0, waiting = 0, covered = 0;
   for (const step of slots.values()) {
-    const target = totals[Math.floor((step.startMs - startMs) / span3)];
+    const target = totals[Math.floor((step.startMs - startMs) / span2)];
     if (!target) continue;
     target.turns += step.finishedTurns;
     target.waiting += step.waitingSeconds;
@@ -38488,8 +38501,8 @@ function flowSummary(range2, nowMs, steps) {
     range: range2,
     buckets: totals.map(
       (value, i) => bucket(
-        startMs + i * span3,
-        startMs + (i + 1) * span3,
+        startMs + i * span2,
+        startMs + (i + 1) * span2,
         value.turns,
         value.waiting,
         value.covered
@@ -42456,9 +42469,9 @@ function stationView(factory, station, options) {
     }
     cards = resolved;
   }
-  const family2 = options.family ?? null;
-  const parentIssueId = family2?.parentIssueId ?? null;
-  const familyChildIds = family2 !== null ? family2.childIssueIdSet : null;
+  const family = options.family ?? null;
+  const parentIssueId = family?.parentIssueId ?? null;
+  const familyChildIds = family !== null ? family.childIssueIdSet : null;
   let familyCount = 0;
   let hasParent = false;
   let discrepancies = 0;
@@ -42466,7 +42479,7 @@ function stationView(factory, station, options) {
     if (card3.discrepancy !== null) {
       discrepancies += 1;
     }
-    if (family2 !== null) {
+    if (family !== null) {
       if (parentIssueId !== null && card3.id === parentIssueId) {
         hasParent = true;
       } else if (familyChildIds?.has(card3.id)) {
@@ -42487,7 +42500,7 @@ function stationView(factory, station, options) {
       }
     }
   }
-  if (family2 !== null && shown.length < maxShown) {
+  if (family !== null && shown.length < maxShown) {
     for (const card3 of cards) {
       if (shown.length >= maxShown) break;
       if (pickedIds.has(card3.id)) continue;
@@ -42896,9 +42909,9 @@ function renderInlineCardGlyphs(t, factoryId, stationId, shown, remainder, opts)
 
 // src/mods/simian-space/views/factory/stations/station-card.ts
 function renderStationRow(props2) {
-  const { t, factory, station, view, selection, family: family2, nowMs, handlers } = props2;
+  const { t, factory, station, view, selection, family, nowMs, handlers } = props2;
   const cards = view?.cards ?? [];
-  const hasFamilyMatch = family2 !== null && view !== void 0 && (view.familyCount > 0 || view.hasParent);
+  const hasFamilyMatch = family !== null && view !== void 0 && (view.familyCount > 0 || view.hasParent);
   const isSelected = selection.kind === "station" && selection.stationId === station.id;
   const isUnavailable = station.presence === "blueprint-only";
   const oldestPlacement = !isUnavailable ? formatOldestPlacement(station.oldestPlacedAtMs, cards.length, nowMs) : null;
@@ -43018,7 +43031,7 @@ function renderPhaseBlock(props2) {
     collapsed,
     focusedPhase,
     selection,
-    family: family2,
+    family,
     familyCardIds,
     nowMs,
     handlers
@@ -43027,7 +43040,7 @@ function renderPhaseBlock(props2) {
     stations,
     fIdx?.cardsByStation,
     selection,
-    family2
+    family
   );
   const selectedCardId = selection.kind === "card" ? selection.cardId : null;
   const summary = summarizePhaseStations(props2, selectedCardId);
@@ -43038,9 +43051,9 @@ function renderPhaseBlock(props2) {
     deadLetter,
     allUnavailable,
     focusedPhase,
-    family2 !== null
+    family !== null
   );
-  const familyBadgeText = family2 !== null ? formatFamilyBadgeText(summary.phaseHasParent, summary.phaseFamilyTotal) : null;
+  const familyBadgeText = family !== null ? formatFamilyBadgeText(summary.phaseHasParent, summary.phaseFamilyTotal) : null;
   const showBody = !(collapsed || allUnavailable) && stations.length > 0;
   const trailingZones = buildPhaseTrailingZones(
     props2,
@@ -43059,7 +43072,7 @@ function renderPhaseBlock(props2) {
         view: summary.viewByStationId.get(station.id),
         selection,
         selectedCardId,
-        family: family2,
+        family,
         familyCardIds,
         nowMs,
         handlers
@@ -43097,7 +43110,7 @@ function isDeadLetterPhase(phaseId) {
   return phaseId === "phase-dead-letters" || phaseId === "phase-dlq";
 }
 function summarizePhaseStations(props2, selectedCardId) {
-  const { factory, fIdx, stations, box, selection, family: family2 } = props2;
+  const { factory, fIdx, stations, box, selection, family } = props2;
   const glyphLimit = stationGlyphLimit(box.width);
   let selectedInPhase = false;
   let phaseTotal = 0;
@@ -43107,7 +43120,7 @@ function summarizePhaseStations(props2, selectedCardId) {
   const viewByStationId = /* @__PURE__ */ new Map();
   for (const st of stations) {
     const view = stationView(factory, st, {
-      family: family2,
+      family,
       selectedCardId,
       limit: glyphLimit,
       ...fIdx !== void 0 ? { cardsByStation: fIdx.cardsByStation } : {}
@@ -43309,8 +43322,8 @@ function renderTrayChips(t, factoryId, shown, remainder, opts) {
 
 // src/mods/simian-space/views/factory/parts/branch-tabs.ts
 import { h_flex as h_flex23 } from "gpui-base";
-function renderBranchTabs(t, factory, family2, narrowBranch, onSelectBranch) {
-  const branchSummary = summarizeNarrowBranches(factory, family2);
+function renderBranchTabs(t, factory, family, narrowBranch, onSelectBranch) {
+  const branchSummary = summarizeNarrowBranches(factory, family);
   const branchBadge = (id, text2) => text2 !== null ? { id, text: text2, tone: "gold" } : null;
   return h_flex23().w_full().flex_wrap().items_center().gap(SPACE.s8).child(
     toggleChip(t, {
@@ -43691,9 +43704,9 @@ function previewPhase(t, phase, stations, box, collapsed, decisions) {
 }
 
 // src/mods/simian-space/views/factory/parts/ready-canvas.ts
-function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone, preview = false) {
-  const { t, index, selection, focusedPhaseId, narrowBranch, family: family2, canvasWidth, handlers } = props2;
-  const fIdx = preview ? void 0 : index.factoryIndexById.get(factory.id);
+function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone, preview2 = false) {
+  const { t, index, selection, focusedPhaseId, narrowBranch, family, canvasWidth, handlers } = props2;
+  const fIdx = preview2 ? void 0 : index.factoryIndexById.get(factory.id);
   const unavailable = factory.stations.filter((s) => s.presence === "blueprint-only");
   const phases = orderedDiagramPhases(factory);
   const phaseById = new Map(phases.map((phase) => [phase.id, phase]));
@@ -43705,7 +43718,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone, prev
   const diagramWidth = computeDiagramWidth(canvasWidth);
   const isNarrow = isNarrowDiagram(diagramWidth);
   const { diagramZone, height: diagramHeight } = buildDiagramZone({
-    preview,
+    preview: preview2,
     props: props2,
     factory,
     fIdx,
@@ -43716,7 +43729,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone, prev
     diagramWidth,
     isNarrow
   });
-  const familyCardIds = family2 !== null ? family2.memberIssueIdSet : null;
+  const familyCardIds = family !== null ? family.memberIssueIdSet : null;
   const unclassifiedCards = fIdx?.unclassifiedCards ?? [];
   const selectedCardId = selection.kind === "card" ? selection.cardId : null;
   const unclassifiedSelected = selection.kind === "unclassified" && selection.factoryId === factory.id || selection.kind === "station" && selection.factoryId === factory.id && selection.stationId === "UNCLASSIFIED";
@@ -43728,12 +43741,12 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone, prev
     headerZone: flowHeader(
       props2,
       factory,
-      preview ? previewHeader(props2, factory) : renderReadyHeader(props2, factory, fetchedAtMs, focusStation, activeFocusedPhase),
-      !preview && (diagramHeight + (isNarrow ? 300 : 214) > props2.canvasHeight || props2.unavailableFor === factory.id) ? unclassifiedCards : []
+      preview2 ? previewHeader(props2, factory) : renderReadyHeader(props2, factory, fetchedAtMs, focusStation, activeFocusedPhase),
+      !preview2 && (diagramHeight + (isNarrow ? 300 : 214) > props2.canvasHeight || props2.unavailableFor === factory.id) ? unclassifiedCards : []
     ),
     familyBannerZone: renderFamilyBanner(props2, factory, fIdx),
-    branchTabsZone: isNarrow && (!preview || factory.stations.length > 0) ? renderBranchTabs(t, factory, family2, narrowBranch, handlers.onSelectBranch) : null,
-    diagramZone: !preview && unavailable.length ? v_flex22().w_full().gap(SPACE.s8).child(diagramZone).child(unavailableStations(props2, factory, unavailable)) : diagramZone,
+    branchTabsZone: isNarrow && (!preview2 || factory.stations.length > 0) ? renderBranchTabs(t, factory, family, narrowBranch, handlers.onSelectBranch) : null,
+    diagramZone: !preview2 && unavailable.length ? v_flex22().w_full().gap(SPACE.s8).child(diagramZone).child(unavailableStations(props2, factory, unavailable)) : diagramZone,
     unclassifiedZone: unclassifiedCards.length > 0 ? renderUnclassifiedTray(t, factory, unclassifiedCards, {
       selected: unclassifiedSelected,
       selectedCardId,
@@ -43741,7 +43754,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone, prev
       ambiguousNumbers: fIdx?.ambiguousNumbers,
       handlers
     }) : null,
-    legendZone: preview ? div35() : renderFactoryLegendBar(t, factory)
+    legendZone: preview2 ? div35() : renderFactoryLegendBar(t, factory)
   });
 }
 function groupStationsByPhase(phases, stationById) {
@@ -43770,7 +43783,7 @@ function buildDiagramZone(input) {
     diagramWidth,
     isNarrow
   } = input;
-  const { t, selection, collapsedPhases, narrowBranch, family: family2, nowMs, handlers } = props2;
+  const { t, selection, collapsedPhases, narrowBranch, family, nowMs, handlers } = props2;
   const edges = selectDiagramEdges(
     factory,
     focusStationId !== null ? { focusStationId } : activeFocusedPhase !== null ? { focusPhaseId: activeFocusedPhase.id } : void 0
@@ -43784,7 +43797,7 @@ function buildDiagramZone(input) {
       height: estimatePhaseBlockHeight(stations, fIdx?.cardsByStation, {
         collapsed: collapsedPhases.has(phase.id),
         selection,
-        family: family2
+        family
       })
     };
   });
@@ -43800,7 +43813,7 @@ function buildDiagramZone(input) {
     edgeByKey,
     focusStationId !== null || activeFocusedPhase !== null
   );
-  const familyCardIds = family2 !== null ? family2.memberIssueIdSet : null;
+  const familyCardIds = family !== null ? family.memberIssueIdSet : null;
   const visiblePhaseBlocks = [];
   for (const phase of phases) {
     const box = diagram.boxes.get(phase.id);
@@ -43824,7 +43837,7 @@ function buildDiagramZone(input) {
         collapsed: collapsedPhases.has(phase.id),
         focusedPhase: activeFocusedPhase?.id === phase.id,
         selection,
-        family: family2,
+        family,
         familyCardIds,
         nowMs,
         handlers
@@ -43895,16 +43908,16 @@ function renderHeaderToolbar(props2, focusStation, activeFocusedPhase) {
   );
 }
 function renderFamilyBanner(props2, factory, fIdx) {
-  const { t, family: family2, canvasWidth, handlers } = props2;
-  if (family2 === null) return null;
+  const { t, family, canvasWidth, handlers } = props2;
+  if (family === null) return null;
   const compactFamilyBanner = isCompactFamilyBanner(canvasWidth);
   const fullFamilyBannerText = formatFamilyBannerText(
-    family2,
+    family,
     factory.repository,
     fIdx?.ambiguousNumbers,
     false
   );
-  const familyBannerText = compactFamilyBanner ? formatFamilyBannerText(family2, factory.repository, fIdx?.ambiguousNumbers, true) : fullFamilyBannerText;
+  const familyBannerText = compactFamilyBanner ? formatFamilyBannerText(family, factory.repository, fIdx?.ambiguousNumbers, true) : fullFamilyBannerText;
   return alert2(t, {
     tone: "gold",
     variant: "card",
@@ -44104,8 +44117,8 @@ function dispatchFactoryState(props2, canvasHeight) {
   }
   const row2 = props2.summaryFactory;
   if (row2?.summary && (loadState.kind === "loading" && !loadState.previous || loadState.kind === "failed")) {
-    const preview = previewFactory(row2, BURNDOWN_BLUEPRINT);
-    return renderReadyFactory(props2, preview, row2.refreshedAtMs, null, true);
+    const preview2 = previewFactory(row2, BURNDOWN_BLUEPRINT);
+    return renderReadyFactory(props2, preview2, row2.refreshedAtMs, null, true);
   }
   if (loadState.kind === "loading") {
     if (loadState.previous !== null) {
@@ -44314,8 +44327,8 @@ function computeNiceLinearDomain(values, options) {
       rawMin = rawMin * 1.2;
     }
   }
-  const span3 = rawMax - rawMin;
-  const rawStep = span3 / Math.max(1, targetTicks - 1);
+  const span2 = rawMax - rawMin;
+  const rawStep = span2 / Math.max(1, targetTicks - 1);
   const step = computeNiceStep(options?.integer === true ? Math.max(1, rawStep) : rawStep);
   const min = Math.floor(rawMin / step) * step;
   const max = Math.ceil(rawMax / step) * step;
@@ -44327,11 +44340,11 @@ function computeNiceLinearDomain(values, options) {
   return { min: roundClean(min), max: roundClean(max), step: roundClean(step), ticks };
 }
 function createLinearScale(domainMin, domainMax, rangeStart, rangeEnd) {
-  const span3 = domainMax - domainMin;
-  if (!Number.isFinite(span3) || span3 === 0) {
+  const span2 = domainMax - domainMin;
+  if (!Number.isFinite(span2) || span2 === 0) {
     return () => (rangeStart + rangeEnd) / 2;
   }
-  return (value) => rangeStart + (value - domainMin) / span3 * (rangeEnd - rangeStart);
+  return (value) => rangeStart + (value - domainMin) / span2 * (rangeEnd - rangeStart);
 }
 function computeSparklineGeometry(values, bounds) {
   const pad = Math.max(0, bounds.pad ?? 2);
@@ -46381,8 +46394,8 @@ function flowChart(t, data, id, width) {
     }
     overlayNodes.push(node);
   }
-  const [span3, period] = AXES[data.range];
-  overlayNodes.push(text2(`${span3} ago`).left(axis).top(102), text2("Latest").right(0).top(102));
+  const [span2, period] = AXES[data.range];
+  overlayNodes.push(text2(`${span2} ago`).left(axis).top(102), text2("Latest").right(0).top(102));
   if (w >= 210)
     overlayNodes.push(
       text2(`${period} bins`).left(axis).w(w - axis).top(102).text_center().text_color(t.textDim)
@@ -46404,12 +46417,12 @@ function tooltip2(b) {
     const d = new Date(time);
     return `${[d.getMonth() + 1, d.getDate()].join("/")} ${[d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":")}`;
   };
-  const span3 = `${stamp(b.startMs)} to ${stamp(b.endMs)}`;
-  if (b.finishedTurns === null) return `${span3}
+  const span2 = `${stamp(b.startMs)} to ${stamp(b.endMs)}`;
+  if (b.finishedTurns === null) return `${span2}
 Not recorded`;
   const status = b.complete ? "" : `
 Partial · ${Math.floor(b.coveredSeconds)} s observed`;
-  return `${span3}
+  return `${span2}
 ${formatFlowTurns(b.finishedTurns)} · ${formatFlowWaiting(b.waitingSeconds)}${status}`;
 }
 function trendGeometry(t, data, id, w, height) {
@@ -47426,6 +47439,15 @@ function renderBodyInspector(props2, planet2) {
   const body = [
     ...props2.pictures ? [bodySystem(props2, planet2, parent, moons, props2.pictures)] : [],
     renderStatusSection(props2, planet2),
+    ...props2.fromTree && index.systemById.has(planet2.systemId) ? [
+      button(t, {
+        id: "insp-open-system",
+        label: "Open system",
+        icon: ICONS.focus,
+        size: "sm",
+        onClick: (cx) => props2.handlers.onZoomSystem(planet2.systemId, cx)
+      })
+    ] : [],
     ...props2.flow ? [props2.flow(planet2)] : [],
     separator(t),
     renderIdentitySection(props2, planet2, measurements)
@@ -48187,20 +48209,20 @@ function issueText(props2, reading, key, body) {
     const spans = issueSpans(source);
     if (spans.length === 1 && !spans[0]?.href) return plain(source);
     const stack2 = v_flex36().w_full().min_w(SPACE.s0).gap(SPACE.s2);
-    for (const span3 of spans) {
-      const url = span3.href;
+    for (const span2 of spans) {
+      const url = span2.href;
       if (!url) {
-        stack2.child(plain(span3.text));
+        stack2.child(plain(span2.text));
         continue;
       }
       stack2.child(
         props2.externalUrlActionFor(url).available ? button(t, {
           id: next(),
           variant: "link",
-          label: `↗ ${span3.text}`,
+          label: `↗ ${span2.text}`,
           tooltip: url,
           onClick: (cx) => props2.handlers.onOpenExternalUrl(url, cx)
-        }).whitespace_normal() : plain(url === span3.text ? url : `${span3.text} (${url})`)
+        }).whitespace_normal() : plain(url === span2.text ? url : `${span2.text} (${url})`)
       );
     }
     return stack2;
@@ -48327,7 +48349,7 @@ var SUBTITLE_STATION_MAX_W = 160;
 function renderCardInspector(props2, factory, factoryIndex, card3, fromStation) {
   const station = card3.stationId !== null ? factoryIndex.stationById.get(card3.stationId) ?? null : null;
   const parentKey = cardParentKey(card3);
-  const parentCard = parentKey !== null ? factoryIndex.cardByKey.get(parentKey) ?? null : null;
+  const parentCard2 = parentKey !== null ? factoryIndex.cardByKey.get(parentKey) ?? null : null;
   const familyTargetKey = card3.isParent ? cardIdentityKey(card3) : parentKey;
   const body = [];
   const pushSection = (el) => {
@@ -48350,7 +48372,7 @@ function renderCardInspector(props2, factory, factoryIndex, card3, fromStation) 
     )
   );
   if (issue) pushSection(renderIssueReading(props2, issue));
-  appendCardRelationsSections(props2, factory, factoryIndex, card3, parentCard, body, pushSection);
+  appendCardRelationsSections(props2, factory, factoryIndex, card3, parentCard2, body, pushSection);
   appendCardBlockersSection(props2, factory, factoryIndex, card3, body, pushSection);
   if (card3.latestEvidence) {
     pushSection(separator(props2.t));
@@ -48447,14 +48469,14 @@ function renderCardStatusSection(props2, card3, station, detail2) {
     )
   );
 }
-function appendCardRelationsSections(props2, factory, factoryIndex, card3, parentCard, body, pushSection) {
+function appendCardRelationsSections(props2, factory, factoryIndex, card3, parentCard2, body, pushSection) {
   const { t, handlers } = props2;
-  if (parentCard) {
-    const parentRefLabel = parentCard.number !== null ? formatCardRefLabel(
-      parentCard.repository !== null ? `${parentCard.repository}#${parentCard.number}` : `#${parentCard.number}`,
+  if (parentCard2) {
+    const parentRefLabel = parentCard2.number !== null ? formatCardRefLabel(
+      parentCard2.repository !== null ? `${parentCard2.repository}#${parentCard2.number}` : `#${parentCard2.number}`,
       card3.repository,
       factoryIndex.ambiguousNumbers
-    ) : formatCardNumber(parentCard.number, parentCard.itemType);
+    ) : formatCardNumber(parentCard2.number, parentCard2.itemType);
     pushSection(separator(t));
     const parentScrollIndex = body.length;
     pushSection(
@@ -48464,8 +48486,8 @@ function appendCardRelationsSections(props2, factory, factoryIndex, card3, paren
         fullWidth: false,
         tone: "gold",
         accentBar: true,
-        onClick: (cx) => handlers.onSelectIssue(factory.id, parentCard.id, null, cx, parentScrollIndex),
-        titleZone: div58().text_size(TEXT_SIZE.bodyLg).text_color(t.familyHighlight).truncate().child(`Parent ${parentRefLabel} · ${parentCard.title}`),
+        onClick: (cx) => handlers.onSelectIssue(factory.id, parentCard2.id, null, cx, parentScrollIndex),
+        titleZone: div58().text_size(TEXT_SIZE.bodyLg).text_color(t.familyHighlight).truncate().child(`Parent ${parentRefLabel} · ${parentCard2.title}`),
         metaZone: div58().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child("Open")
       })
     );
@@ -49282,9 +49304,9 @@ var LANE_ROW_COMPACT_H = STATION_QUEUE_ONE_ROW_H;
 var LANE_ROW_DETAIL_H = STATION_QUEUE_DETAIL_ROW_H;
 var STATION_QUEUE_SEARCH_H = 76;
 function renderStationInspector(props2, factory, factoryIndex, station, allLaneCards, isUnclassified) {
-  const { t, laneFilter, laneSearchInput, family: family2, nowMs, handlers } = props2;
+  const { t, laneFilter, laneSearchInput, family, nowMs, handlers } = props2;
   const filtered = filterLane(allLaneCards, laneFilter, factoryIndex.cardSearchText);
-  const familyIdSet = family2 !== null ? family2.memberIssueIdSet : null;
+  const familyIdSet = family !== null ? family.memberIssueIdSet : null;
   const familyMatches = countFamilyMatches(filtered, familyIdSet);
   const zeroFamilyMatches = familyIdSet !== null && familyMatches === 0;
   const queueSummaryText = formatStationQueueSummary({
@@ -50100,21 +50122,28 @@ import { div as div75, image as image9, svg as svg16 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/spatial.ts
 import { div as div74, image as image8, svg as svg15 } from "gpui-kit";
-function drawWorld(worlds, body, diameter, t, zone, animated, selected = false) {
+function drawWorld(worlds, body, diameter, t, zone, animated, selected = false, helpers) {
   const size2 = Math.max(4, Math.round(diameter));
-  const picture = worlds.lookup(body, animated, pictureTier(size2), selected, size2);
+  const tier = zone === "tree" && body.role === "planet" ? 96 : zone === "detail" && size2 >= 96 ? 256 : pictureTier(size2);
+  const picture = worlds.lookup(body, animated, tier, selected, size2);
   const motion = picture.motion;
   const path = motion?.path ?? picture.path;
   const disk = div74().relative().size(size2).flex_none().accessibility_label(bodyLabel(body));
-  if (body.moonIds.length > 0)
-    disk.child(
-      svg15(ART.orbit).absolute().left(-size2 * 0.12).top(-size2 * 0.12).size(size2 * 1.24).text_color(t.cyanMuted)
-    );
+  if (body.moonIds.length > 0) disk.child(orbitLayer(ART.orbit, size2).text_color(t.cyanMuted));
   if (path) disk.child(image8(path).size(size2));
   else
     disk.child(
       div74().size(size2).rounded_full().border(RULE.hairline).border_color(t.textMuted).bg(t.cardBg)
     );
+  if (helpers) {
+    for (const [i, moon] of helpers.entries()) {
+      const marker = orbitLayer(`mods/simian-space/satellite-${i}.svg`, size2).text_color(
+        toneColor(t, STATUS_PRESENTATION[moon.status].tone)
+      );
+      const period = animated ? mapOrbitPeriod(moon) : null;
+      disk.child(period === null ? marker : marker.spin(Math.round(period)));
+    }
+  }
   if (motion)
     for (const frame3 of motion.pending) {
       disk.child(
@@ -50124,6 +50153,9 @@ function drawWorld(worlds, body, diameter, t, zone, animated, selected = false) 
       );
     }
   return disk;
+}
+function orbitLayer(source, diameter) {
+  return svg15(source).absolute().left(-diameter * 0.12).top(-diameter * 0.12).size(diameter * 1.24);
 }
 function pictureTier(diameter) {
   return diameter <= 32 ? 32 : diameter <= 100 ? 96 : 256;
@@ -50203,10 +50235,10 @@ function renderSettingsGuideSection(p) {
     );
   const examples = guideHistory(bodies, p.flow);
   const history = (turns) => {
-    const preview = art().child(icon(turns ? ICONS.activity : ICONS.replay));
+    const preview2 = art().child(icon(turns ? ICONS.activity : ICONS.replay));
     const example = turns ? examples.turns : examples.wait;
-    if (!example) return preview.child(caption("No history"));
-    return preview.child(caption(bodyLabel(example.body))).child(
+    if (!example) return preview2.child(caption("No history"));
+    return preview2.child(caption(bodyLabel(example.body))).child(
       caption(
         turns ? formatFlowTurns(example.value) : formatFlowWaiting(example.value).replace(" waiting", " wait")
       )
@@ -58311,6 +58343,7 @@ function buildShellProps(frame3, options) {
     snapshot: frame3.snapshot,
     index: frame3.index,
     tab: cam.tab,
+    systemFromTree: systemFromTree(frame3.nav),
     scale: cam.scale,
     scan: frame3.nav.scan,
     machineId: cam.machineId,
@@ -58347,6 +58380,7 @@ function renderActiveCanvasZone(frame3, deps) {
         canPeek: (b) => b.paneId !== null && !isHostUnavailable(b, index) && bodyActions(b, snapshot.mode, nav.replayEventId !== null).peek.available,
         peek: deps.handlers.inspector.onPeekAgent,
         railWidth: budget.railWidth,
+        layoutWidth: budget.canvasWidth + budget.inspectorWidth,
         overlayWidth: budget.narrowWindow && nav.selection.kind !== "none" ? INSPECTOR_W : 0,
         canvasWidth: budget.canvasWidth,
         canvasHeight: budget.canvasHeight,
@@ -58591,6 +58625,7 @@ function renderActiveInspectorZone(frame3, deps) {
     externalUrlActionFor: (url) => externalUrlAction(url, snapshot.mode, isReplay),
     eventsPresentation,
     isZoomed: isZoomedPlanet,
+    fromTree: cam.tab === "tree",
     nowMs,
     canvasHeight: budget.canvasHeight,
     expandedLists: expandedSet,
@@ -71070,8 +71105,8 @@ function resolveProgressState(options, uncontrolledValue) {
   const mode = options.unavailable === true ? "unavailable" : options.indeterminate === true ? "indeterminate" : "determinate";
   const rawValue = options.value !== void 0 ? options.value : uncontrolledValue ?? min;
   const value = Math.min(max, Math.max(min, finiteOr(rawValue, min)));
-  const span3 = max - min;
-  const fraction = mode === "determinate" && span3 > 0 ? (value - min) / span3 : 0;
+  const span2 = max - min;
+  const fraction = mode === "determinate" && span2 > 0 ? (value - min) / span2 : 0;
   const percent = Math.round(fraction * 100);
   const valueText = options.valueText !== void 0 && options.valueText.length > 0 ? options.valueText : mode === "unavailable" ? "Unavailable" : mode === "indeterminate" ? "Working..." : `${percent}%`;
   const showValue = mode === "indeterminate" || mode === "unavailable" ? true : options.showValue !== false;
@@ -78799,7 +78834,7 @@ function renderImageCropper(context, options) {
       })
     ]
   });
-  const preview = computePreviewMetrics(
+  const preview2 = computePreviewMetrics(
     s.crop,
     { width: s.sourceWidth, height: s.sourceHeight },
     s.previewWidth
@@ -78807,9 +78842,9 @@ function renderImageCropper(context, options) {
   const previewViewportEl = renderPart({
     ...shared,
     part: instance.part("previewViewport"),
-    styleOverride: { width: preview.width, height: preview.height },
+    styleOverride: { width: preview2.width, height: preview2.height },
     children: [
-      image18(s.src).id(`${options.id}-preview-image`).absolute().left(preview.offsetX).top(preview.offsetY).w(preview.scaledImageW).h(preview.scaledImageH).accessibility_label(`Cropped preview of ${s.alt}`)
+      image18(s.src).id(`${options.id}-preview-image`).absolute().left(preview2.offsetX).top(preview2.offsetY).w(preview2.scaledImageW).h(preview2.scaledImageH).accessibility_label(`Cropped preview of ${s.alt}`)
     ]
   });
   const readoutText = `${s.crop.x}, ${s.crop.y} · ${s.crop.width} × ${s.crop.height}`;
@@ -82352,12 +82387,12 @@ function buildTrackFill(instance, shared, s, t, seriesColor, tone, measure) {
 function buildMeterState(options) {
   const min = toFinite(options.min, 0);
   const max = Math.max(min, toFinite(options.max, 100));
-  const span3 = max > min ? max - min : 0;
+  const span2 = max > min ? max - min : 0;
   const value = toOptionalFinite(options.value);
   const clamped = value === null ? null : clamp3(value, min, max);
-  const ratio = clamped === null || span3 === 0 ? 0 : clamp3((clamped - min) / span3, 0, 1);
+  const ratio = clamped === null || span2 === 0 ? 0 : clamp3((clamped - min) / span2, 0, 1);
   const threshold = toOptionalFinite(options.threshold);
-  const thresholdRatio = threshold === null || span3 === 0 ? null : clamp3((clamp3(threshold, min, max) - min) / span3, 0, 1);
+  const thresholdRatio = threshold === null || span2 === 0 ? null : clamp3((clamp3(threshold, min, max) - min) / span2, 0, 1);
   const unit = options.unit ?? "";
   const staleLabel = options.staleLabel ?? "";
   const displayValue = options.valueLabel ?? (clamped === null ? "Not reported" : formatValue(clamped, unit));
@@ -102720,15 +102755,15 @@ function focus(p, site, cx) {
   const { canvasWidth: w, canvasHeight: h } = p;
   const anchor = home(site);
   const inset = w >= 720 ? 290 : 0;
-  let span3 = anchor.extent * 2 + 72;
+  let span2 = anchor.extent * 2 + 72;
   if (anchor.target.kind === "machine") {
     for (const child of anchor.children)
-      span3 = Math.max(
-        span3,
+      span2 = Math.max(
+        span2,
         2 * (Math.hypot(child.x - anchor.x, child.y - anchor.y) + child.extent + 48)
       );
   }
-  const z = Math.min(6, Math.max(0.03, Math.min(w - inset, h - 44) / Math.max(208, span3)));
+  const z = Math.min(6, Math.max(0.03, Math.min(w - inset, h - 44) / Math.max(208, span2)));
   p.camera.set((w + inset) / 2 - anchor.x * z, h / 2 + 22 - anchor.y * z, z, cx);
 }
 function buttonAt(p, mark, side, id, left = mark.x - side / 2, top = mark.y - side / 2, height = side) {
@@ -102815,38 +102850,51 @@ function tracks2(p, marks, lanes) {
 
 // src/mods/simian-space/views/tree/branches.ts
 var TREE_MIN_ZOOM = 0.48;
-var GAP2 = 22;
-var ROW_GAP = 52;
-var MACHINE = { w: 274, h: 106 };
-var SYSTEM = { w: 252, h: 86 };
-var PLANET = { w: 230, h: 292 };
+var MACHINE = { w: 200, h: 64 };
+var SYSTEM = { w: 214, h: 64 };
+var PLANET = { w: 258, h: 88 };
+var GAP2 = 36;
+var MACHINE_GAP = 44;
+var SYSTEM_GAP = 26;
+var PITCH = PLANET.h + 10;
+var SYSTEM_X = MACHINE.w + GAP2;
+var PLANET_X = SYSTEM_X + SYSTEM.w + GAP2;
+var SECOND_X = PLANET_X + PLANET.w + GAP2;
+var DOUBLE_WIDTH = SECOND_X + PLANET.w;
 var Branches = class {
   cache = null;
   machines = /* @__PURE__ */ new Set();
   systems = /* @__PURE__ */ new Set();
   started = false;
-  anchor = null;
-  initialFocus(index) {
-    if (this.started || !index.orderedBodies.length) return null;
+  initialFocus(index, width, height) {
+    if (this.started) return null;
+    const first = index.machineById.values().next().value;
+    if (!first) return null;
+    if (!index.orderedBodies.length) {
+      for (const id of index.machineById.keys()) this.machines.add(id);
+      return null;
+    }
     this.started = true;
+    const root = { kind: "machine", machineId: first.id };
+    for (const id of index.machineById.keys()) this.machines.add(id);
+    for (const id of index.systemById.keys()) this.systems.add(id);
+    this.cache = null;
+    const all = this.layout(index, width);
+    if (Math.min(width / all.width, height / all.height) >= 0.65) return root;
+    this.systems.clear();
+    this.cache = null;
     let focus2;
     for (const body of index.orderedBodies) {
-      if (body.status !== "blocked" && body.status !== "working" && body.status !== "error" || isHostUnavailable(body, index))
+      if (body.status !== "blocked" && body.status !== "error" || isHostUnavailable(body, index))
         continue;
-      const parent = index.bodyById.get(body.rootPlanetId) ?? body;
-      this.reveal({ kind: "body", bodyId: parent.id }, index);
+      this.reveal({ kind: "body", bodyId: body.rootPlanetId }, index);
       if (!focus2 || focus2.status !== "blocked" && body.status === "blocked") focus2 = body;
     }
-    if (focus2) {
-      this.anchor = { kind: "body", bodyId: focus2.rootPlanetId };
-      this.cache = null;
-      return this.anchor;
-    }
-    const first = index.machineById.values().next().value;
-    return first ? { kind: "machine", machineId: first.id } : null;
+    return focus2 ? { kind: "body", bodyId: focus2.rootPlanetId } : root;
   }
   toggle(node) {
     if (!node.count) return;
+    this.started = true;
     this.cache = null;
     const keys = node.kind === "machine" ? this.machines : this.systems;
     if (!keys.delete(node.value.id)) keys.add(node.value.id);
@@ -102863,92 +102911,83 @@ var Branches = class {
       this.machines.add(target.machineId);
     }
   }
-  layout(index) {
-    if (this.cache?.index === index) return this.cache.forest;
-    let height = MACHINE.h;
-    const roots = Array.from(index.machineById.values(), (machine) => {
+  layout(index, width) {
+    const stagger = width >= DOUBLE_WIDTH;
+    if (this.cache?.index === index && this.cache.stagger === stagger) return this.cache.forest;
+    const failed = new Set(index.attention.failed.map((body) => body.rootPlanetId));
+    const roots = [];
+    let bottom = 0;
+    let right = MACHINE.w;
+    let expandedWidth = MACHINE.w;
+    for (const machine of index.machineById.values()) {
       const systems = index.systemsByMachine.get(machine.id) ?? [];
-      const branches = this.machines.has(machine.id) ? systems.map((system) => {
+      const top = roots.length ? bottom + MACHINE_GAP : 0;
+      const root = branch({ kind: "machine", value: machine }, MACHINE, systems.length, 0, top);
+      roots.push(root);
+      bottom = top + MACHINE.h;
+      if (!this.machines.has(machine.id)) continue;
+      for (const system of systems) {
         const peers = index.peersBySystem.get(system.id) ?? [];
-        const planets = this.systems.has(system.id) ? peers.map((body) => branch({ kind: "body", value: body }, PLANET, 0, [])) : [];
-        return branch({ kind: "system", value: system }, SYSTEM, peers.length, planets);
-      }) : [];
-      return branch({ kind: "machine", value: machine }, MACHINE, systems.length, branches);
-    });
-    function position(nodes2, left, y) {
-      let x = left;
-      for (const node of nodes2) {
-        node.x = x + node.span / 2;
-        node.y = y;
-        height = Math.max(height, y + node.h);
-        if (node.children.length)
-          position(node.children, node.x - span2(node.children) / 2, y + node.h + ROW_GAP);
-        x += node.span + GAP2;
-      }
-    }
-    position(roots, 0, 0);
-    for (const root of roots) {
-      for (const system of root.children) {
-        for (const child of system.children) {
-          if (child.kind !== "body") continue;
-          const body = child.value;
-          if (body.status === "blocked" || index.helperSummaryByBody.get(body.id)?.blocked.length) {
-            system.alertX = child.x;
-            break;
-          }
-          if (system.alertX === void 0 && index.attention.failed.some((f) => f.rootPlanetId === body.id))
-            system.alertX = child.x;
-        }
-      }
-    }
-    const forest = { roots, width: span2(roots), height };
-    if (this.anchor) {
-      const path = pathFor(forest, this.anchor, index);
-      const leaf = path.at(-1);
-      if (leaf?.kind === "body") {
-        for (const node of path.slice(0, -1)) {
-          const limit = (node.span - node.w) / 2;
-          const waiting = node.children.filter(
-            (child) => child.kind === "body" ? child.value.status === "blocked" || index.helperSummaryByBody.get(child.value.id)?.blocked.length : child.value.attentionCount > 0
+        const start = root.children.length ? bottom + SYSTEM_GAP : top;
+        const family = branch(
+          { kind: "system", value: system },
+          SYSTEM,
+          peers.length,
+          SYSTEM_X,
+          start
+        );
+        root.children.push(family);
+        bottom = start + SYSTEM.h;
+        right = Math.max(right, SYSTEM_X + SYSTEM.w);
+        if (peers.length)
+          expandedWidth = Math.max(
+            expandedWidth,
+            stagger && peers.length > 1 ? DOUBLE_WIDTH : PLANET_X + PLANET.w
           );
-          const center2 = waiting.length > 1 ? (Math.min(...waiting.map((child) => child.x)) + Math.max(...waiting.map((child) => child.x))) / 2 : leaf.x + 80;
-          node.x = Math.max(node.x - limit, Math.min(node.x + limit, center2));
+        if (!this.systems.has(system.id)) continue;
+        let failure;
+        for (const [i, body] of peers.entries()) {
+          const x = stagger && i % 2 ? SECOND_X : PLANET_X;
+          const y = start + i * (stagger ? PITCH / 2 : PITCH);
+          const agent = branch({ kind: "body", value: body }, PLANET, 0, x, y);
+          family.children.push(agent);
+          bottom = y + PLANET.h;
+          right = Math.max(right, x + PLANET.w);
+          if (body.status === "blocked" || index.helperSummaryByBody.get(body.id)?.blocked.length)
+            family.alertY ??= agent.y;
+          if (failed.has(body.rootPlanetId)) failure ??= agent.y;
         }
+        if (family.alertY === void 0 && failure !== void 0) family.alertY = failure;
+        centerBranch(family, start, bottom);
       }
+      centerBranch(root, top, bottom);
     }
-    this.cache = { index, forest };
+    const forest = {
+      roots,
+      width: right,
+      expandedWidth: Math.max(right, expandedWidth),
+      height: bottom
+    };
+    this.cache = { index, stagger, forest };
     return forest;
   }
 };
-function jumpCenter(node, visibleWidth) {
-  return node.span > visibleWidth ? node.alertX ?? node.x : node.x;
+function slideParents(forest, top, bottom, inset, pinned) {
+  function slide(node) {
+    const first = node.children[0];
+    const last = node.children.at(-1);
+    if (!(first && last)) return;
+    const margin = Math.min((bottom - top) / 2, node.h / 2 + inset);
+    const visible2 = node.key === pinned ? node.y : Math.max(top + margin, Math.min(bottom - margin, node.y));
+    node.center = Math.max(first.center, Math.min(last.center, visible2));
+  }
+  for (const root of forest.roots) {
+    for (const system of root.children) slide(system);
+    slide(root);
+  }
 }
-function waitingFrame(forest, index, width, height) {
-  let left = Infinity, right = -Infinity;
-  const parents = /* @__PURE__ */ new Set();
-  for (const body of index.orderedBodies) {
-    if (body.status !== "blocked" || isHostUnavailable(body, index) || parents.has(body.rootPlanetId))
-      continue;
-    const node = pathFor(forest, { kind: "body", bodyId: body.rootPlanetId }, index).at(-1);
-    if (node?.kind !== "body") continue;
-    parents.add(body.rootPlanetId);
-    left = Math.min(left, node.x - node.w / 2);
-    right = Math.max(right, node.x + node.w / 2);
-  }
-  if (parents.size < 2) return null;
-  const whole = (width - 32) / forest.width;
-  if (whole >= TREE_MIN_ZOOM) {
-    left = 0;
-    right = forest.width;
-  }
-  const zoom = Math.max(
-    TREE_MIN_ZOOM,
-    Math.min(0.95, (width - 32) / (right - left), (height - 90) / forest.height)
-  );
-  if ((right - left) * zoom > width - 32) {
-    return { zoom, x: 16 - left * zoom, y: (height - forest.height * zoom) / 2 };
-  }
-  return { zoom, x: (width - (left + right) * zoom) / 2, y: (height - forest.height * zoom) / 2 };
+function jumpCenter(node, visibleHeight) {
+  return node.span > visibleHeight ? node.alertY ?? node.y : node.y;
 }
 function pathFor(forest, target, index) {
   const body = target.kind === "body" ? index.bodyById.get(target.bodyId) : void 0;
@@ -102961,44 +103000,39 @@ function pathFor(forest, target, index) {
   const planet2 = system.children.find((node) => node.value.id === body?.rootPlanetId);
   return planet2 ? [machine, system, planet2] : [machine, system];
 }
-function frameFor(node, width, height) {
-  const bottom = node.y + node.h + (node.children.length ? ROW_GAP + (node.children[0]?.h ?? 0) : 0);
-  const space = Math.max(1, height - 100);
-  const breadth = Math.max(1, width - 44);
-  const zoom = Math.max(
-    0.5,
-    Math.min(
-      1,
-      breadth / node.w,
-      Math.max(0.8, breadth / node.span),
-      Math.max(0.8, space / bottom),
-      space / (bottom - node.y)
-    )
-  );
-  const visible2 = Math.min(space, bottom * zoom);
+function frameFor(forest, node, width, height) {
+  const fit = Math.min(1, width / forest.expandedWidth, height / forest.height);
+  const zoom = fit >= 0.65 ? fit : Math.max(TREE_MIN_ZOOM, Math.min(1, width / forest.expandedWidth));
+  const center2 = (room, extent, focus2) => {
+    const spare = room - extent * zoom;
+    return spare >= 0 ? spare / 2 : Math.max(spare, Math.min(0, room / 2 - focus2 * zoom));
+  };
   return {
-    x: Math.round(width / 2 - node.x * zoom),
-    y: Math.round(50 + (space + visible2) / 2 - bottom * zoom),
+    x: center2(width, forest.expandedWidth, node.x + node.w / 2),
+    y: center2(height, forest.height, node.y),
     zoom
   };
 }
-function span2(nodes2) {
-  return nodes2.reduce((sum, node) => sum + node.span, 0) + Math.max(0, nodes2.length - 1) * GAP2;
-}
-function branch(entity, size2, count, children) {
+function branch(entity, size2, count, x, top) {
   const id = entity.value.id;
   const target = entity.kind === "machine" ? { kind: "machine", machineId: id } : entity.kind === "system" ? { kind: "system", systemId: id } : { kind: "body", bodyId: id };
+  const y = top + size2.h / 2;
   return {
     ...entity,
     ...size2,
     key: `tree-${entity.kind}-${id}`,
     target,
-    x: 0,
-    y: 0,
-    span: Math.max(size2.w, span2(children)),
+    x,
+    y,
+    center: y,
+    span: size2.h,
     count,
-    children
+    children: []
   };
+}
+function centerBranch(node, top, bottom) {
+  node.span = bottom - top;
+  node.y = node.center = (top + bottom) / 2;
 }
 
 // src/mods/simian-space/views/tree/index.ts
@@ -103111,321 +103145,415 @@ function title(node) {
   if (node.kind === "system") return node.value.name;
   return planetCardPresentation(node.value).heading;
 }
-function tile(p, node, selected, activate) {
+function tile(p, node, selected, actions) {
   const { camera, t } = p;
-  const zoom = camera.zoom;
+  const z = camera.zoom;
   const name = title(node);
-  const action = node.count ? node.children.length ? "Collapse" : "Expand" : "Inspect";
-  const root = div207().id(node.key).absolute().left(Math.round(camera.x + zoom * (node.x - node.w / 2))).top(Math.round(camera.y + zoom * node.y)).w(Math.round(node.w * zoom)).h(Math.round(node.h * zoom)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(selected ? RULE.medium : RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`).tooltip(
-    node.kind === "body" && p.snapshot.usage !== "off" ? `${action} ${name}
-${usageText(node.value).tip}` : `${action} ${name}`
-  );
+  const action = node.kind === "machine" ? node.children.length ? "Collapse" : "Expand" : node.kind === "body" ? "Inspect" : "Open system";
+  const root = div207().id(node.key).absolute().left(Math.round(camera.x + z * node.x)).top(Math.round(camera.y + z * (node.center - node.h / 2))).w(Math.round(node.w * z)).h(Math.round(node.h * z)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(selected ? RULE.medium : RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`);
   onPressClick(root, node.key, (e, cx) => {
-    if (!camera.dragged && e.click_count <= 1) activate(cx);
+    if (camera.dragged) return;
+    if (node.kind === "body") actions.agent(e.click_count, cx);
+    else if (e.click_count <= 1) {
+      if (node.kind === "system") actions.view(cx);
+      else actions.fold(cx);
+    }
   });
-  if (node.kind === "body") return root.child(planet(p, node.value, zoom, name));
+  if (node.kind !== "machine") root.on_hover(actions.hover);
+  if (node.kind === "body") planet(root, p, node, z, name, actions);
+  else parentCard(root, p, node, z, name, actions);
+  return root;
+}
+function viewSlot(p, node, actions) {
+  const labeled = p.camera.zoom >= 1;
+  const vertical = labeled && node.kind === "system";
+  const width = vertical ? 32 : labeled ? 46 : 24;
+  const height = vertical ? 30 : 24;
+  if (!actions.hovered) return div207().w(width).h(height).flex_none();
+  const view = button(p.t, {
+    id: `${node.key}-view`,
+    icon: ICONS.focus,
+    ...labeled ? { label: "View" } : {},
+    tooltip: "View system",
+    size: "xs",
+    onClick: actions.view
+  }).px(SPACE.s1).gap(SPACE.s2).w(width).h(height).flex_none().accessibility_label("View system");
+  return vertical ? view.flex_col().gap(SPACE.s0).line_height("11px") : view;
+}
+function parentCard(root, p, node, z, name, actions) {
+  const { t, index } = p;
   const machine = node.kind === "machine";
   const count = node.value.attentionCount;
-  const failed = (machine ? p.index.attention.byMachine : p.index.attention.bySystem).get(node.value.id) ?? 0;
-  if (zoom < 0.6) {
-    const warning2 = formatAttentionBadge(count, false, { compact: true, failed });
-    return root.child(
-      v_flex152().size_full().items_center().justify_center().text_color(count ? t.attentionBeacon : failed ? t.error : t.text).text_size(TEXT_SIZE.caption).child(div207().truncate().child(name)).when(warning2 !== null, (el) => el.child(div207().child(warning2 ?? "")))
-    );
-  }
+  const failed = (machine ? index.attention.byMachine : index.attention.bySystem).get(node.value.id) ?? 0;
+  const warning2 = formatAttentionBadge(count, false, { compact: true, failed });
   const source = machine ? ART.galaxyVariants[(p.machineSlots?.get(node.value.id) ?? p.snapshot.machines.findIndex((m) => m.id === node.value.id)) % ART.galaxyVariants.length] ?? ART.galaxy : ART.system;
-  const size2 = Math.round((machine ? 86 : 60) * zoom);
-  const counts = machine ? formatCountNoun(node.count, "system", "systems") : formatCountNoun(node.count, "planet", "planets");
-  const detail2 = machine ? formatConnection(node.value.connection, node.value.lastSeenMs, p.nowMs) : formatCountNoun(node.value.moonCount, "moon", "moons");
-  const label3 = h_flex146().size_full().items_center().px(zoom < 0.5 ? SPACE.s2 : SPACE.s8).gap(SPACE.s6).child(image21(source).size(size2).flex_none());
-  if (zoom < 0.32)
-    return label3.justify_center().when(
-      node.value.attentionCount > 0,
-      (el) => el.child(div207().text_color(t.attentionBeacon).text_size(TEXT_SIZE.subhead).child("!"))
-    );
-  const activity = machine ? count > 0 && node.value.connection === "connected" ? `! ${formatCountNoun(count, "request", "requests")}` : detail2 : formatSystemActivityLine({
+  const counts = machine ? formatCountNoun(node.count, "system", "systems") : `${formatCountNoun(node.count, "planet", "planets")} · ${formatCountNoun(node.value.moonCount, "moon", "moons")}`;
+  const detail2 = machine ? formatConnection(node.value.connection, node.value.lastSeenMs, p.nowMs) : formatSystemActivityLine({
     attentionCount: count,
     attentionLastKnown: count > 0 && node.value.unavailableAttentionCount === count,
     working: { live: node.value.liveWorkingCount, lastKnown: node.value.lastKnownWorkingCount },
     bodyCount: node.count + node.value.moonCount,
-    machineConnection: p.index.machineById.get(node.value.machineId)?.connection ?? "unknown"
+    machineConnection: index.machineById.get(node.value.machineId)?.connection ?? "unknown"
   });
-  const info = v_flex152().min_w(SPACE.s0).flex_1().gap(SPACE.s3).child(
-    div207().truncate().text_size(Math.max(TEXT_SIZE.subhead, TEXT_SIZE.titleSm * zoom)).child(name)
+  root.tooltip([name, counts, detail2, warning2].filter(Boolean).join("\n"));
+  const folded = !machine && node.count > 0 && !node.children.length;
+  const label3 = h_flex146().size_full().items_center();
+  const stack2 = v_flex152().flex_1().min_w(SPACE.s0).justify_center();
+  const header = h_flex146().w_full().items_center();
+  const compact = z < 0.75;
+  const size2 = Math.max(16, Math.round((machine ? 54 : 34) * z));
+  const text2 = v_flex152().flex_1().min_w(SPACE.s0);
+  const line = Math.max(10, 16 * z);
+  text2.child(
+    div207().truncate().text_size(Math.max(TEXT_SIZE.tiny, (machine ? TEXT_SIZE.lead : TEXT_SIZE.body) * z)).line_height(`${line}px`).child(folded && compact && warning2 ? `${warning2} ${name}` : name)
   );
-  if (zoom >= 0.8)
-    info.child(
-      div207().truncate().text_size(TEXT_SIZE.caption * Math.min(1.25, Math.max(zoom, 0.9))).text_color(t.textMuted).child(machine ? counts : `${counts} · ${detail2}`)
+  if (!(compact || folded))
+    text2.child(
+      div207().truncate().text_color(t.textMuted).text_size(TEXT_SIZE.caption * z).line_height(`${line}px`).child(
+        machine ? counts : `${formatCountNoun(node.count, "planet", "planets")} · ☾ ${node.value.moonCount}`
+      )
     );
-  if (zoom >= 0.44 || count > 0 || failed)
-    info.child(
-      div207().truncate().text_size(Math.max(TEXT_SIZE.body, TEXT_SIZE.caption * zoom)).text_color(count > 0 ? t.blocked : failed ? t.error : t.textMuted).child(failed ? formatAttentionBadge(count, false, { failed }) ?? activity : activity)
+  if (!(folded && compact))
+    text2.child(
+      div207().truncate().text_color(count ? t.attentionBeacon : failed ? t.error : t.textMuted).text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.caption * z)).line_height(`${line}px`).child(warning2 ?? detail2)
     );
-  label3.child(info);
+  header.child(
+    div207().w(size2).flex_none().flex().items_center().justify_center().child(image21(source).size(folded ? Math.min(size2, (compact ? 21 : 30) * z) : size2))
+  ).child(text2);
+  const sideView = folded && compact;
+  if (!(machine || sideView)) header.child(viewSlot(p, node, actions));
+  stack2.child(header);
+  if (folded) stack2.child(preview(p, node, z, sideView ? 24 : 0));
+  label3.child(stack2);
+  if (sideView) label3.child(viewSlot(p, node, actions));
   if (node.count)
     label3.child(
-      div207().flex_none().text_size(TEXT_SIZE.body * zoom).text_color(node.children.length ? t.cyan : t.textMuted).child(node.children.length ? "▾" : "▸")
+      button(t, {
+        id: `${node.key}-fold`,
+        label: node.children.length ? "▾" : "▸",
+        size: "xs",
+        tone: "ghost",
+        tooltip: `${node.children.length ? "Collapse" : "Expand"} ${name}`,
+        onClick: actions.fold
+      }).w(Math.max(24, 26 * z)).h(Math.max(24, 32 * z)).text_size(TEXT_SIZE.subhead)
     );
-  return root.child(label3);
+  root.child(label3);
 }
-function planet(p, parent, z, name) {
-  const { t } = p;
-  const selected = p.selection.kind === "body" ? p.index.bodyById.get(p.selection.bodyId) : null;
+function preview(p, node, z, reserved) {
+  const peers = p.index.peersBySystem.get(node.value.id) ?? [];
+  const row2 = h_flex146().id(`${node.key}-preview`).w_full().items_center().justify_center();
+  const side = Math.max(
+    4,
+    Math.floor(
+      (node.w * z - reserved - Math.max(24, 26 * z) - 4 - (peers.length > 8 ? 20 : 0)) / 8
+    )
+  );
+  for (const body of peers.slice(0, 8)) {
+    const status = STATUS_PRESENTATION[body.status];
+    const label3 = `${body.label} · ${status.label}`;
+    row2.child(
+      v_flex152().w(side).id(`tree-small-${body.id}`).items_center().tooltip(label3).accessibility_label(label3).child(p.planet(body, Math.min(side, Math.round(15 * z)))).child(
+        div207().text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.mini * z)).line_height(`${Math.max(8, 11 * z)}px`).text_color(toneColor(p.t, status.tone)).child(status.glyph)
+      )
+    );
+  }
+  if (peers.length > 8)
+    row2.child(
+      div207().text_size(TEXT_SIZE.mini).child(`+${peers.length - 8}`)
+    );
+  return row2;
+}
+function planet(root, p, node, z, name, actions) {
+  const parent = node.value;
+  const { t, index } = p;
+  const selected = p.selection.kind === "body" ? index.bodyById.get(p.selection.bodyId) : null;
   const body = selected?.rootPlanetId === parent.id ? selected : parent;
   const details = planetCardPresentation(body);
-  const elapsed = formatShortAge(body.sinceMs, p.nowMs, body.sinceSource);
+  const elapsed = formatShortAge(body.sinceMs, p.nowMs, body.sinceSource) ?? "–";
   const status = STATUS_PRESENTATION[body.status];
-  const lastKnown = isHostUnavailable(body, p.index);
-  const summary = p.index.helperSummaryByBody.get(parent.id);
-  const moons = summary?.total ?? 0;
-  const requests = summary?.blocked.filter((m) => m.id !== body.id && !isHostUnavailable(m, p.index)) ?? [];
-  const failure = moons ? p.index.attention.failed.find(
-    (m) => m.rootPlanetId === parent.id && m.id !== body.id && m.id !== parent.id && !isHostUnavailable(m, p.index)
+  const lastKnown = isHostUnavailable(body, index);
+  const summary = index.helperSummaryByBody.get(parent.id);
+  const requests = summary?.blocked.filter((m) => m.id !== body.id && !isHostUnavailable(m, index)) ?? [];
+  const failure = summary?.total ? index.attention.failed.find(
+    (m) => m.rootPlanetId === parent.id && m.id !== body.id && m.id !== parent.id && !isHostUnavailable(m, index)
   ) : void 0;
-  const waiting = requests[0] ?? failure;
-  const alertText = requests.length > 1 ? `! ${requests.length} helpers ask` : requests.length ? `! ${waiting?.label} asks` : `× ${failure?.label} failed`;
-  const task = formatPlanetCardTask(body);
-  const content = v_flex152().size_full().items_center().justify_between().px(Math.round(SPACE.s10 * z)).py(Math.round(SPACE.s8 * z));
   const ownRequest = body.status === "blocked" && !lastKnown;
+  const waiting = ownRequest ? void 0 : requests[0] ?? (body.status === "error" ? void 0 : failure);
+  const task = formatPlanetCardTask(body);
+  const context = hasReportedContext([body]) && p.snapshot.usage !== "off";
   const heading = body === parent ? name : `☾ ${details.heading}`;
-  if (z >= 0.29 || ownRequest || waiting)
-    content.child(
-      div207().max_w_full().truncate().text_color(ownRequest ? t.attentionBeacon : t.text).text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.titleXs * z)).child(ownRequest && z < 0.55 ? `! ${heading}` : heading)
+  const state = `${status.glyph} ${status.label}${lastKnown ? " · Last known" : ""}`;
+  const alert3 = waiting ? requests.length > 1 ? `! ${requests.length} helpers ask` : requests.length ? `! ${waiting.label} asks` : `× ${waiting.label} failed` : null;
+  root.tooltip(
+    [
+      heading,
+      body === parent ? null : `↰ ${name}`,
+      details.subtitle,
+      details.modelLine,
+      `${state} · ${elapsed}`,
+      alert3,
+      task.text,
+      summary?.total ? formatCountNoun(summary.total, "moon", "moons") : null,
+      context && body.contextUsed !== null ? [
+        "CTX",
+        formatTokens(body.contextUsed),
+        body.contextCapacity === null ? null : `/ ${formatTokens(body.contextCapacity)}`
+      ].filter(Boolean).join(" ") : null,
+      p.snapshot.usage === "off" ? null : usageText(body).tip
+    ].filter(Boolean).join("\n")
+  );
+  const helpers = (index.moonsByParent.get(parent.id) ?? []).slice(0, 4);
+  const diameter = Math.round(52 * z * Math.min(1, modelScale(parent)));
+  const disk = p.planet(parent, diameter, helpers);
+  const content = h_flex146().size_full().items_center().pr(SPACE.s4).child(
+    h_flex146().w(68 * z).flex_none().items_center().justify_center().child(disk)
+  );
+  const info = v_flex152().min_w(SPACE.s0).flex_1().justify_center().py(SPACE.s6 * z);
+  const line = Math.max(10, 14 * z);
+  const header = h_flex146().gap(SPACE.s2).w_full().items_center().child(
+    div207().flex_1().min_w(SPACE.s0).truncate().text_color(ownRequest ? t.attentionBeacon : t.text).text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.bodyLg * z)).line_height(`${line}px`).child(heading)
+  );
+  if (z >= 0.8) {
+    header.child(viewSlot(p, node, actions));
+    const available = p.canPeek(body) && !lastKnown;
+    const hint = available ? "Look at terminal (read only)" : lastKnown ? "Machine unavailable" : body.paneId === null ? "No attached terminal pane" : "Available for connected Live terminals";
+    header.child(
+      button(t, {
+        id: `tree-peek-${body.id}`,
+        ...z >= 1 ? { label: "Peek" } : { icon: ICONS.peek },
+        size: "xs",
+        tooltip: hint,
+        disabled: !available,
+        onClick: (cx) => {
+          if (!p.camera.dragged) p.peek(body, cx);
+        }
+      }).px(SPACE.s2).h(24).flex_none().accessibility_label("Peek")
     );
-  if (body !== parent && z < 0.8)
-    content.child(
-      div207().max_w_full().truncate().text_color(t.cyan).text_size(TEXT_SIZE.mini).child(`↰ ${name}`)
-    );
-  if (waiting && z < 0.74) {
-    const id = `tree-mini-${waiting.id}`;
-    content.child(
+  }
+  info.child(header).child(
+    h_flex146().w_full().items_center().justify_between().text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.body * z)).line_height(`${line}px`).child(
+      div207().truncate().text_color(lastKnown ? t.textMuted : toneColor(t, status.tone)).child(state)
+    ).child(div207().flex_none().text_color(t.textMuted).child(elapsed))
+  );
+  const message = div207().w_full().truncate().line_height(`${line}px`).text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.compact * z));
+  if (waiting && alert3) {
+    const id = z < 0.74 ? `tree-mini-${waiting.id}` : `tree-request-${waiting.id}`;
+    info.child(
       onPressClick(
-        div207().id(id).w_full().truncate().text_center().text_color(requests.length ? t.attentionBeacon : t.error).bg(t.dialogPlate).text_size(z < 0.45 ? TEXT_SIZE.mini : TEXT_SIZE.caption).tooltip(alertText).child(
-          z < 0.45 && requests.length <= 1 ? `${requests.length ? "!" : "×"} ${waiting.label}` : alertText
-        ),
+        message.id(id).text_color(requests.length ? t.attentionBeacon : t.error).tooltip([alert3, formatPlanetCardTask(waiting).text].join("\n")).child(alert3),
         id,
         (_, cx) => {
           if (!p.camera.dragged) p.select({ kind: "body", bodyId: waiting.id }, cx);
         }
       )
     );
+  } else
+    info.child(
+      message.id(`tree-task-${body.id}`).text_color(task.quiet ? t.textMuted : t.text).tooltip(task.text).child(task.text)
+    );
+  if (context) {
+    if (z >= 0.95)
+      info.child(
+        contextMeter(t, body.contextUsed, body.contextCapacity, true, p.snapshot.usage).line_height(
+          "12px"
+        )
+      );
+    else {
+      const share = contextShare2(body);
+      const band = contextBand(body.contextUsed, body.contextCapacity);
+      info.child(
+        segmentedProgress(t, {
+          segments: 6,
+          size: "sm",
+          known: share !== null,
+          filled: Math.round(6 * (share ?? 0)),
+          tone: band === "full" ? "full" : band === "warm" ? "cyan" : "success"
+        })
+      );
+    }
   }
-  if (z >= 0.8)
-    content.child(
-      div207().max_w_full().truncate().text_color(t.textMuted).text_size(TEXT_SIZE.caption * Math.max(z, 0.9)).child(body === parent ? details.modelLine ?? details.subtitle : `↰ ${name}`)
-    );
-  content.child(family(p, parent, body, z));
-  if (z >= 0.55)
-    content.child(
-      h_flex146().w_full().items_center().justify_between().text_size(TEXT_SIZE.body * Math.max(z, 0.85)).child(
-        div207().truncate().text_color(lastKnown ? t.textMuted : toneColor(t, status.tone)).child(`${status.glyph} ${status.label}${lastKnown ? " · Last known" : ""}`)
-      ).child(
-        div207().text_color(t.textMuted).child(elapsed ?? "–")
-      )
-    );
-  if (z >= 0.74) {
-    content.child(contextMeter(t, body.contextUsed, body.contextCapacity, true, p.snapshot.usage));
-    content.child(
-      div207().w_full().text_size(TEXT_SIZE.compact * Math.max(z, 0.9)).truncate().text_color(task.quiet ? t.textMuted : t.text).id(`tree-task-${body.id}`).tooltip(task.text).child(task.text)
-    );
-    const footer = h_flex146().w_full().items_center().justify_between().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
-      waiting ? button(t, {
-        id: `tree-request-${waiting.id}`,
-        label: alertText,
-        tooltip: alertText,
-        size: "xs",
-        tone: requests.length ? "attention" : "danger",
-        onClick: (cx) => {
-          if (!p.camera.dragged) p.select({ kind: "body", bodyId: waiting.id }, cx);
-        }
-      }) : div207().truncate().child(
-        [
-          body.rates ? usageText(body).compact : null,
-          moons ? formatCountNoun(moons, "moon", "moons") : null
-        ].filter(Boolean).join(" · ")
-      )
-    );
-    const available = p.canPeek(body) && !lastKnown;
-    const hint = available ? "Look at terminal (read only)" : lastKnown ? "Machine unavailable" : body.paneId === null ? "No attached terminal pane" : "Available for connected Live terminals";
-    footer.child(
-      button(t, {
-        id: `tree-peek-${body.id}`,
-        label: "Peek",
-        size: "xs",
-        icon: ICONS.peek,
-        tooltip: hint,
-        disabled: !available,
-        onClick: (cx) => {
-          if (!p.camera.dragged) p.peek(body, cx);
-        }
-      })
-    );
-    content.child(footer);
+  content.child(info);
+  if (z < 0.8) content.child(viewSlot(p, node, actions));
+  if (helpers.length) {
+    const side = Math.floor(Math.min(25 * z, (node.h * z - 8) / helpers.length));
+    const moons = v_flex152().w(25 * z).ml(SPACE.s6 * z).flex_none().items_center();
+    for (const moon of helpers) {
+      const id = `tree-moon-${moon.id}`;
+      const label3 = `${moon.label} · ${STATUS_PRESENTATION[moon.status].label}`;
+      moons.child(
+        onPressClick(
+          h_flex146().id(id).size(side).items_center().justify_center().accessibility_label(label3).tooltip(label3).border(RULE.hairline).border_color(
+            body === moon ? t.cyan : moon.status === "blocked" && !isHostUnavailable(moon, index) ? t.attentionBeacon : t.hairline
+          ).hover((el) => el.bg(t.hoverBg).border_color(t.cyanMuted)).child(p.planet(moon, Math.round(side * 0.72))),
+          id,
+          (_, cx) => {
+            if (!p.camera.dragged) p.select({ kind: "body", bodyId: moon.id }, cx);
+          }
+        )
+      );
+    }
+    content.child(moons);
   }
-  return content;
-}
-function family(p, parent, selected, z) {
-  const slot = 120 * z;
-  const frame3 = h_flex146().relative().w_full().h(slot).flex_none().justify_center().items_center().child(p.planet(parent, Math.max(1, Math.round(80 * modelScale(parent) * z))));
-  if (z < 0.68) return frame3;
-  const helpers = p.index.moonsByParent.get(parent.id) ?? [];
-  const count = Math.min(helpers.length, 4);
-  const side = Math.round(29 * z);
-  for (let i = 0; i < count; i++) {
-    const moon = helpers[i];
-    if (!moon) continue;
-    const info = STATUS_PRESENTATION[moon.status];
-    const label3 = `${moon.label} · ${info.label}`;
-    frame3.child(
-      onPressClick(
-        h_flex146().absolute().right(SPACE.s0).top((slot - count * side) / 2 + i * side).size(side).justify_center().items_center().id(`tree-moon-${moon.id}`).accessibility_label(label3).tooltip(label3).border(RULE.hairline).border_color(
-          selected === moon ? p.t.cyan : moon.status === "blocked" && !isHostUnavailable(moon, p.index) ? p.t.attentionBeacon : p.t.hairline
-        ).cursor_pointer().hover((el) => el.bg(p.t.hoverBg).border_color(p.t.cyanMuted)),
-        `tree-moon-${moon.id}`,
-        (_, cx) => {
-          if (!p.camera.dragged) p.select({ kind: "body", bodyId: moon.id }, cx);
-        }
-      ).child(p.planet(moon, Math.round(17 * modelScale(moon) * z)))
-    );
-  }
-  return frame3;
+  root.child(content);
 }
 
 // src/mods/simian-space/views/tree/index.ts
 var TreeView = class {
   branches = new Branches();
-  render(p) {
-    const { camera, index, reveal } = p;
+  pinned = null;
+  hovered = null;
+  leave() {
+    this.hovered = null;
+  }
+  render(p, handlers) {
+    const { camera, index, reveal, canvasWidth: width, canvasHeight: height } = p;
     const canvas = div208().relative().size_full().overflow_hidden();
     if (!index.machineById.size)
       return canvas.child(emptyState(p.t, { variant: "box", title: "No machines reported" }));
-    const initial = this.branches.initialFocus(index);
+    const layoutWidth = p.layoutWidth ?? width;
+    const initial = this.branches.initialFocus(index, layoutWidth, height);
     if (reveal && reveal.kind !== "machine") this.branches.reveal(reveal, index);
-    const forest = this.branches.layout(index);
+    const forest = this.branches.layout(index, layoutWidth);
     camera.fit(0, 0, forest.width, forest.height);
     const path = pathFor(forest, reveal ?? p.selection, index);
     const selected = path.at(-1);
-    if (reveal && selected) frame2(p, selected);
-    else if (initial && camera.autoFraming) {
-      const node = pathFor(forest, initial, index).at(-1);
-      const group2 = waitingFrame(forest, index, p.canvasWidth, p.canvasHeight);
-      if (group2) camera.set(group2.x, group2.y, group2.zoom);
-      else if (node && (node.kind === "body" || camera.zoom < 0.8)) {
-        const pose = frameFor(node, p.canvasWidth, p.canvasHeight);
-        const zoom = p.canvasWidth > 800 ? Math.min(0.9, pose.zoom) : pose.zoom;
-        const offset = p.canvasWidth > 800 ? Math.min(160, p.canvasWidth * 0.14) : 0;
-        camera.set(p.canvasWidth / 2 - offset - node.x * zoom, pose.y, zoom);
-      }
-    }
+    const target = reveal ? selected : initial && camera.autoFraming ? pathFor(forest, initial, index).at(-1) : null;
+    if (target) frame2(p, forest, target);
+    const z = camera.zoom;
+    const slide = () => {
+      if (this.pinned && (camera.y !== this.pinned.y || z !== this.pinned.zoom)) this.pinned = null;
+      slideParents(forest, -camera.y / z, (height - camera.y) / z, SPACE.s8 / z, this.pinned?.key);
+    };
+    slide();
     if (selected && !reveal) {
-      const z = camera.zoom;
-      camera.contain?.(
-        camera.x + selected.x * z,
-        camera.y + (selected.y + selected.h / 2) * z,
+      const shift = camera.contain?.(
+        camera.x + (selected.x + selected.w / 2) * z,
+        camera.y + selected.center * z,
         selected.w * z,
         selected.h * z
       );
+      if (shift?.dy) slide();
     }
-    const activate = (node, cx) => {
-      if (node.count) {
-        this.branches.toggle(node);
-        const layout = this.branches.layout(index);
-        const moved = pathFor(layout, node.target, index).at(-1);
-        if (moved) {
-          camera.set(camera.x + (node.x - moved.x) * camera.zoom, camera.y, camera.zoom);
-          frame2(p, moved, cx);
-        }
+    const fold = (node, cx) => {
+      if (!node.count || camera.dragged) return;
+      this.branches.toggle(node);
+      const layout = this.branches.layout(index, layoutWidth);
+      const moved = pathFor(layout, node.target, index).at(-1);
+      if (moved) {
+        camera.set(camera.x, camera.y + (node.center - moved.y) * z, z);
+        this.pinned = { key: node.key, y: camera.y, zoom: z };
       }
-      p.select(node.target, cx);
+      cx.notify();
     };
     const draw = (node) => {
-      const x = camera.x + node.x * camera.zoom;
-      const y = camera.y + node.y * camera.zoom;
-      const half = node.w * camera.zoom / 2;
+      const x = camera.x + node.x * z;
+      const y = camera.y + (node.center - node.h / 2) * z;
       connectors(canvas, p, node, path);
-      if (x + half >= 0 && x - half <= p.canvasWidth && y + node.h * camera.zoom >= 0 && y <= p.canvasHeight) {
-        canvas.child(tile(p, node, node === selected, (cx) => activate(node, cx)));
+      if (x + node.w * z > 0 && x < width && y + node.h * z > 0 && y < height) {
+        canvas.child(
+          tile(p, node, node === selected, {
+            hovered: this.hovered === node.key,
+            hover: (over, cx) => {
+              if (over) this.hovered = node.key;
+              else if (this.hovered === node.key) this.hovered = null;
+              else return;
+              cx.notify();
+            },
+            fold: (cx) => fold(node, cx),
+            view: (cx) => {
+              if (camera.dragged) return;
+              if (node.kind === "system") handlers.onZoomSystem(node.value.id, cx);
+              if (node.kind === "body")
+                handlers.onZoomSystem(node.value.systemId, cx, node.value.id);
+            },
+            agent: (count, cx) => {
+              if (node.kind === "body") handlers.onClickPlanet(node.value.id, count, cx);
+            }
+          })
+        );
       }
       for (const child of node.children) draw(child);
     };
     for (const root of forest.roots) draw(root);
-    if (!selected) {
-      let left;
-      let rightward;
-      const width = p.canvasWidth / camera.zoom;
-      for (const root of forest.roots) {
-        for (const system of root.children) {
-          const x = camera.x + jumpCenter(system, width) * camera.zoom;
-          const half = system.w * camera.zoom / 2;
-          if (x - half < 0) left = system;
-          if (x + half > p.canvasWidth) rightward ??= system;
-        }
-      }
-      for (const right of [false, true]) {
-        const next = right ? rightward : left;
-        if (!next) continue;
-        const count = next.kind === "system" ? next.value.attentionCount : 0;
-        const failed = index.attention.bySystem.get(next.value.id) ?? 0;
-        const warning2 = formatAttentionBadge(count, false, { compact: true, failed });
-        const text2 = title(next).slice(0, failed ? 9 : 14) + (warning2 ? ` ${warning2}` : "");
-        const jump = div208().absolute().top(SPACE.s8);
-        if (right) jump.right(SPACE.s8);
-        else jump.left(SPACE.s8);
-        canvas.child(
-          jump.child(
-            button(p.t, {
-              id: right ? "tree-more-right" : "tree-more-left",
-              label: right ? `${text2} →` : `← ${text2}`,
-              size: "sm",
-              tooltip: title(next),
-              onClick: (cx) => camera.set(
-                p.canvasWidth / 2 - jumpCenter(next, width) * camera.zoom,
-                camera.y,
-                camera.zoom,
-                p.reducedMotion ? void 0 : cx
-              )
-            })
-          )
-        );
-      }
-    }
-    if (selected) canvas.child(trail(p, path, selected));
+    if (selected) canvas.child(trail(p, forest, path, selected));
+    else jumps(canvas, p, forest);
     return canvas;
   }
 };
-function frame2(p, node, cx) {
-  const { x, y, zoom } = frameFor(node, p.canvasWidth, p.canvasHeight);
+function jumps(canvas, p, forest) {
+  const { camera, canvasHeight, index } = p;
+  let above;
+  let below;
+  const height = canvasHeight / camera.zoom;
+  for (const root of forest.roots) {
+    for (const system of root.children) {
+      const y = camera.y + jumpCenter(system, height) * camera.zoom;
+      const half = Math.min(canvasHeight, system.h * camera.zoom) / 2;
+      if (y - half < 0) above = system;
+      if (y + half > canvasHeight) below ??= system;
+    }
+  }
+  for (const down of [false, true]) {
+    const next = down ? below : above;
+    if (next?.kind !== "system") continue;
+    const failed = index.attention.bySystem.get(next.value.id) ?? 0;
+    const warning2 = formatAttentionBadge(next.value.attentionCount, false, {
+      compact: true,
+      failed
+    });
+    const text2 = title(next).slice(0, failed ? 9 : 14) + (warning2 ? ` ${warning2}` : "");
+    const jump = div208().absolute().right(SPACE.s8);
+    if (down) jump.bottom(SPACE.s8);
+    else jump.top(SPACE.s8);
+    canvas.child(
+      jump.child(
+        button(p.t, {
+          id: down ? "tree-more-down" : "tree-more-up",
+          label: `${text2} ${down ? "↓" : "↑"}`,
+          size: "sm",
+          tooltip: title(next),
+          onClick: (cx) => camera.set(
+            camera.x,
+            canvasHeight / 2 - jumpCenter(next, height) * camera.zoom,
+            camera.zoom,
+            p.reducedMotion ? void 0 : cx
+          )
+        })
+      )
+    );
+  }
+}
+function frame2(p, forest, node, cx) {
+  const { x, y, zoom } = frameFor(forest, node, p.canvasWidth, p.canvasHeight);
   p.camera.set(x, y, zoom, p.reducedMotion ? void 0 : cx);
 }
 function connectors(canvas, p, node, path) {
   const first = node.children[0], last = node.children.at(-1);
   if (!(first && last)) return;
   const { camera, t } = p;
-  const screenX = (branch2) => Math.round(camera.x + camera.zoom * branch2.x);
-  const start = Math.round(camera.y + camera.zoom * (node.y + node.h));
-  const end = Math.round(camera.y + camera.zoom * first.y);
-  if (end < 0 || start > p.canvasHeight || screenX(last) < 0 || screenX(first) > p.canvasWidth)
-    return;
-  const y = Math.round((start + end) / 2);
+  const screenY = (branch2) => Math.round(camera.y + camera.zoom * branch2.center);
+  if (screenY(last) < 0 || screenY(first) > p.canvasHeight) return;
+  const start = Math.round(camera.x + camera.zoom * (node.x + node.w));
+  const rail = Math.round((start + camera.x + camera.zoom * first.x) / 2);
   const line = (x1, y1, x2, y2, active) => {
-    const x = Math.max(0, Math.min(x1, x2));
-    const finish = Math.min(p.canvasWidth, Math.max(x1, x2));
-    if (finish < x) return;
+    const x = Math.max(0, x1), y = Math.max(0, Math.min(y1, y2));
+    const right = Math.min(p.canvasWidth, x2), bottom = Math.min(p.canvasHeight, Math.max(y1, y2));
+    if (right < x || bottom < y) return;
     canvas.child(
-      div208().absolute().left(x).top(y1).w(finish - x + RULE.hairline).h(y2 - y1 + RULE.hairline).bg(active ? t.cyanMuted : t.borderStrong)
+      div208().absolute().left(x).top(y).w(right - x + RULE.hairline).h(bottom - y + RULE.hairline).bg(active ? t.cyanMuted : t.borderStrong)
     );
   };
-  const origin = screenX(node);
-  line(origin, start, origin, y, path.includes(node));
-  line(screenX(first), y, screenX(last), y, false);
+  const origin = screenY(node);
+  line(rail, screenY(first), rail, screenY(last), false);
+  line(start, origin, rail, origin, path.includes(node));
   for (const child of node.children) {
     const active = path.includes(child);
-    const x = screenX(child);
-    if (active) line(origin, y, x, y, true);
-    line(x, y, x, end, active);
+    const y = screenY(child);
+    if (active) line(rail, origin, rail, y, true);
+    line(rail, y, Math.round(camera.x + camera.zoom * child.x), y, active);
   }
 }
-function trail(p, path, selected) {
+function trail(p, forest, path, selected) {
   const { t } = p;
   const helper = p.selection.kind === "body" ? p.index.bodyById.get(p.selection.bodyId) : null;
   const moon = helper?.role === "moon" && selected.value.id === helper.rootPlanetId ? helper : null;
@@ -103437,7 +103565,7 @@ function trail(p, path, selected) {
     current: node === selected && !moon,
     onClick: (cx) => {
       if (p.camera.dragged) return;
-      frame2(p, node, cx);
+      frame2(p, forest, node, cx);
       p.select(node.target, cx);
     }
   }));
@@ -103464,12 +103592,24 @@ function trail(p, path, selected) {
 import { h_flex as h_flex148, v_flex as v_flex153 } from "gpui-base";
 import { div as div209 } from "gpui-kit";
 function makePlanet(worlds, t, zone, animated, selectedId) {
-  return (body, size2) => drawWorld(worlds, body, size2, t, zone, animated, body.id === selectedId);
+  return (body, size2, helpers) => drawWorld(worlds, body, size2, t, zone, animated, body.id === selectedId, helpers);
 }
 function spatialStage(p, controls, mode, change, scene) {
   const { t, camera } = p;
   const toolbar2 = h_flex148().w_full().flex_none().items_center().gap(SPACE.s3).px(SPACE.s6).h(40).bg(t.scrimSoft);
-  if (mode !== "tree")
+  if (mode === "cards" && p.scale === "system") {
+    for (const dest of ["tree", "atlas"]) {
+      const tree2 = dest === "tree";
+      toolbar2.child(
+        button(t, {
+          id: tree2 ? "system-tree" : "system-universe",
+          label: tree2 ? "Tree" : "Universe",
+          size: "sm",
+          onClick: (cx) => change(dest, cx)
+        })
+      );
+    }
+  } else if (mode !== "tree")
     for (const k of ["atlas", "cards"])
       toolbar2.child(
         toggleChip(t, {
@@ -103577,8 +103717,8 @@ var MapCamera = class {
   contain(x, y, w, h) {
     if (!this.keepVisible) return;
     this.keepVisible = false;
-    const nudge = (center2, span3, room) => {
-      const inset = Math.min(room / 2, span3 / 2 + 16);
+    const nudge = (center2, span2, room) => {
+      const inset = Math.min(room / 2, span2 / 2 + 16);
       return Math.max(inset, Math.min(center2, room - inset)) - center2;
     };
     const dx = nudge(x, w, Math.max(1, this.size.width - this.covered));
@@ -103794,9 +103934,21 @@ var Explorer = class {
   // Navigation records the scale. Remember whether that scale was drawn as a map.
   restoreMap(prev, next, action) {
     const entry = next.history.at(-1);
+    if (prev.camera.tab === "tree" && next.camera.tab !== "tree") {
+      this.tree.leave();
+      this.cameras.tree.stop();
+      if (entry && entry !== prev.history.at(-1) && action.type !== "back")
+        this.mapOrigins.set(entry, this.chosen);
+    }
+    const last = prev.history.at(-1);
+    if (next.camera.tab === "tree" && last?.camera.tab === "tree" && next.history.length < prev.history.length) {
+      this.mode = "tree";
+      this.reveal = null;
+      this.chosen = this.mapOrigins.get(last) ?? { kind: "none" };
+      return true;
+    }
     if (this.mode === "atlas" && prev.camera.tab === "universe" && entry && entry !== prev.history.at(-1) && action.type !== "back")
       this.mapOrigins.set(entry, this.chosen);
-    const last = prev.history.at(-1);
     if (action.type !== "back" || !last || next.history.length >= prev.history.length) return false;
     const selection = this.mapOrigins.get(last);
     if (!selection) return false;
@@ -103832,6 +103984,10 @@ var Explorer = class {
     }
     const change = (next, cx, target) => {
       if (next === mode) return;
+      if (mode === "cards" && props2.scale === "system") {
+        this.switchTab(next === "tree" ? "tree" : "universe", cx);
+        return;
+      }
       if (next === "tree" || mode === "tree") {
         const tab = next === "tree" ? "tree" : "universe";
         this.enter(tab, target ?? selection);
@@ -103887,7 +104043,7 @@ var Explorer = class {
       canvasHeight,
       pictures,
       machineSlots: this.machineSlots
-    }) : mode === "tree" ? this.tree.render(p) : this.atlas.render(p);
+    }) : mode === "tree" ? this.tree.render(p, props2.handlers) : this.atlas.render(p);
     if (mode !== "atlas" || this.prepared === props2.snapshot) this.reveal = null;
     if (!frozenVisible) this.frozen = null;
     return spatialStage(p, camera, mode, change, scene);
@@ -106632,32 +106788,32 @@ function buildAgentFiveMinuteSteps(records, startMs, endMs, agent) {
 function collectMergedSpans(records) {
   const all = [];
   for (const rec of records) {
-    for (const span3 of rec.spans) {
-      if (span3.endMs >= span3.startMs) {
-        all.push(span3);
+    for (const span2 of rec.spans) {
+      if (span2.endMs >= span2.startMs) {
+        all.push(span2);
       }
     }
   }
   all.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
   const merged = [];
-  for (const span3 of all) {
+  for (const span2 of all) {
     const prev = merged[merged.length - 1];
-    if (prev !== void 0 && span3.startMs <= prev.endMs + CONTINUOUS_BOUNDARY_TOLERANCE_MS) {
+    if (prev !== void 0 && span2.startMs <= prev.endMs + CONTINUOUS_BOUNDARY_TOLERANCE_MS) {
       merged[merged.length - 1] = {
         startMs: prev.startMs,
-        endMs: Math.max(prev.endMs, span3.endMs)
+        endMs: Math.max(prev.endMs, span2.endMs)
       };
     } else {
-      merged.push({ startMs: span3.startMs, endMs: span3.endMs });
+      merged.push({ startMs: span2.startMs, endMs: span2.endMs });
     }
   }
   return merged;
 }
 function clipSpansToWindow(spans, startMs, endMs) {
   const out = [];
-  for (const span3 of spans) {
-    const s = Math.max(span3.startMs, startMs);
-    const e = Math.min(span3.endMs, endMs);
+  for (const span2 of spans) {
+    const s = Math.max(span2.startMs, startMs);
+    const e = Math.min(span2.endMs, endMs);
     if (e > s) {
       out.push({ startMs: s, endMs: e });
     }
@@ -106666,9 +106822,9 @@ function clipSpansToWindow(spans, startMs, endMs) {
 }
 function sumSpanDurationMs(spans) {
   let total = 0;
-  for (const span3 of spans) {
-    if (span3.endMs > span3.startMs) {
-      total += span3.endMs - span3.startMs;
+  for (const span2 of spans) {
+    if (span2.endMs > span2.startMs) {
+      total += span2.endMs - span2.startMs;
     }
   }
   return total;
@@ -106693,11 +106849,11 @@ function collectAgentChanges(records, targetKey) {
 function evaluateAgentTimeline(spans, changes) {
   const segments = [];
   const turnEvents = [];
-  for (const span3 of spans) {
-    const inSpan = changes.filter((c) => c.atMs >= span3.startMs && c.atMs <= span3.endMs);
+  for (const span2 of spans) {
+    const inSpan = changes.filter((c) => c.atMs >= span2.startMs && c.atMs <= span2.endMs);
     if (inSpan.length === 0) continue;
     let currentState = null;
-    let currentSinceMs = span3.startMs;
+    let currentSinceMs = span2.startMs;
     let prevTurn = null;
     for (const change of inSpan) {
       if (currentState !== null && change.atMs > currentSinceMs) {
@@ -106717,10 +106873,10 @@ function evaluateAgentTimeline(spans, changes) {
         prevTurn = change.turn;
       }
     }
-    if (currentState !== null && span3.endMs > currentSinceMs) {
+    if (currentState !== null && span2.endMs > currentSinceMs) {
       segments.push({
         startMs: currentSinceMs,
-        endMs: span3.endMs,
+        endMs: span2.endMs,
         state: currentState
       });
     }
@@ -106762,14 +106918,14 @@ function* liveWindows(records, agent, nowMs) {
   const changes = [];
   const key = formatHistoryAgentKey(agent);
   for (const day of records) {
-    for (const span3 of day.spans) {
+    for (const span2 of day.spans) {
       const prev = spans.at(-1);
-      if (prev && span3.startMs <= prev.endMs)
+      if (prev && span2.startMs <= prev.endMs)
         spans[spans.length - 1] = {
           startMs: prev.startMs,
-          endMs: Math.max(span3.endMs, prev.endMs)
+          endMs: Math.max(span2.endMs, prev.endMs)
         };
-      else spans.push(span3);
+      else spans.push(span2);
     }
     for (const change of day.changes) {
       if (change.atMs >= agent.startMs && formatHistoryAgentKey(change.agent) === key)
@@ -106782,11 +106938,11 @@ function* liveWindows(records, agent, nowMs) {
   const steps = [];
   let cursor = 0;
   const observed = [];
-  for (const span3 of spans) {
-    while (cursor < changes.length && (changes[cursor]?.atMs ?? 0) < span3.startMs) cursor++;
+  for (const span2 of spans) {
+    while (cursor < changes.length && (changes[cursor]?.atMs ?? 0) < span2.startMs) cursor++;
     const seen = changes[cursor]?.atMs;
-    if (seen !== void 0 && seen < span3.endMs)
-      observed.push({ startMs: seen, endMs: span3.endMs });
+    if (seen !== void 0 && seen < span2.endMs)
+      observed.push({ startMs: seen, endMs: span2.endMs });
   }
   if (!observed.length) return flowWindows(nowMs, []);
   let i = 0;
@@ -108699,11 +108855,28 @@ var PointerClickTracker = class {
   lastEntityClick = null;
   lastPointerDown = null;
   suppressNextClick = false;
+  pendingTreeClick = null;
+  // Opening the inspector can move the card between clicks. Track the second
+  // press across the window, but cancel it if the pointer starts a pan.
+  trackTreeRelease(el, dispatch) {
+    const cancelDrag = (point) => {
+      const down = this.lastPointerDown;
+      if (this.pendingTreeClick && down && Math.hypot(point.x - down.x, point.y - down.y) >= CLICK_DRAG_THRESHOLD_PX)
+        this.pendingTreeClick = null;
+    };
+    return el.on_window_mouse_move((e) => cancelDrag(e.position)).on_window_mouse_up("left", (e, cx) => {
+      cancelDrag(e.position);
+      const pending2 = this.pendingTreeClick;
+      this.pendingTreeClick = null;
+      if (pending2) dispatch(pending2, cx);
+    });
+  }
   resetSuppression() {
     this.suppressNextClick = false;
   }
   clearOnNavAction(actionType) {
     if (CLICK_RESET_ACTIONS.has(actionType)) {
+      this.pendingTreeClick = null;
       this.lastEntityClick = null;
     }
   }
@@ -108713,9 +108886,10 @@ var PointerClickTracker = class {
       fn(...args);
     };
   }
-  handleRootMouseDown(event, cx, onPointerDown, getIndex, dispatch) {
+  handleRootMouseDown(event, cx, onPointerDown, getIndex, dispatch, tree2 = false) {
     const pos = { x: event.position.x, y: event.position.y };
     this.lastPointerDown = pos;
+    this.pendingTreeClick = null;
     this.suppressNextClick = false;
     const hidMark = onPointerDown();
     const matched = matchSamePositionDoubleClick(
@@ -108729,14 +108903,16 @@ var PointerClickTracker = class {
       this.lastEntityClick = null;
       this.suppressNextClick = true;
       cx.stop_propagation();
-      dispatch(resolveEntityZoomAction(matched.kind, matched.targetId, getIndex()), cx);
+      const action = resolveEntityZoomAction(matched.kind, matched.targetId, getIndex(), tree2);
+      if (tree2 && matched.kind === "body") this.pendingTreeClick = action;
+      else dispatch(action, cx);
       return;
     }
     if (hidMark) {
       cx.notify();
     }
   }
-  handleEntityClick(kind, clickedId, clickCount, cx, getIndex, dispatch) {
+  handleEntityClick(kind, clickedId, clickCount, cx, getIndex, dispatch, tree2 = false) {
     if (this.suppressNextClick) return;
     const outcome = resolveRepeatClick(
       this.lastEntityClick,
@@ -108749,7 +108925,7 @@ var PointerClickTracker = class {
     );
     this.lastEntityClick = outcome.nextState;
     if (outcome.shouldZoom) {
-      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex()), cx);
+      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex(), tree2), cx);
       return;
     }
     if (kind === "machine") {
@@ -108763,7 +108939,11 @@ var PointerClickTracker = class {
     dispatch({ type: "select-body", bodyId: outcome.targetId }, cx);
   }
 };
-function resolveEntityZoomAction(kind, targetId, index) {
+function resolveEntityZoomAction(kind, targetId, index, tree2) {
+  if (tree2 && kind === "body") {
+    const body = index.bodyById.get(targetId);
+    return body ? { type: "zoom-system", systemId: body.systemId, bodyId: body.id } : { type: "close-inspector" };
+  }
   if (kind === "machine") {
     const machine = index.machineById.get(targetId);
     return machine?.connection === "connected" ? { type: "zoom-machine", machineId: targetId } : { type: "select-machine", machineId: targetId };
@@ -108848,14 +109028,14 @@ var TerminalPreview = class {
   }
   open(body, cx) {
     this.close();
-    const preview = { address: body.address, label: body.label, text: this.read(body.address) };
-    this.preview = preview;
-    if (preview.text !== null) {
+    const preview2 = { address: body.address, label: body.label, text: this.read(body.address) };
+    this.preview = preview2;
+    if (preview2.text !== null) {
       this.poll = cx.timer.every(POLL_MS, (tick) => {
-        if (this.preview !== preview || !isWindowVisible()) return;
-        const next = this.read(preview.address);
-        if (next === preview.text) return;
-        preview.text = next;
+        if (this.preview !== preview2 || !isWindowVisible()) return;
+        const next = this.read(preview2.address);
+        if (next === preview2.text) return;
+        preview2.text = next;
         if (next === null) {
           this.poll?.cancel();
           this.poll = null;
@@ -108878,17 +109058,17 @@ var TerminalPreview = class {
     return true;
   }
   render(t, width, height) {
-    const preview = this.preview;
-    if (!preview) return null;
+    const preview2 = this.preview;
+    if (!preview2) return null;
     const panelWidth = Math.max(1, Math.min(1120, width - 2 * SPACE.s16));
     const maxBodyHeight = Math.max(LINE, height - CONTROL.dialogTitleH - SPACE.s16 * 3);
     const rows = Math.max(1, Math.min(42, Math.floor((maxBodyHeight - HEADER - SPACE.s24) / LINE)));
-    const unavailable = preview.text === null;
-    const text2 = unavailable ? "Terminal view unavailable. Open its tab and try again." : preview.text || "No output yet";
+    const unavailable = preview2.text === null;
+    const text2 = unavailable ? "Terminal view unavailable. Open its tab and try again." : preview2.text || "No output yet";
     const lines = text2.split("\n").slice(-rows);
     const header = h_flex150().w_full().items_center().gap(SPACE.s8).h(HEADER).px(SPACE.s12).text_size(TEXT_SIZE.body).text_color(t.textMuted).child(
       div211().min_w(SPACE.s0).flex_1().truncate().child(
-        preview.label === preview.address ? preview.address : `${preview.label} · ${preview.address}`
+        preview2.label === preview2.address ? preview2.address : `${preview2.label} · ${preview2.address}`
       )
     ).child(div211().flex_none().text_color(t.cyanMuted).child("Read only"));
     const output = div211().id("preview-output").w_full().overflow_x_scrollbar().bg(t.canvasBg).font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).text_color(unavailable ? t.textMuted : t.text).px(SPACE.s12).py(SPACE.s10).h(lines.length * LINE + SPACE.s24).child(
@@ -109596,6 +109776,7 @@ var NAV_ITEMS = NAV_DESTINATIONS.map((dest, idx) => ({
 }));
 function renderLeftRail(props2) {
   const { t, snapshot, index, tab, scale, planetId, factoryId, narrowWindow, nowMs, handlers } = props2;
+  const activeTab = props2.systemFromTree ? "tree" : tab;
   const currentFactory = activeFactory(snapshot, index, factoryId);
   const focusedId = props2.focusedMemberId ?? null;
   const coldStartSystem = tab === "universe" && scale === "all" ? resolveColdStartSystem(snapshot) : null;
@@ -109606,7 +109787,7 @@ function renderLeftRail(props2) {
         id: `nav-${item.id}`,
         icon: item.icon,
         tooltip: item.tip,
-        selected: tab === item.id,
+        selected: activeTab === item.id,
         focused: focusedId === `nav-${item.id}`,
         size: "toolbar",
         layout: "auto",
@@ -109665,7 +109846,9 @@ function renderLeftRail(props2) {
     });
   }
   const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
-  const items = [renderFleetSummaryCard(props2, NAV_ITEMS, railWidth, focusedId)];
+  const items = [
+    renderFleetSummaryCard({ ...props2, tab: activeTab }, NAV_ITEMS, railWidth, focusedId)
+  ];
   if (coldStartSystem !== null) {
     items.push(renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers));
   }
@@ -110093,7 +110276,8 @@ var SimianSpace = class extends View2 {
       count,
       cx,
       () => this.currentData().index,
-      (action, innerCx) => this.dispatch(action, innerCx)
+      (action, innerCx) => this.dispatch(action, innerCx),
+      this.nav.camera.tab === "tree"
     ),
     activateFocusTarget: (target, source, cx, adopt) => this.focus.activateTarget(target, source, cx, adopt),
     adoptPointerFocus: (stopId, memberId) => this.focus.adoptPointer(stopId, memberId),
@@ -110198,7 +110382,7 @@ var SimianSpace = class extends View2 {
     const restoredMap = this.explorer.restoreMap(prev, next, action);
     if (!restoredMap && next.camera.tab === "universe" && prev.camera !== next.camera && next.camera.scale !== "all")
       this.explorer.cards();
-    else if (!restoredMap && prev.camera.tab !== next.camera.tab && (next.camera.tab === "tree" || next.camera.tab === "universe")) {
+    else if (!restoredMap && (prev.camera.tab !== next.camera.tab || action.type === "switch-tab" && action.tab === "universe") && (next.camera.tab === "tree" || next.camera.tab === "universe")) {
       this.explorer.enter(
         next.camera.tab,
         prev.camera.tab === "tree" || prev.camera.tab === "universe" ? prev.selection : void 0
@@ -110222,7 +110406,8 @@ var SimianSpace = class extends View2 {
       cx,
       () => this.focus.onPointerDown(),
       () => this.currentData().index,
-      (action, innerCx) => this.dispatch(action, innerCx)
+      (action, innerCx) => this.dispatch(action, innerCx),
+      this.nav.camera.tab === "tree"
     );
   }
   blurBoardUrl() {
@@ -110271,8 +110456,8 @@ var SimianSpace = class extends View2 {
     this.focus.syncForRender(focusPath, activeTab);
     const rootHandle = this.focus.getRootHandle();
     const focusedMemberId = this.focus.focusedMemberId();
-    const preview = this.preview;
-    const modalZone = preview.render(frame3.t, this.viewportWidth, this.viewportHeight);
+    const preview2 = this.preview;
+    const modalZone = preview2.render(frame3.t, this.viewportWidth, this.viewportHeight);
     const canvasT0 = hudEnabled ? Date.now() : 0;
     const canvasZone = renderActiveCanvasZone(frame3, {
       backgrounds: this.backgrounds,
@@ -110341,19 +110526,22 @@ var SimianSpace = class extends View2 {
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx)
     }).id("simian-space-root").key_context(FOCUS_KEY_CONTEXT).tab_index(0).when(rootHandle !== null, (el) => rootHandle ? el.track_focus(rootHandle) : el).on_action(
       ACTION_FOCUS_NEXT,
-      (_e, cx) => preview.isOpen() ? cx.stop_propagation() : this.focus.handleTabAction("next", cx)
+      (_e, cx) => preview2.isOpen() ? cx.stop_propagation() : this.focus.handleTabAction("next", cx)
     ).on_action(
       ACTION_FOCUS_PREV,
-      (_e, cx) => preview.isOpen() ? cx.stop_propagation() : this.focus.handleTabAction("prev", cx)
+      (_e, cx) => preview2.isOpen() ? cx.stop_propagation() : this.focus.handleTabAction("prev", cx)
     ).on_action(ACTION_ESCAPE, (_e, cx) => {
-      if (preview.handleEscape(cx)) return;
+      if (preview2.handleEscape(cx)) return;
       if ((activeTab === "universe" || activeTab === "tree") && this.nav.selection.kind === "none" && this.explorer.dismiss(cx))
         return;
       this.focus.handleEscapeAction(cx);
-    }).on_mouse_down("left", (e, cx) => this.onRootMouseDown(e, cx)).on_key_down((e, cx) => {
+    }).on_mouse_down("left", (e, cx) => this.onRootMouseDown(e, cx)).when(
+      activeTab === "tree",
+      (el) => this.pointer.trackTreeRelease(el, (action, cx) => this.dispatch(action, cx))
+    ).on_key_down((e, cx) => {
       clearClickGesture();
-      if (preview.isOpen()) {
-        if (e.keystroke === ESCAPE_KEY) preview.handleEscape(cx);
+      if (preview2.isOpen()) {
+        if (e.keystroke === ESCAPE_KEY) preview2.handleEscape(cx);
         else cx.stop_propagation();
         return;
       }

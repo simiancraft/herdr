@@ -25,6 +25,7 @@ import {
   readCollapsedPhases,
   resolveAttentionScrollRestore,
   selectionSubjectKey,
+  systemFromTree,
 } from './state.ts';
 
 /** Pure state transition function for all Simian Space navigation and view controls. */
@@ -56,6 +57,9 @@ function reduceNav(
 ): NavState {
   switch (action.type) {
     case 'switch-tab':
+      if (action.tab === 'tree' && systemFromTree(state))
+        return reduceBack({ ...state, selection: { kind: 'none' } }, snapshot, index);
+      return reduceCameraAction(state, action, index);
     case 'select-settings-section':
     case 'select-scan':
     case 'crumb-universe':
@@ -69,7 +73,7 @@ function reduceNav(
     case 'step-peer':
       return reduceStepPeer(state, action, index);
     case 'back':
-      return reduceBack(state, snapshot);
+      return reduceBack(state, snapshot, index);
     case 'select-machine':
     case 'select-system':
     case 'select-body':
@@ -124,7 +128,10 @@ type CameraAction = Extract<
 function reduceCameraAction(state: NavState, action: CameraAction, index: SnapshotIndex): NavState {
   switch (action.type) {
     case 'switch-tab': {
-      if (state.camera.tab === action.tab) {
+      if (
+        state.camera.tab === action.tab &&
+        !(state.camera.tab === 'universe' && state.camera.scale === 'system')
+      ) {
         if (state.camera.tab !== 'factories' || state.camera.factoryId === null) return state;
         return {
           ...state,
@@ -198,6 +205,12 @@ function reduceCameraAction(state: NavState, action: CameraAction, index: Snapsh
         history: pushHistory(state),
       };
     case 'zoom-system': {
+      const id =
+        action.bodyId ??
+        (state.camera.tab === 'tree' && state.selection.kind === 'body'
+          ? state.selection.bodyId
+          : undefined);
+      const agent = id ? index.bodyById.get(id) : undefined;
       const machineId =
         index.systemById.get(action.systemId)?.machineId ?? currentMachineId(state.camera);
       return {
@@ -208,7 +221,10 @@ function reduceCameraAction(state: NavState, action: CameraAction, index: Snapsh
           machineId,
           systemId: action.systemId,
         },
-        selection: { kind: 'none' },
+        selection:
+          agent?.systemId === action.systemId
+            ? { kind: 'body', bodyId: agent.id }
+            : { kind: 'none' },
         expandedLists: [],
         history: pushHistory(state),
       };
@@ -290,7 +306,11 @@ function reduceStepPeer(
   };
 }
 
-function reduceBack(state: NavState, snapshot: SimianSpaceSnapshot): NavState {
+function reduceBack(
+  state: NavState,
+  snapshot: SimianSpaceSnapshot,
+  index: SnapshotIndex,
+): NavState {
   // In Agents, Events, and Needs you, Back first closes the list-opened inspector
   // (keeping the list view and its scroll) before popping prior tab/camera history.
   if (isListInspectorOpen(state)) {
@@ -308,6 +328,8 @@ function reduceBack(state: NavState, snapshot: SimianSpaceSnapshot): NavState {
   const prev = state.history[state.history.length - 1];
   if (prev === undefined) return state;
 
+  const restored = prev.selection;
+  const body = restored.kind === 'body' ? index.bodyById.get(restored.bodyId) : undefined;
   let inspectorScrollIndex = prev.inspectorScrollIndex;
   let expandedLists: string[] = [];
   if (prev.selection.kind === 'attention' && prev.attentionScrollAnchor !== null) {
@@ -324,7 +346,12 @@ function reduceBack(state: NavState, snapshot: SimianSpaceSnapshot): NavState {
     ...state,
     camera: prev.camera,
     scan: prev.scan,
-    selection: prev.selection,
+    selection:
+      prev.camera.tab === 'tree' &&
+      restored.kind === 'body' &&
+      !(body && index.systemById.has(body.systemId))
+        ? { kind: 'none' }
+        : prev.selection,
     familyKey: prev.familyKey,
     laneFilter: prev.laneFilter,
     laneScrollAnchorId: prev.laneScrollAnchorId,

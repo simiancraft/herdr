@@ -7,7 +7,12 @@ import { INSPECTOR_W } from '../model/geometry.ts';
 import { eventsModePresentation, shellModePresentation } from '../model/mode.ts';
 import { DEFAULT_SETTINGS_SECTION } from '../model/nav/settings.ts';
 import type { NavState } from '../model/nav/state.ts';
-import { cameraFields, canNavigateBack, collapsedPhasesFor } from '../model/nav/state.ts';
+import {
+  cameraFields,
+  canNavigateBack,
+  collapsedPhasesFor,
+  systemFromTree,
+} from '../model/nav/state.ts';
 import { isHostUnavailable } from '../model/select/availability.ts';
 import { activeFactory, showsFactoryOverview } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
@@ -132,6 +137,7 @@ export function buildShellProps(
     snapshot: frame.snapshot,
     index: frame.index,
     tab: cam.tab,
+    systemFromTree: systemFromTree(frame.nav),
     scale: cam.scale,
     scan: frame.nav.scan,
     machineId: cam.machineId,
@@ -198,6 +204,7 @@ export function renderActiveCanvasZone(
           bodyActions(b, snapshot.mode, nav.replayEventId !== null).peek.available,
         peek: deps.handlers.inspector.onPeekAgent,
         railWidth: budget.railWidth,
+        layoutWidth: budget.canvasWidth + budget.inspectorWidth,
         overlayWidth: budget.narrowWindow && nav.selection.kind !== 'none' ? INSPECTOR_W : 0,
         canvasWidth: budget.canvasWidth,
         canvasHeight: budget.canvasHeight,
@@ -501,6 +508,7 @@ export function renderActiveInspectorZone(
     externalUrlActionFor: (url: string | null) => externalUrlAction(url, snapshot.mode, isReplay),
     eventsPresentation,
     isZoomed: isZoomedPlanet,
+    fromTree: cam.tab === 'tree',
     nowMs,
     canvasHeight: budget.canvasHeight,
     expandedLists: expandedSet,

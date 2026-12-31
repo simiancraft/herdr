@@ -39,6 +39,7 @@ const NAV_ITEMS: readonly (RailNavItem & { id: TopTab })[] = NAV_DESTINATIONS.ma
 export function renderLeftRail(props: ShellProps): NativeElement {
   const { t, snapshot, index, tab, scale, planetId, factoryId, narrowWindow, nowMs, handlers } =
     props;
+  const activeTab = props.systemFromTree ? 'tree' : tab;
   const currentFactory = activeFactory(snapshot, index, factoryId);
   const focusedId = props.focusedMemberId ?? null;
   const coldStartSystem =
@@ -50,7 +51,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
         id: `nav-${item.id}`,
         icon: item.icon,
         tooltip: item.tip,
-        selected: tab === item.id,
+        selected: activeTab === item.id,
         focused: focusedId === `nav-${item.id}`,
         size: 'toolbar',
         layout: 'auto',
@@ -111,7 +112,9 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   }
   const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
 
-  const items: NativeElement[] = [renderFleetSummaryCard(props, NAV_ITEMS, railWidth, focusedId)];
+  const items: NativeElement[] = [
+    renderFleetSummaryCard({ ...props, tab: activeTab }, NAV_ITEMS, railWidth, focusedId),
+  ];
   if (coldStartSystem !== null) {
     items.push(renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers));
   }

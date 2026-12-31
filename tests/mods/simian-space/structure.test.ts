@@ -95,6 +95,18 @@ function importSpecifiers(source: string): string[] {
 describe('Simian Space architecture boundaries', () => {
   const files = listTsFiles(MOD_ROOT);
 
+  test('line_height takes an explicit string length because GPUI interprets numbers as multipliers', () => {
+    const invalid = /\.line_height\s*\((?!\s*['"`])/;
+    expect(invalid.test('el.line_height(16)')).toBe(true);
+    expect(invalid.test('el.line_height(\n  lineHeight)')).toBe(true);
+    expect(invalid.test('el.line_height(`16px`)')).toBe(false);
+    expect(
+      files
+        .filter((file) => invalid.test(readFileSync(file, 'utf8')))
+        .map((file) => relative(MOD_ROOT, file)),
+    ).toEqual([]);
+  });
+
   test('only io/ and ui/tokens.ts import herdr', () => {
     const offenders: string[] = [];
     for (const file of files) {

@@ -89,8 +89,8 @@ function buildUniverseHandlers(host: SurfaceHandlerHost) {
     ),
     onClickSystem: (systemId: string, clickCount: number, cx: Context) =>
       host.handleEntityClick('system', systemId, clickCount, cx),
-    onZoomSystem: host.guardClick((systemId: string, cx: Context) =>
-      host.dispatch({ type: 'zoom-system', systemId }, cx),
+    onZoomSystem: host.guardClick((systemId: string, cx: Context, bodyId?: string) =>
+      host.dispatch({ type: 'zoom-system', systemId, bodyId }, cx),
     ),
     onClickPlanet: (bodyId: string, clickCount: number, cx: Context) =>
       host.handleEntityClick('body', bodyId, clickCount, cx),

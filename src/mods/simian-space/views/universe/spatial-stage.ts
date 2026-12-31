@@ -23,8 +23,8 @@ export function makePlanet(
   animated: boolean,
   selectedId?: string,
 ) {
-  return (body: Body, size: number) =>
-    drawWorld(worlds, body, size, t, zone, animated, body.id === selectedId);
+  return (body: Body, size: number, helpers?: readonly Body[]) =>
+    drawWorld(worlds, body, size, t, zone, animated, body.id === selectedId, helpers);
 }
 export function spatialStage(
   p: SpatialProps,
@@ -42,7 +42,20 @@ export function spatialStage(
     .px(SPACE.s6)
     .h(40)
     .bg(t.scrimSoft);
-  if (mode !== 'tree')
+  // At System scale the cards are already open. Offer both maps in its header.
+  if (mode === 'cards' && p.scale === 'system') {
+    for (const dest of ['tree', 'atlas'] as const) {
+      const tree = dest === 'tree';
+      toolbar.child(
+        button(t, {
+          id: tree ? 'system-tree' : 'system-universe',
+          label: tree ? 'Tree' : 'Universe',
+          size: 'sm',
+          onClick: (cx) => change(dest, cx),
+        }),
+      );
+    }
+  } else if (mode !== 'tree')
     for (const k of ['atlas', 'cards'] as const)
       toolbar.child(
         toggleChip(t, {
