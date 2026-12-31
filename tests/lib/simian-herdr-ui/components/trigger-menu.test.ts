@@ -495,6 +495,9 @@ describe('components/trigger-menu', () => {
         try {
           expect(view.root().childNodes.length).toBeGreaterThan(0);
           expect(findDuplicateIds(view.root())).toEqual([]);
+          if (scene.id === 'trigger-menu-view-options-disabled') {
+            view.click('sink-trigger-menu-view-opts-trigger');
+          }
           if (scene.id !== 'trigger-menu-placements-variants') {
             expect(() => checkPattern(view, 'menu')).not.toThrow();
           }

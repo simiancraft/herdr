@@ -100,6 +100,7 @@ export const SELECT_CATALOGUE_ENTRY: KitCatalogueEntry = {
               id: 'sink-select-open-grouped',
               ariaLabel: 'Open deployment region picker',
               defaultOpen: true,
+              anchor: 'left_center',
               defaultValue: 'us-east',
               defaultHighlightedKey: 'eu-central',
               options: REGION_OPTIONS,
