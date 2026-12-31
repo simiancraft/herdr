@@ -941,15 +941,16 @@ function buildCellNodes(
         .gap(tokens.space.s2)
         .children([primary, secondary].filter((n): n is NativeElement => n !== null))
     : primary;
-  const unitEl =
-    !cell.missing && cell.unit
-      ? renderPart({
-          ...shared,
-          part: instance.part('unit', { value: cellKey, disabled: rowDisabled }),
-          container: 'row',
-          children: [cell.unit],
-        })
-      : null;
+  // Keep the reading aligned when its unit is absent.
+  const unit = cell.unit ?? col.unit;
+  const unitEl = unit
+    ? renderPart({
+        ...shared,
+        part: instance.part('unit', { value: cellKey, disabled: rowDisabled }),
+        container: 'row',
+        children: cell.missing ? [] : [unit],
+      })
+    : null;
   return [thumb, glyph, textBlock, unitEl];
 }
 
@@ -974,7 +975,8 @@ function renderCheck(
 
 function extractTableFields(o: TableOptions, prev?: TableStoreState) {
   const selectionMode: TableSelectionMode = o.selectionMode ?? 'none';
-  const sortKey = o.sortKey !== undefined ? o.sortKey : (prev?.sortKey ?? o.defaultSortKey ?? null);
+  const sortKey =
+    o.sortKey !== undefined ? o.sortKey : prev ? prev.sortKey : (o.defaultSortKey ?? null);
   const sortDirection: TableSortDirection =
     sortKey === null
       ? null
@@ -1024,6 +1026,7 @@ function normalizeCell(raw: TableCellValue | undefined, col: TableColumn): NormC
       return {
         missing: true,
         primary: '-',
+        unit: raw.unit ?? col.unit,
         imageSrc: raw.imageSrc,
         imageAlt: raw.imageAlt,
         glyph: raw.glyph,
@@ -1117,8 +1120,8 @@ function colSizing(col: TableColumn, align: 'left' | 'center' | 'right'): SkinPa
       justifyContent,
     };
   return col.minWidth !== undefined
-    ? { minWidth: col.minWidth, flexGrow: 1, flexShrink: 0, justifyContent }
-    : { flexGrow: 1, minWidth: 0, justifyContent };
+    ? { width: col.minWidth, minWidth: col.minWidth, flexGrow: 1, flexShrink: 0, justifyContent }
+    : { width: 0, flexGrow: 1, minWidth: 0, justifyContent };
 }
 
 function hasRichRows(rows: readonly TableRowData[], cols: readonly TableColumn[]): boolean {

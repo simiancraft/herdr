@@ -11,12 +11,12 @@ import type { KitCatalogueEntry } from '../scene-types.ts';
 import { renderTable, type TableColumn, type TableRowData } from './table.ts';
 
 const AGENT_COLUMNS: readonly TableColumn[] = [
-  { key: 'name', label: 'Agent', width: 220, sortable: true },
-  { key: 'state', label: 'State', width: 112, sortable: true },
+  { key: 'name', label: 'Agent', minWidth: 220, sortable: true },
+  { key: 'state', label: 'State', minWidth: 112, sortable: true },
   {
     key: 'context',
     label: 'Context used',
-    width: 132,
+    minWidth: 132,
     numeric: true,
     unit: 'k tok',
     sortable: true,
@@ -24,12 +24,12 @@ const AGENT_COLUMNS: readonly TableColumn[] = [
   {
     key: 'throughput',
     label: 'Throughput',
-    width: 132,
+    minWidth: 132,
     numeric: true,
     unit: 'tok/s',
     sortable: true,
   },
-  { key: 'helpers', label: 'Helpers', width: 100, numeric: true, sortable: true },
+  { key: 'helpers', label: 'Helpers', minWidth: 100, numeric: true, sortable: true },
   { key: 'action', label: 'Action', width: 96, align: 'right' },
 ];
 

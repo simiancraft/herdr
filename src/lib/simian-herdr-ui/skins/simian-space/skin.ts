@@ -29,6 +29,7 @@ import { slider } from './slider.ts';
 import { spinner } from './spinner.ts';
 import { stepper } from './stepper.ts';
 import { switchSkin } from './switch.ts';
+import { table } from './table.ts';
 import { tabs } from './tabs.ts';
 import { tag } from './tag.ts';
 import { timeline } from './timeline.ts';
@@ -46,6 +47,7 @@ export const SIMIAN_SPACE_SKIN = defineSkin({
     toggle,
     checkbox,
     tabs,
+    table,
     separator,
     collapsible,
     radio,

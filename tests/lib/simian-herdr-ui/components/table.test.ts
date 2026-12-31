@@ -131,6 +131,37 @@ describe('components/table', () => {
     expect(tablePrimitive.definitionName).toBe('table');
   });
 
+  test('a cleared default sort stays cleared and flexible cells start at their header width', () => {
+    const view = mountKit((ctx) =>
+      renderTable(ctx, {
+        id: 'tbl-default',
+        ariaLabel: 'Metrics',
+        columns: [
+          { key: 'helpers', label: 'Helpers', minWidth: 120, sortable: true, numeric: true },
+        ],
+        rows: buildSampleRows(),
+        defaultSortKey: 'helpers',
+        defaultSortDirection: 'desc',
+      }),
+    );
+    try {
+      expect(readLastCallArg(requireNode(view.root(), 'tbl-default-col-helpers'), 'w')).toBe(120);
+      expect(readLastCallArg(requireNode(view.root(), 'tbl-default-cell-r-6-helpers'), 'w')).toBe(
+        120,
+      );
+      view.click('tbl-default-sort-helpers');
+      expect(attrOfNode(requireNode(view.root(), 'tbl-default-col-helpers'), 'aria-sort')).toBe(
+        'none',
+      );
+      view.click('tbl-default-sort-helpers');
+      expect(attrOfNode(requireNode(view.root(), 'tbl-default-col-helpers'), 'aria-sort')).toBe(
+        'ascending',
+      );
+    } finally {
+      view.dispose();
+    }
+  });
+
   test('sorting via header sortTrigger preserves selection by record ID and supports cancelable onSortChange', () => {
     const controller: TableController = createTableController();
     const sortLog: Array<{ sort: TableSortState; reason: TableSortChangeReason }> = [];
@@ -239,14 +270,18 @@ describe('components/table', () => {
 
       const nullCell = requireNode(view.root(), 'tbl-missing-cell-r-null-helpers');
       const nullText = requireNode(view.root(), 'tbl-missing-text-r-null_helpers');
-      expect(findNodeById(view.root(), 'tbl-missing-unit-r-null_helpers')).toBeNull();
+      const nullUnit = requireNode(view.root(), 'tbl-missing-unit-r-null_helpers');
+      expect(collectNodeText(nullUnit)).toEqual([]);
+      expect(readLastCallArg(nullUnit, 'min_w')).toBe(readLastCallArg(zeroUnit, 'min_w'));
       expect(collectNodeText(nullText)).toEqual(['-']);
       expect(readLastCallArg(nullText, 'text_color')).toBe(tokens.colors.unknown);
       expect(nullCell.tooltipText).toBe('Not reported');
 
       const missingCell = requireNode(view.root(), 'tbl-missing-cell-r-missing-helpers');
       const missingText = requireNode(view.root(), 'tbl-missing-text-r-missing_helpers');
-      expect(findNodeById(view.root(), 'tbl-missing-unit-r-missing_helpers')).toBeNull();
+      const missingUnit = requireNode(view.root(), 'tbl-missing-unit-r-missing_helpers');
+      expect(collectNodeText(missingUnit)).toEqual([]);
+      expect(readLastCallArg(missingUnit, 'min_w')).toBe(readLastCallArg(zeroUnit, 'min_w'));
       expect(collectNodeText(missingText)).toEqual(['-']);
       expect(missingCell.tooltipText).toBe('Not reported');
     } finally {
