@@ -199,6 +199,7 @@ describe('skins/tokens, contract, and neutral skin', () => {
           root: {
             base: {
               lineHeight: t.lineHeight.sm,
+              truncate: 'start',
               transitions: [{ property: 'opacity', duration: t.motion.tintMs }],
             },
           },
@@ -267,6 +268,8 @@ describe('skins/tokens, contract, and neutral skin', () => {
       const rootBefore = view.root();
       // Pixel line-height must format with "px" so GPUI does not treat it as a multiplier.
       expect(readLastCallArg(rootBefore, 'line_height')).toBe(`${tokens.lineHeight.sm}px`);
+      // Start-ellipsis path truncation calls text_ellipsis_start on the GPUI element.
+      expect(rootBefore.calls.some((c) => c.method === 'text_ellipsis_start')).toBe(true);
       // Reduced motion suppresses transitions.
       expect(readLastCallArg(rootBefore, 'transition')).toBeUndefined();
 

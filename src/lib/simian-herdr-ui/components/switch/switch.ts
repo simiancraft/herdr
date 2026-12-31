@@ -1,16 +1,16 @@
 /**
  * Headless `switch` primitive and GPUI adapter renderer.
  *
- * Delegates all checked/unchecked state transitions, cancelable `ChangeDetails`,
+ * Delegates checked/unchecked state transitions, cancelable `ChangeDetails`,
  * read-only and disabled guards, and `Space` keyboard toggling to
  * `behaviors/toggle.ts`, and delegates all visual styling to the active `KitSkin`.
  */
 
 import { v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
-import { renderSkinPendingIndicator } from '../../adapter/apply-skin.ts';
 import {
   type KitRenderContext,
+  mountPrimitive,
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
@@ -28,19 +28,11 @@ import {
   type BaseSlotProps,
   definePrimitive,
   type PrimitiveBaseOptions,
-  type PrimitiveInstance,
 } from '../../define-primitive.ts';
-import {
-  type KitDensity,
-  type KitSize,
-  type KitTone,
-  resolvePartStyle,
-} from '../../skins/contract.ts';
-import { NEUTRAL_SKIN } from '../../skins/neutral.ts';
+import type { KitDensity, KitSize, KitTone } from '../../skins/contract.ts';
 import { type ChangeDetails, type ControllerHandle, createController } from '../../store.ts';
 
 export type SwitchApi = Omit<ToggleBehavior<boolean>, 'handleKeyDown' | 'isIndeterminate'>;
-
 export type SwitchController = ControllerHandle<SwitchApi>;
 
 export interface SwitchOptions extends PrimitiveBaseOptions, ToggleBehaviorOptions<boolean> {
@@ -120,13 +112,13 @@ export const switchPrimitive = definePrimitive({
     pending: options.pending === true,
   }),
   api: (context): SwitchApi => {
-    const toggleBehavior = createToggle<boolean, SwitchOptions, SwitchStoreState>(context);
+    const toggle = createToggle<boolean, SwitchOptions, SwitchStoreState>(context);
     return {
-      getChecked: toggleBehavior.getChecked,
-      isChecked: toggleBehavior.isChecked,
-      setChecked: toggleBehavior.setChecked,
-      toggle: toggleBehavior.toggle,
-      reset: toggleBehavior.reset,
+      getChecked: toggle.getChecked,
+      isChecked: toggle.isChecked,
+      setChecked: toggle.setChecked,
+      toggle: toggle.toggle,
+      reset: toggle.reset,
     };
   },
   slots: (slot) => ({
@@ -134,14 +126,14 @@ export const switchPrimitive = definePrimitive({
       role: 'switch',
       focus: 'tab-stop',
       state: projectSwitchPartState,
-      attrs: (storeState) => ({
-        'aria-checked': formatAriaChecked(storeState.checked),
-        ...(storeState.ariaLabel !== undefined ? { 'aria-label': storeState.ariaLabel } : {}),
-        ...(storeState.disabled ? { 'aria-disabled': 'true', 'data-disabled': '' } : {}),
-        ...(storeState.readOnly ? { 'aria-readonly': 'true', 'data-readonly': '' } : {}),
-        ...(storeState.required ? { 'aria-required': 'true', 'data-required': '' } : {}),
-        ...(storeState.pending ? { 'aria-busy': 'true', 'data-pending': '' } : {}),
-        'data-state': storeState.checked ? 'checked' : 'unchecked',
+      attrs: (s) => ({
+        'aria-checked': formatAriaChecked(s.checked),
+        ...(s.ariaLabel !== undefined ? { 'aria-label': s.ariaLabel } : {}),
+        ...(s.disabled ? { 'aria-disabled': 'true', 'data-disabled': '' } : {}),
+        ...(s.readOnly ? { 'aria-readonly': 'true', 'data-readonly': '' } : {}),
+        ...(s.required ? { 'aria-required': 'true', 'data-required': '' } : {}),
+        ...(s.pending ? { 'aria-busy': 'true', 'data-pending': '' } : {}),
+        'data-state': s.checked ? 'checked' : 'unchecked',
       }),
       press: ({ api }, event) => {
         api.toggle({ reason: 'press', source: event?.source });
@@ -150,28 +142,24 @@ export const switchPrimitive = definePrimitive({
     track: slot<BaseSlotProps, SwitchPartState>({
       role: 'presentation',
       state: projectSwitchPartState,
-      attrs: (storeState) => ({
-        'data-state': storeState.checked ? 'checked' : 'unchecked',
-      }),
+      attrs: (s) => ({ 'data-state': s.checked ? 'checked' : 'unchecked' }),
     }),
     thumb: slot<BaseSlotProps, SwitchPartState>({
       role: 'presentation',
       state: projectSwitchPartState,
-      attrs: (storeState) => ({
-        'data-state': storeState.checked ? 'checked' : 'unchecked',
-      }),
+      attrs: (s) => ({ 'data-state': s.checked ? 'checked' : 'unchecked' }),
     }),
     label: slot<BaseSlotProps, SwitchPartState>({
-      present: (storeState) => storeState.label.length > 0,
+      present: (s) => s.label.length > 0,
       state: projectSwitchPartState,
     }),
     description: slot<BaseSlotProps, SwitchPartState>({
-      present: (storeState) => storeState.description.length > 0,
+      present: (s) => s.description.length > 0,
       state: projectSwitchPartState,
     }),
     spinner: slot<BaseSlotProps, SwitchPartState>({
       role: 'presentation',
-      present: (storeState) => storeState.pending,
+      present: (s) => s.pending,
       state: projectSwitchPartState,
     }),
   }),
@@ -182,87 +170,61 @@ export const switchPrimitive = definePrimitive({
 
 type SwitchPrimitiveInstance = ReturnType<typeof switchPrimitive.create>;
 
-/**
- * Creates an external imperative controller for a `switch` instance.
- */
+/** Creates an external imperative controller for a `switch` instance. */
 export function createSwitchController(): SwitchController {
   return createController<SwitchApi>();
 }
 
-/**
- * Renders a `switch` component into a GPUI `NativeElement` using the active skin.
- */
+/** Renders a `switch` component into a GPUI `NativeElement` using the active skin. */
 export function renderSwitch(
   context: KitRenderContext | undefined,
   options: SwitchRenderOptions,
 ): NativeElement {
   const env = resolveRenderEnvironment(context);
-  const primitiveOpts: SwitchOptions = {
-    id: options.id,
-    ...(options.checked !== undefined ? { checked: options.checked } : {}),
-    ...(options.defaultChecked !== undefined ? { defaultChecked: options.defaultChecked } : {}),
-    onCheckedChange: options.onCheckedChange,
-    disabled: options.disabled,
-    readOnly: options.readOnly,
-    required: options.required,
-    pending: options.pending,
-    label: options.label,
-    description: options.description,
-    ariaLabel: options.ariaLabel,
-    controller: options.controller,
+  const instance = mountPrimitive(
+    switchPrimitive,
+    {
+      id: options.id,
+      ...(options.checked !== undefined ? { checked: options.checked } : {}),
+      ...(options.defaultChecked !== undefined ? { defaultChecked: options.defaultChecked } : {}),
+      onCheckedChange: options.onCheckedChange,
+      disabled: options.disabled,
+      readOnly: options.readOnly,
+      required: options.required,
+      pending: options.pending,
+      label: options.label,
+      description: options.description,
+      ariaLabel: options.ariaLabel,
+      controller: options.controller,
+    },
+    env,
+    options.instance,
+  );
+
+  const shared = {
+    instance,
+    context,
+    tone: options.tone,
+    density: options.density,
+    size: options.size,
   };
 
-  const instance: SwitchPrimitiveInstance =
-    options.instance ??
-    (env.host !== undefined
-      ? env.host.use(switchPrimitive, primitiveOpts)
-      : switchPrimitive.create(primitiveOpts));
-
-  if (options.instance !== undefined) {
-    instance.setOptions(primitiveOpts);
-  }
-  instance.beginRenderPass();
-
-  const genericInstance = instance as unknown as PrimitiveInstance;
-  const effectiveDensity = options.density ?? env.density;
-
-  const thumbEl = renderPart({
-    instance: genericInstance,
-    part: instance.part('thumb'),
-    context,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
-  });
-
-  const trackEl = renderPart({
-    instance: genericInstance,
-    part: instance.part('track'),
-    context,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
-    children: [thumbEl],
-  });
-
+  const thumbEl = renderPart({ ...shared, part: instance.part('thumb') });
+  const trackEl = renderPart({ ...shared, part: instance.part('track'), children: [thumbEl] });
   const labelEl = renderPart({
-    instance: genericInstance,
+    ...shared,
     part: instance.part('label'),
-    context,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
     children: options.label !== undefined ? [options.label] : [],
   });
-
   const descEl = renderPart({
-    instance: genericInstance,
+    ...shared,
     part: instance.part('description'),
-    context,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
     children: options.description !== undefined ? [options.description] : [],
+  });
+  const spinnerEl = renderPart({
+    ...shared,
+    part: instance.part('spinner'),
+    pendingIndicator: true,
   });
 
   const textColumn =
@@ -270,37 +232,10 @@ export function renderSwitch(
       ? v_flex().gap(env.tokens.space.s2).children([labelEl, descEl])
       : (labelEl ?? descEl);
 
-  const spinnerStyle = resolvePartStyle(
-    env.skin,
-    env.tokens,
-    {
-      component: 'switch',
-      part: 'spinner',
-      tone: options.tone,
-      density: effectiveDensity,
-      size: options.size,
-      states: options.pending === true ? ['busy'] : [],
-    },
-    NEUTRAL_SKIN,
-  );
-  const spinnerEl = renderPart({
-    instance: genericInstance,
-    part: instance.part('spinner'),
-    context,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
-    children: [renderSkinPendingIndicator(spinnerStyle, env.tokens, env.reducedMotion)],
-  });
-
   const rootEl = renderPart({
-    instance: genericInstance,
+    ...shared,
     part: instance.part('root'),
-    context,
     container: 'row',
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
     focused: options.focused,
     tooltip: options.tooltip,
     children: [trackEl, textColumn, spinnerEl],
@@ -309,12 +244,12 @@ export function renderSwitch(
   return rootEl ?? div().id(options.id);
 }
 
-function projectSwitchPartState(storeState: SwitchStoreState): SwitchPartState {
+function projectSwitchPartState(s: SwitchStoreState): SwitchPartState {
   return {
-    checked: storeState.checked,
-    disabled: storeState.disabled,
-    readOnly: storeState.readOnly,
-    required: storeState.required,
-    pending: storeState.pending,
+    checked: s.checked,
+    disabled: s.disabled,
+    readOnly: s.readOnly,
+    required: s.required,
+    pending: s.pending,
   };
 }

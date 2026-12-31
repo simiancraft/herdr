@@ -42,12 +42,12 @@ export function renderComponentsHeader(props: ComponentsHeaderProps): NativeElem
   return v_flex()
     .id('components-screen-header')
     .w_full()
-    .p(t.space.s12)
+    .px(t.space.s16)
+    .py(t.space.s12)
     .gap(t.space.s4)
-    .bg(t.colors.surface)
-    .border(t.stroke.hairline)
+    .bg(t.colors.glass)
+    .border_b(t.stroke.hairline)
     .border_color(tokenAudit.ok ? t.colors.border : t.colors.danger)
-    .rounded(t.radius.sm)
     .child(
       h_flex()
         .justify_between()
@@ -56,27 +56,30 @@ export function renderComponentsHeader(props: ComponentsHeaderProps): NativeElem
         .flex_wrap()
         .child(
           div()
-            .text_size(t.fontSize.title)
-            .font_weight(t.fontWeight.semibold)
+            .text_size(t.fontSize.subject)
+            .font_weight(t.fontWeight.regular)
             .text_color(t.colors.foreground)
-            .child('Components · Simian Herdr UI Kitchen Sink'),
+            .child('Simian Herdr UI'),
         )
         .child(
           div()
-            .text_size(t.fontSize.xs)
-            .text_color(t.colors.accent)
+            .text_size(t.fontSize.sm)
+            .text_color(t.colors.soft)
             .child(
-              `${componentCount} components · ${sceneCount} scenes · skin: ${skin.name} · density: ${density}`,
+              `${componentCount} components · ${sceneCount} scenes · ${skin.name} · density: ${density}`,
             ),
         ),
     )
     .child(
       div()
         .id('components-screen-host-status')
+        .w_full()
+        .whitespace_normal()
+        .tooltip(interactionStatus)
         .text_size(t.fontSize.xs)
         .text_color(tokenAudit.ok ? t.colors.muted : t.colors.danger)
         .child(
-          `host: ${platform} · theme: ${t.appearance} · ${tokenStatus} · ${vectorStatus} · ${motionStatus} · ${interactionStatus}`,
+          `host: ${platform} · theme: ${t.appearance} · ${tokenStatus} · ${vectorStatus} · ${motionStatus} · ${interactions ? `interactions: ${interactions.count}` : interactionStatus}`,
         ),
     );
 }

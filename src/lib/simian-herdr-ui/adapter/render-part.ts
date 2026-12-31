@@ -18,12 +18,15 @@ import {
   type ScrollWheelEvent,
 } from 'gpui-kit';
 import type {
+  DefinedPrimitive,
   EvaluatedPart,
   KitKeyEvent,
   KitModifiers,
   KitPointerEvent,
   KitWheelEvent,
+  PrimitiveBaseOptions,
   PrimitiveInstance,
+  SlotDescriptor,
 } from '../define-primitive.ts';
 import type { KitRole } from '../roles.ts';
 import {
@@ -32,16 +35,24 @@ import {
   type KitSkin,
   type KitTone,
   resolvePartStyle,
+  type SkinGlyphOrientation,
   type SkinPartStyle,
   type SkinStateKey,
+  type SkinStyleQuery,
 } from '../skins/contract.ts';
 import { NEUTRAL_SKIN } from '../skins/neutral.ts';
 import { type KitTokens, resolveKitTokens } from '../skins/tokens.ts';
-import { applySkinStyle } from './apply-skin.ts';
+import { applySkinStyle, renderSkinGlyph, renderSkinPendingIndicator } from './apply-skin.ts';
 import { formatPartAddress, type KitHost } from './host.ts';
 import { attachPartMeta } from './meta.ts';
 
 type PartLayoutContainer = 'div' | 'row' | 'column';
+
+interface PartOwnerInstance {
+  readonly store: { readonly version: () => number };
+  readonly getState: () => object;
+  readonly subscribe: (listener: () => void) => () => void;
+}
 
 export interface KitRenderContext {
   readonly tokens?: KitTokens | undefined;
@@ -52,7 +63,7 @@ export interface KitRenderContext {
 }
 
 export interface RenderPartOptions {
-  readonly instance: PrimitiveInstance;
+  readonly instance: PartOwnerInstance;
   readonly part: EvaluatedPart<object, object>;
   readonly context?: KitRenderContext | undefined;
   readonly container?: PartLayoutContainer | undefined;
@@ -66,6 +77,8 @@ export interface RenderPartOptions {
   readonly extraStates?: readonly SkinStateKey[] | undefined;
   readonly styleOverride?: SkinPartStyle | undefined;
   readonly tooltip?: string | undefined;
+  readonly glyphOrientation?: SkinGlyphOrientation | undefined;
+  readonly pendingIndicator?: boolean | undefined;
   readonly children?: readonly (NativeElement | string | null | undefined)[] | undefined;
 }
 
@@ -175,6 +188,44 @@ export function resolveRenderEnvironment(ctx?: KitRenderContext): {
 }
 
 /**
+ * Resolves a retained or ephemeral `PrimitiveInstance`, synchronizes explicit
+ * caller instances with `options`, and resets part registration order for the
+ * current render pass.
+ */
+export function mountPrimitive<
+  Options extends PrimitiveBaseOptions,
+  State extends object,
+  Api extends object,
+  Slots extends Record<string, SlotDescriptor>,
+>(
+  primitive: DefinedPrimitive<Options, State, Api, Slots>,
+  options: Options,
+  env: { readonly host: KitHost | undefined },
+  explicitInstance?: PrimitiveInstance<Options, State, Api, Slots>,
+): PrimitiveInstance<Options, State, Api, Slots> {
+  const instance =
+    explicitInstance ??
+    (env.host !== undefined ? env.host.use(primitive, options) : primitive.create(options));
+  if (explicitInstance !== undefined) {
+    instance.setOptions(options);
+  }
+  instance.beginRenderPass();
+  return instance;
+}
+
+/**
+ * Resolves a skin-controlled pending indicator node for a component slot,
+ * respecting `reducedMotion` and custom `pendingIndicator` skin settings.
+ */
+export function renderSlotPendingMark(
+  env: ReturnType<typeof resolveRenderEnvironment>,
+  query: SkinStyleQuery,
+): NativeElement {
+  const style = resolvePartStyle(env.skin, env.tokens, query, NEUTRAL_SKIN);
+  return renderSkinPendingIndicator(style, env.tokens, env.reducedMotion);
+}
+
+/**
  * Renders one evaluated primitive slot as a GPUI `NativeElement`, or returns `null`
  * when the slot's `present` predicate evaluates to `false`.
  */
@@ -255,6 +306,12 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
 
   wirePartEvents(el, instance, part, partAddress, env.host);
 
+  if (options.glyphOrientation !== undefined && options.children === undefined) {
+    el.child(renderSkinGlyph(resolvedStyle, options.glyphOrientation));
+  }
+  if (options.pendingIndicator === true && options.children === undefined) {
+    el.child(renderSkinPendingIndicator(resolvedStyle, env.tokens, effectiveReducedMotion));
+  }
   if (options.children !== undefined) {
     for (const child of options.children) {
       if (child !== null && child !== undefined) {
@@ -438,7 +495,7 @@ function deriveSkinStates(
 
 function wirePartEvents(
   el: NativeElement,
-  instance: PrimitiveInstance,
+  instance: PartOwnerInstance,
   part: EvaluatedPart<object, object>,
   partAddress: string,
   host: KitHost | undefined,
@@ -563,7 +620,7 @@ function shouldPressOnKey(role: KitRole | undefined, keyEv: KeyEvent): boolean {
   return isSpace || isEnter;
 }
 
-function readInstanceFocusedKey(instance: PrimitiveInstance): string | null {
+function readInstanceFocusedKey(instance: PartOwnerInstance): string | null {
   const state = instance.getState() as Record<string, unknown>;
   if (typeof state.focusedKey === 'string') return state.focusedKey;
   if (typeof state.focusedValue === 'string') return state.focusedValue;
@@ -571,7 +628,7 @@ function readInstanceFocusedKey(instance: PrimitiveInstance): string | null {
 }
 
 function notifyIfChangedOrPending(
-  instance: PrimitiveInstance,
+  instance: PartOwnerInstance,
   revBefore: number,
   cx: Context,
 ): void {
@@ -580,9 +637,9 @@ function notifyIfChangedOrPending(
   if (stateNow.pending === true && typeof cx.spawn === 'function') {
     cx.spawn(async (asyncCx) => {
       await new Promise<void>((resolve) => {
-        const unsub = instance.subscribe((next) => {
+        const unsub = instance.subscribe(() => {
           asyncCx.notify();
-          if ((next as { pending?: unknown }).pending !== true) {
+          if ((instance.getState() as { pending?: unknown }).pending !== true) {
             unsub();
             resolve();
           }

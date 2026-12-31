@@ -34,14 +34,13 @@ export const BUTTON_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'button',
   title: 'Button',
   category: 'basics',
-  summary:
-    'Focusable action trigger supporting synchronous and asynchronous press handlers, variants, semantic tones, sizes, and adornments.',
+  summary: 'Choose a style by the importance of the action.',
   parts: ['root', 'leading', 'label', 'trailing', 'spinner'],
   scenes: [
     {
       id: 'button-variants',
       title: 'Variants',
-      description: 'All six visual variants under the neutral skin.',
+      description: 'Compare the same action across six treatments.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -62,8 +61,8 @@ export const BUTTON_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'button-tones',
-      title: 'Semantic Tones',
-      description: 'Outline and solid buttons across all semantic tones.',
+      title: 'Semantic tones',
+      description: 'Use color and a clear verb together.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -85,9 +84,8 @@ export const BUTTON_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'button-sizes',
-      title: 'Sizes & Adornments',
-      description:
-        'Extra-small through large control heights, leading/trailing slots, and icon-only.',
+      title: 'Sizes and symbols',
+      description: 'Compare a text button, a circular command, and an icon alone.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -103,6 +101,18 @@ export const BUTTON_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 size,
               }),
             ),
+            renderButton(ctx, {
+              id: 'sink-btn-cancel',
+              leadingText: '✕',
+              label: 'Cancel',
+              variant: 'ghost',
+            }),
+            renderButton(ctx, {
+              id: 'sink-btn-confirm',
+              leadingText: '✓',
+              label: 'Confirm',
+              variant: 'ghost',
+            }),
             renderButton(ctx, {
               id: 'sink-btn-adorned',
               label: 'Deploy',
@@ -136,9 +146,8 @@ export const BUTTON_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'button-states',
-      title: 'States & Live Press',
-      description:
-        'Resting, selected, keyboard-focused, disabled, focusable-when-disabled, and interactive press tracking.',
+      title: 'Interaction states',
+      description: 'Try Press me. Each activation adds one to the count.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens, host } = resolveRenderEnvironment(ctx);
         const liveInst = host?.getInstance('button', 'sink-btn-live');
