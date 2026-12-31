@@ -1,5 +1,6 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { type Color, type Context, div, image, type NativeElement, svg } from 'gpui-kit';
+import { carouselPrimitive } from '../../../../../lib/simian-herdr-ui/components/carousel/carousel.ts';
 import { moonBody } from '../../../bodies/moon.ts';
 import { agentStripSpace } from '../../../model/agent-strip-space.ts';
 import { ART, planetThumbPath, stableHash } from '../../../model/assets.ts';
@@ -9,6 +10,7 @@ import { formatShortAge } from '../../../model/format/time.ts';
 import { STATUS_PRESENTATION } from '../../../model/presentation.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget } from '../../../model/types.ts';
+import { button } from '../../../ui/button.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
@@ -22,7 +24,8 @@ interface StripProps {
   canvasWidth: number;
   canvasHeight: number;
   reducedMotion: boolean;
-  select: (id: string, cx: Context) => void;
+  rememberedBodyId: string | null;
+  navigate: (id: string, inspect: boolean, cx: Context) => void;
 }
 const TILE_WIDTH = 258;
 const FRAME = 104;
@@ -35,24 +38,66 @@ export function renderAgentStrip(p: StripProps): NativeElement | null {
   if (!agentStripSpace(p.canvasWidth, p.canvasHeight)) return null;
   const planets = p.index.orderedBodies.filter((b) => b.role === 'planet');
   if (!planets.length) return null;
-  const target = p.focusedBodyId ?? (p.selection.kind === 'body' ? p.selection.bodyId : null);
+  const target =
+    p.focusedBodyId ?? (p.selection.kind === 'body' ? p.selection.bodyId : p.rememberedBodyId);
   const active = target ? p.index.bodyById.get(target)?.rootPlanetId : null;
-  const count = Math.max(1, Math.min(5, Math.floor((p.canvasWidth - SPACE.s24 * 2) / TILE_WIDTH)));
-  const anchor = Math.max(
+  // Use the kit's headless carousel so slides can contain interactive moon stacks.
+  // Reconstruct the index from roster identity on each render, including live reorders.
+  const { api } = carouselPrimitive.create({
+    id: 'agent-strip',
+    count: planets.length,
+    defaultIndex: planets.findIndex((b) => b.id === active),
+  });
+  const gap = SPACE.s8;
+  const available = p.canvasWidth - 2 * SPACE.s24 - 2 * RULE.hairline;
+  const count = Math.max(1, Math.min(5, Math.floor((available + gap) / (TILE_WIDTH + gap))));
+  const first = Math.max(
     0,
-    planets.findIndex((b) => b.id === active),
+    Math.min(api.index() - Math.floor((count - 1) / 2), planets.length - count),
   );
-  const first = Math.max(0, Math.min(anchor - Math.floor(count / 2), planets.length - count));
-  return h_flex()
-    .id('agent-strip')
-    .w_full()
-    .flex_none()
-    .gap(SPACE.s4)
-    .children(
-      planets
-        .slice(first, first + count)
-        .map((planet) => renderTile(p, planet, planet.id === active)),
+  const arrow = (direction: 'previous' | 'next') => {
+    const previous = direction === 'previous';
+    const label = previous ? 'Previous planet' : 'Next planet';
+    return button(p.t, {
+      id: `agent-strip-${direction}`,
+      size: 'icon',
+      label: previous ? '←' : '→',
+      tooltip: label,
+      disabled: previous ? !api.canPrevious() : !api.canNext(),
+      onClick: (cx) => {
+        if (!api[direction]()) return;
+        const planet = planets[api.index()];
+        if (planet) p.navigate(planet.id, false, cx);
+      },
+    }).accessibility_label(label);
+  };
+  const strip = v_flex().id('agent-strip').w_full().flex_none().gap(gap);
+  if (planets.length > 1) {
+    strip.child(
+      h_flex()
+        .items_center()
+        .gap(gap)
+        .child(arrow('previous'))
+        .child(
+          div()
+            .id('agent-strip-position')
+            .text_size(TEXT_SIZE.body)
+            .text_color(p.t.textMuted)
+            .child(`${api.index() + 1} / ${planets.length}`),
+        )
+        .child(arrow('next')),
     );
+  }
+  return strip.child(
+    h_flex()
+      .w_full()
+      .gap(gap)
+      .children(
+        planets
+          .slice(first, first + count)
+          .map((planet, i) => renderTile(p, planet, api.isSelected(first + i))),
+      ),
+  );
 }
 
 function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement {
@@ -69,8 +114,14 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
   const share =
     used !== null && capacity !== null && capacity > 0 ? Math.round((100 * used) / capacity) : null;
   const age = formatShortAge(planet.sinceMs, p.nowMs, planet.sinceSource);
-  const info = v_flex()
-    .w(SIDE)
+  const narrow = p.canvasWidth < 306;
+  const info = (
+    narrow
+      ? h_flex()
+          .flex_wrap()
+          .w(SIDE * 2 + SPACE.s5)
+      : v_flex().w(SIDE)
+  )
     .gap(SPACE.s5)
     .children([
       metric(t, '◔', share === null ? null : `${share}%`, t.cyan, 'Context used'),
@@ -94,7 +145,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
           moon.status === 'blocked' ? 'attention' : moon.status === 'error' ? 'error' : 'none',
         selected: p.selection.kind === 'body' && p.selection.bodyId === moon.id,
         tooltip: `${bodyLabel(moon)} · ${STATUS_PRESENTATION[moon.status].label}\n${formatSoftwareLine(moon)}`,
-        onClick: (cx) => p.select(moon.id, cx),
+        onClick: (cx) => p.navigate(moon.id, true, cx),
       }),
     ),
   });
@@ -103,12 +154,13 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
     .flex_1()
     .min_w(SPACE.s0)
     .max_w(TILE_WIDTH + SIDE * 3)
+    .overflow_hidden()
     .bg(t.panelBg)
     .border(RULE.hairline)
     .border_color(active ? t.cyan : t.hairline)
     .cursor_pointer()
     .hover((s) => s.bg(t.hoverBg))
-    .on_click((_ev, cx) => p.select(planet.id, cx))
+    .on_click((_ev, cx) => p.navigate(planet.id, true, cx))
     .child(
       v_flex()
         .px(SPACE.s12)
@@ -137,7 +189,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
                   )
                 : el,
             )
-            .child(div().truncate().child(software)),
+            .child(div().min_w(SPACE.s0).truncate().child(software)),
         )
         .tooltip(`${name}\n${software}`),
     )
@@ -147,10 +199,11 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
         .justify_between()
         .px(SPACE.s8)
         .py(SPACE.s4)
-        .child(info)
+        .when(!narrow, (el) => el.child(info))
         .child(renderOrbit(p, planet, moons))
         .child(stack),
     )
+    .when(narrow, (el) => el.child(h_flex().w_full().justify_center().pb(SPACE.s4).child(info)))
     .child(
       h_flex()
         .px(SPACE.s10)
@@ -173,7 +226,7 @@ function metric(
   label: string,
 ): NativeElement {
   return h_flex()
-    .w_full()
+    .w(SIDE)
     .justify_end()
     .gap(SPACE.s4)
     .text_size(TEXT_SIZE.caption)

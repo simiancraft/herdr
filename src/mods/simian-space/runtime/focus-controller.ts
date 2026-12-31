@@ -239,6 +239,10 @@ export class FocusController {
     cx.notify();
   }
 
+  rememberedAgentId(): string | null {
+    return this.state.rememberedByStop.get('canvas:agents-roster') ?? null;
+  }
+
   focusedAgentId(): string | null {
     return this.state.visible && this.state.activeStopId === 'canvas:agents-roster'
       ? this.state.activeMemberId

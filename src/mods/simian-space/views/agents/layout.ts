@@ -3,6 +3,7 @@ import type { NativeElement } from 'gpui-kit';
 import { SPACE } from '../../ui/tokens.ts';
 
 export interface AgentsTabLayoutProps {
+  readonly narrow?: boolean;
   readonly headerZone: NativeElement;
   readonly stripZone?: NativeElement | null;
   readonly bodyZone: NativeElement;
@@ -14,7 +15,7 @@ export function agentsTabLayout(props: AgentsTabLayoutProps): NativeElement {
     .w_full()
     .flex_1()
     .min_h(SPACE.s0)
-    .px(SPACE.s24)
+    .px(props.narrow ? SPACE.s8 : SPACE.s24)
     .py(SPACE.s20)
     .gap(SPACE.s14)
     .child(props.headerZone);

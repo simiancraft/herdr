@@ -47,7 +47,9 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
   const headerZone = sectionEyebrow(
     t,
     'Agents',
-    renderAgentsSummary(t, sorted, showContextCol, compact),
+    canvasWidth < 400
+      ? `${sorted.length} total`
+      : renderAgentsSummary(t, sorted, showContextCol, compact),
   );
 
   if (sorted.length === 0) {
@@ -59,6 +61,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
 
   return agentsTabLayout({
     headerZone,
+    narrow: canvasWidth < 306,
     stripZone: props.stripZone ?? null,
     bodyZone: renderPopulatedRosterCard(
       t,
@@ -74,6 +77,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
         nowMs,
         layout,
         showContextCol,
+        stacked: canvasWidth < 400,
         onClickAgentRow: handlers.onClickAgentRow,
       }),
     ),
