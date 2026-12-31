@@ -421,6 +421,10 @@ export interface RawTerminal {
   blockedKind: BlockedKind | null;
   /** Epoch ms when status last changed (top-level `status_ms`), or null. */
   statusMs: number | null;
+  /** Monotonic turn number reported by Herdr (`turn`), or null when omitted. */
+  turn?: number | null;
+  /** Terminal creation epoch ms (`created_ms`), or null when omitted. */
+  createdMs?: number | null;
   /** Program name from Herdr's program table (`program.name`), or null. */
   programName: string | null;
   /** `herdr.space` label (local id without machine prefix), or null. */

@@ -110,6 +110,8 @@ function sameTerminal(a: RawTerminal, b: RawTerminal): boolean {
     a.statusMessage === b.statusMessage &&
     a.blockedKind === b.blockedKind &&
     a.statusMs === b.statusMs &&
+    (a.turn ?? null) === (b.turn ?? null) &&
+    (a.createdMs ?? null) === (b.createdMs ?? null) &&
     a.programName === b.programName &&
     a.spaceLabel === b.spaceLabel &&
     sameStringArray(a.argv, b.argv) &&

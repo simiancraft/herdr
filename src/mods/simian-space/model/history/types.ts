@@ -1,0 +1,158 @@
+/**
+ * Canonical pure types and constants for the local observation history record.
+ * Domain ontology: this feature is about a `record`; its children are `changes`
+ * (agent state transitions, observation coverage spans, and hourly phase counts).
+ *
+ * Strictly stores only timestamps, stable opaque keys, enum states, turn numbers,
+ * and integer counts per phase: zero titles, zero human names, zero free text.
+ * Imports ONLY from `model/` (zero `io/`, `ui/`, `herdr`, or `gpui-kit` imports).
+ */
+
+import type { AgentStatus } from '../types.ts';
+
+export const HISTORY_SCHEMA_VERSION = 1;
+export const HISTORY_RETENTION_DAYS = 14;
+export const HISTORY_MAX_BYTES_PER_DAY = 256 * 1024;
+export const HISTORY_FLUSH_INTERVAL_MS = 60_000;
+export const HISTORY_STEP_MS = 5 * 60_000;
+export const HISTORY_MAX_CONTINUOUS_GAP_MS = 90_000;
+
+/** Disclosure shown by screens consuming this record. */
+export const HISTORY_RECORDED_NOTE = 'Recorded while Simian Space was open.';
+
+export type HistoryAgentState = AgentStatus;
+
+/**
+ * Stable identity of one live agent terminal: machine name (`null` for local),
+ * bare terminal id (`t6`), and terminal creation timestamp (`created_ms`).
+ * Including `startMs` keeps a reused terminal address distinct from an older session.
+ */
+export interface HistoryAgentKey {
+  readonly machine: string | null;
+  readonly terminal: string;
+  readonly startMs: number | null;
+}
+
+/** One contiguous interval `[startMs, endMs]` during which Simian Space was actively observing. */
+export interface HistoryCoverageSpan {
+  readonly startMs: number;
+  readonly endMs: number;
+}
+
+/**
+ * One observed agent state transition or initial sighting (`from: null`) inside a covered span.
+ * Never carries titles, names, prompts, or messages.
+ */
+export interface HistoryAgentChange {
+  readonly atMs: number;
+  readonly agent: HistoryAgentKey;
+  readonly from: HistoryAgentState | null;
+  readonly to: HistoryAgentState;
+  readonly turn: number | null;
+}
+
+/** One hourly snapshot of card counts per phase for a single opaque board key. */
+export interface HistoryBoardHourSample {
+  readonly boardKey: string;
+  readonly hourMs: number;
+  readonly recordedAtMs: number;
+  readonly phases: ReadonlyMap<string, number>;
+}
+
+/** One local calendar day's persisted history file (`history/<YYYY-MM-DD>.json`). */
+export interface HistoryDayRecord {
+  readonly version: typeof HISTORY_SCHEMA_VERSION;
+  readonly date: string;
+  readonly spans: readonly HistoryCoverageSpan[];
+  readonly changes: readonly HistoryAgentChange[];
+  readonly boardHours: readonly HistoryBoardHourSample[];
+}
+
+/** Per-agent daily flow summary computed strictly inside covered spans. */
+export interface AgentDaySummary {
+  readonly agent: HistoryAgentKey;
+  readonly date: string;
+  /** Completed turns observed inside covered spans ("finished turns", never "performance"). */
+  readonly finishedTurns: number;
+  /** Seconds observed in `'working'` state inside covered spans. */
+  readonly workingSec: number;
+  /** Seconds observed in `'blocked'` state waiting for a person inside covered spans. */
+  readonly waitingSec: number;
+  /** Longest single contiguous `'blocked'` wait inside covered spans, in seconds. */
+  readonly longestWaitSec: number;
+  /** Total seconds Simian Space was open and observing on this day. */
+  readonly coveredSec: number;
+  /** True when the day had less than full coverage (at least one gap). */
+  readonly hasGap: boolean;
+  readonly note: string;
+}
+
+/**
+ * Per-agent five-minute flow bucket for screens.
+ * When `coveredSec === 0` (a gap), `finishedTurns` and `waitingSec` are `null`, never `0`.
+ */
+export interface AgentFiveMinuteStep {
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly finishedTurns: number | null;
+  readonly waitingSec: number | null;
+  readonly coveredSec: number;
+  readonly coverageRatio: number;
+}
+
+/** Per-factory hourly phase counts; `phases` is `null` for hours without a sample (gap). */
+export interface FactoryPhaseHourPoint {
+  readonly hourMs: number;
+  readonly phases: ReadonlyMap<string, number> | null;
+  readonly recordedAtMs: number | null;
+}
+
+const OPAQUE_BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
+
+/** Formats a deterministic collision-free map key for one `HistoryAgentKey`. */
+export function formatHistoryAgentKey(key: HistoryAgentKey): string {
+  const machinePart = key.machine === null ? '' : encodeURIComponent(key.machine);
+  const terminalPart = encodeURIComponent(key.terminal);
+  const startPart = key.startMs === null ? '' : String(key.startMs);
+  return `${machinePart}|${terminalPart}|${startPart}`;
+}
+
+/** Splits a Herdr terminal address (`t6` or `machine/t6`) into `(machine, terminal)`. */
+export function parseHistoryAgentAddress(
+  address: string,
+  startMs: number | null,
+): HistoryAgentKey | null {
+  const trimmed = address.trim();
+  if (trimmed.length === 0) return null;
+  const slash = trimmed.indexOf('/');
+  if (slash < 0) {
+    return { machine: null, terminal: trimmed, startMs };
+  }
+  const machine = trimmed.slice(0, slash).trim();
+  const terminal = trimmed.slice(slash + 1).trim();
+  if (terminal.length === 0) return null;
+  return { machine: machine.length > 0 ? machine : null, terminal, startMs };
+}
+
+/**
+ * Derives an opaque 16-hex-character board key (`b-<hex>`) from any factory identifier so
+ * no board title, owner login, or repository name is ever written to a history file.
+ * Already-opaque keys pass through unchanged.
+ */
+export function historyBoardKey(factoryIdOrKey: string): string {
+  if (OPAQUE_BOARD_KEY_PATTERN.test(factoryIdOrKey)) {
+    return factoryIdOrKey;
+  }
+  const h1 = fnv1a32(factoryIdOrKey, 0x811c9dc5);
+  const h2 = fnv1a32(`${factoryIdOrKey}\u0000simian-history`, 0x01000193);
+  return `b-${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+
+function fnv1a32(input: string, offsetBasis: number): number {
+  let hash = offsetBasis >>> 0;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return hash >>> 0;
+}

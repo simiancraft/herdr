@@ -31,6 +31,7 @@ import { ComponentsController } from './runtime/components-controller.ts';
 import { DebugController } from './runtime/debug-controller.ts';
 import { Explorer } from './runtime/explorer.ts';
 import { FocusController } from './runtime/focus-controller.ts';
+import { HistoryRecorder } from './runtime/history-recorder.ts';
 import { LiveFactories } from './runtime/live-factories.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
@@ -110,6 +111,7 @@ export default class SimianSpace extends View {
   );
   private readonly debug = new DebugController();
   private readonly components = new ComponentsController();
+  private readonly history = new HistoryRecorder();
   private readonly renderMeter = new RenderMeter();
   private clockTask: Task | null = null;
   private focusWatchTask: Task | null = null;
@@ -238,6 +240,15 @@ export default class SimianSpace extends View {
         this.snapshots.nowMs = Date.now();
         if (!isWindowVisible()) return;
         this.liveFactories.refresh(loaderHost(tickCx));
+        if (!this.nav.demoMode) {
+          const activeFactory = this.factoryLoader.snapshot().activeFactory;
+          this.history.tick(
+            this.snapshots.cachedLiveInput,
+            this.liveFactories.factories ?? (activeFactory === null ? [] : [activeFactory]),
+            this.snapshots.nowMs,
+            tickCx,
+          );
+        }
         if (!this.factoryLoader.maybeAutoRefresh(loaderHost(tickCx), this.snapshots.nowMs)) {
           tickCx.notify();
         }
@@ -254,11 +265,12 @@ export default class SimianSpace extends View {
     }
   }
 
-  override close(_cx: AsyncContext): void {
+  override close(cx: AsyncContext): void {
     this.clockTask?.cancel();
     this.clockTask = null;
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
+    this.history.close(cx, Date.now());
     this.skies.close();
     this.preview.close();
     this.explorer.close();

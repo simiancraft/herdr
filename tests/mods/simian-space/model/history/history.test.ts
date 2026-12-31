@@ -1,0 +1,489 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  buildAgentFiveMinuteSteps,
+  buildFactoryPhaseSeries,
+  summarizeAgentDay,
+  summarizeAllAgentsForDay,
+} from '../../../../../src/mods/simian-space/model/history/aggregate.ts';
+import {
+  createEmptyDayRecord,
+  mergeDayRecords,
+  parseDayRecord,
+  serializeDayRecordBounded,
+  utf8ByteLength,
+} from '../../../../../src/mods/simian-space/model/history/record.ts';
+import {
+  dateKeyFromHistoryFileName,
+  formatLocalDateKey,
+  isOwnedHistoryFileName,
+  localDayBounds,
+  localHourStartMs,
+  parseLocalDateKey,
+  recentLocalDateKeys,
+  splitSpanByLocalDay,
+} from '../../../../../src/mods/simian-space/model/history/time.ts';
+import {
+  HISTORY_MAX_BYTES_PER_DAY,
+  HISTORY_RECORDED_NOTE,
+  HISTORY_SCHEMA_VERSION,
+  HISTORY_STEP_MS,
+  type HistoryAgentChange,
+  type HistoryAgentKey,
+  type HistoryDayRecord,
+  historyBoardKey,
+} from '../../../../../src/mods/simian-space/model/history/types.ts';
+
+function localMs(year: number, month: number, day: number, hour = 0, min = 0, sec = 0): number {
+  return new Date(year, month - 1, day, hour, min, sec, 0).getTime();
+}
+
+const AGENT_A: HistoryAgentKey = { machine: null, terminal: 't10', startMs: 1_760_000_000_000 };
+const AGENT_A_REUSED: HistoryAgentKey = {
+  machine: null,
+  terminal: 't10',
+  startMs: 1_760_005_000_000,
+};
+const AGENT_REMOTE: HistoryAgentKey = {
+  machine: 'worker-west',
+  terminal: 't3',
+  startMs: 1_760_000_123_000,
+};
+
+describe('model/history/time calendar, midnight, and DST boundaries', () => {
+  test('validates local date keys and owned filenames strictly', () => {
+    expect(parseLocalDateKey('2026-03-08')).toEqual({ year: 2026, month: 3, day: 8 });
+    expect(parseLocalDateKey('2026-02-30')).toBeNull();
+    expect(parseLocalDateKey('2026-13-01')).toBeNull();
+    expect(parseLocalDateKey('../2026-03-08')).toBeNull();
+
+    expect(isOwnedHistoryFileName('2026-03-08.json')).toBe(true);
+    expect(dateKeyFromHistoryFileName('2026-03-08.json')).toBe('2026-03-08');
+    expect(isOwnedHistoryFileName('2026-02-30.json')).toBe(false);
+    expect(isOwnedHistoryFileName('notes.json')).toBe(false);
+    expect(isOwnedHistoryFileName('2026-03-08.json.bak')).toBe(false);
+    expect(isOwnedHistoryFileName('board-config.json')).toBe(false);
+  });
+
+  test('splits spans accurately across local midnight and handles DST spring-forward and fall-back days', () => {
+    const start = localMs(2026, 6, 14, 23, 50, 0);
+    const midnight = localMs(2026, 6, 15, 0, 0, 0);
+    const end = localMs(2026, 6, 15, 0, 20, 0);
+    expect(splitSpanByLocalDay(start, end)).toEqual([
+      { date: '2026-06-14', startMs: start, endMs: midnight },
+      { date: '2026-06-15', startMs: midnight, endMs: end },
+    ]);
+
+    // Check DST boundaries in the runtime timezone (e.g. America/Chicago: Mar 8 is 23h, Nov 1 is 25h;
+    // in UTC both are 24h, and either way exact Date bounds always match localDayBounds).
+    const springBounds = localDayBounds('2026-03-08');
+    const fallBounds = localDayBounds('2026-11-01');
+    expect(springBounds).not.toBeNull();
+    expect(fallBounds).not.toBeNull();
+    const springExpected = localMs(2026, 3, 9, 0, 0, 0) - localMs(2026, 3, 8, 0, 0, 0);
+    const fallExpected = localMs(2026, 11, 2, 0, 0, 0) - localMs(2026, 11, 1, 0, 0, 0);
+    expect((springBounds?.endMs ?? 0) - (springBounds?.startMs ?? 0)).toBe(springExpected);
+    expect((fallBounds?.endMs ?? 0) - (fallBounds?.startMs ?? 0)).toBe(fallExpected);
+
+    // Stepping 14 local days across DST returns 14 unique consecutive local calendar dates.
+    const recent = recentLocalDateKeys(localMs(2026, 11, 5, 10, 0, 0), 14);
+    expect(recent).toHaveLength(14);
+    expect(new Set(recent).size).toBe(14);
+    expect(recent[0]).toBe('2026-11-05');
+    expect(recent[13]).toBe('2026-10-23');
+  });
+
+  test('localHourStartMs stays strictly monotonic across DST fall-back', () => {
+    const start = localMs(2026, 11, 1, 0, 0, 0);
+    const end = localMs(2026, 11, 2, 0, 0, 0);
+    const hours: number[] = [];
+    let cursor = localHourStartMs(start);
+    while (cursor < end) {
+      hours.push(cursor);
+      cursor = localHourStartMs(cursor + 3_600_000);
+    }
+    const expectedHourCount = Math.round((end - start) / 3_600_000);
+    expect(hours).toHaveLength(expectedHourCount);
+    for (let i = 1; i < hours.length; i += 1) {
+      expect((hours[i] ?? 0) - (hours[i - 1] ?? 0)).toBe(3_600_000);
+    }
+  });
+});
+
+describe('model/history/record merge, strict parsing, privacy, and 256 KB cap', () => {
+  test('merges concurrent two-window writes without dropping or duplicating entries', () => {
+    const t0 = localMs(2026, 6, 15, 9, 0, 0);
+    const t1 = localMs(2026, 6, 15, 9, 2, 0);
+    const t2 = localMs(2026, 6, 15, 9, 4, 0);
+    const h9 = localHourStartMs(t0);
+    const bKey = historyBoardKey('factory:example-org/sample-board');
+
+    const sharedChange: HistoryAgentChange = {
+      atMs: t0,
+      agent: AGENT_A,
+      from: null,
+      to: 'working',
+      turn: 10,
+    };
+    const win1: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date: '2026-06-15',
+      spans: [{ startMs: t0, endMs: t1 }],
+      changes: [sharedChange, { atMs: t1, agent: AGENT_A, from: 'working', to: 'done', turn: 11 }],
+      boardHours: [
+        { boardKey: bKey, hourMs: h9, recordedAtMs: t0, phases: new Map([['work', 4]]) },
+      ],
+    };
+    const win2: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date: '2026-06-15',
+      spans: [{ startMs: t0, endMs: t2 }],
+      changes: [
+        sharedChange,
+        { atMs: t2, agent: AGENT_REMOTE, from: null, to: 'blocked', turn: 2 },
+      ],
+      boardHours: [
+        { boardKey: bKey, hourMs: h9, recordedAtMs: t2, phases: new Map([['work', 5]]) },
+      ],
+    };
+
+    const merged = mergeDayRecords(win1, win2);
+    expect(merged.spans).toEqual([{ startMs: t0, endMs: t2 }]);
+    expect(merged.changes).toHaveLength(3);
+    expect(merged.boardHours).toHaveLength(1);
+    expect(merged.boardHours[0]?.phases.get('work')).toBe(5);
+  });
+
+  test('strips unknown text fields on parse and keeps serialized JSON strictly under 256 KB', () => {
+    const t0 = localMs(2026, 6, 15, 8, 0, 0);
+    const bKey = historyBoardKey('https://github.com/orgs/private-org/projects/99');
+    expect(bKey).toMatch(/^b-[0-9a-f]{16}$/);
+
+    const parsed = parseDayRecord(
+      {
+        version: 1,
+        date: '2026-06-15',
+        title: 'SHOULD_BE_STRIPPED',
+        spans: [[t0, t0 + 60_000]],
+        changes: [
+          {
+            at: t0,
+            m: null,
+            t: 't10',
+            s: AGENT_A.startMs,
+            from: 'working',
+            to: 'done',
+            turn: 4,
+            prompt: 'SECRET_PROMPT_TEXT',
+            userName: 'Alice Example',
+          },
+        ],
+        boardHours: [
+          {
+            b: bKey,
+            h: localHourStartMs(t0),
+            r: t0,
+            p: { work: 3, done: 7 },
+            boardName: 'SECRET_BOARD_TITLE',
+          },
+        ],
+      },
+      '2026-06-15',
+    );
+    expect(parsed).not.toBeNull();
+    const { text } = serializeDayRecordBounded(parsed as HistoryDayRecord);
+    expect(text).not.toContain('SHOULD_BE_STRIPPED');
+    expect(text).not.toContain('SECRET_PROMPT_TEXT');
+    expect(text).not.toContain('Alice Example');
+    expect(text).not.toContain('SECRET_BOARD_TITLE');
+    expect(text).not.toContain('private-org');
+
+    // Oversized record trims oldest changes to fit strictly within HISTORY_MAX_BYTES_PER_DAY.
+    const manyChanges: HistoryAgentChange[] = [];
+    for (let i = 0; i < 4500; i += 1) {
+      manyChanges.push({
+        atMs: t0 + i * 1000,
+        agent: AGENT_A,
+        from: i % 2 === 0 ? 'working' : 'done',
+        to: i % 2 === 0 ? 'done' : 'working',
+        turn: i,
+      });
+    }
+    const big: HistoryDayRecord = {
+      ...createEmptyDayRecord('2026-06-15'),
+      spans: [{ startMs: t0, endMs: t0 + 4_500_000 }],
+      changes: manyChanges,
+    };
+    const bounded = serializeDayRecordBounded(big, HISTORY_MAX_BYTES_PER_DAY);
+    expect(bounded.trimmed).toBe(true);
+    expect(bounded.bytes).toBeLessThanOrEqual(HISTORY_MAX_BYTES_PER_DAY);
+    expect(utf8ByteLength(bounded.text)).toBe(bounded.bytes);
+    const reparsed = parseDayRecord(JSON.parse(bounded.text), '2026-06-15');
+    expect(reparsed).not.toBeNull();
+    // Newest change is preserved when oldest are trimmed.
+    expect(reparsed?.changes.at(-1)?.turn).toBe(4499);
+  });
+});
+
+describe('model/history/aggregate daily totals, 5-minute steps, gaps, midnight, and reused terminals', () => {
+  test('computes working, waiting, longest wait, and finished turns without concluding across gaps', () => {
+    const d = '2026-06-15';
+    // Span 1: 09:00 to 09:10 (working 09:00-09:04, blocked 09:04-09:07 [180s], working 09:07-09:09, done 09:09 turn 5->6)
+    // GAP: 09:10 to 09:20 (Simian Space closed! Must NOT count as waiting or working, and steps in 09:10-09:20 must be null!)
+    // Span 2: 09:20 to 09:30 (reopened blocked 09:20-09:22 [120s], working 09:22-09:26, done 09:26 turn 9->10; jump 6->9 during gap is NOT counted!)
+    const s1Start = localMs(2026, 6, 15, 9, 0, 0);
+    const s1End = localMs(2026, 6, 15, 9, 10, 0);
+    const s2Start = localMs(2026, 6, 15, 9, 20, 0);
+    const s2End = localMs(2026, 6, 15, 9, 30, 0);
+
+    const record: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date: d,
+      spans: [
+        { startMs: s1Start, endMs: s1End },
+        { startMs: s2Start, endMs: s2End },
+      ],
+      changes: [
+        { atMs: s1Start, agent: AGENT_A, from: null, to: 'working', turn: 5 },
+        {
+          atMs: localMs(2026, 6, 15, 9, 4, 0),
+          agent: AGENT_A,
+          from: 'working',
+          to: 'blocked',
+          turn: 5,
+        },
+        {
+          atMs: localMs(2026, 6, 15, 9, 7, 0),
+          agent: AGENT_A,
+          from: 'blocked',
+          to: 'working',
+          turn: 5,
+        },
+        {
+          atMs: localMs(2026, 6, 15, 9, 9, 0),
+          agent: AGENT_A,
+          from: 'working',
+          to: 'done',
+          turn: 6,
+        },
+        // After gap: initial sighting with from: null at turn 9 -> jump 6->9 across gap is NOT counted!
+        { atMs: s2Start, agent: AGENT_A, from: null, to: 'blocked', turn: 9 },
+        {
+          atMs: localMs(2026, 6, 15, 9, 22, 0),
+          agent: AGENT_A,
+          from: 'blocked',
+          to: 'working',
+          turn: 9,
+        },
+        {
+          atMs: localMs(2026, 6, 15, 9, 26, 0),
+          agent: AGENT_A,
+          from: 'working',
+          to: 'done',
+          turn: 10,
+        },
+      ],
+      boardHours: [],
+    };
+
+    const summary = summarizeAgentDay([record], d, AGENT_A);
+    expect(summary.finishedTurns).toBe(2);
+    expect(summary.workingSec).toBe(4 * 60 + 2 * 60 + 4 * 60); // 600s
+    expect(summary.waitingSec).toBe(3 * 60 + 2 * 60); // 300s
+    expect(summary.longestWaitSec).toBe(180);
+    expect(summary.coveredSec).toBe(1200);
+    expect(summary.hasGap).toBe(true);
+    expect(summary.note).toBe(HISTORY_RECORDED_NOTE);
+
+    // 5-minute steps over 09:00..09:30 -> 6 steps; steps 2 and 3 (09:10..09:20) are honest gaps (null, NOT 0).
+    const steps = buildAgentFiveMinuteSteps([record], s1Start, s2End, AGENT_A);
+    expect(steps).toHaveLength(6);
+    expect(steps[0]).toEqual({
+      startMs: localMs(2026, 6, 15, 9, 0, 0),
+      endMs: localMs(2026, 6, 15, 9, 5, 0),
+      finishedTurns: 0,
+      waitingSec: 60, // 09:04..09:05
+      coveredSec: 300,
+      coverageRatio: 1,
+    });
+    expect(steps[1]).toEqual({
+      startMs: localMs(2026, 6, 15, 9, 5, 0),
+      endMs: localMs(2026, 6, 15, 9, 10, 0),
+      finishedTurns: 1, // done at 09:09
+      waitingSec: 120, // 09:05..09:07
+      coveredSec: 300,
+      coverageRatio: 1,
+    });
+    // Gap steps: null, never fake zero!
+    expect(steps[2]).toEqual({
+      startMs: localMs(2026, 6, 15, 9, 10, 0),
+      endMs: localMs(2026, 6, 15, 9, 15, 0),
+      finishedTurns: null,
+      waitingSec: null,
+      coveredSec: 0,
+      coverageRatio: 0,
+    });
+    expect(steps[3]?.finishedTurns).toBeNull();
+    expect(steps[3]?.waitingSec).toBeNull();
+    expect(steps[3]?.coveredSec).toBe(0);
+    // Reopened steps:
+    expect(steps[4]?.waitingSec).toBe(120);
+    expect(steps[4]?.finishedTurns).toBe(0);
+    expect(steps[5]?.finishedTurns).toBe(1);
+    expect(steps[5]?.waitingSec).toBe(0);
+
+    // Partial step coverage reports exact coveredSec and coverageRatio.
+    const partialRec: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date: d,
+      spans: [{ startMs: s1Start, endMs: s1Start + 90_000 }],
+      changes: [{ atMs: s1Start, agent: AGENT_A, from: null, to: 'blocked', turn: 1 }],
+      boardHours: [],
+    };
+    const partialSteps = buildAgentFiveMinuteSteps(
+      [partialRec],
+      s1Start,
+      s1Start + HISTORY_STEP_MS,
+      AGENT_A,
+    );
+    expect(partialSteps[0]?.coveredSec).toBe(90);
+    expect(partialSteps[0]?.coverageRatio).toBeCloseTo(0.3, 5);
+    expect(partialSteps[0]?.waitingSec).toBe(90);
+  });
+
+  test('carries continuous state across local midnight but never across a midnight gap', () => {
+    const midnight = localMs(2026, 6, 15, 0, 0, 0);
+    const day1: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date: '2026-06-14',
+      spans: [{ startMs: localMs(2026, 6, 14, 23, 50, 0), endMs: midnight }],
+      changes: [
+        {
+          atMs: localMs(2026, 6, 14, 23, 55, 0),
+          agent: AGENT_A,
+          from: null,
+          to: 'working',
+          turn: 3,
+        },
+      ],
+      boardHours: [],
+    };
+    const day2Continuous: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date: '2026-06-15',
+      spans: [{ startMs: midnight, endMs: localMs(2026, 6, 15, 0, 15, 0) }],
+      changes: [
+        {
+          atMs: localMs(2026, 6, 15, 0, 10, 0),
+          agent: AGENT_A,
+          from: 'working',
+          to: 'done',
+          turn: 4,
+        },
+      ],
+      boardHours: [],
+    };
+
+    const sum1 = summarizeAgentDay([day1, day2Continuous], '2026-06-14', AGENT_A);
+    const sum2 = summarizeAgentDay([day1, day2Continuous], '2026-06-15', AGENT_A);
+    expect(sum1.workingSec).toBe(5 * 60);
+    expect(sum1.finishedTurns).toBe(0);
+    expect(sum2.workingSec).toBe(10 * 60);
+    expect(sum2.finishedTurns).toBe(1);
+
+    // Now break continuity across midnight (gap from 23:58 to 00:05) -> nothing carried across the gap.
+    const day1Gap: HistoryDayRecord = {
+      ...day1,
+      spans: [{ startMs: localMs(2026, 6, 14, 23, 50, 0), endMs: localMs(2026, 6, 14, 23, 58, 0) }],
+    };
+    const day2Gap: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date: '2026-06-15',
+      spans: [{ startMs: localMs(2026, 6, 15, 0, 5, 0), endMs: localMs(2026, 6, 15, 0, 15, 0) }],
+      changes: [
+        { atMs: localMs(2026, 6, 15, 0, 10, 0), agent: AGENT_A, from: null, to: 'done', turn: 4 },
+      ],
+      boardHours: [],
+    };
+    const sum2AfterGap = summarizeAgentDay([day1Gap, day2Gap], '2026-06-15', AGENT_A);
+    expect(sum2AfterGap.workingSec).toBe(0);
+    expect(sum2AfterGap.finishedTurns).toBe(0);
+  });
+
+  test('keeps reused terminal addresses distinct by startMs and never fabricates turns on turn reset', () => {
+    const t0 = localMs(2026, 6, 15, 10, 0, 0);
+    const rec: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date: '2026-06-15',
+      spans: [{ startMs: t0, endMs: t0 + 10 * 60_000 }],
+      changes: [
+        { atMs: t0, agent: AGENT_A, from: null, to: 'working', turn: 20 },
+        { atMs: t0 + 2 * 60_000, agent: AGENT_A, from: 'working', to: 'done', turn: 21 },
+        // Reused terminal t10 with a new startMs: completely separate agent summary!
+        { atMs: t0 + 4 * 60_000, agent: AGENT_A_REUSED, from: null, to: 'working', turn: 0 },
+        { atMs: t0 + 7 * 60_000, agent: AGENT_A_REUSED, from: 'working', to: 'done', turn: 1 },
+      ],
+      boardHours: [],
+    };
+
+    const all = summarizeAllAgentsForDay([rec], '2026-06-15');
+    expect(all).toHaveLength(2);
+    expect(summarizeAgentDay([rec], '2026-06-15', AGENT_A).finishedTurns).toBe(1);
+    expect(summarizeAgentDay([rec], '2026-06-15', AGENT_A).workingSec).toBe(120);
+    expect(summarizeAgentDay([rec], '2026-06-15', AGENT_A_REUSED).finishedTurns).toBe(1);
+    expect(summarizeAgentDay([rec], '2026-06-15', AGENT_A_REUSED).workingSec).toBe(180);
+
+    // Even when startMs is null and turn resets backwards (42 -> 0), count 0 turns, never negative.
+    const noStartKey: HistoryAgentKey = { machine: null, terminal: 't99', startMs: null };
+    const resetRec: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date: '2026-06-15',
+      spans: [{ startMs: t0, endMs: t0 + 5 * 60_000 }],
+      changes: [
+        { atMs: t0, agent: noStartKey, from: null, to: 'working', turn: 42 },
+        { atMs: t0 + 60_000, agent: noStartKey, from: 'working', to: 'done', turn: 0 },
+      ],
+      boardHours: [],
+    };
+    expect(summarizeAgentDay([resetRec], '2026-06-15', noStartKey).finishedTurns).toBe(0);
+  });
+
+  test('builds hourly factory phase series with honest null gaps and DST fall-back fidelity', () => {
+    const h0 = localMs(2026, 11, 1, 0, 0, 0);
+    const h3 = h0 + 4 * 3_600_000;
+    const bKey = historyBoardKey('factory:demo/board-alpha');
+    const rec: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date: formatLocalDateKey(h0),
+      spans: [],
+      changes: [],
+      boardHours: [
+        {
+          boardKey: bKey,
+          hourMs: h0,
+          recordedAtMs: h0 + 120_000,
+          phases: new Map([
+            ['work', 4],
+            ['done', 10],
+          ]),
+        },
+        // Hour h0 + 1h is intentionally missing -> gap (null)!
+        {
+          boardKey: bKey,
+          hourMs: h0 + 2 * 3_600_000,
+          recordedAtMs: h0 + 2 * 3_600_000 + 60_000,
+          phases: new Map([
+            ['work', 3],
+            ['done', 11],
+          ]),
+        },
+      ],
+    };
+
+    const series = buildFactoryPhaseSeries([rec], 'factory:demo/board-alpha', h0, h3);
+    expect(series).toHaveLength(4);
+    expect(series[0]?.phases?.get('work')).toBe(4);
+    expect(series[1]?.phases).toBeNull();
+    expect(series[2]?.phases?.get('done')).toBe(11);
+    expect(series[3]?.phases).toBeNull();
+  });
+});

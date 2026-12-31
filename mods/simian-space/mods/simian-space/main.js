@@ -603,6 +603,8 @@ function parseRawTerminal(entry) {
   const statusMessage = reportObj !== null ? readTrimmedString(reportObj, "msg") : null;
   const blockedKind = reportObj !== null ? parseBlockedKind(reportObj.kind) : null;
   const statusMs = readEpochMs(entry, "status_ms");
+  const turn = readNonNegativeInt(entry, "turn");
+  const createdMs = readEpochMs(entry, "created_ms");
   const reportedTitle = reportObj !== null ? readTrimmedString(reportObj, "title") : null;
   const argv = parseStringArray(entry.argv);
   const foregroundArgv = foregroundObj !== null ? parseStringArray(foregroundObj.argv) : [];
@@ -622,6 +624,8 @@ function parseRawTerminal(entry) {
     statusMessage,
     blockedKind,
     statusMs,
+    turn,
+    createdMs,
     programName: extractProgramName(entry.program),
     spaceLabel: extractLabel(entry.labels, "herdr.space"),
     argv,
@@ -638,6 +642,10 @@ function readTrimmedString(record, key) {
 function readEpochMs(record, key) {
   const value = record[key];
   return isValidEpochMs(value) ? value : null;
+}
+function readNonNegativeInt(record, key) {
+  const value = record[key];
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 function parseAgentStatus(value) {
   if (typeof value !== "string") return null;
@@ -98336,11 +98344,842 @@ function ensureScopedKeyBindings(cx) {
   }
 }
 
+// src/mods/simian-space/io/history.ts
+import { mkdir as mkdir3, readdir as readdir2, unlink as unlink3 } from "fs/promises";
+import { appHome as appHome4, checking as checking5, readTextFile as readTextFile3, writeTextFile } from "herdr";
+import { join as join4 } from "path";
+
+// src/mods/simian-space/model/history/types.ts
+var HISTORY_SCHEMA_VERSION = 1;
+var HISTORY_RETENTION_DAYS = 14;
+var HISTORY_MAX_BYTES_PER_DAY = 256 * 1024;
+var HISTORY_FLUSH_INTERVAL_MS = 6e4;
+var HISTORY_STEP_MS = 5 * 6e4;
+var HISTORY_MAX_CONTINUOUS_GAP_MS = 9e4;
+var OPAQUE_BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
+function formatHistoryAgentKey(key) {
+  const machinePart = key.machine === null ? "" : encodeURIComponent(key.machine);
+  const terminalPart = encodeURIComponent(key.terminal);
+  const startPart = key.startMs === null ? "" : String(key.startMs);
+  return `${machinePart}|${terminalPart}|${startPart}`;
+}
+function parseHistoryAgentAddress(address, startMs) {
+  const trimmed = address.trim();
+  if (trimmed.length === 0) return null;
+  const slash = trimmed.indexOf("/");
+  if (slash < 0) {
+    return { machine: null, terminal: trimmed, startMs };
+  }
+  const machine = trimmed.slice(0, slash).trim();
+  const terminal = trimmed.slice(slash + 1).trim();
+  if (terminal.length === 0) return null;
+  return { machine: machine.length > 0 ? machine : null, terminal, startMs };
+}
+function historyBoardKey(factoryIdOrKey) {
+  if (OPAQUE_BOARD_KEY_PATTERN.test(factoryIdOrKey)) {
+    return factoryIdOrKey;
+  }
+  const h1 = fnv1a322(factoryIdOrKey, 2166136261);
+  const h2 = fnv1a322(`${factoryIdOrKey}\0simian-history`, 16777619);
+  return `b-${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
+}
+function fnv1a322(input, offsetBasis) {
+  let hash2 = offsetBasis >>> 0;
+  for (let i = 0; i < input.length; i += 1) {
+    hash2 ^= input.charCodeAt(i);
+    hash2 = Math.imul(hash2, 16777619) >>> 0;
+  }
+  return hash2 >>> 0;
+}
+
+// src/mods/simian-space/model/history/time.ts
+var DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+var OWNED_FILE_PATTERN = /^(\d{4}-\d{2}-\d{2})\.json$/;
+function formatLocalDateKey(ms) {
+  const d = new Date(ms);
+  const year = String(d.getFullYear()).padStart(4, "0");
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+function parseLocalDateKey(key) {
+  const match = DATE_KEY_PATTERN.exec(key);
+  if (match === null) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const check = new Date(year, month - 1, day, 12, 0, 0, 0);
+  if (check.getFullYear() !== year || check.getMonth() !== month - 1 || check.getDate() !== day) {
+    return null;
+  }
+  return { year, month, day };
+}
+function localDayBounds(dateKey) {
+  const parts = parseLocalDateKey(dateKey);
+  if (parts === null) return null;
+  const startMs = new Date(parts.year, parts.month - 1, parts.day, 0, 0, 0, 0).getTime();
+  const endMs = new Date(parts.year, parts.month - 1, parts.day + 1, 0, 0, 0, 0).getTime();
+  if (!(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs)) {
+    return null;
+  }
+  return { startMs, endMs };
+}
+function localHourStartMs(ms) {
+  const d = new Date(ms);
+  const offsetWithinHour = d.getMinutes() * 6e4 + d.getSeconds() * 1e3 + d.getMilliseconds();
+  return ms - offsetWithinHour;
+}
+function splitSpanByLocalDay(startMs, endMs) {
+  if (!(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs)) {
+    return [];
+  }
+  const out = [];
+  let cursor = startMs;
+  while (cursor <= endMs) {
+    const date = formatLocalDateKey(cursor);
+    const bounds = localDayBounds(date);
+    if (bounds === null) break;
+    const sliceEnd = Math.min(endMs, bounds.endMs);
+    out.push({ date, startMs: cursor, endMs: sliceEnd });
+    if (sliceEnd >= endMs) break;
+    cursor = bounds.endMs;
+  }
+  return out;
+}
+function isOwnedHistoryFileName(name) {
+  const match = OWNED_FILE_PATTERN.exec(name);
+  if (match?.[1] === void 0) return false;
+  return parseLocalDateKey(match[1]) !== null;
+}
+function dateKeyFromHistoryFileName(name) {
+  const match = OWNED_FILE_PATTERN.exec(name);
+  if (match?.[1] === void 0) return null;
+  return parseLocalDateKey(match[1]) !== null ? match[1] : null;
+}
+function recentLocalDateKeys(nowMs, days = HISTORY_RETENTION_DAYS) {
+  const count = Math.max(1, Math.floor(days));
+  const anchor = new Date(nowMs);
+  const year = anchor.getFullYear();
+  const month = anchor.getMonth();
+  const day = anchor.getDate();
+  const keys = [];
+  for (let i = 0; i < count; i += 1) {
+    const d = new Date(year, month, day - i, 12, 0, 0, 0);
+    keys.push(formatLocalDateKey(d.getTime()));
+  }
+  return keys;
+}
+
+// src/mods/simian-space/model/history/record.ts
+var VALID_STATES = /* @__PURE__ */ new Set([
+  "working",
+  "blocked",
+  "done",
+  "idle",
+  "error",
+  "unknown"
+]);
+var BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
+var PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
+var SPAN_MERGE_EPSILON_MS = 1e3;
+function createEmptyDayRecord(date) {
+  return {
+    version: HISTORY_SCHEMA_VERSION,
+    date,
+    spans: [],
+    changes: [],
+    boardHours: []
+  };
+}
+function mergeDayRecords(a, b) {
+  const spans = coalesceSpans([...a.spans, ...b.spans]);
+  const changes = deduplicateAndSortChanges([...a.changes, ...b.changes]);
+  const boardHours = mergeBoardHours([...a.boardHours, ...b.boardHours]);
+  return {
+    version: HISTORY_SCHEMA_VERSION,
+    date: a.date,
+    spans,
+    changes,
+    boardHours
+  };
+}
+function parseDayRecord(raw, expectedDate) {
+  if (!isRecord(raw)) return null;
+  if (raw.version !== HISTORY_SCHEMA_VERSION) return null;
+  if (typeof raw.date !== "string" || parseLocalDateKey(raw.date) === null) return null;
+  if (expectedDate !== void 0 && raw.date !== expectedDate) return null;
+  if (!(Array.isArray(raw.spans) && Array.isArray(raw.changes) && Array.isArray(raw.boardHours))) {
+    return null;
+  }
+  const spans = [];
+  for (const item of raw.spans) {
+    const parsed = parseSpan(item);
+    if (parsed !== null) spans.push(parsed);
+  }
+  const changes = [];
+  for (const item of raw.changes) {
+    const parsed = parseChange(item);
+    if (parsed !== null) changes.push(parsed);
+  }
+  const boardHours = [];
+  for (const item of raw.boardHours) {
+    const parsed = parseBoardHour(item);
+    if (parsed !== null) boardHours.push(parsed);
+  }
+  return {
+    version: HISTORY_SCHEMA_VERSION,
+    date: raw.date,
+    spans: coalesceSpans(spans),
+    changes: deduplicateAndSortChanges(changes),
+    boardHours: mergeBoardHours(boardHours)
+  };
+}
+function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY) {
+  const normalized = {
+    version: HISTORY_SCHEMA_VERSION,
+    date: record.date,
+    spans: coalesceSpans(record.spans),
+    changes: deduplicateAndSortChanges(record.changes),
+    boardHours: mergeBoardHours(record.boardHours)
+  };
+  let text2 = stringifyWireRecord(normalized);
+  let bytes = utf8ByteLength2(text2);
+  if (bytes <= maxBytes) {
+    return { text: text2, bytes, trimmed: false };
+  }
+  let lo = 0;
+  let hi = normalized.changes.length;
+  let bestText = null;
+  let bestBytes = 0;
+  while (lo <= hi) {
+    const keep = Math.floor((lo + hi) / 2);
+    const candidate = {
+      ...normalized,
+      changes: normalized.changes.slice(normalized.changes.length - keep)
+    };
+    const candText = stringifyWireRecord(candidate);
+    const candBytes = utf8ByteLength2(candText);
+    if (candBytes <= maxBytes) {
+      bestText = candText;
+      bestBytes = candBytes;
+      lo = keep + 1;
+    } else {
+      hi = keep - 1;
+    }
+  }
+  if (bestText !== null) {
+    return { text: bestText, bytes: bestBytes, trimmed: true };
+  }
+  const withoutChanges = { ...normalized, changes: [] };
+  let bhKeep = withoutChanges.boardHours.length;
+  while (bhKeep > 0) {
+    bhKeep -= 1;
+    const candText = stringifyWireRecord({
+      ...withoutChanges,
+      boardHours: withoutChanges.boardHours.slice(withoutChanges.boardHours.length - bhKeep)
+    });
+    const candBytes = utf8ByteLength2(candText);
+    if (candBytes <= maxBytes) {
+      return { text: candText, bytes: candBytes, trimmed: true };
+    }
+  }
+  let spanKeep = withoutChanges.spans.length;
+  while (spanKeep > 0) {
+    spanKeep -= 1;
+    const candText = stringifyWireRecord({
+      ...withoutChanges,
+      boardHours: [],
+      spans: withoutChanges.spans.slice(withoutChanges.spans.length - spanKeep)
+    });
+    const candBytes = utf8ByteLength2(candText);
+    if (candBytes <= maxBytes) {
+      return { text: candText, bytes: candBytes, trimmed: true };
+    }
+  }
+  text2 = stringifyWireRecord(createEmptyDayRecord(record.date));
+  bytes = utf8ByteLength2(text2);
+  return { text: text2, bytes, trimmed: true };
+}
+function utf8ByteLength2(text2) {
+  let bytes = 0;
+  for (let i = 0; i < text2.length; i += 1) {
+    const code = text2.charCodeAt(i);
+    if (code < 128) {
+      bytes += 1;
+    } else if (code < 2048) {
+      bytes += 2;
+    } else if (code >= 55296 && code <= 56319 && i + 1 < text2.length) {
+      const next = text2.charCodeAt(i + 1);
+      if (next >= 56320 && next <= 57343) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+function stringifyWireRecord(record) {
+  return JSON.stringify({
+    version: record.version,
+    date: record.date,
+    spans: record.spans.map((s) => [s.startMs, s.endMs]),
+    changes: record.changes.map((c) => ({
+      at: c.atMs,
+      m: c.agent.machine,
+      t: c.agent.terminal,
+      s: c.agent.startMs,
+      from: c.from,
+      to: c.to,
+      turn: c.turn
+    })),
+    boardHours: record.boardHours.map((b) => {
+      const phasesObj = {};
+      const sortedPhaseIds = [...b.phases.keys()].sort();
+      for (const phaseId of sortedPhaseIds) {
+        const count = b.phases.get(phaseId);
+        if (count !== void 0) {
+          Object.defineProperty(phasesObj, phaseId, {
+            value: count,
+            enumerable: true,
+            writable: true,
+            configurable: true
+          });
+        }
+      }
+      return {
+        b: b.boardKey,
+        h: b.hourMs,
+        r: b.recordedAtMs,
+        p: phasesObj
+      };
+    })
+  });
+}
+function coalesceSpans(raw) {
+  const valid = raw.filter((s) => isValidEpochMs(s.startMs) && isValidEpochMs(s.endMs) && s.endMs >= s.startMs).sort((x, y) => x.startMs - y.startMs || x.endMs - y.endMs);
+  const out = [];
+  for (const span3 of valid) {
+    const prev = out[out.length - 1];
+    if (prev !== void 0 && span3.startMs <= prev.endMs + SPAN_MERGE_EPSILON_MS) {
+      out[out.length - 1] = {
+        startMs: prev.startMs,
+        endMs: Math.max(prev.endMs, span3.endMs)
+      };
+    } else {
+      out.push({ startMs: span3.startMs, endMs: span3.endMs });
+    }
+  }
+  return out;
+}
+function changeDedupKey(change) {
+  return `${change.atMs}|${formatHistoryAgentKey(change.agent)}|${change.from ?? ""}|${change.to}|${change.turn ?? ""}`;
+}
+function deduplicateAndSortChanges(raw) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const change of raw) {
+    const key = changeDedupKey(change);
+    if (!seen.has(key)) {
+      seen.set(key, change);
+    }
+  }
+  return [...seen.values()].sort((x, y) => {
+    if (x.atMs !== y.atMs) return x.atMs - y.atMs;
+    const kx = formatHistoryAgentKey(x.agent);
+    const ky = formatHistoryAgentKey(y.agent);
+    if (kx !== ky) return kx < ky ? -1 : 1;
+    const tx = x.turn ?? -1;
+    const ty = y.turn ?? -1;
+    if (tx !== ty) return tx - ty;
+    const fx = x.from ?? "";
+    const fy = y.from ?? "";
+    if (fx !== fy) return fx < fy ? -1 : 1;
+    return x.to < y.to ? -1 : x.to > y.to ? 1 : 0;
+  });
+}
+function mergeBoardHours(raw) {
+  const byKey = /* @__PURE__ */ new Map();
+  for (const sample2 of raw) {
+    const key = `${sample2.boardKey}|${sample2.hourMs}`;
+    const existing = byKey.get(key);
+    if (existing === void 0 || sample2.recordedAtMs >= existing.recordedAtMs) {
+      byKey.set(key, sample2);
+    }
+  }
+  return [...byKey.values()].sort((x, y) => {
+    if (x.hourMs !== y.hourMs) return x.hourMs - y.hourMs;
+    return x.boardKey < y.boardKey ? -1 : x.boardKey > y.boardKey ? 1 : 0;
+  });
+}
+function parseSpan(raw) {
+  if (Array.isArray(raw) && raw.length === 2) {
+    const startMs = raw[0];
+    const endMs = raw[1];
+    if (isValidEpochMs(startMs) && isValidEpochMs(endMs) && endMs >= startMs) {
+      return { startMs, endMs };
+    }
+    return null;
+  }
+  if (isRecord(raw) && isValidEpochMs(raw.startMs) && isValidEpochMs(raw.endMs)) {
+    if (raw.endMs >= raw.startMs) {
+      return { startMs: raw.startMs, endMs: raw.endMs };
+    }
+  }
+  return null;
+}
+function parseState(raw) {
+  if (typeof raw !== "string") return null;
+  for (const state of VALID_STATES) {
+    if (state === raw) return state;
+  }
+  return null;
+}
+function parseSafeIdentifier(raw, maxLen) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > maxLen) return null;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 31 || code === 127) return null;
+  }
+  return trimmed;
+}
+function parseChange(raw) {
+  if (!isRecord(raw)) return null;
+  const atMs = raw.at;
+  if (!isValidEpochMs(atMs)) return null;
+  let machine;
+  if (raw.m === null || raw.m === void 0) {
+    machine = null;
+  } else {
+    machine = parseSafeIdentifier(raw.m, 64);
+    if (machine === null) return null;
+  }
+  const terminal = parseSafeIdentifier(raw.t, 64);
+  if (terminal === null) return null;
+  let startMs;
+  if (raw.s === null || raw.s === void 0) {
+    startMs = null;
+  } else if (isValidEpochMs(raw.s)) {
+    startMs = raw.s;
+  } else {
+    return null;
+  }
+  let from;
+  if (raw.from === null || raw.from === void 0) {
+    from = null;
+  } else {
+    from = parseState(raw.from);
+    if (from === null) return null;
+  }
+  const to = parseState(raw.to);
+  if (to === null) return null;
+  let turn;
+  if (raw.turn === null || raw.turn === void 0) {
+    turn = null;
+  } else if (isNonNegativeSafeInt(raw.turn)) {
+    turn = raw.turn;
+  } else {
+    return null;
+  }
+  const agent = { machine, terminal, startMs };
+  return { atMs, agent, from, to, turn };
+}
+function parseBoardHour(raw) {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.b !== "string" || !BOARD_KEY_PATTERN.test(raw.b)) return null;
+  if (!(isValidEpochMs(raw.h) && isValidEpochMs(raw.r))) return null;
+  if (!isRecord(raw.p)) return null;
+  const phases = /* @__PURE__ */ new Map();
+  for (const [phaseId, count] of Object.entries(raw.p)) {
+    if (!PHASE_ID_PATTERN.test(phaseId)) continue;
+    if (!isNonNegativeSafeInt(count)) continue;
+    phases.set(phaseId, count);
+  }
+  return {
+    boardKey: raw.b,
+    hourMs: raw.h,
+    recordedAtMs: raw.r,
+    phases
+  };
+}
+
+// src/mods/simian-space/io/history.ts
+var HISTORY_SUBDIR = "data/simian-space/history";
+var MAX_CAS_ATTEMPTS = 4;
+function resolveHistoryDir(deps) {
+  const homeDir = (deps?.appHome ?? appHome4)().replace(/[\\/]+$/, "");
+  return join4(homeDir, HISTORY_SUBDIR);
+}
+function resolveHistoryFilePath(dateKey, deps) {
+  if (parseLocalDateKey(dateKey) === null) return null;
+  return join4(resolveHistoryDir(deps), `${dateKey}.json`);
+}
+async function mergeAndSaveHistoryDay(delta, deps) {
+  const isChecking2 = deps?.checking ?? checking5;
+  if (isChecking2()) return { saved: false, reason: "checking" };
+  const path = resolveHistoryFilePath(delta.date, deps);
+  if (path === null) return { saved: false, reason: "invalid-date" };
+  const dir = resolveHistoryDir(deps);
+  const ensureDir = deps?.mkdir ?? mkdir3;
+  const read = deps?.readTextFile ?? readTextFile3;
+  const write = deps?.writeTextFile ?? writeTextFile;
+  const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
+  try {
+    await ensureDir(dir, { recursive: true });
+  } catch {
+    return { saved: false, reason: "io-error" };
+  }
+  for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt += 1) {
+    let priorRaw = null;
+    try {
+      priorRaw = await read(path);
+    } catch {
+      return { saved: false, reason: "io-error" };
+    }
+    const priorRecord = priorRaw !== null ? parseDayJson(priorRaw, delta.date) : null;
+    const merged = priorRecord !== null ? mergeDayRecords(priorRecord, delta) : delta;
+    const { text: text2, bytes, trimmed } = serializeDayRecordBounded(merged, maxBytes);
+    if (priorRaw === text2) {
+      return { saved: true, bytes, trimmed, attempts: attempt };
+    }
+    try {
+      await write(path, text2, priorRaw);
+      return { saved: true, bytes, trimmed, attempts: attempt };
+    } catch {
+      if (attempt >= MAX_CAS_ATTEMPTS) {
+        return { saved: false, reason: "conflict" };
+      }
+      let currentRaw = null;
+      try {
+        currentRaw = await read(path);
+      } catch {
+        return { saved: false, reason: "io-error" };
+      }
+      if (currentRaw === priorRaw) {
+        return { saved: false, reason: "io-error" };
+      }
+    }
+  }
+  return { saved: false, reason: "conflict" };
+}
+async function pruneOldHistoryFiles(nowMs, retentionDays = HISTORY_RETENTION_DAYS, deps) {
+  const isChecking2 = deps?.checking ?? checking5;
+  if (isChecking2()) return [];
+  const keepKeys = recentLocalDateKeys(nowMs, retentionDays);
+  const oldestKeepDate = keepKeys[keepKeys.length - 1];
+  if (oldestKeepDate === void 0) return [];
+  const dir = resolveHistoryDir(deps);
+  const listDir = deps?.readdir ?? readdir2;
+  const removeFile = deps?.unlink ?? unlink3;
+  let entries;
+  try {
+    entries = await listDir(dir);
+  } catch {
+    return [];
+  }
+  const removed = [];
+  for (const name of entries) {
+    if (!isOwnedHistoryFileName(name)) continue;
+    const dateKey = dateKeyFromHistoryFileName(name);
+    if (dateKey === null || dateKey >= oldestKeepDate) continue;
+    try {
+      await removeFile(join4(dir, name));
+      removed.push(name);
+    } catch {
+    }
+  }
+  return removed.sort();
+}
+function parseDayJson(rawText, expectedDate) {
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return null;
+  }
+  return parseDayRecord(parsed, expectedDate);
+}
+
+// src/mods/simian-space/runtime/history-recorder.ts
+var HistoryRecorder = class {
+  ioDeps;
+  flushIntervalMs;
+  maxContinuousGapMs;
+  retentionDays;
+  checkGuard;
+  pendingByDate = /* @__PURE__ */ new Map();
+  lastAgents = /* @__PURE__ */ new Map();
+  lastBoardHourSig = /* @__PURE__ */ new Map();
+  activeSpanStartMs = null;
+  activeSpanEndMs = null;
+  lastFlushAtMs = null;
+  lastPrunedDate = null;
+  flushing = false;
+  closed = false;
+  constructor(options) {
+    this.ioDeps = options?.ioDeps;
+    this.flushIntervalMs = options?.flushIntervalMs ?? HISTORY_FLUSH_INTERVAL_MS;
+    this.maxContinuousGapMs = options?.maxContinuousGapMs ?? HISTORY_MAX_CONTINUOUS_GAP_MS;
+    this.retentionDays = options?.retentionDays ?? HISTORY_RETENTION_DAYS;
+    this.checkGuard = options?.isChecking ?? isChecking;
+  }
+  /**
+   * Records one live observation point in memory without touching disk.
+   * Opens a fresh coverage span after any gap longer than `maxContinuousGapMs`
+   * so nothing is ever inferred across an unobserved gap.
+   */
+  observe(input, factories, nowMs) {
+    if (this.closed || !Number.isFinite(nowMs) || nowMs <= 0) return;
+    const hadGap = this.activeSpanStartMs === null || this.activeSpanEndMs === null || nowMs < this.activeSpanEndMs || nowMs - this.activeSpanEndMs > this.maxContinuousGapMs;
+    if (hadGap) {
+      this.activeSpanStartMs = nowMs;
+      this.activeSpanEndMs = nowMs;
+      this.lastAgents.clear();
+    } else if (this.activeSpanEndMs !== null && nowMs > this.activeSpanEndMs) {
+      this.recordSpanSlices(this.activeSpanEndMs, nowMs);
+      this.activeSpanEndMs = nowMs;
+    }
+    if (hadGap) {
+      this.recordSpanSlices(nowMs, nowMs);
+    }
+    if (input !== null) {
+      this.observeAgents(input, nowMs);
+    }
+    this.observeFactories(factories, nowMs);
+  }
+  /**
+   * Called from the view's periodic timer tick: observes live state and schedules a
+   * disk flush at most once every `flushIntervalMs` (default 60 s).
+   */
+  tick(input, factories, nowMs, cx) {
+    if (this.closed || this.checkGuard()) return;
+    this.observe(input, factories, nowMs);
+    if (!this.shouldFlush(nowMs)) return;
+    this.lastFlushAtMs = nowMs;
+    this.spawnFlush(nowMs, cx);
+  }
+  /** Flushes all pending day deltas immediately (for tests or controlled shutdown). */
+  async flushNow(nowMs) {
+    if (this.checkGuard() || this.flushing) return;
+    const snapshots = this.takePendingSnapshots();
+    if (snapshots.length === 0) return;
+    this.flushing = true;
+    this.lastFlushAtMs = nowMs;
+    try {
+      for (const delta of snapshots) {
+        const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
+        if (!res.saved && res.reason !== "checking") {
+          this.requeueFailedDelta(delta);
+        }
+      }
+      const todayKey = formatLocalDateKey(nowMs);
+      if (this.lastPrunedDate !== todayKey) {
+        await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
+        this.lastPrunedDate = todayKey;
+      }
+    } finally {
+      this.flushing = false;
+    }
+  }
+  /** Returns a read-only view of buffered un-flushed day records (useful for unit tests). */
+  pendingRecords() {
+    const out = [];
+    for (const [date, bucket] of this.pendingByDate.entries()) {
+      out.push(bucketToDayRecord(date, bucket));
+    }
+    return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  }
+  /** Marks the recorder closed and drops in-memory tracking cleanly. */
+  close(cx, nowMs = Date.now()) {
+    if (this.closed) return;
+    if (cx !== void 0 && !this.checkGuard() && this.pendingByDate.size > 0) {
+      this.spawnFlush(nowMs, cx);
+    }
+    this.closed = true;
+    this.lastAgents.clear();
+    this.lastBoardHourSig.clear();
+  }
+  shouldFlush(nowMs) {
+    if (this.flushing || this.pendingByDate.size === 0) return false;
+    if (this.lastFlushAtMs === null) return true;
+    return nowMs - this.lastFlushAtMs >= this.flushIntervalMs;
+  }
+  spawnFlush(nowMs, cx) {
+    cx.spawn(async () => {
+      await this.flushNow(nowMs);
+    });
+  }
+  observeAgents(input, nowMs) {
+    const current = extractLiveAgents(input);
+    const seenKeys = /* @__PURE__ */ new Set();
+    const dateKey = formatLocalDateKey(nowMs);
+    const bucket = this.ensureBucket(dateKey);
+    for (const [keyStr, obs] of current.entries()) {
+      seenKeys.add(keyStr);
+      const prev = this.lastAgents.get(keyStr);
+      if (prev === void 0) {
+        bucket.changes.push({
+          atMs: nowMs,
+          agent: obs.agent,
+          from: null,
+          to: obs.state,
+          turn: obs.turn
+        });
+        this.lastAgents.set(keyStr, obs);
+      } else if (prev.state !== obs.state || obs.turn !== null && obs.turn !== prev.turn) {
+        bucket.changes.push({
+          atMs: nowMs,
+          agent: obs.agent,
+          from: prev.state,
+          to: obs.state,
+          turn: obs.turn
+        });
+        this.lastAgents.set(keyStr, obs);
+      }
+    }
+    for (const keyStr of [...this.lastAgents.keys()]) {
+      if (!seenKeys.has(keyStr)) {
+        this.lastAgents.delete(keyStr);
+      }
+    }
+  }
+  observeFactories(factories, nowMs) {
+    if (factories.length === 0) return;
+    const hourMs = localHourStartMs(nowMs);
+    const dateKey = formatLocalDateKey(hourMs);
+    const bucket = this.ensureBucket(dateKey);
+    for (const factory of factories) {
+      if (factory.phases.length === 0 || factory.staleError !== null) continue;
+      const boardKey = historyBoardKey(factory.id);
+      const phases = countCardsPerPhase(factory);
+      const sig = formatPhaseCountsSignature(phases);
+      const mapKey = `${boardKey}|${hourMs}`;
+      if (this.lastBoardHourSig.get(mapKey) === sig) continue;
+      this.lastBoardHourSig.set(mapKey, sig);
+      bucket.boardHours.set(mapKey, {
+        boardKey,
+        hourMs,
+        recordedAtMs: nowMs,
+        phases
+      });
+    }
+  }
+  recordSpanSlices(startMs, endMs) {
+    for (const slice of splitSpanByLocalDay(startMs, endMs)) {
+      const bucket = this.ensureBucket(slice.date);
+      bucket.spans.push({ startMs: slice.startMs, endMs: slice.endMs });
+    }
+  }
+  ensureBucket(dateKey) {
+    let bucket = this.pendingByDate.get(dateKey);
+    if (bucket === void 0) {
+      bucket = { spans: [], changes: [], boardHours: /* @__PURE__ */ new Map() };
+      this.pendingByDate.set(dateKey, bucket);
+    }
+    return bucket;
+  }
+  takePendingSnapshots() {
+    const out = [];
+    for (const [date, bucket] of this.pendingByDate.entries()) {
+      out.push(bucketToDayRecord(date, bucket));
+    }
+    this.pendingByDate.clear();
+    return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  }
+  requeueFailedDelta(delta) {
+    const bucket = this.ensureBucket(delta.date);
+    const merged = mergeDayRecords(delta, bucketToDayRecord(delta.date, bucket));
+    bucket.spans.length = 0;
+    bucket.spans.push(...merged.spans);
+    bucket.changes.length = 0;
+    bucket.changes.push(...merged.changes);
+    bucket.boardHours.clear();
+    for (const bh of merged.boardHours) {
+      bucket.boardHours.set(`${bh.boardKey}|${bh.hourMs}`, bh);
+    }
+  }
+};
+function bucketToDayRecord(date, bucket) {
+  return mergeDayRecords(createEmptyDayRecord(date), {
+    version: 1,
+    date,
+    spans: bucket.spans,
+    changes: bucket.changes,
+    boardHours: [...bucket.boardHours.values()]
+  });
+}
+function extractLiveAgents(input) {
+  const out = /* @__PURE__ */ new Map();
+  const agentStatusByAddress = /* @__PURE__ */ new Map();
+  for (const agent of input.agents) {
+    agentStatusByAddress.set(agent.address, agent.status);
+  }
+  for (const term of input.terminals) {
+    if (term.state !== "live") continue;
+    const status = term.status ?? agentStatusByAddress.get(term.address) ?? null;
+    if (status === null) continue;
+    const key = parseHistoryAgentAddress(term.address, term.createdMs ?? null);
+    if (key === null) continue;
+    const keyStr = formatHistoryAgentKey(key);
+    out.set(keyStr, {
+      agent: key,
+      state: status,
+      turn: term.turn ?? null
+    });
+  }
+  for (const agent of input.agents) {
+    const key = parseHistoryAgentAddress(agent.address, null);
+    if (key === null) continue;
+    const alreadySeen = hasTerminalAddress(out, key.machine, key.terminal);
+    if (alreadySeen) continue;
+    out.set(formatHistoryAgentKey(key), {
+      agent: key,
+      state: agent.status,
+      turn: null
+    });
+  }
+  return out;
+}
+function hasTerminalAddress(map, machine, terminal) {
+  for (const item of map.values()) {
+    if (item.agent.machine === machine && item.agent.terminal === terminal) {
+      return true;
+    }
+  }
+  return false;
+}
+function countCardsPerPhase(factory) {
+  const stationToPhase = /* @__PURE__ */ new Map();
+  for (const station of factory.stations) {
+    stationToPhase.set(station.id, station.phaseId);
+  }
+  const counts = /* @__PURE__ */ new Map();
+  for (const phase of factory.phases) {
+    counts.set(phase.id, 0);
+  }
+  for (const card3 of factory.cards) {
+    if (card3.stationId === null) continue;
+    const phaseId = stationToPhase.get(card3.stationId);
+    if (phaseId === void 0) continue;
+    counts.set(phaseId, (counts.get(phaseId) ?? 0) + 1);
+  }
+  return counts;
+}
+function formatPhaseCountsSignature(phases) {
+  const keys = [...phases.keys()].sort();
+  return keys.map((k) => `${k}:${phases.get(k) ?? 0}`).join(",");
+}
+
 // src/mods/simian-space/io/factory-register.ts
-import { checking as checking6, readTextFile as readTextFile4, writeTextFile as writeTextFile2 } from "herdr";
+import { checking as checking7, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
 
 // src/mods/simian-space/io/cache.ts
-import { appHome as appHome4, checking as checking5, readTextFile as readTextFile3, writeTextFile } from "herdr";
+import { appHome as appHome5, checking as checking6, readTextFile as readTextFile4, writeTextFile as writeTextFile2 } from "herdr";
 
 // src/mods/simian-space/model/blueprint.data.ts
 var BURNDOWN_BLUEPRINT = {
@@ -99998,7 +100837,7 @@ var FACTORY_CACHE_FILE = "factory-cache.json";
 var BOARD_CONFIG_VERSION = 1;
 var FACTORY_CACHE_VERSION = 4;
 var MAX_CACHE_BYTES = 1048576;
-function utf8ByteLength2(text2) {
+function utf8ByteLength3(text2) {
   let bytes = 0;
   for (let i = 0; i < text2.length; i += 1) {
     const code = text2.charCodeAt(i);
@@ -100106,7 +100945,7 @@ function parseBoardConfig(raw) {
   };
 }
 function resolveDataFile(fileName, deps) {
-  const homeDir = (deps?.appHome ?? appHome4)();
+  const homeDir = (deps?.appHome ?? appHome5)();
   const normalizedHome = homeDir.replace(/[\\/]+$/, "");
   return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
 }
@@ -100409,7 +101248,7 @@ function cacheName(deps) {
   return `factory-cache-${id}.json`;
 }
 async function readJsonFileDetailed(path, deps) {
-  const read = deps?.readTextFile ?? readTextFile3;
+  const read = deps?.readTextFile ?? readTextFile4;
   let text2;
   try {
     text2 = await read(path);
@@ -100427,16 +101266,16 @@ async function readJsonFile(path, deps) {
   return (await readJsonFileDetailed(path, deps)).parsed;
 }
 async function writeCompactJsonFile(path, payload, deps) {
-  const isChecking2 = deps?.checking ?? checking5;
+  const isChecking2 = deps?.checking ?? checking6;
   if (isChecking2()) return { saved: false, reason: "checking" };
   const serialized = JSON.stringify(payload);
-  const bytes = utf8ByteLength2(serialized);
+  const bytes = utf8ByteLength3(serialized);
   const maxBytes = deps?.maxBytes ?? MAX_CACHE_BYTES;
   if (bytes > maxBytes) {
     return { saved: false, reason: "too-large", bytes, maxBytes };
   }
-  const read = deps?.readTextFile ?? readTextFile3;
-  const write = deps?.writeTextFile ?? writeTextFile;
+  const read = deps?.readTextFile ?? readTextFile4;
+  const write = deps?.writeTextFile ?? writeTextFile2;
   let expected = null;
   let priorUnreadable = false;
   try {
@@ -100461,8 +101300,8 @@ async function writeCompactJsonFile(path, payload, deps) {
 var file = "factories.json";
 async function readRegister(deps) {
   const empty = { entries: [], revision: null };
-  if ((deps?.checking ?? checking6)()) return empty;
-  const read = deps?.readTextFile ?? readTextFile4;
+  if ((deps?.checking ?? checking7)()) return empty;
+  const read = deps?.readTextFile ?? readTextFile5;
   const path = resolveDataFile(file, deps);
   const revision = await read(path);
   if (revision !== null) return { entries: validate(JSON.parse(revision)), revision };
@@ -100496,10 +101335,10 @@ async function readRegister(deps) {
 async function persist(entries, expected, deps) {
   const normalized = validate({ version: 1, entries });
   const revision = JSON.stringify({ version: 1, entries: normalized });
-  if (utf8ByteLength2(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES))
+  if (utf8ByteLength3(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES))
     throw new Error("Factory register exceeds the local file limit.");
-  if ((deps?.checking ?? checking6)()) throw new Error("Cannot edit factories during checks.");
-  await (deps?.writeTextFile ?? writeTextFile2)(resolveDataFile(file, deps), revision, expected);
+  if ((deps?.checking ?? checking7)()) throw new Error("Cannot edit factories during checks.");
+  await (deps?.writeTextFile ?? writeTextFile3)(resolveDataFile(file, deps), revision, expected);
   return { entries: normalized, revision };
 }
 function validate(raw) {
@@ -100523,7 +101362,7 @@ function validate(raw) {
 }
 
 // src/mods/simian-space/io/github.ts
-import { checking as checking7, exec } from "herdr";
+import { checking as checking8, exec } from "herdr";
 var DEFAULT_MAX_PAGES = 25;
 var DEFAULT_TIMEOUT_MS = 6e4;
 var ERROR_CHECKING = "Skipped GitHub board fetch during herdr-app check";
@@ -100651,7 +101490,7 @@ var SUMMARY_SELECTION = `projectV2(number: $n) {
   }
 }`;
 async function fetchBoardPages(target, options) {
-  const isChecking2 = options?.isChecking ?? checking7;
+  const isChecking2 = options?.isChecking ?? checking8;
   if (isChecking2()) {
     throw new Error(ERROR_CHECKING);
   }
@@ -100855,7 +101694,7 @@ function validateBoardPage(payload, target, machine) {
 }
 
 // src/mods/simian-space/io/repository-activity.ts
-import { checking as checking8, exec as exec2 } from "herdr";
+import { checking as checking9, exec as exec2 } from "herdr";
 var SEARCH = `query($queryText:String!,$after:String){
  search(query:$queryText,type:ISSUE,first:100,after:$after){
  issueCount pageInfo{hasNextPage endCursor}
@@ -100863,7 +101702,7 @@ var SEARCH = `query($queryText:String!,$after:String){
  }
 }`;
 async function readRepositoryActivity(repositories, source) {
-  if (checking8() || !source.current()) throw new Error("Activity read cancelled.");
+  if (checking9() || !source.current()) throw new Error("Activity read cancelled.");
   const days = Array.from({ length: 14 }, (_, i) => {
     const date = new Date(source.now);
     date.setHours(0, 0, 0, 0);
@@ -101325,9 +102164,9 @@ function summaryFactory({ entry, counts, readAt, failure, history }) {
 }
 
 // src/mods/simian-space/io/place-skies.ts
-import { mkdir as mkdir3, readdir as readdir2, unlink as unlink3 } from "fs/promises";
-import { appHome as appHome5, checking as checking9, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
-import { join as join4 } from "path";
+import { mkdir as mkdir4, readdir as readdir3, unlink as unlink4 } from "fs/promises";
+import { appHome as appHome6, checking as checking10, readTextFile as readTextFile6, writeTextFile as writeTextFile4 } from "herdr";
+import { join as join5 } from "path";
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/place.ts
 function placeRecipe(place2, choices = /* @__PURE__ */ new Map()) {
@@ -101430,21 +102269,21 @@ var PlaceSkyStore = class {
   files = /* @__PURE__ */ new Set();
   ready = false;
   async forPlace(place2, mode, current) {
-    if (checking9() || !current()) return null;
-    const dir = join4(appHome5(), ROOT);
-    await mkdir3(dir, { recursive: true });
-    const file2 = join4(dir, `slots-${mode}.json`);
+    if (checking10() || !current()) return null;
+    const dir = join5(appHome6(), ROOT);
+    await mkdir4(dir, { recursive: true });
+    const file2 = join5(dir, `slots-${mode}.json`);
     for (let attempt = 0; attempt < 2 && current(); attempt++) {
-      const raw = await readTextFile5(file2);
+      const raw = await readTextFile6(file2);
       if (!current()) return null;
       const choices = readSlots(raw);
       const recipe = placeRecipe(place2, choices);
       const updated = JSON.stringify(Object.fromEntries(choices));
       if (raw !== updated) {
         try {
-          await writeTextFile3(file2, updated, raw);
+          await writeTextFile4(file2, updated, raw);
         } catch (error) {
-          if (attempt > 0 || !current() || await readTextFile5(file2) === raw) throw error;
+          if (attempt > 0 || !current() || await readTextFile6(file2) === raw) throw error;
           continue;
         }
       }
@@ -101453,30 +102292,30 @@ var PlaceSkyStore = class {
     return null;
   }
   async prepare(recipe, current) {
-    if (checking9() || !current()) return null;
-    const dir = join4(appHome5(), ROOT);
+    if (checking10() || !current()) return null;
+    const dir = join5(appHome6(), ROOT);
     const name = skyFileName(recipe);
     if (!this.ready) {
-      await mkdir3(dir, { recursive: true });
+      await mkdir4(dir, { recursive: true });
       if (!current()) return null;
-      this.files = new Set((await readdir2(dir)).filter((file2) => OWNED.test(file2)));
+      this.files = new Set((await readdir3(dir)).filter((file2) => OWNED.test(file2)));
       this.ready = true;
     }
     if (!current()) return null;
-    const path = join4(dir, name);
-    const prior = await readTextFile5(path);
+    const path = join5(dir, name);
+    const prior = await readTextFile6(path);
     if (!current()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
       const svg41 = makePlaceGas(recipe);
       if (!current()) return null;
-      await writeTextFile3(path, svg41, prior);
+      await writeTextFile4(path, svg41, prior);
     }
     this.files.delete(name);
     this.files.add(name);
     for (const file2 of this.files) {
       if (this.files.size <= LIMIT) break;
       if (!current()) return null;
-      await unlink3(join4(dir, file2));
+      await unlink4(join5(dir, file2));
       this.files.delete(file2);
     }
     return `${ROOT}/${name}`;
@@ -103918,7 +104757,7 @@ function samePane(a, b) {
 }
 function sameTerminal(a, b) {
   if (a === b) return true;
-  return a.address === b.address && a.state === b.state && a.name === b.name && a.template === b.template && a.title === b.title && a.parent === b.parent && a.cwd === b.cwd && a.foregroundCwd === b.foregroundCwd && a.status === b.status && a.app === b.app && a.statusMessage === b.statusMessage && a.blockedKind === b.blockedKind && a.statusMs === b.statusMs && a.programName === b.programName && a.spaceLabel === b.spaceLabel && sameStringArray(a.argv, b.argv) && sameStringArray(a.foregroundArgv, b.foregroundArgv);
+  return a.address === b.address && a.state === b.state && a.name === b.name && a.template === b.template && a.title === b.title && a.parent === b.parent && a.cwd === b.cwd && a.foregroundCwd === b.foregroundCwd && a.status === b.status && a.app === b.app && a.statusMessage === b.statusMessage && a.blockedKind === b.blockedKind && a.statusMs === b.statusMs && (a.turn ?? null) === (b.turn ?? null) && (a.createdMs ?? null) === (b.createdMs ?? null) && a.programName === b.programName && a.spaceLabel === b.spaceLabel && sameStringArray(a.argv, b.argv) && sameStringArray(a.foregroundArgv, b.foregroundArgv);
 }
 
 // src/mods/simian-space/model/live/snapshot.ts
@@ -105512,6 +106351,7 @@ var SimianSpace = class extends View {
   );
   debug = new DebugController();
   components = new ComponentsController();
+  history = new HistoryRecorder();
   renderMeter = new RenderMeter();
   clockTask = null;
   focusWatchTask = null;
@@ -105627,6 +106467,15 @@ var SimianSpace = class extends View {
         this.snapshots.nowMs = Date.now();
         if (!isWindowVisible()) return;
         this.liveFactories.refresh(loaderHost(tickCx));
+        if (!this.nav.demoMode) {
+          const activeFactory2 = this.factoryLoader.snapshot().activeFactory;
+          this.history.tick(
+            this.snapshots.cachedLiveInput,
+            this.liveFactories.factories ?? (activeFactory2 === null ? [] : [activeFactory2]),
+            this.snapshots.nowMs,
+            tickCx
+          );
+        }
         if (!this.factoryLoader.maybeAutoRefresh(loaderHost(tickCx), this.snapshots.nowMs)) {
           tickCx.notify();
         }
@@ -105642,11 +106491,12 @@ var SimianSpace = class extends View {
       });
     }
   }
-  close(_cx) {
+  close(cx) {
     this.clockTask?.cancel();
     this.clockTask = null;
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
+    this.history.close(cx, Date.now());
     this.skies.close();
     this.preview.close();
     this.explorer.close();
