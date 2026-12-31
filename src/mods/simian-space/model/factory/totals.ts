@@ -65,6 +65,30 @@ export function factoryTotals(factory: Factory): FactoryTotals {
 }
 
 /**
+ * Decision counts for the top-bar slot: the current factory alone, or every factory summed.
+ * `unread` counts factories that were never read, that is no summary and no cards yet.
+ */
+export function decisionTotal(
+  factories: readonly Factory[],
+  current: Factory | null,
+): { count: number; unread: number } {
+  if (current !== null) return { count: current.decisionCount, unread: 0 };
+  let count = 0;
+  let unread = 0;
+  for (const factory of factories) {
+    count += factory.decisionCount;
+    if (factory.summary === null && factory.cards.length === 0) unread += 1;
+  }
+  return { count, unread };
+}
+
+/** Tooltip and focus hint for the decisions slot while no single factory is open. */
+export function allFactoriesDecisionHint(unread: number): string {
+  const suffix = unread > 0 ? ` · ${unread} not read yet` : '';
+  return `Cards awaiting decision in all factories${suffix}`;
+}
+
+/**
  * Returns every decision station (`role === 'decision'`) in board/blueprint order,
  * strictly excluding Parked (`role === 'parked'`) and non-decision lanes.
  */

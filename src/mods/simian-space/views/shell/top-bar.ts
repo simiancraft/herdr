@@ -1,4 +1,5 @@
 import { factoryActivity } from '../../model/factory/activity.ts';
+import { allFactoriesDecisionHint, decisionTotal } from '../../model/factory/totals.ts';
 import { showsFactoryOverview } from '../../model/select/selection.ts';
 import { displayTitle } from '../../ui/display-title.ts';
 /** Top header strip: Back, view title, breadcrumb, scan selector, Needs you, Decisions, mode, and close. */
@@ -253,22 +254,24 @@ function renderDecisionsSlot(props: ShellProps, focusedId: string | null): Nativ
   if (snapshot.factories.length === 0) {
     return div().w(slotWidth).h(CONTROL.buttonH).flex_none();
   }
-  const decisionCount =
-    (props.factoryId === null
-      ? snapshot.factories[0]
-      : props.index.factoryById.get(props.factoryId)
-    )?.decisionCount ?? 0;
+  const current =
+    props.factoryId === null ? null : (props.index.factoryById.get(props.factoryId) ?? null);
+  const { count, unread } = decisionTotal(snapshot.factories, current);
+  const plus = unread > 0 ? '+' : '';
 
   return toggleChip(t, {
     id: 'top-factory-decisions',
-    label: narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`,
-    active: decisionCount > 0,
+    label: narrowWindow ? `${count}${plus}` : `Decisions ${count}${plus}`,
+    active: count > 0,
     size: 'toolbar-compact',
     tone: 'amber',
     width: slotWidth,
     icon: ICONS.factory,
     focused: focusedId === 'top-factory-decisions',
-    tooltip: 'Factory cards awaiting decision (kept separate from live agent alerts)',
+    tooltip:
+      current === null
+        ? allFactoriesDecisionHint(unread)
+        : 'Factory cards awaiting decision (kept separate from live agent alerts)',
     onClick: (cx) => handlers.onOpenFactoryDecisions(cx),
   });
 }

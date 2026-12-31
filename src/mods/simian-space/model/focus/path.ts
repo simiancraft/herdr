@@ -6,6 +6,7 @@
  */
 
 import { ABOUT_LINKS, ABOUT_TITLE, ABOUT_TRIGGER_ID } from '../about.ts';
+import { allFactoriesDecisionHint, decisionTotal } from '../factory/totals.ts';
 import { formatEventTitle } from '../format/event.ts';
 import { formatClock } from '../format/time.ts';
 import {
@@ -187,6 +188,8 @@ function appendTopBarStops(stops: FocusStop[], input: BuildFocusPathInput): void
     input.snapshot.factories.length > 0 &&
     !showsFactoryOverview(input.snapshot, input.tab, input.factoryId)
   ) {
+    const current = activeFactory(input.snapshot, input.index, input.factoryId);
+    const { unread } = decisionTotal(input.snapshot.factories, current);
     stops.push({
       id: 'shell:decisions',
       orientation: 'single',
@@ -194,7 +197,10 @@ function appendTopBarStops(stops: FocusStop[], input: BuildFocusPathInput): void
         {
           id: 'top-factory-decisions',
           target: { kind: 'decisions' },
-          hint: 'Factory cards awaiting decision (kept separate from live agent alerts)',
+          hint:
+            current === null
+              ? allFactoriesDecisionHint(unread)
+              : 'Factory cards awaiting decision (kept separate from live agent alerts)',
         },
       ],
     });

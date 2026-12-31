@@ -133,6 +133,8 @@ export interface BarChartRenderOptions extends BarChartOptions {
   readonly domainMax?: number | undefined;
   /** A baseline diamond distinguishes subpixel positive values from zero on grouped vertical plots. */
   readonly markSubpixel?: boolean | undefined;
+  /** Counts are whole, so value ticks stay whole too. */
+  readonly integer?: boolean | undefined;
   /** Commit anywhere within a category, taking precedence over onBarClick. */
   readonly onCategoryClick?: ((index: number, cx: Context) => void) | undefined;
   /** Native tooltips require one hit region per category and no script on pointer movement. */
@@ -470,6 +472,7 @@ export function renderBarChart(
     onBarClick,
     domainMax,
     markSubpixel,
+    integer,
     categoryTooltip,
     onCategoryClick,
     ...primOpts
@@ -511,6 +514,7 @@ export function renderBarChart(
     orientation: state.orientation,
     domainMax,
     markSubpixel,
+    integer,
   });
   const seriesMeta = buildSeriesMeta(options.series);
   const activeIndex = state.activeCategoryIndex;

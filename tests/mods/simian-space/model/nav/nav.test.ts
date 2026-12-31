@@ -849,7 +849,26 @@ describe('factory actions: open-factory-decisions, toggle-phase, jump-to-card', 
       initialScale: null,
     });
 
-    const next = navigate(initial, { type: 'open-factory-decisions' }, snapshot, index);
+    // Outside a factory the count covers all of them, so the click leads to the list
+    const all = navigate(initial, { type: 'open-factory-decisions' }, snapshot, index);
+    expect(all.camera).toEqual({ tab: 'factories', factoryId: null });
+    expect(all.selection).toEqual({ kind: 'none' });
+    expect(navigate(all, { type: 'back' }, snapshot, index).camera).toEqual(initial.camera);
+
+    // With a single factory it opens that one
+    const single: SimianSpaceSnapshot = { ...snapshot, factories: snapshot.factories.slice(0, 1) };
+    expect(
+      navigate(initial, { type: 'open-factory-decisions' }, single, indexSnapshot(single))
+        .selection,
+    ).toEqual({ kind: 'decisions', factoryId: 'fac-1' });
+
+    const onFac1 = navigate(
+      initial,
+      { type: 'select-factory', factoryId: 'fac-1' },
+      snapshot,
+      index,
+    );
+    const next = navigate(onFac1, { type: 'open-factory-decisions' }, snapshot, index);
     expect(next.camera).toEqual({ tab: 'factories', factoryId: 'fac-1' });
     expect(next.narrowFactoryBranch).toBe('decisions');
     expect(next.selection).toEqual({ kind: 'decisions', factoryId: 'fac-1' });

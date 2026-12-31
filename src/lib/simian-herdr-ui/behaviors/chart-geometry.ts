@@ -255,7 +255,11 @@ export function resolveSeriesDashPattern(seriesIndex: number): readonly number[]
 /** Computes a rounded 1-2-5 linear axis domain and tick array covering `values`. */
 export function computeNiceLinearDomain(
   values: readonly number[],
-  options?: { readonly includeZero?: boolean; readonly tickCount?: number },
+  options?: {
+    readonly includeZero?: boolean;
+    readonly tickCount?: number;
+    readonly integer?: boolean | undefined;
+  },
 ): LinearDomainResult {
   const finite = values.filter((v) => Number.isFinite(v));
   const includeZero = options?.includeZero ?? true;
@@ -284,7 +288,8 @@ export function computeNiceLinearDomain(
   }
 
   const span = rawMax - rawMin;
-  const step = computeNiceStep(span / Math.max(1, targetTicks - 1));
+  const rawStep = span / Math.max(1, targetTicks - 1);
+  const step = computeNiceStep(options?.integer === true ? Math.max(1, rawStep) : rawStep);
   const min = Math.floor(rawMin / step) * step;
   const max = Math.ceil(rawMax / step) * step;
 
@@ -534,6 +539,7 @@ export function computeBarChartGeometry(
     readonly tickCount?: number;
     readonly domainMax?: number | undefined;
     readonly markSubpixel?: boolean | undefined;
+    readonly integer?: boolean | undefined;
   },
 ): BarChartGeometry {
   const mode = options?.mode ?? 'grouped';
@@ -558,6 +564,7 @@ export function computeBarChartGeometry(
   const domain = computeNiceLinearDomain(domainValues, {
     includeZero: true,
     ...(options?.tickCount !== undefined ? { tickCount: options.tickCount } : {}),
+    ...(options?.integer !== undefined ? { integer: options.integer } : {}),
   });
 
   const isVertical = orientation === 'vertical';
