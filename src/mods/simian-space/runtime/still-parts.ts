@@ -65,11 +65,13 @@ export class StillParts {
   }
 }
 
-function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
+export function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
 }
 
 // The host declares new(Class) as a construct signature, but exposes a method.
-function supportsNestedViews(cx: Context): cx is Context & { new: (view: ViewClass) => Entity } {
+export function supportsNestedViews(
+  cx: Context,
+): cx is Context & { new: (view: ViewClass) => Entity } {
   return 'new' in cx && typeof cx.new === 'function';
 }

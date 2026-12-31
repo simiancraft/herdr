@@ -37,7 +37,6 @@ import { renderBackgrounds } from '../views/settings/sections/backgrounds.ts';
 import { renderSettingsDataSection } from '../views/settings/sections/data.ts';
 import type { renderWorkspaceShell } from '../views/shell/index.ts';
 import { computeCanvasBudget, MAP_RAIL_W } from '../views/shell/layout.ts';
-import { renderSystemBand } from '../views/universe/band/system-band.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import type { ActivityController } from './activity-controller.ts';
 import type { ActivityReading } from './activity-record.ts';
@@ -229,7 +228,7 @@ export function renderActiveCanvasZone(
             })
           : undefined;
       const band = systemScene
-        ? renderSystemBand({
+        ? deps.systemDay?.placeBand({
             t,
             band: systemScene.band,
             width: budget.canvasWidth,

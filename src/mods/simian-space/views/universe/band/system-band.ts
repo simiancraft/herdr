@@ -49,15 +49,18 @@ export interface BandProps {
   readonly onOpenData: (cx: Context) => void;
 }
 
-/** The band and the height it takes, so that the scene below can be laid out in the rest. */
-export function renderSystemBand(props: BandProps): {
-  readonly node: NativeElement;
-  readonly height: number;
-} {
-  const { t, band, width } = props;
-  const inner = Math.max(280, Math.floor(width) - PAD * 2);
-  const oneRow = inner >= ONE_ROW_W;
-  const headerHeight = oneRow || band.folded ? HEADER_H : HEADER_H + NOTE_H + SPACE.s4;
+/** The height the band takes, so that the scene below can be laid out in the rest. */
+export function systemBandHeight(props: BandProps): number {
+  const { band } = props;
+  const { inner, oneRow } = innerOf(props);
+  const header = oneRow || band.folded ? HEADER_H : HEADER_H + NOTE_H + SPACE.s4;
+  const body = band.folded ? 0 : layoutBody(props, bodyWidth(inner)).height;
+  return header + body + SPACE.s8 + SPACE.s6;
+}
+
+export function renderSystemBand(props: BandProps): NativeElement {
+  const { t, band } = props;
+  const { inner, oneRow } = innerOf(props);
   const box = v_flex()
     .id('system-band')
     .w(inner)
@@ -68,16 +71,17 @@ export function renderSystemBand(props: BandProps): {
     .border(RULE.hairline)
     .border_color(t.hairline)
     .child(renderHeader(props, inner, oneRow));
-  let height = headerHeight;
-  if (!band.folded) {
-    const body = renderBody(props, inner - SPACE.s8 * 2 - RULE.hairline * 2);
-    box.child(body.node);
-    height += body.height;
-  }
-  return {
-    node: h_flex().w_full().flex_none().justify_center().pt(SPACE.s8).child(box),
-    height: height + SPACE.s8 + SPACE.s6,
-  };
+  if (!band.folded) box.child(renderBody(props, bodyWidth(inner)));
+  return h_flex().w_full().flex_none().justify_center().pt(SPACE.s8).child(box);
+}
+
+function innerOf({ width }: BandProps): { readonly inner: number; readonly oneRow: boolean } {
+  const inner = Math.max(280, Math.floor(width) - PAD * 2);
+  return { inner, oneRow: inner >= ONE_ROW_W };
+}
+
+function bodyWidth(inner: number): number {
+  return inner - SPACE.s8 * 2 - RULE.hairline * 2;
 }
 
 function renderHeader(props: BandProps, inner: number, oneRow: boolean): NativeElement {
@@ -142,16 +146,18 @@ function figure(color: UiTokens['text'], text: string): NativeElement {
   return div().flex_none().text_color(color).child(text);
 }
 
-function renderBody(
-  props: BandProps,
-  width: number,
-): { readonly node: NativeElement; readonly height: number } {
-  const { t, band, canvasHeight } = props;
+// Counted from the window and the planets alone, so that the cards below never move by themselves.
+function layoutBody({ band, canvasHeight }: BandProps, width: number) {
   const chartHeight = Math.min(220, Math.max(160, Math.round(canvasHeight * 0.21)));
   const grid = rankingGrid(band.planetCount, width);
   const noteLines = width < ICON_TABS_W ? 2 : 1;
-  // Counted from the window and the planets alone, so that the cards below never move by themselves.
   const height = chartHeight + grid.rows * RANK_ROW_H + noteLines * NOTE_H + SPACE.s4 * 3;
+  return { chartHeight, grid, noteLines, height };
+}
+
+function renderBody(props: BandProps, width: number): NativeElement {
+  const { t, band } = props;
+  const { chartHeight, grid, noteLines, height } = layoutBody(props, width);
   const body = v_flex().w_full().h(height).flex_none().gap(SPACE.s4).overflow_hidden();
   if (band.usageOff) {
     const notice = h_flex()
@@ -178,13 +184,12 @@ function renderBody(
           onClick: (cx) => props.onOpenData(cx),
         }),
       );
-    return { node: body.child(notice), height };
+    return body.child(notice);
   }
-  body
+  return body
     .child(renderChart(props, width, chartHeight))
     .child(renderRanking(props, grid))
     .child(renderNotes(props, noteLines));
-  return { node: body, height };
 }
 
 // The place is kept when there is nothing to say; notes on one line shrink together.
@@ -249,6 +254,8 @@ function renderChart(props: BandProps, width: number, height: number): NativeEle
     formatValue: (value) => formatMeasure(unitOf(band), value),
     formatReading: (value, x, lineId) => formatBound(unitOf(band), byId.get(lineId), value, x),
     onReadingChange: (x) => band.onReading(x),
+    raisedLine: band.pointedId,
+    onLinePoint: band.onPoint,
     onLinePress: (id, context) => {
       if (isContext(context)) props.onSelect(id, context);
     },
@@ -300,6 +307,7 @@ function renderRanking(props: BandProps, grid: RankingGrid): NativeElement {
   );
   for (const [rank, { line, value }] of rows.entries()) {
     const id = `system-rank-${line.id}`;
+    const ink = rankInk(t, line, line.id === band.pointedId);
     const row = h_flex()
       .id(id)
       .w(grid.cellWidth)
@@ -317,14 +325,19 @@ function renderRanking(props: BandProps, grid: RankingGrid): NativeElement {
           .text_color(t.textDim)
           .child(String(rank + 1)),
       )
-      .child(seriesMark(t, `${id}-mark`, line.mark, line.color).flex_none())
-      .child(div().min_w(SPACE.s0).truncate().text_color(t.text).child(line.label))
+      .child(seriesMark(t, `${id}-mark`, line.mark, ink.mark).flex_none())
+      .child(div().min_w(SPACE.s0).truncate().text_color(ink.name).child(line.label))
       .child(
         div()
           .flex_none()
-          .text_color(line.color)
+          .text_color(ink.value)
           .child(formatRanked(band, line, value, x, grid.wide)),
       );
+    row.on_hover((over, cx) => {
+      if (over) band.onPoint(line.id);
+      else band.onPointEnd(line.id);
+      cx.notify();
+    });
     cells.child(onPressClick(row, id, (_event, cx) => props.onSelect(line.id, cx)));
   }
   // Tokens and context come from session records; the notes name the planets without a line.
@@ -337,6 +350,14 @@ function renderRanking(props: BandProps, grid: RankingGrid): NativeElement {
     cells.child(cell(t.textMuted, text));
   }
   return box.child(cells);
+}
+
+// A ranked planet is written as strongly as its line is drawn.
+function rankInk(t: UiTokens, line: BandLine, pointed: boolean) {
+  const { color } = line;
+  if (pointed || line.emphasis === 'strong') return { mark: color, name: color, value: color };
+  if (line.emphasis === 'normal') return { mark: color, name: t.text, value: color };
+  return { mark: line.faintColor ?? color, name: t.textDim, value: t.textDim };
 }
 
 // The hours move on with each minute. A held reading stays with the hour it was put on.

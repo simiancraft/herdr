@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { installKitStandin } from '../kit-standin.ts';
 
 await installKitStandin();
-const { contrastRatio, readableInk } = await import(
+const { contrastRatio, quietInk, readableInk } = await import(
   '../../../../src/mods/simian-space/ui/tokens.ts'
 );
 
@@ -55,5 +55,16 @@ describe('readableInk', () => {
     const fixed = readableInk('#15803dff', SURFACE, MINIMUM);
     expect(fixed).toMatch(/^#[0-9a-f]{6}$/);
     expect(contrastRatio(fixed, SURFACE)).toBeGreaterThanOrEqual(MINIMUM);
+  });
+});
+
+describe('quietInk', () => {
+  test('brings bright and dark inks to one contrast, never below the least', () => {
+    for (const ink of ['#fcea5a', '#64edb3', '#e57d10', '#9fb4ff', '#ffffff'] as const) {
+      const ratio = contrastRatio(quietInk(ink, '#060913', 3.2), '#060913');
+      expect(ratio).toBeGreaterThanOrEqual(3.2);
+      expect(ratio).toBeLessThan(4);
+    }
+    expect(quietInk('#45494d', '#060913', 3.2)).toBe('#45494d');
   });
 });

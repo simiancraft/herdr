@@ -58,7 +58,7 @@ export function buildNeutralTrendChartSkin(t: KitTokens): ComponentSkinParts {
       variants: {
         strong: { fontWeight: t.fontWeight.semibold },
         normal: { fontWeight: t.fontWeight.regular },
-        faint: { textColor: t.colors.soft },
+        faint: { textColor: t.colors.muted },
       },
     },
     endValue: {
@@ -73,7 +73,7 @@ export function buildNeutralTrendChartSkin(t: KitTokens): ComponentSkinParts {
       variants: {
         strong: { textSize: t.fontSize.lg },
         normal: { textColor: t.colors.foreground },
-        faint: { fontWeight: t.fontWeight.regular, textColor: t.colors.soft },
+        faint: { fontWeight: t.fontWeight.regular, textColor: t.colors.muted },
       },
     },
     legend: {
