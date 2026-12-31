@@ -14,15 +14,13 @@ export const EMPTY_STATE_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'empty-state',
   title: 'Empty State',
   category: 'basics',
-  summary:
-    'Minimal centered feedback leaving the surrounding scene visible, with distinct empty, filtered, and unavailable states and an optional recovery action.',
+  summary: 'Explain why a view is empty and offer a next step.',
   parts: ['root', 'heading', 'reason', 'action'],
   scenes: [
     {
       id: 'empty-state-kinds',
-      title: 'Empty, Filtered, and Unavailable',
-      description:
-        'Compares empty, filtered empty with Clear filters, and unavailable with Retry using distinct copy over visible backdrop cards.',
+      title: 'Empty views',
+      description: 'Compare a new workspace list, a filtered search, and an offline feed.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const frameBackdrop = (
@@ -55,34 +53,34 @@ export const EMPTY_STATE_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .children([
             frameBackdrop(
               'sink-empty-state-card-empty',
-              'Empty (no items yet)',
+              'Empty',
               renderEmptyState(ctx, {
                 id: 'sink-empty-state-empty',
                 kind: 'empty',
                 heading: 'No workspaces yet',
-                reason: 'Create or pin a workspace to see recent activity here.',
+                reason: 'Create or pin a workspace to see recent activity.',
               }),
             ),
             frameBackdrop(
               'sink-empty-state-card-filtered',
-              'Filtered (no matches)',
+              'Filtered',
               renderEmptyState(ctx, {
                 id: 'sink-empty-state-filtered',
                 kind: 'filtered',
                 heading: 'No matching entries',
-                reason: 'None of the active items match the current search and status filters.',
+                reason: 'Try a different search or clear the filters.',
                 actionLabel: 'Clear filters',
                 onAction: () => {},
               }),
             ),
             frameBackdrop(
               'sink-empty-state-card-unavailable',
-              'Unavailable (feed offline)',
+              'Unavailable',
               renderEmptyState(ctx, {
                 id: 'sink-empty-state-unavailable',
                 kind: 'unavailable',
-                heading: 'Activity feed unavailable',
-                reason: 'The telemetry stream is offline and cannot be read right now.',
+                heading: 'Activity unavailable',
+                reason: 'The activity feed is offline.',
                 actionLabel: 'Retry',
                 onAction: () => {},
               }),
@@ -92,9 +90,8 @@ export const EMPTY_STATE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'empty-state-density',
-      title: 'Compact vs Regular Density',
-      description:
-        'Contrasts compact inspector framing against regular canvas padding and button height.',
+      title: 'Spacing',
+      description: 'Compare the space around the message and action at both densities.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const densityCard = (id: string, label: string, content: NativeElement): NativeElement =>
@@ -129,7 +126,7 @@ export const EMPTY_STATE_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 kind: 'filtered',
                 density: 'compact',
                 heading: 'No matching runs',
-                reason: 'Reset the narrow inspector filter to restore all runs.',
+                reason: 'Clear the filters to see all runs.',
                 actionLabel: 'Clear filters',
                 onAction: () => {},
               }),
@@ -142,7 +139,7 @@ export const EMPTY_STATE_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 kind: 'unavailable',
                 density: 'regular',
                 heading: 'Metrics feed offline',
-                reason: 'Reconnect the telemetry channel to resume live readings.',
+                reason: 'Reconnect to see live readings.',
                 actionLabel: 'Retry',
                 onAction: () => {},
               }),

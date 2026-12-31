@@ -15,15 +15,13 @@ export const LABEL_VALUE_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'label-value',
   title: 'Label Value',
   category: 'basics',
-  summary:
-    'Telemetry and fact key-value row with optional leading glyph, soft control caption, end-aligned truncating body value with tooltip, caption unit, missing fallback, and inline or stacked layout.',
+  summary: 'Pair a measurement with its name and unit.',
   parts: ['root', 'labelGroup', 'glyph', 'caption', 'valueGroup', 'value', 'unit', 'spinner'],
   scenes: [
     {
       id: 'label-value-telemetry-stack',
-      title: 'Aligned Telemetry Stack',
-      description:
-        'Aligned stack comparing positive, negative (-14.2), missing (Not reported), pending, disabled, and long truncating values with full tooltip detail.',
+      title: 'Readings',
+      description: 'Hover over the shortened relay name to read it in full.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const panelWidth =
@@ -97,9 +95,8 @@ export const LABEL_VALUE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'label-value-inline-vs-stacked',
-      title: 'Inline vs. Narrow Stacked Layout',
-      description:
-        'Compares standard inline rows against narrow stacked rows where captions sit above values.',
+      title: 'Narrow layouts',
+      description: 'Stack the value below the label when space is tight.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const wideWidth =
@@ -208,9 +205,8 @@ export const LABEL_VALUE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'label-value-densities',
-      title: 'Compact vs. Regular Density',
-      description:
-        'Compares compact (14 px glyph, 28 px row) and regular (16 px glyph, 32 px row) densities.',
+      title: 'Density',
+      description: 'Compare row spacing and symbol size across the two lists.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const colWidth =
