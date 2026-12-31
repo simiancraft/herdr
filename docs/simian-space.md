@@ -5,7 +5,7 @@ Design record · Live and Demo
 
 **Come back after twenty minutes away. Where is work moving, and who needs you?** The first screen should answer both questions at a glance. One selection should put the request within reach.
 
-Start with two primary views of the same work. **Universe** shows agents and their relationships. **Factories** follows cards through a production process. **Tree** shows the same agents from top to bottom, with several branches open at once. **Agents** and **Events** provide flat lists across the fleet. **Settings** holds what is not daily work: the component kit, the guide, and About. Demo links assignments to agents. A live board can stand on its own, even when no agent is running.
+Start with two primary views of the same work. **Universe** shows agents and their relationships. **Factories** follows cards through a production process. **Tree** shows the same agents from top to bottom, with several branches open at once. **Agents** and **Events** provide flat lists across the fleet. **Settings** holds what is not daily work: the register of factories, backgrounds, the component kit, session records, the guide, and About. Demo links assignments to agents. A live board can stand on its own, even when no agent is running.
 
 All workspace and issue examples are fictional. The factory view uses the public [Simiancraft burndown skill](https://github.com/simiancraft/simiancraft-skills/tree/HEAD/skills/burn-down-github-issues).
 

@@ -47,16 +47,18 @@ herdr-app do layout.switch '{"name":"simian-space"}'
 
 Six views in one overlay or docked workspace column ([recipe](mods/simian-space/RECIPE.md), [design record](docs/simian-space.md)):
 
-- **Universe:** machines as galaxies, spaces as systems, agents as planets, and child helpers as moons over a twinkling starfield, with a persistent **Needs you** alert queue and **Peek**, **Assist**, **Focus**, and **Pin** terminal actions.
-- **Factories:** read-only GitHub Projects v2 board map (via `gh api graphql` on your chosen machine; never writes to GitHub) with workflow phases, station queues, legal exit tracing, card-family highlighting, discrepancy checks, and **Decisions** tracking.
-- **Agents and Events:** fleet-wide status lists, a scrolling row of Agents cards where each model family has its own planet and mark, and latest reported state timelines.
-- **Debug and Components:** turning procedural planets, a gallery of every model family's planet, render-time diagnostics, and the live interactive showcase for `simian-herdr-ui`.
+- **Universe:** one map to drag and zoom, with machines as galaxies, spaces as systems, agents as planets, and helpers as moons. With **Read session records** on, lines connect agents that exchanged messages. A persistent **Needs you** list leads to **Peek**, **Assist**, **Focus**, and **Pin**.
+- **Tree:** the same machines, systems, agents, and helpers from top to bottom, with several branches open at once.
+- **Factories:** a band that shows which factories move and which stand still, with merged pull requests and closed issues per day. Below it, every registered GitHub Projects v2 board opens as a workflow with phases, stations, and issues to read in place. Access is read-only, through `gh api graphql` on your chosen machine.
+- **Agents:** planets in a row above a list with status, current task, finished turns, and waiting time. With **Read session records** on, also context used and tokens per minute.
+- **Events:** each agent's latest reported state and when it began.
+- **Settings:** the register of factories, backgrounds, a live gallery of `simian-herdr-ui`, session records (off by default), a guide, and About.
 
 ### `simian-herdr-ui`
 
 A headless-first component kit under [`src/lib/simian-herdr-ui/`](src/lib/simian-herdr-ui/) built for Herdr's GPUI-kit runtime, with no mod-specific domain logic inside ([guide and catalogue](docs/simian-herdr-ui.md)):
 
-- **80 components and 246 scenes** across basics, text entry, layers and collections, and canvas and charts, rendered live in Simian Space's **Components** tab.
+- **80 components and 246 scenes** across basics, text entry, layers and collections, and canvas and charts, rendered live in Simian Space under **Settings, Components**.
 - **Layered separation:** pure TypeScript `behaviors/` (tested without host imports), `definePrimitive` component registration, a GPUI-kit `adapter/`, design `tokens`, native transitions that honor reduced motion, and a typed `skins/` contract (shipping both a neutral headless fallback and the `simian-space` skin).
 - **Zero cross-mod runtime imports:** `bun run build` bundles only the parts of `src/lib/` a mod imports into that mod's own `main.js`.
 
