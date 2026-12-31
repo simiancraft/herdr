@@ -29,7 +29,7 @@ import {
   renderActiveInspectorZone,
 } from './runtime/canvas-zones.ts';
 import { ComponentsController } from './runtime/components-controller.ts';
-import { DebugController } from './runtime/debug-controller.ts';
+import { DrawingMeter } from './runtime/drawing-meter.ts';
 import { Explorer, explorerTargetAction } from './runtime/explorer.ts';
 import { FocusController } from './runtime/focus-controller.ts';
 import { LiveData } from './runtime/live-data.ts';
@@ -88,8 +88,8 @@ export default class SimianSpace extends View {
     (t, cx) => this.dispatch(explorerTargetAction(t), cx),
     (tab, cx) => this.dispatch({ type: 'switch-tab', tab }, cx),
   );
-  private readonly debug = new DebugController();
-  private readonly components = new ComponentsController(this.worlds, this.debug);
+  private readonly meter = new DrawingMeter();
+  private readonly components = new ComponentsController(this.worlds, this.meter);
   private clockTask: Task | null = null;
   private focusWatchTask: Task | null = null;
   private actionNotice: string | null = null;
@@ -236,7 +236,6 @@ export default class SimianSpace extends View {
     this.preview.close();
     this.explorer.close();
     this.worlds.close();
-    this.debug.close();
     this.components.close();
     this.focus.close();
     this.handles.close();
@@ -362,7 +361,7 @@ export default class SimianSpace extends View {
   }
 
   override render(): NativeElement {
-    const hudEnabled = this.debug.isFpsHudEnabled();
+    const hudEnabled = this.meter.isFpsHudEnabled();
     const renderT0 = hudEnabled ? Date.now() : 0;
 
     const { snapshot, index } = this.currentData();
@@ -425,7 +424,7 @@ export default class SimianSpace extends View {
       inspectorHandlers: this.handlers.inspector,
     });
     const inspectorMs = hudEnabled ? Date.now() - inspT0 : 0;
-    const buildHudOverlay = this.debug.hudOverlayBuilder(frame.t, renderT0, canvasMs, inspectorMs);
+    const buildHudOverlay = this.meter.hudOverlayBuilder(frame.t, renderT0, canvasMs, inspectorMs);
 
     return renderWorkspaceShell({
       placeSky: this.skies.present(

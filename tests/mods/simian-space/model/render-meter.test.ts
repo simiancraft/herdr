@@ -94,7 +94,7 @@ describe('RenderMeter rolling 5-second tracker and HUD pill', () => {
     expect(formatRenderMeterLabel(s5)).toBe('JS  41.0 ms · 5s  41.0 ms · canvas    ');
   });
 
-  test('renders fixed-width meter pill on Debug (below fps_monitor) and mounts fps_monitor + pill on non-Debug screens', () => {
+  test('renders fixed-width meter pill with and without the native monitor', () => {
     const t = uiTokens();
     const snap = {
       lastMs: 18.4,
@@ -104,10 +104,10 @@ describe('RenderMeter rolling 5-second tracker and HUD pill', () => {
       tone: 'amber' as const,
     };
 
-    const debugOverlay = measureRender(() => renderHudMeterOverlay({ t, snapshot: snap })).result;
-    expect(findById(debugOverlay, 'shell-render-hud')).not.toBeNull();
-    expect(findById(debugOverlay, 'shell-render-meter')).not.toBeNull();
-    expect(collectText(debugOverlay).join(' ')).toContain('JS  18.4 ms');
+    const meterOnly = measureRender(() => renderHudMeterOverlay({ t, snapshot: snap })).result;
+    expect(findById(meterOnly, 'shell-render-hud')).not.toBeNull();
+    expect(findById(meterOnly, 'shell-render-meter')).not.toBeNull();
+    expect(collectText(meterOnly).join(' ')).toContain('JS  18.4 ms');
 
     const otherOverlay = measureRender(() =>
       renderHudMeterOverlay({ t, snapshot: snap, fpsMonitor: div().id('fps-stub') }),
@@ -115,7 +115,31 @@ describe('RenderMeter rolling 5-second tracker and HUD pill', () => {
     expect(findById(otherOverlay, 'shell-render-hud')).not.toBeNull();
     expect(findById(otherOverlay, 'shell-render-meter')).not.toBeNull();
     expect(findById(otherOverlay, 'fps-stub')).not.toBeNull();
-    // Non-Debug HUD includes both fps_monitor and the meter pill
+    // Full HUD includes both fps_monitor and the meter pill
     expect(otherOverlay.childNodes.length).toBe(2);
   });
+});
+
+test('drawing times switch controls the shell overlay across screens', async () => {
+  const { DrawingMeter } = await importMod<{
+    DrawingMeter: new () => {
+      setFpsHudEnabled(value: boolean): void;
+      hudOverlayBuilder(
+        t: unknown,
+        start: number,
+        canvas: number,
+        inspector: number,
+      ): ((zones: Record<string, number>) => RecordedNode) | undefined;
+    };
+  }>('runtime/drawing-meter.ts');
+  const meter = new DrawingMeter();
+  const overlay = () => meter.hudOverlayBuilder(uiTokens(), Date.now(), 2, 1);
+  expect(overlay()).toBeUndefined();
+  meter.setFpsHudEnabled(true);
+  const build = overlay();
+  if (!build) throw new Error('Missing overlay');
+  const tree = build({ topBarMs: 1, railMs: 0, bottomBarMs: 0 });
+  expect(findById(tree, 'shell-render-meter')).not.toBeNull();
+  meter.setFpsHudEnabled(false);
+  expect(overlay()).toBeUndefined();
 });

@@ -132,16 +132,6 @@ export const { renderActionNoticeBar, renderBottomBar } = await importMod<{
 export const { renderSettingsScreen } = await importMod<{
   renderSettingsScreen: (props: Record<string, unknown>) => RecordedNode;
 }>('views/settings/index.ts');
-export const { renderDebugTab } = await importMod<{
-  renderDebugTab: (props: Record<string, unknown>) => RecordedNode;
-}>('views/debug/index.ts');
-export const { generatedBody } = await importMod<{
-  generatedBody: (
-    t: Record<string, string>,
-    spec: Record<string, unknown>,
-    options: Record<string, unknown>,
-  ) => RecordedNode;
-}>('bodies/generated-body.ts');
 export const { renderUniverseCanvas } = await importMod<{
   renderUniverseCanvas: (props: Record<string, unknown>) => RecordedNode;
 }>('views/universe/index.ts');

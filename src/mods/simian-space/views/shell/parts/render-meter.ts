@@ -1,6 +1,6 @@
 /**
  * Fixed-width render-time meter pill shown in the shell HUD overlay whenever
- * the FPS HUD is active (on every screen, not only Debug).
+ * the FPS HUD is active.
  */
 
 import { v_flex } from 'gpui-base';
@@ -9,29 +9,27 @@ import { div } from 'gpui-kit';
 import { formatRenderMeterLabel, type RenderMeterSnapshot } from '../../../model/render-meter.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import { TOP_BAR_H } from '../layout.ts';
+import { BOTTOM_BAR_H } from '../layout.ts';
 
 const METER_WIDTH_PX = 296;
-const FPS_HUD_TOP_PX = TOP_BAR_H + 8;
-const METER_TOP_BELOW_FPS_PX = TOP_BAR_H + 148;
+const FPS_HUD_BOTTOM_PX = BOTTOM_BAR_H + 40;
+const METER_BOTTOM_PX = BOTTOM_BAR_H + 8;
 
 export interface RenderMeterHudProps {
   readonly t: UiTokens;
   readonly snapshot: RenderMeterSnapshot;
-  /** Native FPS monitor element when the active tab does not already mount its own (non-Debug). */
+  /** Native FPS monitor element. */
   readonly fpsMonitor?: NativeElement;
 }
 
 /**
  * Renders the fixed-width render-time meter pill directly beneath the native FPS monitor
- * (and mounts the supplied native FPS monitor on non-Debug screens so the HUD is consistent
- * across every tab with zero overlap).
  */
 export function renderHudMeterOverlay(props: RenderMeterHudProps): NativeElement {
   const { t, snapshot, fpsMonitor } = props;
   const pill = div()
     .absolute()
-    .top(METER_TOP_BELOW_FPS_PX)
+    .bottom(METER_BOTTOM_PX)
     .right(SPACE.s12)
     .child(renderMeterPill(t, snapshot));
 
@@ -43,7 +41,7 @@ export function renderHudMeterOverlay(props: RenderMeterHudProps): NativeElement
     .id('shell-render-hud')
     .absolute()
     .inset_0()
-    .child(div().absolute().top(FPS_HUD_TOP_PX).right(SPACE.s12).child(fpsMonitor))
+    .child(div().absolute().h(140).bottom(FPS_HUD_BOTTOM_PX).right(SPACE.s12).child(fpsMonitor))
     .child(pill);
 }
 

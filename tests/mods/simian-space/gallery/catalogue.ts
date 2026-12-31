@@ -13,10 +13,6 @@ import {
   planetThumbPath,
 } from '../../../../src/mods/simian-space/model/assets.ts';
 import type {
-  GeneratedBodyPixelPaths,
-  GeneratedBodySpec,
-} from '../../../../src/mods/simian-space/model/body/spec.ts';
-import type {
   AgentStatus,
   BlockedKind,
   Body,
@@ -113,9 +109,6 @@ const { separator } = (await import(
     options?: { orientation?: 'horizontal' | 'vertical'; tone?: 'hairline' | 'strong' },
   ) => RecordedNode;
 };
-const { numericStepper } = (await import(
-  '../../../../src/mods/simian-space/ui/stepper.ts'
-)) as unknown as { numericStepper: TokenFn };
 const { tabs } = (await import('../../../../src/mods/simian-space/ui/tabs.ts')) as unknown as {
   tabs: TokenFn;
 };
@@ -165,20 +158,6 @@ const { closeOrbit } = (await import(
 const { galaxyBody } = (await import(
   '../../../../src/mods/simian-space/bodies/galaxy.ts'
 )) as unknown as { galaxyBody: TokenFn };
-const { generatedBody } = (await import(
-  '../../../../src/mods/simian-space/bodies/generated-body.ts'
-)) as unknown as {
-  generatedBody: (
-    tokens: GalleryTokens,
-    spec: GeneratedBodySpec,
-    options: {
-      pixels: GeneratedBodyPixelPaths | null;
-      animateClouds?: boolean;
-      pulseGlow?: boolean;
-      id?: string;
-    },
-  ) => RecordedNode;
-};
 const { moonBody } = (await import(
   '../../../../src/mods/simian-space/bodies/moon.ts'
 )) as unknown as { moonBody: TokenFn };
@@ -1234,74 +1213,6 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
     ],
   },
   {
-    file: 'ui/stepper.ts',
-    tier: 'ui',
-    name: 'numericStepper',
-    variants: [
-      {
-        label: 'small neutral',
-        render: (tokens) =>
-          numericStepper(tokens, {
-            id: 'gal-stepper-sm',
-            decId: 'gal-stepper-sm-dec',
-            incId: 'gal-stepper-sm-inc',
-            valueLabel: '#42',
-            decrementLabel: '-1',
-            incrementLabel: '+1',
-            size: 'sm',
-            tone: 'neutral',
-            onDecrement: noop,
-            onIncrement: noop,
-          }),
-      },
-      {
-        label: 'medium cyan',
-        render: (tokens) =>
-          numericStepper(tokens, {
-            id: 'gal-stepper-md',
-            valueLabel: '6 moons',
-            size: 'md',
-            tone: 'cyan',
-            onDecrement: noop,
-            onIncrement: noop,
-          }),
-      },
-      {
-        label: 'at lower bound',
-        render: (tokens) =>
-          numericStepper(tokens, {
-            id: 'gal-stepper-min',
-            valueLabel: '0',
-            canDecrement: false,
-            onDecrement: noop,
-            onIncrement: noop,
-          }),
-      },
-      {
-        label: 'disabled',
-        render: (tokens) =>
-          numericStepper(tokens, {
-            id: 'gal-stepper-disabled',
-            valueLabel: '#42',
-            disabled: true,
-            onDecrement: noop,
-            onIncrement: noop,
-          }),
-      },
-      {
-        label: 'focused increment',
-        render: (tokens) =>
-          numericStepper(tokens, {
-            id: 'gal-stepper-focused',
-            valueLabel: '#42',
-            focusedTarget: 'increment',
-            onDecrement: noop,
-            onIncrement: noop,
-          }),
-      },
-    ],
-  },
-  {
     file: 'ui/tabs.ts',
     tier: 'ui',
     name: 'tabs',
@@ -1729,91 +1640,6 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
       },
     ],
   },
-  {
-    file: 'bodies/generated-body.ts',
-    tier: 'bodies',
-    name: 'generatedBody',
-    variants: [
-      {
-        label: 'loading placeholder',
-        render: (tokens) =>
-          generatedBody(
-            tokens,
-            {
-              seed: 42,
-              size: 96,
-              biome: 'verdant',
-              rings: false,
-              role: 'planet',
-              modelSize: 'large',
-              contextShare: 0.4,
-              tokenRate: 64,
-            },
-            { id: 'gal-gen-loading', pixels: null },
-          ),
-      },
-      {
-        label: 'ringed verdant sphere with cloud transition and glow pulse',
-        render: (tokens) =>
-          generatedBody(
-            tokens,
-            {
-              seed: 42,
-              size: 96,
-              biome: 'verdant',
-              rings: true,
-              role: 'planet',
-              modelSize: 'large',
-              contextShare: 0.65,
-              tokenRate: 64,
-            },
-            {
-              id: 'gal-gen-ringed',
-              pixels: {
-                surface: 'data/simian-space/bodies/surf-sample.png',
-                cumulus: 'data/simian-space/bodies/cum-sample.png',
-                overcast: 'data/simian-space/bodies/over-sample.png',
-                ringBack: 'data/simian-space/bodies/rb-sample.png',
-                ringFront: 'data/simian-space/bodies/rf-sample.png',
-                ringWidth: 168,
-                ringHeight: 96,
-              },
-              animateClouds: true,
-              pulseGlow: true,
-            },
-          ),
-      },
-      {
-        label: 'not-reported context and model cues',
-        render: (tokens) =>
-          generatedBody(
-            tokens,
-            {
-              seed: 7,
-              size: 96,
-              biome: 'ocean',
-              rings: false,
-              role: 'planet',
-              modelSize: null,
-              contextShare: null,
-              tokenRate: null,
-            },
-            {
-              pixels: {
-                surface: 'data/simian-space/bodies/surf-ocean.png',
-                cumulus: 'data/simian-space/bodies/cum-ocean.png',
-                overcast: 'data/simian-space/bodies/over-ocean.png',
-                ringBack: null,
-                ringFront: null,
-                ringWidth: 168,
-                ringHeight: 96,
-              },
-            },
-          ),
-      },
-    ],
-  },
-
   {
     file: 'bodies/planet-visual.ts',
     tier: 'bodies',
