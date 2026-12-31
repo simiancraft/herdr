@@ -1749,11 +1749,11 @@ function cardRefKey(repository, number) {
   const repo = repository?.trim().toLowerCase() ?? "";
   return repo.length > 0 ? `${repo}#${number}` : `#${number}`;
 }
-function cardIdentityKey(card2) {
-  return cardRefKey(card2.repository, card2.number);
+function cardIdentityKey(card3) {
+  return cardRefKey(card3.repository, card3.number);
 }
-function cardParentKey(card2) {
-  return cardRefKey(card2.parentRepository, card2.parentNumber);
+function cardParentKey(card3) {
+  return cardRefKey(card3.parentRepository, card3.parentNumber);
 }
 function formatCardRefLabel(key, currentRepository, ambiguousNumbers) {
   const { repository, number } = parseCardRefKey(key);
@@ -1783,13 +1783,13 @@ function formatFamilyBadgeText(hasParent, childCount) {
   if (hasParent) return "⑂ parent";
   return `⑂ ${childCount}`;
 }
-function resolveCardBlockers(card2, cardByKey, ambiguousNumbers) {
-  const shownCount = card2.blockedByKeys.length;
-  const totalReported = card2.blockedByTotal !== null && Number.isInteger(card2.blockedByTotal) && card2.blockedByTotal >= 0 ? card2.blockedByTotal : null;
+function resolveCardBlockers(card3, cardByKey, ambiguousNumbers) {
+  const shownCount = card3.blockedByKeys.length;
+  const totalReported = card3.blockedByTotal !== null && Number.isInteger(card3.blockedByTotal) && card3.blockedByTotal >= 0 ? card3.blockedByTotal : null;
   if (shownCount === 0 && (totalReported === null || totalReported === 0)) {
     return null;
   }
-  const entries = card2.blockedByKeys.map((key) => {
+  const entries = card3.blockedByKeys.map((key) => {
     const normalized = key.trim().toLowerCase();
     const blockerCard = cardByKey.get(normalized) ?? null;
     if (blockerCard !== null) {
@@ -1798,7 +1798,7 @@ function resolveCardBlockers(card2, cardByKey, ambiguousNumbers) {
       return {
         kind: "card",
         key: normalized,
-        label: formatCardRefLabel(displayKey, card2.repository, ambiguousNumbers),
+        label: formatCardRefLabel(displayKey, card3.repository, ambiguousNumbers),
         card: blockerCard,
         stateLabel
       };
@@ -1806,7 +1806,7 @@ function resolveCardBlockers(card2, cardByKey, ambiguousNumbers) {
     return {
       kind: "off-board",
       key: normalized,
-      label: formatCardRefLabel(key, card2.repository, ambiguousNumbers)
+      label: formatCardRefLabel(key, card3.repository, ambiguousNumbers)
     };
   });
   const truncated = totalReported !== null && totalReported > shownCount;
@@ -1828,7 +1828,7 @@ function resolveCardBlockers(card2, cardByKey, ambiguousNumbers) {
 function computeFamily(factory, familyKey) {
   const normalizedKey = familyKey.trim().toLowerCase();
   const parsedRef = parseCardRefKey(normalizedKey);
-  const parentCard = factory.cards.find((card2) => cardIdentityKey(card2) === normalizedKey) ?? null;
+  const parentCard = factory.cards.find((card3) => cardIdentityKey(card3) === normalizedKey) ?? null;
   const parentIssueId = parentCard ? parentCard.id : null;
   const parentStationId = parentCard ? parentCard.stationId : null;
   const parentChildKeys = new Set(
@@ -1837,16 +1837,16 @@ function computeFamily(factory, familyKey) {
   const childIssueIds = [];
   const childIssueIdSet = /* @__PURE__ */ new Set();
   const childCards = [];
-  for (const card2 of factory.cards) {
-    const key = cardIdentityKey(card2);
-    if (parentCard !== null && card2.id === parentCard.id) continue;
+  for (const card3 of factory.cards) {
+    const key = cardIdentityKey(card3);
+    if (parentCard !== null && card3.id === parentCard.id) continue;
     if (key !== null && key === normalizedKey) continue;
-    const matchesByParentField = cardParentKey(card2) === normalizedKey;
+    const matchesByParentField = cardParentKey(card3) === normalizedKey;
     const matchesByParentList = key !== null && parentChildKeys.has(key);
-    if ((matchesByParentField || matchesByParentList) && !childIssueIdSet.has(card2.id)) {
-      childIssueIdSet.add(card2.id);
-      childIssueIds.push(card2.id);
-      childCards.push(card2);
+    if ((matchesByParentField || matchesByParentList) && !childIssueIdSet.has(card3.id)) {
+      childIssueIdSet.add(card3.id);
+      childIssueIds.push(card3.id);
+      childCards.push(card3);
     }
   }
   const blockingSet = /* @__PURE__ */ new Set();
@@ -1940,8 +1940,8 @@ function factoryTotals(factory) {
     }
   }
   let discrepancyCount = 0;
-  for (const card2 of factory.cards) {
-    if (card2.discrepancy !== null) {
+  for (const card3 of factory.cards) {
+    if (card3.discrepancy !== null) {
       discrepancyCount += 1;
     }
   }
@@ -2180,8 +2180,8 @@ function resolveSelection(selection, snapshot, index) {
       if (factory === void 0 || factoryIndex === void 0) {
         return { kind: "gone", what: "Card" };
       }
-      const card2 = factoryIndex.cardById.get(selection.cardId);
-      if (card2 === void 0) {
+      const card3 = factoryIndex.cardById.get(selection.cardId);
+      if (card3 === void 0) {
         return { kind: "gone", what: "Card" };
       }
       const fromStation = selection.fromStationId !== null ? factoryIndex.stationById.get(selection.fromStationId) ?? null : null;
@@ -2189,7 +2189,7 @@ function resolveSelection(selection, snapshot, index) {
         kind: "card",
         factory,
         factoryIndex,
-        card: card2,
+        card: card3,
         fromStation
       };
     }
@@ -3228,8 +3228,8 @@ function reduceFactorySelectionAction(state, action, index) {
     case "jump-to-card": {
       const factory = index.factoryById.get(action.factoryId);
       const factoryIndex = index.factoryIndexById.get(action.factoryId);
-      const card2 = factoryIndex?.cardByKey.get(action.cardKey.trim().toLowerCase());
-      if (factory === void 0 || card2 === void 0) return state;
+      const card3 = factoryIndex?.cardByKey.get(action.cardKey.trim().toLowerCase());
+      if (factory === void 0 || card3 === void 0) return state;
       return {
         ...state,
         camera: { tab: "factories", factoryId: factory.id },
@@ -3237,7 +3237,7 @@ function reduceFactorySelectionAction(state, action, index) {
         selection: {
           kind: "card",
           factoryId: factory.id,
-          cardId: card2.id,
+          cardId: card3.id,
           fromStationId: null
         },
         expandedLists: [],
@@ -4798,19 +4798,19 @@ function summarizeHelpersBfs(rootId, moonsByParent) {
   }
   return { total, direct, blocked: blocked.length > 0 ? blocked : EMPTY_BLOCKED };
 }
-function buildCardSearchText(card2) {
+function buildCardSearchText(card3) {
   const parts = [];
-  if (card2.repository !== null) {
-    parts.push(card2.repository);
+  if (card3.repository !== null) {
+    parts.push(card3.repository);
   }
-  if (card2.number !== null) {
-    parts.push(`#${card2.number}`);
-  } else if (card2.itemType === "draft") {
+  if (card3.number !== null) {
+    parts.push(`#${card3.number}`);
+  } else if (card3.itemType === "draft") {
     parts.push("draft");
   }
-  parts.push(card2.title);
-  if (card2.waitReason !== null) parts.push(card2.waitReason);
-  if (card2.discrepancy !== null) parts.push(card2.discrepancy);
+  parts.push(card3.title);
+  if (card3.waitReason !== null) parts.push(card3.waitReason);
+  if (card3.discrepancy !== null) parts.push(card3.discrepancy);
   return parts.join(" ").toLowerCase();
 }
 function indexFactory(factory) {
@@ -4822,20 +4822,20 @@ function indexFactory(factory) {
   const cardByKey = /* @__PURE__ */ new Map();
   const cardSearchText = /* @__PURE__ */ new Map();
   const reposByNumber = /* @__PURE__ */ new Map();
-  for (const card2 of factory.cards) {
-    cardById.set(card2.id, card2);
-    const key = cardIdentityKey(card2);
+  for (const card3 of factory.cards) {
+    cardById.set(card3.id, card3);
+    const key = cardIdentityKey(card3);
     if (key !== null && !cardByKey.has(key)) {
-      cardByKey.set(key, card2);
+      cardByKey.set(key, card3);
     }
-    cardSearchText.set(card2.id, buildCardSearchText(card2));
-    if (card2.number !== null && card2.repository !== null) {
-      const repo = card2.repository.trim().toLowerCase();
+    cardSearchText.set(card3.id, buildCardSearchText(card3));
+    if (card3.number !== null && card3.repository !== null) {
+      const repo = card3.repository.trim().toLowerCase();
       if (repo.length > 0) {
-        let repos = reposByNumber.get(card2.number);
+        let repos = reposByNumber.get(card3.number);
         if (repos === void 0) {
           repos = /* @__PURE__ */ new Set();
-          reposByNumber.set(card2.number, repos);
+          reposByNumber.set(card3.number, repos);
         }
         repos.add(repo);
       }
@@ -4851,18 +4851,18 @@ function indexFactory(factory) {
   for (const station of factory.stations) {
     const resolved = [];
     for (const cardId of station.cardIds) {
-      const card2 = cardById.get(cardId);
-      if (card2 !== void 0) {
-        resolved.push(card2);
+      const card3 = cardById.get(cardId);
+      if (card3 !== void 0) {
+        resolved.push(card3);
       }
     }
     cardsByStation.set(station.id, resolved);
   }
   const unclassifiedCards = [];
   for (const cardId of factory.unclassifiedCardIds) {
-    const card2 = cardById.get(cardId);
-    if (card2 !== void 0) {
-      unclassifiedCards.push(card2);
+    const card3 = cardById.get(cardId);
+    if (card3 !== void 0) {
+      unclassifiedCards.push(card3);
     }
   }
   return {
@@ -5443,11 +5443,11 @@ var ISSUE_KIND_PRESENTATION = {
   docs: { glyph: "▤", label: "Docs", tone: "muted" },
   unknown: { glyph: "○", label: "Unknown", tone: "dim" }
 };
-function factoryCardTone(card2, inFamily) {
-  if (card2.discrepancy !== null) return "discrepancy";
-  if (card2.flag !== null) return "cardFlag";
+function factoryCardTone(card3, inFamily) {
+  if (card3.discrepancy !== null) return "discrepancy";
+  if (card3.flag !== null) return "cardFlag";
   if (inFamily) return "family";
-  return ISSUE_KIND_PRESENTATION[card2.kind].tone;
+  return ISSUE_KIND_PRESENTATION[card3.kind].tone;
 }
 var SCAN_MODES = [
   { id: "activity", label: "Activity", legend: "Live working state, tasks, and atmosphere" },
@@ -7763,14 +7763,14 @@ function stationView(factory, station, options) {
     cards = [];
   } else {
     const cardById = /* @__PURE__ */ new Map();
-    for (const card2 of factory.cards) {
-      cardById.set(card2.id, card2);
+    for (const card3 of factory.cards) {
+      cardById.set(card3.id, card3);
     }
     const resolved = [];
     for (const id of station.cardIds) {
-      const card2 = cardById.get(id);
-      if (card2 !== void 0) {
-        resolved.push(card2);
+      const card3 = cardById.get(id);
+      if (card3 !== void 0) {
+        resolved.push(card3);
       }
     }
     cards = resolved;
@@ -7781,14 +7781,14 @@ function stationView(factory, station, options) {
   let familyCount = 0;
   let hasParent = false;
   let discrepancies = 0;
-  for (const card2 of cards) {
-    if (card2.discrepancy !== null) {
+  for (const card3 of cards) {
+    if (card3.discrepancy !== null) {
       discrepancies += 1;
     }
     if (family !== null) {
-      if (parentIssueId !== null && card2.id === parentIssueId) {
+      if (parentIssueId !== null && card3.id === parentIssueId) {
         hasParent = true;
-      } else if (familyChildIds?.has(card2.id)) {
+      } else if (familyChildIds?.has(card3.id)) {
         familyCount += 1;
       }
     }
@@ -7798,32 +7798,32 @@ function stationView(factory, station, options) {
   const shown = [];
   const pickedIds = /* @__PURE__ */ new Set();
   if (selectedId !== null && maxShown > 0) {
-    for (const card2 of cards) {
-      if (card2.id === selectedId) {
-        shown.push(card2);
-        pickedIds.add(card2.id);
+    for (const card3 of cards) {
+      if (card3.id === selectedId) {
+        shown.push(card3);
+        pickedIds.add(card3.id);
         break;
       }
     }
   }
   if (family !== null && shown.length < maxShown) {
-    for (const card2 of cards) {
+    for (const card3 of cards) {
       if (shown.length >= maxShown) break;
-      if (pickedIds.has(card2.id)) continue;
-      const isParentCard = parentIssueId !== null && card2.id === parentIssueId;
-      const isChildCard = familyChildIds?.has(card2.id) ?? false;
+      if (pickedIds.has(card3.id)) continue;
+      const isParentCard = parentIssueId !== null && card3.id === parentIssueId;
+      const isChildCard = familyChildIds?.has(card3.id) ?? false;
       if (isParentCard || isChildCard) {
-        shown.push(card2);
-        pickedIds.add(card2.id);
+        shown.push(card3);
+        pickedIds.add(card3.id);
       }
     }
   }
   if (shown.length < maxShown) {
-    for (const card2 of cards) {
+    for (const card3 of cards) {
       if (shown.length >= maxShown) break;
-      if (pickedIds.has(card2.id)) continue;
-      shown.push(card2);
-      pickedIds.add(card2.id);
+      if (pickedIds.has(card3.id)) continue;
+      shown.push(card3);
+      pickedIds.add(card3.id);
     }
   }
   return {
@@ -7841,17 +7841,17 @@ function filterLane(cards, query, searchTextById) {
     return [...cards];
   }
   const out = [];
-  for (const card2 of cards) {
-    const precomputed = searchTextById?.get(card2.id);
+  for (const card3 of cards) {
+    const precomputed = searchTextById?.get(card3.id);
     if (precomputed !== void 0) {
       if (precomputed.includes(normalized)) {
-        out.push(card2);
+        out.push(card3);
       }
       continue;
     }
-    const numText = card2.number !== null ? `#${card2.number}` : card2.itemType === "draft" ? "draft" : "";
-    if (numText.length > 0 && numText.includes(normalized) || card2.title.toLowerCase().includes(normalized) || (card2.waitReason?.toLowerCase().includes(normalized) ?? false)) {
-      out.push(card2);
+    const numText = card3.number !== null ? `#${card3.number}` : card3.itemType === "draft" ? "draft" : "";
+    if (numText.length > 0 && numText.includes(normalized) || card3.title.toLowerCase().includes(normalized) || (card3.waitReason?.toLowerCase().includes(normalized) ?? false)) {
+      out.push(card3);
     }
   }
   return out;
@@ -7859,7 +7859,7 @@ function filterLane(cards, query, searchTextById) {
 function findLaneAnchorIndex(cards, query, anchorCardId, searchTextById) {
   if (anchorCardId === null) return -1;
   const filtered = filterLane(cards, query, searchTextById);
-  return filtered.findIndex((card2) => card2.id === anchorCardId);
+  return filtered.findIndex((card3) => card3.id === anchorCardId);
 }
 
 // src/mods/simian-space/ui/accordion.ts
@@ -8230,22 +8230,22 @@ function formatCardHeaderTitle(num, itemType) {
   if (itemType === "draft") return "Draft";
   return itemType === "pull-request" ? "PR" : "Unnumbered";
 }
-function shouldHideQueueCardPrefix(card2) {
-  if (card2.number !== null) return false;
-  const lower = card2.title.trim().toLowerCase();
-  if (card2.itemType === "redacted") {
+function shouldHideQueueCardPrefix(card3) {
+  if (card3.number !== null) return false;
+  const lower = card3.title.trim().toLowerCase();
+  if (card3.itemType === "redacted") {
     return lower.startsWith("not visible");
   }
-  if (card2.itemType === "draft") {
+  if (card3.itemType === "draft") {
     return lower.startsWith("draft");
   }
   return false;
 }
-function formatCardRowTooltip(card2, refLabel) {
-  const title = card2.title.trim();
+function formatCardRowTooltip(card3, refLabel) {
+  const title = card3.title.trim();
   const ref = refLabel.trim();
   if (title.length === 0) return ref;
-  if (ref.length === 0 || shouldHideQueueCardPrefix(card2)) {
+  if (ref.length === 0 || shouldHideQueueCardPrefix(card3)) {
     return title;
   }
   return `${ref} · ${title}`;
@@ -8266,18 +8266,18 @@ var CARD_AGENT_UNAVAILABLE_TOOLTIP = "Agent link unavailable in this version";
 function formatUnclassifiedTrayHeading(count) {
   return `Unclassified · ${formatCountNoun(count, "card", "cards")} with no matching station`;
 }
-function formatCardRepository(card2) {
-  if (card2.repository !== null && card2.repository.trim().length > 0) {
-    return card2.repository;
+function formatCardRepository(card3) {
+  if (card3.repository !== null && card3.repository.trim().length > 0) {
+    return card3.repository;
   }
-  if (card2.itemType === "draft") {
+  if (card3.itemType === "draft") {
     return "No repository";
   }
   return "Not reported";
 }
-function summarizeCardExecutionFields(card2) {
-  const seat = card2.seatLabel !== null && card2.seatLabel.trim().length > 0 ? card2.seatLabel : null;
-  const worktree = card2.worktreePath !== null && card2.worktreePath.trim().length > 0 ? card2.worktreePath : null;
+function summarizeCardExecutionFields(card3) {
+  const seat = card3.seatLabel !== null && card3.seatLabel.trim().length > 0 ? card3.seatLabel : null;
+  const worktree = card3.worktreePath !== null && card3.worktreePath.trim().length > 0 ? card3.worktreePath : null;
   const absent = [];
   if (seat === null) absent.push("seat");
   if (worktree === null) absent.push("worktree");
@@ -8287,14 +8287,14 @@ function summarizeCardExecutionFields(card2) {
     unavailableLine: formatUnavailableLine(absent)
   };
 }
-function formatCardPullRequest(card2) {
-  if (card2.prNumber !== null) {
-    return { text: `#${card2.prNumber}`, muted: false };
+function formatCardPullRequest(card3) {
+  if (card3.prNumber !== null) {
+    return { text: `#${card3.prNumber}`, muted: false };
   }
-  if (card2.itemType === "issue") {
+  if (card3.itemType === "issue") {
     return { text: "None linked", muted: true };
   }
-  if (card2.itemType === "redacted") {
+  if (card3.itemType === "redacted") {
     return { text: "Unknown", muted: true };
   }
   return { text: "Not applicable", muted: true };
@@ -8379,15 +8379,15 @@ function renderChipGlyph(t, issue, presentation, options) {
 // src/mods/simian-space/views/factory/stations/inline-glyphs.ts
 function renderInlineCardGlyphs(t, factoryId, stationId, shown, remainder, opts) {
   return h_flex19().items_center().gap(SPACE.s2).children(
-    shown.map((card2) => {
-      const inFamily = opts.familyCardIds?.has(card2.id) ?? false;
-      return issueGlyphChip(t, card2, {
+    shown.map((card3) => {
+      const inFamily = opts.familyCardIds?.has(card3.id) ?? false;
+      return issueGlyphChip(t, card3, {
         variant: "inline",
         highlighted: inFamily,
         dimmed: opts.familyCardIds !== null && !inFamily,
-        selected: opts.selectedCardId === card2.id,
+        selected: opts.selectedCardId === card3.id,
         ambiguousNumbers: opts.ambiguousNumbers,
-        onClick: (cx) => opts.onSelectIssue(factoryId, card2.id, stationId, cx)
+        onClick: (cx) => opts.onSelectIssue(factoryId, card3.id, stationId, cx)
       });
     })
   ).when(
@@ -10260,42 +10260,42 @@ function renderBodyActionFooter(props2, planet) {
 import { h_flex as h_flex32, v_flex as v_flex25 } from "gpui-base";
 import { div as div37 } from "gpui-kit";
 var SUBTITLE_STATION_MAX_W = 160;
-function renderCardInspector(props2, factory, factoryIndex, card2, fromStation) {
-  const station = card2.stationId !== null ? factoryIndex.stationById.get(card2.stationId) ?? null : null;
-  const parentKey = cardParentKey(card2);
+function renderCardInspector(props2, factory, factoryIndex, card3, fromStation) {
+  const station = card3.stationId !== null ? factoryIndex.stationById.get(card3.stationId) ?? null : null;
+  const parentKey = cardParentKey(card3);
   const parentCard = parentKey !== null ? factoryIndex.cardByKey.get(parentKey) ?? null : null;
-  const familyTargetKey = card2.isParent ? cardIdentityKey(card2) : parentKey;
+  const familyTargetKey = card3.isParent ? cardIdentityKey(card3) : parentKey;
   const body = [];
   const pushSection = (el) => {
     body.push(body.length > 0 ? el.mt(SPACE.s14) : el);
   };
   if (fromStation !== null) {
-    pushSection(renderCardBackButton(props2, factory, card2, fromStation));
+    pushSection(renderCardBackButton(props2, factory, card3, fromStation));
   }
-  if (card2.discrepancy !== null) {
-    pushSection(renderCardDiscrepancyBanner(props2, card2.discrepancy));
+  if (card3.discrepancy !== null) {
+    pushSection(renderCardDiscrepancyBanner(props2, card3.discrepancy));
   }
-  pushSection(renderCardStatusSection(props2, card2, station));
-  appendCardRelationsSections(props2, factory, factoryIndex, card2, parentCard, body, pushSection);
-  appendCardBlockersSection(props2, factory, factoryIndex, card2, body, pushSection);
-  if (card2.latestEvidence) {
+  pushSection(renderCardStatusSection(props2, card3, station));
+  appendCardRelationsSections(props2, factory, factoryIndex, card3, parentCard, body, pushSection);
+  appendCardBlockersSection(props2, factory, factoryIndex, card3, body, pushSection);
+  if (card3.latestEvidence) {
     pushSection(separator(props2.t));
     pushSection(
       v_flex25().gap(SPACE.s5).child(sectionEyebrow(props2.t, "Latest Evidence")).child(
-        div37().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(props2.t.textMuted).child(card2.latestEvidence)
+        div37().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(props2.t.textMuted).child(card3.latestEvidence)
       )
     );
   }
   return inspectorFrame(
     props2,
-    formatCardHeaderTitle(card2.number, card2.itemType),
-    renderCardSubtitle(props2, card2, station),
+    formatCardHeaderTitle(card3.number, card3.itemType),
+    renderCardSubtitle(props2, card3, station),
     body,
-    renderCardActions(props2, factoryIndex, card2, familyTargetKey),
+    renderCardActions(props2, factoryIndex, card3, familyTargetKey),
     { bodyGap: SPACE.s0 }
   );
 }
-function renderCardBackButton(props2, factory, card2, fromStation) {
+function renderCardBackButton(props2, factory, card3, fromStation) {
   const { t, handlers } = props2;
   return button(t, {
     id: "issue-back-lane",
@@ -10305,7 +10305,7 @@ function renderCardBackButton(props2, factory, card2, fromStation) {
     size: "banner",
     layout: "none",
     align: "start",
-    onClick: (cx) => handlers.onBackToStation(factory.id, fromStation.id, card2.id, cx)
+    onClick: (cx) => handlers.onBackToStation(factory.id, fromStation.id, card3.id, cx)
   });
 }
 function renderCardDiscrepancyBanner(props2, discrepancy) {
@@ -10323,17 +10323,17 @@ function renderCardDiscrepancyBanner(props2, discrepancy) {
     ]
   });
 }
-function renderCardStatusSection(props2, card2, station) {
+function renderCardStatusSection(props2, card3, station) {
   const { t, nowMs } = props2;
-  const meta = ISSUE_KIND_PRESENTATION[card2.kind];
+  const meta = ISSUE_KIND_PRESENTATION[card3.kind];
   const stationLabel = station ? `${station.code} · ${station.label}` : "Unclassified";
-  const kindValue = card2.kindSource !== null ? `${meta.glyph} ${meta.label} (${KIND_SOURCE_LABEL[card2.kindSource]})` : `${meta.glyph} ${meta.label}`;
-  const placedAgo = formatAgeAgo(card2.placedAtMs, nowMs);
-  const execFields = summarizeCardExecutionFields(card2);
-  const prField = formatCardPullRequest(card2);
+  const kindValue = card3.kindSource !== null ? `${meta.glyph} ${meta.label} (${KIND_SOURCE_LABEL[card3.kindSource]})` : `${meta.glyph} ${meta.label}`;
+  const placedAgo = formatAgeAgo(card3.placedAtMs, nowMs);
+  const execFields = summarizeCardExecutionFields(card3);
+  const prField = formatCardPullRequest(card3);
   return v_flex25().gap(SPACE.s7).child(
-    div37().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleXs).font_semibold().text_color(t.text).child(card2.title)
-  ).child(labelValue(t, { label: "Station", value: stationLabel, muted: card2.stationId === null })).child(labelValue(t, { label: "Tracker state", value: TRACKER_STATE_LABEL[card2.trackerState] })).child(labelValue(t, { label: "Kind", value: kindValue, muted: card2.kind === "unknown" })).child(
+    div37().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleXs).font_semibold().text_color(t.text).child(card3.title)
+  ).child(labelValue(t, { label: "Station", value: stationLabel, muted: card3.stationId === null })).child(labelValue(t, { label: "Tracker state", value: TRACKER_STATE_LABEL[card3.trackerState] })).child(labelValue(t, { label: "Kind", value: kindValue, muted: card3.kind === "unknown" })).child(
     labelValue(t, { label: "Placed", value: placedAgo ?? "Unknown", muted: placedAgo === null })
   ).child(labelValue(t, { label: "Pull request", value: prField.text, muted: prField.muted })).when(
     execFields.seat !== null,
@@ -10345,7 +10345,7 @@ function renderCardStatusSection(props2, card2, station) {
         label: "Worktree",
         value: execFields.worktree ?? "",
         truncate: "start",
-        id: `insp-card-worktree-${card2.id}`,
+        id: `insp-card-worktree-${card3.id}`,
         tooltip: execFields.worktree ?? ""
       })
     )
@@ -10361,12 +10361,12 @@ function renderCardStatusSection(props2, card2, station) {
     )
   );
 }
-function appendCardRelationsSections(props2, factory, factoryIndex, card2, parentCard, body, pushSection) {
+function appendCardRelationsSections(props2, factory, factoryIndex, card3, parentCard, body, pushSection) {
   const { t, handlers } = props2;
   if (parentCard) {
     const parentRefLabel = parentCard.number !== null ? formatCardRefLabel(
       parentCard.repository !== null ? `${parentCard.repository}#${parentCard.number}` : `#${parentCard.number}`,
-      card2.repository,
+      card3.repository,
       factoryIndex.ambiguousNumbers
     ) : formatCardNumber(parentCard.number, parentCard.itemType);
     pushSection(separator(t));
@@ -10384,20 +10384,20 @@ function appendCardRelationsSections(props2, factory, factoryIndex, card2, paren
       })
     );
   }
-  if (card2.childKeys.length > 0) {
+  if (card3.childKeys.length > 0) {
     pushSection(separator(t));
     pushSection(
-      v_flex25().gap(SPACE.s5).child(sectionEyebrow(t, "Child Cards", `${card2.childKeys.length} linked`)).child(
+      v_flex25().gap(SPACE.s5).child(sectionEyebrow(t, "Child Cards", `${card3.childKeys.length} linked`)).child(
         div37().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(
-          card2.childKeys.map((k) => formatCardRefLabel(k, card2.repository, factoryIndex.ambiguousNumbers)).join(", ")
+          card3.childKeys.map((k) => formatCardRefLabel(k, card3.repository, factoryIndex.ambiguousNumbers)).join(", ")
         )
       )
     );
   }
 }
-function appendCardBlockersSection(props2, factory, factoryIndex, card2, body, pushSection) {
+function appendCardBlockersSection(props2, factory, factoryIndex, card3, body, pushSection) {
   const { t } = props2;
-  const blockers = resolveCardBlockers(card2, factoryIndex.cardByKey, factoryIndex.ambiguousNumbers);
+  const blockers = resolveCardBlockers(card3, factoryIndex.cardByKey, factoryIndex.ambiguousNumbers);
   if (blockers === null) return;
   pushSection(separator(t));
   pushSection(sectionEyebrow(t, "Blocked by", blockers.countLabel));
@@ -10451,9 +10451,9 @@ function renderCardBlockerRow(props2, factory, entry, idx, rowScrollIndex) {
     metaZone: div37().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("Not on board")
   });
 }
-function renderCardActions(props2, factoryIndex, card2, familyTargetKey) {
+function renderCardActions(props2, factoryIndex, card3, familyTargetKey) {
   const { t, handlers } = props2;
-  const ghAction = props2.externalUrlActionFor(card2.url);
+  const ghAction = props2.externalUrlActionFor(card3.url);
   return h_flex32().w_full().gap(SPACE.s6).child(
     button(t, {
       variant: "action",
@@ -10461,7 +10461,7 @@ function renderCardActions(props2, factoryIndex, card2, familyTargetKey) {
       label: "Show family",
       active: familyTargetKey !== null && props2.familyKey === familyTargetKey,
       disabled: familyTargetKey === null,
-      tooltip: familyTargetKey === null ? "Card has no parent or child family on this board" : `Highlight parent ${formatCardRefLabel(familyTargetKey, card2.repository, factoryIndex.ambiguousNumbers)} and its children across stations`,
+      tooltip: familyTargetKey === null ? "Card has no parent or child family on this board" : `Highlight parent ${formatCardRefLabel(familyTargetKey, card3.repository, factoryIndex.ambiguousNumbers)} and its children across stations`,
       onClick: (cx) => {
         if (familyTargetKey !== null) handlers.onShowFamily(familyTargetKey, cx);
       }
@@ -10471,10 +10471,10 @@ function renderCardActions(props2, factoryIndex, card2, familyTargetKey) {
       variant: "action",
       id: "iss-locate-agent",
       label: "Locate agent",
-      disabled: card2.bodyId === null,
-      tooltip: card2.bodyId === null ? CARD_AGENT_UNAVAILABLE_TOOLTIP : "Visit agent planet",
+      disabled: card3.bodyId === null,
+      tooltip: card3.bodyId === null ? CARD_AGENT_UNAVAILABLE_TOOLTIP : "Visit agent planet",
       onClick: (cx) => {
-        if (card2.bodyId) handlers.onZoomPlanet(card2.bodyId, cx);
+        if (card3.bodyId) handlers.onZoomPlanet(card3.bodyId, cx);
       }
     })
   ).child(
@@ -10485,23 +10485,23 @@ function renderCardActions(props2, factoryIndex, card2, familyTargetKey) {
       disabled: !ghAction.available,
       tooltip: actionTooltip(ghAction),
       onClick: (cx) => {
-        if (card2.url) handlers.onOpenExternalUrl(card2.url, cx);
+        if (card3.url) handlers.onOpenExternalUrl(card3.url, cx);
       }
     })
   );
 }
-function renderCardSubtitle(props2, card2, station) {
+function renderCardSubtitle(props2, card3, station) {
   const { t } = props2;
-  const repoText = formatCardRepository(card2);
+  const repoText = formatCardRepository(card3);
   const stationSubtitle = station?.label ?? "Unclassified";
   return h_flex32().w_full().min_w(SPACE.s0).items_center().gap(SPACE.s4).text_size(TEXT_SIZE.body).text_color(t.textDim).child(
     tailLine(t, repoText, {
-      id: `insp-card-repo-${card2.id}`,
-      ...card2.repository !== null ? { tooltip: repoText } : {},
+      id: `insp-card-repo-${card3.id}`,
+      ...card3.repository !== null ? { tooltip: repoText } : {},
       color: t.textDim
     }).flex_shrink(1)
   ).child(div37().flex_none().child("·")).child(
-    div37().id(`insp-card-station-sub-${card2.id}`).flex_shrink(0).min_w(SPACE.s0).max_w(SUBTITLE_STATION_MAX_W).truncate().child(stationSubtitle)
+    div37().id(`insp-card-station-sub-${card3.id}`).flex_shrink(0).min_w(SPACE.s0).max_w(SUBTITLE_STATION_MAX_W).truncate().child(stationSubtitle)
   );
 }
 
@@ -10798,27 +10798,27 @@ import { div as div45 } from "gpui-kit";
 import { h_flex as h_flex36, v_flex as v_flex29 } from "gpui-base";
 import { div as div42 } from "gpui-kit";
 function renderStationLaneRow(input) {
-  const { t, card: card2, rowHeight, familyIdSet, zeroFamilyMatches, ambiguousNumbers, nowMs } = input;
-  const inFamily = familyIdSet?.has(card2.id) ?? false;
+  const { t, card: card3, rowHeight, familyIdSet, zeroFamilyMatches, ambiguousNumbers, nowMs } = input;
+  const inFamily = familyIdSet?.has(card3.id) ?? false;
   const dimMode = familyIdSet === null || inFamily ? "none" : zeroFamilyMatches ? "marks" : "row";
   const dimMarks = dimMode === "marks";
-  const hasDiscrepancy = card2.discrepancy !== null;
-  const refLabel = resolveCardRefLabel(card2, ambiguousNumbers);
-  const rowTooltip = formatCardRowTooltip(card2, refLabel);
-  const titleLead = buildLaneRowTitleLead(t, card2, refLabel, dimMarks);
-  const hasFlag = card2.flag !== null;
+  const hasDiscrepancy = card3.discrepancy !== null;
+  const refLabel = resolveCardRefLabel(card3, ambiguousNumbers);
+  const rowTooltip = formatCardRowTooltip(card3, refLabel);
+  const titleLead = buildLaneRowTitleLead(t, card3, refLabel, dimMarks);
+  const hasFlag = card3.flag !== null;
   const accentTone = inFamily ? "gold" : hasDiscrepancy ? dimMarks ? "muted" : "violet" : hasFlag ? dimMarks ? "muted" : "rose" : "neutral";
   const showAccentBar = inFamily || hasDiscrepancy || hasFlag;
   const topRow = h_flex36().w_full().items_center().justify_between().gap(SPACE.s6).child(titleLead).when(
-    card2.placedAtMs !== null,
+    card3.placedAtMs !== null,
     (w) => w.child(
-      div42().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(`Placed ${formatAgeLabel(card2.placedAtMs, nowMs)}`)
+      div42().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(`Placed ${formatAgeLabel(card3.placedAtMs, nowMs)}`)
     )
   );
-  const detailZone = card2.waitReason !== null || hasDiscrepancy ? buildLaneRowDetail(t, card2, hasDiscrepancy, dimMarks) : null;
+  const detailZone = card3.waitReason !== null || hasDiscrepancy ? buildLaneRowDetail(t, card3, hasDiscrepancy, dimMarks) : null;
   return v_flex29().w_full().h(rowHeight).flex_none().pb(SPACE.s6).child(
     listItem(t, {
-      id: `lane-row-${card2.id}`,
+      id: `lane-row-${card3.id}`,
       kind: "lane",
       surface: inFamily ? "tinted" : "card",
       tone: accentTone,
@@ -10832,15 +10832,15 @@ function renderStationLaneRow(input) {
     })
   );
 }
-function buildLaneRowTitleLead(t, card2, refLabel, dimMarks) {
-  const meta = ISSUE_KIND_PRESENTATION[card2.kind];
-  const hidePrefix = shouldHideQueueCardPrefix(card2);
+function buildLaneRowTitleLead(t, card3, refLabel, dimMarks) {
+  const meta = ISSUE_KIND_PRESENTATION[card3.kind];
+  const hidePrefix = shouldHideQueueCardPrefix(card3);
   const glyphEl = div42().text_size(TEXT_SIZE.body).text_color(toneColor(t, meta.tone)).child(meta.glyph);
   if (dimMarks) {
     glyphEl.opacity(OPACITY.mutedRow);
   }
   const titleLead = h_flex36().items_center().gap(SPACE.s6).min_w(SPACE.s0).child(glyphEl);
-  if (card2.isParent) {
+  if (card3.isParent) {
     const mark = div42().flex_none().text_size(TEXT_SIZE.mini).text_color(t.link).child("⑂");
     if (dimMarks) mark.opacity(OPACITY.mutedRow);
     titleLead.child(mark);
@@ -10851,22 +10851,22 @@ function buildLaneRowTitleLead(t, card2, refLabel, dimMarks) {
       div42().flex_none().text_size(TEXT_SIZE.body).font_semibold().text_color(t.textMuted).child(refLabel)
     )
   ).child(
-    div42().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.text).truncate().child(card2.title)
+    div42().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(t.text).truncate().child(card3.title)
   );
 }
-function buildLaneRowDetail(t, card2, hasDiscrepancy, dimMarks) {
-  const detailEl = div42().text_size(TEXT_SIZE.compact).text_color(hasDiscrepancy ? t.discrepancy : t.textDim).truncate().child(card2.waitReason ?? "◆ Board discrepancy");
+function buildLaneRowDetail(t, card3, hasDiscrepancy, dimMarks) {
+  const detailEl = div42().text_size(TEXT_SIZE.compact).text_color(hasDiscrepancy ? t.discrepancy : t.textDim).truncate().child(card3.waitReason ?? "◆ Board discrepancy");
   if (dimMarks) {
     detailEl.opacity(OPACITY.mutedRow);
   }
   return detailEl;
 }
-function resolveCardRefLabel(card2, ambiguousNumbers) {
-  if (card2.number === null) {
-    return formatCardNumber(card2.number, card2.itemType);
+function resolveCardRefLabel(card3, ambiguousNumbers) {
+  if (card3.number === null) {
+    return formatCardNumber(card3.number, card3.itemType);
   }
-  const rawRef = card2.repository !== null ? `${card2.repository}#${card2.number}` : `#${card2.number}`;
-  return formatCardRefLabel(rawRef, card2.repository, ambiguousNumbers);
+  const rawRef = card3.repository !== null ? `${card3.repository}#${card3.number}` : `#${card3.number}`;
+  return formatCardRefLabel(rawRef, card3.repository, ambiguousNumbers);
 }
 
 // src/mods/simian-space/views/inspector/parts/station-summary.ts
@@ -11104,7 +11104,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   const fromStationId = station?.id ?? null;
   const emptyLaneText = station?.presence === "blueprint-only" ? "Unavailable on this board." : "No cards match the filter.";
   const rowHeights = filtered.map(
-    (card2) => card2.waitReason !== null || card2.discrepancy !== null ? LANE_ROW_DETAIL_H : LANE_ROW_COMPACT_H
+    (card3) => card3.waitReason !== null || card3.discrepancy !== null ? LANE_ROW_DETAIL_H : LANE_ROW_COMPACT_H
   );
   let totalLaneHeight = 0;
   for (const h of rowHeights) totalLaneHeight += h;
@@ -11191,12 +11191,12 @@ function renderStationQueueList(input) {
       itemSizes: rowHeights,
       height: laneListHeight,
       handle: laneScrollHandle ?? null,
-      getKey: (card2) => card2.id,
+      getKey: (card3) => card3.id,
       onItemClick: (cardId, cx) => onSelectIssue(factoryId, cardId, fromStationId, cx),
       emptyZone: filtered.length === 0 ? buildEmptyZone() : null,
-      renderItem: (card2, index) => renderStationLaneRow({
+      renderItem: (card3, index) => renderStationLaneRow({
         t,
-        card: card2,
+        card: card3,
         rowHeight: rowHeights[index] ?? LANE_ROW_COMPACT_H,
         familyIdSet,
         zeroFamilyMatches,
@@ -11222,8 +11222,8 @@ function renderStationQueueSearch(t, queueSummaryText, laneSearchInput) {
 function countFamilyMatches(cards, familyIdSet) {
   if (familyIdSet === null) return 0;
   let count = 0;
-  for (const card2 of cards) {
-    if (familyIdSet.has(card2.id)) count += 1;
+  for (const card3 of cards) {
+    if (familyIdSet.has(card3.id)) count += 1;
   }
   return count;
 }
@@ -13168,7 +13168,7 @@ function buildPeerGridItems(props2, visiblePeers, hiddenPeers, showAllPeers, tot
     const selected = selection.kind === "body" && selection.bodyId === peer.id;
     const selectedMoonId = selection.kind === "body" ? selection.bodyId : null;
     const shuttleBetween = shuttleByPeerIdx.get(idx);
-    const card2 = renderPeerColumn(t, peer, {
+    const card3 = renderPeerColumn(t, peer, {
       frameSize: gridLayout.frameSize,
       cardWidth: gridLayout.cardWidth,
       compactCard: gridLayout.compactCard,
@@ -13190,7 +13190,7 @@ function buildPeerGridItems(props2, visiblePeers, hiddenPeers, showAllPeers, tot
       handlers
     });
     if (gridLayout.inlineShuttles && shuttleBetween) {
-      return h_flex51().items_center().gap(SPACE.s10).child(card2).child(
+      return h_flex51().items_center().gap(SPACE.s10).child(card3).child(
         renderShuttleLink({
           t,
           exchange: shuttleBetween,
@@ -13203,7 +13203,7 @@ function buildPeerGridItems(props2, visiblePeers, hiddenPeers, showAllPeers, tot
         })
       );
     }
-    return card2;
+    return card3;
   });
   return [
     ...cards,
@@ -14227,6 +14227,236 @@ function button2(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/simian-space/card.ts
+function card2(t) {
+  const {
+    colors: c,
+    density: { compact, regular },
+    space: s
+  } = t;
+  const rule = t.stroke.hairline;
+  const header = {
+    width: "full",
+    minHeight: regular.rowH,
+    padding: { x: regular.rowInsetX, y: s.s10 },
+    gap: s.s2,
+    bg: c.plate
+  };
+  const densities = {
+    compact: { minHeight: compact.rowH, padding: { x: compact.rowInsetX, y: s.s8 } }
+  };
+  const disabled = { textColor: c.disabled };
+  const line = { width: "full", minWidth: 0, truncate: "end" };
+  return {
+    root: {
+      base: {
+        width: "full",
+        bg: c.glass,
+        borderWidth: rule,
+        borderColor: c.rule,
+        radius: t.radius.none,
+        overflowHidden: true
+      }
+    },
+    art: {
+      base: {
+        width: "full",
+        height: regular.rowH * 3,
+        padding: 0,
+        overflowHidden: true,
+        bg: c.well
+      },
+      densities: { compact: { height: compact.rowH * 3 } }
+    },
+    identity: {
+      base: { ...header, borderWidth: { bottom: rule }, borderColor: c.rule },
+      densities,
+      variants: { interactive: { padding: 0 } }
+    },
+    selectTrigger: {
+      base: {
+        ...header,
+        cursor: "pointer",
+        hover: { bg: c.hover },
+        active: { bg: c.press }
+      },
+      densities,
+      states: {
+        selected: {
+          bg: c.selected,
+          hover: { bg: c.selectedHover },
+          edgeRules: { left: { width: t.stroke.strong, color: c.accent } }
+        },
+        focused: { focusRing: frame(t) },
+        busy: { cursor: "default", hover: null, active: null },
+        disabled: { ...disabled, cursor: "not-allowed" }
+      }
+    },
+    title: {
+      base: {
+        ...line,
+        fontFamily: HEADING_FONT2,
+        textSize: t.fontSize.title,
+        lineHeight: t.lineHeight.title,
+        textColor: c.foreground
+      },
+      states: { disabled }
+    },
+    subtitle: {
+      base: {
+        ...line,
+        fontFamily: HEADING_FONT2,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        textColor: c.soft
+      },
+      states: { disabled }
+    },
+    rows: {
+      base: {
+        width: "full",
+        padding: regular.rowInsetX,
+        gap: s.s8,
+        textColor: c.soft,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body
+      },
+      densities: { compact: { padding: compact.rowInsetX } }
+    },
+    footer: {
+      base: {
+        width: "full",
+        padding: { x: regular.rowInsetX, y: s.s8 },
+        gap: s.s8,
+        alignItems: "center",
+        justifyContent: "end",
+        borderWidth: { top: rule },
+        borderColor: c.rule
+      },
+      densities: { compact: { padding: { x: compact.rowInsetX, y: s.s6 } } }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/carousel.ts
+function carousel(t) {
+  const { colors: c, space: s, density: d } = t;
+  const regular = { width: 4 * s.s32 + s.s16, height: 2 * s.s32 + s.s16 };
+  const compact = { width: 3 * s.s32 + s.s16, height: 2 * s.s32 };
+  const centered = { alignItems: "center", justifyContent: "center" };
+  const caption = { textSize: t.fontSize.xs, lineHeight: t.lineHeight.sm };
+  const disabled = { textColor: c.disabled };
+  const hover = { bg: c.hover, textColor: c.foreground };
+  const active = { bg: c.press, textColor: c.foreground };
+  const arrow = (orientation) => ({
+    base: {
+      ...centered,
+      width: d.regular.discSize,
+      height: d.regular.discSize,
+      flexShrink: 0,
+      radius: t.radius.pill,
+      borderWidth: t.stroke.hairline,
+      borderColor: c.edge,
+      bg: c.plate,
+      textColor: c.soft,
+      glyph: { orientation, size: d.regular.indicator, color: c.soft },
+      cursor: "pointer",
+      hover: { ...hover, borderColor: c.foreground },
+      active
+    },
+    densities: {
+      compact: {
+        width: d.compact.discSize,
+        height: d.compact.discSize,
+        glyph: { size: d.compact.indicator }
+      }
+    },
+    states: {
+      focused: { focusRing: { ...frame(t), inset: 0 } },
+      disabled: {
+        ...disabled,
+        glyph: { color: c.disabled },
+        borderColor: c.rule,
+        cursor: "not-allowed"
+      }
+    }
+  });
+  return {
+    root: { base: { width: "full", gap: s.s6 }, densities: { compact: { gap: s.s4 } } },
+    controls: { base: { width: "full", gap: s.s8, alignItems: "center" } },
+    previous: arrow("left"),
+    next: arrow("right"),
+    viewport: { base: { flexGrow: 1, minWidth: 0, overflowHidden: true } },
+    track: { base: { gap: s.s8, alignItems: "stretch" } },
+    slide: {
+      base: {
+        position: "relative",
+        width: regular.width,
+        flexShrink: 0,
+        overflowHidden: true,
+        bg: c.plate,
+        cursor: "pointer",
+        hover,
+        active
+      },
+      densities: { compact: { width: compact.width } },
+      states: {
+        focused: { focusRing: frame(t) },
+        disabled: { cursor: "not-allowed" }
+      }
+    },
+    media: {
+      base: { ...regular, ...centered, ...caption, bg: c.well, overflowHidden: true },
+      densities: { compact },
+      variants: {
+        unavailable: {
+          textColor: c.unknown,
+          borderWidth: { bottom: t.stroke.hairline },
+          borderColor: c.rule,
+          padding: { x: s.s6 }
+        }
+      }
+    },
+    caption: {
+      base: {
+        position: "relative",
+        width: "full",
+        padding: { x: s.s8, y: s.s6 },
+        alignItems: "center",
+        fontFamily: HEADING_FONT2,
+        fontWeight: t.fontWeight.medium,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        textColor: c.soft,
+        truncate: true,
+        bg: c.plate,
+        hover,
+        active
+      },
+      densities: { compact: { padding: { x: s.s6, y: s.s4 }, textSize: t.fontSize.xs } },
+      states: {
+        selected: {
+          bg: c.selected,
+          textColor: c.foreground,
+          edgeRules: { bottom: { width: t.stroke.strong, color: c.accent } },
+          hover: { bg: c.selectedHover }
+        },
+        disabled: { ...disabled, bg: c.plate }
+      }
+    },
+    position: {
+      base: {
+        ...caption,
+        width: "full",
+        alignItems: "center",
+        justifyContent: "end",
+        textColor: c.soft
+      },
+      states: { disabled }
+    }
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/checkbox.ts
 function checkbox(t) {
   const { colors: c, density: d, space: s } = t;
@@ -14594,6 +14824,122 @@ function labelValue2(t) {
       states: secondary
     },
     spinner: pending(t)
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/list-item.ts
+function listItem2(t) {
+  const {
+    colors: c,
+    space: s,
+    density: { compact, regular }
+  } = t;
+  const row = { minHeight: regular.rowH, alignItems: "center", bg: c.plate };
+  const twoLines = {
+    "two-line-compact": { minHeight: compact.rowH + t.lineHeight.sm },
+    "two-line-regular": { minHeight: regular.rowH + t.lineHeight.sm }
+  };
+  const passive = { cursor: "default", hover: null, active: null };
+  const disabled = { textColor: c.disabled };
+  const selected = { bg: c.selected };
+  const fixed = { flexShrink: 0, alignItems: "center", justifyContent: "center" };
+  const glyph = (size) => ({ width: size, height: size, textSize: size, lineHeight: size });
+  const tones = {
+    accent: { textColor: c.accent },
+    warning: { textColor: c.warning },
+    danger: { textColor: c.danger },
+    success: { textColor: c.success },
+    info: { textColor: c.info }
+  };
+  return {
+    root: {
+      base: { ...row, width: "full" },
+      densities: { compact: { minHeight: compact.rowH } },
+      variants: twoLines,
+      states: { selected }
+    },
+    main: {
+      base: {
+        ...row,
+        flexGrow: 1,
+        minWidth: 0,
+        padding: { x: regular.rowInsetX },
+        gap: s.s8,
+        cursor: "pointer",
+        hover: { bg: c.hover },
+        active: { bg: c.press }
+      },
+      densities: { compact: { minHeight: compact.rowH, padding: { x: compact.rowInsetX } } },
+      variants: {
+        ...twoLines,
+        "passive-single": passive,
+        "passive-two-line-compact": { ...passive, ...twoLines["two-line-compact"] },
+        "passive-two-line-regular": { ...passive, ...twoLines["two-line-regular"] }
+      },
+      states: {
+        selected: { ...selected, edgeRules: { left: { width: t.stroke.strong, color: c.accent } } },
+        pressed: { bg: c.press },
+        focused: { focusRing: frame(t) },
+        busy: passive,
+        disabled: { ...disabled, cursor: "not-allowed" }
+      },
+      compoundStates: {
+        "single:selected": { hover: { bg: c.selectedHover } },
+        "two-line-compact:selected": { hover: { bg: c.selectedHover } },
+        "two-line-regular:selected": { hover: { bg: c.selectedHover } }
+      }
+    },
+    glyph: {
+      base: { ...fixed, ...glyph(regular.glyph), textColor: c.soft },
+      densities: { compact: glyph(compact.glyph) },
+      tones,
+      states: { disabled }
+    },
+    content: {
+      base: { minWidth: 0, flexGrow: 1, justifyContent: "center", gap: s.s2, overflowHidden: true }
+    },
+    title: {
+      base: {
+        width: "full",
+        minWidth: 0,
+        truncate: "end",
+        fontFamily: HEADING_FONT2,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body,
+        textColor: c.foreground
+      },
+      states: { disabled }
+    },
+    subtitle: {
+      base: {
+        width: "full",
+        minWidth: 0,
+        truncate: "end",
+        fontFamily: HEADING_FONT2,
+        textColor: c.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      variants: { start: { truncate: "start", fontFamily: READOUT_FONT } },
+      states: { disabled }
+    },
+    metadata: {
+      base: {
+        ...fixed,
+        justifyContent: "end",
+        gap: s.s4,
+        textColor: c.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm
+      },
+      tones,
+      states: { disabled }
+    },
+    spinner: pending(t),
+    trailingAction: {
+      base: { ...fixed, padding: { right: regular.rowInsetX } },
+      densities: { compact: { padding: { right: compact.rowInsetX } } }
+    }
   };
 }
 
@@ -15109,6 +15455,78 @@ function rating(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/simian-space/resizable.ts
+function resizable(t) {
+  const {
+    colors: c,
+    space: s,
+    density: { regular, compact }
+  } = t;
+  const pane = {
+    base: {
+      minWidth: 0,
+      minHeight: 0,
+      overflowHidden: true,
+      bg: c.plate,
+      padding: { x: regular.rowInsetX, y: s.s10 },
+      gap: s.s6,
+      textColor: c.soft,
+      textSize: t.fontSize.sm,
+      lineHeight: t.lineHeight.sm
+    },
+    densities: { compact: { padding: { x: compact.rowInsetX, y: s.s6 }, gap: s.s4 } },
+    variants: { horizontal: { width: 0 }, vertical: { height: 0 } }
+  };
+  const horizontal = (width) => ({ width, height: "full" });
+  const vertical = (height) => ({ height, width: "full" });
+  const pressed = { bg: c.accent };
+  return {
+    root: { base: { width: "full", height: "full", alignItems: "stretch", overflowHidden: true } },
+    firstPane: pane,
+    secondPane: pane,
+    handle: {
+      base: {
+        position: "relative",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        cursor: "pointer"
+      },
+      variants: {
+        "horizontal-compact": horizontal(compact.rowInsetX),
+        "horizontal-regular": horizontal(regular.rowInsetX),
+        "vertical-compact": vertical(compact.rowInsetX),
+        "vertical-regular": vertical(regular.rowInsetX)
+      },
+      states: {
+        focused: { focusRing: { ...frame(t), inset: 0 } },
+        disabled: { cursor: "not-allowed" }
+      }
+    },
+    line: {
+      base: { bg: c.edge, flexShrink: 0 },
+      variants: {
+        horizontal: horizontal(t.stroke.hairline),
+        vertical: vertical(t.stroke.hairline)
+      },
+      states: { disabled: { bg: c.rule } }
+    },
+    grip: {
+      base: { position: "absolute", bg: c.soft, radius: t.radius.pill },
+      variants: {
+        horizontal: { width: t.stroke.strong, height: s.s20 },
+        vertical: { height: t.stroke.strong, width: s.s20 }
+      },
+      states: {
+        highlighted: { bg: c.foreground },
+        active: pressed,
+        pressed,
+        disabled: { bg: c.disabled }
+      }
+    }
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/scroll-area.ts
 function scrollArea2(t) {
   const {
@@ -15458,6 +15876,108 @@ function spinner(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/simian-space/stepper.ts
+function stepper(t) {
+  const { colors: c, space: s, density: d } = t;
+  const edge = { width: t.stroke.strong, color: c.accent };
+  const disabled = { textColor: c.disabled };
+  const bright = { textColor: c.foreground };
+  const row = { gap: s.s4, alignItems: "center" };
+  const mark = (size, inset) => ({
+    width: size,
+    height: size,
+    margin: { left: inset }
+  });
+  const axis = (size, inset) => ({ left: inset + (size - t.stroke.hairline) / 2 });
+  return {
+    root: {
+      base: { width: "full", gap: s.s4, alignItems: "center" },
+      variants: { vertical: { gap: s.s2, alignItems: "stretch" } }
+    },
+    step: {
+      base: { ...row, flexShrink: 0 },
+      variants: { vertical: { width: "full" } }
+    },
+    trigger: {
+      base: {
+        ...row,
+        minHeight: d.regular.hitH,
+        padding: { right: s.s8, y: s.s6 },
+        bg: c.plate,
+        textColor: c.soft,
+        cursor: "pointer",
+        hover: { bg: c.hover, ...bright },
+        active: { bg: c.press, ...bright }
+      },
+      densities: { compact: { minHeight: d.compact.hitH, padding: { right: s.s6, y: s.s4 } } },
+      variants: { vertical: { width: "full" } },
+      states: {
+        checked: bright,
+        selected: {
+          ...bright,
+          bg: c.selected,
+          hover: { bg: c.selectedHover },
+          edgeRules: { bottom: edge }
+        },
+        focused: { focusRing: frame(t) },
+        disabled: { ...disabled, cursor: "not-allowed", bg: c.plate }
+      },
+      compoundStates: { "vertical:selected": { edgeRules: { bottom: null, left: edge } } }
+    },
+    mark: {
+      base: {
+        ...mark(s.s20, s.s8),
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        bg: c.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: c.edge,
+        radius: t.radius.pill,
+        textColor: c.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight
+      },
+      densities: { compact: { ...mark(s.s16, s.s6), textSize: t.fontSize.nano } },
+      states: {
+        checked: { bg: c.accent, textColor: c.well, borderColor: c.accent },
+        selected: { ...bright, borderColor: c.accent, borderWidth: t.stroke.strong },
+        disabled: { ...disabled, bg: c.well, borderColor: c.rule }
+      }
+    },
+    label: {
+      base: {
+        minWidth: 0,
+        textColor: c.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        truncate: true
+      },
+      states: { checked: bright, selected: bright, disabled }
+    },
+    description: {
+      base: {
+        textColor: c.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        truncate: true
+      },
+      states: { disabled }
+    },
+    connector: {
+      base: { bg: c.rule, height: t.stroke.hairline, minWidth: s.s8, flexGrow: 1 },
+      densities: { compact: { margin: axis(s.s16, s.s6) }, regular: { margin: axis(s.s20, s.s8) } },
+      variants: {
+        horizontal: { margin: 0 },
+        vertical: { width: t.stroke.hairline, minWidth: 0, height: s.s14, flexGrow: 0 }
+      },
+      states: { checked: { bg: c.accent }, disabled: { bg: c.rule } }
+    },
+    spinner: pending(t)
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/switch.ts
 function switchSkin(t) {
   const {
@@ -15744,6 +16264,122 @@ function tag(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/simian-space/timeline.ts
+function timeline(t) {
+  const {
+    colors: c,
+    space: s,
+    density: { regular, compact }
+  } = t;
+  const center = s.s8 + t.lineHeight.title / 2;
+  const compactCenter = s.s6 + t.lineHeight.sm / 2;
+  const offset = (mid, height) => ({ padding: { top: mid - height / 2 } });
+  const node = (size) => ({ width: size, height: size, lineHeight: size });
+  const disabled = { textColor: c.disabled };
+  return {
+    root: { base: { width: "full", gap: s.s4 } },
+    row: { base: { width: "full", alignItems: "stretch", gap: s.s8 } },
+    timestamp: {
+      base: {
+        ...offset(center, t.lineHeight.sm),
+        width: 2 * s.s32 + s.s24,
+        flexShrink: 0,
+        justifyContent: "end",
+        alignItems: "start",
+        textColor: c.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        truncate: true
+      },
+      densities: {
+        compact: { ...offset(compactCenter, t.lineHeight.sm), width: 2 * s.s32 + s.s16 }
+      },
+      variants: { unreported: { textColor: c.unknown } }
+    },
+    rail: {
+      base: { ...offset(center, s.s10), width: s.s10, alignItems: "center", flexShrink: 0 },
+      densities: { compact: { ...offset(compactCenter, s.s8), width: s.s8 } }
+    },
+    node: {
+      base: {
+        ...node(s.s10),
+        flexShrink: 0,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: c.soft,
+        radius: t.radius.pill,
+        textColor: c.well,
+        textSize: t.fontSize.nano
+      },
+      densities: { compact: node(s.s8) },
+      tones: {
+        accent: { bg: c.accent },
+        info: { bg: c.info },
+        success: { bg: c.success },
+        warning: { bg: c.warning },
+        danger: { bg: c.danger }
+      }
+    },
+    spine: {
+      base: {
+        width: t.stroke.hairline,
+        flexGrow: 1,
+        bg: c.rule,
+        margin: { bottom: -(s.s4 + center - s.s10 / 2) }
+      },
+      densities: { compact: { margin: { bottom: -(s.s4 + compactCenter - s.s8 / 2) } } }
+    },
+    entry: {
+      base: {
+        minWidth: 0,
+        flexGrow: 1,
+        padding: { x: regular.rowInsetX, y: s.s8 },
+        gap: s.s2,
+        bg: c.plate,
+        pendingIndicator: pending(t).base.pendingIndicator
+      },
+      densities: { compact: { padding: { x: compact.rowInsetX, y: s.s6 } } },
+      variants: {
+        interactive: { cursor: "pointer", hover: { bg: c.hover }, active: { bg: c.press } }
+      },
+      states: {
+        selected: {
+          bg: c.selected,
+          edgeRules: { left: { width: t.stroke.strong, color: c.accent } }
+        },
+        focused: { focusRing: frame(t) },
+        disabled: { cursor: "not-allowed" }
+      },
+      compoundStates: { "interactive:selected": { hover: { bg: c.selectedHover } } }
+    },
+    title: {
+      base: {
+        width: "full",
+        gap: s.s8,
+        alignItems: "center",
+        justifyContent: "between",
+        fontFamily: HEADING_FONT2,
+        textColor: c.foreground,
+        textSize: t.fontSize.title,
+        lineHeight: t.lineHeight.title,
+        truncate: true
+      },
+      densities: { compact: { textSize: t.fontSize.md, lineHeight: t.lineHeight.sm } },
+      states: { disabled }
+    },
+    detail: {
+      base: {
+        width: "full",
+        textColor: c.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: { compact: { textSize: t.fontSize.xs } },
+      states: { disabled }
+    }
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/toggle.ts
 function toggle(t) {
   const { colors: c, density: d, space: s } = t;
@@ -15994,7 +16630,13 @@ var SIMIAN_SPACE_SKIN = defineSkin({
     skeleton,
     spinner,
     "keyboard-hint": keyboardHint,
-    "scroll-area": scrollArea2
+    "scroll-area": scrollArea2,
+    card: card2,
+    "list-item": listItem2,
+    resizable,
+    carousel,
+    timeline,
+    stepper
   }
 });
 
@@ -27628,13 +28270,13 @@ var CARD_CATALOGUE_ENTRY = {
   id: "card",
   title: "Card",
   category: "basics",
-  summary: "Square glass surface with optional flush artwork, plate identity header, selectable cyan edge trigger, label-value rows, and ruled action footer.",
+  summary: "Group a title, details, and actions in one card.",
   parts: ["root", "art", "identity", "selectTrigger", "title", "subtitle", "rows", "footer"],
   scenes: [
     {
       id: "card-art-vs-plain",
-      title: "With Art vs Without Art",
-      description: "Edge-flush artwork above a plate title band paired beside a plain glass card without artwork.",
+      title: "Artwork",
+      description: "Compare a card with an image and one with just a title.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex58().id("scene-card-art-vs-plain").w_full().gap(tokens.space.s12).items_start().children([
@@ -27647,15 +28289,15 @@ var CARD_CATALOGUE_ENTRY = {
             rows: [
               { id: "status", label: "Status", value: "Nominal" },
               { id: "throughput", label: "Throughput", value: "1.8 GB/s" },
-              { id: "queue", label: "Queue Depth", value: "2" }
+              { id: "queue", label: "Queue depth", value: "2" }
             ]
           }),
           renderCard(ctx, {
             id: "sink-card-without-art",
-            title: "Local Build Cache",
-            subtitle: "No artwork · glass surface",
+            title: "Local build cache",
+            subtitle: "Last cleared yesterday",
             rows: [
-              { id: "hit-rate", label: "Hit Rate", value: "94%" },
+              { id: "hit-rate", label: "Hit rate", value: "94%" },
               { id: "storage", label: "Storage", value: "412 MB" },
               { id: "workers", label: "Workers", value: "6" }
             ]
@@ -27665,15 +28307,15 @@ var CARD_CATALOGUE_ENTRY = {
     },
     {
       id: "card-interactive-selected",
-      title: "Selected & Interactive Header",
-      description: "Selectable card headers expose a tab-stop button with a 2px cyan edge when selected, keeping focus framed inside the edge.",
+      title: "Header selection",
+      description: "Click a heading or press Enter or Space to toggle selection.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex49().id("scene-card-interactive-selected").w_full().gap(tokens.space.s10).children([
           renderCard(ctx, {
             id: "sink-card-selectable-rest",
-            title: "Standby Cluster",
-            subtitle: "Click, Enter, or Space to select",
+            title: "Standby cluster",
+            subtitle: "North region",
             selectable: true,
             defaultSelected: false,
             rows: [
@@ -27683,8 +28325,8 @@ var CARD_CATALOGUE_ENTRY = {
           }),
           renderCard(ctx, {
             id: "sink-card-selectable-active",
-            title: "Primary Cluster",
-            subtitle: "Selected header with cyan edge",
+            title: "Primary cluster",
+            subtitle: "Central region",
             selectable: true,
             defaultSelected: true,
             rows: [
@@ -27694,8 +28336,8 @@ var CARD_CATALOGUE_ENTRY = {
           }),
           renderCard(ctx, {
             id: "sink-card-selectable-focused",
-            title: "Focused Selected Cluster",
-            subtitle: "Warm focus frame inset inside cyan edge",
+            title: "Backup cluster",
+            subtitle: "South region",
             selectable: true,
             defaultSelected: true,
             focused: true,
@@ -27709,18 +28351,18 @@ var CARD_CATALOGUE_ENTRY = {
     },
     {
       id: "card-embedded-actions",
-      title: "Embedded Footer Actions",
-      description: "Interactive card with flush art and embedded footer buttons that own independent focus, hover, and press handlers without nested buttons.",
+      title: "Footer actions",
+      description: "The footer buttons work independently of the header.",
       render: (ctx) => renderCard(ctx, {
         id: "sink-card-embedded-actions",
         artSrc: "mods/simian-space/galaxy.webp",
         artAlt: "Deep field backdrop",
-        title: "Orbital Watchdog",
-        subtitle: "Interactive header + independent footer actions",
+        title: "Relay monitor",
+        subtitle: "Live status",
         selectable: true,
         defaultSelected: true,
         rows: [
-          { id: "agents", label: "Active Agents", value: "5" },
+          { id: "agents", label: "Active agents", value: "5" },
           { id: "uptime", label: "Uptime", value: "14h 22m" },
           { id: "alerts", label: "Alerts", value: "0" }
         ],
@@ -27749,18 +28391,18 @@ var CARD_CATALOGUE_ENTRY = {
     },
     {
       id: "card-density",
-      title: "Compact vs Regular Density",
-      description: "Independent compact (10px inset) and regular (12px inset) spacing across header, body rows, and ruled footer.",
+      title: "Card spacing",
+      description: "Compare the margins around the title, rows, and footer.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex58().id("scene-card-density").w_full().gap(tokens.space.s12).items_start().children([
           renderCard(ctx, {
             id: "sink-card-compact",
-            title: "Compact Telemetry",
-            subtitle: "10px inset",
+            title: "Compact view",
+            subtitle: "10 px inset",
             density: "compact",
             rows: [
-              { id: "frames", label: "Frame Time", value: "4.1 ms" },
+              { id: "frames", label: "Frame time", value: "4.1 ms" },
               { id: "memory", label: "Heap", value: "62 MB" }
             ],
             footerZone: renderButton(ctx, {
@@ -27772,11 +28414,11 @@ var CARD_CATALOGUE_ENTRY = {
           }),
           renderCard(ctx, {
             id: "sink-card-regular",
-            title: "Regular Telemetry",
-            subtitle: "12px inset",
+            title: "Regular view",
+            subtitle: "12 px inset",
             density: "regular",
             rows: [
-              { id: "frames", label: "Frame Time", value: "4.1 ms" },
+              { id: "frames", label: "Frame time", value: "4.1 ms" },
               { id: "memory", label: "Heap", value: "62 MB" }
             ],
             footerZone: renderButton(ctx, {
@@ -28074,32 +28716,32 @@ var GALLERY_SLIDES = [
     id: "galaxy",
     caption: "Outer Rim",
     src: "mods/simian-space/galaxy.webp",
-    ariaLabel: "Outer Rim, 1 of 4"
+    ariaLabel: "Outer Rim"
   },
   {
     id: "planet-0",
     caption: "Kepler Basin",
     src: "mods/simian-space/planet-0.webp",
-    ariaLabel: "Kepler Basin, 2 of 4"
+    ariaLabel: "Kepler Basin"
   },
   {
     id: "planet-1",
     caption: "Verdant Orbit",
     src: "mods/simian-space/planet-1.webp",
-    ariaLabel: "Verdant Orbit, 3 of 4"
+    ariaLabel: "Verdant Orbit"
   },
   {
     id: "planet-2",
     caption: "Basalt Frontier",
     src: "mods/simian-space/planet-2.webp",
-    ariaLabel: "Basalt Frontier, 4 of 4"
+    ariaLabel: "Basalt Frontier"
   }
 ];
 var CAROUSEL_CATALOGUE_ENTRY = {
   id: "carousel",
   title: "Carousel",
   category: "basics",
-  summary: "Bounded landscape slide gallery with outside disc arrows, roving keyboard navigation across slides, cyan selected caption edges, and an end-aligned position readout.",
+  summary: "Browse images one slide at a time.",
   parts: [
     "root",
     "controls",
@@ -28115,8 +28757,8 @@ var CAROUSEL_CATALOGUE_ENTRY = {
   scenes: [
     {
       id: "carousel-interactive-gallery",
-      title: "Interactive Multi-Slide Gallery",
-      description: "Landscape slides with real galaxy and planet art, cyan selected caption edge preserved through hover, outside disc arrows, and compact versus regular density.",
+      title: "Gallery",
+      description: "Choose a slide. The cyan line stays under its title as you browse.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex50().id("scene-carousel-gallery").gap(tokens.space.s12).w_full().children([
@@ -28125,22 +28767,22 @@ var CAROUSEL_CATALOGUE_ENTRY = {
             label: "Sector imagery",
             defaultIndex: 1,
             density: "regular",
-            items: GALLERY_SLIDES
+            items: GALLERY_SLIDES.slice(0, 2)
           }),
           renderCarousel(ctx, {
             id: "sink-carousel-compact",
             label: "Compact sector imagery",
             defaultIndex: 0,
             density: "compact",
-            items: GALLERY_SLIDES.slice(0, 3)
+            items: GALLERY_SLIDES.slice(2)
           })
         ]);
       }
     },
     {
       id: "carousel-boundaries-and-single",
-      title: "Single Item & Last-Page Boundary",
-      description: "Verifies disabled previous and next disc arrows on a single-item collection and the disabled next arrow on the last slide with a reserved focus frame.",
+      title: "First and last slides",
+      description: "Compare the arrows for a single image and the last image in a set.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex50().id("scene-carousel-boundaries").gap(tokens.space.s12).w_full().children([
@@ -28158,13 +28800,8 @@ var CAROUSEL_CATALOGUE_ENTRY = {
           renderCarousel(ctx, {
             id: "sink-carousel-last",
             label: "Last-page boundary",
-            defaultIndex: 2,
+            defaultIndex: 1,
             items: [
-              {
-                id: "bound-galaxy",
-                caption: "Outer Rim",
-                src: "mods/simian-space/galaxy.webp"
-              },
               {
                 id: "bound-planet-0",
                 caption: "Kepler Basin",
@@ -28183,18 +28820,13 @@ var CAROUSEL_CATALOGUE_ENTRY = {
     },
     {
       id: "carousel-unavailable-image",
-      title: "Unavailable Image Fallback",
-      description: "Slides with a null source or failed image render a clean recessed placeholder while preserving selection and caption readability.",
+      title: "Missing images",
+      description: "The title and position remain visible when an image is unavailable.",
       render: (ctx) => renderCarousel(ctx, {
         id: "sink-carousel-unavailable",
         label: "Survey imagery with missing frames",
         defaultIndex: 1,
         items: [
-          {
-            id: "ready-galaxy",
-            caption: "Outer Rim",
-            src: "mods/simian-space/galaxy.webp"
-          },
           {
             id: "missing-null",
             caption: "Signal Lost",
@@ -30101,7 +30733,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
   id: "list-item",
   title: "List Item",
   category: "basics",
-  summary: "Single-line (32/40) and two-line (48/56) selectable or passive row with leading glyph, opposite-end truncation, trailing metadata, and separate action target.",
+  summary: "Show a title, a value, and an optional action in one row.",
   parts: [
     "root",
     "main",
@@ -30116,14 +30748,14 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
   scenes: [
     {
       id: "list-item-selection-warning",
-      title: "Selection, Warning, and Trailing Actions",
-      description: "Selection keeps its 2px accent left rule alongside a warning mark, focus frame, pending indicator, and separate trailing action.",
+      title: "Selection and actions",
+      description: "Select the storage row or use Inspect. The first row also shows a warning.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex58().id("scene-list-item-selection-warning").w_full().gap(tokens.space.s2).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderListItem(ctx, {
             id: "sink-li-selected-warning",
-            title: "Orbital Telemetry Relay",
+            title: "Telemetry relay",
             subtitle: "Signal drift detected in sector four",
             glyphText: "◆",
             metadata: "!",
@@ -30133,8 +30765,8 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
           }),
           renderListItem(ctx, {
             id: "sink-li-selectable-action",
-            title: "Storage Indexer",
-            subtitle: "Click row to toggle selection, or press Inspect independently",
+            title: "Storage indexer",
+            subtitle: "Select this row or inspect it separately.",
             glyphText: "●",
             metadata: "18 ms",
             selectable: true,
@@ -30148,7 +30780,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
           }),
           renderListItem(ctx, {
             id: "sink-li-selected-focused",
-            title: "Active Session Target",
+            title: "Current session",
             glyphText: "▸",
             metadata: "Online",
             metadataTone: "success",
@@ -30158,7 +30790,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
           }),
           renderListItem(ctx, {
             id: "sink-li-pending",
-            title: "Synchronizing Workspace Manifest",
+            title: "Syncing workspace",
             glyphText: "◎",
             metadata: "42%",
             pending: true,
@@ -30169,15 +30801,15 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
     },
     {
       id: "list-item-truncation",
-      title: "Opposite-End Truncation",
-      description: "A narrow row clips the long title at the end and the long file path at the start so opposite ends remain readable.",
+      title: "Long text",
+      description: "The title keeps its beginning. The path keeps the file name.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const narrowWidth = tokens.space.s32 * 8;
         return div88().id("scene-list-item-truncation").w(narrowWidth).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderListItem(ctx, {
             id: "sink-li-narrow-path",
-            title: "Station Inspector Diagnostics Overview and Telemetry Summary",
+            title: "Station diagnostics and recent signal readings",
             subtitle: "/workspace/projects/simian-space/src/views/inspector/station.ts",
             subtitleTruncate: "start",
             glyphText: "▸",
@@ -30188,8 +30820,8 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
           }),
           renderListItem(ctx, {
             id: "sink-li-narrow-end-subtitle",
-            title: "Standard Description Row With Long Title Text",
-            subtitle: "Secondary caption text that clips cleanly at the trailing edge",
+            title: "Storage index and replication report",
+            subtitle: "Last updated after the overnight storage check.",
             subtitleTruncate: "end",
             glyphText: "●",
             metadata: "TS",
@@ -30200,14 +30832,14 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
     },
     {
       id: "list-item-densities",
-      title: "Single-Line vs Two-Line Densities",
-      description: "Compares compact (32/48) and regular (40/56) rows across single-line and two-line layouts.",
+      title: "Row height",
+      description: "Compare one and two lines at both densities.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex58().id("scene-list-item-densities").w_full().gap(tokens.space.s4).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderListItem(ctx, {
             id: "sink-li-single-compact",
-            title: "Single-line compact row (32px)",
+            title: "Compact",
             glyphText: "●",
             metadata: "32",
             density: "compact",
@@ -30215,7 +30847,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
           }),
           renderListItem(ctx, {
             id: "sink-li-single-regular",
-            title: "Single-line regular row (40px)",
+            title: "Regular",
             glyphText: "●",
             metadata: "40",
             density: "regular",
@@ -30223,8 +30855,8 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
           }),
           renderListItem(ctx, {
             id: "sink-li-two-line-compact",
-            title: "Two-line compact row (48px)",
-            subtitle: "Soft caption inside compact density",
+            title: "Compact",
+            subtitle: "With a caption",
             glyphText: "◆",
             metadata: "48",
             density: "compact",
@@ -30232,8 +30864,8 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
           }),
           renderListItem(ctx, {
             id: "sink-li-two-line-regular",
-            title: "Two-line regular row (56px)",
-            subtitle: "Soft caption inside regular density",
+            title: "Regular",
+            subtitle: "With a caption",
             glyphText: "◆",
             metadata: "56",
             density: "regular",
@@ -30244,20 +30876,20 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
     },
     {
       id: "list-item-passive-disabled",
-      title: "Passive and Disabled Rows",
-      description: "Passive rows stay non-focusable without hover fills, and disabled rows dim ink while keeping metadata values and selection markers intact.",
+      title: "Passive and disabled rows",
+      description: "The summary is read-only. Disabled rows keep their values.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex58().id("scene-list-item-passive-disabled").w_full().gap(tokens.space.s2).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).children([
           renderListItem(ctx, {
             id: "sink-li-passive",
-            title: "Static Summary Row",
-            subtitle: "Informational row without activation",
+            title: "Version",
+            subtitle: "Installed locally",
             metadata: "v2.4"
           }),
           renderListItem(ctx, {
             id: "sink-li-disabled",
-            title: "Archived Worker",
+            title: "Archived worker",
             subtitle: "Unavailable while offline",
             glyphText: "○",
             metadata: "42 jobs",
@@ -30266,7 +30898,7 @@ var LIST_ITEM_CATALOGUE_ENTRY = {
           }),
           renderListItem(ctx, {
             id: "sink-li-disabled-selected",
-            title: "Locked Selection Row",
+            title: "Locked selection",
             glyphText: "◆",
             metadata: "!",
             metadataTone: "warning",
@@ -33001,13 +33633,13 @@ var RESIZABLE_CATALOGUE_ENTRY = {
   id: "resizable",
   title: "Resizable",
   category: "basics",
-  summary: "Adjustable horizontal or vertical split panes with a 1px divider centered in a 10px or 12px hit strip, centered grip states, keyboard stepping, and pointer drag.",
+  summary: "Adjust how much space each pane uses.",
   parts: ["root", "firstPane", "handle", "line", "grip", "secondPane"],
   scenes: [
     {
       id: "resizable-orientations",
-      title: "Horizontal & Vertical Split Panes",
-      description: "Interactive horizontal (ArrowLeft, ArrowRight, Home, End, and Enter) and vertical (ArrowUp, ArrowDown, Home, End, and Enter) split panes with drag handles.",
+      title: "Split direction",
+      description: "Drag the divider or use the arrow keys. Press Enter to reset.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const horizontalH = tokens.space.s32 * 4;
@@ -33022,16 +33654,8 @@ var RESIZABLE_CATALOGUE_ENTRY = {
               orientation: "horizontal",
               defaultRatio: 0.45,
               ariaLabel: "Resize inspector and detail panes",
-              firstPane: paneBody(
-                tokens,
-                "Navigation",
-                "Use ArrowLeft, ArrowRight, Home, End, Enter, or drag the 2x20 grip."
-              ),
-              secondPane: paneBody(
-                tokens,
-                "Workspace Detail",
-                "Adjacent pane grows and shrinks cleanly while the divider stays legible."
-              )
+              firstPane: paneBody(tokens, "Navigation", "Use Left and Right."),
+              secondPane: paneBody(tokens, "Workspace", "Double-click to reset.")
             })
           ),
           frameSplit(
@@ -33043,16 +33667,8 @@ var RESIZABLE_CATALOGUE_ENTRY = {
               orientation: "vertical",
               defaultRatio: 0.5,
               ariaLabel: "Resize editor and output panes",
-              firstPane: paneBody(
-                tokens,
-                "Primary Output",
-                "Vertical split uses a 20x2 grip with ArrowUp, ArrowDown, Home, End, and Enter."
-              ),
-              secondPane: paneBody(
-                tokens,
-                "Diagnostics Stream",
-                "Bottom pane retains padding and clipping across all split positions."
-              )
+              firstPane: paneBody(tokens, "Output", "Use Up and Down."),
+              secondPane: paneBody(tokens, "Diagnostics", "No warnings.")
             })
           )
         ]);
@@ -33060,8 +33676,8 @@ var RESIZABLE_CATALOGUE_ENTRY = {
     },
     {
       id: "resizable-bounds",
-      title: "Min & Max Bounds Legibility",
-      description: "Minimum (20%) and maximum (80%) ratio bounds keep the divider visible and prevent the centered grip from covering pane text.",
+      title: "Limits",
+      description: "Compare the same panes at each end of the range.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const boxH = tokens.space.s32 * 3 + tokens.space.s16;
@@ -33077,16 +33693,8 @@ var RESIZABLE_CATALOGUE_ENTRY = {
               minRatio: 0.2,
               maxRatio: 0.8,
               ariaLabel: "Minimum bound split",
-              firstPane: paneBody(
-                tokens,
-                "Min 20% Pane",
-                "Inset text stays clear of the divider hit strip."
-              ),
-              secondPane: paneBody(
-                tokens,
-                "Expanded 80% Pane",
-                "Grip remains centered inside its own 12px hit strip without covering text."
-              )
+              firstPane: paneBody(tokens, "Files", "20%"),
+              secondPane: paneBody(tokens, "Editor", "80%")
             })
           ),
           frameSplit(
@@ -33100,16 +33708,8 @@ var RESIZABLE_CATALOGUE_ENTRY = {
               minRatio: 0.2,
               maxRatio: 0.8,
               ariaLabel: "Maximum bound split",
-              firstPane: paneBody(
-                tokens,
-                "Expanded 80% Pane",
-                "Longer content clips cleanly inside the pane bounds before the divider."
-              ),
-              secondPane: paneBody(
-                tokens,
-                "Max 20% Trailing Pane",
-                "Divider stays crisp and clear of trailing copy."
-              )
+              firstPane: paneBody(tokens, "Files", "80%"),
+              secondPane: paneBody(tokens, "Editor", "20%")
             })
           )
         ]);
@@ -33117,8 +33717,8 @@ var RESIZABLE_CATALOGUE_ENTRY = {
     },
     {
       id: "resizable-states",
-      title: "Focused, Active & Disabled Handles",
-      description: "Warm focus frame outlines the handle only, active drag tints the grip cyan, and disabled state mutes the divider and handle.",
+      title: "Handle states",
+      description: "Compare keyboard focus, dragging, and a locked split.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const boxH = tokens.space.s32 * 3;
@@ -33132,16 +33732,8 @@ var RESIZABLE_CATALOGUE_ENTRY = {
               defaultRatio: 0.5,
               focused: true,
               ariaLabel: "Focused divider handle",
-              firstPane: paneBody(
-                tokens,
-                "Focused Handle",
-                "Warm focus frame wraps handle only."
-              ),
-              secondPane: paneBody(
-                tokens,
-                "Adjacent Pane",
-                "Panes remain unframed during focus."
-              )
+              firstPane: paneBody(tokens, "Focused", "Try the arrow keys."),
+              secondPane: paneBody(tokens, "Preview", "Ready")
             })
           ),
           frameSplit(
@@ -33153,12 +33745,8 @@ var RESIZABLE_CATALOGUE_ENTRY = {
               defaultRatio: 0.5,
               pressed: true,
               ariaLabel: "Active dragging divider handle",
-              firstPane: paneBody(
-                tokens,
-                "Active Press",
-                "Grip shifts to accent cyan during drag."
-              ),
-              secondPane: paneBody(tokens, "Live Target", "Ratio tracks pointer movement.")
+              firstPane: paneBody(tokens, "Dragging", "Move the divider."),
+              secondPane: paneBody(tokens, "Preview", "Updating")
             })
           ),
           frameSplit(
@@ -33170,12 +33758,8 @@ var RESIZABLE_CATALOGUE_ENTRY = {
               defaultRatio: 0.5,
               disabled: true,
               ariaLabel: "Disabled divider handle",
-              firstPane: paneBody(
-                tokens,
-                "Disabled Split",
-                "Muted divider and non-interactive grip."
-              ),
-              secondPane: paneBody(tokens, "Locked Layout", "Preserves current pane ratio.")
+              firstPane: paneBody(tokens, "Locked", "Resizing is off."),
+              secondPane: paneBody(tokens, "Preview", "Paused")
             })
           )
         ]);
@@ -33183,8 +33767,8 @@ var RESIZABLE_CATALOGUE_ENTRY = {
     },
     {
       id: "resizable-density",
-      title: "Compact vs Regular Density",
-      description: "Compares the 10px compact hit strip and insets against the 12px regular hit strip and insets.",
+      title: "Compact and regular",
+      description: "Compare the space around each divider.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const boxH = tokens.space.s32 * 3;
@@ -33198,16 +33782,8 @@ var RESIZABLE_CATALOGUE_ENTRY = {
               density: "compact",
               defaultRatio: 0.5,
               ariaLabel: "Compact split panes",
-              firstPane: paneBody(
-                tokens,
-                "Compact (10px hit strip)",
-                "Compact 10px pane insets."
-              ),
-              secondPane: paneBody(
-                tokens,
-                "Compact Trailing",
-                "Centered 1px rule and 2x20 grip."
-              )
+              firstPane: paneBody(tokens, "Compact", "10 px handle"),
+              secondPane: paneBody(tokens, "Preview", "10 px inset")
             })
           ),
           frameSplit(
@@ -33219,16 +33795,8 @@ var RESIZABLE_CATALOGUE_ENTRY = {
               density: "regular",
               defaultRatio: 0.5,
               ariaLabel: "Regular split panes",
-              firstPane: paneBody(
-                tokens,
-                "Regular (12px hit strip)",
-                "Regular 12px pane insets."
-              ),
-              secondPane: paneBody(
-                tokens,
-                "Regular Trailing",
-                "Centered 1px rule and 2x20 grip."
-              )
+              firstPane: paneBody(tokens, "Regular", "12 px handle"),
+              secondPane: paneBody(tokens, "Preview", "12 px inset")
             })
           )
         ]);
@@ -33241,7 +33809,7 @@ function frameSplit(t, id, height, content) {
 }
 function paneBody(t, title, detail) {
   return v_flex66().w_full().gap(t.space.s4).children([
-    div99().truncate().text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(title),
+    div99().truncate().font_family(HEADING_FONT2).text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(title),
     div99().text_size(t.fontSize.xs).text_color(t.colors.soft).child(detail)
   ]);
 }
@@ -35228,13 +35796,13 @@ var STEPPER_CATALOGUE_ENTRY = {
   id: "stepper",
   title: "Stepper",
   category: "basics",
-  summary: "Discrete stage progress across complete, current, upcoming, and locked steps with 1px rule connectors and optional roving-focus interaction.",
+  summary: "Show progress through a series of steps.",
   parts: ["root", "step", "trigger", "mark", "label", "description", "connector", "spinner"],
   scenes: [
     {
       id: "stepper-stages-and-interactive",
-      title: "Completed, Current, Upcoming, and Locked Stages",
-      description: "Passive stage summary beside an interactive roving-focus stepper where unlocked stages can be selected while locked stages stay skipped.",
+      title: "Step selection",
+      description: "Select an unlocked step in the second row. A check marks each completed step.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex74().id("scene-stepper-stages").gap(tokens.space.s12).w_full().children([
@@ -35244,9 +35812,8 @@ var STEPPER_CATALOGUE_ENTRY = {
             value: "verify",
             steps: [
               { id: "draft", label: "Draft" },
-              { id: "review", label: "Review" },
               { id: "verify", label: "Verify", pending: true },
-              { id: "publish", label: "Publish" },
+              { id: "publish", label: "Ship" },
               { id: "archive", label: "Archive", locked: true }
             ]
           }),
@@ -35256,9 +35823,9 @@ var STEPPER_CATALOGUE_ENTRY = {
             interactive: true,
             defaultValue: "configure",
             steps: [
-              { id: "connect", label: "Connect" },
-              { id: "configure", label: "Configure", focused: true },
-              { id: "validate", label: "Validate" },
+              { id: "connect", label: "Link" },
+              { id: "configure", label: "Setup", focused: true },
+              { id: "validate", label: "Test" },
               { id: "deploy", label: "Deploy", locked: true, tooltip: "Requires validation" }
             ]
           })
@@ -35267,8 +35834,8 @@ var STEPPER_CATALOGUE_ENTRY = {
     },
     {
       id: "stepper-vertical-and-compact",
-      title: "Vertical Orientation & Compact Density",
-      description: "Vertical stage progression with descriptions alongside a compact 16px-mark horizontal strip.",
+      title: "Layout and density",
+      description: "Compare a compact row with a vertical list that includes step details.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex74().id("scene-stepper-orientations").gap(tokens.space.s12).w_full().children([
@@ -35294,11 +35861,11 @@ var STEPPER_CATALOGUE_ENTRY = {
               {
                 id: "prepare",
                 label: "Prepare workspace",
-                description: "Clean branch and linked dependencies"
+                description: "Branch and dependencies ready"
               },
               {
                 id: "audit",
-                label: "Run verification gate",
+                label: "Run checks",
                 description: "Lint, typecheck, and unit tests",
                 pending: true
               },
@@ -36680,21 +37247,21 @@ var INSPECTABLE_EVENTS = [
     value: "boot",
     timestamp: "14:00",
     title: "Telemetry link established",
-    detail: "Primary relay synchronized across four active nodes.",
+    detail: "Four nodes connected.",
     tone: "success"
   },
   {
     value: "sync-a",
     timestamp: "14:02",
     title: "Sector checksum verified",
-    detail: "First of two same-time events recorded without an invented interval.",
+    detail: "All sectors passed.",
     tone: "info"
   },
   {
     value: "sync-b",
     timestamp: "14:02",
-    title: "Thermal threshold advisory",
-    detail: "Second event sharing timestamp 14:02 while preserving source order.",
+    title: "Temperature above limit",
+    detail: "Cooling fan started.",
     tone: "warning",
     focused: true
   },
@@ -36702,15 +37269,15 @@ var INSPECTABLE_EVENTS = [
     value: "archived",
     timestamp: "14:05",
     title: "Manual override locked",
-    detail: "Disabled entry skipped by vertical ArrowUp, ArrowDown, Home, and End navigation.",
+    detail: "Only operators can unlock this control.",
     tone: "danger",
     disabled: true
   },
   {
     value: "unreported",
     timestamp: null,
-    title: "Unattributed signal packet",
-    detail: "Final entry renders Not reported in unknown ink with zero spine extending below it.",
+    title: "Signal received",
+    detail: "The relay sent no timestamp.",
     tone: "neutral"
   }
 ];
@@ -36719,7 +37286,7 @@ var DENSITY_EVENTS = [
     value: "d1",
     timestamp: "09:15",
     title: "Snapshot queued",
-    detail: "Awaiting worker confirmation.",
+    detail: "Waiting for a worker.",
     tone: "accent",
     pending: true
   },
@@ -36727,7 +37294,7 @@ var DENSITY_EVENTS = [
     value: "d2",
     timestamp: "09:15",
     title: "Manifest sealed",
-    detail: "Same-time follow-up entry.",
+    detail: "All files accounted for.",
     tone: "success"
   },
   {
@@ -36741,16 +37308,16 @@ var TIMELINE_CATALOGUE_ENTRY = {
   id: "timeline",
   title: "Timeline",
   category: "basics",
-  summary: "Ordered event reader with an aligned timestamp column, single hairline spine terminating at the final entry, tone-coded symbol nodes, and selectable or passive entry plates.",
+  summary: "Follow events in the order they arrived.",
   parts: ["root", "row", "timestamp", "rail", "node", "spine", "entry", "title", "detail"],
   scenes: [
     {
       id: "timeline-inspectable",
-      title: "Inspectable Events, Same-Time Entries & Unreported Time",
-      description: "Selectable timeline with tone nodes, two 14:02 same-time events, a disabled entry, cyan selected left edge rule, and a final Not reported entry with no trailing spine.",
+      title: "Event history",
+      description: "Select an event. Two share a time, and the last has no timestamp.",
       render: (ctx) => renderTimeline(ctx, {
         id: "sink-timeline-inspectable",
-        label: "Inspectable mission events",
+        label: "Relay events",
         selectable: true,
         defaultValue: "sync-b",
         items: INSPECTABLE_EVENTS
@@ -36758,8 +37325,8 @@ var TIMELINE_CATALOGUE_ENTRY = {
     },
     {
       id: "timeline-passive",
-      title: "Passive Read-Only Stream",
-      description: "Non-selectable timeline rendering quiet plates without pointer affordances or tab stops, omitting empty detail slots cleanly.",
+      title: "Read-only history",
+      description: "Review the log without selecting an entry.",
       render: (ctx) => renderTimeline(ctx, {
         id: "sink-timeline-passive",
         label: "Read-only audit stream",
@@ -36775,7 +37342,7 @@ var TIMELINE_CATALOGUE_ENTRY = {
             value: "p2",
             timestamp: null,
             title: "Legacy migration marker",
-            detail: "Timestamp omitted by upstream source.",
+            detail: "The source omitted the time.",
             tone: "neutral"
           }
         ]
@@ -36783,8 +37350,8 @@ var TIMELINE_CATALOGUE_ENTRY = {
     },
     {
       id: "timeline-density",
-      title: "Compact vs Regular Density",
-      description: "Compares 8px compact and 10px regular nodes, aligned timestamp widths, and compact versus regular plate padding.",
+      title: "Compact and regular",
+      description: "Compare the spacing of the same three events.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex78().id("scene-timeline-density").gap(tokens.space.s16).w_full().children([
@@ -45079,9 +45646,9 @@ function placeItemsIntoCards(rawItems, boardStationByExactStatus, stationById) {
 function linkParentChildCards(cards) {
   const childrenByParent = /* @__PURE__ */ new Map();
   const childSetByParent = /* @__PURE__ */ new Map();
-  for (const card2 of cards) {
-    const parentKey = cardParentKey(card2);
-    const childKey = cardIdentityKey(card2);
+  for (const card3 of cards) {
+    const parentKey = cardParentKey(card3);
+    const childKey = cardIdentityKey(card3);
     if (parentKey === null || childKey === null || childKey === parentKey) continue;
     let list = childrenByParent.get(parentKey);
     let seen = childSetByParent.get(parentKey);
@@ -45096,15 +45663,15 @@ function linkParentChildCards(cards) {
       list.push(childKey);
     }
   }
-  for (const card2 of cards) {
-    const selfKey = cardIdentityKey(card2);
+  for (const card3 of cards) {
+    const selfKey = cardIdentityKey(card3);
     if (selfKey !== null) {
       const linked = childrenByParent.get(selfKey);
       if (linked) {
-        card2.childKeys = [...linked];
+        card3.childKeys = [...linked];
       }
     }
-    card2.isParent = card2.childKeys.length > 0 || card2.childrenReported !== null && card2.childrenReported > 0;
+    card3.isParent = card3.childKeys.length > 0 || card3.childrenReported !== null && card3.childrenReported > 0;
   }
 }
 function buildFactoryPhases(blueprint, stations) {
@@ -45154,8 +45721,8 @@ function summarizeFactoryTotals(stations, cards, blueprintOnlyLabels, boardOnlyL
     }
   }
   let discrepancyCount = 0;
-  for (const card2 of cards) {
-    if (card2.discrepancy !== null) {
+  for (const card3 of cards) {
+    if (card3.discrepancy !== null) {
       discrepancyCount += 1;
     }
   }
@@ -45264,8 +45831,8 @@ function deriveFactoryId(boardUrl, boardTitle) {
 }
 function deriveRepository(cards, boardUrl, boardTitle) {
   const repos = /* @__PURE__ */ new Set();
-  for (const card2 of cards) {
-    const repo = card2.repository ?? (card2.url !== null ? extractRepoFromUrl(card2.url) : null);
+  for (const card3 of cards) {
+    const repo = card3.repository ?? (card3.url !== null ? extractRepoFromUrl(card3.url) : null);
     if (repo !== null) {
       repos.add(repo);
     }
@@ -46641,9 +47208,9 @@ function buildSynthetic100Factory(nowMs) {
     stations.filter((station) => station.role === "decision").map((station) => station.id)
   );
   const decisionCount = builder.cards.filter(
-    (card2) => card2.stationId !== null && decisionStationIds.has(card2.stationId)
+    (card3) => card3.stationId !== null && decisionStationIds.has(card3.stationId)
   ).length;
-  const discrepancyCount = builder.cards.filter((card2) => card2.discrepancy !== null).length;
+  const discrepancyCount = builder.cards.filter((card3) => card3.discrepancy !== null).length;
   return {
     factory: {
       id: "fac-nebula",
@@ -46689,7 +47256,7 @@ function createCardBuilder(nowMs) {
     }
     const prNumber = spec.prNumber ?? null;
     const parentNumber = spec.parentNumber ?? null;
-    const card2 = {
+    const card3 = {
       id: `iss-${num}`,
       itemType: "issue",
       repository: DEMO_REPO,
@@ -46718,8 +47285,8 @@ function createCardBuilder(nowMs) {
       url: `https://github.com/example/nebula-factory/issues/${num}`,
       latestEvidence: spec.evidence ?? null
     };
-    cards.push(card2);
-    return card2;
+    cards.push(card3);
+    return card3;
   };
   return { epicNumber, cards, epicChildKeys, pushCard };
 }
@@ -47002,12 +47569,12 @@ function addDecisionParkedAndDoneCards(builder) {
   return unclassifiedCardIds;
 }
 function buildStations(cards) {
-  const byStation = (stationId) => cards.filter((card2) => card2.stationId === stationId).map((card2) => card2.id);
+  const byStation = (stationId) => cards.filter((card3) => card3.stationId === stationId).map((card3) => card3.id);
   const oldestPlacedAt = (stationId) => {
     let oldest = null;
-    for (const card2 of cards) {
-      if (card2.stationId !== stationId || card2.placedAtMs === null) continue;
-      if (oldest === null || card2.placedAtMs < oldest) oldest = card2.placedAtMs;
+    for (const card3 of cards) {
+      if (card3.stationId !== stationId || card3.placedAtMs === null) continue;
+      if (oldest === null || card3.placedAtMs < oldest) oldest = card3.placedAtMs;
     }
     return oldest;
   };
@@ -47966,14 +48533,14 @@ function buildDemoSnapshot(nowMs) {
   };
 }
 function wireBodyCardAssignments(factoryId, assignments) {
-  for (const [body, card2] of assignments) {
-    body.cardKey = cardIdentityKey(card2);
-    body.cardNumber = card2.number;
-    body.cardTitle = card2.title;
+  for (const [body, card3] of assignments) {
+    body.cardKey = cardIdentityKey(card3);
+    body.cardNumber = card3.number;
+    body.cardTitle = card3.title;
     body.factoryId = factoryId;
-    card2.bodyId = body.id;
-    card2.seatLabel = body.label;
-    card2.worktreePath = body.cwd;
+    card3.bodyId = body.id;
+    card3.seatLabel = body.label;
+    card3.worktreePath = body.cwd;
   }
 }
 function attachPlanetMoonIds(bodies) {

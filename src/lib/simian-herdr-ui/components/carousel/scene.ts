@@ -16,25 +16,25 @@ const GALLERY_SLIDES: readonly CarouselSlideInput[] = [
     id: 'galaxy',
     caption: 'Outer Rim',
     src: 'mods/simian-space/galaxy.webp',
-    ariaLabel: 'Outer Rim, 1 of 4',
+    ariaLabel: 'Outer Rim',
   },
   {
     id: 'planet-0',
     caption: 'Kepler Basin',
     src: 'mods/simian-space/planet-0.webp',
-    ariaLabel: 'Kepler Basin, 2 of 4',
+    ariaLabel: 'Kepler Basin',
   },
   {
     id: 'planet-1',
     caption: 'Verdant Orbit',
     src: 'mods/simian-space/planet-1.webp',
-    ariaLabel: 'Verdant Orbit, 3 of 4',
+    ariaLabel: 'Verdant Orbit',
   },
   {
     id: 'planet-2',
     caption: 'Basalt Frontier',
     src: 'mods/simian-space/planet-2.webp',
-    ariaLabel: 'Basalt Frontier, 4 of 4',
+    ariaLabel: 'Basalt Frontier',
   },
 ];
 
@@ -42,8 +42,7 @@ export const CAROUSEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'carousel',
   title: 'Carousel',
   category: 'basics',
-  summary:
-    'Bounded landscape slide gallery with outside disc arrows, roving keyboard navigation across slides, cyan selected caption edges, and an end-aligned position readout.',
+  summary: 'Browse images one slide at a time.',
   parts: [
     'root',
     'controls',
@@ -59,9 +58,8 @@ export const CAROUSEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
   scenes: [
     {
       id: 'carousel-interactive-gallery',
-      title: 'Interactive Multi-Slide Gallery',
-      description:
-        'Landscape slides with real galaxy and planet art, cyan selected caption edge preserved through hover, outside disc arrows, and compact versus regular density.',
+      title: 'Gallery',
+      description: 'Choose a slide. The cyan line stays under its title as you browse.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -74,23 +72,22 @@ export const CAROUSEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
               label: 'Sector imagery',
               defaultIndex: 1,
               density: 'regular',
-              items: GALLERY_SLIDES,
+              items: GALLERY_SLIDES.slice(0, 2),
             }),
             renderCarousel(ctx, {
               id: 'sink-carousel-compact',
               label: 'Compact sector imagery',
               defaultIndex: 0,
               density: 'compact',
-              items: GALLERY_SLIDES.slice(0, 3),
+              items: GALLERY_SLIDES.slice(2),
             }),
           ]);
       },
     },
     {
       id: 'carousel-boundaries-and-single',
-      title: 'Single Item & Last-Page Boundary',
-      description:
-        'Verifies disabled previous and next disc arrows on a single-item collection and the disabled next arrow on the last slide with a reserved focus frame.',
+      title: 'First and last slides',
+      description: 'Compare the arrows for a single image and the last image in a set.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -112,13 +109,8 @@ export const CAROUSEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
             renderCarousel(ctx, {
               id: 'sink-carousel-last',
               label: 'Last-page boundary',
-              defaultIndex: 2,
+              defaultIndex: 1,
               items: [
-                {
-                  id: 'bound-galaxy',
-                  caption: 'Outer Rim',
-                  src: 'mods/simian-space/galaxy.webp',
-                },
                 {
                   id: 'bound-planet-0',
                   caption: 'Kepler Basin',
@@ -137,20 +129,14 @@ export const CAROUSEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'carousel-unavailable-image',
-      title: 'Unavailable Image Fallback',
-      description:
-        'Slides with a null source or failed image render a clean recessed placeholder while preserving selection and caption readability.',
+      title: 'Missing images',
+      description: 'The title and position remain visible when an image is unavailable.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderCarousel(ctx, {
           id: 'sink-carousel-unavailable',
           label: 'Survey imagery with missing frames',
           defaultIndex: 1,
           items: [
-            {
-              id: 'ready-galaxy',
-              caption: 'Outer Rim',
-              src: 'mods/simian-space/galaxy.webp',
-            },
             {
               id: 'missing-null',
               caption: 'Signal Lost',

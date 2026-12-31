@@ -15,15 +15,13 @@ export const STEPPER_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'stepper',
   title: 'Stepper',
   category: 'basics',
-  summary:
-    'Discrete stage progress across complete, current, upcoming, and locked steps with 1px rule connectors and optional roving-focus interaction.',
+  summary: 'Show progress through a series of steps.',
   parts: ['root', 'step', 'trigger', 'mark', 'label', 'description', 'connector', 'spinner'],
   scenes: [
     {
       id: 'stepper-stages-and-interactive',
-      title: 'Completed, Current, Upcoming, and Locked Stages',
-      description:
-        'Passive stage summary beside an interactive roving-focus stepper where unlocked stages can be selected while locked stages stay skipped.',
+      title: 'Step selection',
+      description: 'Select an unlocked step in the second row. A check marks each completed step.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -37,9 +35,8 @@ export const STEPPER_CATALOGUE_ENTRY: KitCatalogueEntry = {
               value: 'verify',
               steps: [
                 { id: 'draft', label: 'Draft' },
-                { id: 'review', label: 'Review' },
                 { id: 'verify', label: 'Verify', pending: true },
-                { id: 'publish', label: 'Publish' },
+                { id: 'publish', label: 'Ship' },
                 { id: 'archive', label: 'Archive', locked: true },
               ],
             }),
@@ -49,9 +46,9 @@ export const STEPPER_CATALOGUE_ENTRY: KitCatalogueEntry = {
               interactive: true,
               defaultValue: 'configure',
               steps: [
-                { id: 'connect', label: 'Connect' },
-                { id: 'configure', label: 'Configure', focused: true },
-                { id: 'validate', label: 'Validate' },
+                { id: 'connect', label: 'Link' },
+                { id: 'configure', label: 'Setup', focused: true },
+                { id: 'validate', label: 'Test' },
                 { id: 'deploy', label: 'Deploy', locked: true, tooltip: 'Requires validation' },
               ],
             }),
@@ -60,9 +57,8 @@ export const STEPPER_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'stepper-vertical-and-compact',
-      title: 'Vertical Orientation & Compact Density',
-      description:
-        'Vertical stage progression with descriptions alongside a compact 16px-mark horizontal strip.',
+      title: 'Layout and density',
+      description: 'Compare a compact row with a vertical list that includes step details.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -92,11 +88,11 @@ export const STEPPER_CATALOGUE_ENTRY: KitCatalogueEntry = {
                 {
                   id: 'prepare',
                   label: 'Prepare workspace',
-                  description: 'Clean branch and linked dependencies',
+                  description: 'Branch and dependencies ready',
                 },
                 {
                   id: 'audit',
-                  label: 'Run verification gate',
+                  label: 'Run checks',
                   description: 'Lint, typecheck, and unit tests',
                   pending: true,
                 },
