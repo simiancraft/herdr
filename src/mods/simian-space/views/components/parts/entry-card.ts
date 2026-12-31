@@ -30,15 +30,15 @@ export function renderComponentsEntryCard(props: ComponentsEntryCardProps): Nati
   return v_flex()
     .id(`components-entry-${entry.id}`)
     .w_full()
-    .p(t.space.s12)
-    .gap(t.space.s10)
-    .bg(t.colors.surface)
+    .bg(t.colors.glass)
     .border(t.stroke.hairline)
     .border_color(t.colors.border)
-    .rounded(t.radius.sm)
     .child(
       v_flex()
-        .gap(t.space.s3)
+        .gap(t.space.s4)
+        .bg(t.colors.plate)
+        .px(t.space.s16)
+        .py(t.space.s12)
         .child(
           h_flex()
             .justify_between()
@@ -51,8 +51,8 @@ export function renderComponentsEntryCard(props: ComponentsEntryCardProps): Nati
                 .items_center()
                 .child(
                   div()
-                    .text_size(t.fontSize.title)
-                    .font_weight(t.fontWeight.semibold)
+                    .text_size(t.fontSize.xl)
+                    .font_weight(t.fontWeight.regular)
                     .text_color(t.colors.foreground)
                     .child(entry.title),
                 )
@@ -61,9 +61,7 @@ export function renderComponentsEntryCard(props: ComponentsEntryCardProps): Nati
                     .id(`components-skin-badge-${entry.id}`)
                     .px(t.space.s6)
                     .py(t.space.s2)
-                    .rounded(t.radius.xs)
-                    .border(t.stroke.hairline)
-                    .border_color(skinStatus.skinned ? t.colors.accent : t.colors.border)
+
                     .bg(skinStatus.skinned ? t.colors.accentSubtle : t.colors.raised)
                     .text_size(t.fontSize.xs)
                     .text_color(skinStatus.skinned ? t.colors.accent : t.colors.soft)
@@ -74,10 +72,12 @@ export function renderComponentsEntryCard(props: ComponentsEntryCardProps): Nati
               div()
                 .text_size(t.fontSize.xs)
                 .text_color(t.colors.dim)
-                .child(`${KIT_CATEGORY_LABELS[entry.category]} · parts: ${entry.parts.join(', ')}`),
+                .id(`components-parts-${entry.id}`)
+                .tooltip(entry.parts.join(' · '))
+                .child(`${KIT_CATEGORY_LABELS[entry.category]} · ${entry.parts.length} parts`),
             ),
         )
-        .child(div().text_size(t.fontSize.xs).text_color(t.colors.muted).child(entry.summary)),
+        .child(div().text_size(t.fontSize.md).text_color(t.colors.soft).child(entry.summary)),
     )
     .children(entry.scenes.map((scene) => renderEntryScene(ctx, t, scene)));
 }
@@ -90,23 +90,22 @@ function renderEntryScene(
   return v_flex()
     .id(`components-scene-${scene.id}`)
     .w_full()
-    .p(t.space.s10)
-    .gap(t.space.s8)
-    .bg(t.colors.canvas)
-    .border(t.stroke.hairline)
+    .px(t.space.s16)
+    .py(t.space.s12)
+    .gap(t.space.s10)
+    .border_t(t.stroke.hairline)
     .border_color(t.colors.border)
-    .rounded(t.radius.xs)
     .child(
       v_flex()
         .gap(t.space.s2)
         .child(
           div()
-            .text_size(t.fontSize.sm)
+            .text_size(t.fontSize.title)
             .font_weight(t.fontWeight.medium)
             .text_color(t.colors.foreground)
             .child(scene.title),
         )
-        .child(div().text_size(t.fontSize.xs).text_color(t.colors.dim).child(scene.description)),
+        .child(div().text_size(t.fontSize.sm).text_color(t.colors.soft).child(scene.description)),
     )
     .child(scene.render(ctx));
 }

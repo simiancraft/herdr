@@ -376,6 +376,47 @@ export function auditKitTokens(tokens: KitTokens): KitTokenAudit {
   };
 }
 
+/** A fixed night palette for the scene, independent of the host's editor colors. */
+export function simianSpaceTokens(): KitTokens {
+  const t = resolveKitTokens({
+    canvas: '#050D19',
+    surface: '#0A1626',
+    raised: '#172B3E',
+    popover: '#0A1626',
+    hover: '#203B50',
+    selected: '#12495C',
+    border: '#C3E4F0',
+    input: '#7995A8',
+    foreground: '#F4F0E6',
+    muted: '#9BABB9',
+    dim: '#9BABB9',
+    accent: '#66E1F2',
+    accent_foreground: '#050D19',
+    ansi4: '#9CCBFF',
+    done: '#85DCB0',
+    working: '#FFD07A',
+    blocked: '#FF908F',
+  });
+  const c = t.colors;
+  return {
+    ...t,
+    colors: {
+      ...c,
+      canvas: c.glass,
+      surface: c.plate,
+      border: c.rule,
+      press: '#10283A',
+      selectedHover: '#18596A',
+      soft: '#BCCBD5',
+      disabled: '#84929F',
+      series1: c.accent,
+      series2: '#D6ACFF',
+      series3: '#FFC786',
+      series4: '#98DCBA',
+    },
+  };
+}
+
 function readHostTheme(): Readonly<Record<string, string | undefined>> {
   try {
     const raw = theme();

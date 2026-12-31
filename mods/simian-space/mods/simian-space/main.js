@@ -6759,34 +6759,34 @@ function textInput(t, options) {
     }
     return applyKeyboardFocusMark(plain, t, options.focused === true, "text_input");
   }
-  const frame = h_flex13().w_full().min_w(SPACE.s0).items_center();
+  const frame2 = h_flex13().w_full().min_w(SPACE.s0).items_center();
   if (options.id !== void 0) {
-    frame.id(options.id);
+    frame2.id(options.id);
   }
-  sizeSpec.applyBoxFrame(frame);
-  frame.bg(bgColor).border(RULE.hairline).border_color(borderColor).text_color(textColor);
+  sizeSpec.applyBoxFrame(frame2);
+  frame2.bg(bgColor).border(RULE.hairline).border_color(borderColor).text_color(textColor);
   if (options.tooltip !== void 0 && options.tooltip.trim().length > 0) {
-    frame.tooltip(options.tooltip);
+    frame2.tooltip(options.tooltip);
   }
   if (disabled) {
-    frame.opacity(OPACITY.disabledText);
+    frame2.opacity(OPACITY.disabledText);
   } else {
-    frame.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+    frame2.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
   }
   if (options.leadingZone !== void 0 && options.leadingZone !== null) {
-    frame.child(options.leadingZone);
+    frame2.child(options.leadingZone);
   }
   if (disabled) {
-    frame.child(
+    frame2.child(
       div14().flex_1().min_w(SPACE.s0).truncate().text_color(t.textDim).child(options.state.value())
     );
   } else {
-    frame.child(Input.new(options.state).flex_1().min_w(SPACE.s0));
+    frame2.child(Input.new(options.state).flex_1().min_w(SPACE.s0));
   }
   if (options.trailingZone !== void 0 && options.trailingZone !== null) {
-    frame.child(options.trailingZone);
+    frame2.child(options.trailingZone);
   }
-  return applyKeyboardFocusMark(frame, t, options.focused === true, "text_input");
+  return applyKeyboardFocusMark(frame2, t, options.focused === true, "text_input");
 }
 function resolveInputTone(options) {
   if (options.invalid === true) return "invalid";
@@ -11511,38 +11511,38 @@ function orbitalRing(t, props2) {
   } else {
     trackElement = div51().absolute().top(trackOffset).left(trackOffset).size(props2.trackDiameter).rounded(props2.trackDiameter / 2).border(RULE.hairline).border_color(trackColor);
   }
-  let frame;
+  let frame2;
   if (props2.frameZone !== void 0) {
-    frame = props2.frameZone;
+    frame2 = props2.frameZone;
   } else {
-    frame = div51().relative().size(props2.frameSize).flex_none();
+    frame2 = div51().relative().size(props2.frameSize).flex_none();
     if (props2.centerZone !== void 0) {
-      frame.child(props2.centerZone);
+      frame2.child(props2.centerZone);
     }
   }
   if (props2.selectionRimDiameter !== void 0) {
     const rim = props2.selectionRimDiameter;
     const rimOffset = (props2.frameSize - rim) / 2;
-    frame.child(
+    frame2.child(
       div51().absolute().left(rimOffset).top(rimOffset).size(rim).rounded(rim / 2).border(RULE.strong).border_color(selected ? t.cyan : t.transparent)
     );
   }
-  frame.child(trackElement);
+  frame2.child(trackElement);
   if (props2.badgeZone !== void 0) {
-    frame.child(props2.badgeZone);
+    frame2.child(props2.badgeZone);
   }
   for (const slot of visibleSlots) {
     const placedMoon = slot.left !== void 0 && slot.top !== void 0 ? slot.moonZone.absolute().left(slot.left).top(slot.top) : slot.moonZone;
-    frame.child(placedMoon);
+    frame2.child(placedMoon);
   }
   if (props2.overflowZone !== void 0) {
-    frame.child(props2.overflowZone.absolute().bottom(SPACE.s0).right(SPACE.s0));
+    frame2.child(props2.overflowZone.absolute().bottom(SPACE.s0).right(SPACE.s0));
   } else if (props2.overflow !== void 0) {
-    frame.child(renderOverflowPill(t, props2.overflow));
+    frame2.child(renderOverflowPill(t, props2.overflow));
   } else if (hiddenCount > 0) {
-    frame.child(renderOverflowPill(t, { label: `+${hiddenCount}`, tone: "muted" }));
+    frame2.child(renderOverflowPill(t, { label: `+${hiddenCount}`, tone: "muted" }));
   }
-  return frame;
+  return frame2;
 }
 function renderOverflowPill(t, props2) {
   const tone = props2.tone ?? "muted";
@@ -11870,34 +11870,34 @@ function planetBody(t, props2) {
   const disabled = props2.disabled === true;
   const onClick = props2.onClick;
   const interactive = !disabled && onClick !== void 0;
-  const frame = div55();
-  if (props2.id !== void 0) frame.id(props2.id);
-  frame.relative().size(props2.frameSize).flex_none();
+  const frame2 = div55();
+  if (props2.id !== void 0) frame2.id(props2.id);
+  frame2.relative().size(props2.frameSize).flex_none();
   if (disabled) {
-    frame.opacity(OPACITY.disabledIcon);
+    frame2.opacity(OPACITY.disabledIcon);
   }
   if (interactive) {
-    frame.cursor_pointer().hover((s) => s.bg(t.scrimHover)).on_click((_e, cx) => {
+    frame2.cursor_pointer().hover((s) => s.bg(t.scrimHover)).on_click((_e, cx) => {
       cx.stop_propagation();
       onClick(cx);
     });
   }
   if (props2.tooltip !== void 0 && props2.tooltip.length > 0) {
-    frame.tooltip(props2.tooltip);
+    frame2.tooltip(props2.tooltip);
   }
-  frame.child(centeredArt(props2.surfaceSrc, props2.diameter, props2.frameSize));
+  frame2.child(centeredArt(props2.surfaceSrc, props2.diameter, props2.frameSize));
   if (props2.cloudSrc !== void 0) {
-    frame.child(centeredArt(props2.cloudSrc, props2.diameter, props2.frameSize));
+    frame2.child(centeredArt(props2.cloudSrc, props2.diameter, props2.frameSize));
   }
   if (props2.ringSrc !== void 0) {
-    frame.child(
+    frame2.child(
       centeredArt(props2.ringSrc, props2.diameter * RING_DIAMETER_MULTIPLIER, props2.frameSize)
     );
   }
   if (props2.selectionRimDiameter !== void 0) {
     const rim = props2.selectionRimDiameter;
     const offset = (props2.frameSize - rim) / 2;
-    frame.child(
+    frame2.child(
       div55().absolute().left(offset).top(offset).size(rim).rounded(rim / 2).border(RULE.strong).border_color(selected ? t.cyan : t.transparent)
     );
   }
@@ -11906,19 +11906,19 @@ function planetBody(t, props2) {
     orbitalRing(t, {
       ...props2.orbital,
       frameSize: props2.frameSize,
-      frameZone: frame,
+      frameZone: frame2,
       badgeZone: props2.orbital.badgeZone ?? alertBadge
     });
   } else {
     if (alertBadge !== void 0) {
-      frame.child(alertBadge);
+      frame2.child(alertBadge);
     }
     if (props2.orbitalZone !== void 0) {
-      frame.child(props2.orbitalZone.absolute().inset_0());
+      frame2.child(props2.orbitalZone.absolute().inset_0());
     }
   }
   return applyKeyboardFocusMark(
-    frame,
+    frame2,
     t,
     props2.focused === true,
     onClick !== void 0 ? "button" : "image"
@@ -11952,8 +11952,8 @@ var SELECTION_RIM_OUTSET_PX = 12;
 function planetVisual(t, planet, options) {
   const zoom = options.scale === "zoom";
   const ratio = planetDiameter(planet.sizeBand) / BASE_PLANET_DIAMETER_PX;
-  const frame = options.frameSize ?? (zoom ? DEFAULT_ZOOM_FRAME_PX : DEFAULT_CARD_FRAME_PX);
-  const size = Math.round(frame * (zoom ? ZOOM_BODY_SCALE : CARD_BODY_SCALE) * Math.sqrt(ratio));
+  const frame2 = options.frameSize ?? (zoom ? DEFAULT_ZOOM_FRAME_PX : DEFAULT_CARD_FRAME_PX);
+  const size = Math.round(frame2 * (zoom ? ZOOM_BODY_SCALE : CARD_BODY_SCALE) * Math.sqrt(ratio));
   const seed = stableHash(planet.id);
   const cloud = (seed >>> 8) % 4;
   const rings = (seed >>> 11) % 5;
@@ -11968,7 +11968,7 @@ function planetVisual(t, planet, options) {
   const orbitTone = alert2 || planet.status === "working" || planet.unreadCompletion === true ? tone : "muted";
   const satellites = options.moons ?? options.blockedMoons;
   const moonLayout = layoutPlanetMoons({
-    frameSize: frame,
+    frameSize: frame2,
     scale: options.scale,
     moonCount: satellites.length,
     hasHelperPill: options.totalMoons > 0
@@ -11982,7 +11982,7 @@ function planetVisual(t, planet, options) {
   const slots = buildOrbitalMoonSlots(t, planet.id, visible, moonLayout, options);
   const overflow = buildMoonOverflowPill(planet.id, options);
   return planetBody(t, {
-    frameSize: frame,
+    frameSize: frame2,
     diameter: size,
     surfaceSrc: planetArtPath(planet.id),
     cloudSrc,
@@ -12904,43 +12904,43 @@ function buildFrameContext(params) {
     nowMs
   };
 }
-function buildShellProps(frame, options) {
-  const cam = cameraFields(frame.nav.camera);
-  const inspectorOpen = frame.nav.selection.kind !== "none";
+function buildShellProps(frame2, options) {
+  const cam = cameraFields(frame2.nav.camera);
+  const inspectorOpen = frame2.nav.selection.kind !== "none";
   return {
-    t: frame.t,
-    snapshot: frame.snapshot,
-    index: frame.index,
+    t: frame2.t,
+    snapshot: frame2.snapshot,
+    index: frame2.index,
     tab: cam.tab,
     scale: cam.scale,
-    scan: frame.nav.scan,
+    scan: frame2.nav.scan,
     machineId: cam.machineId,
     systemId: cam.systemId,
     planetId: cam.planetId,
-    factoryId: frame.currentFactory?.id ?? null,
-    canGoBack: canNavigateBack(frame.nav),
+    factoryId: frame2.currentFactory?.id ?? null,
+    canGoBack: canNavigateBack(frame2.nav),
     isOverlay: options.isOverlay,
-    narrowWindow: frame.budget.narrowWindow,
+    narrowWindow: frame2.budget.narrowWindow,
     inspectorOpen,
-    factoryBoardConfigured: frame.nav.demoMode || frame.loader.boardConfig !== null || frame.currentFactory !== null,
-    replayEventId: frame.nav.replayEventId,
-    reducedMotion: frame.nav.reducedMotion,
+    factoryBoardConfigured: frame2.nav.demoMode || frame2.loader.boardConfig !== null || frame2.currentFactory !== null,
+    replayEventId: frame2.nav.replayEventId,
+    reducedMotion: frame2.nav.reducedMotion,
     aboutOpen: options.aboutOpen,
-    modePresentation: frame.modePresentation,
+    modePresentation: frame2.modePresentation,
     focusedMemberId: options.focusedMemberId,
-    nowMs: frame.nowMs,
+    nowMs: frame2.nowMs,
     handlers: options.handlers
   };
 }
-function renderActiveCanvasZone(frame, deps) {
-  const { t, nav, snapshot, index, budget, nowMs } = frame;
+function renderActiveCanvasZone(frame2, deps) {
+  const { t, nav, snapshot, index, budget, nowMs } = frame2;
   const cam = cameraFields(nav.camera);
   switch (cam.tab) {
     case "universe":
       return renderUniverseCanvas({
         canvasWidth: budget.canvasWidth,
         canvasHeight: budget.canvasHeight,
-        expandedLists: frame.expandedSet,
+        expandedLists: frame2.expandedSet,
         t,
         snapshot,
         index,
@@ -12951,12 +12951,12 @@ function renderActiveCanvasZone(frame, deps) {
         planetId: cam.planetId,
         selection: nav.selection,
         reducedMotion: nav.reducedMotion,
-        preferDirectoriesWhenEmpty: frame.modePresentation.preferDirectoriesWhenEmpty,
+        preferDirectoriesWhenEmpty: frame2.modePresentation.preferDirectoriesWhenEmpty,
         nowMs,
         handlers: deps.handlers.universe
       });
     case "factories":
-      return renderFactoryZone(frame, deps);
+      return renderFactoryZone(frame2, deps);
     case "agents":
       return renderAgentsTab({
         t,
@@ -12979,7 +12979,7 @@ function renderActiveCanvasZone(frame, deps) {
         index,
         selection: nav.selection,
         filterKind: nav.eventFilter,
-        presentation: frame.eventsPresentation,
+        presentation: frame2.eventsPresentation,
         nowMs,
         handlers: deps.handlers.secondary,
         canvasWidth: budget.canvasWidth,
@@ -12987,9 +12987,9 @@ function renderActiveCanvasZone(frame, deps) {
       });
   }
 }
-function renderActiveInspectorZone(frame, deps) {
+function renderActiveInspectorZone(frame2, deps) {
   if (deps.handles.laneSearchInput === null) return null;
-  const { t, nav, snapshot, index, expandedSet, eventsPresentation, budget, nowMs } = frame;
+  const { t, nav, snapshot, index, expandedSet, eventsPresentation, budget, nowMs } = frame2;
   const cam = cameraFields(nav.camera);
   const isReplay = nav.replayEventId !== null;
   const isZoomedPlanet = cam.scale === "planet" && nav.selection.kind === "body" && nav.selection.bodyId === cam.planetId;
@@ -13017,8 +13017,8 @@ function renderActiveInspectorZone(frame, deps) {
     handlers: deps.inspectorHandlers
   });
 }
-function renderFactoryZone(frame, deps) {
-  const { t, nav, snapshot, index, currentFactory, loader, budget, nowMs } = frame;
+function renderFactoryZone(frame2, deps) {
+  const { t, nav, snapshot, index, currentFactory, loader, budget, nowMs } = frame2;
   const collapsedPhases = collapsedPhasesFor(nav, currentFactory);
   const factoryLoadState = nav.demoMode ? currentFactory !== null ? {
     kind: "ready",
@@ -13157,16 +13157,6 @@ function createKitHost() {
   };
 }
 
-// src/mods/simian-space/views/components/index.ts
-import { v_flex as v_flex51 } from "gpui-base";
-import { div as div74 } from "gpui-kit";
-
-// src/lib/simian-herdr-ui/adapter/render-part.ts
-import { h_flex as h_flex52, v_flex as v_flex44 } from "gpui-base";
-import {
-  div as div66
-} from "gpui-kit";
-
 // src/lib/simian-herdr-ui/skins/contract.ts
 var SKIN_STATE_ORDER = [
   "icon-only",
@@ -13299,6 +13289,751 @@ function findFallbackRule(skin, tokens, part) {
   const table = skin.fallback(tokens);
   return table[part];
 }
+
+// src/lib/simian-herdr-ui/skins/simian-space/shared.ts
+function frame(t) {
+  return {
+    inset: t.stroke.strong,
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    radius: t.radius.none
+  };
+}
+function pending(t) {
+  return {
+    base: {
+      minWidth: t.control.iconSm,
+      flexShrink: 0,
+      textColor: t.colors.accent,
+      pendingIndicator: {
+        color: t.colors.accent,
+        frameMs: t.motion.spinnerFrameMs,
+        staticMark: "…"
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/accordion.ts
+function accordion2(t) {
+  const {
+    colors: c,
+    density: { compact, regular },
+    space: s
+  } = t;
+  const rule = t.stroke.hairline;
+  const fixed = { flexShrink: 0 };
+  const disabled = { textColor: c.disabled };
+  const ghost = { bg: c.transparent };
+  const body = (m) => ({
+    left: m.rowInsetX + m.indicator + s.s6,
+    right: m.rowInsetX,
+    top: m.panelPadBottom,
+    bottom: m.panelPadBottom
+  });
+  return {
+    root: {
+      base: { width: "full" },
+      variants: { ghost, separated: { ...ghost, gap: s.s6 } }
+    },
+    item: {
+      base: { width: "full", borderWidth: { bottom: rule }, borderColor: c.rule },
+      variants: { separated: { borderWidth: rule } }
+    },
+    header: { base: { width: "full" } },
+    trigger: {
+      base: {
+        width: "full",
+        minHeight: regular.rowH,
+        padding: { x: regular.rowInsetX, y: s.s6 },
+        gap: s.s8,
+        alignItems: "center",
+        justifyContent: "between",
+        cursor: "pointer",
+        textSize: t.fontSize.title,
+        lineHeight: t.lineHeight.title,
+        fontWeight: t.fontWeight.regular,
+        textColor: c.soft,
+        bg: c.plate,
+        hover: { bg: c.hover, textColor: c.foreground },
+        active: { bg: c.press }
+      },
+      densities: {
+        compact: {
+          minHeight: compact.rowH,
+          padding: { x: compact.rowInsetX, y: s.s4 },
+          textSize: t.fontSize.md
+        }
+      },
+      variants: { ghost },
+      states: {
+        open: { bg: c.raised, textColor: c.foreground, fontWeight: t.fontWeight.medium },
+        selected: {
+          bg: c.selected,
+          textColor: c.foreground,
+          edgeRules: { left: { width: t.stroke.strong, color: c.accent } },
+          hover: { bg: c.selectedHover }
+        },
+        disabled: { ...disabled, cursor: "not-allowed" },
+        focused: { focusRing: frame(t) }
+      }
+    },
+    // Text triangles keep open and closed distinct on hosts that flatten path chevrons.
+    indicator: {
+      base: {
+        ...fixed,
+        width: regular.indicator,
+        textColor: c.soft,
+        textSize: t.fontSize.title,
+        alignItems: "center",
+        justifyContent: "center",
+        glyph: { text: "▸" }
+      },
+      densities: { compact: { width: compact.indicator } },
+      states: { open: { glyph: { text: "▾" }, textColor: c.foreground }, disabled }
+    },
+    identity: { base: { ...fixed, textColor: c.soft }, states: { disabled } },
+    title: { base: { minWidth: 0, flexGrow: 1, truncate: true } },
+    count: {
+      base: {
+        ...fixed,
+        textColor: c.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        borderWidth: { left: rule },
+        borderColor: c.rule,
+        padding: { left: s.s8 }
+      },
+      states: { selected: { textColor: c.foreground }, disabled }
+    },
+    status: {
+      base: { ...fixed, textSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold },
+      tones: {
+        neutral: { textColor: c.soft },
+        info: { textColor: c.info },
+        accent: { textColor: c.accent },
+        warning: { textColor: c.warning },
+        success: { textColor: c.success },
+        danger: { textColor: c.danger }
+      }
+    },
+    spinner: pending(t),
+    panel: {
+      base: {
+        width: "full",
+        bg: c.glass,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body,
+        textColor: c.soft,
+        padding: body(regular),
+        gap: s.s4,
+        borderWidth: { top: rule },
+        borderColor: c.rule
+      },
+      densities: { compact: { padding: body(compact) } },
+      variants: { ghost }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/button.ts
+function button2(t) {
+  const { colors: c, space: s, density: d } = t;
+  const tone = (color) => ({ textColor: color });
+  const disc = (size) => ({ minWidth: size, height: size });
+  const primary = (color) => ({
+    edgeRules: { bottom: { width: t.stroke.strong, color } }
+  });
+  const icon = { base: { flexShrink: 0, alignItems: "center", justifyContent: "center" } };
+  const quiet = {
+    borderColor: c.transparent,
+    bg: c.transparent,
+    textColor: c.soft,
+    hover: { bg: c.hover, borderColor: c.transparent, textColor: c.foreground }
+  };
+  return {
+    root: {
+      base: {
+        height: d.regular.hitH,
+        padding: { x: d.regular.insetX },
+        gap: s.s6,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: c.plate,
+        borderWidth: t.stroke.hairline,
+        borderColor: c.rule,
+        radius: t.radius.none,
+        textColor: c.foreground,
+        textSize: t.fontSize.md,
+        fontWeight: t.fontWeight.regular,
+        lineHeight: t.lineHeight.sm,
+        cursor: "pointer",
+        hover: { bg: c.hover, borderColor: c.edge, textColor: c.foreground },
+        active: { bg: c.press }
+      },
+      densities: {
+        compact: {
+          height: d.compact.hitH,
+          padding: { x: d.compact.insetX },
+          textSize: t.fontSize.sm
+        }
+      },
+      sizes: {
+        xs: { height: d.compact.hitH, padding: { x: s.s6 }, textSize: t.fontSize.xs },
+        sm: { height: d.compact.hitH, padding: { x: s.s8 }, textSize: t.fontSize.sm },
+        lg: { height: t.control.lgH, textSize: t.fontSize.title, padding: { x: s.s16 } }
+      },
+      variants: {
+        ghost: { ...quiet, textColor: c.foreground, gap: s.s4 },
+        subtle: { ...quiet, bg: c.glass },
+        outline: { bg: c.transparent, borderColor: c.edge },
+        solid: {
+          bg: c.selected,
+          borderColor: c.transparent,
+          ...primary(c.accent),
+          hover: { bg: c.selectedHover }
+        },
+        danger: { ...tone(c.danger), bg: c.dangerSubtle }
+      },
+      tones: {
+        accent: tone(c.accent),
+        info: tone(c.info),
+        success: tone(c.success),
+        warning: tone(c.warning),
+        danger: tone(c.danger)
+      },
+      compound: {
+        "solid:accent": { textColor: c.foreground },
+        "solid:success": primary(c.success),
+        "solid:warning": primary(c.warning),
+        "solid:info": primary(c.info),
+        "solid:danger": primary(c.danger)
+      },
+      states: {
+        "icon-only": { padding: 0, width: d.regular.hitH },
+        selected: {
+          bg: c.selected,
+          edgeRules: { left: { width: t.stroke.strong, color: c.accent } },
+          hover: { bg: c.selectedHover }
+        },
+        busy: { cursor: "default", hover: null, active: null },
+        disabled: {
+          cursor: "not-allowed",
+          textColor: c.disabled,
+          bg: c.well,
+          borderColor: c.rule,
+          edgeRules: { bottom: null }
+        },
+        focused: { focusRing: frame(t) }
+      },
+      compoundStates: {
+        "ghost:disabled": { bg: c.transparent, borderColor: c.transparent }
+      },
+      whenStates: [
+        {
+          all: ["focused"],
+          none: ["selected"],
+          variant: "ghost",
+          style: { focusRing: { ...frame(t), inset: 0 } }
+        },
+        { all: ["icon-only"], density: "compact", style: { width: d.compact.hitH } },
+        { all: ["icon-only"], size: "lg", style: { width: t.control.lgH } },
+        { all: ["icon-only"], size: "xs", style: { width: d.compact.hitH } },
+        { all: ["icon-only"], size: "sm", style: { width: d.compact.hitH } }
+      ]
+    },
+    leading: {
+      base: { ...icon.base, ...disc(d.regular.discSize) },
+      // The disc surrounds only the glyph. Its square hit target belongs to the parent.
+      densities: { compact: disc(d.compact.discSize), regular: disc(d.regular.discSize) },
+      sizes: { xs: disc(d.compact.discSize), sm: disc(d.compact.discSize) },
+      variants: {
+        ghost: {
+          borderWidth: t.stroke.hairline,
+          borderColor: c.edge,
+          radius: t.radius.pill,
+          hover: { borderColor: c.foreground }
+        }
+      },
+      states: { disabled: { borderColor: c.rule }, busy: { hover: null } }
+    },
+    trailing: icon,
+    label: { base: { truncate: true, minWidth: 0 } },
+    spinner: pending(t)
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/switch.ts
+function switchSkin(t) {
+  const {
+    colors: c,
+    density: { compact, regular },
+    space: s
+  } = t;
+  const track = (m) => ({ width: m.switchTrackW, height: m.switchThumb });
+  const offset = (m, checked) => ({
+    left: checked ? m.switchTrackW - m.switchTrackH : 0,
+    top: (m.switchThumb - m.switchTrackH) / 2
+  });
+  const thumb = (m) => ({
+    width: m.switchTrackH,
+    height: m.switchTrackH,
+    inset: offset(m, false)
+  });
+  const passive = { hover: null, active: null, cursor: "default" };
+  const unavailable = { bg: c.rule };
+  const disabled = { textColor: c.disabled };
+  return {
+    root: {
+      base: {
+        gap: s.s8,
+        alignItems: "center",
+        minHeight: regular.hitH,
+        padding: { x: s.s8, y: s.s4 },
+        cursor: "pointer",
+        hover: { bg: c.hover },
+        active: { bg: c.press }
+      },
+      densities: { compact: { minHeight: compact.hitH, gap: s.s6 } },
+      states: {
+        focused: { focusRing: { ...frame(t), inset: 0 } },
+        readonly: passive,
+        busy: passive,
+        disabled: { cursor: "not-allowed" }
+      }
+    },
+    track: {
+      base: {
+        ...track(regular),
+        position: "relative",
+        flexShrink: 0,
+        bg: c.edge,
+        radius: t.radius.pill
+      },
+      densities: { compact: track(compact) },
+      states: {
+        checked: { bg: c.selectedHover },
+        disabled: unavailable
+      },
+      compoundStates: {
+        "success:checked": { bg: c.successSubtle },
+        "warning:checked": { bg: c.warningSubtle },
+        "danger:checked": { bg: c.dangerSubtle },
+        "info:checked": { bg: c.infoSubtle },
+        "neutral:checked": { bg: c.edge }
+      }
+    },
+    thumb: {
+      base: {
+        ...thumb(regular),
+        position: "absolute",
+        bg: c.foreground,
+        radius: t.radius.pill,
+        transitions: [{ property: "left", duration: t.motion.tintMs, easing: "ease-out" }]
+      },
+      densities: { compact: thumb(compact) },
+      states: {
+        checked: { inset: offset(regular, true), bg: c.accent },
+        disabled: { bg: c.disabled }
+      },
+      compoundStates: {
+        "success:checked": { bg: c.success },
+        "warning:checked": { bg: c.warning },
+        "danger:checked": { bg: c.danger },
+        "info:checked": { bg: c.info },
+        "neutral:checked": { bg: c.foreground }
+      },
+      whenStates: [
+        { all: ["checked"], density: "compact", style: { inset: offset(compact, true) } }
+      ]
+    },
+    label: {
+      base: { textSize: t.fontSize.title, lineHeight: t.lineHeight.title, textColor: c.foreground },
+      densities: { compact: { textSize: t.fontSize.md, lineHeight: t.lineHeight.body } },
+      sizes: { sm: { textSize: t.fontSize.sm }, lg: { textSize: t.fontSize.lg } },
+      states: { disabled }
+    },
+    description: {
+      base: { textSize: t.fontSize.sm, textColor: c.soft, lineHeight: t.lineHeight.sm },
+      densities: { compact: { textSize: t.fontSize.xs } },
+      states: { disabled }
+    },
+    spinner: pending(t)
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/skin.ts
+var SIMIAN_SPACE_SKIN = defineSkin({
+  name: "simian-space",
+  components: { button: button2, switch: switchSkin, accordion: accordion2 }
+});
+
+// src/lib/simian-herdr-ui/skins/tokens.ts
+import { theme as theme2 } from "herdr";
+var KIT_FONT_SIZE = {
+  nano: 9,
+  xs: 11,
+  sm: 12,
+  md: 13,
+  title: 14,
+  lg: 15,
+  xl: 17,
+  xxl: 20,
+  subject: 22
+};
+var KIT_FONT_WEIGHT = {
+  regular: 400,
+  medium: 500,
+  semibold: 600,
+  bold: 700
+};
+var KIT_LINE_HEIGHT = {
+  tight: 14,
+  sm: 16,
+  md: 18,
+  body: 19,
+  title: 20,
+  lg: 22,
+  heading: 24,
+  xl: 26,
+  subject: 28
+};
+var KIT_SPACE = {
+  s0: 0,
+  s1: 1,
+  s2: 2,
+  s3: 3,
+  s4: 4,
+  s5: 5,
+  s6: 6,
+  s8: 8,
+  s10: 10,
+  s12: 12,
+  s14: 14,
+  s16: 16,
+  s20: 20,
+  s24: 24,
+  s32: 32
+};
+var KIT_RADIUS = {
+  none: 0,
+  xs: 2,
+  sm: 4,
+  md: 6,
+  lg: 8,
+  xl: 12,
+  pill: 999
+};
+var KIT_STROKE = {
+  none: 0,
+  hairline: 1,
+  medium: 1.5,
+  strong: 2,
+  focusFrame: 2,
+  focusSeparator: 1
+};
+var KIT_CONTROL = {
+  xsH: 22,
+  smH: 26,
+  mdH: 30,
+  lgH: 36,
+  iconXs: 12,
+  iconSm: 14,
+  iconMd: 16,
+  iconLg: 18,
+  switchTrackW: 36,
+  switchTrackH: 20,
+  switchThumbSize: 14,
+  switchThumbOffsetOff: 2,
+  switchThumbOffsetOn: 18,
+  progressH: 6,
+  sliderTrackH: 4,
+  sliderThumbSize: 14,
+  notchSm: 4,
+  notchMd: 6,
+  notchLg: 10
+};
+var KIT_OPACITY = {
+  transparent: 0,
+  subtle: 0.16,
+  glow: 0.28,
+  disabled: 0.45,
+  muted: 0.68,
+  hover: 0.9,
+  full: 1
+};
+var KIT_MOTION = {
+  instantMs: 0,
+  tintMs: 90,
+  fastMs: 120,
+  disclosureMs: 140,
+  normalMs: 180,
+  layerMs: 180,
+  slowMs: 280,
+  cycleMs: 900,
+  pulsePeriodMs: 1200,
+  spinnerFrameMs: 90,
+  springResponseMs: 180,
+  springCriticallyDamped: 1
+};
+var KIT_DENSITY = {
+  compact: {
+    hitH: 28,
+    rowH: 32,
+    discSize: 20,
+    glyph: 14,
+    indicator: 12,
+    insetX: 8,
+    rowInsetX: 10,
+    panelPadBottom: 8,
+    switchTrackW: 28,
+    switchTrackH: 14,
+    switchThumb: 10,
+    switchThumbOffsetOff: 2,
+    switchThumbOffsetOn: 16
+  },
+  regular: {
+    hitH: 32,
+    rowH: 40,
+    discSize: 24,
+    glyph: 16,
+    indicator: 14,
+    insetX: 12,
+    rowInsetX: 12,
+    panelPadBottom: 12,
+    switchTrackW: 32,
+    switchTrackH: 16,
+    switchThumb: 12,
+    switchThumbOffsetOff: 2,
+    switchThumbOffsetOn: 18
+  }
+};
+var HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+var SHORT_HEX_PATTERN = /^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/;
+var cachedSignature = "";
+var cachedResolved = null;
+function resolveKitTokens(explicitTheme) {
+  const source = explicitTheme ?? readHostTheme();
+  const signature = buildThemeSignature(source);
+  if (explicitTheme === void 0 && cachedResolved !== null && signature === cachedSignature) {
+    return cachedResolved;
+  }
+  const canvas = normalizeHex(source.canvas ?? source.background, "#0c1017");
+  const appearance = isLightHex(canvas) ? "light" : "dark";
+  const isLight = appearance === "light";
+  const surface = normalizeHex(source.surface, isLight ? "#f4f6f8" : "#131924");
+  const raised = normalizeHex(source.raised, isLight ? "#e9edf2" : "#1b2433");
+  const popover = normalizeHex(source.popover, isLight ? "#ffffff" : "#18202e");
+  const hover = normalizeHex(source.hover, isLight ? "#e2e8f0" : "#232f42");
+  const selected = normalizeHex(source.selected, isLight ? "#dbeafe" : "#1e3352");
+  const selection = normalizeHex(source.selection, isLight ? "#bfdbfe88" : "#38bdf844");
+  const border = normalizeHex(source.border, isLight ? "#cbd5e1" : "#2e3c52");
+  const input = normalizeHex(source.input, isLight ? "#94a3b8" : "#3f526e");
+  const foreground = normalizeHex(source.foreground, isLight ? "#0f172a" : "#e6edf5");
+  const muted = normalizeHex(source.muted, isLight ? "#475569" : "#9fb0c4");
+  const dim = normalizeHex(source.dim, isLight ? "#64748b" : "#708299");
+  const accent = normalizeHex(source.accent, isLight ? "#0284c7" : "#38bdf8");
+  const accentForeground = normalizeHex(source.accent_foreground, isLight ? "#ffffff" : "#07131f");
+  const solid = normalizeHex(source.solid, isLight ? "#0f172a" : "#e6edf5");
+  const solidForeground = normalizeHex(source.solid_foreground, isLight ? "#f8fafc" : "#0c1017");
+  const info = normalizeHex(source.ansi4, isLight ? "#2563eb" : "#60a5fa");
+  const success = normalizeHex(source.done ?? source.ansi2, isLight ? "#15803d" : "#4ade80");
+  const warning = normalizeHex(source.working ?? source.ansi3, isLight ? "#b45309" : "#fbbf24");
+  const danger = normalizeHex(source.blocked ?? source.ansi1, isLight ? "#b91c1c" : "#f87171");
+  const subtleAlpha = isLight ? "1f" : "29";
+  const glowAlpha = isLight ? "33" : "47";
+  const unknown = normalizeHex(source.unknown, isLight ? "#64748b" : "#b4bac9");
+  const veil = applyAlphaHex(canvas, "80");
+  const glass = applyAlphaHex(surface, "bf");
+  const plate = applyAlphaHex(surface, "eb");
+  const rule = applyAlphaHex(border, isLight ? "55" : "38");
+  const colors = {
+    canvas,
+    veil,
+    glass,
+    plate,
+    well: canvas,
+    surface,
+    raised,
+    popover,
+    hover,
+    press: selected,
+    selected,
+    selectedHover: hover,
+    selection,
+    rule,
+    edge: input,
+    border,
+    borderStrong: input,
+    input,
+    foreground,
+    soft: muted,
+    muted,
+    dim,
+    disabled: dim,
+    unknown,
+    accent,
+    accentForeground,
+    accentSubtle: applyAlphaHex(accent, subtleAlpha),
+    accentGlow: applyAlphaHex(accent, glowAlpha),
+    solid,
+    solidForeground,
+    focusRing: isLight ? "#0f172a" : "#fff7d8",
+    focusSeparator: canvas,
+    info,
+    infoSubtle: applyAlphaHex(info, subtleAlpha),
+    success,
+    successSubtle: applyAlphaHex(success, subtleAlpha),
+    warning,
+    warningSubtle: applyAlphaHex(warning, subtleAlpha),
+    danger,
+    dangerSubtle: applyAlphaHex(danger, subtleAlpha),
+    series1: info,
+    series2: success,
+    series3: warning,
+    series4: normalizeHex(source.ansi5, isLight ? "#7c3aed" : "#c084fc"),
+    series5: normalizeHex(source.ansi6, isLight ? "#0e7490" : "#22d3ee"),
+    series6: danger,
+    transparent: "#00000000"
+  };
+  const resolved = {
+    appearance,
+    colors,
+    fontSize: KIT_FONT_SIZE,
+    fontWeight: KIT_FONT_WEIGHT,
+    lineHeight: KIT_LINE_HEIGHT,
+    space: KIT_SPACE,
+    radius: KIT_RADIUS,
+    stroke: KIT_STROKE,
+    control: KIT_CONTROL,
+    density: KIT_DENSITY,
+    opacity: KIT_OPACITY,
+    motion: KIT_MOTION
+  };
+  if (explicitTheme === void 0) {
+    cachedSignature = signature;
+    cachedResolved = resolved;
+  }
+  return resolved;
+}
+function auditKitTokens(tokens) {
+  const entries = Object.entries(tokens.colors);
+  const invalidKeys = [];
+  for (const [key, value] of entries) {
+    if (typeof value !== "string" || !HEX_COLOR_PATTERN.test(value)) {
+      invalidKeys.push(key);
+    }
+  }
+  return {
+    ok: invalidKeys.length === 0,
+    colorCount: entries.length,
+    invalidKeys
+  };
+}
+function simianSpaceTokens() {
+  const t = resolveKitTokens({
+    canvas: "#050D19",
+    surface: "#0A1626",
+    raised: "#172B3E",
+    popover: "#0A1626",
+    hover: "#203B50",
+    selected: "#12495C",
+    border: "#C3E4F0",
+    input: "#7995A8",
+    foreground: "#F4F0E6",
+    muted: "#9BABB9",
+    dim: "#9BABB9",
+    accent: "#66E1F2",
+    accent_foreground: "#050D19",
+    ansi4: "#9CCBFF",
+    done: "#85DCB0",
+    working: "#FFD07A",
+    blocked: "#FF908F"
+  });
+  const c = t.colors;
+  return {
+    ...t,
+    colors: {
+      ...c,
+      canvas: c.glass,
+      surface: c.plate,
+      border: c.rule,
+      press: "#10283A",
+      selectedHover: "#18596A",
+      soft: "#BCCBD5",
+      disabled: "#84929F",
+      series1: c.accent,
+      series2: "#D6ACFF",
+      series3: "#FFC786",
+      series4: "#98DCBA"
+    }
+  };
+}
+function readHostTheme() {
+  try {
+    const raw = theme2();
+    if (typeof raw === "object" && raw !== null) {
+      return raw;
+    }
+  } catch {
+  }
+  return {};
+}
+function buildThemeSignature(source) {
+  return [
+    source.canvas ?? "",
+    source.background ?? "",
+    source.surface ?? "",
+    source.foreground ?? "",
+    source.accent ?? "",
+    source.solid ?? "",
+    source.border ?? "",
+    source.ansi1 ?? "",
+    source.ansi2 ?? "",
+    source.ansi3 ?? "",
+    source.ansi4 ?? ""
+  ].join("|");
+}
+function normalizeHex(candidate, fallback) {
+  if (typeof candidate !== "string") return fallback;
+  const trimmed = candidate.trim();
+  if (HEX_COLOR_PATTERN.test(trimmed)) {
+    return trimmed;
+  }
+  const shortMatch = SHORT_HEX_PATTERN.exec(trimmed);
+  if (shortMatch !== null) {
+    const r = shortMatch[1] ?? "0";
+    const g = shortMatch[2] ?? "0";
+    const b = shortMatch[3] ?? "0";
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return fallback;
+}
+function applyAlphaHex(color, alphaHex) {
+  const base = color.length >= 7 ? color.slice(0, 7) : color;
+  return `${base}${alphaHex}`;
+}
+function isLightHex(hex) {
+  const clean = hex.slice(1, 7);
+  const r = Number.parseInt(clean.slice(0, 2), 16);
+  const g = Number.parseInt(clean.slice(2, 4), 16);
+  const b = Number.parseInt(clean.slice(4, 6), 16);
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.55;
+}
+
+// src/mods/simian-space/views/components/index.ts
+import { v_flex as v_flex51 } from "gpui-base";
+import { div as div74 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/adapter/render-part.ts
+import { h_flex as h_flex52, v_flex as v_flex44 } from "gpui-base";
+import {
+  div as div66
+} from "gpui-kit";
 
 // src/lib/simian-herdr-ui/skins/neutral.ts
 var NEUTRAL_SKIN = defineSkin({
@@ -14089,322 +14824,6 @@ function buildNeutralFallbackSkin(t) {
       }
     }
   };
-}
-
-// src/lib/simian-herdr-ui/skins/tokens.ts
-import { theme as theme2 } from "herdr";
-var KIT_FONT_SIZE = {
-  nano: 9,
-  xs: 11,
-  sm: 12,
-  md: 13,
-  title: 14,
-  lg: 15,
-  xl: 17,
-  xxl: 20,
-  subject: 22
-};
-var KIT_FONT_WEIGHT = {
-  regular: 400,
-  medium: 500,
-  semibold: 600,
-  bold: 700
-};
-var KIT_LINE_HEIGHT = {
-  tight: 14,
-  sm: 16,
-  md: 18,
-  body: 19,
-  title: 20,
-  lg: 22,
-  heading: 24,
-  xl: 26,
-  subject: 28
-};
-var KIT_SPACE = {
-  s0: 0,
-  s1: 1,
-  s2: 2,
-  s3: 3,
-  s4: 4,
-  s5: 5,
-  s6: 6,
-  s8: 8,
-  s10: 10,
-  s12: 12,
-  s14: 14,
-  s16: 16,
-  s20: 20,
-  s24: 24,
-  s32: 32
-};
-var KIT_RADIUS = {
-  none: 0,
-  xs: 2,
-  sm: 4,
-  md: 6,
-  lg: 8,
-  xl: 12,
-  pill: 999
-};
-var KIT_STROKE = {
-  none: 0,
-  hairline: 1,
-  medium: 1.5,
-  strong: 2,
-  focusFrame: 2,
-  focusSeparator: 1
-};
-var KIT_CONTROL = {
-  xsH: 22,
-  smH: 26,
-  mdH: 30,
-  lgH: 36,
-  iconXs: 12,
-  iconSm: 14,
-  iconMd: 16,
-  iconLg: 18,
-  switchTrackW: 36,
-  switchTrackH: 20,
-  switchThumbSize: 14,
-  switchThumbOffsetOff: 2,
-  switchThumbOffsetOn: 18,
-  progressH: 6,
-  sliderTrackH: 4,
-  sliderThumbSize: 14,
-  notchSm: 4,
-  notchMd: 6,
-  notchLg: 10
-};
-var KIT_OPACITY = {
-  transparent: 0,
-  subtle: 0.16,
-  glow: 0.28,
-  disabled: 0.45,
-  muted: 0.68,
-  hover: 0.9,
-  full: 1
-};
-var KIT_MOTION = {
-  instantMs: 0,
-  tintMs: 90,
-  fastMs: 120,
-  disclosureMs: 140,
-  normalMs: 180,
-  layerMs: 180,
-  slowMs: 280,
-  cycleMs: 900,
-  pulsePeriodMs: 1200,
-  spinnerFrameMs: 90,
-  springResponseMs: 180,
-  springCriticallyDamped: 1
-};
-var KIT_DENSITY = {
-  compact: {
-    hitH: 28,
-    rowH: 32,
-    discSize: 20,
-    glyph: 14,
-    indicator: 12,
-    insetX: 8,
-    rowInsetX: 10,
-    panelPadBottom: 8,
-    switchTrackW: 28,
-    switchTrackH: 14,
-    switchThumb: 10,
-    switchThumbOffsetOff: 2,
-    switchThumbOffsetOn: 16
-  },
-  regular: {
-    hitH: 32,
-    rowH: 40,
-    discSize: 24,
-    glyph: 16,
-    indicator: 14,
-    insetX: 12,
-    rowInsetX: 12,
-    panelPadBottom: 12,
-    switchTrackW: 32,
-    switchTrackH: 16,
-    switchThumb: 12,
-    switchThumbOffsetOff: 2,
-    switchThumbOffsetOn: 18
-  }
-};
-var HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-var SHORT_HEX_PATTERN = /^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/;
-var cachedSignature = "";
-var cachedResolved = null;
-function resolveKitTokens(explicitTheme) {
-  const source = explicitTheme ?? readHostTheme();
-  const signature = buildThemeSignature(source);
-  if (explicitTheme === void 0 && cachedResolved !== null && signature === cachedSignature) {
-    return cachedResolved;
-  }
-  const canvas = normalizeHex(source.canvas ?? source.background, "#0c1017");
-  const appearance = isLightHex(canvas) ? "light" : "dark";
-  const isLight = appearance === "light";
-  const surface = normalizeHex(source.surface, isLight ? "#f4f6f8" : "#131924");
-  const raised = normalizeHex(source.raised, isLight ? "#e9edf2" : "#1b2433");
-  const popover = normalizeHex(source.popover, isLight ? "#ffffff" : "#18202e");
-  const hover = normalizeHex(source.hover, isLight ? "#e2e8f0" : "#232f42");
-  const selected = normalizeHex(source.selected, isLight ? "#dbeafe" : "#1e3352");
-  const selection = normalizeHex(source.selection, isLight ? "#bfdbfe88" : "#38bdf844");
-  const border = normalizeHex(source.border, isLight ? "#cbd5e1" : "#2e3c52");
-  const input = normalizeHex(source.input, isLight ? "#94a3b8" : "#3f526e");
-  const foreground = normalizeHex(source.foreground, isLight ? "#0f172a" : "#e6edf5");
-  const muted = normalizeHex(source.muted, isLight ? "#475569" : "#9fb0c4");
-  const dim = normalizeHex(source.dim, isLight ? "#64748b" : "#708299");
-  const accent = normalizeHex(source.accent, isLight ? "#0284c7" : "#38bdf8");
-  const accentForeground = normalizeHex(source.accent_foreground, isLight ? "#ffffff" : "#07131f");
-  const solid = normalizeHex(source.solid, isLight ? "#0f172a" : "#e6edf5");
-  const solidForeground = normalizeHex(source.solid_foreground, isLight ? "#f8fafc" : "#0c1017");
-  const info = normalizeHex(source.ansi4, isLight ? "#2563eb" : "#60a5fa");
-  const success = normalizeHex(source.done ?? source.ansi2, isLight ? "#15803d" : "#4ade80");
-  const warning = normalizeHex(source.working ?? source.ansi3, isLight ? "#b45309" : "#fbbf24");
-  const danger = normalizeHex(source.blocked ?? source.ansi1, isLight ? "#b91c1c" : "#f87171");
-  const subtleAlpha = isLight ? "1f" : "29";
-  const glowAlpha = isLight ? "33" : "47";
-  const unknown = normalizeHex(source.unknown, isLight ? "#64748b" : "#b4bac9");
-  const veil = applyAlphaHex(canvas, "80");
-  const glass = applyAlphaHex(surface, "bf");
-  const plate = applyAlphaHex(surface, "eb");
-  const rule = applyAlphaHex(border, isLight ? "55" : "38");
-  const colors = {
-    canvas,
-    veil,
-    glass,
-    plate,
-    well: canvas,
-    surface,
-    raised,
-    popover,
-    hover,
-    press: selected,
-    selected,
-    selectedHover: hover,
-    selection,
-    rule,
-    edge: input,
-    border,
-    borderStrong: input,
-    input,
-    foreground,
-    soft: muted,
-    muted,
-    dim,
-    disabled: dim,
-    unknown,
-    accent,
-    accentForeground,
-    accentSubtle: applyAlphaHex(accent, subtleAlpha),
-    accentGlow: applyAlphaHex(accent, glowAlpha),
-    solid,
-    solidForeground,
-    focusRing: isLight ? "#0f172a" : "#fff7d8",
-    focusSeparator: canvas,
-    info,
-    infoSubtle: applyAlphaHex(info, subtleAlpha),
-    success,
-    successSubtle: applyAlphaHex(success, subtleAlpha),
-    warning,
-    warningSubtle: applyAlphaHex(warning, subtleAlpha),
-    danger,
-    dangerSubtle: applyAlphaHex(danger, subtleAlpha),
-    series1: info,
-    series2: success,
-    series3: warning,
-    series4: normalizeHex(source.ansi5, isLight ? "#7c3aed" : "#c084fc"),
-    series5: normalizeHex(source.ansi6, isLight ? "#0e7490" : "#22d3ee"),
-    series6: danger,
-    transparent: "#00000000"
-  };
-  const resolved = {
-    appearance,
-    colors,
-    fontSize: KIT_FONT_SIZE,
-    fontWeight: KIT_FONT_WEIGHT,
-    lineHeight: KIT_LINE_HEIGHT,
-    space: KIT_SPACE,
-    radius: KIT_RADIUS,
-    stroke: KIT_STROKE,
-    control: KIT_CONTROL,
-    density: KIT_DENSITY,
-    opacity: KIT_OPACITY,
-    motion: KIT_MOTION
-  };
-  if (explicitTheme === void 0) {
-    cachedSignature = signature;
-    cachedResolved = resolved;
-  }
-  return resolved;
-}
-function auditKitTokens(tokens) {
-  const entries = Object.entries(tokens.colors);
-  const invalidKeys = [];
-  for (const [key, value] of entries) {
-    if (typeof value !== "string" || !HEX_COLOR_PATTERN.test(value)) {
-      invalidKeys.push(key);
-    }
-  }
-  return {
-    ok: invalidKeys.length === 0,
-    colorCount: entries.length,
-    invalidKeys
-  };
-}
-function readHostTheme() {
-  try {
-    const raw = theme2();
-    if (typeof raw === "object" && raw !== null) {
-      return raw;
-    }
-  } catch {
-  }
-  return {};
-}
-function buildThemeSignature(source) {
-  return [
-    source.canvas ?? "",
-    source.background ?? "",
-    source.surface ?? "",
-    source.foreground ?? "",
-    source.accent ?? "",
-    source.solid ?? "",
-    source.border ?? "",
-    source.ansi1 ?? "",
-    source.ansi2 ?? "",
-    source.ansi3 ?? "",
-    source.ansi4 ?? ""
-  ].join("|");
-}
-function normalizeHex(candidate, fallback) {
-  if (typeof candidate !== "string") return fallback;
-  const trimmed = candidate.trim();
-  if (HEX_COLOR_PATTERN.test(trimmed)) {
-    return trimmed;
-  }
-  const shortMatch = SHORT_HEX_PATTERN.exec(trimmed);
-  if (shortMatch !== null) {
-    const r = shortMatch[1] ?? "0";
-    const g = shortMatch[2] ?? "0";
-    const b = shortMatch[3] ?? "0";
-    return `#${r}${r}${g}${g}${b}${b}`;
-  }
-  return fallback;
-}
-function applyAlphaHex(color, alphaHex) {
-  const base = color.length >= 7 ? color.slice(0, 7) : color;
-  return `${base}${alphaHex}`;
-}
-function isLightHex(hex) {
-  const clean = hex.slice(1, 7);
-  const r = Number.parseInt(clean.slice(0, 2), 16);
-  const g = Number.parseInt(clean.slice(2, 4), 16);
-  const b = Number.parseInt(clean.slice(4, 6), 16);
-  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.55;
 }
 
 // src/lib/simian-herdr-ui/adapter/apply-skin.ts
@@ -16875,7 +17294,7 @@ var ACCORDION_CATALOGUE_ENTRY = {
   id: "accordion",
   title: "Accordion",
   category: "basics",
-  summary: "Vertically stacked disclosure sections with single or multiple expansion, locked active mode, and roving arrow-key navigation across header triggers.",
+  summary: "Expand sections in place. Use the arrow keys to move between headings.",
   parts: [
     "root",
     "item",
@@ -16892,8 +17311,8 @@ var ACCORDION_CATALOGUE_ENTRY = {
   scenes: [
     {
       id: "accordion-single-collapsible",
-      title: "Single Collapsible (Interactive)",
-      description: "At most one panel open at a time; pressing the open header collapses it.",
+      title: "One open at a time",
+      description: "Choose the open heading again to collapse it.",
       render: (ctx) => renderAccordion(ctx, {
         id: "sink-acc-single",
         defaultValue: ["keyboard"],
@@ -16902,8 +17321,8 @@ var ACCORDION_CATALOGUE_ENTRY = {
     },
     {
       id: "accordion-single-locked",
-      title: "Single Non-Collapsible (Locked Active)",
-      description: 'With collapsible=false, one panel remains open and its trigger announces aria-disabled="true".',
+      title: "One always open",
+      description: "Choose another heading to switch sections.",
       render: (ctx) => renderAccordion(ctx, {
         id: "sink-acc-locked",
         collapsible: false,
@@ -16913,8 +17332,8 @@ var ACCORDION_CATALOGUE_ENTRY = {
     },
     {
       id: "accordion-multiple",
-      title: "Compound States, Counts & Long Titles",
-      description: "Two expanded headers, one collapsed, independent selected row, separate focused header, and three-digit count + warning surviving a long title.",
+      title: "Multiple open sections",
+      description: "Selection and keyboard focus can sit on different rows.",
       render: (ctx) => renderAccordion(ctx, {
         id: "sink-acc-multiple",
         multiple: true,
@@ -16952,8 +17371,8 @@ var ACCORDION_CATALOGUE_ENTRY = {
     },
     {
       id: "accordion-states",
-      title: "Focused Trigger, Disabled Item & Ghost Variant",
-      description: "Shows keyboard focus framing on a header trigger, a disabled item skipped by arrow keys, and a disabled ghost accordion.",
+      title: "Focus and availability",
+      description: "Arrow keys skip disabled sections.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex45().id("scene-accordion-states").gap(tokens.space.s10).w_full().children([
@@ -17311,13 +17730,13 @@ var BUTTON_CATALOGUE_ENTRY = {
   id: "button",
   title: "Button",
   category: "basics",
-  summary: "Focusable action trigger supporting synchronous and asynchronous press handlers, variants, semantic tones, sizes, and adornments.",
+  summary: "Choose a style by the importance of the action.",
   parts: ["root", "leading", "label", "trailing", "spinner"],
   scenes: [
     {
       id: "button-variants",
       title: "Variants",
-      description: "All six visual variants under the neutral skin.",
+      description: "Compare the same action across six treatments.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex54().id("scene-button-variants").gap(tokens.space.s8).items_center().flex_wrap().children(
@@ -17333,8 +17752,8 @@ var BUTTON_CATALOGUE_ENTRY = {
     },
     {
       id: "button-tones",
-      title: "Semantic Tones",
-      description: "Outline and solid buttons across all semantic tones.",
+      title: "Semantic tones",
+      description: "Use color and a clear verb together.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex54().id("scene-button-tones").gap(tokens.space.s8).items_center().flex_wrap().children(
@@ -17351,8 +17770,8 @@ var BUTTON_CATALOGUE_ENTRY = {
     },
     {
       id: "button-sizes",
-      title: "Sizes & Adornments",
-      description: "Extra-small through large control heights, leading/trailing slots, and icon-only.",
+      title: "Sizes and symbols",
+      description: "Compare a text button, a circular command, and an icon alone.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex54().id("scene-button-sizes").gap(tokens.space.s8).items_center().flex_wrap().children([
@@ -17363,6 +17782,18 @@ var BUTTON_CATALOGUE_ENTRY = {
               size
             })
           ),
+          renderButton(ctx, {
+            id: "sink-btn-cancel",
+            leadingText: "✕",
+            label: "Cancel",
+            variant: "ghost"
+          }),
+          renderButton(ctx, {
+            id: "sink-btn-confirm",
+            leadingText: "✓",
+            label: "Confirm",
+            variant: "ghost"
+          }),
           renderButton(ctx, {
             id: "sink-btn-adorned",
             label: "Deploy",
@@ -17396,8 +17827,8 @@ var BUTTON_CATALOGUE_ENTRY = {
     },
     {
       id: "button-states",
-      title: "States & Live Press",
-      description: "Resting, selected, keyboard-focused, disabled, focusable-when-disabled, and interactive press tracking.",
+      title: "Interaction states",
+      description: "Try Press me. Each activation adds one to the count.",
       render: (ctx) => {
         const { tokens, host } = resolveRenderEnvironment(ctx);
         const liveInst = host?.getInstance("button", "sink-btn-live");
@@ -17681,13 +18112,13 @@ var SWITCH_CATALOGUE_ENTRY = {
   id: "switch",
   title: "Switch",
   category: "basics",
-  summary: "Accessible two-state switch with sliding thumb transition, Space keyboard activation, read-only and disabled states, and semantic tones.",
+  summary: "Change a setting and see its value immediately.",
   parts: ["root", "track", "thumb", "label", "description", "spinner"],
   scenes: [
     {
       id: "switch-interactive",
-      title: "Interactive & Core States",
-      description: "Live toggleable switches alongside checked, unchecked, and bare controls.",
+      title: "On and off",
+      description: "Try Live Alerts or Auto Refresh.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex55().id("scene-switch-interactive").gap(tokens.space.s16).items_center().flex_wrap().children([
@@ -17719,8 +18150,8 @@ var SWITCH_CATALOGUE_ENTRY = {
     },
     {
       id: "switch-constraints",
-      title: "Focus, Read-Only & Disabled",
-      description: "Keyboard focus frame, read-only invariance, and disabled off/on states.",
+      title: "Focus and availability",
+      description: "Read-only switches retain their value. Disabled switches show their last setting.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex55().id("scene-switch-constraints").gap(tokens.space.s16).items_center().flex_wrap().children([
@@ -17759,8 +18190,8 @@ var SWITCH_CATALOGUE_ENTRY = {
     },
     {
       id: "switch-tones",
-      title: "Checked Tones & Label Sizes",
-      description: "Checked track accents across tones and small through large label typography.",
+      title: "Color and size",
+      description: "The thumb marks the active end even without color.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex55().id("scene-switch-tones").gap(tokens.space.s16).items_center().flex_wrap().children([
@@ -17910,25 +18341,25 @@ import { div as div71 } from "gpui-kit";
 function renderComponentsEntryCard(props2) {
   const { ctx, tokens: t, skin, entry } = props2;
   const skinStatus = resolveEntrySkinStatus(skin, entry.id);
-  return v_flex49().id(`components-entry-${entry.id}`).w_full().p(t.space.s12).gap(t.space.s10).bg(t.colors.surface).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).child(
-    v_flex49().gap(t.space.s3).child(
+  return v_flex49().id(`components-entry-${entry.id}`).w_full().bg(t.colors.glass).border(t.stroke.hairline).border_color(t.colors.border).child(
+    v_flex49().gap(t.space.s4).bg(t.colors.plate).px(t.space.s16).py(t.space.s12).child(
       h_flex57().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
         h_flex57().gap(t.space.s8).items_center().child(
-          div71().text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(entry.title)
+          div71().text_size(t.fontSize.xl).font_weight(t.fontWeight.regular).text_color(t.colors.foreground).child(entry.title)
         ).child(
-          div71().id(`components-skin-badge-${entry.id}`).px(t.space.s6).py(t.space.s2).rounded(t.radius.xs).border(t.stroke.hairline).border_color(skinStatus.skinned ? t.colors.accent : t.colors.border).bg(skinStatus.skinned ? t.colors.accentSubtle : t.colors.raised).text_size(t.fontSize.xs).text_color(skinStatus.skinned ? t.colors.accent : t.colors.soft).child(skinStatus.label)
+          div71().id(`components-skin-badge-${entry.id}`).px(t.space.s6).py(t.space.s2).bg(skinStatus.skinned ? t.colors.accentSubtle : t.colors.raised).text_size(t.fontSize.xs).text_color(skinStatus.skinned ? t.colors.accent : t.colors.soft).child(skinStatus.label)
         )
       ).child(
-        div71().text_size(t.fontSize.xs).text_color(t.colors.dim).child(`${KIT_CATEGORY_LABELS[entry.category]} · parts: ${entry.parts.join(", ")}`)
+        div71().text_size(t.fontSize.xs).text_color(t.colors.dim).id(`components-parts-${entry.id}`).tooltip(entry.parts.join(" · ")).child(`${KIT_CATEGORY_LABELS[entry.category]} · ${entry.parts.length} parts`)
       )
-    ).child(div71().text_size(t.fontSize.xs).text_color(t.colors.muted).child(entry.summary))
+    ).child(div71().text_size(t.fontSize.md).text_color(t.colors.soft).child(entry.summary))
   ).children(entry.scenes.map((scene) => renderEntryScene(ctx, t, scene)));
 }
 function renderEntryScene(ctx, t, scene) {
-  return v_flex49().id(`components-scene-${scene.id}`).w_full().p(t.space.s10).gap(t.space.s8).bg(t.colors.canvas).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.xs).child(
+  return v_flex49().id(`components-scene-${scene.id}`).w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s10).border_t(t.stroke.hairline).border_color(t.colors.border).child(
     v_flex49().gap(t.space.s2).child(
-      div71().text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(scene.title)
-    ).child(div71().text_size(t.fontSize.xs).text_color(t.colors.dim).child(scene.description))
+      div71().text_size(t.fontSize.title).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(scene.title)
+    ).child(div71().text_size(t.fontSize.sm).text_color(t.colors.soft).child(scene.description))
   ).child(scene.render(ctx));
 }
 
@@ -17945,17 +18376,17 @@ function renderComponentsHeader(props2) {
   const vectorStatus = vectorPaint ? "vector-paint: ok" : "vector-paint: unavailable";
   const motionStatus = reducedMotion ? "motion: reduced" : "motion: full";
   const interactionStatus = interactions !== void 0 ? `interactions: ${interactions.count}${interactions.lastTarget !== null ? ` (${interactions.lastTarget} via ${interactions.lastSource ?? "unknown"})` : ""}` : "interactions: stateless";
-  return v_flex50().id("components-screen-header").w_full().p(t.space.s12).gap(t.space.s4).bg(t.colors.surface).border(t.stroke.hairline).border_color(tokenAudit.ok ? t.colors.border : t.colors.danger).rounded(t.radius.sm).child(
+  return v_flex50().id("components-screen-header").w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s4).bg(t.colors.glass).border_b(t.stroke.hairline).border_color(tokenAudit.ok ? t.colors.border : t.colors.danger).child(
     h_flex58().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
-      div72().text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child("Components · Simian Herdr UI Kitchen Sink")
+      div72().text_size(t.fontSize.subject).font_weight(t.fontWeight.regular).text_color(t.colors.foreground).child("Simian Herdr UI")
     ).child(
-      div72().text_size(t.fontSize.xs).text_color(t.colors.accent).child(
-        `${componentCount} components · ${sceneCount} scenes · skin: ${skin.name} · density: ${density}`
+      div72().text_size(t.fontSize.sm).text_color(t.colors.soft).child(
+        `${componentCount} components · ${sceneCount} scenes · ${skin.name} · density: ${density}`
       )
     )
   ).child(
-    div72().id("components-screen-host-status").text_size(t.fontSize.xs).text_color(tokenAudit.ok ? t.colors.muted : t.colors.danger).child(
-      `host: ${platform} · theme: ${t.appearance} · ${tokenStatus} · ${vectorStatus} · ${motionStatus} · ${interactionStatus}`
+    div72().id("components-screen-host-status").w_full().whitespace_normal().tooltip(interactionStatus).text_size(t.fontSize.xs).text_color(tokenAudit.ok ? t.colors.muted : t.colors.danger).child(
+      `host: ${platform} · theme: ${t.appearance} · ${tokenStatus} · ${vectorStatus} · ${motionStatus} · ${interactions ? `interactions: ${interactions.count}` : interactionStatus}`
     )
   );
 }
@@ -18188,9 +18619,12 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
 // src/mods/simian-space/runtime/components-controller.ts
 var ComponentsController = class {
   host = createKitHost();
+  tokens = simianSpaceTokens();
   renderCanvas(reducedMotion) {
     return renderComponentsTab({
       host: this.host,
+      tokens: this.tokens,
+      skin: SIMIAN_SPACE_SKIN,
       reducedMotion
     });
   }
@@ -29662,7 +30096,7 @@ var SimianSpace = class extends View {
   }
   render() {
     const { snapshot, index } = this.currentData();
-    const frame = buildFrameContext({
+    const frame2 = buildFrameContext({
       nav: this.nav,
       snapshot,
       index,
@@ -29671,13 +30105,13 @@ var SimianSpace = class extends View {
       viewportHeight: this.viewportHeight,
       nowMs: this.snapshots.nowMs
     });
-    const focusPath = this.focus.buildPath(frame);
+    const focusPath = this.focus.buildPath(frame2);
     this.focus.syncForRender(focusPath, cameraFields(this.nav.camera).tab);
     const rootHandle = this.focus.getRootHandle();
     const aboutOpen = this.focus.isAboutOpen();
     const focusedMemberId = this.focus.focusedMemberId();
     const modalZone = aboutOpen ? renderAboutModal({
-      t: frame.t,
+      t: frame2.t,
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
       focusedMemberId,
@@ -29686,7 +30120,7 @@ var SimianSpace = class extends View {
       onOpenLink: (targetId, cx) => this.focus.openAboutLink(targetId, "pointer", cx)
     }) : null;
     return renderWorkspaceShell({
-      shellProps: buildShellProps(frame, {
+      shellProps: buildShellProps(frame2, {
         isOverlay: this.modProps.overlay !== null,
         aboutOpen,
         focusedMemberId,
@@ -29694,7 +30128,7 @@ var SimianSpace = class extends View {
       }),
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
-      canvasZone: renderActiveCanvasZone(frame, {
+      canvasZone: renderActiveCanvasZone(frame2, {
         focusedAgentId: this.focus.focusedAgentId(),
         handles: this.handles,
         snapshots: this.snapshots,
@@ -29702,7 +30136,7 @@ var SimianSpace = class extends View {
         components: this.components,
         handlers: this.handlers
       }),
-      inspectorZone: renderActiveInspectorZone(frame, {
+      inspectorZone: renderActiveInspectorZone(frame2, {
         handles: this.handles,
         snapshots: this.snapshots,
         inspectorHandlers: this.handlers.inspector
