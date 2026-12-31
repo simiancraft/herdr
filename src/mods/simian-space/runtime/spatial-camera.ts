@@ -21,6 +21,9 @@ export class MapCamera {
   initialized = false;
   dragged = false;
   reduced = false;
+  get autoFraming() {
+    return this.automatic;
+  }
   get x() {
     return this.pose.panX;
   }

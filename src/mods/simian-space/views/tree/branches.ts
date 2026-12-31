@@ -42,7 +42,7 @@ export class Branches {
   private anchor: SelectionTarget | null = null;
 
   initialFocus(index: SnapshotIndex): SelectionTarget | null {
-    if (this.started || !index.machineById.size) return null;
+    if (this.started || !index.orderedBodies.length) return null;
     this.started = true;
     let focus: Body | undefined;
     for (const body of index.orderedBodies) {

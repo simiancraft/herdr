@@ -104261,7 +104261,7 @@ var Branches = class {
   started = false;
   anchor = null;
   initialFocus(index) {
-    if (this.started || !index.machineById.size) return null;
+    if (this.started || !index.orderedBodies.length) return null;
     this.started = true;
     let focus2;
     for (const body of index.orderedBodies) {
@@ -104542,7 +104542,7 @@ var TreeView = class {
     const path = pathFor(forest, reveal ?? p.selection, index);
     const selected = path.at(-1);
     if (reveal && selected) frame2(p, selected);
-    else if (initial) {
+    else if (initial && camera.autoFraming) {
       const node = pathFor(forest, initial, index).at(-1);
       if (node && (node.kind === "body" || camera.zoom < 0.8)) {
         const pose = frameFor(node, p.canvasWidth, p.canvasHeight);
@@ -104748,6 +104748,9 @@ var MapCamera = class {
   initialized = false;
   dragged = false;
   reduced = false;
+  get autoFraming() {
+    return this.automatic;
+  }
   get x() {
     return this.pose.panX;
   }
