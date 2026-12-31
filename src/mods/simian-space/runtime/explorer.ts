@@ -63,7 +63,11 @@ export class Explorer {
     this.worlds = worlds;
     this.select = select;
   }
+  get movingMap() {
+    return this.mode === 'atlas' && this.tick !== null && !this.frozen;
+  }
   resetData() {
+    this.atlas.galaxies.close();
     this.machineSlots.clear();
     this.atlas = new AtlasView();
     this.tree = new TreeView();
@@ -112,16 +116,22 @@ export class Explorer {
       this.prepared = this.requested;
       cx.notify();
     }
+    if (this.mode === 'atlas') this.atlas.galaxies.flush(cx);
     const running = this.animated && (this.motion || this.orbits.moving) && !this.frozen;
     if (!running) {
-      this.tick?.cancel();
-      this.tick = null;
+      if (this.tick) {
+        this.tick.cancel();
+        this.tick = null;
+        // A final moving frame may have reused input just as a status changed.
+        if (this.mode === 'atlas') cx.notify();
+      }
     } else if (!this.tick)
       this.tick = cx.timer.every(33, (tick) => {
         if (isWindowVisible() && !this.frozen) tick.notify();
       });
   }
   close() {
+    this.atlas.galaxies.close();
     this.tick?.cancel();
     this.cameras.atlas.stop();
     this.cameras.tree.stop();

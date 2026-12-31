@@ -343,6 +343,12 @@ export default class SimianSpace extends View {
   }
 
   override render(): NativeElement {
+    const moving =
+      this.nav.camera.tab === 'universe' && !this.nav.reducedMotion && this.explorer.movingMap;
+    return this.live.snapshots.frame(moving, () => this.drawFrame());
+  }
+
+  private drawFrame(): NativeElement {
     const hudEnabled = this.meter.isFpsHudEnabled();
     const renderT0 = hudEnabled ? Date.now() : 0;
 

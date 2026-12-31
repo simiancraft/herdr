@@ -72,6 +72,20 @@ export class SnapshotStore {
   cachedDemoIndex: SnapshotIndex | null = null;
   cachedFamily: CachedFamilyEntry | null = null;
 
+  private frameInput: LiveInput | null | undefined;
+  private readAt = -Infinity;
+
+  /** Only moving maps reuse input across frames. Reserve time for the next tick. */
+  frame<T>(moving: boolean, draw: () => T): T {
+    const age = Date.now() - this.readAt;
+    this.frameInput = moving && age >= 0 && age < 150 ? this.cachedLiveInput : null;
+    try {
+      return draw();
+    } finally {
+      this.frameInput = undefined;
+    }
+  }
+
   currentData(
     demoMode: boolean,
     registered: Factory[] | null = null,
@@ -89,7 +103,11 @@ export class SnapshotStore {
       return { snapshot: nextDemo, index: nextIndex };
     }
 
-    const input = readHerdrInput();
+    const input = this.frameInput ?? readHerdrInput();
+    if (this.frameInput === null) {
+      this.readAt = Date.now();
+      this.frameInput = input;
+    }
     const usageRev = agentUsage?.revision() ?? 0;
     const usageMode: 'off' | 'on' =
       agentUsage !== undefined ? (agentUsage.isEnabled() ? 'on' : 'off') : 'on';
@@ -103,7 +121,7 @@ export class SnapshotStore {
       this.cachedUsageRevision === usageRev &&
       this.cachedUsageMode === usageMode &&
       this.cachedRateBucket === rateBucket &&
-      sameLiveInput(this.cachedLiveInput, input)
+      (input === this.cachedLiveInput || sameLiveInput(this.cachedLiveInput, input))
     ) {
       return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
     }

@@ -35,7 +35,7 @@ export class AtlasView {
   private readonly paths = new TerritoryPaths();
   private readonly borders = new Map<string, Point[]>();
   private readonly positions = new AtlasPositions();
-  private readonly galaxies = new Galaxies();
+  readonly galaxies = new Galaxies();
   prepare(snapshot: SimianSpaceSnapshot) {
     this.positions.prepare(snapshot);
     this.hints.clear();

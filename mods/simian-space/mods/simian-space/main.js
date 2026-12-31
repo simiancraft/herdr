@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/main.ts
-import { View } from "gpui-kit";
+import { View as View2 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/behaviors/click-gesture.ts
 var CLICK_DRAG_THRESHOLD_PX = 4;
@@ -57591,6 +57591,18 @@ var SnapshotStore = class {
   cachedDemoSnapshot = null;
   cachedDemoIndex = null;
   cachedFamily = null;
+  frameInput;
+  readAt = -Infinity;
+  /** Only moving maps reuse input across frames. Reserve time for the next tick. */
+  frame(moving2, draw) {
+    const age = Date.now() - this.readAt;
+    this.frameInput = moving2 && age >= 0 && age < 150 ? this.cachedLiveInput : null;
+    try {
+      return draw();
+    } finally {
+      this.frameInput = void 0;
+    }
+  }
   currentData(demoMode, registered = null, agentUsage2, factoryRegister) {
     if (demoMode) {
       if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
@@ -57602,11 +57614,15 @@ var SnapshotStore = class {
       this.cachedDemoIndex = nextIndex2;
       return { snapshot: nextDemo, index: nextIndex2 };
     }
-    const input = readHerdrInput();
+    const input = this.frameInput ?? readHerdrInput();
+    if (this.frameInput === null) {
+      this.readAt = Date.now();
+      this.frameInput = input;
+    }
     const usageRev = agentUsage2?.revision() ?? 0;
     const usageMode = agentUsage2 !== void 0 ? agentUsage2.isEnabled() ? "on" : "off" : "on";
     const rateBucket = usageMode === "on" ? Math.floor(this.nowMs / 15e3) : 0;
-    if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.registered === registered && this.cachedLiveSnapshot.factoryRegister === factoryRegister && this.cachedUsageRevision === usageRev && this.cachedUsageMode === usageMode && this.cachedRateBucket === rateBucket && sameLiveInput(this.cachedLiveInput, input)) {
+    if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.registered === registered && this.cachedLiveSnapshot.factoryRegister === factoryRegister && this.cachedUsageRevision === usageRev && this.cachedUsageMode === usageMode && this.cachedRateBucket === rateBucket && (input === this.cachedLiveInput || sameLiveInput(this.cachedLiveInput, input))) {
       return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
     }
     this.nowMs = Date.now();
@@ -101414,7 +101430,11 @@ function allocateOrbits(sites) {
 }
 
 // src/mods/simian-space/views/atlas/spiral.ts
-import { div as div203, PathBuilder as PathBuilder5 } from "gpui-kit";
+import {
+  div as div203,
+  PathBuilder as PathBuilder5,
+  View
+} from "gpui-kit";
 function machineColor(id, slot) {
   const hue = slot === void 0 ? void 0 : MACHINE_HUES[slot];
   if (hue) return hue;
@@ -101435,19 +101455,43 @@ var Galaxies = class {
       const old = this.shapes.get(id);
       next.set(id, old?.density === density ? old : spiral(id, density));
     }
+    for (const [id, shape] of this.shapes) {
+      if (next.get(id) !== shape) shape.layer?.entity.release();
+    }
     this.shapes = next;
+  }
+  close() {
+    for (const shape of this.shapes.values()) shape.layer?.entity.release();
+    this.shapes.clear();
+  }
+  /** Mount only immutable percentage paths. A size change needs no new view. */
+  flush(cx) {
+    if (!supportsNestedViews(cx)) return;
+    for (const shape of this.shapes.values()) {
+      if (!shape.pending) continue;
+      const { color: color2, foreground } = shape.pending;
+      delete shape.pending;
+      shape.layer?.entity.release();
+      const entity = cx.new(
+        class extends View {
+          render() {
+            return spiralLayer(shape, color2, foreground);
+          }
+        }
+      );
+      shape.layer = { color: color2, foreground, entity };
+    }
   }
   draw(id, color2, size2, foreground) {
     const shape = this.shapes.get(id);
     const result = div203().relative().size(size2).flex_none();
     if (shape && size2 > 18) {
-      for (const [path, tint] of [
-        [shape.haze, alpha(color2, "26")],
-        [shape.filaments, alpha(color2, "78")],
-        [shape.dust, alpha(color2, "b4")],
-        [shape.stars, foreground]
-      ]) {
-        result.child(globalThis.window.paint_path(path, tint).absolute().inset_0());
+      const layer = shape.layer;
+      if (layer && layer.color === color2 && layer.foreground === foreground) {
+        result.child(layer.entity);
+      } else {
+        shape.pending = { color: color2, foreground };
+        result.child(spiralLayer(shape, color2, foreground));
       }
     }
     for (const [ratio, tint] of [
@@ -101467,6 +101511,21 @@ var Galaxies = class {
     return result;
   }
 };
+function supportsNestedViews(cx) {
+  return "new" in cx && typeof cx.new === "function";
+}
+function spiralLayer(shape, color2, foreground) {
+  const result = div203().absolute().inset_0();
+  for (const [path, tint] of [
+    [shape.haze, alpha(color2, "26")],
+    [shape.filaments, alpha(color2, "78")],
+    [shape.dust, alpha(color2, "b4")],
+    [shape.stars, foreground]
+  ]) {
+    result.child(globalThis.window.paint_path(path, tint).absolute().inset_0());
+  }
+  return result;
+}
 function pct(value) {
   return `${Math.round(value * 1e3) / 1e3}%`;
 }
@@ -102943,7 +103002,11 @@ var Explorer = class {
     this.worlds = worlds;
     this.select = select2;
   }
+  get movingMap() {
+    return this.mode === "atlas" && this.tick !== null && !this.frozen;
+  }
   resetData() {
+    this.atlas.galaxies.close();
     this.machineSlots.clear();
     this.atlas = new AtlasView();
     this.tree = new TreeView();
@@ -102992,16 +103055,21 @@ var Explorer = class {
       this.prepared = this.requested;
       cx.notify();
     }
+    if (this.mode === "atlas") this.atlas.galaxies.flush(cx);
     const running = this.animated && (this.motion || this.orbits.moving) && !this.frozen;
     if (!running) {
-      this.tick?.cancel();
-      this.tick = null;
+      if (this.tick) {
+        this.tick.cancel();
+        this.tick = null;
+        if (this.mode === "atlas") cx.notify();
+      }
     } else if (!this.tick)
       this.tick = cx.timer.every(33, (tick) => {
         if (isWindowVisible() && !this.frozen) tick.notify();
       });
   }
   close() {
+    this.atlas.galaxies.close();
     this.tick?.cancel();
     this.cameras.atlas.stop();
     this.cameras.tree.stop();
@@ -109107,7 +109175,7 @@ function renderWorkspaceShell(props2) {
 
 // src/mods/simian-space/main.ts
 var FOCUS_WATCH_INTERVAL_MS = 100;
-var SimianSpace = class extends View {
+var SimianSpace = class extends View2 {
   injectedOpenUrl;
   constructor(options) {
     super();
@@ -109352,6 +109420,10 @@ var SimianSpace = class extends View {
     }
   }
   render() {
+    const moving2 = this.nav.camera.tab === "universe" && !this.nav.reducedMotion && this.explorer.movingMap;
+    return this.live.snapshots.frame(moving2, () => this.drawFrame());
+  }
+  drawFrame() {
     const hudEnabled = this.meter.isFpsHudEnabled();
     const renderT0 = hudEnabled ? Date.now() : 0;
     const { snapshot, index } = this.currentData();
