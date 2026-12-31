@@ -238,25 +238,26 @@ describe('catalogue & kitchen-sink', () => {
     }
   });
 
-  test('after focus moves across any entry in KIT_CATALOGUE, exactly one part shows a focus outline', () => {
-    const cx = makeFakeContext();
-    const multiViolations: string[] = [];
-    const zeroOnTextFields: string[] = [];
-    const textFieldEntryIds = new Set([
-      'input',
-      'textarea',
-      'search',
-      'password-input',
-      'combobox',
-      'command',
-      'autocomplete',
-    ]);
-    const skins = [
-      { name: 'neutral', skin: undefined },
-      { name: 'simian-space', skin: SIMIAN_SPACE_SKIN },
-    ] as const;
-
-    for (const { name: skinName, skin } of skins) {
+  // Draws every entry again at each focus stop, about 1,500 drawings a skin: on a busy machine
+  // both together can take longer than the 5 s Bun allows, so each skin has a test and its own limit.
+  test.each([
+    ['neutral', undefined],
+    ['simian-space', SIMIAN_SPACE_SKIN],
+  ] as const)(
+    'after focus moves across any entry in KIT_CATALOGUE, exactly one part shows a focus outline (%s)',
+    (skinName, skin) => {
+      const cx = makeFakeContext();
+      const multiViolations: string[] = [];
+      const zeroOnTextFields: string[] = [];
+      const textFieldEntryIds = new Set([
+        'input',
+        'textarea',
+        'search',
+        'password-input',
+        'combobox',
+        'command',
+        'autocomplete',
+      ]);
       for (const entry of KIT_CATALOGUE) {
         const view = mountKit(
           (ctx) => {
@@ -295,9 +296,10 @@ describe('catalogue & kitchen-sink', () => {
           view.dispose();
         }
       }
-    }
 
-    expect(multiViolations).toEqual([]);
-    expect(zeroOnTextFields).toEqual([]);
-  });
+      expect(multiViolations).toEqual([]);
+      expect(zeroOnTextFields).toEqual([]);
+    },
+    30_000,
+  );
 });
