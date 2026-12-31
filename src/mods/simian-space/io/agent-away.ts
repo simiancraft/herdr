@@ -43,7 +43,7 @@ import {
   parseHcGetTerminalMeta,
   type UsageExecResult,
 } from './agent-usage.ts';
-import type { FactoryLoaderHost } from './factory-loader.ts';
+import type { FactoryLoaderHost } from './async-host.ts';
 
 export const AGENT_AWAY_IDLE_THRESHOLD_MS = 15 * 60_000;
 export const AGENT_AWAY_MIN_INTERVAL_MS = 15 * 60_000;

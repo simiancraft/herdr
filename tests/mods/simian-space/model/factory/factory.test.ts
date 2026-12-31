@@ -2,10 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { BURNDOWN_BLUEPRINT } from '../../../../../src/mods/simian-space/model/blueprint.data.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import {
-  BOARD_CONFIG_FOOTER_H,
-  BOARD_CONFIG_HEADER_H,
-  BOARD_CONFIG_NATURAL_BODY_H,
-  computeBoardConfigLayout,
   computeStationExitWindow,
   computeStationQueueHeight,
   computeStationSummaryLayout,
@@ -35,14 +31,9 @@ import {
   stepStationExitStart,
 } from '../../../../../src/mods/simian-space/model/factory/layout.ts';
 import {
-  activeLoadedFactory,
-  beginFactoryLoad,
-  canStartManualFactoryRefresh,
   completeFactoryLoad,
-  FACTORY_REFRESH_INTERVAL_MS,
   type FactoryLoadState,
   failFactoryLoad,
-  shouldAutoRefreshFactory,
 } from '../../../../../src/mods/simian-space/model/factory/load.ts';
 import {
   defaultCollapsedPhases,
@@ -938,20 +929,20 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     let state: FactoryLoadState = { kind: 'never-loaded' };
 
     // First load fails -> `failed`, distinct from an empty `ready` factory
-    state = beginFactoryLoad(state);
-    expect(state).toEqual({ kind: 'loading', previous: null });
+    state = { kind: 'loading', previous: null };
     state = failFactoryLoad(state, 'gh auth token expired');
     expect(state).toEqual({ kind: 'failed', failure: 'gh auth token expired' });
 
     // Succeeds with a complete 100-card snapshot
     const fullSnapshot = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
-    state = beginFactoryLoad(state);
-    expect(state).toEqual({ kind: 'loading', previous: null });
+    state = { kind: 'loading', previous: null };
     state = completeFactoryLoad(fullSnapshot, NOW);
     expect(state.kind).toBe('ready');
 
     // Subsequent partial/failed refresh preserves previous complete snapshot in `stale`
-    state = beginFactoryLoad(state);
+    if (state.kind === 'ready') {
+      state = { kind: 'loading', previous: state.current };
+    }
     expect(state.kind).toBe('loading');
     if (state.kind === 'loading') {
       expect(state.previous?.factory).toBe(fullSnapshot);
@@ -967,7 +958,6 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     }
 
     // Another failure while stale keeps the same last complete snapshot
-    state = beginFactoryLoad(state);
     state = failFactoryLoad(state, 'rate limit exceeded');
     expect(state.kind).toBe('stale');
     if (state.kind === 'stale') {
@@ -1948,88 +1938,6 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     ).toEqual({ kind: 'routing-step', targetId: 'ticket.reconcile' });
   });
 
-  test('refresh policy enforces open, 5-minute cadence while visible, never while checking, never overlapping, and activeLoadedFactory extracts only complete snapshots', () => {
-    const base = {
-      hasConfig: true,
-      demoMode: false,
-      isChecking: false,
-      isVisible: true,
-      inFlight: false,
-      lastAttemptAtMs: null as number | null,
-      nowMs: NOW,
-    };
-
-    // Opens cleanly on first check
-    expect(shouldAutoRefreshFactory(base)).toBe(true);
-    // Blocks under 5 minutes
-    expect(
-      shouldAutoRefreshFactory({ ...base, lastAttemptAtMs: NOW - FACTORY_REFRESH_INTERVAL_MS + 1 }),
-    ).toBe(false);
-    // Allows at exactly 5 minutes
-    expect(
-      shouldAutoRefreshFactory({ ...base, lastAttemptAtMs: NOW - FACTORY_REFRESH_INTERVAL_MS }),
-    ).toBe(true);
-    // Blocks when hidden, checking, inFlight, demo, or unconfigured
-    expect(shouldAutoRefreshFactory({ ...base, isVisible: false })).toBe(false);
-    expect(shouldAutoRefreshFactory({ ...base, isChecking: true })).toBe(false);
-    expect(shouldAutoRefreshFactory({ ...base, inFlight: true })).toBe(false);
-    expect(shouldAutoRefreshFactory({ ...base, demoMode: true })).toBe(false);
-    expect(shouldAutoRefreshFactory({ ...base, hasConfig: false })).toBe(false);
-
-    // Manual refresh policy
-    expect(
-      canStartManualFactoryRefresh({
-        hasConfig: true,
-        demoMode: false,
-        isChecking: false,
-        inFlight: false,
-      }),
-    ).toBe(true);
-    expect(
-      canStartManualFactoryRefresh({
-        hasConfig: true,
-        demoMode: false,
-        isChecking: true,
-        inFlight: false,
-      }),
-    ).toBe(false);
-    expect(
-      canStartManualFactoryRefresh({
-        hasConfig: true,
-        demoMode: false,
-        isChecking: false,
-        inFlight: true,
-      }),
-    ).toBe(false);
-    expect(
-      canStartManualFactoryRefresh({
-        hasConfig: false,
-        demoMode: false,
-        isChecking: false,
-        inFlight: false,
-      }),
-    ).toBe(false);
-
-    // activeLoadedFactory
-    const snap = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
-    expect(activeLoadedFactory({ kind: 'never-loaded' })).toBeNull();
-    expect(activeLoadedFactory({ kind: 'failed', failure: 'boom' })).toBeNull();
-    expect(activeLoadedFactory({ kind: 'loading', previous: null })).toBeNull();
-    expect(
-      activeLoadedFactory({ kind: 'loading', previous: { factory: snap, fetchedAtMs: NOW } }),
-    ).toBe(snap);
-    expect(
-      activeLoadedFactory({ kind: 'ready', current: { factory: snap, fetchedAtMs: NOW } }),
-    ).toBe(snap);
-    expect(
-      activeLoadedFactory({
-        kind: 'stale',
-        current: { factory: snap, fetchedAtMs: NOW },
-        failure: 'timeout',
-      }),
-    ).toBe(snap);
-  });
-
   test('matches leading-emoji variants, fieldValueByName fallback, colliding board-only slugs, multi-repo derivation, subIssuesSummary parent flag, and deduped blockers', () => {
     const page = {
       data: {
@@ -2952,38 +2860,6 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(unclassified.summaryLayout.mode).toBe('none');
   });
 
-  test('computeBoardConfigLayout bounds card strictly between bars across all heights including 870x390 and 650x340', () => {
-    // 1600x960 -> canvasHeight = 874: natural full body height without clipping
-    const tall = computeBoardConfigLayout(874);
-    expect(tall.bodyHeight).toBe(BOARD_CONFIG_NATURAL_BODY_H);
-    expect(tall.headerHeight).toBe(BOARD_CONFIG_HEADER_H);
-    expect(tall.footerHeight).toBe(BOARD_CONFIG_FOOTER_H);
-    expect(tall.outerPadY * 2 + tall.cardHeight).toBeLessThanOrEqual(874);
-
-    // 870x390 -> canvasHeight = 304: body shrinks and scrolls, Save & load footer stays visible
-    const short390 = computeBoardConfigLayout(304);
-    expect(short390.bodyHeight).toBeGreaterThan(150);
-    expect(short390.bodyHeight).toBeLessThan(BOARD_CONFIG_NATURAL_BODY_H);
-    expect(short390.outerPadY * 2 + short390.cardHeight).toBeLessThanOrEqual(304);
-
-    // 650x340 -> canvasHeight = 254: body shrinks further, Save & load footer stays completely reachable
-    const short340 = computeBoardConfigLayout(254);
-    expect(short340.bodyHeight).toBeGreaterThan(110);
-    expect(short340.bodyHeight).toBeLessThan(short390.bodyHeight);
-    expect(short340.outerPadY * 2 + short340.cardHeight).toBeLessThanOrEqual(254);
-
-    // Exhaustive invariant sweep: outer margins + cardHeight never exceed canvasHeight
-    for (let h = 0; h <= 1200; h += 7) {
-      const b = computeBoardConfigLayout(h);
-      expect(b.bodyHeight).toBeGreaterThanOrEqual(0);
-      expect(b.cardHeight).toBeGreaterThanOrEqual(0);
-      expect(b.outerPadY * 2 + b.cardHeight).toBeLessThanOrEqual(h === 0 ? 20 : Math.max(h, 20));
-      if (h >= 20) {
-        expect(b.outerPadY * 2 + b.cardHeight).toBeLessThanOrEqual(h);
-      }
-    }
-  });
-
   test('buildFactorySnapshot rejects incomplete reads and never replaces a valid board', () => {
     // Empty pages array
     expect(() => buildFactorySnapshot([], BURNDOWN_BLUEPRINT, NOW)).toThrow('no pages received');
@@ -3071,7 +2947,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
 
     // Verify reducer semantics: a short read during refresh yields stale with previous board, never ready
     const completeBoard = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
-    const loading = beginFactoryLoad(completeFactoryLoad(completeBoard, NOW));
+    const loading = completeFactoryLoad(completeBoard, NOW);
     let failedState: FactoryLoadState = loading;
     try {
       buildFactorySnapshot([shortReadPage], BURNDOWN_BLUEPRINT, NOW + 1_000);
@@ -4317,24 +4193,16 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(partition.emptyStations).toEqual([]);
   });
 
-  test('estimateConfigNoticeHeight deducts wrapped notice height at 650x340 while keeping Board settings Save & load reachable', () => {
+  test('estimateConfigNoticeHeight deducts wrapped notice height at narrow width', () => {
     expect(estimateConfigNoticeHeight(null, 454)).toBe(0);
     expect(estimateConfigNoticeHeight('   ', 454)).toBe(0);
 
     const longNotice =
-      'Settings apply only to this session. Move data/simian-space/board-config.json aside in your Herdr home, then save again.';
+      'Cannot read the factory register. Saved boards have been left in place while access is restored.';
     const narrowNoticeH = estimateConfigNoticeHeight(longNotice, 454);
     const wideNoticeH = estimateConfigNoticeHeight(longNotice, 1368);
     expect(narrowNoticeH).toBeGreaterThan(wideNoticeH);
     expect(wideNoticeH).toBeGreaterThan(0);
-
-    // At 650x340 (canvas 454x254), deducting the wrapped strip leaves a bounded scrollable body + full header/footer
-    const remainingH = 254 - narrowNoticeH;
-    const budget = computeBoardConfigLayout(remainingH);
-    expect(budget.headerHeight).toBe(BOARD_CONFIG_HEADER_H);
-    expect(budget.footerHeight).toBe(BOARD_CONFIG_FOOTER_H);
-    expect(budget.bodyHeight).toBeGreaterThan(40);
-    expect(budget.cardHeight + budget.outerPadY * 2).toBeLessThanOrEqual(remainingH);
   });
 
   test('exact blueprint label claims lane before normalized match, case-distinct options stay separate, and card placement refuses case-insensitive fallback', () => {

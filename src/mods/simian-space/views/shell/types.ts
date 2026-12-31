@@ -50,7 +50,6 @@ export interface ShellProps {
   narrowWindow: boolean;
   compactMap?: boolean;
   inspectorOpen: boolean;
-  factoryBoardConfigured: boolean;
   replayEventId: string | null;
   reducedMotion: boolean;
   modePresentation: ShellModePresentation;

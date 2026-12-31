@@ -1,7 +1,8 @@
 import type { AsyncContext, Context } from 'gpui-kit';
-import type { FactoryLoader, FactoryLoaderHost } from '../io/factory-loader.ts';
+import type { FactoryLoaderHost } from '../io/async-host.ts';
 import { isChecking, isWindowVisible, readHerdrInput } from '../io/herdr.ts';
 import type { IssueReading } from '../model/factory/issue.ts';
+import type { FactoryLoadState } from '../model/factory/load.ts';
 import type { FlowRange, FlowSummary } from '../model/flow/summary.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
 import { cameraFields } from '../model/nav/state.ts';
@@ -15,7 +16,6 @@ import { LiveFactories } from './live-factories.ts';
 import {
   createSimianAgentAwayPoller,
   createSimianAgentUsagePoller,
-  createSimianFactoryLoader,
   loaderHost,
   SnapshotStore,
 } from './snapshot-store.ts';
@@ -31,7 +31,6 @@ export interface LiveDataOptions {
  */
 export class LiveData {
   readonly snapshots = new SnapshotStore();
-  readonly factoryLoader: FactoryLoader;
   readonly factorySettings: FactorySettings;
   private readonly history = new HistoryRecorder();
   private readonly flow = new FlowRecord();
@@ -42,13 +41,6 @@ export class LiveData {
 
   constructor(options: LiveDataOptions) {
     this.factorySettings = new FactorySettings(this.liveFactories, options.onSyncBoardUrl);
-    this.factoryLoader = createSimianFactoryLoader({
-      isDemoMode: options.isDemoMode,
-      onSyncUrlDraft: (url) => options.onSyncBoardUrl(url),
-      onSnapshotFetchedAt: (fetchedAtMs) => {
-        this.snapshots.nowMs = fetchedAtMs;
-      },
-    });
     this.agentUsage = createSimianAgentUsagePoller({
       isDemoMode: options.isDemoMode,
     });
@@ -92,13 +84,12 @@ export class LiveData {
     const tickHost = loaderHost(cx);
     this.liveFactories.refresh(tickHost);
     if (!nav.demoMode) {
-      const activeFactory = this.factoryLoader.snapshot().activeFactory;
       if (this.snapshots.cachedLiveInput) {
         onLiveInputObserved(this.snapshots.nowMs);
       }
       this.history.tick(
         this.snapshots.cachedLiveInput,
-        this.liveFactories.factories ?? (activeFactory === null ? [] : [activeFactory]),
+        this.liveFactories.factories ?? [],
         this.snapshots.nowMs,
         cx,
       );
@@ -106,12 +97,7 @@ export class LiveData {
       this.agentUsage.maybePoll(input, tickHost);
       this.agentAway.maybePoll(input, tickHost);
     }
-    if (
-      nav.camera.tab !== 'factories' ||
-      !this.factoryLoader.maybeAutoRefresh(tickHost, this.snapshots.nowMs)
-    ) {
-      cx.notify();
-    }
+    cx.notify();
   }
 
   watch(nav: NavState, cx: Context): void {
@@ -133,20 +119,18 @@ export class LiveData {
     }
   }
 
-  leaveDemo(cx: Context, inFactories = false): boolean {
+  leaveDemo(cx: Context): void {
     const host = loaderHost(cx);
     if (!isChecking()) {
       const input = readHerdrInput();
       this.agentUsage.maybePoll(input, host);
       this.agentAway.maybePoll(input, host);
     }
-    return inFactories && this.factoryLoader.maybeAutoRefresh(host, Date.now());
   }
 
   current(demoMode: boolean): { snapshot: SimianSpaceSnapshot; index: SnapshotIndex } {
     return this.snapshots.currentData(
       demoMode,
-      this.factoryLoader.snapshot().activeFactory,
       this.liveFactories.factories,
       this.agentUsage,
       this.liveFactories.registerStatus,
@@ -160,7 +144,6 @@ export class LiveData {
     this.factorySettings.visitGuide(false, loaderHost(cx));
     this.issueReader.clear();
     this.liveFactories.close();
-    this.factoryLoader.close();
     this.agentAway.close();
     this.agentUsage.close();
   }
@@ -169,15 +152,22 @@ export class LiveData {
     return this.flow.summary(body, range, nowMs);
   }
 
-  loaderSnapshot(demoMode: boolean): ReturnType<FactoryLoader['snapshot']> {
+  factoryViewState(demoMode: boolean): {
+    readonly loadState: FactoryLoadState;
+    readonly configNotice: string | null;
+    readonly cacheNotice: string | null;
+  } {
     return !demoMode && (this.liveFactories.factories || this.liveFactories.notice)
       ? {
-          ...this.factoryLoader.snapshot(),
           loadState: this.liveFactories.state,
           configNotice: this.liveFactories.notice,
           cacheNotice: this.liveFactories.cacheNotice,
         }
-      : this.factoryLoader.snapshot();
+      : {
+          loadState: { kind: 'never-loaded' },
+          configNotice: null,
+          cacheNotice: null,
+        };
   }
 
   syncView(nav: NavState, cx: Context): void {
@@ -215,9 +205,7 @@ export class LiveData {
     ) {
       const { factoryId, cardId } = selection;
       const card = index.factoryIndexById.get(factoryId)?.cardById.get(cardId);
-      const machine = snapshot.registered
-        ? this.liveFactories.reader(factoryId)
-        : this.factoryLoader.snapshot().boardConfig?.machine;
+      const machine = snapshot.registered ? this.liveFactories.reader(factoryId) : undefined;
       if (card && machine !== undefined) {
         this.issueReader.open(factoryId, card, machine, loaderHost(cx));
       }
@@ -234,25 +222,13 @@ export class LiveData {
     if (cameraFields(nav.camera).settingsSection === 'factories') {
       this.factorySettings.draft = value;
       cx.notify();
-      return;
     }
-    if (this.factoryLoader.setUrlDraft(value)) cx.notify();
   }
 
-  onBoardUrlSubmit(nav: NavState, cx: Context, saveLegacy: () => void): void {
+  onBoardUrlSubmit(nav: NavState, cx: Context): void {
     if (cameraFields(nav.camera).settingsSection === 'factories') {
       this.factorySettings.submit(cx);
-      return;
     }
-    saveLegacy();
-  }
-
-  saveBoardConfig(cx: Context): boolean {
-    return this.factoryLoader.saveConfig(loaderHost(cx));
-  }
-
-  cancelBoardConfig(): boolean {
-    return this.factoryLoader.cancelConfig();
   }
 
   usageStatus() {

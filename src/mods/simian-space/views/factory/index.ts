@@ -1,6 +1,6 @@
 /**
- * Factory screen chassis: flat-branches board configuration and load states
- * (`editing`, `never-loaded`, `loading`, `failed`, `stale`, and `ready`),
+ * Factory screen chassis: flat-branches load states
+ * (`never-loaded`, `loading`, `failed`, `stale`, and `ready`),
  * delegating rendering to focused part builders.
  */
 
@@ -13,7 +13,6 @@ import { previewFactory } from '../../model/factory/snapshot.ts';
 import { alert } from '../../ui/alert.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
-import { renderBoardConfigForm } from './parts/board-config-form.ts';
 import { renderReadyFactory } from './parts/ready-canvas.ts';
 import {
   renderEmptyReadyState,
@@ -44,16 +43,11 @@ export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
 }
 
 function dispatchFactoryState(props: FactoryViewProps, canvasHeight: number): NativeElement {
-  const { t, loadState, boardConfigControls, nowMs, handlers } = props;
-
-  if (boardConfigControls?.editing) {
-    return renderBoardConfigForm(t, boardConfigControls, handlers, canvasHeight);
-  }
+  const { t, loadState, nowMs, handlers } = props;
+  const registered = props.registered === true;
 
   if (loadState.kind === 'never-loaded') {
-    return boardConfigControls !== null
-      ? renderBoardConfigForm(t, boardConfigControls, handlers, canvasHeight)
-      : renderNeverLoadedState(t, canvasHeight);
+    return renderNeverLoadedState(t, canvasHeight);
   }
 
   const row = props.summaryFactory;
@@ -74,11 +68,11 @@ function dispatchFactoryState(props: FactoryViewProps, canvasHeight: number): Na
         renderRefreshingBanner(t),
       );
     }
-    return renderInitialLoadingState(t, boardConfigControls, handlers, canvasHeight);
+    return renderInitialLoadingState(t, canvasHeight);
   }
 
   if (loadState.kind === 'failed') {
-    return renderFailedState(t, loadState.failure, boardConfigControls, handlers, canvasHeight);
+    return renderFailedState(t, loadState.failure, registered, handlers, canvasHeight);
   }
 
   if (loadState.kind === 'stale') {
@@ -87,7 +81,7 @@ function dispatchFactoryState(props: FactoryViewProps, canvasHeight: number): Na
       loadState.failure,
       loadState.current.fetchedAtMs,
       nowMs,
-      boardConfigControls,
+      registered,
       handlers,
     );
     return renderReadyFactory(
@@ -105,7 +99,7 @@ function dispatchFactoryState(props: FactoryViewProps, canvasHeight: number): Na
       factory,
       fetchedAtMs,
       nowMs,
-      boardConfigControls,
+      registered,
       handlers,
       canvasHeight,
     );

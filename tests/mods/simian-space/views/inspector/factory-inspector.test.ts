@@ -169,10 +169,6 @@ const NOOP_FACTORY_HANDLERS = {
   onSelectBranch: () => {},
   onClearFamily: () => {},
   onRefreshBoard: () => {},
-  onOpenBoardConfig: () => {},
-  onSelectConfigMachine: () => {},
-  onSaveBoardConfig: () => {},
-  onCancelBoardConfig: () => {},
 };
 
 function makeSpace(overrides: Partial<RawSpace> & { id: string; name: string }): RawSpace {
@@ -356,10 +352,11 @@ describe('Inspector and Factory views', () => {
     expect(collectText(localCard as RecordedNode)).not.toContain(UNAVAILABLE_LAST_KNOWN_LABEL);
   });
 
-  test('Factory canvas renders #factory-config-notice in every load state and editing state', () => {
+  test('Factory canvas renders #factory-config-notice in every load state', () => {
     const factory = makeFactory([makeCard({ id: 'c1', title: 'Card 1' })]);
     const snap: SimianSpaceSnapshot = {
       mode: 'live',
+      registered: true,
       capturedAtMs: NOW,
       machines: [],
       systems: [],
@@ -371,32 +368,15 @@ describe('Inspector and Factory views', () => {
       events: [],
     };
     const idx = indexSnapshot(snap);
-    const noticeText =
-      'Cannot read data/simian-space/board-config.json in your Herdr home. Move it aside, then save your settings again.';
-    const baseControls = {
-      configuredUrl: 'https://github.com/orgs/example-org/projects/42',
-      configuredMachine: null,
-      editing: false,
-      canCancel: true,
-      urlDraft: 'https://github.com/orgs/example-org/projects/42',
-      urlInput: makeFakeInputState(),
-      machineDraft: null,
-      availableMachines: [],
-      savingOrLoading: false,
-    };
+    const noticeText = 'Cannot read the factory register. Saved boards have been left in place.';
 
     const cases: Array<{
       label: string;
       loadState: FactoryLoadState;
-      controls: typeof baseControls | null;
     }> = [
-      { label: 'never-loaded-setup', loadState: { kind: 'never-loaded' }, controls: baseControls },
-      { label: 'loading', loadState: { kind: 'loading', previous: null }, controls: baseControls },
-      {
-        label: 'failed',
-        loadState: { kind: 'failed', failure: 'gh failed' },
-        controls: baseControls,
-      },
+      { label: 'never-loaded', loadState: { kind: 'never-loaded' } },
+      { label: 'loading', loadState: { kind: 'loading', previous: null } },
+      { label: 'failed', loadState: { kind: 'failed', failure: 'gh failed' } },
       {
         label: 'stale',
         loadState: {
@@ -404,17 +384,10 @@ describe('Inspector and Factory views', () => {
           current: { factory, fetchedAtMs: NOW - 60_000 },
           failure: 'timeout',
         },
-        controls: baseControls,
-      },
-      {
-        label: 'editing',
-        loadState: { kind: 'ready', current: { factory, fetchedAtMs: NOW } },
-        controls: { ...baseControls, editing: true },
       },
       {
         label: 'ready',
         loadState: { kind: 'ready', current: { factory, fetchedAtMs: NOW } },
-        controls: baseControls,
       },
     ];
 
@@ -422,9 +395,9 @@ describe('Inspector and Factory views', () => {
       const root = renderFactoryCanvas({
         t: uiTokens(),
         loadState: c.loadState,
+        registered: true,
         configNotice: noticeText,
         cacheNotice: null,
-        boardConfigControls: c.controls,
         index: idx,
         selection: { kind: 'none' },
         collapsedPhases: new Set(),
@@ -2126,7 +2099,6 @@ describe('Inspector and Factory views', () => {
       isOverlay: false,
       narrowWindow: false,
       inspectorOpen: false,
-      factoryBoardConfigured: true,
       replayEventId: null,
       reducedMotion: false,
       modePresentation: shellModePresentation('demo'),
@@ -2447,7 +2419,6 @@ describe('Inspector and Factory views', () => {
       loadState: { kind: 'ready', current: { factory: fac, fetchedAtMs: NOW } },
       configNotice: null,
       cacheNotice: null,
-      boardConfigControls: null,
       index,
       selection: { kind: 'none' },
       collapsedPhases: defaultCollapsedPhases(fac),
@@ -2485,7 +2456,6 @@ describe('Inspector and Factory views', () => {
       loadState: { kind: 'ready', current: { factory: fac, fetchedAtMs: NOW } },
       configNotice: null,
       cacheNotice: null,
-      boardConfigControls: null,
       index,
       selection: { kind: 'none' },
       collapsedPhases: defaultCollapsedPhases(fac),
@@ -3265,7 +3235,6 @@ describe('Inspector and Factory views', () => {
       loadState: { kind: 'ready', current: { factory: liveFac, fetchedAtMs: NOW } },
       configNotice: null,
       cacheNotice: null,
-      boardConfigControls: null,
       index: indexSnapshot(liveSnap),
       selection: { kind: 'none' },
       collapsedPhases: defaultCollapsedPhases(liveFac),
@@ -3291,7 +3260,6 @@ describe('Inspector and Factory views', () => {
       loadState: { kind: 'ready', current: { factory: demoFac, fetchedAtMs: NOW } },
       configNotice: null,
       cacheNotice: null,
-      boardConfigControls: null,
       index: indexSnapshot(demoSnap),
       selection: { kind: 'none' },
       collapsedPhases: defaultCollapsedPhases(demoFac),
@@ -3467,7 +3435,6 @@ describe('Inspector and Factory views', () => {
       loadState: { kind: 'ready', current: { factory: fac, fetchedAtMs: NOW } },
       configNotice: null,
       cacheNotice: null,
-      boardConfigControls: null,
       index: idx,
       selection: { kind: 'none' },
       collapsedPhases: new Set(),
@@ -3686,7 +3653,6 @@ describe('Inspector and Factory views', () => {
         loadState: { kind: 'ready', current: { factory: fac, fetchedAtMs: NOW } },
         configNotice: null,
         cacheNotice: null,
-        boardConfigControls: null,
         index: indexSnapshot(snap),
         selection: { kind: 'none' },
         collapsedPhases: new Set(),

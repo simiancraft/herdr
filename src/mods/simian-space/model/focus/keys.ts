@@ -168,7 +168,6 @@ interface EscapeLadderInput {
   readonly aboutOpen?: boolean;
   readonly textFieldFocused: boolean;
   readonly hasVisibleHint: boolean;
-  readonly canCancelBoardConfig: boolean;
   readonly isOverlay: boolean;
   readonly nav: NavState;
 }
@@ -177,7 +176,6 @@ type EscapeLadderStep =
   | { readonly kind: 'close-about' }
   | { readonly kind: 'blur-input' }
   | { readonly kind: 'dismiss-hint' }
-  | { readonly kind: 'cancel-board-config' }
   | { readonly kind: 'nav-escape'; readonly nextState: NavState }
   | { readonly kind: 'close-overlay' }
   | { readonly kind: 'none' };
@@ -187,10 +185,9 @@ type EscapeLadderStep =
  * 1. Dismiss the About modal (never touches underlying selection, scroll, or camera)
  * 2. Blur a focused text input back to the view root
  * 3. Dismiss a visible keyboard focus hint
- * 4. Cancel board settings editing (when a prior config exists to restore)
- * 5. Navigation escape (replay / inspector / focused phase)
- * 6. Close temporary overlay (when mounted as an overlay)
- * 7. No-op
+ * 4. Navigation escape (replay / inspector / focused phase)
+ * 5. Close temporary overlay (when mounted as an overlay)
+ * 6. No-op
  */
 export function resolveEscapeLadder(input: EscapeLadderInput): EscapeLadderStep {
   if (input.aboutOpen === true) {
@@ -201,9 +198,6 @@ export function resolveEscapeLadder(input: EscapeLadderInput): EscapeLadderStep 
   }
   if (input.hasVisibleHint) {
     return { kind: 'dismiss-hint' };
-  }
-  if (input.canCancelBoardConfig) {
-    return { kind: 'cancel-board-config' };
   }
   const { nextState, shouldCloseOverlay } = resolveEscape(input.nav);
   if (nextState !== input.nav) {

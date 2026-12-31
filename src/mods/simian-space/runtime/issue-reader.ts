@@ -1,4 +1,4 @@
-import type { FactoryLoaderHost } from '../io/factory-loader.ts';
+import type { FactoryLoaderHost } from '../io/async-host.ts';
 import { isChecking, isWindowVisible } from '../io/herdr.ts';
 import { readIssue } from '../io/issue.ts';
 import type { IssueReading } from '../model/factory/issue.ts';

@@ -504,7 +504,7 @@ describe('SimianSpace main.ts integration behavior', () => {
     }
   });
 
-  test('Live with a null camera ID retains one board, its actions, and its keyboard path', () => {
+  test('Live registered factory opens from overview and retains its actions, rail card, and keyboard path', () => {
     herdrMock.props = () => ({ tab: 'factories', demo: false });
     herdrMock.checking = () => true;
     const cx = makeFakeContext();
@@ -513,26 +513,48 @@ describe('SimianSpace main.ts integration behavior', () => {
     try {
       const { factory } = buildSynthetic100Factory(NOW);
       const internal = view as unknown as {
-        factoryLoader: { loadState: FactoryLoadState };
+        live: {
+          liveFactories: {
+            registerState: 'ready';
+            factories: (typeof factory)[];
+            state: FactoryLoadState;
+          };
+        };
         focus: { buildPath: () => FocusPath };
       };
-      internal.factoryLoader.loadState = { kind: 'ready', current: { factory, fetchedAtMs: NOW } };
+      internal.live.liveFactories.registerState = 'ready';
+      internal.live.liveFactories.factories = [factory];
+      internal.live.liveFactories.state = {
+        kind: 'ready',
+        current: { factory, fetchedAtMs: NOW },
+      };
+
+      const overview = view.render();
+      expect(findById(overview, 'factory-overview')).not.toBeNull();
+      const openBtn = findById(overview, `factory-open-${factory.id}`);
+      expect(openBtn).not.toBeNull();
+
+      openBtn?.onClick?.({ click_count: 1 }, cx);
+      internal.live.liveFactories.state = {
+        kind: 'ready',
+        current: { factory, fetchedAtMs: NOW },
+      };
       const root = view.render();
       expect(collectText(findById(root, 'view-title') as RecordedNode)).toContain(factory.name);
       expect(findById(root, 'factory-overview')).toBeNull();
       expect(findById(root, 'station-A1')).not.toBeNull();
       expect(findById(root, 'top-factory-decisions')).not.toBeNull();
       const rail = findById(root, `rail-fac-${factory.id}`);
-      expect(rail?.tooltipText).toBe(`${factory.name} · ${factory.sourceLabel}`);
+      expect(rail?.tooltipText).toBe(`All factories · ${factory.name} · ${factory.sourceLabel}`);
       const stops = internal.focus.buildPath().stops;
       expect(stops.some((s) => s.id === 'factory:overview')).toBe(false);
       expect(stops.some((s) => s.id === 'shell:decisions')).toBe(true);
       expect(stops.flatMap((s) => s.members).find((m) => m.id === rail?.idName)?.target).toEqual({
-        kind: 'select-factory',
-        factoryId: factory.id,
+        kind: 'tab',
+        tab: 'factories',
       });
       rail?.onClick?.({ click_count: 1 }, cx);
-      expect(findById(view.render(), 'station-A1')).not.toBeNull();
+      expect(findById(view.render(), 'factory-overview')).not.toBeNull();
     } finally {
       view.close(cx);
     }

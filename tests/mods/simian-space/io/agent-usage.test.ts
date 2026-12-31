@@ -26,7 +26,7 @@ import {
   saveAgentUsageEnabled,
   type UsageExecResult,
 } from '../../../../src/mods/simian-space/io/agent-usage.ts';
-import type { FactoryLoaderHost } from '../../../../src/mods/simian-space/io/factory-loader.ts';
+import type { FactoryLoaderHost } from '../../../../src/mods/simian-space/io/async-host.ts';
 import { bodyActions } from '../../../../src/mods/simian-space/model/actions.ts';
 import { reportedTokenRate } from '../../../../src/mods/simian-space/model/body/orbit-rate.ts';
 import {

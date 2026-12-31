@@ -1,7 +1,6 @@
 import type { InputState, VirtualListScrollHandle } from 'gpui-base';
 import type { AsyncContext, Context, FocusHandle, KeyEvent } from 'gpui-kit';
 import { closeModOverlay, openExternalUrl } from '../io/commands.ts';
-import type { FactoryLoader } from '../io/factory-loader.ts';
 import { isChecking } from '../io/herdr.ts';
 import { type AboutOpenError, type AboutTargetId, aboutLinkById } from '../model/about.ts';
 import type { ActivationKeyToken } from '../model/focus/keys.ts';
@@ -73,7 +72,6 @@ export interface FocusControllerDeps {
   getViewport: () => { width: number; height: number };
   getActionNotice: () => string | null;
   clearActionNotice: () => void;
-  getFactoryLoader: () => FactoryLoader;
   currentData: () => { snapshot: SimianSpaceSnapshot; index: SnapshotIndex };
   getInputs: () => { laneSearch: InputState | null; boardUrl: InputState | null };
   getAgentsScrollHandle: () => VirtualListScrollHandle | null;
@@ -208,14 +206,12 @@ export class FocusController {
     snapshot: SimianSpaceSnapshot;
     index: SnapshotIndex;
     currentFactory: ReturnType<typeof activeFactory>;
-    loader: ReturnType<FactoryLoader['snapshot']>;
     modePresentation: ReturnType<typeof shellModePresentation>;
     budget: ReturnType<typeof computeCanvasBudget>;
   }): FocusPath {
     const nav = this.deps.getNav();
     const cam = cameraFields(nav.camera);
     const inspectorOpen = nav.selection.kind !== 'none';
-    const loader = precomputed?.loader ?? this.deps.getFactoryLoader().snapshot();
     const { snapshot, index } = precomputed ?? this.deps.currentData();
     const currentFactory = precomputed
       ? precomputed.currentFactory
@@ -247,8 +243,6 @@ export class FocusController {
       isOverlay: this.deps.getOverlayId() !== null,
       narrowWindow: budget.narrowWindow,
       inspectorOpen,
-      factoryBoardConfigured:
-        nav.demoMode || loader.boardConfig !== null || currentFactory !== null,
       replayEventId: nav.replayEventId,
       actionNotice: this.deps.getActionNotice(),
       modePresentation,
@@ -628,11 +622,9 @@ export class FocusController {
       }
     }
     const path = textFieldFocused ? null : this.buildPath();
-    const loader = this.deps.getFactoryLoader().snapshot();
     const step = resolveEscapeLadder({
       textFieldFocused,
       hasVisibleHint: path !== null && resolveVisibleFocusHint(this.state, path) !== null,
-      canCancelBoardConfig: loader.editingConfig && loader.boardConfig !== null,
       isOverlay: this.deps.getOverlayId() !== null,
       nav: this.deps.getNav(),
     });
@@ -656,13 +648,6 @@ export class FocusController {
         }
         cx.stop_propagation();
         cx.notify();
-        return;
-      case 'cancel-board-config':
-        if (this.deps.getFactoryLoader().cancelConfig()) {
-          this.state = reconcileFocus(this.state, this.buildPath());
-          cx.stop_propagation();
-          cx.notify();
-        }
         return;
       case 'nav-escape':
         this.deps.setNav(step.nextState);

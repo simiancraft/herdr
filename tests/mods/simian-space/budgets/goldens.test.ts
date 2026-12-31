@@ -1,5 +1,5 @@
 /**
- * Golden full-tree hashes for every render-budget scene (all 34 scenes).
+ * Golden full-tree hashes for every render-budget scene (all 33 scenes).
  *
  * Captures a deterministic SHA-256 digest of the complete recorded element tree for each
  * scene (every node, text, tooltip, id, handler registration, builder call + argument,
@@ -165,10 +165,6 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
     'Narrow stacked Factory canvas (415 cards, 674px)',
     '9c4813cb31a00b76e1298d494ea452206e89477a08628488c6ed4e40701f80ba',
   ],
-  [
-    'Factory board settings form (870x535)',
-    '386c8c99899cd874938df4b85d0955456249522e615acf25a6dd9dd5fbe3deca',
-  ],
   ['Shell action notice bar', 'fb292ac9b04a1f050d6f66d8b5b00d55841468afecca5a076fcec2362bd4f475'],
   [
     'Shell bottom bar while viewing history (return to live)',
@@ -264,7 +260,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
 ]);
 
-describe('golden element-tree hashes (all 34 budget scenes)', () => {
+describe('golden element-tree hashes (all 33 budget scenes)', () => {
   test('every budget scene has a recorded golden hash', () => {
     expect(GOLDEN_HASHES.size).toBe(ALL_BUDGET_SCENES.length);
   });

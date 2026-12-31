@@ -378,33 +378,18 @@ function renderHeaderToolbar(
               : 'Selected routes · Inspect a station for all exits',
         ),
     )
-    .when(props.boardConfigControls !== null || props.registered === true, (el) => {
-      const loading = props.boardConfigControls?.savingOrLoading === true;
-      return el
-        .child(
-          button(t, {
-            variant: 'compact',
-            id: 'factory-header-refresh',
-            label: loading ? 'Refreshing...' : 'Refresh',
-            tone: 'quiet',
-            size: 'sm',
-            disabled: loading,
-            onClick: (cx) => handlers.onRefreshBoard(cx),
-          }),
-        )
-        .when(!props.registered, (zone) =>
-          zone.child(
-            button(t, {
-              variant: 'compact',
-              id: 'factory-header-config',
-              label: 'Board',
-              tone: 'quiet',
-              size: 'sm',
-              onClick: (cx) => handlers.onOpenBoardConfig(cx),
-            }),
-          ),
-        );
-    });
+    .when(props.registered === true, (el) =>
+      el.child(
+        button(t, {
+          variant: 'compact',
+          id: 'factory-header-refresh',
+          label: 'Refresh',
+          tone: 'quiet',
+          size: 'sm',
+          onClick: (cx) => handlers.onRefreshBoard(cx),
+        }),
+      ),
+    );
 }
 
 function renderFamilyBanner(

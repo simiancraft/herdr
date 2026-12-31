@@ -32,14 +32,11 @@ await installKitStandin();
 const { readHerdrInput } = await importMod<{
   readHerdrInput: (deps?: Record<string, () => unknown>) => LiveInput;
 }>('io/herdr.ts');
-const { BOARD_CONFIG_VERSION, FACTORY_CACHE_VERSION, loadBoardConfigDetailed, loadCachedFactory } =
+const { BOARD_CONFIG_VERSION, FACTORY_CACHE_VERSION, loadCachedFactory, parseBoardConfig } =
   await importMod<{
     BOARD_CONFIG_VERSION: number;
     FACTORY_CACHE_VERSION: number;
-    loadBoardConfigDetailed: (deps: {
-      appHome: () => string;
-      readTextFile: () => Promise<string | null>;
-    }) => Promise<{ config: { url: string; machine: string | null } | null; unreadable: boolean }>;
+    parseBoardConfig: (raw: unknown) => { url: string; machine: string | null } | null;
     loadCachedFactory: (
       url: string,
       machine: string | null,
@@ -978,7 +975,7 @@ describe('hostile inputs across all external entry points', () => {
     }
   });
 
-  test('7. board-config.json: hostile text, control chars, wrong types, and wrong containers return null without throw', async () => {
+  test('7. board-config.json: hostile text, control chars, wrong types, and wrong containers return null without throw', () => {
     const cases: readonly {
       name: string;
       text: string;
@@ -1045,12 +1042,13 @@ describe('hostile inputs across all external entry points', () => {
     ];
 
     for (const row of cases) {
-      const res = await loadBoardConfigDetailed({
-        appHome: () => '/fake',
-        readTextFile: async () => row.text,
-      });
-      expect(res.unreadable, row.name).toBe(false);
-      expect(res.config !== null, row.name).toBe(row.expectedValid);
+      let parsed: unknown = null;
+      try {
+        parsed = JSON.parse(row.text);
+      } catch {
+        parsed = null;
+      }
+      expect(parseBoardConfig(parsed) !== null, row.name).toBe(row.expectedValid);
     }
   });
 

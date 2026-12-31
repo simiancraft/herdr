@@ -268,51 +268,35 @@ describe('ordered Escape ladder (resolveEscapeLadder)', () => {
     };
   }
 
-  test('rung 1: focused text input blurs before hint, board settings, navigation, or overlay', () => {
+  test('rung 1: focused text input blurs before hint, navigation, or overlay', () => {
     const nav = makeNav({ selection: { kind: 'attention' } });
     expect(
       resolveEscapeLadder({
         textFieldFocused: true,
         hasVisibleHint: true,
-        canCancelBoardConfig: true,
         isOverlay: true,
         nav,
       }),
     ).toEqual({ kind: 'blur-input' });
   });
 
-  test('rung 2: visible focus hint dismisses before board settings, navigation, or overlay', () => {
+  test('rung 2: visible focus hint dismisses before navigation or overlay', () => {
     const nav = makeNav({ selection: { kind: 'attention' } });
     expect(
       resolveEscapeLadder({
         textFieldFocused: false,
         hasVisibleHint: true,
-        canCancelBoardConfig: true,
         isOverlay: true,
         nav,
       }),
     ).toEqual({ kind: 'dismiss-hint' });
   });
 
-  test('rung 3: board settings cancel runs before navigation escape or overlay close', () => {
-    const nav = makeNav({ selection: { kind: 'attention' } });
-    expect(
-      resolveEscapeLadder({
-        textFieldFocused: false,
-        hasVisibleHint: false,
-        canCancelBoardConfig: true,
-        isOverlay: true,
-        nav,
-      }),
-    ).toEqual({ kind: 'cancel-board-config' });
-  });
-
-  test('rung 4: navigation escape closes replay, inspector, or focused phase before overlay close', () => {
+  test('rung 3: navigation escape closes replay, inspector, or focused phase before overlay close', () => {
     const nav = makeNav({ selection: { kind: 'attention' } });
     const step = resolveEscapeLadder({
       textFieldFocused: false,
       hasVisibleHint: false,
-      canCancelBoardConfig: false,
       isOverlay: true,
       nav,
     });
@@ -322,26 +306,24 @@ describe('ordered Escape ladder (resolveEscapeLadder)', () => {
     }
   });
 
-  test('rung 5: temporary overlay closes when no higher rung applies', () => {
+  test('rung 4: temporary overlay closes when no higher rung applies', () => {
     const nav = makeNav();
     expect(
       resolveEscapeLadder({
         textFieldFocused: false,
         hasVisibleHint: false,
-        canCancelBoardConfig: false,
         isOverlay: true,
         nav,
       }),
     ).toEqual({ kind: 'close-overlay' });
   });
 
-  test('rung 6: docked view at top level with nothing open is a no-op', () => {
+  test('rung 5: docked view at top level with nothing open is a no-op', () => {
     const nav = makeNav();
     expect(
       resolveEscapeLadder({
         textFieldFocused: false,
         hasVisibleHint: false,
-        canCancelBoardConfig: false,
         isOverlay: false,
         nav,
       }),

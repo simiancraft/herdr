@@ -68,7 +68,6 @@ interface BuildFocusPathInput {
   readonly isOverlay: boolean;
   readonly narrowWindow: boolean;
   readonly inspectorOpen: boolean;
-  readonly factoryBoardConfigured: boolean;
   readonly nowMs?: number;
   readonly replayEventId: string | null;
   readonly actionNotice: string | null;
@@ -304,17 +303,7 @@ function appendBackAndScanStops(stops: FocusStop[], input: BuildFocusPathInput):
 }
 
 function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
-  const {
-    snapshot,
-    index,
-    tab,
-    scale,
-    planetId,
-    factoryId,
-    narrowWindow,
-    inspectorOpen,
-    factoryBoardConfigured,
-  } = input;
+  const { snapshot, index, tab, scale, planetId, factoryId, narrowWindow, inspectorOpen } = input;
   const railMembers: FocusMember[] = [];
   const showLowerCards = !(narrowWindow && inspectorOpen);
   const coldStartSystem =
@@ -328,7 +317,7 @@ function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
   }
   if (
     (tab === 'universe' || (tab === 'tree' && input.compactMap)) &&
-    (snapshot.registered || !factoryBoardConfigured) &&
+    (snapshot.registered || snapshot.factories.length === 0) &&
     showLowerCards
   ) {
     const home = factoryHome(snapshot, input.nowMs ?? snapshot.capturedAtMs);

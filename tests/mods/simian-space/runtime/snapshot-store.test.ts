@@ -25,8 +25,16 @@ const { SnapshotStore, loaderHost } = await importMod<{
     } | null;
     currentData: (
       demoMode: boolean,
-      liveFactory: Factory | null,
-    ) => { snapshot: { mode: string; factories: Factory[]; capturedAtMs: number }; index: unknown };
+      registered?: Factory[] | null,
+    ) => {
+      snapshot: {
+        mode: string;
+        registered?: boolean;
+        factories: Factory[];
+        capturedAtMs: number;
+      };
+      index: unknown;
+    };
     resolveFamily: (
       factory: Factory | null,
       familyKey: string | null,
@@ -45,28 +53,30 @@ afterEach(() => {
 });
 
 describe('SnapshotStore and loaderHost', () => {
-  test('memoizes demo snapshots and live snapshots across unchanged inputs, invalidating when factory or live input changes', () => {
+  test('memoizes demo snapshots and live snapshots across unchanged inputs, invalidating when registered factories or live input change', () => {
     const store = new SnapshotStore();
     store.nowMs = NOW;
 
     // Demo cache hit
-    const demo1 = store.currentData(true, null);
-    const demo2 = store.currentData(true, null);
+    const demo1 = store.currentData(true);
+    const demo2 = store.currentData(true);
     expect(demo1.snapshot.mode).toBe('demo');
     expect(demo2.snapshot).toBe(demo1.snapshot);
     expect(demo2.index).toBe(demo1.index);
 
     // Live cache hit on identical Herdr inputs
-    const live1 = store.currentData(false, null);
-    const live2 = store.currentData(false, null);
+    const live1 = store.currentData(false);
+    const live2 = store.currentData(false);
     expect(live1.snapshot.mode).toBe('live');
     expect(live2.snapshot).toBe(live1.snapshot);
     expect(live2.index).toBe(live1.index);
 
-    // Live cache invalidates when active liveFactory reference changes
+    // Live cache invalidates when registered factories reference changes
     const sampleFactory = buildDemoSnapshot(NOW).factories[0] as Factory;
-    const liveWithFactory = store.currentData(false, sampleFactory);
+    const registeredList = [sampleFactory];
+    const liveWithFactory = store.currentData(false, registeredList);
     expect(liveWithFactory.snapshot).not.toBe(live1.snapshot);
+    expect(liveWithFactory.snapshot.registered).toBe(true);
     expect(liveWithFactory.snapshot.factories).toEqual([sampleFactory]);
 
     // Live cache invalidates when Herdr terminals change
@@ -82,7 +92,7 @@ describe('SnapshotStore and loaderHost', () => {
         status_ms: NOW,
       },
     ];
-    const liveAfterTerminal = store.currentData(false, sampleFactory);
+    const liveAfterTerminal = store.currentData(false, registeredList);
     expect(liveAfterTerminal.snapshot).not.toBe(liveWithFactory.snapshot);
   });
 

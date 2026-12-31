@@ -4,26 +4,16 @@
  */
 
 import type { ScrollHandle } from 'gpui-base';
-import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { panel } from '../../ui/panel.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
-import { separator } from '../../ui/separator.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import { SPACE } from '../../ui/tokens.ts';
 
 const FACTORY_CARD_MAX_W = 460;
 const STATE_CARD_COMPACT_H = 360;
 const STATE_CARD_CENTER_H = 400;
-
-interface BoardConfigCardBudget {
-  readonly headerHeight: number;
-  readonly bodyHeight: number;
-  readonly footerHeight: number;
-  readonly outerPadY: number;
-  readonly cardHeight: number;
-}
 
 export interface FactoryWorkspaceZones {
   scrollHandle?: ScrollHandle | null | undefined;
@@ -36,14 +26,6 @@ export interface FactoryWorkspaceZones {
   diagramZone: NativeElement;
   unclassifiedZone: NativeElement | null;
   legendZone: NativeElement;
-}
-
-export interface BoardConfigCardZones {
-  t: UiTokens;
-  budget: BoardConfigCardBudget;
-  headerZone: NativeElement;
-  bodyZone: NativeElement;
-  footerZone: NativeElement;
 }
 
 export interface FactoryStateCardZones {
@@ -74,68 +56,6 @@ export function factoryWorkspaceLayout(zones: FactoryWorkspaceZones): NativeElem
     gap: SPACE.s12,
     itemZones,
   });
-}
-
-/**
- * Bounded board-settings card: stays strictly between the top and bottom bars,
- * pins header and Save/Cancel footer, and scrolls its body inside a definite height.
- */
-export function boardConfigCardLayout(zones: BoardConfigCardZones): NativeElement {
-  const { t, budget, headerZone, bodyZone, footerZone } = zones;
-  const cardItems: NativeElement[] = [
-    h_flex()
-      .w_full()
-      .h(budget.headerHeight)
-      .flex_none()
-      .px(SPACE.s16)
-      .items_center()
-      .child(headerZone),
-    separator(t),
-  ];
-
-  if (budget.bodyHeight > 0) {
-    cardItems.push(
-      scrollArea({
-        id: 'factory-config-body-scroll',
-        height: budget.bodyHeight,
-        padding: { x: SPACE.s16, y: SPACE.s12 },
-        contentZone: bodyZone,
-      }),
-    );
-  }
-
-  cardItems.push(
-    separator(t),
-    h_flex()
-      .w_full()
-      .h(budget.footerHeight)
-      .flex_none()
-      .px(SPACE.s16)
-      .items_center()
-      .gap(SPACE.s8)
-      .child(footerZone),
-  );
-
-  return v_flex()
-    .size_full()
-    .min_h(SPACE.s0)
-    .items_center()
-    .justify_center()
-    .px(SPACE.s16)
-    .py(budget.outerPadY)
-    .child(
-      panel(t, {
-        id: 'factory-config-card',
-        surface: 'dense',
-        tone: 'neutral',
-        padding: 'none',
-        gap: 'none',
-        maxWidth: FACTORY_CARD_MAX_W,
-        height: budget.cardHeight,
-        flexNone: true,
-        itemZones: cardItems,
-      }),
-    );
 }
 
 /** Centered, height-bounded message layout for loading, failed, or empty factory states. */

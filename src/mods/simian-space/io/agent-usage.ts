@@ -31,7 +31,7 @@ import { machineIdOf, machineKeyFromAddress } from '../model/live/draft.ts';
 import { isLiveTerminalState } from '../model/live/parse.ts';
 import { isValidEpochMs } from '../model/time.ts';
 import type { LiveBodyUsageOverlay, LiveInput, TalkReceiverCoverage } from '../model/types.ts';
-import type { FactoryLoaderHost } from './factory-loader.ts';
+import type { FactoryLoaderHost } from './async-host.ts';
 
 export const AGENT_USAGE_CONFIG_REL_PATH = 'data/simian-space/agent-usage.json';
 export const AGENT_USAGE_CONFIG_VERSION = 1;
