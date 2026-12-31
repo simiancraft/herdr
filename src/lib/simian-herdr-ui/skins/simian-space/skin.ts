@@ -2,9 +2,11 @@ import { defineSkin } from '../contract.ts';
 import { accordion } from './accordion.ts';
 import { alert } from './alert.ts';
 import { alertDialog } from './alert-dialog.ts';
+import { areaChart } from './area-chart.ts';
 import { autocomplete } from './autocomplete.ts';
 import { avatar } from './avatar.ts';
 import { badge } from './badge.ts';
+import { barChart } from './bar-chart.ts';
 import { breadcrumb } from './breadcrumb.ts';
 import { button } from './button.ts';
 import { calendar } from './calendar.ts';
@@ -35,8 +37,12 @@ import { meter } from './meter.ts';
 import { navigationMenu } from './navigation-menu.ts';
 import { pagination } from './pagination.ts';
 import { panel } from './panel.ts';
+import { pieChart } from './pie-chart.ts';
 import { popover } from './popover.ts';
+import { preferences } from './preferences.ts';
 import { progress } from './progress.ts';
+import { radarChart } from './radar-chart.ts';
+import { radialChart } from './radial-chart.ts';
 import { radio } from './radio.ts';
 import { rating } from './rating.ts';
 import { resizable } from './resizable.ts';
@@ -74,6 +80,13 @@ export const SIMIAN_SPACE_SKIN = defineSkin({
     checkbox,
     tabs,
     table,
+    'area-chart': areaChart,
+    'bar-chart': barChart,
+    'pie-chart': pieChart,
+    'radar-chart': radarChart,
+    'radial-chart': radialChart,
+    preferences,
+
     'chart-tooltip': chartTooltip,
     sparkline,
     viewport,

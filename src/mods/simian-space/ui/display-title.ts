@@ -90,6 +90,12 @@ const titles = new Map<string, readonly [string, number]>([
   ['Flow Graph', ['flow-graph', 10.1979]],
   ['Image Cropper', ['image-cropper', 13.4702]],
   ['Line Chart', ['line-chart', 9.8423]],
+  ['Area Chart', ['area-chart', 10.122]],
+  ['Bar Chart', ['bar-chart', 9.0387]],
+  ['Pie Chart', ['pie-chart', 8.8333]],
+  ['Radar Chart', ['radar-chart', 11.2634]],
+  ['Radial Chart', ['radial-chart', 12.1935]],
+  ['Preferences', ['preferences', 11.4751]],
 ]);
 
 /** Fixed display titles keep their accessible names. New labels fall back to live text. */
