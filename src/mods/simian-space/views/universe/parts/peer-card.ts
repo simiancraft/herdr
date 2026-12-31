@@ -258,7 +258,7 @@ export function renderPeerMetricsPlate(
 }
 
 /** Terminal opens a window; Focus shows the same terminal in the terminal area. */
-function renderTerminalActions(
+export function renderTerminalActions(
   t: UiTokens,
   planet: Body,
   opts: Pick<PeerColumnOptions, 'openTerminal' | 'terminalAction' | 'focusAgent' | 'focusAction'>,

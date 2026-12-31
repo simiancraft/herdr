@@ -114,6 +114,38 @@ describe('SimianSpace main.ts integration behavior', () => {
     resetHerdrMock();
   });
 
+  test('the block under a terminal window takes the keyboard once and shows no map', () => {
+    herdrMock.props = () => ({ keyboardHold: 1 });
+    const calls: string[] = [];
+    const ticks: Array<(tick: unknown) => void> = [];
+    const cx = {
+      ...makeFakeContext(),
+      focus_handle: () => ({
+        focus: () => calls.push('focus'),
+        is_focused: () => false,
+        release: () => calls.push('release'),
+      }),
+      timer: {
+        every: (_ms: number, tick: (tickCx: unknown) => void) => {
+          ticks.push(tick);
+          return { cancel: () => calls.push('cancel') };
+        },
+      },
+    };
+    const view = new SimianSpace();
+    view.init({}, cx);
+    const root = view.render();
+    expect(findById(root, 'keyboard-hold')).not.toBeNull();
+    expect(findById(root, 'nav-agents')).toBeNull();
+    // Not at once: the dialog that opened the window has not closed yet
+    expect(calls).toEqual([]);
+    expect(ticks).toHaveLength(1);
+    ticks[0]?.(cx);
+    expect(calls).toEqual(['cancel', 'focus']);
+    view.close(cx);
+    expect(calls).toEqual(['cancel', 'focus', 'cancel', 'release']);
+  });
+
   test('Terminal opens a draggable window and closes the mod when it is a dialog that would hide it', () => {
     seedLiveLead('live');
     const opened: Array<{ kind?: string; key?: string }> = [];

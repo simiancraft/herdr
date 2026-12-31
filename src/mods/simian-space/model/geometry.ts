@@ -49,11 +49,19 @@ const CELL_WIDTH_PER_FONT_PX = 0.6;
 const LINE_HEIGHT_PER_FONT_PX = 1.32;
 /** The block above the terminal that holds Herdr's `peek` bar. */
 export const TERMINAL_BAR_H = 32;
+/** The block below the terminal that keeps the keyboard until the terminal is clicked. */
+export const TERMINAL_HOLD_H = 1;
 /** The window's own frame, on each side. */
 const TERMINAL_WINDOW_BORDER = 1;
 const TERMINAL_MIN_COLS = 80;
 const TERMINAL_MIN_ROWS = 24;
 const TERMINAL_WINDOW_SHARE = 0.9;
+/** A grid of this size is what a terminal starts with before any view has sized it. */
+const UNSHOWN_COLS = 200;
+const UNSHOWN_ROWS = 120;
+const COMFORTABLE_COLS = 110;
+const COMFORTABLE_ROWS = 34;
+const COMFORTABLE_WINDOW_SHARE = 0.6;
 const TERMINAL_CASCADE_STEP = 28;
 const TERMINAL_CASCADE_ORIGIN = 24;
 /** How many addresses keep their own place in the cascade before the list starts over. */
@@ -99,32 +107,55 @@ export function parseTerminalMetrics(raw: unknown): TerminalMetrics {
 
 /**
  * The `OverlaySpec` size that keeps a terminal's present columns and rows, bar and padding
- * included: at least 80x24, at most 90% of the Herdr window. Herdr multiplies these numbers
- * by the zoom; `viewport` is in window pixels. Without a viewport it is a 90% share.
+ * included: at least 80x24, at most 90% of the Herdr window. A terminal that still has the
+ * 200x120 it started with, or reports no size, has been shown nowhere as far as can be told;
+ * it gets 110x34 in at most 60% of the window. Herdr multiplies these numbers by the zoom;
+ * `viewport` is in window pixels. Without a viewport it is that share of the window.
  */
 export function terminalWindowSize(opts: {
   cols: number | null;
   rows: number | null;
   metrics: TerminalMetrics;
   viewport: Size | null;
+  /** Height of what the window holds besides the bar and the terminal. */
+  extraHeight?: number;
 }): Size {
   const { metrics, viewport } = opts;
+  const unshown =
+    opts.cols === null ||
+    opts.rows === null ||
+    (opts.cols === UNSHOWN_COLS && opts.rows === UNSHOWN_ROWS);
+  const share = unshown ? COMFORTABLE_WINDOW_SHARE : TERMINAL_WINDOW_SHARE;
   if (!isValidViewportSize(viewport)) {
-    return { width: TERMINAL_WINDOW_SHARE, height: TERMINAL_WINDOW_SHARE };
+    return { width: share, height: share };
   }
   const { zoom, fontSize } = metrics;
   const cellW = Math.max(1, Math.floor(fontSize * CELL_WIDTH_PER_FONT_PX * metrics.cellWidth));
   const cellH = Math.max(1, Math.floor(fontSize * LINE_HEIGHT_PER_FONT_PX * metrics.lineHeight));
   const chromeW = 2 * (metrics.paddingX + TERMINAL_WINDOW_BORDER) * zoom;
-  const chromeH = (TERMINAL_BAR_H + 2 * (metrics.paddingY + TERMINAL_WINDOW_BORDER)) * zoom;
+  const chromeH =
+    (TERMINAL_BAR_H + (opts.extraHeight ?? 0) + 2 * (metrics.paddingY + TERMINAL_WINDOW_BORDER)) *
+    zoom;
   const fit = (cells: number | null, min: number, cell: number, chrome: number, room: number) => {
     const wanted = Math.ceil((Math.max(min, cells ?? min) * cell + chrome) / zoom - 1e-6);
     // Never 1 or less: Herdr would read that as a share of the window.
-    return Math.max(2, Math.min(wanted, Math.floor((room * TERMINAL_WINDOW_SHARE) / zoom)));
+    return Math.max(2, Math.min(wanted, Math.floor((room * share) / zoom)));
   };
   return {
-    width: fit(opts.cols, TERMINAL_MIN_COLS, cellW, chromeW, viewport.width),
-    height: fit(opts.rows, TERMINAL_MIN_ROWS, cellH, chromeH, viewport.height),
+    width: fit(
+      unshown ? COMFORTABLE_COLS : opts.cols,
+      TERMINAL_MIN_COLS,
+      cellW,
+      chromeW,
+      viewport.width,
+    ),
+    height: fit(
+      unshown ? COMFORTABLE_ROWS : opts.rows,
+      TERMINAL_MIN_ROWS,
+      cellH,
+      chromeH,
+      viewport.height,
+    ),
   };
 }
 

@@ -118,7 +118,7 @@ function terminalAction(
   if (mode === 'demo') return { available: false, reason: DEMO_UNAVAILABLE_REASON };
   if (isReplay) return { available: false, reason: 'Return to Live before opening a terminal' };
   if (hostUnavailable) return { available: false, reason: 'Machine unavailable' };
-  return { available: true, tooltip: 'Open terminal' };
+  return { available: true, tooltip: 'Open terminal, click it to type' };
 }
 
 function isValidGithubHttpsUrl(raw: string): boolean {

@@ -17,7 +17,7 @@ import { button } from '../../ui/button.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
-import { helperLinks, renderPeerMetricsPlate } from './parts/peer-card.ts';
+import { helperLinks, renderPeerMetricsPlate, renderTerminalActions } from './parts/peer-card.ts';
 import { renderDirectMoonsSection, renderParentJumpLink } from './parts/planet-moons.ts';
 import type { UniverseCanvasProps } from './types.ts';
 
@@ -91,19 +91,21 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
           .truncate()
           .child(formatPlanetCardTask(planet).text),
       ),
-    ...(props.selection.kind === 'none'
-      ? [
-          button(t, {
-            id: 'planet-details',
-            icon: ICONS.info,
-            label: 'Inspect',
-            tooltip: 'Inspect agent',
-            tone: 'ghost',
-            size: 'xs',
-            onClick: (cx) => handlers.onSelectPlanet(planet.id, cx),
-          }),
-        ]
-      : []),
+    renderTerminalActions(t, planet, props).children(
+      props.selection.kind === 'none'
+        ? [
+            button(t, {
+              id: 'planet-details',
+              icon: ICONS.info,
+              label: 'Inspect',
+              tooltip: 'Inspect agent',
+              tone: 'ghost',
+              size: 'xs',
+              onClick: (cx) => handlers.onSelectPlanet(planet.id, cx),
+            }),
+          ]
+        : [],
+    ),
     ...helperLinks(
       t,
       planet,

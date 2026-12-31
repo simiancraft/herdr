@@ -1242,6 +1242,7 @@ describe('cache', () => {
 describe('io/commands overlay failure ordering', () => {
   test('openTerminalWindow and focusTerminal run first and close the overlay only on success', () => {
     const events: string[] = [];
+    const layouts: string[] = [];
     const store = new Map<string, unknown>();
     const liveT7 = () => [{ address: 't7', state: 'live', cols: 120, rows: 40 }];
     const okDeps: CommandDeps = {
@@ -1257,6 +1258,7 @@ describe('io/commands overlay failure ordering', () => {
       openOverlay: (opts) => {
         const at = typeof opts.at === 'object' ? `${opts.at.x},${opts.at.y}` : '';
         events.push(`${opts.kind}:${opts.key}:${opts.width}x${opts.height}@${at}`);
+        layouts.push(JSON.stringify(opts.layout));
         return 'win-1';
       },
       closeOverlay: (id) => {
@@ -1275,11 +1277,13 @@ describe('io/commands overlay failure ordering', () => {
       error: null,
     });
     expect(events).toEqual([
-      'window:simian-space-terminal-t7:974x790@24,24',
+      'window:simian-space-terminal-t7:974x791@24,24',
       'closeOverlay:ov-2',
       'window:simian-space-terminal-t7:974x790@24,24',
     ]);
     expect(store.get(TERMINAL_WINDOWS_KEY)).toEqual({ count: 1, slots: { t7: 0 } });
+    // Only a closing dialog leaves a block behind that holds the keyboard
+    expect(layouts.map((layout) => layout.includes('"keyboardHold":'))).toEqual([true, false]);
 
     // Checked reader readWindowViewportSize accepts finite positive sizes and rejects all bad inputs
     expect(readWindowViewportSize({ viewport_size: () => ({ width: 1600, height: 960 }) })).toEqual(

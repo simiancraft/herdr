@@ -13,7 +13,10 @@ describe('model/actions bodyActions', () => {
       'live',
       false,
     );
-    expect(unpinned.terminal).toEqual({ available: true, tooltip: 'Open terminal' });
+    expect(unpinned.terminal).toEqual({
+      available: true,
+      tooltip: 'Open terminal, click it to type',
+    });
     expect(unpinned.focus).toEqual({
       available: true,
       tooltip: 'Focus this agent in its workspace',
@@ -218,7 +221,7 @@ describe('model/actions attentionTerminalAction', () => {
     });
     expect(attentionTerminalAction(true, 'live', false)).toEqual({
       available: true,
-      tooltip: 'Open terminal',
+      tooltip: 'Open terminal, click it to type',
     });
   });
 });
