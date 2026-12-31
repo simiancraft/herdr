@@ -1,11 +1,17 @@
 import { isRecord } from '../guards.ts';
 
+interface IssueCheck {
+  name: string;
+  status: string;
+  outcome: 'failed' | 'passed' | 'pending' | 'unknown';
+}
+
 export interface IssueDetail {
   title: string;
   state: string;
   body: string;
   labels: string[];
-  pulls: { number: number; title: string; state: string; checks: string[] }[];
+  pulls: { number: number; title: string; state: string; checks: IssueCheck[]; failures: number }[];
   comments: { author: string; body: string; date: string }[];
   partial: boolean;
 }
@@ -52,17 +58,23 @@ export function parseIssue(raw: unknown): IssueDetail {
     const commit = nodes(pr.commits)[0]?.commit;
     const rollup = isRecord(commit) ? commit.statusCheckRollup : null;
     const checks = isRecord(rollup)
-      ? nodes(rollup.contexts).flatMap((c) => {
+      ? nodes(rollup.contexts).map((c) => {
           const name = c.name ?? c.context;
-          const status = c.conclusion ?? c.status ?? c.state;
-          return typeof name === 'string' && typeof status === 'string'
-            ? [`${name} · ${status}`]
-            : [];
+          return issueCheck(
+            typeof name === 'string' ? name : 'Unnamed check',
+            c.conclusion ?? c.status ?? c.state,
+          );
         })
       : [];
-    if (isRecord(rollup) && typeof rollup.state === 'string')
-      checks.unshift(`Checks · ${rollup.state}`);
-    return [{ number: pr.number, title: pr.title, state: pr.state, checks }];
+    const summary = issueCheck('Overall checks', isRecord(rollup) ? rollup.state : null);
+    if (
+      !checks.length ||
+      (summary.outcome === 'failed' && !checks.some((c) => c.outcome === 'failed'))
+    )
+      checks.push(summary);
+    checks.sort((a, b) => Number(b.outcome === 'failed') - Number(a.outcome === 'failed'));
+    const failures = checks.filter((c) => c.outcome === 'failed').length;
+    return [{ number: pr.number, title: pr.title, state: pr.state, checks, failures }];
   });
   return {
     title: issue.title,
@@ -165,4 +177,18 @@ function nodes(connection: unknown): Record<string, unknown>[] {
   return isRecord(connection) && Array.isArray(connection.nodes)
     ? connection.nodes.filter(isRecord)
     : [];
+}
+
+function issueCheck(name: string, raw: unknown): IssueCheck {
+  const status = typeof raw === 'string' ? raw.toUpperCase() : '';
+  if (['FAILURE', 'ERROR', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE'].includes(status))
+    return { name, status, outcome: 'failed' };
+  if (status === 'SUCCESS') return { name, status, outcome: 'passed' };
+  if (['PENDING', 'QUEUED', 'IN_PROGRESS', 'REQUESTED', 'WAITING'].includes(status))
+    return { name, status, outcome: 'pending' };
+  return {
+    name,
+    status: ['NEUTRAL', 'SKIPPED', 'CANCELLED', 'STALE'].includes(status) ? status : 'Unknown',
+    outcome: 'unknown',
+  };
 }

@@ -1,8 +1,10 @@
-import { TextView, v_flex } from 'gpui-base';
+import { h_flex, TextView, v_flex } from 'gpui-base';
 import { div } from 'gpui-kit';
-import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { type IssueReading, issueMarkdown } from '../../../model/factory/issue.ts';
+import { badge } from '../../../ui/badge.ts';
 import { button } from '../../../ui/button.ts';
+import { card } from '../../../ui/card.ts';
+import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../types.ts';
@@ -53,32 +55,70 @@ export function renderIssueReading(props: InspectorProps, reading: IssueReading)
       );
     let i = 0;
     for (const [url, label] of links) {
-      const linkId = `issue-link-${key}-${i++}`;
-      const link = div()
-        .id(linkId)
-        .w_full()
-        .whitespace_normal()
-        .text_color(t.link)
-        .text_size(TEXT_SIZE.lead)
-        .tooltip(url);
-      if (props.externalUrlActionFor(url).available)
-        onPressClick(link.cursor_pointer(), linkId, (_, cx) =>
-          props.handlers.onOpenExternalUrl(url, cx),
-        ).child(`↗ ${label}`);
-      else link.child(url);
-      block.child(link);
+      block.child(
+        props.externalUrlActionFor(url).available
+          ? button(t, {
+              id: `issue-link-${key}-${i++}`,
+              variant: 'link',
+              label: `↗ ${label}`,
+              tooltip: url,
+              onClick: (cx) => props.handlers.onOpenExternalUrl(url, cx),
+            })
+          : text(url),
+      );
     }
     return block;
   };
-  if (detail.labels.length) box.child(text(detail.labels.join(' · ')));
+  if (detail.labels.length) {
+    const tags = h_flex().w_full().flex_wrap().gap(SPACE.s5);
+    for (const label of detail.labels)
+      tags.child(badge(t, { label, variant: 'chip', tone: 'cyan' }));
+    box.child(tags);
+  }
   box
     .child(sectionEyebrow(t, 'Description'))
     .child(detail.body.trim() ? markdown('description', detail.body) : text('No description.'));
   if (detail.partial) box.child(text('GitHub returned partial information.'));
   for (const pr of detail.pulls) {
-    box.child(sectionEyebrow(t, `Pull request #${pr.number} · ${pr.state}`)).child(text(pr.title));
-    for (const check of pr.checks.length ? pr.checks : ['No checks reported'])
-      box.child(text(check));
+    const panel = card(t, { surface: 'card', padding: 'md', gap: 'xs', fullWidth: true }).child(
+      h_flex()
+        .items_center()
+        .gap(SPACE.s6)
+        .w_full()
+        .child(
+          div().flex_1().min_w(SPACE.s0).whitespace_normal().child(`#${pr.number} ${pr.title}`),
+        )
+        .child(badge(t, { label: pr.state, tone: 'muted', variant: 'outline', flexNone: true })),
+    );
+    for (const check of pr.checks) {
+      const [glyph, color] =
+        check.outcome === 'failed'
+          ? (['✕', t.error] as const)
+          : check.outcome === 'passed'
+            ? (['✓', t.done] as const)
+            : check.outcome === 'pending'
+              ? (['◷', t.blocked] as const)
+              : (['?', t.textMuted] as const);
+      panel.child(
+        listItem(t, {
+          kind: 'row',
+          height: SPACE.s28,
+          fullWidth: true,
+          tooltip: `${check.name} · ${check.status}`,
+          leadingZone: div()
+            .flex_none()
+            .text_color(color)
+            .text_size(TEXT_SIZE.titleSm)
+            .child(glyph),
+          titleZone: div().flex_1().min_w(SPACE.s0).truncate().child(check.name),
+          trailingZone: div()
+            .flex_none()
+            .text_color(color)
+            .child(check.status.replaceAll('_', ' ')),
+        }),
+      );
+    }
+    box.child(panel);
   }
   if (detail.comments.length) box.child(sectionEyebrow(t, 'Latest comments'));
   for (const [i, c] of detail.comments.entries())

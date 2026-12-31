@@ -197,8 +197,11 @@ function renderCardStatusSection(
       labelValue(t, {
         label: 'Pull request',
         value: detail?.pulls.length
-          ? detail.pulls.map((p) => `#${p.number}`).join(', ')
+          ? detail.pulls
+              .map((p) => (p.failures ? `#${p.number} · ${p.failures} failed` : `#${p.number}`))
+              .join(', ')
           : prField.text,
+        tone: detail?.pulls.some((p) => p.failures > 0) ? 'danger' : undefined,
         muted: detail?.pulls.length ? false : prField.muted,
       }),
     )
