@@ -81,6 +81,7 @@ export interface FocusMember {
 }
 
 export interface FocusStop {
+  readonly initialMemberId?: string;
   readonly id: FocusStopId;
   readonly orientation: FocusOrientation;
   readonly members: readonly FocusMember[];

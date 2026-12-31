@@ -93,17 +93,26 @@ function resolveSectionContentZone(
       if (props.backgroundsZone !== null && props.backgroundsZone !== undefined) {
         return props.backgroundsZone;
       }
-      return renderSettingsGuideSection({ t: props.t, narrowWindow: props.narrowWindow });
+      return (
+        props.factoriesZone ??
+        renderSettingsGuideSection({ t: props.t, narrowWindow: props.narrowWindow })
+      );
     case 'components':
       if (props.componentsZone !== null) {
         return props.componentsZone;
       }
-      return renderSettingsGuideSection({ t: props.t, narrowWindow: props.narrowWindow });
+      return (
+        props.factoriesZone ??
+        renderSettingsGuideSection({ t: props.t, narrowWindow: props.narrowWindow })
+      );
     case 'data':
       if (props.dataZone !== null && props.dataZone !== undefined) {
         return props.dataZone;
       }
-      return renderSettingsGuideSection({ t: props.t, narrowWindow: props.narrowWindow });
+      return (
+        props.factoriesZone ??
+        renderSettingsGuideSection({ t: props.t, narrowWindow: props.narrowWindow })
+      );
     case 'guide':
       return renderSettingsGuideSection({ t: props.t, narrowWindow: props.narrowWindow });
     case 'about':

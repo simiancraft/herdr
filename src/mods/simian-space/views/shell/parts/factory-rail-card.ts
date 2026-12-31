@@ -1,8 +1,14 @@
+import { renderBarChart } from '../../../../../lib/simian-herdr-ui/components/bar-chart/bar-chart.ts';
+import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
+import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+
 /** Contextual Factory left-rail card: board selector list, live board metrics, and card glyph key. */
 
 import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { factoryActivity } from '../../../model/factory/activity.ts';
+import { activityChartOptions } from '../../../model/factory/activity-chart.ts';
 import { formatCountNoun, formatUnavailableLine } from '../../../model/format/grammar.ts';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import { LINE_STATE_PRESENTATION } from '../../../model/presentation.ts';
@@ -26,6 +32,19 @@ export function renderFactoryRailCard(
   handlers: ShellHandlers,
   hasOverview: boolean,
 ): NativeElement {
+  const history = hasOverview ? factoryActivity(active, nowMs).history : null;
+  const chart = history
+    ? v_flex()
+        .w_full()
+        .gap(SPACE.s5)
+        .child(sectionEyebrow(t, 'Last 14 days', 'own scale'))
+        .child(
+          renderBarChart(
+            { tokens: simianSpaceTokens(), skin: SIMIAN_SPACE_SKIN, density: 'compact' },
+            activityChartOptions(`local-bars-${active.id}`, nowMs, history, 160, 118),
+          ),
+        )
+    : null;
   return panel(t, {
     surface: 'panel',
     padding: 'md',
@@ -37,6 +56,7 @@ export function renderFactoryRailCard(
     ),
     contentZone: renderCurrentBoard(t, active, focusedId, handlers, hasOverview),
     itemZones: [
+      ...(chart ? [chart] : []),
       separator(t),
       renderFactoryMetricsList(t, active, nowMs, focusedId, handlers),
       separator(t),

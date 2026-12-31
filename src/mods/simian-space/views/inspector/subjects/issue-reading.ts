@@ -34,15 +34,44 @@ export function renderIssueReading(props: InspectorProps, reading: IssueReading)
     );
   const { detail } = reading;
   // Disable raw HTML and turn remote images into links. Only deliberate GitHub links can leave the inspector.
-  const markdown = (key: string, body: string) =>
-    TextView.markdown(`issue-${reading.cardId}-${key}`, issueMarkdown(body))
-      .raw_html(false)
-      .scrollable(false)
-      .selectable(true)
-      .on_link_click((url, cx) => props.handlers.onOpenExternalUrl(url, cx))
-      .text_color(t.text)
-      .text_size(TEXT_SIZE.lead)
-      .w_full();
+  const markdown = (key: string, body: string) => {
+    const links = new Map<string, string>();
+    const content = issueMarkdown(body, links);
+    const block = v_flex()
+      .w_full()
+      .gap(SPACE.s5)
+      .child(
+        TextView.markdown(`issue-${reading.cardId}-${key}`, content)
+          .raw_html(false)
+          .scrollable(false)
+          .selectable(true)
+          .on_link_click((url, cx) => props.handlers.onOpenExternalUrl(url, cx))
+          .text_color(t.text)
+          .text_size(TEXT_SIZE.lead)
+          .w_full(),
+      );
+    let i = 0;
+    for (const [url, label] of links) {
+      const link = div()
+        .id(`issue-link-${key}-${i++}`)
+        .w_full()
+        .whitespace_normal()
+        .text_color(t.link)
+        .text_size(TEXT_SIZE.lead)
+        .tooltip(url);
+      if (props.externalUrlActionFor(url).available)
+        link
+          .cursor_pointer()
+          .on_click((_, cx) => {
+            cx.stop_propagation();
+            props.handlers.onOpenExternalUrl(url, cx);
+          })
+          .child(`↗ ${label}`);
+      else link.child(url);
+      block.child(link);
+    }
+    return block;
+  };
   if (detail.labels.length) box.child(text(detail.labels.join(' · ')));
   box
     .child(sectionEyebrow(t, 'Description'))

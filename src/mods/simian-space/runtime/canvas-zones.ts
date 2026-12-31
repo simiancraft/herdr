@@ -168,6 +168,13 @@ export function renderActiveCanvasZone(
   const { t, nav, snapshot, index, budget, nowMs } = frame;
   const cam = cameraFields(nav.camera);
 
+  deps.handles.observeBand(
+    cam.tab === 'factories' && cam.factoryId
+      ? snapshot.factories.findIndex((f) => f.id === cam.factoryId)
+      : -1,
+    budget.canvasWidth,
+    cam.tab === 'factories',
+  );
   switch (cam.tab) {
     case 'tree':
     case 'universe': {
@@ -210,6 +217,8 @@ export function renderActiveCanvasZone(
           (cx) => deps.handlers.settings.onSelectSection('factories', cx),
           deps.factorySkies,
           cam.factoryId,
+          deps.handles.bandScroll,
+          deps.handles.hoverBand,
           (canvasHeight) =>
             renderFactoryZone({ ...frame, budget: { ...budget, canvasHeight } }, deps),
         );

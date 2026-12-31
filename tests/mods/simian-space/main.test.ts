@@ -560,9 +560,15 @@ describe('SimianSpace main.ts integration behavior', () => {
         expect(findById(root, 'factory-overview')).toBeNull();
         expect(findById(root, `rail-fac-${id}`)).not.toBeNull();
         expect(findById(root, 'factory-activity')).not.toBeNull();
+        if (id !== 'tidal-archive') {
+          expect(findById(root, `local-bars-${id}-hint-2`)?.tooltipText).toContain('merged PRs');
+          expect(findById(root, `factory-bars-${id}-hint-2`)?.tooltipText).toContain(
+            'closed issues',
+          );
+        }
         expect(collectText(root)).toContain(`▸ ${name}`);
         expect(collectText(findById(root, 'view-title') as RecordedNode)).toContain(name);
-        findById(root, 'factory-activity-ember-kiln')?.onClick?.({ click_count: 1 }, cx);
+        findById(root, 'factory-bars-ember-kiln-hint-2')?.onClick?.({ click_count: 1 }, cx);
         expect(collectText(view.render())).toContain('▸ Ember Kiln');
         expect(collectText(root)).toContain(name);
         expect(findById(root, 'station-A1')).not.toBeNull();
@@ -1291,4 +1297,33 @@ describe('SimianSpace main.ts integration behavior', () => {
       view.close(cx);
     }
   });
+});
+
+test('reveal the selected chart once on selection or narrowing, after the pointer leaves', async () => {
+  const { ViewHandles } = await importMod<{
+    ViewHandles: new () => {
+      bandScroll: import('gpui-base').ScrollHandle;
+      hoverBand(hovered: boolean): void;
+      observeBand(index: number, width: number, visible: boolean): void;
+      revealBand(): void;
+    };
+  }>('runtime/view-handles.ts');
+  const { ScrollHandle } = await import('gpui-base');
+  const handles = new ViewHandles();
+  handles.bandScroll = ScrollHandle.new();
+  const start = scrollMock.inspectorScrollToCalls.length;
+  handles.hoverBand(true);
+  handles.observeBand(-1, 1100, true);
+  handles.observeBand(4, 1100, true);
+  handles.revealBand();
+  expect(scrollMock.inspectorScrollToCalls.length).toBe(start);
+  handles.hoverBand(false);
+  handles.revealBand();
+  handles.revealBand();
+  handles.observeBand(4, 760, true);
+  handles.revealBand();
+  handles.observeBand(4, 1100, true);
+  handles.revealBand();
+  expect(scrollMock.inspectorScrollToCalls.slice(start)).toEqual([4, 4]);
+  handles.bandScroll.release();
 });

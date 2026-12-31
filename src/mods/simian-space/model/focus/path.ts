@@ -373,6 +373,7 @@ function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void
     if (sections.length > 0) {
       stops.push({
         id: 'settings:sections',
+        initialMemberId: `settings-sec-${input.settingsSection ?? 'factories'}`,
         orientation: sections.length > 1 ? 'horizontal' : 'single',
         members: sections.map((sec) => ({
           id: `settings-sec-${sec.id}`,

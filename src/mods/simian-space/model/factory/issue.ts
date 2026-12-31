@@ -77,7 +77,7 @@ export function parseIssue(raw: unknown): IssueDetail {
 
 /** Keep fenced and indented code literal. Remove template notes before neutralizing
  * image markers, since deleting a comment can join an exclamation mark to a link. */
-export function issueMarkdown(raw: string): string {
+export function issueMarkdown(raw: string, links?: Map<string, string>): string {
   const source = raw.replace(/\r\n?/g, '\n');
   let fence = '';
   let i = 0;
@@ -90,20 +90,37 @@ export function issueMarkdown(raw: string): string {
     if (fence || marker || /^(?: {4}|\t)/.test(line)) {
       if (!fence && marker) fence = marker;
       else if (marker?.startsWith(fence) && line.trim() === marker) fence = '';
-      result.push(line);
+      result.push(protectCode(line));
       i = next;
       continue;
     }
     let pos = i;
     while (pos < next) {
       const at = line.indexOf('<!--', pos - i);
+      const tick = line.indexOf('`', pos - i);
+      if (tick >= 0 && (at < 0 || tick < at)) {
+        const delimiter = /^`+/.exec(line.slice(tick))?.[0] ?? '`';
+        const from = tick + delimiter.length;
+        const endTick = line.indexOf(delimiter, from);
+        if (endTick >= 0) {
+          result.push(
+            prose(line.slice(pos - i, tick), links),
+            protectCode(line.slice(tick, endTick + delimiter.length)),
+          );
+          pos = i + endTick + delimiter.length;
+          continue;
+        }
+        result.push(line.slice(pos - i, from));
+        pos = i + from;
+        continue;
+      }
       const start = at < 0 ? -1 : i + at;
       if (start < 0 || start >= next) {
-        result.push(source.slice(pos, next));
+        result.push(prose(source.slice(pos, next), links));
         pos = next;
         break;
       }
-      result.push(source.slice(pos, start));
+      result.push(prose(source.slice(pos, start), links));
       const close = source.indexOf('-->', start + 4);
       if (close >= 0) pos = close + 3;
       else {
@@ -118,6 +135,30 @@ export function issueMarkdown(raw: string): string {
     .join('')
     .replace(/!+\[/g, '[')
     .replace(/^\n+|\n+$/g, '');
+}
+
+// TextView owns its link color. Keep readable text in the paragraph and draw
+// explicit links underneath it using the same navigation policy as the inspector.
+function prose(value: string, links?: Map<string, string>) {
+  if (!links) return value;
+  return value.replace(
+    /!*(?:\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|<?(https?:\/\/[^\s<>)]+)>?)/gi,
+    (
+      _all: string,
+      title: string | undefined,
+      href: string | undefined,
+      bare: string | undefined,
+    ) => {
+      const url = href ?? bare ?? '';
+      const label = title ?? url;
+      links.set(url, label);
+      return label.replace(/:\/\//g, ':\u2060//');
+    },
+  );
+}
+
+function protectCode(text: string) {
+  return text.replace(/!(?=\[)/g, '!\u2060');
 }
 
 function nodes(connection: unknown): Record<string, unknown>[] {

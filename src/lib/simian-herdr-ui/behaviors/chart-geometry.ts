@@ -96,6 +96,7 @@ export interface CartesianAreaChartGeometry {
 }
 
 export interface BarRectGeometry {
+  readonly diamond?: boolean;
   readonly seriesId: string;
   readonly seriesLabel: string;
   readonly seriesIndex: number;
@@ -532,6 +533,7 @@ export function computeBarChartGeometry(
     readonly orientation?: 'vertical' | 'horizontal';
     readonly tickCount?: number;
     readonly domainMax?: number | undefined;
+    readonly markSubpixel?: boolean | undefined;
   },
 ): BarChartGeometry {
   const mode = options?.mode ?? 'grouped';
@@ -604,9 +606,12 @@ export function computeBarChartGeometry(
       const p1 = valueScale(endVal);
 
       if (isVertical) {
-        const top = Math.min(p0, p1);
-        const height = Math.max(raw > 0 ? 1 : 0, Math.abs(p0 - p1));
+        const diamond =
+          options?.markSubpixel && mode === 'grouped' && raw > 0 && Math.abs(p0 - p1) < 1;
+        const height = diamond ? 4 : Math.max(raw > 0 ? 1 : 0, Math.abs(p0 - p1));
+        const top = diamond ? p0 - height : Math.min(p0, p1);
         bars.push({
+          ...(diamond ? { diamond: true } : {}),
           seriesId: s.id,
           seriesLabel: s.label,
           seriesIndex: sIdx,
