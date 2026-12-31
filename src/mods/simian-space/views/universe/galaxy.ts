@@ -3,6 +3,7 @@ import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { formatMachineSummary } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
+import { displayTitle } from '../../ui/display-title.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { universeScene } from './layout.ts';
@@ -18,7 +19,7 @@ export function renderUniverseScale(props: UniverseCanvasProps): NativeElement {
   const cards = snapshot.machines.map((machine, idx) =>
     renderMachineCard(props, machine, index.systemsByMachine.get(machine.id) ?? [], idx),
   );
-  return buildUniverseScene(t, 'Universe', detail, cards, 'Waiting for Herdr to report a machine.');
+  return buildUniverseScene(t, null, detail, cards, 'Waiting for Herdr to report a machine.');
 }
 
 /** Renders the Galaxy scale showing all systems and hosted-elsewhere helpers for one machine. */
@@ -46,20 +47,23 @@ export function renderGalaxyScale(props: UniverseCanvasProps): NativeElement {
 
 function buildUniverseScene(
   t: UiTokens,
-  title: string,
+  title: string | null,
   detail: string,
   cardZones: NativeElement[],
   emptyText: string,
 ): NativeElement {
   return universeScene(t, {
-    titleZone: div()
-      .flex_1()
-      .min_w(SPACE.s0)
-      .font_family(HEADING_FONT)
-      .text_size(TEXT_SIZE.displaySm)
-      .text_color(t.text)
-      .truncate()
-      .child(title),
+    titleZone:
+      title === null
+        ? displayTitle('UNIVERSE', 15, t.text)
+        : div()
+            .flex_1()
+            .min_w(SPACE.s0)
+            .font_family(HEADING_FONT)
+            .text_size(TEXT_SIZE.displaySm)
+            .text_color(t.text)
+            .truncate()
+            .child(title),
     detailZone: div()
       .font_family(HEADING_FONT)
       .text_size(TEXT_SIZE.lead)

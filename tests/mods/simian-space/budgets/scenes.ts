@@ -96,7 +96,7 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
       '4 machines, 12 systems, 48 agents (36 planets + 12 moons), full shell + Universe canvas',
     measuredElements: 256,
     ceilingElements: 271,
-    measuredHostCalls: 1645,
+    measuredHostCalls: 1643,
     ceilingHostCalls: 1726,
     virtualViewport: null,
     render: () => renderLiveWorkspace('all', null),

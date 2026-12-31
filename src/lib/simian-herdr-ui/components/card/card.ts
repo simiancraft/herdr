@@ -255,8 +255,8 @@ export function renderCard(
     artZone ??
     (artSrc
       ? artAlt
-        ? image(artSrc).w_full().h_full().accessibility_label(artAlt)
-        : image(artSrc).w_full().h_full()
+        ? image(artSrc).w_full().flex_none().accessibility_label(artAlt)
+        : image(artSrc).w_full().flex_none()
       : null);
   const heading = [put('title', [title]), put('subtitle', [subtitle])];
   const { interactive } = instance.getState();
@@ -267,7 +267,7 @@ export function renderCard(
     put(
       'root',
       [
-        put('art', [artEl]),
+        put('art', [artEl], artZone ? undefined : 'column'),
         put('identity', headerChildren, 'column', {
           variant: interactive ? 'interactive' : 'static',
         }),

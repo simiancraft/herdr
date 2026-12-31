@@ -1,4 +1,5 @@
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { displayTitle } from '../../../ui/display-title.ts';
 /**
  * Single catalogue entry card for the Components screen, displaying its skin status
  * (`headless · neutral skin` vs `skinned · <skin>`), slot contract, and interactive scenes.
@@ -50,14 +51,7 @@ export function renderComponentsEntryCard(props: ComponentsEntryCardProps): Nati
               h_flex()
                 .gap(t.space.s8)
                 .items_center()
-                .child(
-                  div()
-                    .font_family(HEADING_FONT)
-                    .text_size(t.fontSize.xl)
-                    .font_weight(t.fontWeight.regular)
-                    .text_color(t.colors.foreground)
-                    .child(entry.title),
-                )
+                .child(displayTitle(entry.title, 12, t.colors.foreground))
                 .child(
                   div()
                     .id(`components-skin-badge-${entry.id}`)

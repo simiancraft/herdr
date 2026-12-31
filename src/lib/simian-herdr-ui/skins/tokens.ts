@@ -11,10 +11,12 @@ import { window as herdrWindow, theme } from 'herdr';
 
 // Resolve once per mod instance. The host supplies the fonts on each platform.
 const platform = typeof herdrWindow === 'function' ? herdrWindow()?.platform : undefined;
-export const READOUT_FONT =
+const mono =
   platform === 'windows' ? 'Consolas' : platform === 'macos' ? 'Menlo' : 'Ubuntu Sans Mono';
-export const HEADING_FONT =
-  platform === 'windows' ? 'Segoe UI' : platform === 'macos' ? 'Helvetica Neue' : 'Ubuntu Sans';
+// Separate roles let skins change heading treatment independently of numeric alignment.
+const typography = { readout: mono, heading: mono };
+export const READOUT_FONT = typography.readout;
+export const HEADING_FONT = typography.heading;
 
 type KitAppearance = 'dark' | 'light';
 
