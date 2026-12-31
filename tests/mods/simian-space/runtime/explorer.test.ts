@@ -41,8 +41,8 @@ test('traffic combines both directions, caps, fades, and expires', () => {
   const pair = [m, { ...m, id: '2', fromId: 'b', toId: 'a' }];
   expect(recentRoutes(pair, 0)).toHaveLength(1);
   expect(recentRoutes(pair, 0)[0]?.strength).toBe(0.5);
-  expect(recentRoutes(pair, 300000)[0]?.strength).toBe(0.25);
-  expect(recentRoutes(pair, 600000)).toHaveLength(0);
+  expect(recentRoutes(pair, 1_800_000)[0]?.strength).toBe(0.25);
+  expect(recentRoutes(pair, 3_600_000)).toHaveLength(0);
   expect(recentRoutes([...pair, ...pair, ...pair], 0)[0]?.strength).toBe(1);
 });
 

@@ -85,6 +85,27 @@ export interface ExchangeItem {
   body: string | null;
 }
 
+export interface TalkPairSummary {
+  readonly agentAAddress: string;
+  readonly agentABodyId: string | null;
+  readonly agentALabel: string;
+  readonly agentBAddress: string;
+  readonly agentBBodyId: string | null;
+  readonly agentBLabel: string;
+  readonly count: number;
+  readonly aToBCount: number;
+  readonly bToACount: number;
+  readonly lastAtMs: number;
+  readonly lastFromAddress: string;
+  readonly lastToAddress: string;
+}
+
+export interface TalkWindowSummary {
+  readonly pairs: readonly TalkPairSummary[];
+  readonly totalMessages: number;
+  readonly unknownSenderCount: number;
+}
+
 export interface WorkstationItem {
   id: string;
   machineName: string;
@@ -346,6 +367,7 @@ export interface SimianSpaceSnapshot {
   systems: System[];
   bodies: Body[];
   exchanges: ExchangeItem[];
+  talks24h?: TalkWindowSummary;
   workstations: WorkstationItem[];
   attentionQueue: AttentionItem[];
   registered?: boolean;

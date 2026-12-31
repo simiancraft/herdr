@@ -74,6 +74,8 @@ export function createHerdrAgentUsageDeps(callbacks: {
     hc: (args) => hc(args),
     exec: (cmd, args, options) => exec(cmd, args, options),
     now: () => Date.now(),
+    loadRecentHistory: (nowMs, days) => loadRecentHistory(nowMs, days),
+    mergeAndSaveHistoryDay: (delta) => mergeAndSaveHistoryDay(delta),
   };
 }
 

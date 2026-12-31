@@ -16,6 +16,7 @@ export const HISTORY_MAX_BYTES_PER_DAY = 256 * 1024;
 export const HISTORY_FLUSH_INTERVAL_MS = 60_000;
 export const HISTORY_STEP_MS = 5 * 60_000;
 export const HISTORY_MAX_CONTINUOUS_GAP_MS = 90_000;
+const HISTORY_TALK_ADDRESS_PATTERN = /^(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8}$/;
 
 /** Disclosure shown by screens consuming this record. */
 export const HISTORY_RECORDED_NOTE = 'Recorded while Simian Space was open.';
@@ -85,6 +86,17 @@ export interface HistoryAfterwardsRecord {
   readonly questions: readonly number[];
 }
 
+/**
+ * One inter-agent message delivery persisted in `history/<YYYY-MM-DD>.json`.
+ * `from` is a validated Herdr terminal address (`t1` or `machine/t1`), or `null`
+ * for `"sender unknown"` (counted only). Never stores any word of text or length.
+ */
+export interface HistoryTalk {
+  readonly atMs: number;
+  readonly from: string | null;
+  readonly to: string;
+}
+
 /** One local calendar day's persisted history file (`history/<YYYY-MM-DD>.json`). */
 export interface HistoryDayRecord {
   readonly version: typeof HISTORY_SCHEMA_VERSION;
@@ -93,6 +105,7 @@ export interface HistoryDayRecord {
   readonly changes: readonly HistoryAgentChange[];
   readonly boardHours: readonly HistoryBoardHourSample[];
   readonly readAfterwards?: readonly HistoryAfterwardsRecord[];
+  readonly talks?: readonly HistoryTalk[];
 }
 
 /** Per-agent daily flow summary computed strictly inside covered spans. */
@@ -145,6 +158,34 @@ export interface CombinedDayActivitySummary {
 }
 
 const OPAQUE_BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
+
+/** Returns true strictly for a valid Herdr terminal talk address (`t6` or `machine/t6`). */
+export function isValidTalkAddress(value: unknown): value is string {
+  return typeof value === 'string' && HISTORY_TALK_ADDRESS_PATTERN.test(value);
+}
+
+/**
+ * Resolves a sender address against the receiver's machine:
+ * - An address without a machine (`t4`) inherits the receiver's machine (`east/t4`, or `t4` locally).
+ * - Returns `null` ("sender unknown") for anything not matching `HISTORY_TALK_ADDRESS_PATTERN`.
+ */
+export function resolveTalkSenderAddress(
+  rawSender: string | null,
+  receiverAddress: string,
+): string | null {
+  if (rawSender === null || !isValidTalkAddress(rawSender)) {
+    return null;
+  }
+  if (rawSender.includes('/')) {
+    return rawSender;
+  }
+  const receiverSlash = receiverAddress.indexOf('/');
+  if (receiverSlash <= 0) {
+    return rawSender;
+  }
+  const qualified = `${receiverAddress.slice(0, receiverSlash)}/${rawSender}`;
+  return isValidTalkAddress(qualified) ? qualified : null;
+}
 
 /** Formats a deterministic collision-free map key for one `HistoryAgentKey`. */
 export function formatHistoryAgentKey(key: HistoryAgentKey): string {

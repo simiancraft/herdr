@@ -24,6 +24,8 @@ import {
   type HistoryBoardHourSample,
   type HistoryCoverageSpan,
   type HistoryDayRecord,
+  type HistoryTalk,
+  isValidTalkAddress,
 } from './types.ts';
 
 const VALID_STATES: ReadonlySet<HistoryAgentState> = new Set([
@@ -70,6 +72,7 @@ export function mergeDayRecords(a: HistoryDayRecord, b: HistoryDayRecord): Histo
     ...(b.readAfterwards ?? []),
   ]);
   const readAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, spans, changes);
+  const talks = deduplicateAndSortTalks([...(a.talks ?? []), ...(b.talks ?? [])]);
   return {
     version: HISTORY_SCHEMA_VERSION,
     date: a.date,
@@ -77,6 +80,7 @@ export function mergeDayRecords(a: HistoryDayRecord, b: HistoryDayRecord): Histo
     changes,
     boardHours,
     ...(readAfterwards.length > 0 ? { readAfterwards } : {}),
+    ...(talks.length > 0 ? { talks } : {}),
   };
 }
 
@@ -166,6 +170,14 @@ export function parseDayRecord(raw: unknown, expectedDate?: string): HistoryDayR
     }
   }
 
+  const rawTalks: HistoryTalk[] = [];
+  if (Array.isArray(raw.talks)) {
+    for (const item of raw.talks) {
+      const parsed = parseTalk(item);
+      if (parsed !== null) rawTalks.push(parsed);
+    }
+  }
+
   const coalescedSpans = coalesceSpans(spans);
   const dedupedChanges = deduplicateAndSortChanges(changes);
   const readAfterwards = filterAfterwardsAgainstObserved(
@@ -173,6 +185,7 @@ export function parseDayRecord(raw: unknown, expectedDate?: string): HistoryDayR
     coalescedSpans,
     dedupedChanges,
   );
+  const talks = deduplicateAndSortTalks(rawTalks);
 
   return {
     version: HISTORY_SCHEMA_VERSION,
@@ -181,6 +194,7 @@ export function parseDayRecord(raw: unknown, expectedDate?: string): HistoryDayR
     changes: dedupedChanges,
     boardHours: mergeBoardHours(boardHours),
     ...(readAfterwards.length > 0 ? { readAfterwards } : {}),
+    ...(talks.length > 0 ? { talks } : {}),
   };
 }
 
@@ -200,6 +214,7 @@ export function serializeDayRecordBounded(
     coalescedSpans,
     dedupedChanges,
   );
+  const dedupedTalks = deduplicateAndSortTalks(record.talks ?? []);
   const normalized: HistoryDayRecord = {
     version: HISTORY_SCHEMA_VERSION,
     date: record.date,
@@ -207,6 +222,7 @@ export function serializeDayRecordBounded(
     changes: dedupedChanges,
     boardHours: mergeBoardHours(record.boardHours),
     ...(readAfterwards.length > 0 ? { readAfterwards } : {}),
+    ...(dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}),
   };
 
   let text = stringifyWireRecord(normalized);
@@ -240,9 +256,55 @@ export function serializeDayRecordBounded(
     return { text: bestText, bytes: bestBytes, trimmed: true };
   }
 
-  // Next trim oldest readAfterwards records (keeping newest by lastAtMs), then boardHours, then spans.
+  // Next binary-search how many newest talks fit within maxBytes.
   const withoutChanges: HistoryDayRecord = { ...normalized, changes: [] };
-  const afterwardsList = withoutChanges.readAfterwards ?? [];
+  const talksList = withoutChanges.talks ?? [];
+  if (talksList.length > 0) {
+    let tLo = 0;
+    let tHi = talksList.length;
+    let bestTalkText: string | null = null;
+    let bestTalkBytes = 0;
+    while (tLo <= tHi) {
+      const keep = Math.floor((tLo + tHi) / 2);
+      const slicedTalks = talksList.slice(talksList.length - keep);
+      const candRecord: HistoryDayRecord = {
+        version: withoutChanges.version,
+        date: withoutChanges.date,
+        spans: withoutChanges.spans,
+        changes: [],
+        boardHours: withoutChanges.boardHours,
+        ...(withoutChanges.readAfterwards !== undefined
+          ? { readAfterwards: withoutChanges.readAfterwards }
+          : {}),
+        ...(slicedTalks.length > 0 ? { talks: slicedTalks } : {}),
+      };
+      const candText = stringifyWireRecord(candRecord);
+      const candBytes = utf8ByteLength(candText);
+      if (candBytes <= maxBytes) {
+        bestTalkText = candText;
+        bestTalkBytes = candBytes;
+        tLo = keep + 1;
+      } else {
+        tHi = keep - 1;
+      }
+    }
+    if (bestTalkText !== null) {
+      return { text: bestTalkText, bytes: bestTalkBytes, trimmed: true };
+    }
+  }
+
+  // Next trim oldest readAfterwards records (keeping newest by lastAtMs), then boardHours, then spans.
+  const withoutTalks: HistoryDayRecord = {
+    version: withoutChanges.version,
+    date: withoutChanges.date,
+    spans: withoutChanges.spans,
+    changes: [],
+    boardHours: withoutChanges.boardHours,
+    ...(withoutChanges.readAfterwards !== undefined
+      ? { readAfterwards: withoutChanges.readAfterwards }
+      : {}),
+  };
+  const afterwardsList = withoutTalks.readAfterwards ?? [];
   if (afterwardsList.length > 0) {
     const byNewest = [...afterwardsList].sort(
       (x, y) => x.lastAtMs - y.lastAtMs || x.recordAtMs - y.recordAtMs,
@@ -252,11 +314,11 @@ export function serializeDayRecordBounded(
       raKeep -= 1;
       const sliced = byNewest.slice(byNewest.length - raKeep);
       const candRecord: HistoryDayRecord = {
-        version: withoutChanges.version,
-        date: withoutChanges.date,
-        spans: withoutChanges.spans,
+        version: withoutTalks.version,
+        date: withoutTalks.date,
+        spans: withoutTalks.spans,
         changes: [],
-        boardHours: withoutChanges.boardHours,
+        boardHours: withoutTalks.boardHours,
         ...(sliced.length > 0 ? { readAfterwards: mergeAfterwardsRecords(sliced) } : {}),
       };
       const candText = stringifyWireRecord(candRecord);
@@ -268,11 +330,11 @@ export function serializeDayRecordBounded(
   }
 
   const withoutAfterwards: HistoryDayRecord = {
-    version: withoutChanges.version,
-    date: withoutChanges.date,
-    spans: withoutChanges.spans,
+    version: withoutTalks.version,
+    date: withoutTalks.date,
+    spans: withoutTalks.spans,
     changes: [],
-    boardHours: withoutChanges.boardHours,
+    boardHours: withoutTalks.boardHours,
   };
   let bhKeep = withoutAfterwards.boardHours.length;
   while (bhKeep > 0) {
@@ -380,6 +442,15 @@ function stringifyWireRecord(record: HistoryDayRecord): string {
               turn.durationMs === null ? [turn.atMs] : [turn.atMs, turn.durationMs],
             ),
             q: r.questions,
+          })),
+        }
+      : {}),
+    ...(record.talks !== undefined && record.talks.length > 0
+      ? {
+          talks: record.talks.map((talk) => ({
+            at: talk.atMs,
+            from: talk.from,
+            to: talk.to,
           })),
         }
       : {}),
@@ -842,4 +913,36 @@ function hasNearbyTimestamp(
     }
   }
   return false;
+}
+
+function deduplicateAndSortTalks(raw: readonly HistoryTalk[]): HistoryTalk[] {
+  const seen = new Map<string, HistoryTalk>();
+  for (const item of raw) {
+    if (!(isValidEpochMs(item.atMs) && isValidTalkAddress(item.to))) continue;
+    const from = item.from !== null && isValidTalkAddress(item.from) ? item.from : null;
+    const normalized: HistoryTalk = { atMs: item.atMs, from, to: item.to };
+    const key = `${normalized.atMs}|${normalized.from ?? '?'}|${normalized.to}`;
+    if (!seen.has(key)) {
+      seen.set(key, normalized);
+    }
+  }
+  return [...seen.values()].sort((a, b) => {
+    if (a.atMs !== b.atMs) return a.atMs - b.atMs;
+    const fa = a.from ?? '';
+    const fb = b.from ?? '';
+    if (fa !== fb) return fa < fb ? -1 : 1;
+    return a.to < b.to ? -1 : a.to > b.to ? 1 : 0;
+  });
+}
+
+function parseTalk(raw: unknown): HistoryTalk | null {
+  if (!isRecord(raw)) return null;
+  const atMs = raw.at;
+  if (!(isValidEpochMs(atMs) && isValidTalkAddress(raw.to))) return null;
+  const from = isValidTalkAddress(raw.from) ? raw.from : null;
+  return {
+    atMs,
+    from,
+    to: raw.to,
+  };
 }

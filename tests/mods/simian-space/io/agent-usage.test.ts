@@ -33,6 +33,16 @@ import {
   TERMINAL_AGE_TOOLTIP,
 } from '../../../../src/mods/simian-space/model/format/agent.ts';
 import { summarizeAgentUsageCoverage } from '../../../../src/mods/simian-space/model/format/usage.ts';
+import {
+  mergeDayRecords,
+  parseDayRecord,
+  serializeDayRecordBounded,
+} from '../../../../src/mods/simian-space/model/history/record.ts';
+import {
+  type HistoryDayRecord,
+  isValidTalkAddress,
+  resolveTalkSenderAddress,
+} from '../../../../src/mods/simian-space/model/history/types.ts';
 import { buildLiveSnapshot } from '../../../../src/mods/simian-space/model/live/snapshot.ts';
 import { indexSnapshot } from '../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type { LiveInput, RawTerminal } from '../../../../src/mods/simian-space/model/types.ts';
@@ -933,6 +943,454 @@ describe('io/agent-usage poller, switch, Windows fallback, and view projection',
     expect(poller.statusSnapshot().saveFailed).toBe(false);
     expect(poller.isEnabled()).toBe(false);
     expect(files.get(configPath)).toContain('"enabled":false');
+
+    poller.close();
+  });
+
+  test('extracts Claude and Codex <hc from="..."> talks in the same single pass, deduplicates queue-operation echoes, excludes sub-agents/tool-outputs/mid-text quotes, and leaks zero text or length', () => {
+    const root = makeTempDir('simian-talk-sh-');
+    const homeDir = join(root, 'home');
+    const procRoot = join(root, 'proc');
+    mkdirSync(homeDir, { recursive: true });
+    mkdirSync(procRoot, { recursive: true });
+
+    const nowMs = Date.parse('2026-12-31T16:00:00.000Z');
+    const isoAt = (offsetSec: number) => new Date(nowMs + offsetSec * 1000).toISOString();
+
+    const secretMarkers = [
+      'MARKER_TALK_BODY_ALPHA_1101',
+      'MARKER_TALK_QUEUED_BETA_2202',
+      'MARKER_TALK_PASTED_GAMMA_3303',
+      'MARKER_TALK_CODEX_DELTA_4404',
+      'MARKER_TALK_MIDTEXT_QUOTE_5505',
+      'MARKER_TALK_SUBAGENT_FORK_6606',
+      'MARKER_TALK_TOOL_OUTPUT_7707',
+      'MARKER_TALK_SENDER_ROLE_8808',
+      'MARKER_TALK_BAD_FROM_9909',
+      '424242',
+    ];
+    const lengthPayload = 'm'.repeat(424);
+
+    // 1. Claude PID 7101:
+    //    - user line opening with <hc from="t2">
+    //    - user line with <pasted_content> wrapper + named sender <hc from="east/t3 MARKER_TALK_SENDER_ROLE_8808">
+    //    - queue-operation (enqueue) + queue-operation (remove) + attachment echo + user echo -> counted ONCE!
+    //    - unrecognized sender <hc from="MARKER_TALK_BAD_FROM_9909"> -> "?" ("sender unknown")
+    //    - bare <hc>t9 exited</hc> -> ignored (process exit notification, no from=)
+    //    - quoted <hc from="t88"> in middle of text -> ignored!
+    //    - quoted <hc from="t77"> inside another <hc from="t2"> body -> only outer t2 counted!
+    //    - sidechain user <hc from="t66"> -> ignored!
+    writeProcStat(procRoot, 7101, { comm: 'claude', startTicks: '7101001' });
+    mkdirSync(join(homeDir, '.claude', 'sessions'), { recursive: true });
+    mkdirSync(join(homeDir, '.claude', 'projects', 'proj-talk'), { recursive: true });
+    writeFileSync(
+      join(homeDir, '.claude', 'sessions', '7101.json'),
+      JSON.stringify({
+        pid: 7101,
+        procStart: '7101001',
+        sessionId: 'sess-talk-01',
+      }),
+      'utf8',
+    );
+
+    const queuedBody = `<hc from="t4">${secretMarkers[1]} ${lengthPayload}</hc>`;
+    const claudeLines = [
+      // Direct user message with inner quoted <hc from="t77"> that must NOT become a second talk.
+      JSON.stringify({
+        type: 'user',
+        timestamp: isoAt(-3_000),
+        isSidechain: false,
+        message: {
+          role: 'user',
+          content: `<hc from="t2">${secretMarkers[0]} see <hc from="t77">inner</hc></hc>`,
+        },
+      }),
+      // Paste wrapper before <hc from="east/t3 ..."> (sender label must stay inside script!).
+      JSON.stringify({
+        type: 'user',
+        timestamp: isoAt(-2_400),
+        isSidechain: false,
+        message: {
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              text: `[Image #1]\n\n<pasted_content id="p1">\n<hc from="east/t3 ${secretMarkers[7]}">${secretMarkers[2]}</hc>\n</pasted_content>`,
+            },
+          ],
+        },
+      }),
+      // Message arriving while agent works: enqueue (-1,800s), remove (-1,750s), attachment (-1,750s), and user (-1,749s) -> counted ONCE at -1,800s!
+      JSON.stringify({
+        type: 'queue-operation',
+        operation: 'enqueue',
+        timestamp: isoAt(-1_800),
+        content: queuedBody,
+      }),
+      JSON.stringify({
+        type: 'queue-operation',
+        operation: 'remove',
+        timestamp: isoAt(-1_750),
+        content: queuedBody,
+      }),
+      JSON.stringify({
+        type: 'attachment',
+        timestamp: isoAt(-1_750),
+        attachment: { prompt: queuedBody },
+      }),
+      JSON.stringify({
+        type: 'user',
+        timestamp: isoAt(-1_749),
+        isSidechain: false,
+        message: { role: 'user', content: queuedBody },
+      }),
+      // Unrecognized from="..." -> "?" ("sender unknown").
+      JSON.stringify({
+        type: 'user',
+        timestamp: isoAt(-1_200),
+        isSidechain: false,
+        message: {
+          role: 'user',
+          content: `<hc from="${secretMarkers[8]}">${secretMarkers[0]}</hc>`,
+        },
+      }),
+      // Bare <hc> background exit note -> NOT a message.
+      JSON.stringify({
+        type: 'user',
+        timestamp: isoAt(-900),
+        isSidechain: false,
+        message: { role: 'user', content: '<hc>t90 helper exited (exit 0)</hc>' },
+      }),
+      // Quoted <hc from="t88"> in the middle of prose -> NOT a message.
+      JSON.stringify({
+        type: 'user',
+        timestamp: isoAt(-600),
+        isSidechain: false,
+        message: {
+          role: 'user',
+          content: `Please inspect why <hc from="t88">${secretMarkers[4]}</hc> was quoted.`,
+        },
+      }),
+      // Sidechain user message -> NOT counted.
+      JSON.stringify({
+        type: 'user',
+        timestamp: isoAt(-300),
+        isSidechain: true,
+        message: { role: 'user', content: `<hc from="t66">${secretMarkers[5]}</hc>` },
+      }),
+      // Token usage line in the exact same file pass.
+      JSON.stringify({
+        type: 'assistant',
+        timestamp: isoAt(-60),
+        requestId: 'req-talk-usage',
+        isSidechain: false,
+        message: {
+          usage: {
+            input_tokens: 1_000,
+            cache_read_input_tokens: 20_000,
+            cache_creation_input_tokens: 0,
+            output_tokens: 600,
+          },
+        },
+      }),
+    ];
+    writeFileSync(
+      join(homeDir, '.claude', 'projects', 'proj-talk', 'sess-talk-01.jsonl'),
+      `${claudeLines.join('\n')}\n`,
+      'utf8',
+    );
+
+    // 2. Codex PID 8101 holding own rollout + sub-agent rollout:
+    //    - own response_item user message <hc from="t5"> -> counted!
+    //    - own world_state, compacted, assistant, and function_call_output with <hc from="t55"> -> ignored!
+    //    - sub-agent response_item user message <hc from="t66"> -> ignored (only own record counts talks)!
+    writeProcStat(procRoot, 8101, { comm: 'codex', startTicks: '8101001' });
+    const codexDir = join(homeDir, '.codex', 'sessions', '2026', '12', '31');
+    mkdirSync(codexDir, { recursive: true });
+    const ownRollout = join(codexDir, 'rollout-2026-12-31T15-00-00-own.jsonl');
+    writeFileSync(
+      ownRollout,
+      `${[
+        JSON.stringify({
+          timestamp: isoAt(-5_000),
+          type: 'session_meta',
+          payload: { id: 'thr-talk-own', source: 'cli' },
+        }),
+        JSON.stringify({
+          timestamp: isoAt(-4_000),
+          type: 'response_item',
+          payload: {
+            type: 'message',
+            role: 'user',
+            content: [{ type: 'input_text', text: `<hc from="t5">${secretMarkers[3]}</hc>` }],
+          },
+        }),
+        // Forbidden Codex sources: world_state, compacted, tool output, assistant, mid-text quote.
+        JSON.stringify({
+          timestamp: isoAt(-3_500),
+          type: 'world_state',
+          payload: {
+            type: 'message',
+            role: 'user',
+            content: [{ type: 'input_text', text: '<hc from="t51">x</hc>' }],
+          },
+        }),
+        JSON.stringify({
+          timestamp: isoAt(-3_400),
+          type: 'compacted',
+          payload: {
+            type: 'message',
+            role: 'user',
+            content: [{ type: 'input_text', text: '<hc from="t52">x</hc>' }],
+          },
+        }),
+        JSON.stringify({
+          timestamp: isoAt(-3_300),
+          type: 'response_item',
+          payload: {
+            type: 'function_call_output',
+            output: `<hc from="t53">${secretMarkers[6]}</hc>`,
+          },
+        }),
+        JSON.stringify({
+          timestamp: isoAt(-3_200),
+          type: 'response_item',
+          payload: {
+            type: 'message',
+            role: 'assistant',
+            content: [{ type: 'output_text', text: '<hc from="t54">x</hc>' }],
+          },
+        }),
+        JSON.stringify({
+          timestamp: isoAt(-3_100),
+          type: 'response_item',
+          payload: {
+            type: 'message',
+            role: 'user',
+            content: [
+              { type: 'input_text', text: `Note about <hc from="t55">${secretMarkers[4]}</hc>` },
+            ],
+          },
+        }),
+      ].join('\n')}\n`,
+      'utf8',
+    );
+    const subRollout = join(codexDir, 'rollout-2026-12-31T15-10-00-sub.jsonl');
+    writeFileSync(
+      subRollout,
+      `${[
+        JSON.stringify({
+          timestamp: isoAt(-2_000),
+          type: 'session_meta',
+          payload: {
+            id: 'thr-talk-sub',
+            parent_thread_id: 'thr-talk-own',
+            source: { subagent: 'helper' },
+          },
+        }),
+        JSON.stringify({
+          timestamp: isoAt(-1_900),
+          type: 'response_item',
+          payload: {
+            type: 'message',
+            role: 'user',
+            content: [{ type: 'input_text', text: `<hc from="t66">${secretMarkers[5]}</hc>` }],
+          },
+        }),
+      ].join('\n')}\n`,
+      'utf8',
+    );
+    symlinkSync(ownRollout, join(procRoot, '8101', 'fd', '4'));
+    symlinkSync(subRollout, join(procRoot, '8101', 'fd', '5'));
+
+    const proc = Bun.spawnSync(['sh', '-c', AGENT_USAGE_SH_SCRIPT, '7101', '8101'], {
+      env: {
+        ...process.env,
+        HOME: homeDir,
+        SIMIAN_PROC_ROOT: procRoot,
+        SIMIAN_NOW_MS: String(nowMs),
+      },
+    });
+
+    const stdout = proc.stdout.toString('utf8');
+    const stderr = proc.stderr.toString('utf8');
+    expect(proc.exitCode).toBe(0);
+    expect(stderr).toBe('');
+    for (const marker of secretMarkers) {
+      expect(stdout).not.toContain(marker);
+      expect(stderr).not.toContain(marker);
+    }
+    expect(stdout).not.toContain(String(queuedBody.length));
+
+    const parsed = parseAgentUsageStdout(stdout);
+    const claudeRec = parsed.get(7101);
+    expect(claudeRec?.contextUsed).toBe(21_000);
+    expect(claudeRec?.recentTalks).toEqual([
+      { atMs: nowMs - 3_000_000, rawSender: 't2' },
+      { atMs: nowMs - 2_400_000, rawSender: 'east/t3' },
+      { atMs: nowMs - 1_800_000, rawSender: 't4' },
+      { atMs: nowMs - 1_200_000, rawSender: null },
+    ]);
+
+    // Codex 8101 had zero token_count lines, so latestAtMs is null (no fake 0 tok/s!) while own talk is reported.
+    const codexRec = parsed.get(8101);
+    expect(codexRec?.latestAtMs).toBeNull();
+    expect(projectBodyUsageOverlay(codexRec, null, true, nowMs).rateLabel).toBeNull();
+    expect(codexRec?.recentTalks).toEqual([{ atMs: nowMs - 4_000_000, rawSender: 't5' }]);
+  });
+
+  test('resolves receiver machine on bare sender addresses, keeps exited addresses without invented names, splits 60m lines vs 24h counts, and persists talks to daily history', async () => {
+    expect(isValidTalkAddress('t1')).toBe(true);
+    expect(isValidTalkAddress('east-01.prod/t9a')).toBe(true);
+    expect(isValidTalkAddress('t123456789')).toBe(false);
+    expect(isValidTalkAddress('not-an-addr')).toBe(false);
+    expect(resolveTalkSenderAddress('t4', 'east/t2')).toBe('east/t4');
+    expect(resolveTalkSenderAddress('west/t4', 'east/t2')).toBe('west/t4');
+    expect(resolveTalkSenderAddress('t4', 't1')).toBe('t4');
+    expect(resolveTalkSenderAddress('unknown', 'east/t2')).toBeNull();
+
+    const appHomeDir = '/virtual-talk-home';
+    const configPath = resolveAgentUsageConfigPath(appHomeDir);
+    const nowMs = new Date(2026, 5, 15, 14, 0, 0, 0).getTime();
+    const files = new Map<string, string>([
+      [configPath, `{"version":${AGENT_USAGE_CONFIG_VERSION},"enabled":true}\n`],
+    ]);
+    const savedHistoryByDate = new Map<string, HistoryDayRecord>();
+
+    const deps: AgentUsagePollerDeps = {
+      appHome: () => appHomeDir,
+      isChecking: () => false,
+      isVisible: () => true,
+      isDemoMode: () => false,
+      localPlatform: () => 'linux',
+      readTextFile: (path) => Promise.resolve(files.get(path) ?? null),
+      writeTextFile: (path, text) => {
+        files.set(path, text);
+        return Promise.resolve(null);
+      },
+      hc: (args) => {
+        const pid = args[1] === 't1' ? 4101 : 5101;
+        return Promise.resolve({
+          code: 0,
+          stdout: JSON.stringify({ created_ms: nowMs - 3_600_000, foreground: { pid } }),
+          stderr: '',
+        });
+      },
+      exec: (_cmd, _args, options) => {
+        if (options?.on === null) {
+          // Local t1 received:
+          // - from east/t2 15 min ago (within 60m lines + 24h counts)
+          // - from t99 (no longer running!) 25 min ago (within 60m lines + 24h counts)
+          // - from unknown sender "?" 40 min ago (counted only, never an ExchangeItem line!)
+          return Promise.resolve({
+            code: 0,
+            stdout: `4101 ${nowMs - 5_000} 80000 - ${nowMs - 10_000}:3000 ${nowMs - 15 * 60_000}:east/t2,${nowMs - 25 * 60_000}:t99,${nowMs - 40 * 60_000}:?\n`,
+            stderr: '',
+          });
+        }
+        // Remote east/t2 received:
+        // - bare "t9" 20 min ago -> resolves to "east/t9" (receiver's machine; exited!)
+        // - from "t1" (no machine -> resolves to "east/t1"? Wait: remote message from local named host or bare t9; test both 2h ago >60m and 10m ago <60m!)
+        return Promise.resolve({
+          code: 0,
+          stdout: `5101 ${nowMs - 5_000} 90000 200000 ${nowMs - 10_000}:6000 ${nowMs - 20 * 60_000}:t9,${nowMs - 120 * 60_000}:east/t9\n`,
+          stderr: '',
+        });
+      },
+      now: () => nowMs,
+      loadRecentHistory: () => Promise.resolve([...savedHistoryByDate.values()]),
+      mergeAndSaveHistoryDay: (delta) => {
+        const prior = savedHistoryByDate.get(delta.date);
+        const merged = prior !== undefined ? mergeDayRecords(prior, delta) : delta;
+        const { text } = serializeDayRecordBounded(merged);
+        const reparsed = parseDayRecord(JSON.parse(text), delta.date);
+        if (reparsed !== null) savedHistoryByDate.set(delta.date, reparsed);
+        return Promise.resolve({ saved: true });
+      },
+    };
+
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'east', layout: 'ready' },
+      ],
+      spaces: [
+        {
+          id: 'sp-1',
+          name: 'Aurora',
+          named: true,
+          folder: '/aurora',
+          machine: null,
+          branch: 'main',
+          active: true,
+        },
+        {
+          id: 'east/sp-2',
+          name: 'Harbor',
+          named: true,
+          folder: '/harbor',
+          machine: 'east',
+          branch: 'main',
+          active: false,
+        },
+      ],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({ address: 't1', name: 'Pilot', app: 'claude-code', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 'east/t2', name: 'Beacon', app: 'codex', spaceLabel: 'sp-2' }),
+      ],
+    };
+
+    const poller = new AgentUsagePoller(deps);
+    const { host, flush } = makeImmediateHost(() => {});
+    expect(poller.maybePoll(input, host)).toBe(true);
+    await flush();
+
+    const snap = buildLiveSnapshot(
+      input,
+      nowMs,
+      poller.overlaysAt(nowMs),
+      poller.isEnabled() ? 'on' : 'off',
+      poller.talksAt(nowMs),
+    );
+
+    // 1. Last 60 minutes for lines (`snapshot.exchanges`):
+    //    - 15m ago east/t2 (Beacon) -> t1 (Pilot)
+    //    - 20m ago east/t9 (exited -> literal "east/t9") -> east/t2 (Beacon)
+    //    - 25m ago t99 (exited -> literal "t99") -> t1 (Pilot)
+    //    (120m ago east/t9 -> east/t2 and "?" unknown sender are NOT in 60m lines!)
+    expect(snap.exchanges).toHaveLength(3);
+    expect(snap.exchanges.every((ex) => ex.summary === 'Message' && ex.body === null)).toBe(true);
+    expect(snap.exchanges.map((ex) => `${ex.fromLabel} -> ${ex.toLabel}`)).toEqual([
+      'Beacon -> Pilot',
+      'east/t9 -> Beacon',
+      't99 -> Pilot',
+    ]);
+
+    // 2. Last 24 hours for counts (`snapshot.talks24h`):
+    //    - Pair (east/t2, east/t9) has count 2 (20m ago + 120m ago!), exited east/t9 has bodyId null and label "east/t9".
+    //    - Pair (east/t2, t1) has count 1, both bodyIds populated.
+    //    - Pair (t1, t99) has count 1, exited t99 has bodyId null and label "t99".
+    //    - unknownSenderCount is 1, totalMessages is 5.
+    expect(snap.talks24h?.totalMessages).toBe(5);
+    expect(snap.talks24h?.unknownSenderCount).toBe(1);
+    expect(snap.talks24h?.pairs[0]).toMatchObject({
+      agentAAddress: 'east/t2',
+      agentABodyId: 'planet:east/t2',
+      agentALabel: 'Beacon',
+      agentBAddress: 'east/t9',
+      agentBBodyId: null,
+      agentBLabel: 'east/t9',
+      count: 2,
+      lastAtMs: nowMs - 20 * 60_000,
+    });
+
+    // 3. Daily history file persisted all 5 talks under version 1 with zero text.
+    const savedDays = [...savedHistoryByDate.values()];
+    expect(savedDays).toHaveLength(1);
+    expect(savedDays[0]?.version).toBe(1);
+    expect(savedDays[0]?.talks).toHaveLength(5);
 
     poller.close();
   });

@@ -921,7 +921,25 @@ var HISTORY_MAX_BYTES_PER_DAY = 256 * 1024;
 var HISTORY_FLUSH_INTERVAL_MS = 6e4;
 var HISTORY_STEP_MS = 5 * 6e4;
 var HISTORY_MAX_CONTINUOUS_GAP_MS = 9e4;
+var HISTORY_TALK_ADDRESS_PATTERN = /^(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8}$/;
 var OPAQUE_BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
+function isValidTalkAddress(value) {
+  return typeof value === "string" && HISTORY_TALK_ADDRESS_PATTERN.test(value);
+}
+function resolveTalkSenderAddress(rawSender, receiverAddress) {
+  if (rawSender === null || !isValidTalkAddress(rawSender)) {
+    return null;
+  }
+  if (rawSender.includes("/")) {
+    return rawSender;
+  }
+  const receiverSlash = receiverAddress.indexOf("/");
+  if (receiverSlash <= 0) {
+    return rawSender;
+  }
+  const qualified = `${receiverAddress.slice(0, receiverSlash)}/${rawSender}`;
+  return isValidTalkAddress(qualified) ? qualified : null;
+}
 function formatHistoryAgentKey(key) {
   const machinePart = key.machine === null ? "" : encodeURIComponent(key.machine);
   const terminalPart = encodeURIComponent(key.terminal);
@@ -1072,13 +1090,15 @@ function mergeDayRecords(a, b) {
     ...b.readAfterwards ?? []
   ]);
   const readAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, spans, changes);
+  const talks = deduplicateAndSortTalks([...a.talks ?? [], ...b.talks ?? []]);
   return {
     version: HISTORY_SCHEMA_VERSION,
     date: a.date,
     spans,
     changes,
     boardHours,
-    ...readAfterwards.length > 0 ? { readAfterwards } : {}
+    ...readAfterwards.length > 0 ? { readAfterwards } : {},
+    ...talks.length > 0 ? { talks } : {}
   };
 }
 function filterAfterwardsAgainstObserved(records, spans, changes) {
@@ -1142,6 +1162,13 @@ function parseDayRecord(raw, expectedDate) {
       if (parsed !== null) rawAfterwards.push(parsed);
     }
   }
+  const rawTalks = [];
+  if (Array.isArray(raw.talks)) {
+    for (const item of raw.talks) {
+      const parsed = parseTalk(item);
+      if (parsed !== null) rawTalks.push(parsed);
+    }
+  }
   const coalescedSpans = coalesceSpans(spans);
   const dedupedChanges = deduplicateAndSortChanges(changes);
   const readAfterwards = filterAfterwardsAgainstObserved(
@@ -1149,13 +1176,15 @@ function parseDayRecord(raw, expectedDate) {
     coalescedSpans,
     dedupedChanges
   );
+  const talks = deduplicateAndSortTalks(rawTalks);
   return {
     version: HISTORY_SCHEMA_VERSION,
     date: raw.date,
     spans: coalescedSpans,
     changes: dedupedChanges,
     boardHours: mergeBoardHours(boardHours),
-    ...readAfterwards.length > 0 ? { readAfterwards } : {}
+    ...readAfterwards.length > 0 ? { readAfterwards } : {},
+    ...talks.length > 0 ? { talks } : {}
   };
 }
 function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY) {
@@ -1166,13 +1195,15 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
     coalescedSpans,
     dedupedChanges
   );
+  const dedupedTalks = deduplicateAndSortTalks(record.talks ?? []);
   const normalized = {
     version: HISTORY_SCHEMA_VERSION,
     date: record.date,
     spans: coalescedSpans,
     changes: dedupedChanges,
     boardHours: mergeBoardHours(record.boardHours),
-    ...readAfterwards.length > 0 ? { readAfterwards } : {}
+    ...readAfterwards.length > 0 ? { readAfterwards } : {},
+    ...dedupedTalks.length > 0 ? { talks: dedupedTalks } : {}
   };
   let text2 = stringifyWireRecord(normalized);
   let bytes = utf8ByteLength(text2);
@@ -1203,7 +1234,47 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
     return { text: bestText, bytes: bestBytes, trimmed: true };
   }
   const withoutChanges = { ...normalized, changes: [] };
-  const afterwardsList = withoutChanges.readAfterwards ?? [];
+  const talksList = withoutChanges.talks ?? [];
+  if (talksList.length > 0) {
+    let tLo = 0;
+    let tHi = talksList.length;
+    let bestTalkText = null;
+    let bestTalkBytes = 0;
+    while (tLo <= tHi) {
+      const keep = Math.floor((tLo + tHi) / 2);
+      const slicedTalks = talksList.slice(talksList.length - keep);
+      const candRecord = {
+        version: withoutChanges.version,
+        date: withoutChanges.date,
+        spans: withoutChanges.spans,
+        changes: [],
+        boardHours: withoutChanges.boardHours,
+        ...withoutChanges.readAfterwards !== void 0 ? { readAfterwards: withoutChanges.readAfterwards } : {},
+        ...slicedTalks.length > 0 ? { talks: slicedTalks } : {}
+      };
+      const candText = stringifyWireRecord(candRecord);
+      const candBytes = utf8ByteLength(candText);
+      if (candBytes <= maxBytes) {
+        bestTalkText = candText;
+        bestTalkBytes = candBytes;
+        tLo = keep + 1;
+      } else {
+        tHi = keep - 1;
+      }
+    }
+    if (bestTalkText !== null) {
+      return { text: bestTalkText, bytes: bestTalkBytes, trimmed: true };
+    }
+  }
+  const withoutTalks = {
+    version: withoutChanges.version,
+    date: withoutChanges.date,
+    spans: withoutChanges.spans,
+    changes: [],
+    boardHours: withoutChanges.boardHours,
+    ...withoutChanges.readAfterwards !== void 0 ? { readAfterwards: withoutChanges.readAfterwards } : {}
+  };
+  const afterwardsList = withoutTalks.readAfterwards ?? [];
   if (afterwardsList.length > 0) {
     const byNewest = [...afterwardsList].sort(
       (x, y) => x.lastAtMs - y.lastAtMs || x.recordAtMs - y.recordAtMs
@@ -1213,11 +1284,11 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
       raKeep -= 1;
       const sliced = byNewest.slice(byNewest.length - raKeep);
       const candRecord = {
-        version: withoutChanges.version,
-        date: withoutChanges.date,
-        spans: withoutChanges.spans,
+        version: withoutTalks.version,
+        date: withoutTalks.date,
+        spans: withoutTalks.spans,
         changes: [],
-        boardHours: withoutChanges.boardHours,
+        boardHours: withoutTalks.boardHours,
         ...sliced.length > 0 ? { readAfterwards: mergeAfterwardsRecords(sliced) } : {}
       };
       const candText = stringifyWireRecord(candRecord);
@@ -1228,11 +1299,11 @@ function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY)
     }
   }
   const withoutAfterwards = {
-    version: withoutChanges.version,
-    date: withoutChanges.date,
-    spans: withoutChanges.spans,
+    version: withoutTalks.version,
+    date: withoutTalks.date,
+    spans: withoutTalks.spans,
     changes: [],
-    boardHours: withoutChanges.boardHours
+    boardHours: withoutTalks.boardHours
   };
   let bhKeep = withoutAfterwards.boardHours.length;
   while (bhKeep > 0) {
@@ -1334,6 +1405,13 @@ function stringifyWireRecord(record) {
           (turn) => turn.durationMs === null ? [turn.atMs] : [turn.atMs, turn.durationMs]
         ),
         q: r.questions
+      }))
+    } : {},
+    ...record.talks !== void 0 && record.talks.length > 0 ? {
+      talks: record.talks.map((talk) => ({
+        at: talk.atMs,
+        from: talk.from,
+        to: talk.to
       }))
     } : {}
   });
@@ -1726,6 +1804,36 @@ function hasNearbyTimestamp(atMs, sortedTimestamps, toleranceMs) {
   }
   return false;
 }
+function deduplicateAndSortTalks(raw) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const item of raw) {
+    if (!(isValidEpochMs(item.atMs) && isValidTalkAddress(item.to))) continue;
+    const from = item.from !== null && isValidTalkAddress(item.from) ? item.from : null;
+    const normalized = { atMs: item.atMs, from, to: item.to };
+    const key = `${normalized.atMs}|${normalized.from ?? "?"}|${normalized.to}`;
+    if (!seen.has(key)) {
+      seen.set(key, normalized);
+    }
+  }
+  return [...seen.values()].sort((a, b) => {
+    if (a.atMs !== b.atMs) return a.atMs - b.atMs;
+    const fa = a.from ?? "";
+    const fb = b.from ?? "";
+    if (fa !== fb) return fa < fb ? -1 : 1;
+    return a.to < b.to ? -1 : a.to > b.to ? 1 : 0;
+  });
+}
+function parseTalk(raw) {
+  if (!isRecord(raw)) return null;
+  const atMs = raw.at;
+  if (!(isValidEpochMs(atMs) && isValidTalkAddress(raw.to))) return null;
+  const from = isValidTalkAddress(raw.from) ? raw.from : null;
+  return {
+    atMs,
+    from,
+    to: raw.to
+  };
+}
 
 // src/mods/simian-space/io/history.ts
 var HISTORY_SUBDIR = "data/simian-space/history";
@@ -1900,7 +2008,9 @@ function createHerdrAgentUsageDeps(callbacks) {
     writeTextFile: (path, text2, expected) => writeTextFile2(path, text2, expected),
     hc: (args) => hc(args),
     exec: (cmd, args, options) => exec(cmd, args, options),
-    now: () => Date.now()
+    now: () => Date.now(),
+    loadRecentHistory: (nowMs, days) => loadRecentHistory(nowMs, days),
+    mergeAndSaveHistoryDay: (delta) => mergeAndSaveHistoryDay(delta)
   };
 }
 function createHerdrAgentAwayDeps(callbacks) {
@@ -46961,14 +47071,17 @@ function renderExchangeInspector(props2, ex) {
     ),
     separator(t),
     v_flex41().gap(SPACE.s6).child(sectionEyebrow(t, "Payload")).child(
-      div58().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(ex.body ? t.textMuted : t.textDim).child(ex.body ?? "Message body not retained under current recording policy.")
+      div58().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).text_color(ex.body ? t.textMuted : t.textDim).child(ex.body ?? "Text is not read")
     )
   ];
+  const fromAvailable = props2.index.bodyById.has(ex.fromId);
+  const toAvailable = props2.index.bodyById.has(ex.toId);
   const footer = h_flex45().w_full().gap(SPACE.s6).child(
     button(t, {
       variant: "action",
       id: "ex-goto-from",
       label: "Sender",
+      disabled: !fromAvailable,
       onClick: (cx) => handlers.onSelectPlanet(ex.fromId, cx)
     })
   ).child(
@@ -46976,6 +47089,7 @@ function renderExchangeInspector(props2, ex) {
       variant: "action",
       id: "ex-goto-to",
       label: "Recipient",
+      disabled: !toAvailable,
       onClick: (cx) => handlers.onSelectPlanet(ex.toId, cx)
     })
   );
@@ -48654,11 +48768,11 @@ var PRIVACY_FACTS = [
   },
   {
     heading: "What is kept",
-    detail: "Keeps token counts and timestamps in memory for context used and five-minute output rate, and stores 24-hour finished-turn times, durations, and question timestamps in the 14-day local history record."
+    detail: "Keeps token counts and timestamps in memory for context used and five-minute output rate, and stores 24-hour finished-turn times, durations, question timestamps, and inter-agent message times and terminal addresses in the 14-day local history record."
   },
   {
     heading: "Never read out",
-    detail: "Conversation text, prompts, and file paths never leave the filter script or reach Simian Space, its files, or its logs."
+    detail: "Conversation text, message lengths, prompts, and file paths never leave the filter script or reach Simian Space, its files, or its logs."
   },
   {
     heading: "Codex sessions",
@@ -50788,8 +50902,9 @@ var AGENT_USAGE_CONFIG_REL_PATH = "data/simian-space/agent-usage.json";
 var AGENT_USAGE_CONFIG_VERSION = 1;
 var AGENT_USAGE_POLL_INTERVAL_MS = 3e4;
 var AGENT_USAGE_RATE_WINDOW_MS = 3e5;
+var AGENT_USAGE_TALK_WINDOW_MS = 24 * 60 * 6e4;
 var FUTURE_SKEW_TOLERANCE_MS = 6e4;
-var STRICT_NUMERIC_LINE_RE = /^\d+ \d+ (?:-|\d+) (?:-|\d+) (?:-|\d+:\d+(?:,\d+:\d+)*)$/;
+var STRICT_USAGE_LINE_RE = /^\d+ (?:-|\d+) (?:-|\d+) (?:-|\d+) (?:-|\d+:\d+(?:,\d+:\d+)*)(?: (?:-|\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8})(?:,\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8}))*))?$/;
 var AGENT_USAGE_SH_SCRIPT = String.raw`
 [ "$OS" = "Windows_NT" ] && exit 0
 case "$(uname -s 2>/dev/null)" in
@@ -50804,12 +50919,16 @@ esac
 
 if command -v python3 >/dev/null 2>&1; then
   python3 - "$@" 2>/dev/null <<'PY'
-import datetime, glob, json, os, re, subprocess, sys, time
+import datetime, glob, hashlib, json, os, re, subprocess, sys, time
 
 TAIL_BYTES = 262144
 FIRST_LINE_BYTES = 65536
 SAFE_SID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 ROLLOUT_RE = re.compile(r"^rollout-.*\.jsonl$")
+TALK_ADDR_RE = re.compile(r"^(?:[A-Za-z0-9._-]{1,64}/)?t[0-9a-z]{1,8}$")
+TALK_WRAP_RE = re.compile(r"(?:\s+|<(?:/)?pasted_content\b[^>]*>|\[(?:Pasted[^\]]*|Image #\d+)\])+")
+TALK_HC_OPEN_RE = re.compile(r"<hc(\s+[^>]*?)?>")
+TALK_FROM_ATTR_RE = re.compile(r"""\bfrom=(?:"([^"]*)"|'([^']*)')""")
 PROC_ROOT = os.environ.get("SIMIAN_PROC_ROOT") or "/proc"
 HAS_PROC = os.path.isdir(PROC_ROOT)
 IS_DARWIN = sys.platform == "darwin" and not HAS_PROC
@@ -50819,6 +50938,9 @@ try:
 except Exception:
     NOW_MS = int(time.time() * 1000)
 CUTOFF_MS = NOW_MS - 330000
+TALK_CUTOFF_MS = NOW_MS - 86400000
+MAX_TS_MS = NOW_MS + 60000
+TALK_ECHO_DEDUP_MS = 1800000
 
 def nonneg_int(v):
     if isinstance(v, bool) or not isinstance(v, (int, float)):
@@ -51052,8 +51174,85 @@ def find_codex_records(pid):
         return None
     return (own_paths[0], sub_paths)
 
+def extract_opening_hc_talks(text):
+    if not isinstance(text, str) or "<hc" not in text:
+        return []
+    found = []
+    pos = 0
+    n = len(text)
+    while pos < n:
+        mw = TALK_WRAP_RE.match(text, pos)
+        if mw is not None:
+            pos = mw.end()
+        mt = TALK_HC_OPEN_RE.match(text, pos)
+        if mt is None:
+            break
+        close_idx = text.find("</hc>", mt.end())
+        block_end = close_idx + 5 if close_idx >= 0 else n
+        attrs = mt.group(1) or ""
+        mf = TALK_FROM_ATTR_RE.search(attrs)
+        if mf is not None:
+            raw_val = (mf.group(1) if mf.group(1) is not None else (mf.group(2) or "")).strip()
+            tok0 = raw_val.split()[0] if raw_val else ""
+            sender = tok0 if TALK_ADDR_RE.match(tok0) else "?"
+            digest = hashlib.sha256(text[pos:block_end].encode("utf-8", "replace")).hexdigest()
+            found.append((sender, digest))
+        pos = block_end
+    return found
+
+def extract_claude_opening_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        for blk in content:
+            if not isinstance(blk, dict):
+                continue
+            bt = blk.get("type")
+            if bt == "image":
+                continue
+            if bt == "text" and isinstance(blk.get("text"), str):
+                return blk["text"]
+            return None
+    return None
+
+def extract_codex_opening_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        for blk in content:
+            if not isinstance(blk, dict):
+                continue
+            bt = blk.get("type")
+            if bt in ("input_image", "image"):
+                continue
+            if bt in ("input_text", "text") and isinstance(blk.get("text"), str):
+                return blk["text"]
+            return None
+    return None
+
+def add_deduped_talk(talk_buckets, ts_ms, sender, digest, merge_window_ms):
+    if ts_ms is None or not (TALK_CUTOFF_MS <= ts_ms <= MAX_TS_MS):
+        return
+    key = (sender, digest)
+    slots = talk_buckets.setdefault(key, [])
+    for idx, prev_ts in enumerate(slots):
+        if abs(ts_ms - prev_ts) <= merge_window_ms:
+            if ts_ms < prev_ts:
+                slots[idx] = ts_ms
+            return
+    slots.append(ts_ms)
+
+def finalize_talks(talk_buckets):
+    out = []
+    for (sender, _digest), slots in talk_buckets.items():
+        for ts_ms in slots:
+            out.append((ts_ms, sender))
+    out.sort(key=lambda item: (item[0], item[1]))
+    return out
+
 def parse_claude_tail(path):
     entries = {}
+    talk_buckets = {}
     for idx, line in enumerate(read_tail_lines(path)):
         s = line.strip()
         if not s.startswith("{"):
@@ -51064,6 +51263,22 @@ def parse_claude_tail(path):
             continue
         if not isinstance(obj, dict):
             continue
+        sidechain = bool(obj.get("isSidechain"))
+        if not sidechain:
+            otype = obj.get("type")
+            if otype == "user":
+                umsg = obj.get("message")
+                cand = extract_claude_opening_text(umsg.get("content")) if isinstance(umsg, dict) else None
+                if cand and "<hc" in cand:
+                    uts = parse_ts_ms(obj.get("timestamp"))
+                    for sender, digest in extract_opening_hc_talks(cand):
+                        add_deduped_talk(talk_buckets, uts, sender, digest, TALK_ECHO_DEDUP_MS)
+            elif otype == "queue-operation" and obj.get("operation") in (None, "enqueue"):
+                cand = extract_claude_opening_text(obj.get("content"))
+                if cand and "<hc" in cand:
+                    qts = parse_ts_ms(obj.get("timestamp"))
+                    for sender, digest in extract_opening_hc_talks(cand):
+                        add_deduped_talk(talk_buckets, qts, sender, digest, TALK_ECHO_DEDUP_MS)
         msg = obj.get("message")
         usage = msg.get("usage") if isinstance(msg, dict) else obj.get("usage")
         if not isinstance(usage, dict):
@@ -51079,7 +51294,6 @@ def parse_claude_tail(path):
             + nonneg_int(usage.get("cache_creation_input_tokens"))
         )
         out_tok = nonneg_int(usage.get("output_tokens"))
-        sidechain = bool(obj.get("isSidechain"))
         win = pos_int_or_none(obj.get("model_context_window")) or pos_int_or_none(usage.get("model_context_window"))
         rid = obj.get("requestId")
         key = ("req", rid.strip()) if isinstance(rid, str) and rid.strip() else ("idx", idx)
@@ -51096,13 +51310,18 @@ def parse_claude_tail(path):
             prev["sidechain"] = prev["sidechain"] or sidechain
             if win is not None:
                 prev["win"] = win
-    return list(entries.values())
+    return list(entries.values()), finalize_talks(talk_buckets)
 
 def parse_codex_tail(path, sidechain=False):
     entries = {}
+    talk_buckets = {}
     for idx, line in enumerate(read_tail_lines(path)):
         s = line.strip()
-        if not s.startswith("{") or "token_count" not in s:
+        if not s.startswith("{"):
+            continue
+        has_tok = "token_count" in s
+        has_hc = (not sidechain) and ("<hc" in s) and ("response_item" in s)
+        if not (has_tok or has_hc):
             continue
         try:
             obj = json.loads(s)
@@ -51111,7 +51330,16 @@ def parse_codex_tail(path, sidechain=False):
         if not isinstance(obj, dict):
             continue
         payload = obj.get("payload")
-        if not isinstance(payload, dict) or payload.get("type") != "token_count":
+        if not isinstance(payload, dict):
+            continue
+        if has_hc and obj.get("type") == "response_item":
+            if payload.get("type") == "message" and payload.get("role") == "user":
+                cand = extract_codex_opening_text(payload.get("content"))
+                if cand and "<hc" in cand:
+                    mts = parse_ts_ms(obj.get("timestamp"))
+                    for sender, digest in extract_opening_hc_talks(cand):
+                        add_deduped_talk(talk_buckets, mts, sender, digest, 0)
+        if obj.get("type") != "event_msg" or payload.get("type") != "token_count":
             continue
         info = payload.get("info")
         if not isinstance(info, dict):
@@ -51143,12 +51371,12 @@ def parse_codex_tail(path, sidechain=False):
                 prev["out_tok"] = max(prev["out_tok"], out_tok)
             if win is not None:
                 prev["win"] = win
-    return list(entries.values())
+    return list(entries.values()), finalize_talks(talk_buckets)
 
-def emit(pid, items):
-    if not items:
+def emit(pid, items, talks):
+    if not items and not talks:
         return
-    latest_ts = max(it["ts_ms"] for it in items)
+    latest_s = str(max(it["ts_ms"] for it in items)) if items else "-"
     mains = [it for it in items if not it["sidechain"]]
     if mains:
         newest = mains[-1]
@@ -51162,7 +51390,8 @@ def emit(pid, items):
         win_s = "-"
     recent = [f"{it['ts_ms']}:{it['out_tok']}" for it in items if it["ts_ms"] >= CUTOFF_MS]
     rec_s = ",".join(recent) if recent else "-"
-    sys.stdout.write(f"{pid} {latest_ts} {ctx_s} {win_s} {rec_s}\n")
+    talks_s = ",".join(f"{ts}:{snd}" for ts, snd in talks) if talks else "-"
+    sys.stdout.write(f"{pid} {latest_s} {ctx_s} {win_s} {rec_s} {talks_s}\n")
 
 seen_pids = set()
 for raw_arg in sys.argv[1:]:
@@ -51178,15 +51407,17 @@ for raw_arg in sys.argv[1:]:
         continue
     claude_path = find_claude_record(pid, live_start)
     if claude_path is not None:
-        emit(pid, parse_claude_tail(claude_path))
+        c_items, c_talks = parse_claude_tail(claude_path)
+        emit(pid, c_items, c_talks)
         continue
     codex_pair = find_codex_records(pid)
     if codex_pair is not None:
         own_path, sub_paths = codex_pair
-        items = parse_codex_tail(own_path, False)
+        items, talks = parse_codex_tail(own_path, False)
         for sp in sub_paths:
-            items.extend(parse_codex_tail(sp, True))
-        emit(pid, items)
+            sub_items, _ = parse_codex_tail(sp, True)
+            items.extend(sub_items)
+        emit(pid, items, talks)
 PY
 fi
 exit 0
@@ -51249,16 +51480,17 @@ function parseAgentUsageStdout(stdout) {
   const byPid = /* @__PURE__ */ new Map();
   for (const rawLine of stdout.split(/\r?\n/)) {
     const line = rawLine.trim();
-    if (line.length === 0 || !STRICT_NUMERIC_LINE_RE.test(line)) {
+    if (line.length === 0 || !STRICT_USAGE_LINE_RE.test(line)) {
       continue;
     }
     const parts = line.split(" ");
-    if (parts.length !== 5) continue;
-    const [pidRaw, timeRaw, ctxRaw, winRaw, answersRaw] = parts;
+    if (parts.length !== 5 && parts.length !== 6) continue;
+    const [pidRaw, timeRaw, ctxRaw, winRaw, answersRaw, talksRaw] = parts;
     if (!(pidRaw && timeRaw && ctxRaw && winRaw && answersRaw)) continue;
     const pid = Number(pidRaw);
-    const latestAtMs = Number(timeRaw);
-    if (!(isPositiveSafeInt(pid) && isValidEpochMs(latestAtMs))) continue;
+    if (!isPositiveSafeInt(pid)) continue;
+    const latestAtMs = timeRaw === "-" ? null : Number(timeRaw);
+    if (latestAtMs !== null && !isValidEpochMs(latestAtMs)) continue;
     const contextUsed = ctxRaw === "-" ? null : Number(ctxRaw);
     if (contextUsed !== null && !isNonNegativeSafeInt(contextUsed)) continue;
     const contextCapacity = winRaw === "-" ? null : Number(winRaw);
@@ -51275,12 +51507,27 @@ function parseAgentUsageStdout(stdout) {
         }
       }
     }
+    const recentTalks = [];
+    if (talksRaw !== void 0 && talksRaw !== "-") {
+      for (const pair of talksRaw.split(",")) {
+        const colonIdx = pair.indexOf(":");
+        if (colonIdx <= 0) continue;
+        const tsStr = pair.slice(0, colonIdx);
+        const senderStr = pair.slice(colonIdx + 1);
+        const atMs = Number(tsStr);
+        if (!isValidEpochMs(atMs)) continue;
+        const rawSender = isValidTalkAddress(senderStr) ? senderStr : null;
+        recentTalks.push({ atMs, rawSender });
+      }
+    }
+    if (latestAtMs === null && recentTalks.length === 0) continue;
     byPid.set(pid, {
       pid,
       latestAtMs,
       contextUsed,
       contextCapacity,
-      recentAnswers
+      recentAnswers,
+      recentTalks
     });
   }
   return byPid;
@@ -51305,7 +51552,7 @@ function formatOutputRateLabel(recentAnswers, nowMs) {
   return `${rounded} tok/s out (5m)`;
 }
 function projectBodyUsageOverlay(record, createdMs, enabled, nowMs) {
-  if (!enabled || record === void 0) {
+  if (!enabled || record === void 0 || record.latestAtMs === null) {
     return {
       createdMs,
       contextUsed: null,
@@ -51325,12 +51572,14 @@ var AgentUsagePoller = class {
   pollIntervalMs;
   createdMsByAddress = /* @__PURE__ */ new Map();
   recordByAddress = /* @__PURE__ */ new Map();
+  talksByKey = /* @__PURE__ */ new Map();
   lastPollAtByMachineKey = /* @__PURE__ */ new Map();
   windowsMachineIds = /* @__PURE__ */ new Set();
   enabled = false;
   sessionOverride = null;
   saveFailed = false;
   hasPolledWhenEnabled = false;
+  historyTalksLoaded = false;
   pendingNotify = false;
   activeWork = null;
   toggleGen = 0;
@@ -51386,7 +51635,7 @@ var AgentUsagePoller = class {
     this.toggleGen += 1;
     const gen = this.toggleGen;
     const clearedFailure = this.saveFailed;
-    const changed = this.enabled !== next || !next && this.recordByAddress.size > 0 || clearedFailure;
+    const changed = this.enabled !== next || !next && (this.recordByAddress.size > 0 || this.talksByKey.size > 0) || clearedFailure;
     this.enabled = next;
     this.sessionOverride = next;
     this.saveFailed = false;
@@ -51394,7 +51643,9 @@ var AgentUsagePoller = class {
     this.lastConfigCheckMs = this.deps.now();
     if (!next) {
       this.recordByAddress.clear();
+      this.talksByKey.clear();
       this.hasPolledWhenEnabled = false;
+      this.historyTalksLoaded = false;
     }
     if (changed) {
       this.rev += 1;
@@ -51519,6 +51770,28 @@ var AgentUsagePoller = class {
     }
     return out;
   }
+  /** Returns observed 24-hour inter-agent talks for `buildLiveSnapshot` at `nowMs`. */
+  talksAt(nowMs) {
+    if (!this.enabled || this.talksByKey.size === 0) {
+      return void 0;
+    }
+    const minAt = nowMs - AGENT_USAGE_TALK_WINDOW_MS;
+    const maxAt = nowMs + FUTURE_SKEW_TOLERANCE_MS;
+    const out = [];
+    for (const talk of this.talksByKey.values()) {
+      if (talk.atMs >= minAt && talk.atMs <= maxAt) {
+        out.push(talk);
+      }
+    }
+    if (out.length === 0) return void 0;
+    return out.sort((a, b) => {
+      if (a.atMs !== b.atMs) return a.atMs - b.atMs;
+      const fa = a.from ?? "";
+      const fb = b.from ?? "";
+      if (fa !== fb) return fa < fb ? -1 : 1;
+      return a.to < b.to ? -1 : a.to > b.to ? 1 : 0;
+    });
+  }
   /** Starts a poll when visible, live, not checking, and at least 30 seconds have elapsed. */
   maybePoll(input, host2) {
     if (this.closed || this.inFlight || this.deps.isChecking() || this.deps.isDemoMode() || !this.deps.isVisible()) {
@@ -51566,10 +51839,12 @@ var AgentUsagePoller = class {
     const nextEnabled = this.sessionOverride !== null ? this.sessionOverride : diskEnabled;
     let changed = false;
     if (!nextEnabled) {
-      if (this.enabled || this.recordByAddress.size > 0 || this.hasPolledWhenEnabled) {
+      if (this.enabled || this.recordByAddress.size > 0 || this.talksByKey.size > 0 || this.hasPolledWhenEnabled) {
         this.enabled = false;
         this.hasPolledWhenEnabled = false;
+        this.historyTalksLoaded = false;
         this.recordByAddress.clear();
+        this.talksByKey.clear();
         this.lastPollAtByMachineKey.clear();
         changed = true;
       }
@@ -51588,6 +51863,26 @@ var AgentUsagePoller = class {
   }
   async pollDueTargets(dueTargets, gen, host2, initialChanged = false) {
     let changed = initialChanged;
+    if (!this.historyTalksLoaded && this.deps.loadRecentHistory !== void 0) {
+      this.historyTalksLoaded = true;
+      try {
+        const nowForLoad = this.deps.now();
+        const minLoadAt = nowForLoad - AGENT_USAGE_TALK_WINDOW_MS;
+        const recentDays = await this.deps.loadRecentHistory(nowForLoad, 2);
+        if (this.closed || this.toggleGen !== gen) return;
+        for (const day of recentDays) {
+          for (const talk of day.talks ?? []) {
+            if (talk.atMs < minLoadAt) continue;
+            const tKey = formatTalkMapKey(talk);
+            if (!this.talksByKey.has(tKey)) {
+              this.talksByKey.set(tKey, talk);
+              changed = true;
+            }
+          }
+        }
+      } catch {
+      }
+    }
     if (dueTargets.length === 0) {
       if (!this.hasPolledWhenEnabled) {
         this.hasPolledWhenEnabled = true;
@@ -51672,6 +51967,9 @@ var AgentUsagePoller = class {
       }
       if (this.closed || this.toggleGen !== gen) return;
       const matchedAddresses = /* @__PURE__ */ new Set();
+      const newTalksByDate = /* @__PURE__ */ new Map();
+      const minTalkAt = pollStamp - AGENT_USAGE_TALK_WINDOW_MS;
+      const maxTalkAt = pollStamp + FUTURE_SKEW_TOLERANCE_MS;
       for (const [pid, addrs] of bucket2.addressesByPid) {
         const rec = parsedByPid.get(pid);
         if (rec === void 0) continue;
@@ -51681,6 +51979,41 @@ var AgentUsagePoller = class {
           if (!sameParsedPidUsageRecord(prev, rec)) {
             this.recordByAddress.set(addr, rec);
             changed = true;
+          }
+          if (isValidTalkAddress(addr)) {
+            for (const rawTalk of rec.recentTalks ?? []) {
+              if (rawTalk.atMs < minTalkAt || rawTalk.atMs > maxTalkAt) continue;
+              const from = resolveTalkSenderAddress(rawTalk.rawSender, addr);
+              const talk = { atMs: rawTalk.atMs, from, to: addr };
+              const tKey = formatTalkMapKey(talk);
+              if (!this.talksByKey.has(tKey)) {
+                this.talksByKey.set(tKey, talk);
+                changed = true;
+                const dateKey = formatLocalDateKey(talk.atMs);
+                const list = newTalksByDate.get(dateKey);
+                if (list !== void 0) list.push(talk);
+                else newTalksByDate.set(dateKey, [talk]);
+              }
+            }
+          }
+        }
+      }
+      for (const [tKey, talk] of [...this.talksByKey.entries()]) {
+        if (talk.atMs < minTalkAt - FUTURE_SKEW_TOLERANCE_MS) {
+          this.talksByKey.delete(tKey);
+        }
+      }
+      if (newTalksByDate.size > 0 && this.deps.mergeAndSaveHistoryDay !== void 0 && !this.deps.isChecking()) {
+        for (const [dateKey, dayTalks] of [...newTalksByDate.entries()].sort(
+          (a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0
+        )) {
+          if (this.closed || this.toggleGen !== gen) return;
+          try {
+            await this.deps.mergeAndSaveHistoryDay({
+              ...createEmptyDayRecord(dateKey),
+              talks: dayTalks
+            });
+          } catch {
           }
         }
       }
@@ -51740,15 +52073,27 @@ function collectLiveAgentTargets(input) {
   }
   return targets;
 }
+function formatTalkMapKey(talk) {
+  return `${talk.atMs}|${talk.from ?? "?"}|${talk.to}`;
+}
 function sameParsedPidUsageRecord(a, b) {
   if (a === void 0) return false;
-  if (a.pid !== b.pid || a.latestAtMs !== b.latestAtMs || a.contextUsed !== b.contextUsed || a.contextCapacity !== b.contextCapacity || a.recentAnswers.length !== b.recentAnswers.length) {
+  const aTalks = a.recentTalks ?? [];
+  const bTalks = b.recentTalks ?? [];
+  if (a.pid !== b.pid || a.latestAtMs !== b.latestAtMs || a.contextUsed !== b.contextUsed || a.contextCapacity !== b.contextCapacity || a.recentAnswers.length !== b.recentAnswers.length || aTalks.length !== bTalks.length) {
     return false;
   }
   for (let i = 0; i < a.recentAnswers.length; i += 1) {
     const x = a.recentAnswers[i];
     const y = b.recentAnswers[i];
     if (x === void 0 || y === void 0 || x.atMs !== y.atMs || x.outputTokens !== y.outputTokens) {
+      return false;
+    }
+  }
+  for (let i = 0; i < aTalks.length; i += 1) {
+    const x = aTalks[i];
+    const y = bTalks[i];
+    if (x === void 0 || y === void 0 || x.atMs !== y.atMs || x.rawSender !== y.rawSender) {
       return false;
     }
   }
@@ -55402,8 +55747,109 @@ function sameTerminal(a, b) {
   return a.address === b.address && a.state === b.state && a.name === b.name && a.template === b.template && a.title === b.title && a.parent === b.parent && a.cwd === b.cwd && a.foregroundCwd === b.foregroundCwd && a.status === b.status && a.app === b.app && a.statusMessage === b.statusMessage && a.blockedKind === b.blockedKind && a.statusMs === b.statusMs && (a.turn ?? null) === (b.turn ?? null) && (a.createdMs ?? null) === (b.createdMs ?? null) && a.programName === b.programName && a.spaceLabel === b.spaceLabel && (a.pid ?? null) === (b.pid ?? null) && (a.foregroundPid ?? null) === (b.foregroundPid ?? null) && sameStringArray(a.argv, b.argv) && sameStringArray(a.foregroundArgv, b.foregroundArgv);
 }
 
+// src/mods/simian-space/model/traffic.ts
+var TALK_LINE_WINDOW_MS = 60 * 6e4;
+var TALK_COUNT_WINDOW_MS = 24 * 60 * 6e4;
+var FUTURE_SKEW_TOLERANCE_MS2 = 6e4;
+function recentRoutes(messages, now, windowMs = TALK_LINE_WINDOW_MS) {
+  const routes = /* @__PURE__ */ new Map();
+  for (const message of messages) {
+    const age = now - message.atMs;
+    if (!(age >= 0 && age < windowMs) || message.fromId === message.toId) continue;
+    const key = JSON.stringify([message.fromId, message.toId].sort());
+    const route = routes.get(key) ?? { weight: 0, items: [] };
+    route.items.push(message);
+    route.weight += 1 - age / windowMs;
+    routes.set(key, route);
+  }
+  return Array.from(routes.values(), (route) => ({
+    strength: Math.min(1, route.weight / 4),
+    items: route.items.sort((a, b) => b.atMs - a.atMs)
+  })).sort((a, b) => b.strength - a.strength);
+}
+function summarizeTalkWindow(talks, bodies, nowMs, windowMs = TALK_COUNT_WINDOW_MS) {
+  const bodyByAddress = /* @__PURE__ */ new Map();
+  for (const body of bodies) {
+    bodyByAddress.set(body.address, body);
+  }
+  const minAt = nowMs - windowMs;
+  const maxAt = nowMs + FUTURE_SKEW_TOLERANCE_MS2;
+  let unknownSenderCount = 0;
+  let knownMessages = 0;
+  const pairByKey = /* @__PURE__ */ new Map();
+  for (const talk of talks) {
+    if (!(talk.atMs >= minAt && talk.atMs <= maxAt && isValidTalkAddress(talk.to))) {
+      continue;
+    }
+    if (talk.from === null || !isValidTalkAddress(talk.from)) {
+      unknownSenderCount += 1;
+      continue;
+    }
+    if (talk.from === talk.to) {
+      continue;
+    }
+    knownMessages += 1;
+    const forward = talk.from < talk.to;
+    const addrA = forward ? talk.from : talk.to;
+    const addrB = forward ? talk.to : talk.from;
+    const key = `${addrA}\0${addrB}`;
+    let acc = pairByKey.get(key);
+    if (acc === void 0) {
+      acc = {
+        addrA,
+        addrB,
+        count: 0,
+        aToBCount: 0,
+        bToACount: 0,
+        lastAtMs: talk.atMs,
+        lastFromAddress: talk.from,
+        lastToAddress: talk.to
+      };
+      pairByKey.set(key, acc);
+    }
+    acc.count += 1;
+    if (forward) acc.aToBCount += 1;
+    else acc.bToACount += 1;
+    if (talk.atMs >= acc.lastAtMs) {
+      acc.lastAtMs = talk.atMs;
+      acc.lastFromAddress = talk.from;
+      acc.lastToAddress = talk.to;
+    }
+  }
+  const pairs = [...pairByKey.values()].map((acc) => {
+    const bodyA = bodyByAddress.get(acc.addrA);
+    const bodyB = bodyByAddress.get(acc.addrB);
+    return {
+      agentAAddress: acc.addrA,
+      agentABodyId: bodyA?.id ?? null,
+      agentALabel: bodyA?.label ?? acc.addrA,
+      agentBAddress: acc.addrB,
+      agentBBodyId: bodyB?.id ?? null,
+      agentBLabel: bodyB?.label ?? acc.addrB,
+      count: acc.count,
+      aToBCount: acc.aToBCount,
+      bToACount: acc.bToACount,
+      lastAtMs: acc.lastAtMs,
+      lastFromAddress: acc.lastFromAddress,
+      lastToAddress: acc.lastToAddress
+    };
+  }).sort((a, b) => {
+    if (b.count !== a.count) return b.count - a.count;
+    if (b.lastAtMs !== a.lastAtMs) return b.lastAtMs - a.lastAtMs;
+    if (a.agentAAddress !== b.agentAAddress) {
+      return a.agentAAddress < b.agentAAddress ? -1 : 1;
+    }
+    return a.agentBAddress < b.agentBAddress ? -1 : a.agentBAddress > b.agentBAddress ? 1 : 0;
+  });
+  return {
+    pairs,
+    totalMessages: knownMessages + unknownSenderCount,
+    unknownSenderCount
+  };
+}
+
 // src/mods/simian-space/model/live/snapshot.ts
-function buildLiveSnapshot(input, nowMs, usageByAddress, usage = "on") {
+function buildLiveSnapshot(input, nowMs, usageByAddress, usage = "on", talks) {
   const indexes = indexLiveInputs(input);
   const { bodyMap, statuslessLiveTerminals } = buildBodyDrafts(input, indexes);
   linkParentsAndProcesses(bodyMap, statuslessLiveTerminals, indexes.paneByTerminal);
@@ -55434,6 +55880,9 @@ function buildLiveSnapshot(input, nowMs, usageByAddress, usage = "on") {
     systems,
     machineCounts
   );
+  const activeTalks = usage === "on" && talks !== void 0 && talks.length > 0 ? talks : void 0;
+  const exchanges = activeTalks !== void 0 ? buildLiveExchanges(activeTalks, allBodies, nowMs) : [];
+  const talks24h = activeTalks !== void 0 ? summarizeTalkWindow(activeTalks, allBodies, nowMs) : void 0;
   return {
     mode: "live",
     usage,
@@ -55441,12 +55890,56 @@ function buildLiveSnapshot(input, nowMs, usageByAddress, usage = "on") {
     machines: machines2,
     systems,
     bodies: allBodies,
-    exchanges: [],
+    exchanges,
+    ...talks24h !== void 0 ? { talks24h } : {},
     workstations: [],
     attentionQueue: buildLiveAttentionQueue(allBodies, bodyById),
     factories: [],
     events: buildLiveEvents(allBodies)
   };
+}
+function buildLiveExchanges(talks, bodies, nowMs) {
+  const bodyByAddress = /* @__PURE__ */ new Map();
+  for (const body of bodies) {
+    bodyByAddress.set(body.address, body);
+  }
+  const minAt = nowMs - TALK_LINE_WINDOW_MS;
+  const maxAt = nowMs + 6e4;
+  const filtered = [];
+  for (const talk of talks) {
+    if (talk.atMs >= minAt && talk.atMs <= maxAt && talk.from !== null && isValidTalkAddress(talk.from) && isValidTalkAddress(talk.to) && talk.from !== talk.to) {
+      filtered.push(talk);
+    }
+  }
+  filtered.sort((a, b) => {
+    if (b.atMs !== a.atMs) return b.atMs - a.atMs;
+    const fa = a.from ?? "";
+    const fb = b.from ?? "";
+    if (fa !== fb) return fa < fb ? -1 : 1;
+    return a.to < b.to ? -1 : a.to > b.to ? 1 : 0;
+  });
+  const seenCounts = /* @__PURE__ */ new Map();
+  return filtered.map((talk) => {
+    const fromAddr = talk.from;
+    const toAddr = talk.to;
+    const sender = bodyByAddress.get(fromAddr);
+    const receiver = bodyByAddress.get(toAddr);
+    const baseKey = `${talk.atMs}:${fromAddr}->${toAddr}`;
+    const seq = (seenCounts.get(baseKey) ?? 0) + 1;
+    seenCounts.set(baseKey, seq);
+    const systemId = receiver?.systemId ?? sender?.systemId ?? unassignedSystemIdOf(machineIdOf(machineKeyFromAddress(toAddr)));
+    return {
+      id: seq === 1 ? `talk:${baseKey}` : `talk:${baseKey}:${seq}`,
+      atMs: talk.atMs,
+      fromId: sender?.id ?? `planet:${fromAddr}`,
+      fromLabel: sender?.label ?? fromAddr,
+      toId: receiver?.id ?? `planet:${toAddr}`,
+      toLabel: receiver?.label ?? toAddr,
+      systemId,
+      summary: "Message",
+      body: null
+    };
+  });
 }
 function applyLiveBodyUsageOverlays(bodies, usageByAddress) {
   for (const body of bodies) {
@@ -55932,7 +56425,8 @@ var SnapshotStore = class {
     }
     this.nowMs = Date.now();
     const overlays = agentUsage?.overlaysAt(this.nowMs);
-    const baseLive = buildLiveSnapshot(input, this.nowMs, overlays, usageMode);
+    const talks = agentUsage?.talksAt(this.nowMs);
+    const baseLive = buildLiveSnapshot(input, this.nowMs, overlays, usageMode, talks);
     const nextLive = registered ? { ...baseLive, registered: true, factories: registered } : liveFactory !== null ? { ...baseLive, factories: [liveFactory] } : baseLive;
     const nextIndex = indexSnapshot(nextLive);
     this.cachedLiveInput = input;
@@ -106287,27 +106781,6 @@ function hullSide(points) {
 
 // src/mods/simian-space/views/atlas/traffic.ts
 import { div as div212, PathBuilder as PathBuilder9 } from "gpui-kit";
-
-// src/mods/simian-space/model/traffic.ts
-var WINDOW_MS = 10 * 6e4;
-function recentRoutes(messages, now) {
-  const routes = /* @__PURE__ */ new Map();
-  for (const message of messages) {
-    const age = now - message.atMs;
-    if (!(age >= 0 && age < WINDOW_MS) || message.fromId === message.toId) continue;
-    const key = JSON.stringify([message.fromId, message.toId].sort());
-    const route = routes.get(key) ?? { weight: 0, items: [] };
-    route.items.push(message);
-    route.weight += 1 - age / WINDOW_MS;
-    routes.set(key, route);
-  }
-  return Array.from(routes.values(), (route) => ({
-    strength: Math.min(1, route.weight / 4),
-    items: route.items.sort((a, b) => b.atMs - a.atMs)
-  })).sort((a, b) => b.strength - a.strength);
-}
-
-// src/mods/simian-space/views/atlas/traffic.ts
 function traffic(p, marks) {
   const layer = div212().absolute().inset_0();
   const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
@@ -106350,7 +106823,7 @@ function traffic(p, marks) {
   }
   if (drawn && p.canvasWidth > 490)
     layer.child(
-      div212().absolute().bottom(SPACE.s12).right(SPACE.s12).bg(p.t.scrimPlate).text_color(p.t.cyan).text_size(TEXT_SIZE.caption).p(SPACE.s6).child("● Messages · 10 min · thicker = busier")
+      div212().absolute().bottom(SPACE.s12).right(SPACE.s12).bg(p.t.scrimPlate).text_color(p.t.cyan).text_size(TEXT_SIZE.caption).p(SPACE.s6).child("● Messages · 60 min · thicker = busier")
     );
   return layer;
 }

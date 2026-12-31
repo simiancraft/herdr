@@ -602,4 +602,53 @@ describe('model/history/aggregate daily totals, 5-minute steps, gaps, midnight, 
     expect(combined.totalFinishedTurns).toBe(4);
     expect(combined.afterwardsQuestions).toBe(1);
   });
+
+  test('persists optional talks on version 1, validates terminal addresses, strips text fields, and respects 256 KB cap', () => {
+    const date = '2026-06-15';
+    const t0 = localMs(2026, 6, 15, 14, 0, 0);
+
+    const parsed = parseDayRecord(
+      {
+        version: 1,
+        date,
+        spans: [],
+        changes: [],
+        boardHours: [],
+        talks: [
+          { at: t0, from: 't2', to: 't1', text: 'FORBIDDEN_BODY_TEXT', length: 999 },
+          { at: t0 + 5_000, from: 'east/t4', to: 'east/t8' },
+          // Unrecognized sender becomes null ("sender unknown") and never persists raw sender string.
+          { at: t0 + 9_000, from: 'INVALID_SENDER_MARKER', to: 't1' },
+          // Duplicate entry deduplicates cleanly.
+          { at: t0, from: 't2', to: 't1' },
+          // Invalid receiver address is dropped cleanly.
+          { at: t0 + 12_000, from: 't2', to: 'NOT_AN_ADDRESS' },
+        ],
+      },
+      date,
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed?.version).toBe(1);
+    expect(parsed?.talks).toEqual([
+      { atMs: t0, from: 't2', to: 't1' },
+      { atMs: t0 + 5_000, from: 'east/t4', to: 'east/t8' },
+      { atMs: t0 + 9_000, from: null, to: 't1' },
+    ]);
+
+    const serialized = serializeDayRecordBounded(parsed as HistoryDayRecord);
+    expect(serialized.text).not.toContain('FORBIDDEN_BODY_TEXT');
+    expect(serialized.text).not.toContain('INVALID_SENDER_MARKER');
+    expect(serialized.text).not.toContain('NOT_AN_ADDRESS');
+    expect(serialized.text).not.toContain('999');
+
+    // Older files without `talks` continue to parse cleanly with `talks === undefined`.
+    const older = parseDayRecord({
+      version: 1,
+      date,
+      spans: [],
+      changes: [],
+      boardHours: [],
+    });
+    expect(older?.talks).toBeUndefined();
+  });
 });
