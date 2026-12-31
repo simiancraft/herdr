@@ -1,0 +1,79 @@
+import { formatAge } from '../format/time.ts';
+import type { Factory } from '../types.ts';
+import { overviewCounts } from './totals.ts';
+
+const DAY = 86400000;
+const labels = new Map(
+  Object.entries({
+    'phase-carving': 'Carving',
+    'phase-intake': 'Intake',
+    'phase-build': 'Work',
+    'phase-review': 'Review',
+    'phase-landing': 'Landing',
+    'phase-human': 'Human',
+    'phase-waits': 'Waits',
+    'phase-dlq': 'Dead letters',
+    'phase-parked': 'Parked',
+    'phase-done': 'Done',
+  }),
+);
+
+export function factoryActivity(factory: Factory, now: number) {
+  const counts = factory.summary === undefined ? fromCards(factory) : factory.summary;
+  const line = counts?.line;
+  const station = line?.stationAt ?? null;
+  const age = formatAge(station, now);
+  const unavailable = counts === null || factory.staleError !== null;
+  const moving = !unavailable && station !== null && now - station < DAY;
+  const status = unavailable
+    ? 'Not read'
+    : moving
+      ? 'Moving'
+      : age === null
+        ? 'Unknown'
+        : `Quiet for ${age.split(' ')[0]}`;
+  const reason = unavailable
+    ? counts
+      ? 'Cached board'
+      : 'Board unavailable'
+    : age
+      ? `Line · ${age} ago`
+      : 'No station time';
+  const history = factory.demoHistory;
+  const phases = Object.entries(counts?.phases ?? {}).filter(
+    ([key, n]) => !(/\bdone$/i.test(key) && n === 0),
+  );
+  return { factory, counts, status, reason, history, moving, phases, line };
+}
+
+export function factoryLayout(width: number, height: number, count: number) {
+  const room = Math.max(0, width - 24);
+  const columns = Math.max(1, Math.min(count, Math.floor((room + 8) / 198)));
+  const column = Math.min(340, Math.floor((room - (columns - 1) * 8) / columns));
+  const short = height < 650;
+  const plot = height >= 800 ? 104 : 100;
+  const cardHeight = short ? 84 : height >= 800 ? 258 : 211;
+  return { columns, column, short, plot, cardHeight, bandHeight: cardHeight + 42 };
+}
+
+function fromCards(factory: Factory): NonNullable<Factory['summary']> {
+  const phases = new Map(factory.phases.map((p) => [p.id, labels.get(p.id) ?? p.label]));
+  const stations = new Map(
+    factory.stations.map((s) => [s.id, phases.get(s.phaseId) ?? 'Unassigned']),
+  );
+  const byName = new Map<string, number>(Array.from(phases.values(), (name) => [name, 0]));
+  let stationAt: number | null = null;
+  let done = 0;
+  for (const card of factory.cards) {
+    if (card.placedAtMs !== null && (stationAt === null || card.placedAtMs > stationAt))
+      stationAt = card.placedAtMs;
+    const name = (card.stationId && stations.get(card.stationId)) || 'Unassigned';
+    if (name === 'Done') done++;
+    if (card.trackerState === 'open') byName.set(name, (byName.get(name) ?? 0) + 1);
+  }
+  return {
+    ...overviewCounts(factory),
+    phases: Object.fromEntries(byName),
+    line: { done, total: factory.cards.length, stationAt, boardAt: factory.boardUpdatedAtMs },
+  };
+}

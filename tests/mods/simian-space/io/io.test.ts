@@ -2455,6 +2455,7 @@ describe('registered board reads', () => {
       review: 0,
       unknown: 1,
       phases: {},
+      line: { boardAt: 1798588800000, stationAt: 1798588800000, done: 0, total: 1 },
     });
     now += 15000;
     await boards.tick();

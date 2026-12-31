@@ -246,7 +246,33 @@ export async function loadSummary(url: string, machine: string | null, deps: Cac
   if (!pairs.every((pair) => isNonNegativeSafeInt(pair[1]))) return null;
   const values = Object.fromEntries(pairs.map(([key, value]) => [key, Number(value)]));
   if (Object.values(values).reduce((a, b) => a + b, 0) !== open) return null;
-  return { time: raw.time, counts: { open, review, unknown, phases: values } };
+  const line = raw.counts.line;
+  const counts = { open, review, unknown, phases: values };
+  if (line === undefined) return { time: raw.time, counts };
+  if (
+    !(
+      isRecord(line) &&
+      isNullableValidEpochMs(line.stationAt) &&
+      isNullableValidEpochMs(line.boardAt) &&
+      isNonNegativeSafeInt(line.done) &&
+      isNonNegativeSafeInt(line.total)
+    ) ||
+    line.done > line.total ||
+    line.total < open + unknown
+  )
+    return null;
+  return {
+    time: raw.time,
+    counts: {
+      ...counts,
+      line: {
+        stationAt: line.stationAt,
+        boardAt: line.boardAt,
+        done: line.done,
+        total: line.total,
+      },
+    },
+  };
 }
 
 export function saveSummary(

@@ -73,8 +73,20 @@ export function buildDemoSnapshot(nowMs: number): SimianSpaceSnapshot {
     workstations: buildDemoWorkstations(bodies),
     attentionQueue: buildDemoAttentionQueue(nowMs, moonSchema),
     factories: [
-      factory,
-      buildSatelliteFactory(nowMs, 'ember'),
+      {
+        ...factory,
+        demoHistory: {
+          merged: [2, 4, 2, 6, 4, 8, 3, 5, 7, 10, 4, 6, 9, 7],
+          closed: [3, 5, 4, 4, 8, 5, 8, 7, 10, 9, 12, 6, 10, 8],
+        },
+      },
+      {
+        ...buildSatelliteFactory(nowMs, 'ember'),
+        demoHistory: {
+          merged: [1, 0, 3, 1, 2, 4, 3, 1, 0, 2, 1, 0, 2, 1],
+          closed: [2, 4, 2, 1, 5, 3, 5, 2, 4, 3, 4, 3, 1, 3],
+        },
+      },
       buildSatelliteFactory(nowMs, 'tidal'),
     ],
     events: buildDemoEvents(nowMs, {

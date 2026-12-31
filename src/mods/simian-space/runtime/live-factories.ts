@@ -100,7 +100,7 @@ export class LiveFactories {
     const { rows, detail } = this.boards.snapshot();
     this.factories = rows.map((row) =>
       row.entry.id === detail?.id
-        ? { ...detail, name: row.entry.name, staleError: row.failure }
+        ? { ...detail, name: row.entry.name, staleError: row.failure, summary: row.counts }
         : summaryFactory(row),
     );
     const selected = rows.find((r) => r.entry.id === this.selected);
@@ -123,7 +123,7 @@ function summaryFactory({ entry, counts, readAt, failure }: Row): Factory {
     repository: '',
     sourceLabel: 'GitHub Projects',
     refreshedAtMs: readAt ?? 0,
-    boardUpdatedAtMs: null,
+    boardUpdatedAtMs: counts?.line?.boardAt ?? null,
     blueprintVersion: '',
     blueprintMismatchNote: null,
     staleError: failure,

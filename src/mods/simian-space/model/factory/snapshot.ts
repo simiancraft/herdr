@@ -56,16 +56,29 @@ export function formatBlueprintVersion(blueprint: Blueprint): string {
 }
 
 /** Use the same blueprint and tracker rules as the board, without building cards. */
-export function boardCounts(pages: readonly unknown[], rawBlueprint: Blueprint) {
-  const { boardStatusOptions, rawItems } = parseBoardPages(pages);
+export function boardCounts(
+  pages: readonly unknown[],
+  rawBlueprint: Blueprint,
+): NonNullable<Factory['summary']> {
+  const { boardStatusOptions, rawItems, boardUpdatedAtMs, boardPhases } = parseBoardPages(pages);
   const { boardStationByExactStatus, stationById } = buildStationsFromBlueprint(
     sanitizeBlueprint(rawBlueprint),
     boardStatusOptions,
   );
-  const phases = new Map<string, number>();
+  const phases = new Map<string, number>(boardPhases.map((name) => [name, 0]));
+  let stationAt: number | null = null;
+  let done = 0;
   const counts = { open: 0, review: 0, unknown: 0 };
   for (const [index, item] of rawItems.entries()) {
-    const { statusName, trackerState } = parseBoardItem(item, index);
+    const { statusName, trackerState, placedAtMs } = parseBoardItem(item, index);
+    if (placedAtMs !== null && (stationAt === null || placedAtMs > stationAt))
+      stationAt = placedAtMs;
+    if (
+      isRecord(item.phase) &&
+      typeof item.phase.name === 'string' &&
+      /\bdone$/i.test(item.phase.name.trim())
+    )
+      done++;
     if (trackerState === 'unknown') counts.unknown++;
     if (trackerState !== 'open') continue;
     counts.open++;
@@ -75,7 +88,11 @@ export function boardCounts(pages: readonly unknown[], rawBlueprint: Blueprint) 
     const id = statusName === null ? undefined : boardStationByExactStatus.get(statusName);
     if (id !== undefined && stationById.get(id)?.role === 'decision') counts.review++;
   }
-  return { ...counts, phases: Object.fromEntries(phases) };
+  return {
+    ...counts,
+    phases: Object.fromEntries(phases),
+    line: { stationAt, boardAt: boardUpdatedAtMs, done, total: rawItems.length },
+  };
 }
 
 export function buildFactorySnapshot(

@@ -7,7 +7,7 @@ export function barChart(t: KitTokens): ComponentSkinParts {
   const { square, plate, label, caption } = surfacePaint(t);
   return paintParts(buildNeutralBarChartSkin(t), {
     root: { ...plate, bg: t.colors.glass },
-    plotFrame: { ...square, bg: t.colors.veil },
+    plotFrame: { ...square, borderWidth: 0, bg: t.colors.veil },
     legendItem: label,
     tooltipSlot: label,
     empty: caption,

@@ -188,15 +188,19 @@ export function renderActiveCanvasZone(
       });
     }
     case 'factories':
-      if (showsFactoryOverview(snapshot, cam.tab, cam.factoryId)) {
+      if (showsFactoryOverview(snapshot, cam.tab, null) && snapshot.factories.length > 0) {
         return renderFactoryOverview(
           t,
           snapshot.factories,
           nowMs,
           budget.canvasWidth,
+          budget.canvasHeight,
           deps.focusedMemberId ?? null,
           deps.handlers.shell.onSelectFactory,
           deps.factorySkies,
+          cam.factoryId,
+          (canvasHeight) =>
+            renderFactoryZone({ ...frame, budget: { ...budget, canvasHeight } }, deps),
         );
       }
       return renderFactoryZone(frame, deps);
