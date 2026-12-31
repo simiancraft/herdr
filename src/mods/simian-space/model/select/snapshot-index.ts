@@ -156,6 +156,7 @@ export function recentEventsAsc(eventsDesc: readonly TimelineEvent[], limit = 6)
 }
 
 export interface SnapshotIndex {
+  usage: 'off' | 'on';
   machineById: ReadonlyMap<string, Machine>;
   systemById: ReadonlyMap<string, System>;
   systemsByMachine: ReadonlyMap<string, readonly System[]>;
@@ -269,6 +270,7 @@ export function indexSnapshot(snapshot: SimianSpaceSnapshot): SnapshotIndex {
   });
 
   return {
+    usage: snapshot.usage ?? 'on',
     machineById,
     systemById,
     systemsByMachine,

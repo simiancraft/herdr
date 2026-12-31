@@ -189,6 +189,7 @@ function buildPeerGridItems(
       selected,
       selectedMoonId,
       scan,
+      usage: props.snapshot.usage,
       reducedMotion,
       moons,
       totalMoons: helperSubtree.total,

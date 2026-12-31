@@ -301,6 +301,7 @@ export function hasReportedContext(
 /** Separates reported body resource/account fields from wholly absent measurements. */
 export function summarizeBodyMeasurements(
   body: Pick<Body, 'account' | 'contextUsed' | 'contextCapacity' | 'rateLabel' | 'modelSizeLabel'>,
+  usage: 'off' | 'on' = 'on',
 ): {
   hasAccount: boolean;
   hasContext: boolean;
@@ -315,8 +316,8 @@ export function summarizeBodyMeasurements(
   const hasModelSize = body.modelSizeLabel !== null && body.modelSizeLabel.trim().length > 0;
   const absent: string[] = [];
   if (!hasAccount) absent.push('account');
-  if (!hasContext) absent.push('context');
-  if (!hasRate) absent.push('token rate');
+  if (!hasContext && usage !== 'off') absent.push('context');
+  if (!hasRate && usage !== 'off') absent.push('token rate');
   if (!hasModelSize) absent.push('model size');
   return {
     hasAccount,

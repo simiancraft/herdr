@@ -3,6 +3,7 @@ import type { FactoryLoader } from '../io/factory-loader.ts';
 import type { AboutOpenError } from '../model/about.ts';
 import { attentionAssistAction, bodyActions, externalUrlAction } from '../model/actions.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
+import type { AgentUsageStatusInput } from '../model/format/usage.ts';
 import { INSPECTOR_W } from '../model/geometry.ts';
 import { eventsModePresentation, shellModePresentation } from '../model/mode.ts';
 import { DEFAULT_SETTINGS_SECTION } from '../model/nav/settings.ts';
@@ -23,6 +24,7 @@ import type { FactoryConfigControls } from '../views/factory/types.ts';
 import { readout } from '../views/flow/readouts.ts';
 import { renderInspector } from '../views/inspector/index.ts';
 import { renderSettingsScreen } from '../views/settings/index.ts';
+import { renderSettingsDataSection } from '../views/settings/sections/data.ts';
 import type { renderWorkspaceShell } from '../views/shell/index.ts';
 import { computeCanvasBudget } from '../views/shell/layout.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
@@ -151,6 +153,9 @@ export function renderActiveCanvasZone(
     rememberedAgentId: string | null;
     browseAgent: (id: string) => void;
     aboutOpenError?: AboutOpenError | null;
+    agentUsageStatus?: AgentUsageStatusInput;
+    onToggleAgentUsage?: (next: boolean) => void;
+    onRetrySaveAgentUsage?: (cx: import('gpui-kit').Context) => void;
     handles: ViewHandles;
     snapshots: SnapshotStore;
     explorer?: Explorer;
@@ -292,6 +297,27 @@ export function renderActiveCanvasZone(
         section === 'components'
           ? deps.components.renderCanvas(nav.reducedMotion, budget.canvasWidth)
           : null;
+      const dataZone =
+        section === 'data'
+          ? renderSettingsDataSection({
+              t,
+              narrowWindow: budget.narrowWindow,
+              focusedMemberId: deps.focusedMemberId ?? null,
+              kitContext: deps.components.renderContext(nav.reducedMotion, budget.canvasWidth),
+              snapshot,
+              index,
+              usageStatus: deps.agentUsageStatus ?? {
+                enabled: snapshot.usage !== 'off',
+                hasPolledWhenEnabled: false,
+                polling: false,
+                windowsMachineIds: new Set(),
+              },
+              onToggleEnabled: (next) => deps.onToggleAgentUsage?.(next),
+              ...(deps.onRetrySaveAgentUsage !== undefined
+                ? { onRetrySave: deps.onRetrySaveAgentUsage }
+                : {}),
+            })
+          : null;
       return renderSettingsScreen({
         t,
         activeSection: section,
@@ -311,6 +337,7 @@ export function renderActiveCanvasZone(
                 nowMs,
               )
             : null,
+        dataZone,
         aboutOpenError: deps.aboutOpenError ?? null,
         onSelectSection: deps.handlers.settings.onSelectSection,
         onOpenAboutLink: deps.handlers.settings.onOpenAboutLink,

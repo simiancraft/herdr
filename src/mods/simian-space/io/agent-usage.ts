@@ -8,12 +8,15 @@
  * All record lookup and tail filtering happen inside the target machine's `sh` script:
  * - Reads at most the final 256 KB of a matched Claude Code or Codex `.jsonl` record.
  * - Verifies `procStart` against the running process before trusting Claude session files.
- * - Matches Codex only when `<pid>` or a descendant holds one unique `rollout-*.jsonl` open.
+ * - Identifies a Codex terminal's own `rollout-*.jsonl` from its first line (at most 64 KB:
+ *   `session_meta` with a string `source` and no `parent_thread_id`), counting sub-agent
+ *   rollout files held open by child processes only toward the 5-minute output rate.
  * - Deduplicates Claude `requestId` lines and treats `isSidechain` lines as rate-only.
  * - Emits exclusively integer timestamps and token counts (`stdout`), silencing `stderr`,
  *   so conversation text never reaches the mod, any file, or any log.
  */
 
+import type { AgentUsageStatusInput } from '../model/format/usage.ts';
 import { isNonNegativeSafeInt, isPositiveSafeInt, isRecord } from '../model/guards.ts';
 import { machineIdOf, machineKeyFromAddress } from '../model/live/draft.ts';
 import { isLiveTerminalState } from '../model/live/parse.ts';
@@ -26,6 +29,7 @@ export const AGENT_USAGE_CONFIG_VERSION = 1;
 export const AGENT_USAGE_POLL_INTERVAL_MS = 30_000;
 export const AGENT_USAGE_RATE_WINDOW_MS = 300_000;
 export const AGENT_USAGE_TAIL_BYTES = 262_144;
+export const AGENT_USAGE_FIRST_LINE_BYTES = 65_536;
 
 const FUTURE_SKEW_TOLERANCE_MS = 60_000;
 const STRICT_NUMERIC_LINE_RE = /^\d+ \d+ (?:-|\d+) (?:-|\d+) (?:-|\d+:\d+(?:,\d+:\d+)*)$/;
@@ -94,6 +98,7 @@ if command -v python3 >/dev/null 2>&1; then
 import datetime, glob, json, os, re, subprocess, sys, time
 
 TAIL_BYTES = 262144
+FIRST_LINE_BYTES = 65536
 SAFE_SID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 ROLLOUT_RE = re.compile(r"^rollout-.*\.jsonl$")
 PROC_ROOT = os.environ.get("SIMIAN_PROC_ROOT") or "/proc"
@@ -273,7 +278,29 @@ def collect_descendants(root_pid):
                 visited.append(ch)
     return visited
 
-def find_codex_record(pid):
+def is_own_codex_rollout(path):
+    try:
+        with open(path, "rb") as f:
+            buf = f.read(FIRST_LINE_BYTES)
+        if not buf:
+            return False
+        nl = buf.find(b"\n")
+        raw = buf[:nl] if nl >= 0 else buf
+        s = raw.decode("utf-8", "replace").strip()
+        if not s.startswith("{"):
+            return False
+        obj = json.loads(s)
+        if not isinstance(obj, dict) or obj.get("type") != "session_meta":
+            return False
+        payload = obj.get("payload")
+        if not isinstance(payload, dict):
+            return False
+        src = payload.get("source")
+        return isinstance(src, str) and bool(src.strip()) and payload.get("parent_thread_id") is None
+    except Exception:
+        return False
+
+def find_codex_records(pid):
     pids = collect_descendants(pid)
     found = set()
     if HAS_PROC:
@@ -303,7 +330,18 @@ def find_codex_record(pid):
                         found.add(os.path.realpath(target))
         except Exception:
             pass
-    return next(iter(found)) if len(found) == 1 else None
+    if not found:
+        return None
+    own_paths = []
+    sub_paths = []
+    for candidate in sorted(found):
+        if is_own_codex_rollout(candidate):
+            own_paths.append(candidate)
+        else:
+            sub_paths.append(candidate)
+    if len(own_paths) != 1:
+        return None
+    return (own_paths[0], sub_paths)
 
 def parse_claude_tail(path):
     entries = {}
@@ -351,7 +389,7 @@ def parse_claude_tail(path):
                 prev["win"] = win
     return list(entries.values())
 
-def parse_codex_tail(path):
+def parse_codex_tail(path, sidechain=False):
     entries = {}
     for idx, line in enumerate(read_tail_lines(path)):
         s = line.strip()
@@ -388,7 +426,7 @@ def parse_codex_tail(path):
         key = ("cum", cum_tot) if cum_tot is not None else ("idx", idx)
         prev = entries.get(key)
         if prev is None:
-            entries[key] = {"ts_ms": ts_ms, "ctx_tok": ctx_tok, "out_tok": out_tok, "sidechain": False, "win": win}
+            entries[key] = {"ts_ms": ts_ms, "ctx_tok": ctx_tok, "out_tok": out_tok, "sidechain": sidechain, "win": win}
         else:
             if ts_ms >= prev["ts_ms"]:
                 prev["ts_ms"] = ts_ms
@@ -433,9 +471,13 @@ for raw_arg in sys.argv[1:]:
     if claude_path is not None:
         emit(pid, parse_claude_tail(claude_path))
         continue
-    codex_path = find_codex_record(pid)
-    if codex_path is not None:
-        emit(pid, parse_codex_tail(codex_path))
+    codex_pair = find_codex_records(pid)
+    if codex_pair is not None:
+        own_path, sub_paths = codex_pair
+        items = parse_codex_tail(own_path, False)
+        for sp in sub_paths:
+            items.extend(parse_codex_tail(sp, True))
+        emit(pid, items)
 PY
 fi
 exit 0
@@ -619,7 +661,14 @@ export class AgentUsagePoller {
   private readonly createdMsByAddress = new Map<string, number>();
   private readonly recordByAddress = new Map<string, ParsedPidUsageRecord>();
   private readonly lastPollAtByMachineKey = new Map<string, number>();
+  private readonly windowsMachineIds = new Set<string>();
   private enabled = false;
+  private sessionOverride: boolean | null = null;
+  private saveFailed = false;
+  private hasPolledWhenEnabled = false;
+  private pendingNotify = false;
+  private activeWork: Promise<void> | null = null;
+  private toggleGen = 0;
   private inFlight = false;
   private closed = false;
   private rev = 0;
@@ -635,6 +684,169 @@ export class AgentUsagePoller {
 
   isEnabled(): boolean {
     return this.enabled;
+  }
+
+  statusSnapshot(): AgentUsageStatusInput {
+    return {
+      enabled: this.enabled,
+      hasPolledWhenEnabled: this.hasPolledWhenEnabled,
+      polling: this.inFlight,
+      saveFailed: this.saveFailed,
+      windowsMachineIds: this.windowsMachineIds,
+    };
+  }
+
+  hasSaveFailure(): boolean {
+    return this.saveFailed;
+  }
+
+  consumePendingNotify(): boolean {
+    if (!this.pendingNotify) return false;
+    this.pendingNotify = false;
+    return true;
+  }
+
+  waitForIdle(): Promise<void> {
+    return this.activeWork ?? Promise.resolve();
+  }
+
+  /**
+   * Flips the opt-in switch immediately in memory, persists `data/simian-space/agent-usage.json`,
+   * and triggers an immediate live poll when turned on. If saving fails, the chosen setting
+   * stays locked in force for this window until closed or switched again.
+   */
+  setEnabled(next: boolean, input: LiveInput, host?: FactoryLoaderHost): void {
+    if (this.closed) return;
+    this.toggleGen += 1;
+    const gen = this.toggleGen;
+    const clearedFailure = this.saveFailed;
+    const changed =
+      this.enabled !== next || (!next && this.recordByAddress.size > 0) || clearedFailure;
+    this.enabled = next;
+    this.sessionOverride = next;
+    this.saveFailed = false;
+    this.lastPollAtByMachineKey.clear();
+    this.lastConfigCheckMs = this.deps.now();
+    if (!next) {
+      this.recordByAddress.clear();
+      this.hasPolledWhenEnabled = false;
+    }
+    if (changed) {
+      this.rev += 1;
+    }
+
+    const execute = async (asyncHost?: FactoryLoaderHost): Promise<void> => {
+      const saved = await saveAgentUsageEnabled(next, this.deps);
+      if (this.closed || this.toggleGen !== gen) return;
+      if (saved) {
+        this.sessionOverride = null;
+        if (this.saveFailed) {
+          this.saveFailed = false;
+          this.rev += 1;
+          if (asyncHost !== undefined) asyncHost.notify();
+          else this.pendingNotify = true;
+        }
+      } else if (!this.deps.isChecking()) {
+        this.sessionOverride = next;
+        if (!this.saveFailed) {
+          this.saveFailed = true;
+          this.rev += 1;
+          if (asyncHost !== undefined) asyncHost.notify();
+          else this.pendingNotify = true;
+        }
+      }
+      if (
+        this.closed ||
+        this.toggleGen !== gen ||
+        !this.enabled ||
+        this.deps.isChecking() ||
+        this.deps.isDemoMode()
+      ) {
+        return;
+      }
+      await this.pollDueTargets(collectLiveAgentTargets(input), gen, asyncHost);
+    };
+
+    if (host !== undefined) {
+      this.inFlight = true;
+      host.spawn(async (asyncHost) => {
+        const work = execute(asyncHost).finally(() => {
+          if (this.toggleGen === gen) {
+            this.inFlight = false;
+          }
+          if (this.activeWork === work) {
+            this.activeWork = null;
+          }
+        });
+        this.activeWork = work;
+        await work;
+      });
+      return;
+    }
+
+    this.inFlight = true;
+    const work = execute(undefined)
+      .then(() => {
+        if (!this.closed && this.toggleGen === gen) {
+          this.pendingNotify = true;
+        }
+      })
+      .finally(() => {
+        if (this.toggleGen === gen) {
+          this.inFlight = false;
+        }
+        if (this.activeWork === work) {
+          this.activeWork = null;
+        }
+      });
+    this.activeWork = work;
+  }
+
+  /** Retries persisting the active in-window switch choice after an earlier write failure. */
+  retrySave(host?: FactoryLoaderHost): void {
+    if (this.closed || !this.saveFailed) return;
+    const targetChoice = this.sessionOverride ?? this.enabled;
+    const gen = this.toggleGen;
+
+    const attempt = async (asyncHost?: FactoryLoaderHost): Promise<void> => {
+      const saved = await saveAgentUsageEnabled(targetChoice, this.deps);
+      if (this.closed || this.toggleGen !== gen) return;
+      if (saved) {
+        this.sessionOverride = null;
+        if (this.saveFailed) {
+          this.saveFailed = false;
+          this.rev += 1;
+          if (asyncHost !== undefined) asyncHost.notify();
+          else this.pendingNotify = true;
+        }
+      }
+    };
+
+    if (host !== undefined) {
+      host.spawn(async (asyncHost) => {
+        const work = attempt(asyncHost).finally(() => {
+          if (this.activeWork === work) {
+            this.activeWork = null;
+          }
+        });
+        this.activeWork = work;
+        await work;
+      });
+      return;
+    }
+
+    const work = attempt(undefined)
+      .then(() => {
+        if (!this.closed && this.toggleGen === gen) {
+          this.pendingNotify = true;
+        }
+      })
+      .finally(() => {
+        if (this.activeWork === work) {
+          this.activeWork = null;
+        }
+      });
+    this.activeWork = work;
   }
 
   /** Builds the current per-address overlay map for `buildLiveSnapshot` at `nowMs`. */
@@ -676,20 +888,26 @@ export class AgentUsagePoller {
     const targets = collectLiveAgentTargets(input);
     const nowMs = this.deps.now();
     const hasDueMachine =
-      targets.length === 0
+      !this.enabled || targets.length === 0
         ? !this.hasPolledConfigRecently(nowMs)
         : targets.some((t) => this.isMachineDue(t.machineKey, nowMs));
     if (!hasDueMachine) {
       return false;
     }
 
+    const gen = this.toggleGen;
     this.inFlight = true;
     host.spawn(async (asyncHost) => {
-      try {
-        await this.runPollPass(targets, asyncHost);
-      } finally {
-        this.inFlight = false;
-      }
+      const work = this.runPollPass(targets, gen, asyncHost).finally(() => {
+        if (this.toggleGen === gen) {
+          this.inFlight = false;
+        }
+        if (this.activeWork === work) {
+          this.activeWork = null;
+        }
+      });
+      this.activeWork = work;
+      await work;
     });
     return true;
   }
@@ -712,17 +930,21 @@ export class AgentUsagePoller {
 
   private async runPollPass(
     targets: readonly LiveAgentTarget[],
+    gen: number,
     host: FactoryLoaderHost,
   ): Promise<void> {
     const checkAt = this.deps.now();
     this.lastConfigCheckMs = checkAt;
-    const nextEnabled = await loadAgentUsageEnabled(this.deps);
-    if (this.closed) return;
+    const diskEnabled =
+      this.sessionOverride !== null ? this.sessionOverride : await loadAgentUsageEnabled(this.deps);
+    if (this.closed || this.toggleGen !== gen) return;
+    const nextEnabled = this.sessionOverride !== null ? this.sessionOverride : diskEnabled;
 
     let changed = false;
     if (!nextEnabled) {
-      if (this.enabled || this.recordByAddress.size > 0) {
+      if (this.enabled || this.recordByAddress.size > 0 || this.hasPolledWhenEnabled) {
         this.enabled = false;
+        this.hasPolledWhenEnabled = false;
         this.recordByAddress.clear();
         this.lastPollAtByMachineKey.clear();
         changed = true;
@@ -740,10 +962,25 @@ export class AgentUsagePoller {
     }
 
     const dueTargets = targets.filter((t) => this.isMachineDue(t.machineKey, checkAt));
+    await this.pollDueTargets(dueTargets, gen, host, changed);
+  }
+
+  private async pollDueTargets(
+    dueTargets: readonly LiveAgentTarget[],
+    gen: number,
+    host?: FactoryLoaderHost,
+    initialChanged = false,
+  ): Promise<void> {
+    let changed = initialChanged;
     if (dueTargets.length === 0) {
-      if (changed) {
+      if (!this.hasPolledWhenEnabled) {
+        this.hasPolledWhenEnabled = true;
+        changed = true;
+      }
+      if (!this.closed && this.toggleGen === gen && changed) {
         this.rev += 1;
-        host.notify();
+        if (host !== undefined) host.notify();
+        else this.pendingNotify = true;
       }
       return;
     }
@@ -754,7 +991,7 @@ export class AgentUsagePoller {
     >();
 
     for (const target of dueTargets) {
-      if (this.closed) return;
+      if (this.closed || this.toggleGen !== gen) return;
       let createdMs = target.createdMs ?? this.createdMsByAddress.get(target.address) ?? null;
       let fgPid = target.foregroundPid;
 
@@ -774,6 +1011,7 @@ export class AgentUsagePoller {
           // Unreachable or vanished terminal stays unreported.
         }
       }
+      if (this.closed || this.toggleGen !== gen) return;
 
       if (createdMs !== null && this.createdMsByAddress.get(target.address) !== createdMs) {
         this.createdMsByAddress.set(target.address, createdMs);
@@ -798,17 +1036,18 @@ export class AgentUsagePoller {
 
     const pollStamp = this.deps.now();
     for (const [bKey, bucket] of pidsByMachine) {
-      if (this.closed) return;
+      if (this.closed || this.toggleGen !== gen) return;
       this.lastPollAtByMachineKey.set(bKey, pollStamp);
 
       const polledAddresses = dueTargets
         .filter((t) => machineIdOf(t.machineKey) === bKey)
         .map((t) => t.address);
 
-      if (
-        (bucket.machineKey === null && this.deps.localPlatform() === 'windows') ||
-        bucket.addressesByPid.size === 0
-      ) {
+      const localWindows = bucket.machineKey === null && this.deps.localPlatform() === 'windows';
+      if (localWindows) {
+        this.windowsMachineIds.add(bKey);
+      }
+      if (localWindows || bucket.addressesByPid.size === 0) {
         for (const addr of polledAddresses) {
           if (this.recordByAddress.delete(addr)) {
             changed = true;
@@ -823,12 +1062,15 @@ export class AgentUsagePoller {
         const res = await this.deps.exec('sh', ['-c', AGENT_USAGE_SH_SCRIPT, ...pidArgs], {
           on: bucket.machineKey,
         });
+        this.windowsMachineIds.delete(bKey);
         if (res.code === 0 && res.stdout.length > 0) {
           parsedByPid = parseAgentUsageStdout(res.stdout);
         }
       } catch {
         // Remote or local Windows / unavailable sh -> not reported.
+        this.windowsMachineIds.add(bKey);
       }
+      if (this.closed || this.toggleGen !== gen) return;
 
       const matchedAddresses = new Set<string>();
       for (const [pid, addrs] of bucket.addressesByPid) {
@@ -851,9 +1093,15 @@ export class AgentUsagePoller {
       }
     }
 
-    if (!this.closed && changed) {
+    if (!this.hasPolledWhenEnabled) {
+      this.hasPolledWhenEnabled = true;
+      changed = true;
+    }
+
+    if (!this.closed && this.toggleGen === gen && changed) {
       this.rev += 1;
-      host.notify();
+      if (host !== undefined) host.notify();
+      else this.pendingNotify = true;
     }
   }
 }

@@ -7,6 +7,12 @@ import {
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import { keyToIntent } from '../../../../../src/mods/simian-space/model/focus/keys.ts';
 import { buildFocusPath } from '../../../../../src/mods/simian-space/model/focus/path.ts';
+import {
+  AGENT_USAGE_RETRY_SAVE_ID,
+  AGENT_USAGE_SAVE_ERROR_MESSAGE,
+  AGENT_USAGE_SWITCH_ID,
+  AGENTS_USAGE_OFF_BANNER,
+} from '../../../../../src/mods/simian-space/model/format/usage.ts';
 import { shellModePresentation } from '../../../../../src/mods/simian-space/model/mode.ts';
 import {
   destinationHint,
@@ -152,18 +158,21 @@ describe('Settings screen and sections', () => {
       'factories',
       'backgrounds',
       'components',
+      'data',
       'guide',
       'about',
     ]);
     expect(visibleSettingsSections().map((s) => s.id)).toEqual([
       'factories',
       'components',
+      'data',
       'guide',
       'about',
     ]);
     expect(DEFAULT_SETTINGS_SECTION).toBe('components');
     expect(resolveSettingsSection('factories')).toBe('factories');
     expect(resolveSettingsSection('backgrounds')).toBe('components');
+    expect(resolveSettingsSection('data')).toBe('data');
     expect(resolveSettingsSection('guide')).toBe('guide');
     expect(resolveSettingsSection('about')).toBe('about');
   });
@@ -306,6 +315,262 @@ describe('Settings screen and sections', () => {
       root.onKeyDown?.({ key: 'enter', is_held: false }, cx);
       root = view.render();
       expect(openedUrls).toEqual(['https://github.com/simiancraft/herdr']);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('shows Off in Live when switch is off, navigates to Settings > Data from Agents banner and agent details, and toggles live reading', async () => {
+    const files = new Map<string, string>();
+    const nowMs = 1_798_700_000_000;
+    herdrMock.checking = () => false;
+    herdrMock.appHome = () => '/virtual-home';
+    herdrMock.props = () => ({ demo: false, overlay: 'ov-feed2', tab: 'agents' });
+    herdrMock.machines = () => [{ name: null, layout: 'ready' }];
+    herdrMock.spaces = () => [
+      { id: 'sp-1', name: 'Core', named: true, folder: '/work', machine: null, active: true },
+    ];
+    herdrMock.terminals = () => [
+      {
+        address: 't1',
+        state: 'live',
+        name: 'Claude Lead',
+        status: 'working',
+        status_ms: nowMs - 30_000,
+        report: { app: 'claude-code', state: 'working', msg: 'Checking diffs' },
+        program: { name: 'claude' },
+        space: 'sp-1',
+      },
+      {
+        address: 't2',
+        state: 'live',
+        name: 'Codex Shared',
+        status: 'working',
+        status_ms: nowMs - 20_000,
+        report: { app: 'codex', state: 'working', msg: 'Reviewing' },
+        program: { name: 'codex' },
+        space: 'sp-1',
+      },
+    ];
+    herdrMock.agents = () => [];
+    herdrMock.panes = () => [];
+    herdrMock.readTextFile = (path: string) => Promise.resolve(files.get(path) ?? null);
+    herdrMock.writeTextFile = (path: string, content: string) => {
+      files.set(path, content);
+      return Promise.resolve(null);
+    };
+    herdrMock.hc = (args: readonly string[]) => {
+      const addr = args[1];
+      const pid = addr === 't1' ? 4101 : 5101;
+      return Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify({ created_ms: nowMs - 600_000, foreground: { pid } }),
+        stderr: '',
+      });
+    };
+    herdrMock.exec = () =>
+      Promise.resolve({
+        code: 0,
+        stdout: `4101 ${nowMs - 5_000} 142000 - ${nowMs - 10_000}:9000\n`,
+        stderr: '',
+      });
+
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      // Flush initial config check (off by default).
+      await new Promise((r) => setTimeout(r, 20));
+      let root = view.render();
+
+      // 1. Agents tab shows the clickable "Token numbers are off. Switch on in Settings" line above the list,
+      //    and carousel tiles show "Off" as a non-clickable word.
+      const banner = findById(root, 'agents-usage-off-link');
+      expect(banner).not.toBeNull();
+      expect(collectText(banner as RecordedNode)).toEqual([AGENTS_USAGE_OFF_BANNER]);
+      expect(collectText(findById(root, 'agent-tile-planet:t1') as RecordedNode)).toContain('Off');
+
+      // Clicking the banner above the Agents list opens Settings > Data.
+      clickNode(root, 'agents-usage-off-link', cx);
+      root = view.render();
+      expect(findById(root, 'settings-data-section')).not.toBeNull();
+      const dataText = collectText(findById(root, 'settings-data-scroll') as RecordedNode).join(
+        ' ',
+      );
+      expect(dataText).toContain('Token and context numbers');
+      expect(dataText).toContain('last 256 KB');
+      expect(dataText).toContain('never leave the filter script');
+      expect(dataText).toContain('shared background service');
+      expect(dataText).toContain('Off · 0 of 2 agents reporting');
+
+      // 2. Navigate Back to Agents, select agent t1 to open details, and click "Off" in details -> Settings > Data.
+      clickNode(root, 'top-back', cx);
+      root = view.render();
+      const listNode = findById(root, 'agents-list');
+      listNode?.onItemClick?.('planet:t1', cx);
+      root = view.render();
+      const inspOff = findById(root, 'insp-open-usage-settings');
+      expect(inspOff).not.toBeNull();
+      expect(collectText(inspOff as RecordedNode)).toContain('Off');
+      clickNode(root, 'insp-open-usage-settings', cx);
+      root = view.render();
+      expect(findById(root, 'settings-data-section')).not.toBeNull();
+
+      // 3. Click the kit switch to enable live token and context reading.
+      clickNode(root, AGENT_USAGE_SWITCH_ID, cx);
+      await new Promise((r) => setTimeout(r, 30));
+      root = view.render();
+      expect(files.get('/virtual-home/data/simian-space/agent-usage.json')).toContain(
+        '"enabled":true',
+      );
+      const enabledDataText = collectText(
+        findById(root, 'settings-data-coverage') as RecordedNode,
+      ).join(' ');
+      expect(enabledDataText).toContain('1 reporting · 1 not reporting (2 live agents)');
+      expect(enabledDataText).toContain('1 agent reporting token and context numbers');
+      expect(enabledDataText).toContain('shared background service');
+
+      // Back restores Agents and the selected agent's details, now showing 142k instead of Off!
+      clickNode(root, 'top-back', cx);
+      root = view.render();
+      expect(findById(root, 'agents-usage-off-link')).toBeNull();
+      expect(findById(root, 'insp-open-usage-settings')).toBeNull();
+      expect(
+        collectText(findById(root, 'inspector-body-scroll') as RecordedNode).join(' '),
+      ).toContain('142k');
+
+      // 4. Return to Settings > Data and toggle back off via keyboard Enter on settings:data-usage.
+      clickNode(root, 'nav-settings', cx);
+      root = view.render();
+      clickNode(root, 'settings-sec-data', cx);
+      root = view.render();
+      const tabNext = root.onActions.get('simian-space:focus-next');
+      let landedOnSwitch = false;
+      for (let i = 0; i < 16; i += 1) {
+        tabNext?.({ action: 'simian-space:focus-next' }, cx);
+        root = view.render();
+        if (collectText(root).some((s) => s.includes('Token and context numbers ·'))) {
+          landedOnSwitch = true;
+          break;
+        }
+      }
+      expect(landedOnSwitch).toBe(true);
+      root.onKeyDown?.({ key: 'enter', is_held: false }, cx);
+      await new Promise((r) => setTimeout(r, 20));
+      root = view.render();
+      expect(files.get('/virtual-home/data/simian-space/agent-usage.json')).toContain(
+        '"enabled":false',
+      );
+      expect(
+        collectText(findById(root, 'settings-data-coverage') as RecordedNode).join(' '),
+      ).toContain('Off · 0 of 2 agents reporting');
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('shows save error notice with Try again when On or Off write fails on Settings > Data and removes it after a successful save', async () => {
+    const files = new Map<string, string>();
+    let failWrites = true;
+    const nowMs = 1_798_850_000_000;
+    herdrMock.checking = () => false;
+    herdrMock.appHome = () => '/virtual-home';
+    herdrMock.props = () => ({
+      demo: false,
+      overlay: 'ov-feed2-save',
+      tab: 'settings',
+      section: 'data',
+    });
+    herdrMock.machines = () => [{ name: null, layout: 'ready' }];
+    herdrMock.spaces = () => [
+      { id: 'sp-1', name: 'Core', named: true, folder: '/work', machine: null, active: true },
+    ];
+    herdrMock.terminals = () => [
+      {
+        address: 't1',
+        state: 'live',
+        name: 'Claude Lead',
+        status: 'working',
+        status_ms: nowMs - 30_000,
+        report: { app: 'claude-code', state: 'working', msg: 'Checking diffs' },
+        program: { name: 'claude' },
+        space: 'sp-1',
+      },
+    ];
+    herdrMock.agents = () => [];
+    herdrMock.panes = () => [];
+    herdrMock.readTextFile = (path: string) => Promise.resolve(files.get(path) ?? null);
+    herdrMock.writeTextFile = (path: string, content: string) => {
+      if (failWrites) {
+        return Promise.reject(new Error('Disk write failed'));
+      }
+      files.set(path, content);
+      return Promise.resolve(null);
+    };
+    herdrMock.hc = () =>
+      Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify({ created_ms: nowMs - 600_000, foreground: { pid: 4101 } }),
+        stderr: '',
+      });
+    herdrMock.exec = () =>
+      Promise.resolve({
+        code: 0,
+        stdout: `4101 ${nowMs - 5_000} 142000 - ${nowMs - 10_000}:9000\n`,
+        stderr: '',
+      });
+
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      await new Promise((r) => setTimeout(r, 20));
+      let root = view.render();
+      expect(findById(root, 'settings-data-save-error')).toBeNull();
+
+      // 1. Switch On while write fails -> shows exact message + Try again, and reading applies in this window.
+      clickNode(root, AGENT_USAGE_SWITCH_ID, cx);
+      await new Promise((r) => setTimeout(r, 30));
+      root = view.render();
+      const errBanner = findById(root, 'settings-data-save-error');
+      expect(errBanner).not.toBeNull();
+      expect(collectText(errBanner as RecordedNode).join(' ')).toContain(
+        AGENT_USAGE_SAVE_ERROR_MESSAGE,
+      );
+      expect(findById(root, AGENT_USAGE_RETRY_SAVE_ID)).not.toBeNull();
+      expect(
+        collectText(findById(root, 'settings-data-coverage') as RecordedNode).join(' '),
+      ).toContain('1 reporting · 0 not reporting');
+
+      // 2. Allow write and click Try again -> saves enabled: true and removes the notice.
+      failWrites = false;
+      clickNode(root, AGENT_USAGE_RETRY_SAVE_ID, cx);
+      await new Promise((r) => setTimeout(r, 30));
+      root = view.render();
+      expect(findById(root, 'settings-data-save-error')).toBeNull();
+      expect(findById(root, AGENT_USAGE_RETRY_SAVE_ID)).toBeNull();
+      expect(files.get('/virtual-home/data/simian-space/agent-usage.json')).toContain(
+        '"enabled":true',
+      );
+
+      // 3. Switch Off while write fails -> shows notice + Try again, stays Off in window, and clears when saved.
+      failWrites = true;
+      clickNode(root, AGENT_USAGE_SWITCH_ID, cx);
+      await new Promise((r) => setTimeout(r, 30));
+      root = view.render();
+      expect(findById(root, 'settings-data-save-error')).not.toBeNull();
+      expect(
+        collectText(findById(root, 'settings-data-coverage') as RecordedNode).join(' '),
+      ).toContain('Off · 0 of 1 agent reporting');
+
+      failWrites = false;
+      clickNode(root, AGENT_USAGE_RETRY_SAVE_ID, cx);
+      await new Promise((r) => setTimeout(r, 30));
+      root = view.render();
+      expect(findById(root, 'settings-data-save-error')).toBeNull();
+      expect(files.get('/virtual-home/data/simian-space/agent-usage.json')).toContain(
+        '"enabled":false',
+      );
     } finally {
       view.close(cx);
     }

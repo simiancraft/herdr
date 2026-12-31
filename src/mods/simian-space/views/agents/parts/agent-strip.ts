@@ -301,6 +301,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
         ? `Terminal age (${TERMINAL_AGE_TOOLTIP.toLowerCase()})`
         : 'Time in state';
   const narrow = p.canvasWidth < 306;
+  const off = p.index.usage === 'off';
   const info = (
     narrow
       ? h_flex()
@@ -310,13 +311,20 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
   )
     .gap(SPACE.s5)
     .children([
-      metric(t, visible, '◔', contextText, t.cyan, 'Context used'),
+      metric(
+        t,
+        visible,
+        '◔',
+        contextText ?? (off ? 'Off' : null),
+        contextText === null ? t.textDim : t.cyan,
+        'Context used',
+      ),
       metric(
         t,
         visible,
         '↗',
-        rate === null ? null : String(rate),
-        t.link,
+        rate === null ? (off ? 'Off' : null) : String(rate),
+        rate === null ? t.textDim : t.link,
         'Output tokens per second',
       ),
       metric(t, visible, '◷', age, t.text, ageTip),

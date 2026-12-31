@@ -161,6 +161,9 @@ export default class SimianSpace extends View {
     onResetClickSuppression: () => this.pointer.resetSuppression(),
     openUrl: (url, cx) =>
       this.injectedOpenUrl !== undefined ? this.injectedOpenUrl(url, cx) : openExternalUrl(url, cx),
+    onToggleAgentUsage: (cx) => this.setAgentUsageEnabled(!this.agentUsage.isEnabled(), cx),
+    onRetrySaveAgentUsage: (cx) => this.retryAgentUsageSave(cx),
+    hasAgentUsageSaveFailure: () => this.agentUsage.hasSaveFailure(),
     canvasFocus: {
       isActiveTab: () => {
         const cam = cameraFields(this.nav.camera);
@@ -287,6 +290,7 @@ export default class SimianSpace extends View {
           );
         else this.flow.reset();
         this.focus.syncOwnership(tickCx);
+        if (this.agentUsage.consumePendingNotify()) tickCx.notify();
         this.skies.flush(tickCx);
         if (this.showsWorlds()) this.worlds.flush(tickCx);
         this.explorer.flush(tickCx);
@@ -444,6 +448,20 @@ export default class SimianSpace extends View {
     cx.notify();
   }
 
+  private setAgentUsageEnabled(next: boolean, cx?: Context): void {
+    this.agentUsage.setEnabled(
+      next,
+      readHerdrInput(),
+      cx !== undefined ? loaderHost(cx) : undefined,
+    );
+    cx?.notify();
+  }
+
+  private retryAgentUsageSave(cx: Context): void {
+    this.agentUsage.retrySave(loaderHost(cx));
+    cx.notify();
+  }
+
   private recordCommandResult(
     actionLabel: string,
     result: { error: string | null; standalone?: boolean },
@@ -514,6 +532,9 @@ export default class SimianSpace extends View {
       rememberedAgentId: this.focus.rememberedAgentId(),
       browseAgent: (id) => this.focus.adoptPointer('canvas:agents-roster', id),
       aboutOpenError: this.focus.getAboutError(),
+      agentUsageStatus: this.agentUsage.statusSnapshot(),
+      onToggleAgentUsage: (next) => this.setAgentUsageEnabled(next),
+      onRetrySaveAgentUsage: (cx) => this.retryAgentUsageSave(cx),
       handles: this.handles,
       snapshots: this.snapshots,
       explorer: this.explorer,

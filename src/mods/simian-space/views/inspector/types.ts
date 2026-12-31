@@ -49,6 +49,7 @@ interface InspectorHandlers {
   onTogglePinAgent: (body: Body, cx: Context) => void;
   onOpenExternalUrl: (url: string, cx: Context) => void;
   onToggleExpandedList: (key: string, cx: Context) => void;
+  onOpenUsageSettings?: (cx: Context) => void;
 }
 
 export interface InspectorProps {

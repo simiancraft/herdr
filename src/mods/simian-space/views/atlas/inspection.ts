@@ -3,7 +3,11 @@ import { type Context, div } from 'gpui-kit';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { ICONS } from '../../model/assets.ts';
 import { formatContextShare } from '../../model/body/spec.ts';
-import { formatPlanetCardTask, formatSoftwareLine } from '../../model/format/agent.ts';
+import {
+  formatPlanetCardTask,
+  formatSoftwareLine,
+  formatTokens,
+} from '../../model/format/agent.ts';
 import { formatConnection, formatMachineWorkingValue } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
@@ -173,6 +177,7 @@ export function detail(p: SpatialProps, site: Site, rate: Activity | undefined) 
       `${formatCountNoun(source.planetIds.length, 'planet', 'planets')} · ${formatCountNoun(source.moonCount, 'moon', 'moons')}`,
     ];
   const host = p.index.machineById.get(source.machineId);
+  const off = p.snapshot.usage === 'off';
   const context =
     source.contextUsed !== null &&
     source.contextUsed >= 0 &&
@@ -180,11 +185,23 @@ export function detail(p: SpatialProps, site: Site, rate: Activity | undefined) 
     source.contextCapacity > 0
       ? source.contextUsed / source.contextCapacity
       : null;
+  const contextText =
+    context !== null
+      ? formatContextShare(context)
+      : source.contextUsed !== null &&
+          Number.isFinite(source.contextUsed) &&
+          source.contextUsed >= 0 &&
+          source.contextCapacity === null
+        ? formatTokens(source.contextUsed)
+        : off
+          ? 'Off'
+          : 'Not reported';
+  const rateText = source.rateLabel || (off ? 'Off' : 'Rate not reported');
   const age = formatAgeLabel(source.sinceMs, p.nowMs, source.sinceSource);
   return [
     formatSoftwareLine(source),
     `${host?.connection === 'unavailable' ? 'Last known · ' : ''}${STATUS_PRESENTATION[source.status].label} · ${age}`,
-    `Context · ${formatContextShare(context)} · ${source.rateLabel || 'Rate not reported'}`,
+    `Context · ${contextText} · ${rateText}`,
     formatPlanetCardTask(source).text,
   ];
 }

@@ -1,0 +1,229 @@
+/**
+ * Pure wording and coverage breakdown for opt-in live token and context reading (`Settings > Data`).
+ * Imports ONLY from `model/` (zero `io/`, `ui/`, `herdr`, or `gpui-kit` imports).
+ */
+
+import { isHostUnavailable } from '../select/availability.ts';
+import type { SnapshotIndex } from '../select/snapshot-index.ts';
+import type { Body, SimianSpaceSnapshot } from '../types.ts';
+import { hasReportedContext } from './agent.ts';
+import { formatCountNoun } from './grammar.ts';
+
+export const AGENT_USAGE_SWITCH_ID = 'settings-agent-usage-switch';
+export const AGENT_USAGE_SWITCH_LABEL = 'Token and context numbers';
+export const AGENT_USAGE_OFF_TOOLTIP = 'Token numbers are off · Click to open Settings > Data';
+export const AGENTS_USAGE_OFF_BANNER = 'Token numbers are off. Switch on in Settings';
+export const AGENT_USAGE_SAVE_ERROR_MESSAGE =
+  'Could not save this choice. It applies until this window closes.';
+export const AGENT_USAGE_RETRY_SAVE_ID = 'settings-agent-usage-retry-save';
+
+export interface AgentUsageStatusInput {
+  readonly enabled: boolean;
+  readonly hasPolledWhenEnabled: boolean;
+  readonly polling: boolean;
+  readonly saveFailed?: boolean;
+  readonly windowsMachineIds: ReadonlySet<string>;
+}
+
+interface AgentUsageReasonRow {
+  readonly key: string;
+  readonly tone: 'reporting' | 'unreported';
+  readonly count: number;
+  readonly label: string;
+}
+
+interface AgentUsageCoverageSummary {
+  readonly reportingCount: number;
+  readonly notReportingCount: number;
+  readonly totalCount: number;
+  readonly headline: string;
+  readonly subline: string | null;
+  readonly rows: readonly AgentUsageReasonRow[];
+}
+
+/**
+ * Classifies how many live agents report token/context numbers and groups non-reporting
+ * agents by exact reason (unavailable host, Windows without `sh`, Codex shared background
+ * service with no own rollout file in the terminal process, Claude without a matched turn,
+ * or unsupported software).
+ */
+export function summarizeAgentUsageCoverage(
+  snapshot: Pick<SimianSpaceSnapshot, 'mode' | 'bodies'>,
+  index: Pick<SnapshotIndex, 'machineById'>,
+  status: AgentUsageStatusInput,
+): AgentUsageCoverageSummary {
+  const bodies = snapshot.bodies;
+  const totalCount = bodies.length;
+
+  if (snapshot.mode === 'demo') {
+    const demoReporting = bodies.filter((b) => bodyReportsUsage(b)).length;
+    return {
+      reportingCount: demoReporting,
+      notReportingCount: totalCount - demoReporting,
+      totalCount,
+      headline: `Demo mode shows fictional numbers (${demoReporting} of ${formatCountNoun(totalCount, 'agent', 'agents')})`,
+      subline: status.enabled
+        ? 'Live reading is on and runs whenever you switch back to Live.'
+        : 'Live reading is off. Your choice here applies when you switch to Live.',
+      rows: [],
+    };
+  }
+
+  if (!status.enabled) {
+    return {
+      reportingCount: 0,
+      notReportingCount: totalCount,
+      totalCount,
+      headline:
+        totalCount === 0
+          ? 'Off · no live agents running'
+          : `Off · 0 of ${formatCountNoun(totalCount, 'agent', 'agents')} reporting`,
+      subline: 'Turn on the switch above to read token counts and context usage in Live.',
+      rows:
+        totalCount > 0
+          ? [
+              {
+                key: 'off',
+                tone: 'unreported',
+                count: totalCount,
+                label: `${formatCountNoun(totalCount, 'agent', 'agents')} not reporting because reading is turned off`,
+              },
+            ]
+          : [],
+    };
+  }
+
+  if (!status.hasPolledWhenEnabled && totalCount > 0) {
+    return {
+      reportingCount: 0,
+      notReportingCount: totalCount,
+      totalCount,
+      headline: `Checking ${formatCountNoun(totalCount, 'live agent', 'live agents')}...`,
+      subline: 'Reading the tail of matched session records.',
+      rows: [],
+    };
+  }
+
+  if (totalCount === 0) {
+    return {
+      reportingCount: 0,
+      notReportingCount: 0,
+      totalCount: 0,
+      headline: 'On · no live agents running',
+      subline: 'Numbers appear automatically once a Claude Code or Codex terminal starts.',
+      rows: [],
+    };
+  }
+
+  let reportingCount = 0;
+  let unavailableCount = 0;
+  let windowsCount = 0;
+  let codexUnmatchedCount = 0;
+  let claudeUnmatchedCount = 0;
+  let unsupportedSoftwareCount = 0;
+
+  for (const body of bodies) {
+    if (bodyReportsUsage(body)) {
+      reportingCount += 1;
+      continue;
+    }
+    if (isHostUnavailable(body, index)) {
+      unavailableCount += 1;
+      continue;
+    }
+    if (status.windowsMachineIds.has(body.machineId)) {
+      windowsCount += 1;
+      continue;
+    }
+    const kind = classifyAgentRecordFamily(body);
+    if (kind === 'codex') {
+      codexUnmatchedCount += 1;
+    } else if (kind === 'claude') {
+      claudeUnmatchedCount += 1;
+    } else {
+      unsupportedSoftwareCount += 1;
+    }
+  }
+
+  const notReportingCount = totalCount - reportingCount;
+  const rows: AgentUsageReasonRow[] = [];
+  if (reportingCount > 0) {
+    rows.push({
+      key: 'reporting',
+      tone: 'reporting',
+      count: reportingCount,
+      label: `${formatCountNoun(reportingCount, 'agent', 'agents')} reporting token and context numbers`,
+    });
+  }
+
+  const unrepBuckets: Array<{
+    readonly key: string;
+    readonly count: number;
+    readonly reason: string;
+  }> = [
+    {
+      key: 'codex-daemon',
+      count: codexUnmatchedCount,
+      reason:
+        'Codex without an open own rollout record in its process (shared background service or no completed turn)',
+    },
+    {
+      key: 'claude-unmatched',
+      count: claudeUnmatchedCount,
+      reason: 'Claude Code without a matched session record or completed turn yet',
+    },
+    {
+      key: 'unsupported',
+      count: unsupportedSoftwareCount,
+      reason: 'other agent software (only Claude Code and Codex session records are read today)',
+    },
+    {
+      key: 'windows',
+      count: windowsCount,
+      reason: 'on a Windows machine (no sh filter available)',
+    },
+    {
+      key: 'unavailable',
+      count: unavailableCount,
+      reason: 'on an unavailable machine',
+    },
+  ];
+
+  unrepBuckets
+    .filter((b) => b.count > 0)
+    .sort((a, b) => b.count - a.count)
+    .forEach((b) => {
+      rows.push({
+        key: b.key,
+        tone: 'unreported',
+        count: b.count,
+        label: `${formatCountNoun(b.count, 'agent', 'agents')}: ${b.reason}`,
+      });
+    });
+
+  return {
+    reportingCount,
+    notReportingCount,
+    totalCount,
+    headline: `${reportingCount} reporting · ${notReportingCount} not reporting (${formatCountNoun(totalCount, 'live agent', 'live agents')})`,
+    subline: null,
+    rows,
+  };
+}
+
+function bodyReportsUsage(
+  body: Pick<Body, 'contextUsed' | 'contextCapacity' | 'rateLabel'>,
+): boolean {
+  return (
+    hasReportedContext([body]) || (body.rateLabel !== null && body.rateLabel.trim().length > 0)
+  );
+}
+
+function classifyAgentRecordFamily(
+  body: Pick<Body, 'software' | 'modelName' | 'title'>,
+): 'claude' | 'codex' | 'other' {
+  const combined = `${body.software ?? ''} ${body.modelName ?? ''}`.toLowerCase();
+  if (combined.includes('codex')) return 'codex';
+  if (combined.includes('claude')) return 'claude';
+  return 'other';
+}

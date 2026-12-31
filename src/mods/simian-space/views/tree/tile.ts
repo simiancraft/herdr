@@ -179,7 +179,7 @@ function planet(p: SpatialProps, parent: Body, z: number, name: string) {
         ),
     );
   if (z >= 0.74) {
-    content.child(contextMeter(t, body.contextUsed, body.contextCapacity, true));
+    content.child(contextMeter(t, body.contextUsed, body.contextCapacity, true, p.snapshot.usage));
     content.child(
       div()
         .w_full()

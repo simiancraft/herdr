@@ -16,6 +16,7 @@ const { contextMeter } = await importMod<{
     used: number | null,
     capacity: number | null,
     compact?: boolean,
+    usage?: 'off' | 'on',
   ) => RecordedNode;
 }>('marks/context-meter.ts');
 
@@ -45,6 +46,12 @@ describe('marks/context-meter', () => {
     const absSegments = segmentNodes(absoluteOnly);
     expect(absSegments).toHaveLength(10);
     expect(absSegments.every((seg) => lastCallArg(seg, 'bg') === undefined)).toBe(true);
+
+    const switchedOff = contextMeter(t, null, null, false, 'off');
+    expect(collectText(switchedOff)).toEqual(['CTX', 'Off']);
+    expect(segmentNodes(switchedOff).every((seg) => lastCallArg(seg, 'bg') === undefined)).toBe(
+      true,
+    );
   });
 
   test('selects normal, warm, and full band colors and fills segments proportionally', () => {

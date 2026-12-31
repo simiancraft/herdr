@@ -1,0 +1,241 @@
+/**
+ * Data section inside Settings (`views/settings/sections/data.ts`).
+ *
+ * Domain entity: `data` (live agent session record reading); children: `sections`
+ * (the opt-in token-and-context kit switch, plain-words privacy rules, and live
+ * reporting coverage by reason).
+ */
+
+import { h_flex, v_flex } from 'gpui-base';
+import type { Context, NativeElement } from 'gpui-kit';
+import { div } from 'gpui-kit';
+import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapter/render-part.ts';
+import { renderSwitch } from '../../../../../lib/simian-herdr-ui/components/switch/switch.ts';
+import {
+  AGENT_USAGE_RETRY_SAVE_ID,
+  AGENT_USAGE_SAVE_ERROR_MESSAGE,
+  AGENT_USAGE_SWITCH_ID,
+  AGENT_USAGE_SWITCH_LABEL,
+  type AgentUsageStatusInput,
+  summarizeAgentUsageCoverage,
+} from '../../../model/format/usage.ts';
+import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
+import type { SimianSpaceSnapshot } from '../../../model/types.ts';
+import { alert } from '../../../ui/alert.ts';
+import { button } from '../../../ui/button.ts';
+import { displayTitle } from '../../../ui/display-title.ts';
+import { panel } from '../../../ui/panel.ts';
+import { scrollArea } from '../../../ui/scroll-area.ts';
+import { separator } from '../../../ui/separator.ts';
+import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+
+const DATA_PAGE_MAX_W = 720;
+
+const PRIVACY_FACTS: readonly { readonly heading: string; readonly detail: string }[] = [
+  {
+    heading: 'What is read',
+    detail:
+      "Reads the last 256 KB of each agent's own session record on the machine where it runs, at most every 30 seconds while this window is visible.",
+  },
+  {
+    heading: 'What is kept',
+    detail:
+      'Keeps only token counts and timestamps in memory for context used and five-minute output rate.',
+  },
+  {
+    heading: 'Never read out',
+    detail:
+      'Conversation text, prompts, and file paths never leave the filter script or reach Simian Space, its files, or its logs.',
+  },
+  {
+    heading: 'Codex sessions',
+    detail:
+      "Reads only the first line (up to 64 KB) of each open rollout file to tell a terminal's own record from sub-agent records, which count only toward output rate. Codex started through its shared background service holds no rollout record in its own process and stays not reported.",
+  },
+];
+
+export interface SettingsDataSectionProps {
+  readonly t: UiTokens;
+  readonly narrowWindow: boolean;
+  readonly focusedMemberId: string | null;
+  readonly kitContext: KitRenderContext;
+  readonly snapshot: SimianSpaceSnapshot;
+  readonly index: SnapshotIndex;
+  readonly usageStatus: AgentUsageStatusInput;
+  readonly onToggleEnabled: (next: boolean) => void;
+  readonly onRetrySave?: (cx: Context) => void;
+}
+
+/** Renders the Settings > Data section with the opt-in usage switch, privacy summary, and coverage counts. */
+export function renderSettingsDataSection(props: SettingsDataSectionProps): NativeElement {
+  const { t, narrowWindow, focusedMemberId, kitContext, snapshot, index, usageStatus } = props;
+  const coverage = summarizeAgentUsageCoverage(snapshot, index, usageStatus);
+
+  const switchRow = h_flex()
+    .w_full()
+    .items_center()
+    .justify_between()
+    .gap(SPACE.s12)
+    .child(
+      renderSwitch(kitContext, {
+        id: AGENT_USAGE_SWITCH_ID,
+        checked: usageStatus.enabled,
+        label: AGENT_USAGE_SWITCH_LABEL,
+        focused: focusedMemberId === AGENT_USAGE_SWITCH_ID,
+        onCheckedChange: (next) => props.onToggleEnabled(next),
+      }),
+    )
+    .child(
+      div()
+        .id('settings-data-switch-state')
+        .text_size(TEXT_SIZE.compact)
+        .text_color(usageStatus.enabled ? t.cyan : t.textDim)
+        .child(usageStatus.enabled ? 'On' : 'Off'),
+    );
+
+  const switchCardZones: NativeElement[] = [switchRow];
+  if (usageStatus.saveFailed === true) {
+    switchCardZones.push(
+      alert(t, {
+        id: 'settings-data-save-error',
+        tone: 'amber',
+        variant: 'card',
+        contentZone: div()
+          .flex_1()
+          .min_w(SPACE.s0)
+          .whitespace_normal()
+          .text_size(TEXT_SIZE.body)
+          .text_color(t.text)
+          .child(AGENT_USAGE_SAVE_ERROR_MESSAGE),
+        actionZone: button(t, {
+          id: AGENT_USAGE_RETRY_SAVE_ID,
+          label: 'Try again',
+          size: 'sm',
+          tone: 'accent',
+          focused: focusedMemberId === AGENT_USAGE_RETRY_SAVE_ID,
+          onClick: (cx) => props.onRetrySave?.(cx),
+        }),
+      }),
+    );
+  }
+  switchCardZones.push(
+    separator(t),
+    v_flex()
+      .w_full()
+      .gap(SPACE.s10)
+      .children(PRIVACY_FACTS.map((fact) => renderPrivacyFactRow(t, fact))),
+  );
+
+  const switchCard = panel(t, {
+    surface: 'dense',
+    id: 'settings-data-section',
+    fullWidth: true,
+    padding: narrowWindow ? 'md' : 'lg',
+    gap: 'md',
+    itemZones: switchCardZones,
+  });
+
+  const coverageZones: NativeElement[] = [
+    div()
+      .id('settings-data-coverage-headline')
+      .text_size(TEXT_SIZE.titleSm)
+      .text_color(t.text)
+      .whitespace_normal()
+      .child(coverage.headline),
+  ];
+  if (coverage.subline !== null) {
+    coverageZones.push(
+      div()
+        .id('settings-data-coverage-subline')
+        .text_size(TEXT_SIZE.body)
+        .text_color(t.textMuted)
+        .whitespace_normal()
+        .child(coverage.subline),
+    );
+  }
+  if (coverage.rows.length > 0) {
+    coverageZones.push(
+      separator(t),
+      v_flex()
+        .id('settings-data-coverage-rows')
+        .w_full()
+        .gap(SPACE.s6)
+        .children(
+          coverage.rows.map((row) =>
+            h_flex()
+              .id(`settings-data-reason-${row.key}`)
+              .w_full()
+              .items_start()
+              .gap(SPACE.s8)
+              .child(
+                div()
+                  .flex_none()
+                  .text_size(TEXT_SIZE.body)
+                  .text_color(row.tone === 'reporting' ? t.cyan : t.textDim)
+                  .child(row.tone === 'reporting' ? '●' : '○'),
+              )
+              .child(
+                div()
+                  .flex_1()
+                  .min_w(SPACE.s0)
+                  .whitespace_normal()
+                  .text_size(TEXT_SIZE.body)
+                  .text_color(row.tone === 'reporting' ? t.text : t.textMuted)
+                  .child(row.label),
+              ),
+          ),
+        ),
+    );
+  }
+
+  const coverageCard = panel(t, {
+    surface: 'dense',
+    id: 'settings-data-coverage',
+    fullWidth: true,
+    padding: narrowWindow ? 'md' : 'lg',
+    gap: 'sm',
+    itemZones: coverageZones,
+  });
+
+  const column = v_flex()
+    .w_full()
+    .max_w(DATA_PAGE_MAX_W)
+    .gap(SPACE.s12)
+    .child(
+      h_flex()
+        .items_center()
+        .gap(SPACE.s16)
+        .py(SPACE.s12)
+        .child(displayTitle('Data', 16, t.text).id('settings-data-title'))
+        .child(div().h(RULE.hairline).flex_1().bg(t.borderStrong)),
+    )
+    .child(switchCard)
+    .child(coverageCard);
+
+  return scrollArea({
+    id: 'settings-data-scroll',
+    fullHeight: true,
+    padding: narrowWindow ? SPACE.s12 : SPACE.s24,
+    itemZones: [v_flex().w_full().items_center().child(column)],
+  });
+}
+
+function renderPrivacyFactRow(
+  t: UiTokens,
+  fact: { readonly heading: string; readonly detail: string },
+): NativeElement {
+  return v_flex()
+    .w_full()
+    .gap(SPACE.s2)
+    .pl(SPACE.s10)
+    .border_l(RULE.medium)
+    .border_color(t.cyanMuted)
+    .child(div().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(fact.heading))
+    .child(
+      div()
+        .whitespace_normal()
+        .text_size(TEXT_SIZE.body)
+        .text_color(t.textMuted)
+        .child(fact.detail),
+    );
+}

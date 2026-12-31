@@ -24,6 +24,7 @@ export type FocusStopId =
   | 'canvas:agents-roster'
   | 'canvas:agents-controls'
   | 'settings:sections'
+  | 'settings:data-usage'
   | 'settings:about-links'
   | 'shell:notice'
   | 'shell:return-to-live'
@@ -43,6 +44,8 @@ export type FocusTarget =
   | { readonly kind: 'agents-control'; readonly control: AgentControl }
   | { readonly kind: 'tab'; readonly tab: TopTab }
   | { readonly kind: 'settings-section'; readonly section: SettingsSection }
+  | { readonly kind: 'toggle-agent-usage' }
+  | { readonly kind: 'retry-save-agent-usage' }
   | { readonly kind: 'needs-you' }
   | { readonly kind: 'decisions' }
   | { readonly kind: 'toggle-demo' }

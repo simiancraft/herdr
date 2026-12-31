@@ -150,7 +150,8 @@ function renderSignatureRow(
     .items_baseline()
     .font_family(HEADING_FONT)
     .text_size(TEXT_SIZE.lead)
-    .child(div().text_color(t.textMuted).child(ABOUT_BYLINE_PREFIX))
+    .text_color(t.textMuted)
+    .child(ABOUT_BYLINE_PREFIX)
     .child(div().text_color(t.text).font_medium().child(ABOUT_BYLINE_BRAND));
 
   const siteLine = h_flex()
@@ -158,18 +159,12 @@ function renderSignatureRow(
     .items_center()
     .justify_between()
     .gap(SPACE.s8)
-    .child(
-      div()
-        .flex_1()
-        .min_w(SPACE.s0)
-        .text_size(TEXT_SIZE.body)
-        .text_color(t.textMuted)
-        .truncate()
-        .child(siteText),
-    );
+    .text_size(TEXT_SIZE.body)
+    .text_color(t.textMuted)
+    .child(div().flex_1().min_w(SPACE.s0).truncate().child(siteText));
 
   if (launchAvailable) {
-    siteLine.child(div().flex_none().text_size(TEXT_SIZE.body).child(EXTERNAL_ARROW));
+    siteLine.child(EXTERNAL_ARROW);
   }
 
   const row = h_flex()
@@ -204,6 +199,7 @@ function renderLinkRow(
     .px(SPACE.s8)
     .gap(SPACE.s10)
     .items_center()
+    .text_size(TEXT_SIZE.body)
     .text_color(t.textMuted)
     .child(
       h_flex()
@@ -239,7 +235,7 @@ function renderLinkRow(
   }
 
   if (launchAvailable) {
-    row.child(div().flex_none().text_size(TEXT_SIZE.body).child(EXTERNAL_ARROW));
+    row.child(EXTERNAL_ARROW);
   }
 
   attachLinkBehavior(row, t, link, launchAvailable, props.onOpenLink);

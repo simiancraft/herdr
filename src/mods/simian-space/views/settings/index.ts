@@ -2,7 +2,7 @@
  * Chassis for the Settings screen (`views/settings/`).
  *
  * Domain entity: `setup` (Settings); children: `sections` (Factories, Backgrounds,
- * Components, Guide, and About). Renders the section navigation strip from the
+ * Components, Data, Guide, and About). Renders the section navigation strip from the
  * closed `SETTINGS_SECTIONS` registry and dispatches the active section into
  * `settingsScreenLayout`. Cross-screen sections (`componentsZone`) are passed in
  * as resolved zones from `runtime/canvas-zones.ts` to preserve screen isolation.
@@ -26,6 +26,7 @@ export interface SettingsScreenProps {
   readonly narrowWindow: boolean;
   readonly focusedMemberId: string | null;
   readonly componentsZone: NativeElement | null;
+  readonly dataZone?: NativeElement | null;
   readonly factoriesZone?: NativeElement | null;
   readonly backgroundsZone?: NativeElement | null;
   readonly aboutOpenError: AboutOpenError | null;
@@ -46,6 +47,7 @@ export function renderSettingsScreen(props: SettingsScreenProps): NativeElement 
         ? null
         : {
             components: ICONS.components,
+            data: ICONS.activity,
             guide: ICONS.universe,
             about: ICONS.brandSimiancraft,
             backgrounds: ICONS.settings,
@@ -95,6 +97,11 @@ function resolveSectionContentZone(
     case 'components':
       if (props.componentsZone !== null) {
         return props.componentsZone;
+      }
+      return renderSettingsGuideSection({ t: props.t, narrowWindow: props.narrowWindow });
+    case 'data':
+      if (props.dataZone !== null && props.dataZone !== undefined) {
+        return props.dataZone;
       }
       return renderSettingsGuideSection({ t: props.t, narrowWindow: props.narrowWindow });
     case 'guide':

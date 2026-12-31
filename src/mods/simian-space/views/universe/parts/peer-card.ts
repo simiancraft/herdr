@@ -36,6 +36,7 @@ export interface PeerColumnOptions
   selected: boolean;
   selectedMoonId: string | null;
   scan: ScanMode;
+  usage?: 'off' | 'on' | undefined;
   reducedMotion: boolean;
   moons: readonly Body[];
   totalMoons: number;
@@ -182,7 +183,7 @@ function renderPeerMetricsPlate(
   t: UiTokens,
   planet: Body,
   modelLine: string | null,
-  opts: Pick<PeerColumnOptions, 'scan' | 'compactCard' | 'reserveModelSlot' | 'nowMs'>,
+  opts: Pick<PeerColumnOptions, 'scan' | 'usage' | 'compactCard' | 'reserveModelSlot' | 'nowMs'>,
 ): NativeElement {
   const topPlateLine =
     opts.scan === 'ownership' ? (planet.account ?? 'account unknown') : modelLine;
@@ -244,7 +245,7 @@ function renderPeerMetricsPlate(
     .bg(t.scrimPlate)
     .child(headerBlock)
     .when(hasReportedContext([planet]) || opts.scan === 'context', (el) =>
-      el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true)),
+      el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true, opts.usage)),
     );
 }
 
