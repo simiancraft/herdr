@@ -1,6 +1,7 @@
 import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { overviewDifference } from '../../../model/factory/activity.ts';
 import {
   resolveStationInspectorLayout,
   STATION_QUEUE_DETAIL_ROW_H,
@@ -65,6 +66,16 @@ export function renderStationInspector(
       ? 'Unavailable on this board.'
       : 'No cards match the filter.';
 
+  const note = station
+    ? overviewDifference(
+        factory,
+        station.phaseId,
+        factory.stations.reduce(
+          (n, st) => (st.phaseId === station.phaseId ? n + st.cardIds.length : n),
+          0,
+        ),
+      )
+    : null;
   const rowHeights = filtered.map((card) =>
     card.waitReason !== null || card.discrepancy !== null ? LANE_ROW_DETAIL_H : LANE_ROW_COMPACT_H,
   );
@@ -76,7 +87,7 @@ export function renderStationInspector(
     listHeight: laneListHeight,
     summaryLayout,
   } = resolveStationInspectorLayout({
-    canvasHeight: props.canvasHeight,
+    canvasHeight: props.canvasHeight - (note ? 56 : 0),
     hasStation: station !== null,
     hasPresenceNote: presenceNote !== null,
     hasMetricCells: metricCells.length > 0,
@@ -126,7 +137,22 @@ export function renderStationInspector(
       isUnclassified ? 'Station: Unclassified' : `${station?.code ?? ''} · ${station?.label ?? ''}`,
       subtitleEl,
     ),
-    summaryZone: summarySection,
+    summaryZone: note
+      ? v_flex()
+          .w_full()
+          .flex_none()
+          .child(
+            div()
+              .w_full()
+              .px(SPACE.s16)
+              .py(SPACE.s5)
+              .text_color(t.textMuted)
+              .text_size(TEXT_SIZE.body)
+              .whitespace_normal()
+              .child(note),
+          )
+          .when(summarySection !== null, (el) => (summarySection ? el.child(summarySection) : el))
+      : summarySection,
     searchZone: renderStationQueueSearch(t, queueSummaryText, laneSearchInput),
     queueZone: queueListEl,
   });

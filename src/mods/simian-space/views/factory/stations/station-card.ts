@@ -137,7 +137,8 @@ function renderStationIdentity(
 function renderStationMetrics(props: StationRowProps, isUnavailable: boolean): NativeElement {
   const { t, factory, fIdx, station, view, selectedCardId, familyCardIds, handlers } = props;
   const cards = view?.cards ?? [];
-  const shown = view?.shown ?? [];
+  const split = station.role === 'decision' && cards.some((c) => c.trackerState !== 'open');
+  const shown = split ? [] : (view?.shown ?? []);
   const remainder = view?.remainder ?? 0;
   const discrepancies = view?.discrepancies ?? 0;
 
@@ -179,11 +180,7 @@ function renderStationMetrics(props: StationRowProps, isUnavailable: boolean): N
             .text_size(TEXT_SIZE.body)
             .font_semibold()
             .text_color(stationCountColor(t, station))
-            .child(
-              station.role === 'decision' && cards.some((c) => c.trackerState !== 'open')
-                ? decisionLabel(station, cards)
-                : String(cards.length),
-            ),
+            .child(split ? decisionLabel(station, cards) : String(cards.length)),
         ),
     );
 }

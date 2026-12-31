@@ -31,6 +31,23 @@ export function phaseDisplay(raw: string) {
     : { label: raw, key: null, icon: null };
 }
 
+export function overviewDifference(
+  factory: Factory,
+  phaseId: string,
+  total: number,
+): string | null {
+  const counts = factory.summary?.phases;
+  if (!counts) return null;
+  const matches = Object.entries(counts).filter(
+    ([label]) => `phase-${phaseDisplay(label).key}` === phaseId,
+  );
+  if (!matches.length) return null;
+  const overview = matches.reduce((sum, [, count]) => sum + count, 0);
+  if (overview === total) return null;
+  const cards = total === 1 ? '1 card' : `${total} cards`;
+  return `The overview counts ${overview} open ${overview === 1 ? 'card' : 'cards'} with this label. The board places ${cards} here, including any closed cards.`;
+}
+
 export function factoryActivity(factory: Factory, now: number) {
   const counts = factory.summary === undefined ? fromCards(factory) : factory.summary;
   const line = counts?.line;

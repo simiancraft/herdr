@@ -5,6 +5,7 @@ import {
   bandRange,
   factoryActivity,
   factoryLayout,
+  overviewDifference,
   phaseDisplay,
 } from '../../../../../src/mods/simian-space/model/factory/activity.ts';
 import {
@@ -149,4 +150,16 @@ test('distinguish missing statuses and unknown columns in the same tray', () => 
   ]);
   expect(note).toContain('1 card has no status on the board');
   expect(note).toContain('2 cards are in unmapped columns (Sign off)');
+});
+
+test('only explain count differences when a matching overview label exists', () => {
+  const board = buildDemoSnapshot(now).factories[0];
+  if (!board) throw new Error('No board');
+  const factory = {
+    ...board,
+    summary: { open: 3, review: 0, unknown: 0, phases: { Ready: 0, Human: 3 } },
+  };
+  expect(overviewDifference(factory, 'phase-ready', 6)).toContain('0 open cards');
+  expect(overviewDifference(factory, 'phase-human', 3)).toBeNull();
+  expect(overviewDifference(factory, 'phase-custom', 1)).toBeNull();
 });
