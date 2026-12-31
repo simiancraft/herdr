@@ -153,6 +153,7 @@ export class LiveData {
     this.flow.reset();
     this.history.close(cx, Date.now());
     this.factorySettings.visit(false, loaderHost(cx));
+    this.factorySettings.visitGuide(false, loaderHost(cx));
     this.issueReader.clear();
     this.liveFactories.close();
     this.factoryLoader.close();
@@ -179,6 +180,10 @@ export class LiveData {
     const camera = nav.camera;
     const active = !nav.demoMode && camera.tab === 'factories' && !isChecking();
     this.liveFactories.visit(active, active ? camera.factoryId : null, loaderHost(cx));
+    this.factorySettings.visitGuide(
+      !isChecking() && cameraFields(camera).settingsSection === 'guide',
+      loaderHost(cx),
+    );
     this.factorySettings.visit(
       !(nav.demoMode || isChecking()) && cameraFields(camera).settingsSection === 'factories',
       loaderHost(cx),

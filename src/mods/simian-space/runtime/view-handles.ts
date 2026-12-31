@@ -21,6 +21,12 @@ export class ViewHandles {
   boardUrlInput: InputState | null = null;
   inspectorScroll: ScrollHandle | null = null;
   unavailableFor: string | null = null;
+  guideScroll: ScrollHandle | null = null;
+  private guideFocus: string | null = null;
+  revealGuide(focus: string | null, row: number) {
+    if (focus !== this.guideFocus && row >= 0) this.guideScroll?.scroll_to_item(row);
+    this.guideFocus = focus;
+  }
   factoryScroll: ScrollHandle | null = null;
   bandScroll: ScrollHandle | null = null;
   private bandIndex = -1;
@@ -62,6 +68,7 @@ export class ViewHandles {
   init(callbacks: ViewHandleCallbacks): void {
     this.inspectorScroll = ScrollHandle.new();
     this.bandScroll = ScrollHandle.new();
+    this.guideScroll = ScrollHandle.new();
     this.factoryScroll = ScrollHandle.new();
     this.agentsScroll = VirtualListScrollHandle.new();
     this.laneScroll = VirtualListScrollHandle.new();
@@ -91,6 +98,8 @@ export class ViewHandles {
     this.inspectorScroll = null;
     this.bandScroll?.release();
     this.bandScroll = null;
+    this.guideScroll?.release();
+    this.guideScroll = null;
     this.factoryScroll?.release();
     this.factoryScroll = null;
     this.agentsScroll?.release();

@@ -1,3 +1,4 @@
+import { type GuideLink, guideTarget } from './model/guide.ts';
 /**
  * Per-surface pointer and UI handler builders for `SimianSpace` (`main.ts`).
  * Splits the five surface handler tables (Universe, Factories, Shell, Inspector,
@@ -281,6 +282,11 @@ function buildShellHandlers(host: SurfaceHandlerHost) {
 
 function buildSettingsHandlers(host: SurfaceHandlerHost) {
   return {
+    onGuide: (link: GuideLink, enabled: boolean, cx: Context) =>
+      host.activateFocusTarget(guideTarget(link, enabled), 'pointer', cx, {
+        stopId: 'settings:guide',
+        memberId: `guide-${link}`,
+      }),
     onSelectSection: (section: SettingsSection, cx: Context) =>
       host.activateFocusTarget({ kind: 'settings-section', section }, 'pointer', cx, {
         stopId: 'settings:sections',

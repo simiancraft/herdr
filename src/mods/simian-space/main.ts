@@ -243,7 +243,8 @@ export default class SimianSpace extends View {
 
   private showsWorlds(nav: NavState = this.nav) {
     return (
-      isSection(cameraFields(nav.camera), 'components') ||
+      (nav.camera.tab === 'settings' &&
+        (nav.camera.section === 'components' || nav.camera.section === 'guide')) ||
       nav.camera.tab === 'tree' ||
       nav.camera.tab === 'agents' ||
       nav.camera.tab === 'universe' ||

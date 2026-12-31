@@ -38,6 +38,28 @@ export class FactorySettings {
     this.sync = sync;
   }
 
+  guideCount: number | null = null;
+  private guideRequest = 0;
+  private showingGuide = false;
+  visitGuide(active: boolean, host: FactoryLoaderHost) {
+    if (active === this.showingGuide) return;
+    this.showingGuide = active;
+    this.guideCount = null;
+    const serial = ++this.guideRequest;
+    if (active)
+      host.spawn(async (task) => {
+        try {
+          const register = await readRegister();
+          if (serial === this.guideRequest) {
+            this.guideCount = register.entries.length;
+            task.notify();
+          }
+        } catch {
+          /* Leave the registration link usable when the file is unavailable. */
+        }
+      });
+  }
+
   visit(active: boolean, host: FactoryLoaderHost) {
     if (active === this.active) return;
     this.active = active;
