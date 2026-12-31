@@ -55,6 +55,10 @@ describe('components/chart-parts', () => {
       expect([picked[0], picked[picked.length - 1]]).toEqual([0, 12]);
     }
     expect(pickEvenly(items, 0)).toEqual([0, 12]);
+    for (const count of [0, 1, 1.9]) {
+      expect(pickEvenly(['first', 'last'], count)).toEqual(['first', 'last']);
+      expect(pickEvenly(['only'], count)).toEqual(['only']);
+    }
     expect(pickSpread(items, 13)).toBe(items);
     expect(pickSpread(items, 8)).toEqual([0, 2, 3, 5, 7, 9, 10, 12]);
     expect(pickSpread(items, 1)).toEqual([0, 12]);

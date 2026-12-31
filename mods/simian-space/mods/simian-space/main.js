@@ -45794,8 +45794,8 @@ function handleChartDatumKey(event, active, steps, moves) {
   }
 }
 function pickEvenly(items, maxCount) {
-  if (items.length <= maxCount) return items;
   const slots = Math.max(2, Math.floor(maxCount));
+  if (items.length <= slots) return items;
   const last = items.length - 1;
   for (let step = 2; last / step + 1 >= slots / 2; step += 1) {
     if (last % step === 0 && last / step + 1 <= slots) {
