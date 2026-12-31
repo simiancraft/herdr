@@ -368,7 +368,7 @@ export function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult 
   return {
     factory: {
       id: 'fac-nebula',
-      name: 'Nebula Core Burndown',
+      name: 'Aurora Loom',
       repository: DEMO_REPO,
       boardLabel: 'Synthetic Board · 100 cards',
       blueprintVersion: 'burndown v2 (comparison)',
@@ -398,7 +398,63 @@ export function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult 
   };
 }
 
-function createCardBuilder(nowMs: number): CardBuilder {
+export function buildSatelliteFactory(nowMs: number, kind: 'ember' | 'tidal'): Factory {
+  const cached = kind === 'tidal';
+  const id = cached ? 'tidal-archive' : 'ember-kiln';
+  const repository = `example/${id}`;
+  const name = cached ? 'Tidal Archive' : 'Ember Kiln';
+  const refreshedAtMs = nowMs - (cached ? 120 : 4) * 60_000;
+  const builder = createCardBuilder(refreshedAtMs, repository, `${id}-`);
+  const jobs = cached
+    ? [
+        'Remove propeller noise',
+        'Identify whale calls',
+        'Align hydrophone clocks',
+        'Map the reef boundary',
+      ]
+    : ['Inspect ceramic seams', 'Calibrate heat sensors', 'Measure shield erosion'];
+  const sites = cached
+    ? ['North trench', 'Reef shelf', 'South channel', 'Lagoon', 'Seamount', 'Deep basin']
+    : ['Bow', 'Port', 'Starboard', 'Stern'];
+  for (const site of sites) {
+    for (const job of jobs) {
+      const i = builder.cards.length;
+      const review = cached && i < 2;
+      builder.pushCard({
+        title: `${site} · ${job}`,
+        kind: 'test',
+        kindSource: 'label',
+        stationId: review ? 'H1' : i % 3 === 0 ? 'A1' : i % 3 === 1 ? 'B1' : 'F3',
+        flag: review ? 'decision' : null,
+        placedMins: 10 + i * 3,
+      });
+    }
+  }
+  return {
+    id,
+    name,
+    repository,
+    boardLabel: cached ? 'Deep ocean recordings' : 'Thermal shield trials',
+    blueprintVersion: 'burndown v2',
+    blueprintMismatchNote: null,
+    sourceLabel: 'Synthetic GitHub snapshot (read-only)',
+    refreshedAtMs,
+    boardUpdatedAtMs: refreshedAtMs - 60_000,
+    staleError: cached ? 'Unavailable. Showing the last complete read.' : null,
+    lineState: cached ? 'unknown' : 'active',
+    pauseReason: null,
+    driverLabel: null,
+    workforceOccupied: null,
+    workforceCapacity: null,
+    phases: DEMO_PHASES.map((phase) => ({ ...phase, stationIds: [...phase.stationIds] })),
+    stations: buildStations(builder.cards),
+    cards: builder.cards,
+    unclassifiedCardIds: [],
+    decisionCount: builder.cards.filter((card) => card.flag === 'decision').length,
+    discrepancyCount: 0,
+  };
+}
+function createCardBuilder(nowMs: number, repository = DEMO_REPO, idPrefix = 'iss-'): CardBuilder {
   const mins = (m: number) => nowMs - m * 60_000;
   const cards: Card[] = [];
   const epicChildKeys: string[] = [];
@@ -407,16 +463,16 @@ function createCardBuilder(nowMs: number): CardBuilder {
 
   const pushCard = (spec: CardPushSpec): Card => {
     const num = spec.explicitNumber ?? nextNum++;
-    const key = cardRefKey(DEMO_REPO, num);
+    const key = cardRefKey(repository, num);
     if (spec.parentNumber === epicNumber && key !== null) {
       epicChildKeys.push(key);
     }
     const prNumber = spec.prNumber ?? null;
     const parentNumber = spec.parentNumber ?? null;
     const card: Card = {
-      id: `iss-${num}`,
+      id: `${idPrefix}${num}`,
       itemType: 'issue',
-      repository: DEMO_REPO,
+      repository: repository,
       number: num,
       title: spec.title,
       kind: spec.kind,
@@ -426,7 +482,7 @@ function createCardBuilder(nowMs: number): CardBuilder {
       discrepancy: spec.discrepancy ?? null,
       flag: spec.flag ?? (spec.discrepancy ? 'discrepancy' : null),
       isParent: spec.isParent ?? false,
-      parentRepository: parentNumber !== null ? DEMO_REPO : null,
+      parentRepository: parentNumber !== null ? repository : null,
       parentNumber,
       childKeys: [],
       childrenReported: spec.childrenReported ?? null,
@@ -439,9 +495,8 @@ function createCardBuilder(nowMs: number): CardBuilder {
       bodyId: null,
       worktreePath: null,
       prNumber,
-      prUrl:
-        prNumber !== null ? `https://github.com/example/nebula-factory/pull/${prNumber}` : null,
-      url: `https://github.com/example/nebula-factory/issues/${num}`,
+      prUrl: prNumber !== null ? `https://github.com/${repository}/pull/${prNumber}` : null,
+      url: `https://github.com/${repository}/issues/${num}`,
       latestEvidence: spec.evidence ?? null,
     };
     cards.push(card);

@@ -6,7 +6,7 @@ import { INSPECTOR_W } from '../model/geometry.ts';
 import { eventsModePresentation, shellModePresentation } from '../model/mode.ts';
 import type { NavState } from '../model/nav/state.ts';
 import { cameraFields, canNavigateBack, collapsedPhasesFor } from '../model/nav/state.ts';
-import { activeFactory } from '../model/select/selection.ts';
+import { activeFactory, showsFactoryOverview } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { Body, Factory, SimianSpaceSnapshot } from '../model/types.ts';
 import { type UiTokens, uiTokens } from '../ui/tokens.ts';
@@ -14,6 +14,7 @@ import { renderAgentsTab } from '../views/agents/index.ts';
 import { renderAgentStrip } from '../views/agents/parts/agent-strip.ts';
 import { renderEventsTab } from '../views/events/index.ts';
 import { renderFactoryCanvas } from '../views/factory/index.ts';
+import { renderFactoryOverview } from '../views/factory/parts/overview.ts';
 import type { FactoryConfigControls } from '../views/factory/types.ts';
 import { renderInspector } from '../views/inspector/index.ts';
 import type { renderWorkspaceShell } from '../views/shell/index.ts';
@@ -132,6 +133,7 @@ export function buildShellProps(
 export function renderActiveCanvasZone(
   frame: FrameContext,
   deps: {
+    focusedMemberId?: string | null;
     focusedAgentId: string | null;
     rememberedAgentId: string | null;
     browseAgent: (id: string) => void;
@@ -168,6 +170,16 @@ export function renderActiveCanvasZone(
       });
 
     case 'factories':
+      if (showsFactoryOverview(snapshot, cam.tab, cam.factoryId)) {
+        return renderFactoryOverview(
+          t,
+          snapshot.factories,
+          nowMs,
+          budget.canvasWidth,
+          deps.focusedMemberId ?? null,
+          deps.handlers.shell.onSelectFactory,
+        );
+      }
       return renderFactoryZone(frame, deps);
 
     case 'agents':
@@ -287,10 +299,16 @@ function renderFactoryZone(
   const collapsedPhases = collapsedPhasesFor(nav, currentFactory);
   const factoryLoadState: FactoryLoadState = nav.demoMode
     ? currentFactory !== null
-      ? {
-          kind: 'ready',
-          current: { factory: currentFactory, fetchedAtMs: currentFactory.refreshedAtMs },
-        }
+      ? currentFactory.staleError === null
+        ? {
+            kind: 'ready',
+            current: { factory: currentFactory, fetchedAtMs: currentFactory.refreshedAtMs },
+          }
+        : {
+            kind: 'stale',
+            failure: currentFactory.staleError,
+            current: { factory: currentFactory, fetchedAtMs: currentFactory.refreshedAtMs },
+          }
       : { kind: 'never-loaded' }
     : loader.loadState;
   const boardFactory: Factory | null =

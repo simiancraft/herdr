@@ -57,7 +57,15 @@ type ResolvedSelection =
   | { kind: 'event'; event: TimelineEvent }
   | { kind: 'gone'; what: string };
 
-/** Resolves the active factory in O(1), falling back to the first factory if present. */
+export function showsFactoryOverview(
+  snapshot: SimianSpaceSnapshot,
+  tab: string,
+  factoryId: string | null,
+): boolean {
+  return snapshot.mode === 'demo' && tab === 'factories' && factoryId === null;
+}
+
+/** Resolves the active factory in O(1), retaining the single live board fallback during setup. */
 export function activeFactory(
   snapshot: SimianSpaceSnapshot,
   index: SnapshotIndex,
@@ -67,7 +75,7 @@ export function activeFactory(
     const found = index.factoryById.get(factoryId);
     if (found !== undefined) return found;
   }
-  return snapshot.factories[0] ?? null;
+  return factoryId === null && snapshot.mode === 'live' ? (snapshot.factories[0] ?? null) : null;
 }
 
 /**

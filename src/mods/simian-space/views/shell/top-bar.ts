@@ -1,3 +1,4 @@
+import { showsFactoryOverview } from '../../model/select/selection.ts';
 import { displayTitle } from '../../ui/display-title.ts';
 /** Top header strip: Back, view title, breadcrumb, scan selector, Needs you, Decisions, mode, and close. */
 
@@ -59,7 +60,9 @@ function renderLeftCluster(
   focusedId: string | null,
 ): NativeElement {
   const { t, tab, scale } = props;
-  const viewTitle = viewTitleFor(tab, scale);
+  const viewTitle = showsFactoryOverview(props.snapshot, tab, props.factoryId)
+    ? 'FACTORIES'
+    : viewTitleFor(tab, scale);
   const narrowUniverseContext =
     tab === 'universe' && props.narrowWindow
       ? scale === 'galaxy' && machine !== null
@@ -185,12 +188,14 @@ function renderScanCluster(props: ShellProps, focusedId: string | null): NativeE
 }
 
 function renderUtilityCluster(props: ShellProps, focusedId: string | null): NativeElement {
-  return h_flex()
+  const cluster = h_flex()
     .items_center()
     .gap(SPACE.s8)
     .flex_none()
-    .child(renderNeedsYouButton(props, focusedId))
-    .child(renderDecisionsSlot(props, focusedId))
+    .child(renderNeedsYouButton(props, focusedId));
+  if (!showsFactoryOverview(props.snapshot, props.tab, props.factoryId))
+    cluster.child(renderDecisionsSlot(props, focusedId));
+  return cluster
     .child(renderModeToggle(props, focusedId))
     .when(props.isOverlay, (el) => el.child(renderCloseOverlayButton(props, focusedId)));
 }
@@ -219,7 +224,11 @@ function renderDecisionsSlot(props: ShellProps, focusedId: string | null): Nativ
   if (snapshot.factories.length === 0) {
     return div().w(slotWidth).h(CONTROL.buttonH).flex_none();
   }
-  const decisionCount = snapshot.factories.reduce((sum, f) => sum + f.decisionCount, 0);
+  const decisionCount =
+    (props.factoryId === null
+      ? snapshot.factories[0]
+      : props.index.factoryById.get(props.factoryId)
+    )?.decisionCount ?? 0;
 
   return toggleChip(t, {
     id: 'top-factory-decisions',

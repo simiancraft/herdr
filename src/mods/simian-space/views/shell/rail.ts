@@ -2,7 +2,11 @@
 
 import type { NativeElement } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
-import { activeFactory, resolveColdStartSystem } from '../../model/select/selection.ts';
+import {
+  activeFactory,
+  resolveColdStartSystem,
+  showsFactoryOverview,
+} from '../../model/select/selection.ts';
 import type { TopTab } from '../../model/types.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import { SPACE } from '../../ui/tokens.ts';
@@ -91,7 +95,15 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   }
   if (showLowerCards && tab === 'factories' && currentFactory !== null) {
     items.push(
-      renderFactoryRailCard(t, snapshot.factories, currentFactory, nowMs, focusedId, handlers),
+      renderFactoryRailCard(
+        t,
+        snapshot.factories,
+        currentFactory,
+        nowMs,
+        focusedId,
+        handlers,
+        showsFactoryOverview(snapshot, tab, null),
+      ),
     );
   }
 

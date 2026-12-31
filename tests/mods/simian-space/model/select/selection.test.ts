@@ -9,13 +9,13 @@ import type { SimianSpaceSnapshot } from '../../../../../src/mods/simian-space/m
 import { makeBody, makeSnapshot } from './fixtures.ts';
 
 describe('activeFactory', () => {
-  test('resolves matching factoryId, falls back to first factory, or returns null when empty', () => {
+  test('resolves matching factoryId, and leaves overview and missing IDs unselected', () => {
     const snapshot = makeSnapshot();
     const index = indexSnapshot(snapshot);
 
     expect(activeFactory(snapshot, index, 'fac-2')?.id).toBe('fac-2');
-    expect(activeFactory(snapshot, index, null)?.id).toBe('fac-1');
-    expect(activeFactory(snapshot, index, 'fac-unknown')?.id).toBe('fac-1');
+    expect(activeFactory(snapshot, index, null)).toBeNull();
+    expect(activeFactory(snapshot, index, 'fac-unknown')).toBeNull();
 
     const emptySnap: SimianSpaceSnapshot = { ...snapshot, factories: [] };
     const emptyIdx = indexSnapshot(emptySnap);

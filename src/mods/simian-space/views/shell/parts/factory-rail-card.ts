@@ -24,6 +24,7 @@ export function renderFactoryRailCard(
   nowMs: number,
   focusedId: string | null,
   handlers: ShellHandlers,
+  hasOverview: boolean,
 ): NativeElement {
   return panel(t, {
     surface: 'panel',
@@ -34,7 +35,7 @@ export function renderFactoryRailCard(
       'Factory Scope',
       formatCountNoun(factories.length, 'board', 'boards'),
     ),
-    contentZone: renderFactoryBoardList(t, factories, active, focusedId, handlers),
+    contentZone: renderCurrentBoard(t, active, focusedId, handlers, hasOverview),
     itemZones: [
       separator(t),
       renderFactoryMetricsList(t, active, nowMs, focusedId, handlers),
@@ -44,47 +45,45 @@ export function renderFactoryRailCard(
   });
 }
 
-/** Renders the selectable accent-bar list of Factory boards in the left rail. */
-function renderFactoryBoardList(
+function renderCurrentBoard(
   t: UiTokens,
-  factories: Factory[],
-  active: Factory,
+  f: Factory,
   focusedId: string | null,
   handlers: ShellHandlers,
+  hasOverview: boolean,
 ): NativeElement {
   return v_flex()
     .gap(SPACE.s4)
-    .children(
-      factories.map((f) => {
-        const selected = f.id === active.id;
-        return listItem(t, {
-          id: `rail-fac-${f.id}`,
-          kind: 'compact-stacked',
-          surface: 'plain',
-          accentBar: 'reserve',
-          fullWidth: false,
-          selected,
-          focused: focusedId === `rail-fac-${f.id}`,
-          ariaRole: 'button',
-          tooltip: `${f.name} · ${f.sourceLabel}`,
-          titleZone: div()
-            .text_size(TEXT_SIZE.bodyLg)
-            .font_semibold()
-            .text_color(selected ? t.cyan : t.text)
-            .truncate()
-            .child(f.name),
-          subtitleZone: tailLine(t, f.repository, {
-            id: `rail-fac-repo-${f.id}`,
-            tooltip: f.repository,
-            size: TEXT_SIZE.compact,
-            color: t.textDim,
-          }),
-          onClick: (cx) => handlers.onSelectFactory(f.id, cx),
-        });
+    .child(
+      listItem(t, {
+        id: `rail-fac-${f.id}`,
+        kind: 'compact-stacked',
+        surface: 'plain',
+        accentBar: 'reserve',
+        fullWidth: false,
+        selected: true,
+        focused: focusedId === `rail-fac-${f.id}`,
+        ariaRole: 'button',
+        tooltip: hasOverview
+          ? `All factories · ${f.name} · ${f.sourceLabel}`
+          : `${f.name} · ${f.sourceLabel}`,
+        titleZone: div()
+          .text_size(TEXT_SIZE.bodyLg)
+          .font_semibold()
+          .text_color(t.cyan)
+          .truncate()
+          .child(f.name),
+        subtitleZone: tailLine(t, f.repository, {
+          id: `rail-fac-repo-${f.id}`,
+          tooltip: f.repository,
+          size: TEXT_SIZE.compact,
+          color: t.textDim,
+        }),
+        onClick: (cx) =>
+          hasOverview ? handlers.onSelectTab('factories', cx) : handlers.onSelectFactory(f.id, cx),
       }),
     );
 }
-
 /** Renders key-value telemetry and the interactive Decisions shortcut for the active Factory board. */
 function renderFactoryMetricsList(
   t: UiTokens,

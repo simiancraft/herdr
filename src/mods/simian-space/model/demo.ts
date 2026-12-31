@@ -1,4 +1,4 @@
-import { buildSynthetic100Factory } from './demo/factory-data.ts';
+import { buildSatelliteFactory, buildSynthetic100Factory } from './demo/factory-data.ts';
 import {
   buildDemoAttentionQueue,
   buildDemoBodies,
@@ -72,7 +72,11 @@ export function buildDemoSnapshot(nowMs: number): SimianSpaceSnapshot {
     exchanges: buildDemoExchanges(nowMs),
     workstations: buildDemoWorkstations(bodies),
     attentionQueue: buildDemoAttentionQueue(nowMs, moonSchema),
-    factories: [factory],
+    factories: [
+      factory,
+      buildSatelliteFactory(nowMs, 'ember'),
+      buildSatelliteFactory(nowMs, 'tidal'),
+    ],
     events: buildDemoEvents(nowMs, {
       planetDesign,
       planetReview,
