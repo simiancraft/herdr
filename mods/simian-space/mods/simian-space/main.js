@@ -103899,6 +103899,27 @@ var Branches = class {
   cache = null;
   machines = /* @__PURE__ */ new Set();
   systems = /* @__PURE__ */ new Set();
+  started = false;
+  anchor = null;
+  initialFocus(index) {
+    if (this.started || !index.machineById.size) return null;
+    this.started = true;
+    let focus2;
+    for (const body of index.orderedBodies) {
+      if (body.status !== "blocked" && body.status !== "working" || isHostUnavailable(body, index))
+        continue;
+      const parent = index.bodyById.get(body.rootPlanetId) ?? body;
+      this.reveal({ kind: "body", bodyId: parent.id }, index);
+      if (!focus2 || focus2.status !== "blocked" && body.status === "blocked") focus2 = body;
+    }
+    if (focus2) {
+      this.anchor = { kind: "body", bodyId: focus2.rootPlanetId };
+      this.cache = null;
+      return this.anchor;
+    }
+    const first = index.machineById.values().next().value;
+    return first ? { kind: "machine", machineId: first.id } : null;
+  }
   toggle(node) {
     if (!node.count) return;
     this.cache = null;
@@ -103942,6 +103963,16 @@ var Branches = class {
     }
     position(roots, 0, 0);
     const forest = { roots, width: span2(roots), height };
+    if (this.anchor) {
+      const path = pathFor(forest, this.anchor, index);
+      const leaf = path.at(-1);
+      if (leaf?.kind === "body") {
+        for (const node of path.slice(0, -1)) {
+          const limit = (node.span - node.w) / 2;
+          node.x = Math.max(node.x - limit, Math.min(node.x + limit, leaf.x + 80));
+        }
+      }
+    }
     this.cache = { index, forest };
     return forest;
   }
@@ -104021,7 +104052,11 @@ function tile2(p, node, selected, activate) {
   const counts = machine ? formatCountNoun(node.count, "system", "systems") : formatCountNoun(node.count, "planet", "planets");
   const detail2 = machine ? formatConnection(node.value.connection, node.value.lastSeenMs, p.nowMs) : formatCountNoun(node.value.moonCount, "moon", "moons");
   const label3 = h_flex153().size_full().items_center().px(zoom < 0.5 ? SPACE.s2 : SPACE.s8).gap(SPACE.s6).child(image24(source).size(size2).flex_none());
-  if (zoom < 0.32) return label3.justify_center();
+  if (zoom < 0.32)
+    return label3.justify_center().when(
+      node.value.attentionCount > 0,
+      (el) => el.child(div211().text_color(t.attentionBeacon).text_size(TEXT_SIZE.subhead).child("!"))
+    );
   const count = node.value.attentionCount;
   const activity = machine ? count > 0 && node.value.connection === "connected" ? `! ${formatCountNoun(count, "request", "requests")}` : detail2 : formatSystemActivityLine({
     attentionCount: count,
@@ -104031,15 +104066,15 @@ function tile2(p, node, selected, activate) {
     machineConnection: p.index.machineById.get(node.value.machineId)?.connection ?? "unknown"
   });
   const info = v_flex153().min_w(SPACE.s0).flex_1().gap(SPACE.s3).child(
-    div211().truncate().text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.titleSm * zoom)).child(name)
+    div211().truncate().text_size(Math.max(TEXT_SIZE.subhead, TEXT_SIZE.titleSm * zoom)).child(name)
   );
-  if (zoom >= 0.57)
+  if (zoom >= 0.8)
     info.child(
       div211().truncate().text_size(TEXT_SIZE.caption * Math.min(1.25, Math.max(zoom, 0.9))).text_color(t.textMuted).child(machine ? counts : `${counts} · ${detail2}`)
     );
-  if (zoom >= 0.8)
+  if (zoom >= 0.44 || count > 0)
     info.child(
-      div211().truncate().text_size(TEXT_SIZE.caption * zoom).text_color(count > 0 ? t.blocked : t.textMuted).child(activity)
+      div211().truncate().text_size(Math.max(TEXT_SIZE.body, TEXT_SIZE.caption * zoom)).text_color(count > 0 ? t.blocked : t.textMuted).child(activity)
     );
   label3.child(info);
   if (node.count)
@@ -104120,7 +104155,9 @@ function family(p, parent, selected, z) {
     const label3 = `${moon.label} · ${info.label}`;
     frame3.child(
       onPressClick(
-        h_flex153().absolute().right(SPACE.s0).top((slot - count * side) / 2 + i * side).size(side).justify_center().items_center().id(`tree-moon-${moon.id}`).accessibility_label(label3).tooltip(label3).border(RULE.hairline).border_color(selected === moon ? p.t.cyan : p.t.hairline).cursor_pointer().hover((el) => el.bg(p.t.hoverBg).border_color(p.t.cyanMuted)),
+        h_flex153().absolute().right(SPACE.s0).top((slot - count * side) / 2 + i * side).size(side).justify_center().items_center().id(`tree-moon-${moon.id}`).accessibility_label(label3).tooltip(label3).border(RULE.hairline).border_color(
+          selected === moon ? p.t.cyan : moon.status === "blocked" && !isHostUnavailable(moon, p.index) ? p.t.attentionBeacon : p.t.hairline
+        ).cursor_pointer().hover((el) => el.bg(p.t.hoverBg).border_color(p.t.cyanMuted)),
         `tree-moon-${moon.id}`,
         (_, cx) => {
           if (!p.camera.dragged) p.select({ kind: "body", bodyId: moon.id }, cx);
@@ -104139,12 +104176,22 @@ var TreeView = class {
     const canvas = div212().relative().size_full().overflow_hidden();
     if (!index.machineById.size)
       return canvas.child(emptyState(p.t, { variant: "box", title: "No machines reported" }));
-    if (reveal) this.branches.reveal(reveal, index);
+    const initial = this.branches.initialFocus(index);
+    if (reveal && reveal.kind !== "machine") this.branches.reveal(reveal, index);
     const forest = this.branches.layout(index);
     camera.fit(0, 0, forest.width, forest.height);
     const path = pathFor(forest, reveal ?? p.selection, index);
     const selected = path.at(-1);
     if (reveal && selected) frame2(p, selected);
+    else if (initial) {
+      const node = pathFor(forest, initial, index).at(-1);
+      if (node && (node.kind === "body" || camera.zoom < 0.8)) {
+        const pose = frameFor(node, p.canvasWidth, p.canvasHeight);
+        const zoom = p.canvasWidth > 800 ? Math.min(0.9, pose.zoom) : pose.zoom;
+        const offset = p.canvasWidth > 800 ? Math.min(160, p.canvasWidth * 0.14) : 0;
+        camera.set(p.canvasWidth / 2 - offset - node.x * zoom, pose.y, zoom);
+      }
+    }
     const activate = (node, cx) => {
       if (node.count) {
         this.branches.toggle(node);

@@ -17,12 +17,22 @@ export class TreeView {
     const canvas = div().relative().size_full().overflow_hidden();
     if (!index.machineById.size)
       return canvas.child(emptyState(p.t, { variant: 'box', title: 'No machines reported' }));
-    if (reveal) this.branches.reveal(reveal, index);
+    const initial = this.branches.initialFocus(index);
+    if (reveal && reveal.kind !== 'machine') this.branches.reveal(reveal, index);
     const forest = this.branches.layout(index);
     camera.fit(0, 0, forest.width, forest.height);
     const path = pathFor(forest, reveal ?? p.selection, index);
     const selected = path.at(-1);
     if (reveal && selected) frame(p, selected);
+    else if (initial) {
+      const node = pathFor(forest, initial, index).at(-1);
+      if (node && (node.kind === 'body' || camera.zoom < 0.8)) {
+        const pose = frameFor(node, p.canvasWidth, p.canvasHeight);
+        const zoom = p.canvasWidth > 800 ? Math.min(0.9, pose.zoom) : pose.zoom;
+        const offset = p.canvasWidth > 800 ? Math.min(160, p.canvasWidth * 0.14) : 0;
+        camera.set(p.canvasWidth / 2 - offset - node.x * zoom, pose.y, zoom);
+      }
+    }
 
     const activate = (node: Branch, cx: Context) => {
       if (node.count) {
