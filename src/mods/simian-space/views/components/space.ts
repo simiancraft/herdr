@@ -93,18 +93,20 @@ export function spaceEntries(
             return stack()
               .child(controls)
               .child(
-                row().children(
-                  [32, 96, 256].map((size) =>
-                    sample(
-                      `size-${size}`,
-                      size,
-                      `${size} px`,
-                      0,
-                      40,
-                      size === 256 && turning && moving(ctx),
+                row()
+                  .items_end()
+                  .children(
+                    [32, 96, 256].map((size) =>
+                      sample(
+                        `size-${size}`,
+                        size,
+                        `${size} px`,
+                        0,
+                        40,
+                        size === 256 && turning && moving(ctx),
+                      ),
                     ),
                   ),
-                ),
               );
           },
         },
@@ -163,6 +165,7 @@ export function spaceEntries(
           render(ctx) {
             const t = uiTokens();
             return stack()
+              .items_start()
               .child(
                 ctx.reducedMotion
                   ? div().child('Motion off')

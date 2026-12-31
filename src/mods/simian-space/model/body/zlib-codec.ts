@@ -233,7 +233,7 @@ export function recordCachedFallback(): void {
   }
 }
 
-/** Formats a compact one-line status string for the Debug screen. */
+/** Formats a compact one-line status string for encoder diagnostics. */
 export function formatPngEncoderSummary(diag: PngEncoderDiagnostics): string {
   const parts = diag.probes.map((p) => {
     const out = p.bytesOut === null ? 'err' : `${p.bytesOut}B`;

@@ -1,5 +1,5 @@
 /**
- * Golden full-tree hashes for every render-budget scene (all 41 scenes).
+ * Golden full-tree hashes for every render-budget scene (all 34 scenes).
  *
  * Captures a deterministic SHA-256 digest of the complete recorded element tree for each
  * scene (every node, text, tooltip, id, handler registration, builder call + argument,
@@ -129,10 +129,6 @@ function hashRecordedTree(root: unknown): string {
 }
 
 const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
-  [
-    'Debug screen: Identities (10 pairs, 1280px)',
-    '3cdf5633d116be922e47c7aea00ea6fc0e91a0de177fd8c1bd16ca93d82d178e',
-  ],
   [
     'Live narrow Universe workspace (870x535)',
     '759ac93a713deaa942a485ca47d30bf167ff9107ffa65edd1f08ed4933008b00',
@@ -266,33 +262,9 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
     'Events tab compact (650px, 50 rows)',
     'ba77bf488fb490a7ca60a18cc72c6c8898cbb81694ce6e519bab43b9f32477db',
   ],
-  [
-    'Debug screen: SVG planet (256/96/32 px, 1280px)',
-    '82d6a5fa7b2dcbe767b523e8e4e6abc333e9abfbf90505d0bebfd6ecbe9fe03b',
-  ],
-  [
-    'Debug screen: Motion & Orbits (6 moons, 1280px)',
-    'ccb829450f5a2774b39aa38854cd4a0774c3f03c39e3c89729161039092db106',
-  ],
-  [
-    'Debug screen: Stress 20 bodies (1280px)',
-    'df6df4bca3ca7f30d08cfa48f873db5c4aef77b7edfc94096a114bc0da17afee',
-  ],
-  [
-    'Debug screen: Live sphere (256 px, 1280px)',
-    'a51d74bf78e9ac8cf0a6ca61a2440d7f6628a257f146d1d61d2973811befbf31',
-  ],
-  [
-    'Debug screen: Turning (256/96/32 px, 1280px)',
-    'db7b596ad5e1f4512e0de6df6215f4d85c3c46bac21f25aca4337a8ab98a70a9',
-  ],
-  [
-    'Gallery: generatedBody variants',
-    '9ca19beaeecb144b83a4f43d49e82c7cfd171fa6718494aeb6a7d04331673ad3',
-  ],
 ]);
 
-describe('golden element-tree hashes (all 41 budget scenes)', () => {
+describe('golden element-tree hashes (all 34 budget scenes)', () => {
   test('every budget scene has a recorded golden hash', () => {
     expect(GOLDEN_HASHES.size).toBe(ALL_BUDGET_SCENES.length);
   });
