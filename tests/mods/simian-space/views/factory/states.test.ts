@@ -362,6 +362,10 @@ describe('Factory load states and board settings form', () => {
       findById(root, 'nav-factories')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
 
+      expect(collectText(root)).toContain(
+        'A factory is a read-only view of a GitHub Projects board.',
+      );
+      expect(collectText(root)).toContain('+ Add factory');
       findById(root, 'registration-open')?.onClick?.({ click_count: 1 }, cx);
       await new Promise((r) => setTimeout(r, 0));
       expect(findById(view.render(), 'registration-field')).not.toBeNull();
@@ -400,4 +404,43 @@ describe('Factory load states and board settings form', () => {
 
 afterEach(() => {
   resetHerdrMock();
+});
+
+test('paused registrations offer a route to Resume instead of a first board', async () => {
+  const { LiveFactories } = await importMod<{
+    LiveFactories: new () => { update(entries: unknown[]): void; allPaused: boolean };
+  }>('runtime/live-factories.ts');
+  const { renderRegistration } = await importMod<{
+    renderRegistration: (...args: unknown[]) => RecordedNode;
+  }>('runtime/registration-view.ts');
+  const live = new LiveFactories();
+  live.update([]);
+  expect(live.allPaused).toBe(false);
+  live.update([
+    {
+      id: 'f-test',
+      machine: null,
+      name: 'Test',
+      url: 'https://github.com/orgs/example/projects/2',
+      paused: true,
+    },
+  ]);
+  expect(live.allPaused).toBe(true);
+  let opened = false;
+  const root = renderRegistration(
+    uiTokens(),
+    live,
+    buildDemoSnapshot(12000),
+    null,
+    undefined,
+    () => {},
+    12000,
+    () => {
+      opened = true;
+    },
+  );
+  expect(collectText(root)).toContain('All factories are paused');
+  expect(collectText(root)).not.toContain('+ Add factory');
+  findById(root, 'registration-open')?.onClick?.({ click_count: 1 }, makeFakeContext());
+  expect(opened).toBe(true);
 });

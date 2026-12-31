@@ -389,7 +389,7 @@ describe('Settings screen and sections', () => {
       await new Promise((r) => setTimeout(r, 20));
       let root = view.render();
 
-      // 1. Agents tab shows the clickable "Token numbers are off. Switch on in Settings" line above the list,
+      // 1. Agents tab shows the clickable "Read session records" line above the list,
       //    and carousel tiles show "Off" as a non-clickable word.
       const banner = findById(root, 'agents-usage-off-link');
       expect(banner).not.toBeNull();

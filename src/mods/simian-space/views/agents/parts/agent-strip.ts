@@ -15,7 +15,7 @@ import {
   TERMINAL_AGE_TOOLTIP,
 } from '../../../model/format/agent.ts';
 import { formatAge, formatShortAge } from '../../../model/format/time.ts';
-import { usageSummary, usageText } from '../../../model/format/usage.ts';
+import { AGENT_USAGE_OFF_TOOLTIP, usageSummary, usageText } from '../../../model/format/usage.ts';
 import { STATUS_PRESENTATION } from '../../../model/presentation.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
@@ -317,7 +317,7 @@ function renderTile(
   )
     .gap(SPACE.s5)
     .children([
-      ...(off ? [metric(t, visible, '◔', 'Off', t.textDim, 'Token numbers are off')] : []),
+      ...(off ? [metric(t, visible, '◔', 'Off', t.textDim, AGENT_USAGE_OFF_TOOLTIP)] : []),
       metric(t, visible, '◷', age, t.text, ageTip),
       metric(t, visible, '◌', String(moons.length), t.textMuted, 'Direct helpers'),
     ]);

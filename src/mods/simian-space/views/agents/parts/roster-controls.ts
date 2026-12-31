@@ -1,6 +1,16 @@
 import { h_flex, type VirtualListScrollHandle, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
-import { compactSortWidth, rosterToolbar } from '../../../model/focus/roster-controls.ts';
+import { renderTriggerMenu } from '../../../../../lib/simian-herdr-ui/components/trigger-menu/trigger-menu.ts';
+import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
+import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import {
+  compactSortWidth,
+  directionLabel,
+  orderKeys,
+  orders,
+  rosterToolbar,
+} from '../../../model/focus/roster-controls.ts';
+import type { AgentStatus } from '../../../model/types.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { AgentRosterView } from '../roster-view.ts';
@@ -12,6 +22,8 @@ export function rosterControls(
   handle: VirtualListScrollHandle | null,
   focused: string | null,
   enabled: boolean,
+  first?: AgentStatus,
+  reducedMotion?: boolean,
 ): NativeElement {
   const mode = h_flex().gap(SPACE.s2).items_center();
   const sort = h_flex().items_center().gap(SPACE.s3);
@@ -25,18 +37,38 @@ export function rosterControls(
   const indicator = view.order === 'priority' ? '' : view.descending ? ' ↓' : ' ↑';
   for (const item of rosterToolbar(width, view.order, enabled)) {
     const interval = item.id.startsWith('flow-range-');
+    if (item.control === 'next') {
+      sort.child(
+        renderTriggerMenu(
+          { skin: SIMIAN_SPACE_SKIN, tokens: simianSpaceTokens(), reducedMotion },
+          {
+            id: item.id,
+            triggerLabel: item.label,
+            anchor: 'top_left',
+            focused: item.id === focused,
+            density: 'compact',
+            menuAriaLabel: 'Sort agents by',
+            open: view.sortCursor !== null,
+            onOpenChange: (open) => {
+              view.sortCursor = open ? view.order : null;
+            },
+            items: orderKeys(enabled).map((key) => ({
+              id: key,
+              label: orders[key],
+              glyph: view.order === key ? '●' : '○',
+              focused: view.sortCursor === key,
+              onAction: () => view.activate(key, handle),
+            })),
+          },
+        ),
+      );
+      continue;
+    }
     const active =
-      (item.control === 'next' && view.sortCursor !== null) ||
-      item.control === view.range ||
-      item.control === view.order ||
-      item.control === view.layout;
+      item.control === view.range || item.control === view.order || item.control === view.layout;
     const label =
       item.control === 'reverse'
-        ? view.order === 'priority'
-          ? 'Pinned first'
-          : view.descending
-            ? 'High first ↓'
-            : 'Low first ↑'
+        ? directionLabel(view.order, view.descending, first) + indicator
         : item.label + (active && !interval && !item.mode ? indicator : '');
     const group = interval ? ranges : item.mode ? mode : sort;
     group.child(

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { agentIdentity } from '../../../../../src/mods/simian-space/model/body/agent-worlds.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
+import { directionLabel } from '../../../../../src/mods/simian-space/model/focus/roster-controls.ts';
 import {
   usageSummary,
   usageText,
@@ -44,19 +45,21 @@ const index = indexSnapshot({ ...demo, bodies });
 test('sort orders keep missing values last and preserve the source and other views', () => {
   const state = new AgentRosterView();
   const other = new AgentRosterView();
+  expect(directionLabel('priority', false)).toBe('Pinned first');
+  expect(state.project(index).orderedBodies[0]).toBe(index.orderedBodies[0]);
   for (const key of ['status', 'type', 'provider', 'model'] as const) {
     state.sort(key);
-    expect(state.project(index).orderedBodies.map((b) => b.software)).toEqual([
-      'Claude',
-      'Codex',
-      null,
-    ]);
+    const ascending = state.project(index).orderedBodies;
+    expect(directionLabel(key, state.descending, ascending[0]?.status)).toBe(
+      key === 'status' ? 'Working first' : 'A to Z',
+    );
+    expect(ascending.map((b) => b.software)).toEqual(['Claude', 'Codex', null]);
     state.sort(key);
-    expect(state.project(index).orderedBodies.map((b) => b.software)).toEqual([
-      'Codex',
-      'Claude',
-      null,
-    ]);
+    const descending = state.project(index).orderedBodies;
+    expect(directionLabel(key, state.descending, descending[0]?.status)).toBe(
+      key === 'status' ? 'Idle first' : 'Z to A',
+    );
+    expect(descending.map((b) => b.software)).toEqual(['Codex', 'Claude', null]);
   }
   state.sort('provider');
   const resolved = state.project(index, (b) =>
@@ -96,10 +99,10 @@ test('tiles and list switch independently of sorting, retain provider marks, and
           : renderAgentStrip({ ...props, tiles: state.layout === 'tiles' }),
     });
   const compact = () => renderAgentsTab({ ...props, canvasWidth: 420 });
-  findById(compact(), 'agents-sort-next')?.onClick?.({ click_count: 1 }, cx);
+  findById(compact(), 'agents-sort-next-trigger')?.onClick?.({ click_count: 1 }, cx);
   expect(state.sortCursor).toBe('priority');
   expect(state.order).toBe('priority');
-  findById(compact(), 'agents-order-menu-item-provider')?.onClick?.({ click_count: 1 }, cx);
+  findById(compact(), 'agents-sort-next-menu-item-provider')?.onClick?.({ click_count: 1 }, cx);
   expect(state.order as string).toBe('provider');
   expect(state.sortCursor).toBeNull();
   state.sort('priority');
@@ -152,6 +155,7 @@ test('flow sorts observed totals in either direction and keeps missing history l
         const data = view.flow(body);
         return key === 'turns' ? data.finishedTurns : data.waitingSeconds;
       });
+      expect(directionLabel(key, view.descending)).toBe(sign === -1 ? 'High first' : 'Low first');
       expect(values.at(-1)).toBeNull();
       expect(values).toEqual(
         [...values].sort((a, b) =>
@@ -196,11 +200,17 @@ test('Tokens sums Read and Written. Context sorts by share and missing values st
   const view = new AgentRosterView();
   const ids = () => view.project(sample).orderedBodies.map((b) => b.id);
   view.sort('tokens');
+  expect(directionLabel(view.order, view.descending)).toBe('High first');
   expect(ids()).toEqual(['high', 'full', 'none']);
   view.sort('tokens');
+  expect(directionLabel(view.order, view.descending)).toBe('Low first');
   expect(ids()).toEqual(['full', 'high', 'none']);
   view.sort('context');
+  expect(directionLabel(view.order, view.descending)).toBe('High first');
   expect(ids()).toEqual(['full', 'high', 'none']);
+  view.sort('context');
+  expect(directionLabel(view.order, view.descending)).toBe('Low first');
+  expect(ids()).toEqual(['high', 'full', 'none']);
   const summary = usageSummary(sample.orderedBodies);
   expect(summary.peak).toBe(38000);
   expect(summary.highest?.id).toBe('high');

@@ -38,6 +38,9 @@ export class FactorySettings {
     this.sync = sync;
   }
 
+  get allPaused() {
+    return this.live.allPaused;
+  }
   guideCount: number | null = null;
   private guideRequest = 0;
   private showingGuide = false;

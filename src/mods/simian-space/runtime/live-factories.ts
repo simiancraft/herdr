@@ -13,6 +13,7 @@ type Row = ReturnType<RegisteredBoards['snapshot']>['rows'][number];
 
 /** A visit owns its outstanding reads. Switching tabs or entering Demo invalidates the visit. */
 export class LiveFactories {
+  allPaused = false;
   factories: Factory[] | null = null;
   state: FactoryLoadState = { kind: 'never-loaded' };
   cacheNotice: string | null = null;
@@ -50,6 +51,7 @@ export class LiveFactories {
   update(entries: readonly Registration[]) {
     this.initialized = true;
     this.notice = null;
+    this.allPaused = entries.length > 0 && entries.every((entry) => entry.paused);
     this.boards.update(entries.filter((e) => !e.paused));
     this.publish();
   }
