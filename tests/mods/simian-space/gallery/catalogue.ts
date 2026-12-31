@@ -5,6 +5,7 @@
  * has a one-to-one entry here exercising its visual variants and axes with fictional fixtures.
  */
 
+import type { WorldPictures } from '../../../../src/mods/simian-space/bodies/spatial.ts';
 import {
   ART,
   ICONS,
@@ -133,6 +134,18 @@ const { virtualList } = (await import(
 )) as unknown as { virtualList: OptionsOnlyFn };
 
 // Tier 2: bodies/ primitives
+const { drawWorld } = (await import(
+  '../../../../src/mods/simian-space/bodies/spatial.ts'
+)) as unknown as {
+  drawWorld: (
+    worlds: WorldPictures,
+    body: Body,
+    size: number,
+    tokens: GalleryTokens,
+    zone: string,
+    animated: boolean,
+  ) => RecordedNode;
+};
 const { galaxyBody } = (await import(
   '../../../../src/mods/simian-space/bodies/galaxy.ts'
 )) as unknown as { galaxyBody: TokenFn };
@@ -376,6 +389,8 @@ const errorMoon = makeGalleryBody({
   rootPlanetId: blockedPlanet.id,
   status: 'error',
 });
+
+const galleryWorlds: WorldPictures = { lookup: (body) => ({ path: planetArtPath(body.id) }) };
 
 const sampleVirtualItems = ['alpha', 'beta', 'gamma'] as const;
 
@@ -1439,6 +1454,33 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
   },
 
   // Tier 2: bodies/
+  {
+    file: 'bodies/spatial.ts',
+    tier: 'bodies',
+    name: 'drawWorld',
+    variants: [
+      {
+        label: 'delegating planet',
+        render: (tokens) => drawWorld(galleryWorlds, blockedPlanet, 96, tokens, 'gallery', false),
+      },
+      {
+        label: 'small moon',
+        render: (tokens) => drawWorld(galleryWorlds, workingMoon, 32, tokens, 'gallery', false),
+      },
+      {
+        label: 'awaiting surface',
+        render: (tokens) =>
+          drawWorld(
+            { lookup: () => ({ path: undefined }) },
+            workingPlanet,
+            96,
+            tokens,
+            'gallery',
+            false,
+          ),
+      },
+    ],
+  },
   {
     file: 'bodies/galaxy.ts',
     tier: 'bodies',

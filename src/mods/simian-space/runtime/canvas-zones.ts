@@ -24,6 +24,7 @@ import { renderUniverseCanvas } from '../views/universe/index.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
 import type { ComponentsController } from './components-controller.ts';
 import type { DebugController } from './debug-controller.ts';
+import type { Explorer } from './explorer.ts';
 import type { SnapshotStore } from './snapshot-store.ts';
 import type { ViewHandles } from './view-handles.ts';
 
@@ -141,6 +142,7 @@ export function renderActiveCanvasZone(
     browseAgent: (id: string) => void;
     handles: ViewHandles;
     snapshots: SnapshotStore;
+    explorer?: Explorer;
     agentWorlds?: AgentWorlds;
     agentsView?: AgentRosterView;
     debug: DebugController;
@@ -152,8 +154,9 @@ export function renderActiveCanvasZone(
   const cam = cameraFields(nav.camera);
 
   switch (cam.tab) {
-    case 'universe':
-      return renderUniverseCanvas({
+    case 'universe': {
+      const show = deps.explorer ? deps.explorer.render.bind(deps.explorer) : renderUniverseCanvas;
+      return show({
         canvasWidth: budget.canvasWidth,
         canvasHeight: budget.canvasHeight,
         expandedLists: frame.expandedSet,
@@ -171,7 +174,7 @@ export function renderActiveCanvasZone(
         nowMs,
         handlers: deps.handlers.universe,
       });
-
+    }
     case 'factories':
       if (showsFactoryOverview(snapshot, cam.tab, cam.factoryId)) {
         return renderFactoryOverview(

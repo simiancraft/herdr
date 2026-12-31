@@ -26,6 +26,7 @@ import {
 } from './runtime/canvas-zones.ts';
 import { ComponentsController } from './runtime/components-controller.ts';
 import { DebugController } from './runtime/debug-controller.ts';
+import { Explorer } from './runtime/explorer.ts';
 import { FocusController } from './runtime/focus-controller.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
@@ -64,6 +65,10 @@ export default class SimianSpace extends View {
   private readonly handles = new ViewHandles();
   private readonly agentsView = new AgentRosterView();
   private readonly worlds = new AgentWorlds();
+  private readonly explorer = new Explorer(this.worlds, (target, cx) => {
+    if (target.kind === 'body') this.dispatch({ type: 'select-body', bodyId: target.bodyId }, cx);
+    if (target.kind === 'none') this.dispatch({ type: 'close-inspector' }, cx);
+  });
   private readonly debug = new DebugController();
   private readonly components = new ComponentsController();
   private readonly renderMeter = new RenderMeter();
@@ -169,7 +174,7 @@ export default class SimianSpace extends View {
 
     if (!isChecking()) {
       this.factoryLoader.startInit(loaderHost(cx));
-      if (initialTab === 'agents') this.worlds.prepare(cx);
+      if (this.showsWorlds()) this.worlds.prepare(cx);
       if (initialTab === 'debug') this.debug.triggerRegen(cx);
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
         this.snapshots.nowMs = Date.now();
@@ -182,7 +187,7 @@ export default class SimianSpace extends View {
         if (!isWindowVisible()) return;
         this.focus.syncOwnership(tickCx);
         this.skies.flush(tickCx);
-        if (cameraFields(this.nav.camera).tab === 'agents') this.worlds.flush(tickCx);
+        if (this.showsWorlds()) this.worlds.flush(tickCx);
       });
     }
   }
@@ -193,12 +198,17 @@ export default class SimianSpace extends View {
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
     this.skies.close();
+    this.explorer.close();
     this.worlds.close();
     this.debug.close();
     this.components.close();
     this.factoryLoader.close();
     this.focus.close();
     this.handles.close();
+  }
+
+  private showsWorlds(nav: NavState = this.nav) {
+    return nav.camera.tab === 'agents' || (nav.camera.tab === 'universe' && this.explorer.isTree());
   }
 
   private currentData() {
@@ -222,14 +232,16 @@ export default class SimianSpace extends View {
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
+    if (prev.demoMode !== next.demoMode) this.explorer.resetData();
+    if (
+      next.camera.tab === 'universe' &&
+      prev.camera !== next.camera &&
+      next.camera.scale !== 'all'
+    )
+      this.explorer.cards();
     if (next.laneFilter !== prev.laneFilter) this.handles.syncFilter(next.laneFilter);
     this.handles.syncScroll(prev, next, snapshot, index);
-    if (
-      cameraFields(next.camera).tab === 'agents' &&
-      cameraFields(prev.camera).tab !== 'agents' &&
-      !isChecking()
-    )
-      this.worlds.prepare(cx);
+    if (this.showsWorlds(next) && !this.showsWorlds(prev) && !isChecking()) this.worlds.prepare(cx);
     if (
       cameraFields(prev.camera).tab === 'components' &&
       cameraFields(next.camera).tab !== 'components'
@@ -308,10 +320,7 @@ export default class SimianSpace extends View {
       nowMs: this.snapshots.nowMs,
     });
     const activeTab = cameraFields(this.nav.camera).tab;
-    this.worlds.turning.begin(
-      activeTab === 'agents' && !this.nav.reducedMotion,
-      activeTab === 'agents',
-    );
+    this.worlds.turning.begin(this.showsWorlds() && !this.nav.reducedMotion, this.showsWorlds());
     const focusPath = this.focus.buildPath(frame);
     this.focus.syncForRender(focusPath, activeTab);
     const rootHandle = this.focus.getRootHandle();
@@ -342,6 +351,7 @@ export default class SimianSpace extends View {
       browseAgent: (id) => this.focus.adoptPointer('canvas:agents-roster', id),
       handles: this.handles,
       snapshots: this.snapshots,
+      explorer: this.explorer,
       agentWorlds: this.worlds,
       agentsView: this.agentsView,
       debug: this.debug,

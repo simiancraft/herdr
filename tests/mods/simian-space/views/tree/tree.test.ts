@@ -1,0 +1,189 @@
+import { describe, expect, test } from 'bun:test';
+import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
+import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
+import type { Body, SelectionTarget } from '../../../../../src/mods/simian-space/model/types.ts';
+import {
+  Branches,
+  frameFor,
+  pathFor,
+} from '../../../../../src/mods/simian-space/views/tree/branches.ts';
+import {
+  collectText,
+  createNode,
+  findById,
+  importMod,
+  installKitStandin,
+  makeFakeContext,
+  type RecordedNode,
+} from '../../kit-standin.ts';
+
+await installKitStandin();
+
+const { uiTokens } = await importMod<{ uiTokens: () => unknown }>('ui/tokens.ts');
+const { TreeView } = await importMod<{
+  TreeView: new () => { render(p: Record<string, unknown>): RecordedNode };
+}>('views/tree/index.ts');
+const nowMs = 1_760_000_000_000;
+const snapshot = buildDemoSnapshot(nowMs);
+const index = indexSnapshot(snapshot);
+const navigation: SelectionTarget = { kind: 'system', systemId: 'sys-nav' };
+const architect: SelectionTarget = { kind: 'body', bodyId: 'planet-arch' };
+
+describe('Tree canvas', () => {
+  test('can open siblings and separate roots together, then fold and reopen without overlap or lost choices', () => {
+    const tree = new Branches();
+    for (const system of snapshot.systems)
+      tree.reveal({ kind: 'system', systemId: system.id }, index);
+    const expanded = tree.layout(index);
+    const machines = expanded.roots;
+    const systems = machines.flatMap((m) => m.children);
+    const planets = systems.flatMap((s) => s.children);
+    expect(systems).toHaveLength(snapshot.systems.length);
+    expect(planets).toHaveLength(snapshot.bodies.filter((body) => body.role === 'planet').length);
+    for (const row of [machines, systems, planets]) {
+      let right = -1;
+      for (const node of row) {
+        expect(node.x - node.w / 2).toBeGreaterThan(right);
+        right = node.x + node.w / 2;
+        for (const child of node.children) {
+          expect(child.y).toBeGreaterThan(node.y + node.h);
+          expect(Math.abs(child.x - node.x) + child.w / 2).toBeLessThanOrEqual(node.span / 2);
+        }
+      }
+      expect(right).toBeLessThanOrEqual(expanded.width);
+    }
+    const first = machines[0];
+    if (!first) throw new Error('missing root');
+    tree.toggle(first);
+    expect(tree.layout(index).roots[0]?.children).toHaveLength(0);
+    expect(tree.layout(index).roots[1]?.children.length).toBeGreaterThan(0);
+    tree.toggle(first);
+    expect(tree.layout(index)).toEqual(expanded);
+  });
+
+  test('revealing a helper opens its planet and retains a readable frame for the branch', () => {
+    const tree = new Branches();
+    const moon: SelectionTarget = { kind: 'body', bodyId: 'moon-schema' };
+    tree.reveal(moon, index);
+    const forest = tree.layout(index);
+    const path = pathFor(forest, moon, index);
+    expect(path.map((node) => node.value.id)).toEqual(['mach-orbital', 'sys-nav', 'planet-arch']);
+    const parent = path[1];
+    if (!parent) throw new Error('missing system');
+    const desktop = frameFor(parent, 1000, 720);
+    expect(desktop.zoom).toBe(1);
+    expect(desktop.y).toBeGreaterThanOrEqual(44);
+    expect(desktop.y + forest.height).toBeLessThanOrEqual(720 - 44);
+    const small = frameFor(parent, 460, 488);
+    expect(small.zoom).toBeGreaterThan(0.7);
+    expect(small.y + parent.y * small.zoom).toBeGreaterThanOrEqual(44);
+    expect(small.y + forest.height * small.zoom).toBeLessThanOrEqual(488 - 44);
+  });
+
+  test('drag suppresses clicks, and selecting tiles preserves ancestors and offers a return to Universe', () => {
+    const { props, draw, click, peeked, shown } = harness();
+    const machine = 'tree-machine-mach-orbital';
+    expect(findById(draw(), 'tree-system-sys-nav')).toBeNull();
+    props.camera.dragged = true;
+    click(machine);
+    expect(props.selection.kind).toBe('none');
+    props.camera.dragged = false;
+    click(machine);
+    click('tree-system-sys-nav');
+    expect(props.selection).toEqual(navigation);
+    const text = collectText(draw());
+    expect(text).toContain('Architect');
+    expect(text).toContain('CTX');
+    expect(findById(draw(), machine)).not.toBeNull();
+    click('tree-peek-planet-arch');
+    expect(peeked).toEqual(['planet-arch']);
+    expect(props.selection).toEqual(navigation);
+    click('tree-body-planet-arch');
+    expect(props.selection).toEqual(architect);
+    click('tree-in-universe');
+    expect(shown).toEqual([architect]);
+    click(`${machine}-crumb`);
+    expect(props.selection).toEqual({ kind: 'machine', machineId: 'mach-orbital' });
+    expect(findById(draw(), 'tree-system-sys-nav')).not.toBeNull();
+  });
+
+  test('moon readouts, Peek, and the highlighted parent breadcrumb track the same selection', () => {
+    const { props, draw, click, peeked, shown } = harness();
+    props.reveal = navigation;
+    draw();
+    props.reveal = null;
+    click('tree-moon-moon-schema');
+    expect(props.selection).toEqual({ kind: 'body', bodyId: 'moon-schema' });
+    const panel = draw();
+    expect(collectText(panel)).toContain('☾ Schema Check');
+    expect(findById(panel, 'tree-peek-planet-arch')).toBeNull();
+    click('tree-peek-moon-schema');
+    expect(peeked).toEqual(['moon-schema']);
+    click('tree-in-universe');
+    expect(shown).toEqual([props.selection]);
+    click('tree-body-planet-arch-crumb');
+    expect(props.selection).toEqual(architect);
+    props.canPeek = () => false;
+    expect(findById(draw(), 'tree-peek-planet-arch')).toBeNull();
+  });
+
+  test('cross-view reveal frames the selected target once, and panning culls planet draws', () => {
+    const { props, draw, drawn } = harness();
+    props.reveal = architect;
+    props.selection = architect;
+    draw();
+    expect(drawn).toContain('planet-arch');
+    drawn.length = 0;
+    props.reveal = null;
+    props.camera.x = -1e6;
+    draw();
+    expect(drawn).toHaveLength(0);
+    expect(props.camera.x).toBe(-1e6);
+  });
+});
+
+function harness() {
+  const view = new TreeView();
+  const peeked: string[] = [];
+  const shown: SelectionTarget[] = [];
+  const drawn: string[] = [];
+  const props = {
+    canvasWidth: 1080,
+    canvasHeight: 740,
+    t: uiTokens(),
+    index,
+    snapshot,
+    nowMs,
+    reducedMotion: true,
+    camera: {
+      x: 0,
+      y: 60,
+      zoom: 1,
+      dragged: false,
+      fit() {},
+      set(x: number, y: number, zoom: number) {
+        Object.assign(this, { x, y, zoom });
+      },
+    },
+    reveal: null as SelectionTarget | null,
+    selection: { kind: 'none' } as SelectionTarget,
+    select: (target: SelectionTarget) => {
+      props.selection = target;
+    },
+    canPeek: () => true,
+    peek: (body: Body) => peeked.push(body.id),
+    showOther: (target: SelectionTarget) => shown.push(target),
+    planet: (body: Body) => {
+      drawn.push(body.id);
+      return createNode('div');
+    },
+    orbitPhase: () => 0,
+  };
+  const draw = () => view.render(props);
+  const click = (id: string) => {
+    const element = findById(draw(), id);
+    if (!element?.onClick) throw new Error(`Expected clickable ${id}`);
+    element.onClick({ click_count: 1 }, makeFakeContext());
+  };
+  return { props, draw, click, peeked, shown, drawn };
+}
