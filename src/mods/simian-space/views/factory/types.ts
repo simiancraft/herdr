@@ -43,6 +43,8 @@ export interface FactoryViewHandlers {
 
 export interface FactoryViewProps {
   registered?: boolean;
+  unavailableFor?: string | null;
+  toggleUnavailable?: (id: string, cx: Context) => void;
   t: UiTokens;
   loadState: FactoryLoadState;
   configNotice?: string | null | undefined;

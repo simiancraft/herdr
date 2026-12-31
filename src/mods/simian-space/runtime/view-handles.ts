@@ -20,6 +20,7 @@ export class ViewHandles {
   laneSearchInput: InputState | null = null;
   boardUrlInput: InputState | null = null;
   inspectorScroll: ScrollHandle | null = null;
+  unavailableFor: string | null = null;
   factoryScroll: ScrollHandle | null = null;
   bandScroll: ScrollHandle | null = null;
   private bandIndex = -1;

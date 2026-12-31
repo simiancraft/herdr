@@ -241,35 +241,34 @@ describe('Factory canvas behavioral tests', () => {
     );
     const snap: SimianSpaceSnapshot = { ...emptyLive, factories: [fac] };
 
-    const canvasRoot = renderFactoryCanvas({
-      t,
-      loadState: { kind: 'ready', current: { factory: fac, fetchedAtMs: NOW } },
-      configNotice: null,
-      cacheNotice: null,
-      boardConfigControls: null,
-      index: indexSnapshot(snap),
-      selection: { kind: 'none' },
-      collapsedPhases: new Set(),
-      focusedPhaseId: null,
-      narrowBranch: 'delivery',
-      family: null,
-      canvasWidth: 1368,
-      canvasHeight: 874,
-      nowMs: NOW,
-      handlers: NOOP_FACTORY_HANDLERS,
-    });
+    const renderCanvas = (unavailableFor: string | null) =>
+      renderFactoryCanvas({
+        unavailableFor,
+        t,
+        loadState: { kind: 'ready', current: { factory: fac, fetchedAtMs: NOW } },
+        configNotice: null,
+        cacheNotice: null,
+        boardConfigControls: null,
+        index: indexSnapshot(snap),
+        selection: { kind: 'none' },
+        collapsedPhases: new Set(),
+        focusedPhaseId: null,
+        narrowBranch: 'delivery',
+        family: null,
+        canvasWidth: 1368,
+        canvasHeight: 874,
+        nowMs: NOW,
+        handlers: NOOP_FACTORY_HANDLERS,
+      });
 
-    // 1. Blueprint-only Panel phase shows 'Unavailable' (never 'Empty'), and individual
-    //    blueprint-only station A3 inside Appraisal also shows 'Unavailable' (never 'Empty')
-    const panelHeader = findById(canvasRoot, 'phase-header-phase-panel') as RecordedNode;
-    expect(panelHeader).not.toBeNull();
-    expect(collectText(panelHeader)).toContain('Unavailable');
-    expect(collectText(panelHeader)).not.toContain('Empty');
-
-    const unavailableA3 = findById(canvasRoot, 'station-A3') as RecordedNode;
-    expect(unavailableA3).not.toBeNull();
-    expect(collectText(unavailableA3)).toContain('Unavailable');
-    expect(collectText(unavailableA3)).not.toContain('Empty');
+    const canvasRoot = renderCanvas(null);
+    expect(findById(canvasRoot, 'phase-header-phase-panel')).toBeNull();
+    expect(findById(canvasRoot, 'station-A3')).toBeNull();
+    const row = findById(canvasRoot, 'unavailable-stations') as RecordedNode;
+    expect(collectText(row).join(' ')).toContain('Unavailable stations');
+    const expanded = renderCanvas(fac.id);
+    expect(findById(expanded, 'station-A3')).not.toBeNull();
+    expect(findById(expanded, 'station-P1')).not.toBeNull();
 
     // 2. Empty station A2 renders compact chip with faint hairline outline & Empty tooltip
     const emptyChipA2 = findById(canvasRoot, 'station-A2') as RecordedNode;
