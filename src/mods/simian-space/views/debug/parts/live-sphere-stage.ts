@@ -28,7 +28,7 @@ import { badge } from '../../../ui/badge.ts';
 import { panel } from '../../../ui/panel.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
-import { RADIUS, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
 const STAGE_SLOT_SIZE = 260;
 const STRESS_TILE_SIZE_PX = 32;
@@ -88,8 +88,8 @@ export function renderDebugLiveSphere(props: LiveSphereStageProps): NativeElemen
           .gap(SPACE.s12)
           .items_start()
           .flex_wrap()
-          .child(div().w(PLANET_CARD_W).flex_shrink_0().child(renderPlanetStageCard(props)))
-          .child(div().flex_1().min_w(FLAT_MAP_CARD_MIN_W).child(renderFlatMapCard(props)));
+          .child(renderPlanetStageCard(props).w(PLANET_CARD_W).flex_shrink_0())
+          .child(renderFlatMapCard(props).flex_1().min_w(FLAT_MAP_CARD_MIN_W));
 
   return v_flex()
     .w_full()
@@ -252,6 +252,7 @@ function renderPlanetStageCard(props: LiveSphereStageProps): NativeElement {
 
   return panel(t, {
     surface: 'card',
+    fullWidth: false,
     tone: 'neutral',
     padding: 'md',
     gap: 'compact',
@@ -279,9 +280,7 @@ function renderPlanetStageCard(props: LiveSphereStageProps): NativeElement {
         ),
       div()
         .id('live-sphere-stage-plate')
-        .w(STAGE_SLOT_SIZE)
-        .h(STAGE_SLOT_SIZE)
-        .rounded(RADIUS.none)
+        .size(STAGE_SLOT_SIZE)
         .bg(t.canvasBg)
         .border(RULE.hairline)
         .border_color(t.hairline)
@@ -297,28 +296,23 @@ function renderPlanetStageCard(props: LiveSphereStageProps): NativeElement {
             : div()
                 .id('live-sphere-frame-box')
                 .relative()
-                .w(size)
-                .h(size)
+                .size(size)
                 .when(prevFramePath !== null && prevFramePath !== currFramePath, (el) =>
                   el.child(
                     image(prevFramePath ?? currFramePath)
                       .absolute()
-                      .top(SPACE.s0)
-                      .left(SPACE.s0)
-                      .w(size)
-                      .h(size),
+                      .inset_0()
+                      .size(size),
                   ),
                 )
-                .child(image(currFramePath).absolute().top(SPACE.s0).left(SPACE.s0).w(size).h(size))
+                .child(image(currFramePath).absolute().inset_0().size(size))
                 .when(state.liveGlowEnabled && glowOverlayPath !== null, (el) =>
                   el.child(
                     image(glowOverlayPath ?? '')
                       .id('live-sphere-glow-overlay')
                       .absolute()
-                      .top(SPACE.s0)
-                      .left(SPACE.s0)
-                      .w(size)
-                      .h(size),
+                      .inset_0()
+                      .size(size),
                   ),
                 ),
         ),
@@ -338,6 +332,7 @@ function renderFlatMapCard(props: LiveSphereStageProps): NativeElement {
 
   return panel(t, {
     surface: 'card',
+    fullWidth: false,
     tone: 'neutral',
     padding: 'md',
     gap: 'compact',
@@ -363,7 +358,6 @@ function renderFlatMapCard(props: LiveSphereStageProps): NativeElement {
         .id('live-flat-map-plate')
         .w(FLAT_MAP_W)
         .h(FLAT_MAP_H)
-        .rounded(RADIUS.none)
         .bg(t.canvasBg)
         .border(RULE.hairline)
         .border_color(t.hairline)

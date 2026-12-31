@@ -19,6 +19,7 @@ import { renderInspector } from '../views/inspector/index.ts';
 import type { renderWorkspaceShell } from '../views/shell/index.ts';
 import { computeCanvasBudget } from '../views/shell/layout.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
+import type { AgentWorlds } from './agent-worlds.ts';
 import type { ComponentsController } from './components-controller.ts';
 import type { DebugController } from './debug-controller.ts';
 import type { SnapshotStore } from './snapshot-store.ts';
@@ -136,7 +137,7 @@ export function renderActiveCanvasZone(
     browseAgent: (id: string) => void;
     handles: ViewHandles;
     snapshots: SnapshotStore;
-    worldPaths?: readonly string[];
+    agentWorlds?: AgentWorlds;
     debug: DebugController;
     components: ComponentsController;
     handlers: ActiveZoneHandlers;
@@ -172,7 +173,7 @@ export function renderActiveCanvasZone(
     case 'agents':
       return renderAgentsTab({
         stripZone: renderAgentStrip({
-          worlds: deps.worldPaths ?? [],
+          worlds: deps.agentWorlds,
           t,
           index,
           selection: nav.selection,

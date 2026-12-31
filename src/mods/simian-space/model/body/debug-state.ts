@@ -26,13 +26,16 @@ import {
   type TurningPipelineDepth,
 } from './svg-planet-adapter.ts';
 
-type DebugSection = 'svg-planet' | 'live-sphere' | 'motion' | 'stress' | 'turning';
+type DebugSection = 'identities' | 'svg-planet' | 'live-sphere' | 'motion' | 'stress' | 'turning';
 
 export type DebugStressCount = 1 | 20 | 200;
 
 export const DEBUG_STRESS_COUNTS: readonly DebugStressCount[] = [1, 20, 200];
 
 export interface DebugScreenState {
+  readonly identityPage: number;
+  readonly identityLocal: boolean;
+  readonly identityContext: number | null;
   readonly spec: GeneratedBodySpec;
   readonly section: DebugSection;
   readonly svgWorld: SvgPlanetWorldId;
@@ -60,6 +63,9 @@ export interface DebugScreenState {
 }
 
 export type DebugAction =
+  | { readonly type: 'identity-page'; readonly index: number }
+  | { readonly type: 'identity-list'; readonly local: boolean }
+  | { readonly type: 'identity-context'; readonly value: number | null }
   | { readonly type: 'set-section'; readonly section: DebugSection }
   | { readonly type: 'set-svg-world'; readonly world: SvgPlanetWorldId }
   | { readonly type: 'toggle-svg-glow' }
@@ -97,6 +103,9 @@ export type DebugAction =
 
 export function createInitialDebugState(): DebugScreenState {
   return {
+    identityPage: 0,
+    identityLocal: false,
+    identityContext: null,
     spec: { ...DEFAULT_GENERATED_BODY_SPEC },
     section: 'svg-planet',
     svgWorld: DEFAULT_SVG_PLANET_WORLD,
@@ -181,6 +190,12 @@ export function needsTurningTimerSync(action: DebugAction): boolean {
 /** Pure state transition for the Debug screen. */
 export function reduceDebugState(state: DebugScreenState, action: DebugAction): DebugScreenState {
   switch (action.type) {
+    case 'identity-page':
+      return { ...state, identityPage: Math.max(0, Math.trunc(action.index)) };
+    case 'identity-list':
+      return { ...state, identityPage: 0, identityLocal: action.local };
+    case 'identity-context':
+      return { ...state, identityContext: action.value };
     case 'set-section':
       return {
         ...state,

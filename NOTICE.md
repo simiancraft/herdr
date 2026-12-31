@@ -22,3 +22,7 @@ The top of each modified source file says what was changed. The license sits ins
 ## Earth Orbiter
 
 The `title-*.svg` artwork in Simian Space uses Earth Orbiter Regular by Daniel Zadorozny (Iconian Fonts) with written permission. The typeface remains the author's work, outside this repository's MIT license. The mod includes rendered titles only.
+
+## Simian Space identity marks
+
+All provider marks (`src/mods/simian-space/assets/art/identity-provider-*.svg`) and program and model marks (the other `identity-*.svg` files there) are original line drawings made for this project under the [MIT License](LICENSE). Names identify their respective products. No official logo artwork is included.

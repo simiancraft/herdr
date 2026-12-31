@@ -1,36 +1,84 @@
 import type { AsyncContext, Context } from 'gpui-kit';
+import { readAgentRoster } from '../io/agent-roster.ts';
 import { SvgPlanetAssetStore } from '../io/svg-planet-assets.ts';
-import { buildSvgLoadTestDefinitions } from '../model/body/svg-planet-adapter.ts';
+import { type AgentIdentity, agentIdentity, agentWorldFor } from '../model/body/agent-worlds.ts';
+import type { Body } from '../model/types.ts';
 
-/** Share the generator's bounded set of still worlds across every agent in this view. */
+interface Request {
+  identity: AgentIdentity;
+  share: number | null;
+  size: 32 | 96;
+}
+
+/** Queue only visible cards and their helpers. Generate outside the render callback. */
 export class AgentWorlds {
   private readonly store = new SvgPlanetAssetStore();
+  private readonly pending = new Map<string, Request>();
+  private readonly paths = new Map<string, string>();
+  private roster: readonly AgentIdentity[] | null = null;
   private loading = false;
   private closed = false;
-  paths: readonly string[] = [];
+
+  lookup(body: Body) {
+    const identity = agentIdentity(body, this.roster ?? []);
+    const used = body.contextUsed;
+    const capacity = body.contextCapacity;
+    const share =
+      used !== null && used >= 0 && capacity !== null && capacity > 0
+        ? Math.min(1, used / capacity)
+        : null;
+    const size = body.role === 'moon' ? 32 : 96;
+    const key = JSON.stringify([
+      identity.provider,
+      identity.model,
+      share === null ? null : Math.round(8 * share),
+      size,
+    ]);
+    const path = this.paths.get(key);
+    if (!path && this.roster && !this.closed) this.pending.set(key, { identity, share, size });
+    return { identity, path };
+  }
 
   prepare(cx: Context | AsyncContext): void {
-    if (this.loading || this.closed || this.paths.length > 0) return;
+    if (this.loading || this.closed || (this.roster && this.pending.size === 0)) return;
+    this.failed = false;
     this.loading = true;
     cx.spawn(async (task) => {
       try {
-        const worlds = await this.store.prepareLoadTestPlanets(
-          buildSvgLoadTestDefinitions(4),
-          96,
-          () => task.sleep(1),
-        );
-        if (!worlds || this.closed) return;
-        this.paths = worlds.entries.map((entry) => entry.path);
-        task.notify();
+        if (!this.roster) {
+          this.roster = await readAgentRoster().catch(() => []);
+          if (!this.closed) task.notify();
+        }
+        for (const [key, { identity, share, size }] of this.pending) {
+          if (this.closed) return;
+          const entry = await this.store.ensurePlanetAsset(
+            agentWorldFor(identity, share),
+            size,
+            false,
+          );
+          this.pending.delete(key);
+          if (this.closed) return;
+          if (entry) {
+            this.paths.set(key, entry.path);
+            task.notify();
+          }
+          await task.sleep(1);
+        }
       } catch {
-        // Keep the neutral silhouette if the asset directory cannot be written. Retry on re-entry.
+        // Avoid repeated writes on a read-only host. Retry when the screen opens again.
+        this.pending.clear();
+        this.failed = true;
       } finally {
         this.loading = false;
       }
     });
   }
-
+  private failed = false;
+  flush(cx: Context | AsyncContext): void {
+    if (!this.failed && this.pending.size) this.prepare(cx);
+  }
   close(): void {
     this.closed = true;
+    this.pending.clear();
   }
 }

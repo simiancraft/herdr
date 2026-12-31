@@ -130,6 +130,10 @@ function hashRecordedTree(root: unknown): string {
 
 const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   [
+    'Debug screen: Identities (10 pairs, 1280px)',
+    'd578875996888a0474a694020218d12175b1399829fcd587071c6c9add67ef0f',
+  ],
+  [
     'Live narrow Universe workspace (870x535)',
     '8bcbd77170c649cef4ec3924b4d116f5de2c0596e8a281085d98f01f870fcb2b',
   ],
@@ -256,23 +260,23 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Debug screen: SVG planet (256/96/32 px, 1280px)',
-    '220206225b229b9a607ebc8d71ba47a2762048bc541c8edccb4cc7b1499c3434',
+    'b264ea450b9263abd75fd641e74a579e4e46241ed5788b7517cd520edbd1362f',
   ],
   [
     'Debug screen: Motion & Orbits (6 moons, 1280px)',
-    '76990e9206fc1cac1a8ec8881906be27aa89cf4eed18bacda50853cd6a6dd578',
+    '6e2c8b0ab12ebaf182609fd46e47833881297fe94573cde604ffb64dcdf9bec8',
   ],
   [
     'Debug screen: Stress 20 bodies (1280px)',
-    'c08203b50d177e699674f5a8291e99e4f68ead4c6a07859f795f0e6f5dc6bd97',
+    '7f29d3b8a69539a0525c42719d2115b3a5964b35c5f5661a44e664f477d48fb3',
   ],
   [
     'Debug screen: Live sphere (256 px, 1280px)',
-    '030aec33239bd27cb15997a93e3ef936befb4ea6eeaaa897b3130874e33f2364',
+    'c9eca58a99b61531cba4a505655f3a8881930a99ff7b26939ed3cae9705d9bbc',
   ],
   [
     'Debug screen: Turning (256/96/32 px, 1280px)',
-    'c7ecd71c7202528c41a4aa06333a8cb50711c241d2515272ecc7a53e21b33fd9',
+    'f6aae4b08ebaeb2aa753c877b13a6bc710164ecfd58d8929bbc7d9f1e9770efb',
   ],
   [
     'Gallery: generatedBody variants',

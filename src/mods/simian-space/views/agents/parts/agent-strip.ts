@@ -3,7 +3,8 @@ import { type Color, type Context, div, image, type NativeElement, svg } from 'g
 import { carouselPrimitive } from '../../../../../lib/simian-herdr-ui/components/carousel/carousel.ts';
 import { moonBody } from '../../../bodies/moon.ts';
 import { agentStripSpace } from '../../../model/agent-strip-space.ts';
-import { ART, planetThumbPath, stableHash } from '../../../model/assets.ts';
+import { ART } from '../../../model/assets.ts';
+import { agentIdentity } from '../../../model/body/agent-worlds.ts';
 import { orbitalPeriodMs } from '../../../model/body/spec.ts';
 import { bodyLabel, formatSoftwareLine } from '../../../model/format/agent.ts';
 import { formatShortAge } from '../../../model/format/time.ts';
@@ -15,7 +16,14 @@ import { scrollArea } from '../../../ui/scroll-area.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
 interface StripProps {
-  worlds: readonly string[];
+  worlds:
+    | {
+        lookup: (body: Body) => {
+          identity: ReturnType<typeof agentIdentity>;
+          path: string | undefined;
+        };
+      }
+    | undefined;
   t: UiTokens;
   index: SnapshotIndex;
   selection: SelectionTarget;
@@ -105,7 +113,12 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
   const moons = p.index.moonsByParent.get(planet.id) ?? [];
   const name = bodyLabel(planet);
   const software = formatSoftwareLine(planet);
-  const brand = provider(planet.software);
+  const world = p.worlds?.lookup(planet);
+  const brand = world?.identity ?? agentIdentity(planet);
+  const mark =
+    brand.provider === 'unknown'
+      ? agentIdentity({ software: planet.software, modelName: null })
+      : brand;
   const state = STATUS_PRESENTATION[planet.status];
   const status = colorFor(t, planet);
   const rate = rateOf(planet);
@@ -138,7 +151,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
     itemZones: moons.map((moon) =>
       moonBody(t, {
         id: `agent-satellite-${moon.id}`,
-        thumbSrc: planetThumbPath(moon.id),
+        thumbSrc: p.worlds?.lookup(moon).path ?? agentIdentity(moon).icon,
         diameter: MOON_SIZE,
         tone: moon.status === 'unknown' ? 'muted' : moon.status,
         alertKind:
@@ -179,15 +192,18 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
             .gap(SPACE.s6)
             .text_size(TEXT_SIZE.caption)
             .text_color(t.textMuted)
-            .when(brand !== null, (el) =>
-              brand
-                ? el.child(
-                    svg(`mods/simian-space/provider-${brand}.svg`)
-                      .size(SPACE.s14)
-                      .flex_none()
-                      .text_color(t.text),
-                  )
-                : el,
+            .child(
+              image(brand.provider === 'unknown' ? mark.icon : brand.providerIcon)
+                .size(SPACE.s14)
+                .flex_none()
+                .accessibility_label(
+                  brand.provider === 'unknown' ? mark.label : brand.providerLabel,
+                ),
+            )
+            .when(!narrow && brand.provider !== 'unknown', (el) =>
+              el.child(
+                image(brand.icon).size(SPACE.s14).flex_none().accessibility_label(brand.label),
+              ),
             )
             .child(div().min_w(SPACE.s0).truncate().child(software)),
         )
@@ -200,7 +216,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean): NativeElement
         .px(SPACE.s8)
         .py(SPACE.s4)
         .when(!narrow, (el) => el.child(info))
-        .child(renderOrbit(p, planet, moons))
+        .child(renderOrbit(p, planet, moons, world?.path))
         .child(stack),
     )
     .when(narrow, (el) => el.child(h_flex().w_full().justify_center().pb(SPACE.s4).child(info)))
@@ -236,11 +252,16 @@ function metric(
     .child(div().w(SPACE.s14).text_center().child(glyph));
 }
 
-function renderOrbit(p: StripProps, planet: Body, moons: readonly Body[]): NativeElement {
+function renderOrbit(
+  p: StripProps,
+  planet: Body,
+  moons: readonly Body[],
+  path: string | undefined,
+): NativeElement {
   const rate = rateOf(planet);
   const period = p.reducedMotion ? null : orbitalPeriodMs(rate);
   const size = planet.sizeBand === 'large' ? 98 : planet.sizeBand === 'small' ? 74 : 86;
-  const path = p.worlds.length ? p.worlds[stableHash(planet.id) % p.worlds.length] : undefined;
+
   return h_flex()
     .relative()
     .size(FRAME)
@@ -279,14 +300,4 @@ function colorFor(t: UiTokens, b: Body): Color {
 function rateOf(b: Body): number | null {
   const match = b.rateLabel?.match(/^([0-9]+(?:\.[0-9]+)?)\s*tok\/s\b/i);
   return match ? Number(match[1]) : null;
-}
-
-function provider(software: string | null): string | null {
-  const id = software?.toLowerCase() ?? '';
-  if (id.includes('claude')) return 'claude';
-  if (id.includes('codex')) return 'codex';
-  if (/google|gemini|antigravity/.test(id)) return 'google';
-  if (id.includes('qwen')) return 'qwen';
-  if (id.includes('deepseek')) return 'deepseek';
-  return null;
 }

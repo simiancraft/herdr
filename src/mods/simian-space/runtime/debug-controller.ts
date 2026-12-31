@@ -48,6 +48,7 @@ import type {
   LiveSphereGridSlot,
   LiveSphereTelemetry,
 } from '../views/debug/parts/live-sphere-stage.ts';
+import { IdentityGallery } from './identity-gallery.ts';
 import { TurningPlanetDriver } from './turning-driver.ts';
 
 const STRESS_SURFACE_COUNT = 10;
@@ -89,6 +90,7 @@ export class DebugController {
   private state: DebugScreenState = createInitialDebugState();
   private readonly bodyAssetStore = new GeneratedBodyAssetStore();
   private readonly svgPlanetStore = new SvgPlanetAssetStore();
+  private readonly identities = new IdentityGallery(this.svgPlanetStore);
   private readonly turningDriver = new TurningPlanetDriver(this.svgPlanetStore, (msg) => {
     this.error = msg;
   });
@@ -144,6 +146,7 @@ export class DebugController {
 
   ensureReady(cx: Context | AsyncContext): void {
     this.activeOnScreen = true;
+    this.identities.sync(this.state, cx);
     if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
       this.ensureSvgHeroReady(cx);
     }
@@ -175,6 +178,7 @@ export class DebugController {
     } else {
       this.stopLiveTimer();
       this.turningDriver.stop(true);
+      this.identities.stop();
     }
   }
 
@@ -187,6 +191,7 @@ export class DebugController {
     this.liveMapRequestSeq += 1;
     this.stopLiveTimer();
     this.turningDriver.close();
+    this.identities.stop();
     this.bodyAssetStore.cleanupLiveFrames();
   }
 
@@ -230,6 +235,7 @@ export class DebugController {
   handleAction(action: DebugAction, cx: Context): void {
     this.activeOnScreen = true;
     this.state = reduceDebugState(this.state, action);
+    this.identities.sync(this.state, cx);
     if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
       this.ensureSvgHeroReady(cx);
     }
@@ -276,6 +282,7 @@ export class DebugController {
     return renderDebugTab({
       t,
       state: this.state,
+      identityGallery: this.identities.page,
       svgPlanets: this.svgPlanets,
       svgSeededPage: this.svgSeededPage,
       svgLoadTest: this.svgLoadTest,

@@ -165,6 +165,7 @@ export default class SimianSpace extends View {
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
         if (!isWindowVisible()) return;
         this.focus.syncOwnership(tickCx);
+        if (cameraFields(this.nav.camera).tab === 'agents') this.worlds.flush(tickCx);
       });
     }
   }
@@ -302,7 +303,7 @@ export default class SimianSpace extends View {
       browseAgent: (id) => this.focus.adoptPointer('canvas:agents-roster', id),
       handles: this.handles,
       snapshots: this.snapshots,
-      worldPaths: this.worlds.paths,
+      agentWorlds: this.worlds,
       debug: this.debug,
       components: this.components,
       handlers: this.handlers,

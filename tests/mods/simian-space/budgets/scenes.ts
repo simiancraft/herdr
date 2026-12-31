@@ -1,3 +1,4 @@
+import { AGENT_CATALOG } from '../../../../src/mods/simian-space/model/body/agent-worlds.ts';
 /**
  * Canonical definitions of all 38 render-budget scenes, shared between the per-domain
  * budget ledger tests and the golden tree-hash suite (`goldens.test.ts`) so both
@@ -823,12 +824,44 @@ const debugBaseState = createInitialDebugState();
 
 export const DEBUG_BUDGETS: readonly BudgetRow[] = [
   {
+    name: 'Debug screen: Identities (10 pairs, 1280px)',
+    scene:
+      'Ten model and provider marks with full-size planets, 32 px moons, private list switch, and context selector',
+    measuredElements: 170,
+    ceilingElements: 188,
+    measuredHostCalls: 816,
+    ceilingHostCalls: 898,
+    virtualViewport: null,
+    render: () =>
+      renderDebugTab({
+        t,
+        state: { ...debugBaseState, section: 'identities' },
+        identityGallery: {
+          total: AGENT_CATALOG.length,
+          extra: 1,
+          tiles: AGENT_CATALOG.slice(0, 10).map((agent, seed) => ({
+            agent,
+            seed,
+            moon: 'moon.svg',
+            planet: 'planet.svg',
+          })),
+        },
+        bundle: null,
+        stressSurfacePaths: [],
+        error: null,
+        reducedMotion: false,
+        fpsMonitorZone: null,
+        onDispatch: noop,
+      }),
+  },
+
+  {
     name: 'Debug screen: SVG planet (256/96/32 px, 1280px)',
     scene:
       'Debug screen SVG planet tab with four-world selector, steady glow, weather motion controls, speed and raster-wait readouts, 12-world Seeded worlds row, and computed-pixel comparison',
-    measuredElements: 215,
+    measuredElements: 216,
     ceilingElements: 240,
-    measuredHostCalls: 1512,
+    measuredHostCalls: 1528,
     ceilingHostCalls: 1680,
     virtualViewport: null,
     render: () =>
@@ -853,9 +886,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Motion & Orbits (6 moons, 1280px)',
     scene:
       'Debug screen with occluded orbital ring, 6 distinct generated moons, and 3-way token-rate legend',
-    measuredElements: 130,
+    measuredElements: 131,
     ceilingElements: 142,
-    measuredHostCalls: 1137,
+    measuredHostCalls: 1153,
     ceilingHostCalls: 1250,
     virtualViewport: null,
     render: () =>
@@ -879,9 +912,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Stress 20 bodies (1280px)',
     scene:
       'Debug screen load test with 20 computed-pixel bodies, timings table, 20 generated 32 px SVG planets, and Turning load test row',
-    measuredElements: 201,
+    measuredElements: 202,
     ceilingElements: 220,
-    measuredHostCalls: 1143,
+    measuredHostCalls: 1159,
     ceilingHostCalls: 1260,
     virtualViewport: null,
     render: () =>
@@ -906,9 +939,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Live sphere (256 px, 1280px)',
     scene:
       'Debug screen Live sphere section with turning LUT-projected 256 px planet, flat equirectangular diffuse map, telemetry, and controls',
-    measuredElements: 84,
+    measuredElements: 83,
     ceilingElements: 86,
-    measuredHostCalls: 818,
+    measuredHostCalls: 820,
     ceilingHostCalls: 820,
     virtualViewport: null,
     render: () =>
@@ -954,9 +987,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Turning (256/96/32 px, 1280px)',
     scene:
       'Debug screen Turning tab with world/period/depth controls, bake progress bar, readouts, steady glow, and 256/96/32 px turning discs',
-    measuredElements: 109,
+    measuredElements: 110,
     ceilingElements: 125,
-    measuredHostCalls: 827,
+    measuredHostCalls: 843,
     ceilingHostCalls: 920,
     virtualViewport: null,
     render: () =>
