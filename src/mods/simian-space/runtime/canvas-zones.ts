@@ -353,6 +353,8 @@ export function renderActiveCanvasZone(
                 deps.factorySkies,
                 deps.handlers.shell.onToggleDemo,
                 nowMs,
+                undefined,
+                budget.canvasWidth,
               )
             : null,
         dataZone,

@@ -27,6 +27,8 @@ export class FactorySettings {
   draft = '';
   busy = false;
   message = '';
+  menu: string | null = null;
+  discoveryWarning = '';
   private active = false;
   private serial = 0;
   private readonly live: LiveFactories;
@@ -43,6 +45,8 @@ export class FactorySettings {
     this.busy = false;
     this.register = null;
     this.lastRead.clear();
+    this.menu = null;
+    this.discoveryWarning = '';
     this.found = [];
     this.undo = null;
     this.message = '';
@@ -60,6 +64,8 @@ export class FactorySettings {
       if (!this.register) this.machine = preferredReader(register.entries);
       this.register = register;
       this.live.update(register.entries);
+      this.menu = null;
+      this.discoveryWarning = '';
       this.found = [];
       this.lastRead.clear();
       for (const entry of register.entries) {
@@ -73,6 +79,8 @@ export class FactorySettings {
 
   select(machine: string | null, cx: Context) {
     this.machine = machine;
+    this.menu = null;
+    this.discoveryWarning = '';
     this.found = [];
     this.message = '';
     cx.notify();
@@ -84,14 +92,16 @@ export class FactorySettings {
       if (!current()) return;
       const known = new Set(this.register?.entries.map((e) => e.url.toLowerCase()));
       this.found = found.filter((b) => !known.has(b.url.toLowerCase()));
-      this.message = [
-        ...warnings,
-        this.found.length ? 'Choose boards to register.' : 'No other open boards found.',
-      ].join(' ');
+      this.discoveryWarning = warnings.join(' ');
+      this.message = this.found.length
+        ? 'Choose boards to register.'
+        : 'No other open boards found.';
     });
   }
 
   edit(entry: Registration | null, cx: Context) {
+    this.menu = null;
+    this.discoveryWarning = '';
     this.editing = entry?.id ?? null;
     this.draft = entry?.name ?? '';
     this.sync(this.draft);
@@ -184,6 +194,8 @@ export class FactorySettings {
   ) {
     if (!this.active || this.busy) return;
     this.busy = true;
+    this.menu = null;
+    this.discoveryWarning = '';
     this.message = label;
     const serial = this.serial;
     const current = () => serial === this.serial && this.active && isWindowVisible();
