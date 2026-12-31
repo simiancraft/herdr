@@ -20,9 +20,16 @@ interface StripProps {
   motionOwner?: object;
   worlds:
     | {
-        lookup: (body: Body) => {
+        lookup: (
+          body: Body,
+          visible?: boolean,
+          drawn?: number,
+        ) => {
           identity: ReturnType<typeof agentIdentity>;
           path: string | undefined;
+          motion?:
+            | undefined
+            | { path?: string | undefined; pending: string[]; loaded: (path: string) => void };
         };
       }
     | undefined;
@@ -37,6 +44,7 @@ interface StripProps {
   rememberedBodyId: string | null;
   navigate: (id: string, inspect: boolean, cx: Context) => void;
 }
+const PRELOAD_OPACITY = 0;
 const TILE_WIDTH = 258;
 const FRAME = 104;
 const SIDE = 60;
@@ -180,7 +188,11 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
   const moons = p.index.moonsByParent.get(planet.id) ?? [];
   const name = bodyLabel(planet);
   const software = formatSoftwareLine(planet);
-  const world = p.worlds?.lookup(planet);
+  const world = p.worlds?.lookup(
+    planet,
+    visible,
+    planet.sizeBand === 'large' ? 98 : planet.sizeBand === 'small' ? 74 : 86,
+  );
   const brand = world?.identity ?? agentIdentity(planet);
   const mark =
     brand.provider === 'unknown'
@@ -298,7 +310,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
         .px(SPACE.s8)
         .py(SPACE.s4)
         .when(!narrow, (el) => el.child(info))
-        .child(renderOrbit(p, planet, moons, visible, world?.path))
+        .child(renderOrbit(p, planet, moons, visible, world?.path, world?.motion))
         .child(stack),
     )
     .when(narrow, (el) => el.child(h_flex().w_full().justify_center().pb(SPACE.s4).child(info)))
@@ -341,6 +353,9 @@ function renderOrbit(
   moons: readonly Body[],
   visible: boolean,
   path: string | undefined,
+  motion?:
+    | undefined
+    | { path?: string | undefined; pending: string[]; loaded: (path: string) => void },
 ): NativeElement {
   const rate = rateOf(planet);
   const period = !visible || p.reducedMotion ? null : orbitalPeriodMs(rate);
@@ -364,6 +379,32 @@ function renderOrbit(
             .size(size)
             .text_color(p.t.textDim)
             .when(visible, (el) => el.accessibility_label('Planet unavailable')),
+    )
+    .when(path !== undefined, (el) =>
+      el.child(
+        image(motion?.path ?? path ?? '')
+          .id(`agent-turning-disc-${planet.id}`)
+          .absolute()
+          .top((FRAME - size) / 2)
+          .left((FRAME - size) / 2)
+          .size(size)
+          .opacity(motion?.path ? 1 : 0)
+          .transition('opacity', { duration: 180, easing: 'ease-out' }),
+      ),
+    )
+    .children(
+      (motion?.pending ?? []).map((pending) =>
+        div()
+          .id(`agent-preload-${planet.id}-${pending}`)
+          .absolute()
+          .top(30)
+          .left(30)
+          .on_size_change((sz) => {
+            if (sz.width > 0) motion?.loaded(pending);
+          })
+          .child(image(pending))
+          .opacity(PRELOAD_OPACITY),
+      ),
     )
     .children(
       moons.slice(0, MAX_ORBITS).map((moon, i) => {

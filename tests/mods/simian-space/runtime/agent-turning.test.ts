@@ -1,0 +1,144 @@
+import { expect, test } from 'bun:test';
+import { importMod, installKitStandin } from '../kit-standin.ts';
+
+await installKitStandin();
+const { AgentTurning } = await importMod<{
+  AgentTurning: new (
+    store: unknown,
+    clock?: () => number,
+  ) => {
+    begin: (enabled: boolean) => void;
+    demand: (
+      def: unknown,
+      size: number,
+      working: boolean,
+      bodyId?: string,
+    ) => { path?: string; pending: string[]; loaded: (path: string) => void };
+    start: (cx: unknown) => void;
+    close: () => void;
+  };
+}>('runtime/agent-turning.ts');
+
+test('one timer shares matching streams and stops requests when disabled', async () => {
+  let tick: (() => void) | undefined;
+  let timers = 0;
+  const periods: number[] = [];
+  let writes = 0;
+  const deleted: string[] = [];
+  let now = 1000;
+  const tasks: Promise<unknown>[] = [];
+  const cx = {
+    timer: {
+      every: (ms: number, fn: (cx: unknown) => void) => {
+        timers++;
+        periods.push(ms);
+        tick = () => fn(cx);
+        return { cancel: () => {} };
+      },
+    },
+    notify: () => {},
+    spawn: (fn: (cx: unknown) => Promise<unknown>) => {
+      tasks.push(fn(cx));
+    },
+    sleep: () => Promise.resolve(),
+  };
+  const store = {
+    probeBakedTextures: () => Promise.resolve({ surface: 's', water: 'w', clouds: 'c' }),
+    probeBakedSphere: () => Promise.resolve({ map: 'm' }),
+    writeTurningFrame: () => {
+      writes++;
+      return Promise.resolve({ path: `frame-${writes}`, generateMs: 1, writeMs: 1, bytes: 1 });
+    },
+    unlinkTurningFrame: (path: string) => {
+      deleted.push(path);
+    },
+  };
+  const driver = new AgentTurning(store, () => now);
+  try {
+    const def = { key: 'test', world: 'ocean', label: 'Test' };
+    driver.start(cx);
+    driver.start(cx);
+    driver.begin(true);
+    driver.demand(def, 96, true);
+    driver.demand(def, 96, true);
+    tick?.();
+    await Promise.all(tasks);
+    now += 100;
+    tick?.();
+    await Promise.all(tasks);
+    expect(timers).toBe(2);
+    expect(writes).toBe(1);
+    const view = driver.demand(def, 96, true);
+    expect(view.path).toBeUndefined();
+    view.loaded('frame-1');
+    now += 100;
+    tick?.();
+    await Promise.all(tasks);
+    expect(driver.demand(def, 96, true).path).toBe('frame-1');
+    expect(driver.demand(def, 96, false, 'idle-twin').path).toBeUndefined();
+    driver.begin(true);
+    driver.demand(def, 96, false);
+    const twin = driver.demand(def, 96, true, 'working-twin');
+    twin.loaded('frame-2');
+    now += 100;
+    tick?.();
+    await Promise.all(tasks);
+    expect(driver.demand(def, 96, false).path).toBe('frame-1');
+    expect(driver.demand(def, 96, true, 'working-twin').path).toBe('frame-2');
+    expect(deleted).not.toContain('frame-1');
+    driver.begin(false);
+    const before = writes;
+    now += 1000;
+    tick?.();
+    await Promise.all(tasks);
+    expect(writes).toBe(before);
+    expect(driver.demand(def, 96, false).path).toBe('frame-1');
+    expect(periods.at(-1)).toBe(250);
+  } finally {
+    driver.close();
+  }
+});
+
+test('failed preparation rests until the screen is opened again', async () => {
+  let tick: (() => void) | undefined;
+  let attempts = 0;
+  const intervals: number[] = [];
+  const tasks: Promise<unknown>[] = [];
+  const cx = {
+    timer: {
+      every: (ms: number, fn: (cx: unknown) => void) => {
+        intervals.push(ms);
+        tick = () => fn(cx);
+        return { cancel: () => {} };
+      },
+    },
+    notify: () => {},
+    spawn: (fn: (cx: unknown) => Promise<unknown>) => {
+      tasks.push(fn(cx));
+    },
+  };
+  const driver = new AgentTurning({
+    probeBakedTextures: () => {
+      attempts++;
+      return Promise.reject(new Error('disk unavailable'));
+    },
+  });
+  const def = { key: 'failed', world: 'ocean', label: 'Failed' };
+  driver.start(cx);
+  driver.begin(true);
+  driver.demand(def, 96, true);
+  tick?.();
+  await Promise.all(tasks);
+  for (let i = 0; i < 10; i++) tick?.();
+  await Promise.all(tasks);
+  expect(attempts).toBe(1);
+  expect(intervals.at(-1)).toBe(250);
+  driver.begin(false);
+  tick?.();
+  driver.begin(true);
+  driver.demand(def, 96, true);
+  tick?.();
+  await Promise.all(tasks);
+  expect(attempts).toBe(2);
+  driver.close();
+});
