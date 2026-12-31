@@ -21,7 +21,7 @@ test('orbit rate follows reported throughput independently of model tier', () =>
     return phases.phase(body, 200, enabled);
   };
   expect(angle(5400)).toBeGreaterThan(angle(600));
-  expect(angle(null)).toBe(0);
+  expect(angle(null)).toBeCloseTo(Math.PI / 225);
   expect(angle(0)).toBe(0);
   expect(angle(5400, 'idle')).toBe(0);
   expect(angle(5400, 'working', false)).toBe(0);

@@ -31,19 +31,26 @@ export class OrbitPhases {
     string,
     { angle: number; period: number | null; time: number }
   >();
+  stepMs = 1000;
   moving = false;
   begin() {
+    this.stepMs = 1000;
     this.moving = false;
   }
-  phase(body: Pick<Body, 'id' | 'status' | 'rates'>, now: number, enabled: boolean) {
+  phase(body: Pick<Body, 'id' | 'status' | 'rates'>, now: number, enabled: boolean, radius = 0) {
     const period = enabled ? mapOrbitPeriod(body) : null;
     const prev = this.phases.get(body.id);
     const dt = prev ? Math.max(0, now - prev.time) : 0;
     const angle =
-      ((prev?.angle ?? 0) + (prev?.period && dt < 500 ? (dt * 2 * Math.PI) / prev.period : 0)) %
+      ((prev?.angle ?? 0) + (prev?.period && dt < 1500 ? (dt * 2 * Math.PI) / prev.period : 0)) %
       (2 * Math.PI);
     this.phases.set(body.id, { angle, period, time: now });
     this.moving ||= period !== null;
+    if (period && radius > 0) {
+      // Travel at most three pixels per chord. Round down to avoid timer churn.
+      const step = (3 * period) / (2 * Math.PI * radius);
+      this.stepMs = Math.min(this.stepMs, Math.max(33, Math.floor(step / 10) * 10));
+    }
     return angle;
   }
   prune(live: ReadonlyMap<string, Body>) {
@@ -57,8 +64,8 @@ export function mapOrbitPeriod(body: Pick<Body, 'status' | 'rates'>): number | n
 
 // Linear angular speed gives a one-minute lap at 20k fresh tokens per minute.
 function mapPeriodMs(tokensPerMinute: number | null): number | null {
-  if (tokensPerMinute === null || !Number.isFinite(tokensPerMinute) || tokensPerMinute <= 0)
-    return null;
+  if (tokensPerMinute === null) return 90_000;
+  if (!Number.isFinite(tokensPerMinute) || tokensPerMinute <= 0) return null;
   const activity = Math.min(1, tokensPerMinute / 200_000);
   const degreesPerSecond = 4 + 20 * activity;
   return 360_000 / degreesPerSecond;

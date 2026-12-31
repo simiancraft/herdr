@@ -120,8 +120,9 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
           moons,
           Math.max(120, Math.min(600, props.canvasWidth - 70, props.canvasHeight - 350)),
           props.pictures,
-          handlers.onZoomPlanet,
+          (id, cx) => handlers.onClickPlanet(id, 1, cx),
           'zoom',
+          handlers.onZoomPlanet,
         )
       : planetVisual(t, planet, {
           scale: 'zoom',

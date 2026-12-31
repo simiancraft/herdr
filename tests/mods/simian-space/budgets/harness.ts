@@ -1,3 +1,4 @@
+import { MoonRings } from '../../../../src/mods/simian-space/model/body/moon-rings.ts';
 /**
  * Shared ledger runner, stand-in bindings, and fictional fixtures for render budget suites.
  *
@@ -848,6 +849,8 @@ export function renderInspectorScene(
     t,
     // Measure the populated orbit at a fixed instant, using the production picture renderer.
     pictures: {
+      rings: new MoonRings(),
+      still: makePlanet({ lookup: (body) => ({ path: planetArtPath(body.id) }) }, t, 'line', false),
       planet: makePlanet(
         { lookup: (body) => ({ path: planetArtPath(body.id) }) },
         t,

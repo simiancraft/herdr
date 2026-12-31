@@ -49,7 +49,8 @@ export interface SpatialProps {
   freeze: (id: string, hover: boolean) => void;
   hoveredMessage?: string | null;
   visibleMessage?: (id: string) => void;
-  orbitPhase: (body: Body) => number;
+  glideMs?: number;
+  orbitPhase: (body: Body, radius: number) => number;
   planet: (body: Body, size: number, helpers?: readonly Body[]) => NativeElement;
   reveal: SelectionTarget | null;
   showOther: (target: SelectionTarget, cx: Context) => void;
@@ -104,7 +105,8 @@ export function drawWorld(
   const motion = picture.motion;
   const path = motion?.path ?? picture.path;
   const disk = div().relative().size(size).flex_none().accessibility_label(bodyLabel(body));
-  if (body.moonIds.length > 0) disk.child(orbitLayer(ART.orbit, size).text_color(t.cyanMuted));
+  if (body.moonIds.length > 0 && zone !== 'cards' && zone !== 'detail')
+    disk.child(orbitLayer(ART.orbit, size).text_color(t.cyanMuted));
   if (path) disk.child(image(path).size(size));
   else
     disk.child(

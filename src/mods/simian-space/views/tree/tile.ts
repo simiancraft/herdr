@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { type Context, div, image, type NativeElement } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { moonLine } from '../../bodies/moon-line.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { contextMeter } from '../../marks/context-meter.ts';
 import { actionTooltip } from '../../model/actions.ts';
@@ -41,6 +42,7 @@ interface Actions {
   hover: (over: boolean, cx: Context) => void;
   view: (cx: Context) => void;
   fold: (cx: Context) => void;
+  zoom: (id: string, cx: Context) => void;
   agent: (count: number, cx: Context) => void;
 }
 
@@ -489,42 +491,23 @@ function planet(
   content.child(info);
   if (z < 0.8) content.child(viewSlot(p, node, actions));
   if (helpers.length) {
-    const side = Math.floor(Math.min(25 * z, (node.h * z - 8) / helpers.length));
-    const moons = v_flex()
-      .w(25 * z)
-      .ml(SPACE.s6 * z)
-      .flex_none()
-      .items_center();
-    for (const moon of helpers) {
-      const id = `tree-moon-${moon.id}`;
-      const label = `${moon.label} · ${STATUS_PRESENTATION[moon.status].label}`;
-      moons.child(
-        onPressClick(
-          h_flex()
-            .id(id)
-            .size(side)
-            .items_center()
-            .justify_center()
-            .accessibility_label(label)
-            .tooltip(label)
-            .border(RULE.hairline)
-            .border_color(
-              body === moon
-                ? t.cyan
-                : moon.status === 'blocked' && !isHostUnavailable(moon, index)
-                  ? t.attentionBeacon
-                  : t.hairline,
-            )
-            .hover((el) => el.bg(t.hoverBg).border_color(t.cyanMuted))
-            .child(p.planet(moon, Math.round(side * 0.72))),
-          id,
-          (_, cx) => {
-            if (!p.camera.dragged) p.select({ kind: 'body', bodyId: moon.id }, cx);
-          },
-        ),
-      );
-    }
-    content.child(moons);
+    content.child(
+      moonLine(
+        t,
+        parent,
+        index.moonsByParent.get(parent.id) ?? [],
+        node.h * z - 4,
+        'tree',
+        body.id,
+        p.planet,
+        (id, cx) => {
+          if (!p.camera.dragged) p.select({ kind: 'body', bodyId: id }, cx);
+        },
+        (id, cx) => {
+          if (!p.camera.dragged) actions.zoom(id, cx);
+        },
+      ),
+    );
   }
   root.child(content);
 }

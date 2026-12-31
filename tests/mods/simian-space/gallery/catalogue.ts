@@ -1,3 +1,4 @@
+import { MoonRings } from '../../../../src/mods/simian-space/model/body/moon-rings.ts';
 /**
  * Central primitive gallery catalogue for Simian Space.
  *
@@ -136,6 +137,9 @@ const { drawWorld } = (await import(
     animated: boolean,
   ) => RecordedNode;
 };
+const { moonLine } = (await import(
+  '../../../../src/mods/simian-space/bodies/moon-line.ts'
+)) as unknown as { moonLine: (...args: unknown[]) => RecordedNode };
 const { closeOrbit } = (await import(
   '../../../../src/mods/simian-space/bodies/close-orbit.ts'
 )) as unknown as {
@@ -145,6 +149,8 @@ const { closeOrbit } = (await import(
     moons: readonly Body[],
     size: number,
     pictures: {
+      rings: MoonRings;
+      still: (body: Body, size: number) => RecordedNode;
       planet: (body: Body, size: number) => RecordedNode;
       phase: (body: Body) => number;
     },
@@ -390,6 +396,8 @@ function galleryOrbit(tokens: GalleryTokens, body: Body, moons: readonly Body[])
     moons,
     180,
     {
+      rings: new MoonRings(),
+      still: (target, size) => drawWorld(galleryWorlds, target, size, tokens, 'line', false),
       planet: (target, size) => drawWorld(galleryWorlds, target, size, tokens, 'gallery', false),
       phase: () => 0,
     },
@@ -1355,6 +1363,45 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
   },
 
   // Tier 2: bodies/
+  {
+    file: 'bodies/moon-line.ts',
+    tier: 'bodies',
+    name: 'moonLine',
+    variants: [
+      {
+        label: 'fixed moon targets',
+        render: (tokens) =>
+          moonLine(
+            tokens,
+            blockedPlanet,
+            [workingMoon, blockedMoon, errorMoon],
+            96,
+            'gallery',
+            null,
+            (target: Body, size: number) =>
+              drawWorld(galleryWorlds, target, size, tokens, 'line', false),
+            noop,
+            noop,
+          ),
+      },
+      {
+        label: 'overflow and selection',
+        render: (tokens) =>
+          moonLine(
+            tokens,
+            blockedPlanet,
+            [workingMoon, blockedMoon, errorMoon],
+            48,
+            'gallery',
+            blockedMoon.id,
+            (target: Body, size: number) =>
+              drawWorld(galleryWorlds, target, size, tokens, 'line', false),
+            noop,
+            noop,
+          ),
+      },
+    ],
+  },
   {
     file: 'bodies/close-orbit.ts',
     tier: 'bodies',

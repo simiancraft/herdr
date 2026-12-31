@@ -131,19 +131,19 @@ function hashRecordedTree(root: unknown): string {
 const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   [
     'Live narrow Universe workspace (870x535)',
-    'bc863784a8b55b8d78cdfd8d01e13c26fe01be4799c27a17b7e23dcae58dd5e4',
+    '52115ef8f065b1fb5c03b685d3e81e89d48b6883dfc6a80eeb63c5fba99cf646',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    '0355ace84897824315f66ed4c9f932fa32466853799bbb54ce8e235bf3361797',
+    '07f6562824fa926a0de201bfb8076b4924872a56b4c235669ae29c1866415170',
   ],
   [
     'Live narrow System workspace (870x535)',
-    '63e6000503b5148bce7e903c3c5ed84c8e2cbc1731762fc3f005f96ae6bdacfb',
+    '6c29b98aba780bf28f36778dbfaf79cf76a3f01724ab2ede9e56c635da088ccc',
   ],
   [
     'System workspace under Context scan (870x535)',
-    'ee78db602811e9234d9df47f2e3e9066b7c81bd0ddb537b6edaae1ed8f28fe75',
+    '46c873d2a9580bd9cdef1bd9b5c47a2c8e5620eab85470aaf4287b1bd393a5d4',
   ],
   [
     'Zoomed Planet workspace (870x535)',
@@ -155,7 +155,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
-    'c874f8090e179db9237462e008d0593bc01892cdfdab6de3b7ada45621fda539',
+    'a746182bc4c9a9792742d619e6403a3a82e229c39424ce29f1c0693c6a583b4e',
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',
@@ -184,7 +184,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Left rail Factory card (wide)',
-    '6a5a34c79db757758fec4c3363cc02c7d8854cd41ea86789ccc1ac65053189f2',
+    '23c989ad8d37b3e7cbfebad0b5adcd854daaee45a3da507bbd386f38241d2a8e',
   ],
   [
     'Station inspector lane (172 cards)',
@@ -200,11 +200,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Agent inspector (blocked planet with 3 moons)',
-    'f1eb891a5e7135d98bb197cfdf7acf2fd8ca4cfbd966f682b26d6949aab65de7',
+    '0f081250bd0cbafdd097018d464456c19f46606fc86c92fa0fd51e1f16288d3d',
   ],
   [
     'Agent inspector (moon with parent link)',
-    '5a7c988ef46ae9d87b2c01894308e6011d50aed65d18f59824c21991daaa559c',
+    '93c23f7f63e93a97ec182de6381cf082d2255608953dc0cba4aace055bfc3c6f',
   ],
   [
     'Machine inspector (local machine with 3 systems)',

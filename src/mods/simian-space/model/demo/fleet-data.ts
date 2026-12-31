@@ -169,6 +169,35 @@ export function buildDemoBodies(nowMs: number, landingCard: Card): DemoBodiesBun
   const planetArch = buildArchitectBody(mins);
   const moonSchema = buildSchemaMoonBody(mins);
   const planetDesign = buildDesignerBody(mins);
+  const helpers = (
+    [
+      ['Spectrum', 180000, 'Claude Code', 'Sonnet'],
+      ['Palette', 5000, 'Gemini CLI', 'Gemini'],
+      ['Layout', 0, 'Codex', 'GPT'],
+    ] as const
+  ).map(
+    ([label, rate, software, modelName], i): Body => ({
+      ...moonSchema,
+      id: `moon-design-${i}`,
+      address: `orbital-west/t2m${i}`,
+      parentId: planetDesign.id,
+      rootPlanetId: planetDesign.id,
+      label,
+      software,
+      modelName,
+      modelSizeLabel: null,
+      title: label,
+      createdMs: mins(8 - i),
+      sinceMs: mins(7 - i),
+      status: rate ? 'working' : 'idle',
+      blockedKind: null,
+      blockedRequest: null,
+      currentTask: rate ? 'Review interface colours' : null,
+      lastAction: null,
+      history: [],
+      rates: { readPerMin: rate, readCachedPerMin: 0, writtenPerMin: 0, rateCovered: true },
+    }),
+  );
   const planetReview = buildReviewerBody(mins);
   const planetTel = buildTelemetryBody(mins);
   const planetForge = buildForgeBody(mins, landingCard);
@@ -179,7 +208,15 @@ export function buildDemoBodies(nowMs: number, landingCard: Card): DemoBodiesBun
     planetReview,
     planetTel,
     planetForge,
-    bodies: [planetArch, moonSchema, planetDesign, planetReview, planetTel, planetForge],
+    bodies: [
+      planetArch,
+      moonSchema,
+      planetDesign,
+      planetReview,
+      planetTel,
+      planetForge,
+      ...helpers,
+    ],
   };
 }
 
