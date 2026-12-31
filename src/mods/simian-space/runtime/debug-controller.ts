@@ -42,12 +42,14 @@ import {
   type SvgSeededPageResult,
 } from '../model/body/svg-planet-adapter.ts';
 import { buildDistinctLoadTestDefinitions, buildSeededWorldPage } from '../model/body/world-for.ts';
+import { RenderMeter } from '../model/render-meter.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import { renderDebugTab } from '../views/debug/index.ts';
 import type {
   LiveSphereGridSlot,
   LiveSphereTelemetry,
 } from '../views/debug/parts/live-sphere-stage.ts';
+import { renderHudMeterOverlay } from '../views/shell/parts/render-meter.ts';
 import { IdentityGallery } from './identity-gallery.ts';
 import { TurningPlanetDriver } from './turning-driver.ts';
 
@@ -91,6 +93,7 @@ export class DebugController {
   private readonly bodyAssetStore = new GeneratedBodyAssetStore();
   private readonly svgPlanetStore = new SvgPlanetAssetStore();
   private readonly identities = new IdentityGallery(this.svgPlanetStore);
+  private readonly renderMeter = new RenderMeter();
   private readonly turningDriver = new TurningPlanetDriver(this.svgPlanetStore, (msg) => {
     this.error = msg;
   });
@@ -139,9 +142,37 @@ export class DebugController {
     return this.state.showFps;
   }
 
-  /** Builds the native host FPS monitor element (kept in runtime/ to satisfy view import rules). */
-  renderFpsMonitor(): NativeElement {
-    return fps_monitor();
+  /** Builds the shell HUD render-meter + FPS overlay callback when FPS HUD is enabled. */
+  hudOverlayBuilder(
+    t: UiTokens,
+    renderT0: number,
+    canvasMs: number,
+    inspectorMs: number,
+  ):
+    | ((chrome: {
+        readonly topBarMs: number;
+        readonly railMs: number;
+        readonly bottomBarMs: number;
+      }) => NativeElement)
+    | undefined {
+    if (!this.state.showFps) return undefined;
+    return (chrome) => {
+      const now = Date.now();
+      const snapshot = this.renderMeter.record(
+        {
+          totalMs: now - renderT0,
+          zones: {
+            canvas: canvasMs,
+            inspector: inspectorMs,
+            topBar: chrome.topBarMs,
+            rail: chrome.railMs,
+            bottomBar: chrome.bottomBarMs,
+          },
+        },
+        now,
+      );
+      return renderHudMeterOverlay({ t, snapshot, fpsMonitor: fps_monitor() });
+    };
   }
 
   ensureReady(cx: Context | AsyncContext): void {

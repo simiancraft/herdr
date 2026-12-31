@@ -3830,102 +3830,6 @@ function reduceReplayAndModeAction(state, action) {
   }
 }
 
-// src/mods/simian-space/model/render-meter.ts
-var RENDER_METER_WINDOW_MS = 5e3;
-var RENDER_METER_AMBER_MS = 16;
-var RENDER_METER_RED_MS = 35;
-var ZONE_ORDER = [
-  "canvas",
-  "inspector",
-  "rail",
-  "topBar",
-  "bottomBar"
-];
-var ZONE_LABELS = {
-  canvas: "canvas",
-  inspector: "inspector",
-  rail: "rail",
-  topBar: "top bar",
-  bottomBar: "bottom bar"
-};
-function renderMeterToneFor(ms) {
-  if (ms > RENDER_METER_RED_MS) return "red";
-  if (ms > RENDER_METER_AMBER_MS) return "amber";
-  return "ok";
-}
-function formatRenderMeterLabel(snap) {
-  const last = formatFixedMs(snap.lastMs);
-  const worst = formatFixedMs(snap.worst5sMs);
-  const zone = ZONE_LABELS[snap.worstZone].padEnd(10);
-  return `JS ${last} · 5s ${worst} · ${zone}`;
-}
-var RenderMeter = class {
-  samples = [];
-  lastSample = {
-    tsMs: 0,
-    totalMs: 0,
-    worstZone: "canvas",
-    worstZoneMs: 0
-  };
-  /** Records one timed render and returns the updated 5-second rolling snapshot. */
-  record(timings, nowMs = Date.now()) {
-    const safeTotal = sanitizeMs(timings.totalMs);
-    let worstZone = "canvas";
-    let worstZoneMs = -1;
-    for (const zone of ZONE_ORDER) {
-      const zMs = sanitizeMs(timings.zones[zone]);
-      if (zMs > worstZoneMs) {
-        worstZone = zone;
-        worstZoneMs = zMs;
-      }
-    }
-    const sample2 = {
-      tsMs: nowMs,
-      totalMs: safeTotal,
-      worstZone,
-      worstZoneMs: Math.max(0, worstZoneMs)
-    };
-    this.lastSample = sample2;
-    this.samples.push(sample2);
-    this.prune(nowMs);
-    return this.buildSnapshot();
-  }
-  /** Returns the current rolling 5-second snapshot without adding a new sample. */
-  snapshot(nowMs = Date.now()) {
-    this.prune(nowMs);
-    return this.buildSnapshot();
-  }
-  prune(nowMs) {
-    const cutoff = nowMs - RENDER_METER_WINDOW_MS;
-    while (this.samples.length > 1 && (this.samples[0]?.tsMs ?? nowMs) < cutoff) {
-      this.samples.shift();
-    }
-  }
-  buildSnapshot() {
-    let worst = this.lastSample;
-    for (const s of this.samples) {
-      if (s.totalMs >= worst.totalMs) {
-        worst = s;
-      }
-    }
-    const worst5sMs = Math.max(this.lastSample.totalMs, worst.totalMs);
-    return {
-      lastMs: this.lastSample.totalMs,
-      worst5sMs,
-      worstZone: worst.worstZone,
-      worstZoneMs: worst.worstZoneMs,
-      tone: renderMeterToneFor(worst5sMs)
-    };
-  }
-};
-function sanitizeMs(value) {
-  return Number.isFinite(value) && value > 0 ? value : 0;
-}
-function formatFixedMs(ms) {
-  const clamped = Math.min(999.9, sanitizeMs(ms));
-  return `${clamped.toFixed(1).padStart(5)} ms`;
-}
-
 // src/mods/simian-space/model/select/availability.ts
 function isHostUnavailable(item, index) {
   return index.machineById.get(item.machineId)?.connection === "unavailable";
@@ -99597,6 +99501,102 @@ function reduceDebugState(state, action) {
   }
 }
 
+// src/mods/simian-space/model/render-meter.ts
+var RENDER_METER_WINDOW_MS = 5e3;
+var RENDER_METER_AMBER_MS = 16;
+var RENDER_METER_RED_MS = 35;
+var ZONE_ORDER = [
+  "canvas",
+  "inspector",
+  "rail",
+  "topBar",
+  "bottomBar"
+];
+var ZONE_LABELS = {
+  canvas: "canvas",
+  inspector: "inspector",
+  rail: "rail",
+  topBar: "top bar",
+  bottomBar: "bottom bar"
+};
+function renderMeterToneFor(ms) {
+  if (ms > RENDER_METER_RED_MS) return "red";
+  if (ms > RENDER_METER_AMBER_MS) return "amber";
+  return "ok";
+}
+function formatRenderMeterLabel(snap) {
+  const last = formatFixedMs(snap.lastMs);
+  const worst = formatFixedMs(snap.worst5sMs);
+  const zone = ZONE_LABELS[snap.worstZone].padEnd(10);
+  return `JS ${last} · 5s ${worst} · ${zone}`;
+}
+var RenderMeter = class {
+  samples = [];
+  lastSample = {
+    tsMs: 0,
+    totalMs: 0,
+    worstZone: "canvas",
+    worstZoneMs: 0
+  };
+  /** Records one timed render and returns the updated 5-second rolling snapshot. */
+  record(timings, nowMs = Date.now()) {
+    const safeTotal = sanitizeMs(timings.totalMs);
+    let worstZone = "canvas";
+    let worstZoneMs = -1;
+    for (const zone of ZONE_ORDER) {
+      const zMs = sanitizeMs(timings.zones[zone]);
+      if (zMs > worstZoneMs) {
+        worstZone = zone;
+        worstZoneMs = zMs;
+      }
+    }
+    const sample2 = {
+      tsMs: nowMs,
+      totalMs: safeTotal,
+      worstZone,
+      worstZoneMs: Math.max(0, worstZoneMs)
+    };
+    this.lastSample = sample2;
+    this.samples.push(sample2);
+    this.prune(nowMs);
+    return this.buildSnapshot();
+  }
+  /** Returns the current rolling 5-second snapshot without adding a new sample. */
+  snapshot(nowMs = Date.now()) {
+    this.prune(nowMs);
+    return this.buildSnapshot();
+  }
+  prune(nowMs) {
+    const cutoff = nowMs - RENDER_METER_WINDOW_MS;
+    while (this.samples.length > 1 && (this.samples[0]?.tsMs ?? nowMs) < cutoff) {
+      this.samples.shift();
+    }
+  }
+  buildSnapshot() {
+    let worst = this.lastSample;
+    for (const s of this.samples) {
+      if (s.totalMs >= worst.totalMs) {
+        worst = s;
+      }
+    }
+    const worst5sMs = Math.max(this.lastSample.totalMs, worst.totalMs);
+    return {
+      lastMs: this.lastSample.totalMs,
+      worst5sMs,
+      worstZone: worst.worstZone,
+      worstZoneMs: worst.worstZoneMs,
+      tone: renderMeterToneFor(worst5sMs)
+    };
+  }
+};
+function sanitizeMs(value) {
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+function formatFixedMs(ms) {
+  const clamped = Math.min(999.9, sanitizeMs(ms));
+  return `${clamped.toFixed(1).padStart(5)} ms`;
+}
+
 // src/mods/simian-space/views/debug/parts/identities.ts
 import { h_flex as h_flex144, v_flex as v_flex147 } from "gpui-base";
 import { div as div196, image as image19 } from "gpui-kit";
@@ -101526,6 +101526,28 @@ function renderDebugSection(props2) {
   });
 }
 
+// src/mods/simian-space/views/shell/parts/render-meter.ts
+import { v_flex as v_flex153 } from "gpui-base";
+import { div as div207 } from "gpui-kit";
+var METER_WIDTH_PX = 296;
+var FPS_HUD_TOP_PX = TOP_BAR_H + 8;
+var METER_TOP_BELOW_FPS_PX = TOP_BAR_H + 148;
+function renderHudMeterOverlay(props2) {
+  const { t, snapshot, fpsMonitor } = props2;
+  const pill = div207().absolute().top(METER_TOP_BELOW_FPS_PX).right(SPACE.s12).child(renderMeterPill(t, snapshot));
+  if (fpsMonitor === void 0) {
+    return div207().id("shell-render-hud").absolute().inset_0().child(pill);
+  }
+  return v_flex153().id("shell-render-hud").absolute().inset_0().child(div207().absolute().top(FPS_HUD_TOP_PX).right(SPACE.s12).child(fpsMonitor)).child(pill);
+}
+function renderMeterPill(t, snapshot) {
+  const borderColor = snapshot.tone === "red" ? t.error : snapshot.tone === "amber" ? t.blocked : t.hairline;
+  const textColor = snapshot.tone === "red" ? t.error : snapshot.tone === "amber" ? t.blocked : t.textMuted;
+  return div207().id("shell-render-meter").w(METER_WIDTH_PX).px(SPACE.s8).py(SPACE.s4).bg(t.panelDenseBg).border(RULE.hairline).border_color(borderColor).text_size(TEXT_SIZE.tag).text_color(textColor).whitespace_nowrap().tooltip(
+    "Script render time: last render, worst in last 5 s, and slowest zone (amber >16 ms, red >35 ms; host limit 50 ms)"
+  ).child(formatRenderMeterLabel(snapshot));
+}
+
 // src/mods/simian-space/runtime/identity-gallery.ts
 var IdentityGallery = class {
   page = null;
@@ -102678,6 +102700,7 @@ var DebugController = class {
   bodyAssetStore = new GeneratedBodyAssetStore();
   svgPlanetStore = new SvgPlanetAssetStore();
   identities = new IdentityGallery(this.svgPlanetStore);
+  renderMeter = new RenderMeter();
   turningDriver = new TurningPlanetDriver(this.svgPlanetStore, (msg) => {
     this.error = msg;
   });
@@ -102722,9 +102745,26 @@ var DebugController = class {
   isFpsHudEnabled() {
     return this.state.showFps;
   }
-  /** Builds the native host FPS monitor element (kept in runtime/ to satisfy view import rules). */
-  renderFpsMonitor() {
-    return fps_monitor();
+  /** Builds the shell HUD render-meter + FPS overlay callback when FPS HUD is enabled. */
+  hudOverlayBuilder(t, renderT0, canvasMs, inspectorMs) {
+    if (!this.state.showFps) return void 0;
+    return (chrome) => {
+      const now = Date.now();
+      const snapshot = this.renderMeter.record(
+        {
+          totalMs: now - renderT0,
+          zones: {
+            canvas: canvasMs,
+            inspector: inspectorMs,
+            topBar: chrome.topBarMs,
+            rail: chrome.railMs,
+            bottomBar: chrome.bottomBarMs
+          }
+        },
+        now
+      );
+      return renderHudMeterOverlay({ t, snapshot, fpsMonitor: fps_monitor() });
+    };
   }
   ensureReady(cx) {
     this.activeOnScreen = true;
@@ -103236,18 +103276,18 @@ var DebugController = class {
 };
 
 // src/mods/simian-space/views/atlas/index.ts
-import { div as div210, PathBuilder as PathBuilder10 } from "gpui-kit";
+import { div as div211, PathBuilder as PathBuilder10 } from "gpui-kit";
 
 // src/mods/simian-space/views/atlas/inspection.ts
-import { h_flex as h_flex152, v_flex as v_flex153 } from "gpui-base";
-import { div as div207 } from "gpui-kit";
+import { h_flex as h_flex152, v_flex as v_flex154 } from "gpui-base";
+import { div as div208 } from "gpui-kit";
 function inspect(p, site, rate, focus2, children, upperLeft) {
   const { t, camera } = p;
   const w = Math.min(280, Math.max(1, p.canvasWidth - 20));
   const source = site.source;
-  const panel3 = v_flex153().absolute().left(SPACE.s10).when(upperLeft, (el) => el.top(SPACE.s12)).when(!upperLeft, (el) => el.bottom(SPACE.s12)).w(w).max_h(Math.max(1, p.canvasHeight - 64)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
+  const panel3 = v_flex154().absolute().left(SPACE.s10).when(upperLeft, (el) => el.top(SPACE.s12)).when(!upperLeft, (el) => el.bottom(SPACE.s12)).w(w).max_h(Math.max(1, p.canvasHeight - 64)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
     h_flex152().items_center().justify_between().child(
-      div207().flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.titleXs).text_color(t.text).child(site.name)
+      div208().flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.titleXs).text_color(t.text).child(site.name)
     ).child(
       button(t, {
         variant: "bare-icon",
@@ -103260,7 +103300,7 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
   );
   for (const text2 of detail(p, site, rate))
     panel3.child(
-      div207().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().tooltip(text2).child(text2)
+      div208().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().tooltip(text2).child(text2)
     );
   if (site.parent) {
     const ancestor = site.parent;
@@ -103275,7 +103315,7 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
     );
   }
   if (children.length) {
-    const list = v_flex153().id(`atlas-children-${site.key}`).h(Math.min(112, children.length * 28)).overflow_y_scroll();
+    const list = v_flex154().id(`atlas-children-${site.key}`).h(Math.min(112, children.length * 28)).overflow_y_scroll();
     for (const item of children) {
       list.child(
         onPressClick(
@@ -103286,9 +103326,9 @@ function inspect(p, site, rate, focus2, children, upperLeft) {
             p.select(item.target, cx);
           }
         ).child(
-          div207().text_size(TEXT_SIZE.body).flex_1().min_w(SPACE.s0).truncate().text_color(t.text).child(item.name)
+          div208().text_size(TEXT_SIZE.body).flex_1().min_w(SPACE.s0).truncate().text_color(t.text).child(item.name)
         ).child(
-          div207().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
+          div208().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
             "status" in item.source ? STATUS_PRESENTATION[item.source.status].label : "System"
           )
         )
@@ -103536,7 +103576,7 @@ function allocateOrbits(sites) {
 }
 
 // src/mods/simian-space/views/atlas/spiral.ts
-import { div as div208, PathBuilder as PathBuilder7 } from "gpui-kit";
+import { div as div209, PathBuilder as PathBuilder7 } from "gpui-kit";
 function machineColor(id, slot) {
   const hue = slot === void 0 ? void 0 : MACHINE_HUES[slot];
   if (hue) return hue;
@@ -103561,7 +103601,7 @@ var Galaxies = class {
   }
   draw(id, color2, size2, foreground) {
     const shape = this.shapes.get(id);
-    const result = div208().relative().size(size2).flex_none();
+    const result = div209().relative().size(size2).flex_none();
     if (shape && size2 > 18) {
       for (const [path, tint] of [
         [shape.haze, alpha(color2, "26")],
@@ -103583,7 +103623,7 @@ var Galaxies = class {
       const diameter = Math.max(3, ratio * size2);
       const offset = (size2 - diameter) / 2;
       result.child(
-        div208().absolute().left(offset).top(offset).size(diameter).rounded_full().bg(tint)
+        div209().absolute().left(offset).top(offset).size(diameter).rounded_full().bg(tint)
       );
     }
     return result;
@@ -103704,7 +103744,7 @@ function hullSide(points) {
 }
 
 // src/mods/simian-space/views/atlas/traffic.ts
-import { div as div209, PathBuilder as PathBuilder9 } from "gpui-kit";
+import { div as div210, PathBuilder as PathBuilder9 } from "gpui-kit";
 
 // src/mods/simian-space/model/traffic.ts
 var WINDOW_MS = 10 * 6e4;
@@ -103727,7 +103767,7 @@ function recentRoutes(messages, now) {
 
 // src/mods/simian-space/views/atlas/traffic.ts
 function traffic(p, marks) {
-  const layer = div209().absolute().inset_0();
+  const layer = div210().absolute().inset_0();
   const routes = recentRoutes(p.snapshot.exchanges, p.nowMs);
   let drawn = 0;
   for (const { items, strength } of routes) {
@@ -103755,20 +103795,20 @@ function traffic(p, marks) {
       p.visibleMessage?.(msg.id);
       layer.child(
         onPressClick(
-          div209().absolute().id(`traffic-${msg.id}`).left(x - 12).top(y - 12).size(24).cursor_pointer().flex().items_center().justify_center().on_hover((over) => p.freeze(msg.id, over)),
+          div210().absolute().id(`traffic-${msg.id}`).left(x - 12).top(y - 12).size(24).cursor_pointer().flex().items_center().justify_center().on_hover((over) => p.freeze(msg.id, over)),
           `traffic-${msg.id}`,
           (_ev, cx) => {
             if (!p.camera.dragged) p.select({ kind: "exchange", exchangeId: msg.id }, cx);
           }
         ).tooltip(
           [`${msg.fromLabel} → ${msg.toLabel}`, msg.summary, msg.body].filter(Boolean).join("\n")
-        ).child(div209().rounded_full().size(7).bg(p.t.cyan).opacity(opacity))
+        ).child(div210().rounded_full().size(7).bg(p.t.cyan).opacity(opacity))
       );
     }
   }
   if (drawn && p.canvasWidth > 490)
     layer.child(
-      div209().absolute().bottom(SPACE.s12).right(SPACE.s12).bg(p.t.scrimPlate).text_color(p.t.cyan).text_size(TEXT_SIZE.caption).p(SPACE.s6).child("● Messages · 10 min · thicker = busier")
+      div210().absolute().bottom(SPACE.s12).right(SPACE.s12).bg(p.t.scrimPlate).text_color(p.t.cyan).text_size(TEXT_SIZE.caption).p(SPACE.s6).child("● Messages · 10 min · thicker = busier")
     );
   return layer;
 }
@@ -103806,11 +103846,11 @@ var AtlasView = class {
   }
   render(p) {
     const { camera, t } = p;
-    const canvas = div210().relative().size_full().overflow_hidden().font_family(HEADING_FONT);
+    const canvas = div211().relative().size_full().overflow_hidden().font_family(HEADING_FONT);
     const { sites, bounds, activity } = this.positions;
     if (!sites.size)
       return canvas.child(
-        div210().text_color(t.textMuted).p(SPACE.s20).child("Waiting for Herdr to report a machine.")
+        div211().text_color(t.textMuted).p(SPACE.s20).child("Waiting for Herdr to report a machine.")
       );
     camera.fit(bounds.x, bounds.y, bounds.width, bounds.height);
     const reveal = p.reveal && sites.get(keyFor(p.reveal));
@@ -103859,11 +103899,11 @@ var AtlasView = class {
       else if (size2 >= 14) box.child(p.planet(source, size2));
       else
         box.child(
-          div210().size(size2).rounded_full().bg(source.status === "blocked" ? t.blocked : color2)
+          div211().size(size2).rounded_full().bg(source.status === "blocked" ? t.blocked : color2)
         );
       if (selected)
         box.child(
-          div210().absolute().inset_0().rounded_full().border(RULE.medium).border_color(t.cyan)
+          div211().absolute().inset_0().rounded_full().border(RULE.medium).border_color(t.cyan)
         );
       const urgent = attention.has(site.key);
       if (urgent || "role" in source && size2 >= 14) {
@@ -103871,7 +103911,7 @@ var AtlasView = class {
         const side = urgent ? 19 : 15;
         const offset = Math.round(hit * 0.15 - side / 2);
         box.child(
-          div210().absolute().right(offset).top(offset).size(side).rounded_full().flex().items_center().justify_center().bg(urgent ? t.attentionBeacon : t.scrimPlate).text_color(urgent ? t.onAccent : toneColor(t, status.tone)).text_size(urgent ? TEXT_SIZE.subhead : TEXT_SIZE.body).font_semibold().accessibility_label(status.label).child(status.glyph)
+          div211().absolute().right(offset).top(offset).size(side).rounded_full().flex().items_center().justify_center().bg(urgent ? t.attentionBeacon : t.scrimPlate).text_color(urgent ? t.onAccent : toneColor(t, status.tone)).text_size(urgent ? TEXT_SIZE.subhead : TEXT_SIZE.body).font_semibold().accessibility_label(status.label).child(status.glyph)
         );
       }
       canvas.child(box);
@@ -103978,7 +104018,7 @@ function focus(p, site, cx) {
 }
 function buttonAt(p, mark, side, id) {
   const elId = id + mark.site.key;
-  const el = div210().absolute().left(mark.x - side / 2).top(mark.y - side / 2).size(side).id(elId).cursor_pointer().tooltip(
+  const el = div211().absolute().left(mark.x - side / 2).top(mark.y - side / 2).size(side).id(elId).cursor_pointer().tooltip(
     "role" in mark.site.source ? [mark.site.name, ...detail(p, mark.site, void 0)].join("\n") : mark.site.name
   );
   return onPressClick(el, elId, (e, cx) => {
@@ -103989,8 +104029,8 @@ function buttonAt(p, mark, side, id) {
 }
 function star({ radius: radius2, color: color2 }, light) {
   const core = Math.max(4, radius2 * 0.86);
-  return div210().relative().size(radius2 * 2).rounded_full().bg(alpha(color2, "38")).border(RULE.hairline).border_color(alpha(color2, "88")).child(
-    div210().absolute().left(radius2 - core / 2 - RULE.hairline).top(radius2 - core / 2 - RULE.hairline).size(core).rounded_full().bg(light)
+  return div211().relative().size(radius2 * 2).rounded_full().bg(alpha(color2, "38")).border(RULE.hairline).border_color(alpha(color2, "88")).child(
+    div211().absolute().left(radius2 - core / 2 - RULE.hairline).top(radius2 - core / 2 - RULE.hairline).size(core).rounded_full().bg(light)
   );
 }
 function label2(p, mark, selected, w, top, left, urgent) {
@@ -103998,12 +104038,12 @@ function label2(p, mark, selected, w, top, left, urgent) {
   const isMachine = site.target.kind === "machine";
   const t = p.t;
   const target = buttonAt(p, mark, w, "atlas-label-").left(left).flex().flex_col().justify_center().top(top).h(isMachine ? 43 : 22).bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate).hover((s) => s.bg(t.hoverBg)).border_t(urgent ? RULE.medium : RULE.hairline).border_color(urgent ? t.attentionBeacon : selected ? t.cyan : alpha(color2, "88")).px(SPACE.s6).text_center().child(
-    div210().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).text_color(urgent ? t.attentionBeacon : selected ? t.cyan : t.text).child(urgent ? `! ${site.name}` : site.name)
+    div211().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).text_color(urgent ? t.attentionBeacon : selected ? t.cyan : t.text).child(urgent ? `! ${site.name}` : site.name)
   );
   const m = site.source;
   if ("displayName" in m)
     target.child(
-      div210().truncate().text_size(TEXT_SIZE.caption).text_color(m.attentionCount ? t.text : t.textMuted).child(
+      div211().truncate().text_size(TEXT_SIZE.caption).text_color(m.attentionCount ? t.text : t.textMuted).child(
         m.connection === "connected" ? `${formatCountNoun(m.systemIds.length, "system", "systems")} · ${m.attentionCount ? `${m.attentionCount} waiting` : formatCountNoun(m.totalAgents, "agent", "agents")}` : m.connection
       )
     );
@@ -104059,11 +104099,11 @@ function tracks2(p, marks, lanes) {
 
 // src/mods/simian-space/views/tree/index.ts
 import { h_flex as h_flex155 } from "gpui-base";
-import { div as div213 } from "gpui-kit";
+import { div as div214 } from "gpui-kit";
 
 // src/mods/simian-space/ui/breadcrumb.ts
 import { h_flex as h_flex153 } from "gpui-base";
-import { div as div211 } from "gpui-kit";
+import { div as div212 } from "gpui-kit";
 var BREADCRUMB_SIZE_TABLE = {
   sm: { gap: SPACE.s4, textSize: TEXT_SIZE.compact },
   md: { gap: SPACE.s6, textSize: TEXT_SIZE.body }
@@ -104113,7 +104153,7 @@ function breadcrumb2(t, options) {
     const item = options.items[i];
     if (item === void 0) continue;
     if (i > 0) {
-      container.child(div211().flex_none().text_color(t.textDim).child(separator3));
+      container.child(div212().flex_none().text_color(t.textDim).child(separator3));
     }
     container.child(renderCrumbItem(t, item, i));
   }
@@ -104129,7 +104169,7 @@ function renderCrumbItem(t, item, index) {
   const state = resolveCrumbState(item);
   const spec = BREADCRUMB_STATE_TABLE[state];
   const shrinkable = item.shrinkable ?? index > 0;
-  const el = div211();
+  const el = div212();
   if (item.id !== void 0) {
     el.id(item.id);
   }
@@ -104299,8 +104339,8 @@ function branch(entity, size2, count, children) {
 }
 
 // src/mods/simian-space/views/tree/tile.ts
-import { h_flex as h_flex154, v_flex as v_flex154 } from "gpui-base";
-import { div as div212, image as image25 } from "gpui-kit";
+import { h_flex as h_flex154, v_flex as v_flex155 } from "gpui-base";
+import { div as div213, image as image25 } from "gpui-kit";
 function title(node) {
   if (node.kind === "machine") return node.value.displayName;
   if (node.kind === "system") return node.value.name;
@@ -104311,7 +104351,7 @@ function tile2(p, node, selected, activate) {
   const zoom = camera.zoom;
   const name = title(node);
   const action = node.count ? node.children.length ? "Collapse" : "Expand" : "Inspect";
-  const root = div212().id(node.key).absolute().left(Math.round(camera.x + zoom * (node.x - node.w / 2))).top(Math.round(camera.y + zoom * node.y)).w(Math.round(node.w * zoom)).h(Math.round(node.h * zoom)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`).tooltip(`${action} ${name}`);
+  const root = div213().id(node.key).absolute().left(Math.round(camera.x + zoom * (node.x - node.w / 2))).top(Math.round(camera.y + zoom * node.y)).w(Math.round(node.w * zoom)).h(Math.round(node.h * zoom)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`).tooltip(`${action} ${name}`);
   onPressClick(root, node.key, (e, cx) => {
     if (!camera.dragged && e.click_count <= 1) activate(cx);
   });
@@ -104325,7 +104365,7 @@ function tile2(p, node, selected, activate) {
   if (zoom < 0.32)
     return label3.justify_center().when(
       node.value.attentionCount > 0,
-      (el) => el.child(div212().text_color(t.attentionBeacon).text_size(TEXT_SIZE.subhead).child("!"))
+      (el) => el.child(div213().text_color(t.attentionBeacon).text_size(TEXT_SIZE.subhead).child("!"))
     );
   const count = node.value.attentionCount;
   const activity = machine ? count > 0 && node.value.connection === "connected" ? `! ${formatCountNoun(count, "request", "requests")}` : detail2 : formatSystemActivityLine({
@@ -104335,21 +104375,21 @@ function tile2(p, node, selected, activate) {
     bodyCount: node.count + node.value.moonCount,
     machineConnection: p.index.machineById.get(node.value.machineId)?.connection ?? "unknown"
   });
-  const info = v_flex154().min_w(SPACE.s0).flex_1().gap(SPACE.s3).child(
-    div212().truncate().text_size(Math.max(TEXT_SIZE.subhead, TEXT_SIZE.titleSm * zoom)).child(name)
+  const info = v_flex155().min_w(SPACE.s0).flex_1().gap(SPACE.s3).child(
+    div213().truncate().text_size(Math.max(TEXT_SIZE.subhead, TEXT_SIZE.titleSm * zoom)).child(name)
   );
   if (zoom >= 0.8)
     info.child(
-      div212().truncate().text_size(TEXT_SIZE.caption * Math.min(1.25, Math.max(zoom, 0.9))).text_color(t.textMuted).child(machine ? counts : `${counts} · ${detail2}`)
+      div213().truncate().text_size(TEXT_SIZE.caption * Math.min(1.25, Math.max(zoom, 0.9))).text_color(t.textMuted).child(machine ? counts : `${counts} · ${detail2}`)
     );
   if (zoom >= 0.44 || count > 0)
     info.child(
-      div212().truncate().text_size(Math.max(TEXT_SIZE.body, TEXT_SIZE.caption * zoom)).text_color(count > 0 ? t.blocked : t.textMuted).child(activity)
+      div213().truncate().text_size(Math.max(TEXT_SIZE.body, TEXT_SIZE.caption * zoom)).text_color(count > 0 ? t.blocked : t.textMuted).child(activity)
     );
   label3.child(info);
   if (node.count)
     label3.child(
-      div212().flex_none().text_size(TEXT_SIZE.body * zoom).text_color(node.children.length ? t.cyan : t.textMuted).child(node.children.length ? "▾" : "▸")
+      div213().flex_none().text_size(TEXT_SIZE.body * zoom).text_color(node.children.length ? t.cyan : t.textMuted).child(node.children.length ? "▾" : "▸")
     );
   return root.child(label3);
 }
@@ -104363,32 +104403,32 @@ function planet(p, parent, z, name) {
   const lastKnown = isHostUnavailable(body, p.index);
   const moons = p.index.helperSummaryByBody.get(parent.id)?.direct ?? 0;
   const task = formatPlanetCardTask(body);
-  const content = v_flex154().size_full().items_center().justify_between().px(Math.round(SPACE.s10 * z)).py(Math.round(SPACE.s8 * z));
+  const content = v_flex155().size_full().items_center().justify_between().px(Math.round(SPACE.s10 * z)).py(Math.round(SPACE.s8 * z));
   if (z >= 0.32) {
     content.child(
-      div212().max_w_full().truncate().text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.titleXs * z)).child(body === parent ? name : `☾ ${details.heading}`)
+      div213().max_w_full().truncate().text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.titleXs * z)).child(body === parent ? name : `☾ ${details.heading}`)
     );
   }
   if (z >= 0.8)
     content.child(
-      div212().max_w_full().truncate().text_color(t.textMuted).text_size(TEXT_SIZE.caption * Math.max(z, 0.9)).child(body === parent ? details.modelLine ?? details.subtitle : `↰ ${name}`)
+      div213().max_w_full().truncate().text_color(t.textMuted).text_size(TEXT_SIZE.caption * Math.max(z, 0.9)).child(body === parent ? details.modelLine ?? details.subtitle : `↰ ${name}`)
     );
   content.child(family(p, parent, body, z));
   if (z >= 0.55)
     content.child(
       h_flex154().w_full().items_center().justify_between().text_size(TEXT_SIZE.body * Math.max(z, 0.85)).child(
-        div212().truncate().text_color(lastKnown ? t.textMuted : toneColor(t, status.tone)).child(`${status.glyph} ${status.label}${lastKnown ? " · Last known" : ""}`)
+        div213().truncate().text_color(lastKnown ? t.textMuted : toneColor(t, status.tone)).child(`${status.glyph} ${status.label}${lastKnown ? " · Last known" : ""}`)
       ).child(
-        div212().text_color(t.textMuted).child(elapsed ?? "–")
+        div213().text_color(t.textMuted).child(elapsed ?? "–")
       )
     );
   if (z >= 0.74) {
     content.child(contextMeter(t, body.contextUsed, body.contextCapacity, true, p.snapshot.usage));
     content.child(
-      div212().w_full().text_size(TEXT_SIZE.compact * Math.max(z, 0.9)).truncate().text_color(task.quiet ? t.textMuted : t.text).id(`tree-task-${body.id}`).tooltip(task.text).child(task.text)
+      div213().w_full().text_size(TEXT_SIZE.compact * Math.max(z, 0.9)).truncate().text_color(task.quiet ? t.textMuted : t.text).id(`tree-task-${body.id}`).tooltip(task.text).child(task.text)
     );
     const footer = h_flex154().w_full().items_center().justify_between().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
-      div212().truncate().child(
+      div213().truncate().child(
         [body.rateLabel, moons ? formatCountNoun(moons, "moon", "moons") : null].filter(Boolean).join(" · ")
       )
     );
@@ -104443,7 +104483,7 @@ var TreeView = class {
   branches = new Branches();
   render(p) {
     const { camera, index, reveal } = p;
-    const canvas = div213().relative().size_full().overflow_hidden();
+    const canvas = div214().relative().size_full().overflow_hidden();
     if (!index.machineById.size)
       return canvas.child(emptyState(p.t, { variant: "box", title: "No machines reported" }));
     const initial = this.branches.initialFocus(index);
@@ -104509,7 +104549,7 @@ function connectors(canvas, p, node, path) {
     const finish = Math.min(p.canvasWidth, Math.max(x1, x2));
     if (finish < x) return;
     canvas.child(
-      div213().absolute().left(x).top(y1).w(finish - x + RULE.hairline).h(y2 - y1 + RULE.hairline).bg(active ? t.cyanMuted : t.borderStrong)
+      div214().absolute().left(x).top(y1).w(finish - x + RULE.hairline).h(y2 - y1 + RULE.hairline).bg(active ? t.cyanMuted : t.borderStrong)
     );
   };
   const origin = screenX(node);
@@ -104558,17 +104598,17 @@ function trail(p, path, selected) {
 }
 
 // src/mods/simian-space/views/universe/spatial-stage.ts
-import { h_flex as h_flex156, v_flex as v_flex155 } from "gpui-base";
-import { div as div215 } from "gpui-kit";
+import { h_flex as h_flex156, v_flex as v_flex156 } from "gpui-base";
+import { div as div216 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/spatial.ts
-import { div as div214, image as image26, svg as svg39 } from "gpui-kit";
+import { div as div215, image as image26, svg as svg39 } from "gpui-kit";
 function drawWorld(worlds, body, diameter, t, zone, animated, selected = false) {
   const size2 = Math.max(4, Math.round(diameter));
   const picture = worlds.lookup(body, animated, pictureTier(size2), selected);
   const motion = picture.motion;
   const path = motion?.path ?? picture.path;
-  const disk = div214().relative().size(size2).flex_none().accessibility_label(bodyLabel(body));
+  const disk = div215().relative().size(size2).flex_none().accessibility_label(bodyLabel(body));
   if (body.moonIds.length > 0)
     disk.child(
       svg39(ART.orbit).absolute().left(-size2 * 0.12).top(-size2 * 0.12).size(size2 * 1.24).text_color(t.cyanMuted)
@@ -104576,12 +104616,12 @@ function drawWorld(worlds, body, diameter, t, zone, animated, selected = false) 
   if (path) disk.child(image26(path).size(size2));
   else
     disk.child(
-      div214().size(size2).rounded_full().border(RULE.hairline).border_color(t.textMuted).bg(t.cardBg)
+      div215().size(size2).rounded_full().border(RULE.hairline).border_color(t.textMuted).bg(t.cardBg)
     );
   if (motion)
     for (const frame3 of motion.pending) {
       disk.child(
-        div214().absolute().top(0).left(0).id(`${zone}-buffer-${body.id}${frame3}`).opacity(1e-3).on_size_change((s) => {
+        div215().absolute().top(0).left(0).id(`${zone}-buffer-${body.id}${frame3}`).opacity(1e-3).on_size_change((s) => {
           if (s.width > 0) motion.loaded(frame3);
         }).child(image26(frame3))
       );
@@ -104610,16 +104650,16 @@ function spatialStage(p, controls, mode, change, scene) {
           onClick: (cx) => change(k, cx)
         })
       );
-  toolbar2.child(div215().flex_1());
-  const stage = div215().relative().flex_1().min_h(0).w_full().overflow_hidden().child(scene);
+  toolbar2.child(div216().flex_1());
+  const stage = div216().relative().flex_1().min_h(0).w_full().overflow_hidden().child(scene);
   if (mode !== "cards") {
     if (p.canvasWidth > 640)
       toolbar2.child(
-        div215().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child("Drag to pan   ·   Scroll to zoom")
+        div216().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child("Drag to pan   ·   Scroll to zoom")
       );
     if (p.canvasWidth > 370)
       toolbar2.child(
-        div215().px(SPACE.s6).text_size(TEXT_SIZE.caption).text_color(t.text).child(`${Math.round(camera.zoom * 100)}%`)
+        div216().px(SPACE.s6).text_size(TEXT_SIZE.caption).text_color(t.text).child(`${Math.round(camera.zoom * 100)}%`)
       );
     const tool = (id, label3, tip, click) => button(t, { id: `spatial-${id}`, label: label3, tooltip: tip, size: "xs", onClick: click });
     toolbar2.child(
@@ -104644,7 +104684,7 @@ function spatialStage(p, controls, mode, change, scene) {
       if (controls.move(e.position.x, e.position.y)) cx.notify();
     }).on_window_mouse_up("left", () => controls.up());
   }
-  return v_flex155().size_full().child(toolbar2).child(stage);
+  return v_flex156().size_full().child(toolbar2).child(stage);
 }
 
 // src/mods/simian-space/runtime/spatial-camera.ts
@@ -104754,6 +104794,20 @@ var MapCamera = class {
 };
 
 // src/mods/simian-space/runtime/explorer.ts
+function explorerTargetAction(target) {
+  switch (target.kind) {
+    case "body":
+      return { type: "select-body", bodyId: target.bodyId };
+    case "machine":
+      return { type: "select-machine", machineId: target.machineId };
+    case "system":
+      return { type: "select-system", systemId: target.systemId };
+    case "exchange":
+      return { type: "select-exchange", exchangeId: target.exchangeId };
+    case "none":
+      return { type: "close-inspector" };
+  }
+}
 var Explorer = class {
   machineSlots = /* @__PURE__ */ new Map();
   tree = new TreeView();
@@ -104932,1308 +104986,6 @@ var Explorer = class {
     if (mode !== "atlas" || this.prepared === props2.snapshot) this.reveal = null;
     if (!frozenVisible) this.frozen = null;
     return spatialStage(p, camera, mode, change, scene);
-  }
-};
-
-// src/mods/simian-space/io/discover-boards.ts
-import { checking as checking7, exec as exec3 } from "herdr";
-async function discoverBoards(machine, current, run2 = exec3) {
-  const warnings = [];
-  if (checking7()) return { boards: [], warnings };
-  const list = /* @__PURE__ */ new Map();
-  const owners = [];
-  let login = "";
-  async function pages(org, memberships) {
-    const field = memberships ? "organizations" : "projectsV2";
-    const parent = org ? "organization(login:$org)" : "viewer";
-    const query = `query($cursor:String${org ? ", $org:String!" : ""}){${parent}{login ${field}(first:50,after:$cursor){pageInfo{hasNextPage endCursor} nodes{${memberships ? "login" : "title url closed"}}}}}`;
-    let cursor = null;
-    const seen = /* @__PURE__ */ new Set();
-    while (current()) {
-      const args = ["api", "graphql", "-f", `query=${query}`];
-      if (org) args.push("-f", `org=${org}`);
-      if (cursor) args.push("-f", `cursor=${cursor}`);
-      const result = await run2("gh", args, { on: machine, timeout: 2e4 });
-      if (result.code !== 0)
-        throw new Error("Check the GitHub login and project permissions on this machine.");
-      const raw = JSON.parse(result.stdout);
-      const data = isRecord(raw) && !raw.errors && isRecord(raw.data) ? raw.data : null;
-      const owner = data?.[org ? "organization" : "viewer"];
-      const page = isRecord(owner) ? owner[field] : null;
-      if (!isRecord(owner) || typeof owner.login !== "string" || !isRecord(page) || !Array.isArray(page.nodes) || !isRecord(page.pageInfo))
-        throw new Error("Cannot read the board list.");
-      if (!org) login = owner.login.toLowerCase();
-      for (const item of page.nodes) {
-        if (!isRecord(item)) continue;
-        if (memberships) {
-          if (typeof item.login === "string") owners.push(item.login);
-          continue;
-        }
-        if (item.closed || typeof item.url !== "string" || typeof item.title !== "string") continue;
-        const target = parseBoardUrl(item.url);
-        if (!target) continue;
-        const name = item.title.replace(/[\p{Cc}]/gu, " ").trim().slice(0, 128) || `Project ${target.number}`;
-        list.set(target.url.toLowerCase(), {
-          url: target.url,
-          owner: target.owner,
-          name,
-          checked: name.toLowerCase().endsWith(`_burndown_${login}`)
-        });
-      }
-      if (!page.pageInfo.hasNextPage) return;
-      const next = page.pageInfo.endCursor;
-      if (typeof next !== "string" || !next || seen.has(next))
-        throw new Error("Incomplete board list.");
-      cursor = next;
-      seen.add(next);
-    }
-  }
-  try {
-    await pages(null, true);
-  } catch (error) {
-    if (!login) throw error;
-    warnings.push("The organization list is incomplete.");
-  }
-  try {
-    await pages(null, false);
-  } catch {
-    warnings.push("Personal projects could not be read.");
-  }
-  const denied = [];
-  for (const org of new Set(owners)) {
-    if (!current()) break;
-    try {
-      await pages(org, false);
-    } catch {
-      denied.push(org);
-    }
-  }
-  if (denied.length)
-    warnings.push(
-      `${denied.length} organization${denied.length === 1 ? "" : "s"} could not be read (${denied.join(", ")}).`
-    );
-  const rank = (b) => b.checked ? 0 : /_burndown_[a-z0-9-]+$/i.test(b.name) ? 1 : 2;
-  return {
-    warnings,
-    boards: [...list.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
-  };
-}
-
-// src/mods/simian-space/io/factory-register.ts
-import { checking as checking8, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
-var file = "factories.json";
-function preferredReader(entries) {
-  const counts = /* @__PURE__ */ new Map();
-  for (const e of entries) counts.set(e.machine, (counts.get(e.machine) ?? 0) + 1);
-  let best = null;
-  let max = 0;
-  for (const [machine, n] of counts)
-    if (n > max) {
-      best = machine;
-      max = n;
-    }
-  return best;
-}
-function changeRegister(prior, change, deps) {
-  const entries = [...prior.entries];
-  if (change.kind === "restore") entries.splice(change.index, 0, change.entry);
-  else if (change.kind === "add" || change.kind === "batch") {
-    const boards = change.kind === "add" ? [{ ...change.config, name: change.name }] : change.boards;
-    for (const board of boards)
-      entries.push({
-        ...board,
-        id: `f-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-      });
-  } else {
-    const idx = entries.findIndex((e) => e.id === change.id);
-    const entry = entries[idx];
-    if (!entry) throw new Error("Factory no longer registered.");
-    switch (change.kind) {
-      case "remove":
-        entries.splice(idx, 1);
-        break;
-      case "pause":
-        entries[idx] = { ...entry, paused: change.paused };
-        break;
-      case "machine":
-        entries[idx] = { ...entry, machine: change.machine };
-        break;
-      case "rename":
-        entries[idx] = { ...entry, name: change.name };
-        break;
-    }
-  }
-  return persist(entries, prior.revision, deps);
-}
-async function readRegister(deps) {
-  const empty = { entries: [], revision: null };
-  if ((deps?.checking ?? checking8)()) return empty;
-  const read = deps?.readTextFile ?? readTextFile5;
-  const path = resolveDataFile(file, deps);
-  const revision = await read(path);
-  if (revision !== null) return { entries: validate(JSON.parse(revision)), revision };
-  const original = await read(resolveDataFile("board-config.json", deps));
-  if (original === null) return empty;
-  const config = parseBoardConfig(JSON.parse(original));
-  const target = config && parseBoardUrl(config.url);
-  if (!(config && target)) throw new Error("Cannot import saved board settings.");
-  const cached = await loadCachedFactory(target.url, config.machine, deps);
-  const entry = {
-    id: "f-original",
-    url: target.url,
-    machine: config.machine,
-    name: cached?.factory.name.replace(/[\p{Cc}]/gu, " ").trim().slice(0, 128) || `Project ${target.number}`
-  };
-  if (cached) {
-    const scoped = { ...deps, registrationId: entry.id };
-    if (!await loadCachedFactory(target.url, config.machine, scoped)) {
-      const result = await saveCachedFactory(cached, scoped);
-      if (!result.saved) throw new Error("Could not import the saved board cache.");
-    }
-  }
-  try {
-    return await persist([entry], null, deps);
-  } catch (error) {
-    const newer = await read(path);
-    if (newer === null) throw error;
-    return { entries: validate(JSON.parse(newer)), revision: newer };
-  }
-}
-async function persist(entries, expected, deps) {
-  const normalized = validate({ version: 1, entries });
-  const revision = JSON.stringify({ version: 1, entries: normalized });
-  if (utf8ByteLength2(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES))
-    throw new Error("Factory register exceeds the local file limit.");
-  if ((deps?.checking ?? checking8)()) throw new Error("Cannot edit factories during checks.");
-  await (deps?.writeTextFile ?? writeTextFile3)(resolveDataFile(file, deps), revision, expected);
-  return { entries: normalized, revision };
-}
-function validate(raw) {
-  if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.entries))
-    throw new Error("Cannot read the factory register.");
-  const ids = /* @__PURE__ */ new Set();
-  const urls = /* @__PURE__ */ new Set();
-  return raw.entries.map((item) => {
-    const config = parseBoardConfig(item);
-    const target = config && parseBoardUrl(config.url);
-    if (!(config && target && isRecord(item)) || item.paused !== void 0 && typeof item.paused !== "boolean" || typeof item.id !== "string" || !/^f-[a-z0-9-]{1,64}$/.test(item.id) || ids.has(item.id))
-      throw new Error("Invalid factory registration.");
-    if (typeof item.name !== "string" || !item.name.trim() || item.name.length > 128 || /[\p{Cc}]/u.test(item.name))
-      throw new Error("Enter a factory name of up to 128 characters.");
-    const key = target.url.toLowerCase();
-    if (urls.has(key)) throw new Error("That board is already registered.");
-    ids.add(item.id);
-    urls.add(key);
-    return {
-      ...item.paused ? { paused: true } : {},
-      id: item.id,
-      name: item.name.trim(),
-      url: target.url,
-      machine: config.machine
-    };
-  });
-}
-
-// src/mods/simian-space/runtime/factory-settings.ts
-var FactorySettings = class {
-  lastRead = /* @__PURE__ */ new Map();
-  register = null;
-  machine = null;
-  found = [];
-  undo = null;
-  editing = null;
-  draft = "";
-  busy = false;
-  message = "";
-  active = false;
-  serial = 0;
-  live;
-  sync;
-  constructor(live, sync) {
-    this.live = live;
-    this.sync = sync;
-  }
-  visit(active, host2) {
-    if (active === this.active) return;
-    this.active = active;
-    this.serial++;
-    this.busy = false;
-    this.register = null;
-    this.lastRead.clear();
-    this.found = [];
-    this.undo = null;
-    this.message = "";
-    this.machine = null;
-    this.editing = null;
-    this.draft = "";
-    this.sync("");
-    if (active) this.load(host2);
-  }
-  load(host2) {
-    this.run(host2, "Reading registered factories…", async (current) => {
-      const register = await readRegister();
-      if (!current()) return;
-      if (!this.register) this.machine = preferredReader(register.entries);
-      this.register = register;
-      this.live.update(register.entries);
-      this.found = [];
-      this.lastRead.clear();
-      for (const entry of register.entries) {
-        const saved = await loadSummary(entry.url, entry.machine, { registrationId: entry.id });
-        if (!current()) return;
-        if (saved) this.lastRead.set(entry.id, saved);
-      }
-      this.message = "";
-    });
-  }
-  select(machine, cx) {
-    this.machine = machine;
-    this.found = [];
-    this.message = "";
-    cx.notify();
-  }
-  find(cx) {
-    this.run(loaderHost(cx), "Looking for boards…", async (current) => {
-      const { boards: found, warnings } = await discoverBoards(this.machine, current);
-      if (!current()) return;
-      const known = new Set(this.register?.entries.map((e) => e.url.toLowerCase()));
-      this.found = found.filter((b) => !known.has(b.url.toLowerCase()));
-      this.message = [
-        ...warnings,
-        this.found.length ? "Choose boards to register." : "No other open boards found."
-      ].join(" ");
-    });
-  }
-  edit(entry, cx) {
-    this.editing = entry?.id ?? null;
-    this.draft = entry?.name ?? "";
-    this.sync(this.draft);
-    this.message = "";
-    cx.notify();
-  }
-  submit(cx) {
-    if (this.editing) {
-      this.save({ kind: "rename", id: this.editing, name: this.draft }, cx);
-      return;
-    }
-    const board = parseBoardUrl(this.draft);
-    if (!board) {
-      this.message = "Enter a valid GitHub org or user project URL";
-      cx.notify();
-      return;
-    }
-    const machine = this.machine;
-    this.run(loaderHost(cx), "Checking project…", async (current) => {
-      const pages = await fetchBoardPages(board, {
-        machine,
-        current,
-        summary: true,
-        deadlineMs: Date.now() + 3e4
-      });
-      if (!current()) return;
-      const name = parseBoardPages(pages).boardTitle.replace(/[\p{Cc}]/gu, " ").trim().slice(0, 128);
-      await this.apply({ kind: "add", name, config: { url: board.url, machine } }, current);
-      const entry = this.register?.entries.find((e) => e.url === board.url);
-      if (entry && current()) await this.live.checked(entry.id, pages);
-    });
-  }
-  check(entry, cx) {
-    this.run(loaderHost(cx), "Checking board…", async (current) => {
-      const target = parseBoardUrl(entry.url);
-      if (!target) return;
-      const pages = await fetchBoardPages(target, {
-        machine: entry.machine,
-        summary: true,
-        current,
-        deadlineMs: Date.now() + 3e4
-      });
-      if (!current()) return;
-      await this.live.checked(entry.id, pages);
-      if (!current()) return;
-      this.message = `${entry.name} is readable.`;
-    });
-  }
-  save(change, cx) {
-    this.run(loaderHost(cx), "Saving…", (current) => this.apply(change, current));
-  }
-  async apply(change, current) {
-    const before = this.register;
-    if (!(before && current())) return;
-    const index = change.kind === "remove" ? before.entries.findIndex((e) => e.id === change.id) : -1;
-    const removed = before.entries[index];
-    const prior = removed ? this.live.factories?.find((f) => f.id === removed.id) : void 0;
-    const register = await changeRegister(before, change);
-    if (!current()) return;
-    this.register = register;
-    this.live.update(register.entries);
-    if (change.kind === "machine") this.lastRead.delete(change.id);
-    if (prior?.summary && prior.refreshedAtMs)
-      this.lastRead.set(prior.id, { time: prior.refreshedAtMs, counts: prior.summary });
-    if (removed) this.undo = { entry: removed, index };
-    if (change.kind === "restore") this.undo = null;
-    this.found = this.found.filter(
-      (b) => !register.entries.some((e) => e.url.toLowerCase() === b.url.toLowerCase())
-    );
-    this.message = removed ? "Factory removed." : "Saved in this Herdr home.";
-    if (change.kind === "add" || change.kind === "rename" || this.editing === removed?.id) {
-      this.editing = null;
-      this.draft = "";
-      this.sync("", true);
-    }
-  }
-  run(host2, label3, action) {
-    if (!this.active || this.busy) return;
-    this.busy = true;
-    this.message = label3;
-    const serial = this.serial;
-    const current = () => serial === this.serial && this.active && isWindowVisible();
-    host2.spawn(async (task) => {
-      try {
-        await action(current);
-      } catch (error) {
-        if (serial === this.serial)
-          this.message = error instanceof Error && /^(Enter a factory|That board|Check the GitHub|Cannot read the board list)/.test(
-            error.message
-          ) ? error.message : "Could not complete this step. Check access or reload the list.";
-      } finally {
-        if (serial === this.serial) {
-          this.busy = false;
-          task.notify();
-        }
-      }
-    });
-    host2.notify();
-  }
-};
-
-// src/mods/simian-space/io/history.ts
-import { mkdir as mkdir3, readdir as readdir2, unlink as unlink3 } from "fs/promises";
-import { appHome as appHome6, checking as checking9, readTextFile as readTextFile6, writeTextFile as writeTextFile4 } from "herdr";
-import { join as join4 } from "path";
-
-// src/mods/simian-space/model/history/types.ts
-var HISTORY_SCHEMA_VERSION = 1;
-var HISTORY_RETENTION_DAYS = 14;
-var HISTORY_MAX_BYTES_PER_DAY = 256 * 1024;
-var HISTORY_FLUSH_INTERVAL_MS = 6e4;
-var HISTORY_STEP_MS = 5 * 6e4;
-var HISTORY_MAX_CONTINUOUS_GAP_MS = 9e4;
-var OPAQUE_BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
-function formatHistoryAgentKey(key) {
-  const machinePart = key.machine === null ? "" : encodeURIComponent(key.machine);
-  const terminalPart = encodeURIComponent(key.terminal);
-  const startPart = key.startMs === null ? "" : String(key.startMs);
-  return `${machinePart}|${terminalPart}|${startPart}`;
-}
-function parseHistoryAgentAddress(address, startMs) {
-  const trimmed = address.trim();
-  if (trimmed.length === 0) return null;
-  const slash = trimmed.indexOf("/");
-  if (slash < 0) {
-    return { machine: null, terminal: trimmed, startMs };
-  }
-  const machine = trimmed.slice(0, slash).trim();
-  const terminal = trimmed.slice(slash + 1).trim();
-  if (terminal.length === 0) return null;
-  return { machine: machine.length > 0 ? machine : null, terminal, startMs };
-}
-function historyBoardKey(factoryIdOrKey) {
-  if (OPAQUE_BOARD_KEY_PATTERN.test(factoryIdOrKey)) {
-    return factoryIdOrKey;
-  }
-  const h1 = fnv1a322(factoryIdOrKey, 2166136261);
-  const h2 = fnv1a322(`${factoryIdOrKey}\0simian-history`, 16777619);
-  return `b-${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
-}
-function fnv1a322(input, offsetBasis) {
-  let hash2 = offsetBasis >>> 0;
-  for (let i = 0; i < input.length; i += 1) {
-    hash2 ^= input.charCodeAt(i);
-    hash2 = Math.imul(hash2, 16777619) >>> 0;
-  }
-  return hash2 >>> 0;
-}
-
-// src/mods/simian-space/model/history/time.ts
-var DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-var OWNED_FILE_PATTERN = /^(\d{4}-\d{2}-\d{2})\.json$/;
-function formatLocalDateKey(ms) {
-  const d = new Date(ms);
-  const year = String(d.getFullYear()).padStart(4, "0");
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-function parseLocalDateKey(key) {
-  const match = DATE_KEY_PATTERN.exec(key);
-  if (match === null) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  const check = new Date(year, month - 1, day, 12, 0, 0, 0);
-  if (check.getFullYear() !== year || check.getMonth() !== month - 1 || check.getDate() !== day) {
-    return null;
-  }
-  return { year, month, day };
-}
-function localDayBounds(dateKey) {
-  const parts = parseLocalDateKey(dateKey);
-  if (parts === null) return null;
-  const startMs = new Date(parts.year, parts.month - 1, parts.day, 0, 0, 0, 0).getTime();
-  const endMs = new Date(parts.year, parts.month - 1, parts.day + 1, 0, 0, 0, 0).getTime();
-  if (!(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs)) {
-    return null;
-  }
-  return { startMs, endMs };
-}
-function localHourStartMs(ms) {
-  const d = new Date(ms);
-  const offsetWithinHour = d.getMinutes() * 6e4 + d.getSeconds() * 1e3 + d.getMilliseconds();
-  return ms - offsetWithinHour;
-}
-function splitSpanByLocalDay(startMs, endMs) {
-  if (!(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs)) {
-    return [];
-  }
-  const out = [];
-  let cursor = startMs;
-  while (cursor <= endMs) {
-    const date = formatLocalDateKey(cursor);
-    const bounds = localDayBounds(date);
-    if (bounds === null) break;
-    const sliceEnd = Math.min(endMs, bounds.endMs);
-    out.push({ date, startMs: cursor, endMs: sliceEnd });
-    if (sliceEnd >= endMs) break;
-    cursor = bounds.endMs;
-  }
-  return out;
-}
-function isOwnedHistoryFileName(name) {
-  const match = OWNED_FILE_PATTERN.exec(name);
-  if (match?.[1] === void 0) return false;
-  return parseLocalDateKey(match[1]) !== null;
-}
-function dateKeyFromHistoryFileName(name) {
-  const match = OWNED_FILE_PATTERN.exec(name);
-  if (match?.[1] === void 0) return null;
-  return parseLocalDateKey(match[1]) !== null ? match[1] : null;
-}
-function recentLocalDateKeys(nowMs, days = HISTORY_RETENTION_DAYS) {
-  const count = Math.max(1, Math.floor(days));
-  const anchor = new Date(nowMs);
-  const year = anchor.getFullYear();
-  const month = anchor.getMonth();
-  const day = anchor.getDate();
-  const keys = [];
-  for (let i = 0; i < count; i += 1) {
-    const d = new Date(year, month, day - i, 12, 0, 0, 0);
-    keys.push(formatLocalDateKey(d.getTime()));
-  }
-  return keys;
-}
-
-// src/mods/simian-space/model/history/record.ts
-var VALID_STATES = /* @__PURE__ */ new Set([
-  "working",
-  "blocked",
-  "done",
-  "idle",
-  "error",
-  "unknown"
-]);
-var BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
-var PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
-var SPAN_MERGE_EPSILON_MS = 1e3;
-function createEmptyDayRecord(date) {
-  return {
-    version: HISTORY_SCHEMA_VERSION,
-    date,
-    spans: [],
-    changes: [],
-    boardHours: []
-  };
-}
-function mergeDayRecords(a, b) {
-  const spans = coalesceSpans([...a.spans, ...b.spans]);
-  const changes = deduplicateAndSortChanges([...a.changes, ...b.changes]);
-  const boardHours = mergeBoardHours([...a.boardHours, ...b.boardHours]);
-  return {
-    version: HISTORY_SCHEMA_VERSION,
-    date: a.date,
-    spans,
-    changes,
-    boardHours
-  };
-}
-function parseDayRecord(raw, expectedDate) {
-  if (!isRecord(raw)) return null;
-  if (raw.version !== HISTORY_SCHEMA_VERSION) return null;
-  if (typeof raw.date !== "string" || parseLocalDateKey(raw.date) === null) return null;
-  if (expectedDate !== void 0 && raw.date !== expectedDate) return null;
-  if (!(Array.isArray(raw.spans) && Array.isArray(raw.changes) && Array.isArray(raw.boardHours))) {
-    return null;
-  }
-  const spans = [];
-  for (const item of raw.spans) {
-    const parsed = parseSpan(item);
-    if (parsed !== null) spans.push(parsed);
-  }
-  const changes = [];
-  for (const item of raw.changes) {
-    const parsed = parseChange(item);
-    if (parsed !== null) changes.push(parsed);
-  }
-  const boardHours = [];
-  for (const item of raw.boardHours) {
-    const parsed = parseBoardHour(item);
-    if (parsed !== null) boardHours.push(parsed);
-  }
-  return {
-    version: HISTORY_SCHEMA_VERSION,
-    date: raw.date,
-    spans: coalesceSpans(spans),
-    changes: deduplicateAndSortChanges(changes),
-    boardHours: mergeBoardHours(boardHours)
-  };
-}
-function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY) {
-  const normalized = {
-    version: HISTORY_SCHEMA_VERSION,
-    date: record.date,
-    spans: coalesceSpans(record.spans),
-    changes: deduplicateAndSortChanges(record.changes),
-    boardHours: mergeBoardHours(record.boardHours)
-  };
-  let text2 = stringifyWireRecord(normalized);
-  let bytes = utf8ByteLength3(text2);
-  if (bytes <= maxBytes) {
-    return { text: text2, bytes, trimmed: false };
-  }
-  let lo = 0;
-  let hi = normalized.changes.length;
-  let bestText = null;
-  let bestBytes = 0;
-  while (lo <= hi) {
-    const keep = Math.floor((lo + hi) / 2);
-    const candidate = {
-      ...normalized,
-      changes: normalized.changes.slice(normalized.changes.length - keep)
-    };
-    const candText = stringifyWireRecord(candidate);
-    const candBytes = utf8ByteLength3(candText);
-    if (candBytes <= maxBytes) {
-      bestText = candText;
-      bestBytes = candBytes;
-      lo = keep + 1;
-    } else {
-      hi = keep - 1;
-    }
-  }
-  if (bestText !== null) {
-    return { text: bestText, bytes: bestBytes, trimmed: true };
-  }
-  const withoutChanges = { ...normalized, changes: [] };
-  let bhKeep = withoutChanges.boardHours.length;
-  while (bhKeep > 0) {
-    bhKeep -= 1;
-    const candText = stringifyWireRecord({
-      ...withoutChanges,
-      boardHours: withoutChanges.boardHours.slice(withoutChanges.boardHours.length - bhKeep)
-    });
-    const candBytes = utf8ByteLength3(candText);
-    if (candBytes <= maxBytes) {
-      return { text: candText, bytes: candBytes, trimmed: true };
-    }
-  }
-  let spanKeep = withoutChanges.spans.length;
-  while (spanKeep > 0) {
-    spanKeep -= 1;
-    const candText = stringifyWireRecord({
-      ...withoutChanges,
-      boardHours: [],
-      spans: withoutChanges.spans.slice(withoutChanges.spans.length - spanKeep)
-    });
-    const candBytes = utf8ByteLength3(candText);
-    if (candBytes <= maxBytes) {
-      return { text: candText, bytes: candBytes, trimmed: true };
-    }
-  }
-  text2 = stringifyWireRecord(createEmptyDayRecord(record.date));
-  bytes = utf8ByteLength3(text2);
-  return { text: text2, bytes, trimmed: true };
-}
-function utf8ByteLength3(text2) {
-  let bytes = 0;
-  for (let i = 0; i < text2.length; i += 1) {
-    const code = text2.charCodeAt(i);
-    if (code < 128) {
-      bytes += 1;
-    } else if (code < 2048) {
-      bytes += 2;
-    } else if (code >= 55296 && code <= 56319 && i + 1 < text2.length) {
-      const next = text2.charCodeAt(i + 1);
-      if (next >= 56320 && next <= 57343) {
-        bytes += 4;
-        i += 1;
-      } else {
-        bytes += 3;
-      }
-    } else {
-      bytes += 3;
-    }
-  }
-  return bytes;
-}
-function stringifyWireRecord(record) {
-  return JSON.stringify({
-    version: record.version,
-    date: record.date,
-    spans: record.spans.map((s) => [s.startMs, s.endMs]),
-    changes: record.changes.map((c) => ({
-      at: c.atMs,
-      m: c.agent.machine,
-      t: c.agent.terminal,
-      s: c.agent.startMs,
-      from: c.from,
-      to: c.to,
-      turn: c.turn
-    })),
-    boardHours: record.boardHours.map((b) => {
-      const phasesObj = {};
-      const sortedPhaseIds = [...b.phases.keys()].sort();
-      for (const phaseId of sortedPhaseIds) {
-        const count = b.phases.get(phaseId);
-        if (count !== void 0) {
-          Object.defineProperty(phasesObj, phaseId, {
-            value: count,
-            enumerable: true,
-            writable: true,
-            configurable: true
-          });
-        }
-      }
-      return {
-        b: b.boardKey,
-        h: b.hourMs,
-        r: b.recordedAtMs,
-        p: phasesObj
-      };
-    })
-  });
-}
-function coalesceSpans(raw) {
-  const valid = raw.filter((s) => isValidEpochMs(s.startMs) && isValidEpochMs(s.endMs) && s.endMs >= s.startMs).sort((x, y) => x.startMs - y.startMs || x.endMs - y.endMs);
-  const out = [];
-  for (const span3 of valid) {
-    const prev = out[out.length - 1];
-    if (prev !== void 0 && span3.startMs <= prev.endMs + SPAN_MERGE_EPSILON_MS) {
-      out[out.length - 1] = {
-        startMs: prev.startMs,
-        endMs: Math.max(prev.endMs, span3.endMs)
-      };
-    } else {
-      out.push({ startMs: span3.startMs, endMs: span3.endMs });
-    }
-  }
-  return out;
-}
-function changeDedupKey(change) {
-  return `${change.atMs}|${formatHistoryAgentKey(change.agent)}|${change.from ?? ""}|${change.to}|${change.turn ?? ""}`;
-}
-function deduplicateAndSortChanges(raw) {
-  const seen = /* @__PURE__ */ new Map();
-  for (const change of raw) {
-    const key = changeDedupKey(change);
-    if (!seen.has(key)) {
-      seen.set(key, change);
-    }
-  }
-  return [...seen.values()].sort((x, y) => {
-    if (x.atMs !== y.atMs) return x.atMs - y.atMs;
-    const kx = formatHistoryAgentKey(x.agent);
-    const ky = formatHistoryAgentKey(y.agent);
-    if (kx !== ky) return kx < ky ? -1 : 1;
-    const tx = x.turn ?? -1;
-    const ty = y.turn ?? -1;
-    if (tx !== ty) return tx - ty;
-    const fx = x.from ?? "";
-    const fy = y.from ?? "";
-    if (fx !== fy) return fx < fy ? -1 : 1;
-    return x.to < y.to ? -1 : x.to > y.to ? 1 : 0;
-  });
-}
-function mergeBoardHours(raw) {
-  const byKey = /* @__PURE__ */ new Map();
-  for (const sample2 of raw) {
-    const key = `${sample2.boardKey}|${sample2.hourMs}`;
-    const existing = byKey.get(key);
-    if (existing === void 0 || sample2.recordedAtMs >= existing.recordedAtMs) {
-      byKey.set(key, sample2);
-    }
-  }
-  return [...byKey.values()].sort((x, y) => {
-    if (x.hourMs !== y.hourMs) return x.hourMs - y.hourMs;
-    return x.boardKey < y.boardKey ? -1 : x.boardKey > y.boardKey ? 1 : 0;
-  });
-}
-function parseSpan(raw) {
-  if (Array.isArray(raw) && raw.length === 2) {
-    const startMs = raw[0];
-    const endMs = raw[1];
-    if (isValidEpochMs(startMs) && isValidEpochMs(endMs) && endMs >= startMs) {
-      return { startMs, endMs };
-    }
-    return null;
-  }
-  if (isRecord(raw) && isValidEpochMs(raw.startMs) && isValidEpochMs(raw.endMs)) {
-    if (raw.endMs >= raw.startMs) {
-      return { startMs: raw.startMs, endMs: raw.endMs };
-    }
-  }
-  return null;
-}
-function parseState(raw) {
-  if (typeof raw !== "string") return null;
-  for (const state of VALID_STATES) {
-    if (state === raw) return state;
-  }
-  return null;
-}
-function parseSafeIdentifier(raw, maxLen) {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.length > maxLen) return null;
-  for (let i = 0; i < trimmed.length; i += 1) {
-    const code = trimmed.charCodeAt(i);
-    if (code <= 31 || code === 127) return null;
-  }
-  return trimmed;
-}
-function parseChange(raw) {
-  if (!isRecord(raw)) return null;
-  const atMs = raw.at;
-  if (!isValidEpochMs(atMs)) return null;
-  let machine;
-  if (raw.m === null || raw.m === void 0) {
-    machine = null;
-  } else {
-    machine = parseSafeIdentifier(raw.m, 64);
-    if (machine === null) return null;
-  }
-  const terminal = parseSafeIdentifier(raw.t, 64);
-  if (terminal === null) return null;
-  let startMs;
-  if (raw.s === null || raw.s === void 0) {
-    startMs = null;
-  } else if (isValidEpochMs(raw.s)) {
-    startMs = raw.s;
-  } else {
-    return null;
-  }
-  let from;
-  if (raw.from === null || raw.from === void 0) {
-    from = null;
-  } else {
-    from = parseState(raw.from);
-    if (from === null) return null;
-  }
-  const to = parseState(raw.to);
-  if (to === null) return null;
-  let turn;
-  if (raw.turn === null || raw.turn === void 0) {
-    turn = null;
-  } else if (isNonNegativeSafeInt(raw.turn)) {
-    turn = raw.turn;
-  } else {
-    return null;
-  }
-  const agent = { machine, terminal, startMs };
-  return { atMs, agent, from, to, turn };
-}
-function parseBoardHour(raw) {
-  if (!isRecord(raw)) return null;
-  if (typeof raw.b !== "string" || !BOARD_KEY_PATTERN.test(raw.b)) return null;
-  if (!(isValidEpochMs(raw.h) && isValidEpochMs(raw.r))) return null;
-  if (!isRecord(raw.p)) return null;
-  const phases = /* @__PURE__ */ new Map();
-  for (const [phaseId, count] of Object.entries(raw.p)) {
-    if (!PHASE_ID_PATTERN.test(phaseId)) continue;
-    if (!isNonNegativeSafeInt(count)) continue;
-    phases.set(phaseId, count);
-  }
-  return {
-    boardKey: raw.b,
-    hourMs: raw.h,
-    recordedAtMs: raw.r,
-    phases
-  };
-}
-
-// src/mods/simian-space/io/history.ts
-var HISTORY_SUBDIR = "data/simian-space/history";
-var MAX_CAS_ATTEMPTS = 4;
-function resolveHistoryDir(deps) {
-  const homeDir = (deps?.appHome ?? appHome6)().replace(/[\\/]+$/, "");
-  return join4(homeDir, HISTORY_SUBDIR);
-}
-function resolveHistoryFilePath(dateKey, deps) {
-  if (parseLocalDateKey(dateKey) === null) return null;
-  return join4(resolveHistoryDir(deps), `${dateKey}.json`);
-}
-async function loadHistoryDay(dateKey, deps) {
-  const path = resolveHistoryFilePath(dateKey, deps);
-  if (path === null) return null;
-  const read = deps?.readTextFile ?? readTextFile6;
-  let text2;
-  try {
-    text2 = await read(path);
-  } catch {
-    return null;
-  }
-  if (text2 === null) return null;
-  return parseDayJson(text2, dateKey);
-}
-async function loadRecentHistory(nowMs, days = HISTORY_RETENTION_DAYS, deps) {
-  const keysNewestFirst = recentLocalDateKeys(nowMs, days);
-  const keysOldestFirst = [...keysNewestFirst].reverse();
-  const out = [];
-  for (const key of keysOldestFirst) {
-    const rec = await loadHistoryDay(key, deps);
-    if (rec !== null) {
-      out.push(rec);
-    }
-  }
-  return out;
-}
-async function mergeAndSaveHistoryDay(delta, deps) {
-  const isChecking2 = deps?.checking ?? checking9;
-  if (isChecking2()) return { saved: false, reason: "checking" };
-  const path = resolveHistoryFilePath(delta.date, deps);
-  if (path === null) return { saved: false, reason: "invalid-date" };
-  const dir = resolveHistoryDir(deps);
-  const ensureDir = deps?.mkdir ?? mkdir3;
-  const read = deps?.readTextFile ?? readTextFile6;
-  const write = deps?.writeTextFile ?? writeTextFile4;
-  const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
-  try {
-    await ensureDir(dir, { recursive: true });
-  } catch {
-    return { saved: false, reason: "io-error" };
-  }
-  for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt += 1) {
-    let priorRaw = null;
-    try {
-      priorRaw = await read(path);
-    } catch {
-      return { saved: false, reason: "io-error" };
-    }
-    const priorRecord = priorRaw !== null ? parseDayJson(priorRaw, delta.date) : null;
-    const merged = priorRecord !== null ? mergeDayRecords(priorRecord, delta) : delta;
-    const { text: text2, bytes, trimmed } = serializeDayRecordBounded(merged, maxBytes);
-    if (priorRaw === text2) {
-      return { saved: true, bytes, trimmed, attempts: attempt };
-    }
-    try {
-      await write(path, text2, priorRaw);
-      return { saved: true, bytes, trimmed, attempts: attempt };
-    } catch {
-      if (attempt >= MAX_CAS_ATTEMPTS) {
-        return { saved: false, reason: "conflict" };
-      }
-      let currentRaw = null;
-      try {
-        currentRaw = await read(path);
-      } catch {
-        return { saved: false, reason: "io-error" };
-      }
-      if (currentRaw === priorRaw) {
-        return { saved: false, reason: "io-error" };
-      }
-    }
-  }
-  return { saved: false, reason: "conflict" };
-}
-async function pruneOldHistoryFiles(nowMs, retentionDays = HISTORY_RETENTION_DAYS, deps) {
-  const isChecking2 = deps?.checking ?? checking9;
-  if (isChecking2()) return [];
-  const keepKeys = recentLocalDateKeys(nowMs, retentionDays);
-  const oldestKeepDate = keepKeys[keepKeys.length - 1];
-  if (oldestKeepDate === void 0) return [];
-  const dir = resolveHistoryDir(deps);
-  const listDir = deps?.readdir ?? readdir2;
-  const removeFile = deps?.unlink ?? unlink3;
-  let entries;
-  try {
-    entries = await listDir(dir);
-  } catch {
-    return [];
-  }
-  const removed = [];
-  for (const name of entries) {
-    if (!isOwnedHistoryFileName(name)) continue;
-    const dateKey = dateKeyFromHistoryFileName(name);
-    if (dateKey === null || dateKey >= oldestKeepDate) continue;
-    try {
-      await removeFile(join4(dir, name));
-      removed.push(name);
-    } catch {
-    }
-  }
-  return removed.sort();
-}
-function parseDayJson(rawText, expectedDate) {
-  let parsed;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    return null;
-  }
-  return parseDayRecord(parsed, expectedDate);
-}
-
-// src/mods/simian-space/model/history/aggregate.ts
-var CONTINUOUS_BOUNDARY_TOLERANCE_MS = 1e3;
-function buildAgentFiveMinuteSteps(records, startMs, endMs, agent) {
-  if (!(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs)) {
-    return [];
-  }
-  const firstStep = Math.floor(startMs / HISTORY_STEP_MS) * HISTORY_STEP_MS;
-  const spans = collectMergedSpans(records);
-  const targetKey = formatHistoryAgentKey(agent);
-  const agentChanges = collectAgentChanges(records, targetKey);
-  const { segments, turnEvents } = evaluateAgentTimeline(spans, agentChanges);
-  const steps = [];
-  for (let stepStart = firstStep; stepStart < endMs; stepStart += HISTORY_STEP_MS) {
-    const stepEnd = stepStart + HISTORY_STEP_MS;
-    const stepSpans = clipSpansToWindow(spans, stepStart, stepEnd);
-    const coveredMs = sumSpanDurationMs(stepSpans);
-    const coveredSec = Math.round(coveredMs / 1e3);
-    const coverageRatio = Math.min(1, Math.max(0, coveredMs / HISTORY_STEP_MS));
-    if (coveredMs === 0) {
-      steps.push({
-        startMs: stepStart,
-        endMs: stepEnd,
-        finishedTurns: null,
-        waitingSec: null,
-        coveredSec: 0,
-        coverageRatio: 0
-      });
-      continue;
-    }
-    let waitingMs = 0;
-    for (const seg of segments) {
-      if (seg.state !== "blocked") continue;
-      const ovStart = Math.max(seg.startMs, stepStart);
-      const ovEnd = Math.min(seg.endMs, stepEnd);
-      if (ovEnd > ovStart) {
-        waitingMs += ovEnd - ovStart;
-      }
-    }
-    let finishedTurns = 0;
-    for (const ev of turnEvents) {
-      if (ev.atMs >= stepStart && ev.atMs < stepEnd) {
-        finishedTurns += ev.count;
-      }
-    }
-    steps.push({
-      startMs: stepStart,
-      endMs: stepEnd,
-      finishedTurns,
-      waitingSec: Math.round(waitingMs / 1e3),
-      coveredSec,
-      coverageRatio
-    });
-  }
-  return steps;
-}
-function collectMergedSpans(records) {
-  const all = [];
-  for (const rec of records) {
-    for (const span3 of rec.spans) {
-      if (span3.endMs >= span3.startMs) {
-        all.push(span3);
-      }
-    }
-  }
-  all.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
-  const merged = [];
-  for (const span3 of all) {
-    const prev = merged[merged.length - 1];
-    if (prev !== void 0 && span3.startMs <= prev.endMs + CONTINUOUS_BOUNDARY_TOLERANCE_MS) {
-      merged[merged.length - 1] = {
-        startMs: prev.startMs,
-        endMs: Math.max(prev.endMs, span3.endMs)
-      };
-    } else {
-      merged.push({ startMs: span3.startMs, endMs: span3.endMs });
-    }
-  }
-  return merged;
-}
-function clipSpansToWindow(spans, startMs, endMs) {
-  const out = [];
-  for (const span3 of spans) {
-    const s = Math.max(span3.startMs, startMs);
-    const e = Math.min(span3.endMs, endMs);
-    if (e > s) {
-      out.push({ startMs: s, endMs: e });
-    }
-  }
-  return out;
-}
-function sumSpanDurationMs(spans) {
-  let total = 0;
-  for (const span3 of spans) {
-    if (span3.endMs > span3.startMs) {
-      total += span3.endMs - span3.startMs;
-    }
-  }
-  return total;
-}
-function collectAgentChanges(records, targetKey) {
-  const out = [];
-  for (const rec of records) {
-    for (const change of rec.changes) {
-      if (formatHistoryAgentKey(change.agent) === targetKey) {
-        out.push(change);
-      }
-    }
-  }
-  out.sort((a, b) => {
-    if (a.atMs !== b.atMs) return a.atMs - b.atMs;
-    const ta = a.turn ?? -1;
-    const tb = b.turn ?? -1;
-    return ta - tb;
-  });
-  return out;
-}
-function evaluateAgentTimeline(spans, changes) {
-  const segments = [];
-  const turnEvents = [];
-  for (const span3 of spans) {
-    const inSpan = changes.filter((c) => c.atMs >= span3.startMs && c.atMs <= span3.endMs);
-    if (inSpan.length === 0) continue;
-    let currentState = null;
-    let currentSinceMs = span3.startMs;
-    let prevTurn = null;
-    for (const change of inSpan) {
-      if (currentState !== null && change.atMs > currentSinceMs) {
-        segments.push({
-          startMs: currentSinceMs,
-          endMs: change.atMs,
-          state: currentState
-        });
-      }
-      const completed = countFinishedTurnsOnChange(currentState, prevTurn, change);
-      if (completed > 0) {
-        turnEvents.push({ atMs: change.atMs, count: completed });
-      }
-      currentState = change.to;
-      currentSinceMs = change.atMs;
-      if (change.turn !== null) {
-        prevTurn = change.turn;
-      }
-    }
-    if (currentState !== null && span3.endMs > currentSinceMs) {
-      segments.push({
-        startMs: currentSinceMs,
-        endMs: span3.endMs,
-        state: currentState
-      });
-    }
-  }
-  return { segments, turnEvents };
-}
-function countFinishedTurnsOnChange(prevState, prevTurn, change) {
-  if (change.from === null || prevState === null) {
-    return 0;
-  }
-  if (prevTurn !== null && change.turn !== null && change.turn < prevTurn) {
-    return 0;
-  }
-  const fromActive = prevState === "working" || prevState === "blocked";
-  if (change.to === "done" && fromActive) {
-    if (prevTurn !== null && change.turn !== null && change.turn > prevTurn) {
-      return change.turn - prevTurn;
-    }
-    return 1;
-  }
-  if (prevState === "working" && change.to === "working" && prevTurn !== null && change.turn !== null && change.turn > prevTurn) {
-    return change.turn - prevTurn;
-  }
-  return 0;
-}
-
-// src/mods/simian-space/model/flow/live.ts
-function flowWindows(nowMs, steps) {
-  return {
-    "30m": flowSummary("30m", nowMs, steps),
-    "24h": flowSummary("24h", nowMs, steps),
-    "14d": flowSummary("14d", nowMs, steps)
-  };
-}
-function* liveWindows(records, agent, nowMs) {
-  const first = records[0];
-  if (!first || agent.startMs === null) return flowWindows(nowMs, []);
-  const spans = [];
-  const changes = [];
-  const key = formatHistoryAgentKey(agent);
-  for (const day of records) {
-    for (const span3 of day.spans) {
-      const prev = spans.at(-1);
-      if (prev && span3.startMs <= prev.endMs)
-        spans[spans.length - 1] = {
-          startMs: prev.startMs,
-          endMs: Math.max(span3.endMs, prev.endMs)
-        };
-      else spans.push(span3);
-    }
-    for (const change of day.changes) {
-      if (change.atMs >= agent.startMs && formatHistoryAgentKey(change.agent) === key)
-        changes.push(change);
-    }
-    yield;
-  }
-  const end = Math.floor(nowMs / STEP_MS) * STEP_MS;
-  const start = end - 14 * 24 * 60 * 60 * 1e3;
-  const steps = [];
-  let cursor = 0;
-  const observed = [];
-  for (const span3 of spans) {
-    while (cursor < changes.length && (changes[cursor]?.atMs ?? 0) < span3.startMs) cursor++;
-    const seen = changes[cursor]?.atMs;
-    if (seen !== void 0 && seen < span3.endMs)
-      observed.push({ startMs: seen, endMs: span3.endMs });
-  }
-  if (!observed.length) return flowWindows(nowMs, []);
-  let i = 0;
-  let j = 0;
-  for (let at = start; at < end; at += 288 * STEP_MS) {
-    const until = at + 288 * STEP_MS;
-    while ((observed[i]?.endMs ?? Infinity) <= at) i++;
-    const initial = observed[i];
-    if (!initial || initial.startMs >= until) continue;
-    let stop = i + 1;
-    while ((observed[stop]?.startMs ?? Infinity) < until) stop++;
-    while ((changes[j]?.atMs ?? Infinity) < at) j++;
-    const previous = changes[j - 1];
-    const begin = previous && previous.atMs >= initial.startMs ? j - 1 : j;
-    while ((changes[j]?.atMs ?? Infinity) < until) j++;
-    const slice = { ...first, spans: observed.slice(i, stop), changes: changes.slice(begin, j) };
-    for (const step of buildAgentFiveMinuteSteps([slice], at, until, agent)) {
-      if (step.finishedTurns === null || step.waitingSec === null) continue;
-      const coveredSeconds = step.coverageRatio * STEP_MS / 1e3;
-      steps.push({
-        startMs: step.startMs,
-        finishedTurns: step.finishedTurns,
-        waitingSeconds: Math.min(coveredSeconds, step.waitingSec),
-        coveredSeconds
-      });
-    }
-    yield;
-  }
-  return flowWindows(nowMs, steps);
-}
-
-// src/mods/simian-space/runtime/flow-record.ts
-var FlowRecord = class {
-  generation = 0;
-  input = null;
-  bodies = null;
-  bindings = /* @__PURE__ */ new Map();
-  agents = /* @__PURE__ */ new Map();
-  ready = /* @__PURE__ */ new Map();
-  empty = flowWindows(0, []);
-  readAt = -Infinity;
-  load;
-  constructor(load = loadRecentHistory) {
-    this.load = load;
-  }
-  summary(body, range2, nowMs) {
-    const key = this.bindings.get(body);
-    const data = key ? this.ready.get(key) : void 0;
-    const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
-    if (this.empty[range2].endMs !== at) this.empty = flowWindows(nowMs, []);
-    return data?.[range2].endMs === at ? data[range2] : this.empty[range2];
-  }
-  reset() {
-    if (!this.input) return;
-    this.generation++;
-    this.bindings.clear();
-    this.agents.clear();
-    this.ready.clear();
-    this.input = null;
-    this.bodies = null;
-    this.readAt = -Infinity;
-  }
-  /** Called from the existing visible-window tick, independently of recording. */
-  tick(input, bodies, nowMs, cx) {
-    if (!(input && bodies.length && isValidEpochMs(nowMs))) {
-      this.reset();
-      return;
-    }
-    const rebound = this.input !== input || this.bodies !== bodies;
-    const changed = rebound && this.bind(input, bodies);
-    if (rebound && this.ready.size > 0 && !changed) cx.notify();
-    const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
-    if (!changed && this.readAt <= nowMs && nowMs - this.readAt < HISTORY_FLUSH_INTERVAL_MS && this.readAt >= at)
-      return;
-    this.readAt = nowMs;
-    const generation = ++this.generation;
-    const targets = this.agents;
-    if (!targets.size) return;
-    cx.spawn(async (task) => {
-      let records;
-      try {
-        records = await this.load(nowMs);
-      } catch {
-        records = [];
-      }
-      const next = /* @__PURE__ */ new Map();
-      let slice = Date.now();
-      for (const [id, agent] of targets) {
-        if (this.generation !== generation) return;
-        const compute = liveWindows(records, agent, nowMs);
-        let result = compute.next();
-        while (!result.done) {
-          if (Date.now() - slice >= 2) {
-            await task.sleep(1);
-            if (this.generation !== generation) return;
-            slice = Date.now();
-          }
-          result = compute.next();
-        }
-        next.set(id, result.value);
-      }
-      if (this.generation !== generation) return;
-      this.ready = next;
-      task.notify();
-    });
-  }
-  bind(input, bodies) {
-    this.input = input;
-    this.bodies = bodies;
-    const byAddress = /* @__PURE__ */ new Map();
-    for (const terminal of input.terminals) {
-      const since = terminal.createdMs;
-      if (terminal.state !== "live") continue;
-      const agent = isValidEpochMs(since) && since > 0 ? parseHistoryAgentAddress(terminal.address, since) : null;
-      byAddress.set(terminal.address, byAddress.has(terminal.address) ? null : agent);
-    }
-    const agents3 = /* @__PURE__ */ new Map();
-    this.bindings.clear();
-    for (const body of bodies) {
-      const agent = byAddress.get(body.address);
-      if (!agent) continue;
-      const id = formatHistoryAgentKey(agent);
-      agents3.set(id, agent);
-      this.bindings.set(body, id);
-    }
-    const changed = agents3.size !== this.agents.size || Array.from(agents3.keys()).some((id) => !this.agents.has(id));
-    this.agents = agents3;
-    for (const id of this.ready.keys()) if (!agents3.has(id)) this.ready.delete(id);
-    return changed;
   }
 };
 
@@ -107693,6 +106445,1308 @@ function ensureScopedKeyBindings(cx) {
   }
 }
 
+// src/mods/simian-space/io/discover-boards.ts
+import { checking as checking7, exec as exec3 } from "herdr";
+async function discoverBoards(machine, current, run2 = exec3) {
+  const warnings = [];
+  if (checking7()) return { boards: [], warnings };
+  const list = /* @__PURE__ */ new Map();
+  const owners = [];
+  let login = "";
+  async function pages(org, memberships) {
+    const field = memberships ? "organizations" : "projectsV2";
+    const parent = org ? "organization(login:$org)" : "viewer";
+    const query = `query($cursor:String${org ? ", $org:String!" : ""}){${parent}{login ${field}(first:50,after:$cursor){pageInfo{hasNextPage endCursor} nodes{${memberships ? "login" : "title url closed"}}}}}`;
+    let cursor = null;
+    const seen = /* @__PURE__ */ new Set();
+    while (current()) {
+      const args = ["api", "graphql", "-f", `query=${query}`];
+      if (org) args.push("-f", `org=${org}`);
+      if (cursor) args.push("-f", `cursor=${cursor}`);
+      const result = await run2("gh", args, { on: machine, timeout: 2e4 });
+      if (result.code !== 0)
+        throw new Error("Check the GitHub login and project permissions on this machine.");
+      const raw = JSON.parse(result.stdout);
+      const data = isRecord(raw) && !raw.errors && isRecord(raw.data) ? raw.data : null;
+      const owner = data?.[org ? "organization" : "viewer"];
+      const page = isRecord(owner) ? owner[field] : null;
+      if (!isRecord(owner) || typeof owner.login !== "string" || !isRecord(page) || !Array.isArray(page.nodes) || !isRecord(page.pageInfo))
+        throw new Error("Cannot read the board list.");
+      if (!org) login = owner.login.toLowerCase();
+      for (const item of page.nodes) {
+        if (!isRecord(item)) continue;
+        if (memberships) {
+          if (typeof item.login === "string") owners.push(item.login);
+          continue;
+        }
+        if (item.closed || typeof item.url !== "string" || typeof item.title !== "string") continue;
+        const target = parseBoardUrl(item.url);
+        if (!target) continue;
+        const name = item.title.replace(/[\p{Cc}]/gu, " ").trim().slice(0, 128) || `Project ${target.number}`;
+        list.set(target.url.toLowerCase(), {
+          url: target.url,
+          owner: target.owner,
+          name,
+          checked: name.toLowerCase().endsWith(`_burndown_${login}`)
+        });
+      }
+      if (!page.pageInfo.hasNextPage) return;
+      const next = page.pageInfo.endCursor;
+      if (typeof next !== "string" || !next || seen.has(next))
+        throw new Error("Incomplete board list.");
+      cursor = next;
+      seen.add(next);
+    }
+  }
+  try {
+    await pages(null, true);
+  } catch (error) {
+    if (!login) throw error;
+    warnings.push("The organization list is incomplete.");
+  }
+  try {
+    await pages(null, false);
+  } catch {
+    warnings.push("Personal projects could not be read.");
+  }
+  const denied = [];
+  for (const org of new Set(owners)) {
+    if (!current()) break;
+    try {
+      await pages(org, false);
+    } catch {
+      denied.push(org);
+    }
+  }
+  if (denied.length)
+    warnings.push(
+      `${denied.length} organization${denied.length === 1 ? "" : "s"} could not be read (${denied.join(", ")}).`
+    );
+  const rank = (b) => b.checked ? 0 : /_burndown_[a-z0-9-]+$/i.test(b.name) ? 1 : 2;
+  return {
+    warnings,
+    boards: [...list.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+  };
+}
+
+// src/mods/simian-space/io/factory-register.ts
+import { checking as checking8, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
+var file = "factories.json";
+function preferredReader(entries) {
+  const counts = /* @__PURE__ */ new Map();
+  for (const e of entries) counts.set(e.machine, (counts.get(e.machine) ?? 0) + 1);
+  let best = null;
+  let max = 0;
+  for (const [machine, n] of counts)
+    if (n > max) {
+      best = machine;
+      max = n;
+    }
+  return best;
+}
+function changeRegister(prior, change, deps) {
+  const entries = [...prior.entries];
+  if (change.kind === "restore") entries.splice(change.index, 0, change.entry);
+  else if (change.kind === "add" || change.kind === "batch") {
+    const boards = change.kind === "add" ? [{ ...change.config, name: change.name }] : change.boards;
+    for (const board of boards)
+      entries.push({
+        ...board,
+        id: `f-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+      });
+  } else {
+    const idx = entries.findIndex((e) => e.id === change.id);
+    const entry = entries[idx];
+    if (!entry) throw new Error("Factory no longer registered.");
+    switch (change.kind) {
+      case "remove":
+        entries.splice(idx, 1);
+        break;
+      case "pause":
+        entries[idx] = { ...entry, paused: change.paused };
+        break;
+      case "machine":
+        entries[idx] = { ...entry, machine: change.machine };
+        break;
+      case "rename":
+        entries[idx] = { ...entry, name: change.name };
+        break;
+    }
+  }
+  return persist(entries, prior.revision, deps);
+}
+async function readRegister(deps) {
+  const empty = { entries: [], revision: null };
+  if ((deps?.checking ?? checking8)()) return empty;
+  const read = deps?.readTextFile ?? readTextFile5;
+  const path = resolveDataFile(file, deps);
+  const revision = await read(path);
+  if (revision !== null) return { entries: validate(JSON.parse(revision)), revision };
+  const original = await read(resolveDataFile("board-config.json", deps));
+  if (original === null) return empty;
+  const config = parseBoardConfig(JSON.parse(original));
+  const target = config && parseBoardUrl(config.url);
+  if (!(config && target)) throw new Error("Cannot import saved board settings.");
+  const cached = await loadCachedFactory(target.url, config.machine, deps);
+  const entry = {
+    id: "f-original",
+    url: target.url,
+    machine: config.machine,
+    name: cached?.factory.name.replace(/[\p{Cc}]/gu, " ").trim().slice(0, 128) || `Project ${target.number}`
+  };
+  if (cached) {
+    const scoped = { ...deps, registrationId: entry.id };
+    if (!await loadCachedFactory(target.url, config.machine, scoped)) {
+      const result = await saveCachedFactory(cached, scoped);
+      if (!result.saved) throw new Error("Could not import the saved board cache.");
+    }
+  }
+  try {
+    return await persist([entry], null, deps);
+  } catch (error) {
+    const newer = await read(path);
+    if (newer === null) throw error;
+    return { entries: validate(JSON.parse(newer)), revision: newer };
+  }
+}
+async function persist(entries, expected, deps) {
+  const normalized = validate({ version: 1, entries });
+  const revision = JSON.stringify({ version: 1, entries: normalized });
+  if (utf8ByteLength2(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES))
+    throw new Error("Factory register exceeds the local file limit.");
+  if ((deps?.checking ?? checking8)()) throw new Error("Cannot edit factories during checks.");
+  await (deps?.writeTextFile ?? writeTextFile3)(resolveDataFile(file, deps), revision, expected);
+  return { entries: normalized, revision };
+}
+function validate(raw) {
+  if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.entries))
+    throw new Error("Cannot read the factory register.");
+  const ids = /* @__PURE__ */ new Set();
+  const urls = /* @__PURE__ */ new Set();
+  return raw.entries.map((item) => {
+    const config = parseBoardConfig(item);
+    const target = config && parseBoardUrl(config.url);
+    if (!(config && target && isRecord(item)) || item.paused !== void 0 && typeof item.paused !== "boolean" || typeof item.id !== "string" || !/^f-[a-z0-9-]{1,64}$/.test(item.id) || ids.has(item.id))
+      throw new Error("Invalid factory registration.");
+    if (typeof item.name !== "string" || !item.name.trim() || item.name.length > 128 || /[\p{Cc}]/u.test(item.name))
+      throw new Error("Enter a factory name of up to 128 characters.");
+    const key = target.url.toLowerCase();
+    if (urls.has(key)) throw new Error("That board is already registered.");
+    ids.add(item.id);
+    urls.add(key);
+    return {
+      ...item.paused ? { paused: true } : {},
+      id: item.id,
+      name: item.name.trim(),
+      url: target.url,
+      machine: config.machine
+    };
+  });
+}
+
+// src/mods/simian-space/runtime/factory-settings.ts
+var FactorySettings = class {
+  lastRead = /* @__PURE__ */ new Map();
+  register = null;
+  machine = null;
+  found = [];
+  undo = null;
+  editing = null;
+  draft = "";
+  busy = false;
+  message = "";
+  active = false;
+  serial = 0;
+  live;
+  sync;
+  constructor(live, sync) {
+    this.live = live;
+    this.sync = sync;
+  }
+  visit(active, host2) {
+    if (active === this.active) return;
+    this.active = active;
+    this.serial++;
+    this.busy = false;
+    this.register = null;
+    this.lastRead.clear();
+    this.found = [];
+    this.undo = null;
+    this.message = "";
+    this.machine = null;
+    this.editing = null;
+    this.draft = "";
+    this.sync("");
+    if (active) this.load(host2);
+  }
+  load(host2) {
+    this.run(host2, "Reading registered factories…", async (current) => {
+      const register = await readRegister();
+      if (!current()) return;
+      if (!this.register) this.machine = preferredReader(register.entries);
+      this.register = register;
+      this.live.update(register.entries);
+      this.found = [];
+      this.lastRead.clear();
+      for (const entry of register.entries) {
+        const saved = await loadSummary(entry.url, entry.machine, { registrationId: entry.id });
+        if (!current()) return;
+        if (saved) this.lastRead.set(entry.id, saved);
+      }
+      this.message = "";
+    });
+  }
+  select(machine, cx) {
+    this.machine = machine;
+    this.found = [];
+    this.message = "";
+    cx.notify();
+  }
+  find(cx) {
+    this.run(loaderHost(cx), "Looking for boards…", async (current) => {
+      const { boards: found, warnings } = await discoverBoards(this.machine, current);
+      if (!current()) return;
+      const known = new Set(this.register?.entries.map((e) => e.url.toLowerCase()));
+      this.found = found.filter((b) => !known.has(b.url.toLowerCase()));
+      this.message = [
+        ...warnings,
+        this.found.length ? "Choose boards to register." : "No other open boards found."
+      ].join(" ");
+    });
+  }
+  edit(entry, cx) {
+    this.editing = entry?.id ?? null;
+    this.draft = entry?.name ?? "";
+    this.sync(this.draft);
+    this.message = "";
+    cx.notify();
+  }
+  submit(cx) {
+    if (this.editing) {
+      this.save({ kind: "rename", id: this.editing, name: this.draft }, cx);
+      return;
+    }
+    const board = parseBoardUrl(this.draft);
+    if (!board) {
+      this.message = "Enter a valid GitHub org or user project URL";
+      cx.notify();
+      return;
+    }
+    const machine = this.machine;
+    this.run(loaderHost(cx), "Checking project…", async (current) => {
+      const pages = await fetchBoardPages(board, {
+        machine,
+        current,
+        summary: true,
+        deadlineMs: Date.now() + 3e4
+      });
+      if (!current()) return;
+      const name = parseBoardPages(pages).boardTitle.replace(/[\p{Cc}]/gu, " ").trim().slice(0, 128);
+      await this.apply({ kind: "add", name, config: { url: board.url, machine } }, current);
+      const entry = this.register?.entries.find((e) => e.url === board.url);
+      if (entry && current()) await this.live.checked(entry.id, pages);
+    });
+  }
+  check(entry, cx) {
+    this.run(loaderHost(cx), "Checking board…", async (current) => {
+      const target = parseBoardUrl(entry.url);
+      if (!target) return;
+      const pages = await fetchBoardPages(target, {
+        machine: entry.machine,
+        summary: true,
+        current,
+        deadlineMs: Date.now() + 3e4
+      });
+      if (!current()) return;
+      await this.live.checked(entry.id, pages);
+      if (!current()) return;
+      this.message = `${entry.name} is readable.`;
+    });
+  }
+  save(change, cx) {
+    this.run(loaderHost(cx), "Saving…", (current) => this.apply(change, current));
+  }
+  async apply(change, current) {
+    const before = this.register;
+    if (!(before && current())) return;
+    const index = change.kind === "remove" ? before.entries.findIndex((e) => e.id === change.id) : -1;
+    const removed = before.entries[index];
+    const prior = removed ? this.live.factories?.find((f) => f.id === removed.id) : void 0;
+    const register = await changeRegister(before, change);
+    if (!current()) return;
+    this.register = register;
+    this.live.update(register.entries);
+    if (change.kind === "machine") this.lastRead.delete(change.id);
+    if (prior?.summary && prior.refreshedAtMs)
+      this.lastRead.set(prior.id, { time: prior.refreshedAtMs, counts: prior.summary });
+    if (removed) this.undo = { entry: removed, index };
+    if (change.kind === "restore") this.undo = null;
+    this.found = this.found.filter(
+      (b) => !register.entries.some((e) => e.url.toLowerCase() === b.url.toLowerCase())
+    );
+    this.message = removed ? "Factory removed." : "Saved in this Herdr home.";
+    if (change.kind === "add" || change.kind === "rename" || this.editing === removed?.id) {
+      this.editing = null;
+      this.draft = "";
+      this.sync("", true);
+    }
+  }
+  run(host2, label3, action) {
+    if (!this.active || this.busy) return;
+    this.busy = true;
+    this.message = label3;
+    const serial = this.serial;
+    const current = () => serial === this.serial && this.active && isWindowVisible();
+    host2.spawn(async (task) => {
+      try {
+        await action(current);
+      } catch (error) {
+        if (serial === this.serial)
+          this.message = error instanceof Error && /^(Enter a factory|That board|Check the GitHub|Cannot read the board list)/.test(
+            error.message
+          ) ? error.message : "Could not complete this step. Check access or reload the list.";
+      } finally {
+        if (serial === this.serial) {
+          this.busy = false;
+          task.notify();
+        }
+      }
+    });
+    host2.notify();
+  }
+};
+
+// src/mods/simian-space/io/history.ts
+import { mkdir as mkdir3, readdir as readdir2, unlink as unlink3 } from "fs/promises";
+import { appHome as appHome6, checking as checking9, readTextFile as readTextFile6, writeTextFile as writeTextFile4 } from "herdr";
+import { join as join4 } from "path";
+
+// src/mods/simian-space/model/history/types.ts
+var HISTORY_SCHEMA_VERSION = 1;
+var HISTORY_RETENTION_DAYS = 14;
+var HISTORY_MAX_BYTES_PER_DAY = 256 * 1024;
+var HISTORY_FLUSH_INTERVAL_MS = 6e4;
+var HISTORY_STEP_MS = 5 * 6e4;
+var HISTORY_MAX_CONTINUOUS_GAP_MS = 9e4;
+var OPAQUE_BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
+function formatHistoryAgentKey(key) {
+  const machinePart = key.machine === null ? "" : encodeURIComponent(key.machine);
+  const terminalPart = encodeURIComponent(key.terminal);
+  const startPart = key.startMs === null ? "" : String(key.startMs);
+  return `${machinePart}|${terminalPart}|${startPart}`;
+}
+function parseHistoryAgentAddress(address, startMs) {
+  const trimmed = address.trim();
+  if (trimmed.length === 0) return null;
+  const slash = trimmed.indexOf("/");
+  if (slash < 0) {
+    return { machine: null, terminal: trimmed, startMs };
+  }
+  const machine = trimmed.slice(0, slash).trim();
+  const terminal = trimmed.slice(slash + 1).trim();
+  if (terminal.length === 0) return null;
+  return { machine: machine.length > 0 ? machine : null, terminal, startMs };
+}
+function historyBoardKey(factoryIdOrKey) {
+  if (OPAQUE_BOARD_KEY_PATTERN.test(factoryIdOrKey)) {
+    return factoryIdOrKey;
+  }
+  const h1 = fnv1a322(factoryIdOrKey, 2166136261);
+  const h2 = fnv1a322(`${factoryIdOrKey}\0simian-history`, 16777619);
+  return `b-${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
+}
+function fnv1a322(input, offsetBasis) {
+  let hash2 = offsetBasis >>> 0;
+  for (let i = 0; i < input.length; i += 1) {
+    hash2 ^= input.charCodeAt(i);
+    hash2 = Math.imul(hash2, 16777619) >>> 0;
+  }
+  return hash2 >>> 0;
+}
+
+// src/mods/simian-space/model/history/time.ts
+var DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+var OWNED_FILE_PATTERN = /^(\d{4}-\d{2}-\d{2})\.json$/;
+function formatLocalDateKey(ms) {
+  const d = new Date(ms);
+  const year = String(d.getFullYear()).padStart(4, "0");
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+function parseLocalDateKey(key) {
+  const match = DATE_KEY_PATTERN.exec(key);
+  if (match === null) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const check = new Date(year, month - 1, day, 12, 0, 0, 0);
+  if (check.getFullYear() !== year || check.getMonth() !== month - 1 || check.getDate() !== day) {
+    return null;
+  }
+  return { year, month, day };
+}
+function localDayBounds(dateKey) {
+  const parts = parseLocalDateKey(dateKey);
+  if (parts === null) return null;
+  const startMs = new Date(parts.year, parts.month - 1, parts.day, 0, 0, 0, 0).getTime();
+  const endMs = new Date(parts.year, parts.month - 1, parts.day + 1, 0, 0, 0, 0).getTime();
+  if (!(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs)) {
+    return null;
+  }
+  return { startMs, endMs };
+}
+function localHourStartMs(ms) {
+  const d = new Date(ms);
+  const offsetWithinHour = d.getMinutes() * 6e4 + d.getSeconds() * 1e3 + d.getMilliseconds();
+  return ms - offsetWithinHour;
+}
+function splitSpanByLocalDay(startMs, endMs) {
+  if (!(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs)) {
+    return [];
+  }
+  const out = [];
+  let cursor = startMs;
+  while (cursor <= endMs) {
+    const date = formatLocalDateKey(cursor);
+    const bounds = localDayBounds(date);
+    if (bounds === null) break;
+    const sliceEnd = Math.min(endMs, bounds.endMs);
+    out.push({ date, startMs: cursor, endMs: sliceEnd });
+    if (sliceEnd >= endMs) break;
+    cursor = bounds.endMs;
+  }
+  return out;
+}
+function isOwnedHistoryFileName(name) {
+  const match = OWNED_FILE_PATTERN.exec(name);
+  if (match?.[1] === void 0) return false;
+  return parseLocalDateKey(match[1]) !== null;
+}
+function dateKeyFromHistoryFileName(name) {
+  const match = OWNED_FILE_PATTERN.exec(name);
+  if (match?.[1] === void 0) return null;
+  return parseLocalDateKey(match[1]) !== null ? match[1] : null;
+}
+function recentLocalDateKeys(nowMs, days = HISTORY_RETENTION_DAYS) {
+  const count = Math.max(1, Math.floor(days));
+  const anchor = new Date(nowMs);
+  const year = anchor.getFullYear();
+  const month = anchor.getMonth();
+  const day = anchor.getDate();
+  const keys = [];
+  for (let i = 0; i < count; i += 1) {
+    const d = new Date(year, month, day - i, 12, 0, 0, 0);
+    keys.push(formatLocalDateKey(d.getTime()));
+  }
+  return keys;
+}
+
+// src/mods/simian-space/model/history/record.ts
+var VALID_STATES = /* @__PURE__ */ new Set([
+  "working",
+  "blocked",
+  "done",
+  "idle",
+  "error",
+  "unknown"
+]);
+var BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
+var PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
+var SPAN_MERGE_EPSILON_MS = 1e3;
+function createEmptyDayRecord(date) {
+  return {
+    version: HISTORY_SCHEMA_VERSION,
+    date,
+    spans: [],
+    changes: [],
+    boardHours: []
+  };
+}
+function mergeDayRecords(a, b) {
+  const spans = coalesceSpans([...a.spans, ...b.spans]);
+  const changes = deduplicateAndSortChanges([...a.changes, ...b.changes]);
+  const boardHours = mergeBoardHours([...a.boardHours, ...b.boardHours]);
+  return {
+    version: HISTORY_SCHEMA_VERSION,
+    date: a.date,
+    spans,
+    changes,
+    boardHours
+  };
+}
+function parseDayRecord(raw, expectedDate) {
+  if (!isRecord(raw)) return null;
+  if (raw.version !== HISTORY_SCHEMA_VERSION) return null;
+  if (typeof raw.date !== "string" || parseLocalDateKey(raw.date) === null) return null;
+  if (expectedDate !== void 0 && raw.date !== expectedDate) return null;
+  if (!(Array.isArray(raw.spans) && Array.isArray(raw.changes) && Array.isArray(raw.boardHours))) {
+    return null;
+  }
+  const spans = [];
+  for (const item of raw.spans) {
+    const parsed = parseSpan(item);
+    if (parsed !== null) spans.push(parsed);
+  }
+  const changes = [];
+  for (const item of raw.changes) {
+    const parsed = parseChange(item);
+    if (parsed !== null) changes.push(parsed);
+  }
+  const boardHours = [];
+  for (const item of raw.boardHours) {
+    const parsed = parseBoardHour(item);
+    if (parsed !== null) boardHours.push(parsed);
+  }
+  return {
+    version: HISTORY_SCHEMA_VERSION,
+    date: raw.date,
+    spans: coalesceSpans(spans),
+    changes: deduplicateAndSortChanges(changes),
+    boardHours: mergeBoardHours(boardHours)
+  };
+}
+function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY) {
+  const normalized = {
+    version: HISTORY_SCHEMA_VERSION,
+    date: record.date,
+    spans: coalesceSpans(record.spans),
+    changes: deduplicateAndSortChanges(record.changes),
+    boardHours: mergeBoardHours(record.boardHours)
+  };
+  let text2 = stringifyWireRecord(normalized);
+  let bytes = utf8ByteLength3(text2);
+  if (bytes <= maxBytes) {
+    return { text: text2, bytes, trimmed: false };
+  }
+  let lo = 0;
+  let hi = normalized.changes.length;
+  let bestText = null;
+  let bestBytes = 0;
+  while (lo <= hi) {
+    const keep = Math.floor((lo + hi) / 2);
+    const candidate = {
+      ...normalized,
+      changes: normalized.changes.slice(normalized.changes.length - keep)
+    };
+    const candText = stringifyWireRecord(candidate);
+    const candBytes = utf8ByteLength3(candText);
+    if (candBytes <= maxBytes) {
+      bestText = candText;
+      bestBytes = candBytes;
+      lo = keep + 1;
+    } else {
+      hi = keep - 1;
+    }
+  }
+  if (bestText !== null) {
+    return { text: bestText, bytes: bestBytes, trimmed: true };
+  }
+  const withoutChanges = { ...normalized, changes: [] };
+  let bhKeep = withoutChanges.boardHours.length;
+  while (bhKeep > 0) {
+    bhKeep -= 1;
+    const candText = stringifyWireRecord({
+      ...withoutChanges,
+      boardHours: withoutChanges.boardHours.slice(withoutChanges.boardHours.length - bhKeep)
+    });
+    const candBytes = utf8ByteLength3(candText);
+    if (candBytes <= maxBytes) {
+      return { text: candText, bytes: candBytes, trimmed: true };
+    }
+  }
+  let spanKeep = withoutChanges.spans.length;
+  while (spanKeep > 0) {
+    spanKeep -= 1;
+    const candText = stringifyWireRecord({
+      ...withoutChanges,
+      boardHours: [],
+      spans: withoutChanges.spans.slice(withoutChanges.spans.length - spanKeep)
+    });
+    const candBytes = utf8ByteLength3(candText);
+    if (candBytes <= maxBytes) {
+      return { text: candText, bytes: candBytes, trimmed: true };
+    }
+  }
+  text2 = stringifyWireRecord(createEmptyDayRecord(record.date));
+  bytes = utf8ByteLength3(text2);
+  return { text: text2, bytes, trimmed: true };
+}
+function utf8ByteLength3(text2) {
+  let bytes = 0;
+  for (let i = 0; i < text2.length; i += 1) {
+    const code = text2.charCodeAt(i);
+    if (code < 128) {
+      bytes += 1;
+    } else if (code < 2048) {
+      bytes += 2;
+    } else if (code >= 55296 && code <= 56319 && i + 1 < text2.length) {
+      const next = text2.charCodeAt(i + 1);
+      if (next >= 56320 && next <= 57343) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+function stringifyWireRecord(record) {
+  return JSON.stringify({
+    version: record.version,
+    date: record.date,
+    spans: record.spans.map((s) => [s.startMs, s.endMs]),
+    changes: record.changes.map((c) => ({
+      at: c.atMs,
+      m: c.agent.machine,
+      t: c.agent.terminal,
+      s: c.agent.startMs,
+      from: c.from,
+      to: c.to,
+      turn: c.turn
+    })),
+    boardHours: record.boardHours.map((b) => {
+      const phasesObj = {};
+      const sortedPhaseIds = [...b.phases.keys()].sort();
+      for (const phaseId of sortedPhaseIds) {
+        const count = b.phases.get(phaseId);
+        if (count !== void 0) {
+          Object.defineProperty(phasesObj, phaseId, {
+            value: count,
+            enumerable: true,
+            writable: true,
+            configurable: true
+          });
+        }
+      }
+      return {
+        b: b.boardKey,
+        h: b.hourMs,
+        r: b.recordedAtMs,
+        p: phasesObj
+      };
+    })
+  });
+}
+function coalesceSpans(raw) {
+  const valid = raw.filter((s) => isValidEpochMs(s.startMs) && isValidEpochMs(s.endMs) && s.endMs >= s.startMs).sort((x, y) => x.startMs - y.startMs || x.endMs - y.endMs);
+  const out = [];
+  for (const span3 of valid) {
+    const prev = out[out.length - 1];
+    if (prev !== void 0 && span3.startMs <= prev.endMs + SPAN_MERGE_EPSILON_MS) {
+      out[out.length - 1] = {
+        startMs: prev.startMs,
+        endMs: Math.max(prev.endMs, span3.endMs)
+      };
+    } else {
+      out.push({ startMs: span3.startMs, endMs: span3.endMs });
+    }
+  }
+  return out;
+}
+function changeDedupKey(change) {
+  return `${change.atMs}|${formatHistoryAgentKey(change.agent)}|${change.from ?? ""}|${change.to}|${change.turn ?? ""}`;
+}
+function deduplicateAndSortChanges(raw) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const change of raw) {
+    const key = changeDedupKey(change);
+    if (!seen.has(key)) {
+      seen.set(key, change);
+    }
+  }
+  return [...seen.values()].sort((x, y) => {
+    if (x.atMs !== y.atMs) return x.atMs - y.atMs;
+    const kx = formatHistoryAgentKey(x.agent);
+    const ky = formatHistoryAgentKey(y.agent);
+    if (kx !== ky) return kx < ky ? -1 : 1;
+    const tx = x.turn ?? -1;
+    const ty = y.turn ?? -1;
+    if (tx !== ty) return tx - ty;
+    const fx = x.from ?? "";
+    const fy = y.from ?? "";
+    if (fx !== fy) return fx < fy ? -1 : 1;
+    return x.to < y.to ? -1 : x.to > y.to ? 1 : 0;
+  });
+}
+function mergeBoardHours(raw) {
+  const byKey = /* @__PURE__ */ new Map();
+  for (const sample2 of raw) {
+    const key = `${sample2.boardKey}|${sample2.hourMs}`;
+    const existing = byKey.get(key);
+    if (existing === void 0 || sample2.recordedAtMs >= existing.recordedAtMs) {
+      byKey.set(key, sample2);
+    }
+  }
+  return [...byKey.values()].sort((x, y) => {
+    if (x.hourMs !== y.hourMs) return x.hourMs - y.hourMs;
+    return x.boardKey < y.boardKey ? -1 : x.boardKey > y.boardKey ? 1 : 0;
+  });
+}
+function parseSpan(raw) {
+  if (Array.isArray(raw) && raw.length === 2) {
+    const startMs = raw[0];
+    const endMs = raw[1];
+    if (isValidEpochMs(startMs) && isValidEpochMs(endMs) && endMs >= startMs) {
+      return { startMs, endMs };
+    }
+    return null;
+  }
+  if (isRecord(raw) && isValidEpochMs(raw.startMs) && isValidEpochMs(raw.endMs)) {
+    if (raw.endMs >= raw.startMs) {
+      return { startMs: raw.startMs, endMs: raw.endMs };
+    }
+  }
+  return null;
+}
+function parseState(raw) {
+  if (typeof raw !== "string") return null;
+  for (const state of VALID_STATES) {
+    if (state === raw) return state;
+  }
+  return null;
+}
+function parseSafeIdentifier(raw, maxLen) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > maxLen) return null;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 31 || code === 127) return null;
+  }
+  return trimmed;
+}
+function parseChange(raw) {
+  if (!isRecord(raw)) return null;
+  const atMs = raw.at;
+  if (!isValidEpochMs(atMs)) return null;
+  let machine;
+  if (raw.m === null || raw.m === void 0) {
+    machine = null;
+  } else {
+    machine = parseSafeIdentifier(raw.m, 64);
+    if (machine === null) return null;
+  }
+  const terminal = parseSafeIdentifier(raw.t, 64);
+  if (terminal === null) return null;
+  let startMs;
+  if (raw.s === null || raw.s === void 0) {
+    startMs = null;
+  } else if (isValidEpochMs(raw.s)) {
+    startMs = raw.s;
+  } else {
+    return null;
+  }
+  let from;
+  if (raw.from === null || raw.from === void 0) {
+    from = null;
+  } else {
+    from = parseState(raw.from);
+    if (from === null) return null;
+  }
+  const to = parseState(raw.to);
+  if (to === null) return null;
+  let turn;
+  if (raw.turn === null || raw.turn === void 0) {
+    turn = null;
+  } else if (isNonNegativeSafeInt(raw.turn)) {
+    turn = raw.turn;
+  } else {
+    return null;
+  }
+  const agent = { machine, terminal, startMs };
+  return { atMs, agent, from, to, turn };
+}
+function parseBoardHour(raw) {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.b !== "string" || !BOARD_KEY_PATTERN.test(raw.b)) return null;
+  if (!(isValidEpochMs(raw.h) && isValidEpochMs(raw.r))) return null;
+  if (!isRecord(raw.p)) return null;
+  const phases = /* @__PURE__ */ new Map();
+  for (const [phaseId, count] of Object.entries(raw.p)) {
+    if (!PHASE_ID_PATTERN.test(phaseId)) continue;
+    if (!isNonNegativeSafeInt(count)) continue;
+    phases.set(phaseId, count);
+  }
+  return {
+    boardKey: raw.b,
+    hourMs: raw.h,
+    recordedAtMs: raw.r,
+    phases
+  };
+}
+
+// src/mods/simian-space/io/history.ts
+var HISTORY_SUBDIR = "data/simian-space/history";
+var MAX_CAS_ATTEMPTS = 4;
+function resolveHistoryDir(deps) {
+  const homeDir = (deps?.appHome ?? appHome6)().replace(/[\\/]+$/, "");
+  return join4(homeDir, HISTORY_SUBDIR);
+}
+function resolveHistoryFilePath(dateKey, deps) {
+  if (parseLocalDateKey(dateKey) === null) return null;
+  return join4(resolveHistoryDir(deps), `${dateKey}.json`);
+}
+async function loadHistoryDay(dateKey, deps) {
+  const path = resolveHistoryFilePath(dateKey, deps);
+  if (path === null) return null;
+  const read = deps?.readTextFile ?? readTextFile6;
+  let text2;
+  try {
+    text2 = await read(path);
+  } catch {
+    return null;
+  }
+  if (text2 === null) return null;
+  return parseDayJson(text2, dateKey);
+}
+async function loadRecentHistory(nowMs, days = HISTORY_RETENTION_DAYS, deps) {
+  const keysNewestFirst = recentLocalDateKeys(nowMs, days);
+  const keysOldestFirst = [...keysNewestFirst].reverse();
+  const out = [];
+  for (const key of keysOldestFirst) {
+    const rec = await loadHistoryDay(key, deps);
+    if (rec !== null) {
+      out.push(rec);
+    }
+  }
+  return out;
+}
+async function mergeAndSaveHistoryDay(delta, deps) {
+  const isChecking2 = deps?.checking ?? checking9;
+  if (isChecking2()) return { saved: false, reason: "checking" };
+  const path = resolveHistoryFilePath(delta.date, deps);
+  if (path === null) return { saved: false, reason: "invalid-date" };
+  const dir = resolveHistoryDir(deps);
+  const ensureDir = deps?.mkdir ?? mkdir3;
+  const read = deps?.readTextFile ?? readTextFile6;
+  const write = deps?.writeTextFile ?? writeTextFile4;
+  const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
+  try {
+    await ensureDir(dir, { recursive: true });
+  } catch {
+    return { saved: false, reason: "io-error" };
+  }
+  for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt += 1) {
+    let priorRaw = null;
+    try {
+      priorRaw = await read(path);
+    } catch {
+      return { saved: false, reason: "io-error" };
+    }
+    const priorRecord = priorRaw !== null ? parseDayJson(priorRaw, delta.date) : null;
+    const merged = priorRecord !== null ? mergeDayRecords(priorRecord, delta) : delta;
+    const { text: text2, bytes, trimmed } = serializeDayRecordBounded(merged, maxBytes);
+    if (priorRaw === text2) {
+      return { saved: true, bytes, trimmed, attempts: attempt };
+    }
+    try {
+      await write(path, text2, priorRaw);
+      return { saved: true, bytes, trimmed, attempts: attempt };
+    } catch {
+      if (attempt >= MAX_CAS_ATTEMPTS) {
+        return { saved: false, reason: "conflict" };
+      }
+      let currentRaw = null;
+      try {
+        currentRaw = await read(path);
+      } catch {
+        return { saved: false, reason: "io-error" };
+      }
+      if (currentRaw === priorRaw) {
+        return { saved: false, reason: "io-error" };
+      }
+    }
+  }
+  return { saved: false, reason: "conflict" };
+}
+async function pruneOldHistoryFiles(nowMs, retentionDays = HISTORY_RETENTION_DAYS, deps) {
+  const isChecking2 = deps?.checking ?? checking9;
+  if (isChecking2()) return [];
+  const keepKeys = recentLocalDateKeys(nowMs, retentionDays);
+  const oldestKeepDate = keepKeys[keepKeys.length - 1];
+  if (oldestKeepDate === void 0) return [];
+  const dir = resolveHistoryDir(deps);
+  const listDir = deps?.readdir ?? readdir2;
+  const removeFile = deps?.unlink ?? unlink3;
+  let entries;
+  try {
+    entries = await listDir(dir);
+  } catch {
+    return [];
+  }
+  const removed = [];
+  for (const name of entries) {
+    if (!isOwnedHistoryFileName(name)) continue;
+    const dateKey = dateKeyFromHistoryFileName(name);
+    if (dateKey === null || dateKey >= oldestKeepDate) continue;
+    try {
+      await removeFile(join4(dir, name));
+      removed.push(name);
+    } catch {
+    }
+  }
+  return removed.sort();
+}
+function parseDayJson(rawText, expectedDate) {
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return null;
+  }
+  return parseDayRecord(parsed, expectedDate);
+}
+
+// src/mods/simian-space/model/history/aggregate.ts
+var CONTINUOUS_BOUNDARY_TOLERANCE_MS = 1e3;
+function buildAgentFiveMinuteSteps(records, startMs, endMs, agent) {
+  if (!(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs)) {
+    return [];
+  }
+  const firstStep = Math.floor(startMs / HISTORY_STEP_MS) * HISTORY_STEP_MS;
+  const spans = collectMergedSpans(records);
+  const targetKey = formatHistoryAgentKey(agent);
+  const agentChanges = collectAgentChanges(records, targetKey);
+  const { segments, turnEvents } = evaluateAgentTimeline(spans, agentChanges);
+  const steps = [];
+  for (let stepStart = firstStep; stepStart < endMs; stepStart += HISTORY_STEP_MS) {
+    const stepEnd = stepStart + HISTORY_STEP_MS;
+    const stepSpans = clipSpansToWindow(spans, stepStart, stepEnd);
+    const coveredMs = sumSpanDurationMs(stepSpans);
+    const coveredSec = Math.round(coveredMs / 1e3);
+    const coverageRatio = Math.min(1, Math.max(0, coveredMs / HISTORY_STEP_MS));
+    if (coveredMs === 0) {
+      steps.push({
+        startMs: stepStart,
+        endMs: stepEnd,
+        finishedTurns: null,
+        waitingSec: null,
+        coveredSec: 0,
+        coverageRatio: 0
+      });
+      continue;
+    }
+    let waitingMs = 0;
+    for (const seg of segments) {
+      if (seg.state !== "blocked") continue;
+      const ovStart = Math.max(seg.startMs, stepStart);
+      const ovEnd = Math.min(seg.endMs, stepEnd);
+      if (ovEnd > ovStart) {
+        waitingMs += ovEnd - ovStart;
+      }
+    }
+    let finishedTurns = 0;
+    for (const ev of turnEvents) {
+      if (ev.atMs >= stepStart && ev.atMs < stepEnd) {
+        finishedTurns += ev.count;
+      }
+    }
+    steps.push({
+      startMs: stepStart,
+      endMs: stepEnd,
+      finishedTurns,
+      waitingSec: Math.round(waitingMs / 1e3),
+      coveredSec,
+      coverageRatio
+    });
+  }
+  return steps;
+}
+function collectMergedSpans(records) {
+  const all = [];
+  for (const rec of records) {
+    for (const span3 of rec.spans) {
+      if (span3.endMs >= span3.startMs) {
+        all.push(span3);
+      }
+    }
+  }
+  all.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  const merged = [];
+  for (const span3 of all) {
+    const prev = merged[merged.length - 1];
+    if (prev !== void 0 && span3.startMs <= prev.endMs + CONTINUOUS_BOUNDARY_TOLERANCE_MS) {
+      merged[merged.length - 1] = {
+        startMs: prev.startMs,
+        endMs: Math.max(prev.endMs, span3.endMs)
+      };
+    } else {
+      merged.push({ startMs: span3.startMs, endMs: span3.endMs });
+    }
+  }
+  return merged;
+}
+function clipSpansToWindow(spans, startMs, endMs) {
+  const out = [];
+  for (const span3 of spans) {
+    const s = Math.max(span3.startMs, startMs);
+    const e = Math.min(span3.endMs, endMs);
+    if (e > s) {
+      out.push({ startMs: s, endMs: e });
+    }
+  }
+  return out;
+}
+function sumSpanDurationMs(spans) {
+  let total = 0;
+  for (const span3 of spans) {
+    if (span3.endMs > span3.startMs) {
+      total += span3.endMs - span3.startMs;
+    }
+  }
+  return total;
+}
+function collectAgentChanges(records, targetKey) {
+  const out = [];
+  for (const rec of records) {
+    for (const change of rec.changes) {
+      if (formatHistoryAgentKey(change.agent) === targetKey) {
+        out.push(change);
+      }
+    }
+  }
+  out.sort((a, b) => {
+    if (a.atMs !== b.atMs) return a.atMs - b.atMs;
+    const ta = a.turn ?? -1;
+    const tb = b.turn ?? -1;
+    return ta - tb;
+  });
+  return out;
+}
+function evaluateAgentTimeline(spans, changes) {
+  const segments = [];
+  const turnEvents = [];
+  for (const span3 of spans) {
+    const inSpan = changes.filter((c) => c.atMs >= span3.startMs && c.atMs <= span3.endMs);
+    if (inSpan.length === 0) continue;
+    let currentState = null;
+    let currentSinceMs = span3.startMs;
+    let prevTurn = null;
+    for (const change of inSpan) {
+      if (currentState !== null && change.atMs > currentSinceMs) {
+        segments.push({
+          startMs: currentSinceMs,
+          endMs: change.atMs,
+          state: currentState
+        });
+      }
+      const completed = countFinishedTurnsOnChange(currentState, prevTurn, change);
+      if (completed > 0) {
+        turnEvents.push({ atMs: change.atMs, count: completed });
+      }
+      currentState = change.to;
+      currentSinceMs = change.atMs;
+      if (change.turn !== null) {
+        prevTurn = change.turn;
+      }
+    }
+    if (currentState !== null && span3.endMs > currentSinceMs) {
+      segments.push({
+        startMs: currentSinceMs,
+        endMs: span3.endMs,
+        state: currentState
+      });
+    }
+  }
+  return { segments, turnEvents };
+}
+function countFinishedTurnsOnChange(prevState, prevTurn, change) {
+  if (change.from === null || prevState === null) {
+    return 0;
+  }
+  if (prevTurn !== null && change.turn !== null && change.turn < prevTurn) {
+    return 0;
+  }
+  const fromActive = prevState === "working" || prevState === "blocked";
+  if (change.to === "done" && fromActive) {
+    if (prevTurn !== null && change.turn !== null && change.turn > prevTurn) {
+      return change.turn - prevTurn;
+    }
+    return 1;
+  }
+  if (prevState === "working" && change.to === "working" && prevTurn !== null && change.turn !== null && change.turn > prevTurn) {
+    return change.turn - prevTurn;
+  }
+  return 0;
+}
+
+// src/mods/simian-space/model/flow/live.ts
+function flowWindows(nowMs, steps) {
+  return {
+    "30m": flowSummary("30m", nowMs, steps),
+    "24h": flowSummary("24h", nowMs, steps),
+    "14d": flowSummary("14d", nowMs, steps)
+  };
+}
+function* liveWindows(records, agent, nowMs) {
+  const first = records[0];
+  if (!first || agent.startMs === null) return flowWindows(nowMs, []);
+  const spans = [];
+  const changes = [];
+  const key = formatHistoryAgentKey(agent);
+  for (const day of records) {
+    for (const span3 of day.spans) {
+      const prev = spans.at(-1);
+      if (prev && span3.startMs <= prev.endMs)
+        spans[spans.length - 1] = {
+          startMs: prev.startMs,
+          endMs: Math.max(span3.endMs, prev.endMs)
+        };
+      else spans.push(span3);
+    }
+    for (const change of day.changes) {
+      if (change.atMs >= agent.startMs && formatHistoryAgentKey(change.agent) === key)
+        changes.push(change);
+    }
+    yield;
+  }
+  const end = Math.floor(nowMs / STEP_MS) * STEP_MS;
+  const start = end - 14 * 24 * 60 * 60 * 1e3;
+  const steps = [];
+  let cursor = 0;
+  const observed = [];
+  for (const span3 of spans) {
+    while (cursor < changes.length && (changes[cursor]?.atMs ?? 0) < span3.startMs) cursor++;
+    const seen = changes[cursor]?.atMs;
+    if (seen !== void 0 && seen < span3.endMs)
+      observed.push({ startMs: seen, endMs: span3.endMs });
+  }
+  if (!observed.length) return flowWindows(nowMs, []);
+  let i = 0;
+  let j = 0;
+  for (let at = start; at < end; at += 288 * STEP_MS) {
+    const until = at + 288 * STEP_MS;
+    while ((observed[i]?.endMs ?? Infinity) <= at) i++;
+    const initial = observed[i];
+    if (!initial || initial.startMs >= until) continue;
+    let stop = i + 1;
+    while ((observed[stop]?.startMs ?? Infinity) < until) stop++;
+    while ((changes[j]?.atMs ?? Infinity) < at) j++;
+    const previous = changes[j - 1];
+    const begin = previous && previous.atMs >= initial.startMs ? j - 1 : j;
+    while ((changes[j]?.atMs ?? Infinity) < until) j++;
+    const slice = { ...first, spans: observed.slice(i, stop), changes: changes.slice(begin, j) };
+    for (const step of buildAgentFiveMinuteSteps([slice], at, until, agent)) {
+      if (step.finishedTurns === null || step.waitingSec === null) continue;
+      const coveredSeconds = step.coverageRatio * STEP_MS / 1e3;
+      steps.push({
+        startMs: step.startMs,
+        finishedTurns: step.finishedTurns,
+        waitingSeconds: Math.min(coveredSeconds, step.waitingSec),
+        coveredSeconds
+      });
+    }
+    yield;
+  }
+  return flowWindows(nowMs, steps);
+}
+
+// src/mods/simian-space/runtime/flow-record.ts
+var FlowRecord = class {
+  generation = 0;
+  input = null;
+  bodies = null;
+  bindings = /* @__PURE__ */ new Map();
+  agents = /* @__PURE__ */ new Map();
+  ready = /* @__PURE__ */ new Map();
+  empty = flowWindows(0, []);
+  readAt = -Infinity;
+  load;
+  constructor(load = loadRecentHistory) {
+    this.load = load;
+  }
+  summary(body, range2, nowMs) {
+    const key = this.bindings.get(body);
+    const data = key ? this.ready.get(key) : void 0;
+    const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
+    if (this.empty[range2].endMs !== at) this.empty = flowWindows(nowMs, []);
+    return data?.[range2].endMs === at ? data[range2] : this.empty[range2];
+  }
+  reset() {
+    if (!this.input) return;
+    this.generation++;
+    this.bindings.clear();
+    this.agents.clear();
+    this.ready.clear();
+    this.input = null;
+    this.bodies = null;
+    this.readAt = -Infinity;
+  }
+  /** Called from the existing visible-window tick, independently of recording. */
+  tick(input, bodies, nowMs, cx) {
+    if (!(input && bodies.length && isValidEpochMs(nowMs))) {
+      this.reset();
+      return;
+    }
+    const rebound = this.input !== input || this.bodies !== bodies;
+    const changed = rebound && this.bind(input, bodies);
+    if (rebound && this.ready.size > 0 && !changed) cx.notify();
+    const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
+    if (!changed && this.readAt <= nowMs && nowMs - this.readAt < HISTORY_FLUSH_INTERVAL_MS && this.readAt >= at)
+      return;
+    this.readAt = nowMs;
+    const generation = ++this.generation;
+    const targets = this.agents;
+    if (!targets.size) return;
+    cx.spawn(async (task) => {
+      let records;
+      try {
+        records = await this.load(nowMs);
+      } catch {
+        records = [];
+      }
+      const next = /* @__PURE__ */ new Map();
+      let slice = Date.now();
+      for (const [id, agent] of targets) {
+        if (this.generation !== generation) return;
+        const compute = liveWindows(records, agent, nowMs);
+        let result = compute.next();
+        while (!result.done) {
+          if (Date.now() - slice >= 2) {
+            await task.sleep(1);
+            if (this.generation !== generation) return;
+            slice = Date.now();
+          }
+          result = compute.next();
+        }
+        next.set(id, result.value);
+      }
+      if (this.generation !== generation) return;
+      this.ready = next;
+      task.notify();
+    });
+  }
+  bind(input, bodies) {
+    this.input = input;
+    this.bodies = bodies;
+    const byAddress = /* @__PURE__ */ new Map();
+    for (const terminal of input.terminals) {
+      const since = terminal.createdMs;
+      if (terminal.state !== "live") continue;
+      const agent = isValidEpochMs(since) && since > 0 ? parseHistoryAgentAddress(terminal.address, since) : null;
+      byAddress.set(terminal.address, byAddress.has(terminal.address) ? null : agent);
+    }
+    const agents3 = /* @__PURE__ */ new Map();
+    this.bindings.clear();
+    for (const body of bodies) {
+      const agent = byAddress.get(body.address);
+      if (!agent) continue;
+      const id = formatHistoryAgentKey(agent);
+      agents3.set(id, agent);
+      this.bindings.set(body, id);
+    }
+    const changed = agents3.size !== this.agents.size || Array.from(agents3.keys()).some((id) => !this.agents.has(id));
+    this.agents = agents3;
+    for (const id of this.ready.keys()) if (!agents3.has(id)) this.ready.delete(id);
+    return changed;
+  }
+};
+
 // src/mods/simian-space/runtime/history-recorder.ts
 var HistoryRecorder = class {
   ioDeps;
@@ -108519,6 +108573,194 @@ function summaryFactory({ entry, counts, readAt, failure, history, fromCache }) 
   };
 }
 
+// src/mods/simian-space/runtime/live-data.ts
+var LiveData = class {
+  snapshots = new SnapshotStore();
+  factoryLoader;
+  factorySettings;
+  history = new HistoryRecorder();
+  flow = new FlowRecord();
+  liveFactories = new LiveFactories();
+  issueReader = new IssueReader();
+  agentUsage;
+  constructor(options) {
+    this.factorySettings = new FactorySettings(this.liveFactories, options.onSyncBoardUrl);
+    this.factoryLoader = createSimianFactoryLoader({
+      isDemoMode: options.isDemoMode,
+      onSyncUrlDraft: (url) => options.onSyncBoardUrl(url),
+      onSnapshotFetchedAt: (fetchedAtMs) => {
+        this.snapshots.nowMs = fetchedAtMs;
+      }
+    });
+    this.agentUsage = createSimianAgentUsagePoller({
+      isDemoMode: options.isDemoMode
+    });
+  }
+  get nowMs() {
+    return this.snapshots.nowMs;
+  }
+  get issueReading() {
+    return this.issueReader.reading;
+  }
+  get registeredFactoryIds() {
+    return this.factorySettings.register?.entries.map((entry) => entry.id);
+  }
+  host(cx) {
+    return loaderHost(cx);
+  }
+  start(nav, cx) {
+    this.syncView(nav, cx);
+    if (!nav.demoMode) {
+      this.agentUsage.maybePoll(readHerdrInput(), loaderHost(cx));
+    }
+  }
+  tick(nav, cx, onLiveInputObserved) {
+    this.snapshots.nowMs = Date.now();
+    if (!isWindowVisible()) return;
+    const tickHost = loaderHost(cx);
+    this.liveFactories.refresh(tickHost);
+    if (!nav.demoMode) {
+      const activeFactory2 = this.factoryLoader.snapshot().activeFactory;
+      if (this.snapshots.cachedLiveInput) {
+        onLiveInputObserved(this.snapshots.nowMs);
+      }
+      this.history.tick(
+        this.snapshots.cachedLiveInput,
+        this.liveFactories.factories ?? (activeFactory2 === null ? [] : [activeFactory2]),
+        this.snapshots.nowMs,
+        cx
+      );
+      this.agentUsage.maybePoll(readHerdrInput(), tickHost);
+    }
+    if (!this.factoryLoader.maybeAutoRefresh(tickHost, this.snapshots.nowMs)) {
+      cx.notify();
+    }
+  }
+  watch(nav, cx) {
+    if (this.liveFactories.retryDue(Date.now())) {
+      this.liveFactories.refresh(loaderHost(cx));
+    }
+    if (!nav.demoMode) {
+      this.flow.tick(
+        this.snapshots.cachedLiveInput,
+        this.snapshots.cachedLiveSnapshot?.bodies ?? [],
+        this.snapshots.nowMs,
+        cx
+      );
+    } else {
+      this.flow.reset();
+    }
+    if (this.agentUsage.consumePendingNotify()) {
+      cx.notify();
+    }
+  }
+  leaveDemo(cx) {
+    const host2 = loaderHost(cx);
+    if (!isChecking()) {
+      this.agentUsage.maybePoll(readHerdrInput(), host2);
+    }
+    return this.factoryLoader.maybeAutoRefresh(host2, Date.now());
+  }
+  current(demoMode) {
+    return this.snapshots.currentData(
+      demoMode,
+      this.factoryLoader.snapshot().activeFactory,
+      this.liveFactories.factories,
+      this.agentUsage
+    );
+  }
+  close(cx) {
+    this.flow.reset();
+    this.history.close(cx, Date.now());
+    this.factorySettings.visit(false, loaderHost(cx));
+    this.issueReader.clear();
+    this.liveFactories.close();
+    this.factoryLoader.close();
+    this.agentUsage.close();
+  }
+  flowSummary(body, range2, nowMs) {
+    return this.flow.summary(body, range2, nowMs);
+  }
+  loaderSnapshot(demoMode) {
+    return !demoMode && (this.liveFactories.factories || this.liveFactories.notice) ? {
+      ...this.factoryLoader.snapshot(),
+      loadState: this.liveFactories.state,
+      configNotice: this.liveFactories.notice,
+      cacheNotice: this.liveFactories.cacheNotice
+    } : this.factoryLoader.snapshot();
+  }
+  syncView(nav, cx) {
+    const camera = nav.camera;
+    const active = !nav.demoMode && camera.tab === "factories" && !isChecking();
+    this.liveFactories.visit(active, active ? camera.factoryId : null, loaderHost(cx));
+    this.factorySettings.visit(
+      !(nav.demoMode || isChecking()) && cameraFields(camera).settingsSection === "factories",
+      loaderHost(cx)
+    );
+  }
+  syncIssueSelection(prev, next, action, snapshot, index, cx) {
+    const selection = next.selection;
+    if (next.demoMode || selection.kind !== "card" || prev.selection !== selection) {
+      this.issueReader.clear();
+    }
+    if (!next.demoMode && next.replayEventId === null && selection.kind === "card" && (action.type === "select-card" || action.type === "jump-to-card")) {
+      const { factoryId, cardId } = selection;
+      const card3 = index.factoryIndexById.get(factoryId)?.cardById.get(cardId);
+      const machine = snapshot.registered ? this.liveFactories.reader(factoryId) : this.factoryLoader.snapshot().boardConfig?.machine;
+      if (card3 && machine !== void 0) {
+        this.issueReader.open(factoryId, card3, machine, loaderHost(cx));
+      }
+    }
+  }
+  refreshRegistered(cx, id) {
+    if (!(this.liveFactories.factories || this.liveFactories.notice)) return false;
+    this.liveFactories.refresh(loaderHost(cx), true, id);
+    return true;
+  }
+  onBoardUrlChange(nav, value, cx) {
+    if (cameraFields(nav.camera).settingsSection === "factories") {
+      this.factorySettings.draft = value;
+      cx.notify();
+      return;
+    }
+    if (this.factoryLoader.setUrlDraft(value)) cx.notify();
+  }
+  onBoardUrlSubmit(nav, cx, saveLegacy) {
+    if (cameraFields(nav.camera).settingsSection === "factories") {
+      this.factorySettings.submit(cx);
+      return;
+    }
+    saveLegacy();
+  }
+  saveBoardConfig(cx) {
+    return this.factoryLoader.saveConfig(loaderHost(cx));
+  }
+  cancelBoardConfig() {
+    return this.factoryLoader.cancelConfig();
+  }
+  usageStatus() {
+    return this.agentUsage.statusSnapshot();
+  }
+  hasUsageSaveFailure() {
+    return this.agentUsage.hasSaveFailure();
+  }
+  setUsageEnabled(next, cx) {
+    this.agentUsage.setEnabled(
+      next,
+      readHerdrInput(),
+      cx !== void 0 ? loaderHost(cx) : void 0
+    );
+    cx?.notify();
+  }
+  toggleUsage(cx) {
+    this.setUsageEnabled(!this.agentUsage.isEnabled(), cx);
+  }
+  retryUsageSave(cx) {
+    this.agentUsage.retrySave(loaderHost(cx));
+    cx.notify();
+  }
+};
+
 // src/mods/simian-space/io/place-skies.ts
 import { mkdir as mkdir4, readdir as readdir3, unlink as unlink4 } from "fs/promises";
 import { appHome as appHome7, checking as checking12, readTextFile as readTextFile7, writeTextFile as writeTextFile5 } from "herdr";
@@ -109025,8 +109267,8 @@ function resolveEntityZoomAction(kind, targetId, index) {
 }
 
 // src/mods/simian-space/runtime/terminal-preview.ts
-import { h_flex as h_flex158, v_flex as v_flex157 } from "gpui-base";
-import { div as div217 } from "gpui-kit";
+import { h_flex as h_flex158, v_flex as v_flex158 } from "gpui-base";
+import { div as div218 } from "gpui-kit";
 
 // src/mods/simian-space/io/terminal-preview.ts
 import * as host from "herdr";
@@ -109047,8 +109289,8 @@ function terminalTail(address, read = host.terminalRows) {
 }
 
 // src/mods/simian-space/ui/dialog.ts
-import { h_flex as h_flex157, v_flex as v_flex156 } from "gpui-base";
-import { div as div216, svg as svg40 } from "gpui-kit";
+import { h_flex as h_flex157, v_flex as v_flex157 } from "gpui-base";
+import { div as div217, svg as svg40 } from "gpui-kit";
 var DIALOG_TITLE_HEIGHT = 12;
 var DIALOG_TITLE_MIN_HEIGHT = 9;
 var DIALOG_TITLE_MAX_RATIO = 19;
@@ -109059,16 +109301,16 @@ function dialog2(t, options) {
     DIALOG_TITLE_HEIGHT,
     Math.max(DIALOG_TITLE_MIN_HEIGHT, Math.floor(titleLaneW / DIALOG_TITLE_MAX_RATIO))
   );
-  const titleStrip = h_flex157().w_full().h(CONTROL.dialogTitleH).flex_none().px(SPACE.s4).items_center().justify_between().border_b(RULE.hairline).border_color(t.hairline).child(div216().w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none()).child(
-    div216().flex_1().min_w(SPACE.s0).flex().items_center().justify_center().overflow_hidden().child(displayTitle(options.title, titleHeight, t.text))
+  const titleStrip = h_flex157().w_full().h(CONTROL.dialogTitleH).flex_none().px(SPACE.s4).items_center().justify_between().border_b(RULE.hairline).border_color(t.hairline).child(div217().w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none()).child(
+    div217().flex_1().min_w(SPACE.s0).flex().items_center().justify_center().overflow_hidden().child(displayTitle(options.title, titleHeight, t.text))
   ).child(closeButton);
-  const bodyContainer = v_flex156().w_full().min_h(SPACE.s0);
+  const bodyContainer = v_flex157().w_full().min_h(SPACE.s0);
   if (options.maxBodyHeight !== void 0) {
     bodyContainer.max_h(options.maxBodyHeight).overflow_y_scrollbar();
   }
   bodyContainer.child(options.bodyZone);
-  const plate = v_flex156().id(options.id).role("dialog").w(options.width).bg(t.dialogPlate).border(RULE.hairline).border_color(t.hairline).overflow_hidden().on_mouse_down("left", stopPointer2).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("left", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_click(stopPointer2).on_scroll_wheel(stopPointer2).child(titleStrip).child(bodyContainer);
-  const backdrop = div216().id(`${options.id}-backdrop`).absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_scroll_wheel(stopPointer2);
+  const plate = v_flex157().id(options.id).role("dialog").w(options.width).bg(t.dialogPlate).border(RULE.hairline).border_color(t.hairline).overflow_hidden().on_mouse_down("left", stopPointer2).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("left", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_click(stopPointer2).on_scroll_wheel(stopPointer2).child(titleStrip).child(bodyContainer);
+  const backdrop = div217().id(`${options.id}-backdrop`).absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_scroll_wheel(stopPointer2);
   return onPressClick(backdrop, `${options.id}-backdrop`, (_event, cx) => options.onClose(cx), {
     stopMouseDown: true,
     onMouseUp: stopPointer2
@@ -109140,14 +109382,14 @@ var TerminalPreview = class {
     const text2 = unavailable ? "Terminal view unavailable. Open its tab and try again." : preview.text || "No output yet";
     const lines = text2.split("\n").slice(-rows);
     const header = h_flex158().w_full().items_center().gap(SPACE.s8).h(HEADER).px(SPACE.s12).text_size(TEXT_SIZE.body).text_color(t.textMuted).child(
-      div217().min_w(SPACE.s0).flex_1().truncate().child(
+      div218().min_w(SPACE.s0).flex_1().truncate().child(
         preview.label === preview.address ? preview.address : `${preview.label} · ${preview.address}`
       )
-    ).child(div217().flex_none().text_color(t.cyanMuted).child("Read only"));
-    const output = div217().id("preview-output").w_full().overflow_x_scrollbar().bg(t.canvasBg).font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).text_color(unavailable ? t.textMuted : t.text).px(SPACE.s12).py(SPACE.s10).h(lines.length * LINE + SPACE.s24).child(
-      v_flex157().items_start().flex_none().children(
+    ).child(div218().flex_none().text_color(t.cyanMuted).child("Read only"));
+    const output = div218().id("preview-output").w_full().overflow_x_scrollbar().bg(t.canvasBg).font_family(HEADING_FONT).text_size(TEXT_SIZE.lead).text_color(unavailable ? t.textMuted : t.text).px(SPACE.s12).py(SPACE.s10).h(lines.length * LINE + SPACE.s24).child(
+      v_flex158().items_start().flex_none().children(
         lines.map(
-          (line) => div217().h(LINE).whitespace_nowrap().child(line || " ")
+          (line) => div218().h(LINE).whitespace_nowrap().child(line || " ")
         )
       )
     );
@@ -109159,7 +109401,7 @@ var TerminalPreview = class {
       closeLabel: "Close preview (Esc)",
       width: panelWidth,
       maxBodyHeight,
-      bodyZone: v_flex157().w_full().child(header).child(output),
+      bodyZone: v_flex158().w_full().child(header).child(output),
       onClose: (cx) => {
         this.close();
         cx.notify();
@@ -109315,11 +109557,11 @@ function syncTextInputValue(input, nextValue, setSyncing) {
 }
 
 // src/mods/simian-space/views/shell/index.ts
-import { div as div223, image as image27 } from "gpui-kit";
+import { div as div224, image as image27 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
 import { h_flex as h_flex159 } from "gpui-base";
-import { div as div218, svg as svg41 } from "gpui-kit";
+import { div as div219, svg as svg41 } from "gpui-kit";
 var MOTION_TOGGLE_W = 64;
 var EVENT_PIP_MAX_W = 140;
 var FOOTER_EVENT_LIMIT = 6;
@@ -109335,7 +109577,7 @@ function renderActionNoticeBar(t, message, onDismiss, focused = false) {
     id: "action-notice-bar",
     tone: "danger",
     variant: "strip",
-    contentZone: div218().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
+    contentZone: div219().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
     actionZone: button(t, {
       id: "action-notice-dismiss",
       label: "Dismiss",
@@ -109411,7 +109653,7 @@ function renderTimelinePip(props2, ev, focusedId) {
     focused: focusedId === id,
     tooltip: ev.atMs !== null ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}` : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
     leadingZone: dot(t, { tone: EVENT_PIP_DOT_TONE[ev.kind] }),
-    trailingZone: div218().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
+    trailingZone: div219().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
     onClick: (cx) => handlers.onSelectReplayEvent(ev.id, cx)
   });
 }
@@ -109441,26 +109683,26 @@ function renderFooterControls(props2, focusedId) {
       onClick: (cx) => handlers.onToggleReducedMotion(cx)
     })
   ).child(
-    div218().pl(SPACE.s4).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
+    div219().pl(SPACE.s4).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
   ).child(aboutBtn);
 }
 
 // src/mods/simian-space/views/shell/parts/focus-hint-bar.ts
 import { h_flex as h_flex160 } from "gpui-base";
-import { div as div219 } from "gpui-kit";
+import { div as div220 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
 function renderFocusHintBar(t, hint) {
   return h_flex160().id(FOCUS_HINT_ID).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
-    div219().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint)
+    div220().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint)
   );
 }
 
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
-import { v_flex as v_flex158 } from "gpui-base";
-import { div as div220 } from "gpui-kit";
+import { v_flex as v_flex159 } from "gpui-base";
+import { div as div221 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview) {
   const history = hasOverview ? factoryActivity(active, nowMs).history : null;
-  const chart = history ? v_flex158().w_full().gap(SPACE.s5).child(sectionEyebrow(t, "Last 14 days", "own scale")).child(
+  const chart = history ? v_flex159().w_full().gap(SPACE.s5).child(sectionEyebrow(t, "Last 14 days", "own scale")).child(
     renderBarChart(
       { tokens: simianSpaceTokens(), skin: SIMIAN_SPACE_SKIN, density: "compact" },
       activityChartOptions(`local-bars-${active.id}`, nowMs, history, 160, 118)
@@ -109486,7 +109728,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers,
   });
 }
 function renderCurrentBoard(t, f, focusedId, handlers, hasOverview) {
-  return v_flex158().gap(SPACE.s4).child(
+  return v_flex159().gap(SPACE.s4).child(
     listItem(t, {
       id: `rail-fac-${f.id}`,
       kind: "compact-stacked",
@@ -109497,7 +109739,7 @@ function renderCurrentBoard(t, f, focusedId, handlers, hasOverview) {
       focused: focusedId === `rail-fac-${f.id}`,
       ariaRole: "button",
       tooltip: hasOverview ? `All factories · ${f.name} · ${f.sourceLabel}` : `${f.name} · ${f.sourceLabel}`,
-      titleZone: div220().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.cyan).truncate().child(f.name),
+      titleZone: div221().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.cyan).truncate().child(f.name),
       subtitleZone: tailLine(t, f.repository, {
         id: `rail-fac-repo-${f.id}`,
         tooltip: f.repository,
@@ -109515,7 +109757,7 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   if (!hasLineState) railAbsent.push("line state");
   if (!hasWorkforce) railAbsent.push("workforce");
   const railUnavailable = formatUnavailableLine(railAbsent);
-  return v_flex158().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
+  return v_flex159().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
     hasLineState,
     (el) => el.child(
       labelValue2(t, {
@@ -109563,16 +109805,16 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   ).when(
     railUnavailable !== null,
     (el) => el.child(
-      div220().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
+      div221().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
     )
   );
 }
 function renderFactoryGlyphKey(t) {
-  return v_flex158().gap(SPACE.s3).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent");
+  return v_flex159().gap(SPACE.s3).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent");
 }
 
 // src/mods/simian-space/views/shell/parts/fleet-summary-card.ts
-import { v_flex as v_flex159 } from "gpui-base";
+import { v_flex as v_flex160 } from "gpui-base";
 function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const { t, snapshot, narrowWindow } = props2;
   const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
@@ -109583,7 +109825,7 @@ function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : connectedMachines.length === 1 ? "online machine" : "online machines";
   const navGrid = railNavLayout(railWidth);
   const tabItems = navItems.map((item) => toNavTabItem(props2, item, focusedId));
-  const metricsStack = v_flex159().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
+  const metricsStack = v_flex160().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
     labelValue2(t, {
       variant: "metric",
       alignMetric: true,
@@ -109645,8 +109887,8 @@ function toNavTabItem(props2, item, focusedId) {
 }
 
 // src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
-import { h_flex as h_flex161, v_flex as v_flex160 } from "gpui-base";
-import { div as div221 } from "gpui-kit";
+import { h_flex as h_flex161, v_flex as v_flex161 } from "gpui-base";
+import { div as div222 } from "gpui-kit";
 function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
   return card(t, {
     id: "current-system",
@@ -109657,11 +109899,11 @@ function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handle
     gap: "tiny",
     focused: focusedId === "current-system",
     headerZone: sectionEyebrow(t, coldStartSystem.heading),
-    contentZone: div221().font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
+    contentZone: div222().font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
     itemZones: [
-      div221().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
+      div222().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
     ],
-    footerZone: div221().pt(SPACE.s1).text_size(TEXT_SIZE.body).text_color(t.link).child("Open system  →"),
+    footerZone: div222().pt(SPACE.s1).text_size(TEXT_SIZE.body).text_color(t.link).child("Open system  →"),
     onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
   });
 }
@@ -109675,8 +109917,8 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, stats) {
     gap: "tiny",
     focused: focusedId === "rail-board-setup",
     headerZone: sectionEyebrow(t, stats ? "Factories" : "Factory board"),
-    contentZone: div221().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.link).child(stats ? `${stats.count} registered  →` : "Set up board  →"),
-    footerZone: div221().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child(stats ? `${stats.moving} moving` : "Connect GitHub Projects"),
+    contentZone: div222().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.link).child(stats ? `${stats.count} registered  →` : "Set up board  →"),
+    footerZone: div222().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child(stats ? `${stats.moving} moving` : "Connect GitHub Projects"),
     onClick: (cx) => handlers.onSelectTab("factories", cx)
   });
 }
@@ -109693,10 +109935,10 @@ function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
     padding: "md",
     gap: "md",
     headerZone: sectionEyebrow(t, formatRoleHeading(activePlanet.role)),
-    contentZone: v_flex160().gap(SPACE.s3).child(
-      div221().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
+    contentZone: v_flex161().gap(SPACE.s3).child(
+      div222().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
     ).child(
-      div221().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
+      div222().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
     ),
     itemZones: [separator(t)],
     footerZone: h_flex161().w_full().gap(SPACE.s6).child(
@@ -109724,17 +109966,17 @@ function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
 }
 function renderUniverseLegendCard(t, hasUnknownStatus) {
   const legendItems = [
-    div221().text_size(TEXT_SIZE.body).text_color(t.working).child("◈ Working"),
-    div221().text_size(TEXT_SIZE.body).text_color(t.blocked).child("! Waiting for you"),
-    div221().text_size(TEXT_SIZE.body).text_color(t.done).child("● Finished · unseen result")
+    div222().text_size(TEXT_SIZE.body).text_color(t.working).child("◈ Working"),
+    div222().text_size(TEXT_SIZE.body).text_color(t.blocked).child("! Waiting for you"),
+    div222().text_size(TEXT_SIZE.body).text_color(t.done).child("● Finished · unseen result")
   ];
   if (hasUnknownStatus) {
     legendItems.push(
-      div221().text_size(TEXT_SIZE.body).text_color(t.textDim).child("? Unknown status")
+      div222().text_size(TEXT_SIZE.body).text_color(t.textDim).child("? Unknown status")
     );
   }
   legendItems.push(
-    div221().text_size(TEXT_SIZE.body).text_color(t.textDim).child("☾ Moon · child agent"),
+    div222().text_size(TEXT_SIZE.body).text_color(t.textDim).child("☾ Moon · child agent"),
     separator(t)
   );
   return panel(t, {
@@ -109743,7 +109985,7 @@ function renderUniverseLegendCard(t, hasUnknownStatus) {
     gap: "snug",
     headerZone: sectionEyebrow(t, "Legend & Signals"),
     itemZones: legendItems,
-    footerZone: div221().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Planet surfaces identify agents. Click to inspect or double-click to zoom.")
+    footerZone: div222().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Planet surfaces identify agents. Click to inspect or double-click to zoom.")
   });
 }
 
@@ -109816,7 +110058,7 @@ function renderLeftRail(props2) {
 
 // src/mods/simian-space/views/shell/top-bar.ts
 import { h_flex as h_flex162 } from "gpui-base";
-import { div as div222 } from "gpui-kit";
+import { div as div223 } from "gpui-kit";
 var NEEDS_YOU_WIDE_W = 122;
 var NEEDS_YOU_NARROW_W = 59;
 var DECISIONS_WIDE_W = 118;
@@ -109841,16 +110083,16 @@ function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   const viewTitle = tab === "factories" && (showsFactoryOverview(props2.snapshot, tab, props2.factoryId) || props2.snapshot.factories.length === 0) ? "FACTORIES" : viewTitleFor(tab, scale);
   const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet2 !== null ? formatNarrowPlanetContext(planet2, sys) : null : null;
   const cluster = h_flex162().flex_1().items_center().gap(SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId)).child(
-    (factory ? div222().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.cyan).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title")
+    (factory ? div223().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.cyan).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title")
   );
   if (factory && !props2.narrowWindow)
     cluster.child(
-      div222().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
+      div223().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
     );
   return cluster.when(
     narrowUniverseContext !== null,
     (el) => el.child(
-      div222().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(narrowUniverseContext ?? "")
+      div223().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(narrowUniverseContext ?? "")
     )
   ).when(
     tab === "universe" && !props2.narrowWindow,
@@ -109954,7 +110196,7 @@ function renderDecisionsSlot(props2, focusedId) {
   const { t, snapshot, narrowWindow, handlers } = props2;
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
   if (snapshot.factories.length === 0) {
-    return div222().w(slotWidth).h(CONTROL.buttonH).flex_none();
+    return div223().w(slotWidth).h(CONTROL.buttonH).flex_none();
   }
   const current = props2.factoryId === null ? null : props2.index.factoryById.get(props2.factoryId) ?? null;
   const { count, unread } = decisionTotal(snapshot.factories, current);
@@ -110005,7 +110247,7 @@ function renderWorkspaceShell(props2) {
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
   const placeSky = props2.placeSky?.path;
-  const skyZone = div223().id("simian-space-sky").absolute().inset_0().overflow_hidden().child(
+  const skyZone = div224().id("simian-space-sky").absolute().inset_0().overflow_hidden().child(
     renderGalacticBackdrop(
       props2.backdropContext ?? {
         reducedMotion: shellProps.reducedMotion,
@@ -110028,7 +110270,7 @@ function renderWorkspaceShell(props2) {
   if (pending2) {
     const hidden = 0;
     skyZone.child(
-      div223().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
+      div224().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
         if (size2.width > 0) props2.placeSky?.loaded(cx);
       }).child(image27(pending2)).opacity(hidden)
     );
@@ -110080,28 +110322,6 @@ function renderWorkspaceShell(props2) {
   });
 }
 
-// src/mods/simian-space/views/shell/parts/render-meter.ts
-import { v_flex as v_flex161 } from "gpui-base";
-import { div as div224 } from "gpui-kit";
-var METER_WIDTH_PX = 296;
-var FPS_HUD_TOP_PX = TOP_BAR_H + 8;
-var METER_TOP_BELOW_FPS_PX = TOP_BAR_H + 148;
-function renderHudMeterOverlay(props2) {
-  const { t, snapshot, fpsMonitor } = props2;
-  const pill = div224().absolute().top(METER_TOP_BELOW_FPS_PX).right(SPACE.s12).child(renderMeterPill(t, snapshot));
-  if (fpsMonitor === void 0) {
-    return div224().id("shell-render-hud").absolute().inset_0().child(pill);
-  }
-  return v_flex161().id("shell-render-hud").absolute().inset_0().child(div224().absolute().top(FPS_HUD_TOP_PX).right(SPACE.s12).child(fpsMonitor)).child(pill);
-}
-function renderMeterPill(t, snapshot) {
-  const borderColor = snapshot.tone === "red" ? t.error : snapshot.tone === "amber" ? t.blocked : t.hairline;
-  const textColor = snapshot.tone === "red" ? t.error : snapshot.tone === "amber" ? t.blocked : t.textMuted;
-  return div224().id("shell-render-meter").w(METER_WIDTH_PX).px(SPACE.s8).py(SPACE.s4).bg(t.panelDenseBg).border(RULE.hairline).border_color(borderColor).text_size(TEXT_SIZE.tag).text_color(textColor).whitespace_nowrap().tooltip(
-    "Script render time: last render, worst in last 5 s, and slowest zone (amber >16 ms, red >35 ms; host limit 50 ms)"
-  ).child(formatRenderMeterLabel(snapshot));
-}
-
 // src/mods/simian-space/main.ts
 var FOCUS_WATCH_INTERVAL_MS = 100;
 var SimianSpace = class extends View {
@@ -110119,67 +110339,39 @@ var SimianSpace = class extends View {
   };
   nav = createInitialNavState(this.modProps);
   skies = new PlaceSkies();
-  snapshots = new SnapshotStore();
   pointer = new PointerClickTracker();
   handles = new ViewHandles();
-  flow = new FlowRecord();
+  live = new LiveData({
+    isDemoMode: () => this.nav.demoMode,
+    onSyncBoardUrl: (url, submitted) => {
+      this.handles.syncBoardUrl(url);
+      if (submitted) this.blurBoardUrl();
+    }
+  });
   agentsView = new AgentRosterView(
-    (body, range2, now) => this.flow.summary(body, range2, now)
+    (body, range2, now) => this.live.flowSummary(body, range2, now)
   );
   worlds = new AgentWorlds();
   preview = new TerminalPreview();
   explorer = new Explorer(
     this.worlds,
-    (target, cx) => {
-      switch (target.kind) {
-        case "body":
-          this.dispatch({ type: "select-body", bodyId: target.bodyId }, cx);
-          break;
-        case "machine":
-          this.dispatch({ type: "select-machine", machineId: target.machineId }, cx);
-          break;
-        case "system":
-          this.dispatch({ type: "select-system", systemId: target.systemId }, cx);
-          break;
-        case "exchange":
-          this.dispatch({ type: "select-exchange", exchangeId: target.exchangeId }, cx);
-          break;
-        case "none":
-          this.dispatch({ type: "close-inspector" }, cx);
-          break;
-      }
-    },
+    (t, cx) => this.dispatch(explorerTargetAction(t), cx),
     (tab, cx) => this.dispatch({ type: "switch-tab", tab }, cx)
   );
   debug = new DebugController();
   components = new ComponentsController();
-  history = new HistoryRecorder();
-  renderMeter = new RenderMeter();
   clockTask = null;
   focusWatchTask = null;
   actionNotice = null;
   viewportWidth = 1600;
   viewportHeight = 960;
   measuredViewport = null;
-  issueReader = new IssueReader();
-  liveFactories = new LiveFactories();
-  factorySettings = new FactorySettings(this.liveFactories, (s, submitted) => {
-    this.handles.syncBoardUrl(s);
-    if (submitted && this.handles.boardUrlInput) {
-      this.handles.boardUrlInput.blur();
-      this.focus.focusRoot();
-    }
-  });
-  factoryLoader = createSimianFactoryLoader({
-    isDemoMode: () => this.nav.demoMode,
-    onSyncUrlDraft: (url) => this.handles.syncBoardUrl(url),
-    onSnapshotFetchedAt: (fetchedAtMs) => {
-      this.snapshots.nowMs = fetchedAtMs;
-    }
-  });
-  agentUsage = createSimianAgentUsagePoller({
-    isDemoMode: () => this.nav.demoMode
-  });
+  get snapshots() {
+    return this.live.snapshots;
+  }
+  get factoryLoader() {
+    return this.live.factoryLoader;
+  }
   focus = new FocusController({
     agentsView: this.agentsView,
     getNav: () => this.nav,
@@ -110202,14 +110394,11 @@ var SimianSpace = class extends View {
     dispatch: (action, cx) => this.dispatch(action, cx),
     onResetClickSuppression: () => this.pointer.resetSuppression(),
     openUrl: (url, cx) => this.injectedOpenUrl !== void 0 ? this.injectedOpenUrl(url, cx) : openExternalUrl(url, cx),
-    onToggleAgentUsage: (cx) => this.setAgentUsageEnabled(!this.agentUsage.isEnabled(), cx),
-    onRetrySaveAgentUsage: (cx) => this.retryAgentUsageSave(cx),
-    hasAgentUsageSaveFailure: () => this.agentUsage.hasSaveFailure(),
+    onToggleAgentUsage: (cx) => this.live.toggleUsage(cx),
+    onRetrySaveAgentUsage: (cx) => this.live.retryUsageSave(cx),
+    hasAgentUsageSaveFailure: () => this.live.hasUsageSaveFailure(),
     canvasFocus: {
-      isActiveTab: () => {
-        const cam = cameraFields(this.nav.camera);
-        return cam.tab === "settings" && cam.settingsSection === "components";
-      },
+      isActiveTab: () => isSection(cameraFields(this.nav.camera), "components"),
       hasFocus: () => this.components.hasFocus(),
       hasActiveModal: () => this.components.hasActiveModal(),
       handleEscape: (cx) => this.components.handleEscape(cx),
@@ -110249,12 +110438,8 @@ var SimianSpace = class extends View {
       cx.notify();
     },
     getFactoryLoader: () => this.factoryLoader,
-    loaderHost: (cx) => loaderHost(cx),
-    refreshRegistered: (cx, id) => {
-      if (!(this.liveFactories.factories || this.liveFactories.notice)) return false;
-      this.liveFactories.refresh(loaderHost(cx), true, id);
-      return true;
-    },
+    loaderHost: (cx) => this.live.host(cx),
+    refreshRegistered: (cx, id) => this.live.refreshRegistered(cx, id),
     saveBoardConfiguration: (cx) => this.saveBoardConfiguration(cx),
     cancelBoardConfiguration: (cx) => this.cancelBoardConfiguration(cx)
   });
@@ -110269,56 +110454,21 @@ var SimianSpace = class extends View {
       onInputFocus: (kind) => this.focus.onInputFocus(kind),
       onInputBlur: (kind) => this.focus.onInputBlur(kind),
       onLaneFilterChange: (value, innerCx) => this.dispatch({ type: "set-lane-filter", value }, innerCx),
-      onBoardUrlChange: (value, innerCx) => {
-        if (cameraFields(this.nav.camera).settingsSection === "factories") {
-          this.factorySettings.draft = value;
-          innerCx.notify();
-          return;
-        }
-        if (this.factoryLoader.setUrlDraft(value)) innerCx.notify();
-      },
-      onBoardUrlSubmit: (innerCx) => cameraFields(this.nav.camera).settingsSection === "factories" ? this.factorySettings.submit(innerCx) : this.saveBoardConfiguration(innerCx)
+      onBoardUrlChange: (value, innerCx) => this.live.onBoardUrlChange(this.nav, value, innerCx),
+      onBoardUrlSubmit: (innerCx) => this.live.onBoardUrlSubmit(this.nav, innerCx, () => this.saveBoardConfiguration(innerCx))
     });
     if (!isChecking()) {
-      this.syncFactories(cx);
-      if (!this.nav.demoMode) this.agentUsage.maybePoll(readHerdrInput(), loaderHost(cx));
+      this.live.start(this.nav, cx);
       if (this.showsWorlds()) this.worlds.prepare(cx);
       if (initialTab === "universe" && this.modProps.initialScale && this.modProps.initialScale !== "all")
         this.explorer.cards();
       this.clockTask = cx.timer.every(15e3, (tickCx) => {
-        this.snapshots.nowMs = Date.now();
-        if (!isWindowVisible()) return;
-        const tickHost = loaderHost(tickCx);
-        this.liveFactories.refresh(tickHost);
-        if (!this.nav.demoMode) {
-          const activeFactory2 = this.factoryLoader.snapshot().activeFactory;
-          if (this.snapshots.cachedLiveInput)
-            this.agentsView.recordingStarted(this.snapshots.nowMs);
-          this.history.tick(
-            this.snapshots.cachedLiveInput,
-            this.liveFactories.factories ?? (activeFactory2 === null ? [] : [activeFactory2]),
-            this.snapshots.nowMs,
-            tickCx
-          );
-          this.agentUsage.maybePoll(readHerdrInput(), tickHost);
-        }
-        if (!this.factoryLoader.maybeAutoRefresh(tickHost, this.snapshots.nowMs)) {
-          tickCx.notify();
-        }
+        this.live.tick(this.nav, tickCx, (nowMs) => this.agentsView.recordingStarted(nowMs));
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
         if (!isWindowVisible()) return;
-        if (this.liveFactories.retryDue(Date.now())) this.liveFactories.refresh(loaderHost(tickCx));
-        if (!this.nav.demoMode)
-          this.flow.tick(
-            this.snapshots.cachedLiveInput,
-            this.snapshots.cachedLiveSnapshot?.bodies ?? [],
-            this.snapshots.nowMs,
-            tickCx
-          );
-        else this.flow.reset();
+        this.live.watch(this.nav, tickCx);
         this.focus.syncOwnership(tickCx);
-        if (this.agentUsage.consumePendingNotify()) tickCx.notify();
         this.skies.flush(tickCx);
         this.handles.revealBand(tickCx);
         if (this.showsWorlds()) this.worlds.flush(tickCx);
@@ -110333,42 +110483,22 @@ var SimianSpace = class extends View {
     this.clockTask = null;
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
-    this.flow.reset();
-    this.history.close(cx, Date.now());
+    this.live.close(cx);
     this.skies.close();
     this.preview.close();
     this.explorer.close();
     this.worlds.close();
     this.debug.close();
     this.components.close();
-    this.factorySettings.visit(false, loaderHost(cx));
-    this.issueReader.clear();
-    this.liveFactories.close();
-    this.factoryLoader.close();
-    this.agentUsage.close();
     this.focus.close();
     this.handles.close();
   }
   showsWorlds(nav = this.nav) {
     return nav.camera.tab === "tree" || nav.camera.tab === "agents" || nav.camera.tab === "universe" || nav.selection.kind === "body";
   }
-  syncFactories(cx) {
-    const camera = this.nav.camera;
-    const active = !this.nav.demoMode && camera.tab === "factories" && !isChecking();
-    this.liveFactories.visit(active, active ? camera.factoryId : null, loaderHost(cx));
-    this.factorySettings.visit(
-      !(this.nav.demoMode || isChecking()) && cameraFields(camera).settingsSection === "factories",
-      loaderHost(cx)
-    );
-  }
   currentData() {
-    const data = this.snapshots.currentData(
-      this.nav.demoMode,
-      this.factoryLoader.snapshot().activeFactory,
-      this.liveFactories.factories,
-      this.agentUsage
-    );
-    this.agentsView.observe(data.snapshot.mode === "demo", this.snapshots.nowMs);
+    const data = this.live.current(this.nav.demoMode);
+    this.agentsView.observe(data.snapshot.mode === "demo", this.live.nowMs);
     return this.nav.camera.tab === "agents" ? {
       ...data,
       index: this.agentsView.project(data.index, (body) => this.worlds.identity(body))
@@ -110382,16 +110512,7 @@ var SimianSpace = class extends View {
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
-    const selection = next.selection;
-    if (next.demoMode || selection.kind !== "card" || prev.selection !== selection)
-      this.issueReader.clear();
-    if (!next.demoMode && next.replayEventId === null && selection.kind === "card" && (action.type === "select-card" || action.type === "jump-to-card")) {
-      const { factoryId, cardId } = selection;
-      const card3 = index.factoryIndexById.get(factoryId)?.cardById.get(cardId);
-      const machine = snapshot.registered ? this.liveFactories.reader(factoryId) : this.factoryLoader.snapshot().boardConfig?.machine;
-      if (card3 && machine !== void 0)
-        this.issueReader.open(factoryId, card3, machine, loaderHost(cx));
-    }
+    this.live.syncIssueSelection(prev, next, action, snapshot, index, cx);
     if (prev.demoMode !== next.demoMode) {
       this.preview.close();
       this.explorer.resetData();
@@ -110404,27 +110525,16 @@ var SimianSpace = class extends View {
         prev.camera.tab === "tree" || prev.camera.tab === "universe" ? prev.selection : void 0
       );
     }
-    this.syncFactories(cx);
+    this.live.syncView(next, cx);
     if (next.laneFilter !== prev.laneFilter) this.handles.syncFilter(next.laneFilter);
     this.handles.syncScroll(prev, next, snapshot, index);
     const prevCam = cameraFields(prev.camera);
     const nextCam = cameraFields(next.camera);
     if (this.showsWorlds(next) && !this.showsWorlds(prev) && !isChecking()) this.worlds.prepare(cx);
-    const wasComponents = prevCam.tab === "settings" && prevCam.settingsSection === "components";
-    const isComponents = nextCam.tab === "settings" && nextCam.settingsSection === "components";
-    if (wasComponents && !isComponents) {
+    if (isSection(prevCam, "components") && !isSection(nextCam, "components"))
       this.components.clearFocus();
-    }
-    const wasAbout = prevCam.tab === "settings" && prevCam.settingsSection === "about";
-    const isAbout = nextCam.tab === "settings" && nextCam.settingsSection === "about";
-    if (wasAbout && !isAbout) {
-      this.focus.clearAboutError();
-    }
-    if (action.type === "toggle-demo" && !next.demoMode) {
-      const host2 = loaderHost(cx);
-      if (!isChecking()) this.agentUsage.maybePoll(readHerdrInput(), host2);
-      if (this.factoryLoader.maybeAutoRefresh(host2, Date.now())) return;
-    }
+    if (isSection(prevCam, "about") && !isSection(nextCam, "about")) this.focus.clearAboutError();
+    if (action.type === "toggle-demo" && !next.demoMode && this.live.leaveDemo(cx)) return;
     cx.notify();
   }
   onRootMouseDown(event, cx) {
@@ -110436,27 +110546,16 @@ var SimianSpace = class extends View {
       (action, innerCx) => this.dispatch(action, innerCx)
     );
   }
-  saveBoardConfiguration(cx) {
-    if (!this.factoryLoader.saveConfig(loaderHost(cx))) return;
+  blurBoardUrl() {
     this.handles.boardUrlInput?.blur();
     this.focus.focusRoot();
+  }
+  saveBoardConfiguration(cx) {
+    if (this.live.saveBoardConfig(cx)) this.blurBoardUrl();
   }
   cancelBoardConfiguration(cx) {
-    if (!this.factoryLoader.cancelConfig()) return;
-    this.handles.boardUrlInput?.blur();
-    this.focus.focusRoot();
-    cx.notify();
-  }
-  setAgentUsageEnabled(next, cx) {
-    this.agentUsage.setEnabled(
-      next,
-      readHerdrInput(),
-      cx !== void 0 ? loaderHost(cx) : void 0
-    );
-    cx?.notify();
-  }
-  retryAgentUsageSave(cx) {
-    this.agentUsage.retrySave(loaderHost(cx));
+    if (!this.live.cancelBoardConfig()) return;
+    this.blurBoardUrl();
     cx.notify();
   }
   recordCommandResult(actionLabel, result, cx) {
@@ -110484,15 +110583,10 @@ var SimianSpace = class extends View {
       nav: this.nav,
       snapshot,
       index,
-      loader: !this.nav.demoMode && (this.liveFactories.factories || this.liveFactories.notice) ? {
-        ...this.factoryLoader.snapshot(),
-        loadState: this.liveFactories.state,
-        configNotice: this.liveFactories.notice,
-        cacheNotice: this.liveFactories.cacheNotice
-      } : this.factoryLoader.snapshot(),
+      loader: this.live.loaderSnapshot(this.nav.demoMode),
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
-      nowMs: this.snapshots.nowMs
+      nowMs: this.live.nowMs
     });
     const activeTab = cameraFields(this.nav.camera).tab;
     this.explorer.begin(this.nav.reducedMotion);
@@ -110505,20 +110599,20 @@ var SimianSpace = class extends View {
     const modalZone = preview.render(frame3.t, this.viewportWidth, this.viewportHeight);
     const canvasT0 = hudEnabled ? Date.now() : 0;
     const canvasZone = renderActiveCanvasZone(frame3, {
-      factorySettings: this.factorySettings,
+      factorySettings: this.live.factorySettings,
       factorySkies: this.skies.previews(
         snapshot,
         showsFactoryOverview(snapshot, activeTab, cameraFields(this.nav.camera).factoryId) || cameraFields(this.nav.camera).settingsSection === "factories",
-        this.factorySettings.register?.entries.map((e) => e.id)
+        this.live.registeredFactoryIds
       ),
       focusedMemberId,
       focusedAgentId: this.focus.focusedAgentId(),
       rememberedAgentId: this.focus.rememberedAgentId(),
       browseAgent: (id) => this.focus.adoptPointer("canvas:agents-roster", id),
       aboutOpenError: this.focus.getAboutError(),
-      agentUsageStatus: this.agentUsage.statusSnapshot(),
-      onToggleAgentUsage: (next) => this.setAgentUsageEnabled(next),
-      onRetrySaveAgentUsage: (cx) => this.retryAgentUsageSave(cx),
+      agentUsageStatus: this.live.usageStatus(),
+      onToggleAgentUsage: (next) => this.live.setUsageEnabled(next),
+      onRetrySaveAgentUsage: (cx) => this.live.retryUsageSave(cx),
       handles: this.handles,
       snapshots: this.snapshots,
       explorer: this.explorer,
@@ -110534,31 +110628,11 @@ var SimianSpace = class extends View {
       snapshots: this.snapshots,
       explorer: this.explorer,
       agentsView: this.agentsView,
-      issue: this.issueReader.reading,
+      issue: this.live.issueReading,
       inspectorHandlers: this.handlers.inspector
     });
     const inspectorMs = hudEnabled ? Date.now() - inspT0 : 0;
-    const buildHudOverlay = hudEnabled ? (chrome) => {
-      const now = Date.now();
-      const meterSnap = this.renderMeter.record(
-        {
-          totalMs: now - renderT0,
-          zones: {
-            canvas: canvasMs,
-            inspector: inspectorMs,
-            topBar: chrome.topBarMs,
-            rail: chrome.railMs,
-            bottomBar: chrome.bottomBarMs
-          }
-        },
-        now
-      );
-      return renderHudMeterOverlay({
-        t: frame3.t,
-        snapshot: meterSnap,
-        fpsMonitor: this.debug.renderFpsMonitor()
-      });
-    } : void 0;
+    const buildHudOverlay = this.debug.hudOverlayBuilder(frame3.t, renderT0, canvasMs, inspectorMs);
     return renderWorkspaceShell({
       placeSky: this.skies.present(
         this.nav.reducedMotion,
@@ -110606,6 +110680,9 @@ var SimianSpace = class extends View {
     }).on_key_up((e) => this.focus.handleKeyUp(e)).on_size_change((size2, cx) => this.handleResize(size2.width, size2.height, cx));
   }
 };
+function isSection(cam, section) {
+  return cam.tab === "settings" && cam.settingsSection === section;
+}
 export {
   SimianSpace as default
 };

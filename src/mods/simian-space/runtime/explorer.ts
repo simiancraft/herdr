@@ -1,6 +1,7 @@
 import type { Context, Task } from 'gpui-kit';
 import { isWindowVisible } from '../io/herdr.ts';
 import { OrbitPhases } from '../model/body/orbit-rate.ts';
+import type { NavAction } from '../model/nav/state.ts';
 import type { Body, SelectionTarget, SimianSpaceSnapshot } from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import { AtlasView } from '../views/atlas/index.ts';
@@ -15,6 +16,21 @@ type ExplorerTarget = Extract<
   SelectionTarget,
   { kind: 'body' | 'machine' | 'system' | 'exchange' | 'none' }
 >;
+
+export function explorerTargetAction(target: ExplorerTarget): NavAction {
+  switch (target.kind) {
+    case 'body':
+      return { type: 'select-body', bodyId: target.bodyId };
+    case 'machine':
+      return { type: 'select-machine', machineId: target.machineId };
+    case 'system':
+      return { type: 'select-system', systemId: target.systemId };
+    case 'exchange':
+      return { type: 'select-exchange', exchangeId: target.exchangeId };
+    case 'none':
+      return { type: 'close-inspector' };
+  }
+}
 
 export class Explorer {
   private readonly machineSlots = new Map<string, number>();
