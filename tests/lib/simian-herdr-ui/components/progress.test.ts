@@ -145,6 +145,7 @@ describe('components/progress', () => {
           id: 'prog-indet-rm',
           label: 'Scanning',
           indeterminate: true,
+          reducedMotion: false,
           valueText: 'Syncing...',
         }),
       { reducedMotion: true },

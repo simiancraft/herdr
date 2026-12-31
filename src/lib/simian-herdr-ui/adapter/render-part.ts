@@ -304,7 +304,7 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
   }
 
   const effectiveDensity = options.density ?? env.density;
-  const effectiveReducedMotion = options.reducedMotion ?? env.reducedMotion;
+  const effectiveReducedMotion = env.reducedMotion || options.reducedMotion === true;
   const skinStates = deriveSkinStates(part, stateRecord, isFocused, options.extraStates);
   const resolvedStyle = resolvePartStyle(
     env.skin,
