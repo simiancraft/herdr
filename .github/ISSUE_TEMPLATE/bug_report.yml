@@ -14,8 +14,8 @@ body:
     id: piece
     attributes:
       label: Piece
-      description: The piece's folder name.
-      placeholder: sheet-pane-address
+      description: The piece's folder name, or `simian-herdr-ui`.
+      placeholder: simian-space, sheet-pane-address, or simian-herdr-ui
     validations:
       required: true
 
