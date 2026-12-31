@@ -2704,6 +2704,47 @@ describe('repository activity', () => {
     expect(history.closed.slice(-2)).toEqual([0, 1]);
     expect(history.latest).toBe(new Date(2026, 10, 2).getTime());
   });
+  test('keep each moment of the same pages newest first, and drop only the list when a node lacks details', async () => {
+    const node = (id: string, at: Date, n: number, merged: boolean) => ({
+      id,
+      [merged ? 'mergedAt' : 'closedAt']: at.toISOString(),
+      number: n,
+      title: `Title\u0007 ${n}`,
+      url: `https://github.com/example-org/demo/${merged ? 'pull' : 'issues'}/${n}`,
+      repository: { nameWithOwner: 'example-org/demo' },
+    });
+    let calls = 0;
+    const history = await readRepositoryActivity([scope], {
+      ...source,
+      run: (_cmd, args = []) => {
+        calls++;
+        expect(args.find((arg) => arg.startsWith('query='))).toContain('nameWithOwner');
+        const query = args.find((arg) => arg.startsWith('queryText=')) ?? '';
+        return Promise.resolve(
+          query.includes('is:issue')
+            ? page([node('i1', new Date(2026, 10, 2, 8), 7, false)])
+            : page([node('p1', new Date(2026, 10, 1, 9), 5, true)]),
+        );
+      },
+    });
+    expect(calls).toBe(2);
+    expect(history.moments?.olderLeftOut).toBe(false);
+    expect(history.moments?.items.map((m) => [m.kind, m.number, m.title, m.url])).toEqual([
+      ['closed-issue', 7, 'Title 7', 'https://github.com/example-org/demo/issues/7'],
+      ['merged-pull-request', 5, 'Title 5', 'https://github.com/example-org/demo/pull/5'],
+    ]);
+    const bare = await readRepositoryActivity([scope], {
+      ...source,
+      run: (_cmd, args = []) =>
+        Promise.resolve(
+          args.some((arg) => arg.includes('is:issue'))
+            ? page([])
+            : page([{ id: 'p2', mergedAt: new Date(2026, 10, 1).toISOString() }]),
+        ),
+    });
+    expect(bare.merged[12]).toBe(1);
+    expect(bare.moments).toBeUndefined();
+  });
   test('reject unscoped or partial searches, truncated counts, duplicates, and missing timestamps', async () => {
     const item = { id: 'a', mergedAt: new Date(now).toISOString() };
     for (const response of [

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   buildAgentFiveMinuteSteps,
   buildFactoryPhaseSeries,
+  buildRecordTimelines,
   summarizeAgentDay,
   summarizeAllAgentsForDay,
   summarizeCombinedDayActivity,
@@ -1022,5 +1023,70 @@ describe('model/history/aggregate daily totals, 5-minute steps, gaps, midnight, 
     expect(singleSpanParsed?.boardHours).toHaveLength(1);
     expect(singleSpanParsed?.talks).toHaveLength(1);
     expect(singleSpanParsed?.readAfterwards).toHaveLength(1);
+  });
+});
+
+describe('model/history/aggregate record timelines', () => {
+  const date = '2026-06-15';
+  const spanA = { startMs: localMs(2026, 6, 15, 9), endMs: localMs(2026, 6, 15, 12) };
+  const spanB = { startMs: localMs(2026, 6, 15, 14), endMs: localMs(2026, 6, 15, 16) };
+  const changes: HistoryAgentChange[] = [
+    { atMs: spanA.startMs, agent: AGENT_A, from: null, to: 'working', turn: 1 },
+    { atMs: localMs(2026, 6, 15, 10), agent: AGENT_A, from: 'working', to: 'done', turn: 2 },
+    { atMs: localMs(2026, 6, 15, 11), agent: AGENT_A, from: 'done', to: 'working', turn: 2 },
+    { atMs: spanB.startMs, agent: AGENT_A, from: null, to: 'blocked', turn: 2 },
+    { atMs: localMs(2026, 6, 15, 15), agent: AGENT_A, from: 'blocked', to: 'done', turn: 3 },
+    { atMs: spanB.startMs, agent: AGENT_REMOTE, from: null, to: 'idle', turn: null },
+  ];
+  const record: HistoryDayRecord = {
+    version: HISTORY_SCHEMA_VERSION,
+    date,
+    spans: [spanA, spanB],
+    changes,
+    boardHours: [],
+  };
+
+  test('builds every agent in one pass with the same totals as the day summary', () => {
+    const { spans, agents } = buildRecordTimelines([record]);
+    expect(spans).toEqual([spanA, spanB]);
+    expect(agents).toHaveLength(2);
+    const timeline = agents.find((a) => a.agent.terminal === AGENT_A.terminal);
+    const summary = summarizeAgentDay([record], date, AGENT_A);
+    const seconds = (state: string) => {
+      let total = 0;
+      for (const s of timeline?.segments ?? []) if (s.state === state) total += s.endMs - s.startMs;
+      return total / 1000;
+    };
+    expect(seconds('working')).toBe(summary.workingSec);
+    expect(seconds('blocked')).toBe(summary.waitingSec);
+    const turns = (timeline?.turnEvents ?? []).reduce((total, e) => total + e.count, 0);
+    expect(turns).toBe(summary.finishedTurns);
+    // Nothing is carried across the gap between the two spans.
+    const gapStart = spanA.endMs;
+    const gapEnd = spanB.startMs;
+    const crossesGap = timeline?.segments.some((s) => s.startMs < gapEnd && s.endMs > gapStart);
+    expect(crossesGap).toBe(false);
+    expect(timeline?.lastSeenMs).toBe(spanB.endMs);
+  });
+
+  test('keeps the newest span open only within the recorder continuity gap, and sorts days given out of order', () => {
+    const nextDay: HistoryDayRecord = {
+      ...record,
+      date: '2026-06-16',
+      spans: [{ startMs: localMs(2026, 6, 16, 9), endMs: localMs(2026, 6, 16, 9, 30) }],
+      changes: [
+        { atMs: localMs(2026, 6, 16, 9), agent: AGENT_A, from: null, to: 'working', turn: 3 },
+      ],
+    };
+    const end = localMs(2026, 6, 16, 9, 30);
+    const open = buildRecordTimelines([nextDay, record], end + 60_000);
+    expect(open.spans.at(-1)?.endMs).toBe(end + 60_000);
+    expect(open.agents.find((a) => a.key.includes('t10'))?.segments.at(-1)).toEqual({
+      startMs: localMs(2026, 6, 16, 9),
+      endMs: end + 60_000,
+      state: 'working',
+    });
+    const closed = buildRecordTimelines([record, nextDay], end + 10 * 60_000);
+    expect(closed.spans.at(-1)?.endMs).toBe(end);
   });
 });

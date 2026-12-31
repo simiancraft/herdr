@@ -1,0 +1,109 @@
+/**
+ * Pure agent lanes for Activity: for one window, each agent's stretches, its finished turns as
+ * moments (a turn read afterwards is a moment, never a stretch of work), its counts, and its
+ * state now. Lanes come in the order the screen lists them. Imports ONLY from `model/`.
+ */
+
+import type { HistoryCoverageSpan } from '../history/types.ts';
+import type { AgentSource } from './agent-sources.ts';
+import { coverageOf, coveredMs } from './coverage.ts';
+import { momentsInWindow } from './moments.ts';
+import { buildStretches } from './stretches.ts';
+import type { ActivityCount, ActivityDuration, AgentLane } from './types.ts';
+
+/**
+ * Builds the lanes of `[fromMs, toMs]`: every agent in the snapshot, and every other agent seen
+ * or known for a finished turn inside the window. Order: waiting now (by the current state
+ * only), then most finished turns, then most working time, then name.
+ */
+export function buildAgentLanes(
+  sources: readonly AgentSource[],
+  spans: readonly HistoryCoverageSpan[],
+  fromMs: number,
+  toMs: number,
+): readonly AgentLane[] {
+  const lanes: AgentLane[] = [];
+  for (const source of sources) {
+    const lane = buildAgentLane(source, spans, fromMs, toMs);
+    if (lane !== null) lanes.push(lane);
+  }
+  return lanes.sort(compareLanes);
+}
+
+/**
+ * One lane, or null when the agent is neither in the snapshot nor seen nor known for a turn in
+ * the window. Its counts are lower bounds (`atLeast`) when part of the time in which it could
+ * have been there was not recorded, and unknown when none of that time was.
+ */
+function buildAgentLane(
+  source: AgentSource,
+  spans: readonly HistoryCoverageSpan[],
+  fromMs: number,
+  toMs: number,
+): AgentLane | null {
+  const { stretches, observedMs, seenMs, workingMs } = buildStretches(
+    source.segments,
+    spans,
+    fromMs,
+    toMs,
+  );
+  const moments = momentsInWindow(source.turns, fromMs, toMs);
+  if (!source.now.present && seenMs === 0 && moments.length === 0) return null;
+  const lifeFrom = Math.max(fromMs, source.lifeFromMs ?? fromMs);
+  const lifeTo = Math.min(toMs, source.lifeToMs ?? toMs);
+  const lifeMs = Math.max(0, lifeTo - lifeFrom);
+  const unrecorded = lifeMs > 0 && coveredMs(spans, lifeFrom, lifeTo) < lifeMs;
+  let readAfterwardsTurns = 0;
+  for (const moment of moments) if (moment.source === 'read-afterwards') readAfterwardsTurns += 1;
+  return {
+    key: source.key,
+    identity: source.identity,
+    label: source.label,
+    machineName: source.machineName,
+    stretches,
+    moments,
+    finishedTurns: turnCount(moments.length, observedMs, unrecorded),
+    readAfterwardsTurns,
+    working: workingDuration(workingMs, observedMs, unrecorded),
+    coverage: coverageOf(observedMs, lifeMs),
+    now: source.now,
+  };
+}
+
+function turnCount(count: number, observedMs: number, unrecorded: boolean): ActivityCount {
+  if (observedMs === 0 && count === 0 && unrecorded) return { known: false };
+  return { known: true, count, atLeast: unrecorded };
+}
+
+function workingDuration(
+  workingMs: number,
+  observedMs: number,
+  unrecorded: boolean,
+): ActivityDuration {
+  if (observedMs === 0 && unrecorded) return { known: false };
+  return { known: true, ms: workingMs, atLeast: unrecorded };
+}
+
+function compareLanes(a: AgentLane, b: AgentLane): number {
+  const waiting = Number(isWaitingNow(b)) - Number(isWaitingNow(a));
+  if (waiting !== 0) return waiting;
+  const turns = knownCount(b.finishedTurns) - knownCount(a.finishedTurns);
+  if (turns !== 0) return turns;
+  const working = knownMs(b.working) - knownMs(a.working);
+  if (working !== 0) return working;
+  const byName = a.label.localeCompare(b.label);
+  if (byName !== 0) return byName;
+  return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+}
+
+function isWaitingNow(lane: AgentLane): boolean {
+  return lane.now.present && lane.now.status === 'blocked';
+}
+
+function knownCount(count: ActivityCount): number {
+  return count.known ? count.count : -1;
+}
+
+function knownMs(duration: ActivityDuration): number {
+  return duration.known ? duration.ms : -1;
+}

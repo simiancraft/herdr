@@ -112011,24 +112011,29 @@ function collectAgentChanges(records, targetKey) {
       }
     }
   }
-  out.sort((a, b) => {
-    if (a.atMs !== b.atMs) return a.atMs - b.atMs;
-    const ta = a.turn ?? -1;
-    const tb = b.turn ?? -1;
-    return ta - tb;
-  });
+  out.sort(compareAgentChanges);
   return out;
+}
+function compareAgentChanges(a, b) {
+  if (a.atMs !== b.atMs) return a.atMs - b.atMs;
+  const ta = a.turn ?? -1;
+  const tb = b.turn ?? -1;
+  return ta - tb;
 }
 function evaluateAgentTimeline(spans, changes) {
   const segments = [];
   const turnEvents = [];
+  let cursor = 0;
   for (const span2 of spans) {
-    const inSpan = changes.filter((c) => c.atMs >= span2.startMs && c.atMs <= span2.endMs);
-    if (inSpan.length === 0) continue;
+    while (cursor < changes.length && (changes[cursor]?.atMs ?? Infinity) < span2.startMs) {
+      cursor += 1;
+    }
     let currentState = null;
     let currentSinceMs = span2.startMs;
     let prevTurn = null;
-    for (const change of inSpan) {
+    for (; cursor < changes.length; cursor += 1) {
+      const change = changes[cursor];
+      if (change === void 0 || change.atMs > span2.endMs) break;
       if (currentState !== null && change.atMs > currentSinceMs) {
         segments.push({
           startMs: currentSinceMs,
@@ -112725,10 +112730,72 @@ var IssueReader = class {
 
 // src/mods/simian-space/io/repository-activity.ts
 import { checking as checking13, exec as exec6 } from "herdr";
+
+// src/mods/simian-space/model/factory/repository-moments.ts
+var MOMENTS_KEPT_MAX = 200;
+var TITLE_MAX_CHARACTERS = 160;
+var REPOSITORY_MAX = 160;
+var URL_MAX = 512;
+var REPOSITORY_PATTERN = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+var GITHUB_URL_PATTERN = /^https:\/\/github\.com\/[!-~]+$/;
+var ELLIPSIS = "…";
+function readRepositoryMoment(kind, raw, atMs) {
+  if (!(isRecord(raw) && isValidEpochMs(atMs))) return null;
+  const repository = isRecord(raw.repository) ? raw.repository.nameWithOwner : void 0;
+  if (!isRepositoryName(repository)) return null;
+  if (!isPositiveSafeInt(raw.number) || typeof raw.title !== "string") return null;
+  return {
+    kind,
+    atMs,
+    repository,
+    number: raw.number,
+    title: cleanMomentTitle(raw.title),
+    url: githubUrlOrNull(raw.url)
+  };
+}
+function keepNewestMoments(moments, max = MOMENTS_KEPT_MAX) {
+  const sorted = [...moments].sort(compareNewestFirst);
+  return { items: sorted.slice(0, max), olderLeftOut: sorted.length > max };
+}
+function cleanMomentTitle(raw) {
+  const points = [];
+  for (const ch of raw) {
+    if (isSeparator(ch.codePointAt(0) ?? 0)) {
+      if (points.length > 0 && points[points.length - 1] !== " ") points.push(" ");
+      continue;
+    }
+    points.push(ch);
+    if (points.length > TITLE_MAX_CHARACTERS) break;
+  }
+  while (points[points.length - 1] === " ") points.pop();
+  if (points.length <= TITLE_MAX_CHARACTERS) return points.join("");
+  const kept = points.slice(0, TITLE_MAX_CHARACTERS - 1).join("").trimEnd();
+  return `${kept}${ELLIPSIS}`;
+}
+function githubUrlOrNull(raw) {
+  return typeof raw === "string" && raw.length <= URL_MAX && GITHUB_URL_PATTERN.test(raw) ? raw : null;
+}
+function isRepositoryName(value) {
+  return typeof value === "string" && value.length <= REPOSITORY_MAX && REPOSITORY_PATTERN.test(value);
+}
+function isSeparator(code) {
+  return code <= 32 || code >= 127 && code <= 159 || code === 8206 || code === 8207 || code === 8232 || code === 8233 || code >= 8234 && code <= 8238 || code >= 8294 && code <= 8297;
+}
+function compareNewestFirst(a, b) {
+  if (a.atMs !== b.atMs) return b.atMs - a.atMs;
+  if (a.kind !== b.kind) return a.kind < b.kind ? -1 : 1;
+  if (a.repository !== b.repository) return a.repository < b.repository ? -1 : 1;
+  return a.number - b.number;
+}
+
+// src/mods/simian-space/io/repository-activity.ts
 var SEARCH = `query($queryText:String!,$after:String){
  search(query:$queryText,type:ISSUE,first:100,after:$after){
  issueCount pageInfo{hasNextPage endCursor}
- nodes{... on PullRequest{id mergedAt} ... on Issue{id closedAt}}
+ nodes{
+ ... on PullRequest{id mergedAt number title url repository{nameWithOwner}}
+ ... on Issue{id closedAt number title url repository{nameWithOwner}}
+ }
  }
 }`;
 async function readRepositoryActivity(repositories, source) {
@@ -112748,6 +112815,8 @@ async function readRepositoryActivity(repositories, source) {
     readAt: source.now,
     latest: null
   };
+  const moments = [];
+  let momentsDamaged = false;
   const deadline = Date.now() + 3e4;
   const scopes = [];
   for (const repo of new Set(repositories.map((r) => r.toLowerCase()))) {
@@ -112794,6 +112863,13 @@ async function readRepositoryActivity(repositories, source) {
           while (index > 0 && (days[index] ?? 0) > at) index--;
           result[kind][index] = (result[kind][index] ?? 0) + 1;
           result.latest = Math.max(result.latest ?? 0, at);
+          const moment = readRepositoryMoment(
+            kind === "merged" ? "merged-pull-request" : "closed-issue",
+            item,
+            at
+          );
+          if (moment === null) momentsDamaged = true;
+          else moments.push(moment);
         }
         if (pageInfo.hasNextPage === false && seen.size - initial === expected) break;
         if (pageInfo.hasNextPage !== true || typeof pageInfo.endCursor !== "string" || !pageInfo.endCursor || pageInfo.endCursor === cursor || page === 9)
@@ -112802,7 +112878,7 @@ async function readRepositoryActivity(repositories, source) {
       }
     }
   }
-  return result;
+  return momentsDamaged ? result : { ...result, moments: keepNewestMoments(moments) };
 }
 
 // src/mods/simian-space/io/registered-boards.ts

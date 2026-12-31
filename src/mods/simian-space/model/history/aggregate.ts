@@ -21,6 +21,7 @@ import {
   type CombinedDayActivitySummary,
   type FactoryPhaseHourPoint,
   formatHistoryAgentKey,
+  HISTORY_MAX_CONTINUOUS_GAP_MS,
   HISTORY_RECORDED_NOTE,
   HISTORY_STEP_MS,
   type HistoryAfterwardsRecord,
@@ -43,6 +44,31 @@ interface StateSegment {
 interface FinishedTurnEvent {
   readonly atMs: number;
   readonly count: number;
+}
+
+interface ChangeGroup {
+  readonly agent: HistoryAgentKey;
+  readonly key: string;
+  readonly changes: HistoryAgentChange[];
+}
+
+/** One agent's observed stretches and finished turns across every given record. */
+export interface AgentTimeline {
+  readonly agent: HistoryAgentKey;
+  /** `formatHistoryAgentKey(agent)`. */
+  readonly key: string;
+  /** Observed states, oldest first; never across a gap between coverage spans. */
+  readonly segments: readonly StateSegment[];
+  /** Finished turns at the change that finished them, oldest first. */
+  readonly turnEvents: readonly FinishedTurnEvent[];
+  /** The latest moment this agent is known to have been there. */
+  readonly lastSeenMs: number;
+}
+
+/** Merged coverage spans and every agent's timeline, built once for many windows. */
+export interface RecordTimelines {
+  readonly spans: readonly HistoryCoverageSpan[];
+  readonly agents: readonly AgentTimeline[];
 }
 
 /**
@@ -353,6 +379,43 @@ export function summarizeCombinedDayActivity(
   };
 }
 
+/**
+ * Builds every agent's timeline in one pass, with the same span merge, the same turn rule, and
+ * the same refusal to carry a state across a gap as the day summaries. Linear in the number of
+ * changes and spans. When `openUntilMs` is given and the newest span ended no more than
+ * `HISTORY_MAX_CONTINUOUS_GAP_MS` before it, that span stays open until `openUntilMs`: the
+ * recorder itself treats such a pause as continuous and has only not written it yet.
+ */
+export function buildRecordTimelines(
+  records: readonly HistoryDayRecord[],
+  openUntilMs?: number,
+): RecordTimelines {
+  const spans = collectMergedSpans(records);
+  const last = spans[spans.length - 1];
+  if (
+    openUntilMs !== undefined &&
+    last !== undefined &&
+    openUntilMs > last.endMs &&
+    openUntilMs - last.endMs <= HISTORY_MAX_CONTINUOUS_GAP_MS
+  ) {
+    spans[spans.length - 1] = { startMs: last.startMs, endMs: openUntilMs };
+  }
+  const agents: AgentTimeline[] = [];
+  for (const group of groupChangesByAgent(records)) {
+    const { segments, turnEvents } = evaluateAgentTimeline(spans, group.changes);
+    const lastChange = group.changes[group.changes.length - 1];
+    const lastSegment = segments[segments.length - 1];
+    agents.push({
+      agent: group.agent,
+      key: group.key,
+      segments,
+      turnEvents,
+      lastSeenMs: Math.max(lastChange?.atMs ?? 0, lastSegment?.endMs ?? 0),
+    });
+  }
+  return { spans, agents };
+}
+
 function emptyAgentDaySummary(
   agent: HistoryAgentKey,
   date: string,
@@ -434,13 +497,49 @@ function collectAgentChanges(
       }
     }
   }
-  out.sort((a, b) => {
-    if (a.atMs !== b.atMs) return a.atMs - b.atMs;
-    const ta = a.turn ?? -1;
-    const tb = b.turn ?? -1;
-    return ta - tb;
-  });
+  out.sort(compareAgentChanges);
   return out;
+}
+
+function compareAgentChanges(a: HistoryAgentChange, b: HistoryAgentChange): number {
+  if (a.atMs !== b.atMs) return a.atMs - b.atMs;
+  const ta = a.turn ?? -1;
+  const tb = b.turn ?? -1;
+  return ta - tb;
+}
+
+/**
+ * Groups changes per agent in the order `collectAgentChanges` gives, formatting each distinct
+ * key object once (parsed records share one key object per agent and file).
+ */
+function groupChangesByAgent(records: readonly HistoryDayRecord[]): ChangeGroup[] {
+  const keyByObject = new Map<HistoryAgentKey, string>();
+  const groups = new Map<string, ChangeGroup>();
+  for (const rec of records) {
+    for (const change of rec.changes) {
+      let key = keyByObject.get(change.agent);
+      if (key === undefined) {
+        key = formatHistoryAgentKey(change.agent);
+        keyByObject.set(change.agent, key);
+      }
+      const group = groups.get(key);
+      if (group === undefined) groups.set(key, { agent: change.agent, key, changes: [change] });
+      else group.changes.push(change);
+    }
+  }
+  for (const group of groups.values()) {
+    if (!isSortedBy(group.changes, compareAgentChanges)) group.changes.sort(compareAgentChanges);
+  }
+  return [...groups.values()];
+}
+
+function isSortedBy<T>(items: readonly T[], compare: (a: T, b: T) => number): boolean {
+  for (let i = 1; i < items.length; i += 1) {
+    const prev = items[i - 1];
+    const next = items[i];
+    if (prev !== undefined && next !== undefined && compare(prev, next) > 0) return false;
+  }
+  return true;
 }
 
 function hasChangeInWindow(
@@ -466,6 +565,8 @@ function hasChangeInWindow(
 /**
  * Walks each continuous coverage span independently so NO state, wait duration, or
  * turn delta is ever concluded across an uncovered gap between spans.
+ * `spans` are merged and sorted, `changes` sorted by time: one cursor walks both, so the
+ * cost is linear (each change belongs to at most one span).
  */
 function evaluateAgentTimeline(
   spans: readonly HistoryCoverageSpan[],
@@ -473,16 +574,20 @@ function evaluateAgentTimeline(
 ): { readonly segments: StateSegment[]; readonly turnEvents: FinishedTurnEvent[] } {
   const segments: StateSegment[] = [];
   const turnEvents: FinishedTurnEvent[] = [];
+  let cursor = 0;
 
   for (const span of spans) {
-    const inSpan = changes.filter((c) => c.atMs >= span.startMs && c.atMs <= span.endMs);
-    if (inSpan.length === 0) continue;
+    while (cursor < changes.length && (changes[cursor]?.atMs ?? Infinity) < span.startMs) {
+      cursor += 1;
+    }
 
     let currentState: HistoryAgentState | null = null;
     let currentSinceMs = span.startMs;
     let prevTurn: number | null = null;
 
-    for (const change of inSpan) {
+    for (; cursor < changes.length; cursor += 1) {
+      const change = changes[cursor];
+      if (change === undefined || change.atMs > span.endMs) break;
       if (currentState !== null && change.atMs > currentSinceMs) {
         segments.push({
           startMs: currentSinceMs,
