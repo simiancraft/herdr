@@ -375,6 +375,7 @@ describe('views/debug screen', () => {
         stressSurfacePaths: [],
         liveCurrFramePath: 'data/simian-space/live/f-256-2.pam',
         livePrevFramePath: 'data/simian-space/live/f-256-1.pam',
+        liveGlowOverlayPath: 'data/simian-space/bodies/glow-verdant-256.pam',
         liveFlatMapPath: 'data/simian-space/live/map-verdant_s42_256x128-v1.pam',
         liveTelemetry: {
           scriptMs: 2.4,
@@ -387,6 +388,7 @@ describe('views/debug screen', () => {
           mapBytes: 131140,
           mapVersion: 1,
           framesRendered: 42,
+          displayAngleDeg: 57,
         },
         liveMapBuilding: false,
         loading: false,
@@ -401,21 +403,24 @@ describe('views/debug screen', () => {
 
     expect(findById(turningRoot, 'live-sphere-stage-plate')).not.toBeNull();
     expect(findById(turningRoot, 'live-sphere-frame-box')).not.toBeNull();
+    expect(findById(turningRoot, 'live-sphere-glow-overlay')).not.toBeNull();
     expect(findById(turningRoot, 'live-flat-map-plate')).not.toBeNull();
     const text = collectText(turningRoot).join(' ');
     expect(text).toContain('Live Textured Sphere');
     expect(text).toContain('Flat Equirectangular Diffuse Map');
-    expect(text).toContain('29.8 / 30 fps');
+    expect(text).toContain('29.8 / 30.0 fps');
 
     findById(turningRoot, 'live-fps-60')?.onClick?.({}, FAKE_CX);
     findById(turningRoot, 'live-size-96')?.onClick?.({}, FAKE_CX);
     findById(turningRoot, 'live-map-res-512x256')?.onClick?.({}, FAKE_CX);
     findById(turningRoot, 'live-toggle-play')?.onClick?.({}, FAKE_CX);
+    findById(turningRoot, 'live-toggle-glow')?.onClick?.({}, FAKE_CX);
     expect(actions.map((a) => a.type)).toEqual([
       'set-live-fps',
       'set-live-size',
       'set-live-map-res',
       'toggle-live-play',
+      'toggle-live-glow',
     ]);
 
     const stoppedRoot = measureRender(() =>
@@ -425,11 +430,13 @@ describe('views/debug screen', () => {
           ...baseState,
           section: 'live-sphere',
           liveSpherePlaying: false,
+          liveGlowEnabled: false,
         },
         bundle,
         stressSurfacePaths: [],
         liveCurrFramePath: 'data/simian-space/live/f-256-2.pam',
         livePrevFramePath: null,
+        liveGlowOverlayPath: 'data/simian-space/bodies/glow-verdant-256.pam',
         liveFlatMapPath: 'data/simian-space/live/map-verdant_s42_256x128-v1.pam',
         liveMapBuilding: false,
         loading: false,
@@ -441,6 +448,7 @@ describe('views/debug screen', () => {
         onDispatch: () => {},
       }),
     ).result;
-    expect(collectText(stoppedRoot).join(' ')).toContain('Idle · 0.0 fps (no timer)');
+    expect(findById(stoppedRoot, 'live-sphere-glow-overlay')).toBeNull();
+    expect(collectText(stoppedRoot).join(' ')).toContain('Idle  0.0 fps (no timer)');
   });
 });
