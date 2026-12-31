@@ -9,7 +9,7 @@ import { AgentTurning } from './agent-turning.ts';
 interface Request {
   identity: AgentIdentity;
   share: number | null;
-  size: 32 | 96;
+  size: 32 | 96 | 256;
 }
 
 /** Queue only visible cards and their helpers. Generate outside the render callback. */
@@ -26,7 +26,7 @@ export class AgentWorlds {
     return agentIdentity(body, this.roster ?? []);
   }
 
-  lookup(body: Body, visible = false, drawn = 96) {
+  lookup(body: Body, visible = false, drawn = 96, selected = false) {
     const identity = this.identity(body);
     const used = body.contextUsed;
     const capacity = body.contextCapacity;
@@ -34,21 +34,29 @@ export class AgentWorlds {
       used !== null && used >= 0 && capacity !== null && capacity > 0
         ? Math.min(1, used / capacity)
         : null;
-    const size = body.role === 'moon' ? 32 : 96;
+    const size = body.role === 'moon' || drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
     const key = JSON.stringify([
       identity.provider,
       identity.model,
       share === null ? null : Math.round(8 * share),
       size,
     ]);
-    const path = this.paths.get(key);
-    if (!path && this.roster && !this.closed) this.pending.set(key, { identity, share, size });
+    const fallbackKey = JSON.stringify([
+      identity.provider,
+      identity.model,
+      share === null ? null : Math.round(8 * share),
+      size === 256 ? 96 : 32,
+    ]);
+    const path = this.paths.get(key) ?? this.paths.get(fallbackKey);
+    if (!this.paths.has(key) && this.roster && !this.closed)
+      this.pending.set(key, { identity, share, size });
     const motion = visible
       ? this.turning.demand(
           agentWorldFor(identity, share),
-          drawn,
+          body.role === 'moon' ? 32 : drawn,
           body.status === 'working',
           body.id,
+          selected,
         )
       : undefined;
     return { identity, path, motion };

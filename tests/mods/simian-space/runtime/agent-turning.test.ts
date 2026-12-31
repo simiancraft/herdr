@@ -60,7 +60,7 @@ test('one timer shares matching streams and stops requests when disabled', async
     driver.start(cx);
     driver.begin(true);
     driver.demand(def, 96, true);
-    driver.demand(def, 96, true);
+    driver.demand(def, 97, true);
     tick?.();
     await Promise.all(tasks);
     now += 100;
@@ -195,12 +195,14 @@ test('streams are capped and unrequested streams release pending pictures', asyn
   driver.begin(true);
   for (const def of defs) driver.demand(def, 96, true);
   for (let i = 0; i < 70; i++) {
+    driver.begin(true);
+    for (const def of defs) driver.demand(def, 96, true);
     now += 100;
     tick?.();
     await Promise.all(tasks);
   }
   expect(prepared.size).toBe(32);
-  expect(prepared.has('stream-0')).toBe(false);
+  expect(prepared.has('stream-0')).toBe(true);
   driver.begin(true);
   driver.demand({ key: 'stream-39', world: 'ocean', label: 'Stream' }, 96, true);
   now += 100;
@@ -212,5 +214,58 @@ test('streams are capped and unrequested streams release pending pictures', asyn
   tick?.();
   await Promise.all(tasks);
   expect(written.slice(count).every((key) => key === 'stream-39')).toBe(true);
+  driver.close();
+});
+
+test('a fixed clock carries phase and the shown frame across size classes and back', async () => {
+  let now = 1000;
+  let tick = () => {};
+  const tasks: Promise<unknown>[] = [];
+  const phases: number[] = [];
+  const cx = {
+    timer: {
+      every: (_ms: number, fn: (cx: unknown) => void) => {
+        tick = () => fn(cx);
+        return { cancel: () => {} };
+      },
+    },
+    notify: () => {},
+    sleep: async () => {},
+    spawn: (fn: (cx: unknown) => Promise<unknown>) => {
+      tasks.push(fn(cx));
+    },
+  };
+  const driver = new AgentTurning(
+    {
+      probeBakedTextures: async () => ({ surface: 's', water: 'w', clouds: 'c' }),
+      probeBakedSphere: async () => ({ map: 'm' }),
+      writeTurningFrame: (_def: unknown, phase: number) => {
+        phases.push(phase);
+        return Promise.resolve({ path: `p-${phases.length}` });
+      },
+      unlinkTurningFrame: () => {},
+    },
+    () => now,
+  );
+  const def = { key: 'roundtrip', world: 'ocean', label: 'Roundtrip' };
+  let prior: string | undefined;
+  driver.start(cx);
+  for (const size of [96, 256, 32, 96, 256]) {
+    driver.begin(true);
+    expect(driver.demand(def, size, true, 'body').path).toBe(prior);
+    for (let i = 0; i < 5; i++) {
+      now += 100;
+      tick();
+      await Promise.all(tasks);
+      const view = driver.demand(def, size, true, 'body');
+      for (const path of view.pending) view.loaded(path);
+    }
+    prior = driver.demand(def, size, true, 'body').path;
+    expect(prior).toBeDefined();
+  }
+  expect(phases.at(-1)).toBeGreaterThan(0.02);
+  // Overlapping streams sample different rate grids, at most one 8 Hz frame apart.
+  for (let i = 1; i < phases.length; i++)
+    expect((phases[i] ?? 0) + 1 / (60 * 8)).toBeGreaterThanOrEqual(phases[i - 1] ?? 0);
   driver.close();
 });

@@ -7250,21 +7250,25 @@ var AgentTurning = class {
     for (const stream of this.streams.values()) {
       stream.wanted = false;
       stream.seen = false;
+      stream.drawn = 0;
+      stream.selected = false;
     }
   }
-  demand(input, drawn, working, id = input.key) {
+  demand(input, drawn, working, id = input.key, selected = false) {
     const size2 = drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
     const def = { ...input, bakeWidth: size2 === 256 ? 256 : 128 };
-    const bodyId = `${id}:${drawn}`;
+    const bodyId = id;
     this.seenBodies.add(bodyId);
     const previous = this.bodyStreams.get(bodyId);
-    const key = `${def.key}:${drawn}`;
+    const key = `${def.key}:${size2}`;
     let stream = this.streams.get(key);
     if (!stream) {
       stream = {
         def,
         size: size2,
         seen: true,
+        selected,
+        admitted: false,
         previous,
         drawn,
         wanted: false,
@@ -7278,6 +7282,15 @@ var AgentTurning = class {
       };
       this.streams.set(key, stream);
     }
+    if (previous && previous !== stream && previous.size !== stream.size && !stream.wanted) {
+      stream.previous = previous;
+      stream.running = false;
+      this.pipeline.discard(stream.pending);
+      if (stream.displayed) this.retired.add(stream.displayed);
+      stream.displayed = void 0;
+    }
+    stream.drawn = Math.max(stream.drawn, drawn);
+    stream.selected ||= selected;
     stream.wanted ||= working;
     stream.seen = true;
     this.streams.delete(key);
@@ -7308,7 +7321,7 @@ var AgentTurning = class {
     this.task = timer.every(interval, (tick) => this.tick(tick));
   }
   allowed(s) {
-    return !this.closed && this.enabled && s.wanted && isWindowVisible();
+    return !this.closed && this.enabled && s.wanted && s.admitted && isWindowVisible();
   }
   tick(cx) {
     for (const id of this.bodies.keys())
@@ -7317,12 +7330,17 @@ var AgentTurning = class {
         this.bodyStreams.delete(id);
       }
     for (const [key, stream] of this.streams)
-      if (!stream.seen || this.streams.size > MAX_STREAMS) {
+      if (!stream.seen) {
         stream.wanted = false;
         this.pipeline.discard(stream.pending);
         if (stream.displayed) this.retired.add(stream.displayed);
         this.streams.delete(key);
       }
+    const ranked = [...this.streams.values()].filter((s) => s.wanted).sort(
+      (a, b) => Number(b.selected) - Number(a.selected) || b.drawn - a.drawn || Number(b.running) - Number(a.running)
+    );
+    const admitted = new Set(ranked.slice(0, MAX_STREAMS));
+    for (const s of this.streams.values()) s.admitted = admitted.has(s);
     this.start(cx);
     const now = this.pipeline.now();
     for (const s of this.streams.values()) {
@@ -7439,25 +7457,33 @@ var AgentWorlds = class {
   identity(body) {
     return agentIdentity(body, this.roster ?? []);
   }
-  lookup(body, visible2 = false, drawn = 96) {
+  lookup(body, visible2 = false, drawn = 96, selected = false) {
     const identity2 = this.identity(body);
     const used = body.contextUsed;
     const capacity = body.contextCapacity;
     const share = used !== null && used >= 0 && capacity !== null && capacity > 0 ? Math.min(1, used / capacity) : null;
-    const size2 = body.role === "moon" ? 32 : 96;
+    const size2 = body.role === "moon" || drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
     const key = JSON.stringify([
       identity2.provider,
       identity2.model,
       share === null ? null : Math.round(8 * share),
       size2
     ]);
-    const path = this.paths.get(key);
-    if (!path && this.roster && !this.closed) this.pending.set(key, { identity: identity2, share, size: size2 });
+    const fallbackKey = JSON.stringify([
+      identity2.provider,
+      identity2.model,
+      share === null ? null : Math.round(8 * share),
+      size2 === 256 ? 96 : 32
+    ]);
+    const path = this.paths.get(key) ?? this.paths.get(fallbackKey);
+    if (!this.paths.has(key) && this.roster && !this.closed)
+      this.pending.set(key, { identity: identity2, share, size: size2 });
     const motion = visible2 ? this.turning.demand(
       agentWorldFor(identity2, share),
-      drawn,
+      body.role === "moon" ? 32 : drawn,
       body.status === "working",
-      body.id
+      body.id,
+      selected
     ) : void 0;
     return { identity: identity2, path, motion };
   }
