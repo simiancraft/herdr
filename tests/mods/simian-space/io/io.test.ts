@@ -2892,6 +2892,9 @@ describe('issue inspector', () => {
                       nodes: [
                         { name: 'Unit', conclusion: 'SUCCESS' },
                         { context: 'Integration', state: 'PENDING' },
+                        { name: 'Package', conclusion: 'FAILURE' },
+                        { name: 'Missing' },
+                        { name: 'Other', status: 'NEW' },
                       ],
                     },
                   },
@@ -2923,10 +2926,13 @@ describe('issue inspector', () => {
     expect(result.partial).toBe(true);
     expect(result.labels).toEqual(['Assembly']);
     expect(result.comments[0]?.body).toBe('Ready');
+    expect(result.pulls[0]?.failures).toBe(1);
     expect(result.pulls[0]?.checks).toEqual([
-      'Checks · SUCCESS',
-      'Unit · SUCCESS',
-      'Integration · PENDING',
+      { name: 'Package', status: 'FAILURE', outcome: 'failed' },
+      { name: 'Unit', status: 'SUCCESS', outcome: 'passed' },
+      { name: 'Integration', status: 'PENDING', outcome: 'pending' },
+      { name: 'Missing', status: 'Unknown', outcome: 'unknown' },
+      { name: 'Other', status: 'Unknown', outcome: 'unknown' },
     ]);
     await expect(readIssue('../invalid/address', 17, null, run)).rejects.toThrow();
     await expect(readIssue('sample/demo', 0, null, run)).rejects.toThrow();
