@@ -62,6 +62,7 @@ const EXPECTED_DEFAULT_COLORS: Record<string, string> = {
   working: '#4cd49b',
   workingFill: '#4cd49b24',
   blocked: '#f2a93b',
+  attentionBeacon: '#ff9976',
   blockedFill: '#f2a93b28',
   done: '#69a7ff',
   doneFill: '#69a7ff24',
@@ -115,7 +116,7 @@ describe('uiTokens color tokens, caching, and fallbacks', () => {
     resetHerdrMock();
   });
 
-  test('preserves all 52 default color tokens bit-for-bit', () => {
+  test('preserves all 53 default color tokens bit-for-bit', () => {
     herdrMock.theme = () => ({});
     expect(uiTokens()).toEqual(EXPECTED_DEFAULT_COLORS);
   });
@@ -124,7 +125,7 @@ describe('uiTokens color tokens, caching, and fallbacks', () => {
     herdrMock.theme = () => ({});
     const tokens = uiTokens();
     const entries = Object.entries(tokens);
-    expect(entries).toHaveLength(52);
+    expect(entries).toHaveLength(53);
     for (const [name, value] of entries) {
       expect(typeof value, `${name} should be a string`).toBe('string');
       expect(HEX_COLOR_PATTERN.test(value), `${name}=${value} should be valid hex`).toBe(true);
