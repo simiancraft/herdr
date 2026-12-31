@@ -121,7 +121,23 @@ type CameraAction = Extract<
 function reduceCameraAction(state: NavState, action: CameraAction, index: SnapshotIndex): NavState {
   switch (action.type) {
     case 'switch-tab': {
-      if (state.camera.tab === action.tab) return state;
+      if (state.camera.tab === action.tab) {
+        if (!state.demoMode || state.camera.tab !== 'factories' || state.camera.factoryId === null)
+          return state;
+        return {
+          ...state,
+          camera: { tab: 'factories', factoryId: null },
+          selection: { kind: 'none' },
+          focusedPhaseId: null,
+          familyKey: null,
+          laneFilter: '',
+          laneScrollAnchorId: null,
+          history:
+            state.history.at(-1)?.camera.tab === 'factories'
+              ? state.history.slice(0, -1)
+              : state.history,
+        };
+      }
       return {
         ...state,
         camera: defaultCameraForTab(action.tab),
@@ -349,7 +365,10 @@ function reduceSelectionAction(
       return { ...state, selection: { kind: 'attention' } };
     }
     case 'open-factory-decisions': {
-      const fac = activeFactory(snapshot, index, currentFactoryId(state.camera));
+      const fac =
+        activeFactory(snapshot, index, currentFactoryId(state.camera)) ??
+        snapshot.factories[0] ??
+        null;
       if (fac === null) return state;
       if (
         state.camera.tab === 'factories' &&
@@ -418,12 +437,21 @@ function reduceFactorySelectionAction(
 ): NavState {
   switch (action.type) {
     case 'select-factory': {
+      if (!index.factoryById.has(action.factoryId)) return state;
       const sameFactory =
         state.camera.tab === 'factories' && state.camera.factoryId === action.factoryId;
       return {
         ...state,
         camera: { tab: 'factories', factoryId: action.factoryId },
         selection: { kind: 'none' },
+        history:
+          state.demoMode && state.camera.tab === 'factories' && state.camera.factoryId === null
+            ? pushHistory(state)
+            : state.history,
+        familyKey: sameFactory ? state.familyKey : null,
+        laneFilter: sameFactory ? state.laneFilter : '',
+        narrowFactoryBranch: sameFactory ? state.narrowFactoryBranch : 'delivery',
+        expandedLists: [],
         focusedPhaseId: sameFactory ? state.focusedPhaseId : null,
         laneScrollAnchorId: sameFactory ? state.laneScrollAnchorId : null,
       };

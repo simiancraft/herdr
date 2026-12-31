@@ -9,6 +9,7 @@ const titles = new Map<string, readonly [string, number]>([
   ['GALAXY', ['galaxy', 6.3333]],
   ['SYSTEM', ['system', 6.6]],
   ['PLANET', ['planet', 6.0538]],
+  ['FACTORIES', ['factories', 9.2708]],
   ['FACTORY', ['factory', 7.3408]],
   ['AGENTS', ['agents', 6.2307]],
   ['EVENTS', ['events', 6.0538]],

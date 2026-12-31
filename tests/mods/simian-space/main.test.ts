@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { buildSynthetic100Factory } from '../../../src/mods/simian-space/model/demo/factory-data.ts';
+import type { FactoryLoadState } from '../../../src/mods/simian-space/model/factory/load.ts';
+import type { FocusPath } from '../../../src/mods/simian-space/model/focus/types.ts';
 import { indexSnapshot } from '../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import {
   collectText,
@@ -462,6 +465,72 @@ describe('SimianSpace main.ts integration behavior', () => {
     }
   });
 
+  test('Live with a null camera ID retains one board, its actions, and its keyboard path', () => {
+    herdrMock.props = () => ({ tab: 'factories', demo: false });
+    herdrMock.checking = () => true;
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const { factory } = buildSynthetic100Factory(NOW);
+      const internal = view as unknown as {
+        factoryLoader: { loadState: FactoryLoadState };
+        focus: { buildPath: () => FocusPath };
+      };
+      internal.factoryLoader.loadState = { kind: 'ready', current: { factory, fetchedAtMs: NOW } };
+      const root = view.render();
+      expect(findById(root, 'view-title')?.srcPath).toBe('mods/simian-space/title-factory.svg');
+      expect(findById(root, 'factory-overview')).toBeNull();
+      expect(findById(root, 'station-A1')).not.toBeNull();
+      expect(findById(root, 'top-factory-decisions')).not.toBeNull();
+      const rail = findById(root, `rail-fac-${factory.id}`);
+      expect(rail?.tooltipText).toBe(`${factory.name} · ${factory.sourceLabel}`);
+      const stops = internal.focus.buildPath().stops;
+      expect(stops.some((s) => s.id === 'factory:overview')).toBe(false);
+      expect(stops.some((s) => s.id === 'shell:decisions')).toBe(true);
+      expect(stops.flatMap((s) => s.members).find((m) => m.id === rail?.idName)?.target).toEqual({
+        kind: 'select-factory',
+        factoryId: factory.id,
+      });
+      rail?.onClick?.({ click_count: 1 }, cx);
+      expect(findById(view.render(), 'station-A1')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+  test('Factories opens the overview, selects each board independently, and returns with Back', () => {
+    herdrMock.props = () => ({ demo: true, tab: 'factories' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      for (const [id, name] of [
+        ['fac-nebula', 'Aurora Loom'],
+        ['ember-kiln', 'Ember Kiln'],
+        ['tidal-archive', 'Tidal Archive'],
+      ] as const) {
+        expect(findById(root, 'view-title')?.srcPath).toBe('mods/simian-space/title-factories.svg');
+        expect(findById(root, 'factory-overview')).not.toBeNull();
+        expect(findById(root, 'top-factory-decisions')).toBeNull();
+        expect(findById(root, 'station-A1')).toBeNull();
+        expect(collectText(root)).toContain('79 open');
+        findById(root, `factory-open-${id}`)?.onClick?.({ click_count: 1 }, cx);
+        root = view.render();
+        expect(findById(root, 'factory-overview')).toBeNull();
+        expect(findById(root, `rail-fac-${id}`)).not.toBeNull();
+        expect(collectText(root)).toContain(name);
+        expect(findById(root, 'station-A1')).not.toBeNull();
+        findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+        root = view.render();
+      }
+      expect(findById(root, 'view-title')?.srcPath).toBe('mods/simian-space/title-factories.svg');
+      expect(findById(root, 'factory-overview')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
   test('paged Station Inspector exits step via Next/Prev and wheel and reset when changing station', () => {
     herdrMock.props = () => ({ overlay: 'ov-test', tab: 'factories', demo: true });
     const cx = makeFakeContext();
@@ -474,6 +543,8 @@ describe('SimianSpace main.ts integration behavior', () => {
       root.onSizeChange?.({ width: 650, height: 500 }, cx);
       root = view.render();
 
+      findById(root, 'factory-open-fac-nebula')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
       // Select Inbox (A1, 2 exits)
       const stationA1 = findById(root, 'station-A1');
       expect(stationA1).not.toBeNull();
@@ -907,6 +978,8 @@ describe('SimianSpace main.ts integration behavior', () => {
       let root = view.render();
       expect(internal.snapshots.cachedFamily).toBeNull();
 
+      findById(root, 'factory-open-fac-nebula')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
       // Open the Inbox station (A1) so both board and station inspector render simultaneously
       const firstStationBtn = findById(root, 'station-A1');
       expect(firstStationBtn).not.toBeNull();
@@ -1030,6 +1103,8 @@ describe('SimianSpace main.ts integration behavior', () => {
       findById(root, 'nav-factories')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
 
+      findById(root, 'factory-open-fac-nebula')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
       // Factory scroll container must carry a stable id and track a persistent ScrollHandle
       const scrollBefore = findById(root, 'factory-canvas-scroll');
       expect(scrollBefore).not.toBeNull();
@@ -1037,7 +1112,7 @@ describe('SimianSpace main.ts integration behavior', () => {
         | { scrollToCalls: number[]; released: boolean }
         | undefined;
       expect(trackedHandle).toBeDefined();
-      expect(trackedHandle?.scrollToCalls).toEqual([]);
+      expect(trackedHandle?.scrollToCalls).toEqual([0]);
 
       // Click Exits on Review at 650px -> scroll handle stays attached to the exact same instance and is NOT reset to top
       const reviewExitsBtn = findById(root, 'phase-focus-phase-review');
@@ -1048,7 +1123,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       const scrollAfterFocus = findById(root, 'factory-canvas-scroll');
       expect(scrollAfterFocus).not.toBeNull();
       expect(lastCallArg(scrollAfterFocus as RecordedNode, 'track_scroll')).toBe(trackedHandle);
-      expect(trackedHandle?.scrollToCalls).toEqual([]);
+      expect(trackedHandle?.scrollToCalls).toEqual([0]);
       expect(collectText(root)).toContain('Exits from Review phase');
 
       // Clicking Exits on Review again (unfocus) keeps the same scroll handle with no reset
@@ -1057,12 +1132,12 @@ describe('SimianSpace main.ts integration behavior', () => {
       expect(
         lastCallArg(findById(root, 'factory-canvas-scroll') as RecordedNode, 'track_scroll'),
       ).toBe(trackedHandle);
-      expect(trackedHandle?.scrollToCalls).toEqual([]);
+      expect(trackedHandle?.scrollToCalls).toEqual([0]);
 
       // Switching narrow branch (Delivery -> Decisions) resets factory canvas scroll to top child 0
       findById(root, 'branch-tab-decisions')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
-      expect(trackedHandle?.scrollToCalls).toEqual([0]);
+      expect(trackedHandle?.scrollToCalls).toEqual([0, 0]);
     } finally {
       view.close(cx);
     }

@@ -18,7 +18,11 @@ import { formatClock } from '../format/time.ts';
 import { railNavLayout } from '../geometry.ts';
 import type { ShellModePresentation } from '../mode.ts';
 import type { NavAction } from '../nav/state.ts';
-import { activeFactory, resolveColdStartSystem } from '../select/selection.ts';
+import {
+  activeFactory,
+  resolveColdStartSystem,
+  showsFactoryOverview,
+} from '../select/selection.ts';
 import type { SnapshotIndex } from '../select/snapshot-index.ts';
 import { recentEventsAsc } from '../select/snapshot-index.ts';
 import type { ScanMode, SimianSpaceSnapshot, TopTab, UniverseScale } from '../types.ts';
@@ -227,7 +231,10 @@ function appendTopBarStops(stops: FocusStop[], input: BuildFocusPathInput): void
     ],
   });
 
-  if (input.snapshot.factories.length > 0) {
+  if (
+    input.snapshot.factories.length > 0 &&
+    !showsFactoryOverview(input.snapshot, input.tab, input.factoryId)
+  ) {
     stops.push({
       id: 'shell:decisions',
       orientation: 'single',
@@ -380,13 +387,16 @@ function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
   if (showLowerCards && tab === 'factories') {
     const currentFactory = activeFactory(snapshot, index, factoryId);
     if (currentFactory !== null) {
-      for (const fac of snapshot.factories) {
-        railMembers.push({
-          id: `rail-fac-${fac.id}`,
-          target: { kind: 'select-factory', factoryId: fac.id },
-          hint: `${fac.name} · ${fac.sourceLabel}`,
-        });
-      }
+      const hasOverview = showsFactoryOverview(snapshot, tab, null);
+      railMembers.push({
+        id: `rail-fac-${currentFactory.id}`,
+        target: hasOverview
+          ? { kind: 'tab', tab: 'factories' }
+          : { kind: 'select-factory', factoryId: currentFactory.id },
+        hint: hasOverview
+          ? 'All factories'
+          : `${currentFactory.name} · ${currentFactory.sourceLabel}`,
+      });
       railMembers.push({
         id: 'rail-factory-decisions',
         target: { kind: 'decisions' },
@@ -404,7 +414,21 @@ function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
 }
 
 function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void {
-  // Active canvas surface (Agents roster; other canvases are skipped)
+  if (
+    showsFactoryOverview(input.snapshot, input.tab, input.factoryId) &&
+    input.snapshot.factories.length > 0
+  ) {
+    stops.push({
+      id: 'factory:overview',
+      orientation: 'vertical',
+      members: input.snapshot.factories.map((f) => ({
+        id: `factory-open-${f.id}`,
+        target: { kind: 'select-factory', factoryId: f.id },
+        hint: `Open ${f.name}`,
+      })),
+    });
+    return;
+  }
   if (input.tab !== 'agents') return;
   const agentsStop = buildAgentsRosterStop(input.index, input.canvasWidth, input.canvasHeight);
   if (agentsStop !== null) {

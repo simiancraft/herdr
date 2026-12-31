@@ -317,6 +317,7 @@ export default class SimianSpace extends View {
 
     const canvasT0 = hudEnabled ? Date.now() : 0;
     const canvasZone = renderActiveCanvasZone(frame, {
+      focusedMemberId,
       focusedAgentId: this.focus.focusedAgentId(),
       rememberedAgentId: this.focus.rememberedAgentId(),
       browseAgent: (id) => this.focus.adoptPointer('canvas:agents-roster', id),

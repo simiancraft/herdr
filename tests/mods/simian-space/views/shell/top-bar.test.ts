@@ -213,9 +213,7 @@ describe('Top bar behavioral tests', () => {
     expect(decBtn).not.toBeNull();
     expect(modeBtn).not.toBeNull();
     expect(collectText(needsBtn)).toEqual([String(demoSnap.attentionQueue.length)]);
-    expect(collectText(decBtn)).toEqual([
-      String(demoSnap.factories.reduce((sum, f) => sum + f.decisionCount, 0)),
-    ]);
+    expect(collectText(decBtn)).toEqual([String(demoSnap.factories[0]?.decisionCount ?? 0)]);
     const title = findById(narrowRoot, 'view-title');
     expect(title && lastCallArg(title, 'accessibility_label')).toBe('SYSTEM');
 

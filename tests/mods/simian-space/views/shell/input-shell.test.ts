@@ -357,6 +357,8 @@ describe('Input and shell behavioral tests', () => {
       const targetCard = cards[2];
       expect(targetCard).toBeDefined();
 
+      findById(root, 'factory-open-fac-nebula')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
       // Open station, then click the 3rd card (index 2)
       findById(root, `station-${stationId}`)?.onClick?.({ click_count: 1 }, cx);
       root = view.render();

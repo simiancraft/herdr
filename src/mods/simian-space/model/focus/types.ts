@@ -19,6 +19,7 @@ export type FocusStopId =
   | 'shell:back-crumbs'
   | 'shell:scans'
   | 'shell:rail-actions'
+  | 'factory:overview'
   | 'canvas:agents-roster'
   | 'shell:notice'
   | 'shell:return-to-live'

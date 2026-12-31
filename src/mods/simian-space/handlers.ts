@@ -239,10 +239,17 @@ function buildShellHandlers(host: SurfaceHandlerHost) {
         memberId: 'rail-peer-next',
       }),
     onSelectFactory: (factoryId: string, cx: Context) =>
-      host.activateFocusTarget({ kind: 'select-factory', factoryId }, 'pointer', cx, {
-        stopId: 'shell:rail-actions',
-        memberId: `rail-fac-${factoryId}`,
-      }),
+      host.activateFocusTarget(
+        { kind: 'select-factory', factoryId },
+        'pointer',
+        cx,
+        host.getNav().demoMode
+          ? {
+              stopId: 'factory:overview',
+              memberId: `factory-open-${factoryId}`,
+            }
+          : { stopId: 'shell:rail-actions', memberId: `rail-fac-${factoryId}` },
+      ),
     onSelectReplayEvent: (eventId: string, cx: Context) =>
       host.activateFocusTarget({ kind: 'replay-event', eventId }, 'pointer', cx, {
         stopId: 'shell:footer-events',

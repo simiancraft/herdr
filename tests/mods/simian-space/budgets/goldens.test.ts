@@ -192,15 +192,15 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Left rail Factory card (wide)',
-    '206459c48800bafda82307d56a31e453795334b75acc409d5f025330762e1072',
+    '8326d47aeab4c498d671efb48cec781b8d8ea0274bb1ab7c99d2f7a960f5172c',
   ],
   [
     'Station inspector lane (172 cards)',
-    '9ae871e4bed1004b9c291f788cc2794c692879ff1a137c79f1acca7db5d33a6c',
+    'f22db850de9a51dc9bab09b9c8f5c096cf5ae99aac48cb3db9ce7f60ab67db3b',
   ],
   [
     'Station inspector lane with missing metrics (172 cards)',
-    'b7c6601c6ec4c0bef7917b634b85dc9302ad7d4f38486c88cbb810d164d5a583',
+    '96e8baaef81580b71f08f2fc5aeecc2310a21b443dcbe5faefe6df1938ef6974',
   ],
   [
     'Needs you inspector (30 queued requests)',
@@ -236,7 +236,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Decisions inspector (Demo factory decisions)',
-    '01bfd3a44b65a7f139358c0da0deeeed382f30ddd0749bc6ef490650d1b035cc',
+    '6edc818df6cbda8c7988f095aaa2a82c8b69eb7c4ce6fa861372b79b5792cfcb',
   ],
   [
     'Event inspector (reported event)',

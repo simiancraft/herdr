@@ -17,6 +17,21 @@ interface FactoryTotals {
   discrepancyCount: number;
 }
 
+/** Count open work once, including open cards awaiting a person. */
+export function overviewCounts(factory: Factory) {
+  const decisions = new Set(factory.stations.filter((s) => s.role === 'decision').map((s) => s.id));
+  let open = 0;
+  let review = 0;
+  let unknown = 0;
+  for (const card of factory.cards) {
+    if (card.trackerState === 'unknown') unknown++;
+    if (card.trackerState !== 'open') continue;
+    open++;
+    if (card.stationId !== null && decisions.has(card.stationId)) review++;
+  }
+  return { open, review, unknown };
+}
+
 export function factoryTotals(factory: Factory): FactoryTotals {
   let placedCards = 0;
   let boardOnlyCards = 0;
