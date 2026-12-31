@@ -216,7 +216,8 @@ describe('Top bar behavioral tests', () => {
     expect(collectText(decBtn)).toEqual([
       String(demoSnap.factories.reduce((sum, f) => sum + f.decisionCount, 0)),
     ]);
-    expect(collectText(narrowRoot)).toContain('SYSTEM');
+    const title = findById(narrowRoot, 'view-title');
+    expect(title && lastCallArg(title, 'accessibility_label')).toBe('SYSTEM');
 
     // Breadcrumb shortened: multi-crumb bar replaced by single truncating context text inside flexing left cluster
     expect(findById(narrowRoot, 'crumb-universe')).toBeNull();

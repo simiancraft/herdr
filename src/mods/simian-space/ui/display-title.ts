@@ -1,0 +1,73 @@
+import type { Color, NativeElement } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
+import { HEADING_FONT } from './tokens.ts';
+
+// Earth Orbiter Regular title artwork. GPUI can tint SVG masks without a local font install.
+// Each entry pairs a file stem with the ink width divided by its height.
+const titles = new Map<string, readonly [string, number]>([
+  ['UNIVERSE', ['universe', 8.278]],
+  ['GALAXY', ['galaxy', 6.3333]],
+  ['SYSTEM', ['system', 6.6]],
+  ['PLANET', ['planet', 6.0538]],
+  ['FACTORY', ['factory', 7.3408]],
+  ['AGENTS', ['agents', 6.2307]],
+  ['EVENTS', ['events', 6.0538]],
+  ['DEBUG', ['debug', 5.419]],
+  ['COMPONENTS', ['components', 11.2234]],
+  ['Simian Herdr UI', ['simian-herdr-ui', 15.1964]],
+  ['Accordion', ['accordion', 9.7634]],
+  ['Alert', ['alert', 4.9791]],
+  ['Avatar', ['avatar', 6.2066]],
+  ['Badge', ['badge', 5.1146]],
+  ['Breadcrumb', ['breadcrumb', 10.9271]],
+  ['Button', ['button', 6.6682]],
+  ['Card', ['card', 4.2009]],
+  ['Carousel', ['carousel', 8.381]],
+  ['Checkbox', ['checkbox', 8.9081]],
+  ['Collapsible', ['collapsible', 11.1652]],
+  ['Empty State', ['empty-state', 11.1928]],
+  ['Keyboard Hint', ['keyboard-hint', 13.2485]],
+  ['Label', ['label', 4.8371]],
+  ['Label Value', ['label-value', 10.2863]],
+  ['List Item', ['list-item', 9.1679]],
+  ['Meter', ['meter', 5.4244]],
+  ['Pagination', ['pagination', 10.7039]],
+  ['Panel', ['panel', 5.0015]],
+  ['Progress', ['progress', 8.6153]],
+  ['Radio', ['radio', 5.25]],
+  ['Rating', ['rating', 6.2812]],
+  ['Resizable', ['resizable', 9.0344]],
+  ['Scroll Area', ['scroll-area', 10.9226]],
+  ['Segmented Control', ['segmented-control', 18.0137]],
+  ['Separator', ['separator', 9.4167]],
+  ['Skeleton', ['skeleton', 8.4751]],
+  ['Slider', ['slider', 6.2374]],
+  ['Spinner', ['spinner', 7.5487]],
+  ['Stepper', ['stepper', 7.3318]],
+  ['Switch', ['switch', 6.4732]],
+  ['Tabs', ['tabs', 4.0837]],
+  ['Tag', ['tag', 3.0908]],
+  ['Timeline', ['timeline', 8.5282]],
+  ['Toggle', ['toggle', 6.3894]],
+  ['Toolbar', ['toolbar', 7.3259]],
+  ['Tooltip', ['tooltip', 7.553]],
+]);
+
+/** Fixed display titles keep their accessible names. New labels fall back to live text. */
+export function displayTitle(label: string, height: number, color: Color): NativeElement {
+  const asset = titles.get(label);
+  if (!asset)
+    return div()
+      .font_family(HEADING_FONT)
+      .text_size(height + 3)
+      .text_color(color)
+      .truncate()
+      .child(label);
+  const [slug, ratio] = asset;
+  return svg(`mods/simian-space/title-${slug}.svg`)
+    .accessibility_label(label)
+    .flex_none()
+    .w(Math.round(height * ratio))
+    .h(height)
+    .text_color(color);
+}

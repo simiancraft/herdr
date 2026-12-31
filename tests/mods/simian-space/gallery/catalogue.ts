@@ -92,6 +92,9 @@ const { segmentedProgress } = (await import(
 const { scrollArea } = (await import(
   '../../../../src/mods/simian-space/ui/scroll-area.ts'
 )) as unknown as { scrollArea: OptionsOnlyFn };
+const { displayTitle } = (await import(
+  '../../../../src/mods/simian-space/ui/display-title.ts'
+)) as unknown as { displayTitle: (label: string, height: number, color: string) => RecordedNode };
 const { sectionEyebrow } = (await import(
   '../../../../src/mods/simian-space/ui/section.ts'
 )) as unknown as {
@@ -1124,6 +1127,25 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             width: 240,
             contentZone: div().child('Wide horizontal track'),
           }),
+      },
+    ],
+  },
+  {
+    file: 'ui/display-title.ts',
+    tier: 'ui',
+    name: 'displayTitle',
+    variants: [
+      {
+        label: 'route',
+        render: (tokens) => displayTitle('UNIVERSE', 11, tokens.text ?? '#ffffff'),
+      },
+      {
+        label: 'component',
+        render: (tokens) => displayTitle('Accordion', 12, tokens.text ?? '#ffffff'),
+      },
+      {
+        label: 'fallback',
+        render: (tokens) => displayTitle('Custom title', 16, tokens.text ?? '#ffffff'),
       },
     ],
   },

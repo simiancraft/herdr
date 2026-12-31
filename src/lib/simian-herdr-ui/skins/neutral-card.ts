@@ -35,6 +35,7 @@ export function buildNeutralCardSkin(t: KitTokens): ComponentSkinParts {
         height: t.density.regular.rowH * 3,
         padding: t.space.s0,
         overflowHidden: true,
+        justifyContent: 'center',
         bg: t.colors.well,
       },
       densities: {

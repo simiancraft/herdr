@@ -155,7 +155,7 @@ function renderMetricReadout(t: UiTokens, options: LabelValueOptions): NativeEle
 
   const row = h_flex()
     .items_center()
-    .gap(SPACE.s4)
+    .gap(options.alignMetric ? SPACE.s6 : SPACE.s4)
     .text_size(TEXT_SIZE.body)
     .child(
       div()
@@ -165,7 +165,7 @@ function renderMetricReadout(t: UiTokens, options: LabelValueOptions): NativeEle
     )
     .child(
       div()
-        .when(options.alignMetric === true, (el) => el.min_w(SPACE.s24).text_right())
+        .when(options.alignMetric === true, (el) => el.min_w(SPACE.s20).text_right())
         .text_color(valueColor)
         .child(options.value ?? ''),
     )

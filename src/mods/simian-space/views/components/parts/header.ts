@@ -1,4 +1,4 @@
-import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { displayTitle } from '../../../ui/display-title.ts';
 /**
  * Live host, token, skin, density, and interaction diagnostic header for the Components screen.
  */
@@ -55,14 +55,7 @@ export function renderComponentsHeader(props: ComponentsHeaderProps): NativeElem
         .items_center()
         .gap(t.space.s8)
         .flex_wrap()
-        .child(
-          div()
-            .font_family(HEADING_FONT)
-            .text_size(t.fontSize.subject)
-            .font_weight(t.fontWeight.regular)
-            .text_color(t.colors.foreground)
-            .child('Simian Herdr UI'),
-        )
+        .child(displayTitle('Simian Herdr UI', 16, t.colors.foreground))
         .child(
           div()
             .text_size(t.fontSize.sm)
@@ -81,7 +74,7 @@ export function renderComponentsHeader(props: ComponentsHeaderProps): NativeElem
         .text_size(t.fontSize.xs)
         .text_color(tokenAudit.ok ? t.colors.muted : t.colors.danger)
         .child(
-          `host: ${platform} · theme: ${t.appearance} · ${tokenStatus} · ${vectorStatus} · ${motionStatus} · ${interactions ? `interactions: ${interactions.count}` : interactionStatus}`,
+          `host: ${platform} · ${t.appearance} · ${tokenStatus} · ${vectorStatus} · ${motionStatus} · ${interactions ? `interactions: ${interactions.count}` : interactionStatus}`,
         ),
     );
 }

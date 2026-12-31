@@ -36,6 +36,7 @@ export function card(t: KitTokens): ComponentSkinParts {
       base: {
         width: 'full',
         height: regular.rowH * 3,
+        justifyContent: 'center',
         padding: 0,
         overflowHidden: true,
         bg: c.well,

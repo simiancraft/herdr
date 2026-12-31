@@ -36,7 +36,7 @@ export const CARD_CATALOGUE_ENTRY: KitCatalogueEntry = {
               artSrc: 'mods/simian-space/galaxy.webp',
               artAlt: 'Sector spiral backdrop',
               title: 'Vega Relay',
-              subtitle: 'Core sector · 4 active nodes',
+              subtitle: 'Core · 4 active nodes',
               rows: [
                 { id: 'status', label: 'Status', value: 'Nominal' },
                 { id: 'throughput', label: 'Throughput', value: '1.8 GB/s' },
