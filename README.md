@@ -40,7 +40,7 @@ herdr-app do layout.switch '{"name":"simian-space"}'
 | Piece | Kind | What it does |
 |---|---|---|
 | [`simian-space`](mods/simian-space/RECIPE.md) | mod + layout | Maps connected machines as galaxies, spaces as systems, agents as planets, and helpers as moons; adds a read-only GitHub Projects v2 workflow view, fleet lists, and a three-column layout beside your terminals. |
-| [`simian-herdr-ui`](src/lib/simian-herdr-ui/catalogue.ts) | shared UI kit | Strict-TypeScript headless component kit for Herdr mods, with pure behaviors, a GPUI-kit adapter, tokens, motion, and typed skins. |
+| [`simian-herdr-ui`](docs/simian-herdr-ui.md) | shared UI kit | Strict-TypeScript headless component kit for Herdr mods, with pure behaviors, a GPUI-kit adapter, tokens, motion, and typed skins. |
 | [`sheet-pane-address`](mods/sheet-pane-address/RECIPE.md) | mod | Shows each terminal's `hc` address at the right edge of its pane header; click it to copy a one-line reference for another agent. Used in the `simian-space` layout's pane headers and works standalone. |
 
 ### Simian Space
@@ -54,7 +54,7 @@ Six views in one overlay or docked workspace column ([recipe](mods/simian-space/
 
 ### `simian-herdr-ui`
 
-A headless-first component kit under [`src/lib/simian-herdr-ui/`](src/lib/simian-herdr-ui/) built for Herdr's GPUI-kit runtime, with no mod-specific domain logic inside:
+A headless-first component kit under [`src/lib/simian-herdr-ui/`](src/lib/simian-herdr-ui/) built for Herdr's GPUI-kit runtime, with no mod-specific domain logic inside ([guide and catalogue](docs/simian-herdr-ui.md)):
 
 - **80 components and 246 scenes** across basics, text entry, layers and collections, and canvas and charts, rendered live in Simian Space's **Components** tab.
 - **Layered separation:** pure TypeScript `behaviors/` (tested without host imports), `definePrimitive` component registration, a GPUI-kit `adapter/`, design `tokens`, native transitions that honor reduced motion, and a typed `skins/` contract (shipping both a neutral headless fallback and the `simian-space` skin).
