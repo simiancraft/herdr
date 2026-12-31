@@ -21,6 +21,9 @@ export interface FetchBoardOptions {
   machine?: string | null;
   maxPages?: number;
   timeoutMs?: number;
+  summary?: boolean;
+  deadlineMs?: number;
+  current?: () => boolean;
   execFn?: ExecFn;
   isChecking?: () => boolean;
 }
@@ -131,15 +134,24 @@ const PROJECT_V2_SELECTION = `projectV2(number: $n) {
   }
 }`;
 
-const ORG_BOARD_QUERY = `query($owner: String!, $n: Int!, $after: String) {
-  organization(login: $owner) {
-    ${PROJECT_V2_SELECTION}
+const SUMMARY_SELECTION = `projectV2(number: $n) {
+  fields(first: 40) {
+    nodes { ... on ProjectV2SingleSelectField { name options { name } } }
   }
-}`;
-
-const USER_BOARD_QUERY = `query($owner: String!, $n: Int!, $after: String) {
-  user(login: $owner) {
-    ${PROJECT_V2_SELECTION}
+  items(first: 100, after: $after) {
+    totalCount
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      id
+      status: fieldValueByName(name: "Status") {
+        ... on ProjectV2ItemFieldSingleSelectValue { name }
+      }
+      content {
+        __typename
+        ... on Issue { state }
+        ... on PullRequest { state }
+      }
+    }
   }
 }`;
 
@@ -174,7 +186,12 @@ export async function fetchBoardPages(
   const execFn = options?.execFn ?? exec;
   const machine = options?.machine ?? null;
   const timeout = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const query = target.ownerType === 'org' ? ORG_BOARD_QUERY : USER_BOARD_QUERY;
+  const scope = target.ownerType === 'org' ? 'organization' : 'user';
+  const query = `query($owner: String!, $n: Int!, $after: String) {
+  ${scope}(login: $owner) {
+    ${options?.summary ? SUMMARY_SELECTION : PROJECT_V2_SELECTION}
+  }
+}`;
 
   const pages: unknown[] = [];
   const seenItemIds = new Set<string>();
@@ -196,13 +213,21 @@ export async function fetchBoardPages(
       args.push('-f', `after=${after}`);
     }
 
+    if (options?.current && !options.current()) throw new Error('Board read cancelled.');
+    const remaining =
+      options?.deadlineMs === undefined
+        ? timeout
+        : Math.min(timeout, options.deadlineMs - Date.now());
+    if (remaining <= 0) throw new Error('Board read timed out.');
     let result: ExecResult;
     try {
-      result = await execFn('gh', args, { on: machine, timeout });
+      result = await execFn('gh', args, { on: machine, timeout: remaining });
     } catch (error) {
       throw mapExecRejection(error, machine);
     }
 
+    if (options?.deadlineMs !== undefined && Date.now() >= options.deadlineMs)
+      throw new Error('Board read timed out.');
     const parsedJson = result.stdout.trim().length > 0 ? tryParseJson(result.stdout) : null;
 
     if (result.code !== 0) {
