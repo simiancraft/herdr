@@ -30,6 +30,7 @@ import {
 import { ComponentsController } from './runtime/components-controller.ts';
 import { DebugController } from './runtime/debug-controller.ts';
 import { Explorer } from './runtime/explorer.ts';
+import { FlowRecord } from './runtime/flow-record.ts';
 import { FocusController } from './runtime/focus-controller.ts';
 import { HistoryRecorder } from './runtime/history-recorder.ts';
 import { LiveFactories } from './runtime/live-factories.ts';
@@ -74,7 +75,10 @@ export default class SimianSpace extends View {
   private readonly snapshots = new SnapshotStore();
   private readonly pointer = new PointerClickTracker();
   private readonly handles = new ViewHandles();
-  private readonly agentsView = new AgentRosterView();
+  private readonly flow = new FlowRecord();
+  private readonly agentsView = new AgentRosterView((body, range, now) =>
+    this.flow.summary(body, range, now),
+  );
   private readonly worlds = new AgentWorlds();
   private readonly preview = new TerminalPreview();
   private readonly explorer = new Explorer(
@@ -253,6 +257,8 @@ export default class SimianSpace extends View {
         this.liveFactories.refresh(tickHost);
         if (!this.nav.demoMode) {
           const activeFactory = this.factoryLoader.snapshot().activeFactory;
+          if (this.snapshots.cachedLiveInput)
+            this.agentsView.recordingStarted(this.snapshots.nowMs);
           this.history.tick(
             this.snapshots.cachedLiveInput,
             this.liveFactories.factories ?? (activeFactory === null ? [] : [activeFactory]),
@@ -267,6 +273,14 @@ export default class SimianSpace extends View {
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
         if (!isWindowVisible()) return;
+        if (!this.nav.demoMode)
+          this.flow.tick(
+            this.snapshots.cachedLiveInput,
+            this.snapshots.cachedLiveSnapshot?.bodies ?? [],
+            this.snapshots.nowMs,
+            tickCx,
+          );
+        else this.flow.reset();
         this.focus.syncOwnership(tickCx);
         this.skies.flush(tickCx);
         if (this.showsWorlds()) this.worlds.flush(tickCx);
@@ -282,6 +296,7 @@ export default class SimianSpace extends View {
     this.clockTask = null;
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
+    this.flow.reset();
     this.history.close(cx, Date.now());
     this.skies.close();
     this.preview.close();
@@ -318,6 +333,7 @@ export default class SimianSpace extends View {
       this.liveFactories.factories,
       this.agentUsage,
     );
+    this.agentsView.observe(data.snapshot.mode === 'demo', this.snapshots.nowMs);
     return this.nav.camera.tab === 'agents'
       ? {
           ...data,
@@ -482,6 +498,7 @@ export default class SimianSpace extends View {
       handles: this.handles,
       snapshots: this.snapshots,
       explorer: this.explorer,
+      agentsView: this.agentsView,
       inspectorHandlers: this.handlers.inspector,
     });
     const inspectorMs = hudEnabled ? Date.now() - inspT0 : 0;

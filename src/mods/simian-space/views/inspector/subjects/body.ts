@@ -66,6 +66,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
   const body: NativeElement[] = [
     ...(props.pictures ? [bodySystem(props, planet, parent, moons, props.pictures)] : []),
     renderStatusSection(props, planet),
+    ...(props.flow ? [props.flow(planet)] : []),
     separator(t),
     renderIdentitySection(props, planet, measurements),
   ];

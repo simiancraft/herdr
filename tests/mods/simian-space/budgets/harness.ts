@@ -831,6 +831,26 @@ export function renderLiveWorkspace(
   });
 }
 
+const { readout } = await importMod<{
+  readout: (
+    tokens: typeof t,
+    summary: ReturnType<typeof demoFlow>,
+    id: string,
+    style: string,
+    change: typeof noop,
+  ) => RecordedNode;
+}>('views/flow/readouts.ts');
+
+import { demoFlow } from '../../../../src/mods/simian-space/model/flow/demo.ts';
+export function budgetFlow(body: { id: string }, style: 'detail' | 'cell' | 'card') {
+  return readout(
+    t,
+    demoFlow('planet-arch', '30m', LIST_NOW_MS),
+    `flow-${style}-${body.id}`,
+    style,
+    noop,
+  );
+}
 export function renderInspectorScene(
   fixture: { snapshot: SimianSpaceSnapshot; index: SnapshotIndex },
   selection: SelectionTarget,
@@ -839,6 +859,7 @@ export function renderInspectorScene(
   const mode = opts?.mode ?? 'demo';
   const nowMs = opts?.nowMs ?? LIST_NOW_MS;
   return renderInspector({
+    flow: (body: Body) => budgetFlow(body, 'detail'),
     t,
     // Measure the populated orbit at a fixed instant, using the production picture renderer.
     pictures: {

@@ -26,6 +26,7 @@ import { shellModePresentation } from '../../../../src/mods/simian-space/model/m
 import { makeFakeInputState } from '../kit-standin.ts';
 import {
   type BudgetRow,
+  budgetFlow,
   demoFixture,
   evPres,
   FACTORY_HANDLERS,
@@ -500,10 +501,10 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agent inspector (blocked planet with 3 moons)',
     scene: 'Live fleet Space 0 root planet with 3 pictured helper moons, request, cwd, and actions',
-    measuredElements: 84,
-    ceilingElements: 93,
-    measuredHostCalls: 553,
-    ceilingHostCalls: 609,
+    measuredElements: 131,
+    ceilingElements: 145,
+    measuredHostCalls: 876,
+    ceilingHostCalls: 964,
     virtualViewport: null,
     render: () =>
       renderInspectorScene(
@@ -515,10 +516,10 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agent inspector (moon with parent link)',
     scene: 'Live fleet Space 0 pictured helper moon with a parent planet link',
-    measuredElements: 59,
-    ceilingElements: 65,
-    measuredHostCalls: 391,
-    ceilingHostCalls: 431,
+    measuredElements: 106,
+    ceilingElements: 117,
+    measuredHostCalls: 714,
+    ceilingHostCalls: 786,
     virtualViewport: null,
     render: () =>
       renderInspectorScene(
@@ -635,6 +636,7 @@ function agentsScene(layout: AgentRosterView['layout'], canvasWidth: number) {
   const agentsView = new AgentRosterView();
   agentsView.layout = layout;
   const shared = {
+    flow: budgetFlow,
     t,
     index: scaledLists.index,
     selection: { kind: 'none' as const },
@@ -665,40 +667,40 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agents tab wide (1280px, 48 rows)',
     scene: '48 synthetic bodies (30 blocked, 18 working, 3 pinned), virtualized 760px + 2 overscan',
-    measuredElements: 458,
-    ceilingElements: 504,
-    measuredHostCalls: 2568,
-    ceilingHostCalls: 2825,
+    measuredElements: 593,
+    ceilingElements: 653,
+    measuredHostCalls: 3395,
+    ceilingHostCalls: 3735,
     virtualViewport: LIST_VIEWPORT,
     render: () => agentsScene('list', 1280),
   },
   {
     name: 'Agents tab compact (760px, 48 rows)',
     scene: '48 synthetic bodies at compact 760px width, virtualized 760px + 2 overscan',
-    measuredElements: 194,
-    ceilingElements: 214,
-    measuredHostCalls: 1237,
-    ceilingHostCalls: 1361,
+    measuredElements: 324,
+    ceilingElements: 357,
+    measuredHostCalls: 2014,
+    ceilingHostCalls: 2216,
     virtualViewport: LIST_VIEWPORT,
     render: () => agentsScene('list', 760),
   },
   {
     name: 'Agents tab tiles (1280px, 48 rows)',
     scene: '48 synthetic bodies, 4 columns by 3 rows, only one page mounted',
-    measuredElements: 295,
-    ceilingElements: 325,
-    measuredHostCalls: 1806,
-    ceilingHostCalls: 1987,
+    measuredElements: 436,
+    ceilingElements: 480,
+    measuredHostCalls: 2671,
+    ceilingHostCalls: 2939,
     virtualViewport: null,
     render: () => agentsScene('tiles', 1280),
   },
   {
     name: 'Agents tab combined (1280px, 48 rows)',
     scene: '48 synthetic bodies, first carousel page and virtualized 500px list + 2 overscan',
-    measuredElements: 455,
-    ceilingElements: 501,
-    measuredHostCalls: 2608,
-    ceilingHostCalls: 2869,
+    measuredElements: 598,
+    ceilingElements: 658,
+    measuredHostCalls: 3484,
+    ceilingHostCalls: 3833,
     virtualViewport: { height: 500, overscan: 2 },
     render: () => agentsScene('combined', 1280),
   },

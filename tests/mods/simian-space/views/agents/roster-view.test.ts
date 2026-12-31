@@ -110,3 +110,29 @@ test('tiles and list switch independently of sorting, retain provider marks, and
   const still = findById(muted, 'agent-orbit-moon-schema');
   expect(still && lastCallArg(still, 'spin')).toBeUndefined();
 });
+
+test('flow sorts observed totals in either direction and keeps missing history last', () => {
+  const view = new AgentRosterView();
+  view.observe(true, 1800000000000);
+  for (const key of ['turns', 'waiting'] as const) {
+    for (const sign of [-1, 1]) {
+      view.sort(key);
+      const values = view.project(indexSnapshot(demo)).orderedBodies.map((body) => {
+        const data = view.flow(body);
+        return key === 'turns' ? data.finishedTurns : data.waitingSeconds;
+      });
+      expect(values.at(-1)).toBeNull();
+      expect(values).toEqual(
+        [...values].sort((a, b) =>
+          a === null ? Number(b !== null) : b === null ? -1 : sign * (a - b),
+        ),
+      );
+    }
+  }
+  view.activate('14d', null);
+  expect(view.range).toBe('14d');
+  view.observe(false, 1800000000000);
+  const first = bodies[0];
+  if (!first) throw new Error('Missing test body');
+  expect(view.flow(first).finishedTurns).toBeNull();
+});

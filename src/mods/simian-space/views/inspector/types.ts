@@ -1,7 +1,7 @@
 /** Shared domain view contracts and row caps for the Inspector panel. */
 
 import type { InputState, ScrollHandle, VirtualListScrollHandle } from 'gpui-base';
-import type { Context } from 'gpui-kit';
+import type { Context, NativeElement } from 'gpui-kit';
 import type { ActionAvailability, BodyActionSet } from '../../model/actions.ts';
 import type { StationExitStepKind } from '../../model/factory/layout.ts';
 import type { FamilySummary } from '../../model/family.ts';
@@ -52,6 +52,7 @@ interface InspectorHandlers {
 }
 
 export interface InspectorProps {
+  flow?: ((body: Body) => NativeElement) | undefined;
   pictures?: import('../../bodies/close-orbit.ts').SystemPictures | undefined;
   t: UiTokens;
   snapshot: SimianSpaceSnapshot;

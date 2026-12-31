@@ -40,6 +40,7 @@ export const AGENT_ROW_HEIGHT: Record<AgentRowLayout, number> = {
 };
 
 export interface AgentRowProps {
+  flow?: ((body: Body, style: 'cell' | 'card') => NativeElement) | undefined;
   readonly t: UiTokens;
   readonly body: Body;
   readonly world: ReturnType<NonNullable<PortraitSource>['lookup']> | undefined;
@@ -63,6 +64,15 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
   const loc = describeBodyLocation(body, placedSystem);
 
   const name = renderAgentNameCell(t, body, loc, selected, isCard);
+  if (props.flow && !isCard)
+    name.child(
+      div()
+        .truncate()
+        .text_color(t.textMuted)
+        .text_size(TEXT_SIZE.caption)
+        .tooltip(loc.inline)
+        .child(body.systemName),
+    );
   const badge = renderAgentStatusCell(t, body, hostUnavailable, nowMs);
   const now = renderAgentNowCell(t, body, isCard);
   const blockedBar = !selected && body.status === 'blocked';
@@ -107,7 +117,12 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
           .child(now),
       );
     }
-    return listItem(t, { ...rowOptions, gap: SPACE.s8, titleZone: thumb, cellZones: [info] });
+    return listItem(t, {
+      ...rowOptions,
+      gap: SPACE.s8,
+      titleZone: thumb,
+      cellZones: props.flow && !props.stacked ? [info, props.flow(body, 'cell')] : [info],
+    });
   }
 
   const provider = h_flex()
@@ -144,7 +159,7 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
   const cellZones: NativeElement[] = [
     name,
     provider,
-    renderAgentLocationCell(t, body.id, loc),
+    ...(props.flow ? [] : [renderAgentLocationCell(t, body.id, loc)]),
     badge,
   ];
   if (props.showContextCol) {
@@ -154,6 +169,7 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
         .child(contextMeter(t, body.contextUsed, body.contextCapacity, true)),
     );
   }
+  if (props.flow) cellZones.push(props.flow(body, 'cell'));
   cellZones.push(now);
 
   return listItem(t, {
