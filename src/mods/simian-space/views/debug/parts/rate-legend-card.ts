@@ -1,3 +1,4 @@
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 /**
  * Miniature token-rate comparison legend card (`Active`, `Idle`, or `Not reported`)
  * built on `ui/card.ts` for the Debug orbital stage.
@@ -43,7 +44,11 @@ export function renderRateLegendCard(t: UiTokens, options: RateLegendCardOptions
     gap: 'tiny',
     headerZone: div().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.text).child(title),
     contentZone: renderLegendStage(t, kind, orbitSpinSvg, reducedMotion),
-    footerZone: div().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(subtitle),
+    footerZone: div()
+      .font_family(HEADING_FONT)
+      .text_size(TEXT_SIZE.mini)
+      .text_color(t.textDim)
+      .child(subtitle),
   });
 }
 

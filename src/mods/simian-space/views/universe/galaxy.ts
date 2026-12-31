@@ -1,5 +1,6 @@
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { formatMachineSummary } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { emptyState } from '../../ui/empty.ts';
@@ -54,11 +55,16 @@ function buildUniverseScene(
     titleZone: div()
       .flex_1()
       .min_w(SPACE.s0)
+      .font_family(HEADING_FONT)
       .text_size(TEXT_SIZE.displaySm)
       .text_color(t.text)
       .truncate()
       .child(title),
-    detailZone: div().text_size(TEXT_SIZE.lead).text_color(t.textMuted).child(detail),
+    detailZone: div()
+      .font_family(HEADING_FONT)
+      .text_size(TEXT_SIZE.lead)
+      .text_color(t.textMuted)
+      .child(detail),
     contentZones:
       cardZones.length > 0
         ? cardZones

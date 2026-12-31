@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+
 import { applyKeyboardFocusMark } from './focus.ts';
 import { tailLine } from './text.ts';
 import type { UiTokens } from './tokens.ts';
@@ -15,6 +16,7 @@ export type LabelValueTone =
 export type LabelValueTruncate = 'end' | 'start';
 
 export interface LabelValueOptions {
+  alignMetric?: boolean | undefined;
   variant?: LabelValueVariant | undefined;
   density?: LabelValueDensity | undefined;
   label: string;
@@ -157,12 +159,13 @@ function renderMetricReadout(t: UiTokens, options: LabelValueOptions): NativeEle
     .text_size(TEXT_SIZE.body)
     .child(
       div()
+        .when(options.alignMetric === true, (el) => el.w(SPACE.s14).text_center())
         .text_color(glyphColor)
         .child(options.glyph ?? ''),
     )
     .child(
       div()
-        .font_semibold()
+        .when(options.alignMetric === true, (el) => el.min_w(SPACE.s24).text_right())
         .text_color(valueColor)
         .child(options.value ?? ''),
     )

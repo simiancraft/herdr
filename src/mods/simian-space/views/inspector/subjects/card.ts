@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { actionTooltip } from '../../../model/actions.ts';
 import { ICONS } from '../../../model/assets.ts';
 import {
@@ -75,7 +76,11 @@ export function renderCardInspector(
         .gap(SPACE.s5)
         .child(sectionEyebrow(props.t, 'Latest Evidence'))
         .child(
-          div().text_size(TEXT_SIZE.lead).text_color(props.t.textMuted).child(card.latestEvidence),
+          div()
+            .font_family(HEADING_FONT)
+            .text_size(TEXT_SIZE.lead)
+            .text_color(props.t.textMuted)
+            .child(card.latestEvidence),
         ),
     );
   }
@@ -147,7 +152,14 @@ function renderCardStatusSection(
 
   return v_flex()
     .gap(SPACE.s7)
-    .child(div().text_size(TEXT_SIZE.titleXs).font_semibold().text_color(t.text).child(card.title))
+    .child(
+      div()
+        .font_family(HEADING_FONT)
+        .text_size(TEXT_SIZE.titleXs)
+        .font_semibold()
+        .text_color(t.text)
+        .child(card.title),
+    )
     .child(labelValue(t, { label: 'Station', value: stationLabel, muted: card.stationId === null }))
     .child(labelValue(t, { label: 'Tracker state', value: TRACKER_STATE_LABEL[card.trackerState] }))
     .child(labelValue(t, { label: 'Kind', value: kindValue, muted: card.kind === 'unknown' }))

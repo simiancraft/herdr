@@ -2,7 +2,7 @@ import { v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { UiTokens } from './tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from './tokens.ts';
+import { HEADING_FONT, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
 export type EmptyVariant = 'card' | 'box' | 'panel' | 'inline' | 'block';
 
@@ -98,7 +98,7 @@ export function emptyState(t: UiTokens, options: EmptyStateOptions): NativeEleme
       titleEl = titleEl.text_color(toneColor);
       if (variantSpec.useCardTitleSize) titleEl = titleEl.font_semibold();
     }
-    root = root.child(titleEl.child(options.title));
+    root = root.child(titleEl.font_family(HEADING_FONT).child(options.title));
   }
 
   if (options.description !== undefined && options.description.length > 0) {

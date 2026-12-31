@@ -1,3 +1,4 @@
+import { HEADING_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
 /**
  * Chassis for the Debug screen: owns flat branching on `state.section` and wires
  * named zones into `debugScreenLayout`.
@@ -114,6 +115,7 @@ function renderDebugHeader(
     .when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX))
     .child(
       div()
+        .font_family(HEADING_FONT)
         .text_size(TEXT_SIZE.titleSm)
         .font_semibold()
         .text_color(t.text)

@@ -23,6 +23,7 @@ import { buildNeutralLabelSkin } from './neutral-label.ts';
 import { buildNeutralLabelValueSkin } from './neutral-label-value.ts';
 import { buildNeutralMeterSkin } from './neutral-meter.ts';
 import { buildNeutralPaginationSkin } from './neutral-pagination.ts';
+import { buildNeutralPanelSkin } from './neutral-panel.ts';
 import { buildNeutralProgressSkin } from './neutral-progress.ts';
 import { buildNeutralRadioSkin } from './neutral-radio.ts';
 import { buildNeutralRatingSkin } from './neutral-rating.ts';
@@ -33,8 +34,10 @@ import { buildNeutralSkeletonSkin } from './neutral-skeleton.ts';
 import { buildNeutralSliderSkin } from './neutral-slider.ts';
 import { buildNeutralSpinnerSkin } from './neutral-spinner.ts';
 import { buildNeutralTabsSkin } from './neutral-tabs.ts';
+import { buildNeutralTagSkin } from './neutral-tag.ts';
 import { buildNeutralToggleSkin } from './neutral-toggle.ts';
 import { buildNeutralToolbarSkin } from './neutral-toolbar.ts';
+import { buildNeutralTooltipSkin } from './neutral-tooltip.ts';
 import type { KitTokens } from './tokens.ts';
 
 export const NEUTRAL_SKIN: KitSkin = defineSkin({
@@ -59,6 +62,8 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     toolbar: buildNeutralToolbarSkin,
     label: buildNeutralLabelSkin,
     badge: buildNeutralBadgeSkin,
+    tag: buildNeutralTagSkin,
+    panel: buildNeutralPanelSkin,
     'label-value': buildNeutralLabelValueSkin,
     breadcrumb: buildNeutralBreadcrumbSkin,
     alert: buildNeutralAlertSkin,
@@ -67,6 +72,7 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     spinner: buildNeutralSpinnerSkin,
     'keyboard-hint': buildNeutralKeyboardHintSkin,
     'scroll-area': buildNeutralScrollAreaSkin,
+    tooltip: buildNeutralTooltipSkin,
   },
   fallback: buildNeutralFallbackSkin,
 });

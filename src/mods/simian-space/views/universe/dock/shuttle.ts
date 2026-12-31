@@ -1,5 +1,6 @@
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { formatAgeLabel } from '../../../model/format/time.ts';
 import type { ExchangeItem } from '../../../model/types.ts';
 import { card } from '../../../ui/card.ts';
@@ -70,6 +71,7 @@ function renderInlineShuttleLink(
     onClick: (cx) => handlers.onSelectExchange(ex.id, cx),
     itemZones: [
       div()
+        .font_family(HEADING_FONT)
         .text_size(TEXT_SIZE.lead)
         .text_color(t.cyanMuted)
         .child(reverse ? '◁ · ·' : '· · ▷'),

@@ -1,3 +1,4 @@
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 /**
  * Live host, token, skin, density, and interaction diagnostic header for the Components screen.
  */
@@ -56,6 +57,7 @@ export function renderComponentsHeader(props: ComponentsHeaderProps): NativeElem
         .flex_wrap()
         .child(
           div()
+            .font_family(HEADING_FONT)
             .text_size(t.fontSize.subject)
             .font_weight(t.fontWeight.regular)
             .text_color(t.colors.foreground)

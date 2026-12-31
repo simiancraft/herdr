@@ -1,3 +1,4 @@
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 /**
  * Board URL and machine selector form for live GitHub Projects v2 loading.
  * Bounded strictly between the top and bottom bars: header and Save/Cancel actions
@@ -39,6 +40,7 @@ export function renderBoardConfigForm(
   const budget = computeBoardConfigLayout(canvasHeight);
 
   const headerZone = div()
+    .font_family(HEADING_FONT)
     .text_size(TEXT_SIZE.titleSm)
     .font_semibold()
     .text_color(t.text)

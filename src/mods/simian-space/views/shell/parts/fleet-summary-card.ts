@@ -46,10 +46,11 @@ export function renderFleetSummaryCard(
   const tabItems = navItems.map((item) => toNavTabItem(props, item, focusedId));
 
   const metricsStack = v_flex()
-    .gap(narrowWindow ? SPACE.s4 : SPACE.s6)
+    .gap(narrowWindow ? SPACE.s6 : SPACE.s8)
     .child(
       labelValue(t, {
         variant: 'metric',
+        alignMetric: true,
         glyph: '◎',
         value: String(connectedMachines.length),
         label: machineCountLabel,
@@ -59,6 +60,7 @@ export function renderFleetSummaryCard(
     .child(
       labelValue(t, {
         variant: 'metric',
+        alignMetric: true,
         glyph: '◈',
         value: String(workingTotal),
         label: workingTotal === 1 ? 'working agent' : 'working agents',
@@ -70,6 +72,7 @@ export function renderFleetSummaryCard(
     .child(
       labelValue(t, {
         variant: 'metric',
+        alignMetric: true,
         glyph: '!',
         value: String(attentionTotal),
         label: attentionTotal === 1 ? 'needs you' : 'need you',

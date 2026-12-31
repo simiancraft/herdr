@@ -21,6 +21,7 @@ import { LABEL_CATALOGUE_ENTRY } from './components/label/scene.ts';
 import { LABEL_VALUE_CATALOGUE_ENTRY } from './components/label-value/scene.ts';
 import { METER_CATALOGUE_ENTRY } from './components/meter/scene.ts';
 import { PAGINATION_CATALOGUE_ENTRY } from './components/pagination/scene.ts';
+import { PANEL_CATALOGUE_ENTRY } from './components/panel/scene.ts';
 import { PROGRESS_CATALOGUE_ENTRY } from './components/progress/scene.ts';
 import { RADIO_CATALOGUE_ENTRY } from './components/radio/scene.ts';
 import { RATING_CATALOGUE_ENTRY } from './components/rating/scene.ts';
@@ -33,8 +34,10 @@ import { SLIDER_CATALOGUE_ENTRY } from './components/slider/scene.ts';
 import { SPINNER_CATALOGUE_ENTRY } from './components/spinner/scene.ts';
 import { SWITCH_CATALOGUE_ENTRY } from './components/switch/scene.ts';
 import { TABS_CATALOGUE_ENTRY } from './components/tabs/scene.ts';
+import { TAG_CATALOGUE_ENTRY } from './components/tag/scene.ts';
 import { TOGGLE_CATALOGUE_ENTRY } from './components/toggle/scene.ts';
 import { TOOLBAR_CATALOGUE_ENTRY } from './components/toolbar/scene.ts';
+import { TOOLTIP_CATALOGUE_ENTRY } from './components/tooltip/scene.ts';
 
 export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   BUTTON_CATALOGUE_ENTRY,
@@ -56,6 +59,8 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   TOOLBAR_CATALOGUE_ENTRY,
   LABEL_CATALOGUE_ENTRY,
   BADGE_CATALOGUE_ENTRY,
+  TAG_CATALOGUE_ENTRY,
+  PANEL_CATALOGUE_ENTRY,
   LABEL_VALUE_CATALOGUE_ENTRY,
   BREADCRUMB_CATALOGUE_ENTRY,
   ALERT_CATALOGUE_ENTRY,
@@ -64,6 +69,7 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   SPINNER_CATALOGUE_ENTRY,
   KEYBOARD_HINT_CATALOGUE_ENTRY,
   SCROLL_AREA_CATALOGUE_ENTRY,
+  TOOLTIP_CATALOGUE_ENTRY,
 ];
 
 export const KIT_CATALOGUE_BY_ID: ReadonlyMap<string, KitCatalogueEntry> = new Map(

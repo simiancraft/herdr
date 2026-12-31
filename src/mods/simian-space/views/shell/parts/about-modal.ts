@@ -1,3 +1,4 @@
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 /**
  * About Simian Space modal content composed inside the domain-free `ui/dialog.ts` primitive.
  * Presents the Simiancraft signature link and the three external destination rows (GitHub, X,
@@ -143,6 +144,7 @@ function renderSignatureRow(
   const bylineZone = h_flex()
     .flex_wrap()
     .items_baseline()
+    .font_family(HEADING_FONT)
     .text_size(TEXT_SIZE.lead)
     .child(div().text_color(t.textMuted).child(ABOUT_BYLINE_PREFIX))
     .child(div().text_color(t.text).font_medium().child(ABOUT_BYLINE_BRAND));
@@ -215,7 +217,14 @@ function renderLinkRow(
         .justify_center()
         .child(svg(link.icon).size(ICON_SIZE.xl).flex_none().text_color(t.textMuted)),
     )
-    .child(div().flex_none().text_size(TEXT_SIZE.lead).text_color(t.text).child(link.label));
+    .child(
+      div()
+        .flex_none()
+        .font_family(HEADING_FONT)
+        .text_size(TEXT_SIZE.lead)
+        .text_color(t.text)
+        .child(link.label),
+    );
 
   if (detailText !== null) {
     row.child(
