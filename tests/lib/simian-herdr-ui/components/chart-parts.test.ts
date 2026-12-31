@@ -1,19 +1,27 @@
 import { describe, expect, test } from 'bun:test';
+import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import { setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
 const {
+  ALL_ARROW_STEPS,
+  buildSeriesRows,
   chartDimension,
   chartIndex,
   chartPlotBox,
   createChartMemo,
+  describeActiveDatum,
   describeChart,
   formatChartNumber,
   gapShapes,
+  handleChartDatumKey,
   handleChartReadingKey,
   pickEvenly,
+  pickSpread,
   polylineShapes,
+  renderChartHeader,
+  SIDEWAYS_STEPS,
 } = await import('../../../../src/lib/simian-herdr-ui/components/chart-parts.ts');
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
 
@@ -47,6 +55,9 @@ describe('components/chart-parts', () => {
       expect([picked[0], picked[picked.length - 1]]).toEqual([0, 12]);
     }
     expect(pickEvenly(items, 0)).toEqual([0, 12]);
+    expect(pickSpread(items, 13)).toBe(items);
+    expect(pickSpread(items, 8)).toEqual([0, 2, 3, 5, 7, 9, 10, 12]);
+    expect(pickSpread(items, 1)).toEqual([0, 12]);
   });
 
   test('keys move the reading, and Escape is left alone when nothing is read', () => {
@@ -79,6 +90,50 @@ describe('components/chart-parts', () => {
     expect(moves.length).toBe(5);
   });
 
+  test('arrows step along a row or all around, and the event stops before the move', () => {
+    const seen: unknown[] = [];
+    const press = (key: string, active: boolean, steps: typeof SIDEWAYS_STEPS): unknown[] => {
+      seen.length = 0;
+      const note = (name: string) => (details: unknown) => seen.push(name, details) > 0;
+      handleChartDatumKey({ key, stopPropagation: () => seen.push('stop') }, active, steps, {
+        step: (delta, details) => seen.push(delta, details) > 0,
+        first: note('first'),
+        last: note('last'),
+        clear: note('clear'),
+      });
+      return [...seen];
+    };
+    const by = (reason: string) => ({ reason, source: 'keyboard' });
+    expect(press('ArrowRight', false, SIDEWAYS_STEPS)).toEqual(['stop', 1, by('arrow-key')]);
+    expect(press('ArrowUp', false, ALL_ARROW_STEPS)).toEqual(['stop', -1, by('arrow-key')]);
+    expect(press('ArrowUp', false, SIDEWAYS_STEPS)).toEqual([]);
+    expect(press('Home', false, SIDEWAYS_STEPS)).toEqual(['stop', 'first', by('home-key')]);
+    expect(press('End', false, SIDEWAYS_STEPS)).toEqual(['stop', 'last', by('end-key')]);
+    expect(press('Escape', true, SIDEWAYS_STEPS)).toEqual(['stop', 'clear', by('escape-key')]);
+    expect(press('Escape', false, SIDEWAYS_STEPS)).toEqual([]);
+  });
+
+  test('a tooltip row without a known value stays null', () => {
+    const series = [0, 1, 2].map((seriesIndex) => ({
+      id: `s${seriesIndex}`,
+      label: `S${seriesIndex}`,
+      seriesIndex,
+      colorKey: 'series1' as const,
+      marker: 'x',
+    }));
+    const values = [1.5, Number.NaN, undefined];
+    const rows = buildSeriesRows(series, (index) => values[index], 'ms', formatChartNumber);
+    expect(rows.map(({ value }) => value)).toEqual(['1.5', null, null]);
+    expect(rows[0]).toMatchObject({ id: 's0', label: 'S0', unit: 'ms', marker: 'x' });
+  });
+
+  test('has a header only with a title or a subtitle', () => {
+    const tokens = resolveKitTokens();
+    expect(renderChartHeader('c', undefined, '', tokens)).toBeNull();
+    const header = renderChartHeader('c', '', 'Under', tokens) as unknown as InspectableNode;
+    expect(header.childNodes.map(({ idName }) => idName)).toEqual(['c-subtitle']);
+  });
+
   test('keeps a value until something in its key changes', () => {
     const keep = createChartMemo<{ readonly n: number }>();
     let built = 0;
@@ -93,6 +148,11 @@ describe('components/chart-parts', () => {
   test('speaks a chart and writes plain numbers', () => {
     expect(describeChart('Level', 1, ['line', 'lines'])).toBe('Level, 1 line');
     expect(describeChart('Level', 0, ['line', 'lines'], 'at 3: 4')).toBe('Level, 0 lines, at 3: 4');
+    expect(describeActiveDatum('slice', 'North')).toBe('active slice North');
+    expect([undefined, ''].map((label) => describeActiveDatum('slice', label))).toEqual([
+      undefined,
+      undefined,
+    ]);
     expect([3, 0.1 + 0.2, -1.005, 12.345].map(formatChartNumber)).toEqual([
       '3',
       '0.3',

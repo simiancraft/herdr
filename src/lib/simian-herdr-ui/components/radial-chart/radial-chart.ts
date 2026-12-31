@@ -30,7 +30,7 @@ import {
   type PrimitiveBaseOptions,
 } from '../../define-primitive.ts';
 import type { KitDensity } from '../../skins/contract.ts';
-import { HEADING_FONT, type KitTokens, READOUT_FONT } from '../../skins/tokens.ts';
+import { type KitTokens, READOUT_FONT } from '../../skins/tokens.ts';
 import {
   type ChangeDetails,
   type ChangeDispatchOptions,
@@ -38,6 +38,17 @@ import {
   createChangeDetails,
   createController,
 } from '../../store.ts';
+import {
+  ALL_ARROW_STEPS,
+  chartDimension,
+  chartIndex,
+  describeActiveDatum,
+  describeChart,
+  formatChartNumber,
+  handleChartDatumKey,
+  renderChartHeader,
+  renderLegendKey,
+} from '../chart-parts.ts';
 import { type ChartTooltipSeriesRow, renderChartTooltip } from '../chart-tooltip/chart-tooltip.ts';
 
 export type RadialChartSweep = 'full' | 'gauge';
@@ -141,7 +152,7 @@ const GAUGE_SWEEP_ANGLE = Math.PI * 1.5;
 const TRACK_FILL_OPACITY = 0.35;
 const ACTIVE_FILL_OPACITY = 0.94;
 const MUTED_FILL_OPACITY = 0.45;
-const LEGEND_SWATCH_SIZE = 10;
+const LEGEND_SWATCH = { width: 10, height: 10 } as const;
 const DEFAULT_EMPTY_LABEL = 'No radial rings';
 
 export const radialChartPrimitive = definePrimitive({
@@ -169,13 +180,13 @@ export const radialChartPrimitive = definePrimitive({
   state: (options: RadialChartOptions): RadialChartStoreState => {
     const slice = buildRadialChartSlice(options);
     const initialActive = slice.hasData
-      ? normalizeRingIndex(
+      ? chartIndex(
           options.activeRingIndex ?? options.defaultActiveRingIndex ?? null,
           slice.ringCount,
         )
       : null;
     const resetTarget = slice.hasData
-      ? normalizeRingIndex(options.defaultActiveRingIndex ?? null, slice.ringCount)
+      ? chartIndex(options.defaultActiveRingIndex ?? null, slice.ringCount)
       : null;
     return {
       ...slice,
@@ -190,14 +201,14 @@ export const radialChartPrimitive = definePrimitive({
     const slice = buildRadialChartSlice(options);
     const rawActive =
       options.activeRingIndex !== undefined ? options.activeRingIndex : current.activeRingIndex;
-    const nextActive = slice.hasData ? normalizeRingIndex(rawActive, slice.ringCount) : null;
+    const nextActive = slice.hasData ? chartIndex(rawActive, slice.ringCount) : null;
     return {
       ...slice,
       activeRingIndex: nextActive,
       ...(options.defaultActiveRingIndex !== undefined
         ? {
             initialActiveRingIndex: slice.hasData
-              ? normalizeRingIndex(options.defaultActiveRingIndex, slice.ringCount)
+              ? chartIndex(options.defaultActiveRingIndex, slice.ringCount)
               : null,
           }
         : {}),
@@ -210,7 +221,7 @@ export const radialChartPrimitive = definePrimitive({
       fallbackReason: RadialChartChangeReason = 'imperative',
     ): boolean => {
       const s = context.store.get();
-      const clamped = s.hasData ? normalizeRingIndex(rawNext, s.ringCount) : null;
+      const clamped = s.hasData ? chartIndex(rawNext, s.ringCount) : null;
       if (clamped === s.activeRingIndex) {
         return false;
       }
@@ -306,7 +317,15 @@ export const radialChartPrimitive = definePrimitive({
         ...(s.activeRingIndex !== null ? { 'data-active-ring': String(s.activeRingIndex) } : {}),
       }),
       on: {
-        keyDown: (event, { state, api }) => handleRadialChartKeyDown(event, state, api),
+        keyDown: (event, { state, api }) => {
+          if (!state.hasData) return;
+          handleChartDatumKey(event, state.activeRingIndex !== null, ALL_ARROW_STEPS, {
+            step: api.stepActiveRing,
+            first: api.selectFirstRing,
+            last: api.selectLastRing,
+            clear: api.clearActiveRing,
+          });
+        },
         pointerMove: (event, { api }) => {
           if (event.localX !== undefined && event.localY !== undefined) {
             api.selectRingFromPointer(event.localX, event.localY, 'pointer-move');
@@ -399,7 +418,7 @@ export function renderRadialChart(
     density,
   };
 
-  const headerNode = buildChartHeaderNode(options.id, options.title, options.subtitle, tokens);
+  const headerNode = renderChartHeader(options.id, options.title, options.subtitle, tokens);
 
   if (!state.hasData) {
     const emptyNode = renderPart({
@@ -512,13 +531,13 @@ export function renderRadialChart(
 }
 
 function buildRadialChartSlice(options: RadialChartOptions) {
-  const size = normalizeDimension(options.size, DEFAULT_CHART_SIZE, MIN_CHART_SIZE);
-  const ringThickness = normalizeDimension(
+  const size = chartDimension(options.size, DEFAULT_CHART_SIZE, MIN_CHART_SIZE);
+  const ringThickness = chartDimension(
     options.ringThickness,
     DEFAULT_RING_THICKNESS,
     MIN_RING_THICKNESS,
   );
-  const ringGap = normalizeNonNegative(options.ringGap, DEFAULT_RING_GAP);
+  const ringGap = chartDimension(options.ringGap, DEFAULT_RING_GAP, 0);
   const sweep: RadialChartSweep = options.sweep === 'gauge' ? 'gauge' : 'full';
   const hasData = hasRadialRingData(options.rings);
 
@@ -547,24 +566,6 @@ function hasRadialRingData(rings: readonly RadialRingInput[]): boolean {
     }
   }
   return false;
-}
-
-function normalizeDimension(raw: number | undefined, fallback: number, min: number): number {
-  if (raw === undefined || !Number.isFinite(raw)) return fallback;
-  return Math.max(min, Math.round(raw));
-}
-
-function normalizeNonNegative(raw: number | undefined, fallback: number): number {
-  if (raw === undefined || !Number.isFinite(raw)) return fallback;
-  return Math.max(0, Math.round(raw));
-}
-
-function normalizeRingIndex(index: number | null | undefined, count: number): number | null {
-  if (index === null || index === undefined || !Number.isFinite(index) || count <= 0) {
-    return null;
-  }
-  const truncated = Math.trunc(index);
-  return Math.min(count - 1, Math.max(0, truncated));
 }
 
 function resolveSweepAngles(sweep: RadialChartSweep): {
@@ -627,75 +628,13 @@ function buildPlotFrameAriaLabel(
   rings: readonly RadialRingInput[],
   activeRingIndex: number | null,
 ): string {
-  const fallbackName = sweep === 'gauge' ? 'Radial gauge chart' : 'Radial chart';
-  const chartName = title.length > 0 ? title : fallbackName;
-  const ringSummary = rings.length === 1 ? '1 ring' : `${rings.length} rings`;
-  const activeRing = activeRingIndex !== null ? rings[activeRingIndex] : undefined;
-  if (activeRing !== undefined && activeRing.label.length > 0) {
-    return `${chartName}, ${ringSummary}, active ring ${activeRing.label}`;
-  }
-  return `${chartName}, ${ringSummary}`;
-}
-
-function handleRadialChartKeyDown(
-  event: { readonly key: string; readonly stopPropagation: () => void },
-  state: RadialChartStoreState,
-  api: RadialChartApi,
-): void {
-  if (!state.hasData) return;
-  if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
-    event.stopPropagation();
-    api.stepActiveRing(1, { reason: 'arrow-key', source: 'keyboard' });
-  } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
-    event.stopPropagation();
-    api.stepActiveRing(-1, { reason: 'arrow-key', source: 'keyboard' });
-  } else if (event.key === 'Home') {
-    event.stopPropagation();
-    api.selectFirstRing({ reason: 'home-key', source: 'keyboard' });
-  } else if (event.key === 'End') {
-    event.stopPropagation();
-    api.selectLastRing({ reason: 'end-key', source: 'keyboard' });
-  } else if (event.key === 'Escape' && state.activeRingIndex !== null) {
-    event.stopPropagation();
-    api.clearActiveRing({ reason: 'escape-key', source: 'keyboard' });
-  }
-}
-
-function buildChartHeaderNode(
-  id: string,
-  title: string | undefined,
-  subtitle: string | undefined,
-  tokens: KitTokens,
-): NativeElement | null {
-  const hasTitle = Boolean(title && title.length > 0);
-  const hasSubtitle = Boolean(subtitle && subtitle.length > 0);
-  if (!(hasTitle || hasSubtitle)) return null;
-
-  const header = v_flex().id(`${id}-header`).gap(tokens.space.s2);
-  if (hasTitle && title !== undefined) {
-    header.child(
-      div()
-        .id(`${id}-title`)
-        .font_family(HEADING_FONT)
-        .text_size(tokens.fontSize.sm)
-        .line_height(`${tokens.lineHeight.sm}px`)
-        .font_weight(tokens.fontWeight.semibold)
-        .text_color(tokens.colors.foreground)
-        .child(title),
-    );
-  }
-  if (hasSubtitle && subtitle !== undefined) {
-    header.child(
-      div()
-        .id(`${id}-subtitle`)
-        .font_family(READOUT_FONT)
-        .text_size(tokens.fontSize.xs)
-        .line_height(`${tokens.lineHeight.tight}px`)
-        .text_color(tokens.colors.soft)
-        .child(subtitle),
-    );
-  }
-  return header;
+  const active = activeRingIndex === null ? undefined : rings[activeRingIndex];
+  return describeChart(
+    title || (sweep === 'gauge' ? 'Radial gauge chart' : 'Radial chart'),
+    rings.length,
+    ['ring', 'rings'],
+    describeActiveDatum('ring', active?.label),
+  );
 }
 
 interface CachedRadialVectorData {
@@ -857,32 +796,15 @@ function buildLegendNode(
   density: KitDensity | undefined,
   tokens: KitTokens,
 ): NativeElement | null {
-  const tightHeight: `${number}px` = `${tokens.lineHeight.tight}px`;
   const smHeight: `${number}px` = `${tokens.lineHeight.sm}px`;
   const unitSuffix = unit !== undefined && unit.length > 0 ? ` ${unit}` : '';
 
   const items = rings.map((ring) => {
-    const ringColor = tokens.colors[ring.colorKey];
     const isActive = activeRingIndex === ring.seriesIndex;
     const valueText = formatRingValue(ring.value, formatValue);
     const maxText = formatRingValue(ring.max, formatValue);
     const percentText = formatPercent(ring.percent);
     const readoutText = `${valueText} / ${maxText}${unitSuffix} (${percentText})`;
-
-    const markerNode = div()
-      .id(`${id}-legend-marker-${ring.id}`)
-      .font_family(READOUT_FONT)
-      .text_size(tokens.fontSize.xs)
-      .line_height(tightHeight)
-      .text_color(ringColor)
-      .child(ring.marker);
-
-    const swatchNode = div()
-      .id(`${id}-legend-swatch-${ring.id}`)
-      .w(LEGEND_SWATCH_SIZE)
-      .h(LEGEND_SWATCH_SIZE)
-      .rounded(tokens.radius.xs)
-      .bg(ringColor);
 
     const labelNode = div()
       .id(`${id}-legend-label-${ring.id}`)
@@ -911,7 +833,7 @@ function buildLegendNode(
         ringIndex: ring.seriesIndex,
         colorKey: ring.colorKey,
       }),
-      children: [markerNode, swatchNode, labelNode, readoutNode],
+      children: [...renderLegendKey(id, ring, LEGEND_SWATCH, tokens), labelNode, readoutNode],
     });
   });
 
@@ -959,15 +881,10 @@ function formatRingValue(
   formatValue: ((value: number) => string) | undefined,
 ): string {
   if (formatValue !== undefined) return formatValue(value);
-  return formatDefaultNumber(value);
+  return formatChartNumber(value);
 }
 
 function formatPercent(percent: number): string {
   const rounded = Math.round(percent * 10) / 10;
-  return `${formatDefaultNumber(rounded)}%`;
-}
-
-function formatDefaultNumber(value: number): string {
-  if (Number.isInteger(value)) return String(value);
-  return String(Math.round(value * 100) / 100);
+  return `${formatChartNumber(rounded)}%`;
 }

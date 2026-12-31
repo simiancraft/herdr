@@ -12,6 +12,7 @@ import {
   computeBarChartGeometry,
   computeCartesianAreaGeometry,
   computeCartesianLineGeometry,
+  computeCategoryTotal,
   computeNiceLinearDomain,
   computePieChartGeometry,
   computeRadarChartGeometry,
@@ -19,6 +20,7 @@ import {
   computeSparklineGeometry,
   createLinearScale,
   findNearestCategoryIndex,
+  hasCartesianData,
   type PieSliceGeometry,
   type RadarPolygonGeometry,
   type RadarSpokeGeometry,
@@ -173,5 +175,19 @@ describe('behaviors/chart-geometry (pure model, no host)', () => {
     expect(firstSpoke?.label).toBe('Throughput');
     expect(firstPoly?.polygon.length).toBe(5);
     expect(firstPoly?.vertices.length).toBe(5);
+  });
+
+  test('finds data only inside the categories, and totals only what is known and positive', () => {
+    const series = [
+      { id: 'a', label: 'A', values: [null, Number.NaN, 5] },
+      { id: 'b', label: 'B', values: [null, -2, 1.5] },
+    ];
+    expect(hasCartesianData(['x', 'y', 'z'], series)).toBe(true);
+    expect(hasCartesianData(['x'], series)).toBe(false);
+    expect(hasCartesianData([], series)).toBe(false);
+    expect(hasCartesianData(['x'], [])).toBe(false);
+    expect([0, 1, 2, 3].map((index) => computeCategoryTotal(series, index))).toEqual([
+      0, 0, 6.5, 0,
+    ]);
   });
 });

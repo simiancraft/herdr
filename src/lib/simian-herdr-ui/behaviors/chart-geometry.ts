@@ -388,6 +388,29 @@ export function computeSparklineGeometry(
   };
 }
 
+/** Reports whether any series has a known value in any of the categories. */
+export function hasCartesianData(
+  categories: readonly string[],
+  series: readonly CartesianSeriesInput[],
+): boolean {
+  return series.some(({ values }) =>
+    categories.some((_category, index) => Number.isFinite(values[index])),
+  );
+}
+
+/** Adds up what the series stack in one category; a missing or negative value adds nothing. */
+export function computeCategoryTotal(
+  series: readonly CartesianSeriesInput[],
+  categoryIndex: number,
+): number {
+  let total = 0;
+  for (const { values } of series) {
+    const value = values[categoryIndex] ?? null;
+    if (value !== null && Number.isFinite(value)) total += Math.max(0, value);
+  }
+  return total;
+}
+
 /** Computes multi-series cartesian line geometry, splitting cleanly across `null` gaps. */
 export function computeCartesianLineGeometry(
   categories: readonly string[],
