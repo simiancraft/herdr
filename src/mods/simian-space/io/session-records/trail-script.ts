@@ -4,7 +4,7 @@
  *
  * One `exec('sh', ['-c', script, 'sh', ...agents], { on: machine })` reads at most
  * `AGENT_TRAIL_MAX_AGENTS` agents. Each argument is
- * `pid[,device:inode:start:mark:offset:size...]`: what an earlier run already read of each file,
+ * `pid[,device:inode:start:mark:offset:size[:link...]...]`: what an earlier run already read of each file,
  * so a later run reads only what was added. `start` is the record's first time and `mark` the
  * time of the line at `offset`. A file is read anew when it is another one, shrank, or no longer
  * has those two times in those two places, which a reused inode and a rewritten file do not. Files are read backwards in
@@ -12,8 +12,19 @@
  * `knownFrom` says how far back that reaches.
  *
  * Only numbers leave the script: pids, device and inode numbers, byte offsets, file sizes,
- * times, token and tool call counts, and punctuation; `stderr` is silenced. A time is only taken
- * from a line's own `timestamp`, never from one inside what was said or done.
+ * times, token and tool call counts, pull request numbers, and punctuation; `stderr` is silenced.
+ * A time is only taken from a line's own `timestamp`, never from one inside what was said or done.
+ *
+ * Pull requests: Claude Code notes each one on a `pr-link` line; Codex notes none. One more
+ * argument holds a salt and a digest for each repository the mod knows (`repository-digests.ts`);
+ * no name stands in it, since every account on the machine can read a process's arguments. The
+ * script makes the digest of each name in the record and compares. A pull request of a known one
+ * comes out as the position in that list, its number, and its first time; those of any other
+ * repository are only counted, once each. `link` is the byte offset of a line that was counted:
+ * the next run reads those lines again and judges them against its own list, so a pull request
+ * is never counted twice and no position outlives the list it belongs to. When one of those lines
+ * is no longer there, the whole record is read anew. Only the session's own record is searched,
+ * not those of its sub-agents.
  *
  * Limits: the budget is checked every 4 MB, an alarm ends a run that hangs in the file system,
  * lines over 16 MB are skipped, and at most `MAX_ANSWERS` answers are held.
@@ -33,11 +44,14 @@
  */
 
 import { RECORD_PYTHON } from './record-python.ts';
+import { REPOSITORIES_TAG } from './repository-digests.ts';
 import { POSIX_PREAMBLE, PYTHON_HEREDOC_CLOSE, PYTHON_HEREDOC_OPEN } from './shared-python.ts';
 
 export const AGENT_TRAIL_BUDGET_MS = 8_000;
 export const AGENT_TRAIL_MAX_AGENTS = 8;
 export const AGENT_TRAIL_MAX_CONTEXT = 400;
+/** The newest pull requests of one record that are kept; `flags` says when some may be missing. */
+export const AGENT_TRAIL_MAX_LINKS = 500;
 /** Older times are ignored, so a damaged one can neither stretch the trail nor fill the output. */
 export const AGENT_TRAIL_MAX_SPAN_MS = 90 * 86_400_000;
 export const AGENT_TRAIL_RESET_ECHO_MS = 10_000;
@@ -55,6 +69,9 @@ CHUNK_BYTES = 4194304
 MAX_LINE_BYTES = 16777216
 MAX_CONTEXT = ${AGENT_TRAIL_MAX_CONTEXT}
 MAX_RESETS = 200
+MAX_LINKS = ${AGENT_TRAIL_MAX_LINKS}
+# A pr-link line is some hundred bytes long.
+MAX_LINK_BYTES = 4096
 # Codex sub-agent records of one agent, each named on its own.
 MAX_HELPERS = 8
 HELPERS = (0, 0)
@@ -69,6 +86,8 @@ FIVE_MS = 300000
 HOUR_MS = 3600000
 COARSE_BEFORE_MS = ((NOW_MS - 86400000) // HOUR_MS) * HOUR_MS
 COMPACTED_RE = re.compile(rb'^\{"timestamp":"([^"]{10,40})","type":"compacted"')
+# The three fields of a program or file that notes no pull requests.
+NO_LINKS = ["-", "-", "-"]
 CODEX_CALLS = ("function_call", "custom_tool_call", "local_shell_call", "web_search_call", "tool_search_call")
 
 try:
@@ -109,7 +128,7 @@ def mark_at(f, offset):
     return line_time(f.readline(MAX_LINE_BYTES))
 
 def new_found():
-    return {"answers": {}, "tools": {}, "resets": []}
+    return {"answers": {}, "tools": {}, "resets": [], "links": {}}
 
 def add_answer(found, key, entry, offset, merge):
     prev = found["answers"].get(key)
@@ -123,7 +142,49 @@ def add_answer(found, key, entry, offset, merge):
     prev["last"] = max(prev["last"], offset)
     prev["first_ms"] = min(prev["first_ms"], entry["ts_ms"])
 
+def take_link(found, line, offset):
+    """Notes a pull request at its first time. False for any line that is not one, or an odd one."""
+    try:
+        obj = json.loads(line.decode("utf-8", "replace"))
+    except Exception:
+        return False
+    if not isinstance(obj, dict) or obj.get("type") != "pr-link":
+        return False
+    name = obj.get("prRepository")
+    number = obj.get("prNumber")
+    ts_ms = parse_ts_ms(obj.get("timestamp"))
+    if type(name) is not str or not name or type(number) is not int or not 0 < number < 1 << 53:
+        return False
+    if ts_ms is None or not MIN_TS_MS <= ts_ms <= MAX_TS_MS:
+        return False
+    # Only A to Z change, as in repositoryDigest; half a character stays apart from every name.
+    key = (name.encode("utf-8", "surrogatepass").lower(), number)
+    found["links"][key] = min(found["links"].get(key, (ts_ms, offset)), (ts_ms, offset))
+    return True
+
+def take_links_again(f, size, offsets, found):
+    """Reads earlier pr-link lines again. False when one of them is no longer there as a whole."""
+    for offset in offsets:
+        if offset >= size:
+            return False
+        f.seek(max(0, offset - 1))
+        if offset > 0 and f.read(1) != b"\n":
+            return False
+        if not take_link(found, f.readline(MAX_LINK_BYTES), offset):
+            return False
+    return True
+
+def link_fields(links):
+    """Those of known repositories, how many others there are, and where all their lines are."""
+    kept = sorted((at, key) for key, at in links.items())[-MAX_LINKS:]
+    positions = {name: position_of(name) for name in {name for _, (name, _) in kept}}
+    known = [(positions[name], number, ts_ms) for (ts_ms, _), (name, number) in kept if positions[name] is not None]
+    offsets = sorted(offset for (_, offset), _ in kept)
+    return [join(known), len(kept) - len(known), ",".join(map(str, offsets)) if offsets else "-"]
+
 def take_claude(found, line, offset, helper):
+    if len(line) <= MAX_LINK_BYTES and not helper and b'"pr-link"' in line:
+        take_link(found, line, offset)
     if not (b'"usage"' in line or b'"tool_use"' in line or b"compact_boundary" in line):
         return
     try:
@@ -304,12 +365,15 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
         start_ms = first_time(f, 0)
         stop = 0
         if prior is not None and not force_anew:
-            old_start, old_mark, offset, old_size = prior
+            old_start, old_mark, offset, old_size, old_links = prior
             same_start = start_ms is not None and start_ms == old_start
             if same_start and offset <= old_size <= size and (old_mark is None or mark_at(f, offset) == old_mark):
                 stop = offset
-        anew = stop == 0
         found = new_found()
+        if stop > 0 and not codex and not take_links_again(f, size, old_links, found):
+            stop = 0
+            found = new_found()
+        anew = stop == 0
         if codex:
             take = lambda line, offset: take_codex(found, line, offset, helper)
         else:
@@ -342,6 +406,9 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
             flags = 1
             flags |= 2 if any(a["new_in"] is not None for a in answers) else 0
             flags |= 4 if any(a["cached_in"] is not None for a in answers) else 0
+        # Pull requests may be missing: too many, not read back to the start, or begun before MIN_TS_MS.
+        begun_before = start_ms is not None and start_ms < MIN_TS_MS
+        flags |= 8 if len(found["links"]) > MAX_LINKS or not covered or begun_before else 0
         limits = [(a["when"], a["win"]) for a in answers if a["win"] is not None and not (helper or a["sidechain"])]
         known = None
         if anew:
@@ -363,7 +430,7 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
         fields = [
             "F", pid, *file_key(st), opt(mark_at(f, offset)), offset, size, 1 if helper else 0, 1 if anew else 0, flags,
             opt(start_ms), opt(known), opt(max(limits)[1] if limits else None),
-        ] + done + tail
+        ] + done + tail + (NO_LINKS if codex else link_fields(found["links"]))
     sys.stdout.write(" ".join(str(v) for v in fields) + "\n")
     return anew
 
@@ -401,6 +468,7 @@ def read_claude_helpers(pid, path, since_ms, deadline, own_seen):
         ["F", pid, *HELPERS, "-", until_ms, 0, 1, 1 if anew else 0, flags, "-", "-" if left_ms is None else left_ms, "-"]
         + piece([a for a in answers if a["when"] <= until_ms], [t for t in tools if t[0] <= until_ms], [])
         + piece([a for a in answers if a["when"] > until_ms], [t for t in tools if t[0] > until_ms], [])
+        + NO_LINKS
     )
     sys.stdout.write(" ".join(str(v) for v in fields) + "\n")
 
@@ -411,11 +479,27 @@ def parse_arg(raw):
     seen = {}
     for part in parts[1:]:
         nums = part.split(":")
-        if len(nums) == 6 and all(n.isdigit() or n == "-" for n in nums):
-            dev, ino, start, mark, offset, size = (int(n) if n != "-" else None for n in nums)
-            if offset is not None and size is not None:
-                seen[(dev, ino)] = (start, mark, offset, size)
+        if len(nums) >= 6 and all(n.isdigit() or n == "-" for n in nums):
+            dev, ino, start, mark, offset, size, *links = (int(n) if n != "-" else None for n in nums)
+            if offset is not None and size is not None and None not in links and len(links) <= MAX_LINKS:
+                seen[(dev, ino)] = (start, mark, offset, size, links)
     return int(parts[0]), seen
+
+def parse_repositories(args):
+    """The salt and the position of each known repository's digest."""
+    for raw in args:
+        tag, *rest = raw.split(",")
+        if tag == "${REPOSITORIES_TAG}" and rest:
+            positions = {}
+            for index, digest in enumerate(rest[1:]):
+                positions.setdefault(digest, index)
+            return os.fsencode(rest[0]), positions
+    return b"", {}
+
+def position_of(name):
+    if not REPOSITORIES:
+        return None
+    return REPOSITORIES.get(hashlib.sha256(SALT + b"\n" + name).hexdigest()[:16])
 
 def records_of(pid):
     live_start = read_proc_start(pid)
@@ -429,6 +513,7 @@ def records_of(pid):
         return True, pair[0], pair[1][:MAX_HELPERS]
     return None
 
+SALT, REPOSITORIES = parse_repositories(sys.argv[1:])
 agents = [a for a in (parse_arg(raw) for raw in sys.argv[1:]) if a is not None]
 sys.stdout.write(f"C {NOW_MS}\n")
 for index, (pid, seen) in enumerate(agents):

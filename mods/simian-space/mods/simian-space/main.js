@@ -886,6 +886,7 @@ function parseRawTerminal(entry) {
   const foregroundCwd = foregroundObj !== null ? readNonBlankString(foregroundObj, "cwd") : null;
   const pid = isPositiveSafeInt(entry.pid) ? entry.pid : null;
   const foregroundPid = foregroundObj !== null && isPositiveSafeInt(foregroundObj.pid) ? foregroundObj.pid : null;
+  const backgroundTasks = parseBackgroundTasks(entry.records);
   return {
     address,
     state: parseTerminalState(entry.state),
@@ -907,8 +908,25 @@ function parseRawTerminal(entry) {
     argv,
     foregroundArgv,
     ...pid !== null ? { pid } : {},
-    ...foregroundPid !== null ? { foregroundPid } : {}
+    ...foregroundPid !== null ? { foregroundPid } : {},
+    ...backgroundTasks.length > 0 ? { backgroundTasks } : {}
   };
+}
+function parseBackgroundTasks(records) {
+  if (!isRecord(records)) return [];
+  const tasks = [];
+  for (const [id, entry] of Object.entries(records)) {
+    if (!isRecord(entry)) continue;
+    const state = parseAgentStatus(entry.state);
+    if (state === null) continue;
+    tasks.push({
+      id,
+      app: readTrimmedString(entry, "app"),
+      title: readTrimmedString(entry, "title"),
+      state
+    });
+  }
+  return tasks.sort((a, b) => a.id < b.id ? -1 : 1);
 }
 function readNonBlankString(record, key) {
   const value = record[key];
@@ -2426,6 +2444,7 @@ function createHerdrAgentUsageDeps(callbacks) {
 }
 function createHerdrAgentTrailDeps(callbacks) {
   return {
+    repositories: callbacks.repositories,
     enabled: callbacks.enabled,
     confirmEnabled: callbacks.confirmEnabled,
     isChecking: () => isChecking(),
@@ -32255,7 +32274,7 @@ function finishedTurnsText(tile2, nowMs) {
     };
   }
   const { count } = data.turns;
-  const observed = observedWords(data.coverage);
+  const observed2 = observedWords(data.coverage);
   const agents3 = formatCountNoun(data.agents.count, "agent", "agents");
   const ended = data.ended.count > 0 ? ` · ${data.ended.count} ended` : "";
   const read = data.readAfterwards.count;
@@ -32266,8 +32285,8 @@ function finishedTurnsText(tile2, nowMs) {
       atLeast: false,
       headline: "None seen",
       noun: "",
-      detail: observed,
-      tooltip: `No finished turn was seen (${covers}). ${observed}.`
+      detail: observed2,
+      tooltip: `No finished turn was seen (${covers}). ${observed2}.`
     };
   }
   return {
@@ -32276,7 +32295,7 @@ function finishedTurnsText(tile2, nowMs) {
     headline: String(count),
     noun: count === 1 ? "turn" : "turns",
     detail: count === 0 ? "No agent finished one" : `${agents3}${ended}`,
-    tooltip: `Show the finished turns (${covers}). ${observed}.${readWords}`
+    tooltip: `Show the finished turns (${covers}). ${observed2}.${readWords}`
   };
 }
 function observedWords(coverage) {
@@ -38936,11 +38955,11 @@ function createRovingFocus(context, options) {
     }
     return target;
   };
-  const handleItemFocus = (itemKey) => {
+  const handleItemFocus = (itemKey2) => {
     if (remember) {
-      rememberedKey = itemKey;
+      rememberedKey = itemKey2;
     }
-    setStopInStore(itemKey);
+    setStopInStore(itemKey2);
   };
   const handleKeyDown = (fromKey, event) => {
     if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) {
@@ -38982,16 +39001,16 @@ function createRovingFocus(context, options) {
   };
   return {
     activeStop: resolveActiveStop,
-    tabIndexFor: (snapshot, itemKey, ownDisabled = false) => {
+    tabIndexFor: (snapshot, itemKey2, ownDisabled = false) => {
       if (ownDisabled) return -1;
       if (tabStopMode === "all") return 0;
       const winner = resolveActiveStop(snapshot);
       if (winner === null) return 0;
-      return winner === itemKey ? 0 : -1;
+      return winner === itemKey2 ? 0 : -1;
     },
-    isFocused: (snapshot, itemKey) => {
+    isFocused: (snapshot, itemKey2) => {
       const stored = snapshot[options.stateKey] ?? null;
-      return stored !== null && stored === itemKey;
+      return stored !== null && stored === itemKey2;
     },
     handledKeys: () => {
       const dir = orientation();
@@ -59864,11 +59883,11 @@ var PRIVACY_FACTS = [
   },
   {
     heading: "What is kept",
-    detail: 'Keeps context used plus five-minute read (new and cached input) and written (output) token rates in memory (marked "at least" when a limit cut a record off) with the share of the helpers, keeps the past of the agents on screen (context used, resets, and token and tool call counts over time) in memory only, and stores 24-hour finished-turn times, durations, question timestamps, read-coverage start times, and inter-agent message times and terminal addresses in the 14-day local history record.'
+    detail: 'Keeps context used plus five-minute read (new and cached input) and written (output) token rates in memory (marked "at least" when a limit cut a record off) with the share of the helpers, keeps the past of the agents on screen (context used, resets, token and tool call counts over time, and the pull requests of your factories that Claude Code linked to the session) in memory only, and stores 24-hour finished-turn times, durations, question timestamps, read-coverage start times, and inter-agent message times and terminal addresses in the 14-day local history record.'
   },
   {
     heading: "Never read out",
-    detail: "Conversation text, message lengths, prompts, and file paths never leave the filter script or reach Simian Space, its files, or its logs."
+    detail: "Conversation text, message lengths, prompts, file paths, and repository names never leave the filter script or reach Simian Space, its files, or its logs."
   },
   {
     heading: "Codex sessions",
@@ -60153,9 +60172,9 @@ function identityLabel(identity2) {
 function identityMachine(identity2) {
   return identity2.kind === "terminal" ? identity2.agent.machine : identity2.machine;
 }
-function mergeTurns(observed, read) {
-  if (read.length === 0) return observed;
-  return [...observed, ...read].sort((a, b) => a.atMs - b.atMs);
+function mergeTurns(observed2, read) {
+  if (read.length === 0) return observed2;
+  return [...observed2, ...read].sort((a, b) => a.atMs - b.atMs);
 }
 function lifeEnd(draft, spans, nowMs) {
   if (draft.body !== null || draft.lastSeenMs === null) return null;
@@ -68839,6 +68858,26 @@ async function runAgentAwayPass(machines2, deps, isCancelled) {
   return savedDays > 0 ? savedDays : coverageByAddress.size > 0 ? 1 : 0;
 }
 
+// src/mods/simian-space/io/session-records/repository-digests.ts
+import { createHash, randomBytes } from "crypto";
+var REPOSITORIES_TAG = "r";
+var SALT_BYTES = 16;
+var DIGEST_LENGTH = 16;
+function newSalt() {
+  return randomBytes(SALT_BYTES).toString("hex");
+}
+function repositoryDigest(salt, name) {
+  const lower = name.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+  return String(createHash("sha256").update(`${salt}
+${lower}`).digest("hex")).slice(
+    0,
+    DIGEST_LENGTH
+  );
+}
+function repositoriesArgument(salt, names) {
+  return [REPOSITORIES_TAG, salt, ...names.map((name) => repositoryDigest(salt, name))].join(",");
+}
+
 // src/mods/simian-space/io/session-records/record-python.ts
 var RECORD_PYTHON = String.raw`
 def nonneg_int(v):
@@ -69092,6 +69131,7 @@ def find_codex_records(pid):
 var AGENT_TRAIL_BUDGET_MS = 8e3;
 var AGENT_TRAIL_MAX_AGENTS = 8;
 var AGENT_TRAIL_MAX_CONTEXT = 400;
+var AGENT_TRAIL_MAX_LINKS = 500;
 var AGENT_TRAIL_MAX_SPAN_MS = 90 * 864e5;
 var AGENT_TRAIL_RESET_ECHO_MS = 1e4;
 var AGENT_TRAIL_SH_SCRIPT = String.raw`
@@ -69107,6 +69147,9 @@ CHUNK_BYTES = 4194304
 MAX_LINE_BYTES = 16777216
 MAX_CONTEXT = ${AGENT_TRAIL_MAX_CONTEXT}
 MAX_RESETS = 200
+MAX_LINKS = ${AGENT_TRAIL_MAX_LINKS}
+# A pr-link line is some hundred bytes long.
+MAX_LINK_BYTES = 4096
 # Codex sub-agent records of one agent, each named on its own.
 MAX_HELPERS = 8
 HELPERS = (0, 0)
@@ -69121,6 +69164,8 @@ FIVE_MS = 300000
 HOUR_MS = 3600000
 COARSE_BEFORE_MS = ((NOW_MS - 86400000) // HOUR_MS) * HOUR_MS
 COMPACTED_RE = re.compile(rb'^\{"timestamp":"([^"]{10,40})","type":"compacted"')
+# The three fields of a program or file that notes no pull requests.
+NO_LINKS = ["-", "-", "-"]
 CODEX_CALLS = ("function_call", "custom_tool_call", "local_shell_call", "web_search_call", "tool_search_call")
 
 try:
@@ -69161,7 +69206,7 @@ def mark_at(f, offset):
     return line_time(f.readline(MAX_LINE_BYTES))
 
 def new_found():
-    return {"answers": {}, "tools": {}, "resets": []}
+    return {"answers": {}, "tools": {}, "resets": [], "links": {}}
 
 def add_answer(found, key, entry, offset, merge):
     prev = found["answers"].get(key)
@@ -69175,7 +69220,49 @@ def add_answer(found, key, entry, offset, merge):
     prev["last"] = max(prev["last"], offset)
     prev["first_ms"] = min(prev["first_ms"], entry["ts_ms"])
 
+def take_link(found, line, offset):
+    """Notes a pull request at its first time. False for any line that is not one, or an odd one."""
+    try:
+        obj = json.loads(line.decode("utf-8", "replace"))
+    except Exception:
+        return False
+    if not isinstance(obj, dict) or obj.get("type") != "pr-link":
+        return False
+    name = obj.get("prRepository")
+    number = obj.get("prNumber")
+    ts_ms = parse_ts_ms(obj.get("timestamp"))
+    if type(name) is not str or not name or type(number) is not int or not 0 < number < 1 << 53:
+        return False
+    if ts_ms is None or not MIN_TS_MS <= ts_ms <= MAX_TS_MS:
+        return False
+    # Only A to Z change, as in repositoryDigest; half a character stays apart from every name.
+    key = (name.encode("utf-8", "surrogatepass").lower(), number)
+    found["links"][key] = min(found["links"].get(key, (ts_ms, offset)), (ts_ms, offset))
+    return True
+
+def take_links_again(f, size, offsets, found):
+    """Reads earlier pr-link lines again. False when one of them is no longer there as a whole."""
+    for offset in offsets:
+        if offset >= size:
+            return False
+        f.seek(max(0, offset - 1))
+        if offset > 0 and f.read(1) != b"\n":
+            return False
+        if not take_link(found, f.readline(MAX_LINK_BYTES), offset):
+            return False
+    return True
+
+def link_fields(links):
+    """Those of known repositories, how many others there are, and where all their lines are."""
+    kept = sorted((at, key) for key, at in links.items())[-MAX_LINKS:]
+    positions = {name: position_of(name) for name in {name for _, (name, _) in kept}}
+    known = [(positions[name], number, ts_ms) for (ts_ms, _), (name, number) in kept if positions[name] is not None]
+    offsets = sorted(offset for (_, offset), _ in kept)
+    return [join(known), len(kept) - len(known), ",".join(map(str, offsets)) if offsets else "-"]
+
 def take_claude(found, line, offset, helper):
+    if len(line) <= MAX_LINK_BYTES and not helper and b'"pr-link"' in line:
+        take_link(found, line, offset)
     if not (b'"usage"' in line or b'"tool_use"' in line or b"compact_boundary" in line):
         return
     try:
@@ -69356,12 +69443,15 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
         start_ms = first_time(f, 0)
         stop = 0
         if prior is not None and not force_anew:
-            old_start, old_mark, offset, old_size = prior
+            old_start, old_mark, offset, old_size, old_links = prior
             same_start = start_ms is not None and start_ms == old_start
             if same_start and offset <= old_size <= size and (old_mark is None or mark_at(f, offset) == old_mark):
                 stop = offset
-        anew = stop == 0
         found = new_found()
+        if stop > 0 and not codex and not take_links_again(f, size, old_links, found):
+            stop = 0
+            found = new_found()
+        anew = stop == 0
         if codex:
             take = lambda line, offset: take_codex(found, line, offset, helper)
         else:
@@ -69394,6 +69484,9 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
             flags = 1
             flags |= 2 if any(a["new_in"] is not None for a in answers) else 0
             flags |= 4 if any(a["cached_in"] is not None for a in answers) else 0
+        # Pull requests may be missing: too many, not read back to the start, or begun before MIN_TS_MS.
+        begun_before = start_ms is not None and start_ms < MIN_TS_MS
+        flags |= 8 if len(found["links"]) > MAX_LINKS or not covered or begun_before else 0
         limits = [(a["when"], a["win"]) for a in answers if a["win"] is not None and not (helper or a["sidechain"])]
         known = None
         if anew:
@@ -69415,7 +69508,7 @@ def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
         fields = [
             "F", pid, *file_key(st), opt(mark_at(f, offset)), offset, size, 1 if helper else 0, 1 if anew else 0, flags,
             opt(start_ms), opt(known), opt(max(limits)[1] if limits else None),
-        ] + done + tail
+        ] + done + tail + (NO_LINKS if codex else link_fields(found["links"]))
     sys.stdout.write(" ".join(str(v) for v in fields) + "\n")
     return anew
 
@@ -69453,6 +69546,7 @@ def read_claude_helpers(pid, path, since_ms, deadline, own_seen):
         ["F", pid, *HELPERS, "-", until_ms, 0, 1, 1 if anew else 0, flags, "-", "-" if left_ms is None else left_ms, "-"]
         + piece([a for a in answers if a["when"] <= until_ms], [t for t in tools if t[0] <= until_ms], [])
         + piece([a for a in answers if a["when"] > until_ms], [t for t in tools if t[0] > until_ms], [])
+        + NO_LINKS
     )
     sys.stdout.write(" ".join(str(v) for v in fields) + "\n")
 
@@ -69463,11 +69557,27 @@ def parse_arg(raw):
     seen = {}
     for part in parts[1:]:
         nums = part.split(":")
-        if len(nums) == 6 and all(n.isdigit() or n == "-" for n in nums):
-            dev, ino, start, mark, offset, size = (int(n) if n != "-" else None for n in nums)
-            if offset is not None and size is not None:
-                seen[(dev, ino)] = (start, mark, offset, size)
+        if len(nums) >= 6 and all(n.isdigit() or n == "-" for n in nums):
+            dev, ino, start, mark, offset, size, *links = (int(n) if n != "-" else None for n in nums)
+            if offset is not None and size is not None and None not in links and len(links) <= MAX_LINKS:
+                seen[(dev, ino)] = (start, mark, offset, size, links)
     return int(parts[0]), seen
+
+def parse_repositories(args):
+    """The salt and the position of each known repository's digest."""
+    for raw in args:
+        tag, *rest = raw.split(",")
+        if tag == "${REPOSITORIES_TAG}" and rest:
+            positions = {}
+            for index, digest in enumerate(rest[1:]):
+                positions.setdefault(digest, index)
+            return os.fsencode(rest[0]), positions
+    return b"", {}
+
+def position_of(name):
+    if not REPOSITORIES:
+        return None
+    return REPOSITORIES.get(hashlib.sha256(SALT + b"\n" + name).hexdigest()[:16])
 
 def records_of(pid):
     live_start = read_proc_start(pid)
@@ -69481,6 +69591,7 @@ def records_of(pid):
         return True, pair[0], pair[1][:MAX_HELPERS]
     return None
 
+SALT, REPOSITORIES = parse_repositories(sys.argv[1:])
 agents = [a for a in (parse_arg(raw) for raw in sys.argv[1:]) if a is not None]
 sys.stdout.write(f"C {NOW_MS}\n")
 for index, (pid, seen) in enumerate(agents):
@@ -69563,7 +69674,9 @@ function buildAgentTrail(files, nowMs) {
     contextLimit: own.contextLimit,
     context: sum.context.filter((point) => point.atMs >= fromMs),
     resets: sum.resets.filter((atMs) => atMs >= fromMs),
-    buckets: fillBuckets(sum.buckets, fromMs, untilMs, flags)
+    buckets: fillBuckets(sum.buckets, fromMs, untilMs, flags),
+    // From the joined flags: a run that only adds to a record does not say again what is missing.
+    pullRequests: own.pullRequests && { ...own.pullRequests, atLeast: (own.flags & 8) !== 0 }
   };
 }
 function latest(a, b) {
@@ -69656,8 +69769,8 @@ function thinContext(points, resets) {
 }
 
 // src/mods/simian-space/io/session-records/trail-parse.ts
-var FILE_LINE_RE = /^F(?: (?:-|[0-9][0-9:,]*)){18}$/;
-function parseTrailStdout(stdout) {
+var FILE_LINE_RE = /^F(?: (?:-|[0-9][0-9:,]*)){21}$/;
+function parseTrailStdout(stdout, repositories = []) {
   let nowMs = null;
   const files = /* @__PURE__ */ new Map();
   const unmatched = /* @__PURE__ */ new Set();
@@ -69674,7 +69787,7 @@ function parseTrailStdout(stdout) {
     if (!FILE_LINE_RE.test(line)) continue;
     const parts = line.split(" ");
     const pid = Number(parts[1]);
-    const file2 = parseFile(parts);
+    const file2 = parseFile(parts, repositories);
     if (!isPositiveSafeInt(pid) || file2 === null) continue;
     const list = files.get(pid);
     if (list === void 0) files.set(pid, [file2]);
@@ -69682,7 +69795,7 @@ function parseTrailStdout(stdout) {
   }
   return { nowMs, files, unmatched, unread };
 }
-function parseFile(parts) {
+function parseFile(parts, repositories) {
   const id = `${parts[2]}:${parts[3]}`;
   const [offset, size2, helper, anew, flags] = parts.slice(5, 10).map(Number);
   if (!(/^\d+:\d+$/.test(id) && isNonNegativeSafeInt(offset) && isNonNegativeSafeInt(size2) && isNonNegativeSafeInt(flags))) {
@@ -69701,8 +69814,18 @@ function parseFile(parts) {
     knownFromMs: optional(parts[11]),
     contextLimit: isPositiveSafeInt(limit) ? limit : null,
     done: parsePiece(parts[13], parts[14], parts[15]),
-    tail: parsePiece(parts[16], parts[17], parts[18])
+    tail: parsePiece(parts[16], parts[17], parts[18]),
+    pullRequests: parsePullRequests(parts[19], optional(parts[20]), repositories),
+    linkOffsets: rows(parts[21], 1).flat()
   };
+}
+function parsePullRequests(known, elsewhere, repositories) {
+  if (elsewhere === null) return null;
+  const links = rows(known, 3).flatMap(([position = -1, number = 0, firstMs = 0]) => {
+    const repository = repositories[position];
+    return repository === void 0 ? [] : [{ repository, number, firstMs }];
+  });
+  return { links, elsewhere };
 }
 function optional(raw) {
   if (raw === void 0 || raw === "-") return null;
@@ -69732,6 +69855,8 @@ function part([written = 0, readNew = 0, readCached = 0, toolCalls = 0]) {
 // src/mods/simian-space/io/session-records/trail-poller.ts
 var AGENT_TRAIL_INTERVAL_MS = 3e5;
 var EXEC_TIMEOUT_MS = AGENT_TRAIL_BUDGET_MS + 12e3;
+var AGENT_TRAIL_LIST_CHANGED_MS = 3e4;
+var MAX_REPOSITORIES = 500;
 var LOOK_AGAIN_MS = 2e3;
 var OFF = { kind: "off" };
 var WAITING = { kind: "waiting" };
@@ -69743,6 +69868,9 @@ var AgentTrailPoller = class {
   triedAt = /* @__PURE__ */ new Map();
   busy = /* @__PURE__ */ new Set();
   createdMs = /* @__PURE__ */ new Map();
+  /** Another one in every window, so that no two of them send the same digests. */
+  salt = newSalt();
+  known = null;
   generation = 0;
   lookAgainMs = 0;
   closed = false;
@@ -69827,7 +69955,18 @@ var AgentTrailPoller = class {
     return this.triedAt.get(address) ?? Number.NEGATIVE_INFINITY;
   }
   isDue(address, nowMs) {
-    return nowMs - this.lastTry(address) >= AGENT_TRAIL_INTERVAL_MS;
+    const waitedMs = nowMs - this.lastTry(address);
+    if (waitedMs < AGENT_TRAIL_LIST_CHANGED_MS) return false;
+    return waitedMs >= AGENT_TRAIL_INTERVAL_MS || this.listChanged(address);
+  }
+  /** Whether the agent has pull requests that were judged against another list than today's. */
+  listChanged(address) {
+    const memory = this.memory.get(address);
+    if (memory?.state.kind !== "ready" || memory.repositories === this.deps.repositories()) {
+      return false;
+    }
+    const found = memory.state.trail.pullRequests;
+    return found !== null && found.links.length + found.elsewhere > 0;
   }
   stale(generation) {
     return this.closed || this.generation !== generation || this.deps.enabled() !== true;
@@ -69873,23 +70012,34 @@ var AgentTrailPoller = class {
       let run2 = null;
       let noShell = false;
       const startedMs = this.deps.now();
+      const { of: repositories, sent, args: list } = this.knownRepositories();
       try {
-        const args = this.argumentsOf(reading);
+        const args = [...this.argumentsOf(reading), ...list];
         const result = await this.deps.exec("sh", ["-c", AGENT_TRAIL_SH_SCRIPT, "sh", ...args], {
           on: bucket2.machineKey,
           timeout: EXEC_TIMEOUT_MS
         });
-        if (result.code === 0) run2 = parseTrailStdout(result.stdout);
+        if (result.code === 0) run2 = parseTrailStdout(result.stdout, sent);
       } catch {
         noShell = this.deps.now() - startedMs < EXEC_TIMEOUT_MS;
       }
       if (this.stale(generation)) return false;
       for (const [address, pid] of reading) {
         if (!this.wanted.has(address)) this.triedAt.delete(address);
-        else changed = this.apply(address, pid, run2, noShell) || changed;
+        else changed = this.apply(address, pid, run2, noShell, repositories) || changed;
       }
     }
     return changed;
+  }
+  /** The digests are made once per list, not once per run. */
+  knownRepositories() {
+    const of = this.deps.repositories();
+    if (this.known?.of !== of) {
+      const sent = of.slice(0, MAX_REPOSITORIES);
+      const args = sent.length > 0 ? [repositoriesArgument(this.salt, sent)] : [];
+      this.known = { of, sent, args };
+    }
+    return this.known;
   }
   /** One argument per process, with what is known of its files. */
   argumentsOf(reading) {
@@ -69902,7 +70052,7 @@ var AgentTrailPoller = class {
     }
     return [...byPid.values()];
   }
-  apply(address, pid, run2, noShell) {
+  apply(address, pid, run2, noShell, repositories) {
     const memory = this.memory.get(address);
     if (memory === void 0) return false;
     const last = lastTrail(memory.state);
@@ -69923,7 +70073,8 @@ var AgentTrailPoller = class {
     this.memory.set(address, {
       pid,
       files,
-      state: trail2 === null ? WAITING : { kind: "ready", trail: trail2, readAtMs: this.deps.now() }
+      state: trail2 === null ? WAITING : { kind: "ready", trail: trail2, readAtMs: this.deps.now() },
+      repositories
     });
     return true;
   }
@@ -69940,7 +70091,14 @@ var AgentTrailPoller = class {
 };
 function trailArgument(pid, files) {
   const known = [...files].map(
-    (file2) => [file2.id, file2.sessionStartMs ?? "-", file2.markMs ?? "-", file2.offset, file2.size].join(":")
+    (file2) => [
+      file2.id,
+      file2.sessionStartMs ?? "-",
+      file2.markMs ?? "-",
+      file2.offset,
+      file2.size,
+      ...file2.linkOffsets
+    ].join(":")
   );
   return [pid, ...known].join(",");
 }
@@ -72626,6 +72784,7 @@ function buildDemoMachines(bodies, systems, machineSpecs) {
 }
 
 // src/mods/simian-space/model/live/equal.ts
+var NO_TASKS = [];
 function sameLiveInput(a, b) {
   if (a === b) return true;
   return sameArray(a.machines, b.machines, sameMachine) && sameArray(a.spaces, b.spaces, sameSpace) && sameArray(a.agents, b.agents, sameAgent) && sameArray(a.panes, b.panes, samePane) && sameArray(a.terminals, b.terminals, sameTerminal);
@@ -72666,7 +72825,10 @@ function samePane(a, b) {
 }
 function sameTerminal(a, b) {
   if (a === b) return true;
-  return a.address === b.address && a.state === b.state && a.name === b.name && a.template === b.template && a.title === b.title && a.parent === b.parent && a.cwd === b.cwd && a.foregroundCwd === b.foregroundCwd && a.status === b.status && a.app === b.app && a.statusMessage === b.statusMessage && a.blockedKind === b.blockedKind && a.statusMs === b.statusMs && (a.turn ?? null) === (b.turn ?? null) && (a.createdMs ?? null) === (b.createdMs ?? null) && a.programName === b.programName && a.spaceLabel === b.spaceLabel && (a.pid ?? null) === (b.pid ?? null) && (a.foregroundPid ?? null) === (b.foregroundPid ?? null) && sameStringArray(a.argv, b.argv) && sameStringArray(a.foregroundArgv, b.foregroundArgv);
+  return a.address === b.address && a.state === b.state && a.name === b.name && a.template === b.template && a.title === b.title && a.parent === b.parent && a.cwd === b.cwd && a.foregroundCwd === b.foregroundCwd && a.status === b.status && a.app === b.app && a.statusMessage === b.statusMessage && a.blockedKind === b.blockedKind && a.statusMs === b.statusMs && (a.turn ?? null) === (b.turn ?? null) && (a.createdMs ?? null) === (b.createdMs ?? null) && a.programName === b.programName && a.spaceLabel === b.spaceLabel && (a.pid ?? null) === (b.pid ?? null) && (a.foregroundPid ?? null) === (b.foregroundPid ?? null) && sameStringArray(a.argv, b.argv) && sameStringArray(a.foregroundArgv, b.foregroundArgv) && sameArray(a.backgroundTasks ?? NO_TASKS, b.backgroundTasks ?? NO_TASKS, sameTask);
+}
+function sameTask(a, b) {
+  return a.id === b.id && a.app === b.app && a.title === b.title && a.state === b.state;
 }
 
 // src/mods/simian-space/model/live/snapshot.ts
@@ -73193,6 +73355,7 @@ function createSimianAgentTrailPoller(callbacks) {
   return new AgentTrailPoller(
     createHerdrAgentTrailDeps({
       isDemoMode: callbacks.isDemoMode,
+      repositories: callbacks.repositories,
       enabled: () => callbacks.agentUsage.knownEnabled(),
       confirmEnabled: () => callbacks.agentUsage.confirmEnabled()
     })
@@ -74527,15 +74690,15 @@ function syncAccordionDisclosureState(options) {
 }
 function createAccordionDisclosure(context, itemSlotName = "item") {
   const change = createChange(context);
-  const readItemConfig = (itemKey) => context.partProps(itemSlotName, itemKey);
-  const isItemDisabled = (itemKey, ownDisabled) => {
+  const readItemConfig = (itemKey2) => context.partProps(itemSlotName, itemKey2);
+  const isItemDisabled = (itemKey2, ownDisabled) => {
     if (ownDisabled === true || context.store.get().disabled) return true;
-    return readItemConfig(itemKey)?.disabled === true;
+    return readItemConfig(itemKey2)?.disabled === true;
   };
-  const isLockedOpen = (itemKey) => {
+  const isLockedOpen = (itemKey2) => {
     const snap = context.store.get();
     const active = change.latest("value");
-    return !(snap.multiple || snap.collapsible) && active.includes(itemKey);
+    return !(snap.multiple || snap.collapsible) && active.includes(itemKey2);
   };
   const commitValue = (requested, details) => {
     const snap = context.store.get();
@@ -74562,28 +74725,28 @@ function createAccordionDisclosure(context, itemSlotName = "item") {
       source: details?.source
     });
   };
-  const setItemOpen = (itemKey, targetOpen, details) => {
-    if (isItemDisabled(itemKey)) return false;
+  const setItemOpen = (itemKey2, targetOpen, details) => {
+    if (isItemDisabled(itemKey2)) return false;
     const currentList = change.latest("value");
-    const currentlyOpen = currentList.includes(itemKey);
+    const currentlyOpen = currentList.includes(itemKey2);
     if (currentlyOpen === targetOpen) return false;
-    if (!targetOpen && isLockedOpen(itemKey)) return false;
+    if (!targetOpen && isLockedOpen(itemKey2)) return false;
     const multiple = context.store.get().multiple;
-    const nextList = targetOpen ? multiple ? [...currentList, itemKey] : [itemKey] : currentList.filter((entry) => entry !== itemKey);
+    const nextList = targetOpen ? multiple ? [...currentList, itemKey2] : [itemKey2] : currentList.filter((entry) => entry !== itemKey2);
     return commitValue(nextList, details);
   };
   return {
     getValue: () => context.store.get().value,
-    isOpen: (itemKey) => context.store.get().value.includes(itemKey),
+    isOpen: (itemKey2) => context.store.get().value.includes(itemKey2),
     isLockedOpen,
     isItemDisabled,
     setValue: commitValue,
-    open: (itemKey, details) => setItemOpen(itemKey, true, details),
-    close: (itemKey, details) => setItemOpen(itemKey, false, details),
-    toggle: (itemKey, details) => {
+    open: (itemKey2, details) => setItemOpen(itemKey2, true, details),
+    close: (itemKey2, details) => setItemOpen(itemKey2, false, details),
+    toggle: (itemKey2, details) => {
       const currentList = change.latest("value");
-      const nextOpen = !currentList.includes(itemKey);
-      return setItemOpen(itemKey, nextOpen, {
+      const nextOpen = !currentList.includes(itemKey2);
+      return setItemOpen(itemKey2, nextOpen, {
         reason: details?.reason ?? "trigger-press",
         source: details?.source
       });
@@ -74603,12 +74766,12 @@ function createAccordionDisclosure(context, itemSlotName = "item") {
       const retained = currentList.filter((k) => isLockedOpen(k) || isItemDisabled(k));
       return commitValue(retained, details);
     },
-    handleTriggerKeyDown: (itemKey, event) => {
+    handleTriggerKeyDown: (itemKey2, event) => {
       if (!TRIGGER_KEYS.has(event.key)) return false;
       event.stopPropagation();
       if (event.isHeld) return false;
       const currentList = change.latest("value");
-      return setItemOpen(itemKey, !currentList.includes(itemKey), {
+      return setItemOpen(itemKey2, !currentList.includes(itemKey2), {
         reason: "trigger-press",
         source: "keyboard"
       });
@@ -118960,10 +119123,227 @@ function holdKeyboard(cx) {
   };
 }
 
-// src/mods/simian-space/model/demo/activity-data.ts
+// src/mods/simian-space/model/session/pull-requests.ts
+function sessionPullRequests(links, sources) {
+  if (links.length === 0) return [];
+  const wanted = new Set(links.map((link) => itemKey(link.repository, link.number)));
+  const read = readRepositories(sources);
+  const merged = mergedTimes(wanted, sources);
+  const unmerged = unmergedTimes(wanted, sources);
+  const issues = closedIssuesByPull(wanted, sources);
+  const onBoards = new Set(
+    sources.flatMap((source) => source.cards.map((card3) => card3.repository?.toLowerCase()))
+  );
+  return links.map((link) => {
+    const key = itemKey(link.repository, link.number);
+    const repository = link.repository.toLowerCase();
+    const mergedMs = merged.get(key);
+    if (mergedMs !== void 0) {
+      const closed = issues.get(key);
+      const reason = onBoards.has(repository) ? "no-card" : "board-not-read";
+      return {
+        ...link,
+        outcome: { kind: "merged", atMs: mergedMs },
+        closedIssues: closed === void 0 ? { kind: "not-known", reason } : { kind: "known", issues: closed }
+      };
+    }
+    const asOfMs = unmerged.get(key);
+    if (asOfMs !== void 0) {
+      return { ...link, outcome: { kind: "not-merged", asOfMs }, closedIssues: { kind: "none" } };
+    }
+    return {
+      ...link,
+      outcome: { kind: "not-known", reason: read.has(repository) ? "not-in-record" : "not-read" },
+      closedIssues: { kind: "not-known", reason: "outcome-not-known" }
+    };
+  });
+}
+function itemKey(repository, number) {
+  return `${repository.toLowerCase()}#${number}`;
+}
+function keptRecord(state) {
+  if (state.kind === "ready" || state.kind === "stale") return state.record;
+  return state.kind === "paused" ? state.record : null;
+}
+function readRepositories(sources) {
+  return new Set(
+    sources.filter((source) => keptRecord(source.record) !== null).flatMap((source) => source.repositories.map((name) => name.toLowerCase()))
+  );
+}
+function mergedTimes(wanted, sources) {
+  const times = /* @__PURE__ */ new Map();
+  for (const { activity, record } of sources) {
+    for (const [key, atMs] of momentTimes(activity, "merged-pull-request")) {
+      if (wanted.has(key)) times.set(key, atMs);
+    }
+    for (const pull of keptRecord(record)?.pullRequests ?? []) {
+      if (pull.mergedMs === null || pull.repository === void 0) continue;
+      const key = itemKey(pull.repository, pull.number);
+      if (wanted.has(key)) times.set(key, pull.mergedMs);
+    }
+  }
+  return times;
+}
+function unmergedTimes(wanted, sources) {
+  const times = /* @__PURE__ */ new Map();
+  for (const source of sources) {
+    const record = keptRecord(source.record);
+    for (const pull of record?.pullRequests ?? []) {
+      if (record === null || pull.mergedMs !== null || pull.repository === void 0) continue;
+      const key = itemKey(pull.repository, pull.number);
+      if (wanted.has(key)) times.set(key, Math.max(times.get(key) ?? 0, record.readAtMs));
+    }
+  }
+  return times;
+}
+function closedIssuesByPull(wanted, sources) {
+  const closedMs = new Map(
+    sources.flatMap((source) => [...momentTimes(source.activity, "closed-issue")])
+  );
+  const found = /* @__PURE__ */ new Map();
+  for (const card3 of sources.flatMap((source) => source.cards)) {
+    if (card3.itemType !== "issue" || card3.trackerState !== "closed") continue;
+    const pull = pullRequestOf(card3.prUrl);
+    if (pull === null || !wanted.has(pull)) continue;
+    const { repository, number } = card3;
+    if (repository === null || number === null) continue;
+    const key = itemKey(repository, number);
+    const issues = found.get(pull) ?? /* @__PURE__ */ new Map();
+    issues.set(key, { repository, number, closedMs: closedMs.get(key) ?? null });
+    found.set(pull, issues);
+  }
+  return new Map(
+    [...found].map(([pull, issues]) => [
+      pull,
+      [...issues.values()].sort((a, b) => a.number - b.number)
+    ])
+  );
+}
+function momentTimes(activity, kind) {
+  const items = activity?.moments?.items ?? [];
+  return new Map(
+    items.filter((item) => item.kind === kind).map((item) => [itemKey(item.repository, item.number), item.atMs])
+  );
+}
+function pullRequestOf(url) {
+  const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/.exec(url ?? "");
+  const [, repository, number] = match ?? [];
+  return repository === void 0 ? null : itemKey(repository, Number(number));
+}
+
+// src/mods/simian-space/model/demo/agent-work.ts
 var MINUTE_MS3 = 6e4;
 var HOUR_MS7 = 60 * MINUTE_MS3;
-var DAY_MS5 = 24 * HOUR_MS7;
+var UNREAD_REPO = "example/nebula-core";
+var ARCHITECT_PULLS = [
+  [386, 57.5, 55.1, [371]],
+  [389, 49.8, 44.6, [374, 375]],
+  [391, 43.2, 42.7, []],
+  [395, 32.4, 27.9, [380]],
+  [399, 26.1, 21.3, [383]],
+  [402, 18.7, null, []],
+  [407, 7.6, 4.4, [388]],
+  [411, 1.3, null, []]
+];
+function demoAgentWork(address, anchorMs) {
+  const task = (id, title2, minutes, app = "claude-code") => ({
+    id,
+    app,
+    title: title2,
+    state: "working",
+    firstSeenMs: anchorMs - minutes * MINUTE_MS3
+  });
+  if (address === "orbital-west/t1") {
+    return {
+      ...architectPullRequests(anchorMs),
+      backgroundTasks: [
+        task("a1", "Compare the two camera paths", 6),
+        { ...task("a2", "List callers of the old tile reader", 21), state: "done" }
+      ]
+    };
+  }
+  if (address === "orbital-west/t4") {
+    return {
+      pullRequests: { links: [], elsewhere: 0, atLeast: false },
+      outcomes: [],
+      backgroundTasks: []
+    };
+  }
+  if (address === "forge-east/t9") {
+    return {
+      pullRequests: null,
+      outcomes: [],
+      backgroundTasks: [task("b1", "Merge check of the release branch", 3, "codex")]
+    };
+  }
+  return null;
+}
+function architectPullRequests(anchorMs) {
+  const ago = (hours) => anchorMs - hours * HOUR_MS7;
+  const links = [
+    ...ARCHITECT_PULLS.map(([number, first]) => ({ repository: DEMO_REPO, number, first })),
+    { repository: UNREAD_REPO, number: 58, first: 9.2 }
+  ].sort((a, b) => b.first - a.first).map(({ first, ...link }) => ({ ...link, firstMs: ago(first) }));
+  const readAtMs = ago(0.1);
+  const record = {
+    factoryId: "fac-nebula",
+    readAtMs,
+    pullRequests: ARCHITECT_PULLS.map(([number, first, merged]) => ({
+      number,
+      openedMs: ago(first),
+      mergedMs: merged === null ? null : ago(merged),
+      repository: DEMO_REPO
+    })),
+    issues: []
+  };
+  const source = {
+    repositories: [DEMO_REPO],
+    record: { kind: "ready", record, completeFromMs: null, readAtMs },
+    activity: null,
+    cards: []
+  };
+  const issuesOf = new Map(ARCHITECT_PULLS.map(([number, , , issues]) => [number, issues]));
+  const outcomes = sessionPullRequests(links, [source]).map((item) => {
+    const { outcome, repository } = item;
+    if (outcome.kind !== "merged") return item;
+    const issues = (issuesOf.get(item.number) ?? []).map((number) => ({
+      repository,
+      number,
+      closedMs: outcome.atMs + 2e3
+    }));
+    return {
+      ...item,
+      closedIssues: issues.length > 0 ? { kind: "known", issues } : { kind: "not-known", reason: "no-card" }
+    };
+  });
+  return { pullRequests: { links, elsewhere: 2, atLeast: false }, outcomes };
+}
+
+// src/mods/simian-space/model/live/background-tasks.ts
+var NO_TASKS2 = /* @__PURE__ */ new Map();
+function observeBackgroundTasks(seen, terminals3, nowMs) {
+  const next = /* @__PURE__ */ new Map();
+  for (const { address, state, createdMs = null, backgroundTasks = [] } of terminals3) {
+    if (state === "finished" || backgroundTasks.length === 0) continue;
+    const kept2 = seen.get(address);
+    const before = kept2?.createdMs === createdMs ? kept2.tasks : [];
+    const tasks = backgroundTasks.map((task) => observed(task, before, nowMs));
+    const same = tasks.length === before.length && tasks.every((task, index) => task === before[index]);
+    next.set(address, { createdMs, tasks: same ? before : tasks });
+  }
+  return next;
+}
+function observed(task, before, nowMs) {
+  const known = before.find(({ id }) => id === task.id);
+  if (known === void 0) return { ...task, firstSeenMs: nowMs };
+  const same = known.app === task.app && known.title === task.title && known.state === task.state;
+  return same ? known : { ...task, firstSeenMs: known.firstSeenMs };
+}
+
+// src/mods/simian-space/model/demo/activity-data.ts
+var MINUTE_MS4 = 6e4;
+var HOUR_MS8 = 60 * MINUTE_MS4;
+var DAY_MS5 = 24 * HOUR_MS8;
 var STORED_DAYS = 14;
 var UNWATCHED_DAY = 7;
 var LAST_VISIT_MIN = 9 * 60 + 15;
@@ -119110,14 +119490,14 @@ function buildDemoActivity(anchorMs, nowMs, factories) {
   const drafts = /* @__PURE__ */ new Map();
   addOlderDays(drafts, anchorMs);
   for (const [from, to] of EVENING) {
-    addWatched(drafts, anchorMs - from * MINUTE_MS3, anchorMs - to * MINUTE_MS3);
+    addWatched(drafts, anchorMs - from * MINUTE_MS4, anchorMs - to * MINUTE_MS4);
   }
-  addWatched(drafts, anchorMs - RETURN_MIN * MINUTE_MS3, Math.max(anchorMs, nowMs));
+  addWatched(drafts, anchorMs - RETURN_MIN * MINUTE_MS4, Math.max(anchorMs, nowMs));
   for (const agent of AGENTS) {
     addEvening(drafts, agent, anchorMs);
     for (const [index, [minutes, state]] of agent.visit.entries()) {
       const from = agent.visit[index - 1]?.[1] ?? null;
-      addChange(drafts, anchorMs - minutes * MINUTE_MS3, agent.key, from, state, null);
+      addChange(drafts, anchorMs - minutes * MINUTE_MS4, agent.key, from, state, null);
     }
     addNight(drafts, agent.key, agent.night, anchorMs);
   }
@@ -119129,7 +119509,7 @@ function buildDemoActivity(anchorMs, nowMs, factories) {
       name: factory.name,
       repositoryActivity: repositoryRecord(factory, anchorMs)
     })),
-    lastVisitMs: anchorMs - LAST_VISIT_MIN * MINUTE_MS3
+    lastVisitMs: anchorMs - LAST_VISIT_MIN * MINUTE_MS4
   };
 }
 function finishDay([date, draft]) {
@@ -119156,7 +119536,7 @@ function addChange(drafts, atMs, agent, from, to, turn) {
   dayDraft(drafts, formatLocalDateKey(atMs)).changes.push({ atMs, agent, from, to, turn });
 }
 function addEvening(drafts, agent, anchorMs) {
-  const at = (minutes) => anchorMs - minutes * MINUTE_MS3;
+  const at = (minutes) => anchorMs - minutes * MINUTE_MS4;
   for (const [from, to] of EVENING) {
     addChange(drafts, at(from), agent.key, null, "idle", 0);
     const blocks = agent.evening.filter((block) => block.from <= from && block.to >= to);
@@ -119175,17 +119555,17 @@ function addWork(drafts, agent, fromMs, toMs, turns, waitedMin, firstTurn) {
     addChange(drafts, atMs, agent, "working", "working", firstTurn + turn);
   }
   if (waitedMin > 0) {
-    const waitMs = toMs - waitedMin * MINUTE_MS3;
+    const waitMs = toMs - waitedMin * MINUTE_MS4;
     addChange(drafts, waitMs, agent, "working", "blocked", firstTurn + turns - 1);
   }
   const last = waitedMin > 0 ? "blocked" : "working";
   addChange(drafts, toMs, agent, last, "done", firstTurn + turns);
-  addChange(drafts, toMs + 2 * MINUTE_MS3, agent, "done", "idle", firstTurn + turns);
+  addChange(drafts, toMs + 2 * MINUTE_MS4, agent, "done", "idle", firstTurn + turns);
 }
 function addNight(drafts, agent, minutes, anchorMs) {
   const byDate = /* @__PURE__ */ new Map();
   for (const minute of minutes) {
-    const atMs = anchorMs - minute * MINUTE_MS3;
+    const atMs = anchorMs - minute * MINUTE_MS4;
     const date = formatLocalDateKey(atMs);
     byDate.set(date, [...byDate.get(date) ?? [], atMs]);
   }
@@ -119197,7 +119577,7 @@ function addNight(drafts, agent, minutes, anchorMs) {
       state: agent === null ? "ended" : "live",
       terminal: agent?.terminal ?? null,
       startMs: null,
-      recordAtMs: (sorted[0] ?? anchorMs) - 20 * MINUTE_MS3,
+      recordAtMs: (sorted[0] ?? anchorMs) - 20 * MINUTE_MS4,
       lastAtMs: sorted.at(-1) ?? anchorMs,
       turns: sorted.map((atMs) => ({ atMs, durationMs: null })),
       questions: []
@@ -119205,26 +119585,26 @@ function addNight(drafts, agent, minutes, anchorMs) {
   }
 }
 function addOlderDays(drafts, anchorMs) {
-  const eveningFromMs = anchorMs - (EVENING[0]?.[0] ?? 0) * MINUTE_MS3;
+  const eveningFromMs = anchorMs - (EVENING[0]?.[0] ?? 0) * MINUTE_MS4;
   for (const [age, date] of recentLocalDateKeys(anchorMs, STORED_DAYS).entries()) {
     const bounds = localDayBounds(date);
     if (bounds === null || age === UNWATCHED_DAY) continue;
-    const openMs = bounds.startMs + 8 * HOUR_MS7 + roll(date, 90) * MINUTE_MS3;
-    const closeMs = bounds.startMs + 17 * HOUR_MS7 + roll(`${date}/close`, 200) * MINUTE_MS3;
+    const openMs = bounds.startMs + 8 * HOUR_MS8 + roll(date, 90) * MINUTE_MS4;
+    const closeMs = bounds.startMs + 17 * HOUR_MS8 + roll(`${date}/close`, 200) * MINUTE_MS4;
     if (closeMs >= eveningFromMs) continue;
     addWatched(drafts, openMs, closeMs);
     for (const { key } of AGENTS) {
       addChange(drafts, openMs, key, null, "idle", 0);
-      let fromMs = openMs + (10 + roll(`${date}/${key.terminal}`, 80)) * MINUTE_MS3;
+      let fromMs = openMs + (10 + roll(`${date}/${key.terminal}`, 80)) * MINUTE_MS4;
       let turn = 0;
       for (let block = 0; block < 4; block += 1) {
         const seed2 = `${date}/${key.terminal}/${block}`;
-        const toMs = fromMs + (35 + roll(seed2, 95)) * MINUTE_MS3;
-        if (toMs + 5 * MINUTE_MS3 >= closeMs) break;
+        const toMs = fromMs + (35 + roll(seed2, 95)) * MINUTE_MS4;
+        if (toMs + 5 * MINUTE_MS4 >= closeMs) break;
         const turns = 1 + roll(`${seed2}/turns`, 4);
         addWork(drafts, key, fromMs, toMs, turns, roll(`${seed2}/wait`, 5) === 0 ? 15 : 0, turn);
         turn += turns;
-        fromMs = toMs + (15 + roll(`${seed2}/rest`, 100)) * MINUTE_MS3;
+        fromMs = toMs + (15 + roll(`${seed2}/rest`, 100)) * MINUTE_MS4;
       }
     }
   }
@@ -119242,7 +119622,7 @@ function repositoryRecord(factory, anchorMs) {
   const moments = [...NIGHT_MOMENTS.get(factory.id) ?? [], ...older].map(
     ({ minutes, kind, number, title: title2 }) => ({
       kind,
-      atMs: anchorMs - minutes * MINUTE_MS3,
+      atMs: anchorMs - minutes * MINUTE_MS4,
       repository: factory.repository,
       number,
       title: title2,
@@ -119286,8 +119666,8 @@ function formatUnreadableDays(days, startMs, endMs) {
 }
 
 // src/mods/simian-space/model/activity/axis.ts
-var MINUTE_MS4 = 6e4;
-var HOUR_MS8 = 60 * MINUTE_MS4;
+var MINUTE_MS5 = 6e4;
+var HOUR_MS9 = 60 * MINUTE_MS5;
 var MONTHS4 = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 function validLastVisit(lastVisitMs, nowMs) {
   return lastVisitMs !== null && isValidEpochMs(lastVisitMs) && lastVisitMs <= nowMs ? lastVisitMs : null;
@@ -119309,13 +119689,13 @@ function buildActivityAxis(range2, nowMs, lastVisitMs) {
 function rangeStartMs(range2, nowMs) {
   switch (range2) {
     case "1h":
-      return nowMs - HOUR_MS8;
+      return nowMs - HOUR_MS9;
     case "24h":
-      return nowMs - 24 * HOUR_MS8;
+      return nowMs - 24 * HOUR_MS9;
     case "14d": {
       const oldest = recentLocalDateKeys(nowMs, HISTORY_RETENTION_DAYS).at(-1);
       const bounds = oldest === void 0 ? null : localDayBounds(oldest);
-      return bounds?.startMs ?? nowMs - HISTORY_RETENTION_DAYS * 24 * HOUR_MS8;
+      return bounds?.startMs ?? nowMs - HISTORY_RETENTION_DAYS * 24 * HOUR_MS9;
     }
   }
 }
@@ -119333,15 +119713,15 @@ function clockTicks(range2, fromMs, toMs) {
       continue;
     }
     for (let minute = 0; minute < 60; minute += 10) {
-      const atMs = hour + minute * MINUTE_MS4;
+      const atMs = hour + minute * MINUTE_MS5;
       if (atMs >= fromMs && atMs <= toMs) ticks2.push({ atMs, label: formatClock(atMs) });
     }
   }
   return ticks2;
 }
 function nextLocalHour(hourMs) {
-  const next = localHourStartMs(hourMs + HOUR_MS8);
-  return next > hourMs ? next : hourMs + HOUR_MS8;
+  const next = localHourStartMs(hourMs + HOUR_MS9);
+  return next > hourMs ? next : hourMs + HOUR_MS9;
 }
 function localMidnights(fromMs, toMs) {
   const out = [];
@@ -119360,7 +119740,7 @@ function dayLabel(atMs) {
 }
 
 // src/mods/simian-space/model/activity/entries.ts
-var HOUR_MS9 = 36e5;
+var HOUR_MS10 = 36e5;
 function* entrySteps(agents3, factories, fromMs, toMs, nowMs) {
   const unsorted = [];
   for (const agent of agents3) {
@@ -119374,7 +119754,7 @@ function* entrySteps(agents3, factories, fromMs, toMs, nowMs) {
 function* sortNewestFirst(entries) {
   const byHour = /* @__PURE__ */ new Map();
   for (const entry of entries) {
-    const hour = Math.floor(entry.atMs / HOUR_MS9);
+    const hour = Math.floor(entry.atMs / HOUR_MS10);
     const list = byHour.get(hour);
     if (list === void 0) byHour.set(hour, [entry]);
     else list.push(entry);
@@ -119412,20 +119792,20 @@ function pushRequest(out, agent, nowMs) {
 }
 function pushTurnGroups(out, agent, fromMs, toMs) {
   let hourMs = Number.NaN;
-  let observed = [];
+  let observed2 = [];
   let read = [];
   for (const turn of momentsInWindow(agent.turns, fromMs, toMs)) {
-    if (!(turn.atMs >= hourMs && turn.atMs < hourMs + HOUR_MS9)) {
-      pushTurnGroup(out, agent, hourMs, observed, false);
+    if (!(turn.atMs >= hourMs && turn.atMs < hourMs + HOUR_MS10)) {
+      pushTurnGroup(out, agent, hourMs, observed2, false);
       pushTurnGroup(out, agent, hourMs, read, true);
       hourMs = localHourStartMs(turn.atMs);
-      observed = [];
+      observed2 = [];
       read = [];
     }
-    if (turn.source === "observed") observed.push(turn);
+    if (turn.source === "observed") observed2.push(turn);
     else read.push(turn);
   }
-  pushTurnGroup(out, agent, hourMs, observed, false);
+  pushTurnGroup(out, agent, hourMs, observed2, false);
   pushTurnGroup(out, agent, hourMs, read, true);
 }
 function pushTurnGroup(out, agent, hourStartMs, turns, readAfterwards) {
@@ -123520,28 +123900,28 @@ function* liveWindows(records, agent, nowMs) {
   const start = end - 14 * 24 * 60 * 60 * 1e3;
   const steps = [];
   let cursor = 0;
-  const observed = [];
+  const observed2 = [];
   for (const span2 of spans) {
     while (cursor < changes.length && (changes[cursor]?.atMs ?? 0) < span2.startMs) cursor++;
     const seen = changes[cursor]?.atMs;
     if (seen !== void 0 && seen < span2.endMs)
-      observed.push({ startMs: seen, endMs: span2.endMs });
+      observed2.push({ startMs: seen, endMs: span2.endMs });
   }
-  if (!observed.length) return flowWindows(nowMs, []);
+  if (!observed2.length) return flowWindows(nowMs, []);
   let i = 0;
   let j = 0;
   for (let at = start; at < end; at += 288 * STEP_MS) {
     const until = at + 288 * STEP_MS;
-    while ((observed[i]?.endMs ?? Infinity) <= at) i++;
-    const initial = observed[i];
+    while ((observed2[i]?.endMs ?? Infinity) <= at) i++;
+    const initial = observed2[i];
     if (!initial || initial.startMs >= until) continue;
     let stop = i + 1;
-    while ((observed[stop]?.startMs ?? Infinity) < until) stop++;
+    while ((observed2[stop]?.startMs ?? Infinity) < until) stop++;
     while ((changes[j]?.atMs ?? Infinity) < at) j++;
     const previous = changes[j - 1];
     const begin = previous && previous.atMs >= initial.startMs ? j - 1 : j;
     while ((changes[j]?.atMs ?? Infinity) < until) j++;
-    const slice = { ...first, spans: observed.slice(i, stop), changes: changes.slice(begin, j) };
+    const slice = { ...first, spans: observed2.slice(i, stop), changes: changes.slice(begin, j) };
     for (const step of buildAgentFiveMinuteSteps([slice], at, until, agent)) {
       if (step.finishedTurns === null || step.waitingSec === null) continue;
       const coveredSeconds = step.coverageRatio * STEP_MS / 1e3;
@@ -125829,6 +126209,11 @@ function machineKey(machine) {
 var LiveFactories = class {
   allPaused = false;
   factories = null;
+  /**
+   * Every repository a board names, in lower case and in order; the same array until one comes or
+   * goes. A paused factory's board is not read, so its repositories are not among them.
+   */
+  repositories = [];
   registeredIds = null;
   state = { kind: "never-loaded" };
   cacheNotice = null;
@@ -126006,6 +126391,10 @@ var LiveFactories = class {
   }
   publish() {
     const { rows: rows3, detail: detail2 } = this.boards.snapshot();
+    const names = [
+      ...new Set(rows3.flatMap((row2) => (row2.counts?.repositories ?? []).map(repositoryKey)))
+    ].sort();
+    if (names.join("\n") !== this.repositories.join("\n")) this.repositories = names;
     this.records.update([
       ...rows3.map((row2) => ({
         id: row2.entry.id,
@@ -126066,7 +126455,36 @@ function summaryFactory({ entry, counts, readAt: readAt2, failure, history, from
   };
 }
 
+// src/mods/simian-space/runtime/pull-request-outcomes.ts
+var PullRequestOutcomes = class {
+  joined = /* @__PURE__ */ new WeakMap();
+  read(links, known) {
+    const factories = known.factories ?? [];
+    const states = factories.map((factory) => known.recordState(factory.id));
+    const madeOf = [
+      known.factories,
+      ...states.flatMap((state) => "record" in state ? [state.record] : [null])
+    ];
+    const last = this.joined.get(links);
+    if (last?.madeOf.length === madeOf.length && last.madeOf.every((v, i) => v === madeOf[i])) {
+      return last.items;
+    }
+    const sources = factories.map(
+      (factory, index) => ({
+        repositories: known.recordRepositories(factory.id),
+        record: states[index] ?? { kind: "not-started" },
+        activity: factory.repositoryActivity ?? null,
+        cards: factory.cards
+      })
+    );
+    const items = sessionPullRequests(links, sources);
+    this.joined.set(links, { madeOf, items });
+    return items;
+  }
+};
+
 // src/mods/simian-space/runtime/live-data.ts
+var NONE = [];
 var LiveData = class {
   snapshots = new SnapshotStore();
   factorySettings;
@@ -126079,6 +126497,9 @@ var LiveData = class {
   issueReader = new IssueReader();
   agentUsage;
   agentAway;
+  outcomes = new PullRequestOutcomes();
+  tasks = NO_TASKS2;
+  tasksOf = null;
   agentTrails;
   constructor(options) {
     this.activityRecord = new ActivityRecord(options.prepareActivity);
@@ -126091,6 +126512,7 @@ var LiveData = class {
       agentUsage: this.agentUsage
     });
     this.agentTrails = createSimianAgentTrailPoller({
+      repositories: () => this.liveFactories.repositories,
       isDemoMode: options.isDemoMode,
       agentUsage: this.agentUsage
     });
@@ -126101,6 +126523,24 @@ var LiveData = class {
   }
   agentTrail(address) {
     return this.agentTrails.trail(address);
+  }
+  /**
+   * What became of the pull requests of a ready trail, from what was already read for the
+   * factories. The same array while neither changes.
+   */
+  pullRequests(found) {
+    return this.outcomes.read(found.links, this.liveFactories);
+  }
+  /**
+   * The invented pull requests and background tasks of a demo agent, or null for one without.
+   * With its trail's `knownUntilMs` they are the pull requests of that trail.
+   */
+  demoWork(address, atMs) {
+    return demoAgentWork(address, atMs);
+  }
+  /** What the agent's terminal reports beside the agent, each with when it was first seen. */
+  backgroundTasks(address) {
+    return this.tasks.get(address)?.tasks ?? NONE;
   }
   get nowMs() {
     return this.snapshots.nowMs;
@@ -126169,6 +126609,7 @@ var LiveData = class {
     }
     if (!nav.demoMode) {
       this.syncLiveFactoryLooks(loaderHost(cx));
+      this.observeTasks();
       this.flow.tick(
         this.snapshots.cachedLiveInput,
         this.snapshots.cachedLiveSnapshot?.bodies ?? [],
@@ -126268,6 +126709,12 @@ var LiveData = class {
     }
     const orderedIds = this.registeredFactoryIds ?? snapshot.factories.map((factory) => factory.id);
     return this.factoryLooks.resolveMap("live", orderedIds);
+  }
+  observeTasks() {
+    const input = this.snapshots.cachedLiveInput;
+    if (input === null || input === this.tasksOf) return;
+    this.tasksOf = input;
+    this.tasks = observeBackgroundTasks(this.tasks, input.terminals, Date.now());
   }
   syncLiveFactoryLooks(host) {
     const register = this.factorySettings.register;
@@ -127253,7 +127700,8 @@ function demoTrail(address, capacity, nowMs, hasHelpers = false) {
     contextLimit: limit,
     context,
     resets,
-    buckets
+    buckets,
+    pullRequests: demoAgentWork(address, nowMs)?.pullRequests ?? null
   };
 }
 function random(seed2) {
@@ -127327,7 +127775,7 @@ function distance(a, b) {
 
 // src/mods/simian-space/model/system/trail-series.ts
 var SLOT_MS = 3 * 6e4;
-var MINUTE_MS5 = 6e4;
+var MINUTE_MS6 = 6e4;
 function whyNoContext(trail2, toMs) {
   if (trail2.context.length === 0) return trail2.buckets.length > 1 ? "not-reported" : "coming";
   return trail2.context.some((point) => point.atMs > toMs) ? "coming" : "older";
@@ -127396,7 +127844,7 @@ function tokenHours(trail2, hours) {
     const ofHelpers = inside.reduce((sum, b) => sum + (b.helpers?.written ?? 0), 0);
     if (ofHelpers > 0) helpers.set(hour.x, ofHelpers);
     const helpersLeftOut = hour.fromMs < (trail2.helpersFromMs ?? 0);
-    if (helpersLeftOut || to - from < hour.toMs - hour.fromMs - MINUTE_MS5) partial.add(hour.x);
+    if (helpersLeftOut || to - from < hour.toMs - hour.fromMs - MINUTE_MS6) partial.add(hour.x);
   }
   return { points, read, helpers, partial };
 }

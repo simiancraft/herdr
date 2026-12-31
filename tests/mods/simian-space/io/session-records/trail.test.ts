@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import {
   appendFileSync,
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   renameSync,
@@ -15,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FactoryLoaderHost } from '../../../../../src/mods/simian-space/io/async-host.ts';
 import type { UsageExecResult } from '../../../../../src/mods/simian-space/io/session-records/config.ts';
+import { repositoriesArgument } from '../../../../../src/mods/simian-space/io/session-records/repository-digests.ts';
 import {
   buildAgentTrail,
   mergeTrailFiles,
@@ -23,11 +25,14 @@ import {
 import { parseTrailStdout } from '../../../../../src/mods/simian-space/io/session-records/trail-parse.ts';
 import {
   AGENT_TRAIL_INTERVAL_MS,
+  AGENT_TRAIL_LIST_CHANGED_MS,
   AgentTrailPoller,
   trailArgument,
 } from '../../../../../src/mods/simian-space/io/session-records/trail-poller.ts';
 import {
   AGENT_TRAIL_MAX_CONTEXT,
+  AGENT_TRAIL_MAX_LINKS,
+  AGENT_TRAIL_MAX_SPAN_MS,
   AGENT_TRAIL_SH_SCRIPT,
 } from '../../../../../src/mods/simian-space/io/session-records/trail-script.ts';
 import { parseAgentUsageStdout } from '../../../../../src/mods/simian-space/io/session-records/usage-parse.ts';
@@ -39,6 +44,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const NOW = Date.parse('2026-12-31T12:00:00.000Z');
 const SECRET = 'SECRET_WORDS';
+const SALT = '00112233445566778899aabbccddeeff';
 const iso = (ms: number) => new Date(ms).toISOString();
 
 const roots: string[] = [];
@@ -143,6 +149,18 @@ function claudeAnswer(atMs: number, a: Answer): string {
   });
 }
 
+/** The line Claude Code writes when a pull request belongs to the session. */
+const prLink = (atMs: number, repository: unknown, number: unknown, more: object = {}) =>
+  line({
+    type: 'pr-link',
+    sessionId: SECRET,
+    prNumber: number,
+    prUrl: `https://github.com/${SECRET}/pull/1`,
+    prRepository: repository,
+    timestamp: iso(atMs),
+    ...more,
+  });
+
 const claudeReset = (atMs: number) =>
   line({ type: 'system', subtype: 'compact_boundary', content: SECRET, timestamp: iso(atMs) });
 
@@ -187,6 +205,7 @@ function read(
   nowMs: number,
   files: TrailFiles = new Map(),
   budgetMs?: number,
+  repositories: readonly string[] = [],
 ): {
   files: TrailFiles;
   trail: AgentTrail;
@@ -195,8 +214,9 @@ function read(
   /** The one line for Claude Code sub-agents, which follows the record's own. */
   helpersAnew: boolean | undefined;
 } {
-  const stdout = m.trail([trailArgument(pid, files.values())], nowMs, budgetMs);
-  const incoming = parseTrailStdout(stdout).files.get(pid) ?? [];
+  const list = repositories.length > 0 ? [repositoriesArgument(SALT, repositories)] : [];
+  const stdout = m.trail([trailArgument(pid, files.values()), ...list], nowMs, budgetMs);
+  const incoming = parseTrailStdout(stdout, repositories).files.get(pid) ?? [];
   const merged = mergeTrailFiles(files, incoming);
   const trail = buildAgentTrail(merged, nowMs);
   if (trail === null) throw new Error(`no trail from ${stdout}`);
@@ -567,6 +587,8 @@ describe('the past of a Codex agent', () => {
       contextLimit: null,
       done: reset(NOW - MINUTE),
       tail: reset(NOW - MINUTE + 5),
+      pullRequests: null,
+      linkOffsets: [],
     };
     const trail = buildAgentTrail(mergeTrailFiles(new Map(), [file]), NOW);
     expect(trail?.resets).toEqual([NOW - MINUTE]);
@@ -684,6 +706,7 @@ function rig(terminals: RawTerminal[]) {
     enabled: true as boolean | null,
     /** What `agent-usage.json` says, which another window may have written. */
     saved: true,
+    repositories: [] as readonly string[],
     visible: true,
     now: NOW,
     exec: (args: string[]): Promise<UsageExecResult> =>
@@ -691,6 +714,7 @@ function rig(terminals: RawTerminal[]) {
   };
   const poller = new AgentTrailPoller({
     enabled: () => state.enabled,
+    repositories: () => state.repositories,
     confirmEnabled: () => Promise.resolve(state.saved),
     isChecking: () => false,
     isVisible: () => state.visible,
@@ -1136,5 +1160,380 @@ describe('sub-agents of a Claude Code session in files of their own', () => {
     const next = read(m, 100, NOW + MINUTE, cut.files);
     expect(next.trail.helpersFromMs).toBe(NOW - HOUR);
     expect(helperSum(next.trail, 'written')).toBe(7);
+  });
+});
+
+describe('pull requests a session is linked to', () => {
+  const KNOWN = ['acme/engine', 'acme/site'];
+  const answer = (atMs: number, id: string) => claudeAnswer(atMs, { id });
+  const at = (minutes: number) => NOW - minutes * MINUTE;
+
+  test('says position, number, and first time of known ones, and only counts the others', () => {
+    const m = machine();
+    m.claude(100, [
+      answer(at(60), 'a'),
+      prLink(at(50), 'Acme/Site', 12),
+      prLink(at(55), 'acme/site', 12),
+      prLink(at(40), 'acme/engine', 7),
+      prLink(at(30), `${SECRET}/one`, 3),
+      prLink(at(29), `${SECRET}/ONE`, 3),
+      prLink(at(28), `${SECRET}/one`, 4),
+      answer(at(10), 'b'),
+    ]);
+    const { trail, stdout } = read(m, 100, NOW, new Map(), undefined, KNOWN);
+    expect(trail.pullRequests).toEqual({
+      links: [
+        { repository: 'acme/site', number: 12, firstMs: at(55) },
+        { repository: 'acme/engine', number: 7, firstMs: at(40) },
+      ],
+      elsewhere: 2,
+      atLeast: false,
+    });
+    for (const row of stdout.trimEnd().split('\n')) expect(row).toMatch(/^[CFNW] [0-9:,\- ]+$/);
+  });
+
+  test('tells none yet from a program that notes none', () => {
+    const m = machine();
+    m.claude(100, [answer(at(60), 'a')]);
+    m.codex(200, 'own', [codexMeta(at(60)), prLink(at(50), 'acme/site', 1)]);
+    expect(read(m, 100, NOW, new Map(), undefined, KNOWN).trail.pullRequests).toEqual({
+      links: [],
+      elsewhere: 0,
+      atLeast: false,
+    });
+    expect(read(m, 200, NOW, new Map(), undefined, KNOWN).trail.pullRequests).toBeNull();
+  });
+
+  test('skips a line with a missing or odd field, and words that only look like one', () => {
+    const m = machine();
+    m.claude(100, [
+      answer(at(60), 'a'),
+      prLink(at(50), 'acme/site', '12'),
+      prLink(at(50), 'acme/site', 0),
+      prLink(at(50), 'acme/site', 1.5),
+      prLink(at(50), 'acme/site', true),
+      prLink(at(50), 'acme/site', undefined),
+      prLink(at(50), undefined, 5),
+      prLink(at(50), ['acme/site'], 5),
+      prLink(at(50), 'acme/site', 5, { timestamp: undefined }),
+      prLink(at(50), 'acme/site', 5, { timestamp: SECRET }),
+      line({ type: 'user', timestamp: iso(at(50)), message: prLink(at(50), 'acme/site', 5) }),
+      `${prLink(at(50), 'acme/site', 5).slice(0, 60)}\n`,
+      prLink(at(45), 'acme/site', 6),
+      claudeAnswer(at(10), { id: 'b', out: 70 }),
+    ]);
+    const { trail } = read(m, 100, NOW, new Map(), undefined, KNOWN);
+    expect(trail.pullRequests).toEqual({
+      links: [{ repository: 'acme/site', number: 6, firstMs: at(45) }],
+      elsewhere: 0,
+      atLeast: false,
+    });
+    expect(sumOf(trail, 'written')).toBe(75);
+  });
+
+  /** A record whose older lines, links among them, lie before the place the next run starts. */
+  const long = (from: number) => [
+    prLink(at(from), 'acme/site', 12),
+    prLink(at(from), `${SECRET}/one`, 3),
+    ...Array.from({ length: 30 }, (_, i) => answer(at(from - 1 - i), `${from}-${i}`)),
+  ];
+
+  test('counts each once over several runs, and judges all of them by the list of the run', () => {
+    const m = machine();
+    const path = m.claude(100, long(200));
+    const first = read(m, 100, NOW, new Map(), undefined, KNOWN);
+    expect([...first.files.values()][0]?.offset).toBeGreaterThan(1000);
+    appendFileSync(path, prLink(at(20), 'acme/site', 12) + prLink(at(19), `${SECRET}/one`, 3));
+    appendFileSync(path, prLink(at(18), 'acme/tools', 9));
+    const second = read(m, 100, NOW, first.files, undefined, KNOWN);
+    expect(second.anew).toEqual([false]);
+    expect(second.trail.pullRequests).toEqual({
+      links: [{ repository: 'acme/site', number: 12, firstMs: at(200) }],
+      elsewhere: 2,
+      atLeast: false,
+    });
+    // Another list, in another order: nothing of the last run's positions is left.
+    const third = read(m, 100, NOW, second.files, undefined, ['acme/tools', 'acme/engine']);
+    expect(third.anew).toEqual([false]);
+    expect(third.trail.pullRequests).toEqual({
+      links: [{ repository: 'acme/tools', number: 9, firstMs: at(18) }],
+      elsewhere: 2,
+      atLeast: false,
+    });
+    expect(third.trail.buckets).toEqual(first.trail.buckets);
+    expect(read(m, 100, NOW, third.files).trail.pullRequests).toMatchObject({
+      links: [],
+      elsewhere: 3,
+    });
+  });
+
+  test('drops the places of links with the record they belong to', () => {
+    const m = machine();
+    const path = m.claude(100, long(200));
+    const { files } = read(m, 100, NOW, new Map(), undefined, KNOWN);
+    writeFileSync(path, [answer(at(90), 'x'), prLink(at(80), 'acme/engine', 1)].join(''));
+    const cut = read(m, 100, NOW, files, undefined, KNOWN);
+    expect(cut.anew).toEqual([true]);
+    expect(cut.trail.pullRequests).toMatchObject({
+      links: [{ repository: 'acme/engine', number: 1, firstMs: at(80) }],
+      elsewhere: 0,
+    });
+  });
+
+  test('reads the record anew when a place is not in it or holds no whole link line', () => {
+    const m = machine();
+    const path = m.claude(100, long(200));
+    const { files, trail } = read(m, 100, NOW, new Map(), undefined, KNOWN);
+    const own = [...files.values()][0];
+    if (own === undefined) throw new Error('no record');
+    const [first = 0, second = 0] = own.linkOffsets;
+    const wrong = [first + 1, second - 1, own.size, own.size * 9, own.offset];
+    for (const place of [...wrong, 2 ** 53 - 1]) {
+      const moved = new Map([[own.id, { ...own, linkOffsets: [first, place] }]]);
+      const again = read(m, 100, NOW, moved, undefined, KNOWN);
+      expect(again.anew).toEqual([true]);
+      expect(again.trail.pullRequests).toEqual(trail.pullRequests);
+      expect(again.trail.buckets).toEqual(trail.buckets);
+    }
+    // The end of a line that reads as a link line by itself is not one either.
+    writeFileSync(path, `x${long(200).join('')}`);
+    const joined = read(m, 100, NOW, new Map(), undefined, KNOWN);
+    const [other] = joined.files.values();
+    if (other === undefined) throw new Error('no record');
+    const inside = new Map([[other.id, { ...other, linkOffsets: [1, ...other.linkOffsets] }]]);
+    expect(read(m, 100, NOW, inside, undefined, KNOWN)).toMatchObject({
+      anew: [true],
+      trail: { pullRequests: joined.trail.pullRequests },
+    });
+    writeFileSync(path, long(200).join(''));
+    // Something that is no number is not used either, nor is what stands beside it.
+    const argument = trailArgument(100, [own]);
+    for (const odd of ['-', '-5', '1e3', 'x', '']) {
+      const [file] = parseTrailStdout(m.trail([`${argument}:${odd}`], NOW)).files.get(100) ?? [];
+      expect(file).toMatchObject({ anew: true, pullRequests: { elsewhere: 2 } });
+    }
+    // The same length and the same times, but one link became something else.
+    const damaged = long(200).join('').replace('pr-link', 'pr-kink');
+    writeFileSync(path, damaged);
+    const changed = read(m, 100, NOW, files, undefined, KNOWN);
+    expect(changed.anew).toEqual([true]);
+    expect(changed.trail.pullRequests).toMatchObject({ links: [], elsewhere: 1 });
+  });
+
+  test('says "at least" above the ceiling, now and in every later run', () => {
+    const m = machine();
+    const count = AGENT_TRAIL_MAX_LINKS + 1;
+    const links = Array.from({ length: count }, (_, i) =>
+      prLink(NOW - 5 * HOUR + i * 1000, i % 2 ? 'acme/site' : SECRET, i + 1),
+    );
+    const answers = Array.from({ length: 30 }, (_, i) => answer(at(100 - i), `r${i}`));
+    const path = m.claude(100, [answer(at(400), 'a'), ...links, ...answers]);
+    let last = read(m, 100, NOW, new Map(), undefined, KNOWN);
+    expect(last.trail.pullRequests).toMatchObject({ atLeast: true, elsewhere: 250 });
+    expect(last.trail.pullRequests?.links).toHaveLength(250);
+    expect([...last.files.values()][0]?.linkOffsets).toHaveLength(AGENT_TRAIL_MAX_LINKS);
+    for (const id of ['x', 'y']) {
+      appendFileSync(path, answer(at(5), id));
+      const next = read(m, 100, NOW, last.files, undefined, KNOWN);
+      // Only what was added is read: the links themselves lie before that.
+      expect(next.anew).toEqual([false]);
+      expect(next.trail.pullRequests).toEqual(last.trail.pullRequests);
+      last = next;
+    }
+  });
+
+  test('says "at least" when the record was not read back to its start, until it was', () => {
+    const m = machine();
+    // Several pieces of 4 MB; the first one read holds the newer link.
+    const filler = Array.from({ length: 120 }, (_, i) =>
+      line({ type: 'user', timestamp: iso(at(300 - i)), message: 'x'.repeat(100_000) }),
+    );
+    const newest = Array.from({ length: 30 }, (_, i) => answer(at(100 - i), `r${i}`));
+    const path = m.claude(100, [
+      answer(at(400), 'a'),
+      prLink(at(399), 'acme/site', 1),
+      ...filler,
+      prLink(at(110), 'acme/site', 2),
+      ...newest,
+    ]);
+    const cut = read(m, 100, NOW, new Map(), 0, KNOWN);
+    const partly = {
+      links: [{ repository: 'acme/site', number: 2, firstMs: at(110) }],
+      elsewhere: 0,
+      atLeast: true,
+    };
+    expect(cut.trail.pullRequests).toEqual(partly);
+    appendFileSync(path, answer(at(5), 'x'));
+    const next = read(m, 100, NOW, cut.files, undefined, KNOWN);
+    expect(next.anew).toEqual([false]);
+    expect(next.trail.pullRequests).toEqual(partly);
+    const whole = read(m, 100, NOW, new Map(), undefined, KNOWN);
+    expect(whole.trail.pullRequests).toMatchObject({ atLeast: false, elsewhere: 0 });
+    expect(whole.trail.pullRequests?.links).toHaveLength(2);
+  });
+
+  test('says "at least" for a record older than the trail reaches', () => {
+    const m = machine();
+    const old = NOW - AGENT_TRAIL_MAX_SPAN_MS - HOUR;
+    m.claude(100, [answer(old, 'a'), prLink(old, 'acme/site', 1), answer(at(5), 'b')]);
+    expect(read(m, 100, NOW, new Map(), undefined, KNOWN).trail.pullRequests).toEqual({
+      links: [],
+      elsewhere: 0,
+      atLeast: true,
+    });
+  });
+
+  test('takes any name for a name and nothing else', () => {
+    const m = machine();
+    const trap = join(m.home, 'trap');
+    const odd = [
+      `"; touch ${trap}; "`,
+      `$(touch ${trap})`,
+      `\`touch ${trap}\``,
+      `'; touch ${trap}; '`,
+      `\nPY\ntouch ${trap}\n`,
+      `__import__("os").system("touch ${trap}")`,
+      '--help',
+      '100,1:2:3:4:5:6',
+      ']',
+      '["acme/site"]',
+      '\\',
+      'a\u0000b',
+      '\ud800',
+      'caf\u00e9/\u{1f680}',
+      'CAF\u00c9/\u0130\u212a',
+      '',
+      '%s{0}*?~',
+    ];
+    const names = [...odd, 'acme/site'];
+    m.claude(100, [
+      answer(at(60), 'a'),
+      ...names.map((name, i) => prLink(at(50 - i), name, i + 1)),
+    ]);
+    const { trail, stdout } = read(m, 100, NOW, new Map(), undefined, names);
+    // An empty name is an odd field, not a repository; half a character is no name of the list.
+    const expected = names.flatMap((repository, i) =>
+      repository === '' || repository === '\ud800'
+        ? []
+        : [{ repository, number: i + 1, firstMs: at(50 - i) }],
+    );
+    expect(trail.pullRequests).toEqual({ links: expected, elsewhere: 1, atLeast: false });
+    expect(stdout.split('\n').filter((row) => row !== '')).toHaveLength(3);
+    expect(existsSync(trap)).toBe(false);
+    // A list that is not one costs the names, not the reading.
+    for (const broken of ['r', 'r,', `r,${SALT}`, `r,${SALT},,`, `${SALT},acme/site`]) {
+      const files = parseTrailStdout(m.trail(['100', broken], NOW), names).files.get(100);
+      expect(files?.[0]?.pullRequests).toMatchObject({ links: [], elsewhere: names.length - 1 });
+    }
+  });
+
+  test('reads each answer by the list of its own request while another is under way', async () => {
+    const r = rig([agentTerminal('t1', 100), agentTerminal('far/t2', 200)]);
+    r.m.claude(100, [answer(at(60), 'a'), prLink(at(50), 'acme/engine', 1)]);
+    r.m.claude(200, [answer(at(60), 'b'), prLink(at(50), 'acme/site', 2)]);
+    const real = r.state.exec;
+    const held: (() => void)[] = [];
+    r.state.exec = (args) =>
+      new Promise((resolve) => {
+        const result = real(args);
+        held.push(() => resolve(result));
+      });
+    r.state.repositories = ['acme/engine', 'acme/site'];
+    r.poller.want(['t1']);
+    r.tick();
+    while (held.length < 1) await Promise.resolve();
+    // One came and stands first now; the second machine is asked with the new list.
+    r.state.repositories = ['acme/another', 'acme/engine', 'acme/site'];
+    r.poller.want(['t1', 'far/t2']);
+    r.tick();
+    while (held.length < 2) await Promise.resolve();
+    held[1]?.();
+    held[0]?.();
+    await r.settle();
+    const links = (address: string) => {
+      const state = r.poller.trail(address);
+      return state.kind === 'ready' ? state.trail.pullRequests?.links : undefined;
+    };
+    expect(links('t1')).toEqual([{ repository: 'acme/engine', number: 1, firstMs: at(50) }]);
+    expect(links('far/t2')).toEqual([{ repository: 'acme/site', number: 2, firstMs: at(50) }]);
+  });
+
+  test('judges links again soon after the list changed, and only where there are some', async () => {
+    const r = rig([agentTerminal('t1', 100), agentTerminal('t2', 200)]);
+    r.m.claude(100, [answer(at(60), 'a'), prLink(at(50), 'acme/site', 1)]);
+    r.m.claude(200, [answer(at(60), 'b')]);
+    r.poller.want(['t1', 't2']);
+    r.tick();
+    await r.settle();
+    expect(r.calls[0]?.args).toHaveLength(2);
+    expect(r.poller.trail('t1')).toMatchObject({
+      trail: { pullRequests: { links: [], elsewhere: 1 } },
+    });
+    r.state.repositories = ['acme/site'];
+    r.state.now += AGENT_TRAIL_LIST_CHANGED_MS - 1;
+    r.tick();
+    expect(r.calls).toHaveLength(1);
+    r.state.now += 1;
+    r.tick();
+    await r.settle();
+    expect(r.calls).toHaveLength(2);
+    expect(r.calls[1]?.args).toEqual([
+      expect.stringMatching(/^100,/),
+      expect.stringMatching(/^r,[0-9a-f]{32},[0-9a-f]{16}$/),
+    ]);
+    expect(r.poller.trail('t1')).toMatchObject({
+      trail: { pullRequests: { links: [{ repository: 'acme/site', number: 1 }], elsewhere: 0 } },
+    });
+    r.state.now += AGENT_TRAIL_LIST_CHANGED_MS;
+    r.tick();
+    await r.settle();
+    expect(r.calls).toHaveLength(2);
+  });
+
+  test('names no repository in an argument, and tells every window its own digests', async () => {
+    const names = ['acme/engine', 'Acme/Site', 'harbor-lab/tide'];
+    const lists: string[] = [];
+    for (let window = 0; window < 2; window += 1) {
+      const r = rig([agentTerminal('t1', 100)]);
+      r.m.claude(100, [answer(at(60), 'a'), prLink(at(50), 'acme/SITE', 1)]);
+      r.poller.want(['t1']);
+      for (const repositories of [names, [...names]]) {
+        r.state.repositories = repositories;
+        r.tick();
+        await r.settle();
+        r.state.now += AGENT_TRAIL_INTERVAL_MS;
+      }
+      expect(r.poller.trail('t1')).toMatchObject({
+        trail: { pullRequests: { links: [{ repository: 'Acme/Site', number: 1 }], elsewhere: 0 } },
+      });
+      const said = r.calls.map(({ args }) => args.join(' ').toLowerCase());
+      expect(said).toHaveLength(2);
+      for (const part of names.flatMap((name) => name.toLowerCase().split('/'))) {
+        for (const args of said) expect(args).not.toContain(part);
+      }
+      lists.push(...r.calls.map(({ args }) => args.at(-1) ?? ''));
+    }
+    // The same within a window, and nothing in common between two but the tag.
+    expect(lists[1]).toBe(lists[0] ?? '');
+    expect(lists[3]).toBe(lists[2] ?? '');
+    const other = new Set(lists[2]?.split(','));
+    expect(lists[0]?.split(',').filter((field) => other.has(field))).toEqual(['r']);
+  });
+
+  test('sends no more names than the script is sure to take', async () => {
+    const r = rig([agentTerminal('t1', 100)]);
+    r.m.claude(100, [answer(at(60), 'a'), prLink(at(50), 'acme/r7', 1)]);
+    const many = Array.from({ length: 5000 }, (_, i) => `acme/r${i}`);
+    r.state.repositories = many;
+    r.poller.want(['t1']);
+    r.tick();
+    await r.settle();
+    const sent = r.calls[0]?.args[1] ?? '';
+    expect(sent.length).toBeLessThan(10_000);
+    // Behind the tag and the salt.
+    expect(sent.split(',')).toHaveLength(502);
+    expect(r.poller.trail('t1')).toMatchObject({
+      trail: { pullRequests: { links: [{ repository: 'acme/r7', number: 1 }], elsewhere: 0 } },
+    });
   });
 });

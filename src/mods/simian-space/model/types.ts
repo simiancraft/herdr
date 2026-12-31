@@ -525,6 +525,16 @@ export interface RawTerminal {
   pid?: number | null;
   /** Foreground process id (`foreground.pid`), when reported. */
   foregroundPid?: number | null;
+  /** What the terminal reports beside its agent (`records`), by id; absent when it reports none. */
+  backgroundTasks?: RawBackgroundTask[];
+}
+
+/** One entry of a terminal's `records`: another thing its program reports on. */
+export interface RawBackgroundTask {
+  id: string;
+  app: string | null;
+  title: string | null;
+  state: AgentStatus;
 }
 
 export interface TokenRates {
