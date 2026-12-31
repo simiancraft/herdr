@@ -252,6 +252,81 @@ export function describeSkyPreset(name: SkyName): {
   };
 }
 
+export interface PlaceSkyRecipe {
+  readonly kind: 'machine' | 'system' | 'factory';
+  readonly seed: number;
+  readonly palette: number;
+  readonly orientation: number;
+  readonly quadrant: number;
+  readonly density: number;
+  readonly marker: number | null;
+}
+
+/** A half-resolution gas plane behind the shared, full-resolution Cinder stars. */
+export function makePlaceGas(recipe: PlaceSkyRecipe): string {
+  const cfg = resolveScene('cygnus', recipe.seed);
+  const rng = randomSource(cfg.catalog);
+  const x = recipe.quadrant % 2 === 0 ? 415 : 1041;
+  const y = recipe.quadrant < 2 ? 217 : 599;
+  const angle = [-28, 29, -66, 68][recipe.orientation] ?? 0;
+  const factory = recipe.kind === 'factory';
+  const system = recipe.kind === 'system';
+  const haze: Cloud[] = [[x, y, system ? 620 : 935, system ? 320 : 445, 0, 0.45]];
+  const shock: Cloud[] = [];
+  const dust: Cloud[] = [];
+  const embers: Cloud[] = [];
+  const rad = (angle * Math.PI) / 180;
+  for (let i = 0; i < 20; i++) {
+    const u = i / 19;
+    const along = factory ? 435 * Math.cos(u * Math.PI * 2) : (u - 0.5) * 1630;
+    const cross = factory
+      ? 215 * Math.sin(u * Math.PI * 2)
+      : Math.sin(u * Math.PI * (system ? 3 : 2)) * 86;
+    const px = Math.round(x + along * Math.cos(rad) - cross * Math.sin(rad));
+    const py = Math.round(y + along * Math.sin(rad) + cross * Math.cos(rad));
+    const tilt = factory ? angle + Math.round(180 * u * 2) + 90 : angle;
+    haze.push([px, py, 190 + Math.floor(195 * rng()), 100 + Math.floor(130 * rng()), tilt, 0.21]);
+    shock.push([px, py, 155 + Math.floor(120 * rng()), 33 + Math.floor(63 * rng()), tilt, 0.23]);
+    dust.push([px + 24, py + 31, 218, 25 + Math.floor(37 * rng()), tilt, 0.63]);
+    if (i % 4 === 0) embers.push([px, py, 109, 34, tilt, 0.28]);
+  }
+  const defs = FIELD_CHANNELS.map(([id, color]) => gradient(id, color, ENVELOPE_STOPS)).join('');
+  const field =
+    clouds('silicate', 'haze', haze) +
+    clouds('ionization', 'shock', shock) +
+    clouds('hot-dust', 'embers', embers) +
+    clouds('extinction', 'dust', dust);
+  const points: string[] = [];
+  for (let i = 0; i < recipe.density; i++)
+    points.push(`M${Math.floor(rng() * SKY_WIDTH)} ${Math.floor(rng() * SKY_HEIGHT)}h.2`);
+  const marker = recipe.marker === null ? '' : placeMarker(recipe.marker);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SKY_WIDTH} ${SKY_HEIGHT}" width="728" height="408">
+ <defs>${defs}${gasFilter(cfg, recipe.palette)}</defs>
+ <rect width="100%" height="100%" fill="${svgColor('030712')}"/>
+ <g opacity=".51" filter="url(#gas)"><rect x="-128" y="-128" width="1712" height="1072" fill="${SVG_BLACK}"/>${field}</g>
+ <path d="${points.join('')}" fill="none" stroke="${svgColor('b5ccff')}" stroke-width="1.3" stroke-linecap="round" opacity=".34"/>
+ ${marker}</svg>`;
+}
+
+// Stroked numerals keep overflow markers independent of the host font.
+function placeMarker(number: number): string {
+  const segments = [
+    'M0 0h12',
+    'M12 0v14',
+    'M12 14v14',
+    'M0 28h12',
+    'M0 14v14',
+    'M0 0v14',
+    'M0 14h12',
+  ];
+  const digits = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
+  const paths = Array.from(String(number), (digit, i) => {
+    const mask = digits[Number(digit)] ?? 0;
+    return `<path transform="translate(${i * 20} 0)" d="${segments.filter((_, j) => mask & (1 << j)).join('')}"/>`;
+  });
+  return `<g transform="translate(704 110)" stroke="${svgColor('93bbdf')}" stroke-width="2" opacity=".5">${paths.join('')}</g>`;
+}
+
 function renderSky(
   cfg: Scene,
   catalog: ReturnType<typeof starCatalog>,
@@ -392,7 +467,14 @@ function noise(name: string, frequency: string, octaves: number, seed: number): 
   return `<feTurbulence type="fractalNoise" baseFrequency="${frequency}" numOctaves="${octaves}" seed="${seed}" result="${name}"/>`;
 }
 
-function gasFilter(cfg: Scene): string {
+const PLACE_COLORS: readonly (readonly [string, string, string])[] = [
+  ['.13 .19 .36 0 .005', '.39 .59 .49 0 .01', '.72 .94 .27 0 .02'],
+  ['.76 .88 .47 0 .02', '.36 .44 .18 0 .008', '.16 .23 .14 0 .005'],
+  ['.12 .17 .23 0 .006', '.64 .79 .48 0 .02', '.49 .62 .37 0 .012'],
+  ['.53 .84 .44 0 .012', '.22 .28 .22 0 .006', '.63 .79 .54 0 .016'],
+];
+
+function gasFilter(cfg: Scene, palette?: number): string {
   const s = cfg.seeds;
   const dim = cfg.id === 'cinder';
   const colors: readonly [string, string, string] = dim
@@ -424,7 +506,7 @@ function gasFilter(cfg: Scene): string {
     <feFuncB type="table" tableValues="0 .03 .08 .16 .4 .15 .1 .11 .22 .45 1 .38 .18 .12 .1 .13 .22 .14 .09 .04 0"/>
   </feComponentTransfer>
   ${mix('gasLight', 'diffuse', 'fine', dim ? 0.29 : 0.6, dim ? 0.98 : 0.9, 0, 0)}
-  ${matrix('gasLight', 'color', colors)}
+  ${matrix('gasLight', 'color', palette === undefined ? colors : (PLACE_COLORS[palette] ?? colors))}
   <!-- Unresolved background stars, brighter along the dense star clouds. -->
   ${noise('grains', '.61 .73', 2, s[3])}
   ${matrix('grains', 'pinholes', ['0 0 0 3.6 -2.58', '0 0 0 4 -2.84', '0 0 0 4.4 -3.09'])}
