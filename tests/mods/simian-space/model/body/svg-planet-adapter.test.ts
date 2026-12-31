@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   buildSvgLoadTestDefinitions,
+  computeSvgMotionKinematics,
   DEFAULT_SVG_WEATHER_RATES,
   generateHostPlanetGlowSvg,
   generateHostPlanetSvg,
@@ -8,6 +9,7 @@ import {
   pingPongWeatherTime,
   SVG_PLANET_SIZES,
   SVG_PLANET_WORLDS,
+  SVG_WEATHER_SPEED_OPTIONS,
 } from '../../../../../src/mods/simian-space/model/body/svg-planet-adapter.ts';
 
 describe('svg-planet-adapter (single contact point with model/planet/)', () => {
@@ -52,6 +54,21 @@ describe('svg-planet-adapter (single contact point with model/planet/)', () => {
     expect(pingPongWeatherTime(75)).toBe(45);
     expect(pingPongWeatherTime(120)).toBe(0);
     expect(pingPongWeatherTime(135)).toBe(15);
+  });
+
+  test('computeSvgMotionKinematics converts 1.5 viewBox units/s into screen px/s and px/step', () => {
+    expect(SVG_WEATHER_SPEED_OPTIONS).toEqual([1, 4, 16, 64]);
+    const x1_256 = computeSvgMotionKinematics(256, 1, 1);
+    expect(x1_256.pxPerSec).toBeCloseTo((1.5 * 256) / 896, 4);
+    expect(x1_256.pxPerStep).toBeCloseTo(x1_256.pxPerSec, 4);
+
+    const x64_256 = computeSvgMotionKinematics(256, 64, 1);
+    expect(x64_256.pxPerSec).toBeCloseTo((1.5 * 64 * 256) / 896, 4);
+    expect(x64_256.pxPerStep).toBeCloseTo(x64_256.pxPerSec, 4);
+
+    const x64_96 = computeSvgMotionKinematics(96, 64, 6);
+    expect(x64_96.pxPerSec).toBeCloseTo((1.5 * 64 * 96) / 896, 4);
+    expect(x64_96.pxPerStep).toBeCloseTo(x64_96.pxPerSec / 6, 4);
   });
 
   test('buildSvgLoadTestDefinitions rotates across all four preset worlds', () => {

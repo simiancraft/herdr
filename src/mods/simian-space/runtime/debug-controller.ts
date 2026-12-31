@@ -58,7 +58,7 @@ const LIVE_STRESS_TILE_PX: LiveSphereSizePx = 32;
 const LIVE_SPIN_RAD_PER_SEC = 0.52;
 const LIVE_STRESS_PHASE_STEP_RAD = 0.71;
 const ROLLING_WINDOW_MS = 500;
-const SVG_RATE_WINDOW_MS = 2000;
+const SVG_RATE_WINDOW_MS = 3000;
 const SVG_SCHEDULER_TICK_MS = 50;
 const SVG_PENDING_TIMEOUT_MS = 3500;
 const READOUT_REFRESH_MS = 333;
@@ -67,6 +67,11 @@ interface SvgGenSample {
   readonly tsMs: number;
   readonly genMs: number;
   readonly writeMs: number;
+}
+
+interface SvgDeliverySample {
+  readonly tsMs: number;
+  readonly rasterWaitMs: number;
 }
 
 interface PendingSvgLoad {
@@ -113,9 +118,14 @@ export class DebugController {
   };
   private svgEmitInFlight: Record<SvgPlanetSizePx, boolean> = { 256: false, 96: false, 32: false };
   private svgLastEmitMs: Record<SvgPlanetSizePx, number> = { 256: 0, 96: 0, 32: 0 };
-  private readonly svgDeliveredTs: Record<SvgPlanetSizePx, number[]> = { 256: [], 96: [], 32: [] };
+  private readonly svgDeliveredSamples: Record<SvgPlanetSizePx, SvgDeliverySample[]> = {
+    256: [],
+    96: [],
+    32: [],
+  };
   private readonly svgGenSamples: SvgGenSample[] = [];
   private svgWeatherTask: Task | null = null;
+  private svgWeatherStartMs = 0;
   private svgWeatherLastTickMs = 0;
   private svgWeatherElapsedSec = 0;
   private svgLastReadoutMs = 0;
@@ -355,9 +365,10 @@ export class DebugController {
     this.svgDisplayed[size] = path;
     this.svgPending[size] = null;
     const now = nowPerfMs();
-    const list = this.svgDeliveredTs[size];
-    list.push(now);
-    while (list.length > 0 && now - (list[0] ?? now) > SVG_RATE_WINDOW_MS) {
+    const rasterWaitMs = Math.max(0, now - pending.emittedAtMs);
+    const list = this.svgDeliveredSamples[size];
+    list.push({ tsMs: now, rasterWaitMs });
+    while (list.length > 0 && now - (list[0]?.tsMs ?? now) > SVG_RATE_WINDOW_MS) {
       list.shift();
     }
     this.publishSvgTelemetry(false);
@@ -367,13 +378,14 @@ export class DebugController {
   private stopSvgWeatherTimer(cleanupFiles: boolean): void {
     this.svgWeatherTask?.cancel();
     this.svgWeatherTask = null;
+    this.svgWeatherStartMs = 0;
     this.svgWeatherLastTickMs = 0;
     this.svgLastReadoutMs = 0;
     for (const size of SVG_PLANET_SIZES) {
       this.svgPending[size] = null;
       this.svgEmitInFlight[size] = false;
       this.svgLastEmitMs[size] = 0;
-      this.svgDeliveredTs[size].length = 0;
+      this.svgDeliveredSamples[size].length = 0;
     }
     this.svgGenSamples.length = 0;
     if (cleanupFiles) {
@@ -392,7 +404,8 @@ export class DebugController {
       !isChecking();
     if (!shouldRun) return;
 
-    this.svgWeatherLastTickMs = nowPerfMs();
+    this.svgWeatherStartMs = nowPerfMs();
+    this.svgWeatherLastTickMs = this.svgWeatherStartMs;
     this.svgWeatherTask = cx.timer.every(SVG_SCHEDULER_TICK_MS, (tickCx) => {
       if (!isWindowVisible()) return;
       if (this.state.section !== 'svg-planet' || !this.state.svgWeatherMoving) {
@@ -404,7 +417,7 @@ export class DebugController {
       const now = nowPerfMs();
       const dtSec = Math.max(0.01, Math.min(0.25, (now - this.svgWeatherLastTickMs) / 1000));
       this.svgWeatherLastTickMs = now;
-      this.svgWeatherElapsedSec += dtSec;
+      this.svgWeatherElapsedSec += dtSec * this.state.svgWeatherSpeed;
       const weatherTimeSec = pingPongWeatherTime(this.svgWeatherElapsedSec);
       const world = this.state.svgWorld;
       const def = getSvgPlanetDefinition(world);
@@ -485,15 +498,33 @@ export class DebugController {
         3;
     }
 
-    const achievedFor = (size: SvgPlanetSizePx): number => {
-      const list = this.svgDeliveredTs[size];
-      while (list.length > 0 && now - (list[0] ?? now) > SVG_RATE_WINDOW_MS) {
+    const activeWindowMs =
+      this.svgWeatherStartMs > 0
+        ? Math.max(500, Math.min(SVG_RATE_WINDOW_MS, now - this.svgWeatherStartMs))
+        : SVG_RATE_WINDOW_MS;
+
+    const statsFor = (
+      size: SvgPlanetSizePx,
+    ): { readonly achievedHz: number; readonly rasterWaitMs: number } => {
+      const list = this.svgDeliveredSamples[size];
+      while (list.length > 0 && now - (list[0]?.tsMs ?? now) > SVG_RATE_WINDOW_MS) {
         list.shift();
       }
-      if (!this.state.svgWeatherMoving || list.length === 0) return 0;
-      return (list.length * 1000) / SVG_RATE_WINDOW_MS;
+      if (!this.state.svgWeatherMoving || list.length === 0) {
+        return { achievedHz: 0, rasterWaitMs: 0 };
+      }
+      let waitSum = 0;
+      for (const sample of list) {
+        waitSum += sample.rasterWaitMs;
+      }
+      const rasterWaitMs = waitSum / list.length;
+      const achievedHz = (list.length * 1000) / activeWindowMs;
+      return { achievedHz, rasterWaitMs };
     };
 
+    const s256 = statsFor(256);
+    const s96 = statsFor(96);
+    const s32 = statsFor(32);
     const rates = this.state.svgWeatherRates;
     this.svgTelemetry = {
       genMs,
@@ -503,9 +534,13 @@ export class DebugController {
         ? pingPongWeatherTime(this.svgWeatherElapsedSec)
         : 0,
       perSize: {
-        256: { requestedHz: rates[256], achievedHz: achievedFor(256) },
-        96: { requestedHz: rates[96], achievedHz: achievedFor(96) },
-        32: { requestedHz: rates[32], achievedHz: achievedFor(32) },
+        256: {
+          requestedHz: rates[256],
+          achievedHz: s256.achievedHz,
+          rasterWaitMs: s256.rasterWaitMs,
+        },
+        96: { requestedHz: rates[96], achievedHz: s96.achievedHz, rasterWaitMs: s96.rasterWaitMs },
+        32: { requestedHz: rates[32], achievedHz: s32.achievedHz, rasterWaitMs: s32.rasterWaitMs },
       },
     };
   }
@@ -871,9 +906,9 @@ function createEmptySvgTelemetry(
     filesOnDisk: 0,
     weatherTimeSec: 0,
     perSize: {
-      256: { requestedHz: rates[256], achievedHz: 0 },
-      96: { requestedHz: rates[96], achievedHz: 0 },
-      32: { requestedHz: rates[32], achievedHz: 0 },
+      256: { requestedHz: rates[256], achievedHz: 0, rasterWaitMs: 0 },
+      96: { requestedHz: rates[96], achievedHz: 0, rasterWaitMs: 0 },
+      32: { requestedHz: rates[32], achievedHz: 0, rasterWaitMs: 0 },
     },
   };
 }

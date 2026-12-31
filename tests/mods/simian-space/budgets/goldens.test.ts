@@ -256,7 +256,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Debug screen: SVG planet (256/96/32 px, 1280px)',
-    'f4be0240b6153e1afd6465e31b8e152dc66fe0752d286cf74f91b11bf9ffc252',
+    'a5b408432570db965dabc1421335dc534dcc6b6738df59b9c4c939ce29ab2ab8',
   ],
   [
     'Debug screen: Motion & Orbits (6 moons, 1280px)',

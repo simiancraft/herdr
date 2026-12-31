@@ -17,10 +17,12 @@ import {
   type GeneratedBodyBundle,
 } from '../../../model/body/spec.ts';
 import {
+  computeSvgMotionKinematics,
   getSvgPlanetDefinition,
   SVG_PLANET_SIZES,
   SVG_PLANET_WORLDS,
   SVG_WEATHER_RATE_OPTIONS,
+  SVG_WEATHER_SPEED_OPTIONS,
   type SvgPlanetAssetEntry,
   type SvgPlanetSizePx,
   type SvgWeatherTelemetry,
@@ -33,11 +35,12 @@ import { toggleChip } from '../../../ui/toggle.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
 const FRAME_PAD_PX = 12;
-const FRAME_MIN_W = 164;
+const FRAME_MIN_W = 196;
 const FRAME_MIN_H = 72;
 const CONTROL_LABEL_W = 84;
 const STAT_GEN_W = 248;
-const STAT_RATES_W = 412;
+const STAT_RATES_W = 432;
+const STAT_WAIT_W = 412;
 const STAT_DISK_W = 244;
 
 export interface DebugSvgPlanetProps {
@@ -60,9 +63,9 @@ const EMPTY_WEATHER_TELEMETRY: SvgWeatherTelemetry = {
   filesOnDisk: 0,
   weatherTimeSec: 0,
   perSize: {
-    256: { requestedHz: 1, achievedHz: 0 },
-    96: { requestedHz: 6, achievedHz: 0 },
-    32: { requestedHz: 8, achievedHz: 0 },
+    256: { requestedHz: 1, achievedHz: 0, rasterWaitMs: 0 },
+    96: { requestedHz: 6, achievedHz: 0, rasterWaitMs: 0 },
+    32: { requestedHz: 8, achievedHz: 0, rasterWaitMs: 0 },
   },
 };
 
@@ -186,8 +189,54 @@ function renderSvgPlanetControls(props: DebugSvgPlanetProps): NativeElement {
           ),
         ]),
       ),
+      renderSpeedRow(props, chip),
     ],
   });
+}
+
+function renderSpeedRow(
+  props: DebugSvgPlanetProps,
+  chip: (
+    id: string,
+    label: string,
+    active: boolean,
+    action: DebugAction,
+    tip?: string,
+  ) => NativeElement,
+): NativeElement {
+  const { t, state, reducedMotion } = props;
+  const telemetry = props.svgTelemetry ?? EMPTY_WEATHER_TELEMETRY;
+  const moving = state.svgWeatherMoving && !reducedMotion;
+
+  const summaryParts = SVG_PLANET_SIZES.map((size) => {
+    const sizeStats = telemetry.perSize[size];
+    const effectiveHz =
+      moving && sizeStats.achievedHz > 0 ? sizeStats.achievedHz : state.svgWeatherRates[size];
+    const kin = computeSvgMotionKinematics(size, state.svgWeatherSpeed, effectiveHz);
+    return `${size}: ${formatPx(kin.pxPerSec)} px/s (${formatPx(kin.pxPerStep)} px/step)`;
+  });
+
+  return controlRow(t, 'Speed', [
+    ...SVG_WEATHER_SPEED_OPTIONS.map((speed) =>
+      chip(
+        `svg-speed-${speed}`,
+        `x${speed}`,
+        state.svgWeatherSpeed === speed,
+        { type: 'set-svg-weather-speed', speed },
+        `Advance the 0-60s study at x${speed} wall-clock speed (high speed jumps more px per step)`,
+      ),
+    ),
+    div().w(SPACE.s8),
+    div()
+      .id('svg-speed-kinematics')
+      .text_size(TEXT_SIZE.tag)
+      .text_color(t.textMuted)
+      .child(summaryParts.join(' · ')),
+  ]);
+}
+
+function formatPx(value: number): string {
+  return value.toFixed(1).padStart(4, ' ');
 }
 
 function renderSvgReadoutStrip(props: DebugSvgPlanetProps): NativeElement {
@@ -199,8 +248,12 @@ function renderSvgReadoutStrip(props: DebugSvgPlanetProps): NativeElement {
   const r32 = telemetry.perSize[32];
 
   const ratesLabel = moving
-    ? `256: ${formatFps(r256.achievedHz)}/${formatFps(r256.requestedHz)} · 96: ${formatFps(r96.achievedHz)}/${formatFps(r96.requestedHz)} · 32: ${formatFps(r32.achievedHz)}/${formatFps(r32.requestedHz)} Hz`
+    ? `Achieved 256: ${formatFps(r256.achievedHz)}/${formatFps(r256.requestedHz)} · 96: ${formatFps(r96.achievedHz)}/${formatFps(r96.requestedHz)} · 32: ${formatFps(r32.achievedHz)}/${formatFps(r32.requestedHz)} Hz`
     : `Still · defaults ${formatFps(state.svgWeatherRates[256])} / ${formatFps(state.svgWeatherRates[96])} / ${formatFps(state.svgWeatherRates[32])} Hz`;
+
+  const waitLabel = moving
+    ? `Raster wait 256: ${formatMs(r256.rasterWaitMs)} · 96: ${formatMs(r96.rasterWaitMs)} · 32: ${formatMs(r32.rasterWaitMs)}`
+    : 'Raster wait: idle (measured write -> on_size_change when moving)';
 
   const timeStr = `${telemetry.weatherTimeSec.toFixed(1).padStart(4, ' ')}s`;
   const filesStr = `${String(telemetry.filesOnDisk).padStart(2, ' ')} files`;
@@ -230,9 +283,18 @@ function renderSvgReadoutStrip(props: DebugSvgPlanetProps): NativeElement {
     )
     .child(
       badge(t, {
+        id: 'svg-stat-wait',
+        tone: moving ? 'warning' : 'neutral',
+        label: waitLabel,
+      })
+        .w(STAT_WAIT_W)
+        .flex_shrink_0(),
+    )
+    .child(
+      badge(t, {
         id: 'svg-stat-disk',
         tone: 'neutral',
-        label: `Disk ${filesStr} · t=${timeStr} (0-60s)`,
+        label: `Disk ${filesStr} · t=${timeStr} (x${state.svgWeatherSpeed})`,
       })
         .w(STAT_DISK_W)
         .flex_shrink_0(),
@@ -250,6 +312,11 @@ function renderSvgCard(props: DebugSvgPlanetProps, size: SvgPlanetSizePx): Nativ
   const telemetry = props.svgTelemetry ?? EMPTY_WEATHER_TELEMETRY;
   const sizeRates = telemetry.perSize[size];
 
+  const moving = state.svgWeatherMoving && !props.reducedMotion;
+  const effectiveHz =
+    moving && sizeRates.achievedHz > 0 ? sizeRates.achievedHz : state.svgWeatherRates[size];
+  const kin = computeSvgMotionKinematics(size, state.svgWeatherSpeed, effectiveHz);
+
   const statsLine =
     entry !== null
       ? `gen ${formatMs(entry.generateMs)} · ${formatKb(entry.bytes)}`
@@ -257,10 +324,11 @@ function renderSvgCard(props: DebugSvgPlanetProps, size: SvgPlanetSizePx): Nativ
         ? 'failed'
         : 'generating...';
 
-  const statusLine =
-    state.svgWeatherMoving && !props.reducedMotion
-      ? `steps ${formatFps(sizeRates.achievedHz)} / ${formatFps(sizeRates.requestedHz)} Hz`
-      : 'raster to screen: not observable';
+  const statusLine = moving
+    ? `${formatFps(sizeRates.achievedHz)}/${formatFps(sizeRates.requestedHz)} Hz · wait ${formatMs(sizeRates.rasterWaitMs)}`
+    : 'raster to screen: not observable';
+
+  const motionLine = `${formatPx(kin.pxPerSec)} px/s · ${formatPx(kin.pxPerStep)} px/step`;
 
   return card(t, {
     id: `debug-svg-planet-${size}`,
@@ -338,7 +406,8 @@ function renderSvgCard(props: DebugSvgPlanetProps, size: SvgPlanetSizePx): Nativ
       .w_full()
       .gap(SPACE.s2)
       .child(div().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(statsLine))
-      .child(div().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(statusLine)),
+      .child(div().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(statusLine))
+      .child(div().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(motionLine)),
   });
 }
 
