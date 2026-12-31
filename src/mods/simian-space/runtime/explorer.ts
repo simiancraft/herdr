@@ -215,6 +215,7 @@ export class Explorer {
       animate: () => {
         this.motion = true;
       },
+      hoveredMessage: this.frozen,
       visibleMessage: (id: string) => {
         if (id === this.frozen) frozenVisible = true;
       },

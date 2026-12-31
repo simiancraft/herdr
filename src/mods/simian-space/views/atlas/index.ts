@@ -16,6 +16,7 @@ import { traffic } from './traffic.ts';
 
 export interface Mark extends Point {
   tooltip?: string;
+  endpoint?: boolean;
   site: Site;
   radius: number;
   color: Color;
@@ -171,7 +172,7 @@ export class AtlasView {
             .rounded_full()
             .bg(source.status === 'blocked' ? t.blocked : color),
         );
-      if (selected)
+      if (selected || mark.endpoint)
         box.child(
           div().absolute().inset_0().rounded_full().border(RULE.medium).border_color(t.cyan),
         );
@@ -327,15 +328,8 @@ function buttonAt(
   height = side,
 ) {
   const elId = id + mark.site.key;
-  const el = div()
-    .absolute()
-    .left(left)
-    .top(top)
-    .w(side)
-    .h(height)
-    .id(elId)
-    .cursor_pointer()
-    .tooltip(mark.tooltip ?? mark.site.name);
+  const el = div().absolute().left(left).top(top).w(side).h(height).id(elId).cursor_pointer();
+  if (!p.hoveredMessage) el.tooltip(mark.tooltip ?? mark.site.name);
   return onPressClick(el, elId, (e, cx) => {
     if (p.camera.dragged) return;
     p.select(mark.site.target, cx);

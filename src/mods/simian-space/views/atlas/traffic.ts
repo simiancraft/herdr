@@ -26,13 +26,18 @@ export function traffic(p: SpatialProps, marks: ReadonlyMap<string, Mark>): Nati
     const length = Math.hypot(a.x - b.x, a.y - b.y);
     if (length < a.radius + b.radius + 12) continue;
     drawn++;
+    const active = !!p.hoveredMessage && items.some((item) => item.id === p.hoveredMessage);
+    if (active) {
+      a.endpoint = true;
+      b.endpoint = true;
+    }
     const opacity = Math.min(1, strength * 5);
-    const path = PathBuilder.stroke(1 + strength * 4)
+    const path = PathBuilder.stroke((active ? 3 : 1) + strength * 4)
       .move_to(a.x, a.y)
       .line_to(b.x, b.y);
     layer.child(
       globalThis.window
-        .paint_path(path.build(), alpha(p.t.cyan, 'ab'))
+        .paint_path(path.build(), alpha(p.t.cyan, active ? 'ff' : 'ab'))
         .absolute()
         .inset_0()
         .opacity(opacity),
@@ -59,14 +64,24 @@ export function traffic(p: SpatialProps, marks: ReadonlyMap<string, Mark>): Nati
             .flex()
             .items_center()
             .justify_center()
-            .on_hover((over) => p.freeze(msg.id, over)),
+            .on_hover((over, cx) => {
+              p.freeze(msg.id, over);
+              cx.notify();
+            }),
           `traffic-${msg.id}`,
           (_ev, cx) => {
             if (!p.camera.dragged) p.select({ kind: 'exchange', exchangeId: msg.id }, cx);
           },
         )
           .tooltip(
-            [`${msg.fromLabel} → ${msg.toLabel}`, msg.summary, msg.body].filter(Boolean).join('\n'),
+            [
+              `${a.site.name} ↔ ${b.site.name} · ${items.length} ${items.length === 1 ? 'message' : 'messages'}`,
+              `${msg.fromLabel} → ${msg.toLabel}`,
+              msg.summary,
+              msg.body,
+            ]
+              .filter(Boolean)
+              .join('\n'),
           )
           .child(div().rounded_full().size(7).bg(p.t.cyan).opacity(opacity)),
       );

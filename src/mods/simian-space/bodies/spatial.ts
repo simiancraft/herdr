@@ -43,6 +43,7 @@ export interface SpatialProps {
   motionTime: number;
   animate: () => void;
   freeze: (id: string, hover: boolean) => void;
+  hoveredMessage?: string | null;
   visibleMessage?: (id: string) => void;
   orbitPhase: (body: Body) => number;
   planet: (body: Body, size: number) => NativeElement;

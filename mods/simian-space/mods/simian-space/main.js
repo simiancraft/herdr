@@ -107920,7 +107920,7 @@ function fitProfile(p) {
   const weight = Math.min(1, Math.max(0, (60 - count) / 40));
   const fit = p.camera.fitZoom;
   const scale = weight * Math.min(1, p.camera.zoom / fit);
-  return { base, scale, weight, padding: weight * Math.max(0, 52 / fit - 24) };
+  return { base, scale, weight, padding: weight * Math.max(0, 40 / fit - 24) };
 }
 function project3(site, p, profile, anchor, offset = 0) {
   const { scale, base } = profile;
@@ -107976,7 +107976,7 @@ function placeAtFit(sites, p, profile, center2) {
     const m = project3(site, scene, fitted, parent);
     if (parent && site.target.kind === "body") {
       const dx = m.x - parent.x, dy = m.y - parent.y;
-      const margin = m.radius + 10;
+      const margin = m.radius + Math.min(10, Math.ceil(m.radius / 2));
       let best = -Infinity;
       for (let i = 0; i < 24; i++) {
         const angle = Math.ceil(i / 2) * (i % 2 ? 1 : -1) * Math.PI / 12;
@@ -107999,6 +107999,8 @@ function placeAtFit(sites, p, profile, center2) {
     }
     placed.set(site.key, m);
     const r = Math.max(m.radius, 10);
+    if (site.target.kind === "body")
+      reserved.push({ x: m.x + r * 0.88, y: m.y - r * 0.88, w: r * 0.36, h: r * 0.36 });
     reserved.push({ x: m.x, y: m.y, w: r, h: r });
     if (site.target.kind === "machine") reserved.push({ x: m.x, y: m.y + r + 24, w: 84, h: 24 });
   }
@@ -108087,10 +108089,15 @@ function traffic(p, marks) {
     const length = Math.hypot(a.x - b.x, a.y - b.y);
     if (length < a.radius + b.radius + 12) continue;
     drawn++;
+    const active = !!p.hoveredMessage && items.some((item) => item.id === p.hoveredMessage);
+    if (active) {
+      a.endpoint = true;
+      b.endpoint = true;
+    }
     const opacity = Math.min(1, strength * 5);
-    const path = PathBuilder9.stroke(1 + strength * 4).move_to(a.x, a.y).line_to(b.x, b.y);
+    const path = PathBuilder9.stroke((active ? 3 : 1) + strength * 4).move_to(a.x, a.y).line_to(b.x, b.y);
     layer.child(
-      globalThis.window.paint_path(path.build(), alpha(p.t.cyan, "ab")).absolute().inset_0().opacity(opacity)
+      globalThis.window.paint_path(path.build(), alpha(p.t.cyan, active ? "ff" : "ab")).absolute().inset_0().opacity(opacity)
     );
     p.animate();
     const dots = items.slice(0, 3);
@@ -108103,13 +108110,21 @@ function traffic(p, marks) {
       p.visibleMessage?.(msg.id);
       layer.child(
         onPressClick(
-          div216().absolute().id(`traffic-${msg.id}`).left(x - 12).top(y - 12).size(24).cursor_pointer().flex().items_center().justify_center().on_hover((over) => p.freeze(msg.id, over)),
+          div216().absolute().id(`traffic-${msg.id}`).left(x - 12).top(y - 12).size(24).cursor_pointer().flex().items_center().justify_center().on_hover((over, cx) => {
+            p.freeze(msg.id, over);
+            cx.notify();
+          }),
           `traffic-${msg.id}`,
           (_ev, cx) => {
             if (!p.camera.dragged) p.select({ kind: "exchange", exchangeId: msg.id }, cx);
           }
         ).tooltip(
-          [`${msg.fromLabel} → ${msg.toLabel}`, msg.summary, msg.body].filter(Boolean).join("\n")
+          [
+            `${a.site.name} ↔ ${b.site.name} · ${items.length} ${items.length === 1 ? "message" : "messages"}`,
+            `${msg.fromLabel} → ${msg.toLabel}`,
+            msg.summary,
+            msg.body
+          ].filter(Boolean).join("\n")
         ).child(div216().rounded_full().size(7).bg(p.t.cyan).opacity(opacity))
       );
     }
@@ -108248,7 +108263,7 @@ var AtlasView = class {
         box.child(
           div217().size(size2).rounded_full().bg(source.status === "blocked" ? t.blocked : color2)
         );
-      if (selected)
+      if (selected || mark.endpoint)
         box.child(
           div217().absolute().inset_0().rounded_full().border(RULE.medium).border_color(t.cyan)
         );
@@ -108346,7 +108361,8 @@ function focus(p, site, cx) {
 }
 function buttonAt(p, mark, side, id, left = mark.x - side / 2, top = mark.y - side / 2, height = side) {
   const elId = id + mark.site.key;
-  const el = div217().absolute().left(left).top(top).w(side).h(height).id(elId).cursor_pointer().tooltip(mark.tooltip ?? mark.site.name);
+  const el = div217().absolute().left(left).top(top).w(side).h(height).id(elId).cursor_pointer();
+  if (!p.hoveredMessage) el.tooltip(mark.tooltip ?? mark.site.name);
   return onPressClick(el, elId, (e, cx) => {
     if (p.camera.dragged) return;
     p.select(mark.site.target, cx);
@@ -109430,6 +109446,7 @@ var Explorer = class {
       animate: () => {
         this.motion = true;
       },
+      hoveredMessage: this.frozen,
       visibleMessage: (id) => {
         if (id === this.frozen) frozenVisible = true;
       },
