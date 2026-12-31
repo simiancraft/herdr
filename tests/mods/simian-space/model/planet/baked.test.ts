@@ -87,3 +87,15 @@ test('turning screen graph uses shared lighting instead of cached light pictures
   expect(svg).not.toContain('href="/light.png"');
   expect(svg).not.toContain('href="/glint.png"');
 });
+
+test('only larger turning surfaces smooth the projected terrain before lighting', () => {
+  for (const [size, deviation] of [
+    [96, '4.4'],
+    [256, '2.2'],
+  ] as const) {
+    const svg = framePlanet(definition, 0, size, paths, 'host');
+    expect(svg).toContain(`in="projectedTerrain" stdDeviation="${deviation}" result="globe"`);
+    expect(svg.indexOf('result="globe"')).toBeLessThan(svg.indexOf('result="reflective"'));
+  }
+  expect(framePlanet(definition, 0, 32, paths, 'host')).not.toContain('projectedTerrain');
+});
