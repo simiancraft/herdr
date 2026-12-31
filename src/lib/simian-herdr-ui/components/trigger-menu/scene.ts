@@ -72,7 +72,7 @@ export const TRIGGER_MENU_CATALOGUE_ENTRY: KitCatalogueEntry = {
       id: 'trigger-menu-open-actions',
       title: 'Open anchored action menu',
       description:
-        'Open action menu anchored below an active highlighted trigger button with grouped commands, shortcuts, and unavailable rows.',
+        'Open action menu anchored beside an active highlighted trigger button with grouped commands, shortcuts, and unavailable rows.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -87,7 +87,7 @@ export const TRIGGER_MENU_CATALOGUE_ENTRY: KitCatalogueEntry = {
             renderTriggerMenu(ctx, {
               id: 'sink-trigger-menu-actions',
               defaultOpen: true,
-              anchor: 'bottom_left',
+              anchor: 'left_center',
               triggerGlyph: '⌘',
               triggerLabel: 'Pane actions',
               items: WORKSPACE_ACTION_ITEMS,
@@ -143,7 +143,7 @@ export const TRIGGER_MENU_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .children([
             renderTriggerMenu(ctx, {
               id: 'sink-trigger-menu-view-opts',
-              defaultOpen: true,
+              defaultOpen: false,
               anchor: 'bottom_left',
               closeOnCheck: false,
               triggerGlyph: '☰',

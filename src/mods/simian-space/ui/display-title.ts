@@ -72,6 +72,17 @@ const titles = new Map<string, readonly [string, number]>([
   ['Listbox', ['listbox', 7.4953]],
   ['Calendar', ['calendar', 8.3452]],
   ['Virtual List', ['virtual-list', 11.4858]],
+  ['Trigger Menu', ['trigger-menu', 12.6809]],
+  ['Menubar', ['menubar', 7.7798]],
+  ['Navigation Menu', ['navigation-menu', 15.3832]],
+  ['Alert Dialog', ['alert-dialog', 11.9985]],
+  ['Select', ['select', 6.1153]],
+  ['Combobox', ['combobox', 9.2295]],
+  ['Autocomplete', ['autocomplete', 13.0164]],
+  ['Command', ['command', 8.3289]],
+  ['Date Picker', ['date-picker', 10.8854]],
+  ['Color Picker', ['color-picker', 12.6589]],
+  ['Tree', ['tree', 3.9937]],
 ]);
 
 /** Fixed display titles keep their accessible names. New labels fall back to live text. */

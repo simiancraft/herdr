@@ -13316,7 +13316,18 @@ var titles = /* @__PURE__ */ new Map([
   ["Toast", ["toast", 5.2054]],
   ["Listbox", ["listbox", 7.4953]],
   ["Calendar", ["calendar", 8.3452]],
-  ["Virtual List", ["virtual-list", 11.4858]]
+  ["Virtual List", ["virtual-list", 11.4858]],
+  ["Trigger Menu", ["trigger-menu", 12.6809]],
+  ["Menubar", ["menubar", 7.7798]],
+  ["Navigation Menu", ["navigation-menu", 15.3832]],
+  ["Alert Dialog", ["alert-dialog", 11.9985]],
+  ["Select", ["select", 6.1153]],
+  ["Combobox", ["combobox", 9.2295]],
+  ["Autocomplete", ["autocomplete", 13.0164]],
+  ["Command", ["command", 8.3289]],
+  ["Date Picker", ["date-picker", 10.8854]],
+  ["Color Picker", ["color-picker", 12.6589]],
+  ["Tree", ["tree", 3.9937]]
 ]);
 function displayTitle(label2, height, color2) {
   const asset = titles.get(label2);
@@ -15671,6 +15682,785 @@ function alert2(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-dialog.ts
+var DIALOG_MAX_WIDTH_XS = 320;
+var DIALOG_MAX_WIDTH_SM = 380;
+var DIALOG_MAX_WIDTH_MD = 480;
+var DIALOG_MAX_WIDTH_LG = 600;
+function buildNeutralDialogSkin(t) {
+  const focusRing = {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.sm
+  };
+  return {
+    root: {
+      base: {
+        width: "full",
+        gap: t.space.s8
+      }
+    },
+    trigger: {
+      base: {
+        height: t.density.regular.hitH,
+        padding: { x: t.density.regular.insetX },
+        gap: t.space.s6,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.raised,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.sm,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.borderStrong
+        },
+        active: {
+          bg: t.colors.press
+        }
+      },
+      densities: {
+        compact: {
+          height: t.density.compact.hitH,
+          padding: { x: t.density.compact.insetX }
+        },
+        regular: {
+          height: t.density.regular.hitH,
+          padding: { x: t.density.regular.insetX }
+        }
+      },
+      states: {
+        open: {
+          bg: t.colors.selected,
+          borderColor: t.colors.accent
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    },
+    veil: {
+      base: {
+        width: "full",
+        flexGrow: t.space.s1,
+        padding: t.space.s20,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.veil,
+        radius: t.radius.sm
+      },
+      densities: {
+        compact: {
+          padding: t.space.s12
+        },
+        regular: {
+          padding: t.space.s20
+        }
+      }
+    },
+    panel: {
+      base: {
+        width: "full",
+        maxWidth: DIALOG_MAX_WIDTH_MD,
+        bg: t.colors.surface,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.sm,
+        overflowHidden: true,
+        shadow: "lg",
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body
+      },
+      sizes: {
+        xs: { maxWidth: DIALOG_MAX_WIDTH_XS },
+        sm: { maxWidth: DIALOG_MAX_WIDTH_SM },
+        md: { maxWidth: DIALOG_MAX_WIDTH_MD },
+        lg: { maxWidth: DIALOG_MAX_WIDTH_LG }
+      },
+      tones: {
+        neutral: {},
+        accent: { borderColor: t.colors.accent },
+        info: { borderColor: t.colors.info },
+        success: { borderColor: t.colors.success },
+        warning: { borderColor: t.colors.warning },
+        danger: { borderColor: t.colors.danger }
+      }
+    },
+    header: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
+        gap: t.space.s8,
+        alignItems: "center",
+        justifyContent: "between",
+        bg: t.colors.plate,
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.rule
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 }
+        }
+      }
+    },
+    title: {
+      base: {
+        flexGrow: t.space.s1,
+        minWidth: t.space.s0,
+        truncate: "end",
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.lg,
+        lineHeight: t.lineHeight.lg,
+        fontWeight: t.fontWeight.semibold
+      }
+    },
+    description: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, top: t.space.s12, bottom: t.space.s0 },
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, top: t.space.s10, bottom: t.space.s0 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, top: t.space.s12, bottom: t.space.s0 }
+        }
+      }
+    },
+    body: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
+        gap: t.space.s12,
+        bg: t.colors.surface,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s10 },
+          gap: t.space.s10
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
+          gap: t.space.s12
+        }
+      }
+    },
+    footer: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
+        gap: t.space.s8,
+        alignItems: "center",
+        justifyContent: "end",
+        bg: t.colors.plate,
+        borderWidth: { top: t.stroke.hairline },
+        borderColor: t.colors.rule,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
+          gap: t.space.s6
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
+          gap: t.space.s8
+        }
+      }
+    },
+    close: {
+      base: {
+        width: t.density.regular.hitH,
+        height: t.density.regular.hitH,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.transparent,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.transparent,
+        radius: t.radius.sm,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.lg,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.border,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press
+        }
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.hitH,
+          height: t.density.compact.hitH
+        },
+        regular: {
+          width: t.density.regular.hitH,
+          height: t.density.regular.hitH
+        }
+      },
+      states: {
+        focused: {
+          focusRing
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-alert-dialog.ts
+function buildNeutralAlertDialogSkin(t) {
+  const dialogParts = buildNeutralDialogSkin(t);
+  return {
+    ...dialogParts,
+    root: {
+      base: {
+        width: "full"
+      }
+    },
+    panel: {
+      ...dialogParts.panel,
+      base: {
+        ...dialogParts.panel?.base,
+        borderColor: t.colors.danger
+      },
+      tones: {
+        neutral: { borderColor: t.colors.edge },
+        accent: { borderColor: t.colors.accent },
+        info: { borderColor: t.colors.info },
+        success: { borderColor: t.colors.success },
+        warning: { borderColor: t.colors.warning },
+        danger: { borderColor: t.colors.danger }
+      }
+    },
+    symbol: {
+      base: {
+        width: t.density.regular.discSize,
+        height: t.density.regular.discSize,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        radius: t.radius.sm,
+        bg: t.colors.dangerSubtle,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.danger,
+        textColor: t.colors.danger,
+        textSize: t.control.iconSm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.bold,
+        glyph: {
+          text: "✕",
+          color: t.colors.danger,
+          size: t.control.iconSm
+        }
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.discSize,
+          height: t.density.compact.discSize
+        },
+        regular: {
+          width: t.density.regular.discSize,
+          height: t.density.regular.discSize
+        }
+      },
+      tones: {
+        danger: {
+          bg: t.colors.dangerSubtle,
+          borderColor: t.colors.danger,
+          textColor: t.colors.danger,
+          glyph: { text: "✕", color: t.colors.danger, size: t.control.iconSm }
+        },
+        warning: {
+          bg: t.colors.warningSubtle,
+          borderColor: t.colors.warning,
+          textColor: t.colors.warning,
+          glyph: { text: "▲", color: t.colors.warning, size: t.control.iconSm }
+        },
+        info: {
+          bg: t.colors.infoSubtle,
+          borderColor: t.colors.info,
+          textColor: t.colors.info,
+          glyph: { text: "ⓘ", color: t.colors.info, size: t.control.iconSm }
+        },
+        accent: {
+          bg: t.colors.accentSubtle,
+          borderColor: t.colors.accent,
+          textColor: t.colors.accent,
+          glyph: { text: "◈", color: t.colors.accent, size: t.control.iconSm }
+        },
+        success: {
+          bg: t.colors.successSubtle,
+          borderColor: t.colors.success,
+          textColor: t.colors.success,
+          glyph: { text: "✓", color: t.colors.success, size: t.control.iconSm }
+        },
+        neutral: {
+          bg: t.colors.raised,
+          borderColor: t.colors.borderStrong,
+          textColor: t.colors.soft,
+          glyph: { text: "●", color: t.colors.soft, size: t.control.iconSm }
+        }
+      }
+    },
+    cancelAction: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center"
+      }
+    },
+    confirmAction: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        pendingIndicator: {
+          frameMs: t.motion.spinnerFrameMs,
+          staticMark: "…",
+          color: t.colors.accentForeground
+        }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/surfaces.ts
+function paintParts(parts, paint) {
+  return Object.fromEntries(
+    Object.entries(parts).map(([name, rule]) => [
+      name,
+      paint[name] ? { ...rule, base: { ...rule.base, ...paint[name] } } : rule
+    ])
+  );
+}
+function surfacePaint(t) {
+  const { colors: c, fontWeight: w, radius: radius2, stroke } = t;
+  const square = { radius: radius2.none };
+  const plate = {
+    ...square,
+    bg: c.plate,
+    shadow: "none",
+    borderColor: c.border,
+    fontFamily: READOUT_FONT
+  };
+  const band = {
+    ...square,
+    bg: c.well,
+    textColor: c.accent,
+    fontFamily: READOUT_FONT,
+    fontWeight: w.regular
+  };
+  const title = { fontFamily: HEADING_FONT2, fontWeight: w.regular, textColor: c.foreground };
+  const label2 = { fontFamily: READOUT_FONT, fontWeight: w.regular };
+  const rule = { borderWidth: { bottom: stroke.hairline }, borderColor: c.rule };
+  const caption = { ...label2, textColor: c.soft };
+  const panel3 = { ...plate, edgeRules: { top: { width: stroke.strong, color: c.accent } } };
+  return { square, plate, band, title, label: label2, rule, caption, panel: panel3 };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/alert-dialog.ts
+function alertDialog(t) {
+  const { square, plate, title, label: label2, rule, caption } = surfacePaint(t);
+  return paintParts(buildNeutralAlertDialogSkin(t), {
+    panel: { ...plate, borderColor: t.colors.danger },
+    veil: square,
+    header: rule,
+    title,
+    description: caption,
+    body: label2,
+    footer: label2,
+    trigger: square,
+    close: square,
+    symbol: square
+  });
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-autocomplete.ts
+var AUTOCOMPLETE_SURFACE_MIN_W_COMPACT = 220;
+var AUTOCOMPLETE_SURFACE_MIN_W_REGULAR = 260;
+var AUTOCOMPLETE_SURFACE_MAX_W_COMPACT = 320;
+var AUTOCOMPLETE_SURFACE_MAX_W_REGULAR = 380;
+function buildNeutralAutocompleteSkin(t) {
+  const focusRing = buildAutocompleteFocusRing(t, t.space.s0);
+  const invalidFocusRing = buildAutocompleteFocusRing(t, t.stroke.strong);
+  const highlightedEdge = {
+    left: { width: t.stroke.strong, color: t.colors.accent }
+  };
+  return {
+    root: {
+      base: {
+        position: "relative",
+        width: "full",
+        minWidth: t.space.s0,
+        alignItems: "stretch"
+      }
+    },
+    control: {
+      base: {
+        position: "relative",
+        width: "full",
+        minWidth: t.space.s0,
+        minHeight: t.density.regular.hitH,
+        padding: { x: t.density.regular.insetX },
+        gap: t.space.s6,
+        alignItems: "center",
+        bg: t.colors.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.none,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body,
+        fontWeight: t.fontWeight.regular,
+        hover: {
+          borderColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.hitH,
+          padding: { x: t.density.compact.insetX },
+          gap: t.space.s4,
+          textSize: t.fontSize.sm,
+          lineHeight: t.lineHeight.sm
+        },
+        regular: {
+          minHeight: t.density.regular.hitH,
+          padding: { x: t.density.regular.insetX },
+          gap: t.space.s6,
+          textSize: t.fontSize.md,
+          lineHeight: t.lineHeight.body
+        }
+      },
+      tones: {
+        neutral: {},
+        accent: { borderColor: t.colors.accent },
+        info: { borderColor: t.colors.info },
+        success: { borderColor: t.colors.success },
+        warning: { borderColor: t.colors.warning },
+        danger: { borderColor: t.colors.danger }
+      },
+      states: {
+        open: {
+          borderColor: t.colors.accent
+        },
+        readonly: {
+          bg: t.colors.surface,
+          borderColor: t.colors.rule,
+          cursor: "default",
+          hover: null
+        },
+        invalid: {
+          borderColor: t.colors.danger,
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.danger }
+          },
+          hover: {
+            borderColor: t.colors.danger
+          }
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          bg: t.colors.surface,
+          borderColor: t.colors.rule,
+          textColor: t.colors.disabled,
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null
+        }
+      },
+      whenStates: [
+        {
+          all: ["invalid", "focused"],
+          style: {
+            focusRing: invalidFocusRing
+          }
+        }
+      ]
+    },
+    leading: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    editor: {
+      base: {
+        flexGrow: t.space.s1,
+        flexShrink: t.space.s1,
+        minWidth: t.space.s0,
+        alignItems: "center",
+        overflowHidden: true,
+        textColor: t.colors.foreground
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    clearButton: {
+      base: {
+        position: "relative",
+        width: t.control.xsH,
+        height: t.control.xsH,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.transparent,
+        radius: t.radius.none,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      states: {
+        focused: {
+          focusRing
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    },
+    surface: {
+      base: {
+        minWidth: AUTOCOMPLETE_SURFACE_MIN_W_REGULAR,
+        maxWidth: AUTOCOMPLETE_SURFACE_MAX_W_REGULAR,
+        padding: t.space.s4,
+        gap: t.space.s2,
+        bg: t.colors.popover,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.sm,
+        shadow: "md",
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.md,
+        cursor: "default"
+      },
+      densities: {
+        compact: {
+          minWidth: AUTOCOMPLETE_SURFACE_MIN_W_COMPACT,
+          maxWidth: AUTOCOMPLETE_SURFACE_MAX_W_COMPACT,
+          padding: t.space.s3,
+          gap: t.space.s2
+        },
+        regular: {
+          minWidth: AUTOCOMPLETE_SURFACE_MIN_W_REGULAR,
+          maxWidth: AUTOCOMPLETE_SURFACE_MAX_W_REGULAR,
+          padding: t.space.s4,
+          gap: t.space.s2
+        }
+      },
+      variants: {
+        bottom_left: { margin: { top: t.space.s4 } },
+        bottom_right: { margin: { top: t.space.s4 } },
+        bottom_center: { margin: { top: t.space.s4 } },
+        top_left: { margin: { bottom: t.space.s4 } },
+        top_right: { margin: { bottom: t.space.s4 } },
+        top_center: { margin: { bottom: t.space.s4 } },
+        left_center: { margin: { right: t.space.s4 } },
+        right_center: { margin: { left: t.space.s4 } }
+      }
+    },
+    list: {
+      base: {
+        width: "full",
+        gap: t.space.s1
+      }
+    },
+    suggestion: {
+      base: {
+        position: "relative",
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+        gap: t.space.s8,
+        alignItems: "center",
+        justifyContent: "between",
+        bg: t.colors.transparent,
+        radius: t.radius.xs,
+        textColor: t.colors.foreground,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
+          gap: t.space.s6
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+          gap: t.space.s8
+        }
+      },
+      states: {
+        highlighted: {
+          bg: t.colors.selected,
+          textColor: t.colors.foreground,
+          edgeRules: highlightedEdge,
+          hover: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground
+          }
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    },
+    suggestionLabel: {
+      base: {
+        flexGrow: t.space.s1,
+        minWidth: t.space.s0,
+        truncate: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        highlighted: {
+          fontWeight: t.fontWeight.semibold
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    suggestionMeta: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    freeTextNotice: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s8 },
+        alignItems: "center",
+        bg: t.colors.surface,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        radius: t.radius.xs,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s6 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s8 }
+        }
+      }
+    }
+  };
+}
+function buildAutocompleteFocusRing(t, inset) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset,
+    radius: t.radius.none
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/autocomplete.ts
+function autocomplete(t) {
+  const { square, label: label2, caption, panel: panel3 } = surfacePaint(t);
+  return paintParts(buildNeutralAutocompleteSkin(t), {
+    root: { ...label2, maxWidth: 440 },
+    control: square,
+    editor: label2,
+    surface: panel3,
+    suggestion: square,
+    suggestionLabel: label2,
+    suggestionMeta: caption,
+    freeTextNotice: caption
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/avatar.ts
 function avatar(t) {
   const { colors: c, space: s, density: d, fontSize: f } = t;
@@ -16295,40 +17085,6 @@ function standardFocusRing(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/simian-space/surfaces.ts
-function paintParts(parts, paint) {
-  return Object.fromEntries(
-    Object.entries(parts).map(([name, rule]) => [
-      name,
-      paint[name] ? { ...rule, base: { ...rule.base, ...paint[name] } } : rule
-    ])
-  );
-}
-function surfacePaint(t) {
-  const { colors: c, fontWeight: w, radius: radius2, stroke } = t;
-  const square = { radius: radius2.none };
-  const plate = {
-    ...square,
-    bg: c.plate,
-    shadow: "none",
-    borderColor: c.border,
-    fontFamily: READOUT_FONT
-  };
-  const band = {
-    ...square,
-    bg: c.well,
-    textColor: c.accent,
-    fontFamily: READOUT_FONT,
-    fontWeight: w.regular
-  };
-  const title = { fontFamily: HEADING_FONT2, fontWeight: w.regular, textColor: c.foreground };
-  const label2 = { fontFamily: READOUT_FONT, fontWeight: w.regular };
-  const rule = { borderWidth: { bottom: stroke.hairline }, borderColor: c.rule };
-  const caption = { ...label2, textColor: c.soft };
-  const panel3 = { ...plate, edgeRules: { top: { width: stroke.strong, color: c.accent } } };
-  return { square, plate, band, title, label: label2, rule, caption, panel: panel3 };
-}
-
 // src/lib/simian-herdr-ui/skins/simian-space/calendar.ts
 function calendar(t) {
   const { square, plate, band, title, label: label2, rule, caption } = surfacePaint(t);
@@ -16744,32 +17500,1246 @@ function collapsible(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-dialog.ts
-var DIALOG_MAX_WIDTH_XS = 320;
-var DIALOG_MAX_WIDTH_SM = 380;
-var DIALOG_MAX_WIDTH_MD = 480;
-var DIALOG_MAX_WIDTH_LG = 600;
-function buildNeutralDialogSkin(t) {
-  const focusRing = {
+// src/lib/simian-herdr-ui/skins/neutral-color-picker.ts
+function buildNeutralColorPickerSkin(t) {
+  const focusRing = buildColorPickerFocusRing(t);
+  return {
+    root: {
+      base: {
+        minWidth: t.space.s32 * 8,
+        padding: t.space.s12,
+        gap: t.space.s10,
+        alignItems: "stretch",
+        bg: t.colors.surface,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.md
+      },
+      densities: {
+        compact: {
+          minWidth: t.space.s32 * 7,
+          padding: t.space.s8,
+          gap: t.space.s6
+        },
+        regular: {
+          minWidth: t.space.s32 * 8,
+          padding: t.space.s12,
+          gap: t.space.s10
+        }
+      },
+      states: {
+        readonly: {
+          bg: t.colors.plate
+        },
+        disabled: {
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    previewRow: {
+      base: {
+        width: "full",
+        gap: t.space.s10,
+        alignItems: "center"
+      },
+      densities: {
+        compact: {
+          gap: t.space.s8
+        },
+        regular: {
+          gap: t.space.s10
+        }
+      }
+    },
+    swatch: {
+      base: {
+        width: t.control.lgH + t.space.s12,
+        height: t.control.lgH + t.space.s12,
+        flexShrink: t.space.s0,
+        bg: t.colors.accent,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.borderStrong,
+        radius: t.radius.sm
+      },
+      densities: {
+        compact: {
+          width: t.control.lgH,
+          height: t.control.lgH
+        },
+        regular: {
+          width: t.control.lgH + t.space.s12,
+          height: t.control.lgH + t.space.s12
+        }
+      },
+      states: {
+        invalid: {
+          borderColor: t.colors.danger
+        }
+      }
+    },
+    readoutCol: {
+      base: {
+        flexGrow: t.space.s1,
+        flexShrink: t.space.s1,
+        minWidth: t.space.s0,
+        gap: t.space.s4,
+        alignItems: "stretch"
+      },
+      densities: {
+        compact: {
+          gap: t.space.s2
+        },
+        regular: {
+          gap: t.space.s4
+        }
+      }
+    },
+    hexField: {
+      base: {
+        width: "full",
+        minWidth: t.space.s0,
+        fontFamily: READOUT_FONT
+      }
+    },
+    metaReadout: {
+      base: {
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight,
+        fontWeight: t.fontWeight.medium,
+        fontFamily: READOUT_FONT
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    channels: {
+      base: {
+        width: "full",
+        gap: t.space.s4,
+        alignItems: "stretch"
+      },
+      densities: {
+        compact: {
+          gap: t.space.s2
+        },
+        regular: {
+          gap: t.space.s4
+        }
+      }
+    },
+    presets: {
+      base: {
+        gap: t.space.s6,
+        padding: { y: t.space.s2 },
+        alignItems: "center"
+      },
+      densities: {
+        compact: {
+          gap: t.space.s4
+        },
+        regular: {
+          gap: t.space.s6
+        }
+      }
+    },
+    presetSwatch: {
+      base: {
+        position: "relative",
+        width: t.density.regular.discSize,
+        height: t.density.regular.discSize,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.borderStrong,
+        radius: t.radius.sm,
+        cursor: "pointer",
+        hover: {
+          borderColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.discSize,
+          height: t.density.compact.discSize
+        },
+        regular: {
+          width: t.density.regular.discSize,
+          height: t.density.regular.discSize
+        }
+      },
+      states: {
+        checked: {
+          borderWidth: t.stroke.strong,
+          borderColor: t.colors.foreground
+        },
+        focused: {
+          focusRing
+        },
+        readonly: {
+          cursor: "default",
+          hover: null
+        },
+        disabled: {
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null
+        }
+      }
+    },
+    error: {
+      base: {
+        textColor: t.colors.danger,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      }
+    },
+    hostNote: {
+      base: {
+        textColor: t.colors.dim,
+        textSize: t.fontSize.nano,
+        lineHeight: t.lineHeight.tight
+      }
+    }
+  };
+}
+function buildColorPickerFocusRing(t) {
+  return {
     frameColor: t.colors.focusRing,
     frameWidth: t.stroke.focusFrame,
     separatorColor: t.colors.focusSeparator,
     separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
     radius: t.radius.sm
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/color-picker.ts
+function colorPicker(t) {
+  const { square, plate, label: label2, rule, caption } = surfacePaint(t);
+  return paintParts(buildNeutralColorPickerSkin(t), {
+    root: { ...plate, bg: t.colors.glass, maxWidth: 420 },
+    previewRow: rule,
+    swatch: square,
+    hexField: { ...label2, ...square },
+    metaReadout: caption,
+    presetSwatch: square,
+    hostNote: caption
+  });
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-combobox.ts
+var SURFACE_MIN_WIDTH_COMPACT = 220;
+var SURFACE_MIN_WIDTH_REGULAR = 260;
+function buildNeutralComboboxSkin(t) {
+  const focusRing = buildComboboxFocusRing(t, t.space.s0);
+  const invalidFocusRing = buildComboboxFocusRing(t, t.stroke.strong);
+  const selectedEdge = {
+    left: { width: t.stroke.strong, color: t.colors.accent }
   };
   return {
     root: {
       base: {
         width: "full",
-        gap: t.space.s8
+        minWidth: t.space.s0,
+        gap: t.space.s4,
+        alignItems: "stretch"
+      },
+      densities: {
+        compact: {
+          gap: t.space.s2
+        },
+        regular: {
+          gap: t.space.s4
+        }
+      }
+    },
+    committedReadout: {
+      base: {
+        alignItems: "center",
+        gap: t.space.s4,
+        padding: { x: t.space.s8, y: t.space.s2 },
+        bg: t.colors.surface,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.pill,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s6, y: t.space.s1 }
+        },
+        regular: {
+          padding: { x: t.space.s8, y: t.space.s2 }
+        }
+      },
+      states: {
+        selected: {
+          bg: t.colors.selected,
+          borderColor: t.colors.accent,
+          textColor: t.colors.foreground,
+          fontWeight: t.fontWeight.semibold
+        },
+        readonly: {
+          borderColor: t.colors.rule
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    control: {
+      base: {
+        position: "relative",
+        width: "full",
+        minWidth: t.space.s0,
+        minHeight: t.density.regular.hitH,
+        padding: { x: t.density.regular.insetX },
+        gap: t.space.s6,
+        alignItems: "center",
+        bg: t.colors.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.sm,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body,
+        fontWeight: t.fontWeight.regular,
+        hover: {
+          borderColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.hitH,
+          padding: { x: t.density.compact.insetX },
+          gap: t.space.s4,
+          textSize: t.fontSize.sm,
+          lineHeight: t.lineHeight.sm
+        },
+        regular: {
+          minHeight: t.density.regular.hitH,
+          padding: { x: t.density.regular.insetX },
+          gap: t.space.s6,
+          textSize: t.fontSize.md,
+          lineHeight: t.lineHeight.body
+        }
+      },
+      tones: {
+        neutral: {},
+        accent: { borderColor: t.colors.accent },
+        info: { borderColor: t.colors.info },
+        success: { borderColor: t.colors.success },
+        warning: { borderColor: t.colors.warning },
+        danger: { borderColor: t.colors.danger }
+      },
+      states: {
+        open: {
+          borderColor: t.colors.accent
+        },
+        readonly: {
+          bg: t.colors.surface,
+          borderColor: t.colors.rule,
+          cursor: "default",
+          hover: null
+        },
+        invalid: {
+          borderColor: t.colors.danger,
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.danger }
+          },
+          hover: {
+            borderColor: t.colors.danger
+          }
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          bg: t.colors.surface,
+          borderColor: t.colors.rule,
+          textColor: t.colors.disabled,
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null
+        }
+      },
+      whenStates: [
+        {
+          all: ["invalid", "focused"],
+          style: {
+            focusRing: invalidFocusRing
+          }
+        }
+      ]
+    },
+    editor: {
+      base: {
+        flexGrow: t.space.s1,
+        flexShrink: t.space.s1,
+        minWidth: t.space.s0,
+        alignItems: "center",
+        overflowHidden: true,
+        textColor: t.colors.foreground
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    clearButton: {
+      base: {
+        position: "relative",
+        width: t.control.xsH,
+        height: t.control.xsH,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.transparent,
+        radius: t.radius.xs,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      states: {
+        focused: {
+          focusRing
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    },
+    toggleButton: {
+      base: {
+        position: "relative",
+        width: t.control.xsH,
+        height: t.control.xsH,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.transparent,
+        radius: t.radius.xs,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.semibold,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      states: {
+        open: {
+          textColor: t.colors.accent
+        },
+        readonly: {
+          cursor: "default",
+          hover: null,
+          active: null
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    },
+    surface: {
+      base: {
+        minWidth: SURFACE_MIN_WIDTH_REGULAR,
+        padding: { y: t.space.s4 },
+        bg: t.colors.popover,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.md,
+        shadow: "md"
+      },
+      densities: {
+        compact: {
+          minWidth: SURFACE_MIN_WIDTH_COMPACT,
+          padding: { y: t.space.s2 }
+        },
+        regular: {
+          minWidth: SURFACE_MIN_WIDTH_REGULAR,
+          padding: { y: t.space.s4 }
+        }
+      }
+    },
+    list: {
+      base: {
+        width: "full",
+        gap: t.space.s1,
+        bg: t.colors.transparent
+      }
+    },
+    groupLabel: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.semibold
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
+        }
+      }
+    },
+    option: {
+      base: {
+        position: "relative",
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+        gap: t.space.s8,
+        alignItems: "center",
+        bg: t.colors.plate,
+        textColor: t.colors.foreground,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
+          gap: t.space.s6
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+          gap: t.space.s8
+        }
+      },
+      states: {
+        selected: {
+          bg: t.colors.selected,
+          textColor: t.colors.foreground,
+          edgeRules: selectedEdge,
+          hover: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground
+          }
+        },
+        active: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        readonly: {
+          cursor: "default"
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      },
+      whenStates: [
+        {
+          all: ["selected", "active"],
+          style: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground,
+            edgeRules: selectedEdge
+          }
+        },
+        {
+          all: ["selected", "disabled"],
+          style: {
+            edgeRules: selectedEdge
+          }
+        }
+      ]
+    },
+    indicator: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.indicator,
+        height: t.density.regular.indicator,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.accent,
+        textSize: t.fontSize.xs,
+        fontWeight: t.fontWeight.bold
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.indicator,
+          height: t.density.compact.indicator
+        },
+        regular: {
+          width: t.density.regular.indicator,
+          height: t.density.regular.indicator
+        }
+      },
+      states: {
+        selected: {
+          textColor: t.colors.accent
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    optionLabel: {
+      base: {
+        minWidth: t.space.s0,
+        truncate: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground,
+          fontWeight: t.fontWeight.semibold
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    optionDescription: {
+      base: {
+        minWidth: t.space.s0,
+        truncate: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    optionMeta: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    empty: {
+      base: {
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
+        }
+      }
+    }
+  };
+}
+function buildComboboxFocusRing(t, inset) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset,
+    radius: t.radius.sm
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/combobox.ts
+function combobox(t) {
+  const { square, band, label: label2, caption, panel: panel3 } = surfacePaint(t);
+  return paintParts(buildNeutralComboboxSkin(t), {
+    root: { ...label2, maxWidth: 440 },
+    control: square,
+    editor: label2,
+    committedReadout: { ...square, ...label2, bg: t.colors.plate },
+    surface: panel3,
+    groupLabel: band,
+    option: square,
+    optionLabel: label2,
+    optionDescription: caption,
+    optionMeta: caption
+  });
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-command.ts
+var COMMAND_MAX_WIDTH_COMPACT = 440;
+var COMMAND_MAX_WIDTH_REGULAR = 520;
+function buildNeutralCommandSkin(t) {
+  const focusRing = buildCommandFocusRing(t);
+  const activeEdge = {
+    left: { width: t.stroke.strong, color: t.colors.accent }
+  };
+  return {
+    root: {
+      base: {
+        width: "full",
+        maxWidth: COMMAND_MAX_WIDTH_REGULAR,
+        bg: t.colors.popover,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.md,
+        shadow: "lg",
+        overflowHidden: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body
+      },
+      densities: {
+        compact: {
+          maxWidth: COMMAND_MAX_WIDTH_COMPACT
+        },
+        regular: {
+          maxWidth: COMMAND_MAX_WIDTH_REGULAR
+        }
+      },
+      states: {
+        disabled: {
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    searchBar: {
+      base: {
+        position: "relative",
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+        gap: t.space.s8,
+        alignItems: "center",
+        bg: t.colors.plate,
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.rule
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
+          gap: t.space.s6
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+          gap: t.space.s8
+        }
+      },
+      states: {
+        focused: {
+          focusRing
+        },
+        disabled: {
+          bg: t.colors.surface,
+          cursor: "not-allowed"
+        }
+      }
+    },
+    searchGlyph: {
+      base: {
+        width: t.density.regular.glyph,
+        height: t.density.regular.glyph,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.muted,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.glyph,
+          height: t.density.compact.glyph,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.glyph,
+          height: t.density.regular.glyph,
+          textSize: t.fontSize.sm
+        }
+      },
+      states: {
+        active: {
+          textColor: t.colors.accent
+        },
+        focused: {
+          textColor: t.colors.accent
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    input: {
+      base: {
+        flexGrow: t.space.s1,
+        flexShrink: t.space.s1,
+        minWidth: t.space.s0,
+        minHeight: t.density.regular.hitH,
+        alignItems: "center",
+        overflowHidden: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.hitH
+        },
+        regular: {
+          minHeight: t.density.regular.hitH
+        }
+      },
+      states: {
+        readonly: {
+          cursor: "default"
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed"
+        }
+      }
+    },
+    clearButton: {
+      base: {
+        position: "relative",
+        width: t.density.regular.discSize,
+        height: t.density.regular.discSize,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.transparent,
+        radius: t.radius.xs,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.discSize,
+          height: t.density.compact.discSize,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.discSize,
+          height: t.density.regular.discSize,
+          textSize: t.fontSize.sm
+        }
+      },
+      states: {
+        focused: {
+          focusRing
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    },
+    countReadout: {
+      base: {
+        flexShrink: t.space.s0,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      tones: {
+        neutral: { textColor: t.colors.muted },
+        warning: { textColor: t.colors.warning }
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    list: {
+      base: {
+        width: "full",
+        padding: { y: t.space.s4 },
+        gap: t.space.s2,
+        bg: t.colors.popover
+      },
+      densities: {
+        compact: {
+          padding: { y: t.space.s2 },
+          gap: t.space.s1
+        },
+        regular: {
+          padding: { y: t.space.s4 },
+          gap: t.space.s2
+        }
+      }
+    },
+    group: {
+      base: {
+        width: "full",
+        gap: t.space.s1,
+        padding: { bottom: t.space.s4 }
+      },
+      densities: {
+        compact: {
+          padding: { bottom: t.space.s2 }
+        },
+        regular: {
+          padding: { bottom: t.space.s4 }
+        }
+      }
+    },
+    groupLabel: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight,
+        fontWeight: t.fontWeight.semibold
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
+        }
+      }
+    },
+    item: {
+      base: {
+        position: "relative",
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+        gap: t.space.s8,
+        alignItems: "center",
+        bg: t.colors.transparent,
+        textColor: t.colors.foreground,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
+          gap: t.space.s6
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+          gap: t.space.s8
+        }
+      },
+      states: {
+        selected: {
+          bg: t.colors.selected,
+          textColor: t.colors.foreground,
+          edgeRules: activeEdge,
+          hover: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground
+          },
+          active: {
+            bg: t.colors.press,
+            textColor: t.colors.foreground
+          }
+        },
+        active: {
+          bg: t.colors.selected,
+          textColor: t.colors.foreground,
+          edgeRules: activeEdge,
+          hover: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground
+          }
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    },
+    itemGlyph: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.glyph,
+        height: t.density.regular.glyph,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.glyph,
+          height: t.density.compact.glyph,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.glyph,
+          height: t.density.regular.glyph,
+          textSize: t.fontSize.sm
+        }
+      },
+      states: {
+        selected: {
+          textColor: t.colors.accent
+        },
+        active: {
+          textColor: t.colors.accent
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    itemLabel: {
+      base: {
+        minWidth: t.space.s0,
+        truncate: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground,
+          fontWeight: t.fontWeight.semibold
+        },
+        active: {
+          textColor: t.colors.foreground,
+          fontWeight: t.fontWeight.semibold
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    itemDescription: {
+      base: {
+        minWidth: t.space.s0,
+        truncate: "end",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    itemShortcut: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "end",
+        margin: { left: t.space.s8 }
+      },
+      densities: {
+        compact: {
+          margin: { left: t.space.s6 }
+        },
+        regular: {
+          margin: { left: t.space.s8 }
+        }
+      }
+    },
+    empty: {
+      base: {
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s16 },
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.muted,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.md
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s10 }
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s16 }
+        }
+      }
+    },
+    footer: {
+      base: {
+        width: "full",
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+        gap: t.space.s8,
+        alignItems: "center",
+        justifyContent: "between",
+        bg: t.colors.plate,
+        borderWidth: { top: t.stroke.hairline },
+        borderColor: t.colors.rule,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm
+      },
+      densities: {
+        compact: {
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
+          gap: t.space.s6
+        },
+        regular: {
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+          gap: t.space.s8
+        }
+      }
+    }
+  };
+}
+function buildCommandFocusRing(t) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.none
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/command.ts
+function command(t) {
+  const { square, band, label: label2, rule, caption, panel: panel3 } = surfacePaint(t);
+  return paintParts(buildNeutralCommandSkin(t), {
+    root: panel3,
+    searchBar: { ...square, ...rule, bg: t.colors.well },
+    input: label2,
+    countReadout: caption,
+    groupLabel: band,
+    item: square,
+    itemLabel: label2,
+    itemDescription: caption,
+    itemShortcut: caption,
+    footer: caption
+  });
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-date-picker.ts
+function buildNeutralDatePickerSkin(t) {
+  const focusRing = standardFocusRing2(t);
+  return {
+    root: {
+      base: {
+        gap: t.space.s4,
+        alignItems: "start"
+      },
+      states: {
+        disabled: {
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    fieldRow: {
+      base: {
+        gap: t.space.s6,
+        alignItems: "start"
+      },
+      densities: {
+        compact: {
+          gap: t.space.s4
+        },
+        regular: {
+          gap: t.space.s6
+        }
       }
     },
     trigger: {
       base: {
+        minWidth: t.density.regular.hitH,
         height: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
+        padding: { x: t.space.s8 },
         alignItems: "center",
         justifyContent: "center",
         bg: t.colors.raised,
@@ -16778,7 +18748,6 @@ function buildNeutralDialogSkin(t) {
         radius: t.radius.sm,
         textColor: t.colors.foreground,
         textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
         fontWeight: t.fontWeight.medium,
         cursor: "pointer",
         hover: {
@@ -16791,12 +18760,16 @@ function buildNeutralDialogSkin(t) {
       },
       densities: {
         compact: {
+          minWidth: t.density.compact.hitH,
           height: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX }
+          padding: { x: t.space.s6 },
+          textSize: t.fontSize.xs
         },
         regular: {
+          minWidth: t.density.regular.hitH,
           height: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX }
+          padding: { x: t.space.s8 },
+          textSize: t.fontSize.sm
         }
       },
       states: {
@@ -16804,201 +18777,75 @@ function buildNeutralDialogSkin(t) {
           bg: t.colors.selected,
           borderColor: t.colors.accent
         },
+        invalid: {
+          borderColor: t.colors.danger
+        },
         focused: {
           focusRing
         },
+        readonly: {
+          bg: t.colors.plate,
+          textColor: t.colors.soft,
+          cursor: "default",
+          hover: null,
+          active: null
+        },
         disabled: {
           opacity: t.opacity.disabled,
+          textColor: t.colors.disabled,
           cursor: "not-allowed",
           hover: null,
           active: null
         }
       }
     },
-    veil: {
+    surface: {
       base: {
-        width: "full",
-        flexGrow: t.space.s1,
-        padding: t.space.s20,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.veil,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          padding: t.space.s12
-        },
-        regular: {
-          padding: t.space.s20
-        }
-      }
-    },
-    panel: {
-      base: {
-        width: "full",
-        maxWidth: DIALOG_MAX_WIDTH_MD,
-        bg: t.colors.surface,
+        padding: t.space.s4,
+        bg: t.colors.popover,
         borderWidth: t.stroke.hairline,
         borderColor: t.colors.edge,
-        radius: t.radius.sm,
-        overflowHidden: true,
-        shadow: "lg",
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body
+        radius: t.radius.md,
+        shadow: "md",
+        cursor: "default"
       },
-      sizes: {
-        xs: { maxWidth: DIALOG_MAX_WIDTH_XS },
-        sm: { maxWidth: DIALOG_MAX_WIDTH_SM },
-        md: { maxWidth: DIALOG_MAX_WIDTH_MD },
-        lg: { maxWidth: DIALOG_MAX_WIDTH_LG }
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger }
+      variants: {
+        bottom_left: { margin: { top: t.space.s4 } },
+        bottom_right: { margin: { top: t.space.s4 } },
+        bottom_center: { margin: { top: t.space.s4 } },
+        top_left: { margin: { bottom: t.space.s4 } },
+        top_right: { margin: { bottom: t.space.s4 } },
+        top_center: { margin: { bottom: t.space.s4 } },
+        left_center: { margin: { right: t.space.s4 } },
+        right_center: { margin: { left: t.space.s4 } }
       }
     },
-    header: {
+    status: {
       base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
-        gap: t.space.s8,
-        alignItems: "center",
-        justifyContent: "between",
-        bg: t.colors.plate,
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.rule
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 }
-        }
-      }
-    },
-    title: {
-      base: {
-        flexGrow: t.space.s1,
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.lg,
-        lineHeight: t.lineHeight.lg,
-        fontWeight: t.fontWeight.semibold
-      }
-    },
-    description: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, top: t.space.s12, bottom: t.space.s0 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, top: t.space.s10, bottom: t.space.s0 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, top: t.space.s12, bottom: t.space.s0 }
-        }
-      }
-    },
-    body: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        gap: t.space.s12,
-        bg: t.colors.surface,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s10 },
-          gap: t.space.s10
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-          gap: t.space.s12
-        }
-      }
-    },
-    footer: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
-        gap: t.space.s8,
-        alignItems: "center",
-        justifyContent: "end",
-        bg: t.colors.plate,
-        borderWidth: { top: t.stroke.hairline },
-        borderColor: t.colors.rule,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 },
-          gap: t.space.s6
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s10 },
-          gap: t.space.s8
-        }
-      }
-    },
-    close: {
-      base: {
-        width: t.density.regular.hitH,
-        height: t.density.regular.hitH,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.transparent,
-        radius: t.radius.sm,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.lg,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.border,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press
-        }
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.hitH,
-          height: t.density.compact.hitH
-        },
-        regular: {
-          width: t.density.regular.hitH,
-          height: t.density.regular.hitH
-        }
-      },
-      states: {
-        focused: {
-          focusRing
-        }
+        textColor: t.colors.danger,
+        textSize: t.fontSize.xs
       }
     }
   };
+}
+function standardFocusRing2(t) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/date-picker.ts
+function datePicker(t) {
+  const { square, label: label2, caption, panel: panel3 } = surfacePaint(t);
+  return paintParts(buildNeutralDatePickerSkin(t), {
+    root: label2,
+    trigger: { ...square, bg: t.colors.plate },
+    surface: panel3,
+    status: caption
+  });
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/dialog.ts
@@ -18497,6 +20344,182 @@ function menu(t) {
   });
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-menubar.ts
+function buildNeutralMenubarSkin(t) {
+  const focusRing = buildMenubarFocusRing(t);
+  return {
+    root: {
+      base: {
+        padding: { x: t.space.s6, y: t.space.s4 },
+        gap: t.space.s2,
+        alignItems: "center",
+        bg: t.colors.plate,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        radius: t.radius.sm
+      },
+      densities: {
+        compact: {
+          padding: { x: t.space.s4, y: t.space.s2 },
+          gap: t.space.s2
+        },
+        regular: {
+          padding: { x: t.space.s6, y: t.space.s4 },
+          gap: t.space.s2
+        }
+      },
+      states: {
+        disabled: {
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    itemWrapper: {
+      base: {
+        position: "relative",
+        alignItems: "center"
+      }
+    },
+    trigger: {
+      base: {
+        height: t.density.regular.hitH,
+        padding: { x: t.space.s10 },
+        gap: t.space.s4,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.transparent,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.transparent,
+        radius: t.radius.sm,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          height: t.density.compact.hitH,
+          padding: { x: t.space.s8 },
+          gap: t.space.s4,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          height: t.density.regular.hitH,
+          padding: { x: t.space.s10 },
+          gap: t.space.s4,
+          textSize: t.fontSize.sm
+        }
+      },
+      states: {
+        open: {
+          bg: t.colors.selected,
+          textColor: t.colors.foreground,
+          edgeRules: {
+            bottom: { width: t.stroke.strong, color: t.colors.accent }
+          },
+          hover: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground
+          }
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      },
+      whenStates: [
+        {
+          all: ["open", "focused"],
+          style: {
+            focusRing: {
+              ...focusRing,
+              inset: t.stroke.strong
+            }
+          }
+        }
+      ]
+    },
+    triggerLabel: {
+      base: {
+        truncate: "end"
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    indicator: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight
+      },
+      states: {
+        open: {
+          textColor: t.colors.accent
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    popupSurface: {
+      base: {
+        margin: { top: t.space.s4 },
+        cursor: "default"
+      },
+      densities: {
+        compact: {
+          margin: { top: t.space.s2 }
+        },
+        regular: {
+          margin: { top: t.space.s4 }
+        }
+      }
+    }
+  };
+}
+function buildMenubarFocusRing(t) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.sm
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/menubar.ts
+function menubar(t) {
+  const { square, plate, label: label2, panel: panel3 } = surfacePaint(t);
+  return paintParts(buildNeutralMenubarSkin(t), {
+    root: { ...plate, maxWidth: 640 },
+    trigger: square,
+    triggerLabel: label2,
+    popupSurface: panel3
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/simian-space/meter.ts
 function meter(t) {
   const {
@@ -18635,6 +20658,486 @@ function meter(t) {
       variants
     }
   };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-navigation-menu.ts
+var NAV_VIEWPORT_MIN_WIDTH_COMPACT = 216;
+var NAV_VIEWPORT_MIN_WIDTH_REGULAR = 248;
+function buildNeutralNavigationMenuSkin(t) {
+  const focusRing = buildNavFocusRing(t);
+  const destinationRule = buildDestinationRule(t, focusRing);
+  return {
+    root: {
+      base: {
+        width: "full",
+        bg: t.colors.glass,
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.rule
+      },
+      variants: {
+        vertical: {
+          width: "full",
+          padding: { x: t.space.s4, y: t.space.s6 },
+          borderWidth: { bottom: t.stroke.none, right: t.stroke.hairline },
+          borderColor: t.colors.rule
+        }
+      },
+      states: {
+        disabled: {
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    list: {
+      base: {
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX },
+        gap: t.space.s4,
+        alignItems: "center"
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX },
+          gap: t.space.s2
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX },
+          gap: t.space.s4
+        }
+      },
+      variants: {
+        vertical: {
+          minHeight: t.space.s0,
+          padding: t.space.s0,
+          gap: t.space.s2,
+          alignItems: "stretch"
+        }
+      }
+    },
+    item: {
+      base: {
+        position: "relative",
+        alignItems: "center"
+      },
+      variants: {
+        vertical: {
+          width: "full",
+          alignItems: "stretch"
+        }
+      }
+    },
+    link: destinationRule,
+    trigger: destinationRule,
+    glyph: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.glyph,
+        height: t.density.regular.glyph,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.glyph,
+          height: t.density.compact.glyph,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.glyph,
+          height: t.density.regular.glyph,
+          textSize: t.fontSize.sm
+        }
+      },
+      states: {
+        selected: {
+          textColor: t.colors.accent
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    label: {
+      base: {
+        minWidth: t.space.s0,
+        truncate: "end"
+      },
+      variants: {
+        vertical: {
+          flexGrow: t.space.s1
+        }
+      }
+    },
+    badge: {
+      base: {
+        flexShrink: t.space.s0,
+        padding: { x: t.space.s6, y: t.space.s1 },
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.plate,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.rule,
+        radius: t.radius.pill,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        selected: {
+          bg: t.colors.accentSubtle,
+          borderColor: t.colors.accent,
+          textColor: t.colors.accent
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    indicator: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.indicator,
+        height: t.density.regular.indicator,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        glyph: {
+          orientation: "down",
+          text: "▾"
+        }
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.indicator,
+          height: t.density.compact.indicator
+        },
+        regular: {
+          width: t.density.regular.indicator,
+          height: t.density.regular.indicator
+        }
+      },
+      variants: {
+        vertical: {
+          glyph: {
+            orientation: "right",
+            text: "▸"
+          }
+        }
+      },
+      states: {
+        open: {
+          textColor: t.colors.foreground,
+          glyph: {
+            orientation: "up",
+            text: "▴"
+          }
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      },
+      whenStates: [
+        {
+          all: ["open"],
+          variant: "vertical",
+          style: {
+            glyph: {
+              orientation: "down",
+              text: "▾"
+            }
+          }
+        }
+      ]
+    },
+    viewport: {
+      base: {
+        minWidth: NAV_VIEWPORT_MIN_WIDTH_REGULAR,
+        padding: t.space.s6,
+        gap: t.space.s2,
+        bg: t.colors.popover,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.md,
+        shadow: "md"
+      },
+      densities: {
+        compact: {
+          minWidth: NAV_VIEWPORT_MIN_WIDTH_COMPACT,
+          padding: t.space.s4
+        },
+        regular: {
+          minWidth: NAV_VIEWPORT_MIN_WIDTH_REGULAR,
+          padding: t.space.s6
+        }
+      },
+      variants: {
+        vertical: {
+          width: "full",
+          minWidth: t.space.s0,
+          padding: { left: t.space.s16, top: t.space.s2, bottom: t.space.s4, right: t.space.s2 },
+          bg: t.colors.transparent,
+          borderWidth: t.stroke.none,
+          radius: t.radius.none,
+          shadow: "none"
+        }
+      }
+    },
+    subList: {
+      base: {
+        width: "full",
+        gap: t.space.s2,
+        alignItems: "stretch"
+      }
+    },
+    subItem: {
+      base: {
+        width: "full",
+        alignItems: "stretch"
+      }
+    },
+    subLink: {
+      base: {
+        position: "relative",
+        width: "full",
+        minHeight: t.density.regular.hitH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+        gap: t.space.s2,
+        alignItems: "start",
+        bg: t.colors.transparent,
+        radius: t.radius.sm,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.hitH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 }
+        },
+        regular: {
+          minHeight: t.density.regular.hitH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 }
+        }
+      },
+      states: {
+        selected: {
+          bg: t.colors.selected,
+          textColor: t.colors.foreground,
+          fontWeight: t.fontWeight.semibold,
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.accent }
+          },
+          hover: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground
+          }
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      },
+      whenStates: [
+        {
+          all: ["selected", "focused"],
+          style: {
+            focusRing: {
+              ...focusRing,
+              inset: t.stroke.strong
+            }
+          }
+        }
+      ]
+    },
+    subDescription: {
+      base: {
+        width: "full",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    }
+  };
+}
+function buildNavFocusRing(t) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.sm
+  };
+}
+function buildDestinationRule(t, focusRing) {
+  return {
+    base: {
+      position: "relative",
+      minHeight: t.density.regular.rowH,
+      padding: { x: t.density.regular.insetX, y: t.space.s4 },
+      gap: t.space.s6,
+      alignItems: "center",
+      justifyContent: "center",
+      bg: t.colors.transparent,
+      radius: t.radius.xs,
+      textColor: t.colors.soft,
+      textSize: t.fontSize.sm,
+      lineHeight: t.lineHeight.sm,
+      fontWeight: t.fontWeight.medium,
+      cursor: "pointer",
+      hover: {
+        bg: t.colors.hover,
+        textColor: t.colors.foreground
+      },
+      active: {
+        bg: t.colors.press,
+        textColor: t.colors.foreground
+      }
+    },
+    densities: {
+      compact: {
+        minHeight: t.density.compact.rowH,
+        padding: { x: t.density.compact.insetX, y: t.space.s2 },
+        gap: t.space.s4
+      },
+      regular: {
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.insetX, y: t.space.s4 },
+        gap: t.space.s6
+      }
+    },
+    variants: {
+      vertical: {
+        width: "full",
+        minHeight: t.density.regular.hitH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+        justifyContent: "start",
+        radius: t.radius.sm
+      }
+    },
+    states: {
+      open: {
+        bg: t.colors.raised,
+        textColor: t.colors.foreground
+      },
+      selected: {
+        bg: t.colors.selected,
+        textColor: t.colors.foreground,
+        fontWeight: t.fontWeight.semibold,
+        edgeRules: {
+          bottom: { width: t.stroke.strong, color: t.colors.accent }
+        },
+        hover: {
+          bg: t.colors.selectedHover,
+          textColor: t.colors.foreground
+        }
+      },
+      focused: {
+        focusRing
+      },
+      disabled: {
+        textColor: t.colors.disabled,
+        opacity: t.opacity.disabled,
+        cursor: "not-allowed",
+        hover: null,
+        active: null
+      }
+    },
+    whenStates: [
+      {
+        all: ["selected"],
+        variant: "vertical",
+        style: {
+          edgeRules: {
+            bottom: null,
+            left: { width: t.stroke.strong, color: t.colors.accent }
+          }
+        }
+      },
+      {
+        all: ["open", "selected"],
+        style: {
+          bg: t.colors.selected,
+          textColor: t.colors.foreground,
+          edgeRules: {
+            bottom: { width: t.stroke.strong, color: t.colors.accent }
+          }
+        }
+      },
+      {
+        all: ["open", "selected"],
+        variant: "vertical",
+        style: {
+          bg: t.colors.selected,
+          textColor: t.colors.foreground,
+          edgeRules: {
+            bottom: null,
+            left: { width: t.stroke.strong, color: t.colors.accent }
+          }
+        }
+      },
+      {
+        all: ["selected", "focused"],
+        style: {
+          focusRing: {
+            ...focusRing,
+            inset: t.stroke.strong
+          }
+        }
+      },
+      {
+        all: ["open"],
+        none: ["selected"],
+        style: {
+          bg: t.colors.raised,
+          textColor: t.colors.foreground
+        }
+      }
+    ]
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/navigation-menu.ts
+function navigationMenu(t) {
+  const { square, plate, label: label2, caption, panel: panel3 } = surfacePaint(t);
+  return paintParts(buildNeutralNavigationMenuSkin(t), {
+    root: { ...label2, maxWidth: 740 },
+    list: plate,
+    link: square,
+    trigger: square,
+    label: label2,
+    viewport: panel3,
+    subLink: square,
+    subDescription: caption
+  });
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/pagination.ts
@@ -19480,6 +21983,360 @@ function segmentedControl(t) {
       base: { width: t.stroke.hairline, height: "full", bg: c.rule, flexShrink: 0 }
     }
   };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-select.ts
+var SELECT_SURFACE_MIN_WIDTH_COMPACT = 200;
+var SELECT_SURFACE_MAX_WIDTH_COMPACT = 280;
+var SELECT_SURFACE_MIN_WIDTH_REGULAR = 220;
+var SELECT_SURFACE_MAX_WIDTH_REGULAR = 320;
+function buildNeutralSelectSkin(t) {
+  const focusRing = buildSelectFocusRing(t, t.space.s0);
+  const invalidFocusRing = buildSelectFocusRing(t, t.stroke.strong);
+  return {
+    root: {
+      base: {
+        width: "full",
+        minWidth: t.space.s0,
+        gap: t.space.s4,
+        alignItems: "stretch"
+      },
+      densities: {
+        compact: { gap: t.space.s2 },
+        regular: { gap: t.space.s4 }
+      }
+    },
+    controlRow: {
+      base: {
+        width: "full",
+        minWidth: t.space.s0,
+        gap: t.space.s4,
+        alignItems: "center"
+      },
+      densities: {
+        compact: { gap: t.space.s4 },
+        regular: { gap: t.space.s4 }
+      }
+    },
+    trigger: {
+      base: {
+        position: "relative",
+        flexGrow: t.space.s1,
+        flexShrink: t.space.s1,
+        minWidth: t.space.s0,
+        minHeight: t.density.regular.hitH,
+        padding: { x: t.density.regular.insetX },
+        gap: t.space.s6,
+        alignItems: "center",
+        justifyContent: "between",
+        bg: t.colors.well,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.sm,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.raised,
+          borderColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.hover
+        }
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.hitH,
+          padding: { x: t.density.compact.insetX },
+          gap: t.space.s4,
+          textSize: t.fontSize.sm,
+          lineHeight: t.lineHeight.sm
+        },
+        regular: {
+          minHeight: t.density.regular.hitH,
+          padding: { x: t.density.regular.insetX },
+          gap: t.space.s6,
+          textSize: t.fontSize.md,
+          lineHeight: t.lineHeight.body
+        }
+      },
+      tones: {
+        neutral: {},
+        accent: { borderColor: t.colors.accent },
+        info: { borderColor: t.colors.info },
+        success: { borderColor: t.colors.success },
+        warning: { borderColor: t.colors.warning },
+        danger: { borderColor: t.colors.danger }
+      },
+      states: {
+        open: {
+          bg: t.colors.raised,
+          borderColor: t.colors.accent,
+          hover: {
+            bg: t.colors.raised,
+            borderColor: t.colors.accent
+          }
+        },
+        readonly: {
+          bg: t.colors.surface,
+          borderColor: t.colors.rule,
+          cursor: "default",
+          hover: null,
+          active: null
+        },
+        invalid: {
+          borderColor: t.colors.danger,
+          edgeRules: {
+            left: { width: t.stroke.strong, color: t.colors.danger }
+          },
+          hover: {
+            borderColor: t.colors.danger
+          }
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          bg: t.colors.surface,
+          borderColor: t.colors.rule,
+          textColor: t.colors.disabled,
+          opacity: t.opacity.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      },
+      whenStates: [
+        {
+          all: ["invalid", "focused"],
+          style: {
+            focusRing: invalidFocusRing
+          }
+        }
+      ]
+    },
+    valueGlyph: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.glyph,
+        height: t.density.regular.glyph,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.glyph,
+          height: t.density.compact.glyph,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.glyph,
+          height: t.density.regular.glyph,
+          textSize: t.fontSize.sm
+        }
+      },
+      states: {
+        open: {
+          textColor: t.colors.foreground
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    valueText: {
+      base: {
+        flexGrow: t.space.s1,
+        flexShrink: t.space.s1,
+        minWidth: t.space.s0,
+        truncate: "end",
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.body,
+        fontWeight: t.fontWeight.medium
+      },
+      densities: {
+        compact: {
+          textSize: t.fontSize.sm,
+          lineHeight: t.lineHeight.sm
+        },
+        regular: {
+          textSize: t.fontSize.md,
+          lineHeight: t.lineHeight.body
+        }
+      },
+      variants: {
+        value: {
+          textColor: t.colors.foreground,
+          fontWeight: t.fontWeight.medium
+        },
+        placeholder: {
+          textColor: t.colors.soft,
+          fontWeight: t.fontWeight.regular
+        }
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    indicator: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.indicator,
+        height: t.density.regular.indicator,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.indicator,
+          height: t.density.compact.indicator
+        },
+        regular: {
+          width: t.density.regular.indicator,
+          height: t.density.regular.indicator
+        }
+      },
+      states: {
+        open: {
+          textColor: t.colors.accent
+        },
+        invalid: {
+          textColor: t.colors.danger
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    clearButton: {
+      base: {
+        position: "relative",
+        width: t.density.regular.hitH,
+        height: t.density.regular.hitH,
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.raised,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.sm,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.md,
+        lineHeight: t.lineHeight.tight,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.foreground,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.hitH,
+          height: t.density.compact.hitH
+        },
+        regular: {
+          width: t.density.regular.hitH,
+          height: t.density.regular.hitH
+        }
+      },
+      states: {
+        focused: {
+          focusRing
+        },
+        disabled: {
+          opacity: t.opacity.disabled,
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      }
+    },
+    surface: {
+      base: {
+        minWidth: SELECT_SURFACE_MIN_WIDTH_REGULAR,
+        maxWidth: SELECT_SURFACE_MAX_WIDTH_REGULAR,
+        bg: t.colors.popover,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.edge,
+        radius: t.radius.sm,
+        shadow: "md",
+        cursor: "default"
+      },
+      densities: {
+        compact: {
+          minWidth: SELECT_SURFACE_MIN_WIDTH_COMPACT,
+          maxWidth: SELECT_SURFACE_MAX_WIDTH_COMPACT
+        },
+        regular: {
+          minWidth: SELECT_SURFACE_MIN_WIDTH_REGULAR,
+          maxWidth: SELECT_SURFACE_MAX_WIDTH_REGULAR
+        }
+      },
+      variants: {
+        bottom_left: { margin: { top: t.space.s4 } },
+        bottom_right: { margin: { top: t.space.s4 } },
+        bottom_center: { margin: { top: t.space.s4 } },
+        top_left: { margin: { bottom: t.space.s4 } },
+        top_right: { margin: { bottom: t.space.s4 } },
+        top_center: { margin: { bottom: t.space.s4 } },
+        left_center: { margin: { right: t.space.s4 } },
+        right_center: { margin: { left: t.space.s4 } }
+      }
+    },
+    status: {
+      base: {
+        textColor: t.colors.danger,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    }
+  };
+}
+function buildSelectFocusRing(t, inset) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset,
+    radius: t.radius.none
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/select.ts
+function select(t) {
+  const { square, label: label2, caption, panel: panel3 } = surfacePaint(t);
+  return paintParts(buildNeutralSelectSkin(t), {
+    root: { ...label2, maxWidth: 420 },
+    trigger: { ...square, bg: t.colors.well },
+    valueText: label2,
+    surface: panel3,
+    status: caption,
+    clearButton: square
+  });
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/separator.ts
@@ -21248,6 +24105,657 @@ function tooltip(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-tree.ts
+function buildNeutralTreeSkin(t) {
+  const focusRing = buildTreeFocusRing(t);
+  const selectedEdge = {
+    left: { width: t.stroke.strong, color: t.colors.accent }
+  };
+  return {
+    root: {
+      base: {
+        width: "full",
+        bg: t.colors.glass,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.sm,
+        overflowHidden: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm
+      },
+      variants: {
+        glass: {
+          bg: t.colors.glass
+        },
+        surface: {
+          bg: t.colors.surface
+        }
+      },
+      states: {
+        readonly: {
+          bg: t.colors.surface
+        },
+        disabled: {
+          opacity: t.opacity.disabled
+        }
+      }
+    },
+    ancestryBar: {
+      base: {
+        width: "full",
+        minHeight: t.density.regular.hitH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+        gap: t.space.s8,
+        alignItems: "center",
+        justifyContent: "between",
+        bg: t.colors.plate,
+        borderWidth: { bottom: t.stroke.hairline },
+        borderColor: t.colors.border
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.hitH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
+          gap: t.space.s6
+        },
+        regular: {
+          minHeight: t.density.regular.hitH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+          gap: t.space.s8
+        }
+      }
+    },
+    ancestryTrail: {
+      base: {
+        minWidth: t.space.s0,
+        flexGrow: t.space.s1,
+        alignItems: "center",
+        overflowHidden: true,
+        truncate: true,
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium
+      }
+    },
+    ancestryDetail: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "end",
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.muted,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.regular
+      }
+    },
+    tree: {
+      base: {
+        width: "full",
+        padding: { y: t.space.s4 },
+        gap: t.space.s1,
+        bg: t.colors.transparent
+      }
+    },
+    item: {
+      base: {
+        position: "relative",
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+        gap: t.space.s6,
+        alignItems: "center",
+        bg: t.colors.transparent,
+        textColor: t.colors.foreground,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground
+        }
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
+          gap: t.space.s4
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
+          gap: t.space.s6
+        }
+      },
+      states: {
+        selected: {
+          bg: t.colors.selected,
+          textColor: t.colors.foreground,
+          edgeRules: selectedEdge,
+          hover: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground
+          },
+          active: {
+            bg: t.colors.press,
+            textColor: t.colors.foreground
+          }
+        },
+        active: {
+          bg: t.colors.plate,
+          textColor: t.colors.foreground
+        },
+        readonly: {
+          cursor: "default"
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      },
+      whenStates: [
+        {
+          all: ["selected", "active"],
+          style: {
+            bg: t.colors.selectedHover,
+            textColor: t.colors.foreground,
+            edgeRules: selectedEdge
+          }
+        },
+        {
+          all: ["selected", "focused"],
+          style: {
+            edgeRules: selectedEdge,
+            focusRing: {
+              ...focusRing,
+              inset: t.stroke.strong
+            }
+          }
+        },
+        {
+          all: ["selected", "active", "focused"],
+          style: {
+            bg: t.colors.selectedHover,
+            edgeRules: selectedEdge,
+            focusRing: {
+              ...focusRing,
+              inset: t.stroke.strong
+            }
+          }
+        },
+        {
+          all: ["selected", "disabled"],
+          style: {
+            edgeRules: selectedEdge
+          }
+        }
+      ]
+    },
+    chevron: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.indicator,
+        height: t.density.regular.indicator,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.indicator,
+          height: t.density.compact.indicator
+        },
+        regular: {
+          width: t.density.regular.indicator,
+          height: t.density.regular.indicator
+        }
+      },
+      variants: {
+        branch: {
+          cursor: "pointer",
+          hover: {
+            textColor: t.colors.foreground
+          }
+        },
+        leaf: {
+          cursor: "default"
+        }
+      },
+      states: {
+        open: {
+          textColor: t.colors.foreground
+        },
+        selected: {
+          textColor: t.colors.accent
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null
+        }
+      }
+    },
+    glyph: {
+      base: {
+        flexShrink: t.space.s0,
+        width: t.density.regular.glyph,
+        height: t.density.regular.glyph,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          width: t.density.compact.glyph,
+          height: t.density.compact.glyph,
+          textSize: t.fontSize.xs
+        },
+        regular: {
+          width: t.density.regular.glyph,
+          height: t.density.regular.glyph,
+          textSize: t.fontSize.sm
+        }
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    label: {
+      base: {
+        minWidth: t.space.s0,
+        flexGrow: t.space.s1,
+        truncate: true,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.body,
+        fontWeight: t.fontWeight.medium
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground,
+          fontWeight: t.fontWeight.semibold
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    detail: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "end",
+        fontFamily: READOUT_FONT,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.regular
+      },
+      states: {
+        selected: {
+          textColor: t.colors.foreground
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    empty: {
+      base: {
+        width: "full",
+        minHeight: t.density.regular.rowH,
+        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.rowH,
+          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
+        },
+        regular: {
+          minHeight: t.density.regular.rowH,
+          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
+        }
+      }
+    }
+  };
+}
+function buildTreeFocusRing(t) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.none
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/tree.ts
+function tree(t) {
+  const { square, plate, band, label: label2, rule, caption } = surfacePaint(t);
+  return paintParts(buildNeutralTreeSkin(t), {
+    root: { ...plate, bg: t.colors.glass, maxWidth: 660 },
+    ancestryBar: { ...band, ...rule },
+    ancestryTrail: label2,
+    ancestryDetail: caption,
+    item: square,
+    label: label2,
+    detail: caption
+  });
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-trigger-menu.ts
+function buildNeutralTriggerMenuSkin(t) {
+  const focusRing = {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    inset: t.space.s0,
+    radius: t.radius.sm
+  };
+  return {
+    root: {
+      base: {
+        position: "relative",
+        alignItems: "center"
+      }
+    },
+    trigger: {
+      base: {
+        minHeight: t.density.regular.hitH,
+        padding: { x: t.density.regular.insetX },
+        gap: t.space.s6,
+        alignItems: "center",
+        justifyContent: "center",
+        bg: t.colors.raised,
+        borderWidth: t.stroke.hairline,
+        borderColor: t.colors.border,
+        radius: t.radius.sm,
+        textColor: t.colors.foreground,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: "pointer",
+        hover: {
+          bg: t.colors.hover,
+          borderColor: t.colors.borderStrong
+        },
+        active: {
+          bg: t.colors.selected
+        }
+      },
+      densities: {
+        compact: {
+          minHeight: t.density.compact.hitH,
+          padding: { x: t.density.compact.insetX },
+          gap: t.space.s4
+        },
+        regular: {
+          minHeight: t.density.regular.hitH,
+          padding: { x: t.density.regular.insetX },
+          gap: t.space.s6
+        }
+      },
+      sizes: {
+        xs: {
+          minHeight: t.control.xsH,
+          padding: { x: t.space.s8 },
+          gap: t.space.s4,
+          textSize: t.fontSize.xs
+        },
+        sm: {
+          minHeight: t.control.smH,
+          padding: { x: t.space.s10 },
+          gap: t.space.s5,
+          textSize: t.fontSize.xs
+        },
+        md: {
+          minHeight: t.control.mdH,
+          padding: { x: t.space.s12 },
+          gap: t.space.s6,
+          textSize: t.fontSize.sm
+        },
+        lg: {
+          minHeight: t.control.lgH,
+          padding: { x: t.space.s16 },
+          gap: t.space.s8,
+          textSize: t.fontSize.md
+        }
+      },
+      variants: {
+        default: {
+          bg: t.colors.raised,
+          borderColor: t.colors.border,
+          textColor: t.colors.foreground
+        },
+        solid: {
+          bg: t.colors.solid,
+          borderColor: t.colors.solid,
+          textColor: t.colors.solidForeground,
+          hover: {
+            opacity: t.opacity.hover
+          }
+        },
+        outline: {
+          bg: t.colors.transparent,
+          borderColor: t.colors.borderStrong,
+          textColor: t.colors.foreground,
+          hover: {
+            bg: t.colors.hover
+          }
+        },
+        subtle: {
+          bg: t.colors.surface,
+          borderColor: t.colors.border,
+          textColor: t.colors.muted,
+          hover: {
+            bg: t.colors.hover,
+            textColor: t.colors.foreground
+          }
+        },
+        ghost: {
+          bg: t.colors.transparent,
+          borderWidth: t.stroke.none,
+          borderColor: t.colors.transparent,
+          textColor: t.colors.muted,
+          hover: {
+            bg: t.colors.hover,
+            textColor: t.colors.foreground
+          }
+        },
+        danger: {
+          bg: t.colors.dangerSubtle,
+          borderColor: t.colors.danger,
+          textColor: t.colors.danger,
+          hover: {
+            bg: t.colors.hover
+          }
+        },
+        custom: {
+          minHeight: t.space.s0,
+          padding: t.space.s0,
+          bg: t.colors.transparent,
+          borderWidth: t.stroke.none,
+          borderColor: t.colors.transparent,
+          radius: t.radius.none,
+          hover: null,
+          active: null
+        }
+      },
+      tones: {
+        neutral: {},
+        accent: {
+          borderColor: t.colors.accent,
+          textColor: t.colors.accent
+        },
+        info: {
+          borderColor: t.colors.info,
+          textColor: t.colors.info
+        },
+        success: {
+          borderColor: t.colors.success,
+          textColor: t.colors.success
+        },
+        warning: {
+          borderColor: t.colors.warning,
+          textColor: t.colors.warning
+        },
+        danger: {
+          borderColor: t.colors.danger,
+          textColor: t.colors.danger
+        }
+      },
+      compound: {
+        "solid:accent": {
+          bg: t.colors.accent,
+          borderColor: t.colors.accent,
+          textColor: t.colors.accentForeground
+        },
+        "solid:danger": {
+          bg: t.colors.danger,
+          borderColor: t.colors.danger,
+          textColor: t.colors.accentForeground
+        },
+        "subtle:accent": {
+          bg: t.colors.accentSubtle,
+          borderColor: t.colors.accent,
+          textColor: t.colors.accent
+        },
+        "subtle:danger": {
+          bg: t.colors.dangerSubtle,
+          borderColor: t.colors.danger,
+          textColor: t.colors.danger
+        }
+      },
+      states: {
+        open: {
+          bg: t.colors.selected,
+          borderColor: t.colors.accent,
+          edgeRules: {
+            bottom: { width: t.stroke.strong, color: t.colors.accent }
+          },
+          textColor: t.colors.foreground
+        },
+        focused: {
+          focusRing
+        },
+        disabled: {
+          opacity: t.opacity.disabled,
+          textColor: t.colors.disabled,
+          cursor: "not-allowed",
+          hover: null,
+          active: null
+        }
+      },
+      compoundStates: {
+        "custom:open": {
+          bg: t.colors.transparent,
+          borderColor: t.colors.transparent,
+          edgeRules: null
+        }
+      },
+      whenStates: [
+        {
+          all: ["open", "focused"],
+          style: {
+            focusRing: {
+              ...focusRing,
+              inset: t.stroke.strong
+            }
+          }
+        }
+      ]
+    },
+    triggerGlyph: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm
+      },
+      states: {
+        open: {
+          textColor: t.colors.accent
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    triggerLabel: {
+      base: {
+        truncate: "end"
+      }
+    },
+    indicator: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: "center",
+        justifyContent: "center",
+        textColor: t.colors.soft,
+        textSize: t.fontSize.xs,
+        lineHeight: t.lineHeight.tight
+      },
+      states: {
+        open: {
+          textColor: t.colors.accent
+        },
+        disabled: {
+          textColor: t.colors.disabled
+        }
+      }
+    },
+    surface: {
+      base: {
+        cursor: "default"
+      },
+      variants: {
+        bottom_left: { margin: { top: t.space.s4 } },
+        bottom_right: { margin: { top: t.space.s4 } },
+        bottom_center: { margin: { top: t.space.s4 } },
+        top_left: { margin: { bottom: t.space.s4 } },
+        top_right: { margin: { bottom: t.space.s4 } },
+        top_center: { margin: { bottom: t.space.s4 } },
+        left_center: { margin: { right: t.space.s4 } },
+        right_center: { margin: { left: t.space.s4 } }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/simian-space/trigger-menu.ts
+function triggerMenu(t) {
+  const { square, plate, label: label2 } = surfacePaint(t);
+  return paintParts(buildNeutralTriggerMenuSkin(t), {
+    trigger: square,
+    triggerLabel: label2,
+    surface: plate
+  });
+}
+
 // src/lib/simian-herdr-ui/skins/neutral-virtual-list.ts
 function buildNeutralVirtualListSkin(t) {
   const focusRing = buildVirtualListFocusRing(t);
@@ -21542,6 +25050,17 @@ var SIMIAN_SPACE_SKIN = defineSkin({
     checkbox,
     tabs,
     table,
+    "trigger-menu": triggerMenu,
+    menubar,
+    "navigation-menu": navigationMenu,
+    "alert-dialog": alertDialog,
+    select,
+    combobox,
+    autocomplete,
+    command,
+    "date-picker": datePicker,
+    "color-picker": colorPicker,
+    tree,
     popover,
     "hover-card": hoverCard,
     dialog,
@@ -21788,462 +25307,6 @@ function buildNeutralAlertSkin(t) {
         }
       }
     }
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-alert-dialog.ts
-function buildNeutralAlertDialogSkin(t) {
-  const dialogParts = buildNeutralDialogSkin(t);
-  return {
-    ...dialogParts,
-    root: {
-      base: {
-        width: "full"
-      }
-    },
-    panel: {
-      ...dialogParts.panel,
-      base: {
-        ...dialogParts.panel?.base,
-        borderColor: t.colors.danger
-      },
-      tones: {
-        neutral: { borderColor: t.colors.edge },
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger }
-      }
-    },
-    symbol: {
-      base: {
-        width: t.density.regular.discSize,
-        height: t.density.regular.discSize,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        radius: t.radius.sm,
-        bg: t.colors.dangerSubtle,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.danger,
-        textColor: t.colors.danger,
-        textSize: t.control.iconSm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.bold,
-        glyph: {
-          text: "✕",
-          color: t.colors.danger,
-          size: t.control.iconSm
-        }
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.discSize,
-          height: t.density.compact.discSize
-        },
-        regular: {
-          width: t.density.regular.discSize,
-          height: t.density.regular.discSize
-        }
-      },
-      tones: {
-        danger: {
-          bg: t.colors.dangerSubtle,
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger,
-          glyph: { text: "✕", color: t.colors.danger, size: t.control.iconSm }
-        },
-        warning: {
-          bg: t.colors.warningSubtle,
-          borderColor: t.colors.warning,
-          textColor: t.colors.warning,
-          glyph: { text: "▲", color: t.colors.warning, size: t.control.iconSm }
-        },
-        info: {
-          bg: t.colors.infoSubtle,
-          borderColor: t.colors.info,
-          textColor: t.colors.info,
-          glyph: { text: "ⓘ", color: t.colors.info, size: t.control.iconSm }
-        },
-        accent: {
-          bg: t.colors.accentSubtle,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent,
-          glyph: { text: "◈", color: t.colors.accent, size: t.control.iconSm }
-        },
-        success: {
-          bg: t.colors.successSubtle,
-          borderColor: t.colors.success,
-          textColor: t.colors.success,
-          glyph: { text: "✓", color: t.colors.success, size: t.control.iconSm }
-        },
-        neutral: {
-          bg: t.colors.raised,
-          borderColor: t.colors.borderStrong,
-          textColor: t.colors.soft,
-          glyph: { text: "●", color: t.colors.soft, size: t.control.iconSm }
-        }
-      }
-    },
-    cancelAction: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center"
-      }
-    },
-    confirmAction: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        pendingIndicator: {
-          frameMs: t.motion.spinnerFrameMs,
-          staticMark: "…",
-          color: t.colors.accentForeground
-        }
-      }
-    }
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-autocomplete.ts
-var AUTOCOMPLETE_SURFACE_MIN_W_COMPACT = 220;
-var AUTOCOMPLETE_SURFACE_MIN_W_REGULAR = 260;
-var AUTOCOMPLETE_SURFACE_MAX_W_COMPACT = 320;
-var AUTOCOMPLETE_SURFACE_MAX_W_REGULAR = 380;
-function buildNeutralAutocompleteSkin(t) {
-  const focusRing = buildAutocompleteFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildAutocompleteFocusRing(t, t.stroke.strong);
-  const highlightedEdge = {
-    left: { width: t.stroke.strong, color: t.colors.accent }
-  };
-  return {
-    root: {
-      base: {
-        position: "relative",
-        width: "full",
-        minWidth: t.space.s0,
-        alignItems: "stretch"
-      }
-    },
-    control: {
-      base: {
-        position: "relative",
-        width: "full",
-        minWidth: t.space.s0,
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.none,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.regular,
-        hover: {
-          borderColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4,
-          textSize: t.fontSize.sm,
-          lineHeight: t.lineHeight.sm
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6,
-          textSize: t.fontSize.md,
-          lineHeight: t.lineHeight.body
-        }
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger }
-      },
-      states: {
-        open: {
-          borderColor: t.colors.accent
-        },
-        readonly: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          cursor: "default",
-          hover: null
-        },
-        invalid: {
-          borderColor: t.colors.danger,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.danger }
-          },
-          hover: {
-            borderColor: t.colors.danger
-          }
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["invalid", "focused"],
-          style: {
-            focusRing: invalidFocusRing
-          }
-        }
-      ]
-    },
-    leading: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    editor: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        alignItems: "center",
-        overflowHidden: true,
-        textColor: t.colors.foreground
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    clearButton: {
-      base: {
-        position: "relative",
-        width: t.control.xsH,
-        height: t.control.xsH,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        radius: t.radius.none,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      states: {
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
-    surface: {
-      base: {
-        minWidth: AUTOCOMPLETE_SURFACE_MIN_W_REGULAR,
-        maxWidth: AUTOCOMPLETE_SURFACE_MAX_W_REGULAR,
-        padding: t.space.s4,
-        gap: t.space.s2,
-        bg: t.colors.popover,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.sm,
-        shadow: "md",
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.md,
-        cursor: "default"
-      },
-      densities: {
-        compact: {
-          minWidth: AUTOCOMPLETE_SURFACE_MIN_W_COMPACT,
-          maxWidth: AUTOCOMPLETE_SURFACE_MAX_W_COMPACT,
-          padding: t.space.s3,
-          gap: t.space.s2
-        },
-        regular: {
-          minWidth: AUTOCOMPLETE_SURFACE_MIN_W_REGULAR,
-          maxWidth: AUTOCOMPLETE_SURFACE_MAX_W_REGULAR,
-          padding: t.space.s4,
-          gap: t.space.s2
-        }
-      },
-      variants: {
-        bottom_left: { margin: { top: t.space.s4 } },
-        bottom_right: { margin: { top: t.space.s4 } },
-        bottom_center: { margin: { top: t.space.s4 } },
-        top_left: { margin: { bottom: t.space.s4 } },
-        top_right: { margin: { bottom: t.space.s4 } },
-        top_center: { margin: { bottom: t.space.s4 } },
-        left_center: { margin: { right: t.space.s4 } },
-        right_center: { margin: { left: t.space.s4 } }
-      }
-    },
-    list: {
-      base: {
-        width: "full",
-        gap: t.space.s1
-      }
-    },
-    suggestion: {
-      base: {
-        position: "relative",
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: "center",
-        justifyContent: "between",
-        bg: t.colors.transparent,
-        radius: t.radius.xs,
-        textColor: t.colors.foreground,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8
-        }
-      },
-      states: {
-        highlighted: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: highlightedEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          }
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
-    suggestionLabel: {
-      base: {
-        flexGrow: t.space.s1,
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        highlighted: {
-          fontWeight: t.fontWeight.semibold
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    suggestionMeta: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    freeTextNotice: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s8 },
-        alignItems: "center",
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.xs,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s6 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s8 }
-        }
-      }
-    }
-  };
-}
-function buildAutocompleteFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none
   };
 }
 
@@ -23726,1167 +26789,9 @@ function buildCollapsibleFocusRing(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-color-picker.ts
-function buildNeutralColorPickerSkin(t) {
-  const focusRing = buildColorPickerFocusRing(t);
-  return {
-    root: {
-      base: {
-        minWidth: t.space.s32 * 8,
-        padding: t.space.s12,
-        gap: t.space.s10,
-        alignItems: "stretch",
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.md
-      },
-      densities: {
-        compact: {
-          minWidth: t.space.s32 * 7,
-          padding: t.space.s8,
-          gap: t.space.s6
-        },
-        regular: {
-          minWidth: t.space.s32 * 8,
-          padding: t.space.s12,
-          gap: t.space.s10
-        }
-      },
-      states: {
-        readonly: {
-          bg: t.colors.plate
-        },
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    previewRow: {
-      base: {
-        width: "full",
-        gap: t.space.s10,
-        alignItems: "center"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s8
-        },
-        regular: {
-          gap: t.space.s10
-        }
-      }
-    },
-    swatch: {
-      base: {
-        width: t.control.lgH + t.space.s12,
-        height: t.control.lgH + t.space.s12,
-        flexShrink: t.space.s0,
-        bg: t.colors.accent,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.borderStrong,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          width: t.control.lgH,
-          height: t.control.lgH
-        },
-        regular: {
-          width: t.control.lgH + t.space.s12,
-          height: t.control.lgH + t.space.s12
-        }
-      },
-      states: {
-        invalid: {
-          borderColor: t.colors.danger
-        }
-      }
-    },
-    readoutCol: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        gap: t.space.s4,
-        alignItems: "stretch"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s2
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
-    hexField: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        fontFamily: READOUT_FONT
-      }
-    },
-    metaReadout: {
-      base: {
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight,
-        fontWeight: t.fontWeight.medium,
-        fontFamily: READOUT_FONT
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    channels: {
-      base: {
-        width: "full",
-        gap: t.space.s4,
-        alignItems: "stretch"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s2
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
-    presets: {
-      base: {
-        gap: t.space.s6,
-        padding: { y: t.space.s2 },
-        alignItems: "center"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s4
-        },
-        regular: {
-          gap: t.space.s6
-        }
-      }
-    },
-    presetSwatch: {
-      base: {
-        position: "relative",
-        width: t.density.regular.discSize,
-        height: t.density.regular.discSize,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.borderStrong,
-        radius: t.radius.sm,
-        cursor: "pointer",
-        hover: {
-          borderColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.discSize,
-          height: t.density.compact.discSize
-        },
-        regular: {
-          width: t.density.regular.discSize,
-          height: t.density.regular.discSize
-        }
-      },
-      states: {
-        checked: {
-          borderWidth: t.stroke.strong,
-          borderColor: t.colors.foreground
-        },
-        focused: {
-          focusRing
-        },
-        readonly: {
-          cursor: "default",
-          hover: null
-        },
-        disabled: {
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null
-        }
-      }
-    },
-    error: {
-      base: {
-        textColor: t.colors.danger,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      }
-    },
-    hostNote: {
-      base: {
-        textColor: t.colors.dim,
-        textSize: t.fontSize.nano,
-        lineHeight: t.lineHeight.tight
-      }
-    }
-  };
-}
-function buildColorPickerFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.sm
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-combobox.ts
-var SURFACE_MIN_WIDTH_COMPACT = 220;
-var SURFACE_MIN_WIDTH_REGULAR = 260;
-function buildNeutralComboboxSkin(t) {
-  const focusRing = buildComboboxFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildComboboxFocusRing(t, t.stroke.strong);
-  const selectedEdge = {
-    left: { width: t.stroke.strong, color: t.colors.accent }
-  };
-  return {
-    root: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        gap: t.space.s4,
-        alignItems: "stretch"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s2
-        },
-        regular: {
-          gap: t.space.s4
-        }
-      }
-    },
-    committedReadout: {
-      base: {
-        alignItems: "center",
-        gap: t.space.s4,
-        padding: { x: t.space.s8, y: t.space.s2 },
-        bg: t.colors.surface,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.pill,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s6, y: t.space.s1 }
-        },
-        regular: {
-          padding: { x: t.space.s8, y: t.space.s2 }
-        }
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          borderColor: t.colors.accent,
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        },
-        readonly: {
-          borderColor: t.colors.rule
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    control: {
-      base: {
-        position: "relative",
-        width: "full",
-        minWidth: t.space.s0,
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: "center",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.regular,
-        hover: {
-          borderColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4,
-          textSize: t.fontSize.sm,
-          lineHeight: t.lineHeight.sm
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6,
-          textSize: t.fontSize.md,
-          lineHeight: t.lineHeight.body
-        }
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger }
-      },
-      states: {
-        open: {
-          borderColor: t.colors.accent
-        },
-        readonly: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          cursor: "default",
-          hover: null
-        },
-        invalid: {
-          borderColor: t.colors.danger,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.danger }
-          },
-          hover: {
-            borderColor: t.colors.danger
-          }
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["invalid", "focused"],
-          style: {
-            focusRing: invalidFocusRing
-          }
-        }
-      ]
-    },
-    editor: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        alignItems: "center",
-        overflowHidden: true,
-        textColor: t.colors.foreground
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    clearButton: {
-      base: {
-        position: "relative",
-        width: t.control.xsH,
-        height: t.control.xsH,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        radius: t.radius.xs,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      states: {
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
-    toggleButton: {
-      base: {
-        position: "relative",
-        width: t.control.xsH,
-        height: t.control.xsH,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        radius: t.radius.xs,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.semibold,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      states: {
-        open: {
-          textColor: t.colors.accent
-        },
-        readonly: {
-          cursor: "default",
-          hover: null,
-          active: null
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
-    surface: {
-      base: {
-        minWidth: SURFACE_MIN_WIDTH_REGULAR,
-        padding: { y: t.space.s4 },
-        bg: t.colors.popover,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.md,
-        shadow: "md"
-      },
-      densities: {
-        compact: {
-          minWidth: SURFACE_MIN_WIDTH_COMPACT,
-          padding: { y: t.space.s2 }
-        },
-        regular: {
-          minWidth: SURFACE_MIN_WIDTH_REGULAR,
-          padding: { y: t.space.s4 }
-        }
-      }
-    },
-    list: {
-      base: {
-        width: "full",
-        gap: t.space.s1,
-        bg: t.colors.transparent
-      }
-    },
-    groupLabel: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.semibold
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
-        }
-      }
-    },
-    option: {
-      base: {
-        position: "relative",
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: "center",
-        bg: t.colors.plate,
-        textColor: t.colors.foreground,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8
-        }
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: selectedEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          }
-        },
-        active: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        readonly: {
-          cursor: "default"
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["selected", "active"],
-          style: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-            edgeRules: selectedEdge
-          }
-        },
-        {
-          all: ["selected", "disabled"],
-          style: {
-            edgeRules: selectedEdge
-          }
-        }
-      ]
-    },
-    indicator: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.indicator,
-        height: t.density.regular.indicator,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.accent,
-        textSize: t.fontSize.xs,
-        fontWeight: t.fontWeight.bold
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.indicator,
-          height: t.density.compact.indicator
-        },
-        regular: {
-          width: t.density.regular.indicator,
-          height: t.density.regular.indicator
-        }
-      },
-      states: {
-        selected: {
-          textColor: t.colors.accent
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    optionLabel: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    optionDescription: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    optionMeta: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
-        }
-      }
-    }
-  };
-}
-function buildComboboxFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.sm
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-command.ts
-var COMMAND_MAX_WIDTH_COMPACT = 440;
-var COMMAND_MAX_WIDTH_REGULAR = 520;
-function buildNeutralCommandSkin(t) {
-  const focusRing = buildCommandFocusRing(t);
-  const activeEdge = {
-    left: { width: t.stroke.strong, color: t.colors.accent }
-  };
-  return {
-    root: {
-      base: {
-        width: "full",
-        maxWidth: COMMAND_MAX_WIDTH_REGULAR,
-        bg: t.colors.popover,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.md,
-        shadow: "lg",
-        overflowHidden: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body
-      },
-      densities: {
-        compact: {
-          maxWidth: COMMAND_MAX_WIDTH_COMPACT
-        },
-        regular: {
-          maxWidth: COMMAND_MAX_WIDTH_REGULAR
-        }
-      },
-      states: {
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    searchBar: {
-      base: {
-        position: "relative",
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: "center",
-        bg: t.colors.plate,
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.rule
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8
-        }
-      },
-      states: {
-        focused: {
-          focusRing
-        },
-        disabled: {
-          bg: t.colors.surface,
-          cursor: "not-allowed"
-        }
-      }
-    },
-    searchGlyph: {
-      base: {
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.muted,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        active: {
-          textColor: t.colors.accent
-        },
-        focused: {
-          textColor: t.colors.accent
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    input: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        minHeight: t.density.regular.hitH,
-        alignItems: "center",
-        overflowHidden: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH
-        },
-        regular: {
-          minHeight: t.density.regular.hitH
-        }
-      },
-      states: {
-        readonly: {
-          cursor: "default"
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed"
-        }
-      }
-    },
-    clearButton: {
-      base: {
-        position: "relative",
-        width: t.density.regular.discSize,
-        height: t.density.regular.discSize,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        radius: t.radius.xs,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.discSize,
-          height: t.density.compact.discSize,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.discSize,
-          height: t.density.regular.discSize,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
-    countReadout: {
-      base: {
-        flexShrink: t.space.s0,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      tones: {
-        neutral: { textColor: t.colors.muted },
-        warning: { textColor: t.colors.warning }
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    list: {
-      base: {
-        width: "full",
-        padding: { y: t.space.s4 },
-        gap: t.space.s2,
-        bg: t.colors.popover
-      },
-      densities: {
-        compact: {
-          padding: { y: t.space.s2 },
-          gap: t.space.s1
-        },
-        regular: {
-          padding: { y: t.space.s4 },
-          gap: t.space.s2
-        }
-      }
-    },
-    group: {
-      base: {
-        width: "full",
-        gap: t.space.s1,
-        padding: { bottom: t.space.s4 }
-      },
-      densities: {
-        compact: {
-          padding: { bottom: t.space.s2 }
-        },
-        regular: {
-          padding: { bottom: t.space.s4 }
-        }
-      }
-    },
-    groupLabel: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 },
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight,
-        fontWeight: t.fontWeight.semibold
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, top: t.space.s4, bottom: t.space.s2 }
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, top: t.space.s6, bottom: t.space.s2 }
-        }
-      }
-    },
-    item: {
-      base: {
-        position: "relative",
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: "center",
-        bg: t.colors.transparent,
-        textColor: t.colors.foreground,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8
-        }
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: activeEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          },
-          active: {
-            bg: t.colors.press,
-            textColor: t.colors.foreground
-          }
-        },
-        active: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: activeEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          }
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
-    itemGlyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        selected: {
-          textColor: t.colors.accent
-        },
-        active: {
-          textColor: t.colors.accent
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    itemLabel: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        },
-        active: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    itemDescription: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    itemShortcut: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        margin: { left: t.space.s8 }
-      },
-      densities: {
-        compact: {
-          margin: { left: t.space.s6 }
-        },
-        regular: {
-          margin: { left: t.space.s8 }
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s16 },
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.muted,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.md
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s10 }
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s16 }
-        }
-      }
-    },
-    footer: {
-      base: {
-        width: "full",
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: "center",
-        justifyContent: "between",
-        bg: t.colors.plate,
-        borderWidth: { top: t.stroke.hairline },
-        borderColor: t.colors.rule,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm
-      },
-      densities: {
-        compact: {
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6
-        },
-        regular: {
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8
-        }
-      }
-    }
-  };
-}
-function buildCommandFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
-}
-
 // src/lib/simian-herdr-ui/skins/neutral-date-input.ts
 function buildNeutralDateInputSkin(t) {
-  const focusRing = standardFocusRing2(t);
+  const focusRing = standardFocusRing3(t);
   return {
     root: {
       base: {
@@ -25013,137 +26918,6 @@ function buildNeutralDateInputSkin(t) {
         focused: {
           focusRing
         }
-      }
-    },
-    status: {
-      base: {
-        textColor: t.colors.danger,
-        textSize: t.fontSize.xs
-      }
-    }
-  };
-}
-function standardFocusRing2(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-date-picker.ts
-function buildNeutralDatePickerSkin(t) {
-  const focusRing = standardFocusRing3(t);
-  return {
-    root: {
-      base: {
-        gap: t.space.s4,
-        alignItems: "start"
-      },
-      states: {
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    fieldRow: {
-      base: {
-        gap: t.space.s6,
-        alignItems: "start"
-      },
-      densities: {
-        compact: {
-          gap: t.space.s4
-        },
-        regular: {
-          gap: t.space.s6
-        }
-      }
-    },
-    trigger: {
-      base: {
-        minWidth: t.density.regular.hitH,
-        height: t.density.regular.hitH,
-        padding: { x: t.space.s8 },
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.raised,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.borderStrong
-        },
-        active: {
-          bg: t.colors.press
-        }
-      },
-      densities: {
-        compact: {
-          minWidth: t.density.compact.hitH,
-          height: t.density.compact.hitH,
-          padding: { x: t.space.s6 },
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          minWidth: t.density.regular.hitH,
-          height: t.density.regular.hitH,
-          padding: { x: t.space.s8 },
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        open: {
-          bg: t.colors.selected,
-          borderColor: t.colors.accent
-        },
-        invalid: {
-          borderColor: t.colors.danger
-        },
-        focused: {
-          focusRing
-        },
-        readonly: {
-          bg: t.colors.plate,
-          textColor: t.colors.soft,
-          cursor: "default",
-          hover: null,
-          active: null
-        },
-        disabled: {
-          opacity: t.opacity.disabled,
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
-    surface: {
-      base: {
-        padding: t.space.s4,
-        bg: t.colors.popover,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.md,
-        shadow: "md",
-        cursor: "default"
-      },
-      variants: {
-        bottom_left: { margin: { top: t.space.s4 } },
-        bottom_right: { margin: { top: t.space.s4 } },
-        bottom_center: { margin: { top: t.space.s4 } },
-        top_left: { margin: { bottom: t.space.s4 } },
-        top_right: { margin: { bottom: t.space.s4 } },
-        top_center: { margin: { bottom: t.space.s4 } },
-        left_center: { margin: { right: t.space.s4 } },
-        right_center: { margin: { left: t.space.s4 } }
       }
     },
     status: {
@@ -26601,171 +28375,6 @@ function buildListItemFocusRing(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-menubar.ts
-function buildNeutralMenubarSkin(t) {
-  const focusRing = buildMenubarFocusRing(t);
-  return {
-    root: {
-      base: {
-        padding: { x: t.space.s6, y: t.space.s4 },
-        gap: t.space.s2,
-        alignItems: "center",
-        bg: t.colors.plate,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.sm
-      },
-      densities: {
-        compact: {
-          padding: { x: t.space.s4, y: t.space.s2 },
-          gap: t.space.s2
-        },
-        regular: {
-          padding: { x: t.space.s6, y: t.space.s4 },
-          gap: t.space.s2
-        }
-      },
-      states: {
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    itemWrapper: {
-      base: {
-        position: "relative",
-        alignItems: "center"
-      }
-    },
-    trigger: {
-      base: {
-        height: t.density.regular.hitH,
-        padding: { x: t.space.s10 },
-        gap: t.space.s4,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.transparent,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.transparent,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          height: t.density.compact.hitH,
-          padding: { x: t.space.s8 },
-          gap: t.space.s4,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          height: t.density.regular.hitH,
-          padding: { x: t.space.s10 },
-          gap: t.space.s4,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        open: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: {
-            bottom: { width: t.stroke.strong, color: t.colors.accent }
-          },
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          }
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["open", "focused"],
-          style: {
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong
-            }
-          }
-        }
-      ]
-    },
-    triggerLabel: {
-      base: {
-        truncate: "end"
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    indicator: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight
-      },
-      states: {
-        open: {
-          textColor: t.colors.accent
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    popupSurface: {
-      base: {
-        margin: { top: t.space.s4 },
-        cursor: "default"
-      },
-      densities: {
-        compact: {
-          margin: { top: t.space.s2 }
-        },
-        regular: {
-          margin: { top: t.space.s4 }
-        }
-      }
-    }
-  };
-}
-function buildMenubarFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
-}
-
 // src/lib/simian-herdr-ui/skins/neutral-meter.ts
 function buildNeutralMeterSkin(t) {
   const compactTrackW = t.space.s24 + t.space.s24 + t.space.s24;
@@ -27099,471 +28708,6 @@ function buildNeutralMeterSkin(t) {
         }
       }
     }
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-navigation-menu.ts
-var NAV_VIEWPORT_MIN_WIDTH_COMPACT = 216;
-var NAV_VIEWPORT_MIN_WIDTH_REGULAR = 248;
-function buildNeutralNavigationMenuSkin(t) {
-  const focusRing = buildNavFocusRing(t);
-  const destinationRule = buildDestinationRule(t, focusRing);
-  return {
-    root: {
-      base: {
-        width: "full",
-        bg: t.colors.glass,
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.rule
-      },
-      variants: {
-        vertical: {
-          width: "full",
-          padding: { x: t.space.s4, y: t.space.s6 },
-          borderWidth: { bottom: t.stroke.none, right: t.stroke.hairline },
-          borderColor: t.colors.rule
-        }
-      },
-      states: {
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    list: {
-      base: {
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX },
-        gap: t.space.s4,
-        alignItems: "center"
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX },
-          gap: t.space.s2
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX },
-          gap: t.space.s4
-        }
-      },
-      variants: {
-        vertical: {
-          minHeight: t.space.s0,
-          padding: t.space.s0,
-          gap: t.space.s2,
-          alignItems: "stretch"
-        }
-      }
-    },
-    item: {
-      base: {
-        position: "relative",
-        alignItems: "center"
-      },
-      variants: {
-        vertical: {
-          width: "full",
-          alignItems: "stretch"
-        }
-      }
-    },
-    link: destinationRule,
-    trigger: destinationRule,
-    glyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        selected: {
-          textColor: t.colors.accent
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    label: {
-      base: {
-        minWidth: t.space.s0,
-        truncate: "end"
-      },
-      variants: {
-        vertical: {
-          flexGrow: t.space.s1
-        }
-      }
-    },
-    badge: {
-      base: {
-        flexShrink: t.space.s0,
-        padding: { x: t.space.s6, y: t.space.s1 },
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.plate,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.rule,
-        radius: t.radius.pill,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        selected: {
-          bg: t.colors.accentSubtle,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    indicator: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.indicator,
-        height: t.density.regular.indicator,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        glyph: {
-          orientation: "down",
-          text: "▾"
-        }
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.indicator,
-          height: t.density.compact.indicator
-        },
-        regular: {
-          width: t.density.regular.indicator,
-          height: t.density.regular.indicator
-        }
-      },
-      variants: {
-        vertical: {
-          glyph: {
-            orientation: "right",
-            text: "▸"
-          }
-        }
-      },
-      states: {
-        open: {
-          textColor: t.colors.foreground,
-          glyph: {
-            orientation: "up",
-            text: "▴"
-          }
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      },
-      whenStates: [
-        {
-          all: ["open"],
-          variant: "vertical",
-          style: {
-            glyph: {
-              orientation: "down",
-              text: "▾"
-            }
-          }
-        }
-      ]
-    },
-    viewport: {
-      base: {
-        minWidth: NAV_VIEWPORT_MIN_WIDTH_REGULAR,
-        padding: t.space.s6,
-        gap: t.space.s2,
-        bg: t.colors.popover,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.md,
-        shadow: "md"
-      },
-      densities: {
-        compact: {
-          minWidth: NAV_VIEWPORT_MIN_WIDTH_COMPACT,
-          padding: t.space.s4
-        },
-        regular: {
-          minWidth: NAV_VIEWPORT_MIN_WIDTH_REGULAR,
-          padding: t.space.s6
-        }
-      },
-      variants: {
-        vertical: {
-          width: "full",
-          minWidth: t.space.s0,
-          padding: { left: t.space.s16, top: t.space.s2, bottom: t.space.s4, right: t.space.s2 },
-          bg: t.colors.transparent,
-          borderWidth: t.stroke.none,
-          radius: t.radius.none,
-          shadow: "none"
-        }
-      }
-    },
-    subList: {
-      base: {
-        width: "full",
-        gap: t.space.s2,
-        alignItems: "stretch"
-      }
-    },
-    subItem: {
-      base: {
-        width: "full",
-        alignItems: "stretch"
-      }
-    },
-    subLink: {
-      base: {
-        position: "relative",
-        width: "full",
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s2,
-        alignItems: "start",
-        bg: t.colors.transparent,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 }
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 }
-        }
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.accent }
-          },
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          }
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["selected", "focused"],
-          style: {
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong
-            }
-          }
-        }
-      ]
-    },
-    subDescription: {
-      base: {
-        width: "full",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    }
-  };
-}
-function buildNavFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
-}
-function buildDestinationRule(t, focusRing) {
-  return {
-    base: {
-      position: "relative",
-      minHeight: t.density.regular.rowH,
-      padding: { x: t.density.regular.insetX, y: t.space.s4 },
-      gap: t.space.s6,
-      alignItems: "center",
-      justifyContent: "center",
-      bg: t.colors.transparent,
-      radius: t.radius.xs,
-      textColor: t.colors.soft,
-      textSize: t.fontSize.sm,
-      lineHeight: t.lineHeight.sm,
-      fontWeight: t.fontWeight.medium,
-      cursor: "pointer",
-      hover: {
-        bg: t.colors.hover,
-        textColor: t.colors.foreground
-      },
-      active: {
-        bg: t.colors.press,
-        textColor: t.colors.foreground
-      }
-    },
-    densities: {
-      compact: {
-        minHeight: t.density.compact.rowH,
-        padding: { x: t.density.compact.insetX, y: t.space.s2 },
-        gap: t.space.s4
-      },
-      regular: {
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.insetX, y: t.space.s4 },
-        gap: t.space.s6
-      }
-    },
-    variants: {
-      vertical: {
-        width: "full",
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        justifyContent: "start",
-        radius: t.radius.sm
-      }
-    },
-    states: {
-      open: {
-        bg: t.colors.raised,
-        textColor: t.colors.foreground
-      },
-      selected: {
-        bg: t.colors.selected,
-        textColor: t.colors.foreground,
-        fontWeight: t.fontWeight.semibold,
-        edgeRules: {
-          bottom: { width: t.stroke.strong, color: t.colors.accent }
-        },
-        hover: {
-          bg: t.colors.selectedHover,
-          textColor: t.colors.foreground
-        }
-      },
-      focused: {
-        focusRing
-      },
-      disabled: {
-        textColor: t.colors.disabled,
-        opacity: t.opacity.disabled,
-        cursor: "not-allowed",
-        hover: null,
-        active: null
-      }
-    },
-    whenStates: [
-      {
-        all: ["selected"],
-        variant: "vertical",
-        style: {
-          edgeRules: {
-            bottom: null,
-            left: { width: t.stroke.strong, color: t.colors.accent }
-          }
-        }
-      },
-      {
-        all: ["open", "selected"],
-        style: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: {
-            bottom: { width: t.stroke.strong, color: t.colors.accent }
-          }
-        }
-      },
-      {
-        all: ["open", "selected"],
-        variant: "vertical",
-        style: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: {
-            bottom: null,
-            left: { width: t.stroke.strong, color: t.colors.accent }
-          }
-        }
-      },
-      {
-        all: ["selected", "focused"],
-        style: {
-          focusRing: {
-            ...focusRing,
-            inset: t.stroke.strong
-          }
-        }
-      },
-      {
-        all: ["open"],
-        none: ["selected"],
-        style: {
-          bg: t.colors.raised,
-          textColor: t.colors.foreground
-        }
-      }
-    ]
   };
 }
 
@@ -29638,347 +30782,6 @@ function segmentedFocusRing(t) {
     frameWidth: t.stroke.focusFrame,
     separatorColor: t.colors.focusSeparator,
     separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-select.ts
-var SELECT_SURFACE_MIN_WIDTH_COMPACT = 200;
-var SELECT_SURFACE_MAX_WIDTH_COMPACT = 280;
-var SELECT_SURFACE_MIN_WIDTH_REGULAR = 220;
-var SELECT_SURFACE_MAX_WIDTH_REGULAR = 320;
-function buildNeutralSelectSkin(t) {
-  const focusRing = buildSelectFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildSelectFocusRing(t, t.stroke.strong);
-  return {
-    root: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        gap: t.space.s4,
-        alignItems: "stretch"
-      },
-      densities: {
-        compact: { gap: t.space.s2 },
-        regular: { gap: t.space.s4 }
-      }
-    },
-    controlRow: {
-      base: {
-        width: "full",
-        minWidth: t.space.s0,
-        gap: t.space.s4,
-        alignItems: "center"
-      },
-      densities: {
-        compact: { gap: t.space.s4 },
-        regular: { gap: t.space.s4 }
-      }
-    },
-    trigger: {
-      base: {
-        position: "relative",
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: "center",
-        justifyContent: "between",
-        bg: t.colors.well,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.raised,
-          borderColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.hover
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4,
-          textSize: t.fontSize.sm,
-          lineHeight: t.lineHeight.sm
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6,
-          textSize: t.fontSize.md,
-          lineHeight: t.lineHeight.body
-        }
-      },
-      tones: {
-        neutral: {},
-        accent: { borderColor: t.colors.accent },
-        info: { borderColor: t.colors.info },
-        success: { borderColor: t.colors.success },
-        warning: { borderColor: t.colors.warning },
-        danger: { borderColor: t.colors.danger }
-      },
-      states: {
-        open: {
-          bg: t.colors.raised,
-          borderColor: t.colors.accent,
-          hover: {
-            bg: t.colors.raised,
-            borderColor: t.colors.accent
-          }
-        },
-        readonly: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          cursor: "default",
-          hover: null,
-          active: null
-        },
-        invalid: {
-          borderColor: t.colors.danger,
-          edgeRules: {
-            left: { width: t.stroke.strong, color: t.colors.danger }
-          },
-          hover: {
-            borderColor: t.colors.danger
-          }
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          bg: t.colors.surface,
-          borderColor: t.colors.rule,
-          textColor: t.colors.disabled,
-          opacity: t.opacity.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["invalid", "focused"],
-          style: {
-            focusRing: invalidFocusRing
-          }
-        }
-      ]
-    },
-    valueGlyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        open: {
-          textColor: t.colors.foreground
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    valueText: {
-      base: {
-        flexGrow: t.space.s1,
-        flexShrink: t.space.s1,
-        minWidth: t.space.s0,
-        truncate: "end",
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium
-      },
-      densities: {
-        compact: {
-          textSize: t.fontSize.sm,
-          lineHeight: t.lineHeight.sm
-        },
-        regular: {
-          textSize: t.fontSize.md,
-          lineHeight: t.lineHeight.body
-        }
-      },
-      variants: {
-        value: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.medium
-        },
-        placeholder: {
-          textColor: t.colors.soft,
-          fontWeight: t.fontWeight.regular
-        }
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    indicator: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.indicator,
-        height: t.density.regular.indicator,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.indicator,
-          height: t.density.compact.indicator
-        },
-        regular: {
-          width: t.density.regular.indicator,
-          height: t.density.regular.indicator
-        }
-      },
-      states: {
-        open: {
-          textColor: t.colors.accent
-        },
-        invalid: {
-          textColor: t.colors.danger
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    clearButton: {
-      base: {
-        position: "relative",
-        width: t.density.regular.hitH,
-        height: t.density.regular.hitH,
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.raised,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.sm,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.md,
-        lineHeight: t.lineHeight.tight,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.foreground,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.hitH,
-          height: t.density.compact.hitH
-        },
-        regular: {
-          width: t.density.regular.hitH,
-          height: t.density.regular.hitH
-        }
-      },
-      states: {
-        focused: {
-          focusRing
-        },
-        disabled: {
-          opacity: t.opacity.disabled,
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      }
-    },
-    surface: {
-      base: {
-        minWidth: SELECT_SURFACE_MIN_WIDTH_REGULAR,
-        maxWidth: SELECT_SURFACE_MAX_WIDTH_REGULAR,
-        bg: t.colors.popover,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.edge,
-        radius: t.radius.sm,
-        shadow: "md",
-        cursor: "default"
-      },
-      densities: {
-        compact: {
-          minWidth: SELECT_SURFACE_MIN_WIDTH_COMPACT,
-          maxWidth: SELECT_SURFACE_MAX_WIDTH_COMPACT
-        },
-        regular: {
-          minWidth: SELECT_SURFACE_MIN_WIDTH_REGULAR,
-          maxWidth: SELECT_SURFACE_MAX_WIDTH_REGULAR
-        }
-      },
-      variants: {
-        bottom_left: { margin: { top: t.space.s4 } },
-        bottom_right: { margin: { top: t.space.s4 } },
-        bottom_center: { margin: { top: t.space.s4 } },
-        top_left: { margin: { bottom: t.space.s4 } },
-        top_right: { margin: { bottom: t.space.s4 } },
-        top_center: { margin: { bottom: t.space.s4 } },
-        left_center: { margin: { right: t.space.s4 } },
-        right_center: { margin: { left: t.space.s4 } }
-      }
-    },
-    status: {
-      base: {
-        textColor: t.colors.danger,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    }
-  };
-}
-function buildSelectFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
     radius: t.radius.none
   };
 }
@@ -32568,633 +33371,6 @@ function buildNeutralTooltipSkin(t) {
           inset: { top: t.space.s0 },
           margin: { left: t.space.s6 }
         }
-      }
-    }
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-tree.ts
-function buildNeutralTreeSkin(t) {
-  const focusRing = buildTreeFocusRing(t);
-  const selectedEdge = {
-    left: { width: t.stroke.strong, color: t.colors.accent }
-  };
-  return {
-    root: {
-      base: {
-        width: "full",
-        bg: t.colors.glass,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm,
-        overflowHidden: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm
-      },
-      variants: {
-        glass: {
-          bg: t.colors.glass
-        },
-        surface: {
-          bg: t.colors.surface
-        }
-      },
-      states: {
-        readonly: {
-          bg: t.colors.surface
-        },
-        disabled: {
-          opacity: t.opacity.disabled
-        }
-      }
-    },
-    ancestryBar: {
-      base: {
-        width: "full",
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s8,
-        alignItems: "center",
-        justifyContent: "between",
-        bg: t.colors.plate,
-        borderWidth: { bottom: t.stroke.hairline },
-        borderColor: t.colors.border
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s6
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s8
-        }
-      }
-    },
-    ancestryTrail: {
-      base: {
-        minWidth: t.space.s0,
-        flexGrow: t.space.s1,
-        alignItems: "center",
-        overflowHidden: true,
-        truncate: true,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium
-      }
-    },
-    ancestryDetail: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.regular
-      }
-    },
-    tree: {
-      base: {
-        width: "full",
-        padding: { y: t.space.s4 },
-        gap: t.space.s1,
-        bg: t.colors.transparent
-      }
-    },
-    item: {
-      base: {
-        position: "relative",
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-        gap: t.space.s6,
-        alignItems: "center",
-        bg: t.colors.transparent,
-        textColor: t.colors.foreground,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s4 },
-          gap: t.space.s4
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s6 },
-          gap: t.space.s6
-        }
-      },
-      states: {
-        selected: {
-          bg: t.colors.selected,
-          textColor: t.colors.foreground,
-          edgeRules: selectedEdge,
-          hover: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground
-          },
-          active: {
-            bg: t.colors.press,
-            textColor: t.colors.foreground
-          }
-        },
-        active: {
-          bg: t.colors.plate,
-          textColor: t.colors.foreground
-        },
-        readonly: {
-          cursor: "default"
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["selected", "active"],
-          style: {
-            bg: t.colors.selectedHover,
-            textColor: t.colors.foreground,
-            edgeRules: selectedEdge
-          }
-        },
-        {
-          all: ["selected", "focused"],
-          style: {
-            edgeRules: selectedEdge,
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong
-            }
-          }
-        },
-        {
-          all: ["selected", "active", "focused"],
-          style: {
-            bg: t.colors.selectedHover,
-            edgeRules: selectedEdge,
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong
-            }
-          }
-        },
-        {
-          all: ["selected", "disabled"],
-          style: {
-            edgeRules: selectedEdge
-          }
-        }
-      ]
-    },
-    chevron: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.indicator,
-        height: t.density.regular.indicator,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.indicator,
-          height: t.density.compact.indicator
-        },
-        regular: {
-          width: t.density.regular.indicator,
-          height: t.density.regular.indicator
-        }
-      },
-      variants: {
-        branch: {
-          cursor: "pointer",
-          hover: {
-            textColor: t.colors.foreground
-          }
-        },
-        leaf: {
-          cursor: "default"
-        }
-      },
-      states: {
-        open: {
-          textColor: t.colors.foreground
-        },
-        selected: {
-          textColor: t.colors.accent
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null
-        }
-      }
-    },
-    glyph: {
-      base: {
-        flexShrink: t.space.s0,
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm
-        }
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    label: {
-      base: {
-        minWidth: t.space.s0,
-        flexGrow: t.space.s1,
-        truncate: true,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.body,
-        fontWeight: t.fontWeight.medium
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground,
-          fontWeight: t.fontWeight.semibold
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    detail: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "end",
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.regular
-      },
-      states: {
-        selected: {
-          textColor: t.colors.foreground
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    empty: {
-      base: {
-        width: "full",
-        minHeight: t.density.regular.rowH,
-        padding: { x: t.density.regular.rowInsetX, y: t.space.s12 },
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.rowH,
-          padding: { x: t.density.compact.rowInsetX, y: t.space.s8 }
-        },
-        regular: {
-          minHeight: t.density.regular.rowH,
-          padding: { x: t.density.regular.rowInsetX, y: t.space.s12 }
-        }
-      }
-    }
-  };
-}
-function buildTreeFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
-}
-
-// src/lib/simian-herdr-ui/skins/neutral-trigger-menu.ts
-function buildNeutralTriggerMenuSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
-  return {
-    root: {
-      base: {
-        position: "relative",
-        alignItems: "center"
-      }
-    },
-    trigger: {
-      base: {
-        minHeight: t.density.regular.hitH,
-        padding: { x: t.density.regular.insetX },
-        gap: t.space.s6,
-        alignItems: "center",
-        justifyContent: "center",
-        bg: t.colors.raised,
-        borderWidth: t.stroke.hairline,
-        borderColor: t.colors.border,
-        radius: t.radius.sm,
-        textColor: t.colors.foreground,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: "pointer",
-        hover: {
-          bg: t.colors.hover,
-          borderColor: t.colors.borderStrong
-        },
-        active: {
-          bg: t.colors.selected
-        }
-      },
-      densities: {
-        compact: {
-          minHeight: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4
-        },
-        regular: {
-          minHeight: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6
-        }
-      },
-      sizes: {
-        xs: {
-          minHeight: t.control.xsH,
-          padding: { x: t.space.s8 },
-          gap: t.space.s4,
-          textSize: t.fontSize.xs
-        },
-        sm: {
-          minHeight: t.control.smH,
-          padding: { x: t.space.s10 },
-          gap: t.space.s5,
-          textSize: t.fontSize.xs
-        },
-        md: {
-          minHeight: t.control.mdH,
-          padding: { x: t.space.s12 },
-          gap: t.space.s6,
-          textSize: t.fontSize.sm
-        },
-        lg: {
-          minHeight: t.control.lgH,
-          padding: { x: t.space.s16 },
-          gap: t.space.s8,
-          textSize: t.fontSize.md
-        }
-      },
-      variants: {
-        default: {
-          bg: t.colors.raised,
-          borderColor: t.colors.border,
-          textColor: t.colors.foreground
-        },
-        solid: {
-          bg: t.colors.solid,
-          borderColor: t.colors.solid,
-          textColor: t.colors.solidForeground,
-          hover: {
-            opacity: t.opacity.hover
-          }
-        },
-        outline: {
-          bg: t.colors.transparent,
-          borderColor: t.colors.borderStrong,
-          textColor: t.colors.foreground,
-          hover: {
-            bg: t.colors.hover
-          }
-        },
-        subtle: {
-          bg: t.colors.surface,
-          borderColor: t.colors.border,
-          textColor: t.colors.muted,
-          hover: {
-            bg: t.colors.hover,
-            textColor: t.colors.foreground
-          }
-        },
-        ghost: {
-          bg: t.colors.transparent,
-          borderWidth: t.stroke.none,
-          borderColor: t.colors.transparent,
-          textColor: t.colors.muted,
-          hover: {
-            bg: t.colors.hover,
-            textColor: t.colors.foreground
-          }
-        },
-        danger: {
-          bg: t.colors.dangerSubtle,
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger,
-          hover: {
-            bg: t.colors.hover
-          }
-        },
-        custom: {
-          minHeight: t.space.s0,
-          padding: t.space.s0,
-          bg: t.colors.transparent,
-          borderWidth: t.stroke.none,
-          borderColor: t.colors.transparent,
-          radius: t.radius.none,
-          hover: null,
-          active: null
-        }
-      },
-      tones: {
-        neutral: {},
-        accent: {
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent
-        },
-        info: {
-          borderColor: t.colors.info,
-          textColor: t.colors.info
-        },
-        success: {
-          borderColor: t.colors.success,
-          textColor: t.colors.success
-        },
-        warning: {
-          borderColor: t.colors.warning,
-          textColor: t.colors.warning
-        },
-        danger: {
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger
-        }
-      },
-      compound: {
-        "solid:accent": {
-          bg: t.colors.accent,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accentForeground
-        },
-        "solid:danger": {
-          bg: t.colors.danger,
-          borderColor: t.colors.danger,
-          textColor: t.colors.accentForeground
-        },
-        "subtle:accent": {
-          bg: t.colors.accentSubtle,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent
-        },
-        "subtle:danger": {
-          bg: t.colors.dangerSubtle,
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger
-        }
-      },
-      states: {
-        open: {
-          bg: t.colors.selected,
-          borderColor: t.colors.accent,
-          edgeRules: {
-            bottom: { width: t.stroke.strong, color: t.colors.accent }
-          },
-          textColor: t.colors.foreground
-        },
-        focused: {
-          focusRing
-        },
-        disabled: {
-          opacity: t.opacity.disabled,
-          textColor: t.colors.disabled,
-          cursor: "not-allowed",
-          hover: null,
-          active: null
-        }
-      },
-      compoundStates: {
-        "custom:open": {
-          bg: t.colors.transparent,
-          borderColor: t.colors.transparent,
-          edgeRules: null
-        }
-      },
-      whenStates: [
-        {
-          all: ["open", "focused"],
-          style: {
-            focusRing: {
-              ...focusRing,
-              inset: t.stroke.strong
-            }
-          }
-        }
-      ]
-    },
-    triggerGlyph: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm
-      },
-      states: {
-        open: {
-          textColor: t.colors.accent
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    triggerLabel: {
-      base: {
-        truncate: "end"
-      }
-    },
-    indicator: {
-      base: {
-        flexShrink: t.space.s0,
-        alignItems: "center",
-        justifyContent: "center",
-        textColor: t.colors.soft,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.tight
-      },
-      states: {
-        open: {
-          textColor: t.colors.accent
-        },
-        disabled: {
-          textColor: t.colors.disabled
-        }
-      }
-    },
-    surface: {
-      base: {
-        cursor: "default"
-      },
-      variants: {
-        bottom_left: { margin: { top: t.space.s4 } },
-        bottom_right: { margin: { top: t.space.s4 } },
-        bottom_center: { margin: { top: t.space.s4 } },
-        top_left: { margin: { bottom: t.space.s4 } },
-        top_right: { margin: { bottom: t.space.s4 } },
-        top_center: { margin: { bottom: t.space.s4 } },
-        left_center: { margin: { right: t.space.s4 } },
-        right_center: { margin: { left: t.space.s4 } }
       }
     }
   };
@@ -39525,6 +39701,7 @@ var AUTOCOMPLETE_CATALOGUE_ENTRY = {
             leadingText: ">",
             defaultValue: "orb",
             defaultOpen: true,
+            anchor: "left_center",
             defaultHighlightedId: "orbital-relay",
             focused: true,
             clearable: true,
@@ -39547,8 +39724,8 @@ var AUTOCOMPLETE_CATALOGUE_ENTRY = {
             listAriaLabel: "Matching probe destinations",
             leadingText: "#",
             defaultValue: "custom-probe-09",
-            defaultOpen: true,
-            focused: true,
+            defaultOpen: false,
+            focused: false,
             clearable: true,
             placeholder: "Enter any custom probe ID...",
             suggestions: RELAY_SUGGESTIONS
@@ -41907,7 +42084,7 @@ var tabsPrimitive = definePrimitive({
       disabled: ({ key, props: props2 }) => isTabDisabled(key, props2.disabled),
       preferred: ({ key }) => context.store.get().value === key
     });
-    const select = (tabValue, details) => {
+    const select2 = (tabValue, details) => {
       if (isTabDisabled(tabValue)) return false;
       return change("value", tabValue, {
         reason: details?.reason ?? "imperative",
@@ -41918,7 +42095,7 @@ var tabsPrimitive = definePrimitive({
       value: () => change.latest("value"),
       isSelected: (tabValue) => change.latest("value") === tabValue,
       isTabDisabled,
-      select,
+      select: select2,
       focus: (tabValue) => roving.focus(tabValue),
       roving
     };
@@ -45424,6 +45601,7 @@ var COMBOBOX_CATALOGUE_ENTRY = {
         defaultValue: "aurora-hub",
         defaultInputValue: "rel",
         defaultOpen: true,
+        anchor: "left_center",
         defaultHighlightedKey: "borealis-relay",
         focused: true,
         clearable: true,
@@ -45440,8 +45618,8 @@ var COMBOBOX_CATALOGUE_ENTRY = {
         placeholder: "Filter destinations...",
         defaultValue: "aurora-hub",
         defaultInputValue: "zzz",
-        defaultOpen: true,
-        focused: true,
+        defaultOpen: false,
+        focused: false,
         options: ROUTING_OPTIONS
       })
     },
@@ -47506,6 +47684,7 @@ var DATE_PICKER_CATALOGUE_ENTRY = {
           today: "2026-12-30",
           defaultValue: "2026-12-18",
           defaultOpen: true,
+          anchor: "left_center",
           clearable: true,
           disabledDates: ["2026-12-24", "2026-12-25", "2026-12-31"],
           disableWeekends: true,
@@ -53818,7 +53997,7 @@ var navigationMenuPrimitive = definePrimitive({
       return changed;
     };
     const togglePanel = (itemId, reason = "trigger-press", source) => change.latest("openId") === itemId ? closePanel(reason, source, false) : openPanel(itemId, reason, source);
-    const select = (itemId, details) => {
+    const select2 = (itemId, details) => {
       if (context.store.get().disabled) return false;
       const target = findDestination(context.options().items, itemId);
       if (target === null || target.disabled) return false;
@@ -53879,7 +54058,7 @@ var navigationMenuPrimitive = definePrimitive({
       isCurrent: (id) => change.latest("value") === id,
       isSectionSelected,
       slotOf: (id) => findTop(id)?.slot,
-      select,
+      select: select2,
       openPanel,
       closePanel,
       togglePanel,
@@ -56511,7 +56690,7 @@ var radioPrimitive = definePrimitive({
   api: (context) => {
     const change = createChange(context);
     const isItemDisabled = (v, own) => own === true || context.store.get().disabled || context.partProps("item", v)?.disabled === true;
-    const select = (v, details) => {
+    const select2 = (v, details) => {
       const snap = context.store.get();
       if (snap.disabled || snap.readOnly || isItemDisabled(v)) return false;
       const changed = change("value", v, {
@@ -56531,14 +56710,14 @@ var radioPrimitive = definePrimitive({
       preferred: ({ key }) => context.store.get().value === key,
       onFocusMove: (nextKey) => {
         if (!context.store.get().readOnly)
-          select(nextKey, { reason: "list-navigation", source: "keyboard" });
+          select2(nextKey, { reason: "list-navigation", source: "keyboard" });
       }
     });
     return {
       getValue: () => context.store.get().value,
       isSelected: (v) => context.store.get().value === v,
       isItemDisabled,
-      select,
+      select: select2,
       focus: (v) => roving.focus(v),
       roving
     };
@@ -58405,7 +58584,7 @@ var segmentedControlPrimitive = definePrimitive({
       disabled: ({ key, props: props2 }) => isItemDisabled(key, props2.disabled),
       preferred: ({ key }) => ctx.store.get().value === key
     });
-    const select = (nextValue, details) => {
+    const select2 = (nextValue, details) => {
       const s = ctx.store.get();
       if (s.disabled || s.readOnly || isItemDisabled(nextValue)) return false;
       const parts = ctx.partsOf("segment");
@@ -58419,7 +58598,7 @@ var segmentedControlPrimitive = definePrimitive({
       getValue: () => change.latest("value"),
       isSelected: (v) => change.latest("value") === v,
       isItemDisabled,
-      select,
+      select: select2,
       roving,
       focus: (v) => roving.focus(v)
     };
@@ -59318,6 +59497,7 @@ var SELECT_CATALOGUE_ENTRY = {
             id: "sink-select-open-grouped",
             ariaLabel: "Open deployment region picker",
             defaultOpen: true,
+            anchor: "left_center",
             defaultValue: "us-east",
             defaultHighlightedKey: "eu-central",
             options: REGION_OPTIONS
@@ -66815,14 +66995,14 @@ var TRIGGER_MENU_CATALOGUE_ENTRY = {
     {
       id: "trigger-menu-open-actions",
       title: "Open anchored action menu",
-      description: "Open action menu anchored below an active highlighted trigger button with grouped commands, shortcuts, and unavailable rows.",
+      description: "Open action menu anchored beside an active highlighted trigger button with grouped commands, shortcuts, and unavailable rows.",
       render: (ctx) => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex104().id("scene-trigger-menu-open-actions").w_full().p(tokens.space.s16).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderTriggerMenu(ctx, {
             id: "sink-trigger-menu-actions",
             defaultOpen: true,
-            anchor: "bottom_left",
+            anchor: "left_center",
             triggerGlyph: "⌘",
             triggerLabel: "Pane actions",
             items: WORKSPACE_ACTION_ITEMS
@@ -66858,7 +67038,7 @@ var TRIGGER_MENU_CATALOGUE_ENTRY = {
         return h_flex104().id("scene-trigger-menu-view-options").w_full().gap(tokens.space.s16).p(tokens.space.s16).items_start().bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).children([
           renderTriggerMenu(ctx, {
             id: "sink-trigger-menu-view-opts",
-            defaultOpen: true,
+            defaultOpen: false,
             anchor: "bottom_left",
             closeOnCheck: false,
             triggerGlyph: "☰",

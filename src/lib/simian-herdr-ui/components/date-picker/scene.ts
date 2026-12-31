@@ -40,6 +40,7 @@ export const DATE_PICKER_CATALOGUE_ENTRY: KitCatalogueEntry = {
           today: '2026-12-30',
           defaultValue: '2026-12-18',
           defaultOpen: true,
+          anchor: 'left_center',
           clearable: true,
           disabledDates: ['2026-12-24', '2026-12-25', '2026-12-31'],
           disableWeekends: true,

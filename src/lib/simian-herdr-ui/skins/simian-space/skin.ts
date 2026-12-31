@@ -1,6 +1,8 @@
 import { defineSkin } from '../contract.ts';
 import { accordion } from './accordion.ts';
 import { alert } from './alert.ts';
+import { alertDialog } from './alert-dialog.ts';
+import { autocomplete } from './autocomplete.ts';
 import { avatar } from './avatar.ts';
 import { badge } from './badge.ts';
 import { breadcrumb } from './breadcrumb.ts';
@@ -10,6 +12,10 @@ import { card } from './card.ts';
 import { carousel } from './carousel.ts';
 import { checkbox } from './checkbox.ts';
 import { collapsible } from './collapsible.ts';
+import { colorPicker } from './color-picker.ts';
+import { combobox } from './combobox.ts';
+import { command } from './command.ts';
+import { datePicker } from './date-picker.ts';
 import { dialog } from './dialog.ts';
 import { drawer } from './drawer.ts';
 import { emptyState } from './empty-state.ts';
@@ -20,7 +26,9 @@ import { labelValue } from './label-value.ts';
 import { listItem } from './list-item.ts';
 import { listbox } from './listbox.ts';
 import { menu } from './menu.ts';
+import { menubar } from './menubar.ts';
 import { meter } from './meter.ts';
+import { navigationMenu } from './navigation-menu.ts';
 import { pagination } from './pagination.ts';
 import { panel } from './panel.ts';
 import { popover } from './popover.ts';
@@ -30,6 +38,7 @@ import { rating } from './rating.ts';
 import { resizable } from './resizable.ts';
 import { scrollArea } from './scroll-area.ts';
 import { segmentedControl } from './segmented-control.ts';
+import { select } from './select.ts';
 import { separator } from './separator.ts';
 import { skeleton } from './skeleton.ts';
 import { slider } from './slider.ts';
@@ -44,6 +53,8 @@ import { toast } from './toast.ts';
 import { toggle } from './toggle.ts';
 import { toolbar } from './toolbar.ts';
 import { tooltip } from './tooltip.ts';
+import { tree } from './tree.ts';
+import { triggerMenu } from './trigger-menu.ts';
 import { virtualList } from './virtual-list.ts';
 export const SIMIAN_SPACE_SKIN = defineSkin({
   name: 'simian-space',
@@ -57,6 +68,18 @@ export const SIMIAN_SPACE_SKIN = defineSkin({
     checkbox,
     tabs,
     table,
+    'trigger-menu': triggerMenu,
+    menubar,
+    'navigation-menu': navigationMenu,
+    'alert-dialog': alertDialog,
+    select,
+    combobox,
+    autocomplete,
+    command,
+    'date-picker': datePicker,
+    'color-picker': colorPicker,
+    tree,
+
     popover,
     'hover-card': hoverCard,
     dialog,
