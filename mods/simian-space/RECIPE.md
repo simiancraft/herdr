@@ -90,6 +90,8 @@ If the first read fails, use **Retry** or **Board settings**. If a later refresh
 
 The TypeScript source lives in `src/mods/simian-space/`. Herdr supplies machines, spaces, panes, agents, and terminals. The map uses original, procedurally rendered sky, galaxy, star, planet, cloud, and ring images with custom vector icons. Planet surfaces and rings help identify agents. They carry no information about model family, cost, or load.
 
+The layout’s pane headers use `sheet-pane-address`, another piece in this repository, which shows each terminal’s address and copies it on a click. Copy that mod into your Herdr home as well, or set the header’s `mod` back to `sheet-pane` in your copy of the layout.
+
 ## Watch out
 
 - **Demo** uses fictional data throughout. The preview shows a Demo system with only the information available in Live. Only Demo offers Communication, Consumption, Context, and Ownership scans. Herdr does not currently supply message history, token rates, context usage, or account ownership. Live mode leaves unavailable measurements unknown. A terminal title can identify an agent even when the agent has supplied no activity message.

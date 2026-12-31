@@ -144,7 +144,7 @@
               "lone": true,
               "header": {
                 "content": {
-                  "mod": "sheet-pane"
+                  "mod": "sheet-pane-address"
                 },
                 "program_background": true,
                 "height": 32
