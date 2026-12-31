@@ -7,7 +7,16 @@ import {
   factoryLayout,
   phaseDisplay,
 } from '../../../../../src/mods/simian-space/model/factory/activity.ts';
-import { boardCounts } from '../../../../../src/mods/simian-space/model/factory/snapshot.ts';
+import {
+  boardCounts,
+  buildFactorySnapshot,
+} from '../../../../../src/mods/simian-space/model/factory/snapshot.ts';
+import {
+  decisionLabel,
+  factoryTotals,
+  overviewCounts,
+} from '../../../../../src/mods/simian-space/model/factory/totals.ts';
+import { unmatchedReason } from '../../../../../src/mods/simian-space/model/format/card.ts';
 
 const now = Date.UTC(2026, 9, 4, 12);
 test('station time is independent of edits, and every phase and done denominator survive summarizing', () => {
@@ -104,4 +113,40 @@ test('band ranges follow the scrolled cards and clamp after resizing', () => {
   expect(bandRange(217, 210, 2, 5)).toEqual({ first: 1, end: 3 });
   expect(bandRange(654, 210, 2, 5)).toEqual({ first: 3, end: 5 });
   expect(bandRange(654, 210, 4, 5)).toEqual({ first: 1, end: 5 });
+});
+
+test('only open decisions survive the transition from summary to full board', () => {
+  const status = { name: 'Needs decision' };
+  const nodes = ['OPEN', 'CLOSED', null].map((state, i) => ({
+    id: String(i),
+    status,
+    content: { __typename: 'Issue', state },
+  }));
+  const page = {
+    data: {
+      organization: {
+        projectV2: {
+          fields: { nodes: [{ name: 'Status', options: [status] }] },
+          items: { totalCount: nodes.length, nodes },
+        },
+      },
+    },
+  };
+  const snapshot = buildFactorySnapshot([page], BURNDOWN_BLUEPRINT, now);
+  expect(boardCounts([page], BURNDOWN_BLUEPRINT).review).toBe(1);
+  expect(snapshot.decisionCount).toBe(1);
+  expect(factoryTotals(snapshot).decisionCount).toBe(1);
+  expect(overviewCounts(snapshot).review).toBe(1);
+  const human = snapshot.stations.find((s) => s.role === 'decision' && s.cardIds.length);
+  if (!human) throw new Error('Missing decision station');
+  expect(decisionLabel(human, snapshot.cards)).toBe('3 cards · 1 open');
+});
+test('distinguish missing statuses and unknown columns in the same tray', () => {
+  const note = unmatchedReason([
+    { boardStatus: null },
+    { boardStatus: 'Sign off' },
+    { boardStatus: 'Sign off' },
+  ]);
+  expect(note).toContain('1 card has no status on the board');
+  expect(note).toContain('2 cards are in unmapped columns (Sign off)');
 });

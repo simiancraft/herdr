@@ -2,6 +2,7 @@ import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { decisionLabel } from '../../../model/factory/totals.ts';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory, Station } from '../../../model/types.ts';
 import { card } from '../../../ui/card.ts';
@@ -22,7 +23,7 @@ export function renderDecisionsInspector(
       .text_size(TEXT_SIZE.bodyLg)
       .text_color(t.textMuted)
       .child(
-        'Each decision station and its recorded card count. Parked items and live agent alerts are tracked separately.',
+        'Only open cards need a decision. Parked items and live agent alerts are tracked separately.',
       ),
     ...(stations.length > 0
       ? stations.map((st) => renderDecisionStationCard(props, factory, st))
@@ -57,7 +58,7 @@ function renderDecisionStationCard(
     ? 'Unavailable'
     : count === 0
       ? 'Empty'
-      : `${count} ${count === 1 ? 'card' : 'cards'}`;
+      : decisionLabel(st, factory.cards);
   const oldestAgo = formatAgeAgo(st.oldestPlacedAtMs, nowMs);
   const detailText = isUnavailable
     ? 'Defined in blueprint; absent on this board'

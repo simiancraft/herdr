@@ -163,11 +163,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',
-    '4e34ef6379e1c31e1eceb81b575f2d6f71c260eb2388d1a84c98ba9e10dd961f',
+    '2ead18f1cbd27b39c4c2c9dc8cdfd88763375ebe8e27c308ba6899ad053d19fb',
   ],
   [
     'Narrow stacked Factory canvas (415 cards, 674px)',
-    '50e30455519087a1a9f0e7d5f04098888672f11c9062770c933c73ee623be991',
+    '9c4813cb31a00b76e1298d494ea452206e89477a08628488c6ed4e40701f80ba',
   ],
   [
     'Factory board settings form (870x535)',
@@ -236,7 +236,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Decisions inspector (Demo factory decisions)',
-    '5f0792a9ba9d74a61250a5664c63622c706fe2ff8e9b24894958a38315295dc4',
+    '339b30e1e7b2d8d8414b2517ee8e4c65cb6e0a5daeb3926980b85ba4cb003b43',
   ],
   [
     'Event inspector (reported event)',

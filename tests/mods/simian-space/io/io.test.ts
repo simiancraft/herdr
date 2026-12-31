@@ -1156,7 +1156,7 @@ describe('cache', () => {
     ).not.toBeNull();
 
     // Missing or mismatched cache version is rejected
-    for (const badVersion of [undefined, 1, 2, 3, FACTORY_CACHE_VERSION + 1, '4', null]) {
+    for (const badVersion of [undefined, 1, 2, 3, 4, FACTORY_CACHE_VERSION + 1, '4', null]) {
       const payload = { ...validEntry, version: badVersion };
       if (badVersion === undefined) {
         delete (payload as Record<string, unknown>).version;
@@ -2088,7 +2088,7 @@ describe('io/herdr reader', () => {
   });
 });
 
-describe('factory cache version 4, blueprintVersion check, and derived cache-shape digest guard', () => {
+describe('factory cache version 5, blueprintVersion check, and derived cache-shape digest guard', () => {
   const BOARD_URL = 'https://github.com/orgs/example-org/projects/42';
   const FIXED_NOW = 1_760_000_000_000;
 
@@ -2175,8 +2175,8 @@ describe('factory cache version 4, blueprintVersion check, and derived cache-sha
     };
   }
 
-  test('FACTORY_CACHE_VERSION is 4; version 3 entry with old Panel decision role and "Dead letters" heading is refused and triggers fresh load', async () => {
-    expect(FACTORY_CACHE_VERSION).toBe(4);
+  test('FACTORY_CACHE_VERSION is 5 and a version 3 entry with old Panel decision role and "Dead letters" heading is refused and triggers fresh load', async () => {
+    expect(FACTORY_CACHE_VERSION).toBe(5);
     const freshFactory = buildFactorySnapshot(
       [makeFixedBoardPage()],
       BURNDOWN_BLUEPRINT,
@@ -2247,10 +2247,10 @@ describe('factory cache version 4, blueprintVersion check, and derived cache-sha
     expect(loaded?.stations.find((s) => s.id === 'P1')?.role).toBe('work');
     expect(loaded?.decisionCount).toBe(1);
     const rewritten = JSON.parse(mem.files.get(FACTORY_CACHE_PATH) ?? '{}') as { version?: number };
-    expect(rewritten.version).toBe(4);
+    expect(rewritten.version).toBe(FACTORY_CACHE_VERSION);
   });
 
-  test('loadCachedFactory refuses a version 4 cache entry whose blueprintVersion does not match the current blueprint digest', async () => {
+  test('loadCachedFactory refuses a version 5 cache entry whose blueprintVersion does not match the current blueprint digest', async () => {
     const freshFactory = buildFactorySnapshot(
       [makeFixedBoardPage()],
       BURNDOWN_BLUEPRINT,
@@ -2260,7 +2260,7 @@ describe('factory cache version 4, blueprintVersion check, and derived cache-sha
     expect(freshFactory.blueprintVersion).toBe(currentVersion);
     expect(currentVersion).toContain(BURNDOWN_BLUEPRINT.contentDigest.slice(0, 12));
 
-    // Matching version 4 entry loads
+    // Matching version 5 entry loads
     const matching = makeMemoryCache({
       [FACTORY_CACHE_PATH]: JSON.stringify({
         version: FACTORY_CACHE_VERSION,
@@ -2272,7 +2272,7 @@ describe('factory cache version 4, blueprintVersion check, and derived cache-sha
     });
     expect(await loadCachedFactory(BOARD_URL, null, matching.deps)).not.toBeNull();
 
-    // Old pre-digest blueprintVersion or altered content digest is refused even at version 4
+    // Old pre-digest blueprintVersion or altered content digest is refused even at version 5
     for (const staleBlueprintVersion of [
       'burndown (0c6ff6f6/1f221aa4)',
       'burndown (0c6ff6f6/1f221aa4#000000000000)',
@@ -2292,8 +2292,8 @@ describe('factory cache version 4, blueprintVersion check, and derived cache-sha
 
   test('derived factory cache-shape digest guard fails whenever cached output changes without raising FACTORY_CACHE_VERSION', async () => {
     const RECORDED_CACHE_SHAPE = {
-      cacheVersion: 4,
-      digest: '5df67c493e56d35917d2e8c882cb7f079ae2b4e79a2644a895dcbe436eb8e307',
+      cacheVersion: 5,
+      digest: 'd4fbad16bcc47ab995258bb140304bceb6983f2b7f782a81c1c44283eaeaab3e',
     } as const;
 
     const factory = buildFactorySnapshot([makeFixedBoardPage()], BURNDOWN_BLUEPRINT, FIXED_NOW);

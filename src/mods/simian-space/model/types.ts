@@ -214,6 +214,7 @@ export interface Card {
   kindSource: KindSource;
   /** Null when the card has no Status recorded on the board. */
   stationId: string | null;
+  boardStatus?: string | null;
   trackerState: 'open' | 'closed' | 'unknown';
   /** Non-null explanation when tracker state conflicts with recorded lane (null = no discrepancy). */
   discrepancy: string | null;

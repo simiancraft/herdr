@@ -1,3 +1,4 @@
+import { needsDecision, openDecisions } from './totals.ts';
 /**
  * Pure GitHub Projects v2 -> Factory blueprint lane matching and snapshot assembly.
  * Imports ONLY `./parse.ts`, `../types.ts`, `../family.ts`, `../kind.ts`, and types from
@@ -91,7 +92,7 @@ export function boardCounts(
       isRecord(item.phase) && typeof item.phase.name === 'string' ? item.phase.name : 'Unassigned';
     phases.set(phase, (phases.get(phase) ?? 0) + 1);
     const id = statusName === null ? undefined : boardStationByExactStatus.get(statusName);
-    if (id !== undefined && stationById.get(id)?.role === 'decision') counts.review++;
+    if (id !== undefined && needsDecision(stationById.get(id)?.role, trackerState)) counts.review++;
   }
   return {
     ...counts,
@@ -386,7 +387,7 @@ function placeItemsIntoCards(
     const flag: CardFlag | null =
       discrepancy !== null
         ? 'discrepancy'
-        : targetStation?.role === 'decision'
+        : needsDecision(targetStation?.role, parsed.trackerState)
           ? 'decision'
           : targetStation?.role === 'dlq'
             ? 'dead-letter'
@@ -401,6 +402,7 @@ function placeItemsIntoCards(
       kind: kindResult.kind,
       kindSource: kindResult.kindSource,
       stationId,
+      ...(stationId === null ? { boardStatus: parsed.statusName } : {}),
       trackerState: parsed.trackerState,
       discrepancy,
       flag,
@@ -516,13 +518,7 @@ function summarizeFactoryTotals(
   discrepancyCount: number;
   blueprintMismatchNote: string | null;
 } {
-  let decisionCount = 0;
-  for (const station of stations) {
-    if (station.role === 'decision') {
-      decisionCount += station.cardIds.length;
-    }
-  }
-
+  const decisionCount = openDecisions(stations, cards);
   let discrepancyCount = 0;
   for (const card of cards) {
     if (card.discrepancy !== null) {

@@ -7,7 +7,7 @@ import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { issueGlyphChip } from '../../../marks/issue-chip.ts';
-import { formatUnclassifiedTrayHeading } from '../../../model/format/card.ts';
+import { unmatchedReason } from '../../../model/format/card.ts';
 import { sampleWithPriority } from '../../../model/select/sample.ts';
 import type { Card, Factory } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
@@ -49,7 +49,7 @@ export function renderUnclassifiedTray(
     padding: 'compact',
     gap: 'compact',
     selected: opts.selected,
-    headerZone: renderTrayHeader(t, factory.id, unclassifiedCards.length, opts),
+    headerZone: renderTrayHeader(t, factory.id, unclassifiedCards, opts),
     contentZone: renderTrayChips(t, factory.id, shown, remainder, opts),
     onClick: (cx) => opts.handlers.onSelectUnclassified(factory.id, cx),
   });
@@ -58,7 +58,7 @@ export function renderUnclassifiedTray(
 function renderTrayHeader(
   t: UiTokens,
   factoryId: string,
-  count: number,
+  cards: readonly Card[],
   opts: UnclassifiedTrayOptions,
 ): NativeElement {
   return h_flex()
@@ -71,7 +71,10 @@ function renderTrayHeader(
         .text_size(TEXT_SIZE.body)
         .font_semibold()
         .text_color(t.discrepancy)
-        .child(formatUnclassifiedTrayHeading(count)),
+        .flex_1()
+        .min_w(SPACE.s0)
+        .whitespace_normal()
+        .child(unmatchedReason(cards)),
     )
     .child(
       button(t, {

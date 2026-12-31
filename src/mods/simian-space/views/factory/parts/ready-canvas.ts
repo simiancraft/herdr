@@ -1,4 +1,5 @@
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { unmatchedReason } from '../../../model/format/card.ts';
 /**
  * Hydrated factory canvas composition: header toolbar, pause/family/cache banners,
  * narrow branch tabs, routed or stacked diagram, unclassified tray, and legend footer.
@@ -69,7 +70,7 @@ export function renderReadyFactory(
 
   const diagramWidth = computeDiagramWidth(canvasWidth);
   const isNarrow = isNarrowDiagram(diagramWidth);
-  const diagramZone = buildDiagramZone({
+  const { diagramZone, height: diagramHeight } = buildDiagramZone({
     preview,
     props,
     factory,
@@ -104,14 +105,11 @@ export function renderReadyFactory(
       preview
         ? previewHeader(props, factory)
         : renderReadyHeader(props, factory, fetchedAtMs, focusStation, activeFocusedPhase),
-      preview
-        ? Math.max(
-            0,
-            (factory.summary?.line?.total ?? 0) -
-              factory.stations.reduce((n, s) => n + (s.previewCount ?? 0), 0),
-          )
-        : unclassifiedCards.length,
-      preview,
+      !preview &&
+        (diagramHeight + (isNarrow ? 300 : 214) > props.canvasHeight ||
+          props.unavailableFor === factory.id)
+        ? unclassifiedCards
+        : [],
     ),
     familyBannerZone: renderFamilyBanner(props, factory, fIdx),
     branchTabsZone:
@@ -172,7 +170,7 @@ interface DiagramBuildInput {
   isNarrow: boolean;
 }
 
-function buildDiagramZone(input: DiagramBuildInput): NativeElement {
+function buildDiagramZone(input: DiagramBuildInput) {
   const {
     props,
     factory,
@@ -251,12 +249,15 @@ function buildDiagramZone(input: DiagramBuildInput): NativeElement {
     );
   }
 
-  return div()
-    .relative()
-    .w(diagram.width)
-    .h(diagram.height)
-    .flex_none()
-    .children([...connectorLayers, ...visiblePhaseBlocks]);
+  return {
+    height: diagram.height,
+    diagramZone: div()
+      .relative()
+      .w(diagram.width)
+      .h(diagram.height)
+      .flex_none()
+      .children([...connectorLayers, ...visiblePhaseBlocks]),
+  };
 }
 
 function renderPauseBanner(t: UiTokens, factory: Factory): NativeElement | null {
@@ -464,31 +465,14 @@ function flowHeader(
   props: FactoryViewProps,
   factory: Factory,
   header: NativeElement,
-  missing: number,
-  preview: boolean,
+  missing: readonly Card[],
 ) {
   const { t, handlers } = props;
   // Keep the same header and unmatched-card space when the read finishes.
-  const phases = Object.entries(factory.summary?.phases ?? {});
   if (factory.summary)
     header.min_h(props.canvasWidth >= 940 ? 32 : props.canvasWidth >= 620 ? 62 : 96);
   const group = v_flex().w_full().gap(SPACE.s5).child(header);
-  if (phases.length > 0)
-    group.child(
-      div()
-        .text_size(TEXT_SIZE.body)
-        .text_color(t.textMuted)
-        .whitespace_normal()
-        .child(`Open by phase · ${phases.map(([name, n]) => `${name} ${n}`).join(' · ')}`),
-    );
-  group.child(
-    div()
-      .text_size(TEXT_SIZE.body)
-      .text_color(t.textMuted)
-      .whitespace_normal()
-      .child('Overview uses phase. Stations use board status.'),
-  );
-  if (missing)
+  if (missing.length)
     group.child(
       alert(t, {
         variant: 'strip',
@@ -497,14 +481,12 @@ function flowHeader(
           .text_color(t.text)
           .text_size(TEXT_SIZE.body)
           .whitespace_normal()
-          .child(
-            missing === 1
-              ? '1 card has no matching station'
-              : `${missing} cards have no matching station`,
-          ),
+          .flex_1()
+          .min_w(SPACE.s0)
+          .child(unmatchedReason(missing)),
         actionZone: button(t, {
           id: 'top-unclassified-jump',
-          disabled: preview,
+
           label: 'Inspect',
           variant: 'compact',
           onClick: (cx) => handlers.onSelectUnclassified(factory.id, cx),

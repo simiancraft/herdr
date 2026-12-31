@@ -1,3 +1,4 @@
+import { openDecisions } from '../model/factory/totals.ts';
 /**
  * Persistence and snapshot cache for Simian Space factory boards.
  * Stores board configuration and the last complete Factory strictly under
@@ -64,7 +65,7 @@ const BOARD_CONFIG_FILE = 'board-config.json';
 const FACTORY_CACHE_FILE = 'factory-cache.json';
 
 export const BOARD_CONFIG_VERSION = 1;
-export const FACTORY_CACHE_VERSION = 4;
+export const FACTORY_CACHE_VERSION = 5;
 /** Herdr's `readTextFile` cap (1 MiB); refuse to write a cache file larger than this limit. */
 export const MAX_CACHE_BYTES = 1_048_576;
 
@@ -522,6 +523,7 @@ function parseCard(raw: unknown): Card | null {
     kind,
     kindSource,
     stationId: raw.stationId,
+    ...(isNullableString(raw.boardStatus) ? { boardStatus: raw.boardStatus } : {}),
     trackerState,
     discrepancy: raw.discrepancy,
     flag,
@@ -616,7 +618,7 @@ function parseFactory(raw: unknown): Factory | null {
     stations,
     cards,
     unclassifiedCardIds,
-    decisionCount: raw.decisionCount,
+    decisionCount: openDecisions(stations, cards),
     discrepancyCount: raw.discrepancyCount,
   };
 }
