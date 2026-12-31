@@ -41,6 +41,8 @@ export const ICONS = {
   back: 'mods/simian-space/back.svg',
   chevronLeft: 'mods/simian-space/chevron-left.svg',
   chevronRight: 'mods/simian-space/chevron-right.svg',
+  chevronUp: 'mods/simian-space/chevron-up.svg',
+  chevronDown: 'mods/simian-space/chevron-down.svg',
   close: 'mods/simian-space/close.svg',
   pin: 'mods/simian-space/pin.svg',
   focus: 'mods/simian-space/focus.svg',

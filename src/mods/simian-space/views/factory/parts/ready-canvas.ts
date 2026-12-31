@@ -31,6 +31,7 @@ import { button } from '../../../ui/button.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { factoryWorkspaceLayout } from '../layout.ts';
+import { LIFE_BLOCK_H } from '../life/block.ts';
 import { renderPhaseBlock } from '../stations/phase-block.ts';
 import { renderUnclassifiedTray } from '../stations/unclassified-tray.ts';
 import type { FactoryViewProps } from '../types.ts';
@@ -94,8 +95,11 @@ export function renderReadyFactory(
       selection.factoryId === factory.id &&
       selection.stationId === 'UNCLASSIFIED');
 
+  // The score pushes the tray down, too: out of sight, it needs its link in the header.
+  const above = props.lifeZone == null ? 0 : LIFE_BLOCK_H;
   return factoryWorkspaceLayout({
     scrollHandle: props.scrollHandle ?? null,
+    lifeZone: props.lifeZone,
     pauseBannerZone: renderPauseBanner(t, factory),
     statusBannerZone,
     cacheNoticeZone: renderCacheNotice(t, props.cacheNotice ?? null),
@@ -106,7 +110,7 @@ export function renderReadyFactory(
         ? previewHeader(props, factory)
         : renderReadyHeader(props, factory, fetchedAtMs, focusStation, activeFocusedPhase),
       !preview &&
-        (diagramHeight + (isNarrow ? 300 : 214) > props.canvasHeight ||
+        (above + diagramHeight + (isNarrow ? 300 : 214) > props.canvasHeight ||
           props.unavailableFor === factory.id)
         ? unclassifiedCards
         : [],

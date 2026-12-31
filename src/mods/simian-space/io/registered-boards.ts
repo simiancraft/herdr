@@ -144,6 +144,14 @@ export class RegisteredBoards {
     );
   }
 
+  /** True while a factory is open and another's saved counts have not been looked at. */
+  othersUnread() {
+    return (
+      this.selected !== null &&
+      Array.from(this.boards.values()).some((b) => !b.cached && b.entry.id !== this.selected)
+    );
+  }
+
   /** Read only local summaries. Do not fetch or parse full boards on the home screen. */
   async restoreSummaries() {
     let changed = false;

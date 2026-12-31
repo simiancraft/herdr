@@ -530,9 +530,6 @@ describe('scrim contrast >= 4.5:1 against plain white and black-and-white checke
       () => {},
       new Map([['fac-nebula', ownPath]]),
       null,
-      null,
-      () => {},
-      () => ({ kind: 'div' }) as never,
       looks,
     ) as unknown as RecordedNode;
 
@@ -1066,9 +1063,6 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
       () => {},
       undefined,
       null,
-      null,
-      () => {},
-      () => ({ kind: 'div' }) as never,
       looks,
     ) as unknown as RecordedNode;
 
@@ -1793,9 +1787,6 @@ describe('opened factory paging, native sky blend, and Backgrounds Match screen 
       () => {},
       undefined,
       null,
-      null,
-      () => {},
-      () => ({ kind: 'div' }) as never,
     ) as unknown as RecordedNode;
 
     const readCardTitleSize = (factoryId: string, expectedName: string): RecordedNode => {

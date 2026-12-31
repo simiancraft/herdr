@@ -12,6 +12,7 @@ import type { MountedTreeDriver } from '../../../../src/lib/simian-herdr-ui/test
 import type { RecordedNode } from '../../../mods/simian-space/kit-standin.ts';
 import { pointerOver, pressPart } from '../pointer.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
+import { findCollisions } from '../trend-collisions.ts';
 
 await setupKitTestEnv();
 
@@ -176,6 +177,37 @@ describe('components/trend-chart: reading', () => {
     }
   });
 
+  test('a line that knows its value between its points is read at every place', () => {
+    const { view, api } = mountChart('tc-between', {
+      lines: [
+        line('a', [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 100], {
+          valueAt: (x) => (x > 9 ? null : 7),
+        }),
+        {
+          ...line('b', []),
+          points: [
+            { x: 0.5, y: 3 },
+            { x: 9.5, y: 4 },
+          ],
+        },
+      ],
+      events: [{ x: 4.2, y: 7, lineId: 'a', label: 'Crossing', detail: 'a passes b' }],
+    });
+    try {
+      api.setActiveX(0.5);
+      expect(api.describe()).toEndWith(', 0.5: Line a 7, Line b 3');
+      // Its own points come first; the caller fills what lies between them.
+      api.setActiveX(1);
+      expect(api.describe()).toEndWith(', 1: Line a 20');
+      api.setActiveX(9.5);
+      expect(api.describe()).toEndWith(', 9.5: Line b 4');
+      // An event is read exactly where it happened, not at the nearest point.
+      expect(api.getPlot().flags[0]?.stop).toBe(4.2);
+    } finally {
+      view.dispose();
+    }
+  });
+
   test('nothing can be read inside a gap, and its label is shown', () => {
     const { view, api, pointer } = mountChart('tc-gap', {
       gaps: [{ from: 3, to: 6, label: 'No signal' }],
@@ -210,6 +242,99 @@ describe('components/trend-chart: reading', () => {
       expect(textOf(view, 'tc-flag-panel')).not.toContain('Crossing');
     } finally {
       view.dispose();
+    }
+  });
+});
+
+describe('components/trend-chart: words and flags keep clear', () => {
+  /** One strong line over the whole width, short ones that end inside, and flags on the strong one. */
+  function crowded(
+    width: number,
+    ends: readonly (readonly [x: number, y: number])[],
+    flagX: readonly number[],
+  ) {
+    const strong = line('own', [0, 6, 14, 22, 32, 44, 56, 68, 80, 90, 100], { emphasis: 'strong' });
+    return mountChart('tc-crowd', {
+      width,
+      height: 210,
+      domain: { min: 0, max: 11 },
+      lines: [
+        strong,
+        ...ends.map(([x, y], index) => ({
+          ...line(`end-${index}`, [], { color: BLUE, dash: 'dashed' }),
+          points: [
+            { x: 0, y: 0 },
+            { x, y },
+          ],
+        })),
+      ],
+      events: flagX.map((x) => ({
+        x,
+        y: strong.points[x]?.y ?? 0,
+        lineId: 'own',
+        label: `Crossing ${x}`,
+        detail: 'one passes another',
+      })),
+    });
+  }
+  const cases = [
+    {
+      ends: [
+        [0.7, 20],
+        [3, 24],
+        [5, 30],
+        [1.4, 16],
+      ],
+      flagX: [1, 3],
+    },
+    {
+      ends: [
+        [4, 33],
+        [4.2, 50],
+        [6, 57],
+        [2, 40],
+      ],
+      flagX: [4, 5],
+    },
+    {
+      ends: [
+        [0.6, 30],
+        [2, 12],
+        [2.4, 18],
+        [8, 8],
+      ],
+      flagX: [2, 7],
+    },
+    // The mark stands right of a flag that has only the numbers of the axis on its left.
+    { ends: [[0.35, 15]], flagX: [0] },
+  ] as const;
+
+  test.each([700, 640, 480])('at %d px', (width) => {
+    for (const { ends, flagX } of cases) {
+      const { view, api } = crowded(width, ends, flagX);
+      try {
+        const plot = api.getPlot();
+        expect(plot.flags).toHaveLength(flagX.length);
+        expect(findCollisions(plot)).toEqual([]);
+      } finally {
+        view.dispose();
+      }
+    }
+  });
+
+  test('the same data stands in the same places, and is placed only once', () => {
+    const [{ ends, flagX }] = cases;
+    const first = crowded(700, ends, flagX);
+    const second = crowded(700, ends, flagX);
+    try {
+      expect(second.api.getPlot().names).toEqual(first.api.getPlot().names);
+      expect(second.api.getPlot().flags).toEqual(first.api.getPlot().flags);
+      const before = first.api.getPlot();
+      first.pointer.move(200, 100);
+      expect(first.api.getPlot()).toBe(before);
+    } finally {
+      first.view.dispose();
+      second.view.dispose();
     }
   });
 });
@@ -252,6 +377,24 @@ describe('components/trend-chart: pressing a line', () => {
       pointer.move(at + 60, 30);
       expect(api.getActiveX()).not.toBe(2);
       expect(pressed).toEqual(['b']);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('a press on a flag holds its words, though the flag stands on the line', () => {
+    const pressed: string[] = [];
+    const { view, api, pointer } = mountChart('tc-flag-press', {
+      events: [{ x: 5, y: 60, lineId: 'a', label: 'Crossing', detail: 'a passes b' }],
+      onLinePress: (id) => pressed.push(id),
+    });
+    try {
+      const [flag] = api.getPlot().flags;
+      if (flag === undefined) throw new Error('one flag expected');
+      pointer.press(flag.x, flag.y - 4);
+      expect(pressed).toEqual([]);
+      expect(attrOfNode(need(view, 'tc-flag-press-plotFrame'), 'data-held')).toBe('true');
+      expect(textOf(view, 'tc-flag-press-panel')).toContain('Crossing: a passes b');
     } finally {
       view.dispose();
     }
@@ -454,6 +597,21 @@ describe('components/trend-chart: cost', () => {
       expect(measure(60)).toBeLessThan(4);
     } finally {
       view.dispose();
+    }
+  });
+});
+
+describe('components/trend-chart footnote', () => {
+  test('stands in the reading and is spoken with it', () => {
+    const chart = mountChart('tc-foot', { footnote: 'Shared work counts twice.' });
+    try {
+      chart.pointer.move(300, 100);
+      expect(textOf(chart.view, 'tc-foot-panel')).toContain('Shared work counts twice.');
+      expect(attrOfNode(need(chart.view, 'tc-foot-plotFrame'), 'aria-label')).toContain(
+        'Shared work counts twice.',
+      );
+    } finally {
+      chart.view.dispose();
     }
   });
 });

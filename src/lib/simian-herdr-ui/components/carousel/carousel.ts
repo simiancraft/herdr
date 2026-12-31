@@ -111,10 +111,25 @@ export interface CarouselSlideInput {
   readonly tooltip?: string | undefined;
 }
 
+interface CarouselSlideSize {
+  readonly width: number;
+  readonly mediaWidth: number;
+  readonly mediaHeight: number;
+}
+
 interface CarouselRenderOptions extends Omit<CarouselOptions, 'count'> {
   readonly id: string;
   readonly items: readonly CarouselSlideInput[];
   readonly visibleSlides?: number | undefined;
+  /** Sizes in place of the skin's, for tiles that are not landscape pictures. */
+  readonly slideSize?: CarouselSlideSize | undefined;
+  /** Where the caption stands; beside the media makes a row of compact tiles. */
+  readonly captionPlacement?: 'below' | 'beside' | undefined;
+  /** `false` leaves out the `3 of 5` line. */
+  readonly showPosition?: boolean | undefined;
+  /** What the arrows are for, as their tooltips. */
+  readonly previousLabel?: string | undefined;
+  readonly nextLabel?: string | undefined;
   readonly density?: KitDensity | undefined;
   readonly instance?: ReturnType<typeof carouselPrimitive.create> | undefined;
 }
@@ -354,7 +369,9 @@ export function renderCarousel(
       { component: 'carousel', part, density: density ?? env.density },
       NEUTRAL_SKIN,
     );
-  const slideWidth = partStyle('slide').width;
+  const size = options.slideSize;
+  const beside = options.captionPlacement === 'beside';
+  const slideWidth = size?.width ?? partStyle('slide').width;
   const gap = partStyle('track').gap ?? 0;
   const stride = typeof slideWidth === 'number' ? slideWidth + gap : 0;
   const limit = Number.isFinite(options.visibleSlides)
@@ -402,16 +419,28 @@ export function renderCarousel(
             onKeyDown: undefined,
             onFocus: undefined,
           },
-      container: 'column',
+      container: beside ? 'row' : 'column',
       focused: visible && item.focused,
       tooltip: visible ? item.tooltip : undefined,
+      styleOverride: size === undefined ? undefined : { width: size.width },
       children: [
         row(instance.part('media', props), [mediaChild], {
           variant: unavailable ? 'unavailable' : 'ready',
+          styleOverride:
+            size === undefined
+              ? undefined
+              : { width: size.mediaWidth, height: size.mediaHeight, flexShrink: 0 },
         }),
-        row(instance.part('caption', props), [
-          visible && !slide.state.disabled ? (item.captionZone ?? item.caption) : item.caption,
-        ]),
+        row(
+          instance.part('caption', props),
+          // A sized tile keeps its zone out of view too: its words would jump as it slides in.
+          [
+            (visible || size !== undefined) && !slide.state.disabled
+              ? (item.captionZone ?? item.caption)
+              : item.caption,
+          ],
+          size === undefined ? {} : { styleOverride: { minWidth: 0, truncate: false } },
+        ),
       ],
     });
   });
@@ -436,14 +465,20 @@ export function renderCarousel(
   const controls = row(instance.part('controls'), [
     row(instance.part('previous'), undefined, {
       glyphOrientation: 'left',
-      tooltip: 'Previous slide',
+      tooltip: options.previousLabel ?? 'Previous slide',
     }),
     viewport,
-    row(instance.part('next'), undefined, { glyphOrientation: 'right', tooltip: 'Next slide' }),
+    row(instance.part('next'), undefined, {
+      glyphOrientation: 'right',
+      tooltip: options.nextLabel ?? 'Next slide',
+    }),
   ]);
-  const position = row(instance.part('position'), [
-    options.visibleSlides ? `${s.index + 1} / ${s.count}` : formatPosition(s.index, s.count),
-  ]);
+  const position =
+    options.showPosition === false
+      ? null
+      : row(instance.part('position'), [
+          options.visibleSlides ? `${s.index + 1} / ${s.count}` : formatPosition(s.index, s.count),
+        ]);
   if (options.visibleSlides) position?.justify_center();
   return (
     renderPart({

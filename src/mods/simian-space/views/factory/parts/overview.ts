@@ -1,5 +1,5 @@
 import { h_flex, type ScrollHandle, v_flex } from 'gpui-base';
-import { type Color, type Context, div, image, type NativeElement, svg } from 'gpui-kit';
+import { type Color, type Context, div, image, svg } from 'gpui-kit';
 import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { renderBarChart } from '../../../../../lib/simian-herdr-ui/components/bar-chart/bar-chart.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
@@ -60,10 +60,7 @@ export function renderFactoryOverview(
   retry: Open | undefined,
   add: (cx: Context) => void,
   skies: ReadonlyMap<string, string> | undefined,
-  selected: string | null,
   handle: ScrollHandle | null,
-  hover: (inside: boolean) => void,
-  detail: (height: number) => NativeElement,
   looks?: ReadonlyMap<string, ResolvedFactoryLook>,
 ) {
   const resolvedLooks =
@@ -80,16 +77,7 @@ export function renderFactoryOverview(
     ...rows.flatMap((row) => (row.history ? [...row.history.merged, ...row.history.closed] : [])),
   );
   const charts = rows.map((row) =>
-    activityChart(
-      t,
-      row,
-      layout,
-      maximum,
-      now,
-      selected === row.factory.id,
-      open,
-      resolvedLooks.get(row.factory.id),
-    ),
+    activityChart(t, row, layout, maximum, now, open, resolvedLooks.get(row.factory.id)),
   );
   const gridWidth = layout.columns * layout.column + (layout.columns - 1) * SPACE.s8;
   const paged = rows.length > layout.columns;
@@ -148,7 +136,6 @@ export function renderFactoryOverview(
   }
   const band = v_flex()
     .id('factory-activity')
-    .on_hover(hover)
     .w_full()
     .flex_none()
     .h(layout.bandHeight)
@@ -168,13 +155,6 @@ export function renderFactoryOverview(
       }),
     );
   const root = v_flex().size_full().min_w(SPACE.s0).child(band);
-  if (selected !== null)
-    return root.child(
-      div()
-        .flex_1()
-        .min_h(SPACE.s0)
-        .child(detail(Math.max(1, height - layout.bandHeight))),
-    );
   const total = rows.reduce((n, row) => n + (row.counts?.open ?? 0), 0);
   const decisions = rows.reduce((n, row) => n + (row.counts?.review ?? 0), 0);
   const missing = rows.filter((row) => !row.counts).length;
@@ -279,7 +259,6 @@ function activityChart(
   layout: Layout,
   maximum: number,
   now: number,
-  selected: boolean,
   open: Open,
   look?: ResolvedFactoryLook,
 ) {
@@ -295,7 +274,7 @@ function activityChart(
       series2: CLOSED_ISSUES_BAR_COLOR,
     },
   };
-  const bandNameRoom = layout.column - 2 * SPACE.s8 - SPACE.s4 - (selected ? SPACE.s18 : SPACE.s0);
+  const bandNameRoom = layout.column - 2 * SPACE.s8 - SPACE.s4;
   const bandNameSize = fitFactoryNameFontSize(f.name, bandNameRoom, BAND_NAME_SIZES);
   const nameLine = h_flex()
     .w_full()
@@ -303,7 +282,6 @@ function activityChart(
     .flex_none()
     .items_center()
     .gap(SPACE.s4)
-    .when(selected, (el) => el.child(text('▸', SIZE.subhead, t.cyan).flex_none()))
     .child(
       text(f.name, bandNameSize, t.text)
         .min_w(SPACE.s0)
@@ -311,18 +289,11 @@ function activityChart(
         .border_b(RULE.accent)
         .border_color(accent),
     );
-  const box = surface(
-    t,
-    `factory-activity-${f.id}`,
-    layout.column,
-    selected ? t.cyan : accent,
-    choose,
-  )
+  const box = surface(t, `factory-activity-${f.id}`, layout.column, accent, choose)
     .h(layout.cardHeight)
     .p(SPACE.s8)
     .gap(tight ? SPACE.s2 : SPACE.s4)
-    .when(!selected, (el) => el.border_t(RULE.accent))
-    .when(selected, (el) => el.bg(t.cyanFill).border_2())
+    .border_t(RULE.accent)
     .child(nameLine)
     .child(
       text(row.status, tight ? SIZE.titleXs : SIZE.titleMd, row.moving ? t.cyan : t.textMuted)

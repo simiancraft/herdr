@@ -8,6 +8,8 @@ export interface PullRequestTimes {
   readonly number: number;
   readonly openedMs: number;
   readonly mergedMs: number | null;
+  /** Which repository it belongs to, once records of several are joined. */
+  readonly repository?: string;
 }
 
 /** One issue as the score cares about it: opened, closed, and its size. */

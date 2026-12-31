@@ -16,6 +16,7 @@ import {
   externalUrlAction,
 } from '../../../../../src/mods/simian-space/model/actions.ts';
 import { BURNDOWN_BLUEPRINT } from '../../../../../src/mods/simian-space/model/blueprint.data.ts';
+import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import { buildFactorySnapshot } from '../../../../../src/mods/simian-space/model/factory/snapshot.ts';
 import { buildLiveSnapshot } from '../../../../../src/mods/simian-space/model/live/snapshot.ts';
 import { eventsModePresentation } from '../../../../../src/mods/simian-space/model/mode.ts';
@@ -39,6 +40,8 @@ import {
 } from '../../kit-standin.ts';
 
 await installKitStandin();
+
+const { div } = await import('gpui-kit');
 
 const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
 const { renderFactoryCanvas } = await importMod<{
@@ -378,6 +381,37 @@ describe('Factory canvas behavioral tests', () => {
       'Recorded station placements preserved',
     );
     expect(pausedFac.stations.find((s) => s.id === 'A1')?.cardIds).toEqual(['PVTI_p']);
+  });
+
+  test('a score above the stations brings the link to unclassified cards into the header', () => {
+    const snapshot = buildDemoSnapshot(NOW);
+    const [factory] = snapshot.factories;
+    const linked = (canvasHeight: number, lifeZone: unknown) =>
+      findById(
+        renderFactoryCanvas({
+          t: uiTokens(),
+          loadState: { kind: 'ready', current: { factory, fetchedAtMs: NOW } },
+          configNotice: null,
+          cacheNotice: null,
+          index: indexSnapshot(snapshot),
+          selection: { kind: 'none' },
+          collapsedPhases: new Set(),
+          focusedPhaseId: null,
+          narrowBranch: 'delivery',
+          family: null,
+          canvasWidth: 1368,
+          canvasHeight,
+          lifeZone,
+          nowMs: NOW,
+          handlers: NOOP_FACTORY_HANDLERS,
+        }),
+        'top-unclassified-jump',
+      ) !== null;
+    let fits = 400;
+    while (linked(fits, null)) fits += 20;
+    expect(fits).toBeGreaterThan(400);
+    expect(linked(fits, div())).toBe(true);
+    expect(linked(fits + 400, div())).toBe(false);
   });
 
   test('renders all six glyph shapes (◆●▲⬡▤○) and enforces discrepancy > flag > family > kind color precedence', () => {

@@ -11,10 +11,10 @@ import {
   placeReadingPanel,
   type ReadingPanelPlacement,
 } from '../../behaviors/label-placement.ts';
-import { findVertexAt } from '../../behaviors/trend-geometry.ts';
 import { formatChartNumber } from '../chart-parts.ts';
 import { CHART_TOOLTIP_MARK_SIZE, renderChartTooltip } from '../chart-tooltip/chart-tooltip.ts';
 import {
+  readLineAt,
   SMALL_CHAR,
   type TrendChartOptions,
   type TrendLineInput,
@@ -58,7 +58,12 @@ export function describeTrendReading(
   const values = rankLines(options, plot, x).map(
     ({ line, value }) => `${line.label} ${format(value)}`,
   );
-  return [`${readingTitle(options, x)}: ${values.join(', ')}`, ...eventTexts(plot, x)].join('. ');
+  const note = options.footnote === undefined ? [] : [options.footnote];
+  return [
+    `${readingTitle(options, x)}: ${values.join(', ')}`,
+    ...eventTexts(plot, x),
+    ...note,
+  ].join('. ');
 }
 
 /** Renders the panel for `x` and tells where it stands inside the chart. Rows are pressable with `onRowPress`. */
@@ -78,6 +83,7 @@ export function renderTrendReading(
   const guideX = xToColumn(plot, x);
 
   const events = eventTexts(plot, x);
+  if (options.footnote !== undefined) events.push(options.footnote);
   const widest = (words: readonly string[]): number =>
     words.reduce((most, word) => Math.max(most, word.length), 0) * SMALL_CHAR;
   const rowWidth =
@@ -159,7 +165,7 @@ export function renderTrendReading(
 
 function rankLines(options: TrendChartOptions, plot: TrendPlot, x: number): RankedLine[] {
   const ranked = options.lines.flatMap((line, index): RankedLine[] => {
-    const vertex = findVertexAt(plot.lines[index]?.path.vertices ?? [], x);
+    const vertex = readLineAt(line, plot, index, x);
     return vertex === null ? [] : [{ line, value: vertex.value }];
   });
   // `sort` is stable: lines with equal values keep the caller's order.

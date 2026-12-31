@@ -90,6 +90,9 @@ renderTrendChart(ctx, {
 
 - **What is not known is never drawn as zero.** A `null` interrupts a line, `gaps` hatches a stretch, and `trend-chart`, `tick-strip`, and `stat` take a sentence (`emptyLabel` or `missingLabel`) for the case that there is nothing to show. `meter` says "Not reported" by itself.
 - **Pass the same `points` array while the data stays the same.** Geometry and vector paths are kept as long as the array is the same object; a new array means new data.
+- **Give a line `valueAt` when its value between two points is known**, as for a running total. A reading then lists every line at every place, and an event is read exactly where it happened.
+- **Names and flags find their own place in `trend-chart`.** A name inside the plot covers no line, end mark, flag, or other name; without such a place it moves to the column at the right, with a guide from its line. A flag changes its side or the length of its pole before it covers an end mark. The same data stands in the same places.
+- **`behaviors/time-ticks.ts` makes the ticks of a horizontal axis over time:** `dayCountTicks` for days counted from zero, `calendarTicks` for dates.
 - **Line colors come from the caller**, who answers for a contrast of 4.5:1 on whatever is behind the chart. Give each line its own `mark` and `dash`, so that the chart reads without color.
 - **`components/chart-parts.ts` holds what every chart needs** besides its drawing: sizes, the plot box, reading by keyboard, the spoken label, thinned axis labels, and the legend row. Use it in a new chart instead of writing these helpers again.
 
@@ -101,7 +104,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 
 <!-- Generated from src/lib/simian-herdr-ui/catalogue.ts by scripts/kit-docs.ts. Do not edit by hand. -->
 
-**83 components** across **4 groups** (**261 scenes**), rendered live in Simian Space's **Components** tab.
+**83 components** across **4 groups** (**262 scenes**), rendered live in Simian Space's **Components** tab.
 
 ### Basics (37)
 
@@ -114,7 +117,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 | [Breadcrumb](../src/lib/simian-herdr-ui/components/breadcrumb/) | `root`, `list`, `item`, `link`, `ellipsis`, `divider`, `current` | 4 | Show the current location and links back to earlier levels. |
 | [Button](../src/lib/simian-herdr-ui/components/button/) | `root`, `leading`, `label`, `trailing`, `spinner` | 4 | Choose a style by the importance of the action. |
 | [Card](../src/lib/simian-herdr-ui/components/card/) | `root`, `art`, `identity`, `selectTrigger`, `title`, `subtitle`, `rows`, `footer` | 4 | Group a title, details, and actions in one card. |
-| [Carousel](../src/lib/simian-herdr-ui/components/carousel/) | `root`, `controls`, `previous`, `viewport`, `track`, `slide`, `media`, `caption`, `next`, `position` | 4 | Browse images one slide at a time. |
+| [Carousel](../src/lib/simian-herdr-ui/components/carousel/) | `root`, `controls`, `previous`, `viewport`, `track`, `slide`, `media`, `caption`, `next`, `position` | 5 | Browse images one slide at a time. |
 | [Checkbox](../src/lib/simian-herdr-ui/components/checkbox/) | `root`, `box`, `indicator`, `label`, `description`, `spinner` | 3 | Select one option or a whole group. |
 | [Collapsible](../src/lib/simian-herdr-ui/components/collapsible/) | `root`, `trigger`, `title`, `count`, `spinner`, `chevron`, `body` | 4 | Show or hide a section from its heading. |
 | [Empty State](../src/lib/simian-herdr-ui/components/empty-state/) | `root`, `heading`, `reason`, `action` | 2 | Explain why a view is empty and offer a next step. |

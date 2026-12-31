@@ -4,6 +4,8 @@ import {
   type LineNameArea,
   type LineNamePlacement,
   type LineNameRequest,
+  type NameObstacles,
+  nameLeader,
   placeLabelsVertically,
   placeLineNames,
   placeReadingPanel,
@@ -108,14 +110,74 @@ describe('behaviors/label-placement: names at line ends', () => {
     ]);
   });
 
-  test('a name that would cover another name or another end mark moves to the column', () => {
+  test('a name that would cover another end mark stands higher', () => {
     const names = placeLineNames(
       [request('first', 200, 40), request('second', 220, 44), request('third', 100, 200)],
       AREA,
     );
-    const sides = Object.fromEntries(names.map((name) => [name.id, name.side]));
-    // The end mark of `second` is where the name of `first` would stand, and the other way around.
-    expect(sides).toEqual({ first: 'column', second: 'after', third: 'after' });
+    // The end mark of `second` is where the name of `first` would stand.
+    expect(names.map(({ id, side, left, centre }) => [id, side, left, centre])).toEqual([
+      ['first', 'after', 210, 28],
+      ['second', 'after', 230, 44],
+      ['third', 'after', 110, 200],
+    ]);
+  });
+
+  test('a name moves around its mark to keep clear of lines and boxes, else to the column', () => {
+    const place = (obstacles: NameObstacles) =>
+      placeLineNames([request('a', 300, 150)], AREA, obstacles).map(
+        ({ side, left, centre }) => [side, left, centre] as const,
+      )[0];
+    const level = (y: number) =>
+      [
+        [0, y],
+        [600, y],
+      ] as const;
+    expect(place({ boxes: [], lines: [level(150)] })).toEqual(['after', 310, 138]);
+    expect(place({ boxes: [], lines: [level(145)] })).toEqual(['after', 310, 162]);
+    const right = { left: 305, right: 500, top: 100, bottom: 200 };
+    expect(place({ boxes: [right], lines: [] })).toEqual(['before', 200, 138]);
+    const all = { left: 150, right: 500, top: 100, bottom: 200 };
+    expect(place({ boxes: [all], lines: [] })).toEqual(['column', 614, 150]);
+    // A line that only passes by its corner is not in the way.
+    const corner = [
+      [390, 100],
+      [600, 160],
+    ] as const;
+    expect(place({ boxes: [], lines: [corner] })).toEqual(['after', 310, 150]);
+  });
+
+  test('a leader to the column crosses no name inside', () => {
+    // `edge` has no room after its end, so its guide runs level from there to the column.
+    const names = placeLineNames(
+      [request('short', 400, 60), request('edge', 300, 60, { nameWidth: 280 })],
+      AREA,
+    );
+    expect(names.map(({ id, side, centre }) => [id, side, centre])).toEqual([
+      ['short', 'after', 48],
+      ['edge', 'column', 60],
+    ]);
+    const random = randomNumbers(23);
+    for (let round = 0; round < 200; round += 1) {
+      const requests = Array.from({ length: 2 + Math.floor(random() * 8) }, (_unused, index) =>
+        request(`line-${index}`, random() * 600, random() * 300),
+      );
+      const placed = placeLineNames(requests, AREA);
+      const byId = new Map(requests.map((item) => [item.id, item]));
+      for (const name of placed.filter(({ side }) => side === 'column')) {
+        const from = byId.get(name.id);
+        if (from === undefined) throw new Error('A name without its request.');
+        const [[x0, y0], [x1, y1]] = nameLeader(from, name);
+        for (const other of placed.filter(({ side }) => side !== 'column')) {
+          for (let step = 0; step <= 200; step += 1) {
+            const x = x0 + ((x1 - x0) * step) / 200;
+            const y = y0 + ((y1 - y0) * step) / 200;
+            const inside = x > other.left && x < other.left + other.width;
+            expect(inside && Math.abs(y - other.centre) < ROW / 2 - 1e-6).toBe(false);
+          }
+        }
+      }
+    }
   });
 
   test('names never overlap, all are placed, and the column keeps the order of the ends', () => {

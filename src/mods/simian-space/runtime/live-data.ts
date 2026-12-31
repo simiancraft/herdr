@@ -67,6 +67,15 @@ export class LiveData {
     return this.liveFactories.recordState(id);
   }
 
+  factoryRepositories(id: string): readonly string[] {
+    return this.liveFactories.recordRepositories(id);
+  }
+
+  retryFactoryRecord(id: string, cx: Context): void {
+    this.liveFactories.retryRecord(id, loaderHost(cx));
+    cx.notify();
+  }
+
   get registeredFactoryIds(): string[] | undefined {
     return (
       this.factorySettings.register?.entries.map((entry) => entry.id) ??

@@ -95,6 +95,15 @@ export class LiveFactories {
     return this.records.state(id);
   }
 
+  recordRepositories(id: string): readonly string[] {
+    return this.records.repositories(id);
+  }
+
+  retryRecord(id: string, host: FactoryLoaderHost) {
+    this.records.retry(id);
+    this.readRecords(host);
+  }
+
   visit(open: boolean, id: string | null, host: FactoryLoaderHost) {
     if (open === this.open && id === this.selected) return;
     this.open = open;
@@ -155,11 +164,19 @@ export class LiveFactories {
     host.spawn(async (task) => {
       try {
         if (!this.factories) return;
+        // Saved counts of the others name their repositories, which their records need.
+        if (this.boards.othersUnread() && (await this.boards.restoreSummaries())) {
+          if (this.serial !== serial || !isWindowVisible()) return;
+          this.publish();
+          this.readRecords(task);
+          task.notify();
+        }
         while (this.boards.needsCache()) {
           const changed = await this.boards.tick();
           if (this.serial !== serial || !isWindowVisible()) return;
           if (changed) {
             this.publish();
+            this.readRecords(task);
             task.notify();
           }
         }
@@ -168,6 +185,7 @@ export class LiveFactories {
           const changed = await this.boards.tick();
           if (!changed || this.serial !== serial) return;
           this.publish();
+          this.readRecords(task);
           task.notify();
         } while (this.boards.moreInitial());
       } catch {
@@ -185,6 +203,7 @@ export class LiveFactories {
     });
   }
 
+  /** Also called whenever a board has named its repositories, which the records wait for. */
   private readRecords(host: FactoryLoaderHost) {
     if (!this.records.due()) return;
     host.spawn(async (task) => {

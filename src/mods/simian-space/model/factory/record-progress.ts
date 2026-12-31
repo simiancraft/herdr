@@ -27,6 +27,8 @@ interface KeptRecord {
 
 /** What the view may say about one factory's record. */
 export type FactoryRecordState =
+  /** Nothing is known yet: its board has not named its repositories, or its file is unopened. */
+  | { readonly kind: 'waiting'; readonly on: 'board' | 'file' }
   | { readonly kind: 'not-started' }
   | {
       readonly kind: 'reading';
@@ -79,6 +81,7 @@ export const RECORD_LEASE_MS = 3 * 60_000;
 export const MAX_RECORD_BYTES = 1_048_576;
 /** A record that has to be cut is cut to this share of the limit, to leave room. */
 const RECORD_ROOM = 0.9;
+const joined = new WeakMap<StoredRecord, { readonly names: string; readonly kept: KeptRecord }>();
 /** Notes of a window that has learned nothing beyond the file. */
 export const NO_NOTES: RecordNotes = { notRead: [], failure: null, pausedUntilMs: null };
 
@@ -281,8 +284,9 @@ export function toFactoryRecord(
   const issues: StoredIssue[] = [];
   for (const name of names) {
     const repo = repositoryOf(record, name);
-    pullRequests.push(...repo.pullRequests);
-    issues.push(...repo.issueTimes);
+    // One push per item: spreading a large array would pass the engine's argument limit.
+    for (const pull of repo.pullRequests) pullRequests.push({ ...pull, repository: repo.name });
+    for (const issue of repo.issueTimes) issues.push(issue);
   }
   return { factoryId: record.factoryId, readAtMs, pullRequests, issues };
 }
@@ -357,10 +361,16 @@ function wholeRecord(
 ): { readonly kept: KeptRecord; readonly readAtMs: number } | null {
   const readAtMs = repos.every(firstReadingComplete) ? readAtOf(repos) : null;
   if (record === null || readAtMs === null) return null;
+  // The same stored record gives the same joined record, so that views can keep what they
+  // worked out from it.
+  const names = keys.join('\n');
+  const known = joined.get(record);
+  if (known?.names === names) return { kept: known.kept, readAtMs };
   const kept = {
     record: toFactoryRecord(record, keys, readAtMs),
     completeFromMs: record.completeFromMs,
   };
+  joined.set(record, { names, kept });
   return { kept, readAtMs };
 }
 

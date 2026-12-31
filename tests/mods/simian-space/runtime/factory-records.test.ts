@@ -595,19 +595,38 @@ describe('factory records: a removed factory', () => {
   test('is not read twice while its earlier run is still waiting for a page', async () => {
     const world = new World();
     world.repository('acme/widgets', 4, 0);
-    const records = world.records();
+    let running = 0;
+    let most = 0;
+    const { page } = world.io;
+    const records = new FactoryRecords({
+      io: {
+        ...world.io,
+        page: async (machine, request) => {
+          running += 1;
+          most = Math.max(most, running);
+          const answer = await page(machine, request);
+          running -= 1;
+          return answer;
+        },
+      },
+      visible: () => true,
+      now: () => world.nowMs,
+    });
     records.update([ALPHA]);
     let second: Promise<boolean> | undefined;
     world.onPage = (_request, index) => {
       if (index !== 1) return undefined;
       records.update([]);
       records.update([ALPHA]);
+      expect(records.due()).toBe(false);
       second = records.turn(notify);
       return undefined;
     };
     await records.turn(notify);
     expect(await second).toBe(false);
-    expect(world.requests).toHaveLength(1);
+    // The page that came too late was dropped; the same turn then read it again, once.
+    expect(most).toBe(1);
+    expect(records.state('f-alpha').kind).toBe('ready');
   });
 
   test('keeps its record and uses it again when it is added back', async () => {
@@ -892,7 +911,7 @@ describe('factory records: only while Factories is open', () => {
     expect(world.requests).toHaveLength(0);
   });
 
-  test('reads at most two factories at once', async () => {
+  test('reads at most two factories at once, and the next one when one ends', async () => {
     const world = new World();
     world.repository('acme/widgets', 2, 0);
     const factories = ['f-alpha', 'f-beta', 'f-gamma'].map((id) => ({ ...ALPHA, id }));
@@ -913,10 +932,81 @@ describe('factory records: only while Factories is open', () => {
     const records = new FactoryRecords({ io, visible: () => true, now: () => world.nowMs });
     records.update(factories);
     await records.turn(notify);
-    expect(most).toBeLessThanOrEqual(MAX_RECORD_RUNS);
-    expect(records.state('f-gamma')).toEqual({ kind: 'not-started' });
-    await records.turn(notify);
+    expect(most).toBe(MAX_RECORD_RUNS);
     expect(records.state('f-gamma').kind).toBe('ready');
+    expect(records.due()).toBe(false);
+  });
+
+  test('shows every record on disk in one turn, before GitHub answers for the first', async () => {
+    const world = new World();
+    world.repository('acme/widgets', 2, 0);
+    const ids = ['f-a', 'f-b', 'f-c', 'f-d', 'f-e', 'f-f', 'f-g'];
+    const factories = ids.map((id) => ({ ...ALPHA, id }));
+    const earlier = world.records('w-one');
+    earlier.update(factories);
+    await earlier.turn(notify);
+
+    // Two more have no record yet, and GitHub does not answer.
+    const missing = ['f-new', 'f-newer'].map((id) => ({ ...ALPHA, id }));
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let requests = 0;
+    const records = new FactoryRecords({
+      io: {
+        ...world.io,
+        page: () => {
+          requests += 1;
+          answer();
+          return new Promise(() => {});
+        },
+      },
+      visible: () => true,
+      now: () => world.nowMs,
+      owner: 'w-two',
+    });
+    records.update([...missing, ...factories]);
+    records.turn(notify).catch(() => {});
+    await asked;
+    expect(ids.map((id) => records.state(id).kind)).toEqual(ids.map(() => 'ready'));
+    expect(requests).toBeLessThanOrEqual(MAX_RECORD_RUNS);
+  });
+
+  test('reads the file of a factory added while two others are still running', async () => {
+    const world = new World();
+    world.repository('acme/widgets', 2, 0);
+    const late = { ...ALPHA, id: 'f-late' };
+    const earlier = world.records('w-one');
+    earlier.update([late]);
+    await earlier.turn(notify);
+
+    let started = () => {};
+    const both = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let requests = 0;
+    const page = () => {
+      requests += 1;
+      if (requests === MAX_RECORD_RUNS) started();
+      return new Promise<never>(() => {});
+    };
+    const records = new FactoryRecords({
+      io: { ...world.io, page },
+      visible: () => true,
+      now: () => world.nowMs,
+      owner: 'w-two',
+    });
+    const busy = ['f-one', 'f-two'].map((id) => ({ ...ALPHA, id }));
+    records.update(busy);
+    records.turn(notify).catch(() => {});
+    await both;
+    expect(records.due()).toBe(false);
+    records.update([...busy, late]);
+    expect(records.due()).toBe(true);
+    await records.turn(notify);
+    expect(records.state('f-late').kind).toBe('ready');
+    expect(requests).toBe(MAX_RECORD_RUNS);
   });
 
   test('stops at the next page when the window closes', async () => {

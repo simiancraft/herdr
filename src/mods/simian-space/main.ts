@@ -29,6 +29,7 @@ import {
 import { ComponentsController } from './runtime/components-controller.ts';
 import { DrawingMeter } from './runtime/drawing-meter.ts';
 import { Explorer, explorerTargetAction } from './runtime/explorer.ts';
+import { FactoryLife } from './runtime/factory-life.ts';
 import { FocusController } from './runtime/focus-controller.ts';
 import { holdKeyboard } from './runtime/keyboard-hold.ts';
 import { LiveData } from './runtime/live-data.ts';
@@ -82,6 +83,11 @@ export default class SimianSpace extends View {
     this.live.flowSummary(body, range, now),
   );
   private readonly worlds = new AgentWorlds();
+  private readonly life = new FactoryLife({
+    record: (id) => this.live.factoryRecord(id),
+    repositories: (id) => this.live.factoryRepositories(id),
+    retry: (id, cx) => this.live.retryFactoryRecord(id, cx),
+  });
   private readonly explorer = new Explorer(
     this.worlds,
     (t, cx) => this.dispatch(explorerTargetAction(t), cx),
@@ -206,7 +212,8 @@ export default class SimianSpace extends View {
         this.live.watch(this.nav, tickCx);
         this.focus.syncOwnership(tickCx);
         this.skies.flush(tickCx);
-        this.handles.revealBand(tickCx);
+        this.handles.noteBandScroll(tickCx);
+        this.life.flush(tickCx, cameraFields(this.nav.camera).factoryId !== null);
         if (this.showsWorlds()) this.worlds.flush(tickCx);
         this.explorer.flush(tickCx);
         if (cameraFields(this.nav.camera).settingsSection === 'components')
@@ -394,7 +401,7 @@ export default class SimianSpace extends View {
       ),
       factorySkies: this.skies.previews(
         snapshot,
-        showsFactoryOverview(snapshot, activeTab, camFields.factoryId) || inFactoriesSettings,
+        showsFactoryOverview(snapshot, activeTab, null) || inFactoriesSettings,
         this.nav.demoMode ? undefined : this.live.registeredFactoryIds,
         this.backgrounds.value,
         factoryLooks,
@@ -410,6 +417,7 @@ export default class SimianSpace extends View {
       handles: this.handles,
       snapshots: this.snapshots,
       explorer: this.explorer,
+      life: this.life,
       agentWorlds: this.worlds,
       agentsView: this.agentsView,
       components: this.components,

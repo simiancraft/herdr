@@ -58,6 +58,26 @@ export const CAROUSEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
   ],
   scenes: [
     {
+      id: 'carousel-tiles',
+      title: 'A row of tiles to choose from',
+      description: 'Small pictures with the name beside them. The arrows choose the next one.',
+      render: (ctx) =>
+        renderCarousel(ctx, {
+          id: 'scene-carousel-tiles',
+          label: 'Workshops',
+          captionPlacement: 'beside',
+          slideSize: { width: 180, mediaWidth: 40, mediaHeight: 40 },
+          showPosition: false,
+          previousLabel: 'Previous workshop',
+          nextLabel: 'Next workshop',
+          items: ['Kiln', 'Loom', 'Forge', 'Press', 'Lathe'].map((name) => ({
+            id: name.toLowerCase(),
+            caption: name,
+            unavailableLabel: name.slice(0, 1),
+          })),
+        }),
+    },
+    {
       id: 'carousel-missions',
       title: 'Mission log',
       description: 'Filter by status, then choose a mission or move with the arrows.',
