@@ -56,6 +56,14 @@ export class AtlasPositions {
   bounds = { x: 0, y: 0, width: 1, height: 1 };
   maxPadding = 0;
   movedUntil = 0;
+  // Live departures preserve empty lanes. Only reconsider their cost between visits.
+  compactAlternative(snapshot: SimianSpaceSnapshot) {
+    const fresh = new AtlasPositions();
+    fresh.prepare(snapshot);
+    return this.bounds.width * this.bounds.height > 1.5 * fresh.bounds.width * fresh.bounds.height
+      ? fresh
+      : null;
+  }
   prepare(snapshot: SimianSpaceSnapshot) {
     const previous = this.sites;
     const sites = new Map<string, Site>();

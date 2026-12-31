@@ -39,10 +39,13 @@ export class AtlasView {
   get geography(): Readonly<AtlasPositions> {
     return this.positions;
   }
-  private readonly positions = new AtlasPositions();
+  private positions = new AtlasPositions();
   readonly galaxies = new Galaxies();
-  prepare(snapshot: SimianSpaceSnapshot) {
-    const changed = this.positions.prepare(snapshot);
+  prepare(snapshot: SimianSpaceSnapshot, returning = false) {
+    const updated = this.positions.prepare(snapshot);
+    const compact = returning ? this.positions.compactAlternative(snapshot) : null;
+    if (compact) this.positions = compact;
+    const changed = updated || compact !== null;
     this.hints.clear();
     if (changed) {
       this.padding = -1;
@@ -72,6 +75,7 @@ export class AtlasView {
       snapshot.machines.map((m) => m.id),
       this.positions.activity,
     );
+    return compact !== null;
   }
   render(p: SpatialProps): NativeElement {
     const { camera, t } = p;
