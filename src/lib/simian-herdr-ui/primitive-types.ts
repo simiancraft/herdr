@@ -84,6 +84,8 @@ export interface KitWheelEvent {
   readonly deltaY: number;
   readonly x: number;
   readonly y: number;
+  readonly localX?: number | undefined;
+  readonly localY?: number | undefined;
   readonly modifiers: KitModifiers;
   readonly stopPropagation: () => void;
 }

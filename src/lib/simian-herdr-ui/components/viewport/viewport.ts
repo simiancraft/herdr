@@ -18,6 +18,7 @@ import {
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
 import {
+  applyWheelZoom,
   clampViewportZoom,
   DEFAULT_VIEWPORT_TRANSFORM,
   fitBoundsToViewport,
@@ -438,14 +439,17 @@ export const viewportPrimitive = definePrimitive({
           }
         },
         wheel: (event, { state, api }) => {
-          if (state.disabled || !Number.isFinite(event.deltaY) || event.deltaY === 0) return;
+          if (state.disabled) return;
+          const next = applyWheelZoom(
+            api.getTransform(),
+            event,
+            { width: state.width, height: state.height },
+            ZOOM_IN_FACTOR,
+            { minZoom: state.minZoom, maxZoom: state.maxZoom },
+          );
+          if (next === null) return;
           event.stopPropagation();
-          const factor = event.deltaY > 0 ? ZOOM_IN_FACTOR : ZOOM_OUT_FACTOR;
-          const anchor: ViewportPoint = {
-            x: Number.isFinite(event.x) ? event.x : state.width / 2,
-            y: Number.isFinite(event.y) ? event.y : state.height / 2,
-          };
-          api.stepZoom(factor, anchor, { reason: 'wheel', source: 'pointer' });
+          api.setTransform(next, { reason: 'wheel', source: 'pointer' });
         },
       },
     }),

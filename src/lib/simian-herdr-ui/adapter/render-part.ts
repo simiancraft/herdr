@@ -852,6 +852,8 @@ function toKitWheelEvent(ev: ScrollWheelEvent, cx: Context): KitWheelEvent {
     deltaY: ev.delta.y,
     x: ev.position.x,
     y: ev.position.y,
+    localX: ev.local_position?.x,
+    localY: ev.local_position?.y,
     modifiers: toKitModifiers(ev.modifiers),
     stopPropagation: () => cx.stop_propagation(),
   };

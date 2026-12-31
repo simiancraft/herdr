@@ -31,6 +31,7 @@ import {
   sampleFlowEdgePolyline,
 } from '../../behaviors/connect.ts';
 import {
+  applyWheelZoom,
   DEFAULT_VIEWPORT_TRANSFORM,
   fitBoundsToViewport,
   panViewport,
@@ -222,7 +223,6 @@ const EDGE_CURVE_SAMPLES = 16;
 const ZOOM_STEP_IN = 1.25;
 const ZOOM_STEP_OUT = 1 / ZOOM_STEP_IN;
 const WHEEL_ZOOM_IN = 1.15;
-const WHEEL_ZOOM_OUT = 1 / WHEEL_ZOOM_IN;
 const MIN_NODE_SCREEN_WIDTH = 96;
 const MIN_NODE_SCREEN_HEIGHT = 48;
 const DRAFT_EDGE_STUB_DX = 44;
@@ -1245,15 +1245,16 @@ function handleStagePan(phase: 'down' | 'move' | 'up', ev: KitPointerEvent, c: S
 }
 
 function handleStageWheel(ev: KitWheelEvent, state: FlowGraphStoreState, api: FlowGraphApi): void {
-  if (state.disabled || ev.deltaY === 0) return;
-  const factor = ev.deltaY < 0 ? WHEEL_ZOOM_IN : WHEEL_ZOOM_OUT;
-  const anchor: ViewportPoint = {
-    x: Number.isFinite(ev.x) ? ev.x : state.width / 2,
-    y: Number.isFinite(ev.y) ? ev.y : state.height / 2,
-  };
-  const current = api.getTransform();
-  api.zoomAt(current.zoom * factor, anchor, { reason: 'zoom', source: 'pointer' });
+  if (state.disabled) return;
+  const next = applyWheelZoom(
+    api.getTransform(),
+    ev,
+    { width: state.width, height: state.height },
+    WHEEL_ZOOM_IN,
+  );
+  if (next === null) return;
   ev.stopPropagation();
+  api.setTransform(next, { reason: 'zoom', source: 'pointer' });
 }
 
 function handleStageKeyDown(ev: KitKeyEvent, state: FlowGraphStoreState, api: FlowGraphApi): void {
