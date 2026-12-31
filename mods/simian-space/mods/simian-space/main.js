@@ -37142,6 +37142,18 @@ function phaseDisplay(raw) {
   );
   return known ? { label: label3, key: known.key, icon: `mods/simian-space/phase-${known.key}.svg` } : { label: raw, key: null, icon: null };
 }
+function overviewDifference(factory, phaseId, total) {
+  const counts = factory.summary?.phases;
+  if (!counts) return null;
+  const matches = Object.entries(counts).filter(
+    ([label3]) => `phase-${phaseDisplay(label3).key}` === phaseId
+  );
+  if (!matches.length) return null;
+  const overview = matches.reduce((sum, [, count]) => sum + count, 0);
+  if (overview === total) return null;
+  const cards = total === 1 ? "1 card" : `${total} cards`;
+  return `The overview counts ${overview} open ${overview === 1 ? "card" : "cards"} with this label. The board places ${cards} here, including any closed cards.`;
+}
 function factoryActivity(factory, now) {
   const counts = factory.summary === void 0 ? fromCards(factory) : factory.summary;
   const line = counts?.line;
@@ -37731,7 +37743,8 @@ function renderStationIdentity(t, station, isSelected, isUnavailable) {
 function renderStationMetrics(props2, isUnavailable) {
   const { t, factory, fIdx, station, view, selectedCardId, familyCardIds, handlers } = props2;
   const cards = view?.cards ?? [];
-  const shown = view?.shown ?? [];
+  const split = station.role === "decision" && cards.some((c) => c.trackerState !== "open");
+  const shown = split ? [] : view?.shown ?? [];
   const remainder = view?.remainder ?? 0;
   const discrepancies = view?.discrepancies ?? 0;
   return h_flex25().flex_none().items_center().gap(SPACE.s6).when(
@@ -37760,9 +37773,7 @@ function renderStationMetrics(props2, isUnavailable) {
         div27().text_size(TEXT_SIZE.tag).font_semibold().text_color(t.discrepancy).child(`◆${discrepancies}`)
       )
     ).child(
-      div27().text_size(TEXT_SIZE.body).font_semibold().text_color(stationCountColor(t, station)).child(
-        station.role === "decision" && cards.some((c) => c.trackerState !== "open") ? decisionLabel(station, cards) : String(cards.length)
-      )
+      div27().text_size(TEXT_SIZE.body).font_semibold().text_color(stationCountColor(t, station)).child(split ? decisionLabel(station, cards) : String(cards.length))
     )
   );
 }
@@ -37925,17 +37936,11 @@ function buildPhaseTrailingZones(props2, colors, phaseTotal, familyBadgeText, al
   if (!allUnavailable) {
     zones.push(renderPhaseFocusButton(t, phase, focusedPhase, handlers.onFocusPhase));
   }
-  const phaseCount = Object.entries(props2.factory.summary?.phases ?? {}).find(
-    ([label3]) => `phase-${phaseDisplay(label3).key}` === phase.id
-  )?.[1];
-  const differs = phaseCount !== void 0 && phaseCount !== phaseTotal;
+  const difference = overviewDifference(props2.factory, phase.id, phaseTotal);
   const count = div28().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).font_semibold().text_color(colors.total);
-  if (differs)
-    count.tooltip(
-      `${phaseCount} open cards have this phase. ${phaseTotal} cards have a status in this box, including closed cards.`
-    );
+  if (difference) count.tooltip(difference);
   zones.push(
-    allUnavailable ? emptyState(t, { variant: "inline", size: "sm", tone: "dim", title: "Unavailable" }) : count.child(differs ? `${phaseCount} phase · ${phaseTotal} status` : String(phaseTotal))
+    allUnavailable ? emptyState(t, { variant: "inline", size: "sm", tone: "dim", title: "Unavailable" }) : count.child(difference ? `${phaseTotal} ⓘ` : String(phaseTotal))
   );
   return zones;
 }
@@ -46429,7 +46434,7 @@ function renderIssueReading(props2, reading) {
       ).child(badge(t, { label: pr.state, tone: "muted", variant: "outline", flexNone: true }))
     );
     for (const check of pr.checks) {
-      const [glyph, color2] = check.outcome === "failed" ? ["✕", t.attentionBeacon] : check.outcome === "passed" ? ["✓", t.link] : check.outcome === "pending" ? ["◷", t.textMuted] : ["?", t.textMuted];
+      const [glyph, color2] = check.outcome === "failed" ? ["✕", t.error] : check.outcome === "passed" ? ["✓", t.done] : check.outcome === "pending" ? ["◷", t.blocked] : ["?", t.textMuted];
       panel3.child(
         listItem(t, {
           kind: "row",
@@ -46546,7 +46551,7 @@ function renderCardStatusSection(props2, card3, station, detail2) {
     labelValue2(t, {
       label: "Pull request",
       value: detail2?.pulls.length ? detail2.pulls.map((p) => p.failures ? `#${p.number} · ${p.failures} failed` : `#${p.number}`).join(", ") : prField.text,
-      accent: detail2?.pulls.some((p) => p.failures > 0) ? t.attentionBeacon : void 0,
+      accent: detail2?.pulls.some((p) => p.failures > 0) ? t.error : void 0,
       muted: detail2?.pulls.length ? false : prField.muted
     })
   ).when(
@@ -47317,6 +47322,14 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   const metricCells = station ? formatStationMetricCells(station.metrics) : [];
   const fromStationId = station?.id ?? null;
   const emptyLaneText = station?.presence === "blueprint-only" ? "Unavailable on this board." : "No cards match the filter.";
+  const note = station ? overviewDifference(
+    factory,
+    station.phaseId,
+    factory.stations.reduce(
+      (n, st) => st.phaseId === station.phaseId ? n + st.cardIds.length : n,
+      0
+    )
+  ) : null;
   const rowHeights = filtered.map(
     (card3) => card3.waitReason !== null || card3.discrepancy !== null ? LANE_ROW_DETAIL_H : LANE_ROW_COMPACT_H
   );
@@ -47327,7 +47340,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
     listHeight: laneListHeight,
     summaryLayout
   } = resolveStationInspectorLayout({
-    canvasHeight: props2.canvasHeight,
+    canvasHeight: props2.canvasHeight - (note ? 56 : 0),
     hasStation: station !== null,
     hasPresenceNote: presenceNote !== null,
     hasMetricCells: metricCells.length > 0,
@@ -47371,7 +47384,9 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
       isUnclassified ? "Station: Unclassified" : `${station?.code ?? ""} · ${station?.label ?? ""}`,
       subtitleEl
     ),
-    summaryZone: summarySection,
+    summaryZone: note ? v_flex46().w_full().flex_none().child(
+      div63().w_full().px(SPACE.s16).py(SPACE.s5).text_color(t.textMuted).text_size(TEXT_SIZE.body).whitespace_normal().child(note)
+    ).when(summarySection !== null, (el) => summarySection ? el.child(summarySection) : el) : summarySection,
     searchZone: renderStationQueueSearch(t, queueSummaryText, laneSearchInput),
     queueZone: queueListEl
   });
