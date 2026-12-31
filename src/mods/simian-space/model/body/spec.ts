@@ -277,12 +277,38 @@ export function formatTokenRate(tokenRate: number | null): string {
   return `${Math.round(tokenRate)} tok/s`;
 }
 
-/** Formats a generation duration in milliseconds (`0.42 ms` under 10 ms, `12.3 ms` at 10 ms or more). */
-export function formatMs(ms: number): string {
-  return `${ms.toFixed(ms >= 10 ? 1 : 2)} ms`;
+/**
+ * Formats a numeric readout with fixed decimal places and left-padded fixed character width
+ * so live Debug screen numbers never jitter or shift sibling layouts.
+ */
+export function formatFixedReadout(
+  value: number,
+  decimals: number,
+  width: number,
+  unit = '',
+): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  const digits = safe.toFixed(decimals).padStart(width, ' ');
+  return unit.length > 0 ? `${digits} ${unit}` : digits;
 }
 
-/** Formats a byte size in kibibytes with one decimal place (`1.5 KB`). */
+/** Formats a duration in milliseconds with fixed 1-decimal width (` 12.0 ms`, `  0.4 ms`). */
+export function formatMs(ms: number): string {
+  return formatFixedReadout(ms, 1, 5, 'ms');
+}
+
+/** Formats a byte size in kibibytes with fixed 1-decimal width (`   1.5 KB`, ` 256.1 KB`). */
 export function formatKb(bytes: number): string {
-  return `${(bytes / 1024).toFixed(1)} KB`;
+  return formatFixedReadout(bytes / 1024, 1, 6, 'KB');
+}
+
+/** Formats a frame rate with fixed 1-decimal width (` 0.0`, `22.1`, `60.0`). */
+export function formatFps(fps: number): string {
+  return formatFixedReadout(fps, 1, 4);
+}
+
+/** Formats an angle in degrees with fixed 3-character integer width (`  0°`, ` 92°`, `359°`). */
+export function formatDegrees(degrees: number): string {
+  const normalized = ((Math.round(degrees) % 360) + 360) % 360;
+  return `${formatFixedReadout(normalized, 0, 3)}°`;
 }

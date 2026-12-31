@@ -18,11 +18,9 @@ import {
   LIVE_SURFACE_TILT_X,
   LIVE_SURFACE_TILT_Z,
   type PamFrameBuffer,
-  primeLiveFrameHalo,
   renderLiveSphereSurfaceFrame,
 } from '../model/body/live-sphere.ts';
 import type { EquirectangularDiffuseMap } from '../model/body/onion.ts';
-import { GENERATED_BIOME_PALETTES } from '../model/body/palettes.ts';
 import {
   GENERATED_BIOMES,
   type GeneratedBodyBundle,
@@ -39,6 +37,15 @@ const STRESS_SURFACE_SEED_BASE = 100;
 const STRESS_SURFACE_SEED_STEP = 37;
 const STRESS_SURFACE_SIZE_PX = 32;
 const LIVE_SPIN_RAD_PER_SEC = 0.52;
+const ROLLING_WINDOW_MS = 500;
+const READOUT_REFRESH_MS = 333;
+
+interface LiveFrameSample {
+  readonly tsMs: number;
+  readonly scriptMs: number;
+  readonly writeMs: number;
+  readonly bytes: number;
+}
 
 const EMPTY_LIVE_TELEMETRY: LiveSphereTelemetry = {
   scriptMs: 0,
@@ -51,6 +58,7 @@ const EMPTY_LIVE_TELEMETRY: LiveSphereTelemetry = {
   mapBytes: 0,
   mapVersion: 1,
   framesRendered: 0,
+  displayAngleDeg: 26,
 };
 
 /**
@@ -72,16 +80,17 @@ export class DebugController {
   private liveMapBuilding = false;
   private liveMapRequestSeq = 0;
   private liveFlatMapPath: string | null = null;
+  private liveGlowOverlayPath: string | null = null;
+  private liveGlowOverlayKey: string | null = null;
   private liveCurrFramePath: string | null = null;
   private livePrevFramePath: string | null = null;
   private liveFrameBuf: PamFrameBuffer | null = null;
-  private liveFrameBufTag: string | null = null;
   private liveFrameInFlight = false;
   private liveTickTask: Task | null = null;
   private liveLastTickMs = 0;
-  private liveWindowStartMs = 0;
-  private liveWindowFrames = 0;
-  private liveWindowBytes = 0;
+  private liveLastReadoutMs = 0;
+  private liveFramesTotal = 0;
+  private readonly liveSamples: LiveFrameSample[] = [];
   private liveTelemetry: LiveSphereTelemetry = EMPTY_LIVE_TELEMETRY;
 
   private activeOnScreen = false;
@@ -164,6 +173,8 @@ export class DebugController {
       if (needsLiveMapRegen(action) || (this.liveMap === null && !this.liveMapBuilding)) {
         this.ensureLiveMapReady(cx);
       } else if (action.type === 'set-live-size') {
+        this.liveSamples.length = 0;
+        this.liveLastReadoutMs = 0;
         this.renderSingleLiveFrame(cx);
       }
     }
@@ -182,6 +193,7 @@ export class DebugController {
       stressSurfacePaths: this.stressPaths,
       liveCurrFramePath: this.liveCurrFramePath,
       livePrevFramePath: this.livePrevFramePath,
+      liveGlowOverlayPath: this.liveGlowOverlayPath,
       liveFlatMapPath: this.liveFlatMapPath,
       liveTelemetry: this.liveTelemetry,
       liveMapBuilding: this.liveMapBuilding,
@@ -200,11 +212,23 @@ export class DebugController {
     return `${biome}_s${seed >>> 0}_${this.state.liveMapResolution}`;
   }
 
+  private async ensureGlowOverlayForCurrent(): Promise<void> {
+    const size = this.state.liveSphereSize;
+    const biome = this.state.spec.biome;
+    const key = `${biome}_${size}`;
+    if (this.liveGlowOverlayKey === key && this.liveGlowOverlayPath !== null) return;
+    const path = await this.bodyAssetStore.ensureLiveGlowOverlay(size, biome);
+    if (path !== null) {
+      this.liveGlowOverlayPath = path;
+      this.liveGlowOverlayKey = key;
+    }
+  }
+
   private ensureLiveMapReady(cx: Context | AsyncContext): void {
     if (isChecking()) return;
     const key = this.currentLiveMapKey();
     if (this.liveMap !== null && this.liveMapKey === key && this.liveFlatMapPath !== null) {
-      if (this.liveCurrFramePath === null) {
+      if (this.liveCurrFramePath === null || this.liveGlowOverlayPath === null) {
         this.renderSingleLiveFrame(cx);
       }
       return;
@@ -214,6 +238,8 @@ export class DebugController {
     const { seed, biome } = this.state.spec;
     const res = this.state.liveMapResolution;
     this.liveMapBuilding = true;
+    this.liveSamples.length = 0;
+    this.liveLastReadoutMs = 0;
     cx.spawn(async (asyncCx) => {
       try {
         const t0 = nowPerfMs();
@@ -221,6 +247,8 @@ export class DebugController {
         if (seq !== this.liveMapRequestSeq) return;
         const mapBuildMs = nowPerfMs() - t0;
         const preview = await this.bodyAssetStore.writeLiveDiffuseMapPreview(key, map);
+        if (seq !== this.liveMapRequestSeq) return;
+        await this.ensureGlowOverlayForCurrent();
         if (seq !== this.liveMapRequestSeq) return;
 
         this.liveMap = map;
@@ -233,7 +261,7 @@ export class DebugController {
           mapBytes: preview?.bytes ?? 0,
           mapVersion: map.version,
         };
-        await this.renderAndWriteLiveFrame();
+        await this.renderAndWriteLiveFrame(true);
         asyncCx.notify();
       } catch (err) {
         if (seq !== this.liveMapRequestSeq) return;
@@ -245,15 +273,8 @@ export class DebugController {
   }
 
   private ensureLiveFrameBuffer(size: LiveSphereSizePx): PamFrameBuffer {
-    const biome = this.state.spec.biome;
-    const tag = `${size}_${biome}`;
     if (this.liveFrameBuf === null || this.liveFrameBuf.width !== size) {
       this.liveFrameBuf = createPamFrameBuffer(size, size);
-      this.liveFrameBufTag = null;
-    }
-    if (this.liveFrameBufTag !== tag) {
-      primeLiveFrameHalo(this.liveFrameBuf, size, GENERATED_BIOME_PALETTES[biome].rim);
-      this.liveFrameBufTag = tag;
     }
     return this.liveFrameBuf;
   }
@@ -261,16 +282,18 @@ export class DebugController {
   private renderSingleLiveFrame(cx: Context | AsyncContext): void {
     if (isChecking() || this.liveMap === null || this.liveFrameInFlight) return;
     cx.spawn(async (asyncCx) => {
-      await this.renderAndWriteLiveFrame();
+      await this.ensureGlowOverlayForCurrent();
+      await this.renderAndWriteLiveFrame(true);
       asyncCx.notify();
     });
   }
 
-  private async renderAndWriteLiveFrame(): Promise<void> {
+  private async renderAndWriteLiveFrame(forceReadoutPublish = false): Promise<void> {
     if (this.liveMap === null || this.liveFrameInFlight) return;
     this.liveFrameInFlight = true;
     try {
       const size = this.state.liveSphereSize;
+      await this.ensureGlowOverlayForCurrent();
       const buf = this.ensureLiveFrameBuffer(size);
       const layer = createLiveSurfaceLayer(
         this.liveMap,
@@ -288,40 +311,59 @@ export class DebugController {
       if (written !== null) {
         this.livePrevFramePath = this.liveCurrFramePath;
         this.liveCurrFramePath = written.path;
+        this.liveFramesTotal += 1;
 
         const now = nowPerfMs();
-        if (this.liveWindowStartMs === 0) {
-          this.liveWindowStartMs = now;
-        }
-        this.liveWindowFrames += 1;
-        this.liveWindowBytes += written.bytes;
-        const elapsedMs = now - this.liveWindowStartMs;
-        let achievedFps = this.liveTelemetry.achievedFps;
-        let bytesPerSec = this.liveTelemetry.bytesPerSec;
-        if (elapsedMs >= 450) {
-          achievedFps = (this.liveWindowFrames * 1000) / elapsedMs;
-          bytesPerSec = (this.liveWindowBytes * 1000) / elapsedMs;
-          this.liveWindowStartMs = now;
-          this.liveWindowFrames = 0;
-          this.liveWindowBytes = 0;
-        } else if (achievedFps === 0 && elapsedMs > 0) {
-          achievedFps = Math.min(
-            this.state.liveSphereFps,
-            (this.liveWindowFrames * 1000) / elapsedMs,
-          );
-          bytesPerSec = (this.liveWindowBytes * 1000) / elapsedMs;
-        }
-
-        this.liveTelemetry = {
-          ...this.liveTelemetry,
+        this.liveSamples.push({
+          tsMs: now,
           scriptMs: stats.scriptMs,
           writeMs: written.writeMs,
-          achievedFps,
-          bytesPerSec,
-          activePixels: stats.activePixels,
-          frameBytes: written.bytes,
-          framesRendered: this.liveTelemetry.framesRendered + 1,
-        };
+          bytes: written.bytes,
+        });
+        while (
+          this.liveSamples.length > 1 &&
+          now - (this.liveSamples[0]?.tsMs ?? now) > ROLLING_WINDOW_MS
+        ) {
+          this.liveSamples.shift();
+        }
+
+        const shouldPublish =
+          forceReadoutPublish ||
+          this.liveLastReadoutMs === 0 ||
+          now - this.liveLastReadoutMs >= READOUT_REFRESH_MS;
+
+        if (shouldPublish) {
+          this.liveLastReadoutMs = now;
+          const n = this.liveSamples.length;
+          let sumScript = 0;
+          let sumWrite = 0;
+          let sumBytes = 0;
+          for (const sample of this.liveSamples) {
+            sumScript += sample.scriptMs;
+            sumWrite += sample.writeMs;
+            sumBytes += sample.bytes;
+          }
+          const oldestTs = this.liveSamples[0]?.tsMs ?? now;
+          const spanMs = Math.max(1000 / this.state.liveSphereFps, now - oldestTs);
+          const achievedFps =
+            n <= 1 ? Math.min(this.state.liveSphereFps, 1000 / spanMs) : ((n - 1) * 1000) / spanMs;
+          const bytesPerSec =
+            n <= 1
+              ? written.bytes * achievedFps
+              : ((sumBytes - (this.liveSamples[0]?.bytes ?? 0)) * 1000) / spanMs;
+
+          this.liveTelemetry = {
+            ...this.liveTelemetry,
+            scriptMs: sumScript / n,
+            writeMs: sumWrite / n,
+            achievedFps: Math.min(this.state.liveSphereFps, achievedFps),
+            bytesPerSec,
+            activePixels: stats.activePixels,
+            frameBytes: written.bytes,
+            framesRendered: this.liveFramesTotal,
+            displayAngleDeg: Math.round(((this.state.liveSphereAngleRad * 180) / Math.PI) % 360),
+          };
+        }
       }
     } finally {
       this.liveFrameInFlight = false;
@@ -332,9 +374,8 @@ export class DebugController {
     this.liveTickTask?.cancel();
     this.liveTickTask = null;
     this.liveLastTickMs = 0;
-    this.liveWindowStartMs = 0;
-    this.liveWindowFrames = 0;
-    this.liveWindowBytes = 0;
+    this.liveLastReadoutMs = 0;
+    this.liveSamples.length = 0;
   }
 
   private syncLiveTimer(cx: Context | AsyncContext): void {
@@ -349,7 +390,6 @@ export class DebugController {
 
     const intervalMs = Math.max(16, Math.round(1000 / this.state.liveSphereFps));
     this.liveLastTickMs = nowPerfMs();
-    this.liveWindowStartMs = this.liveLastTickMs;
     this.liveTickTask = cx.timer.every(intervalMs, (tickCx) => {
       if (!isWindowVisible()) return;
       if (this.state.section !== 'live-sphere' || !this.state.liveSpherePlaying) {
@@ -365,7 +405,7 @@ export class DebugController {
         deltaRad: dtSec * LIVE_SPIN_RAD_PER_SEC,
       });
       tickCx.spawn(async (asyncCx) => {
-        await this.renderAndWriteLiveFrame();
+        await this.renderAndWriteLiveFrame(false);
         asyncCx.notify();
       });
     });

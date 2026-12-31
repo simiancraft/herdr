@@ -830,9 +830,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Live sphere (256 px, 1280px)',
     scene:
       'Debug screen Live sphere section with turning LUT-projected 256 px planet, flat equirectangular diffuse map, telemetry, and controls',
-    measuredElements: 108,
+    measuredElements: 110,
     ceilingElements: 119,
-    measuredHostCalls: 1064,
+    measuredHostCalls: 1098,
     ceilingHostCalls: 1171,
     virtualViewport: null,
     render: () =>
@@ -852,6 +852,7 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
         stressSurfacePaths: [],
         liveCurrFramePath: 'data/simian-space/live/f-256-2.pam',
         livePrevFramePath: 'data/simian-space/live/f-256-1.pam',
+        liveGlowOverlayPath: 'data/simian-space/bodies/glow-verdant-256.pam',
         liveFlatMapPath: 'data/simian-space/live/map-verdant_s42_256x128-v1.pam',
         liveTelemetry: {
           scriptMs: 2.4,
@@ -864,6 +865,7 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
           mapBytes: 131140,
           mapVersion: 1,
           framesRendered: 42,
+          displayAngleDeg: 43,
         },
         liveMapBuilding: false,
         loading: false,

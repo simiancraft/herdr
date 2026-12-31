@@ -12,8 +12,9 @@ import { mkdir, unlink, writeFile } from 'fs/promises';
 import { appHome, checking } from 'herdr';
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr provides bare 'path' rather than 'node:path'.
 import { join } from 'path';
-import { encodePamRgba } from '../model/body/live-sphere.ts';
+import { encodePamRgba, renderStaticGlowOverlayRgba } from '../model/body/live-sphere.ts';
 import type { EquirectangularDiffuseMap } from '../model/body/onion.ts';
+import { GENERATED_BIOME_PALETTES } from '../model/body/palettes.ts';
 import { generatePixelBodyPngsAsync } from '../model/body/pixels.ts';
 import { encodeRgbaPng, verifyPngBytes } from '../model/body/png.ts';
 import {
@@ -87,6 +88,22 @@ export class GeneratedBodyAssetStore {
     const rgba = renderSphereSurfaceRgba(spec, size);
     const png = encodeRgbaPng(size, size, rgba);
     return await this.writeVerifiedPng(key, png, size, size);
+  }
+
+  /**
+   * Ensures ONE static atmospheric glow overlay PAM (`P7` RGBA) exists for `(size, biome)`.
+   * Written once and never rewritten while turning so the halo cannot strobe.
+   */
+  async ensureLiveGlowOverlay(
+    size: number,
+    biome: GeneratedBodySpec['biome'],
+  ): Promise<string | null> {
+    if (checking()) return null;
+    const fileName = `glow-${biome}-${size}.pam`;
+    if (this.written.has(fileName)) return relPath(fileName);
+    const rgba = renderStaticGlowOverlayRgba(size, GENERATED_BIOME_PALETTES[biome].rim);
+    const pam = encodePamRgba(size, size, rgba);
+    return await this.writeOnce(fileName, pam);
   }
 
   /**

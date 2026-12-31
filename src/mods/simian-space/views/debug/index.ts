@@ -34,6 +34,7 @@ const DEFAULT_LIVE_TELEMETRY: LiveSphereTelemetry = {
   mapBytes: 0,
   mapVersion: 1,
   framesRendered: 0,
+  displayAngleDeg: 0,
 };
 
 export interface DebugTabProps {
@@ -43,6 +44,7 @@ export interface DebugTabProps {
   readonly stressSurfacePaths: readonly string[];
   readonly liveCurrFramePath?: string | null;
   readonly livePrevFramePath?: string | null;
+  readonly liveGlowOverlayPath?: string | null;
   readonly liveFlatMapPath?: string | null;
   readonly liveTelemetry?: LiveSphereTelemetry;
   readonly liveMapBuilding?: boolean;
@@ -149,6 +151,7 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
       state,
       currFramePath: props.liveCurrFramePath ?? null,
       prevFramePath: props.livePrevFramePath ?? null,
+      glowOverlayPath: props.liveGlowOverlayPath ?? null,
       flatMapPath: props.liveFlatMapPath ?? null,
       telemetry: props.liveTelemetry ?? DEFAULT_LIVE_TELEMETRY,
       mapBuilding: props.liveMapBuilding ?? false,
