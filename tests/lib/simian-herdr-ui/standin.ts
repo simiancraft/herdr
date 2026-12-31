@@ -32,6 +32,8 @@ export async function setupKitTestEnv(): Promise<void> {
   await installKitStandin();
   resetHerdrMock();
   if (loadedCreateTreeDriver === null) {
+    const metaMod = await import('../../../src/lib/simian-herdr-ui/adapter/meta.ts');
+    metaMod.enablePartMetaTracking(true);
     const mod = await import('../../../src/lib/simian-herdr-ui/testing/tree.ts');
     loadedCreateTreeDriver = mod.createTreeDriver;
   }

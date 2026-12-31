@@ -44,7 +44,7 @@ import { NEUTRAL_SKIN } from '../skins/neutral.ts';
 import { type KitTokens, resolveKitTokens } from '../skins/tokens.ts';
 import { applySkinStyle, renderSkinGlyph, renderSkinPendingIndicator } from './apply-skin.ts';
 import { formatPartAddress, type KitHost } from './host.ts';
-import { attachPartMeta } from './meta.ts';
+import { attachPartMeta, isPartMetaTrackingEnabled } from './meta.ts';
 
 type PartLayoutContainer = 'div' | 'row' | 'column';
 
@@ -335,25 +335,27 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
     }
   }
 
-  attachPartMeta(el, {
-    component: part.component,
-    instanceId: part.instanceId,
-    slot: part.slot,
-    dataSlot: part.dataSlot,
-    domId,
-    key: part.key,
-    role: part.role,
-    gpuiRole,
-    focusMode: part.focusMode,
-    tabIndex: resolvedTabOrder.tabIndex,
-    tabStop: resolvedTabOrder.tabStop,
-    focused: isFocused,
-    disabled: isSemanticallyDisabled,
-    attrs: part.attrs,
-    state: stateRecord,
-    skinStates,
-    handledKeys: part.handledKeys,
-  });
+  if (isPartMetaTrackingEnabled()) {
+    attachPartMeta(el, {
+      component: part.component,
+      instanceId: part.instanceId,
+      slot: part.slot,
+      dataSlot: part.dataSlot,
+      domId,
+      key: part.key,
+      role: part.role,
+      gpuiRole,
+      focusMode: part.focusMode,
+      tabIndex: resolvedTabOrder.tabIndex,
+      tabStop: resolvedTabOrder.tabStop,
+      focused: isFocused,
+      disabled: isSemanticallyDisabled,
+      attrs: part.attrs,
+      state: stateRecord,
+      skinStates,
+      handledKeys: part.handledKeys,
+    });
+  }
 
   return el;
 }
@@ -367,27 +369,35 @@ function resolvePartDomId(part: EvaluatedPart<object, object>): string {
   return part.key.length > 0 ? `${base}-${part.key}` : base;
 }
 
+const TAB_ORDER_NONE = { tabIndex: null, tabStop: false } as const;
+const TAB_ORDER_ZERO = { tabIndex: 0, tabStop: true } as const;
+const TAB_ORDER_MINUS_ONE = { tabIndex: -1, tabStop: false } as const;
+
 function resolveTabOrder(
   part: EvaluatedPart<object, object>,
   explicitTabIndex: number | undefined,
   isNativeDisabled: boolean,
 ): { readonly tabIndex: number | null; readonly tabStop: boolean } {
   if (isNativeDisabled) {
-    return { tabIndex: null, tabStop: false };
+    return TAB_ORDER_NONE;
   }
   if (explicitTabIndex !== undefined) {
+    if (explicitTabIndex === 0) return TAB_ORDER_ZERO;
+    if (explicitTabIndex === -1) return TAB_ORDER_MINUS_ONE;
     return { tabIndex: explicitTabIndex, tabStop: explicitTabIndex >= 0 };
   }
   if (part.focusMode === 'tab-stop') {
-    return { tabIndex: 0, tabStop: true };
+    return TAB_ORDER_ZERO;
   }
   if (part.focusMode === 'roving') {
     const attrTab = part.attrs.tabindex;
-    const parsed = attrTab !== undefined ? Number.parseInt(attrTab, 10) : 0;
+    if (attrTab === undefined || attrTab === '0') return TAB_ORDER_ZERO;
+    if (attrTab === '-1') return TAB_ORDER_MINUS_ONE;
+    const parsed = Number.parseInt(attrTab, 10);
     const idx = Number.isNaN(parsed) ? 0 : parsed;
     return { tabIndex: idx, tabStop: idx >= 0 };
   }
-  return { tabIndex: null, tabStop: false };
+  return TAB_ORDER_NONE;
 }
 
 function applyAriaSemanticsToElement(
@@ -446,31 +456,49 @@ function applyAriaSemanticsToElement(
   }
 }
 
+const EMPTY_SKIN_STATES: readonly SkinStateKey[] = [];
+
+function pushUniqueState(list: SkinStateKey[], key: SkinStateKey): void {
+  if (!list.includes(key)) {
+    list.push(key);
+  }
+}
+
 function deriveSkinStates(
   part: EvaluatedPart<object, object>,
   stateRecord: Readonly<Record<string, unknown>>,
   isFocused: boolean,
   extraStates: readonly SkinStateKey[] | undefined,
-): SkinStateKey[] {
-  const states = new Set<SkinStateKey>(extraStates ?? []);
+): readonly SkinStateKey[] {
+  let states: SkinStateKey[] | null =
+    extraStates !== undefined && extraStates.length > 0 ? [...extraStates] : null;
+  const add = (key: SkinStateKey): void => {
+    if (states === null) {
+      states = [key];
+    } else if (extraStates !== undefined && extraStates.length > 0) {
+      pushUniqueState(states, key);
+    } else {
+      states.push(key);
+    }
+  };
   const attrs = part.attrs;
 
   if (stateRecord.iconOnly === true || attrs['data-icon-only'] !== undefined) {
-    states.add('icon-only');
+    add('icon-only');
   }
 
   if (stateRecord.open === true || attrs['aria-expanded'] === 'true') {
-    states.add('open');
+    add('open');
   } else if (stateRecord.open === false || attrs['aria-expanded'] === 'false') {
-    states.add('closed');
+    add('closed');
   }
 
   if (attrs['aria-checked'] === 'mixed' || stateRecord.indeterminate === true) {
-    states.add('indeterminate');
+    add('indeterminate');
   } else if (stateRecord.checked === true || attrs['aria-checked'] === 'true') {
-    states.add('checked');
+    add('checked');
   } else if (stateRecord.checked === false || attrs['aria-checked'] === 'false') {
-    states.add('unchecked');
+    add('unchecked');
   }
 
   if (
@@ -478,34 +506,34 @@ function deriveSkinStates(
     attrs['aria-selected'] === 'true' ||
     attrs['data-selected'] !== undefined
   ) {
-    states.add('selected');
+    add('selected');
   }
   if (stateRecord.pressed === true || attrs['aria-pressed'] === 'true') {
-    states.add('pressed');
+    add('pressed');
   }
   if (stateRecord.active === true) {
-    states.add('active');
+    add('active');
   }
   if (stateRecord.highlighted === true) {
-    states.add('highlighted');
+    add('highlighted');
   }
   if (stateRecord.readOnly === true || attrs['aria-readonly'] === 'true') {
-    states.add('readonly');
+    add('readonly');
   }
   if (stateRecord.invalid === true || attrs['aria-invalid'] === 'true') {
-    states.add('invalid');
+    add('invalid');
   }
   if (stateRecord.pending === true || stateRecord.busy === true || attrs['aria-busy'] === 'true') {
-    states.add('busy');
+    add('busy');
   }
   if (isFocused) {
-    states.add('focused');
+    add('focused');
   }
   if (stateRecord.disabled === true || attrs['aria-disabled'] === 'true') {
-    states.add('disabled');
+    add('disabled');
   }
 
-  return [...states];
+  return states ?? EMPTY_SKIN_STATES;
 }
 
 function wirePartEvents(

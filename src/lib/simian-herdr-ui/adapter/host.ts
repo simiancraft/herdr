@@ -108,14 +108,16 @@ export function createKitHost(): KitHost {
     ): PrimitiveInstance<Options, State, Api, Slots> => {
       const explicitId = options.id ?? 'default';
       const cacheKey = `${primitive.definitionName}:${explicitId}`;
+      const normalizedOptions =
+        options.id === explicitId ? options : { ...options, id: explicitId };
       const existing = instances.get(cacheKey) as
         | PrimitiveInstance<Options, State, Api, Slots>
         | undefined;
       if (existing !== undefined) {
-        existing.setOptions({ ...options, id: explicitId });
+        existing.setOptions(normalizedOptions);
         return existing;
       }
-      const created = primitive.create({ ...options, id: explicitId });
+      const created = primitive.create(normalizedOptions);
       instances.set(cacheKey, created as unknown as PrimitiveInstance);
       return created;
     },

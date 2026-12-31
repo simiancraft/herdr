@@ -527,6 +527,8 @@ export function makeFakeTextareaState(options?: {
 }
 
 export async function installKitStandin(): Promise<void> {
+  const metaMod = await import('../../../src/lib/simian-herdr-ui/adapter/meta.ts');
+  metaMod.enablePartMetaTracking(true);
   const mk = (kind: string) => (firstArg?: unknown) =>
     createNode(kind, typeof firstArg === 'string' ? firstArg : null);
   const noopHandle = () => ({

@@ -248,12 +248,16 @@ export function renderButton(
       })
     : null;
 
-  const spinnerEl = renderPart({
-    ...shared,
-    part: instance.part('spinner'),
-    container: 'row',
-    children: pendingMark !== null ? [pendingMark] : [],
-  });
+  const showSpinner =
+    (isPending && !hasLeading) || (!hasLeading && options.reservePendingSpace === true);
+  const spinnerEl = showSpinner
+    ? renderPart({
+        ...shared,
+        part: instance.part('spinner'),
+        container: 'row',
+        children: pendingMark !== null ? [pendingMark] : [],
+      })
+    : null;
 
   const leadingContent =
     isPending && hasLeading && pendingMark !== null
@@ -262,30 +266,37 @@ export function renderButton(
         (options.leadingIcon !== undefined
           ? svg(options.leadingIcon).size(iconSize)
           : options.leadingText));
-  const leadingEl = renderPart({
-    ...shared,
-    part: instance.part('leading'),
-    container: 'row',
-    children: leadingContent !== undefined ? [leadingContent] : [],
-  });
+  const leadingEl = hasLeading
+    ? renderPart({
+        ...shared,
+        part: instance.part('leading'),
+        container: 'row',
+        children: leadingContent !== undefined ? [leadingContent] : [],
+      })
+    : null;
 
-  const labelEl = renderPart({
-    ...shared,
-    part: instance.part('label'),
-    children: options.label !== undefined ? [options.label] : [],
-  });
+  const hasLabel = options.label !== undefined && options.label.length > 0;
+  const labelEl = hasLabel
+    ? renderPart({
+        ...shared,
+        part: instance.part('label'),
+        children: options.label !== undefined ? [options.label] : [],
+      })
+    : null;
 
   const trailingContent =
     options.trailingZone ??
     (options.trailingIcon !== undefined
       ? svg(options.trailingIcon).size(iconSize)
       : options.trailingText);
-  const trailingEl = renderPart({
-    ...shared,
-    part: instance.part('trailing'),
-    container: 'row',
-    children: trailingContent !== undefined ? [trailingContent] : [],
-  });
+  const trailingEl = hasTrailing
+    ? renderPart({
+        ...shared,
+        part: instance.part('trailing'),
+        container: 'row',
+        children: trailingContent !== undefined ? [trailingContent] : [],
+      })
+    : null;
 
   const rootEl = renderPart({
     ...shared,

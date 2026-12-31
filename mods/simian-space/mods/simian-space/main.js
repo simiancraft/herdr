@@ -8170,7 +8170,12 @@ function resolveKitTokens(explicitTheme) {
   }
   return resolved;
 }
+var AUDIT_CACHE = /* @__PURE__ */ new WeakMap();
 function auditKitTokens(tokens) {
+  const cached = AUDIT_CACHE.get(tokens);
+  if (cached !== void 0) {
+    return cached;
+  }
   const entries = Object.entries(tokens.colors);
   const invalidKeys = [];
   for (const [key, value] of entries) {
@@ -8178,11 +8183,13 @@ function auditKitTokens(tokens) {
       invalidKeys.push(key);
     }
   }
-  return {
+  const result = {
     ok: invalidKeys.length === 0,
     colorCount: entries.length,
     invalidKeys
   };
+  AUDIT_CACHE.set(tokens, result);
+  return result;
 }
 function simianSpaceTokens() {
   const t = resolveKitTokens({
@@ -16645,12 +16652,13 @@ function createKitHost() {
     use: (primitive, options) => {
       const explicitId = options.id ?? "default";
       const cacheKey = `${primitive.definitionName}:${explicitId}`;
+      const normalizedOptions = options.id === explicitId ? options : { ...options, id: explicitId };
       const existing = instances.get(cacheKey);
       if (existing !== void 0) {
-        existing.setOptions({ ...options, id: explicitId });
+        existing.setOptions(normalizedOptions);
         return existing;
       }
-      const created = primitive.create({ ...options, id: explicitId });
+      const created = primitive.create(normalizedOptions);
       instances.set(cacheKey, created);
       return created;
     },
@@ -16795,11 +16803,19 @@ function mergeSkinPartStyle(base, patch) {
   };
 }
 function resolvePartStyle(skin, tokens, query, fallbackSkin) {
+  const queryCache = getResolvedStyleCache(skin, tokens, fallbackSkin);
+  const stateMask = encodeSkinStateMask(query.states);
+  const cacheKey = `${query.component}\0${query.part}\0${query.variant ?? ""}\0${query.tone ?? ""}\0${query.density ?? ""}\0${query.size ?? ""}\0${stateMask}`;
+  const cached = queryCache.get(cacheKey);
+  if (cached !== void 0) {
+    return cached;
+  }
   const rule = findPartRule(skin, tokens, query.component, query.part) ?? (fallbackSkin !== void 0 ? findPartRule(fallbackSkin, tokens, query.component, query.part) : void 0) ?? findFallbackRule(skin, tokens, query.part) ?? (fallbackSkin !== void 0 ? findFallbackRule(fallbackSkin, tokens, query.part) : void 0);
   if (rule === void 0) {
-    return {};
+    queryCache.set(cacheKey, EMPTY_PART_STYLE);
+    return EMPTY_PART_STYLE;
   }
-  let acc = rule.base ?? {};
+  let acc = rule.base ?? EMPTY_PART_STYLE;
   if (query.density !== void 0 && rule.densities !== void 0) {
     acc = mergeSkinPartStyle(acc, rule.densities[query.density]);
   }
@@ -16815,8 +16831,8 @@ function resolvePartStyle(skin, tokens, query, fallbackSkin) {
   if (query.variant !== void 0 && query.tone !== void 0 && rule.compound !== void 0) {
     acc = mergeSkinPartStyle(acc, rule.compound[`${query.variant}:${query.tone}`]);
   }
-  const activeSet = toSkinStateSet(query.states);
-  if (activeSet.size > 0) {
+  if (stateMask !== 0) {
+    const activeSet = toSkinStateSet(query.states);
     for (const orderedState of SKIN_STATE_ORDER) {
       if (!activeSet.has(orderedState)) continue;
       if (rule.states !== void 0) {
@@ -16852,14 +16868,75 @@ function resolvePartStyle(skin, tokens, query, fallbackSkin) {
       };
     }
   }
+  queryCache.set(cacheKey, acc);
   return acc;
+}
+var EMPTY_PART_STYLE = {};
+var EMPTY_STATE_SET = /* @__PURE__ */ new Set();
+var STATE_BIT_BY_NAME = {
+  "icon-only": 1 << 0,
+  closed: 1 << 1,
+  open: 1 << 2,
+  unchecked: 1 << 3,
+  checked: 1 << 4,
+  indeterminate: 1 << 5,
+  selected: 1 << 6,
+  readonly: 1 << 7,
+  invalid: 1 << 8,
+  busy: 1 << 9,
+  highlighted: 1 << 10,
+  active: 1 << 11,
+  pressed: 1 << 12,
+  disabled: 1 << 13,
+  focused: 1 << 14
+};
+var PART_TABLE_CACHE = /* @__PURE__ */ new WeakMap();
+var FALLBACK_TABLE_CACHE = /* @__PURE__ */ new WeakMap();
+var NO_FALLBACK_SENTINEL = {};
+var RESOLVED_STYLE_CACHE = /* @__PURE__ */ new WeakMap();
+function encodeSkinStateMask(input) {
+  if (input === void 0) return 0;
+  let mask = 0;
+  if (Array.isArray(input)) {
+    for (let i = 0; i < input.length; i += 1) {
+      const key = input[i];
+      if (key !== void 0) {
+        mask |= STATE_BIT_BY_NAME[key] ?? 0;
+      }
+    }
+    return mask;
+  }
+  const setInput = input;
+  if (setInput.size === 0) return 0;
+  for (const key of setInput) {
+    mask |= STATE_BIT_BY_NAME[key] ?? 0;
+  }
+  return mask;
+}
+function getResolvedStyleCache(skin, tokens, fallbackSkin) {
+  let byTokens = RESOLVED_STYLE_CACHE.get(skin);
+  if (byTokens === void 0) {
+    byTokens = /* @__PURE__ */ new WeakMap();
+    RESOLVED_STYLE_CACHE.set(skin, byTokens);
+  }
+  let byFallback = byTokens.get(tokens);
+  if (byFallback === void 0) {
+    byFallback = /* @__PURE__ */ new WeakMap();
+    byTokens.set(tokens, byFallback);
+  }
+  const fbKey = fallbackSkin ?? NO_FALLBACK_SENTINEL;
+  let map = byFallback.get(fbKey);
+  if (map === void 0) {
+    map = /* @__PURE__ */ new Map();
+    byFallback.set(fbKey, map);
+  }
+  return map;
 }
 function toSkinStateSet(input) {
   if (input === void 0) return EMPTY_STATE_SET;
   if (input instanceof Set) return input;
   return input.length === 0 ? EMPTY_STATE_SET : new Set(input);
 }
-var EMPTY_STATE_SET = /* @__PURE__ */ new Set();
 function matchesCompoundStateRule(rule, activeSet, query) {
   if (rule.variant !== void 0 && rule.variant !== query.variant) return false;
   if (rule.tone !== void 0 && rule.tone !== query.tone) return false;
@@ -16876,15 +16953,37 @@ function matchesCompoundStateRule(rule, activeSet, query) {
   return true;
 }
 function findPartRule(skin, tokens, component, part) {
-  const factory = skin.components[component];
-  if (factory === void 0) return void 0;
-  const table2 = factory(tokens);
-  return table2[part];
+  let byTokens = PART_TABLE_CACHE.get(skin);
+  if (byTokens === void 0) {
+    byTokens = /* @__PURE__ */ new WeakMap();
+    PART_TABLE_CACHE.set(skin, byTokens);
+  }
+  let byComp = byTokens.get(tokens);
+  if (byComp === void 0) {
+    byComp = /* @__PURE__ */ new Map();
+    byTokens.set(tokens, byComp);
+  }
+  let table2 = byComp.get(component);
+  if (table2 === void 0) {
+    const factory = skin.components[component];
+    table2 = factory !== void 0 ? factory(tokens) : null;
+    byComp.set(component, table2);
+  }
+  return table2 !== null ? table2[part] : void 0;
 }
 function findFallbackRule(skin, tokens, part) {
   if (skin.fallback === void 0) return void 0;
-  const table2 = skin.fallback(tokens);
-  return table2[part];
+  let byTokens = FALLBACK_TABLE_CACHE.get(skin);
+  if (byTokens === void 0) {
+    byTokens = /* @__PURE__ */ new WeakMap();
+    FALLBACK_TABLE_CACHE.set(skin, byTokens);
+  }
+  let table2 = byTokens.get(tokens);
+  if (table2 === void 0) {
+    table2 = skin.fallback(tokens);
+    byTokens.set(tokens, table2);
+  }
+  return table2 !== null ? table2[part] : void 0;
 }
 
 // src/lib/simian-herdr-ui/skins/simian-space/shared.ts
@@ -35847,18 +35946,10 @@ function applySkinStyle(element2, style, partDomId, options) {
   applyTypography(element2, style);
   applyCursor(element2, style.cursor);
   if (style.hover !== void 0 && style.hover !== null) {
-    const hoverPatch = style.hover;
-    element2.hover((hoverEl) => {
-      applyInteractivePatch(hoverEl, hoverPatch);
-      return hoverEl;
-    });
+    element2.hover(getInteractivePatchCallback(style.hover));
   }
   if (style.active !== void 0 && style.active !== null) {
-    const activePatch = style.active;
-    element2.active((activeEl) => {
-      applyInteractivePatch(activeEl, activePatch);
-      return activeEl;
-    });
+    element2.active(getInteractivePatchCallback(style.active));
   }
   applyMotion(element2, style, options?.reducedMotion === true);
   applyVisualOverlays(element2, style, partDomId);
@@ -35920,26 +36011,24 @@ function applyBoxSpacing(el, style) {
   if (typeof style.padding === "number") {
     el.p(style.padding);
   } else if (style.padding !== void 0) {
-    applyEdges(style.padding, {
-      x: (v) => el.px(v),
-      y: (v) => el.py(v),
-      top: (v) => el.pt(v),
-      right: (v) => el.pr(v),
-      bottom: (v) => el.pb(v),
-      left: (v) => el.pl(v)
-    });
+    const p = style.padding;
+    if (p.x !== void 0) el.px(p.x);
+    if (p.y !== void 0) el.py(p.y);
+    if (p.top !== void 0) el.pt(p.top);
+    if (p.right !== void 0) el.pr(p.right);
+    if (p.bottom !== void 0) el.pb(p.bottom);
+    if (p.left !== void 0) el.pl(p.left);
   }
   if (typeof style.margin === "number") {
     el.m(style.margin);
   } else if (style.margin !== void 0) {
-    applyEdges(style.margin, {
-      x: (v) => el.mx(v),
-      y: (v) => el.my(v),
-      top: (v) => el.mt(v),
-      right: (v) => el.mr(v),
-      bottom: (v) => el.mb(v),
-      left: (v) => el.ml(v)
-    });
+    const m = style.margin;
+    if (m.x !== void 0) el.mx(m.x);
+    if (m.y !== void 0) el.my(m.y);
+    if (m.top !== void 0) el.mt(m.top);
+    if (m.right !== void 0) el.mr(m.right);
+    if (m.bottom !== void 0) el.mb(m.bottom);
+    if (m.left !== void 0) el.ml(m.left);
   }
   if (style.gap !== void 0) {
     el.gap(style.gap);
@@ -36011,14 +36100,12 @@ function applyBorderWidth(el, width) {
     return;
   }
   if (width !== void 0) {
-    applyEdges(width, {
-      x: (v) => el.border_x(v),
-      y: (v) => el.border_y(v),
-      top: (v) => el.border_t(v),
-      right: (v) => el.border_r(v),
-      bottom: (v) => el.border_b(v),
-      left: (v) => el.border_l(v)
-    });
+    if (width.x !== void 0) el.border_x(width.x);
+    if (width.y !== void 0) el.border_y(width.y);
+    if (width.top !== void 0) el.border_t(width.top);
+    if (width.right !== void 0) el.border_r(width.right);
+    if (width.bottom !== void 0) el.border_b(width.bottom);
+    if (width.left !== void 0) el.border_l(width.left);
   }
 }
 function applyRadius(el, style) {
@@ -36091,6 +36178,18 @@ function applyCursor(el, cursor) {
       el.cursor_not_allowed();
       return;
   }
+}
+var INTERACTIVE_PATCH_CALLBACKS = /* @__PURE__ */ new WeakMap();
+function getInteractivePatchCallback(patch) {
+  let fn = INTERACTIVE_PATCH_CALLBACKS.get(patch);
+  if (fn === void 0) {
+    fn = (el) => {
+      applyInteractivePatch(el, patch);
+      return el;
+    };
+    INTERACTIVE_PATCH_CALLBACKS.set(patch, fn);
+  }
+  return fn;
 }
 function applyInteractivePatch(el, patch) {
   if (patch.bg !== void 0) el.bg(patch.bg);
@@ -36384,17 +36483,13 @@ function tracePoints(builder, points, closed) {
     builder.close();
   }
 }
-function applyEdges(edges, writers) {
-  if (edges.x !== void 0) writers.x(edges.x);
-  if (edges.y !== void 0) writers.y(edges.y);
-  if (edges.top !== void 0) writers.top(edges.top);
-  if (edges.right !== void 0) writers.right(edges.right);
-  if (edges.bottom !== void 0) writers.bottom(edges.bottom);
-  if (edges.left !== void 0) writers.left(edges.left);
-}
 
 // src/lib/simian-herdr-ui/adapter/meta.ts
 var PART_META_MAP = /* @__PURE__ */ new WeakMap();
+var partMetaTrackingEnabled = false;
+function isPartMetaTrackingEnabled() {
+  return partMetaTrackingEnabled;
+}
 function attachPartMeta(element2, meta) {
   PART_META_MAP.set(element2, meta);
 }
@@ -36590,25 +36685,27 @@ function renderPart(options) {
       }
     }
   }
-  attachPartMeta(el, {
-    component: part.component,
-    instanceId: part.instanceId,
-    slot: part.slot,
-    dataSlot: part.dataSlot,
-    domId,
-    key: part.key,
-    role: part.role,
-    gpuiRole,
-    focusMode: part.focusMode,
-    tabIndex: resolvedTabOrder.tabIndex,
-    tabStop: resolvedTabOrder.tabStop,
-    focused: isFocused,
-    disabled: isSemanticallyDisabled,
-    attrs: part.attrs,
-    state: stateRecord,
-    skinStates,
-    handledKeys: part.handledKeys
-  });
+  if (isPartMetaTrackingEnabled()) {
+    attachPartMeta(el, {
+      component: part.component,
+      instanceId: part.instanceId,
+      slot: part.slot,
+      dataSlot: part.dataSlot,
+      domId,
+      key: part.key,
+      role: part.role,
+      gpuiRole,
+      focusMode: part.focusMode,
+      tabIndex: resolvedTabOrder.tabIndex,
+      tabStop: resolvedTabOrder.tabStop,
+      focused: isFocused,
+      disabled: isSemanticallyDisabled,
+      attrs: part.attrs,
+      state: stateRecord,
+      skinStates,
+      handledKeys: part.handledKeys
+    });
+  }
   return el;
 }
 function resolvePartDomId(part) {
@@ -36619,23 +36716,30 @@ function resolvePartDomId(part) {
   const base = part.slot === "root" ? part.instanceId : `${part.instanceId}-${part.slot}`;
   return part.key.length > 0 ? `${base}-${part.key}` : base;
 }
+var TAB_ORDER_NONE = { tabIndex: null, tabStop: false };
+var TAB_ORDER_ZERO = { tabIndex: 0, tabStop: true };
+var TAB_ORDER_MINUS_ONE = { tabIndex: -1, tabStop: false };
 function resolveTabOrder(part, explicitTabIndex, isNativeDisabled) {
   if (isNativeDisabled) {
-    return { tabIndex: null, tabStop: false };
+    return TAB_ORDER_NONE;
   }
   if (explicitTabIndex !== void 0) {
+    if (explicitTabIndex === 0) return TAB_ORDER_ZERO;
+    if (explicitTabIndex === -1) return TAB_ORDER_MINUS_ONE;
     return { tabIndex: explicitTabIndex, tabStop: explicitTabIndex >= 0 };
   }
   if (part.focusMode === "tab-stop") {
-    return { tabIndex: 0, tabStop: true };
+    return TAB_ORDER_ZERO;
   }
   if (part.focusMode === "roving") {
     const attrTab = part.attrs.tabindex;
-    const parsed = attrTab !== void 0 ? Number.parseInt(attrTab, 10) : 0;
+    if (attrTab === void 0 || attrTab === "0") return TAB_ORDER_ZERO;
+    if (attrTab === "-1") return TAB_ORDER_MINUS_ONE;
+    const parsed = Number.parseInt(attrTab, 10);
     const idx = Number.isNaN(parsed) ? 0 : parsed;
     return { tabIndex: idx, tabStop: idx >= 0 };
   }
-  return { tabIndex: null, tabStop: false };
+  return TAB_ORDER_NONE;
 }
 function applyAriaSemanticsToElement(el, part, isFocused, isDisabled) {
   const attrs = part.attrs;
@@ -36680,52 +36784,67 @@ function applyAriaSemanticsToElement(el, part, isFocused, isDisabled) {
     el.aria_active_descendant();
   }
 }
+var EMPTY_SKIN_STATES = [];
+function pushUniqueState(list, key) {
+  if (!list.includes(key)) {
+    list.push(key);
+  }
+}
 function deriveSkinStates(part, stateRecord, isFocused, extraStates) {
-  const states = new Set(extraStates ?? []);
+  let states = extraStates !== void 0 && extraStates.length > 0 ? [...extraStates] : null;
+  const add = (key) => {
+    if (states === null) {
+      states = [key];
+    } else if (extraStates !== void 0 && extraStates.length > 0) {
+      pushUniqueState(states, key);
+    } else {
+      states.push(key);
+    }
+  };
   const attrs = part.attrs;
   if (stateRecord.iconOnly === true || attrs["data-icon-only"] !== void 0) {
-    states.add("icon-only");
+    add("icon-only");
   }
   if (stateRecord.open === true || attrs["aria-expanded"] === "true") {
-    states.add("open");
+    add("open");
   } else if (stateRecord.open === false || attrs["aria-expanded"] === "false") {
-    states.add("closed");
+    add("closed");
   }
   if (attrs["aria-checked"] === "mixed" || stateRecord.indeterminate === true) {
-    states.add("indeterminate");
+    add("indeterminate");
   } else if (stateRecord.checked === true || attrs["aria-checked"] === "true") {
-    states.add("checked");
+    add("checked");
   } else if (stateRecord.checked === false || attrs["aria-checked"] === "false") {
-    states.add("unchecked");
+    add("unchecked");
   }
   if (stateRecord.selected === true || attrs["aria-selected"] === "true" || attrs["data-selected"] !== void 0) {
-    states.add("selected");
+    add("selected");
   }
   if (stateRecord.pressed === true || attrs["aria-pressed"] === "true") {
-    states.add("pressed");
+    add("pressed");
   }
   if (stateRecord.active === true) {
-    states.add("active");
+    add("active");
   }
   if (stateRecord.highlighted === true) {
-    states.add("highlighted");
+    add("highlighted");
   }
   if (stateRecord.readOnly === true || attrs["aria-readonly"] === "true") {
-    states.add("readonly");
+    add("readonly");
   }
   if (stateRecord.invalid === true || attrs["aria-invalid"] === "true") {
-    states.add("invalid");
+    add("invalid");
   }
   if (stateRecord.pending === true || stateRecord.busy === true || attrs["aria-busy"] === "true") {
-    states.add("busy");
+    add("busy");
   }
   if (isFocused) {
-    states.add("focused");
+    add("focused");
   }
   if (stateRecord.disabled === true || attrs["aria-disabled"] === "true") {
-    states.add("disabled");
+    add("disabled");
   }
-  return [...states];
+  return states ?? EMPTY_SKIN_STATES;
 }
 function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivation = false, windowDrag = false) {
   const needsKeyHandler = part.onKeyDown !== void 0 || part.hasPress && part.focusMode !== void 0;
@@ -37703,25 +37822,53 @@ function findUnmetSlotNeeds(role, slotShape) {
   }
   return unmet;
 }
+var EMPTY_AUDIT_ISSUES = [];
+var VALID_ROLE_AUDIT = {
+  notAllowed: EMPTY_AUDIT_ISSUES,
+  missing: EMPTY_AUDIT_ISSUES
+};
 function auditRoleAttributes(role, attrs) {
-  const notAllowed = [];
-  for (const [attrName, attrValue] of Object.entries(attrs)) {
-    if (attrValue === void 0) continue;
+  let notAllowed = null;
+  const isNameless = NAMELESS_SET.has(role);
+  for (const attrName in attrs) {
+    if (attrs[attrName] === void 0) continue;
     const allowedRoles = SUPPORT_MAP.get(attrName);
     if (allowedRoles !== void 0 && !allowedRoles.has(role)) {
+      if (notAllowed === null) notAllowed = [];
       notAllowed.push(attrName);
     }
-    if (NAMING_ATTRS.has(attrName) && NAMELESS_SET.has(role)) {
+    if (isNameless && NAMING_ATTRS.has(attrName)) {
+      if (notAllowed === null) notAllowed = [];
       notAllowed.push(attrName);
     }
   }
-  const requiredList = REQUIRED_MAP.get(role) ?? [];
-  const missing = requiredList.filter((reqAttr) => attrs[reqAttr] === void 0);
-  return { notAllowed, missing };
+  const requiredList = REQUIRED_MAP.get(role);
+  let missing = null;
+  if (requiredList !== void 0) {
+    for (let i = 0; i < requiredList.length; i += 1) {
+      const reqAttr = requiredList[i];
+      if (reqAttr !== void 0 && attrs[reqAttr] === void 0) {
+        if (missing === null) missing = [];
+        missing.push(reqAttr);
+      }
+    }
+  }
+  if (notAllowed === null && missing === null) {
+    return VALID_ROLE_AUDIT;
+  }
+  return {
+    notAllowed: notAllowed ?? EMPTY_AUDIT_ISSUES,
+    missing: missing ?? EMPTY_AUDIT_ISSUES
+  };
 }
 
 // src/lib/simian-herdr-ui/define-primitive.ts
 var DEFAULT_CONTROLLED_KEYS = ["open", "value", "checked"];
+var EMPTY_SLOT_PROPS = {};
+var EMPTY_ATTRS = {};
+var EMPTY_HANDLED_KEYS = [];
+var NOOP_PRESS = (_event) => {
+};
 var autoInstanceCounter = 0;
 function definePrimitive(definition) {
   const builtSlots = definition.slots(
@@ -37784,7 +37931,7 @@ function definePrimitive(definition) {
         return matches.sort((a, b) => a.order - b.order);
       },
       partProps: (slotName, key = "") => {
-        const found = registeredParts.get(`${slotName}:${key}`);
+        const found = registeredParts.get(key.length > 0 ? `${slotName}:${key}` : slotName);
         return found?.props;
       }
     };
@@ -37804,9 +37951,9 @@ function definePrimitive(definition) {
       if (slotDef === void 0) {
         throw new Error(`[${definition.name}] unknown slot "${slotName}"`);
       }
-      const props2 = rawProps ?? {};
-      const partKey = resolvePartKey(props2);
-      const mapKey = `${slotName}:${partKey}`;
+      const props2 = rawProps ?? EMPTY_SLOT_PROPS;
+      const partKey = rawProps !== void 0 ? resolvePartKey(props2) : "";
+      const mapKey = partKey.length > 0 ? `${slotName}:${partKey}` : slotName;
       const existing = registeredParts.get(mapKey);
       if (existing !== void 0) {
         existing.props = props2;
@@ -37828,9 +37975,9 @@ function definePrimitive(definition) {
         api
       };
       const isPresent = slotDef.present ? slotDef.present(snapshot, renderCtx) : true;
-      const computedPartState = slotDef.state ? slotDef.state(snapshot, renderCtx) : {};
-      const computedAttrs = slotDef.attrs ? slotDef.attrs(snapshot, renderCtx) : {};
-      if (slotDef.role !== void 0 && currentOptions.strict !== false) {
+      const computedPartState = slotDef.state ? slotDef.state(snapshot, renderCtx) : EMPTY_SLOT_PROPS;
+      const computedAttrs = slotDef.attrs ? slotDef.attrs(snapshot, renderCtx) : EMPTY_ATTRS;
+      if (isPresent && slotDef.role !== void 0 && currentOptions.strict !== false) {
         const audit = auditRoleAttributes(slotDef.role, computedAttrs);
         if (audit.notAllowed.length > 0 || audit.missing.length > 0) {
           const issues = [];
@@ -37847,7 +37994,37 @@ function definePrimitive(definition) {
       }
       const rawFocus = typeof slotDef.focus === "function" ? slotDef.focus(snapshot, renderCtx) : slotDef.focus;
       const resolvedFocusMode = typeof rawFocus === "string" ? rawFocus : void 0;
-      const resolvedKeys = typeof slotDef.keys === "function" ? slotDef.keys(snapshot) : Array.isArray(slotDef.keys) ? slotDef.keys : [];
+      const resolvedKeys = typeof slotDef.keys === "function" ? slotDef.keys(snapshot) : Array.isArray(slotDef.keys) ? slotDef.keys : EMPTY_HANDLED_KEYS;
+      const pressFn = typeof slotDef.press === "function" ? slotDef.press : void 0;
+      const onHandlers = slotDef.on;
+      const hasInteractiveCallbacks = isPresent && (pressFn !== void 0 || onHandlers !== void 0);
+      if (!hasInteractiveCallbacks) {
+        return {
+          component: definition.name,
+          instanceId,
+          slot: slotName,
+          dataSlot: computedSlotNames[slotName] ?? `${definition.name}-${slotName}`,
+          key: partKey,
+          role: slotDef.role,
+          present: isPresent,
+          focusMode: resolvedFocusMode,
+          handledKeys: resolvedKeys,
+          attrs: computedAttrs,
+          state: computedPartState,
+          props: props2,
+          hasPress: pressFn !== void 0,
+          press: NOOP_PRESS,
+          onKeyDown: void 0,
+          onKeyUp: void 0,
+          onPointerDown: void 0,
+          onPointerUp: void 0,
+          onPointerMove: void 0,
+          onHoverChange: void 0,
+          onWheel: void 0,
+          onFocus: void 0,
+          onBlur: void 0
+        };
+      }
       const makeEventCtx = () => ({
         id: instanceId,
         key: partKey,
@@ -37856,8 +38033,6 @@ function definePrimitive(definition) {
         api,
         store
       });
-      const pressFn = typeof slotDef.press === "function" ? slotDef.press : void 0;
-      const onHandlers = slotDef.on;
       return {
         component: definition.name,
         instanceId,
@@ -37872,9 +38047,9 @@ function definePrimitive(definition) {
         state: computedPartState,
         props: props2,
         hasPress: pressFn !== void 0,
-        press: (event) => {
-          pressFn?.(makeEventCtx(), event);
-        },
+        press: pressFn !== void 0 ? (event) => {
+          pressFn(makeEventCtx(), event);
+        } : NOOP_PRESS,
         onKeyDown: onHandlers?.keyDown ? (ev) => onHandlers.keyDown?.(ev, makeEventCtx()) : void 0,
         onKeyUp: onHandlers?.keyUp ? (ev) => onHandlers.keyUp?.(ev, makeEventCtx()) : void 0,
         onPointerDown: onHandlers?.pointerDown ? (ev) => onHandlers.pointerDown?.(ev, makeEventCtx()) : void 0,
@@ -37895,7 +38070,7 @@ function definePrimitive(definition) {
       getOptions: () => currentOptions,
       setOptions: (nextOptions) => {
         const previousOptions = currentOptions;
-        currentOptions = { ...nextOptions, id: instanceId };
+        currentOptions = nextOptions.id === instanceId ? nextOptions : { ...nextOptions, id: instanceId };
         if (currentOptions.strict !== false) {
           validateControlledTransition(
             definition.name,
@@ -38707,31 +38882,33 @@ function renderButton(context, options) {
     size: options.size,
     states: ["busy"]
   }) : null;
-  const spinnerEl = renderPart({
+  const showSpinner = isPending && !hasLeading || !hasLeading && options.reservePendingSpace === true;
+  const spinnerEl = showSpinner ? renderPart({
     ...shared,
     part: instance.part("spinner"),
     container: "row",
     children: pendingMark !== null ? [pendingMark] : []
-  });
+  }) : null;
   const leadingContent = isPending && hasLeading && pendingMark !== null ? pendingMark : options.leadingZone ?? (options.leadingIcon !== void 0 ? svg13(options.leadingIcon).size(iconSize) : options.leadingText);
-  const leadingEl = renderPart({
+  const leadingEl = hasLeading ? renderPart({
     ...shared,
     part: instance.part("leading"),
     container: "row",
     children: leadingContent !== void 0 ? [leadingContent] : []
-  });
-  const labelEl = renderPart({
+  }) : null;
+  const hasLabel = options.label !== void 0 && options.label.length > 0;
+  const labelEl = hasLabel ? renderPart({
     ...shared,
     part: instance.part("label"),
     children: options.label !== void 0 ? [options.label] : []
-  });
+  }) : null;
   const trailingContent = options.trailingZone ?? (options.trailingIcon !== void 0 ? svg13(options.trailingIcon).size(iconSize) : options.trailingText);
-  const trailingEl = renderPart({
+  const trailingEl = hasTrailing ? renderPart({
     ...shared,
     part: instance.part("trailing"),
     container: "row",
     children: trailingContent !== void 0 ? [trailingContent] : []
-  });
+  }) : null;
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
@@ -42545,7 +42722,14 @@ function scrollOffsetForIndex(metrics, index, currentScrollTop, viewportHeight) 
   }
   return Math.min(maxScroll, Math.max(0, currentScrollTop));
 }
+var CALENDAR_GRID_CACHE = /* @__PURE__ */ new Map();
+var MAX_CALENDAR_GRID_CACHE = 64;
 function buildCalendarMonthGrid(year, month) {
+  const cacheKey = `${year}-${month}`;
+  const cached = CALENDAR_GRID_CACHE.get(cacheKey);
+  if (cached !== void 0) {
+    return cached;
+  }
   const firstUtc = Date.UTC(year, month - 1, 1);
   const startDow = new Date(firstUtc).getUTCDay();
   const gridStartMs = firstUtc - startDow * 864e5;
@@ -42567,6 +42751,10 @@ function buildCalendarMonthGrid(year, month) {
     }
     weeks.push(row);
   }
+  if (CALENDAR_GRID_CACHE.size >= MAX_CALENDAR_GRID_CACHE) {
+    CALENDAR_GRID_CACHE.clear();
+  }
+  CALENDAR_GRID_CACHE.set(cacheKey, weeks);
   return weeks;
 }
 function stepCalendarMonth(year, month, deltaMonths) {
@@ -42995,10 +43183,13 @@ function renderCalendar(context, options) {
           container: "column",
           variant: cell.inCurrentMonth ? "in-month" : "outside",
           focused: focusedDay === cell.iso,
-          children: [
+          children: s.today !== null && s.today === cell.iso ? [
             String(cell.day),
-            renderPart({ ...shared, part: instance.part("todayMarker", { value: cell.iso }) })
-          ]
+            renderPart({
+              ...shared,
+              part: instance.part("todayMarker", { value: cell.iso })
+            })
+          ] : [String(cell.day)]
         })
       )
     })
@@ -70602,7 +70793,7 @@ function renderVirtualList(context, options) {
     container: "row",
     children: [
       options.headerLabel !== void 0 ? div162().child(options.headerLabel) : null,
-      div162().child(formatReadout(s, instance.api.getWindowMetrics()))
+      div162().child(formatReadout(s, computeHeaderWindowBounds(s)))
     ]
   });
   const viewportEl = renderPart({
@@ -70639,12 +70830,18 @@ function toSelOpts2(o, mode) {
 function posOr(n, fallback) {
   return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : fallback;
 }
+var KEY_INDEX_CACHE = /* @__PURE__ */ new WeakMap();
 function indexKeys(keys) {
+  const cached = KEY_INDEX_CACHE.get(keys);
+  if (cached !== void 0) {
+    return cached;
+  }
   const map = /* @__PURE__ */ new Map();
   for (let i = 0; i < keys.length; i += 1) {
     const k = keys[i];
     if (k !== void 0) map.set(k, i);
   }
+  KEY_INDEX_CACHE.set(keys, map);
   return map;
 }
 function pickHighlight(keys, keyToIndex, disabled, explicit, selected) {
@@ -70695,7 +70892,14 @@ function projectRow(s, props2) {
 function emptyRowPS(s) {
   return { selected: false, highlighted: false, active: false, disabled: s.disabled };
 }
+var ITEM_META_CACHE = /* @__PURE__ */ new WeakMap();
 function extractItemMeta(items, getKey, isDisabled) {
+  if (getKey === void 0 && isDisabled === void 0) {
+    const cached = ITEM_META_CACHE.get(items);
+    if (cached !== void 0) {
+      return cached;
+    }
+  }
   const itemKeys = [];
   const disabledKeys = [];
   for (let i = 0; i < items.length; i += 1) {
@@ -70706,7 +70910,11 @@ function extractItemMeta(items, getKey, isDisabled) {
     const dis = isDisabled !== void 0 ? isDisabled(item, i) : typeof item === "object" && item !== null && "disabled" in item && item.disabled === true;
     if (dis) disabledKeys.push(key);
   }
-  return { itemKeys, disabledKeys };
+  const result = { itemKeys, disabledKeys };
+  if (getKey === void 0 && isDisabled === void 0) {
+    ITEM_META_CACHE.set(items, result);
+  }
+  return result;
 }
 function normalizeSizes(sizes, count, fallback) {
   const last = sizes[sizes.length - 1] ?? fallback;
@@ -70719,12 +70927,33 @@ function collectRowStates(selected, highlighted, disabled) {
   if (disabled) out.push("disabled");
   return out;
 }
-function formatReadout(s, metrics) {
+function computeHeaderWindowBounds(s) {
+  const count = s.itemKeys.length;
+  if (count === 0) return { start: 0, end: 0 };
+  if (typeof s.itemSizes === "number") {
+    const extent = Math.max(1, s.itemSizes);
+    const viewportH = Math.max(1, s.viewportHeight);
+    const firstVisible = Math.min(count - 1, Math.floor(Math.max(0, s.scrollTop) / extent));
+    const lastVisible = Math.min(count, Math.ceil((Math.max(0, s.scrollTop) + viewportH) / extent));
+    const start = Math.max(0, firstVisible - s.overscan);
+    const end = Math.min(count, Math.max(start + 1, lastVisible + s.overscan));
+    return { start, end };
+  }
+  const full = computeVirtualWindow({
+    count,
+    itemSizes: s.itemSizes,
+    scrollTop: s.scrollTop,
+    viewportHeight: s.viewportHeight,
+    overscan: s.overscan
+  });
+  return { start: full.start, end: full.end };
+}
+function formatReadout(s, bounds) {
   const total = s.itemKeys.length;
   if (total === 0) return "0 items";
   const idx = s.highlightedKey !== null ? s.keyToIndex.get(s.highlightedKey) ?? -1 : -1;
   const pos = idx >= 0 ? `row ${idx + 1}/${total}` : `${total} items`;
-  return `${pos} · ${s.selectedKeys.length} selected · window ${metrics.start + 1}-${metrics.end}`;
+  return `${pos} · ${s.selectedKeys.length} selected · window ${bounds.start + 1}-${bounds.end}`;
 }
 
 // src/lib/simian-herdr-ui/components/virtual-list/scene.ts
@@ -70739,6 +70968,7 @@ var TELEMETRY_PROFILES = [
   { glyph: "!", tone: "danger", label: "CRC retry dispatched" }
 ];
 var cachedTelemetryItems = null;
+var cachedVariableRows = null;
 var VIRTUAL_LIST_CATALOGUE_ENTRY = {
   id: "virtual-list",
   title: "Virtual List",
@@ -70800,34 +71030,45 @@ var VIRTUAL_LIST_CATALOGUE_ENTRY = {
     }
   ]
 };
+function formatTwoDigits(n) {
+  return n < 10 ? `0${n}` : String(n);
+}
+function formatFiveDigits(n) {
+  if (n < 10) return `0000${n}`;
+  if (n < 100) return `000${n}`;
+  if (n < 1e3) return `00${n}`;
+  if (n < 1e4) return `0${n}`;
+  return String(n);
+}
 function getTelemetryLogItems() {
   if (cachedTelemetryItems !== null) return cachedTelemetryItems;
-  const rows = [];
+  const rows = new Array(TELEMETRY_COUNT);
   for (let i = 0; i < TELEMETRY_COUNT; i += 1) {
     const profile = TELEMETRY_PROFILES[i % TELEMETRY_PROFILES.length];
-    const seq = String(i + 1).padStart(5, "0");
+    const seq = formatFiveDigits(i + 1);
     const sec = i % 60;
     const min = Math.floor(i / 60) % 60;
     const hr = Math.floor(i / 3600) % 24;
-    const stamp = `${String(hr).padStart(2, "0")}:${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
-    rows.push({
+    const stamp = `${formatTwoDigits(hr)}:${formatTwoDigits(min)}:${formatTwoDigits(sec)}`;
+    rows[i] = {
       key: `log-${seq}`,
       title: `SEQ-${seq} ${profile?.label ?? "Telemetry entry"}`,
       glyph: profile?.glyph ?? "●",
       tone: profile?.tone ?? "neutral",
       meta: stamp
-    });
+    };
   }
   cachedTelemetryItems = rows;
   return rows;
 }
 function buildVariableEventRows() {
+  if (cachedVariableRows !== null) return cachedVariableRows;
   const items = [];
   const sizes = [];
   for (let i = 0; i < 40; i += 1) {
     const isTwoLine = i % 2 === 1;
     const profile = TELEMETRY_PROFILES[i % TELEMETRY_PROFILES.length];
-    const seq = String(i + 1).padStart(3, "0");
+    const seq = i + 1 < 10 ? `00${i + 1}` : i + 1 < 100 ? `0${i + 1}` : String(i + 1);
     items.push({
       key: `evt-${seq}`,
       title: `Event ${seq}: ${profile?.label ?? "Status update"}`,
@@ -70838,8 +71079,11 @@ function buildVariableEventRows() {
     });
     sizes.push(isTwoLine ? TWO_LINE_ROW_H : SINGLE_LINE_ROW_H);
   }
-  return { items, sizes };
+  cachedVariableRows = { items, sizes };
+  return cachedVariableRows;
 }
+getTelemetryLogItems();
+buildVariableEventRows();
 
 // src/lib/simian-herdr-ui/catalogue.ts
 var KIT_CATALOGUE = [
@@ -70981,9 +71225,87 @@ function detectKitchenSinkPlatform() {
   }
   return "headless";
 }
+function getCatalogueIndex(entries) {
+  const existing = CATALOGUE_INDEX_CACHE.get(entries);
+  if (existing !== void 0) {
+    return existing;
+  }
+  const built = buildCatalogueIndex(entries);
+  CATALOGUE_INDEX_CACHE.set(entries, built);
+  return built;
+}
+function resolveCatalogueJumpPillStyles(ctx) {
+  const env = resolveRenderEnvironment(ctx);
+  return {
+    rest: resolvePartStyle(
+      env.skin,
+      env.tokens,
+      {
+        component: "button",
+        part: "root",
+        variant: "subtle",
+        size: "sm",
+        density: env.density
+      },
+      NEUTRAL_SKIN
+    ),
+    selected: resolvePartStyle(
+      env.skin,
+      env.tokens,
+      {
+        component: "button",
+        part: "root",
+        variant: "subtle",
+        size: "sm",
+        density: env.density,
+        states: ["selected"]
+      },
+      NEUTRAL_SKIN
+    ),
+    reducedMotion: env.reducedMotion
+  };
+}
+function renderCatalogueJumpPill(options) {
+  const style = options.selected ? options.styles.selected : options.styles.rest;
+  const pill = h_flex106().id(options.id).role("button").tab_index(0).tab_stop(true).pressed(options.selected);
+  applySkinStyle(pill, style, options.id, { reducedMotion: options.styles.reducedMotion });
+  pill.child(options.label);
+  const onPress = options.onPress;
+  if (onPress !== void 0) {
+    pill.on_click((_ev, cx) => {
+      cx.stop_propagation();
+      options.host?.recordInteraction(options.id, "pointer");
+      onPress();
+      if (typeof cx.notify === "function") {
+        cx.notify();
+      }
+    });
+    pill.on_key_down((keyEv, cx) => {
+      const lower = keyEv.key.toLowerCase();
+      if (lower === "enter" || lower === "return" || lower === "space" || lower === " ") {
+        cx.stop_propagation();
+        if (keyEv.is_held !== true) {
+          options.host?.recordInteraction(options.id, "keyboard");
+          onPress();
+          if (typeof cx.notify === "function") {
+            cx.notify();
+          }
+        }
+      }
+    });
+  }
+  return pill;
+}
 function sliceCataloguePage(entries, category, selectedId, requestedPage, pageSize) {
-  const categoryEntries = category === "all" ? entries : entries.filter((entry) => entry.category === category);
-  const matching = selectedId === null ? categoryEntries : categoryEntries.filter((entry) => entry.id === selectedId);
+  const index = getCatalogueIndex(entries);
+  const categoryEntries = index.entriesByCategory[category];
+  let matching;
+  if (selectedId === null) {
+    matching = categoryEntries;
+  } else {
+    const found = index.entryById.get(selectedId);
+    matching = found !== void 0 && (category === "all" || found.category === category) ? [found] : [];
+  }
   const safeSize = Math.max(1, pageSize);
   const totalPages = Math.max(1, Math.ceil(matching.length / safeSize));
   const pageIndex = Math.min(Math.max(0, requestedPage), totalPages - 1);
@@ -70993,6 +71315,72 @@ function sliceCataloguePage(entries, category, selectedId, requestedPage, pageSi
     pageEntries: matching.slice(start, start + safeSize),
     pageIndex,
     totalPages
+  };
+}
+var CATALOGUE_INDEX_CACHE = /* @__PURE__ */ new WeakMap();
+function buildCatalogueIndex(entries) {
+  const buckets = {
+    basics: [],
+    "text-entry": [],
+    "layers-and-collections": [],
+    "canvas-and-charts": []
+  };
+  const entryById = /* @__PURE__ */ new Map();
+  const jumpLabelById = /* @__PURE__ */ new Map();
+  let totalScenes = 0;
+  for (const entry of entries) {
+    totalScenes += entry.scenes.length;
+    buckets[entry.category].push(entry);
+    entryById.set(entry.id, entry);
+    jumpLabelById.set(entry.id, `${entry.title} (${entry.scenes.length})`);
+  }
+  const categoryCounts = {
+    basics: buckets.basics.length,
+    "text-entry": buckets["text-entry"].length,
+    "layers-and-collections": buckets["layers-and-collections"].length,
+    "canvas-and-charts": buckets["canvas-and-charts"].length
+  };
+  const populatedCategories = KIT_COMPONENT_CATEGORIES.filter((cat) => categoryCounts[cat] > 0);
+  const entriesByCategory = {
+    all: entries,
+    basics: buckets.basics,
+    "text-entry": buckets["text-entry"],
+    "layers-and-collections": buckets["layers-and-collections"],
+    "canvas-and-charts": buckets["canvas-and-charts"]
+  };
+  const sortAlphabetical = (list) => [...list].sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }));
+  const alphabeticalEntriesByCategory = {
+    all: sortAlphabetical(entries),
+    basics: sortAlphabetical(buckets.basics),
+    "text-entry": sortAlphabetical(buckets["text-entry"]),
+    "layers-and-collections": sortAlphabetical(buckets["layers-and-collections"]),
+    "canvas-and-charts": sortAlphabetical(buckets["canvas-and-charts"])
+  };
+  const pageTitleCache = /* @__PURE__ */ new Map();
+  return {
+    totalScenes,
+    populatedCategories,
+    categoryCounts,
+    entriesByCategory,
+    alphabeticalEntriesByCategory,
+    entryById,
+    jumpLabelById,
+    getPageTitles: (category, pageSize) => {
+      const safeSize = Math.max(1, pageSize);
+      const key = `${category}:${safeSize}`;
+      const cached = pageTitleCache.get(key);
+      if (cached !== void 0) {
+        return cached;
+      }
+      const list = entriesByCategory[category];
+      const pages = Math.max(1, Math.ceil(list.length / safeSize));
+      const titles2 = Array.from(
+        { length: pages },
+        (_unused, idx) => list.slice(idx * safeSize, (idx + 1) * safeSize).map((e) => e.title).join(" · ")
+      );
+      pageTitleCache.set(key, titles2);
+      return titles2;
+    }
   };
 }
 
@@ -71076,9 +71464,8 @@ import { h_flex as h_flex109 } from "gpui-base";
 import { div as div166 } from "gpui-kit";
 function renderComponentsToolbar(props2) {
   const { ctx, tokens: t, entries, activeCategory, activeDensity } = props2;
-  const populatedCategories = KIT_COMPONENT_CATEGORIES.filter(
-    (cat) => entries.some((entry) => entry.category === cat)
-  );
+  const catalogueIndex = props2.catalogueIndex ?? getCatalogueIndex(entries);
+  const populatedCategories = catalogueIndex.populatedCategories;
   return h_flex109().id("components-toolbar").w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
     populatedCategories.length === 1 && activeCategory === "all" ? div166().text_color(t.colors.soft).text_size(t.fontSize.sm).child("Jump to component") : h_flex109().gap(t.space.s6).items_center().flex_wrap().child(
       renderButton(ctx, {
@@ -71091,7 +71478,7 @@ function renderComponentsToolbar(props2) {
       })
     ).children(
       populatedCategories.map((cat) => {
-        const count = entries.filter((entry) => entry.category === cat).length;
+        const count = catalogueIndex.categoryCounts[cat];
         return renderButton(ctx, {
           id: `components-cat-${cat}`,
           label: `${KIT_CATEGORY_LABELS[cat]} (${count})`,
@@ -71125,23 +71512,28 @@ function renderComponentsToolbar(props2) {
 }
 function renderComponentsJumpBar(props2) {
   const { ctx, tokens: t, categoryEntries, selectedId, onSelectComponent } = props2;
+  const pillStyles = resolveCatalogueJumpPillStyles(ctx);
+  const labelMap = props2.jumpLabelById;
+  const sortedEntries = labelMap !== void 0 ? categoryEntries : [...categoryEntries].sort(
+    (a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" })
+  );
   return h_flex109().id("components-jump-bar").w_full().gap(t.space.s6).items_center().flex_wrap().child(
-    renderButton(ctx, {
+    renderCatalogueJumpPill({
       id: "components-jump-paged",
-      label: `Paged view (${categoryEntries.length})`,
-      size: "sm",
-      variant: "subtle",
+      label: `Paged view (${sortedEntries.length})`,
       selected: selectedId === null,
+      styles: pillStyles,
+      host: ctx.host,
       onPress: onSelectComponent !== void 0 ? () => onSelectComponent(null) : void 0
     })
   ).children(
-    categoryEntries.map(
-      (entry) => renderButton(ctx, {
+    sortedEntries.map(
+      (entry) => renderCatalogueJumpPill({
         id: `components-jump-${entry.id}`,
-        label: `${entry.title} (${entry.scenes.length})`,
-        size: "sm",
-        variant: "subtle",
+        label: labelMap?.get(entry.id) ?? `${entry.title} (${entry.scenes.length})`,
         selected: selectedId === entry.id,
+        styles: pillStyles,
+        host: ctx.host,
         onPress: onSelectComponent !== void 0 ? () => onSelectComponent(entry.id) : void 0
       })
     )
@@ -71228,6 +71620,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     density: activeDensity,
     reducedMotion: baseEnv.reducedMotion
   };
+  const catalogueIndex = getCatalogueIndex(entries);
   const { categoryEntries, pageEntries, pageIndex, totalPages } = sliceCataloguePage(
     entries,
     activeCategory,
@@ -71235,8 +71628,9 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     requestedPage,
     pageSize
   );
-  const totalMatching = selectedId === null ? categoryEntries.length : categoryEntries.filter((entry) => entry.id === selectedId).length;
-  const totalScenes = entries.reduce((sum, entry) => sum + entry.scenes.length, 0);
+  const selectedEntry = selectedId !== null ? catalogueIndex.entryById.get(selectedId) : void 0;
+  const totalMatching = selectedId === null ? categoryEntries.length : selectedEntry !== void 0 && (activeCategory === "all" || selectedEntry.category === activeCategory) ? 1 : 0;
+  const totalScenes = catalogueIndex.totalScenes;
   const onSelectCategory = browserInstance !== null ? (cat) => browserInstance.api.setCategory(cat) : void 0;
   const onSelectComponent = browserInstance !== null ? (id) => browserInstance.api.setSelectedId(id) : void 0;
   const onPageChange = browserInstance !== null ? (page) => browserInstance.api.setPage(page) : void 0;
@@ -71246,10 +71640,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     tokens: baseEnv.tokens,
     pageIndex,
     totalPages,
-    pageTitles: Array.from(
-      { length: totalPages },
-      (_, i) => categoryEntries.slice(i * pageSize, (i + 1) * pageSize).map((entry) => entry.title).join(" · ")
-    ),
+    pageTitles: catalogueIndex.getPageTitles(activeCategory, pageSize),
     mountedCount: pageEntries.length,
     totalMatching,
     onPageChange
@@ -71279,6 +71670,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
       ctx,
       tokens: baseEnv.tokens,
       entries,
+      catalogueIndex,
       activeCategory,
       activeDensity,
       onSelectCategory,
@@ -71287,7 +71679,8 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props2) {
     jumpBarZone: renderComponentsJumpBar({
       ctx,
       tokens: baseEnv.tokens,
-      categoryEntries,
+      categoryEntries: catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
+      jumpLabelById: catalogueIndex.jumpLabelById,
       selectedId,
       onSelectComponent
     }),

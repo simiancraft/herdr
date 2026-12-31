@@ -412,6 +412,12 @@ export function findUnmetSlotNeeds(
   return unmet;
 }
 
+const EMPTY_AUDIT_ISSUES: readonly string[] = [];
+const VALID_ROLE_AUDIT: RoleAttrAudit = {
+  notAllowed: EMPTY_AUDIT_ISSUES,
+  missing: EMPTY_AUDIT_ISSUES,
+};
+
 /**
  * Checks at runtime whether the attributes returned by a slot's `attrs` match
  * the permitted and required WAI-ARIA attributes for `role`.
@@ -420,20 +426,40 @@ export function auditRoleAttributes(
   role: string,
   attrs: Readonly<Record<string, string | undefined>>,
 ): RoleAttrAudit {
-  const notAllowed: string[] = [];
-  for (const [attrName, attrValue] of Object.entries(attrs)) {
-    if (attrValue === undefined) continue;
+  let notAllowed: string[] | null = null;
+  const isNameless = NAMELESS_SET.has(role);
+  for (const attrName in attrs) {
+    if (attrs[attrName] === undefined) continue;
     const allowedRoles = SUPPORT_MAP.get(attrName);
     if (allowedRoles !== undefined && !allowedRoles.has(role)) {
+      if (notAllowed === null) notAllowed = [];
       notAllowed.push(attrName);
     }
-    if (NAMING_ATTRS.has(attrName) && NAMELESS_SET.has(role)) {
+    if (isNameless && NAMING_ATTRS.has(attrName)) {
+      if (notAllowed === null) notAllowed = [];
       notAllowed.push(attrName);
     }
   }
-  const requiredList = REQUIRED_MAP.get(role) ?? [];
-  const missing = requiredList.filter((reqAttr) => attrs[reqAttr] === undefined);
-  return { notAllowed, missing };
+
+  const requiredList = REQUIRED_MAP.get(role);
+  let missing: string[] | null = null;
+  if (requiredList !== undefined) {
+    for (let i = 0; i < requiredList.length; i += 1) {
+      const reqAttr = requiredList[i];
+      if (reqAttr !== undefined && attrs[reqAttr] === undefined) {
+        if (missing === null) missing = [];
+        missing.push(reqAttr);
+      }
+    }
+  }
+
+  if (notAllowed === null && missing === null) {
+    return VALID_ROLE_AUDIT;
+  }
+  return {
+    notAllowed: notAllowed ?? EMPTY_AUDIT_ISSUES,
+    missing: missing ?? EMPTY_AUDIT_ISSUES,
+  };
 }
 
 /**

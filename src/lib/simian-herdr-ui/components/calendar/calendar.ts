@@ -587,10 +587,16 @@ export function renderCalendar(
           container: 'column',
           variant: cell.inCurrentMonth ? 'in-month' : 'outside',
           focused: focusedDay === cell.iso,
-          children: [
-            String(cell.day),
-            renderPart({ ...shared, part: instance.part('todayMarker', { value: cell.iso }) }),
-          ],
+          children:
+            s.today !== null && s.today === cell.iso
+              ? [
+                  String(cell.day),
+                  renderPart({
+                    ...shared,
+                    part: instance.part('todayMarker', { value: cell.iso }),
+                  }),
+                ]
+              : [String(cell.day)],
         }),
       ),
     }),

@@ -9,9 +9,9 @@
  */
 
 import { h_flex, v_flex } from 'gpui-base';
-import { div, type NativeElement } from 'gpui-kit';
+import { type Context, div, type KeyEvent, type NativeElement } from 'gpui-kit';
 import { window as herdrWindow } from 'herdr';
-import { hasVectorPaintSupport } from './adapter/apply-skin.ts';
+import { applySkinStyle, hasVectorPaintSupport } from './adapter/apply-skin.ts';
 import type { KitHost } from './adapter/host.ts';
 import { type KitRenderContext, resolveRenderEnvironment } from './adapter/render-part.ts';
 import { KIT_CATALOGUE } from './catalogue.ts';
@@ -25,7 +25,13 @@ import {
   resolveEntrySkinStatus,
 } from './components/scene-types.ts';
 import { definePrimitive, type PrimitiveBaseOptions } from './define-primitive.ts';
-import type { KitDensity, KitSkin } from './skins/contract.ts';
+import {
+  type KitDensity,
+  type KitSkin,
+  resolvePartStyle,
+  type SkinPartStyle,
+} from './skins/contract.ts';
+import { NEUTRAL_SKIN } from './skins/neutral.ts';
 import { auditKitTokens, type KitTokens } from './skins/tokens.ts';
 
 export const DEFAULT_KITCHEN_SINK_PAGE_SIZE = 4;
@@ -98,6 +104,133 @@ export function detectKitchenSinkPlatform(): string {
   return 'headless';
 }
 
+export interface PrecomputedCatalogueIndex {
+  readonly totalScenes: number;
+  readonly populatedCategories: readonly KitComponentCategory[];
+  readonly categoryCounts: Readonly<Record<KitComponentCategory, number>>;
+  readonly entriesByCategory: Readonly<
+    Record<KitComponentCategory | 'all', readonly KitCatalogueEntry[]>
+  >;
+  readonly alphabeticalEntriesByCategory: Readonly<
+    Record<KitComponentCategory | 'all', readonly KitCatalogueEntry[]>
+  >;
+  readonly entryById: ReadonlyMap<string, KitCatalogueEntry>;
+  readonly jumpLabelById: ReadonlyMap<string, string>;
+  readonly getPageTitles: (
+    category: KitComponentCategory | 'all',
+    pageSize: number,
+  ) => readonly string[];
+}
+
+export interface CatalogueJumpPillStyleSet {
+  readonly rest: SkinPartStyle;
+  readonly selected: SkinPartStyle;
+  readonly reducedMotion: boolean;
+}
+
+/**
+ * Memoizes static catalogue groupings, scene counts, jump labels, and page hover
+ * titles per `entries` reference so no static structure is re-scanned on `notify()`.
+ */
+export function getCatalogueIndex(
+  entries: readonly KitCatalogueEntry[],
+): PrecomputedCatalogueIndex {
+  const existing = CATALOGUE_INDEX_CACHE.get(entries);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const built = buildCatalogueIndex(entries);
+  CATALOGUE_INDEX_CACHE.set(entries, built);
+  return built;
+}
+
+/**
+ * Resolves the `button` `subtle`/`sm` skin styles once per jump bar (`rest` and `selected`)
+ * so dozens of jump pills share two cached `SkinPartStyle` records per render.
+ */
+export function resolveCatalogueJumpPillStyles(ctx: KitRenderContext): CatalogueJumpPillStyleSet {
+  const env = resolveRenderEnvironment(ctx);
+  return {
+    rest: resolvePartStyle(
+      env.skin,
+      env.tokens,
+      {
+        component: 'button',
+        part: 'root',
+        variant: 'subtle',
+        size: 'sm',
+        density: env.density,
+      },
+      NEUTRAL_SKIN,
+    ),
+    selected: resolvePartStyle(
+      env.skin,
+      env.tokens,
+      {
+        component: 'button',
+        part: 'root',
+        variant: 'subtle',
+        size: 'sm',
+        density: env.density,
+        states: ['selected'],
+      },
+      NEUTRAL_SKIN,
+    ),
+    reducedMotion: env.reducedMotion,
+  };
+}
+
+/**
+ * Renders one lightweight, keyboard-focusable jump pill directly from a
+ * pre-resolved `CatalogueJumpPillStyleSet` without allocating a `PrimitiveInstance`.
+ */
+export function renderCatalogueJumpPill(options: {
+  readonly id: string;
+  readonly label: string;
+  readonly selected: boolean;
+  readonly styles: CatalogueJumpPillStyleSet;
+  readonly host?: KitHost | undefined;
+  readonly onPress?: (() => void) | undefined;
+}): NativeElement {
+  const style = options.selected ? options.styles.selected : options.styles.rest;
+  const pill = h_flex()
+    .id(options.id)
+    .role('button')
+    .tab_index(0)
+    .tab_stop(true)
+    .pressed(options.selected);
+
+  applySkinStyle(pill, style, options.id, { reducedMotion: options.styles.reducedMotion });
+  pill.child(options.label);
+
+  const onPress = options.onPress;
+  if (onPress !== undefined) {
+    pill.on_click((_ev, cx: Context) => {
+      cx.stop_propagation();
+      options.host?.recordInteraction(options.id, 'pointer');
+      onPress();
+      if (typeof cx.notify === 'function') {
+        cx.notify();
+      }
+    });
+    pill.on_key_down((keyEv: KeyEvent, cx: Context) => {
+      const lower = keyEv.key.toLowerCase();
+      if (lower === 'enter' || lower === 'return' || lower === 'space' || lower === ' ') {
+        cx.stop_propagation();
+        if (keyEv.is_held !== true) {
+          options.host?.recordInteraction(options.id, 'keyboard');
+          onPress();
+          if (typeof cx.notify === 'function') {
+            cx.notify();
+          }
+        }
+      }
+    });
+  }
+
+  return pill;
+}
+
 /**
  * Slices filtered catalogue entries into one bounded page so large catalogues
  * never mount all scenes simultaneously.
@@ -114,12 +247,16 @@ export function sliceCataloguePage(
   readonly pageIndex: number;
   readonly totalPages: number;
 } {
-  const categoryEntries =
-    category === 'all' ? entries : entries.filter((entry) => entry.category === category);
-  const matching =
-    selectedId === null
-      ? categoryEntries
-      : categoryEntries.filter((entry) => entry.id === selectedId);
+  const index = getCatalogueIndex(entries);
+  const categoryEntries = index.entriesByCategory[category];
+  let matching: readonly KitCatalogueEntry[];
+  if (selectedId === null) {
+    matching = categoryEntries;
+  } else {
+    const found = index.entryById.get(selectedId);
+    matching =
+      found !== undefined && (category === 'all' || found.category === category) ? [found] : [];
+  }
   const safeSize = Math.max(1, pageSize);
   const totalPages = Math.max(1, Math.ceil(matching.length / safeSize));
   const pageIndex = Math.min(Math.max(0, requestedPage), totalPages - 1);
@@ -194,7 +331,8 @@ export function renderKitchenSink(options?: KitchenSinkOptions): NativeElement {
       ? (nextDensity: KitDensity) => browserInstance.api.setDensity(nextDensity)
       : undefined);
 
-  const { categoryEntries, pageEntries, pageIndex, totalPages } = sliceCataloguePage(
+  const catalogueIndex = getCatalogueIndex(entries);
+  const { pageEntries, pageIndex, totalPages } = sliceCataloguePage(
     entries,
     activeCategory,
     selectedId,
@@ -202,7 +340,7 @@ export function renderKitchenSink(options?: KitchenSinkOptions): NativeElement {
     pageSize,
   );
 
-  const totalScenes = entries.reduce((sum, entry) => sum + entry.scenes.length, 0);
+  const totalScenes = catalogueIndex.totalScenes;
   const resolvedPlatform = options?.platformLabel ?? detectKitchenSinkPlatform();
 
   const pagerBar =
@@ -230,15 +368,105 @@ export function renderKitchenSink(options?: KitchenSinkOptions): NativeElement {
         ctx,
         t,
         entries,
+        catalogueIndex,
         activeCategory,
         activeDensity,
         handleSelectCategory,
         handleDensityChange,
       ),
     )
-    .child(renderFilterBar(ctx, t, categoryEntries, selectedId, handleSelectComponent))
+    .child(
+      renderFilterBar(
+        ctx,
+        t,
+        catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
+        catalogueIndex.jumpLabelById,
+        selectedId,
+        handleSelectComponent,
+      ),
+    )
     .when(pagerBar !== null, (el) => (pagerBar !== null ? el.child(pagerBar) : el))
     .children(pageEntries.map((entry) => renderCatalogueEntryCard(ctx, t, baseEnv.skin, entry)));
+}
+
+const CATALOGUE_INDEX_CACHE = new WeakMap<
+  readonly KitCatalogueEntry[],
+  PrecomputedCatalogueIndex
+>();
+
+function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): PrecomputedCatalogueIndex {
+  const buckets: Record<KitComponentCategory, KitCatalogueEntry[]> = {
+    basics: [],
+    'text-entry': [],
+    'layers-and-collections': [],
+    'canvas-and-charts': [],
+  };
+  const entryById = new Map<string, KitCatalogueEntry>();
+  const jumpLabelById = new Map<string, string>();
+  let totalScenes = 0;
+
+  for (const entry of entries) {
+    totalScenes += entry.scenes.length;
+    buckets[entry.category].push(entry);
+    entryById.set(entry.id, entry);
+    jumpLabelById.set(entry.id, `${entry.title} (${entry.scenes.length})`);
+  }
+
+  const categoryCounts: Record<KitComponentCategory, number> = {
+    basics: buckets.basics.length,
+    'text-entry': buckets['text-entry'].length,
+    'layers-and-collections': buckets['layers-and-collections'].length,
+    'canvas-and-charts': buckets['canvas-and-charts'].length,
+  };
+  const populatedCategories = KIT_COMPONENT_CATEGORIES.filter((cat) => categoryCounts[cat] > 0);
+  const entriesByCategory: Record<KitComponentCategory | 'all', readonly KitCatalogueEntry[]> = {
+    all: entries,
+    basics: buckets.basics,
+    'text-entry': buckets['text-entry'],
+    'layers-and-collections': buckets['layers-and-collections'],
+    'canvas-and-charts': buckets['canvas-and-charts'],
+  };
+  const sortAlphabetical = (list: readonly KitCatalogueEntry[]): readonly KitCatalogueEntry[] =>
+    [...list].sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }));
+  const alphabeticalEntriesByCategory: Record<
+    KitComponentCategory | 'all',
+    readonly KitCatalogueEntry[]
+  > = {
+    all: sortAlphabetical(entries),
+    basics: sortAlphabetical(buckets.basics),
+    'text-entry': sortAlphabetical(buckets['text-entry']),
+    'layers-and-collections': sortAlphabetical(buckets['layers-and-collections']),
+    'canvas-and-charts': sortAlphabetical(buckets['canvas-and-charts']),
+  };
+  const pageTitleCache = new Map<string, readonly string[]>();
+
+  return {
+    totalScenes,
+    populatedCategories,
+    categoryCounts,
+    entriesByCategory,
+    alphabeticalEntriesByCategory,
+    entryById,
+    jumpLabelById,
+    getPageTitles: (category, pageSize) => {
+      const safeSize = Math.max(1, pageSize);
+      const key = `${category}:${safeSize}`;
+      const cached = pageTitleCache.get(key);
+      if (cached !== undefined) {
+        return cached;
+      }
+      const list = entriesByCategory[category];
+      const pages = Math.max(1, Math.ceil(list.length / safeSize));
+      const titles = Array.from({ length: pages }, (_unused, idx) =>
+        list
+          .slice(idx * safeSize, (idx + 1) * safeSize)
+          .map((e) => e.title)
+          .join(' · '),
+      );
+      pageTitleCache.set(key, titles);
+      return titles;
+    },
+  };
 }
 
 function renderDiagnosticBanner(
@@ -310,14 +538,13 @@ function renderCategoryAndDensityBar(
   ctx: KitRenderContext,
   t: KitTokens,
   entries: readonly KitCatalogueEntry[],
+  catalogueIndex: PrecomputedCatalogueIndex,
   activeCategory: KitComponentCategory | 'all',
   activeDensity: KitDensity,
   onSelectCategory: ((category: KitComponentCategory | 'all') => void) | undefined,
   onDensityChange: ((density: KitDensity) => void) | undefined,
 ): NativeElement {
-  const populatedCategories = KIT_COMPONENT_CATEGORIES.filter((cat) =>
-    entries.some((entry) => entry.category === cat),
-  );
+  const populatedCategories = catalogueIndex.populatedCategories;
 
   return h_flex()
     .id('simian-kit-category-bar')
@@ -343,7 +570,7 @@ function renderCategoryAndDensityBar(
         )
         .children(
           populatedCategories.map((cat) => {
-            const count = entries.filter((entry) => entry.category === cat).length;
+            const count = catalogueIndex.categoryCounts[cat];
             return renderButton(ctx, {
               id: `simian-kit-cat-${cat}`,
               label: `${KIT_CATEGORY_LABELS[cat]} (${count})`,
@@ -384,9 +611,11 @@ function renderFilterBar(
   ctx: KitRenderContext,
   t: KitTokens,
   entries: readonly KitCatalogueEntry[],
+  jumpLabelById: ReadonlyMap<string, string>,
   selectedId: string | null,
   onSelect: ((componentId: string | null) => void) | undefined,
 ): NativeElement {
+  const pillStyles = resolveCatalogueJumpPillStyles(ctx);
   return h_flex()
     .id('simian-kit-filter-bar')
     .w_full()
@@ -394,23 +623,23 @@ function renderFilterBar(
     .items_center()
     .flex_wrap()
     .child(
-      renderButton(ctx, {
+      renderCatalogueJumpPill({
         id: 'simian-kit-filter-all',
         label: `Paged (${entries.length})`,
-        size: 'sm',
-        variant: 'subtle',
         selected: selectedId === null,
+        styles: pillStyles,
+        host: ctx.host,
         onPress: onSelect !== undefined ? () => onSelect(null) : undefined,
       }),
     )
     .children(
       entries.map((entry) =>
-        renderButton(ctx, {
+        renderCatalogueJumpPill({
           id: `simian-kit-filter-${entry.id}`,
-          label: `${entry.title} (${entry.scenes.length})`,
-          size: 'sm',
-          variant: 'subtle',
+          label: jumpLabelById.get(entry.id) ?? `${entry.title} (${entry.scenes.length})`,
           selected: selectedId === entry.id,
+          styles: pillStyles,
+          host: ctx.host,
           onPress: onSelect !== undefined ? () => onSelect(entry.id) : undefined,
         }),
       ),
