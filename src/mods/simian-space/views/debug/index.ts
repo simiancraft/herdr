@@ -1,4 +1,5 @@
 import { HEADING_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { type GalleryPage, renderIdentities } from './parts/identities.ts';
 /**
  * Chassis for the Debug screen: owns flat branching on `state.section` and wires
  * named zones into `debugScreenLayout`.
@@ -48,6 +49,7 @@ const DEFAULT_LIVE_TELEMETRY: LiveSphereTelemetry = {
 };
 
 export interface DebugTabProps {
+  readonly identityGallery?: GalleryPage | null;
   readonly t: UiTokens;
   readonly state: DebugScreenState;
   readonly svgPlanets?: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> | null;
@@ -126,17 +128,19 @@ function renderDebugHeader(
 ): NativeElement {
   const worldLabel = getSvgPlanetDefinition(state.svgWorld).label;
   const sectionNote =
-    state.section === 'svg-planet'
-      ? `${worldLabel} · ${state.svgWeatherMoving ? 'Rotating' : 'Still'} · ${state.svgGlowEnabled ? 'Glow on' : 'Glow off'}`
-      : state.section === 'live-sphere'
-        ? state.liveSphereCount > 1
-          ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps`
-          : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps`
-        : state.section === 'motion'
-          ? `Host-stacked orbital layers · ${state.moonCount} moons`
-          : state.section === 'turning'
-            ? `${worldLabel} · ${state.turningPlaying ? `Turning (${state.turningPeriodSec}s, depth ${state.turningPipelineDepth})` : 'Paused'} · ${state.svgGlowEnabled ? 'Glow on' : 'Glow off'}`
-            : `Load test · ${state.stressCount} bodies`;
+    state.section === 'identities'
+      ? 'Agent and provider identities'
+      : state.section === 'svg-planet'
+        ? `${worldLabel} · ${state.svgWeatherMoving ? 'Rotating' : 'Still'} · ${state.svgGlowEnabled ? 'Glow on' : 'Glow off'}`
+        : state.section === 'live-sphere'
+          ? state.liveSphereCount > 1
+            ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps`
+            : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps`
+          : state.section === 'motion'
+            ? `Host-stacked orbital layers · ${state.moonCount} moons`
+            : state.section === 'turning'
+              ? `${worldLabel} · ${state.turningPlaying ? `Turning (${state.turningPeriodSec}s, depth ${state.turningPipelineDepth})` : 'Paused'} · ${state.svgGlowEnabled ? 'Glow on' : 'Glow off'}`
+              : `Load test · ${state.stressCount} bodies`;
 
   return h_flex()
     .justify_between()
@@ -158,6 +162,7 @@ function renderDebugHeader(
 function renderDebugSection(props: DebugTabProps): NativeElement {
   const { t, state, bundle, error, stressSurfacePaths, reducedMotion, onDispatch } = props;
 
+  if (state.section === 'identities') return renderIdentities(props);
   if (state.section === 'svg-planet') {
     return renderDebugSvgPlanet({
       t,

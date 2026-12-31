@@ -127,6 +127,14 @@ function renderSectionRow(props: DebugControlsProps, chip: ChipBuilder): NativeE
               'True baked planet rotation with sliced baking and configurable pipeline depth',
             onSelect: (cx) => onDispatch({ type: 'set-section', section: 'turning' }, cx),
           },
+          {
+            id: 'debug-sec-identities',
+            label: '6. Identities',
+            size: 'sm',
+            selected: state.section === 'identities',
+            tooltip: 'Compare agents and providers at 96 and 32 px',
+            onSelect: (cx) => onDispatch({ type: 'set-section', section: 'identities' }, cx),
+          },
         ],
       }),
     )
