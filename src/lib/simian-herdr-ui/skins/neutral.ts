@@ -11,13 +11,20 @@ import {
   type KitSkin,
   type SkinFocusRingSpec,
 } from './contract.ts';
+import { buildNeutralAvatarSkin } from './neutral-avatar.ts';
 import { buildNeutralCheckboxSkin } from './neutral-checkbox.ts';
 import { buildNeutralCollapsibleSkin } from './neutral-collapsible.ts';
 import { buildNeutralMeterSkin } from './neutral-meter.ts';
+import { buildNeutralPaginationSkin } from './neutral-pagination.ts';
 import { buildNeutralProgressSkin } from './neutral-progress.ts';
+import { buildNeutralRadioSkin } from './neutral-radio.ts';
+import { buildNeutralRatingSkin } from './neutral-rating.ts';
+import { buildNeutralSegmentedControlSkin } from './neutral-segmented-control.ts';
 import { buildNeutralSeparatorSkin } from './neutral-separator.ts';
+import { buildNeutralSliderSkin } from './neutral-slider.ts';
 import { buildNeutralTabsSkin } from './neutral-tabs.ts';
 import { buildNeutralToggleSkin } from './neutral-toggle.ts';
+import { buildNeutralToolbarSkin } from './neutral-toolbar.ts';
 import type { KitTokens } from './tokens.ts';
 
 export const NEUTRAL_SKIN: KitSkin = defineSkin({
@@ -30,9 +37,16 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     progress: buildNeutralProgressSkin,
     toggle: buildNeutralToggleSkin,
     checkbox: buildNeutralCheckboxSkin,
+    radio: buildNeutralRadioSkin,
+    'segmented-control': buildNeutralSegmentedControlSkin,
     tabs: buildNeutralTabsSkin,
     separator: buildNeutralSeparatorSkin,
     collapsible: buildNeutralCollapsibleSkin,
+    slider: buildNeutralSliderSkin,
+    avatar: buildNeutralAvatarSkin,
+    rating: buildNeutralRatingSkin,
+    pagination: buildNeutralPaginationSkin,
+    toolbar: buildNeutralToolbarSkin,
   },
   fallback: buildNeutralFallbackSkin,
 });
