@@ -17,6 +17,7 @@ import { traffic } from './traffic.ts';
 export interface Mark extends Point {
   tooltip?: string;
   endpoint?: boolean;
+  hoveredEndpoint?: boolean;
   site: Site;
   radius: number;
   color: Color;
@@ -172,7 +173,7 @@ export class AtlasView {
             .rounded_full()
             .bg(source.status === 'blocked' ? t.blocked : color),
         );
-      if (selected || mark.endpoint)
+      if (selected || mark.hoveredEndpoint)
         box.child(
           div().absolute().inset_0().rounded_full().border(RULE.medium).border_color(t.cyan),
         );
@@ -217,9 +218,11 @@ export class AtlasView {
             ? 2
             : failures.has(m.site.key)
               ? 2.5
-              : m.site.target.kind === 'system'
-                ? 4
-                : 5;
+              : m.endpoint
+                ? 3
+                : m.site.target.kind === 'system'
+                  ? 4
+                  : 5;
     candidates.sort((a, b) => priority(a) - priority(b));
     for (const mark of candidates) {
       const { site, radius, x, y } = mark;
@@ -228,7 +231,7 @@ export class AtlasView {
       const selected = site.key === selectedKey;
       const failed = failures.has(site.key);
       if (
-        !(urgent || selected || failed) &&
+        !(urgent || selected || failed || mark.endpoint) &&
         site.target.kind === 'body' &&
         radius < 5 &&
         candidates.length > 40
@@ -376,15 +379,23 @@ function label(
     .justify_center()
     .bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate)
     .hover((s) => s.bg(t.hoverBg))
-    .border_t(urgent ? RULE.medium : RULE.hairline)
+    .border_t(urgent || mark.endpoint ? RULE.medium : RULE.hairline)
     .border_color(
-      urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : alpha(color, '88'),
+      mark.endpoint
+        ? t.cyan
+        : urgent
+          ? t.attentionBeacon
+          : selected
+            ? t.cyan
+            : failed
+              ? t.cardFlag
+              : alpha(color, '88'),
     )
     .px(SPACE.s6)
     .text_center()
     .truncate()
     .text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body)
-    .text_color(urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : t.text)
+    .text_color(urgent ? t.attentionBeacon : failed ? t.cardFlag : selected ? t.cyan : t.text)
     .child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name);
   const m = site.source;
   const failedHere = p.index.attention.byMachine.get(m.id) ?? 0;

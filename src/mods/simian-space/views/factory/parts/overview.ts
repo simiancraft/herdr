@@ -389,6 +389,7 @@ function factoryCard(
         valueLabel: line ? `${line.done} / ${total}` : 'Unknown',
       }),
     );
+    if (phases.length) body.child(text('Open cards by phase', SIZE.caption, t.textMuted));
     for (const [name, n, role] of phases) {
       const { label, key, icon } =
         role === 'decision'

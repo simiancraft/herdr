@@ -16,6 +16,7 @@ import {
   findById,
   importMod,
   installKitStandin,
+  lastCallArg,
   makeFakeContext,
   type RecordedNode,
 } from '../../kit-standin.ts';
@@ -127,6 +128,36 @@ describe('Universe atlas', () => {
     h.click('atlas-close');
     expect(h.props.selection).toEqual({ kind: 'none' });
   });
+  test('message edges follow both participants, preserve status ink, and expire with the line', () => {
+    const h = harness();
+    const { snapshot, index, t } = h.props;
+    const ink = t as Record<string, string>;
+    const msg = snapshot.exchanges[0];
+    const moon = index.bodyById.get('moon-schema');
+    if (!(msg && moon)) throw new Error('Missing message fixture');
+    snapshot.exchanges = [{ ...msg, fromId: moon.id, fromLabel: 'Schema Check' }];
+    function label(tree: RecordedNode, id: string) {
+      const node = findById(tree, `atlas-label-world/${id}`);
+      if (!node) throw new Error(id);
+      return node;
+    }
+    const root = h.draw();
+    const sender = label(root, moon.id);
+    expect(lastCallArg(sender, 'border_color')).toBe(ink.cyan);
+    expect(lastCallArg(sender, 'text_color')).toBe(ink.attentionBeacon);
+    expect(lastCallArg(label(root, msg.toId), 'border_color')).toBe(ink.cyan);
+    expect(lastCallArg(label(root, 'planet-arch'), 'border_color')).not.toBe(ink.cyan);
+    expect(findById(root, `traffic-${msg.id}`)?.tooltipText).toContain('1 message');
+    moon.status = 'error';
+    const failed = label(h.draw(), moon.id);
+    expect(lastCallArg(failed, 'border_color')).toBe(ink.cyan);
+    expect(lastCallArg(failed, 'text_color')).toBe(ink.cardFlag);
+    h.props.nowMs += 3600000;
+    const expired = h.draw();
+    expect(lastCallArg(label(expired, moon.id), 'border_color')).not.toBe(ink.cyan);
+    expect(lastCallArg(label(expired, msg.toId), 'border_color')).not.toBe(ink.cyan);
+  });
+
   test('a failed moon stays distinct from a question at overview scale', () => {
     const h = harness();
     const moon = h.props.index.bodyById.get('moon-schema');

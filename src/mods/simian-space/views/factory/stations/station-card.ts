@@ -1,4 +1,4 @@
-import { decisionLabel } from '../../../model/factory/totals.ts';
+import { stationCountLabel } from '../../../model/factory/totals.ts';
 /**
  * Station row and compact empty-station strip rendered inside a factory phase block.
  */
@@ -137,7 +137,9 @@ function renderStationIdentity(
 function renderStationMetrics(props: StationRowProps, isUnavailable: boolean): NativeElement {
   const { t, factory, fIdx, station, view, selectedCardId, familyCardIds, handlers } = props;
   const cards = view?.cards ?? [];
-  const split = station.role === 'decision' && cards.some((c) => c.trackerState !== 'open');
+  const split =
+    (station.role === 'decision' || station.role === 'parked') &&
+    cards.some((c) => c.trackerState !== 'open');
   const shown = split ? [] : (view?.shown ?? []);
   const remainder = view?.remainder ?? 0;
   const discrepancies = view?.discrepancies ?? 0;
@@ -184,7 +186,7 @@ function renderStationMetrics(props: StationRowProps, isUnavailable: boolean): N
                 ? t.text
                 : stationCountColor(t, station),
             )
-            .child(split ? decisionLabel(station, cards) : String(cards.length)),
+            .child(split ? stationCountLabel(station, cards) : String(cards.length)),
         ),
     );
 }

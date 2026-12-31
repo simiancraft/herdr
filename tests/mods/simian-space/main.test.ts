@@ -551,6 +551,7 @@ describe('SimianSpace main.ts integration behavior', () => {
         expect(lastCallArg(art, 'h')).toBe(116);
         expect(!!findById(art, `factory-retry-${id}`)).toBe(id === 'tidal-archive');
         expect(lastCallArg(body, 'flex_grow')).toBe(1);
+        expect(collectText(body)).toContain('Open cards by phase');
         expect(body.childNodes.at(-2)?.calls.some((c) => c.method === 'flex_1')).toBe(true);
         expect(collectText(body.childNodes.at(-1) as RecordedNode)).toContain('Open factory');
       }

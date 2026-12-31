@@ -29,9 +29,9 @@ export function openDecisions(stations: readonly Station[], cards: readonly Card
   return count;
 }
 
-export function decisionLabel(station: Station, cards: readonly Card[]) {
+export function stationCountLabel(station: Station, cards: readonly Card[]) {
   const count = station.cardIds.length;
-  const open = openDecisions([station], cards);
+  const open = cards.filter((c) => c.stationId === station.id && c.trackerState === 'open').length;
   return `${count} ${count === 1 ? 'card' : 'cards'}${count !== open ? ` · ${open} open` : ''}`;
 }
 

@@ -13,9 +13,9 @@ import {
   buildFactorySnapshot,
 } from '../../../../../src/mods/simian-space/model/factory/snapshot.ts';
 import {
-  decisionLabel,
   factoryTotals,
   overviewCounts,
+  stationCountLabel,
 } from '../../../../../src/mods/simian-space/model/factory/totals.ts';
 import { unmatchedReason } from '../../../../../src/mods/simian-space/model/format/card.ts';
 
@@ -140,7 +140,7 @@ test('only open decisions survive the transition from summary to full board', ()
   expect(overviewCounts(snapshot).review).toBe(1);
   const human = snapshot.stations.find((s) => s.role === 'decision' && s.cardIds.length);
   if (!human) throw new Error('Missing decision station');
-  expect(decisionLabel(human, snapshot.cards)).toBe('3 cards · 1 open');
+  expect(stationCountLabel(human, snapshot.cards)).toBe('3 cards · 1 open');
 });
 test('distinguish missing statuses and unknown columns in the same tray', () => {
   const note = unmatchedReason([

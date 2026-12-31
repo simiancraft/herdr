@@ -135,6 +135,8 @@ describe('Factory load states and board settings form', () => {
       if (!box) throw new Error(phase);
       expect(lastCallArg(box, 'border_color')).toBe(t.borderStrong);
     }
+    const parked = findById(root, 'station-P1') as RecordedNode;
+    expect(collectText(parked)).toContain('7 cards · 5 open');
     const header = findById(root, 'phase-header-phase-human') as RecordedNode;
     expect(collectText(header).join(' ')).toContain('5 to decide · 5 cards');
     const closed = render({
