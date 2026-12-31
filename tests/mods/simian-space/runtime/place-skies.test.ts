@@ -58,7 +58,7 @@ const { PlaceSkies } = await importMod<{
 afterEach(() => resetHerdrMock());
 const machine: SkyPlace = { kind: 'machine', id: 'north', siblings: ['north', 'south', 'east'] };
 
-test('neighbors differ on two axes, systems inherit hue, and overflow gets visible numbers', () => {
+test('neighbors differ on two axes, systems inherit hue, and overflow shifts the nebula without printing a number', () => {
   const peers = Array.from({ length: 16 }, (_, i) => String(i));
   for (const kind of ['machine', 'factory', 'system'] as const) {
     const siblings = kind === 'system' ? peers.slice(0, 3) : peers;
@@ -66,7 +66,7 @@ test('neighbors differ on two axes, systems inherit hue, and overflow gets visib
       const place = { kind, id, siblings, ...(kind === 'system' ? { parent: machine } : {}) };
       const recipe = placeRecipe(place);
       expect(placeRecipe({ ...place, siblings: [...siblings].reverse() })).toEqual(recipe);
-      expect(recipe.marker).toBeNull();
+      expect(recipe.offset).toBe(false);
       return recipe;
     });
     if (kind === 'system') recipes.push(placeRecipe(machine));
@@ -84,13 +84,15 @@ test('neighbors differ on two axes, systems inherit hue, and overflow gets visib
     }
   }
   const overflow = placeRecipe({ ...machine, siblings: peers });
-  expect(overflow.marker).not.toBeNull();
+  expect(overflow.offset).toBe(true);
   const before = getStarCatalogCallCount();
   const svg = makePlaceGas(overflow);
   expect(makePlaceGas(overflow)).toBe(svg);
   expect(getStarCatalogCallCount()).toBe(before);
+  expect(svg).not.toContain('translate(704 110)');
+  expect(svg).not.toEqual(makePlaceGas({ ...overflow, offset: false }));
   expect(svg).not.toMatch(/NaN|undefined|north/);
-  expect(skyFileName(overflow)).toMatch(/^sky-\d+-[0-9a-f]+-[0-9a-f]+\.svg$/);
+  expect(skyFileName(overflow)).toMatch(/^sky-3-[0-9a-f]+-[0-9a-f]+\.svg$/);
 });
 
 test('disk cache publishes complete files atomically, reuses hits, and retains sixteen skies', async () => {
@@ -207,7 +209,7 @@ test('a second destination retains the native blend while reduced motion clears 
   expect(notices).toBe(prior);
   skies.close();
 });
-test('new neighbors never change saved colors, quadrants, or overflow numbers after restart', () => {
+test('new neighbors never change saved colors, quadrants, or overflow skies after restart', () => {
   for (const kind of ['machine', 'factory', 'system'] as const) {
     const ids = ['red', 'blue', 'gold', 'green', 'silver', 'amber'];
     for (let count = 1; count <= ids.length; count++) {
@@ -240,7 +242,7 @@ test('keep departed slots until a new sibling needs the last one', () => {
   expect(placeRecipe(first, choices)).toEqual(initial);
   const full = ['second', 'third', 'fourth'];
   const newest = placeRecipe({ ...first, id: 'third', siblings: full }, choices);
-  expect(newest.marker).toBeNull();
+  expect(newest.offset).toBe(false);
   expect(newest.quadrant).toBe(initial.quadrant);
 });
 
@@ -249,14 +251,23 @@ test('recycle the lowest departed number without moving surviving systems', () =
   const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
   const sky = (id: string) =>
     placeRecipe({ kind: 'system', id, siblings: ids, parent: machine }, choices);
+  placeRecipe(machine, choices);
+  const parents = new Set(choices.keys());
   const stable = ids.map(sky);
-  expect(stable.map((s) => s.marker)).toEqual([null, null, null, 4, 5, 6]);
+  const allocations = () =>
+    [...choices]
+      .filter(([id]) => !parents.has(id))
+      .map(([, value]) => value)
+      .filter((value) => value >= 12)
+      .map((value) => Math.floor(value / 3))
+      .sort((a, b) => a - b);
+  expect(allocations()).toEqual([4, 5, 6]);
   for (let turn = 0; turn < 200; turn++) {
     const index = turn % 2 ? 3 : 4;
     const id = `new-${turn}`;
     ids[index] = id;
-    expect(sky(id).marker).toBe(index + 1);
     stable[index] = sky(id);
+    expect(allocations()).toEqual([4, 5, 6]);
     expect(ids.map(sky)).toEqual(stable);
     expect(choices.size).toBe(ids.length + new Set([...machine.siblings, machine.id]).size);
   }

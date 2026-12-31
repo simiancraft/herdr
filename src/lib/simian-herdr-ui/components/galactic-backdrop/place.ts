@@ -28,13 +28,13 @@ export function placeRecipe(place: SkyPlace, choices = new Map<string, number>()
     quadrant,
     orientation,
     density: 280 + (seed % 980),
-    marker: value < slots ? null : Math.floor(value / slots),
+    offset: value >= slots,
   };
 }
 
 export function skyFileName(recipe: PlaceSkyRecipe): string {
   const key = JSON.stringify(recipe);
-  return `sky-2-${hash(key).toString(16)}-${hash(key, 0x9747b28c).toString(16)}.svg`;
+  return `sky-3-${hash(key).toString(16)}-${hash(key, 0x9747b28c).toString(16)}.svg`;
 }
 
 function opaqueKey(value: string): string {
@@ -95,7 +95,7 @@ function allocate(
       choices.delete(old);
       retired.delete(slot);
     }
-    // A numbered overflow entry can reuse a visual slot, but never another place's number.
+    // Overflow reuses a quadrant, but retains a distinct allocation for stable recycling.
     if (best < 0) {
       while (numbers.has(nextNumber)) nextNumber++;
       const former = departed.get(nextNumber);
