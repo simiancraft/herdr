@@ -670,7 +670,7 @@ export function renderVirtualList<T = VirtualListItem>(
     container: 'row',
     children: [
       options.headerLabel !== undefined ? div().child(options.headerLabel) : null,
-      div().child(formatReadout(s, instance.api.getWindowMetrics())),
+      div().child(formatReadout(s, computeHeaderWindowBounds(s))),
     ],
   });
   const viewportEl = renderPart({
@@ -716,12 +716,19 @@ function posOr(n: number | undefined, fallback: number): number {
   return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-function indexKeys(keys: readonly string[]): Map<string, number> {
+const KEY_INDEX_CACHE = new WeakMap<readonly string[], ReadonlyMap<string, number>>();
+
+function indexKeys(keys: readonly string[]): ReadonlyMap<string, number> {
+  const cached = KEY_INDEX_CACHE.get(keys);
+  if (cached !== undefined) {
+    return cached;
+  }
   const map = new Map<string, number>();
   for (let i = 0; i < keys.length; i += 1) {
     const k = keys[i];
     if (k !== undefined) map.set(k, i);
   }
+  KEY_INDEX_CACHE.set(keys, map);
   return map;
 }
 
@@ -794,11 +801,22 @@ function emptyRowPS(s: VirtualListState): RowPS {
   return { selected: false, highlighted: false, active: false, disabled: s.disabled };
 }
 
+const ITEM_META_CACHE = new WeakMap<
+  readonly unknown[],
+  { readonly itemKeys: readonly string[]; readonly disabledKeys: readonly string[] }
+>();
+
 function extractItemMeta<T>(
   items: readonly T[],
   getKey: ((item: T, index: number) => string) | undefined,
   isDisabled: ((item: T, index: number) => boolean) | undefined,
-): { readonly itemKeys: string[]; readonly disabledKeys: string[] } {
+): { readonly itemKeys: readonly string[]; readonly disabledKeys: readonly string[] } {
+  if (getKey === undefined && isDisabled === undefined) {
+    const cached = ITEM_META_CACHE.get(items as readonly unknown[]);
+    if (cached !== undefined) {
+      return cached;
+    }
+  }
   const itemKeys: string[] = [];
   const disabledKeys: string[] = [];
   for (let i = 0; i < items.length; i += 1) {
@@ -823,7 +841,11 @@ function extractItemMeta<T>(
           (item as { disabled?: unknown }).disabled === true;
     if (dis) disabledKeys.push(key);
   }
-  return { itemKeys, disabledKeys };
+  const result = { itemKeys, disabledKeys };
+  if (getKey === undefined && isDisabled === undefined) {
+    ITEM_META_CACHE.set(items as readonly unknown[], result);
+  }
+  return result;
 }
 
 function normalizeSizes(sizes: readonly number[], count: number, fallback: number): number[] {
@@ -843,10 +865,38 @@ function collectRowStates(
   return out;
 }
 
-function formatReadout(s: VirtualListState, metrics: VirtualWindowMetrics): string {
+function computeHeaderWindowBounds(s: VirtualListState): {
+  readonly start: number;
+  readonly end: number;
+} {
+  const count = s.itemKeys.length;
+  if (count === 0) return { start: 0, end: 0 };
+  if (typeof s.itemSizes === 'number') {
+    const extent = Math.max(1, s.itemSizes);
+    const viewportH = Math.max(1, s.viewportHeight);
+    const firstVisible = Math.min(count - 1, Math.floor(Math.max(0, s.scrollTop) / extent));
+    const lastVisible = Math.min(count, Math.ceil((Math.max(0, s.scrollTop) + viewportH) / extent));
+    const start = Math.max(0, firstVisible - s.overscan);
+    const end = Math.min(count, Math.max(start + 1, lastVisible + s.overscan));
+    return { start, end };
+  }
+  const full = computeVirtualWindow({
+    count,
+    itemSizes: s.itemSizes,
+    scrollTop: s.scrollTop,
+    viewportHeight: s.viewportHeight,
+    overscan: s.overscan,
+  });
+  return { start: full.start, end: full.end };
+}
+
+function formatReadout(
+  s: VirtualListState,
+  bounds: { readonly start: number; readonly end: number },
+): string {
   const total = s.itemKeys.length;
   if (total === 0) return '0 items';
   const idx = s.highlightedKey !== null ? (s.keyToIndex.get(s.highlightedKey) ?? -1) : -1;
   const pos = idx >= 0 ? `row ${idx + 1}/${total}` : `${total} items`;
-  return `${pos} · ${s.selectedKeys.length} selected · window ${metrics.start + 1}-${metrics.end}`;
+  return `${pos} · ${s.selectedKeys.length} selected · window ${bounds.start + 1}-${bounds.end}`;
 }

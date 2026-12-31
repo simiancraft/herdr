@@ -354,6 +354,10 @@ export function mergeSkinPartStyle(
  * Resolves the concrete `SkinPartStyle` for `(component, part, states, variant, tone, density, size)`
  * against `skin` and `tokens`, falling back to `fallbackSkin` when `skin` does not
  * define a rule for the requested component or part.
+ *
+ * Memoizes both component part tables (`(skin, tokens) -> component -> ComponentSkinParts`)
+ * and resolved query styles (`(skin, tokens) -> queryKey -> SkinPartStyle`) so repeated
+ * controls resolve in O(1) without reconstructing skin factories on every frame.
  */
 export function resolvePartStyle(
   skin: KitSkin,
@@ -361,6 +365,14 @@ export function resolvePartStyle(
   query: SkinStyleQuery,
   fallbackSkin?: KitSkin,
 ): SkinPartStyle {
+  const queryCache = getResolvedStyleCache(skin, tokens, fallbackSkin);
+  const stateMask = encodeSkinStateMask(query.states);
+  const cacheKey = `${query.component}\0${query.part}\0${query.variant ?? ''}\0${query.tone ?? ''}\0${query.density ?? ''}\0${query.size ?? ''}\0${stateMask}`;
+  const cached = queryCache.get(cacheKey);
+  if (cached !== undefined) {
+    return cached;
+  }
+
   const rule =
     findPartRule(skin, tokens, query.component, query.part) ??
     (fallbackSkin !== undefined
@@ -370,10 +382,11 @@ export function resolvePartStyle(
     (fallbackSkin !== undefined ? findFallbackRule(fallbackSkin, tokens, query.part) : undefined);
 
   if (rule === undefined) {
-    return {};
+    queryCache.set(cacheKey, EMPTY_PART_STYLE);
+    return EMPTY_PART_STYLE;
   }
 
-  let acc: SkinPartStyle = rule.base ?? {};
+  let acc: SkinPartStyle = rule.base ?? EMPTY_PART_STYLE;
 
   if (query.density !== undefined && rule.densities !== undefined) {
     acc = mergeSkinPartStyle(acc, rule.densities[query.density]);
@@ -391,8 +404,8 @@ export function resolvePartStyle(
     acc = mergeSkinPartStyle(acc, rule.compound[`${query.variant}:${query.tone}`]);
   }
 
-  const activeSet = toSkinStateSet(query.states);
-  if (activeSet.size > 0) {
+  if (stateMask !== 0) {
+    const activeSet = toSkinStateSet(query.states);
     for (const orderedState of SKIN_STATE_ORDER) {
       if (!activeSet.has(orderedState)) continue;
       if (rule.states !== undefined) {
@@ -432,7 +445,85 @@ export function resolvePartStyle(
     }
   }
 
+  queryCache.set(cacheKey, acc);
   return acc;
+}
+
+const EMPTY_PART_STYLE: SkinPartStyle = {};
+const EMPTY_STATE_SET: ReadonlySet<SkinStateKey> = new Set<SkinStateKey>();
+const STATE_BIT_BY_NAME: Readonly<Record<SkinStateKey, number>> = {
+  'icon-only': 1 << 0,
+  closed: 1 << 1,
+  open: 1 << 2,
+  unchecked: 1 << 3,
+  checked: 1 << 4,
+  indeterminate: 1 << 5,
+  selected: 1 << 6,
+  readonly: 1 << 7,
+  invalid: 1 << 8,
+  busy: 1 << 9,
+  highlighted: 1 << 10,
+  active: 1 << 11,
+  pressed: 1 << 12,
+  disabled: 1 << 13,
+  focused: 1 << 14,
+};
+
+const PART_TABLE_CACHE = new WeakMap<
+  KitSkin,
+  WeakMap<KitTokens, Map<string, ComponentSkinParts | null>>
+>();
+const FALLBACK_TABLE_CACHE = new WeakMap<KitSkin, WeakMap<KitTokens, ComponentSkinParts | null>>();
+const NO_FALLBACK_SENTINEL: object = {};
+const RESOLVED_STYLE_CACHE = new WeakMap<
+  KitSkin,
+  WeakMap<KitTokens, WeakMap<object, Map<string, SkinPartStyle>>>
+>();
+
+function encodeSkinStateMask(
+  input: ReadonlySet<SkinStateKey> | readonly SkinStateKey[] | undefined,
+): number {
+  if (input === undefined) return 0;
+  let mask = 0;
+  if (Array.isArray(input)) {
+    for (let i = 0; i < input.length; i += 1) {
+      const key = input[i] as SkinStateKey | undefined;
+      if (key !== undefined) {
+        mask |= STATE_BIT_BY_NAME[key] ?? 0;
+      }
+    }
+    return mask;
+  }
+  const setInput = input as ReadonlySet<SkinStateKey>;
+  if (setInput.size === 0) return 0;
+  for (const key of setInput) {
+    mask |= STATE_BIT_BY_NAME[key] ?? 0;
+  }
+  return mask;
+}
+
+function getResolvedStyleCache(
+  skin: KitSkin,
+  tokens: KitTokens,
+  fallbackSkin: KitSkin | undefined,
+): Map<string, SkinPartStyle> {
+  let byTokens = RESOLVED_STYLE_CACHE.get(skin);
+  if (byTokens === undefined) {
+    byTokens = new WeakMap<KitTokens, WeakMap<object, Map<string, SkinPartStyle>>>();
+    RESOLVED_STYLE_CACHE.set(skin, byTokens);
+  }
+  let byFallback = byTokens.get(tokens);
+  if (byFallback === undefined) {
+    byFallback = new WeakMap<object, Map<string, SkinPartStyle>>();
+    byTokens.set(tokens, byFallback);
+  }
+  const fbKey: object = fallbackSkin ?? NO_FALLBACK_SENTINEL;
+  let map = byFallback.get(fbKey);
+  if (map === undefined) {
+    map = new Map<string, SkinPartStyle>();
+    byFallback.set(fbKey, map);
+  }
+  return map;
 }
 
 function toSkinStateSet(
@@ -444,8 +535,6 @@ function toSkinStateSet(
     ? EMPTY_STATE_SET
     : new Set<SkinStateKey>(input);
 }
-
-const EMPTY_STATE_SET: ReadonlySet<SkinStateKey> = new Set<SkinStateKey>();
 
 function matchesCompoundStateRule(
   rule: SkinCompoundStateRule,
@@ -473,10 +562,23 @@ function findPartRule(
   component: string,
   part: string,
 ): SkinPartRule | undefined {
-  const factory = skin.components[component];
-  if (factory === undefined) return undefined;
-  const table = factory(tokens);
-  return table[part];
+  let byTokens = PART_TABLE_CACHE.get(skin);
+  if (byTokens === undefined) {
+    byTokens = new WeakMap<KitTokens, Map<string, ComponentSkinParts | null>>();
+    PART_TABLE_CACHE.set(skin, byTokens);
+  }
+  let byComp = byTokens.get(tokens);
+  if (byComp === undefined) {
+    byComp = new Map<string, ComponentSkinParts | null>();
+    byTokens.set(tokens, byComp);
+  }
+  let table = byComp.get(component);
+  if (table === undefined) {
+    const factory = skin.components[component];
+    table = factory !== undefined ? factory(tokens) : null;
+    byComp.set(component, table);
+  }
+  return table !== null ? table[part] : undefined;
 }
 
 function findFallbackRule(
@@ -485,6 +587,15 @@ function findFallbackRule(
   part: string,
 ): SkinPartRule | undefined {
   if (skin.fallback === undefined) return undefined;
-  const table = skin.fallback(tokens);
-  return table[part];
+  let byTokens = FALLBACK_TABLE_CACHE.get(skin);
+  if (byTokens === undefined) {
+    byTokens = new WeakMap<KitTokens, ComponentSkinParts | null>();
+    FALLBACK_TABLE_CACHE.set(skin, byTokens);
+  }
+  let table = byTokens.get(tokens);
+  if (table === undefined) {
+    table = skin.fallback(tokens);
+    byTokens.set(tokens, table);
+  }
+  return table !== null ? table[part] : undefined;
 }

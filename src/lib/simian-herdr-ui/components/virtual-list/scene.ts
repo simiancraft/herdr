@@ -27,6 +27,10 @@ const TELEMETRY_PROFILES: ReadonlyArray<{
 ];
 
 let cachedTelemetryItems: readonly VirtualListItem[] | null = null;
+let cachedVariableRows: {
+  readonly items: readonly VirtualListItem[];
+  readonly sizes: readonly number[];
+} | null = null;
 
 export const VIRTUAL_LIST_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'virtual-list',
@@ -94,23 +98,35 @@ export const VIRTUAL_LIST_CATALOGUE_ENTRY: KitCatalogueEntry = {
   ],
 };
 
+function formatTwoDigits(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
+function formatFiveDigits(n: number): string {
+  if (n < 10) return `0000${n}`;
+  if (n < 100) return `000${n}`;
+  if (n < 1000) return `00${n}`;
+  if (n < 10000) return `0${n}`;
+  return String(n);
+}
+
 function getTelemetryLogItems(): readonly VirtualListItem[] {
   if (cachedTelemetryItems !== null) return cachedTelemetryItems;
-  const rows: VirtualListItem[] = [];
+  const rows: VirtualListItem[] = new Array(TELEMETRY_COUNT);
   for (let i = 0; i < TELEMETRY_COUNT; i += 1) {
     const profile = TELEMETRY_PROFILES[i % TELEMETRY_PROFILES.length];
-    const seq = String(i + 1).padStart(5, '0');
+    const seq = formatFiveDigits(i + 1);
     const sec = i % 60;
     const min = Math.floor(i / 60) % 60;
     const hr = Math.floor(i / 3600) % 24;
-    const stamp = `${String(hr).padStart(2, '0')}:${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
-    rows.push({
+    const stamp = `${formatTwoDigits(hr)}:${formatTwoDigits(min)}:${formatTwoDigits(sec)}`;
+    rows[i] = {
       key: `log-${seq}`,
       title: `SEQ-${seq} ${profile?.label ?? 'Telemetry entry'}`,
       glyph: profile?.glyph ?? '●',
       tone: profile?.tone ?? 'neutral',
       meta: stamp,
-    });
+    };
   }
   cachedTelemetryItems = rows;
   return rows;
@@ -120,12 +136,13 @@ function buildVariableEventRows(): {
   readonly items: readonly VirtualListItem[];
   readonly sizes: readonly number[];
 } {
+  if (cachedVariableRows !== null) return cachedVariableRows;
   const items: VirtualListItem[] = [];
   const sizes: number[] = [];
   for (let i = 0; i < 40; i += 1) {
     const isTwoLine = i % 2 === 1;
     const profile = TELEMETRY_PROFILES[i % TELEMETRY_PROFILES.length];
-    const seq = String(i + 1).padStart(3, '0');
+    const seq = i + 1 < 10 ? `00${i + 1}` : i + 1 < 100 ? `0${i + 1}` : String(i + 1);
     items.push({
       key: `evt-${seq}`,
       title: `Event ${seq}: ${profile?.label ?? 'Status update'}`,
@@ -138,5 +155,10 @@ function buildVariableEventRows(): {
     });
     sizes.push(isTwoLine ? TWO_LINE_ROW_H : SINGLE_LINE_ROW_H);
   }
-  return { items, sizes };
+  cachedVariableRows = { items, sizes };
+  return cachedVariableRows;
 }
+
+// Warm static catalogue fixture once at module evaluation so first-paint render stays O(visible rows).
+getTelemetryLogItems();
+buildVariableEventRows();

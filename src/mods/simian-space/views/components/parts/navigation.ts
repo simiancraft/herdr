@@ -10,10 +10,15 @@ import { renderButton } from '../../../../../lib/simian-herdr-ui/components/butt
 import { renderPagination } from '../../../../../lib/simian-herdr-ui/components/pagination/pagination.ts';
 import {
   KIT_CATEGORY_LABELS,
-  KIT_COMPONENT_CATEGORIES,
   type KitCatalogueEntry,
   type KitComponentCategory,
 } from '../../../../../lib/simian-herdr-ui/components/scene-types.ts';
+import {
+  getCatalogueIndex,
+  type PrecomputedCatalogueIndex,
+  renderCatalogueJumpPill,
+  resolveCatalogueJumpPillStyles,
+} from '../../../../../lib/simian-herdr-ui/kitchen-sink.ts';
 import type { KitDensity } from '../../../../../lib/simian-herdr-ui/skins/contract.ts';
 import type { KitTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 
@@ -21,6 +26,7 @@ export interface ComponentsToolbarProps {
   readonly ctx: KitRenderContext;
   readonly tokens: KitTokens;
   readonly entries: readonly KitCatalogueEntry[];
+  readonly catalogueIndex?: PrecomputedCatalogueIndex | undefined;
   readonly activeCategory: KitComponentCategory | 'all';
   readonly activeDensity: KitDensity;
   readonly onSelectCategory: ((category: KitComponentCategory | 'all') => void) | undefined;
@@ -31,6 +37,7 @@ export interface ComponentsJumpBarProps {
   readonly ctx: KitRenderContext;
   readonly tokens: KitTokens;
   readonly categoryEntries: readonly KitCatalogueEntry[];
+  readonly jumpLabelById?: ReadonlyMap<string, string> | undefined;
   readonly selectedId: string | null;
   readonly onSelectComponent: ((componentId: string | null) => void) | undefined;
 }
@@ -49,9 +56,8 @@ export interface ComponentsPaginationProps {
 /** Renders the kind filter tabs and the Regular/Compact density toggle. */
 export function renderComponentsToolbar(props: ComponentsToolbarProps): NativeElement {
   const { ctx, tokens: t, entries, activeCategory, activeDensity } = props;
-  const populatedCategories = KIT_COMPONENT_CATEGORIES.filter((cat) =>
-    entries.some((entry) => entry.category === cat),
-  );
+  const catalogueIndex = props.catalogueIndex ?? getCatalogueIndex(entries);
+  const populatedCategories = catalogueIndex.populatedCategories;
 
   return h_flex()
     .id('components-toolbar')
@@ -82,7 +88,7 @@ export function renderComponentsToolbar(props: ComponentsToolbarProps): NativeEl
             )
             .children(
               populatedCategories.map((cat) => {
-                const count = entries.filter((entry) => entry.category === cat).length;
+                const count = catalogueIndex.categoryCounts[cat];
                 return renderButton(ctx, {
                   id: `components-cat-${cat}`,
                   label: `${KIT_CATEGORY_LABELS[cat]} (${count})`,
@@ -128,9 +134,17 @@ export function renderComponentsToolbar(props: ComponentsToolbarProps): NativeEl
     );
 }
 
-/** Renders the direct jump-to-component pill bar for the active kind. */
+/** Renders the direct jump-to-component pill bar for the active kind in alphabetical title order. */
 export function renderComponentsJumpBar(props: ComponentsJumpBarProps): NativeElement {
   const { ctx, tokens: t, categoryEntries, selectedId, onSelectComponent } = props;
+  const pillStyles = resolveCatalogueJumpPillStyles(ctx);
+  const labelMap = props.jumpLabelById;
+  const sortedEntries =
+    labelMap !== undefined
+      ? categoryEntries
+      : [...categoryEntries].sort((a, b) =>
+          a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }),
+        );
 
   return h_flex()
     .id('components-jump-bar')
@@ -139,23 +153,23 @@ export function renderComponentsJumpBar(props: ComponentsJumpBarProps): NativeEl
     .items_center()
     .flex_wrap()
     .child(
-      renderButton(ctx, {
+      renderCatalogueJumpPill({
         id: 'components-jump-paged',
-        label: `Paged view (${categoryEntries.length})`,
-        size: 'sm',
-        variant: 'subtle',
+        label: `Paged view (${sortedEntries.length})`,
         selected: selectedId === null,
+        styles: pillStyles,
+        host: ctx.host,
         onPress: onSelectComponent !== undefined ? () => onSelectComponent(null) : undefined,
       }),
     )
     .children(
-      categoryEntries.map((entry) =>
-        renderButton(ctx, {
+      sortedEntries.map((entry) =>
+        renderCatalogueJumpPill({
           id: `components-jump-${entry.id}`,
-          label: `${entry.title} (${entry.scenes.length})`,
-          size: 'sm',
-          variant: 'subtle',
+          label: labelMap?.get(entry.id) ?? `${entry.title} (${entry.scenes.length})`,
           selected: selectedId === entry.id,
+          styles: pillStyles,
+          host: ctx.host,
           onPress: onSelectComponent !== undefined ? () => onSelectComponent(entry.id) : undefined,
         }),
       ),

@@ -32,6 +32,22 @@ export interface RenderedPartMeta {
 }
 
 const PART_META_MAP = new WeakMap<object, RenderedPartMeta>();
+let partMetaTrackingEnabled = false;
+
+/**
+ * Enables semantic part metadata retention on rendered elements (used by the
+ * headless tree driver and WAI-ARIA pattern inspector in tests).
+ */
+export function enablePartMetaTracking(enabled = true): void {
+  partMetaTrackingEnabled = enabled;
+}
+
+/**
+ * Reports whether semantic part metadata retention is currently active.
+ */
+export function isPartMetaTrackingEnabled(): boolean {
+  return partMetaTrackingEnabled;
+}
 
 /**
  * Associates semantic part metadata with a constructed host element.

@@ -365,12 +365,19 @@ export function resolveKitTokens(
   return resolved;
 }
 
+const AUDIT_CACHE = new WeakMap<KitTokens, KitTokenAudit>();
+
 /**
  * Verifies that every color role on `tokens` is a valid GPUI hex color string.
  * Surfaced on screen in the kitchen sink so cross-platform host theme issues
- * are immediately visible.
+ * are immediately visible. Memoized per `KitTokens` instance so diagnostic
+ * headers never re-scan 49 color roles on repeat frames.
  */
 export function auditKitTokens(tokens: KitTokens): KitTokenAudit {
+  const cached = AUDIT_CACHE.get(tokens);
+  if (cached !== undefined) {
+    return cached;
+  }
   const entries = Object.entries(tokens.colors);
   const invalidKeys: string[] = [];
   for (const [key, value] of entries) {
@@ -378,11 +385,13 @@ export function auditKitTokens(tokens: KitTokens): KitTokenAudit {
       invalidKeys.push(key);
     }
   }
-  return {
+  const result: KitTokenAudit = {
     ok: invalidKeys.length === 0,
     colorCount: entries.length,
     invalidKeys,
   };
+  AUDIT_CACHE.set(tokens, result);
+  return result;
 }
 
 /** A fixed night palette for the scene, independent of the host's editor colors. */

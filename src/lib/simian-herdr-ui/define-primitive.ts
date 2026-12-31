@@ -55,6 +55,10 @@ export type {
 };
 
 const DEFAULT_CONTROLLED_KEYS = ['open', 'value', 'checked'] as const;
+const EMPTY_SLOT_PROPS: Readonly<Record<string, unknown>> = {};
+const EMPTY_ATTRS: AttrMap = {};
+const EMPTY_HANDLED_KEYS: readonly HandledKey[] = [];
+const NOOP_PRESS = (_event?: KitPressEvent): void => {};
 let autoInstanceCounter = 0;
 
 /**
@@ -141,7 +145,7 @@ export function definePrimitive<
         return matches.sort((a, b) => a.order - b.order);
       },
       partProps: <P extends object = BaseSlotProps>(slotName: keyof Slots & string, key = '') => {
-        const found = registeredParts.get(`${slotName}:${key}`);
+        const found = registeredParts.get(key.length > 0 ? `${slotName}:${key}` : slotName);
         return found?.props as P | undefined;
       },
     };
@@ -171,9 +175,10 @@ export function definePrimitive<
         throw new Error(`[${definition.name}] unknown slot "${slotName}"`);
       }
 
-      const props = (rawProps ?? ({} as SlotPropsOf<Slots[S]>)) as SlotPropsOf<Slots[S]>;
-      const partKey = resolvePartKey(props as Record<string, unknown>);
-      const mapKey = `${slotName}:${partKey}`;
+      const props = (rawProps ?? EMPTY_SLOT_PROPS) as SlotPropsOf<Slots[S]>;
+      const partKey =
+        rawProps !== undefined ? resolvePartKey(props as Record<string, unknown>) : '';
+      const mapKey = partKey.length > 0 ? `${slotName}:${partKey}` : slotName;
 
       const existing = registeredParts.get(mapKey);
       if (existing !== undefined) {
@@ -200,10 +205,12 @@ export function definePrimitive<
       const isPresent = slotDef.present ? slotDef.present(snapshot, renderCtx) : true;
       const computedPartState = slotDef.state
         ? slotDef.state(snapshot, renderCtx)
-        : ({} as SlotPartStateOf<Slots[S]>);
-      const computedAttrs: AttrMap = slotDef.attrs ? slotDef.attrs(snapshot, renderCtx) : {};
+        : (EMPTY_SLOT_PROPS as unknown as SlotPartStateOf<Slots[S]>);
+      const computedAttrs: AttrMap = slotDef.attrs
+        ? slotDef.attrs(snapshot, renderCtx)
+        : EMPTY_ATTRS;
 
-      if (slotDef.role !== undefined && currentOptions.strict !== false) {
+      if (isPresent && slotDef.role !== undefined && currentOptions.strict !== false) {
         const audit = auditRoleAttributes(slotDef.role, computedAttrs);
         if (audit.notAllowed.length > 0 || audit.missing.length > 0) {
           const issues: string[] = [];
@@ -229,7 +236,40 @@ export function definePrimitive<
           ? slotDef.keys(snapshot)
           : Array.isArray(slotDef.keys)
             ? slotDef.keys
-            : [];
+            : EMPTY_HANDLED_KEYS;
+
+      const pressFn = typeof slotDef.press === 'function' ? slotDef.press : undefined;
+      const onHandlers = slotDef.on;
+      const hasInteractiveCallbacks =
+        isPresent && (pressFn !== undefined || onHandlers !== undefined);
+
+      if (!hasInteractiveCallbacks) {
+        return {
+          component: definition.name,
+          instanceId,
+          slot: slotName,
+          dataSlot: computedSlotNames[slotName] ?? `${definition.name}-${slotName}`,
+          key: partKey,
+          role: slotDef.role,
+          present: isPresent,
+          focusMode: resolvedFocusMode,
+          handledKeys: resolvedKeys,
+          attrs: computedAttrs,
+          state: computedPartState,
+          props,
+          hasPress: pressFn !== undefined,
+          press: NOOP_PRESS,
+          onKeyDown: undefined,
+          onKeyUp: undefined,
+          onPointerDown: undefined,
+          onPointerUp: undefined,
+          onPointerMove: undefined,
+          onHoverChange: undefined,
+          onWheel: undefined,
+          onFocus: undefined,
+          onBlur: undefined,
+        };
+      }
 
       const makeEventCtx = (): SlotEventContext<State, Api, SlotPropsOf<Slots[S]>> => ({
         id: instanceId,
@@ -239,9 +279,6 @@ export function definePrimitive<
         api,
         store,
       });
-
-      const pressFn = typeof slotDef.press === 'function' ? slotDef.press : undefined;
-      const onHandlers = slotDef.on;
 
       return {
         component: definition.name,
@@ -257,9 +294,12 @@ export function definePrimitive<
         state: computedPartState,
         props,
         hasPress: pressFn !== undefined,
-        press: (event?: KitPressEvent) => {
-          pressFn?.(makeEventCtx(), event);
-        },
+        press:
+          pressFn !== undefined
+            ? (event?: KitPressEvent) => {
+                pressFn(makeEventCtx(), event);
+              }
+            : NOOP_PRESS,
         onKeyDown: onHandlers?.keyDown
           ? (ev: KitKeyEvent) => onHandlers.keyDown?.(ev, makeEventCtx())
           : undefined,
@@ -295,7 +335,8 @@ export function definePrimitive<
       getOptions: () => currentOptions,
       setOptions: (nextOptions: Options) => {
         const previousOptions = currentOptions;
-        currentOptions = { ...nextOptions, id: instanceId };
+        currentOptions =
+          nextOptions.id === instanceId ? nextOptions : { ...nextOptions, id: instanceId };
         if (currentOptions.strict !== false) {
           validateControlledTransition(
             definition.name,

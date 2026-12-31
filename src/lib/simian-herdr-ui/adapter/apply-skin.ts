@@ -85,19 +85,11 @@ export function applySkinStyle(
   applyCursor(element, style.cursor);
 
   if (style.hover !== undefined && style.hover !== null) {
-    const hoverPatch = style.hover;
-    element.hover((hoverEl) => {
-      applyInteractivePatch(hoverEl, hoverPatch);
-      return hoverEl;
-    });
+    element.hover(getInteractivePatchCallback(style.hover));
   }
 
   if (style.active !== undefined && style.active !== null) {
-    const activePatch = style.active;
-    element.active((activeEl) => {
-      applyInteractivePatch(activeEl, activePatch);
-      return activeEl;
-    });
+    element.active(getInteractivePatchCallback(style.active));
   }
 
   applyMotion(element, style, options?.reducedMotion === true);
@@ -199,27 +191,25 @@ function applyBoxSpacing(el: NativeElement, style: SkinPartStyle): void {
   if (typeof style.padding === 'number') {
     el.p(style.padding);
   } else if (style.padding !== undefined) {
-    applyEdges(style.padding, {
-      x: (v) => el.px(v),
-      y: (v) => el.py(v),
-      top: (v) => el.pt(v),
-      right: (v) => el.pr(v),
-      bottom: (v) => el.pb(v),
-      left: (v) => el.pl(v),
-    });
+    const p = style.padding;
+    if (p.x !== undefined) el.px(p.x);
+    if (p.y !== undefined) el.py(p.y);
+    if (p.top !== undefined) el.pt(p.top);
+    if (p.right !== undefined) el.pr(p.right);
+    if (p.bottom !== undefined) el.pb(p.bottom);
+    if (p.left !== undefined) el.pl(p.left);
   }
 
   if (typeof style.margin === 'number') {
     el.m(style.margin);
   } else if (style.margin !== undefined) {
-    applyEdges(style.margin, {
-      x: (v) => el.mx(v),
-      y: (v) => el.my(v),
-      top: (v) => el.mt(v),
-      right: (v) => el.mr(v),
-      bottom: (v) => el.mb(v),
-      left: (v) => el.ml(v),
-    });
+    const m = style.margin;
+    if (m.x !== undefined) el.mx(m.x);
+    if (m.y !== undefined) el.my(m.y);
+    if (m.top !== undefined) el.mt(m.top);
+    if (m.right !== undefined) el.mr(m.right);
+    if (m.bottom !== undefined) el.mb(m.bottom);
+    if (m.left !== undefined) el.ml(m.left);
   }
 
   if (style.gap !== undefined) {
@@ -298,14 +288,12 @@ function applyBorderWidth(el: NativeElement, width: number | SkinBoxEdges | unde
     return;
   }
   if (width !== undefined) {
-    applyEdges(width, {
-      x: (v) => el.border_x(v),
-      y: (v) => el.border_y(v),
-      top: (v) => el.border_t(v),
-      right: (v) => el.border_r(v),
-      bottom: (v) => el.border_b(v),
-      left: (v) => el.border_l(v),
-    });
+    if (width.x !== undefined) el.border_x(width.x);
+    if (width.y !== undefined) el.border_y(width.y);
+    if (width.top !== undefined) el.border_t(width.top);
+    if (width.right !== undefined) el.border_r(width.right);
+    if (width.bottom !== undefined) el.border_b(width.bottom);
+    if (width.left !== undefined) el.border_l(width.left);
   }
 }
 
@@ -387,6 +375,25 @@ function applyCursor(
       el.cursor_not_allowed();
       return;
   }
+}
+
+const INTERACTIVE_PATCH_CALLBACKS = new WeakMap<
+  SkinInteractivePatch,
+  (el: NativeElement) => NativeElement
+>();
+
+function getInteractivePatchCallback(
+  patch: SkinInteractivePatch,
+): (el: NativeElement) => NativeElement {
+  let fn = INTERACTIVE_PATCH_CALLBACKS.get(patch);
+  if (fn === undefined) {
+    fn = (el: NativeElement) => {
+      applyInteractivePatch(el, patch);
+      return el;
+    };
+    INTERACTIVE_PATCH_CALLBACKS.set(patch, fn);
+  }
+  return fn;
 }
 
 function applyInteractivePatch(el: NativeElement, patch: SkinInteractivePatch): void {
@@ -737,23 +744,4 @@ function tracePoints(
   if (closed) {
     builder.close();
   }
-}
-
-function applyEdges(
-  edges: SkinBoxEdges,
-  writers: {
-    readonly x: (v: number) => void;
-    readonly y: (v: number) => void;
-    readonly top: (v: number) => void;
-    readonly right: (v: number) => void;
-    readonly bottom: (v: number) => void;
-    readonly left: (v: number) => void;
-  },
-): void {
-  if (edges.x !== undefined) writers.x(edges.x);
-  if (edges.y !== undefined) writers.y(edges.y);
-  if (edges.top !== undefined) writers.top(edges.top);
-  if (edges.right !== undefined) writers.right(edges.right);
-  if (edges.bottom !== undefined) writers.bottom(edges.bottom);
-  if (edges.left !== undefined) writers.left(edges.left);
 }

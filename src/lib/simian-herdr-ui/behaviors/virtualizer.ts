@@ -138,6 +138,9 @@ export function scrollOffsetForIndex(
   return Math.min(maxScroll, Math.max(0, currentScrollTop));
 }
 
+const CALENDAR_GRID_CACHE = new Map<string, readonly (readonly CalendarGridCell[])[]>();
+const MAX_CALENDAR_GRID_CACHE = 64;
+
 /**
  * Builds a deterministic 6-week × 7-day UTC calendar grid (Sunday-first) for `year` and 1-based `month`.
  */
@@ -145,6 +148,11 @@ export function buildCalendarMonthGrid(
   year: number,
   month: number,
 ): readonly (readonly CalendarGridCell[])[] {
+  const cacheKey = `${year}-${month}`;
+  const cached = CALENDAR_GRID_CACHE.get(cacheKey);
+  if (cached !== undefined) {
+    return cached;
+  }
   const firstUtc = Date.UTC(year, month - 1, 1);
   const startDow = new Date(firstUtc).getUTCDay();
   const gridStartMs = firstUtc - startDow * 86_400_000;
@@ -167,6 +175,10 @@ export function buildCalendarMonthGrid(
     }
     weeks.push(row);
   }
+  if (CALENDAR_GRID_CACHE.size >= MAX_CALENDAR_GRID_CACHE) {
+    CALENDAR_GRID_CACHE.clear();
+  }
+  CALENDAR_GRID_CACHE.set(cacheKey, weeks);
   return weeks;
 }
 

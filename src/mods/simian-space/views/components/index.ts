@@ -20,6 +20,7 @@ import type {
 } from '../../../../lib/simian-herdr-ui/components/scene-types.ts';
 import {
   DEFAULT_KITCHEN_SINK_PAGE_SIZE,
+  getCatalogueIndex,
   kitchenSinkBrowserPrimitive,
   sliceCataloguePage,
 } from '../../../../lib/simian-herdr-ui/kitchen-sink.ts';
@@ -125,6 +126,7 @@ function renderHydratedComponentsCatalogue(
     reducedMotion: baseEnv.reducedMotion,
   };
 
+  const catalogueIndex = getCatalogueIndex(entries);
   const { categoryEntries, pageEntries, pageIndex, totalPages } = sliceCataloguePage(
     entries,
     activeCategory,
@@ -132,11 +134,15 @@ function renderHydratedComponentsCatalogue(
     requestedPage,
     pageSize,
   );
+  const selectedEntry = selectedId !== null ? catalogueIndex.entryById.get(selectedId) : undefined;
   const totalMatching =
     selectedId === null
       ? categoryEntries.length
-      : categoryEntries.filter((entry) => entry.id === selectedId).length;
-  const totalScenes = entries.reduce((sum, entry) => sum + entry.scenes.length, 0);
+      : selectedEntry !== undefined &&
+          (activeCategory === 'all' || selectedEntry.category === activeCategory)
+        ? 1
+        : 0;
+  const totalScenes = catalogueIndex.totalScenes;
 
   const onSelectCategory =
     browserInstance !== null
@@ -160,12 +166,7 @@ function renderHydratedComponentsCatalogue(
           tokens: baseEnv.tokens,
           pageIndex,
           totalPages,
-          pageTitles: Array.from({ length: totalPages }, (_, i) =>
-            categoryEntries
-              .slice(i * pageSize, (i + 1) * pageSize)
-              .map((entry) => entry.title)
-              .join(' · '),
-          ),
+          pageTitles: catalogueIndex.getPageTitles(activeCategory, pageSize),
           mountedCount: pageEntries.length,
           totalMatching,
           onPageChange,
@@ -202,6 +203,7 @@ function renderHydratedComponentsCatalogue(
       ctx,
       tokens: baseEnv.tokens,
       entries,
+      catalogueIndex,
       activeCategory,
       activeDensity,
       onSelectCategory,
@@ -210,7 +212,8 @@ function renderHydratedComponentsCatalogue(
     jumpBarZone: renderComponentsJumpBar({
       ctx,
       tokens: baseEnv.tokens,
-      categoryEntries,
+      categoryEntries: catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
+      jumpLabelById: catalogueIndex.jumpLabelById,
       selectedId,
       onSelectComponent,
     }),

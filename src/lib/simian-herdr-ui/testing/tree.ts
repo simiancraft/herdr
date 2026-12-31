@@ -7,7 +7,7 @@
  */
 
 import { createKitHost, type KitHost } from '../adapter/host.ts';
-import { getPartMeta } from '../adapter/meta.ts';
+import { enablePartMetaTracking, getPartMeta } from '../adapter/meta.ts';
 import type { KitRenderContext } from '../adapter/render-part.ts';
 import type { KitDensity, KitSkin } from '../skins/contract.ts';
 import { NEUTRAL_SKIN } from '../skins/neutral.ts';
@@ -309,6 +309,7 @@ export function createTreeDriver(
   renderFn: (ctx: KitRenderContext) => unknown,
   options?: TreeDriverOptions,
 ): MountedTreeDriver {
+  enablePartMetaTracking(true);
   const host = options?.host ?? createKitHost();
   const ownsHost = options?.host === undefined;
   const tokens = options?.tokens ?? resolveKitTokens();

@@ -4,14 +4,26 @@ import {
   findById,
   installKitStandin,
   makeFakeContext,
+  measureRender,
   type RecordedNode,
 } from '../../kit-standin.ts';
 
 await installKitStandin();
 
 const { div } = await import('gpui-kit');
+const { getPartMeta } = await import('../../../../../src/lib/simian-herdr-ui/adapter/meta.ts');
 const { createKitHost } = await import('../../../../../src/lib/simian-herdr-ui/adapter/host.ts');
+const { KIT_CATALOGUE } = await import('../../../../../src/lib/simian-herdr-ui/catalogue.ts');
+const { DEFAULT_KITCHEN_SINK_PAGE_SIZE, kitchenSinkBrowserPrimitive } = await import(
+  '../../../../../src/lib/simian-herdr-ui/kitchen-sink.ts'
+);
 const { defineSkin } = await import('../../../../../src/lib/simian-herdr-ui/skins/contract.ts');
+const { SIMIAN_SPACE_SKIN } = await import(
+  '../../../../../src/lib/simian-herdr-ui/skins/simian-space/skin.ts'
+);
+const { simianSpaceTokens } = await import(
+  '../../../../../src/lib/simian-herdr-ui/skins/tokens.ts'
+);
 const { renderComponentsTab } = await import(
   '../../../../../src/mods/simian-space/views/components/index.ts'
 );
@@ -22,6 +34,14 @@ function clickNode(root: RecordedNode, id: string): void {
   if (node?.onClick) {
     node.onClick({ click_count: 1 }, makeFakeContext());
   }
+}
+
+function countRenderedSkinParts(node: RecordedNode): number {
+  let count = getPartMeta(node) !== undefined ? 1 : 0;
+  for (const child of node.childNodes) {
+    count += countRenderedSkinParts(child);
+  }
+  return count;
 }
 
 describe('views/components screen', () => {
@@ -154,6 +174,166 @@ describe('views/components screen', () => {
       expect(findById(textOnly, 'live-scene-1')).toBeNull();
     } finally {
       host.dispose();
+    }
+  });
+
+  test('enforces whole-tab element, host-call, wall-clock, and skin-memoization ceilings across the full catalogue', () => {
+    const tokens = simianSpaceTokens();
+    const host = createKitHost();
+    const totalPages = Math.ceil(KIT_CATALOGUE.length / DEFAULT_KITCHEN_SINK_PAGE_SIZE);
+    const viewport = { height: 240, overscan: 2 };
+
+    // Whole-tab budgets per page across the full live catalogue (including jump bar, pager, and 4 entry cards).
+    const WHOLE_TAB_ELEMENT_CEILING = 950;
+    const WHOLE_TAB_HOST_CALL_CEILING = 11_500;
+    const WHOLE_TAB_SKIN_PART_CEILING = 520;
+    const WHOLE_TAB_PAGE_WALL_CLOCK_CEILING_MS = 45;
+    const WHOLE_TAB_MEAN_WALL_CLOCK_CEILING_MS = 16;
+
+    try {
+      const browser = host.use(kitchenSinkBrowserPrimitive, { id: 'components-screen-browser' });
+
+      // Warm skin caches and retained primitives across all pages once, while verifying bounded per-page cost.
+      for (let page = 0; page < totalPages; page += 1) {
+        browser.api.setPage(page);
+        const cold = measureRender(
+          () =>
+            renderComponentsTab({
+              canvasWidth: 1280,
+              host,
+              skin: SIMIAN_SPACE_SKIN,
+              tokens,
+              reducedMotion: false,
+            }),
+          { virtualViewport: viewport },
+        );
+        expect(cold.elements).toBeLessThanOrEqual(WHOLE_TAB_ELEMENT_CEILING);
+        expect(cold.hostCalls).toBeLessThanOrEqual(WHOLE_TAB_HOST_CALL_CEILING);
+      }
+
+      // Jump pills must never allocate retained button PrimitiveInstances per catalogue entry.
+      expect(host.getInstance('button', 'components-jump-paged')).toBeUndefined();
+      expect(host.getInstance('button', 'components-jump-button')).toBeUndefined();
+
+      let totalWarmMs = 0;
+      for (let page = 0; page < totalPages; page += 1) {
+        browser.api.setPage(page);
+        const t0 = performance.now();
+        const warm = measureRender(
+          () =>
+            renderComponentsTab({
+              canvasWidth: 1280,
+              host,
+              skin: SIMIAN_SPACE_SKIN,
+              tokens,
+              reducedMotion: false,
+            }),
+          { virtualViewport: viewport },
+        );
+        const elapsedMs = performance.now() - t0;
+        totalWarmMs += elapsedMs;
+
+        expect(warm.elements).toBeLessThanOrEqual(WHOLE_TAB_ELEMENT_CEILING);
+        expect(warm.hostCalls).toBeLessThanOrEqual(WHOLE_TAB_HOST_CALL_CEILING);
+        expect(countRenderedSkinParts(warm.result as unknown as RecordedNode)).toBeLessThanOrEqual(
+          WHOLE_TAB_SKIN_PART_CEILING,
+        );
+        expect(elapsedMs).toBeLessThanOrEqual(WHOLE_TAB_PAGE_WALL_CLOCK_CEILING_MS);
+      }
+
+      expect(totalWarmMs / totalPages).toBeLessThanOrEqual(WHOLE_TAB_MEAN_WALL_CLOCK_CEILING_MS);
+
+      // Keyboard activation on lightweight jump pills works alongside pointer click.
+      browser.api.setPage(0);
+      const page1Tree = renderComponentsTab({
+        canvasWidth: 1280,
+        host,
+        skin: SIMIAN_SPACE_SKIN,
+        tokens,
+      }) as unknown as RecordedNode;
+      // Jump bar keeps Paged view first, sorts component jump tags alphabetically, and preserves existing page order.
+      const jumpBar = findById(page1Tree, 'components-jump-bar');
+      expect(jumpBar).not.toBeNull();
+      const jumpTexts = (jumpBar?.childNodes ?? []).map((child) => collectText(child).join(' '));
+      expect(jumpTexts[0]).toBe(`Paged view (${KIT_CATALOGUE.length})`);
+      const componentJumpLabels = jumpTexts.slice(1);
+      const expectedSortedLabels = [...KIT_CATALOGUE]
+        .sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }))
+        .map((entry) => `${entry.title} (${entry.scenes.length})`);
+      expect(componentJumpLabels).toEqual(expectedSortedLabels);
+
+      const entriesList = findById(page1Tree, 'components-entries-list');
+      const mountedPage1Ids = (entriesList?.childNodes ?? []).map((node) => node.idName);
+      expect(mountedPage1Ids).toEqual([
+        'components-entry-button',
+        'components-entry-switch',
+        'components-entry-accordion',
+        'components-entry-meter',
+      ]);
+
+      const jumpSwitch = findById(page1Tree, 'components-jump-switch');
+      expect(jumpSwitch).not.toBeNull();
+      jumpSwitch?.onKeyDown?.({ key: 'Enter', is_held: false }, makeFakeContext());
+      expect(browser.api.getState().selectedId).toBe('switch');
+    } finally {
+      host.dispose();
+    }
+
+    // Skin part factory memoization: component skin factory runs once per (skin, tokens), not once per button or frame.
+    let buttonFactoryCalls = 0;
+    const countedSkin = defineSkin({
+      name: 'counted-skin',
+      components: {
+        button: (t) => {
+          buttonFactoryCalls += 1;
+          return {
+            root: {
+              base: { bg: t.colors.plate, textColor: t.colors.foreground },
+              states: { selected: { bg: t.colors.selected } },
+            },
+          };
+        },
+      },
+    });
+
+    const scaleEntries = Array.from({ length: 100 }, (_unused, idx) => ({
+      id: `scale-comp-${idx + 1}`,
+      title: `Scale Component ${idx + 1}`,
+      category: 'basics' as const,
+      summary: `Synthetic scale entry ${idx + 1}`,
+      parts: ['root'],
+      scenes: [
+        {
+          id: `scale-scene-${idx + 1}`,
+          title: `Scene ${idx + 1}`,
+          description: 'Scale check',
+          render: () =>
+            div()
+              .id(`scale-mounted-${idx + 1}`)
+              .child(`Item ${idx + 1}`),
+        },
+      ],
+    }));
+
+    const scaleHost = createKitHost();
+    try {
+      for (const density of ['regular', 'compact', 'regular'] as const) {
+        const res = measureRender(() =>
+          renderComponentsTab({
+            host: scaleHost,
+            skin: countedSkin,
+            tokens,
+            entries: scaleEntries,
+            density,
+          }),
+        );
+        expect(res.elements).toBeLessThanOrEqual(WHOLE_TAB_ELEMENT_CEILING);
+        expect(res.hostCalls).toBeLessThanOrEqual(WHOLE_TAB_HOST_CALL_CEILING);
+        expect(findById(res.result as unknown as RecordedNode, 'scale-mounted-5')).toBeNull();
+      }
+      expect(buttonFactoryCalls).toBe(1);
+    } finally {
+      scaleHost.dispose();
     }
   });
 });
