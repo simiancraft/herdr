@@ -394,44 +394,61 @@ export function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult 
   };
 }
 
-export function buildSatelliteFactory(nowMs: number, kind: 'ember' | 'tidal'): Factory {
-  const cached = kind === 'tidal';
-  const id = cached ? 'tidal-archive' : 'ember-kiln';
+export function buildSatelliteFactory(
+  nowMs: number,
+  kind: 'ember' | 'tidal' | 'zephyr' | 'solstice',
+): Factory {
+  const spec = satelliteSpec(kind);
+  const { id, name, boardLabel, ageMins, cached, jobs, sites, doneCount } = spec;
   const repository = `example/${id}`;
-  const name = cached ? 'Tidal Archive' : 'Ember Kiln';
-  const refreshedAtMs = nowMs - (cached ? 120 : 4) * 60_000;
+  const refreshedAtMs = nowMs - ageMins * 60_000;
   const builder = createCardBuilder(refreshedAtMs, repository, `${id}-`);
-  const jobs = cached
-    ? [
-        'Remove propeller noise',
-        'Identify whale calls',
-        'Align hydrophone clocks',
-        'Map the reef boundary',
-      ]
-    : ['Inspect ceramic seams', 'Calibrate heat sensors', 'Measure shield erosion'];
-  const sites = cached
-    ? ['North trench', 'Reef shelf', 'South channel', 'Lagoon', 'Seamount', 'Deep basin']
-    : ['Bow', 'Port', 'Starboard', 'Stern'];
   for (const site of sites) {
     for (const job of jobs) {
       const i = builder.cards.length;
-      const review = cached && i < 2;
+      const review = (cached && i < 2) || (kind === 'zephyr' && i === 0);
+      const stationId = review
+        ? 'H1'
+        : kind === 'zephyr'
+          ? i % 3 === 0
+            ? 'A1'
+            : i % 3 === 1
+              ? 'D1'
+              : 'E1'
+          : kind === 'solstice'
+            ? i % 2 === 0
+              ? 'B1'
+              : 'F1'
+            : i % 3 === 0
+              ? 'A1'
+              : i % 3 === 1
+                ? 'B1'
+                : 'F3';
       builder.pushCard({
         title: `${site} · ${job}`,
-        kind: 'test',
+        kind: kind === 'zephyr' ? 'feature' : kind === 'solstice' ? 'refactor' : 'test',
         kindSource: 'label',
-        stationId: review ? 'H1' : i % 3 === 0 ? 'A1' : i % 3 === 1 ? 'B1' : 'F3',
+        stationId,
         flag: review ? 'decision' : null,
         placedMins: 10 + i * 3,
       });
     }
+  }
+  for (let d = 0; d < doneCount; d += 1) {
+    builder.pushCard({
+      title: `Completed validation #${d + 1}`,
+      kind: 'docs',
+      kindSource: 'title-prefix',
+      stationId: 'T1',
+      trackerState: 'closed',
+    });
   }
   const stations = buildStations(builder.cards);
   return {
     id,
     name,
     repository,
-    boardLabel: cached ? 'Deep ocean recordings' : 'Thermal shield trials',
+    boardLabel,
     blueprintVersion: 'burndown v2',
     blueprintMismatchNote: null,
     sourceLabel: 'Synthetic GitHub snapshot (read-only)',
@@ -450,6 +467,60 @@ export function buildSatelliteFactory(nowMs: number, kind: 'ember' | 'tidal'): F
     decisionCount: openDecisions(stations, builder.cards),
     discrepancyCount: 0,
   };
+}
+
+function satelliteSpec(kind: 'ember' | 'tidal' | 'zephyr' | 'solstice') {
+  switch (kind) {
+    case 'ember':
+      return {
+        id: 'ember-kiln',
+        name: 'Ember Kiln',
+        boardLabel: 'Thermal shield trials',
+        ageMins: 4,
+        cached: false,
+        doneCount: 0,
+        jobs: ['Inspect ceramic seams', 'Calibrate heat sensors', 'Measure shield erosion'],
+        sites: ['Bow', 'Port', 'Starboard', 'Stern'],
+      };
+    case 'tidal':
+      return {
+        id: 'tidal-archive',
+        name: 'Tidal Archive',
+        boardLabel: 'Deep ocean recordings',
+        ageMins: 120,
+        cached: true,
+        doneCount: 0,
+        jobs: [
+          'Remove propeller noise',
+          'Identify whale calls',
+          'Align hydrophone clocks',
+          'Map the reef boundary',
+        ],
+        sites: ['North trench', 'Reef shelf', 'South channel', 'Lagoon', 'Seamount', 'Deep basin'],
+      };
+    case 'zephyr':
+      return {
+        id: 'zephyr-foundry',
+        name: 'Zephyr Foundry',
+        boardLabel: 'Wind tunnel telemetry',
+        ageMins: 2,
+        cached: false,
+        doneCount: 6,
+        jobs: ['Balance rotor pitch', 'Sample wake pressure', 'Verify stall margin'],
+        sites: ['Bay A', 'Bay B', 'Bay C', 'Bay D', 'Bay E'],
+      };
+    case 'solstice':
+      return {
+        id: 'solstice-array',
+        name: 'Solstice Array',
+        boardLabel: 'Solar mirror alignment',
+        ageMins: 9,
+        cached: false,
+        doneCount: 10,
+        jobs: ['Track azimuth drift', 'Clean heliostat facet', 'Log flux density'],
+        sites: ['Ring 1', 'Ring 2', 'Ring 3'],
+      };
+  }
 }
 function createCardBuilder(nowMs: number, repository = DEMO_REPO, idPrefix = 'iss-'): CardBuilder {
   const mins = (m: number) => nowMs - m * 60_000;

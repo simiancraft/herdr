@@ -11,7 +11,15 @@ import {
   phaseDisplay,
 } from '../../../model/factory/activity.ts';
 import { activityChartOptions } from '../../../model/factory/activity-chart.ts';
-import { formatAgeAgo } from '../../../model/format/time.ts';
+import {
+  EMPTY_FACTORY_LOOKS,
+  FACTORY_LOOKS_DIR,
+  factorySkyPreviewFocus,
+  fitFactoryNameFontSize,
+  type ResolvedFactoryLook,
+  resolveFactoryLooksMap,
+} from '../../../model/factory/looks.ts';
+import { formatAgeAgo, formatFactoryRefreshAge } from '../../../model/format/time.ts';
 import type { Factory } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { segmentedProgress } from '../../../ui/progress.ts';
@@ -29,6 +37,16 @@ type Activity = ReturnType<typeof factoryActivity>;
 type Layout = ReturnType<typeof factoryLayout>;
 type Open = (id: string, cx: Context) => void;
 const tokens = simianSpaceTokens();
+const CLOSED_ISSUES_BAR_COLOR = tokens.colors.unknown;
+const CARD_NAME_SIZES = [
+  SIZE.titleMd,
+  SIZE.titleSm,
+  SIZE.titleXs,
+  SIZE.subhead,
+  SIZE.lead,
+  SIZE.body,
+] as const;
+const BAND_NAME_SIZES = [SIZE.subhead, SIZE.lead, SIZE.body, SIZE.compact, SIZE.caption] as const;
 
 export function renderFactoryOverview(
   t: UiTokens,
@@ -45,7 +63,14 @@ export function renderFactoryOverview(
   handle: ScrollHandle | null,
   hover: (inside: boolean) => void,
   detail: (height: number) => NativeElement,
+  looks?: ReadonlyMap<string, ResolvedFactoryLook>,
 ) {
+  const resolvedLooks =
+    looks ??
+    resolveFactoryLooksMap(
+      EMPTY_FACTORY_LOOKS,
+      factories.map((f) => f.id),
+    );
   const rows = factories.map((f) => factoryActivity(f, now));
   const hasHistory = rows.some((row) => row.history);
   const layout = factoryLayout(width, hasHistory ? height : 0, factories.length);
@@ -54,7 +79,16 @@ export function renderFactoryOverview(
     ...rows.flatMap((row) => (row.history ? [...row.history.merged, ...row.history.closed] : [])),
   );
   const charts = rows.map((row) =>
-    activityChart(t, row, layout, maximum, now, selected === row.factory.id, open),
+    activityChart(
+      t,
+      row,
+      layout,
+      maximum,
+      now,
+      selected === row.factory.id,
+      open,
+      resolvedLooks.get(row.factory.id),
+    ),
   );
   const gridWidth = layout.columns * layout.column + (layout.columns - 1) * SPACE.s8;
   const paged = rows.length > layout.columns;
@@ -105,11 +139,11 @@ export function renderFactoryOverview(
       );
     }
   } else title.child(div().flex_1());
-  if (gridWidth > (paged ? 930 : 520) && !layout.short && hasHistory) {
+  if (gridWidth > (paged ? 980 : 580) && !layout.short && hasHistory) {
     title
-      .child(text('Repositories · 14 days', SIZE.body, t.textMuted))
-      .child(text('■ Merged PRs', SIZE.body, tokens.colors.series1))
-      .child(text('■ Closed issues', SIZE.body, tokens.colors.series2));
+      .child(text('Repositories · 14 days ·', SIZE.body, t.textMuted))
+      .child(text("Merged PRs in the factory's color", SIZE.body, t.textMuted))
+      .child(text('■ Closed issues', SIZE.body, CLOSED_ISSUES_BAR_COLOR));
   }
   const band = v_flex()
     .id('factory-activity')
@@ -117,6 +151,7 @@ export function renderFactoryOverview(
     .w_full()
     .flex_none()
     .h(layout.bandHeight)
+    .bg(t.panelDenseBg)
     .px(SPACE.s12)
     .pt(SPACE.s8)
     .gap(SPACE.s6)
@@ -145,6 +180,10 @@ export function renderFactoryOverview(
   const heading = h_flex()
     .w(gridWidth)
     .flex_wrap()
+    .items_center()
+    .bg(t.panelDenseBg)
+    .px(SPACE.s10)
+    .py(SPACE.s6)
     .gap(SPACE.s12)
     .child(text('Production lines', SIZE.titleSm, t.text))
     .child(div().flex_1())
@@ -182,7 +221,17 @@ export function renderFactoryOverview(
         .gap(SPACE.s8)
         .children(
           group.map((row) =>
-            factoryCard(t, row, layout.column, skies?.get(row.factory.id), now, focus, open, retry),
+            factoryCard(
+              t,
+              row,
+              layout.column,
+              skies?.get(row.factory.id),
+              now,
+              focus,
+              open,
+              retry,
+              resolvedLooks.get(row.factory.id),
+            ),
           ),
         ),
     );
@@ -229,32 +278,59 @@ function activityChart(
   now: number,
   selected: boolean,
   open: Open,
+  look?: ResolvedFactoryLook,
 ) {
   const { factory: f, history } = row;
   const tight = layout.cardHeight < 230;
   const choose = (cx: Context) => open(f.id, cx);
+  const accent = (look?.hex ?? t.borderStrong) as Color;
+  const chartTokens = {
+    ...tokens,
+    colors: {
+      ...tokens.colors,
+      ...(look ? { series1: accent } : {}),
+      series2: CLOSED_ISSUES_BAR_COLOR,
+    },
+  };
+  const bandNameRoom = layout.column - 2 * SPACE.s8 - SPACE.s4 - (selected ? SPACE.s18 : SPACE.s0);
+  const bandNameSize = fitFactoryNameFontSize(f.name, bandNameRoom, BAND_NAME_SIZES);
+  const nameLine = h_flex()
+    .w_full()
+    .min_w(SPACE.s0)
+    .flex_none()
+    .items_center()
+    .gap(SPACE.s4)
+    .when(selected, (el) => el.child(text('▸', SIZE.subhead, t.cyan).flex_none()))
+    .child(
+      text(f.name, bandNameSize, t.text)
+        .min_w(SPACE.s0)
+        .truncate()
+        .border_b(RULE.accent)
+        .border_color(accent),
+    );
   const box = surface(
     t,
     `factory-activity-${f.id}`,
     layout.column,
-    selected ? t.cyan : t.borderStrong,
+    selected ? t.cyan : accent,
     choose,
   )
     .h(layout.cardHeight)
     .p(SPACE.s8)
-    .gap(tight ? SPACE.s2 : SPACE.s5)
+    .gap(tight ? SPACE.s2 : SPACE.s4)
+    .when(!selected, (el) => el.border_t(RULE.accent))
     .when(selected, (el) => el.bg(t.cyanFill).border_2())
+    .child(nameLine)
     .child(
-      text((selected ? '▸ ' : '') + f.name, SIZE.subhead, selected ? t.cyan : t.text).truncate(),
+      text(row.status, tight ? SIZE.titleXs : SIZE.titleMd, row.moving ? t.cyan : t.textMuted)
+        .flex_none()
+        .truncate(),
     )
     .child(
-      text(
-        row.status,
-        tight ? SIZE.titleXs : SIZE.titleMd,
-        row.moving ? t.cyan : t.textMuted,
-      ).truncate(),
-    )
-    .child(text(row.reason, f.staleError ? SIZE.caption : SIZE.body, t.textMuted).truncate());
+      text(row.reason, f.staleError ? SIZE.caption : SIZE.body, t.textMuted)
+        .flex_none()
+        .truncate(),
+    );
   if (layout.short) return box;
   if (!history)
     return box.child(
@@ -268,22 +344,28 @@ function activityChart(
   const sum = (list: number[]) => String(list.reduce((a, b) => a + b, 0));
   const totals = h_flex()
     .w_full()
+    .flex_none()
+    .items_center()
     .gap(SPACE.s5)
-    .child(text(sum(history.merged), tight ? SIZE.body : SIZE.titleMd, tokens.colors.series1))
+    .child(div().w(CONTROL.swatchSize).h(CONTROL.swatchSize).flex_none().bg(accent))
+    .child(text(sum(history.merged), tight ? SIZE.body : SIZE.titleMd, t.text))
     .child(text('PRs', SIZE.caption, t.textMuted))
     .child(div().flex_1())
-    .child(text(sum(history.closed), tight ? SIZE.body : SIZE.titleMd, tokens.colors.series2))
+    .child(
+      div().w(CONTROL.swatchSize).h(CONTROL.swatchSize).flex_none().bg(CLOSED_ISSUES_BAR_COLOR),
+    )
+    .child(text(sum(history.closed), tight ? SIZE.body : SIZE.titleMd, t.text))
     .child(text('issues', SIZE.caption, t.textMuted));
   return box.child(totals).child(
     renderBarChart(
-      { tokens, skin: SIMIAN_SPACE_SKIN, density: 'compact' },
+      { tokens: chartTokens, skin: SIMIAN_SPACE_SKIN, density: 'compact' },
       {
         ...activityChartOptions(
           `factory-bars-${f.id}`,
           now,
           history,
           layout.column - 38,
-          layout.plot,
+          Math.max(48, layout.plot - 6),
           maximum,
         ),
         onCategoryClick: (_, cx) => choose(cx),
@@ -301,9 +383,12 @@ function factoryCard(
   focus: string | null,
   open: Open,
   retry: Open | undefined,
+  look?: ResolvedFactoryLook,
 ) {
   const { factory: f, counts, line, phases } = row;
   const id = `factory-open-${f.id}`;
+  const cardAccent = (look?.hex ?? t.borderStrong) as Color;
+  const isOwnPicture = typeof sky === 'string' && sky.startsWith(`${FACTORY_LOOKS_DIR}/own-`);
   const art = v_flex()
     .relative()
     .w_full()
@@ -313,24 +398,28 @@ function factoryCard(
     .justify_end()
     .bg(t.cardBg);
   if (sky) {
-    const wide = Math.max(210, w);
-    for (const asset of [
-      sky,
-      sky.endsWith('sky-cygnus-base.svg')
-        ? 'mods/simian-space/sky-cygnus-stars.svg'
-        : 'mods/simian-space/sky-cinder-stars.svg',
-    ]) {
-      art.child(
-        image(asset)
-          .absolute()
-          .left((w - wide) / 2)
-          .top((116 - (wide * 9) / 16) / 2)
-          .w(wide)
-          .h((wide * 9) / 16),
-      );
+    const { focusX, focusY, zoom } = factorySkyPreviewFocus(sky);
+    const wide = Math.max(210, Math.round(Math.max(210, w) * zoom));
+    const imgH = Math.max(116, Math.round((wide * 9) / 16));
+    const visibleStripCenterY = 24;
+    const leftOffset = Math.max(w - wide, Math.min(0, Math.round(w / 2 - wide * focusX)));
+    const topOffset = Math.max(
+      116 - imgH,
+      Math.min(0, Math.round(visibleStripCenterY - imgH * focusY)),
+    );
+    const layers = isOwnPicture
+      ? [sky]
+      : [
+          sky,
+          sky.endsWith('sky-cygnus-base.svg')
+            ? 'mods/simian-space/sky-cygnus-stars.svg'
+            : 'mods/simian-space/sky-cinder-stars.svg',
+        ];
+    for (const asset of layers) {
+      art.child(image(asset).absolute().left(leftOffset).top(topOffset).w(wide).h(imgH));
     }
   }
-  const age = counts ? formatAgeAgo(f.refreshedAtMs, now) : null;
+  const age = counts ? formatFactoryRefreshAge(f.refreshedAtMs, now) : null;
   const freshness = age
     ? f.staleError
       ? `Cached · ${age}`
@@ -364,14 +453,34 @@ function factoryCard(
         },
       }),
     );
+  const cardNameSize = fitFactoryNameFontSize(
+    f.name,
+    w - 2 * SPACE.s12 - SPACE.s4,
+    CARD_NAME_SIZES,
+  );
   const banner = v_flex()
-    .p(SPACE.s12)
+    .w_full()
+    .bg(t.panelDenseBg)
+    .px(SPACE.s12)
+    .py(SPACE.s8)
     .gap(SPACE.s5)
-    .child(text(f.name, SIZE.titleMd, t.text).truncate())
+    .child(
+      h_flex()
+        .w_full()
+        .min_w(SPACE.s0)
+        .items_center()
+        .child(
+          text(f.name, cardNameSize, t.text)
+            .min_w(SPACE.s0)
+            .truncate()
+            .border_b(RULE.accent)
+            .border_color(cardAccent)
+            .pb(SPACE.s1),
+        ),
+    )
     .child(strip);
-  const card = surface(t, id, w, focus === id ? t.focusRing : t.borderStrong, (cx) =>
-    open(f.id, cx),
-  )
+  const card = surface(t, id, w, focus === id ? t.focusRing : cardAccent, (cx) => open(f.id, cx))
+    .when(focus !== id, (el) => el.border_t(RULE.accent))
     .tooltip(f.staleError ?? `Open ${f.name}`)
     .child(art.child(banner));
   const body = v_flex().w_full().flex_grow(1).p(SPACE.s12).gap(SPACE.s8);

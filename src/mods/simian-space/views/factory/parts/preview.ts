@@ -4,7 +4,7 @@ import { renderSkeleton } from '../../../../../lib/simian-herdr-ui/components/sk
 import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { PHASE_HEADER_H, STATION_ROW_H } from '../../../model/factory/layout.ts';
-import { formatAgeAgo } from '../../../model/format/time.ts';
+import { formatFactoryRefreshAge } from '../../../model/format/time.ts';
 import type { DiagramBox } from '../../../model/geometry.ts';
 import type { Factory, Phase, Station } from '../../../model/types.ts';
 import { alert } from '../../../ui/alert.ts';
@@ -17,7 +17,7 @@ import type { FactoryViewProps } from '../types.ts';
 const tokens = simianSpaceTokens();
 export function previewHeader(props: FactoryViewProps, factory: Factory) {
   const { t, nowMs, loadState, handlers } = props;
-  const age = formatAgeAgo(factory.refreshedAtMs, nowMs);
+  const age = formatFactoryRefreshAge(factory.refreshedAtMs, nowMs);
   const failed = loadState.kind === 'failed';
   const head = v_flex()
     .id('factory-preview')

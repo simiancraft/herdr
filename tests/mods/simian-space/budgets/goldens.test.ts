@@ -159,11 +159,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',
-    'd214a35335444dea0933945a02a14892501c82fa33617502942239d60674e6ca',
+    'ea9ee3e79f2aa0dfed2a2e0363268bda3ead2d11ff42840efdb6329add4403ec',
   ],
   [
     'Narrow stacked Factory canvas (415 cards, 674px)',
-    '9c4813cb31a00b76e1298d494ea452206e89477a08628488c6ed4e40701f80ba',
+    '82216a309d3fad16381449d0cb6c2bba36da4365ec3ef5744720caa77e49c6ea',
   ],
   ['Shell action notice bar', 'fb292ac9b04a1f050d6f66d8b5b00d55841468afecca5a076fcec2362bd4f475'],
   [
@@ -184,7 +184,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Left rail Factory card (wide)',
-    'e154e38b50627a68afcab615d57a44ec463a1d212ea06237ce50fbfb9acb9e71',
+    '6a5a34c79db757758fec4c3363cc02c7d8854cd41ea86789ccc1ac65053189f2',
   ],
   [
     'Station inspector lane (172 cards)',

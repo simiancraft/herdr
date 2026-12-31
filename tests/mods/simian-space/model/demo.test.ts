@@ -16,7 +16,13 @@ import type { Body, Card, Factory } from '../../../../src/mods/simian-space/mode
 const NOW_MS = Date.UTC(2026, 11, 29, 22, 0, 0);
 
 function getDemoFactory(factories: readonly Factory[]): Factory {
-  expect(factories.map((f) => f.name)).toEqual(['Aurora Loom', 'Ember Kiln', 'Tidal Archive']);
+  expect(factories.map((f) => f.name)).toEqual([
+    'Aurora Loom',
+    'Ember Kiln',
+    'Tidal Archive',
+    'Zephyr Foundry',
+    'Solstice Array',
+  ]);
   const factory = factories[0];
   if (factory === undefined) {
     throw new Error('Expected demo snapshot to include a factory');
@@ -29,13 +35,21 @@ describe('Simian Space demo snapshot integrity', () => {
   const index = indexSnapshot(snapshot);
   const factory = getDemoFactory(snapshot.factories);
   const factoryIndex = index.factoryIndexById.get(factory.id);
-  it('three distinct boards keep decisions, cards, and freshness local', () => {
+  it('five distinct boards keep decisions, cards, and freshness local', () => {
     expect(snapshot.factories.map(overviewCounts)).toEqual([
       { open: 43, review: 5, unknown: 0 },
       { open: 12, review: 0, unknown: 0 },
       { open: 24, review: 2, unknown: 0 },
+      { open: 15, review: 1, unknown: 0 },
+      { open: 9, review: 0, unknown: 0 },
     ]);
-    expect(snapshot.factories.map((f) => f.staleError !== null)).toEqual([false, false, true]);
+    expect(snapshot.factories.map((f) => f.staleError !== null)).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+    ]);
     const cards = snapshot.factories.flatMap((f) => f.cards.map((c) => c.id));
     expect(new Set(cards).size).toBe(cards.length);
     for (const f of snapshot.factories) {

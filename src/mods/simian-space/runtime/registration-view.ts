@@ -28,6 +28,10 @@ import { card as surface } from '../ui/card.ts';
 import { textInput } from '../ui/input.ts';
 import { scrollArea } from '../ui/scroll-area.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../ui/tokens.ts';
+import {
+  type FactoryLooksRegistrationAdapter,
+  renderSettingsPictureThumb,
+} from './factory-looks-view.ts';
 import type { FactorySettings } from './factory-settings.ts';
 import { loaderHost } from './snapshot-store.ts';
 
@@ -42,6 +46,7 @@ export function renderRegistration(
   add?: (cx: Context) => void,
   width = 0,
   scroll?: import('gpui-base').ScrollHandle | null,
+  looks?: FactoryLooksRegistrationAdapter,
 ) {
   const label = (s: string, strong = false) =>
     div()
@@ -110,11 +115,12 @@ export function renderRegistration(
   const items: NativeElement[] = [];
   const top = panel().child(label('Factories', true));
   items.push(top);
-  if (snapshot.mode === 'demo')
+  if (snapshot.mode === 'demo') {
     top
       .child(label('Demo uses fictional boards. Switch to Live to manage this home’s factories.'))
       .child(action('live', 'Switch to Live', toggle));
-  else if (input) {
+    looks?.appendDemoCards(t, items, snapshot, skies, now, width);
+  } else if (input) {
     const machines = row().child(label('Read on'));
     const choices = new Map<string | null, string>([[null, 'This machine']]);
     for (const m of snapshot.machines) if (m.machineKey) choices.set(m.machineKey, m.displayName);
@@ -353,8 +359,13 @@ export function renderRegistration(
         minWidth: SPACE.s0,
       }).flex_1();
       const title = h_flex().w_full().items_center().gap(SPACE.s8);
-      const path = skies?.get(id);
-      title.child((path ? image(path) : div().bg(t.cardBg)).w(88).h(52).flex_none());
+      const look = looks?.lookFor(id);
+      const path = look?.picture.kind === 'file' ? look.picture.path : skies?.get(id);
+      title.child(
+        looks
+          ? renderSettingsPictureThumb(t, path)
+          : (path ? image(path) : div().bg(t.cardBg)).w(88).h(52).flex_none(),
+      );
       const cached = state.lastRead.get(id);
       const time = f?.refreshedAtMs || cached?.time;
       const age = time ? formatAgeAgo(time, now) : null;
@@ -365,15 +376,19 @@ export function renderRegistration(
           : age
             ? `Read ${age}`
             : 'Not read';
+      const rawName = label(name, true);
+      const nameNode = looks ? looks.styleName(rawName, id) : rawName;
       title.child(
         v_flex()
           .min_w(SPACE.s0)
           .flex_1()
+          .items_start()
           .gap(SPACE.s4)
-          .child(label(name, true))
+          .child(nameNode)
           .child(label(`${choices.get(machine) ?? machine} · ${status}`)),
       );
       card.child(title.tooltip(entry.url));
+      looks?.decorateCard(t, card, id);
       const repos = (f?.summary ?? cached?.counts)?.repositories;
       if (repos?.length) card.child(label(repos.join(' · ')));
       const open = state.menu === id;
@@ -415,6 +430,7 @@ export function renderRegistration(
             ),
           )
           .child(command('rename', 'Rename', (cx) => state.edit(entry, cx)));
+        if (looks) menu.child(command('looks', 'Looks', (cx) => looks.toggleEditor(id, cx)));
         if (machine !== state.machine)
           menu.child(
             command('move', `Use ${choices.get(state.machine) ?? 'chosen machine'}`, (cx) =>
@@ -424,6 +440,8 @@ export function renderRegistration(
         menu.child(command('remove', 'Remove', (cx) => state.save({ kind: 'remove', id }, cx)));
         card.child(menu);
       }
+      const editor = looks?.renderEditor(t, id, width);
+      if (editor) card.child(editor);
       group.child(card);
     }
     if (entries.length % columns)

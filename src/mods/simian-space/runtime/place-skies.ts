@@ -18,8 +18,10 @@ import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts'
 import { isWindowVisible } from '../io/herdr.ts';
 import { PlaceSkyStore } from '../io/place-skies.ts';
 import { type Backgrounds, ownSky, readBackgrounds } from '../model/backgrounds.ts';
+import { FACTORY_SKY_COUNT, type ResolvedFactoryLook } from '../model/factory/looks.ts';
 import type { Camera } from '../model/nav/state.ts';
 import type { SimianSpaceSnapshot } from '../model/types.ts';
+import { isOwnFactoryPictureAsset } from './factory-looks-view.ts';
 
 const defaults = readBackgrounds(null);
 const BASE_FADE_MS = Math.max(simianSpaceTokens().motion.skyMs, 360);
@@ -38,13 +40,23 @@ const DEFAULT_VIEWPORT_H = 720;
 interface Request {
   readonly snapshot: SimianSpaceSnapshot;
   readonly camera: Camera;
+  readonly factoryLook: ResolvedFactoryLook | undefined;
 }
+
+type SkyStore = Pick<PlaceSkyStore, 'forPlace'> &
+  Partial<Pick<PlaceSkyStore, 'paletteOf' | 'forFactorySlot' | 'forFactoryPreviewSlot'>>;
 
 export class PlaceSkies {
   private visit: {
     mode: SimianSpaceSnapshot['mode'];
+    signature: string;
     ids: string[];
+    looks: ReadonlyMap<string, ResolvedFactoryLook> | undefined;
     paths: Map<string, string>;
+    next: number;
+  } | null = null;
+  private slotGallery: {
+    paths: Map<number, string>;
     next: number;
   } | null = null;
   private base: string | null = null;
@@ -67,15 +79,10 @@ export class PlaceSkies {
     null;
   private meteorEndAt = 0;
   private nextMeteorAt = 0;
-  private readonly store: Pick<PlaceSkyStore, 'forPlace'> &
-    Partial<Pick<PlaceSkyStore, 'paletteOf'>>;
+  private readonly store: SkyStore;
   private readonly visible: () => boolean;
 
-  constructor(
-    store: Pick<PlaceSkyStore, 'forPlace'> &
-      Partial<Pick<PlaceSkyStore, 'paletteOf'>> = new PlaceSkyStore(),
-    visible: () => boolean = isWindowVisible,
-  ) {
+  constructor(store: SkyStore = new PlaceSkyStore(), visible: () => boolean = isWindowVisible) {
     this.store = store;
     this.visible = visible;
   }
@@ -88,6 +95,7 @@ export class PlaceSkies {
     prefs: Backgrounds = defaults,
     viewportWidth?: number,
     viewportHeight?: number,
+    factoryLooks?: ReadonlyMap<string, ResolvedFactoryLook>,
   ) {
     if (viewportWidth !== undefined && Number.isFinite(viewportWidth) && viewportWidth > 0) {
       this.viewportWidth = viewportWidth;
@@ -97,29 +105,27 @@ export class PlaceSkies {
     }
     const own = ownSky(camera, prefs);
     const scene = own ? 'cinder' : prefs[camera.tab];
-    const image = this.lookup(snapshot, camera, own);
+    const image = this.lookup(snapshot, camera, own, factoryLooks);
     const target =
       image?.path ?? (scene === 'cygnus' ? 'mods/simian-space/sky-cygnus-base.svg' : null);
 
     if (scene === 'plain') {
       this.activePalette = 'cinder';
     } else {
+      const activeFactoryLook =
+        own && camera.tab === 'factories' && camera.factoryId !== null
+          ? factoryLooks?.get(camera.factoryId)
+          : undefined;
       const storedPalette = this.store.paletteOf?.(image?.path ?? null) ?? null;
       let placePalette = storedPalette;
-      if (placePalette === null && own && image?.path) {
+      if (placePalette === null && activeFactoryLook?.picture.kind === 'sky') {
+        placePalette = activeFactoryLook.picture.slot % 4;
+      }
+      if (placePalette === null && own && image?.path && !isOwnFactoryPictureAsset(image.path)) {
         const place = placeFor(snapshot, camera);
         if (place !== null) placePalette = placeRecipe(place).palette;
       }
       this.activePalette = resolveShootingStarPalette(scene, placePalette);
-    }
-
-    this.allowMeteors = !(reduced || this.closed) && scene !== 'plain';
-    if (!this.allowMeteors) {
-      this.meteor = null;
-      this.meteorEndAt = 0;
-      this.nextMeteorAt = 0;
-    } else if (this.nextMeteorAt === 0 && this.meteor === null) {
-      this.nextMeteorAt = Date.now() + nextShootingStarDelayMs(this.meteorSeq, true);
     }
 
     if (reduced || this.closed || scene === 'plain') {
@@ -141,15 +147,38 @@ export class PlaceSkies {
           easing: 'ease-out',
           mounted: (cx) => this.start(id, cx),
         });
-        this.starReveal = {
-          id,
-          active: false,
-          distantDuration: DISTANT_REVEAL_DURATION_MS,
-          distantDelay: DISTANT_REVEAL_DELAY_MS,
-          foregroundDuration: FOREGROUND_REVEAL_DURATION_MS,
-          foregroundDelay: FOREGROUND_REVEAL_DELAY_MS,
-        };
+        const involvesCustomPicture =
+          isOwnFactoryPictureAsset(target) || isOwnFactoryPictureAsset(current);
+        this.starReveal = involvesCustomPicture
+          ? null
+          : {
+              id,
+              active: false,
+              distantDuration: DISTANT_REVEAL_DURATION_MS,
+              distantDelay: DISTANT_REVEAL_DELAY_MS,
+              foregroundDuration: FOREGROUND_REVEAL_DURATION_MS,
+              foregroundDelay: FOREGROUND_REVEAL_DELAY_MS,
+            };
       }
+    }
+
+    const resolvedBase =
+      this.base ?? (scene === 'cygnus' ? 'mods/simian-space/sky-cinder-base.svg' : null);
+    const topPath = this.overlays.at(-1)?.path ?? resolvedBase;
+    const anyCustom =
+      isOwnFactoryPictureAsset(resolvedBase) ||
+      this.overlays.some((layer) => isOwnFactoryPictureAsset(layer.path));
+    const topCustomPicture = isOwnFactoryPictureAsset(topPath);
+
+    // Shooting stars stay away whenever a user own picture is displayed or blending.
+    this.allowMeteors =
+      !(reduced || this.closed || anyCustom || topCustomPicture) && scene !== 'plain';
+    if (!this.allowMeteors) {
+      this.meteor = null;
+      this.meteorEndAt = 0;
+      this.nextMeteorAt = 0;
+    } else if (this.nextMeteorAt === 0 && this.meteor === null) {
+      this.nextMeteorAt = Date.now() + nextShootingStarDelayMs(this.meteorSeq, true);
     }
 
     const shootingStar: ActiveShootingStar | null =
@@ -164,10 +193,12 @@ export class PlaceSkies {
     return {
       scene,
       palette: this.activePalette,
-      path: this.base ?? (scene === 'cygnus' ? 'mods/simian-space/sky-cinder-base.svg' : null),
+      path: resolvedBase,
       overlays: this.overlays,
-      starReveal: this.starReveal,
+      starReveal: anyCustom ? null : this.starReveal,
       shootingStar,
+      customPicture: anyCustom,
+      topCustomPicture,
       preload: image?.preload ?? null,
       loaded: (cx: Context) => image?.loaded(cx),
     };
@@ -216,8 +247,17 @@ export class PlaceSkies {
   }
 
   /** Render only queues the most recent destination. */
-  lookup(snapshot: SimianSpaceSnapshot, camera: Camera, enabled = true) {
-    const key = enabled ? destination(snapshot, camera) : null;
+  lookup(
+    snapshot: SimianSpaceSnapshot,
+    camera: Camera,
+    enabled = true,
+    factoryLooks?: ReadonlyMap<string, ResolvedFactoryLook>,
+  ) {
+    const factoryLook =
+      camera.tab === 'factories' && camera.factoryId !== null
+        ? factoryLooks?.get(camera.factoryId)
+        : undefined;
+    const key = enabled ? destination(snapshot, camera, factoryLook) : null;
     if (this.closed || key === null) {
       this.key = null;
       this.loadingImage = null;
@@ -226,7 +266,7 @@ export class PlaceSkies {
       return null;
     }
     if (key !== this.key) {
-      this.pending = { camera, snapshot };
+      this.pending = { camera, snapshot, factoryLook };
       this.key = key;
       this.loadingImage = null;
     }
@@ -243,11 +283,23 @@ export class PlaceSkies {
     };
   }
 
+  /** Lazily prepares the 16 selectable sky thumbnails while a Settings Looks editor is open. */
+  slotPreviews(enabled: boolean): ReadonlyMap<number, string> | undefined {
+    if (this.closed || !enabled) {
+      return this.slotGallery?.paths;
+    }
+    if (!this.slotGallery) {
+      this.slotGallery = { paths: new Map(), next: 0 };
+    }
+    return this.slotGallery.paths;
+  }
+
   previews(
     snapshot: SimianSpaceSnapshot,
     overview: boolean,
     entries?: string[],
     prefs: Backgrounds = defaults,
+    factoryLooks?: ReadonlyMap<string, ResolvedFactoryLook>,
   ) {
     if (this.closed || !overview) {
       this.visit = null;
@@ -259,41 +311,98 @@ export class PlaceSkies {
       if (prefs.factories === 'plain') return undefined;
       return new Map(ids.map((id) => [id, `mods/simian-space/sky-${prefs.factories}-base.svg`]));
     }
+    const signature = ids.map((id) => pictureSignature(factoryLooks?.get(id))).join('|');
     const old = this.visit;
     if (
       old &&
       old.mode === snapshot.mode &&
+      old.signature === signature &&
       old.ids.length === ids.length &&
       ids.every((id, i) => id === old.ids[i])
     )
       return old.paths;
-    this.visit = { mode: snapshot.mode, ids, paths: new Map(), next: 0 };
+    const paths = new Map<string, string>();
+    for (const id of ids) {
+      const look = factoryLooks?.get(id);
+      if (look?.picture.kind === 'file') {
+        paths.set(id, look.picture.path);
+      } else if (look?.picture.kind === 'sky' && this.slotGallery?.paths.has(look.picture.slot)) {
+        const cached = this.slotGallery.paths.get(look.picture.slot);
+        if (cached) paths.set(id, cached);
+      }
+    }
+    this.visit = {
+      mode: snapshot.mode,
+      signature,
+      ids,
+      looks: factoryLooks,
+      paths,
+      next: 0,
+    };
     return this.visit.paths;
   }
 
   private preview(cx: Context) {
     const visit = this.visit;
-    if (!visit) return;
-    const id = visit.ids[visit.next];
-    if (id === undefined) return;
+    if (visit && visit.next < visit.ids.length) {
+      const id = visit.ids[visit.next];
+      if (id === undefined) return;
+      const look = visit.looks?.get(id);
+      if (look?.picture.kind === 'file') {
+        visit.paths.set(id, look.picture.path);
+        visit.next++;
+        return;
+      }
+      this.loading = true;
+      cx.spawn(async (task) => {
+        const current = () => this.visit === visit && this.visible();
+        try {
+          if (!current()) return;
+          const preparePreview =
+            this.store.forFactoryPreviewSlot?.bind(this.store) ??
+            this.store.forFactorySlot?.bind(this.store);
+          const path =
+            look?.picture.kind === 'sky' && preparePreview
+              ? await preparePreview(look.picture.slot, current)
+              : await this.store.forPlace(
+                  { kind: 'factory', id, siblings: visit.ids },
+                  visit.mode,
+                  current,
+                );
+          if (current() && path) {
+            visit.paths.set(id, path);
+            task.notify();
+          }
+        } catch {
+          // Leave the numbered fallback until the next visit.
+        } finally {
+          if (current()) visit.next++;
+          this.loading = false;
+        }
+      });
+      return;
+    }
+
+    const gallery = this.slotGallery;
+    const prepareSlot =
+      this.store.forFactoryPreviewSlot?.bind(this.store) ??
+      this.store.forFactorySlot?.bind(this.store);
+    if (!gallery || gallery.next >= FACTORY_SKY_COUNT || !prepareSlot) return;
+    const slot = gallery.next;
     this.loading = true;
     cx.spawn(async (task) => {
-      const current = () => this.visit === visit && this.visible();
+      const current = () => this.slotGallery === gallery && this.visible();
       try {
         if (!current()) return;
-        const path = await this.store.forPlace(
-          { kind: 'factory', id, siblings: visit.ids },
-          visit.mode,
-          current,
-        );
+        const path = await prepareSlot(slot, current);
         if (current() && path) {
-          visit.paths.set(id, path);
+          gallery.paths.set(slot, path);
           task.notify();
         }
       } catch {
-        // Leave the numbered fallback until the next visit.
+        // Keep background fallback when a thumbnail cannot be written.
       } finally {
-        if (current()) visit.next++;
+        if (current()) gallery.next++;
         this.loading = false;
       }
     });
@@ -341,12 +450,24 @@ export class PlaceSkies {
       const current = () => !this.closed && this.pending === request && this.visible();
       try {
         if (!current()) return;
-        const place = placeFor(request.snapshot, request.camera);
-        if (!place) {
+        const look = request.factoryLook;
+        if (look?.picture.kind === 'file') {
           this.pending = null;
+          this.loadingImage = look.picture.path;
+          task.notify();
           return;
         }
-        const path = await this.store.forPlace(place, request.snapshot.mode, current);
+        let path: string | null = null;
+        if (look?.picture.kind === 'sky' && this.store.forFactorySlot) {
+          path = await this.store.forFactorySlot(look.picture.slot, current);
+        } else {
+          const place = placeFor(request.snapshot, request.camera);
+          if (!place) {
+            this.pending = null;
+            return;
+          }
+          path = await this.store.forPlace(place, request.snapshot.mode, current);
+        }
         if (!current()) return;
         this.pending = null;
         if (path !== null) {
@@ -371,6 +492,7 @@ export class PlaceSkies {
   close(): void {
     this.closed = true;
     this.visit = null;
+    this.slotGallery = null;
     this.overlays = [];
     this.starReveal = null;
     this.meteor = null;
@@ -381,9 +503,21 @@ export class PlaceSkies {
   }
 }
 
-function destination(snapshot: SimianSpaceSnapshot, camera: Camera): string | null {
-  if (camera.tab === 'factories')
-    return camera.factoryId === null ? null : `factory/${camera.factoryId}`;
+function pictureSignature(look: ResolvedFactoryLook | undefined): string {
+  if (!look) return 'auto';
+  return look.picture.kind === 'file' ? `file:${look.picture.file}` : `sky:${look.picture.slot}`;
+}
+
+function destination(
+  snapshot: SimianSpaceSnapshot,
+  camera: Camera,
+  factoryLook?: ResolvedFactoryLook,
+): string | null {
+  if (camera.tab === 'factories') {
+    if (camera.factoryId === null) return null;
+    const sig = factoryLook ? `/${pictureSignature(factoryLook)}` : '';
+    return `factory/${camera.factoryId}${sig}`;
+  }
   if (camera.tab !== 'universe' || camera.scale === 'all') return null;
   if (camera.scale === 'galaxy') return `machine/${camera.machineId}`;
   return camera.systemId === null

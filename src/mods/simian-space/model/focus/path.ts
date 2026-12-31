@@ -274,6 +274,33 @@ function appendBackAndScanStops(stops: FocusStop[], input: BuildFocusPathInput):
       });
     }
   }
+  if (
+    tab === 'factories' &&
+    !showsFactoryOverview(input.snapshot, tab, input.factoryId) &&
+    input.snapshot.factories.length > 1
+  ) {
+    const current = activeFactory(input.snapshot, index, input.factoryId);
+    const factories = input.snapshot.factories;
+    const idx = current ? factories.findIndex((item) => item.id === current.id) : -1;
+    if (idx >= 0) {
+      const prev = factories[(idx - 1 + factories.length) % factories.length];
+      const next = factories[(idx + 1) % factories.length];
+      if (prev && next) {
+        backCrumbMembers.push(
+          {
+            id: 'factory-prev',
+            target: { kind: 'select-factory', factoryId: prev.id },
+            hint: `Previous: ${prev.name}`,
+          },
+          {
+            id: 'factory-next',
+            target: { kind: 'select-factory', factoryId: next.id },
+            hint: `Next: ${next.name}`,
+          },
+        );
+      }
+    }
+  }
   stops.push({
     id: 'shell:back-crumbs',
     orientation: backCrumbMembers.length > 1 ? 'horizontal' : 'single',

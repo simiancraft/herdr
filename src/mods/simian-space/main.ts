@@ -380,17 +380,26 @@ export default class SimianSpace extends View {
     const modalZone =
       preview.render(frame.t, this.viewportWidth, this.viewportHeight) ??
       renderProvisionConfirmDialog(frame.t, this.live.factorySettings);
+    const factoryLooks = this.live.resolveFactoryLooks(this.nav.demoMode, snapshot);
+    const camFields = cameraFields(this.nav.camera);
+    const inFactoriesSettings =
+      activeTab === 'settings' && camFields.settingsSection === 'factories';
 
     const canvasT0 = hudEnabled ? Date.now() : 0;
     const canvasZone = renderActiveCanvasZone(frame, {
       backgrounds: this.backgrounds,
       factorySettings: this.live.factorySettings,
+      factoryLooksController: this.live.factoryLooks,
+      factoryLooks,
+      factorySkySlots: this.skies.slotPreviews(
+        inFactoriesSettings && this.live.factoryLooks.openEditorId !== null,
+      ),
       factorySkies: this.skies.previews(
         snapshot,
-        showsFactoryOverview(snapshot, activeTab, cameraFields(this.nav.camera).factoryId) ||
-          cameraFields(this.nav.camera).settingsSection === 'factories',
-        this.live.registeredFactoryIds,
+        showsFactoryOverview(snapshot, activeTab, camFields.factoryId) || inFactoriesSettings,
+        this.nav.demoMode ? undefined : this.live.registeredFactoryIds,
         this.backgrounds.value,
+        factoryLooks,
       ),
       focusedMemberId,
       focusedAgentId: this.focus.focusedAgentId(),
@@ -432,10 +441,12 @@ export default class SimianSpace extends View {
         this.backgrounds.value,
         this.viewportWidth,
         this.viewportHeight,
+        factoryLooks,
       ),
       shellProps: buildShellProps(frame, {
         isOverlay: this.modProps.overlay !== null,
         focusedMemberId,
+        factoryLooks,
         handlers: this.handlers.shell,
       }),
       viewportWidth: this.viewportWidth,

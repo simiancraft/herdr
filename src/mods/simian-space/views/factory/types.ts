@@ -3,6 +3,7 @@
 import type { ScrollHandle } from 'gpui-base';
 import type { Context } from 'gpui-kit';
 import type { FactoryLoadState } from '../../model/factory/load.ts';
+import type { ResolvedFactoryLook } from '../../model/factory/looks.ts';
 import type { FamilySummary } from '../../model/family.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { FactoryColumn, SelectionTarget } from '../../model/types.ts';
@@ -28,6 +29,7 @@ export interface FactoryViewHandlers {
 export interface FactoryViewProps {
   registered?: boolean;
   summaryFactory?: import('../../model/types.ts').Factory | null;
+  factoryLook?: ResolvedFactoryLook | undefined;
   unavailableFor?: string | null;
   toggleUnavailable?: (id: string, cx: Context) => void;
   t: UiTokens;

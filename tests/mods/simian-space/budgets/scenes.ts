@@ -191,7 +191,7 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
     scene: '415 synthetic board items across 15 lanes + 5 unclassified, Done collapsed, 1368x874',
     measuredElements: 339,
     ceilingElements: 379,
-    measuredHostCalls: 3276,
+    measuredHostCalls: 3282,
     ceilingHostCalls: 3595,
     virtualViewport: null,
     render: () =>
@@ -220,7 +220,7 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
     scene: '415 synthetic board items stacked on Delivery branch at narrow 674x874 width',
     measuredElements: 187,
     ceilingElements: 195,
-    measuredHostCalls: 1659,
+    measuredHostCalls: 1665,
     ceilingHostCalls: 1712,
     virtualViewport: null,
     render: () =>
@@ -364,7 +364,7 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
     scene: 'Left navigation rail on Factories tab showing multi-board Factory Scope card',
     measuredElements: 106,
     ceilingElements: 117,
-    measuredHostCalls: 964,
+    measuredHostCalls: 965,
     ceilingHostCalls: 1043,
     virtualViewport: null,
     render: () =>

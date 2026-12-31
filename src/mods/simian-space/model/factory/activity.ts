@@ -137,7 +137,10 @@ export function factoryHome(snapshot: SimianSpaceSnapshot, now: number) {
   const moving = snapshot.factories.filter(
     (f) => f.summary !== null && factoryActivity(f, now).moving,
   );
-  const oldest = moving.reduce((time, f) => Math.min(time, f.refreshedAtMs), now);
+  const oldest = moving.reduce(
+    (time, f) => (f.refreshedAtMs > 0 ? Math.min(time, f.refreshedAtMs) : time),
+    now,
+  );
   const age = now - oldest > 300000 ? formatShortAge(oldest, now) : null;
   const detail = moving.length ? `${moving.length} moving${age ? ` · ${age} ago` : ''}` : '';
   const line = `${status} registered`;

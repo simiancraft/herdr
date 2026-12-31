@@ -33,6 +33,8 @@ export const ICONS = {
   activity: 'mods/simian-space/activity.svg',
   attention: 'mods/simian-space/attention.svg',
   back: 'mods/simian-space/back.svg',
+  chevronLeft: 'mods/simian-space/chevron-left.svg',
+  chevronRight: 'mods/simian-space/chevron-right.svg',
   close: 'mods/simian-space/close.svg',
   pin: 'mods/simian-space/pin.svg',
   peek: 'mods/simian-space/peek.svg',

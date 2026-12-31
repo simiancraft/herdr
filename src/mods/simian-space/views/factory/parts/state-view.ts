@@ -87,7 +87,10 @@ export function renderEmptyReadyState(
   handlers: FactoryViewHandlers,
   canvasHeight: number,
 ): NativeElement {
-  const refreshedAgo = formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown';
+  const refreshedClause =
+    fetchedAtMs <= 0
+      ? 'Not read yet'
+      : `Refreshed ${formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown'}`;
   return factoryStateCardLayout({
     t,
     contentZone: v_flex()
@@ -98,7 +101,7 @@ export function renderEmptyReadyState(
         renderStateMessage(
           t,
           'Board is empty',
-          `${factory.name} · Refreshed ${refreshedAgo}. No statuses or items were returned by the board.`,
+          `${factory.name} · ${refreshedClause}. No statuses or items were returned by the board.`,
         ),
       )
       .when(registered, (el) =>
@@ -143,7 +146,8 @@ export function renderStaleBanner(
   registered: boolean,
   handlers: FactoryViewHandlers,
 ): NativeElement {
-  const snapshotAge = formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown';
+  const snapshotAge =
+    fetchedAtMs <= 0 ? 'Not read yet' : (formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown');
   return alert(t, {
     tone: 'danger',
     variant: 'card',
