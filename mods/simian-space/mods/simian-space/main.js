@@ -968,12 +968,12 @@ var ICONS = {
 };
 var PLANET_COUNT = 6;
 function stableHash(seed2) {
-  let hash = 2166136261;
+  let hash2 = 2166136261;
   for (let i = 0; i < seed2.length; i += 1) {
-    hash ^= seed2.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
+    hash2 ^= seed2.charCodeAt(i);
+    hash2 = Math.imul(hash2, 16777619);
   }
-  return hash >>> 0;
+  return hash2 >>> 0;
 }
 function planetArtPath(seed2) {
   const index = stableHash(seed2) % PLANET_COUNT;
@@ -1910,10 +1910,10 @@ function computeFamily(factory, familyKey) {
 }
 function parseCardRefKey(key) {
   const trimmed = key.trim();
-  const hash = trimmed.lastIndexOf("#");
-  if (hash < 0) return { repository: null, number: null };
-  const repoPart = trimmed.slice(0, hash).trim();
-  const numPart = Number(trimmed.slice(hash + 1));
+  const hash2 = trimmed.lastIndexOf("#");
+  if (hash2 < 0) return { repository: null, number: null };
+  const repoPart = trimmed.slice(0, hash2).trim();
+  const numPart = Number(trimmed.slice(hash2 + 1));
   return {
     repository: repoPart.length > 0 ? repoPart : null,
     number: Number.isInteger(numPart) ? numPart : null
@@ -3976,11 +3976,11 @@ function seed(value) {
   return value;
 }
 function roleSeed(master, role) {
-  let hash = 2166136261;
+  let hash2 = 2166136261;
   for (const character of `${master}:${role}`) {
-    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619) >>> 0;
+    hash2 = Math.imul(hash2 ^ character.charCodeAt(0), 16777619) >>> 0;
   }
-  return hash % 2147483647;
+  return hash2 % 2147483647;
 }
 
 // src/mods/simian-space/model/planet/svg-turbulence.ts
@@ -6231,12 +6231,12 @@ function generateHostTurningFrameSvg(def, phase, size2, paths) {
   };
 }
 function fnv1a32(text, seed2) {
-  let hash = seed2 >>> 0;
+  let hash2 = seed2 >>> 0;
   for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 16777619) >>> 0;
+    hash2 ^= text.charCodeAt(i);
+    hash2 = Math.imul(hash2, 16777619) >>> 0;
   }
-  return hash >>> 0;
+  return hash2 >>> 0;
 }
 function utf8ByteLength(text) {
   let bytes = 0;
@@ -6383,12 +6383,12 @@ function buildWorldForSeed(seed2) {
 }
 function normalizeSeed(seed2) {
   if (typeof seed2 === "string") {
-    let hash = 2166136261;
+    let hash2 = 2166136261;
     for (let i = 0; i < seed2.length; i += 1) {
-      hash ^= seed2.charCodeAt(i);
-      hash = Math.imul(hash, 16777619) >>> 0;
+      hash2 ^= seed2.charCodeAt(i);
+      hash2 = Math.imul(hash2, 16777619) >>> 0;
     }
-    return hash % MAX_GENERATOR_SEED + 1;
+    return hash2 % MAX_GENERATOR_SEED + 1;
   }
   if (!Number.isFinite(seed2)) return 1;
   const n = Math.abs(Math.trunc(seed2));
@@ -6751,8 +6751,8 @@ var SvgPlanetAssetStore = class {
     if (checking3()) return null;
     const dir = await this.ensureDir();
     await this.loadDiskIndex(dir);
-    const hash = hashPlanetDefinition(def);
-    const names = bakedTextureFileNames(hash);
+    const hash2 = hashPlanetDefinition(def);
+    const names = bakedTextureFileNames(hash2);
     if (this.knownBakedFiles.has(names.surface) && this.knownBakedFiles.has(names.water) && this.knownBakedFiles.has(names.clouds)) {
       const hasHigh = this.knownBakedFiles.has(names.highClouds);
       return {
@@ -6768,8 +6768,8 @@ var SvgPlanetAssetStore = class {
   async saveBakedTextures(def, textures) {
     if (checking3()) return null;
     const dir = await this.ensureDir();
-    const hash = hashPlanetDefinition(def);
-    const names = bakedTextureFileNames(hash);
+    const hash2 = hashPlanetDefinition(def);
+    const names = bakedTextureFileNames(hash2);
     const surfacePath = join2(dir, names.surface);
     const waterPath = join2(dir, names.water);
     const cloudsPath = join2(dir, names.clouds);
@@ -6799,8 +6799,8 @@ var SvgPlanetAssetStore = class {
     if (checking3()) return null;
     const dir = await this.ensureDir();
     await this.loadDiskIndex(dir);
-    const hash = hashPlanetDefinition(def);
-    const names = bakedSphereFileNames(hash, size2);
+    const hash2 = hashPlanetDefinition(def);
+    const names = bakedSphereFileNames(hash2, size2);
     if (this.knownBakedFiles.has(names.map) && this.knownBakedFiles.has(names.light) && this.knownBakedFiles.has(names.air) && this.knownBakedFiles.has(names.glint)) {
       return {
         map: join2(dir, names.map),
@@ -6815,8 +6815,8 @@ var SvgPlanetAssetStore = class {
   async saveBakedSphere(def, size2, sphere) {
     if (checking3()) return null;
     const dir = await this.ensureDir();
-    const hash = hashPlanetDefinition(def);
-    const names = bakedSphereFileNames(hash, size2);
+    const hash2 = hashPlanetDefinition(def);
+    const names = bakedSphereFileNames(hash2, size2);
     const paths = {
       map: join2(dir, names.map),
       light: join2(dir, names.light),
@@ -6861,10 +6861,10 @@ var SvgPlanetAssetStore = class {
   async writeTurningFrame(def, phase, size2, paths) {
     if (checking3()) return null;
     const dir = await this.ensureDir();
-    const hash = hashPlanetDefinition(def);
+    const hash2 = hashPlanetDefinition(def);
     const generated = generateHostTurningFrameSvg(def, phase, size2, paths);
     this.turningSeq += 1;
-    const fileName = `turn-${hash}-${size2}-${this.turningSeq}.svg`;
+    const fileName = `turn-${hash2}-${size2}-${this.turningSeq}.svg`;
     const fullPath = join2(dir, fileName);
     const t0 = nowPerfMs();
     await writeFile(fullPath, generated.svg);
@@ -7012,20 +7012,20 @@ function assetId(key, size2) {
   const safeKey2 = key.replace(/[^a-zA-Z0-9_-]/g, "_");
   return `${safeKey2}-${size2}`;
 }
-function bakedTextureFileNames(hash) {
+function bakedTextureFileNames(hash2) {
   return {
-    surface: `bake-${hash}-surface.png`,
-    water: `bake-${hash}-water.png`,
-    clouds: `bake-${hash}-clouds.png`,
-    highClouds: `bake-${hash}-highClouds.png`
+    surface: `bake-${hash2}-surface.png`,
+    water: `bake-${hash2}-water.png`,
+    clouds: `bake-${hash2}-clouds.png`,
+    highClouds: `bake-${hash2}-highClouds.png`
   };
 }
-function bakedSphereFileNames(hash, size2) {
+function bakedSphereFileNames(hash2, size2) {
   return {
-    map: `sphere-${hash}-${size2}-map.png`,
-    light: `sphere-${hash}-${size2}-light.png`,
-    air: `sphere-${hash}-${size2}-air.png`,
-    glint: `sphere-${hash}-${size2}-glint.png`
+    map: `sphere-${hash2}-${size2}-map.png`,
+    light: `sphere-${hash2}-${size2}-light.png`,
+    air: `sphere-${hash2}-${size2}-air.png`,
+    glint: `sphere-${hash2}-${size2}-glint.png`
   };
 }
 
@@ -41277,7 +41277,7 @@ function skeleton(t) {
     space: s,
     density: { compact, regular }
   } = t;
-  const image19 = (size2) => ({ width: size2, height: size2 });
+  const image20 = (size2) => ({ width: size2, height: size2 });
   const line = { truncate: true, lineHeight: t.lineHeight.sm };
   const band = (width, height) => ({ bg: c.rule, width, height });
   return {
@@ -41299,14 +41299,14 @@ function skeleton(t) {
     },
     image: {
       base: {
-        ...image19(regular.discSize),
+        ...image20(regular.discSize),
         flexShrink: 0,
         alignItems: "center",
         justifyContent: "center",
         textColor: c.accent,
         textSize: t.fontSize.title
       },
-      densities: { compact: image19(compact.discSize) },
+      densities: { compact: image20(compact.discSize) },
       states: { busy: { bg: c.rule } }
     },
     title: {
@@ -62017,6 +62017,61 @@ function describeSkyPreset(name) {
     layerCount: 2
   };
 }
+function makePlaceGas(recipe) {
+  const cfg = resolveScene("cygnus", recipe.seed);
+  const rng = randomSource(cfg.catalog);
+  const x = recipe.quadrant % 2 === 0 ? 415 : 1041;
+  const y = recipe.quadrant < 2 ? 217 : 599;
+  const angle = [-28, 29, -66, 68][recipe.orientation] ?? 0;
+  const factory = recipe.kind === "factory";
+  const system = recipe.kind === "system";
+  const haze = [[x, y, system ? 620 : 935, system ? 320 : 445, 0, 0.45]];
+  const shock = [];
+  const dust = [];
+  const embers = [];
+  const rad = angle * Math.PI / 180;
+  for (let i = 0; i < 20; i++) {
+    const u = i / 19;
+    const along = factory ? 435 * Math.cos(u * Math.PI * 2) : (u - 0.5) * 1630;
+    const cross = factory ? 215 * Math.sin(u * Math.PI * 2) : Math.sin(u * Math.PI * (system ? 3 : 2)) * 86;
+    const px = Math.round(x + along * Math.cos(rad) - cross * Math.sin(rad));
+    const py = Math.round(y + along * Math.sin(rad) + cross * Math.cos(rad));
+    const tilt = factory ? angle + Math.round(180 * u * 2) + 90 : angle;
+    haze.push([px, py, 190 + Math.floor(195 * rng()), 100 + Math.floor(130 * rng()), tilt, 0.21]);
+    shock.push([px, py, 155 + Math.floor(120 * rng()), 33 + Math.floor(63 * rng()), tilt, 0.23]);
+    dust.push([px + 24, py + 31, 218, 25 + Math.floor(37 * rng()), tilt, 0.63]);
+    if (i % 4 === 0) embers.push([px, py, 109, 34, tilt, 0.28]);
+  }
+  const defs = FIELD_CHANNELS.map(([id, color2]) => gradient(id, color2, ENVELOPE_STOPS)).join("");
+  const field = clouds("silicate", "haze", haze) + clouds("ionization", "shock", shock) + clouds("hot-dust", "embers", embers) + clouds("extinction", "dust", dust);
+  const points = [];
+  for (let i = 0; i < recipe.density; i++)
+    points.push(`M${Math.floor(rng() * SKY_WIDTH)} ${Math.floor(rng() * SKY_HEIGHT)}h.2`);
+  const marker = recipe.marker === null ? "" : placeMarker(recipe.marker);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SKY_WIDTH} ${SKY_HEIGHT}" width="728" height="408">
+ <defs>${defs}${gasFilter(cfg, recipe.palette)}</defs>
+ <rect width="100%" height="100%" fill="${svgColor("030712")}"/>
+ <g opacity=".51" filter="url(#gas)"><rect x="-128" y="-128" width="1712" height="1072" fill="${SVG_BLACK}"/>${field}</g>
+ <path d="${points.join("")}" fill="none" stroke="${svgColor("b5ccff")}" stroke-width="1.3" stroke-linecap="round" opacity=".34"/>
+ ${marker}</svg>`;
+}
+function placeMarker(number) {
+  const segments = [
+    "M0 0h12",
+    "M12 0v14",
+    "M12 14v14",
+    "M0 28h12",
+    "M0 14v14",
+    "M0 0v14",
+    "M0 14h12"
+  ];
+  const digits = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
+  const paths = Array.from(String(number), (digit, i) => {
+    const mask = digits[Number(digit)] ?? 0;
+    return `<path transform="translate(${i * 20} 0)" d="${segments.filter((_, j) => mask & 1 << j).join("")}"/>`;
+  });
+  return `<g transform="translate(704 110)" stroke="${svgColor("93bbdf")}" stroke-width="2" opacity=".5">${paths.join("")}</g>`;
+}
 function renderSky(cfg, catalog, options) {
   const name = cfg.id;
   const prefix = options.prefix ?? name;
@@ -62112,7 +62167,13 @@ function distort(name, src, field, amount, x = "R", y = "G") {
 function noise(name, frequency, octaves, seed2) {
   return `<feTurbulence type="fractalNoise" baseFrequency="${frequency}" numOctaves="${octaves}" seed="${seed2}" result="${name}"/>`;
 }
-function gasFilter(cfg) {
+var PLACE_COLORS = [
+  [".13 .19 .36 0 .005", ".39 .59 .49 0 .01", ".72 .94 .27 0 .02"],
+  [".76 .88 .47 0 .02", ".36 .44 .18 0 .008", ".16 .23 .14 0 .005"],
+  [".12 .17 .23 0 .006", ".64 .79 .48 0 .02", ".49 .62 .37 0 .012"],
+  [".53 .84 .44 0 .012", ".22 .28 .22 0 .006", ".63 .79 .54 0 .016"]
+];
+function gasFilter(cfg, palette) {
   const s = cfg.seeds;
   const dim = cfg.id === "cinder";
   const colors = dim ? [".19 .73 .49 0 .001", ".296 .382 .399 0 .003", ".396 .307 .32 0 .005"] : [".267 .36 .55 0 .011", ".413 .52 .332 0 .018", ".665 .77 .16 0 .033"];
@@ -62142,7 +62203,7 @@ function gasFilter(cfg) {
     <feFuncB type="table" tableValues="0 .03 .08 .16 .4 .15 .1 .11 .22 .45 1 .38 .18 .12 .1 .13 .22 .14 .09 .04 0"/>
   </feComponentTransfer>
   ${mix("gasLight", "diffuse", "fine", dim ? 0.29 : 0.6, dim ? 0.98 : 0.9, 0, 0)}
-  ${matrix("gasLight", "color", colors)}
+  ${matrix("gasLight", "color", palette === void 0 ? colors : PLACE_COLORS[palette] ?? colors)}
   <!-- Unresolved background stars, brighter along the dense star clouds. -->
   ${noise("grains", ".61 .73", 2, s[3])}
   ${matrix("grains", "pinholes", ["0 0 0 3.6 -2.58", "0 0 0 4 -2.84", "0 0 0 4.4 -3.09"])}
@@ -91990,7 +92051,7 @@ var TurningPlanetDriver = class {
   beginHeroPrep(world, cx) {
     const seq = ++this.heroSeq;
     const def = getSvgPlanetDefinition(world);
-    const hash = hashPlanetDefinition(def);
+    const hash2 = hashPlanetDefinition(def);
     this.heroBusyIo = true;
     this.heroBakeJob = null;
     this.heroSphereJob = null;
@@ -92004,13 +92065,13 @@ var TurningPlanetDriver = class {
     this.heroFramePaths = {};
     cx.spawn(async (asyncCx) => {
       try {
-        let texRecord = this.bakedTextures.get(hash);
+        let texRecord = this.bakedTextures.get(hash2);
         if (texRecord === void 0) {
           const onDisk = await this.store.probeBakedTextures(def);
           if (seq !== this.heroSeq) return;
           if (onDisk !== null) {
             texRecord = { paths: onDisk, wallMs: 0, longestSliceMs: 0, cached: true };
-            this.bakedTextures.set(hash, texRecord);
+            this.bakedTextures.set(hash2, texRecord);
           }
         }
         if (texRecord !== void 0) {
@@ -92018,7 +92079,7 @@ var TurningPlanetDriver = class {
           this.heroBakeWallMs = texRecord.wallMs;
           this.heroBakeLongestSliceMs = texRecord.longestSliceMs;
           this.heroBakeProgress = 1;
-          this.startHeroSpheres(seq, def, hash, texRecord.paths, asyncCx);
+          this.startHeroSpheres(seq, def, hash2, texRecord.paths, asyncCx);
           return;
         }
         this.heroBakeStartMs = this.now();
@@ -92037,18 +92098,18 @@ var TurningPlanetDriver = class {
       }
     });
   }
-  startHeroSpheres(seq, def, hash, texPaths, cx) {
+  startHeroSpheres(seq, def, hash2, texPaths, cx) {
     if (seq !== this.heroSeq) return;
     this.heroSphereQueue = [...SVG_PLANET_SIZES];
     this.heroPendingFramePaths = {};
-    this.prepareNextHeroSphere(seq, def, hash, texPaths, cx);
+    this.prepareNextHeroSphere(seq, def, hash2, texPaths, cx);
   }
-  prepareNextHeroSphere(seq, def, hash, texPaths, cx) {
+  prepareNextHeroSphere(seq, def, hash2, texPaths, cx) {
     if (seq !== this.heroSeq) return;
     while (this.heroSphereQueue.length > 0) {
       const size2 = this.heroSphereQueue.shift();
       if (size2 === void 0) continue;
-      const key = `${hash}-${size2}`;
+      const key = `${hash2}-${size2}`;
       const cached = this.bakedSpheres.get(key);
       if (cached !== void 0) {
         this.heroPendingFramePaths[size2] = { ...texPaths, ...cached.paths };
@@ -92064,7 +92125,7 @@ var TurningPlanetDriver = class {
             const sphereRec = { paths: onDisk, sphereMs: 0, cached: true };
             this.bakedSpheres.set(key, sphereRec);
             this.heroPendingFramePaths[size2] = { ...texPaths, ...onDisk };
-            this.prepareNextHeroSphere(seq, def, hash, texPaths, asyncCx);
+            this.prepareNextHeroSphere(seq, def, hash2, texPaths, asyncCx);
             return;
           }
           if (isChecking()) {
@@ -92075,7 +92136,7 @@ var TurningPlanetDriver = class {
           this.heroSphereJob = {
             size: size2,
             def,
-            hash,
+            hash: hash2,
             texPaths,
             handle: this.createSphereBake(def, size2),
             startMs: this.now()
@@ -92130,22 +92191,22 @@ var TurningPlanetDriver = class {
     }
     const def = SVG_PLANET_WORLDS[this.loadBakeWorldIndex];
     if (def === void 0) return;
-    const hash = hashPlanetDefinition(def);
+    const hash2 = hashPlanetDefinition(def);
     this.loadBusyIo = true;
     this.syncTimer(cx);
     cx.spawn(async (asyncCx) => {
       try {
-        let texRec = this.bakedTextures.get(hash);
+        let texRec = this.bakedTextures.get(hash2);
         if (texRec === void 0) {
           const onDisk = await this.store.probeBakedTextures(def);
           if (seq !== this.loadSeq) return;
           if (onDisk !== null) {
             texRec = { paths: onDisk, wallMs: 0, longestSliceMs: 0, cached: true };
-            this.bakedTextures.set(hash, texRec);
+            this.bakedTextures.set(hash2, texRec);
           }
         }
         if (texRec !== void 0) {
-          this.prepareLoadWorldSphere(seq, def, hash, texRec.paths, asyncCx);
+          this.prepareLoadWorldSphere(seq, def, hash2, texRec.paths, asyncCx);
           return;
         }
         this.loadBakeStartMs = this.now();
@@ -92165,9 +92226,9 @@ var TurningPlanetDriver = class {
       }
     });
   }
-  prepareLoadWorldSphere(seq, def, hash, texPaths, cx) {
+  prepareLoadWorldSphere(seq, def, hash2, texPaths, cx) {
     if (seq !== this.loadSeq) return;
-    const key = `${hash}-${SVG_LOAD_TEST_SIZE_PX}`;
+    const key = `${hash2}-${SVG_LOAD_TEST_SIZE_PX}`;
     const cached = this.bakedSpheres.get(key);
     if (cached !== void 0) {
       this.loadSphereTotalMs += cached.sphereMs;
@@ -92201,7 +92262,7 @@ var TurningPlanetDriver = class {
         }
         this.loadSphereJob = {
           def,
-          hash,
+          hash: hash2,
           texPaths,
           handle: this.createSphereBake(def, SVG_LOAD_TEST_SIZE_PX),
           startMs: this.now()
@@ -92255,7 +92316,7 @@ var TurningPlanetDriver = class {
       if (step.done) {
         const result = this.heroBakeJob.result();
         const def2 = this.heroBakeDef;
-        const hash = hashPlanetDefinition(def2);
+        const hash2 = hashPlanetDefinition(def2);
         const wallMs = this.heroBakeWallMs;
         const longestSliceMs = this.heroBakeLongestSliceMs;
         const seq = this.heroSeq;
@@ -92273,8 +92334,8 @@ var TurningPlanetDriver = class {
               this.syncTimer(asyncCx);
               return;
             }
-            this.bakedTextures.set(hash, { paths: saved, wallMs, longestSliceMs, cached: false });
-            this.startHeroSpheres(seq, def2, hash, saved, asyncCx);
+            this.bakedTextures.set(hash2, { paths: saved, wallMs, longestSliceMs, cached: false });
+            this.startHeroSpheres(seq, def2, hash2, saved, asyncCx);
           } catch (err) {
             if (seq !== this.heroSeq) return;
             this.heroBusyIo = false;
@@ -92424,7 +92485,7 @@ var TurningPlanetDriver = class {
         const result = this.loadBakeJob.result();
         const wallMs = this.now() - this.loadBakeStartMs;
         this.loadBakeWallMs += wallMs;
-        const hash = hashPlanetDefinition(def);
+        const hash2 = hashPlanetDefinition(def);
         const seq2 = this.loadSeq;
         this.loadBakeJob = null;
         this.loadBusyIo = true;
@@ -92440,13 +92501,13 @@ var TurningPlanetDriver = class {
               this.syncTimer(asyncCx);
               return;
             }
-            this.bakedTextures.set(hash, {
+            this.bakedTextures.set(hash2, {
               paths: saved,
               wallMs,
               longestSliceMs: this.loadBakeLongestSliceMs,
               cached: false
             });
-            this.prepareLoadWorldSphere(seq2, def, hash, saved, asyncCx);
+            this.prepareLoadWorldSphere(seq2, def, hash2, saved, asyncCx);
           } catch (err) {
             if (seq2 !== this.loadSeq) return;
             this.loadBusyIo = false;
@@ -92598,7 +92659,7 @@ var TurningPlanetDriver = class {
     const elapsedMs = this.heroRateStartMs > 0 ? now - this.heroRateStartMs : 0;
     const windowSec = Math.max(0.5, Math.min(RATE_WINDOW_MS, elapsedMs)) / 1e3;
     const def = this.heroWorld !== null ? getSvgPlanetDefinition(this.heroWorld) : null;
-    const hash = def !== null ? hashPlanetDefinition(def) : "";
+    const hash2 = def !== null ? hashPlanetDefinition(def) : "";
     const perSize = {};
     for (const size2 of SVG_PLANET_SIZES) {
       const loaded = this.heroLoadedSamples[size2];
@@ -92606,7 +92667,7 @@ var TurningPlanetDriver = class {
       pruneSamples(loaded, cutoff);
       pruneTimestamps(displayed, cutoff);
       const waitAvg = loaded.length > 0 ? loaded.reduce((acc, s) => acc + s.waitMs, 0) / loaded.length : 0;
-      const sphereRec = hash.length > 0 ? this.bakedSpheres.get(`${hash}-${size2}`) : void 0;
+      const sphereRec = hash2.length > 0 ? this.bakedSpheres.get(`${hash2}-${size2}`) : void 0;
       perSize[size2] = {
         loadedHz: elapsedMs > 0 ? loaded.length / windowSec : 0,
         displayedHz: elapsedMs > 0 ? displayed.length / windowSec : 0,
@@ -94850,6 +94911,207 @@ function ensureScopedKeyBindings(cx) {
   }
 }
 
+// src/lib/simian-herdr-ui/components/galactic-backdrop/place.ts
+function placeRecipe(place) {
+  const seed2 = hash(JSON.stringify([place.kind, place.parent?.id, place.id]));
+  const parent = place.parent ? placeRecipe(place.parent) : null;
+  const slots = parent ? 3 : 16;
+  const peers = Array.from(/* @__PURE__ */ new Set([...place.siblings, place.id])).sort();
+  const used = /* @__PURE__ */ new Set();
+  let slot = 0;
+  for (const peer of peers) {
+    if (used.size === slots) used.clear();
+    const candidate = hash(JSON.stringify([place.kind, place.parent?.id, peer]));
+    const preferred = candidate % slots;
+    let best = -1;
+    for (let i = 0; i < slots; i++) {
+      const choice = (preferred + i) % slots;
+      if (used.has(choice)) continue;
+      const sameHue = Array.from(used).some((other) => other % 4 === choice % 4);
+      const sameCore = Array.from(used).some(
+        (other) => Math.floor(other / 4) === Math.floor(choice / 4)
+      );
+      const score = parent ? 0 : (sameHue ? 0 : 2) + (sameCore ? 0 : 1);
+      if (score > best) {
+        best = score;
+        slot = choice;
+      }
+      if (parent || best === 3) break;
+    }
+    used.add(slot);
+    if (peer === place.id) break;
+  }
+  const palette = parent?.palette ?? slot % 4;
+  const quadrant = parent ? (parent.quadrant + 1 + slot) % 4 : Math.floor(slot / 4);
+  const orientation = (palette + quadrant) % 4;
+  return {
+    kind: place.kind,
+    seed: seed2,
+    palette,
+    quadrant,
+    orientation,
+    density: 280 + seed2 % 980,
+    marker: peers.length > slots ? peers.indexOf(place.id) + 1 : null
+  };
+}
+function skyFileName(recipe) {
+  const key = JSON.stringify(recipe);
+  return `sky-2-${hash(key).toString(16)}-${hash(key, 2538058380).toString(16)}.svg`;
+}
+function hash(text, initial = 2166136261) {
+  let value = initial;
+  for (let i = 0; i < text.length; i++) value = Math.imul(value ^ text.charCodeAt(i), 16777619);
+  return (value ^ value >>> 16) >>> 0;
+}
+
+// src/mods/simian-space/io/place-skies.ts
+import { mkdir as mkdir3, readdir as readdir2, unlink as unlink3 } from "fs/promises";
+import { appHome as appHome4, checking as checking5, readTextFile as readTextFile3, writeTextFile } from "herdr";
+import { join as join4 } from "path";
+var ROOT = "data/simian-space/skies";
+var LIMIT = 16;
+var OWNED = /^sky-\d+-[0-9a-f]{1,8}-[0-9a-f]{1,8}\.svg$/;
+var PlaceSkyStore = class {
+  files = /* @__PURE__ */ new Set();
+  ready = false;
+  async prepare(recipe, current) {
+    if (checking5() || !current()) return null;
+    const dir = join4(appHome4(), ROOT);
+    const name = skyFileName(recipe);
+    if (!this.ready) {
+      await mkdir3(dir, { recursive: true });
+      if (!current()) return null;
+      this.files = new Set((await readdir2(dir)).filter((file) => OWNED.test(file)));
+      this.ready = true;
+    }
+    if (!current()) return null;
+    const path = join4(dir, name);
+    const prior = await readTextFile3(path);
+    if (!current()) return null;
+    if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
+      const svg37 = makePlaceGas(recipe);
+      if (!current()) return null;
+      await writeTextFile(path, svg37, prior);
+    }
+    this.files.delete(name);
+    this.files.add(name);
+    for (const file of this.files) {
+      if (this.files.size <= LIMIT) break;
+      if (!current()) return null;
+      await unlink3(join4(dir, file));
+      this.files.delete(file);
+    }
+    return `${ROOT}/${name}`;
+  }
+};
+
+// src/mods/simian-space/runtime/place-skies.ts
+var PlaceSkies = class {
+  pending = null;
+  key = null;
+  path = null;
+  loadingImage = null;
+  loading = false;
+  closed = false;
+  store;
+  visible;
+  constructor(store = new PlaceSkyStore(), visible = isWindowVisible) {
+    this.store = store;
+    this.visible = visible;
+  }
+  /** Render only queues the most recent destination. */
+  lookup(snapshot, camera) {
+    const key = destination(snapshot, camera);
+    if (this.closed || key === null) {
+      this.key = null;
+      this.loadingImage = null;
+      this.pending = null;
+      this.path = null;
+      return null;
+    }
+    if (key !== this.key) {
+      this.pending = { camera, snapshot };
+      this.key = key;
+      this.loadingImage = null;
+    }
+    const preload = this.loadingImage;
+    return {
+      path: this.path,
+      preload,
+      loaded: (cx) => {
+        if (this.closed || !preload || this.loadingImage !== preload || this.key !== key) return;
+        this.loadingImage = null;
+        this.path = preload;
+        cx.notify();
+      }
+    };
+  }
+  flush(cx) {
+    const request = this.pending;
+    if (!request || this.closed || this.loading || !this.visible()) return;
+    this.loading = true;
+    cx.spawn(async (task) => {
+      const current = () => !this.closed && this.pending === request && this.visible();
+      try {
+        if (!current()) return;
+        const place = placeFor(request.snapshot, request.camera);
+        if (!place) {
+          this.pending = null;
+          return;
+        }
+        const path = await this.store.prepare(placeRecipe(place), current);
+        if (!current()) return;
+        this.pending = null;
+        if (path !== null) {
+          this.loadingImage = path;
+          task.notify();
+        }
+      } catch {
+        if (this.pending === request) {
+          this.pending = null;
+          if (this.path !== null) {
+            this.path = null;
+            if (this.visible()) task.notify();
+          }
+        }
+      } finally {
+        this.loading = false;
+      }
+    });
+  }
+  close() {
+    this.closed = true;
+    this.pending = null;
+    this.path = null;
+  }
+};
+function destination(snapshot, camera) {
+  if (camera.tab === "factories")
+    return camera.factoryId === null ? null : `factory/${camera.factoryId}`;
+  if (camera.tab !== "universe" || camera.scale === "all") return null;
+  if (camera.scale === "galaxy") return `machine/${camera.machineId}`;
+  return camera.systemId === null ? null : JSON.stringify([snapshot.mode, camera.machineId, camera.systemId]);
+}
+function placeFor(snapshot, camera) {
+  if (camera.tab === "factories")
+    return camera.factoryId === null ? null : { kind: "factory", id: camera.factoryId, siblings: snapshot.factories.map((f) => f.id) };
+  if (camera.tab !== "universe" || camera.scale === "all") return null;
+  const machine = (id) => ({
+    kind: "machine",
+    id,
+    siblings: snapshot.machines.map((m) => m.id)
+  });
+  if (camera.scale === "galaxy") return machine(camera.machineId);
+  const system = snapshot.systems.find((s) => s.id === camera.systemId);
+  if (!system) return null;
+  return {
+    kind: "system",
+    id: system.id,
+    parent: machine(system.machineId),
+    siblings: snapshot.systems.filter((s) => s.machineId === system.machineId).map((s) => s.id)
+  };
+}
+
 // src/mods/simian-space/model/nav/click.ts
 var SAME_POSITION_CLICK_RADIUS_PX = 8;
 function resolveRepeatClick(prev, kind, clickedId, clickCount, nowMs, windowMs, position = null) {
@@ -94978,7 +95240,7 @@ function resolveEntityZoomAction(kind, targetId, index) {
 }
 
 // src/mods/simian-space/io/cache.ts
-import { appHome as appHome4, checking as checking5, readTextFile as readTextFile3, writeTextFile } from "herdr";
+import { appHome as appHome5, checking as checking6, readTextFile as readTextFile4, writeTextFile as writeTextFile2 } from "herdr";
 
 // src/mods/simian-space/model/blueprint.data.ts
 var BURNDOWN_BLUEPRINT = {
@@ -96952,12 +97214,12 @@ function parseCachedFactory(raw) {
   };
 }
 function resolveDataFile(fileName, deps) {
-  const homeDir = (deps?.appHome ?? appHome4)();
+  const homeDir = (deps?.appHome ?? appHome5)();
   const normalizedHome = homeDir.replace(/[\\/]+$/, "");
   return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
 }
 async function readJsonFileDetailed(path, deps) {
-  const read = deps?.readTextFile ?? readTextFile3;
+  const read = deps?.readTextFile ?? readTextFile4;
   let text;
   try {
     text = await read(path);
@@ -96975,7 +97237,7 @@ async function readJsonFile(path, deps) {
   return (await readJsonFileDetailed(path, deps)).parsed;
 }
 async function writeCompactJsonFile(path, payload, deps) {
-  const isChecking2 = deps?.checking ?? checking5;
+  const isChecking2 = deps?.checking ?? checking6;
   if (isChecking2()) return { saved: false, reason: "checking" };
   const serialized = JSON.stringify(payload);
   const bytes = utf8ByteLength2(serialized);
@@ -96983,8 +97245,8 @@ async function writeCompactJsonFile(path, payload, deps) {
   if (bytes > maxBytes) {
     return { saved: false, reason: "too-large", bytes, maxBytes };
   }
-  const read = deps?.readTextFile ?? readTextFile3;
-  const write = deps?.writeTextFile ?? writeTextFile;
+  const read = deps?.readTextFile ?? readTextFile4;
+  const write = deps?.writeTextFile ?? writeTextFile2;
   let expected = null;
   let priorUnreadable = false;
   try {
@@ -97327,7 +97589,7 @@ var FactoryLoader = class {
 };
 
 // src/mods/simian-space/io/github.ts
-import { checking as checking6, exec } from "herdr";
+import { checking as checking7, exec } from "herdr";
 var DEFAULT_MAX_PAGES = 25;
 var DEFAULT_TIMEOUT_MS = 6e4;
 var ERROR_CHECKING = "Skipped GitHub board fetch during herdr-app check";
@@ -97442,7 +97704,7 @@ var USER_BOARD_QUERY = `query($owner: String!, $n: Int!, $after: String) {
   }
 }`;
 async function fetchBoardPages(target, options) {
-  const isChecking2 = options?.isChecking ?? checking6;
+  const isChecking2 = options?.isChecking ?? checking7;
   if (isChecking2()) {
     throw new Error(ERROR_CHECKING);
   }
@@ -100081,7 +100343,7 @@ function syncTextInputValue(input, nextValue, setSyncing) {
 }
 
 // src/mods/simian-space/views/shell/index.ts
-import { div as div202 } from "gpui-kit";
+import { div as div202, image as image19 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
 import { h_flex as h_flex140 } from "gpui-base";
@@ -100874,6 +101136,7 @@ function renderWorkspaceShell(props2) {
   const { shellProps, viewportWidth, viewportHeight, buildHudOverlay } = props2;
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
+  const placeSky = props2.placeSky?.path;
   const skyZone = div202().id("simian-space-sky").absolute().inset_0().overflow_hidden().child(
     renderGalacticBackdrop(
       props2.backdropContext ?? {
@@ -100883,6 +101146,7 @@ function renderWorkspaceShell(props2) {
       {
         id: "simian-space-galactic-backdrop",
         scene: "cinder",
+        resolveLayerSrc: placeSky ? (_scene, plane) => plane.id === "base" ? placeSky : "mods/simian-space/sky-cinder-stars.svg" : void 0,
         motion: "twinkle",
         variant: "ambient",
         reducedMotion: shellProps.reducedMotion,
@@ -100891,6 +101155,15 @@ function renderWorkspaceShell(props2) {
       }
     )
   );
+  const pending2 = props2.placeSky?.preload;
+  if (pending2) {
+    const hidden = 0;
+    skyZone.child(
+      div202().id(`sky-preload-${pending2}`).absolute().on_size_change((size2, cx) => {
+        if (size2.width > 0) props2.placeSky?.loaded(cx);
+      }).child(image19(pending2)).opacity(hidden)
+    );
+  }
   const actionNoticeZone = props2.actionNotice !== null ? renderActionNoticeBar(
     t,
     props2.actionNotice,
@@ -101122,6 +101395,7 @@ var SimianSpace = class extends View {
     initialScale: null
   };
   nav = createInitialNavState(this.modProps);
+  skies = new PlaceSkies();
   snapshots = new SnapshotStore();
   pointer = new PointerClickTracker();
   handles = new ViewHandles();
@@ -101232,6 +101506,7 @@ var SimianSpace = class extends View {
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
         if (!isWindowVisible()) return;
         this.focus.syncOwnership(tickCx);
+        this.skies.flush(tickCx);
         if (cameraFields(this.nav.camera).tab === "agents") this.worlds.flush(tickCx);
       });
     }
@@ -101241,6 +101516,7 @@ var SimianSpace = class extends View {
     this.clockTask = null;
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
+    this.skies.close();
     this.worlds.close();
     this.debug.close();
     this.components.close();
@@ -101387,6 +101663,10 @@ var SimianSpace = class extends View {
       });
     } : void 0;
     return renderWorkspaceShell({
+      placeSky: this.skies.lookup(
+        snapshot,
+        this.nav.camera.tab === "factories" ? { tab: "factories", factoryId: frame2.currentFactory?.id ?? null } : this.nav.camera
+      ),
       shellProps: buildShellProps(frame2, {
         isOverlay: this.modProps.overlay !== null,
         aboutOpen,

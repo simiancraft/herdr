@@ -26,6 +26,7 @@ import {
 import { ComponentsController } from './runtime/components-controller.ts';
 import { DebugController } from './runtime/debug-controller.ts';
 import { FocusController } from './runtime/focus-controller.ts';
+import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
 import { createSimianFactoryLoader, loaderHost, SnapshotStore } from './runtime/snapshot-store.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
@@ -55,6 +56,7 @@ export default class SimianSpace extends View {
     initialScale: null,
   };
   private nav: NavState = createInitialNavState(this.modProps);
+  private readonly skies = new PlaceSkies();
   private readonly snapshots = new SnapshotStore();
   private readonly pointer = new PointerClickTracker();
   private readonly handles = new ViewHandles();
@@ -174,6 +176,7 @@ export default class SimianSpace extends View {
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
         if (!isWindowVisible()) return;
         this.focus.syncOwnership(tickCx);
+        this.skies.flush(tickCx);
         if (cameraFields(this.nav.camera).tab === 'agents') this.worlds.flush(tickCx);
       });
     }
@@ -184,6 +187,7 @@ export default class SimianSpace extends View {
     this.clockTask = null;
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
+    this.skies.close();
     this.worlds.close();
     this.debug.close();
     this.components.close();
@@ -367,6 +371,12 @@ export default class SimianSpace extends View {
       : undefined;
 
     return renderWorkspaceShell({
+      placeSky: this.skies.lookup(
+        snapshot,
+        this.nav.camera.tab === 'factories'
+          ? { tab: 'factories', factoryId: frame.currentFactory?.id ?? null }
+          : this.nav.camera,
+      ),
       shellProps: buildShellProps(frame, {
         isOverlay: this.modProps.overlay !== null,
         aboutOpen,

@@ -1,7 +1,7 @@
 /** Workspace shell chassis: mounts sky backdrop, persistent chrome zones, and caller content zones. */
 
 import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
+import { div, image } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { renderGalacticBackdrop } from '../../../../lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts';
 import { INSPECTOR_W } from '../../model/geometry.ts';
@@ -16,6 +16,7 @@ interface WorkspaceShellProps {
   shellProps: ShellProps;
   viewportWidth: number;
   viewportHeight: number;
+  placeSky?: { path: string | null; preload: string | null; loaded: (cx: Context) => void } | null;
   backdropContext?: KitRenderContext | undefined;
   canvasZone: NativeElement;
   inspectorZone: NativeElement | null;
@@ -38,6 +39,7 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
 
+  const placeSky = props.placeSky?.path;
   const skyZone = div()
     .id('simian-space-sky')
     .absolute()
@@ -52,6 +54,10 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
         {
           id: 'simian-space-galactic-backdrop',
           scene: 'cinder',
+          resolveLayerSrc: placeSky
+            ? (_scene, plane) =>
+                plane.id === 'base' ? placeSky : 'mods/simian-space/sky-cinder-stars.svg'
+            : undefined,
           motion: 'twinkle',
           variant: 'ambient',
           reducedMotion: shellProps.reducedMotion,
@@ -61,6 +67,20 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
       ),
     );
 
+  const pending = props.placeSky?.preload;
+  if (pending) {
+    const hidden = 0;
+    skyZone.child(
+      div()
+        .id(`sky-preload-${pending}`)
+        .absolute()
+        .on_size_change((size, cx) => {
+          if (size.width > 0) props.placeSky?.loaded(cx);
+        })
+        .child(image(pending))
+        .opacity(hidden),
+    );
+  }
   const actionNoticeZone =
     props.actionNotice !== null
       ? renderActionNoticeBar(
