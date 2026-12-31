@@ -216,8 +216,8 @@ export function handleChartDatumKey(
  * so on where that comes out even, otherwise as evenly as whole places allow.
  */
 export function pickEvenly<Item>(items: readonly Item[], maxCount: number): readonly Item[] {
-  if (items.length <= maxCount) return items;
   const slots = Math.max(2, Math.floor(maxCount));
+  if (items.length <= slots) return items;
   const last = items.length - 1;
   for (let step = 2; last / step + 1 >= slots / 2; step += 1) {
     if (last % step === 0 && last / step + 1 <= slots) {
