@@ -14,6 +14,10 @@ import {
   formatHistoryAgentKey,
   HISTORY_MAX_BYTES_PER_DAY,
   HISTORY_SCHEMA_VERSION,
+  type HistoryAfterwardsRecord,
+  type HistoryAfterwardsSoftware,
+  type HistoryAfterwardsState,
+  type HistoryAfterwardsTurn,
   type HistoryAgentChange,
   type HistoryAgentKey,
   type HistoryAgentState,
@@ -30,10 +34,16 @@ const VALID_STATES: ReadonlySet<HistoryAgentState> = new Set([
   'error',
   'unknown',
 ]);
+const VALID_AFTERWARDS_SOFTWARE: ReadonlySet<HistoryAfterwardsSoftware> = new Set([
+  'claude-code',
+  'codex',
+]);
+const VALID_AFTERWARDS_STATES: ReadonlySet<HistoryAfterwardsState> = new Set(['live', 'ended']);
 
 const BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
 const PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
 const SPAN_MERGE_EPSILON_MS = 1_000;
+const OBSERVED_TURN_MATCH_TOLERANCE_MS = 30_000;
 
 /** Creates an empty history record for one validated local date key. */
 export function createEmptyDayRecord(date: string): HistoryDayRecord {
@@ -49,18 +59,72 @@ export function createEmptyDayRecord(date: string): HistoryDayRecord {
 /**
  * Merges two records for the same local day without losing entries or double-counting
  * when two windows write to the same Herdr home concurrently.
+ * Keeps `readAfterwards` apart from `observed`, with `observed` winning where both know the same turn.
  */
 export function mergeDayRecords(a: HistoryDayRecord, b: HistoryDayRecord): HistoryDayRecord {
   const spans = coalesceSpans([...a.spans, ...b.spans]);
   const changes = deduplicateAndSortChanges([...a.changes, ...b.changes]);
   const boardHours = mergeBoardHours([...a.boardHours, ...b.boardHours]);
+  const mergedAfterwards = mergeAfterwardsRecords([
+    ...(a.readAfterwards ?? []),
+    ...(b.readAfterwards ?? []),
+  ]);
+  const readAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, spans, changes);
   return {
     version: HISTORY_SCHEMA_VERSION,
     date: a.date,
     spans,
     changes,
     boardHours,
+    ...(readAfterwards.length > 0 ? { readAfterwards } : {}),
   };
+}
+
+/**
+ * Filters retroactive `readAfterwards` entries against live-observed `spans` and `changes`
+ * so `observed` always wins and no turn or question is ever counted twice.
+ */
+export function filterAfterwardsAgainstObserved(
+  records: readonly HistoryAfterwardsRecord[],
+  spans: readonly HistoryCoverageSpan[],
+  changes: readonly HistoryAgentChange[],
+): HistoryAfterwardsRecord[] {
+  if (records.length === 0) return [];
+  const coalesced = coalesceSpans(spans);
+  const sortedChanges = deduplicateAndSortChanges(changes);
+  const observedTurnsByTerminal = collectObservedTurnTimesByTerminal(coalesced, sortedChanges);
+  const spansByMachine = collectObservedSpansByMachine(coalesced, sortedChanges);
+
+  const out: HistoryAfterwardsRecord[] = [];
+  for (const rec of records) {
+    const machineKey = rec.machine ?? '';
+    const machineSpans = spansByMachine.get(machineKey) ?? [];
+    const termTurnTimes =
+      rec.terminal !== null
+        ? (observedTurnsByTerminal.get(`${machineKey}|${rec.terminal}`) ?? [])
+        : [];
+
+    const keptTurns: HistoryAfterwardsTurn[] = [];
+    for (const turn of rec.turns) {
+      if (isTimestampInsideSpans(turn.atMs, machineSpans)) continue;
+      if (hasNearbyTimestamp(turn.atMs, termTurnTimes, OBSERVED_TURN_MATCH_TOLERANCE_MS)) continue;
+      keptTurns.push(turn);
+    }
+
+    const keptQuestions: number[] = [];
+    for (const qAt of rec.questions) {
+      if (isTimestampInsideSpans(qAt, machineSpans)) continue;
+      keptQuestions.push(qAt);
+    }
+
+    if (keptTurns.length === 0 && keptQuestions.length === 0) continue;
+    out.push({
+      ...rec,
+      turns: keptTurns,
+      questions: keptQuestions,
+    });
+  }
+  return out;
 }
 
 /**
@@ -94,12 +158,29 @@ export function parseDayRecord(raw: unknown, expectedDate?: string): HistoryDayR
     if (parsed !== null) boardHours.push(parsed);
   }
 
+  const rawAfterwards: HistoryAfterwardsRecord[] = [];
+  if (Array.isArray(raw.readAfterwards)) {
+    for (const item of raw.readAfterwards) {
+      const parsed = parseAfterwardsRecord(item);
+      if (parsed !== null) rawAfterwards.push(parsed);
+    }
+  }
+
+  const coalescedSpans = coalesceSpans(spans);
+  const dedupedChanges = deduplicateAndSortChanges(changes);
+  const readAfterwards = filterAfterwardsAgainstObserved(
+    mergeAfterwardsRecords(rawAfterwards),
+    coalescedSpans,
+    dedupedChanges,
+  );
+
   return {
     version: HISTORY_SCHEMA_VERSION,
     date: raw.date,
-    spans: coalesceSpans(spans),
-    changes: deduplicateAndSortChanges(changes),
+    spans: coalescedSpans,
+    changes: dedupedChanges,
     boardHours: mergeBoardHours(boardHours),
+    ...(readAfterwards.length > 0 ? { readAfterwards } : {}),
   };
 }
 
@@ -112,12 +193,20 @@ export function serializeDayRecordBounded(
   record: HistoryDayRecord,
   maxBytes = HISTORY_MAX_BYTES_PER_DAY,
 ): { readonly text: string; readonly bytes: number; readonly trimmed: boolean } {
+  const coalescedSpans = coalesceSpans(record.spans);
+  const dedupedChanges = deduplicateAndSortChanges(record.changes);
+  const readAfterwards = filterAfterwardsAgainstObserved(
+    mergeAfterwardsRecords(record.readAfterwards ?? []),
+    coalescedSpans,
+    dedupedChanges,
+  );
   const normalized: HistoryDayRecord = {
     version: HISTORY_SCHEMA_VERSION,
     date: record.date,
-    spans: coalesceSpans(record.spans),
-    changes: deduplicateAndSortChanges(record.changes),
+    spans: coalescedSpans,
+    changes: dedupedChanges,
     boardHours: mergeBoardHours(record.boardHours),
+    ...(readAfterwards.length > 0 ? { readAfterwards } : {}),
   };
 
   let text = stringifyWireRecord(normalized);
@@ -151,14 +240,46 @@ export function serializeDayRecordBounded(
     return { text: bestText, bytes: bestBytes, trimmed: true };
   }
 
-  // Even with zero changes, trim oldest boardHours then oldest spans so file stays strictly <= maxBytes.
+  // Next trim oldest readAfterwards records (keeping newest by lastAtMs), then boardHours, then spans.
   const withoutChanges: HistoryDayRecord = { ...normalized, changes: [] };
-  let bhKeep = withoutChanges.boardHours.length;
+  const afterwardsList = withoutChanges.readAfterwards ?? [];
+  if (afterwardsList.length > 0) {
+    const byNewest = [...afterwardsList].sort(
+      (x, y) => x.lastAtMs - y.lastAtMs || x.recordAtMs - y.recordAtMs,
+    );
+    let raKeep = byNewest.length;
+    while (raKeep > 0) {
+      raKeep -= 1;
+      const sliced = byNewest.slice(byNewest.length - raKeep);
+      const candRecord: HistoryDayRecord = {
+        version: withoutChanges.version,
+        date: withoutChanges.date,
+        spans: withoutChanges.spans,
+        changes: [],
+        boardHours: withoutChanges.boardHours,
+        ...(sliced.length > 0 ? { readAfterwards: mergeAfterwardsRecords(sliced) } : {}),
+      };
+      const candText = stringifyWireRecord(candRecord);
+      const candBytes = utf8ByteLength(candText);
+      if (candBytes <= maxBytes) {
+        return { text: candText, bytes: candBytes, trimmed: true };
+      }
+    }
+  }
+
+  const withoutAfterwards: HistoryDayRecord = {
+    version: withoutChanges.version,
+    date: withoutChanges.date,
+    spans: withoutChanges.spans,
+    changes: [],
+    boardHours: withoutChanges.boardHours,
+  };
+  let bhKeep = withoutAfterwards.boardHours.length;
   while (bhKeep > 0) {
     bhKeep -= 1;
     const candText = stringifyWireRecord({
-      ...withoutChanges,
-      boardHours: withoutChanges.boardHours.slice(withoutChanges.boardHours.length - bhKeep),
+      ...withoutAfterwards,
+      boardHours: withoutAfterwards.boardHours.slice(withoutAfterwards.boardHours.length - bhKeep),
     });
     const candBytes = utf8ByteLength(candText);
     if (candBytes <= maxBytes) {
@@ -166,13 +287,13 @@ export function serializeDayRecordBounded(
     }
   }
 
-  let spanKeep = withoutChanges.spans.length;
+  let spanKeep = withoutAfterwards.spans.length;
   while (spanKeep > 0) {
     spanKeep -= 1;
     const candText = stringifyWireRecord({
-      ...withoutChanges,
+      ...withoutAfterwards,
       boardHours: [],
-      spans: withoutChanges.spans.slice(withoutChanges.spans.length - spanKeep),
+      spans: withoutAfterwards.spans.slice(withoutAfterwards.spans.length - spanKeep),
     });
     const candBytes = utf8ByteLength(candText);
     if (candBytes <= maxBytes) {
@@ -210,6 +331,7 @@ export function utf8ByteLength(text: string): number {
 }
 
 function stringifyWireRecord(record: HistoryDayRecord): string {
+  const afterwards = record.readAfterwards;
   return JSON.stringify({
     version: record.version,
     date: record.date,
@@ -244,6 +366,23 @@ function stringifyWireRecord(record: HistoryDayRecord): string {
         p: phasesObj,
       };
     }),
+    ...(afterwards !== undefined && afterwards.length > 0
+      ? {
+          readAfterwards: afterwards.map((r) => ({
+            m: r.machine,
+            sw: r.software,
+            st: r.state,
+            t: r.terminal,
+            s: r.startMs,
+            ra: r.recordAtMs,
+            la: r.lastAtMs,
+            turns: r.turns.map((turn) =>
+              turn.durationMs === null ? [turn.atMs] : [turn.atMs, turn.durationMs],
+            ),
+            q: r.questions,
+          })),
+        }
+      : {}),
   });
 }
 
@@ -409,4 +548,298 @@ function parseBoardHour(raw: unknown): HistoryBoardHourSample | null {
     recordedAtMs: raw.r,
     phases,
   };
+}
+
+function mergeAfterwardsRecords(
+  raw: readonly HistoryAfterwardsRecord[],
+): HistoryAfterwardsRecord[] {
+  const buckets: HistoryAfterwardsRecord[] = [];
+  for (const item of raw) {
+    const normalized = normalizeSingleAfterwardsRecord(item);
+    if (normalized === null) continue;
+    const matchIdx = buckets.findIndex(
+      (existing) =>
+        existing.machine === normalized.machine &&
+        existing.software === normalized.software &&
+        existing.recordAtMs === normalized.recordAtMs &&
+        (existing.terminal === null ||
+          normalized.terminal === null ||
+          existing.terminal === normalized.terminal),
+    );
+    if (matchIdx < 0) {
+      buckets.push(normalized);
+      continue;
+    }
+    const prev = buckets[matchIdx];
+    if (prev === undefined) continue;
+    const newerIsNext = normalized.lastAtMs >= prev.lastAtMs;
+    const state: HistoryAfterwardsState = newerIsNext ? normalized.state : prev.state;
+    const terminal = normalized.terminal ?? prev.terminal;
+    const startMs = normalized.startMs ?? prev.startMs;
+    buckets[matchIdx] = {
+      machine: prev.machine,
+      software: prev.software,
+      state,
+      terminal,
+      startMs,
+      recordAtMs: prev.recordAtMs,
+      lastAtMs: Math.max(prev.lastAtMs, normalized.lastAtMs),
+      turns: mergeAfterwardsTurns([...prev.turns, ...normalized.turns]),
+      questions: mergeAfterwardsQuestions([...prev.questions, ...normalized.questions]),
+    };
+  }
+  return buckets.sort((a, b) => {
+    if (a.recordAtMs !== b.recordAtMs) return a.recordAtMs - b.recordAtMs;
+    const ma = a.machine ?? '';
+    const mb = b.machine ?? '';
+    if (ma !== mb) return ma < mb ? -1 : 1;
+    if (a.software !== b.software) return a.software < b.software ? -1 : 1;
+    const ta = a.terminal ?? '';
+    const tb = b.terminal ?? '';
+    return ta < tb ? -1 : ta > tb ? 1 : 0;
+  });
+}
+
+function normalizeSingleAfterwardsRecord(
+  item: HistoryAfterwardsRecord,
+): HistoryAfterwardsRecord | null {
+  if (!(isValidEpochMs(item.recordAtMs) && isValidEpochMs(item.lastAtMs))) return null;
+  const turns = mergeAfterwardsTurns(item.turns);
+  const questions = mergeAfterwardsQuestions(item.questions);
+  if (turns.length === 0 && questions.length === 0) return null;
+  const terminal = item.terminal !== null ? parseSafeIdentifier(item.terminal, 64) : null;
+  const machine = item.machine !== null ? parseSafeIdentifier(item.machine, 64) : null;
+  if (item.machine !== null && machine === null) return null;
+  if (item.terminal !== null && terminal === null) return null;
+  const startMs = item.startMs !== null && isValidEpochMs(item.startMs) ? item.startMs : null;
+  return {
+    machine,
+    software: item.software,
+    state: terminal === null ? 'ended' : item.state,
+    terminal,
+    startMs,
+    recordAtMs: item.recordAtMs,
+    lastAtMs: Math.max(item.recordAtMs, item.lastAtMs),
+    turns,
+    questions,
+  };
+}
+
+function mergeAfterwardsTurns(raw: readonly HistoryAfterwardsTurn[]): HistoryAfterwardsTurn[] {
+  const byAt = new Map<number, number | null>();
+  for (const t of raw) {
+    if (!isValidEpochMs(t.atMs)) continue;
+    const dur = t.durationMs !== null && isNonNegativeSafeInt(t.durationMs) ? t.durationMs : null;
+    const existing = byAt.get(t.atMs);
+    if (existing === undefined || (existing === null && dur !== null)) {
+      byAt.set(t.atMs, dur);
+    }
+  }
+  return [...byAt.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([atMs, durationMs]) => ({ atMs, durationMs }));
+}
+
+function mergeAfterwardsQuestions(raw: readonly number[]): number[] {
+  const seen = new Set<number>();
+  for (const q of raw) {
+    if (isValidEpochMs(q)) seen.add(q);
+  }
+  return [...seen].sort((a, b) => a - b);
+}
+
+function parseAfterwardsSoftware(raw: unknown): HistoryAfterwardsSoftware | null {
+  if (typeof raw !== 'string') return null;
+  for (const sw of VALID_AFTERWARDS_SOFTWARE) {
+    if (sw === raw) return sw;
+  }
+  return null;
+}
+
+function parseAfterwardsState(raw: unknown): HistoryAfterwardsState | null {
+  if (typeof raw !== 'string') return null;
+  for (const st of VALID_AFTERWARDS_STATES) {
+    if (st === raw) return st;
+  }
+  return null;
+}
+
+function parseAfterwardsTurn(raw: unknown): HistoryAfterwardsTurn | null {
+  if (Array.isArray(raw) && (raw.length === 1 || raw.length === 2)) {
+    const atMs = raw[0];
+    if (!isValidEpochMs(atMs)) return null;
+    if (raw.length === 1 || raw[1] === null || raw[1] === undefined) {
+      return { atMs, durationMs: null };
+    }
+    if (!isNonNegativeSafeInt(raw[1])) return null;
+    return { atMs, durationMs: raw[1] };
+  }
+  if (isRecord(raw) && isValidEpochMs(raw.atMs)) {
+    if (raw.durationMs === null || raw.durationMs === undefined) {
+      return { atMs: raw.atMs, durationMs: null };
+    }
+    if (isNonNegativeSafeInt(raw.durationMs)) {
+      return { atMs: raw.atMs, durationMs: raw.durationMs };
+    }
+  }
+  return null;
+}
+
+function parseAfterwardsRecord(raw: unknown): HistoryAfterwardsRecord | null {
+  if (!isRecord(raw)) return null;
+  const software = parseAfterwardsSoftware(raw.sw);
+  const state = parseAfterwardsState(raw.st);
+  if (software === null || state === null) return null;
+  if (!(isValidEpochMs(raw.ra) && isValidEpochMs(raw.la))) return null;
+
+  let machine: string | null = null;
+  if (raw.m !== null && raw.m !== undefined) {
+    machine = parseSafeIdentifier(raw.m, 64);
+    if (machine === null) return null;
+  }
+
+  let terminal: string | null = null;
+  if (raw.t !== null && raw.t !== undefined) {
+    terminal = parseSafeIdentifier(raw.t, 64);
+    if (terminal === null) return null;
+  }
+
+  let startMs: number | null = null;
+  if (raw.s !== null && raw.s !== undefined) {
+    if (!isValidEpochMs(raw.s)) return null;
+    startMs = raw.s;
+  }
+
+  if (!(Array.isArray(raw.turns) && Array.isArray(raw.q))) return null;
+  const turns: HistoryAfterwardsTurn[] = [];
+  for (const item of raw.turns) {
+    const parsed = parseAfterwardsTurn(item);
+    if (parsed !== null) turns.push(parsed);
+  }
+  const questions: number[] = [];
+  for (const item of raw.q) {
+    if (isValidEpochMs(item)) questions.push(item);
+  }
+
+  return normalizeSingleAfterwardsRecord({
+    machine,
+    software,
+    state,
+    terminal,
+    startMs,
+    recordAtMs: raw.ra,
+    lastAtMs: raw.la,
+    turns,
+    questions,
+  });
+}
+
+function collectObservedSpansByMachine(
+  spans: readonly HistoryCoverageSpan[],
+  changes: readonly HistoryAgentChange[],
+): Map<string, HistoryCoverageSpan[]> {
+  const byMachine = new Map<string, HistoryCoverageSpan[]>();
+  byMachine.set('', [...spans]);
+
+  const remoteMachines = new Set<string>();
+  for (const c of changes) {
+    if (c.agent.machine !== null) {
+      remoteMachines.add(c.agent.machine);
+    }
+  }
+  for (const machine of remoteMachines) {
+    const activeSpans: HistoryCoverageSpan[] = [];
+    for (const span of spans) {
+      const hasSighting = changes.some(
+        (c) => c.agent.machine === machine && c.atMs >= span.startMs && c.atMs <= span.endMs,
+      );
+      if (hasSighting) {
+        activeSpans.push(span);
+      }
+    }
+    byMachine.set(machine, activeSpans);
+  }
+  return byMachine;
+}
+
+function collectObservedTurnTimesByTerminal(
+  spans: readonly HistoryCoverageSpan[],
+  changes: readonly HistoryAgentChange[],
+): Map<string, number[]> {
+  const byAgentKey = new Map<string, HistoryAgentChange[]>();
+  for (const c of changes) {
+    const key = formatHistoryAgentKey(c.agent);
+    const list = byAgentKey.get(key);
+    if (list !== undefined) list.push(c);
+    else byAgentKey.set(key, [c]);
+  }
+
+  const out = new Map<string, number[]>();
+  for (const agentChanges of byAgentKey.values()) {
+    const first = agentChanges[0];
+    if (first === undefined) continue;
+    const termKey = `${first.agent.machine ?? ''}|${first.agent.terminal}`;
+    let termTimes = out.get(termKey);
+    if (termTimes === undefined) {
+      termTimes = [];
+      out.set(termKey, termTimes);
+    }
+
+    for (const span of spans) {
+      let prevState: HistoryAgentState | null = null;
+      let prevTurn: number | null = null;
+      for (const change of agentChanges) {
+        if (change.atMs < span.startMs || change.atMs > span.endMs) continue;
+        if (didCompleteTurnOnObservedChange(prevState, prevTurn, change)) {
+          termTimes.push(change.atMs);
+        }
+        prevState = change.to;
+        if (change.turn !== null) {
+          prevTurn = change.turn;
+        }
+      }
+    }
+    termTimes.sort((a, b) => a - b);
+  }
+  return out;
+}
+
+function didCompleteTurnOnObservedChange(
+  prevState: HistoryAgentState | null,
+  prevTurn: number | null,
+  change: HistoryAgentChange,
+): boolean {
+  if (change.from === null || prevState === null) return false;
+  if (prevTurn !== null && change.turn !== null && change.turn < prevTurn) return false;
+  const fromActive = prevState === 'working' || prevState === 'blocked';
+  if (change.to === 'done' && fromActive) return true;
+  return (
+    prevState === 'working' &&
+    change.to === 'working' &&
+    prevTurn !== null &&
+    change.turn !== null &&
+    change.turn > prevTurn
+  );
+}
+
+function isTimestampInsideSpans(atMs: number, spans: readonly HistoryCoverageSpan[]): boolean {
+  for (const span of spans) {
+    if (atMs >= span.startMs && atMs <= span.endMs) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasNearbyTimestamp(
+  atMs: number,
+  sortedTimestamps: readonly number[],
+  toleranceMs: number,
+): boolean {
+  for (const candidate of sortedTimestamps) {
+    if (Math.abs(candidate - atMs) <= toleranceMs) {
+      return true;
+    }
+  }
+  return false;
 }

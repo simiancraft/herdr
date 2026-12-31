@@ -9,7 +9,7 @@
 import { HISTORY_RETENTION_DAYS } from './types.ts';
 
 const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-const OWNED_FILE_PATTERN = /^(\d{4}-\d{2}-\d{2})\.json$/;
+const OWNED_FILE_PATTERN = /^(\d{4}-\d{2}-\d{2})(?:\.unreadable)?\.json$/;
 
 export interface LocalDateParts {
   readonly year: number;
@@ -90,14 +90,17 @@ export function splitSpanByLocalDay(
   return out;
 }
 
-/** Returns true strictly for exact `<YYYY-MM-DD>.json` files owned by `io/history.ts`. */
+/**
+ * Returns true strictly for exact `<YYYY-MM-DD>.json` and `<YYYY-MM-DD>.unreadable.json`
+ * files with valid calendar dates owned by `io/history.ts`.
+ */
 export function isOwnedHistoryFileName(name: string): boolean {
   const match = OWNED_FILE_PATTERN.exec(name);
   if (match?.[1] === undefined) return false;
   return parseLocalDateKey(match[1]) !== null;
 }
 
-/** Returns the exact `YYYY-MM-DD` date key for an owned history file name, or null. */
+/** Returns the exact `YYYY-MM-DD` date key for an owned history or unreadable-aside file name, or null. */
 export function dateKeyFromHistoryFileName(name: string): string | null {
   const match = OWNED_FILE_PATTERN.exec(name);
   if (match?.[1] === undefined) return null;

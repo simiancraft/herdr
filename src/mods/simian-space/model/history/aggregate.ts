@@ -13,14 +13,17 @@
  * Imports ONLY from `model/` (zero `io/`, `ui/`, `herdr`, or `gpui-kit` imports).
  */
 
+import { filterAfterwardsAgainstObserved } from './record.ts';
 import { localDayBounds, localHourStartMs } from './time.ts';
 import {
   type AgentDaySummary,
   type AgentFiveMinuteStep,
+  type CombinedDayActivitySummary,
   type FactoryPhaseHourPoint,
   formatHistoryAgentKey,
   HISTORY_RECORDED_NOTE,
   HISTORY_STEP_MS,
+  type HistoryAfterwardsRecord,
   type HistoryAgentChange,
   type HistoryAgentKey,
   type HistoryAgentState,
@@ -282,6 +285,72 @@ export function buildFactoryPhaseSeries(
   }
 
   return points;
+}
+
+/**
+ * Summarizes one local calendar day combining `observed` and `readAfterwards` activity
+ * while keeping both sources distinct and guaranteeing `observed` wins across day boundaries.
+ */
+export function summarizeCombinedDayActivity(
+  records: readonly HistoryDayRecord[],
+  dateKey: string,
+): CombinedDayActivitySummary {
+  const bounds = localDayBounds(dateKey);
+  if (bounds === null) {
+    return {
+      date: dateKey,
+      observedFinishedTurns: 0,
+      afterwardsFinishedTurns: 0,
+      totalFinishedTurns: 0,
+      afterwardsQuestions: 0,
+      afterwardsRecords: [],
+    };
+  }
+
+  const observedSummaries = summarizeAllAgentsForDay(records, dateKey);
+  let observedFinishedTurns = 0;
+  for (const s of observedSummaries) {
+    observedFinishedTurns += s.finishedTurns;
+  }
+
+  const allSpans = collectMergedSpans(records);
+  const allChanges: HistoryAgentChange[] = [];
+  const rawAfterwardsInDay: HistoryAfterwardsRecord[] = [];
+  for (const rec of records) {
+    allChanges.push(...rec.changes);
+    for (const ar of rec.readAfterwards ?? []) {
+      const turnsInDay = ar.turns.filter((t) => t.atMs >= bounds.startMs && t.atMs < bounds.endMs);
+      const questionsInDay = ar.questions.filter((q) => q >= bounds.startMs && q < bounds.endMs);
+      if (turnsInDay.length > 0 || questionsInDay.length > 0) {
+        rawAfterwardsInDay.push({
+          ...ar,
+          turns: turnsInDay,
+          questions: questionsInDay,
+        });
+      }
+    }
+  }
+
+  const afterwardsRecords = filterAfterwardsAgainstObserved(
+    rawAfterwardsInDay,
+    allSpans,
+    allChanges,
+  );
+  let afterwardsFinishedTurns = 0;
+  let afterwardsQuestions = 0;
+  for (const ar of afterwardsRecords) {
+    afterwardsFinishedTurns += ar.turns.length;
+    afterwardsQuestions += ar.questions.length;
+  }
+
+  return {
+    date: dateKey,
+    observedFinishedTurns,
+    afterwardsFinishedTurns,
+    totalFinishedTurns: observedFinishedTurns + afterwardsFinishedTurns,
+    afterwardsQuestions,
+    afterwardsRecords,
+  };
 }
 
 function emptyAgentDaySummary(

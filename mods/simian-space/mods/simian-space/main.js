@@ -896,36 +896,1026 @@ function extractProgramName(program) {
 // src/mods/simian-space/io/herdr.ts
 import {
   agents,
-  appHome,
-  checking,
+  appHome as appHome2,
+  checking as checking2,
   exec,
   hc,
   window as herdrWindow,
   machines,
   panes,
-  readTextFile,
+  readTextFile as readTextFile2,
   spaces,
   terminals,
-  writeTextFile
+  writeTextFile as writeTextFile2
 } from "herdr";
+
+// src/mods/simian-space/io/history.ts
+import { mkdir, readdir, unlink } from "fs/promises";
+import { appHome, checking, readTextFile, writeTextFile } from "herdr";
+import { join } from "path";
+
+// src/mods/simian-space/model/history/types.ts
+var HISTORY_SCHEMA_VERSION = 1;
+var HISTORY_RETENTION_DAYS = 14;
+var HISTORY_MAX_BYTES_PER_DAY = 256 * 1024;
+var HISTORY_FLUSH_INTERVAL_MS = 6e4;
+var HISTORY_STEP_MS = 5 * 6e4;
+var HISTORY_MAX_CONTINUOUS_GAP_MS = 9e4;
+var OPAQUE_BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
+function formatHistoryAgentKey(key) {
+  const machinePart = key.machine === null ? "" : encodeURIComponent(key.machine);
+  const terminalPart = encodeURIComponent(key.terminal);
+  const startPart = key.startMs === null ? "" : String(key.startMs);
+  return `${machinePart}|${terminalPart}|${startPart}`;
+}
+function parseHistoryAgentAddress(address, startMs) {
+  const trimmed = address.trim();
+  if (trimmed.length === 0) return null;
+  const slash = trimmed.indexOf("/");
+  if (slash < 0) {
+    return { machine: null, terminal: trimmed, startMs };
+  }
+  const machine = trimmed.slice(0, slash).trim();
+  const terminal = trimmed.slice(slash + 1).trim();
+  if (terminal.length === 0) return null;
+  return { machine: machine.length > 0 ? machine : null, terminal, startMs };
+}
+function historyBoardKey(factoryIdOrKey) {
+  if (OPAQUE_BOARD_KEY_PATTERN.test(factoryIdOrKey)) {
+    return factoryIdOrKey;
+  }
+  const h1 = fnv1a32(factoryIdOrKey, 2166136261);
+  const h2 = fnv1a32(`${factoryIdOrKey}\0simian-history`, 16777619);
+  return `b-${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
+}
+function fnv1a32(input, offsetBasis) {
+  let hash2 = offsetBasis >>> 0;
+  for (let i = 0; i < input.length; i += 1) {
+    hash2 ^= input.charCodeAt(i);
+    hash2 = Math.imul(hash2, 16777619) >>> 0;
+  }
+  return hash2 >>> 0;
+}
+
+// src/mods/simian-space/model/history/time.ts
+var DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+var OWNED_FILE_PATTERN = /^(\d{4}-\d{2}-\d{2})(?:\.unreadable)?\.json$/;
+function formatLocalDateKey(ms) {
+  const d = new Date(ms);
+  const year = String(d.getFullYear()).padStart(4, "0");
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+function parseLocalDateKey(key) {
+  const match = DATE_KEY_PATTERN.exec(key);
+  if (match === null) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const check = new Date(year, month - 1, day, 12, 0, 0, 0);
+  if (check.getFullYear() !== year || check.getMonth() !== month - 1 || check.getDate() !== day) {
+    return null;
+  }
+  return { year, month, day };
+}
+function localDayBounds(dateKey) {
+  const parts = parseLocalDateKey(dateKey);
+  if (parts === null) return null;
+  const startMs = new Date(parts.year, parts.month - 1, parts.day, 0, 0, 0, 0).getTime();
+  const endMs = new Date(parts.year, parts.month - 1, parts.day + 1, 0, 0, 0, 0).getTime();
+  if (!(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs)) {
+    return null;
+  }
+  return { startMs, endMs };
+}
+function localHourStartMs(ms) {
+  const d = new Date(ms);
+  const offsetWithinHour = d.getMinutes() * 6e4 + d.getSeconds() * 1e3 + d.getMilliseconds();
+  return ms - offsetWithinHour;
+}
+function splitSpanByLocalDay(startMs, endMs) {
+  if (!(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs)) {
+    return [];
+  }
+  const out = [];
+  let cursor = startMs;
+  while (cursor <= endMs) {
+    const date = formatLocalDateKey(cursor);
+    const bounds = localDayBounds(date);
+    if (bounds === null) break;
+    const sliceEnd = Math.min(endMs, bounds.endMs);
+    out.push({ date, startMs: cursor, endMs: sliceEnd });
+    if (sliceEnd >= endMs) break;
+    cursor = bounds.endMs;
+  }
+  return out;
+}
+function isOwnedHistoryFileName(name) {
+  const match = OWNED_FILE_PATTERN.exec(name);
+  if (match?.[1] === void 0) return false;
+  return parseLocalDateKey(match[1]) !== null;
+}
+function dateKeyFromHistoryFileName(name) {
+  const match = OWNED_FILE_PATTERN.exec(name);
+  if (match?.[1] === void 0) return null;
+  return parseLocalDateKey(match[1]) !== null ? match[1] : null;
+}
+function recentLocalDateKeys(nowMs, days = HISTORY_RETENTION_DAYS) {
+  const count = Math.max(1, Math.floor(days));
+  const anchor = new Date(nowMs);
+  const year = anchor.getFullYear();
+  const month = anchor.getMonth();
+  const day = anchor.getDate();
+  const keys = [];
+  for (let i = 0; i < count; i += 1) {
+    const d = new Date(year, month, day - i, 12, 0, 0, 0);
+    keys.push(formatLocalDateKey(d.getTime()));
+  }
+  return keys;
+}
+
+// src/mods/simian-space/model/history/record.ts
+var VALID_STATES = /* @__PURE__ */ new Set([
+  "working",
+  "blocked",
+  "done",
+  "idle",
+  "error",
+  "unknown"
+]);
+var VALID_AFTERWARDS_SOFTWARE = /* @__PURE__ */ new Set([
+  "claude-code",
+  "codex"
+]);
+var VALID_AFTERWARDS_STATES = /* @__PURE__ */ new Set(["live", "ended"]);
+var BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
+var PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
+var SPAN_MERGE_EPSILON_MS = 1e3;
+var OBSERVED_TURN_MATCH_TOLERANCE_MS = 3e4;
+function createEmptyDayRecord(date) {
+  return {
+    version: HISTORY_SCHEMA_VERSION,
+    date,
+    spans: [],
+    changes: [],
+    boardHours: []
+  };
+}
+function mergeDayRecords(a, b) {
+  const spans = coalesceSpans([...a.spans, ...b.spans]);
+  const changes = deduplicateAndSortChanges([...a.changes, ...b.changes]);
+  const boardHours = mergeBoardHours([...a.boardHours, ...b.boardHours]);
+  const mergedAfterwards = mergeAfterwardsRecords([
+    ...a.readAfterwards ?? [],
+    ...b.readAfterwards ?? []
+  ]);
+  const readAfterwards = filterAfterwardsAgainstObserved(mergedAfterwards, spans, changes);
+  return {
+    version: HISTORY_SCHEMA_VERSION,
+    date: a.date,
+    spans,
+    changes,
+    boardHours,
+    ...readAfterwards.length > 0 ? { readAfterwards } : {}
+  };
+}
+function filterAfterwardsAgainstObserved(records, spans, changes) {
+  if (records.length === 0) return [];
+  const coalesced = coalesceSpans(spans);
+  const sortedChanges = deduplicateAndSortChanges(changes);
+  const observedTurnsByTerminal = collectObservedTurnTimesByTerminal(coalesced, sortedChanges);
+  const spansByMachine = collectObservedSpansByMachine(coalesced, sortedChanges);
+  const out = [];
+  for (const rec of records) {
+    const machineKey = rec.machine ?? "";
+    const machineSpans = spansByMachine.get(machineKey) ?? [];
+    const termTurnTimes = rec.terminal !== null ? observedTurnsByTerminal.get(`${machineKey}|${rec.terminal}`) ?? [] : [];
+    const keptTurns = [];
+    for (const turn of rec.turns) {
+      if (isTimestampInsideSpans(turn.atMs, machineSpans)) continue;
+      if (hasNearbyTimestamp(turn.atMs, termTurnTimes, OBSERVED_TURN_MATCH_TOLERANCE_MS)) continue;
+      keptTurns.push(turn);
+    }
+    const keptQuestions = [];
+    for (const qAt of rec.questions) {
+      if (isTimestampInsideSpans(qAt, machineSpans)) continue;
+      keptQuestions.push(qAt);
+    }
+    if (keptTurns.length === 0 && keptQuestions.length === 0) continue;
+    out.push({
+      ...rec,
+      turns: keptTurns,
+      questions: keptQuestions
+    });
+  }
+  return out;
+}
+function parseDayRecord(raw, expectedDate) {
+  if (!isRecord(raw)) return null;
+  if (raw.version !== HISTORY_SCHEMA_VERSION) return null;
+  if (typeof raw.date !== "string" || parseLocalDateKey(raw.date) === null) return null;
+  if (expectedDate !== void 0 && raw.date !== expectedDate) return null;
+  if (!(Array.isArray(raw.spans) && Array.isArray(raw.changes) && Array.isArray(raw.boardHours))) {
+    return null;
+  }
+  const spans = [];
+  for (const item of raw.spans) {
+    const parsed = parseSpan(item);
+    if (parsed !== null) spans.push(parsed);
+  }
+  const changes = [];
+  for (const item of raw.changes) {
+    const parsed = parseChange(item);
+    if (parsed !== null) changes.push(parsed);
+  }
+  const boardHours = [];
+  for (const item of raw.boardHours) {
+    const parsed = parseBoardHour(item);
+    if (parsed !== null) boardHours.push(parsed);
+  }
+  const rawAfterwards = [];
+  if (Array.isArray(raw.readAfterwards)) {
+    for (const item of raw.readAfterwards) {
+      const parsed = parseAfterwardsRecord(item);
+      if (parsed !== null) rawAfterwards.push(parsed);
+    }
+  }
+  const coalescedSpans = coalesceSpans(spans);
+  const dedupedChanges = deduplicateAndSortChanges(changes);
+  const readAfterwards = filterAfterwardsAgainstObserved(
+    mergeAfterwardsRecords(rawAfterwards),
+    coalescedSpans,
+    dedupedChanges
+  );
+  return {
+    version: HISTORY_SCHEMA_VERSION,
+    date: raw.date,
+    spans: coalescedSpans,
+    changes: dedupedChanges,
+    boardHours: mergeBoardHours(boardHours),
+    ...readAfterwards.length > 0 ? { readAfterwards } : {}
+  };
+}
+function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY) {
+  const coalescedSpans = coalesceSpans(record.spans);
+  const dedupedChanges = deduplicateAndSortChanges(record.changes);
+  const readAfterwards = filterAfterwardsAgainstObserved(
+    mergeAfterwardsRecords(record.readAfterwards ?? []),
+    coalescedSpans,
+    dedupedChanges
+  );
+  const normalized = {
+    version: HISTORY_SCHEMA_VERSION,
+    date: record.date,
+    spans: coalescedSpans,
+    changes: dedupedChanges,
+    boardHours: mergeBoardHours(record.boardHours),
+    ...readAfterwards.length > 0 ? { readAfterwards } : {}
+  };
+  let text2 = stringifyWireRecord(normalized);
+  let bytes = utf8ByteLength(text2);
+  if (bytes <= maxBytes) {
+    return { text: text2, bytes, trimmed: false };
+  }
+  let lo = 0;
+  let hi = normalized.changes.length;
+  let bestText = null;
+  let bestBytes = 0;
+  while (lo <= hi) {
+    const keep = Math.floor((lo + hi) / 2);
+    const candidate = {
+      ...normalized,
+      changes: normalized.changes.slice(normalized.changes.length - keep)
+    };
+    const candText = stringifyWireRecord(candidate);
+    const candBytes = utf8ByteLength(candText);
+    if (candBytes <= maxBytes) {
+      bestText = candText;
+      bestBytes = candBytes;
+      lo = keep + 1;
+    } else {
+      hi = keep - 1;
+    }
+  }
+  if (bestText !== null) {
+    return { text: bestText, bytes: bestBytes, trimmed: true };
+  }
+  const withoutChanges = { ...normalized, changes: [] };
+  const afterwardsList = withoutChanges.readAfterwards ?? [];
+  if (afterwardsList.length > 0) {
+    const byNewest = [...afterwardsList].sort(
+      (x, y) => x.lastAtMs - y.lastAtMs || x.recordAtMs - y.recordAtMs
+    );
+    let raKeep = byNewest.length;
+    while (raKeep > 0) {
+      raKeep -= 1;
+      const sliced = byNewest.slice(byNewest.length - raKeep);
+      const candRecord = {
+        version: withoutChanges.version,
+        date: withoutChanges.date,
+        spans: withoutChanges.spans,
+        changes: [],
+        boardHours: withoutChanges.boardHours,
+        ...sliced.length > 0 ? { readAfterwards: mergeAfterwardsRecords(sliced) } : {}
+      };
+      const candText = stringifyWireRecord(candRecord);
+      const candBytes = utf8ByteLength(candText);
+      if (candBytes <= maxBytes) {
+        return { text: candText, bytes: candBytes, trimmed: true };
+      }
+    }
+  }
+  const withoutAfterwards = {
+    version: withoutChanges.version,
+    date: withoutChanges.date,
+    spans: withoutChanges.spans,
+    changes: [],
+    boardHours: withoutChanges.boardHours
+  };
+  let bhKeep = withoutAfterwards.boardHours.length;
+  while (bhKeep > 0) {
+    bhKeep -= 1;
+    const candText = stringifyWireRecord({
+      ...withoutAfterwards,
+      boardHours: withoutAfterwards.boardHours.slice(withoutAfterwards.boardHours.length - bhKeep)
+    });
+    const candBytes = utf8ByteLength(candText);
+    if (candBytes <= maxBytes) {
+      return { text: candText, bytes: candBytes, trimmed: true };
+    }
+  }
+  let spanKeep = withoutAfterwards.spans.length;
+  while (spanKeep > 0) {
+    spanKeep -= 1;
+    const candText = stringifyWireRecord({
+      ...withoutAfterwards,
+      boardHours: [],
+      spans: withoutAfterwards.spans.slice(withoutAfterwards.spans.length - spanKeep)
+    });
+    const candBytes = utf8ByteLength(candText);
+    if (candBytes <= maxBytes) {
+      return { text: candText, bytes: candBytes, trimmed: true };
+    }
+  }
+  text2 = stringifyWireRecord(createEmptyDayRecord(record.date));
+  bytes = utf8ByteLength(text2);
+  return { text: text2, bytes, trimmed: true };
+}
+function utf8ByteLength(text2) {
+  let bytes = 0;
+  for (let i = 0; i < text2.length; i += 1) {
+    const code = text2.charCodeAt(i);
+    if (code < 128) {
+      bytes += 1;
+    } else if (code < 2048) {
+      bytes += 2;
+    } else if (code >= 55296 && code <= 56319 && i + 1 < text2.length) {
+      const next = text2.charCodeAt(i + 1);
+      if (next >= 56320 && next <= 57343) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+function stringifyWireRecord(record) {
+  const afterwards = record.readAfterwards;
+  return JSON.stringify({
+    version: record.version,
+    date: record.date,
+    spans: record.spans.map((s) => [s.startMs, s.endMs]),
+    changes: record.changes.map((c) => ({
+      at: c.atMs,
+      m: c.agent.machine,
+      t: c.agent.terminal,
+      s: c.agent.startMs,
+      from: c.from,
+      to: c.to,
+      turn: c.turn
+    })),
+    boardHours: record.boardHours.map((b) => {
+      const phasesObj = {};
+      const sortedPhaseIds = [...b.phases.keys()].sort();
+      for (const phaseId of sortedPhaseIds) {
+        const count = b.phases.get(phaseId);
+        if (count !== void 0) {
+          Object.defineProperty(phasesObj, phaseId, {
+            value: count,
+            enumerable: true,
+            writable: true,
+            configurable: true
+          });
+        }
+      }
+      return {
+        b: b.boardKey,
+        h: b.hourMs,
+        r: b.recordedAtMs,
+        p: phasesObj
+      };
+    }),
+    ...afterwards !== void 0 && afterwards.length > 0 ? {
+      readAfterwards: afterwards.map((r) => ({
+        m: r.machine,
+        sw: r.software,
+        st: r.state,
+        t: r.terminal,
+        s: r.startMs,
+        ra: r.recordAtMs,
+        la: r.lastAtMs,
+        turns: r.turns.map(
+          (turn) => turn.durationMs === null ? [turn.atMs] : [turn.atMs, turn.durationMs]
+        ),
+        q: r.questions
+      }))
+    } : {}
+  });
+}
+function coalesceSpans(raw) {
+  const valid = raw.filter((s) => isValidEpochMs(s.startMs) && isValidEpochMs(s.endMs) && s.endMs >= s.startMs).sort((x, y) => x.startMs - y.startMs || x.endMs - y.endMs);
+  const out = [];
+  for (const span3 of valid) {
+    const prev = out[out.length - 1];
+    if (prev !== void 0 && span3.startMs <= prev.endMs + SPAN_MERGE_EPSILON_MS) {
+      out[out.length - 1] = {
+        startMs: prev.startMs,
+        endMs: Math.max(prev.endMs, span3.endMs)
+      };
+    } else {
+      out.push({ startMs: span3.startMs, endMs: span3.endMs });
+    }
+  }
+  return out;
+}
+function changeDedupKey(change) {
+  return `${change.atMs}|${formatHistoryAgentKey(change.agent)}|${change.from ?? ""}|${change.to}|${change.turn ?? ""}`;
+}
+function deduplicateAndSortChanges(raw) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const change of raw) {
+    const key = changeDedupKey(change);
+    if (!seen.has(key)) {
+      seen.set(key, change);
+    }
+  }
+  return [...seen.values()].sort((x, y) => {
+    if (x.atMs !== y.atMs) return x.atMs - y.atMs;
+    const kx = formatHistoryAgentKey(x.agent);
+    const ky = formatHistoryAgentKey(y.agent);
+    if (kx !== ky) return kx < ky ? -1 : 1;
+    const tx = x.turn ?? -1;
+    const ty = y.turn ?? -1;
+    if (tx !== ty) return tx - ty;
+    const fx = x.from ?? "";
+    const fy = y.from ?? "";
+    if (fx !== fy) return fx < fy ? -1 : 1;
+    return x.to < y.to ? -1 : x.to > y.to ? 1 : 0;
+  });
+}
+function mergeBoardHours(raw) {
+  const byKey = /* @__PURE__ */ new Map();
+  for (const sample2 of raw) {
+    const key = `${sample2.boardKey}|${sample2.hourMs}`;
+    const existing = byKey.get(key);
+    if (existing === void 0 || sample2.recordedAtMs >= existing.recordedAtMs) {
+      byKey.set(key, sample2);
+    }
+  }
+  return [...byKey.values()].sort((x, y) => {
+    if (x.hourMs !== y.hourMs) return x.hourMs - y.hourMs;
+    return x.boardKey < y.boardKey ? -1 : x.boardKey > y.boardKey ? 1 : 0;
+  });
+}
+function parseSpan(raw) {
+  if (Array.isArray(raw) && raw.length === 2) {
+    const startMs = raw[0];
+    const endMs = raw[1];
+    if (isValidEpochMs(startMs) && isValidEpochMs(endMs) && endMs >= startMs) {
+      return { startMs, endMs };
+    }
+    return null;
+  }
+  if (isRecord(raw) && isValidEpochMs(raw.startMs) && isValidEpochMs(raw.endMs)) {
+    if (raw.endMs >= raw.startMs) {
+      return { startMs: raw.startMs, endMs: raw.endMs };
+    }
+  }
+  return null;
+}
+function parseState(raw) {
+  if (typeof raw !== "string") return null;
+  for (const state of VALID_STATES) {
+    if (state === raw) return state;
+  }
+  return null;
+}
+function parseSafeIdentifier(raw, maxLen) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > maxLen) return null;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 31 || code === 127) return null;
+  }
+  return trimmed;
+}
+function parseChange(raw) {
+  if (!isRecord(raw)) return null;
+  const atMs = raw.at;
+  if (!isValidEpochMs(atMs)) return null;
+  let machine;
+  if (raw.m === null || raw.m === void 0) {
+    machine = null;
+  } else {
+    machine = parseSafeIdentifier(raw.m, 64);
+    if (machine === null) return null;
+  }
+  const terminal = parseSafeIdentifier(raw.t, 64);
+  if (terminal === null) return null;
+  let startMs;
+  if (raw.s === null || raw.s === void 0) {
+    startMs = null;
+  } else if (isValidEpochMs(raw.s)) {
+    startMs = raw.s;
+  } else {
+    return null;
+  }
+  let from;
+  if (raw.from === null || raw.from === void 0) {
+    from = null;
+  } else {
+    from = parseState(raw.from);
+    if (from === null) return null;
+  }
+  const to = parseState(raw.to);
+  if (to === null) return null;
+  let turn;
+  if (raw.turn === null || raw.turn === void 0) {
+    turn = null;
+  } else if (isNonNegativeSafeInt(raw.turn)) {
+    turn = raw.turn;
+  } else {
+    return null;
+  }
+  const agent = { machine, terminal, startMs };
+  return { atMs, agent, from, to, turn };
+}
+function parseBoardHour(raw) {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.b !== "string" || !BOARD_KEY_PATTERN.test(raw.b)) return null;
+  if (!(isValidEpochMs(raw.h) && isValidEpochMs(raw.r))) return null;
+  if (!isRecord(raw.p)) return null;
+  const phases = /* @__PURE__ */ new Map();
+  for (const [phaseId, count] of Object.entries(raw.p)) {
+    if (!PHASE_ID_PATTERN.test(phaseId)) continue;
+    if (!isNonNegativeSafeInt(count)) continue;
+    phases.set(phaseId, count);
+  }
+  return {
+    boardKey: raw.b,
+    hourMs: raw.h,
+    recordedAtMs: raw.r,
+    phases
+  };
+}
+function mergeAfterwardsRecords(raw) {
+  const buckets = [];
+  for (const item of raw) {
+    const normalized = normalizeSingleAfterwardsRecord(item);
+    if (normalized === null) continue;
+    const matchIdx = buckets.findIndex(
+      (existing) => existing.machine === normalized.machine && existing.software === normalized.software && existing.recordAtMs === normalized.recordAtMs && (existing.terminal === null || normalized.terminal === null || existing.terminal === normalized.terminal)
+    );
+    if (matchIdx < 0) {
+      buckets.push(normalized);
+      continue;
+    }
+    const prev = buckets[matchIdx];
+    if (prev === void 0) continue;
+    const newerIsNext = normalized.lastAtMs >= prev.lastAtMs;
+    const state = newerIsNext ? normalized.state : prev.state;
+    const terminal = normalized.terminal ?? prev.terminal;
+    const startMs = normalized.startMs ?? prev.startMs;
+    buckets[matchIdx] = {
+      machine: prev.machine,
+      software: prev.software,
+      state,
+      terminal,
+      startMs,
+      recordAtMs: prev.recordAtMs,
+      lastAtMs: Math.max(prev.lastAtMs, normalized.lastAtMs),
+      turns: mergeAfterwardsTurns([...prev.turns, ...normalized.turns]),
+      questions: mergeAfterwardsQuestions([...prev.questions, ...normalized.questions])
+    };
+  }
+  return buckets.sort((a, b) => {
+    if (a.recordAtMs !== b.recordAtMs) return a.recordAtMs - b.recordAtMs;
+    const ma = a.machine ?? "";
+    const mb = b.machine ?? "";
+    if (ma !== mb) return ma < mb ? -1 : 1;
+    if (a.software !== b.software) return a.software < b.software ? -1 : 1;
+    const ta = a.terminal ?? "";
+    const tb = b.terminal ?? "";
+    return ta < tb ? -1 : ta > tb ? 1 : 0;
+  });
+}
+function normalizeSingleAfterwardsRecord(item) {
+  if (!(isValidEpochMs(item.recordAtMs) && isValidEpochMs(item.lastAtMs))) return null;
+  const turns = mergeAfterwardsTurns(item.turns);
+  const questions = mergeAfterwardsQuestions(item.questions);
+  if (turns.length === 0 && questions.length === 0) return null;
+  const terminal = item.terminal !== null ? parseSafeIdentifier(item.terminal, 64) : null;
+  const machine = item.machine !== null ? parseSafeIdentifier(item.machine, 64) : null;
+  if (item.machine !== null && machine === null) return null;
+  if (item.terminal !== null && terminal === null) return null;
+  const startMs = item.startMs !== null && isValidEpochMs(item.startMs) ? item.startMs : null;
+  return {
+    machine,
+    software: item.software,
+    state: terminal === null ? "ended" : item.state,
+    terminal,
+    startMs,
+    recordAtMs: item.recordAtMs,
+    lastAtMs: Math.max(item.recordAtMs, item.lastAtMs),
+    turns,
+    questions
+  };
+}
+function mergeAfterwardsTurns(raw) {
+  const byAt = /* @__PURE__ */ new Map();
+  for (const t of raw) {
+    if (!isValidEpochMs(t.atMs)) continue;
+    const dur = t.durationMs !== null && isNonNegativeSafeInt(t.durationMs) ? t.durationMs : null;
+    const existing = byAt.get(t.atMs);
+    if (existing === void 0 || existing === null && dur !== null) {
+      byAt.set(t.atMs, dur);
+    }
+  }
+  return [...byAt.entries()].sort((a, b) => a[0] - b[0]).map(([atMs, durationMs]) => ({ atMs, durationMs }));
+}
+function mergeAfterwardsQuestions(raw) {
+  const seen = /* @__PURE__ */ new Set();
+  for (const q of raw) {
+    if (isValidEpochMs(q)) seen.add(q);
+  }
+  return [...seen].sort((a, b) => a - b);
+}
+function parseAfterwardsSoftware(raw) {
+  if (typeof raw !== "string") return null;
+  for (const sw of VALID_AFTERWARDS_SOFTWARE) {
+    if (sw === raw) return sw;
+  }
+  return null;
+}
+function parseAfterwardsState(raw) {
+  if (typeof raw !== "string") return null;
+  for (const st of VALID_AFTERWARDS_STATES) {
+    if (st === raw) return st;
+  }
+  return null;
+}
+function parseAfterwardsTurn(raw) {
+  if (Array.isArray(raw) && (raw.length === 1 || raw.length === 2)) {
+    const atMs = raw[0];
+    if (!isValidEpochMs(atMs)) return null;
+    if (raw.length === 1 || raw[1] === null || raw[1] === void 0) {
+      return { atMs, durationMs: null };
+    }
+    if (!isNonNegativeSafeInt(raw[1])) return null;
+    return { atMs, durationMs: raw[1] };
+  }
+  if (isRecord(raw) && isValidEpochMs(raw.atMs)) {
+    if (raw.durationMs === null || raw.durationMs === void 0) {
+      return { atMs: raw.atMs, durationMs: null };
+    }
+    if (isNonNegativeSafeInt(raw.durationMs)) {
+      return { atMs: raw.atMs, durationMs: raw.durationMs };
+    }
+  }
+  return null;
+}
+function parseAfterwardsRecord(raw) {
+  if (!isRecord(raw)) return null;
+  const software = parseAfterwardsSoftware(raw.sw);
+  const state = parseAfterwardsState(raw.st);
+  if (software === null || state === null) return null;
+  if (!(isValidEpochMs(raw.ra) && isValidEpochMs(raw.la))) return null;
+  let machine = null;
+  if (raw.m !== null && raw.m !== void 0) {
+    machine = parseSafeIdentifier(raw.m, 64);
+    if (machine === null) return null;
+  }
+  let terminal = null;
+  if (raw.t !== null && raw.t !== void 0) {
+    terminal = parseSafeIdentifier(raw.t, 64);
+    if (terminal === null) return null;
+  }
+  let startMs = null;
+  if (raw.s !== null && raw.s !== void 0) {
+    if (!isValidEpochMs(raw.s)) return null;
+    startMs = raw.s;
+  }
+  if (!(Array.isArray(raw.turns) && Array.isArray(raw.q))) return null;
+  const turns = [];
+  for (const item of raw.turns) {
+    const parsed = parseAfterwardsTurn(item);
+    if (parsed !== null) turns.push(parsed);
+  }
+  const questions = [];
+  for (const item of raw.q) {
+    if (isValidEpochMs(item)) questions.push(item);
+  }
+  return normalizeSingleAfterwardsRecord({
+    machine,
+    software,
+    state,
+    terminal,
+    startMs,
+    recordAtMs: raw.ra,
+    lastAtMs: raw.la,
+    turns,
+    questions
+  });
+}
+function collectObservedSpansByMachine(spans, changes) {
+  const byMachine = /* @__PURE__ */ new Map();
+  byMachine.set("", [...spans]);
+  const remoteMachines = /* @__PURE__ */ new Set();
+  for (const c of changes) {
+    if (c.agent.machine !== null) {
+      remoteMachines.add(c.agent.machine);
+    }
+  }
+  for (const machine of remoteMachines) {
+    const activeSpans = [];
+    for (const span3 of spans) {
+      const hasSighting = changes.some(
+        (c) => c.agent.machine === machine && c.atMs >= span3.startMs && c.atMs <= span3.endMs
+      );
+      if (hasSighting) {
+        activeSpans.push(span3);
+      }
+    }
+    byMachine.set(machine, activeSpans);
+  }
+  return byMachine;
+}
+function collectObservedTurnTimesByTerminal(spans, changes) {
+  const byAgentKey = /* @__PURE__ */ new Map();
+  for (const c of changes) {
+    const key = formatHistoryAgentKey(c.agent);
+    const list = byAgentKey.get(key);
+    if (list !== void 0) list.push(c);
+    else byAgentKey.set(key, [c]);
+  }
+  const out = /* @__PURE__ */ new Map();
+  for (const agentChanges of byAgentKey.values()) {
+    const first = agentChanges[0];
+    if (first === void 0) continue;
+    const termKey = `${first.agent.machine ?? ""}|${first.agent.terminal}`;
+    let termTimes = out.get(termKey);
+    if (termTimes === void 0) {
+      termTimes = [];
+      out.set(termKey, termTimes);
+    }
+    for (const span3 of spans) {
+      let prevState = null;
+      let prevTurn = null;
+      for (const change of agentChanges) {
+        if (change.atMs < span3.startMs || change.atMs > span3.endMs) continue;
+        if (didCompleteTurnOnObservedChange(prevState, prevTurn, change)) {
+          termTimes.push(change.atMs);
+        }
+        prevState = change.to;
+        if (change.turn !== null) {
+          prevTurn = change.turn;
+        }
+      }
+    }
+    termTimes.sort((a, b) => a - b);
+  }
+  return out;
+}
+function didCompleteTurnOnObservedChange(prevState, prevTurn, change) {
+  if (change.from === null || prevState === null) return false;
+  if (prevTurn !== null && change.turn !== null && change.turn < prevTurn) return false;
+  const fromActive = prevState === "working" || prevState === "blocked";
+  if (change.to === "done" && fromActive) return true;
+  return prevState === "working" && change.to === "working" && prevTurn !== null && change.turn !== null && change.turn > prevTurn;
+}
+function isTimestampInsideSpans(atMs, spans) {
+  for (const span3 of spans) {
+    if (atMs >= span3.startMs && atMs <= span3.endMs) {
+      return true;
+    }
+  }
+  return false;
+}
+function hasNearbyTimestamp(atMs, sortedTimestamps, toleranceMs) {
+  for (const candidate of sortedTimestamps) {
+    if (Math.abs(candidate - atMs) <= toleranceMs) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// src/mods/simian-space/io/history.ts
+var HISTORY_SUBDIR = "data/simian-space/history";
+var MAX_CAS_ATTEMPTS = 4;
+function resolveHistoryDir(deps) {
+  const homeDir = (deps?.appHome ?? appHome)().replace(/[\\/]+$/, "");
+  return join(homeDir, HISTORY_SUBDIR);
+}
+function resolveHistoryFilePath(dateKey, deps) {
+  if (parseLocalDateKey(dateKey) === null) return null;
+  return join(resolveHistoryDir(deps), `${dateKey}.json`);
+}
+function resolveUnreadableHistoryFilePath(dateKey, deps) {
+  if (parseLocalDateKey(dateKey) === null) return null;
+  return join(resolveHistoryDir(deps), `${dateKey}.unreadable.json`);
+}
+async function loadHistoryDay(dateKey, deps) {
+  const path = resolveHistoryFilePath(dateKey, deps);
+  if (path === null) return null;
+  const read = deps?.readTextFile ?? readTextFile;
+  let text2;
+  try {
+    text2 = await read(path);
+  } catch {
+    return null;
+  }
+  if (text2 === null) return null;
+  return parseDayJson(text2, dateKey);
+}
+async function loadRecentHistory(nowMs, days = HISTORY_RETENTION_DAYS, deps) {
+  const keysNewestFirst = recentLocalDateKeys(nowMs, days);
+  const keysOldestFirst = [...keysNewestFirst].reverse();
+  const out = [];
+  for (const key of keysOldestFirst) {
+    const rec = await loadHistoryDay(key, deps);
+    if (rec !== null) {
+      out.push(rec);
+    }
+  }
+  return out;
+}
+async function mergeAndSaveHistoryDay(delta, deps) {
+  const isChecking2 = deps?.checking ?? checking;
+  if (isChecking2()) return { saved: false, reason: "checking" };
+  const path = resolveHistoryFilePath(delta.date, deps);
+  if (path === null) return { saved: false, reason: "invalid-date" };
+  const dir = resolveHistoryDir(deps);
+  const ensureDir = deps?.mkdir ?? mkdir;
+  const read = deps?.readTextFile ?? readTextFile;
+  const write = deps?.writeTextFile ?? writeTextFile;
+  const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
+  try {
+    await ensureDir(dir, { recursive: true });
+  } catch {
+    return { saved: false, reason: "io-error" };
+  }
+  for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt += 1) {
+    let priorRaw = null;
+    try {
+      priorRaw = await read(path);
+    } catch {
+      return { saved: false, reason: "io-error" };
+    }
+    const priorRecord = priorRaw !== null ? parseDayJson(priorRaw, delta.date) : null;
+    if (priorRaw !== null && priorRecord === null) {
+      const asidePath = resolveUnreadableHistoryFilePath(delta.date, deps);
+      if (asidePath !== null) {
+        let existingAside;
+        try {
+          existingAside = await read(asidePath);
+        } catch {
+          return { saved: false, reason: "io-error" };
+        }
+        if (existingAside === null) {
+          try {
+            await write(asidePath, priorRaw, null);
+          } catch {
+            let afterRace = null;
+            try {
+              afterRace = await read(asidePath);
+            } catch {
+              return { saved: false, reason: "io-error" };
+            }
+            if (afterRace === null) {
+              return { saved: false, reason: "io-error" };
+            }
+          }
+        }
+      }
+    }
+    const merged = priorRecord !== null ? mergeDayRecords(priorRecord, delta) : delta;
+    const { text: text2, bytes, trimmed } = serializeDayRecordBounded(merged, maxBytes);
+    if (priorRaw === text2) {
+      return { saved: true, bytes, trimmed, attempts: attempt };
+    }
+    try {
+      await write(path, text2, priorRaw);
+      return { saved: true, bytes, trimmed, attempts: attempt };
+    } catch {
+      if (attempt >= MAX_CAS_ATTEMPTS) {
+        return { saved: false, reason: "conflict" };
+      }
+      let currentRaw = null;
+      try {
+        currentRaw = await read(path);
+      } catch {
+        return { saved: false, reason: "io-error" };
+      }
+      if (currentRaw === priorRaw) {
+        return { saved: false, reason: "io-error" };
+      }
+    }
+  }
+  return { saved: false, reason: "conflict" };
+}
+async function pruneOldHistoryFiles(nowMs, retentionDays = HISTORY_RETENTION_DAYS, deps) {
+  const isChecking2 = deps?.checking ?? checking;
+  if (isChecking2()) return [];
+  const keepKeys = recentLocalDateKeys(nowMs, retentionDays);
+  const oldestKeepDate = keepKeys[keepKeys.length - 1];
+  if (oldestKeepDate === void 0) return [];
+  const dir = resolveHistoryDir(deps);
+  const listDir = deps?.readdir ?? readdir;
+  const removeFile = deps?.unlink ?? unlink;
+  let entries;
+  try {
+    entries = await listDir(dir);
+  } catch {
+    return [];
+  }
+  const removed = [];
+  for (const name of entries) {
+    if (!isOwnedHistoryFileName(name)) continue;
+    const dateKey = dateKeyFromHistoryFileName(name);
+    if (dateKey === null || dateKey >= oldestKeepDate) continue;
+    try {
+      await removeFile(join(dir, name));
+      removed.push(name);
+    } catch {
+    }
+  }
+  return removed.sort();
+}
+function parseDayJson(rawText, expectedDate) {
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return null;
+  }
+  return parseDayRecord(parsed, expectedDate);
+}
+
+// src/mods/simian-space/io/herdr.ts
 function isChecking(deps) {
-  return (deps?.checking ?? checking)();
+  return (deps?.checking ?? checking2)();
 }
 function isWindowVisible(deps) {
   return (deps?.window ?? herdrWindow)()?.visible !== false;
 }
 function createHerdrAgentUsageDeps(callbacks) {
   return {
-    appHome: () => appHome(),
+    appHome: () => appHome2(),
     isChecking: () => isChecking(),
     isVisible: () => isWindowVisible(),
     isDemoMode: callbacks.isDemoMode,
     localPlatform: () => herdrWindow()?.platform ?? null,
-    readTextFile: (path) => readTextFile(path),
-    writeTextFile: (path, text2, expected) => writeTextFile(path, text2, expected),
+    readTextFile: (path) => readTextFile2(path),
+    writeTextFile: (path, text2, expected) => writeTextFile2(path, text2, expected),
     hc: (args) => hc(args),
     exec: (cmd, args, options) => exec(cmd, args, options),
     now: () => Date.now()
+  };
+}
+function createHerdrAgentAwayDeps(callbacks) {
+  return {
+    appHome: () => appHome2(),
+    isChecking: () => isChecking(),
+    isVisible: () => isWindowVisible(),
+    isDemoMode: callbacks.isDemoMode,
+    localPlatform: () => herdrWindow()?.platform ?? null,
+    readTextFile: (path) => readTextFile2(path),
+    hc: (args) => hc(args),
+    exec: (cmd, args, options) => exec(cmd, args, options),
+    now: () => Date.now(),
+    loadRecentHistory: (nowMs, days) => loadRecentHistory(nowMs, days),
+    mergeAndSaveHistoryDay: (delta) => mergeAndSaveHistoryDay(delta),
+    ...callbacks.getKnownEnabled !== void 0 ? { getKnownEnabled: callbacks.getKnownEnabled } : {},
+    ...callbacks.getKnownCreatedMs !== void 0 ? { getKnownCreatedMs: callbacks.getKnownCreatedMs } : {},
+    ...callbacks.onSavedDays !== void 0 ? { onSavedDays: callbacks.onSavedDays } : {}
   };
 }
 function readWindowViewportSize(hostWindow = readGlobalHostWindow()) {
@@ -3897,8 +4887,8 @@ function isSystemAttentionLastKnown(system) {
 }
 
 // src/mods/simian-space/io/agent-roster.ts
-import { appHome as appHome2, checking as checking2, readTextFile as readTextFile2 } from "herdr";
-import { join } from "path";
+import { appHome as appHome3, checking as checking3, readTextFile as readTextFile3 } from "herdr";
+import { join as join2 } from "path";
 
 // src/mods/simian-space/model/body/agent-palettes.ts
 var PROVIDERS = {
@@ -6543,7 +7533,7 @@ function generateHostPlanetSvg(def, pixelSize, timeSec = 0) {
   return {
     svg: svg42,
     generateMs,
-    bytes: utf8ByteLength(svg42)
+    bytes: utf8ByteLength2(svg42)
   };
 }
 function generateHostPlanetGlowSvg(def, pixelSize) {
@@ -6554,7 +7544,7 @@ function generateHostPlanetGlowSvg(def, pixelSize) {
   return {
     svg: svg42,
     generateMs,
-    bytes: utf8ByteLength(svg42)
+    bytes: utf8ByteLength2(svg42)
   };
 }
 function hashPlanetDefinition(def) {
@@ -6579,8 +7569,8 @@ function hashPlanetDefinition(def) {
     d.weather.softness,
     d.lighting.direction
   ]);
-  const h1 = fnv1a32(canonical, 2166136261);
-  const h2 = fnv1a32(canonical, 33554467);
+  const h1 = fnv1a322(canonical, 2166136261);
+  const h2 = fnv1a322(canonical, 33554467);
   return `${BAKED_HASH_VERSION}-${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
 }
 function startPlanetTextureBake(def, width = BAKED_TEXTURE_WIDTH) {
@@ -6609,10 +7599,10 @@ function generateHostTurningFrameSvg(def, phase, size2, paths) {
   return {
     svg: svg42,
     generateMs,
-    bytes: utf8ByteLength(svg42)
+    bytes: utf8ByteLength2(svg42)
   };
 }
-function fnv1a32(text2, seed2) {
+function fnv1a322(text2, seed2) {
   let hash2 = seed2 >>> 0;
   for (let i = 0; i < text2.length; i += 1) {
     hash2 ^= text2.charCodeAt(i);
@@ -6620,7 +7610,7 @@ function fnv1a32(text2, seed2) {
   }
   return hash2 >>> 0;
 }
-function utf8ByteLength(text2) {
+function utf8ByteLength2(text2) {
   let bytes = 0;
   for (let i = 0; i < text2.length; i += 1) {
     const code = text2.charCodeAt(i);
@@ -6979,15 +7969,15 @@ function blend(a, b, t) {
 
 // src/mods/simian-space/io/agent-roster.ts
 async function readAgentRoster() {
-  if (checking2()) return [];
-  const raw = await readTextFile2(join(appHome2(), "data", "simian-space", "agent-worlds.json"));
+  if (checking3()) return [];
+  const raw = await readTextFile3(join2(appHome3(), "data", "simian-space", "agent-worlds.json"));
   return raw ? parseAgentRoster(JSON.parse(raw)) : [];
 }
 
 // src/mods/simian-space/io/svg-planet-assets.ts
-import { mkdir, readdir, unlink, writeFile } from "fs/promises";
-import { appHome as appHome3, checking as checking3, readTextFile as readTextFile3 } from "herdr";
-import { join as join2 } from "path";
+import { mkdir as mkdir2, readdir as readdir2, unlink as unlink2, writeFile } from "fs/promises";
+import { appHome as appHome4, checking as checking4, readTextFile as readTextFile4 } from "herdr";
+import { join as join3 } from "path";
 var PLANETS_REL_DIR = "data/simian-space/planets";
 var BAKED_INDEX_FILE = "baked-index.json";
 var MAX_BAKED_FILES = 512;
@@ -7003,7 +7993,7 @@ var SvgPlanetAssetStore = class {
   turningLoadBatchSeq = 0;
   /** Generates and persists the 256, 96, and 32 px still planets and static glows for one world. */
   async prepareHeroPlanets(def, yieldFn = () => Promise.resolve()) {
-    if (checking3()) return null;
+    if (checking4()) return null;
     const out = {};
     const textures = await this.probeBakedTextures(def);
     for (const size2 of SVG_PLANET_SIZES) {
@@ -7022,7 +8012,7 @@ var SvgPlanetAssetStore = class {
    * file count, newly written count, and bytes on disk.
    */
   async prepareLoadTestPlanets(defs, size2, yieldFn = () => Promise.resolve(), mode = "presets") {
-    if (checking3()) return null;
+    if (checking4()) return null;
     const uniqueEntries = /* @__PURE__ */ new Map();
     const resolved = [];
     let totalWriteMs = 0;
@@ -7068,7 +8058,7 @@ var SvgPlanetAssetStore = class {
   }
   /** Prepares a page of 12 still 96 px seeded worlds (plus static glow layers) without rewriting cached files. */
   async prepareSeededWorldPage(startSeed, defs, yieldFn = () => Promise.resolve()) {
-    if (checking3()) return null;
+    if (checking4()) return null;
     const entries = [];
     let totalGenerateMs = 0;
     let totalBytes = 0;
@@ -7089,7 +8079,7 @@ var SvgPlanetAssetStore = class {
   }
   /** Generates one still `(definition, size)` planet (and optional static glow) and writes only if changed. */
   async ensurePlanetAsset(def, size2, includeGlow = true, framePaths) {
-    if (checking3()) return null;
+    if (checking4()) return null;
     const baseId = assetId(def.key, size2);
     const id = framePaths ? `still-${hashPlanetDefinition(def)}-${size2}` : baseId;
     const cached = this.entries.get(id);
@@ -7131,7 +8121,7 @@ var SvgPlanetAssetStore = class {
    * (keyed by definition hash) so repeated visits reuse them without rebaking.
    */
   async probeBakedTextures(def, layers = "all") {
-    if (checking3()) return null;
+    if (checking4()) return null;
     const dir = await this.ensureDir();
     await this.loadDiskIndex(dir);
     const hash2 = hashPlanetDefinition(def);
@@ -7140,23 +8130,23 @@ var SvgPlanetAssetStore = class {
       this.touchBakes(Object.values(names));
       const hasHigh = this.knownBakedFiles.has(names.highClouds);
       return {
-        surface: join2(dir, names.surface),
-        water: join2(dir, names.water),
-        clouds: join2(dir, names.clouds),
-        ...hasHigh ? { highClouds: join2(dir, names.highClouds) } : {}
+        surface: join3(dir, names.surface),
+        water: join3(dir, names.water),
+        clouds: join3(dir, names.clouds),
+        ...hasHigh ? { highClouds: join3(dir, names.highClouds) } : {}
       };
     }
     return null;
   }
   /** Persists the baked texture PNGs (`surface`, `water`, `clouds`, optional `highClouds`) keyed by definition hash. */
   async saveBakedTextures(def, textures, layers = "all") {
-    if (checking3()) return null;
+    if (checking4()) return null;
     const dir = await this.ensureDir();
     const hash2 = hashPlanetDefinition(def);
     const names = bakedTextureFileNames(hash2);
-    const surfacePath = join2(dir, names.surface);
-    const waterPath = join2(dir, names.water);
-    const cloudsPath = join2(dir, names.clouds);
+    const surfacePath = join3(dir, names.surface);
+    const waterPath = join3(dir, names.water);
+    const cloudsPath = join3(dir, names.clouds);
     const writtenNames = [];
     if (layers !== "weather") {
       await writeFile(surfacePath, textures.surface);
@@ -7169,7 +8159,7 @@ var SvgPlanetAssetStore = class {
     }
     let highCloudsPath;
     if (layers !== "surface" && textures.highClouds !== void 0) {
-      highCloudsPath = join2(dir, names.highClouds);
+      highCloudsPath = join3(dir, names.highClouds);
       await writeFile(highCloudsPath, textures.highClouds);
       writtenNames.push(names.highClouds);
     }
@@ -7186,7 +8176,7 @@ var SvgPlanetAssetStore = class {
    * `(def, size)` already exist on disk so repeated visits reuse them without rebaking.
    */
   async probeBakedSphere(def, size2) {
-    if (checking3()) return null;
+    if (checking4()) return null;
     const dir = await this.ensureDir();
     await this.loadDiskIndex(dir);
     const hash2 = hashPlanetDefinition(def);
@@ -7194,25 +8184,25 @@ var SvgPlanetAssetStore = class {
     if (this.knownBakedFiles.has(names.map) && this.knownBakedFiles.has(names.light) && this.knownBakedFiles.has(names.air) && this.knownBakedFiles.has(names.glint)) {
       this.touchBakes(Object.values(names));
       return {
-        map: join2(dir, names.map),
-        light: join2(dir, names.light),
-        air: join2(dir, names.air),
-        glint: join2(dir, names.glint)
+        map: join3(dir, names.map),
+        light: join3(dir, names.light),
+        air: join3(dir, names.air),
+        glint: join3(dir, names.glint)
       };
     }
     return null;
   }
   /** Persists the four static sphere PNGs (`map`, `light`, `air`, `glint`) for `(def, size)`. */
   async saveBakedSphere(def, size2, sphere) {
-    if (checking3()) return null;
+    if (checking4()) return null;
     const dir = await this.ensureDir();
     const hash2 = hashPlanetDefinition(def);
     const names = bakedSphereFileNames(hash2, size2);
     const paths = {
-      map: join2(dir, names.map),
-      light: join2(dir, names.light),
-      air: join2(dir, names.air),
-      glint: join2(dir, names.glint)
+      map: join3(dir, names.map),
+      light: join3(dir, names.light),
+      air: join3(dir, names.air),
+      glint: join3(dir, names.glint)
     };
     await writeFile(paths.map, sphere.map);
     await writeFile(paths.light, sphere.light);
@@ -7227,7 +8217,7 @@ var SvgPlanetAssetStore = class {
    * `sliceBudgetMs` slices via `createPlanetSphereBake`, yielding between slices.
    */
   async ensureBakedSphere(def, size2, yieldFn = () => Promise.resolve(), sliceBudgetMs = 5) {
-    if (checking3()) return null;
+    if (checking4()) return null;
     const cachedPaths = await this.probeBakedSphere(def, size2);
     if (cachedPaths !== null) {
       return { paths: cachedPaths, sphereMs: 0, longestSliceMs: 0, cached: true };
@@ -7250,13 +8240,13 @@ var SvgPlanetAssetStore = class {
   }
   /** Generates and writes one unique turning frame SVG referencing the baked PNG files on disk. */
   async writeTurningFrame(def, phase, size2, paths) {
-    if (checking3()) return null;
+    if (checking4()) return null;
     const dir = await this.ensureDir();
     const hash2 = hashPlanetDefinition(def);
     const generated = generateHostTurningFrameSvg(def, phase, size2, paths);
     this.turningSeq += 1;
     const fileName = `turn-${hash2}-${size2}-${this.turningSeq}.svg`;
-    const fullPath = join2(dir, fileName);
+    const fullPath = join3(dir, fileName);
     const t0 = nowPerfMs();
     await writeFile(fullPath, generated.svg);
     const writeMs = nowPerfMs() - t0;
@@ -7271,22 +8261,22 @@ var SvgPlanetAssetStore = class {
   }
   /** Unlinks one superseded turning frame SVG cleanly (baked PNGs are always kept). */
   unlinkTurningFrame(relPath2) {
-    if (checking3() || !this.dirReady) return;
+    if (checking4() || !this.dirReady) return;
     const prefix = `${PLANETS_REL_DIR}/`;
     const fileName = relPath2.startsWith(prefix) ? relPath2.slice(prefix.length) : relPath2;
     if (!this.activeTurningFiles.has(fileName)) return;
     this.activeTurningFiles.delete(fileName);
-    const dir = join2(appHome3(), "data", "simian-space", "planets");
-    unlink(join2(dir, fileName)).catch(() => {
+    const dir = join3(appHome4(), "data", "simian-space", "planets");
+    unlink2(join3(dir, fileName)).catch(() => {
     });
   }
   /** Unlinks all active Turning-tab motion frame SVGs; baked texture and sphere PNGs stay on disk. */
   cleanupTurningFrames() {
-    if (checking3() || !this.dirReady) return;
-    const dir = join2(appHome3(), "data", "simian-space", "planets");
+    if (checking4() || !this.dirReady) return;
+    const dir = join3(appHome4(), "data", "simian-space", "planets");
     for (const fileName of [...this.activeTurningFiles]) {
       this.activeTurningFiles.delete(fileName);
-      unlink(join2(dir, fileName)).catch(() => {
+      unlink2(join3(dir, fileName)).catch(() => {
       });
     }
   }
@@ -7295,7 +8285,7 @@ var SvgPlanetAssetStore = class {
    * (1, 20, or 200 planets sharing the 4 baked worlds, each at its own phase).
    */
   async writeTurningLoadBatch(items, size2, yieldFn = () => Promise.resolve()) {
-    if (checking3()) return null;
+    if (checking4()) return null;
     const dir = await this.ensureDir();
     this.turningLoadBatchSeq += 1;
     const batchId = this.turningLoadBatchSeq;
@@ -7312,7 +8302,7 @@ var SvgPlanetAssetStore = class {
       generateMs += generated.generateMs;
       const fileName = `tload-${size2}-${batchId}-${i}.svg`;
       const t0 = nowPerfMs();
-      await writeFile(join2(dir, fileName), generated.svg);
+      await writeFile(join3(dir, fileName), generated.svg);
       writeMs += nowPerfMs() - t0;
       this.activeTurningLoadFiles.add(fileName);
       relPaths.push(`${PLANETS_REL_DIR}/${fileName}`);
@@ -7321,40 +8311,40 @@ var SvgPlanetAssetStore = class {
   }
   /** Unlinks a completed/superseded batch of load-test turning frame SVGs. */
   unlinkTurningLoadPaths(relPaths) {
-    if (checking3() || !this.dirReady) return;
-    const dir = join2(appHome3(), "data", "simian-space", "planets");
+    if (checking4() || !this.dirReady) return;
+    const dir = join3(appHome4(), "data", "simian-space", "planets");
     const prefix = `${PLANETS_REL_DIR}/`;
     for (const relPath2 of relPaths) {
       const fileName = relPath2.startsWith(prefix) ? relPath2.slice(prefix.length) : relPath2;
       if (!this.activeTurningLoadFiles.has(fileName)) continue;
       this.activeTurningLoadFiles.delete(fileName);
-      unlink(join2(dir, fileName)).catch(() => {
+      unlink2(join3(dir, fileName)).catch(() => {
       });
     }
   }
   /** Unlinks all tracked load-test turning frame SVGs while keeping baked PNGs on disk. */
   cleanupTurningLoadFrames() {
-    if (checking3() || !this.dirReady) return;
-    const dir = join2(appHome3(), "data", "simian-space", "planets");
+    if (checking4() || !this.dirReady) return;
+    const dir = join3(appHome4(), "data", "simian-space", "planets");
     for (const fileName of [...this.activeTurningLoadFiles]) {
       this.activeTurningLoadFiles.delete(fileName);
-      unlink(join2(dir, fileName)).catch(() => {
+      unlink2(join3(dir, fileName)).catch(() => {
       });
     }
   }
   /** Keep at most 512 baked PNGs, protecting every currently referenced texture. */
   async trimBakes(protectedPaths) {
-    if (checking3()) return;
+    if (checking4()) return;
     const dir = await this.ensureDir();
     await this.loadDiskIndex(dir);
     const protectedNames = new Set(protectedPaths.map((path) => path.split("/").at(-1)));
     for (const name of [...this.knownBakedFiles]) {
       if (this.knownBakedFiles.size <= MAX_BAKED_FILES) break;
       if (protectedNames.has(name)) continue;
-      await unlink(join2(dir, name));
+      await unlink2(join3(dir, name));
       this.knownBakedFiles.delete(name);
     }
-    await writeFile(join2(dir, BAKED_INDEX_FILE), JSON.stringify([...this.knownBakedFiles]));
+    await writeFile(join3(dir, BAKED_INDEX_FILE), JSON.stringify([...this.knownBakedFiles]));
   }
   touchBakes(names) {
     for (const name of names) if (this.knownBakedFiles.delete(name)) this.knownBakedFiles.add(name);
@@ -7366,7 +8356,7 @@ var SvgPlanetAssetStore = class {
   async readDiskIndex(dir) {
     let listed = false;
     try {
-      const names = await readdir(dir);
+      const names = await readdir2(dir);
       for (const name of names) {
         if (name.startsWith("bake-") || name.startsWith("sphere-")) {
           this.knownBakedFiles.add(name);
@@ -7376,7 +8366,7 @@ var SvgPlanetAssetStore = class {
     } catch {
     }
     try {
-      const raw = await readTextFile3(join2(dir, BAKED_INDEX_FILE));
+      const raw = await readTextFile4(join3(dir, BAKED_INDEX_FILE));
       if (typeof raw === "string" && raw.length > 0) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
@@ -7400,14 +8390,14 @@ var SvgPlanetAssetStore = class {
       }
     }
     if (!changed) return;
-    const indexPath = join2(appHome3(), "data", "simian-space", "planets", BAKED_INDEX_FILE);
+    const indexPath = join3(appHome4(), "data", "simian-space", "planets", BAKED_INDEX_FILE);
     writeFile(indexPath, JSON.stringify([...this.knownBakedFiles])).catch(() => {
     });
   }
   async ensureDir() {
-    const dir = join2(appHome3(), "data", "simian-space", "planets");
+    const dir = join3(appHome4(), "data", "simian-space", "planets");
     if (!this.dirReady) {
-      await mkdir(dir, { recursive: true });
+      await mkdir2(dir, { recursive: true });
       this.dirReady = true;
     }
     return dir;
@@ -7415,7 +8405,7 @@ var SvgPlanetAssetStore = class {
   async writeIfChanged(fileName, svg42) {
     if (this.writtenContent.get(fileName) === svg42) return false;
     const dir = await this.ensureDir();
-    await writeFile(join2(dir, fileName), svg42);
+    await writeFile(join3(dir, fileName), svg42);
     this.writtenContent.set(fileName, svg42);
     return true;
   }
@@ -47347,11 +48337,11 @@ var DATA_PAGE_MAX_W = 720;
 var PRIVACY_FACTS = [
   {
     heading: "What is read",
-    detail: "Reads the last 256 KB of each agent's own session record on the machine where it runs, at most every 30 seconds while this window is visible."
+    detail: "Reads the last 256 KB of each running agent's own session record on its machine at most every 30 seconds while visible, and on return after more than 15 minutes away (at most every 15 minutes) scans up to 8 MB from the end of up to 40 own records from the last 24 hours (at most 200 MB total)."
   },
   {
     heading: "What is kept",
-    detail: "Keeps only token counts and timestamps in memory for context used and five-minute output rate."
+    detail: "Keeps token counts and timestamps in memory for context used and five-minute output rate, and stores 24-hour finished-turn times, durations, and question timestamps in the 14-day local history record."
   },
   {
     heading: "Never read out",
@@ -50344,6 +51334,15 @@ var AgentUsagePoller = class {
   isEnabled() {
     return this.enabled;
   }
+  /** Returns the known switch value once loaded or overridden, or `null` before initial load. */
+  knownEnabled() {
+    if (this.sessionOverride !== null) return this.sessionOverride;
+    return this.lastConfigCheckMs > 0 ? this.enabled : null;
+  }
+  /** Returns cached terminal `created_ms` if already fetched from `hc get`. */
+  knownCreatedMs(address) {
+    return this.createdMsByAddress.get(address) ?? null;
+  }
   statusSnapshot() {
     return {
       enabled: this.enabled,
@@ -50743,15 +51742,999 @@ function sameParsedPidUsageRecord(a, b) {
   return true;
 }
 
+// src/mods/simian-space/io/agent-away.ts
+var AGENT_AWAY_IDLE_THRESHOLD_MS = 15 * 6e4;
+var AGENT_AWAY_MIN_INTERVAL_MS = 15 * 6e4;
+var AGENT_AWAY_MAX_RECORD_BYTES = 8 * 1024 * 1024;
+var AGENT_AWAY_MAX_TOTAL_BYTES = 200 * 1024 * 1024;
+var AGENT_AWAY_DEADLINE_MS = 5e3;
+var STRICT_AWAY_LINE_RE = /^\d+ (?:1|2) \d+ \d+ \d+ (?:-|\d+:(?:-|\d+)(?:,\d+:(?:-|\d+))*) (?:-|\d+(?:,\d+)*)$/;
+var AGENT_AWAY_SH_SCRIPT = String.raw`
+[ "$OS" = "Windows_NT" ] && exit 0
+case "$(uname -s 2>/dev/null)" in
+  Linux|Darwin) ;;
+  *) exit 0 ;;
+esac
+case "$0" in
+  ''|*[!0-9]*) ;;
+  *) set -- "$0" "$@" ;;
+esac
+
+if command -v python3 >/dev/null 2>&1; then
+  python3 - "$@" 2>/dev/null <<'PY'
+import datetime, glob, json, os, re, subprocess, sys, time
+
+MAX_RECORD_BYTES = 8388608
+FIRST_LINE_BYTES = 65536
+MAX_RECORDS = 40
+MAX_TOTAL_BYTES = 209715200
+DEADLINE_MONO = time.monotonic() + 4.5
+
+SAFE_SID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+ROLLOUT_RE = re.compile(r"^rollout-.*\.jsonl$")
+PROC_ROOT = os.environ.get("SIMIAN_PROC_ROOT") or "/proc"
+HAS_PROC = os.path.isdir(PROC_ROOT)
+IS_DARWIN = sys.platform == "darwin" and not HAS_PROC
+
+try:
+    NOW_MS = int(os.environ["SIMIAN_NOW_MS"]) if os.environ.get("SIMIAN_NOW_MS") else int(time.time() * 1000)
+except Exception:
+    NOW_MS = int(time.time() * 1000)
+
+CUTOFF_MS = NOW_MS - 86400000
+MAX_TS_MS = NOW_MS + 60000
+MTIME_CUTOFF_S = (NOW_MS / 1000.0) - 86460.0
+
+def nonneg_int_or_none(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    n = int(v)
+    return n if n >= 0 else None
+
+def parse_ts_ms(v):
+    if not isinstance(v, bool) and isinstance(v, (int, float)):
+        n = int(v)
+        if 946684800000 <= n <= 41024448000000:
+            return n
+        if 946684800 <= n <= 41024448000:
+            return int(v * 1000)
+        return None
+    if not isinstance(v, str):
+        return None
+    s = v.strip()
+    if not s:
+        return None
+    if s.endswith("Z") or s.endswith("z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=datetime.timezone.utc)
+        n = int(dt.timestamp() * 1000)
+        return n if 946684800000 <= n <= 41024448000000 else None
+    except Exception:
+        return None
+
+def read_proc_start(pid):
+    if HAS_PROC:
+        try:
+            with open(os.path.join(PROC_ROOT, str(pid), "stat"), "r", encoding="utf-8", errors="replace") as f:
+                st = f.read()
+            rp = st.rfind(")")
+            if rp < 0:
+                return None
+            fields = st[rp + 2:].split()
+            if len(fields) <= 19:
+                return None
+            tok = fields[19].strip()
+            return tok if tok.isdigit() else None
+        except Exception:
+            return None
+    if IS_DARWIN:
+        try:
+            out = subprocess.check_output(["ps", "-o", "lstart=", "-p", str(pid)], stderr=subprocess.DEVNULL, text=True).strip()
+            return out if out else None
+        except Exception:
+            return None
+    return None
+
+def find_claude_record(pid, live_start):
+    home = os.path.expanduser("~")
+    for sess_path in sorted(glob.glob(os.path.join(home, ".claude*", "sessions", f"{pid}.json"))):
+        try:
+            with open(sess_path, "r", encoding="utf-8", errors="replace") as f:
+                sess = json.load(f)
+            if not isinstance(sess, dict) or int(sess.get("pid")) != pid:
+                continue
+            rec_start = str(sess.get("procStart") or "").strip()
+            if not rec_start or rec_start != live_start:
+                continue
+            sid = str(sess.get("sessionId") or "").strip()
+            if not sid or not SAFE_SID_RE.match(sid):
+                continue
+            claude_dir = os.path.dirname(os.path.dirname(sess_path))
+            candidates = [c for c in glob.glob(os.path.join(claude_dir, "projects", "*", f"{sid}.jsonl")) if os.path.isfile(c)]
+            if not candidates:
+                continue
+            candidates.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+            return os.path.realpath(candidates[0])
+        except Exception:
+            continue
+    return None
+
+PPID_CACHE = None
+
+def build_ppid_map():
+    by_ppid = {}
+    if not HAS_PROC:
+        return by_ppid
+    try:
+        for name in os.listdir(PROC_ROOT):
+            if not name.isdigit():
+                continue
+            try:
+                with open(os.path.join(PROC_ROOT, name, "stat"), "r", encoding="utf-8", errors="replace") as f:
+                    st = f.read()
+                rp = st.rfind(")")
+                if rp < 0:
+                    continue
+                fields = st[rp + 2:].split()
+                if len(fields) > 1 and fields[1].isdigit():
+                    by_ppid.setdefault(int(fields[1]), []).append(int(name))
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return by_ppid
+
+def collect_descendants(root_pid):
+    global PPID_CACHE
+    visited = [root_pid]
+    seen = {root_pid}
+    idx = 0
+    while idx < len(visited) and len(visited) < 64:
+        cur = visited[idx]
+        idx += 1
+        children = []
+        if HAS_PROC:
+            for cp_file in glob.glob(os.path.join(PROC_ROOT, str(cur), "task", "*", "children")):
+                try:
+                    with open(cp_file, "r", encoding="utf-8", errors="replace") as f:
+                        for tok in f.read().split():
+                            if tok.isdigit():
+                                children.append(int(tok))
+                except Exception:
+                    pass
+            if not children:
+                if PPID_CACHE is None:
+                    PPID_CACHE = build_ppid_map()
+                children.extend(PPID_CACHE.get(cur, []))
+        elif IS_DARWIN:
+            try:
+                out = subprocess.check_output(["pgrep", "-P", str(cur)], stderr=subprocess.DEVNULL, text=True)
+                for tok in out.split():
+                    if tok.isdigit():
+                        children.append(int(tok))
+            except Exception:
+                pass
+        for ch in children:
+            if ch not in seen and len(visited) < 64:
+                seen.add(ch)
+                visited.append(ch)
+    return visited
+
+def inspect_first_line(head_buf):
+    if not head_buf:
+        return None
+    nl = head_buf.find(b"\n")
+    if nl < 0 and len(head_buf) >= FIRST_LINE_BYTES:
+        return None
+    raw = head_buf[:nl] if nl >= 0 else head_buf
+    s = raw.decode("utf-8", "replace").strip()
+    if not s.startswith("{"):
+        return None
+    try:
+        obj = json.loads(s)
+        return obj if isinstance(obj, dict) else None
+    except Exception:
+        return None
+
+def is_own_codex_meta(first_obj):
+    if not isinstance(first_obj, dict) or first_obj.get("type") != "session_meta":
+        return False
+    payload = first_obj.get("payload")
+    if not isinstance(payload, dict):
+        return False
+    src = payload.get("source")
+    return isinstance(src, str) and bool(src.strip()) and payload.get("parent_thread_id") is None
+
+def find_codex_own_record(pid):
+    pids = collect_descendants(pid)
+    found = set()
+    if HAS_PROC:
+        for p in pids:
+            fd_dir = os.path.join(PROC_ROOT, str(p), "fd")
+            try:
+                names = os.listdir(fd_dir)
+            except Exception:
+                continue
+            for n in names:
+                try:
+                    target = os.readlink(os.path.join(fd_dir, n))
+                except Exception:
+                    continue
+                if target.endswith(" (deleted)"):
+                    continue
+                if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
+                    found.add(os.path.realpath(target))
+    elif IS_DARWIN:
+        try:
+            csv = ",".join(str(p) for p in pids)
+            out = subprocess.check_output(["lsof", "-Fn", "-p", csv], stderr=subprocess.DEVNULL, text=True)
+            for ln in out.splitlines():
+                if ln.startswith("n"):
+                    target = ln[1:]
+                    if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
+                        found.add(os.path.realpath(target))
+        except Exception:
+            pass
+    if not found:
+        return None
+    own_paths = []
+    for candidate in sorted(found):
+        try:
+            with open(candidate, "rb") as f:
+                hb = f.read(FIRST_LINE_BYTES)
+            if is_own_codex_meta(inspect_first_line(hb)):
+                own_paths.append(candidate)
+        except Exception:
+            continue
+    return own_paths[0] if len(own_paths) == 1 else None
+
+def extract_last_ts_ms(raw_lines):
+    for raw in reversed(raw_lines[-10:]):
+        s = raw.decode("utf-8", "replace").strip()
+        if not s.startswith("{"):
+            continue
+        try:
+            obj = json.loads(s)
+        except Exception:
+            continue
+        if isinstance(obj, dict):
+            ts = parse_ts_ms(obj.get("timestamp"))
+            if ts is not None:
+                return ts
+    return None
+
+def parse_claude_lines(raw_lines):
+    turns = {}
+    turn_key_by_uuid = {}
+    parent_of_uuid = {}
+    questions = {}
+    last_turn_key = None
+    chain_budget = 0
+
+    for idx, raw in enumerate(raw_lines):
+        has_end = b"end_turn" in raw
+        has_dur = b"turn_duration" in raw
+        has_ask = b"AskUserQuestion" in raw
+        if not (has_end or has_dur or has_ask or chain_budget > 0):
+            continue
+        s = raw.decode("utf-8", "replace").strip()
+        if not s.startswith("{"):
+            continue
+        try:
+            obj = json.loads(s)
+        except Exception:
+            continue
+        if not isinstance(obj, dict) or bool(obj.get("isSidechain")):
+            continue
+
+        u = obj.get("uuid")
+        pu = obj.get("parentUuid")
+        if isinstance(u, str) and u and isinstance(pu, str) and pu:
+            parent_of_uuid[u] = pu
+
+        if chain_budget > 0:
+            chain_budget -= 1
+            if obj.get("type") == "user":
+                chain_budget = 0
+                last_turn_key = None
+
+        msg = obj.get("message")
+        if isinstance(msg, dict):
+            if has_ask:
+                content = msg.get("content")
+                if isinstance(content, list):
+                    ts_q = parse_ts_ms(obj.get("timestamp"))
+                    if ts_q is not None and CUTOFF_MS <= ts_q <= MAX_TS_MS:
+                        for blk in content:
+                            if isinstance(blk, dict) and blk.get("type") == "tool_use" and blk.get("name") == "AskUserQuestion":
+                                bid = blk.get("id")
+                                qk = ("id", bid.strip()) if isinstance(bid, str) and bid.strip() else ("line", idx)
+                                questions[qk] = ts_q
+
+            if has_end and msg.get("stop_reason") == "end_turn":
+                ts_t = parse_ts_ms(obj.get("timestamp"))
+                if ts_t is not None:
+                    rid = obj.get("requestId")
+                    mid = msg.get("id")
+                    if isinstance(rid, str) and rid.strip():
+                        tk = ("req", rid.strip())
+                    elif isinstance(mid, str) and mid.strip():
+                        tk = ("mid", mid.strip())
+                    elif isinstance(u, str) and u.strip():
+                        tk = ("uuid", u.strip())
+                    else:
+                        tk = ("idx", idx)
+                    prev = turns.get(tk)
+                    if prev is None:
+                        turns[tk] = {"at_ms": ts_t, "dur_ms": None}
+                    elif ts_t >= prev["at_ms"]:
+                        prev["at_ms"] = ts_t
+                    if isinstance(u, str) and u:
+                        turn_key_by_uuid[u] = tk
+                    last_turn_key = tk
+                    chain_budget = 12
+
+        if has_dur and obj.get("type") == "system" and obj.get("subtype") == "turn_duration":
+            dur = nonneg_int_or_none(obj.get("durationMs"))
+            if dur is not None:
+                matched = None
+                cur = pu if isinstance(pu, str) else None
+                hops = 0
+                while cur and hops < 12:
+                    if cur in turn_key_by_uuid:
+                        matched = turn_key_by_uuid[cur]
+                        break
+                    cur = parent_of_uuid.get(cur)
+                    hops += 1
+                if matched is None:
+                    matched = last_turn_key
+                if matched is not None and matched in turns:
+                    turns[matched]["dur_ms"] = dur
+                chain_budget = 0
+
+    kept_turns = [t for t in turns.values() if CUTOFF_MS <= t["at_ms"] <= MAX_TS_MS]
+    kept_turns.sort(key=lambda x: x["at_ms"])
+    kept_questions = sorted(set(questions.values()))
+    return kept_turns, kept_questions
+
+def parse_codex_lines(raw_lines):
+    turns = {}
+    questions = {}
+
+    for idx, raw in enumerate(raw_lines):
+        has_tc = b"task_complete" in raw
+        has_qu = (b"request_user" in raw) or (b"elicitation" in raw) or (b"approval_request" in raw)
+        if not (has_tc or has_qu):
+            continue
+        s = raw.decode("utf-8", "replace").strip()
+        if not s.startswith("{"):
+            continue
+        try:
+            obj = json.loads(s)
+        except Exception:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        t = obj.get("type")
+        pl = obj.get("payload")
+        if not isinstance(pl, dict):
+            continue
+
+        if t == "event_msg":
+            et = pl.get("type")
+            if et == "task_complete":
+                ts_t = parse_ts_ms(obj.get("timestamp")) or parse_ts_ms(pl.get("completed_at"))
+                if ts_t is not None and CUTOFF_MS <= ts_t <= MAX_TS_MS:
+                    dur = nonneg_int_or_none(pl.get("duration_ms"))
+                    if dur is None:
+                        sa = parse_ts_ms(pl.get("started_at"))
+                        if sa is not None and ts_t >= sa:
+                            dur = ts_t - sa
+                    tid = pl.get("turn_id")
+                    tk = ("tid", tid.strip()) if isinstance(tid, str) and tid.strip() else ("idx", idx)
+                    prev = turns.get(tk)
+                    if prev is None or ts_t >= prev["at_ms"]:
+                        turns[tk] = {
+                            "at_ms": ts_t,
+                            "dur_ms": dur if dur is not None else (prev["dur_ms"] if prev else None),
+                        }
+            elif et in ("request_user_input", "elicitation_request", "exec_approval_request", "apply_patch_approval_request"):
+                ts_q = parse_ts_ms(obj.get("timestamp"))
+                if ts_q is not None and CUTOFF_MS <= ts_q <= MAX_TS_MS:
+                    cid = pl.get("call_id") or pl.get("id")
+                    qk = ("ev", str(cid).strip()) if cid else ("evi", idx)
+                    questions[qk] = ts_q
+        elif t == "response_item" and pl.get("type") in ("function_call", "custom_tool_call"):
+            if pl.get("name") in ("request_user_input", "request_user_input_async"):
+                ts_q = parse_ts_ms(obj.get("timestamp"))
+                if ts_q is not None and CUTOFF_MS <= ts_q <= MAX_TS_MS:
+                    cid = pl.get("call_id") or pl.get("id")
+                    qk = ("fn", str(cid).strip()) if cid else ("fni", idx)
+                    questions[qk] = ts_q
+
+    kept_turns = sorted(turns.values(), key=lambda x: x["at_ms"])
+    kept_questions = sorted(set(questions.values()))
+    return kept_turns, kept_questions
+
+pid_by_realpath = {}
+codex_live_paths = set()
+seen_pids = set()
+for raw_arg in sys.argv[1:]:
+    tok = raw_arg.strip()
+    if not tok.isdigit():
+        continue
+    pid = int(tok)
+    if pid <= 0 or pid in seen_pids:
+        continue
+    seen_pids.add(pid)
+    live_start = read_proc_start(pid)
+    if live_start is None:
+        continue
+    c_path = find_claude_record(pid, live_start)
+    if c_path is not None:
+        if c_path not in pid_by_realpath:
+            pid_by_realpath[c_path] = pid
+        continue
+    x_path = find_codex_own_record(pid)
+    if x_path is not None:
+        codex_live_paths.add(x_path)
+        if x_path not in pid_by_realpath:
+            pid_by_realpath[x_path] = pid
+
+home = os.path.expanduser("~")
+candidates = {}
+
+for p in glob.glob(os.path.join(home, ".claude*", "projects", "*", "*.jsonl")):
+    if os.path.basename(p).startswith("agent-") or not os.path.isfile(p):
+        continue
+    try:
+        st = os.stat(p)
+    except Exception:
+        continue
+    if st.st_mtime < MTIME_CUTOFF_S:
+        continue
+    rp = os.path.realpath(p)
+    if rp not in candidates:
+        candidates[rp] = (st.st_mtime, st.st_size, 1, rp)
+
+codex_glob = list(glob.glob(os.path.join(home, ".codex*", "sessions", "*", "*", "*", "rollout-*.jsonl")))
+for lp in codex_live_paths:
+    codex_glob.append(lp)
+
+for p in codex_glob:
+    if not os.path.isfile(p):
+        continue
+    try:
+        st = os.stat(p)
+    except Exception:
+        continue
+    if st.st_mtime < MTIME_CUTOFF_S:
+        continue
+    rp = os.path.realpath(p)
+    if rp not in candidates:
+        candidates[rp] = (st.st_mtime, st.st_size, 2, rp)
+
+ordered = sorted(candidates.values(), key=lambda item: item[0], reverse=True)
+
+selected_count = 0
+total_bytes_read = 0
+
+for mtime, fsize, sw, rp in ordered:
+    if selected_count >= MAX_RECORDS or time.monotonic() >= DEADLINE_MONO:
+        break
+    if fsize <= 0:
+        continue
+    head_initial = min(fsize, 4096)
+    if total_bytes_read + head_initial > MAX_TOTAL_BYTES:
+        break
+
+    try:
+        with open(rp, "rb") as f:
+            head_buf = f.read(head_initial)
+            total_bytes_read += len(head_buf)
+            if b"\n" not in head_buf and fsize > len(head_buf):
+                more_head = min(fsize, FIRST_LINE_BYTES) - len(head_buf)
+                if more_head > 0:
+                    if total_bytes_read + more_head > MAX_TOTAL_BYTES:
+                        break
+                    extra_hb = f.read(more_head)
+                    total_bytes_read += len(extra_hb)
+                    head_buf += extra_hb
+            first_obj = inspect_first_line(head_buf)
+            if sw == 2:
+                if not is_own_codex_meta(first_obj):
+                    continue
+            else:
+                if isinstance(first_obj, dict) and bool(first_obj.get("isSidechain")):
+                    continue
+
+            head_ts = None
+            if isinstance(first_obj, dict):
+                head_ts = parse_ts_ms(first_obj.get("timestamp"))
+                if head_ts is None and sw == 2 and isinstance(first_obj.get("payload"), dict):
+                    head_ts = parse_ts_ms(first_obj["payload"].get("timestamp"))
+
+            if fsize <= len(head_buf):
+                tail_buf = head_buf
+                cut_partial = False
+            elif fsize <= MAX_RECORD_BYTES:
+                rem = fsize - len(head_buf)
+                if total_bytes_read + rem > MAX_TOTAL_BYTES:
+                    break
+                rest = f.read(rem)
+                total_bytes_read += len(rest)
+                tail_buf = head_buf + rest
+                cut_partial = False
+            else:
+                if total_bytes_read + MAX_RECORD_BYTES > MAX_TOTAL_BYTES:
+                    break
+                f.seek(max(0, fsize - MAX_RECORD_BYTES), 0)
+                tail_buf = f.read(MAX_RECORD_BYTES)
+                total_bytes_read += len(tail_buf)
+                cut_partial = True
+    except Exception:
+        continue
+
+    selected_count += 1
+    opaque_num = selected_count
+
+    if cut_partial:
+        nl = tail_buf.find(b"\n")
+        if nl < 0:
+            continue
+        tail_buf = tail_buf[nl + 1:]
+
+    raw_lines = tail_buf.splitlines()
+    if sw == 1:
+        turns, questions = parse_claude_lines(raw_lines)
+    else:
+        turns, questions = parse_codex_lines(raw_lines)
+
+    if not turns and not questions:
+        continue
+
+    event_times = [t["at_ms"] for t in turns] + list(questions)
+    mtime_ms = max(946684800000, int(mtime * 1000))
+    rec_start = head_ts if head_ts is not None else (min(event_times) if event_times else mtime_ms)
+    tail_last = extract_last_ts_ms(raw_lines)
+    rec_last = max(
+        rec_start,
+        tail_last if tail_last is not None else 0,
+        max(event_times) if event_times else 0,
+    )
+
+    matched_pid = pid_by_realpath.get(rp, 0)
+    turns_s = (
+        ",".join(
+            f"{t['at_ms']}:{t['dur_ms'] if t['dur_ms'] is not None else '-'}"
+            for t in turns
+        )
+        if turns
+        else "-"
+    )
+    quest_s = ",".join(str(q) for q in questions) if questions else "-"
+    sys.stdout.write(f"{opaque_num} {sw} {matched_pid} {rec_start} {rec_last} {turns_s} {quest_s}\n")
+PY
+fi
+exit 0
+`.trim();
+function parseAgentAwayStdout(stdout) {
+  const out = [];
+  for (const rawLine of stdout.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.length === 0 || !STRICT_AWAY_LINE_RE.test(line)) {
+      continue;
+    }
+    const parts = line.split(" ");
+    if (parts.length !== 7) continue;
+    const [ordRaw, swRaw, pidRaw, startRaw, lastRaw, turnsRaw, questRaw] = parts;
+    if (!(ordRaw && swRaw && pidRaw && startRaw && lastRaw && turnsRaw && questRaw)) continue;
+    const opaqueOrdinal = Number(ordRaw);
+    const matchedPidNum = Number(pidRaw);
+    const recordAtMs = Number(startRaw);
+    const lastAtMs = Number(lastRaw);
+    if (!(isPositiveSafeInt(opaqueOrdinal) && isNonNegativeSafeInt(matchedPidNum) && isValidEpochMs(recordAtMs) && isValidEpochMs(lastAtMs))) {
+      continue;
+    }
+    const software = swRaw === "1" ? "claude-code" : swRaw === "2" ? "codex" : null;
+    if (software === null) continue;
+    const turns = [];
+    if (turnsRaw !== "-") {
+      for (const item of turnsRaw.split(",")) {
+        const [atStr, durStr] = item.split(":");
+        if (!(atStr && durStr)) continue;
+        const atMs = Number(atStr);
+        if (!isValidEpochMs(atMs)) continue;
+        const durationMs = durStr === "-" ? null : Number(durStr);
+        if (durationMs !== null && !isNonNegativeSafeInt(durationMs)) continue;
+        turns.push({ atMs, durationMs });
+      }
+    }
+    const questions = [];
+    if (questRaw !== "-") {
+      for (const qStr of questRaw.split(",")) {
+        const qAt = Number(qStr);
+        if (isValidEpochMs(qAt)) {
+          questions.push(qAt);
+        }
+      }
+    }
+    if (turns.length === 0 && questions.length === 0) continue;
+    out.push({
+      opaqueOrdinal,
+      software,
+      matchedPid: matchedPidNum > 0 ? matchedPidNum : null,
+      recordAtMs,
+      lastAtMs: Math.max(recordAtMs, lastAtMs),
+      turns,
+      questions
+    });
+  }
+  return out;
+}
+function buildAwayHistoryDayDeltas(machineKey, parsedRecords, liveByPid) {
+  const byDate = /* @__PURE__ */ new Map();
+  for (const rec of parsedRecords) {
+    const binding = rec.matchedPid !== null ? liveByPid.get(rec.matchedPid) : void 0;
+    const parsedAddr = binding !== void 0 ? parseHistoryAgentAddress(binding.address, binding.createdMs) : null;
+    const machine = parsedAddr !== null ? parsedAddr.machine : machineKey;
+    const terminal = parsedAddr !== null ? parsedAddr.terminal : null;
+    const startMs = parsedAddr !== null ? parsedAddr.startMs : null;
+    const state = terminal !== null ? "live" : "ended";
+    const turnsByDate = /* @__PURE__ */ new Map();
+    for (const turn of rec.turns) {
+      const dateKey = formatLocalDateKey(turn.atMs);
+      const list = turnsByDate.get(dateKey);
+      if (list !== void 0) list.push(turn);
+      else turnsByDate.set(dateKey, [turn]);
+    }
+    const questionsByDate = /* @__PURE__ */ new Map();
+    for (const qAt of rec.questions) {
+      const dateKey = formatLocalDateKey(qAt);
+      const list = questionsByDate.get(dateKey);
+      if (list !== void 0) list.push(qAt);
+      else questionsByDate.set(dateKey, [qAt]);
+    }
+    const dates = /* @__PURE__ */ new Set([...turnsByDate.keys(), ...questionsByDate.keys()]);
+    for (const dateKey of dates) {
+      const dayTurns = turnsByDate.get(dateKey) ?? [];
+      const dayQuestions = questionsByDate.get(dateKey) ?? [];
+      if (dayTurns.length === 0 && dayQuestions.length === 0) continue;
+      const entry = {
+        machine,
+        software: rec.software,
+        state,
+        terminal,
+        startMs,
+        recordAtMs: rec.recordAtMs,
+        lastAtMs: rec.lastAtMs,
+        turns: dayTurns,
+        questions: dayQuestions
+      };
+      const list = byDate.get(dateKey);
+      if (list !== void 0) list.push(entry);
+      else byDate.set(dateKey, [entry]);
+    }
+  }
+  const deltas = [];
+  for (const [date, readAfterwards] of [...byDate.entries()].sort(
+    (a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0
+  )) {
+    deltas.push({
+      ...createEmptyDayRecord(date),
+      readAfterwards
+    });
+  }
+  return deltas;
+}
+var AgentAwayPoller = class {
+  deps;
+  createdMsByAddress = /* @__PURE__ */ new Map();
+  lastVisibleAtMs = null;
+  lastRunAtMs = null;
+  dueFromVisibility = true;
+  dueFromSwitchOn = false;
+  hasCheckedInitialConfig = false;
+  lastObservedEnabled = false;
+  inFlight = false;
+  activeWork = null;
+  closed = false;
+  gen = 0;
+  constructor(deps) {
+    this.deps = deps;
+  }
+  waitForIdle() {
+    return this.activeWork ?? Promise.resolve();
+  }
+  /**
+   * Observes current window visibility on periodic ticks so absences longer than
+   * 15 minutes arm a single retroactive read when the window returns.
+   */
+  noteVisibility(visible2, nowMs = this.deps.now()) {
+    if (this.closed || this.deps.isChecking() || this.deps.isDemoMode()) return;
+    if (!visible2) return;
+    if (this.lastVisibleAtMs !== null && nowMs - this.lastVisibleAtMs > AGENT_AWAY_IDLE_THRESHOLD_MS) {
+      this.dueFromVisibility = true;
+    }
+    this.lastVisibleAtMs = nowMs;
+  }
+  /** Arms a single retroactive read (subject to the 15-minute cap) when switched on. */
+  onUsageSwitchedOn(input, host2) {
+    if (this.closed) return;
+    this.lastObservedEnabled = true;
+    this.hasCheckedInitialConfig = true;
+    this.dueFromSwitchOn = true;
+    if (host2 !== void 0) {
+      this.maybePoll(input, host2);
+    }
+  }
+  /** Resets observed-enabled tracking when the user switches token and session reading off. */
+  onUsageSwitchedOff() {
+    if (this.closed) return;
+    this.gen += 1;
+    this.lastObservedEnabled = false;
+    this.hasCheckedInitialConfig = true;
+    this.dueFromSwitchOn = false;
+    this.dueFromVisibility = false;
+  }
+  /**
+   * Checks whether a retroactive 24-hour read is due on return from >15 minutes away
+   * (or initial open / switch-on) and spawns it at most once every 15 minutes.
+   */
+  maybePoll(input, host2) {
+    if (this.closed || this.inFlight || this.deps.isChecking() || this.deps.isDemoMode() || !this.deps.isVisible()) {
+      return false;
+    }
+    const nowMs = this.deps.now();
+    this.noteVisibility(true, nowMs);
+    const knownEnabled = this.deps.getKnownEnabled?.() ?? null;
+    if (knownEnabled !== null) {
+      this.hasCheckedInitialConfig = true;
+      if (knownEnabled && !this.lastObservedEnabled) {
+        this.dueFromSwitchOn = true;
+      }
+      this.lastObservedEnabled = knownEnabled;
+      if (!knownEnabled) {
+        this.dueFromVisibility = false;
+        this.dueFromSwitchOn = false;
+        return false;
+      }
+    }
+    const needsInitialConfigLoad = knownEnabled === null && !this.hasCheckedInitialConfig;
+    if (!(this.dueFromVisibility || this.dueFromSwitchOn || needsInitialConfigLoad)) {
+      return false;
+    }
+    if (!needsInitialConfigLoad && this.lastRunAtMs !== null && nowMs - this.lastRunAtMs < AGENT_AWAY_MIN_INTERVAL_MS) {
+      this.dueFromVisibility = false;
+      this.dueFromSwitchOn = false;
+      return false;
+    }
+    const passGen = this.gen;
+    this.inFlight = true;
+    host2.spawn(async (asyncHost) => {
+      const work = this.executePass(input, passGen, asyncHost).finally(() => {
+        if (this.gen === passGen) {
+          this.inFlight = false;
+        }
+        if (this.activeWork === work) {
+          this.activeWork = null;
+        }
+      });
+      this.activeWork = work;
+      await work;
+    });
+    return true;
+  }
+  close() {
+    this.closed = true;
+    this.gen += 1;
+  }
+  async executePass(input, passGen, host2) {
+    const knownEnabled = this.deps.getKnownEnabled?.() ?? null;
+    const enabled = knownEnabled !== null ? knownEnabled : await loadAgentUsageEnabled(this.deps);
+    if (this.closed || this.gen !== passGen) return;
+    this.hasCheckedInitialConfig = true;
+    if (enabled && !this.lastObservedEnabled) {
+      this.dueFromSwitchOn = true;
+    }
+    this.lastObservedEnabled = enabled;
+    if (!enabled) {
+      this.dueFromVisibility = false;
+      this.dueFromSwitchOn = false;
+      return;
+    }
+    const nowMs = this.deps.now();
+    const shouldRun = this.dueFromVisibility || this.dueFromSwitchOn;
+    this.dueFromVisibility = false;
+    this.dueFromSwitchOn = false;
+    if (!shouldRun) return;
+    if (this.lastRunAtMs !== null && nowMs - this.lastRunAtMs < AGENT_AWAY_MIN_INTERVAL_MS) {
+      return;
+    }
+    this.lastRunAtMs = nowMs;
+    const machines2 = await this.resolveMachinesAndPids(input, passGen);
+    if (this.closed || this.gen !== passGen || machines2.length === 0) return;
+    const savedDays = await runAgentAwayPass(
+      machines2,
+      this.deps,
+      () => this.closed || this.gen !== passGen
+    );
+    if (this.closed || this.gen !== passGen) return;
+    if (savedDays > 0) {
+      this.deps.onSavedDays?.(savedDays);
+      host2.notify();
+    }
+  }
+  async resolveMachinesAndPids(input, passGen) {
+    const unavailableMachines = /* @__PURE__ */ new Set();
+    const readyMachineByKey = /* @__PURE__ */ new Map();
+    if (input.machines.length === 0) {
+      readyMachineByKey.set(machineIdOf(null), null);
+    } else {
+      for (const m of input.machines) {
+        if (m.layout === "unavailable" || m.layout === "loading") {
+          unavailableMachines.add(m.name);
+        } else {
+          readyMachineByKey.set(machineIdOf(m.name), m.name);
+        }
+      }
+    }
+    const agentAddresses = new Set(input.agents.map((a) => a.address));
+    const seenAddresses = /* @__PURE__ */ new Set();
+    const liveTargets = [];
+    for (const term of input.terminals) {
+      if (seenAddresses.has(term.address)) continue;
+      seenAddresses.add(term.address);
+      if (term.state === "finished") continue;
+      const isAgent = isLiveTerminalState(term.state) ? term.status !== null : agentAddresses.has(term.address);
+      if (!isAgent) continue;
+      const machineKey = machineKeyFromAddress(term.address);
+      if (unavailableMachines.has(machineKey)) continue;
+      readyMachineByKey.set(machineIdOf(machineKey), machineKey);
+      liveTargets.push({
+        address: term.address,
+        machineKey,
+        createdMs: term.createdMs ?? null,
+        foregroundPid: term.foregroundPid ?? term.pid ?? null
+      });
+    }
+    for (const agent of input.agents) {
+      if (seenAddresses.has(agent.address)) continue;
+      seenAddresses.add(agent.address);
+      const machineKey = machineKeyFromAddress(agent.address);
+      if (unavailableMachines.has(machineKey)) continue;
+      readyMachineByKey.set(machineIdOf(machineKey), machineKey);
+      liveTargets.push({
+        address: agent.address,
+        machineKey,
+        createdMs: null,
+        foregroundPid: null
+      });
+    }
+    const pidsByMachineId = /* @__PURE__ */ new Map();
+    for (const bKey of readyMachineByKey.keys()) {
+      pidsByMachineId.set(bKey, /* @__PURE__ */ new Map());
+    }
+    for (const target of liveTargets) {
+      if (this.closed || this.gen !== passGen) return [];
+      const localWindows = target.machineKey === null && this.deps.localPlatform() === "windows";
+      if (localWindows) continue;
+      let createdMs = target.createdMs ?? this.deps.getKnownCreatedMs?.(target.address) ?? this.createdMsByAddress.get(target.address) ?? null;
+      let fgPid = target.foregroundPid;
+      if (createdMs === null || fgPid === null) {
+        try {
+          const res = await this.deps.hc(["get", target.address, "--json"]);
+          if (res.code === 0 && res.stdout.trim().length > 0) {
+            const meta = parseHcGetTerminalMeta(res.stdout);
+            if (createdMs === null && meta.createdMs !== null) {
+              createdMs = meta.createdMs;
+            }
+            if (fgPid === null && meta.foregroundPid !== null) {
+              fgPid = meta.foregroundPid;
+            }
+          }
+        } catch {
+        }
+      }
+      if (this.closed || this.gen !== passGen) return [];
+      if (createdMs !== null) {
+        this.createdMsByAddress.set(target.address, createdMs);
+      }
+      if (fgPid !== null) {
+        const bKey = machineIdOf(target.machineKey);
+        const pidMap = pidsByMachineId.get(bKey);
+        if (pidMap !== void 0 && !pidMap.has(fgPid)) {
+          pidMap.set(fgPid, { address: target.address, createdMs });
+        }
+      }
+    }
+    const out = [];
+    for (const [bKey, machineKey] of readyMachineByKey.entries()) {
+      if (machineKey === null && this.deps.localPlatform() === "windows") continue;
+      out.push({
+        machineKey,
+        liveByPid: pidsByMachineId.get(bKey) ?? /* @__PURE__ */ new Map()
+      });
+    }
+    return out;
+  }
+};
+async function runAgentAwayPass(machines2, deps, isCancelled) {
+  const allDeltas = [];
+  for (const target of machines2) {
+    if (isCancelled?.()) return 0;
+    if (target.machineKey === null && deps.localPlatform() === "windows") {
+      continue;
+    }
+    const pidArgs = [...target.liveByPid.keys()].map((pid) => String(pid));
+    let stdout = "";
+    try {
+      const res = await deps.exec("sh", ["-c", AGENT_AWAY_SH_SCRIPT, ...pidArgs], {
+        on: target.machineKey,
+        timeout: AGENT_AWAY_DEADLINE_MS
+      });
+      if (res.code === 0 && res.stdout.length > 0) {
+        stdout = res.stdout;
+      }
+    } catch {
+      continue;
+    }
+    if (isCancelled?.()) return 0;
+    if (stdout.length === 0) continue;
+    const parsed = parseAgentAwayStdout(stdout);
+    if (parsed.length === 0) continue;
+    allDeltas.push(...buildAwayHistoryDayDeltas(target.machineKey, parsed, target.liveByPid));
+  }
+  if (allDeltas.length === 0 || isCancelled?.()) return 0;
+  const nowMs = deps.now();
+  const recentObserved = await deps.loadRecentHistory(nowMs, 3);
+  if (isCancelled?.()) return 0;
+  const crossDaySpans = [];
+  const crossDayChanges = [];
+  for (const rec of recentObserved) {
+    crossDaySpans.push(...rec.spans);
+    crossDayChanges.push(...rec.changes);
+  }
+  const combinedByDate = /* @__PURE__ */ new Map();
+  for (const delta of allDeltas) {
+    const filtered = filterAfterwardsAgainstObserved(
+      delta.readAfterwards ?? [],
+      crossDaySpans,
+      crossDayChanges
+    );
+    if (filtered.length === 0) continue;
+    const list = combinedByDate.get(delta.date);
+    if (list !== void 0) list.push(...filtered);
+    else combinedByDate.set(delta.date, [...filtered]);
+  }
+  let savedDays = 0;
+  for (const [date, readAfterwards] of [...combinedByDate.entries()].sort(
+    (a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0
+  )) {
+    if (isCancelled?.()) break;
+    const res = await deps.mergeAndSaveHistoryDay({
+      ...createEmptyDayRecord(date),
+      readAfterwards
+    });
+    if (res.saved) {
+      savedDays += 1;
+    }
+  }
+  return savedDays;
+}
+
 // src/mods/simian-space/io/cache.ts
-import { appHome as appHome4, checking as checking4, readTextFile as readTextFile4, writeTextFile as writeTextFile2 } from "herdr";
+import { appHome as appHome5, checking as checking5, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
 var DATA_SUBDIR = "data/simian-space";
 var BOARD_CONFIG_FILE = "board-config.json";
 var FACTORY_CACHE_FILE = "factory-cache.json";
 var BOARD_CONFIG_VERSION = 1;
 var FACTORY_CACHE_VERSION = 5;
 var MAX_CACHE_BYTES = 1048576;
-function utf8ByteLength2(text2) {
+function utf8ByteLength3(text2) {
   let bytes = 0;
   for (let i = 0; i < text2.length; i += 1) {
     const code = text2.charCodeAt(i);
@@ -50859,7 +52842,7 @@ function parseBoardConfig(raw) {
   };
 }
 function resolveDataFile(fileName, deps) {
-  const homeDir = (deps?.appHome ?? appHome4)();
+  const homeDir = (deps?.appHome ?? appHome5)();
   const normalizedHome = homeDir.replace(/[\\/]+$/, "");
   return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
 }
@@ -51166,7 +53149,7 @@ function cacheName(deps) {
   return `factory-cache-${id}.json`;
 }
 async function readJsonFileDetailed(path, deps) {
-  const read = deps?.readTextFile ?? readTextFile4;
+  const read = deps?.readTextFile ?? readTextFile5;
   let text2;
   try {
     text2 = await read(path);
@@ -51184,16 +53167,16 @@ async function readJsonFile(path, deps) {
   return (await readJsonFileDetailed(path, deps)).parsed;
 }
 async function writeCompactJsonFile(path, payload, deps) {
-  const isChecking2 = deps?.checking ?? checking4;
+  const isChecking2 = deps?.checking ?? checking5;
   if (isChecking2()) return { saved: false, reason: "checking" };
   const serialized = JSON.stringify(payload);
-  const bytes = utf8ByteLength2(serialized);
+  const bytes = utf8ByteLength3(serialized);
   const maxBytes = deps?.maxBytes ?? MAX_CACHE_BYTES;
   if (bytes > maxBytes) {
     return { saved: false, reason: "too-large", bytes, maxBytes };
   }
-  const read = deps?.readTextFile ?? readTextFile4;
-  const write = deps?.writeTextFile ?? writeTextFile2;
+  const read = deps?.readTextFile ?? readTextFile5;
+  const write = deps?.writeTextFile ?? writeTextFile3;
   let expected = null;
   let priorUnreadable = false;
   try {
@@ -51542,7 +53525,7 @@ var FactoryLoader = class {
 };
 
 // src/mods/simian-space/io/github.ts
-import { checking as checking5, exec as exec2 } from "herdr";
+import { checking as checking6, exec as exec2 } from "herdr";
 var DEFAULT_MAX_PAGES = 25;
 var DEFAULT_TIMEOUT_MS = 6e4;
 var ERROR_CHECKING = "Skipped GitHub board fetch during herdr-app check";
@@ -51671,7 +53654,7 @@ var SUMMARY_SELECTION = `projectV2(number: $n) {
   }
 }`;
 async function fetchBoardPages(target, options) {
-  const isChecking2 = options?.isChecking ?? checking5;
+  const isChecking2 = options?.isChecking ?? checking6;
   if (isChecking2()) {
     throw new Error(ERROR_CHECKING);
   }
@@ -53892,6 +55875,16 @@ function createSimianFactoryLoader(callbacks) {
 }
 function createSimianAgentUsagePoller(callbacks) {
   return new AgentUsagePoller(createHerdrAgentUsageDeps(callbacks));
+}
+function createSimianAgentAwayPoller(callbacks) {
+  return new AgentAwayPoller(
+    createHerdrAgentAwayDeps({
+      isDemoMode: callbacks.isDemoMode,
+      getKnownEnabled: () => callbacks.agentUsage.knownEnabled(),
+      getKnownCreatedMs: (address) => callbacks.agentUsage.knownCreatedMs(address),
+      ...callbacks.onSavedDays !== void 0 ? { onSavedDays: callbacks.onSavedDays } : {}
+    })
+  );
 }
 var SnapshotStore = class {
   nowMs = Date.now();
@@ -98115,9 +100108,9 @@ var ComponentsController = class {
 import { fps_monitor } from "gpui-fps";
 
 // src/mods/simian-space/io/body-assets.ts
-import { mkdir as mkdir2, unlink as unlink2, writeFile as writeFile2 } from "fs/promises";
-import { appHome as appHome5, checking as checking6 } from "herdr";
-import { join as join3 } from "path";
+import { mkdir as mkdir3, unlink as unlink3, writeFile as writeFile2 } from "fs/promises";
+import { appHome as appHome6, checking as checking7 } from "herdr";
+import { join as join4 } from "path";
 
 // src/mods/simian-space/model/body/noise.ts
 var PERM = new Uint8Array(512);
@@ -99244,7 +101237,7 @@ var GeneratedBodyAssetStore = class {
    * cloud cover and orbit speed update live without regenerating images.
    */
   async prepareForSpec(spec, yieldFn = () => Promise.resolve()) {
-    if (checking6()) return null;
+    if (checking7()) return null;
     const key = surfaceCacheKey(spec, 0);
     const cached = this.bundles.get(key);
     if (cached !== void 0) return cached;
@@ -99263,7 +101256,7 @@ var GeneratedBodyAssetStore = class {
   }
   /** Ensures a compact 32px surface PNG exists for stress-testing varied seeds and biomes. */
   async ensureStressSurface(spec, size2) {
-    if (checking6()) return null;
+    if (checking7()) return null;
     const key = `stress-${spec.biome}-s${spec.seed >>> 0}-${size2}-${BODY_PNG_ENCODER_VERSION}.png`;
     if (this.written.has(key)) return relPath(key);
     const rgba = renderSphereSurfaceRgba(spec, size2);
@@ -99275,7 +101268,7 @@ var GeneratedBodyAssetStore = class {
    * Written once and never rewritten while turning so the halo cannot strobe.
    */
   async ensureLiveGlowOverlay(size2, biome) {
-    if (checking6()) return null;
+    if (checking7()) return null;
     const fileName = `glow-${biome}-${size2}.pam`;
     if (this.written.has(fileName)) return relPath(fileName);
     const rgba = renderStaticGlowOverlayRgba(size2, GENERATED_BIOME_PALETTES[biome].rim);
@@ -99288,11 +101281,11 @@ var GeneratedBodyAssetStore = class {
    * double-buffer pair for that stream `tag` (keeping at most 2 files per stream on disk).
    */
   async writeLiveFrame(pamBytes, tag2) {
-    if (checking6()) return null;
+    if (checking7()) return null;
     const dir = await this.ensureLiveDir();
     this.liveFrameSeq += 1;
     const fileName = `f-${tag2}-${this.liveFrameSeq}.pam`;
-    const fullPath = join3(dir, fileName);
+    const fullPath = join4(dir, fileName);
     const t0 = nowPerfMs();
     await writeFile2(fullPath, pamBytes);
     const writeMs = nowPerfMs() - t0;
@@ -99305,7 +101298,7 @@ var GeneratedBodyAssetStore = class {
     while (ring.length > MAX_KEPT_LIVE_FRAMES) {
       const stale = ring.shift();
       if (stale !== void 0) {
-        unlink2(join3(dir, stale)).catch(() => {
+        unlink3(join4(dir, stale)).catch(() => {
         });
       }
     }
@@ -99317,14 +101310,14 @@ var GeneratedBodyAssetStore = class {
   }
   /** Unlinks tracked live frame files whose stream tag matches `prefix` (or all streams when omitted). */
   cleanupLiveStreams(prefix) {
-    if (checking6() || !this.liveDirReady) return;
+    if (checking7() || !this.liveDirReady) return;
     const dir = absLiveDir();
     for (const [tag2, ring] of [...this.liveFrameRings.entries()]) {
       if (prefix !== void 0 && !tag2.startsWith(prefix)) continue;
       while (ring.length > 0) {
         const stale = ring.pop();
         if (stale !== void 0) {
-          unlink2(join3(dir, stale)).catch(() => {
+          unlink3(join4(dir, stale)).catch(() => {
           });
         }
       }
@@ -99336,14 +101329,14 @@ var GeneratedBodyAssetStore = class {
    * live edit, unlinking the previous preview file cleanly.
    */
   async writeLiveDiffuseMapPreview(mapKey, map) {
-    if (checking6()) return null;
+    if (checking7()) return null;
     const dir = await this.ensureLiveDir();
     const pam = encodePamRgba(map.width, map.height, map.rgba);
     const fileName = `map-${mapKey}-v${map.version}.pam`;
-    await writeFile2(join3(dir, fileName), pam);
+    await writeFile2(join4(dir, fileName), pam);
     if (this.lastFlatMapFile !== null && this.lastFlatMapFile !== fileName) {
       const prev = this.lastFlatMapFile;
-      unlink2(join3(dir, prev)).catch(() => {
+      unlink3(join4(dir, prev)).catch(() => {
       });
     }
     this.lastFlatMapFile = fileName;
@@ -99354,13 +101347,13 @@ var GeneratedBodyAssetStore = class {
   }
   /** Removes tracked live frame and flat-map preview files from disk when the Debug view closes. */
   cleanupLiveFrames() {
-    if (checking6() || !this.liveDirReady) return;
+    if (checking7() || !this.liveDirReady) return;
     const dir = absLiveDir();
     this.cleanupLiveStreams();
     if (this.lastFlatMapFile !== null) {
       const prev = this.lastFlatMapFile;
       this.lastFlatMapFile = null;
-      unlink2(join3(dir, prev)).catch(() => {
+      unlink3(join4(dir, prev)).catch(() => {
       });
     }
   }
@@ -99458,7 +101451,7 @@ var GeneratedBodyAssetStore = class {
   async ensureDir() {
     const dir = absDataDir();
     if (!this.dirReady) {
-      await mkdir2(dir, { recursive: true });
+      await mkdir3(dir, { recursive: true });
       this.dirReady = true;
     }
     return dir;
@@ -99466,7 +101459,7 @@ var GeneratedBodyAssetStore = class {
   async ensureLiveDir() {
     const dir = absLiveDir();
     if (!this.liveDirReady) {
-      await mkdir2(dir, { recursive: true });
+      await mkdir3(dir, { recursive: true });
       this.liveDirReady = true;
     }
     return dir;
@@ -99475,7 +101468,7 @@ var GeneratedBodyAssetStore = class {
     const rel = relPath(fileName);
     if (this.written.has(fileName)) return rel;
     const dir = await this.ensureDir();
-    await writeFile2(join3(dir, fileName), data);
+    await writeFile2(join4(dir, fileName), data);
     this.written.add(fileName);
     return rel;
   }
@@ -99493,10 +101486,10 @@ var GeneratedBodyAssetStore = class {
   }
 };
 function absDataDir() {
-  return join3(appHome5(), "data", "simian-space", "bodies");
+  return join4(appHome6(), "data", "simian-space", "bodies");
 }
 function absLiveDir() {
-  return join3(appHome5(), "data", "simian-space", "live");
+  return join4(appHome6(), "data", "simian-space", "live");
 }
 function relPath(fileName) {
   return `${DATA_REL_DIR}/${fileName}`;
@@ -106709,10 +108702,10 @@ function ensureScopedKeyBindings(cx) {
 }
 
 // src/mods/simian-space/io/discover-boards.ts
-import { checking as checking7, exec as exec3 } from "herdr";
+import { checking as checking8, exec as exec3 } from "herdr";
 async function discoverBoards(machine, current, run2 = exec3) {
   const warnings = [];
-  if (checking7()) return { boards: [], warnings };
+  if (checking8()) return { boards: [], warnings };
   const list = /* @__PURE__ */ new Map();
   const owners = [];
   let login = "";
@@ -106793,7 +108786,7 @@ async function discoverBoards(machine, current, run2 = exec3) {
 }
 
 // src/mods/simian-space/io/factory-register.ts
-import { checking as checking8, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
+import { checking as checking9, readTextFile as readTextFile6, writeTextFile as writeTextFile4 } from "herdr";
 var file = "factories.json";
 function preferredReader(entries) {
   const counts = /* @__PURE__ */ new Map();
@@ -106840,8 +108833,8 @@ function changeRegister(prior, change, deps) {
 }
 async function readRegister(deps) {
   const empty = { entries: [], revision: null };
-  if ((deps?.checking ?? checking8)()) return empty;
-  const read = deps?.readTextFile ?? readTextFile5;
+  if ((deps?.checking ?? checking9)()) return empty;
+  const read = deps?.readTextFile ?? readTextFile6;
   const path = resolveDataFile(file, deps);
   const revision = await read(path);
   if (revision !== null) return { entries: validate(JSON.parse(revision)), revision };
@@ -106875,10 +108868,10 @@ async function readRegister(deps) {
 async function persist(entries, expected, deps) {
   const normalized = validate({ version: 1, entries });
   const revision = JSON.stringify({ version: 1, entries: normalized });
-  if (utf8ByteLength2(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES))
+  if (utf8ByteLength3(revision) > (deps?.maxBytes ?? MAX_CACHE_BYTES))
     throw new Error("Factory register exceeds the local file limit.");
-  if ((deps?.checking ?? checking8)()) throw new Error("Cannot edit factories during checks.");
-  await (deps?.writeTextFile ?? writeTextFile3)(resolveDataFile(file, deps), revision, expected);
+  if ((deps?.checking ?? checking9)()) throw new Error("Cannot edit factories during checks.");
+  await (deps?.writeTextFile ?? writeTextFile4)(resolveDataFile(file, deps), revision, expected);
   return { entries: normalized, revision };
 }
 function validate(raw) {
@@ -107078,592 +109071,6 @@ var FactorySettings = class {
     host2.notify();
   }
 };
-
-// src/mods/simian-space/io/history.ts
-import { mkdir as mkdir3, readdir as readdir2, unlink as unlink3 } from "fs/promises";
-import { appHome as appHome6, checking as checking9, readTextFile as readTextFile6, writeTextFile as writeTextFile4 } from "herdr";
-import { join as join4 } from "path";
-
-// src/mods/simian-space/model/history/types.ts
-var HISTORY_SCHEMA_VERSION = 1;
-var HISTORY_RETENTION_DAYS = 14;
-var HISTORY_MAX_BYTES_PER_DAY = 256 * 1024;
-var HISTORY_FLUSH_INTERVAL_MS = 6e4;
-var HISTORY_STEP_MS = 5 * 6e4;
-var HISTORY_MAX_CONTINUOUS_GAP_MS = 9e4;
-var OPAQUE_BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
-function formatHistoryAgentKey(key) {
-  const machinePart = key.machine === null ? "" : encodeURIComponent(key.machine);
-  const terminalPart = encodeURIComponent(key.terminal);
-  const startPart = key.startMs === null ? "" : String(key.startMs);
-  return `${machinePart}|${terminalPart}|${startPart}`;
-}
-function parseHistoryAgentAddress(address, startMs) {
-  const trimmed = address.trim();
-  if (trimmed.length === 0) return null;
-  const slash = trimmed.indexOf("/");
-  if (slash < 0) {
-    return { machine: null, terminal: trimmed, startMs };
-  }
-  const machine = trimmed.slice(0, slash).trim();
-  const terminal = trimmed.slice(slash + 1).trim();
-  if (terminal.length === 0) return null;
-  return { machine: machine.length > 0 ? machine : null, terminal, startMs };
-}
-function historyBoardKey(factoryIdOrKey) {
-  if (OPAQUE_BOARD_KEY_PATTERN.test(factoryIdOrKey)) {
-    return factoryIdOrKey;
-  }
-  const h1 = fnv1a322(factoryIdOrKey, 2166136261);
-  const h2 = fnv1a322(`${factoryIdOrKey}\0simian-history`, 16777619);
-  return `b-${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
-}
-function fnv1a322(input, offsetBasis) {
-  let hash2 = offsetBasis >>> 0;
-  for (let i = 0; i < input.length; i += 1) {
-    hash2 ^= input.charCodeAt(i);
-    hash2 = Math.imul(hash2, 16777619) >>> 0;
-  }
-  return hash2 >>> 0;
-}
-
-// src/mods/simian-space/model/history/time.ts
-var DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-var OWNED_FILE_PATTERN = /^(\d{4}-\d{2}-\d{2})\.json$/;
-function formatLocalDateKey(ms) {
-  const d = new Date(ms);
-  const year = String(d.getFullYear()).padStart(4, "0");
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-function parseLocalDateKey(key) {
-  const match = DATE_KEY_PATTERN.exec(key);
-  if (match === null) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  const check = new Date(year, month - 1, day, 12, 0, 0, 0);
-  if (check.getFullYear() !== year || check.getMonth() !== month - 1 || check.getDate() !== day) {
-    return null;
-  }
-  return { year, month, day };
-}
-function localDayBounds(dateKey) {
-  const parts = parseLocalDateKey(dateKey);
-  if (parts === null) return null;
-  const startMs = new Date(parts.year, parts.month - 1, parts.day, 0, 0, 0, 0).getTime();
-  const endMs = new Date(parts.year, parts.month - 1, parts.day + 1, 0, 0, 0, 0).getTime();
-  if (!(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs)) {
-    return null;
-  }
-  return { startMs, endMs };
-}
-function localHourStartMs(ms) {
-  const d = new Date(ms);
-  const offsetWithinHour = d.getMinutes() * 6e4 + d.getSeconds() * 1e3 + d.getMilliseconds();
-  return ms - offsetWithinHour;
-}
-function splitSpanByLocalDay(startMs, endMs) {
-  if (!(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs)) {
-    return [];
-  }
-  const out = [];
-  let cursor = startMs;
-  while (cursor <= endMs) {
-    const date = formatLocalDateKey(cursor);
-    const bounds = localDayBounds(date);
-    if (bounds === null) break;
-    const sliceEnd = Math.min(endMs, bounds.endMs);
-    out.push({ date, startMs: cursor, endMs: sliceEnd });
-    if (sliceEnd >= endMs) break;
-    cursor = bounds.endMs;
-  }
-  return out;
-}
-function isOwnedHistoryFileName(name) {
-  const match = OWNED_FILE_PATTERN.exec(name);
-  if (match?.[1] === void 0) return false;
-  return parseLocalDateKey(match[1]) !== null;
-}
-function dateKeyFromHistoryFileName(name) {
-  const match = OWNED_FILE_PATTERN.exec(name);
-  if (match?.[1] === void 0) return null;
-  return parseLocalDateKey(match[1]) !== null ? match[1] : null;
-}
-function recentLocalDateKeys(nowMs, days = HISTORY_RETENTION_DAYS) {
-  const count = Math.max(1, Math.floor(days));
-  const anchor = new Date(nowMs);
-  const year = anchor.getFullYear();
-  const month = anchor.getMonth();
-  const day = anchor.getDate();
-  const keys = [];
-  for (let i = 0; i < count; i += 1) {
-    const d = new Date(year, month, day - i, 12, 0, 0, 0);
-    keys.push(formatLocalDateKey(d.getTime()));
-  }
-  return keys;
-}
-
-// src/mods/simian-space/model/history/record.ts
-var VALID_STATES = /* @__PURE__ */ new Set([
-  "working",
-  "blocked",
-  "done",
-  "idle",
-  "error",
-  "unknown"
-]);
-var BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;
-var PHASE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
-var SPAN_MERGE_EPSILON_MS = 1e3;
-function createEmptyDayRecord(date) {
-  return {
-    version: HISTORY_SCHEMA_VERSION,
-    date,
-    spans: [],
-    changes: [],
-    boardHours: []
-  };
-}
-function mergeDayRecords(a, b) {
-  const spans = coalesceSpans([...a.spans, ...b.spans]);
-  const changes = deduplicateAndSortChanges([...a.changes, ...b.changes]);
-  const boardHours = mergeBoardHours([...a.boardHours, ...b.boardHours]);
-  return {
-    version: HISTORY_SCHEMA_VERSION,
-    date: a.date,
-    spans,
-    changes,
-    boardHours
-  };
-}
-function parseDayRecord(raw, expectedDate) {
-  if (!isRecord(raw)) return null;
-  if (raw.version !== HISTORY_SCHEMA_VERSION) return null;
-  if (typeof raw.date !== "string" || parseLocalDateKey(raw.date) === null) return null;
-  if (expectedDate !== void 0 && raw.date !== expectedDate) return null;
-  if (!(Array.isArray(raw.spans) && Array.isArray(raw.changes) && Array.isArray(raw.boardHours))) {
-    return null;
-  }
-  const spans = [];
-  for (const item of raw.spans) {
-    const parsed = parseSpan(item);
-    if (parsed !== null) spans.push(parsed);
-  }
-  const changes = [];
-  for (const item of raw.changes) {
-    const parsed = parseChange(item);
-    if (parsed !== null) changes.push(parsed);
-  }
-  const boardHours = [];
-  for (const item of raw.boardHours) {
-    const parsed = parseBoardHour(item);
-    if (parsed !== null) boardHours.push(parsed);
-  }
-  return {
-    version: HISTORY_SCHEMA_VERSION,
-    date: raw.date,
-    spans: coalesceSpans(spans),
-    changes: deduplicateAndSortChanges(changes),
-    boardHours: mergeBoardHours(boardHours)
-  };
-}
-function serializeDayRecordBounded(record, maxBytes = HISTORY_MAX_BYTES_PER_DAY) {
-  const normalized = {
-    version: HISTORY_SCHEMA_VERSION,
-    date: record.date,
-    spans: coalesceSpans(record.spans),
-    changes: deduplicateAndSortChanges(record.changes),
-    boardHours: mergeBoardHours(record.boardHours)
-  };
-  let text2 = stringifyWireRecord(normalized);
-  let bytes = utf8ByteLength3(text2);
-  if (bytes <= maxBytes) {
-    return { text: text2, bytes, trimmed: false };
-  }
-  let lo = 0;
-  let hi = normalized.changes.length;
-  let bestText = null;
-  let bestBytes = 0;
-  while (lo <= hi) {
-    const keep = Math.floor((lo + hi) / 2);
-    const candidate = {
-      ...normalized,
-      changes: normalized.changes.slice(normalized.changes.length - keep)
-    };
-    const candText = stringifyWireRecord(candidate);
-    const candBytes = utf8ByteLength3(candText);
-    if (candBytes <= maxBytes) {
-      bestText = candText;
-      bestBytes = candBytes;
-      lo = keep + 1;
-    } else {
-      hi = keep - 1;
-    }
-  }
-  if (bestText !== null) {
-    return { text: bestText, bytes: bestBytes, trimmed: true };
-  }
-  const withoutChanges = { ...normalized, changes: [] };
-  let bhKeep = withoutChanges.boardHours.length;
-  while (bhKeep > 0) {
-    bhKeep -= 1;
-    const candText = stringifyWireRecord({
-      ...withoutChanges,
-      boardHours: withoutChanges.boardHours.slice(withoutChanges.boardHours.length - bhKeep)
-    });
-    const candBytes = utf8ByteLength3(candText);
-    if (candBytes <= maxBytes) {
-      return { text: candText, bytes: candBytes, trimmed: true };
-    }
-  }
-  let spanKeep = withoutChanges.spans.length;
-  while (spanKeep > 0) {
-    spanKeep -= 1;
-    const candText = stringifyWireRecord({
-      ...withoutChanges,
-      boardHours: [],
-      spans: withoutChanges.spans.slice(withoutChanges.spans.length - spanKeep)
-    });
-    const candBytes = utf8ByteLength3(candText);
-    if (candBytes <= maxBytes) {
-      return { text: candText, bytes: candBytes, trimmed: true };
-    }
-  }
-  text2 = stringifyWireRecord(createEmptyDayRecord(record.date));
-  bytes = utf8ByteLength3(text2);
-  return { text: text2, bytes, trimmed: true };
-}
-function utf8ByteLength3(text2) {
-  let bytes = 0;
-  for (let i = 0; i < text2.length; i += 1) {
-    const code = text2.charCodeAt(i);
-    if (code < 128) {
-      bytes += 1;
-    } else if (code < 2048) {
-      bytes += 2;
-    } else if (code >= 55296 && code <= 56319 && i + 1 < text2.length) {
-      const next = text2.charCodeAt(i + 1);
-      if (next >= 56320 && next <= 57343) {
-        bytes += 4;
-        i += 1;
-      } else {
-        bytes += 3;
-      }
-    } else {
-      bytes += 3;
-    }
-  }
-  return bytes;
-}
-function stringifyWireRecord(record) {
-  return JSON.stringify({
-    version: record.version,
-    date: record.date,
-    spans: record.spans.map((s) => [s.startMs, s.endMs]),
-    changes: record.changes.map((c) => ({
-      at: c.atMs,
-      m: c.agent.machine,
-      t: c.agent.terminal,
-      s: c.agent.startMs,
-      from: c.from,
-      to: c.to,
-      turn: c.turn
-    })),
-    boardHours: record.boardHours.map((b) => {
-      const phasesObj = {};
-      const sortedPhaseIds = [...b.phases.keys()].sort();
-      for (const phaseId of sortedPhaseIds) {
-        const count = b.phases.get(phaseId);
-        if (count !== void 0) {
-          Object.defineProperty(phasesObj, phaseId, {
-            value: count,
-            enumerable: true,
-            writable: true,
-            configurable: true
-          });
-        }
-      }
-      return {
-        b: b.boardKey,
-        h: b.hourMs,
-        r: b.recordedAtMs,
-        p: phasesObj
-      };
-    })
-  });
-}
-function coalesceSpans(raw) {
-  const valid = raw.filter((s) => isValidEpochMs(s.startMs) && isValidEpochMs(s.endMs) && s.endMs >= s.startMs).sort((x, y) => x.startMs - y.startMs || x.endMs - y.endMs);
-  const out = [];
-  for (const span3 of valid) {
-    const prev = out[out.length - 1];
-    if (prev !== void 0 && span3.startMs <= prev.endMs + SPAN_MERGE_EPSILON_MS) {
-      out[out.length - 1] = {
-        startMs: prev.startMs,
-        endMs: Math.max(prev.endMs, span3.endMs)
-      };
-    } else {
-      out.push({ startMs: span3.startMs, endMs: span3.endMs });
-    }
-  }
-  return out;
-}
-function changeDedupKey(change) {
-  return `${change.atMs}|${formatHistoryAgentKey(change.agent)}|${change.from ?? ""}|${change.to}|${change.turn ?? ""}`;
-}
-function deduplicateAndSortChanges(raw) {
-  const seen = /* @__PURE__ */ new Map();
-  for (const change of raw) {
-    const key = changeDedupKey(change);
-    if (!seen.has(key)) {
-      seen.set(key, change);
-    }
-  }
-  return [...seen.values()].sort((x, y) => {
-    if (x.atMs !== y.atMs) return x.atMs - y.atMs;
-    const kx = formatHistoryAgentKey(x.agent);
-    const ky = formatHistoryAgentKey(y.agent);
-    if (kx !== ky) return kx < ky ? -1 : 1;
-    const tx = x.turn ?? -1;
-    const ty = y.turn ?? -1;
-    if (tx !== ty) return tx - ty;
-    const fx = x.from ?? "";
-    const fy = y.from ?? "";
-    if (fx !== fy) return fx < fy ? -1 : 1;
-    return x.to < y.to ? -1 : x.to > y.to ? 1 : 0;
-  });
-}
-function mergeBoardHours(raw) {
-  const byKey = /* @__PURE__ */ new Map();
-  for (const sample2 of raw) {
-    const key = `${sample2.boardKey}|${sample2.hourMs}`;
-    const existing = byKey.get(key);
-    if (existing === void 0 || sample2.recordedAtMs >= existing.recordedAtMs) {
-      byKey.set(key, sample2);
-    }
-  }
-  return [...byKey.values()].sort((x, y) => {
-    if (x.hourMs !== y.hourMs) return x.hourMs - y.hourMs;
-    return x.boardKey < y.boardKey ? -1 : x.boardKey > y.boardKey ? 1 : 0;
-  });
-}
-function parseSpan(raw) {
-  if (Array.isArray(raw) && raw.length === 2) {
-    const startMs = raw[0];
-    const endMs = raw[1];
-    if (isValidEpochMs(startMs) && isValidEpochMs(endMs) && endMs >= startMs) {
-      return { startMs, endMs };
-    }
-    return null;
-  }
-  if (isRecord(raw) && isValidEpochMs(raw.startMs) && isValidEpochMs(raw.endMs)) {
-    if (raw.endMs >= raw.startMs) {
-      return { startMs: raw.startMs, endMs: raw.endMs };
-    }
-  }
-  return null;
-}
-function parseState(raw) {
-  if (typeof raw !== "string") return null;
-  for (const state of VALID_STATES) {
-    if (state === raw) return state;
-  }
-  return null;
-}
-function parseSafeIdentifier(raw, maxLen) {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.length > maxLen) return null;
-  for (let i = 0; i < trimmed.length; i += 1) {
-    const code = trimmed.charCodeAt(i);
-    if (code <= 31 || code === 127) return null;
-  }
-  return trimmed;
-}
-function parseChange(raw) {
-  if (!isRecord(raw)) return null;
-  const atMs = raw.at;
-  if (!isValidEpochMs(atMs)) return null;
-  let machine;
-  if (raw.m === null || raw.m === void 0) {
-    machine = null;
-  } else {
-    machine = parseSafeIdentifier(raw.m, 64);
-    if (machine === null) return null;
-  }
-  const terminal = parseSafeIdentifier(raw.t, 64);
-  if (terminal === null) return null;
-  let startMs;
-  if (raw.s === null || raw.s === void 0) {
-    startMs = null;
-  } else if (isValidEpochMs(raw.s)) {
-    startMs = raw.s;
-  } else {
-    return null;
-  }
-  let from;
-  if (raw.from === null || raw.from === void 0) {
-    from = null;
-  } else {
-    from = parseState(raw.from);
-    if (from === null) return null;
-  }
-  const to = parseState(raw.to);
-  if (to === null) return null;
-  let turn;
-  if (raw.turn === null || raw.turn === void 0) {
-    turn = null;
-  } else if (isNonNegativeSafeInt(raw.turn)) {
-    turn = raw.turn;
-  } else {
-    return null;
-  }
-  const agent = { machine, terminal, startMs };
-  return { atMs, agent, from, to, turn };
-}
-function parseBoardHour(raw) {
-  if (!isRecord(raw)) return null;
-  if (typeof raw.b !== "string" || !BOARD_KEY_PATTERN.test(raw.b)) return null;
-  if (!(isValidEpochMs(raw.h) && isValidEpochMs(raw.r))) return null;
-  if (!isRecord(raw.p)) return null;
-  const phases = /* @__PURE__ */ new Map();
-  for (const [phaseId, count] of Object.entries(raw.p)) {
-    if (!PHASE_ID_PATTERN.test(phaseId)) continue;
-    if (!isNonNegativeSafeInt(count)) continue;
-    phases.set(phaseId, count);
-  }
-  return {
-    boardKey: raw.b,
-    hourMs: raw.h,
-    recordedAtMs: raw.r,
-    phases
-  };
-}
-
-// src/mods/simian-space/io/history.ts
-var HISTORY_SUBDIR = "data/simian-space/history";
-var MAX_CAS_ATTEMPTS = 4;
-function resolveHistoryDir(deps) {
-  const homeDir = (deps?.appHome ?? appHome6)().replace(/[\\/]+$/, "");
-  return join4(homeDir, HISTORY_SUBDIR);
-}
-function resolveHistoryFilePath(dateKey, deps) {
-  if (parseLocalDateKey(dateKey) === null) return null;
-  return join4(resolveHistoryDir(deps), `${dateKey}.json`);
-}
-async function loadHistoryDay(dateKey, deps) {
-  const path = resolveHistoryFilePath(dateKey, deps);
-  if (path === null) return null;
-  const read = deps?.readTextFile ?? readTextFile6;
-  let text2;
-  try {
-    text2 = await read(path);
-  } catch {
-    return null;
-  }
-  if (text2 === null) return null;
-  return parseDayJson(text2, dateKey);
-}
-async function loadRecentHistory(nowMs, days = HISTORY_RETENTION_DAYS, deps) {
-  const keysNewestFirst = recentLocalDateKeys(nowMs, days);
-  const keysOldestFirst = [...keysNewestFirst].reverse();
-  const out = [];
-  for (const key of keysOldestFirst) {
-    const rec = await loadHistoryDay(key, deps);
-    if (rec !== null) {
-      out.push(rec);
-    }
-  }
-  return out;
-}
-async function mergeAndSaveHistoryDay(delta, deps) {
-  const isChecking2 = deps?.checking ?? checking9;
-  if (isChecking2()) return { saved: false, reason: "checking" };
-  const path = resolveHistoryFilePath(delta.date, deps);
-  if (path === null) return { saved: false, reason: "invalid-date" };
-  const dir = resolveHistoryDir(deps);
-  const ensureDir = deps?.mkdir ?? mkdir3;
-  const read = deps?.readTextFile ?? readTextFile6;
-  const write = deps?.writeTextFile ?? writeTextFile4;
-  const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
-  try {
-    await ensureDir(dir, { recursive: true });
-  } catch {
-    return { saved: false, reason: "io-error" };
-  }
-  for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt += 1) {
-    let priorRaw = null;
-    try {
-      priorRaw = await read(path);
-    } catch {
-      return { saved: false, reason: "io-error" };
-    }
-    const priorRecord = priorRaw !== null ? parseDayJson(priorRaw, delta.date) : null;
-    const merged = priorRecord !== null ? mergeDayRecords(priorRecord, delta) : delta;
-    const { text: text2, bytes, trimmed } = serializeDayRecordBounded(merged, maxBytes);
-    if (priorRaw === text2) {
-      return { saved: true, bytes, trimmed, attempts: attempt };
-    }
-    try {
-      await write(path, text2, priorRaw);
-      return { saved: true, bytes, trimmed, attempts: attempt };
-    } catch {
-      if (attempt >= MAX_CAS_ATTEMPTS) {
-        return { saved: false, reason: "conflict" };
-      }
-      let currentRaw = null;
-      try {
-        currentRaw = await read(path);
-      } catch {
-        return { saved: false, reason: "io-error" };
-      }
-      if (currentRaw === priorRaw) {
-        return { saved: false, reason: "io-error" };
-      }
-    }
-  }
-  return { saved: false, reason: "conflict" };
-}
-async function pruneOldHistoryFiles(nowMs, retentionDays = HISTORY_RETENTION_DAYS, deps) {
-  const isChecking2 = deps?.checking ?? checking9;
-  if (isChecking2()) return [];
-  const keepKeys = recentLocalDateKeys(nowMs, retentionDays);
-  const oldestKeepDate = keepKeys[keepKeys.length - 1];
-  if (oldestKeepDate === void 0) return [];
-  const dir = resolveHistoryDir(deps);
-  const listDir = deps?.readdir ?? readdir2;
-  const removeFile = deps?.unlink ?? unlink3;
-  let entries;
-  try {
-    entries = await listDir(dir);
-  } catch {
-    return [];
-  }
-  const removed = [];
-  for (const name of entries) {
-    if (!isOwnedHistoryFileName(name)) continue;
-    const dateKey = dateKeyFromHistoryFileName(name);
-    if (dateKey === null || dateKey >= oldestKeepDate) continue;
-    try {
-      await removeFile(join4(dir, name));
-      removed.push(name);
-    } catch {
-    }
-  }
-  return removed.sort();
-}
-function parseDayJson(rawText, expectedDate) {
-  let parsed;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    return null;
-  }
-  return parseDayRecord(parsed, expectedDate);
-}
 
 // src/mods/simian-space/model/history/aggregate.ts
 var CONTINUOUS_BOUNDARY_TOLERANCE_MS = 1e3;
@@ -108019,12 +109426,14 @@ var HistoryRecorder = class {
   checkGuard;
   pendingByDate = /* @__PURE__ */ new Map();
   lastAgents = /* @__PURE__ */ new Map();
+  knownKeyByAddress = /* @__PURE__ */ new Map();
   lastBoardHourSig = /* @__PURE__ */ new Map();
   activeSpanStartMs = null;
   activeSpanEndMs = null;
   lastFlushAtMs = null;
   lastPrunedDate = null;
-  flushing = false;
+  activeFlush = null;
+  closeFlush = null;
   closed = false;
   constructor(options) {
     this.ioDeps = options?.ioDeps;
@@ -108068,28 +109477,25 @@ var HistoryRecorder = class {
     this.lastFlushAtMs = nowMs;
     this.spawnFlush(nowMs, cx);
   }
-  /** Flushes all pending day deltas immediately (for tests or controlled shutdown). */
+  /**
+   * Flushes all pending day deltas immediately (for tests or controlled shutdown).
+   * If a write is already running, waits for it to finish and then writes any newer deltas once.
+   */
   async flushNow(nowMs) {
-    if (this.checkGuard() || this.flushing) return;
-    const snapshots = this.takePendingSnapshots();
-    if (snapshots.length === 0) return;
-    this.flushing = true;
-    this.lastFlushAtMs = nowMs;
-    try {
-      for (const delta of snapshots) {
-        const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
-        if (!res.saved && res.reason !== "checking") {
-          this.requeueFailedDelta(delta);
-        }
+    if (this.checkGuard()) return;
+    if (this.activeFlush !== null) {
+      await this.activeFlush;
+      if (this.checkGuard() || this.pendingByDate.size === 0) return;
+      if (this.activeFlush !== null) {
+        await this.activeFlush;
+        return;
       }
-      const todayKey = formatLocalDateKey(nowMs);
-      if (this.lastPrunedDate !== todayKey) {
-        await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
-        this.lastPrunedDate = todayKey;
-      }
-    } finally {
-      this.flushing = false;
     }
+    await this.startSingleFlush(nowMs, !this.closed);
+  }
+  /** Resolves once any in-flight or close-triggered flush has finished. */
+  waitForFlush() {
+    return this.closeFlush ?? this.activeFlush ?? Promise.resolve();
   }
   /** Returns a read-only view of buffered un-flushed day records (useful for unit tests). */
   pendingRecords() {
@@ -108099,28 +109505,93 @@ var HistoryRecorder = class {
     }
     return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   }
-  /** Marks the recorder closed and drops in-memory tracking cleanly. */
+  /**
+   * Marks the recorder closed, waits for any in-flight write to finish, and writes
+   * remaining buffered entries once before dropping in-memory tracking.
+   */
   close(cx, nowMs = Date.now()) {
     if (this.closed) return;
-    if (cx !== void 0 && !this.checkGuard() && this.pendingByDate.size > 0) {
-      this.spawnFlush(nowMs, cx);
-    }
     this.closed = true;
     this.lastAgents.clear();
+    this.knownKeyByAddress.clear();
     this.lastBoardHourSig.clear();
+    if (this.checkGuard() || this.activeFlush === null && this.pendingByDate.size === 0) {
+      return;
+    }
+    const drainOnClose = async () => {
+      if (this.activeFlush !== null) {
+        await this.activeFlush;
+      }
+      if (!this.checkGuard() && this.pendingByDate.size > 0) {
+        await this.startSingleFlush(nowMs, false);
+      }
+    };
+    if (cx !== void 0) {
+      let spawnedPromise = null;
+      cx.spawn(() => {
+        const p2 = drainOnClose().finally(() => {
+          if (this.closeFlush === p2) {
+            this.closeFlush = null;
+          }
+        });
+        spawnedPromise = p2;
+        this.closeFlush = p2;
+        return p2;
+      });
+      if (spawnedPromise === null) {
+        const p2 = drainOnClose().finally(() => {
+          if (this.closeFlush === p2) {
+            this.closeFlush = null;
+          }
+        });
+        this.closeFlush = p2;
+      }
+      return;
+    }
+    const p = drainOnClose().finally(() => {
+      if (this.closeFlush === p) {
+        this.closeFlush = null;
+      }
+    });
+    this.closeFlush = p;
   }
   shouldFlush(nowMs) {
-    if (this.flushing || this.pendingByDate.size === 0) return false;
+    if (this.activeFlush !== null || this.pendingByDate.size === 0) return false;
     if (this.lastFlushAtMs === null) return true;
     return nowMs - this.lastFlushAtMs >= this.flushIntervalMs;
   }
   spawnFlush(nowMs, cx) {
     cx.spawn(async () => {
-      await this.flushNow(nowMs);
+      await this.startSingleFlush(nowMs, !this.closed);
     });
   }
+  startSingleFlush(nowMs, requeueOnFailure) {
+    if (this.activeFlush !== null) return this.activeFlush;
+    const snapshots = this.takePendingSnapshots();
+    if (snapshots.length === 0) return Promise.resolve();
+    this.lastFlushAtMs = nowMs;
+    const run2 = (async () => {
+      for (const delta of snapshots) {
+        const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
+        if (!res.saved && res.reason !== "checking" && requeueOnFailure && !this.closed) {
+          this.requeueFailedDelta(delta);
+        }
+      }
+      const todayKey = formatLocalDateKey(nowMs);
+      if (this.lastPrunedDate !== todayKey) {
+        await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
+        this.lastPrunedDate = todayKey;
+      }
+    })().finally(() => {
+      if (this.activeFlush === run2) {
+        this.activeFlush = null;
+      }
+    });
+    this.activeFlush = run2;
+    return run2;
+  }
   observeAgents(input, nowMs) {
-    const current = extractLiveAgents(input);
+    const current = extractLiveAgents(input, this.knownKeyByAddress);
     const seenKeys = /* @__PURE__ */ new Set();
     const dateKey = formatLocalDateKey(nowMs);
     const bucket2 = this.ensureBucket(dateKey);
@@ -108137,6 +109608,7 @@ var HistoryRecorder = class {
         });
         this.lastAgents.set(keyStr, obs);
       } else if (prev.state !== obs.state || obs.turn !== null && obs.turn !== prev.turn) {
+        const effectiveTurn = obs.turn ?? prev.turn;
         bucket2.changes.push({
           atMs: nowMs,
           agent: obs.agent,
@@ -108144,7 +109616,11 @@ var HistoryRecorder = class {
           to: obs.state,
           turn: obs.turn
         });
-        this.lastAgents.set(keyStr, obs);
+        this.lastAgents.set(keyStr, {
+          agent: obs.agent,
+          state: obs.state,
+          turn: effectiveTurn
+        });
       }
     }
     for (const keyStr of [...this.lastAgents.keys()]) {
@@ -108219,7 +109695,7 @@ function bucketToDayRecord(date, bucket2) {
     boardHours: [...bucket2.boardHours.values()]
   });
 }
-function extractLiveAgents(input) {
+function extractLiveAgents(input, knownKeyByAddress) {
   const out = /* @__PURE__ */ new Map();
   const agentStatusByAddress = /* @__PURE__ */ new Map();
   for (const agent of input.agents) {
@@ -108229,8 +109705,9 @@ function extractLiveAgents(input) {
     if (term.state !== "live") continue;
     const status = term.status ?? agentStatusByAddress.get(term.address) ?? null;
     if (status === null) continue;
-    const key = parseHistoryAgentAddress(term.address, term.createdMs ?? null);
-    if (key === null) continue;
+    const parsed = parseHistoryAgentAddress(term.address, term.createdMs ?? null);
+    if (parsed === null) continue;
+    const key = resolveAgentKeyWithContinuity(parsed, knownKeyByAddress);
     const keyStr = formatHistoryAgentKey(key);
     out.set(keyStr, {
       agent: key,
@@ -108239,10 +109716,11 @@ function extractLiveAgents(input) {
     });
   }
   for (const agent of input.agents) {
-    const key = parseHistoryAgentAddress(agent.address, null);
-    if (key === null) continue;
-    const alreadySeen = hasTerminalAddress(out, key.machine, key.terminal);
+    const parsed = parseHistoryAgentAddress(agent.address, null);
+    if (parsed === null) continue;
+    const alreadySeen = hasTerminalAddress(out, parsed.machine, parsed.terminal);
     if (alreadySeen) continue;
+    const key = resolveAgentKeyWithContinuity(parsed, knownKeyByAddress);
     out.set(formatHistoryAgentKey(key), {
       agent: key,
       state: agent.status,
@@ -108250,6 +109728,23 @@ function extractLiveAgents(input) {
     });
   }
   return out;
+}
+function resolveAgentKeyWithContinuity(parsed, knownKeyByAddress) {
+  const slotKey = formatAddressSlotKey(parsed.machine, parsed.terminal);
+  if (parsed.startMs !== null) {
+    knownKeyByAddress.set(slotKey, parsed);
+    return parsed;
+  }
+  const existing = knownKeyByAddress.get(slotKey);
+  if (existing !== void 0) {
+    return existing;
+  }
+  knownKeyByAddress.set(slotKey, parsed);
+  return parsed;
+}
+function formatAddressSlotKey(machine, terminal) {
+  const machinePart = machine === null ? "" : encodeURIComponent(machine);
+  return `${machinePart}|${encodeURIComponent(terminal)}`;
 }
 function hasTerminalAddress(map, machine, terminal) {
   for (const item of map.values()) {
@@ -108846,6 +110341,7 @@ var LiveData = class {
   liveFactories = new LiveFactories();
   issueReader = new IssueReader();
   agentUsage;
+  agentAway;
   constructor(options) {
     this.factorySettings = new FactorySettings(this.liveFactories, options.onSyncBoardUrl);
     this.factoryLoader = createSimianFactoryLoader({
@@ -108857,6 +110353,10 @@ var LiveData = class {
     });
     this.agentUsage = createSimianAgentUsagePoller({
       isDemoMode: options.isDemoMode
+    });
+    this.agentAway = createSimianAgentAwayPoller({
+      isDemoMode: options.isDemoMode,
+      agentUsage: this.agentUsage
     });
   }
   get nowMs() {
@@ -108874,12 +110374,17 @@ var LiveData = class {
   start(nav, cx) {
     this.syncView(nav, cx);
     if (!nav.demoMode) {
-      this.agentUsage.maybePoll(readHerdrInput(), loaderHost(cx));
+      const host2 = loaderHost(cx);
+      const input = readHerdrInput();
+      this.agentUsage.maybePoll(input, host2);
+      this.agentAway.maybePoll(input, host2);
     }
   }
   tick(nav, cx, onLiveInputObserved) {
     this.snapshots.nowMs = Date.now();
-    if (!isWindowVisible()) return;
+    const visible2 = isWindowVisible();
+    this.agentAway.noteVisibility(visible2, this.snapshots.nowMs);
+    if (!visible2) return;
     const tickHost = loaderHost(cx);
     this.liveFactories.refresh(tickHost);
     if (!nav.demoMode) {
@@ -108893,7 +110398,9 @@ var LiveData = class {
         this.snapshots.nowMs,
         cx
       );
-      this.agentUsage.maybePoll(readHerdrInput(), tickHost);
+      const input = readHerdrInput();
+      this.agentUsage.maybePoll(input, tickHost);
+      this.agentAway.maybePoll(input, tickHost);
     }
     if (!this.factoryLoader.maybeAutoRefresh(tickHost, this.snapshots.nowMs)) {
       cx.notify();
@@ -108920,7 +110427,9 @@ var LiveData = class {
   leaveDemo(cx) {
     const host2 = loaderHost(cx);
     if (!isChecking()) {
-      this.agentUsage.maybePoll(readHerdrInput(), host2);
+      const input = readHerdrInput();
+      this.agentUsage.maybePoll(input, host2);
+      this.agentAway.maybePoll(input, host2);
     }
     return this.factoryLoader.maybeAutoRefresh(host2, Date.now());
   }
@@ -108939,6 +110448,7 @@ var LiveData = class {
     this.issueReader.clear();
     this.liveFactories.close();
     this.factoryLoader.close();
+    this.agentAway.close();
     this.agentUsage.close();
   }
   flowSummary(body, range2, nowMs) {
@@ -109008,11 +110518,11 @@ var LiveData = class {
     return this.agentUsage.hasSaveFailure();
   }
   setUsageEnabled(next, cx) {
-    this.agentUsage.setEnabled(
-      next,
-      readHerdrInput(),
-      cx !== void 0 ? loaderHost(cx) : void 0
-    );
+    const input = readHerdrInput();
+    const host2 = cx !== void 0 ? loaderHost(cx) : void 0;
+    this.agentUsage.setEnabled(next, input, host2);
+    if (next) this.agentAway.onUsageSwitchedOn(input, host2);
+    else this.agentAway.onUsageSwitchedOff();
     cx?.notify();
   }
   toggleUsage(cx) {

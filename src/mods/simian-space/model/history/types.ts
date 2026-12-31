@@ -21,6 +21,8 @@ export const HISTORY_MAX_CONTINUOUS_GAP_MS = 90_000;
 export const HISTORY_RECORDED_NOTE = 'Recorded while Simian Space was open.';
 
 export type HistoryAgentState = AgentStatus;
+export type HistoryAfterwardsSoftware = 'claude-code' | 'codex';
+export type HistoryAfterwardsState = 'live' | 'ended';
 
 /**
  * Stable identity of one live agent terminal: machine name (`null` for local),
@@ -59,6 +61,30 @@ export interface HistoryBoardHourSample {
   readonly phases: ReadonlyMap<string, number>;
 }
 
+/** One finished turn recovered afterwards from an agent's session record on disk. */
+export interface HistoryAfterwardsTurn {
+  readonly atMs: number;
+  readonly durationMs: number | null;
+}
+
+/**
+ * One session record's activity recovered afterwards on one local calendar day.
+ * Ended records carry `'ended'`, `software`, and timestamps (`recordAtMs`, `lastAtMs`)
+ * without an invented name (`terminal: null` when never matched to a live terminal).
+ * Records belonging to a running terminal carry its Herdr `(machine, terminal, startMs)`.
+ */
+export interface HistoryAfterwardsRecord {
+  readonly machine: string | null;
+  readonly software: HistoryAfterwardsSoftware;
+  readonly state: HistoryAfterwardsState;
+  readonly terminal: string | null;
+  readonly startMs: number | null;
+  readonly recordAtMs: number;
+  readonly lastAtMs: number;
+  readonly turns: readonly HistoryAfterwardsTurn[];
+  readonly questions: readonly number[];
+}
+
 /** One local calendar day's persisted history file (`history/<YYYY-MM-DD>.json`). */
 export interface HistoryDayRecord {
   readonly version: typeof HISTORY_SCHEMA_VERSION;
@@ -66,6 +92,7 @@ export interface HistoryDayRecord {
   readonly spans: readonly HistoryCoverageSpan[];
   readonly changes: readonly HistoryAgentChange[];
   readonly boardHours: readonly HistoryBoardHourSample[];
+  readonly readAfterwards?: readonly HistoryAfterwardsRecord[];
 }
 
 /** Per-agent daily flow summary computed strictly inside covered spans. */
@@ -105,6 +132,16 @@ export interface FactoryPhaseHourPoint {
   readonly hourMs: number;
   readonly phases: ReadonlyMap<string, number> | null;
   readonly recordedAtMs: number | null;
+}
+
+/** Combined daily summary keeping live-observed activity and afterwards-recovered activity distinct. */
+export interface CombinedDayActivitySummary {
+  readonly date: string;
+  readonly observedFinishedTurns: number;
+  readonly afterwardsFinishedTurns: number;
+  readonly totalFinishedTurns: number;
+  readonly afterwardsQuestions: number;
+  readonly afterwardsRecords: readonly HistoryAfterwardsRecord[];
 }
 
 const OPAQUE_BOARD_KEY_PATTERN = /^b-[0-9a-f]{16}$/;

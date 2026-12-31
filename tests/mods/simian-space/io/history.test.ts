@@ -48,6 +48,7 @@ const {
   pruneOldHistoryFiles,
   resolveHistoryDir,
   resolveHistoryFilePath,
+  resolveUnreadableHistoryFilePath,
 } = await import('../../../../src/mods/simian-space/io/history.ts');
 const { HistoryRecorder } = await import(
   '../../../../src/mods/simian-space/runtime/history-recorder.ts'
@@ -191,9 +192,12 @@ describe('io/history daily storage, two-window CAS merge, 14-day prune, and 256 
     const seedNames = [
       '2026-06-20.json',
       '2026-06-07.json',
+      '2026-06-07.unreadable.json',
       '2026-06-06.json',
+      '2026-06-06.unreadable.json',
       '2026-05-01.json',
       '2026-02-30.json',
+      '2026-02-30.unreadable.json',
       'notes.json',
       '2026-05-01.json.bak',
       'README.md',
@@ -203,13 +207,52 @@ describe('io/history daily storage, two-window CAS merge, 14-day prune, and 256 
     }
 
     const removed = await pruneOldHistoryFiles(now, 14, fs.deps);
-    expect(removed).toEqual(['2026-05-01.json', '2026-06-06.json']);
+    expect(removed).toEqual(['2026-05-01.json', '2026-06-06.json', '2026-06-06.unreadable.json']);
     expect(fs.files.has(`${dir}/2026-06-20.json`)).toBe(true);
     expect(fs.files.has(`${dir}/2026-06-07.json`)).toBe(true);
+    expect(fs.files.has(`${dir}/2026-06-07.unreadable.json`)).toBe(true);
     expect(fs.files.has(`${dir}/2026-02-30.json`)).toBe(true);
+    expect(fs.files.has(`${dir}/2026-02-30.unreadable.json`)).toBe(true);
     expect(fs.files.has(`${dir}/notes.json`)).toBe(true);
     expect(fs.files.has(`${dir}/2026-05-01.json.bak`)).toBe(true);
     expect(fs.files.has(`${dir}/README.md`)).toBe(true);
+  });
+
+  test('sets an unreadable or newer-version daily file aside once as <date>.unreadable.json before starting a new file', async () => {
+    const fs = createMemoryFs();
+    const date = '2026-06-15';
+    const t0 = localMs(2026, 6, 15, 9, 0);
+    const mainPath = resolveHistoryFilePath(date, fs.deps) as string;
+    const asidePath = resolveUnreadableHistoryFilePath(date, fs.deps) as string;
+
+    const firstBrokenContent = '{"version":99,"date":"2026-06-15","futurePayload":[1,2,3]}';
+    fs.files.set(mainPath, firstBrokenContent);
+
+    const delta1: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date,
+      spans: [{ startMs: t0, endMs: t0 + 30_000 }],
+      changes: [{ atMs: t0, agent: AGENT_1, from: null, to: 'working', turn: 1 }],
+      boardHours: [],
+    };
+    const res1 = await mergeAndSaveHistoryDay(delta1, fs.deps);
+    expect(res1.saved).toBe(true);
+    expect(fs.files.get(asidePath)).toBe(firstBrokenContent);
+    expect((await loadHistoryDay(date, fs.deps))?.changes).toHaveLength(1);
+
+    // If the daily file is later corrupted a second time on the same day, the first aside copy is NOT overwritten.
+    fs.files.set(mainPath, '{corrupted-second-time');
+    const delta2: HistoryDayRecord = {
+      version: HISTORY_SCHEMA_VERSION,
+      date,
+      spans: [{ startMs: t0 + 60_000, endMs: t0 + 90_000 }],
+      changes: [{ atMs: t0 + 60_000, agent: AGENT_2, from: null, to: 'done', turn: 4 }],
+      boardHours: [],
+    };
+    const res2 = await mergeAndSaveHistoryDay(delta2, fs.deps);
+    expect(res2.saved).toBe(true);
+    expect(fs.files.get(asidePath)).toBe(firstBrokenContent);
+    expect((await loadHistoryDay(date, fs.deps))?.changes).toHaveLength(1);
   });
 
   test('skips disk writes during checking() and enforces 256 KB cap', async () => {
@@ -472,5 +515,230 @@ describe('runtime/history-recorder throttling, gaps, and zero-text guarantee', (
     });
 
     recorder.close();
+  });
+
+  test('continues known agent key across a tick without a terminal row (zero extra key and no from: null in between)', async () => {
+    const fs = createMemoryFs();
+    const recorder = new HistoryRecorder({
+      ioDeps: fs.deps,
+      isChecking: () => false,
+    });
+    const t0 = localMs(2026, 6, 15, 13, 0);
+    const dateKey = formatLocalDateKey(t0);
+
+    const terminalRow = (status: 'working' | 'done', turn: number, createdMs: number | null) => ({
+      address: 't1',
+      state: 'live' as const,
+      name: 'Worker',
+      template: null,
+      title: 'Task',
+      parent: null,
+      cwd: '/work',
+      foregroundCwd: null,
+      status,
+      app: 'claude-code',
+      statusMessage: null,
+      blockedKind: null,
+      statusMs: t0,
+      turn,
+      createdMs,
+      programName: 'claude',
+      spaceLabel: null,
+      argv: [],
+      foregroundArgv: [],
+    });
+
+    const agentRow = (status: 'working' | 'done') => ({
+      address: 't1',
+      pane: null,
+      space: null,
+      tab: null,
+      status,
+      sinceMs: t0,
+      app: 'claude-code',
+      programName: 'claude',
+      title: null,
+      paneName: null,
+      pinned: false,
+      focused: false,
+    });
+
+    // Tick 1: known startMs from terminals().
+    recorder.observe(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [],
+        panes: [],
+        agents: [agentRow('working')],
+        terminals: [terminalRow('working', 5, AGENT_1.startMs)],
+      },
+      [],
+      t0,
+    );
+
+    // Tick 2: terminal row missing for one moment (only agents() reports 'done' with no createdMs).
+    recorder.observe(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [],
+        panes: [],
+        agents: [agentRow('done')],
+        terminals: [],
+      },
+      [],
+      t0 + 15_000,
+    );
+
+    // Tick 3: terminal row returns with the same known startMs and working state.
+    recorder.observe(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [],
+        panes: [],
+        agents: [agentRow('working')],
+        terminals: [terminalRow('working', 6, AGENT_1.startMs)],
+      },
+      [],
+      t0 + 30_000,
+    );
+
+    // Tick 4: a different known startMs arrives -> distinct new agent with from: null.
+    const newStartMs = (AGENT_1.startMs ?? 0) + 900_000;
+    recorder.observe(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [],
+        panes: [],
+        agents: [agentRow('working')],
+        terminals: [terminalRow('working', 1, newStartMs)],
+      },
+      [],
+      t0 + 45_000,
+    );
+
+    await recorder.flushNow(t0 + 45_000);
+    const saved = await loadHistoryDay(dateKey, fs.deps);
+    expect(saved).not.toBeNull();
+    expect(saved?.changes).toEqual([
+      { atMs: t0, agent: AGENT_1, from: null, to: 'working', turn: 5 },
+      { atMs: t0 + 15_000, agent: AGENT_1, from: 'working', to: 'done', turn: null },
+      { atMs: t0 + 30_000, agent: AGENT_1, from: 'done', to: 'working', turn: 6 },
+      {
+        atMs: t0 + 45_000,
+        agent: { machine: null, terminal: 't1', startMs: newStartMs },
+        from: null,
+        to: 'working',
+        turn: 1,
+      },
+    ]);
+    recorder.close();
+  });
+
+  test('close waits for an in-flight write to finish and then writes late-arriving changes once', async () => {
+    const files = new Map<string, string>();
+    let writeCount = 0;
+    let notifyFirstWriteStarted: (() => void) | null = null;
+    let releaseFirstWrite: (() => void) | null = null;
+    const firstWriteStarted = new Promise<void>((resolve) => {
+      notifyFirstWriteStarted = resolve;
+    });
+
+    const deps: HistoryIoDeps = {
+      appHome: () => '/virtual-home',
+      checking: () => false,
+      mkdir: () => Promise.resolve(undefined),
+      readTextFile: (path) => Promise.resolve(files.get(path) ?? null),
+      writeTextFile: async (path, text, expected) => {
+        writeCount += 1;
+        const callNum = writeCount;
+        if (callNum === 1) {
+          notifyFirstWriteStarted?.();
+          await new Promise<void>((resolveGate) => {
+            releaseFirstWrite = resolveGate;
+          });
+        }
+        const current = files.get(path) ?? null;
+        if (current !== expected) {
+          throw new Error('stale snapshot');
+        }
+        files.set(path, text);
+        return null;
+      },
+      readdir: () => Promise.resolve([]),
+      unlink: () => Promise.resolve(undefined),
+    };
+
+    const spawned: Promise<void>[] = [];
+    const t0 = localMs(2026, 6, 15, 15, 0);
+    const dateKey = formatLocalDateKey(t0);
+    const fakeCx = {
+      notify: () => {},
+      spawn: (fn: (cx: unknown) => Promise<void>) => {
+        spawned.push(fn(fakeCx));
+        return { cancel: () => {} };
+      },
+    } as never;
+
+    const recorder = new HistoryRecorder({
+      ioDeps: deps,
+      isChecking: () => false,
+    });
+
+    const inputFor = (status: 'working' | 'done', turn: number): LiveInput => ({
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [],
+      panes: [],
+      agents: [],
+      terminals: [
+        {
+          address: 't1',
+          state: 'live',
+          name: 'Worker',
+          template: null,
+          title: null,
+          parent: null,
+          cwd: null,
+          foregroundCwd: null,
+          status,
+          app: 'claude-code',
+          statusMessage: null,
+          blockedKind: null,
+          statusMs: t0,
+          turn,
+          createdMs: AGENT_1.startMs,
+          programName: 'claude',
+          spaceLabel: null,
+          argv: [],
+          foregroundArgv: [],
+        },
+      ],
+    });
+
+    // 1. Trigger initial flush (pauses inside writeTextFile #1).
+    recorder.tick(inputFor('working', 1), [], t0, fakeCx);
+    await firstWriteStarted;
+    expect(writeCount).toBe(1);
+
+    // 2. While write #1 is still running, another observation arrives and the window closes.
+    recorder.observe(inputFor('done', 2), [], t0 + 10_000);
+    recorder.close(fakeCx, t0 + 12_000);
+
+    // Second write MUST NOT start until write #1 finishes.
+    await Promise.resolve();
+    expect(writeCount).toBe(1);
+
+    // 3. Release write #1 -> close waits for it and flushes the remaining delta once.
+    const release = releaseFirstWrite as (() => void) | null;
+    release?.();
+    await Promise.all(spawned);
+    await recorder.waitForFlush();
+    expect(writeCount).toBe(2);
+
+    const savedRecord = await loadHistoryDay(dateKey, deps);
+    expect(savedRecord).not.toBeNull();
+    expect(savedRecord?.changes).toEqual([
+      { atMs: t0, agent: AGENT_1, from: null, to: 'working', turn: 1 },
+      { atMs: t0 + 10_000, agent: AGENT_1, from: 'working', to: 'done', turn: 2 },
+    ]);
   });
 });
