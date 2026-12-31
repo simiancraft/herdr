@@ -7,7 +7,7 @@ import type { KitRenderContext } from '../adapter/render-part.ts';
 import type { KitSkin } from '../skins/contract.ts';
 
 export type KitComponentCategory =
-  'basics' | 'text-entry' | 'layers-and-collections' | 'canvas-and-charts';
+  'basics' | 'text-entry' | 'layers-and-collections' | 'canvas-and-charts' | `custom:${string}`;
 
 export const KIT_COMPONENT_CATEGORIES: readonly KitComponentCategory[] = [
   'basics',

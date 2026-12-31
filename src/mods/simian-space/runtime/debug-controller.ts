@@ -138,6 +138,10 @@ export class DebugController {
   private reducedMotion = false;
 
   /** True when the native FPS HUD (and shell render-time meter) is enabled across screens. */
+  setFpsHudEnabled(showFps: boolean) {
+    this.state = { ...this.state, showFps };
+  }
+
   isFpsHudEnabled(): boolean {
     return this.state.showFps;
   }

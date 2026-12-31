@@ -173,6 +173,10 @@ export const kitchenSinkBrowserPrimitive = definePrimitive({
   }),
 });
 
+export function categoryLabel(category: KitComponentCategory): string {
+  return KIT_CATEGORY_LABELS[category] ?? category.slice('custom:'.length);
+}
+
 /**
  * Resolves the active host platform string (`linux`, `macos`, `windows`, or `headless`).
  */
@@ -270,7 +274,7 @@ export function searchCatalogueIndex(
     return {
       allMatches: index.entriesByCategory.all,
       categoryCounts: index.categoryCounts,
-      activeMatches: index.entriesByCategory[activeCategory],
+      activeMatches: index.entriesByCategory[activeCategory] ?? [],
     };
   }
 
@@ -322,8 +326,9 @@ export function searchCatalogueIndex(
     'layers-and-collections': 0,
     'canvas-and-charts': 0,
   };
+  for (const kind of index.populatedCategories) categoryCounts[kind] = 0;
   for (const entry of allMatches) {
-    categoryCounts[entry.category] += 1;
+    categoryCounts[entry.category] = (categoryCounts[entry.category] ?? 0) + 1;
   }
   const activeMatches =
     activeCategory === 'all'
@@ -352,7 +357,7 @@ export function sliceCataloguePage(
   readonly totalPages: number;
 } {
   const index = getCatalogueIndex(entries);
-  const categoryEntries = index.entriesByCategory[category];
+  const categoryEntries = index.entriesByCategory[category] ?? [];
   let matching: readonly KitCatalogueEntry[];
   if (selectedId === null) {
     matching = categoryEntries;
@@ -484,7 +489,7 @@ export function renderKitchenSink(options?: KitchenSinkOptions): NativeElement {
       renderFilterBar(
         ctx,
         t,
-        catalogueIndex.alphabeticalEntriesByCategory[activeCategory],
+        catalogueIndex.alphabeticalEntriesByCategory[activeCategory] ?? [],
         catalogueIndex.jumpLabelById,
         selectedId,
         handleSelectComponent,
@@ -523,6 +528,7 @@ function normalizeQuerySpaced(raw: string): string {
 }
 
 function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): PrecomputedCatalogueIndex {
+  const kinds = new Set(KIT_COMPONENT_CATEGORIES);
   const buckets: Record<KitComponentCategory, KitCatalogueEntry[]> = {
     basics: [],
     'text-entry': [],
@@ -536,7 +542,10 @@ function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): Precomputed
 
   for (const entry of entries) {
     totalScenes += entry.scenes.length;
-    buckets[entry.category].push(entry);
+    kinds.add(entry.category);
+    const bucket = buckets[entry.category] ?? [];
+    bucket.push(entry);
+    buckets[entry.category] = bucket;
     entryById.set(entry.id, entry);
     jumpLabelById.set(entry.id, `${entry.title} (${entry.scenes.length})`);
 
@@ -546,7 +555,7 @@ function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): Precomputed
       [
         entry.title,
         entry.id,
-        KIT_CATEGORY_LABELS[entry.category],
+        categoryLabel(entry.category),
         entry.category,
         ...entry.parts,
         entry.summary,
@@ -570,13 +579,11 @@ function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): Precomputed
     'layers-and-collections': buckets['layers-and-collections'].length,
     'canvas-and-charts': buckets['canvas-and-charts'].length,
   };
-  const populatedCategories = KIT_COMPONENT_CATEGORIES.filter((cat) => categoryCounts[cat] > 0);
+  for (const kind of kinds) categoryCounts[kind] = buckets[kind]?.length ?? 0;
+  const populatedCategories = [...kinds].filter((cat) => (categoryCounts[cat] ?? 0) > 0);
   const entriesByCategory: Record<KitComponentCategory | 'all', readonly KitCatalogueEntry[]> = {
     all: entries,
-    basics: buckets.basics,
-    'text-entry': buckets['text-entry'],
-    'layers-and-collections': buckets['layers-and-collections'],
-    'canvas-and-charts': buckets['canvas-and-charts'],
+    ...buckets,
   };
   const sortAlphabetical = (list: readonly KitCatalogueEntry[]): readonly KitCatalogueEntry[] =>
     [...list].sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }));
@@ -590,6 +597,8 @@ function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): Precomputed
     'layers-and-collections': sortAlphabetical(buckets['layers-and-collections']),
     'canvas-and-charts': sortAlphabetical(buckets['canvas-and-charts']),
   };
+  for (const kind of populatedCategories)
+    alphabeticalEntriesByCategory[kind] ??= sortAlphabetical(buckets[kind] ?? []);
   const pageTitleCache = new Map<string, readonly string[]>();
 
   return {
@@ -608,7 +617,7 @@ function buildCatalogueIndex(entries: readonly KitCatalogueEntry[]): Precomputed
       if (cached !== undefined) {
         return cached;
       }
-      const list = entriesByCategory[category];
+      const list = entriesByCategory[category] ?? [];
       const pages = Math.max(1, Math.ceil(list.length / safeSize));
       const titles = Array.from({ length: pages }, (_unused, idx) =>
         list
@@ -726,7 +735,7 @@ function renderCategoryAndDensityBar(
             const count = catalogueIndex.categoryCounts[cat];
             return renderButton(ctx, {
               id: `simian-kit-cat-${cat}`,
-              label: `${KIT_CATEGORY_LABELS[cat]} (${count})`,
+              label: `${categoryLabel(cat)} (${count})`,
               size: 'xs',
               variant: 'subtle',
               selected: activeCategory === cat,
@@ -1123,7 +1132,7 @@ function renderCatalogueEntryCard(
                 .text_size(t.fontSize.xs)
                 .text_color(t.colors.dim)
                 .whitespace_normal()
-                .child(`${KIT_CATEGORY_LABELS[entry.category]} · parts: ${entry.parts.join(', ')}`),
+                .child(`${categoryLabel(entry.category)} · parts: ${entry.parts.join(', ')}`),
             ),
         )
         .child(div().text_size(t.fontSize.xs).text_color(t.colors.muted).child(entry.summary)),

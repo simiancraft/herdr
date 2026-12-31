@@ -822,3 +822,50 @@ test('does not draw open anchored popups whose triggers are scrolled out of view
     resetHerdrMock();
   }
 });
+
+test('Space extends only this catalogue and honors motion and visibility', async () => {
+  const { spaceEntries } = await import(
+    '../../../../../src/mods/simian-space/views/components/space.ts'
+  );
+  let meter = false;
+  const turns: number[] = [];
+  const entries = spaceEntries(
+    {
+      lookup: (_, visible, size) => {
+        if (visible) turns.push(size);
+        return { path: 'test.svg' };
+      },
+    },
+    {
+      isFpsHudEnabled: () => meter,
+      setFpsHudEnabled: (value) => {
+        meter = value;
+      },
+    },
+  );
+  const index = getCatalogueIndex([...KIT_CATALOGUE, ...entries]);
+  expect(index.categoryCounts['custom:Space']).toBe(3);
+  expect(
+    searchCatalogueIndex(index, 'cloud cover', 'custom:Space').activeMatches.map((e) => e.id),
+  ).toContain('planet');
+  expect(getCatalogueIndex(KIT_CATALOGUE).populatedCategories).not.toContain('custom:Space');
+  const host = createKitHost();
+  try {
+    const draw = (reducedMotion = false, anchorVisible = true) =>
+      entries[0]?.scenes[0]?.render({
+        host,
+        reducedMotion,
+        anchorVisible,
+      }) as unknown as RecordedNode;
+    clickNode(draw(), 'space-times');
+    expect(meter).toBe(true);
+    clickNode(draw(), 'space-turn');
+    draw(true);
+    draw(false, false);
+    expect(turns).toEqual([]);
+    draw();
+    expect(turns).toEqual([256]);
+  } finally {
+    host.dispose();
+  }
+});

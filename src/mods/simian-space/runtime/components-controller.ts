@@ -1,3 +1,5 @@
+import { KIT_CATALOGUE } from '../../../lib/simian-herdr-ui/catalogue.ts';
+import { type DrawingTimes, spaceEntries } from '../views/components/space.ts';
 /**
  * Retained lifecycle controller for the Components catalogue screen.
  * Owns one `KitHost` instance so interactive component state, focus handles,
@@ -26,6 +28,12 @@ export class ComponentsController {
   private scrollHandle: ScrollHandle | null = null;
   private scrollFollowUpTask: Task | null = null;
 
+  private readonly entries: typeof KIT_CATALOGUE;
+  constructor(worlds?: Parameters<typeof spaceEntries>[0], meter?: DrawingTimes) {
+    this.entries =
+      worlds && meter ? [...KIT_CATALOGUE, ...spaceEntries(worlds, meter)] : KIT_CATALOGUE;
+  }
+
   init(): void {
     if (this.scrollHandle === null) {
       this.scrollHandle = ScrollHandle.new();
@@ -44,6 +52,7 @@ export class ComponentsController {
 
   renderCanvas(reducedMotion: boolean, canvasWidth?: number): NativeElement {
     return renderComponentsTab({
+      entries: this.entries,
       ...this.renderContext(reducedMotion, canvasWidth),
       scrollHandle: this.scrollHandle,
       scrollTracker: this.scrollTracker,

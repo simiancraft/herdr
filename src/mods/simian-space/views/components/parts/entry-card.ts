@@ -1,4 +1,5 @@
 import { renderButton } from '../../../../../lib/simian-herdr-ui/components/button/button.ts';
+import { categoryLabel } from '../../../../../lib/simian-herdr-ui/kitchen-sink.ts';
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { displayTitle } from '../../../ui/display-title.ts';
 /**
@@ -11,7 +12,6 @@ import { div, type NativeElement } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import type { ScrollAnchorTracker } from '../../../../../lib/simian-herdr-ui/adapter/scroll-culling.ts';
 import {
-  KIT_CATEGORY_LABELS,
   type KitCatalogueEntry,
   type KitComponentScene,
   resolveEntrySkinStatus,
@@ -32,7 +32,10 @@ export interface ComponentsEntryCardProps {
 /** Renders one component catalogue card and its interactive scenes. */
 export function renderComponentsEntryCard(props: ComponentsEntryCardProps): NativeElement {
   const { ctx, tokens: t, skin, entry, scrollTracker, scrollHandle } = props;
-  const skinStatus = resolveEntrySkinStatus(skin, entry.id);
+  const skinStatus =
+    entry.category === 'custom:Space'
+      ? { skinned: true, label: 'Simian Space' }
+      : resolveEntrySkinStatus(skin, entry.id);
 
   scrollTracker?.advance(t.stroke.hairline);
 
@@ -72,7 +75,7 @@ export function renderComponentsEntryCard(props: ComponentsEntryCardProps): Nati
             .text_color(t.colors.dim)
             .id(`components-parts-${entry.id}`)
             .tooltip(entry.parts.join(' · '))
-            .child(`${KIT_CATEGORY_LABELS[entry.category]} · ${entry.parts.length} parts`),
+            .child(`${categoryLabel(entry.category)} · ${entry.parts.length} parts`),
         ),
     )
     .child(
