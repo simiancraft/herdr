@@ -54,6 +54,7 @@ test('agent cards share model worlds across states and separate helper size and 
     await pending;
     expect(worlds.lookup(body, false, 256).path).toContain('-256.svg');
     expect(worlds.lookup(moon, false, 256).path).toContain('-32.svg');
+    expect(worlds.lookup(moon, false, 256, true).path).toContain('-256.svg');
     expect(worlds.lookup({ ...body, status: 'idle', id: 'other' }).path).toBe(initial.path);
     const paths = [body, missing, moon, busy].map((item) => worlds.lookup(item).path);
     expect(paths.every(Boolean)).toBe(true);

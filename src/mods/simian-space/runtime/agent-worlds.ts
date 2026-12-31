@@ -34,7 +34,7 @@ export class AgentWorlds {
       used !== null && used >= 0 && capacity !== null && capacity > 0
         ? Math.min(1, used / capacity)
         : null;
-    const size = body.role === 'moon' || drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
+    const size = (body.role === 'moon' && !selected) || drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
     const key = JSON.stringify([
       identity.provider,
       identity.model,
@@ -53,7 +53,7 @@ export class AgentWorlds {
     const motion = visible
       ? this.turning.demand(
           agentWorldFor(identity, share),
-          body.role === 'moon' ? 32 : drawn,
+          body.role === 'moon' && !selected ? 32 : drawn,
           body.status === 'working',
           body.id,
           selected,

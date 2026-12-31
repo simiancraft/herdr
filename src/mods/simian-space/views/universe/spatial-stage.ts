@@ -16,8 +16,15 @@ interface Controls {
   up: () => void;
   wheel: (delta: number, anchor?: { x: number; y: number }) => void;
 }
-export function makePlanet(worlds: WorldPictures, t: UiTokens, zone: string, animated: boolean) {
-  return (body: Body, size: number) => drawWorld(worlds, body, size, t, zone, animated);
+export function makePlanet(
+  worlds: WorldPictures,
+  t: UiTokens,
+  zone: string,
+  animated: boolean,
+  selectedId?: string,
+) {
+  return (body: Body, size: number) =>
+    drawWorld(worlds, body, size, t, zone, animated, body.id === selectedId);
 }
 export function spatialStage(
   p: SpatialProps,
