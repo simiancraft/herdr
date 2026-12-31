@@ -2,11 +2,12 @@ import { encodeRgbaPng } from '../body/png.ts';
 import { type PlanetDefinition, range } from './definition.ts';
 import { createFlatTerrainBake } from './flat-terrain.ts';
 import { createFlatWeatherBake } from './flat-weather.ts';
+import { periodicBorder } from './periodic-border.ts';
 
 /** Include in disk cache keys. Bump when texture or sphere bytes can change.
  * The matching versioned digest fixture covers both bake outputs.
  */
-export const PLANET_BAKE_VERSION = 'weather-1';
+export const PLANET_BAKE_VERSION = 'border-1';
 
 /** Periodic terrain and weather from the shared flat graph. */
 export function createPlanetBake(
@@ -63,13 +64,13 @@ export function createPlanetBake(
     surface.set(terrainJob.result());
     water.set(terrainJob.water());
     yield;
-    const encodedSurface = encodeRgbaPng(width, height, surface);
+    const encodedSurface = encodeRgbaPng(width * 2, height, periodicBorder(surface, width, height));
     yield;
-    const encodedWater = encodeRgbaPng(width, height, water);
+    const encodedWater = encodeRgbaPng(width * 2, height, periodicBorder(water, width, height));
     yield;
-    const encodedClouds = encodeRgbaPng(width, height, clouds);
+    const encodedClouds = encodeRgbaPng(width * 2, height, periodicBorder(clouds, width, height));
     yield;
-    const encodedHigh = encodeRgbaPng(width, height, highClouds);
+    const encodedHigh = encodeRgbaPng(width * 2, height, periodicBorder(highClouds, width, height));
     output = {
       width,
       height,

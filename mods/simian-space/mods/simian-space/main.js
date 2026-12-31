@@ -4990,8 +4990,19 @@ function sample(pixels, width, height, x, y, channel) {
   return Math.round(top * (1 - y + iy) + bottom * (y - iy));
 }
 
+// src/mods/simian-space/model/planet/periodic-border.ts
+function periodicBorder(pixels, width, height) {
+  const output = new Uint8Array(pixels.length * 2);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width * 2; x++) {
+      const source = (y * width + (x + width / 2) % width) * 4;
+      output.set(pixels.subarray(source, source + 4), (y * width * 2 + x) * 4);
+    }
+  return output;
+}
+
 // src/mods/simian-space/model/planet/bake.ts
-var PLANET_BAKE_VERSION = "weather-1";
+var PLANET_BAKE_VERSION = "border-1";
 function createPlanetBake(definition, width = 256, clock = Date.now, options = {}) {
   range(width, 32, 2048, "Texture width");
   if (width % 2 !== 0) throw new RangeError("Texture width must be an even integer");
@@ -5030,13 +5041,13 @@ function createPlanetBake(definition, width = 256, clock = Date.now, options = {
     surface.set(terrainJob.result());
     water.set(terrainJob.water());
     yield;
-    const encodedSurface = encodeRgbaPng(width, height, surface);
+    const encodedSurface = encodeRgbaPng(width * 2, height, periodicBorder(surface, width, height));
     yield;
-    const encodedWater = encodeRgbaPng(width, height, water);
+    const encodedWater = encodeRgbaPng(width * 2, height, periodicBorder(water, width, height));
     yield;
-    const encodedClouds = encodeRgbaPng(width, height, clouds2);
+    const encodedClouds = encodeRgbaPng(width * 2, height, periodicBorder(clouds2, width, height));
     yield;
-    const encodedHigh = encodeRgbaPng(width, height, highClouds);
+    const encodedHigh = encodeRgbaPng(width * 2, height, periodicBorder(highClouds, width, height));
     output = {
       width,
       height,
@@ -5451,20 +5462,16 @@ function framePlanet(definition, phase, size2, paths, renderer = "plain") {
   const resolved = resolvePlanet(definition);
   const { geometry } = resolved;
   const radius2 = geometry.radius;
-  const tile = (id, href, offset) => element(
-    "g",
-    { id },
-    [-1, 0, 1].map(
-      (copy) => element("image", {
-        href,
-        x: String(448 - 2 * radius2 + (copy + offset) * 4 * radius2),
-        y: String(448 - radius2),
-        width: String(4 * radius2),
-        height: String(2 * radius2),
-        preserveAspectRatio: "none"
-      })
-    )
-  );
+  const tile = (id, href, offset) => element("g", { id }, [
+    element("image", {
+      href,
+      x: String(448 - 4 * radius2 + ((offset + 0.5) % 1 - 0.5) * 4 * radius2),
+      y: String(448 - radius2),
+      width: String(8 * radius2),
+      height: String(2 * radius2),
+      preserveAspectRatio: "none"
+    })
+  ]);
   const input = (href, result) => element("feImage", {
     href,
     x: "0",
