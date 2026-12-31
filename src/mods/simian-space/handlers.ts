@@ -70,6 +70,7 @@ export interface SurfaceHandlerHost {
   readonly clearActionNotice: (cx: Context) => void;
   readonly getFactoryLoader: () => FactoryLoader;
   readonly loaderHost: (cx: Context) => FactoryLoaderHost;
+  readonly refreshRegistered?: (cx: Context) => boolean;
   readonly saveBoardConfiguration: (cx: Context) => void;
   readonly cancelBoardConfiguration: (cx: Context) => void;
   readonly closeAboutForBlockingSurface?: () => void;
@@ -160,7 +161,9 @@ function buildFactoryHandlers(host: SurfaceHandlerHost) {
     onSelectBranch: (branch: FactoryColumn, cx: Context) =>
       host.dispatch({ type: 'select-factory-branch', branch }, cx),
     onClearFamily: (cx: Context) => host.dispatch({ type: 'clear-family' }, cx),
-    onRefreshBoard: (cx: Context) => host.getFactoryLoader().startRefresh(host.loaderHost(cx)),
+    onRefreshBoard: (cx: Context) => {
+      if (!host.refreshRegistered?.(cx)) host.getFactoryLoader().startRefresh(host.loaderHost(cx));
+    },
     onOpenBoardConfig: (cx: Context) => {
       host.closeAboutForBlockingSurface?.();
       host.getFactoryLoader().openConfig();

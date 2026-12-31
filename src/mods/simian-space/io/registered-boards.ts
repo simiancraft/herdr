@@ -3,13 +3,21 @@ import { parseBoardUrl } from '../model/board-url.ts';
 import { boardCounts, buildFactorySnapshot } from '../model/factory/snapshot.ts';
 import { overviewCounts } from '../model/factory/totals.ts';
 import type { Factory } from '../model/types.ts';
-import { type CacheDeps, loadCachedFactory, saveCachedFactory } from './cache.ts';
+import {
+  type CacheDeps,
+  loadCachedFactory,
+  loadSummary,
+  saveCachedFactory,
+  saveSummary,
+} from './cache.ts';
 import type { Registration } from './factory-register.ts';
 import { type ExecFn, fetchBoardPages } from './github.ts';
 
 interface Board {
   entry: Registration;
-  counts: ReturnType<typeof overviewCounts> | null;
+  counts: ReturnType<typeof boardCounts> | null;
+  initial: boolean;
+  notice: string | null;
   readAt: number | null;
   failure: string | null;
   failures: number;
@@ -52,6 +60,8 @@ export class RegisteredBoards {
         next.set(entry.id, {
           entry,
           counts: null,
+          initial: true,
+          notice: null,
           readAt: null,
           failure: null,
           failures: 0,
@@ -75,11 +85,26 @@ export class RegisteredBoards {
     if (row) row.cached = false;
   }
 
+  retry() {
+    if (this.selected !== null) this.urgent = true;
+  }
+
+  moreInitial() {
+    return this.selected === null && Array.from(this.boards.values()).some((b) => b.initial);
+  }
+
+  needsCache() {
+    return this.selected === null
+      ? Array.from(this.boards.values()).some((b) => !b.cached)
+      : this.boards.get(this.selected)?.cached === false;
+  }
+
   snapshot() {
     return {
       rows: Array.from(this.boards.values(), (b) => ({
         entry: b.entry,
         counts: b.counts,
+        notice: b.notice,
         readAt: b.readAt,
         failure: b.failure,
       })),
@@ -95,6 +120,7 @@ export class RegisteredBoards {
     const rows = selected ? [selected] : Array.from(this.boards.values());
     const row =
       rows.find((b) => !b.cached) ??
+      rows.find((b) => b.initial) ??
       (this.urgent
         ? selected
         : now < this.nextStart
@@ -113,16 +139,28 @@ export class RegisteredBoards {
     this.busy = true;
     try {
       if (!row.cached) {
-        const prior = await loadCachedFactory(url, machine, cache);
+        const saved = await loadSummary(url, machine, cache);
+        if (!current()) return false;
+        const prior = selected || !saved ? await loadCachedFactory(url, machine, cache) : null;
         if (!current()) return false;
         row.cached = true;
-        if (!prior) return false;
+        if (!(prior || saved)) return false;
+        if (saved && (!prior || saved.time >= prior.fetchedAtMs)) {
+          row.readAt = saved.time;
+          row.counts = saved.counts;
+          const due = Math.min(now, saved.time) + 300000;
+          row.nextRead = due <= now ? 0 : due;
+          if (!selected && row.nextRead > 0) row.initial = false;
+        }
+        if (!prior) return true;
         if (selected) this.detail = { ...prior.factory, id };
-        if (row.readAt === null || prior.fetchedAtMs >= row.readAt) {
-          row.counts = overviewCounts(prior.factory);
+        if (row.readAt === null || prior.fetchedAtMs > row.readAt) {
+          const counts = overviewCounts(prior.factory);
+          row.counts = { ...counts, phases: { Unassigned: counts.open } };
           row.readAt = prior.fetchedAtMs;
           const due = Math.min(now, prior.fetchedAtMs) + 300000;
           row.nextRead = due <= now ? 0 : due;
+          if (!selected && row.nextRead > 0) row.initial = false;
         }
         return true;
       }
@@ -138,13 +176,26 @@ export class RegisteredBoards {
       });
       if (!current()) return false;
       const time = this.now();
+      const counts = boardCounts(pages, BURNDOWN_BLUEPRINT);
+      let notice: string | null = null;
+      let nextDetail: Factory | null = null;
       if (selected) {
         const factory = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, time, { id });
-        await saveCachedFactory({ url, machine, fetchedAtMs: time, factory }, cache);
+        const result = await saveCachedFactory({ url, machine, fetchedAtMs: time, factory }, cache);
         if (!current()) return false;
-        this.detail = factory;
-        row.counts = overviewCounts(factory);
-      } else row.counts = boardCounts(pages, BURNDOWN_BLUEPRINT);
+        nextDetail = factory;
+        if (!result.saved)
+          notice =
+            result.reason === 'too-large'
+              ? 'Board exceeds the 1 MiB cache limit. Only counts are saved.'
+              : 'Could not cache this board.';
+      }
+      const saved = await saveSummary(url, machine, time, counts, cache);
+      if (!current()) return false;
+      if (nextDetail) this.detail = nextDetail;
+      row.notice = saved.saved ? notice : 'Could not save board counts.';
+      row.initial = false;
+      row.counts = counts;
       row.readAt = time;
       row.failure = null;
       row.failures = 0;
@@ -154,6 +205,7 @@ export class RegisteredBoards {
     } catch (error) {
       if (!current()) return false;
       row.cached = true;
+      row.initial = false;
       row.failure = error instanceof Error ? error.message : 'Board unavailable.';
       row.nextRead = this.now() + Math.min(3600000, 300000 * 2 ** Math.min(4, row.failures++));
       this.urgent = false;

@@ -356,7 +356,7 @@ function renderHeaderToolbar(
               : 'Selected routes · Inspect a station for all exits',
         ),
     )
-    .when(props.boardConfigControls !== null, (el) => {
+    .when(props.boardConfigControls !== null || props.registered === true, (el) => {
       const loading = props.boardConfigControls?.savingOrLoading === true;
       return el
         .child(
@@ -370,15 +370,17 @@ function renderHeaderToolbar(
             onClick: (cx) => handlers.onRefreshBoard(cx),
           }),
         )
-        .child(
-          button(t, {
-            variant: 'compact',
-            id: 'factory-header-config',
-            label: 'Board',
-            tone: 'quiet',
-            size: 'sm',
-            onClick: (cx) => handlers.onOpenBoardConfig(cx),
-          }),
+        .when(!props.registered, (zone) =>
+          zone.child(
+            button(t, {
+              variant: 'compact',
+              id: 'factory-header-config',
+              label: 'Board',
+              tone: 'quiet',
+              size: 'sm',
+              onClick: (cx) => handlers.onOpenBoardConfig(cx),
+            }),
+          ),
         );
     });
 }

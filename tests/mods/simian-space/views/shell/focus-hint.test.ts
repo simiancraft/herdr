@@ -410,18 +410,24 @@ describe('keyboard focus layout, repeat-key gating, focus transitions, and scope
       closeCalls += 1;
       return null;
     };
-    herdrMock.readTextFile = (path: string) =>
-      Promise.resolve(
-        path.endsWith('board-config.json')
-          ? JSON.stringify({ url: 'https://github.com/orgs/example/projects/1', machine: null })
-          : null,
-      );
     herdrMock.props = () => ({ overlay: 'ov-cfg', tab: 'factories' });
     const cx = makeFakeContext();
     const view = new SimianSpace();
     view.init({}, cx);
     try {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      // Exercise the existing single-board form without importing a saved registration.
+      const legacy = view as unknown as {
+        factoryLoader: {
+          boardConfig: { url: string; machine: null };
+          loadState: { kind: 'failed'; failure: string };
+        };
+      };
+      legacy.factoryLoader.boardConfig = {
+        url: 'https://github.com/orgs/example/projects/1',
+        machine: null,
+      };
+      legacy.factoryLoader.loadState = { kind: 'failed', failure: 'Unavailable' };
       let root = view.render();
       const escAction = root.onActions.get(ACTION_ESCAPE);
 

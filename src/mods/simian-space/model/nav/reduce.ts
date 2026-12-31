@@ -122,8 +122,7 @@ function reduceCameraAction(state: NavState, action: CameraAction, index: Snapsh
   switch (action.type) {
     case 'switch-tab': {
       if (state.camera.tab === action.tab) {
-        if (!state.demoMode || state.camera.tab !== 'factories' || state.camera.factoryId === null)
-          return state;
+        if (state.camera.tab !== 'factories' || state.camera.factoryId === null) return state;
         return {
           ...state,
           camera: { tab: 'factories', factoryId: null },
@@ -445,7 +444,7 @@ function reduceFactorySelectionAction(
         camera: { tab: 'factories', factoryId: action.factoryId },
         selection: { kind: 'none' },
         history:
-          state.demoMode && state.camera.tab === 'factories' && state.camera.factoryId === null
+          state.camera.tab === 'factories' && state.camera.factoryId === null
             ? pushHistory(state)
             : state.history,
         familyKey: sameFactory ? state.familyKey : null,

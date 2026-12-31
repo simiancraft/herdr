@@ -72,6 +72,7 @@ interface CachedFamilyEntry {
 export class SnapshotStore {
   nowMs = Date.now();
   cachedLiveInput: LiveInput | null = null;
+  private registered: Factory[] | null = null;
   cachedLiveFactory: Factory | null = null;
   cachedLiveSnapshot: SimianSpaceSnapshot | null = null;
   cachedLiveIndex: SnapshotIndex | null = null;
@@ -82,6 +83,7 @@ export class SnapshotStore {
   currentData(
     demoMode: boolean,
     liveFactory: Factory | null,
+    registered: Factory[] | null = null,
   ): { snapshot: SimianSpaceSnapshot; index: SnapshotIndex } {
     if (demoMode) {
       if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
@@ -100,6 +102,7 @@ export class SnapshotStore {
       this.cachedLiveSnapshot !== null &&
       this.cachedLiveIndex !== null &&
       this.cachedLiveFactory === liveFactory &&
+      this.registered === registered &&
       sameLiveInput(this.cachedLiveInput, input)
     ) {
       return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
@@ -107,11 +110,15 @@ export class SnapshotStore {
 
     this.nowMs = Date.now();
     const baseLive = buildLiveSnapshot(input, this.nowMs);
-    const nextLive: SimianSpaceSnapshot =
-      liveFactory !== null ? { ...baseLive, factories: [liveFactory] } : baseLive;
+    const nextLive: SimianSpaceSnapshot = registered
+      ? { ...baseLive, registered: true, factories: registered }
+      : liveFactory !== null
+        ? { ...baseLive, factories: [liveFactory] }
+        : baseLive;
     const nextIndex = indexSnapshot(nextLive);
     this.cachedLiveInput = input;
     this.cachedLiveFactory = liveFactory;
+    this.registered = registered;
     this.cachedLiveSnapshot = nextLive;
     this.cachedLiveIndex = nextIndex;
     return { snapshot: nextLive, index: nextIndex };

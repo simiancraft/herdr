@@ -28,6 +28,7 @@ import { ComponentsController } from './runtime/components-controller.ts';
 import { DebugController } from './runtime/debug-controller.ts';
 import { Explorer } from './runtime/explorer.ts';
 import { FocusController } from './runtime/focus-controller.ts';
+import { LiveFactories } from './runtime/live-factories.ts';
 import { PlaceSkies } from './runtime/place-skies.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
 import { createSimianFactoryLoader, loaderHost, SnapshotStore } from './runtime/snapshot-store.ts';
@@ -79,6 +80,7 @@ export default class SimianSpace extends View {
   private viewportHeight = 960;
   private measuredViewport: { width: number; height: number } | null = null;
 
+  private readonly liveFactories = new LiveFactories();
   private readonly factoryLoader = createSimianFactoryLoader({
     isDemoMode: () => this.nav.demoMode,
     onSyncUrlDraft: (url) => this.handles.syncBoardUrl(url),
@@ -150,6 +152,11 @@ export default class SimianSpace extends View {
     },
     getFactoryLoader: () => this.factoryLoader,
     loaderHost: (cx) => loaderHost(cx),
+    refreshRegistered: (cx) => {
+      if (!(this.liveFactories.factories || this.liveFactories.notice)) return false;
+      this.liveFactories.refresh(loaderHost(cx), true);
+      return true;
+    },
     saveBoardConfiguration: (cx) => this.saveBoardConfiguration(cx),
     cancelBoardConfiguration: (cx) => this.cancelBoardConfiguration(cx),
     closeAboutForBlockingSurface: () => this.focus.closeAboutSilently(),
@@ -173,12 +180,13 @@ export default class SimianSpace extends View {
     });
 
     if (!isChecking()) {
-      this.factoryLoader.startInit(loaderHost(cx));
+      this.syncFactories(cx);
       if (this.showsWorlds()) this.worlds.prepare(cx);
       if (initialTab === 'debug') this.debug.triggerRegen(cx);
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
         this.snapshots.nowMs = Date.now();
         if (!isWindowVisible()) return;
+        this.liveFactories.refresh(loaderHost(tickCx));
         if (!this.factoryLoader.maybeAutoRefresh(loaderHost(tickCx), this.snapshots.nowMs)) {
           tickCx.notify();
         }
@@ -202,6 +210,7 @@ export default class SimianSpace extends View {
     this.worlds.close();
     this.debug.close();
     this.components.close();
+    this.liveFactories.close();
     this.factoryLoader.close();
     this.focus.close();
     this.handles.close();
@@ -211,10 +220,17 @@ export default class SimianSpace extends View {
     return nav.camera.tab === 'agents' || (nav.camera.tab === 'universe' && this.explorer.isTree());
   }
 
+  private syncFactories(cx: Context) {
+    const camera = this.nav.camera;
+    const active = !this.nav.demoMode && camera.tab === 'factories' && !isChecking();
+    this.liveFactories.visit(active, active ? camera.factoryId : null, loaderHost(cx));
+  }
+
   private currentData() {
     const data = this.snapshots.currentData(
       this.nav.demoMode,
       this.factoryLoader.snapshot().activeFactory,
+      this.liveFactories.factories,
     );
     return this.nav.camera.tab === 'agents'
       ? {
@@ -239,6 +255,7 @@ export default class SimianSpace extends View {
       next.camera.scale !== 'all'
     )
       this.explorer.cards();
+    this.syncFactories(cx);
     if (next.laneFilter !== prev.laneFilter) this.handles.syncFilter(next.laneFilter);
     this.handles.syncScroll(prev, next, snapshot, index);
     if (this.showsWorlds(next) && !this.showsWorlds(prev) && !isChecking()) this.worlds.prepare(cx);
@@ -314,7 +331,15 @@ export default class SimianSpace extends View {
       nav: this.nav,
       snapshot,
       index,
-      loader: this.factoryLoader.snapshot(),
+      loader:
+        !this.nav.demoMode && (this.liveFactories.factories || this.liveFactories.notice)
+          ? {
+              ...this.factoryLoader.snapshot(),
+              loadState: this.liveFactories.state,
+              configNotice: this.liveFactories.notice,
+              cacheNotice: this.liveFactories.cacheNotice,
+            }
+          : this.factoryLoader.snapshot(),
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
       nowMs: this.snapshots.nowMs,

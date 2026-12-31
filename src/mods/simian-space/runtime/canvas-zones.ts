@@ -334,7 +334,7 @@ function renderFactoryZone(
         : null;
   const boardFamily = deps.snapshots.resolveFamily(boardFactory, nav.familyKey);
   const boardConfigControls: FactoryConfigControls | null =
-    !nav.demoMode && deps.handles.boardUrlInput !== null
+    !(snapshot.registered || nav.demoMode) && deps.handles.boardUrlInput !== null
       ? {
           configuredUrl: loader.boardConfig?.url ?? null,
           configuredMachine: loader.boardConfig?.machine ?? null,
@@ -353,6 +353,7 @@ function renderFactoryZone(
   return renderFactoryCanvas({
     t,
     loadState: factoryLoadState,
+    registered: snapshot.registered === true,
     configNotice: nav.demoMode ? null : loader.configNotice,
     cacheNotice: nav.demoMode ? null : loader.cacheNotice,
     boardConfigControls,
