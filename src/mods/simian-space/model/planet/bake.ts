@@ -5,6 +5,11 @@ import { type PlanetDefinition, range } from './definition.ts';
 import { createFlatTerrainBake } from './flat-terrain.ts';
 import { resolvePlanet } from './resolve.ts';
 
+/** Include in disk cache keys. Bump when texture or sphere bytes can change.
+ * The matching versioned digest fixture covers both bake outputs.
+ */
+export const PLANET_BAKE_VERSION = 'periodic-1';
+
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
 /** Whole-sphere value noise, not SVG turbulence parity. Pixel centers wrap at longitude. */
