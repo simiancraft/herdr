@@ -133,6 +133,7 @@ export function buildShellProps(
 export function renderActiveCanvasZone(
   frame: FrameContext,
   deps: {
+    factorySkies?: ReadonlyMap<string, string> | undefined;
     focusedMemberId?: string | null;
     focusedAgentId: string | null;
     rememberedAgentId: string | null;
@@ -178,6 +179,7 @@ export function renderActiveCanvasZone(
           budget.canvasWidth,
           deps.focusedMemberId ?? null,
           deps.handlers.shell.onSelectFactory,
+          deps.factorySkies,
         );
       }
       return renderFactoryZone(frame, deps);

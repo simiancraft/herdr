@@ -1,5 +1,5 @@
 import { h_flex, v_flex } from 'gpui-base';
-import { type Color, type Context, div, type NativeElement } from 'gpui-kit';
+import { type Color, type Context, div, image, type NativeElement } from 'gpui-kit';
 import { overviewCounts } from '../../../model/factory/totals.ts';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory } from '../../../model/types.ts';
@@ -14,6 +14,7 @@ export function renderFactoryOverview(
   width: number,
   focus: string | null,
   open: (id: string, cx: Context) => void,
+  skies?: ReadonlyMap<string, string>,
 ): NativeElement {
   const compact = width < 760;
   const rows = factories.map((factory) => ({ factory, ...overviewCounts(factory) }));
@@ -92,19 +93,33 @@ export function renderFactoryOverview(
             .child(text(age, TEXT_SIZE.subhead, t.text))
             .child(text(status, TEXT_SIZE.body, stale ? t.familyHighlight : t.textMuted)),
         ];
+    const path = skies?.get(f.id);
+    const w = compact ? 64 : 104;
+    const h = compact ? 36 : 59;
+    const tile = div()
+      .relative()
+      .flex_none()
+      .w(w)
+      .h(h)
+      .overflow_hidden()
+      .border(RULE.hairline)
+      .border_color(t.cyanMuted);
+    if (path) {
+      for (const asset of [path, 'mods/simian-space/sky-cinder-stars.svg']) {
+        tile.child(image(asset).absolute().left(0).top(0).w(w).h(h));
+      }
+    } else
+      tile
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(text(String(index + 1).padStart(2, '0'), TEXT_SIZE.titleSm, t.cyan));
     const title = h_flex()
       .items_center()
       .gap(SPACE.s16)
       .min_w(SPACE.s0)
       .flex_1()
-      .when(!compact, (el) =>
-        el.child(
-          text(String(index + 1).padStart(2, '0'), TEXT_SIZE.titleSm, t.cyan)
-            .p(SPACE.s10)
-            .border_1()
-            .border_color(t.cyanMuted),
-        ),
-      )
+      .when(width >= 440, (el) => el.child(tile))
       .child(label);
     items.push(
       listItem(t, {
