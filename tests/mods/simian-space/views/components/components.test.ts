@@ -865,6 +865,16 @@ test('Space extends only this catalogue and honors motion and visibility', async
     expect(turns).toEqual([]);
     draw();
     expect(turns).toEqual([256]);
+    const orbits = entries
+      .find((e) => e.id === 'moons')
+      ?.scenes[0]?.render({
+        host,
+        canvasWidth: 360,
+        reducedMotion: true,
+      }) as unknown as RecordedNode;
+    expect(collectText(orbits)).toEqual(
+      expect.arrayContaining(['1 helper', '2 helpers', '4 helpers']),
+    );
   } finally {
     host.dispose();
   }

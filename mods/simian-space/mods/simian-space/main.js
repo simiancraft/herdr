@@ -100671,7 +100671,7 @@ function spaceEntries(worlds, meter2) {
                 orbiting
               )
             ).child(
-              row().children(
+              h_flex140().w_full().flex_wrap().gap(SPACE.s8).children(
                 [1, 2, 4].map((n) => {
                   const disk = h_flex140().relative().size(132).items_center().justify_center().child(
                     svg38(ART.orbit).absolute().size(132).left(0).top(0).text_color(t.cyanMuted)
@@ -100682,7 +100682,7 @@ function spaceEntries(worlds, meter2) {
                     const period = orbiting && moving(ctx) ? orbitalPeriodMs(48) : null;
                     disk.child(period === null ? marker : marker.spin(period));
                   }
-                  return disk;
+                  return stack().items_center().flex_none().child(disk).child(div195().child(n === 1 ? "1 helper" : `${n} helpers`));
                 })
               )
             );

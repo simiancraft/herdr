@@ -180,32 +180,45 @@ export function spaceEntries(
                     ),
               )
               .child(
-                row().children(
-                  [1, 2, 4].map((n) => {
-                    const disk = h_flex()
-                      .relative()
-                      .size(132)
-                      .items_center()
-                      .justify_center()
-                      .child(
-                        svg(ART.orbit).absolute().size(132).left(0).top(0).text_color(t.cyanMuted),
-                      )
-                      .child(drawWorld(worlds, body(`orbit-${n}`), 96, t, 'orbit', false));
-                    for (let i = 0; i < n; i++) {
-                      const id = `space-satellite-${n}-${i}`;
-                      const marker = svg(`mods/simian-space/satellite-${i}.svg`)
-                        .id(id)
-                        .absolute()
+                h_flex()
+                  .w_full()
+                  .flex_wrap()
+                  .gap(SPACE.s8)
+                  .children(
+                    [1, 2, 4].map((n) => {
+                      const disk = h_flex()
+                        .relative()
                         .size(132)
-                        .left(0)
-                        .top(0)
-                        .text_color(t.cyan);
-                      const period = orbiting && moving(ctx) ? orbitalPeriodMs(48) : null;
-                      disk.child(period === null ? marker : marker.spin(period));
-                    }
-                    return disk;
-                  }),
-                ),
+                        .items_center()
+                        .justify_center()
+                        .child(
+                          svg(ART.orbit)
+                            .absolute()
+                            .size(132)
+                            .left(0)
+                            .top(0)
+                            .text_color(t.cyanMuted),
+                        )
+                        .child(drawWorld(worlds, body(`orbit-${n}`), 96, t, 'orbit', false));
+                      for (let i = 0; i < n; i++) {
+                        const id = `space-satellite-${n}-${i}`;
+                        const marker = svg(`mods/simian-space/satellite-${i}.svg`)
+                          .id(id)
+                          .absolute()
+                          .size(132)
+                          .left(0)
+                          .top(0)
+                          .text_color(t.cyan);
+                        const period = orbiting && moving(ctx) ? orbitalPeriodMs(48) : null;
+                        disk.child(period === null ? marker : marker.spin(period));
+                      }
+                      return stack()
+                        .items_center()
+                        .flex_none()
+                        .child(disk)
+                        .child(div().child(n === 1 ? '1 helper' : `${n} helpers`));
+                    }),
+                  ),
               );
           },
         },
