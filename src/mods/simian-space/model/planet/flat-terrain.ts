@@ -40,74 +40,126 @@ export function createFlatTerrainBake(
         (child.attributes.tableValues ?? '').split(/\s+/).map(Number),
       );
       const out = new Float64Array(previous.length);
+      type Kernel = (i: number, c: number, x: number, y: number) => number;
+      let kernel: Kernel;
+      const arithmetic = node.kind === 'feComposite';
+      if (noise) {
+        const fx = frequencies[0] ?? 0,
+          fy = frequencies[1] ?? fx;
+        const octaves = Number(a.numOctaves),
+          fractal = a.type === 'fractalNoise';
+        const periodic = mode === 'periodic';
+        kernel = (_i, c, x, y) =>
+          noise(
+            c,
+            (x * domainWidth) / width,
+            (y * domainHeight) / height,
+            fx,
+            fy,
+            octaves,
+            fractal,
+            periodic ? domainWidth : width,
+            periodic ? domainHeight : height,
+            periodic ? 0 : x,
+            periodic ? 0 : y,
+          );
+      } else if (arithmetic && a.operator === 'arithmetic') {
+        const k1 = Number(a.k1 ?? 0),
+          k2 = Number(a.k2 ?? 0),
+          k3 = Number(a.k3 ?? 0),
+          k4 = Number(a.k4 ?? 0);
+        kernel = (i, c) => {
+          const av = (source?.[i + c] ?? 0) * (c === 3 ? 1 : (source?.[i + 3] ?? 0));
+          const bv = (other?.[i + c] ?? 0) * (c === 3 ? 1 : (other?.[i + 3] ?? 0));
+          return k1 * av * bv + k2 * av + k3 * bv + k4;
+        };
+      } else if (node.kind === 'feOffset') {
+        const dx = (Number(a.dx ?? 0) * width) / domainWidth,
+          dy = (Number(a.dy ?? 0) * height) / domainHeight;
+        const xs = new Int32Array(width * 2),
+          ys = new Int32Array(height * 2);
+        const wx = new Float64Array(width * 2),
+          wy = new Float64Array(height * 2);
+        for (let x = 0; x < width; x++) {
+          const sx = x - dx,
+            ix = Math.floor(sx);
+          wx[x * 2] = 1 - sx + ix;
+          wx[x * 2 + 1] = sx - ix;
+          for (let k = 0; k < 2; k++)
+            xs[x * 2 + k] =
+              mode === 'resvg' && (ix + k < 0 || ix + k >= width)
+                ? -1
+                : (((ix + k) % width) + width) % width;
+        }
+        for (let y = 0; y < height; y++) {
+          const sy = y - dy,
+            iy = Math.floor(sy);
+          wy[y * 2] = 1 - sy + iy;
+          wy[y * 2 + 1] = sy - iy;
+          for (let k = 0; k < 2; k++)
+            ys[y * 2 + k] =
+              mode === 'resvg' && (iy + k < 0 || iy + k >= height)
+                ? -1
+                : Math.max(0, Math.min(height - 1, iy + k));
+        }
+        const at = (x: number, y: number, c: number) =>
+          x < 0 || y < 0 ? 0 : (source?.[(y * width + x) * 4 + c] ?? 0);
+        kernel = (_i, c, x, y) => {
+          const x0 = xs[x * 2] ?? -1,
+            x1 = xs[x * 2 + 1] ?? -1;
+          const y0 = ys[y * 2] ?? -1,
+            y1 = ys[y * 2 + 1] ?? -1;
+          return (
+            (at(x0, y0, c) * (wx[x * 2] ?? 0) + at(x1, y0, c) * (wx[x * 2 + 1] ?? 0)) *
+              (wy[y * 2] ?? 0) +
+            (at(x0, y1, c) * (wx[x * 2] ?? 0) + at(x1, y1, c) * (wx[x * 2 + 1] ?? 0)) *
+              (wy[y * 2 + 1] ?? 0)
+          );
+        };
+      } else if (node.kind === 'feColorMatrix') {
+        kernel = (i, c) => {
+          let value = matrix[c * 5 + 4] ?? 0;
+          for (let k = 0; k < 4; k++) value += (source?.[i + k] ?? 0) * (matrix[c * 5 + k] ?? 0);
+          return value;
+        };
+      } else if (node.kind === 'feComponentTransfer') {
+        kernel = (i, c) => {
+          const input = source?.[i + c] ?? 0,
+            table = tables[c];
+          if (!table) return input;
+          const pos = input * (table.length - 1),
+            low = Math.floor(pos),
+            left = table[low] ?? 0;
+          return left + ((table[Math.min(low + 1, table.length - 1)] ?? left) - left) * (pos - low);
+        };
+      } else throw new Error(`Unsupported flat primitive: ${node.kind}`);
+      const grey = (pixels: Float64Array | undefined) => {
+        if (!pixels) return true;
+        for (let i = 0; i < pixels.length; i += 4)
+          if (pixels[i] !== pixels[i + 1] || pixels[i] !== pixels[i + 2]) return false;
+        return true;
+      };
+      const equalRows = matrix
+        .slice(0, 5)
+        .every((v, k) => v === matrix[k + 5] && v === matrix[k + 10]);
+      const equalTables =
+        JSON.stringify(tables[0]) === JSON.stringify(tables[1]) &&
+        JSON.stringify(tables[0]) === JSON.stringify(tables[2]);
+      const copyGrey =
+        (node.kind === 'feOffset' && grey(source)) ||
+        (arithmetic && grey(source) && grey(other)) ||
+        (node.kind === 'feColorMatrix' && equalRows) ||
+        (node.kind === 'feComponentTransfer' && equalTables && grey(source));
+      const quantize = noise ? Math.round : Math.floor;
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
           const i = (y * width + x) * 4;
-          for (let c = 0; c < 4; c++) {
-            let value = 0;
-            if (noise && c !== 3) continue;
-            if (noise)
-              value = noise(
-                c,
-                (x * domainWidth) / width,
-                (y * domainHeight) / height,
-                frequencies[0] ?? 0,
-                frequencies[1] ?? frequencies[0] ?? 0,
-                Number(a.numOctaves),
-                a.type === 'fractalNoise',
-                mode === 'periodic' ? domainWidth : width,
-                mode === 'periodic' ? domainHeight : height,
-                mode === 'periodic' ? 0 : x,
-                mode === 'periodic' ? 0 : y,
-              );
-            else if (node.kind === 'feComposite' && a.operator === 'arithmetic') {
-              const av = (source?.[i + c] ?? 0) * (c === 3 ? 1 : (source?.[i + 3] ?? 0));
-              const bv = (other?.[i + c] ?? 0) * (c === 3 ? 1 : (other?.[i + 3] ?? 0));
-              value =
-                Number(a.k1 ?? 0) * av * bv +
-                Number(a.k2 ?? 0) * av +
-                Number(a.k3 ?? 0) * bv +
-                Number(a.k4 ?? 0);
-            } else if (node.kind === 'feOffset') {
-              const sx = x - (Number(a.dx ?? 0) * width) / domainWidth;
-              const sy = y - (Number(a.dy ?? 0) * height) / domainHeight;
-              const ix = Math.floor(sx),
-                iy = Math.floor(sy);
-              const at = (xx: number, yy: number) => {
-                if (mode === 'resvg' && (xx < 0 || xx >= width || yy < 0 || yy >= height)) return 0;
-                return (
-                  source?.[
-                    (Math.max(0, Math.min(height - 1, yy)) * width +
-                      (((xx % width) + width) % width)) *
-                      4 +
-                      c
-                  ] ?? 0
-                );
-              };
-              value =
-                (at(ix, iy) * (1 - sx + ix) + at(ix + 1, iy) * (sx - ix)) * (1 - sy + iy) +
-                (at(ix, iy + 1) * (1 - sx + ix) + at(ix + 1, iy + 1) * (sx - ix)) * (sy - iy);
-            } else if (node.kind === 'feColorMatrix') {
-              value = matrix[c * 5 + 4] ?? 0;
-              for (let k = 0; k < 4; k++)
-                value += (source?.[i + k] ?? 0) * (matrix[c * 5 + k] ?? 0);
-            } else if (node.kind === 'feComponentTransfer') {
-              const input = source?.[i + c] ?? 0;
-              const table = tables[c];
-              if (!table) value = input;
-              else {
-                const pos = input * (table.length - 1);
-                const low = Math.floor(pos);
-                const left = table[low] ?? 0;
-                value =
-                  left +
-                  ((table[Math.min(low + 1, table.length - 1)] ?? left) - left) * (pos - low);
-              }
-            } else throw new Error(`Unsupported flat primitive: ${node.kind}`);
+          for (let c = noise ? 3 : 0; c < 4; c++)
             out[i + c] =
-              (noise ? Math.round : Math.floor)(255 * Math.max(0, Math.min(1, value))) / 255;
-          }
-          if (node.kind === 'feComposite')
+              copyGrey && (c === 1 || c === 2)
+                ? (out[i] ?? 0)
+                : quantize(255 * Math.max(0, Math.min(1, kernel(i, c, x, y)))) / 255;
+          if (arithmetic)
             for (let c = 0; c < 3; c++)
               out[i + c] = Math.min(out[i + 3] ?? 0, out[i + c] ?? 0) / ((out[i + 3] ?? 0) || 1);
         }
