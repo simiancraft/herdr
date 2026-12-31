@@ -26,11 +26,28 @@ export class AgentWorlds {
     return agentIdentity(body, this.roster ?? []);
   }
 
+  // Geometry, palette, and the asset hash depend on the model and cloud
+  // level. Keep one definition per variant in the current snapshot only.
+  private readonly definitions = new Map<string, ReturnType<typeof agentWorldFor>>();
+  private definition(identity: AgentIdentity, share: number | null) {
+    const key = worldKey(identity, share);
+    const existing = this.definitions.get(key);
+    if (existing) return existing;
+    const result = agentWorldFor(identity, share);
+    this.definitions.set(key, result);
+    return result;
+  }
+
   private lastBodies: ReadonlyMap<string, Body> = new Map();
   sync(bodies: ReadonlyMap<string, Body>) {
     if (this.lastBodies === bodies) return;
     const old = this.lastBodies;
     this.lastBodies = bodies;
+    if (this.definitions.size) {
+      const live = new Set<string>();
+      for (const body of bodies.values()) live.add(this.stamp(body));
+      for (const key of this.definitions.keys()) if (!live.has(key)) this.definitions.delete(key);
+    }
     this.turning.prune((id) => {
       const body = bodies.get(id);
       const before = old.get(id);
@@ -43,23 +60,12 @@ export class AgentWorlds {
     });
   }
   private stamp(body: Body) {
-    const identity = this.identity(body);
-    const { contextUsed: u, contextCapacity: c } = body;
-    return JSON.stringify([
-      identity.provider,
-      identity.model,
-      u !== null && u >= 0 && c !== null && c > 0 ? Math.round(8 * Math.min(1, u / c)) : null,
-    ]);
+    return worldKey(this.identity(body), contextShare(body));
   }
 
   lookup(body: Body, visible = false, drawn = 96, selected = false, diameter = drawn) {
     const identity = this.identity(body);
-    const used = body.contextUsed;
-    const capacity = body.contextCapacity;
-    const share =
-      used !== null && used >= 0 && capacity !== null && capacity > 0
-        ? Math.min(1, used / capacity)
-        : null;
+    const share = contextShare(body);
     const size = (body.role === 'moon' && !selected) || drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
     const key = JSON.stringify([
       identity.provider,
@@ -78,7 +84,7 @@ export class AgentWorlds {
       this.pending.set(key, { identity, share, size });
     const motion = visible
       ? this.turning.demand(
-          agentWorldFor(identity, share),
+          this.definition(identity, share),
           body.role === 'moon' && !selected ? 32 : drawn,
           body.status === 'working',
           body.id,
@@ -103,7 +109,7 @@ export class AgentWorlds {
         for (const [key, { identity, share, size }] of this.pending) {
           if (this.closed) return;
           const entry = await this.store.ensurePlanetAsset(
-            agentWorldFor(identity, share),
+            this.definition(identity, share),
             size,
             false,
           );
@@ -133,4 +139,20 @@ export class AgentWorlds {
     this.turning.close();
     this.pending.clear();
   }
+}
+
+function contextShare({ contextUsed: used, contextCapacity: capacity }: Body) {
+  return used !== null && used >= 0 && capacity !== null && capacity > 0
+    ? Math.min(1, used / capacity)
+    : null;
+}
+
+function worldKey(identity: AgentIdentity, share: number | null) {
+  return JSON.stringify([
+    identity.provider,
+    identity.model,
+    identity.family,
+    identity.label,
+    share === null ? null : Math.round(8 * share),
+  ]);
 }

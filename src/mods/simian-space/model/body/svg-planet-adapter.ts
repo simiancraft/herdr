@@ -244,8 +244,14 @@ export function hashPlanetDefinition(def: SvgPlanetDefinition): string {
     d.weather.softness,
     d.lighting.direction,
   ]);
-  const h1 = fnv1a32(canonical, 2166136261);
-  const h2 = fnv1a32(canonical, 33554467);
+  // Preserve both asset identifiers with one pass over the palette.
+  let h1 = 2166136261;
+  let h2 = 33554467;
+  for (let i = 0; i < canonical.length; i += 1) {
+    const code = canonical.charCodeAt(i);
+    h1 = Math.imul(h1 ^ code, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ code, 16777619) >>> 0;
+  }
   return `${BAKED_HASH_VERSION}-${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
 }
 
@@ -299,15 +305,6 @@ export function generateHostTurningFrameSvg(
     generateMs,
     bytes: utf8ByteLength(svg),
   };
-}
-
-function fnv1a32(text: string, seed: number): number {
-  let hash = seed >>> 0;
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 16777619) >>> 0;
-  }
-  return hash >>> 0;
 }
 
 function utf8ByteLength(text: string): number {

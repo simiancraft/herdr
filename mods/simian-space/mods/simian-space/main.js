@@ -7536,9 +7536,9 @@ function orbitalPeriodMs(tokenRate) {
   const ms = Math.round(14500 / (1 + (normalized / 24) ** 0.82));
   return clampUnit(ms, 900, 14e3);
 }
-function formatContextShare(contextShare2) {
-  if (contextShare2 === null) return "Not reported";
-  return `${Math.round(clampUnit(contextShare2, 0, 1) * 100)}%`;
+function formatContextShare(contextShare3) {
+  if (contextShare3 === null) return "Not reported";
+  return `${Math.round(clampUnit(contextShare3, 0, 1) * 100)}%`;
 }
 function nowPerfMs() {
   const perf = globalThis.performance;
@@ -7613,8 +7613,13 @@ function hashPlanetDefinition(def) {
     d.weather.softness,
     d.lighting.direction
   ]);
-  const h1 = fnv1a322(canonical, 2166136261);
-  const h2 = fnv1a322(canonical, 33554467);
+  let h1 = 2166136261;
+  let h2 = 33554467;
+  for (let i = 0; i < canonical.length; i += 1) {
+    const code = canonical.charCodeAt(i);
+    h1 = Math.imul(h1 ^ code, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ code, 16777619) >>> 0;
+  }
   return `${BAKED_HASH_VERSION}-${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
 }
 function startPlanetTextureBake(def, width = BAKED_TEXTURE_WIDTH) {
@@ -7645,14 +7650,6 @@ function generateHostTurningFrameSvg(def, phase, size2, paths) {
     generateMs,
     bytes: utf8ByteLength2(svg41)
   };
-}
-function fnv1a322(text2, seed2) {
-  let hash2 = seed2 >>> 0;
-  for (let i = 0; i < text2.length; i += 1) {
-    hash2 ^= text2.charCodeAt(i);
-    hash2 = Math.imul(hash2, 16777619) >>> 0;
-  }
-  return hash2 >>> 0;
 }
 function utf8ByteLength2(text2) {
   let bytes = 0;
@@ -7930,7 +7927,7 @@ var SUMMITS = {
   beam: 16769894,
   unknown: 8488329
 };
-function agentWorldFor(agent, contextShare2 = null) {
+function agentWorldFor(agent, contextShare3 = null) {
   const seed2 = seededSvgPlanetDefinition(JSON.stringify([agent.provider, agent.model]));
   const base = seed2.planet;
   if (!base) throw new Error("Missing seeded world");
@@ -7945,7 +7942,7 @@ function agentWorldFor(agent, contextShare2 = null) {
   const palette = base.geology.palette.map(
     (_, i) => i < 18 ? blend(deep, shelf, i / 17) : i < 33 ? blend(land, ridge, (i - 18) / 15) : blend(ridge, SUMMITS[agent.provider] ?? 16777215, (i - 33) / 7)
   );
-  const level = contextShare2 === null || !Number.isFinite(contextShare2) ? null : Math.round(8 * Math.max(0, Math.min(1, contextShare2)));
+  const level = contextShare3 === null || !Number.isFinite(contextShare3) ? null : Math.round(8 * Math.max(0, Math.min(1, contextShare3)));
   const result = {
     ...seed2,
     label: agent.label,
@@ -8824,11 +8821,27 @@ var AgentWorlds = class {
   identity(body) {
     return agentIdentity(body, this.roster ?? []);
   }
+  // Geometry, palette, and the asset hash depend on the model and cloud
+  // level. Keep one definition per variant in the current snapshot only.
+  definitions = /* @__PURE__ */ new Map();
+  definition(identity2, share) {
+    const key = worldKey(identity2, share);
+    const existing = this.definitions.get(key);
+    if (existing) return existing;
+    const result = agentWorldFor(identity2, share);
+    this.definitions.set(key, result);
+    return result;
+  }
   lastBodies = /* @__PURE__ */ new Map();
   sync(bodies) {
     if (this.lastBodies === bodies) return;
     const old = this.lastBodies;
     this.lastBodies = bodies;
+    if (this.definitions.size) {
+      const live = /* @__PURE__ */ new Set();
+      for (const body of bodies.values()) live.add(this.stamp(body));
+      for (const key of this.definitions.keys()) if (!live.has(key)) this.definitions.delete(key);
+    }
     this.turning.prune((id) => {
       const body = bodies.get(id);
       const before = old.get(id);
@@ -8836,19 +8849,11 @@ var AgentWorlds = class {
     });
   }
   stamp(body) {
-    const identity2 = this.identity(body);
-    const { contextUsed: u, contextCapacity: c } = body;
-    return JSON.stringify([
-      identity2.provider,
-      identity2.model,
-      u !== null && u >= 0 && c !== null && c > 0 ? Math.round(8 * Math.min(1, u / c)) : null
-    ]);
+    return worldKey(this.identity(body), contextShare(body));
   }
   lookup(body, visible2 = false, drawn = 96, selected = false, diameter = drawn) {
     const identity2 = this.identity(body);
-    const used = body.contextUsed;
-    const capacity = body.contextCapacity;
-    const share = used !== null && used >= 0 && capacity !== null && capacity > 0 ? Math.min(1, used / capacity) : null;
+    const share = contextShare(body);
     const size2 = body.role === "moon" && !selected || drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
     const key = JSON.stringify([
       identity2.provider,
@@ -8866,7 +8871,7 @@ var AgentWorlds = class {
     if (!this.paths.has(key) && this.roster && !this.closed)
       this.pending.set(key, { identity: identity2, share, size: size2 });
     const motion = visible2 ? this.turning.demand(
-      agentWorldFor(identity2, share),
+      this.definition(identity2, share),
       body.role === "moon" && !selected ? 32 : drawn,
       body.status === "working",
       body.id,
@@ -8889,7 +8894,7 @@ var AgentWorlds = class {
         for (const [key, { identity: identity2, share, size: size2 }] of this.pending) {
           if (this.closed) return;
           const entry = await this.store.ensurePlanetAsset(
-            agentWorldFor(identity2, share),
+            this.definition(identity2, share),
             size2,
             false
           );
@@ -8919,6 +8924,18 @@ var AgentWorlds = class {
     this.pending.clear();
   }
 };
+function contextShare({ contextUsed: used, contextCapacity: capacity }) {
+  return used !== null && used >= 0 && capacity !== null && capacity > 0 ? Math.min(1, used / capacity) : null;
+}
+function worldKey(identity2, share) {
+  return JSON.stringify([
+    identity2.provider,
+    identity2.model,
+    identity2.family,
+    identity2.label,
+    share === null ? null : Math.round(8 * share)
+  ]);
+}
 
 // src/mods/simian-space/io/backgrounds.ts
 import { mkdir as mkdir3 } from "fs/promises";
@@ -10131,7 +10148,7 @@ function summarizeAgentUsageCoverage(snapshot, index, status) {
     rows
   };
 }
-function contextShare(body) {
+function contextShare2(body) {
   const { contextUsed: used, contextCapacity: capacity } = body;
   return used !== null && used >= 0 && capacity !== null && capacity > 0 ? used / capacity : null;
 }
@@ -10142,7 +10159,7 @@ function totalRate(body) {
 }
 function usageText(body) {
   const r = body.rates;
-  const share = contextShare(body);
+  const share = contextShare2(body);
   const context = share === null ? body.contextUsed !== null && body.contextUsed >= 0 ? `Context ${formatTokens(body.contextUsed)}` : "Context not reported" : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? " nearly full" : ""}`;
   const read = rateText(r?.readPerMin ?? null, r?.rateCovered);
   const written = rateText(r?.writtenPerMin ?? null, r?.rateCovered);
@@ -10169,7 +10186,7 @@ function usageSummary(bodies) {
   let read = null, written = null, peak = 0, highest = null, full = 0, reported = 0;
   let covered = true, reads = 0, writes = 0;
   for (const body of bodies) {
-    if ((contextShare(body) ?? 0) >= 0.9) full++;
+    if ((contextShare2(body) ?? 0) >= 0.9) full++;
     const total = totalRate(body);
     const r = body.rates;
     if (total === null || !r) continue;
@@ -12358,7 +12375,7 @@ function appendRowTrailing(root, headerGap, opts, isolate) {
 import { v_flex as v_flex8 } from "gpui-base";
 import { div as div9 } from "gpui-kit";
 function agentUsage(t, body, scale) {
-  const share = contextShare(body);
+  const share = contextShare2(body);
   const total = totalRate(body);
   const copy = usageText(body);
   const ink = share !== null && share >= 0.8 ? t.contextFull : t.text;
@@ -12827,7 +12844,7 @@ function sortValue(body, key, identity2) {
     case "tokens":
       return totalRate(body);
     case "context":
-      return contextShare(body);
+      return contextShare2(body);
     case "priority":
       return null;
     case "status":
@@ -48680,7 +48697,7 @@ function renderSettingsGuideSection(p) {
   if (activity) line.child(caption(activity.status));
   if (phase) line.child(caption(`${phaseDisplay(phase[0]).label} · ${phase[1]}`));
   const full = bodies.reduce(
-    (top, b) => (contextShare(b) ?? -1) > (top ? contextShare(top) ?? -1 : -1) ? b : top,
+    (top, b) => (contextShare2(b) ?? -1) > (top ? contextShare2(top) ?? -1 : -1) ? b : top,
     void 0
   );
   const usage = art();
