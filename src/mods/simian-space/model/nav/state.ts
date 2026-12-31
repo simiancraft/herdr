@@ -114,7 +114,7 @@ export type NavAction =
   | { type: 'select-machine'; machineId: string }
   | { type: 'zoom-machine'; machineId: string }
   | { type: 'select-system'; systemId: string }
-  | { type: 'zoom-system'; systemId: string }
+  | { type: 'zoom-system'; systemId: string; bodyId?: string | undefined }
   | { type: 'select-body'; bodyId: string }
   | {
       type: 'zoom-body';
@@ -390,6 +390,14 @@ export function canNavigateBack(
   state: Pick<NavState, 'camera' | 'selection' | 'history'>,
 ): boolean {
   return isListInspectorOpen(state) || state.history.length > 0;
+}
+
+export function systemFromTree(state: NavState): boolean {
+  return (
+    state.camera.tab === 'universe' &&
+    state.camera.scale === 'system' &&
+    state.history.at(-1)?.camera.tab === 'tree'
+  );
 }
 
 export function defaultCameraForTab(tab: TopTab): Camera {

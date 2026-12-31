@@ -66,6 +66,7 @@ export interface InspectorProps {
   eventsPresentation: EventsModePresentation;
   /** When true on a planet inspector, hides the redundant Zoom button. */
   isZoomed?: boolean;
+  fromTree?: boolean;
   nowMs: number;
   canvasHeight: number;
   expandedLists: ReadonlySet<string>;

@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
+import { navigate } from '../../../../../src/mods/simian-space/model/nav/reduce.ts';
+import {
+  createInitialNavState,
+  systemFromTree,
+} from '../../../../../src/mods/simian-space/model/nav/state.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import type { Body, SelectionTarget } from '../../../../../src/mods/simian-space/model/types.ts';
 import {
@@ -7,13 +12,14 @@ import {
   frameFor,
   jumpCenter,
   pathFor,
+  slideParents,
 } from '../../../../../src/mods/simian-space/views/tree/branches.ts';
 import {
   collectText,
-  createNode,
   findById,
   importMod,
   installKitStandin,
+  lastCallArg,
   makeFakeContext,
   type RecordedNode,
 } from '../../kit-standin.ts';
@@ -21,8 +27,11 @@ import {
 await installKitStandin();
 
 const { uiTokens } = await importMod<{ uiTokens: () => unknown }>('ui/tokens.ts');
+const { drawWorld } = await importMod<{ drawWorld: (...args: unknown[]) => RecordedNode }>(
+  'bodies/spatial.ts',
+);
 const { TreeView } = await importMod<{
-  TreeView: new () => { render(p: Record<string, unknown>): RecordedNode };
+  TreeView: new () => { render(p: Record<string, unknown>, handlers: object): RecordedNode };
 }>('views/tree/index.ts');
 const nowMs = 1_760_000_000_000;
 const snapshot = buildDemoSnapshot(nowMs);
@@ -31,6 +40,302 @@ const navigation: SelectionTarget = { kind: 'system', systemId: 'sys-nav' };
 const architect: SelectionTarget = { kind: 'body', bodyId: 'planet-arch' };
 
 describe('Tree canvas', () => {
+  test('Back clears an inspector when its system has disappeared', () => {
+    const start = createInitialNavState({ demo: true, initialTab: 'tree', initialScale: null });
+    const system = navigate(
+      { ...start, selection: architect },
+      { type: 'zoom-system', systemId: 'sys-nav' },
+      snapshot,
+      index,
+    );
+    expect(systemFromTree(system)).toBe(true);
+    expect(system.selection).toEqual(architect);
+    const next = {
+      ...snapshot,
+      systems: snapshot.systems.filter((s) => s.id !== 'sys-nav'),
+      bodies: snapshot.bodies.filter((b) => b.systemId !== 'sys-nav'),
+    };
+    const back = navigate(system, { type: 'back' }, next, indexSnapshot(next));
+    expect(back.camera).toEqual(start.camera);
+    expect(back.selection).toEqual({ kind: 'none' });
+    expect(back.history).toHaveLength(0);
+  });
+  for (const width of [1440, 2560, 700]) {
+    test(`cards and rails stay separate when open, partly folded, and closed at ${width}px`, () => {
+      const { props, draw, click } = harness();
+      props.index = fleet([
+        [0, 1, 2, 3, 20],
+        [20, 3, 2, 1, 0],
+        [1, 20],
+      ]);
+      props.canvasWidth = width;
+      props.canvasHeight = 20000;
+      props.camera.autoFraming = false;
+      props.camera.y = 4000;
+      const open = draw();
+      expect(open.childNodes.filter((n) => n.idName?.startsWith('tree-body-'))).toHaveLength(73);
+      const columns = new Set(
+        open.childNodes
+          .filter((n) => n.idName?.startsWith('tree-body-'))
+          .map((n) => lastCallArg(n, 'left')),
+      );
+      expect(columns.size).toBe(width === 700 ? 1 : 2);
+      geometry(open);
+      click('tree-system-sky0-4-fold');
+      click('tree-machine-mist1-fold');
+      geometry(draw());
+      click('tree-machine-mist0');
+      click('tree-machine-mist2');
+      geometry(draw());
+    });
+  }
+
+  test('the two measured fleets have a fixed width and a half-pitch stagger', () => {
+    for (const [groups, height] of [
+      [[[2, 2, 3, 4, 3]], 985],
+      [[[9, 7, 4, 3, 1], [8, 6, 3, 2], [2]], 2865],
+    ] as const) {
+      const data = fleet(groups);
+      const tree = new Branches();
+      tree.initialFocus(data, 1110, 5000);
+      const forest = tree.layout(data, 1110);
+      expect(forest.width).toBe(1038);
+      expect(forest.height).toBe(height);
+      expect(
+        forest.roots[0]?.children[0]?.children.slice(0, 2).map((b) => [b.x, b.y - b.h / 2]),
+      ).toEqual([
+        [486, 0],
+        [780, 49],
+      ]);
+    }
+  });
+
+  test('opening a quiet system at the upper edge keeps its arrow and both columns visible', () => {
+    const { props, draw, click } = harness();
+    props.index = fleet([[20, 20]]);
+    props.canvasWidth = 1110;
+    props.canvasHeight = 400;
+    const key = 'tree-system-sky0-0';
+    draw();
+    props.camera.y = 0;
+    const system = findById(draw(), key);
+    if (!system) throw new Error('Missing folded system');
+    expect(findById(system, `${key}-preview`)).not.toBeNull();
+    click(`${key}-fold`);
+    const open = draw();
+    const moved = findById(open, key);
+    if (!moved) throw new Error('System moved away');
+    for (const dim of ['top', 'left'])
+      expect(lastCallArg(moved, dim)).toBe(lastCallArg(system, dim));
+    for (const i of [9, 10]) {
+      const agent = findById(open, `tree-body-sky0-0-${i}`);
+      if (!agent) throw new Error('Missing agent');
+      expect(
+        Number(lastCallArg(agent, 'left')) + Number(lastCallArg(agent, 'w')),
+      ).toBeLessThanOrEqual(props.canvasWidth);
+    }
+    expect(findById(open, 'tree-body-sky0-0-0')).toBeNull();
+    geometry(open);
+  });
+
+  test('systems and machines follow the viewport and stop at each end of the rail', () => {
+    const data = fleet([[20]]);
+    const tree = new Branches();
+    tree.initialFocus(data, 1440, 2000);
+    const forest = tree.layout(data, 1440);
+    const machine = forest.roots[0],
+      system = machine?.children[0];
+    if (!(machine && system)) throw new Error('Missing family');
+    for (const [top, expected] of [
+      [0, 168],
+      [forest.height - 200, forest.height - 168],
+      [-170, 44],
+      [forest.height - 30, forest.height - 44],
+    ] as const) {
+      slideParents(forest, top, top + 200, 0);
+      expect(machine.center).toBe(expected);
+      expect(system.center).toBe(expected);
+    }
+  });
+
+  test('at 65% all branches open, below it only requests and failures open', () => {
+    const data = fleet([
+      [20, 1],
+      [2, 3],
+    ]);
+    const bodies = Array.from(data.bodyById.values(), (b) => ({
+      ...b,
+      status:
+        b.systemId === 'sky1-0'
+          ? ('error' as const)
+          : b.id === 'sky1-1-2'
+            ? ('blocked' as const)
+            : ('working' as const),
+    }));
+    const next = indexSnapshot({
+      ...snapshot,
+      machines: [...data.machineById.values()],
+      systems: [...data.systemById.values()],
+      bodies,
+    });
+    const full = new Branches();
+    full.initialFocus(next, 1110, 5000);
+    const height = full.layout(next, 1110).height;
+    for (const ratio of [0.65, 0.64]) {
+      const tree = new Branches();
+      const focus = tree.initialFocus(next, 1110, height * ratio);
+      const forest = tree.layout(next, 1110);
+      const counts = forest.roots.flatMap((m) => m.children.map((s) => s.children.length));
+      expect(counts).toEqual(ratio === 0.65 ? [20, 1, 2, 3] : [0, 0, 2, 3]);
+      if (ratio < 0.65) expect(focus).toEqual({ kind: 'body', bodyId: 'sky1-1-2' });
+    }
+    const { props, draw } = harness();
+    props.index = next;
+    props.canvasHeight = 170;
+    expect(findById(draw(), 'tree-body-sky1-1-2')).not.toBeNull();
+  });
+
+  for (const count of [0, 1, 8, 11]) {
+    test(`folded system shows status signs for ${count} planets`, () => {
+      const { props, draw, click } = harness();
+      props.index = fleet([[count]]);
+      const key = 'tree-system-sky0-0';
+      if (count) click(`${key}-fold`);
+      else expect(findById(draw(), `${key}-fold`)).toBeNull();
+      const preview = findById(draw(), `${key}-preview`);
+      if (!count) {
+        expect(preview).toBeNull();
+        return;
+      }
+      if (!preview) throw new Error('Missing preview');
+      expect(collectText(preview).filter((x) => x === '◈')).toHaveLength(Math.min(count, 8));
+      expect(collectText(preview).includes('+3')).toBe(count === 11);
+      expect(findById(draw(), 'tree-body-sky0-0-0')).toBeNull();
+      click(`${key}-fold`);
+      expect(findById(draw(), `${key}-preview`)).toBeNull();
+    });
+  }
+
+  test('folds stay under the pointer and View, card, and drag have separate effects', () => {
+    const { props, draw, click, opened } = harness();
+    const system = 'tree-system-sys-nav',
+      agent = 'tree-body-planet-arch';
+    const hover = (id: string) => {
+      const card = findById(draw(), id);
+      if (!card) throw new Error('Missing card');
+      const fn = lastCallArg(card, 'on_hover');
+      if (typeof fn !== 'function') throw new Error('Missing hover');
+      fn(true, makeFakeContext());
+      const view = findById(draw(), `${id}-view`);
+      if (!view) throw new Error('Missing View button');
+      expect(view.isAbsolute).toBe(false);
+      expect(collectText(view)).toContain('View');
+      for (const dim of ['w', 'h'])
+        expect(Number(lastCallArg(view, dim))).toBeGreaterThanOrEqual(24);
+    };
+    const position = (id: string) => {
+      const card = findById(draw(), id);
+      if (!card) throw new Error(id);
+      return ['left', 'top', 'w', 'h'].map((key) => lastCallArg(card, key));
+    };
+    for (const id of ['tree-machine-mach-orbital', system]) {
+      const before = position(id);
+      click(`${id}-fold`);
+      expect(findById(draw(), agent)).toBeNull();
+      expect(position(id)).toEqual(before);
+      click(`${id}-fold`);
+      expect(position(id)).toEqual(before);
+    }
+    expect(opened).toEqual([]);
+    props.camera.dragged = true;
+    for (const id of [system, agent]) {
+      hover(id);
+      click(id);
+      click(`${id}-view`);
+    }
+    click(`${system}-fold`);
+    expect(findById(draw(), agent)).not.toBeNull();
+    expect(opened).toEqual([]);
+    expect(props.selection.kind).toBe('none');
+    props.camera.dragged = false;
+    click(system);
+    hover(system);
+    click(`${system}-view`);
+    hover(agent);
+    click(`${agent}-view`);
+    expect(opened).toEqual(['sys-nav', 'sys-nav', 'planet-arch']);
+    expect(props.selection.kind).toBe('none');
+    click(agent);
+    expect(props.selection).toEqual(architect);
+  });
+
+  test('only four visible helper markers spin natively at the Universe rate, independent of their buttons', () => {
+    const { props, draw, click } = harness();
+    const helper = index.bodyById.get('moon-schema');
+    if (!helper) throw new Error('Missing helper');
+    const moons = [200_000, 20_000, null, 10_000, 40_000].map((writtenPerMin, i) => ({
+      ...helper,
+      id: `pearl-${i}`,
+      status: i === 3 ? ('idle' as const) : ('working' as const),
+      rates: { readPerMin: null, readCachedPerMin: null, writtenPerMin, rateCovered: true },
+    }));
+    props.index = indexSnapshot({
+      ...snapshot,
+      bodies: [
+        ...snapshot.bodies
+          .filter((b) => b !== helper)
+          .map((b) => (b.id === 'planet-arch' ? { ...b, moonIds: moons.map((m) => m.id) } : b)),
+        ...moons,
+      ],
+    });
+    const markers = (node: RecordedNode): RecordedNode[] =>
+      node.srcPath?.includes('satellite-') ? [node] : node.childNodes.flatMap(markers);
+    const still = markers(draw());
+    expect(new Set(still.map((n) => n.srcPath)).size).toBe(4);
+    expect(still.every((n) => !n.onClick && lastCallArg(n, 'spin') === undefined)).toBe(true);
+    props.reducedMotion = false;
+    const moving = draw();
+    expect(markers(moving).map((n) => lastCallArg(n, 'spin'))).toEqual([
+      15000,
+      60000,
+      undefined,
+      undefined,
+    ]);
+    expect(findById(moving, 'tree-moon-pearl-4')).toBeNull();
+    click('tree-moon-pearl-2');
+    expect(props.selection).toEqual({ kind: 'body', bodyId: 'pearl-2' });
+    props.camera.y = -10000;
+    expect(markers(draw())).toHaveLength(0);
+  });
+
+  test('zoomed Tree and inspector request their own picture tiers', () => {
+    const tiers: number[] = [];
+    const worlds = {
+      lookup: (_body: Body, _animated: boolean, tier: number) => {
+        tiers.push(tier);
+        return {};
+      },
+    };
+    const planet = index.bodyById.get('planet-arch');
+    for (const size of [25, 52, 150]) drawWorld(worlds, planet, size, uiTokens(), 'tree', true);
+    drawWorld(worlds, planet, 96, uiTokens(), 'detail', true);
+    expect(tiers).toEqual([96, 96, 96, 256]);
+  });
+
+  test('missing context draws no meter, and extended readouts remain in the tooltip', () => {
+    const { props, draw } = harness();
+    props.index = indexSnapshot({
+      ...snapshot,
+      bodies: snapshot.bodies.map((b) => ({ ...b, contextUsed: null, contextCapacity: null })),
+    });
+    const card = findById(draw(), 'tree-body-planet-arch');
+    if (!card) throw new Error('Missing agent');
+    expect(collectText(card)).not.toContain('CTX');
+    expect(card.tooltipText).toContain('Frontier-L');
+    expect(card.tooltipText).toContain('Context not reported');
+    expect(card.tooltipText).toContain('Reviewing navigation');
+  });
+
   for (const [questions, failures] of [
     [0, 0],
     [1, 0],
@@ -54,9 +359,9 @@ describe('Tree canvas', () => {
       const full = draw();
       const node = findById(full, 'tree-system-sys-nav');
       if (!node) throw new Error('No system tile');
-      props.camera.x = 600;
-      props.canvasWidth = 154;
-      const edge = findById(draw(), 'tree-more-right');
+      props.camera.y = 600;
+      props.canvasHeight = 154;
+      const edge = findById(draw(), 'tree-more-down');
       if (!edge) throw new Error('No edge');
       for (const part of [node, edge]) {
         const label = collectText(part).join(' ');
@@ -64,9 +369,9 @@ describe('Tree canvas', () => {
         expect(label.includes('1 failed')).toBe(Boolean(failures));
         expect(label).not.toContain('! 0');
       }
-      click('tree-more-right');
+      click('tree-more-down');
       const after = draw();
-      const following = findById(after, 'tree-more-right');
+      const following = findById(after, 'tree-more-down');
       if (following) expect(collectText(following)).not.toEqual(collectText(edge));
       if (failures) expect(findById(after, 'tree-body-planet-arch')).not.toBeNull();
     });
@@ -82,61 +387,49 @@ describe('Tree canvas', () => {
           status: b.id === 'moon-schema' ? status : ('idle' as const),
         })),
       });
-      const system = pathFor(tree.layout(next), navigation, next).at(-1);
+      const system = pathFor(tree.layout(next, 1080), navigation, next).at(-1);
       if (!system) throw new Error('No branch');
       const planet = system.children.find((c) => c.value.id === 'planet-arch');
       if (!planet) throw new Error('No planet');
-      expect(planet.x).not.toBe(system.x);
-      expect(jumpCenter(system, 100)).toBe(status === 'idle' ? system.x : planet.x);
-      expect(jumpCenter(system, system.span)).toBe(system.x);
+      expect(planet.y).not.toBe(system.y);
+      expect(jumpCenter(system, 100)).toBe(status === 'idle' ? system.y : planet.y);
+      expect(jumpCenter(system, system.span)).toBe(system.y);
     }
   });
   test('can open siblings and separate roots together, then fold and reopen without overlap or lost choices', () => {
     const tree = new Branches();
     for (const system of snapshot.systems)
       tree.reveal({ kind: 'system', systemId: system.id }, index);
-    const expanded = tree.layout(index);
+    const expanded = tree.layout(index, 1080);
     const machines = expanded.roots;
     const systems = machines.flatMap((m) => m.children);
     const planets = systems.flatMap((s) => s.children);
     expect(systems).toHaveLength(snapshot.systems.length);
     expect(planets).toHaveLength(snapshot.bodies.filter((body) => body.role === 'planet').length);
-    for (const row of [machines, systems, planets]) {
-      let right = -1;
-      for (const node of row) {
-        expect(node.x - node.w / 2).toBeGreaterThan(right);
-        right = node.x + node.w / 2;
-        for (const child of node.children) {
-          expect(child.y).toBeGreaterThan(node.y + node.h);
-          expect(Math.abs(child.x - node.x) + child.w / 2).toBeLessThanOrEqual(node.span / 2);
-        }
-      }
-      expect(right).toBeLessThanOrEqual(expanded.width);
-    }
     const first = machines[0];
     if (!first) throw new Error('missing root');
     tree.toggle(first);
-    expect(tree.layout(index).roots[0]?.children).toHaveLength(0);
-    expect(tree.layout(index).roots[1]?.children.length).toBeGreaterThan(0);
+    expect(tree.layout(index, 1080).roots[0]?.children).toHaveLength(0);
+    expect(tree.layout(index, 1080).roots[1]?.children.length).toBeGreaterThan(0);
     tree.toggle(first);
-    expect(tree.layout(index)).toEqual(expanded);
+    expect(tree.layout(index, 1080)).toEqual(expanded);
   });
 
   test('revealing a helper opens its planet and retains a readable frame for the branch', () => {
     const tree = new Branches();
     const moon: SelectionTarget = { kind: 'body', bodyId: 'moon-schema' };
     tree.reveal(moon, index);
-    const forest = tree.layout(index);
+    const forest = tree.layout(index, 1080);
     const path = pathFor(forest, moon, index);
     expect(path.map((node) => node.value.id)).toEqual(['mach-orbital', 'sys-nav', 'planet-arch']);
     const parent = path[1];
     if (!parent) throw new Error('missing system');
-    const desktop = frameFor(parent, 1000, 720);
+    const desktop = frameFor(forest, parent, 1080, 720);
     expect(desktop.zoom).toBe(1);
     expect(desktop.y).toBeGreaterThanOrEqual(44);
     expect(desktop.y + forest.height).toBeLessThanOrEqual(720 - 44);
-    const small = frameFor(parent, 460, 488);
-    expect(small.zoom).toBeGreaterThan(0.7);
+    const small = frameFor(tree.layout(index, 460), parent, 460, 488);
+    expect(small.zoom).toBeGreaterThan(0.6);
     expect(small.y + parent.y * small.zoom).toBeGreaterThanOrEqual(44);
     expect(small.y + forest.height * small.zoom).toBeLessThanOrEqual(488 - 44);
   });
@@ -178,6 +471,7 @@ describe('Tree canvas', () => {
   test('narrow framing preserves readable names and offers a pan to another branch', () => {
     const { props, draw, click } = harness();
     props.canvasWidth = 410;
+    props.canvasHeight = 168;
     props.index = indexSnapshot({
       ...snapshot,
       systems: snapshot.systems.map((system) => ({ ...system, attentionCount: 2 })),
@@ -186,14 +480,18 @@ describe('Tree canvas', () => {
       ),
     });
     draw();
-    const { x, zoom } = props.camera;
+    const { y, zoom } = props.camera;
     expect(zoom).toBeGreaterThanOrEqual(0.48);
-    const jump = findById(draw(), 'tree-more-right');
-    if (!jump) throw new Error('No jump to the right');
+    const jump = findById(draw(), 'tree-more-down');
+    if (!jump) throw new Error('No jump below');
     expect(collectText(jump).join(' ')).toContain('! 2');
-    click('tree-more-right');
-    expect(props.camera.x).toBeLessThan(x);
+    click('tree-more-down');
+    expect(props.camera.y).toBeLessThan(y);
     expect(props.camera.zoom).toBe(zoom);
+    expect(findById(draw(), 'tree-more-up')).not.toBeNull();
+    const lower = props.camera.y;
+    click('tree-more-up');
+    expect(props.camera.y).toBeGreaterThan(lower);
   });
   test('machines alone do not consume the first agent reveal', () => {
     const { props, draw } = harness();
@@ -202,7 +500,7 @@ describe('Tree canvas', () => {
     draw();
     props.index = index;
     expect(findById(draw(), 'tree-moon-moon-schema')).not.toBeNull();
-    expect(props.camera.zoom).toBeCloseTo(0.9);
+    expect(props.camera.zoom).toBeCloseTo(1);
   });
 
   test('late agents open their branches without taking the camera back', () => {
@@ -238,13 +536,13 @@ describe('Tree canvas', () => {
     expect(findById(draw(), 'tree-system-sys-nav')).toBeNull();
     props.camera.dragged = true;
     click(machine);
-    expect(props.selection.kind).toBe('machine');
+    expect(props.selection.kind).toBe('none');
     props.camera.dragged = false;
     click(machine);
     expect(findById(draw(), 'tree-moon-moon-schema')).not.toBeNull();
-    click('tree-system-sys-nav');
-    click('tree-system-sys-nav');
-    expect(props.selection).toEqual(navigation);
+    click('tree-system-sys-nav-fold');
+    click('tree-system-sys-nav-fold');
+    props.select(navigation);
     const text = collectText(draw());
     expect(text).toContain('Architect');
     expect(text).toContain('CTX');
@@ -328,17 +626,94 @@ function harness() {
     canPeek: () => true,
     peek: (body: Body) => peeked.push(body.id),
     showOther: (target: SelectionTarget) => shown.push(target),
-    planet: (body: Body) => {
+    planet: (body: Body, size: number, helpers?: readonly Body[]): RecordedNode => {
       drawn.push(body.id);
-      return createNode('div');
+      return drawWorld(
+        { lookup: () => ({}) },
+        body,
+        size,
+        props.t,
+        'tree',
+        !props.reducedMotion,
+        false,
+        helpers,
+      );
     },
     orbitPhase: () => 0,
   };
-  const draw = () => view.render(props);
+  const opened: string[] = [];
+  const draw = () =>
+    view.render(props, {
+      onZoomSystem: (systemId: string, _cx: unknown, id?: string) => opened.push(id ?? systemId),
+      onClickPlanet: (bodyId: string) => props.select({ kind: 'body', bodyId }),
+    });
   const click = (id: string) => {
     const element = findById(draw(), id);
     if (!element?.onClick) throw new Error(`Expected clickable ${id}`);
     element.onClick({ click_count: 1 }, makeFakeContext());
   };
-  return { props, draw, click, peeked, shown, drawn };
+  return { props, draw, click, peeked, shown, drawn, opened };
+}
+
+function fleet(groups: readonly (readonly number[])[]) {
+  const machine = snapshot.machines[0],
+    system = snapshot.systems[0],
+    planet = snapshot.bodies[0];
+  if (!(machine && system && planet)) throw new Error('Missing fixture');
+  const machines = groups.map((counts, i) => ({
+    ...machine,
+    id: `mist${i}`,
+    systemIds: counts.map((_, j) => `sky${i}-${j}`),
+  }));
+  const systems = groups.flatMap((counts, i) =>
+    counts.map((count, j) => {
+      const id = `sky${i}-${j}`;
+      return {
+        ...system,
+        id,
+        machineId: `mist${i}`,
+        moonCount: 0,
+        planetIds: Array.from({ length: count }, (_, k) => `${id}-${k}`),
+      };
+    }),
+  );
+  const bodies = systems.flatMap((s) =>
+    s.planetIds.map((id) => ({
+      ...planet,
+      id,
+      rootPlanetId: id,
+      moonIds: [],
+      machineId: s.machineId,
+      placedMachineId: s.machineId,
+      systemId: s.id,
+    })),
+  );
+  return indexSnapshot({ ...snapshot, machines, systems, bodies, attentionQueue: [] });
+}
+
+function geometry(canvas: RecordedNode) {
+  const rects = canvas.childNodes
+    .filter((n) => n.isAbsolute)
+    .map((n) => {
+      const x = Number(lastCallArg(n, 'left')),
+        y = Number(lastCallArg(n, 'top'));
+      const w = Number(lastCallArg(n, 'w')),
+        h = Number(lastCallArg(n, 'h'));
+      return { id: n.idName, x, y, right: x + w, bottom: y + h };
+    });
+  const cards = rects.filter((r) => r.id);
+  expect(cards.length).toBeGreaterThan(0);
+  for (const card of cards) {
+    // A one-pixel connector may touch a card's border.
+    expect(
+      rects.filter(
+        (r) =>
+          r !== card &&
+          r.x < card.right - 1 &&
+          r.right > card.x + 1 &&
+          r.y < card.bottom - 1 &&
+          r.bottom > card.y + 1,
+      ),
+    ).toEqual([]);
+  }
 }

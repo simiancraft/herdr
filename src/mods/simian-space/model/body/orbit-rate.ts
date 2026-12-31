@@ -36,8 +36,7 @@ export class OrbitPhases {
     this.moving = false;
   }
   phase(body: Pick<Body, 'id' | 'status' | 'rates'>, now: number, enabled: boolean) {
-    const period =
-      enabled && body.status === 'working' ? mapPeriodMs(mapTokensPerMinute(body)) : null;
+    const period = enabled ? mapOrbitPeriod(body) : null;
     const prev = this.phases.get(body.id);
     const dt = prev ? Math.max(0, now - prev.time) : 0;
     const angle =
@@ -50,6 +49,10 @@ export class OrbitPhases {
   prune(live: ReadonlyMap<string, Body>) {
     for (const key of this.phases.keys()) if (!live.has(key)) this.phases.delete(key);
   }
+}
+
+export function mapOrbitPeriod(body: Pick<Body, 'status' | 'rates'>): number | null {
+  return body.status === 'working' ? mapPeriodMs(mapTokensPerMinute(body)) : null;
 }
 
 // Linear angular speed gives a one-minute lap at 20k fresh tokens per minute.

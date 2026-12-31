@@ -153,6 +153,23 @@ export class Explorer {
   // Navigation records the scale. Remember whether that scale was drawn as a map.
   restoreMap(prev: NavState, next: NavState, action: NavAction) {
     const entry = next.history.at(-1);
+    if (prev.camera.tab === 'tree' && next.camera.tab !== 'tree') {
+      this.tree.leave();
+      this.cameras.tree.stop();
+      if (entry && entry !== prev.history.at(-1) && action.type !== 'back')
+        this.mapOrigins.set(entry, this.chosen);
+    }
+    const last = prev.history.at(-1);
+    if (
+      next.camera.tab === 'tree' &&
+      last?.camera.tab === 'tree' &&
+      next.history.length < prev.history.length
+    ) {
+      this.mode = 'tree';
+      this.reveal = null;
+      this.chosen = this.mapOrigins.get(last) ?? { kind: 'none' };
+      return true;
+    }
     if (
       this.mode === 'atlas' &&
       prev.camera.tab === 'universe' &&
@@ -161,7 +178,6 @@ export class Explorer {
       action.type !== 'back'
     )
       this.mapOrigins.set(entry, this.chosen);
-    const last = prev.history.at(-1);
     if (action.type !== 'back' || !last || next.history.length >= prev.history.length) return false;
     const selection = this.mapOrigins.get(last);
     if (!selection) return false;
@@ -197,6 +213,10 @@ export class Explorer {
     }
     const change = (next: Projection, cx: Context, target?: SelectionTarget) => {
       if (next === mode) return;
+      if (mode === 'cards' && props.scale === 'system') {
+        this.switchTab(next === 'tree' ? 'tree' : 'universe', cx);
+        return;
+      }
       if (next === 'tree' || mode === 'tree') {
         const tab = next === 'tree' ? 'tree' : 'universe';
         this.enter(tab, target ?? selection);
@@ -257,7 +277,7 @@ export class Explorer {
             machineSlots: this.machineSlots,
           })
         : mode === 'tree'
-          ? this.tree.render(p)
+          ? this.tree.render(p, props.handlers)
           : this.atlas.render(p);
     if (mode !== 'atlas' || this.prepared === props.snapshot) this.reveal = null;
     if (!frozenVisible) this.frozen = null;

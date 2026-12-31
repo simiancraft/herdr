@@ -148,6 +148,7 @@ export default class SimianSpace extends View {
         cx,
         () => this.currentData().index,
         (action, innerCx) => this.dispatch(action, innerCx),
+        this.nav.camera.tab === 'tree',
       ),
     activateFocusTarget: (target, source, cx, adopt) =>
       this.focus.activateTarget(target, source, cx, adopt),
@@ -283,7 +284,8 @@ export default class SimianSpace extends View {
       this.explorer.cards();
     else if (
       !restoredMap &&
-      prev.camera.tab !== next.camera.tab &&
+      (prev.camera.tab !== next.camera.tab ||
+        (action.type === 'switch-tab' && action.tab === 'universe')) &&
       (next.camera.tab === 'tree' || next.camera.tab === 'universe')
     ) {
       this.explorer.enter(
@@ -311,6 +313,7 @@ export default class SimianSpace extends View {
       () => this.focus.onPointerDown(),
       () => this.currentData().index,
       (action, innerCx) => this.dispatch(action, innerCx),
+      this.nav.camera.tab === 'tree',
     );
   }
 
@@ -468,6 +471,9 @@ export default class SimianSpace extends View {
         this.focus.handleEscapeAction(cx);
       })
       .on_mouse_down('left', (e, cx) => this.onRootMouseDown(e, cx))
+      .when(activeTab === 'tree', (el) =>
+        this.pointer.trackTreeRelease(el, (action, cx) => this.dispatch(action, cx)),
+      )
       .on_key_down((e, cx) => {
         clearClickGesture();
         if (preview.isOpen()) {

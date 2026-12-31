@@ -5,7 +5,12 @@ import type { SpatialProps } from '../../bodies/spatial.ts';
 import { contextMeter } from '../../marks/context-meter.ts';
 import { ART, ICONS } from '../../model/assets.ts';
 import { modelScale } from '../../model/body/orbit-rate.ts';
-import { formatPlanetCardTask, planetCardPresentation } from '../../model/format/agent.ts';
+import {
+  formatPlanetCardTask,
+  formatTokens,
+  hasReportedContext,
+  planetCardPresentation,
+} from '../../model/format/agent.ts';
 import {
   formatAttentionBadge,
   formatConnection,
@@ -13,11 +18,12 @@ import {
 } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { formatShortAge } from '../../model/format/time.ts';
-import { usageText } from '../../model/format/usage.ts';
+import { contextShare, usageText } from '../../model/format/usage.ts';
 import { STATUS_PRESENTATION } from '../../model/presentation.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
-import type { Body } from '../../model/types.ts';
+import { contextBand } from '../../model/select/scan.ts';
 import { button } from '../../ui/button.ts';
+import { segmentedProgress } from '../../ui/progress.ts';
 import { HEADING_FONT, RULE, SPACE, TEXT_SIZE, toneColor } from '../../ui/tokens.ts';
 import type { Branch } from './branches.ts';
 
@@ -27,23 +33,38 @@ export function title(node: Branch): string {
   return planetCardPresentation(node.value).heading;
 }
 
+interface Actions {
+  hovered: boolean;
+  hover: (over: boolean, cx: Context) => void;
+  view: (cx: Context) => void;
+  fold: (cx: Context) => void;
+  agent: (count: number, cx: Context) => void;
+}
+
 export function tile(
   p: SpatialProps,
   node: Branch,
   selected: boolean,
-  activate: (cx: Context) => void,
+  actions: Actions,
 ): NativeElement {
   const { camera, t } = p;
-  const zoom = camera.zoom;
+  const z = camera.zoom;
   const name = title(node);
-  const action = node.count ? (node.children.length ? 'Collapse' : 'Expand') : 'Inspect';
+  const action =
+    node.kind === 'machine'
+      ? node.children.length
+        ? 'Collapse'
+        : 'Expand'
+      : node.kind === 'body'
+        ? 'Inspect'
+        : 'Open system';
   const root = div()
     .id(node.key)
     .absolute()
-    .left(Math.round(camera.x + zoom * (node.x - node.w / 2)))
-    .top(Math.round(camera.y + zoom * node.y))
-    .w(Math.round(node.w * zoom))
-    .h(Math.round(node.h * zoom))
+    .left(Math.round(camera.x + z * node.x))
+    .top(Math.round(camera.y + z * (node.center - node.h / 2)))
+    .w(Math.round(node.w * z))
+    .h(Math.round(node.h * z))
     .overflow_hidden()
     .bg(selected ? t.scrimSelected : t.scrimCard)
     .border(selected ? RULE.medium : RULE.hairline)
@@ -52,252 +73,292 @@ export function tile(
     .text_color(t.text)
     .cursor_pointer()
     .hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted))
-    .accessibility_label(`${action} ${name}`)
-    .tooltip(
-      node.kind === 'body' && p.snapshot.usage !== 'off'
-        ? `${action} ${name}\n${usageText(node.value).tip}`
-        : `${action} ${name}`,
-    );
+    .accessibility_label(`${action} ${name}`);
   onPressClick(root, node.key, (e, cx) => {
-    if (!camera.dragged && e.click_count <= 1) activate(cx);
+    if (camera.dragged) return;
+    if (node.kind === 'body') actions.agent(e.click_count, cx);
+    else if (e.click_count <= 1) {
+      if (node.kind === 'system') actions.view(cx);
+      else actions.fold(cx);
+    }
   });
-  if (node.kind === 'body') return root.child(planet(p, node.value, zoom, name));
+  if (node.kind !== 'machine') root.on_hover(actions.hover);
+  if (node.kind === 'body') planet(root, p, node, z, name, actions);
+  else parentCard(root, p, node, z, name, actions);
+  return root;
+}
+
+// Reserve the same space before hover, so neither labels nor hit targets shift.
+function viewSlot(p: SpatialProps, node: Branch, actions: Actions) {
+  const labeled = p.camera.zoom >= 1;
+  const vertical = labeled && node.kind === 'system';
+  const width = vertical ? 32 : labeled ? 46 : 24;
+  const height = vertical ? 30 : 24;
+  if (!actions.hovered) return div().w(width).h(height).flex_none();
+  const view = button(p.t, {
+    id: `${node.key}-view`,
+    icon: ICONS.focus,
+    ...(labeled ? { label: 'View' } : {}),
+    tooltip: 'View system',
+    size: 'xs',
+    onClick: actions.view,
+  })
+    .px(SPACE.s1)
+    .gap(SPACE.s2)
+    .w(width)
+    .h(height)
+    .flex_none()
+    .accessibility_label('View system');
+  return vertical ? view.flex_col().gap(SPACE.s0).line_height('11px') : view;
+}
+
+function parentCard(
+  root: NativeElement,
+  p: SpatialProps,
+  node: Exclude<Branch, { kind: 'body' }>,
+  z: number,
+  name: string,
+  actions: Actions,
+) {
+  const { t, index } = p;
   const machine = node.kind === 'machine';
   const count = node.value.attentionCount;
   const failed =
-    (machine ? p.index.attention.byMachine : p.index.attention.bySystem).get(node.value.id) ?? 0;
-  if (zoom < 0.6) {
-    const warning = formatAttentionBadge(count, false, { compact: true, failed });
-    return root.child(
-      v_flex()
-        .size_full()
-        .items_center()
-        .justify_center()
-        .text_color(count ? t.attentionBeacon : failed ? t.error : t.text)
-        .text_size(TEXT_SIZE.caption)
-        .child(div().truncate().child(name))
-        .when(warning !== null, (el) => el.child(div().child(warning ?? ''))),
-    );
-  }
+    (machine ? index.attention.byMachine : index.attention.bySystem).get(node.value.id) ?? 0;
+  const warning = formatAttentionBadge(count, false, { compact: true, failed });
   const source = machine
     ? (ART.galaxyVariants[
         (p.machineSlots?.get(node.value.id) ??
           p.snapshot.machines.findIndex((m) => m.id === node.value.id)) % ART.galaxyVariants.length
       ] ?? ART.galaxy)
     : ART.system;
-  const size = Math.round((machine ? 86 : 60) * zoom);
   const counts = machine
     ? formatCountNoun(node.count, 'system', 'systems')
-    : formatCountNoun(node.count, 'planet', 'planets');
+    : `${formatCountNoun(node.count, 'planet', 'planets')} · ${formatCountNoun(node.value.moonCount, 'moon', 'moons')}`;
   const detail = machine
     ? formatConnection(node.value.connection, node.value.lastSeenMs, p.nowMs)
-    : formatCountNoun(node.value.moonCount, 'moon', 'moons');
-  const label = h_flex()
-    .size_full()
-    .items_center()
-    .px(zoom < 0.5 ? SPACE.s2 : SPACE.s8)
-    .gap(SPACE.s6)
-    .child(image(source).size(size).flex_none());
-  if (zoom < 0.32)
-    return label
-      .justify_center()
-      .when(node.value.attentionCount > 0, (el) =>
-        el.child(div().text_color(t.attentionBeacon).text_size(TEXT_SIZE.subhead).child('!')),
-      );
-  const activity = machine
-    ? count > 0 && node.value.connection === 'connected'
-      ? `! ${formatCountNoun(count, 'request', 'requests')}`
-      : detail
     : formatSystemActivityLine({
         attentionCount: count,
         attentionLastKnown: count > 0 && node.value.unavailableAttentionCount === count,
         working: { live: node.value.liveWorkingCount, lastKnown: node.value.lastKnownWorkingCount },
         bodyCount: node.count + node.value.moonCount,
-        machineConnection: p.index.machineById.get(node.value.machineId)?.connection ?? 'unknown',
+        machineConnection: index.machineById.get(node.value.machineId)?.connection ?? 'unknown',
       });
-  const info = v_flex()
-    .min_w(SPACE.s0)
-    .flex_1()
-    .gap(SPACE.s3)
+  root.tooltip([name, counts, detail, warning].filter(Boolean).join('\n'));
+  const folded = !machine && node.count > 0 && !node.children.length;
+  const label = h_flex().size_full().items_center();
+  const stack = v_flex().flex_1().min_w(SPACE.s0).justify_center();
+  const header = h_flex().w_full().items_center();
+  const compact = z < 0.75;
+  const size = Math.max(16, Math.round((machine ? 54 : 34) * z));
+  const text = v_flex().flex_1().min_w(SPACE.s0);
+  const line = Math.max(10, 16 * z);
+  text.child(
+    div()
+      .truncate()
+      .text_size(Math.max(TEXT_SIZE.tiny, (machine ? TEXT_SIZE.lead : TEXT_SIZE.body) * z))
+      .line_height(`${line}px`)
+      .child(folded && compact && warning ? `${warning} ${name}` : name),
+  );
+  if (!(compact || folded))
+    text.child(
+      div()
+        .truncate()
+        .text_color(t.textMuted)
+        .text_size(TEXT_SIZE.caption * z)
+        .line_height(`${line}px`)
+        .child(
+          machine
+            ? counts
+            : `${formatCountNoun(node.count, 'planet', 'planets')} · ☾ ${node.value.moonCount}`,
+        ),
+    );
+  if (!(folded && compact))
+    text.child(
+      div()
+        .truncate()
+        .text_color(count ? t.attentionBeacon : failed ? t.error : t.textMuted)
+        .text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.caption * z))
+        .line_height(`${line}px`)
+        .child(warning ?? detail),
+    );
+  header
     .child(
       div()
-        .truncate()
-        .text_size(Math.max(TEXT_SIZE.subhead, TEXT_SIZE.titleSm * zoom))
-        .child(name),
-    );
-  if (zoom >= 0.8)
-    info.child(
-      div()
-        .truncate()
-        .text_size(TEXT_SIZE.caption * Math.min(1.25, Math.max(zoom, 0.9)))
-        .text_color(t.textMuted)
-        .child(machine ? counts : `${counts} · ${detail}`),
-    );
-  if (zoom >= 0.44 || count > 0 || failed)
-    info.child(
-      div()
-        .truncate()
-        .text_size(Math.max(TEXT_SIZE.body, TEXT_SIZE.caption * zoom))
-        .text_color(count > 0 ? t.blocked : failed ? t.error : t.textMuted)
-        .child(failed ? (formatAttentionBadge(count, false, { failed }) ?? activity) : activity),
-    );
-  label.child(info);
+        .w(size)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(image(source).size(folded ? Math.min(size, (compact ? 21 : 30) * z) : size)),
+    )
+    .child(text);
+  const sideView = folded && compact;
+  if (!(machine || sideView)) header.child(viewSlot(p, node, actions));
+  stack.child(header);
+  if (folded) stack.child(preview(p, node, z, sideView ? 24 : 0));
+  label.child(stack);
+  if (sideView) label.child(viewSlot(p, node, actions));
   if (node.count)
     label.child(
-      div()
-        .flex_none()
-        .text_size(TEXT_SIZE.body * zoom)
-        .text_color(node.children.length ? t.cyan : t.textMuted)
-        .child(node.children.length ? '▾' : '▸'),
+      button(t, {
+        id: `${node.key}-fold`,
+        label: node.children.length ? '▾' : '▸',
+        size: 'xs',
+        tone: 'ghost',
+        tooltip: `${node.children.length ? 'Collapse' : 'Expand'} ${name}`,
+        onClick: actions.fold,
+      })
+        .w(Math.max(24, 26 * z))
+        .h(Math.max(24, 32 * z))
+        .text_size(TEXT_SIZE.subhead),
     );
-  return root.child(label);
+  root.child(label);
 }
 
-function planet(p: SpatialProps, parent: Body, z: number, name: string) {
-  const { t } = p;
-  const selected = p.selection.kind === 'body' ? p.index.bodyById.get(p.selection.bodyId) : null;
+function preview(p: SpatialProps, node: Branch, z: number, reserved: number) {
+  const peers = p.index.peersBySystem.get(node.value.id) ?? [];
+  const row = h_flex().id(`${node.key}-preview`).w_full().items_center().justify_center();
+  const side = Math.max(
+    4,
+    Math.floor(
+      (node.w * z - reserved - Math.max(24, 26 * z) - 4 - (peers.length > 8 ? 20 : 0)) / 8,
+    ),
+  );
+  for (const body of peers.slice(0, 8)) {
+    const status = STATUS_PRESENTATION[body.status];
+    const label = `${body.label} · ${status.label}`;
+    row.child(
+      v_flex()
+        .w(side)
+        .id(`tree-small-${body.id}`)
+        .items_center()
+        .tooltip(label)
+        .accessibility_label(label)
+        .child(p.planet(body, Math.min(side, Math.round(15 * z))))
+        .child(
+          div()
+            .text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.mini * z))
+            .line_height(`${Math.max(8, 11 * z)}px`)
+            .text_color(toneColor(p.t, status.tone))
+            .child(status.glyph),
+        ),
+    );
+  }
+  if (peers.length > 8)
+    row.child(
+      div()
+        .text_size(TEXT_SIZE.mini)
+        .child(`+${peers.length - 8}`),
+    );
+  return row;
+}
+
+function planet(
+  root: NativeElement,
+  p: SpatialProps,
+  node: Extract<Branch, { kind: 'body' }>,
+  z: number,
+  name: string,
+  actions: Actions,
+) {
+  const parent = node.value;
+  const { t, index } = p;
+  const selected = p.selection.kind === 'body' ? index.bodyById.get(p.selection.bodyId) : null;
   const body = selected?.rootPlanetId === parent.id ? selected : parent;
   const details = planetCardPresentation(body);
-  const elapsed = formatShortAge(body.sinceMs, p.nowMs, body.sinceSource);
+  const elapsed = formatShortAge(body.sinceMs, p.nowMs, body.sinceSource) ?? '–';
   const status = STATUS_PRESENTATION[body.status];
-  const lastKnown = isHostUnavailable(body, p.index);
-  const summary = p.index.helperSummaryByBody.get(parent.id);
-  const moons = summary?.total ?? 0;
+  const lastKnown = isHostUnavailable(body, index);
+  const summary = index.helperSummaryByBody.get(parent.id);
   const requests =
-    summary?.blocked.filter((m) => m.id !== body.id && !isHostUnavailable(m, p.index)) ?? [];
-  const failure = moons
-    ? p.index.attention.failed.find(
+    summary?.blocked.filter((m) => m.id !== body.id && !isHostUnavailable(m, index)) ?? [];
+  const failure = summary?.total
+    ? index.attention.failed.find(
         (m) =>
           m.rootPlanetId === parent.id &&
           m.id !== body.id &&
           m.id !== parent.id &&
-          !isHostUnavailable(m, p.index),
+          !isHostUnavailable(m, index),
       )
     : undefined;
-  const waiting = requests[0] ?? failure;
-  const alertText =
-    requests.length > 1
+  const ownRequest = body.status === 'blocked' && !lastKnown;
+  const waiting = ownRequest
+    ? undefined
+    : (requests[0] ?? (body.status === 'error' ? undefined : failure));
+  const task = formatPlanetCardTask(body);
+  const context = hasReportedContext([body]) && p.snapshot.usage !== 'off';
+  const heading = body === parent ? name : `☾ ${details.heading}`;
+  const state = `${status.glyph} ${status.label}${lastKnown ? ' · Last known' : ''}`;
+  const alert = waiting
+    ? requests.length > 1
       ? `! ${requests.length} helpers ask`
       : requests.length
-        ? `! ${waiting?.label} asks`
-        : `× ${failure?.label} failed`;
-  const task = formatPlanetCardTask(body);
-  const content = v_flex()
+        ? `! ${waiting.label} asks`
+        : `× ${waiting.label} failed`
+    : null;
+  root.tooltip(
+    [
+      heading,
+      body === parent ? null : `↰ ${name}`,
+      details.subtitle,
+      details.modelLine,
+      `${state} · ${elapsed}`,
+      alert,
+      task.text,
+      summary?.total ? formatCountNoun(summary.total, 'moon', 'moons') : null,
+      context && body.contextUsed !== null
+        ? [
+            'CTX',
+            formatTokens(body.contextUsed),
+            body.contextCapacity === null ? null : `/ ${formatTokens(body.contextCapacity)}`,
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : null,
+      p.snapshot.usage === 'off' ? null : usageText(body).tip,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  );
+  const helpers = (index.moonsByParent.get(parent.id) ?? []).slice(0, 4);
+  const diameter = Math.round(52 * z * Math.min(1, modelScale(parent)));
+  // Only the stack on the right owns helper input.
+  const disk = p.planet(parent, diameter, helpers);
+  const content = h_flex()
     .size_full()
     .items_center()
-    .justify_between()
-    .px(Math.round(SPACE.s10 * z))
-    .py(Math.round(SPACE.s8 * z));
-  const ownRequest = body.status === 'blocked' && !lastKnown;
-  const heading = body === parent ? name : `☾ ${details.heading}`;
-  if (z >= 0.29 || ownRequest || waiting)
-    content.child(
+    .pr(SPACE.s4)
+    .child(
+      h_flex()
+        .w(68 * z)
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .child(disk),
+    );
+  const info = v_flex()
+    .min_w(SPACE.s0)
+    .flex_1()
+    .justify_center()
+    .py(SPACE.s6 * z);
+  const line = Math.max(10, 14 * z);
+  const header = h_flex()
+    .gap(SPACE.s2)
+    .w_full()
+    .items_center()
+    .child(
       div()
-        .max_w_full()
+        .flex_1()
+        .min_w(SPACE.s0)
         .truncate()
         .text_color(ownRequest ? t.attentionBeacon : t.text)
-        .text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.titleXs * z))
-        .child(ownRequest && z < 0.55 ? `! ${heading}` : heading),
+        .text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.bodyLg * z))
+        .line_height(`${line}px`)
+        .child(heading),
     );
-  if (body !== parent && z < 0.8)
-    content.child(
-      div().max_w_full().truncate().text_color(t.cyan).text_size(TEXT_SIZE.mini).child(`↰ ${name}`),
-    );
-  if (waiting && z < 0.74) {
-    const id = `tree-mini-${waiting.id}`;
-    content.child(
-      onPressClick(
-        div()
-          .id(id)
-          .w_full()
-          .truncate()
-          .text_center()
-          .text_color(requests.length ? t.attentionBeacon : t.error)
-          .bg(t.dialogPlate)
-          .text_size(z < 0.45 ? TEXT_SIZE.mini : TEXT_SIZE.caption)
-          .tooltip(alertText)
-          .child(
-            z < 0.45 && requests.length <= 1
-              ? `${requests.length ? '!' : '×'} ${waiting.label}`
-              : alertText,
-          ),
-        id,
-        (_, cx) => {
-          if (!p.camera.dragged) p.select({ kind: 'body', bodyId: waiting.id }, cx);
-        },
-      ),
-    );
-  }
-  if (z >= 0.8)
-    content.child(
-      div()
-        .max_w_full()
-        .truncate()
-        .text_color(t.textMuted)
-        .text_size(TEXT_SIZE.caption * Math.max(z, 0.9))
-        .child(body === parent ? (details.modelLine ?? details.subtitle) : `↰ ${name}`),
-    );
-  content.child(family(p, parent, body, z));
-  if (z >= 0.55)
-    content.child(
-      h_flex()
-        .w_full()
-        .items_center()
-        .justify_between()
-        .text_size(TEXT_SIZE.body * Math.max(z, 0.85))
-        .child(
-          div()
-            .truncate()
-            .text_color(lastKnown ? t.textMuted : toneColor(t, status.tone))
-            .child(`${status.glyph} ${status.label}${lastKnown ? ' · Last known' : ''}`),
-        )
-        .child(
-          div()
-            .text_color(t.textMuted)
-            .child(elapsed ?? '–'),
-        ),
-    );
-  if (z >= 0.74) {
-    content.child(contextMeter(t, body.contextUsed, body.contextCapacity, true, p.snapshot.usage));
-    content.child(
-      div()
-        .w_full()
-        .text_size(TEXT_SIZE.compact * Math.max(z, 0.9))
-        .truncate()
-        .text_color(task.quiet ? t.textMuted : t.text)
-        .id(`tree-task-${body.id}`)
-        .tooltip(task.text)
-        .child(task.text),
-    );
-    const footer = h_flex()
-      .w_full()
-      .items_center()
-      .justify_between()
-      .text_size(TEXT_SIZE.caption)
-      .text_color(t.textMuted)
-      .child(
-        waiting
-          ? button(t, {
-              id: `tree-request-${waiting.id}`,
-              label: alertText,
-              tooltip: alertText,
-              size: 'xs',
-              tone: requests.length ? 'attention' : 'danger',
-              onClick: (cx) => {
-                if (!p.camera.dragged) p.select({ kind: 'body', bodyId: waiting.id }, cx);
-              },
-            })
-          : div()
-              .truncate()
-              .child(
-                [
-                  body.rates ? usageText(body).compact : null,
-                  moons ? formatCountNoun(moons, 'moon', 'moons') : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · '),
-              ),
-      );
+  if (z >= 0.8) {
+    header.child(viewSlot(p, node, actions));
     const available = p.canPeek(body) && !lastKnown;
     const hint = available
       ? 'Look at terminal (read only)'
@@ -306,73 +367,126 @@ function planet(p: SpatialProps, parent: Body, z: number, name: string) {
         : body.paneId === null
           ? 'No attached terminal pane'
           : 'Available for connected Live terminals';
-    footer.child(
+    header.child(
       button(t, {
         id: `tree-peek-${body.id}`,
-        label: 'Peek',
+        ...(z >= 1 ? { label: 'Peek' } : { icon: ICONS.peek }),
         size: 'xs',
-        icon: ICONS.peek,
         tooltip: hint,
         disabled: !available,
         onClick: (cx) => {
           if (!p.camera.dragged) p.peek(body, cx);
         },
-      }),
+      })
+        .px(SPACE.s2)
+        .h(24)
+        .flex_none()
+        .accessibility_label('Peek'),
     );
-    content.child(footer);
   }
-  return content;
-}
-
-/** Hold the primary body in a fixed slot. Helpers have stationary hit areas even
- * while their surfaces turn. A selected helper lends the tile its readouts. */
-function family(p: SpatialProps, parent: Body, selected: Body, z: number) {
-  const slot = 120 * z;
-  const frame = h_flex()
-    .relative()
+  info.child(header).child(
+    h_flex()
+      .w_full()
+      .items_center()
+      .justify_between()
+      .text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.body * z))
+      .line_height(`${line}px`)
+      .child(
+        div()
+          .truncate()
+          .text_color(lastKnown ? t.textMuted : toneColor(t, status.tone))
+          .child(state),
+      )
+      .child(div().flex_none().text_color(t.textMuted).child(elapsed)),
+  );
+  const message = div()
     .w_full()
-    .h(slot)
-    .flex_none()
-    .justify_center()
-    .items_center()
-    .child(p.planet(parent, Math.max(1, Math.round(80 * modelScale(parent) * z))));
-  if (z < 0.68) return frame;
-  const helpers = p.index.moonsByParent.get(parent.id) ?? [];
-  const count = Math.min(helpers.length, 4);
-  const side = Math.round(29 * z);
-  for (let i = 0; i < count; i++) {
-    const moon = helpers[i];
-    if (!moon) continue;
-    const info = STATUS_PRESENTATION[moon.status];
-    const label = `${moon.label} · ${info.label}`;
-    frame.child(
+    .truncate()
+    .line_height(`${line}px`)
+    .text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.compact * z));
+  if (waiting && alert) {
+    const id = z < 0.74 ? `tree-mini-${waiting.id}` : `tree-request-${waiting.id}`;
+    info.child(
       onPressClick(
-        h_flex()
-          .absolute()
-          .right(SPACE.s0)
-          .top((slot - count * side) / 2 + i * side)
-          .size(side)
-          .justify_center()
-          .items_center()
-          .id(`tree-moon-${moon.id}`)
-          .accessibility_label(label)
-          .tooltip(label)
-          .border(RULE.hairline)
-          .border_color(
-            selected === moon
-              ? p.t.cyan
-              : moon.status === 'blocked' && !isHostUnavailable(moon, p.index)
-                ? p.t.attentionBeacon
-                : p.t.hairline,
-          )
-          .cursor_pointer()
-          .hover((el) => el.bg(p.t.hoverBg).border_color(p.t.cyanMuted)),
-        `tree-moon-${moon.id}`,
+        message
+          .id(id)
+          .text_color(requests.length ? t.attentionBeacon : t.error)
+          .tooltip([alert, formatPlanetCardTask(waiting).text].join('\n'))
+          .child(alert),
+        id,
         (_, cx) => {
-          if (!p.camera.dragged) p.select({ kind: 'body', bodyId: moon.id }, cx);
+          if (!p.camera.dragged) p.select({ kind: 'body', bodyId: waiting.id }, cx);
         },
-      ).child(p.planet(moon, Math.round(17 * modelScale(moon) * z))),
+      ),
     );
+  } else
+    info.child(
+      message
+        .id(`tree-task-${body.id}`)
+        .text_color(task.quiet ? t.textMuted : t.text)
+        .tooltip(task.text)
+        .child(task.text),
+    );
+  if (context) {
+    if (z >= 0.95)
+      info.child(
+        contextMeter(t, body.contextUsed, body.contextCapacity, true, p.snapshot.usage).line_height(
+          '12px',
+        ),
+      );
+    else {
+      const share = contextShare(body);
+      const band = contextBand(body.contextUsed, body.contextCapacity);
+      info.child(
+        segmentedProgress(t, {
+          segments: 6,
+          size: 'sm',
+          known: share !== null,
+          filled: Math.round(6 * (share ?? 0)),
+          tone: band === 'full' ? 'full' : band === 'warm' ? 'cyan' : 'success',
+        }),
+      );
+    }
   }
-  return frame;
+  content.child(info);
+  if (z < 0.8) content.child(viewSlot(p, node, actions));
+  if (helpers.length) {
+    const side = Math.floor(Math.min(25 * z, (node.h * z - 8) / helpers.length));
+    const moons = v_flex()
+      .w(25 * z)
+      .ml(SPACE.s6 * z)
+      .flex_none()
+      .items_center();
+    for (const moon of helpers) {
+      const id = `tree-moon-${moon.id}`;
+      const label = `${moon.label} · ${STATUS_PRESENTATION[moon.status].label}`;
+      moons.child(
+        onPressClick(
+          h_flex()
+            .id(id)
+            .size(side)
+            .items_center()
+            .justify_center()
+            .accessibility_label(label)
+            .tooltip(label)
+            .border(RULE.hairline)
+            .border_color(
+              body === moon
+                ? t.cyan
+                : moon.status === 'blocked' && !isHostUnavailable(moon, index)
+                  ? t.attentionBeacon
+                  : t.hairline,
+            )
+            .hover((el) => el.bg(t.hoverBg).border_color(t.cyanMuted))
+            .child(p.planet(moon, Math.round(side * 0.72))),
+          id,
+          (_, cx) => {
+            if (!p.camera.dragged) p.select({ kind: 'body', bodyId: moon.id }, cx);
+          },
+        ),
+      );
+    }
+    content.child(moons);
+  }
+  root.child(content);
 }

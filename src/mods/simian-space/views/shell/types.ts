@@ -38,6 +38,7 @@ export interface ShellProps {
   snapshot: SimianSpaceSnapshot;
   index: SnapshotIndex;
   tab: TopTab;
+  systemFromTree?: boolean;
   scale: UniverseScale;
   scan: ScanMode;
   machineId: string | null;

@@ -72,6 +72,17 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
   const body: NativeElement[] = [
     ...(props.pictures ? [bodySystem(props, planet, parent, moons, props.pictures)] : []),
     renderStatusSection(props, planet),
+    ...(props.fromTree && index.systemById.has(planet.systemId)
+      ? [
+          button(t, {
+            id: 'insp-open-system',
+            label: 'Open system',
+            icon: ICONS.focus,
+            size: 'sm',
+            onClick: (cx) => props.handlers.onZoomSystem(planet.systemId, cx),
+          }),
+        ]
+      : []),
     ...(props.flow ? [props.flow(planet)] : []),
     separator(t),
     renderIdentitySection(props, planet, measurements),

@@ -208,6 +208,140 @@ describe('SimianSpace main.ts integration behavior', () => {
     }
   });
 
+  test('a second press after the inspector opens waits for release and cancels on drag', () => {
+    herdrMock.props = () => ({ demo: true });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      findById(view.render(), 'nav-tree')?.onClick?.({ click_count: 1 }, cx);
+      const point = { position: { x: 600, y: 400 } };
+      for (const drag of [true, false]) {
+        const first = view.render();
+        first.mouseDown.get('left')?.(point, cx);
+        findById(first, 'tree-body-planet-arch')?.onClick?.({ click_count: 1 }, cx);
+        const second = view.render();
+        expect(findById(second, 'insp-open-system')).not.toBeNull();
+        second.mouseDown.get('left')?.(point, cx);
+        expect(findById(view.render(), 'system-tree')).toBeNull();
+        const move = lastCallArg(second, 'on_window_mouse_move');
+        const release = second.calls.find((c) => c.method === 'on_window_mouse_up')?.args[1];
+        if (typeof move !== 'function' || typeof release !== 'function')
+          throw new Error('Missing gesture');
+        if (drag) move({ position: { x: 630, y: 400 } }, cx);
+        release(point, cx);
+        expect(!!findById(view.render(), 'system-tree')).toBe(!drag);
+      }
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('opening the inspector pans both columns together just enough to expose the far card', () => {
+    herdrMock.props = () => ({ demo: true });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      view.render().onSizeChange?.({ width: 1440, height: 1180 }, cx);
+      findById(view.render(), 'nav-tree')?.onClick?.({ click_count: 1 }, cx);
+      const pair = () => {
+        const scene = view.render();
+        const rect = (id: string) => {
+          const node = findById(scene, `tree-body-planet-${id}`);
+          if (!node) throw new Error('Expected both columns');
+          return {
+            x: Number(lastCallArg(node, 'left')),
+            y: Number(lastCallArg(node, 'top')),
+            width: Number(lastCallArg(node, 'w')),
+            click: node.onClick,
+          };
+        };
+        return { near: rect('arch'), far: rect('design') };
+      };
+      const before = pair();
+      before.far.click?.({ click_count: 1 }, cx);
+      const after = pair();
+      const shift = after.far.x - before.far.x;
+      expect(shift).toBeLessThan(0);
+      expect(after.near.x - before.near.x).toBe(shift);
+      expect(after.far.y).toBe(before.far.y);
+      expect(after.near.y).toBe(before.near.y);
+      expect(after.far.width).toBe(before.far.width);
+      expect(after.far.x + after.far.width).toBe(1440 - 232 - 372 - 16);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('System returns to the folded and zoomed Tree, including the inspector and double-click route', () => {
+    herdrMock.props = () => ({ demo: true });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const click = (id: string, count = 1) => {
+        const action = findById(view.render(), id)?.onClick;
+        if (!action) throw new Error(`Expected a clickable ${id}`);
+        action({ click_count: count }, cx);
+      };
+      const system = 'tree-system-sys-nav';
+      const agent = 'tree-body-planet-arch';
+      const pose = () => {
+        const root = view.render();
+        const card = findById(root, system);
+        if (!card) throw new Error('Missing Tree');
+        return ['left', 'top', 'w', 'h'].map((key) => lastCallArg(card, key));
+      };
+      view.render().onSizeChange?.({ width: 1440, height: 1180 }, cx);
+      click('toggle-reduced-motion');
+      click('nav-tree');
+      click('spatial-out');
+      click(`${system}-fold`);
+      const before = pose();
+      const folded = findById(view.render(), system);
+      const hover = folded && lastCallArg(folded, 'on_hover');
+      if (typeof hover !== 'function') throw new Error('Missing hover');
+      hover(true, cx);
+      expect(findById(view.render(), `${system}-view`)).not.toBeNull();
+      click(system);
+      expect(findById(view.render(), 'system-tree')).not.toBeNull();
+      expect(findById(view.render(), 'system-universe')).not.toBeNull();
+      expect(findById(view.render(), 'tree-trail')).toBeNull();
+      click('top-back');
+      expect(pose()).toEqual(before);
+      expect(findById(view.render(), `${system}-view`)).toBeNull();
+      expect(findById(view.render(), `${system}-preview`)).not.toBeNull();
+      click(`${system}-fold`);
+      const positions = () => {
+        const scene = view.render();
+        return [agent, 'tree-body-planet-design'].map((id) => {
+          const card = findById(scene, id);
+          if (!card) throw new Error('Missing agent');
+          return ['left', 'top', 'w', 'h'].map((key) => Number(lastCallArg(card, key)));
+        });
+      };
+      const [first, second] = positions();
+      if (!(first && second)) throw new Error('Missing pair');
+      expect(first[0]).not.toBe(second[0]);
+      click(agent);
+      expect(positions()).toEqual([first, second]);
+      const inspected = pose();
+      click('insp-open-system');
+      expect(findById(view.render(), 'insp-zoom-planet')).not.toBeNull();
+      click('system-tree');
+      expect(pose()).toEqual(inspected);
+      expect(findById(view.render(), 'insp-open-system')).not.toBeNull();
+      click(agent, 2);
+      expect(findById(view.render(), 'system-tree')).not.toBeNull();
+      expect(findById(view.render(), 'insp-zoom-planet')).not.toBeNull();
+      click('system-universe');
+      expect(findById(view.render(), 'spatial-atlas')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
   test('Tree and Universe are separate rail destinations and preserve the selected agent in both directions', () => {
     herdrMock.props = () => ({ demo: true });
     const timers: ((cx: unknown) => void)[] = [];
