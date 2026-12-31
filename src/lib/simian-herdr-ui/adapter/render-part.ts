@@ -179,10 +179,28 @@ export const KIT_ROLE_TO_GPUI_ROLE: Readonly<Record<KitRole, GpuiRole | null>> =
 const SPACE_ONLY_PRESS_ROLES: ReadonlySet<string> = new Set(['switch', 'checkbox', 'radio']);
 const SUPPRESSED_KEYBOARD_CLICKS = new Set<string>();
 const KEYBOARD_CLICK_SUPPRESS_MS = 150;
+const HOSTS_WITH_FOCUS_ACTIVITY = new WeakSet<KitHost>();
 
 /** Clears pending keyboard-activation click guards before synthetic unit-test clicks. */
 export function clearSuppressedKeyboardClicks(): void {
   SUPPRESSED_KEYBOARD_CLICKS.clear();
+}
+
+/** Records that live keyboard or pointer focus has been placed on `host`, superseding static showcase `focused` props. */
+export function markHostFocusActivity(host: KitHost | undefined): void {
+  if (host !== undefined) {
+    HOSTS_WITH_FOCUS_ACTIVITY.add(host);
+  }
+}
+
+/** Returns true when `host` currently holds focus or has already received live focus activity. */
+export function hasHostFocusActivity(host: KitHost | undefined): boolean {
+  if (host === undefined) return false;
+  if (host.hasFocusedPart()) {
+    HOSTS_WITH_FOCUS_ACTIVITY.add(host);
+    return true;
+  }
+  return HOSTS_WITH_FOCUS_ACTIVITY.has(host);
 }
 
 /**
@@ -292,10 +310,18 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
 
   const partAddress = hasAnyEvents ? formatPartAddress(part.instanceId, part.slot, part.key) : '';
 
-  const isFocused =
-    options.focused === true ||
-    stateRecord.focused === true ||
-    (isFocusable && env.host !== undefined ? env.host.isPartFocused(partAddress) : false);
+  const isKeyboardFocusable =
+    part.focusMode === 'tab-stop' || part.focusMode === 'roving' || part.focusMode === 'native';
+  const hostHasLiveFocus = hasHostFocusActivity(env.host);
+  const isFocused = hostHasLiveFocus
+    ? isKeyboardFocusable
+      ? env.host?.isPartFocused(partAddress) === true
+      : part.focusMode === 'active-descendant'
+        ? options.focused === true || stateRecord.focused === true
+        : options.focused === true
+    : options.focused === true ||
+      stateRecord.focused === true ||
+      (isFocusable && env.host !== undefined ? env.host.isPartFocused(partAddress) : false);
 
   let registeredTabStopAddress: string | null = null;
   const resolvedTabOrder =
@@ -651,6 +677,7 @@ function wirePartEvents(
       SUPPRESSED_KEYBOARD_CLICKS.clear();
       cx.stop_propagation();
       if (part.focusMode !== undefined) {
+        markHostFocusActivity(host);
         host?.focusPart(partAddress, cx);
         part.onFocus?.();
       }
@@ -688,6 +715,7 @@ function wirePartEvents(
       if (!kitEv.isPropagationStopped() && part.hasPress && shouldPressOnKey(part.role, keyEv)) {
         cx.stop_propagation();
         if (keyEv.is_held !== true) {
+          markHostFocusActivity(host);
           host?.focusPart(partAddress, cx);
           host?.recordInteraction(partAddress, 'keyboard');
           activated = true;
@@ -703,6 +731,7 @@ function wirePartEvents(
       const nextFocusedKey = readInstanceFocusedKey(instance);
       if (nextFocusedKey !== null && nextFocusedKey !== prevFocusedKey) {
         const movedAddress = formatPartAddress(part.instanceId, part.slot, nextFocusedKey);
+        markHostFocusActivity(host);
         host?.focusPart(movedAddress, cx);
         host?.recordInteraction(movedAddress, 'keyboard');
       }

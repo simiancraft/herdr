@@ -19,7 +19,11 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { createHostedSelectionSource, renderHostedInputEditor } from '../../adapter/text-host.ts';
+import {
+  createHostedSelectionSource,
+  isHostedEditorFocused,
+  renderHostedInputEditor,
+} from '../../adapter/text-host.ts';
 import {
   createTextEntry,
   initialTextEntryState,
@@ -379,7 +383,7 @@ export const commandPrimitive = definePrimitive({
         role: 'button',
         focus: 'tab-stop',
         present: (s) => s.value.length > 0 && !s.disabled && !s.readOnly,
-        state: projectRootState,
+        state: (s) => ({ ...projectRootState(s), focused: false }),
         attrs: (s) => ({ 'aria-label': s.clearLabel }),
         press: ({ api }, ev) => {
           api.clear(ev?.source ?? 'pointer');
@@ -515,11 +519,7 @@ export function renderCommand(
     ext,
   );
   const s = instance.getState();
-  const isFocused =
-    !s.disabled &&
-    (focused === true ||
-      (env.host?.isPartFocused(inputAddr) ?? false) ||
-      ((env.host?.focusedPartAddress() ?? null) === null && s.focused));
+  const isFocused = isHostedEditorFocused(env.host, inputAddr, s.disabled, s.focused, focused);
   const paint = (
     part: RenderPartOptions['part'],
     extra?: Omit<RenderPartOptions, 'instance' | 'part' | 'context' | 'density'>,

@@ -18,7 +18,11 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { createHostedSelectionSource, renderHostedInputEditor } from '../../adapter/text-host.ts';
+import {
+  createHostedSelectionSource,
+  isHostedEditorFocused,
+  renderHostedInputEditor,
+} from '../../adapter/text-host.ts';
 import {
   createTextEntry,
   initialTextEntryState,
@@ -177,7 +181,7 @@ export const passwordInputPrimitive = definePrimitive({
       role: 'button',
       focus: 'tab-stop',
       present: (s) => s.revealable,
-      state: partState,
+      state: (s) => ({ ...partState(s), focused: false }),
       attrs: (s) => ({
         'aria-pressed': isRevealedState(s) ? 'true' : 'false',
         'aria-label': isRevealedState(s) ? 'Hide password' : 'Show password',
@@ -236,8 +240,7 @@ export function renderPasswordInput(
   );
   const s = instance.getState();
   const revealed = isRevealedState(s);
-  const isFocused =
-    !s.disabled && (opts.focused === true || s.focused || (env.host?.isPartFocused(addr) ?? false));
+  const isFocused = isHostedEditorFocused(env.host, addr, s.disabled, s.focused, opts.focused);
   const partEl = (part: RenderPartOptions['part'], extra?: PartExtra) =>
     renderPart({ instance, context, tone: opts.tone, density: opts.density, part, ...extra });
   const surface = renderHostedInputEditor({

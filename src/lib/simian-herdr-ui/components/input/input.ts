@@ -18,7 +18,11 @@ import {
   renderSlotPendingMark,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { createHostedSelectionSource, renderHostedInputEditor } from '../../adapter/text-host.ts';
+import {
+  createHostedSelectionSource,
+  isHostedEditorFocused,
+  renderHostedInputEditor,
+} from '../../adapter/text-host.ts';
 import {
   createTextEntry,
   initialTextEntryState,
@@ -143,7 +147,7 @@ export const inputPrimitive = definePrimitive({
       role: 'button',
       focus: 'tab-stop',
       present: (s) => s.clearable && s.value.length > 0 && !s.disabled && !s.readOnly,
-      state: projectPartState,
+      state: (s) => ({ ...projectPartState(s), focused: false }),
       attrs: (s) => ({ 'aria-label': s.clearLabel }),
       press: ({ api }, ev) => api.clear(ev?.source ?? 'pointer'),
     }),
@@ -204,8 +208,7 @@ export function renderInput(
     opts.instance,
   );
   const s = instance.getState();
-  const isFocused =
-    !s.disabled && (opts.focused === true || s.focused || (env.host?.isPartFocused(addr) ?? false));
+  const isFocused = isHostedEditorFocused(env.host, addr, s.disabled, s.focused, opts.focused);
   const shared = { instance, context, tone: opts.tone, density: opts.density };
   const surface = renderHostedInputEditor({
     id: `${opts.id}-surface`,

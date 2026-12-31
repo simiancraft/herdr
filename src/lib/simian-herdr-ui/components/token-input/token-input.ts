@@ -18,7 +18,7 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { renderHostedInputEditor } from '../../adapter/text-host.ts';
+import { isHostedEditorFocused, renderHostedInputEditor } from '../../adapter/text-host.ts';
 import {
   type BaseSlotProps,
   definePrimitive,
@@ -406,7 +406,7 @@ export const tokenInputPrimitive = definePrimitive({
       role: 'button',
       focus: 'tab-stop',
       present: (s) => s.clearable && s.tokens.length > 0 && !s.disabled && !s.readOnly,
-      state: projectState,
+      state: (s) => ({ ...projectState(s), focused: false }),
       attrs: () => ({ 'aria-label': 'Clear all tokens' }),
       press: ({ api }, event) => {
         api.clear({ reason: 'clear', source: event?.source ?? 'pointer' });
@@ -461,9 +461,7 @@ export function renderTokenInput(
     explicitInstance,
   );
   const s = instance.getState();
-  const isFocused =
-    !s.disabled &&
-    (focused === true || s.focused || (env.host?.isPartFocused(editorAddr) ?? false));
+  const isFocused = isHostedEditorFocused(env.host, editorAddr, s.disabled, s.focused, focused);
   const shared = { instance, context, tone, density };
 
   const itemEls = s.tokens.map((tok, index) =>

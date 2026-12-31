@@ -8,8 +8,11 @@ const { KIT_CATALOGUE, KIT_CATALOGUE_BY_ID } = await import(
   '../../../src/lib/simian-herdr-ui/catalogue.ts'
 );
 const { defineSkin } = await import('../../../src/lib/simian-herdr-ui/skins/contract.ts');
+const { SIMIAN_SPACE_SKIN } = await import(
+  '../../../src/lib/simian-herdr-ui/skins/simian-space/skin.ts'
+);
 const { renderKitchenSink } = await import('../../../src/lib/simian-herdr-ui/kitchen-sink.ts');
-const { collectNodeText, findDuplicateIds, findNodeById } = await import(
+const { collectNodeText, findAllNodes, findDuplicateIds, findNodeById } = await import(
   '../../../src/lib/simian-herdr-ui/testing/tree.ts'
 );
 
@@ -233,5 +236,68 @@ describe('catalogue & kitchen-sink', () => {
     ]) {
       expect(exercisedComponents.has(required)).toBe(true);
     }
+  });
+
+  test('after focus moves across any entry in KIT_CATALOGUE, exactly one part shows a focus outline', () => {
+    const cx = makeFakeContext();
+    const multiViolations: string[] = [];
+    const zeroOnTextFields: string[] = [];
+    const textFieldEntryIds = new Set([
+      'input',
+      'textarea',
+      'search',
+      'password-input',
+      'combobox',
+      'command',
+      'autocomplete',
+    ]);
+    const skins = [
+      { name: 'neutral', skin: undefined },
+      { name: 'simian-space', skin: SIMIAN_SPACE_SKIN },
+    ] as const;
+
+    for (const { name: skinName, skin } of skins) {
+      for (const entry of KIT_CATALOGUE) {
+        const view = mountKit(
+          (ctx) => {
+            ctx.host?.beginTabOrderPass();
+            return div()
+              .id(`entry-wrap-${entry.id}`)
+              .children(entry.scenes.map((scene) => scene.render(ctx)));
+          },
+          skin !== undefined ? { skin } : undefined,
+        );
+        try {
+          let moved = view.host.focusBoundary('first', cx as never);
+          let steps = 0;
+          while (moved && steps < 60) {
+            steps += 1;
+            const tree = view.rerender();
+            const rings = findAllNodes(tree)
+              .filter((n) => n.idName?.endsWith('-focus-ring') === true)
+              .map((n) => n.idName as string);
+            if (rings.length > 1) {
+              multiViolations.push(
+                `${skinName}/${entry.id}@${view.host.focusedPartAddress()}: [${rings.join(', ')}]`,
+              );
+              break;
+            }
+            if (rings.length === 0 && textFieldEntryIds.has(entry.id)) {
+              const addr = view.host.focusedPartAddress();
+              const isDisabledStop = addr?.includes('disabled') === true;
+              if (!isDisabledStop) {
+                zeroOnTextFields.push(`${skinName}/${entry.id}@${addr}`);
+              }
+            }
+            moved = view.host.moveFocus('next', cx as never) === 'moved';
+          }
+        } finally {
+          view.dispose();
+        }
+      }
+    }
+
+    expect(multiViolations).toEqual([]);
+    expect(zeroOnTextFields).toEqual([]);
   });
 });

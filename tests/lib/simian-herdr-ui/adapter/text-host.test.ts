@@ -26,8 +26,17 @@ const { renderAutocomplete } = await import(
 const { renderCombobox } = await import(
   '../../../../src/lib/simian-herdr-ui/components/combobox/combobox.ts'
 );
+const { COMBOBOX_CATALOGUE_ENTRY } = await import(
+  '../../../../src/lib/simian-herdr-ui/components/combobox/scene.ts'
+);
+const { INPUT_CATALOGUE_ENTRY } = await import(
+  '../../../../src/lib/simian-herdr-ui/components/input/scene.ts'
+);
+const { TEXTAREA_CATALOGUE_ENTRY } = await import(
+  '../../../../src/lib/simian-herdr-ui/components/textarea/scene.ts'
+);
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
-const { collectNodeText, findAllNodes, findNodeById } = await import(
+const { collectNodeText, findAllNodes, findNodeById, readLastCallArg } = await import(
   '../../../../src/lib/simian-herdr-ui/testing/tree.ts'
 );
 
@@ -510,6 +519,109 @@ describe('adapter/text-host & KitHost retained text states', () => {
       expect(stopped).toBe(false);
       const nativeState = inputMock.created[inputMock.created.length - 1];
       expect(nativeState?.value()).toBe('Orbital');
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('clicking through Input fields keeps exactly one focus outline and clears showcase focused state', () => {
+    const scene = INPUT_CATALOGUE_ENTRY.scenes[0];
+    expect(scene).toBeDefined();
+    if (scene === undefined) return;
+    const view = mountKit((ctx) => {
+      ctx.host?.beginTabOrderPass();
+      return scene.render(ctx);
+    });
+    const cx = makeFakeContext();
+    const listRings = () =>
+      findAllNodes(view.root())
+        .filter((n) => n.idName?.endsWith('-focus-ring') === true)
+        .map((n) => n.idName);
+    try {
+      // Showcase example starts with its static focused outline.
+      expect(listRings()).toEqual(['sink-input-caret-field-focus-ring']);
+
+      // Click field 1 -> only field 1 outlined.
+      const f1 = findNodeById(view.root(), 'sink-input-caret-surface');
+      (f1 as unknown as MouseDownNode).mouseDown.get('left')?.({}, cx);
+      view.rerender();
+      expect(listRings()).toEqual(['sink-input-caret-field-focus-ring']);
+
+      // Click field 2 -> field 1 loses its showcase outline; only field 2 outlined.
+      const f2 = findNodeById(view.root(), 'sink-input-selection-surface');
+      (f2 as unknown as MouseDownNode).mouseDown.get('left')?.({}, cx);
+      view.rerender();
+      expect(listRings()).toEqual(['sink-input-selection-field-focus-ring']);
+
+      // Click field 3 -> field 2 loses its outline; only field 3 outlined.
+      const f3 = findNodeById(view.root(), 'sink-input-placeholder-surface');
+      (f3 as unknown as MouseDownNode).mouseDown.get('left')?.({}, cx);
+      view.rerender();
+      expect(listRings()).toEqual(['sink-input-placeholder-field-focus-ring']);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('multiline Textarea preview stacks newline-separated lines vertically under one another before click', () => {
+    const scene = TEXTAREA_CATALOGUE_ENTRY.scenes[0];
+    expect(scene).toBeDefined();
+    if (scene === undefined) return;
+    const view = mountKit((ctx) => scene.render(ctx));
+    try {
+      const preview = findNodeById(view.root(), 'sink-textarea-caret-hosted');
+      expect(preview).not.toBeNull();
+      expect(preview?.kind).toBe('v_flex');
+      expect(preview?.childNodes.length).toBe(2);
+      expect(collectNodeText(preview?.childNodes[0] as never)).toEqual(['First line of notes']);
+      expect(
+        findNodeById(preview?.childNodes[0] as never, 'sink-textarea-caret-hosted-caret'),
+      ).not.toBeNull();
+      expect(collectNodeText(preview?.childNodes[1] as never)).toEqual([
+        'Second line ready for input',
+      ]);
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('clicking Combobox query input preserves "rel" and open popup even when surface on_mouse_down_out fires first', () => {
+    const scene = COMBOBOX_CATALOGUE_ENTRY.scenes[0];
+    expect(scene).toBeDefined();
+    if (scene === undefined) return;
+    const view = mountKit((ctx) => {
+      ctx.host?.beginTabOrderPass();
+      return scene.render(ctx);
+    });
+    const cx = makeFakeContext();
+    try {
+      const surface = findNodeById(view.root(), 'sink-combobox-filtered-surface');
+      const editor = findNodeById(view.root(), 'sink-combobox-filtered-input');
+      expect(surface).not.toBeNull();
+      expect(editor).not.toBeNull();
+      const outHandler =
+        surface !== null
+          ? (readLastCallArg(surface, 'on_mouse_down_out') as
+              | ((ev: unknown, cx: unknown) => void)
+              | undefined)
+          : undefined;
+      expect(typeof outHandler).toBe('function');
+
+      // Mirror real GPUI event order: surface on_mouse_down_out fires right before trigger on_mouse_down.
+      outHandler?.({}, cx);
+      (editor as unknown as MouseDownNode).mouseDown.get('left')?.({}, cx);
+      view.rerender();
+
+      const nativeState = inputMock.created[inputMock.created.length - 1];
+      expect(nativeState).toBeDefined();
+      expect(nativeState?.value()).toBe('rel');
+      expect(findNodeById(view.root(), 'sink-combobox-filtered-surface')).not.toBeNull();
+
+      // Typing "a" appends to "rel" -> "rela" instead of leaving "a".
+      nativeState?.replace('a');
+      nativeState?.emit('change', {}, cx);
+      view.rerender();
+      expect(nativeState?.value()).toBe('rela');
     } finally {
       view.dispose();
     }

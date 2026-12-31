@@ -19,7 +19,11 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { createHostedSelectionSource, renderHostedInputEditor } from '../../adapter/text-host.ts';
+import {
+  createHostedSelectionSource,
+  isHostedEditorFocused,
+  renderHostedInputEditor,
+} from '../../adapter/text-host.ts';
 import {
   createPopup,
   initialPopupState,
@@ -82,6 +86,8 @@ interface AutocompleteApi
   readonly submit: (source?: ChangeSource) => boolean;
   readonly handleKeyDown: (event: KitKeyEvent) => boolean;
   readonly handleSurfaceKeyDown: (event: KitKeyEvent) => boolean;
+  readonly preservePopupOnTriggerPress: () => void;
+  readonly clearPendingOutsidePress: () => void;
 }
 
 export type AutocompleteController = ControllerHandle<AutocompleteApi>;
@@ -355,6 +361,8 @@ export const autocompletePrimitive = definePrimitive({
       return handled;
     };
 
+    let pendingOutsideRestore: { readonly highlightedId: string | null } | null = null;
+
     return {
       ...textEntry,
       clear,
@@ -362,9 +370,21 @@ export const autocompletePrimitive = definePrimitive({
       openPopup: popup.openPopup,
       closePopup: popup.closePopup,
       handleOutsidePress: () => {
+        const prevHighlight = context.store.get().highlightedId;
+        const wasOpen = popup.isOpen();
         const closed = popup.handleOutsidePress();
         if (closed) setHighlightedId(null);
+        pendingOutsideRestore = closed && wasOpen ? { highlightedId: prevHighlight } : null;
         return closed;
+      },
+      preservePopupOnTriggerPress: () => {
+        if (pendingOutsideRestore === null) return;
+        const saved = pendingOutsideRestore;
+        pendingOutsideRestore = null;
+        context.store.set({ open: true, highlightedId: saved.highlightedId });
+      },
+      clearPendingOutsidePress: () => {
+        pendingOutsideRestore = null;
       },
       getMatches,
       getHighlightedId: () => context.store.get().highlightedId,
@@ -412,7 +432,7 @@ export const autocompletePrimitive = definePrimitive({
         role: 'button',
         focus: 'tab-stop',
         present: (s) => s.clearable && s.value.length > 0 && !s.disabled && !s.readOnly,
-        state: projectPartState,
+        state: (s) => ({ ...projectPartState(s), focused: false }),
         attrs: (s, { id }) => ({ id: `${id}-clearButton`, 'aria-label': s.clearLabel }),
         press: ({ api }, ev) => {
           api.clear(ev?.source ?? 'pointer');
@@ -539,12 +559,17 @@ export function renderAutocomplete(
     opts.instance,
   );
 
+  instance.api.clearPendingOutsidePress();
   const s = instance.getState();
   const matches = instance.api.getMatches();
   const showPopup = shouldShowPopup(s, matches.length);
-  const isFocused =
-    !s.disabled &&
-    (opts.focused === true || s.focused || (env.host?.isPartFocused(editorAddr) ?? false));
+  const isFocused = isHostedEditorFocused(
+    env.host,
+    editorAddr,
+    s.disabled,
+    s.focused,
+    opts.focused,
+  );
   const paint = (
     part: RenderPartOptions['part'],
     extra?: Omit<RenderPartOptions, 'instance' | 'part' | 'context' | 'tone' | 'density'>,
@@ -574,6 +599,9 @@ export function renderAutocomplete(
     onFocusChange: (next) => {
       instance.api.setFocused(next);
       opts.onFocusChange?.(next);
+    },
+    onPointerDown: () => {
+      instance.api.preservePopupOnTriggerPress();
     },
   });
 

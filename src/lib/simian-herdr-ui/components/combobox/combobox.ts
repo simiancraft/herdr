@@ -22,7 +22,11 @@ import {
   renderPart,
   resolveRenderEnvironment,
 } from '../../adapter/render-part.ts';
-import { createHostedSelectionSource, renderHostedInputEditor } from '../../adapter/text-host.ts';
+import {
+  createHostedSelectionSource,
+  isHostedEditorFocused,
+  renderHostedInputEditor,
+} from '../../adapter/text-host.ts';
 import {
   createPopup,
   initialPopupState,
@@ -149,6 +153,8 @@ interface ComboboxApi
   readonly toggleOpen: (source?: ChangeSource) => boolean;
   readonly handleKeyDown: (event: KitKeyEvent) => boolean;
   readonly handleOutsidePress: () => boolean;
+  readonly preserveQueryOnTriggerPress: () => void;
+  readonly clearPendingOutsidePress: () => void;
   readonly setFocused: (focused: boolean) => void;
   readonly syncNativeSelection: (start: number, end?: number) => readonly [number, number];
 }
@@ -453,6 +459,42 @@ export const comboboxPrimitive = definePrimitive({
       return handled;
     };
 
+    let pendingOutsideRestore: {
+      readonly inputValue: string;
+      readonly highlightedKey: string | null;
+      readonly selectionStart: number;
+      readonly selectionEnd: number;
+    } | null = null;
+
+    const handleOutsidePress = (): boolean => {
+      const s = context.store.get();
+      const snapshot = popup.isOpen()
+        ? {
+            inputValue: textEntry.getValue(),
+            highlightedKey: selection.getHighlightedKey(),
+            selectionStart: s.selectionStart,
+            selectionEnd: s.selectionEnd,
+          }
+        : null;
+      const closed = dismissAndRevert(popup.handleOutsidePress(), 'pointer');
+      pendingOutsideRestore = closed ? snapshot : null;
+      return closed;
+    };
+
+    const preserveQueryOnTriggerPress = (): void => {
+      if (pendingOutsideRestore === null) return;
+      const saved = pendingOutsideRestore;
+      pendingOutsideRestore = null;
+      context.store.set({
+        open: true,
+        inputValue: saved.inputValue,
+        highlightedKey: saved.highlightedKey,
+        selectionStart: saved.selectionStart,
+        selectionEnd: saved.selectionEnd,
+        selectionRequestId: context.store.get().selectionRequestId + 1,
+      });
+    };
+
     return {
       isOpen: popup.isOpen,
       setOpen: popup.setOpen,
@@ -475,7 +517,11 @@ export const comboboxPrimitive = definePrimitive({
       clearQuery: revertQuery,
       toggleOpen,
       handleKeyDown,
-      handleOutsidePress: () => dismissAndRevert(popup.handleOutsidePress(), 'pointer'),
+      handleOutsidePress,
+      preserveQueryOnTriggerPress,
+      clearPendingOutsidePress: () => {
+        pendingOutsideRestore = null;
+      },
       setFocused: textEntry.setFocused,
       syncNativeSelection: textEntry.syncNativeSelection,
     };
@@ -553,7 +599,7 @@ export const comboboxPrimitive = definePrimitive({
           !s.disabled &&
           !s.readOnly &&
           (s.value !== null || s.inputValue.length > 0),
-        state: projectControlState,
+        state: (s) => ({ ...projectControlState(s), focused: false }),
         attrs: (s, { id }) => ({ id: `${id}-clearButton`, 'aria-label': s.clearLabel }),
         press: ({ api }, ev) => {
           api.clear(ev?.source ?? 'pointer');
@@ -563,7 +609,7 @@ export const comboboxPrimitive = definePrimitive({
         role: 'button',
         focus: 'tab-stop',
         keys: ['Escape'],
-        state: projectControlState,
+        state: (s) => ({ ...projectControlState(s), focused: false }),
         attrs: (s, { id }) => ({
           id: `${id}-toggleButton`,
           'aria-label': s.toggleLabel,
@@ -709,10 +755,9 @@ export function renderCombobox(
     env,
     ext,
   );
+  instance.api.clearPendingOutsidePress();
   const s = instance.getState();
-  const isFocused =
-    !s.disabled &&
-    (focused === true || s.focused || (env.host?.isPartFocused(editorAddr) ?? false));
+  const isFocused = isHostedEditorFocused(env.host, editorAddr, s.disabled, s.focused, focused);
   const paint = (
     part: RenderPartOptions['part'],
     extra?: Omit<RenderPartOptions, 'instance' | 'part'>,
@@ -753,6 +798,9 @@ export function renderCombobox(
     onFocusChange: (next) => {
       instance.api.setFocused(next);
       onFocusChange?.(next);
+    },
+    onPointerDown: () => {
+      instance.api.preserveQueryOnTriggerPress();
     },
   });
   const controlEl = paint(instance.part('control'), {

@@ -18,6 +18,7 @@ import {
 } from '../../adapter/render-part.ts';
 import {
   createHostedSelectionSource,
+  isHostedEditorFocused,
   renderHostedTextareaEditor,
 } from '../../adapter/text-host.ts';
 import {
@@ -200,8 +201,7 @@ export function renderTextarea(
     explicit,
   );
   const s = instance.getState();
-  const isFocused =
-    !s.disabled && (focused === true || s.focused || (env.host?.isPartFocused(address) ?? false));
+  const isFocused = isHostedEditorFocused(env.host, address, s.disabled, s.focused, focused);
   const shared = { instance, context, density, size };
 
   const hosted = renderHostedTextareaEditor({
