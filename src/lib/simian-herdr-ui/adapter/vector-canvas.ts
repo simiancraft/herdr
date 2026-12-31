@@ -27,6 +27,8 @@ export interface VectorSurfaceOptions {
   readonly width: number;
   readonly height: number;
   readonly shapes: readonly VectorShapeSpec[];
+  /** Reuse immutable GPUI paths only when the same frozen geometry is redrawn. */
+  readonly reusePaths?: boolean;
   readonly overlayNodes?: readonly NativeElement[] | undefined;
 }
 
@@ -44,11 +46,14 @@ export function hasVectorCanvasSupport(): boolean {
   );
 }
 
+const fills = new WeakMap<VectorShapeSpec, Path>();
+const strokes = new WeakMap<VectorShapeSpec, Path>();
+
 /**
  * Paints a single open polyline or closed polygon (`fill`, `stroke`, or both)
  * into an absolute full-box overlay layer.
  */
-export function paintVectorShape(spec: VectorShapeSpec): NativeElement | null {
+export function paintVectorShape(spec: VectorShapeSpec, reusePaths = false): NativeElement | null {
   if (!hasVectorCanvasSupport() || spec.points.length < 2) {
     return null;
   }
@@ -58,10 +63,15 @@ export function paintVectorShape(spec: VectorShapeSpec): NativeElement | null {
   let painted = false;
 
   if (spec.fill !== undefined && closed && spec.points.length >= 3) {
-    const fillBuilder = PathBuilder.fill();
-    traceVectorPoints(fillBuilder, spec.points, true);
+    let path = reusePaths ? fills.get(spec) : undefined;
+    if (!path) {
+      const fillBuilder = PathBuilder.fill();
+      traceVectorPoints(fillBuilder, spec.points, true);
+      path = fillBuilder.build();
+      if (reusePaths) fills.set(spec, path);
+    }
     const fillBg = resolveFillBackground(spec.fill, spec.fillOpacity);
-    const fillNode = invokeHostPaintPath(fillBuilder.build(), fillBg);
+    const fillNode = invokeHostPaintPath(path, fillBg);
     if (fillNode !== null) {
       layer.child(fillNode);
       painted = true;
@@ -69,12 +79,17 @@ export function paintVectorShape(spec: VectorShapeSpec): NativeElement | null {
   }
 
   if (spec.strokeColor !== undefined && (spec.strokeWidth ?? 0) > 0) {
-    const strokeBuilder = PathBuilder.stroke(spec.strokeWidth ?? 1);
-    if (spec.dashArray !== undefined && spec.dashArray.length > 0) {
-      strokeBuilder.dash_array(spec.dashArray);
+    let path = reusePaths ? strokes.get(spec) : undefined;
+    if (!path) {
+      const strokeBuilder = PathBuilder.stroke(spec.strokeWidth ?? 1);
+      if (spec.dashArray !== undefined && spec.dashArray.length > 0) {
+        strokeBuilder.dash_array(spec.dashArray);
+      }
+      traceVectorPoints(strokeBuilder, spec.points, closed);
+      path = strokeBuilder.build();
+      if (reusePaths) strokes.set(spec, path);
     }
-    traceVectorPoints(strokeBuilder, spec.points, closed);
-    const strokeNode = invokeHostPaintPath(strokeBuilder.build(), spec.strokeColor);
+    const strokeNode = invokeHostPaintPath(path, spec.strokeColor);
     if (strokeNode !== null) {
       layer.child(strokeNode);
       painted = true;
@@ -97,7 +112,7 @@ export function renderVectorSurface(options: VectorSurfaceOptions): NativeElemen
     .h(options.height);
 
   for (const shape of options.shapes) {
-    const painted = paintVectorShape(shape);
+    const painted = paintVectorShape(shape, options.reusePaths);
     if (painted !== null) {
       surface.child(painted);
     }

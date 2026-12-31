@@ -1,0 +1,141 @@
+import type { Context } from 'gpui-kit';
+import { loadRecentHistory } from '../io/history.ts';
+import { type FlowWindows, flowWindows, liveWindows } from '../model/flow/live.ts';
+import { type FlowRange, type FlowSummary, STEP_MS } from '../model/flow/summary.ts';
+import {
+  formatHistoryAgentKey,
+  HISTORY_FLUSH_INTERVAL_MS,
+  type HistoryAgentKey,
+  type HistoryDayRecord,
+  parseHistoryAgentAddress,
+} from '../model/history/types.ts';
+import { isValidEpochMs } from '../model/time.ts';
+import type { Body, LiveInput } from '../model/types.ts';
+
+type Load = (nowMs: number) => Promise<readonly HistoryDayRecord[]>;
+type Input = {
+  readonly terminals: readonly Pick<
+    LiveInput['terminals'][number],
+    'address' | 'createdMs' | 'state'
+  >[];
+};
+
+/** Per-window live history. Only immutable, precomputed summaries reach render. */
+export class FlowRecord {
+  private generation = 0;
+  private input: Input | null = null;
+  private bodies: readonly Body[] | null = null;
+  private bindings = new Map<Body, string>();
+  private agents = new Map<string, HistoryAgentKey>();
+  private ready = new Map<string, FlowWindows>();
+  private empty = flowWindows(0, []);
+  private readAt = -Infinity;
+  private readonly load: Load;
+  constructor(load: Load = loadRecentHistory) {
+    this.load = load;
+  }
+
+  summary(body: Body, range: FlowRange, nowMs: number): FlowSummary {
+    const key = this.bindings.get(body);
+    const data = key ? this.ready.get(key) : undefined;
+    const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
+    if (this.empty[range].endMs !== at) this.empty = flowWindows(nowMs, []);
+    return data?.[range].endMs === at ? data[range] : this.empty[range];
+  }
+
+  reset(): void {
+    if (!this.input) return;
+    this.generation++;
+    this.bindings.clear();
+    this.agents.clear();
+    this.ready.clear();
+    this.input = null;
+    this.bodies = null;
+    this.readAt = -Infinity;
+  }
+
+  /** Called from the existing visible-window tick, independently of recording. */
+  tick(
+    input: Input | null,
+    bodies: readonly Body[],
+    nowMs: number,
+    cx: Pick<Context, 'spawn' | 'notify'>,
+  ): void {
+    if (!(input && bodies.length && isValidEpochMs(nowMs))) {
+      this.reset();
+      return;
+    }
+    const rebound = this.input !== input || this.bodies !== bodies;
+    const changed = rebound && this.bind(input, bodies);
+    if (rebound && this.ready.size > 0 && !changed) cx.notify();
+    const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
+    if (
+      !changed &&
+      this.readAt <= nowMs &&
+      nowMs - this.readAt < HISTORY_FLUSH_INTERVAL_MS &&
+      this.readAt >= at
+    )
+      return;
+    this.readAt = nowMs;
+    const generation = ++this.generation;
+    const targets = this.agents;
+    if (!targets.size) return;
+    cx.spawn(async (task) => {
+      let records: readonly HistoryDayRecord[];
+      try {
+        records = await this.load(nowMs);
+      } catch {
+        records = [];
+      }
+      const next = new Map<string, FlowWindows>();
+      let slice = Date.now();
+      for (const [id, agent] of targets) {
+        if (this.generation !== generation) return;
+        const compute = liveWindows(records, agent, nowMs);
+        let result = compute.next();
+        while (!result.done) {
+          if (Date.now() - slice >= 2) {
+            await task.sleep(1);
+            if (this.generation !== generation) return;
+            slice = Date.now();
+          }
+          result = compute.next();
+        }
+        next.set(id, result.value);
+      }
+      if (this.generation !== generation) return;
+      this.ready = next;
+      task.notify();
+    });
+  }
+
+  private bind(input: Input, bodies: readonly Body[]): boolean {
+    this.input = input;
+    this.bodies = bodies;
+    const byAddress = new Map<string, HistoryAgentKey | null>();
+    for (const terminal of input.terminals) {
+      const since = terminal.createdMs;
+      if (terminal.state !== 'live') continue;
+      const agent =
+        isValidEpochMs(since) && since > 0
+          ? parseHistoryAgentAddress(terminal.address, since)
+          : null;
+      byAddress.set(terminal.address, byAddress.has(terminal.address) ? null : agent);
+    }
+    const agents = new Map<string, HistoryAgentKey>();
+    this.bindings.clear();
+    for (const body of bodies) {
+      const agent = byAddress.get(body.address);
+      if (!agent) continue;
+      const id = formatHistoryAgentKey(agent);
+      agents.set(id, agent);
+      this.bindings.set(body, id);
+    }
+    const changed =
+      agents.size !== this.agents.size ||
+      Array.from(agents.keys()).some((id) => !this.agents.has(id));
+    this.agents = agents;
+    for (const id of this.ready.keys()) if (!agents.has(id)) this.ready.delete(id);
+    return changed;
+  }
+}

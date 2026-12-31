@@ -2,7 +2,7 @@ import { type VirtualListScrollHandle, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { hasReportedContext } from '../../model/format/agent.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
-import type { SelectionTarget } from '../../model/types.ts';
+import type { Body, SelectionTarget } from '../../model/types.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { panel } from '../../ui/panel.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
@@ -25,6 +25,7 @@ interface AgentsTabHandlers {
 }
 
 interface AgentsTabProps {
+  flow?: ((body: Body, style: 'cell' | 'card') => NativeElement) | undefined;
   readonly agentsView?: AgentRosterView | undefined;
   readonly reducedMotion?: boolean;
   readonly worlds?: PortraitSource;
@@ -47,7 +48,9 @@ interface AgentsTabProps {
  */
 export function renderAgentsTab(props: AgentsTabProps): NativeElement {
   const { t, index, selection, nowMs, handlers, canvasWidth } = props;
-  const layout: AgentRowLayout = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W ? 'card' : 'row';
+  const layout: AgentRowLayout =
+    canvasWidth < (props.flow ? 1030 : AGENTS_COMPACT_BREAKPOINT_W) ? 'card' : 'row';
+  const showFlow = canvasWidth >= 580;
   const compact = layout === 'card';
   const sorted = index.orderedBodies;
   const showContextCol = hasReportedContext(sorted);
@@ -96,6 +99,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
       compact,
       showContextCol,
       renderAgentsRosterList({
+        flow: showFlow ? props.flow : undefined,
         t,
         index,
         sorted,
@@ -110,6 +114,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
         stacked: canvasWidth < 400,
         onClickAgentRow: handlers.onClickAgentRow,
       }),
+      !!props.flow && showFlow,
     ),
   });
 }
@@ -143,8 +148,11 @@ function renderPopulatedRosterCard(
   compact: boolean,
   showContextCol: boolean,
   listZone: NativeElement,
+  flow: boolean,
 ): NativeElement {
-  const headerZones = !compact ? [renderAgentsColumnHeader(t, showContextCol), separator(t)] : [];
+  const headerZones = !compact
+    ? [renderAgentsColumnHeader(t, showContextCol, flow), separator(t)]
+    : [];
   return panel(t, {
     id: 'agents-table-card',
     surface: 'dense',

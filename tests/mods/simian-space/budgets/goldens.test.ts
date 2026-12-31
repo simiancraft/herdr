@@ -208,11 +208,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Agent inspector (blocked planet with 3 moons)',
-    '420a5a2bf017977aee62d7a403b48f35dbd6849f012a7c9f2e69d5c7883f8366',
+    'bb5015e1150a765baa5f28b8b7cdb937883aca04e7512c942da97071e361e947',
   ],
   [
     'Agent inspector (moon with parent link)',
-    '5113a7250c53f26d4fc038853d44ca0b54a2d807ce65a53a64d52c922cd92bd2',
+    'dc8975afa2063757c465676d8fac02f804cf43732dd545a71a3cae6835916b18',
   ],
   [
     'Machine inspector (local machine with 3 systems)',
@@ -244,19 +244,19 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Agents tab wide (1280px, 48 rows)',
-    '2d95cbd39e076497b5a577dc04c64152c950f56695f328eb35e591c6038e1b72',
+    'ba5ad2815aed6ede9f3cf0209852ed88e5e6218fdc8d975bf996eda4b2e65bf9',
   ],
   [
     'Agents tab compact (760px, 48 rows)',
-    'b9d5ce477a0e4dd9ea5ce84873df8df6a01678deaaa2b13d1c130f4d6321842b',
+    'ef0b1ed25d686eff1f9354f2941ff292993a4e3fc276a944156719bee152685c',
   ],
   [
     'Agents tab tiles (1280px, 48 rows)',
-    '4081a1422bf00983eee553f41b38b3f187cb9685c52b763825ca61ceb5816846',
+    '04f39556bffc9dedb18b0def8eeb6bdaacc8b57a01983b8dc0fdd46390a5197b',
   ],
   [
     'Agents tab combined (1280px, 48 rows)',
-    '8fb85590bd9152a10654acb615330d93d138aa8e2e4751f8de19aa749dcad85d',
+    '556a7fdb398f881e8d8481deabdb98f4b6c6f667d71a0e2f757c717983de6cd1',
   ],
   [
     'Events tab wide (1280px, 50 rows)',

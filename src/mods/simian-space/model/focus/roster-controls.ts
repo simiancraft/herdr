@@ -5,20 +5,32 @@ const orders = {
   type: 'Type',
   provider: 'Provider',
   model: 'Model',
+  turns: 'Turns',
+  waiting: 'Waiting',
 } as const;
 export type AgentLayout = keyof typeof layouts;
 export type AgentOrder = keyof typeof orders;
-export type AgentControl = AgentLayout | AgentOrder | 'next' | 'reverse';
+export type AgentControl = AgentLayout | AgentOrder | '30m' | '24h' | '14d' | 'next' | 'reverse';
 
 export const orderKeys = Object.keys(orders) as AgentOrder[];
 const layoutKeys = Object.keys(layouts) as AgentLayout[];
-export const compactSortWidth = 480;
+export const compactSortWidth = 594;
 
 export function rosterToolbar(width: number, order: AgentOrder) {
   const controls: AgentControl[] = [...layoutKeys];
   if (width < compactSortWidth) controls.push('next', 'reverse');
   else controls.push(...orderKeys);
+  controls.push('30m', '24h', '14d');
   return controls.map((control) => {
+    if (control === '30m' || control === '24h' || control === '14d')
+      return {
+        control,
+        id: `flow-range-${control}`,
+        label: control === '30m' ? '30 min' : control === '24h' ? '24 h' : '14 days',
+        mode: false,
+        disabled: false,
+        hint: 'Flow interval',
+      };
     if (control === 'combined' || control === 'list' || control === 'tiles')
       return {
         control,

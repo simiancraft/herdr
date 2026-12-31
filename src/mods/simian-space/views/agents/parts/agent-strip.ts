@@ -25,6 +25,7 @@ import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { moonPeriod, providerMark } from './portrait.ts';
 
 export interface StripProps {
+  flow?: ((body: Body, style: 'cell' | 'card') => NativeElement) | undefined;
   tiles?: boolean;
   motionOwner?: object;
   worlds:
@@ -407,6 +408,7 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
         .child(renderOrbit(p, planet, moons, visible, world?.path, world?.motion))
         .child(stack),
     )
+    .when(visible && !!p.flow && !narrow, (el) => (p.flow ? el.child(p.flow(planet, 'card')) : el))
     .when(narrow, (el) => el.child(h_flex().w_full().justify_center().pb(SPACE.s4).child(info)))
     .child(
       h_flex()

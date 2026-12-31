@@ -16,14 +16,21 @@ export function rosterControls(
   const sort = h_flex().items_center().gap(SPACE.s3);
   if (width >= compactSortWidth)
     sort.child(div().text_size(TEXT_SIZE.caption).text_color(t.textDim).child('SORT'));
+  const ranges = h_flex()
+    .items_center()
+    .flex_wrap()
+    .gap(SPACE.s4)
+    .child(div().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child('FLOW'));
   const indicator = view.order === 'priority' ? '' : view.descending ? ' ↓' : ' ↑';
   for (const item of rosterToolbar(width, view.order)) {
-    const active = item.control === view.order || item.control === view.layout;
+    const interval = item.id.startsWith('flow-range-');
+    const active =
+      item.control === view.range || item.control === view.order || item.control === view.layout;
     const label =
       item.control === 'reverse'
         ? indicator.trim() || '↕'
-        : item.label + (active && !item.mode ? indicator : '');
-    const group = item.mode ? mode : sort;
+        : item.label + (active && !interval && !item.mode ? indicator : '');
+    const group = interval ? ranges : item.mode ? mode : sort;
     group.child(
       toggleChip(t, {
         id: item.id,
@@ -32,7 +39,7 @@ export function rosterControls(
         size: 'sm',
         focused: item.id === focused,
         disabled: item.disabled,
-        tooltip: item.hint,
+        ...(interval ? {} : { tooltip: item.hint }),
         onClick(cx) {
           view.activate(item.control, handle);
           cx.notify();
@@ -40,10 +47,15 @@ export function rosterControls(
       }),
     );
   }
-  return (width < 710 ? v_flex() : h_flex().items_center().justify_between())
+  const controls = (width < 870 ? v_flex() : h_flex().items_center().justify_between())
     .w_full()
     .flex_none()
     .gap(SPACE.s6)
     .child(mode)
     .child(sort);
+  if (width >= 620)
+    ranges.child(
+      div().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(view.recordingNote),
+    );
+  return v_flex().flex_none().gap(SPACE.s4).child(controls).child(ranges);
 }

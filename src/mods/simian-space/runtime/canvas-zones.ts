@@ -20,6 +20,7 @@ import { renderEventsTab } from '../views/events/index.ts';
 import { renderFactoryCanvas } from '../views/factory/index.ts';
 import { renderFactoryOverview } from '../views/factory/parts/overview.ts';
 import type { FactoryConfigControls } from '../views/factory/types.ts';
+import { readout } from '../views/flow/readouts.ts';
 import { renderInspector } from '../views/inspector/index.ts';
 import { renderSettingsScreen } from '../views/settings/index.ts';
 import type { renderWorkspaceShell } from '../views/shell/index.ts';
@@ -205,8 +206,23 @@ export function renderActiveCanvasZone(
       }
       return renderFactoryZone(frame, deps);
 
-    case 'agents':
+    case 'agents': {
+      const view = deps.agentsView;
+      const renderFlow = view
+        ? (body: Body, style: 'cell' | 'card') =>
+            readout(
+              t,
+              view.flow(body),
+              `flow-${style}${body.id}`,
+              style,
+              (range) => {
+                view.range = range;
+              },
+              view.recordingNote,
+            )
+        : undefined;
       return renderAgentsTab({
+        flow: renderFlow,
         agentsView: deps.agentsView,
         focusedMemberId: deps.focusedMemberId ?? null,
         reducedMotion: nav.reducedMotion,
@@ -215,6 +231,7 @@ export function renderActiveCanvasZone(
           deps.agentsView?.layout === 'list'
             ? null
             : renderAgentStrip({
+                flow: renderFlow,
                 tiles: deps.agentsView?.layout === 'tiles',
                 motionOwner: deps.handles,
                 worlds: deps.agentWorlds,
@@ -249,7 +266,7 @@ export function renderActiveCanvasZone(
         canvasWidth: budget.canvasWidth,
         canvasHeight: budget.canvasHeight,
       });
-
+    }
     case 'settings': {
       const section = cam.settingsSection ?? DEFAULT_SETTINGS_SECTION;
       const componentsZone =
@@ -291,6 +308,7 @@ export function renderActiveInspectorZone(
     handles: ViewHandles;
     snapshots: SnapshotStore;
     explorer?: Explorer;
+    agentsView?: AgentRosterView;
     inspectorHandlers: ActiveZoneHandlers['inspector'];
   },
 ): NativeElement | null {
@@ -307,7 +325,15 @@ export function renderActiveInspectorZone(
       ? (index.factoryById.get(nav.selection.factoryId) ?? null)
       : null;
 
+  const view = deps.agentsView;
   return renderInspector({
+    flow:
+      view && !isReplay
+        ? (body) =>
+            readout(t, view.flow(body), `flow-detail-${body.id}`, 'detail', (range) => {
+              view.range = range;
+            })
+        : undefined,
     pictures: deps.explorer?.pictures(t, 'detail', nav.selection),
     t,
     snapshot,

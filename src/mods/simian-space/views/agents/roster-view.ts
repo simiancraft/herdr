@@ -1,4 +1,11 @@
 import { type AgentIdentity, agentIdentity } from '../../model/body/agent-worlds.ts';
+import { demoFlow } from '../../model/flow/demo.ts';
+import {
+  type FlowRange,
+  type FlowSummary,
+  flowSummary,
+  STEP_MS,
+} from '../../model/flow/summary.ts';
 import {
   type AgentControl,
   type AgentLayout as Layout,
@@ -23,10 +30,52 @@ export class AgentRosterView {
   layout: Layout = 'combined';
   order: Order = 'priority';
   descending = false;
+  range: FlowRange = '30m';
+  private demo = false;
+  private timestamp = 0;
+  private cache = new Map<string, FlowSummary>();
+  private readonly liveSummary?:
+    | ((body: Body, range: FlowRange, now: number) => FlowSummary)
+    | undefined;
+  constructor(live?: (body: Body, range: FlowRange, now: number) => FlowSummary) {
+    this.liveSummary = live;
+  }
+  private since = '';
+  recordingStarted(now: number) {
+    if (!this.since) this.since = `${new Date(now).toISOString().slice(11, 16)} UTC`;
+  }
+  get recordingNote() {
+    return this.demo
+      ? 'Recorded while Simian Space was open.'
+      : this.since
+        ? `Recording since ${this.since} while open.`
+        : 'Recording starts with the first live sample.';
+  }
+  observe(demo: boolean, now: number) {
+    const timestamp = Math.floor(now / STEP_MS) * STEP_MS;
+    if (timestamp !== this.timestamp || this.demo !== demo) this.cache.clear();
+    this.timestamp = timestamp;
+    this.demo = demo;
+  }
+  flow(body: Body) {
+    if (!this.demo)
+      return (
+        this.liveSummary?.(body, this.range, this.timestamp) ??
+        flowSummary(this.range, this.timestamp, [])
+      );
+    const key = this.range + body.id;
+    const data = this.cache.get(key) ?? demoFlow(body.id, this.range, this.timestamp);
+    this.cache.set(key, data);
+    return data;
+  }
   activate(
     control: AgentControl,
     handle: { scroll_to_item: (idx: number, strategy: 'top') => void } | null,
   ) {
+    if (control === '30m' || control === '24h' || control === '14d') {
+      this.range = control;
+      return;
+    }
     if (control === 'list' || control === 'combined' || control === 'tiles') {
       this.layout = control;
       return;
@@ -41,7 +90,10 @@ export class AgentRosterView {
     handle?.scroll_to_item(0, 'top');
   }
   sort(key: Order): void {
-    this.descending = key !== 'priority' && this.order === key && !this.descending;
+    this.descending =
+      this.order === key
+        ? key !== 'priority' && !this.descending
+        : key === 'turns' || key === 'waiting';
     this.order = key;
   }
   project(
@@ -52,7 +104,12 @@ export class AgentRosterView {
     const sign = this.descending ? -1 : 1;
     const rows = index.orderedBodies.map((body) => ({
       body,
-      value: sortValue(body, this.order, identity),
+      value:
+        this.order === 'turns'
+          ? this.flow(body).finishedTurns
+          : this.order === 'waiting'
+            ? this.flow(body).waitingSeconds
+            : sortValue(body, this.order, identity),
     }));
     rows.sort(({ value: a }, { value: b }) => {
       if (a === b) return 0;
@@ -64,7 +121,11 @@ export class AgentRosterView {
   }
 }
 
-function sortValue(body: Body, key: Order, identity: (body: Body) => AgentIdentity): string | null {
+function sortValue(
+  body: Body,
+  key: Exclude<Order, 'turns' | 'waiting'>,
+  identity: (body: Body) => AgentIdentity,
+): string | null {
   switch (key) {
     case 'priority':
       return null;

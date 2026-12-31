@@ -18,6 +18,7 @@ import type { PortraitSource } from './portrait.ts';
 export const AGENTS_COMPACT_BREAKPOINT_W = 900;
 
 export interface AgentsRosterListProps {
+  flow?: ((body: Body, style: 'cell' | 'card') => NativeElement) | undefined;
   readonly t: UiTokens;
   readonly index: SnapshotIndex;
   readonly reducedMotion: boolean;
@@ -60,6 +61,7 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
     onItemClick: onClickAgentRow,
     renderItem: (body) =>
       renderAgentRow({
+        flow: props.flow,
         t,
         body,
         reducedMotion: props.reducedMotion,
@@ -78,7 +80,11 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
 }
 
 /** Wide-table column header strip aligned with the row cell widths in `agent-row.ts`. */
-export function renderAgentsColumnHeader(t: UiTokens, showContextCol: boolean): NativeElement {
+export function renderAgentsColumnHeader(
+  t: UiTokens,
+  showContextCol: boolean,
+  flow = false,
+): NativeElement {
   return h_flex()
     .w_full()
     .px(SPACE.s14)
@@ -90,9 +96,10 @@ export function renderAgentsColumnHeader(t: UiTokens, showContextCol: boolean): 
     .child(div().w(AGENT_COL_WIDTH.portrait).child('ORBIT'))
     .child(div().w(AGENT_COL_WIDTH.name).child('AGENT / TYPE'))
     .child(div().w(AGENT_COL_WIDTH.provider).child('PROVIDER / MODEL'))
-    .child(div().w(AGENT_COL_WIDTH.location).child('LOCATION'))
+    .when(!flow, (el) => el.child(div().w(AGENT_COL_WIDTH.location).child('LOCATION')))
     .child(div().w(AGENT_COL_WIDTH.status).child('STATUS'))
     .when(showContextCol, (hdr) => hdr.child(div().w(AGENT_COL_WIDTH.context).child('CONTEXT')))
+    .when(flow, (el) => el.child(div().w(186).child('FLOW')))
     .child(div().flex_1().child('NOW'));
 }
 
