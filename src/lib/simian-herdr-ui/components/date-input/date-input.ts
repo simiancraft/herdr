@@ -7,6 +7,7 @@
  */
 
 import { div, type NativeElement } from 'gpui-kit';
+import { formatPartAddress } from '../../adapter/host.ts';
 import {
   type KitRenderContext,
   mountPrimitive,
@@ -381,6 +382,7 @@ export const dateInputPrimitive = definePrimitive({
       attrs: () => ({ 'aria-label': 'Clear date' }),
       press: ({ api }, event) => {
         api.clear({ reason: 'clear-press', source: event?.source ?? 'pointer' });
+        api.roving.handleItemFocus('year');
       },
     }),
     status: slot<BaseSlotProps, DateInputRootPartState>({
@@ -455,6 +457,11 @@ export function renderDateInput(
       ...shared,
       part: instance.part('clear'),
       container: 'row',
+      passKeysTo: {
+        address: formatPartAddress(instance.id, 'segment', 'year'),
+        isTextField: false,
+      },
+      notifyOnActivation: true,
       ...(clearLabel === undefined ? { sign: 'close' } : { children: [clearLabel] }),
     }),
   );

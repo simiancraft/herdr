@@ -21,7 +21,11 @@ import {
 } from 'gpui-base';
 import { type Context, div, type NativeElement } from 'gpui-kit';
 import type { KitHost } from './host.ts';
-import { hasHostFocusActivity, markHostFocusActivity } from './render-part.ts';
+import {
+  hasHostFocusActivity,
+  isHeldFromAnotherPart,
+  markHostFocusActivity,
+} from './render-part.ts';
 import { recordElementTabStops } from './tab-order.ts';
 import { clampSelection, type HostedEditorVisuals, renderPreviewLine } from './text-preview.ts';
 
@@ -418,6 +422,7 @@ function ensureWiredState(
   });
 
   state.on('submit', (ev: InputEvent, cx: Context) => {
+    if (isHeldFromAnotherPart('enter')) return;
     const sel = state.selected_range();
     binding.onSelectionChange?.([sel.start, sel.end]);
     host?.recordInteraction(address, 'keyboard');

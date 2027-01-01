@@ -6,6 +6,10 @@ import { categoryLabel } from '../../../../../lib/simian-herdr-ui/kitchen-sink.t
 
 import { h_flex, v_flex } from 'gpui-base';
 import { div, type NativeElement } from 'gpui-kit';
+import {
+  formatPartAddress,
+  type KeysTarget,
+} from '../../../../../lib/simian-herdr-ui/adapter/host.ts';
 import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapter/render-part.ts';
 import { renderButton } from '../../../../../lib/simian-herdr-ui/components/button/button.ts';
 import { renderCombobox } from '../../../../../lib/simian-herdr-ui/components/combobox/combobox.ts';
@@ -21,6 +25,14 @@ import {
 } from '../../../../../lib/simian-herdr-ui/kitchen-sink.ts';
 import type { KitDensity } from '../../../../../lib/simian-herdr-ui/skins/contract.ts';
 import type { KitTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+
+const SEARCH_ID = 'components-search';
+
+/** Gets the keys from a button that goes away with its press. */
+export const COMPONENTS_SEARCH_FIELD: KeysTarget = {
+  address: formatPartAddress(SEARCH_ID, 'input', ''),
+  isTextField: true,
+};
 
 export interface ComponentsToolbarProps {
   readonly ctx: KitRenderContext;
@@ -161,7 +173,7 @@ export function renderComponentsToolbar(props: ComponentsToolbarProps): NativeEl
         .when(stacked, (el) => el.w_full().flex_none())
         .child(
           renderSearch(ctx, {
-            id: 'components-search',
+            id: SEARCH_ID,
             ariaLabel: 'Find a component',
             placeholder: 'Find a component',
             clearLabel: 'Clear component filter',
@@ -200,6 +212,7 @@ export function renderComponentsToolbar(props: ComponentsToolbarProps): NativeEl
         label: 'All components',
         size: 'sm',
         variant: 'outline',
+        passKeysTo: COMPONENTS_SEARCH_FIELD,
         onPress: () => {
           props.onQueryChange?.('');
           props.onSelectCategory?.('all');

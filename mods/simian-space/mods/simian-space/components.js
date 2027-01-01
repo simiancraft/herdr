@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "9a4b1afb80766930" : "source";
+var BUILD_MARK = true ? "fd89c55fe2356aeb" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -19039,6 +19039,14 @@ function createKitHost(drawing = currentDrawing) {
     },
     focusPart: tabOrder.focusPart,
     focusPressedPart: tabOrder.focusPressedPart,
+    passKeys: (target, cx) => {
+      if (!target.isTextField) {
+        tabOrder.focusPressedPart(target.address, cx);
+        return;
+      }
+      tabOrder.requestFocus(target.address);
+      tabOrder.consumePendingFocusSync(cx);
+    },
     requestFocus: tabOrder.requestFocus,
     focusEditorPart: tabOrder.focusEditorPart,
     blurPart: tabOrder.blurPart,
@@ -19344,6 +19352,12 @@ function releaseHeldKeyboardActivation(key, partAddress) {
   }
   scheduleClickGuardCleanup(partAddress);
 }
+function isHeldFromAnotherPart(key) {
+  const now = Date.now();
+  if (activeHeldKey !== key || !isWithinRepeatGap(now)) return false;
+  lastHeldKeyDownMs = now;
+  return true;
+}
 function resolveRenderEnvironment(ctx) {
   return {
     tokens: ctx?.tokens ?? resolveKitTokens(),
@@ -19403,7 +19417,10 @@ function renderPart(options) {
       if (env.host !== void 0) {
         env.host.registerTabStop({
           address: partAddress,
-          onFocus: part.onFocus !== void 0 ? () => part.onFocus?.() : void 0,
+          onFocus: () => {
+            HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
+            part.onFocus?.();
+          },
           onBlur: () => {
             HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
             scheduleClickGuardCleanup(partAddress);
@@ -19466,7 +19483,8 @@ function renderPart(options) {
       partAddress,
       env.host,
       options.notifyOnActivation,
-      options.windowDrag
+      options.windowDrag,
+      options.passKeysTo
     );
   }
   if ((options.glyphOrientation !== void 0 || resolvedStyle.glyph?.text !== void 0) && options.children === void 0) {
@@ -19537,7 +19555,7 @@ function armKeyboardActivationGuard(partAddress, keyEv) {
   }
   const now = Date.now();
   const samePartHeld = HELD_KEYBOARD_ACTIVATIONS.get(partAddress) === canonical;
-  const crossFocusHeld = activeHeldKey === canonical && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
+  const crossFocusHeld = activeHeldKey === canonical && isWithinRepeatGap(now);
   const alreadyHeld = keyEv.is_held === true || samePartHeld || crossFocusHeld;
   HELD_KEYBOARD_ACTIVATIONS.set(partAddress, canonical);
   activeHeldKey = canonical;
@@ -19547,6 +19565,9 @@ function armKeyboardActivationGuard(partAddress, keyEv) {
     nextKeyboardActivationSeq += 1;
   }
   return alreadyHeld;
+}
+function isWithinRepeatGap(now) {
+  return now >= lastHeldKeyDownMs && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
 }
 function consumeSuppressedKeyboardClick(partAddress) {
   HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
@@ -19701,11 +19722,12 @@ function deriveSkinStates(part, stateRecord, isFocused, extraStates) {
   }
   return states ?? EMPTY_SKIN_STATES;
 }
-function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivation = false, windowDrag = false) {
+function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivation = false, windowDrag = false, passKeysTo) {
   const stateRecord = part.state;
   const isNativeDisabled = stateRecord.disabled === true && part.attrs["aria-disabled"] !== "true";
   const canTakeKeyboard = !isNativeDisabled && (part.focusMode === "tab-stop" || part.focusMode === "roving" || part.focusMode === "native");
   const canKeyboardActivate = part.hasPress && canTakeKeyboard;
+  const isTextField = host?.getInputState(partAddress) !== void 0;
   const needsKeyHandler = part.onKeyDown !== void 0 || canKeyboardActivate;
   if (part.hasPress) {
     const ptrDownFn = part.onPointerDown;
@@ -19716,7 +19738,8 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       (clickEv, cx) => {
         if (part.focusMode !== void 0) {
           markHostFocusActivity(host);
-          host?.focusPressedPart(partAddress, cx);
+          if (passKeysTo === void 0) host?.focusPressedPart(partAddress, cx);
+          else host?.passKeys(passKeysTo, cx);
           part.onFocus?.();
         }
         host?.recordInteraction(partAddress, "pointer");
@@ -19757,6 +19780,12 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
           cx.stop_propagation();
           return;
         }
+      } else if (isTextField) {
+        const key = canonicalKeyboardActivationKey(keyEv);
+        if (key !== null && isHeldFromAnotherPart(key)) {
+          cx.stop_propagation();
+          return;
+        }
       }
       const kitEv = toKitKeyEvent(keyEv, cx);
       const revBefore = instance.store.version();
@@ -19768,7 +19797,8 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
         cx.stop_propagation();
         if (keyEv.is_held !== true) {
           markHostFocusActivity(host);
-          host?.focusPart(partAddress, cx);
+          if (passKeysTo === void 0) host?.focusPart(partAddress, cx);
+          else host?.passKeys(passKeysTo, cx);
           host?.recordInteraction(partAddress, "keyboard");
           activated = true;
           part.press({
@@ -19784,6 +19814,7 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       if (nextFocusedKey !== null && nextFocusedKey !== prevFocusedKey) {
         const movedAddress = formatPartAddress(part.instanceId, part.slot, nextFocusedKey);
         const ownParts = [prevFocusedPart, partAddress, movedAddress];
+        HELD_KEYBOARD_ACTIVATIONS.delete(movedAddress);
         markHostFocusActivity(host);
         if (ownParts.includes(host?.focusedPartAddress())) host?.focusPart(movedAddress, cx);
         host?.recordInteraction(movedAddress, "keyboard");
@@ -19797,7 +19828,7 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       );
     });
   }
-  if (part.onKeyUp !== void 0 || canKeyboardActivate) {
+  if (part.onKeyUp !== void 0 || canKeyboardActivate || isTextField) {
     const keyUpFn = part.onKeyUp;
     el.on_key_up((keyEv, cx) => {
       releaseHeldKeyboardActivation(keyEv.key, partAddress);
@@ -21875,6 +21906,7 @@ function renderButton(context, options) {
   const rootEl = renderPart({
     ...shared,
     part: instance.part("root"),
+    passKeysTo: options.passKeysTo,
     container: "row",
     focused: options.focused,
     tooltip: options.tooltip,
@@ -25714,6 +25746,7 @@ function ensureWiredState(state, host, address, options) {
     cx.notify();
   });
   state.on("submit", (ev, cx) => {
+    if (isHeldFromAnotherPart("enter")) return;
     const sel = state.selected_range();
     binding.onSelectionChange?.([sel.start, sel.end]);
     host?.recordInteraction(address, "keyboard");
@@ -26552,6 +26585,7 @@ function renderAutocomplete(context, opts) {
       }),
       paint(instance.part("clearButton"), {
         container: "row",
+        passKeysTo: { address: editorAddr, isTextField: true },
         notifyOnActivation: true,
         sign: "close"
       })
@@ -32135,7 +32169,13 @@ function renderInput(context, opts) {
         focused: isFocused,
         children: [surface]
       }),
-      renderPart({ ...shared, part: instance.part("clear"), container: "row", sign: "close" }),
+      renderPart({
+        ...shared,
+        part: instance.part("clear"),
+        container: "row",
+        sign: "close",
+        passKeysTo: { address: addr, isTextField: true }
+      }),
       renderPart({
         ...shared,
         part: instance.part("trailing"),
@@ -33866,6 +33906,7 @@ function renderCombobox(context, options) {
       }),
       paint(instance.part("clearButton"), {
         container: "row",
+        passKeysTo: { address: editorAddr, isTextField: true },
         notifyOnActivation: true,
         sign: "close"
       }),
@@ -34789,6 +34830,7 @@ function renderCommand(context, options) {
       }),
       paint(instance.part("clearButton"), {
         container: "row",
+        passKeysTo: { address: inputAddr, isTextField: true },
         notifyOnActivation: true,
         sign: "close"
       })
@@ -35582,6 +35624,7 @@ var dateInputPrimitive = definePrimitive({
       attrs: () => ({ "aria-label": "Clear date" }),
       press: ({ api }, event) => {
         api.clear({ reason: "clear-press", source: event?.source ?? "pointer" });
+        api.roving.handleItemFocus("year");
       }
     }),
     status: slot({
@@ -35642,6 +35685,11 @@ function renderDateInput(context, options) {
       ...shared,
       part: instance.part("clear"),
       container: "row",
+      passKeysTo: {
+        address: formatPartAddress(instance.id, "segment", "year"),
+        isTextField: false
+      },
+      notifyOnActivation: true,
       ...clearLabel === void 0 ? { sign: "close" } : { children: [clearLabel] }
     })
   );
@@ -58307,7 +58355,10 @@ function renderSearch(context, options) {
         children: count === void 0 ? [] : [count === 1 ? "1 match" : `${count} matches`]
       }),
       row3(instance.part("spinner"), { pendingIndicator: true }),
-      row3(instance.part("clear"), { sign: "close" }),
+      row3(instance.part("clear"), {
+        sign: "close",
+        passKeysTo: { address: inputAddr, isTextField: true }
+      }),
       row3(shortcutPart, { children: hint })
     ]
   }) ?? div94().id(options.id);
@@ -65409,6 +65460,8 @@ function renderTokenInput(context, options) {
     ...shared,
     part: instance.part("clear"),
     container: "row",
+    passKeysTo: { address: editorAddr, isTextField: true },
+    notifyOnActivation: true,
     children: [clearLabel ?? "Clear"]
   });
   const fieldEl = renderPart({
@@ -78427,6 +78480,11 @@ function renderComponentsHeader(props) {
 // src/mods/simian-space/views/components/parts/navigation.ts
 import { h_flex as h_flex77, v_flex as v_flex89 } from "gpui-base";
 import { div as div127 } from "gpui-kit";
+var SEARCH_ID = "components-search";
+var COMPONENTS_SEARCH_FIELD = {
+  address: formatPartAddress(SEARCH_ID, "input", ""),
+  isTextField: true
+};
 function renderComponentsToolbar(props) {
   const { ctx, tokens: t, entries, activeCategory, activeDensity, isFiltering } = props;
   const catalogueIndex = props.catalogueIndex ?? getCatalogueIndex(entries);
@@ -78491,7 +78549,7 @@ function renderComponentsToolbar(props) {
   const searchWrap = (stacked ? v_flex89() : h_flex77().items_center()).id("components-search-wrap").gap(t.space.s8).w_full().child(
     div127().flex_1().min_w(t.space.s0).when(stacked, (el) => el.w_full().flex_none()).child(
       renderSearch(ctx, {
-        id: "components-search",
+        id: SEARCH_ID,
         ariaLabel: "Find a component",
         placeholder: "Find a component",
         clearLabel: "Clear component filter",
@@ -78523,6 +78581,7 @@ function renderComponentsToolbar(props) {
         label: "All components",
         size: "sm",
         variant: "outline",
+        passKeysTo: COMPONENTS_SEARCH_FIELD,
         onPress: () => {
           props.onQueryChange?.("");
           props.onSelectCategory?.("all");
@@ -78778,7 +78837,8 @@ function renderNoMatchesState(params) {
       label: "Clear",
       size: "sm",
       variant: "outline",
-      onPress: onClear
+      onPress: onClear,
+      passKeysTo: COMPONENTS_SEARCH_FIELD
     })
   );
   if (otherKindsMatchCount > 0) {
@@ -78788,7 +78848,8 @@ function renderNoMatchesState(params) {
         label: `Show all kinds (${otherKindsMatchCount})`,
         size: "sm",
         variant: "solid",
-        onPress: onShowAllKinds
+        onPress: onShowAllKinds,
+        passKeysTo: COMPONENTS_SEARCH_FIELD
       })
     );
   }

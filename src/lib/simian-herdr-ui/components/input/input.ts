@@ -265,7 +265,13 @@ export function renderInput(
         focused: isFocused,
         children: [surface],
       }),
-      renderPart({ ...shared, part: instance.part('clear'), container: 'row', sign: 'close' }),
+      renderPart({
+        ...shared,
+        part: instance.part('clear'),
+        container: 'row',
+        sign: 'close',
+        passKeysTo: { address: addr, isTextField: true },
+      }),
       renderPart({
         ...shared,
         part: instance.part('trailing'),

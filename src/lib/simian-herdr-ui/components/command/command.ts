@@ -556,6 +556,7 @@ export function renderCommand(
       }),
       paint(instance.part('clearButton'), {
         container: 'row',
+        passKeysTo: { address: inputAddr, isTextField: true },
         notifyOnActivation: true,
         sign: 'close',
       }),
