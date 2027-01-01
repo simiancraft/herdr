@@ -77370,7 +77370,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "a11288a1e6902a43" : "source";
+var BUILD_MARK = true ? "8e8654cb50c2f2db" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -85802,7 +85802,10 @@ function validateBoardPage(payload, target, machine) {
 }
 
 // src/mods/simian-space/io/board-setup/dry-run.ts
-import { checking as checking12, exec as exec5 } from "herdr";
+import { checking as checking12, exec as exec6 } from "herdr";
+
+// src/mods/simian-space/io/board-setup/board-script.ts
+import { exec as exec5 } from "herdr";
 
 // src/mods/simian-space/io/board-setup/run-skill-script.ts
 var CLEAN_BUN_SH = 'PATH="$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; export PATH; unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_COMMON_DIR; command -v bun >/dev/null 2>&1 || { echo "command not found: bun" >&2; exit 127; }; exec bun "$@"';
@@ -85810,9 +85813,50 @@ function runBun(bunArgs, options, run2) {
   return run2("sh", ["-c", CLEAN_BUN_SH, "bun", ...bunArgs], options);
 }
 
+// src/mods/simian-space/io/board-setup/board-script.ts
+async function runBoardScript(params, flags) {
+  const scriptPath = `${params.skillDir.replace(/\/+$/, "")}/board.ts`;
+  try {
+    const res = await runBun(
+      ["run", scriptPath, ...flags],
+      {
+        cwd: params.folder,
+        on: params.machine,
+        timeout: PROVISION_BOARD_TIMEOUT_MS
+      },
+      params.run ?? exec5
+    );
+    if (res.code !== 0) {
+      const stopKind = classifyProvisionFailure({
+        stderr: res.stderr,
+        stdout: res.stdout,
+        errorMessage: "",
+        timedOut: false,
+        hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
+      });
+      return { ok: false, stopKind, detail: extractFailureDetail(res.stderr, res.stdout) };
+    }
+    const parsed = parseBoardScriptOutput(res.stdout, params.repository);
+    if (!parsed.ok) {
+      return { ok: false, stopKind: "skill-format-mismatch", detail: parsed.reason };
+    }
+    return { ok: true, output: parsed.data };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    const stopKind = classifyProvisionFailure({
+      stderr: "",
+      stdout: "",
+      errorMessage: msg,
+      timedOut: false,
+      hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
+    });
+    return { ok: false, stopKind, detail: msg };
+  }
+}
+
 // src/mods/simian-space/io/board-setup/dry-run.ts
 async function runBoardDryRun(params) {
-  const run2 = params.run ?? exec5;
+  const run2 = params.run ?? exec6;
   if (checking12()) {
     return { ok: false, stopKind: "unknown", detail: "Unavailable during check mode." };
   }
@@ -85829,48 +85873,14 @@ async function runBoardDryRun(params) {
       stopKind: params.hasConfigOnDefaultBranch ? "checkout-behind" : "no-config"
     };
   }
-  const scriptPath = `${params.skillDir.replace(/\/+$/, "")}/board.ts`;
-  try {
-    const res = await runBun(
-      ["run", scriptPath, "--dry-run"],
-      {
-        cwd: params.folder,
-        on: params.machine,
-        timeout: PROVISION_BOARD_TIMEOUT_MS
-      },
-      run2
-    );
-    if (res.code !== 0) {
-      const stopKind = classifyProvisionFailure({
-        stderr: res.stderr,
-        stdout: res.stdout,
-        errorMessage: "",
-        timedOut: false,
-        hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
-      });
-      return { ok: false, stopKind, detail: extractFailureDetail(res.stderr, res.stdout) };
-    }
-    const parsed = parseBoardScriptOutput(res.stdout, params.repository);
-    if (!parsed.ok) {
-      return { ok: false, stopKind: "skill-format-mismatch", detail: parsed.reason };
-    }
-    if (!(parsed.data.exists || parsed.data.canWriteProject)) {
-      return { ok: false, stopKind: "missing-scope" };
-    }
-    return { ok: true, dryRun: parsed.data };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    const stopKind = classifyProvisionFailure({
-      stderr: "",
-      stdout: "",
-      errorMessage: msg,
-      timedOut: false,
-      hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
-    });
-    return { ok: false, stopKind, detail: msg };
+  const script = await runBoardScript(params, ["--dry-run"]);
+  if (!script.ok) return script;
+  if (!(script.output.exists || script.output.canWriteProject)) {
+    return { ok: false, stopKind: "missing-scope" };
   }
+  return { ok: true, dryRun: script.output };
 }
-async function checkoutHasConfigFile(folder, machine, run2 = exec5) {
+async function checkoutHasConfigFile(folder, machine, run2 = exec6) {
   if (checking12()) return "missing";
   try {
     const res = await run2(
@@ -85905,7 +85915,7 @@ async function checkoutHasConfigFile(folder, machine, run2 = exec5) {
 }
 
 // src/mods/simian-space/io/board-setup/find-skill.ts
-import { checking as checking13, exec as exec6 } from "herdr";
+import { checking as checking13, exec as exec7 } from "herdr";
 var STANDARD_SKILL_RELATIVE_PATHS = [
   ".claude/skills/burn-down-github-issues",
   ".agents/skills/burn-down-github-issues",
@@ -85917,7 +85927,7 @@ var LOCAL_SKILL_SUFFIXES = [
   "simiancraft-skills/skills/burn-down-github-issues"
 ];
 var SKILL_ANCESTOR_LEVELS = 3;
-async function findSkillDir(machine, rememberedPath, run2 = exec6, options) {
+async function findSkillDir(machine, rememberedPath, run2 = exec7, options) {
   if (checking13()) return { path: null, choices: [], machineUnavailable: false, noUnixShell: false };
   const probeAllScript = [
     'for d in "$@"; do',
@@ -86033,7 +86043,7 @@ async function findSkillDir(machine, rememberedPath, run2 = exec6, options) {
     };
   }
 }
-async function verifySkillDirPath(folder, machine, run2 = exec6) {
+async function verifySkillDirPath(folder, machine, run2 = exec7) {
   const clean = folder.trim().replace(/\/+$/, "") || folder.trim();
   if (!clean) {
     return { ok: false, stopKind: "invalid-remote-path", detail: "Enter a skill folder path." };
@@ -86139,10 +86149,10 @@ async function addBoard(params) {
 }
 
 // src/mods/simian-space/io/board-setup/read-board.ts
-import { checking as checking15, exec as exec7 } from "herdr";
+import { checking as checking15, exec as exec8 } from "herdr";
 var BOARD_READ_TIMEOUT_MS = 2e4;
 var BOARD_SEARCH_MAX_PAGES = 20;
-async function readBoard(boardUrl, machine, current2, run2 = exec7) {
+async function readBoard(boardUrl, machine, current2, run2 = exec8) {
   if (checking15()) throw new Error("Unavailable during check mode.");
   const target = parseBoardUrl(boardUrl);
   if (!target) throw new Error("Invalid board address.");
@@ -86200,7 +86210,7 @@ async function readBoard(boardUrl, machine, current2, run2 = exec7) {
     linkedRepositories: linked2
   };
 }
-async function findOwnerBoardsByTitle(owner, title2, machine, current2, run2 = exec7) {
+async function findOwnerBoardsByTitle(owner, title2, machine, current2, run2 = exec8) {
   if (checking15()) throw new Error("Unavailable during check mode.");
   const wanted = title2.trim();
   const ownerLower = owner.trim().toLowerCase();
@@ -86327,49 +86337,12 @@ async function checkForCreatedBoard(params) {
 }
 
 // src/mods/simian-space/io/board-setup/create-board.ts
-import { checking as checking16, exec as exec8 } from "herdr";
+import { checking as checking16 } from "herdr";
 async function runBoardCreate(params) {
-  const run2 = params.run ?? exec8;
   if (checking16()) {
     return { ok: false, stopKind: "unknown", detail: "Unavailable during check mode." };
   }
-  const scriptPath = `${params.skillDir.replace(/\/+$/, "")}/board.ts`;
-  try {
-    const res = await runBun(
-      ["run", scriptPath],
-      {
-        cwd: params.folder,
-        on: params.machine,
-        timeout: PROVISION_BOARD_TIMEOUT_MS
-      },
-      run2
-    );
-    if (res.code !== 0) {
-      const stopKind = classifyProvisionFailure({
-        stderr: res.stderr,
-        stdout: res.stdout,
-        errorMessage: "",
-        timedOut: false,
-        hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
-      });
-      return { ok: false, stopKind, detail: extractFailureDetail(res.stderr, res.stdout) };
-    }
-    const parsed = parseBoardScriptOutput(res.stdout, params.repository);
-    if (!parsed.ok) {
-      return { ok: false, stopKind: "skill-format-mismatch", detail: parsed.reason };
-    }
-    return { ok: true, output: parsed.data };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    const stopKind = classifyProvisionFailure({
-      stderr: "",
-      stdout: "",
-      errorMessage: msg,
-      timedOut: false,
-      hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
-    });
-    return { ok: false, stopKind, detail: msg };
-  }
+  return await runBoardScript(params, []);
 }
 
 // src/mods/simian-space/runtime/board-setup/create-board.ts

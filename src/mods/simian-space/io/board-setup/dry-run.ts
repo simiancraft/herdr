@@ -3,36 +3,20 @@
 import { checking, exec } from 'herdr';
 import {
   classifyProvisionFailure,
-  extractFailureDetail,
   type ParsedBoardScriptOutput,
-  PROVISION_BOARD_TIMEOUT_MS,
-  type ProvisionStopKind,
-  parseBoardScriptOutput,
 } from '../../model/provisioning.ts';
 import { BURNDOWN_CONFIG_FILE } from '../discover-boards.ts';
 import type { ExecFn } from '../github.ts';
-import { runBun } from './run-skill-script.ts';
+import { type BoardScriptParams, type BoardScriptStop, runBoardScript } from './board-script.ts';
 
 export type BoardDryRunResult =
-  | { readonly ok: true; readonly dryRun: ParsedBoardScriptOutput }
-  | {
-      readonly ok: false;
-      readonly stopKind: ProvisionStopKind;
-      readonly detail?: string | undefined;
-    };
+  { readonly ok: true; readonly dryRun: ParsedBoardScriptOutput } | BoardScriptStop;
 
 /**
  * Runs `bun run <skillDir>/board.ts --dry-run` in `folder` on `machine` (read-only),
  * strictly parses the summary line, and validates token scopes and repository match.
  */
-export async function runBoardDryRun(params: {
-  readonly machine: string | null;
-  readonly folder: string;
-  readonly skillDir: string;
-  readonly repository: string;
-  readonly hasConfigOnDefaultBranch: boolean;
-  readonly run?: ExecFn | undefined;
-}): Promise<BoardDryRunResult> {
+export async function runBoardDryRun(params: BoardScriptParams): Promise<BoardDryRunResult> {
   const run = params.run ?? exec;
   if (checking()) {
     return { ok: false, stopKind: 'unknown', detail: 'Unavailable during check mode.' };
@@ -52,46 +36,12 @@ export async function runBoardDryRun(params: {
     };
   }
 
-  const scriptPath = `${params.skillDir.replace(/\/+$/, '')}/board.ts`;
-  try {
-    const res = await runBun(
-      ['run', scriptPath, '--dry-run'],
-      {
-        cwd: params.folder,
-        on: params.machine,
-        timeout: PROVISION_BOARD_TIMEOUT_MS,
-      },
-      run,
-    );
-    if (res.code !== 0) {
-      const stopKind = classifyProvisionFailure({
-        stderr: res.stderr,
-        stdout: res.stdout,
-        errorMessage: '',
-        timedOut: false,
-        hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch,
-      });
-      return { ok: false, stopKind, detail: extractFailureDetail(res.stderr, res.stdout) };
-    }
-    const parsed = parseBoardScriptOutput(res.stdout, params.repository);
-    if (!parsed.ok) {
-      return { ok: false, stopKind: 'skill-format-mismatch', detail: parsed.reason };
-    }
-    if (!(parsed.data.exists || parsed.data.canWriteProject)) {
-      return { ok: false, stopKind: 'missing-scope' };
-    }
-    return { ok: true, dryRun: parsed.data };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    const stopKind = classifyProvisionFailure({
-      stderr: '',
-      stdout: '',
-      errorMessage: msg,
-      timedOut: false,
-      hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch,
-    });
-    return { ok: false, stopKind, detail: msg };
+  const script = await runBoardScript(params, ['--dry-run']);
+  if (!script.ok) return script;
+  if (!(script.output.exists || script.output.canWriteProject)) {
+    return { ok: false, stopKind: 'missing-scope' };
   }
+  return { ok: true, dryRun: script.output };
 }
 
 async function checkoutHasConfigFile(
