@@ -76,7 +76,14 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
     itemZones: [
       rowZone,
       separator(t),
-      renderSystemFooterSection(props, peers, sysExchanges, assignedPeers, sysWorkstations),
+      renderSystemFooterSection(
+        props,
+        props.canvasWidth - 2 * layout.padX,
+        peers,
+        sysExchanges,
+        assignedPeers,
+        sysWorkstations,
+      ),
     ],
   });
   return v_flex()
@@ -252,6 +259,7 @@ function planetCards(
 
 function renderSystemFooterSection(
   props: UniverseCanvasProps,
+  width: number,
   visiblePeers: readonly Body[],
   sysExchanges: readonly ExchangeItem[],
   assignedPeers: readonly Body[],
@@ -268,6 +276,7 @@ function renderSystemFooterSection(
   }
   return renderSystemDemoDock({
     t,
+    width,
     sysExchanges,
     assignedPeers,
     sysWorkstations,

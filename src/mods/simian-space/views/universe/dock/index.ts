@@ -9,6 +9,7 @@ import { renderWorkstationColumn } from './parts/workstation-list.ts';
 
 interface SystemDemoDockProps {
   t: UiTokens;
+  width: number;
   sysExchanges: readonly ExchangeItem[];
   assignedPeers: readonly Body[];
   sysWorkstations: readonly WorkstationItem[];
@@ -18,10 +19,11 @@ interface SystemDemoDockProps {
   handlers: UniverseViewHandlers;
 }
 
-/** Renders the three-column system dock: exchanges, linked assignments, and workstations. */
+/** Renders the system dock: exchanges, linked assignments, and workstations. */
 export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement {
   const {
     t,
+    width,
     sysExchanges,
     assignedPeers,
     sysWorkstations,
@@ -32,6 +34,7 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
   } = props;
 
   return demoDockLayout({
+    width,
     exchangesZone: renderExchangeColumn({
       t,
       exchanges: sysExchanges,
