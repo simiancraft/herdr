@@ -3,7 +3,10 @@ import { type Color, type Context, div, image, svg } from 'gpui-kit';
 import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { renderBarChart } from '../../../../../lib/simian-herdr-ui/components/bar-chart/bar-chart.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
-import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import {
+  type KitTokens,
+  simianSpaceTokens,
+} from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { ICONS } from '../../../model/assets.ts';
 import {
   bandRange,
@@ -39,6 +42,7 @@ type Layout = ReturnType<typeof factoryLayout>;
 type Open = (id: string, cx: Context) => void;
 const tokens = simianSpaceTokens();
 const CLOSED_ISSUES_BAR_COLOR = tokens.colors.unknown;
+const chartTokens = new Map<Color | undefined, KitTokens>();
 const CARD_NAME_SIZES = [
   SIZE.titleMd,
   SIZE.titleSm,
@@ -269,14 +273,6 @@ function activityChart(
   const tight = layout.cardHeight < 230;
   const choose = (cx: Context) => open(f.id, cx);
   const accent = (look?.hex ?? t.borderStrong) as Color;
-  const chartTokens = {
-    ...tokens,
-    colors: {
-      ...tokens.colors,
-      ...(look ? { series1: accent } : {}),
-      series2: CLOSED_ISSUES_BAR_COLOR,
-    },
-  };
   const bandNameRoom = layout.column - 2 * SPACE.s8 - SPACE.s4;
   const bandNameSize = fitFactoryNameFontSize(f.name, bandNameRoom, BAND_NAME_SIZES);
   const nameLine = h_flex()
@@ -335,7 +331,7 @@ function activityChart(
     .child(text('issues', SIZE.caption, t.textMuted));
   return box.child(totals).child(
     renderBarChart(
-      { tokens: chartTokens, skin: SIMIAN_SPACE_SKIN, density: 'compact' },
+      { tokens: tokensFor(look?.hex), skin: SIMIAN_SPACE_SKIN, density: 'compact' },
       {
         ...activityChartOptions(
           `factory-bars-${f.id}`,
@@ -349,6 +345,20 @@ function activityChart(
       },
     ),
   );
+}
+
+/**
+ * The chart's tokens in a factory's color, the same object for the same color: the skin keeps its
+ * styles by them, and with a new object each draw would leave its styles to a clean-up.
+ */
+function tokensFor(color: Color | undefined): KitTokens {
+  let found = chartTokens.get(color);
+  if (found === undefined) {
+    const series1 = color ?? tokens.colors.series1;
+    found = { ...tokens, colors: { ...tokens.colors, series1, series2: CLOSED_ISSUES_BAR_COLOR } };
+    chartTokens.set(color, found);
+  }
+  return found;
 }
 
 function factoryCard(

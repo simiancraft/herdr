@@ -55824,6 +55824,7 @@ function segmentedProgress(t, options) {
 // src/mods/simian-space/views/factory/parts/overview.ts
 var tokens2 = simianSpaceTokens();
 var CLOSED_ISSUES_BAR_COLOR = tokens2.colors.unknown;
+var chartTokens = /* @__PURE__ */ new Map();
 var CARD_NAME_SIZES = [
   TEXT_SIZE.titleMd,
   TEXT_SIZE.titleSm,
@@ -55978,14 +55979,6 @@ function activityChart(t, row, layout, maximum2, now, open, look) {
   const tight = layout.cardHeight < 230;
   const choose = (cx) => open(f.id, cx);
   const accent = look?.hex ?? t.borderStrong;
-  const chartTokens = {
-    ...tokens2,
-    colors: {
-      ...tokens2.colors,
-      ...look ? { series1: accent } : {},
-      series2: CLOSED_ISSUES_BAR_COLOR
-    }
-  };
   const bandNameRoom = layout.column - 2 * SPACE.s8 - SPACE.s4;
   const bandNameSize = fitFactoryNameFontSize(f.name, bandNameRoom, BAND_NAME_SIZES);
   const nameLine = h_flex48().w_full().min_w(SPACE.s0).flex_none().items_center().gap(SPACE.s4).child(
@@ -56007,7 +56000,7 @@ function activityChart(t, row, layout, maximum2, now, open, look) {
   ).child(text2(sum(history.closed), tight ? TEXT_SIZE.body : TEXT_SIZE.titleMd, t.text)).child(text2("issues", TEXT_SIZE.caption, t.textMuted));
   return box.child(totals2).child(
     renderBarChart(
-      { tokens: chartTokens, skin: SIMIAN_SPACE_SKIN, density: "compact" },
+      { tokens: tokensFor(look?.hex), skin: SIMIAN_SPACE_SKIN, density: "compact" },
       {
         ...activityChartOptions(
           `factory-bars-${f.id}`,
@@ -56021,6 +56014,15 @@ function activityChart(t, row, layout, maximum2, now, open, look) {
       }
     )
   );
+}
+function tokensFor(color2) {
+  let found = chartTokens.get(color2);
+  if (found === void 0) {
+    const series1 = color2 ?? tokens2.colors.series1;
+    found = { ...tokens2, colors: { ...tokens2.colors, series1, series2: CLOSED_ISSUES_BAR_COLOR } };
+    chartTokens.set(color2, found);
+  }
+  return found;
 }
 function factoryCard(t, row, w, sky, now, focus2, open, retry, look) {
   const { factory: f, counts, line, phases } = row;
@@ -78010,7 +78012,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "0c85023b2d1c9d1c" : "source";
+var BUILD_MARK = true ? "3e7917c1f95294f4" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -97295,7 +97297,7 @@ import { div as div168 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview, narrow = false, look, opened = false) {
   const history = hasOverview && !opened ? factoryActivity(active, nowMs).history : null;
   const baseTokens = simianSpaceTokens();
-  const chartTokens = {
+  const chartTokens2 = {
     ...baseTokens,
     colors: {
       ...baseTokens.colors,
@@ -97307,7 +97309,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers,
     railChart(
       narrow,
       renderBarChart(
-        { tokens: chartTokens, skin: SIMIAN_SPACE_SKIN, density: "compact" },
+        { tokens: chartTokens2, skin: SIMIAN_SPACE_SKIN, density: "compact" },
         activityChartOptions(`local-bars-${active.id}`, nowMs, history, 160, 118)
       )
     )
