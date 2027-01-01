@@ -7,19 +7,13 @@
  * and a reserved inset focus frame that keeps the bottom marker visible.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec, SkinPartStyle } from './contract.ts';
+import type { ComponentSkinParts, SkinPartStyle } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part table for `toggle`. */
 export function buildNeutralToggleSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing: SkinFocusRingSpec = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.stroke.strong,
-    radius: t.radius.none,
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
 
   const latchedRootStyle: SkinPartStyle = {
     bg: t.colors.selected,

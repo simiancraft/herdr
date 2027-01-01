@@ -7,12 +7,13 @@
  * reduced-motion pending indicators, and danger validation alerts.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { type KitTokens, READOUT_FONT } from './tokens.ts';
 
 /** Builds the neutral skin part table for `file-input`. */
 export function buildNeutralFileInputSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildFileInputFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
 
   return {
     root: {
@@ -304,16 +305,5 @@ export function buildNeutralFileInputSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function buildFileInputFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none,
   };
 }

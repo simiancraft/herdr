@@ -8,11 +8,12 @@
  * keyboard focus never shifts segment width.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 export function buildNeutralSegmentedControlSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = segmentedFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -157,15 +158,5 @@ export function buildNeutralSegmentedControlSkin(t: KitTokens): ComponentSkinPar
         bg: t.colors.rule,
       },
     },
-  };
-}
-
-function segmentedFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none,
   };
 }

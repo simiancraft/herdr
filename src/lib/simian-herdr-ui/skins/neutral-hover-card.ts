@@ -7,7 +7,8 @@
  * non-shifting warm focus frames on interactive triggers.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 const HOVER_CARD_MIN_WIDTH_COMPACT = 248;
@@ -17,14 +18,7 @@ const HOVER_CARD_MAX_WIDTH_REGULAR = 360;
 
 /** Builds the neutral skin part table for `hover-card`. */
 export function buildNeutralHoverCardSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing: SkinFocusRingSpec = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none,
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
 
   return {
     root: {

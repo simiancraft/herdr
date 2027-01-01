@@ -9,13 +9,14 @@
  * on selectable parts.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part table for `tag`. */
 export function buildNeutralTagSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildTagFocusRing(t, t.space.s0);
-  const selectedFocusRing = buildTagFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const selectedFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
 
   return {
     root: {
@@ -273,16 +274,5 @@ export function buildNeutralTagSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function buildTagFocusRing(t: KitTokens, inset: number): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none,
   };
 }

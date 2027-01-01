@@ -7,6 +7,7 @@
  */
 
 import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 const MENU_MIN_WIDTH_COMPACT = 200;
@@ -14,7 +15,7 @@ const MENU_MIN_WIDTH_REGULAR = 240;
 
 /** Builds the neutral skin part table for `menu`. */
 export function buildNeutralMenuSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildMenuFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const interactiveRow = buildMenuRowRule(t, focusRing);
 
   return {
@@ -168,17 +169,6 @@ export function buildNeutralMenuSkin(t: KitTokens): ComponentSkinParts {
         justifyContent: 'end',
       },
     },
-  };
-}
-
-function buildMenuFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm,
   };
 }
 

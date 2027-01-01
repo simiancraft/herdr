@@ -8,12 +8,13 @@
  * reserved warm inset focus frame.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin part table for `timeline`. */
 export function buildNeutralTimelineSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = timelineFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const compactTimestampW = t.space.s32 + t.space.s32 + t.space.s16;
   const regularTimestampW = t.space.s32 + t.space.s32 + t.space.s24;
 
@@ -301,16 +302,5 @@ export function buildNeutralTimelineSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function timelineFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none,
   };
 }

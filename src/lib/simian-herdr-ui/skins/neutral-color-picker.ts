@@ -6,12 +6,13 @@
  * hex validation alert, and host capability note using `KitTokens` exclusively.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import { type KitTokens, READOUT_FONT } from './tokens.ts';
 
 /** Builds the neutral skin part table for `color-picker`. */
 export function buildNeutralColorPickerSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = buildColorPickerFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.sm });
   return {
     root: {
       base: {
@@ -214,15 +215,5 @@ export function buildNeutralColorPickerSkin(t: KitTokens): ComponentSkinParts {
         lineHeight: t.lineHeight.tight,
       },
     },
-  };
-}
-
-function buildColorPickerFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.sm,
   };
 }

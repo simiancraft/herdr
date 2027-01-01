@@ -10942,20 +10942,24 @@ function alert(t) {
   };
 }
 
+// src/lib/simian-herdr-ui/skins/neutral-focus-ring.ts
+function neutralFocusRing(t, shape = {}) {
+  return {
+    frameColor: t.colors.focusRing,
+    frameWidth: t.stroke.focusFrame,
+    separatorColor: t.colors.focusSeparator,
+    separatorWidth: t.stroke.focusSeparator,
+    ...shape
+  };
+}
+
 // src/lib/simian-herdr-ui/skins/neutral-dialog.ts
 var DIALOG_MAX_WIDTH_XS = 320;
 var DIALOG_MAX_WIDTH_SM = 380;
 var DIALOG_MAX_WIDTH_MD = 480;
 var DIALOG_MAX_WIDTH_LG = 600;
 function buildNeutralDialogSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   return {
     root: {
       base: {
@@ -12297,16 +12301,6 @@ function button(t) {
   };
 }
 
-// src/lib/simian-herdr-ui/skins/neutral-focus-ring.ts
-function neutralFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
-  };
-}
-
 // src/lib/simian-herdr-ui/skins/neutral-calendar.ts
 function buildNeutralCalendarSkin(t) {
   const focusRing = neutralFocusRing(t);
@@ -13393,7 +13387,7 @@ function collapsible(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-color-picker.ts
 function buildNeutralColorPickerSkin(t) {
-  const focusRing = buildColorPickerFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.sm });
   return {
     root: {
       base: {
@@ -13596,15 +13590,6 @@ function buildNeutralColorPickerSkin(t) {
         lineHeight: t.lineHeight.tight
       }
     }
-  };
-}
-function buildColorPickerFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.sm
   };
 }
 
@@ -14804,14 +14789,7 @@ function dialog(t) {
 var DRAWER_DEFAULT_WIDTH = 320;
 var DRAWER_DEFAULT_HEIGHT = 220;
 function buildNeutralDrawerSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const rightDock = {
     width: DRAWER_DEFAULT_WIDTH,
     height: "full",
@@ -15172,12 +15150,7 @@ function emptyState(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-flow-graph.ts
 function buildNeutralFlowGraphSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
-  };
+  const focusRing = neutralFocusRing(t);
   return {
     root: {
       base: {
@@ -15422,14 +15395,7 @@ var HOVER_CARD_MIN_WIDTH_REGULAR = 280;
 var HOVER_CARD_MAX_WIDTH_COMPACT = 320;
 var HOVER_CARD_MAX_WIDTH_REGULAR = 360;
 function buildNeutralHoverCardSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -15674,7 +15640,7 @@ function hoverCard(t) {
 var HANDLE_SIZE_COMPACT = 10;
 var HANDLE_SIZE_REGULAR = 12;
 function buildNeutralImageCropperSkin(t) {
-  const focusRing = buildCropperFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -15885,15 +15851,6 @@ function buildNeutralImageCropperSkin(t) {
         }
       }
     }
-  };
-}
-function buildCropperFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
   };
 }
 
@@ -16646,7 +16603,7 @@ function listbox(t) {
 var MENU_MIN_WIDTH_COMPACT = 200;
 var MENU_MIN_WIDTH_REGULAR = 240;
 function buildNeutralMenuSkin(t) {
-  const focusRing = buildMenuFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const interactiveRow = buildMenuRowRule(t, focusRing);
   return {
     root: {
@@ -16801,16 +16758,6 @@ function buildNeutralMenuSkin(t) {
     }
   };
 }
-function buildMenuFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
-  };
-}
 function buildMenuRowRule(t, focusRing) {
   return {
     base: {
@@ -16911,7 +16858,7 @@ function menu(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-menubar.ts
 function buildNeutralMenubarSkin(t) {
-  const focusRing = buildMenubarFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   return {
     root: {
       base: {
@@ -17061,16 +17008,6 @@ function buildNeutralMenubarSkin(t) {
         }
       }
     }
-  };
-}
-function buildMenubarFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
   };
 }
 
@@ -17295,7 +17232,7 @@ function momentRows(t) {
 var NAV_VIEWPORT_MIN_WIDTH_COMPACT = 216;
 var NAV_VIEWPORT_MIN_WIDTH_REGULAR = 248;
 function buildNeutralNavigationMenuSkin(t) {
-  const focusRing = buildNavFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const destinationRule = buildDestinationRule(t, focusRing);
   return {
     root: {
@@ -17612,16 +17549,6 @@ function buildNeutralNavigationMenuSkin(t) {
         }
       }
     }
-  };
-}
-function buildNavFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm
   };
 }
 function buildDestinationRule(t, focusRing) {
@@ -19271,8 +19198,8 @@ var SELECT_SURFACE_MAX_WIDTH_COMPACT = 280;
 var SELECT_SURFACE_MIN_WIDTH_REGULAR = 220;
 var SELECT_SURFACE_MAX_WIDTH_REGULAR = 320;
 function buildNeutralSelectSkin(t) {
-  const focusRing = buildSelectFocusRing(t, t.space.s0);
-  const invalidFocusRing = buildSelectFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const invalidFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -19593,16 +19520,6 @@ function buildNeutralSelectSkin(t) {
         }
       }
     }
-  };
-}
-function buildSelectFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none
   };
 }
 
@@ -21237,14 +21154,7 @@ function timeline(t) {
 var TOAST_MAX_WIDTH_COMPACT = 340;
 var TOAST_MAX_WIDTH_REGULAR = 380;
 function buildNeutralToastSkin(t) {
-  const dismissFocusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.xs
-  };
+  const dismissFocusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.xs });
   return {
     region: {
       base: {
@@ -22399,12 +22309,7 @@ function triggerMenu(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-viewport.ts
 function buildNeutralViewportSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator
-  };
+  const focusRing = neutralFocusRing(t);
   return {
     root: {
       base: {
@@ -22547,7 +22452,7 @@ function viewport(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-virtual-list.ts
 function buildNeutralVirtualListSkin(t) {
-  const focusRing = buildVirtualListFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
@@ -22800,16 +22705,6 @@ function buildNeutralVirtualListSkin(t) {
         fontFamily: READOUT_FONT
       }
     }
-  };
-}
-function buildVirtualListFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
   };
 }
 
@@ -23466,14 +23361,7 @@ function buildNeutralBadgeSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-breadcrumb.ts
 function buildNeutralBreadcrumbSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -23634,8 +23522,8 @@ function buildNeutralBreadcrumbSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-card.ts
 function buildNeutralCardSkin(t) {
-  const focusRing = buildCardFocusRing(t, t.space.s0);
-  const insetFocusRing = buildCardFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const insetFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -23824,27 +23712,10 @@ function buildNeutralCardSkin(t) {
     }
   };
 }
-function buildCardFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-carousel.ts
 function buildNeutralCarouselSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const compactSlideW = t.space.s32 + t.space.s32 + t.space.s32 + t.space.s16;
   const compactSlideH = t.space.s32 + t.space.s32;
   const regularSlideW = t.space.s32 + t.space.s32 + t.space.s32 + t.space.s32 + t.space.s16;
@@ -24402,7 +24273,7 @@ function buildNeutralCheckboxSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-collapsible.ts
 function buildNeutralCollapsibleSkin(t) {
-  const focusRing = buildCollapsibleFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -24579,16 +24450,6 @@ function buildNeutralCollapsibleSkin(t) {
         }
       }
     }
-  };
-}
-function buildCollapsibleFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
   };
 }
 
@@ -24948,7 +24809,7 @@ function buildNeutralFieldSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-file-input.ts
 function buildNeutralFileInputSkin(t) {
-  const focusRing = buildFileInputFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -25239,16 +25100,6 @@ function buildNeutralFileInputSkin(t) {
         }
       }
     }
-  };
-}
-function buildFileInputFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
   };
 }
 
@@ -25962,7 +25813,7 @@ function buildNeutralLabelValueSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-list-item.ts
 function buildNeutralListItemSkin(t) {
-  const focusRing = buildListItemFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const selectedEdge = {
     left: { width: t.stroke.strong, color: t.colors.accent }
   };
@@ -26300,16 +26151,6 @@ function buildNeutralListItemSkin(t) {
         }
       }
     }
-  };
-}
-function buildListItemFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
   };
 }
 
@@ -27496,7 +27337,7 @@ function buildNeutralProgressSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-radio.ts
 function buildNeutralRadioSkin(t) {
-  const focusRing = radioFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -27667,15 +27508,6 @@ function buildNeutralRadioSkin(t) {
         }
       }
     }
-  };
-}
-function radioFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
   };
 }
 
@@ -27868,14 +27700,7 @@ function buildNeutralRatingSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-resizable.ts
 function buildNeutralResizableSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const paneRule = {
     base: {
       minWidth: t.space.s0,
@@ -28329,7 +28154,7 @@ function buildSearchFocusRing(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-segmented-control.ts
 function buildNeutralSegmentedControlSkin(t) {
-  const focusRing = segmentedFocusRing(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -28474,15 +28299,6 @@ function buildNeutralSegmentedControlSkin(t) {
         bg: t.colors.rule
       }
     }
-  };
-}
-function segmentedFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
   };
 }
 
@@ -28683,13 +28499,7 @@ function buildNeutralSkeletonSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-slider.ts
 function buildNeutralSliderSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.pill
-  };
+  const focusRing = neutralFocusRing(t, { radius: t.radius.pill });
   return {
     root: {
       base: {
@@ -29226,14 +29036,7 @@ function buildNeutralStepperSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-tabs.ts
 function buildNeutralTabsSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -29397,8 +29200,8 @@ function buildNeutralTabsSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-tag.ts
 function buildNeutralTagSkin(t) {
-  const focusRing = buildTagFocusRing(t, t.space.s0);
-  const selectedFocusRing = buildTagFocusRing(t, t.stroke.strong);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
+  const selectedFocusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -29657,20 +29460,10 @@ function buildNeutralTagSkin(t) {
     }
   };
 }
-function buildTagFocusRing(t, inset) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-textarea.ts
 function buildNeutralTextareaSkin(t) {
-  const focusRing = standardFocusRing3(t);
+  const focusRing = neutralFocusRing(t, { radius: t.radius.none });
   return {
     root: {
       base: {
@@ -29858,15 +29651,6 @@ function buildNeutralTextareaSkin(t) {
     }
   };
 }
-function standardFocusRing3(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-time-input.ts
 function buildNeutralTimeInputSkin(t) {
@@ -29899,7 +29683,7 @@ function buildNeutralTimeInputSkin(t) {
 
 // src/lib/simian-herdr-ui/skins/neutral-timeline.ts
 function buildNeutralTimelineSkin(t) {
-  const focusRing = timelineFocusRing(t);
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   const compactTimestampW = t.space.s32 + t.space.s32 + t.space.s16;
   const regularTimestampW = t.space.s32 + t.space.s32 + t.space.s24;
   return {
@@ -30188,27 +29972,10 @@ function buildNeutralTimelineSkin(t) {
     }
   };
 }
-function timelineFocusRing(t) {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
-}
 
 // src/lib/simian-herdr-ui/skins/neutral-toggle.ts
 function buildNeutralToggleSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.stroke.strong,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.stroke.strong, radius: t.radius.none });
   const latchedRootStyle = {
     bg: t.colors.selected,
     textColor: t.colors.foreground,
@@ -30855,14 +30622,7 @@ function buildNeutralToolbarSkin(t) {
 var TOOLTIP_MAX_WIDTH_COMPACT2 = 280;
 var TOOLTIP_MAX_WIDTH_REGULAR2 = 320;
 function buildNeutralTooltipSkin(t) {
-  const focusRing = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.none
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.none });
   return {
     root: {
       base: {
@@ -31029,7 +30789,7 @@ var NEUTRAL_SKIN = defineSkin({
   },
   fallback: buildNeutralFallbackSkin
 });
-function standardFocusRing4(t) {
+function standardFocusRing3(t) {
   return {
     frameColor: t.colors.focusRing,
     frameWidth: t.stroke.focusFrame,
@@ -31038,7 +30798,7 @@ function standardFocusRing4(t) {
   };
 }
 function buildNeutralButtonSkin(t) {
-  const focusRing = standardFocusRing4(t);
+  const focusRing = standardFocusRing3(t);
   return {
     root: {
       base: {
@@ -31285,7 +31045,7 @@ function buildNeutralButtonSkin(t) {
   };
 }
 function buildNeutralSwitchSkin(t) {
-  const focusRing = standardFocusRing4(t);
+  const focusRing = standardFocusRing3(t);
   return {
     root: {
       base: {
@@ -31502,7 +31262,7 @@ function buildNeutralSwitchSkin(t) {
   };
 }
 function buildNeutralAccordionSkin(t) {
-  const focusRing = standardFocusRing4(t);
+  const focusRing = standardFocusRing3(t);
   return {
     root: {
       base: {
@@ -31750,7 +31510,7 @@ function buildNeutralAccordionSkin(t) {
   };
 }
 function buildNeutralFallbackSkin(t) {
-  const focusRing = standardFocusRing4(t);
+  const focusRing = standardFocusRing3(t);
   return {
     root: {
       base: {
@@ -78044,7 +77804,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "d2a541391d855bb6" : "source";
+var BUILD_MARK = true ? "02b0f51ae9cc4d35" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

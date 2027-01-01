@@ -7,7 +7,8 @@
  * focus rings on both the invoking trigger and the close button.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 const DIALOG_MAX_WIDTH_XS = 320;
@@ -17,14 +18,7 @@ const DIALOG_MAX_WIDTH_LG = 600;
 
 /** Builds the neutral skin part table for `dialog`. */
 export function buildNeutralDialogSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing: SkinFocusRingSpec = {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
-    inset: t.space.s0,
-    radius: t.radius.sm,
-  };
+  const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
 
   return {
     root: {
