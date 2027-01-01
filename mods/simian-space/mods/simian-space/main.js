@@ -46292,6 +46292,207 @@ function extractLinkedPr(prRefsField) {
   return { prNumber: null, prUrl: null };
 }
 
+// src/mods/simian-space/model/factory/board-stations.ts
+function buildStationsFromBlueprint(blueprint, boardStatusOptions) {
+  const laneIndex = indexBlueprintLanes(blueprint.lanes);
+  const { laneByOptionIndex, matchedLaneKeys } = matchOptionsToBlueprintLanes(
+    boardStatusOptions,
+    laneIndex
+  );
+  const usedStationIds = /* @__PURE__ */ new Set();
+  const stations = [];
+  const stationById = /* @__PURE__ */ new Map();
+  const boardStationByExactStatus = /* @__PURE__ */ new Map();
+  const boardOnlyLabels = [];
+  const blueprintOnlyLabels = [];
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const matchedLane = laneByOptionIndex.get(i) ?? null;
+    const station = matchedLane !== null ? buildMatchedStation(matchedLane, blueprint, laneIndex, usedStationIds) : buildBoardOnlyStation(optionName, usedStationIds, boardOnlyLabels);
+    stations.push(station);
+    stationById.set(station.id, station);
+    if (!boardStationByExactStatus.has(optionName)) {
+      boardStationByExactStatus.set(optionName, station.id);
+    }
+  }
+  for (const lane of blueprint.lanes) {
+    if (matchedLaneKeys.has(lane.key)) continue;
+    blueprintOnlyLabels.push(lane.name);
+    const station = {
+      id: lane.key,
+      code: lane.key,
+      label: lane.name,
+      phaseId: `phase-${lane.phase}`,
+      column: phaseToColumn(lane.phase),
+      presence: "blueprint-only",
+      role: lane.role,
+      cardIds: [],
+      oldestPlacedAtMs: null,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+    };
+    stations.push(station);
+    stationById.set(station.id, station);
+  }
+  return {
+    stations,
+    stationById,
+    boardStationByExactStatus,
+    boardOnlyLabels,
+    blueprintOnlyLabels
+  };
+}
+function slugify(raw) {
+  const slug = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return slug.length > 0 ? slug : "status";
+}
+function phaseToColumn(phaseKey) {
+  switch (phaseKey) {
+    case "carving":
+    case "waits":
+      return "carving";
+    case "panel":
+    case "human":
+    case "dead-letters":
+    case "board-only":
+      return "decisions";
+    case "appraisal":
+    case "ready":
+    case "work":
+    case "review":
+    case "landing":
+    case "terminal":
+      return "delivery";
+    default:
+      return "delivery";
+  }
+}
+function matchOptionsToBlueprintLanes(boardStatusOptions, laneIndex) {
+  const matchedLaneKeys = /* @__PURE__ */ new Set();
+  const laneByOptionIndex = /* @__PURE__ */ new Map();
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const exactLane = laneIndex.byExactLabel.get(optionName);
+    if (exactLane !== void 0 && !matchedLaneKeys.has(exactLane.key)) {
+      matchedLaneKeys.add(exactLane.key);
+      laneByOptionIndex.set(i, exactLane);
+    }
+  }
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    if (laneByOptionIndex.has(i)) continue;
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
+    if (matchedLane !== null) {
+      matchedLaneKeys.add(matchedLane.key);
+      laneByOptionIndex.set(i, matchedLane);
+    }
+  }
+  return { laneByOptionIndex, matchedLaneKeys };
+}
+function buildMatchedStation(matchedLane, blueprint, laneIndex, usedStationIds) {
+  usedStationIds.add(matchedLane.key);
+  const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
+    toStationId: edge.to,
+    label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
+    condition: edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event
+  }));
+  return {
+    id: matchedLane.key,
+    code: matchedLane.key,
+    label: matchedLane.name,
+    phaseId: `phase-${matchedLane.phase}`,
+    column: phaseToColumn(matchedLane.phase),
+    presence: "board-and-blueprint",
+    role: matchedLane.role,
+    cardIds: [],
+    oldestPlacedAtMs: null,
+    exits,
+    metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+  };
+}
+function buildBoardOnlyStation(optionName, usedStationIds, boardOnlyLabels) {
+  const baseSlug = slugify(optionName);
+  let candidateId = `board:${baseSlug}`;
+  let suffix = 2;
+  while (usedStationIds.has(candidateId)) {
+    candidateId = `board:${baseSlug}-${suffix}`;
+    suffix += 1;
+  }
+  usedStationIds.add(candidateId);
+  boardOnlyLabels.push(optionName);
+  const presence = "board-only";
+  return {
+    id: candidateId,
+    code: "B",
+    label: optionName,
+    phaseId: "phase-board-only",
+    column: "decisions",
+    presence,
+    role: "unknown",
+    cardIds: [],
+    oldestPlacedAtMs: null,
+    exits: [],
+    metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+  };
+}
+function stripLeadingEmoji(raw) {
+  return raw.replace(/^[^\p{L}\p{N}]+/u, "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+function indexBlueprintLanes(lanes) {
+  const byKey = /* @__PURE__ */ new Map();
+  const byExactLabel = /* @__PURE__ */ new Map();
+  const byLabel = /* @__PURE__ */ new Map();
+  const byName = /* @__PURE__ */ new Map();
+  const byStripped = /* @__PURE__ */ new Map();
+  for (const lane of lanes) {
+    byKey.set(lane.key, lane);
+    const exactLabel = lane.label.trim();
+    if (exactLabel.length > 0 && !byExactLabel.has(exactLabel)) {
+      byExactLabel.set(exactLabel, lane);
+    }
+    const labelKey = normalizeStatusKey(lane.label);
+    if (labelKey.length > 0 && !byLabel.has(labelKey)) {
+      byLabel.set(labelKey, lane);
+    }
+    const nameKey = normalizeStatusKey(lane.name);
+    if (nameKey.length > 0 && !byName.has(nameKey)) {
+      byName.set(nameKey, lane);
+    }
+    const strippedName = stripLeadingEmoji(lane.name);
+    if (strippedName.length > 0 && !byStripped.has(strippedName)) {
+      byStripped.set(strippedName, lane);
+    }
+    const strippedLabel = stripLeadingEmoji(lane.label);
+    if (strippedLabel.length > 0 && !byStripped.has(strippedLabel)) {
+      byStripped.set(strippedLabel, lane);
+    }
+  }
+  return { byKey, byExactLabel, byLabel, byName, byStripped };
+}
+function matchBlueprintLane(optionName, index, matchedKeys) {
+  const normalized = normalizeStatusKey(optionName);
+  if (normalized.length === 0) return null;
+  const byLabel = index.byLabel.get(normalized);
+  if (byLabel && !matchedKeys.has(byLabel.key)) {
+    return byLabel;
+  }
+  const byName = index.byName.get(normalized);
+  if (byName && !matchedKeys.has(byName.key)) {
+    return byName;
+  }
+  const stripped = stripLeadingEmoji(optionName);
+  if (stripped.length > 0) {
+    const byStripped = index.byStripped.get(stripped);
+    if (byStripped && !matchedKeys.has(byStripped.key)) {
+      return byStripped;
+    }
+  }
+  return null;
+}
+
 // src/mods/simian-space/model/factory/snapshot.ts
 function formatBlueprintVersion(blueprint) {
   const machine = blueprint.source.machine.slice(0, 8);
@@ -46391,126 +46592,6 @@ function buildFactorySnapshot(pages, rawBlueprint, fetchedAtMs, options) {
     unclassifiedCardIds,
     decisionCount,
     discrepancyCount
-  };
-}
-function matchOptionsToBlueprintLanes(boardStatusOptions, laneIndex) {
-  const matchedLaneKeys = /* @__PURE__ */ new Set();
-  const laneByOptionIndex = /* @__PURE__ */ new Map();
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const exactLane = laneIndex.byExactLabel.get(optionName);
-    if (exactLane !== void 0 && !matchedLaneKeys.has(exactLane.key)) {
-      matchedLaneKeys.add(exactLane.key);
-      laneByOptionIndex.set(i, exactLane);
-    }
-  }
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    if (laneByOptionIndex.has(i)) continue;
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
-    if (matchedLane !== null) {
-      matchedLaneKeys.add(matchedLane.key);
-      laneByOptionIndex.set(i, matchedLane);
-    }
-  }
-  return { laneByOptionIndex, matchedLaneKeys };
-}
-function buildStationsFromBlueprint(blueprint, boardStatusOptions) {
-  const laneIndex = indexBlueprintLanes(blueprint.lanes);
-  const { laneByOptionIndex, matchedLaneKeys } = matchOptionsToBlueprintLanes(
-    boardStatusOptions,
-    laneIndex
-  );
-  const usedStationIds = /* @__PURE__ */ new Set();
-  const stations = [];
-  const stationById = /* @__PURE__ */ new Map();
-  const boardStationByExactStatus = /* @__PURE__ */ new Map();
-  const boardOnlyLabels = [];
-  const blueprintOnlyLabels = [];
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const matchedLane = laneByOptionIndex.get(i) ?? null;
-    const station = matchedLane !== null ? buildMatchedStation(matchedLane, blueprint, laneIndex, usedStationIds) : buildBoardOnlyStation(optionName, usedStationIds, boardOnlyLabels);
-    stations.push(station);
-    stationById.set(station.id, station);
-    if (!boardStationByExactStatus.has(optionName)) {
-      boardStationByExactStatus.set(optionName, station.id);
-    }
-  }
-  for (const lane of blueprint.lanes) {
-    if (matchedLaneKeys.has(lane.key)) continue;
-    blueprintOnlyLabels.push(lane.name);
-    const station = {
-      id: lane.key,
-      code: lane.key,
-      label: lane.name,
-      phaseId: `phase-${lane.phase}`,
-      column: phaseToColumn(lane.phase),
-      presence: "blueprint-only",
-      role: lane.role,
-      cardIds: [],
-      oldestPlacedAtMs: null,
-      exits: [],
-      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-    };
-    stations.push(station);
-    stationById.set(station.id, station);
-  }
-  return {
-    stations,
-    stationById,
-    boardStationByExactStatus,
-    boardOnlyLabels,
-    blueprintOnlyLabels
-  };
-}
-function buildMatchedStation(matchedLane, blueprint, laneIndex, usedStationIds) {
-  usedStationIds.add(matchedLane.key);
-  const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
-    toStationId: edge.to,
-    label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
-    condition: edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event
-  }));
-  return {
-    id: matchedLane.key,
-    code: matchedLane.key,
-    label: matchedLane.name,
-    phaseId: `phase-${matchedLane.phase}`,
-    column: phaseToColumn(matchedLane.phase),
-    presence: "board-and-blueprint",
-    role: matchedLane.role,
-    cardIds: [],
-    oldestPlacedAtMs: null,
-    exits,
-    metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-  };
-}
-function buildBoardOnlyStation(optionName, usedStationIds, boardOnlyLabels) {
-  const baseSlug = slugify(optionName);
-  let candidateId = `board:${baseSlug}`;
-  let suffix = 2;
-  while (usedStationIds.has(candidateId)) {
-    candidateId = `board:${baseSlug}-${suffix}`;
-    suffix += 1;
-  }
-  usedStationIds.add(candidateId);
-  boardOnlyLabels.push(optionName);
-  const presence = "board-only";
-  return {
-    id: candidateId,
-    code: "B",
-    label: optionName,
-    phaseId: "phase-board-only",
-    column: "decisions",
-    presence,
-    role: "unknown",
-    cardIds: [],
-    oldestPlacedAtMs: null,
-    exits: [],
-    metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
   };
 }
 function placeItemsIntoCards(rawItems, boardStationByExactStatus, stationById) {
@@ -46665,85 +46746,6 @@ function summarizeFactoryTotals(stations, cards, blueprintOnlyLabels, boardOnlyL
     blueprintMismatchNote = `Board has extra status(es) not in blueprint: ${boardOnlyLabels.join(", ")}`;
   }
   return { decisionCount, discrepancyCount, blueprintMismatchNote };
-}
-function stripLeadingEmoji(raw) {
-  return raw.replace(/^[^\p{L}\p{N}]+/u, "").trim().replace(/\s+/g, " ").toLowerCase();
-}
-function slugify(raw) {
-  const slug = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return slug.length > 0 ? slug : "status";
-}
-function phaseToColumn(phaseKey) {
-  switch (phaseKey) {
-    case "carving":
-    case "waits":
-      return "carving";
-    case "panel":
-    case "human":
-    case "dead-letters":
-    case "board-only":
-      return "decisions";
-    case "appraisal":
-    case "ready":
-    case "work":
-    case "review":
-    case "landing":
-    case "terminal":
-      return "delivery";
-    default:
-      return "delivery";
-  }
-}
-function indexBlueprintLanes(lanes) {
-  const byKey = /* @__PURE__ */ new Map();
-  const byExactLabel = /* @__PURE__ */ new Map();
-  const byLabel = /* @__PURE__ */ new Map();
-  const byName = /* @__PURE__ */ new Map();
-  const byStripped = /* @__PURE__ */ new Map();
-  for (const lane of lanes) {
-    byKey.set(lane.key, lane);
-    const exactLabel = lane.label.trim();
-    if (exactLabel.length > 0 && !byExactLabel.has(exactLabel)) {
-      byExactLabel.set(exactLabel, lane);
-    }
-    const labelKey = normalizeStatusKey(lane.label);
-    if (labelKey.length > 0 && !byLabel.has(labelKey)) {
-      byLabel.set(labelKey, lane);
-    }
-    const nameKey = normalizeStatusKey(lane.name);
-    if (nameKey.length > 0 && !byName.has(nameKey)) {
-      byName.set(nameKey, lane);
-    }
-    const strippedName = stripLeadingEmoji(lane.name);
-    if (strippedName.length > 0 && !byStripped.has(strippedName)) {
-      byStripped.set(strippedName, lane);
-    }
-    const strippedLabel = stripLeadingEmoji(lane.label);
-    if (strippedLabel.length > 0 && !byStripped.has(strippedLabel)) {
-      byStripped.set(strippedLabel, lane);
-    }
-  }
-  return { byKey, byExactLabel, byLabel, byName, byStripped };
-}
-function matchBlueprintLane(optionName, index, matchedKeys) {
-  const normalized = normalizeStatusKey(optionName);
-  if (normalized.length === 0) return null;
-  const byLabel = index.byLabel.get(normalized);
-  if (byLabel && !matchedKeys.has(byLabel.key)) {
-    return byLabel;
-  }
-  const byName = index.byName.get(normalized);
-  if (byName && !matchedKeys.has(byName.key)) {
-    return byName;
-  }
-  const stripped = stripLeadingEmoji(optionName);
-  if (stripped.length > 0) {
-    const byStripped = index.byStripped.get(stripped);
-    if (byStripped && !matchedKeys.has(byStripped.key)) {
-      return byStripped;
-    }
-  }
-  return null;
 }
 function extractBoardOwner(url) {
   const match = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/(\d+)/i.exec(url);
@@ -77480,7 +77482,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "a1c359b97d50ece6" : "source";
+var BUILD_MARK = true ? "e904964396dfa251" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
