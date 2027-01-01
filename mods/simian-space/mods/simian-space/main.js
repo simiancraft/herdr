@@ -77480,7 +77480,6 @@ function buildShellProps(frame3, options) {
     systemId: cam.systemId,
     planetId: cam.planetId,
     factoryId: frame3.currentFactory?.id ?? null,
-    factoryOpen: cam.factoryId !== null,
     ...options.factoryLooks !== void 0 ? { factoryLooks: options.factoryLooks } : {},
     settingsSection: cam.settingsSection,
     canGoBack: canNavigateBack(frame3.nav),
@@ -78012,7 +78011,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "3e7917c1f95294f4" : "source";
+var BUILD_MARK = true ? "ff81075b2e1990eb" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -97294,29 +97293,10 @@ function renderFocusHintBar(t, hint) {
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
 import { h_flex as h_flex114, v_flex as v_flex102 } from "gpui-base";
 import { div as div168 } from "gpui-kit";
-function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview, narrow = false, look, opened = false) {
-  const history = hasOverview && !opened ? factoryActivity(active, nowMs).history : null;
-  const baseTokens = simianSpaceTokens();
-  const chartTokens2 = {
-    ...baseTokens,
-    colors: {
-      ...baseTokens.colors,
-      ...look ? { series1: look.hex } : {},
-      series2: baseTokens.colors.unknown
-    }
-  };
-  const chart3 = history ? v_flex102().w_full().gap(SPACE.s5).child(sectionEyebrow(t, "Last 14 days", "own scale")).child(
-    railChart(
-      narrow,
-      renderBarChart(
-        { tokens: chartTokens2, skin: SIMIAN_SPACE_SKIN, density: "compact" },
-        activityChartOptions(`local-bars-${active.id}`, nowMs, history, 160, 118)
-      )
-    )
-  ) : null;
+function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview, look) {
   return panel2(t, {
     surface: "panel",
-    padding: narrow && history ? "xs" : "md",
+    padding: "md",
     gap: "md",
     headerZone: sectionEyebrow(
       t,
@@ -97325,7 +97305,6 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers,
     ),
     contentZone: renderCurrentBoard(t, active, focusedId, handlers, hasOverview, look),
     itemZones: [
-      ...chart3 ? [chart3] : [],
       separator2(t),
       renderFactoryMetricsList(t, active, nowMs, focusedId, handlers),
       separator2(t)
@@ -97424,9 +97403,6 @@ function renderFactoryGlyphKey(t) {
       (kind) => h_flex114().items_center().gap(SPACE.s4).child(kindMark(kind, t.textDim, ICON_SIZE.xs)).child(ISSUE_KIND_PRESENTATION[kind].label.toLowerCase())
     )
   ).child(iconWord({ icon: ICONS.branch, word: "parent", color: t.textDim, size: ICON_SIZE.xs }));
-}
-function railChart(narrow, chart3) {
-  return narrow ? chart3.px(SPACE.s0) : chart3;
 }
 
 // src/mods/simian-space/views/shell/parts/fleet-summary-card.ts
@@ -97735,9 +97711,7 @@ function renderLeftRail(props2) {
         focusedId,
         handlers,
         showsFactoryOverview(snapshot, tab, null),
-        narrowWindow,
-        props2.factoryLooks?.get(currentFactory.id),
-        props2.factoryOpen === true
+        props2.factoryLooks?.get(currentFactory.id)
       )
     );
   }

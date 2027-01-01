@@ -1598,9 +1598,8 @@ describe('SimianSpace main.ts integration behavior', () => {
         root = view.render();
         expect(findById(root, 'factory-overview')).toBeNull();
         expect(findById(root, `rail-fac-${id}`)).not.toBeNull();
-        // The row of factories stands instead of the band, and the rail's bars are gone.
+        // The row of factories stands instead of the band.
         expect(findById(root, 'factory-activity')).toBeNull();
-        expect(findById(root, `local-bars-${id}-hint-2`)).toBeNull();
         expect(findById(root, 'factory-life-row-band')).not.toBeNull();
         // The records are counted outside the render, a few milliseconds per turn.
         for (let turn = 0; turn < 50 && !findById(root, 'factory-life-score'); turn += 1) {

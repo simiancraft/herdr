@@ -165,7 +165,6 @@ export function buildShellProps(
     systemId: cam.systemId,
     planetId: cam.planetId,
     factoryId: frame.currentFactory?.id ?? null,
-    factoryOpen: cam.factoryId !== null,
     ...(options.factoryLooks !== undefined ? { factoryLooks: options.factoryLooks } : {}),
     settingsSection: cam.settingsSection,
     canGoBack: canNavigateBack(frame.nav),
