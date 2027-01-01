@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { dispatchBubblingClick, hasCall } from '../../../drawn-tree.ts';
+import { dispatchBubblingClick, hasCall, makeClickableParent } from '../../../drawn-tree.ts';
 import {
-  createNode,
   findById,
   importMod,
   installKitStandin,
@@ -42,14 +41,6 @@ const moonBody = moonMod.moonBody as (
 ) => RecordedNode;
 
 const t = uiTokens();
-
-function makeClickableParent(id: string, onClick: () => void, child: RecordedNode): RecordedNode {
-  const parent = createNode('div');
-  (parent.id as (name: string) => unknown)(id);
-  (parent.on_click as (fn: () => void) => unknown)(onClick);
-  (parent.child as (el: unknown) => unknown)(child);
-  return parent;
-}
 
 describe('moonBody primitive', () => {
   test('exports strictly one runtime function', () => {

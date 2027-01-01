@@ -1,6 +1,6 @@
 /** Finds parts in a tree that the stand-in host has drawn, and clicks them. */
 
-import { makeFakeContext, type RecordedNode } from './mods/simian-space/kit-standin.ts';
+import { createNode, makeFakeContext, type RecordedNode } from './mods/simian-space/kit-standin.ts';
 
 /** Reports whether a method of the host was called on this part. */
 export function hasCall(node: RecordedNode, method: string): boolean {
@@ -16,6 +16,19 @@ export function findNodes(
     ...(fits(root) ? [root] : []),
     ...root.childNodes.flatMap((child) => findNodes(child, fits)),
   ];
+}
+
+/** A part with this id around `child` that can be clicked. */
+export function makeClickableParent(
+  id: string,
+  onClick: () => void,
+  child: RecordedNode,
+): RecordedNode {
+  const parent = createNode('div');
+  (parent.id as (name: string) => unknown)(id);
+  (parent.on_click as (fn: () => void) => unknown)(onClick);
+  (parent.child as (el: unknown) => unknown)(child);
+  return parent;
 }
 
 /** Clicks the first part, then the parts around it, until one stops the click. */
