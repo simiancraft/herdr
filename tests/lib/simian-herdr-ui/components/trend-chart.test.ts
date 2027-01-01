@@ -561,6 +561,23 @@ describe('components/trend-chart: charts that stand on one axis', () => {
     }
   });
 
+  test('more places can be read than the lines have points', () => {
+    const seen: (number | null)[] = [];
+    const { view } = mountChart('tc-stops', {
+      reading: 'none',
+      lines: [line('a', [10, 20, null, null])],
+      stops: [1.5, 3.5, 12],
+      onReadingChange: (x) => seen.push(x),
+    });
+    try {
+      view.focus('tc-stops-plotFrame');
+      for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'End']) view.pressKey(key);
+      expect(seen).toEqual([0, 1, 1.5, 3.5]);
+    } finally {
+      view.dispose();
+    }
+  });
+
   test('a place held by the caller is shown at the nearest one, and only reported otherwise', () => {
     const seen: (number | null)[] = [];
     const { view, api } = mountChart('tc-held', {

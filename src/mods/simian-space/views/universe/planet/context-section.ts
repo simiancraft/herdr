@@ -31,6 +31,7 @@ import {
   HEADING_H,
   inkOf,
   LINE_H,
+  MIDDLE_W,
   NARROW_W,
   PLOT_H,
   plotWidth,
@@ -39,11 +40,14 @@ import {
   sectionPlate,
   sectionTitle,
   settingsButton,
+  TITLE_W,
   whyNone,
 } from './record-parts.ts';
 import type { ContextSectionProps, StripShown } from './types.ts';
 
 const STRIP_H = 32;
+/** The button that leads back to the last hours, with the gap before it. */
+const BUTTON_W = 84;
 const NO_POINTS: ContextRecord['points'] = [];
 const PERCENT = { min: 0, max: 100 };
 
@@ -70,12 +74,12 @@ export function renderContextSection(props: ContextSectionProps): NativeElement 
           reading.value.until !== null,
         )
       : { finding: '', rest: '', tip: null };
-  const rate = sectionLine(t, 'planet-context-rate', finding, {
+  const rate = sectionLine(t, 'planet-context-rate', finding, narrow ? width : width - TITLE_W, {
     strong: true,
     lines,
     tooltip: tip,
   });
-  const beside = sectionLine(t, 'planet-context-others', rest, { lines });
+  const beside = sectionLine(t, 'planet-context-others', rest, width, { lines });
   const heading = sectionHeading().child(sectionTitle(t, 'Context over time'));
   if (!narrow) heading.child(div().flex_1().min_w(SPACE.s0).child(rate));
   return v_flex()
@@ -128,8 +132,8 @@ function renderStrip(
 ): NativeElement {
   return renderRangeStrip(props.context, {
     id: 'planet-context-strip',
-    label: 'Hours shown in the chart',
-    tooltip: 'The whole session. Press or drag to move the hours shown in the chart.',
+    label: 'Hours shown in all charts',
+    tooltip: 'The whole session. Press or drag to move the hours shown in all charts.',
     domain: { min: stretch.fromMs, max: stretch.toMs },
     points: record?.coarse ?? NO_POINTS,
     yDomain: record === null ? PERCENT : { min: 0, max: record.top },
@@ -188,9 +192,14 @@ function renderChart(
   });
 }
 
-// Two lines of words where one has no room beside the button.
+// Three lines of words where one has no room beside the button.
+function footLines(width: number): 1 | 2 | 3 {
+  if (width < NARROW_W) return 3;
+  return width < MIDDLE_W ? 2 : 1;
+}
+
 function footHeight(width: number): number {
-  return width < NARROW_W ? LINE_H * 2 : FOOT_H;
+  return Math.max(FOOT_H, LINE_H * footLines(width));
 }
 
 // The value at the place pointed at, else what is shown, and the way back to the last hours.
@@ -201,6 +210,7 @@ function renderFoot(props: ContextSectionProps): NativeElement {
       ? describePlace(reading.value, window, pointedMs)
       : '';
   const { width } = props;
+  const withButton = stretch !== null && window !== null && window.kind !== 'whole';
   const row = h_flex()
     .w_full()
     .h(footHeight(width))
@@ -208,9 +218,11 @@ function renderFoot(props: ContextSectionProps): NativeElement {
     .items_center()
     .gap(SPACE.s10)
     .child(
-      sectionLine(t, 'planet-context-reading', words, { lines: width < NARROW_W ? 2 : 1 }).flex_1(),
+      sectionLine(t, 'planet-context-reading', words, withButton ? width - BUTTON_W : width, {
+        lines: footLines(width),
+      }).flex_1(),
     );
-  if (stretch === null || window === null || window.kind === 'whole') return row;
+  if (!withButton) return row;
   const isCurrent = stretch.until === null;
   return row.child(
     renderButton(props.context, {

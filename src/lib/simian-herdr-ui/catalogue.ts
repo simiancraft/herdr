@@ -48,6 +48,7 @@ import { LISTBOX_CATALOGUE_ENTRY } from './components/listbox/scene.ts';
 import { MENU_CATALOGUE_ENTRY } from './components/menu/scene.ts';
 import { MENUBAR_CATALOGUE_ENTRY } from './components/menubar/scene.ts';
 import { METER_CATALOGUE_ENTRY } from './components/meter/scene.ts';
+import { MOMENT_ROWS_CATALOGUE_ENTRY } from './components/moment-rows/scene.ts';
 import { NAVIGATION_MENU_CATALOGUE_ENTRY } from './components/navigation-menu/scene.ts';
 import { NUMBER_INPUT_CATALOGUE_ENTRY } from './components/number-input/scene.ts';
 import { PAGINATION_CATALOGUE_ENTRY } from './components/pagination/scene.ts';
@@ -176,6 +177,7 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   RADIAL_CHART_CATALOGUE_ENTRY,
   TICK_STRIP_CATALOGUE_ENTRY,
   RANGE_STRIP_CATALOGUE_ENTRY,
+  MOMENT_ROWS_CATALOGUE_ENTRY,
   TREND_CHART_CATALOGUE_ENTRY,
   LANE_CHART_CATALOGUE_ENTRY,
   STAT_CATALOGUE_ENTRY,

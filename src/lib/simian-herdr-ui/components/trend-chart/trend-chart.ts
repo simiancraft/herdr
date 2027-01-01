@@ -169,6 +169,7 @@ export const trendChartPrimitive = definePrimitive({
     defaultActiveX: 'value',
     activeX: 'value',
     sides: 'value',
+    stops: 'list',
     raisedLine: 'value',
     onLinePoint: 'callback',
     onLinePress: 'callback',

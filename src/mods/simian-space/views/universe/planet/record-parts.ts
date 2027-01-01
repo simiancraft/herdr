@@ -4,6 +4,9 @@ import { h_flex } from 'gpui-base';
 import { type Color, div, type NativeElement } from 'gpui-kit';
 import { renderButton } from '../../../../../lib/simian-herdr-ui/components/button/button.ts';
 import { ICONS } from '../../../model/assets.ts';
+import { charsPerLine, cutToLines } from '../../../model/format/lines.ts';
+import { hourPlaceAt, hourPlaces } from '../../../model/record/hours.ts';
+import type { RecordWindow } from '../../../model/record/record-window.ts';
 import type { LineStyle } from '../../../model/system/styles.ts';
 import { readableInk, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { NoRecord, RecordSectionProps } from './types.ts';
@@ -14,6 +17,10 @@ export const FOOT_H = 28;
 export const PLOT_H = 220;
 /** Below this width what stands beside a heading has a place under it. */
 export const NARROW_W = 480;
+/** Below this width the words for an hour can need a second line. */
+export const MIDDLE_W = 640;
+/** Room for the heading of a section, with the gap after it. */
+export const TITLE_W = 168;
 /** Below this width a trend chart has no room for names beside its lines. */
 const NAMES_W = 520;
 /** Six characters of a number. */
@@ -33,6 +40,27 @@ export function chartSides(width: number): { readonly left: number; readonly rig
 export function plotWidth(width: number): number {
   const { left, right } = chartSides(width);
   return width - left - right;
+}
+
+const stopsOf = new WeakMap<RecordWindow, readonly number[]>();
+
+/** Where the hours of the window are read; the same array for the same window. */
+export function hourStops(window: RecordWindow): readonly number[] {
+  let stops = stopsOf.get(window);
+  if (stops === undefined) {
+    stops = hourPlaces(window.fromMs, window.toMs);
+    stopsOf.set(window, stops);
+  }
+  return stops;
+}
+
+/**
+ * Where a chart of hours shows the place that is read: in its hour. A full hour is as near to the
+ * hour before it, and the words tell the one that begins there.
+ */
+export function hourRead(pointedMs: number | null, window: RecordWindow): number | null {
+  if (pointedMs === null) return null;
+  return hourPlaceAt(pointedMs, window.fromMs, window.toMs) ?? pointedMs;
 }
 
 export function sectionTitle(t: UiTokens, title: string): NativeElement {
@@ -55,18 +83,24 @@ export function sectionHeading(): NativeElement {
     .whitespace_nowrap();
 }
 
-/** One line of words in a place that is kept when there is nothing to say. */
+/**
+ * Words in a place that is kept when there is nothing to say. What `lines` of `width` do not hold
+ * ends with "…", and the tooltip has it whole.
+ */
 export function sectionLine(
   t: UiTokens,
   id: string,
   text: string,
+  width: number,
   look: {
     readonly strong?: boolean;
-    readonly lines?: 1 | 2 | 3;
+    readonly lines?: number;
     readonly tooltip?: string | null;
   } = {},
 ): NativeElement {
   const { strong = false, lines = 1, tooltip = null } = look;
+  const shown = cutToLines(text, charsPerLine(width, TEXT_SIZE.body), lines);
+  const tips = [...(shown === text ? [] : [text]), ...(tooltip === null ? [] : [tooltip])];
   let line = div()
     .id(id)
     .w_full()
@@ -76,8 +110,8 @@ export function sectionLine(
     .overflow_hidden()
     .text_size(TEXT_SIZE.body)
     .text_color(strong ? t.text : t.textMuted)
-    .child(text);
-  if (tooltip !== null) line = line.tooltip(tooltip);
+    .child(shown);
+  if (tips.length > 0) line = line.tooltip(tips.join('\n'));
   return lines === 1 ? line.truncate() : line.whitespace_normal();
 }
 
@@ -125,7 +159,7 @@ export function settingsButton({
   });
 }
 
-/** Why a chart has no line; `subject` begins the sentence, as in "Context is". */
+/** Why a chart has no line; `subject` begins the sentence, as in "Tokens are". */
 export function whyNone(why: NoRecord, software: string, subject: string): string {
   switch (why) {
     case 'off':

@@ -20,6 +20,9 @@ const { MoonRings } = await importMod<
   typeof import('../../../../../../src/mods/simian-space/model/body/moon-rings.ts')
 >('model/body/moon-rings.ts');
 
+const { sessionPullRequests } = await importMod<
+  typeof import('../../../../../../src/mods/simian-space/model/session/pull-requests.ts')
+>('model/session/pull-requests.ts');
 const { peersOf } = await importMod<
   typeof import('../../../../../../src/mods/simian-space/model/select/planet-steps.ts')
 >('model/select/planet-steps.ts');
@@ -38,6 +41,8 @@ export function planetStage(options: {
   const records = new PlanetRecords({
     agentTrail: () => options.trail ?? { kind: 'waiting' },
     wantTrails: () => {},
+    pullRequests: (found) => sessionPullRequests(found.links, []),
+    demoWork: () => null,
   });
   records.begin();
   const note = (action: string) => (body: Body) => options.onAction?.(action, body.id);

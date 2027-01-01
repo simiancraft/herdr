@@ -119,6 +119,11 @@ const SECTIONS = [
   'planet-context-strip-strip',
   'planet-context-chart-plotFrame',
   'planet-context-now',
+  'planet-tokens-written',
+  'planet-tokens-new',
+  'planet-tokens-cache',
+  'planet-tokens-chart-plotFrame',
+  'planet-work-rows-plot',
 ];
 
 describe("the keys on a planet's own screen", () => {
@@ -129,7 +134,7 @@ describe("the keys on a planet's own screen", () => {
     resetHerdrMock();
   });
 
-  test('Tab reaches the buttons, the moons, and every part of the section as it is read, and Shift+Tab goes back', () => {
+  test('Tab reaches the buttons, the moons, and every part of the sections as they are read, and Shift+Tab goes back', () => {
     const { view, cx, act } = openPlanet();
     try {
       const way: (string | null)[] = [];
@@ -137,7 +142,7 @@ describe("the keys on a planet's own screen", () => {
         way.push(act('focus-next'));
       }
       const from = way.indexOf('planet-terminal-planet-arch');
-      const to = way.indexOf('planet-context-now');
+      const to = way.indexOf('planet-work-rows-plot');
       expect(way.slice(from, to + 1)).toEqual([
         'planet-terminal-planet-arch',
         'moon-request-planet-arch',
@@ -167,9 +172,9 @@ describe("the keys on a planet's own screen", () => {
       expect(calls(() => act('focus-next'))).toEqual([]);
       expect(calls(() => act('focus-next'))).toEqual([2]);
       expect(calls(() => watch())).toEqual([]);
-      expect(calls(() => click('planet-context-now'))).toEqual([]);
+      expect(calls(() => click('planet-tokens-new'))).toEqual([]);
       // From the pressed button on, the keys lead again.
-      expect(calls(() => act('focus-prev'))).toEqual([2]);
+      expect(calls(() => expect(act('focus-next')).toBe('planet-tokens-cache'))).toEqual([2]);
     } finally {
       view.close(cx);
     }
@@ -220,15 +225,16 @@ describe("the keys on a planet's own screen", () => {
     }
   });
 
-  test('after a press on Now or in a chart, every key of the window still works', () => {
+  test('after a press on a tab, on Now, or on a chart, every key of the window still works', () => {
     const { view, cx, click, key, to, open } = openPlanet();
     const drawn = (id: string): boolean => findById(view.render(), id) !== null;
     const onPlanet = (): boolean => drawn('planet-terminal-planet-arch');
     const motion = (): string => JSON.stringify(findById(view.render(), 'toggle-reduced-motion'));
     try {
       const from: readonly (readonly [string, () => void])[] = [
+        ['tab', () => click('planet-tokens-new')],
         ['Now', () => click('planet-context-now')],
-        ['chart', () => to('planet-context-chart-plotFrame')],
+        ['chart', () => to('planet-tokens-chart-plotFrame')],
       ];
       for (const [where, press] of from) {
         for (const name of [']', '[', 'backspace', '1', '2', '3', '4', '5', '6']) {
@@ -251,7 +257,7 @@ describe("the keys on a planet's own screen", () => {
   test('another planet does not take over the chart that had the keys', () => {
     const { view, cx, to, click, act } = openPlanet();
     try {
-      to('planet-context-chart-plotFrame');
+      to('planet-tokens-chart-plotFrame');
       click('planet-next');
       expect(findById(view.render(), 'planet-facts')).not.toBeNull();
       expect(findById(view.render(), 'planet-terminal-planet-arch')).toBeNull();

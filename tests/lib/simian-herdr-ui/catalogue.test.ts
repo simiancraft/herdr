@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { RecordedNode } from '../../mods/simian-space/kit-standin.ts';
 import { makeFakeContext, mountKit, setupKitTestEnv } from './standin.ts';
 
 await setupKitTestEnv();
@@ -205,6 +206,49 @@ describe('catalogue', () => {
       'select',
       'trigger-menu',
     ]);
+  }, 30_000);
+
+  test('a part that takes the keys when it is pressed keeps the press from the page around it', () => {
+    const pressOf = (node: unknown) =>
+      (node as RecordedNode).mouseDown.get('left') as
+        | ((event: unknown, cx: unknown) => void)
+        | undefined;
+    const faults: string[] = [];
+    const held = new Set<string>();
+    for (const entry of KIT_CATALOGUE) {
+      for (const scene of entry.scenes) {
+        const ids = (root: ReturnType<ReturnType<typeof mountKit>['root']>) =>
+          findAllNodes(root).flatMap((node) =>
+            node.idName !== null && pressOf(node) !== undefined ? [node.idName] : [],
+          );
+        const first = mountKit((ctx) => scene.render(ctx));
+        const pressed = ids(first.root());
+        first.dispose();
+        for (const id of pressed) {
+          // Each on a host of its own: nothing has had the keys before.
+          const view = mountKit((ctx) => scene.render(ctx));
+          try {
+            const node = findNodeById(view.root(), id);
+            const before = view.host.focusedPartAddress();
+            let isStopped = false;
+            const at = { x: 12, y: 8 };
+            if (node !== null)
+              pressOf(node)?.(
+                { button: 'left', click_count: 1, position: at, local_position: at, modifiers: {} },
+                { ...makeFakeContext(), stop_propagation: () => (isStopped = true) },
+              );
+            const after = view.host.focusedPartAddress();
+            if (after === before || after === null) continue;
+            held.add(entry.id);
+            if (!isStopped) faults.push(`${entry.id}/${scene.id}: ${id}`);
+          } finally {
+            view.dispose();
+          }
+        }
+      }
+    }
+    expect(faults).toEqual([]);
+    for (const id of ['moment-rows', 'range-strip', 'viewport']) expect([...held]).toContain(id);
   }, 30_000);
 
   test.each(['select', 'trigger-menu', 'menubar'])(

@@ -26,6 +26,7 @@ const STYLE = { color: '#ff8855', mark: 'circle', dash: 'solid' } as const;
 interface Later {
   readonly minutes?: number;
   readonly contextUsed?: number;
+  readonly width?: number;
 }
 
 /** The records of one window, whose own views work and end as in the host. */
@@ -37,12 +38,23 @@ function stage(
   const { planets, snapshot, index } = crowdedSystem(NOW, count, 3);
   const asked: (readonly string[])[] = [];
   const views: { render(): RecordedNode; cx: Context }[] = [];
+  const outcomes = [
+    {
+      repository: 'sample/app',
+      number: 12,
+      firstMs: NOW - 2 * 3_600_000,
+      outcome: { kind: 'not-known', reason: 'not-read' },
+      closedIssues: { kind: 'not-known', reason: 'outcome-not-known' },
+    },
+  ] as const;
   let trail = first;
   const records = new PlanetRecords({
     agentTrail: (address) => theirs[address] ?? trail,
     wantTrails: (addresses) => {
       asked.push(addresses);
     },
+    pullRequests: () => outcomes,
+    demoWork: () => null,
   });
   let redrawn = 0;
   const owner = {
@@ -79,7 +91,7 @@ function stage(
       index,
       demo,
       nowMs: NOW + (later.minutes ?? 0) * 60_000,
-      width: 900,
+      width: later.width ?? 900,
       peers: planets,
       styles: new Map(planets.map((peer) => [peer.id, STYLE] as const)),
       reducedMotion: true,
@@ -116,27 +128,27 @@ const says = (section: RecordedNode): string =>
   collectText(part(section, 'planet-context-reading')).join('');
 
 describe('runtime/planet-records', () => {
-  test('gives the strip and the chart of a planet their lines one after the other, each in its place', () => {
+  test('gives the sections of a planet their lines one after the other, each in its place', () => {
     const { records, show, leave } = stage(lasting(NOW, 26));
     records.init(makeFakeContext() as unknown as AsyncContext, NO_KEYS);
-    const drawn = (section: RecordedNode) => ({
-      // The words of the record come with the line of the strip.
-      strip: collectText(part(section, 'planet-context-rate')).join('') !== '',
-      chart: findById(section, 'planet-context-chart-plotFrame') !== null,
-    });
-    const frames = [show(0), show(0), show(0)];
-    expect(frames.map(drawn)).toEqual([
-      { strip: false, chart: false },
-      { strip: true, chart: false },
-      { strip: true, chart: true },
-    ]);
-    const heights = frames.map((frame) => lastCallArg(part(frame, 'planet-context-section'), 'h'));
-    expect(new Set(heights).size).toBe(1);
-    expect(drawn(show(1))).toEqual({ strip: false, chart: false });
+    const charts = [
+      'planet-context-chart-plotFrame',
+      'planet-tokens-chart-plotFrame',
+      'planet-work-rows-plot',
+    ];
+    const drawn = (section: RecordedNode) => charts.filter((id) => findById(section, id) !== null);
+    const heights = (section: RecordedNode) =>
+      ['planet-context-section', 'planet-tokens-section', 'planet-work-section'].map((id) =>
+        lastCallArg(part(section, id), 'h'),
+      );
+    const frames = [show(0), show(0), show(0), show(0)];
+    expect(frames.map(drawn)).toEqual([[], [], charts.slice(0, 1), charts]);
+    expect(new Set(frames.map((frame) => heights(frame).join(' '))).size).toBe(1);
+    expect(drawn(show(1))).toEqual([]);
     leave();
   });
 
-  test('a later reading gives the chart its line, and the strip in the next frame', () => {
+  test('a later reading gives the first chart its line, then the two below it, and the strip last', () => {
     const { records, show, read } = stage(lasting(NOW, 26));
     records.init(makeFakeContext() as unknown as AsyncContext, NO_KEYS);
     for (let frame = 0; frame < 3; frame += 1) show();
@@ -144,9 +156,18 @@ describe('runtime/planet-records', () => {
       JSON.stringify(part(section, 'planet-context-strip'));
     const former = stripOf(show());
     read(lasting(NOW, 61));
+    const spans = (section: RecordedNode) =>
+      ['context', 'tokens', 'work'].map(
+        (name) =>
+          /of (\d+) h/.exec(collectText(part(section, `planet-${name}-reading`)).join(''))?.[1],
+      );
     const frames = [show(), show(), show()];
-    expect(frames.map(says).map((words) => words.includes('of 61 h'))).toEqual([true, true, true]);
-    expect(frames.map(stripOf).map((strip) => strip === former)).toEqual([true, false, false]);
+    expect(frames.map(stripOf).map((strip) => strip === former)).toEqual([true, true, false]);
+    expect(frames.map(spans)).toEqual([
+      ['61', '26', '26'],
+      ['61', '61', '61'],
+      ['61', '61', '61'],
+    ]);
     records.close();
   });
 
@@ -230,15 +251,17 @@ describe('runtime/planet-records', () => {
     records.close();
   });
 
-  /** The chart as it stands in its own view, and the pointer over it. */
+  /** The three charts as they stand in their own view, and the pointer over each. */
   const charts = (given = stage(lasting(NOW, 60))) => {
     given.show();
     given.show();
     const own = given.views[0];
     if (own === undefined) throw new Error('sections that rest have their own view');
+    const frames = ['planet-context-chart-plotFrame', 'planet-tokens-chart-plotFrame'];
+    const plots = [...frames, 'planet-work-rows-plot'];
     return {
       ...given,
-      plot: 'planet-context-chart-plotFrame',
+      plots,
       draw: () => own.render(),
       point: (id: string, x: number): void => {
         const event = { position: { x, y: 50 }, local_position: { x, y: 50 }, modifiers: {} };
@@ -247,37 +270,131 @@ describe('runtime/planet-records', () => {
           (args.at(-1) as (event: unknown, cx: unknown) => void)(event, own.cx);
         }
       },
+      press: (id: string) => part(own.render(), id).onClick?.({ click_count: 1 }, own.cx),
       reading: (name: string): string =>
         collectText(part(own.render(), `planet-${name}-reading`)).join(''),
     };
   };
+  const hourIn = (text: string): string => /(\d\d):\d\d/.exec(text)?.[1] ?? 'none';
+
+  test('an hour pointed at in one chart is read in all three, and the window moves them all', () => {
+    const { records, plots, draw, point, reading } = charts();
+    const guides = ['planet-context-chart', 'planet-tokens-chart', 'planet-work-rows'];
+    for (const plot of plots) {
+      for (const x of [60, 300, 500]) {
+        point(plot, x);
+        const hours = ['context', 'tokens', 'work'].map((name) => hourIn(reading(name)));
+        expect({ plot, x, hours: new Set(hours).size }).toEqual({ plot, x, hours: 1 });
+        expect(hours[0]).not.toBe('none');
+        for (const guide of guides) expect(findById(draw(), `${guide}-guide`)).not.toBeNull();
+      }
+    }
+    records.close();
+  });
+
+  test('what is read of an hour is whole in every width', () => {
+    for (const width of [258, 330, 479, 480, 560, 639, 640, 900, 1400]) {
+      const { records, views, show } = stage(lasting(NOW, 60));
+      show(0, false, { width });
+      show(0, false, { width });
+      const own = views[0];
+      if (own === undefined) throw new Error('sections that rest have their own view');
+      const readings = new Set<string>();
+      for (let x = 60; x < width - 20; x += 40) {
+        const event = { position: { x, y: 50 }, local_position: { x, y: 50 }, modifiers: {} };
+        const plot = part(own.render(), 'planet-tokens-chart-plotFrame');
+        const move = plot.calls.find(({ method }) => method === 'on_mouse_move')?.args.at(-1);
+        (move as (event: unknown, cx: unknown) => void)(event, own.cx);
+        for (const name of ['context-reading', 'tokens-reading', 'tokens-others', 'work-reading'])
+          readings.add(collectText(part(own.render(), `planet-${name}`)).join(''));
+      }
+      expect(readings.size).toBeGreaterThan(8);
+      expect([width, [...readings].filter((text) => text.includes('…'))]).toEqual([width, []]);
+      records.close();
+    }
+  });
+
+  test('the words tell the very value the dot stands on, whichever chart is pointed at', () => {
+    const { records, plots, draw, point, reading } = charts();
+    const [context, tokens] = plots;
+    if (context === undefined || tokens === undefined) throw new Error('both charts are drawn');
+    const times = new Set<string>();
+    for (let x = 60; x < 640; x += 37) {
+      point(tokens, x);
+      const words = reading('context');
+      const dot = lastCallArg(part(draw(), 'planet-context-chart-guide'), 'left');
+      if (typeof dot !== 'number') throw new Error('the guide has a place');
+      point(context, dot);
+      expect(reading('context')).toBe(words);
+      times.add(words);
+    }
+    expect(times.size).toBeGreaterThan(8);
+    records.close();
+  });
+
+  test('the lines beside it are the highest within the hours shown, of those with a value there', () => {
+    const rested = (hours: number) => lasting(NOW, 336, hours);
+    const theirs = Object.fromEntries([
+      ...Array.from({ length: 10 }, (_unused, at) => [`sample/p${at + 1}`, rested(14)]),
+      ...Array.from({ length: 4 }, (_unused, at) => [`sample/p${at + 11}`, lasting(NOW, 10)]),
+      ['sample/p15', { kind: 'waiting' }],
+    ]);
+    const { records, draw } = charts(stage(lasting(NOW, 20), 16, theirs));
+    const names = collectText(part(draw(), 'planet-tokens-chart')).filter((text) =>
+      /^Sample \d+$/.test(text),
+    );
+    // Ten wrote far more in two weeks, but nothing in these twelve hours: they come last.
+    expect(new Set(names)).toContain('Sample 1');
+    for (const busy of ['Sample 12', 'Sample 13', 'Sample 14', 'Sample 15'])
+      expect(names).toContain(busy);
+    expect(collectText(part(draw(), 'planet-tokens-section')).join(' ')).toContain(
+      'the highest 10 of 15 others · 1 still being read',
+    );
+    expect(collectText(part(draw(), 'planet-context-rate')).join(' ')).toContain('14 of 15');
+    records.close();
+  });
+
   test('nothing of an agent is kept once its screen is left', () => {
     const { records, show, leave } = charts();
     leave();
     const kept = records as unknown as {
       readonly reading: unknown;
+      readonly otherTokens: unknown;
       readonly drawn: unknown;
       readonly window: unknown;
     };
-    const held = (): unknown[] => [kept.reading, kept.drawn, kept.window];
-    expect(held()).toEqual([null, null, null]);
+    const held = (): unknown[] => [kept.reading, kept.otherTokens, kept.drawn, kept.window];
+    expect(held()).toEqual([null, null, null, null]);
     show();
     show();
     expect(held()).not.toContain(null);
     records.close();
   });
 
-  test('a changed record gives the new values, and the others beside it are counted', () => {
-    const { records, show, draw, read, reading } = charts();
-    const before = reading('context');
+  test('a tab changes the tokens alone, and is kept for the next planet', () => {
+    const { records, show, press, draw, reading } = charts();
+    const before = collectText(part(draw(), 'planet-context-section')).join('|');
+    expect(reading('tokens')).toContain('This hour');
+    press('planet-tokens-cache');
+    expect(collectText(part(draw(), 'planet-context-section')).join('|')).toBe(before);
+    const title = (section: RecordedNode): string =>
+      String(part(section, 'planet-tokens-chart').childNodes.length);
+    expect(title(draw())).toBe(title(show(1)));
+    records.close();
+  });
+
+  test('the same record gives the same series, and a changed one gives the new numbers', () => {
+    const { records, show, draw, read, reading, point, plots } = charts();
+    const words = (id: string): string => collectText(part(draw(), id)).join(' ');
+    expect(words('planet-work-numbers')).toContain('tokens written');
+    const numbers = words('planet-work-numbers');
     read(lasting(NOW, 61));
     show();
     show();
-    expect(reading('context')).not.toBe(before);
-    expect(collectText(part(draw(), 'planet-context-others')).join(' ')).toContain(
-      '40 resets in the whole session',
-    );
-    expect(collectText(part(draw(), 'planet-context-rate')).join(' ')).toContain('2 others');
+    expect(words('planet-work-numbers')).not.toBe(numbers);
+    point(plots[1] ?? '', 300);
+    expect(reading('tokens')).toContain('6k written');
+    expect(words('planet-tokens-others')).toBe('Median of 2 others: 6k');
     records.close();
   });
 
@@ -361,11 +478,11 @@ describe('runtime/planet-records', () => {
     records.close();
   });
 
-  test('one move of the pointer draws the section in under 16 ms with twelve planets', () => {
-    const { records, draw, point, plot } = charts(stage(lasting(NOW, 60), 12));
+  test('one move of the pointer draws the sections in under 16 ms with twelve planets', () => {
+    const { records, draw, point, plots } = charts(stage(lasting(NOW, 60), 12));
     const times = Array.from({ length: 21 }, (_unused, at) => {
       const start = performance.now();
-      point(plot, 100 + at * 30);
+      point(plots[1] ?? '', 100 + at * 30);
       draw();
       return performance.now() - start;
     }).sort((a, b) => a - b);

@@ -50,6 +50,7 @@ import { buildNeutralListboxSkin } from './neutral-listbox.ts';
 import { buildNeutralMenuSkin } from './neutral-menu.ts';
 import { buildNeutralMenubarSkin } from './neutral-menubar.ts';
 import { buildNeutralMeterSkin } from './neutral-meter.ts';
+import { buildNeutralMomentRowsSkin } from './neutral-moment-rows.ts';
 import { buildNeutralNavigationMenuSkin } from './neutral-navigation-menu.ts';
 import { buildNeutralNumberInputSkin } from './neutral-number-input.ts';
 import { buildNeutralPaginationSkin } from './neutral-pagination.ts';
@@ -170,6 +171,7 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     sparkline: buildNeutralSparklineSkin,
     'trend-chart': buildNeutralTrendChartSkin,
     'tick-strip': buildNeutralTickStripSkin,
+    'moment-rows': buildNeutralMomentRowsSkin,
     'range-strip': buildNeutralRangeStripSkin,
     stat: buildNeutralStatSkin,
     viewport: buildNeutralViewportSkin,

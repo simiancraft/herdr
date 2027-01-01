@@ -35,6 +35,7 @@ import { listbox } from './listbox.ts';
 import { menu } from './menu.ts';
 import { menubar } from './menubar.ts';
 import { meter } from './meter.ts';
+import { momentRows } from './moment-rows.ts';
 import { navigationMenu } from './navigation-menu.ts';
 import { pagination } from './pagination.ts';
 import { panel } from './panel.ts';
@@ -96,6 +97,7 @@ export const SIMIAN_SPACE_SKIN = defineSkin({
     sparkline,
     'trend-chart': trendChart,
     'tick-strip': tickStrip,
+    'moment-rows': momentRows,
     'range-strip': rangeStrip,
     stat,
     viewport,

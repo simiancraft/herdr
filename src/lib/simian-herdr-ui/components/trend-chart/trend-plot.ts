@@ -148,6 +148,8 @@ export interface TrendChartOptions extends PrimitiveBaseOptions {
   readonly onLinePoint?: ((id: string | null) => void) | undefined;
   readonly onLinePress?: ((id: string, context?: unknown) => void) | undefined;
   readonly onReadingChange?: ((x: number | null) => void) | undefined;
+  /** More places to read than the points: a place without a value can be read as well. */
+  readonly stops?: readonly number[] | undefined;
 }
 
 interface TrendPlotLine {
@@ -285,7 +287,7 @@ export function createTrendPlotReader(): TrendPlotReader {
       top: MARGIN_TOP,
       bottom: MARGIN_BOTTOM,
     });
-    const paths = keepPaths([ranges, box.x, box.width, box.height], () =>
+    const paths = keepPaths([ranges, options.stops, box.x, box.width, box.height], () =>
       readPaths(options, gaps, ranges, box),
     );
 
@@ -432,18 +434,19 @@ function readPaths(
   return {
     plot,
     paths,
-    stops: withEventStops(options, collectTrendStops(paths.map((path) => path.vertices))),
+    stops: withMoreStops(options, collectTrendStops(paths.map((path) => path.vertices))),
     gapBands: computeGapBands(gaps, options.domain, plot),
   };
 }
 
-/** Adds the place of each event whose line can be read there, so that both agree exactly. */
-function withEventStops(options: TrendChartOptions, stops: number[]): readonly number[] {
+/** Adds the caller's places, and that of each event whose line can be read there. */
+function withMoreStops(options: TrendChartOptions, stops: number[]): readonly number[] {
   const { domain, events = NO_EVENTS, lines } = options;
   const readable = new Set(lines.filter((line) => line.valueAt).map((line) => line.id));
-  const places = events
-    .filter(({ x, lineId }) => readable.has(lineId) && x >= domain.min && x <= domain.max)
-    .map(({ x }) => x);
+  const places = [
+    ...(options.stops ?? []),
+    ...events.filter(({ lineId }) => readable.has(lineId)).map(({ x }) => x),
+  ].filter((x) => x >= domain.min && x <= domain.max);
   return places.length === 0 ? stops : [...new Set([...stops, ...places])].sort((a, b) => a - b);
 }
 

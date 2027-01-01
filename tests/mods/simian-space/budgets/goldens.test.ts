@@ -147,11 +147,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    '8f6a6fd97dc41fb9079ba545d9444c9bf5913bcd6661e964adfc76ca5adf131f',
+    'ca73ffc8600295f79f7c8d93bc03116e054aaa1220b9aad4b46065c46f3b0eb7',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    '7407466ec0d4734a8fa69d89cc111f89c7f60aceaf2618c62c87e14476902a4c',
+    '83a1b89cc17c2dd912dce4bbeb59d6e71ba5c6986090394d9ad1e6f2d53ebda2',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',

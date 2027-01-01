@@ -5,6 +5,8 @@ import type { BodyActionSet } from '../../../model/actions.ts';
 import type { Others } from '../../../model/record/comparison.ts';
 import type { ContextRecord, ResetRate } from '../../../model/record/context-record.ts';
 import type { RecordStretch, RecordWindow } from '../../../model/record/record-window.ts';
+import type { TokenKind, TokenSeries } from '../../../model/record/token-record.ts';
+import type { WorkRecord } from '../../../model/record/work-record.ts';
 import type { LineStyle } from '../../../model/system/styles.ts';
 import type { Body } from '../../../model/types.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
@@ -72,4 +74,29 @@ export interface ContextSectionProps extends RecordSectionProps {
   readonly others: Others<ResetRate>;
   /** Moves the window so that it begins at a time; null brings it to the end. */
   readonly onWindow: (fromMs: number | null) => void;
+}
+
+/** Another agent beside the shown one. */
+export interface OtherAgent<Value> {
+  readonly id: string;
+  readonly label: string;
+  readonly style: LineStyle;
+  readonly value: Value;
+}
+
+export interface TokensSectionProps extends RecordSectionProps {
+  readonly kind: TokenKind;
+  readonly reading: Reading<TokenSeries>;
+  readonly others: Others<TokenSeries>;
+  /** The others whose lines are drawn: those with the highest numbers in the hours shown. */
+  readonly drawn: readonly OtherAgent<TokenSeries>[];
+  /** How many of the others have a record of these hours. */
+  readonly inHours: number;
+  readonly onKind: (kind: TokenKind) => void;
+}
+
+export interface WorkSectionProps extends RecordSectionProps {
+  readonly reading: Reading<WorkRecord>;
+  /** All tokens of the session; null where nobody reports them. */
+  readonly written: TokenSeries['total'] | null;
 }

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { importMod, installKitStandin } from '../../../kit-standin.ts';
 
 await installKitStandin();
-const { focusBand, isOnPage } = await importMod<
+const { focusBand, isOnPage, SECTION_GAP } = await importMod<
   typeof import('../../../../../../src/mods/simian-space/views/universe/planet/focus-band.ts')
 >('views/universe/planet/focus-band.ts');
 const { planetLayout } = await importMod<
@@ -10,9 +10,9 @@ const { planetLayout } = await importMod<
 >('views/universe/planet/layout.ts');
 
 const FIRST = ['jump-parent-planet', 'planet-gone-back', 'planet-terminal-p', 'orbit-moon-m'];
-const SECTIONS = ['planet-context-strip:strip', 'planet-context-now'];
+const SECTIONS = ['planet-context-strip:strip', 'planet-tokens-new', 'planet-work-rows:plot'];
 
-test('a control brings its whole section into view', () => {
+test('a control brings its whole section into view, one below the other', () => {
   for (const [width, height] of [
     [1584, 998],
     [420, 2000],
@@ -24,7 +24,13 @@ test('a control brings its whole section into view', () => {
       return band;
     };
     for (const id of FIRST) expect(whole(id)).toEqual({ top: 0, height: layout.firstHeight });
-    for (const id of SECTIONS) expect(whole(id).top).toBe(layout.firstHeight);
+    const [context, tokens, work] = SECTIONS.map(whole);
+    expect(context?.top).toBe(layout.firstHeight);
+    for (const [above, below] of [
+      [context, tokens],
+      [tokens, work],
+    ])
+      expect(below?.top).toBe((above?.top ?? 0) + (above?.height ?? 0) + SECTION_GAP);
   }
 });
 

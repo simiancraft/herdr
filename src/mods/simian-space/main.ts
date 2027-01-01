@@ -102,6 +102,8 @@ export default class SimianSpace extends View {
   private readonly planetRecords = new PlanetRecords({
     agentTrail: (address) => this.live.agentTrail(address),
     wantTrails: (addresses) => this.live.wantTrails(addresses, 'planet'),
+    pullRequests: (found) => this.live.pullRequests(found),
+    demoWork: (address, atMs) => this.live.demoWork(address, atMs),
   });
   private readonly agentsView = new AgentRosterView((body, range, now) =>
     this.live.flowSummary(body, range, now),

@@ -136,12 +136,26 @@ function filled(plot: RecordedNode): number {
   return heights.reduce((sum, height) => sum + height, gap * (heights.length - 1));
 }
 
+/** The chart of a section and the words that stand in its place, which must be as high. */
+const PLATES: Readonly<Record<string, string>> = {
+  'planet-tokens-none': 'tokens plot',
+  'planet-tokens-chart-plotFrame': 'tokens plot',
+  'planet-work-none': 'work plot',
+  'planet-work-plot': 'work plot',
+};
+
 /** Every part with a name and a fixed size, in the order it is drawn. */
 function boxes(node: RecordedNode): string[] {
   const id = node.idName ?? '';
   if (id === 'planet-context-plot') return [`${id} h=${lastCallArg(node, 'h')} ${filled(node)}`];
   // It stands in a line of a fixed height, beside words that give way.
   if (id === 'planet-context-now') return [];
+  const plate = PLATES[id];
+  if (plate !== undefined) return [`${plate} h=${lastCallArg(node, 'h')}`];
+  // The mark stands in a line of a fixed height.
+  if (id.startsWith('planet-work-key-')) return [];
+  if (id === 'planet-tokens-chart' || id === 'planet-work-rows')
+    return node.childNodes.flatMap((child) => boxes(child));
   const own = ['w', 'h', 'size']
     .map((method) => [method, lastCallArg(node, method)] as const)
     .filter(([, value]) => typeof value === 'number')
@@ -152,6 +166,10 @@ function boxes(node: RecordedNode): string[] {
     ...node.childNodes.flatMap((child) => boxes(child)),
   ];
 }
+
+/** What is drawn with the records off: the last two sections give way to one sentence. */
+const withoutRecords = (parts: readonly string[]): string[] =>
+  parts.filter((name) => !/^(planet-)?(tokens|work)[ -](?!h=)/.test(name));
 
 /** A request may take room from the moons: the two are as high together as without one. */
 const withoutRequest = (parts: readonly string[]): string[] => {
@@ -210,8 +228,32 @@ describe('views/universe/planet', () => {
         expect({ size, name, boxes: asked ? withoutRequest(drawn) : drawn }).toEqual({
           size,
           name,
-          boxes: asked ? withoutRequest(rest) : rest,
+          boxes: given.usage === 'off' ? withoutRecords(rest) : asked ? withoutRequest(rest) : rest,
         });
+      }
+    }
+  });
+
+  test('the parts of every section fill the height kept for it', () => {
+    for (const size of SIZES) {
+      for (const given of [CASES['record of sixty hours'], {}]) {
+        const root = screen(size, given);
+        for (const name of ['tokens', 'work']) {
+          const section = findById(root, `planet-${name}-section`) as RecordedNode;
+          const gap = Number(lastCallArg(section, 'gap'));
+          const heights = section.childNodes.map((child) => {
+            const chart = Object.keys(PLATES)
+              .map((id) => findById(child, id))
+              .find((found) => found !== null);
+            return Number(lastCallArg(chart ?? child, 'h') ?? Number.NaN);
+          });
+          const taken = heights.reduce((sum, h) => sum + h, gap * (heights.length - 1));
+          expect({ size, name, taken }).toEqual({
+            size,
+            name,
+            taken: Number(lastCallArg(section, 'h')),
+          });
+        }
       }
     }
   });
@@ -272,11 +314,46 @@ describe('views/universe/planet', () => {
     expect(said({ trail: ready() })).toMatch(/reset/i);
   });
 
+  test('with the records off one sentence and one button stand for all three charts', () => {
+    const root = screen(SIZES[0], { usage: 'off' });
+    expect(findById(root, 'planet-tokens-section')).toBeNull();
+    expect(findById(root, 'planet-work-section')).toBeNull();
+    const words = collectText(root).filter((text) => text.startsWith('The past of an agent needs'));
+    expect(words).toHaveLength(1);
+  });
+
+  test('what the software does not report is said, and is no empty chart', () => {
+    const said = (trail: AgentTrailState, part: string): string =>
+      collectText(findById(screen(SIZES[0], { trail }), part) as RecordedNode).join(' ');
+    const sixty = lasting(NOW, 60);
+    if (sixty.kind !== 'ready') throw new Error('the record is there');
+    const silent: AgentTrailState = {
+      ...sixty,
+      trail: {
+        ...sixty.trail,
+        buckets: sixty.trail.buckets.map((bucket) => ({ ...bucket, readCached: null })),
+        pullRequests: null,
+      },
+    };
+    expect(said(silent, 'planet-work-none')).toContain('Pull requests are not reported by');
+    const none = { links: [], elsewhere: 0, atLeast: false };
+    const named = (elsewhere: number): string =>
+      said(
+        { ...sixty, trail: { ...sixty.trail, pullRequests: { ...none, elsewhere } } },
+        'planet-work-section',
+      );
+    expect(named(0)).toContain('No pull request in this record');
+    expect(named(4)).not.toContain('No pull request in this record');
+    expect(named(4)).toContain('4 pull requests in other repositories');
+    expect(said(sixty, 'planet-work-section')).toContain('2 more in other repositories');
+  });
+
   test('an agent that ended keeps its name, its record, and every height, and leads to its system', () => {
     const fixed = (root: RecordedNode): (number | undefined)[] =>
-      ['planet-first-screen', 'planet-context-section'].map(
-        (id) => lastCallArg(findById(root, id) as RecordedNode, 'h') as number | undefined,
-      );
+      [
+        'planet-first-screen',
+        ...['context', 'tokens', 'work'].map((n) => `planet-${n}-section`),
+      ].map((id) => lastCallArg(findById(root, id) as RecordedNode, 'h') as number | undefined);
     const past: AgentTrailState = { kind: 'failed', last: trailOf(lasting(NOW - 60_000, 60)) };
     const opened: string[] = [];
     const onZoomSystem = (id: string): void => {
@@ -344,11 +421,11 @@ describe('views/universe/planet', () => {
   test('a record that ends in the past never says "Now", on the axis or in the words', () => {
     const words = (ago: number): readonly string[] =>
       collectText(screen(SIZES[0], { trail: lasting(NOW - ago * 3_600_000, 60) }));
-    expect(words(0)).toContain('Now');
+    expect(words(0).filter((text) => text === 'Now').length).toBeGreaterThan(2);
     expect(words(0).join(' ')).not.toContain('Known until');
     expect(words(5)).not.toContain('Now');
-    expect(words(5).some((text) => /^Until \d\d:\d\d$/.test(text))).toBe(true);
-    expect(words(5).join(' ')).not.toContain('so far');
+    expect(words(5).filter((text) => /^Until \d\d:\d\d$/.test(text)).length).toBeGreaterThan(2);
+    expect(words(5).join(' ')).not.toMatch(/so far|This hour/);
   });
 
   test('a waiting agent shows its whole request and the terminal to answer it', () => {

@@ -899,11 +899,13 @@ function wirePartEvents(
       clearSuppressedKeyboardClicks(partAddress);
       if (ptrDownFn !== undefined) {
         // A part that answers keys takes them after a press, also when the press becomes a drag.
+        // What stands around it does not hear the press, or it would take the keys back.
         if (canTakeKeyboard && part.focusMode === 'tab-stop' && part.onKeyDown !== undefined) {
           markHostFocusActivity(host);
           host?.focusPart(partAddress, cx);
           host?.recordInteraction(partAddress, 'pointer');
           part.onFocus?.();
+          cx.stop_propagation();
         }
         const revBefore = instance.store.version();
         ptrDownFn(toKitPointerButtonEvent(ev, cx));

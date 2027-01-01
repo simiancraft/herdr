@@ -3,8 +3,10 @@
 import { SPACE } from '../../../ui/tokens.ts';
 import { contextSectionHeight } from './context-section.ts';
 import type { PlanetLayout } from './layout.ts';
+import { tokensSectionHeight } from './tokens-section.ts';
+import { workSectionHeight } from './work-section.ts';
 
-/** The space under the last section. */
+/** The space between two sections, and under the last one. */
 export const SECTION_GAP = SPACE.s24;
 
 interface Band {
@@ -12,7 +14,7 @@ interface Band {
   readonly height: number;
 }
 
-type Place = 'first' | 'context';
+type Place = 'first' | 'context' | 'tokens' | 'work';
 
 /** Each control by the beginning of its id, with the end of its place that it stands at. */
 const PLACES: readonly (readonly [id: string, place: Place, at: 'start' | 'end'])[] = [
@@ -26,6 +28,9 @@ const PLACES: readonly (readonly [id: string, place: Place, at: 'start' | 'end']
   ['planet-open-data', 'context', 'start'],
   ['planet-context-strip', 'context', 'start'],
   ['planet-context-', 'context', 'end'],
+  ['planet-tokens-chart', 'tokens', 'end'],
+  ['planet-tokens-', 'tokens', 'start'],
+  ['planet-work-', 'work', 'start'],
 ];
 
 /** Whether a control scrolls with the page; those of the shell and the small map do not. */
@@ -48,5 +53,15 @@ export function focusBand(layout: PlanetLayout, view: number, focusedId: string)
 
 function bandOf({ firstHeight, sectionWidth }: PlanetLayout, place: Place): Band {
   if (place === 'first') return { top: 0, height: firstHeight };
-  return { top: firstHeight, height: contextSectionHeight(sectionWidth) };
+  const context = { top: firstHeight, height: contextSectionHeight(sectionWidth) };
+  if (place === 'context') return context;
+  const tokens = {
+    top: context.top + context.height + SECTION_GAP,
+    height: tokensSectionHeight(sectionWidth),
+  };
+  if (place === 'tokens') return tokens;
+  return {
+    top: tokens.top + tokens.height + SECTION_GAP,
+    height: workSectionHeight(sectionWidth),
+  };
 }

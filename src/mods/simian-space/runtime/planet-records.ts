@@ -31,18 +31,32 @@ import {
   recordWindow,
   type WindowPlace,
 } from '../model/record/record-window.ts';
+import {
+  sumInWindow,
+  type TokenKind,
+  type TokenRecord,
+  type TokenSeries,
+  tokenRecord,
+  tokensInWindow,
+} from '../model/record/token-record.ts';
+import { type WorkRecord, workRecord } from '../model/record/work-record.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
-import type { AgentTrail, AgentTrailState } from '../model/session/trail.ts';
+import type { SessionPullRequest } from '../model/session/pull-requests.ts';
+import type { AgentTrail, AgentTrailState, TrailPullRequests } from '../model/session/trail.ts';
 import type { LineStyle } from '../model/system/styles.ts';
 import type { Body, SimianSpaceSnapshot } from '../model/types.ts';
 import { uiTokens } from '../ui/tokens.ts';
 import { renderContextSection } from '../views/universe/planet/context-section.ts';
+import { SECTION_GAP } from '../views/universe/planet/focus-band.ts';
+import { renderTokensSection } from '../views/universe/planet/tokens-section.ts';
 import type {
   NoRecord,
+  OtherAgent,
   Reading,
   RecordSectionProps,
   StripShown,
 } from '../views/universe/planet/types.ts';
+import { renderWorkSection } from '../views/universe/planet/work-section.ts';
 import { KeptView } from './kept-view.ts';
 import { PlanetScroll } from './planet-scroll.ts';
 
@@ -54,10 +68,15 @@ interface KeysBack {
   readonly onGone: (by: 'press' | 'keyboard') => void;
 }
 
-/** Where an agent's past comes from. */
+/** Where an agent's past comes from, and what became of its pull requests. */
 interface TrailSource {
   agentTrail(address: string): AgentTrailState;
   wantTrails(addresses: readonly string[]): void;
+  pullRequests(found: TrailPullRequests): readonly SessionPullRequest[];
+  demoWork(
+    address: string,
+    atMs: number,
+  ): { readonly outcomes: readonly SessionPullRequest[] } | null;
 }
 
 export interface PlanetSectionsInput {
@@ -77,25 +96,49 @@ export interface PlanetSectionsInput {
 }
 
 const DEMO_SLOT_MS = 10 * 60_000;
+/** More thin lines than this cannot be told apart, and their names have no room. */
+const DRAWN_OTHERS = 10;
 /** One object for all renders: the chart keeps its shapes and paths only while it stays the same. */
 const KIT_TOKENS = simianSpaceTokens();
 
 /** One after the other, because all lines in one frame would take too long. */
-const TURN = { strip: 1, chart: 2 } as const;
+const TURN = { strip: 1, context: 2, rest: 3 } as const;
 const DRAWING = { kind: 'none', why: 'drawing' } as const;
 
 const LATEST: WindowPlace = { kind: 'latest' };
+const NO_ITEMS: readonly SessionPullRequest[] = [];
 
 /** Everything the sections are drawn from, for one reading of all records. */
 interface Records {
   readonly stretch: RecordStretch | null;
   readonly context: Reading<ContextRecord>;
+  readonly tokens: Readonly<Record<TokenKind, Reading<TokenSeries>>>;
+  readonly work: Reading<WorkRecord>;
+  readonly written: TokenSeries['total'] | null;
   readonly resets: Others<ResetRate>;
+  readonly others: readonly OtherAgent<AgentTrail>[];
+}
+
+interface OtherTokens {
+  readonly of: Records;
+  readonly kind: TokenKind;
+  readonly window: RecordWindow | null;
+  readonly others: Others<TokenSeries>;
+  readonly drawn: readonly OtherAgent<TokenSeries>[];
+  readonly inHours: number;
+}
+
+/** An earlier reading, which some lines still show for a frame or two. */
+interface Former {
+  readonly records: Records;
+  readonly window: RecordWindow | null;
+  readonly step: 'below' | 'strip';
 }
 
 interface DemoRecord {
   readonly atMs: number;
   readonly trail: AgentTrail;
+  readonly items: readonly SessionPullRequest[];
 }
 
 export class PlanetRecords {
@@ -103,7 +146,9 @@ export class PlanetRecords {
   private readonly source: TrailSource;
   private shown: PlanetSectionsInput | null = null;
   private reading: { readonly key: readonly unknown[]; readonly value: Records } | null = null;
+  private otherTokens: OtherTokens | null = null;
   private pointedMs: number | null = null;
+  private kind: TokenKind = 'written';
   /** The hours shown, the same for every chart of the screen; unset until a record is there. */
   private place: WindowPlace | null = null;
   private window: RecordWindow | null = null;
@@ -114,12 +159,13 @@ export class PlanetRecords {
   private asked = '';
   /**
    * The sections have a view of their own while the records stay the same: a pointer that reads a
-   * chart does not redraw the planet, and a turning planet does not redraw the charts.
+   * chart does not redraw the planet, and a turning planet does not redraw the charts. It is one
+   * view for all of them, because an hour pointed at in one shows in all.
    */
   private readonly sectionsView = new KeptView(() => this.drawSections());
   private drawn: { readonly input: PlanetSectionsInput; readonly records: Records } | null = null;
-  /** What the strip still shows for one frame after a new reading. */
-  private former: StripShown | null = null;
+  /** What is not drawn from the newest reading yet: the sections below, then the strip. */
+  private former: Former | null = null;
   /** Of the whole window; the sections' own view would redraw only itself. */
   private cx: AsyncContext | null = null;
   private keys: KeysBack = { onLeave: () => {}, onGone: () => {} };
@@ -129,6 +175,10 @@ export class PlanetRecords {
   /** The part the keys were brought to with Tab; a press brings nothing into view. */
   private reached: string | null = null;
   private readonly demoRecords = new Map<string, DemoRecord>();
+  private readonly tokensOf = new WeakMap<
+    AgentTrail,
+    { readonly fromMs: number; readonly toMs: number; readonly value: TokenRecord }
+  >();
 
   constructor(source: TrailSource) {
     this.source = source;
@@ -163,15 +213,15 @@ export class PlanetRecords {
     if (this.drawnId !== drawnId) {
       this.drawnId = drawnId;
       this.former = null;
-      this.turn = this.cx === null ? TURN.chart : 0;
+      this.turn = this.cx === null ? TURN.rest : 0;
     } else if (before !== undefined && before !== records && this.cx !== null) {
-      this.former = stripOf(before, this.window);
+      this.former = { records: before, window: this.window, step: 'below' };
     }
     const part = this.sectionsView.place([
       uiTokens(),
       records,
       this.turn,
-      this.former === null,
+      this.former?.step,
       planet.id,
       bodyWords(planet),
       input.styles.get(planet.id),
@@ -188,11 +238,11 @@ export class PlanetRecords {
     this.keepKeys(cx);
     this.scroll.tend(cx);
     this.sectionsView.flush(cx);
-    if (this.drawnId !== null && this.turn < TURN.chart) {
+    if (this.drawnId !== null && this.turn < TURN.rest) {
       this.turn += 1;
       cx.notify();
     } else if (this.former !== null) {
-      this.former = null;
+      this.former = this.former.step === 'below' ? { ...this.former, step: 'strip' } : null;
       cx.notify();
     }
     this.ask(
@@ -255,6 +305,7 @@ export class PlanetRecords {
     this.drawnId = null;
     this.window = null;
     this.reading = null;
+    this.otherTokens = null;
     this.drawn = null;
     this.former = null;
     this.demoRecords.clear();
@@ -303,7 +354,7 @@ export class PlanetRecords {
   }
 
   // Runs in the sections' own view too, long after the render that gave the input. The hours shown,
-  // and the place pointed at are read here, so that they redraw the sections alone.
+  // the tab, and the place pointed at are read here, so that they redraw the sections alone.
   private drawSections(): NativeElement {
     const { drawn, host } = this;
     host.beginTabOrderPass();
@@ -335,8 +386,8 @@ export class PlanetRecords {
     const context = renderContextSection({
       ...shared,
       reading: inTurn(TURN.strip, records.context),
-      withChart: stretch === null || this.turn >= TURN.chart,
-      formerStrip: this.former,
+      withChart: stretch === null || this.turn >= TURN.context,
+      formerStrip: this.former === null ? null : stripOf(this.former),
       others: records.resets,
       onWindow: (fromMs) => {
         if (stretch === null) return;
@@ -345,7 +396,36 @@ export class PlanetRecords {
         this.pointedMs = null;
       },
     });
-    return v_flex().id('planet-record-sections').w_full().items_center().child(context);
+    const sections = v_flex()
+      .id('planet-record-sections')
+      .w_full()
+      .items_center()
+      .gap(SECTION_GAP)
+      .child(context);
+    // One sentence stands for all of them while the records are off.
+    if (records.context.kind === 'none' && records.context.why === 'off') return sections;
+    const { kind } = this;
+    const rest = this.former?.step === 'below' ? this.former : { records, window };
+    const below = { ...shared, stretch: rest.records.stretch, window: rest.window };
+    return sections
+      .child(
+        renderTokensSection({
+          ...below,
+          ...this.otherTokensOf(rest.records, kind, rest.window),
+          kind,
+          reading: inTurn(TURN.rest, rest.records.tokens[kind]),
+          onKind: (next) => {
+            this.kind = next;
+          },
+        }),
+      )
+      .child(
+        renderWorkSection({
+          ...below,
+          reading: inTurn(TURN.rest, rest.records.work),
+          written: rest.records.written,
+        }),
+      );
   }
 
   // The same object while the hours stay the same: the charts keep what they computed for them.
@@ -372,10 +452,17 @@ export class PlanetRecords {
     const readAtMs = state?.kind === 'ready' ? state.readAtMs : null;
     const until =
       trail === null ? null : recordEnd(trail, readAtMs, input.nowMs, input.ended === true);
+    const found = trail?.pullRequests ?? null;
+    const items =
+      found === null
+        ? NO_ITEMS
+        : demo
+          ? (this.demoRecords.get(planet.address)?.items ?? NO_ITEMS)
+          : this.source.pullRequests(found);
     const toMs = trail === null ? 0 : axisEnd(trail, readAtMs, input.nowMs, until);
     const others = off
       ? []
-      : othersOf(input).map((body) => ({ state: this.trailState(input, body) }));
+      : othersOf(input).map((body) => ({ body, state: this.trailState(input, body) }));
     const key = [
       planet.id,
       off,
@@ -385,13 +472,20 @@ export class PlanetRecords {
       toMs,
       planet.contextUsed,
       planet.contextCapacity,
-      ...others.flatMap(({ state: theirs }) => [theirs.kind, trailOf(theirs)]),
+      items,
+      ...others.flatMap(({ body, state: theirs }) => [
+        body.id,
+        bodyWords(body),
+        input.styles.get(body.id),
+        theirs.kind,
+        trailOf(theirs),
+      ]),
     ];
     const held = this.reading;
     if (held?.key.length === key.length && held.key.every((part, at) => Object.is(part, key[at]))) {
       return held.value;
     }
-    const value = this.readRecords(input, state, { until, toMs }, others);
+    const value = this.readRecords(input, state, { until, toMs }, items, others);
     this.reading = { key, value };
     return value;
   }
@@ -400,30 +494,40 @@ export class PlanetRecords {
     input: PlanetSectionsInput,
     state: AgentTrailState | null,
     { until, toMs: endMs }: { readonly until: string | null; readonly toMs: number },
-    others: readonly { readonly state: AgentTrailState }[],
+    items: readonly SessionPullRequest[],
+    others: readonly { readonly body: Body; readonly state: AgentTrailState }[],
   ): Records {
     const trail = trailOf(state);
     const count = others.length;
     const reading = others.filter(
       ({ state: { kind } }) => kind === 'waiting' || kind === 'off',
     ).length;
+    const read = others.flatMap(({ body, state: theirs }) => {
+      const past = trailOf(theirs);
+      const style = input.styles.get(body.id);
+      return past === null || style === undefined ? [] : [{ body, past, style }];
+    });
     const resets: Others<ResetRate> = {
       count,
       reading,
-      values: others.flatMap(({ state: theirs }) => {
-        const past = trailOf(theirs);
-        return past === null || past.context.atMs.length === 0 ? [] : [resetRate(past)];
-      }),
+      values: read.flatMap(({ past }) => (past.context.atMs.length === 0 ? [] : [resetRate(past)])),
     };
     if (trail === null || trail.knownUntilMs <= trail.knownFromMs) {
       const none = { kind: 'none', why: whyNoTrail(state, until) } as const;
       return {
         stretch: null,
         context: none,
+        tokens: { written: none, new: none, cache: none },
+        work: none,
+        written: null,
         resets,
+        others: [],
       };
     }
     const stretch = recordStretch(trail, until, endMs);
+    const { fromMs, toMs } = stretch;
+    const tokens = this.tokensIn(trail, fromMs, toMs);
+    const coming = trail.buckets.length === 0;
     const given = <Value>(value: Value | null, isComing: boolean): Reading<Value> =>
       value === null
         ? { kind: 'none', why: isComing ? comingOr(until) : 'not-reported' }
@@ -439,8 +543,66 @@ export class PlanetRecords {
         ),
         trail.context.atMs.length > 0 || trail.buckets.length <= 1,
       ),
+      tokens: {
+        written: given(tokens.written, coming),
+        new: given(tokens.new, coming),
+        cache: given(tokens.cache, coming),
+      },
+      work: given(workRecord(trail.pullRequests, items, fromMs, toMs), false),
+      written: tokens.written?.total ?? null,
       resets,
+      others: read.map(({ body, past, style }) => ({
+        id: body.id,
+        label: bodyWords(body),
+        style,
+        value: past,
+      })),
     };
+  }
+
+  private tokensIn(trail: AgentTrail, fromMs: number, toMs: number): TokenRecord {
+    let held = this.tokensOf.get(trail);
+    if (held?.fromMs !== fromMs || held.toMs !== toMs) {
+      held = { fromMs, toMs, value: tokenRecord(trail, fromMs, toMs) };
+      this.tokensOf.set(trail, held);
+    }
+    return held.value;
+  }
+
+  private otherTokensOf(
+    records: Records,
+    kind: TokenKind,
+    window: RecordWindow | null,
+  ): Pick<OtherTokens, 'others' | 'drawn' | 'inHours'> {
+    const held = this.otherTokens;
+    if (held?.of === records && held.kind === kind && held.window === window) return held;
+    const { stretch } = records;
+    const all =
+      window === null || stretch === null
+        ? []
+        : records.others.flatMap(({ value, ...other }) => {
+            const series = tokensInWindow(value, kind, window, stretch.toMs);
+            return series === null
+              ? []
+              : [{ ...other, value: series, sum: sumInWindow(series, window) }];
+          });
+    const inside = all
+      .filter(({ sum }) => sum !== null)
+      .sort((a, b) => (b.sum ?? 0) - (a.sum ?? 0));
+    const next = {
+      of: records,
+      kind,
+      window,
+      others: {
+        count: records.resets.count,
+        reading: records.resets.reading,
+        values: all.map(({ value }) => value),
+      },
+      drawn: inside.slice(0, DRAWN_OTHERS),
+      inHours: inside.length,
+    };
+    this.otherTokens = next;
+    return next;
   }
 
   private trailState(input: PlanetSectionsInput, body: Body): AgentTrailState {
@@ -453,6 +615,7 @@ export class PlanetRecords {
       held = {
         atMs,
         trail: demoTrail(address, contextCapacity, atMs, hasHelpers, contextUsed),
+        items: this.source.demoWork(address, atMs)?.outcomes ?? NO_ITEMS,
       };
       this.demoRecords.set(address, held);
     }
@@ -464,7 +627,7 @@ export class PlanetRecords {
   }
 }
 
-function stripOf({ stretch, context }: Records, window: RecordWindow | null): StripShown | null {
+function stripOf({ records: { stretch, context }, window }: Former): StripShown | null {
   return stretch === null || window === null || window.kind === 'whole'
     ? null
     : { stretch, window, record: context.kind === 'record' ? context.value : null };

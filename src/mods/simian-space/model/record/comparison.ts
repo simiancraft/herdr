@@ -49,10 +49,14 @@ export function compareResets(
 
 /** Null without a single value. */
 export function medianOf(values: readonly number[]): number | null {
-  const sorted = [...values].sort((a, b) => a - b);
-  const lower = sorted[Math.floor((sorted.length - 1) / 2)];
-  const upper = sorted[Math.floor(sorted.length / 2)];
-  return lower === undefined || upper === undefined ? null : (lower + upper) / 2;
+  const upper = upperMiddleOf(values);
+  const lower = [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)];
+  return upper === null || lower === undefined ? null : (lower + upper) / 2;
+}
+
+/** The middle one of several values, or the upper one of the two in the middle. */
+export function upperMiddleOf(values: readonly number[]): number | null {
+  return [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? null;
 }
 
 /**
