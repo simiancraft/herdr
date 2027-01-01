@@ -84,6 +84,7 @@ describe('views/components screen', () => {
       expect(status).not.toBeNull();
       expect(status?.tooltipText).toContain('host: windows');
       expect(status?.tooltipText).toContain('hex ok');
+      expect(status?.tooltipText).toContain('vector-paint: ok');
 
       const btnBadge = findById(tree, 'components-skin-badge-button');
       expect(btnBadge ? collectText(btnBadge).join(' ') : '').toContain('headless · neutral skin');

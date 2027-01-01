@@ -225,30 +225,6 @@ export function hasHostFocusActivity(host: KitHost | undefined): boolean {
   return HOSTS_WITH_FOCUS_ACTIVITY.has(host);
 }
 
-/**
- * Arms the keyboard-activation guard for `partAddress` on `KeyDown`, returning `true`
- * when this `KeyDown` is a held repeat of an un-released activation key.
- */
-export function armKeyboardActivationGuard(partAddress: string, keyEv: KeyEvent): boolean | null {
-  const canonical = canonicalKeyboardActivationKey(keyEv);
-  if (canonical === null) {
-    return null;
-  }
-  const now = Date.now();
-  const samePartHeld = HELD_KEYBOARD_ACTIVATIONS.get(partAddress) === canonical;
-  const crossFocusHeld =
-    activeHeldKey === canonical && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
-  const alreadyHeld = keyEv.is_held === true || samePartHeld || crossFocusHeld;
-  HELD_KEYBOARD_ACTIVATIONS.set(partAddress, canonical);
-  activeHeldKey = canonical;
-  lastHeldKeyDownMs = now;
-  if (!(alreadyHeld && SUPPRESSED_KEYBOARD_CLICKS.has(partAddress))) {
-    SUPPRESSED_KEYBOARD_CLICKS.set(partAddress, nextKeyboardActivationSeq);
-    nextKeyboardActivationSeq += 1;
-  }
-  return alreadyHeld;
-}
-
 /** Releases held-key repeat suppression on `KeyUp` and clears unconsumed click guards after the `KeyUp` turn. */
 export function releaseHeldKeyboardActivation(key?: string, partAddress?: string): void {
   if (key === undefined) {
@@ -274,20 +250,6 @@ export function releaseHeldKeyboardActivation(key?: string, partAddress?: string
     }
   }
   scheduleClickGuardCleanup(partAddress);
-}
-
-/**
- * Consumes and returns `true` when `on_click` is the synthetic release half of a keyboard
- * activation (GPUI converts `KeyUp('space' | 'enter')` on a focused clickable element into `on_click`).
- */
-export function consumeSuppressedKeyboardClick(partAddress: string): boolean {
-  HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
-  activeHeldKey = null;
-  if (SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress)) {
-    return true;
-  }
-  clearSuppressedKeyboardClicks();
-  return false;
 }
 
 /**
@@ -570,6 +532,44 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
   }
 
   return el;
+}
+
+/**
+ * Arms the keyboard-activation guard for `partAddress` on `KeyDown`, returning `true`
+ * when this `KeyDown` is a held repeat of an un-released activation key.
+ */
+function armKeyboardActivationGuard(partAddress: string, keyEv: KeyEvent): boolean | null {
+  const canonical = canonicalKeyboardActivationKey(keyEv);
+  if (canonical === null) {
+    return null;
+  }
+  const now = Date.now();
+  const samePartHeld = HELD_KEYBOARD_ACTIVATIONS.get(partAddress) === canonical;
+  const crossFocusHeld =
+    activeHeldKey === canonical && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
+  const alreadyHeld = keyEv.is_held === true || samePartHeld || crossFocusHeld;
+  HELD_KEYBOARD_ACTIVATIONS.set(partAddress, canonical);
+  activeHeldKey = canonical;
+  lastHeldKeyDownMs = now;
+  if (!(alreadyHeld && SUPPRESSED_KEYBOARD_CLICKS.has(partAddress))) {
+    SUPPRESSED_KEYBOARD_CLICKS.set(partAddress, nextKeyboardActivationSeq);
+    nextKeyboardActivationSeq += 1;
+  }
+  return alreadyHeld;
+}
+
+/**
+ * Consumes and returns `true` when `on_click` is the synthetic release half of a keyboard
+ * activation (GPUI converts `KeyUp('space' | 'enter')` on a focused clickable element into `on_click`).
+ */
+function consumeSuppressedKeyboardClick(partAddress: string): boolean {
+  HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
+  activeHeldKey = null;
+  if (SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress)) {
+    return true;
+  }
+  clearSuppressedKeyboardClicks();
+  return false;
 }
 
 function resolvePartDomId(part: EvaluatedPart<object, object>): string {

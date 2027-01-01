@@ -29185,24 +29185,6 @@ function hasHostFocusActivity(host) {
   }
   return HOSTS_WITH_FOCUS_ACTIVITY.has(host);
 }
-function armKeyboardActivationGuard(partAddress, keyEv) {
-  const canonical = canonicalKeyboardActivationKey(keyEv);
-  if (canonical === null) {
-    return null;
-  }
-  const now = Date.now();
-  const samePartHeld = HELD_KEYBOARD_ACTIVATIONS.get(partAddress) === canonical;
-  const crossFocusHeld = activeHeldKey === canonical && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
-  const alreadyHeld = keyEv.is_held === true || samePartHeld || crossFocusHeld;
-  HELD_KEYBOARD_ACTIVATIONS.set(partAddress, canonical);
-  activeHeldKey = canonical;
-  lastHeldKeyDownMs = now;
-  if (!(alreadyHeld && SUPPRESSED_KEYBOARD_CLICKS.has(partAddress))) {
-    SUPPRESSED_KEYBOARD_CLICKS.set(partAddress, nextKeyboardActivationSeq);
-    nextKeyboardActivationSeq += 1;
-  }
-  return alreadyHeld;
-}
 function releaseHeldKeyboardActivation(key, partAddress) {
   if (key === void 0) {
     activeHeldKey = null;
@@ -29222,15 +29204,6 @@ function releaseHeldKeyboardActivation(key, partAddress) {
     }
   }
   scheduleClickGuardCleanup(partAddress);
-}
-function consumeSuppressedKeyboardClick(partAddress) {
-  HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
-  activeHeldKey = null;
-  if (SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress)) {
-    return true;
-  }
-  clearSuppressedKeyboardClicks();
-  return false;
 }
 function resolveRenderEnvironment(ctx) {
   return {
@@ -29415,6 +29388,33 @@ function renderPart(options) {
     });
   }
   return el;
+}
+function armKeyboardActivationGuard(partAddress, keyEv) {
+  const canonical = canonicalKeyboardActivationKey(keyEv);
+  if (canonical === null) {
+    return null;
+  }
+  const now = Date.now();
+  const samePartHeld = HELD_KEYBOARD_ACTIVATIONS.get(partAddress) === canonical;
+  const crossFocusHeld = activeHeldKey === canonical && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
+  const alreadyHeld = keyEv.is_held === true || samePartHeld || crossFocusHeld;
+  HELD_KEYBOARD_ACTIVATIONS.set(partAddress, canonical);
+  activeHeldKey = canonical;
+  lastHeldKeyDownMs = now;
+  if (!(alreadyHeld && SUPPRESSED_KEYBOARD_CLICKS.has(partAddress))) {
+    SUPPRESSED_KEYBOARD_CLICKS.set(partAddress, nextKeyboardActivationSeq);
+    nextKeyboardActivationSeq += 1;
+  }
+  return alreadyHeld;
+}
+function consumeSuppressedKeyboardClick(partAddress) {
+  HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
+  activeHeldKey = null;
+  if (SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress)) {
+    return true;
+  }
+  clearSuppressedKeyboardClicks();
+  return false;
 }
 function resolvePartDomId(part2) {
   const explicitAttrId = part2.attrs.id;
@@ -74537,7 +74537,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "10c14433e762d8ff" : "source";
+var BUILD_MARK = true ? "1e922204b3b7d5f6" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

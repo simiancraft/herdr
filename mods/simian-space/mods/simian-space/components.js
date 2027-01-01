@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "10c14433e762d8ff" : "source";
+var BUILD_MARK = true ? "1e922204b3b7d5f6" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -20111,24 +20111,6 @@ function hasHostFocusActivity(host) {
   }
   return HOSTS_WITH_FOCUS_ACTIVITY.has(host);
 }
-function armKeyboardActivationGuard(partAddress, keyEv) {
-  const canonical = canonicalKeyboardActivationKey(keyEv);
-  if (canonical === null) {
-    return null;
-  }
-  const now = Date.now();
-  const samePartHeld = HELD_KEYBOARD_ACTIVATIONS.get(partAddress) === canonical;
-  const crossFocusHeld = activeHeldKey === canonical && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
-  const alreadyHeld = keyEv.is_held === true || samePartHeld || crossFocusHeld;
-  HELD_KEYBOARD_ACTIVATIONS.set(partAddress, canonical);
-  activeHeldKey = canonical;
-  lastHeldKeyDownMs = now;
-  if (!(alreadyHeld && SUPPRESSED_KEYBOARD_CLICKS.has(partAddress))) {
-    SUPPRESSED_KEYBOARD_CLICKS.set(partAddress, nextKeyboardActivationSeq);
-    nextKeyboardActivationSeq += 1;
-  }
-  return alreadyHeld;
-}
 function releaseHeldKeyboardActivation(key, partAddress) {
   if (key === void 0) {
     activeHeldKey = null;
@@ -20148,15 +20130,6 @@ function releaseHeldKeyboardActivation(key, partAddress) {
     }
   }
   scheduleClickGuardCleanup(partAddress);
-}
-function consumeSuppressedKeyboardClick(partAddress) {
-  HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
-  activeHeldKey = null;
-  if (SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress)) {
-    return true;
-  }
-  clearSuppressedKeyboardClicks();
-  return false;
 }
 function resolveRenderEnvironment(ctx) {
   return {
@@ -20341,6 +20314,33 @@ function renderPart(options) {
     });
   }
   return el;
+}
+function armKeyboardActivationGuard(partAddress, keyEv) {
+  const canonical = canonicalKeyboardActivationKey(keyEv);
+  if (canonical === null) {
+    return null;
+  }
+  const now = Date.now();
+  const samePartHeld = HELD_KEYBOARD_ACTIVATIONS.get(partAddress) === canonical;
+  const crossFocusHeld = activeHeldKey === canonical && now - lastHeldKeyDownMs <= CROSS_FOCUS_HOLD_MAX_GAP_MS;
+  const alreadyHeld = keyEv.is_held === true || samePartHeld || crossFocusHeld;
+  HELD_KEYBOARD_ACTIVATIONS.set(partAddress, canonical);
+  activeHeldKey = canonical;
+  lastHeldKeyDownMs = now;
+  if (!(alreadyHeld && SUPPRESSED_KEYBOARD_CLICKS.has(partAddress))) {
+    SUPPRESSED_KEYBOARD_CLICKS.set(partAddress, nextKeyboardActivationSeq);
+    nextKeyboardActivationSeq += 1;
+  }
+  return alreadyHeld;
+}
+function consumeSuppressedKeyboardClick(partAddress) {
+  HELD_KEYBOARD_ACTIVATIONS.delete(partAddress);
+  activeHeldKey = null;
+  if (SUPPRESSED_KEYBOARD_CLICKS.delete(partAddress)) {
+    return true;
+  }
+  clearSuppressedKeyboardClicks();
+  return false;
 }
 function resolvePartDomId(part) {
   const explicitAttrId = part.attrs.id;
@@ -71306,8 +71306,6 @@ var KIT_CATALOGUE_BY_ID = new Map(
 );
 
 // src/lib/simian-herdr-ui/kitchen-sink.ts
-import { h_flex as h_flex73, v_flex as v_flex84 } from "gpui-base";
-import { div as div117 } from "gpui-kit";
 import { window as herdrWindow2 } from "herdr";
 
 // src/lib/simian-herdr-ui/components/scene-types.ts
@@ -71551,7 +71549,6 @@ function buildCatalogueIndex(entries) {
     "canvas-and-charts": []
   };
   const entryById = /* @__PURE__ */ new Map();
-  const jumpLabelById = /* @__PURE__ */ new Map();
   let searchRecords;
   let totalScenes = 0;
   for (const entry of entries) {
@@ -71561,7 +71558,6 @@ function buildCatalogueIndex(entries) {
     bucket.push(entry);
     buckets[entry.category] = bucket;
     entryById.set(entry.id, entry);
-    jumpLabelById.set(entry.id, `${entry.title} (${entry.scenes.length})`);
   }
   const categoryCounts = {
     basics: buckets.basics.length,
@@ -71593,7 +71589,6 @@ function buildCatalogueIndex(entries) {
     entriesByCategory,
     alphabeticalEntriesByCategory,
     entryById,
-    jumpLabelById,
     // Browsing by page or category never reads the full scene text.
     get searchRecords() {
       searchRecords ??= entries.map(indexSearchRecord);
@@ -71619,11 +71614,11 @@ function buildCatalogueIndex(entries) {
 }
 
 // src/mods/simian-space/views/components/space.ts
-import { h_flex as h_flex74, v_flex as v_flex85 } from "gpui-base";
-import { div as div119, svg as svg23 } from "gpui-kit";
+import { h_flex as h_flex73, v_flex as v_flex84 } from "gpui-base";
+import { div as div118, svg as svg23 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/spatial.ts
-import { div as div118, image as image8, svg as svg22 } from "gpui-kit";
+import { div as div117, image as image8, svg as svg22 } from "gpui-kit";
 
 // src/mods/simian-space/model/assets.ts
 var ART = {
@@ -72025,13 +72020,13 @@ function drawWorld(worlds, body, diameter, t, zone, animated, selected = false, 
   const picture = worlds.lookup(body, animated, tier, selected, size2);
   const motion = picture.motion;
   const path = motion?.path ?? picture.path;
-  const disk = div118().relative().size(size2).flex_none().accessibility_label(bodyWords(body));
+  const disk = div117().relative().size(size2).flex_none().accessibility_label(bodyWords(body));
   if (body.moonIds.length > 0 && zone !== "cards" && zone !== "detail")
     disk.child(orbitLayer(ART.orbit, size2).text_color(t.cyanMuted));
   if (path) disk.child(image8(path).size(size2));
   else
     disk.child(
-      div118().size(size2).rounded_full().border(RULE.hairline).border_color(t.textMuted).bg(t.cardBg)
+      div117().size(size2).rounded_full().border(RULE.hairline).border_color(t.textMuted).bg(t.cardBg)
     );
   if (helpers) {
     for (const [i, moon] of helpers.entries()) {
@@ -72045,7 +72040,7 @@ function drawWorld(worlds, body, diameter, t, zone, animated, selected = false, 
   if (motion)
     for (const frame2 of motion.pending) {
       disk.child(
-        div118().absolute().top(0).left(0).id(`${zone}-buffer-${body.id}${frame2}`).opacity(1e-3).on_size_change((s) => {
+        div117().absolute().top(0).left(0).id(`${zone}-buffer-${body.id}${frame2}`).opacity(1e-3).on_size_change((s) => {
           if (s.width > 0) motion.loaded(frame2);
         }).child(image8(frame2))
       );
@@ -74091,8 +74086,8 @@ function buildDemoMachines(bodies, systems, machineSpecs) {
 }
 
 // src/mods/simian-space/views/components/space.ts
-var row = () => h_flex74().flex_wrap().items_center().gap(SPACE.s12);
-var stack = () => v_flex85().gap(SPACE.s8);
+var row = () => h_flex73().flex_wrap().items_center().gap(SPACE.s12);
+var stack = () => v_flex84().gap(SPACE.s8);
 var moving = (ctx) => ctx.anchorVisible !== false && !ctx.reducedMotion;
 function withSpaceCatalogue(kitEntries, worlds, meter2) {
   const rehomed = kitEntries.map(
@@ -74126,7 +74121,7 @@ function spaceEntries(worlds, meter2) {
     };
   }
   function sample(id, size2, label2, index = 0, used = 40, animate = false) {
-    return stack().items_center().child(drawWorld(worlds, body(id, index, used), size2, uiTokens(), id, animate)).child(div119().child(label2));
+    return stack().items_center().child(drawWorld(worlds, body(id, index, used), size2, uiTokens(), id, animate)).child(div118().child(label2));
   }
   return [
     {
@@ -74150,7 +74145,7 @@ function spaceEntries(worlds, meter2) {
                 meter2.isFpsHudEnabled()
               )
             );
-            if (ctx.reducedMotion) controls.child(div119().child("Motion off"));
+            if (ctx.reducedMotion) controls.child(div118().child("Motion off"));
             else
               controls.child(
                 button(
@@ -74232,7 +74227,7 @@ function spaceEntries(worlds, meter2) {
           render(ctx) {
             const t = uiTokens();
             return stack().items_start().child(
-              ctx.reducedMotion ? div119().child("Motion off") : button(
+              ctx.reducedMotion ? div118().child("Motion off") : button(
                 ctx,
                 "orbit",
                 orbiting ? "Pause orbits" : "Start orbits",
@@ -74242,9 +74237,9 @@ function spaceEntries(worlds, meter2) {
                 orbiting
               )
             ).child(
-              h_flex74().w_full().flex_wrap().gap(SPACE.s8).children(
+              h_flex73().w_full().flex_wrap().gap(SPACE.s8).children(
                 [1, 2, 4].map((n) => {
-                  const disk = h_flex74().relative().size(132).items_center().justify_center().child(
+                  const disk = h_flex73().relative().size(132).items_center().justify_center().child(
                     svg23(ART.orbit).absolute().size(132).left(0).top(0).text_color(t.cyanMuted)
                   ).child(drawWorld(worlds, body(`orbit-${n}`), 96, t, "orbit", false));
                   for (let i = 0; i < n; i++) {
@@ -74253,7 +74248,7 @@ function spaceEntries(worlds, meter2) {
                     const period = orbiting && moving(ctx) ? orbitalPeriodMs(48) : null;
                     disk.child(period === null ? marker : marker.spin(period));
                   }
-                  return stack().items_center().flex_none().child(disk).child(div119().child(n === 1 ? "1 helper" : `${n} helpers`));
+                  return stack().items_center().flex_none().child(disk).child(div118().child(n === 1 ? "1 helper" : `${n} helpers`));
                 })
               )
             );
@@ -74279,7 +74274,7 @@ function spaceEntries(worlds, meter2) {
                 button(ctx, "prev", "Previous", () => {
                   page = (page + pages - 1) % pages;
                 })
-              ).child(div119().child(`${page + 1} / ${pages}`)).child(
+              ).child(div118().child(`${page + 1} / ${pages}`)).child(
                 button(ctx, "next", "Next", () => {
                   page = (page + 1) % pages;
                 })
@@ -74288,7 +74283,7 @@ function spaceEntries(worlds, meter2) {
               row().children(
                 AGENT_CATALOG.slice(start, start + pageSize).map(
                   (agent, i) => sample(`identity-${agent.family}`, 96, agent.label, start + i).child(
-                    div119().text_color(uiTokens().textMuted).child(agent.providerLabel)
+                    div118().text_color(uiTokens().textMuted).child(agent.providerLabel)
                   )
                 )
               )
@@ -78207,17 +78202,17 @@ var SIMIAN_SPACE_SKIN = defineSkin({
 });
 
 // src/mods/simian-space/views/components/index.ts
-import { h_flex as h_flex79, v_flex as v_flex91 } from "gpui-base";
-import { div as div124 } from "gpui-kit";
+import { h_flex as h_flex78, v_flex as v_flex90 } from "gpui-base";
+import { div as div123 } from "gpui-kit";
 
 // src/mods/simian-space/views/components/layout.ts
-import { v_flex as v_flex87 } from "gpui-base";
+import { v_flex as v_flex86 } from "gpui-base";
 
 // src/mods/simian-space/ui/scroll-area.ts
-import { h_flex as h_flex75, v_flex as v_flex86 } from "gpui-base";
+import { h_flex as h_flex74, v_flex as v_flex85 } from "gpui-base";
 var CONTAINER_FACTORY = {
-  y: () => v_flex86(),
-  x: () => h_flex75()
+  y: () => v_flex85(),
+  x: () => h_flex74()
 };
 var OVERFLOW_APPLIER = {
   y: {
@@ -78331,7 +78326,7 @@ function componentsScreenLayout(zones) {
     zones.paginationZone,
     zones.entriesZone
   ].filter((zone) => zone !== null);
-  const root = v_flex87().id("components-screen-root").relative().size_full().child(
+  const root = v_flex86().id("components-screen-root").relative().size_full().child(
     scrollArea2({
       id: "components-screen-scroll",
       handle: zones.scrollHandle,
@@ -78363,7 +78358,7 @@ function componentsScreenLayout(zones) {
 }
 
 // src/mods/simian-space/ui/display-title.ts
-import { div as div120, svg as svg24 } from "gpui-kit";
+import { div as div119, svg as svg24 } from "gpui-kit";
 var titles = /* @__PURE__ */ new Map([
   ["SETTINGS", ["settings", 8.5623]],
   ["Guide", ["guide", 5.4081]],
@@ -78463,28 +78458,28 @@ var titles = /* @__PURE__ */ new Map([
 function displayTitle(label2, height, color2) {
   const asset = titles.get(label2);
   if (!asset)
-    return div120().font_family(HEADING_FONT2).text_size(height + 3).text_color(color2).truncate().child(label2);
+    return div119().font_family(HEADING_FONT2).text_size(height + 3).text_color(color2).truncate().child(label2);
   const [slug, ratio] = asset;
   return svg24(`mods/simian-space/title-${slug}.svg`).accessibility_label(label2).flex_none().w(Math.round(height * ratio)).h(height).text_color(color2);
 }
 
 // src/mods/simian-space/views/components/parts/entry-card.ts
-import { h_flex as h_flex76, v_flex as v_flex88 } from "gpui-base";
-import { div as div121 } from "gpui-kit";
+import { h_flex as h_flex75, v_flex as v_flex87 } from "gpui-base";
+import { div as div120 } from "gpui-kit";
 function renderComponentsEntryCard(props) {
   const { ctx, tokens: t, skin, entry, scrollTracker, scrollHandle } = props;
   const skinStatus = entry.category === "custom:Space" ? { skinned: true, label: "Simian Space" } : resolveEntrySkinStatus(skin, entry.id);
   scrollTracker?.advance(t.stroke.hairline);
-  const cardHeaderEl = v_flex88().id(`components-entry-header-${entry.id}`).gap(t.space.s4).bg(t.colors.plate).px(t.space.s16).py(t.space.s12).child(
-    h_flex76().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
-      h_flex76().flex_wrap().gap(t.space.s8).items_center().child(displayTitle(entry.title, 12, t.colors.foreground)).child(
-        div121().id(`components-skin-badge-${entry.id}`).px(t.space.s6).py(t.space.s2).bg(skinStatus.skinned ? t.colors.accentSubtle : t.colors.raised).text_size(t.fontSize.xs).text_color(skinStatus.skinned ? t.colors.accent : t.colors.soft).child(skinStatus.label)
+  const cardHeaderEl = v_flex87().id(`components-entry-header-${entry.id}`).gap(t.space.s4).bg(t.colors.plate).px(t.space.s16).py(t.space.s12).child(
+    h_flex75().justify_between().items_center().gap(t.space.s8).flex_wrap().child(
+      h_flex75().flex_wrap().gap(t.space.s8).items_center().child(displayTitle(entry.title, 12, t.colors.foreground)).child(
+        div120().id(`components-skin-badge-${entry.id}`).px(t.space.s6).py(t.space.s2).bg(skinStatus.skinned ? t.colors.accentSubtle : t.colors.raised).text_size(t.fontSize.xs).text_color(skinStatus.skinned ? t.colors.accent : t.colors.soft).child(skinStatus.label)
       )
     ).child(
-      div121().text_size(t.fontSize.xs).text_color(t.colors.dim).id(`components-parts-${entry.id}`).tooltip(entry.parts.join(" · ")).child(`${categoryLabel(entry.category)} · ${entry.parts.length} parts`)
+      div120().text_size(t.fontSize.xs).text_color(t.colors.dim).id(`components-parts-${entry.id}`).tooltip(entry.parts.join(" · ")).child(`${categoryLabel(entry.category)} · ${entry.parts.length} parts`)
     )
   ).child(
-    div121().font_family(HEADING_FONT).text_size(t.fontSize.md).text_color(t.colors.soft).child(entry.summary)
+    div120().font_family(HEADING_FONT).text_size(t.fontSize.md).text_color(t.colors.soft).child(entry.summary)
   );
   scrollTracker?.observeChromeBand(
     `entry-head:${entry.id}`,
@@ -78498,7 +78493,7 @@ function renderComponentsEntryCard(props) {
   );
   if (props.onShowAll) {
     const n = entry.scenes.length - 1;
-    const footer = h_flex76().id(`components-footer-${entry.id}`).px(t.space.s16).py(t.space.s12).child(
+    const footer = h_flex75().id(`components-footer-${entry.id}`).px(t.space.s16).py(t.space.s12).child(
       renderButton(ctx, {
         id: `components-examples-${entry.id}`,
         label: `Show ${n} more ${n === 1 ? "example" : "examples"}`,
@@ -78511,7 +78506,7 @@ function renderComponentsEntryCard(props) {
     sceneElements.push(footer);
   }
   scrollTracker?.advance(t.stroke.hairline);
-  return v_flex88().id(`components-entry-${entry.id}`).w_full().bg(t.colors.glass).border(t.stroke.hairline).border_color(t.colors.border).child(cardHeaderEl).children(sceneElements);
+  return v_flex87().id(`components-entry-${entry.id}`).w_full().bg(t.colors.glass).border(t.stroke.hairline).border_color(t.colors.border).child(cardHeaderEl).children(sceneElements);
 }
 function renderEntryScene(ctx, t, scene, scrollTracker, scrollHandle) {
   const bandGeometry = {
@@ -78523,18 +78518,18 @@ function renderEntryScene(ctx, t, scene, scrollTracker, scrollHandle) {
   };
   const anchorVisible = scrollTracker !== void 0 ? scrollTracker.resolveAnchorBandVisible(bandGeometry) : true;
   const sceneCtx = anchorVisible ? ctx : { ...ctx, anchorVisible: false };
-  const sceneHeadEl = v_flex88().id(`components-scene-head-${scene.id}`).gap(t.space.s2).child(
-    div121().font_family(HEADING_FONT).text_size(t.fontSize.title).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(scene.title)
-  ).child(div121().text_size(t.fontSize.sm).text_color(t.colors.soft).child(scene.description));
+  const sceneHeadEl = v_flex87().id(`components-scene-head-${scene.id}`).gap(t.space.s2).child(
+    div120().font_family(HEADING_FONT).text_size(t.fontSize.title).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(scene.title)
+  ).child(div120().text_size(t.fontSize.sm).text_color(t.colors.soft).child(scene.description));
   scrollTracker?.attachAnchorHeaderObserver(bandGeometry, sceneHeadEl, scrollHandle);
-  const sceneEl = v_flex88().id(`components-scene-${scene.id}`).w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s10).border_t(t.stroke.hairline).border_color(t.colors.border).child(sceneHeadEl).child(scene.render(sceneCtx));
+  const sceneEl = v_flex87().id(`components-scene-${scene.id}`).w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s10).border_t(t.stroke.hairline).border_color(t.colors.border).child(sceneHeadEl).child(scene.render(sceneCtx));
   scrollTracker?.attachAnchorBandObserver(bandGeometry, sceneEl, scrollHandle);
   return sceneEl;
 }
 
 // src/mods/simian-space/views/components/parts/header.ts
-import { h_flex as h_flex77, v_flex as v_flex89 } from "gpui-base";
-import { div as div122 } from "gpui-kit";
+import { h_flex as h_flex76, v_flex as v_flex88 } from "gpui-base";
+import { div as div121 } from "gpui-kit";
 function renderComponentsHeader(props) {
   const { tokens: t, skin, host, density, reducedMotion, componentCount, sceneCount } = props;
   const tokenAudit = auditKitTokens(t);
@@ -78545,13 +78540,13 @@ function renderComponentsHeader(props) {
   const vectorStatus = vectorPaint ? "vector-paint: ok" : "vector-paint: unavailable";
   const motionStatus = reducedMotion ? "motion: reduced" : "motion: full";
   const interactionStatus = interactions !== void 0 ? `interactions: ${interactions.count}${interactions.lastTarget !== null ? ` (${interactions.lastTarget} via ${interactions.lastSource ?? "unknown"})` : ""}` : "interactions: stateless";
-  return v_flex89().id("components-screen-header").w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s4).bg(t.colors.glass).border_b(t.stroke.hairline).border_color(tokenAudit.ok ? t.colors.border : t.colors.danger).child(
-    h_flex77().justify_between().items_center().gap(t.space.s8).flex_wrap().child(displayTitle("Simian Herdr UI", 16, t.colors.foreground)).child(
-      div122().text_size(t.fontSize.sm).text_color(t.colors.soft).child(
+  return v_flex88().id("components-screen-header").w_full().px(t.space.s16).py(t.space.s12).gap(t.space.s4).bg(t.colors.glass).border_b(t.stroke.hairline).border_color(tokenAudit.ok ? t.colors.border : t.colors.danger).child(
+    h_flex76().justify_between().items_center().gap(t.space.s8).flex_wrap().child(displayTitle("Simian Herdr UI", 16, t.colors.foreground)).child(
+      div121().text_size(t.fontSize.sm).text_color(t.colors.soft).child(
         `${componentCount} components · ${sceneCount} scenes · ${skin.name} · density: ${density}`
       )
     ).child(
-      div122().id("components-screen-host-status").text_size(t.fontSize.xs).text_color(tokenAudit.ok ? t.colors.muted : t.colors.danger).tooltip(
+      div121().id("components-screen-host-status").text_size(t.fontSize.xs).text_color(tokenAudit.ok ? t.colors.muted : t.colors.danger).tooltip(
         `host: ${platform3} · ${t.appearance} · ${tokenStatus} · ${vectorStatus} · ${motionStatus} · ${interactionStatus}`
       ).child("Diagnostics")
     )
@@ -78559,16 +78554,16 @@ function renderComponentsHeader(props) {
 }
 
 // src/mods/simian-space/views/components/parts/navigation.ts
-import { h_flex as h_flex78, v_flex as v_flex90 } from "gpui-base";
-import { div as div123 } from "gpui-kit";
+import { h_flex as h_flex77, v_flex as v_flex89 } from "gpui-base";
+import { div as div122 } from "gpui-kit";
 function renderComponentsToolbar(props) {
   const { ctx, tokens: t, entries, activeCategory, activeDensity, isFiltering } = props;
   const catalogueIndex = props.catalogueIndex ?? getCatalogueIndex(entries);
   const populatedCategories = catalogueIndex.populatedCategories;
   const allCount = props.totalMatchesCount ?? entries.length;
   const countsByCategory = props.matchCountsByCategory ?? catalogueIndex.categoryCounts;
-  const kindsRow = populatedCategories.length === 1 && activeCategory === "all" ? div123().text_color(t.colors.soft).text_size(t.fontSize.sm).child("Jump to component") : h_flex78().gap(t.space.s6).items_center().flex_wrap().child(
-    div123().when(isFiltering && allCount === 0, (el) => el.opacity(t.opacity.disabled)).child(
+  const kindsRow = populatedCategories.length === 1 && activeCategory === "all" ? div122().text_color(t.colors.soft).text_size(t.fontSize.sm).child("Jump to component") : h_flex77().gap(t.space.s6).items_center().flex_wrap().child(
+    div122().when(isFiltering && allCount === 0, (el) => el.opacity(t.opacity.disabled)).child(
       renderButton(ctx, {
         id: "components-cat-all",
         label: `All kinds (${allCount})`,
@@ -78582,7 +78577,7 @@ function renderComponentsToolbar(props) {
     populatedCategories.map((cat) => {
       const count = countsByCategory[cat];
       const dimmed = isFiltering && count === 0;
-      return div123().id(`components-cat-wrap-${cat}`).when(dimmed, (el) => el.opacity(t.opacity.disabled)).child(
+      return div122().id(`components-cat-wrap-${cat}`).when(dimmed, (el) => el.opacity(t.opacity.disabled)).child(
         renderButton(ctx, {
           id: `components-cat-${cat}`,
           label: `${categoryLabel(cat)} (${count})`,
@@ -78594,7 +78589,7 @@ function renderComponentsToolbar(props) {
       );
     })
   );
-  const densityControls = h_flex78().gap(t.space.s4).items_center().flex_shrink(t.space.s0).children([
+  const densityControls = h_flex77().gap(t.space.s4).items_center().flex_shrink(t.space.s0).children([
     renderButton(ctx, {
       id: "components-density-regular",
       label: "Regular",
@@ -78622,8 +78617,8 @@ function renderComponentsToolbar(props) {
     }))
   );
   const stacked = (props.canvasWidth ?? 880) < 510;
-  const searchWrap = (stacked ? v_flex90() : h_flex78().items_center()).id("components-search-wrap").gap(t.space.s8).w_full().child(
-    div123().flex_1().min_w(t.space.s0).when(stacked, (el) => el.w_full().flex_none()).child(
+  const searchWrap = (stacked ? v_flex89() : h_flex77().items_center()).id("components-search-wrap").gap(t.space.s8).w_full().child(
+    div122().flex_1().min_w(t.space.s0).when(stacked, (el) => el.w_full().flex_none()).child(
       renderSearch(ctx, {
         id: "components-search",
         ariaLabel: "Find a component",
@@ -78635,7 +78630,7 @@ function renderComponentsToolbar(props) {
       })
     )
   ).child(
-    div123().flex_1().min_w(t.space.s0).when(stacked, (el) => el.w_full().flex_none()).child(
+    div122().flex_1().min_w(t.space.s0).when(stacked, (el) => el.w_full().flex_none()).child(
       renderCombobox(ctx, {
         id: "components-jump",
         anchor: "top_left",
@@ -78663,8 +78658,8 @@ function renderComponentsToolbar(props) {
         }
       })
     );
-  return v_flex90().id("components-toolbar").w_full().gap(t.space.s8).child(
-    h_flex78().w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(kindsRow).child(densityControls)
+  return v_flex89().id("components-toolbar").w_full().gap(t.space.s8).child(
+    h_flex77().w_full().justify_between().items_center().gap(t.space.s8).flex_wrap().child(kindsRow).child(densityControls)
   ).child(searchWrap);
 }
 function renderComponentsPagination(props) {
@@ -78678,7 +78673,7 @@ function renderComponentsPagination(props) {
     onPageChange,
     pageTitles
   } = props;
-  return h_flex78().id("components-pagination").w_full().justify_between().items_center().flex_wrap().gap(t.space.s8).child(
+  return h_flex77().id("components-pagination").w_full().justify_between().items_center().flex_wrap().gap(t.space.s8).child(
     renderPagination(ctx, {
       id: "components-page",
       ariaLabel: "Component pages",
@@ -78692,7 +78687,7 @@ function renderComponentsPagination(props) {
       onPageChange: onPageChange ? (page) => onPageChange(page - 1) : void 0
     })
   ).child(
-    div123().id("components-page-summary").text_size(t.fontSize.sm).text_color(t.colors.soft).child(
+    div122().id("components-page-summary").text_size(t.fontSize.sm).text_color(t.colors.soft).child(
       `Page ${pageIndex + 1} of ${totalPages} · ${mountedCount} of ${totalMatching} components`
     )
   );
@@ -78729,7 +78724,7 @@ function renderEmptyComponentsCatalogue(tokens, skin, host, props) {
     }),
     controlsZone: null,
     paginationZone: null,
-    entriesZone: div124().id("components-empty-state").w_full().p(tokens.space.s16).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).text_size(tokens.fontSize.sm).text_color(tokens.colors.muted).child("No components registered in the catalogue.")
+    entriesZone: div123().id("components-empty-state").w_full().p(tokens.space.s16).bg(tokens.colors.surface).border(tokens.stroke.hairline).border_color(tokens.colors.border).rounded(tokens.radius.sm).text_size(tokens.fontSize.sm).text_color(tokens.colors.muted).child("No components registered in the catalogue.")
   });
 }
 function renderHydratedComponentsCatalogue(entries, baseEnv, props) {
@@ -78873,7 +78868,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props) {
     otherKindsMatchCount: activeCategory !== "all" ? searchResult.allMatches.length : 0,
     onClear: onClearSearch,
     onShowAllKinds: onSelectCategory !== void 0 ? () => onSelectCategory("all") : void 0
-  }) : v_flex91().id("components-entries-list").w_full().gap(baseEnv.tokens.space.s12).children(
+  }) : v_flex90().id("components-entries-list").w_full().gap(baseEnv.tokens.space.s12).children(
     pageEntries.map((entry, idx) => {
       if (idx > 0) {
         scrollTracker?.advance(baseEnv.tokens.space.s12);
@@ -78906,7 +78901,7 @@ function renderHydratedComponentsCatalogue(entries, baseEnv, props) {
 }
 function renderNoMatchesState(params) {
   const { ctx, tokens: t, trimmedQuery, otherKindsMatchCount, onClear, onShowAllKinds } = params;
-  const actions = h_flex79().gap(t.space.s8).items_center().flex_wrap().child(
+  const actions = h_flex78().gap(t.space.s8).items_center().flex_wrap().child(
     renderButton(ctx, {
       id: "components-search-empty-clear",
       label: "Clear",
@@ -78926,8 +78921,8 @@ function renderNoMatchesState(params) {
       })
     );
   }
-  return v_flex91().id("components-search-empty").w_full().p(t.space.s16).gap(t.space.s10).bg(t.colors.surface).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).child(
-    div124().id("components-search-empty-message").text_size(t.fontSize.sm).text_color(t.colors.muted).child(`No component matches "${trimmedQuery}".`)
+  return v_flex90().id("components-search-empty").w_full().p(t.space.s16).gap(t.space.s10).bg(t.colors.surface).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).child(
+    div123().id("components-search-empty-message").text_size(t.fontSize.sm).text_color(t.colors.muted).child(`No component matches "${trimmedQuery}".`)
   ).child(actions);
 }
 
