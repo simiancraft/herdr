@@ -59886,7 +59886,8 @@ function renderSettingsGuideSection(p) {
   const section = (label3) => h_flex71().w_full().items_center().gap(SPACE.s12).child(div101().text_color(t.text).text_size(TEXT_SIZE.title).font_semibold().child(label3)).child(div101().flex_1().h(RULE.hairline).bg(t.borderStrong));
   const action = (key, label3, done = false) => button2(t, {
     id: `guide-${key}`,
-    label: (done ? "✓  " : "") + label3,
+    icon: done ? ICONS.finished : void 0,
+    label: label3,
     focused: p.focus === `guide-${key}`,
     tone: done ? "accent" : "surface",
     size: "sm",
@@ -59933,12 +59934,12 @@ function renderSettingsGuideSection(p) {
   const usage = art();
   if (full && enabled)
     usage.child(caption(bodyWords(full))).child(contextMeter(t, full.contextUsed, full.contextCapacity, true));
-  else usage.child(icon(ICONS.activity)).child(caption(enabled ? "Not reported" : "Off"));
+  else usage.child(icon(ICONS.context)).child(caption(enabled ? "Not reported" : "Off"));
   const last = s?.exchanges.find(
     (e) => e.atMs <= (p.nowMs ?? 0) && e.atMs >= (p.nowMs ?? 0) - 36e5
   );
   const talk = art().child(caption(last?.fromLabel ?? "Sender")).child(
-    h_flex71().items_center().child(div101().size(7).rounded_full().bg(t.cyan)).child(div101().w(62).h(RULE.medium).bg(t.cyanMuted)).child(div101().text_color(t.cyan).child("→"))
+    h_flex71().items_center().child(div101().size(7).rounded_full().bg(t.cyan)).child(div101().w(62).h(RULE.medium).bg(t.cyanMuted)).child(svg32(ICONS.chevronRight).size(ICON_SIZE.sm).flex_none().text_color(t.cyan))
   ).child(caption(last?.toLabel ?? "Receiver"));
   const portrait2 = h_flex71().relative().items_center().justify_center().size(wide ? 180 : 114).flex_none().child(picture(wide ? 148 : 92));
   const helper = planet2?.moonIds[0];
@@ -78006,7 +78007,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "00e61d8d3ebd551b" : "source";
+var BUILD_MARK = true ? "6f9d36d60e5ab935" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

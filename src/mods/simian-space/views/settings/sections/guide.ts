@@ -19,7 +19,7 @@ import { button } from '../../../ui/button.ts';
 import { displayTitle } from '../../../ui/display-title.ts';
 import { iconWord } from '../../../ui/icon-word.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
-import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { ICON_SIZE, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
 export interface SettingsGuideSectionProps {
   readonly t: UiTokens;
@@ -61,7 +61,8 @@ export function renderSettingsGuideSection(p: SettingsGuideSectionProps): Native
   const action = (key: GuideLink, label: string, done = false) =>
     button(t, {
       id: `guide-${key}`,
-      label: (done ? '✓  ' : '') + label,
+      icon: done ? ICONS.finished : undefined,
+      label,
       focused: p.focus === `guide-${key}`,
       tone: done ? 'accent' : 'surface',
       size: 'sm',
@@ -142,7 +143,7 @@ export function renderSettingsGuideSection(p: SettingsGuideSectionProps): Native
     usage
       .child(caption(bodyWords(full)))
       .child(contextMeter(t, full.contextUsed, full.contextCapacity, true));
-  else usage.child(icon(ICONS.activity)).child(caption(enabled ? 'Not reported' : 'Off'));
+  else usage.child(icon(ICONS.context)).child(caption(enabled ? 'Not reported' : 'Off'));
   const last = s?.exchanges.find(
     (e) => e.atMs <= (p.nowMs ?? 0) && e.atMs >= (p.nowMs ?? 0) - 3600000,
   );
@@ -153,7 +154,7 @@ export function renderSettingsGuideSection(p: SettingsGuideSectionProps): Native
         .items_center()
         .child(div().size(7).rounded_full().bg(t.cyan))
         .child(div().w(62).h(RULE.medium).bg(t.cyanMuted))
-        .child(div().text_color(t.cyan).child('→')),
+        .child(svg(ICONS.chevronRight).size(ICON_SIZE.sm).flex_none().text_color(t.cyan)),
     )
     .child(caption(last?.toLabel ?? 'Receiver'));
   const portrait = h_flex()
