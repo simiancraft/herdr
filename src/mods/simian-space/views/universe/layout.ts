@@ -9,12 +9,16 @@ export interface UniverseSceneZones {
   contentZones: NativeElement[];
 }
 
+export const SCENE_PAD_X = SPACE.s20;
+/** Between the cards of a row. */
+export const SCENE_GAP = SPACE.s16;
+
 /** Shared scrollable gallery layout for Universe and Galaxy scale scenes. */
 export function universeScene(t: UiTokens, zones: UniverseSceneZones): NativeElement {
   return scrollArea({
     id: 'universe-scene-scroll',
     fill: true,
-    padding: { x: SPACE.s20, y: SPACE.s18 },
+    padding: { x: SCENE_PAD_X, y: SPACE.s18 },
     gap: SPACE.s12,
     itemZones: [
       // In a narrow window, what does not fit beside the title stands below it.
@@ -36,8 +40,10 @@ export function universeScene(t: UiTokens, zones: UniverseSceneZones): NativeEle
         .flex_grow(1)
         .flex_shrink(0)
         .justify_center()
-        .items_center()
-        .gap(SPACE.s16)
+        // The rows stand in the middle; the cards of a row begin at one height.
+        .content_center()
+        .items_start()
+        .gap(SCENE_GAP)
         .children(zones.contentZones),
     ],
   });

@@ -1213,7 +1213,8 @@ describe('buildLiveSnapshot', () => {
           attentionCount: emptySys.attentionCount,
           attentionLastKnown: isSystemAttentionLastKnown(emptySys),
           working: { live: emptySys.liveWorkingCount, lastKnown: emptySys.lastKnownWorkingCount },
-          bodyCount: emptySys.planetIds.length + emptySys.moonCount,
+          failed: 0,
+          rest: indexSnapshot(snap).restBySystem.get(emptySys.id),
           machineConnection: 'connected',
         }),
       ).toBe('no agents');
@@ -1225,10 +1226,11 @@ describe('buildLiveSnapshot', () => {
             live: unassignedLocal.liveWorkingCount,
             lastKnown: unassignedLocal.lastKnownWorkingCount,
           },
-          bodyCount: unassignedLocal.planetIds.length + unassignedLocal.moonCount,
+          failed: 0,
+          rest: indexSnapshot(snap).restBySystem.get(unassignedLocal.id),
           machineConnection: 'connected',
         }),
-      ).toBe('quiet');
+      ).toBe('1 idle');
     }
   });
 
@@ -1903,7 +1905,8 @@ describe('buildLiveSnapshot', () => {
               live: unavailableS9.liveWorkingCount,
               lastKnown: unavailableS9.lastKnownWorkingCount,
             },
-            bodyCount: unavailableS9.planetIds.length + unavailableS9.moonCount,
+            failed: 0,
+            rest: indexSnapshot(unavailableSnap).restBySystem.get(unavailableS9.id),
             machineConnection: 'unavailable',
           })
         : null,
@@ -1955,7 +1958,8 @@ describe('buildLiveSnapshot', () => {
             attentionCount: mixedS9.attentionCount,
             attentionLastKnown: isSystemAttentionLastKnown(mixedS9),
             working: { live: mixedS9.liveWorkingCount, lastKnown: mixedS9.lastKnownWorkingCount },
-            bodyCount: mixedS9.planetIds.length + mixedS9.moonCount,
+            failed: 0,
+            rest: indexSnapshot(mixedSnap).restBySystem.get(mixedS9.id),
             machineConnection: 'connected',
           })
         : null,
@@ -2002,13 +2006,14 @@ describe('buildLiveSnapshot', () => {
             attentionCount: reqS9.attentionCount,
             attentionLastKnown: isSystemAttentionLastKnown(reqS9),
             working: { live: reqS9.liveWorkingCount, lastKnown: reqS9.lastKnownWorkingCount },
-            bodyCount: reqS9.planetIds.length + reqS9.moonCount,
+            failed: 0,
+            rest: indexSnapshot(unavailableReqSnap).restBySystem.get(reqS9.id),
             machineConnection: 'connected',
           })
         : null,
     ).toBe('1 needs you · Last known');
 
-    // 4. All-idle unavailable system -> pill '0 working', activity line 'quiet'
+    // 4. All-idle unavailable system -> pill '0 working', activity line '1 idle · Last known'
     const idleUnavailableSnap = buildLiveSnapshot(
       makeInput({
         machines: [{ name: 'beta', layout: 'unavailable' }],
@@ -2038,11 +2043,12 @@ describe('buildLiveSnapshot', () => {
             attentionCount: idleS9.attentionCount,
             attentionLastKnown: isSystemAttentionLastKnown(idleS9),
             working: { live: idleS9.liveWorkingCount, lastKnown: idleS9.lastKnownWorkingCount },
-            bodyCount: idleS9.planetIds.length + idleS9.moonCount,
+            failed: 0,
+            rest: indexSnapshot(idleUnavailableSnap).restBySystem.get(idleS9.id),
             machineConnection: 'unavailable',
           })
         : null,
-    ).toBe('quiet');
+    ).toBe('1 idle · Last known');
   });
 
   test('a remote machine named "local" stays distinct from this computer, tricky machine names and colliding space ids never collide, and stale old ids drop cleanly', () => {

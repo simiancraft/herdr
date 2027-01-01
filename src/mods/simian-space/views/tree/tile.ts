@@ -198,8 +198,8 @@ function parentCard(
   const failed =
     (machine ? index.attention.byMachine : index.attention.bySystem).get(node.value.id) ?? 0;
   const warning = attentionWords(count, false, { compact: true, failed });
-  // The line of a system says itself who needs the person; that of a machine does not.
-  const words = attentionWords(machine ? count : 0, false, { failed })?.text;
+  // The line of a system says itself who needs the person and what failed; that of a machine does not.
+  const words = machine ? attentionWords(count, false, { failed })?.text : undefined;
   const warningColor = count ? t.attentionBeacon : t.error;
   const source = machine
     ? (ART.galaxyVariants[
@@ -215,8 +215,9 @@ function parentCard(
     : formatSystemActivityLine({
         attentionCount: count,
         attentionLastKnown: count > 0 && node.value.unavailableAttentionCount === count,
+        failed,
         working: { live: node.value.liveWorkingCount, lastKnown: node.value.lastKnownWorkingCount },
-        bodyCount: node.count + node.value.moonCount,
+        rest: index.restBySystem.get(node.value.id),
         machineConnection: index.machineById.get(node.value.machineId)?.connection ?? 'unknown',
       });
   root.tooltip([name, counts, detail, words].filter(Boolean).join('\n'));

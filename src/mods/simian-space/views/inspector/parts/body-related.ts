@@ -2,6 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { statusBadge } from '../../../marks/status-badge.ts';
+import { ICONS } from '../../../model/assets.ts';
 import { formatCardNumber } from '../../../model/format/card.ts';
 import { formatAgeAgo, formatClock } from '../../../model/format/time.ts';
 import { ROLE_ICON } from '../../../model/presentation.ts';
@@ -23,6 +24,7 @@ import { tailLine } from '../../../ui/text.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../types.ts';
 import { MAX_INSPECTOR_ROWS } from '../types.ts';
+import { openWord } from './open-word.ts';
 
 const MAX_RECENT_EXCHANGES = 2;
 
@@ -226,7 +228,7 @@ function renderIssueLink(props: InspectorProps, planet: Body): NativeElement {
       .text_color(t.link)
       .truncate()
       .child(`Factory ${formatCardNumber(planet.cardNumber)} · ${planet.cardTitle ?? ''}`),
-    metaZone: div().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child('Open'),
+    metaZone: openWord(ICONS.card, t.textMuted),
   });
 }
 
