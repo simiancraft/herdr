@@ -16,6 +16,11 @@ Read Herdr's own guide in the Herdr home (`$HERDR_APP_HOME`, else `~/.config/her
 version; they are the reference, not this file. Never edit them, and never edit a mod Herdr
 ships in place.
 
+Nothing that runs in a render or for a picture may hold itself: no local function that calls itself
+(declare it at the top level), no two that call each other, and no object whose own function
+names it. Herdr's script engine frees such a thing only in a clean-up that stops everything, and one
+in the middle of a render can pass Herdr's limit of 50 ms; the view then shows an error instead.
+
 ## Where things go
 
 - `src/mods/<name>/`: a mod's source. `main.ts` is its view and `link.ts` its link handler, if it has

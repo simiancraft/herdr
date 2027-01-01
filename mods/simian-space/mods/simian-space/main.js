@@ -2289,7 +2289,7 @@ function parseTalk(raw) {
 }
 
 // src/mods/simian-space/io/set-aside.ts
-async function setAside(path, content, read, write) {
+async function setAside(path, content, read, write2) {
   let existing;
   try {
     existing = await read(path);
@@ -2298,7 +2298,7 @@ async function setAside(path, content, read, write) {
   }
   if (existing !== null) return true;
   try {
-    await write(path, content, null);
+    await write2(path, content, null);
     return true;
   } catch {
     let afterRace;
@@ -2370,7 +2370,7 @@ async function mergeAndSaveHistoryDay(delta, deps) {
   const dir = resolveHistoryDir(deps);
   const ensureDir = deps?.mkdir ?? mkdir;
   const read = deps?.readTextFile ?? readTextFile;
-  const write = deps?.writeTextFile ?? writeTextFile;
+  const write2 = deps?.writeTextFile ?? writeTextFile;
   const maxBytes = deps?.maxBytes ?? HISTORY_MAX_BYTES_PER_DAY;
   try {
     await ensureDir(dir, { recursive: true });
@@ -2388,7 +2388,7 @@ async function mergeAndSaveHistoryDay(delta, deps) {
     if (priorRaw !== null && priorRecord === null) {
       const asidePath = resolveUnreadableHistoryFilePath(delta.date, deps);
       if (asidePath !== null) {
-        const keptAside = await setAside(asidePath, priorRaw, read, write);
+        const keptAside = await setAside(asidePath, priorRaw, read, write2);
         if (!keptAside) return { saved: false, reason: "io-error" };
       }
     }
@@ -2399,7 +2399,7 @@ async function mergeAndSaveHistoryDay(delta, deps) {
       return { saved: true, bytes, trimmed, attempts: attempt };
     }
     try {
-      await write(path, text3, priorRaw);
+      await write2(path, text3, priorRaw);
       publishDaySaved(text3, delta.date, maxBytes);
       return { saved: true, bytes, trimmed, attempts: attempt };
     } catch {
@@ -33825,15 +33825,7 @@ var FilterGraph = class {
       } else attrs[key] = field2.result;
     }
     const node = element(kind, attrs, children);
-    const checkInputs = (entry) => {
-      for (const key of ["in", "in2"]) {
-        const value = entry.attributes[key];
-        if (value !== void 0 && this.names.has(value) === false)
-          throw new Error(`Missing input: ${value}`);
-      }
-      entry.children.forEach(checkInputs);
-    };
-    checkInputs(node);
+    checkInputs(node, this.names);
     const result = attrs.result;
     if (result !== void 0) {
       if (result.length === 0 || this.names.has(result))
@@ -33846,6 +33838,14 @@ var FilterGraph = class {
     return field;
   }
 };
+function checkInputs(entry, names) {
+  for (const key of ["in", "in2"]) {
+    const value = entry.attributes[key];
+    if (value !== void 0 && names.has(value) === false)
+      throw new Error(`Missing input: ${value}`);
+  }
+  for (const child of entry.children) checkInputs(child, names);
+}
 
 // src/mods/simian-space/model/planet/lighting.ts
 function resolveLighting(vector, scale) {
@@ -35665,26 +35665,26 @@ function buildScreenReflection(graph, water, globe, resolved) {
 function adaptRenderer(root, renderer, pixelSize) {
   if (Number.isFinite(pixelSize) === false || pixelSize <= 0)
     throw new RangeError("Expected a positive finite pixel size");
-  const adapt = (node, isRoot) => {
-    const attrs = { ...node.attributes };
-    if (isRoot) {
-      attrs.width = String(renderer === "host" ? pixelSize / 2 : pixelSize);
-      attrs.height = attrs.width;
-    }
-    if (renderer === "host" && node.kind === "feDisplacementMap") {
-      const scale = Number(attrs.scale);
-      if (Number.isFinite(scale) === false || scale < 0)
-        throw new RangeError("Host displacement requires a nonnegative finite scale");
-      attrs.scale = String(Math.sqrt(scale));
-    }
-    return element(
-      node.kind,
-      attrs,
-      node.children.map((child) => adapt(child, false)),
-      node.text
-    );
-  };
-  return adapt(root, true);
+  return adapt(root, renderer, pixelSize, true);
+}
+function adapt(node, renderer, pixelSize, isRoot) {
+  const attrs = { ...node.attributes };
+  if (isRoot) {
+    attrs.width = String(renderer === "host" ? pixelSize / 2 : pixelSize);
+    attrs.height = attrs.width;
+  }
+  if (renderer === "host" && node.kind === "feDisplacementMap") {
+    const scale = Number(attrs.scale);
+    if (Number.isFinite(scale) === false || scale < 0)
+      throw new RangeError("Host displacement requires a nonnegative finite scale");
+    attrs.scale = String(Math.sqrt(scale));
+  }
+  return element(
+    node.kind,
+    attrs,
+    node.children.map((child) => adapt(child, renderer, pixelSize, false)),
+    node.text
+  );
 }
 
 // src/mods/simian-space/model/planet/serialize.ts
@@ -35692,32 +35692,33 @@ function serialize(root, prefix = "") {
   if (prefix !== "" && /^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix) === false)
     throw new Error("Invalid ID prefix");
   const ids = /* @__PURE__ */ new Set();
-  const collect = (node) => {
-    const id = node.attributes.id;
-    if (id !== void 0) {
-      if (ids.has(id)) throw new Error(`Duplicate document ID: ${id}`);
-      ids.add(id);
-    }
-    node.children.forEach(collect);
-  };
-  collect(root);
+  collect(root, ids);
   const reference = (id) => {
     if (ids.has(id) === false) throw new Error(`Missing document ID: ${id}`);
     return prefix + id;
   };
-  const write = (node) => {
-    const attrs = Object.entries(node.attributes).map(([key, raw]) => {
-      const value = key === "id" ? prefix + raw : key === "aria-labelledby" ? raw.split(/\s+/).map(reference).join(" ") : raw.replace(
-        /url\(#([^)]*)\)/g,
-        (_match, id) => `url(#${reference(id)})`
-      );
-      return ` ${key}="${escapeXml(value)}"`;
-    }).join("");
-    if (node.children.length === 0 && node.text === "") return `<${node.kind}${attrs}/>`;
-    return `<${node.kind}${attrs}>${escapeXml(node.text)}${node.children.map(write).join("")}</${node.kind}>`;
-  };
-  return `${write(root)}
+  return `${write(root, prefix, reference)}
 `;
+}
+function collect(node, ids) {
+  const id = node.attributes.id;
+  if (id !== void 0) {
+    if (ids.has(id)) throw new Error(`Duplicate document ID: ${id}`);
+    ids.add(id);
+  }
+  for (const child of node.children) collect(child, ids);
+}
+function write(node, prefix, reference) {
+  const attrs = Object.entries(node.attributes).map(([key, raw]) => {
+    const value = key === "id" ? prefix + raw : key === "aria-labelledby" ? raw.split(/\s+/).map(reference).join(" ") : raw.replace(
+      /url\(#([^)]*)\)/g,
+      (_match, id) => `url(#${reference(id)})`
+    );
+    return ` ${key}="${escapeXml(value)}"`;
+  }).join("");
+  if (node.children.length === 0 && node.text === "") return `<${node.kind}${attrs}/>`;
+  const inner = node.children.map((child) => write(child, prefix, reference)).join("");
+  return `<${node.kind}${attrs}>${escapeXml(node.text)}${inner}</${node.kind}>`;
 }
 function escapeXml(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
@@ -66931,7 +66932,7 @@ async function writeCompactJsonFile(path, payload, deps) {
     return { saved: false, reason: "too-large", bytes, maxBytes };
   }
   const read = deps?.readTextFile ?? readTextFile6;
-  const write = deps?.writeTextFile ?? writeTextFile4;
+  const write2 = deps?.writeTextFile ?? writeTextFile4;
   let expected = null;
   let priorUnreadable = false;
   try {
@@ -66941,7 +66942,7 @@ async function writeCompactJsonFile(path, payload, deps) {
     expected = null;
   }
   try {
-    await write(path, serialized, expected);
+    await write2(path, serialized, expected);
     return { saved: true, bytes };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -74633,7 +74634,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "5e5c522a11cc09c9" : "source";
+var BUILD_MARK = true ? "76fac4496475a82a" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -77312,14 +77313,16 @@ var TreeView = class {
           })
         );
       }
-      for (const child of node.children) draw(child);
     };
-    for (const root of forest.roots) draw(root);
+    for (const root of forest.roots) for (const node of withAllBelow(root)) draw(node);
     if (selected) canvas.child(trail(p, forest, path, selected));
     else if (!forest.polar) jumps(canvas, p, forest);
     return canvas;
   }
 };
+function withAllBelow(node) {
+  return [node, ...node.children.flatMap(withAllBelow)];
+}
 function jumps(canvas, p, forest) {
   const { camera, canvasHeight, index } = p;
   let above;
@@ -78321,6 +78324,14 @@ var Explorer = class {
     ].join("/");
     const pictures = this.pictures(props2.t, mode, selection);
     let frozenVisible = false;
+    const select2 = (target, cx) => {
+      if (this.mode !== mode) return;
+      this.chosen = target;
+      if (target.kind === "exchange" || mode === "tree" && target.kind === "body")
+        this.select(target, cx);
+      else if (props2.selection.kind !== "none") this.select({ kind: "none" }, cx);
+      else cx.notify();
+    };
     const p = {
       ...props2,
       canvasHeight,
@@ -78343,15 +78354,8 @@ var Explorer = class {
       reveal: this.reveal,
       selection,
       machineSlots: this.machineSlots,
-      select: (target, cx) => {
-        if (this.mode !== mode) return;
-        this.chosen = target;
-        if (target.kind === "exchange" || mode === "tree" && target.kind === "body")
-          this.select(target, cx);
-        else if (props2.selection.kind !== "none") this.select({ kind: "none" }, cx);
-        else cx.notify();
-      },
-      pressPlace: (target, clickCount, cx) => props2.placeHandlers.onPressPlace(target, clickCount, () => p.select(target, cx), cx),
+      select: select2,
+      pressPlace: (target, clickCount, cx) => props2.placeHandlers.onPressPlace(target, clickCount, () => select2(target, cx), cx),
       enterPlace: props2.placeHandlers.onEnterPlace,
       showOther: (target, cx) => {
         if (this.mode === mode) change(mode === "tree" ? "atlas" : "tree", cx, target);
@@ -85904,7 +85908,7 @@ async function loadVisit(deps) {
 async function saveVisit(record, deps) {
   if ((deps?.checking ?? checking19)()) return false;
   const read = deps?.readTextFile ?? readTextFile10;
-  const write = deps?.writeTextFile ?? writeTextFile8;
+  const write2 = deps?.writeTextFile ?? writeTextFile8;
   const dir = resolveHistoryDir(deps);
   const path = join6(dir, VISIT_FILE);
   try {
@@ -85913,11 +85917,11 @@ async function saveVisit(record, deps) {
       const raw = await read(path);
       const stored = parseVisitText(raw);
       if (raw !== null && stored === null) {
-        const kept2 = await setAside(join6(dir, UNREADABLE_VISIT_FILE), raw, read, write);
+        const kept2 = await setAside(join6(dir, UNREADABLE_VISIT_FILE), raw, read, write2);
         if (!kept2) return false;
       }
       try {
-        await write(path, serializeVisit(joinVisits(record, stored) ?? record), raw);
+        await write2(path, serializeVisit(joinVisits(record, stored) ?? record), raw);
         return true;
       } catch {
         if (await read(path) === raw) return false;
@@ -86412,11 +86416,11 @@ async function saveRecordFile(record, expected, deps = {}) {
   const bytes = utf8ByteLength(text3);
   if (bytes > (deps.maxBytes ?? MAX_CACHE_BYTES)) return { saved: false, reason: "too-large" };
   const path = recordPath(record.factoryId, deps);
-  const write = deps.writeTextFile ?? writeTextFile9;
+  const write2 = deps.writeTextFile ?? writeTextFile9;
   const read = deps.readTextFile ?? readTextFile11;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      await write(path, text3, expected);
+      await write2(path, text3, expected);
       return { saved: true, text: text3, bytes };
     } catch {
       let found;

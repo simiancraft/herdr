@@ -312,6 +312,16 @@ export class Explorer {
     ].join('/');
     const pictures = this.pictures(props.t, mode, selection);
     let frozenVisible = false;
+    const select = (target: SelectionTarget, cx: Context) => {
+      // A release on a map that has just been left.
+      if (this.mode !== mode) return;
+      this.chosen = target;
+      if (target.kind === 'exchange' || (mode === 'tree' && target.kind === 'body'))
+        this.select(target, cx);
+      else if (props.selection.kind !== 'none') this.select({ kind: 'none' }, cx);
+      else cx.notify();
+    };
+    // No function in here names `p`: the engine would free `p` only in a clean-up.
     const p = {
       ...props,
       canvasHeight,
@@ -334,17 +344,9 @@ export class Explorer {
       reveal: this.reveal,
       selection,
       machineSlots: this.machineSlots,
-      select: (target: SelectionTarget, cx: Context) => {
-        // A release on a map that has just been left.
-        if (this.mode !== mode) return;
-        this.chosen = target;
-        if (target.kind === 'exchange' || (mode === 'tree' && target.kind === 'body'))
-          this.select(target, cx);
-        else if (props.selection.kind !== 'none') this.select({ kind: 'none' }, cx);
-        else cx.notify();
-      },
+      select,
       pressPlace: (target: SelectionTarget, clickCount: number, cx: Context) =>
-        props.placeHandlers.onPressPlace(target, clickCount, () => p.select(target, cx), cx),
+        props.placeHandlers.onPressPlace(target, clickCount, () => select(target, cx), cx),
       enterPlace: props.placeHandlers.onEnterPlace,
       showOther: (target: SelectionTarget, cx: Context) => {
         if (this.mode === mode) change(mode === 'tree' ? 'atlas' : 'tree', cx, target);
