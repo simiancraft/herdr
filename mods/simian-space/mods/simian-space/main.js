@@ -77473,7 +77473,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "a6df64206222f89f" : "source";
+var BUILD_MARK = true ? "d1e1cea377d26d1e" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -93798,6 +93798,7 @@ var KeptView = class {
   current = false;
   /** The view stays in place, but something new waits for the watch. */
   behind = false;
+  inFrame = false;
   draw;
   constructor(draw) {
     this.draw = draw;
@@ -93805,6 +93806,13 @@ var KeptView = class {
   /** True while the view stands for the part, so that it can redraw without the screen. */
   get shown() {
     return this.current;
+  }
+  /**
+   * True while the last frame holds the view. The watch makes it between two renders, and until the
+   * next one the screen keeps the part drawn in place, which no redraw of the view reaches.
+   */
+  get placed() {
+    return this.inFrame;
   }
   /** True while the view has something new to show that the watch has not asked for yet. */
   get waits() {
@@ -93820,6 +93828,7 @@ var KeptView = class {
     if (this.key !== null && sameKey2(this.key, key)) {
       if (isNew) this.redraw();
       this.settled = true;
+      this.inFrame = this.current;
       return this.current && this.view !== null ? this.view.entity : this.draw();
     }
     this.key = key;
@@ -93836,6 +93845,7 @@ var KeptView = class {
     this.settled = false;
     this.current = false;
     this.behind = false;
+    this.inFrame = false;
   }
   /** The part is not shown for now: nothing it was drawn from is kept. */
   forget() {
@@ -95130,6 +95140,8 @@ var SystemDayView = class {
   bandView = new KeptView(() => this.drawBand());
   scroll = new VisitScroll();
   bandProps = null;
+  /** The part with the keys, as the band was last drawn. */
+  drawnFocus = null;
   /** Redraws the whole screen, also when a press inside the band's own view asks for it. */
   owner = null;
   options;
@@ -95235,6 +95247,7 @@ var SystemDayView = class {
   drawBand() {
     const drawn = this.bandProps;
     if (drawn === null) return div164();
+    this.drawnFocus = this.host.focusedPartAddress();
     const newest2 = () => this.bandProps ?? drawn;
     return renderSystemBand({
       ...drawn,
@@ -95263,6 +95276,8 @@ var SystemDayView = class {
   flush(cx) {
     this.owner = cx;
     this.scroll.tend();
+    const keysMoved = this.shown && this.host.focusedPartAddress() !== this.drawnFocus;
+    if (keysMoved && !(this.bandView.redraw() && this.bandView.placed)) cx.notify();
     this.bandView.flush(cx);
     this.askTrails(this.shown && !this.demo ? this.wanted : []);
     if (!this.shown) {
