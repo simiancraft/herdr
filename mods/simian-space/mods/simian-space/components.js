@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "8bfaff8d0f3836e9" : "source";
+var BUILD_MARK = true ? "9899c75885c8d87e" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -70340,6 +70340,74 @@ var VIEWPORT_CATALOGUE_ENTRY = {
 // src/lib/simian-herdr-ui/components/virtual-list/virtual-list.ts
 import { Scrollbar, v_flex as v_flex83, v_virtual_list } from "gpui-base";
 import { div as div121 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/components/virtual-list/item-keys.ts
+var ITEM_META_CACHE = /* @__PURE__ */ new WeakMap();
+function extractItemMeta(items, getKey, isDisabled) {
+  if (getKey === void 0 && isDisabled === void 0) {
+    const cached = ITEM_META_CACHE.get(items);
+    if (cached !== void 0) {
+      return cached;
+    }
+  }
+  const itemKeys = [];
+  const disabledKeys = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item === void 0) continue;
+    const key = getKey !== void 0 ? getKey(item, i) : typeof item === "object" && item !== null && "key" in item && typeof item.key === "string" ? item.key : String(i);
+    itemKeys.push(key);
+    const dis = isDisabled !== void 0 ? isDisabled(item, i) : typeof item === "object" && item !== null && "disabled" in item && item.disabled === true;
+    if (dis) disabledKeys.push(key);
+  }
+  const result = { itemKeys, disabledKeys };
+  if (getKey === void 0 && isDisabled === void 0) {
+    ITEM_META_CACHE.set(items, result);
+  }
+  return result;
+}
+var KEY_INDEX_CACHE = /* @__PURE__ */ new WeakMap();
+function indexKeys(keys) {
+  const cached = KEY_INDEX_CACHE.get(keys);
+  if (cached !== void 0) {
+    return cached;
+  }
+  const map = /* @__PURE__ */ new Map();
+  for (let i = 0; i < keys.length; i += 1) {
+    const k = keys[i];
+    if (k !== void 0) map.set(k, i);
+  }
+  KEY_INDEX_CACHE.set(keys, map);
+  return map;
+}
+function pickHighlight(keys, keyToIndex, disabled, explicit, selected) {
+  if (explicit === null) return null;
+  if (explicit !== void 0 && keyToIndex.has(explicit) && !disabled.has(explicit))
+    return explicit;
+  if (selected !== null && keyToIndex.has(selected) && !disabled.has(selected)) return selected;
+  return keys.find((k) => !disabled.has(k)) ?? null;
+}
+function findEnabled(s, from, step) {
+  for (let i = from; i >= 0 && i < s.itemKeys.length; i += step) {
+    const k = s.itemKeys[i];
+    if (k !== void 0 && !s.disabledKeySet.has(k)) return i;
+  }
+  return -1;
+}
+function stepPage(s, metrics, cur, dir) {
+  const count = s.itemKeys.length;
+  const base = dir === 1 ? Math.max(0, cur) : cur < 0 ? count - 1 : cur;
+  const targetPx = Math.max(0, (metrics.itemOffsets[base] ?? 0) + dir * s.viewportHeight);
+  let idx = Math.max(0, Math.min(count - 1, base + dir));
+  while (dir === 1 ? idx < count - 1 && (metrics.itemOffsets[idx] ?? 0) < targetPx : idx > 0 && (metrics.itemOffsets[idx] ?? 0) > targetPx) {
+    idx += dir;
+  }
+  const primary = findEnabled(s, idx, dir);
+  const next = primary !== -1 ? primary : findEnabled(s, idx, dir * -1);
+  return next !== -1 && (cur < 0 || (dir === 1 ? next >= base : next <= base)) ? next : -1;
+}
+
+// src/lib/simian-herdr-ui/components/virtual-list/virtual-list.ts
 var VIRTUAL_LIST_KEYS = [
   "ArrowDown",
   "ArrowUp",
@@ -70807,46 +70875,6 @@ function toSelOpts2(o, mode) {
 function posOr(n, fallback) {
   return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : fallback;
 }
-var KEY_INDEX_CACHE = /* @__PURE__ */ new WeakMap();
-function indexKeys(keys) {
-  const cached = KEY_INDEX_CACHE.get(keys);
-  if (cached !== void 0) {
-    return cached;
-  }
-  const map = /* @__PURE__ */ new Map();
-  for (let i = 0; i < keys.length; i += 1) {
-    const k = keys[i];
-    if (k !== void 0) map.set(k, i);
-  }
-  KEY_INDEX_CACHE.set(keys, map);
-  return map;
-}
-function pickHighlight(keys, keyToIndex, disabled, explicit, selected) {
-  if (explicit === null) return null;
-  if (explicit !== void 0 && keyToIndex.has(explicit) && !disabled.has(explicit))
-    return explicit;
-  if (selected !== null && keyToIndex.has(selected) && !disabled.has(selected)) return selected;
-  return keys.find((k) => !disabled.has(k)) ?? null;
-}
-function findEnabled(s, from, step) {
-  for (let i = from; i >= 0 && i < s.itemKeys.length; i += step) {
-    const k = s.itemKeys[i];
-    if (k !== void 0 && !s.disabledKeySet.has(k)) return i;
-  }
-  return -1;
-}
-function stepPage(s, metrics, cur, dir) {
-  const count = s.itemKeys.length;
-  const base = dir === 1 ? Math.max(0, cur) : cur < 0 ? count - 1 : cur;
-  const targetPx = Math.max(0, (metrics.itemOffsets[base] ?? 0) + dir * s.viewportHeight);
-  let idx = Math.max(0, Math.min(count - 1, base + dir));
-  while (dir === 1 ? idx < count - 1 && (metrics.itemOffsets[idx] ?? 0) < targetPx : idx > 0 && (metrics.itemOffsets[idx] ?? 0) > targetPx) {
-    idx += dir;
-  }
-  const primary = findEnabled(s, idx, dir);
-  const next = primary !== -1 ? primary : findEnabled(s, idx, dir * -1);
-  return next !== -1 && (cur < 0 || (dir === 1 ? next >= base : next <= base)) ? next : -1;
-}
 function projectRoot(s) {
   return {
     count: s.itemKeys.length,
@@ -70868,30 +70896,6 @@ function projectRow(s, props) {
 }
 function emptyRowPS(s) {
   return { selected: false, highlighted: false, active: false, disabled: s.disabled };
-}
-var ITEM_META_CACHE = /* @__PURE__ */ new WeakMap();
-function extractItemMeta(items, getKey, isDisabled) {
-  if (getKey === void 0 && isDisabled === void 0) {
-    const cached = ITEM_META_CACHE.get(items);
-    if (cached !== void 0) {
-      return cached;
-    }
-  }
-  const itemKeys = [];
-  const disabledKeys = [];
-  for (let i = 0; i < items.length; i += 1) {
-    const item = items[i];
-    if (item === void 0) continue;
-    const key = getKey !== void 0 ? getKey(item, i) : typeof item === "object" && item !== null && "key" in item && typeof item.key === "string" ? item.key : String(i);
-    itemKeys.push(key);
-    const dis = isDisabled !== void 0 ? isDisabled(item, i) : typeof item === "object" && item !== null && "disabled" in item && item.disabled === true;
-    if (dis) disabledKeys.push(key);
-  }
-  const result = { itemKeys, disabledKeys };
-  if (getKey === void 0 && isDisabled === void 0) {
-    ITEM_META_CACHE.set(items, result);
-  }
-  return result;
 }
 function normalizeSizes(sizes, count, fallback) {
   const last = sizes[sizes.length - 1] ?? fallback;
