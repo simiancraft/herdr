@@ -106,3 +106,24 @@ export function captureHoverCalls(node: RecordedNode): { method: string; args: u
   fn(probe);
   return calls;
 }
+
+/** Reports whether a part shows exactly this text and cuts it at its start when there is no room. */
+export function hasStartEllipsisDescendant(root: RecordedNode, expectedText: string): boolean {
+  if (hasCall(root, 'text_ellipsis_start') && root.texts.includes(expectedText)) {
+    return true;
+  }
+  return root.childNodes.some((child) => hasStartEllipsisDescendant(child, expectedText));
+}
+
+/** A context that counts how often a click was stopped. */
+export function makeTrackingCx(): { cx: { stop_propagation: () => void }; stopped: () => number } {
+  let stopCount = 0;
+  return {
+    cx: {
+      stop_propagation: () => {
+        stopCount += 1;
+      },
+    },
+    stopped: () => stopCount,
+  };
+}

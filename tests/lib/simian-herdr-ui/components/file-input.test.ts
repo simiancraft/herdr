@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import type { InspectableNode } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import { textAndSigns } from '../signs.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
@@ -20,6 +19,7 @@ const {
   gpuiRoleOfNode,
   isNodeDisabled,
   readLastCallArg,
+  requireNode,
   roleOfNode,
   tabStopInfoOf,
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
@@ -27,14 +27,6 @@ const {
 async function flushMicrotasks(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
-}
-
-function mustNode(root: InspectableNode, id: string): InspectableNode {
-  const found = findNodeById(root, id);
-  if (found === null) {
-    throw new Error(`Expected node with id "${id}"`);
-  }
-  return found;
 }
 
 describe('components/file-input', () => {
@@ -61,7 +53,7 @@ describe('components/file-input', () => {
       expect(roleOfNode(view.root())).toBe('group');
       expect(findNodeById(view.root(), 'fi-async-list')).toBeNull();
       expect(findNodeById(view.root(), 'fi-async-spinner')).toBeNull();
-      expect(collectNodeText(mustNode(view.root(), 'fi-async-trigger'))).toEqual([
+      expect(collectNodeText(requireNode(view.root(), 'fi-async-trigger'))).toEqual([
         'Choose file...',
       ]);
 
@@ -75,18 +67,18 @@ describe('components/file-input', () => {
 
       expect(findNodeById(view.root(), 'fi-async-spinner')).toBeNull();
       expect(changes).toEqual([{ files: ['/workspace/configs/blueprint.toml'], reason: 'pick' }]);
-      expect(collectNodeText(mustNode(view.root(), 'fi-async-trigger'))).toEqual([
+      expect(collectNodeText(requireNode(view.root(), 'fi-async-trigger'))).toEqual([
         'Replace file...',
       ]);
 
-      const listNode = mustNode(view.root(), 'fi-async-list');
+      const listNode = requireNode(view.root(), 'fi-async-list');
       expect(gpuiRoleOfNode(listNode)).toBe('list');
 
-      const itemNode = mustNode(view.root(), 'fi-async-item-0');
+      const itemNode = requireNode(view.root(), 'fi-async-item-0');
       expect(gpuiRoleOfNode(itemNode)).toBe('list_item');
       expect(collectNodeText(itemNode)).toContain('blueprint.toml');
 
-      const pathNode = mustNode(view.root(), 'fi-async-path-0');
+      const pathNode = requireNode(view.root(), 'fi-async-path-0');
       expect(pathNode.tooltipText).toBe('/workspace/configs/blueprint.toml');
       expect(pathNode.calls.some((c) => c.method === 'text_ellipsis_start')).toBe(true);
     } finally {
@@ -109,7 +101,7 @@ describe('components/file-input', () => {
     );
 
     try {
-      expect(collectNodeText(mustNode(singleView.root(), 'fi-single-trigger'))).toEqual([
+      expect(collectNodeText(requireNode(singleView.root(), 'fi-single-trigger'))).toEqual([
         'Replace file...',
       ]);
       singleView.click('fi-single-trigger');
@@ -138,7 +130,7 @@ describe('components/file-input', () => {
     );
 
     try {
-      expect(collectNodeText(mustNode(multiView.root(), 'fi-multi-trigger'))).toEqual([
+      expect(collectNodeText(requireNode(multiView.root(), 'fi-multi-trigger'))).toEqual([
         'Choose file...',
       ]);
       multiView.click('fi-multi-trigger');
@@ -199,7 +191,7 @@ describe('components/file-input', () => {
     );
 
     try {
-      const dropzone = mustNode(view.root(), 'fi-drop-dropzone');
+      const dropzone = requireNode(view.root(), 'fi-drop-dropzone');
       const onDrop = readLastCallArg(dropzone, 'on_drop') as
         | ((ev: { paths: string[] }, cx: { notify: () => void }) => void)
         | undefined;
@@ -250,7 +242,7 @@ describe('components/file-input', () => {
       await flushMicrotasks();
       view.rerender();
 
-      const errorNode = mustNode(view.root(), 'fi-validate-error');
+      const errorNode = requireNode(view.root(), 'fi-validate-error');
       expect(roleOfNode(errorNode)).toBe('alert');
       expect(gpuiRoleOfNode(errorNode)).toBe('alert');
       expect(collectNodeText(errorNode).join(' ')).toContain('installer.exe');
@@ -266,7 +258,7 @@ describe('components/file-input', () => {
       await flushMicrotasks();
       view.rerender();
 
-      const pickerErrNode = mustNode(view.root(), 'fi-validate-error');
+      const pickerErrNode = requireNode(view.root(), 'fi-validate-error');
       expect(collectNodeText(pickerErrNode).join(' ')).toContain('Dialog permission denied.');
 
       shouldReject = false;
@@ -301,7 +293,7 @@ describe('components/file-input', () => {
     );
 
     try {
-      const remove0 = mustNode(view.root(), 'fi-remove-remove-0');
+      const remove0 = requireNode(view.root(), 'fi-remove-remove-0');
       expect(roleOfNode(remove0)).toBe('button');
       expect(textAndSigns(remove0)).toEqual(['close']);
 
@@ -336,11 +328,11 @@ describe('components/file-input', () => {
     );
 
     try {
-      const trigger = mustNode(view.root(), 'fi-no-host-trigger');
+      const trigger = requireNode(view.root(), 'fi-no-host-trigger');
       expect(isNodeDisabled(trigger)).toBe(true);
       expect(tabStopInfoOf(trigger).tabStop).toBe(false);
 
-      const summary = mustNode(view.root(), 'fi-no-host-summary');
+      const summary = requireNode(view.root(), 'fi-no-host-summary');
       expect(collectNodeText(summary)).toEqual([
         'Host file dialog unavailable; drop path or inject picker',
       ]);
@@ -348,7 +340,7 @@ describe('components/file-input', () => {
       view.click('fi-no-host-trigger');
       expect(findNodeById(view.root(), 'fi-no-host-error')).toBeNull();
 
-      const dropzone = mustNode(view.root(), 'fi-no-host-dropzone');
+      const dropzone = requireNode(view.root(), 'fi-no-host-dropzone');
       const onDrop = readLastCallArg(dropzone, 'on_drop') as (
         ev: { paths: string[] },
         cx: { notify: () => void },

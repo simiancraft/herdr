@@ -7,6 +7,7 @@ import type {
   SelectionTarget,
   WorkstationItem,
 } from '../../../../../src/mods/simian-space/model/types.ts';
+import { hasStartEllipsisDescendant, makeTrackingCx } from '../../../../drawn-tree.ts';
 import {
   collectText,
   collectTooltips,
@@ -28,18 +29,6 @@ const { renderWorkstationInspector } = await importMod<{
 }>('views/inspector/subjects/workstation.ts');
 
 const NOW = 1_760_000_000_000;
-
-function makeTrackingCx(): { cx: { stop_propagation: () => void }; stopped: () => number } {
-  let stopCount = 0;
-  return {
-    cx: {
-      stop_propagation: () => {
-        stopCount += 1;
-      },
-    },
-    stopped: () => stopCount,
-  };
-}
 
 function makeInspectorProps(selection: SelectionTarget) {
   const snapshot = buildDemoSnapshot(NOW);
@@ -99,14 +88,6 @@ function makeInspectorProps(selection: SelectionTarget) {
       },
     },
   };
-}
-
-function hasStartEllipsisDescendant(root: RecordedNode, expectedText: string): boolean {
-  const hasCall = root.calls.some((call) => call.method === 'text_ellipsis_start');
-  if (hasCall && root.texts.includes(expectedText)) {
-    return true;
-  }
-  return root.childNodes.some((child) => hasStartEllipsisDescendant(child, expectedText));
 }
 
 describe('views/inspector exchange and workstation subjects', () => {

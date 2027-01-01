@@ -5,6 +5,7 @@ import type {
   ExchangeItem,
   WorkstationItem,
 } from '../../../../../src/mods/simian-space/model/types.ts';
+import { hasStartEllipsisDescendant, makeTrackingCx } from '../../../../drawn-tree.ts';
 import {
   collectText,
   createNode,
@@ -36,18 +37,6 @@ const { renderShuttleLink } = await importMod<{
 
 const NOW = 1_760_000_000_000;
 
-function makeTrackingCx(): { cx: { stop_propagation: () => void }; stopped: () => number } {
-  let stopCount = 0;
-  return {
-    cx: {
-      stop_propagation: () => {
-        stopCount += 1;
-      },
-    },
-    stopped: () => stopCount,
-  };
-}
-
 function makeDockHandlers() {
   const calls = {
     exchanges: [] as string[],
@@ -72,14 +61,6 @@ function makeDockHandlers() {
       },
     },
   };
-}
-
-function hasStartEllipsisDescendant(root: RecordedNode, expectedText: string): boolean {
-  const hasCall = root.calls.some((call) => call.method === 'text_ellipsis_start');
-  if (hasCall && root.texts.includes(expectedText)) {
-    return true;
-  }
-  return root.childNodes.some((child) => hasStartEllipsisDescendant(child, expectedText));
 }
 
 describe('views/universe/dock layout, dock columns, and shuttle links', () => {
