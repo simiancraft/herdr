@@ -106,6 +106,22 @@ export function neutralTextField(
         },
       ],
     },
+    leading: {
+      base: {
+        flexShrink: t.space.s0,
+        alignItems: 'center',
+        justifyContent: 'center',
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+      },
+      states: {
+        disabled: {
+          textColor: t.colors.disabled,
+        },
+      },
+    },
     editor: {
       base: {
         flexGrow: t.space.s1,
@@ -118,6 +134,42 @@ export function neutralTextField(
       states: {
         disabled: {
           textColor: t.colors.disabled,
+        },
+      },
+    },
+    clear: {
+      base: {
+        position: 'relative',
+        width: t.control.xsH,
+        height: t.control.xsH,
+        flexShrink: t.space.s0,
+        alignItems: 'center',
+        justifyContent: 'center',
+        bg: t.colors.transparent,
+        radius: t.radius.none,
+        textColor: t.colors.soft,
+        textSize: t.fontSize.sm,
+        lineHeight: t.lineHeight.sm,
+        fontWeight: t.fontWeight.medium,
+        cursor: 'pointer',
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground,
+        },
+        active: {
+          bg: t.colors.press,
+          textColor: t.colors.foreground,
+        },
+      },
+      states: {
+        focused: {
+          focusRing,
+        },
+        disabled: {
+          textColor: t.colors.disabled,
+          cursor: 'not-allowed',
+          hover: null,
+          active: null,
         },
       },
     },
