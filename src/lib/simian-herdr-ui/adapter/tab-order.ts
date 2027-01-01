@@ -10,6 +10,7 @@
  */
 
 import type { AsyncContext, Context, FocusHandle } from 'gpui-kit';
+import type { Drawing } from './cut-render.ts';
 
 export type KitTabMoveResult = 'moved' | 'leave-start' | 'leave-end' | 'none';
 
@@ -39,6 +40,8 @@ export interface TabOrderDependencies {
   readonly getFocusHandle: (partAddress: string) => FocusHandle | undefined;
   readonly hasNativeEditor: (partAddress: string) => boolean;
   readonly blurNativeEditors: (partAddress: string) => void;
+  /** The render that runs now, or null where nobody can say whether it came to its end. */
+  readonly currentDrawing: () => Drawing | null;
 }
 
 export interface TabOrderCoordinator {
@@ -70,9 +73,10 @@ export interface TabOrderCoordinator {
   /** A pressed part has the focus, and no drawing has tied it to its handle yet. */
   readonly isFocusSyncPending: () => boolean;
   /**
-   * A drawing has tied the part to its focus handle. When a pressed part has the keys by then,
-   * nothing is pending any more: to focus it again later could take them back from something
-   * pressed since.
+   * The drawing that runs ties the part to its focus handle. Once it is finished and a pressed part
+   * had the keys in it, nothing is pending any more: to focus that part again later could take them
+   * back from something pressed since. A part that a popup gives the focus to is not focused again
+   * either.
    */
   readonly settleFocusSync: (partAddress: string) => void;
   readonly consumePendingFocusSync: (cx: Context | AsyncContext) => boolean;
@@ -226,8 +230,42 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
   let pendingBlurAddress: string | null = null;
   let activeFocusAddress: string | null = null;
   let pressedAddress: string | null = null;
+  /** The parts that the last finished drawing tied to their focus handles; they keep the keys. */
+  let tiedAddresses = new Set<string>();
+  /** The drawing after it. Herdr shows nothing of one that it cuts, so that one ties no part. */
+  let drawing: Drawing | null = null;
+  let drawnAddresses = new Set<string>();
+  /** The part that had the keys in that drawing. */
+  let shownAddress: string | null = null;
+  /** The part that still needs the keys: it has not got them yet, or was not tied when it did. */
+  let owedAddress: string | null = null;
+
+  const settleDrawing = (): void => {
+    if (drawing?.isFinished !== true) return;
+    drawing = null;
+    [tiedAddresses, drawnAddresses] = [drawnAddresses, tiedAddresses];
+    if (shownAddress === null) return;
+    if (shownAddress === owedAddress) owedAddress = null;
+    const isPressed = shownAddress === pressedAddress && shownAddress === activeFocusAddress;
+    if (isPressed && pendingBlurAddress === null) pendingFocusSync = false;
+  };
+
+  const giveKeys = (address: string, handle: FocusHandle): void => {
+    handle.focus();
+    owedAddress = tiedAddresses.has(address) ? null : address;
+  };
+
+  const noteDrawing = (): void => {
+    const next = deps.currentDrawing();
+    if (next === null || next === drawing) return;
+    settleDrawing();
+    drawing = next;
+    drawnAddresses.clear();
+    shownAddress = null;
+  };
 
   const resolveActiveFocusAddress = (): string | null => {
+    settleDrawing();
     if (activeFocusAddress === null) {
       return null;
     }
@@ -260,7 +298,11 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     }
   };
 
-  const activateTabStop = (stop: KitTabStopRegistration, cx: Context | AsyncContext): void => {
+  const activateTabStop = (
+    stop: KitTabStopRegistration,
+    cx: Context | AsyncContext,
+    needsKeys = true,
+  ): void => {
     const prev = resolveActiveFocusAddress();
     pressedAddress = null;
     activeFocusAddress = stop.address;
@@ -269,10 +311,12 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
       notifyTabStopBlur(prev);
     }
     if (stop.isTextEditor === true && stop.onFocus !== undefined) {
+      if (!needsKeys) return;
       stop.onFocus(cx);
+      owedAddress = stop.address;
     } else {
       const handle = deps.ensureFocusHandle(stop.address, cx);
-      handle.focus();
+      if (needsKeys) giveKeys(stop.address, handle);
       stop.onFocus?.(cx);
     }
   };
@@ -280,11 +324,13 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
   // For a render: Herdr refuses .focus() there, and the drawing fails with it, so the focus
   // moves in consumePendingFocusSync, after the drawing.
   const requestFocus = (nextAddress: string): void => {
+    settleDrawing();
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
       pendingBlurAddress = activeFocusAddress;
     }
     pressedAddress = null;
     activeFocusAddress = nextAddress;
+    owedAddress = nextAddress;
     pendingFocusSync = true;
   };
 
@@ -327,25 +373,31 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     return out;
   };
 
-  const applyActiveFocus = (cx: Context | AsyncContext): void => {
+  const finishPendingBlur = (): void => {
     if (pendingBlurAddress !== null && pendingBlurAddress !== activeFocusAddress) {
       deps.blurNativeEditors(pendingBlurAddress);
     }
     pendingBlurAddress = null;
+  };
+
+  const applyActiveFocus = (cx: Context | AsyncContext): void => {
+    finishPendingBlur();
     if (activeFocusAddress === null) {
       return;
     }
     const idx = tabStopIndices.get(activeFocusAddress);
     const stop = idx !== undefined ? tabStops[idx] : undefined;
+    // From a part that was tied when it got the keys, only a press or a key elsewhere takes them.
+    const needsKeys = owedAddress === activeFocusAddress;
     if (stop !== undefined) {
-      activateTabStop(stop, cx);
-    } else {
-      const handle = deps.ensureFocusHandle(activeFocusAddress, cx);
-      handle.focus();
+      activateTabStop(stop, cx, needsKeys);
+    } else if (needsKeys) {
+      giveKeys(activeFocusAddress, deps.ensureFocusHandle(activeFocusAddress, cx));
     }
   };
 
   const focusPart = (partAddress: string, cx?: Context | AsyncContext): void => {
+    settleDrawing();
     pressedAddress = null;
     if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
       deps.blurNativeEditors(activeFocusAddress);
@@ -353,16 +405,15 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     activeFocusAddress = partAddress;
     const idx = tabStopIndices.get(partAddress);
     if (idx !== undefined && tabStops[idx]?.isTextEditor === true) {
+      owedAddress = partAddress;
       return;
     }
     if (cx !== undefined) {
-      const handle = deps.ensureFocusHandle(partAddress, cx);
-      handle.focus();
+      giveKeys(partAddress, deps.ensureFocusHandle(partAddress, cx));
     } else {
       const existing = deps.getFocusHandle(partAddress);
-      if (existing !== undefined) {
-        existing.focus();
-      }
+      if (existing === undefined) owedAddress = partAddress;
+      else giveKeys(partAddress, existing);
       pendingFocusSync = true;
     }
   };
@@ -371,10 +422,14 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     focusPart,
     focusPressedPart: (partAddress: string, cx: Context): void => {
       focusPart(partAddress, cx);
+      // A popup closed from outside leaves one, and nothing else may come to end it.
+      finishPendingBlur();
       pressedAddress = partAddress;
     },
     requestFocus,
     focusEditorPart: (partAddress: string) => {
+      settleDrawing();
+      owedAddress = null;
       if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
         deps.blurNativeEditors(activeFocusAddress);
       }
@@ -400,6 +455,7 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     focusedPartAddress: () => resolveActiveFocusAddress(),
     hasFocusedPart: () => resolveActiveFocusAddress() !== null,
     beginTabOrderPass: () => {
+      noteDrawing();
       passCount += 1;
       tabStops.length = 0;
       tabStopIndices.clear();
@@ -550,14 +606,19 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     requestFocusSync: () => {
       pendingFocusSync = true;
     },
-    isFocusSyncPending: () =>
-      pendingFocusSync && pressedAddress !== null && pressedAddress === activeFocusAddress,
+    isFocusSyncPending: () => {
+      settleDrawing();
+      return pendingFocusSync && pressedAddress !== null && pressedAddress === activeFocusAddress;
+    },
     settleFocusSync: (partAddress: string): void => {
-      if (!pendingFocusSync || pendingBlurAddress !== null) return;
-      if (partAddress !== pressedAddress || partAddress !== activeFocusAddress) return;
-      if (deps.getFocusHandle(partAddress)?.is_focused() === true) pendingFocusSync = false;
+      const handle = deps.getFocusHandle(partAddress);
+      if (handle === undefined) return;
+      noteDrawing();
+      drawnAddresses.add(partAddress);
+      if (partAddress === activeFocusAddress && handle.is_focused()) shownAddress = partAddress;
     },
     consumePendingFocusSync: (cx: Context | AsyncContext): boolean => {
+      settleDrawing();
       if (!pendingFocusSync) {
         return false;
       }
@@ -566,7 +627,8 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
       return true;
     },
     reassertActiveFocus: (cx: Context | AsyncContext): void => {
-      if (activeFocusAddress === null) {
+      settleDrawing();
+      if (activeFocusAddress === null || owedAddress !== activeFocusAddress) {
         return;
       }
       applyActiveFocus(cx);
@@ -662,6 +724,7 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     reset: () => {
       tabStops.length = 0;
       tabStopIndices.clear();
+      tiedAddresses.clear();
       modalLayers.length = 0;
       knownModals.clear();
       escapeLayers.length = 0;

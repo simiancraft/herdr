@@ -217,6 +217,10 @@ var EMPTY_MODIFIERS = {
 
 // src/lib/simian-herdr-ui/adapter/cut-render.ts
 var LONGEST_PAUSE = 32;
+var current = null;
+function currentDrawing() {
+  return current;
+}
 var CutRender = class {
   /** A render began and has not come to its end. */
   open = false;
@@ -232,12 +236,17 @@ var CutRender = class {
     this.notice();
     this.open = true;
     this.noticed = false;
+    const around = current;
+    const drawing = { isFinished: false };
+    current = drawing;
     try {
       const drawn = render();
       this.pause = 1;
+      drawing.isFinished = true;
       return drawn;
     } finally {
       this.open = false;
+      current = around;
     }
   }
   /**
@@ -2865,10 +2874,10 @@ function selectDiagramEdges(factory, options) {
   const sidePhases = phases.filter((p) => p.column !== "delivery");
   const edges = [];
   for (let i = 0; i < deliveryPhases.length - 1; i += 1) {
-    const current = deliveryPhases[i];
+    const current2 = deliveryPhases[i];
     const next = deliveryPhases[i + 1];
-    if (current === void 0 || next === void 0) continue;
-    const agg = buckets.get(`${current.id}->${next.id}`);
+    if (current2 === void 0 || next === void 0) continue;
+    const agg = buckets.get(`${current2.id}->${next.id}`);
     if (agg !== void 0) {
       edges.push(agg);
     }
@@ -3488,8 +3497,8 @@ function cardParentKey(card3) {
 function formatCardRefLabel(key, currentRepository, ambiguousNumbers) {
   const { repository, number } = parseCardRefKey(key);
   if (number === null) return key;
-  const current = currentRepository?.trim().toLowerCase() ?? "";
-  if (repository !== null && (repository.toLowerCase() !== current || (ambiguousNumbers?.has(number) ?? false))) {
+  const current2 = currentRepository?.trim().toLowerCase() ?? "";
+  if (repository !== null && (repository.toLowerCase() !== current2 || (ambiguousNumbers?.has(number) ?? false))) {
     return `${repository}#${number}`;
   }
   return `#${number}`;
@@ -3717,8 +3726,8 @@ function factoryTotals(factory) {
     discrepancyCount
   };
 }
-function decisionTotal(factories, current) {
-  if (current !== null) return { count: current.decisionCount, unread: 0 };
+function decisionTotal(factories, current2) {
+  if (current2 !== null) return { count: current2.decisionCount, unread: 0 };
   let count = 0;
   let unread = 0;
   for (const factory of factories) {
@@ -3727,10 +3736,10 @@ function decisionTotal(factories, current) {
   }
   return { count, unread };
 }
-function decisionBadge(factories, current) {
-  const { count, unread } = decisionTotal(factories, current);
-  if (current) {
-    if (current.summary === null && !current.cards.length) return null;
+function decisionBadge(factories, current2) {
+  const { count, unread } = decisionTotal(factories, current2);
+  if (current2) {
+    if (current2.summary === null && !current2.cards.length) return null;
     return {
       count,
       unread,
@@ -7847,8 +7856,8 @@ function appendTopBarStops(stops, input) {
     ]
   });
   if (input.snapshot.factories.length > 0 && !showsFactoryOverview(input.snapshot, input.tab, input.factoryId)) {
-    const current = activeFactory(input.snapshot, input.index, input.factoryId);
-    const badge3 = decisionBadge(input.snapshot.factories, current);
+    const current2 = activeFactory(input.snapshot, input.index, input.factoryId);
+    const badge3 = decisionBadge(input.snapshot.factories, current2);
     if (badge3)
       stops.push({
         id: "shell:decisions",
@@ -7947,9 +7956,9 @@ function appendBackAndScanStops(stops, input) {
     }
   }
   if (tab === "factories" && !showsFactoryOverview(input.snapshot, tab, input.factoryId) && input.snapshot.factories.length > 1) {
-    const current = activeFactory(input.snapshot, index, input.factoryId);
+    const current2 = activeFactory(input.snapshot, index, input.factoryId);
     const factories = input.snapshot.factories;
-    const idx = current ? factories.findIndex((item) => item.id === current.id) : -1;
+    const idx = current2 ? factories.findIndex((item) => item.id === current2.id) : -1;
     if (idx >= 0) {
       const prev = factories[(idx - 1 + factories.length) % factories.length];
       const next = factories[(idx + 1) % factories.length];
@@ -9134,7 +9143,34 @@ function createTabOrderCoordinator(deps) {
   let pendingBlurAddress = null;
   let activeFocusAddress = null;
   let pressedAddress = null;
+  let tiedAddresses = /* @__PURE__ */ new Set();
+  let drawing = null;
+  let drawnAddresses = /* @__PURE__ */ new Set();
+  let shownAddress = null;
+  let owedAddress = null;
+  const settleDrawing = () => {
+    if (drawing?.isFinished !== true) return;
+    drawing = null;
+    [tiedAddresses, drawnAddresses] = [drawnAddresses, tiedAddresses];
+    if (shownAddress === null) return;
+    if (shownAddress === owedAddress) owedAddress = null;
+    const isPressed = shownAddress === pressedAddress && shownAddress === activeFocusAddress;
+    if (isPressed && pendingBlurAddress === null) pendingFocusSync = false;
+  };
+  const giveKeys = (address, handle) => {
+    handle.focus();
+    owedAddress = tiedAddresses.has(address) ? null : address;
+  };
+  const noteDrawing = () => {
+    const next = deps.currentDrawing();
+    if (next === null || next === drawing) return;
+    settleDrawing();
+    drawing = next;
+    drawnAddresses.clear();
+    shownAddress = null;
+  };
   const resolveActiveFocusAddress = () => {
+    settleDrawing();
     if (activeFocusAddress === null) {
       return null;
     }
@@ -9164,7 +9200,7 @@ function createTabOrderCoordinator(deps) {
       notifyTabStopBlur(prev);
     }
   };
-  const activateTabStop = (stop, cx) => {
+  const activateTabStop = (stop, cx, needsKeys = true) => {
     const prev = resolveActiveFocusAddress();
     pressedAddress = null;
     activeFocusAddress = stop.address;
@@ -9173,19 +9209,23 @@ function createTabOrderCoordinator(deps) {
       notifyTabStopBlur(prev);
     }
     if (stop.isTextEditor === true && stop.onFocus !== void 0) {
+      if (!needsKeys) return;
       stop.onFocus(cx);
+      owedAddress = stop.address;
     } else {
       const handle = deps.ensureFocusHandle(stop.address, cx);
-      handle.focus();
+      if (needsKeys) giveKeys(stop.address, handle);
       stop.onFocus?.(cx);
     }
   };
   const requestFocus = (nextAddress) => {
+    settleDrawing();
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
       pendingBlurAddress = activeFocusAddress;
     }
     pressedAddress = null;
     activeFocusAddress = nextAddress;
+    owedAddress = nextAddress;
     pendingFocusSync = true;
   };
   const handlePartEscape = () => {
@@ -9223,24 +9263,28 @@ function createTabOrderCoordinator(deps) {
     }
     return out;
   };
-  const applyActiveFocus = (cx) => {
+  const finishPendingBlur = () => {
     if (pendingBlurAddress !== null && pendingBlurAddress !== activeFocusAddress) {
       deps.blurNativeEditors(pendingBlurAddress);
     }
     pendingBlurAddress = null;
+  };
+  const applyActiveFocus = (cx) => {
+    finishPendingBlur();
     if (activeFocusAddress === null) {
       return;
     }
     const idx = tabStopIndices.get(activeFocusAddress);
     const stop = idx !== void 0 ? tabStops[idx] : void 0;
+    const needsKeys = owedAddress === activeFocusAddress;
     if (stop !== void 0) {
-      activateTabStop(stop, cx);
-    } else {
-      const handle = deps.ensureFocusHandle(activeFocusAddress, cx);
-      handle.focus();
+      activateTabStop(stop, cx, needsKeys);
+    } else if (needsKeys) {
+      giveKeys(activeFocusAddress, deps.ensureFocusHandle(activeFocusAddress, cx));
     }
   };
   const focusPart = (partAddress, cx) => {
+    settleDrawing();
     pressedAddress = null;
     if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
       deps.blurNativeEditors(activeFocusAddress);
@@ -9248,16 +9292,15 @@ function createTabOrderCoordinator(deps) {
     activeFocusAddress = partAddress;
     const idx = tabStopIndices.get(partAddress);
     if (idx !== void 0 && tabStops[idx]?.isTextEditor === true) {
+      owedAddress = partAddress;
       return;
     }
     if (cx !== void 0) {
-      const handle = deps.ensureFocusHandle(partAddress, cx);
-      handle.focus();
+      giveKeys(partAddress, deps.ensureFocusHandle(partAddress, cx));
     } else {
       const existing = deps.getFocusHandle(partAddress);
-      if (existing !== void 0) {
-        existing.focus();
-      }
+      if (existing === void 0) owedAddress = partAddress;
+      else giveKeys(partAddress, existing);
       pendingFocusSync = true;
     }
   };
@@ -9265,10 +9308,13 @@ function createTabOrderCoordinator(deps) {
     focusPart,
     focusPressedPart: (partAddress, cx) => {
       focusPart(partAddress, cx);
+      finishPendingBlur();
       pressedAddress = partAddress;
     },
     requestFocus,
     focusEditorPart: (partAddress) => {
+      settleDrawing();
+      owedAddress = null;
       if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
         deps.blurNativeEditors(activeFocusAddress);
       }
@@ -9281,9 +9327,9 @@ function createTabOrderCoordinator(deps) {
     },
     clearFocus,
     isPartFocused: (partAddress) => {
-      const current = resolveActiveFocusAddress();
-      if (current !== null) {
-        return current === partAddress;
+      const current2 = resolveActiveFocusAddress();
+      if (current2 !== null) {
+        return current2 === partAddress;
       }
       if (activeFocusAddress !== null) {
         return false;
@@ -9294,6 +9340,7 @@ function createTabOrderCoordinator(deps) {
     focusedPartAddress: () => resolveActiveFocusAddress(),
     hasFocusedPart: () => resolveActiveFocusAddress() !== null,
     beginTabOrderPass: () => {
+      noteDrawing();
       passCount += 1;
       tabStops.length = 0;
       tabStopIndices.clear();
@@ -9436,13 +9483,19 @@ function createTabOrderCoordinator(deps) {
     requestFocusSync: () => {
       pendingFocusSync = true;
     },
-    isFocusSyncPending: () => pendingFocusSync && pressedAddress !== null && pressedAddress === activeFocusAddress,
+    isFocusSyncPending: () => {
+      settleDrawing();
+      return pendingFocusSync && pressedAddress !== null && pressedAddress === activeFocusAddress;
+    },
     settleFocusSync: (partAddress) => {
-      if (!pendingFocusSync || pendingBlurAddress !== null) return;
-      if (partAddress !== pressedAddress || partAddress !== activeFocusAddress) return;
-      if (deps.getFocusHandle(partAddress)?.is_focused() === true) pendingFocusSync = false;
+      const handle = deps.getFocusHandle(partAddress);
+      if (handle === void 0) return;
+      noteDrawing();
+      drawnAddresses.add(partAddress);
+      if (partAddress === activeFocusAddress && handle.is_focused()) shownAddress = partAddress;
     },
     consumePendingFocusSync: (cx) => {
+      settleDrawing();
       if (!pendingFocusSync) {
         return false;
       }
@@ -9451,7 +9504,8 @@ function createTabOrderCoordinator(deps) {
       return true;
     },
     reassertActiveFocus: (cx) => {
-      if (activeFocusAddress === null) {
+      settleDrawing();
+      if (activeFocusAddress === null || owedAddress !== activeFocusAddress) {
         return;
       }
       applyActiveFocus(cx);
@@ -9488,19 +9542,19 @@ function createTabOrderCoordinator(deps) {
         }
         return "moved";
       }
-      const current = resolveActiveFocusAddress();
-      if (current === null) {
+      const current2 = resolveActiveFocusAddress();
+      if (current2 === null) {
         return "none";
       }
       if (tabStops.length === 0) {
         clearFocus();
         return direction === "next" ? "leave-end" : "leave-start";
       }
-      let idx = tabStopIndices.get(current);
+      let idx = tabStopIndices.get(current2);
       if (idx === void 0) {
-        const colonIdx = current.indexOf(":");
+        const colonIdx = current2.indexOf(":");
         if (colonIdx > 0) {
-          const instancePrefix = current.slice(0, colonIdx + 1);
+          const instancePrefix = current2.slice(0, colonIdx + 1);
           for (let i = 0; i < tabStops.length; i += 1) {
             if (tabStops[i]?.address.startsWith(instancePrefix)) {
               idx = i;
@@ -9538,6 +9592,7 @@ function createTabOrderCoordinator(deps) {
     reset: () => {
       tabStops.length = 0;
       tabStopIndices.clear();
+      tiedAddresses.clear();
       modalLayers.length = 0;
       knownModals.clear();
       escapeLayers.length = 0;
@@ -9568,7 +9623,7 @@ var FOCUS_SYNC_MAX_WAITS = 12;
 function formatPartAddress(instanceId, slot, key) {
   return key.length > 0 ? `${instanceId}:${slot}:${key}` : `${instanceId}:${slot}`;
 }
-function createKitHost() {
+function createKitHost(drawing = currentDrawing) {
   const instances = /* @__PURE__ */ new Map();
   const focusHandles = /* @__PURE__ */ new Map();
   const inputStates = /* @__PURE__ */ new Map();
@@ -9594,6 +9649,7 @@ function createKitHost() {
     ensureFocusHandle,
     getFocusHandle: (partAddress) => focusHandles.get(partAddress),
     hasNativeEditor,
+    currentDrawing: drawing,
     blurNativeEditors: (partAddress) => {
       inputStates.get(partAddress)?.blur();
       textareaStates.get(partAddress)?.blur();
@@ -32725,9 +32781,9 @@ function stepForward(track, cursor, here) {
   return next;
 }
 function nextStretch(track, x, here) {
-  const current = here?.kind === "stretch" ? here.stretch : null;
-  const id = current?.id ?? null;
-  const from = Math.max(x + 1, current === null ? 0 : columnOf(track, current.toMs));
+  const current2 = here?.kind === "stretch" ? here.stretch : null;
+  const id = current2?.id ?? null;
+  const from = Math.max(x + 1, current2 === null ? 0 : columnOf(track, current2.toMs));
   for (let column = from; column <= lastColumn(track); column += 1) {
     const stretch = columnStretch(track, column);
     if (stretch !== null && stretch.id !== id) {
@@ -33046,26 +33102,26 @@ function sameStateValue(left, right) {
   return false;
 }
 function createStore(initial) {
-  let current = { ...initial };
+  let current2 = { ...initial };
   let rev = 0;
   const listeners = /* @__PURE__ */ new Set();
   return {
-    get: () => current,
+    get: () => current2,
     set: (partial) => {
       const changed = /* @__PURE__ */ new Set();
       for (const rawKey of Object.keys(partial)) {
         if (!(rawKey in partial)) continue;
         const incoming = partial[rawKey];
-        if (incoming === void 0 && !(rawKey in current)) continue;
-        if (!sameStateValue(current[rawKey], incoming)) {
+        if (incoming === void 0 && !(rawKey in current2)) continue;
+        if (!sameStateValue(current2[rawKey], incoming)) {
           changed.add(rawKey);
         }
       }
       if (changed.size === 0) return false;
-      current = { ...current, ...partial };
+      current2 = { ...current2, ...partial };
       rev += 1;
       for (const listener of [...listeners]) {
-        listener(current, changed);
+        listener(current2, changed);
       }
       return true;
     },
@@ -33870,12 +33926,12 @@ var laneChartPrimitive = definePrimitive({
     isKeyReading: false,
     firstLane: options.laneIds[0] ?? null
   }),
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const isGone = (id) => id !== null && !options.laneIds.includes(id);
     return {
       firstLane: options.laneIds[0] ?? null,
-      ...isGone(current.focusedKey) ? { focusedKey: null } : {},
-      ...isGone(current.readingLane) ? { readingLane: null, cursor: null } : {}
+      ...isGone(current2.focusedKey) ? { focusedKey: null } : {},
+      ...isGone(current2.readingLane) ? { readingLane: null, cursor: null } : {}
     };
   },
   api: (context) => {
@@ -40659,8 +40715,8 @@ function createRovingFocus(context, options) {
   };
   const reconcile = () => {
     const next = resolveActiveStop();
-    const current = context.store.get()[options.stateKey] ?? null;
-    if (next !== current) {
+    const current2 = context.store.get()[options.stateKey] ?? null;
+    if (next !== current2) {
       if (remember) rememberedKey = next;
       setStopInStore(next);
     }
@@ -43945,7 +44001,7 @@ function renderAgentTiles(p) {
   const inset = p.canvasWidth < 306 ? SPACE.s8 : SPACE.s24;
   const width = Math.floor((p.canvasWidth - 2 * inset + TILE_GAP) / columns) - TILE_GAP;
   const selected = p.selection.kind === "body" ? p.selection.bodyId : null;
-  const current = p.focusedBodyId ?? selected ?? p.rememberedBodyId;
+  const current2 = p.focusedBodyId ?? selected ?? p.rememberedBodyId;
   const { start, end } = p.scroll.frame({
     ids: places2.map((place3) => place3.id),
     columns,
@@ -43983,8 +44039,8 @@ function renderAgentTiles(p) {
             },
             peak,
             body,
-            placeId === current
-          ) : endedTile(p.t, placeId, place3.ended, height, placeId === current);
+            placeId === current2
+          ) : endedTile(p.t, placeId, place3.ended, height, placeId === current2);
           return tile2.flex_none().w(width);
         })
       );
@@ -47512,13 +47568,13 @@ function computeTrendLinePath(points, domain, yDomain, plot, gaps) {
   const segments = [];
   const loners = [];
   const vertices = [];
-  let current = [];
+  let current2 = [];
   let edge = null;
   const flush = () => {
-    const only = current[0];
-    if (current.length >= 2) segments.push(current);
+    const only = current2[0];
+    if (current2.length >= 2) segments.push(current2);
     else if (only !== void 0) loners.push(only);
-    current = [];
+    current2 = [];
   };
   walkTrendLine(points, domain, gaps, {
     vertex: (x, y) => {
@@ -47526,10 +47582,10 @@ function computeTrendLinePath(points, domain, yDomain, plot, gaps) {
     },
     moveTo: (x, y) => {
       flush();
-      current = [[xScale(x), yScale(y)]];
+      current2 = [[xScale(x), yScale(y)]];
     },
     lineTo: (x, y) => {
-      current.push([xScale(x), yScale(y)]);
+      current2.push([xScale(x), yScale(y)]);
     },
     clipEnd: (x, y) => {
       edge = [xScale(x), yScale(y)];
@@ -47566,13 +47622,13 @@ function findNearestSorted(sorted, value) {
   if (below !== void 0 && value - below <= above - value) return below;
   return above;
 }
-function stepSorted(sorted, current, delta) {
+function stepSorted(sorted, current2, delta) {
   if (sorted.length === 0) return null;
   const step = Math.trunc(delta);
-  if (current === null) {
+  if (current2 === null) {
     return step >= 0 ? sorted[0] ?? null : sorted[sorted.length - 1] ?? null;
   }
-  const nearest = findNearestSorted(sorted, current);
+  const nearest = findNearestSorted(sorted, current2);
   const index = nearest === null ? 0 : sorted.indexOf(nearest);
   const next = clamp(index + step, 0, sorted.length - 1);
   return sorted[next] ?? null;
@@ -49949,15 +50005,15 @@ var trendChartPrimitive = definePrimitive({
       focusedKey: null
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildTrendSlice(options);
-    const known = options.lines.some((line) => line.id === current.nearLine);
-    const activeX = options.activeX === void 0 ? current.activeX : options.activeX;
+    const known = options.lines.some((line) => line.id === current2.nearLine);
+    const activeX = options.activeX === void 0 ? current2.activeX : options.activeX;
     return {
       ...slice,
       activeX: slice.hasData ? activeX : null,
-      held: slice.hasData && current.held,
-      nearLine: known ? current.nearLine : null
+      held: slice.hasData && current2.held,
+      nearLine: known ? current2.nearLine : null
     };
   },
   api: (context) => {
@@ -51324,11 +51380,11 @@ var barChartPrimitive = definePrimitive({
       initialActiveCategoryIndex: chartIndex(initial, count)
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildBarChartSlice(options);
     const count = slice.hasData ? slice.categoryCount : 0;
     const {
-      activeCategoryIndex: active = current.activeCategoryIndex,
+      activeCategoryIndex: active = current2.activeCategoryIndex,
       defaultActiveCategoryIndex: initial
     } = options;
     return {
@@ -60837,9 +60893,9 @@ var rangeStripPrimitive = definePrimitive({
     const start = options.value ?? options.defaultValue ?? slice.max;
     return { ...slice, value: within(start, slice), held: null };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildSlice(options);
-    return { ...slice, value: within(options.value ?? current.value, slice) };
+    return { ...slice, value: within(options.value ?? current2.value, slice) };
   },
   api: (context) => {
     const change = createChange(context);
@@ -62636,9 +62692,9 @@ var momentRowsPrimitive = definePrimitive({
     ...buildSlice2(options),
     activeX: options.activeX ?? null
   }),
-  sync: (options, current) => ({
+  sync: (options, current2) => ({
     ...buildSlice2(options),
-    activeX: options.activeX === void 0 ? current.activeX : options.activeX
+    activeX: options.activeX === void 0 ? current2.activeX : options.activeX
   }),
   api: (context) => {
     const keepPlot = createChartMemo();
@@ -65268,9 +65324,9 @@ function renderHostedInputEditor(options) {
         options.onFocusChange?.(true);
       },
       onBlur: () => {
-        const current = options.inputState ?? host.getInputState(address);
+        const current2 = options.inputState ?? host.getInputState(address);
         releaseHostTextFocus(host, address);
-        current?.blur();
+        current2?.blur();
         options.onFocusChange?.(false);
       }
     });
@@ -65468,13 +65524,13 @@ function syncInputStateInEvent(state, options) {
 // src/lib/simian-herdr-ui/behaviors/text-entry.ts
 function initialTextEntryState(options) {
   const initial = clipToMaxLength(options.defaultValue ?? "", options.maxLength);
-  const current = options.value !== void 0 ? clipToMaxLength(options.value, options.maxLength) : initial;
+  const current2 = options.value !== void 0 ? clipToMaxLength(options.value, options.maxLength) : initial;
   const [selectionStart, selectionEnd] = clampTextSelection(
-    current.length,
-    options.defaultSelection ?? [current.length, current.length]
+    current2.length,
+    options.defaultSelection ?? [current2.length, current2.length]
   );
   return {
-    value: current,
+    value: current2,
     initialValue: initial,
     placeholder: options.placeholder ?? "",
     disabled: options.disabled === true,
@@ -66002,12 +66058,12 @@ var sliderPrimitive = definePrimitive({
     };
   },
   controlled: ["value"],
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const base = buildSliderSlice(options);
     return {
       ...base,
-      dragOffset: base.disabled || base.readOnly ? null : current.dragOffset,
-      value: clampNumber(options.value ?? current.value, base.min, base.max),
+      dragOffset: base.disabled || base.readOnly ? null : current2.dragOffset,
+      value: clampNumber(options.value ?? current2.value, base.min, base.max),
       ...options.defaultValue !== void 0 ? { initialValue: clampNumber(options.defaultValue, base.min, base.max) } : {}
     };
   },
@@ -69554,32 +69610,32 @@ async function changeRepositoryRegister(prior, change, deps) {
     }
     case "set-folder": {
       const idx = requireEntryIndex(entries, change.id);
-      const current = entries[idx];
-      if (!current) throw new Error("Repository entry not found.");
-      entries[idx] = { ...current, folder: normalizeFolder(change.folder) };
+      const current2 = entries[idx];
+      if (!current2) throw new Error("Repository entry not found.");
+      entries[idx] = { ...current2, folder: normalizeFolder(change.folder) };
       break;
     }
     case "set-machine": {
       const idx = requireEntryIndex(entries, change.id);
-      const current = entries[idx];
-      if (!current) throw new Error("Repository entry not found.");
+      const current2 = entries[idx];
+      if (!current2) throw new Error("Repository entry not found.");
       const nextMachine = normalizeMachine(change.machine);
       entries[idx] = {
-        ...current,
+        ...current2,
         machine: nextMachine,
-        folder: nextMachine === current.machine ? current.folder : null
+        folder: nextMachine === current2.machine ? current2.folder : null
       };
       break;
     }
     case "acquire-lock": {
       const idx = requireEntryIndex(entries, change.id);
-      const current = entries[idx];
-      if (!current) throw new Error("Repository entry not found.");
-      if (isProvisionLockActive(current, change.nowMs)) {
+      const current2 = entries[idx];
+      if (!current2) throw new Error("Repository entry not found.");
+      if (isProvisionLockActive(current2, change.nowMs)) {
         throw new Error("Board setup is already running for this repository.");
       }
       entries[idx] = {
-        ...current,
+        ...current2,
         phase: change.phase,
         lockedAtMs: change.nowMs,
         ...change.boardUrl !== void 0 ? { boardUrl: change.boardUrl } : {},
@@ -69592,10 +69648,10 @@ async function changeRepositoryRegister(prior, change, deps) {
     }
     case "advance-phase": {
       const idx = requireEntryIndex(entries, change.id);
-      const current = entries[idx];
-      if (!current) throw new Error("Repository entry not found.");
+      const current2 = entries[idx];
+      if (!current2) throw new Error("Repository entry not found.");
       entries[idx] = {
-        ...current,
+        ...current2,
         phase: change.phase,
         lockedAtMs: change.nowMs,
         ...change.boardUrl !== void 0 ? { boardUrl: change.boardUrl } : {},
@@ -69608,10 +69664,10 @@ async function changeRepositoryRegister(prior, change, deps) {
     }
     case "release-lock": {
       const idx = requireEntryIndex(entries, change.id);
-      const current = entries[idx];
-      if (!current) throw new Error("Repository entry not found.");
+      const current2 = entries[idx];
+      if (!current2) throw new Error("Repository entry not found.");
       entries[idx] = {
-        ...current,
+        ...current2,
         lockedAtMs: null,
         ...change.phase !== void 0 ? { phase: change.phase } : {},
         ...change.boardUrl !== void 0 ? { boardUrl: change.boardUrl } : {},
@@ -69800,7 +69856,7 @@ function appendSteps(card3, { state, entry }) {
   const active = state.provisioning.stepByRepo.get(entry.id);
   const lanesMissing = entry.phase === "lanes-missing";
   if (!(active || lanesMissing || state.provisioning.isRunningLocally(entry.id))) return;
-  const current = SETUP_STEPS.findIndex(
+  const current2 = SETUP_STEPS.findIndex(
     ({ id }) => id === (active ?? (lanesMissing ? "lanes" : "board"))
   );
   card3.child(
@@ -69810,7 +69866,7 @@ function appendSteps(card3, { state, entry }) {
       steps: SETUP_STEPS.map(({ id, label: label3 }, idx) => ({
         id,
         label: label3,
-        status: idx < current ? "complete" : idx === current ? "current" : "upcoming",
+        status: idx < current2 ? "complete" : idx === current2 ? "current" : "upcoming",
         pending: active === id
       }))
     })
@@ -70130,12 +70186,12 @@ function resolveParentAddress(childAddress, rawParent, candidates) {
 }
 function createsCycle(childAddress, candidateParent, bodyMap) {
   const visited = /* @__PURE__ */ new Set([childAddress]);
-  let current = candidateParent;
-  while (current !== null) {
-    if (visited.has(current)) return true;
-    visited.add(current);
-    const node = bodyMap.get(current);
-    current = node?.parentAddress ?? null;
+  let current2 = candidateParent;
+  while (current2 !== null) {
+    if (visited.has(current2)) return true;
+    visited.add(current2);
+    const node = bodyMap.get(current2);
+    current2 = node?.parentAddress ?? null;
   }
   return false;
 }
@@ -76322,17 +76378,17 @@ function resolveSpacesAndPlacement(bodyMap, statuslessLiveTerminals, spaceById) 
 function mapRootPlanets(allBodies, bodyById) {
   const rootPlanetByBodyId = /* @__PURE__ */ new Map();
   for (const body of allBodies) {
-    let current = body;
+    let current2 = body;
     const visited = /* @__PURE__ */ new Set([body.id]);
-    while (current.role === "moon" && current.parentId !== null) {
-      if (visited.has(current.parentId)) break;
-      visited.add(current.parentId);
-      const parent = bodyById.get(current.parentId);
+    while (current2.role === "moon" && current2.parentId !== null) {
+      if (visited.has(current2.parentId)) break;
+      visited.add(current2.parentId);
+      const parent = bodyById.get(current2.parentId);
       if (parent === void 0) break;
-      current = parent;
+      current2 = parent;
     }
-    rootPlanetByBodyId.set(body.id, current);
-    body.rootPlanetId = current.id;
+    rootPlanetByBodyId.set(body.id, current2);
+    body.rootPlanetId = current2.id;
   }
   return rootPlanetByBodyId;
 }
@@ -77390,7 +77446,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "a1b31b8eb037432b" : "source";
+var BUILD_MARK = true ? "7d581a39b2ff982c" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -79985,9 +80041,9 @@ function planet(root, p, node, z, name, actions2) {
 var TreeView = class {
   moveUntil = 0;
   controls(p) {
-    const current = this.branches.style ?? (p.canvasWidth >= DOUBLE_WIDTH ? "staggered" : "flat");
+    const current2 = this.branches.style ?? (p.canvasWidth >= DOUBLE_WIDTH ? "staggered" : "flat");
     return {
-      current,
+      current: current2,
       choose: (style, cx) => {
         this.branches.style = style;
         this.pinned = null;
@@ -82305,9 +82361,9 @@ function focusOn(state, stop, member, path, options) {
   return { state: nextState, effect };
 }
 function moveGrid(members, currentIdx, direction) {
-  const current = members[currentIdx];
-  if (!current?.grid) return currentIdx;
-  const { col, row } = current.grid;
+  const current2 = members[currentIdx];
+  if (!current2?.grid) return currentIdx;
+  const { col, row } = current2.grid;
   let bestIdx = -1;
   let bestPrimary = Number.POSITIVE_INFINITY;
   let bestSecondary = Number.POSITIVE_INFINITY;
@@ -84032,13 +84088,13 @@ var ActivityBuilder = class {
   }
   /** The newest view there is; a newer one is built when `request` asks for something else. */
   read(request) {
-    const { built, host, current } = this;
+    const { built, host, current: current2 } = this;
     if (built !== null && isSameRequest(built.request, request)) {
       this.stop();
       return built.view;
     }
     this.wanted = request;
-    if (host !== null && (current === null || !hasSameSubject(current, request))) this.work(host);
+    if (host !== null && (current2 === null || !hasSameSubject(current2, request))) this.work(host);
     return built !== null && built.request.source === request.source ? built.view : null;
   }
   stop() {
@@ -85085,8 +85141,8 @@ var FactoryLooksController = class {
       }
       try {
         let removedFiles = [];
-        const saved = await this.io.update((current) => {
-          const applied = applyObservedState(current, snapshot);
+        const saved = await this.io.update((current2) => {
+          const applied = applyObservedState(current2, snapshot);
           removedFiles = applied.removedFiles;
           return applied.doc;
         });
@@ -85143,7 +85199,7 @@ function mergeLoadedWithInMemory(loaded, inMemory, pending2) {
 // src/mods/simian-space/io/discover-boards.ts
 import { checking as checking9, exec as exec3 } from "herdr";
 var BURNDOWN_CONFIG_FILE = "burn-down-github-issues.config.ts";
-async function discoverBoards(machine, current, run2 = exec3) {
+async function discoverBoards(machine, current2, run2 = exec3) {
   const warnings = [];
   if (checking9()) {
     return {
@@ -85161,7 +85217,7 @@ async function discoverBoards(machine, current, run2 = exec3) {
     const query = "query($cursor:String){viewer{login organizations(first:50,after:$cursor){pageInfo{hasNextPage endCursor} nodes{login}}}}";
     let cursor = null;
     const seen = /* @__PURE__ */ new Set();
-    while (current()) {
+    while (current2()) {
       const args = ["api", "graphql", "-f", `query=${query}`];
       if (cursor) args.push("-f", `cursor=${cursor}`);
       const result = await run2("gh", args, { on: machine, timeout: 2e4 });
@@ -85192,7 +85248,7 @@ async function discoverBoards(machine, current, run2 = exec3) {
     let needRepos = true;
     const seenProjectCursors = /* @__PURE__ */ new Set();
     const seenRepoCursors = /* @__PURE__ */ new Set();
-    while (current() && (needProjects || needRepos)) {
+    while (current2() && (needProjects || needRepos)) {
       const varDefs = [];
       if (org) varDefs.push("$org:String!");
       if (needProjects) varDefs.push("$projectCursor:String");
@@ -85300,7 +85356,7 @@ async function discoverBoards(machine, current, run2 = exec3) {
   }
   const denied = [];
   for (const org of new Set(owners)) {
-    if (!current()) break;
+    if (!current2()) break;
     try {
       await readOwner(org);
     } catch {
@@ -86077,15 +86133,15 @@ function ancestorFolders(rawPath, maxLevelsUp) {
   const trimmed = rawPath.trim().replace(/\/+$/, "");
   if (!trimmed) return [];
   const out = [trimmed];
-  let current = trimmed;
+  let current2 = trimmed;
   for (let i = 0; i < maxLevelsUp; i += 1) {
-    const idx = current.lastIndexOf("/");
+    const idx = current2.lastIndexOf("/");
     if (idx < 0) break;
-    const parent = idx === 0 ? "/" : current.slice(0, idx);
-    if (parent === current) break;
+    const parent = idx === 0 ? "/" : current2.slice(0, idx);
+    if (parent === current2) break;
     out.push(parent);
-    current = parent;
-    if (current === "/") break;
+    current2 = parent;
+    if (current2 === "/") break;
   }
   return out;
 }
@@ -86123,7 +86179,7 @@ async function addBoard(params) {
 import { checking as checking15, exec as exec7 } from "herdr";
 var BOARD_READ_TIMEOUT_MS = 2e4;
 var BOARD_SEARCH_MAX_PAGES = 20;
-async function readBoard(boardUrl, machine, current, run2 = exec7) {
+async function readBoard(boardUrl, machine, current2, run2 = exec7) {
   if (checking15()) throw new Error("Unavailable during check mode.");
   const target = parseBoardUrl(boardUrl);
   if (!target) throw new Error("Invalid board address.");
@@ -86143,7 +86199,7 @@ async function readBoard(boardUrl, machine, current, run2 = exec7) {
     ],
     { on: machine, timeout: BOARD_READ_TIMEOUT_MS }
   );
-  if (!current()) throw new Error("Could not read the board from GitHub.");
+  if (!current2()) throw new Error("Could not read the board from GitHub.");
   if (res.code !== 0) {
     throw new Error(
       extractFailureDetail(res.stderr, res.stdout) || "Could not read board card count."
@@ -86181,7 +86237,7 @@ async function readBoard(boardUrl, machine, current, run2 = exec7) {
     linkedRepositories: linked2
   };
 }
-async function findOwnerBoardsByTitle(owner, title2, machine, current, run2 = exec7) {
+async function findOwnerBoardsByTitle(owner, title2, machine, current2, run2 = exec7) {
   if (checking15()) throw new Error("Unavailable during check mode.");
   const wanted = title2.trim();
   const ownerLower = owner.trim().toLowerCase();
@@ -86204,7 +86260,7 @@ async function findOwnerBoardsByTitle(owner, title2, machine, current, run2 = ex
     ];
     if (cursor) args.push("-f", `cursor=${cursor}`);
     const res = await run2("gh", args, { on: machine, timeout: BOARD_READ_TIMEOUT_MS });
-    if (!current()) throw new Error("Incomplete board list.");
+    if (!current2()) throw new Error("Incomplete board list.");
     if (res.code !== 0)
       throw new Error("Check the GitHub login and project permissions on this machine.");
     const raw = parseJson(res.stdout);
@@ -86243,27 +86299,27 @@ function parseJson(text3) {
 }
 
 // src/mods/simian-space/runtime/board-setup/read-board.ts
-async function readOpenBoard(url, machine, current, run2) {
+async function readOpenBoard(url, machine, current2, run2) {
   try {
-    const board = await readBoard(url, machine, current, run2);
+    const board = await readBoard(url, machine, current2, run2);
     return board.closed ? null : board;
   } catch {
     return null;
   }
 }
-async function findExactExpectedBoard(machine, expectedTitle, expectedOwner, current, run2) {
+async function findExactExpectedBoard(machine, expectedTitle, expectedOwner, current2, run2) {
   if (expectedTitle && expectedOwner) {
     const matches = await findOwnerBoardsByTitle(
       expectedOwner,
       expectedTitle,
       machine,
-      current,
+      current2,
       run2
     );
     return matches[0] ?? null;
   }
-  const { boards, warnings } = await discoverBoards(machine, current, run2);
-  if (!current() || warnings.length > 0) throw new Error("Incomplete board list.");
+  const { boards, warnings } = await discoverBoards(machine, current2, run2);
+  if (!current2() || warnings.length > 0) throw new Error("Incomplete board list.");
   if (!expectedTitle) return null;
   const titleLower = expectedTitle.trim().toLowerCase();
   return boards.find((b) => b.name.toLowerCase() === titleLower) ?? null;
@@ -87111,12 +87167,12 @@ var RepoProvisioning = class {
       () => this.checkBoardsNow(params.entry, params.current)
     );
   }
-  async checkBoardsNow(entry, current) {
+  async checkBoardsNow(entry, current2) {
     const latest2 = await this.loadLocal();
     const fresh = latest2.entries.find((e) => e.id === entry.id) ?? entry;
     const { status, change, stop } = await checkForCreatedBoard({
       entry: fresh,
-      current,
+      current: current2,
       now: this.deps.now ?? Date.now,
       run: this.deps.exec
     });
@@ -87283,19 +87339,19 @@ var FactorySettings = class {
     if (active) this.load(host);
   }
   load(host) {
-    this.run(host, "Reading registered factories…", async (current) => {
+    this.run(host, "Reading registered factories…", async (current2) => {
       let register;
       try {
         register = await this.live.readLocal();
       } catch {
-        if (current()) {
+        if (current2()) {
           this.register = null;
           this.live.registerFailed();
           this.message = "";
         }
         return;
       }
-      if (!current()) return;
+      if (!current2()) return;
       if (!this.register) this.machine = preferredReader(register.entries);
       this.register = register;
       this.live.update(register.entries);
@@ -87308,10 +87364,10 @@ var FactorySettings = class {
         await this.provisioning.loadLocal();
       } catch {
       }
-      if (!current()) return;
+      if (!current2()) return;
       for (const entry of register.entries) {
         const saved = await loadSummary(entry.url, entry.machine, { registrationId: entry.id });
-        if (!current()) return;
+        if (!current2()) return;
         if (saved) this.lastRead.set(entry.id, saved);
       }
       this.message = "";
@@ -87327,9 +87383,9 @@ var FactorySettings = class {
     cx.notify();
   }
   find(cx) {
-    this.run(loaderHost(cx), "Looking for boards…", async (current) => {
-      const { boards: found, pendingRepos, warnings } = await discoverBoards(this.machine, current);
-      if (!current()) return;
+    this.run(loaderHost(cx), "Looking for boards…", async (current2) => {
+      const { boards: found, pendingRepos, warnings } = await discoverBoards(this.machine, current2);
+      if (!current2()) return;
       const knownBoards = new Set(this.register?.entries.map((e) => e.url.toLowerCase()));
       const knownRepos = new Set(this.provisioning.entries.map((e) => e.repository.toLowerCase()));
       this.found = found.filter((b) => !knownBoards.has(b.url.toLowerCase()));
@@ -87340,7 +87396,7 @@ var FactorySettings = class {
   }
   addPendingRepository(repo, machineLabel, spaceFolders, cx) {
     const machine = this.machine;
-    this.run(loaderHost(cx), "Adding repository…", async (current) => {
+    this.run(loaderHost(cx), "Adding repository…", async (current2) => {
       await this.provisioning.addRepository({
         rawRepository: repo.repository,
         machine,
@@ -87348,7 +87404,7 @@ var FactorySettings = class {
         spaceFolders,
         hasConfigOnDefaultBranch: true
       });
-      if (!current()) return;
+      if (!current2()) return;
       this.pendingRepos = this.pendingRepos.filter(
         (r) => r.repository.toLowerCase() !== repo.repository.toLowerCase()
       );
@@ -87356,13 +87412,13 @@ var FactorySettings = class {
     });
   }
   prepareRepositorySetup(entry, machineLabel, spaceFolders, cx) {
-    this.run(loaderHost(cx), `Checking ${entry.repository}…`, async (current) => {
+    this.run(loaderHost(cx), `Checking ${entry.repository}…`, async (current2) => {
       const ok = await this.provisioning.prepareSetup({
         entry,
         machineLabel,
         spaceFolders
       });
-      if (!current()) return;
+      if (!current2()) return;
       this.message = ok ? "" : "";
     });
   }
@@ -87413,25 +87469,25 @@ var FactorySettings = class {
     });
   }
   addExistingRepositoryBoard(entry, cx) {
-    this.run(loaderHost(cx), "Adding board…", async (current, task) => {
+    this.run(loaderHost(cx), "Adding board…", async (current2, task) => {
       const ok = await this.provisioning.addExistingBoard({
         entry,
-        current,
+        current: current2,
         notify: () => task.notify(),
-        registerBoard: (board) => this.registerProvisionedBoard(board, current)
+        registerBoard: (board) => this.registerProvisionedBoard(board, current2)
       });
-      if (!current()) return;
+      if (!current2()) return;
       this.message = ok ? "Board added as a factory." : "";
     });
   }
   checkRepositoryAfterTimeout(entry, cx) {
-    this.run(loaderHost(cx), "Checking boards on GitHub…", async (current, task) => {
+    this.run(loaderHost(cx), "Checking boards on GitHub…", async (current2, task) => {
       const status = await this.provisioning.checkBoardsAfterTimeout({
         entry,
-        current,
+        current: current2,
         notify: () => task.notify()
       });
-      if (!current()) return;
+      if (!current2()) return;
       this.message = status === "found" ? "Found the board on GitHub. Review the card to finish setup or add it." : status === "waiting" ? "" : "No open board found for this repository. You can run Set up board again.";
     });
   }
@@ -87468,17 +87524,17 @@ var FactorySettings = class {
   }
   saveRemoteCheckoutPath(entry, machineLabel, cx) {
     const draft = this.provisioning.checkoutDraftByRepo.get(entry.id) ?? entry.folder ?? "";
-    this.run(loaderHost(cx), `Checking folder on ${machineLabel}…`, async (current) => {
+    this.run(loaderHost(cx), `Checking folder on ${machineLabel}…`, async (current2) => {
       const ok = await this.provisioning.setRemoteCheckoutPath(entry, draft, machineLabel);
-      if (!current()) return;
+      if (!current2()) return;
       this.message = ok ? `Saved checkout folder on ${machineLabel}.` : "";
     });
   }
   saveRemoteSkillPath(entry, machineLabel, cx) {
     const draft = this.provisioning.skillDraftByRepo.get(entry.id) ?? "";
-    this.run(loaderHost(cx), `Checking skill folder on ${machineLabel}…`, async (current) => {
+    this.run(loaderHost(cx), `Checking skill folder on ${machineLabel}…`, async (current2) => {
       const ok = await this.provisioning.setRemoteSkillPath(entry, draft, machineLabel);
-      if (!current()) return;
+      if (!current2()) return;
       this.message = ok ? `Saved skill folder on ${machineLabel}.` : "";
     });
   }
@@ -87523,14 +87579,14 @@ var FactorySettings = class {
         return;
       }
       const machine2 = this.machine;
-      this.run(loaderHost(cx), "Adding repository…", async (current) => {
+      this.run(loaderHost(cx), "Adding repository…", async (current2) => {
         await this.provisioning.addRepository({
           rawRepository: repo.repository,
           machine: machine2,
           machineLabel,
           spaceFolders
         });
-        if (!current()) return;
+        if (!current2()) return;
         this.draft = "";
         this.sync("", true);
         this.pendingRepos = this.pendingRepos.filter(
@@ -87541,39 +87597,39 @@ var FactorySettings = class {
       return;
     }
     const machine = this.machine;
-    this.run(loaderHost(cx), "Checking project…", async (current) => {
+    this.run(loaderHost(cx), "Checking project…", async (current2) => {
       const pages = await fetchBoardPages(board, {
         machine,
-        current,
+        current: current2,
         summary: true,
         deadlineMs: Date.now() + 3e4
       });
-      if (!current()) return;
+      if (!current2()) return;
       const name = parseBoardPages(pages).boardTitle.replace(/[\p{Cc}]/gu, " ").trim().slice(0, 128);
-      await this.apply({ kind: "add", name, config: { url: board.url, machine } }, current);
+      await this.apply({ kind: "add", name, config: { url: board.url, machine } }, current2);
       const entry = this.register?.entries.find((e) => e.url === board.url);
-      if (entry && current()) await this.live.checked(entry.id, pages);
+      if (entry && current2()) await this.live.checked(entry.id, pages);
     });
   }
   check(entry, cx) {
-    this.run(loaderHost(cx), "Checking board…", async (current) => {
+    this.run(loaderHost(cx), "Checking board…", async (current2) => {
       const target = parseBoardUrl(entry.url);
       if (!target) return;
       const pages = await fetchBoardPages(target, {
         machine: entry.machine,
         summary: true,
-        current,
+        current: current2,
         deadlineMs: Date.now() + 3e4
       });
-      if (!current()) return;
+      if (!current2()) return;
       await this.live.checked(entry.id, pages);
-      if (!current()) return;
+      if (!current2()) return;
       this.message = `${entry.name} is readable.`;
     });
   }
   save(change, cx) {
-    this.run(loaderHost(cx), "Saving…", async (current) => {
-      await this.apply(change, current);
+    this.run(loaderHost(cx), "Saving…", async (current2) => {
+      await this.apply(change, current2);
     });
   }
   async registerProvisionedBoard(board, alive) {
@@ -87603,14 +87659,14 @@ var FactorySettings = class {
       return false;
     }
   }
-  async apply(change, current) {
+  async apply(change, current2) {
     const before = this.register;
-    if (!(before && current())) return false;
+    if (!(before && current2())) return false;
     const index = change.kind === "remove" ? before.entries.findIndex((e) => e.id === change.id) : -1;
     const removed = before.entries[index];
     const prior = removed ? this.live.factories?.find((f) => f.id === removed.id) : void 0;
     const register = await changeRegister(before, change);
-    if (!current()) return false;
+    if (!current2()) return false;
     this.register = register;
     this.live.update(register.entries);
     if (change.kind === "machine") this.lastRead.delete(change.id);
@@ -87663,10 +87719,10 @@ var FactorySettings = class {
     this.discoveryWarning = "";
     this.message = label3;
     const serial = this.serial;
-    const current = () => serial === this.serial && this.active && isWindowVisible();
+    const current2 = () => serial === this.serial && this.active && isWindowVisible();
     host.spawn(async (task) => {
       try {
-        await action(current, task);
+        await action(current2, task);
       } catch (error) {
         if (serial === this.serial)
           this.message = error instanceof Error && /^(Enter a factory|Enter a valid|That board|That repository|Board setup is already|Check the GitHub|Cannot read the board list)/.test(
@@ -88077,11 +88133,11 @@ var HistoryRecorder = class {
     }
   }
   observeAgents(input, nowMs) {
-    const current = extractLiveAgents(input, this.knownKeyByAddress);
+    const current2 = extractLiveAgents(input, this.knownKeyByAddress);
     const seenKeys = /* @__PURE__ */ new Set();
     const dateKey = formatLocalDateKey(nowMs);
     const bucket2 = this.ensureBucket(dateKey);
-    for (const [keyStr, obs] of current.entries()) {
+    for (const [keyStr, obs] of current2.entries()) {
       seenKeys.add(keyStr);
       const prev = this.lastAgents.get(keyStr);
       if (prev === void 0) {
@@ -89273,15 +89329,15 @@ var RegisteredBoards = class {
     const selected = row === active;
     const generation = this.generation;
     const { id, url, machine } = row.entry;
-    const current = () => generation === this.generation && this.boards.get(id) === row && this.options.visible();
+    const current2 = () => generation === this.generation && this.boards.get(id) === row && this.options.visible();
     const cache = { ...this.options.cache, registrationId: id };
     this.busy = true;
     try {
       if (!row.cached) {
         const saved2 = await loadSummary(url, machine, cache);
-        if (!current()) return false;
+        if (!current2()) return false;
         const prior = selected || !saved2 ? await loadCachedFactory(url, machine, cache) : null;
-        if (!current()) return false;
+        if (!current2()) return false;
         row.cached = true;
         if (!(prior || saved2)) return false;
         if (saved2 && (!prior || saved2.time >= prior.fetchedAtMs)) {
@@ -89308,10 +89364,10 @@ var RegisteredBoards = class {
         machine,
         summary: !selected,
         deadlineMs: Date.now() + 3e4,
-        current,
+        current: current2,
         ...this.options.exec ? { execFn: this.options.exec } : {}
       });
-      if (!current()) return false;
+      if (!current2()) return false;
       const time = this.now();
       const counts = boardCounts(pages, BURNDOWN_BLUEPRINT);
       let notice = null;
@@ -89319,13 +89375,13 @@ var RegisteredBoards = class {
       if (selected) {
         const factory = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, time, { id });
         const result = await saveCachedFactory({ url, machine, fetchedAtMs: time, factory }, cache);
-        if (!current()) return false;
+        if (!current2()) return false;
         nextDetail = factory;
         if (!result.saved)
           notice = result.reason === "too-large" ? "Board exceeds the 1 MiB cache limit. Only counts are saved." : "Could not cache this board.";
       }
       const saved = await saveSummary(url, machine, time, counts, cache);
-      if (!current()) return false;
+      if (!current2()) return false;
       if (nextDetail) this.detail = nextDetail;
       row.notice = saved.saved ? notice : "Could not save board counts.";
       row.initial = false;
@@ -89342,7 +89398,7 @@ var RegisteredBoards = class {
       this.urgent = false;
       return true;
     } catch (error) {
-      if (!current()) return false;
+      if (!current2()) return false;
       row.cached = true;
       row.initial = false;
       row.failure = error instanceof Error ? error.message : "Board unavailable.";
@@ -89364,19 +89420,19 @@ var RegisteredBoards = class {
     const repositories = row?.counts?.repositories;
     if (!(row && repositories)) return false;
     const generation = this.generation;
-    const current = () => generation === this.generation && this.boards.get(row.entry.id) === row && this.options.visible();
+    const current2 = () => generation === this.generation && this.boards.get(row.entry.id) === row && this.options.visible();
     this.busy = true;
     try {
       const history = await readRepositoryActivity(repositories, {
-        current,
+        current: current2,
         now: this.now(),
         machine: row.entry.machine,
         run: this.options.exec
       });
-      if (!current()) return false;
+      if (!current2()) return false;
       row.history = history;
     } catch {
-      if (!current()) return false;
+      if (!current2()) return false;
       row.history = null;
     } finally {
       this.busy = false;
@@ -89785,18 +89841,18 @@ var FactoryRecords = class {
     const each = async (next, act) => {
       for (let slot = next(); slot !== void 0; slot = next()) {
         const chosen = slot;
-        if (!await this.run(chosen, (current) => act(chosen, current))) continue;
+        if (!await this.run(chosen, (current2) => act(chosen, current2))) continue;
         changed = true;
         notify();
       }
     };
     await each(
       () => this.nextUnread(opened),
-      (slot, current) => this.open(slot, current)
+      (slot, current2) => this.open(slot, current2)
     );
     const work = () => each(
       () => this.nextRun(ran),
-      (slot, current) => this.runSlot(slot, current, notify)
+      (slot, current2) => this.runSlot(slot, current2, notify)
     );
     await Promise.all(Array.from({ length: MAX_RECORD_RUNS }, work));
     return changed;
@@ -89839,12 +89895,12 @@ var FactoryRecords = class {
   async run(slot, act) {
     const generation = slot.generation;
     const id = slot.factory.id;
-    const current = () => !this.closed && this.options.visible() && !this.options.io.checking() && this.slots.get(id) === slot && slot.generation === generation;
+    const current2 = () => !this.closed && this.options.visible() && !this.options.io.checking() && this.slots.get(id) === slot && slot.generation === generation;
     this.running.add(id);
     try {
-      return await act(current);
+      return await act(current2);
     } catch {
-      if (!current()) return false;
+      if (!current2()) return false;
       slot.notes = { ...slot.notes, failure: "read-failed" };
       slot.nextMs = this.now() + RECORD_RETRY_MS;
       return true;
@@ -89853,9 +89909,9 @@ var FactoryRecords = class {
     }
   }
   /** Takes the file on disk into the slot. Returns false when the run ended meanwhile. */
-  async open(slot, current) {
+  async open(slot, current2) {
     const loaded = await this.options.io.load(slot.factory.id);
-    if (!current()) return false;
+    if (!current2()) return false;
     if (loaded.kind === "newer") return leaveNewer(slot);
     if (!adopt(slot, loaded, false)) {
       slot.notes = { ...NO_NOTES, failure: "unreadable-file" };
@@ -89868,8 +89924,8 @@ var FactoryRecords = class {
     }
     return true;
   }
-  async runSlot(slot, current, notify) {
-    if (!await this.open(slot, current)) return false;
+  async runSlot(slot, current2, notify) {
+    if (!await this.open(slot, current2)) return false;
     if (slot.newer || slot.nextMs > this.now() || slot.factory.paused) return true;
     const nowMs = this.now();
     const lease = slot.stored?.lease ?? null;
@@ -89884,30 +89940,30 @@ var FactoryRecords = class {
     slot.notes = { ...NO_NOTES, notRead: slot.notes.notRead };
     const known = withRepositories(slot.stored ?? emptyStoredRecord(slot.factory.id), names);
     const start = { ...known, listed: [...new Set(names.map(repositoryKey))] };
-    if (!await this.write(slot, { ...start, pausedUntilMs: null }, true, current)) return true;
+    if (!await this.write(slot, { ...start, pausedUntilMs: null }, true, current2)) return true;
     notify();
     for (const name of names) {
-      const outcome = await this.readRepository(slot, name, current, notify);
+      const outcome = await this.readRepository(slot, name, current2, notify);
       if (outcome === "stop") return true;
       const key = repositoryKey(name);
       const others = slot.notes.notRead.filter((entry) => entry !== key);
       slot.notes = { ...slot.notes, notRead: outcome === "not-read" ? [...others, key] : others };
     }
-    if (slot.stored !== null) await this.write(slot, slot.stored, false, current);
+    if (slot.stored !== null) await this.write(slot, slot.stored, false, current2);
     if (slot.notes.notRead.length > 0) slot.nextMs = this.now() + RECORD_RETRY_MS;
     return true;
   }
-  async readRepository(slot, name, current, notify) {
+  async readRepository(slot, name, current2, notify) {
     for (; ; ) {
       const repo = repositoryOf(slot.stored, name);
       const request = firstReadingRequest(repo);
       if (request === null) break;
       const page = await this.options.io.page(slot.factory.machine, request);
-      if (!current()) return "stop";
+      if (!current2()) return "stop";
       if (page.kind === "not-read") return "not-read";
-      if (page.kind !== "page") return await this.refused(slot, page, current);
+      if (page.kind !== "page") return await this.refused(slot, page, current2);
       const grown = applyFirstPage(repo, request.kind, page, page.serverMs);
-      if (!await this.writePage(slot, grown, page, current)) return "stop";
+      if (!await this.writePage(slot, grown, page, current2)) return "stop";
       notify();
       if (rateLimitLow(page.rateLimit)) return "stop";
     }
@@ -89923,16 +89979,16 @@ var FactoryRecords = class {
           slot.factory.machine,
           updateRequest(repo, kind, after)
         );
-        if (!current()) return "stop";
+        if (!current2()) return "stop";
         if (page.kind === "not-read") return "not-read";
-        if (page.kind !== "page") return await this.refused(slot, page, current);
+        if (page.kind !== "page") return await this.refused(slot, page, current2);
         asOfMs ??= page.serverMs;
         const applied = applyUpdatePage(repo, kind, page);
         const seenMs = newest2[kind];
         if (applied.newestMs !== null && (seenMs === null || applied.newestMs > seenMs)) {
           newest2[kind] = applied.newestMs;
         }
-        if (!await this.writePage(slot, applied.repo, page, current)) return "stop";
+        if (!await this.writePage(slot, applied.repo, page, current2)) return "stop";
         notify();
         if (rateLimitLow(page.rateLimit)) return "stop";
         if (!applied.more) break;
@@ -89941,49 +89997,49 @@ var FactoryRecords = class {
     }
     if (asOfMs === null) return "done";
     const finished = finishUpdate(repositoryOf(slot.stored, name), newest2, updateMs, asOfMs);
-    if (!await this.writePage(slot, finished, null, current)) return "stop";
+    if (!await this.writePage(slot, finished, null, current2)) return "stop";
     notify();
     return "done";
   }
   /** Writes one grown repository; a low budget pauses the factory and its machine. */
-  async writePage(slot, repo, page, current) {
+  async writePage(slot, repo, page, current2) {
     const base = slot.stored ?? emptyStoredRecord(slot.factory.id);
     const grown = replaceRepository(base, repo);
     const rateLimit = page?.rateLimit ?? null;
     if (page === null || rateLimit === null || !rateLimitLow(rateLimit)) {
-      return await this.write(slot, grown, true, current);
+      return await this.write(slot, grown, true, current2);
     }
-    return await this.pause(slot, grown, rateLimit.resetMs - page.serverMs, current);
+    return await this.pause(slot, grown, rateLimit.resetMs - page.serverMs, current2);
   }
   /**
    * Pauses the factory and its machine for `waitMs` (GitHub's reset seen from GitHub's clock,
    * so this computer's clock does not matter), or until the next try when that is not known.
    */
-  async pause(slot, record, waitMs, current) {
+  async pause(slot, record, waitMs, current2) {
     const known = waitMs !== null && waitMs > 0 ? waitMs : RECORD_RETRY_MS;
     const untilMs = this.now() + known;
     slot.notes = { ...slot.notes, pausedUntilMs: untilMs };
     this.machinePauses.set(machineKey(slot.factory.machine), untilMs);
-    return await this.write(slot, { ...record, pausedUntilMs: untilMs }, false, current);
+    return await this.write(slot, { ...record, pausedUntilMs: untilMs }, false, current2);
   }
   /** An exhausted budget pauses. A failed page keeps what was read and waits to retry. */
-  async refused(slot, page, current) {
+  async refused(slot, page, current2) {
     if (page.kind === "rate-limited") {
       const record = slot.stored ?? emptyStoredRecord(slot.factory.id);
-      await this.pause(slot, record, page.retryInMs, current);
+      await this.pause(slot, record, page.retryInMs, current2);
       return "stop";
     }
     slot.notes = { ...slot.notes, failure: "read-failed" };
     slot.nextMs = this.now() + RECORD_RETRY_MS;
-    if (slot.stored !== null) await this.write(slot, slot.stored, false, current);
+    if (slot.stored !== null) await this.write(slot, slot.stored, false, current2);
     return "stop";
   }
   /**
    * Writes only while `current()`, and only over the file this window last saw. When another
    * window changed it first, its copy is taken and this run ends.
    */
-  async write(slot, record, keepLease, current) {
-    if (!current()) return false;
+  async write(slot, record, keepLease, current2) {
+    if (!current2()) return false;
     const nowMs = this.now();
     const next = fitRecord(
       {
@@ -90257,8 +90313,8 @@ var LiveFactories = class {
     const selected = rows3.find((r) => r.entry.id === this.selected);
     this.cacheNotice = selected?.notice ?? null;
     if (!selected) return;
-    const current = this.factories.find((f) => f.id === detail2?.id);
-    this.state = current ? completeFactoryLoad(current, current.refreshedAtMs) : { kind: "loading", previous: null };
+    const current2 = this.factories.find((f) => f.id === detail2?.id);
+    this.state = current2 ? completeFactoryLoad(current2, current2.refreshedAtMs) : { kind: "loading", previous: null };
     if (selected.failure) this.state = failFactoryLoad(this.state, selected.failure);
   }
 };
@@ -93024,14 +93080,14 @@ var PlaceSkyStore = class {
     if (slotMatch !== null) return Number(slotMatch[1]) % 4;
     return null;
   }
-  async forPlace(place3, mode, current) {
-    if (checking22() || !current()) return null;
+  async forPlace(place3, mode, current2) {
+    if (checking22() || !current2()) return null;
     const dir = join7(appHome9(), ROOT);
     await mkdir7(dir, { recursive: true });
     const file2 = join7(dir, `slots-${mode}.json`);
-    for (let attempt = 0; attempt < 2 && current(); attempt++) {
+    for (let attempt = 0; attempt < 2 && current2(); attempt++) {
       const raw = await readWholeFile(file2);
-      if (!current()) return null;
+      if (!current2()) return null;
       const choices2 = readSlots(raw);
       const recipe = placeRecipe(place3, choices2);
       const updated = JSON.stringify(Object.fromEntries(choices2));
@@ -93039,77 +93095,77 @@ var PlaceSkyStore = class {
         try {
           await writeWholeFile(file2, updated, raw);
         } catch (error) {
-          if (attempt > 0 || !current() || await readWholeFile(file2) === raw) throw error;
+          if (attempt > 0 || !current2() || await readWholeFile(file2) === raw) throw error;
           continue;
         }
       }
-      return this.prepare(recipe, current);
+      return this.prepare(recipe, current2);
     }
     return null;
   }
-  async forFactorySlot(slot, current) {
-    if (checking22() || !current()) return null;
+  async forFactorySlot(slot, current2) {
+    if (checking22() || !current2()) return null;
     const normalized = (Math.trunc(slot) % 16 + 16) % 16;
     const dir = join7(appHome9(), LOOKS_ROOT);
     await mkdir7(dir, { recursive: true });
-    if (!current()) return null;
+    if (!current2()) return null;
     const name = `sky-slot-${normalized}.svg`;
     const path = join7(dir, name);
     const prior = await readWholeFile(path);
-    if (!current()) return null;
+    if (!current2()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
       const svg45 = makePlaceGas(factorySkySlotRecipe(normalized));
-      if (!current()) return null;
+      if (!current2()) return null;
       await writeWholeFile(path, svg45, prior);
     }
     const relPath = `${LOOKS_ROOT}/${name}`;
     this.palettes.set(relPath, normalized % 4);
     return relPath;
   }
-  async forFactoryPreviewSlot(slot, current) {
-    if (checking22() || !current()) return null;
+  async forFactoryPreviewSlot(slot, current2) {
+    if (checking22() || !current2()) return null;
     const normalized = (Math.trunc(slot) % 16 + 16) % 16;
     const dir = join7(appHome9(), LOOKS_ROOT);
     await mkdir7(dir, { recursive: true });
-    if (!current()) return null;
+    if (!current2()) return null;
     const name = `sky-preview-bright-${normalized}.svg`;
     const path = join7(dir, name);
     const prior = await readWholeFile(path);
-    if (!current()) return null;
+    if (!current2()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
       const recipe = factorySkySlotRecipe(normalized);
       const svg45 = makeFactoryPreviewSvg(makePlaceGas(recipe));
-      if (!current()) return null;
+      if (!current2()) return null;
       await writeWholeFile(path, svg45, prior);
     }
     const relPath = `${LOOKS_ROOT}/${name}`;
     this.palettes.set(relPath, normalized % 4);
     return relPath;
   }
-  async prepare(recipe, current) {
-    if (checking22() || !current()) return null;
+  async prepare(recipe, current2) {
+    if (checking22() || !current2()) return null;
     const dir = join7(appHome9(), ROOT);
     const name = skyFileName(recipe);
     if (!this.ready) {
       await mkdir7(dir, { recursive: true });
-      if (!current()) return null;
+      if (!current2()) return null;
       this.files = new Set((await readdir4(dir)).filter((file2) => OWNED.test(file2)));
       this.ready = true;
     }
-    if (!current()) return null;
+    if (!current2()) return null;
     const path = join7(dir, name);
     const prior = await readWholeFile(path);
-    if (!current()) return null;
+    if (!current2()) return null;
     if (!(prior?.startsWith("<svg ") && prior.endsWith("</svg>"))) {
       const svg45 = makePlaceGas(recipe);
-      if (!current()) return null;
+      if (!current2()) return null;
       await writeWholeFile(path, svg45, prior);
     }
     this.files.delete(name);
     this.files.add(name);
     for (const file2 of this.files) {
       if (this.files.size <= LIMIT2) break;
-      if (!current()) return null;
+      if (!current2()) return null;
       await unlink4(join7(dir, file2));
       this.files.delete(file2);
     }
@@ -93292,8 +93348,8 @@ var PlaceSkies = class {
       this.cleanupAt = 0;
     } else {
       const last = this.overlays.at(-1);
-      const current = last ? last.path : this.base;
-      if (target !== current && this.overlays.length < 2) {
+      const current2 = last ? last.path : this.base;
+      if (target !== current2 && this.overlays.length < 2) {
         if (last && !last.active) this.overlays.pop();
         const id = ++this.sequence;
         this.overlays.push({
@@ -93304,7 +93360,7 @@ var PlaceSkies = class {
           easing: "ease-out",
           mounted: (cx) => this.start(id, cx)
         });
-        const involvesCustomPicture = isOwnFactoryPictureAsset(target) || isOwnFactoryPictureAsset(current);
+        const involvesCustomPicture = isOwnFactoryPictureAsset(target) || isOwnFactoryPictureAsset(current2);
         this.starReveal = involvesCustomPicture ? null : {
           id,
           active: false,
@@ -93469,22 +93525,22 @@ var PlaceSkies = class {
       }
       this.loading = true;
       cx.spawn(async (task) => {
-        const current = () => this.visit === visit && this.visible();
+        const current2 = () => this.visit === visit && this.visible();
         try {
-          if (!current()) return;
+          if (!current2()) return;
           const preparePreview = this.store.forFactoryPreviewSlot?.bind(this.store) ?? this.store.forFactorySlot?.bind(this.store);
-          const path = look?.picture.kind === "sky" && preparePreview ? await preparePreview(look.picture.slot, current) : await this.store.forPlace(
+          const path = look?.picture.kind === "sky" && preparePreview ? await preparePreview(look.picture.slot, current2) : await this.store.forPlace(
             { kind: "factory", id, siblings: visit.ids },
             visit.mode,
-            current
+            current2
           );
-          if (current() && path) {
+          if (current2() && path) {
             visit.paths.set(id, path);
             task.notify();
           }
         } catch {
         } finally {
-          if (current()) visit.next++;
+          if (current2()) visit.next++;
           this.loading = false;
         }
       });
@@ -93496,17 +93552,17 @@ var PlaceSkies = class {
     const slot = gallery.next;
     this.loading = true;
     cx.spawn(async (task) => {
-      const current = () => this.slotGallery === gallery && this.visible();
+      const current2 = () => this.slotGallery === gallery && this.visible();
       try {
-        if (!current()) return;
-        const path = await prepareSlot(slot, current);
-        if (current() && path) {
+        if (!current2()) return;
+        const path = await prepareSlot(slot, current2);
+        if (current2() && path) {
           gallery.paths.set(slot, path);
           task.notify();
         }
       } catch {
       } finally {
-        if (current()) gallery.next++;
+        if (current2()) gallery.next++;
         this.loading = false;
       }
     });
@@ -93550,9 +93606,9 @@ var PlaceSkies = class {
     }
     this.loading = true;
     cx.spawn(async (task) => {
-      const current = () => !this.closed && this.pending === request && this.visible();
+      const current2 = () => !this.closed && this.pending === request && this.visible();
       try {
-        if (!current()) return;
+        if (!current2()) return;
         const look = request.factoryLook;
         if (look?.picture.kind === "file") {
           this.pending = null;
@@ -93562,16 +93618,16 @@ var PlaceSkies = class {
         }
         let path = null;
         if (look?.picture.kind === "sky" && this.store.forFactorySlot) {
-          path = await this.store.forFactorySlot(look.picture.slot, current);
+          path = await this.store.forFactorySlot(look.picture.slot, current2);
         } else {
           const place3 = placeFor(request.snapshot, request.camera);
           if (!place3) {
             this.pending = null;
             return;
           }
-          path = await this.store.forPlace(place3, request.snapshot.mode, current);
+          path = await this.store.forPlace(place3, request.snapshot.mode, current2);
         }
-        if (!current()) return;
+        if (!current2()) return;
         this.pending = null;
         if (path !== null) {
           this.loadingImage = path;
@@ -93905,17 +93961,17 @@ var PlanetScroll = class {
   /** The handles to draw with. Asks the host to scroll once for each control the keys reach. */
   frame(planetId, focusedId, moonIds) {
     if (this.planetId !== planetId) this.visit(planetId);
-    const { current } = this;
-    if (focusedId === this.reached) return current;
+    const { current: current2 } = this;
+    if (focusedId === this.reached) return current2;
     this.reached = focusedId;
-    if (current === null || focusedId === null || !isOnPage(focusedId)) return current;
-    current.page.scroll_to_item(FOCUS_BAND_AT);
+    if (current2 === null || focusedId === null || !isOnPage(focusedId)) return current2;
+    current2.page.scroll_to_item(FOCUS_BAND_AT);
     if (focusedId.startsWith(MOON)) {
       const at = moonIds().indexOf(focusedId.slice(MOON.length));
-      if (at >= 0) current.moons.scroll_to_item(at);
+      if (at >= 0) current2.moons.scroll_to_item(at);
     }
     this.isMoving = true;
-    return current;
+    return current2;
   }
   leave() {
     this.planetId = null;
@@ -97530,8 +97586,8 @@ function renderDecisionsSlot(props2, focusedId) {
   const { t, snapshot, narrowWindow, handlers } = props2;
   const tight = props2.headerRoom === "tight";
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
-  const current = props2.factoryId === null ? null : props2.index.factoryById.get(props2.factoryId) ?? null;
-  const badge3 = decisionBadge(snapshot.factories, current);
+  const current2 = props2.factoryId === null ? null : props2.index.factoryById.get(props2.factoryId) ?? null;
+  const badge3 = decisionBadge(snapshot.factories, current2);
   if (!badge3) return tight ? null : div171().w(slotWidth).h(CONTROL.buttonH).flex_none();
   const { count, unread, hint } = badge3;
   const plus = unread > 0 ? "+" : "";
@@ -97759,7 +97815,7 @@ var SimianSpace = class extends View2 {
   meter = new DrawingMeter();
   cutRender = new CutRender(() => this.meter.noteCut());
   components = new ComponentsLoader(
-    { worlds: this.worlds, meter: this.meter },
+    { worlds: this.worlds, meter: this.meter, drawing: currentDrawing },
     // Stays an import of its own file, `components.js`; see `scripts/build.ts`.
     () => import("./components.js")
   );

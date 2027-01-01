@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Context } from 'gpui-kit';
+import { CutRender } from '../../../../src/lib/simian-herdr-ui/adapter/cut-render.ts';
 import { demoTrail } from '../../../../src/mods/simian-space/model/demo/system-day.ts';
 import { formatLocalDateKey } from '../../../../src/mods/simian-space/model/history/time.ts';
 import { indexSnapshot } from '../../../../src/mods/simian-space/model/select/snapshot-index.ts';
@@ -526,17 +527,20 @@ describe('runtime/system-day', () => {
       },
     } as unknown as Context;
     // As in the host: a new view is drawn by the render that puts it on the screen.
+    const cutRender = new CutRender();
     const frame = (): RecordedNode => {
-      view.begin();
-      const { band } = view.scene(input(true));
-      const none = () => {};
-      const size = { width: 1280, canvasHeight: 900 };
-      const { node } = view.placeBand({
-        t: uiTokens(),
-        band,
-        ...size,
-        onSelect: none,
-        onOpenData: none,
+      const { node } = cutRender.draw(() => {
+        view.begin();
+        const { band } = view.scene(input(true));
+        const none = () => {};
+        const size = { width: 1280, canvasHeight: 900 };
+        return view.placeBand({
+          t: uiTokens(),
+          band,
+          ...size,
+          onSelect: none,
+          onOpenData: none,
+        });
       });
       const placed = node as unknown as RecordedNode;
       const [child] = placed.childNodes as { draw?: () => RecordedNode }[];

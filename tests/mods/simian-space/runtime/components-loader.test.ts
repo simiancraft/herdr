@@ -35,6 +35,7 @@ function clickNode(root: RecordedNode, id: string, cx: unknown = makeFakeContext
 const NEEDS = {
   worlds: { lookup: () => ({ path: undefined }) },
   meter: { isFpsHudEnabled: () => false, setFpsHudEnabled: () => {} },
+  drawing: () => null,
 };
 
 /** A loader whose `components.js` is answered by hand, and a count of how often it is asked for. */

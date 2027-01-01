@@ -1,7 +1,7 @@
 import type { AsyncContext, Context, MouseButtonEvent, NativeElement, Task } from 'gpui-kit';
 import { View } from 'gpui-kit';
 import { clearClickGesture } from '../../lib/simian-herdr-ui/adapter/click-gesture.ts';
-import { CutRender } from '../../lib/simian-herdr-ui/adapter/cut-render.ts';
+import { CutRender, currentDrawing } from '../../lib/simian-herdr-ui/adapter/cut-render.ts';
 import { createSurfaceHandlers } from './handlers.ts';
 import { formatCommandErrorNotice, openExternalUrl } from './io/commands.ts';
 import { isChecking, isWindowVisible } from './io/herdr.ts';
@@ -122,7 +122,7 @@ export default class SimianSpace extends View {
   private readonly meter = new DrawingMeter();
   private readonly cutRender = new CutRender(() => this.meter.noteCut());
   private readonly components = new ComponentsLoader(
-    { worlds: this.worlds, meter: this.meter },
+    { worlds: this.worlds, meter: this.meter, drawing: currentDrawing },
     // Stays an import of its own file, `components.js`; see `scripts/build.ts`.
     () => import('./components.ts'),
   );

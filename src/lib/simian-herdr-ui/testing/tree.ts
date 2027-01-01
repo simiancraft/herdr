@@ -7,6 +7,7 @@
  */
 
 import type { Context, MouseButtonEvent } from 'gpui-kit';
+import { CutRender } from '../adapter/cut-render.ts';
 import { createKitHost, formatPartAddress, type KitHost } from '../adapter/host.ts';
 import { enablePartMetaTracking, getPartMeta } from '../adapter/meta.ts';
 import {
@@ -413,11 +414,14 @@ export function createTreeDriver(
     return cx;
   };
 
+  const cutRender = new CutRender();
   const runRenderPass = (): InspectableNode => {
-    host.beginTabOrderPass();
     inRender = true;
     try {
-      return renderFn(context) as InspectableNode;
+      return cutRender.draw(() => {
+        host.beginTabOrderPass();
+        return renderFn(context) as InspectableNode;
+      });
     } finally {
       inRender = false;
     }

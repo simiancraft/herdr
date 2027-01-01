@@ -24,7 +24,7 @@ import type { ComponentsScreen } from './components-contract.ts';
 const SCROLL_SYNC_DELAY_MS = 16;
 
 export class ComponentsController implements ComponentsScreen {
-  private readonly host: KitHost = createKitHost();
+  private readonly host: KitHost;
   private readonly tokens = simianSpaceTokens();
   private readonly scrollTracker: ScrollAnchorTracker = createScrollAnchorTracker();
   private scrollHandle: ScrollHandle | null = null;
@@ -32,6 +32,7 @@ export class ComponentsController implements ComponentsScreen {
 
   private readonly entries: typeof KIT_CATALOGUE;
   constructor(needs?: ComponentsNeeds) {
+    this.host = createKitHost(needs?.drawing);
     this.entries = needs
       ? withSpaceCatalogue(KIT_CATALOGUE, needs.worlds, needs.meter)
       : KIT_CATALOGUE;

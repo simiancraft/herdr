@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "a1b31b8eb037432b" : "source";
+var BUILD_MARK = true ? "7d581a39b2ff982c" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -18356,6 +18356,12 @@ var EMPTY_MODIFIERS = {
 // src/lib/simian-herdr-ui/adapter/host.ts
 import { InputState, TextareaState } from "gpui-base";
 
+// src/lib/simian-herdr-ui/adapter/cut-render.ts
+var current = null;
+function currentDrawing() {
+  return current;
+}
+
 // src/lib/simian-herdr-ui/adapter/tab-order.ts
 var EMPTY_ADDRESSES = [];
 var EMPTY_ESCAPE_HANDLERS = [];
@@ -18434,7 +18440,34 @@ function createTabOrderCoordinator(deps) {
   let pendingBlurAddress = null;
   let activeFocusAddress = null;
   let pressedAddress = null;
+  let tiedAddresses = /* @__PURE__ */ new Set();
+  let drawing = null;
+  let drawnAddresses = /* @__PURE__ */ new Set();
+  let shownAddress = null;
+  let owedAddress = null;
+  const settleDrawing = () => {
+    if (drawing?.isFinished !== true) return;
+    drawing = null;
+    [tiedAddresses, drawnAddresses] = [drawnAddresses, tiedAddresses];
+    if (shownAddress === null) return;
+    if (shownAddress === owedAddress) owedAddress = null;
+    const isPressed = shownAddress === pressedAddress && shownAddress === activeFocusAddress;
+    if (isPressed && pendingBlurAddress === null) pendingFocusSync = false;
+  };
+  const giveKeys = (address, handle) => {
+    handle.focus();
+    owedAddress = tiedAddresses.has(address) ? null : address;
+  };
+  const noteDrawing = () => {
+    const next = deps.currentDrawing();
+    if (next === null || next === drawing) return;
+    settleDrawing();
+    drawing = next;
+    drawnAddresses.clear();
+    shownAddress = null;
+  };
   const resolveActiveFocusAddress = () => {
+    settleDrawing();
     if (activeFocusAddress === null) {
       return null;
     }
@@ -18464,7 +18497,7 @@ function createTabOrderCoordinator(deps) {
       notifyTabStopBlur(prev);
     }
   };
-  const activateTabStop = (stop, cx) => {
+  const activateTabStop = (stop, cx, needsKeys = true) => {
     const prev = resolveActiveFocusAddress();
     pressedAddress = null;
     activeFocusAddress = stop.address;
@@ -18473,19 +18506,23 @@ function createTabOrderCoordinator(deps) {
       notifyTabStopBlur(prev);
     }
     if (stop.isTextEditor === true && stop.onFocus !== void 0) {
+      if (!needsKeys) return;
       stop.onFocus(cx);
+      owedAddress = stop.address;
     } else {
       const handle = deps.ensureFocusHandle(stop.address, cx);
-      handle.focus();
+      if (needsKeys) giveKeys(stop.address, handle);
       stop.onFocus?.(cx);
     }
   };
   const requestFocus = (nextAddress) => {
+    settleDrawing();
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
       pendingBlurAddress = activeFocusAddress;
     }
     pressedAddress = null;
     activeFocusAddress = nextAddress;
+    owedAddress = nextAddress;
     pendingFocusSync = true;
   };
   const handlePartEscape = () => {
@@ -18523,24 +18560,28 @@ function createTabOrderCoordinator(deps) {
     }
     return out;
   };
-  const applyActiveFocus = (cx) => {
+  const finishPendingBlur = () => {
     if (pendingBlurAddress !== null && pendingBlurAddress !== activeFocusAddress) {
       deps.blurNativeEditors(pendingBlurAddress);
     }
     pendingBlurAddress = null;
+  };
+  const applyActiveFocus = (cx) => {
+    finishPendingBlur();
     if (activeFocusAddress === null) {
       return;
     }
     const idx = tabStopIndices.get(activeFocusAddress);
     const stop = idx !== void 0 ? tabStops[idx] : void 0;
+    const needsKeys = owedAddress === activeFocusAddress;
     if (stop !== void 0) {
-      activateTabStop(stop, cx);
-    } else {
-      const handle = deps.ensureFocusHandle(activeFocusAddress, cx);
-      handle.focus();
+      activateTabStop(stop, cx, needsKeys);
+    } else if (needsKeys) {
+      giveKeys(activeFocusAddress, deps.ensureFocusHandle(activeFocusAddress, cx));
     }
   };
   const focusPart = (partAddress, cx) => {
+    settleDrawing();
     pressedAddress = null;
     if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
       deps.blurNativeEditors(activeFocusAddress);
@@ -18548,16 +18589,15 @@ function createTabOrderCoordinator(deps) {
     activeFocusAddress = partAddress;
     const idx = tabStopIndices.get(partAddress);
     if (idx !== void 0 && tabStops[idx]?.isTextEditor === true) {
+      owedAddress = partAddress;
       return;
     }
     if (cx !== void 0) {
-      const handle = deps.ensureFocusHandle(partAddress, cx);
-      handle.focus();
+      giveKeys(partAddress, deps.ensureFocusHandle(partAddress, cx));
     } else {
       const existing = deps.getFocusHandle(partAddress);
-      if (existing !== void 0) {
-        existing.focus();
-      }
+      if (existing === void 0) owedAddress = partAddress;
+      else giveKeys(partAddress, existing);
       pendingFocusSync = true;
     }
   };
@@ -18565,10 +18605,13 @@ function createTabOrderCoordinator(deps) {
     focusPart,
     focusPressedPart: (partAddress, cx) => {
       focusPart(partAddress, cx);
+      finishPendingBlur();
       pressedAddress = partAddress;
     },
     requestFocus,
     focusEditorPart: (partAddress) => {
+      settleDrawing();
+      owedAddress = null;
       if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
         deps.blurNativeEditors(activeFocusAddress);
       }
@@ -18581,9 +18624,9 @@ function createTabOrderCoordinator(deps) {
     },
     clearFocus,
     isPartFocused: (partAddress) => {
-      const current = resolveActiveFocusAddress();
-      if (current !== null) {
-        return current === partAddress;
+      const current2 = resolveActiveFocusAddress();
+      if (current2 !== null) {
+        return current2 === partAddress;
       }
       if (activeFocusAddress !== null) {
         return false;
@@ -18594,6 +18637,7 @@ function createTabOrderCoordinator(deps) {
     focusedPartAddress: () => resolveActiveFocusAddress(),
     hasFocusedPart: () => resolveActiveFocusAddress() !== null,
     beginTabOrderPass: () => {
+      noteDrawing();
       passCount += 1;
       tabStops.length = 0;
       tabStopIndices.clear();
@@ -18736,13 +18780,19 @@ function createTabOrderCoordinator(deps) {
     requestFocusSync: () => {
       pendingFocusSync = true;
     },
-    isFocusSyncPending: () => pendingFocusSync && pressedAddress !== null && pressedAddress === activeFocusAddress,
+    isFocusSyncPending: () => {
+      settleDrawing();
+      return pendingFocusSync && pressedAddress !== null && pressedAddress === activeFocusAddress;
+    },
     settleFocusSync: (partAddress) => {
-      if (!pendingFocusSync || pendingBlurAddress !== null) return;
-      if (partAddress !== pressedAddress || partAddress !== activeFocusAddress) return;
-      if (deps.getFocusHandle(partAddress)?.is_focused() === true) pendingFocusSync = false;
+      const handle = deps.getFocusHandle(partAddress);
+      if (handle === void 0) return;
+      noteDrawing();
+      drawnAddresses.add(partAddress);
+      if (partAddress === activeFocusAddress && handle.is_focused()) shownAddress = partAddress;
     },
     consumePendingFocusSync: (cx) => {
+      settleDrawing();
       if (!pendingFocusSync) {
         return false;
       }
@@ -18751,7 +18801,8 @@ function createTabOrderCoordinator(deps) {
       return true;
     },
     reassertActiveFocus: (cx) => {
-      if (activeFocusAddress === null) {
+      settleDrawing();
+      if (activeFocusAddress === null || owedAddress !== activeFocusAddress) {
         return;
       }
       applyActiveFocus(cx);
@@ -18788,19 +18839,19 @@ function createTabOrderCoordinator(deps) {
         }
         return "moved";
       }
-      const current = resolveActiveFocusAddress();
-      if (current === null) {
+      const current2 = resolveActiveFocusAddress();
+      if (current2 === null) {
         return "none";
       }
       if (tabStops.length === 0) {
         clearFocus();
         return direction === "next" ? "leave-end" : "leave-start";
       }
-      let idx = tabStopIndices.get(current);
+      let idx = tabStopIndices.get(current2);
       if (idx === void 0) {
-        const colonIdx = current.indexOf(":");
+        const colonIdx = current2.indexOf(":");
         if (colonIdx > 0) {
-          const instancePrefix = current.slice(0, colonIdx + 1);
+          const instancePrefix = current2.slice(0, colonIdx + 1);
           for (let i = 0; i < tabStops.length; i += 1) {
             if (tabStops[i]?.address.startsWith(instancePrefix)) {
               idx = i;
@@ -18838,6 +18889,7 @@ function createTabOrderCoordinator(deps) {
     reset: () => {
       tabStops.length = 0;
       tabStopIndices.clear();
+      tiedAddresses.clear();
       modalLayers.length = 0;
       knownModals.clear();
       escapeLayers.length = 0;
@@ -18868,7 +18920,7 @@ var FOCUS_SYNC_MAX_WAITS = 12;
 function formatPartAddress(instanceId, slot, key) {
   return key.length > 0 ? `${instanceId}:${slot}:${key}` : `${instanceId}:${slot}`;
 }
-function createKitHost() {
+function createKitHost(drawing = currentDrawing) {
   const instances = /* @__PURE__ */ new Map();
   const focusHandles = /* @__PURE__ */ new Map();
   const inputStates = /* @__PURE__ */ new Map();
@@ -18894,6 +18946,7 @@ function createKitHost() {
     ensureFocusHandle,
     getFocusHandle: (partAddress) => focusHandles.get(partAddress),
     hasNativeEditor,
+    currentDrawing: drawing,
     blurNativeEditors: (partAddress) => {
       inputStates.get(partAddress)?.blur();
       textareaStates.get(partAddress)?.blur();
@@ -19932,26 +19985,26 @@ function sameStateValue(left, right) {
   return false;
 }
 function createStore(initial) {
-  let current = { ...initial };
+  let current2 = { ...initial };
   let rev = 0;
   const listeners = /* @__PURE__ */ new Set();
   return {
-    get: () => current,
+    get: () => current2,
     set: (partial) => {
       const changed = /* @__PURE__ */ new Set();
       for (const rawKey of Object.keys(partial)) {
         if (!(rawKey in partial)) continue;
         const incoming = partial[rawKey];
-        if (incoming === void 0 && !(rawKey in current)) continue;
-        if (!sameStateValue(current[rawKey], incoming)) {
+        if (incoming === void 0 && !(rawKey in current2)) continue;
+        if (!sameStateValue(current2[rawKey], incoming)) {
           changed.add(rawKey);
         }
       }
       if (changed.size === 0) return false;
-      current = { ...current, ...partial };
+      current2 = { ...current2, ...partial };
       rev += 1;
       for (const listener of [...listeners]) {
-        listener(current, changed);
+        listener(current2, changed);
       }
       return true;
     },
@@ -20304,8 +20357,8 @@ function createRovingFocus(context, options) {
   };
   const reconcile = () => {
     const next = resolveActiveStop();
-    const current = context.store.get()[options.stateKey] ?? null;
-    if (next !== current) {
+    const current2 = context.store.get()[options.stateKey] ?? null;
+    if (next !== current2) {
       if (remember) rememberedKey = next;
       setStopInStore(next);
     }
@@ -21010,8 +21063,8 @@ function createDisclosureRenderer(owner, env) {
     return renderPart;
   }
   const previous = layouts.get(owner);
-  const current = /* @__PURE__ */ new Map();
-  layouts.set(owner, current);
+  const current2 = /* @__PURE__ */ new Map();
+  layouts.set(owner, current2);
   const { space, motion } = env.tokens;
   return (options) => {
     const { part } = options;
@@ -21024,7 +21077,7 @@ function createDisclosureRenderer(owner, env) {
       height: prior?.height ?? (open && !prior ? void 0 : space.s0),
       closing: !open && (prior?.height ?? 0) > 0
     };
-    current.set(id, layout);
+    current2.set(id, layout);
     const frame2 = v_flex2().id(`${id}-slide`).w_full().flex_none().overflow_hidden();
     if (!open || layout.height !== void 0) {
       frame2.h(open ? layout.height ?? space.s0 : space.s0).transition("height", {
@@ -23895,13 +23948,13 @@ function computeTrendLinePath(points, domain, yDomain, plot, gaps) {
   const segments = [];
   const loners = [];
   const vertices = [];
-  let current = [];
+  let current2 = [];
   let edge = null;
   const flush = () => {
-    const only = current[0];
-    if (current.length >= 2) segments.push(current);
+    const only = current2[0];
+    if (current2.length >= 2) segments.push(current2);
     else if (only !== void 0) loners.push(only);
-    current = [];
+    current2 = [];
   };
   walkTrendLine(points, domain, gaps, {
     vertex: (x, y) => {
@@ -23909,10 +23962,10 @@ function computeTrendLinePath(points, domain, yDomain, plot, gaps) {
     },
     moveTo: (x, y) => {
       flush();
-      current = [[xScale(x), yScale(y)]];
+      current2 = [[xScale(x), yScale(y)]];
     },
     lineTo: (x, y) => {
-      current.push([xScale(x), yScale(y)]);
+      current2.push([xScale(x), yScale(y)]);
     },
     clipEnd: (x, y) => {
       edge = [xScale(x), yScale(y)];
@@ -23949,13 +24002,13 @@ function findNearestSorted(sorted, value) {
   if (below !== void 0 && value - below <= above - value) return below;
   return above;
 }
-function stepSorted(sorted, current, delta) {
+function stepSorted(sorted, current2, delta) {
   if (sorted.length === 0) return null;
   const step = Math.trunc(delta);
-  if (current === null) {
+  if (current2 === null) {
     return step >= 0 ? sorted[0] ?? null : sorted[sorted.length - 1] ?? null;
   }
-  const nearest = findNearestSorted(sorted, current);
+  const nearest = findNearestSorted(sorted, current2);
   const index = nearest === null ? 0 : sorted.indexOf(nearest);
   const next = clamp(index + step, 0, sorted.length - 1);
   return sorted[next] ?? null;
@@ -24894,11 +24947,11 @@ var areaChartPrimitive = definePrimitive({
       initialActiveCategoryIndex: chartIndex(initial, count)
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildAreaChartSlice(options);
     const count = slice.hasData ? slice.categoryCount : 0;
     const {
-      activeCategoryIndex: active = current.activeCategoryIndex,
+      activeCategoryIndex: active = current2.activeCategoryIndex,
       defaultActiveCategoryIndex: initial
     } = options;
     return {
@@ -25473,9 +25526,9 @@ function renderHostedInputEditor(options) {
         options.onFocusChange?.(true);
       },
       onBlur: () => {
-        const current = options.inputState ?? host.getInputState(address);
+        const current2 = options.inputState ?? host.getInputState(address);
         releaseHostTextFocus(host, address);
-        current?.blur();
+        current2?.blur();
         options.onFocusChange?.(false);
       }
     });
@@ -25543,9 +25596,9 @@ function renderHostedTextareaEditor(options) {
         options.onFocusChange?.(true);
       },
       onBlur: () => {
-        const current = options.textareaState ?? host.getTextareaState(address);
+        const current2 = options.textareaState ?? host.getTextareaState(address);
         releaseHostTextFocus(host, address);
-        current?.blur();
+        current2?.blur();
         options.onFocusChange?.(false);
       }
     });
@@ -25769,13 +25822,13 @@ function syncTextareaStateInEvent(state, options) {
 // src/lib/simian-herdr-ui/behaviors/text-entry.ts
 function initialTextEntryState(options) {
   const initial = clipToMaxLength(options.defaultValue ?? "", options.maxLength);
-  const current = options.value !== void 0 ? clipToMaxLength(options.value, options.maxLength) : initial;
+  const current2 = options.value !== void 0 ? clipToMaxLength(options.value, options.maxLength) : initial;
   const [selectionStart, selectionEnd] = clampTextSelection(
-    current.length,
-    options.defaultSelection ?? [current.length, current.length]
+    current2.length,
+    options.defaultSelection ?? [current2.length, current2.length]
   );
   return {
-    value: current,
+    value: current2,
     initialValue: initial,
     placeholder: options.placeholder ?? "",
     disabled: options.disabled === true,
@@ -26014,10 +26067,10 @@ function clampNumericValue(value, bounds) {
   const rounded = Math.round(out * factor) / factor;
   return Object.is(rounded, -0) ? 0 : rounded;
 }
-function stepNumericValue(current, deltaSteps, bounds) {
+function stepNumericValue(current2, deltaSteps, bounds) {
   const step = bounds?.step !== void 0 && Number.isFinite(bounds.step) && bounds.step > 0 ? bounds.step : 1;
-  const base = current !== null && Number.isFinite(current) ? current : bounds?.min !== void 0 && Number.isFinite(bounds.min) ? bounds.min : 0;
-  if (current === null) {
+  const base = current2 !== null && Number.isFinite(current2) ? current2 : bounds?.min !== void 0 && Number.isFinite(bounds.min) ? bounds.min : 0;
+  if (current2 === null) {
     return clampNumericValue(base, bounds);
   }
   return clampNumericValue(base + deltaSteps * step, bounds);
@@ -26226,10 +26279,10 @@ var autocompletePrimitive = definePrimitive({
         context.options().onSubmit?.(picked.value, { source: "suggestion", suggestion: picked });
         return true;
       }
-      const current = textEntry.getValue();
+      const current2 = textEntry.getValue();
       setHighlightedId(null);
       if (popup.isOpen()) popup.closePopup("close-press", source);
-      context.options().onSubmit?.(current, { source: "free-text" });
+      context.options().onSubmit?.(current2, { source: "free-text" });
       return true;
     };
     const syncPopupAfterEdit = (source) => {
@@ -26863,9 +26916,9 @@ function renderAvatar(context, options) {
     ]
   }) ?? div18().id(options.id);
 }
-function buildStoreState(options, current) {
+function buildStoreState(options, current2) {
   const src = options.src?.trim() || null;
-  const imageFailed = options.imageFailed ?? (current !== void 0 && src === current.src ? current.imageFailed : false);
+  const imageFailed = options.imageFailed ?? (current2 !== void 0 && src === current2.src ? current2.imageFailed : false);
   return {
     ...options,
     src,
@@ -27430,11 +27483,11 @@ var barChartPrimitive = definePrimitive({
       initialActiveCategoryIndex: chartIndex(initial, count)
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildBarChartSlice(options);
     const count = slice.hasData ? slice.categoryCount : 0;
     const {
-      activeCategoryIndex: active = current.activeCategoryIndex,
+      activeCategoryIndex: active = current2.activeCategoryIndex,
       defaultActiveCategoryIndex: initial
     } = options;
     return {
@@ -29000,14 +29053,14 @@ var calendarPrimitive = definePrimitive({
       state: projectDayState,
       attrs: (s, { props, api }) => {
         const selected = s.value === props.value;
-        const current = s.today !== null && s.today === props.value;
+        const current2 = s.today !== null && s.today === props.value;
         const disabled = api.isDateDisabled(props.value);
         return {
           tabindex: s.focusedDate === props.value && !s.disabled ? "0" : "-1",
           "aria-label": props.value,
           "aria-selected": selected ? "true" : "false",
           "data-date": props.value,
-          ...current ? { "aria-current": "date", "data-today": "" } : {},
+          ...current2 ? { "aria-current": "date", "data-today": "" } : {},
           ...selected ? { "data-selected": "" } : {},
           ...!props.inCurrentMonth ? { "data-muted": "", "data-outside-month": "" } : {},
           ...disabled ? { "aria-disabled": "true", "data-disabled": "" } : {},
@@ -29174,16 +29227,16 @@ function projectRootState(s) {
 }
 function projectDayState(s, ctx) {
   const iso = ctx.props.value;
-  const current = s.today !== null && s.today === iso;
+  const current2 = s.today !== null && s.today === iso;
   return {
     iso,
     selected: s.value === iso,
-    current,
+    current: current2,
     muted: !ctx.props.inCurrentMonth,
     disabled: ctx.api.isDateDisabled(iso),
     readOnly: s.readOnly,
     focused: s.focusedKey === iso,
-    highlighted: current
+    highlighted: current2
   };
 }
 function toGridKeyEvent(ev, cx) {
@@ -32286,12 +32339,12 @@ var sliderPrimitive = definePrimitive({
     };
   },
   controlled: ["value"],
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const base = buildSliderSlice(options);
     return {
       ...base,
-      dragOffset: base.disabled || base.readOnly ? null : current.dragOffset,
-      value: clampNumber(options.value ?? current.value, base.min, base.max),
+      dragOffset: base.disabled || base.readOnly ? null : current2.dragOffset,
+      value: clampNumber(options.value ?? current2.value, base.min, base.max),
       ...options.defaultValue !== void 0 ? { initialValue: clampNumber(options.defaultValue, base.min, base.max) } : {}
     };
   },
@@ -39260,8 +39313,8 @@ var flowGraphPrimitive = definePrimitive({
       if (nodeId !== null && !curNodes.some((n) => n.id === nodeId)) {
         return false;
       }
-      const current = latestSelectedNodeId();
-      if (current === nodeId) return false;
+      const current2 = latestSelectedNodeId();
+      if (current2 === nodeId) return false;
       const envelope = createChangeDetails(
         details?.reason ?? "node-select",
         details?.source ?? "pointer"
@@ -39280,8 +39333,8 @@ var flowGraphPrimitive = definePrimitive({
       if (s.disabled) return false;
       const curNodes = change.latest("nodes");
       if (curNodes.length === 0) return false;
-      const current = latestSelectedNodeId();
-      const idx = current !== null ? curNodes.findIndex((n) => n.id === current) : -1;
+      const current2 = latestSelectedNodeId();
+      const idx = current2 !== null ? curNodes.findIndex((n) => n.id === current2) : -1;
       const nextIdx = idx === -1 ? delta === 1 ? 0 : curNodes.length - 1 : (idx + delta + curNodes.length) % curNodes.length;
       const target = curNodes[nextIdx];
       return target !== void 0 ? selectNode(target.id, details) : false;
@@ -44332,14 +44385,14 @@ function computeDefaultCrop(imageSize, minCropSize, clampOpts) {
     clampOpts
   );
 }
-function recenterClampedCrop(current, targetW, targetH, imageSize, clampOpts) {
+function recenterClampedCrop(current2, targetW, targetH, imageSize, clampOpts) {
   const sized = clampCropRect(
     { x: 0, y: 0, width: targetW, height: targetH },
     imageSize,
     clampOpts
   );
-  const centerX = current.x + current.width / 2;
-  const centerY = current.y + current.height / 2;
+  const centerX = current2.x + current2.width / 2;
+  const centerY = current2.y + current2.height / 2;
   return clampCropRect(
     {
       x: centerX - sized.width / 2,
@@ -44431,8 +44484,8 @@ var imageCropperPrimitive = definePrimitive({
       const s = ctx.store.get();
       if (s.disabled || s.readOnly) return false;
       const clamped = clampCropRect(candidate, getImageSize(), getClampOptions());
-      const current = change.latest("crop");
-      if (sameCropRect(current, clamped)) return false;
+      const current2 = change.latest("crop");
+      if (sameCropRect(current2, clamped)) return false;
       const ok = change("crop", clamped, {
         reason: details?.reason ?? "imperative",
         source: details?.source
@@ -44445,8 +44498,8 @@ var imageCropperPrimitive = definePrimitive({
     const nudge = (deltaX, deltaY, details) => {
       const s = ctx.store.get();
       if (s.disabled || s.readOnly) return false;
-      const current = change.latest("crop");
-      const next = nudgeCropRect(current, deltaX, deltaY, getImageSize(), getClampOptions());
+      const current2 = change.latest("crop");
+      const next = nudgeCropRect(current2, deltaX, deltaY, getImageSize(), getClampOptions());
       return commitCrop(next, {
         reason: details?.reason ?? "step-key",
         source: details?.source
@@ -44455,25 +44508,25 @@ var imageCropperPrimitive = definePrimitive({
     const resizeBy = (deltaW, deltaH, symmetric = false, details) => {
       const s = ctx.store.get();
       if (s.disabled || s.readOnly) return false;
-      const current = change.latest("crop");
+      const current2 = change.latest("crop");
       const imageSize = getImageSize();
       const clampOpts = getClampOptions();
       const ratio = clampOpts.aspectRatio ?? null;
-      let targetW = current.width + deltaW;
-      let targetH = current.height + deltaH;
+      let targetW = current2.width + deltaW;
+      let targetH = current2.height + deltaH;
       if (ratio !== null) {
         if (deltaW !== 0) {
-          targetW = current.width + deltaW;
+          targetW = current2.width + deltaW;
           targetH = targetW / ratio;
         } else if (deltaH !== 0) {
-          targetH = current.height + deltaH;
+          targetH = current2.height + deltaH;
           targetW = targetH * ratio;
         } else {
           return false;
         }
       }
-      const next = symmetric ? recenterClampedCrop(current, targetW, targetH, imageSize, clampOpts) : clampCropRect(
-        { x: current.x, y: current.y, width: targetW, height: targetH },
+      const next = symmetric ? recenterClampedCrop(current2, targetW, targetH, imageSize, clampOpts) : clampCropRect(
+        { x: current2.x, y: current2.y, width: targetW, height: targetH },
         imageSize,
         clampOpts
       );
@@ -44516,9 +44569,9 @@ var imageCropperPrimitive = definePrimitive({
     const accept = () => {
       const s = ctx.store.get();
       if (s.disabled || s.readOnly) return false;
-      const current = change.latest("crop");
-      ctx.store.set({ acceptedCrop: current });
-      ctx.options().onAccept?.(current);
+      const current2 = change.latest("crop");
+      ctx.store.set({ acceptedCrop: current2 });
+      ctx.options().onAccept?.(current2);
       return true;
     };
     const reset = () => {
@@ -45805,9 +45858,9 @@ function stepForward(track, cursor, here) {
   return next;
 }
 function nextStretch(track, x, here) {
-  const current = here?.kind === "stretch" ? here.stretch : null;
-  const id = current?.id ?? null;
-  const from = Math.max(x + 1, current === null ? 0 : columnOf(track, current.toMs));
+  const current2 = here?.kind === "stretch" ? here.stretch : null;
+  const id = current2?.id ?? null;
+  const from = Math.max(x + 1, current2 === null ? 0 : columnOf(track, current2.toMs));
   for (let column = from; column <= lastColumn(track); column += 1) {
     const stretch = columnStretch(track, column);
     if (stretch !== null && stretch.id !== id) {
@@ -46157,12 +46210,12 @@ var laneChartPrimitive = definePrimitive({
     isKeyReading: false,
     firstLane: options.laneIds[0] ?? null
   }),
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const isGone = (id) => id !== null && !options.laneIds.includes(id);
     return {
       firstLane: options.laneIds[0] ?? null,
-      ...isGone(current.focusedKey) ? { focusedKey: null } : {},
-      ...isGone(current.readingLane) ? { readingLane: null, cursor: null } : {}
+      ...isGone(current2.focusedKey) ? { focusedKey: null } : {},
+      ...isGone(current2.readingLane) ? { readingLane: null, cursor: null } : {}
     };
   },
   api: (context) => {
@@ -46761,11 +46814,11 @@ var lineChartPrimitive = definePrimitive({
       initialActiveCategoryIndex: chartIndex(initial, count)
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildLineChartSlice(options);
     const count = slice.hasData ? slice.categoryCount : 0;
     const {
-      activeCategoryIndex: active = current.activeCategoryIndex,
+      activeCategoryIndex: active = current2.activeCategoryIndex,
       defaultActiveCategoryIndex: initial
     } = options;
     return {
@@ -49867,9 +49920,9 @@ var momentRowsPrimitive = definePrimitive({
     ...buildSlice(options),
     activeX: options.activeX ?? null
   }),
-  sync: (options, current) => ({
+  sync: (options, current2) => ({
     ...buildSlice(options),
-    activeX: options.activeX === void 0 ? current.activeX : options.activeX
+    activeX: options.activeX === void 0 ? current2.activeX : options.activeX
   }),
   api: (context) => {
     const keepPlot = createChartMemo();
@@ -51532,13 +51585,13 @@ import { div as div77 } from "gpui-kit";
 var PAGINATION_KEYS = ["ArrowLeft", "ArrowRight", "Home", "End"];
 function computePaginationItems(page, totalPages, siblingCount = 1, boundaryCount = 1) {
   const total = normalizeTotalPages(totalPages);
-  const current = clampPage(page, total);
+  const current2 = clampPage(page, total);
   const siblings = Math.max(0, Math.round(siblingCount));
   const boundaries = Math.max(1, Math.round(boundaryCount));
   const wanted = /* @__PURE__ */ new Set();
   for (let p = 1; p <= Math.min(boundaries, total); p += 1) wanted.add(p);
   for (let p = Math.max(1, total - boundaries + 1); p <= total; p += 1) wanted.add(p);
-  for (let p = Math.max(1, current - siblings); p <= Math.min(total, current + siblings); p += 1) {
+  for (let p = Math.max(1, current2 - siblings); p <= Math.min(total, current2 + siblings); p += 1) {
     wanted.add(p);
   }
   const sorted = [...wanted].sort((a, b) => a - b);
@@ -52797,11 +52850,11 @@ var pieChartPrimitive = definePrimitive({
       initialActiveSliceIndex: chartIndex(initial, count)
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildPieChartSlice(options);
     const count = slice.hasData ? slice.sliceCount : 0;
     const {
-      activeSliceIndex: active = current.activeSliceIndex,
+      activeSliceIndex: active = current2.activeSliceIndex,
       defaultActiveSliceIndex: initial
     } = options;
     return {
@@ -54712,13 +54765,13 @@ function renderSettingControl(context, env, instance, s, setting, controlId, dra
       });
     }
     case "choice": {
-      const current = String(draft);
+      const current2 = String(draft);
       const presentation = setting.presentation ?? (setting.options.length <= 4 ? "segmented" : "select");
       if (presentation === "select") {
         return renderSelect(context, {
           id: controlId,
           options: setting.options.map((opt) => ({ value: opt.value, label: opt.label })),
-          value: current,
+          value: current2,
           disabled: s.disabled,
           readOnly: s.readOnly,
           ariaLabel: setting.label,
@@ -54732,7 +54785,7 @@ function renderSettingControl(context, env, instance, s, setting, controlId, dra
       }
       const segOpts = {
         id: controlId,
-        defaultValue: current,
+        defaultValue: current2,
         disabled: s.disabled,
         readOnly: s.readOnly,
         ariaLabel: setting.label,
@@ -54741,8 +54794,8 @@ function renderSettingControl(context, env, instance, s, setting, controlId, dra
         }
       };
       const segInst = env.host ? env.host.use(segmentedControlPrimitive, segOpts) : segmentedControlPrimitive.create(segOpts);
-      if (segInst.getState().value !== current) {
-        segInst.store.set({ value: current });
+      if (segInst.getState().value !== current2) {
+        segInst.store.set({ value: current2 });
       }
       return renderSegmentedControl(context, {
         ...segOpts,
@@ -55251,10 +55304,10 @@ var radarChartPrimitive = definePrimitive({
       initialActiveAxisIndex: chartIndex(initial, count)
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildRadarChartSlice(options);
     const count = slice.hasData ? slice.axisCount : 0;
-    const { activeAxisIndex: active = current.activeAxisIndex, defaultActiveAxisIndex: initial } = options;
+    const { activeAxisIndex: active = current2.activeAxisIndex, defaultActiveAxisIndex: initial } = options;
     return {
       ...slice,
       activeAxisIndex: chartIndex(active, count),
@@ -55766,10 +55819,10 @@ var radialChartPrimitive = definePrimitive({
       initialActiveRingIndex: chartIndex(initial, count)
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildRadialChartSlice(options);
     const count = slice.hasData ? slice.ringCount : 0;
-    const { activeRingIndex: active = current.activeRingIndex, defaultActiveRingIndex: initial } = options;
+    const { activeRingIndex: active = current2.activeRingIndex, defaultActiveRingIndex: initial } = options;
     return {
       ...slice,
       activeRingIndex: chartIndex(active, count),
@@ -56677,9 +56730,9 @@ var rangeStripPrimitive = definePrimitive({
     const start = options.value ?? options.defaultValue ?? slice.max;
     return { ...slice, value: within(start, slice), held: null };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildSlice2(options);
-    return { ...slice, value: within(options.value ?? current.value, slice) };
+    return { ...slice, value: within(options.value ?? current2.value, slice) };
   },
   api: (context) => {
     const change = createChange(context);
@@ -65670,9 +65723,9 @@ var toolbarPrimitive = definePrimitive({
       }
     );
     const setPressed = (itemId, next, details) => {
-      const current = change.latest("pressedIds");
-      if (current.includes(itemId) === next) return false;
-      const updated = next ? [...current, itemId] : current.filter((id) => id !== itemId);
+      const current2 = change.latest("pressedIds");
+      if (current2.includes(itemId) === next) return false;
+      const updated = next ? [...current2, itemId] : current2.filter((id) => id !== itemId);
       return change("pressedIds", updated, details);
     };
     const togglePressed = (itemId, details) => setPressed(itemId, !change.latest("pressedIds").includes(itemId), details);
@@ -66425,7 +66478,7 @@ function findTreeAncestry(roots, targetId) {
 function resolveTreeKeyAction(visibleNodes, focusedId, key) {
   const enabled = visibleNodes.filter((n) => !n.disabled);
   if (enabled.length === 0) return { kind: "none" };
-  const current = visibleNodes.find((n) => n.id === focusedId);
+  const current2 = visibleNodes.find((n) => n.id === focusedId);
   const enabledIdx = enabled.findIndex((n) => n.id === focusedId);
   if (key === "ArrowDown") {
     const next = enabled[enabledIdx === -1 ? 0 : Math.min(enabled.length - 1, enabledIdx + 1)];
@@ -66443,21 +66496,21 @@ function resolveTreeKeyAction(visibleNodes, focusedId, key) {
     const last = enabled[enabled.length - 1];
     return last !== void 0 ? { kind: "focus", id: last.id } : { kind: "none" };
   }
-  if (current === void 0 || current.disabled) {
+  if (current2 === void 0 || current2.disabled) {
     return { kind: "none" };
   }
   if (key === "ArrowRight") {
-    if (!current.isBranch) return { kind: "none" };
-    if (!current.isExpanded) return { kind: "expand", id: current.id };
-    const firstChild = enabled.find((n) => n.parentId === current.id);
+    if (!current2.isBranch) return { kind: "none" };
+    if (!current2.isExpanded) return { kind: "expand", id: current2.id };
+    const firstChild = enabled.find((n) => n.parentId === current2.id);
     return firstChild !== void 0 ? { kind: "focus", id: firstChild.id } : { kind: "none" };
   }
   if (key === "ArrowLeft") {
-    if (current.isBranch && current.isExpanded) {
-      return { kind: "collapse", id: current.id };
+    if (current2.isBranch && current2.isExpanded) {
+      return { kind: "collapse", id: current2.id };
     }
-    if (current.parentId !== null) {
-      const parent = enabled.find((n) => n.id === current.parentId);
+    if (current2.parentId !== null) {
+      const parent = enabled.find((n) => n.id === current2.parentId);
       if (parent !== void 0) {
         return { kind: "focus", id: parent.id };
       }
@@ -66465,7 +66518,7 @@ function resolveTreeKeyAction(visibleNodes, focusedId, key) {
     return { kind: "none" };
   }
   if (key === "Enter" || key === "Space") {
-    return { kind: "select", id: current.id };
+    return { kind: "select", id: current2.id };
   }
   return { kind: "none" };
 }
@@ -68432,15 +68485,15 @@ var trendChartPrimitive = definePrimitive({
       focusedKey: null
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const slice = buildTrendSlice(options);
-    const known = options.lines.some((line) => line.id === current.nearLine);
-    const activeX = options.activeX === void 0 ? current.activeX : options.activeX;
+    const known = options.lines.some((line) => line.id === current2.nearLine);
+    const activeX = options.activeX === void 0 ? current2.activeX : options.activeX;
     return {
       ...slice,
       activeX: slice.hasData ? activeX : null,
-      held: slice.hasData && current.held,
-      nearLine: known ? current.nearLine : null
+      held: slice.hasData && current2.held,
+      nearLine: known ? current2.nearLine : null
     };
   },
   api: (context) => {
@@ -69777,16 +69830,16 @@ var viewportPrimitive = definePrimitive({
       drag: null
     };
   },
-  sync: (options, current) => {
+  sync: (options, current2) => {
     const base = buildViewportSlice(options);
     const limits = { minZoom: base.minZoom, maxZoom: base.maxZoom };
-    const incomingTransform = options.transform !== void 0 ? sanitizeTransform(options.transform, limits) : sanitizeTransform(current.transform, limits);
-    const nextTransform = transformsEqual(current.transform, incomingTransform) ? current.transform : incomingTransform;
+    const incomingTransform = options.transform !== void 0 ? sanitizeTransform(options.transform, limits) : sanitizeTransform(current2.transform, limits);
+    const nextTransform = transformsEqual(current2.transform, incomingTransform) ? current2.transform : incomingTransform;
     return {
       ...base,
       transform: nextTransform,
-      selectedItemId: options.selectedItemId !== void 0 ? options.selectedItemId : current.selectedItemId,
-      drag: base.disabled ? null : current.drag
+      selectedItemId: options.selectedItemId !== void 0 ? options.selectedItemId : current2.selectedItemId,
+      drag: base.disabled ? null : current2.drag
     };
   },
   api: (context) => {
@@ -78822,13 +78875,14 @@ function renderNoMatchesState(params) {
 // src/mods/simian-space/runtime/components-controller.ts
 var SCROLL_SYNC_DELAY_MS = 16;
 var ComponentsController = class {
-  host = createKitHost();
+  host;
   tokens = simianSpaceTokens();
   scrollTracker = createScrollAnchorTracker();
   scrollHandle = null;
   scrollFollowUpTask = null;
   entries;
   constructor(needs) {
+    this.host = createKitHost(needs?.drawing);
     this.entries = needs ? withSpaceCatalogue(KIT_CATALOGUE, needs.worlds, needs.meter) : KIT_CATALOGUE;
   }
   init() {

@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test';
 import type { RecordedNode } from '../../../mods/simian-space/kit-standin.ts';
+import { cutShort } from '../cut-short.ts';
 import { makeFakeContext, mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
 
+const { CutRender } = await import('../../../../src/lib/simian-herdr-ui/adapter/cut-render.ts');
 const { createKitHost } = await import('../../../../src/lib/simian-herdr-ui/adapter/host.ts');
 const { KIT_CATALOGUE } = await import('../../../../src/lib/simian-herdr-ui/catalogue.ts');
 const { findAllNodes, findNodeById, readLastCallArg } = await import(
@@ -24,6 +26,7 @@ const PRESS = {
 /** As Herdr does it: one handle has the keys, and a frame takes them from a handle nothing ties. */
 function stage() {
   const host = createKitHost();
+  const cutRender = new CutRender();
   let holder: object | null = null;
   let sleepers: (() => void)[] = [];
   const handle = () => {
@@ -46,8 +49,16 @@ function stage() {
     },
     sleep: () => new Promise<void>((resolve) => sleepers.push(resolve)),
   };
+  let shown: readonly unknown[] = [];
   const paint = (tied: readonly unknown[]) => {
+    shown = tied;
     if (holder !== page && !tied.includes(holder)) holder = null;
+  };
+  const build = (addresses: readonly string[], register?: () => void) => {
+    host.beginTabOrderPass();
+    for (const address of addresses) host.registerTabStop({ address });
+    register?.();
+    for (const address of addresses) host.settleFocusSync(address);
   };
   return {
     host,
@@ -59,12 +70,22 @@ function stage() {
     },
     /** A frame that the kit does not draw for. */
     paint,
-    draw: (addresses: readonly string[]) => {
-      host.beginTabOrderPass();
-      for (const address of addresses) host.registerTabStop({ address });
-      for (const address of addresses) host.settleFocusSync(address);
+    draw: (addresses: readonly string[], register?: () => void) => {
+      cutRender.draw(() => build(addresses, register));
       paint(addresses.map((address) => host.getFocusHandle(address)));
     },
+    /** The parts are built, and then Herdr ends the render; the drawing before it stays. */
+    cut: (addresses: readonly string[], register?: () => void) => {
+      cutShort((hold) =>
+        cutRender.draw(() => {
+          build(addresses, register);
+          hold();
+        }),
+      );
+      paint(shown);
+    },
+    /** A view that draws without counting. */
+    settle: (address: string) => cutRender.draw(() => host.settleFocusSync(address)),
     /** The sync looks again, until it has come to its next wait. */
     look: async () => {
       const waiting = sleepers;
@@ -191,7 +212,7 @@ test('a press elsewhere keeps the keys once the pressed part was drawn', async (
 test('a host that never counts its drawings does not take the keys back later either', async () => {
   const at = stage();
   at.press('chart:plot');
-  at.host.settleFocusSync('chart:plot');
+  at.settle('chart:plot');
   await at.look();
   at.page.focus();
   for (let wait = 0; wait < 30; wait += 1) await at.look();
@@ -224,4 +245,191 @@ test('a pressed part that is gone at the next drawing is no longer waited for', 
   at.draw([]);
   expect(at.host.isFocusSyncPending()).toBe(false);
   expect(at.host.focusedPartAddress()).toBeNull();
+});
+
+/** A popup that stands open with the keys in it, opened by a press on its trigger. */
+async function openPopup() {
+  const at = stage();
+  at.draw(['menu:trigger']);
+  at.press('menu:trigger');
+  const isOpen = () => at.host.registerModalLayer({ id: 'menu', addresses: ['menu:item'] });
+  const both = ['menu:trigger', 'menu:item'];
+  at.draw(both, isOpen);
+  await at.look();
+  return { at, both, isOpen };
+}
+
+test('a popup that opens or closes does not take the keys back from a press elsewhere', async () => {
+  const opened = await openPopup();
+  expect(opened.at.host.focusedPartAddress()).toBe('menu:item');
+  opened.at.draw(opened.both, opened.isOpen);
+  opened.at.page.focus();
+  for (let i = 0; i < 3; i += 1) await opened.at.look();
+  expect(opened.at.keys()).toBe('page');
+
+  const { at, both, isOpen } = await openPopup();
+  at.draw(both, isOpen);
+  await at.look();
+  expect(at.keys()).toBe('part');
+  at.host.releaseModalLayer('menu');
+  at.host.scheduleFocusSync(at.cx as never);
+  at.draw(['menu:trigger']);
+  await at.look();
+  expect(at.host.focusedPartAddress()).toBe('menu:trigger');
+  // The trigger was on the screen all the time, so its next drawing need not come first.
+  at.page.focus();
+  for (let i = 0; i < 3; i += 1) {
+    at.draw(['menu:trigger']);
+    await at.look();
+  }
+  expect(at.keys()).toBe('page');
+});
+
+test('a part that the next frame does not draw yet still gets the keys', async () => {
+  const { at, both, isOpen } = await openPopup();
+  // Nothing ties the item in this frame, so Herdr takes the keys from it.
+  at.draw(['menu:trigger'], isOpen);
+  expect(at.keys()).toBe('nobody');
+  await at.look();
+  expect(at.keys()).toBe('part');
+  at.draw(both, isOpen);
+  expect(at.host.focusedPartAddress()).toBe('menu:item');
+});
+
+test('a popup that lost the keys in a frame before its drawing gets them back with it', async () => {
+  const { at, both, isOpen } = await openPopup();
+  at.paint([]);
+  expect(at.keys()).toBe('nobody');
+  at.draw(both, isOpen);
+  await at.look();
+  expect(at.keys()).toBe('part');
+});
+
+test('a press after a popup was closed from outside is settled by its first drawing', async () => {
+  const { at, both, isOpen } = await openPopup();
+  at.draw(both, isOpen);
+  await at.look();
+  at.host.releaseModalLayer('menu', false);
+  at.draw(['menu:trigger', 'rows:plot']);
+  at.press('rows:plot');
+  at.draw(['menu:trigger', 'rows:plot']);
+  at.page.focus();
+  for (let i = 0; i < 3; i += 1) await at.look();
+  expect(at.keys()).toBe('page');
+});
+
+// Herdr goes on showing the last finished drawing. A part that this one tied keeps the keys through a
+// cut; a new one loses them, and no later drawing gives them back.
+test('a popup gets the keys again when Herdr cuts its first drawing with them', async () => {
+  const first = await openPopup();
+  first.at.cut(first.both, first.isOpen);
+  expect(first.at.keys()).toBe('nobody');
+  await first.at.look();
+  expect(first.at.keys()).toBe('part');
+
+  const { at, both, isOpen } = await openPopup();
+  at.cut(both, isOpen);
+  at.draw(both, isOpen);
+  expect(at.keys()).toBe('nobody');
+  await at.look();
+  expect(at.host.focusedPartAddress()).toBe('menu:item');
+});
+
+test('a pressed part gets the keys again when Herdr cuts its first drawing', async () => {
+  const at = stage();
+  at.draw(['rows:plot']);
+  at.press('rows:plot');
+  at.cut(['rows:plot']);
+  expect(at.keys()).toBe('nobody');
+  for (let frame = 0; frame < 3; frame += 1) {
+    await at.look();
+    at.draw(['rows:plot']);
+  }
+  expect(at.keys()).toBe('part');
+});
+
+/** A popup that gives the keys back to its trigger as it closes, like a dialog and a drawer. */
+async function closePopup() {
+  const { at, both, isOpen } = await openPopup();
+  at.draw(both, isOpen);
+  await at.look();
+  at.host.focusPart('menu:trigger');
+  at.host.releaseModalLayer('menu');
+  at.host.scheduleFocusSync(at.cx as never);
+  expect(at.host.focusedPartAddress()).toBe('menu:trigger');
+  return at;
+}
+
+test('a press elsewhere right after a popup has closed keeps the keys', async () => {
+  const before = await closePopup();
+  before.page.focus();
+  before.draw(['menu:trigger']);
+  for (let i = 0; i < 3; i += 1) await before.look();
+  expect(before.keys()).toBe('page');
+
+  const after = await closePopup();
+  after.draw(['menu:trigger']);
+  after.page.focus();
+  for (let i = 0; i < 3; i += 1) await after.look();
+  expect(after.keys()).toBe('page');
+
+  const cut = await closePopup();
+  cut.cut(['menu:trigger']);
+  expect(cut.host.focusedPartAddress()).toBe('menu:trigger');
+  cut.page.focus();
+  for (let i = 0; i < 3; i += 1) await cut.look();
+  expect(cut.keys()).toBe('page');
+});
+
+test('a popup that closes gives the keys back to a text field that had opened it', async () => {
+  const at = stage();
+  let given = 0;
+  const field = () =>
+    at.host.registerTabStop({
+      address: 'field:input',
+      isTextEditor: true,
+      onFocus: () => {
+        given += 1;
+      },
+    });
+  at.draw([], field);
+  at.host.focusEditorPart('field:input');
+  at.host.scheduleFocusSync(at.cx as never);
+  const open = () => {
+    field();
+    at.host.registerModalLayer({ id: 'menu', addresses: ['menu:item'] });
+  };
+  at.draw(['menu:item'], open);
+  await at.look();
+  at.draw(['menu:item'], open);
+  await at.look();
+  expect(at.host.focusedPartAddress()).toBe('menu:item');
+  expect(given).toBe(0);
+
+  at.host.focusPart('field:input');
+  at.host.releaseModalLayer('menu');
+  at.host.scheduleFocusSync(at.cx as never);
+  at.draw([], field);
+  await at.look();
+  expect(given).toBe(1);
+});
+
+test('a press into a text field settles the part pressed before it', async () => {
+  const at = stage();
+  at.draw(['rows:plot']);
+  at.press('rows:plot');
+  at.draw(['rows:plot']);
+  let given = 0;
+  const field = () =>
+    at.host.registerTabStop({
+      address: 'field:input',
+      isTextEditor: true,
+      onFocus: () => {
+        given += 1;
+      },
+    });
+  at.host.focusEditorPart('field:input');
+  at.draw(['rows:plot'], field);
+  for (let i = 0; i < 3; i += 1) await at.look();
+  expect(given).toBe(0);
 });
