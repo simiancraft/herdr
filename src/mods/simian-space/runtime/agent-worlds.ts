@@ -5,6 +5,7 @@ import { type AgentIdentity, agentIdentity, agentWorldFor } from '../model/body/
 import { pictureSize, smallerPicture } from '../model/body/picture-size.ts';
 import type { SvgPlanetSizePx } from '../model/body/svg-planet-adapter.ts';
 import type { InSight } from '../model/in-sight.ts';
+import { remembered } from '../model/remembered.ts';
 import type { Body } from '../model/types.ts';
 
 import { AgentTurning } from './agent-turning.ts';
@@ -25,9 +26,7 @@ export class AgentWorlds {
   private loading = false;
   private closed = false;
 
-  identity(body: Body) {
-    return agentIdentity(body, this.roster ?? []);
-  }
+  identity = identityFrom([]);
 
   // Geometry, palette, and the asset hash depend on the model and cloud
   // level. Keep one definition per variant in the current snapshot only.
@@ -86,19 +85,11 @@ export class AgentWorlds {
     const identity = this.identity(body);
     const share = contextShare(body);
     const size = body.role === 'moon' && !selected ? 32 : pictureSize(drawn);
-    const key = JSON.stringify([
-      identity.provider,
-      identity.model,
-      share === null ? null : Math.round(8 * share),
-      size,
-    ]);
-    const fallbackKey = JSON.stringify([
-      identity.provider,
-      identity.model,
-      share === null ? null : Math.round(8 * share),
-      smallerPicture(size),
-    ]);
-    const path = this.paths.get(key) ?? this.paths.get(fallbackKey);
+    const level = share === null ? null : Math.round(8 * share);
+    const keyAt = (px: SvgPlanetSizePx) =>
+      JSON.stringify([identity.provider, identity.model, level, px]);
+    const key = keyAt(size);
+    const path = this.paths.get(key) ?? this.paths.get(keyAt(smallerPicture(size)));
     if (!this.paths.has(key) && this.roster && !this.closed)
       this.pending.set(key, { identity, share, size });
     const motion = visible
@@ -124,6 +115,7 @@ export class AgentWorlds {
       try {
         if (!this.roster) {
           this.roster = await readAgentRoster().catch(() => []);
+          this.identity = identityFrom(this.roster);
           if (!this.closed) task.notify();
         }
         for (const [key, { identity, share, size }] of this.pending) {
@@ -159,6 +151,11 @@ export class AgentWorlds {
     this.turning.close();
     this.pending.clear();
   }
+}
+
+/** A drawing asks for each agent several times. */
+function identityFrom(roster: readonly AgentIdentity[]) {
+  return remembered((body: Body) => agentIdentity(body, roster));
 }
 
 function contextShare({ contextUsed: used, contextCapacity: capacity }: Body) {

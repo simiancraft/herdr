@@ -39489,9 +39489,7 @@ var AgentWorlds = class {
   roster = null;
   loading = false;
   closed = false;
-  identity(body) {
-    return agentIdentity(body, this.roster ?? []);
-  }
+  identity = identityFrom([]);
   // Geometry, palette, and the asset hash depend on the model and cloud
   // level. Keep one definition per variant in the current snapshot only.
   definitions = /* @__PURE__ */ new Map();
@@ -39533,19 +39531,10 @@ var AgentWorlds = class {
     const identity2 = this.identity(body);
     const share = contextShare2(body);
     const size2 = body.role === "moon" && !selected ? 32 : pictureSize(drawn);
-    const key = JSON.stringify([
-      identity2.provider,
-      identity2.model,
-      share === null ? null : Math.round(8 * share),
-      size2
-    ]);
-    const fallbackKey = JSON.stringify([
-      identity2.provider,
-      identity2.model,
-      share === null ? null : Math.round(8 * share),
-      smallerPicture(size2)
-    ]);
-    const path = this.paths.get(key) ?? this.paths.get(fallbackKey);
+    const level = share === null ? null : Math.round(8 * share);
+    const keyAt = (px) => JSON.stringify([identity2.provider, identity2.model, level, px]);
+    const key = keyAt(size2);
+    const path = this.paths.get(key) ?? this.paths.get(keyAt(smallerPicture(size2)));
     if (!this.paths.has(key) && this.roster && !this.closed)
       this.pending.set(key, { identity: identity2, share, size: size2 });
     const motion = visible2 ? this.turning.demand(
@@ -39568,6 +39557,7 @@ var AgentWorlds = class {
       try {
         if (!this.roster) {
           this.roster = await readAgentRoster().catch(() => []);
+          this.identity = identityFrom(this.roster);
           if (!this.closed) task.notify();
         }
         for (const [key, { identity: identity2, share, size: size2 }] of this.pending) {
@@ -39603,6 +39593,9 @@ var AgentWorlds = class {
     this.pending.clear();
   }
 };
+function identityFrom(roster) {
+  return remembered((body) => agentIdentity(body, roster));
+}
 function contextShare2({ contextUsed: used, contextCapacity: capacity }) {
   return used !== null && used >= 0 && capacity !== null && capacity > 0 ? Math.min(1, used / capacity) : null;
 }
@@ -77548,7 +77541,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "252fe5efe70ff632" : "source";
+var BUILD_MARK = true ? "4062828dd6a7c5a9" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
