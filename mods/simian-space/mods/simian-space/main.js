@@ -67543,8 +67543,8 @@ function renderFactoryLooksEditor(params) {
     })
   );
   const pictureHeading = h_flex98().w_full().flex_wrap().items_center().justify_between().gap(SPACE.s8).child(
-    div137().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
-      look.picture.kind === "file" ? "Picture · Own picture (PNG, JPEG, WebP, or SVG up to 8 MB and 4096 px)" : `Picture · Sky ${look.picture.slot + 1}${look.hasCustomPicture ? "" : " (Default)"}`
+    div137().max_w_full().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
+      look.picture.kind === "file" ? "Picture · Own picture (up to 8 MB, an SVG up to 4 MB, and 4096 px)" : `Picture · Sky ${look.picture.slot + 1}${look.hasCustomPicture ? "" : " (Default)"}`
     )
   ).child(
     button2(t, {
@@ -67554,7 +67554,7 @@ function renderFactoryLooksEditor(params) {
       size: "sm",
       tone: "default",
       disabled: demoMode || busy,
-      tooltip: demoMode ? "Switch to Live to use your own picture" : "Choose a PNG, JPEG, WebP, or SVG picture up to 8 MB and 4096 px",
+      tooltip: demoMode ? "Switch to Live to use your own picture" : "Choose a PNG, JPEG, or WebP picture up to 8 MB, or an SVG up to 4 MB, at most 4096 px",
       onClick: (cx) => controller.pickOwnPicture(mode, factoryId, cx)
     })
   );
@@ -77840,7 +77840,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "25107a1e1e33ed9c" : "source";
+var BUILD_MARK = true ? "d616bf44ebdf4197" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -84805,7 +84805,9 @@ function base64Bytes(text3) {
 
 // src/mods/simian-space/model/factory/picture-header.ts
 var MAX_FACTORY_PICTURE_BYTES = 8 * 1024 * 1024;
+var MAX_FACTORY_SVG_BYTES = 4 * 1024 * 1024;
 var MAX_FACTORY_PICTURE_SIDE_PX = 4096;
+var HASHED_AT_ONCE = 512 * 1024;
 function inspectFactoryPictureBytes(bytes) {
   if (bytes.byteLength === 0) {
     return { ok: false, message: "The chosen picture file is empty." };
@@ -84832,10 +84834,12 @@ function inspectFactoryPictureBytes(bytes) {
   }
   return parsed;
 }
-function hashPictureContentHex(bytes) {
+async function hashPictureContentHex(bytes, rest) {
   let hash2 = 2166136261;
-  for (let i = 0; i < bytes.byteLength; i += 1) {
-    hash2 = Math.imul(hash2 ^ (bytes[i] ?? 0), 16777619);
+  for (let start = 0; start < bytes.byteLength; start += HASHED_AT_ONCE) {
+    await rest();
+    const end = Math.min(bytes.byteLength, start + HASHED_AT_ONCE);
+    for (let i = start; i < end; i += 1) hash2 = Math.imul(hash2 ^ (bytes[i] ?? 0), 16777619);
   }
   return ((hash2 ^ hash2 >>> 16) >>> 0).toString(16).padStart(8, "0");
 }
@@ -84937,6 +84941,9 @@ function inspectSvg(bytes) {
   const stripped = head.replace(/^\uFEFF/, "").replace(/^(?:\s|<!--[\s\S]*?-->|<\?xml[\s\S]*?\?>|<!DOCTYPE[^>]*>)*/i, "");
   if (!/^<svg\b/i.test(stripped)) {
     return null;
+  }
+  if (bytes.byteLength > MAX_FACTORY_SVG_BYTES) {
+    return { ok: false, message: "Choose an SVG picture up to 4 MB, or a PNG up to 8 MB." };
   }
   const fullText = decodeUtf8Strict(bytes);
   if (fullText === null) {
@@ -85094,7 +85101,7 @@ async function checkFactoryPictureFiles(doc) {
   }
   return checks;
 }
-async function pickAndCopyFactoryPicture(factoryId, picker = () => pickFiles({ prompt: "Choose picture" })) {
+async function pickAndCopyFactoryPicture(factoryId, rest, picker = () => pickFiles({ prompt: "Choose picture" })) {
   if (checking8()) return { kind: "cancelled" };
   const chosen = await picker();
   const sourcePath = chosen?.[0];
@@ -85105,12 +85112,13 @@ async function pickAndCopyFactoryPicture(factoryId, picker = () => pickFiles({ p
   } catch {
     return { kind: "rejected", message: "Could not read the chosen picture file." };
   }
+  await rest();
   const inspection = inspectFactoryPictureBytes(bytes);
   if (!inspection.ok) {
     return { kind: "rejected", message: inspection.message };
   }
   const token = sanitizeFactoryPictureToken(factoryId);
-  const digest = hashPictureContentHex(bytes);
+  const digest = await hashPictureContentHex(bytes, rest);
   const file2 = `own-${token}-${digest}.${inspection.ext}`;
   const dir = join5(appHome7(), FACTORY_LOOKS_DIR);
   await mkdir4(dir, { recursive: true });
@@ -85175,7 +85183,7 @@ var FactoryLooksController = class {
       load: deps.load ?? loadFactoryLooks,
       update: deps.update ?? updateFactoryLooks,
       checkPictures: deps.checkPictures ?? checkFactoryPictureFiles,
-      pickPicture: deps.pickPicture ?? ((id) => pickAndCopyFactoryPicture(id)),
+      pickPicture: deps.pickPicture ?? ((id, rest) => pickAndCopyFactoryPicture(id, rest)),
       cleanupFiles: deps.cleanupFiles ?? cleanupUnreferencedOwnedPictures
     };
   }
@@ -85313,7 +85321,9 @@ var FactoryLooksController = class {
     const host = loaderHost(cx);
     host.spawn(async (task) => {
       try {
-        const result = await this.io.pickPicture(factoryId);
+        const result = await this.io.pickPicture(factoryId, async () => {
+          await task.sleep?.(0);
+        });
         if (this.closed) return;
         if (result.kind === "cancelled") return;
         if (result.kind === "rejected") {

@@ -277,11 +277,12 @@ function renderFactoryLooksEditor(params: {
     .gap(SPACE.s8)
     .child(
       div()
+        .max_w_full()
         .text_size(TEXT_SIZE.compact)
         .text_color(t.textMuted)
         .child(
           look.picture.kind === 'file'
-            ? 'Picture · Own picture (PNG, JPEG, WebP, or SVG up to 8 MB and 4096 px)'
+            ? 'Picture · Own picture (up to 8 MB, an SVG up to 4 MB, and 4096 px)'
             : `Picture · Sky ${look.picture.slot + 1}${look.hasCustomPicture ? '' : ' (Default)'}`,
         ),
     )
@@ -295,7 +296,7 @@ function renderFactoryLooksEditor(params: {
         disabled: demoMode || busy,
         tooltip: demoMode
           ? 'Switch to Live to use your own picture'
-          : 'Choose a PNG, JPEG, WebP, or SVG picture up to 8 MB and 4096 px',
+          : 'Choose a PNG, JPEG, or WebP picture up to 8 MB, or an SVG up to 4 MB, at most 4096 px',
         onClick: (cx) => controller.pickOwnPicture(mode, factoryId, cx),
       }),
     );

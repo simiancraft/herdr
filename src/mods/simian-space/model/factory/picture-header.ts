@@ -3,7 +3,7 @@
  *
  * Verified in an isolated Herdr window: GPUI's `image()` renders PNG, JPEG,
  * WebP (lossy VP8, lossless VP8L, extended VP8X), and SVG from `data/simian-space/looks/`.
- * Enforces both file byte ceiling (<= 8 MiB) and pixel dimension ceiling
+ * Enforces both file byte ceiling (<= 8 MiB, SVG <= 4 MiB) and pixel dimension ceiling
  * (<= 4096 px on the longer side) read directly from the image header.
  */
 
@@ -31,7 +31,10 @@ export type FactoryPictureInspection =
     };
 
 export const MAX_FACTORY_PICTURE_BYTES = 8 * 1024 * 1024;
+/** An SVG is read as a whole in one go, and Herdr stops a script after half a second. */
+export const MAX_FACTORY_SVG_BYTES = 4 * 1024 * 1024;
 export const MAX_FACTORY_PICTURE_SIDE_PX = 4096;
+const HASHED_AT_ONCE = 512 * 1024;
 
 /** Validates file size, format signature, and pixel dimensions (`<= 4096 px` on longer side). */
 export function inspectFactoryPictureBytes(bytes: Uint8Array): FactoryPictureInspection {
@@ -63,11 +66,19 @@ export function inspectFactoryPictureBytes(bytes: Uint8Array): FactoryPictureIns
   return parsed;
 }
 
-/** Deterministic 8-hex-digit FNV-1a content digest for cache-busting owned picture filenames. */
-export function hashPictureContentHex(bytes: Uint8Array): string {
+/**
+ * Deterministic 8-hex-digit FNV-1a content digest for cache-busting owned picture filenames.
+ * A large picture takes longer than a script may run in one go, so it rests before each part.
+ */
+export async function hashPictureContentHex(
+  bytes: Uint8Array,
+  rest: () => Promise<void>,
+): Promise<string> {
   let hash = 2166136261;
-  for (let i = 0; i < bytes.byteLength; i += 1) {
-    hash = Math.imul(hash ^ (bytes[i] ?? 0), 16777619);
+  for (let start = 0; start < bytes.byteLength; start += HASHED_AT_ONCE) {
+    await rest();
+    const end = Math.min(bytes.byteLength, start + HASHED_AT_ONCE);
+    for (let i = start; i < end; i += 1) hash = Math.imul(hash ^ (bytes[i] ?? 0), 16777619);
   }
   return ((hash ^ (hash >>> 16)) >>> 0).toString(16).padStart(8, '0');
 }
@@ -206,6 +217,9 @@ function inspectSvg(bytes: Uint8Array): FactoryPictureInspection | null {
     .replace(/^(?:\s|<!--[\s\S]*?-->|<\?xml[\s\S]*?\?>|<!DOCTYPE[^>]*>)*/i, '');
   if (!/^<svg\b/i.test(stripped)) {
     return null;
+  }
+  if (bytes.byteLength > MAX_FACTORY_SVG_BYTES) {
+    return { ok: false, message: 'Choose an SVG picture up to 4 MB, or a PNG up to 8 MB.' };
   }
   const fullText = decodeUtf8Strict(bytes);
   if (fullText === null) {
