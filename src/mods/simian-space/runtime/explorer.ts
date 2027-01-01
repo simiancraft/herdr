@@ -11,6 +11,7 @@ import type { Body, SelectionTarget, SimianSpaceSnapshot } from '../model/types.
 import type { UiTokens } from '../ui/tokens.ts';
 import type { PlaceHandlers } from '../views/atlas/door.ts';
 import { AtlasView } from '../views/atlas/index.ts';
+import { INSPECT_EDGE, INSPECT_W } from '../views/atlas/inspection.ts';
 import { keyFor } from '../views/atlas/positions.ts';
 import { TreeView } from '../views/tree/index.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
@@ -43,6 +44,8 @@ export function explorerTargetAction(target: ExplorerTarget): NavAction {
 /** The height a whole planet card takes. */
 const CARD_ROOM_H = 640;
 const TOOLBAR_H = 40;
+/** What the small map takes beside its plot: its border, the edge of the window, and a gap. */
+const MINI_ROOM_W = 36;
 
 export class Explorer {
   private readonly machineSlots = new Map<string, number>();
@@ -390,6 +393,11 @@ export class Explorer {
     const stage = props.band
       ? v_flex().size_full().child(props.band.node).child(toolbarStage.flex_1().min_h(0).w_full())
       : toolbarStage;
+    // The small map floats only over open sky: without room beside the panel it steps aside.
+    const covered =
+      mode === 'atlas' &&
+      this.atlas.inspecting &&
+      available < INSPECT_EDGE + INSPECT_W + MINI_ROOM_W + miniSize(available, mode).width;
     const mini = this.minimap.render(
       p,
       mode,
@@ -412,7 +420,7 @@ export class Explorer {
         }
         cx.notify();
       },
-      folded,
+      folded || covered,
     );
     return mini
       ? div()

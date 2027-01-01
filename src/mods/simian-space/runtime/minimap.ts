@@ -118,9 +118,7 @@ export class Minimap {
       height,
       bottom,
       mode,
-      right:
-        (p.overlayWidth ?? 0) +
-        (mode === 'cards' && !p.overlayWidth && p.railWidth === 52 ? 104 : 12),
+      right: (p.overlayWidth ?? 0) + 12,
       box,
       dots: dots.values(),
       regions,

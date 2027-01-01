@@ -50,6 +50,8 @@ export class AtlasView {
   }
   private positions = new AtlasPositions();
   readonly galaxies = new Galaxies();
+  /** Whether the panel of a chosen place was drawn. */
+  inspecting = false;
   private readonly door = new DoorAtPlace();
   private readonly suns: Suns = { marks: new Map(), pressed: null };
   prepare(snapshot: SimianSpaceSnapshot, returning = false) {
@@ -345,6 +347,7 @@ export class AtlasView {
     canvas.children(worlds);
     canvas.children(labels);
     const active = marks.get(selectedKey);
+    this.inspecting = active !== undefined;
     if (active) {
       const site = active.site;
       const children = site.children;

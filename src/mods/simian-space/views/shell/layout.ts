@@ -100,6 +100,7 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
                       .bottom(SPACE.s0)
                       .right(SPACE.s0)
                       .w(inspectorWidth)
+                      .max_w_full()
                       .bg(t.panelDenseBg)
                       .on_mouse_down('left', (e, cx) => {
                         zones.onInspectorMouseDown?.(e, cx);

@@ -98,6 +98,7 @@ describe('ui/layout narrow inspector overlay occlusion', () => {
     const overlay = findById(root, 'narrow-inspector-overlay');
     expect(overlay).not.toBeNull();
     expect(overlay?.isAbsolute).toBe(true);
+    expect(overlay?.calls.some((c) => c.method === 'max_w_full')).toBe(true);
     expect(overlay?.childNodes.map((c) => c.idName)).toEqual(['test-inspector']);
 
     let stopped = 0;

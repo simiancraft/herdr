@@ -4675,6 +4675,3385 @@ function resolveEscapeLadder(input) {
   return { kind: "none" };
 }
 
+// src/mods/simian-space/model/format/grammar.ts
+function formatCountNoun(count, singular, plural) {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+function formatUnavailableLine(labels2) {
+  return labels2.length > 0 ? `Not reported: ${labels2.join(", ")}` : null;
+}
+
+// src/mods/simian-space/model/format/time.ts
+function formatAge(sinceMs, nowMs) {
+  if (sinceMs === null || !isValidEpochMs(sinceMs) || !isValidEpochMs(nowMs)) return null;
+  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
+  if (diffSec < 60) return `${diffSec}s`;
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ${mins % 60}m`;
+  const days = Math.floor(hours / 24);
+  return `${days}d`;
+}
+function formatAgeLabel(sinceMs, nowMs, source) {
+  const age = formatAge(sinceMs, nowMs);
+  if (age === null) return "Unknown";
+  if (source === "terminal") return `~${age} (est.)`;
+  return age;
+}
+function formatShortAge(sinceMs, nowMs, source) {
+  if (sinceMs === null || !isValidEpochMs(sinceMs) || !isValidEpochMs(nowMs)) return null;
+  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
+  let unit;
+  if (diffSec < 60) {
+    unit = `${diffSec}s`;
+  } else {
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) {
+      unit = `${mins}m`;
+    } else {
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) {
+        unit = `${hours}h`;
+      } else {
+        unit = `${Math.floor(hours / 24)}d`;
+      }
+    }
+  }
+  return source === "terminal" ? `~${unit}` : unit;
+}
+function formatAgeAgo(sinceMs, nowMs) {
+  const age = formatAge(sinceMs, nowMs);
+  return age === null ? null : `${age} ago`;
+}
+function formatFactoryRefreshAge(refreshedAtMs, nowMs) {
+  if (refreshedAtMs === null || refreshedAtMs <= 0) return null;
+  return formatAgeAgo(refreshedAtMs, nowMs);
+}
+function formatClock(atMs) {
+  if (!isValidEpochMs(atMs)) return "--:--";
+  const d = new Date(atMs);
+  if (Number.isNaN(d.getTime())) return "--:--";
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+function formatEventRowTime(atMs, nowMs, prefix) {
+  if (atMs === null || !isValidEpochMs(atMs)) return `${prefix}: Not reported`;
+  const ago = formatAgeAgo(atMs, nowMs);
+  return ago !== null ? `${prefix} ${formatClock(atMs)} · ${ago}` : `${prefix} ${formatClock(atMs)}`;
+}
+function formatEventInspectorTime(atMs, nowMs, subtitleKind) {
+  if (atMs === null || !isValidEpochMs(atMs)) {
+    return {
+      value: "Not reported",
+      muted: true,
+      subtitle: `${subtitleKind} · Time not reported`
+    };
+  }
+  const evAgo = formatAgeAgo(atMs, nowMs);
+  const clock2 = formatClock(atMs);
+  return {
+    value: evAgo !== null ? `${clock2} (${evAgo})` : clock2,
+    muted: false,
+    subtitle: `${subtitleKind} · ${clock2}`
+  };
+}
+
+// src/mods/simian-space/model/format/fleet.ts
+var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding unavailable machines";
+var UNAVAILABLE_LAST_KNOWN_LABEL = "Unavailable · Last known";
+var AGENTS_UNSEEN_TOOLTIP = "Finished results you haven't viewed. Excludes results with no reported read status.";
+function formatNeedsYouCount(count) {
+  return `${count} ${count === 1 ? "needs" : "need"} you`;
+}
+function formatAgentsSummary(opts) {
+  const showContextNote = !(opts.compact || opts.showContextCol) && opts.total > 0;
+  return {
+    leading: `${opts.total} total · ${formatNeedsYouCount(opts.blocked)}`,
+    unseen: `${opts.unseen} unseen`,
+    trailing: `${opts.pinned} pinned${showContextNote ? " · Context not reported" : ""}`
+  };
+}
+function attentionWords(count, unavailable = false, options) {
+  const failed = options?.failed ?? 0;
+  if (count <= 0) return failed > 0 ? { icon: ICONS.failed, text: `${failed} failed` } : null;
+  const parts = [options?.compact === true ? String(count) : formatNeedsYouCount(count)];
+  if (failed > 0) parts.push(`${failed} failed`);
+  if (unavailable) parts.push("Last known");
+  return { icon: ICONS.attention, text: parts.join(" · ") };
+}
+function formatMachineWorkingValue(machine) {
+  return machine.connection === "unavailable" ? `${machine.lastKnownWorkingCount} · Last known` : String(machine.liveWorkingCount);
+}
+function formatSystemWorkingPill(counts) {
+  if (counts.live > 0) {
+    const value = String(counts.live);
+    return { value, label: "working", secondary: null, text: `${value} working` };
+  }
+  if (counts.lastKnown > 0) {
+    const value = String(counts.lastKnown);
+    return {
+      value,
+      label: "working",
+      secondary: "Last known",
+      text: `${value} working · Last known`
+    };
+  }
+  return { value: "0", label: "working", secondary: null, text: "0 working" };
+}
+function formatSystemActivityLine(opts) {
+  if (opts.attentionCount > 0) {
+    return opts.attentionLastKnown ? `${opts.attentionCount} needing input · Last known` : `${opts.attentionCount} needing input`;
+  }
+  if (opts.working.live > 0 || opts.working.lastKnown > 0) {
+    return formatSystemWorkingPill(opts.working).text;
+  }
+  if (opts.bodyCount > 0) {
+    return "quiet";
+  }
+  return opts.machineConnection === "unavailable" ? "no agents reported" : "no agents";
+}
+function formatMachineNeedsYouRow(attentionCount, summary) {
+  if (summary.allUnavailable && attentionCount > 0) {
+    return { value: `${attentionCount} · Last known`, tooltip: null };
+  }
+  if (summary.mixed) {
+    return {
+      value: String(attentionCount),
+      tooltip: `${summary.unavailableHostCount} of ${summary.counted} requests from unavailable hosts`
+    };
+  }
+  return { value: String(attentionCount), tooltip: null };
+}
+function formatMachineSummary(systemCount, mappedElsewhereCount) {
+  const systemsText = formatCountNoun(systemCount, "system", "systems");
+  if (mappedElsewhereCount <= 0) return systemsText;
+  return `${systemsText} · ${mappedElsewhereCount} mapped elsewhere`;
+}
+function formatConnection(connection, lastSeenMs, nowMs) {
+  switch (connection) {
+    case "connected":
+      return "Connected";
+    case "unavailable": {
+      const ago = formatAgeAgo(lastSeenMs, nowMs);
+      return ago === null ? "Unavailable" : `Unavailable · ${ago}`;
+    }
+    case "loading":
+      return "Loading layout…";
+    case "unknown":
+      return "Unknown";
+  }
+}
+
+// src/mods/simian-space/model/format/request.ts
+var LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
+var BOLD_OPEN_BEFORE = /* @__PURE__ */ new Set(["(", "[", "{", '"', "'", "“", "‘"]);
+var BOLD_CLOSE_AFTER = /* @__PURE__ */ new Set([".", ",", ";", ":", "!", "?", ")", "]", "-"]);
+function cleanPreviewBold(text3) {
+  if (text3.length < 5) return text3;
+  const parts = [];
+  let plainStart = 0;
+  let i = 0;
+  while (i < text3.length - 1) {
+    if (text3[i] === "*" && text3[i + 1] === "*") {
+      if (text3[i + 2] === "*") {
+        while (i < text3.length && text3[i] === "*") {
+          i += 1;
+        }
+        continue;
+      }
+      const beforeOpen = i > 0 ? text3[i - 1] : void 0;
+      if (isValidBoldOpenerPrecede(beforeOpen) && isLetterOrDigitAt(text3, i + 2)) {
+        const k = text3.indexOf("*", i + 2);
+        if (k === -1) break;
+        if (text3[k + 1] === "*" && text3[k + 2] !== "*") {
+          const lastInner = text3[k - 1];
+          const afterClose = text3[k + 2];
+          if (lastInner !== void 0 && !isWhitespaceChar(lastInner) && lastInner !== "/" && lastInner !== "\\" && isValidBoldCloserFollow(afterClose)) {
+            if (i > plainStart) parts.push(text3.slice(plainStart, i));
+            parts.push(text3.slice(i + 2, k));
+            i = k + 2;
+            plainStart = i;
+            continue;
+          }
+          i = k;
+          continue;
+        }
+        let runEnd = k;
+        while (runEnd < text3.length && text3[runEnd] === "*") {
+          runEnd += 1;
+        }
+        i = runEnd;
+        continue;
+      }
+      i += 2;
+      continue;
+    }
+    i += 1;
+  }
+  if (plainStart === 0) return text3;
+  if (plainStart < text3.length) parts.push(text3.slice(plainStart));
+  return parts.join("");
+}
+function messageLine(message, fallback) {
+  if (message === null) return fallback;
+  const trimmed = message.trim();
+  return trimmed.length > 0 ? trimmed : fallback;
+}
+var NO_MESSAGE_REPORTED = "No message reported";
+var NO_TASK_REPORTED = "No task reported";
+function isWaitingOnPerson(body) {
+  return body.status === "blocked";
+}
+function formatBlockedKindLabel(kind) {
+  switch (kind) {
+    case "permission":
+      return "Asks for permission";
+    case "question":
+      return "Asks a question";
+    case "auth":
+      return "Asks for a sign-in";
+  }
+}
+function formatReportedRequest(request, fallback = NO_MESSAGE_REPORTED) {
+  if (request !== null) {
+    const trimmed = request.trim();
+    if (trimmed.length > 0) {
+      return { text: trimmed, known: true };
+    }
+  }
+  return { text: fallback, known: false };
+}
+function isWhitespaceChar(ch) {
+  return ch === " " || ch === "	" || ch === "\n" || ch === "\r";
+}
+function isLetterOrDigitAt(text3, idx) {
+  const cp = text3.codePointAt(idx);
+  return cp !== void 0 && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
+}
+function isValidBoldOpenerPrecede(ch) {
+  return ch === void 0 || isWhitespaceChar(ch) || BOLD_OPEN_BEFORE.has(ch);
+}
+function isValidBoldCloserFollow(ch) {
+  return ch === void 0 || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
+}
+
+// src/mods/simian-space/model/format/agent.ts
+var TERMINAL_AGE_TOOLTIP = "Age of the terminal, not of the conversation";
+function hasTokenRate({ rates }) {
+  return !!rates && (rates.readPerMin !== null || rates.writtenPerMin !== null) && !!(rates.rateCovered || rates.readPerMin || rates.writtenPerMin);
+}
+function formatTokens(count) {
+  const clamped = Math.max(0, count);
+  if (clamped >= 1e6) return `${(clamped / 1e6).toFixed(1)}M`;
+  if (clamped >= 1e3) return `${Math.round(clamped / 1e3)}k`;
+  return String(clamped);
+}
+function bodyWords(body) {
+  return body.role === "moon" ? `Moon ${body.label}` : body.label;
+}
+function formatRoleHeading(role) {
+  switch (role) {
+    case "planet":
+      return "Selected planet";
+    case "moon":
+      return "Selected moon";
+    case null:
+      return "Selection";
+  }
+}
+function formatModel(body) {
+  const modelName = body.modelName?.trim() ?? "";
+  if (modelName.length === 0) return "Unknown";
+  const size2 = body.modelSizeLabel?.trim() ?? "";
+  const sizePart = size2.length > 0 ? ` · ${size2}` : "";
+  const sourcePart = body.modelSource === "launch-command" ? " (launch)" : body.modelSource === "foreground-command" ? " (process)" : "";
+  return `${modelName}${sizePart}${sourcePart}`;
+}
+function formatSoftwareLine(body) {
+  const software = body.software?.trim() ?? "";
+  const hasModel = (body.modelName?.trim() ?? "").length > 0;
+  if (software.length === 0 && !hasModel) return "Unknown";
+  if (software.length === 0) return `Unknown · ${formatModel(body)}`;
+  if (!hasModel) return `${software} · Unknown model`;
+  return `${software} · ${formatModel(body)}`;
+}
+function planetCardPresentation(planet2) {
+  const software = planet2.software?.trim() ?? "";
+  const title2 = planet2.title?.trim() ?? "";
+  const label3 = planet2.label.trim();
+  let heading;
+  if (planet2.labelKind === "address") {
+    heading = title2.length > 0 ? title2 : software.length > 0 ? software : label3;
+  } else {
+    heading = label3.length > 0 ? label3 : title2.length > 0 ? title2 : software || planet2.address;
+  }
+  const softwareMatchesHeading = software.length > 0 && software.toLowerCase() === heading.toLowerCase();
+  const addressMatchesHeading = planet2.address.toLowerCase() === heading.toLowerCase();
+  const subtitleParts = [];
+  if (software.length > 0 && !softwareMatchesHeading) {
+    subtitleParts.push(software);
+  }
+  if (planet2.address.length > 0 && !addressMatchesHeading) {
+    subtitleParts.push(planet2.address);
+  }
+  const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : "planet";
+  const hasModel = (planet2.modelName?.trim() ?? "").length > 0;
+  const modelLine = hasModel ? formatModel(planet2) : null;
+  return { heading, subtitle, modelLine };
+}
+function shouldReservePlanetModelSlot(peers, scan) {
+  if (scan === "ownership") return true;
+  return peers.some((p) => (p.modelName?.trim() ?? "").length > 0);
+}
+function formatHelperSubtreeTooltip(total, direct, blocked, blockedLastKnown = false) {
+  const parts = [`${formatCountNoun(total, "moon", "moons")} total`, `${direct} direct`];
+  if (blocked > 0) {
+    parts.push(
+      blockedLastKnown ? `${formatNeedsYouCount(blocked)} · Last known` : formatNeedsYouCount(blocked)
+    );
+  }
+  return parts.join(" · ");
+}
+function formatBodyStatusBadgeText(statusLabel, options) {
+  const lastKnown = options?.lastKnown === true;
+  const suffix = options?.suffix;
+  if (!lastKnown) {
+    return {
+      primary: suffix ? `${statusLabel} · ${suffix}` : statusLabel,
+      secondary: null
+    };
+  }
+  if (options?.compact === true) {
+    return {
+      primary: statusLabel,
+      secondary: suffix ? `Last known · ${suffix}` : "Last known"
+    };
+  }
+  const parts = [statusLabel, "Last known"];
+  if (suffix) parts.push(suffix);
+  return {
+    primary: parts.join(" · "),
+    secondary: null
+  };
+}
+function formatNarrowPlanetContext(body, placedSystem) {
+  return `${placedSystem?.name ?? body.systemName} / ${bodyWords(body)}`;
+}
+function describeBodyLocation(body, placedSystem) {
+  const placedMachineName = placedSystem?.machineName ?? body.machineName;
+  const placedSystemName = placedSystem?.name ?? body.systemName;
+  const differs = placedSystem !== null && placedSystem.machineId !== body.machineId;
+  const placedSystemLabel = `${placedMachineName} / ${placedSystemName}`;
+  const separateHostMachine = differs ? body.machineName : null;
+  const inline = separateHostMachine !== null ? `${placedSystemLabel} · host: ${separateHostMachine} · ${body.address}` : `${placedSystemLabel} / ${body.address}`;
+  return {
+    placedMachineName,
+    placedSystemName,
+    placedSystemLabel,
+    separateHostMachine,
+    inline
+  };
+}
+function formatAgentCompactLocation(address, loc) {
+  if (loc.separateHostMachine !== null) {
+    return `Host ${loc.separateHostMachine} · ${loc.placedSystemLabel}`;
+  }
+  return `${address} · ${loc.placedSystemLabel}`;
+}
+function formatBodyLocationRows(body, placedSystem) {
+  const loc = describeBodyLocation(body, placedSystem);
+  if (loc.separateHostMachine !== null) {
+    return [
+      { label: "Host machine", value: `${loc.separateHostMachine} · ${body.address}` },
+      { label: "Placed system", value: loc.placedSystemLabel }
+    ];
+  }
+  return [{ label: "Location", value: loc.inline }];
+}
+function hasReportedContext(bodies) {
+  return bodies.some((body) => isReportedContext(body.contextUsed, body.contextCapacity));
+}
+function summarizeBodyMeasurements(body, usage = "on") {
+  const hasAccount = body.account !== null && body.account.trim().length > 0;
+  const hasContext = isReportedContext(body.contextUsed, body.contextCapacity);
+  const hasRate = hasTokenRate(body);
+  const hasModelSize = body.modelSizeLabel !== null && body.modelSizeLabel.trim().length > 0;
+  const absent = [];
+  if (!hasAccount) absent.push("account");
+  if (!hasContext && usage !== "off") absent.push("context");
+  if (!hasRate && usage !== "off") absent.push("token rate");
+  if (!hasModelSize) absent.push("model size");
+  return {
+    hasAccount,
+    hasContext,
+    hasRate,
+    hasModelSize,
+    hasAnyResource: hasContext || hasRate || hasModelSize,
+    unavailableLine: formatUnavailableLine(absent)
+  };
+}
+function formatLocation(body, placedSystem) {
+  return describeBodyLocation(body, placedSystem ?? null).inline;
+}
+function formatPlanetCardTask(body) {
+  const req = formatReportedRequest(body.blockedRequest);
+  if (req.known && body.blockedRequest !== null) {
+    return { text: body.blockedRequest, quiet: false };
+  }
+  if (body.currentTask !== null && body.currentTask.trim().length > 0) {
+    return { text: cleanPreviewBold(body.currentTask), quiet: false };
+  }
+  if (body.lastAction !== null && body.lastAction.trim().length > 0) {
+    return { text: cleanPreviewBold(body.lastAction), quiet: false };
+  }
+  if (isWaitingOnPerson(body)) {
+    return { text: req.text, quiet: true };
+  }
+  return { text: NO_TASK_REPORTED, quiet: true };
+}
+function formatAgentNowCell(body) {
+  if (isWaitingOnPerson(body)) {
+    const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : "";
+    const req = formatReportedRequest(body.blockedRequest);
+    return { text: `${kindPrefix}${req.text}`, muted: !req.known };
+  }
+  if (body.currentTask !== null) {
+    const trimmed = body.currentTask.trim();
+    if (trimmed.length > 0) {
+      return { text: cleanPreviewBold(trimmed), muted: false };
+    }
+  }
+  if (body.title !== null) {
+    return { text: `Title: ${body.title}`, muted: true };
+  }
+  return { text: "No status reported", muted: true };
+}
+function formatMoonWaitingDescendants(waitingDescendants) {
+  if (waitingDescendants <= 0) return null;
+  return waitingDescendants === 1 ? "1 helper needs you" : `${waitingDescendants} helpers need you`;
+}
+function formatMoonSatelliteTooltip(label3, statusLabel, waitingDescendants) {
+  const waiting = formatMoonWaitingDescendants(waitingDescendants);
+  return waiting !== null ? `${label3} · ${statusLabel} · ${waiting}` : `${label3} · ${statusLabel}`;
+}
+function isReportedContext(used, capacity) {
+  if (used === null || !Number.isFinite(used) || used < 0) {
+    return false;
+  }
+  if (capacity === null) {
+    return true;
+  }
+  return Number.isFinite(capacity) && capacity > 0;
+}
+
+// src/mods/simian-space/model/format/usage.ts
+var AGENT_USAGE_SWITCH_ID = "settings-agent-usage-switch";
+var AGENT_USAGE_SWITCH_LABEL = "Read session records";
+var AGENT_USAGE_OFF_TOOLTIP = `Turn on “${AGENT_USAGE_SWITCH_LABEL}” in Settings > Data for messages, token rates, and context.`;
+var AGENTS_USAGE_OFF_BANNER = `${AGENT_USAGE_SWITCH_LABEL} · Off · Settings › Data`;
+var AGENT_USAGE_SAVE_ERROR_MESSAGE = "Could not save this choice. It applies until this window closes.";
+var AGENT_USAGE_RETRY_SAVE_ID = "settings-agent-usage-retry-save";
+function summarizeAgentUsageCoverage(snapshot, index, status) {
+  const bodies = snapshot.bodies;
+  const totalCount = bodies.length;
+  if (snapshot.mode === "demo") {
+    const demoReporting = bodies.filter((b) => bodyReportsUsage(b)).length;
+    return {
+      reportingCount: demoReporting,
+      notReportingCount: totalCount - demoReporting,
+      totalCount,
+      headline: `Demo mode shows fictional numbers (${demoReporting} of ${formatCountNoun(totalCount, "agent", "agents")})`,
+      subline: status.enabled ? "Live reading is on and runs whenever you switch back to Live." : "Live reading is off. Your choice here applies when you switch to Live.",
+      rows: []
+    };
+  }
+  if (!status.enabled) {
+    return {
+      reportingCount: 0,
+      notReportingCount: totalCount,
+      totalCount,
+      headline: totalCount === 0 ? "Off · no live agents running" : `Off · 0 of ${formatCountNoun(totalCount, "agent", "agents")} reporting`,
+      subline: "Turn on the switch above to read token counts and context usage in Live.",
+      rows: totalCount > 0 ? [
+        {
+          key: "off",
+          tone: "unreported",
+          count: totalCount,
+          label: `${formatCountNoun(totalCount, "agent", "agents")} not reporting because reading is turned off`
+        }
+      ] : []
+    };
+  }
+  if (!status.hasPolledWhenEnabled && totalCount > 0) {
+    return {
+      reportingCount: 0,
+      notReportingCount: totalCount,
+      totalCount,
+      headline: `Checking ${formatCountNoun(totalCount, "live agent", "live agents")}...`,
+      subline: "Reading the tail of matched session records.",
+      rows: []
+    };
+  }
+  if (totalCount === 0) {
+    return {
+      reportingCount: 0,
+      notReportingCount: 0,
+      totalCount: 0,
+      headline: "On · no live agents running",
+      subline: "Numbers appear automatically once a Claude Code or Codex terminal starts.",
+      rows: []
+    };
+  }
+  let reportingCount = 0;
+  let unavailableCount = 0;
+  let windowsCount = 0;
+  let codexUnmatchedCount = 0;
+  let claudeUnmatchedCount = 0;
+  let unsupportedSoftwareCount = 0;
+  for (const body of bodies) {
+    if (bodyReportsUsage(body)) {
+      reportingCount += 1;
+      continue;
+    }
+    if (isHostUnavailable(body, index)) {
+      unavailableCount += 1;
+      continue;
+    }
+    if (status.windowsMachineIds.has(body.machineId)) {
+      windowsCount += 1;
+      continue;
+    }
+    const kind = classifyAgentRecordFamily(body);
+    if (kind === "codex") {
+      codexUnmatchedCount += 1;
+    } else if (kind === "claude") {
+      claudeUnmatchedCount += 1;
+    } else {
+      unsupportedSoftwareCount += 1;
+    }
+  }
+  const notReportingCount = totalCount - reportingCount;
+  const rows3 = [];
+  if (reportingCount > 0) {
+    rows3.push({
+      key: "reporting",
+      tone: "reporting",
+      count: reportingCount,
+      label: `${formatCountNoun(reportingCount, "agent", "agents")} reporting token and context numbers`
+    });
+  }
+  const unrepBuckets = [
+    {
+      key: "codex-daemon",
+      count: codexUnmatchedCount,
+      reason: "Codex without an open own rollout record in its process (shared background service or no completed turn)"
+    },
+    {
+      key: "claude-unmatched",
+      count: claudeUnmatchedCount,
+      reason: "Claude Code without a matched session record or completed turn yet"
+    },
+    {
+      key: "unsupported",
+      count: unsupportedSoftwareCount,
+      reason: "other agent software (only Claude Code and Codex session records are read today)"
+    },
+    {
+      key: "windows",
+      count: windowsCount,
+      reason: "on a Windows machine (no sh filter available)"
+    },
+    {
+      key: "unavailable",
+      count: unavailableCount,
+      reason: "on an unavailable machine"
+    }
+  ];
+  unrepBuckets.filter((b) => b.count > 0).sort((a, b) => b.count - a.count).forEach((b) => {
+    rows3.push({
+      key: b.key,
+      tone: "unreported",
+      count: b.count,
+      label: `${formatCountNoun(b.count, "agent", "agents")}: ${b.reason}`
+    });
+  });
+  return {
+    reportingCount,
+    notReportingCount,
+    totalCount,
+    headline: `${reportingCount} reporting · ${notReportingCount} not reporting (${formatCountNoun(totalCount, "live agent", "live agents")})`,
+    subline: null,
+    rows: rows3
+  };
+}
+function contextShare(body) {
+  const { contextUsed: used, contextCapacity: capacity } = body;
+  return used !== null && used >= 0 && capacity !== null && capacity > 0 ? used / capacity : null;
+}
+function totalRate(body) {
+  const r = body.rates;
+  if (!(r && hasTokenRate(body))) return null;
+  return (r.readPerMin ?? 0) + (r.writtenPerMin ?? 0);
+}
+function usageText(body) {
+  const r = body.rates;
+  const share = contextShare(body);
+  const context = share === null ? body.contextUsed !== null && body.contextUsed >= 0 ? `Context ${formatTokens(body.contextUsed)}` : "Context not reported" : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? " nearly full" : ""}`;
+  const read = rateText(r?.readPerMin ?? null, r?.rateCovered);
+  const written = rateText(r?.writtenPerMin ?? null, r?.rateCovered);
+  const fresh = r && r.readPerMin !== null && r.readCachedPerMin !== null ? Math.max(0, r.readPerMin - r.readCachedPerMin) : null;
+  const split = `New ${rateText(fresh, r?.rateCovered)} · From cache ${rateText(r?.readCachedPerMin ?? null, r?.rateCovered)}`;
+  const helpers = r ? helperShareText(r) : null;
+  const missing = "Read · Written not reported";
+  if (!hasTokenRate(body))
+    return { context, summary: missing, compact: missing, tip: `${context}
+${missing}` };
+  const lower = r && !r.rateCovered && r.readPerMin !== null && r.writtenPerMin !== null && r.readPerMin > 0 && r.writtenPerMin > 0;
+  const summary = lower ? `At least ${rateText(r.readPerMin)} read · ${rateText(r.writtenPerMin)} written / min` : `Read ${read} · Written ${written} / min`;
+  const compact = lower ? `Read ≥${rateText(r.readPerMin)} · Written ≥${rateText(r.writtenPerMin)} / min` : summary;
+  return {
+    context,
+    summary,
+    compact,
+    tip: `${context}
+${summary}
+${split}
+${helpers === null ? "" : `${helpers}
+`}Tokens per minute over the last five minutes`
+  };
+}
+function rateLine(body, chars) {
+  const r = body.rates;
+  if (!(r && hasTokenRate(body))) return "Tokens not reported";
+  const say = (read, written, write2) => `${read} ${boundText(r.readPerMin, r.rateCovered, write2)} · ${written} ${boundText(r.writtenPerMin, r.rateCovered, write2)}`;
+  const forms = [
+    `${say("Read", "Written", rateText)} / min`,
+    `${say("Read", "Written", wholeRateText)} / min`,
+    say("Read", "Written", wholeRateText)
+  ];
+  return forms.find((form) => form.length <= chars) ?? say("In", "Out", wholeRateText);
+}
+function usageSummary(bodies) {
+  let read = null, written = null, peak = 0, highest = null, full = 0, reported = 0;
+  let covered = true, reads = 0, writes = 0;
+  let helperRead = 0, helperWritten = 0;
+  for (const body of bodies) {
+    if ((contextShare(body) ?? 0) >= 0.9) full++;
+    const total = totalRate(body);
+    const r = body.rates;
+    if (total === null || !r) continue;
+    reported++;
+    helperRead += r.helpers?.readPerMin ?? 0;
+    helperWritten += r.helpers?.writtenPerMin ?? 0;
+    if (!r.rateCovered) covered = false;
+    if (r.readPerMin !== null) {
+      read = (read ?? 0) + r.readPerMin;
+      reads++;
+    }
+    if (r.writtenPerMin !== null) {
+      written = (written ?? 0) + r.writtenPerMin;
+      writes++;
+    }
+    if (total > peak) {
+      highest = body;
+      peak = total;
+    }
+  }
+  return {
+    peak,
+    highest,
+    full,
+    reported,
+    read: rateText(read, covered && reads === bodies.length),
+    written: rateText(written, covered && writes === bodies.length),
+    helpers: helperShareText({
+      readPerMin: read,
+      writtenPerMin: written,
+      rateCovered: covered,
+      ...helperRead + helperWritten > 0 ? { helpers: { readPerMin: helperRead, writtenPerMin: helperWritten } } : {}
+    })
+  };
+}
+function helperShareText(rates) {
+  const { helpers } = rates;
+  if (helpers === void 0) return null;
+  if (!rates.rateCovered) return "Includes helpers · share not known";
+  const parts = [];
+  if (rates.readPerMin) parts.push(`${sharePercent(helpers.readPerMin, rates.readPerMin)} of read`);
+  if (rates.writtenPerMin)
+    parts.push(`${sharePercent(helpers.writtenPerMin, rates.writtenPerMin)} of written`);
+  return parts.length ? `Of which helpers ${parts.join(" · ")}` : null;
+}
+function sharePercent(part2, whole2) {
+  const percent = part2 / whole2 * 100;
+  if (percent > 0 && percent < 1) return "<1%";
+  if (percent > 99 && percent < 100) return ">99%";
+  return `${Math.round(percent)}%`;
+}
+function boundText(rate, covered, write2) {
+  if (rate === null || !covered && rate === 0) return "unknown";
+  return `${covered ? "" : "≥"}${write2(rate)}`;
+}
+function wholeRateText(rate) {
+  const text3 = rateText(rate);
+  return /^\d\d+\./.test(text3) ? text3.replace(/\.\d/, "") : text3;
+}
+function rateText(rate, covered = true) {
+  if (rate === null || !covered && rate === 0) return "Not reported";
+  const scale = rate >= 1e6 ? 1e6 : rate >= 1e3 ? 1e3 : 1;
+  const value = Math.floor(rate / scale * (scale === 1 ? 1 : 10)) / (scale === 1 ? 1 : 10);
+  return (covered ? "" : "at least ") + (rate > 0 && value === 0 ? "<1" : String(value)) + (scale === 1e6 ? "M" : scale === 1e3 ? "k" : "");
+}
+function bodyReportsUsage(body) {
+  return hasReportedContext([body]) || hasTokenRate(body);
+}
+function classifyAgentRecordFamily(body) {
+  const combined = `${body.software ?? ""} ${body.modelName ?? ""}`.toLowerCase();
+  if (combined.includes("codex")) return "codex";
+  if (combined.includes("claude")) return "claude";
+  return "other";
+}
+
+// src/mods/simian-space/model/blueprint.data.ts
+var BURNDOWN_BLUEPRINT = {
+  source: {
+    machine: "0c6ff6f6f2cfc0e940ba591a2baec3f6139370dd",
+    lanes: "1f221aa4e5c2d509478272b0f1f4b9021072aecb"
+  },
+  contentDigest: "93f19fe1abadd5d21ed2e456b41f4ecae7c93df058614a57562003db55fc8a79",
+  phases: [
+    { key: "appraisal", label: "Appraisal", emoji: "📏", color: "BLUE" },
+    { key: "ready", label: "Ready", emoji: "🟢", color: "GREEN" },
+    { key: "carving", label: "Carving", emoji: "🔪", color: "PURPLE" },
+    { key: "work", label: "Work", emoji: "🔨", color: "YELLOW" },
+    { key: "review", label: "Review", emoji: "🔍", color: "ORANGE" },
+    { key: "landing", label: "Landing", emoji: "🚀", color: "GREEN" },
+    { key: "waits", label: "Waits", emoji: "⏳", color: "GRAY" },
+    { key: "dead-letters", label: "Dead letters", emoji: "☠️", color: "RED" },
+    { key: "panel", label: "Panel", emoji: "⚖️", color: "ORANGE" },
+    { key: "human", label: "Human", emoji: "🙋", color: "PINK" },
+    { key: "terminal", label: "Done", emoji: "✅", color: "GRAY" }
+  ],
+  lanes: [
+    {
+      key: "A1",
+      phase: "appraisal",
+      name: "Inbox",
+      label: "📏 Inbox",
+      state: "ticket.appraisal.inbox",
+      role: "work"
+    },
+    {
+      key: "A2",
+      phase: "appraisal",
+      name: "Appraising",
+      label: "📏 Appraising",
+      state: "ticket.appraisal.appraising",
+      role: "work"
+    },
+    {
+      key: "A3",
+      phase: "appraisal",
+      name: "Confirming close",
+      label: "📏 Confirming close",
+      state: "ticket.appraisal.confirmingClose",
+      role: "work"
+    },
+    {
+      key: "B1",
+      phase: "ready",
+      name: "Ready",
+      label: "🟢 Ready",
+      state: "ticket.ready.ready",
+      role: "work"
+    },
+    {
+      key: "C1",
+      phase: "carving",
+      name: "To carve",
+      label: "🔪 To carve",
+      state: "ticket.carving.toCarve",
+      role: "work"
+    },
+    {
+      key: "C2",
+      phase: "carving",
+      name: "Carving",
+      label: "🔪 Carving",
+      state: "ticket.carving.carving",
+      role: "work"
+    },
+    {
+      key: "C3",
+      phase: "carving",
+      name: "Confirming cut",
+      label: "🔪 Confirming cut",
+      state: "ticket.carving.confirmingCut",
+      role: "work"
+    },
+    {
+      key: "C4",
+      phase: "carving",
+      name: "Spawning children",
+      label: "🔪 Spawning children",
+      state: "ticket.carving.spawningChildren",
+      role: "work"
+    },
+    {
+      key: "C5",
+      phase: "carving",
+      name: "Epic: children in flight",
+      label: "🔪 Epic: children in flight",
+      state: "ticket.carving.childrenInFlight",
+      role: "work"
+    },
+    {
+      key: "C6",
+      phase: "carving",
+      name: "Revisiting",
+      label: "🔪 Revisiting",
+      state: "ticket.carving.revisiting",
+      role: "work"
+    },
+    {
+      key: "C7",
+      phase: "carving",
+      name: "Rolling up",
+      label: "🔪 Rolling up",
+      state: "ticket.carving.rollingUp",
+      role: "work"
+    },
+    {
+      key: "D4",
+      phase: "work",
+      name: "Sent back",
+      label: "🔨 Sent back",
+      state: "ticket.work.sentBack",
+      role: "work"
+    },
+    {
+      key: "D1",
+      phase: "work",
+      name: "Coding",
+      label: "🔨 Coding",
+      state: "ticket.work.coding",
+      role: "work"
+    },
+    {
+      key: "D2",
+      phase: "work",
+      name: "Proving",
+      label: "🔨 Proving",
+      state: "ticket.work.proving",
+      role: "work"
+    },
+    {
+      key: "D3",
+      phase: "work",
+      name: "Drafted",
+      label: "🔨 Drafted",
+      state: "ticket.work.drafted",
+      role: "work"
+    },
+    {
+      key: "E1",
+      phase: "review",
+      name: "Ready for review",
+      label: "🔍 Ready for review",
+      state: "ticket.review.readyForReview",
+      role: "work"
+    },
+    {
+      key: "E2",
+      phase: "review",
+      name: "Evidence under review",
+      label: "🔍 Evidence under review",
+      state: "ticket.review.evidenceUnderReview",
+      role: "work"
+    },
+    {
+      key: "F1",
+      phase: "landing",
+      name: "Approved",
+      label: "🚀 Approved",
+      state: "ticket.landing.approved",
+      role: "work"
+    },
+    {
+      key: "F2",
+      phase: "landing",
+      name: "Catching up",
+      label: "🚀 Catching up",
+      state: "ticket.landing.catchingUp",
+      role: "work"
+    },
+    {
+      key: "F3",
+      phase: "landing",
+      name: "Checks pending",
+      label: "🚀 Checks pending",
+      state: "ticket.landing.checksPending",
+      role: "work"
+    },
+    {
+      key: "F4",
+      phase: "landing",
+      name: "Smoke",
+      label: "🚀 Smoke",
+      state: "ticket.landing.smoke",
+      role: "work"
+    },
+    {
+      key: "F5",
+      phase: "landing",
+      name: "Merging",
+      label: "🚀 Merging",
+      state: "ticket.landing.merging",
+      role: "work"
+    },
+    {
+      key: "W1",
+      phase: "waits",
+      name: "Blocked by sibling",
+      label: "⏳ Blocked by sibling",
+      state: "ticket.waits.blockedBySibling",
+      role: "work"
+    },
+    {
+      key: "W2",
+      phase: "waits",
+      name: "Paused by epic",
+      label: "⏳ Paused by epic",
+      state: "ticket.waits.pausedByEpic",
+      role: "work"
+    },
+    {
+      key: "W3",
+      phase: "waits",
+      name: "Claimed elsewhere",
+      label: "⏳ Claimed elsewhere",
+      state: "ticket.waits.claimedElsewhere",
+      role: "work"
+    },
+    {
+      key: "Q1",
+      phase: "dead-letters",
+      name: "Appraisal DLQ",
+      label: "☠️ Appraisal DLQ",
+      state: "ticket.deadLetters.appraisal",
+      role: "dlq"
+    },
+    {
+      key: "Q2",
+      phase: "dead-letters",
+      name: "Carve DLQ",
+      label: "☠️ Carve DLQ",
+      state: "ticket.deadLetters.carve",
+      role: "dlq"
+    },
+    {
+      key: "Q3",
+      phase: "dead-letters",
+      name: "Work DLQ",
+      label: "☠️ Work DLQ",
+      state: "ticket.deadLetters.work",
+      role: "dlq"
+    },
+    {
+      key: "Q4",
+      phase: "dead-letters",
+      name: "Review DLQ",
+      label: "☠️ Review DLQ",
+      state: "ticket.deadLetters.review",
+      role: "dlq"
+    },
+    {
+      key: "Q5",
+      phase: "dead-letters",
+      name: "Landing DLQ",
+      label: "☠️ Landing DLQ",
+      state: "ticket.deadLetters.landing",
+      role: "dlq"
+    },
+    {
+      key: "P1",
+      phase: "panel",
+      name: "Panel review",
+      label: "⚖️ Panel review",
+      state: "ticket.panel.reviewing",
+      role: "work"
+    },
+    {
+      key: "H1",
+      phase: "human",
+      name: "Needs decision",
+      label: "🙋 Needs decision",
+      state: "ticket.human.needsDecision",
+      role: "decision"
+    },
+    {
+      key: "H2",
+      phase: "human",
+      name: "Needs human",
+      label: "🙋 Needs human",
+      state: "ticket.human.needsHuman",
+      role: "decision"
+    },
+    {
+      key: "H3",
+      phase: "human",
+      name: "Parked",
+      label: "🙋 Parked",
+      state: "ticket.human.parked",
+      role: "parked"
+    },
+    {
+      key: "T1",
+      phase: "terminal",
+      name: "Merged",
+      label: "✅ Merged",
+      state: "ticket.terminal.merged",
+      role: "done"
+    },
+    {
+      key: "T2",
+      phase: "terminal",
+      name: "Closed without code",
+      label: "✅ Closed without code",
+      state: "ticket.terminal.closedWithoutCode",
+      role: "done"
+    },
+    {
+      key: "T3",
+      phase: "terminal",
+      name: "Verified on the floor",
+      label: "✅ Verified on the floor",
+      state: "ticket.terminal.verifiedOnFloor",
+      role: "done"
+    }
+  ],
+  edges: [
+    { from: "ticket.reconcile", to: "T1", event: "always", guard: "issueClosedByMerge" },
+    { from: "ticket.reconcile", to: "T2", event: "always", guard: "issueClosed" },
+    { from: "ticket.reconcile", to: "T1", event: "always", guard: "prMergedIssueOpen" },
+    { from: "ticket.reconcile", to: "H1", event: "always", guard: "labelNeedsDecision" },
+    { from: "ticket.reconcile", to: "H2", event: "always", guard: "labelNeedsHuman" },
+    { from: "ticket.reconcile", to: "H3", event: "always", guard: "labelParked" },
+    {
+      from: "ticket.reconcile",
+      to: "H1",
+      event: "always",
+      guard: "labelDeliberating and panelStale"
+    },
+    { from: "ticket.reconcile", to: "W3", event: "always", guard: "labelDeliberating" },
+    { from: "ticket.reconcile", to: "Q1", event: "always", guard: "labelDlqAppraise" },
+    { from: "ticket.reconcile", to: "Q2", event: "always", guard: "labelDlqCarve" },
+    { from: "ticket.reconcile", to: "Q3", event: "always", guard: "labelDlqWork" },
+    { from: "ticket.reconcile", to: "Q4", event: "always", guard: "labelDlqReview" },
+    { from: "ticket.reconcile", to: "Q5", event: "always", guard: "labelDlqLand" },
+    { from: "ticket.reconcile", to: "W2", event: "always", guard: "pausedByAncestor" },
+    { from: "ticket.reconcile", to: "W3", event: "always", guard: "foreignClaimLive" },
+    {
+      from: "ticket.reconcile",
+      to: "C4",
+      event: "always",
+      guard: "ownClaimLive and applyingRecord"
+    },
+    {
+      from: "ticket.reconcile",
+      to: "C6",
+      event: "always",
+      guard: "ownClaimLive and trunkFingerprintMoved"
+    },
+    {
+      from: "ticket.reconcile",
+      to: "C2",
+      event: "always",
+      guard: "ownClaimLive and oversizedNoRecord"
+    },
+    {
+      from: "ticket.reconcile",
+      to: "F1",
+      event: "always",
+      guard: "ownClaimLive and readyPr and verdictMerge"
+    },
+    { from: "ticket.reconcile", to: "E1", event: "always", guard: "ownClaimLive and readyPr" },
+    { from: "ticket.reconcile", to: "D3", event: "always", guard: "ownClaimLive and draftPr" },
+    { from: "ticket.reconcile", to: "D1", event: "always", guard: "ownClaimLive" },
+    { from: "ticket.reconcile", to: "Q3", event: "always", guard: "deadClaim and draftPr" },
+    {
+      from: "ticket.reconcile",
+      to: "E1",
+      event: "always",
+      guard: "deadClaim and readyPr and trustedVerdict"
+    },
+    { from: "ticket.reconcile", to: "E1", event: "always", guard: "readyPr" },
+    { from: "ticket.reconcile", to: "D3", event: "always", guard: "draftPr" },
+    { from: "ticket.reconcile", to: "C4", event: "always", guard: "applyingRecord" },
+    { from: "ticket.reconcile", to: "C5", event: "always", guard: "liveRecord or openChild" },
+    { from: "ticket.reconcile", to: "C7", event: "always", guard: "releasedLabel" },
+    { from: "ticket.reconcile", to: "W1", event: "always", guard: "blockerOpen" },
+    { from: "ticket.reconcile", to: "C1", event: "always", guard: "sizedOverCeiling" },
+    { from: "ticket.reconcile", to: "B1", event: "always", guard: "sizedWithinCeiling" },
+    { from: "ticket.reconcile", to: "A1", event: "always", guard: null },
+    { from: "ticket.appraisal", to: "Q1", event: "AGENT_FAILED", guard: null },
+    { from: "A1", to: "A2", event: "APPRAISER_DISPATCHED", guard: "lineActive" },
+    { from: "A1", to: "D1", event: "PERSON_DISPATCHED", guard: "noOpenPr" },
+    { from: "A2", to: "T2", event: "APPRAISED", guard: "verdictIsClose and closesUnconfirmed" },
+    { from: "A2", to: "A3", event: "APPRAISED", guard: "verdictIsClose" },
+    {
+      from: "A2",
+      to: "P1",
+      event: "APPRAISED",
+      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
+    },
+    { from: "A2", to: "H1", event: "APPRAISED", guard: "verdictNeedsDecision" },
+    { from: "A2", to: "H2", event: "APPRAISED", guard: "verdictNeedsHuman" },
+    { from: "A2", to: "C1", event: "APPRAISED", guard: "sizedOverCeiling" },
+    { from: "A2", to: "B1", event: "APPRAISED", guard: "sizedWithinCeiling" },
+    { from: "A2", to: "C7", event: "APPRAISED", guard: "appraisalsUnderCap and releasedLabel" },
+    { from: "A2", to: "A1", event: "APPRAISED", guard: "appraisalsUnderCap" },
+    { from: "A2", to: "Q1", event: "APPRAISED", guard: null },
+    { from: "A2", to: "C7", event: "AGENT_FAILED", guard: "appraisalsUnderCap and releasedLabel" },
+    { from: "A2", to: "A1", event: "AGENT_FAILED", guard: "appraisalsUnderCap" },
+    { from: "A2", to: "Q1", event: "AGENT_FAILED", guard: null },
+    { from: "A3", to: "T2", event: "CONFIRMED", guard: null },
+    {
+      from: "A3",
+      to: "C7",
+      event: "DISPUTED",
+      guard: "closeByAppraiser and firstDisputedClose and releasedLabel"
+    },
+    { from: "A3", to: "A1", event: "DISPUTED", guard: "closeByAppraiser and firstDisputedClose" },
+    { from: "A3", to: "H2", event: "DISPUTED", guard: null },
+    {
+      from: "A3",
+      to: "B1",
+      event: "AGENT_FAILED",
+      guard: "closeByWorker and attemptsUnderCap and noOpenPr"
+    },
+    { from: "A3", to: "Q3", event: "AGENT_FAILED", guard: "closeByWorker" },
+    { from: "A3", to: "C7", event: "AGENT_FAILED", guard: "appraisalsUnderCap and releasedLabel" },
+    { from: "A3", to: "A1", event: "AGENT_FAILED", guard: "appraisalsUnderCap" },
+    { from: "A3", to: "Q1", event: "AGENT_FAILED", guard: null },
+    { from: "B1", to: "D1", event: "DISPATCHED", guard: "lineActive and noOpenPr" },
+    { from: "B1", to: "W1", event: "BLOCKER_OPENED", guard: null },
+    { from: "B1", to: "W2", event: "PAUSED_BY_TRUNK", guard: null },
+    { from: "ticket.carving", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C1", to: "C2", event: "KNIFE_DISPATCHED", guard: "lineActive" },
+    { from: "C2", to: "C3", event: "CUT_PROPOSED", guard: null },
+    {
+      from: "C2",
+      to: "P1",
+      event: "KNIFE_VERDICT",
+      guard: "verdictTooUncertain and panelAvailable and panelsUnderCap"
+    },
+    { from: "C2", to: "H1", event: "KNIFE_VERDICT", guard: "verdictTooUncertain" },
+    {
+      from: "C2",
+      to: "H2",
+      event: "KNIFE_VERDICT",
+      guard: "verdictIndivisible or verdictSmallEnough or verdictNothingLeft"
+    },
+    { from: "C2", to: "C7", event: "KNIFE_VERDICT", guard: "carvesUnderCap and releasedLabel" },
+    { from: "C2", to: "C1", event: "KNIFE_VERDICT", guard: "carvesUnderCap" },
+    { from: "C2", to: "Q2", event: "KNIFE_VERDICT", guard: null },
+    { from: "C2", to: "C7", event: "AGENT_FAILED", guard: "carvesUnderCap and releasedLabel" },
+    { from: "C2", to: "C1", event: "AGENT_FAILED", guard: "carvesUnderCap" },
+    { from: "C2", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C3", to: "C4", event: "CUT_CONFIRMED", guard: null },
+    {
+      from: "C3",
+      to: "B1",
+      event: "OPINION_CONFIRMED",
+      guard: "verdictSmallEnough and firstCarving"
+    },
+    {
+      from: "C3",
+      to: "B1",
+      event: "OPINION_CONFIRMED",
+      guard: "verdictIndivisible and firstCarving"
+    },
+    {
+      from: "C3",
+      to: "C7",
+      event: "OPINION_CONFIRMED",
+      guard: "verdictNothingLeft and firstCarving"
+    },
+    {
+      from: "C3",
+      to: "P1",
+      event: "OPINION_CONFIRMED",
+      guard: "verdictTooUncertain and panelAvailable and panelsUnderCap"
+    },
+    { from: "C3", to: "H1", event: "OPINION_CONFIRMED", guard: "verdictTooUncertain" },
+    { from: "C3", to: "H2", event: "OPINION_CONFIRMED", guard: null },
+    { from: "C3", to: "C2", event: "CUT_DISPUTED", guard: "carveRoundsUnderCap" },
+    { from: "C3", to: "Q2", event: "CUT_DISPUTED", guard: null },
+    { from: "C3", to: "C7", event: "AGENT_FAILED", guard: "carvesUnderCap and releasedLabel" },
+    { from: "C3", to: "C1", event: "AGENT_FAILED", guard: "carvesUnderCap" },
+    { from: "C3", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C4", to: "C5", event: "SPAWN_COMPLETE", guard: null },
+    { from: "C4", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C5", to: "C6", event: "FINGERPRINT_CHANGED", guard: "lineActive" },
+    { from: "C5", to: "C6", event: "ALL_CHILDREN_CLOSED", guard: "lineActive" },
+    { from: "C6", to: "B1", event: "REVISITED", guard: "verdictIndivisible and childlessRecord" },
+    { from: "C6", to: "C5", event: "REVISITED", guard: "verdictStillGood" },
+    { from: "C6", to: "C4", event: "REVISITED", guard: "verdictAmend" },
+    { from: "C6", to: "C7", event: "REVISITED", guard: "verdictExhausted" },
+    {
+      from: "C6",
+      to: "P1",
+      event: "REVISITED",
+      guard: "verdictQuestion and panelAvailable and panelsUnderCap"
+    },
+    { from: "C6", to: "H1", event: "REVISITED", guard: "verdictQuestion" },
+    { from: "C6", to: "H2", event: "REVISITED", guard: "verdictIndivisible" },
+    { from: "C6", to: "Q2", event: "REVISITED", guard: null },
+    { from: "C6", to: "Q2", event: "CAP_REACHED", guard: null },
+    { from: "C6", to: "C5", event: "AGENT_FAILED", guard: "carvesUnderCap" },
+    { from: "C6", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C7", to: "T2", event: "ROLLED_UP", guard: "nothingRemains" },
+    { from: "C7", to: "C5", event: "ROLLED_UP", guard: "liveRecord" },
+    { from: "C7", to: "C1", event: "ROLLED_UP", guard: "sizedOverCeiling" },
+    { from: "C7", to: "B1", event: "ROLLED_UP", guard: "sizedWithinCeiling" },
+    { from: "C7", to: "A2", event: "ROLLED_UP", guard: null },
+    { from: "ticket.work", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
+    {
+      from: "ticket.work",
+      to: "P1",
+      event: "WORKER_VERDICT",
+      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
+    },
+    { from: "ticket.work", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
+    { from: "ticket.work", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
+    {
+      from: "ticket.work",
+      to: "C1",
+      event: "WORKER_VERDICT",
+      guard: "verdictOutOfBandOverCeiling"
+    },
+    {
+      from: "ticket.work",
+      to: "B1",
+      event: "WORKER_VERDICT",
+      guard: "attemptsUnderCap and noOpenPr"
+    },
+    { from: "ticket.work", to: "Q3", event: "WORKER_VERDICT", guard: null },
+    {
+      from: "ticket.work",
+      to: "B1",
+      event: "AGENT_FAILED",
+      guard: "attemptsUnderCap and noOpenPr"
+    },
+    { from: "ticket.work", to: "Q3", event: "AGENT_FAILED", guard: null },
+    { from: "D4", to: "D2", event: "CODED", guard: null },
+    { from: "D4", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
+    {
+      from: "D4",
+      to: "P1",
+      event: "WORKER_VERDICT",
+      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
+    },
+    { from: "D4", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
+    { from: "D4", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
+    { from: "D4", to: "C1", event: "WORKER_VERDICT", guard: "verdictOutOfBandOverCeiling" },
+    { from: "D4", to: "Q3", event: "AGENT_FAILED", guard: null },
+    { from: "D1", to: "D2", event: "CODED", guard: null },
+    { from: "D1", to: "D2", event: "PROOF_ONLY", guard: null },
+    { from: "D1", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
+    {
+      from: "D1",
+      to: "P1",
+      event: "WORKER_VERDICT",
+      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
+    },
+    { from: "D1", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
+    { from: "D1", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
+    { from: "D1", to: "C1", event: "WORKER_VERDICT", guard: "verdictOutOfBandOverCeiling" },
+    { from: "D2", to: "E1", event: "PROVED", guard: null },
+    { from: "D2", to: "D1", event: "PROOF_REFUSED", guard: "attemptsUnderCap" },
+    { from: "D2", to: "Q3", event: "PROOF_REFUSED", guard: null },
+    { from: "D2", to: "B1", event: "AGENT_FAILED", guard: "attemptsUnderCap and noOpenPr" },
+    { from: "D2", to: "Q3", event: "AGENT_FAILED", guard: null },
+    { from: "D3", to: "E1", event: "PR_READY", guard: null },
+    { from: "D3", to: "F2", event: "RESUMED", guard: "behindBase" },
+    { from: "D3", to: "D2", event: "RESUMED", guard: null },
+    { from: "D3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "D3", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "D3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "D3", to: "Q3", event: "RUN_DIED", guard: null },
+    { from: "ticket.review", to: "Q4", event: "AGENT_FAILED", guard: null },
+    { from: "E1", to: "F2", event: "REVIEWER_DISPATCHED", guard: "behindBase" },
+    { from: "E1", to: "E2", event: "REVIEWER_DISPATCHED", guard: null },
+    { from: "E1", to: "F1", event: "RESUMED", guard: "approvalStandsAtHead" },
+    { from: "E1", to: "F2", event: "RESUMED", guard: "behindBase" },
+    { from: "E1", to: "D2", event: "RESUMED", guard: null },
+    { from: "E1", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "E1", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "E1", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "E1", to: "D3", event: "PR_TO_DRAFT", guard: null },
+    { from: "E1", to: "Q3", event: "UNDECLARED_WORK", guard: null },
+    { from: "E2", to: "F1", event: "REVIEWED", guard: "decisionMerge" },
+    { from: "E2", to: "F2", event: "REVIEWED", guard: "reviewRoundsUnderCap and behindBase" },
+    {
+      from: "E2",
+      to: "D2",
+      event: "REVIEWED",
+      guard: "decisionGatherMore and reviewRoundsUnderCap"
+    },
+    { from: "E2", to: "D4", event: "REVIEWED", guard: "reviewRoundsUnderCap" },
+    { from: "E2", to: "Q4", event: "REVIEWED", guard: null },
+    { from: "E2", to: "Q4", event: "AGENT_FAILED", guard: null },
+    { from: "E2", to: "D3", event: "PR_TO_DRAFT", guard: null },
+    { from: "ticket.landing", to: "Q5", event: "AGENT_FAILED", guard: null },
+    { from: "F1", to: "H3", event: "BOUNDARY_REFUSED", guard: null },
+    { from: "F1", to: "E1", event: "HEAD_MOVED", guard: null },
+    { from: "F1", to: "F2", event: "FRONT_OF_QUEUE", guard: "behindBase" },
+    { from: "F1", to: "F3", event: "FRONT_OF_QUEUE", guard: null },
+    { from: "F2", to: "D2", event: "CAUGHT_UP", guard: "resuming" },
+    {
+      from: "F2",
+      to: "F3",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictMerge and movementOutsideClosure and netChangeIntact"
+    },
+    {
+      from: "F2",
+      to: "E1",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictMerge and refreshesUnderCap"
+    },
+    {
+      from: "F2",
+      to: "D2",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictGatherMore and reviewRoundsUnderCap"
+    },
+    {
+      from: "F2",
+      to: "D4",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictRejection and reviewRoundsUnderCap"
+    },
+    {
+      from: "F2",
+      to: "Q4",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictRejection or standingVerdictGatherMore"
+    },
+    {
+      from: "F2",
+      to: "E1",
+      event: "CAUGHT_UP",
+      guard: "noVerdictYet and movementOutsideClosure and netChangeIntact"
+    },
+    { from: "F2", to: "D2", event: "CAUGHT_UP", guard: "noVerdictYet and refreshesUnderCap" },
+    { from: "F2", to: "Q5", event: "CAUGHT_UP", guard: null },
+    { from: "F2", to: "Q5", event: "CONFLICT", guard: null },
+    {
+      from: "F3",
+      to: "F2",
+      event: "CHECKS",
+      guard: "checksGreen and behindBase and refreshesUnderCap"
+    },
+    { from: "F3", to: "Q5", event: "CHECKS", guard: "checksGreen and behindBase" },
+    { from: "F3", to: "F4", event: "CHECKS", guard: "checksGreen and smokeConfigured" },
+    { from: "F3", to: "F5", event: "CHECKS", guard: "checksGreen" },
+    { from: "F3", to: "Q5", event: "CHECKS", guard: null },
+    {
+      from: "F4",
+      to: "F2",
+      event: "SMOKE",
+      guard: "smokePassed and behindBase and refreshesUnderCap"
+    },
+    { from: "F4", to: "Q5", event: "SMOKE", guard: "smokePassed and behindBase" },
+    { from: "F4", to: "F5", event: "SMOKE", guard: "smokePassed" },
+    { from: "F4", to: "Q5", event: "SMOKE", guard: null },
+    { from: "F5", to: "T1", event: "MERGED", guard: null },
+    { from: "F5", to: "H3", event: "ISSUE_CHANGED_UNDER_REVIEW", guard: null },
+    { from: "F5", to: "F2", event: "BASE_MOVED_WHILE_WAITING", guard: "refreshesUnderCap" },
+    { from: "F5", to: "Q5", event: "BASE_MOVED_WHILE_WAITING", guard: null },
+    { from: "F5", to: "Q5", event: "MERGE_UNREPORTED", guard: null },
+    { from: "F5", to: "Q5", event: "LINE_GAVE_UP", guard: null },
+    { from: "W1", to: "ticket.reconcile", event: "BLOCKER_CLOSED", guard: "blockerCompleted" },
+    { from: "W1", to: "ticket.reconcile", event: "BLOCKER_CLOSED", guard: "hasOpenParent" },
+    { from: "W1", to: "H2", event: "BLOCKER_CLOSED", guard: null },
+    { from: "W2", to: "ticket.reconcile", event: "PAUSE_LIFTED", guard: null },
+    { from: "W3", to: "ticket.reconcile", event: "CLAIM_RELEASED", guard: null },
+    { from: "W3", to: "ticket.reconcile", event: "CLAIM_EXPIRED", guard: null },
+    { from: "Q1", to: "A2", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    { from: "Q1", to: "H2", event: "TRIAGED", guard: null },
+    { from: "Q1", to: "Q1", event: "AGENT_FAILED", guard: null },
+    { from: "Q2", to: "C6", event: "REDRIVEN", guard: "liveRecord or openChild" },
+    { from: "Q2", to: "C1", event: "REDRIVEN", guard: null },
+    {
+      from: "Q2",
+      to: "C4",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and applyingRecord"
+    },
+    { from: "Q2", to: "C2", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    { from: "Q2", to: "H2", event: "TRIAGED", guard: null },
+    { from: "Q2", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "Q3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "Q3", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "Q3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "Q3", to: "C1", event: "TRIAGED", guard: "decisionOversize" },
+    {
+      from: "Q3",
+      to: "F2",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and prExists and behindBase"
+    },
+    {
+      from: "Q3",
+      to: "D2",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and readyPr"
+    },
+    {
+      from: "Q3",
+      to: "D3",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and draftPr"
+    },
+    { from: "Q3", to: "D1", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    { from: "Q3", to: "H3", event: "TRIAGED", guard: "prExists" },
+    { from: "Q3", to: "H2", event: "TRIAGED", guard: null },
+    { from: "Q3", to: "Q3", event: "AGENT_FAILED", guard: null },
+    { from: "Q4", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "Q4", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "Q4", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "Q4", to: "E1", event: "TRIAGED", guard: "decisionRerunReviewer and redrivesUnderCap" },
+    {
+      from: "Q4",
+      to: "F2",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and behindBase"
+    },
+    { from: "Q4", to: "D4", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    {
+      from: "Q4",
+      to: "P1",
+      event: "TRIAGED",
+      guard: "decisionDesignObjection and panelAvailable and panelsUnderCap"
+    },
+    { from: "Q4", to: "H1", event: "TRIAGED", guard: "decisionDesignObjection" },
+    { from: "Q4", to: "H3", event: "TRIAGED", guard: null },
+    { from: "Q4", to: "Q4", event: "AGENT_FAILED", guard: null },
+    { from: "Q5", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "Q5", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "Q5", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    {
+      from: "Q5",
+      to: "F2",
+      event: "TRIAGED",
+      guard: "decisionResolveConflict and redrivesUnderCap"
+    },
+    { from: "Q5", to: "F1", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    { from: "Q5", to: "H3", event: "TRIAGED", guard: null },
+    { from: "Q5", to: "Q5", event: "AGENT_FAILED", guard: null },
+    { from: "P1", to: "C6", event: "PANEL_PROCEED", guard: "isTrunk" },
+    { from: "P1", to: "A1", event: "PANEL_PROCEED", guard: null },
+    { from: "P1", to: "H1", event: "PANEL_HOLD", guard: null },
+    { from: "H1", to: "C6", event: "HOLD_REMOVED", guard: "isTrunk" },
+    { from: "H1", to: "A1", event: "HOLD_REMOVED", guard: null },
+    { from: "H2", to: "ticket.reconcile", event: "HOLD_REMOVED", guard: null },
+    { from: "H3", to: "ticket.reconcile", event: "HOLD_REMOVED", guard: null },
+    { from: "H3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "H3", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "H3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "H3", to: "T1", event: "LANDED_BY_HAND", guard: null },
+    { from: "T1", to: "T3", event: "WALKED", guard: "walkPassed" },
+    { from: "T1", to: "T1", event: "WALKED", guard: null },
+    { from: "T1", to: "ticket.reconcile", event: "REOPENED", guard: null },
+    { from: "T2", to: "ticket.reconcile", event: "REOPENED", guard: null },
+    { from: "T3", to: "ticket.reconcile", event: "REOPENED", guard: null }
+  ],
+  globalEdges: [
+    { from: "ticket", to: "T1", event: "ISSUE_CLOSED", guard: "aMergedPrReferencesIt" },
+    { from: "ticket", to: "T2", event: "ISSUE_CLOSED", guard: null },
+    { from: "ticket", to: "T1", event: "PR_MERGED", guard: null },
+    { from: "ticket", to: "H1", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsNeedsDecision" },
+    { from: "ticket", to: "H2", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsNeedsHuman" },
+    { from: "ticket", to: "H3", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsParked" },
+    { from: "ticket", to: "ticket.offBoard", event: "SKIPPED", guard: null },
+    { from: "ticket", to: "W3", event: "FOREIGN_CLAIM", guard: null },
+    { from: "ticket", to: "ticket.reconcile", event: "RUN_STARTED", guard: null },
+    { from: "ticket", to: "ticket.reconcile", event: "HAND_MOVED", guard: null }
+  ]
+};
+
+// src/mods/simian-space/model/factory/activity.ts
+var DAY = 864e5;
+var labels = new Map(
+  Object.entries({
+    "phase-carving": "Carving",
+    "phase-intake": "Intake",
+    "phase-build": "Work",
+    "phase-review": "Review",
+    "phase-landing": "Landing",
+    "phase-human": "Human",
+    "phase-waits": "Waits",
+    "phase-dlq": "Dead letters",
+    "phase-parked": "Parked",
+    "phase-done": "Done"
+  })
+);
+function phaseDisplay(raw) {
+  const label3 = raw.replace(/^(?:\p{Extended_Pictographic}|\uFE0F|\u200D|\p{Emoji_Modifier}|\s)+/u, "").trim();
+  const known = BURNDOWN_BLUEPRINT.phases.find(
+    (p) => p.label.toLowerCase() === label3.toLowerCase()
+  );
+  return known ? { label: label3, key: known.key, icon: `mods/simian-space/phase-${known.key}.svg` } : { label: raw, key: null, icon: null };
+}
+function overviewDifference(factory, phaseId, total) {
+  const counts = factory.summary?.phases;
+  if (!counts) return null;
+  const matches = Object.entries(counts).filter(
+    ([label3]) => `phase-${phaseDisplay(label3).key}` === phaseId
+  );
+  if (!matches.length) return null;
+  const overview = matches.reduce((sum, [, count]) => sum + count, 0);
+  if (overview === total) return null;
+  const cards = total === 1 ? "1 card" : `${total} cards`;
+  return `The overview counts ${overview} open ${overview === 1 ? "card" : "cards"} with this label. The board places ${cards} here, including any closed cards.`;
+}
+function factoryActivity(factory, now) {
+  const counts = factory.summary === void 0 ? fromCards(factory) : factory.summary;
+  const line = counts?.line;
+  const station = line?.stationAt ?? null;
+  const repo = factory.repositoryActivity;
+  const history = factory.demoHistory ?? (repo && new Date(repo.readAt).toDateString() === new Date(now).toDateString() ? repo : null);
+  const lineKnown = counts !== null && factory.staleError === null;
+  const recentRepo = history && repo ? repo.latest : null;
+  const source = recentRepo !== null && (!lineKnown || station === null || recentRepo > station) ? "Repository" : "Line";
+  const latest2 = source === "Repository" ? recentRepo : lineKnown ? station : null;
+  const age = formatAge(latest2, now);
+  const moving = latest2 !== null && latest2 <= now && now - latest2 < DAY;
+  const pendingRepo = !history && !!counts?.repositories?.length;
+  const status = moving ? "Moving" : !lineKnown ? "Not read" : age === null ? "Unknown" : pendingRepo ? "Line quiet" : `Quiet for ${age.split(" ")[0]}`;
+  const reason = factory.staleError ? "Could not read, trying again" : age ? `${source} · ${age} ago` : !lineKnown ? counts ? "Cached board" : "Reading board…" : "No station time";
+  const phases = overviewRows(counts);
+  return { factory, counts, status, reason, history, moving, phases, line };
+}
+function factoryLayout(width, height, count) {
+  const room = Math.max(0, width - 24);
+  const columns = Math.max(1, Math.min(count, Math.floor((room + 8) / 198)));
+  const column = Math.min(340, Math.floor((room - (columns - 1) * 8) / columns));
+  const short = height < 650;
+  const plot = height >= 800 ? 104 : 100;
+  const cardHeight2 = short ? 84 : height >= 800 ? 258 : 211;
+  return {
+    columns,
+    column,
+    short,
+    plot,
+    cardHeight: cardHeight2,
+    bandHeight: cardHeight2 + (columns < count ? 54 : 42)
+  };
+}
+function bandRange(offset, column, columns, total) {
+  const first = Math.min(
+    Math.max(0, total - columns),
+    Math.max(0, Math.round(offset / (column + 8)))
+  );
+  return { first, end: Math.min(total, first + columns) };
+}
+function factoryHome(snapshot, now) {
+  const status = snapshot.factoryRegister ?? snapshot.factories.length;
+  if (status === "pending")
+    return { line: "", detail: "", label: "", hint: "Factories", settings: false };
+  if (status === "failed")
+    return {
+      line: "The list cannot be read",
+      detail: "Settings  →",
+      label: "!",
+      hint: "The list cannot be read · Settings, Factories",
+      settings: true
+    };
+  if (!status)
+    return {
+      line: "No factories yet,",
+      detail: "add one  →",
+      label: "+",
+      hint: "No factories yet, add one",
+      settings: true
+    };
+  const moving = snapshot.factories.filter(
+    (f) => f.summary !== null && factoryActivity(f, now).moving
+  );
+  const oldest = moving.reduce(
+    (time, f) => f.refreshedAtMs > 0 ? Math.min(time, f.refreshedAtMs) : time,
+    now
+  );
+  const age = now - oldest > 3e5 ? formatShortAge(oldest, now) : null;
+  const detail2 = moving.length ? `${moving.length} moving${age ? ` · ${age} ago` : ""}` : "";
+  const line = `${status} registered`;
+  return {
+    line,
+    detail: detail2,
+    label: String(status),
+    hint: ["Factories", line, detail2].filter(Boolean).join(" · "),
+    settings: false
+  };
+}
+function overviewRows(counts) {
+  const rows3 = [];
+  if (!counts) return rows3;
+  const addRoles = () => {
+    if (counts.hasDecision || counts.review > 0)
+      rows3.push(["Decisions", counts.review, "decision"]);
+    if (counts.openParked !== void 0) rows3.push(["Parked", counts.openParked, "parked"]);
+  };
+  let added = false;
+  for (const [name, count] of Object.entries(counts.phases)) {
+    if (phaseDisplay(name).key === "human") {
+      if (!added) addRoles();
+      added = true;
+    } else if (count || !/\bdone$/i.test(name)) rows3.push([name, count]);
+  }
+  if (!added) addRoles();
+  return rows3;
+}
+function fromCards(factory) {
+  const phases = new Map(factory.phases.map((p) => [p.id, labels.get(p.id) ?? p.label]));
+  const stations = new Map(
+    factory.stations.map((s) => [s.id, phases.get(s.phaseId) ?? "Unassigned"])
+  );
+  const roles = overviewRoles(factory.stations);
+  const parked = new Set(factory.stations.filter((s) => s.role === "parked").map((s) => s.id));
+  phases.delete("phase-parked");
+  const byName = new Map(Array.from(phases.values(), (name) => [name, 0]));
+  let stationAt = null;
+  let done = 0;
+  for (const card3 of factory.cards) {
+    if (card3.placedAtMs !== null && (stationAt === null || card3.placedAtMs > stationAt))
+      stationAt = card3.placedAtMs;
+    const name = card3.stationId && stations.get(card3.stationId) || "Unassigned";
+    if (name === "Done") done++;
+    if (card3.trackerState !== "open") continue;
+    if (card3.stationId && parked.has(card3.stationId) && roles.openParked !== void 0)
+      roles.openParked++;
+    else byName.set(name, (byName.get(name) ?? 0) + 1);
+  }
+  return {
+    ...overviewCounts(factory),
+    ...roles,
+    phases: Object.fromEntries(byName),
+    line: { done, total: factory.cards.length, stationAt, boardAt: factory.boardUpdatedAtMs }
+  };
+}
+
+// src/mods/simian-space/model/format/event.ts
+function formatEventTitle(ev) {
+  return ev.title;
+}
+function formatEventDisplay(ev, body, placedSystem) {
+  const detail2 = ev.detail !== null ? ev.detail : body !== null ? formatLocation(body, placedSystem ?? null) : "";
+  return { title: formatEventTitle(ev), detail: detail2 };
+}
+var NO_EVENT_REQUEST = { text: null, isReportedText: false };
+function formatEventRequest(ev, body, attentionItem) {
+  if (ev.kind !== "attention" || ev.bodyId === null) {
+    return NO_EVENT_REQUEST;
+  }
+  if (body !== null && !isWaitingOnPerson(body)) {
+    return NO_EVENT_REQUEST;
+  }
+  const source = attentionItem ?? (body !== null && isWaitingOnPerson(body) ? {
+    waitingSinceMs: body.sinceMs,
+    blockedKind: body.blockedKind,
+    requestSummary: body.blockedRequest
+  } : null);
+  if (source === null || ev.atMs !== source.waitingSinceMs) {
+    return NO_EVENT_REQUEST;
+  }
+  const req = formatReportedRequest(source.requestSummary);
+  if (req.known) {
+    return { text: req.text, isReportedText: true };
+  }
+  if (source.blockedKind !== null) {
+    return { text: formatBlockedKindLabel(source.blockedKind), isReportedText: false };
+  }
+  return NO_EVENT_REQUEST;
+}
+function formatEventRowSubtitle(eventDetail, request) {
+  if (request.text === null) {
+    return eventDetail;
+  }
+  return eventDetail.length > 0 ? `${request.text} · ${eventDetail}` : request.text;
+}
+var EVENTS_COMPACT_BREAKPOINT_W = 900;
+var EVENTS_STACKED_BREAKPOINT_W = 440;
+function formatShortTerminalId(address) {
+  if (address === null || address === void 0) return null;
+  const trimmed = address.trim();
+  if (trimmed.length === 0) return null;
+  const slash = trimmed.lastIndexOf("/");
+  const tail = slash >= 0 ? trimmed.slice(slash + 1).trim() : trimmed;
+  return tail.length > 0 ? tail : trimmed;
+}
+function formatEventRowHeader(ev, bodyAddress, compact) {
+  const title2 = formatEventTitle(ev);
+  let shortTerminalId = null;
+  if (compact) {
+    const trimmedAddr = bodyAddress?.trim() ?? "";
+    const shortId = formatShortTerminalId(trimmedAddr);
+    const titleLower = title2.trim().toLowerCase();
+    if (shortId !== null && shortId.toLowerCase() !== titleLower && trimmedAddr.toLowerCase() !== titleLower) {
+      shortTerminalId = shortId;
+    }
+  }
+  return {
+    shortTerminalId,
+    title: title2,
+    titleTooltip: title2
+  };
+}
+
+// src/mods/simian-space/model/presentation.ts
+function planetDiameter(band) {
+  switch (band) {
+    case "small":
+      return 74;
+    case "medium":
+      return 92;
+    case "large":
+      return 112;
+    case "unknown":
+      return 88;
+  }
+}
+var STATUS_PRESENTATION = {
+  working: {
+    icon: ICONS.working,
+    label: "Working",
+    tone: "working",
+    fillTone: "working"
+  },
+  blocked: {
+    icon: ICONS.attention,
+    label: "Needs you",
+    tone: "blocked",
+    fillTone: "blocked"
+  },
+  done: { icon: ICONS.finished, label: "Finished", tone: "done", fillTone: "done" },
+  idle: { icon: ICONS.idle, label: "Idle", tone: "idle", fillTone: "card" },
+  error: { icon: ICONS.failed, label: "Failed", tone: "error", fillTone: "error" },
+  unknown: { icon: null, label: "Unknown", tone: "dim", fillTone: "card" }
+};
+function callsPerson(body) {
+  return body.status === "blocked" || body.status === "error" || body.status === "done" && body.unreadCompletion === true;
+}
+function callSign(body) {
+  const { icon } = STATUS_PRESENTATION[body.status];
+  return icon !== null && callsPerson(body) ? { icon, quiet: body.status === "done" } : void 0;
+}
+var ROLE_ICON = {
+  planet: { icon: null },
+  moon: { icon: ICONS.moon, spoken: "Moon" }
+};
+var FACTORY_KIND_ORDER = [
+  "feature",
+  "fix",
+  "test",
+  "refactor",
+  "docs",
+  "unknown"
+];
+var ISSUE_KIND_PRESENTATION = {
+  feature: { icon: ICONS.kindFeature, label: "Feature", tone: "link" },
+  fix: { icon: ICONS.kindFix, label: "Fix", tone: "working" },
+  test: { icon: ICONS.kindTest, label: "Test", tone: "done" },
+  refactor: { icon: ICONS.kindRefactor, label: "Refactor", tone: "kindRefactor" },
+  docs: { icon: ICONS.kindDocs, label: "Docs", tone: "muted" },
+  unknown: { icon: null, label: "Unknown", tone: "dim" }
+};
+function issueKindWords(kind) {
+  return kind === "unknown" ? "Kind unknown" : ISSUE_KIND_PRESENTATION[kind].label;
+}
+function factoryCardTone(card3, inFamily) {
+  if (card3.discrepancy !== null) return "discrepancy";
+  if (card3.flag !== null) return "cardFlag";
+  if (inFamily) return "family";
+  return ISSUE_KIND_PRESENTATION[card3.kind].tone;
+}
+var SCAN_MODES = [
+  { id: "activity", label: "Activity", legend: "Live working state, tasks, and atmosphere" },
+  {
+    id: "attention",
+    label: "Attention",
+    legend: "Dims quiet planets; highlights requests and paths"
+  },
+  { id: "communication", label: "Communication", legend: "Emphasizes observed message routes" },
+  {
+    id: "consumption",
+    label: "Consumption",
+    legend: "Compares token rates over the same interval"
+  },
+  { id: "context", label: "Context", legend: "Highlights remaining context window capacity" },
+  { id: "ownership", label: "Ownership", legend: "Highlights accounts, software, and providers" }
+];
+var EVENT_KIND_PRESENTATION = {
+  attention: { icon: ICONS.attention, label: "NEEDS YOU", tone: "blocked" },
+  completion: { icon: ICONS.finished, label: "COMPLETION", tone: "done" },
+  exchange: { icon: ICONS.message, label: "EXCHANGE", tone: "link" },
+  transition: { icon: null, label: "TRANSITION", tone: "muted" },
+  gap: { icon: null, label: "GAP", tone: "error" }
+};
+var LINE_STATE_PRESENTATION = {
+  active: { label: "ACTIVE", tone: "working" },
+  finishing: { label: "FINISHING", tone: "done" },
+  paused: { label: "PAUSED", tone: "paused" },
+  unknown: { label: "UNKNOWN", tone: "muted" }
+};
+var TRACKER_STATE_LABEL = {
+  open: "Open",
+  closed: "Closed",
+  unknown: "Unknown"
+};
+var KIND_SOURCE_LABEL = {
+  "issue-type": "issue type",
+  label: "label",
+  "title-prefix": "title prefix"
+};
+var SCALE_TITLE = {
+  all: "UNIVERSE",
+  galaxy: "GALAXY",
+  system: "SYSTEM",
+  planet: "PLANET"
+};
+function viewTitleFor(tab, scale) {
+  return tab === "universe" ? SCALE_TITLE[scale] : destinationTitle(tab);
+}
+
+// src/mods/simian-space/model/mode.ts
+var LIVE_SCAN_IDS = /* @__PURE__ */ new Set(["activity", "attention"]);
+var DEMO_SCAN_IDS = /* @__PURE__ */ new Set([
+  "activity",
+  "attention",
+  "communication",
+  "consumption",
+  "context",
+  "ownership"
+]);
+var AGENT_STATUS_LABELS = {
+  working: "Working",
+  idle: "Idle",
+  done: "Finished",
+  blocked: "Needs you",
+  error: "Failed",
+  unknown: "Unknown"
+};
+var EVENT_KIND_LABELS = {
+  attention: "NEEDS YOU",
+  completion: "COMPLETION",
+  exchange: "EXCHANGE",
+  transition: "TRANSITION",
+  gap: "GAP"
+};
+function agentStatusLabel(status) {
+  return status !== null ? AGENT_STATUS_LABELS[status] : "Unknown";
+}
+function eventBadgePresentation(ev, bodyStatus, presentation) {
+  if (presentation.entryDisplay === "status") {
+    const { icon: icon2, tone: ink2 } = STATUS_PRESENTATION[bodyStatus ?? "unknown"];
+    return {
+      icon: icon2,
+      ink: ink2,
+      label: agentStatusLabel(bodyStatus),
+      tone: bodyStatus ?? "unknown"
+    };
+  }
+  const { icon, tone: ink } = EVENT_KIND_PRESENTATION[ev.kind];
+  return {
+    icon,
+    ink,
+    label: EVENT_KIND_LABELS[ev.kind],
+    tone: ev.kind
+  };
+}
+function matchesEventFilter(ev, bodyStatus, filter2, presentation) {
+  if (filter2 === "all" || !presentation.filters.some((f) => f.id === filter2)) {
+    return true;
+  }
+  if (presentation.entryDisplay === "status") {
+    return bodyStatus === filter2;
+  }
+  return ev.kind === filter2;
+}
+function formatEventsCountLabel(shown, total, isFiltered, presentation) {
+  return isFiltered ? `${shown} of ${total} shown` : `${total} ${presentation.countUnit}`;
+}
+var LIVE_EVENTS_PRESENTATION = {
+  entryDisplay: "status",
+  heading: "Latest reported states",
+  countUnit: "reported",
+  timePrefix: "State since",
+  inspectorKindLabel: "State",
+  inspectorTimeLabel: "State since",
+  inspectorSubtitleKind: "Reported state",
+  filters: [
+    { id: "all", label: "All" },
+    { id: "blocked", label: "Needs you" },
+    { id: "working", label: "Working" },
+    { id: "done", label: "Finished" },
+    { id: "idle", label: "Idle" },
+    { id: "error", label: "Failed" }
+  ],
+  uncollectedNote: "One latest reported state per live agent. Exchanges and Gaps are not collected in live mode.",
+  emptyListText: "No reported states matching this filter.",
+  footerEmptyText: "Live observation · no reported states yet"
+};
+var DEMO_EVENTS_PRESENTATION = {
+  entryDisplay: "event-type",
+  heading: "Demo timeline",
+  countUnit: "demo events",
+  timePrefix: "Event time",
+  inspectorKindLabel: "Type",
+  inspectorTimeLabel: "Event time",
+  inspectorSubtitleKind: "Demo event",
+  filters: [
+    { id: "all", label: "All" },
+    { id: "attention", label: "Needs you" },
+    { id: "completion", label: "Completions" },
+    { id: "exchange", label: "Exchanges (demo)" },
+    { id: "transition", label: "Transitions" },
+    { id: "gap", label: "Gaps (demo)" }
+  ],
+  uncollectedNote: "Synthetic demo timeline includes sample Exchanges and Gaps.",
+  emptyListText: "No demo events matching this filter.",
+  footerEmptyText: "Demo timeline · no events"
+};
+var LIVE_EVENTS_PRESENTATION_WITH_UNKNOWN = {
+  ...LIVE_EVENTS_PRESENTATION,
+  filters: [...LIVE_EVENTS_PRESENTATION.filters, { id: "unknown", label: "Unknown" }]
+};
+function eventsModePresentation(mode, opts) {
+  if (mode === "demo") return DEMO_EVENTS_PRESENTATION;
+  return opts?.hasUnknownStatus === true ? LIVE_EVENTS_PRESENTATION_WITH_UNKNOWN : LIVE_EVENTS_PRESENTATION;
+}
+var LIVE_SHELL_PRESENTATION = {
+  entryDisplay: "status",
+  modeBadgeLabel: "LIVE",
+  modeToggleActive: false,
+  returnFromEventLabel: "Back to live",
+  allowedScanIds: LIVE_SCAN_IDS,
+  cycleScansOnNarrow: false,
+  preferDirectoriesWhenEmpty: true,
+  footerEmptyText: LIVE_EVENTS_PRESENTATION.footerEmptyText,
+  footerTimePrefix: LIVE_EVENTS_PRESENTATION.timePrefix
+};
+var DEMO_SHELL_PRESENTATION = {
+  entryDisplay: "event-type",
+  modeBadgeLabel: "DEMO",
+  modeToggleActive: true,
+  returnFromEventLabel: "Back to demo",
+  allowedScanIds: DEMO_SCAN_IDS,
+  cycleScansOnNarrow: true,
+  preferDirectoriesWhenEmpty: false,
+  footerEmptyText: DEMO_EVENTS_PRESENTATION.footerEmptyText,
+  footerTimePrefix: DEMO_EVENTS_PRESENTATION.timePrefix
+};
+function shellModePresentation(mode) {
+  return mode === "demo" ? DEMO_SHELL_PRESENTATION : LIVE_SHELL_PRESENTATION;
+}
+
+// src/mods/simian-space/model/format/activity.ts
+var MINUTE_MS = 6e4;
+var HOUR_MIN = 60;
+var DAY_MIN = 24 * HOUR_MIN;
+var OLD_READ_MS = 10 * MINUTE_MS;
+var MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+var RANGE_WORDS = {
+  "1h": "last hour",
+  "24h": "last 24 hours",
+  "14d": "last 14 days"
+};
+var UNOBSERVED_WORDS = {
+  "not-recording": "Not observed: Simian Space was not open",
+  "not-seen": "Not there, or not reported",
+  "state-unknown": "Not observed: Herdr did not report a state"
+};
+function formatTimeSpan(ms) {
+  const minutes = Math.max(0, Math.floor(ms / MINUTE_MS));
+  if (minutes === 0) return "under 1 min";
+  if (minutes < HOUR_MIN) return `${minutes} min`;
+  if (minutes < DAY_MIN) return joinUnits(minutes, HOUR_MIN, "h", "min");
+  return joinUnits(Math.floor(minutes / HOUR_MIN), 24, "d", "h");
+}
+function formatActivityDay(atMs, nowMs) {
+  const date = formatLocalDateKey(atMs);
+  if (date === formatLocalDateKey(nowMs)) return "Today";
+  const today = localDayBounds(formatLocalDateKey(nowMs));
+  if (today !== null && date === formatLocalDateKey(today.startMs - 1)) return "Yesterday";
+  const day = new Date(atMs);
+  return `${MONTHS[day.getMonth()] ?? ""} ${day.getDate()}`;
+}
+function formatActivityTime(atMs, nowMs) {
+  const day = formatActivityDay(atMs, nowMs);
+  return day === "Today" ? formatClock(atMs) : `${day} ${formatClock(atMs)}`;
+}
+function formatActivityWindow(fromMs, toMs, nowMs) {
+  const from = formatActivityTime(fromMs, nowMs);
+  if (fromMs === toMs) return from;
+  const sameDay = formatLocalDateKey(fromMs) === formatLocalDateKey(toMs);
+  return `${from} to ${sameDay ? formatClock(toMs) : formatActivityTime(toMs, nowMs)}`;
+}
+function formatActivitySince(period, nowMs) {
+  if (period.kind === "range") {
+    return {
+      title: "First visit",
+      text: `No earlier visit is stored, so the numbers cover the ${RANGE_WORDS[period.range]}.`
+    };
+  }
+  const day = formatActivityDay(period.fromMs, nowMs);
+  const word = day === "Today" || day === "Yesterday" ? day.toLowerCase() : day;
+  return {
+    title: "While you were away",
+    text: `Since ${word} at ${formatClock(period.fromMs)} · ${formatTimeSpan(nowMs - period.fromMs)}`
+  };
+}
+function formatActivityTiles(tiles, labelOf, nowMs) {
+  return [
+    needsYouText(tiles.needsYou, labelOf),
+    finishedTurnsText(tiles.finishedTurns, nowMs),
+    repositoryText(tiles.merged, nowMs),
+    repositoryText(tiles.closed, nowMs)
+  ];
+}
+function formatAgentTail(lane) {
+  const { now, finishedTurns } = lane;
+  if (now.present && now.waiting !== null) {
+    return now.waiting.startKnown ? { value: formatTimeSpan(now.waiting.forMs), detail: "needs you" } : { value: "needs you", detail: "start not reported", short: "needs you" };
+  }
+  const state = now.present ? agentStatusLabel(now.status).toLowerCase() : "ended";
+  if (!finishedTurns.known) {
+    return { value: "not observed", detail: state, short: "not observed" };
+  }
+  const { count, atLeast } = finishedTurns;
+  if (atLeast && count === 0) {
+    return { value: "no turn seen", detail: state, short: "no turn seen" };
+  }
+  const value = formatCountNoun(count, "turn", "turns");
+  if (!atLeast) return { value, detail: state };
+  return { value, detail: `at least · ${state}`, short: `at least ${value}` };
+}
+function formatMoreLanes(hidden, hiddenPresent) {
+  if (hidden === 0) {
+    return {
+      label: "Show fewer",
+      tooltip: "Show the first six agents, and any other that needs you or has chosen marks"
+    };
+  }
+  const more = `+ ${hidden} more`;
+  if (hiddenPresent === 0) {
+    return { label: more, tooltip: "Show every agent of this time; the hidden ones have ended" };
+  }
+  return {
+    label: `${more} · ${hiddenPresent} still there`,
+    tooltip: `Show every agent of this time; ${hiddenPresent} of the ${hidden} hidden ones ${hiddenPresent === 1 ? "has" : "have"} not ended`
+  };
+}
+function formatFactoryTail(lane, shown) {
+  const { times } = lane;
+  const nowMs = shown.toMs;
+  if (!times.known) {
+    return { value: "not known", detail: factoryReason(times.reason), short: "not known" };
+  }
+  if (times.readAtMs <= shown.fromMs) {
+    return { value: "not known", detail: readAt(times.readAtMs, nowMs), short: "not known" };
+  }
+  const merged = times.moments.filter((moment) => moment.kind === "merged-pull-request");
+  const counted2 = merged.length > 0 ? merged : times.moments;
+  const latest2 = counted2.at(-1);
+  if (latest2 === void 0) {
+    const none = times.atLeast ? "none known" : "no merge";
+    return { value: none, detail: readAt(times.readAtMs, nowMs), short: none };
+  }
+  const value = `${counted2.length} ${merged.length > 0 ? "merged" : "closed"}`;
+  const at = shortTime(latest2.atMs, nowMs);
+  if (!times.atLeast) return { value, detail: `latest ${at}`, short: `${value} · ${at}` };
+  return { value, detail: `at least · ${at}`, short: `at least ${value}` };
+}
+function formatFactoryGap(reason) {
+  switch (reason) {
+    case "left-out":
+      return "Not known: older merges were left out of the read";
+    case "not-read":
+      return "Not known: GitHub was not read yet";
+    case "times-not-kept":
+      return "Not known: the last read kept no times";
+    case "after-read":
+      return "Not known yet: after the last read of GitHub";
+  }
+}
+function formatStretchState(stretch) {
+  if (stretch.state === "unobserved") return UNOBSERVED_WORDS[stretch.reason];
+  switch (stretch.state) {
+    case "working":
+      return "Working";
+    case "waiting":
+      return "Needs you";
+    case "idle":
+      return stretch.status === "error" ? "Failed" : "Idle";
+  }
+}
+function formatRepositoryMoment(moment) {
+  const word = moment.kind === "merged-pull-request" ? "Merged" : "Closed";
+  return `${word} #${moment.number} · ${moment.title}`;
+}
+function formatMarks(marks, noun, nowMs) {
+  const first = marks[0];
+  const last = marks.at(-1);
+  if (first === void 0 || last === void 0) return "";
+  if (marks.length === 1) return `${first.label} · ${formatActivityTime(first.atMs, nowMs)}`;
+  return `${marks.length} ${noun} · ${formatActivityWindow(first.atMs, last.atMs, nowMs)}`;
+}
+function formatTurnMoment(source) {
+  return source === "observed" ? "Turn finished" : "Turn finished, read afterwards";
+}
+function formatStretchReading(stretch, nowMs) {
+  const { label: label3, fromMs, toMs } = stretch;
+  const until = toMs >= nowMs ? "now" : null;
+  const from = formatActivityTime(fromMs, nowMs);
+  const window = until === null ? formatActivityWindow(fromMs, toMs, nowMs) : `${from} to now`;
+  return `${label3} · ${window} · ${formatTimeSpan(toMs - fromMs)}`;
+}
+function formatEntryText(entry, count, nowMs) {
+  switch (entry.kind) {
+    case "request": {
+      const since2 = entry.waitingSinceMs;
+      const wait = since2 === null ? "start not reported" : formatTimeSpan(nowMs - since2);
+      return `${entry.text ?? "Needs you"} · ${wait}`;
+    }
+    case "turns": {
+      const between = `between ${formatClock(entry.hourStartMs)} and ${formatClock(entry.atMs)}`;
+      const turns = `${formatCountNoun(count, "turn", "turns")} finished${count > 1 ? ` ${between}` : ""}`;
+      return entry.readAfterwards ? `${turns} · read afterwards` : turns;
+    }
+    case "merged-pull-request":
+    case "closed-issue":
+      return formatRepositoryMoment(entry);
+  }
+}
+function joinUnits(amount, per, large, small) {
+  const rest = amount % per;
+  const head = `${Math.floor(amount / per)} ${large}`;
+  return rest === 0 ? head : `${head} ${rest} ${small}`;
+}
+function periodWords(period, nowMs) {
+  if (period.kind === "since") return `since ${timeInSentence(period.fromMs, nowMs)}`;
+  return RANGE_WORDS[period.range];
+}
+function timeInSentence(atMs, nowMs) {
+  return formatActivityTime(atMs, nowMs).replace("Yesterday", "yesterday");
+}
+function sentence(text3) {
+  return text3.charAt(0).toUpperCase() + text3.slice(1);
+}
+function needsYouText(tile2, labelOf) {
+  const { count } = tile2.agents;
+  const { longestWait } = tile2;
+  let detail2;
+  if (longestWait.known) {
+    detail2 = `${labelOf(longestWait.laneKey)} · ${formatTimeSpan(longestWait.forMs)}`;
+  } else {
+    detail2 = longestWait.reason === "nobody-waiting" ? "Nobody needs you" : "Start not reported";
+  }
+  return {
+    kind: "needs-you",
+    title: "Needs you",
+    atLeast: false,
+    headline: String(count),
+    noun: count === 1 ? "agent" : "agents",
+    detail: detail2,
+    period: "Now",
+    tooltip: count === 0 ? "No agent needs you now." : `Open the request that waits longest: ${detail2}.`
+  };
+}
+function finishedTurnsText(tile2, nowMs) {
+  const covers = periodWords(tile2.period, nowMs);
+  const shared2 = {
+    kind: "finished-turns",
+    title: "Turns finished",
+    period: sentence(covers)
+  };
+  const { data } = tile2;
+  if (!data.known) {
+    return {
+      ...shared2,
+      atLeast: false,
+      headline: "Not observed",
+      noun: "",
+      detail: "Simian Space was not open",
+      tooltip: `Nothing was recorded or read afterwards for this time (${covers}).`
+    };
+  }
+  const { count } = data.turns;
+  const observed2 = observedWords(data.coverage);
+  const agents3 = formatCountNoun(data.agents.count, "agent", "agents");
+  const ended = data.ended.count > 0 ? ` · ${data.ended.count} ended` : "";
+  const read = data.readAfterwards.count;
+  const readWords = read > 0 ? ` ${formatCountNoun(read, "turn was", "turns were")} read afterwards.` : "";
+  if (data.atLeast && count === 0) {
+    return {
+      ...shared2,
+      atLeast: false,
+      headline: "None seen",
+      noun: "",
+      detail: observed2,
+      tooltip: `No finished turn was seen (${covers}). ${observed2}.`
+    };
+  }
+  return {
+    ...shared2,
+    atLeast: data.atLeast,
+    headline: String(count),
+    noun: count === 1 ? "turn" : "turns",
+    detail: count === 0 ? "No agent finished one" : `${agents3}${ended}`,
+    tooltip: `Show the finished turns (${covers}). ${observed2}.${readWords}`
+  };
+}
+function observedWords(coverage) {
+  switch (coverage.coverage) {
+    case "none":
+      return "None of this time was observed";
+    case "part":
+      return `${observedPercent(coverage.observedShare)} of this time was observed`;
+    case "full":
+      return "All of this time was observed";
+  }
+}
+function observedPercent(share) {
+  const percent = Math.round(share * 100);
+  if (percent < 1) return "Under 1%";
+  return `${Math.min(99, percent)}%`;
+}
+function repositoryText(tile2, nowMs) {
+  const merged = tile2.kind === "merged";
+  const covers = periodWords(tile2.period, nowMs);
+  const shared2 = {
+    kind: tile2.kind,
+    title: merged ? "Merged" : "Closed",
+    period: sentence(covers)
+  };
+  const { data } = tile2;
+  if (!data.known) {
+    const none = data.reason === "no-factories";
+    return {
+      ...shared2,
+      atLeast: false,
+      headline: none ? "No factories" : "Not known yet",
+      noun: "",
+      detail: none ? "Add one in Settings" : "GitHub was not read yet",
+      tooltip: none ? "Add a factory in Settings to see what merged and closed." : "Open Factories to read GitHub; the times come with that read."
+    };
+  }
+  const { count } = data.items;
+  const unread = data.factoriesWithoutTimes.count;
+  const oldRead = nowMs - data.knownUntilMs > OLD_READ_MS;
+  const readWords = `GitHub read up to ${timeInSentence(data.knownUntilMs, nowMs)}.`;
+  const unreadWords = unread > 0 ? ` ${formatCountNoun(unread, "factory has", "factories have")} no times yet.` : "";
+  const things = merged ? "merged pull requests" : "closed issues";
+  const details = [
+    count > 0 ? formatCountNoun(data.factories.count, "factory", "factories") : null,
+    unread > 0 ? `${unread} not read` : null,
+    oldRead ? readAt(data.knownUntilMs, nowMs) : null
+  ].filter((word) => word !== null);
+  const atLeast = data.atLeast || oldRead;
+  const noneKnown = count === 0 && atLeast;
+  const nouns = merged ? ["pull request", "pull requests"] : ["issue", "issues"];
+  return {
+    ...shared2,
+    atLeast: atLeast && count > 0,
+    headline: noneKnown ? "None known" : String(count),
+    noun: noneKnown ? "" : nouns[count === 1 ? 0 : 1] ?? "",
+    detail: details.slice(0, 2).join(" · ") || "All factories read",
+    tooltip: `Show the ${things} (${covers}). ${readWords}${unreadWords}`
+  };
+}
+function readAt(atMs, nowMs) {
+  return `read ${timeInSentence(atMs, nowMs)}`;
+}
+function factoryReason(reason) {
+  return reason === "not-read" ? "not read yet" : "no times kept";
+}
+function shortTime(atMs, nowMs) {
+  const day = formatActivityDay(atMs, nowMs);
+  if (day === "Today") return formatClock(atMs);
+  return day === "Yesterday" ? "yesterday" : day;
+}
+
+// src/mods/simian-space/model/format/loads.ts
+var MEASURE_MEMORY_ID = "settings-data-measure-memory";
+var MEASURE_MEMORY_LABEL = "Measure";
+function loadCountText(record, nowMs) {
+  const first = momentText(record.firstAtMs, nowMs);
+  return record.count === 1 ? `Loaded once since Herdr started its mods, ${first}` : `Loaded ${record.count} times since Herdr started its mods, first ${first}`;
+}
+function lastLoadText(record, nowMs) {
+  const ago = formatAgeAgo(record.lastAtMs, nowMs);
+  const last = `Last loaded ${momentText(record.lastAtMs, nowMs)}`;
+  return ago === null ? last : `${last}, ${ago}`;
+}
+function memoryLeftText(reading, nowMs) {
+  if (reading === null) return "Script memory left: not measured";
+  return `Script memory left: ${amountText(reading)} for all mods of this window, measured ${momentText(reading.atMs, nowMs)}`;
+}
+function amountText(reading) {
+  if (reading.megabytes === 0) return "less than 1 MB";
+  return `${reading.atLeast ? "at least " : ""}${reading.megabytes} MB`;
+}
+function momentText(atMs, nowMs) {
+  const day = formatActivityDay(atMs, nowMs);
+  const clock2 = `at ${formatClock(atMs)}`;
+  if (day === "Today") return clock2;
+  return day === "Yesterday" ? `yesterday ${clock2}` : `on ${day} ${clock2}`;
+}
+
+// src/mods/simian-space/model/next-need.ts
+function needsOf(index) {
+  const needs = [];
+  for (const { id, status, sinceMs, address } of index.orderedBodies) {
+    const failed = status === "error";
+    if (failed || index.attentionByBodyId.has(id)) needs.push({ id, failed, sinceMs, address });
+  }
+  return needs.sort(compareNeeds);
+}
+function nextNeed(needs, last) {
+  const later = last === null ? void 0 : needs.find((need) => compareNeeds(need, last) > 0);
+  return later ?? needs[0] ?? null;
+}
+function needsYouHint(index, tab) {
+  const { failed, hint } = index.attention;
+  const count = tab === "agents" ? needsOf(index).length : 0;
+  if (count > 0) {
+    const goal = count === 1 ? "Go to the one that needs you" : `Go to the next of ${count} that need you`;
+    return failed.length > 0 ? `${goal} (${failed.length} failed)` : goal;
+  }
+  return failed.length > 0 ? hint : "Needs you: agents that ask for your input, oldest first";
+}
+function compareNeeds(a, b) {
+  if (a.failed !== b.failed) return a.failed ? 1 : -1;
+  const since2 = (a.sinceMs ?? Infinity) - (b.sinceMs ?? Infinity);
+  return since2 || a.address.localeCompare(b.address);
+}
+
+// src/mods/simian-space/model/select/snapshot-index.ts
+var STATUS_PRIORITY = {
+  blocked: 0,
+  error: 1,
+  working: 2,
+  done: 3,
+  idle: 4,
+  unknown: 5
+};
+function bodyStatusRank(body) {
+  if (body.status === "done" && body.unreadCompletion === false) {
+    return STATUS_PRIORITY.idle;
+  }
+  return STATUS_PRIORITY[body.status];
+}
+function orderedBodies(bodies) {
+  return [...bodies].sort((a, b) => {
+    const aPinned = a.pinned === true;
+    const bPinned = b.pinned === true;
+    if (aPinned !== bPinned) return aPinned ? -1 : 1;
+    const pa = bodyStatusRank(a);
+    const pb = bodyStatusRank(b);
+    if (pa !== pb) return pa - pb;
+    if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
+    if (a.sinceMs === null) return 1;
+    if (b.sinceMs === null) return -1;
+    if (a.sinceMs !== b.sinceMs) {
+      return pa === STATUS_PRIORITY.done ? b.sinceMs - a.sinceMs : a.sinceMs - b.sinceMs;
+    }
+    return a.address.localeCompare(b.address);
+  });
+}
+function countAgentsSummary(bodies) {
+  let blocked = 0;
+  let unseen = 0;
+  let pinned = 0;
+  for (const body of bodies) {
+    if (body.status === "blocked") blocked += 1;
+    if (body.status === "done" && body.unreadCompletion === true) unseen += 1;
+    if (body.pinned === true) pinned += 1;
+  }
+  return { total: bodies.length, blocked, unseen, pinned };
+}
+var EMPTY_BLOCKED = [];
+var EMPTY_HELPER_SUMMARY = {
+  total: 0,
+  direct: 0,
+  blocked: EMPTY_BLOCKED
+};
+function buildHelperSummaries(moonsByParent) {
+  const summaries = /* @__PURE__ */ new Map();
+  for (const parentId of moonsByParent.keys()) {
+    summaries.set(parentId, summarizeHelpersBfs(parentId, moonsByParent));
+  }
+  return summaries;
+}
+function recentEventsAsc(eventsDesc, limit = 6) {
+  const cap = Math.max(0, Math.floor(limit));
+  if (cap === 0 || eventsDesc.length === 0) return [];
+  return eventsDesc.slice(0, cap).sort((a, b) => {
+    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
+    if (a.atMs === null) return -1;
+    if (b.atMs === null) return 1;
+    return a.atMs - b.atMs || a.id.localeCompare(b.id);
+  });
+}
+function indexSnapshot(snapshot) {
+  const machineById = /* @__PURE__ */ new Map();
+  for (const machine of snapshot.machines) {
+    machineById.set(machine.id, machine);
+  }
+  const systemById = /* @__PURE__ */ new Map();
+  const systemsByMachine = /* @__PURE__ */ new Map();
+  for (const system of snapshot.systems) {
+    systemById.set(system.id, system);
+    const group2 = systemsByMachine.get(system.machineId);
+    if (group2 !== void 0) {
+      group2.push(system);
+    } else {
+      systemsByMachine.set(system.machineId, [system]);
+    }
+  }
+  const bodyById = /* @__PURE__ */ new Map();
+  const moonsByParent = /* @__PURE__ */ new Map();
+  const peersBySystem = /* @__PURE__ */ new Map();
+  let hasUnknownStatus = false;
+  for (const body of snapshot.bodies) {
+    if (body.status === "unknown") {
+      hasUnknownStatus = true;
+    }
+    bodyById.set(body.id, body);
+    if (body.role === "moon" && body.parentId !== null) {
+      const moons = moonsByParent.get(body.parentId);
+      if (moons !== void 0) {
+        moons.push(body);
+      } else {
+        moonsByParent.set(body.parentId, [body]);
+      }
+    } else if (body.role === "planet") {
+      const peers = peersBySystem.get(body.systemId);
+      if (peers !== void 0) {
+        peers.push(body);
+      } else {
+        peersBySystem.set(body.systemId, [body]);
+      }
+    }
+  }
+  const helperSummaryByBody = buildHelperSummaries(moonsByParent);
+  const remoteHelpersByMachine = /* @__PURE__ */ new Map();
+  for (const body of snapshot.bodies) {
+    if (body.placedMachineId !== body.machineId) {
+      const placedSystem = systemById.get(body.systemId) ?? null;
+      const rootPlanet = bodyById.get(body.rootPlanetId) ?? body;
+      const entry = { helper: body, planet: rootPlanet, system: placedSystem };
+      const list = remoteHelpersByMachine.get(body.machineId);
+      if (list !== void 0) {
+        list.push(entry);
+      } else {
+        remoteHelpersByMachine.set(body.machineId, [entry]);
+      }
+    }
+  }
+  const factoryById = /* @__PURE__ */ new Map();
+  const factoryIndexById = /* @__PURE__ */ new Map();
+  for (const factory of snapshot.factories) {
+    factoryById.set(factory.id, factory);
+    factoryIndexById.set(factory.id, indexFactory(factory));
+  }
+  const exchangeById = /* @__PURE__ */ new Map();
+  for (const exchange of snapshot.exchanges) {
+    exchangeById.set(exchange.id, exchange);
+  }
+  const workstationById = /* @__PURE__ */ new Map();
+  for (const workstation of snapshot.workstations) {
+    workstationById.set(workstation.id, workstation);
+  }
+  const attentionByBodyId = /* @__PURE__ */ new Map();
+  for (const item of snapshot.attentionQueue) {
+    if (!attentionByBodyId.has(item.bodyId)) {
+      attentionByBodyId.set(item.bodyId, item);
+    }
+  }
+  const eventById = /* @__PURE__ */ new Map();
+  for (const event of snapshot.events) {
+    eventById.set(event.id, event);
+  }
+  const sortedBodies = orderedBodies(snapshot.bodies);
+  const eventsDesc = [...snapshot.events].sort((a, b) => {
+    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
+    if (a.atMs === null) return 1;
+    if (b.atMs === null) return -1;
+    return b.atMs - a.atMs || a.id.localeCompare(b.id);
+  });
+  return {
+    attention: attentionSummary(snapshot),
+    usage: snapshot.usage ?? "on",
+    machineById,
+    systemById,
+    systemsByMachine,
+    bodyById,
+    attentionByBodyId,
+    moonsByParent,
+    helperSummaryByBody,
+    hasUnknownStatus,
+    peersBySystem,
+    remoteHelpersByMachine,
+    factoryById,
+    factoryIndexById,
+    exchangeById,
+    workstationById,
+    eventById,
+    orderedBodies: sortedBodies,
+    eventsDesc
+  };
+}
+function summarizeHelpersBfs(rootId, moonsByParent) {
+  const directChildren = moonsByParent.get(rootId);
+  if (directChildren === void 0 || directChildren.length === 0) {
+    return EMPTY_HELPER_SUMMARY;
+  }
+  let direct = 0;
+  let total = 0;
+  const blocked = [];
+  const visited = /* @__PURE__ */ new Set([rootId]);
+  const queue = [];
+  for (const child of directChildren) {
+    if (visited.has(child.id)) continue;
+    visited.add(child.id);
+    direct += 1;
+    total += 1;
+    if (child.status === "blocked") {
+      blocked.push(child);
+    }
+    queue.push(child.id);
+  }
+  for (let i = 0; i < queue.length; i += 1) {
+    const currentId = queue[i];
+    if (currentId === void 0) continue;
+    const children = moonsByParent.get(currentId);
+    if (children === void 0) continue;
+    for (const child of children) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      total += 1;
+      if (child.status === "blocked") {
+        blocked.push(child);
+      }
+      queue.push(child.id);
+    }
+  }
+  return { total, direct, blocked: blocked.length > 0 ? blocked : EMPTY_BLOCKED };
+}
+function buildCardSearchText(card3) {
+  const parts = [];
+  if (card3.repository !== null) {
+    parts.push(card3.repository);
+  }
+  if (card3.number !== null) {
+    parts.push(`#${card3.number}`);
+  } else if (card3.itemType === "draft") {
+    parts.push("draft");
+  }
+  parts.push(card3.title);
+  if (card3.waitReason !== null) parts.push(card3.waitReason);
+  if (card3.discrepancy !== null) parts.push(card3.discrepancy);
+  return parts.join(" ").toLowerCase();
+}
+function indexFactory(factory) {
+  const stationById = /* @__PURE__ */ new Map();
+  for (const station of factory.stations) {
+    stationById.set(station.id, station);
+  }
+  const cardById = /* @__PURE__ */ new Map();
+  const cardByKey = /* @__PURE__ */ new Map();
+  const cardSearchText = /* @__PURE__ */ new Map();
+  const reposByNumber = /* @__PURE__ */ new Map();
+  for (const card3 of factory.cards) {
+    cardById.set(card3.id, card3);
+    const key = cardIdentityKey(card3);
+    if (key !== null && !cardByKey.has(key)) {
+      cardByKey.set(key, card3);
+    }
+    cardSearchText.set(card3.id, buildCardSearchText(card3));
+    if (card3.number !== null && card3.repository !== null) {
+      const repo = card3.repository.trim().toLowerCase();
+      if (repo.length > 0) {
+        let repos = reposByNumber.get(card3.number);
+        if (repos === void 0) {
+          repos = /* @__PURE__ */ new Set();
+          reposByNumber.set(card3.number, repos);
+        }
+        repos.add(repo);
+      }
+    }
+  }
+  const ambiguousNumbers = /* @__PURE__ */ new Set();
+  for (const [num, repos] of reposByNumber) {
+    if (repos.size > 1) {
+      ambiguousNumbers.add(num);
+    }
+  }
+  const cardsByStation = /* @__PURE__ */ new Map();
+  for (const station of factory.stations) {
+    const resolved = [];
+    for (const cardId of station.cardIds) {
+      const card3 = cardById.get(cardId);
+      if (card3 !== void 0) {
+        resolved.push(card3);
+      }
+    }
+    cardsByStation.set(station.id, resolved);
+  }
+  const unclassifiedCards = [];
+  for (const cardId of factory.unclassifiedCardIds) {
+    const card3 = cardById.get(cardId);
+    if (card3 !== void 0) {
+      unclassifiedCards.push(card3);
+    }
+  }
+  return {
+    stationById,
+    cardById,
+    cardByKey,
+    cardsByStation,
+    unclassifiedCards,
+    cardSearchText,
+    ambiguousNumbers
+  };
+}
+function attentionSummary(snapshot) {
+  const questions = snapshot.attentionQueue.length;
+  const failed = snapshot.bodies.filter((body) => body.status === "error");
+  const bySystem = /* @__PURE__ */ new Map();
+  const byMachine = /* @__PURE__ */ new Map();
+  for (const b of failed) {
+    bySystem.set(b.systemId, 1 + (bySystem.get(b.systemId) ?? 0));
+    byMachine.set(b.placedMachineId, 1 + (byMachine.get(b.placedMachineId) ?? 0));
+  }
+  const hint = `${questions} ${questions === 1 ? "needs" : "need"} you, ${failed.length} failed`;
+  return { questions, failed, bySystem, byMachine, hint };
+}
+
+// src/mods/simian-space/model/agent-places.ts
+function placesOf(index) {
+  return index.places ?? index.orderedBodies.map((body) => ({ id: body.id, body }));
+}
+function rootOfPlace(places2, id) {
+  const place2 = places2.find((other) => other.id === id);
+  if (place2 === void 0) return null;
+  return place2.body === null ? place2.ended.rootPlanetId : place2.body.rootPlanetId;
+}
+
+// src/mods/simian-space/model/agent-strip-space.ts
+function agentStripSpace(width, height) {
+  if (width < 202 || height < 525) return 0;
+  return width < 306 ? 337 : 295;
+}
+
+// src/mods/simian-space/model/agent-tiles.ts
+var TILE_GAP = 8;
+var TILE_MIN_WIDTH = 258;
+var NARROW_WIDTH = 306;
+var METRIC_LINE = 18;
+var TILE_SLOT = {
+  name: 24,
+  software: 24,
+  header: 59,
+  orbit: 112,
+  usageLine: 18,
+  usage: 52,
+  footer: 28,
+  border: 2
+};
+function tileInfoHeight(usageOff) {
+  return (usageOff ? 2 * METRIC_LINE + 5 : METRIC_LINE) + 4;
+}
+function tileHeight({ width, usageOff, flow }) {
+  return TILE_SLOT.border + TILE_SLOT.header + TILE_SLOT.orbit + (usageOff ? 0 : TILE_SLOT.usage) + (width < NARROW_WIDTH ? tileInfoHeight(usageOff) : flow) + TILE_SLOT.footer;
+}
+function tileGrid(width, height) {
+  const available = width - (width < NARROW_WIDTH ? 16 : 48);
+  const columns = Math.max(1, Math.floor((available + TILE_GAP) / (TILE_MIN_WIDTH + TILE_GAP)));
+  const rows3 = Math.max(1, Math.floor((height - 210) / 316));
+  return { columns, page: columns * rows3 };
+}
+function drawnRows(rows3, offset) {
+  const first = Math.floor(offset / rows3.stride);
+  const last = Math.ceil((offset + rows3.view) / rows3.stride);
+  return { start: Math.max(0, first - 1), end: Math.min(rows3.count, last + 1) };
+}
+function clampOffset(rows3, offset) {
+  return Math.max(0, Math.min(offset, rows3.count * rows3.stride - rows3.gap - rows3.view));
+}
+function revealedOffset(rows3, offset, row) {
+  const top = row * rows3.stride;
+  const height = rows3.stride - rows3.gap;
+  if (top < offset || height > rows3.view) return top;
+  return Math.max(offset, top + height - rows3.view);
+}
+function rowToReveal(rows3, offset, top) {
+  if (top * rows3.stride <= offset) return Math.max(0, top);
+  return Math.min(rows3.count - 1, top + fullRows(rows3) - 1);
+}
+function fullRows(rows3) {
+  return Math.max(1, Math.floor((rows3.view + rows3.gap) / rows3.stride));
+}
+
+// src/mods/simian-space/model/focus/lists-path.ts
+var AGENTS_COMPACT_BREAKPOINT_W = 1030;
+var AGENT_ROW_H_CARD = 128;
+var AGENT_ROW_H_WIDE = 66;
+function buildAgentsRosterStop(index, canvasWidth, canvasHeight, layout = "combined") {
+  const places2 = placesOf(index);
+  if (places2.length === 0) return null;
+  const grid = layout === "tiles" ? tileGrid(canvasWidth, canvasHeight) : null;
+  const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
+  const rowHeight = compact ? AGENT_ROW_H_CARD : AGENT_ROW_H_WIDE;
+  const listHeight = Math.max(
+    160,
+    canvasHeight - (layout === "combined" ? agentStripSpace(canvasWidth, canvasHeight) : 0) - (compact ? 164 : 184) - (canvasWidth < 710 ? 60 : 30)
+  );
+  const pageSize = Math.max(1, Math.floor(listHeight / rowHeight));
+  const members = places2.map((place2, idx) => {
+    const spot = grid ? { grid: { col: idx % grid.columns, row: Math.floor(idx / grid.columns) } } : { scrollIndex: idx };
+    const { id, body } = place2;
+    const target = { kind: "body", bodyId: id };
+    if (body === null)
+      return { id, target, disabled: true, hint: `${place2.ended.name} · Ended`, ...spot };
+    const placedSystem = index.systemById.get(body.systemId) ?? null;
+    const loc = describeBodyLocation(body, placedSystem);
+    const nowCell = formatAgentNowCell(body);
+    const hintParts = [bodyWords(body), loc.inline, formatSoftwareLine(body)];
+    if (!nowCell.muted && nowCell.text.length > 0) {
+      hintParts.push(nowCell.text);
+    }
+    return { id, target, hint: hintParts.join(" · "), ...spot };
+  });
+  return {
+    id: "canvas:agents-roster",
+    orientation: grid ? "grid" : "vertical",
+    members,
+    pageSize: grid?.page ?? pageSize
+  };
+}
+
+// src/mods/simian-space/model/focus/roster-controls.ts
+function directionLabel(order, descending, first) {
+  switch (order) {
+    case "priority":
+      return "Pinned first";
+    case "status":
+      return first && first !== "unknown" ? `${STATUS_PRESENTATION[first].label} first` : "No status";
+    case "type":
+    case "model":
+    case "provider":
+      return descending ? "Z to A" : "A to Z";
+    default:
+      return descending ? "High first" : "Low first";
+  }
+}
+var layouts = { combined: "Combined", list: "List", tiles: "Tiles" };
+var orders = {
+  priority: "Priority",
+  status: "Status",
+  type: "Type",
+  provider: "Provider",
+  model: "Model",
+  turns: "Turns",
+  tokens: "Tokens",
+  context: "Context",
+  waiting: "Waiting"
+};
+var allKeys = Object.keys(orders);
+var basicKeys = allKeys.filter((key) => key !== "tokens" && key !== "context");
+function orderKeys(enabled) {
+  return enabled ? allKeys : basicKeys;
+}
+var layoutKeys = Object.keys(layouts);
+var compactSortWidth = 600;
+function controlsInOneRow(width, enabled) {
+  return width >= (enabled ? 1030 : 870);
+}
+function rosterToolbar(width, order, enabled = true, outdated = false) {
+  const controls = [...layoutKeys];
+  const resort = outdated ? ["resort"] : [];
+  const first = controlsInOneRow(width, enabled);
+  if (first) controls.push(...resort);
+  if (width < (enabled ? 760 : compactSortWidth)) controls.push("next", "reverse");
+  else controls.push(...orderKeys(enabled));
+  if (!first) controls.push(...resort);
+  controls.push("30m", "24h", "14d");
+  return controls.map((control) => {
+    if (control === "30m" || control === "24h" || control === "14d")
+      return {
+        control,
+        id: `flow-range-${control}`,
+        label: control === "30m" ? "30 min" : control === "24h" ? "24 h" : "14 days",
+        mode: false,
+        disabled: false,
+        hint: "Flow interval"
+      };
+    if (control === "combined" || control === "list" || control === "tiles")
+      return {
+        control,
+        id: `agents-view-${control}`,
+        hint: control === "combined" ? "Carousel and list" : `Show ${layouts[control].toLowerCase()}`,
+        label: layouts[control],
+        mode: true,
+        disabled: false
+      };
+    if (control === "resort")
+      return {
+        control,
+        id: "agents-resort",
+        label: "Re-sort",
+        mode: false,
+        disabled: false,
+        hint: "The order is out of date. Sort again and start at the top"
+      };
+    const hint = control === "next" ? "Choose sort field" : control === "reverse" ? "Reverse sort direction" : control === "priority" ? "Pinned first, then urgency" : `Sort by ${control === "type" ? "agent software" : control}. Activate again to reverse.`;
+    return {
+      control,
+      id: `agents-sort-${control}`,
+      mode: false,
+      hint,
+      disabled: control === "reverse" && order === "priority",
+      label: control === "next" ? `Sort: ${orders[order]}` : control === "reverse" ? "" : orders[control]
+    };
+  });
+}
+
+// src/mods/simian-space/model/focus/path.ts
+var SCAN_SPECS = [
+  { id: "activity", label: "Activity", legend: "Live working state, tasks, and atmosphere" },
+  { id: "attention", label: "Needs you", legend: "Highlight agents that need you" },
+  { id: "communication", label: "Comms", legend: "Highlight inter-agent exchanges" },
+  { id: "consumption", label: "Rate", legend: "Highlight output intensity" },
+  { id: "context", label: "Context", legend: "Highlight context pressure" },
+  { id: "ownership", label: "Account", legend: "Highlight account attribution" }
+];
+function focusTargetToNavAction(target) {
+  switch (target.kind) {
+    case "tab":
+      return { type: "switch-tab", tab: target.tab };
+    case "guide-agents":
+      return { type: "switch-tab", tab: "agents" };
+    case "events-activity":
+      return { type: "switch-tab", tab: "events" };
+    case "settings-section":
+      return { type: "select-settings-section", section: target.section };
+    case "open-about":
+      return { type: "select-settings-section", section: "about" };
+    case "needs-you":
+      return { type: "open-needs-you" };
+    case "decisions":
+      return { type: "open-factory-decisions" };
+    case "toggle-demo":
+      return { type: "toggle-demo" };
+    case "back":
+      return { type: "back" };
+    case "crumb-all":
+      return { type: "crumb-universe" };
+    case "crumb-machine":
+      return { type: "crumb-machine", machineId: target.machineId };
+    case "crumb-system":
+      return { type: "crumb-system", systemId: target.systemId };
+    case "scan":
+      return { type: "select-scan", scan: target.scan };
+    case "peer-step":
+      return { type: "step-peer", delta: target.delta };
+    case "select-factory":
+      return { type: "select-factory", factoryId: target.factoryId };
+    case "body":
+      return { type: "select-body", bodyId: target.bodyId };
+    case "return-to-live":
+      return { type: "return-to-live" };
+    case "replay-event":
+      return { type: "toggle-replay-event", eventId: target.eventId };
+    case "motion":
+      return { type: "toggle-reduced-motion" };
+    case "close-overlay":
+    case "legend":
+    case "minimap":
+    case "agents-control":
+    case "notice-dismiss":
+    case "about-close":
+    case "about-open-link":
+    case "toggle-agent-usage":
+    case "retry-save-agent-usage":
+    case "measure-script-memory":
+      return null;
+  }
+}
+function buildFocusPath(input) {
+  const stops = [];
+  appendTopBarStops(stops, input);
+  appendBackAndScanStops(stops, input);
+  appendRailStops(stops, input);
+  appendCanvasStops(stops, input);
+  appendFooterStops(stops, input);
+  return {
+    scope: "shell",
+    wrapAtEnds: input.isOverlay,
+    stops
+  };
+}
+var LEGEND_MARK_ID = "rail-legend";
+function showsLegendMark(at) {
+  return at.tab === "universe" && at.compactMap === true && !(at.narrowWindow && at.inspectorOpen);
+}
+function appendTopBarStops(stops, input) {
+  const navGrid = railNavLayout(input.railWidth);
+  const vertical = input.compactMap === true;
+  const columns = !vertical && navGrid.columns === 2 ? 2 : 1;
+  stops.push({
+    id: "shell:tabs",
+    orientation: vertical ? "vertical" : columns === 2 ? "grid" : "horizontal",
+    members: NAV_DESTINATIONS.map((dest, idx) => ({
+      id: `nav-${dest.id}`,
+      target: { kind: "tab", tab: dest.id },
+      grid: destinationGridCell(idx, columns),
+      hint: destinationHint(dest, idx)
+    }))
+  });
+  stops.push({
+    id: "shell:needs-you",
+    orientation: "single",
+    members: [
+      {
+        id: "top-needs-you",
+        target: { kind: "needs-you" },
+        hint: needsYouHint(input.index, input.tab)
+      }
+    ]
+  });
+  if (input.snapshot.factories.length > 0 && !showsFactoryOverview(input.snapshot, input.tab, input.factoryId)) {
+    const current = activeFactory(input.snapshot, input.index, input.factoryId);
+    const badge3 = decisionBadge(input.snapshot.factories, current);
+    if (badge3)
+      stops.push({
+        id: "shell:decisions",
+        orientation: "single",
+        members: [
+          {
+            id: "top-factory-decisions",
+            target: { kind: "decisions" },
+            hint: badge3.hint
+          }
+        ]
+      });
+  }
+  stops.push({
+    id: "shell:mode",
+    orientation: "single",
+    members: [
+      {
+        id: "top-demo-toggle",
+        target: { kind: "toggle-demo" },
+        hint: "Switch between live Herdr data and private-free synthetic demo"
+      }
+    ]
+  });
+  if (input.isOverlay) {
+    stops.push({
+      id: "shell:close-overlay",
+      orientation: "single",
+      members: [
+        {
+          id: "top-close-overlay",
+          target: { kind: "close-overlay" },
+          hint: "Close Simian Space overlay (Esc)"
+        }
+      ]
+    });
+  }
+}
+function appendBackAndScanStops(stops, input) {
+  const { tab, scale, scan, machineId, systemId, canGoBack, narrowWindow, index } = input;
+  const backCrumbMembers = [
+    {
+      id: "top-back",
+      target: { kind: "back" },
+      disabled: !canGoBack,
+      hint: canGoBack ? "Back (Backspace)" : "Back · Already at top level"
+    }
+  ];
+  if (tab === "universe" && !narrowWindow) {
+    const machine = machineId !== null ? index.machineById.get(machineId) ?? null : null;
+    const sys = systemId !== null ? index.systemById.get(systemId) ?? null : null;
+    backCrumbMembers.push({
+      id: "crumb-universe",
+      target: { kind: "crumb-all" },
+      hint: "Universe · All machines"
+    });
+    if (machine !== null && scale !== "all") {
+      backCrumbMembers.push({
+        id: "crumb-machine",
+        target: { kind: "crumb-machine", machineId: machine.id },
+        hint: `Machine · ${machine.displayName}`
+      });
+    }
+    if (sys !== null && (scale === "system" || scale === "planet")) {
+      backCrumbMembers.push({
+        id: "crumb-system",
+        target: { kind: "crumb-system", systemId: sys.id },
+        hint: `System · ${sys.name}`
+      });
+    }
+  }
+  if (tab === "universe" && scale === "system" && systemId !== null) {
+    const ids = machineId !== null ? index.machineById.get(machineId)?.systemIds ?? [] : [];
+    const at = ids.indexOf(systemId);
+    const sides = [
+      ["system-prev", -1, "Previous"],
+      ["system-next", 1, "Next"]
+    ];
+    for (const [id, delta, word] of ids.length > 1 && at >= 0 ? sides : []) {
+      const other = index.systemById.get(ids[(at + delta + ids.length) % ids.length] ?? "");
+      if (other === void 0) continue;
+      backCrumbMembers.push({
+        id,
+        target: { kind: "crumb-system", systemId: other.id },
+        hint: `${word}: ${other.name}`
+      });
+    }
+  }
+  if (tab === "factories" && !showsFactoryOverview(input.snapshot, tab, input.factoryId) && input.snapshot.factories.length > 1) {
+    const current = activeFactory(input.snapshot, index, input.factoryId);
+    const factories = input.snapshot.factories;
+    const idx = current ? factories.findIndex((item) => item.id === current.id) : -1;
+    if (idx >= 0) {
+      const prev = factories[(idx - 1 + factories.length) % factories.length];
+      const next = factories[(idx + 1) % factories.length];
+      if (prev && next) {
+        backCrumbMembers.push(
+          {
+            id: "factory-prev",
+            target: { kind: "select-factory", factoryId: prev.id },
+            hint: `Previous: ${prev.name}`
+          },
+          {
+            id: "factory-next",
+            target: { kind: "select-factory", factoryId: next.id },
+            hint: `Next: ${next.name}`
+          }
+        );
+      }
+    }
+  }
+  stops.push({
+    id: "shell:back-crumbs",
+    orientation: backCrumbMembers.length > 1 ? "horizontal" : "single",
+    members: backCrumbMembers
+  });
+  if (tab !== "universe") return;
+  const { modePresentation } = input;
+  const visibleScans = SCAN_SPECS.filter((s) => modePresentation.allowedScanIds.has(s.id));
+  const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
+  const cycleScans = modePresentation.cycleScansOnNarrow && narrowWindow;
+  const nextScan = visibleScans.length > 0 ? visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length] : void 0;
+  const renderedScans = visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id);
+  if (renderedScans.length > 0) {
+    stops.push({
+      id: "shell:scans",
+      orientation: renderedScans.length > 1 ? "horizontal" : "single",
+      members: renderedScans.map((s) => ({
+        id: `scan-${s.id}`,
+        target: { kind: "scan", scan: cycleScans && nextScan ? nextScan.id : s.id },
+        hint: cycleScans ? `Next scan · ${nextScan?.label ?? ""}` : s.legend
+      }))
+    });
+  }
+}
+function appendRailStops(stops, input) {
+  const { snapshot, index, tab, scale, planetId, factoryId, narrowWindow, inspectorOpen } = input;
+  const railMembers = [];
+  const showLowerCards = !(narrowWindow && inspectorOpen);
+  const coldStartSystem = tab === "universe" && scale === "all" ? resolveColdStartSystem(snapshot) : null;
+  if (coldStartSystem !== null) {
+    railMembers.push({
+      id: "current-system",
+      target: { kind: "crumb-system", systemId: coldStartSystem.system.id },
+      hint: `${coldStartSystem.heading} · ${coldStartSystem.system.name} (${coldStartSystem.machineName})`
+    });
+  }
+  if ((tab === "universe" || tab === "tree" && input.compactMap) && (snapshot.registered || snapshot.factories.length === 0) && showLowerCards) {
+    const home2 = factoryHome(snapshot, input.nowMs ?? snapshot.capturedAtMs);
+    railMembers.push({
+      id: "rail-board-setup",
+      target: home2.settings ? { kind: "settings-section", section: "factories" } : { kind: "tab", tab: "factories" },
+      hint: home2.hint
+    });
+  }
+  if (showLowerCards && tab === "universe" && scale === "planet") {
+    const activePlanet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
+    if (activePlanet !== null) {
+      railMembers.push(
+        {
+          id: "rail-peer-prev",
+          target: { kind: "peer-step", delta: -1 },
+          hint: "Previous peer ([)"
+        },
+        {
+          id: "rail-peer-next",
+          target: { kind: "peer-step", delta: 1 },
+          hint: "Next peer (])"
+        }
+      );
+    }
+  }
+  if (showLowerCards && tab === "factories" && !input.compactMap) {
+    const currentFactory = activeFactory(snapshot, index, factoryId);
+    if (currentFactory !== null) {
+      const hasOverview = showsFactoryOverview(snapshot, tab, null);
+      railMembers.push({
+        id: `rail-fac-${currentFactory.id}`,
+        target: hasOverview ? { kind: "tab", tab: "factories" } : { kind: "select-factory", factoryId: currentFactory.id },
+        hint: hasOverview ? "All factories" : `${currentFactory.name} · ${currentFactory.sourceLabel}`
+      });
+      railMembers.push({
+        id: "rail-factory-decisions",
+        target: { kind: "decisions" },
+        hint: `Factory decisions (${currentFactory.decisionCount})`
+      });
+    }
+  }
+  if (showsLegendMark(input))
+    railMembers.push({ id: LEGEND_MARK_ID, target: { kind: "legend" }, hint: "Legend" });
+  if (railMembers.length > 0) {
+    stops.push({
+      id: "shell:rail-actions",
+      orientation: railMembers.length > 1 ? "vertical" : "single",
+      members: railMembers
+    });
+  }
+}
+var minimapStops = /* @__PURE__ */ new WeakMap();
+function minimapStop(snapshot) {
+  const previous = minimapStops.get(snapshot);
+  if (previous) return previous;
+  const member = (key, hint) => ({
+    id: `mini-${key}`,
+    target: { kind: "minimap", key },
+    hint
+  });
+  const stop = {
+    id: "canvas:minimap",
+    orientation: "horizontal",
+    members: [
+      member("universe", "Fit Universe"),
+      member("tree", "Fit Tree"),
+      ...snapshot.machines.map((m) => member(`galaxy/${m.id}`, m.displayName)),
+      ...snapshot.systems.map((s) => member(`star/${s.id}`, s.name)),
+      ...snapshot.bodies.map((b) => member(`world/${b.id}`, b.label))
+    ]
+  };
+  minimapStops.set(snapshot, stop);
+  return stop;
+}
+function appendCanvasStops(stops, input) {
+  if ((input.tab === "universe" || input.tab === "tree") && input.snapshot.machines.length && input.canvasWidth >= 160)
+    stops.push(minimapStop(input.snapshot));
+  if (input.tab === "settings") {
+    const sections = visibleSettingsSections();
+    if (sections.length > 0) {
+      stops.push({
+        id: "settings:sections",
+        initialMemberId: `settings-sec-${input.settingsSection ?? "factories"}`,
+        orientation: sections.length > 1 ? "horizontal" : "single",
+        members: sections.map((sec) => ({
+          id: `settings-sec-${sec.id}`,
+          target: { kind: "settings-section", section: sec.id },
+          hint: sec.summary
+        }))
+      });
+    }
+    if (input.settingsSection === "guide")
+      stops.push({
+        id: "settings:guide",
+        orientation: "vertical",
+        members: Object.keys(guideLinks).map((link) => ({
+          id: `guide-${link}`,
+          hint: guideLinks[link],
+          target: guideTarget(link, input.index.usage === "on")
+        }))
+      });
+    if (input.settingsSection === "data") {
+      const dataMembers = [
+        {
+          id: AGENT_USAGE_SWITCH_ID,
+          target: { kind: "toggle-agent-usage" },
+          hint: `${AGENT_USAGE_SWITCH_LABEL} · Tokens, context, finished turns, and messages between agents`
+        }
+      ];
+      if (input.agentUsageSaveFailed === true) {
+        dataMembers.push({
+          id: AGENT_USAGE_RETRY_SAVE_ID,
+          target: { kind: "retry-save-agent-usage" },
+          hint: "Try saving token and context choice again"
+        });
+      }
+      stops.push({
+        id: "settings:data-usage",
+        orientation: dataMembers.length > 1 ? "horizontal" : "single",
+        members: dataMembers
+      });
+      stops.push({
+        id: "settings:data-memory",
+        orientation: "single",
+        members: [
+          {
+            id: MEASURE_MEMORY_ID,
+            target: { kind: "measure-script-memory" },
+            hint: "Measure the script memory left"
+          }
+        ]
+      });
+    }
+    if (input.settingsSection === "about") {
+      const launchAvailable = input.aboutLaunchAvailable !== false;
+      stops.push({
+        id: "settings:about-links",
+        orientation: "vertical",
+        members: ABOUT_LINKS.map((link) => ({
+          id: link.id,
+          target: { kind: "about-open-link", targetId: link.id },
+          ...launchAvailable ? {} : { disabled: true },
+          hint: link.url
+        }))
+      });
+    }
+    return;
+  }
+  if (showsFactoryOverview(input.snapshot, input.tab, input.factoryId) && input.snapshot.factories.length > 0) {
+    stops.push({
+      id: "factory:overview",
+      orientation: "vertical",
+      members: input.snapshot.factories.map((f) => ({
+        id: `factory-open-${f.id}`,
+        target: { kind: "select-factory", factoryId: f.id },
+        hint: `Open ${f.name}`
+      }))
+    });
+    return;
+  }
+  if (input.tab !== "agents") return;
+  const agentsStop = buildAgentsRosterStop(
+    input.index,
+    input.canvasWidth,
+    input.canvasHeight,
+    input.agentsView?.layout
+  );
+  if (agentsStop !== null) {
+    const enabled = input.index.usage === "on";
+    const members = rosterToolbar(
+      input.canvasWidth,
+      input.agentsView?.order ?? "priority",
+      enabled,
+      input.agentsView?.outdated
+    ).map(({ control, id, hint, disabled }) => ({
+      id,
+      hint,
+      disabled,
+      target: { kind: "agents-control", control }
+    }));
+    if (enabled) {
+      const top = usageSummary(input.index.orderedBodies).highest;
+      if (top)
+        members.push({
+          id: "agents-most-tokens",
+          hint: "Open the busiest agent",
+          target: { kind: "body", bodyId: top.id }
+        });
+      members.push({
+        id: "agents-full",
+        hint: "Show highest context first",
+        target: { kind: "agents-control", control: "full" }
+      });
+    }
+    stops.push({ id: "canvas:agents-controls", orientation: "horizontal", members });
+    stops.push(agentsStop);
+  }
+}
+function appendFooterStops(stops, input) {
+  const { actionNotice, replayEventId, index, modePresentation } = input;
+  if (actionNotice !== null) {
+    stops.push({
+      id: "shell:notice",
+      orientation: "single",
+      members: [
+        {
+          id: "action-notice-dismiss",
+          target: { kind: "notice-dismiss" },
+          hint: `Dismiss notice · ${actionNotice}`
+        }
+      ]
+    });
+  }
+  if (replayEventId !== null) {
+    stops.push({
+      id: "shell:return-to-live",
+      orientation: "single",
+      members: [
+        {
+          id: "return-to-live",
+          target: { kind: "return-to-live" },
+          hint: modePresentation.returnFromEventLabel
+        }
+      ]
+    });
+  }
+  const footerEvents = recentEventsAsc(index.eventsDesc, 6);
+  if (footerEvents.length > 0) {
+    stops.push({
+      id: "shell:footer-events",
+      orientation: "horizontal",
+      members: footerEvents.map((ev) => {
+        const title2 = formatEventTitle(ev);
+        return {
+          id: `tl-pip-${ev.id}`,
+          target: { kind: "replay-event", eventId: ev.id },
+          hint: ev.atMs !== null ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${title2}` : `${modePresentation.footerTimePrefix}: not reported · ${title2}`
+        };
+      })
+    });
+  }
+  stops.push({
+    id: "shell:motion",
+    orientation: "single",
+    members: [
+      {
+        id: "toggle-reduced-motion",
+        target: { kind: "motion" },
+        hint: "Toggle static alternative to motion (M)"
+      }
+    ]
+  });
+  stops.push({
+    id: "shell:about",
+    orientation: "single",
+    members: [
+      {
+        id: ABOUT_TRIGGER_ID,
+        target: { kind: "open-about" },
+        hint: ABOUT_TITLE
+      }
+    ]
+  });
+}
+
 // src/mods/simian-space/model/factory/layout.ts
 var STATION_QUEUE_TARGET_H = 160;
 var STATION_QUEUE_ONE_ROW_H = 48;
@@ -31557,665 +34936,6 @@ function evidenceKeys(view, evidence) {
   }
 }
 
-// src/mods/simian-space/model/presentation.ts
-function planetDiameter(band) {
-  switch (band) {
-    case "small":
-      return 74;
-    case "medium":
-      return 92;
-    case "large":
-      return 112;
-    case "unknown":
-      return 88;
-  }
-}
-var STATUS_PRESENTATION = {
-  working: {
-    icon: ICONS.working,
-    label: "Working",
-    tone: "working",
-    fillTone: "working"
-  },
-  blocked: {
-    icon: ICONS.attention,
-    label: "Needs you",
-    tone: "blocked",
-    fillTone: "blocked"
-  },
-  done: { icon: ICONS.finished, label: "Finished", tone: "done", fillTone: "done" },
-  idle: { icon: ICONS.idle, label: "Idle", tone: "idle", fillTone: "card" },
-  error: { icon: ICONS.failed, label: "Failed", tone: "error", fillTone: "error" },
-  unknown: { icon: null, label: "Unknown", tone: "dim", fillTone: "card" }
-};
-function callsPerson(body) {
-  return body.status === "blocked" || body.status === "error" || body.status === "done" && body.unreadCompletion === true;
-}
-function callSign(body) {
-  const { icon } = STATUS_PRESENTATION[body.status];
-  return icon !== null && callsPerson(body) ? { icon, quiet: body.status === "done" } : void 0;
-}
-var ROLE_ICON = {
-  planet: { icon: null },
-  moon: { icon: ICONS.moon, spoken: "Moon" }
-};
-var FACTORY_KIND_ORDER = [
-  "feature",
-  "fix",
-  "test",
-  "refactor",
-  "docs",
-  "unknown"
-];
-var ISSUE_KIND_PRESENTATION = {
-  feature: { icon: ICONS.kindFeature, label: "Feature", tone: "link" },
-  fix: { icon: ICONS.kindFix, label: "Fix", tone: "working" },
-  test: { icon: ICONS.kindTest, label: "Test", tone: "done" },
-  refactor: { icon: ICONS.kindRefactor, label: "Refactor", tone: "kindRefactor" },
-  docs: { icon: ICONS.kindDocs, label: "Docs", tone: "muted" },
-  unknown: { icon: null, label: "Unknown", tone: "dim" }
-};
-function issueKindWords(kind) {
-  return kind === "unknown" ? "Kind unknown" : ISSUE_KIND_PRESENTATION[kind].label;
-}
-function factoryCardTone(card3, inFamily) {
-  if (card3.discrepancy !== null) return "discrepancy";
-  if (card3.flag !== null) return "cardFlag";
-  if (inFamily) return "family";
-  return ISSUE_KIND_PRESENTATION[card3.kind].tone;
-}
-var SCAN_MODES = [
-  { id: "activity", label: "Activity", legend: "Live working state, tasks, and atmosphere" },
-  {
-    id: "attention",
-    label: "Attention",
-    legend: "Dims quiet planets; highlights requests and paths"
-  },
-  { id: "communication", label: "Communication", legend: "Emphasizes observed message routes" },
-  {
-    id: "consumption",
-    label: "Consumption",
-    legend: "Compares token rates over the same interval"
-  },
-  { id: "context", label: "Context", legend: "Highlights remaining context window capacity" },
-  { id: "ownership", label: "Ownership", legend: "Highlights accounts, software, and providers" }
-];
-var EVENT_KIND_PRESENTATION = {
-  attention: { icon: ICONS.attention, label: "NEEDS YOU", tone: "blocked" },
-  completion: { icon: ICONS.finished, label: "COMPLETION", tone: "done" },
-  exchange: { icon: ICONS.message, label: "EXCHANGE", tone: "link" },
-  transition: { icon: null, label: "TRANSITION", tone: "muted" },
-  gap: { icon: null, label: "GAP", tone: "error" }
-};
-var LINE_STATE_PRESENTATION = {
-  active: { label: "ACTIVE", tone: "working" },
-  finishing: { label: "FINISHING", tone: "done" },
-  paused: { label: "PAUSED", tone: "paused" },
-  unknown: { label: "UNKNOWN", tone: "muted" }
-};
-var TRACKER_STATE_LABEL = {
-  open: "Open",
-  closed: "Closed",
-  unknown: "Unknown"
-};
-var KIND_SOURCE_LABEL = {
-  "issue-type": "issue type",
-  label: "label",
-  "title-prefix": "title prefix"
-};
-var SCALE_TITLE = {
-  all: "UNIVERSE",
-  galaxy: "GALAXY",
-  system: "SYSTEM",
-  planet: "PLANET"
-};
-function viewTitleFor(tab, scale) {
-  return tab === "universe" ? SCALE_TITLE[scale] : destinationTitle(tab);
-}
-
-// src/mods/simian-space/model/mode.ts
-var LIVE_SCAN_IDS = /* @__PURE__ */ new Set(["activity", "attention"]);
-var DEMO_SCAN_IDS = /* @__PURE__ */ new Set([
-  "activity",
-  "attention",
-  "communication",
-  "consumption",
-  "context",
-  "ownership"
-]);
-var AGENT_STATUS_LABELS = {
-  working: "Working",
-  idle: "Idle",
-  done: "Finished",
-  blocked: "Needs you",
-  error: "Failed",
-  unknown: "Unknown"
-};
-var EVENT_KIND_LABELS = {
-  attention: "NEEDS YOU",
-  completion: "COMPLETION",
-  exchange: "EXCHANGE",
-  transition: "TRANSITION",
-  gap: "GAP"
-};
-function agentStatusLabel(status) {
-  return status !== null ? AGENT_STATUS_LABELS[status] : "Unknown";
-}
-function eventBadgePresentation(ev, bodyStatus, presentation) {
-  if (presentation.entryDisplay === "status") {
-    const { icon: icon2, tone: ink2 } = STATUS_PRESENTATION[bodyStatus ?? "unknown"];
-    return {
-      icon: icon2,
-      ink: ink2,
-      label: agentStatusLabel(bodyStatus),
-      tone: bodyStatus ?? "unknown"
-    };
-  }
-  const { icon, tone: ink } = EVENT_KIND_PRESENTATION[ev.kind];
-  return {
-    icon,
-    ink,
-    label: EVENT_KIND_LABELS[ev.kind],
-    tone: ev.kind
-  };
-}
-function matchesEventFilter(ev, bodyStatus, filter2, presentation) {
-  if (filter2 === "all" || !presentation.filters.some((f) => f.id === filter2)) {
-    return true;
-  }
-  if (presentation.entryDisplay === "status") {
-    return bodyStatus === filter2;
-  }
-  return ev.kind === filter2;
-}
-function formatEventsCountLabel(shown, total, isFiltered, presentation) {
-  return isFiltered ? `${shown} of ${total} shown` : `${total} ${presentation.countUnit}`;
-}
-var LIVE_EVENTS_PRESENTATION = {
-  entryDisplay: "status",
-  heading: "Latest reported states",
-  countUnit: "reported",
-  timePrefix: "State since",
-  inspectorKindLabel: "State",
-  inspectorTimeLabel: "State since",
-  inspectorSubtitleKind: "Reported state",
-  filters: [
-    { id: "all", label: "All" },
-    { id: "blocked", label: "Needs you" },
-    { id: "working", label: "Working" },
-    { id: "done", label: "Finished" },
-    { id: "idle", label: "Idle" },
-    { id: "error", label: "Failed" }
-  ],
-  uncollectedNote: "One latest reported state per live agent. Exchanges and Gaps are not collected in live mode.",
-  emptyListText: "No reported states matching this filter.",
-  footerEmptyText: "Live observation · no reported states yet"
-};
-var DEMO_EVENTS_PRESENTATION = {
-  entryDisplay: "event-type",
-  heading: "Demo timeline",
-  countUnit: "demo events",
-  timePrefix: "Event time",
-  inspectorKindLabel: "Type",
-  inspectorTimeLabel: "Event time",
-  inspectorSubtitleKind: "Demo event",
-  filters: [
-    { id: "all", label: "All" },
-    { id: "attention", label: "Needs you" },
-    { id: "completion", label: "Completions" },
-    { id: "exchange", label: "Exchanges (demo)" },
-    { id: "transition", label: "Transitions" },
-    { id: "gap", label: "Gaps (demo)" }
-  ],
-  uncollectedNote: "Synthetic demo timeline includes sample Exchanges and Gaps.",
-  emptyListText: "No demo events matching this filter.",
-  footerEmptyText: "Demo timeline · no events"
-};
-var LIVE_EVENTS_PRESENTATION_WITH_UNKNOWN = {
-  ...LIVE_EVENTS_PRESENTATION,
-  filters: [...LIVE_EVENTS_PRESENTATION.filters, { id: "unknown", label: "Unknown" }]
-};
-function eventsModePresentation(mode, opts) {
-  if (mode === "demo") return DEMO_EVENTS_PRESENTATION;
-  return opts?.hasUnknownStatus === true ? LIVE_EVENTS_PRESENTATION_WITH_UNKNOWN : LIVE_EVENTS_PRESENTATION;
-}
-var LIVE_SHELL_PRESENTATION = {
-  entryDisplay: "status",
-  modeBadgeLabel: "LIVE",
-  modeToggleActive: false,
-  returnFromEventLabel: "Back to live",
-  allowedScanIds: LIVE_SCAN_IDS,
-  cycleScansOnNarrow: false,
-  preferDirectoriesWhenEmpty: true,
-  footerEmptyText: LIVE_EVENTS_PRESENTATION.footerEmptyText,
-  footerTimePrefix: LIVE_EVENTS_PRESENTATION.timePrefix
-};
-var DEMO_SHELL_PRESENTATION = {
-  entryDisplay: "event-type",
-  modeBadgeLabel: "DEMO",
-  modeToggleActive: true,
-  returnFromEventLabel: "Back to demo",
-  allowedScanIds: DEMO_SCAN_IDS,
-  cycleScansOnNarrow: true,
-  preferDirectoriesWhenEmpty: false,
-  footerEmptyText: DEMO_EVENTS_PRESENTATION.footerEmptyText,
-  footerTimePrefix: DEMO_EVENTS_PRESENTATION.timePrefix
-};
-function shellModePresentation(mode) {
-  return mode === "demo" ? DEMO_SHELL_PRESENTATION : LIVE_SHELL_PRESENTATION;
-}
-
-// src/mods/simian-space/model/format/grammar.ts
-function formatCountNoun(count, singular, plural) {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-function formatUnavailableLine(labels2) {
-  return labels2.length > 0 ? `Not reported: ${labels2.join(", ")}` : null;
-}
-
-// src/mods/simian-space/model/format/time.ts
-function formatAge(sinceMs, nowMs) {
-  if (sinceMs === null || !isValidEpochMs(sinceMs) || !isValidEpochMs(nowMs)) return null;
-  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
-  if (diffSec < 60) return `${diffSec}s`;
-  const mins = Math.floor(diffSec / 60);
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ${mins % 60}m`;
-  const days = Math.floor(hours / 24);
-  return `${days}d`;
-}
-function formatAgeLabel(sinceMs, nowMs, source) {
-  const age = formatAge(sinceMs, nowMs);
-  if (age === null) return "Unknown";
-  if (source === "terminal") return `~${age} (est.)`;
-  return age;
-}
-function formatShortAge(sinceMs, nowMs, source) {
-  if (sinceMs === null || !isValidEpochMs(sinceMs) || !isValidEpochMs(nowMs)) return null;
-  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
-  let unit;
-  if (diffSec < 60) {
-    unit = `${diffSec}s`;
-  } else {
-    const mins = Math.floor(diffSec / 60);
-    if (mins < 60) {
-      unit = `${mins}m`;
-    } else {
-      const hours = Math.floor(mins / 60);
-      if (hours < 24) {
-        unit = `${hours}h`;
-      } else {
-        unit = `${Math.floor(hours / 24)}d`;
-      }
-    }
-  }
-  return source === "terminal" ? `~${unit}` : unit;
-}
-function formatAgeAgo(sinceMs, nowMs) {
-  const age = formatAge(sinceMs, nowMs);
-  return age === null ? null : `${age} ago`;
-}
-function formatFactoryRefreshAge(refreshedAtMs, nowMs) {
-  if (refreshedAtMs === null || refreshedAtMs <= 0) return null;
-  return formatAgeAgo(refreshedAtMs, nowMs);
-}
-function formatClock(atMs) {
-  if (!isValidEpochMs(atMs)) return "--:--";
-  const d = new Date(atMs);
-  if (Number.isNaN(d.getTime())) return "--:--";
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${hh}:${mm}`;
-}
-function formatEventRowTime(atMs, nowMs, prefix) {
-  if (atMs === null || !isValidEpochMs(atMs)) return `${prefix}: Not reported`;
-  const ago = formatAgeAgo(atMs, nowMs);
-  return ago !== null ? `${prefix} ${formatClock(atMs)} · ${ago}` : `${prefix} ${formatClock(atMs)}`;
-}
-function formatEventInspectorTime(atMs, nowMs, subtitleKind) {
-  if (atMs === null || !isValidEpochMs(atMs)) {
-    return {
-      value: "Not reported",
-      muted: true,
-      subtitle: `${subtitleKind} · Time not reported`
-    };
-  }
-  const evAgo = formatAgeAgo(atMs, nowMs);
-  const clock2 = formatClock(atMs);
-  return {
-    value: evAgo !== null ? `${clock2} (${evAgo})` : clock2,
-    muted: false,
-    subtitle: `${subtitleKind} · ${clock2}`
-  };
-}
-
-// src/mods/simian-space/model/format/activity.ts
-var MINUTE_MS = 6e4;
-var HOUR_MIN = 60;
-var DAY_MIN = 24 * HOUR_MIN;
-var OLD_READ_MS = 10 * MINUTE_MS;
-var MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
-var RANGE_WORDS = {
-  "1h": "last hour",
-  "24h": "last 24 hours",
-  "14d": "last 14 days"
-};
-var UNOBSERVED_WORDS = {
-  "not-recording": "Not observed: Simian Space was not open",
-  "not-seen": "Not there, or not reported",
-  "state-unknown": "Not observed: Herdr did not report a state"
-};
-function formatTimeSpan(ms) {
-  const minutes = Math.max(0, Math.floor(ms / MINUTE_MS));
-  if (minutes === 0) return "under 1 min";
-  if (minutes < HOUR_MIN) return `${minutes} min`;
-  if (minutes < DAY_MIN) return joinUnits(minutes, HOUR_MIN, "h", "min");
-  return joinUnits(Math.floor(minutes / HOUR_MIN), 24, "d", "h");
-}
-function formatActivityDay(atMs, nowMs) {
-  const date = formatLocalDateKey(atMs);
-  if (date === formatLocalDateKey(nowMs)) return "Today";
-  const today = localDayBounds(formatLocalDateKey(nowMs));
-  if (today !== null && date === formatLocalDateKey(today.startMs - 1)) return "Yesterday";
-  const day = new Date(atMs);
-  return `${MONTHS[day.getMonth()] ?? ""} ${day.getDate()}`;
-}
-function formatActivityTime(atMs, nowMs) {
-  const day = formatActivityDay(atMs, nowMs);
-  return day === "Today" ? formatClock(atMs) : `${day} ${formatClock(atMs)}`;
-}
-function formatActivityWindow(fromMs, toMs, nowMs) {
-  const from = formatActivityTime(fromMs, nowMs);
-  if (fromMs === toMs) return from;
-  const sameDay = formatLocalDateKey(fromMs) === formatLocalDateKey(toMs);
-  return `${from} to ${sameDay ? formatClock(toMs) : formatActivityTime(toMs, nowMs)}`;
-}
-function formatActivitySince(period, nowMs) {
-  if (period.kind === "range") {
-    return {
-      title: "First visit",
-      text: `No earlier visit is stored, so the numbers cover the ${RANGE_WORDS[period.range]}.`
-    };
-  }
-  const day = formatActivityDay(period.fromMs, nowMs);
-  const word = day === "Today" || day === "Yesterday" ? day.toLowerCase() : day;
-  return {
-    title: "While you were away",
-    text: `Since ${word} at ${formatClock(period.fromMs)} · ${formatTimeSpan(nowMs - period.fromMs)}`
-  };
-}
-function formatActivityTiles(tiles, labelOf, nowMs) {
-  return [
-    needsYouText(tiles.needsYou, labelOf),
-    finishedTurnsText(tiles.finishedTurns, nowMs),
-    repositoryText(tiles.merged, nowMs),
-    repositoryText(tiles.closed, nowMs)
-  ];
-}
-function formatAgentTail(lane) {
-  const { now, finishedTurns } = lane;
-  if (now.present && now.waiting !== null) {
-    return now.waiting.startKnown ? { value: formatTimeSpan(now.waiting.forMs), detail: "needs you" } : { value: "needs you", detail: "start not reported", short: "needs you" };
-  }
-  const state = now.present ? agentStatusLabel(now.status).toLowerCase() : "ended";
-  if (!finishedTurns.known) {
-    return { value: "not observed", detail: state, short: "not observed" };
-  }
-  const { count, atLeast } = finishedTurns;
-  if (atLeast && count === 0) {
-    return { value: "no turn seen", detail: state, short: "no turn seen" };
-  }
-  const value = formatCountNoun(count, "turn", "turns");
-  if (!atLeast) return { value, detail: state };
-  return { value, detail: `at least · ${state}`, short: `at least ${value}` };
-}
-function formatMoreLanes(hidden, hiddenPresent) {
-  if (hidden === 0) {
-    return {
-      label: "Show fewer",
-      tooltip: "Show the first six agents, and any other that needs you or has chosen marks"
-    };
-  }
-  const more = `+ ${hidden} more`;
-  if (hiddenPresent === 0) {
-    return { label: more, tooltip: "Show every agent of this time; the hidden ones have ended" };
-  }
-  return {
-    label: `${more} · ${hiddenPresent} still there`,
-    tooltip: `Show every agent of this time; ${hiddenPresent} of the ${hidden} hidden ones ${hiddenPresent === 1 ? "has" : "have"} not ended`
-  };
-}
-function formatFactoryTail(lane, shown) {
-  const { times } = lane;
-  const nowMs = shown.toMs;
-  if (!times.known) {
-    return { value: "not known", detail: factoryReason(times.reason), short: "not known" };
-  }
-  if (times.readAtMs <= shown.fromMs) {
-    return { value: "not known", detail: readAt(times.readAtMs, nowMs), short: "not known" };
-  }
-  const merged = times.moments.filter((moment) => moment.kind === "merged-pull-request");
-  const counted2 = merged.length > 0 ? merged : times.moments;
-  const latest2 = counted2.at(-1);
-  if (latest2 === void 0) {
-    const none = times.atLeast ? "none known" : "no merge";
-    return { value: none, detail: readAt(times.readAtMs, nowMs), short: none };
-  }
-  const value = `${counted2.length} ${merged.length > 0 ? "merged" : "closed"}`;
-  const at = shortTime(latest2.atMs, nowMs);
-  if (!times.atLeast) return { value, detail: `latest ${at}`, short: `${value} · ${at}` };
-  return { value, detail: `at least · ${at}`, short: `at least ${value}` };
-}
-function formatFactoryGap(reason) {
-  switch (reason) {
-    case "left-out":
-      return "Not known: older merges were left out of the read";
-    case "not-read":
-      return "Not known: GitHub was not read yet";
-    case "times-not-kept":
-      return "Not known: the last read kept no times";
-    case "after-read":
-      return "Not known yet: after the last read of GitHub";
-  }
-}
-function formatStretchState(stretch) {
-  if (stretch.state === "unobserved") return UNOBSERVED_WORDS[stretch.reason];
-  switch (stretch.state) {
-    case "working":
-      return "Working";
-    case "waiting":
-      return "Needs you";
-    case "idle":
-      return stretch.status === "error" ? "Failed" : "Idle";
-  }
-}
-function formatRepositoryMoment(moment) {
-  const word = moment.kind === "merged-pull-request" ? "Merged" : "Closed";
-  return `${word} #${moment.number} · ${moment.title}`;
-}
-function formatMarks(marks, noun, nowMs) {
-  const first = marks[0];
-  const last = marks.at(-1);
-  if (first === void 0 || last === void 0) return "";
-  if (marks.length === 1) return `${first.label} · ${formatActivityTime(first.atMs, nowMs)}`;
-  return `${marks.length} ${noun} · ${formatActivityWindow(first.atMs, last.atMs, nowMs)}`;
-}
-function formatTurnMoment(source) {
-  return source === "observed" ? "Turn finished" : "Turn finished, read afterwards";
-}
-function formatStretchReading(stretch, nowMs) {
-  const { label: label3, fromMs, toMs } = stretch;
-  const until = toMs >= nowMs ? "now" : null;
-  const from = formatActivityTime(fromMs, nowMs);
-  const window = until === null ? formatActivityWindow(fromMs, toMs, nowMs) : `${from} to now`;
-  return `${label3} · ${window} · ${formatTimeSpan(toMs - fromMs)}`;
-}
-function formatEntryText(entry, count, nowMs) {
-  switch (entry.kind) {
-    case "request": {
-      const since2 = entry.waitingSinceMs;
-      const wait = since2 === null ? "start not reported" : formatTimeSpan(nowMs - since2);
-      return `${entry.text ?? "Needs you"} · ${wait}`;
-    }
-    case "turns": {
-      const between = `between ${formatClock(entry.hourStartMs)} and ${formatClock(entry.atMs)}`;
-      const turns = `${formatCountNoun(count, "turn", "turns")} finished${count > 1 ? ` ${between}` : ""}`;
-      return entry.readAfterwards ? `${turns} · read afterwards` : turns;
-    }
-    case "merged-pull-request":
-    case "closed-issue":
-      return formatRepositoryMoment(entry);
-  }
-}
-function joinUnits(amount, per, large, small) {
-  const rest = amount % per;
-  const head = `${Math.floor(amount / per)} ${large}`;
-  return rest === 0 ? head : `${head} ${rest} ${small}`;
-}
-function periodWords(period, nowMs) {
-  if (period.kind === "since") return `since ${timeInSentence(period.fromMs, nowMs)}`;
-  return RANGE_WORDS[period.range];
-}
-function timeInSentence(atMs, nowMs) {
-  return formatActivityTime(atMs, nowMs).replace("Yesterday", "yesterday");
-}
-function sentence(text3) {
-  return text3.charAt(0).toUpperCase() + text3.slice(1);
-}
-function needsYouText(tile2, labelOf) {
-  const { count } = tile2.agents;
-  const { longestWait } = tile2;
-  let detail2;
-  if (longestWait.known) {
-    detail2 = `${labelOf(longestWait.laneKey)} · ${formatTimeSpan(longestWait.forMs)}`;
-  } else {
-    detail2 = longestWait.reason === "nobody-waiting" ? "Nobody needs you" : "Start not reported";
-  }
-  return {
-    kind: "needs-you",
-    title: "Needs you",
-    atLeast: false,
-    headline: String(count),
-    noun: count === 1 ? "agent" : "agents",
-    detail: detail2,
-    period: "Now",
-    tooltip: count === 0 ? "No agent needs you now." : `Open the request that waits longest: ${detail2}.`
-  };
-}
-function finishedTurnsText(tile2, nowMs) {
-  const covers = periodWords(tile2.period, nowMs);
-  const shared2 = {
-    kind: "finished-turns",
-    title: "Turns finished",
-    period: sentence(covers)
-  };
-  const { data } = tile2;
-  if (!data.known) {
-    return {
-      ...shared2,
-      atLeast: false,
-      headline: "Not observed",
-      noun: "",
-      detail: "Simian Space was not open",
-      tooltip: `Nothing was recorded or read afterwards for this time (${covers}).`
-    };
-  }
-  const { count } = data.turns;
-  const observed2 = observedWords(data.coverage);
-  const agents3 = formatCountNoun(data.agents.count, "agent", "agents");
-  const ended = data.ended.count > 0 ? ` · ${data.ended.count} ended` : "";
-  const read = data.readAfterwards.count;
-  const readWords = read > 0 ? ` ${formatCountNoun(read, "turn was", "turns were")} read afterwards.` : "";
-  if (data.atLeast && count === 0) {
-    return {
-      ...shared2,
-      atLeast: false,
-      headline: "None seen",
-      noun: "",
-      detail: observed2,
-      tooltip: `No finished turn was seen (${covers}). ${observed2}.`
-    };
-  }
-  return {
-    ...shared2,
-    atLeast: data.atLeast,
-    headline: String(count),
-    noun: count === 1 ? "turn" : "turns",
-    detail: count === 0 ? "No agent finished one" : `${agents3}${ended}`,
-    tooltip: `Show the finished turns (${covers}). ${observed2}.${readWords}`
-  };
-}
-function observedWords(coverage) {
-  switch (coverage.coverage) {
-    case "none":
-      return "None of this time was observed";
-    case "part":
-      return `${observedPercent(coverage.observedShare)} of this time was observed`;
-    case "full":
-      return "All of this time was observed";
-  }
-}
-function observedPercent(share) {
-  const percent = Math.round(share * 100);
-  if (percent < 1) return "Under 1%";
-  return `${Math.min(99, percent)}%`;
-}
-function repositoryText(tile2, nowMs) {
-  const merged = tile2.kind === "merged";
-  const covers = periodWords(tile2.period, nowMs);
-  const shared2 = {
-    kind: tile2.kind,
-    title: merged ? "Merged" : "Closed",
-    period: sentence(covers)
-  };
-  const { data } = tile2;
-  if (!data.known) {
-    const none = data.reason === "no-factories";
-    return {
-      ...shared2,
-      atLeast: false,
-      headline: none ? "No factories" : "Not known yet",
-      noun: "",
-      detail: none ? "Add one in Settings" : "GitHub was not read yet",
-      tooltip: none ? "Add a factory in Settings to see what merged and closed." : "Open Factories to read GitHub; the times come with that read."
-    };
-  }
-  const { count } = data.items;
-  const unread = data.factoriesWithoutTimes.count;
-  const oldRead = nowMs - data.knownUntilMs > OLD_READ_MS;
-  const readWords = `GitHub read up to ${timeInSentence(data.knownUntilMs, nowMs)}.`;
-  const unreadWords = unread > 0 ? ` ${formatCountNoun(unread, "factory has", "factories have")} no times yet.` : "";
-  const things = merged ? "merged pull requests" : "closed issues";
-  const details = [
-    count > 0 ? formatCountNoun(data.factories.count, "factory", "factories") : null,
-    unread > 0 ? `${unread} not read` : null,
-    oldRead ? readAt(data.knownUntilMs, nowMs) : null
-  ].filter((word) => word !== null);
-  const atLeast = data.atLeast || oldRead;
-  const noneKnown = count === 0 && atLeast;
-  const nouns = merged ? ["pull request", "pull requests"] : ["issue", "issues"];
-  return {
-    ...shared2,
-    atLeast: atLeast && count > 0,
-    headline: noneKnown ? "None known" : String(count),
-    noun: noneKnown ? "" : nouns[count === 1 ? 0 : 1] ?? "",
-    detail: details.slice(0, 2).join(" · ") || "All factories read",
-    tooltip: `Show the ${things} (${covers}). ${readWords}${unreadWords}`
-  };
-}
-function readAt(atMs, nowMs) {
-  return `read ${timeInSentence(atMs, nowMs)}`;
-}
-function factoryReason(reason) {
-  return reason === "not-read" ? "not read yet" : "no times kept";
-}
-function shortTime(atMs, nowMs) {
-  const day = formatActivityDay(atMs, nowMs);
-  if (day === "Today") return formatClock(atMs);
-  return day === "Yesterday" ? "yesterday" : day;
-}
-
 // src/mods/simian-space/views/events/activity/lanes.ts
 var FACTORY_LANE_PREFIX = "factory:";
 function chartAxis(view) {
@@ -37044,11 +39764,11 @@ var AgentWorlds = class {
     });
   }
   stamp(body) {
-    return worldKey(this.identity(body), contextShare(body));
+    return worldKey(this.identity(body), contextShare2(body));
   }
   lookup(body, visible2 = false, drawn = 96, selected = false, diameter = drawn) {
     const identity2 = this.identity(body);
-    const share = contextShare(body);
+    const share = contextShare2(body);
     const size2 = body.role === "moon" && !selected || drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
     const key = JSON.stringify([
       identity2.provider,
@@ -37119,7 +39839,7 @@ var AgentWorlds = class {
     this.pending.clear();
   }
 };
-function contextShare({ contextUsed: used, contextCapacity: capacity }) {
+function contextShare2({ contextUsed: used, contextCapacity: capacity }) {
   return used !== null && used >= 0 && capacity !== null && capacity > 0 ? Math.min(1, used / capacity) : null;
 }
 function worldKey(identity2, share) {
@@ -37259,761 +39979,9 @@ var BackgroundSettings = class {
 import { v_flex as v_flex85 } from "gpui-base";
 import { div as div133 } from "gpui-kit";
 
-// src/mods/simian-space/model/agent-places.ts
-function placesOf(index) {
-  return index.places ?? index.orderedBodies.map((body) => ({ id: body.id, body }));
-}
-function rootOfPlace(places2, id) {
-  const place2 = places2.find((other) => other.id === id);
-  if (place2 === void 0) return null;
-  return place2.body === null ? place2.ended.rootPlanetId : place2.body.rootPlanetId;
-}
-
 // src/mods/simian-space/views/agents/index.ts
 import { h_flex as h_flex15, v_flex as v_flex13 } from "gpui-base";
 import { image as image2 } from "gpui-kit";
-
-// src/mods/simian-space/model/focus/roster-controls.ts
-function directionLabel(order, descending, first) {
-  switch (order) {
-    case "priority":
-      return "Pinned first";
-    case "status":
-      return first && first !== "unknown" ? `${STATUS_PRESENTATION[first].label} first` : "No status";
-    case "type":
-    case "model":
-    case "provider":
-      return descending ? "Z to A" : "A to Z";
-    default:
-      return descending ? "High first" : "Low first";
-  }
-}
-var layouts = { combined: "Combined", list: "List", tiles: "Tiles" };
-var orders = {
-  priority: "Priority",
-  status: "Status",
-  type: "Type",
-  provider: "Provider",
-  model: "Model",
-  turns: "Turns",
-  tokens: "Tokens",
-  context: "Context",
-  waiting: "Waiting"
-};
-var allKeys = Object.keys(orders);
-var basicKeys = allKeys.filter((key) => key !== "tokens" && key !== "context");
-function orderKeys(enabled) {
-  return enabled ? allKeys : basicKeys;
-}
-var layoutKeys = Object.keys(layouts);
-var compactSortWidth = 600;
-function controlsInOneRow(width, enabled) {
-  return width >= (enabled ? 1030 : 870);
-}
-function rosterToolbar(width, order, enabled = true, outdated = false) {
-  const controls = [...layoutKeys];
-  const resort = outdated ? ["resort"] : [];
-  const first = controlsInOneRow(width, enabled);
-  if (first) controls.push(...resort);
-  if (width < (enabled ? 760 : compactSortWidth)) controls.push("next", "reverse");
-  else controls.push(...orderKeys(enabled));
-  if (!first) controls.push(...resort);
-  controls.push("30m", "24h", "14d");
-  return controls.map((control) => {
-    if (control === "30m" || control === "24h" || control === "14d")
-      return {
-        control,
-        id: `flow-range-${control}`,
-        label: control === "30m" ? "30 min" : control === "24h" ? "24 h" : "14 days",
-        mode: false,
-        disabled: false,
-        hint: "Flow interval"
-      };
-    if (control === "combined" || control === "list" || control === "tiles")
-      return {
-        control,
-        id: `agents-view-${control}`,
-        hint: control === "combined" ? "Carousel and list" : `Show ${layouts[control].toLowerCase()}`,
-        label: layouts[control],
-        mode: true,
-        disabled: false
-      };
-    if (control === "resort")
-      return {
-        control,
-        id: "agents-resort",
-        label: "Re-sort",
-        mode: false,
-        disabled: false,
-        hint: "The order is out of date. Sort again and start at the top"
-      };
-    const hint = control === "next" ? "Choose sort field" : control === "reverse" ? "Reverse sort direction" : control === "priority" ? "Pinned first, then urgency" : `Sort by ${control === "type" ? "agent software" : control}. Activate again to reverse.`;
-    return {
-      control,
-      id: `agents-sort-${control}`,
-      mode: false,
-      hint,
-      disabled: control === "reverse" && order === "priority",
-      label: control === "next" ? `Sort: ${orders[order]}` : control === "reverse" ? "" : orders[control]
-    };
-  });
-}
-
-// src/mods/simian-space/model/format/fleet.ts
-var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding unavailable machines";
-var UNAVAILABLE_LAST_KNOWN_LABEL = "Unavailable · Last known";
-var AGENTS_UNSEEN_TOOLTIP = "Finished results you haven't viewed. Excludes results with no reported read status.";
-function formatNeedsYouCount(count) {
-  return `${count} ${count === 1 ? "needs" : "need"} you`;
-}
-function formatAgentsSummary(opts) {
-  const showContextNote = !(opts.compact || opts.showContextCol) && opts.total > 0;
-  return {
-    leading: `${opts.total} total · ${formatNeedsYouCount(opts.blocked)}`,
-    unseen: `${opts.unseen} unseen`,
-    trailing: `${opts.pinned} pinned${showContextNote ? " · Context not reported" : ""}`
-  };
-}
-function attentionWords(count, unavailable = false, options) {
-  const failed = options?.failed ?? 0;
-  if (count <= 0) return failed > 0 ? { icon: ICONS.failed, text: `${failed} failed` } : null;
-  const parts = [options?.compact === true ? String(count) : formatNeedsYouCount(count)];
-  if (failed > 0) parts.push(`${failed} failed`);
-  if (unavailable) parts.push("Last known");
-  return { icon: ICONS.attention, text: parts.join(" · ") };
-}
-function formatMachineWorkingValue(machine) {
-  return machine.connection === "unavailable" ? `${machine.lastKnownWorkingCount} · Last known` : String(machine.liveWorkingCount);
-}
-function formatSystemWorkingPill(counts) {
-  if (counts.live > 0) {
-    const value = String(counts.live);
-    return { value, label: "working", secondary: null, text: `${value} working` };
-  }
-  if (counts.lastKnown > 0) {
-    const value = String(counts.lastKnown);
-    return {
-      value,
-      label: "working",
-      secondary: "Last known",
-      text: `${value} working · Last known`
-    };
-  }
-  return { value: "0", label: "working", secondary: null, text: "0 working" };
-}
-function formatSystemActivityLine(opts) {
-  if (opts.attentionCount > 0) {
-    return opts.attentionLastKnown ? `${opts.attentionCount} needing input · Last known` : `${opts.attentionCount} needing input`;
-  }
-  if (opts.working.live > 0 || opts.working.lastKnown > 0) {
-    return formatSystemWorkingPill(opts.working).text;
-  }
-  if (opts.bodyCount > 0) {
-    return "quiet";
-  }
-  return opts.machineConnection === "unavailable" ? "no agents reported" : "no agents";
-}
-function formatMachineNeedsYouRow(attentionCount, summary) {
-  if (summary.allUnavailable && attentionCount > 0) {
-    return { value: `${attentionCount} · Last known`, tooltip: null };
-  }
-  if (summary.mixed) {
-    return {
-      value: String(attentionCount),
-      tooltip: `${summary.unavailableHostCount} of ${summary.counted} requests from unavailable hosts`
-    };
-  }
-  return { value: String(attentionCount), tooltip: null };
-}
-function formatMachineSummary(systemCount, mappedElsewhereCount) {
-  const systemsText = formatCountNoun(systemCount, "system", "systems");
-  if (mappedElsewhereCount <= 0) return systemsText;
-  return `${systemsText} · ${mappedElsewhereCount} mapped elsewhere`;
-}
-function formatConnection(connection, lastSeenMs, nowMs) {
-  switch (connection) {
-    case "connected":
-      return "Connected";
-    case "unavailable": {
-      const ago = formatAgeAgo(lastSeenMs, nowMs);
-      return ago === null ? "Unavailable" : `Unavailable · ${ago}`;
-    }
-    case "loading":
-      return "Loading layout…";
-    case "unknown":
-      return "Unknown";
-  }
-}
-
-// src/mods/simian-space/model/format/request.ts
-var LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
-var BOLD_OPEN_BEFORE = /* @__PURE__ */ new Set(["(", "[", "{", '"', "'", "“", "‘"]);
-var BOLD_CLOSE_AFTER = /* @__PURE__ */ new Set([".", ",", ";", ":", "!", "?", ")", "]", "-"]);
-function cleanPreviewBold(text3) {
-  if (text3.length < 5) return text3;
-  const parts = [];
-  let plainStart = 0;
-  let i = 0;
-  while (i < text3.length - 1) {
-    if (text3[i] === "*" && text3[i + 1] === "*") {
-      if (text3[i + 2] === "*") {
-        while (i < text3.length && text3[i] === "*") {
-          i += 1;
-        }
-        continue;
-      }
-      const beforeOpen = i > 0 ? text3[i - 1] : void 0;
-      if (isValidBoldOpenerPrecede(beforeOpen) && isLetterOrDigitAt(text3, i + 2)) {
-        const k = text3.indexOf("*", i + 2);
-        if (k === -1) break;
-        if (text3[k + 1] === "*" && text3[k + 2] !== "*") {
-          const lastInner = text3[k - 1];
-          const afterClose = text3[k + 2];
-          if (lastInner !== void 0 && !isWhitespaceChar(lastInner) && lastInner !== "/" && lastInner !== "\\" && isValidBoldCloserFollow(afterClose)) {
-            if (i > plainStart) parts.push(text3.slice(plainStart, i));
-            parts.push(text3.slice(i + 2, k));
-            i = k + 2;
-            plainStart = i;
-            continue;
-          }
-          i = k;
-          continue;
-        }
-        let runEnd = k;
-        while (runEnd < text3.length && text3[runEnd] === "*") {
-          runEnd += 1;
-        }
-        i = runEnd;
-        continue;
-      }
-      i += 2;
-      continue;
-    }
-    i += 1;
-  }
-  if (plainStart === 0) return text3;
-  if (plainStart < text3.length) parts.push(text3.slice(plainStart));
-  return parts.join("");
-}
-function messageLine(message, fallback) {
-  if (message === null) return fallback;
-  const trimmed = message.trim();
-  return trimmed.length > 0 ? trimmed : fallback;
-}
-var NO_MESSAGE_REPORTED = "No message reported";
-var NO_TASK_REPORTED = "No task reported";
-function isWaitingOnPerson(body) {
-  return body.status === "blocked";
-}
-function formatBlockedKindLabel(kind) {
-  switch (kind) {
-    case "permission":
-      return "Asks for permission";
-    case "question":
-      return "Asks a question";
-    case "auth":
-      return "Asks for a sign-in";
-  }
-}
-function formatReportedRequest(request, fallback = NO_MESSAGE_REPORTED) {
-  if (request !== null) {
-    const trimmed = request.trim();
-    if (trimmed.length > 0) {
-      return { text: trimmed, known: true };
-    }
-  }
-  return { text: fallback, known: false };
-}
-function isWhitespaceChar(ch) {
-  return ch === " " || ch === "	" || ch === "\n" || ch === "\r";
-}
-function isLetterOrDigitAt(text3, idx) {
-  const cp = text3.codePointAt(idx);
-  return cp !== void 0 && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
-}
-function isValidBoldOpenerPrecede(ch) {
-  return ch === void 0 || isWhitespaceChar(ch) || BOLD_OPEN_BEFORE.has(ch);
-}
-function isValidBoldCloserFollow(ch) {
-  return ch === void 0 || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
-}
-
-// src/mods/simian-space/model/format/agent.ts
-var TERMINAL_AGE_TOOLTIP = "Age of the terminal, not of the conversation";
-function hasTokenRate({ rates }) {
-  return !!rates && (rates.readPerMin !== null || rates.writtenPerMin !== null) && !!(rates.rateCovered || rates.readPerMin || rates.writtenPerMin);
-}
-function formatTokens(count) {
-  const clamped = Math.max(0, count);
-  if (clamped >= 1e6) return `${(clamped / 1e6).toFixed(1)}M`;
-  if (clamped >= 1e3) return `${Math.round(clamped / 1e3)}k`;
-  return String(clamped);
-}
-function bodyWords(body) {
-  return body.role === "moon" ? `Moon ${body.label}` : body.label;
-}
-function formatRoleHeading(role) {
-  switch (role) {
-    case "planet":
-      return "Selected planet";
-    case "moon":
-      return "Selected moon";
-    case null:
-      return "Selection";
-  }
-}
-function formatModel(body) {
-  const modelName = body.modelName?.trim() ?? "";
-  if (modelName.length === 0) return "Unknown";
-  const size2 = body.modelSizeLabel?.trim() ?? "";
-  const sizePart = size2.length > 0 ? ` · ${size2}` : "";
-  const sourcePart = body.modelSource === "launch-command" ? " (launch)" : body.modelSource === "foreground-command" ? " (process)" : "";
-  return `${modelName}${sizePart}${sourcePart}`;
-}
-function formatSoftwareLine(body) {
-  const software = body.software?.trim() ?? "";
-  const hasModel = (body.modelName?.trim() ?? "").length > 0;
-  if (software.length === 0 && !hasModel) return "Unknown";
-  if (software.length === 0) return `Unknown · ${formatModel(body)}`;
-  if (!hasModel) return `${software} · Unknown model`;
-  return `${software} · ${formatModel(body)}`;
-}
-function planetCardPresentation(planet2) {
-  const software = planet2.software?.trim() ?? "";
-  const title2 = planet2.title?.trim() ?? "";
-  const label3 = planet2.label.trim();
-  let heading;
-  if (planet2.labelKind === "address") {
-    heading = title2.length > 0 ? title2 : software.length > 0 ? software : label3;
-  } else {
-    heading = label3.length > 0 ? label3 : title2.length > 0 ? title2 : software || planet2.address;
-  }
-  const softwareMatchesHeading = software.length > 0 && software.toLowerCase() === heading.toLowerCase();
-  const addressMatchesHeading = planet2.address.toLowerCase() === heading.toLowerCase();
-  const subtitleParts = [];
-  if (software.length > 0 && !softwareMatchesHeading) {
-    subtitleParts.push(software);
-  }
-  if (planet2.address.length > 0 && !addressMatchesHeading) {
-    subtitleParts.push(planet2.address);
-  }
-  const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : "planet";
-  const hasModel = (planet2.modelName?.trim() ?? "").length > 0;
-  const modelLine = hasModel ? formatModel(planet2) : null;
-  return { heading, subtitle, modelLine };
-}
-function shouldReservePlanetModelSlot(peers, scan) {
-  if (scan === "ownership") return true;
-  return peers.some((p) => (p.modelName?.trim() ?? "").length > 0);
-}
-function formatHelperSubtreeTooltip(total, direct, blocked, blockedLastKnown = false) {
-  const parts = [`${formatCountNoun(total, "moon", "moons")} total`, `${direct} direct`];
-  if (blocked > 0) {
-    parts.push(
-      blockedLastKnown ? `${formatNeedsYouCount(blocked)} · Last known` : formatNeedsYouCount(blocked)
-    );
-  }
-  return parts.join(" · ");
-}
-function formatBodyStatusBadgeText(statusLabel, options) {
-  const lastKnown = options?.lastKnown === true;
-  const suffix = options?.suffix;
-  if (!lastKnown) {
-    return {
-      primary: suffix ? `${statusLabel} · ${suffix}` : statusLabel,
-      secondary: null
-    };
-  }
-  if (options?.compact === true) {
-    return {
-      primary: statusLabel,
-      secondary: suffix ? `Last known · ${suffix}` : "Last known"
-    };
-  }
-  const parts = [statusLabel, "Last known"];
-  if (suffix) parts.push(suffix);
-  return {
-    primary: parts.join(" · "),
-    secondary: null
-  };
-}
-function formatNarrowPlanetContext(body, placedSystem) {
-  return `${placedSystem?.name ?? body.systemName} / ${bodyWords(body)}`;
-}
-function describeBodyLocation(body, placedSystem) {
-  const placedMachineName = placedSystem?.machineName ?? body.machineName;
-  const placedSystemName = placedSystem?.name ?? body.systemName;
-  const differs = placedSystem !== null && placedSystem.machineId !== body.machineId;
-  const placedSystemLabel = `${placedMachineName} / ${placedSystemName}`;
-  const separateHostMachine = differs ? body.machineName : null;
-  const inline = separateHostMachine !== null ? `${placedSystemLabel} · host: ${separateHostMachine} · ${body.address}` : `${placedSystemLabel} / ${body.address}`;
-  return {
-    placedMachineName,
-    placedSystemName,
-    placedSystemLabel,
-    separateHostMachine,
-    inline
-  };
-}
-function formatAgentCompactLocation(address, loc) {
-  if (loc.separateHostMachine !== null) {
-    return `Host ${loc.separateHostMachine} · ${loc.placedSystemLabel}`;
-  }
-  return `${address} · ${loc.placedSystemLabel}`;
-}
-function formatBodyLocationRows(body, placedSystem) {
-  const loc = describeBodyLocation(body, placedSystem);
-  if (loc.separateHostMachine !== null) {
-    return [
-      { label: "Host machine", value: `${loc.separateHostMachine} · ${body.address}` },
-      { label: "Placed system", value: loc.placedSystemLabel }
-    ];
-  }
-  return [{ label: "Location", value: loc.inline }];
-}
-function hasReportedContext(bodies) {
-  return bodies.some((body) => isReportedContext(body.contextUsed, body.contextCapacity));
-}
-function summarizeBodyMeasurements(body, usage = "on") {
-  const hasAccount = body.account !== null && body.account.trim().length > 0;
-  const hasContext = isReportedContext(body.contextUsed, body.contextCapacity);
-  const hasRate = hasTokenRate(body);
-  const hasModelSize = body.modelSizeLabel !== null && body.modelSizeLabel.trim().length > 0;
-  const absent = [];
-  if (!hasAccount) absent.push("account");
-  if (!hasContext && usage !== "off") absent.push("context");
-  if (!hasRate && usage !== "off") absent.push("token rate");
-  if (!hasModelSize) absent.push("model size");
-  return {
-    hasAccount,
-    hasContext,
-    hasRate,
-    hasModelSize,
-    hasAnyResource: hasContext || hasRate || hasModelSize,
-    unavailableLine: formatUnavailableLine(absent)
-  };
-}
-function formatLocation(body, placedSystem) {
-  return describeBodyLocation(body, placedSystem ?? null).inline;
-}
-function formatPlanetCardTask(body) {
-  const req = formatReportedRequest(body.blockedRequest);
-  if (req.known && body.blockedRequest !== null) {
-    return { text: body.blockedRequest, quiet: false };
-  }
-  if (body.currentTask !== null && body.currentTask.trim().length > 0) {
-    return { text: cleanPreviewBold(body.currentTask), quiet: false };
-  }
-  if (body.lastAction !== null && body.lastAction.trim().length > 0) {
-    return { text: cleanPreviewBold(body.lastAction), quiet: false };
-  }
-  if (isWaitingOnPerson(body)) {
-    return { text: req.text, quiet: true };
-  }
-  return { text: NO_TASK_REPORTED, quiet: true };
-}
-function formatAgentNowCell(body) {
-  if (isWaitingOnPerson(body)) {
-    const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : "";
-    const req = formatReportedRequest(body.blockedRequest);
-    return { text: `${kindPrefix}${req.text}`, muted: !req.known };
-  }
-  if (body.currentTask !== null) {
-    const trimmed = body.currentTask.trim();
-    if (trimmed.length > 0) {
-      return { text: cleanPreviewBold(trimmed), muted: false };
-    }
-  }
-  if (body.title !== null) {
-    return { text: `Title: ${body.title}`, muted: true };
-  }
-  return { text: "No status reported", muted: true };
-}
-function formatMoonWaitingDescendants(waitingDescendants) {
-  if (waitingDescendants <= 0) return null;
-  return waitingDescendants === 1 ? "1 helper needs you" : `${waitingDescendants} helpers need you`;
-}
-function formatMoonSatelliteTooltip(label3, statusLabel, waitingDescendants) {
-  const waiting = formatMoonWaitingDescendants(waitingDescendants);
-  return waiting !== null ? `${label3} · ${statusLabel} · ${waiting}` : `${label3} · ${statusLabel}`;
-}
-function isReportedContext(used, capacity) {
-  if (used === null || !Number.isFinite(used) || used < 0) {
-    return false;
-  }
-  if (capacity === null) {
-    return true;
-  }
-  return Number.isFinite(capacity) && capacity > 0;
-}
-
-// src/mods/simian-space/model/format/usage.ts
-var AGENT_USAGE_SWITCH_ID = "settings-agent-usage-switch";
-var AGENT_USAGE_SWITCH_LABEL = "Read session records";
-var AGENT_USAGE_OFF_TOOLTIP = `Turn on “${AGENT_USAGE_SWITCH_LABEL}” in Settings > Data for messages, token rates, and context.`;
-var AGENTS_USAGE_OFF_BANNER = `${AGENT_USAGE_SWITCH_LABEL} · Off · Settings › Data`;
-var AGENT_USAGE_SAVE_ERROR_MESSAGE = "Could not save this choice. It applies until this window closes.";
-var AGENT_USAGE_RETRY_SAVE_ID = "settings-agent-usage-retry-save";
-function summarizeAgentUsageCoverage(snapshot, index, status) {
-  const bodies = snapshot.bodies;
-  const totalCount = bodies.length;
-  if (snapshot.mode === "demo") {
-    const demoReporting = bodies.filter((b) => bodyReportsUsage(b)).length;
-    return {
-      reportingCount: demoReporting,
-      notReportingCount: totalCount - demoReporting,
-      totalCount,
-      headline: `Demo mode shows fictional numbers (${demoReporting} of ${formatCountNoun(totalCount, "agent", "agents")})`,
-      subline: status.enabled ? "Live reading is on and runs whenever you switch back to Live." : "Live reading is off. Your choice here applies when you switch to Live.",
-      rows: []
-    };
-  }
-  if (!status.enabled) {
-    return {
-      reportingCount: 0,
-      notReportingCount: totalCount,
-      totalCount,
-      headline: totalCount === 0 ? "Off · no live agents running" : `Off · 0 of ${formatCountNoun(totalCount, "agent", "agents")} reporting`,
-      subline: "Turn on the switch above to read token counts and context usage in Live.",
-      rows: totalCount > 0 ? [
-        {
-          key: "off",
-          tone: "unreported",
-          count: totalCount,
-          label: `${formatCountNoun(totalCount, "agent", "agents")} not reporting because reading is turned off`
-        }
-      ] : []
-    };
-  }
-  if (!status.hasPolledWhenEnabled && totalCount > 0) {
-    return {
-      reportingCount: 0,
-      notReportingCount: totalCount,
-      totalCount,
-      headline: `Checking ${formatCountNoun(totalCount, "live agent", "live agents")}...`,
-      subline: "Reading the tail of matched session records.",
-      rows: []
-    };
-  }
-  if (totalCount === 0) {
-    return {
-      reportingCount: 0,
-      notReportingCount: 0,
-      totalCount: 0,
-      headline: "On · no live agents running",
-      subline: "Numbers appear automatically once a Claude Code or Codex terminal starts.",
-      rows: []
-    };
-  }
-  let reportingCount = 0;
-  let unavailableCount = 0;
-  let windowsCount = 0;
-  let codexUnmatchedCount = 0;
-  let claudeUnmatchedCount = 0;
-  let unsupportedSoftwareCount = 0;
-  for (const body of bodies) {
-    if (bodyReportsUsage(body)) {
-      reportingCount += 1;
-      continue;
-    }
-    if (isHostUnavailable(body, index)) {
-      unavailableCount += 1;
-      continue;
-    }
-    if (status.windowsMachineIds.has(body.machineId)) {
-      windowsCount += 1;
-      continue;
-    }
-    const kind = classifyAgentRecordFamily(body);
-    if (kind === "codex") {
-      codexUnmatchedCount += 1;
-    } else if (kind === "claude") {
-      claudeUnmatchedCount += 1;
-    } else {
-      unsupportedSoftwareCount += 1;
-    }
-  }
-  const notReportingCount = totalCount - reportingCount;
-  const rows3 = [];
-  if (reportingCount > 0) {
-    rows3.push({
-      key: "reporting",
-      tone: "reporting",
-      count: reportingCount,
-      label: `${formatCountNoun(reportingCount, "agent", "agents")} reporting token and context numbers`
-    });
-  }
-  const unrepBuckets = [
-    {
-      key: "codex-daemon",
-      count: codexUnmatchedCount,
-      reason: "Codex without an open own rollout record in its process (shared background service or no completed turn)"
-    },
-    {
-      key: "claude-unmatched",
-      count: claudeUnmatchedCount,
-      reason: "Claude Code without a matched session record or completed turn yet"
-    },
-    {
-      key: "unsupported",
-      count: unsupportedSoftwareCount,
-      reason: "other agent software (only Claude Code and Codex session records are read today)"
-    },
-    {
-      key: "windows",
-      count: windowsCount,
-      reason: "on a Windows machine (no sh filter available)"
-    },
-    {
-      key: "unavailable",
-      count: unavailableCount,
-      reason: "on an unavailable machine"
-    }
-  ];
-  unrepBuckets.filter((b) => b.count > 0).sort((a, b) => b.count - a.count).forEach((b) => {
-    rows3.push({
-      key: b.key,
-      tone: "unreported",
-      count: b.count,
-      label: `${formatCountNoun(b.count, "agent", "agents")}: ${b.reason}`
-    });
-  });
-  return {
-    reportingCount,
-    notReportingCount,
-    totalCount,
-    headline: `${reportingCount} reporting · ${notReportingCount} not reporting (${formatCountNoun(totalCount, "live agent", "live agents")})`,
-    subline: null,
-    rows: rows3
-  };
-}
-function contextShare2(body) {
-  const { contextUsed: used, contextCapacity: capacity } = body;
-  return used !== null && used >= 0 && capacity !== null && capacity > 0 ? used / capacity : null;
-}
-function totalRate(body) {
-  const r = body.rates;
-  if (!(r && hasTokenRate(body))) return null;
-  return (r.readPerMin ?? 0) + (r.writtenPerMin ?? 0);
-}
-function usageText(body) {
-  const r = body.rates;
-  const share = contextShare2(body);
-  const context = share === null ? body.contextUsed !== null && body.contextUsed >= 0 ? `Context ${formatTokens(body.contextUsed)}` : "Context not reported" : `Context ${Math.floor(share * 100 + 1e-9)}%${share >= 0.9 ? " nearly full" : ""}`;
-  const read = rateText(r?.readPerMin ?? null, r?.rateCovered);
-  const written = rateText(r?.writtenPerMin ?? null, r?.rateCovered);
-  const fresh = r && r.readPerMin !== null && r.readCachedPerMin !== null ? Math.max(0, r.readPerMin - r.readCachedPerMin) : null;
-  const split = `New ${rateText(fresh, r?.rateCovered)} · From cache ${rateText(r?.readCachedPerMin ?? null, r?.rateCovered)}`;
-  const helpers = r ? helperShareText(r) : null;
-  const missing = "Read · Written not reported";
-  if (!hasTokenRate(body))
-    return { context, summary: missing, compact: missing, tip: `${context}
-${missing}` };
-  const lower = r && !r.rateCovered && r.readPerMin !== null && r.writtenPerMin !== null && r.readPerMin > 0 && r.writtenPerMin > 0;
-  const summary = lower ? `At least ${rateText(r.readPerMin)} read · ${rateText(r.writtenPerMin)} written / min` : `Read ${read} · Written ${written} / min`;
-  const compact = lower ? `Read ≥${rateText(r.readPerMin)} · Written ≥${rateText(r.writtenPerMin)} / min` : summary;
-  return {
-    context,
-    summary,
-    compact,
-    tip: `${context}
-${summary}
-${split}
-${helpers === null ? "" : `${helpers}
-`}Tokens per minute over the last five minutes`
-  };
-}
-function rateLine(body, chars) {
-  const r = body.rates;
-  if (!(r && hasTokenRate(body))) return "Tokens not reported";
-  const say = (read, written, write2) => `${read} ${boundText(r.readPerMin, r.rateCovered, write2)} · ${written} ${boundText(r.writtenPerMin, r.rateCovered, write2)}`;
-  const forms = [
-    `${say("Read", "Written", rateText)} / min`,
-    `${say("Read", "Written", wholeRateText)} / min`,
-    say("Read", "Written", wholeRateText)
-  ];
-  return forms.find((form) => form.length <= chars) ?? say("In", "Out", wholeRateText);
-}
-function usageSummary(bodies) {
-  let read = null, written = null, peak = 0, highest = null, full = 0, reported = 0;
-  let covered = true, reads = 0, writes = 0;
-  let helperRead = 0, helperWritten = 0;
-  for (const body of bodies) {
-    if ((contextShare2(body) ?? 0) >= 0.9) full++;
-    const total = totalRate(body);
-    const r = body.rates;
-    if (total === null || !r) continue;
-    reported++;
-    helperRead += r.helpers?.readPerMin ?? 0;
-    helperWritten += r.helpers?.writtenPerMin ?? 0;
-    if (!r.rateCovered) covered = false;
-    if (r.readPerMin !== null) {
-      read = (read ?? 0) + r.readPerMin;
-      reads++;
-    }
-    if (r.writtenPerMin !== null) {
-      written = (written ?? 0) + r.writtenPerMin;
-      writes++;
-    }
-    if (total > peak) {
-      highest = body;
-      peak = total;
-    }
-  }
-  return {
-    peak,
-    highest,
-    full,
-    reported,
-    read: rateText(read, covered && reads === bodies.length),
-    written: rateText(written, covered && writes === bodies.length),
-    helpers: helperShareText({
-      readPerMin: read,
-      writtenPerMin: written,
-      rateCovered: covered,
-      ...helperRead + helperWritten > 0 ? { helpers: { readPerMin: helperRead, writtenPerMin: helperWritten } } : {}
-    })
-  };
-}
-function helperShareText(rates) {
-  const { helpers } = rates;
-  if (helpers === void 0) return null;
-  if (!rates.rateCovered) return "Includes helpers · share not known";
-  const parts = [];
-  if (rates.readPerMin) parts.push(`${sharePercent(helpers.readPerMin, rates.readPerMin)} of read`);
-  if (rates.writtenPerMin)
-    parts.push(`${sharePercent(helpers.writtenPerMin, rates.writtenPerMin)} of written`);
-  return parts.length ? `Of which helpers ${parts.join(" · ")}` : null;
-}
-function sharePercent(part2, whole2) {
-  const percent = part2 / whole2 * 100;
-  if (percent > 0 && percent < 1) return "<1%";
-  if (percent > 99 && percent < 100) return ">99%";
-  return `${Math.round(percent)}%`;
-}
-function boundText(rate, covered, write2) {
-  if (rate === null || !covered && rate === 0) return "unknown";
-  return `${covered ? "" : "≥"}${write2(rate)}`;
-}
-function wholeRateText(rate) {
-  const text3 = rateText(rate);
-  return /^\d\d+\./.test(text3) ? text3.replace(/\.\d/, "") : text3;
-}
-function rateText(rate, covered = true) {
-  if (rate === null || !covered && rate === 0) return "Not reported";
-  const scale = rate >= 1e6 ? 1e6 : rate >= 1e3 ? 1e3 : 1;
-  const value = Math.floor(rate / scale * (scale === 1 ? 1 : 10)) / (scale === 1 ? 1 : 10);
-  return (covered ? "" : "at least ") + (rate > 0 && value === 0 ? "<1" : String(value)) + (scale === 1e6 ? "M" : scale === 1e3 ? "k" : "");
-}
-function bodyReportsUsage(body) {
-  return hasReportedContext([body]) || hasTokenRate(body);
-}
-function classifyAgentRecordFamily(body) {
-  const combined = `${body.software ?? ""} ${body.modelName ?? ""}`.toLowerCase();
-  if (combined.includes("codex")) return "codex";
-  if (combined.includes("claude")) return "claude";
-  return "other";
-}
 
 // src/mods/simian-space/ui/button.ts
 import { h_flex as h_flex2 } from "gpui-base";
@@ -40428,308 +42396,6 @@ function flowRow(t, view, width, ranges2) {
 import { h_flex as h_flex13 } from "gpui-base";
 import { div as div23 } from "gpui-kit";
 
-// src/mods/simian-space/model/select/snapshot-index.ts
-var STATUS_PRIORITY = {
-  blocked: 0,
-  error: 1,
-  working: 2,
-  done: 3,
-  idle: 4,
-  unknown: 5
-};
-function bodyStatusRank(body) {
-  if (body.status === "done" && body.unreadCompletion === false) {
-    return STATUS_PRIORITY.idle;
-  }
-  return STATUS_PRIORITY[body.status];
-}
-function orderedBodies(bodies) {
-  return [...bodies].sort((a, b) => {
-    const aPinned = a.pinned === true;
-    const bPinned = b.pinned === true;
-    if (aPinned !== bPinned) return aPinned ? -1 : 1;
-    const pa = bodyStatusRank(a);
-    const pb = bodyStatusRank(b);
-    if (pa !== pb) return pa - pb;
-    if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
-    if (a.sinceMs === null) return 1;
-    if (b.sinceMs === null) return -1;
-    if (a.sinceMs !== b.sinceMs) {
-      return pa === STATUS_PRIORITY.done ? b.sinceMs - a.sinceMs : a.sinceMs - b.sinceMs;
-    }
-    return a.address.localeCompare(b.address);
-  });
-}
-function countAgentsSummary(bodies) {
-  let blocked = 0;
-  let unseen = 0;
-  let pinned = 0;
-  for (const body of bodies) {
-    if (body.status === "blocked") blocked += 1;
-    if (body.status === "done" && body.unreadCompletion === true) unseen += 1;
-    if (body.pinned === true) pinned += 1;
-  }
-  return { total: bodies.length, blocked, unseen, pinned };
-}
-var EMPTY_BLOCKED = [];
-var EMPTY_HELPER_SUMMARY = {
-  total: 0,
-  direct: 0,
-  blocked: EMPTY_BLOCKED
-};
-function buildHelperSummaries(moonsByParent) {
-  const summaries = /* @__PURE__ */ new Map();
-  for (const parentId of moonsByParent.keys()) {
-    summaries.set(parentId, summarizeHelpersBfs(parentId, moonsByParent));
-  }
-  return summaries;
-}
-function recentEventsAsc(eventsDesc, limit = 6) {
-  const cap = Math.max(0, Math.floor(limit));
-  if (cap === 0 || eventsDesc.length === 0) return [];
-  return eventsDesc.slice(0, cap).sort((a, b) => {
-    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
-    if (a.atMs === null) return -1;
-    if (b.atMs === null) return 1;
-    return a.atMs - b.atMs || a.id.localeCompare(b.id);
-  });
-}
-function indexSnapshot(snapshot) {
-  const machineById = /* @__PURE__ */ new Map();
-  for (const machine of snapshot.machines) {
-    machineById.set(machine.id, machine);
-  }
-  const systemById = /* @__PURE__ */ new Map();
-  const systemsByMachine = /* @__PURE__ */ new Map();
-  for (const system of snapshot.systems) {
-    systemById.set(system.id, system);
-    const group2 = systemsByMachine.get(system.machineId);
-    if (group2 !== void 0) {
-      group2.push(system);
-    } else {
-      systemsByMachine.set(system.machineId, [system]);
-    }
-  }
-  const bodyById = /* @__PURE__ */ new Map();
-  const moonsByParent = /* @__PURE__ */ new Map();
-  const peersBySystem = /* @__PURE__ */ new Map();
-  let hasUnknownStatus = false;
-  for (const body of snapshot.bodies) {
-    if (body.status === "unknown") {
-      hasUnknownStatus = true;
-    }
-    bodyById.set(body.id, body);
-    if (body.role === "moon" && body.parentId !== null) {
-      const moons = moonsByParent.get(body.parentId);
-      if (moons !== void 0) {
-        moons.push(body);
-      } else {
-        moonsByParent.set(body.parentId, [body]);
-      }
-    } else if (body.role === "planet") {
-      const peers = peersBySystem.get(body.systemId);
-      if (peers !== void 0) {
-        peers.push(body);
-      } else {
-        peersBySystem.set(body.systemId, [body]);
-      }
-    }
-  }
-  const helperSummaryByBody = buildHelperSummaries(moonsByParent);
-  const remoteHelpersByMachine = /* @__PURE__ */ new Map();
-  for (const body of snapshot.bodies) {
-    if (body.placedMachineId !== body.machineId) {
-      const placedSystem = systemById.get(body.systemId) ?? null;
-      const rootPlanet = bodyById.get(body.rootPlanetId) ?? body;
-      const entry = { helper: body, planet: rootPlanet, system: placedSystem };
-      const list = remoteHelpersByMachine.get(body.machineId);
-      if (list !== void 0) {
-        list.push(entry);
-      } else {
-        remoteHelpersByMachine.set(body.machineId, [entry]);
-      }
-    }
-  }
-  const factoryById = /* @__PURE__ */ new Map();
-  const factoryIndexById = /* @__PURE__ */ new Map();
-  for (const factory of snapshot.factories) {
-    factoryById.set(factory.id, factory);
-    factoryIndexById.set(factory.id, indexFactory(factory));
-  }
-  const exchangeById = /* @__PURE__ */ new Map();
-  for (const exchange of snapshot.exchanges) {
-    exchangeById.set(exchange.id, exchange);
-  }
-  const workstationById = /* @__PURE__ */ new Map();
-  for (const workstation of snapshot.workstations) {
-    workstationById.set(workstation.id, workstation);
-  }
-  const attentionByBodyId = /* @__PURE__ */ new Map();
-  for (const item of snapshot.attentionQueue) {
-    if (!attentionByBodyId.has(item.bodyId)) {
-      attentionByBodyId.set(item.bodyId, item);
-    }
-  }
-  const eventById = /* @__PURE__ */ new Map();
-  for (const event of snapshot.events) {
-    eventById.set(event.id, event);
-  }
-  const sortedBodies = orderedBodies(snapshot.bodies);
-  const eventsDesc = [...snapshot.events].sort((a, b) => {
-    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
-    if (a.atMs === null) return 1;
-    if (b.atMs === null) return -1;
-    return b.atMs - a.atMs || a.id.localeCompare(b.id);
-  });
-  return {
-    attention: attentionSummary(snapshot),
-    usage: snapshot.usage ?? "on",
-    machineById,
-    systemById,
-    systemsByMachine,
-    bodyById,
-    attentionByBodyId,
-    moonsByParent,
-    helperSummaryByBody,
-    hasUnknownStatus,
-    peersBySystem,
-    remoteHelpersByMachine,
-    factoryById,
-    factoryIndexById,
-    exchangeById,
-    workstationById,
-    eventById,
-    orderedBodies: sortedBodies,
-    eventsDesc
-  };
-}
-function summarizeHelpersBfs(rootId, moonsByParent) {
-  const directChildren = moonsByParent.get(rootId);
-  if (directChildren === void 0 || directChildren.length === 0) {
-    return EMPTY_HELPER_SUMMARY;
-  }
-  let direct = 0;
-  let total = 0;
-  const blocked = [];
-  const visited = /* @__PURE__ */ new Set([rootId]);
-  const queue = [];
-  for (const child of directChildren) {
-    if (visited.has(child.id)) continue;
-    visited.add(child.id);
-    direct += 1;
-    total += 1;
-    if (child.status === "blocked") {
-      blocked.push(child);
-    }
-    queue.push(child.id);
-  }
-  for (let i = 0; i < queue.length; i += 1) {
-    const currentId = queue[i];
-    if (currentId === void 0) continue;
-    const children = moonsByParent.get(currentId);
-    if (children === void 0) continue;
-    for (const child of children) {
-      if (visited.has(child.id)) continue;
-      visited.add(child.id);
-      total += 1;
-      if (child.status === "blocked") {
-        blocked.push(child);
-      }
-      queue.push(child.id);
-    }
-  }
-  return { total, direct, blocked: blocked.length > 0 ? blocked : EMPTY_BLOCKED };
-}
-function buildCardSearchText(card3) {
-  const parts = [];
-  if (card3.repository !== null) {
-    parts.push(card3.repository);
-  }
-  if (card3.number !== null) {
-    parts.push(`#${card3.number}`);
-  } else if (card3.itemType === "draft") {
-    parts.push("draft");
-  }
-  parts.push(card3.title);
-  if (card3.waitReason !== null) parts.push(card3.waitReason);
-  if (card3.discrepancy !== null) parts.push(card3.discrepancy);
-  return parts.join(" ").toLowerCase();
-}
-function indexFactory(factory) {
-  const stationById = /* @__PURE__ */ new Map();
-  for (const station of factory.stations) {
-    stationById.set(station.id, station);
-  }
-  const cardById = /* @__PURE__ */ new Map();
-  const cardByKey = /* @__PURE__ */ new Map();
-  const cardSearchText = /* @__PURE__ */ new Map();
-  const reposByNumber = /* @__PURE__ */ new Map();
-  for (const card3 of factory.cards) {
-    cardById.set(card3.id, card3);
-    const key = cardIdentityKey(card3);
-    if (key !== null && !cardByKey.has(key)) {
-      cardByKey.set(key, card3);
-    }
-    cardSearchText.set(card3.id, buildCardSearchText(card3));
-    if (card3.number !== null && card3.repository !== null) {
-      const repo = card3.repository.trim().toLowerCase();
-      if (repo.length > 0) {
-        let repos = reposByNumber.get(card3.number);
-        if (repos === void 0) {
-          repos = /* @__PURE__ */ new Set();
-          reposByNumber.set(card3.number, repos);
-        }
-        repos.add(repo);
-      }
-    }
-  }
-  const ambiguousNumbers = /* @__PURE__ */ new Set();
-  for (const [num, repos] of reposByNumber) {
-    if (repos.size > 1) {
-      ambiguousNumbers.add(num);
-    }
-  }
-  const cardsByStation = /* @__PURE__ */ new Map();
-  for (const station of factory.stations) {
-    const resolved = [];
-    for (const cardId of station.cardIds) {
-      const card3 = cardById.get(cardId);
-      if (card3 !== void 0) {
-        resolved.push(card3);
-      }
-    }
-    cardsByStation.set(station.id, resolved);
-  }
-  const unclassifiedCards = [];
-  for (const cardId of factory.unclassifiedCardIds) {
-    const card3 = cardById.get(cardId);
-    if (card3 !== void 0) {
-      unclassifiedCards.push(card3);
-    }
-  }
-  return {
-    stationById,
-    cardById,
-    cardByKey,
-    cardsByStation,
-    unclassifiedCards,
-    cardSearchText,
-    ambiguousNumbers
-  };
-}
-function attentionSummary(snapshot) {
-  const questions = snapshot.attentionQueue.length;
-  const failed = snapshot.bodies.filter((body) => body.status === "error");
-  const bySystem = /* @__PURE__ */ new Map();
-  const byMachine = /* @__PURE__ */ new Map();
-  for (const b of failed) {
-    bySystem.set(b.systemId, 1 + (bySystem.get(b.systemId) ?? 0));
-    byMachine.set(b.placedMachineId, 1 + (byMachine.get(b.placedMachineId) ?? 0));
-  }
-  const hint = `${questions} ${questions === 1 ? "needs" : "need"} you, ${failed.length} failed`;
-  return { questions, failed, bySystem, byMachine, hint };
-}
-
 // src/mods/simian-space/ui/virtual-list.ts
 import { Scrollbar, v_flex as v_flex7, v_virtual_list } from "gpui-base";
 function virtualList2(options) {
@@ -41083,7 +42749,7 @@ function appendRowTrailing(root, headerGap, opts, isolate) {
 import { v_flex as v_flex9 } from "gpui-base";
 import { div as div20 } from "gpui-kit";
 function agentUsage(t, body, scale) {
-  const share = contextShare2(body);
+  const share = contextShare(body);
   const total = totalRate(body);
   const copy = usageText(body);
   const ink = share !== null && share >= 0.8 ? t.contextFull : t.text;
@@ -41330,57 +42996,6 @@ function needTone(status) {
 // src/mods/simian-space/views/agents/parts/ended-place.ts
 import { h_flex as h_flex12, v_flex as v_flex11 } from "gpui-base";
 import { div as div22 } from "gpui-kit";
-
-// src/mods/simian-space/model/agent-tiles.ts
-var TILE_GAP = 8;
-var TILE_MIN_WIDTH = 258;
-var NARROW_WIDTH = 306;
-var METRIC_LINE = 18;
-var TILE_SLOT = {
-  name: 24,
-  software: 24,
-  header: 59,
-  orbit: 112,
-  usageLine: 18,
-  usage: 52,
-  footer: 28,
-  border: 2
-};
-function tileInfoHeight(usageOff) {
-  return (usageOff ? 2 * METRIC_LINE + 5 : METRIC_LINE) + 4;
-}
-function tileHeight({ width, usageOff, flow }) {
-  return TILE_SLOT.border + TILE_SLOT.header + TILE_SLOT.orbit + (usageOff ? 0 : TILE_SLOT.usage) + (width < NARROW_WIDTH ? tileInfoHeight(usageOff) : flow) + TILE_SLOT.footer;
-}
-function tileGrid(width, height) {
-  const available = width - (width < NARROW_WIDTH ? 16 : 48);
-  const columns = Math.max(1, Math.floor((available + TILE_GAP) / (TILE_MIN_WIDTH + TILE_GAP)));
-  const rows3 = Math.max(1, Math.floor((height - 210) / 316));
-  return { columns, page: columns * rows3 };
-}
-function drawnRows(rows3, offset) {
-  const first = Math.floor(offset / rows3.stride);
-  const last = Math.ceil((offset + rows3.view) / rows3.stride);
-  return { start: Math.max(0, first - 1), end: Math.min(rows3.count, last + 1) };
-}
-function clampOffset(rows3, offset) {
-  return Math.max(0, Math.min(offset, rows3.count * rows3.stride - rows3.gap - rows3.view));
-}
-function revealedOffset(rows3, offset, row) {
-  const top = row * rows3.stride;
-  const height = rows3.stride - rows3.gap;
-  if (top < offset || height > rows3.view) return top;
-  return Math.max(offset, top + height - rows3.view);
-}
-function rowToReveal(rows3, offset, top) {
-  if (top * rows3.stride <= offset) return Math.max(0, top);
-  return Math.min(rows3.count - 1, top + fullRows(rows3) - 1);
-}
-function fullRows(rows3) {
-  return Math.max(1, Math.floor((rows3.view + rows3.gap) / rows3.stride));
-}
-
-// src/mods/simian-space/views/agents/parts/ended-place.ts
 var ENDED = "Ended";
 var TOOLTIP = "This agent ended. Its place stays until the next sort.";
 function endedTile(t, id, ended, height, active) {
@@ -41409,7 +43024,7 @@ function endedRow(t, id, ended, layout, focused) {
 }
 
 // src/mods/simian-space/views/agents/parts/roster-list.ts
-var AGENTS_COMPACT_BREAKPOINT_W = 900;
+var AGENTS_COMPACT_BREAKPOINT_W2 = 900;
 function renderAgentsRosterList(props2) {
   const {
     t,
@@ -41670,34 +43285,6 @@ function sameIds(a, b) {
   return a.length === b.length && a.every((id, at) => id === b[at]);
 }
 
-// src/mods/simian-space/model/next-need.ts
-function needsOf(index) {
-  const needs = [];
-  for (const { id, status, sinceMs, address } of index.orderedBodies) {
-    const failed = status === "error";
-    if (failed || index.attentionByBodyId.has(id)) needs.push({ id, failed, sinceMs, address });
-  }
-  return needs.sort(compareNeeds);
-}
-function nextNeed(needs, last) {
-  const later = last === null ? void 0 : needs.find((need) => compareNeeds(need, last) > 0);
-  return later ?? needs[0] ?? null;
-}
-function needsYouHint(index, tab) {
-  const { failed, hint } = index.attention;
-  const count = tab === "agents" ? needsOf(index).length : 0;
-  if (count > 0) {
-    const goal = count === 1 ? "Go to the one that needs you" : `Go to the next of ${count} that need you`;
-    return failed.length > 0 ? `${goal} (${failed.length} failed)` : goal;
-  }
-  return failed.length > 0 ? hint : "Needs you: agents that ask for your input, oldest first";
-}
-function compareNeeds(a, b) {
-  if (a.failed !== b.failed) return a.failed ? 1 : -1;
-  const since2 = (a.sinceMs ?? Infinity) - (b.sinceMs ?? Infinity);
-  return since2 || a.address.localeCompare(b.address);
-}
-
 // src/mods/simian-space/views/agents/roster-view.ts
 var statusRank = {
   blocked: 0,
@@ -41947,7 +43534,7 @@ function sortValue(body, key, identity2) {
     case "tokens":
       return totalRate(body);
     case "context":
-      return contextShare2(body);
+      return contextShare(body);
     case "priority":
       return null;
     case "status":
@@ -41966,7 +43553,7 @@ function sortValue(body, key, identity2) {
 // src/mods/simian-space/views/agents/index.ts
 function renderAgentsTab(props2) {
   const { t, index, selection, nowMs, handlers, canvasWidth } = props2;
-  const layout = canvasWidth < (props2.flow ? 1030 : AGENTS_COMPACT_BREAKPOINT_W) ? "card" : "row";
+  const layout = canvasWidth < (props2.flow ? 1030 : AGENTS_COMPACT_BREAKPOINT_W2) ? "card" : "row";
   const showFlow = canvasWidth >= 580;
   const compact = layout === "card";
   const sorted = index.orderedBodies;
@@ -42524,12 +44111,6 @@ function moonBody(t, props2) {
     onClick !== void 0 ? "button" : "image"
   );
   return focused && hasPosition ? marked.absolute() : marked;
-}
-
-// src/mods/simian-space/model/agent-strip-space.ts
-function agentStripSpace(width, height) {
-  if (width < 202 || height < 525) return 0;
-  return width < 306 ? 337 : 295;
 }
 
 // src/mods/simian-space/ui/scroll-area.ts
@@ -44450,73 +46031,6 @@ function quietLine(t, text3) {
 import { h_flex as h_flex25 } from "gpui-base";
 import { div as div40 } from "gpui-kit";
 
-// src/mods/simian-space/model/format/event.ts
-function formatEventTitle(ev) {
-  return ev.title;
-}
-function formatEventDisplay(ev, body, placedSystem) {
-  const detail2 = ev.detail !== null ? ev.detail : body !== null ? formatLocation(body, placedSystem ?? null) : "";
-  return { title: formatEventTitle(ev), detail: detail2 };
-}
-var NO_EVENT_REQUEST = { text: null, isReportedText: false };
-function formatEventRequest(ev, body, attentionItem) {
-  if (ev.kind !== "attention" || ev.bodyId === null) {
-    return NO_EVENT_REQUEST;
-  }
-  if (body !== null && !isWaitingOnPerson(body)) {
-    return NO_EVENT_REQUEST;
-  }
-  const source = attentionItem ?? (body !== null && isWaitingOnPerson(body) ? {
-    waitingSinceMs: body.sinceMs,
-    blockedKind: body.blockedKind,
-    requestSummary: body.blockedRequest
-  } : null);
-  if (source === null || ev.atMs !== source.waitingSinceMs) {
-    return NO_EVENT_REQUEST;
-  }
-  const req = formatReportedRequest(source.requestSummary);
-  if (req.known) {
-    return { text: req.text, isReportedText: true };
-  }
-  if (source.blockedKind !== null) {
-    return { text: formatBlockedKindLabel(source.blockedKind), isReportedText: false };
-  }
-  return NO_EVENT_REQUEST;
-}
-function formatEventRowSubtitle(eventDetail, request) {
-  if (request.text === null) {
-    return eventDetail;
-  }
-  return eventDetail.length > 0 ? `${request.text} · ${eventDetail}` : request.text;
-}
-var EVENTS_COMPACT_BREAKPOINT_W = 900;
-var EVENTS_STACKED_BREAKPOINT_W = 440;
-function formatShortTerminalId(address) {
-  if (address === null || address === void 0) return null;
-  const trimmed = address.trim();
-  if (trimmed.length === 0) return null;
-  const slash = trimmed.lastIndexOf("/");
-  const tail = slash >= 0 ? trimmed.slice(slash + 1).trim() : trimmed;
-  return tail.length > 0 ? tail : trimmed;
-}
-function formatEventRowHeader(ev, bodyAddress, compact) {
-  const title2 = formatEventTitle(ev);
-  let shortTerminalId = null;
-  if (compact) {
-    const trimmedAddr = bodyAddress?.trim() ?? "";
-    const shortId = formatShortTerminalId(trimmedAddr);
-    const titleLower = title2.trim().toLowerCase();
-    if (shortId !== null && shortId.toLowerCase() !== titleLower && trimmedAddr.toLowerCase() !== titleLower) {
-      shortTerminalId = shortId;
-    }
-  }
-  return {
-    shortTerminalId,
-    title: title2,
-    titleTooltip: title2
-  };
-}
-
 // src/mods/simian-space/views/events/layout.ts
 import { h_flex as h_flex23, v_flex as v_flex21 } from "gpui-base";
 function eventsScreenLayout(zones) {
@@ -44727,777 +46241,6 @@ function filterEvents(allEvents, index, effectiveFilter, presentation) {
 // src/mods/simian-space/views/factory/index.ts
 import { v_flex as v_flex38 } from "gpui-base";
 import { div as div67 } from "gpui-kit";
-
-// src/mods/simian-space/model/blueprint.data.ts
-var BURNDOWN_BLUEPRINT = {
-  source: {
-    machine: "0c6ff6f6f2cfc0e940ba591a2baec3f6139370dd",
-    lanes: "1f221aa4e5c2d509478272b0f1f4b9021072aecb"
-  },
-  contentDigest: "93f19fe1abadd5d21ed2e456b41f4ecae7c93df058614a57562003db55fc8a79",
-  phases: [
-    { key: "appraisal", label: "Appraisal", emoji: "📏", color: "BLUE" },
-    { key: "ready", label: "Ready", emoji: "🟢", color: "GREEN" },
-    { key: "carving", label: "Carving", emoji: "🔪", color: "PURPLE" },
-    { key: "work", label: "Work", emoji: "🔨", color: "YELLOW" },
-    { key: "review", label: "Review", emoji: "🔍", color: "ORANGE" },
-    { key: "landing", label: "Landing", emoji: "🚀", color: "GREEN" },
-    { key: "waits", label: "Waits", emoji: "⏳", color: "GRAY" },
-    { key: "dead-letters", label: "Dead letters", emoji: "☠️", color: "RED" },
-    { key: "panel", label: "Panel", emoji: "⚖️", color: "ORANGE" },
-    { key: "human", label: "Human", emoji: "🙋", color: "PINK" },
-    { key: "terminal", label: "Done", emoji: "✅", color: "GRAY" }
-  ],
-  lanes: [
-    {
-      key: "A1",
-      phase: "appraisal",
-      name: "Inbox",
-      label: "📏 Inbox",
-      state: "ticket.appraisal.inbox",
-      role: "work"
-    },
-    {
-      key: "A2",
-      phase: "appraisal",
-      name: "Appraising",
-      label: "📏 Appraising",
-      state: "ticket.appraisal.appraising",
-      role: "work"
-    },
-    {
-      key: "A3",
-      phase: "appraisal",
-      name: "Confirming close",
-      label: "📏 Confirming close",
-      state: "ticket.appraisal.confirmingClose",
-      role: "work"
-    },
-    {
-      key: "B1",
-      phase: "ready",
-      name: "Ready",
-      label: "🟢 Ready",
-      state: "ticket.ready.ready",
-      role: "work"
-    },
-    {
-      key: "C1",
-      phase: "carving",
-      name: "To carve",
-      label: "🔪 To carve",
-      state: "ticket.carving.toCarve",
-      role: "work"
-    },
-    {
-      key: "C2",
-      phase: "carving",
-      name: "Carving",
-      label: "🔪 Carving",
-      state: "ticket.carving.carving",
-      role: "work"
-    },
-    {
-      key: "C3",
-      phase: "carving",
-      name: "Confirming cut",
-      label: "🔪 Confirming cut",
-      state: "ticket.carving.confirmingCut",
-      role: "work"
-    },
-    {
-      key: "C4",
-      phase: "carving",
-      name: "Spawning children",
-      label: "🔪 Spawning children",
-      state: "ticket.carving.spawningChildren",
-      role: "work"
-    },
-    {
-      key: "C5",
-      phase: "carving",
-      name: "Epic: children in flight",
-      label: "🔪 Epic: children in flight",
-      state: "ticket.carving.childrenInFlight",
-      role: "work"
-    },
-    {
-      key: "C6",
-      phase: "carving",
-      name: "Revisiting",
-      label: "🔪 Revisiting",
-      state: "ticket.carving.revisiting",
-      role: "work"
-    },
-    {
-      key: "C7",
-      phase: "carving",
-      name: "Rolling up",
-      label: "🔪 Rolling up",
-      state: "ticket.carving.rollingUp",
-      role: "work"
-    },
-    {
-      key: "D4",
-      phase: "work",
-      name: "Sent back",
-      label: "🔨 Sent back",
-      state: "ticket.work.sentBack",
-      role: "work"
-    },
-    {
-      key: "D1",
-      phase: "work",
-      name: "Coding",
-      label: "🔨 Coding",
-      state: "ticket.work.coding",
-      role: "work"
-    },
-    {
-      key: "D2",
-      phase: "work",
-      name: "Proving",
-      label: "🔨 Proving",
-      state: "ticket.work.proving",
-      role: "work"
-    },
-    {
-      key: "D3",
-      phase: "work",
-      name: "Drafted",
-      label: "🔨 Drafted",
-      state: "ticket.work.drafted",
-      role: "work"
-    },
-    {
-      key: "E1",
-      phase: "review",
-      name: "Ready for review",
-      label: "🔍 Ready for review",
-      state: "ticket.review.readyForReview",
-      role: "work"
-    },
-    {
-      key: "E2",
-      phase: "review",
-      name: "Evidence under review",
-      label: "🔍 Evidence under review",
-      state: "ticket.review.evidenceUnderReview",
-      role: "work"
-    },
-    {
-      key: "F1",
-      phase: "landing",
-      name: "Approved",
-      label: "🚀 Approved",
-      state: "ticket.landing.approved",
-      role: "work"
-    },
-    {
-      key: "F2",
-      phase: "landing",
-      name: "Catching up",
-      label: "🚀 Catching up",
-      state: "ticket.landing.catchingUp",
-      role: "work"
-    },
-    {
-      key: "F3",
-      phase: "landing",
-      name: "Checks pending",
-      label: "🚀 Checks pending",
-      state: "ticket.landing.checksPending",
-      role: "work"
-    },
-    {
-      key: "F4",
-      phase: "landing",
-      name: "Smoke",
-      label: "🚀 Smoke",
-      state: "ticket.landing.smoke",
-      role: "work"
-    },
-    {
-      key: "F5",
-      phase: "landing",
-      name: "Merging",
-      label: "🚀 Merging",
-      state: "ticket.landing.merging",
-      role: "work"
-    },
-    {
-      key: "W1",
-      phase: "waits",
-      name: "Blocked by sibling",
-      label: "⏳ Blocked by sibling",
-      state: "ticket.waits.blockedBySibling",
-      role: "work"
-    },
-    {
-      key: "W2",
-      phase: "waits",
-      name: "Paused by epic",
-      label: "⏳ Paused by epic",
-      state: "ticket.waits.pausedByEpic",
-      role: "work"
-    },
-    {
-      key: "W3",
-      phase: "waits",
-      name: "Claimed elsewhere",
-      label: "⏳ Claimed elsewhere",
-      state: "ticket.waits.claimedElsewhere",
-      role: "work"
-    },
-    {
-      key: "Q1",
-      phase: "dead-letters",
-      name: "Appraisal DLQ",
-      label: "☠️ Appraisal DLQ",
-      state: "ticket.deadLetters.appraisal",
-      role: "dlq"
-    },
-    {
-      key: "Q2",
-      phase: "dead-letters",
-      name: "Carve DLQ",
-      label: "☠️ Carve DLQ",
-      state: "ticket.deadLetters.carve",
-      role: "dlq"
-    },
-    {
-      key: "Q3",
-      phase: "dead-letters",
-      name: "Work DLQ",
-      label: "☠️ Work DLQ",
-      state: "ticket.deadLetters.work",
-      role: "dlq"
-    },
-    {
-      key: "Q4",
-      phase: "dead-letters",
-      name: "Review DLQ",
-      label: "☠️ Review DLQ",
-      state: "ticket.deadLetters.review",
-      role: "dlq"
-    },
-    {
-      key: "Q5",
-      phase: "dead-letters",
-      name: "Landing DLQ",
-      label: "☠️ Landing DLQ",
-      state: "ticket.deadLetters.landing",
-      role: "dlq"
-    },
-    {
-      key: "P1",
-      phase: "panel",
-      name: "Panel review",
-      label: "⚖️ Panel review",
-      state: "ticket.panel.reviewing",
-      role: "work"
-    },
-    {
-      key: "H1",
-      phase: "human",
-      name: "Needs decision",
-      label: "🙋 Needs decision",
-      state: "ticket.human.needsDecision",
-      role: "decision"
-    },
-    {
-      key: "H2",
-      phase: "human",
-      name: "Needs human",
-      label: "🙋 Needs human",
-      state: "ticket.human.needsHuman",
-      role: "decision"
-    },
-    {
-      key: "H3",
-      phase: "human",
-      name: "Parked",
-      label: "🙋 Parked",
-      state: "ticket.human.parked",
-      role: "parked"
-    },
-    {
-      key: "T1",
-      phase: "terminal",
-      name: "Merged",
-      label: "✅ Merged",
-      state: "ticket.terminal.merged",
-      role: "done"
-    },
-    {
-      key: "T2",
-      phase: "terminal",
-      name: "Closed without code",
-      label: "✅ Closed without code",
-      state: "ticket.terminal.closedWithoutCode",
-      role: "done"
-    },
-    {
-      key: "T3",
-      phase: "terminal",
-      name: "Verified on the floor",
-      label: "✅ Verified on the floor",
-      state: "ticket.terminal.verifiedOnFloor",
-      role: "done"
-    }
-  ],
-  edges: [
-    { from: "ticket.reconcile", to: "T1", event: "always", guard: "issueClosedByMerge" },
-    { from: "ticket.reconcile", to: "T2", event: "always", guard: "issueClosed" },
-    { from: "ticket.reconcile", to: "T1", event: "always", guard: "prMergedIssueOpen" },
-    { from: "ticket.reconcile", to: "H1", event: "always", guard: "labelNeedsDecision" },
-    { from: "ticket.reconcile", to: "H2", event: "always", guard: "labelNeedsHuman" },
-    { from: "ticket.reconcile", to: "H3", event: "always", guard: "labelParked" },
-    {
-      from: "ticket.reconcile",
-      to: "H1",
-      event: "always",
-      guard: "labelDeliberating and panelStale"
-    },
-    { from: "ticket.reconcile", to: "W3", event: "always", guard: "labelDeliberating" },
-    { from: "ticket.reconcile", to: "Q1", event: "always", guard: "labelDlqAppraise" },
-    { from: "ticket.reconcile", to: "Q2", event: "always", guard: "labelDlqCarve" },
-    { from: "ticket.reconcile", to: "Q3", event: "always", guard: "labelDlqWork" },
-    { from: "ticket.reconcile", to: "Q4", event: "always", guard: "labelDlqReview" },
-    { from: "ticket.reconcile", to: "Q5", event: "always", guard: "labelDlqLand" },
-    { from: "ticket.reconcile", to: "W2", event: "always", guard: "pausedByAncestor" },
-    { from: "ticket.reconcile", to: "W3", event: "always", guard: "foreignClaimLive" },
-    {
-      from: "ticket.reconcile",
-      to: "C4",
-      event: "always",
-      guard: "ownClaimLive and applyingRecord"
-    },
-    {
-      from: "ticket.reconcile",
-      to: "C6",
-      event: "always",
-      guard: "ownClaimLive and trunkFingerprintMoved"
-    },
-    {
-      from: "ticket.reconcile",
-      to: "C2",
-      event: "always",
-      guard: "ownClaimLive and oversizedNoRecord"
-    },
-    {
-      from: "ticket.reconcile",
-      to: "F1",
-      event: "always",
-      guard: "ownClaimLive and readyPr and verdictMerge"
-    },
-    { from: "ticket.reconcile", to: "E1", event: "always", guard: "ownClaimLive and readyPr" },
-    { from: "ticket.reconcile", to: "D3", event: "always", guard: "ownClaimLive and draftPr" },
-    { from: "ticket.reconcile", to: "D1", event: "always", guard: "ownClaimLive" },
-    { from: "ticket.reconcile", to: "Q3", event: "always", guard: "deadClaim and draftPr" },
-    {
-      from: "ticket.reconcile",
-      to: "E1",
-      event: "always",
-      guard: "deadClaim and readyPr and trustedVerdict"
-    },
-    { from: "ticket.reconcile", to: "E1", event: "always", guard: "readyPr" },
-    { from: "ticket.reconcile", to: "D3", event: "always", guard: "draftPr" },
-    { from: "ticket.reconcile", to: "C4", event: "always", guard: "applyingRecord" },
-    { from: "ticket.reconcile", to: "C5", event: "always", guard: "liveRecord or openChild" },
-    { from: "ticket.reconcile", to: "C7", event: "always", guard: "releasedLabel" },
-    { from: "ticket.reconcile", to: "W1", event: "always", guard: "blockerOpen" },
-    { from: "ticket.reconcile", to: "C1", event: "always", guard: "sizedOverCeiling" },
-    { from: "ticket.reconcile", to: "B1", event: "always", guard: "sizedWithinCeiling" },
-    { from: "ticket.reconcile", to: "A1", event: "always", guard: null },
-    { from: "ticket.appraisal", to: "Q1", event: "AGENT_FAILED", guard: null },
-    { from: "A1", to: "A2", event: "APPRAISER_DISPATCHED", guard: "lineActive" },
-    { from: "A1", to: "D1", event: "PERSON_DISPATCHED", guard: "noOpenPr" },
-    { from: "A2", to: "T2", event: "APPRAISED", guard: "verdictIsClose and closesUnconfirmed" },
-    { from: "A2", to: "A3", event: "APPRAISED", guard: "verdictIsClose" },
-    {
-      from: "A2",
-      to: "P1",
-      event: "APPRAISED",
-      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
-    },
-    { from: "A2", to: "H1", event: "APPRAISED", guard: "verdictNeedsDecision" },
-    { from: "A2", to: "H2", event: "APPRAISED", guard: "verdictNeedsHuman" },
-    { from: "A2", to: "C1", event: "APPRAISED", guard: "sizedOverCeiling" },
-    { from: "A2", to: "B1", event: "APPRAISED", guard: "sizedWithinCeiling" },
-    { from: "A2", to: "C7", event: "APPRAISED", guard: "appraisalsUnderCap and releasedLabel" },
-    { from: "A2", to: "A1", event: "APPRAISED", guard: "appraisalsUnderCap" },
-    { from: "A2", to: "Q1", event: "APPRAISED", guard: null },
-    { from: "A2", to: "C7", event: "AGENT_FAILED", guard: "appraisalsUnderCap and releasedLabel" },
-    { from: "A2", to: "A1", event: "AGENT_FAILED", guard: "appraisalsUnderCap" },
-    { from: "A2", to: "Q1", event: "AGENT_FAILED", guard: null },
-    { from: "A3", to: "T2", event: "CONFIRMED", guard: null },
-    {
-      from: "A3",
-      to: "C7",
-      event: "DISPUTED",
-      guard: "closeByAppraiser and firstDisputedClose and releasedLabel"
-    },
-    { from: "A3", to: "A1", event: "DISPUTED", guard: "closeByAppraiser and firstDisputedClose" },
-    { from: "A3", to: "H2", event: "DISPUTED", guard: null },
-    {
-      from: "A3",
-      to: "B1",
-      event: "AGENT_FAILED",
-      guard: "closeByWorker and attemptsUnderCap and noOpenPr"
-    },
-    { from: "A3", to: "Q3", event: "AGENT_FAILED", guard: "closeByWorker" },
-    { from: "A3", to: "C7", event: "AGENT_FAILED", guard: "appraisalsUnderCap and releasedLabel" },
-    { from: "A3", to: "A1", event: "AGENT_FAILED", guard: "appraisalsUnderCap" },
-    { from: "A3", to: "Q1", event: "AGENT_FAILED", guard: null },
-    { from: "B1", to: "D1", event: "DISPATCHED", guard: "lineActive and noOpenPr" },
-    { from: "B1", to: "W1", event: "BLOCKER_OPENED", guard: null },
-    { from: "B1", to: "W2", event: "PAUSED_BY_TRUNK", guard: null },
-    { from: "ticket.carving", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C1", to: "C2", event: "KNIFE_DISPATCHED", guard: "lineActive" },
-    { from: "C2", to: "C3", event: "CUT_PROPOSED", guard: null },
-    {
-      from: "C2",
-      to: "P1",
-      event: "KNIFE_VERDICT",
-      guard: "verdictTooUncertain and panelAvailable and panelsUnderCap"
-    },
-    { from: "C2", to: "H1", event: "KNIFE_VERDICT", guard: "verdictTooUncertain" },
-    {
-      from: "C2",
-      to: "H2",
-      event: "KNIFE_VERDICT",
-      guard: "verdictIndivisible or verdictSmallEnough or verdictNothingLeft"
-    },
-    { from: "C2", to: "C7", event: "KNIFE_VERDICT", guard: "carvesUnderCap and releasedLabel" },
-    { from: "C2", to: "C1", event: "KNIFE_VERDICT", guard: "carvesUnderCap" },
-    { from: "C2", to: "Q2", event: "KNIFE_VERDICT", guard: null },
-    { from: "C2", to: "C7", event: "AGENT_FAILED", guard: "carvesUnderCap and releasedLabel" },
-    { from: "C2", to: "C1", event: "AGENT_FAILED", guard: "carvesUnderCap" },
-    { from: "C2", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C3", to: "C4", event: "CUT_CONFIRMED", guard: null },
-    {
-      from: "C3",
-      to: "B1",
-      event: "OPINION_CONFIRMED",
-      guard: "verdictSmallEnough and firstCarving"
-    },
-    {
-      from: "C3",
-      to: "B1",
-      event: "OPINION_CONFIRMED",
-      guard: "verdictIndivisible and firstCarving"
-    },
-    {
-      from: "C3",
-      to: "C7",
-      event: "OPINION_CONFIRMED",
-      guard: "verdictNothingLeft and firstCarving"
-    },
-    {
-      from: "C3",
-      to: "P1",
-      event: "OPINION_CONFIRMED",
-      guard: "verdictTooUncertain and panelAvailable and panelsUnderCap"
-    },
-    { from: "C3", to: "H1", event: "OPINION_CONFIRMED", guard: "verdictTooUncertain" },
-    { from: "C3", to: "H2", event: "OPINION_CONFIRMED", guard: null },
-    { from: "C3", to: "C2", event: "CUT_DISPUTED", guard: "carveRoundsUnderCap" },
-    { from: "C3", to: "Q2", event: "CUT_DISPUTED", guard: null },
-    { from: "C3", to: "C7", event: "AGENT_FAILED", guard: "carvesUnderCap and releasedLabel" },
-    { from: "C3", to: "C1", event: "AGENT_FAILED", guard: "carvesUnderCap" },
-    { from: "C3", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C4", to: "C5", event: "SPAWN_COMPLETE", guard: null },
-    { from: "C4", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C5", to: "C6", event: "FINGERPRINT_CHANGED", guard: "lineActive" },
-    { from: "C5", to: "C6", event: "ALL_CHILDREN_CLOSED", guard: "lineActive" },
-    { from: "C6", to: "B1", event: "REVISITED", guard: "verdictIndivisible and childlessRecord" },
-    { from: "C6", to: "C5", event: "REVISITED", guard: "verdictStillGood" },
-    { from: "C6", to: "C4", event: "REVISITED", guard: "verdictAmend" },
-    { from: "C6", to: "C7", event: "REVISITED", guard: "verdictExhausted" },
-    {
-      from: "C6",
-      to: "P1",
-      event: "REVISITED",
-      guard: "verdictQuestion and panelAvailable and panelsUnderCap"
-    },
-    { from: "C6", to: "H1", event: "REVISITED", guard: "verdictQuestion" },
-    { from: "C6", to: "H2", event: "REVISITED", guard: "verdictIndivisible" },
-    { from: "C6", to: "Q2", event: "REVISITED", guard: null },
-    { from: "C6", to: "Q2", event: "CAP_REACHED", guard: null },
-    { from: "C6", to: "C5", event: "AGENT_FAILED", guard: "carvesUnderCap" },
-    { from: "C6", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C7", to: "T2", event: "ROLLED_UP", guard: "nothingRemains" },
-    { from: "C7", to: "C5", event: "ROLLED_UP", guard: "liveRecord" },
-    { from: "C7", to: "C1", event: "ROLLED_UP", guard: "sizedOverCeiling" },
-    { from: "C7", to: "B1", event: "ROLLED_UP", guard: "sizedWithinCeiling" },
-    { from: "C7", to: "A2", event: "ROLLED_UP", guard: null },
-    { from: "ticket.work", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
-    {
-      from: "ticket.work",
-      to: "P1",
-      event: "WORKER_VERDICT",
-      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
-    },
-    { from: "ticket.work", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
-    { from: "ticket.work", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
-    {
-      from: "ticket.work",
-      to: "C1",
-      event: "WORKER_VERDICT",
-      guard: "verdictOutOfBandOverCeiling"
-    },
-    {
-      from: "ticket.work",
-      to: "B1",
-      event: "WORKER_VERDICT",
-      guard: "attemptsUnderCap and noOpenPr"
-    },
-    { from: "ticket.work", to: "Q3", event: "WORKER_VERDICT", guard: null },
-    {
-      from: "ticket.work",
-      to: "B1",
-      event: "AGENT_FAILED",
-      guard: "attemptsUnderCap and noOpenPr"
-    },
-    { from: "ticket.work", to: "Q3", event: "AGENT_FAILED", guard: null },
-    { from: "D4", to: "D2", event: "CODED", guard: null },
-    { from: "D4", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
-    {
-      from: "D4",
-      to: "P1",
-      event: "WORKER_VERDICT",
-      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
-    },
-    { from: "D4", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
-    { from: "D4", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
-    { from: "D4", to: "C1", event: "WORKER_VERDICT", guard: "verdictOutOfBandOverCeiling" },
-    { from: "D4", to: "Q3", event: "AGENT_FAILED", guard: null },
-    { from: "D1", to: "D2", event: "CODED", guard: null },
-    { from: "D1", to: "D2", event: "PROOF_ONLY", guard: null },
-    { from: "D1", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
-    {
-      from: "D1",
-      to: "P1",
-      event: "WORKER_VERDICT",
-      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
-    },
-    { from: "D1", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
-    { from: "D1", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
-    { from: "D1", to: "C1", event: "WORKER_VERDICT", guard: "verdictOutOfBandOverCeiling" },
-    { from: "D2", to: "E1", event: "PROVED", guard: null },
-    { from: "D2", to: "D1", event: "PROOF_REFUSED", guard: "attemptsUnderCap" },
-    { from: "D2", to: "Q3", event: "PROOF_REFUSED", guard: null },
-    { from: "D2", to: "B1", event: "AGENT_FAILED", guard: "attemptsUnderCap and noOpenPr" },
-    { from: "D2", to: "Q3", event: "AGENT_FAILED", guard: null },
-    { from: "D3", to: "E1", event: "PR_READY", guard: null },
-    { from: "D3", to: "F2", event: "RESUMED", guard: "behindBase" },
-    { from: "D3", to: "D2", event: "RESUMED", guard: null },
-    { from: "D3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "D3", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "D3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "D3", to: "Q3", event: "RUN_DIED", guard: null },
-    { from: "ticket.review", to: "Q4", event: "AGENT_FAILED", guard: null },
-    { from: "E1", to: "F2", event: "REVIEWER_DISPATCHED", guard: "behindBase" },
-    { from: "E1", to: "E2", event: "REVIEWER_DISPATCHED", guard: null },
-    { from: "E1", to: "F1", event: "RESUMED", guard: "approvalStandsAtHead" },
-    { from: "E1", to: "F2", event: "RESUMED", guard: "behindBase" },
-    { from: "E1", to: "D2", event: "RESUMED", guard: null },
-    { from: "E1", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "E1", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "E1", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "E1", to: "D3", event: "PR_TO_DRAFT", guard: null },
-    { from: "E1", to: "Q3", event: "UNDECLARED_WORK", guard: null },
-    { from: "E2", to: "F1", event: "REVIEWED", guard: "decisionMerge" },
-    { from: "E2", to: "F2", event: "REVIEWED", guard: "reviewRoundsUnderCap and behindBase" },
-    {
-      from: "E2",
-      to: "D2",
-      event: "REVIEWED",
-      guard: "decisionGatherMore and reviewRoundsUnderCap"
-    },
-    { from: "E2", to: "D4", event: "REVIEWED", guard: "reviewRoundsUnderCap" },
-    { from: "E2", to: "Q4", event: "REVIEWED", guard: null },
-    { from: "E2", to: "Q4", event: "AGENT_FAILED", guard: null },
-    { from: "E2", to: "D3", event: "PR_TO_DRAFT", guard: null },
-    { from: "ticket.landing", to: "Q5", event: "AGENT_FAILED", guard: null },
-    { from: "F1", to: "H3", event: "BOUNDARY_REFUSED", guard: null },
-    { from: "F1", to: "E1", event: "HEAD_MOVED", guard: null },
-    { from: "F1", to: "F2", event: "FRONT_OF_QUEUE", guard: "behindBase" },
-    { from: "F1", to: "F3", event: "FRONT_OF_QUEUE", guard: null },
-    { from: "F2", to: "D2", event: "CAUGHT_UP", guard: "resuming" },
-    {
-      from: "F2",
-      to: "F3",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictMerge and movementOutsideClosure and netChangeIntact"
-    },
-    {
-      from: "F2",
-      to: "E1",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictMerge and refreshesUnderCap"
-    },
-    {
-      from: "F2",
-      to: "D2",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictGatherMore and reviewRoundsUnderCap"
-    },
-    {
-      from: "F2",
-      to: "D4",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictRejection and reviewRoundsUnderCap"
-    },
-    {
-      from: "F2",
-      to: "Q4",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictRejection or standingVerdictGatherMore"
-    },
-    {
-      from: "F2",
-      to: "E1",
-      event: "CAUGHT_UP",
-      guard: "noVerdictYet and movementOutsideClosure and netChangeIntact"
-    },
-    { from: "F2", to: "D2", event: "CAUGHT_UP", guard: "noVerdictYet and refreshesUnderCap" },
-    { from: "F2", to: "Q5", event: "CAUGHT_UP", guard: null },
-    { from: "F2", to: "Q5", event: "CONFLICT", guard: null },
-    {
-      from: "F3",
-      to: "F2",
-      event: "CHECKS",
-      guard: "checksGreen and behindBase and refreshesUnderCap"
-    },
-    { from: "F3", to: "Q5", event: "CHECKS", guard: "checksGreen and behindBase" },
-    { from: "F3", to: "F4", event: "CHECKS", guard: "checksGreen and smokeConfigured" },
-    { from: "F3", to: "F5", event: "CHECKS", guard: "checksGreen" },
-    { from: "F3", to: "Q5", event: "CHECKS", guard: null },
-    {
-      from: "F4",
-      to: "F2",
-      event: "SMOKE",
-      guard: "smokePassed and behindBase and refreshesUnderCap"
-    },
-    { from: "F4", to: "Q5", event: "SMOKE", guard: "smokePassed and behindBase" },
-    { from: "F4", to: "F5", event: "SMOKE", guard: "smokePassed" },
-    { from: "F4", to: "Q5", event: "SMOKE", guard: null },
-    { from: "F5", to: "T1", event: "MERGED", guard: null },
-    { from: "F5", to: "H3", event: "ISSUE_CHANGED_UNDER_REVIEW", guard: null },
-    { from: "F5", to: "F2", event: "BASE_MOVED_WHILE_WAITING", guard: "refreshesUnderCap" },
-    { from: "F5", to: "Q5", event: "BASE_MOVED_WHILE_WAITING", guard: null },
-    { from: "F5", to: "Q5", event: "MERGE_UNREPORTED", guard: null },
-    { from: "F5", to: "Q5", event: "LINE_GAVE_UP", guard: null },
-    { from: "W1", to: "ticket.reconcile", event: "BLOCKER_CLOSED", guard: "blockerCompleted" },
-    { from: "W1", to: "ticket.reconcile", event: "BLOCKER_CLOSED", guard: "hasOpenParent" },
-    { from: "W1", to: "H2", event: "BLOCKER_CLOSED", guard: null },
-    { from: "W2", to: "ticket.reconcile", event: "PAUSE_LIFTED", guard: null },
-    { from: "W3", to: "ticket.reconcile", event: "CLAIM_RELEASED", guard: null },
-    { from: "W3", to: "ticket.reconcile", event: "CLAIM_EXPIRED", guard: null },
-    { from: "Q1", to: "A2", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    { from: "Q1", to: "H2", event: "TRIAGED", guard: null },
-    { from: "Q1", to: "Q1", event: "AGENT_FAILED", guard: null },
-    { from: "Q2", to: "C6", event: "REDRIVEN", guard: "liveRecord or openChild" },
-    { from: "Q2", to: "C1", event: "REDRIVEN", guard: null },
-    {
-      from: "Q2",
-      to: "C4",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and applyingRecord"
-    },
-    { from: "Q2", to: "C2", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    { from: "Q2", to: "H2", event: "TRIAGED", guard: null },
-    { from: "Q2", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "Q3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "Q3", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "Q3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "Q3", to: "C1", event: "TRIAGED", guard: "decisionOversize" },
-    {
-      from: "Q3",
-      to: "F2",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and prExists and behindBase"
-    },
-    {
-      from: "Q3",
-      to: "D2",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and readyPr"
-    },
-    {
-      from: "Q3",
-      to: "D3",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and draftPr"
-    },
-    { from: "Q3", to: "D1", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    { from: "Q3", to: "H3", event: "TRIAGED", guard: "prExists" },
-    { from: "Q3", to: "H2", event: "TRIAGED", guard: null },
-    { from: "Q3", to: "Q3", event: "AGENT_FAILED", guard: null },
-    { from: "Q4", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "Q4", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "Q4", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "Q4", to: "E1", event: "TRIAGED", guard: "decisionRerunReviewer and redrivesUnderCap" },
-    {
-      from: "Q4",
-      to: "F2",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and behindBase"
-    },
-    { from: "Q4", to: "D4", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    {
-      from: "Q4",
-      to: "P1",
-      event: "TRIAGED",
-      guard: "decisionDesignObjection and panelAvailable and panelsUnderCap"
-    },
-    { from: "Q4", to: "H1", event: "TRIAGED", guard: "decisionDesignObjection" },
-    { from: "Q4", to: "H3", event: "TRIAGED", guard: null },
-    { from: "Q4", to: "Q4", event: "AGENT_FAILED", guard: null },
-    { from: "Q5", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "Q5", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "Q5", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    {
-      from: "Q5",
-      to: "F2",
-      event: "TRIAGED",
-      guard: "decisionResolveConflict and redrivesUnderCap"
-    },
-    { from: "Q5", to: "F1", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    { from: "Q5", to: "H3", event: "TRIAGED", guard: null },
-    { from: "Q5", to: "Q5", event: "AGENT_FAILED", guard: null },
-    { from: "P1", to: "C6", event: "PANEL_PROCEED", guard: "isTrunk" },
-    { from: "P1", to: "A1", event: "PANEL_PROCEED", guard: null },
-    { from: "P1", to: "H1", event: "PANEL_HOLD", guard: null },
-    { from: "H1", to: "C6", event: "HOLD_REMOVED", guard: "isTrunk" },
-    { from: "H1", to: "A1", event: "HOLD_REMOVED", guard: null },
-    { from: "H2", to: "ticket.reconcile", event: "HOLD_REMOVED", guard: null },
-    { from: "H3", to: "ticket.reconcile", event: "HOLD_REMOVED", guard: null },
-    { from: "H3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "H3", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "H3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "H3", to: "T1", event: "LANDED_BY_HAND", guard: null },
-    { from: "T1", to: "T3", event: "WALKED", guard: "walkPassed" },
-    { from: "T1", to: "T1", event: "WALKED", guard: null },
-    { from: "T1", to: "ticket.reconcile", event: "REOPENED", guard: null },
-    { from: "T2", to: "ticket.reconcile", event: "REOPENED", guard: null },
-    { from: "T3", to: "ticket.reconcile", event: "REOPENED", guard: null }
-  ],
-  globalEdges: [
-    { from: "ticket", to: "T1", event: "ISSUE_CLOSED", guard: "aMergedPrReferencesIt" },
-    { from: "ticket", to: "T2", event: "ISSUE_CLOSED", guard: null },
-    { from: "ticket", to: "T1", event: "PR_MERGED", guard: null },
-    { from: "ticket", to: "H1", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsNeedsDecision" },
-    { from: "ticket", to: "H2", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsNeedsHuman" },
-    { from: "ticket", to: "H3", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsParked" },
-    { from: "ticket", to: "ticket.offBoard", event: "SKIPPED", guard: null },
-    { from: "ticket", to: "W3", event: "FOREIGN_CLAIM", guard: null },
-    { from: "ticket", to: "ticket.reconcile", event: "RUN_STARTED", guard: null },
-    { from: "ticket", to: "ticket.reconcile", event: "HAND_MOVED", guard: null }
-  ]
-};
 
 // src/mods/simian-space/model/kind.ts
 var ISSUE_TYPE_ENTRIES = [
@@ -52961,167 +53704,6 @@ function renderLifeBlock(props2) {
   return v_flex30().w_full().flex_none().gap(SPACE.s12).child(score).child(div54().w_full().child(week));
 }
 
-// src/mods/simian-space/model/factory/activity.ts
-var DAY = 864e5;
-var labels = new Map(
-  Object.entries({
-    "phase-carving": "Carving",
-    "phase-intake": "Intake",
-    "phase-build": "Work",
-    "phase-review": "Review",
-    "phase-landing": "Landing",
-    "phase-human": "Human",
-    "phase-waits": "Waits",
-    "phase-dlq": "Dead letters",
-    "phase-parked": "Parked",
-    "phase-done": "Done"
-  })
-);
-function phaseDisplay(raw) {
-  const label3 = raw.replace(/^(?:\p{Extended_Pictographic}|\uFE0F|\u200D|\p{Emoji_Modifier}|\s)+/u, "").trim();
-  const known = BURNDOWN_BLUEPRINT.phases.find(
-    (p) => p.label.toLowerCase() === label3.toLowerCase()
-  );
-  return known ? { label: label3, key: known.key, icon: `mods/simian-space/phase-${known.key}.svg` } : { label: raw, key: null, icon: null };
-}
-function overviewDifference(factory, phaseId, total) {
-  const counts = factory.summary?.phases;
-  if (!counts) return null;
-  const matches = Object.entries(counts).filter(
-    ([label3]) => `phase-${phaseDisplay(label3).key}` === phaseId
-  );
-  if (!matches.length) return null;
-  const overview = matches.reduce((sum, [, count]) => sum + count, 0);
-  if (overview === total) return null;
-  const cards = total === 1 ? "1 card" : `${total} cards`;
-  return `The overview counts ${overview} open ${overview === 1 ? "card" : "cards"} with this label. The board places ${cards} here, including any closed cards.`;
-}
-function factoryActivity(factory, now) {
-  const counts = factory.summary === void 0 ? fromCards(factory) : factory.summary;
-  const line = counts?.line;
-  const station = line?.stationAt ?? null;
-  const repo = factory.repositoryActivity;
-  const history = factory.demoHistory ?? (repo && new Date(repo.readAt).toDateString() === new Date(now).toDateString() ? repo : null);
-  const lineKnown = counts !== null && factory.staleError === null;
-  const recentRepo = history && repo ? repo.latest : null;
-  const source = recentRepo !== null && (!lineKnown || station === null || recentRepo > station) ? "Repository" : "Line";
-  const latest2 = source === "Repository" ? recentRepo : lineKnown ? station : null;
-  const age = formatAge(latest2, now);
-  const moving = latest2 !== null && latest2 <= now && now - latest2 < DAY;
-  const pendingRepo = !history && !!counts?.repositories?.length;
-  const status = moving ? "Moving" : !lineKnown ? "Not read" : age === null ? "Unknown" : pendingRepo ? "Line quiet" : `Quiet for ${age.split(" ")[0]}`;
-  const reason = factory.staleError ? "Could not read, trying again" : age ? `${source} · ${age} ago` : !lineKnown ? counts ? "Cached board" : "Reading board…" : "No station time";
-  const phases = overviewRows(counts);
-  return { factory, counts, status, reason, history, moving, phases, line };
-}
-function factoryLayout(width, height, count) {
-  const room = Math.max(0, width - 24);
-  const columns = Math.max(1, Math.min(count, Math.floor((room + 8) / 198)));
-  const column = Math.min(340, Math.floor((room - (columns - 1) * 8) / columns));
-  const short = height < 650;
-  const plot = height >= 800 ? 104 : 100;
-  const cardHeight2 = short ? 84 : height >= 800 ? 258 : 211;
-  return {
-    columns,
-    column,
-    short,
-    plot,
-    cardHeight: cardHeight2,
-    bandHeight: cardHeight2 + (columns < count ? 54 : 42)
-  };
-}
-function bandRange(offset, column, columns, total) {
-  const first = Math.min(
-    Math.max(0, total - columns),
-    Math.max(0, Math.round(offset / (column + 8)))
-  );
-  return { first, end: Math.min(total, first + columns) };
-}
-function factoryHome(snapshot, now) {
-  const status = snapshot.factoryRegister ?? snapshot.factories.length;
-  if (status === "pending")
-    return { line: "", detail: "", label: "", hint: "Factories", settings: false };
-  if (status === "failed")
-    return {
-      line: "The list cannot be read",
-      detail: "Settings  →",
-      label: "!",
-      hint: "The list cannot be read · Settings, Factories",
-      settings: true
-    };
-  if (!status)
-    return {
-      line: "No factories yet,",
-      detail: "add one  →",
-      label: "+",
-      hint: "No factories yet, add one",
-      settings: true
-    };
-  const moving = snapshot.factories.filter(
-    (f) => f.summary !== null && factoryActivity(f, now).moving
-  );
-  const oldest = moving.reduce(
-    (time, f) => f.refreshedAtMs > 0 ? Math.min(time, f.refreshedAtMs) : time,
-    now
-  );
-  const age = now - oldest > 3e5 ? formatShortAge(oldest, now) : null;
-  const detail2 = moving.length ? `${moving.length} moving${age ? ` · ${age} ago` : ""}` : "";
-  const line = `${status} registered`;
-  return {
-    line,
-    detail: detail2,
-    label: String(status),
-    hint: ["Factories", line, detail2].filter(Boolean).join(" · "),
-    settings: false
-  };
-}
-function overviewRows(counts) {
-  const rows3 = [];
-  if (!counts) return rows3;
-  const addRoles = () => {
-    if (counts.hasDecision || counts.review > 0)
-      rows3.push(["Decisions", counts.review, "decision"]);
-    if (counts.openParked !== void 0) rows3.push(["Parked", counts.openParked, "parked"]);
-  };
-  let added = false;
-  for (const [name, count] of Object.entries(counts.phases)) {
-    if (phaseDisplay(name).key === "human") {
-      if (!added) addRoles();
-      added = true;
-    } else if (count || !/\bdone$/i.test(name)) rows3.push([name, count]);
-  }
-  if (!added) addRoles();
-  return rows3;
-}
-function fromCards(factory) {
-  const phases = new Map(factory.phases.map((p) => [p.id, labels.get(p.id) ?? p.label]));
-  const stations = new Map(
-    factory.stations.map((s) => [s.id, phases.get(s.phaseId) ?? "Unassigned"])
-  );
-  const roles = overviewRoles(factory.stations);
-  const parked = new Set(factory.stations.filter((s) => s.role === "parked").map((s) => s.id));
-  phases.delete("phase-parked");
-  const byName = new Map(Array.from(phases.values(), (name) => [name, 0]));
-  let stationAt = null;
-  let done = 0;
-  for (const card3 of factory.cards) {
-    if (card3.placedAtMs !== null && (stationAt === null || card3.placedAtMs > stationAt))
-      stationAt = card3.placedAtMs;
-    const name = card3.stationId && stations.get(card3.stationId) || "Unassigned";
-    if (name === "Done") done++;
-    if (card3.trackerState !== "open") continue;
-    if (card3.stationId && parked.has(card3.stationId) && roles.openParked !== void 0)
-      roles.openParked++;
-    else byName.set(name, (byName.get(name) ?? 0) + 1);
-  }
-  return {
-    ...overviewCounts(factory),
-    ...roles,
-    phases: Object.fromEntries(byName),
-    line: { done, total: factory.cards.length, stationAt, boardAt: factory.boardUpdatedAtMs }
-  };
-}
-
 // src/mods/simian-space/views/factory/stations/phase-block.ts
 import { v_flex as v_flex32 } from "gpui-base";
 import { div as div60 } from "gpui-kit";
@@ -55552,7 +56134,7 @@ function inspectorPinnedQueueLayout(zones) {
   ).child(searchZone).child(separator2(t)).child(queueZone);
 }
 function buildInspectorOuterFrame(t, width, borderLeft, headerZone) {
-  return v_flex42().w(width).h_full().flex_none().bg(t.panelDenseBg).border_l(borderLeft).border_color(t.hairline).child(headerZone).child(separator2(t));
+  return v_flex42().w(width).max_w_full().h_full().flex_none().bg(t.panelDenseBg).border_l(borderLeft).border_color(t.hairline).child(headerZone).child(separator2(t));
 }
 
 // src/mods/simian-space/views/inspector/parts/inspector-header.ts
@@ -59122,7 +59704,7 @@ function renderSettingsGuideSection(p) {
   if (activity) line.child(caption(activity.status));
   if (phase) line.child(caption(`${phaseDisplay(phase[0]).label} · ${phase[1]}`));
   const full = bodies.reduce(
-    (top, b) => (contextShare2(b) ?? -1) > (top ? contextShare2(top) ?? -1 : -1) ? b : top,
+    (top, b) => (contextShare(b) ?? -1) > (top ? contextShare(top) ?? -1 : -1) ? b : top,
     void 0
   );
   const usage = art();
@@ -59613,33 +60195,6 @@ function projectSwitchPartState(s) {
   };
 }
 
-// src/mods/simian-space/model/format/loads.ts
-var MEASURE_MEMORY_ID = "settings-data-measure-memory";
-var MEASURE_MEMORY_LABEL = "Measure";
-function loadCountText(record, nowMs) {
-  const first = momentText(record.firstAtMs, nowMs);
-  return record.count === 1 ? `Loaded once since Herdr started its mods, ${first}` : `Loaded ${record.count} times since Herdr started its mods, first ${first}`;
-}
-function lastLoadText(record, nowMs) {
-  const ago = formatAgeAgo(record.lastAtMs, nowMs);
-  const last = `Last loaded ${momentText(record.lastAtMs, nowMs)}`;
-  return ago === null ? last : `${last}, ${ago}`;
-}
-function memoryLeftText(reading, nowMs) {
-  if (reading === null) return "Script memory left: not measured";
-  return `Script memory left: ${amountText(reading)} for all mods of this window, measured ${momentText(reading.atMs, nowMs)}`;
-}
-function amountText(reading) {
-  if (reading.megabytes === 0) return "less than 1 MB";
-  return `${reading.atLeast ? "at least " : ""}${reading.megabytes} MB`;
-}
-function momentText(atMs, nowMs) {
-  const day = formatActivityDay(atMs, nowMs);
-  const clock2 = `at ${formatClock(atMs)}`;
-  if (day === "Today") return clock2;
-  return day === "Yesterday" ? `yesterday ${clock2}` : `on ${day} ${clock2}`;
-}
-
 // src/mods/simian-space/views/settings/sections/data.ts
 var DATA_PAGE_MAX_W = 720;
 var MEMORY_TEXT_MIN_W = 200;
@@ -59825,7 +60380,7 @@ function workspaceLayout(zones) {
     h_flex72().w_full().flex_1().min_h(SPACE.s0).items_stretch().relative().child(zones.railZone).child(v_flex68().flex_1().min_w(SPACE.s0).h_full().child(zones.canvasZone)).when(
       inspectorZone !== null,
       (el) => inspectorZone ? el.child(
-        narrowWindow ? div103().id("narrow-inspector-overlay").absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0).w(inspectorWidth).bg(t.panelDenseBg).on_mouse_down("left", (e, cx) => {
+        narrowWindow ? div103().id("narrow-inspector-overlay").absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0).w(inspectorWidth).max_w_full().bg(t.panelDenseBg).on_mouse_down("left", (e, cx) => {
           zones.onInspectorMouseDown?.(e, cx);
           cx.stop_propagation();
         }).on_mouse_down("right", stopPointer).on_mouse_down("middle", stopPointer).on_mouse_up("left", stopPointer).on_mouse_up("right", stopPointer).on_mouse_up("middle", stopPointer).on_click(stopPointer).on_scroll_wheel(stopPointer).child(inspectorZone) : inspectorZone
@@ -73971,7 +74526,8 @@ function buildShellProps(frame3, options) {
     modePresentation: frame3.modePresentation,
     focusedMemberId: options.focusedMemberId,
     nowMs: frame3.nowMs,
-    handlers: options.handlers
+    handlers: options.handlers,
+    legend: options.legend
   };
 }
 function renderActiveCanvasZone(frame3, deps) {
@@ -74444,7 +75000,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "e4bcaaef76e27e19" : "source";
+var BUILD_MARK = true ? "cc4573a4c287f650" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -75007,10 +75563,12 @@ function separate(a, b) {
 // src/mods/simian-space/views/atlas/inspection.ts
 import { h_flex as h_flex94, v_flex as v_flex88 } from "gpui-base";
 import { div as div136 } from "gpui-kit";
+var INSPECT_W = 280;
+var INSPECT_EDGE = SPACE.s10;
 function inspect(p, site, rate, focus2, children, upperLeft) {
   const { t, camera } = p;
-  const w = Math.min(280, Math.max(1, p.canvasWidth - 20));
-  const panel3 = v_flex88().absolute().left(SPACE.s10).when(upperLeft, (el) => el.top(SPACE.s12)).when(!upperLeft, (el) => el.bottom(SPACE.s12)).w(w).max_h(Math.max(1, p.canvasHeight - 64)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
+  const w = Math.min(INSPECT_W, Math.max(1, p.canvasWidth - 2 * INSPECT_EDGE));
+  const panel3 = v_flex88().absolute().left(INSPECT_EDGE).when(upperLeft, (el) => el.top(SPACE.s12)).when(!upperLeft, (el) => el.bottom(SPACE.s12)).w(w).max_h(Math.max(1, p.canvasHeight - 64)).id("atlas-inspect").bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).p(SPACE.s10).gap(SPACE.s6).child(
     h_flex94().items_center().justify_between().child(
       div136().flex_1().min_w(SPACE.s0).truncate().text_size(TEXT_SIZE.titleXs).text_color(t.text).child(site.name)
     ).child(
@@ -75807,6 +76365,8 @@ var AtlasView = class {
   }
   positions = new AtlasPositions();
   galaxies = new Galaxies();
+  /** Whether the panel of a chosen place was drawn. */
+  inspecting = false;
   door = new DoorAtPlace();
   suns = { marks: /* @__PURE__ */ new Map(), pressed: null };
   prepare(snapshot, returning = false) {
@@ -76044,6 +76604,7 @@ var AtlasView = class {
     canvas.children(worlds);
     canvas.children(labels2);
     const active = marks.get(selectedKey);
+    this.inspecting = active !== void 0;
     if (active) {
       const site = active.site;
       const children = site.children;
@@ -76984,7 +77545,7 @@ function planet(root, p, node, z, name, actions2) {
         )
       );
     else {
-      const share = contextShare2(body);
+      const share = contextShare(body);
       const band = contextBand(body.contextUsed, body.contextCapacity);
       info.child(
         segmentedProgress(t, {
@@ -77595,7 +78156,7 @@ var Minimap = class {
       height,
       bottom,
       mode,
-      right: (p.overlayWidth ?? 0) + (mode === "cards" && !p.overlayWidth && p.railWidth === 52 ? 104 : 12),
+      right: (p.overlayWidth ?? 0) + 12,
       box,
       dots: dots.values(),
       regions,
@@ -77903,6 +78464,7 @@ function explorerTargetAction(target) {
 }
 var CARD_ROOM_H = 640;
 var TOOLBAR_H = 40;
+var MINI_ROOM_W = 36;
 var Explorer = class {
   machineSlots = /* @__PURE__ */ new Map();
   minimap = new Minimap();
@@ -78201,6 +78763,7 @@ var Explorer = class {
       mode === "tree" ? this.tree.controls(p) : void 0
     );
     const stage = props2.band ? v_flex92().size_full().child(props2.band.node).child(toolbarStage.flex_1().min_h(0).w_full()) : toolbarStage;
+    const covered = mode === "atlas" && this.atlas.inspecting && available < INSPECT_EDGE + INSPECT_W + MINI_ROOM_W + miniSize(available, mode).width;
     const mini = this.minimap.render(
       p,
       mode,
@@ -78223,7 +78786,7 @@ var Explorer = class {
         }
         cx.notify();
       },
-      folded
+      folded || covered
     );
     return mini ? div145().relative().size_full().child(
       footer ? div145().absolute().left(0).right(0).top(0).bottom(footer).child(stage) : stage
@@ -78563,556 +79126,6 @@ function keyOf(tab, axis, { snapshot, openedId, nowMs }, subjects) {
 }
 function sameKey(a, b) {
   return a.length === b.length && a.every((part2, i) => part2 === b[i]);
-}
-
-// src/mods/simian-space/model/focus/lists-path.ts
-var AGENTS_COMPACT_BREAKPOINT_W2 = 1030;
-var AGENT_ROW_H_CARD = 128;
-var AGENT_ROW_H_WIDE = 66;
-function buildAgentsRosterStop(index, canvasWidth, canvasHeight, layout = "combined") {
-  const places2 = placesOf(index);
-  if (places2.length === 0) return null;
-  const grid = layout === "tiles" ? tileGrid(canvasWidth, canvasHeight) : null;
-  const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W2;
-  const rowHeight = compact ? AGENT_ROW_H_CARD : AGENT_ROW_H_WIDE;
-  const listHeight = Math.max(
-    160,
-    canvasHeight - (layout === "combined" ? agentStripSpace(canvasWidth, canvasHeight) : 0) - (compact ? 164 : 184) - (canvasWidth < 710 ? 60 : 30)
-  );
-  const pageSize = Math.max(1, Math.floor(listHeight / rowHeight));
-  const members = places2.map((place2, idx) => {
-    const spot = grid ? { grid: { col: idx % grid.columns, row: Math.floor(idx / grid.columns) } } : { scrollIndex: idx };
-    const { id, body } = place2;
-    const target = { kind: "body", bodyId: id };
-    if (body === null)
-      return { id, target, disabled: true, hint: `${place2.ended.name} · Ended`, ...spot };
-    const placedSystem = index.systemById.get(body.systemId) ?? null;
-    const loc = describeBodyLocation(body, placedSystem);
-    const nowCell = formatAgentNowCell(body);
-    const hintParts = [bodyWords(body), loc.inline, formatSoftwareLine(body)];
-    if (!nowCell.muted && nowCell.text.length > 0) {
-      hintParts.push(nowCell.text);
-    }
-    return { id, target, hint: hintParts.join(" · "), ...spot };
-  });
-  return {
-    id: "canvas:agents-roster",
-    orientation: grid ? "grid" : "vertical",
-    members,
-    pageSize: grid?.page ?? pageSize
-  };
-}
-
-// src/mods/simian-space/model/focus/path.ts
-var SCAN_SPECS = [
-  { id: "activity", label: "Activity", legend: "Live working state, tasks, and atmosphere" },
-  { id: "attention", label: "Needs you", legend: "Highlight agents that need you" },
-  { id: "communication", label: "Comms", legend: "Highlight inter-agent exchanges" },
-  { id: "consumption", label: "Rate", legend: "Highlight output intensity" },
-  { id: "context", label: "Context", legend: "Highlight context pressure" },
-  { id: "ownership", label: "Account", legend: "Highlight account attribution" }
-];
-function focusTargetToNavAction(target) {
-  switch (target.kind) {
-    case "tab":
-      return { type: "switch-tab", tab: target.tab };
-    case "guide-agents":
-      return { type: "switch-tab", tab: "agents" };
-    case "events-activity":
-      return { type: "switch-tab", tab: "events" };
-    case "settings-section":
-      return { type: "select-settings-section", section: target.section };
-    case "open-about":
-      return { type: "select-settings-section", section: "about" };
-    case "needs-you":
-      return { type: "open-needs-you" };
-    case "decisions":
-      return { type: "open-factory-decisions" };
-    case "toggle-demo":
-      return { type: "toggle-demo" };
-    case "back":
-      return { type: "back" };
-    case "crumb-all":
-      return { type: "crumb-universe" };
-    case "crumb-machine":
-      return { type: "crumb-machine", machineId: target.machineId };
-    case "crumb-system":
-      return { type: "crumb-system", systemId: target.systemId };
-    case "scan":
-      return { type: "select-scan", scan: target.scan };
-    case "peer-step":
-      return { type: "step-peer", delta: target.delta };
-    case "select-factory":
-      return { type: "select-factory", factoryId: target.factoryId };
-    case "body":
-      return { type: "select-body", bodyId: target.bodyId };
-    case "return-to-live":
-      return { type: "return-to-live" };
-    case "replay-event":
-      return { type: "toggle-replay-event", eventId: target.eventId };
-    case "motion":
-      return { type: "toggle-reduced-motion" };
-    case "close-overlay":
-    case "minimap":
-    case "agents-control":
-    case "notice-dismiss":
-    case "about-close":
-    case "about-open-link":
-    case "toggle-agent-usage":
-    case "retry-save-agent-usage":
-    case "measure-script-memory":
-      return null;
-  }
-}
-function buildFocusPath(input) {
-  const stops = [];
-  appendTopBarStops(stops, input);
-  appendBackAndScanStops(stops, input);
-  appendRailStops(stops, input);
-  appendCanvasStops(stops, input);
-  appendFooterStops(stops, input);
-  return {
-    scope: "shell",
-    wrapAtEnds: input.isOverlay,
-    stops
-  };
-}
-function appendTopBarStops(stops, input) {
-  const navGrid = railNavLayout(input.railWidth);
-  const vertical = input.compactMap === true;
-  const columns = !vertical && navGrid.columns === 2 ? 2 : 1;
-  stops.push({
-    id: "shell:tabs",
-    orientation: vertical ? "vertical" : columns === 2 ? "grid" : "horizontal",
-    members: NAV_DESTINATIONS.map((dest, idx) => ({
-      id: `nav-${dest.id}`,
-      target: { kind: "tab", tab: dest.id },
-      grid: destinationGridCell(idx, columns),
-      hint: destinationHint(dest, idx)
-    }))
-  });
-  stops.push({
-    id: "shell:needs-you",
-    orientation: "single",
-    members: [
-      {
-        id: "top-needs-you",
-        target: { kind: "needs-you" },
-        hint: needsYouHint(input.index, input.tab)
-      }
-    ]
-  });
-  if (input.snapshot.factories.length > 0 && !showsFactoryOverview(input.snapshot, input.tab, input.factoryId)) {
-    const current = activeFactory(input.snapshot, input.index, input.factoryId);
-    const badge3 = decisionBadge(input.snapshot.factories, current);
-    if (badge3)
-      stops.push({
-        id: "shell:decisions",
-        orientation: "single",
-        members: [
-          {
-            id: "top-factory-decisions",
-            target: { kind: "decisions" },
-            hint: badge3.hint
-          }
-        ]
-      });
-  }
-  stops.push({
-    id: "shell:mode",
-    orientation: "single",
-    members: [
-      {
-        id: "top-demo-toggle",
-        target: { kind: "toggle-demo" },
-        hint: "Switch between live Herdr data and private-free synthetic demo"
-      }
-    ]
-  });
-  if (input.isOverlay) {
-    stops.push({
-      id: "shell:close-overlay",
-      orientation: "single",
-      members: [
-        {
-          id: "top-close-overlay",
-          target: { kind: "close-overlay" },
-          hint: "Close Simian Space overlay (Esc)"
-        }
-      ]
-    });
-  }
-}
-function appendBackAndScanStops(stops, input) {
-  const { tab, scale, scan, machineId, systemId, canGoBack, narrowWindow, index } = input;
-  const backCrumbMembers = [
-    {
-      id: "top-back",
-      target: { kind: "back" },
-      disabled: !canGoBack,
-      hint: canGoBack ? "Back (Backspace)" : "Back · Already at top level"
-    }
-  ];
-  if (tab === "universe" && !narrowWindow) {
-    const machine = machineId !== null ? index.machineById.get(machineId) ?? null : null;
-    const sys = systemId !== null ? index.systemById.get(systemId) ?? null : null;
-    backCrumbMembers.push({
-      id: "crumb-universe",
-      target: { kind: "crumb-all" },
-      hint: "Universe · All machines"
-    });
-    if (machine !== null && scale !== "all") {
-      backCrumbMembers.push({
-        id: "crumb-machine",
-        target: { kind: "crumb-machine", machineId: machine.id },
-        hint: `Machine · ${machine.displayName}`
-      });
-    }
-    if (sys !== null && (scale === "system" || scale === "planet")) {
-      backCrumbMembers.push({
-        id: "crumb-system",
-        target: { kind: "crumb-system", systemId: sys.id },
-        hint: `System · ${sys.name}`
-      });
-    }
-  }
-  if (tab === "universe" && scale === "system" && systemId !== null) {
-    const ids = machineId !== null ? index.machineById.get(machineId)?.systemIds ?? [] : [];
-    const at = ids.indexOf(systemId);
-    const sides = [
-      ["system-prev", -1, "Previous"],
-      ["system-next", 1, "Next"]
-    ];
-    for (const [id, delta, word] of ids.length > 1 && at >= 0 ? sides : []) {
-      const other = index.systemById.get(ids[(at + delta + ids.length) % ids.length] ?? "");
-      if (other === void 0) continue;
-      backCrumbMembers.push({
-        id,
-        target: { kind: "crumb-system", systemId: other.id },
-        hint: `${word}: ${other.name}`
-      });
-    }
-  }
-  if (tab === "factories" && !showsFactoryOverview(input.snapshot, tab, input.factoryId) && input.snapshot.factories.length > 1) {
-    const current = activeFactory(input.snapshot, index, input.factoryId);
-    const factories = input.snapshot.factories;
-    const idx = current ? factories.findIndex((item) => item.id === current.id) : -1;
-    if (idx >= 0) {
-      const prev = factories[(idx - 1 + factories.length) % factories.length];
-      const next = factories[(idx + 1) % factories.length];
-      if (prev && next) {
-        backCrumbMembers.push(
-          {
-            id: "factory-prev",
-            target: { kind: "select-factory", factoryId: prev.id },
-            hint: `Previous: ${prev.name}`
-          },
-          {
-            id: "factory-next",
-            target: { kind: "select-factory", factoryId: next.id },
-            hint: `Next: ${next.name}`
-          }
-        );
-      }
-    }
-  }
-  stops.push({
-    id: "shell:back-crumbs",
-    orientation: backCrumbMembers.length > 1 ? "horizontal" : "single",
-    members: backCrumbMembers
-  });
-  if (tab !== "universe") return;
-  const { modePresentation } = input;
-  const visibleScans = SCAN_SPECS.filter((s) => modePresentation.allowedScanIds.has(s.id));
-  const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
-  const cycleScans = modePresentation.cycleScansOnNarrow && narrowWindow;
-  const nextScan = visibleScans.length > 0 ? visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length] : void 0;
-  const renderedScans = visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id);
-  if (renderedScans.length > 0) {
-    stops.push({
-      id: "shell:scans",
-      orientation: renderedScans.length > 1 ? "horizontal" : "single",
-      members: renderedScans.map((s) => ({
-        id: `scan-${s.id}`,
-        target: { kind: "scan", scan: cycleScans && nextScan ? nextScan.id : s.id },
-        hint: cycleScans ? `Next scan · ${nextScan?.label ?? ""}` : s.legend
-      }))
-    });
-  }
-}
-function appendRailStops(stops, input) {
-  const { snapshot, index, tab, scale, planetId, factoryId, narrowWindow, inspectorOpen } = input;
-  const railMembers = [];
-  const showLowerCards = !(narrowWindow && inspectorOpen);
-  const coldStartSystem = tab === "universe" && scale === "all" ? resolveColdStartSystem(snapshot) : null;
-  if (coldStartSystem !== null) {
-    railMembers.push({
-      id: "current-system",
-      target: { kind: "crumb-system", systemId: coldStartSystem.system.id },
-      hint: `${coldStartSystem.heading} · ${coldStartSystem.system.name} (${coldStartSystem.machineName})`
-    });
-  }
-  if ((tab === "universe" || tab === "tree" && input.compactMap) && (snapshot.registered || snapshot.factories.length === 0) && showLowerCards) {
-    const home2 = factoryHome(snapshot, input.nowMs ?? snapshot.capturedAtMs);
-    railMembers.push({
-      id: "rail-board-setup",
-      target: home2.settings ? { kind: "settings-section", section: "factories" } : { kind: "tab", tab: "factories" },
-      hint: home2.hint
-    });
-  }
-  if (showLowerCards && tab === "universe" && scale === "planet") {
-    const activePlanet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
-    if (activePlanet !== null) {
-      railMembers.push(
-        {
-          id: "rail-peer-prev",
-          target: { kind: "peer-step", delta: -1 },
-          hint: "Previous peer ([)"
-        },
-        {
-          id: "rail-peer-next",
-          target: { kind: "peer-step", delta: 1 },
-          hint: "Next peer (])"
-        }
-      );
-    }
-  }
-  if (showLowerCards && tab === "factories" && !input.compactMap) {
-    const currentFactory = activeFactory(snapshot, index, factoryId);
-    if (currentFactory !== null) {
-      const hasOverview = showsFactoryOverview(snapshot, tab, null);
-      railMembers.push({
-        id: `rail-fac-${currentFactory.id}`,
-        target: hasOverview ? { kind: "tab", tab: "factories" } : { kind: "select-factory", factoryId: currentFactory.id },
-        hint: hasOverview ? "All factories" : `${currentFactory.name} · ${currentFactory.sourceLabel}`
-      });
-      railMembers.push({
-        id: "rail-factory-decisions",
-        target: { kind: "decisions" },
-        hint: `Factory decisions (${currentFactory.decisionCount})`
-      });
-    }
-  }
-  if (railMembers.length > 0) {
-    stops.push({
-      id: "shell:rail-actions",
-      orientation: railMembers.length > 1 ? "vertical" : "single",
-      members: railMembers
-    });
-  }
-}
-var minimapStops = /* @__PURE__ */ new WeakMap();
-function minimapStop(snapshot) {
-  const previous = minimapStops.get(snapshot);
-  if (previous) return previous;
-  const member = (key, hint) => ({
-    id: `mini-${key}`,
-    target: { kind: "minimap", key },
-    hint
-  });
-  const stop = {
-    id: "canvas:minimap",
-    orientation: "horizontal",
-    members: [
-      member("universe", "Fit Universe"),
-      member("tree", "Fit Tree"),
-      ...snapshot.machines.map((m) => member(`galaxy/${m.id}`, m.displayName)),
-      ...snapshot.systems.map((s) => member(`star/${s.id}`, s.name)),
-      ...snapshot.bodies.map((b) => member(`world/${b.id}`, b.label))
-    ]
-  };
-  minimapStops.set(snapshot, stop);
-  return stop;
-}
-function appendCanvasStops(stops, input) {
-  if ((input.tab === "universe" || input.tab === "tree") && input.snapshot.machines.length && input.canvasWidth >= 160)
-    stops.push(minimapStop(input.snapshot));
-  if (input.tab === "settings") {
-    const sections = visibleSettingsSections();
-    if (sections.length > 0) {
-      stops.push({
-        id: "settings:sections",
-        initialMemberId: `settings-sec-${input.settingsSection ?? "factories"}`,
-        orientation: sections.length > 1 ? "horizontal" : "single",
-        members: sections.map((sec) => ({
-          id: `settings-sec-${sec.id}`,
-          target: { kind: "settings-section", section: sec.id },
-          hint: sec.summary
-        }))
-      });
-    }
-    if (input.settingsSection === "guide")
-      stops.push({
-        id: "settings:guide",
-        orientation: "vertical",
-        members: Object.keys(guideLinks).map((link) => ({
-          id: `guide-${link}`,
-          hint: guideLinks[link],
-          target: guideTarget(link, input.index.usage === "on")
-        }))
-      });
-    if (input.settingsSection === "data") {
-      const dataMembers = [
-        {
-          id: AGENT_USAGE_SWITCH_ID,
-          target: { kind: "toggle-agent-usage" },
-          hint: `${AGENT_USAGE_SWITCH_LABEL} · Tokens, context, finished turns, and messages between agents`
-        }
-      ];
-      if (input.agentUsageSaveFailed === true) {
-        dataMembers.push({
-          id: AGENT_USAGE_RETRY_SAVE_ID,
-          target: { kind: "retry-save-agent-usage" },
-          hint: "Try saving token and context choice again"
-        });
-      }
-      stops.push({
-        id: "settings:data-usage",
-        orientation: dataMembers.length > 1 ? "horizontal" : "single",
-        members: dataMembers
-      });
-      stops.push({
-        id: "settings:data-memory",
-        orientation: "single",
-        members: [
-          {
-            id: MEASURE_MEMORY_ID,
-            target: { kind: "measure-script-memory" },
-            hint: "Measure the script memory left"
-          }
-        ]
-      });
-    }
-    if (input.settingsSection === "about") {
-      const launchAvailable = input.aboutLaunchAvailable !== false;
-      stops.push({
-        id: "settings:about-links",
-        orientation: "vertical",
-        members: ABOUT_LINKS.map((link) => ({
-          id: link.id,
-          target: { kind: "about-open-link", targetId: link.id },
-          ...launchAvailable ? {} : { disabled: true },
-          hint: link.url
-        }))
-      });
-    }
-    return;
-  }
-  if (showsFactoryOverview(input.snapshot, input.tab, input.factoryId) && input.snapshot.factories.length > 0) {
-    stops.push({
-      id: "factory:overview",
-      orientation: "vertical",
-      members: input.snapshot.factories.map((f) => ({
-        id: `factory-open-${f.id}`,
-        target: { kind: "select-factory", factoryId: f.id },
-        hint: `Open ${f.name}`
-      }))
-    });
-    return;
-  }
-  if (input.tab !== "agents") return;
-  const agentsStop = buildAgentsRosterStop(
-    input.index,
-    input.canvasWidth,
-    input.canvasHeight,
-    input.agentsView?.layout
-  );
-  if (agentsStop !== null) {
-    const enabled = input.index.usage === "on";
-    const members = rosterToolbar(
-      input.canvasWidth,
-      input.agentsView?.order ?? "priority",
-      enabled,
-      input.agentsView?.outdated
-    ).map(({ control, id, hint, disabled }) => ({
-      id,
-      hint,
-      disabled,
-      target: { kind: "agents-control", control }
-    }));
-    if (enabled) {
-      const top = usageSummary(input.index.orderedBodies).highest;
-      if (top)
-        members.push({
-          id: "agents-most-tokens",
-          hint: "Open the busiest agent",
-          target: { kind: "body", bodyId: top.id }
-        });
-      members.push({
-        id: "agents-full",
-        hint: "Show highest context first",
-        target: { kind: "agents-control", control: "full" }
-      });
-    }
-    stops.push({ id: "canvas:agents-controls", orientation: "horizontal", members });
-    stops.push(agentsStop);
-  }
-}
-function appendFooterStops(stops, input) {
-  const { actionNotice, replayEventId, index, modePresentation } = input;
-  if (actionNotice !== null) {
-    stops.push({
-      id: "shell:notice",
-      orientation: "single",
-      members: [
-        {
-          id: "action-notice-dismiss",
-          target: { kind: "notice-dismiss" },
-          hint: `Dismiss notice · ${actionNotice}`
-        }
-      ]
-    });
-  }
-  if (replayEventId !== null) {
-    stops.push({
-      id: "shell:return-to-live",
-      orientation: "single",
-      members: [
-        {
-          id: "return-to-live",
-          target: { kind: "return-to-live" },
-          hint: modePresentation.returnFromEventLabel
-        }
-      ]
-    });
-  }
-  const footerEvents = recentEventsAsc(index.eventsDesc, 6);
-  if (footerEvents.length > 0) {
-    stops.push({
-      id: "shell:footer-events",
-      orientation: "horizontal",
-      members: footerEvents.map((ev) => {
-        const title2 = formatEventTitle(ev);
-        return {
-          id: `tl-pip-${ev.id}`,
-          target: { kind: "replay-event", eventId: ev.id },
-          hint: ev.atMs !== null ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${title2}` : `${modePresentation.footerTimePrefix}: not reported · ${title2}`
-        };
-      })
-    });
-  }
-  stops.push({
-    id: "shell:motion",
-    orientation: "single",
-    members: [
-      {
-        id: "toggle-reduced-motion",
-        target: { kind: "motion" },
-        hint: "Toggle static alternative to motion (M)"
-      }
-    ]
-  });
-  stops.push({
-    id: "shell:about",
-    orientation: "single",
-    members: [
-      {
-        id: ABOUT_TRIGGER_ID,
-        target: { kind: "open-about" },
-        hint: ABOUT_TITLE
-      }
-    ]
-  });
 }
 
 // src/mods/simian-space/model/focus/reduce.ts
@@ -79821,6 +79834,10 @@ var FocusController = class {
     }
     if (target.kind === "retry-save-agent-usage") {
       this.deps.onRetrySaveAgentUsage?.(cx);
+      return;
+    }
+    if (target.kind === "legend") {
+      this.deps.onToggleLegend?.(cx);
       return;
     }
     if (target.kind === "measure-script-memory") {
@@ -92878,7 +92895,6 @@ function syncTextInputValue(input, nextValue, setSyncing) {
 }
 
 // src/mods/simian-space/views/shell/index.ts
-import { v_flex as v_flex98 } from "gpui-base";
 import { div as div158, image as image20 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts
@@ -93602,262 +93618,12 @@ function quantizeDimension(raw) {
   );
 }
 
-// src/lib/simian-herdr-ui/components/popover/popover.ts
-import { div as div151 } from "gpui-kit";
-var popoverPrimitive = definePrimitive({
-  name: "popover",
-  options: {
-    open: "boolean",
-    defaultOpen: "boolean",
-    disabled: "boolean",
-    dismissOnEscape: "boolean",
-    dismissOnOutsidePress: "boolean",
-    anchor: "string",
-    onOpenChange: "callback",
-    title: "string",
-    description: "string",
-    ariaLabel: "string",
-    triggerAriaLabel: "string",
-    closeAriaLabel: "string",
-    showClose: "boolean",
-    hasTitleZone: "boolean",
-    hasBody: "boolean",
-    hasFooter: "boolean",
-    hasCustomTrigger: "boolean",
-    onReturnFocus: "callback",
-    controller: "value"
-  },
-  state: (options) => ({
-    ...initialPopupState(options, "bottom_left"),
-    returnFocusTarget: formatPartAddress(options.id ?? "popover", "trigger", ""),
-    ...extractContentFlags(options)
-  }),
-  controlled: ["open"],
-  sync: (options) => ({
-    ...syncPopupState(options, "bottom_left"),
-    ...extractContentFlags(options)
-  }),
-  api: (context) => {
-    const popup = createPopup(context, {
-      onReturnFocus: (targetId) => context.options().onReturnFocus?.(targetId)
-    });
-    return {
-      isOpen: popup.isOpen,
-      getAnchor: () => context.store.get().anchor,
-      setOpen: popup.setOpen,
-      open: popup.openPopup,
-      close: popup.closePopup,
-      toggle: popup.togglePopup,
-      handleTriggerKeyDown: popup.handleTriggerKeyDown,
-      handleSurfaceKeyDown: popup.handleSurfaceKeyDown,
-      handleOutsidePress: popup.handleOutsidePress
-    };
-  },
-  slots: (slot) => {
-    const own = slot;
-    const surf = slot;
-    return {
-      root: own({
-        state: projectPartState3,
-        attrs: (s) => ({
-          "data-state": s.open ? "open" : "closed",
-          "data-anchor": s.anchor,
-          ...s.disabled ? { "data-disabled": "" } : {}
-        })
-      }),
-      trigger: own({
-        role: "button",
-        focus: "tab-stop",
-        keys: ["Escape"],
-        state: projectPartState3,
-        attrs: (s, { id }) => ({
-          id: `${id}-trigger`,
-          "aria-haspopup": "dialog",
-          "aria-expanded": s.open ? "true" : "false",
-          ...s.open ? { "aria-controls": `${id}-surface` } : {},
-          ...s.triggerAriaLabel ? { "aria-label": s.triggerAriaLabel } : {},
-          ...s.disabled ? { "data-disabled": "" } : {},
-          "data-state": s.open ? "open" : "closed",
-          "data-anchor": s.anchor
-        }),
-        press: ({ api, id }, event) => {
-          const source = event?.source ?? "pointer";
-          api.toggle(
-            source === "keyboard" ? "trigger-key" : "trigger-press",
-            source,
-            formatPartAddress(id, "trigger", "")
-          );
-        },
-        on: {
-          keyDown: (event, { api, id }) => {
-            api.handleTriggerKeyDown(event, formatPartAddress(id, "trigger", ""));
-          }
-        }
-      }),
-      surface: surf({
-        role: "dialog",
-        present: (s) => s.open,
-        keys: ["Escape"],
-        state: projectSurfaceState2,
-        attrs: (s, { id }) => ({
-          id: `${id}-surface`,
-          "aria-modal": "false",
-          ...s.ariaLabel !== void 0 ? { "aria-label": s.ariaLabel } : s.hasTitle ? { "aria-labelledby": `${id}-title` } : { "aria-label": "Popover" },
-          ...s.hasDescription ? { "aria-describedby": `${id}-description` } : {},
-          "data-state": "open",
-          "data-anchor": s.anchor
-        }),
-        on: { keyDown: (event, { api }) => api.handleSurfaceKeyDown(event) }
-      }),
-      header: surf({
-        present: (s) => s.open && s.hasHeader,
-        state: projectSurfaceState2,
-        attrs: (s) => ({ "data-anchor": s.anchor })
-      }),
-      title: surf({
-        role: "heading",
-        present: (s) => s.open && s.hasTitle,
-        state: projectSurfaceState2,
-        attrs: (_s, { id }) => ({ id: `${id}-title`, "aria-level": "3" })
-      }),
-      description: surf({
-        present: (s) => s.open && s.hasDescription,
-        state: projectSurfaceState2,
-        attrs: (_s, { id }) => ({ id: `${id}-description` })
-      }),
-      body: surf({ present: (s) => s.open && s.hasBody, state: projectSurfaceState2 }),
-      footer: surf({ present: (s) => s.open && s.hasFooter, state: projectSurfaceState2 }),
-      close: surf({
-        role: "button",
-        focus: "tab-stop",
-        present: (s) => s.open && s.showClose,
-        state: projectSurfaceState2,
-        attrs: (s, { id }) => ({ id: `${id}-close`, "aria-label": s.closeAriaLabel }),
-        press: ({ api }, event) => {
-          api.close("close-press", event?.source ?? "pointer");
-        }
-      })
-    };
-  },
-  agent: { actions: ["setOpen", "open", "close", "toggle"] }
-});
-function renderPopover(context, options) {
-  const env = resolveRenderEnvironment(context);
-  const bodyChildren = normalizeZone2(options.contentZone);
-  if (bodyChildren.length === 0 && options.content) {
-    bodyChildren.push(div151().whitespace_normal().child(options.content));
-  }
-  const footerChildren = normalizeZone2(options.footerZone);
-  const instance = mountPrimitive(
-    popoverPrimitive,
-    {
-      ...options,
-      hasTitleZone: options.titleZone !== void 0,
-      hasBody: bodyChildren.length > 0,
-      hasFooter: footerChildren.length > 0,
-      hasCustomTrigger: options.triggerZone !== void 0,
-      onReturnFocus: (targetAddress) => {
-        restoreTriggerFocus(env.host, targetAddress);
-        options.onReturnFocus?.(targetAddress);
-      }
-    },
-    env,
-    options.instance
-  );
-  const s = instance.getState();
-  const emit = (name, extra) => renderPart({
-    instance,
-    context,
-    density: options.density,
-    part: instance.part(name),
-    ...extra
-  });
-  const triggerEl = emit("trigger", {
-    container: "row",
-    variant: s.hasCustomTrigger ? "custom" : "default",
-    focused: options.focused,
-    tooltip: options.tooltip,
-    notifyOnActivation: true,
-    children: options.triggerZone !== void 0 ? [options.triggerZone] : [options.triggerGlyph, options.triggerLabel].filter((v) => Boolean(v))
-  });
-  const titleNode = options.titleZone ?? (s.title || null);
-  const descriptionEl = emit("description", { children: s.hasDescription ? [s.description] : [] });
-  descriptionEl?.whitespace_normal();
-  const surfaceEl = emit("surface", {
-    container: "column",
-    variant: s.anchor,
-    notifyOnActivation: true,
-    children: [
-      emit("header", {
-        container: "row",
-        styleOverride: !s.hasTitle ? { justifyContent: "end" } : void 0,
-        children: [
-          emit("title", { children: titleNode !== null ? [titleNode] : [] }),
-          emit("close", { container: "row", notifyOnActivation: true, children: ["×"] })
-        ]
-      }),
-      descriptionEl,
-      emit("body", { container: "column", children: bodyChildren }),
-      emit("footer", { container: "row", children: footerChildren })
-    ]
-  });
-  const anchoredEl = renderAnchoredPopup({
-    motion: { owner: instance, env },
-    id: `${instance.id}-popup`,
-    trigger: triggerEl ?? div151().id(`${instance.id}-trigger-fallback`),
-    open: s.open,
-    surface: surfaceEl,
-    anchor: s.anchor,
-    dismissOnOutsidePress: s.dismissOnOutsidePress,
-    onOutsidePress: () => instance.api.handleOutsidePress()
-  });
-  return emit("root", { container: "row", children: [anchoredEl] }) ?? div151().id(options.id);
-}
-function extractContentFlags(options) {
-  const title2 = options.title?.trim() ?? "";
-  const description = options.description?.trim() ?? "";
-  const showClose = options.showClose !== false;
-  const hasTitle = title2.length > 0 || options.hasTitleZone === true;
-  return {
-    title: title2,
-    description,
-    ariaLabel: options.ariaLabel?.trim() || void 0,
-    triggerAriaLabel: options.triggerAriaLabel?.trim() || void 0,
-    closeAriaLabel: options.closeAriaLabel?.trim() || "Close popover",
-    showClose,
-    hasTitle,
-    hasDescription: description.length > 0,
-    hasHeader: hasTitle || showClose,
-    hasBody: options.hasBody === true,
-    hasFooter: options.hasFooter === true,
-    hasCustomTrigger: options.hasCustomTrigger === true
-  };
-}
-function projectPartState3(s) {
-  return {
-    open: s.open,
-    disabled: s.disabled,
-    anchor: s.anchor,
-    hasTitle: s.hasTitle,
-    hasDescription: s.hasDescription,
-    hasCustomTrigger: s.hasCustomTrigger
-  };
-}
-function projectSurfaceState2(s) {
-  const { disabled: _disabled, ...rest } = projectPartState3(s);
-  return rest;
-}
-function normalizeZone2(zone) {
-  if (zone === null || zone === void 0) return [];
-  return Array.isArray(zone) ? zone.filter((item) => item !== null && item !== void 0) : [zone];
-}
-
 // src/mods/simian-space/views/shell/bottom-bar.ts
 import { h_flex as h_flex102 } from "gpui-base";
-import { div as div153, svg as svg39 } from "gpui-kit";
+import { div as div152, svg as svg39 } from "gpui-kit";
 
 // src/mods/simian-space/ui/dot.ts
-import { div as div152 } from "gpui-kit";
+import { div as div151 } from "gpui-kit";
 var DOT_TONE_COLOR = {
   neutral: (t) => t.text,
   muted: (t) => t.textMuted,
@@ -93884,7 +93650,7 @@ function dot(t, options) {
   const sizeSpec = DOT_SIZE_SPEC[options.size ?? "sm"];
   const color2 = DOT_TONE_COLOR[options.tone](t);
   const hollow = options.hollow === true;
-  let el = div152().w(sizeSpec.diameter).h(sizeSpec.diameter).rounded(sizeSpec.radius).flex_none();
+  let el = div151().w(sizeSpec.diameter).h(sizeSpec.diameter).rounded(sizeSpec.radius).flex_none();
   if (hollow) {
     el = el.border(sizeSpec.borderWidth).border_color(color2);
   } else {
@@ -93906,7 +93672,7 @@ function renderActionNoticeBar(t, message, onDismiss, focused = false) {
     id: "action-notice-bar",
     tone: "danger",
     variant: "strip",
-    contentZone: div153().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
+    contentZone: div152().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
     actionZone: button2(t, {
       id: "action-notice-dismiss",
       icon: ICONS.close,
@@ -93985,7 +93751,7 @@ function renderTimelinePip(props2, ev, focusedId) {
     focused: focusedId === id,
     tooltip: ev.atMs !== null ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}` : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
     leadingZone: icon === null ? dot(t, { tone: "muted", hollow: true }) : svg39(icon).size(ICON_SIZE.xs).flex_none().text_color(toneColor(t, ink)).accessibility_label(label3),
-    trailingZone: div153().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
+    trailingZone: div152().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
     onClick: (cx) => handlers.onSelectReplayEvent(ev.id, cx)
   });
 }
@@ -94015,167 +93781,24 @@ function renderFooterControls(props2, focusedId) {
       onClick: (cx) => handlers.onToggleReducedMotion(cx)
     })
   ).child(
-    div153().pl(SPACE.s4).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
+    div152().pl(SPACE.s4).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
   ).child(aboutBtn);
 }
 
 // src/mods/simian-space/views/shell/parts/focus-hint-bar.ts
 import { h_flex as h_flex103 } from "gpui-base";
-import { div as div154 } from "gpui-kit";
+import { div as div153 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
 var FOCUS_HINT_PLACE_ID = "keyboard-focus-hint-place";
 function renderFocusHintBar(t, hint) {
   return h_flex103().id(hint.shown ? FOCUS_HINT_ID : FOCUS_HINT_PLACE_ID).when(!hint.shown, (el) => el.invisible()).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
-    div154().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint.text)
+    div153().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint.text)
   );
-}
-
-// src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
-import { h_flex as h_flex104, v_flex as v_flex95 } from "gpui-base";
-import { div as div155, svg as svg40 } from "gpui-kit";
-function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
-  return card2(t, {
-    fullWidth: false,
-    surface: "panel",
-    tone: "neutral",
-    padding: narrowWindow ? "compact" : "md",
-    gap: "tiny",
-    headerZone: sectionEyebrow(t, coldStartSystem.heading),
-    contentZone: div155().font_family(HEADING_FONT).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
-    itemZones: [
-      div155().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
-    ],
-    footerZone: button2(t, {
-      id: "current-system",
-      size: "compact",
-      tone: "accent",
-      ...DOORS.system,
-      focused: focusedId === "current-system",
-      onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
-    })
-  });
-}
-function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home2) {
-  return card2(t, {
-    id: "rail-board-setup",
-    fixedHeight: narrowWindow ? 78 : 90,
-    tooltip: home2.hint,
-    fullWidth: false,
-    surface: "panel",
-    tone: "neutral",
-    padding: narrowWindow ? "compact" : "md",
-    gap: "tiny",
-    focused: focusedId === "rail-board-setup",
-    headerZone: sectionEyebrow(t, "Factories"),
-    contentZone: div155().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home2.line),
-    footerZone: div155().text_size(TEXT_SIZE.caption).text_color(home2.settings ? t.link : t.textDim).truncate().child(home2.detail),
-    onClick: (cx) => home2.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
-  });
-}
-function renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, focusedId, handlers) {
-  const activePlanet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
-  if (scale === "planet" && activePlanet) {
-    return renderPlanetPeerCard(t, activePlanet, focusedId, handlers);
-  }
-  return renderUniverseLegendCard(t, hasUnknownStatus);
-}
-function renderLegendSummary(t, unknown) {
-  return v_flex95().gap(SPACE.s4).children(legendRows(t, unknown));
-}
-function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
-  return panel2(t, {
-    surface: "panel",
-    padding: "md",
-    gap: "md",
-    headerZone: sectionEyebrow(t, formatRoleHeading(activePlanet.role)),
-    contentZone: v_flex95().gap(SPACE.s3).child(
-      div155().font_family(HEADING_FONT).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(
-        iconWord({ ...ROLE_ICON[activePlanet.role], word: activePlanet.label, color: t.text })
-      )
-    ).child(
-      div155().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
-    ),
-    itemZones: [separator2(t)],
-    footerZone: h_flex104().w_full().gap(SPACE.s6).child(
-      button2(t, {
-        id: "rail-peer-prev",
-        icon: ICONS.chevronLeft,
-        label: "Prev",
-        tooltip: "Previous peer",
-        tone: "ghost",
-        size: "toolbar",
-        layout: "fill",
-        focused: focusedId === "rail-peer-prev",
-        onClick: (cx) => handlers.onPeerPrev(cx)
-      })
-    ).child(
-      button2(t, {
-        id: "rail-peer-next",
-        icon: ICONS.chevronRight,
-        label: "Next",
-        tooltip: "Next peer",
-        tone: "ghost",
-        size: "toolbar",
-        layout: "fill",
-        focused: focusedId === "rail-peer-next",
-        onClick: (cx) => handlers.onPeerNext(cx)
-      })
-    )
-  });
-}
-function renderUniverseLegendCard(t, hasUnknownStatus) {
-  return panel2(t, {
-    surface: "panel",
-    padding: "md",
-    gap: "snug",
-    headerZone: sectionEyebrow(t, "Legend & Signals"),
-    itemZones: [renderLegendSummary(t, hasUnknownStatus), separator2(t)],
-    footerZone: div155().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Click to inspect or double-click to go closer.")
-  });
-}
-var LEGEND_SIGN_W = 16;
-function legendRow(sign, word, color2) {
-  return h_flex104().items_center().gap(SPACE.s6).text_size(TEXT_SIZE.body).text_color(color2).child(sign).child(word);
-}
-function legendRows(t, hasUnknownStatus) {
-  const ink = t.onAccent;
-  const line = (icon, color2) => svg40(icon).size(ICON_SIZE.sm).mx(SPACE.s1).flex_none().text_color(color2);
-  const legendItems = [
-    legendRow(
-      iconDisc({ icon: ICONS.attention, side: LEGEND_SIGN_W, fill: t.attentionBeacon, ink }),
-      STATUS_PRESENTATION.blocked.label,
-      t.attentionBeacon
-    ),
-    legendRow(
-      iconDisc({ icon: ICONS.failed, side: LEGEND_SIGN_W, fill: t.cardFlag, ink }),
-      "Failed",
-      t.cardFlag
-    ),
-    legendRow(line(ICONS.working, t.working), STATUS_PRESENTATION.working.label, t.working),
-    legendRow(
-      iconDisc({ icon: ICONS.finished, side: CONTROL.alertBadgeSmSize, fill: t.done, ink }).mx(
-        SPACE.s1
-      ),
-      "Finished · unseen",
-      t.done
-    ),
-    legendRow(line(ICONS.idle, t.idle), STATUS_PRESENTATION.idle.label, t.idle)
-  ];
-  if (hasUnknownStatus) {
-    legendItems.push(legendRow(div155().w(LEGEND_SIGN_W), "No sign · status unknown", t.textDim));
-  }
-  legendItems.push(
-    legendRow(line(ICONS.moon, t.textDim), "Moon · child agent", t.textDim),
-    div155().text_size(TEXT_SIZE.body).text_color(t.textDim).child(
-      "Color · provider / model\nClouds · context used\nPlanet and moon speed · token use\nDashed orbit · rate unknown"
-    )
-  );
-  return legendItems;
 }
 
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
-import { h_flex as h_flex105, v_flex as v_flex96 } from "gpui-base";
-import { div as div156 } from "gpui-kit";
+import { h_flex as h_flex104, v_flex as v_flex95 } from "gpui-base";
+import { div as div154 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview, narrow = false, look, opened = false) {
   const history = hasOverview && !opened ? factoryActivity(active, nowMs).history : null;
   const baseTokens = simianSpaceTokens();
@@ -94187,7 +93810,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers,
       series2: baseTokens.colors.unknown
     }
   };
-  const chart3 = history ? v_flex96().w_full().gap(SPACE.s5).child(sectionEyebrow(t, "Last 14 days", "own scale")).child(
+  const chart3 = history ? v_flex95().w_full().gap(SPACE.s5).child(sectionEyebrow(t, "Last 14 days", "own scale")).child(
     railChart(
       narrow,
       renderBarChart(
@@ -94216,7 +93839,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers,
   });
 }
 function renderCurrentBoard(t, f, focusedId, handlers, hasOverview, look) {
-  return v_flex96().gap(SPACE.s4).child(
+  return v_flex95().gap(SPACE.s4).child(
     listItem2(t, {
       id: `rail-fac-${f.id}`,
       kind: "compact-stacked",
@@ -94227,7 +93850,7 @@ function renderCurrentBoard(t, f, focusedId, handlers, hasOverview, look) {
       focused: focusedId === `rail-fac-${f.id}`,
       ariaRole: "button",
       tooltip: hasOverview ? `All factories · ${f.name} · ${f.sourceLabel}` : `${f.name} · ${f.sourceLabel}`,
-      titleZone: div156().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(look ? t.text : t.cyan).truncate().when(
+      titleZone: div154().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(look ? t.text : t.cyan).truncate().when(
         look !== void 0,
         (el) => el.border_b(RULE.accent).border_color(look?.hex ?? t.cyan).pb(SPACE.s1)
       ).child(f.name),
@@ -94248,7 +93871,7 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   if (!hasLineState) railAbsent.push("line state");
   if (!hasWorkforce) railAbsent.push("workforce");
   const railUnavailable = formatUnavailableLine(railAbsent);
-  return v_flex96().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
+  return v_flex95().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
     hasLineState,
     (el) => el.child(
       labelValue2(t, {
@@ -94296,14 +93919,14 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   ).when(
     railUnavailable !== null,
     (el) => el.child(
-      div156().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
+      div154().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
     )
   );
 }
 function renderFactoryGlyphKey(t) {
-  return h_flex105().flex_wrap().items_center().gap(SPACE.s8).text_size(TEXT_SIZE.compact).text_color(t.textDim).children(
+  return h_flex104().flex_wrap().items_center().gap(SPACE.s8).text_size(TEXT_SIZE.compact).text_color(t.textDim).children(
     FACTORY_KIND_ORDER.map(
-      (kind) => h_flex105().items_center().gap(SPACE.s4).child(kindMark(kind, t.textDim, ICON_SIZE.xs)).child(ISSUE_KIND_PRESENTATION[kind].label.toLowerCase())
+      (kind) => h_flex104().items_center().gap(SPACE.s4).child(kindMark(kind, t.textDim, ICON_SIZE.xs)).child(ISSUE_KIND_PRESENTATION[kind].label.toLowerCase())
     )
   ).child(iconWord({ icon: ICONS.branch, word: "parent", color: t.textDim, size: ICON_SIZE.xs }));
 }
@@ -94312,7 +93935,7 @@ function railChart(narrow, chart3) {
 }
 
 // src/mods/simian-space/views/shell/parts/fleet-summary-card.ts
-import { v_flex as v_flex97 } from "gpui-base";
+import { v_flex as v_flex96 } from "gpui-base";
 function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const { t, snapshot, narrowWindow } = props2;
   const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
@@ -94323,7 +93946,7 @@ function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : connectedMachines.length === 1 ? "online machine" : "online machines";
   const navGrid = railNavLayout(railWidth);
   const tabItems = navItems.map((item) => toNavTabItem(props2, item, focusedId));
-  const metricsStack = v_flex97().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
+  const metricsStack = v_flex96().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
     labelValue2(t, {
       variant: "metric",
       alignMetric: true,
@@ -94394,6 +94017,178 @@ function toNavTabItem(props2, item, focusedId) {
     tooltip: item.tip,
     onSelect: (cx) => handlers.onSelectTab(item.id, cx)
   };
+}
+
+// src/mods/simian-space/views/shell/parts/legend-mark.ts
+import { div as div156 } from "gpui-kit";
+
+// src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
+import { h_flex as h_flex105, v_flex as v_flex97 } from "gpui-base";
+import { div as div155, svg as svg40 } from "gpui-kit";
+function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
+  return card2(t, {
+    fullWidth: false,
+    surface: "panel",
+    tone: "neutral",
+    padding: narrowWindow ? "compact" : "md",
+    gap: "tiny",
+    headerZone: sectionEyebrow(t, coldStartSystem.heading),
+    contentZone: div155().font_family(HEADING_FONT).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
+    itemZones: [
+      div155().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
+    ],
+    footerZone: button2(t, {
+      id: "current-system",
+      size: "compact",
+      tone: "accent",
+      ...DOORS.system,
+      focused: focusedId === "current-system",
+      onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
+    })
+  });
+}
+function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, home2) {
+  return card2(t, {
+    id: "rail-board-setup",
+    fixedHeight: narrowWindow ? 78 : 90,
+    tooltip: home2.hint,
+    fullWidth: false,
+    surface: "panel",
+    tone: "neutral",
+    padding: narrowWindow ? "compact" : "md",
+    gap: "tiny",
+    focused: focusedId === "rail-board-setup",
+    headerZone: sectionEyebrow(t, "Factories"),
+    contentZone: div155().text_size(TEXT_SIZE.bodyLg).text_color(t.link).child(home2.line),
+    footerZone: div155().text_size(TEXT_SIZE.caption).text_color(home2.settings ? t.link : t.textDim).truncate().child(home2.detail),
+    onClick: (cx) => home2.settings ? handlers.onAddFactory(cx) : handlers.onSelectTab("factories", cx)
+  });
+}
+function renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, focusedId, handlers) {
+  const activePlanet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
+  if (scale === "planet" && activePlanet) {
+    return renderPlanetPeerCard(t, activePlanet, focusedId, handlers);
+  }
+  return renderUniverseLegendCard(t, hasUnknownStatus);
+}
+function renderUniverseLegendCard(t, hasUnknownStatus, surface2 = "panel") {
+  return panel2(t, {
+    surface: surface2,
+    padding: "md",
+    gap: "snug",
+    headerZone: sectionEyebrow(t, "Legend & Signals"),
+    itemZones: [v_flex97().gap(SPACE.s4).children(legendRows(t, hasUnknownStatus)), separator2(t)],
+    footerZone: div155().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Click to inspect or double-click to go closer.")
+  });
+}
+function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
+  return panel2(t, {
+    surface: "panel",
+    padding: "md",
+    gap: "md",
+    headerZone: sectionEyebrow(t, formatRoleHeading(activePlanet.role)),
+    contentZone: v_flex97().gap(SPACE.s3).child(
+      div155().font_family(HEADING_FONT).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(
+        iconWord({ ...ROLE_ICON[activePlanet.role], word: activePlanet.label, color: t.text })
+      )
+    ).child(
+      div155().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
+    ),
+    itemZones: [separator2(t)],
+    footerZone: h_flex105().w_full().gap(SPACE.s6).child(
+      button2(t, {
+        id: "rail-peer-prev",
+        icon: ICONS.chevronLeft,
+        label: "Prev",
+        tooltip: "Previous peer",
+        tone: "ghost",
+        size: "toolbar",
+        layout: "fill",
+        focused: focusedId === "rail-peer-prev",
+        onClick: (cx) => handlers.onPeerPrev(cx)
+      })
+    ).child(
+      button2(t, {
+        id: "rail-peer-next",
+        icon: ICONS.chevronRight,
+        label: "Next",
+        tooltip: "Next peer",
+        tone: "ghost",
+        size: "toolbar",
+        layout: "fill",
+        focused: focusedId === "rail-peer-next",
+        onClick: (cx) => handlers.onPeerNext(cx)
+      })
+    )
+  });
+}
+var LEGEND_SIGN_W = 16;
+function legendRow(sign, word, color2) {
+  return h_flex105().items_center().gap(SPACE.s6).text_size(TEXT_SIZE.body).text_color(color2).child(sign).child(word);
+}
+function legendRows(t, hasUnknownStatus) {
+  const ink = t.onAccent;
+  const line = (icon, color2) => svg40(icon).size(ICON_SIZE.sm).mx(SPACE.s1).flex_none().text_color(color2);
+  const legendItems = [
+    legendRow(
+      iconDisc({ icon: ICONS.attention, side: LEGEND_SIGN_W, fill: t.attentionBeacon, ink }),
+      STATUS_PRESENTATION.blocked.label,
+      t.attentionBeacon
+    ),
+    legendRow(
+      iconDisc({ icon: ICONS.failed, side: LEGEND_SIGN_W, fill: t.cardFlag, ink }),
+      "Failed",
+      t.cardFlag
+    ),
+    legendRow(line(ICONS.working, t.working), STATUS_PRESENTATION.working.label, t.working),
+    legendRow(
+      iconDisc({ icon: ICONS.finished, side: CONTROL.alertBadgeSmSize, fill: t.done, ink }).mx(
+        SPACE.s1
+      ),
+      "Finished · unseen",
+      t.done
+    ),
+    legendRow(line(ICONS.idle, t.idle), STATUS_PRESENTATION.idle.label, t.idle)
+  ];
+  if (hasUnknownStatus) {
+    legendItems.push(legendRow(div155().w(LEGEND_SIGN_W), "No sign · status unknown", t.textDim));
+  }
+  legendItems.push(
+    legendRow(line(ICONS.moon, t.textDim), "Moon · child agent", t.textDim),
+    div155().text_size(TEXT_SIZE.body).text_color(t.textDim).child(
+      "Color · provider / model\nClouds · context used\nPlanet and moon speed · token use\nDashed orbit · rate unknown"
+    )
+  );
+  return legendItems;
+}
+
+// src/mods/simian-space/views/shell/parts/legend-mark.ts
+var LEGEND_W = 264;
+function renderLegendMark(t, legend, hasUnknownStatus, focused) {
+  let closedByThisPress = false;
+  const mark = button2(t, {
+    id: LEGEND_MARK_ID,
+    icon: ICONS.card,
+    tooltip: "Legend",
+    selected: legend.open,
+    focused,
+    size: "toolbar",
+    layout: "auto",
+    onClick: legend.onPress
+  }).accessibility_label("Legend").on_mouse_down("left", (_e, cx) => {
+    if (closedByThisPress) legend.setOpen(true, cx);
+  });
+  const card3 = () => div156().id("universe-legend").w(LEGEND_W).ml(SPACE.s8).bg(t.canvasBg).on_mouse_down_out((_e, cx) => {
+    closedByThisPress = true;
+    legend.setOpen(false, cx);
+  }).child(renderUniverseLegendCard(t, hasUnknownStatus, "dense"));
+  return renderAnchoredPopup({
+    id: `${LEGEND_MARK_ID}-popup`,
+    trigger: mark,
+    open: legend.open,
+    surface: legend.open ? card3() : null,
+    anchor: "left_center"
+  });
 }
 
 // src/mods/simian-space/views/shell/rail.ts
@@ -94467,6 +94262,10 @@ function renderLeftRail(props2) {
         );
       }
     }
+    if (props2.legend && showsLegendMark(props2))
+      items2.push(
+        renderLegendMark(t, props2.legend, index.hasUnknownStatus, focusedId === LEGEND_MARK_ID)
+      );
     return scrollArea2({
       width: MAP_RAIL_W,
       fullHeight: true,
@@ -94905,19 +94704,6 @@ function renderWorkspaceShell(props2) {
     railZone = renderLeftRail(shellProps);
     bottomBarZone = renderBottomBar(shellProps);
   }
-  let canvasZone = props2.canvasZone;
-  if (shellProps.tab === "universe" && shellProps.compactMap && !shellProps.inspectorOpen && props2.backdropContext) {
-    const legend = renderPopover(props2.backdropContext, {
-      id: "universe-legend",
-      triggerLabel: "Legend",
-      title: "Legend & Signals",
-      anchor: "bottom_right",
-      contentZone: renderLegendSummary(t, shellProps.index.hasUnknownStatus)
-    });
-    canvasZone = v_flex98().size_full().relative().child(canvasZone).child(
-      div158().absolute().right(SPACE.s12).bottom(SPACE.s24 * 2).child(legend)
-    );
-  }
   return workspaceLayout({
     t,
     narrowWindow,
@@ -94925,7 +94711,7 @@ function renderWorkspaceShell(props2) {
     skyZone,
     topBarZone,
     railZone,
-    canvasZone,
+    canvasZone: props2.canvasZone,
     inspectorZone: props2.inspectorZone,
     actionNoticeZone,
     focusHintZone,
@@ -94999,6 +94785,7 @@ var SimianSpace = class extends View5 {
   clockTask = null;
   focusWatchTask = null;
   actionNotice = null;
+  legendOpen = false;
   viewportWidth = 1600;
   viewportHeight = 960;
   get snapshots() {
@@ -95038,6 +94825,7 @@ var SimianSpace = class extends View5 {
     onRetrySaveAgentUsage: (cx) => this.live.retryUsageSave(cx),
     hasAgentUsageSaveFailure: () => this.live.hasUsageSaveFailure(),
     onMeasureMemory: (cx) => this.measureMemory(cx),
+    onToggleLegend: (cx) => this.setLegend(!this.legendOpen, cx),
     canvasFocus: {
       isActiveTab: () => this.kitScreen() === this.activity || isSection(cameraFields(this.nav.camera), "components"),
       hasFocus: () => this.kitScreen().hasFocus(),
@@ -95234,6 +95022,10 @@ var SimianSpace = class extends View5 {
     this.dispatch(way.action, cx);
     return true;
   }
+  setLegend(open, cx) {
+    this.legendOpen = open;
+    cx.notify();
+  }
   /** The reading can take more lines than the words before it, and Measure may stand below it. */
   measureMemory(cx) {
     this.loads.measure(cx);
@@ -95351,6 +95143,21 @@ var SimianSpace = class extends View5 {
     });
     const inspectorMs = hudEnabled ? Date.now() - inspT0 : 0;
     const buildHudOverlay = this.meter.hudOverlayBuilder(frame3.t, renderT0, canvasMs, inspectorMs);
+    const shellProps = buildShellProps(frame3, {
+      isOverlay: this.modProps.overlay !== null,
+      focusedMemberId,
+      factoryLooks,
+      handlers: this.handlers.shell,
+      legend: {
+        open: this.legendOpen,
+        onPress: (cx) => this.focus.activateTarget({ kind: "legend" }, "pointer", cx, {
+          stopId: "shell:rail-actions",
+          memberId: LEGEND_MARK_ID
+        }),
+        setOpen: (open, cx) => this.setLegend(open, cx)
+      }
+    });
+    if (!showsLegendMark(shellProps)) this.legendOpen = false;
     return renderWorkspaceShell({
       placeSky: this.skies.present(
         this.nav.reducedMotion,
@@ -95361,12 +95168,7 @@ var SimianSpace = class extends View5 {
         this.viewportHeight,
         factoryLooks
       ),
-      shellProps: buildShellProps(frame3, {
-        isOverlay: this.modProps.overlay !== null,
-        focusedMemberId,
-        factoryLooks,
-        handlers: this.handlers.shell
-      }),
+      shellProps,
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
       backdropContext: this.components.renderContext(this.nav.reducedMotion, this.viewportWidth),
@@ -95390,6 +95192,10 @@ var SimianSpace = class extends View5 {
     ).on_action(ACTION_ESCAPE, (_e, cx) => {
       if (this.live.factorySettings.provisioning.confirm !== null) {
         this.live.factorySettings.cancelRepositorySetup(cx);
+        return;
+      }
+      if (this.legendOpen) {
+        this.setLegend(false, cx);
         return;
       }
       if ((activeTab === "universe" || activeTab === "tree") && this.nav.selection.kind === "none" && this.explorer.dismiss(cx))

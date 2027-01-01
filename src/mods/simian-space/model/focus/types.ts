@@ -69,6 +69,7 @@ export type FocusTarget =
   | { readonly kind: 'return-to-live' }
   | { readonly kind: 'replay-event'; readonly eventId: string }
   | { readonly kind: 'motion' }
+  | { readonly kind: 'legend' }
   | { readonly kind: 'open-about' }
   | { readonly kind: 'about-close' }
   | { readonly kind: 'about-open-link'; readonly targetId: AboutTargetId };

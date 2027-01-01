@@ -144,6 +144,7 @@ export function buildShellProps(
     focusedMemberId: string | null;
     factoryLooks?: ReadonlyMap<string, ResolvedFactoryLook> | undefined;
     handlers: ActiveZoneHandlers['shell'];
+    legend?: ShellProps['legend'];
   },
 ): ShellProps {
   const cam = cameraFields(frame.nav.camera);
@@ -175,6 +176,7 @@ export function buildShellProps(
     focusedMemberId: options.focusedMemberId,
     nowMs: frame.nowMs,
     handlers: options.handlers,
+    legend: options.legend,
   };
 }
 

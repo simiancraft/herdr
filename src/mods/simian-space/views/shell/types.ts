@@ -13,6 +13,7 @@ import type {
 } from '../../model/types.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import type { HeaderRoom } from './layout.ts';
+import type { LegendMark } from './parts/legend-mark.ts';
 
 export interface ShellHandlers {
   onAddFactory: (cx: Context) => void;
@@ -64,4 +65,5 @@ export interface ShellProps {
   focusedMemberId?: string | null;
   nowMs: number;
   handlers: ShellHandlers;
+  legend?: LegendMark | undefined;
 }
