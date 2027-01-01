@@ -28,7 +28,7 @@ export function renderLegendMark(
   let closedByThisPress = false;
   const mark = button(t, {
     id: LEGEND_MARK_ID,
-    icon: ICONS.card,
+    icon: ICONS.legend,
     tooltip: 'Legend',
     selected: legend.open,
     focused,

@@ -2748,6 +2748,7 @@ var ICONS = {
   replay: "mods/simian-space/replay.svg",
   live: "mods/simian-space/live.svg",
   info: "mods/simian-space/info.svg",
+  legend: "mods/simian-space/legend.svg",
   settings: "mods/simian-space/settings.svg",
   components: "mods/simian-space/components.svg",
   brandSimiancraft: "mods/simian-space/brand-simiancraft.svg",
@@ -74688,7 +74689,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "035d22dd17eafa1a" : "source";
+var BUILD_MARK = true ? "84258ebdbcc079ec" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -94198,7 +94199,7 @@ function renderLegendMark(t, legend, hasUnknownStatus, focused) {
   let closedByThisPress = false;
   const mark = button2(t, {
     id: LEGEND_MARK_ID,
-    icon: ICONS.card,
+    icon: ICONS.legend,
     tooltip: "Legend",
     selected: legend.open,
     focused,

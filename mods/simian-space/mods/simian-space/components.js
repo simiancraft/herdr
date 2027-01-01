@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "035d22dd17eafa1a" : "source";
+var BUILD_MARK = true ? "84258ebdbcc079ec" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -71445,6 +71445,7 @@ var ICONS = {
   replay: "mods/simian-space/replay.svg",
   live: "mods/simian-space/live.svg",
   info: "mods/simian-space/info.svg",
+  legend: "mods/simian-space/legend.svg",
   settings: "mods/simian-space/settings.svg",
   components: "mods/simian-space/components.svg",
   brandSimiancraft: "mods/simian-space/brand-simiancraft.svg",
