@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { stopEvent } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { READOUT_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import { CONTROL, RULE, SPACE } from '../../ui/tokens.ts';
@@ -115,13 +116,13 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
                         zones.onInspectorMouseDown?.(e, cx);
                         cx.stop_propagation();
                       })
-                      .on_mouse_down('right', stopPointer)
-                      .on_mouse_down('middle', stopPointer)
-                      .on_mouse_up('left', stopPointer)
-                      .on_mouse_up('right', stopPointer)
-                      .on_mouse_up('middle', stopPointer)
-                      .on_click(stopPointer)
-                      .on_scroll_wheel(stopPointer)
+                      .on_mouse_down('right', stopEvent)
+                      .on_mouse_down('middle', stopEvent)
+                      .on_mouse_up('left', stopEvent)
+                      .on_mouse_up('right', stopEvent)
+                      .on_mouse_up('middle', stopEvent)
+                      .on_click(stopEvent)
+                      .on_scroll_wheel(stopEvent)
                       .child(inspectorZone)
                   : inspectorZone,
               )
@@ -154,8 +155,4 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
     root.child(zones.modalZone);
   }
   return root;
-}
-
-function stopPointer(_event: unknown, cx: Context): void {
-  cx.stop_propagation();
 }

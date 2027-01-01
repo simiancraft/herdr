@@ -38929,7 +38929,7 @@ function generateHostPlanetSvg(def, pixelSize, timeSec = 0) {
   return {
     svg: svg45,
     generateMs,
-    bytes: utf8ByteLength2(svg45)
+    bytes: utf8ByteLength(svg45)
   };
 }
 function generateHostPlanetGlowSvg(def, pixelSize) {
@@ -38940,7 +38940,7 @@ function generateHostPlanetGlowSvg(def, pixelSize) {
   return {
     svg: svg45,
     generateMs,
-    bytes: utf8ByteLength2(svg45)
+    bytes: utf8ByteLength(svg45)
   };
 }
 function hashPlanetDefinition(def) {
@@ -39000,21 +39000,8 @@ function generateHostTurningFrameSvg(def, phase, width, paths2) {
   return {
     svg: svg45,
     generateMs,
-    bytes: utf8ByteLength2(svg45)
+    bytes: utf8ByteLength(svg45)
   };
-}
-function utf8ByteLength2(text3) {
-  let bytes = 0;
-  for (let i = 0; i < text3.length; i += 1) {
-    const code = text3.charCodeAt(i);
-    if (code < 128) bytes += 1;
-    else if (code < 2048) bytes += 2;
-    else if (code >= 55296 && code <= 56319) {
-      bytes += 4;
-      i += 1;
-    } else bytes += 3;
-  }
-  return bytes;
 }
 
 // src/mods/simian-space/model/body/world-for.ts
@@ -60680,7 +60667,7 @@ function workspaceLayout(zones) {
         narrowWindow ? div106().id("narrow-inspector-overlay").absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0).w(inspectorWidth).max_w_full().bg(t.panelDenseBg).on_mouse_down("left", (e, cx) => {
           zones.onInspectorMouseDown?.(e, cx);
           cx.stop_propagation();
-        }).on_mouse_down("right", stopPointer).on_mouse_down("middle", stopPointer).on_mouse_up("left", stopPointer).on_mouse_up("right", stopPointer).on_mouse_up("middle", stopPointer).on_click(stopPointer).on_scroll_wheel(stopPointer).child(inspectorZone) : inspectorZone
+        }).on_mouse_down("right", stopEvent).on_mouse_down("middle", stopEvent).on_mouse_up("left", stopEvent).on_mouse_up("right", stopEvent).on_mouse_up("middle", stopEvent).on_click(stopEvent).on_scroll_wheel(stopEvent).child(inspectorZone) : inspectorZone
       ) : el
     )
   ).when(
@@ -60699,9 +60686,6 @@ function workspaceLayout(zones) {
     root.child(zones.modalZone);
   }
   return root;
-}
-function stopPointer(_event, cx) {
-  cx.stop_propagation();
 }
 
 // src/mods/simian-space/views/universe/galaxy.ts
@@ -78026,7 +78010,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "265f35f7cab66c63" : "source";
+var BUILD_MARK = true ? "0c85023b2d1c9d1c" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
