@@ -450,6 +450,7 @@ describe('runtime/system-day', () => {
             focus() {
               if (released) throw new Error('this focus handle has been released');
             },
+            is_focused: () => !released,
             release: () => true,
           }),
         } as unknown as Context;

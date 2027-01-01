@@ -9261,6 +9261,7 @@ function createTabOrderCoordinator(deps) {
   let pendingFocusSync = false;
   let pendingBlurAddress = null;
   let activeFocusAddress = null;
+  let pressedAddress = null;
   const resolveActiveFocusAddress = () => {
     if (activeFocusAddress === null) {
       return null;
@@ -9293,6 +9294,7 @@ function createTabOrderCoordinator(deps) {
   };
   const activateTabStop = (stop, cx) => {
     const prev = resolveActiveFocusAddress();
+    pressedAddress = null;
     activeFocusAddress = stop.address;
     if (prev !== null && prev !== stop.address) {
       deps.blurNativeEditors(prev);
@@ -9310,6 +9312,7 @@ function createTabOrderCoordinator(deps) {
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
       pendingBlurAddress = activeFocusAddress;
     }
+    pressedAddress = null;
     activeFocusAddress = nextAddress;
     pendingFocusSync = true;
   };
@@ -9361,26 +9364,32 @@ function createTabOrderCoordinator(deps) {
       handle.focus();
     }
   };
+  const focusPart = (partAddress, cx) => {
+    pressedAddress = null;
+    if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
+      deps.blurNativeEditors(activeFocusAddress);
+    }
+    activeFocusAddress = partAddress;
+    const idx = tabStopIndices.get(partAddress);
+    if (idx !== void 0 && tabStops[idx]?.isTextEditor === true) {
+      return;
+    }
+    if (cx !== void 0) {
+      const handle = deps.ensureFocusHandle(partAddress, cx);
+      handle.focus();
+    } else {
+      const existing = deps.getFocusHandle(partAddress);
+      if (existing !== void 0) {
+        existing.focus();
+      }
+      pendingFocusSync = true;
+    }
+  };
   return {
-    focusPart: (partAddress, cx) => {
-      if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
-        deps.blurNativeEditors(activeFocusAddress);
-      }
-      activeFocusAddress = partAddress;
-      const idx = tabStopIndices.get(partAddress);
-      if (idx !== void 0 && tabStops[idx]?.isTextEditor === true) {
-        return;
-      }
-      if (cx !== void 0) {
-        const handle = deps.ensureFocusHandle(partAddress, cx);
-        handle.focus();
-      } else {
-        const existing = deps.getFocusHandle(partAddress);
-        if (existing !== void 0) {
-          existing.focus();
-        }
-        pendingFocusSync = true;
-      }
+    focusPart,
+    focusPressedPart: (partAddress, cx) => {
+      focusPart(partAddress, cx);
+      pressedAddress = partAddress;
     },
     requestFocus,
     focusEditorPart: (partAddress) => {
@@ -9556,6 +9565,12 @@ function createTabOrderCoordinator(deps) {
     },
     requestFocusSync: () => {
       pendingFocusSync = true;
+    },
+    isFocusSyncPending: () => pendingFocusSync && pressedAddress !== null && pressedAddress === activeFocusAddress,
+    settleFocusSync: (partAddress) => {
+      if (!pendingFocusSync || pendingBlurAddress !== null) return;
+      if (partAddress !== pressedAddress || partAddress !== activeFocusAddress) return;
+      if (deps.getFocusHandle(partAddress)?.is_focused() === true) pendingFocusSync = false;
     },
     consumePendingFocusSync: (cx) => {
       if (!pendingFocusSync) {
@@ -9800,6 +9815,7 @@ function createKitHost() {
       return created;
     },
     focusPart: tabOrder.focusPart,
+    focusPressedPart: tabOrder.focusPressedPart,
     requestFocus: tabOrder.requestFocus,
     focusEditorPart: tabOrder.focusEditorPart,
     blurPart: tabOrder.blurPart,
@@ -9828,6 +9844,8 @@ function createKitHost() {
       }
       return handled;
     },
+    isFocusSyncPending: tabOrder.isFocusSyncPending,
+    settleFocusSync: tabOrder.settleFocusSync,
     consumePendingFocusSync: tabOrder.consumePendingFocusSync,
     scheduleFocusSync,
     focusBoundary: tabOrder.focusBoundary,
@@ -32493,6 +32511,7 @@ function renderPart(options) {
     const existingHandle = env.host.getFocusHandle(partAddress);
     if (existingHandle !== void 0) {
       el.track_focus(existingHandle);
+      env.host.settleFocusSync(partAddress);
     }
   }
   applyAriaSemanticsToElement(el, part2, isFocused, isSemanticallyDisabled);
@@ -32788,7 +32807,7 @@ function wirePartEvents(el, instance, part2, partAddress, host, notifyOnActivati
       (clickEv, cx) => {
         if (part2.focusMode !== void 0) {
           markHostFocusActivity(host);
-          host?.focusPart(partAddress, cx);
+          host?.focusPressedPart(partAddress, cx);
           part2.onFocus?.();
         }
         host?.recordInteraction(partAddress, "pointer");
@@ -32887,7 +32906,7 @@ function wirePartEvents(el, instance, part2, partAddress, host, notifyOnActivati
       if (ptrDownFn !== void 0) {
         if (canTakeKeyboard && part2.focusMode === "tab-stop" && part2.onKeyDown !== void 0) {
           markHostFocusActivity(host);
-          host?.focusPart(partAddress, cx);
+          host?.focusPressedPart(partAddress, cx);
           host?.recordInteraction(partAddress, "pointer");
           part2.onFocus?.();
           cx.stop_propagation();
@@ -32999,7 +33018,8 @@ function notifyIfChangedOrPending(instance, revBefore, cx, activated = false, ho
       });
     });
   }
-  if ((changedNow || activated) && typeof cx.notify === "function") {
+  const gotKeys = host?.isFocusSyncPending() === true;
+  if ((changedNow || activated || gotKeys) && typeof cx.notify === "function") {
     host?.scheduleFocusSync(cx);
     cx.notify();
   }
@@ -77581,7 +77601,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "8477eb316a16f84e" : "source";
+var BUILD_MARK = true ? "c8c320f20f9fbccc" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

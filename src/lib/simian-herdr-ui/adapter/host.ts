@@ -68,6 +68,8 @@ export interface KitHost {
   readonly ensureTextareaState: (partAddress: string, init?: KitTextareaStateInit) => TextareaState;
   /** For events and tasks; a render asks with `requestFocus`, because Herdr refuses this there. */
   readonly focusPart: (partAddress: string, cx?: Context | AsyncContext) => void;
+  /** For a press, which calls the part's `onFocus` itself. */
+  readonly focusPressedPart: (partAddress: string, cx: Context) => void;
   /** For renders; the focus moves after the drawing. */
   readonly requestFocus: (partAddress: string) => void;
   readonly focusEditorPart: (partAddress: string) => void;
@@ -89,6 +91,10 @@ export interface KitHost {
   readonly releaseEscapeLayer: (layerId: string) => void;
   readonly registerPartEscapeHandler: (partAddress: string, onEscape: () => boolean) => void;
   readonly handleEscape: (cx: Context) => boolean;
+  /** A pressed part has the focus, and no drawing has tied it to its handle yet. */
+  readonly isFocusSyncPending: () => boolean;
+  /** A drawing has tied the part to its focus handle. */
+  readonly settleFocusSync: (partAddress: string) => void;
   readonly consumePendingFocusSync: (cx: Context | AsyncContext) => boolean;
   readonly scheduleFocusSync: (cx: Context) => void;
   readonly focusBoundary: (edge: 'first' | 'last', cx: Context | AsyncContext) => boolean;
@@ -248,6 +254,7 @@ export function createKitHost(): KitHost {
       return created;
     },
     focusPart: tabOrder.focusPart,
+    focusPressedPart: tabOrder.focusPressedPart,
     requestFocus: tabOrder.requestFocus,
     focusEditorPart: tabOrder.focusEditorPart,
     blurPart: tabOrder.blurPart,
@@ -276,6 +283,8 @@ export function createKitHost(): KitHost {
       }
       return handled;
     },
+    isFocusSyncPending: tabOrder.isFocusSyncPending,
+    settleFocusSync: tabOrder.settleFocusSync,
     consumePendingFocusSync: tabOrder.consumePendingFocusSync,
     scheduleFocusSync,
     focusBoundary: tabOrder.focusBoundary,
