@@ -344,6 +344,65 @@ describe('keyboard focus layout, repeat-key gating, focus transitions, and scope
     }
   });
 
+  test('the press and the release of a mouse button find the same layout after Tab, so the click on a control at the end of a scrolled page is not lost', () => {
+    herdrMock.props = () => ({ overlay: 'ov-hint-place', tab: 'settings', section: 'data' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    // Everything in the outer column below the page; a change of it moves a page scrolled to its end.
+    const belowPage = (root: RecordedNode, hintId: string): string[][] => {
+      const column = findParent(root, hintId);
+      return (column?.childNodes.slice(2) ?? []).map((node) => collectText(node));
+    };
+    try {
+      let root = view.render();
+      const tabNext = root.onActions.get(ACTION_FOCUS_NEXT);
+      const hintText = (): string => {
+        const hint = findById(root, 'keyboard-focus-hint');
+        return hint === null ? '' : collectText(hint).join(' ');
+      };
+      for (let i = 0; i < 20 && hintText() !== 'Measure the script memory left'; i += 1) {
+        tabNext?.({ action: ACTION_FOCUS_NEXT }, cx);
+        root = view.render();
+      }
+      expect(hintText()).toBe('Measure the script memory left');
+      const before = belowPage(root, 'keyboard-focus-hint');
+
+      root.mouseDown.get('left')?.({ position: { x: 600, y: 880 } }, cx);
+      root = view.render();
+      expect(findById(root, 'keyboard-focus-hint')).toBeNull();
+      expect(findById(root, 'keyboard-focus-mark')).toBeNull();
+      const place = findById(root, 'keyboard-focus-hint-place');
+      expect(place?.calls.some((c) => c.method === 'invisible')).toBe(true);
+      expect(belowPage(root, 'keyboard-focus-hint-place')).toEqual(before);
+
+      findById(root, 'settings-data-measure-memory')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(collectText(root).join(' ')).not.toContain('Script memory left: not measured');
+
+      // Another tab moves everything anyway: the place goes with the screen it was for.
+      root.mouseDown.get('left')?.({ position: { x: 80, y: 180 } }, cx);
+      root = view.render();
+      expect(findById(root, 'keyboard-focus-hint-place')).not.toBeNull();
+      findById(root, 'nav-agents')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'keyboard-focus-hint-place')).toBeNull();
+      expect(findById(root, 'keyboard-focus-hint')).toBeNull();
+
+      // Tab shows a line again, and Escape takes the line and its place.
+      tabNext?.({ action: ACTION_FOCUS_NEXT }, cx);
+      root = view.render();
+      expect(hintText()).not.toBe('');
+      expect(findById(root, 'keyboard-focus-hint-place')).toBeNull();
+      root.onActions.get(ACTION_ESCAPE)?.({ action: ACTION_ESCAPE }, cx);
+      root = view.render();
+      expect(findById(root, 'keyboard-focus-hint')).toBeNull();
+      expect(findById(root, 'keyboard-focus-hint-place')).toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
   test('scoped simian-space:escape action runs every rung of the Escape ladder in an overlay without prematurely closing the dialog', () => {
     seedLiveFleet(2);
     let closeCalls = 0;

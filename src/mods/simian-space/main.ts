@@ -340,7 +340,10 @@ export default class SimianSpace extends View {
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
-    if (prev.camera !== next.camera) this.systemDay.comeFrom(cameraFields(prev.camera).planetId);
+    if (prev.camera !== next.camera) {
+      this.systemDay.comeFrom(cameraFields(prev.camera).planetId);
+      this.focus.leaveScreen();
+    }
     if (prev.reducedMotion !== next.reducedMotion && !isChecking())
       this.backgrounds.update({ reducedMotion: next.reducedMotion }, cx);
     this.live.syncIssueSelection(prev, next, action, snapshot, index, cx);
@@ -557,7 +560,7 @@ export default class SimianSpace extends View {
           stopId: 'shell:notice',
           memberId: 'action-notice-dismiss',
         }),
-      focusHintText: this.focus.resolveHint(focusPath),
+      focusHint: this.focus.hintLine(),
       modalZone,
       ...(buildHudOverlay !== undefined ? { buildHudOverlay } : {}),
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx),

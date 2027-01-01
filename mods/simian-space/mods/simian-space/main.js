@@ -74687,7 +74687,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "ac79e1c80ff33b5b" : "source";
+var BUILD_MARK = true ? "f21c67837ac92276" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -79837,6 +79837,7 @@ var FocusController = class {
   lastRootFocused = false;
   pointerFocused = false;
   aboutError = null;
+  lastHint = null;
   heldActivationKeys = /* @__PURE__ */ new Set();
   constructor(deps) {
     this.deps = deps;
@@ -79863,6 +79864,7 @@ var FocusController = class {
     this.focusHandle?.release();
     this.focusHandle = null;
     this.focusedInput = null;
+    this.lastHint = null;
   }
   getRootHandle() {
     return this.focusHandle;
@@ -79931,8 +79933,17 @@ var FocusController = class {
   focusedAgentId() {
     return this.state.visible && this.state.activeStopId === "canvas:agents-roster" ? this.state.activeMemberId : null;
   }
-  resolveHint(focusPath) {
-    return resolveVisibleFocusHint(this.state, focusPath);
+  /**
+   * The line of the last render with a mark keeps its place while the mark is away. A mouse press
+   * takes the mark away, and a page that moved then would take the control from under the pointer
+   * before the release.
+   */
+  hintLine() {
+    return this.lastHint === null ? null : { text: this.lastHint, shown: this.state.visible };
+  }
+  /** Another screen moves everything anyway, and the click that opened it has been handled. */
+  leaveScreen() {
+    this.lastHint = null;
   }
   buildPath(precomputed) {
     const nav = this.deps.getNav();
@@ -79994,6 +80005,7 @@ var FocusController = class {
   syncForRender(focusPath, defaultTab) {
     this.reconcileRootFocusChange(() => focusPath, defaultTab);
     this.state = reconcileFocus(this.state, focusPath);
+    if (this.state.visible) this.lastHint = resolveVisibleFocusHint(this.state, focusPath);
   }
   activateTarget(target, source, cx, pointerAdopt) {
     if (source === "pointer") {
@@ -94199,9 +94211,10 @@ function renderFooterControls(props2, focusedId) {
 import { h_flex as h_flex103 } from "gpui-base";
 import { div as div155 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
+var FOCUS_HINT_PLACE_ID = "keyboard-focus-hint-place";
 function renderFocusHintBar(t, hint) {
-  return h_flex103().id(FOCUS_HINT_ID).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
-    div155().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint)
+  return h_flex103().id(hint.shown ? FOCUS_HINT_ID : FOCUS_HINT_PLACE_ID).when(!hint.shown, (el) => el.invisible()).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
+    div155().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint.text)
   );
 }
 
@@ -95052,7 +95065,7 @@ function renderWorkspaceShell(props2) {
     props2.onDismissActionNotice,
     focusedMemberId === "action-notice-dismiss"
   ) : null;
-  const focusHintZone = props2.focusHintText !== null ? renderFocusHintBar(t, props2.focusHintText) : null;
+  const focusHintZone = props2.focusHint !== null ? renderFocusHintBar(t, props2.focusHint) : null;
   let topBarZone;
   let railZone;
   let bottomBarZone;
@@ -95358,7 +95371,10 @@ var SimianSpace = class extends View5 {
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
     this.nav = next;
-    if (prev.camera !== next.camera) this.systemDay.comeFrom(cameraFields(prev.camera).planetId);
+    if (prev.camera !== next.camera) {
+      this.systemDay.comeFrom(cameraFields(prev.camera).planetId);
+      this.focus.leaveScreen();
+    }
     if (prev.reducedMotion !== next.reducedMotion && !isChecking())
       this.backgrounds.update({ reducedMotion: next.reducedMotion }, cx);
     this.live.syncIssueSelection(prev, next, action, snapshot, index, cx);
@@ -95543,7 +95559,7 @@ var SimianSpace = class extends View5 {
         stopId: "shell:notice",
         memberId: "action-notice-dismiss"
       }),
-      focusHintText: this.focus.resolveHint(focusPath),
+      focusHint: this.focus.hintLine(),
       modalZone,
       ...buildHudOverlay !== void 0 ? { buildHudOverlay } : {},
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx)

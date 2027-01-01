@@ -22,6 +22,7 @@ import {
 import type {
   FocusAction,
   FocusEffect,
+  FocusHintLine,
   FocusMemberId,
   FocusPath,
   FocusState,
@@ -104,6 +105,7 @@ export class FocusController {
   private lastRootFocused = false;
   private pointerFocused = false;
   private aboutError: AboutOpenError | null = null;
+  private lastHint: string | null = null;
   private readonly heldActivationKeys = new Set<ActivationKeyToken>();
 
   constructor(deps: FocusControllerDeps) {
@@ -133,6 +135,7 @@ export class FocusController {
     this.focusHandle?.release();
     this.focusHandle = null;
     this.focusedInput = null;
+    this.lastHint = null;
   }
 
   getRootHandle(): FocusHandle | null {
@@ -217,8 +220,18 @@ export class FocusController {
       : null;
   }
 
-  resolveHint(focusPath: FocusPath): string | null {
-    return resolveVisibleFocusHint(this.state, focusPath);
+  /**
+   * The line of the last render with a mark keeps its place while the mark is away. A mouse press
+   * takes the mark away, and a page that moved then would take the control from under the pointer
+   * before the release.
+   */
+  hintLine(): FocusHintLine | null {
+    return this.lastHint === null ? null : { text: this.lastHint, shown: this.state.visible };
+  }
+
+  /** Another screen moves everything anyway, and the click that opened it has been handled. */
+  leaveScreen(): void {
+    this.lastHint = null;
   }
 
   buildPath(precomputed?: {
@@ -293,6 +306,7 @@ export class FocusController {
   syncForRender(focusPath: FocusPath, defaultTab: TopTab): void {
     this.reconcileRootFocusChange(() => focusPath, defaultTab);
     this.state = reconcileFocus(this.state, focusPath);
+    if (this.state.visible) this.lastHint = resolveVisibleFocusHint(this.state, focusPath);
   }
 
   activateTarget(

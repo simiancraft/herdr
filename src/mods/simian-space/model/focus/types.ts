@@ -122,6 +122,12 @@ export interface FocusState {
   readonly hintDismissedFor: FocusMemberId | null;
 }
 
+/** The hint line above the footer: drawn, or only its place, as high as `text` makes it. */
+export interface FocusHintLine {
+  readonly text: string;
+  readonly shown: boolean;
+}
+
 export type FocusAction =
   | { readonly type: 'enter-keyboard'; readonly defaultTab: TopTab }
   | { readonly type: 'tab-next'; readonly defaultTab?: TopTab }

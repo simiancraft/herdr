@@ -595,7 +595,7 @@ describe('scrim contrast >= 4.5:1 against plain white and black-and-white checke
       inspectorZone: null,
       actionNotice: null,
       onDismissActionNotice: noop,
-      focusHintText: null,
+      focusHint: null,
       onInspectorMouseDown: noop,
     }) as unknown as RecordedNode;
 

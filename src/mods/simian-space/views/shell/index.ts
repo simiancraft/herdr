@@ -13,6 +13,7 @@ import {
 import { computeSkyCoverBox } from '../../../../lib/simian-herdr-ui/components/galactic-backdrop/motion.ts';
 import type { ShootingStarPalette } from '../../../../lib/simian-herdr-ui/components/galactic-backdrop/skies.ts';
 import { renderPopover } from '../../../../lib/simian-herdr-ui/components/popover/popover.ts';
+import type { FocusHintLine } from '../../model/focus/types.ts';
 import { INSPECTOR_W } from '../../model/geometry.ts';
 import { OPACITY, SPACE } from '../../ui/tokens.ts';
 import { renderActionNoticeBar, renderBottomBar } from './bottom-bar.ts';
@@ -44,7 +45,7 @@ interface WorkspaceShellProps {
   inspectorZone: NativeElement | null;
   actionNotice: string | null;
   onDismissActionNotice: (cx: Context) => void;
-  focusHintText: string | null;
+  focusHint: FocusHintLine | null;
   modalZone?: NativeElement | null;
   onInspectorMouseDown: (event: MouseButtonEvent, cx: Context) => void;
   /** Optional hook to time shell chrome zones and build the HUD overlay after all zones finish. */
@@ -165,8 +166,7 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
         )
       : null;
 
-  const focusHintZone =
-    props.focusHintText !== null ? renderFocusHintBar(t, props.focusHintText) : null;
+  const focusHintZone = props.focusHint !== null ? renderFocusHintBar(t, props.focusHint) : null;
 
   let topBarZone: NativeElement;
   let railZone: NativeElement;
