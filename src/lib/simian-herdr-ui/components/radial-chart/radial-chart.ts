@@ -23,7 +23,7 @@ import {
   computeRadialChartGeometry,
   type RadialRingGeometry,
   type RadialRingInput,
-} from '../../behaviors/chart-geometry.ts';
+} from '../../behaviors/round-geometry.ts';
 import {
   type BaseSlotProps,
   definePrimitive,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { computeNiceLinearDomain } from '../../../../src/lib/simian-herdr-ui/behaviors/chart-geometry.ts';
+import { computeNiceLinearDomain } from '../../../../src/lib/simian-herdr-ui/behaviors/value-axis.ts';
 
 const HIGHEST = [0, 1, 2, 3, 7, 92] as const;
 

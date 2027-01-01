@@ -15,7 +15,7 @@ await setupKitTestEnv();
 
 const { getPartMeta } = await import('../../../../src/lib/simian-herdr-ui/adapter/meta.ts');
 const { computeCartesianAreaGeometry } = await import(
-  '../../../../src/lib/simian-herdr-ui/behaviors/chart-geometry.ts'
+  '../../../../src/lib/simian-herdr-ui/behaviors/category-geometry.ts'
 );
 const { areaChartPrimitive, createAreaChartController, renderAreaChart } = await import(
   '../../../../src/lib/simian-herdr-ui/components/area-chart/area-chart.ts'

@@ -15,7 +15,7 @@ await setupKitTestEnv();
 
 const { getPartMeta } = await import('../../../../src/lib/simian-herdr-ui/adapter/meta.ts');
 const { computeRadialChartGeometry } = await import(
-  '../../../../src/lib/simian-herdr-ui/behaviors/chart-geometry.ts'
+  '../../../../src/lib/simian-herdr-ui/behaviors/round-geometry.ts'
 );
 const { createRadialChartController, radialChartPrimitive, renderRadialChart } = await import(
   '../../../../src/lib/simian-herdr-ui/components/radial-chart/radial-chart.ts'

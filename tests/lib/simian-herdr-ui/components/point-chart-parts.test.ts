@@ -5,7 +5,7 @@ import { setupKitTestEnv } from '../standin.ts';
 await setupKitTestEnv();
 
 const { computeCartesianLineGeometry } = await import(
-  '../../../../src/lib/simian-herdr-ui/behaviors/chart-geometry.ts'
+  '../../../../src/lib/simian-herdr-ui/behaviors/category-geometry.ts'
 );
 const { pointChartGuides, pointChartPlotBox, renderPointChartOverlay } = await import(
   '../../../../src/lib/simian-herdr-ui/components/point-chart-parts.ts'

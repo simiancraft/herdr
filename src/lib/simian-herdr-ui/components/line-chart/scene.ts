@@ -4,7 +4,7 @@
 
 import { h_flex } from 'gpui-base';
 import { resolveRenderEnvironment } from '../../adapter/render-part.ts';
-import type { CartesianSeriesInput } from '../../behaviors/chart-geometry.ts';
+import type { CartesianSeriesInput } from '../../behaviors/category-geometry.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
 import { renderLineChart } from './line-chart.ts';
 

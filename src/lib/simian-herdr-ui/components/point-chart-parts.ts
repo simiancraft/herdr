@@ -11,8 +11,8 @@ import type {
   CartesianAxisTick,
   CartesianCategoryAnchor,
   CartesianDatumVertex,
-  ChartPlotBox,
-} from '../behaviors/chart-geometry.ts';
+} from '../behaviors/category-geometry.ts';
+import type { ChartPlotBox } from '../behaviors/value-axis.ts';
 import type { KitTokens } from '../skins/tokens.ts';
 import {
   type ChartNumberFormat,

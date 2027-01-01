@@ -9,8 +9,6 @@
  */
 
 import type { Color } from 'gpui-kit';
-import type { ChartPlotBox, LinearDomainResult } from '../../behaviors/chart-geometry.ts';
-import { createLinearScale } from '../../behaviors/chart-geometry.ts';
 import {
   boxesTouch,
   type LineNamePlacement,
@@ -38,6 +36,8 @@ import {
   type TrendVertex,
   topOfPathBetween,
 } from '../../behaviors/trend-geometry.ts';
+import type { ChartPlotBox, LinearDomainResult } from '../../behaviors/value-axis.ts';
+import { createLinearScale } from '../../behaviors/value-axis.ts';
 import type { PrimitiveBaseOptions } from '../../define-primitive.ts';
 import {
   type ChartSides,

@@ -48167,24 +48167,7 @@ function resolveTickStep(weight, maxWeight, steps) {
   return Math.min(steps, Math.ceil(weight / maxWeight * steps));
 }
 
-// src/lib/simian-herdr-ui/behaviors/chart-geometry.ts
-var CHART_SERIES_KEYS = [
-  "series1",
-  "series2",
-  "series3",
-  "series4",
-  "series5",
-  "series6"
-];
-var CHART_SERIES_MARKERS = ["●", "■", "▲", "◆", "✚", "★"];
-function resolveSeriesColorKey(seriesIndex) {
-  const safe = Math.abs(Math.trunc(seriesIndex)) % CHART_SERIES_KEYS.length;
-  return CHART_SERIES_KEYS[safe] ?? "series1";
-}
-function resolveSeriesMarker(seriesIndex) {
-  const safe = Math.abs(Math.trunc(seriesIndex)) % CHART_SERIES_MARKERS.length;
-  return CHART_SERIES_MARKERS[safe] ?? "●";
-}
+// src/lib/simian-herdr-ui/behaviors/value-axis.ts
 function computeNiceLinearDomain(values, options) {
   const finite = values.filter((v) => Number.isFinite(v));
   const includeZero = options?.includeZero ?? true;
@@ -48228,145 +48211,8 @@ function createLinearScale(domainMin, domainMax, rangeStart, rangeEnd) {
   }
   return (value) => rangeStart + (value - domainMin) / span2 * (rangeEnd - rangeStart);
 }
-function hasCartesianData(categories, series) {
-  return series.some(
-    ({ values }) => categories.some((_category, index) => Number.isFinite(values[index]))
-  );
-}
-function computeCategoryTotal(series, categoryIndex) {
-  let total = 0;
-  for (const { values } of series) {
-    const value = values[categoryIndex] ?? null;
-    if (value !== null && Number.isFinite(value)) total += Math.max(0, value);
-  }
-  return total;
-}
-function computeBarChartGeometry(categories, series, plotBox, options) {
-  const mode = options?.mode ?? "grouped";
-  const orientation = options?.orientation ?? "vertical";
-  const totals2 = new Array(categories.length).fill(0);
-  const domainValues = [0];
-  const bound = options?.domainMax;
-  if (bound !== void 0 && Number.isFinite(bound) && bound > 0) domainValues.push(bound);
-  for (const s of series) {
-    for (let i = 0; i < categories.length; i += 1) {
-      const v = Math.max(0, Number.isFinite(s.values[i] ?? NaN) ? s.values[i] ?? 0 : 0);
-      if (mode === "stacked") {
-        totals2[i] = (totals2[i] ?? 0) + v;
-        domainValues.push(totals2[i] ?? 0);
-      } else {
-        domainValues.push(v);
-      }
-    }
-  }
-  const domain = computeNiceLinearDomain(domainValues, {
-    includeZero: true,
-    ...options?.tickCount !== void 0 ? { tickCount: options.tickCount } : {},
-    ...options?.integer !== void 0 ? { integer: options.integer } : {}
-  });
-  const isVertical = orientation === "vertical";
-  const valueScale = isVertical ? createLinearScale(domain.min, domain.max, plotBox.y + plotBox.height, plotBox.y) : createLinearScale(domain.min, domain.max, plotBox.x, plotBox.x + plotBox.width);
-  const ticks2 = domain.ticks.map((value) => ({ value, pos: valueScale(value) }));
-  const catSpanStart = isVertical ? plotBox.x : plotBox.y;
-  const catSpanLength = isVertical ? plotBox.width : plotBox.height;
-  const bands = computeBandPositions(categories.length, catSpanStart, catSpanStart + catSpanLength);
-  const categoryAnchors = categories.map((label3, index) => ({
-    index,
-    label: label3,
-    center: (bands.positions[index] ?? catSpanStart) + bands.bandWidth / 2
-  }));
-  const bars = [];
-  const seriesCount = Math.max(1, series.length);
-  const innerGap = mode === "grouped" && seriesCount > 1 ? 2 : 0;
-  const subBandWidth = mode === "grouped" ? Math.max(2, (bands.bandWidth - innerGap * (seriesCount - 1)) / seriesCount) : bands.bandWidth;
-  for (let catIdx = 0; catIdx < categories.length; catIdx += 1) {
-    const bandStart = bands.positions[catIdx] ?? catSpanStart;
-    const categoryLabel = categories[catIdx] ?? "";
-    let stackAcc = 0;
-    for (let sIdx = 0; sIdx < series.length; sIdx += 1) {
-      const s = series[sIdx];
-      if (s === void 0) continue;
-      const raw = Math.max(
-        0,
-        Number.isFinite(s.values[catIdx] ?? NaN) ? s.values[catIdx] ?? 0 : 0
-      );
-      const startVal = mode === "stacked" ? stackAcc : 0;
-      const endVal = startVal + raw;
-      if (mode === "stacked") {
-        stackAcc = endVal;
-      }
-      const catPos = mode === "grouped" ? bandStart + sIdx * (subBandWidth + innerGap) : bandStart;
-      const p0 = valueScale(startVal);
-      const p1 = valueScale(endVal);
-      if (isVertical) {
-        const diamond = options?.markSubpixel && mode === "grouped" && raw > 0 && Math.abs(p0 - p1) < 1;
-        const height = diamond ? 4 : Math.max(raw > 0 ? 1 : 0, Math.abs(p0 - p1));
-        const top = diamond ? p0 - height : Math.min(p0, p1);
-        bars.push({
-          ...diamond ? { diamond: true } : {},
-          seriesId: s.id,
-          seriesLabel: s.label,
-          seriesIndex: sIdx,
-          colorKey: resolveSeriesColorKey(sIdx),
-          marker: resolveSeriesMarker(sIdx),
-          categoryIndex: catIdx,
-          categoryLabel,
-          value: raw,
-          x: catPos,
-          y: top,
-          width: subBandWidth,
-          height
-        });
-      } else {
-        const left = Math.min(p0, p1);
-        const width = Math.max(raw > 0 ? 1 : 0, Math.abs(p1 - p0));
-        bars.push({
-          seriesId: s.id,
-          seriesLabel: s.label,
-          seriesIndex: sIdx,
-          colorKey: resolveSeriesColorKey(sIdx),
-          marker: resolveSeriesMarker(sIdx),
-          categoryIndex: catIdx,
-          categoryLabel,
-          value: raw,
-          x: left,
-          y: catPos,
-          width,
-          height: subBandWidth
-        });
-      }
-    }
-  }
-  return { domain, ticks: ticks2, categoryAnchors, bars };
-}
-function computeBandPositions(count, rangeStart, rangeEnd, paddingRatio = 0.24) {
-  const safeCount = Math.max(1, count);
-  const total = Math.max(1, rangeEnd - rangeStart);
-  const clampedPad = Math.min(0.6, Math.max(0, paddingRatio));
-  const step = total / safeCount;
-  const bandWidth = Math.max(2, step * (1 - clampedPad));
-  const offset = (step - bandWidth) / 2;
-  const positions = [];
-  for (let i = 0; i < count; i += 1) {
-    positions.push(rangeStart + i * step + offset);
-  }
-  return { bandWidth, step, positions };
-}
-function findNearestCategoryIndex(anchors, pointerX) {
-  const first = anchors[0];
-  if (first === void 0) return -1;
-  let bestIndex = first.index;
-  let bestDist = Math.abs(pointerX - first.x);
-  for (let i = 1; i < anchors.length; i += 1) {
-    const candidate = anchors[i];
-    if (candidate === void 0) continue;
-    const dist = Math.abs(pointerX - candidate.x);
-    if (dist < bestDist) {
-      bestDist = dist;
-      bestIndex = candidate.index;
-    }
-  }
-  return bestIndex;
+function roundClean(value) {
+  return Math.round(value * 1e6) / 1e6;
 }
 function computeNiceStep(rawStep) {
   if (!Number.isFinite(rawStep) || rawStep <= 0) return 1;
@@ -48377,9 +48223,6 @@ function computeNiceStep(rawStep) {
   if (fraction <= 2) return 2 * power;
   if (fraction <= 5) return 5 * power;
   return 10 * power;
-}
-function roundClean(value) {
-  return Math.round(value * 1e6) / 1e6;
 }
 
 // src/lib/simian-herdr-ui/behaviors/trend-geometry.ts
@@ -49428,6 +49271,27 @@ import { div as div47 } from "gpui-kit";
 
 // src/lib/simian-herdr-ui/components/chart-tooltip/chart-tooltip.ts
 import { div as div46 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/behaviors/series-look.ts
+var CHART_SERIES_KEYS = [
+  "series1",
+  "series2",
+  "series3",
+  "series4",
+  "series5",
+  "series6"
+];
+var CHART_SERIES_MARKERS = ["●", "■", "▲", "◆", "✚", "★"];
+function resolveSeriesColorKey(seriesIndex) {
+  const safe = Math.abs(Math.trunc(seriesIndex)) % CHART_SERIES_KEYS.length;
+  return CHART_SERIES_KEYS[safe] ?? "series1";
+}
+function resolveSeriesMarker(seriesIndex) {
+  const safe = Math.abs(Math.trunc(seriesIndex)) % CHART_SERIES_MARKERS.length;
+  return CHART_SERIES_MARKERS[safe] ?? "●";
+}
+
+// src/lib/simian-herdr-ui/components/chart-tooltip/chart-tooltip.ts
 var CHART_TOOLTIP_MARK_SIZE = 12;
 var ROW_ID_SCHEMA = { id: "string" };
 var chartTooltipPrimitive = definePrimitive({
@@ -52040,6 +51904,150 @@ import { div as div51 } from "gpui-kit";
 // src/lib/simian-herdr-ui/components/bar-chart/bar-chart.ts
 import { h_flex as h_flex30 } from "gpui-base";
 import { div as div49 } from "gpui-kit";
+
+// src/lib/simian-herdr-ui/behaviors/category-geometry.ts
+function hasCartesianData(categories, series) {
+  return series.some(
+    ({ values }) => categories.some((_category, index) => Number.isFinite(values[index]))
+  );
+}
+function computeCategoryTotal(series, categoryIndex) {
+  let total = 0;
+  for (const { values } of series) {
+    const value = values[categoryIndex] ?? null;
+    if (value !== null && Number.isFinite(value)) total += Math.max(0, value);
+  }
+  return total;
+}
+function computeBarChartGeometry(categories, series, plotBox, options) {
+  const mode = options?.mode ?? "grouped";
+  const orientation = options?.orientation ?? "vertical";
+  const totals2 = new Array(categories.length).fill(0);
+  const domainValues = [0];
+  const bound = options?.domainMax;
+  if (bound !== void 0 && Number.isFinite(bound) && bound > 0) domainValues.push(bound);
+  for (const s of series) {
+    for (let i = 0; i < categories.length; i += 1) {
+      const v = Math.max(0, Number.isFinite(s.values[i] ?? NaN) ? s.values[i] ?? 0 : 0);
+      if (mode === "stacked") {
+        totals2[i] = (totals2[i] ?? 0) + v;
+        domainValues.push(totals2[i] ?? 0);
+      } else {
+        domainValues.push(v);
+      }
+    }
+  }
+  const domain = computeNiceLinearDomain(domainValues, {
+    includeZero: true,
+    ...options?.tickCount !== void 0 ? { tickCount: options.tickCount } : {},
+    ...options?.integer !== void 0 ? { integer: options.integer } : {}
+  });
+  const isVertical = orientation === "vertical";
+  const valueScale = isVertical ? createLinearScale(domain.min, domain.max, plotBox.y + plotBox.height, plotBox.y) : createLinearScale(domain.min, domain.max, plotBox.x, plotBox.x + plotBox.width);
+  const ticks2 = domain.ticks.map((value) => ({ value, pos: valueScale(value) }));
+  const catSpanStart = isVertical ? plotBox.x : plotBox.y;
+  const catSpanLength = isVertical ? plotBox.width : plotBox.height;
+  const bands = computeBandPositions(categories.length, catSpanStart, catSpanStart + catSpanLength);
+  const categoryAnchors = categories.map((label3, index) => ({
+    index,
+    label: label3,
+    center: (bands.positions[index] ?? catSpanStart) + bands.bandWidth / 2
+  }));
+  const bars = [];
+  const seriesCount = Math.max(1, series.length);
+  const innerGap = mode === "grouped" && seriesCount > 1 ? 2 : 0;
+  const subBandWidth = mode === "grouped" ? Math.max(2, (bands.bandWidth - innerGap * (seriesCount - 1)) / seriesCount) : bands.bandWidth;
+  for (let catIdx = 0; catIdx < categories.length; catIdx += 1) {
+    const bandStart = bands.positions[catIdx] ?? catSpanStart;
+    const categoryLabel = categories[catIdx] ?? "";
+    let stackAcc = 0;
+    for (let sIdx = 0; sIdx < series.length; sIdx += 1) {
+      const s = series[sIdx];
+      if (s === void 0) continue;
+      const raw = Math.max(
+        0,
+        Number.isFinite(s.values[catIdx] ?? NaN) ? s.values[catIdx] ?? 0 : 0
+      );
+      const startVal = mode === "stacked" ? stackAcc : 0;
+      const endVal = startVal + raw;
+      if (mode === "stacked") {
+        stackAcc = endVal;
+      }
+      const catPos = mode === "grouped" ? bandStart + sIdx * (subBandWidth + innerGap) : bandStart;
+      const p0 = valueScale(startVal);
+      const p1 = valueScale(endVal);
+      if (isVertical) {
+        const diamond = options?.markSubpixel && mode === "grouped" && raw > 0 && Math.abs(p0 - p1) < 1;
+        const height = diamond ? 4 : Math.max(raw > 0 ? 1 : 0, Math.abs(p0 - p1));
+        const top = diamond ? p0 - height : Math.min(p0, p1);
+        bars.push({
+          ...diamond ? { diamond: true } : {},
+          seriesId: s.id,
+          seriesLabel: s.label,
+          seriesIndex: sIdx,
+          colorKey: resolveSeriesColorKey(sIdx),
+          marker: resolveSeriesMarker(sIdx),
+          categoryIndex: catIdx,
+          categoryLabel,
+          value: raw,
+          x: catPos,
+          y: top,
+          width: subBandWidth,
+          height
+        });
+      } else {
+        const left = Math.min(p0, p1);
+        const width = Math.max(raw > 0 ? 1 : 0, Math.abs(p1 - p0));
+        bars.push({
+          seriesId: s.id,
+          seriesLabel: s.label,
+          seriesIndex: sIdx,
+          colorKey: resolveSeriesColorKey(sIdx),
+          marker: resolveSeriesMarker(sIdx),
+          categoryIndex: catIdx,
+          categoryLabel,
+          value: raw,
+          x: left,
+          y: catPos,
+          width,
+          height: subBandWidth
+        });
+      }
+    }
+  }
+  return { domain, ticks: ticks2, categoryAnchors, bars };
+}
+function computeBandPositions(count, rangeStart, rangeEnd, paddingRatio = 0.24) {
+  const safeCount = Math.max(1, count);
+  const total = Math.max(1, rangeEnd - rangeStart);
+  const clampedPad = Math.min(0.6, Math.max(0, paddingRatio));
+  const step = total / safeCount;
+  const bandWidth = Math.max(2, step * (1 - clampedPad));
+  const offset = (step - bandWidth) / 2;
+  const positions = [];
+  for (let i = 0; i < count; i += 1) {
+    positions.push(rangeStart + i * step + offset);
+  }
+  return { bandWidth, step, positions };
+}
+function findNearestCategoryIndex(anchors, pointerX) {
+  const first = anchors[0];
+  if (first === void 0) return -1;
+  let bestIndex = first.index;
+  let bestDist = Math.abs(pointerX - first.x);
+  for (let i = 1; i < anchors.length; i += 1) {
+    const candidate = anchors[i];
+    if (candidate === void 0) continue;
+    const dist = Math.abs(pointerX - candidate.x);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIndex = candidate.index;
+    }
+  }
+  return bestIndex;
+}
+
+// src/lib/simian-herdr-ui/components/bar-chart/bar-chart.ts
 var PRESSED_BAR_BY_SURFACE = /* @__PURE__ */ new Map();
 var DEFAULT_CHART_WIDTH = 500;
 var DEFAULT_CHART_HEIGHT = 220;
@@ -78011,7 +78019,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "ff81075b2e1990eb" : "source";
+var BUILD_MARK = true ? "8e3c920e56f30ea1" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;

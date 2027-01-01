@@ -23,7 +23,7 @@ import {
   type ChartSeriesColorKey,
   resolveSeriesColorKey,
   resolveSeriesMarker,
-} from '../../behaviors/chart-geometry.ts';
+} from '../../behaviors/series-look.ts';
 import {
   type BaseSlotProps,
   definePrimitive,

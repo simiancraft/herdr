@@ -18,11 +18,11 @@ import {
 import { renderVectorSurface, type VectorShapeSpec } from '../../adapter/vector-canvas.ts';
 import {
   type CartesianSeriesInput,
-  type ChartPlotBox,
   computeCartesianLineGeometry,
   findNearestCategoryIndex,
   hasCartesianData,
-} from '../../behaviors/chart-geometry.ts';
+} from '../../behaviors/category-geometry.ts';
+import type { ChartPlotBox } from '../../behaviors/value-axis.ts';
 import {
   type BaseSlotProps,
   definePrimitive,

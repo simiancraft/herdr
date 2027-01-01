@@ -20,13 +20,13 @@ import { renderVectorSurface, type VectorShapeSpec } from '../../adapter/vector-
 import {
   type CartesianAreaSeriesGeometry,
   type CartesianSeriesInput,
-  type ChartPlotBox,
   computeCartesianAreaGeometry,
   computeCategoryTotal,
   findNearestCategoryIndex,
   hasCartesianData,
-  resolveSeriesDashPattern,
-} from '../../behaviors/chart-geometry.ts';
+} from '../../behaviors/category-geometry.ts';
+import { resolveSeriesDashPattern } from '../../behaviors/series-look.ts';
+import type { ChartPlotBox } from '../../behaviors/value-axis.ts';
 import {
   type BaseSlotProps,
   definePrimitive,

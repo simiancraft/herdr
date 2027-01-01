@@ -16,7 +16,7 @@ await setupKitTestEnv();
 
 const { getPartMeta } = await import('../../../../src/lib/simian-herdr-ui/adapter/meta.ts');
 const { computeBarChartGeometry } = await import(
-  '../../../../src/lib/simian-herdr-ui/behaviors/chart-geometry.ts'
+  '../../../../src/lib/simian-herdr-ui/behaviors/category-geometry.ts'
 );
 const { barChartPrimitive, createBarChartController, renderBarChart } = await import(
   '../../../../src/lib/simian-herdr-ui/components/bar-chart/bar-chart.ts'

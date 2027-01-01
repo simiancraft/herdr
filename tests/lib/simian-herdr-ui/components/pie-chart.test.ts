@@ -15,7 +15,7 @@ await setupKitTestEnv();
 
 const { getPartMeta } = await import('../../../../src/lib/simian-herdr-ui/adapter/meta.ts');
 const { computePieChartGeometry } = await import(
-  '../../../../src/lib/simian-herdr-ui/behaviors/chart-geometry.ts'
+  '../../../../src/lib/simian-herdr-ui/behaviors/round-geometry.ts'
 );
 const { createPieChartController, pieChartPrimitive, renderPieChart } = await import(
   '../../../../src/lib/simian-herdr-ui/components/pie-chart/pie-chart.ts'
