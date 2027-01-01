@@ -15,6 +15,7 @@ import type {
   RawTerminal,
   SimianSpaceSnapshot,
 } from '../../../../../src/mods/simian-space/model/types.ts';
+import { findNodes } from '../../../../drawn-tree.ts';
 import { repoCrew } from '../../invented-crew.ts';
 import {
   collectText,
@@ -31,18 +32,6 @@ import { planetStage } from './planet/stage.ts';
 /** A filled disc with this icon and nothing else. */
 function isDisc(icon: string): (node: RecordedNode) => boolean {
   return (node) => signsOf(node) === `[${icon}]` && lastCallArg(node, 'bg') !== undefined;
-}
-
-function findNodes(
-  node: RecordedNode,
-  pred: (n: RecordedNode) => boolean,
-  out: RecordedNode[] = [],
-): RecordedNode[] {
-  if (pred(node)) out.push(node);
-  for (const child of node.childNodes) {
-    findNodes(child, pred, out);
-  }
-  return out;
 }
 
 await installKitStandin();

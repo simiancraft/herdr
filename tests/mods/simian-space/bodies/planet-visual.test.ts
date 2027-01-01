@@ -5,6 +5,7 @@ import {
   planetThumbPath,
 } from '../../../../src/mods/simian-space/model/assets.ts';
 import type { AgentStatus, Body } from '../../../../src/mods/simian-space/model/types.ts';
+import { findNodes } from '../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -88,18 +89,6 @@ function makeBody(overrides: Partial<Body> & { id: string; status: AgentStatus }
     history: [],
     ...overrides,
   };
-}
-
-function findNodes(
-  node: RecordedNode,
-  pred: (n: RecordedNode) => boolean,
-  out: RecordedNode[] = [],
-): RecordedNode[] {
-  if (pred(node)) out.push(node);
-  for (const child of node.childNodes) {
-    findNodes(child, pred, out);
-  }
-  return out;
 }
 
 describe('bodies/planet-visual (planetVisual)', () => {

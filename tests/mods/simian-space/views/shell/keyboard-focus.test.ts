@@ -16,6 +16,7 @@ import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/de
 import { buildFocusPath } from '../../../../../src/mods/simian-space/model/focus/path.ts';
 import { shellModePresentation } from '../../../../../src/mods/simian-space/model/mode.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
+import { findNodes } from '../../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -52,15 +53,6 @@ const { switchPrimitive } = await import(
 );
 
 const NOW = 1_760_000_000_000;
-
-function findNodes(root: RecordedNode, pred: (n: RecordedNode) => boolean): RecordedNode[] {
-  const out: RecordedNode[] = [];
-  if (pred(root)) out.push(root);
-  for (const child of root.childNodes) {
-    out.push(...findNodes(child, pred));
-  }
-  return out;
-}
 
 function seedLiveFleet(addresses: readonly string[], name?: string): void {
   herdrMock.machines = () => [{ name: null, layout: 'ready' }];

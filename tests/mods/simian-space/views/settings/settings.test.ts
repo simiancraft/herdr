@@ -27,6 +27,7 @@ import {
   visibleSettingsSections,
 } from '../../../../../src/mods/simian-space/model/nav/settings.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
+import { findNodes } from '../../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -55,16 +56,6 @@ const { default: SimianSpace } = await importMod<{
     openUrl?: (url: string, cx: unknown) => { error: string | null };
   }) => SimianSpaceInstance;
 }>('main.ts');
-
-function findNodes(root: RecordedNode, predicate: (node: RecordedNode) => boolean): RecordedNode[] {
-  const out: RecordedNode[] = [];
-  const walk = (node: RecordedNode): void => {
-    if (predicate(node)) out.push(node);
-    for (const child of node.childNodes) walk(child);
-  };
-  walk(root);
-  return out;
-}
 
 function clickNode(root: RecordedNode, id: string, cx = makeFakeContext()): void {
   const node = findById(root, id);
