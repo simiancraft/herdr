@@ -4,9 +4,7 @@ import type {
   TickStripPrimitiveInstance,
   TickStripRenderOptions,
 } from '../../../../src/lib/simian-herdr-ui/components/tick-strip/tick-strip.ts';
-import type { MountedTreeDriver } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
-import type { RecordedNode } from '../../../mods/simian-space/kit-standin.ts';
-import { pointerOver } from '../pointer.ts';
+import { need, pointerOver } from '../pointer.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -32,12 +30,6 @@ const BASE = {
   moments: MOMENTS,
   width: 500,
 } as const;
-
-function need(view: MountedTreeDriver, id: string): RecordedNode {
-  const node = findNodeById(view.root(), id);
-  if (node === null) throw new Error(`${id} is not rendered`);
-  return node as unknown as RecordedNode;
-}
 
 function mountStrip(id: string, options: Partial<TickStripRenderOptions>) {
   const all: TickStripRenderOptions = { ...BASE, ...options, id };

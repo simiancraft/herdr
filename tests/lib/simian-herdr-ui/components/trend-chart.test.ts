@@ -9,8 +9,7 @@ import type {
   TrendLineInput,
 } from '../../../../src/lib/simian-herdr-ui/components/trend-chart/trend-plot.ts';
 import type { MountedTreeDriver } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
-import type { RecordedNode } from '../../../mods/simian-space/kit-standin.ts';
-import { pointerOver, pressPart } from '../pointer.ts';
+import { need, pointerOver, pressPart } from '../pointer.ts';
 import { mountKit, setupKitTestEnv } from '../standin.ts';
 import { findCollisions } from '../trend-collisions.ts';
 
@@ -58,12 +57,6 @@ const BASE = {
   width: 640,
   height: 280,
 } as const;
-
-function need(view: MountedTreeDriver, id: string): RecordedNode {
-  const node = findNodeById(view.root(), id);
-  if (node === null) throw new Error(`${id} is not rendered`);
-  return node as unknown as RecordedNode;
-}
 
 function textOf(view: MountedTreeDriver, id: string): string {
   const node = findNodeById(view.root(), id);

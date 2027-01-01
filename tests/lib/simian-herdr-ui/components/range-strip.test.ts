@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { RangeStripRenderOptions } from '../../../../src/lib/simian-herdr-ui/components/range-strip/range-strip.ts';
-import type { MountedTreeDriver } from '../../../../src/lib/simian-herdr-ui/testing/tree.ts';
 import type { RecordedNode } from '../../../mods/simian-space/kit-standin.ts';
+import { need } from '../pointer.ts';
 import { makeFakeContext, mountKit, runInHostRender, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -37,12 +37,6 @@ const BASE = {
   span: 20,
   width: 500,
 } as const;
-
-function need(view: MountedTreeDriver, id: string): RecordedNode {
-  const node = findNodeById(view.root(), id);
-  if (node === null) throw new Error(`${id} is not rendered`);
-  return node as unknown as RecordedNode;
-}
 
 function mountStrip(id: string, options: Partial<RangeStripRenderOptions> = {}) {
   const all: RangeStripRenderOptions = { ...BASE, ...options, id };
