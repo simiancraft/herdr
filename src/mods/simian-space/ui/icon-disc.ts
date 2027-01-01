@@ -17,7 +17,8 @@ const ICON_SHARE = 0.72;
 
 /**
  * An icon on a filled disc: there is something for the person here. It stands alone on a picture,
- * at a planet, a moon, or a machine. Beside a word, and for what runs by itself, an icon is a line.
+ * at a planet, a moon, or a machine, and in a list beside signs of what runs by itself. Those, and
+ * an icon beside any other word, are lines.
  */
 export function iconDisc({ icon, side, fill, ink, spoken }: IconDiscOptions): NativeElement {
   const disc = div()

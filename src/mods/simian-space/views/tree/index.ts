@@ -22,7 +22,7 @@ import {
   slideParents,
   TREE_MIN_ZOOM,
 } from './branches.ts';
-import { tile, title } from './tile.ts';
+import { type Lens, tile, title } from './tile.ts';
 export class TreeView {
   private moveUntil = 0;
   controls(p: SpatialProps) {
@@ -110,14 +110,15 @@ export class TreeView {
       cx.notify();
     };
     const moving = !p.reducedMotion && Date.now() < this.moveUntil;
+    const lens = { x: camera.x, y: camera.y, zoom: z };
     if (forest.polar) spokes(canvas, p, forest, path);
     const draw = (node: Branch) => {
-      const x = camera.x + node.x * z;
-      const y = camera.y + (node.center - node.h / 2) * z;
-      if (!forest.polar) connectors(canvas, p, node, path);
+      const x = lens.x + node.x * z;
+      const y = lens.y + (node.center - node.h / 2) * z;
+      if (!forest.polar) connectors(canvas, p, lens, node, path);
       if (x + node.w * z > 0 && x < width && y + node.h * z > 0 && y < height) {
         canvas.child(
-          tile(p, node, node === selected, {
+          tile(p, lens, node, node === selected, {
             moving,
             radial: this.branches.style === 'radial',
             hovered: this.hovered === node.key,
@@ -272,15 +273,22 @@ function spokes(canvas: NativeElement, p: SpatialProps, forest: Forest, path: Br
 }
 
 /** One vertical rail per family. Clip both axes before creating host elements. */
-function connectors(canvas: NativeElement, p: SpatialProps, node: Branch, path: Branch[]) {
+function connectors(
+  canvas: NativeElement,
+  p: SpatialProps,
+  lens: Lens,
+  node: Branch,
+  path: Branch[],
+) {
   const first = node.children[0],
     last = node.children.at(-1);
   if (!(first && last)) return;
-  const { camera, t } = p;
-  const screenY = (branch: Branch) => Math.round(camera.y + camera.zoom * branch.center);
+  const { t } = p;
+  const { x: left, y: top, zoom } = lens;
+  const screenY = (branch: Branch) => Math.round(top + zoom * branch.center);
   if (screenY(last) < 0 || screenY(first) > p.canvasHeight) return;
-  const start = Math.round(camera.x + camera.zoom * (node.x + node.w));
-  const rail = Math.round((start + camera.x + camera.zoom * first.x) / 2);
+  const start = Math.round(left + zoom * (node.x + node.w));
+  const rail = Math.round((start + left + zoom * first.x) / 2);
   const line = (x1: number, y1: number, x2: number, y2: number, active: boolean) => {
     const x = Math.max(0, x1),
       y = Math.max(0, Math.min(y1, y2));
@@ -307,9 +315,9 @@ function connectors(canvas: NativeElement, p: SpatialProps, node: Branch, path: 
     if (active) line(rail, origin, rail, y, true);
     const from =
       previous?.center === child.center
-        ? Math.round(camera.x + camera.zoom * (previous.x + previous.w))
+        ? Math.round(left + zoom * (previous.x + previous.w))
         : rail;
-    line(from, y, Math.round(camera.x + camera.zoom * child.x), y, active);
+    line(from, y, Math.round(left + zoom * child.x), y, active);
     previous = child;
   }
 }

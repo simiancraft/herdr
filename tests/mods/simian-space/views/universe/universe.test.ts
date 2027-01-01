@@ -255,7 +255,7 @@ describe('Universe views', () => {
     );
     const sysCard = findById(root, 'system-card-sys:sp-local');
     expect(sysCard).not.toBeNull();
-    expect(signsOf(sysCard as RecordedNode)).toContain('[attention] 1 needs you · Last known');
+    expect(signsOf(sysCard as RecordedNode)).toContain('[attention] 1 needs you\nLast known');
   });
 
   test('system planet card helper pill counts every descendant moon at depth 2+', () => {
@@ -618,7 +618,7 @@ describe('Universe views', () => {
     expect(lastCallArg(satellite as RecordedNode, 'border_color')).toBe(t.blocked);
   });
 
-  test('Universe machine card miniature systemRow renders "1 · Last known" for unavailable-only requests', () => {
+  test('Universe machine card miniature systemRow renders "1 needs you · Last known" for unavailable-only requests', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -643,7 +643,9 @@ describe('Universe views', () => {
     const root = renderUniverseScale(makeUniverseProps(snap));
     const miniRow = findById(root, 'm-sys-sys:sp-local');
     expect(miniRow).not.toBeNull();
-    expect(signsOf(miniRow as RecordedNode)).toContain('[attention] 1 · Last known');
+    expect(signsOf(miniRow as RecordedNode)).toBe(
+      'Alpha [attention] 1 needs you · Last known 1 planet',
+    );
   });
 
   test('galaxy remote helpers card marks unavailable-hosted helper status badge as Last known', () => {

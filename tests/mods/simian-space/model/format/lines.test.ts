@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  breakAtDots,
+  breakName,
   charsPerLine,
   cutToLines,
 } from '../../../../../src/mods/simian-space/model/format/lines.ts';
@@ -28,5 +30,26 @@ describe('model/format/lines', () => {
     expect(cutToLines('', 5, 2)).toBe('');
     // A line break of the text would take a line of its own.
     expect(cutToLines('one\ntwo\nsix', 20, 2)).toBe('one two six');
+  });
+
+  test('breaks a list at its dots, and only where the line is full', () => {
+    const upTo = (most: number) => (line: string) => line.length <= most;
+    expect(breakAtDots('61% VRAM · 48% compute', upTo(22))).toBe('61% VRAM · 48% compute');
+    expect(breakAtDots('61% VRAM · 48% compute', upTo(21))).toBe('61% VRAM\n48% compute');
+    expect(breakAtDots('1 needs you · 1 failed · Last known', upTo(23))).toBe(
+      '1 needs you · 1 failed\nLast known',
+    );
+    // A part that is too long by itself stays whole.
+    expect(breakAtDots('Last known', upTo(4))).toBe('Last known');
+  });
+
+  test('breaks a name after a hyphen or at a space, and cuts only what the last line cannot hold', () => {
+    expect(breakName('relay-north', 12, 2)).toBe('relay-north');
+    expect(breakName('night-shift-forge-east', 12, 2)).toBe('night-shift-\nforge-east');
+    expect(breakName('Navigation Core and Telemetry', 20, 2)).toBe(
+      'Navigation Core and\nTelemetry',
+    );
+    expect(breakName('night-shift-forge-east-runner', 12, 2)).toBe('night-shift-\nforge-east-…');
+    expect(breakName('abcdefghijklmn', 6, 1)).toBe('abcde…');
   });
 });

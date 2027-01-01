@@ -165,10 +165,10 @@ function farthest(spots: readonly Spot[], moving: readonly Box[]): Spot | undefi
   return found;
 }
 
-function spotsAround({ x, y, radius }: Mark): Box[] {
+function spotsAround({ x, y, reach: near }: Mark): Box[] {
   const spots: Box[] = [];
   for (let ring = 0; ring < RINGS; ring++) {
-    const reach = Math.max(8, radius) + GAP + DOOR_SIDE / 2 + ring * (DOOR_SIDE + GAP);
+    const reach = near + GAP + DOOR_SIDE / 2 + ring * (DOOR_SIDE + GAP);
     for (const [dx, dy] of DIRECTIONS) spots.push(boxAt(x + dx * reach, y + dy * reach));
   }
   return spots;

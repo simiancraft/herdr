@@ -446,6 +446,60 @@ describe('Inspector and Factory views', () => {
     expect(collectText(issueRoot)).not.toContain('No repository');
   });
 
+  test('Card inspector reddens only what failed, and names a required action beside it', () => {
+    const t = uiTokens();
+    const card = makeCard({ id: 'issue-41', number: 41, title: 'Keep the lamp lit in fog' });
+    const factory = makeFactory([card]);
+    const props = makeInspectorProps({
+      mode: 'live',
+      capturedAtMs: NOW,
+      machines: [],
+      systems: [],
+      bodies: [],
+      exchanges: [],
+      workstations: [],
+      attentionQueue: [],
+      factories: [factory],
+      events: [],
+    });
+    const fIdx = props.index.factoryIndexById.get(factory.id);
+    if (!fIdx) throw new Error('the factory has no index');
+    const pull = (number: number, failures: number, actions = 0) => ({
+      number,
+      title: `Pull request ${number}`,
+      state: 'OPEN',
+      checks: [],
+      failures,
+      actions,
+    });
+    const reading = {
+      factoryId: factory.id,
+      cardId: card.id,
+      repository: card.repository,
+      number: 41,
+      kind: 'ready',
+      detail: {
+        title: card.title,
+        state: 'OPEN',
+        body: '',
+        labels: [],
+        comments: [],
+        partial: false,
+        pulls: [pull(52, 1), pull(53, 0), pull(54, 0, 1), pull(55, 1, 2)],
+      },
+    };
+    const root = renderCardInspector({ ...props, issue: reading }, factory, fIdx, card, null);
+    const colorOf = (node: RecordedNode, word: string): unknown[] => [
+      ...(node.texts.includes(word) ? [lastCallArg(node, 'text_color')] : []),
+      ...node.childNodes.flatMap((child) => colorOf(child, word)),
+    ];
+    expect(colorOf(root, '#52 · 1 failed,')).toEqual([t.error]);
+    expect(colorOf(root, '#53,')).toEqual([t.textMuted]);
+    expect(colorOf(root, '#54 · 1 needs action,')).toEqual([t.text]);
+    expect(colorOf(root, '#55 · 1 failed')).toEqual([t.error]);
+    expect(colorOf(root, '· 2 need action')).toEqual([t.text]);
+  });
+
   test('Unclassified tray heading uses "Unclassified · 1 card with no matching station" and plural form', () => {
     const c1 = makeCard({ id: 'u1', title: 'Unclassified 1', stationId: null });
     const c2 = makeCard({ id: 'u2', title: 'Unclassified 2', stationId: null });

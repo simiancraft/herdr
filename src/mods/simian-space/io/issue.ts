@@ -1,5 +1,5 @@
 import { checking, exec } from 'herdr';
-import { parseIssue } from '../model/factory/issue.ts';
+import { CHECKS_READ, parseIssue } from '../model/factory/issue.ts';
 import type { ExecFn } from './github.ts';
 
 const QUERY = `query($owner:String!,$repo:String!,$number:Int!){
@@ -9,7 +9,7 @@ const QUERY = `query($owner:String!,$repo:String!,$number:Int!){
    comments(last:3){nodes{author{login} createdAt body}}
    closedByPullRequestsReferences(first:3){nodes{
     number title state commits(last:1){nodes{commit{statusCheckRollup{
-     state contexts(first:8){nodes{... on CheckRun{name status conclusion} ... on StatusContext{context state}}}
+     state contexts(first:${CHECKS_READ}){nodes{... on CheckRun{name status conclusion} ... on StatusContext{context state}}}
     }}}}
    }}
   }

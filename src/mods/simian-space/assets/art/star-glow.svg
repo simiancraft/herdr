@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Glow and rays of a star">
+<defs>
+<radialGradient id="star-glow-halo">
+<stop offset="0" stop-opacity="1"/>
+<stop offset=".3" stop-opacity=".85"/>
+<stop offset=".42" stop-opacity=".42"/>
+<stop offset=".65" stop-opacity=".14"/>
+<stop offset="1" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="star-glow-rays">
+<stop offset="0" stop-opacity="1"/>
+<stop offset=".5" stop-opacity=".55"/>
+<stop offset="1" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<circle cx="32" cy="32" r="30" fill="url(#star-glow-halo)"/>
+<path fill="url(#star-glow-rays)" d="M32 0L33.3 30.7L64 32L33.3 33.3L32 64L30.7 33.3L0 32L30.7 30.7Z"/>
+</svg>

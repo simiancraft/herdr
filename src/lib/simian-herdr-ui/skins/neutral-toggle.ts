@@ -8,6 +8,7 @@
  */
 
 import type { ComponentSkinParts, SkinPartStyle } from './contract.ts';
+import { neutralButtonSizes } from './neutral-button-kinds.ts';
 import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
@@ -103,44 +104,7 @@ export function buildNeutralToggleSkin(t: KitTokens): ComponentSkinParts {
         warning: {},
         danger: {},
       },
-      densities: {
-        compact: {
-          height: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4,
-        },
-        regular: {
-          height: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6,
-        },
-      },
-      sizes: {
-        xs: {
-          height: t.control.xsH,
-          padding: { x: t.space.s8 },
-          gap: t.space.s4,
-          textSize: t.fontSize.xs,
-        },
-        sm: {
-          height: t.control.smH,
-          padding: { x: t.space.s10 },
-          gap: t.space.s5,
-          textSize: t.fontSize.xs,
-        },
-        md: {
-          height: t.control.mdH,
-          padding: { x: t.space.s12 },
-          gap: t.space.s6,
-          textSize: t.fontSize.sm,
-        },
-        lg: {
-          height: t.control.lgH,
-          padding: { x: t.space.s16 },
-          gap: t.space.s8,
-          textSize: t.fontSize.md,
-        },
-      },
+      ...neutralButtonSizes(t),
       states: {
         'icon-only': {
           width: t.density.regular.hitH,

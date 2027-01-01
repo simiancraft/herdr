@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { ICONS } from '../../../../src/mods/simian-space/model/assets.ts';
 import {
   agentStatusLabel,
+  drawnScan,
   eventBadgePresentation,
   eventsModePresentation,
   formatEventsCountLabel,
@@ -35,6 +36,27 @@ describe('model/mode shellModePresentation', () => {
     ]);
     expect(demo.cycleScansOnNarrow).toBe(true);
     expect(demo.preferDirectoriesWhenEmpty).toBe(false);
+  });
+
+  test('only the scans and their cycle depend on the place', () => {
+    for (const mode of ['live', 'demo'] as const)
+      for (const place of ['map', 'all', 'galaxy', 'planet'] as const) {
+        const { allowedScanIds, cycleScansOnNarrow, ...rest } = shellModePresentation(mode, place);
+        expect(shellModePresentation(mode)).toMatchObject(rest);
+        // One chip that steps through two would hide that there are two.
+        expect(cycleScansOnNarrow).toBe(false);
+        expect(allowedScanIds.size).toBe(place === 'all' || place === 'galaxy' ? 2 : 0);
+      }
+  });
+
+  test('a scan that is not shown is drawn as Activity', () => {
+    const context = (mode: 'live' | 'demo', place?: 'all' | 'map') =>
+      drawnScan(shellModePresentation(mode, place), 'context');
+    expect(context('demo')).toBe('context');
+    expect(context('demo', 'all')).toBe('activity');
+    expect(context('demo', 'map')).toBe('activity');
+    expect(context('live')).toBe('activity');
+    expect(drawnScan(shellModePresentation('live', 'all'), 'attention')).toBe('attention');
   });
 });
 

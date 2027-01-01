@@ -10,6 +10,7 @@ import type {
   ScanMode,
   SimianSpaceSnapshot,
   TimelineEvent,
+  UniverseScale,
 } from './types.ts';
 
 type SnapshotMode = SimianSpaceSnapshot['mode'];
@@ -64,6 +65,16 @@ const DEMO_SCAN_IDS: ReadonlySet<ScanMode> = new Set<ScanMode>([
   'context',
   'ownership',
 ]);
+/** Where the Universe stands: on its map, or on the cards of one level. */
+export type ScanPlace = 'map' | UniverseScale;
+/** The scans that change the drawing at each place. One that changes nothing is not shown there. */
+const ANSWERING_SCANS: Readonly<Record<ScanPlace, readonly ScanMode[]>> = {
+  map: [],
+  all: ['activity', 'attention'],
+  galaxy: ['activity', 'attention'],
+  system: ['activity', 'attention', 'communication', 'consumption', 'context', 'ownership'],
+  planet: [],
+};
 
 const AGENT_STATUS_LABELS: Record<AgentStatus, string> = {
   working: 'Working',
@@ -215,6 +226,42 @@ const DEMO_SHELL_PRESENTATION: ShellModePresentation = {
   footerTimePrefix: DEMO_EVENTS_PRESENTATION.timePrefix,
 };
 
-export function shellModePresentation(mode: SnapshotMode): ShellModePresentation {
-  return mode === 'demo' ? DEMO_SHELL_PRESENTATION : LIVE_SHELL_PRESENTATION;
+const SHELL_PRESENTATIONS: Readonly<
+  Record<SnapshotMode, Readonly<Record<ScanPlace, ShellModePresentation>>>
+> = {
+  live: atEveryPlace(LIVE_SHELL_PRESENTATION),
+  demo: atEveryPlace(DEMO_SHELL_PRESENTATION),
+};
+
+export function shellModePresentation(
+  mode: SnapshotMode,
+  place: ScanPlace = 'system',
+): ShellModePresentation {
+  return SHELL_PRESENTATIONS[mode][place];
+}
+
+/** The scan that is drawn: the chosen one where it is shown, Activity anywhere else. */
+export function drawnScan(shell: ShellModePresentation, chosen: ScanMode): ScanMode {
+  return shell.allowedScanIds.has(chosen) ? chosen : 'activity';
+}
+
+function atEveryPlace(
+  shell: ShellModePresentation,
+): Readonly<Record<ScanPlace, ShellModePresentation>> {
+  const at = (place: ScanPlace): ShellModePresentation => {
+    const ids = ANSWERING_SCANS[place].filter((id) => shell.allowedScanIds.has(id));
+    return {
+      ...shell,
+      allowedScanIds: new Set(ids),
+      // Two stand side by side in any header.
+      cycleScansOnNarrow: shell.cycleScansOnNarrow && ids.length > 2,
+    };
+  };
+  return {
+    map: at('map'),
+    all: at('all'),
+    galaxy: at('galaxy'),
+    system: at('system'),
+    planet: at('planet'),
+  };
 }

@@ -2,11 +2,11 @@
 
 import type { FactoryLoadState } from '../model/factory/load.ts';
 import { INSPECTOR_W } from '../model/geometry.ts';
-import { eventsModePresentation, shellModePresentation } from '../model/mode.ts';
+import { drawnScan, eventsModePresentation, shellModePresentation } from '../model/mode.ts';
 import { cameraFields, type NavState } from '../model/nav/state.ts';
 import { activeFactory } from '../model/select/selection.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
-import type { Factory, SimianSpaceSnapshot } from '../model/types.ts';
+import type { Factory, ScanMode, SimianSpaceSnapshot } from '../model/types.ts';
 import { type UiTokens, uiTokens } from '../ui/tokens.ts';
 import type { renderAgentsTab } from '../views/agents/index.ts';
 import type { PlaceHandlers } from '../views/atlas/door.ts';
@@ -35,6 +35,8 @@ export interface FrameContext {
   factoryState: FactoryViewState;
   expandedSet: ReadonlySet<string>;
   modePresentation: ReturnType<typeof shellModePresentation>;
+  /** What is drawn and marked; `nav.scan` keeps the choice where it is not shown. */
+  scan: ScanMode;
   eventsPresentation: ReturnType<typeof eventsModePresentation>;
   budget: ReturnType<typeof computeCanvasBudget>;
   /** The space beside the rail; the shell's 320 px planning minimum can exceed it. */
@@ -69,8 +71,11 @@ export function buildFrameContext(params: {
   viewportWidth: number;
   viewportHeight: number;
   nowMs: number;
+  /** The Universe draws its map, not its cards. */
+  onMap: boolean;
 }): FrameContext {
-  const { nav, snapshot, index, factoryState, viewportWidth, viewportHeight, nowMs } = params;
+  const { nav, snapshot, index, factoryState, viewportWidth, viewportHeight, nowMs, onMap } =
+    params;
   const cam = cameraFields(nav.camera);
   const budget = computeCanvasBudget(
     viewportWidth,
@@ -79,6 +84,7 @@ export function buildFrameContext(params: {
     INSPECTOR_W,
     cam.tab === 'universe' || (cam.tab === 'tree' && nav.selection.kind !== 'none'),
   );
+  const modePresentation = shellModePresentation(snapshot.mode, onMap ? 'map' : cam.scale);
   const physicalWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
   if (cam.tab === 'agents') budget.canvasWidth = physicalWidth;
   return {
@@ -89,7 +95,8 @@ export function buildFrameContext(params: {
     currentFactory: activeFactory(snapshot, index, cam.factoryId),
     factoryState,
     expandedSet: new Set(nav.expandedLists),
-    modePresentation: shellModePresentation(snapshot.mode),
+    modePresentation,
+    scan: drawnScan(modePresentation, nav.scan),
     eventsPresentation: eventsModePresentation(snapshot.mode, {
       hasUnknownStatus: index.hasUnknownStatus,
     }),

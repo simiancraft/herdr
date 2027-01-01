@@ -29,7 +29,7 @@ export function isLiveTerminalState(state: RawTerminal['state']): boolean {
  */
 export function parseRawMachine(entry: unknown): RawMachine | null {
   if (!isRecord(entry)) return null;
-  const rawLayout = readTrimmedString(entry, 'layout');
+  const rawLayout = readTrimmedNonEmpty(entry.layout);
   if (rawLayout === null) return null;
   const layout: RawMachine['layout'] =
     rawLayout === 'loading' || rawLayout === 'ready' || rawLayout === 'unavailable'
@@ -55,7 +55,7 @@ export function parseRawMachine(entry: unknown): RawMachine | null {
  */
 export function parseRawSpace(entry: unknown): RawSpace | null {
   if (!isRecord(entry)) return null;
-  const id = readTrimmedString(entry, 'id');
+  const id = readTrimmedNonEmpty(entry.id);
   if (id === null) return null;
   const rawMachine = entry.machine;
   let machine: string | null;
@@ -69,11 +69,11 @@ export function parseRawSpace(entry: unknown): RawSpace | null {
   }
   return {
     id,
-    name: readTrimmedString(entry, 'name') ?? id,
+    name: readTrimmedNonEmpty(entry.name) ?? id,
     named: entry.named === true,
     folder: readNonBlankString(entry, 'folder'),
     machine,
-    branch: readTrimmedString(entry, 'branch'),
+    branch: readTrimmedNonEmpty(entry.branch),
     active: entry.active === true,
   };
 }
@@ -84,16 +84,16 @@ export function parseRawSpace(entry: unknown): RawSpace | null {
  */
 export function parseRawPane(entry: unknown): RawPane | null {
   if (!isRecord(entry)) return null;
-  const pane = readTrimmedString(entry, 'pane');
+  const pane = readTrimmedNonEmpty(entry.pane);
   if (pane === null) return null;
   return {
     pane,
-    terminal: readTrimmedString(entry, 'terminal'),
-    tab: readTrimmedString(entry, 'tab') ?? '',
-    title: readTrimmedString(entry, 'title'),
-    name: readTrimmedString(entry, 'name'),
+    terminal: readTrimmedNonEmpty(entry.terminal),
+    tab: readTrimmedNonEmpty(entry.tab) ?? '',
+    title: readTrimmedNonEmpty(entry.title),
+    name: readTrimmedNonEmpty(entry.name),
     cwd: readNonBlankString(entry, 'cwd'),
-    branch: readTrimmedString(entry, 'branch'),
+    branch: readTrimmedNonEmpty(entry.branch),
     focused: entry.focused === true,
   };
 }
@@ -107,21 +107,21 @@ export function parseRawPane(entry: unknown): RawPane | null {
  */
 export function parseRawAgent(entry: unknown): RawAgent | null {
   if (!isRecord(entry)) return null;
-  const address = readTrimmedString(entry, 'address');
+  const address = readTrimmedNonEmpty(entry.address);
   if (address === null) return null;
   const status = parseAgentStatus(entry.status);
   if (status === null) return null;
   return {
     address,
-    pane: readTrimmedString(entry, 'pane'),
-    space: readTrimmedString(entry, 'space'),
-    tab: readTrimmedString(entry, 'tab'),
+    pane: readTrimmedNonEmpty(entry.pane),
+    space: readTrimmedNonEmpty(entry.space),
+    tab: readTrimmedNonEmpty(entry.tab),
     status,
-    sinceMs: readEpochMs(entry, 'since'),
-    app: readTrimmedString(entry, 'app'),
+    sinceMs: isValidEpochMs(entry.since) ? entry.since : null,
+    app: readTrimmedNonEmpty(entry.app),
     programName: extractProgramName(entry.program),
-    title: readTrimmedString(entry, 'title'),
-    paneName: readTrimmedString(entry, 'pane_name'),
+    title: readTrimmedNonEmpty(entry.title),
+    paneName: readTrimmedNonEmpty(entry.pane_name),
     pinned: entry.pinned === true,
     focused: entry.focused === true,
   };
@@ -163,7 +163,7 @@ export function classifyTerminalInInput(
  */
 export function parseRawTerminal(entry: unknown): RawTerminal | null {
   if (!isRecord(entry)) return null;
-  const address = readTrimmedString(entry, 'address');
+  const address = readTrimmedNonEmpty(entry.address);
   if (address === null) return null;
 
   const reportObj = isRecord(entry.report) ? entry.report : null;
@@ -173,14 +173,14 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
     parseAgentStatus(entry.status) ??
     (reportObj !== null ? parseAgentStatus(reportObj.state) : null);
 
-  const app = reportObj !== null ? readTrimmedString(reportObj, 'app') : null;
-  const statusMessage = reportObj !== null ? readTrimmedString(reportObj, 'msg') : null;
+  const app = reportObj !== null ? readTrimmedNonEmpty(reportObj.app) : null;
+  const statusMessage = reportObj !== null ? readTrimmedNonEmpty(reportObj.msg) : null;
 
   const blockedKind = reportObj !== null ? parseBlockedKind(reportObj.kind) : null;
-  const statusMs = readEpochMs(entry, 'status_ms');
+  const statusMs = isValidEpochMs(entry.status_ms) ? entry.status_ms : null;
   const turn = readNonNegativeInt(entry, 'turn');
-  const createdMs = readEpochMs(entry, 'created_ms');
-  const reportedTitle = reportObj !== null ? readTrimmedString(reportObj, 'title') : null;
+  const createdMs = isValidEpochMs(entry.created_ms) ? entry.created_ms : null;
+  const reportedTitle = reportObj !== null ? readTrimmedNonEmpty(reportObj.title) : null;
 
   const argv = parseStringArray(entry.argv);
   const foregroundArgv = foregroundObj !== null ? parseStringArray(foregroundObj.argv) : [];
@@ -196,10 +196,10 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
   return {
     address,
     state: parseTerminalState(entry.state),
-    name: readTrimmedString(entry, 'name'),
-    template: readTrimmedString(entry, 'template'),
-    title: reportedTitle ?? readTrimmedString(entry, 'title'),
-    parent: readTrimmedString(entry, 'parent'),
+    name: readTrimmedNonEmpty(entry.name),
+    template: readTrimmedNonEmpty(entry.template),
+    title: reportedTitle ?? readTrimmedNonEmpty(entry.title),
+    parent: readTrimmedNonEmpty(entry.parent),
     cwd,
     foregroundCwd,
     status,
@@ -229,8 +229,8 @@ function parseBackgroundTasks(records: unknown): RawBackgroundTask[] {
     if (state === null) continue;
     tasks.push({
       id,
-      app: readTrimmedString(entry, 'app'),
-      title: readTrimmedString(entry, 'title'),
+      app: readTrimmedNonEmpty(entry.app),
+      title: readTrimmedNonEmpty(entry.title),
       state,
     });
   }
@@ -240,15 +240,6 @@ function parseBackgroundTasks(records: unknown): RawBackgroundTask[] {
 function readNonBlankString(record: Record<string, unknown>, key: string): string | null {
   const value = record[key];
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
-}
-
-function readTrimmedString(record: Record<string, unknown>, key: string): string | null {
-  return readTrimmedNonEmpty(record[key]);
-}
-
-function readEpochMs(record: Record<string, unknown>, key: string): number | null {
-  const value = record[key];
-  return isValidEpochMs(value) ? value : null;
 }
 
 function readNonNegativeInt(record: Record<string, unknown>, key: string): number | null {
@@ -307,7 +298,7 @@ function parseStringArray(value: unknown): string[] {
 
 function extractLabel(labels: unknown, targetKey: string): string | null {
   if (isRecord(labels)) {
-    return readTrimmedString(labels, targetKey);
+    return readTrimmedNonEmpty(labels[targetKey]);
   }
   if (Array.isArray(labels)) {
     const prefix = `${targetKey}=`;
@@ -323,5 +314,5 @@ function extractLabel(labels: unknown, targetKey: string): string | null {
 
 function extractProgramName(program: unknown): string | null {
   if (!isRecord(program)) return null;
-  return readTrimmedString(program, 'name');
+  return readTrimmedNonEmpty(program.name);
 }

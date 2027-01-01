@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "87820a62746e5d43" : "source";
+var BUILD_MARK = true ? "2f7b417ee6bacff6" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -1649,6 +1649,149 @@ function buildNeutralBreadcrumbSkin(t) {
         disabled: {
           textColor: t.colors.disabled
         }
+      }
+    }
+  };
+}
+
+// src/lib/simian-herdr-ui/skins/neutral-button-kinds.ts
+function neutralButtonKinds(t) {
+  return {
+    variants: {
+      default: {
+        bg: t.colors.raised,
+        borderColor: t.colors.border,
+        textColor: t.colors.foreground
+      },
+      solid: {
+        bg: t.colors.solid,
+        borderColor: t.colors.solid,
+        textColor: t.colors.solidForeground,
+        hover: {
+          opacity: t.opacity.hover
+        }
+      },
+      outline: {
+        bg: t.colors.transparent,
+        borderColor: t.colors.borderStrong,
+        textColor: t.colors.foreground,
+        hover: {
+          bg: t.colors.hover
+        }
+      },
+      subtle: {
+        bg: t.colors.surface,
+        borderColor: t.colors.border,
+        textColor: t.colors.muted,
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        }
+      },
+      ghost: {
+        bg: t.colors.transparent,
+        borderWidth: t.stroke.none,
+        borderColor: t.colors.transparent,
+        textColor: t.colors.muted,
+        hover: {
+          bg: t.colors.hover,
+          textColor: t.colors.foreground
+        }
+      },
+      danger: {
+        bg: t.colors.dangerSubtle,
+        borderColor: t.colors.danger,
+        textColor: t.colors.danger,
+        hover: {
+          bg: t.colors.hover
+        }
+      }
+    },
+    tones: {
+      neutral: {},
+      accent: {
+        borderColor: t.colors.accent,
+        textColor: t.colors.accent
+      },
+      info: {
+        borderColor: t.colors.info,
+        textColor: t.colors.info
+      },
+      success: {
+        borderColor: t.colors.success,
+        textColor: t.colors.success
+      },
+      warning: {
+        borderColor: t.colors.warning,
+        textColor: t.colors.warning
+      },
+      danger: {
+        borderColor: t.colors.danger,
+        textColor: t.colors.danger
+      }
+    },
+    compound: {
+      "solid:accent": {
+        bg: t.colors.accent,
+        borderColor: t.colors.accent,
+        textColor: t.colors.accentForeground
+      },
+      "solid:danger": {
+        bg: t.colors.danger,
+        borderColor: t.colors.danger,
+        textColor: t.colors.accentForeground
+      },
+      "subtle:accent": {
+        bg: t.colors.accentSubtle,
+        borderColor: t.colors.accent,
+        textColor: t.colors.accent
+      },
+      "subtle:danger": {
+        bg: t.colors.dangerSubtle,
+        borderColor: t.colors.danger,
+        textColor: t.colors.danger
+      }
+    }
+  };
+}
+function neutralButtonSizes(t) {
+  return {
+    densities: {
+      compact: {
+        height: t.density.compact.hitH,
+        padding: { x: t.density.compact.insetX },
+        gap: t.space.s4
+      },
+      regular: {
+        height: t.density.regular.hitH,
+        padding: { x: t.density.regular.insetX },
+        gap: t.space.s6
+      }
+    },
+    sizes: {
+      xs: {
+        height: t.control.xsH,
+        padding: { x: t.space.s8 },
+        gap: t.space.s4,
+        textSize: t.fontSize.xs
+      },
+      sm: {
+        height: t.control.smH,
+        padding: { x: t.space.s10 },
+        gap: t.space.s5,
+        textSize: t.fontSize.xs
+      },
+      md: {
+        height: t.control.mdH,
+        padding: { x: t.space.s12 },
+        gap: t.space.s6,
+        textSize: t.fontSize.sm
+      },
+      lg: {
+        height: t.control.lgH,
+        padding: { x: t.space.s16 },
+        gap: t.space.s8,
+        textSize: t.fontSize.md
       }
     }
   };
@@ -14808,44 +14951,7 @@ function buildNeutralToggleSkin(t) {
         warning: {},
         danger: {}
       },
-      densities: {
-        compact: {
-          height: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4
-        },
-        regular: {
-          height: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6
-        }
-      },
-      sizes: {
-        xs: {
-          height: t.control.xsH,
-          padding: { x: t.space.s8 },
-          gap: t.space.s4,
-          textSize: t.fontSize.xs
-        },
-        sm: {
-          height: t.control.smH,
-          padding: { x: t.space.s10 },
-          gap: t.space.s5,
-          textSize: t.fontSize.xs
-        },
-        md: {
-          height: t.control.mdH,
-          padding: { x: t.space.s12 },
-          gap: t.space.s6,
-          textSize: t.fontSize.sm
-        },
-        lg: {
-          height: t.control.lgH,
-          padding: { x: t.space.s16 },
-          gap: t.space.s8,
-          textSize: t.fontSize.md
-        }
-      },
+      ...neutralButtonSizes(t),
       states: {
         "icon-only": {
           width: t.density.regular.hitH,
@@ -15837,6 +15943,7 @@ function buildNeutralTrendChartSkin(t) {
 function buildNeutralTriggerMenuSkin(t) {
   const focusRing = neutralFocusRing(t, { inset: t.space.s0, radius: t.radius.sm });
   const anchored = neutralAnchoredSurface(t);
+  const kinds = neutralButtonKinds(t);
   return {
     root: {
       base: {
@@ -15873,54 +15980,7 @@ function buildNeutralTriggerMenuSkin(t) {
         }
       },
       variants: {
-        default: {
-          bg: t.colors.raised,
-          borderColor: t.colors.border,
-          textColor: t.colors.foreground
-        },
-        solid: {
-          bg: t.colors.solid,
-          borderColor: t.colors.solid,
-          textColor: t.colors.solidForeground,
-          hover: {
-            opacity: t.opacity.hover
-          }
-        },
-        outline: {
-          bg: t.colors.transparent,
-          borderColor: t.colors.borderStrong,
-          textColor: t.colors.foreground,
-          hover: {
-            bg: t.colors.hover
-          }
-        },
-        subtle: {
-          bg: t.colors.surface,
-          borderColor: t.colors.border,
-          textColor: t.colors.muted,
-          hover: {
-            bg: t.colors.hover,
-            textColor: t.colors.foreground
-          }
-        },
-        ghost: {
-          bg: t.colors.transparent,
-          borderWidth: t.stroke.none,
-          borderColor: t.colors.transparent,
-          textColor: t.colors.muted,
-          hover: {
-            bg: t.colors.hover,
-            textColor: t.colors.foreground
-          }
-        },
-        danger: {
-          bg: t.colors.dangerSubtle,
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger,
-          hover: {
-            bg: t.colors.hover
-          }
-        },
+        ...kinds.variants,
         custom: {
           minHeight: t.space.s0,
           padding: t.space.s0,
@@ -15932,51 +15992,8 @@ function buildNeutralTriggerMenuSkin(t) {
           active: null
         }
       },
-      tones: {
-        neutral: {},
-        accent: {
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent
-        },
-        info: {
-          borderColor: t.colors.info,
-          textColor: t.colors.info
-        },
-        success: {
-          borderColor: t.colors.success,
-          textColor: t.colors.success
-        },
-        warning: {
-          borderColor: t.colors.warning,
-          textColor: t.colors.warning
-        },
-        danger: {
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger
-        }
-      },
-      compound: {
-        "solid:accent": {
-          bg: t.colors.accent,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accentForeground
-        },
-        "solid:danger": {
-          bg: t.colors.danger,
-          borderColor: t.colors.danger,
-          textColor: t.colors.accentForeground
-        },
-        "subtle:accent": {
-          bg: t.colors.accentSubtle,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent
-        },
-        "subtle:danger": {
-          bg: t.colors.dangerSubtle,
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger
-        }
-      },
+      tones: kinds.tones,
+      compound: kinds.compound,
       states: {
         open: {
           bg: t.colors.selected,
@@ -16557,6 +16574,7 @@ function standardFocusRing(t) {
 }
 function buildNeutralButtonSkin(t) {
   const focusRing = standardFocusRing(t);
+  const kinds = neutralButtonKinds(t);
   return {
     root: {
       base: {
@@ -16581,90 +16599,10 @@ function buildNeutralButtonSkin(t) {
           bg: t.colors.selected
         }
       },
-      variants: {
-        default: {
-          bg: t.colors.raised,
-          borderColor: t.colors.border,
-          textColor: t.colors.foreground
-        },
-        solid: {
-          bg: t.colors.solid,
-          borderColor: t.colors.solid,
-          textColor: t.colors.solidForeground,
-          hover: {
-            opacity: t.opacity.hover
-          }
-        },
-        outline: {
-          bg: t.colors.transparent,
-          borderColor: t.colors.borderStrong,
-          textColor: t.colors.foreground,
-          hover: {
-            bg: t.colors.hover
-          }
-        },
-        subtle: {
-          bg: t.colors.surface,
-          borderColor: t.colors.border,
-          textColor: t.colors.muted,
-          hover: {
-            bg: t.colors.hover,
-            textColor: t.colors.foreground
-          }
-        },
-        ghost: {
-          bg: t.colors.transparent,
-          borderWidth: t.stroke.none,
-          borderColor: t.colors.transparent,
-          textColor: t.colors.muted,
-          hover: {
-            bg: t.colors.hover,
-            textColor: t.colors.foreground
-          }
-        },
-        danger: {
-          bg: t.colors.dangerSubtle,
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger,
-          hover: {
-            bg: t.colors.hover
-          }
-        }
-      },
-      tones: {
-        neutral: {},
-        accent: {
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent
-        },
-        info: {
-          borderColor: t.colors.info,
-          textColor: t.colors.info
-        },
-        success: {
-          borderColor: t.colors.success,
-          textColor: t.colors.success
-        },
-        warning: {
-          borderColor: t.colors.warning,
-          textColor: t.colors.warning
-        },
-        danger: {
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger
-        }
-      },
+      variants: kinds.variants,
+      tones: kinds.tones,
       compound: {
-        "solid:accent": {
-          bg: t.colors.accent,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accentForeground
-        },
-        "solid:danger": {
-          bg: t.colors.danger,
-          borderColor: t.colors.danger,
-          textColor: t.colors.accentForeground
-        },
+        ...kinds.compound,
         "solid:success": {
           bg: t.colors.success,
           borderColor: t.colors.success,
@@ -16674,56 +16612,9 @@ function buildNeutralButtonSkin(t) {
           bg: t.colors.warning,
           borderColor: t.colors.warning,
           textColor: t.colors.accentForeground
-        },
-        "subtle:accent": {
-          bg: t.colors.accentSubtle,
-          borderColor: t.colors.accent,
-          textColor: t.colors.accent
-        },
-        "subtle:danger": {
-          bg: t.colors.dangerSubtle,
-          borderColor: t.colors.danger,
-          textColor: t.colors.danger
         }
       },
-      densities: {
-        compact: {
-          height: t.density.compact.hitH,
-          padding: { x: t.density.compact.insetX },
-          gap: t.space.s4
-        },
-        regular: {
-          height: t.density.regular.hitH,
-          padding: { x: t.density.regular.insetX },
-          gap: t.space.s6
-        }
-      },
-      sizes: {
-        xs: {
-          height: t.control.xsH,
-          padding: { x: t.space.s8 },
-          gap: t.space.s4,
-          textSize: t.fontSize.xs
-        },
-        sm: {
-          height: t.control.smH,
-          padding: { x: t.space.s10 },
-          gap: t.space.s5,
-          textSize: t.fontSize.xs
-        },
-        md: {
-          height: t.control.mdH,
-          padding: { x: t.space.s12 },
-          gap: t.space.s6,
-          textSize: t.fontSize.sm
-        },
-        lg: {
-          height: t.control.lgH,
-          padding: { x: t.space.s16 },
-          gap: t.space.s8,
-          textSize: t.fontSize.md
-        }
-      },
+      ...neutralButtonSizes(t),
       states: {
         "icon-only": {
           width: t.density.regular.hitH,
@@ -71366,6 +71257,8 @@ var ART = {
   sky: "mods/simian-space/sky.svg",
   galaxy: "mods/simian-space/galaxy.webp",
   system: "mods/simian-space/system.png",
+  /** The glow and the rays of a sun on the map: a mask that takes the color of its machine. */
+  starGlow: "mods/simian-space/star-glow.svg",
   orbit: "mods/simian-space/orbit.svg",
   orbitDashed: "mods/simian-space/orbit-dashed.svg",
   galaxyVariants: [

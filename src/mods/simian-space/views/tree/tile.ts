@@ -50,6 +50,13 @@ export function title(node: Branch): string {
   return planetCardPresentation(node.value).heading;
 }
 
+/** Where the camera stands, read once for a whole drawing. */
+export interface Lens {
+  readonly x: number;
+  readonly y: number;
+  readonly zoom: number;
+}
+
 interface Actions {
   moving: boolean;
   radial: boolean;
@@ -63,12 +70,13 @@ interface Actions {
 
 export function tile(
   p: SpatialProps,
+  lens: Lens,
   node: Branch,
   selected: boolean,
   actions: Actions,
 ): NativeElement {
   const { camera, t } = p;
-  const z = camera.zoom;
+  const z = lens.zoom;
   const name = title(node);
   const action =
     node.kind === 'machine'
@@ -81,8 +89,8 @@ export function tile(
   const root = div()
     .id(node.key)
     .absolute()
-    .left(Math.round(camera.x + z * node.x))
-    .top(Math.round(camera.y + z * (node.center - node.h / 2)))
+    .left(Math.round(lens.x + z * node.x))
+    .top(Math.round(lens.y + z * (node.center - node.h / 2)))
     .w(Math.round(node.w * z))
     .h(Math.round(node.h * z))
     .overflow_hidden()
@@ -153,8 +161,8 @@ export function tile(
 }
 
 // Reserve the same space before hover, so neither labels nor hit targets shift.
-function viewSlot(p: SpatialProps, node: Branch, actions: Actions) {
-  const labeled = p.camera.zoom >= 1;
+function viewSlot(p: SpatialProps, node: Branch, z: number, actions: Actions) {
+  const labeled = z >= 1;
   const vertical = labeled && node.kind === 'system';
   const width = vertical ? 32 : labeled ? 46 : VIEW_SLOT_W;
   const height = vertical ? 30 : 24;
@@ -293,11 +301,11 @@ function parentCard(
   const sideView = folded && compact;
   // On a small card the words take the place of the button until the card is pointed at.
   if (!(machine || sideView || (compact && !actions.hovered)))
-    header.child(viewSlot(p, node, actions));
+    header.child(viewSlot(p, node, z, actions));
   stack.child(header);
   if (folded) stack.child(preview(p, node, z, sideView ? 24 : 0));
   label.child(stack);
-  if (sideView) label.child(viewSlot(p, node, actions));
+  if (sideView) label.child(viewSlot(p, node, z, actions));
   const foldWords = `${node.children.length ? 'Collapse' : 'Expand'} ${name}`;
   if (node.count)
     label.child(
@@ -490,7 +498,7 @@ function planet(
         ),
     );
   if (z >= 0.8) {
-    header.child(viewSlot(p, node, actions));
+    header.child(viewSlot(p, node, z, actions));
     const opening = p.terminalAction(body);
     const available = opening.available && !lastKnown;
     const hint = lastKnown ? 'Machine unavailable' : actionTooltip(opening);
@@ -588,7 +596,7 @@ function planet(
     }
   }
   content.child(info);
-  if (isViewBeside) content.child(viewSlot(p, node, actions));
+  if (isViewBeside) content.child(viewSlot(p, node, z, actions));
   if (helpers.length) {
     content.child(
       moonLine(

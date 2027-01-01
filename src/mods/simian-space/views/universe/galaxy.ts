@@ -10,7 +10,11 @@ import { iconWord } from '../../ui/icon-word.ts';
 import { ICON_SIZE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { universeScene } from './layout.ts';
 import { renderMachineCard } from './parts/machine-card.ts';
-import { renderRemoteHelpersCard, renderSystemSummaryCard } from './parts/system-card.ts';
+import {
+  renderRemoteHelpersCard,
+  renderSystemSummaryCard,
+  systemNameLines,
+} from './parts/system-card.ts';
 import type { UniverseCanvasProps } from './types.ts';
 
 /** Renders the Universe overview scale showing one galaxy card per reported machine. */
@@ -33,7 +37,8 @@ export function renderGalaxyScale(props: UniverseCanvasProps): NativeElement {
   }
   const systems = index.systemsByMachine.get(machine.id) ?? [];
   const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
-  const cards = systems.map((sys) => renderSystemSummaryCard(props, sys));
+  const nameLines = systemNameLines(systems);
+  const cards = systems.map((sys) => renderSystemSummaryCard(props, sys, nameLines));
   if (remoteHelpers.length > 0) {
     cards.push(renderRemoteHelpersCard(props, remoteHelpers));
   }

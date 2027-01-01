@@ -1,9 +1,13 @@
 import { isRecord } from '../guards.ts';
 
-interface IssueCheck {
+export interface IssueCheck {
   name: string;
   status: string;
-  outcome: 'failed' | 'passed' | 'pending' | 'unknown';
+  /**
+   * `action`: GitHub says that it requires action. `waiting`: it waits for a deployment rule, which
+   * can be an approval; GitHub does not tell which.
+   */
+  outcome: 'failed' | 'action' | 'waiting' | 'passed' | 'pending' | 'unknown';
 }
 
 export interface IssueDetail {
@@ -11,7 +15,14 @@ export interface IssueDetail {
   state: string;
   body: string;
   labels: string[];
-  pulls: { number: number; title: string; state: string; checks: IssueCheck[]; failures: number }[];
+  pulls: {
+    number: number;
+    title: string;
+    state: string;
+    checks: IssueCheck[];
+    failures: number;
+    actions: number;
+  }[];
   comments: { author: string; body: string; date: string }[];
   partial: boolean;
 }
@@ -22,6 +33,9 @@ export type IssueReading = {
   repository: string;
   number: number;
 } & ({ kind: 'loading' | 'failed' } | { kind: 'ready'; detail: IssueDetail });
+
+/** How many checks of a pull request are read; with fewer than that, none is missing. */
+export const CHECKS_READ = 8;
 
 export function parseIssue(raw: unknown): IssueDetail {
   const data = isRecord(raw) && isRecord(raw.data) ? raw.data : null;
@@ -69,12 +83,15 @@ export function parseIssue(raw: unknown): IssueDetail {
     const summary = issueCheck('Overall checks', isRecord(rollup) ? rollup.state : null);
     if (
       !checks.length ||
-      (summary.outcome === 'failed' && !checks.some((c) => c.outcome === 'failed'))
+      (summary.outcome === 'failed' &&
+        !checks.some((c) => c.outcome === 'failed') &&
+        !(checks.length < CHECKS_READ && checks.some((c) => c.outcome === 'action')))
     )
       checks.push(summary);
-    checks.sort((a, b) => Number(b.outcome === 'failed') - Number(a.outcome === 'failed'));
+    checks.sort((a, b) => rank(a) - rank(b));
     const failures = checks.filter((c) => c.outcome === 'failed').length;
-    return [{ number: pr.number, title: pr.title, state: pr.state, checks, failures }];
+    const actions = checks.filter((c) => c.outcome === 'action').length;
+    return [{ number: pr.number, title: pr.title, state: pr.state, checks, failures, actions }];
   });
   return {
     title: issue.title,
@@ -149,6 +166,22 @@ export function issueMarkdown(raw: string): string {
     .replace(/^\n+|\n+$/g, '');
 }
 
+/** GitHub's own word for the state of a check, but for the two plain ones: "Passed" and "Failed". */
+export function checkWord(status: string): string {
+  if (status === 'SUCCESS') return 'Passed';
+  if (status === 'FAILURE') return 'Failed';
+  return status.charAt(0) + status.slice(1).toLowerCase().replaceAll('_', ' ');
+}
+
+/** The exact state, and what it can mean where the word does not say it; short lines, as a tooltip does not wrap. */
+export function checkTip({ name, status }: IssueCheck): string {
+  const tip = `${name} · ${status}`;
+  if (status === 'WAITING')
+    return `${tip}\nWaits for a deployment rule:\nan approval, a timer, or another service`;
+  if (status === 'ACTION_REQUIRED') return `${tip}\nSomebody must act.\nGitHub does not say who.`;
+  return tip;
+}
+
 function protectCode(text: string) {
   return text.replace(/!(?=\[)/g, '!\u2060');
 }
@@ -159,16 +192,35 @@ function nodes(connection: unknown): Record<string, unknown>[] {
     : [];
 }
 
+const OUTCOMES: ReadonlyMap<string, IssueCheck['outcome']> = new Map([
+  ['FAILURE', 'failed'],
+  ['ERROR', 'failed'],
+  ['TIMED_OUT', 'failed'],
+  ['STARTUP_FAILURE', 'failed'],
+  ['ACTION_REQUIRED', 'action'],
+  ['WAITING', 'waiting'],
+  ['SUCCESS', 'passed'],
+  ['PENDING', 'pending'],
+  ['QUEUED', 'pending'],
+  ['IN_PROGRESS', 'pending'],
+  ['REQUESTED', 'pending'],
+  ['EXPECTED', 'unknown'],
+  ['NEUTRAL', 'unknown'],
+  ['SKIPPED', 'unknown'],
+  ['CANCELLED', 'unknown'],
+  ['STALE', 'unknown'],
+]);
+
 function issueCheck(name: string, raw: unknown): IssueCheck {
   const status = typeof raw === 'string' ? raw.toUpperCase() : '';
-  if (['FAILURE', 'ERROR', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE'].includes(status))
-    return { name, status, outcome: 'failed' };
-  if (status === 'SUCCESS') return { name, status, outcome: 'passed' };
-  if (['PENDING', 'QUEUED', 'IN_PROGRESS', 'REQUESTED', 'WAITING'].includes(status))
-    return { name, status, outcome: 'pending' };
-  return {
-    name,
-    status: ['NEUTRAL', 'SKIPPED', 'CANCELLED', 'STALE'].includes(status) ? status : 'Unknown',
-    outcome: 'unknown',
-  };
+  const outcome = OUTCOMES.get(status);
+  return outcome === undefined
+    ? { name, status: 'Unknown', outcome: 'unknown' }
+    : { name, status, outcome };
+}
+
+/** The failed checks come first, then those that need or may need somebody. */
+function rank({ outcome }: IssueCheck): number {
+  const at = ['failed', 'action', 'waiting'].indexOf(outcome);
+  return at < 0 ? 3 : at;
 }

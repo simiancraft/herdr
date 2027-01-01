@@ -14,7 +14,7 @@ import { formatConnection, formatMachineWorkingValue } from '../../model/format/
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { charsPerLine } from '../../model/format/lines.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
-import { rateLine, rateWords, usageSummary, usageText } from '../../model/format/usage.ts';
+import { rateWords, usageSummary, usageText } from '../../model/format/usage.ts';
 import { wayInto } from '../../model/nav/way-in.ts';
 import { STATUS_PRESENTATION } from '../../model/presentation.ts';
 import type { Body } from '../../model/types.ts';
@@ -210,9 +210,9 @@ export function detail(p: SpatialProps, source: Site['source'], chars?: number):
 }
 
 /** What does not fit on the card, such as the share from the cache, is in the tooltip. */
-function agentUsage(body: Body, chars = Number.POSITIVE_INFINITY): DetailLine {
-  const { context, tip } = usageText(body);
-  return { text: `${context}\n${rateLine(body, chars)}`, tip };
+function agentUsage(body: Body, chars?: number): DetailLine {
+  const { context, line, tip } = usageText(body, chars);
+  return { text: `${context}\n${line}`, tip };
 }
 
 function machineRates(p: SpatialProps, machineId: string, chars?: number): DetailLine {

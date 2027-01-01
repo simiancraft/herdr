@@ -20,6 +20,7 @@ import { detail, inspect } from './inspection.ts';
 import { AtlasPositions, homeOf, keyFor, type Point, type Site } from './positions.ts';
 import { fitProfile, placeAtFit, project } from './projection.ts';
 import { alpha, Galaxies } from './spiral.ts';
+import { type SunSize, sunStar } from './sun.ts';
 import { domains, TerritoryPaths } from './territory.ts';
 import { traffic } from './traffic.ts';
 
@@ -36,6 +37,10 @@ export interface Mark extends Point {
   /** The system or machine that the camera frames for this place. */
   home: Site;
   radius: number;
+  /** From its middle to where names and buttons may begin. */
+  reach: number;
+  /** Given for the sun of a system. */
+  sun: SunSize | null;
   color: Color;
 }
 
@@ -206,7 +211,7 @@ export class AtlasView {
       if ('role' in source && source.status === 'error' && !isHostUnavailable(source, p.index))
         failures.add(m.site.key);
       if (!visible(p, m, m.radius)) continue;
-      const r = Math.max(8, m.radius);
+      const r = m.reach;
       (m.site.target.kind === 'body' ? moving : occupied).push({
         x: m.x,
         y: m.y - r,
@@ -215,15 +220,15 @@ export class AtlasView {
       });
     }
     const worlds: NativeElement[] = [];
-    // No name may cover a disc that calls; the button finds its place without them.
+    // No name may cover a disc that calls; the button finds its place without those that move.
     const discs: Box[] = [];
     for (const mark of marks.values()) {
-      const { site, radius, color } = mark;
+      const { site, radius, color, sun } = mark;
       if (!visible(p, mark, radius)) continue;
       const { source } = site;
       const selected = site.key === selectedKey;
       const size = radius * 2;
-      const hit = Math.max(16, size);
+      const hit = sun ? sun.ring : Math.max(16, size);
       mark.tooltip =
         this.hints.get(site.key) ??
         ('role' in source
@@ -239,14 +244,15 @@ export class AtlasView {
         .hover((s) => s.bg(t.hoverBg));
       if ('displayName' in source) {
         box.child(this.galaxies.draw(source.id, color, size, t.text));
-      } else if ('planetIds' in source) box.child(star(mark, t.text));
-      else if (size >= 14) box.child(p.planet(source, size));
-      else
+      } else if (sun) box.children(sunStar(sun, color, t.text));
+      else if ('role' in source)
         box.child(
-          div()
-            .size(size)
-            .rounded_full()
-            .bg(source.status === 'blocked' ? t.blocked : color),
+          size >= 14
+            ? p.planet(source, size)
+            : div()
+                .size(size)
+                .rounded_full()
+                .bg(source.status === 'blocked' ? t.blocked : color),
         );
       if (selected || mark.hoveredEndpoint)
         box.child(
@@ -254,14 +260,20 @@ export class AtlasView {
         );
       const urgent = attention.has(site.key);
       const failed = failures.has(site.key);
-      const sign = signAt(p, source, size, urgent, failed);
+      const sign = signAt(p, source, sun ? 3 * LEAST_SIGN_ROOM : size, urgent, failed);
       if (sign) {
-        const offset = Math.round((hit - size) / 2 + size * 0.146 - sign.side * 0.9);
+        // Beside the bright middle of a sun, and over the edge of anything else.
+        const corner = sun
+          ? ((sun.core + sign.side) / 2 + RULE.strong) * Math.SQRT1_2
+          : size * 0.354 + sign.side * 0.4;
+        const offset = Math.round((hit - sign.side) / 2 - corner);
         box.child(sign.mark.absolute().right(offset).top(offset));
+        if (sun) mark.reach = Math.ceil(corner + sign.side / 2);
+        // That of a sun stands still, so the names of machines keep clear of it as well.
         if (sign.calls)
-          discs.push({
-            x: mark.x + size * 0.354 + sign.side * 0.4,
-            y: mark.y - size * 0.354 - sign.side * 0.9,
+          (sun ? occupied : discs).push({
+            x: mark.x + corner,
+            y: mark.y - corner - sign.side / 2,
             w: sign.side,
             h: sign.side,
           });
@@ -286,7 +298,9 @@ export class AtlasView {
                 : m.site.target.kind === 'system'
                   ? 4
                   : 5;
-    candidates.sort((a, b) => priority(a) - priority(b));
+    const order = new Map<Mark, number>();
+    for (const mark of candidates) order.set(mark, priority(mark));
+    candidates.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     let doorAt: Box | null = null;
     const settleMoving = () => {
       // The names of the machines stand by now, and every other name makes room for the button.
@@ -327,7 +341,7 @@ export class AtlasView {
       );
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
-      const near = Math.max(radius, 8) + (machine ? 3 : 6);
+      const near = mark.reach + (machine ? 3 : 6);
       // The button beside the chosen sun is a little taller than the sun; the name clears both.
       const gap = selected && doorAt ? Math.max(near, DOOR_SIDE / 2 + 3) : near;
       // Try the nearest positions first. Only search additional rows when crowded.
@@ -380,7 +394,7 @@ export class AtlasView {
 /** Room for `12 systems · 10 need you` under the name of a machine. */
 const MACHINE_NAME_W = 172;
 
-/** Below this much room beside a planet or a sun, a sign is its color alone. */
+/** Below this much room beside a planet, a sign is its color alone. */
 const LEAST_SIGN_ROOM = 9;
 
 /**
@@ -499,9 +513,11 @@ interface ButtonPlace {
 }
 
 function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string, place: ButtonPlace = {}) {
-  const { left = mark.x - side / 2, top = mark.y - side / 2, height = side, suns } = place;
+  const { left = mark.x - side / 2, top = mark.y - side / 2, height, suns } = place;
   const elId = id + mark.site.key;
-  const el = div().absolute().left(left).top(top).w(side).h(height).id(elId).cursor_pointer();
+  const el = div().absolute().left(left).top(top).id(elId).cursor_pointer();
+  if (height === undefined) el.size(side);
+  else el.w(side).h(height);
   // A message that passes below this shows its text now, and a press means what shows its text.
   if (p.hoveredMessage) return el;
   if (place.hint !== false) el.tooltip(mark.tooltip ?? mark.site.name);
@@ -526,26 +542,6 @@ function buttonAt(p: SpatialProps, mark: Mark, side: number, id: string, place: 
       },
     },
   );
-}
-
-function star({ radius, color }: Mark, light: Color) {
-  const core = Math.max(4, radius * 0.86);
-  return div()
-    .relative()
-    .size(radius * 2)
-    .rounded_full()
-    .bg(alpha(color, '38'))
-    .border(RULE.hairline)
-    .border_color(alpha(color, '88'))
-    .child(
-      div()
-        .absolute()
-        .left(radius - core / 2 - RULE.hairline)
-        .top(radius - core / 2 - RULE.hairline)
-        .size(core)
-        .rounded_full()
-        .bg(light),
-    );
 }
 
 function label(

@@ -32,7 +32,7 @@ import type {
   FocusTarget,
 } from '../model/focus/types.ts';
 import { INSPECTOR_W } from '../model/geometry.ts';
-import { shellModePresentation } from '../model/mode.ts';
+import { drawnScan, shellModePresentation } from '../model/mode.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
 import { cameraFields, canNavigateBack } from '../model/nav/state.ts';
 import { activeFactory } from '../model/select/selection.ts';
@@ -69,6 +69,8 @@ interface PagePartFocus {
 
 export interface FocusControllerDeps {
   agentsView?: AgentRosterView;
+  /** The Universe draws its map, not its cards. */
+  onMap?: () => boolean;
   getNav: () => NavState;
   setNav: (next: NavState) => void;
   getOverlayId: () => string | null;
@@ -279,7 +281,9 @@ export class FocusController {
         INSPECTOR_W,
         cam.tab === 'universe' || (cam.tab === 'tree' && inspectorOpen),
       );
-    const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode);
+    const modePresentation =
+      precomputed?.modePresentation ??
+      shellModePresentation(snapshot.mode, this.deps.onMap?.() ? 'map' : cam.scale);
     return buildFocusPath({
       agentsView: this.deps.agentsView,
       nowMs: Date.now(),
@@ -287,7 +291,7 @@ export class FocusController {
       index,
       tab: cam.tab,
       scale: cam.scale,
-      scan: nav.scan,
+      scan: drawnScan(modePresentation, nav.scan),
       machineId: cam.machineId,
       systemId: cam.systemId,
       planetId: cam.planetId,
