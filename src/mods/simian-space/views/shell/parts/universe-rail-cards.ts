@@ -4,19 +4,22 @@ import type { factoryHome } from '../../../model/factory/activity.ts';
 
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
+import { type Color, div, svg } from 'gpui-kit';
 import { ICONS } from '../../../model/assets.ts';
-import { bodyLabel, formatRoleHeading, formatSoftwareLine } from '../../../model/format/agent.ts';
+import { formatRoleHeading, formatSoftwareLine } from '../../../model/format/agent.ts';
 import { DOORS } from '../../../model/nav/way-in.ts';
+import { ROLE_ICON, STATUS_PRESENTATION } from '../../../model/presentation.ts';
 import type { resolveColdStartSystem } from '../../../model/select/selection.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import type { Body, UniverseScale } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
+import { iconDisc } from '../../../ui/icon-disc.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { panel } from '../../../ui/panel.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
-import { SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { CONTROL, ICON_SIZE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { ShellHandlers } from '../types.ts';
 
 /** Renders the clickable cold-start shortcut card for the active or default system. */
@@ -131,7 +134,9 @@ function renderPlanetPeerCard(
           .font_semibold()
           .text_color(t.text)
           .truncate()
-          .child(bodyLabel(activePlanet)),
+          .child(
+            iconWord({ ...ROLE_ICON[activePlanet.role], word: activePlanet.label, color: t.text }),
+          ),
       )
       .child(
         div()
@@ -180,30 +185,63 @@ function renderUniverseLegendCard(t: UiTokens, hasUnknownStatus: boolean): Nativ
     padding: 'md',
     gap: 'snug',
     headerZone: sectionEyebrow(t, 'Legend & Signals'),
-    itemZones: [...legendRows(t, hasUnknownStatus), separator(t)],
+    itemZones: [renderLegendSummary(t, hasUnknownStatus), separator(t)],
     footerZone: div()
       .text_size(TEXT_SIZE.compact)
       .text_color(t.textDim)
       .child('Click to inspect or double-click to go closer.'),
   });
 }
+
+/** The widest sign of the legend; the others get a margin, so that all words start in one line. */
+const LEGEND_SIGN_W = 16;
+
+/** One sign as the map draws it, and its word in the same color. */
+function legendRow(sign: NativeElement, word: string, color: Color): NativeElement {
+  return h_flex()
+    .items_center()
+    .gap(SPACE.s6)
+    .text_size(TEXT_SIZE.body)
+    .text_color(color)
+    .child(sign)
+    .child(word);
+}
+
 function legendRows(t: UiTokens, hasUnknownStatus: boolean) {
+  const ink = t.onAccent;
+  const line = (icon: string, color: Color) =>
+    svg(icon).size(ICON_SIZE.sm).mx(SPACE.s1).flex_none().text_color(color);
   const legendItems: NativeElement[] = [
-    div().text_size(TEXT_SIZE.body).text_color(t.working).child('◈ Working'),
-    div().text_size(TEXT_SIZE.body).text_color(t.blocked).child('! Waiting for you'),
-    div().text_size(TEXT_SIZE.body).text_color(t.done).child('● Finished · unseen result'),
+    legendRow(
+      iconDisc({ icon: ICONS.attention, side: LEGEND_SIGN_W, fill: t.attentionBeacon, ink }),
+      STATUS_PRESENTATION.blocked.label,
+      t.attentionBeacon,
+    ),
+    legendRow(
+      iconDisc({ icon: ICONS.failed, side: LEGEND_SIGN_W, fill: t.cardFlag, ink }),
+      'Failed',
+      t.cardFlag,
+    ),
+    legendRow(line(ICONS.working, t.working), STATUS_PRESENTATION.working.label, t.working),
+    legendRow(
+      iconDisc({ icon: ICONS.finished, side: CONTROL.alertBadgeSmSize, fill: t.done, ink }).mx(
+        SPACE.s1,
+      ),
+      'Finished · unseen',
+      t.done,
+    ),
+    legendRow(line(ICONS.idle, t.idle), STATUS_PRESENTATION.idle.label, t.idle),
   ];
   if (hasUnknownStatus) {
-    legendItems.push(
-      div().text_size(TEXT_SIZE.body).text_color(t.textDim).child('? Unknown status'),
-    );
+    legendItems.push(legendRow(div().w(LEGEND_SIGN_W), 'No sign · status unknown', t.textDim));
   }
   legendItems.push(
+    legendRow(line(ICONS.moon, t.textDim), 'Moon · child agent', t.textDim),
     div()
       .text_size(TEXT_SIZE.body)
       .text_color(t.textDim)
       .child(
-        '☾ Moon · child agent\nColor · provider / model\nClouds · context used\nPlanet and moon speed · token use\nDashed orbit · rate unknown',
+        'Color · provider / model\nClouds · context used\nPlanet and moon speed · token use\nDashed orbit · rate unknown',
       ),
   );
   return legendItems;

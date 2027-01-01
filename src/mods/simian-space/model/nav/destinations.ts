@@ -78,7 +78,7 @@ export function destinationShortcutKey(index: number): string {
 
 /** Formats the rail tooltip and keyboard focus hint for one destination. */
 export function destinationHint(spec: NavDestinationSpec, index: number): string {
-  return `${spec.summary} (${destinationShortcutKey(index)})`;
+  return `${spec.summary} · Key ${destinationShortcutKey(index)}`;
 }
 
 /** Computes the 2D grid coordinate of a destination for the rail focus stop. */

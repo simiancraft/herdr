@@ -69,6 +69,9 @@ const { applyKeyboardFocusMark } = (await import(
     ariaRole?: string,
   ) => E;
 };
+const { iconDisc } = (await import(
+  '../../../../src/mods/simian-space/ui/icon-disc.ts'
+)) as unknown as { iconDisc: OptionsOnlyFn };
 const { iconWord } = (await import(
   '../../../../src/mods/simian-space/ui/icon-word.ts'
 )) as unknown as { iconWord: OptionsOnlyFn };
@@ -867,6 +870,29 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
         label: 'focused list item',
         render: (tokens) =>
           applyKeyboardFocusMark(div().child('Focused list row'), tokens, true, 'list_item'),
+      },
+    ],
+  },
+  {
+    file: 'ui/icon-disc.ts',
+    tier: 'ui',
+    name: 'iconDisc',
+    variants: [
+      {
+        label: 'needs a person',
+        render: (tokens) =>
+          iconDisc({
+            icon: ICONS.attention,
+            side: 22,
+            fill: tokens.blocked,
+            ink: tokens.canvasBg,
+            spoken: 'Needs you',
+          }),
+      },
+      {
+        label: 'smallest, a result nobody has seen',
+        render: (tokens) =>
+          iconDisc({ icon: ICONS.finished, side: 14, fill: tokens.done, ink: tokens.canvasBg }),
       },
     ],
   },

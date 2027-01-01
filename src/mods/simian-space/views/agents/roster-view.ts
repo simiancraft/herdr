@@ -13,7 +13,7 @@ import {
   type AgentOrder as Order,
   orderKeys,
 } from '../../model/focus/roster-controls.ts';
-import { bodyLabel } from '../../model/format/agent.ts';
+import { bodyWords } from '../../model/format/agent.ts';
 import { formatClock } from '../../model/format/time.ts';
 import { contextShare, totalRate } from '../../model/format/usage.ts';
 import { type HeldOrder, keepPlaces, outOfDate } from '../../model/held-order.ts';
@@ -268,7 +268,7 @@ export class AgentRosterView {
     }
     this.held = held;
     for (const body of bodies)
-      this.lastKnown.set(body.id, { name: bodyLabel(body), rootPlanetId: body.rootPlanetId });
+      this.lastKnown.set(body.id, { name: bodyWords(body), rootPlanetId: body.rootPlanetId });
     return held;
   }
   /** What sorting now would give; pending while no agent has a value to sort by. */

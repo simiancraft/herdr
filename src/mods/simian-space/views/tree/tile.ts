@@ -1,5 +1,5 @@
 import { h_flex, v_flex } from 'gpui-base';
-import { type Context, div, image, type NativeElement } from 'gpui-kit';
+import { type Context, div, image, type NativeElement, svg } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { moonLine } from '../../bodies/moon-line.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
@@ -14,17 +14,19 @@ import {
   planetCardPresentation,
 } from '../../model/format/agent.ts';
 import {
-  formatAttentionBadge,
+  attentionWords,
   formatConnection,
   formatSystemActivityLine,
 } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { formatShortAge } from '../../model/format/time.ts';
 import { contextShare, usageText } from '../../model/format/usage.ts';
-import { STATUS_PRESENTATION } from '../../model/presentation.ts';
+import { ROLE_ICON, STATUS_PRESENTATION } from '../../model/presentation.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
 import { contextBand } from '../../model/select/scan.ts';
+import type { AgentStatus } from '../../model/types.ts';
 import { button } from '../../ui/button.ts';
+import { iconWord } from '../../ui/icon-word.ts';
 import { segmentedProgress } from '../../ui/progress.ts';
 import { HEADING_FONT, RULE, SPACE, TEXT_SIZE, toneColor } from '../../ui/tokens.ts';
 import type { Branch } from './branches.ts';
@@ -106,25 +108,30 @@ export function tile(
             node.value.id,
           );
     if (node.kind === 'body' && z > 0.18) root.child(p.planet(node.value, Math.round(42 * z)));
-    const prefix = alert ? '! ' : failed ? '× ' : '';
+    const sign = alert ? ICONS.attention : failed ? ICONS.failed : null;
+    const color = alert ? t.attentionBeacon : failed ? t.error : t.text;
     const font = Math.min(12, Math.max(9, (node.w * z) / (node.kind === 'body' ? 12.6 : 12.2)));
     const chars = Math.max(
       1,
-      Math.floor((node.w * z - (node.kind === 'body' ? 42 * z : 0) - 5) / (font * 0.64)),
+      Math.floor(
+        (node.w * z - (node.kind === 'body' ? 42 * z : 0) - 5 - (sign ? font + SPACE.s2 : 0)) /
+          (font * 0.64),
+      ),
     );
-    const caption = prefix + name;
     return root
       .tooltip(name)
       .flex()
       .items_center()
       .justify_center()
       .text_size(font)
-      .text_color(alert ? t.attentionBeacon : failed ? t.error : t.text)
       .child(
-        div()
-          .min_w(0)
-          .truncate()
-          .child(caption.length <= chars ? caption : `${caption.slice(0, chars - 1)}…`),
+        iconWord({
+          icon: sign,
+          word: name.length <= chars ? name : `${name.slice(0, chars - 1)}…`,
+          color,
+          size: Math.round(font),
+          gap: SPACE.s2,
+        }),
       );
   }
   if (node.kind === 'body') planet(root, p, node, z, name, actions);
@@ -169,7 +176,9 @@ function parentCard(
   const count = node.value.attentionCount;
   const failed =
     (machine ? index.attention.byMachine : index.attention.bySystem).get(node.value.id) ?? 0;
-  const warning = formatAttentionBadge(count, false, { compact: true, failed });
+  const warning = attentionWords(count, false, { compact: true, failed });
+  const words = attentionWords(count, false, { failed })?.text;
+  const warningColor = count ? t.attentionBeacon : t.error;
   const source = machine
     ? (ART.galaxyVariants[
         (p.machineSlots?.get(node.value.id) ??
@@ -188,7 +197,7 @@ function parentCard(
         bodyCount: node.count + node.value.moonCount,
         machineConnection: index.machineById.get(node.value.machineId)?.connection ?? 'unknown',
       });
-  root.tooltip([name, counts, detail, warning].filter(Boolean).join('\n'));
+  root.tooltip([name, counts, detail, words].filter(Boolean).join('\n'));
   const folded = !machine && node.count > 0 && !node.children.length;
   const label = h_flex().size_full().items_center();
   const stack = v_flex().flex_1().min_w(SPACE.s0).justify_center();
@@ -202,29 +211,60 @@ function parentCard(
       .truncate()
       .text_size(Math.max(TEXT_SIZE.tiny, (machine ? TEXT_SIZE.lead : TEXT_SIZE.body) * z))
       .line_height(`${line}px`)
-      .child(folded && compact && warning ? `${warning} ${name}` : name),
+      .child(
+        folded && compact && warning
+          ? iconWord({
+              icon: warning.icon,
+              word: `${warning.text} ${name}`,
+              color: t.text,
+              size: iconAt(TEXT_SIZE.body * z),
+              gap: SPACE.s2,
+            })
+          : name,
+      ),
   );
-  if (!(compact || folded))
-    text.child(
-      div()
-        .truncate()
-        .text_color(t.textMuted)
-        .text_size(TEXT_SIZE.caption * z)
-        .line_height(`${line}px`)
-        .child(
-          machine
-            ? counts
-            : `${formatCountNoun(node.count, 'planet', 'planets')} · ☾ ${node.value.moonCount}`,
-        ),
-    );
+  if (!(compact || folded)) {
+    const row = h_flex()
+      .min_w(SPACE.s0)
+      .gap(SPACE.s4)
+      .text_color(t.textMuted)
+      .text_size(TEXT_SIZE.caption * z)
+      .line_height(`${line}px`)
+      .child(
+        div()
+          .truncate()
+          .child(machine ? counts : `${formatCountNoun(node.count, 'planet', 'planets')} ·`),
+      );
+    if (!machine)
+      row.child(
+        iconWord({
+          ...ROLE_ICON.moon,
+          word: String(node.value.moonCount),
+          color: t.textMuted,
+          size: iconAt(TEXT_SIZE.caption * z),
+          gap: SPACE.s2,
+        }).flex_none(),
+      );
+    text.child(row);
+  }
   if (!(folded && compact))
     text.child(
       div()
         .truncate()
-        .text_color(count ? t.attentionBeacon : failed ? t.error : t.textMuted)
+        .text_color(t.textMuted)
         .text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.caption * z))
         .line_height(`${line}px`)
-        .child(warning ?? detail),
+        .child(
+          warning
+            ? iconWord({
+                icon: warning.icon,
+                word: warning.text,
+                color: warningColor,
+                size: iconAt(TEXT_SIZE.caption * z),
+                gap: SPACE.s2,
+              })
+            : detail,
+        ),
     );
   header
     .child(
@@ -280,13 +320,7 @@ function preview(p: SpatialProps, node: Branch, z: number, reserved: number) {
         .tooltip(label)
         .accessibility_label(label)
         .child(p.planet(body, Math.min(side, Math.round(15 * z))))
-        .child(
-          div()
-            .text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.mini * z))
-            .line_height(`${Math.max(8, 11 * z)}px`)
-            .text_color(toneColor(p.t, status.tone))
-            .child(status.glyph),
-        ),
+        .child(smallState(p, status, Math.min(side, Math.max(8, 11 * z)))),
     );
   }
   if (peers.length > 8)
@@ -296,6 +330,27 @@ function preview(p: SpatialProps, node: Branch, z: number, reserved: number) {
         .child(`+${peers.length - 8}`),
     );
   return row;
+}
+
+/** The icon beside a text of this size: as high as its letters, and never too small to read. */
+function iconAt(font: number): number {
+  return Math.max(10, Math.round(font * 1.15));
+}
+
+/** The state under a small planet: its icon, or its color alone where no icon can be read. */
+function smallState(
+  { t }: SpatialProps,
+  status: (typeof STATUS_PRESENTATION)[AgentStatus],
+  room: number,
+): NativeElement {
+  const color = toneColor(t, status.tone);
+  const box = div().h(room).flex().items_center();
+  if (status.icon === null) return box;
+  return box.child(
+    room < 9
+      ? div().size(SPACE.s5).rounded_full().bg(color)
+      : svg(status.icon).size(Math.round(room)).flex_none().text_color(color),
+  );
 }
 
 function planet(
@@ -332,18 +387,18 @@ function planet(
     : (requests[0] ?? (body.status === 'error' ? undefined : failure));
   const task = formatPlanetCardTask(body);
   const context = hasReportedContext([body]) && p.snapshot.usage !== 'off';
-  const heading = body === parent ? name : `☾ ${details.heading}`;
-  const state = `${status.glyph} ${status.label}${lastKnown ? ' · Last known' : ''}`;
+  const heading = body === parent ? name : details.heading;
+  const state = `${status.label}${lastKnown ? ' · Last known' : ''}`;
   const alert = waiting
     ? requests.length > 1
-      ? `! ${requests.length} helpers ask`
+      ? `${requests.length} helpers need you`
       : requests.length
-        ? `! ${waiting.label} asks`
-        : `× ${waiting.label} failed`
+        ? `${waiting.label} needs you`
+        : `${waiting.label} failed`
     : null;
   root.tooltip(
     [
-      heading,
+      body === parent ? heading : `Moon ${heading}`,
       body === parent ? null : `↰ ${name}`,
       details.subtitle,
       details.modelLine,
@@ -396,10 +451,16 @@ function planet(
         .flex_1()
         .min_w(SPACE.s0)
         .truncate()
-        .text_color(ownRequest ? t.attentionBeacon : t.text)
         .text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.bodyLg * z))
         .line_height(`${line}px`)
-        .child(heading),
+        .child(
+          iconWord({
+            ...ROLE_ICON[body === parent ? 'planet' : 'moon'],
+            word: heading,
+            color: ownRequest ? t.attentionBeacon : t.text,
+            size: iconAt(TEXT_SIZE.bodyLg * z),
+          }),
+        ),
     );
   if (z >= 0.8) {
     header.child(viewSlot(p, node, actions));
@@ -432,10 +493,13 @@ function planet(
       .text_size(Math.max(TEXT_SIZE.tiny, TEXT_SIZE.body * z))
       .line_height(`${line}px`)
       .child(
-        div()
-          .truncate()
-          .text_color(lastKnown ? t.textMuted : toneColor(t, status.tone))
-          .child(state),
+        iconWord({
+          icon: status.icon,
+          word: state,
+          color: lastKnown ? t.textMuted : toneColor(t, status.tone),
+          size: iconAt(TEXT_SIZE.body * z),
+          gap: SPACE.s3,
+        }),
       )
       .child(div().flex_none().text_color(t.textMuted).child(elapsed)),
   );
@@ -450,9 +514,16 @@ function planet(
       onPressClick(
         message
           .id(id)
-          .text_color(requests.length ? t.attentionBeacon : t.error)
           .tooltip([alert, formatPlanetCardTask(waiting).text].join('\n'))
-          .child(alert),
+          .child(
+            iconWord({
+              icon: requests.length ? ICONS.attention : ICONS.failed,
+              word: alert,
+              color: requests.length ? t.attentionBeacon : t.error,
+              size: iconAt(TEXT_SIZE.compact * z),
+              gap: SPACE.s3,
+            }),
+          ),
         id,
         (_, cx) => {
           if (!p.camera.dragged) p.select({ kind: 'body', bodyId: waiting.id }, cx);

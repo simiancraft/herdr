@@ -2,10 +2,11 @@ import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { statusBadge } from '../../../marks/status-badge.ts';
-import { bodyLabel } from '../../../model/format/agent.ts';
+import { ROLE_ICON } from '../../../model/presentation.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { Body, WorkstationItem } from '../../../model/types.ts';
 import { emptyState } from '../../../ui/empty.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
@@ -146,7 +147,7 @@ function renderWorkstationAgents(
             .text_size(TEXT_SIZE.bodyLg)
             .font_medium()
             .text_color(t.text)
-            .child(bodyLabel(peer)),
+            .child(iconWord({ ...ROLE_ICON[peer.role], word: peer.label, color: t.text })),
           metaZone: statusBadge(t, peer.status, {
             compact: true,
             lastKnown: isHostUnavailable(peer, index),

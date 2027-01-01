@@ -1,8 +1,9 @@
 /**
  * Pure mode presentation tables (Live vs Demo shell, scan, and Events tables) for Simian Space.
- * Imports ONLY types from `./types.ts` (zero `herdr` or `gpui-kit` deps).
+ * Imports only from `model/` (zero `herdr` or `gpui-kit` deps).
  */
 
+import { EVENT_KIND_PRESENTATION, type SemanticTone, STATUS_PRESENTATION } from './presentation.ts';
 import type {
   AgentStatus,
   EventFilter,
@@ -35,11 +36,15 @@ export interface EventsModePresentation {
 export type EventBadgeTone = AgentStatus | TimelineEvent['kind'];
 
 interface EventBadgePresentation {
+  /** `null`: the kind of event has no icon, or the state is not known. */
+  readonly icon: string | null;
+  readonly ink: SemanticTone;
   readonly label: string;
   readonly tone: EventBadgeTone;
 }
 
 export interface ShellModePresentation {
+  readonly entryDisplay: EventsModePresentation['entryDisplay'];
   readonly modeBadgeLabel: 'LIVE' | 'DEMO';
   readonly modeToggleActive: boolean;
   readonly returnFromEventLabel: 'Back to live' | 'Back to demo';
@@ -84,15 +89,21 @@ export function agentStatusLabel(status: AgentStatus | null): string {
 export function eventBadgePresentation(
   ev: Pick<TimelineEvent, 'kind'>,
   bodyStatus: AgentStatus | null,
-  presentation: EventsModePresentation,
+  presentation: Pick<EventsModePresentation, 'entryDisplay'>,
 ): EventBadgePresentation {
   if (presentation.entryDisplay === 'status') {
+    const { icon, tone: ink } = STATUS_PRESENTATION[bodyStatus ?? 'unknown'];
     return {
+      icon,
+      ink,
       label: agentStatusLabel(bodyStatus),
       tone: bodyStatus ?? 'unknown',
     };
   }
+  const { icon, tone: ink } = EVENT_KIND_PRESENTATION[ev.kind];
   return {
+    icon,
+    ink,
     label: EVENT_KIND_LABELS[ev.kind],
     tone: ev.kind,
   };
@@ -181,6 +192,7 @@ export function eventsModePresentation(
 }
 
 const LIVE_SHELL_PRESENTATION: ShellModePresentation = {
+  entryDisplay: 'status',
   modeBadgeLabel: 'LIVE',
   modeToggleActive: false,
   returnFromEventLabel: 'Back to live',
@@ -192,6 +204,7 @@ const LIVE_SHELL_PRESENTATION: ShellModePresentation = {
 };
 
 const DEMO_SHELL_PRESENTATION: ShellModePresentation = {
+  entryDisplay: 'event-type',
   modeBadgeLabel: 'DEMO',
   modeToggleActive: true,
   returnFromEventLabel: 'Back to demo',

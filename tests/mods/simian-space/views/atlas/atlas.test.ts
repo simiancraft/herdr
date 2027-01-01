@@ -23,6 +23,7 @@ import {
   makeFakeContext,
   type RecordedNode,
   resetHerdrMock,
+  signsOf,
 } from '../../kit-standin.ts';
 
 await installKitStandin();
@@ -57,9 +58,9 @@ describe('Universe atlas', () => {
       const node = findById(h.draw(), 'atlas-label-galaxy/mach-orbital');
       if (!node) throw new Error('No machine label');
       const line = collectText(node).join(' ');
-      expect(line).not.toContain('! 0');
       expect(line.includes('1 failed')).toBe(Boolean(failures));
-      expect(line.includes(failures ? '! 1' : '1 waiting')).toBe(Boolean(questions));
+      expect(line.includes('1 needs you')).toBe(Boolean(questions));
+      expect(line).not.toContain('0 need');
     });
   }
   test('keeps the spiral layer through zoom and releases it on theme, density, removal, and close', async () => {
@@ -246,17 +247,18 @@ describe('Universe atlas', () => {
       if (!node) throw new Error(id);
       return node;
     }
+    const wordOf = (node: RecordedNode) => node.childNodes[0]?.childNodes[1] ?? node;
     const root = h.draw();
     const sender = label(root, moon.id);
     expect(lastCallArg(sender, 'border_color')).toBe(ink.cyan);
-    expect(lastCallArg(sender, 'text_color')).toBe(ink.attentionBeacon);
+    expect(lastCallArg(wordOf(sender), 'text_color')).toBe(ink.attentionBeacon);
     expect(lastCallArg(label(root, msg.toId), 'border_color')).toBe(ink.cyan);
     expect(lastCallArg(label(root, 'planet-arch'), 'border_color')).not.toBe(ink.cyan);
     expect(findById(root, `traffic-${msg.id}`)?.tooltipText).toContain('1 message');
     moon.status = 'error';
     const failed = label(h.draw(), moon.id);
     expect(lastCallArg(failed, 'border_color')).toBe(ink.cyan);
-    expect(lastCallArg(failed, 'text_color')).toBe(ink.cardFlag);
+    expect(lastCallArg(wordOf(failed), 'text_color')).toBe(ink.cardFlag);
     h.props.nowMs += 3600000;
     const expired = h.draw();
     expect(lastCallArg(label(expired, moon.id), 'border_color')).not.toBe(ink.cyan);
@@ -271,7 +273,7 @@ describe('Universe atlas', () => {
     h.props.camera.zoom = 0.1;
     const label = findById(h.draw(), 'atlas-label-world/moon-schema');
     if (!label) throw new Error('Missing error');
-    expect(collectText(label).join(' ')).toContain('×');
+    expect(signsOf(label)).toContain('[failed]');
   });
   test('waiting helpers take label priority over quiet bodies even at overview scale', () => {
     const h = harness();
@@ -279,7 +281,7 @@ describe('Universe atlas', () => {
     for (const id of ['world/moon-schema', 'star/sys-nav', 'galaxy/mach-orbital']) {
       const label = findById(h.draw(), `atlas-label-${id}`);
       if (!label) throw new Error(`Missing alert on ${id}`);
-      expect(collectText(label).join(' ')).toContain('!');
+      expect(signsOf(label)).toContain('[attention]');
     }
     h.click('atlas-label-world/moon-schema');
     expect(h.props.selection).toEqual({ kind: 'body', bodyId: 'moon-schema' });

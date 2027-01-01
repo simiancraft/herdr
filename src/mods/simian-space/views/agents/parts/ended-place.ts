@@ -6,7 +6,7 @@ import { listItem } from '../../../ui/list-item.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { AGENT_COL_WIDTH, AGENT_ROW_HEIGHT, type AgentRowLayout } from './agent-row.ts';
 
-const ENDED = '○ Ended';
+const ENDED = 'Ended';
 const TOOLTIP = 'This agent ended. Its place stays until the next sort.';
 
 /** The held tile of an agent that ended: its last name, and nothing that looks like a reading. */

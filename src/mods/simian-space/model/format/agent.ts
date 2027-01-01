@@ -226,7 +226,7 @@ export function formatNarrowPlanetContext(
   body: Pick<Body, 'systemName' | 'label' | 'role'>,
   placedSystem: Pick<System, 'name'> | null,
 ): string {
-  return `${placedSystem?.name ?? body.systemName} / ${bodyLabel(body)}`;
+  return `${placedSystem?.name ?? body.systemName} / ${bodyWords(body)}`;
 }
 
 interface BodyLocationSummary {

@@ -1,6 +1,6 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { type Context, div, type NativeElement } from 'gpui-kit';
-import { bodyLabel } from '../../../model/format/agent.ts';
+import { bodyWords } from '../../../model/format/agent.ts';
 import type { usageSummary } from '../../../model/format/usage.ts';
 import type { Body } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
@@ -71,7 +71,7 @@ function buttons(t: UiTokens, props: UsageLineProps): NativeElement {
   const row = h_flex().items_center().min_w(SPACE.s0).gap(SPACE.s6);
   const top = totals.highest;
   if (top) {
-    const label = `Most tokens · ${bodyLabel(top)}`;
+    const label = `Most tokens · ${bodyWords(top)}`;
     row.child(
       button(t, {
         id: 'agents-most-tokens',

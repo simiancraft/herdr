@@ -93,19 +93,19 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     name: 'Live narrow Universe workspace (870x535)',
     scene:
       '4 machines, 12 systems, 48 agents (36 planets + 12 moons), full shell + Universe canvas',
-    measuredElements: 259,
-    ceilingElements: 271,
-    measuredHostCalls: 1720,
-    ceilingHostCalls: 1734,
+    measuredElements: 272,
+    ceilingElements: 286,
+    measuredHostCalls: 1789,
+    ceilingHostCalls: 1879,
     virtualViewport: null,
     render: () => renderLiveWorkspace('all', null),
   },
   {
     name: 'Live narrow Galaxy workspace (870x535)',
     scene: 'Local machine zoomed to system cards (system-card-*), full shell + Galaxy canvas',
-    measuredElements: 202,
-    ceilingElements: 209,
-    measuredHostCalls: 1240,
+    measuredElements: 215,
+    ceilingElements: 226,
+    measuredHostCalls: 1309,
     ceilingHostCalls: 1379,
     virtualViewport: null,
     render: () => renderLiveWorkspace('galaxy', null),
@@ -113,19 +113,19 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow System workspace (870x535)',
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
-    measuredElements: 197,
+    measuredElements: 210,
     ceilingElements: 215,
-    measuredHostCalls: 1466,
-    ceilingHostCalls: 1484,
+    measuredHostCalls: 1535,
+    ceilingHostCalls: 1612,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
   },
   {
     name: 'System workspace under Context scan (870x535)',
     scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
-    measuredElements: 224,
-    ceilingElements: 224,
-    measuredHostCalls: 1571,
+    measuredElements: 237,
+    ceilingElements: 249,
+    measuredHostCalls: 1642,
     ceilingHostCalls: 1730,
     virtualViewport: null,
     render: () =>
@@ -138,9 +138,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Planet workspace (870x535)',
     scene: 'Space 0 first planet zoomed with orbiting moons + planet-scale left rail card',
-    measuredElements: 156,
+    measuredElements: 157,
     ceilingElements: 162,
-    measuredHostCalls: 1170,
+    measuredHostCalls: 1168,
     ceilingHostCalls: 1182,
     virtualViewport: null,
     render: () =>
@@ -151,9 +151,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Moon workspace (870x535, jump to parent)',
     scene: 'Space 0 helper moon zoomed drawing the jump-parent-planet control',
-    measuredElements: 131,
+    measuredElements: 134,
     ceilingElements: 134,
-    measuredHostCalls: 970,
+    measuredHostCalls: 977,
     ceilingHostCalls: 982,
     virtualViewport: null,
     render: () =>
@@ -164,9 +164,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Demo dock open (System dock + Exchange & Workstation inspectors)',
     scene: 'Demo System canvas with dock & shuttles plus Exchange and Workstation inspectors',
-    measuredElements: 274,
+    measuredElements: 287,
     ceilingElements: 300,
-    measuredHostCalls: 1773,
+    measuredHostCalls: 1829,
     ceilingHostCalls: 1886,
     virtualViewport: null,
     render: () =>
@@ -272,7 +272,7 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
     scene: 'Bottom bar inspecting a timeline event drawing the return-to-live button',
     measuredElements: 30,
     ceilingElements: 31,
-    measuredHostCalls: 268,
+    measuredHostCalls: 262,
     ceilingHostCalls: 295,
     virtualViewport: null,
     render: () =>
@@ -304,7 +304,7 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
       'Bottom bar in live mode drawing events strip, Motion toggle, clock, and About info button',
     measuredElements: 28,
     ceilingElements: 31,
-    measuredHostCalls: 245,
+    measuredHostCalls: 239,
     ceilingHostCalls: 252,
     virtualViewport: null,
     render: () =>
@@ -450,9 +450,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agent inspector (blocked planet with 3 moons)',
     scene: 'Live fleet Space 0 root planet with 3 pictured helper moons, request, cwd, and actions',
-    measuredElements: 140,
-    ceilingElements: 145,
-    measuredHostCalls: 974,
+    measuredElements: 149,
+    ceilingElements: 157,
+    measuredHostCalls: 1014,
     ceilingHostCalls: 1089,
     virtualViewport: null,
     render: () =>
@@ -465,9 +465,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Agent inspector (moon with parent link)',
     scene: 'Live fleet Space 0 pictured helper moon with a parent planet link',
-    measuredElements: 107,
+    measuredElements: 109,
     ceilingElements: 117,
-    measuredHostCalls: 727,
+    measuredHostCalls: 737,
     ceilingHostCalls: 786,
     virtualViewport: null,
     render: () =>
@@ -495,9 +495,9 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Machine inspector (remote host with hosted-elsewhere helper row)',
     scene: 'Remote machine hosting a helper moon placed under a local planet (insp-m-remote-*)',
-    measuredElements: 44,
+    measuredElements: 47,
     ceilingElements: 50,
-    measuredHostCalls: 267,
+    measuredHostCalls: 280,
     ceilingHostCalls: 295,
     virtualViewport: null,
     render: () =>
@@ -724,9 +724,9 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Events tab wide (1280px, 50 rows)',
     scene: '50 synthetic events at 1280px width, virtualized 760px + 2 overscan',
-    measuredElements: 107,
+    measuredElements: 111,
     ceilingElements: 132,
-    measuredHostCalls: 826,
+    measuredHostCalls: 850,
     ceilingHostCalls: 965,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
@@ -745,9 +745,9 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Events tab compact (650px, 50 rows)',
     scene: '50 synthetic events at compact 650px width, virtualized 760px + 2 overscan',
-    measuredElements: 120,
+    measuredElements: 124,
     ceilingElements: 147,
-    measuredHostCalls: 917,
+    measuredHostCalls: 941,
     ceilingHostCalls: 1065,
     virtualViewport: LIST_VIEWPORT,
     render: () =>

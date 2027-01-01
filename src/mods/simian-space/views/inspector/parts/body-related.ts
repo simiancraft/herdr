@@ -2,9 +2,9 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { statusBadge } from '../../../marks/status-badge.ts';
-import { bodyLabel } from '../../../model/format/agent.ts';
 import { formatCardNumber } from '../../../model/format/card.ts';
 import { formatAgeAgo, formatClock } from '../../../model/format/time.ts';
+import { ROLE_ICON } from '../../../model/presentation.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import { sampleBodiesWithCap } from '../../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
@@ -16,6 +16,7 @@ import type {
   WorkstationItem,
 } from '../../../model/types.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
+import { iconWord } from '../../../ui/icon-word.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { tailLine } from '../../../ui/text.ts';
@@ -113,7 +114,7 @@ function renderDirectMoonsSection(props: InspectorProps, moons: readonly Body[])
             .text_size(TEXT_SIZE.bodyLg)
             .font_medium()
             .text_color(t.text)
-            .child(bodyLabel(moon)),
+            .child(iconWord({ ...ROLE_ICON[moon.role], word: moon.label, color: t.text })),
           metaZone: statusBadge(t, moon.status, {
             compact: true,
             lastKnown: isHostUnavailable(moon, index),

@@ -443,6 +443,6 @@ function attentionSummary(snapshot: SimianSpaceSnapshot) {
     bySystem.set(b.systemId, 1 + (bySystem.get(b.systemId) ?? 0));
     byMachine.set(b.placedMachineId, 1 + (byMachine.get(b.placedMachineId) ?? 0));
   }
-  const hint = `${questions} ${questions === 1 ? 'question' : 'questions'}, ${failed.length} failed`;
+  const hint = `${questions} ${questions === 1 ? 'needs' : 'need'} you, ${failed.length} failed`;
   return { questions, failed, bySystem, byMachine, hint };
 }

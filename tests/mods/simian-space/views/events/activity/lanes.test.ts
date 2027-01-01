@@ -66,7 +66,7 @@ describe('views/events/activity/lanes', () => {
     expect(chart.stretches.at(-1)?.toMs).toBe(now);
     expect(chart.moments.map((item) => item.shape)).toEqual(['ring', 'dot']);
     expect(chart.attention).toBe(true);
-    expect(chart.label).toBe('Builder, 10 min, waiting');
+    expect(chart.label).toBe('Builder, 10 min, needs you');
   });
 
   test('merges are diamonds, closed issues are quiet dots, and unread time is hatched', () => {

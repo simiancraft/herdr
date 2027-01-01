@@ -131,31 +131,31 @@ function hashRecordedTree(root: unknown): string {
 const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   [
     'Live narrow Universe workspace (870x535)',
-    '2941f87225fcbe7051720f08fd9f13e61381e1c1b297c5b60e60210fd8cec0cc',
+    '6013706bcb6cfb0340ea261a55bd9ef3b84a96e48df3b4f89efdfb6f042b4abf',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    'fae577a609fba19d106770973e9779d8badad493707b84a6d01573b36da546b5',
+    '13d1cf00e76ed384ceaf6540fd9980693691227771f0b8df450dbdb7e0770b67',
   ],
   [
     'Live narrow System workspace (870x535)',
-    'f1db29850e8a4eebd00924fbad06413edc86daab0149bafb210815dea0dd5efa',
+    '74b1f383d091dc2c67aeb150ab59a5876ff3f974729221a61d16efc73e0397ca',
   ],
   [
     'System workspace under Context scan (870x535)',
-    'fcdc695dcc8ef96584c2ac7e3a3689a6f2fafa0bc2d5a81ecb038dbab3eedd7a',
+    '6c5c386631626968533b418e48a8daf9bc08c5b37e7591394182ec6457b70c5e',
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    'b2471a14ff895f23a67fe86a5351c2a77cdbf4605ba59af4103aa13b42e52e3b',
+    'd034e6bb998a7ae5ab96713b224e61be06dd78666495fd431ee8a5afb452b9bb',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    '6897b02b06a07bac63919c38e164d844d244bae8f7ada24364a4279414d33a03',
+    '404e9c0054d0a35fbfca4b35e19ab5c0ef6b276135cda682b005f595027dc03a',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
-    '4afadb739ecc28f78848bc47d1c18e9ef734662e6fe6b1769ce1fbdc4aa8db27',
+    '940002d9e99bb4a5493b8ee01f13e8ae0e9f26eaf43eb1c908411344e0ac657f',
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',
@@ -168,11 +168,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ['Shell action notice bar', 'ab281577ca3da37a30391007d8074e7da7164b8c5178e739ef4232ec8b5a4598'],
   [
     'Shell bottom bar while viewing history (return to live)',
-    'd0f0e6dd72da9919075dcf2a51dbe5bbe759d62a21fa07a6dff7ac234bc71239',
+    'ac1a73f83aa4be89b3ccac98937ca6cebab7270640d25249c2e6f120a1751d31',
   ],
   [
     'Shell bottom bar with About button (live)',
-    'b411dd2ce66d46a00d8e5dd32455bfb9b9515339ab842c91fbde75ee988961ff',
+    '80c691344e79cbcf8912ade7048c26efc5af3490711ba78cdc062ef7a7a0ba1b',
   ],
   [
     'Settings About page (650x535)',
@@ -184,7 +184,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Left rail Factory card (wide)',
-    'e2449c6d5bb76c47c482b4a9ddbc8e4a7705cc3ff53d1ba6d57d4339118478c4',
+    '6d60875402fd7fbdb40472a0a76e98ae0ec0ae737e47f5eea1d38a943f1fe451',
   ],
   [
     'Station inspector lane (172 cards)',
@@ -196,15 +196,15 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Needs you inspector (30 queued requests)',
-    'b07ff4bb84e876d71ead3a1f42cb644d77c65d3e1f696ce130d6e231dec1b334',
+    '5512de9699bf989a69b9d4f93125f65d48942e42f955af5815f5e0c9e13c05be',
   ],
   [
     'Agent inspector (blocked planet with 3 moons)',
-    'a65c699f543f245b2f1c209f0d6d5d804d804506f23d06c76d1993b9ef40bcec',
+    '5ea6cd430acbcb4a2003fd6a813d73be1a9f7f6f742d9a245a0f33d9f060870f',
   ],
   [
     'Agent inspector (moon with parent link)',
-    '9bfb2d69780fe4571fd95d1d2331cf040d05731a0d94de953c4a0549d0263ef6',
+    '5ca3882946c72f21afd0855a9481f8823f6eb30ad44ed43fbfbe28a3c7770c29',
   ],
   [
     'Machine inspector (local machine with 3 systems)',
@@ -212,7 +212,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Machine inspector (remote host with hosted-elsewhere helper row)',
-    'b7c81bae47884e9d134f1c7594d2248961dcb8d979fffc51c37987c756b92983',
+    '011c461b7c4cf023c19625d13449398285ba34b5e9884765085c3c464d19bc8d',
   ],
   [
     'System inspector (Space 0 with 3 planets + moons)',
@@ -252,23 +252,23 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Events tab wide (1280px, 50 rows)',
-    '1f915e8a5c192abeed2311c6fbbb4e48f0a783f5d5d1d9036185d22fb9365968',
+    'ed28f0bdada5149001e15dd8dee00dae81d5b58723b3a3fce2eeb881e3225667',
   ],
   [
     'Events tab compact (650px, 50 rows)',
-    'ba77bf488fb490a7ca60a18cc72c6c8898cbb81694ce6e519bab43b9f32477db',
+    '7dab1ee6898edc73adf8e9a7f7183867925c654a86cf389f16d76a757bb7f887',
   ],
   [
     'Activity wide (1100px, 45 agents, 14 days)',
-    '0e247ee9ff6c53ed3d682c335e9ba7fbf2a0b64554981e0be90cf6ce1628d171',
+    '99810296db742261e07b5f23acecc32f93e00d58c3578bf6c806ef85f4c17a56',
   ],
   [
     'Activity with every lane open (1100px, 45 agents, 14 days)',
-    'c2d9586bb2c3cab9f173a01e136226e3b60dc5a87ea33b70c1a2bc62fee3bc34',
+    '6098886721cffa9fda09d8ccdcc73b33129adcd1ad9a776ca0de34d107fba48f',
   ],
   [
     'Activity compact (380px, 45 agents, 14 days)',
-    '58da7590679b0a68741b9ea2cb779f1209ca3f07da902d40badd06f8909af785',
+    '69c6813977a1e6dba1bf0c8ca94acb90fc1ccf52a64aab2afe726621515fa1c7',
   ],
 ]);
 

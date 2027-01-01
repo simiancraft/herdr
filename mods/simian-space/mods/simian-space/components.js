@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "36bbd41036bf3327" : "source";
+var BUILD_MARK = true ? "b629eb89a2be460d" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -71643,13 +71643,8 @@ function mapPeriodMs(tokensPerMinute) {
 }
 
 // src/mods/simian-space/model/format/agent.ts
-function bodyLabel(body) {
-  switch (body.role) {
-    case "moon":
-      return `☾ ${body.label}`;
-    case "planet":
-      return body.label;
-  }
+function bodyWords(body) {
+  return body.role === "moon" ? `Moon ${body.label}` : body.label;
 }
 
 // src/mods/simian-space/model/nav/destinations.ts
@@ -71725,6 +71720,13 @@ var STATUS_PRESENTATION = {
 var ROLE_ICON = {
   planet: { icon: null },
   moon: { icon: ICONS.moon, spoken: "Moon" }
+};
+var EVENT_KIND_PRESENTATION = {
+  attention: { icon: ICONS.attention, label: "NEEDS YOU", tone: "blocked" },
+  completion: { icon: ICONS.finished, label: "COMPLETION", tone: "done" },
+  exchange: { icon: ICONS.message, label: "EXCHANGE", tone: "link" },
+  transition: { icon: null, label: "TRANSITION", tone: "muted" },
+  gap: { icon: null, label: "GAP", tone: "error" }
 };
 
 // src/mods/simian-space/ui/tokens.ts
@@ -71949,7 +71951,7 @@ function drawWorld(worlds, body, diameter, t, zone, animated, selected = false, 
   const picture = worlds.lookup(body, animated, tier, selected, size2);
   const motion = picture.motion;
   const path = motion?.path ?? picture.path;
-  const disk = div120().relative().size(size2).flex_none().accessibility_label(bodyLabel(body));
+  const disk = div120().relative().size(size2).flex_none().accessibility_label(bodyWords(body));
   if (body.moonIds.length > 0 && zone !== "cards" && zone !== "detail")
     disk.child(orbitLayer(ART.orbit, size2).text_color(t.cyanMuted));
   if (path) disk.child(image8(path).size(size2));

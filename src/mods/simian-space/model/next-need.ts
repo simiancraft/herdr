@@ -37,7 +37,7 @@ export function needsYouHint(index: SnapshotIndex, tab: TopTab): string {
       count === 1 ? 'Go to the one that needs you' : `Go to the next of ${count} that need you`;
     return failed.length > 0 ? `${goal} (${failed.length} failed)` : goal;
   }
-  return failed.length > 0 ? hint : 'Distinct agents waiting on your input (oldest first)';
+  return failed.length > 0 ? hint : 'Needs you: agents that ask for your input, oldest first';
 }
 
 function compareNeeds(a: Need, b: Need): number {

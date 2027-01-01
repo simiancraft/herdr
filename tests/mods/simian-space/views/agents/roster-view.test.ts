@@ -615,7 +615,7 @@ test('the list keeps the row of an ended agent, without a click', () => {
     handlers: { onClickAgentRow: (id: string) => opened.push(id) },
   });
   const row = findById(root, 'agent-ended-b');
-  expect(row && collectText(row)).toEqual(['b', '○ Ended']);
+  expect(row && collectText(row)).toEqual(['b', 'Ended']);
   const heights = findById(root, 'agents-list')?.childNodes.map((one) => lastCallArg(one, 'h'));
   expect(heights).toEqual([66, 66, 66]);
   const list = findById(root, 'agents-list');

@@ -8,30 +8,31 @@ import { ABOUT_TITLE, ABOUT_TRIGGER_ID } from '../../model/about.ts';
 import { ICONS } from '../../model/assets.ts';
 import { formatEventTitle } from '../../model/format/event.ts';
 import { formatClock } from '../../model/format/time.ts';
+import { eventBadgePresentation } from '../../model/mode.ts';
 import { recentEventsAsc } from '../../model/select/snapshot-index.ts';
 import type { TimelineEvent } from '../../model/types.ts';
 import { alert } from '../../ui/alert.ts';
 import { badge } from '../../ui/badge.ts';
 import { button } from '../../ui/button.ts';
-import { type DotTone, dot } from '../../ui/dot.ts';
+import { dot } from '../../ui/dot.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { applyKeyboardFocusMark } from '../../ui/focus.ts';
 import { toggleChip } from '../../ui/toggle.ts';
-import { CONTROL, ICON_SIZE, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
+import {
+  CONTROL,
+  ICON_SIZE,
+  RULE,
+  SPACE,
+  TEXT_SIZE,
+  toneColor,
+  type UiTokens,
+} from '../../ui/tokens.ts';
 import { BOTTOM_BAR_H } from './layout.ts';
 import type { ShellProps } from './types.ts';
 
 const MOTION_TOGGLE_W = 64;
 const EVENT_PIP_MAX_W = 140;
 const FOOTER_EVENT_LIMIT = 6;
-
-const EVENT_PIP_DOT_TONE: Record<TimelineEvent['kind'], DotTone> = {
-  attention: 'warning',
-  completion: 'info',
-  exchange: 'link',
-  transition: 'muted',
-  gap: 'danger',
-};
 
 /** Dismissible shell banner shown when a terminal action (Peek, Assist, Focus, or Pin) fails. */
 export function renderActionNoticeBar(
@@ -161,9 +162,11 @@ function renderTimelinePip(
   ev: TimelineEvent,
   focusedId: string | null,
 ): NativeElement {
-  const { t, replayEventId, modePresentation, handlers } = props;
+  const { t, index, replayEventId, modePresentation, handlers } = props;
   const selected = replayEventId === ev.id;
   const eventTitle = formatEventTitle(ev);
+  const status = ev.bodyId === null ? null : (index.bodyById.get(ev.bodyId)?.status ?? null);
+  const { icon, ink, label } = eventBadgePresentation(ev, status, modePresentation);
   const id = `tl-pip-${ev.id}`;
 
   return button(t, {
@@ -178,7 +181,14 @@ function renderTimelinePip(
       ev.atMs !== null
         ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}`
         : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
-    leadingZone: dot(t, { tone: EVENT_PIP_DOT_TONE[ev.kind] }),
+    leadingZone:
+      icon === null
+        ? dot(t, { tone: 'muted', hollow: true })
+        : svg(icon)
+            .size(ICON_SIZE.xs)
+            .flex_none()
+            .text_color(toneColor(t, ink))
+            .accessibility_label(label),
     trailingZone: div().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
     onClick: (cx) => handlers.onSelectReplayEvent(ev.id, cx),
   });

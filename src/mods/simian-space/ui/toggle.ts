@@ -32,6 +32,8 @@ export interface ToggleChipOptions {
   icon?: string | null;
   tooltip?: string;
   badge?: ToggleChipBadge | null;
+  /** A second count with its own icon, in the color of the label. */
+  second?: { readonly icon: string; readonly label: string } | undefined;
   /** Backwards-compatible alias for `size: 'sm'`. */
   compact?: boolean;
   focused?: boolean;
@@ -80,6 +82,11 @@ export function toggleChip(t: UiTokens, options: ToggleChipOptions): NativeEleme
     pill.child(svg(icon).size(sizeSpec.iconSize).flex_none().text_color(textColor));
   }
   pill.child(options.label);
+  if (options.second !== undefined) {
+    pill
+      .child(svg(options.second.icon).size(sizeSpec.iconSize).flex_none().text_color(textColor))
+      .child(options.second.label);
+  }
 
   if (chipBadge !== null) {
     pill.child(

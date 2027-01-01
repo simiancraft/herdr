@@ -8,6 +8,7 @@ import { ICONS } from './assets.ts';
 import { destinationTitle } from './nav/destinations.ts';
 import type {
   AgentStatus,
+  Body,
   BodyRole,
   Card,
   Factory,
@@ -19,7 +20,7 @@ import type {
   UniverseScale,
 } from './types.ts';
 
-type SemanticTone =
+export type SemanticTone =
   | 'working'
   | 'blocked'
   | 'done'
@@ -82,6 +83,31 @@ export const STATUS_PRESENTATION: Record<AgentStatus, StatusPresentation> = {
   error: { icon: ICONS.failed, glyph: '×', label: 'Error', tone: 'error', fillTone: 'error' },
   unknown: { icon: null, glyph: '?', label: 'Unknown', tone: 'dim', fillTone: 'card' },
 };
+
+/**
+ * Whether there is something for the person here: a question, a failure, or a result nobody has
+ * looked at. Its sign on a picture is a filled disc; what runs by itself is a line. A result whose
+ * read state Herdr does not report is not claimed to be new.
+ */
+export function callsPerson(body: Pick<Body, 'status' | 'unreadCompletion'>): boolean {
+  return (
+    body.status === 'blocked' ||
+    body.status === 'error' ||
+    (body.status === 'done' && body.unreadCompletion === true)
+  );
+}
+
+interface CallSign {
+  readonly icon: string;
+  /** Nobody has to act: a result that waits to be looked at. */
+  readonly quiet: boolean;
+}
+
+/** The sign on the disc of an agent that calls; `undefined` for one that runs by itself. */
+export function callSign(body: Pick<Body, 'status' | 'unreadCompletion'>): CallSign | undefined {
+  const { icon } = STATUS_PRESENTATION[body.status];
+  return icon !== null && callsPerson(body) ? { icon, quiet: body.status === 'done' } : undefined;
+}
 
 /** What stands before a name. A planet is drawn beside its name, so the name stands alone. */
 export const ROLE_ICON: Record<
@@ -149,12 +175,17 @@ interface LabelTonePresentation {
   readonly tone: SemanticTone;
 }
 
-export const EVENT_KIND_PRESENTATION: Record<TimelineEvent['kind'], LabelTonePresentation> = {
-  attention: { label: 'NEEDS YOU', tone: 'blocked' },
-  completion: { label: 'COMPLETION', tone: 'done' },
-  exchange: { label: 'EXCHANGE', tone: 'link' },
-  transition: { label: 'TRANSITION', tone: 'muted' },
-  gap: { label: 'GAP', tone: 'error' },
+interface EventKindPresentation extends LabelTonePresentation {
+  /** `null`: the agent's state is the sign, or nothing was observed. */
+  readonly icon: string | null;
+}
+
+export const EVENT_KIND_PRESENTATION: Record<TimelineEvent['kind'], EventKindPresentation> = {
+  attention: { icon: ICONS.attention, label: 'NEEDS YOU', tone: 'blocked' },
+  completion: { icon: ICONS.finished, label: 'COMPLETION', tone: 'done' },
+  exchange: { icon: ICONS.message, label: 'EXCHANGE', tone: 'link' },
+  transition: { icon: null, label: 'TRANSITION', tone: 'muted' },
+  gap: { icon: null, label: 'GAP', tone: 'error' },
 };
 
 export const LINE_STATE_PRESENTATION: Record<Factory['lineState'], LabelTonePresentation> = {

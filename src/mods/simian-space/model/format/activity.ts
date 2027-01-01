@@ -138,8 +138,8 @@ export function formatAgentTail(lane: AgentLane): ActivityTailText {
   const { now, finishedTurns } = lane;
   if (now.present && now.waiting !== null) {
     return now.waiting.startKnown
-      ? { value: formatTimeSpan(now.waiting.forMs), detail: 'waiting' }
-      : { value: 'waiting', detail: 'start not reported', short: 'waiting' };
+      ? { value: formatTimeSpan(now.waiting.forMs), detail: 'needs you' }
+      : { value: 'needs you', detail: 'start not reported', short: 'needs you' };
   }
   const state = now.present ? agentStatusLabel(now.status).toLowerCase() : 'ended';
   if (!finishedTurns.known) {
@@ -162,7 +162,7 @@ export function formatMoreLanes(
   if (hidden === 0) {
     return {
       label: 'Show fewer',
-      tooltip: 'Show the first six agents, and any other that waits for you or has chosen marks',
+      tooltip: 'Show the first six agents, and any other that needs you or has chosen marks',
     };
   }
   const more = `+ ${hidden} more`;
@@ -223,7 +223,7 @@ export function formatStretchState(stretch: AgentStretch): string {
     case 'working':
       return 'Working';
     case 'waiting':
-      return 'Waiting for you';
+      return 'Needs you';
     case 'idle':
       return stretch.status === 'error' ? 'Stopped with an error' : 'Idle';
   }
@@ -271,7 +271,7 @@ export function formatEntryText(entry: ActivityEntry, count: number, nowMs: numb
     case 'request': {
       const since = entry.waitingSinceMs;
       const wait = since === null ? 'start not reported' : formatTimeSpan(nowMs - since);
-      return `${entry.text ?? 'Waiting for you'} · ${wait}`;
+      return `${entry.text ?? 'Needs you'} · ${wait}`;
     }
     case 'turns': {
       const between = `between ${formatClock(entry.hourStartMs)} and ${formatClock(entry.atMs)}`;
@@ -310,7 +310,7 @@ function needsYouText(tile: NeedsYouTile, labelOf: (laneKey: string) => string):
   if (longestWait.known) {
     detail = `${labelOf(longestWait.laneKey)} · ${formatTimeSpan(longestWait.forMs)}`;
   } else {
-    detail = longestWait.reason === 'nobody-waiting' ? 'Nobody waits' : 'Start not reported';
+    detail = longestWait.reason === 'nobody-waiting' ? 'Nobody needs you' : 'Start not reported';
   }
   return {
     kind: 'needs-you',
@@ -321,9 +321,7 @@ function needsYouText(tile: NeedsYouTile, labelOf: (laneKey: string) => string):
     detail,
     period: 'Now',
     tooltip:
-      count === 0
-        ? 'No agent waits for you now.'
-        : `Open the request that waits longest: ${detail}.`,
+      count === 0 ? 'No agent needs you now.' : `Open the request that waits longest: ${detail}.`,
   };
 }
 

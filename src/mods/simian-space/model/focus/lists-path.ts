@@ -8,7 +8,7 @@ import type { AgentLayout } from './roster-controls.ts';
  */
 
 import {
-  bodyLabel,
+  bodyWords,
   describeBodyLocation,
   formatAgentNowCell,
   formatSoftwareLine,
@@ -55,7 +55,7 @@ export function buildAgentsRosterStop(
     const placedSystem = index.systemById.get(body.systemId) ?? null;
     const loc = describeBodyLocation(body, placedSystem);
     const nowCell = formatAgentNowCell(body);
-    const hintParts = [bodyLabel(body), loc.inline, formatSoftwareLine(body)];
+    const hintParts = [bodyWords(body), loc.inline, formatSoftwareLine(body)];
     if (!nowCell.muted && nowCell.text.length > 0) {
       hintParts.push(nowCell.text);
     }

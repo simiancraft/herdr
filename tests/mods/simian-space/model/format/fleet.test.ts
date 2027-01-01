@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { ICONS } from '../../../../../src/mods/simian-space/model/assets.ts';
 import {
   formatBodyStatusBadgeText,
   formatModel,
@@ -8,6 +9,7 @@ import {
 import { formatCardNumber } from '../../../../../src/mods/simian-space/model/format/card.ts';
 import {
   AGENTS_UNSEEN_TOOLTIP,
+  attentionWords,
   formatAgentsSummary,
   formatAttentionBadge,
   formatConnection,
@@ -49,7 +51,7 @@ describe('formatMachineSummary', () => {
 });
 
 describe('attention badges and working tooltip', () => {
-  test('formats attention badge for online and unavailable machines and keeps exact unavailable/working copy', () => {
+  test('formats the attention badge of the universe cards', () => {
     expect(formatAttentionBadge(0, false)).toBeNull();
     expect(formatAttentionBadge(0, true)).toBeNull();
     expect(formatAttentionBadge(1, false)).toBe('! 1 needs you');
@@ -60,6 +62,27 @@ describe('attention badges and working tooltip', () => {
     expect(formatAttentionBadge(1, false, { compact: true })).toBe('! 1');
     expect(formatAttentionBadge(2, false, { compact: true })).toBe('! 2');
     expect(formatAttentionBadge(1, true, { compact: true })).toBe('! 1 · Last known');
+  });
+
+  test('formats attention badge for online and unavailable machines and keeps exact unavailable/working copy', () => {
+    expect(attentionWords(0, false)).toBeNull();
+    expect(attentionWords(0, true)).toBeNull();
+    expect(attentionWords(1, false)).toEqual({ icon: ICONS.attention, text: '1 needs you' });
+    expect(attentionWords(3, false)?.text).toBe('3 need you');
+    expect(attentionWords(1, true)?.text).toBe('1 needs you · Last known');
+    expect(attentionWords(4, true)?.text).toBe('4 need you · Last known');
+    expect(attentionWords(0, false, { compact: true })).toBeNull();
+    expect(attentionWords(1, false, { compact: true })?.text).toBe('1');
+    expect(attentionWords(2, false, { compact: true })?.text).toBe('2');
+    expect(attentionWords(1, true, { compact: true })?.text).toBe('1 · Last known');
+    expect(attentionWords(2, false, { failed: 1 })).toEqual({
+      icon: ICONS.attention,
+      text: '2 need you · 1 failed',
+    });
+    expect(attentionWords(0, false, { failed: 1 })).toEqual({
+      icon: ICONS.failed,
+      text: '1 failed',
+    });
     expect(UNAVAILABLE_LAST_KNOWN_LABEL).toBe('Unavailable · Last known');
     expect(WORKING_TOTAL_TOOLTIP).toBe('Agents reporting Working, excluding unavailable machines');
     expect(AGENTS_UNSEEN_TOOLTIP).toBe(

@@ -76,13 +76,21 @@ export function renderFleetSummaryCard(
         alignMetric: true,
         icon: ICONS.attention,
         value: String(attentionTotal),
-        label: failed.length
-          ? `waiting · ${failed.length} failed`
-          : attentionTotal === 1
-            ? 'needs you'
-            : 'need you',
+        label: `${attentionTotal === 1 ? 'needs' : 'need'} you${failed.length && !narrowWindow ? ` · ${failed.length} failed` : ''}`,
         ...(failed.length ? { id: 'rail-attention', tooltip: hint } : {}),
         accent: attentionTotal > 0 ? t.blocked : t.textDim,
+      }),
+    );
+  // The narrow rail has no room for both counts in one line.
+  if (failed.length > 0 && narrowWindow)
+    metricsStack.child(
+      labelValue(t, {
+        variant: 'metric',
+        alignMetric: true,
+        icon: ICONS.failed,
+        value: String(failed.length),
+        label: 'failed',
+        accent: t.error,
       }),
     );
 
