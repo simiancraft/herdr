@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { dispatchBubblingClick, hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
   createNode,
@@ -8,7 +9,6 @@ import {
   importMod,
   installKitStandin,
   lastCallArg,
-  makeFakeContext,
   type RecordedNode,
   signsOf,
 } from '../kit-standin.ts';
@@ -65,31 +65,6 @@ const orbitalRing = orbitalMod.orbitalRing as (
 ) => RecordedNode;
 
 const t = uiTokens();
-
-function hasCall(node: RecordedNode, method: string): boolean {
-  return node.calls.some((call) => call.method === method);
-}
-
-function dispatchBubblingClick(chainInnerToOuter: readonly RecordedNode[]): {
-  stopPropagationCount: number;
-} {
-  let stopped = false;
-  let stopPropagationCount = 0;
-  const cx = {
-    ...makeFakeContext(),
-    stop_propagation: () => {
-      stopped = true;
-      stopPropagationCount += 1;
-    },
-  };
-  for (const node of chainInnerToOuter) {
-    if (node.onClick !== null) {
-      node.onClick({ click_count: 1 }, cx);
-    }
-    if (stopped) break;
-  }
-  return { stopPropagationCount };
-}
 
 function makeDivWithId(id: string, text?: string): RecordedNode {
   const node = createNode('div');

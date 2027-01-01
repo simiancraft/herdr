@@ -6,12 +6,13 @@
  * `KitTokens` exclusively.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 /** Builds the neutral skin rules for every `date-picker` part. */
 export function buildNeutralDatePickerSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = standardFocusRing(t);
+  const focusRing = neutralFocusRing(t);
   return {
     root: {
       base: {
@@ -129,14 +130,5 @@ export function buildNeutralDatePickerSkin(t: KitTokens): ComponentSkinParts {
         textSize: t.fontSize.xs,
       },
     },
-  };
-}
-
-function standardFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
   };
 }

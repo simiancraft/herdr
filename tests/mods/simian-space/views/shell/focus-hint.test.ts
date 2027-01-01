@@ -19,6 +19,7 @@ import {
   ACTION_FOCUS_NEXT,
   ACTION_FOCUS_PREV,
 } from '../../../../../src/mods/simian-space/model/focus/keys.ts';
+import { findNodes } from '../../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -46,15 +47,6 @@ const { default: SimianSpace } = await importMod<{ default: new () => SimianSpac
 );
 
 const NOW = 1_760_000_000_000;
-
-function findNodes(root: RecordedNode, pred: (n: RecordedNode) => boolean): RecordedNode[] {
-  const out: RecordedNode[] = [];
-  if (pred(root)) out.push(root);
-  for (const child of root.childNodes) {
-    out.push(...findNodes(child, pred));
-  }
-  return out;
-}
 
 function findParent(root: RecordedNode, targetId: string): RecordedNode | null {
   for (const child of root.childNodes) {

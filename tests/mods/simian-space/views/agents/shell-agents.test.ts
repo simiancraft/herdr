@@ -13,11 +13,10 @@ import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select
 import type {
   EventFilter,
   LiveInput,
-  RawSpace,
-  RawTerminal,
   SelectionTarget,
   SimianSpaceSnapshot,
 } from '../../../../../src/mods/simian-space/model/types.ts';
+import { repoCrew } from '../../invented-crew.ts';
 import {
   collectText,
   collectTooltips,
@@ -87,38 +86,7 @@ const NOOP_SHELL_HANDLERS = {
   onToggleReducedMotion: () => {},
 };
 
-function makeSpace(overrides: Partial<RawSpace> & { id: string; name: string }): RawSpace {
-  return {
-    named: true,
-    folder: '/work/repo',
-    machine: null,
-    branch: 'main',
-    active: false,
-    ...overrides,
-  };
-}
-
-function makeTerminal(overrides: Partial<RawTerminal> & { address: string }): RawTerminal {
-  return {
-    state: 'live',
-    name: null,
-    template: null,
-    title: null,
-    parent: null,
-    cwd: '/work/repo',
-    foregroundCwd: null,
-    status: 'working',
-    app: 'claude',
-    statusMessage: null,
-    blockedKind: null,
-    statusMs: NOW - 10_000,
-    programName: 'claude',
-    spaceLabel: null,
-    argv: [],
-    foregroundArgv: [],
-    ...overrides,
-  };
-}
+const { makeSpace, makeTerminal } = repoCrew;
 
 describe('Shell and Agents views', () => {
   test('Agents tab header uses singular "1 needs you" and plural "2 need you"', () => {

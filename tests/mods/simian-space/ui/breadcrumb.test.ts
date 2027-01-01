@@ -3,6 +3,7 @@
  */
 
 import { describe, expect, test } from 'bun:test';
+import { dispatchBubblingClick } from '../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -29,25 +30,6 @@ const { OPACITY, uiTokens } = await importMod<{
 const { breadcrumb } = await importMod<{
   breadcrumb: (t: Record<string, string>, options: Record<string, unknown>) => RecordedNode;
 }>('ui/breadcrumb.ts');
-
-function dispatchBubblingClick(ancestorsAndTarget: readonly RecordedNode[]): {
-  stopped: boolean;
-} {
-  let stopped = false;
-  const cx = {
-    stop_propagation: () => {
-      stopped = true;
-    },
-  };
-  for (let i = ancestorsAndTarget.length - 1; i >= 0; i -= 1) {
-    const node = ancestorsAndTarget[i];
-    if (node?.onClick !== null && node?.onClick !== undefined) {
-      node.onClick({}, cx);
-    }
-    if (stopped) break;
-  }
-  return { stopped };
-}
 
 describe('ui/breadcrumb primitive', () => {
   test('renders ordered crumbs with default separator, truncation rules, and navigation role', () => {
@@ -186,8 +168,8 @@ describe('ui/breadcrumb primitive', () => {
 
     const crumbNode = findById(result.trail, 'crumb-inner');
     expect(crumbNode).not.toBeNull();
-    const outcome = dispatchBubblingClick([result.parent, result.trail, crumbNode as RecordedNode]);
-    expect(outcome.stopped).toBe(true);
+    const outcome = dispatchBubblingClick([crumbNode as RecordedNode, result.trail, result.parent]);
+    expect(outcome.stopPropagationCount).toBe(1);
     expect(crumbClicks).toBe(1);
     expect(parentClicks).toBe(0);
   });

@@ -15,6 +15,7 @@ import type {
 } from '../../../../../src/mods/simian-space/runtime/factory-looks.ts';
 import type { createFactoryLooksRegistrationAdapter as CreateAdapterFn } from '../../../../../src/mods/simian-space/runtime/factory-looks-view.ts';
 import type { PlaceSkies as PlaceSkiesType } from '../../../../../src/mods/simian-space/runtime/place-skies.ts';
+import { findNodes } from '../../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -27,20 +28,6 @@ import {
   resetHerdrMock,
 } from '../../kit-standin.ts';
 import { taskTracker } from '../../settle.ts';
-
-function findNodes(root: RecordedNode, predicate: (node: RecordedNode) => boolean): RecordedNode[] {
-  const out: RecordedNode[] = [];
-  const walk = (node: RecordedNode) => {
-    if (predicate(node)) out.push(node);
-    for (const child of node.childNodes) {
-      if (child && typeof child === 'object' && Array.isArray((child as RecordedNode).childNodes)) {
-        walk(child as RecordedNode);
-      }
-    }
-  };
-  walk(root);
-  return out;
-}
 
 await installKitStandin();
 

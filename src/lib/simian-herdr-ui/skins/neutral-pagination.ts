@@ -7,11 +7,12 @@
  * a cyan lower rule that persists through hover and press.
  */
 
-import type { ComponentSkinParts, SkinFocusRingSpec } from './contract.ts';
+import type { ComponentSkinParts } from './contract.ts';
+import { neutralFocusRing } from './neutral-focus-ring.ts';
 import type { KitTokens } from './tokens.ts';
 
 export function buildNeutralPaginationSkin(t: KitTokens): ComponentSkinParts {
-  const focusRing = standardFocusRing(t);
+  const focusRing = neutralFocusRing(t);
   const navControlRule = {
     base: {
       width: t.density.regular.hitH,
@@ -231,14 +232,5 @@ export function buildNeutralPaginationSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-  };
-}
-
-function standardFocusRing(t: KitTokens): SkinFocusRingSpec {
-  return {
-    frameColor: t.colors.focusRing,
-    frameWidth: t.stroke.focusFrame,
-    separatorColor: t.colors.focusSeparator,
-    separatorWidth: t.stroke.focusSeparator,
   };
 }

@@ -3,6 +3,7 @@
  */
 
 import { describe, expect, test } from 'bun:test';
+import { dispatchBubblingClick } from '../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -33,25 +34,6 @@ const { button } = await importMod<{
 
 const TONES = ['default', 'accent', 'attention', 'danger', 'quiet'] as const;
 const SIZES = ['xs', 'sm', 'md', 'toolbar', 'icon'] as const;
-
-function dispatchBubblingClick(ancestorsAndTarget: readonly RecordedNode[]): {
-  stopped: boolean;
-} {
-  let stopped = false;
-  const cx = {
-    stop_propagation: () => {
-      stopped = true;
-    },
-  };
-  for (let i = ancestorsAndTarget.length - 1; i >= 0; i -= 1) {
-    const node = ancestorsAndTarget[i];
-    if (node?.onClick !== null && node?.onClick !== undefined) {
-      node.onClick({}, cx);
-    }
-    if (stopped) break;
-  }
-  return { stopped };
-}
 
 function captureHoverCalls(node: RecordedNode): { method: string; args: unknown[] }[] {
   const hoverEntry = [...node.calls].reverse().find((c) => c.method === 'hover');
@@ -316,8 +298,8 @@ describe('ui/button primitive', () => {
         return { parentCard, childBtn };
       });
 
-      const outcome = dispatchBubblingClick([result.parentCard, result.childBtn]);
-      expect(outcome.stopped).toBe(true);
+      const outcome = dispatchBubblingClick([result.childBtn, result.parentCard]);
+      expect(outcome.stopPropagationCount).toBe(1);
       expect(buttonClicks).toBe(1);
       expect(parentClicks).toBe(0);
     }
@@ -373,7 +355,7 @@ describe('ui/button primitive', () => {
     if (iconSvg) expect(lastCallArg(iconSvg, 'text_color')).toBe(t.textMuted);
 
     const outcome = dispatchBubblingClick([active]);
-    expect(outcome.stopped).toBe(true);
+    expect(outcome.stopPropagationCount).toBe(1);
     expect(clicks).toBe(1);
 
     const disabled = measureRender(() =>

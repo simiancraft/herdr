@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
   createNode,
@@ -19,10 +20,6 @@ function makeZone(id: string, label: string): RecordedNode {
   const node = createNode('div');
   (node as unknown as { id: (v: string) => { child: (c: string) => unknown } }).id(id).child(label);
   return node;
-}
-
-function hasCall(node: RecordedNode, method: string): boolean {
-  return node.calls.some((call) => call.method === method);
 }
 
 describe('panel primitive', () => {

@@ -3,6 +3,7 @@
  */
 
 import { describe, expect, test } from 'bun:test';
+import { dispatchBubblingClick } from '../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -29,25 +30,6 @@ const { OPACITY, uiTokens } = await importMod<{
 const { toggleChip } = await importMod<{
   toggleChip: (t: Record<string, string>, options: Record<string, unknown>) => RecordedNode;
 }>('ui/toggle.ts');
-
-function dispatchBubblingClick(ancestorsAndTarget: readonly RecordedNode[]): {
-  stopped: boolean;
-} {
-  let stopped = false;
-  const cx = {
-    stop_propagation: () => {
-      stopped = true;
-    },
-  };
-  for (let i = ancestorsAndTarget.length - 1; i >= 0; i -= 1) {
-    const node = ancestorsAndTarget[i];
-    if (node?.onClick !== null && node?.onClick !== undefined) {
-      node.onClick({}, cx);
-    }
-    if (stopped) break;
-  }
-  return { stopped };
-}
 
 function captureHoverCalls(node: RecordedNode): { method: string; args: unknown[] }[] {
   const hoverEntry = [...node.calls].reverse().find((c) => c.method === 'hover');
@@ -206,8 +188,8 @@ describe('ui/toggle primitive', () => {
       return { parent, chip };
     });
 
-    const outcome = dispatchBubblingClick([result.parent, result.chip]);
-    expect(outcome.stopped).toBe(true);
+    const outcome = dispatchBubblingClick([result.chip, result.parent]);
+    expect(outcome.stopPropagationCount).toBe(1);
     expect(chipClicks).toBe(1);
     expect(parentClicks).toBe(0);
   });

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
   createNode,
@@ -24,10 +25,6 @@ const { scrollArea } = await importMod<{
   scrollArea: (options: Record<string, unknown>) => RecordedNode;
 }>('ui/scroll-area.ts');
 
-function hasMethod(node: RecordedNode, method: string): boolean {
-  return node.calls.some((call) => call.method === method);
-}
-
 describe('scrollArea primitive', () => {
   afterEach(() => {
     resetHerdrMock();
@@ -43,9 +40,9 @@ describe('scrollArea primitive', () => {
 
     expect(node.kind).toBe('v_flex');
     expect(node.idName).toBe('panel-scroll');
-    expect(hasMethod(node, 'w_full')).toBe(true);
-    expect(hasMethod(node, 'overflow_y_scrollbar')).toBe(true);
-    expect(hasMethod(node, 'overflow_y_scroll')).toBe(false);
+    expect(hasCall(node, 'w_full')).toBe(true);
+    expect(hasCall(node, 'overflow_y_scrollbar')).toBe(true);
+    expect(hasCall(node, 'overflow_y_scroll')).toBe(false);
     expect(lastCallArg(node, 'gap')).toBe(12);
     expect(collectText(node)).toEqual(['Lead', 'First', 'Second']);
   });
@@ -91,7 +88,7 @@ describe('scrollArea primitive', () => {
       });
 
       expect(node.kind).toBe(c.expectedKind);
-      expect(hasMethod(node, c.expectedOverflow)).toBe(true);
+      expect(hasCall(node, c.expectedOverflow)).toBe(true);
     }
   });
 
@@ -115,7 +112,7 @@ describe('scrollArea primitive', () => {
     });
 
     expect(lastCallArg(withHandle, 'track_scroll')).toBe(handle);
-    expect(hasMethod(withoutHandle, 'track_scroll')).toBe(false);
+    expect(hasCall(withoutHandle, 'track_scroll')).toBe(false);
   });
 
   test('applies definite height or flex fill without conflicting sizing rules', () => {
@@ -124,9 +121,9 @@ describe('scrollArea primitive', () => {
       fill: true,
       contentZone: makeDiv().child('Fill Y'),
     });
-    expect(hasMethod(filledY, 'flex_1')).toBe(true);
+    expect(hasCall(filledY, 'flex_1')).toBe(true);
     expect(lastCallArg(filledY, 'min_h')).toBe(0);
-    expect(hasMethod(filledY, 'h')).toBe(false);
+    expect(hasCall(filledY, 'h')).toBe(false);
 
     const fixedY = scrollArea({
       axis: 'y',
@@ -137,8 +134,8 @@ describe('scrollArea primitive', () => {
     });
     expect(lastCallArg(fixedY, 'h')).toBe(240);
     expect(lastCallArg(fixedY, 'w')).toBe(320);
-    expect(hasMethod(fixedY, 'flex_none')).toBe(true);
-    expect(hasMethod(fixedY, 'flex_1')).toBe(false);
+    expect(hasCall(fixedY, 'flex_none')).toBe(true);
+    expect(hasCall(fixedY, 'flex_1')).toBe(false);
 
     const filledX = scrollArea({
       axis: 'x',
@@ -146,7 +143,7 @@ describe('scrollArea primitive', () => {
       height: 48,
       contentZone: makeDiv().child('Fill X'),
     });
-    expect(hasMethod(filledX, 'flex_1')).toBe(true);
+    expect(hasCall(filledX, 'flex_1')).toBe(true);
     expect(lastCallArg(filledX, 'min_w')).toBe(0);
     expect(lastCallArg(filledX, 'h')).toBe(48);
   });
@@ -158,7 +155,7 @@ describe('scrollArea primitive', () => {
       contentZone: makeDiv().child('Centered'),
     });
     expect(lastCallArg(uniform, 'p')).toBe(14);
-    expect(hasMethod(uniform, 'items_center')).toBe(true);
+    expect(hasCall(uniform, 'items_center')).toBe(true);
 
     const edged = scrollArea({
       padding: { x: 16, y: 10, top: 4, right: 6, bottom: 8, left: 2 },
@@ -171,6 +168,6 @@ describe('scrollArea primitive', () => {
     expect(lastCallArg(edged, 'pr')).toBe(6);
     expect(lastCallArg(edged, 'pb')).toBe(8);
     expect(lastCallArg(edged, 'pl')).toBe(2);
-    expect(hasMethod(edged, 'items_start')).toBe(true);
+    expect(hasCall(edged, 'items_start')).toBe(true);
   });
 });

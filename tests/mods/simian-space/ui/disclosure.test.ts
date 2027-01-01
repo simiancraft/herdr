@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
   findById,
@@ -15,10 +16,6 @@ const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>
 const { disclosureToggle } = await importMod<{
   disclosureToggle: (t: Record<string, string>, options: Record<string, unknown>) => RecordedNode;
 }>('ui/disclosure.ts');
-
-function hasCall(node: RecordedNode, method: string): boolean {
-  return node.calls.some((call) => call.method === method);
-}
 
 describe('disclosureToggle primitive', () => {
   test('renders button, inline, and block variants with tone colors', () => {

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { hasCall } from '../../../drawn-tree.ts';
 import {
   collectText,
   createNode,
@@ -30,10 +31,6 @@ const { listItem } = await importMod<{
 
 type ListItemTone =
   'neutral' | 'muted' | 'link' | 'warning' | 'error' | 'gold' | 'violet' | 'rose' | 'slate';
-
-function hasMethod(node: RecordedNode, method: string): boolean {
-  return node.calls.some((call) => call.method === method);
-}
 
 function collectOnClickNodes(root: RecordedNode): RecordedNode[] {
   const found: RecordedNode[] = [];
@@ -211,9 +208,9 @@ describe('listItem primitive', () => {
       height: 66,
       titleZone: makeDiv().child('Reserved gutter'),
     });
-    expect(hasMethod(reservedPlain, 'bg')).toBe(false);
+    expect(hasCall(reservedPlain, 'bg')).toBe(false);
     expect(lastCallArg(reservedPlain, 'h')).toBe(66);
-    expect(hasMethod(reservedPlain, 'flex_none')).toBe(true);
+    expect(hasCall(reservedPlain, 'flex_none')).toBe(true);
     expect(lastCallArg(reservedPlain, 'border_b')).toBe(1);
     expect(lastCallArg(reservedPlain, 'border_l')).toBe(2);
     expect(lastCallArg(reservedPlain, 'border_color')).toBe(t.transparent);
@@ -233,7 +230,7 @@ describe('listItem primitive', () => {
     });
 
     expect(lastCallArg(dimmedRow, 'opacity')).toBe(0.42);
-    expect(hasMethod(dimmedRow, 'cursor_pointer')).toBe(true);
+    expect(hasCall(dimmedRow, 'cursor_pointer')).toBe(true);
     expect(dimmedRow.tooltipText).toBe('Secondary match');
     const dimmedDispatch = dispatchBubblingClick(dimmedRow, 'dimmed-row');
     expect(dimmedClicks).toBe(1);
@@ -251,8 +248,8 @@ describe('listItem primitive', () => {
     });
 
     expect(lastCallArg(disabledRow, 'opacity')).toBe(0.45);
-    expect(hasMethod(disabledRow, 'cursor_pointer')).toBe(false);
-    expect(hasMethod(disabledRow, 'hover')).toBe(false);
+    expect(hasCall(disabledRow, 'cursor_pointer')).toBe(false);
+    expect(hasCall(disabledRow, 'hover')).toBe(false);
     expect(disabledRow.onClick).toBeNull();
     expect(disabledRow.tooltipText).toBe('Unavailable in current state');
     expect(disabledClicks).toBe(0);
@@ -265,7 +262,7 @@ describe('listItem primitive', () => {
     });
     expect(findById(focusedRow, 'keyboard-focus-mark')).not.toBeNull();
     expect(lastCallArg(focusedRow, 'role')).toBe('row');
-    expect(hasMethod(focusedRow, 'aria_active_descendant')).toBe(true);
+    expect(hasCall(focusedRow, 'aria_active_descendant')).toBe(true);
 
     const unfocusedRow = listItem(t, {
       id: 'unfocused-row',
@@ -273,7 +270,7 @@ describe('listItem primitive', () => {
       titleZone: makeDiv().child('Unfocused'),
     });
     expect(findById(unfocusedRow, 'keyboard-focus-mark')).toBeNull();
-    expect(hasMethod(unfocusedRow, 'aria_active_descendant')).toBe(false);
+    expect(hasCall(unfocusedRow, 'aria_active_descendant')).toBe(false);
   });
 
   test('supports interactive hover styling without attaching on_click handlers for virtualized lists', () => {
@@ -286,8 +283,8 @@ describe('listItem primitive', () => {
       actionZone: makeDiv().child('Note'),
     });
 
-    expect(hasMethod(row, 'cursor_pointer')).toBe(true);
-    expect(hasMethod(row, 'hover')).toBe(true);
+    expect(hasCall(row, 'cursor_pointer')).toBe(true);
+    expect(hasCall(row, 'hover')).toBe(true);
     expect(collectOnClickNodes(row)).toEqual([]);
   });
 
