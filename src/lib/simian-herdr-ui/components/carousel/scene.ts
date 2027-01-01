@@ -1,8 +1,8 @@
 /**
  * Kitchen-sink catalogue scenes for `carousel`, covering an interactive
  * multi-slide gallery with real galaxy and planet artwork, a single-item
- * carousel with both disc arrows disabled, a last-page boundary state, and an
- * unavailable-image slide fallback.
+ * carousel with both disc arrows disabled, a last-page boundary state, an
+ * unavailable-image slide fallback, and a row of cards of different width.
  */
 
 import { h_flex, v_flex } from 'gpui-base';
@@ -10,6 +10,7 @@ import { div, type NativeElement } from 'gpui-kit';
 import { type KitRenderContext, resolveRenderEnvironment } from '../../adapter/render-part.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
 import { renderTabs } from '../tabs/tabs.ts';
+import { type CardRowItem, renderCardRow } from './card-row.ts';
 import { type CarouselSlideInput, renderCarousel } from './carousel.ts';
 
 const GALLERY_SLIDES: readonly CarouselSlideInput[] = [
@@ -55,8 +56,27 @@ export const CAROUSEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
     'caption',
     'next',
     'position',
+    'marks',
+    'mark',
   ],
   scenes: [
+    {
+      id: 'carousel-card-row',
+      title: 'A row of cards',
+      description:
+        'Cards of any width. Use the arrows, drag the row, turn the wheel with Shift, or press a mark. One workshop asks for attention.',
+      render: (ctx) => {
+        const { tokens: t } = resolveRenderEnvironment(ctx);
+        return renderCardRow(ctx, {
+          id: 'scene-carousel-card-row',
+          label: 'Workshops of the yard',
+          previousLabel: 'Earlier workshops',
+          nextLabel: 'More workshops',
+          gap: t.space.s10,
+          items: yardCards(ctx),
+        });
+      },
+    },
     {
       id: 'carousel-tiles',
       title: 'A row of tiles to choose from',
@@ -250,3 +270,49 @@ export const CAROUSEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
   ],
 };
+
+const YARD = [
+  ['Kiln', 190, 'circle'],
+  ['Loom', 150, 'square'],
+  ['Forge', 240, 'diamond'],
+  ['Press', 150, 'triangle-up'],
+  ['Lathe', 190, 'triangle-down'],
+  ['Dye house', 240, 'ring'],
+  ['Joinery', 150, 'circle-hollow'],
+  ['Foundry', 190, 'square-hollow'],
+  ['Paper mill', 150, 'diamond-hollow'],
+] as const;
+
+function yardCards(ctx: KitRenderContext): readonly CardRowItem[] {
+  const { tokens: t } = resolveRenderEnvironment(ctx);
+  const { series1, series2, series3, series4, series5, series6 } = t.colors;
+  const colors = [series1, series2, series3, series4, series5, series6] as const;
+  return YARD.map(([name, width, mark], at) => ({
+    id: name.toLowerCase().replace(' ', '-'),
+    width,
+    label: name,
+    mark,
+    color: colors[at % colors.length] ?? series1,
+    quietColor: t.colors.soft,
+    flag:
+      name === 'Lathe'
+        ? {
+            icon: 'mods/simian-space/attention.svg',
+            color: t.colors.danger,
+            label: 'needs attention',
+          }
+        : undefined,
+    cardZone: () =>
+      v_flex()
+        .w_full()
+        .gap(t.space.s4)
+        .p(t.space.s12)
+        .bg(t.colors.plate)
+        .border(t.stroke.hairline)
+        .border_color(t.colors.rule)
+        .child(div().text_size(t.fontSize.title).text_color(t.colors.foreground).child(name))
+        .child(
+          div().text_size(t.fontSize.xs).text_color(t.colors.soft).child(`${width} pixels wide`),
+        ),
+  }));
+}

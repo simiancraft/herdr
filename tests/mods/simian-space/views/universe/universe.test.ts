@@ -774,7 +774,7 @@ describe('Universe views', () => {
     expect(collectText(ashCol as RecordedNode)).toContain('Last known');
   });
 
-  test('galaxy orbit dot and system wrapped-peer jump chip highlight blocked grandchildren via hasWaitingInSubtree', () => {
+  test('galaxy orbit dot, and the arrow and the mark of a system row, tell of blocked grandchildren via hasWaitingInSubtree', () => {
     const input: LiveInput = {
       machines: [{ name: null, layout: 'ready' }],
       spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
@@ -863,18 +863,27 @@ describe('Universe views', () => {
         systemId: 'sys:sp-1',
         canvasWidth: 650,
         canvasHeight: 535,
-        // A row scrolled past its end: every planet lies outside.
-        systemScene: {
-          styles: new Map(),
-          facts: () => ['', ''],
-          rowScroll: { offset: () => ({ x: 2000, y: 0 }), scroll_to_item: () => {} },
-          rowTarget: null,
-        },
       }),
     );
-    const jumpChip = findById(narrowSysRoot, 'system-jump-planet:t4');
-    expect(jumpChip).not.toBeNull();
-    expect(lastCallArg(jumpChip as RecordedNode, 'border_color')).toBe(t.blocked);
+    // Its card stands outside the view: its mark and the arrow on its side tell of it.
+    expect(findById(narrowSysRoot, 'system-row-mark-planet:t4')?.tooltipText).toBe('A4, needs you');
+    expect(findById(narrowSysRoot, 'system-row-next')?.tooltipText).toBe(
+      'Show more planets. Needs you: A3, A4',
+    );
+    // An inspector over the right part of the canvas ends the row where it begins.
+    const besideInspector = renderSystemScale(
+      makeUniverseProps(wrappedSnap, {
+        scale: 'system',
+        machineId: 'local:',
+        systemId: 'sys:sp-1',
+        canvasWidth: 650,
+        canvasHeight: 535,
+        overlayWidth: 372,
+      }),
+    );
+    const stage = findById(besideInspector, 'system-row')?.childNodes[0] as RecordedNode;
+    expect(lastCallArg(stage, 'w')).toBe(650 - 16 - 372);
+    expect(collectText(besideInspector)).toContain('1 of 4');
   });
 
   test('drawn orbital moons clear the helper pill at 650 on both system cards and zoom, and priority-cap 10 moons while keeping full counts and Direct moons list', () => {
@@ -1252,13 +1261,13 @@ describe('Universe views', () => {
     expect(collectText(waitingBlankTask as RecordedNode)).toEqual(['No message reported']);
     expect(lastCallArg(waitingBlankTask as RecordedNode, 'text_color')).toBe(t.textDim);
 
-    // 2. Mixed system at compact (650x535 -> canvas 454x449): matched compact plate header height (h=42)
+    // 2. Mixed system with compact cards (canvas 572x449): matched compact plate header height (h=42)
     const mixedCompactRoot = renderSystemScale(
       makeUniverseProps(mixedSnap, {
         scale: 'system',
         machineId: 'local:',
         systemId: 'sys:sp-1',
-        canvasWidth: 454,
+        canvasWidth: 572,
         canvasHeight: 449,
       }),
     );

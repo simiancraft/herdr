@@ -4,7 +4,6 @@
  * the record and naming the agents whose past is shown happen between renders, never inside one.
  */
 
-import { ScrollHandle } from 'gpui-base';
 import { type Context, div, type NativeElement } from 'gpui-kit';
 import { createKitHost, type KitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
 import type { KitRenderContext } from '../../../lib/simian-herdr-ui/adapter/render-part.ts';
@@ -39,7 +38,7 @@ import {
   renderSystemBand,
   systemBandHeight,
 } from '../views/universe/band/system-band.ts';
-import type { BandLine, BandModel, SystemScene } from '../views/universe/band/types.ts';
+import type { BandLine, BandModel, SystemRow, SystemScene } from '../views/universe/band/types.ts';
 import { KeptView } from './kept-view.ts';
 
 /** Where a planet's past comes from. */
@@ -97,10 +96,10 @@ export class SystemDayView {
   /** The reading moved since the last full render; one more is owed once it rests. */
   private owesRender = false;
   private readonly host: KitHost = createKitHost();
-  private rowScroll: ScrollHandle | null = null;
-  private rowOffset = 0;
-  /** The card asked into view; the handle tells where the row stands only after layout. */
-  private rowTarget: number | null = null;
+  /** The planet asked into view last; the row carries out each turn once. */
+  private asks: SystemRow['reveal'] = null;
+  /** The selected planet each row was last drawn with: only a new choice moves a row. */
+  private readonly chosen = new Map<string, string | null>();
   /** The planet whose own screen was shown just before. */
   private cameFrom: string | null = null;
   private stored: readonly HistoryDayRecord[] = [];
@@ -144,17 +143,12 @@ export class SystemDayView {
     this.options = options;
   }
 
-  /** Creates the row's scroll handle; a render may not. */
-  init(): void {
-    this.rowScroll ??= ScrollHandle.new();
-  }
-
   /** Call before each frame; `scene` marks the screen as shown again. */
   begin(): void {
     this.shown = false;
   }
 
-  /** True when only the reading moved: such a render may reuse the agents read just before. */
+  /** True when only the reading or the row moved: such a render may reuse the agents just read. */
   takeReadingMove(): boolean {
     const moved = this.readingMoved;
     this.readingMoved = false;
@@ -178,9 +172,10 @@ export class SystemDayView {
     );
     const styles = this.styles;
     const before = this.order;
+    const scope = `${demo ? 'demo' : 'live'}/${systemId}`;
     const order = holdOrder(
       before,
-      `${demo ? 'demo' : 'live'}/${systemId}`,
+      scope,
       planets.map((body) => body.id),
       (id) => {
         const body = index.bodyById.get(id);
@@ -188,19 +183,31 @@ export class SystemDayView {
       },
     );
     this.order = order;
-    if (before === null || before.scope !== order.scope || before.ids.length === 0) {
-      // A visit begins at the planet the person came from or selected, else at the start.
-      const chosen = index.bodyById.get(this.cameFrom ?? input.selectedId ?? '');
-      this.cameFrom = null;
-      this.show(Math.max(0, order.ids.indexOf(chosen?.rootPlanetId ?? '')));
+    // The row keeps its place, but for the planet the person comes from or has just chosen.
+    const arrives = before === null || before.scope !== scope || before.ids.length === 0;
+    const { selectedId } = input;
+    const isNewChoice = this.chosen.get(scope) !== selectedId;
+    this.chosen.set(scope, selectedId);
+    const wanted = (arrives ? this.cameFrom : null) ?? (isNewChoice ? selectedId : null);
+    if (arrives) this.cameFrom = null;
+    const planetId = index.bodyById.get(wanted ?? '')?.rootPlanetId;
+    if (planetId !== undefined && planetId !== null && order.ids.includes(planetId)) {
+      this.ask(planetId, !arrives);
     }
     const byId = new Map(planets.map((body) => [body.id, body]));
     return {
       planets: order.ids.flatMap((id) => byId.get(id) ?? []),
       styles,
       band: this.band(planets, day, input),
-      rowScroll: this.rowScroll,
-      rowTarget: this.rowTarget,
+      row: {
+        id: `system-row-${scope}`,
+        context: this.context(input.reducedMotion),
+        reveal: this.asks !== null && order.ids.includes(this.asks.id) ? this.asks : null,
+        onMove: () => {
+          this.readingMoved = true;
+        },
+        ink: ({ color }) => this.lineInk(color),
+      },
       facts: (body) => {
         const workstation = input.snapshot.workstations.find((ws) => ws.bodyIds.includes(body.id));
         return planetFacts({
@@ -242,7 +249,7 @@ export class SystemDayView {
     });
   }
 
-  /** Between renders: reads the record, names the shown agents, and follows the card row. */
+  /** Between renders: reads the record and names the shown agents. */
   flush(cx: Context): void {
     this.owner = cx;
     this.bandView.flush(cx);
@@ -250,12 +257,6 @@ export class SystemDayView {
     if (!this.shown) {
       this.leave();
       return;
-    }
-    this.rowTarget = null;
-    const offset = this.rowScroll?.offset().x ?? 0;
-    if (offset !== this.rowOffset) {
-      this.rowOffset = offset;
-      cx.notify();
     }
     if (this.day?.key !== this.dayKey()) {
       this.day = this.computeDay();
@@ -295,22 +296,18 @@ export class SystemDayView {
     this.cameFrom = bodyId;
   }
 
-  /** Brings a planet's card into view. */
+  /** Brings a planet's card into view, also when it was chosen before and lies outside now. */
   reveal(planetId: string): void {
-    const at = this.order?.ids.indexOf(planetId) ?? -1;
-    if (at >= 0) this.show(at);
+    if (this.order?.ids.includes(planetId) === true) this.ask(planetId, true);
   }
 
-  private show(at: number): void {
-    this.rowTarget = at;
-    this.rowScroll?.scroll_to_item(at);
+  private ask(id: string, glide: boolean): void {
+    this.asks = { id, turn: (this.asks?.turn ?? 0) + 1, glide };
   }
 
   close(): void {
     this.askTrails([]);
     this.bandView.release();
-    this.rowScroll?.release();
-    this.rowScroll = null;
     this.host.dispose();
   }
 

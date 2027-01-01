@@ -53,6 +53,11 @@ export interface ClickGestureTracker {
   readonly onClick: (input: ClickGestureClickInput) => ClickGestureDecision;
   /** Clears any active pointer gesture (for example on keyboard input or test reset). */
   readonly clear: () => void;
+  /**
+   * Ends the gesture without an activation, because the pointer drags something. What the
+   * pointer pressed may move along, so that the host still reports a click on it.
+   */
+  readonly cancel: (nowMs?: number) => void;
 }
 
 interface ActiveGesture {
@@ -189,11 +194,28 @@ export function createClickGestureTracker(): ClickGestureTracker {
     active = null;
   };
 
+  const cancel = (nowMs: number = Date.now()): void => {
+    active = {
+      id: active?.id ?? '',
+      button: active?.button ?? 'left',
+      downX: active?.downX ?? 0,
+      downY: active?.downY ?? 0,
+      downAtMs: active?.downAtMs ?? nowMs,
+      clickCount: active?.clickCount ?? 1,
+      activated: false,
+      released: true,
+      activatedAtMs: null,
+      // The press may go on for long; its click counts from the release, which cancels again.
+      releasedAtMs: nowMs,
+    };
+  };
+
   return {
     onMouseDown,
     onMouseUp,
     onClick,
     clear,
+    cancel,
   };
 }
 

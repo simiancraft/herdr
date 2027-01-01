@@ -14,7 +14,6 @@ import {
   lastCallArg,
   makeFakeContext,
   type RecordedNode,
-  scrollMock,
 } from '../kit-standin.ts';
 import { until } from '../settle.ts';
 import { crowdedSystem } from '../views/universe/band/crowded.ts';
@@ -74,7 +73,6 @@ describe('runtime/system-day', () => {
         wantTrails: (addresses) => asked.push(addresses),
       },
     });
-    view.init();
     const cx = context([]);
     view.begin();
     view.scene(input(false)).band.onMeasure('context', cx);
@@ -101,7 +99,6 @@ describe('runtime/system-day', () => {
         return Promise.resolve([]);
       },
     });
-    view.init();
     view.begin();
     expect(view.scene(input(false)).band.loaded).toBe(false);
     view.flush(context(tasks));
@@ -115,7 +112,6 @@ describe('runtime/system-day', () => {
 
   test('computes the next minute between renders, not inside one', () => {
     const view = new SystemDayView({ unsaved: () => [], trails });
-    view.init();
     view.begin();
     const first = view.scene(input(true)).band;
     const later = { ...input(true), nowMs: NOW + 60_000 };
@@ -130,7 +126,6 @@ describe('runtime/system-day', () => {
 
   test('gives the chart the same tokens on every render, so that its paths are kept', () => {
     const view = new SystemDayView({ unsaved: () => [], trails });
-    view.init();
     const first = view.scene(input(true)).band.context.tokens;
     expect(view.scene(input(true)).band.context.tokens).toBe(first);
     view.close();
@@ -147,7 +142,6 @@ describe('runtime/system-day', () => {
       return { ...input(true), snapshot, index: indexSnapshot(snapshot) };
     };
     const view = new SystemDayView({ unsaved: () => [], trails });
-    view.init();
     const cx = context([]);
     const order = (states: readonly string[]) => {
       view.begin();
@@ -159,46 +153,53 @@ describe('runtime/system-day', () => {
     expect(order(['working', 'working', 'blocked'])).toEqual(opened);
     const changed = ['working', 'blocked', 'working'];
     expect(order(changed)).toEqual(['Sample 3 working', 'Sample 1 working', 'Sample 2 blocked']);
-    view.reveal('planet:sample-1');
-    expect(scrollMock.inspectorScrollToCalls.at(-1)).toBe(2);
-    const requests = scrollMock.inspectorScrollToCalls.length;
     view.begin();
     view.flush(cx);
     view.flush(cx);
     const back = ['Sample 2 blocked', 'Sample 1 working', 'Sample 3 working'];
     expect(order(changed)).toEqual(back);
     expect(order(changed)).toEqual(back);
-    // The visit begins where the waiting ones stand, and asks for it once.
-    expect(scrollMock.inspectorScrollToCalls.slice(requests)).toEqual([0]);
     expect(order(['error', 'working', 'working'])[0]).toBe('Sample 2 working');
     view.leave();
     expect(order(['error', 'working', 'working'])[0]).toBe('Sample 1 error');
     view.close();
   });
 
-  test('a visit begins at the planet one came from, else at the selected one', () => {
+  test('asks once for the planet one came from or has chosen, and else leaves the row alone', () => {
     const many = crowdedSystem(NOW, 12, 12);
     const view = new SystemDayView({ unsaved: () => [], trails });
-    view.init();
     const cx = context([]);
-    const target = (selectedId: string | null) => {
+    let turn = 0;
+    /** What one more frame of the screen asks for: a planet, and whether the row glides to it. */
+    const asked = (selectedId: string | null) => {
       view.begin();
-      const found = view.scene({ ...input(true), ...many, selectedId });
+      const { reveal } = view.scene({ ...input(true), ...many, selectedId }).row;
       view.flush(cx);
-      const again = view.scene({ ...input(true), ...many, selectedId });
-      expect(again.rowTarget).toBeNull();
-      view.begin();
-      view.flush(cx);
-      return found.rowTarget === null ? null : found.planets[found.rowTarget]?.id;
+      if (reveal === null || reveal.turn === turn) return null;
+      turn = reveal.turn;
+      return `${reveal.glide === false ? 'at once' : 'gliding'}: ${reveal.id}`;
     };
-    // The waiting one stands first.
-    expect(target(null)).toBe('planet:sample-11');
-    expect(target('planet:sample-9')).toBe('planet:sample-9');
-    expect(target('moon:sample-7')).toBe('planet:sample-7');
+    const leave = () => {
+      view.begin();
+      view.flush(cx);
+    };
+    // A first visit begins at the start, where the waiting ones stand.
+    expect(asked(null)).toBeNull();
+    expect(asked('planet:sample-9')).toBe('gliding: planet:sample-9');
+    expect(asked('planet:sample-9')).toBeNull();
+    expect(asked('moon:sample-7')).toBe('gliding: planet:sample-7');
+    leave();
+    // The same choice as before: the row stays where the person left it.
+    expect(asked('moon:sample-7')).toBeNull();
+    leave();
     view.comeFrom('planet:sample-8');
-    expect(target('planet:sample-9')).toBe('planet:sample-8');
+    expect(asked('moon:sample-7')).toBe('at once: planet:sample-8');
+    leave();
     // It counts for one return only.
-    expect(target(null)).toBe('planet:sample-11');
+    expect(asked('moon:sample-7')).toBeNull();
+    // A press on a line or a name of the planet chosen before brings it back into view.
+    view.reveal('planet:sample-7');
+    expect(asked('moon:sample-7')).toBe('gliding: planet:sample-7');
     view.close();
   });
 
@@ -217,7 +218,6 @@ describe('runtime/system-day', () => {
         wantTrails: () => {},
       },
     });
-    view.init();
     const cx = context([]);
     const strongest = (selectedId: string | null = null) => {
       const props = { ...input(demo), ...many, selectedId };
@@ -262,7 +262,6 @@ describe('runtime/system-day', () => {
 
   test('the band has a view of its own, which a reading redraws and a press leaves', () => {
     const view = new SystemDayView({ unsaved: () => [], trails });
-    view.init();
     let whole = 0;
     let made = 0;
     const live: { render(): unknown }[] = [];
@@ -340,7 +339,6 @@ describe('runtime/system-day', () => {
 
   test('a line pressed before still takes a press after the band has changed', () => {
     const view = new SystemDayView({ unsaved: () => [], trails });
-    view.init();
     const views: { render(): unknown; cx: Context }[] = [];
     const owner = {
       ...makeFakeContext(),
@@ -397,7 +395,6 @@ describe('runtime/system-day', () => {
 
   test('a press in the band answers with the handlers of the newest render', () => {
     const view = new SystemDayView({ unsaved: () => [], trails });
-    view.init();
     let made: { render(): unknown } | null = null;
     const owner = {
       ...context([]),
@@ -440,7 +437,6 @@ describe('runtime/system-day', () => {
 
   test('a moved reading is told once, then owes one full render', () => {
     const view = new SystemDayView({ unsaved: () => [], trails });
-    view.init();
     view.begin();
     const { band } = view.scene(input(true));
     let asked = 0;
@@ -463,7 +459,6 @@ describe('runtime/system-day', () => {
         unsaved: () => [],
         trails: { ...trails, agentTrail: () => state },
       });
-      view.init();
       view.scene(input(false)).band.onMeasure('context', context([]));
       const found = view.scene(input(false)).band.notes;
       view.close();
@@ -495,7 +490,6 @@ describe('runtime/system-day', () => {
           wantTrails: () => {},
         },
       });
-      view.init();
       const props = { ...input(false), snapshot, index: indexSnapshot(snapshot) };
       view.scene(props).band.onMeasure('context', context([]));
       const { band } = view.scene(props);
@@ -516,7 +510,6 @@ describe('runtime/system-day', () => {
 
   test('Demo has a day of its own, and session records off shows no lines', () => {
     const view = new SystemDayView({ unsaved: () => [], trails });
-    view.init();
     view.begin();
     const { band } = view.scene(input(true));
     expect(band.lines).toHaveLength(2);

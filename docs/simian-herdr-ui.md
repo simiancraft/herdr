@@ -107,7 +107,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 
 <!-- Generated from src/lib/simian-herdr-ui/catalogue.ts by scripts/kit-docs.ts. Do not edit by hand. -->
 
-**84 components** across **4 groups** (**265 scenes**), rendered live in Simian Space's **Components** tab.
+**84 components** across **4 groups** (**266 scenes**), rendered live in Simian Space's **Components** tab.
 
 ### Basics (37)
 
@@ -120,7 +120,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 | [Breadcrumb](../src/lib/simian-herdr-ui/components/breadcrumb/) | `root`, `list`, `item`, `link`, `ellipsis`, `divider`, `current` | 4 | Show the current location and links back to earlier levels. |
 | [Button](../src/lib/simian-herdr-ui/components/button/) | `root`, `leading`, `label`, `trailing`, `spinner` | 4 | Choose a style by the importance of the action. |
 | [Card](../src/lib/simian-herdr-ui/components/card/) | `root`, `art`, `identity`, `selectTrigger`, `title`, `subtitle`, `rows`, `footer` | 4 | Group a title, details, and actions in one card. |
-| [Carousel](../src/lib/simian-herdr-ui/components/carousel/) | `root`, `controls`, `previous`, `viewport`, `track`, `slide`, `media`, `caption`, `next`, `position` | 5 | Browse images one slide at a time. |
+| [Carousel](../src/lib/simian-herdr-ui/components/carousel/) | `root`, `controls`, `previous`, `viewport`, `track`, `slide`, `media`, `caption`, `next`, `position`, `marks`, `mark` | 6 | Browse images one slide at a time. |
 | [Checkbox](../src/lib/simian-herdr-ui/components/checkbox/) | `root`, `box`, `indicator`, `label`, `description`, `spinner` | 3 | Select one option or a whole group. |
 | [Collapsible](../src/lib/simian-herdr-ui/components/collapsible/) | `root`, `trigger`, `title`, `count`, `spinner`, `chevron`, `body` | 4 | Show or hide a section from its heading. |
 | [Empty State](../src/lib/simian-herdr-ui/components/empty-state/) | `root`, `heading`, `reason`, `action` | 2 | Explain why a view is empty and offer a next step. |

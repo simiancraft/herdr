@@ -42,6 +42,14 @@ export function stopEvent(_event: unknown, cx: Context): void {
 }
 
 /**
+ * Ends the shared press without an activation: the pointer drags what it pressed. Call it once
+ * the drag begins and again at its release, as the host may report the click after either.
+ */
+export function cancelClickGesture(): void {
+  DEFAULT_TRACKER.cancel();
+}
+
+/**
  * Binds a redraw-safe click gesture onto `el`: activates on native `on_click`
  * or on a matching `on_mouse_up` on `id` after moving less than 4 px, whichever
  * arrives first, and never twice.

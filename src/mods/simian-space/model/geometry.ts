@@ -242,6 +242,8 @@ const SYSTEM_CARD_REST_H = 420;
 /** As many planets as the width is shared between; more scroll sideways. */
 const SYSTEM_SHARED_COLUMNS = 3;
 export const SYSTEM_SHUTTLE_SLOT_W = 84;
+/** What shows of the next card at either edge where more planets follow. */
+const SYSTEM_PEEK_W = 28;
 
 interface SystemRowLayout {
   frameSize: number;
@@ -253,7 +255,8 @@ interface SystemRowLayout {
 
 /**
  * Sizes the cards of the System scale's one row: as large as the height gives them, shrunk so
- * that up to three planets and the connectors between them share the width.
+ * that up to three planets and the connectors between them share the width. Where more planets
+ * follow, a part of the next card stays in view at the edge.
  */
 export function computeSystemRowLayout(opts: {
   canvasWidth: number;
@@ -267,13 +270,21 @@ export function computeSystemRowLayout(opts: {
   const columns = Math.max(1, Math.min(SYSTEM_SHARED_COLUMNS, Math.floor(opts.peerCount)));
   const shuttles = Math.max(0, Math.min(Math.floor(opts.shuttleCount ?? 0), columns - 1));
   const room = Math.floor(opts.canvasWidth) - padX * 2;
-  const shared =
-    Math.floor((room - (columns - 1) * gap - shuttles * SYSTEM_SHUTTLE_SLOT_W) / columns) -
-    SYSTEM_CARD_CHROME_W;
   const byHeight = Math.max(SYSTEM_EASY_FRAME_SIZE, opts.canvasHeight - SYSTEM_CARD_REST_H);
-  const frameSize = Math.floor(
-    Math.max(SYSTEM_MIN_FRAME_SIZE, Math.min(SYSTEM_MAX_FRAME_SIZE, shared, byHeight)),
-  );
+  const connectors = (cards: number) => Math.min(shuttles, cards - 1) * SYSTEM_SHUTTLE_SLOT_W;
+  const frameFor = (cards: number, width: number) => {
+    const shared = Math.floor((width - (cards - 1) * gap - connectors(cards)) / cards);
+    return Math.floor(Math.min(SYSTEM_MAX_FRAME_SIZE, shared - SYSTEM_CARD_CHROME_W, byHeight));
+  };
+  let frameSize = Math.max(SYSTEM_MIN_FRAME_SIZE, frameFor(columns, room));
+  const stride = frameSize + SYSTEM_CARD_CHROME_W + gap;
+  const whole = Math.max(1, Math.floor((room + gap - connectors(columns)) / stride));
+  if (whole < opts.peerCount) {
+    const frameBeside = (cards: number) => frameFor(cards, room - 2 * (gap + SYSTEM_PEEK_W));
+    const fits = whole === 1 || frameBeside(whole) >= SYSTEM_MIN_FRAME_SIZE;
+    const wanted = fits ? Math.min(frameSize, frameBeside(whole)) : frameBeside(whole - 1);
+    frameSize = Math.max(SYSTEM_MIN_FRAME_SIZE, wanted);
+  }
   return {
     frameSize,
     cardWidth: frameSize + SYSTEM_CARD_CHROME_W,

@@ -239,6 +239,24 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect([at(739).padX, at(739).gap, at(740).padX, at(740).gap]).toEqual([16, 10, 20, 14]);
   });
 
+  test('a part of the next card shows at both edges of the system row where more planets follow', () => {
+    for (let canvasWidth = 420; canvasWidth <= 1900; canvasWidth += 7) {
+      for (const peerCount of [4, 8, 20]) {
+        const { cardWidth, gap, padX } = computeSystemRowLayout({
+          canvasWidth,
+          canvasHeight: 900,
+          peerCount,
+        });
+        const room = canvasWidth - padX * 2;
+        const whole = Math.floor((room + gap) / (cardWidth + gap));
+        if (whole >= peerCount) continue;
+        const rest = room - whole * cardWidth - (whole - 1) * gap;
+        expect(rest / 2 - gap).toBeGreaterThanOrEqual(28);
+        expect(whole).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+
   test('the system row shares the width among up to three planets and never drops below its frame', () => {
     for (let canvasWidth = 560; canvasWidth <= 1700; canvasWidth += 13) {
       for (const peerCount of [1, 2, 3, 12]) {
@@ -251,7 +269,8 @@ describe('model/geometry layoutFactoryDiagram', () => {
         expect(layout.frameSize).toBeGreaterThanOrEqual(150);
         expect(layout.frameSize).toBeLessThanOrEqual(360);
         const columns = Math.min(3, peerCount);
-        if (layout.frameSize > 150) {
+        // With more planets, fewer cards may stand in the row: the test below tells how many.
+        if (layout.frameSize > 150 && peerCount <= 3) {
           expect(
             columns * layout.cardWidth +
               (columns - 1) * (layout.gap + SYSTEM_SHUTTLE_SLOT_W) +

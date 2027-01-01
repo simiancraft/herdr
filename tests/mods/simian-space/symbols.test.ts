@@ -50,7 +50,6 @@ const TO_DO: readonly string[] = [
   'views/universe/dock/shuttle.ts',
   'views/universe/parts/peer-card.ts',
   'views/universe/parts/system-card.ts',
-  'views/universe/parts/system-cue.ts',
   'views/universe/spatial-stage.ts',
 ];
 
