@@ -12,6 +12,7 @@ import type {
   UniverseScale,
 } from '../../model/types.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
+import type { HeaderRoom } from './layout.ts';
 
 export interface ShellHandlers {
   onAddFactory: (cx: Context) => void;
@@ -53,6 +54,8 @@ export interface ShellProps {
   canGoBack: boolean;
   isOverlay: boolean;
   narrowWindow: boolean;
+  /** Wide when it is not given. */
+  headerRoom?: HeaderRoom;
   compactMap?: boolean;
   inspectorOpen: boolean;
   replayEventId: string | null;

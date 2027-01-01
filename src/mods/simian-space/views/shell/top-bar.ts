@@ -24,6 +24,7 @@ const NEEDS_YOU_NARROW_W = 59;
 const DECISIONS_WIDE_W = 118;
 const DECISIONS_NARROW_W = 62;
 const MODE_TOGGLE_W = 66;
+const MODE_TOGGLE_TIGHT_W = 44;
 
 /** Top header strip: Back, Breadcrumb, Scan selector, Needs you, Factory decisions, Mode, and Close. */
 export function renderTopBar(props: ShellProps): NativeElement {
@@ -41,12 +42,14 @@ export function renderTopBar(props: ShellProps): NativeElement {
       : undefined;
   const openedLook = openedFactory ? props.factoryLooks?.get(openedFactory.id) : undefined;
 
+  const tight = props.headerRoom === 'tight';
+
   return h_flex()
     .w_full()
     .h(TOP_BAR_H)
     .flex_none()
-    .px(SPACE.s14)
-    .gap(SPACE.s12)
+    .px(tight ? SPACE.s8 : SPACE.s14)
+    .gap(tight ? SPACE.s6 : SPACE.s12)
     .items_center()
     .justify_between()
     .bg(t.panelDenseBg)
@@ -57,11 +60,14 @@ export function renderTopBar(props: ShellProps): NativeElement {
     .child(renderUtilityCluster(props, focusedId));
 }
 
-function scanIconPath(scanId: ScanMode): string | null {
-  if (scanId === 'activity') return ICONS.activity;
-  if (scanId === 'attention') return ICONS.attention;
-  return null;
-}
+const SCAN_ICONS: Readonly<Record<ScanMode, string>> = {
+  activity: ICONS.activity,
+  attention: ICONS.attention,
+  communication: ICONS.message,
+  consumption: ICONS.tokens,
+  context: ICONS.context,
+  ownership: ICONS.agents,
+};
 
 function renderLeftCluster(
   props: ShellProps,
@@ -71,6 +77,7 @@ function renderLeftCluster(
   focusedId: string | null,
 ): NativeElement {
   const { t, tab, scale } = props;
+  const tight = props.headerRoom === 'tight';
   const factory =
     tab === 'factories' &&
     props.factoryId !== null &&
@@ -109,10 +116,12 @@ function renderLeftCluster(
   const cluster = h_flex()
     .flex_1()
     .items_center()
-    .gap(factory ? SPACE.s8 : SPACE.s10)
+    .gap(tight ? SPACE.s4 : factory ? SPACE.s8 : SPACE.s10)
     .min_w(SPACE.s0)
     .overflow_hidden()
     .child(renderBackButton(props, focusedId));
+  // What has no room beside Back goes to a second line, which is never seen, instead of being cut.
+  if (tight) cluster.h(CONTROL.buttonH).flex_wrap();
   // A system's header with every scan beside it keeps the room for the name and the machine.
   const crowded = scale === 'system' && tab === 'universe' && isCrowded(props);
   const title = (
@@ -301,10 +310,16 @@ function renderScanCluster(props: ShellProps, focusedId: string | null): NativeE
   const cycleScans = props.modePresentation.cycleScansOnNarrow && props.narrowWindow;
   const nextScan =
     visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
+  const room = props.headerRoom ?? 'wide';
+  const iconOnly =
+    room === 'tight' ||
+    (!cycleScans && (room === 'short' || (room === 'middle' && visibleScans.length > 2)));
+  const cluster = h_flex().id('top-scan-cluster');
+  // In the last resort the scans give way, so that Close is never cut off.
+  if (room === 'tight') cluster.overflow_hidden();
+  else cluster.flex_none();
 
-  return h_flex()
-    .id('top-scan-cluster')
-    .flex_none()
+  return cluster
     .items_center()
     .gap(SPACE.s4)
     .tooltip(activeScan?.legend ?? '')
@@ -316,24 +331,36 @@ function renderScanCluster(props: ShellProps, focusedId: string | null): NativeE
             id: `scan-${s.id}`,
             label: cycleScans ? `${s.label} ›` : s.label,
             active: scan === s.id,
-            icon: scanIconPath(s.id),
+            icon: iconOnly || s.id === 'activity' || s.id === 'attention' ? SCAN_ICONS[s.id] : null,
+            iconOnly,
             size: 'sm',
             focused: focusedId === `scan-${s.id}`,
-            tooltip: cycleScans ? `Next scan · ${nextScan?.label ?? ''}` : s.legend,
+            tooltip: scanTooltip(s, cycleScans ? nextScan?.label : undefined, iconOnly),
             onClick: (cx) => handlers.onSelectScan(cycleScans && nextScan ? nextScan.id : s.id, cx),
           }),
         ),
     );
 }
 
+function scanTooltip(
+  scan: { readonly label: string; readonly legend: string },
+  next: string | undefined,
+  iconOnly: boolean,
+): string {
+  const action = next === undefined ? scan.legend : `Next scan · ${next}`;
+  return iconOnly ? `${scan.label} · ${action}` : action;
+}
+
 function renderUtilityCluster(props: ShellProps, focusedId: string | null): NativeElement {
   const cluster = h_flex()
     .items_center()
-    .gap(SPACE.s8)
+    .gap(props.headerRoom === 'tight' ? SPACE.s4 : SPACE.s8)
     .flex_none()
     .child(renderNeedsYouButton(props, focusedId));
-  if (!showsFactoryOverview(props.snapshot, props.tab, props.factoryId))
-    cluster.child(renderDecisionsSlot(props, focusedId));
+  const decisions = showsFactoryOverview(props.snapshot, props.tab, props.factoryId)
+    ? null
+    : renderDecisionsSlot(props, focusedId);
+  if (decisions !== null) cluster.child(decisions);
   return cluster
     .child(renderModeToggle(props, focusedId))
     .when(props.isOverlay, (el) => el.child(renderCloseOverlayButton(props, focusedId)));
@@ -370,13 +397,14 @@ function renderNeedsYouButton(props: ShellProps, focusedId: string | null): Nati
   });
 }
 
-function renderDecisionsSlot(props: ShellProps, focusedId: string | null): NativeElement {
+function renderDecisionsSlot(props: ShellProps, focusedId: string | null): NativeElement | null {
   const { t, snapshot, narrowWindow, handlers } = props;
+  const tight = props.headerRoom === 'tight';
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
   const current =
     props.factoryId === null ? null : (props.index.factoryById.get(props.factoryId) ?? null);
   const badge = decisionBadge(snapshot.factories, current);
-  if (!badge) return div().w(slotWidth).h(CONTROL.buttonH).flex_none();
+  if (!badge) return tight ? null : div().w(slotWidth).h(CONTROL.buttonH).flex_none();
   const { count, unread, hint } = badge;
   const plus = unread > 0 ? '+' : '';
 
@@ -386,7 +414,7 @@ function renderDecisionsSlot(props: ShellProps, focusedId: string | null): Nativ
     active: count > 0,
     size: 'toolbar-compact',
     tone: 'amber',
-    width: slotWidth,
+    ...(tight ? {} : { width: slotWidth }),
     icon: ICONS.factory,
     focused: focusedId === 'top-factory-decisions',
     tooltip: hint,
@@ -402,7 +430,7 @@ function renderModeToggle(props: ShellProps, focusedId: string | null): NativeEl
     active: modePresentation.modeToggleActive,
     size: 'toolbar-plain',
     tone: 'cyan',
-    width: MODE_TOGGLE_W,
+    width: props.headerRoom === 'tight' ? MODE_TOGGLE_TIGHT_W : MODE_TOGGLE_W,
     focused: focusedId === 'top-demo-toggle',
     tooltip: 'Switch between live Herdr data and private-free synthetic demo',
     onClick: (cx) => handlers.onToggleDemo(cx),

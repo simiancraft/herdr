@@ -136,6 +136,19 @@ function makeProps(
   };
 }
 
+function oneMachine(): SimianSpaceSnapshot {
+  return buildLiveSnapshot(
+    {
+      machines: [{ name: 'atlas-node', layout: 'ready' }],
+      spaces: [],
+      agents: [],
+      panes: [],
+      terminals: [makeTerminal({ address: 'atlas-node/t1', name: 'scout' })],
+    },
+    NOW,
+  );
+}
+
 describe('Top bar behavioral tests', () => {
   test('renders All crumb at universe scale and full All / Machine / System / Planet path with real names and clickable crumbs', () => {
     const snap = buildLiveSnapshot(
@@ -353,5 +366,59 @@ describe('Top bar behavioral tests', () => {
     expect(findById(demoNarrow, 'scan-attention')).toBeNull();
     cycleChip.onClick?.({}, FAKE_CX);
     expect(narrowDemoCalls).toEqual(['scan:attention']);
+  });
+
+  test('a short header drops the names of scans side by side, a tight one every name and every empty place', () => {
+    const live = oneMachine();
+    const demo = buildDemoSnapshot(NOW);
+    const drawn = (snapshot: SimianSpaceSnapshot, headerRoom: string) =>
+      renderTopBar(makeProps(snapshot, { narrowWindow: true, isOverlay: true, headerRoom }));
+    const scans = (root: RecordedNode) =>
+      collectText(findById(root, 'top-scan-cluster') as RecordedNode);
+
+    expect(scans(drawn(live, 'middle'))).toEqual(['Activity', 'Attention']);
+    expect(scans(drawn(live, 'short'))).toEqual([]);
+    expect(scans(drawn(live, 'tight'))).toEqual([]);
+    expect(scans(drawn(demo, 'short'))).toEqual(['Activity ›']);
+    expect(scans(drawn(demo, 'tight'))).toEqual([]);
+
+    const mark = findById(drawn(live, 'short'), 'scan-attention') as RecordedNode;
+    expect(lastCallArg(mark, 'accessibility_label')).toBe('Attention');
+    expect(mark.tooltipText).toStartWith('Attention · ');
+
+    // Every control stays; without a decision the tight header keeps no place for one.
+    for (const headerRoom of ['wide', 'middle', 'short', 'tight']) {
+      for (const snapshot of [live, demo]) {
+        const root = drawn(snapshot, headerRoom);
+        for (const id of ['top-back', 'top-needs-you', 'top-demo-toggle', 'top-close-overlay'])
+          expect(findById(root, id), `${id} ${headerRoom}`).not.toBeNull();
+      }
+    }
+    const controls = (headerRoom: string) => drawn(live, headerRoom).childNodes.at(-1)?.childNodes;
+    expect(controls('short')).toHaveLength(4);
+    expect(controls('tight')).toHaveLength(3);
+  });
+
+  test('six scans side by side lose their names below the widest header, two keep them', () => {
+    const shown = (snapshot: SimianSpaceSnapshot, headerRoom: string) => {
+      const root = renderTopBar(makeProps(snapshot, { headerRoom }));
+      return collectText(findById(root, 'top-scan-cluster') as RecordedNode);
+    };
+    const demo = buildDemoSnapshot(NOW);
+    expect(shown(demo, 'wide')).toHaveLength(6);
+    expect(shown(demo, 'middle')).toEqual([]);
+    expect(shown(oneMachine(), 'middle')).toEqual(['Activity', 'Attention']);
+  });
+
+  test('in a tight header the scans give way, never the controls at the right end', () => {
+    const root = renderTopBar(
+      makeProps(buildDemoSnapshot(NOW), { isOverlay: true, headerRoom: 'tight' }),
+    );
+    const methods = (node: RecordedNode | null | undefined) =>
+      node?.calls.map((call) => call.method);
+    expect(methods(findById(root, 'top-scan-cluster'))).toContain('overflow_hidden');
+    expect(methods(findById(root, 'top-scan-cluster'))).not.toContain('flex_none');
+    expect(methods(root.childNodes.at(-1))).toContain('flex_none');
+    expect(findById(root.childNodes.at(-1) as RecordedNode, 'top-close-overlay')).not.toBeNull();
   });
 });
