@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "9899c75885c8d87e" : "source";
+var BUILD_MARK = true ? "c24a475380148575" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -34388,6 +34388,57 @@ function projectKeyboardHintPartState(s) {
   };
 }
 
+// src/lib/simian-herdr-ui/components/command/command-items.ts
+function filterCommandItems(items, query) {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return items;
+  return items.filter((item) => {
+    const haystack = [
+      item.label,
+      item.group ?? "",
+      item.description ?? "",
+      ...item.keywords ?? []
+    ].join(" ").toLowerCase();
+    return terms.every((term) => haystack.includes(term));
+  });
+}
+function groupItems(items) {
+  const map = /* @__PURE__ */ new Map();
+  for (const item of items) {
+    const label2 = (item.group ?? "").trim();
+    const bucket = map.get(label2);
+    if (bucket !== void 0) bucket.items.push(item);
+    else map.set(label2, { label: label2, items: [item] });
+  }
+  return [...map.values()].map((e, i) => ({
+    key: e.label.length > 0 ? `${i + 1}-${e.label}` : `ungrouped-${i + 1}`,
+    label: e.label,
+    items: e.items
+  }));
+}
+function firstEnabledId(items) {
+  return orderedEnabled(items)[0]?.id ?? null;
+}
+function resolveActive(items, requested) {
+  if (requested === null) return null;
+  if (requested !== void 0 && items.some((i) => i.id === requested && i.disabled !== true)) {
+    return requested;
+  }
+  return firstEnabledId(items);
+}
+function computeStepActive(items, currentId, move) {
+  const enabled = orderedEnabled(items);
+  if (enabled.length === 0) return null;
+  if (move === "first") return enabled[0]?.id ?? null;
+  if (move === "last") return enabled[enabled.length - 1]?.id ?? null;
+  const cur = enabled.findIndex((i) => i.id === currentId);
+  const idx = cur === -1 ? move >= 0 ? 0 : enabled.length - 1 : ((cur + move) % enabled.length + enabled.length) % enabled.length;
+  return enabled[idx]?.id ?? null;
+}
+function orderedEnabled(items) {
+  return groupItems(items).flatMap((b) => b.items.filter((i) => i.disabled !== true));
+}
+
 // src/lib/simian-herdr-ui/components/command/command.ts
 var INPUT_KEYS = [
   "ArrowDown",
@@ -34410,19 +34461,6 @@ var ITEM_PROPS = {
   hasDescription: "boolean",
   hasShortcut: "boolean"
 };
-function filterCommandItems(items, query) {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return items;
-  return items.filter((item) => {
-    const haystack = [
-      item.label,
-      item.group ?? "",
-      item.description ?? "",
-      ...item.keywords ?? []
-    ].join(" ").toLowerCase();
-    return terms.every((term) => haystack.includes(term));
-  });
-}
 var commandPrimitive = definePrimitive({
   name: "command",
   controlled: ["value"],
@@ -34879,42 +34917,6 @@ function buildMeta2(o) {
     hasFooter: o.hasFooter === true,
     showExecutionReadout: o.showExecutionReadout === true
   };
-}
-function groupItems(items) {
-  const map = /* @__PURE__ */ new Map();
-  for (const item of items) {
-    const label2 = (item.group ?? "").trim();
-    const bucket = map.get(label2);
-    if (bucket !== void 0) bucket.items.push(item);
-    else map.set(label2, { label: label2, items: [item] });
-  }
-  return [...map.values()].map((e, i) => ({
-    key: e.label.length > 0 ? `${i + 1}-${e.label}` : `ungrouped-${i + 1}`,
-    label: e.label,
-    items: e.items
-  }));
-}
-function orderedEnabled(items) {
-  return groupItems(items).flatMap((b) => b.items.filter((i) => i.disabled !== true));
-}
-function firstEnabledId(items) {
-  return orderedEnabled(items)[0]?.id ?? null;
-}
-function resolveActive(items, requested) {
-  if (requested === null) return null;
-  if (requested !== void 0 && items.some((i) => i.id === requested && i.disabled !== true)) {
-    return requested;
-  }
-  return firstEnabledId(items);
-}
-function computeStepActive(items, currentId, move) {
-  const enabled = orderedEnabled(items);
-  if (enabled.length === 0) return null;
-  if (move === "first") return enabled[0]?.id ?? null;
-  if (move === "last") return enabled[enabled.length - 1]?.id ?? null;
-  const cur = enabled.findIndex((i) => i.id === currentId);
-  const idx = cur === -1 ? move >= 0 ? 0 : enabled.length - 1 : ((cur + move) % enabled.length + enabled.length) % enabled.length;
-  return enabled[idx]?.id ?? null;
 }
 function resolveFooter(state, footerZone, footerText) {
   if (footerZone !== void 0 && footerZone !== null) return [footerZone];

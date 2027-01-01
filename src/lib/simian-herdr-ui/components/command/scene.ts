@@ -9,7 +9,8 @@ import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { type KitRenderContext, resolveRenderEnvironment } from '../../adapter/render-part.ts';
 import type { KitCatalogueEntry } from '../scene-types.ts';
-import { type CommandItem, renderCommand } from './command.ts';
+import { renderCommand } from './command.ts';
+import type { CommandItem } from './command-items.ts';
 
 const PALETTE_COMMANDS: readonly CommandItem[] = [
   {
