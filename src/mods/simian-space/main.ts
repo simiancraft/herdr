@@ -1,6 +1,7 @@
 import type { AsyncContext, Context, MouseButtonEvent, NativeElement, Task } from 'gpui-kit';
 import { View } from 'gpui-kit';
 import { clearClickGesture } from '../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { CutRender } from '../../lib/simian-herdr-ui/adapter/cut-render.ts';
 import { createSurfaceHandlers } from './handlers.ts';
 import { formatCommandErrorNotice, openExternalUrl } from './io/commands.ts';
 import { isChecking, isWindowVisible } from './io/herdr.ts';
@@ -30,7 +31,6 @@ import {
   renderActiveInspectorZone,
 } from './runtime/canvas-zones.ts';
 import { ComponentsLoader } from './runtime/components-loader.ts';
-import { CutRender } from './runtime/cut-render.ts';
 import { DrawingMeter } from './runtime/drawing-meter.ts';
 import { Explorer, explorerTargetAction } from './runtime/explorer.ts';
 import { FactoryLife } from './runtime/factory-life.ts';
@@ -304,7 +304,7 @@ export default class SimianSpace extends View {
         this.planetRecords.flush(tickCx);
         if (cameraFields(this.nav.camera).settingsSection === 'components')
           this.components.syncScroll(tickCx);
-        if (this.nav.camera.tab === 'events') this.activity.syncScroll(tickCx);
+        if (this.nav.camera.tab === 'events') this.activity.watch(tickCx);
       });
     }
   }
@@ -653,6 +653,7 @@ export default class SimianSpace extends View {
           this.setLegend(false, cx);
           return;
         }
+        if (this.explorer.minimap.fold(cx)) return;
         if (
           (activeTab === 'universe' || activeTab === 'tree') &&
           this.nav.selection.kind === 'none' &&

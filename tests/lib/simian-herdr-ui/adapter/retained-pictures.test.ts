@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Context, NativeElement } from 'gpui-kit';
+import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 import { makeFakeContext, setupKitTestEnv } from '../standin.ts';
 
 await setupKitTestEnv();
@@ -14,10 +15,10 @@ function viewContext() {
   let made = 0;
   const cx = {
     ...makeFakeContext(),
-    new: (view: new () => { render: () => NativeElement }) => {
+    new: (view: NestedViewClass<NativeElement>, props: unknown) => {
       made += 1;
       const entity = {
-        element: new view().render(),
+        element: nestedView(view, props).render(),
         release: () => {
           if (!live.delete(entity)) throw new Error('a view was let go twice');
         },

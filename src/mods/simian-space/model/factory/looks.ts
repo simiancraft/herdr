@@ -69,6 +69,12 @@ export interface ResolvedFactoryLook {
   readonly brokenPictureNotice: string | null;
 }
 
+/** Tells one factory picture from another; the same for a look that was not chosen. */
+export function pictureSignature(look: ResolvedFactoryLook | undefined): string {
+  if (!look) return 'auto';
+  return look.picture.kind === 'file' ? `file:${look.picture.file}` : `sky:${look.picture.slot}`;
+}
+
 const FACTORY_LOOKS_VERSION = 1 as const;
 export const FACTORY_SKY_COUNT = 16 as const;
 export const FACTORY_LOOKS_DIR = 'data/simian-space/looks';

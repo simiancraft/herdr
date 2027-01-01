@@ -21,6 +21,9 @@ import { renderLeftRail } from './rail.ts';
 import { renderTopBar } from './top-bar.ts';
 import type { ShellProps } from './types.ts';
 
+/** The host holds a picture as long as it is in the view, at any size. */
+const KEPT_SIZE = 1;
+
 interface WorkspaceShellProps {
   shellProps: ShellProps;
   viewportWidth: number;
@@ -34,6 +37,8 @@ interface WorkspaceShellProps {
     path: string | null;
     customPicture?: boolean;
     topCustomPicture?: boolean;
+    /** Skies to hold ready unseen, so that the way back to them draws nothing. */
+    kept?: readonly string[];
     preload: string | null;
     loaded: (cx: Context) => void;
   } | null;
@@ -138,6 +143,9 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
       );
     }
   }
+
+  for (const path of props.placeSky?.kept ?? [])
+    skyZone.child(image(path).id(`sky-kept-${path}`).absolute().size(KEPT_SIZE).invisible());
 
   const pending = props.placeSky?.preload;
   if (pending) {

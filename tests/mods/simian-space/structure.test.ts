@@ -907,6 +907,17 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
+  test('no class is made inside a function, where it would hold itself until a clean-up', () => {
+    const offenders = listTsFiles(join(REPO_ROOT, 'src'))
+      .filter((file) =>
+        /^(?!\s*(?:\/\/|\*)).*(?:[=(:,]|=>|\breturn)\s*class\b(?:\s*\{|\s+[A-Z]|\s+extends\b)|^\s+class\s+[A-Z]/m.test(
+          readFileSync(file, 'utf8'),
+        ),
+      )
+      .map((file) => relative(REPO_ROOT, file));
+    expect(offenders).toEqual([]);
+  });
+
   test('no bare .on_click( calls outside documented stop-propagation surfaces', () => {
     const offenders: string[] = [];
     const seenCounts = new Map<string, number>();

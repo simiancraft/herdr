@@ -24,7 +24,6 @@ const TO_DO: readonly string[] = [
   'views/factory/parts/legend.ts',
   'views/factory/parts/overview.ts',
   'views/factory/stations/phase-block.ts',
-  'views/inspector/subjects/issue-reading.ts',
   'views/settings/sections/data.ts',
   'views/settings/sections/guide.ts',
   'views/shell/top-bar.ts',

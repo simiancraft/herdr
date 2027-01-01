@@ -432,7 +432,7 @@ function renderCardActions(
       button(t, {
         variant: 'action',
         id: 'iss-locate-agent',
-        icon: ICONS.zoom,
+        icon: ICONS.planet,
         label: 'Agent',
         disabled: card.bodyId === null,
         tooltip: card.bodyId === null ? CARD_AGENT_UNAVAILABLE_TOOLTIP : 'Locate agent planet',

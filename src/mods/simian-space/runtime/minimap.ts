@@ -15,12 +15,25 @@ type Tab = 'tree' | 'universe';
 
 export class Minimap {
   private open = false;
+  private drawn = false;
   get opened(): boolean {
     return this.open;
   }
   show(cx: Context): void {
     this.open = true;
     cx.notify();
+  }
+  /** Takes the open list of places away; false where none is to be seen. */
+  fold(cx: Context): boolean {
+    if (!(this.open && this.drawn)) return false;
+    this.open = false;
+    cx.stop_propagation();
+    cx.notify();
+    return true;
+  }
+  /** Call before each frame: not every page has room for the small map. */
+  begin(): void {
+    this.drawn = false;
   }
   private action: ((key: string, cx: Context) => void) | null = null;
   activate(key: string, cx: Context) {
@@ -115,6 +128,7 @@ export class Minimap {
       }
     };
     if (folded && !this.open && !focus?.startsWith('mini-')) return null;
+    this.drawn = true;
     return drawMinimap({
       t,
       width,

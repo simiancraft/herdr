@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CutRender } from '../../../../src/mods/simian-space/runtime/cut-render.ts';
+import { CutRender } from '../../../../src/lib/simian-herdr-ui/adapter/cut-render.ts';
 import { cutShort } from '../cut-short.ts';
 
 function guarded() {

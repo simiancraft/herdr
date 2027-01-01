@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { performance } from 'node:perf_hooks';
 import type { AsyncContext, Context } from 'gpui-kit';
 import type { AgentTrailState } from '../../../../src/mods/simian-space/model/session/trail.ts';
+import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 import {
   collectText,
   findById,
@@ -63,7 +64,7 @@ function stage(
     notify: (view?: unknown) => {
       if (view !== undefined) redrawn += 1;
     },
-    new(ViewClass: new () => { render(): RecordedNode }) {
+    new(ViewClass: NestedViewClass<RecordedNode>, props: unknown) {
       let released = false;
       const cx = {
         ...makeFakeContext(),
@@ -75,7 +76,7 @@ function stage(
           release: () => true,
         }),
       } as unknown as Context;
-      views.push({ render: () => new ViewClass().render(), cx });
+      views.push({ render: () => nestedView(ViewClass, props).render(), cx });
       return { release: () => (released = true) };
     },
   } as unknown as Context;

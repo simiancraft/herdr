@@ -1,6 +1,6 @@
 import type { Steps } from '../steps.ts';
 import { type PlanetDefinition, range } from './definition.ts';
-import { FilterGraph } from './graph.ts';
+import { type Element, FilterGraph } from './graph.ts';
 import { resolvePlanet } from './resolve.ts';
 import { createSvgTurbulence } from './svg-turbulence.ts';
 import { buildTerrain } from './terrain.ts';
@@ -25,14 +25,17 @@ export function createFlatTerrainBake(
     throw new RangeError('Integer dimensions');
   const graph = new FilterGraph();
   buildTerrain(graph, resolvePlanet(definition));
+  const last = throughSurface ? 'surface' : 'terrain';
+  const lastUse = lastUses(graph.primitives);
+  // Each of these holds 32 bytes a pixel, so one goes as soon as no later step reads it.
   const outputs = new Map<string, Float64Array>();
-  let previous = new Float64Array(width * height * 4);
+  let previous = new Float64Array();
   const surfaceBytes = new Uint8Array(width * height * 4);
   const waterBytes = new Uint8Array(width * height * 4);
   let done = false;
   let completed = 0;
   function* work() {
-    for (const node of graph.primitives) {
+    for (const [step, node] of graph.primitives.entries()) {
       const a = node.attributes;
       const source = a.in ? outputs.get(a.in) : previous;
       const other = a.in2 ? outputs.get(a.in2) : undefined;
@@ -42,7 +45,7 @@ export function createFlatTerrainBake(
       const tables = node.children.map((child) =>
         (child.attributes.tableValues ?? '').split(/\s+/).map(Number),
       );
-      const out = new Float64Array(previous.length);
+      const out = new Float64Array(width * height * 4);
       type Kernel = (i: number, c: number, x: number, y: number) => number;
       let kernel: Kernel;
       const arithmetic = node.kind === 'feComposite';
@@ -165,8 +168,10 @@ export function createFlatTerrainBake(
         yield;
       }
       previous = out;
+      if (a.result === 'height') yield* fillWater(waterBytes, out, width);
       if (a.result) outputs.set(a.result, out);
-      if (a.result === (throughSurface ? 'surface' : 'terrain')) break;
+      for (const name of outputs.keys()) if ((lastUse.get(name) ?? 0) <= step) outputs.delete(name);
+      if (a.result === last) break;
     }
     const rowLen = width * 4;
     for (let y = 0; y < height; y++) {
@@ -177,19 +182,8 @@ export function createFlatTerrainBake(
       }
       if (y % 16 === 15) yield;
     }
-    yield;
-    const heights = outputs.get('height');
-    waterBytes.fill(255);
-    for (let y = 0; y < height; y++) {
-      const start = y * rowLen;
-      const end = start + rowLen;
-      for (let i = start + 3; i < end; i += 4) {
-        waterBytes[i] = Math.floor(
-          255 * Math.max(0, Math.min(1, 21 - 48 * (heights?.[i - 3] ?? 0))),
-        );
-      }
-      if (y % 16 === 15) yield;
-    }
+    outputs.clear();
+    previous = new Float64Array();
     done = true;
   }
   const iterator = work();
@@ -209,6 +203,26 @@ export function createFlatTerrainBake(
       return new Uint8Array(surfaceBytes);
     },
   };
+}
+
+/** The last step that reads each named result. */
+function lastUses(steps: readonly Element[]): ReadonlyMap<string, number> {
+  const uses = new Map<string, number>();
+  for (const [step, { attributes }] of steps.entries())
+    for (const name of [attributes.in, attributes.in2]) if (name) uses.set(name, step);
+  return uses;
+}
+
+/** Water lies where the ground is low; waits after each sixteenth row. */
+function* fillWater(water: Uint8Array, heights: Float64Array, width: number): Steps<void> {
+  const part = width * 4 * 16;
+  for (let start = 0; start < water.length; start += part) {
+    const end = Math.min(water.length, start + part);
+    water.fill(255, start, end);
+    for (let i = start; i < end; i += 4)
+      water[i + 3] = Math.floor(255 * Math.max(0, Math.min(1, 21 - 48 * (heights[i] ?? 0))));
+    yield;
+  }
 }
 
 /** Whether the three colors of every pixel are equal; waits after each eighth row. */

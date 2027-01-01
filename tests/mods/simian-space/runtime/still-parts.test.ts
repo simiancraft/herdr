@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { type NestedViewClass, nestedView } from '../../../nested-view.ts';
 import { importMod, installKitStandin } from '../kit-standin.ts';
 
 interface Parts {
@@ -16,10 +17,10 @@ function harness() {
   const live = new Set<object>();
   let made = 0;
   const cx = {
-    new(ViewClass: new () => { render(): unknown }) {
+    new(ViewClass: NestedViewClass, props: unknown) {
       made += 1;
       const view = {
-        drawn: new ViewClass().render(),
+        drawn: nestedView(ViewClass, props).render(),
         release: () => live.delete(view),
       };
       live.add(view);

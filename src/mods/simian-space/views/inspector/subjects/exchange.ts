@@ -59,7 +59,7 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
       button(t, {
         variant: 'action',
         id: 'ex-goto-from',
-        icon: ICONS.info,
+        icon: ICONS.planet,
         label: 'Sender',
         tooltip: 'Inspect sender',
         disabled: !fromAvailable,
@@ -70,7 +70,7 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
       button(t, {
         variant: 'action',
         id: 'ex-goto-to',
-        icon: ICONS.info,
+        icon: ICONS.planet,
         label: 'Recipient',
         tooltip: 'Inspect recipient',
         disabled: !toAvailable,

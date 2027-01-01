@@ -155,7 +155,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
-    'd609705f81e95e9b29a5f6deb0ed53209022096fc772a7aa0375a37af8284c52',
+    '86b5dbac2fb0b2572c142da307b52e7cde5fced82f22b74a186626e59889fc91',
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',
@@ -220,11 +220,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Card inspector (Demo issue card)',
-    'ee45bf5a7f7490c3ed1635f3d87a35a9b67e07c59761b43b9fe40d317caf1956',
+    '33ffa823bc2991373003e7806f03bbd8e9c8cc8ee7ab15e726cf76ca2e62ebc8',
   ],
   [
     'Card inspector (card with parent link and blocker row)',
-    '963a456cdc5560f3c54b57c0baaabbf32d6628f5a5f446cbe5ede6607132f267',
+    '1318246f5b4f44acce7ef71b0193977c469f8f0d08341597a9369c3aedfe11fb',
   ],
   [
     'Decisions inspector (Demo factory decisions)',

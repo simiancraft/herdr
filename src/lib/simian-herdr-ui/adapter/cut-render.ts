@@ -14,9 +14,9 @@ export class CutRender {
   /** Looks until the next try; none is left once the host was asked. */
   private left = 0;
   private pause = 1;
-  private readonly onCut: () => void;
+  private readonly onCut: (() => void) | undefined;
 
-  constructor(onCut: () => void) {
+  constructor(onCut?: () => void) {
     this.onCut = onCut;
   }
 
@@ -50,6 +50,6 @@ export class CutRender {
     this.noticed = true;
     this.left = this.pause;
     this.pause = Math.min(this.pause * 2, LONGEST_PAUSE);
-    this.onCut();
+    this.onCut?.();
   }
 }

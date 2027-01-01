@@ -1,12 +1,5 @@
-import {
-  type Color,
-  type Context,
-  div,
-  type Entity,
-  type Path,
-  View,
-  type ViewClass,
-} from 'gpui-kit';
+import { type Color, type Context, div, type Path } from 'gpui-kit';
+import { makesViews, OwnView } from '../../../../lib/simian-herdr-ui/adapter/own-view.ts';
 import { PathTrace } from '../../../../lib/simian-herdr-ui/adapter/path-trace.ts';
 import { MACHINE_HUES } from '../../ui/tokens.ts';
 import { type Activity, seedOf } from './positions.ts';
@@ -30,7 +23,7 @@ export function alpha(tone: Color, level: string): Color {
 
 interface Spiral {
   density: number;
-  layer?: { color: Color; foreground: Color; entity: Entity };
+  layer?: { color: Color; foreground: Color; view: OwnView };
   pending?: { color: Color; foreground: Color };
   haze: Path;
   filaments: Path;
@@ -49,30 +42,25 @@ export class Galaxies {
       next.set(id, old?.density === density ? old : spiral(id, density));
     }
     for (const [id, shape] of this.shapes) {
-      if (next.get(id) !== shape) shape.layer?.entity.release();
+      if (next.get(id) !== shape) shape.layer?.view.release();
     }
     this.shapes = next;
   }
   close() {
-    for (const shape of this.shapes.values()) shape.layer?.entity.release();
+    for (const shape of this.shapes.values()) shape.layer?.view.release();
     this.shapes.clear();
   }
   /** Mount only immutable percentage paths. A size change needs no new view. */
   flush(cx: Context) {
-    if (!supportsNestedViews(cx)) return;
+    if (!makesViews(cx)) return;
     for (const shape of this.shapes.values()) {
+      shape.layer?.view.look(cx);
       if (!shape.pending) continue;
       const { color, foreground } = shape.pending;
       delete shape.pending;
-      shape.layer?.entity.release();
-      const entity = cx.new(
-        class extends View {
-          override render() {
-            return spiralLayer(shape, color, foreground);
-          }
-        },
-      );
-      shape.layer = { color, foreground, entity };
+      shape.layer?.view.release();
+      const view = new OwnView(cx, () => spiralLayer(shape, color, foreground));
+      shape.layer = { color, foreground, view };
     }
   }
   draw(id: string, color: Color, size: number, foreground: Color) {
@@ -81,7 +69,7 @@ export class Galaxies {
     if (shape && size > 18) {
       const layer = shape.layer;
       if (layer && layer.color === color && layer.foreground === foreground) {
-        result.child(layer.entity);
+        result.child(layer.view.entity);
       } else {
         shape.pending = { color, foreground };
         result.child(spiralLayer(shape, color, foreground));
@@ -103,11 +91,6 @@ export class Galaxies {
     }
     return result;
   }
-}
-
-// The host declares new(Class) as a construct signature, but exposes a method.
-function supportsNestedViews(cx: Context): cx is Context & { new: (view: ViewClass) => Entity } {
-  return 'new' in cx && typeof cx.new === 'function';
 }
 
 function spiralLayer(shape: Spiral, color: Color, foreground: Color) {

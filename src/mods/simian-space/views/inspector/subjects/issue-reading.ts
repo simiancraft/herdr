@@ -1,5 +1,5 @@
 import { h_flex, v_flex } from 'gpui-base';
-import { div } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
 import { ICONS } from '../../../model/assets.ts';
 import type { IssueReading } from '../../../model/factory/issue.ts';
 import { badge } from '../../../ui/badge.ts';
@@ -7,7 +7,7 @@ import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
-import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../types.ts';
 import { issueText } from './issue-text.ts';
 
@@ -62,25 +62,24 @@ export function renderIssueReading(props: InspectorProps, reading: IssueReading)
         .child(badge(t, { label: pr.state, tone: 'muted', variant: 'outline', flexNone: true })),
     );
     for (const check of pr.checks) {
-      const [glyph, color] =
+      const [icon, color] =
         check.outcome === 'failed'
-          ? (['✕', t.error] as const)
+          ? ([ICONS.failed, t.error] as const)
           : check.outcome === 'passed'
-            ? (['✓', t.done] as const)
+            ? ([ICONS.finished, t.done] as const)
             : check.outcome === 'pending'
-              ? (['◷', t.blocked] as const)
-              : (['?', t.textMuted] as const);
+              ? ([ICONS.waiting, t.blocked] as const)
+              : ([null, t.textMuted] as const);
       panel.child(
         listItem(t, {
           kind: 'row',
           height: SPACE.s28,
           fullWidth: true,
           tooltip: `${check.name} · ${check.status}`,
-          leadingZone: div()
-            .flex_none()
-            .text_color(color)
-            .text_size(TEXT_SIZE.titleSm)
-            .child(glyph),
+          // An outcome nobody knows has no icon; its name stays in line with the others.
+          leadingZone: (icon === null ? div() : svg(icon).text_color(color))
+            .size(ICON_SIZE.sm)
+            .flex_none(),
           titleZone: div().flex_1().min_w(SPACE.s0).truncate().child(check.name),
           trailingZone: div()
             .flex_none()

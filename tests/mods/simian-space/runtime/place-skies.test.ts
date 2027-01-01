@@ -12,6 +12,7 @@ import {
   makePlaceGas,
   type PlaceSkyRecipe,
 } from '../../../../src/lib/simian-herdr-ui/components/galactic-backdrop/skies.ts';
+import { readBackgrounds } from '../../../../src/mods/simian-space/model/backgrounds.ts';
 import { buildDemoSnapshot } from '../../../../src/mods/simian-space/model/demo.ts';
 import type { Camera } from '../../../../src/mods/simian-space/model/nav/state.ts';
 import type { SimianSpaceSnapshot } from '../../../../src/mods/simian-space/model/types.ts';
@@ -46,9 +47,12 @@ const { PlaceSkies } = await importMod<{
       prefs?: unknown,
       viewportWidth?: number,
       viewportHeight?: number,
+      factoryLooks?: ReadonlyMap<string, unknown>,
     ) => {
       palette: string;
       path: string | null;
+      kept: readonly string[];
+      preload: string | null;
       overlays: readonly { id: number; active: boolean; mounted: (cx: unknown) => void }[];
       starReveal: {
         id: number;
@@ -420,4 +424,122 @@ test('place transitions stagger star emergence and shooting stars match the acti
   expect(skies.triggerShootingStar(cx)).toBeNull();
   expect(notices).toBeGreaterThan(0);
   skies.close();
+});
+
+const ALL_SKIES: Camera = { tab: 'universe', scale: 'all' };
+const CINDER = 'mods/simian-space/sky-cinder-base.svg';
+const atMachine = (machineId: string): Camera => ({ tab: 'universe', scale: 'galaxy', machineId });
+
+/** Goes to places one after the other, each until its sky stands alone on the screen. */
+function visitor() {
+  const snapshot = buildDemoSnapshot(1);
+  let task: Promise<void> | undefined;
+  const cx = {
+    notify: () => undefined,
+    spawn: (run: (cx: unknown) => Promise<void>) => {
+      task = run(cx);
+    },
+  };
+  const skies = new PlaceSkies(
+    { forPlace: (place) => Promise.resolve(`${place.id}.svg`) },
+    () => true,
+  );
+  const show = (
+    camera: Camera,
+    prefs?: unknown,
+    width = 1280,
+    looks?: ReadonlyMap<string, unknown>,
+  ) => skies.present(true, snapshot, camera, prefs, width, 720, looks);
+  return {
+    skies,
+    show,
+    settle: async () => {
+      skies.flush(cx);
+      await task;
+      skies.flush(cx);
+      await task;
+    },
+    visit: async (...to: Parameters<typeof show>) => {
+      show(...to);
+      skies.flush(cx);
+      await task;
+      show(...to).loaded(cx);
+      return show(...to);
+    },
+  };
+}
+
+test('the last skies stay in the view, the longest unused goes first, the one shown never', async () => {
+  const { skies, show, visit } = visitor();
+  expect(show(ALL_SKIES).kept).toEqual([]);
+  expect((await visit(atMachine('m1'))).kept).toEqual([CINDER]);
+  const back = show(ALL_SKIES);
+  expect(back.path).toBeNull();
+  expect(back.kept).toEqual(['m1.svg']);
+  for (let i = 1; i <= 9; i++) {
+    const { path, kept } = await visit(atMachine(`m${i}`));
+    expect(path).toBe(`m${i}.svg`);
+    expect(kept).not.toContain(path);
+    expect(new Set(kept).size).toBe(kept.length);
+    expect(kept.length).toBeLessThanOrEqual(7);
+  }
+  expect(show(atMachine('m9')).kept).toEqual(
+    ['m2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8'].map((id) => `${id}.svg`),
+  );
+  skies.close();
+  expect(show(atMachine('m9')).kept).toEqual([]);
+});
+
+test('a sky that is fading out is on the screen, and not kept a second time', async () => {
+  const { skies, visit } = visitor();
+  await visit(atMachine('m1'));
+  const snapshot = buildDemoSnapshot(1);
+  const leaving = skies.present(false, snapshot, ALL_SKIES, undefined, 1280, 720);
+  expect(leaving.path).toBe('m1.svg');
+  expect(leaving.overlays.length).toBe(1);
+  expect(leaving.kept).toEqual([]);
+});
+
+test('changed sky settings drop the kept skies', async () => {
+  const { show, visit } = visitor();
+  const before = readBackgrounds(null);
+  await visit(atMachine('m1'), before);
+  expect(show(ALL_SKIES, before).kept).toEqual(['m1.svg']);
+  expect(show(ALL_SKIES, { ...before, universe: 'cygnus' }).kept).toEqual([]);
+});
+
+test('a changed window size drops the kept skies', async () => {
+  const { show, visit } = visitor();
+  await visit(atMachine('m1'));
+  expect(show(ALL_SKIES).kept).toEqual(['m1.svg']);
+  expect(show(ALL_SKIES, undefined, 1000).kept).toEqual([]);
+});
+
+test('another factory picture drops the kept skies, the same one does not', async () => {
+  const { show, visit } = visitor();
+  const looks = (file: string) =>
+    new Map([['f1', { picture: { kind: 'file', file, path: `data/simian-space/looks/${file}` } }]]);
+  const camera: Camera = { tab: 'factories', factoryId: 'f1' };
+  const first = await visit(camera, undefined, 1280, looks('own-f1-11111111.svg'));
+  expect(first.path).toBe('data/simian-space/looks/own-f1-11111111.svg');
+  const away = (file: string) => show(ALL_SKIES, undefined, 1280, looks(file)).kept;
+  expect(away('own-f1-11111111.svg')).toEqual(['data/simian-space/looks/own-f1-11111111.svg']);
+  expect(away('own-f1-22222222.svg')).toEqual([]);
+});
+
+test('the skies of the factory cards stay, too, and only while they are off the screen', async () => {
+  const { skies, show, settle } = visitor();
+  const snapshot = buildDemoSnapshot(1);
+  const files = snapshot.factories.map((factory) => `${factory.id}.svg`);
+  expect(files.length).toBeGreaterThan(1);
+  skies.previews(snapshot, true);
+  for (const _ of files) await settle();
+  skies.previews(snapshot, true);
+  expect(show(ALL_SKIES).kept).toEqual([]);
+  skies.previews(snapshot, false);
+  expect(show(ALL_SKIES).kept).toEqual(files);
+  skies.previews(snapshot, true);
+  expect(show(ALL_SKIES).kept).toEqual(files);
+  await settle();
+  expect(show(ALL_SKIES).kept).toEqual(files.slice(2));
 });

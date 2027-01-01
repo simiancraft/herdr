@@ -4,7 +4,7 @@ import type { FactoryLoadState } from '../../../src/mods/simian-space/model/fact
 import type { FocusPath } from '../../../src/mods/simian-space/model/focus/types.ts';
 import { indexSnapshot } from '../../../src/mods/simian-space/model/select/snapshot-index.ts';
 import { findNodes } from '../../drawn-tree.ts';
-import { cutShort } from './cut-short.ts';
+import { cutShort } from '../../lib/simian-herdr-ui/cut-short.ts';
 import {
   collectText,
   findById,
@@ -450,7 +450,7 @@ describe('SimianSpace main.ts integration behavior', () => {
   describe('what floats over the map', () => {
     const SUN = 'atlas-point-star/sys-nav';
     const open = (width: number) => {
-      herdrMock.props = () => ({ demo: true });
+      herdrMock.props = () => ({ demo: true, overlay: 'ov-test' });
       const timers: ((cx: unknown) => void)[] = [];
       const cx = {
         ...makeFakeContext(),
@@ -526,6 +526,37 @@ describe('SimianSpace main.ts integration behavior', () => {
         h.close();
       }
     });
+
+    test.each([
+      ['on the map', 1440, [], 'mini-places'],
+      ['in the Tree', 1440, ['nav-tree'], 'mini-places'],
+      ['on a system', 1440, ['nav-tree', 'tree-system-sys-nav'], 'system-places'],
+      [
+        'on a planet',
+        360,
+        ['nav-tree', 'tree-system-sys-nav', 'zoom-planet-planet-arch'],
+        'planet-places',
+      ],
+    ])(
+      'Esc closes the open list of places %s, and only then what lies under it',
+      (_where, width, way, opener) => {
+        const h = open(width);
+        try {
+          const closed: string[] = [];
+          herdrMock.closeOverlay = (id) => closed.push(id);
+          for (const id of way) h.click(id);
+          h.click(opener);
+          expect(h.shows('mini-places-list')).toEqual([true]);
+          h.act('escape');
+          expect(h.shows('mini-places-list', opener)).toEqual([false, true]);
+          expect(closed).toEqual([]);
+          h.act('escape');
+          expect(closed).toEqual(['ov-test']);
+        } finally {
+          h.close();
+        }
+      },
+    );
 
     test('the legend opens from its mark in the rail, and Esc closes only the legend', () => {
       const h = open(360);

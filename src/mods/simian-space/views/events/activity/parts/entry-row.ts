@@ -112,7 +112,7 @@ function entryButton(entry: ActivityEntry, actions: EntryActions): EntryButton |
       const press = () => actions.openAgent(bodyId);
       return entry.kind === 'request'
         ? { label: 'Review', icon: ICONS.attention, tooltip: 'Open the request', press }
-        : { label: 'Agent', icon: ICONS.agents, tooltip: 'Open this agent', press };
+        : { label: 'Agent', icon: ICONS.planet, tooltip: 'Open this agent', press };
     }
     case 'factory': {
       const { factoryId } = target;

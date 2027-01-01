@@ -1,6 +1,6 @@
 import type { Context, Entity, NativeElement } from 'gpui-kit';
-import { View } from 'gpui-kit';
-import { sameKey, supportsNestedViews } from './still-parts.ts';
+import { makesViews, OwnView } from '../../../lib/simian-herdr-ui/adapter/own-view.ts';
+import { sameKey } from './still-parts.ts';
 
 /**
  * Keeps one part in a view of its own while it stays the same, and draws it in place while it
@@ -8,7 +8,7 @@ import { sameKey, supportsNestedViews } from './still-parts.ts';
  * event made it and is released with that view, and the next press on the same element would fail.
  */
 export class KeptView {
-  private view: Entity | null = null;
+  private view: OwnView | null = null;
   private key: readonly unknown[] | null = null;
   /** Unchanged since an earlier frame, so the view pays off. */
   private settled = false;
@@ -29,7 +29,7 @@ export class KeptView {
   place(key: readonly unknown[]): NativeElement | Entity {
     if (this.key !== null && sameKey(this.key, key)) {
       this.settled = true;
-      return this.current && this.view !== null ? this.view : this.draw();
+      return this.current && this.view !== null ? this.view.entity : this.draw();
     }
     this.key = key;
     this.renew();
@@ -50,18 +50,12 @@ export class KeptView {
 
   /** The host makes no view during a render; the watch does it between two. */
   flush(cx: Context): void {
-    if (!this.settled || this.current || !supportsNestedViews(cx)) return;
+    this.view?.look(cx);
+    if (!this.settled || this.current || !makesViews(cx)) return;
     if (this.view !== null) {
-      cx.notify(this.view);
+      cx.notify(this.view.entity);
     } else {
-      const { draw } = this;
-      this.view = cx.new(
-        class extends View {
-          override render() {
-            return draw();
-          }
-        },
-      );
+      this.view = new OwnView(cx, this.draw);
     }
     this.current = true;
   }
