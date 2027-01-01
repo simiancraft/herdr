@@ -415,10 +415,11 @@ export function runInHostRender<T>(fn: () => T): T {
   }
 }
 
-function assertNotInHostRender(method: string, message: string): void {
-  if (hostRenderDepth > 0) {
-    throw new Error(message || `${method} cannot run during render or layout`);
-  }
+function assertNotInHostRender(
+  method: string,
+  message = `${method} cannot run during render or layout; mutate state from an event handler or task`,
+): void {
+  if (hostRenderDepth > 0) throw new Error(message);
 }
 
 export const resetHerdrMock = (): void => {
@@ -482,17 +483,11 @@ export function makeFakeInputState(options?: {
     content: () => ({ text: current, tokens: [...tokenSpans] }),
     tokens: () => [...tokenSpans],
     replace_with_token: (token) => {
-      assertNotInHostRender(
-        'replace_with_token',
-        'replace_with_token cannot run during render or layout; mutate state from an event handler or task',
-      );
+      assertNotInHostRender('replace_with_token');
       state.replace_range_with_token(selRange, token);
     },
     replace_range_with_token: (range, token) => {
-      assertNotInHostRender(
-        'replace_range_with_token',
-        'replace_range_with_token cannot run during render or layout; mutate state from an event handler or task',
-      );
+      assertNotInHostRender('replace_range_with_token');
       const s = clampOffset(Math.min(range.start, range.end));
       const e = clampOffset(Math.max(range.start, range.end));
       current = `${current.slice(0, s)}${token.text}${current.slice(e)}`;
@@ -502,19 +497,13 @@ export function makeFakeInputState(options?: {
     },
     selected_range: () => ({ ...selRange }),
     set_selected_range: (range) => {
-      assertNotInHostRender(
-        'set_selected_range',
-        'set_selected_range cannot run during render or layout; mutate state from an event handler or task',
-      );
+      assertNotInHostRender('set_selected_range');
       const s = clampOffset(Math.min(range.start, range.end));
       const e = clampOffset(Math.max(range.start, range.end));
       selRange = { start: s, end: e };
     },
     replace: (text) => {
-      assertNotInHostRender(
-        'replace',
-        'replace cannot run during render or layout; mutate state from an event handler or task',
-      );
+      assertNotInHostRender('replace');
       const s = clampOffset(Math.min(selRange.start, selRange.end));
       const e = clampOffset(Math.max(selRange.start, selRange.end));
       current = `${current.slice(0, s)}${text}${current.slice(e)}`;
@@ -548,7 +537,7 @@ export function makeFakeInputState(options?: {
       loading = next;
     },
     focus: () => {
-      if (hostRenderDepth > 0) return;
+      assertNotInHostRender('InputState.focus()');
       focusMock.activeHandle = state;
       focusMock.focused = true;
       state.focusCalls += 1;
@@ -615,7 +604,7 @@ export function makeFakeTextareaState(options?: {
       softWrap = wrap;
     },
     focus: () => {
-      if (hostRenderDepth > 0) return;
+      assertNotInHostRender('TextareaState.focus()');
       focusMock.activeHandle = state;
       focusMock.focused = true;
       state.focusCalls += 1;
@@ -907,7 +896,7 @@ export function makeFakeContext() {
     focus_handle: () => {
       const handle = {
         focus: () => {
-          if (hostRenderDepth > 0) return;
+          assertNotInHostRender('FocusHandle.focus()');
           focusMock.activeHandle = handle;
           focusMock.focused = true;
           focusMock.focusCalls += 1;

@@ -135,7 +135,6 @@ const SELECT_KEYS: readonly HandledKey[] = [
 interface ListboxBridge {
   readonly controller: ReturnType<typeof createListboxController>;
   lastSyncedHighlight: string | null;
-  pendingFocusRestore: string | null;
   unsubListbox: (() => void) | null;
 }
 
@@ -467,7 +466,6 @@ export function renderSelect(
       ...primOpts,
       onReturnFocus: (addr) => {
         restoreTriggerFocus(env.host, addr);
-        getListboxBridge(instance).pendingFocusRestore = addr;
         primOpts.onReturnFocus?.(addr);
       },
     },
@@ -476,11 +474,6 @@ export function renderSelect(
   );
 
   const s = instance.getState();
-  const bridge = getListboxBridge(instance);
-  if (!s.open && bridge.pendingFocusRestore !== null) {
-    restoreTriggerFocus(env.host, bridge.pendingFocusRestore);
-    bridge.pendingFocusRestore = null;
-  }
   const committed = findOption(options.options, s.selectedKeys[0] ?? null);
   const glyphNode =
     committed?.glyphZone ??
@@ -711,7 +704,6 @@ function getListboxBridge(instance: SelectPrimitiveInstance): ListboxBridge {
     bridge = {
       controller: createListboxController(),
       lastSyncedHighlight: instance.getState().highlightedKey,
-      pendingFocusRestore: null,
       unsubListbox: null,
     };
     listboxBridges.set(instance, bridge);

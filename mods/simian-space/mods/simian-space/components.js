@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "cc4573a4c287f650" : "source";
+var BUILD_MARK = true ? "d0fa6cd21f9c723d" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -19155,7 +19155,7 @@ function createTabOrderCoordinator(deps) {
       stop.onFocus?.(cx);
     }
   };
-  const deferModalFocus = (nextAddress) => {
+  const requestFocus = (nextAddress) => {
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
       pendingBlurAddress = activeFocusAddress;
     }
@@ -19231,6 +19231,7 @@ function createTabOrderCoordinator(deps) {
         pendingFocusSync = true;
       }
     },
+    requestFocus,
     focusEditorPart: (partAddress) => {
       if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
         deps.blurNativeEditors(activeFocusAddress);
@@ -19325,7 +19326,7 @@ function createTabOrderCoordinator(deps) {
       const top = resolveTopModal();
       if (isNewlyOpened && top?.id === layer2.id && effectiveAddresses[0] !== void 0) {
         if (currentFocus === null || !registeredSet.has(currentFocus)) {
-          deferModalFocus(effectiveAddresses[0]);
+          requestFocus(effectiveAddresses[0]);
         }
       }
     },
@@ -19345,7 +19346,7 @@ function createTabOrderCoordinator(deps) {
         return;
       }
       if (record.openerAddress !== null && (currentFocus === null || focusWasInside)) {
-        deferModalFocus(record.openerAddress);
+        requestFocus(record.openerAddress);
       } else if (currentFocus !== null) {
         pendingFocusSync = true;
       }
@@ -19647,6 +19648,7 @@ function createKitHost() {
       return created;
     },
     focusPart: tabOrder.focusPart,
+    requestFocus: tabOrder.requestFocus,
     focusEditorPart: tabOrder.focusEditorPart,
     blurPart: tabOrder.blurPart,
     clearFocus: tabOrder.clearFocus,
@@ -20290,6 +20292,7 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       const kitEv = toKitKeyEvent(keyEv, cx);
       const revBefore = instance.store.version();
       const prevFocusedKey = readInstanceFocusedKey(instance);
+      const prevFocusedPart = host?.focusedPartAddress();
       let activated = false;
       part.onKeyDown?.(kitEv);
       if (!kitEv.isPropagationStopped() && canKeyboardActivate && shouldPressOnKey(part.role, keyEv)) {
@@ -20311,8 +20314,9 @@ function wirePartEvents(el, instance, part, partAddress, host, notifyOnActivatio
       const nextFocusedKey = readInstanceFocusedKey(instance);
       if (nextFocusedKey !== null && nextFocusedKey !== prevFocusedKey) {
         const movedAddress = formatPartAddress(part.instanceId, part.slot, nextFocusedKey);
+        const ownParts = [prevFocusedPart, partAddress, movedAddress];
         markHostFocusActivity(host);
-        host?.focusPart(movedAddress, cx);
+        if (ownParts.includes(host?.focusedPartAddress())) host?.focusPart(movedAddress, cx);
         host?.recordInteraction(movedAddress, "keyboard");
       }
       notifyIfChangedOrPending(
@@ -49837,7 +49841,18 @@ function renderMenubar(context, options) {
         }
       });
       const pendingEdge = instance.api.consumePendingMenuFocus(heading.id);
-      if (pendingEdge !== null) focusSubmenuEdge(heading.id, pendingEdge);
+      const targetId = pendingEdge === null ? void 0 : resolveMenuEdgeItemId(heading.items, pendingEdge);
+      if (targetId !== void 0) {
+        menuCtrl.call((api) => {
+          const slot = api.slotOf(targetId);
+          if (slot !== void 0) {
+            env.host?.requestFocus(
+              formatPartAddress(formatSubmenuId(instance.id, heading.id), slot, targetId)
+            );
+          }
+          api.roving.handleItemFocus(targetId);
+        });
+      }
       surfaceEl = renderPart({
         ...shared,
         part: instance.part("popupSurface", slotProps),
@@ -54275,7 +54290,6 @@ function renderSelect(context, options) {
       ...primOpts,
       onReturnFocus: (addr) => {
         restoreTriggerFocus(env.host, addr);
-        getListboxBridge(instance).pendingFocusRestore = addr;
         primOpts.onReturnFocus?.(addr);
       }
     },
@@ -54283,11 +54297,6 @@ function renderSelect(context, options) {
     ext
   );
   const s = instance.getState();
-  const bridge = getListboxBridge(instance);
-  if (!s.open && bridge.pendingFocusRestore !== null) {
-    restoreTriggerFocus(env.host, bridge.pendingFocusRestore);
-    bridge.pendingFocusRestore = null;
-  }
   const committed = findOption(options.options, s.selectedKeys[0] ?? null);
   const glyphNode = committed?.glyphZone ?? (committed?.glyphIcon ? svg17(committed.glyphIcon).size(env.tokens.density[density].glyph) : committed?.glyphText);
   const emit = (name, extra) => renderPart({ instance, context, density, tone, part: instance.part(name), ...extra });
@@ -54461,7 +54470,6 @@ function getListboxBridge(instance) {
     bridge = {
       controller: createListboxController(),
       lastSyncedHighlight: instance.getState().highlightedKey,
-      pendingFocusRestore: null,
       unsubListbox: null
     };
     listboxBridges.set(instance, bridge);
@@ -69405,10 +69413,10 @@ function renderTriggerMenu(context, options) {
     const focusEdge = instance.api.consumePendingFocus();
     const targetItem = focusEdge !== null ? findEdgeEnabledItem(options.items, focusEdge) : void 0;
     if (targetItem !== void 0) {
-      env.host?.focusPart(
+      env.host?.requestFocus(
         formatPartAddress(menuId, resolveMenuItemSlot(targetItem), targetItem.id)
       );
-      menuController.call((api) => api.focus(targetItem.id));
+      menuController.call((api) => api.roving.handleItemFocus(targetItem.id));
     }
     const menuEl = renderMenu(context, {
       id: menuId,
@@ -69441,7 +69449,9 @@ function renderTriggerMenu(context, options) {
         if (s.dismissOnEscape) instance.api.close(reason, "keyboard");
       }
     });
-    if (targetItem !== void 0) menuController.call((api) => api.focus(targetItem.id));
+    if (targetItem !== void 0) {
+      menuController.call((api) => api.roving.handleItemFocus(targetItem.id));
+    }
     surfaceEl = emit("surface", {
       container: "column",
       variant: s.anchor,

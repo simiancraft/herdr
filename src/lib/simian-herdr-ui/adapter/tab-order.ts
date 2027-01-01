@@ -43,6 +43,7 @@ export interface TabOrderDependencies {
 
 export interface TabOrderCoordinator {
   readonly focusPart: (partAddress: string, cx?: Context | AsyncContext) => void;
+  readonly requestFocus: (partAddress: string) => void;
   readonly focusEditorPart: (partAddress: string) => void;
   readonly blurPart: (partAddress: string) => void;
   readonly clearFocus: () => void;
@@ -262,9 +263,9 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
     }
   };
 
-  // Called during render: never invokes native .focus() or .blur() here because
-  // the host ignores focus mutations during render; defers native transfer to consumePendingFocusSync.
-  const deferModalFocus = (nextAddress: string): void => {
+  // For a render: Herdr refuses .focus() there, and the drawing fails with it, so the focus
+  // moves in consumePendingFocusSync, after the drawing.
+  const requestFocus = (nextAddress: string): void => {
     if (activeFocusAddress !== null && activeFocusAddress !== nextAddress) {
       pendingBlurAddress = activeFocusAddress;
     }
@@ -345,6 +346,7 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
         pendingFocusSync = true;
       }
     },
+    requestFocus,
     focusEditorPart: (partAddress: string) => {
       if (activeFocusAddress !== null && activeFocusAddress !== partAddress) {
         deps.blurNativeEditors(activeFocusAddress);
@@ -447,7 +449,7 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
       const top = resolveTopModal();
       if (isNewlyOpened && top?.id === layer.id && effectiveAddresses[0] !== undefined) {
         if (currentFocus === null || !registeredSet.has(currentFocus)) {
-          deferModalFocus(effectiveAddresses[0]);
+          requestFocus(effectiveAddresses[0]);
         }
       }
     },
@@ -467,7 +469,7 @@ export function createTabOrderCoordinator(deps: TabOrderDependencies): TabOrderC
         return;
       }
       if (record.openerAddress !== null && (currentFocus === null || focusWasInside)) {
-        deferModalFocus(record.openerAddress);
+        requestFocus(record.openerAddress);
       } else if (currentFocus !== null) {
         pendingFocusSync = true;
       }

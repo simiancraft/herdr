@@ -363,10 +363,10 @@ export function renderTriggerMenu(
     const targetItem =
       focusEdge !== null ? findEdgeEnabledItem(options.items, focusEdge) : undefined;
     if (targetItem !== undefined) {
-      env.host?.focusPart(
+      env.host?.requestFocus(
         formatPartAddress(menuId, resolveMenuItemSlot(targetItem), targetItem.id),
       );
-      menuController.call((api) => api.focus(targetItem.id));
+      menuController.call((api) => api.roving.handleItemFocus(targetItem.id));
     }
 
     const menuEl = renderMenu(context, {
@@ -404,7 +404,9 @@ export function renderTriggerMenu(
         if (s.dismissOnEscape) instance.api.close(reason, 'keyboard');
       },
     });
-    if (targetItem !== undefined) menuController.call((api) => api.focus(targetItem.id));
+    if (targetItem !== undefined) {
+      menuController.call((api) => api.roving.handleItemFocus(targetItem.id));
+    }
 
     surfaceEl = emit('surface', {
       container: 'column',
