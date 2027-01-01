@@ -9,6 +9,7 @@
  */
 
 import type { ComponentSkinParts, SkinEdgeRules, SkinFocusRingSpec } from './contract.ts';
+import { neutralSearchField } from './neutral-search-field.ts';
 import { type KitTokens, READOUT_FONT } from './tokens.ts';
 
 const COMMAND_MAX_WIDTH_COMPACT = 440;
@@ -17,6 +18,7 @@ const COMMAND_MAX_WIDTH_REGULAR = 520;
 /** Builds the neutral skin part table for `command`. */
 export function buildNeutralCommandSkin(t: KitTokens): ComponentSkinParts {
   const focusRing = buildCommandFocusRing(t);
+  const field = neutralSearchField(t, focusRing);
   const activeEdge: SkinEdgeRules = {
     left: { width: t.stroke.strong, color: t.colors.accent },
   };
@@ -84,41 +86,7 @@ export function buildNeutralCommandSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-    searchGlyph: {
-      base: {
-        width: t.density.regular.glyph,
-        height: t.density.regular.glyph,
-        flexShrink: t.space.s0,
-        alignItems: 'center',
-        justifyContent: 'center',
-        textColor: t.colors.muted,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.glyph,
-          height: t.density.compact.glyph,
-          textSize: t.fontSize.xs,
-        },
-        regular: {
-          width: t.density.regular.glyph,
-          height: t.density.regular.glyph,
-          textSize: t.fontSize.sm,
-        },
-      },
-      states: {
-        active: {
-          textColor: t.colors.accent,
-        },
-        focused: {
-          textColor: t.colors.accent,
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-        },
-      },
-    },
+    searchGlyph: field.glyph,
     input: {
       base: {
         flexGrow: t.space.s1,
@@ -149,73 +117,8 @@ export function buildNeutralCommandSkin(t: KitTokens): ComponentSkinParts {
         },
       },
     },
-    clearButton: {
-      base: {
-        position: 'relative',
-        width: t.density.regular.discSize,
-        height: t.density.regular.discSize,
-        flexShrink: t.space.s0,
-        alignItems: 'center',
-        justifyContent: 'center',
-        bg: t.colors.transparent,
-        radius: t.radius.xs,
-        textColor: t.colors.soft,
-        textSize: t.fontSize.sm,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-        cursor: 'pointer',
-        hover: {
-          bg: t.colors.hover,
-          textColor: t.colors.foreground,
-        },
-        active: {
-          bg: t.colors.press,
-          textColor: t.colors.foreground,
-        },
-      },
-      densities: {
-        compact: {
-          width: t.density.compact.discSize,
-          height: t.density.compact.discSize,
-          textSize: t.fontSize.xs,
-        },
-        regular: {
-          width: t.density.regular.discSize,
-          height: t.density.regular.discSize,
-          textSize: t.fontSize.sm,
-        },
-      },
-      states: {
-        focused: {
-          focusRing,
-        },
-        disabled: {
-          textColor: t.colors.disabled,
-          cursor: 'not-allowed',
-          hover: null,
-          active: null,
-        },
-      },
-    },
-    countReadout: {
-      base: {
-        flexShrink: t.space.s0,
-        fontFamily: READOUT_FONT,
-        textColor: t.colors.muted,
-        textSize: t.fontSize.xs,
-        lineHeight: t.lineHeight.sm,
-        fontWeight: t.fontWeight.medium,
-      },
-      tones: {
-        neutral: { textColor: t.colors.muted },
-        warning: { textColor: t.colors.warning },
-      },
-      states: {
-        disabled: {
-          textColor: t.colors.disabled,
-        },
-      },
-    },
+    clearButton: field.clear,
+    countReadout: field.count,
     list: {
       base: {
         width: 'full',
