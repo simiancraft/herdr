@@ -3,7 +3,9 @@ import { importMod, installKitStandin } from '../kit-standin.ts';
 
 interface Kept {
   readonly shown: boolean;
-  place(key: readonly unknown[]): unknown;
+  readonly waits: boolean;
+  place(key: readonly unknown[], news?: unknown): unknown;
+  redraw(): boolean;
   renew(): void;
   flush(cx: unknown): void;
   release(): void;
@@ -27,12 +29,12 @@ function harness() {
     },
     notify: (target: unknown) => asked.push(target),
   };
-  const frame = (key: string, host: unknown = cx) => {
-    const placed = kept.place([key]);
+  const frame = (key: string, host: unknown = cx, news: unknown = null) => {
+    const placed = kept.place([key], news);
     kept.flush(host);
     return placed === 'in place' ? placed : 'view';
   };
-  return { kept, made, released, asked, frame };
+  return { kept, cx, made, released, asked, frame };
 }
 
 test('a part that changed is drawn in place, then by the same view again', () => {
@@ -57,6 +59,35 @@ test('a renewed part is drawn again under the same key', () => {
   expect(frame('a')).toBe('in place');
   expect(frame('a')).toBe('view');
   expect(asked).toEqual(made);
+});
+
+test('something new under the same key leaves the view in place and redraws it once', () => {
+  const { kept, cx, made, asked } = harness();
+  const [former, newer] = [{}, {}];
+  const placed = (key: string, news: object) => kept.place([key], news);
+  for (const _frame of ['in place', 'then a view']) {
+    placed('a', former);
+    kept.flush(cx);
+  }
+  expect(placed('a', newer)).toBe(made[0]);
+  expect(kept.waits).toBe(true);
+  expect(asked).toEqual([]);
+  for (const _watch of ['asks', 'has nothing to ask']) kept.flush(cx);
+  expect(kept.waits).toBe(false);
+  expect(asked).toEqual(made);
+  expect(placed('b', newer)).toBe('in place');
+  expect(made).toHaveLength(1);
+});
+
+test('only a view that stands for the part can be redrawn alone', () => {
+  const { kept, asked, frame } = harness();
+  frame('a');
+  expect(kept.redraw()).toBe(false);
+  frame('a');
+  expect(kept.redraw()).toBe(true);
+  kept.renew();
+  expect(kept.waits).toBe(false);
+  expect(asked).toEqual([]);
 });
 
 test('a host without nested views gets the part in place', () => {

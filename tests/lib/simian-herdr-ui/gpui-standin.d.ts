@@ -89,6 +89,10 @@ declare module 'gpui-kit' {
     propagate(): void;
     focus_handle(): FocusHandle;
     spawn(body: (cx: AsyncContext) => unknown, opts?: unknown): Task;
+    readonly timer: {
+      after(ms: number, handler: (cx: AsyncContext) => void): Task;
+      every(ms: number, handler: (cx: AsyncContext) => void): Task;
+    };
     sleep(ms?: number): Promise<void>;
   }
 

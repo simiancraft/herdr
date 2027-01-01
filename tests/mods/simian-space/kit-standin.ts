@@ -949,7 +949,7 @@ export function makeFakeContext() {
       return { cancel: () => {} };
     },
     sleep: (_ms?: number) => Promise.resolve(),
-    timer: { every: () => ({ cancel: () => {} }) },
+    timer: { every: () => ({ cancel: () => {} }), after: () => ({ cancel: () => {} }) },
     open_url: () => {},
   };
   return cx;

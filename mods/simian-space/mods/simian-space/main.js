@@ -3245,14 +3245,15 @@ function cloneCollapsedPhases(byFactory) {
   }
   return copy;
 }
-function pushHistory(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride) {
+function pushHistory(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride, openedId) {
   const next = [
     ...state.history,
     makeHistoryEntry(
       state,
       laneScrollAnchorOverride,
       inspectorScrollIndexOverride,
-      attentionScrollAnchorOverride
+      attentionScrollAnchorOverride,
+      openedId
     )
   ];
   if (next.length > MAX_HISTORY_ENTRIES) {
@@ -3372,6 +3373,11 @@ function canNavigateBack(state) {
 }
 function systemFromTree(state) {
   return state.camera.tab === "universe" && state.camera.scale === "system" && state.history.at(-1)?.camera.tab === "tree";
+}
+function chosenAfterSteps(state, chosen) {
+  const { camera, history } = state;
+  if (camera.tab !== "universe" || camera.scale !== "planet") return chosen;
+  return chosen.kind === "body" && chosen.bodyId === history.at(-1)?.openedId && chosen.bodyId !== camera.bodyId ? { kind: "body", bodyId: camera.bodyId } : chosen;
 }
 function defaultCameraForTab(tab) {
   switch (tab) {
@@ -3559,7 +3565,7 @@ function resolveEscape(state) {
     shouldCloseOverlay: true
   };
 }
-function makeHistoryEntry(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride) {
+function makeHistoryEntry(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride, openedId = null) {
   return {
     camera: state.camera,
     scan: state.scan,
@@ -3569,6 +3575,7 @@ function makeHistoryEntry(state, laneScrollAnchorOverride, inspectorScrollIndexO
     laneScrollAnchorId: laneScrollAnchorOverride !== void 0 ? laneScrollAnchorOverride : state.laneScrollAnchorId,
     inspectorScrollIndex: inspectorScrollIndexOverride !== void 0 ? inspectorScrollIndexOverride : state.inspectorScrollIndex,
     attentionScrollAnchor: attentionScrollAnchorOverride !== void 0 ? attentionScrollAnchorOverride : null,
+    openedId,
     narrowFactoryBranch: state.narrowFactoryBranch,
     focusedPhaseId: state.focusedPhaseId,
     eventFilter: state.eventFilter,
@@ -8891,7 +8898,7 @@ function reduceZoomBody(state, action, snapshot, index) {
     // The screen itself says what the detail column would.
     selection: { kind: "none" },
     expandedLists: [],
-    history: pushHistory(state, void 0, void 0, attentionAnchor)
+    history: pushHistory(state, void 0, void 0, attentionAnchor, action.bodyId)
   };
 }
 function reduceStepPeer(state, action, index) {
@@ -8924,9 +8931,9 @@ function reduceBack(state, snapshot, index) {
   }
   const prev = state.history[state.history.length - 1];
   if (prev === void 0) return state;
-  const restored = prev.selection;
+  const restored = chosenAfterSteps(state, prev.selection);
   const body = restored.kind === "body" ? index.bodyById.get(restored.bodyId) : void 0;
-  let inspectorScrollIndex = prev.inspectorScrollIndex;
+  let inspectorScrollIndex = restored === prev.selection ? prev.inspectorScrollIndex : null;
   let expandedLists = [];
   if (prev.selection.kind === "attention" && prev.attentionScrollAnchor !== null) {
     const restore = resolveAttentionScrollRestore(
@@ -8942,7 +8949,7 @@ function reduceBack(state, snapshot, index) {
     ...state,
     camera: prev.camera,
     scan: prev.scan,
-    selection: prev.camera.tab === "tree" && restored.kind === "body" && !(body && index.systemById.has(body.systemId)) ? { kind: "none" } : prev.selection,
+    selection: prev.camera.tab === "tree" && restored.kind === "body" && !(body && index.systemById.has(body.systemId)) ? { kind: "none" } : restored,
     familyKey: prev.familyKey,
     laneFilter: prev.laneFilter,
     laneScrollAnchorId: prev.laneScrollAnchorId,
@@ -43354,16 +43361,20 @@ function agentUsage(t, body, scale, room = CARD_ROOM_W) {
   const copy = usageText(body);
   const ink = share !== null && share >= 0.8 ? t.contextFull : t.text;
   const line = (text3, color2) => div22().text_size(TEXT_SIZE.caption).text_color(color2).truncate().child(text3);
-  const bar = (fraction, color2) => div22().w(152).h(SPACE.s3).bg(t.borderStrong).child(
-    div22().h_full().w(fraction > 0 ? Math.max(1, 152 * Math.min(1, fraction)) : 0).bg(color2)
-  );
+  const bar = (fraction, color2) => {
+    const place3 = div22().w(152).h(SPACE.s3);
+    if (fraction === null) return place3;
+    return place3.bg(t.borderStrong).child(
+      div22().h_full().w(fraction > 0 ? Math.max(1, 152 * Math.min(1, fraction)) : 0).bg(color2)
+    );
+  };
   const comparison = scale?.highest ? `Compared with the busiest agent, ${scale.highest.label}` : "Read and Written compared with the busiest agent";
   const block = v_flex9().min_w(SPACE.s0).gap(SPACE.s2).tooltip(`${copy.tip}
 ${comparison}`);
   block.child(line(copy.context, ink));
-  block.child(bar(share ?? 0, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
+  block.child(bar(share, share !== null && share >= 0.8 ? t.contextFull : t.cyan));
   block.child(line(rateLine(body, charsPerLine(room, TEXT_SIZE.caption)), t.text));
-  block.child(bar(scale?.peak ? (total ?? 0) / scale.peak : 0, t.discrepancy));
+  block.child(bar(total === null ? null : scale?.peak ? total / scale.peak : 0, t.discrepancy));
   return block;
 }
 
@@ -55825,7 +55836,7 @@ function segmentedProgress(t, options) {
     }
     root = root.child(header);
   }
-  if (options.hasBar === false) return root.child(div69().w_full().h(segmentHeight));
+  if (!(known && options.hasBar !== false)) return root.child(div69().w_full().h(segmentHeight));
   return root.child(h_flex47().w_full().gap(SPACE.s2).children(segNodes));
 }
 
@@ -78019,7 +78030,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "8e3c920e56f30ea1" : "source";
+var BUILD_MARK = true ? "fcc74aff8509fc58" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -81651,7 +81662,7 @@ var Explorer = class {
     if (next.camera.tab === "tree" && last?.camera.tab === "tree" && next.history.length < prev.history.length) {
       this.mode = "tree";
       this.reveal = null;
-      this.chosen = this.mapOrigins.get(last)?.chosen ?? { kind: "none" };
+      this.chosen = chosenAfterSteps(prev, this.mapOrigins.get(last)?.chosen ?? { kind: "none" });
       return true;
     }
     if (this.mode === "atlas" && prev.camera.tab === "universe" && entry && entry !== prev.history.at(-1) && action.type !== "back")
@@ -81661,7 +81672,8 @@ var Explorer = class {
     if (!origin) return false;
     this.mode = "atlas";
     this.reveal = null;
-    this.chosen = isListed(origin.chosen, index) ? origin.chosen : { kind: "none" };
+    const chosen = chosenAfterSteps(prev, origin.chosen);
+    this.chosen = isListed(chosen, index) ? chosen : { kind: "none" };
     if (origin.place) this.cameras.atlas.returnTo(origin.place);
     return true;
   }
@@ -91159,20 +91171,27 @@ var LiveData = class {
 
 // src/mods/simian-space/runtime/open-planet.ts
 var OpenPlanet = class {
-  held = null;
+  held = /* @__PURE__ */ new Map();
   joined = null;
-  /** The index as it is, or with the agent of the open screen when that one is gone. */
-  join(index, planetId) {
+  /**
+   * The index as it is, or with the agent of the open screen when that one is gone. `behind` names
+   * the planets whose screens Back can still open.
+   */
+  join(index, planetId, behind = []) {
+    for (const id of this.held.keys()) {
+      if (id !== planetId && !behind.includes(id)) this.held.delete(id);
+    }
     const body = planetId === null ? void 0 : index.bodyById.get(planetId);
-    if (planetId === null || body !== void 0) {
+    if (body !== void 0) {
+      this.held.set(body.id, { body, order: peersOf(index, body.id).map(({ id }) => id) });
+    }
+    const former = planetId === null || body !== void 0 ? void 0 : this.held.get(planetId);
+    if (former === void 0) {
       this.joined = null;
-      this.held = body === void 0 ? null : { body, order: peersOf(index, body.id).map(({ id }) => id) };
       return index;
     }
-    const { held } = this;
-    if (held?.body.id !== planetId) return index;
-    if (this.joined?.of !== index || this.joined.former !== held) {
-      this.joined = { of: index, former: held, index: { ...index, former: held } };
+    if (this.joined?.of !== index || this.joined.former !== former) {
+      this.joined = { of: index, former, index: { ...index, former } };
     }
     return this.joined.index;
   }
@@ -94314,10 +94333,13 @@ function sameKey2(a, b) {
 var KeptView = class {
   view = null;
   key = null;
+  news = null;
   /** Unchanged since an earlier frame, so the view pays off. */
   settled = false;
   /** The view shows the part as it is now. */
   current = false;
+  /** The view stays in place, but something new waits for the watch. */
+  behind = false;
   draw;
   constructor(draw) {
     this.draw = draw;
@@ -94326,9 +94348,19 @@ var KeptView = class {
   get shown() {
     return this.current;
   }
-  /** `key` names everything `draw` reads, except what the part itself redraws for. */
-  place(key) {
+  /** True while the view has something new to show that the watch has not asked for yet. */
+  get waits() {
+    return this.behind;
+  }
+  /**
+   * `key` names everything `draw` reads, except what the part itself redraws for, and `news`: the
+   * object that may show a moment later, such as a new reading.
+   */
+  place(key, news = null) {
+    const isNew = this.news !== news;
+    this.news = news;
     if (this.key !== null && sameKey2(this.key, key)) {
+      if (isNew) this.redraw();
       this.settled = true;
       return this.current && this.view !== null ? this.view.entity : this.draw();
     }
@@ -94336,20 +94368,28 @@ var KeptView = class {
     this.renew();
     return this.draw();
   }
+  /** Lets the next watch redraw the view alone; false where the part is drawn in place. */
+  redraw() {
+    this.behind = this.current;
+    return this.behind;
+  }
   /** The view no longer shows the part as it is. */
   renew() {
     this.settled = false;
     this.current = false;
+    this.behind = false;
   }
   /** The part is not shown for now: nothing it was drawn from is kept. */
   forget() {
     this.key = null;
+    this.news = null;
     this.renew();
   }
   /** The host makes no view during a render; the watch does it between two. */
   flush(cx) {
     this.view?.look(cx);
-    if (!this.settled || this.current || !makesViews(cx)) return;
+    if (!this.settled || this.current && !this.behind || !makesViews(cx)) return;
+    this.behind = false;
     if (this.view !== null) {
       cx.notify(this.view.entity);
     } else {
@@ -94459,7 +94499,8 @@ var PlanetRecords = class {
   /**
    * The sections have a view of their own while the records stay the same: a pointer that reads a
    * chart does not redraw the planet, and a turning planet does not redraw the charts. It is one
-   * view for all of them, because an hour pointed at in one shows in all.
+   * view for all of them, because an hour pointed at in one shows in all. A new reading redraws
+   * that view alone, so that no render of the window has the lines to draw as well.
    */
   sectionsView = new KeptView(() => this.drawSections());
   drawn = null;
@@ -94500,7 +94541,7 @@ var PlanetRecords = class {
     }
     const records = this.recordsOf(input);
     if (records.stretch !== null) this.place ??= openingPlace(records.stretch);
-    const before = this.drawn?.records;
+    const before = this.drawn?.input.planet.id === planet2.id ? this.drawn.records : void 0;
     this.drawn = { input, records };
     const drawnId = records.stretch === null ? null : planet2.id;
     if (this.drawnId !== drawnId) {
@@ -94510,17 +94551,21 @@ var PlanetRecords = class {
     } else if (before !== void 0 && before !== records && this.cx !== null) {
       this.former = { records: before, window: this.window, step: "below" };
     }
-    const part2 = this.sectionsView.place([
-      uiTokens(),
-      records,
-      this.turn,
-      this.former?.step,
-      planet2.id,
-      bodyWords(planet2),
-      input.styles.get(planet2.id),
-      input.width,
-      input.reducedMotion
-    ]);
+    const { context } = records;
+    const part2 = this.sectionsView.place(
+      [
+        uiTokens(),
+        planet2.id,
+        drawnId,
+        context.kind === "none" ? context.why : context.kind,
+        bodyWords(planet2),
+        input.styles.get(planet2.id),
+        input.width,
+        input.reducedMotion
+      ],
+      records
+    );
+    if (this.sectionsView.waits) this.cx?.timer.after(0, (cx) => this.sectionsView.flush(cx));
     return ["release" in part2 ? div162().w_full().flex_none().child(part2) : part2];
   }
   /** Between renders: names the agents whose records are read, and keeps sections that rest. */
@@ -94529,14 +94574,8 @@ var PlanetRecords = class {
     if (shown === null) this.leave();
     this.keepKeys(cx);
     this.scroll.tend(cx);
+    if (!this.sectionsView.waits && this.nextStep() && !this.sectionsView.redraw()) cx.notify();
     this.sectionsView.flush(cx);
-    if (this.drawnId !== null && this.turn < TURN.rest) {
-      this.turn += 1;
-      cx.notify();
-    } else if (this.former !== null) {
-      this.former = this.former.step === "below" ? { ...this.former, step: "strip" } : null;
-      cx.notify();
-    }
     this.ask(
       shown === null || shown.demo ? [] : [shown.planet, ...othersOf(shown)].map((body) => body.address)
     );
@@ -94579,6 +94618,16 @@ var PlanetRecords = class {
     const result = this.host.moveFocus(direction, cx);
     this.follow(cx);
     return result;
+  }
+  /** The next part gets its line, or its newest one; false once all have it. */
+  nextStep() {
+    if (this.drawnId !== null && this.turn < TURN.rest) {
+      this.turn += 1;
+      return true;
+    }
+    if (this.former === null) return false;
+    this.former = this.former.step === "below" ? { ...this.former, step: "strip" } : null;
+    return true;
   }
   /** Whoever comes back finds the last hours again; until then no series is kept. */
   leave() {
@@ -94975,7 +95024,7 @@ var PointerClickTracker = class {
       this.lastEntityClick = null;
       this.suppressNextClick = true;
       cx.stop_propagation();
-      const action = resolveEntityZoomAction(matched.kind, matched.targetId, getIndex(), tree2);
+      const action = resolveEntityZoomAction(matched.kind, matched.targetId, getIndex());
       if (tree2 && matched.kind === "body") this.pendingTreeClick = action;
       else dispatch(action, cx);
       return;
@@ -95001,13 +95050,13 @@ var PointerClickTracker = class {
     );
     if (outcome.shouldZoom) {
       this.lastEntityClick = null;
-      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex(), false), cx);
+      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex()), cx);
       return;
     }
     choose();
     this.lastEntityClick = outcome.nextState;
   }
-  handleEntityClick(kind, clickedId, clickCount, cx, getIndex, dispatch, tree2 = false) {
+  handleEntityClick(kind, clickedId, clickCount, cx, getIndex, dispatch) {
     if (this.suppressNextClick) return;
     const outcome = resolveRepeatClick(
       this.lastEntityClick,
@@ -95020,7 +95069,7 @@ var PointerClickTracker = class {
     );
     this.lastEntityClick = outcome.nextState;
     if (outcome.shouldZoom) {
-      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex(), tree2), cx);
+      dispatch(resolveEntityZoomAction(kind, outcome.targetId, getIndex()), cx);
       return;
     }
     if (kind === "machine") {
@@ -95034,11 +95083,7 @@ var PointerClickTracker = class {
     dispatch({ type: "select-body", bodyId: outcome.targetId }, cx);
   }
 };
-function resolveEntityZoomAction(kind, targetId, index, tree2) {
-  if (tree2 && kind === "body") {
-    const body = index.bodyById.get(targetId);
-    return body ? { type: "zoom-system", systemId: body.systemId, bodyId: body.id } : { type: "close-inspector" };
-  }
+function resolveEntityZoomAction(kind, targetId, index) {
   if (kind === "machine") {
     const machine = index.machineById.get(targetId);
     return machine?.connection === "connected" ? { type: "zoom-machine", machineId: targetId } : { type: "select-machine", machineId: targetId };
@@ -98306,8 +98351,7 @@ var SimianSpace = class extends View2 {
       count,
       cx,
       () => this.currentData().index,
-      (action, innerCx) => this.dispatch(action, innerCx),
-      this.nav.camera.tab === "tree"
+      (action, innerCx) => this.dispatch(action, innerCx)
     ),
     handleMapClick: (kind, id, count, choose, cx) => this.pointer.handleMapClick(
       kind,
@@ -98431,7 +98475,11 @@ var SimianSpace = class extends View2 {
       this.agentsView.leave();
       return {
         ...data,
-        index: this.openPlanet.join(data.index, cameraFields(this.nav.camera).planetId)
+        index: this.openPlanet.join(
+          data.index,
+          cameraFields(this.nav.camera).planetId,
+          this.nav.history.map(({ camera }) => cameraFields(camera).planetId)
+        )
       };
     }
     return {

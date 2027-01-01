@@ -5,7 +5,7 @@ import { MoonRings } from '../model/body/moon-rings.ts';
 import { OrbitPhases } from '../model/body/orbit-rate.ts';
 import type { InSight } from '../model/in-sight.ts';
 import { miniSize, showsSmallMap } from '../model/nav/minimap.ts';
-import type { NavAction, NavState } from '../model/nav/state.ts';
+import { chosenAfterSteps, type NavAction, type NavState } from '../model/nav/state.ts';
 import { type WayIn, wayInto } from '../model/nav/way-in.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget, SimianSpaceSnapshot } from '../model/types.ts';
@@ -224,7 +224,7 @@ export class Explorer {
     ) {
       this.mode = 'tree';
       this.reveal = null;
-      this.chosen = this.mapOrigins.get(last)?.chosen ?? { kind: 'none' };
+      this.chosen = chosenAfterSteps(prev, this.mapOrigins.get(last)?.chosen ?? { kind: 'none' });
       return true;
     }
     if (
@@ -240,7 +240,8 @@ export class Explorer {
     if (!origin) return false;
     this.mode = 'atlas';
     this.reveal = null;
-    this.chosen = isListed(origin.chosen, index) ? origin.chosen : { kind: 'none' };
+    const chosen = chosenAfterSteps(prev, origin.chosen);
+    this.chosen = isListed(chosen, index) ? chosen : { kind: 'none' };
     if (origin.place) this.cameras.atlas.returnTo(origin.place);
     return true;
   }

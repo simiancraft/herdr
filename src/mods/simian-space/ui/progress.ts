@@ -16,7 +16,7 @@ export interface SegmentedProgressOptions {
   label?: string | undefined;
   valueLabel?: string | undefined;
   known?: boolean | undefined;
-  /** False keeps the place of the bar and draws none: an empty one would read as zero. */
+  /** False for a known value without a share, such as tokens used of a size nobody reports. */
   hasBar?: boolean | undefined;
   tooltip?: string | undefined;
   id?: string | undefined;
@@ -38,7 +38,8 @@ const PROGRESS_SEGMENT_HEIGHT: Record<ProgressSize, number> = {
 
 /**
  * Domain-free segmented progress meter with an optional label and value header.
- * When `known` is false, all segments render unfilled and the value uses dim ink.
+ * When `known` is false, the value uses dim ink, and the place of the bar stays empty: a bar without
+ * a filled segment would read as zero.
  */
 export function segmentedProgress(t: UiTokens, options: SegmentedProgressOptions): NativeElement {
   const known = options.known ?? true;
@@ -85,6 +86,6 @@ export function segmentedProgress(t: UiTokens, options: SegmentedProgressOptions
     root = root.child(header);
   }
 
-  if (options.hasBar === false) return root.child(div().w_full().h(segmentHeight));
+  if (!(known && options.hasBar !== false)) return root.child(div().w_full().h(segmentHeight));
   return root.child(h_flex().w_full().gap(SPACE.s2).children(segNodes));
 }

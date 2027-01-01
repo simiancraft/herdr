@@ -77,6 +77,8 @@ interface NavHistoryEntry {
   laneScrollAnchorId: string | null;
   inspectorScrollIndex: number | null;
   attentionScrollAnchor: AttentionScrollAnchor | null;
+  /** The agent whose own screen was opened from here, or null. */
+  openedId: string | null;
   narrowFactoryBranch: FactoryColumn;
   focusedPhaseId: string | null;
   eventFilter: EventFilter;
@@ -188,6 +190,7 @@ export function pushHistory(
   laneScrollAnchorOverride?: string | null,
   inspectorScrollIndexOverride?: number | null,
   attentionScrollAnchorOverride?: AttentionScrollAnchor | null,
+  openedId?: string,
 ): NavHistoryEntry[] {
   const next = [
     ...state.history,
@@ -196,6 +199,7 @@ export function pushHistory(
       laneScrollAnchorOverride,
       inspectorScrollIndexOverride,
       attentionScrollAnchorOverride,
+      openedId,
     ),
   ];
   if (next.length > MAX_HISTORY_ENTRIES) {
@@ -399,6 +403,23 @@ export function systemFromTree(state: NavState): boolean {
     state.camera.scale === 'system' &&
     state.history.at(-1)?.camera.tab === 'tree'
   );
+}
+
+/**
+ * What Back finds chosen where an agent's own screen was opened: the agent it was opened for
+ * gives way to the one stepped to. Anything else that was chosen there stays.
+ */
+export function chosenAfterSteps(
+  state: Pick<NavState, 'camera' | 'history'>,
+  chosen: SelectionTarget,
+): SelectionTarget {
+  const { camera, history } = state;
+  if (camera.tab !== 'universe' || camera.scale !== 'planet') return chosen;
+  return chosen.kind === 'body' &&
+    chosen.bodyId === history.at(-1)?.openedId &&
+    chosen.bodyId !== camera.bodyId
+    ? { kind: 'body', bodyId: camera.bodyId }
+    : chosen;
 }
 
 export function defaultCameraForTab(tab: TopTab): Camera {
@@ -640,6 +661,7 @@ function makeHistoryEntry(
   laneScrollAnchorOverride?: string | null,
   inspectorScrollIndexOverride?: number | null,
   attentionScrollAnchorOverride?: AttentionScrollAnchor | null,
+  openedId: string | null = null,
 ): NavHistoryEntry {
   return {
     camera: state.camera,
@@ -655,6 +677,7 @@ function makeHistoryEntry(
         : state.inspectorScrollIndex,
     attentionScrollAnchor:
       attentionScrollAnchorOverride !== undefined ? attentionScrollAnchorOverride : null,
+    openedId,
     narrowFactoryBranch: state.narrowFactoryBranch,
     focusedPhaseId: state.focusedPhaseId,
     eventFilter: state.eventFilter,

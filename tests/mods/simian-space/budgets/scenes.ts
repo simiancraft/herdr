@@ -143,7 +143,7 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
       'Space 0 first planet on its own screen: picture with moons, facts, moon list, and the sections of its record',
     measuredElements: 245,
     ceilingElements: 258,
-    measuredHostCalls: 1834,
+    measuredHostCalls: 1833,
     ceilingHostCalls: 1919,
     virtualViewport: null,
     render: () =>
@@ -156,7 +156,7 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     scene: 'Space 0 helper moon on its own screen with the way back to its planet',
     measuredElements: 220,
     ceilingElements: 231,
-    measuredHostCalls: 1611,
+    measuredHostCalls: 1610,
     ceilingHostCalls: 1685,
     virtualViewport: null,
     render: () =>
