@@ -58,7 +58,6 @@ import {
   describeActiveDatum,
   describeChart,
   formatChartNumber,
-  handleChartDatumKey,
   renderChartEmpty,
   renderChartHeader,
   renderChartLegend,
@@ -66,10 +65,10 @@ import {
   renderChartReading,
   renderChartRoot,
   renderLegendKey,
-  SIDEWAYS_STEPS,
 } from '../chart-parts.ts';
 import { renderChartTooltip } from '../chart-tooltip/chart-tooltip.ts';
 import {
+  POINT_CHART_PLOT_EVENTS,
   pointChartGuides,
   pointChartPlotBox,
   renderPointChartOverlay,
@@ -263,28 +262,7 @@ export const areaChartPrimitive = definePrimitive({
           ? { 'data-active-category': String(s.activeCategoryIndex) }
           : {}),
       }),
-      on: {
-        keyDown: (event, { state, api }) => {
-          if (!state.hasData) return;
-          handleChartDatumKey(event, state.activeCategoryIndex !== null, SIDEWAYS_STEPS, {
-            step: api.stepActiveCategory,
-            first: api.selectFirstCategory,
-            last: api.selectLastCategory,
-            clear: api.clearActiveCategory,
-          });
-        },
-        pointerMove: (event, { api }) => {
-          if (event.localX !== undefined) {
-            api.selectCategoryFromPointer(event.localX, 'pointer-move');
-          }
-        },
-        pointerDown: (event, { api }) => {
-          if (event.localX !== undefined) {
-            event.stopPropagation();
-            api.selectCategoryFromPointer(event.localX, 'pointer-press');
-          }
-        },
-      },
+      on: POINT_CHART_PLOT_EVENTS,
     }),
     legend: slot<BaseSlotProps, Record<string, never>>(CHART_LEGEND_SLOT),
     tooltipSlot: slot<BaseSlotProps, { readonly open: boolean }>(

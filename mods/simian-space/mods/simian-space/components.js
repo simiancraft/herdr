@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "9c8d7791f2f75dde" : "source";
+var BUILD_MARK = true ? "eca35408848478a5" : "source";
 
 // src/lib/simian-herdr-ui/components/accordion/scene.ts
 import { v_flex as v_flex3 } from "gpui-base";
@@ -24772,6 +24772,31 @@ var Y_LABEL_WIDTH = 38;
 var X_LABEL_WIDTH = 56;
 var MAX_X_LABELS = 7;
 var FULL_MARKER_CATEGORY_LIMIT = 16;
+var POINT_CHART_PLOT_EVENTS = {
+  keyDown: (event, {
+    state,
+    api
+  }) => {
+    if (!state.hasData) return;
+    handleChartDatumKey(event, state.activeCategoryIndex !== null, SIDEWAYS_STEPS, {
+      step: api.stepActiveCategory,
+      first: api.selectFirstCategory,
+      last: api.selectLastCategory,
+      clear: api.clearActiveCategory
+    });
+  },
+  pointerMove: (event, { api }) => {
+    if (event.localX !== void 0) {
+      api.selectCategoryFromPointer(event.localX, "pointer-move");
+    }
+  },
+  pointerDown: (event, { api }) => {
+    if (event.localX !== void 0) {
+      event.stopPropagation();
+      api.selectCategoryFromPointer(event.localX, "pointer-press");
+    }
+  }
+};
 function pointChartPlotBox(width, height) {
   return chartPlotBox(width, height, PLOT_MARGINS);
 }
@@ -24953,28 +24978,7 @@ var areaChartPrimitive = definePrimitive({
         "data-category-count": String(s.categoryCount),
         ...s.activeCategoryIndex !== null ? { "data-active-category": String(s.activeCategoryIndex) } : {}
       }),
-      on: {
-        keyDown: (event, { state, api }) => {
-          if (!state.hasData) return;
-          handleChartDatumKey(event, state.activeCategoryIndex !== null, SIDEWAYS_STEPS, {
-            step: api.stepActiveCategory,
-            first: api.selectFirstCategory,
-            last: api.selectLastCategory,
-            clear: api.clearActiveCategory
-          });
-        },
-        pointerMove: (event, { api }) => {
-          if (event.localX !== void 0) {
-            api.selectCategoryFromPointer(event.localX, "pointer-move");
-          }
-        },
-        pointerDown: (event, { api }) => {
-          if (event.localX !== void 0) {
-            event.stopPropagation();
-            api.selectCategoryFromPointer(event.localX, "pointer-press");
-          }
-        }
-      }
+      on: POINT_CHART_PLOT_EVENTS
     }),
     legend: slot(CHART_LEGEND_SLOT),
     tooltipSlot: slot(
@@ -46727,28 +46731,7 @@ var lineChartPrimitive = definePrimitive({
         "data-category-count": String(s.categoryCount),
         ...s.activeCategoryIndex !== null ? { "data-active-category": String(s.activeCategoryIndex) } : {}
       }),
-      on: {
-        keyDown: (event, { state, api }) => {
-          if (!state.hasData) return;
-          handleChartDatumKey(event, state.activeCategoryIndex !== null, SIDEWAYS_STEPS, {
-            step: api.stepActiveCategory,
-            first: api.selectFirstCategory,
-            last: api.selectLastCategory,
-            clear: api.clearActiveCategory
-          });
-        },
-        pointerMove: (event, { api }) => {
-          if (event.localX !== void 0) {
-            api.selectCategoryFromPointer(event.localX, "pointer-move");
-          }
-        },
-        pointerDown: (event, { api }) => {
-          if (event.localX !== void 0) {
-            event.stopPropagation();
-            api.selectCategoryFromPointer(event.localX, "pointer-press");
-          }
-        }
-      }
+      on: POINT_CHART_PLOT_EVENTS
     }),
     legend: slot(CHART_LEGEND_SLOT),
     legendItem: slot(CHART_LEGEND_ITEM_SLOT),
