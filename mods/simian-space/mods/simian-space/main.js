@@ -77541,7 +77541,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "4062828dd6a7c5a9" : "source";
+var BUILD_MARK = true ? "0e8a68c65eb157a0" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -88019,6 +88019,10 @@ var FlowRecord = class {
   bodies = null;
   agents = /* @__PURE__ */ new Map();
   ready = /* @__PURE__ */ new Map();
+  idOf = remembered((body) => {
+    const agent = agentKey(body.address, body.createdMs);
+    return agent && formatHistoryAgentKey(agent);
+  });
   empty = flowWindows(0, []);
   readAt = -Infinity;
   load;
@@ -88031,8 +88035,8 @@ var FlowRecord = class {
   /** A body is matched by its address and start time, so a newer snapshot of the same
    * agent keeps its reading and a restarted agent never inherits one. */
   summary(body, range2, nowMs) {
-    const agent = agentKey(body.address, body.createdMs);
-    const data = agent ? this.ready.get(formatHistoryAgentKey(agent)) : void 0;
+    const id = this.idOf(body);
+    const data = id === null ? void 0 : this.ready.get(id);
     const at = Math.floor(nowMs / STEP_MS) * STEP_MS;
     if (this.empty[range2].endMs !== at) {
       this.empty = flowWindows(nowMs, []);
