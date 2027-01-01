@@ -77484,7 +77484,7 @@ function renderComponentsProblem(kit, problem, onRetry) {
 }
 
 // src/mods/simian-space/runtime/components-contract.ts
-var BUILD_MARK = true ? "b9cd418903f6d0b4" : "source";
+var BUILD_MARK = true ? "5e3e0cbb5e953cd8" : "source";
 
 // src/mods/simian-space/runtime/components-loader.ts
 var DRAWN_CHECK_MS = 8;
@@ -79178,7 +79178,8 @@ function buttonAt(p, mark, side, id, place3 = {}) {
   const { left = mark.x - side / 2, top = mark.y - side / 2, height = side, suns } = place3;
   const elId = id + mark.site.key;
   const el = div152().absolute().left(left).top(top).w(side).h(height).id(elId).cursor_pointer();
-  if (place3.hint !== false && !p.hoveredMessage) el.tooltip(mark.tooltip ?? mark.site.name);
+  if (p.hoveredMessage) return el;
+  if (place3.hint !== false) el.tooltip(mark.tooltip ?? mark.site.name);
   return onPressClick(
     el,
     elId,
