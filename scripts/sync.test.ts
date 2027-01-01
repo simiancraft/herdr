@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { findPieces, LEDGER, pruneModFiles, pruneRefusal, sync } from './sync.ts';
 
 let root: string;
@@ -74,6 +74,52 @@ describe('sync', () => {
     const [outcome] = sync({ root, home }).outcomes;
     expect(outcome?.result === 'written' && outcome.files).toEqual(['main.js']);
     expect(read(home, 'mods/alpha/main.js')).toBe('two');
+  });
+
+  test('writes the code last, main.js after its parts, with nothing left to read in between', () => {
+    const mod = 'mods/alpha/mods/alpha';
+    const files = ['a-part.js', 'art/star.svg', 'main.js', 'mod.json', 'title.svg', 'z-part.js'];
+    for (const rel of files) put(root, `${mod}/${rel}`, `new ${rel}`);
+    const order: string[] = [];
+    sync({
+      root,
+      home,
+      write: (path, bytes) => {
+        // Gone once the code is being written: whatever was not read before is missing.
+        if (path.endsWith('.js')) rmSync(join(root, mod), { recursive: true, force: true });
+        order.push(relative(join(home, 'mods/alpha'), path).replaceAll('\\', '/'));
+        writeFileSync(path, bytes);
+      },
+    });
+    expect(order).toEqual([
+      'art/star.svg',
+      'mod.json',
+      'title.svg',
+      'a-part.js',
+      'z-part.js',
+      'main.js',
+    ]);
+    for (const rel of files) expect(read(home, `mods/alpha/${rel}`)).toBe(`new ${rel}`);
+  });
+
+  test('a sync that stops before the code leaves the old code, and the next one finishes it', () => {
+    const mod = 'mods/alpha/mods/alpha';
+    put(root, `${mod}/main.js`, 'old');
+    sync({ root, home });
+    put(root, `${mod}/main.js`, 'new');
+    put(root, `${mod}/title.svg`, 'new');
+    const write = (path: string, bytes: Buffer) => {
+      if (path.endsWith('.js')) throw new Error('stopped');
+      writeFileSync(path, bytes);
+    };
+    expect(() => sync({ root, home, write })).toThrow('stopped');
+    expect([read(home, 'mods/alpha/title.svg'), read(home, 'mods/alpha/main.js')]).toEqual([
+      'new',
+      'old',
+    ]);
+    const next = sync({ root, home }).outcomes[0];
+    expect(next?.result === 'written' && next.files).toEqual(['main.js']);
+    expect(read(home, 'mods/alpha/main.js')).toBe('new');
   });
 
   test('refuses a name Herdr ships', () => {
